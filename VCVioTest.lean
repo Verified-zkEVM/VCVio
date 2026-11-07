@@ -35,6 +35,7 @@ public import VCVioTest.CryptoFoundations.SignatureAlg
 public import VCVioTest.CryptoFoundations.SignatureAlgBudget
 public import VCVioTest.CryptoFoundations.SignatureAlgRouted
 public import VCVioTest.CryptoFoundations.SigningViewCounted
+public import VCVioTest.CryptoFoundations.SigningViewCountedMeter
 public import VCVioTest.CryptoFoundations.SigningViewCountedRealization
 public import VCVioTest.CryptoFoundations.SigningViewEncoding
 public import VCVioTest.CryptoFoundations.SigningViewUnforgeability
