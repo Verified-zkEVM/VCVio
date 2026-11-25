@@ -61,6 +61,8 @@ public import VCVioTest.FirstSuccess
 public import VCVioTest.FischlinExpectedCost
 public import VCVioTest.FischlinExtraction
 public import VCVioTest.ForkBounds
+public import VCVioTest.Forking.BlockCoordinateWise
+public import VCVioTest.Forking.BlockFinder
 public import VCVioTest.Forking.CoordSpecialSoundness
 public import VCVioTest.Forking.CoordinateFinder
 public import VCVioTest.Forking.CoordinateFork
@@ -68,6 +70,7 @@ public import VCVioTest.Forking.WithoutReplacement
 public import VCVioTest.Foundations
 public import VCVioTest.GrindFailFast
 public import VCVioTest.GroupModel.Basic
+public import VCVioTest.GroupModel.Certificate
 public import VCVioTest.GroupModel.Collision
 public import VCVioTest.GroupModel.Cost
 public import VCVioTest.GroupModel.Decisional
@@ -81,6 +84,7 @@ public import VCVioTest.GroupModel.GenericRelation
 public import VCVioTest.GroupModel.GenericSDH
 public import VCVioTest.GroupModel.GenericSXDH
 public import VCVioTest.GroupModel.GenericXDH
+public import VCVioTest.GroupModel.HashToGroup
 public import VCVioTest.GroupModel.Instances
 public import VCVioTest.GroupModel.Interaction.Axioms
 public import VCVioTest.GroupModel.Interaction.Basic
@@ -96,6 +100,9 @@ public import VCVioTest.HashChainAntichain
 public import VCVioTest.HashChainExtraction
 public import VCVioTest.HashChainStrongPayload
 public import VCVioTest.ITSR
+public import VCVioTest.IncomparableEncoding.Basic
+public import VCVioTest.IncomparableEncoding.Code
+public import VCVioTest.IncomparableEncoding.Retry
 public import VCVioTest.IndexedChain
 public import VCVioTest.KernelSemantics
 public import VCVioTest.ListCache
@@ -123,6 +130,7 @@ public import VCVioTest.OracleComp.BudgetedPotential
 public import VCVioTest.OracleComp.CostSimulation
 public import VCVioTest.OracleComp.CostedCacheReplay
 public import VCVioTest.OracleComp.EqDistTriple
+public import VCVioTest.OracleComp.LargeResultUniverse
 public import VCVioTest.OracleComp.LoggedHistory
 public import VCVioTest.OracleComp.MeasuredProgram
 public import VCVioTest.OracleComp.PreservesInv
@@ -130,6 +138,7 @@ public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
 public import VCVioTest.OracleComp.QueryTracking.QueryLog
+public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
 public import VCVioTest.OracleComp.SecurityFamily
 public import VCVioTest.OracleComp.SimulateQ
@@ -248,11 +257,16 @@ public import VCVioTest.SMDTUD
 public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
+public import VCVioTest.Schemes.BLS
+public import VCVioTest.Schemes.BLSAGM
+public import VCVioTest.Schemes.BLSAggregate
+public import VCVioTest.Schemes.BLSGeneric
 public import VCVioTest.Schemes.KEMDEM
 public import VCVioTest.Schemes.MerkleDamgard
 public import VCVioTest.Schemes.Pedersen.Generic
 public import VCVioTest.Schemes.Schnorr.ChallengeRestriction
 public import VCVioTest.Schemes.Schnorr.Transforms
+public import VCVioTest.Schemes.SchnorrAGM
 public import VCVioTest.Schemes.VectorPedersen
 public import VCVioTest.SeparatedOTP
 public import VCVioTest.SigmaProtocolMonad
@@ -282,4 +296,5 @@ public import VCVioTest.UniversePolymorphism
 public import VCVioTest.Unpredictability
 public import VCVioTest.UntilBadBind
 public import VCVioTest.VCGenAmbiguity
+public import VCVioTest.WeightedQueryBound
 public import VCVioTest.WriterCostStateT
