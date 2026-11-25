@@ -5,7 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
-public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduction
+public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
 
 /-!
 # Encoding target-collision game tests
@@ -78,6 +78,18 @@ theorem exact_pair_replay :
 /-- A target from another epoch cannot witness a collision. -/
 theorem other_epoch_rejected :
     valid enc false [⟨false, false, some (word, 1)⟩] (false, 2, true) = false := by decide
+
+/-- A different message with the same randomizer and word is a winning target collision: the
+message/randomizer pairs differ. -/
+theorem different_message_same_randomness :
+    valid enc false [⟨false, false, some (word, 1)⟩] (true, 1, false) = true := by decide
+
+/-- The record cap alone rejects: a fresh epoch is refused once `p` records exist, and accepted
+with one slot left. -/
+theorem cap_rejects_fresh_epoch :
+    rejected 1 ([⟨false, false, none⟩] : Transcript Bool (Fin 3) Bool 1 2) true = true ∧
+    rejected 2 ([⟨false, false, none⟩] : Transcript Bool (Fin 3) Bool 1 2) true = false ∧
+    rejected 0 ([] : Transcript Bool (Fin 3) Bool 1 2) true = true := by decide
 
 /-- A failed record contains no successful word that could witness a collision. -/
 theorem failed_record_loses :

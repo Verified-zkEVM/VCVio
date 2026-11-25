@@ -5,6 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
+public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduction
 public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
 
 /-!

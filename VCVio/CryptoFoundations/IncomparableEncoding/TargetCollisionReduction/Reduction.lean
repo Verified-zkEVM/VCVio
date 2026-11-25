@@ -24,7 +24,8 @@ open OracleComp OracleSpec TargetCollisionResistance TweakableHash
 variable {PP M R E Tweak Y : Type} {n radix : ℕ}
 
 /-- The hash adversary runs the source adversary under the translated challenge oracle, then
-reports the first successful source target's index and the same candidate pair. -/
+reports the index of the first record that the source collision hits (`witnessIndex`, out of range
+when there is none) and the same candidate pair. -/
 @[expose] def reduction [SampleableType R] [DecidableEq M] [DecidableEq R] [DecidableEq E]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
@@ -34,9 +35,8 @@ reports the first successful source target's index and the same candidate pair. 
       (simulateQ (liftedOracles bridge p) (source.find pp)).run []
     return (witnessIndex bridge pp transcript collision, collision.1, collision.2.1)
 
-
 /-- The common returned sample keeps both ordered histories without conditioning on termination. -/
-@[expose] def runCoupled [DecidableEq E] [SampleableType R]
+private def runCoupled [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
     ProbComp (PP × ((M × R × E) ×
@@ -46,7 +46,7 @@ reports the first successful source target's index and the same candidate pair. 
   return (pp, output)
 
 /-- Boolean source observation on the common returned sample. -/
-@[expose] def sourceObservation [DecidableEq M] [DecidableEq R] [DecidableEq E]
+private def sourceObservation [DecidableEq M] [DecidableEq R] [DecidableEq E]
     (bridge : Bridge PP M R E Tweak Y n radix)
     (result : PP × ((M × R × E) ×
       (TargetCollisionResistance.Transcript M R E n radix × SM_DT_RTCR_State Tweak M R))) : Bool :=
@@ -55,7 +55,7 @@ reports the first successful source target's index and the same candidate pair. 
   TargetCollisionResistance.valid bridge.enc pp state.1 collision
 
 /-- Boolean SM-rTCR observation on the same sample and first witnessing index. -/
-@[expose] def targetObservation [DecidableEq M] [DecidableEq R] [DecidableEq E]
+private def targetObservation [DecidableEq M] [DecidableEq R] [DecidableEq E]
     [DecidableEq Y]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
     (result : PP × ((M × R × E) ×
@@ -67,7 +67,7 @@ reports the first successful source target's index and the same candidate pair. 
 
 /-- Every returned source win is a target win at the selected issue index. False results and
 missing mass are unrestricted, which is sufficient for the native measure inequality. -/
-theorem sourceObservation_implies_targetObservation
+private theorem sourceObservation_implies_targetObservation
     [DecidableEq M] [DecidableEq R] [DecidableEq E] [DecidableEq Y]
     [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
@@ -89,7 +89,7 @@ theorem sourceObservation_implies_targetObservation
   simpa [targetObservation, hinv.1] using htarget
 
 /-- The source Boolean experiment is the first-history observation of the common sample. -/
-theorem source_experiment_eq_coupled
+private theorem source_experiment_eq_coupled
     [DecidableEq M] [DecidableEq R] [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
@@ -104,7 +104,7 @@ theorem source_experiment_eq_coupled
   rfl
 
 /-- The SM-rTCR experiment of the constructed adversary observes the same common sample. -/
-theorem target_experiment_eq_coupled
+private theorem target_experiment_eq_coupled
     [DecidableEq M] [DecidableEq R] [DecidableEq E] [DecidableEq Tweak]
     [DecidableEq Y] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ)
