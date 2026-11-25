@@ -7,8 +7,7 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Weights
 public import VCVio.Schemes.OOPS.Basic
-import Mathlib.Algebra.Polynomial.Eval.Degree
-import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.LinearAlgebra.Lagrange
 
 /-! # OOPS linear-functional weights
 
@@ -52,26 +51,15 @@ theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
       gapCoeff (weight (F := F) d) mstar v xi (mstar.2, j) ≠ 0 := by
   classical
   let signed := targetMessages v mstar.2
-  let R : Polynomial F := ∏ m ∈ signed, (Polynomial.X - Polynomial.C m)
-  have hRdeg : R.natDegree ≤ d := by
-    calc
-      R.natDegree ≤ ∑ m ∈ signed, (Polynomial.X - Polynomial.C m).natDegree := by
-        dsimp [R]
-        exact Polynomial.natDegree_prod_le _ _
-      _ = signed.card := by simp
-      _ ≤ d := hcard
+  let R : Polynomial F := Lagrange.nodal signed id
+  have hRdeg : R.natDegree ≤ d := Lagrange.natDegree_nodal.trans_le hcard
   have hRstar : R.eval mstar.1 ≠ 0 := by
-    dsimp [R]
-    rw [Polynomial.eval_prod]
-    refine Finset.prod_ne_zero_iff.mpr fun m hm => ?_
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-    exact sub_ne_zero.mpr fun heq => by
-      have hmstar : mstar.1 ∈ targetMessages v mstar.2 := heq ▸ hm
-      rw [targetMessages] at hmstar
-      obtain ⟨q, hq, hqval⟩ := Finset.mem_image.mp hmstar
-      have htopic : (v q).2 = mstar.2 := (Finset.mem_filter.mp hq).2
-      apply hfresh q
-      exact Prod.ext hqval.symm htopic.symm
+    refine Lagrange.eval_nodal_not_at_node fun m hm heq => ?_
+    have hmstar : mstar.1 ∈ targetMessages v mstar.2 := heq ▸ hm
+    rw [targetMessages] at hmstar
+    obtain ⟨q, hq, hqval⟩ := Finset.mem_image.mp hmstar
+    have htopic : (v q).2 = mstar.2 := (Finset.mem_filter.mp hq).2
+    exact hfresh q (Prod.ext hqval.symm htopic.symm)
   have hquery :
       ∑ q, xi q * (if mstar.2 = (v q).2 then R.eval (v q).1 else 0) = 0 := by
     refine Finset.sum_eq_zero fun q _ => ?_
@@ -79,10 +67,7 @@ theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
     · have hm : (v q).1 ∈ signed := by
         dsimp [signed, targetMessages]
         exact Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht.symm⟩, rfl⟩
-      have hRq : R.eval (v q).1 = 0 := by
-        dsimp [R]
-        rw [Polynomial.eval_prod]
-        exact Finset.prod_eq_zero hm (by simp)
+      have hRq : R.eval (v q).1 = 0 := Lagrange.eval_nodal_at_node (v := id) hm
       simp [ht, hRq]
     · simp [ht]
   by_contra hnonzero
