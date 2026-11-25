@@ -99,17 +99,6 @@ theorem merkleRoot_zero (P : HashInstance PP T X H 0 w v) (pp : PP)
     P.merkleRoot pp xs = P.leafHash pp 0 (xs 0) := by
   simp [merkleRoot, leafExtension]
 
-/-- At height zero the authentication path is empty. -/
-theorem authPath_zero (P : HashInstance PP T X H 0 w v) (pp : PP)
-    (xs : Fin (2 ^ 0) → Fin v → H) (e : Fin (2 ^ 0)) :
-    P.authPath pp xs e = Fin.elim0 := by
-  funext z
-  exact Fin.elim0 z
-
-end HashInstance
-
-namespace HashInstance
-
 /-- Finite hashed-leaf agreement supplies the private natural-index adapter agreement. -/
 private theorem leafExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H)

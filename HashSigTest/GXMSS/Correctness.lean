@@ -84,10 +84,6 @@ theorem canonical_half (h : ℕ) : (enc h).CanonicalErrorAtMost (2⁻¹) := by
   intro pp msg ep
   exact le_of_eq (failure_half h pp msg ep)
 
-/-- The same biased actual key generator satisfies the canonical total-mass statement. -/
-theorem actual_keygen_lossless (h : ℕ) :
-    LosslessSampler ProbCompRuntime.probComp (keygen (hash h 1)) := keygen_lossless _
-
 /-- Every generated key has correctness error at most the exact retry power. -/
 theorem per_key (h K : ℕ) :
     (scheme (hash h 1) (enc h) K).CompletePerKey ProbCompRuntime.probComp ((2⁻¹) ^ K) :=

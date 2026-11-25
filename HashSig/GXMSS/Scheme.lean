@@ -6,10 +6,9 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Chain
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import HashSig.GXMSS.Merkle
-public import VCVio.CryptoFoundations.SyncSignatureAlg
-public import VCVio.EvalDist.IndepProduct
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
+public import VCVio.CryptoFoundations.SyncSignatureAlg.Basic
 
 /-!
 # Generalized XMSS

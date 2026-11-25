@@ -6,12 +6,15 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Scheme
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Measure
+public import VCVio.CryptoFoundations.SyncSignatureAlg.Correctness
 
 /-!
 # Correctness of generalized XMSS
 
 Generated-key consistency and the composition of chain completion with honest Merkle recovery
-for Construction 3 of ePrint 2025/055. Returned exhaustion retains its full probability mass.
+for Construction 3 of ePrint 2025/055, and Lemma 3: signing with `K` retries fails with
+probability at most `δ ^ K` when one encoding attempt fails with probability at most `δ`.
 -/
 
 public section
@@ -34,49 +37,12 @@ theorem consistent_keys (hash : HashInstance PP T X H h w v) (pp : PP)
     Consistent hash (keys hash pp starts).1 (keys hash pp starts).2 := by
   simp [Consistent, keys]
 
-/-- Each full start array has the product of its independent coordinate masses. -/
-theorem sampleStarts_probability [SampleableType H] (starts : Fin (2 ^ h) → Fin v → H) :
-    Pr{let sampled ← sampleStarts H h v}[sampled = starts] =
-      ∏ ep, ∏ i, Pr{let x ← $ᵗ H}[x = starts ep i] := by
-  simp only [sampleStarts]
-  rw [prEvent_eq_mOfFn]
-  apply Finset.prod_congr rfl
-  intro ep _
-  rw [prEvent_eq_mOfFn]
-
-/-- Finite start coordinates each have uniform inverse-cardinality mass, independently. -/
-theorem sampleStarts_uniform_probability [SampleableType H] [Fintype H]
-    (starts : Fin (2 ^ h) → Fin v → H) :
-    Pr{let sampled ← sampleStarts H h v}[sampled = starts] =
-      ∏ _ep : Fin (2 ^ h), ∏ _i : Fin v, (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  rw [sampleStarts_probability]
-  simp_rw [SampleableType.prEvent_uniformSample_eq_singleton]
-
-/-- Independent finite start sampling has no missing mass, including empty OTS vectors. -/
-theorem sampleStarts_lossless [SampleableType H] :
-    LosslessSampler ProbCompRuntime.probComp (sampleStarts H h v) := by
-  unfold LosslessSampler
-  simp
-
-/-- Canonical key generation preserves total mass of the actual public-seed computation. -/
-theorem keygen_lossless [SampleableType H] (hash : HashInstance PP T X H h w v) :
-    LosslessSampler ProbCompRuntime.probComp (keygen hash) := by
-  unfold LosslessSampler
-  simp
-
-/-- Every runtime-producible key pair satisfies the raw-key consistency invariant. -/
-theorem consistent_generated [SampleableType H] [SampleableType R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (ks : PublicKey PP H × SecretKey PP H h v)
-    (hks : (scheme hash enc K).Generated ProbCompRuntime.probComp ks) :
-    Consistent hash ks.1 ks.2 := by
-  rw [SyncSignatureAlg.Generated, ProbCompRuntime.probComp_evalDist,
-    ← prEvent_eq_evalDist_map] at hks
-  obtain ⟨_, hmem, rfl⟩ := (OracleComp.prEvent_pos_iff _ _).mp hks
-  simp only [scheme, keygen, mem_support_bind_iff, support_pure,
-    Set.mem_singleton_iff] at hmem
-  obtain ⟨pp, _, starts, _, rfl⟩ := hmem
+/-- Every key pair that key generation can return is consistent. -/
+theorem consistent_of_mem_support_keygen [SampleableType H]
+    (hash : HashInstance PP T X H h w v) (ks : PublicKey PP H × SecretKey PP H h v)
+    (hks : ks ∈ support (keygen hash)) : Consistent hash ks.1 ks.2 := by
+  simp only [keygen, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hks
+  obtain ⟨pp, _, starts, _, rfl⟩ := hks
   exact consistent_keys hash pp starts
 
 /-- An attacker-supplied signature is rejected whenever its randomizer fails to encode. -/
@@ -121,12 +87,9 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
     (ks : PublicKey PP H × SecretKey PP H h v) (hc : Consistent hash ks.1 ks.2)
     (ep : Fin (2 ^ h)) (msg : M) :
     (scheme hash enc K).successMass ProbCompRuntime.probComp ks ep msg =
-      let secretKey := ks.2
       IncomparableEncoding.Retry.successMass enc ProbCompRuntime.probComp ($ᵗ R)
-        secretKey.seed msg ep K := by
+        ks.2.seed msg ep K := by
   classical
-  dsimp
-  let secretKey := ks.2
   let _ : MeasurableSpace (Option (Codeword v (2 ^ w) × R)) := ⊤
   let _ : DiscreteMeasurableSpace (Option (Codeword v (2 ^ w) × R)) :=
     ⟨fun _ => trivial⟩
@@ -145,7 +108,7 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
   | none => simp [SyncSignatureAlg.accepts]
   | some wr =>
       have hv := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
-        ($ᵗ R) secretKey.seed msg ep K wr.1 wr.2 ho
+        ($ᵗ R) ks.2.seed msg ep K wr.1 wr.2 ho
       have ha := verify_signatureOfWord hash enc ks.1 ks.2 hc ep msg wr hv
       simp [SyncSignatureAlg.accepts, ha]
 
@@ -188,51 +151,31 @@ theorem successMass_eq_one_sub_pow [SampleableType H] [SampleableType R]
     (ks : PublicKey PP H × SecretKey PP H h v) (hc : Consistent hash ks.1 ks.2)
     (ep : Fin (2 ^ h)) (msg : M) :
     (scheme hash enc K).successMass ProbCompRuntime.probComp ks ep msg =
-      let secretKey := ks.2
-      1 - (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) secretKey.seed msg ep) ^ K := by
-  dsimp
-  let secretKey := ks.2
+      1 - (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) ks.2.seed msg ep) ^ K := by
   rw [successMass_eq_retry hash enc K ks hc]
   exact IncomparableEncoding.Retry.successMass_eq_one_sub_pow enc ProbCompRuntime.probComp
-    ProbCompRuntime.samplingLaws_probComp ($ᵗ R) (by
-      unfold LosslessSampler
-      simp) secretKey.seed msg ep K
+    ProbCompRuntime.samplingLaws_probComp ($ᵗ R) (losslessSampler_probComp _) ks.2.seed msg ep K
 
-/-- Canonical pointwise encoding error bounds correctness at every generated key. -/
+/-- Lemma 3 of DKKW25: if one draw of the encoding fails with probability at most `δ`, then for
+every generated key, epoch and message, signing with `K` retries fails to produce a verifying
+signature with probability at most `δ ^ K`. -/
 theorem completePerKey [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
     (he : enc.CanonicalErrorAtMost δ) :
     (scheme hash enc K).CompletePerKey ProbCompRuntime.probComp (δ ^ K) := by
   intro ks hks ep msg
-  rw [successMass_eq_one_sub_pow hash enc K ks (consistent_generated hash enc K ks hks)]
+  rw [successMass_eq_one_sub_pow hash enc K ks (consistent_of_mem_support_keygen hash ks
+    (((scheme hash enc K).generated_probComp_iff_mem_support ks).mp hks))]
   exact tsub_le_tsub_left (pow_le_pow_left' (he ks.2.seed msg ep) K) 1
 
-/-- Lemma 3's joint keygen-sign-verify observation under the canonical pointwise bound. -/
+/-- The joint form of `completePerKey`: key generation, signing and verification together fail
+with probability at most `δ ^ K`. -/
 theorem complete [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
     (he : enc.CanonicalErrorAtMost δ) :
     (scheme hash enc K).Complete ProbCompRuntime.probComp (δ ^ K) :=
   (completePerKey hash enc K δ he).complete
-
-/-- The uniform paper-facing encoding law gives both per-key and joint correctness. -/
-theorem complete_of_uniform [SampleableType H] [SampleableType R] [Fintype R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
-    (he : enc.UniformErrorAtMost ProbCompRuntime.probComp ($ᵗ R) δ) :
-    (scheme hash enc K).CompletePerKey ProbCompRuntime.probComp (δ ^ K) ∧
-      (scheme hash enc K).Complete ProbCompRuntime.probComp (δ ^ K) := by
-  have hpointwise := ((enc.uniformErrorAtMost_uniformSample_iff δ).1 he)
-  exact ⟨completePerKey hash enc K δ hpointwise, complete hash enc K δ hpointwise⟩
-
-/-- Actual canonical key generation and joint correctness under the pointwise encoding bound. -/
-theorem complete_and_keygen_lossless [SampleableType H] [SampleableType R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
-    (he : enc.CanonicalErrorAtMost δ) :
-    LosslessSampler ProbCompRuntime.probComp (scheme hash enc K).keygen ∧
-      (scheme hash enc K).Complete ProbCompRuntime.probComp (δ ^ K) :=
-  ⟨keygen_lossless hash, complete hash enc K δ he⟩
 
 end GXMSS

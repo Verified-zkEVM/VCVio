@@ -13,6 +13,7 @@ public import VCVioTest.IncomparableEncoding.Retry
 public import HashSigTest.GXMSS.Merkle
 public import VCVio.CryptoFoundations.SyncSignatureAlg
 import all HashSig.GXMSS.Chain
+import all HashSig.GXMSS.Merkle
 
 /-!
 # GXMSS construction and correctness audit root
@@ -82,6 +83,22 @@ theorem composed_verification :
   apply verify_signatureOfWord
   · exact consistent_keys _ _ _
   · rfl
+
+/-- The honest signature for epoch two is rejected at epoch three. -/
+theorem wrong_epoch_rejected :
+    verify (ChainProbe.traceInstance 3 3) enc
+      (keys (ChainProbe.traceInstance 3 3) () (fun ep _ => [90 + ep.val])).1 3 ()
+      (signatureOfWord (ChainProbe.traceInstance 3 3)
+        (keys (ChainProbe.traceInstance 3 3) () (fun ep _ => [90 + ep.val])).2
+        2 (word, true)) = false := by decide
+
+/-- Replacing the one-time signature value by the chain start makes verification fail. -/
+theorem tampered_ots_rejected :
+    verify (ChainProbe.traceInstance 3 3) enc
+      (keys (ChainProbe.traceInstance 3 3) () (fun ep _ => [90 + ep.val])).1 2 ()
+      { signatureOfWord (ChainProbe.traceInstance 3 3)
+          (keys (ChainProbe.traceInstance 3 3) () (fun ep _ => [90 + ep.val])).2
+          2 (word, true) with ots := fun _ => [92] } = false := by decide
 
 /-- A failed draw followed by success returns the true randomizer and consumes exactly two draws. -/
 theorem successful_randomizer_recovery :

@@ -67,7 +67,9 @@ private theorem chainStep_of_pos_le (P : HashInstance PP T X H h w v) (pp : PP)
     (HashInstance.thf P).eval pp (P.chainTweak (e, i, ⟨j - 1, by omega⟩)) (P.digestInput x) := by
   simp [chainStep, hj]
 
-/-- Construction 2's chain at public seed, epoch, chain label, start and length. -/
+/-- Construction 2's chain at public seed, epoch, chain label, start and length. The paper
+defines it for `k + s ≤ 2 ^ w - 1`; here steps past position `2 ^ w - 1` leave the value
+unchanged. -/
 def chain (P : HashInstance PP T X H h w v) (pp : PP)
     (e : Fin (2 ^ h)) (i : Fin v) (k s : ℕ) (x : H) : H :=
   chainWith (P.chainStep pp e i) k s x
