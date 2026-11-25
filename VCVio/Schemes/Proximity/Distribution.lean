@@ -28,14 +28,6 @@ theorem value_map {F I R V : Type} [Semiring F]
     value (fun i => f (table i)) ts = f (value table ts) := by
   simp only [value, map_list_sum, List.map_map, Function.comp_def, map_smul]
 
-/-- Extending a scalar table and then interpreting it as a group table commutes with fallback. -/
-theorem extendTable_smul {F I G : Type} [Semiring F] [AddCommMonoid G]
-    [Module F G] [DecidableEq I] (S : Finset I) (ρ : S → F) (g : G) :
-    extendTable S 0 (fun i => ρ i • g) = fun i => extendTable S 0 ρ i • g := by
-  funext i
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> simp
-
 /-- A covered chronological execution has the uniform scalar-table law. -/
 theorem oracle_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
     [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq I]
@@ -64,7 +56,7 @@ theorem oracle_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
   have he : GroupModel.LinearFunctional.extendTable S (0 : G)
       (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
       fun i => GroupModel.LinearFunctional.extendTable S 0 ρ i • g := by
-    exact extendTable_smul S ρ g
+    exact funext (extendTable_smul S ρ g)
   rw [he]
   have hv (ts : List (I × F)) : value (fun i => extendTable S 0 ρ i • g) ts =
       value (extendTable S 0 ρ) ts • g :=
@@ -102,7 +94,7 @@ theorem targetProgram_scalar_table {F I M G α : Type} [Field F] [SampleableType
   have he : GroupModel.LinearFunctional.extendTable S (0 : G)
       (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
       fun i => GroupModel.LinearFunctional.extendTable S 0 ρ i • g := by
-    exact extendTable_smul S ρ g
+    exact funext (extendTable_smul S ρ g)
   rw [he]
   have hv (ts : List (I × F)) : value (fun i => extendTable S 0 ρ i • g) ts =
       value (extendTable S 0 ρ) ts • g :=

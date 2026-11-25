@@ -8,7 +8,6 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedQuery
 public import Mathlib.LinearAlgebra.BilinearMap
-import Mathlib.Algebra.Module.Torsion.Free
 
 /-! # OOPS signatures with topic-indexed polynomial hashes
 
@@ -59,13 +58,6 @@ Uniform randomness and the polynomial-base random oracle are the two ambient int
     let h ← liftM (hash (G := G₁) degree mt)
     return decide (e σ g₂ = e h pk)
 
-/-- Bilinearity makes an honest OOPS signature satisfy the verification equation. -/
-theorem pairing_smul_eq {F G₁ G₂ Gₜ : Type} [Field F]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    [AddCommGroup Gₜ] [Module F Gₜ]
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (x : F) (h : G₁) :
-    e (x • h) g₂ = e h (x • g₂) := by simp
-
 /-- OOPS is perfectly complete with the shared lazy random-oracle runtime. -/
 theorem perfectlyComplete {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
@@ -80,13 +72,8 @@ theorem perfectlyComplete {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType 
     {b | b = true} = 1
   rw [evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
   intro f _
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl f) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + f.liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) (f.liftTarget ProbComp) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM f oa
   simp only [scheme, simulateQ_bind, simulateQ_pure, hlift]
   have hhash := simulateQ_unifFwd_weightedQuery (G := G₁)
     (fun i => f i) (terms degree mt)

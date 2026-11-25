@@ -156,6 +156,7 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Masking
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Probability
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.TraceExtraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedCover

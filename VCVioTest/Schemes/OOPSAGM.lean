@@ -91,7 +91,7 @@ private theorem signOnce_raw (m pk : ZMod 101) :
     (signOnce m).toUnforgeableAdversary.main pk = (do
       let σ ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inr (0, false))
       return ((m, false), σ)) := by
-  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, OOPS.AGM.oracle,
+  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, sourceOracle,
     Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
@@ -152,24 +152,33 @@ theorem perfectlyComplete :
       (ProbCompRuntime.rom ((Bool × Fin 3) →ₒ (ZMod 101))) :=
   OOPS.perfectlyComplete _ _ _
 
-/-- With all three bases equal to seven, message three hashes to ninety-one and secret five
-signs it as fifty-one. This checks the actual signing program against a fixed oracle table. -/
+/-- With bases `H(t, j) = 10 j + 2` on topic `false` (and `10 j + 1` on `true`), message three
+hashes to `2 + 3 · 12 + 9 · 22 = 34` and secret five signs it as `69`. Reversing the base order
+or reading the other topic gives a different value. -/
 theorem honest_signature :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (fun _ : Bool × Fin 3 => (7 : (ZMod 101)))))
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn
+        (fun p : Bool × Fin 3 => (10 * (p.2 : ZMod 101) + if p.1 then 1 else 2))))
       ((OOPS.scheme (T := Bool) (LinearMap.mul (ZMod 101) (ZMod 101)) 1 2).sign 5 5 (3, false)) =
-      pure (51 : (ZMod 101)) := by
+      pure (69 : (ZMod 101)) := by
   simp only [OOPS.scheme, simulateQ_bind, OOPS.hash, simulateQ_unifFwd_weightedQuery,
     pure_bind, simulateQ_pure]
   congr 1
 
-/-- The honestly computed signature satisfies the actual verification program. -/
+/-- The honestly computed signature satisfies the actual verification program, and the
+signature for a constant table does not. -/
 theorem honest_verification :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (fun _ : Bool × Fin 3 => (7 : (ZMod 101)))))
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn
+        (fun p : Bool × Fin 3 => (10 * (p.2 : ZMod 101) + if p.1 then 1 else 2))))
+      ((OOPS.scheme (T := Bool) (LinearMap.mul (ZMod 101) (ZMod 101)) 1 2).verify 5 (3, false) 69) =
+      pure true ∧
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn
+        (fun p : Bool × Fin 3 => (10 * (p.2 : ZMod 101) + if p.1 then 1 else 2))))
       ((OOPS.scheme (T := Bool) (LinearMap.mul (ZMod 101) (ZMod 101)) 1 2).verify 5 (3, false) 51) =
-      pure true := by
-  simp only [OOPS.scheme, simulateQ_bind, OOPS.hash, simulateQ_unifFwd_weightedQuery,
-    pure_bind, simulateQ_pure]
-  congr 1
+      pure false := by
+  constructor <;>
+  · simp only [OOPS.scheme, simulateQ_bind, OOPS.hash, simulateQ_unifFwd_weightedQuery,
+      pure_bind, simulateQ_pure]
+    congr 1
 
 /-- Duplicate messages and other topics do not increase the forged topic's distinct count. -/
 theorem admissible_repeated_and_other_topic :
@@ -198,21 +207,15 @@ theorem generator_forgery_exists :
       ∀ pk, A.toUnforgeableAdversary.main pk = pure ((0, false), 1) :=
   ⟨generatorForgery, generatorForgery_raw⟩
 
-private theorem generatorForgery_good (X Y : (ZMod 101)) :
+/-- The good reduction on the generator fixture returns `1 / ρ` for a uniform table value `ρ`,
+whatever the challenge. -/
+theorem generatorForgery_good (X Y : (ZMod 101)) :
     OOPS.goodReduction generatorForgery 1 X 1 Y =
       (fun ρ : (ZMod 101) => 1 / ρ) <$> ($ᵗ (ZMod 101)) := by
   simp [OOPS.goodReduction, OOPS.reductionRun, weightedExtractionProgram,
     generatorForgery, Explained.ofVectors, OOPS.AGM.initialInput, sourceInputs,
     OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
     QueryImpl.simulateQ_add_liftM_right]
-
-/-- A concrete good-reduction execution with base value seventy-one extracts thirty-seven. -/
-theorem good_reduction_run :
-    (37 : (ZMod 101)) ∈ support (OOPS.goodReduction generatorForgery 1 37 1 37) := by
-  rw [generatorForgery_good, support_map]
-  refine ⟨71, ?_, ?_⟩
-  · simp
-  · exact (div_eq_iff (by decide : (71 : ZMod 101) ≠ 0)).2 (by decide)
 
 /-- The concrete admissible adversary instantiates the main EUF-CMA bound over `ZMod 101`
 with the existing random-oracle game and both named reductions. -/

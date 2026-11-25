@@ -161,13 +161,8 @@ private theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
           decide (e z.1.2 g₂ = e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum)
             (x • g₂))) := by
   classical
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + (QueryImpl.ofFn H).liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) ((QueryImpl.ofFn H).liftTarget _) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
   simp only [SignatureAlg.unforgeableExperiment, scheme, bind_assoc, pure_bind,
     simulateQ_bind, simulateQ_pure, hlift, hash, simulateQ_unifFwd_weightedQuery]
   apply bind_congr
@@ -184,34 +179,6 @@ private theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
     exact decide_eq_decide.mpr Iff.rfl
   · simp only [scheme, hash, bind_pure_comp]
 
-/-- A finite cover of the existing signature experiment gives its exact fixed-table winning
-probability; all signing requests and final verification use the same table. -/
-theorem unforgeableAdvantage_eq_table {F T G₁ G₂ Gₜ : Type}
-    [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
-    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
-    [DecidableEq Gₜ] [DecidableEq T]
-    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
-    (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree)
-    (S : Finset (T × Fin (degree + 1)))
-    (hS : QueriesCovered S (SignatureAlg.unforgeableExperiment A.toUnforgeableAdversary)) :
-    SignatureAlg.unforgeableAdvantage
-        (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)) A.toUnforgeableAdversary =
-      Pr{let table ← ($ᵗ (S → G₁) : ProbComp _)
-         let x ← ($ᵗ F : ProbComp F)
-         let H := extendTable S 0 table
-         let z ← weightedFixedRun H
-           (fun m => x • ((terms degree m).map fun p => p.2 • H p.1).sum)
-           (rawMain A (x • g₂))}[
-        z.1.value.data ∉ weightedSignedMessages z.2 ∧
-          e (forgery z.1).2 g₂ =
-            e (((terms degree z.1.value.data).map fun p => p.2 • H p.1).sum) (x • g₂)] := by
-  rw [SignatureAlg.unforgeableAdvantage, ProbCompRuntime.rom_evalDist,
-    ← prEvent_eq_evalDist_singleton]
-  rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq]
-  simp only [unforgeableExperiment_fixedTable, AlgebraicAdversary.toUnforgeableAdversary,
-    weightedFixedRun, simulateQ_map, StateT.run_map, map_bind, bind_map_left,
-    rawMain, prEvent_norm, Bool.and_eq_true, decide_eq_true_eq, forgery]
-
 private theorem terms_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module F G]
     (ts : List (I × F)) (ρ : I → F) (g : G) :
     (ts.map fun p => p.2 • (ρ p.1 • g)).sum =
@@ -219,12 +186,6 @@ private theorem terms_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module
   induction ts with
   | nil => simp
   | cons p rest ih => simp [ih, add_smul, mul_smul]
-
-private theorem table_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module F G]
-    [DecidableEq I] (S : Finset I) (ρ : S → F) (g : G) (i : I) :
-    extendTable S 0 (fun i => ρ i • g) i = extendTable S 0 ρ i • g := by
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> simp
 
 /-- Successful fresh forgeries in the common scalar-table view obey the degree rule. -/
 theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
@@ -281,7 +242,7 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
   rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
     ← h.prEvent_eq (· = true)]
   have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
-      (fun i => extendTable S 0 ρ i • g₁) := funext (table_smul S ρ g₁)
+      (fun i => extendTable S 0 ρ i • g₁) := funext (extendTable_smul S ρ g₁)
   simp only [bind_map_left, unforgeableExperiment_fixedTable, htab, terms_smul,
     AlgebraicAdversary.toUnforgeableAdversary, weightedFixedRun, simulateQ_map,
     StateT.run_map, fixedView, rawMain, scalarHash, prEvent_norm,

@@ -84,13 +84,8 @@ theorem perfectlyComplete {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   change 𝒟[(simulateQ (Index Slot dimension →ₒ G₁).romImpl _).run' ∅] {b | b = true} = 1
   rw [evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
   intro f _
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl f) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + f.liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + (Index Slot dimension →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) (f.liftTarget ProbComp) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM f oa
   have hh := hash_table f msg
   change simulateQ (unifFwdAnswerImpl f) (hash msg) = _ at hh
   have hp (x : F) (v : G₁) : e (x • v) g₂ = e v (x • g₂) := by simp
