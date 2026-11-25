@@ -115,13 +115,4 @@ theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
     rw [hj]
   exact hRstar (heval.trans hquery)
 
-/-- Polynomial terms coincide with the topic-indexed linear-functional weight family. -/
-theorem sum_terms_eq_sum_weight {G : Type} [Semiring F] [Fintype T] [DecidableEq T]
-    [AddCommMonoid G] [Module F G] (degree : ℕ)
-    (H : T × Fin (degree + 1) → G) (mt : F × T) :
-    ((terms degree mt).map fun p => p.2 • H p.1).sum =
-      ∑ i, weight degree i mt • H i := by
-  rw [terms, List.map_ofFn, List.sum_ofFn]
-  simp [weight, Fintype.sum_prod_type]
-
 end OOPS

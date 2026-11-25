@@ -6,7 +6,6 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.OOPS.AGM.Reductions
-public import VCVio.Schemes.OOPS.Admissibility
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 import all VCVio.Schemes.OOPS.AGM.Reductions

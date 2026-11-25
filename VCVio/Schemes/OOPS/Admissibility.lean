@@ -32,13 +32,6 @@ instance {F T : Type} [DecidableEq F] [DecidableEq T]
     (degree : ℕ) (mt : F × T) (signed : List (F × T)) :
     Decidable (admissible degree mt signed) := by unfold admissible; infer_instance
 
-/-- Indexed transcripts and the list-based degree rule count the same target messages. -/
-theorem admissible_ofFn_iff {F T : Type} [DecidableEq F] [DecidableEq T]
-    (degree : ℕ) {Q : ℕ} (v : Fin Q → F × T) (mt : F × T) :
-    admissible degree mt (List.ofFn v) ↔ (targetMessages v mt.2).card ≤ degree := by
-  rw [targetMessages_eq_ofFn]
-  rfl
-
 /-- The actual signing list yields a nonzero target coordinate for every explanation vector
 when the final message is fresh and obeys the target-topic degree rule. -/
 theorem exists_gapCoeff_ne_zero_of_admissible {F T : Type}

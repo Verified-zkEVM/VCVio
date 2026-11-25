@@ -8,7 +8,6 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedQuery
 public import Mathlib.LinearAlgebra.BilinearMap
-import Mathlib.Algebra.Module.Torsion.Free
 
 /-! # OOPS signatures with topic-indexed polynomial hashes
 
@@ -58,13 +57,6 @@ Uniform randomness and the polynomial-base random oracle are the two ambient int
   verify pk mt σ := do
     let h ← liftM (hash (G := G₁) degree mt)
     return decide (e σ g₂ = e h pk)
-
-/-- Bilinearity makes an honest OOPS signature satisfy the verification equation. -/
-theorem pairing_smul_eq {F G₁ G₂ Gₜ : Type} [Field F]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    [AddCommGroup Gₜ] [Module F Gₜ]
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (x : F) (h : G₁) :
-    e (x • h) g₂ = e h (x • g₂) := by simp
 
 /-- OOPS is perfectly complete with the shared lazy random-oracle runtime. -/
 theorem perfectlyComplete {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F]
