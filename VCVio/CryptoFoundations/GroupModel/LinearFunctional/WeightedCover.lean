@@ -7,7 +7,6 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution
 import all VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
-import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 
 /-! # Finite covers for weighted interactions
 
@@ -46,15 +45,6 @@ theorem WeightedInterfaceCovered.mono {F I M G α : Type}
     · exact hSU hq
     · exact fun p hp => hSU (hq p hp)
   · exact fun out hout p hp => hSU (hout p hp)
-
-/-- Every finite-answer private-oracle computation has a finite query cover. -/
-theorem exists_queriesCovered {I R α : Type} [Finite R]
-    (oa : OracleComp (unifSpec + (I →ₒ R)) α) : ∃ S : Finset I, QueriesCovered S oa := by
-  classical
-  refine ⟨possibleRandomOracleKeys oa, ?_⟩
-  apply (allQueriesSatisfy_possibleRandomOracleKeys oa).mono
-  intro q hq
-  cases q <;> exact hq
 
 /-- Finite public answers give a common finite base cover for a finite family of interactions. -/
 theorem exists_weightedInterfaceCovered {F I M G α K : Type} [Finite G] [Finite K]
