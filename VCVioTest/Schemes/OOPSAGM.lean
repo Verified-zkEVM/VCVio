@@ -217,6 +217,19 @@ theorem generatorForgery_good (X Y : (ZMod 101)) :
     OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
     QueryImpl.simulateQ_add_liftM_right]
 
+/-- The bad reduction on the generator fixture reads the forged message's table pair `(a, b)` and
+returns `-b / a`, whatever the challenge. -/
+theorem generatorForgery_bad (X Y : (ZMod 101)) :
+    OOPS.badReduction generatorForgery 1 X 1 Y =
+      (do
+        let _ ← $ᵗ (ZMod 101)
+        let r ← $ᵗ (ZMod 101 × ZMod 101)
+        return -r.2 / r.1) := by
+  simp [OOPS.badReduction, OOPS.reductionRun, weightedExtractionProgram,
+    generatorForgery, Explained.ofVectors, OOPS.AGM.initialInput, sourceInputs,
+    OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
+    QueryImpl.simulateQ_add_liftM_right]
+
 /-- The concrete admissible adversary instantiates the main EUF-CMA bound over `ZMod 101`
 with the existing random-oracle game and both named reductions. -/
 theorem generatorForgery_unforgeable_bound :

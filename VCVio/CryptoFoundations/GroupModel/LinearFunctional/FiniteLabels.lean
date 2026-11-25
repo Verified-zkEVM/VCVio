@@ -148,6 +148,15 @@ theorem extendTable_smul {M R G : Type} [Semiring R] [AddCommMonoid G] [Module R
     extendTable S 0 (fun i => ρ i • g) m = extendTable S 0 ρ m • g := by
   simpa using extendTable_map S (· • g) 0 ρ m
 
+/-- Every finite-answer private-oracle computation has a finite query cover. -/
+theorem exists_queriesCovered {I R α : Type} [Finite R]
+    (oa : OracleComp (unifSpec + (I →ₒ R)) α) : ∃ S : Finset I, QueriesCovered S oa := by
+  classical
+  refine ⟨possibleRandomOracleKeys oa, ?_⟩
+  apply (allQueriesSatisfy_possibleRandomOracleKeys oa).mono
+  intro q hq
+  cases q <;> exact hq
+
 /-- Every finitely covered lazy program has a finite-table interpretation, even for an infinite
 label type. The fallback is unobservable because all lookups belong to the cover. -/
 theorem simulateQ_romImpl_evalDistEq_finite_table {M R α : Type}
