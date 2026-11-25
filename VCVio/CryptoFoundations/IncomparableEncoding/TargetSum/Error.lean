@@ -31,7 +31,7 @@ open IncomparableEncoding
 
 open ENNReal
 
-variable {m : Type → Type} [Monad m] {PP M R E Tweak : Type} {v w target : ℕ}
+variable {m : Type → Type*} [Monad m] {PP M R E Tweak : Type} {v w target : ℕ}
 
 /-- The probability that the hash output at tweak `tw` lands in `event`, over one draw of the
 randomizer from `sample`. -/

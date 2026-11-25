@@ -55,7 +55,6 @@ SM-DT-rTCR adversary against the message hash with at least the same advantage, 
 record and retry capacities. -/
 theorem advantage_le_hash [SampleableType R]
     [DecidableEq M] [DecidableEq R] [DecidableEq E] [DecidableEq Tweak]
-    [DecidableEq (Codeword n₀ (2 ^ w))]
     (params : Parameters PP M R E Tweak n₀ w)
     (hEpoch : Function.Injective params.epochToTweak) (p K : ℕ)
     (source : TargetCollisionResistance.Adversary

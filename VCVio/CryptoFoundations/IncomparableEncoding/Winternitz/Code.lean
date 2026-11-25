@@ -37,14 +37,10 @@ open IncomparableEncoding VCVio.Algorithms
 @[expose] def checksumWidth (n₀ w : ℕ) : ℕ :=
   Nat.log (2 ^ w) (maximum n₀ w) + 1
 
-/-- A positive bit width makes the digit radix at least two. -/
-theorem one_lt_radix {w : ℕ} (hw : 0 < w) : 1 < 2 ^ w :=
-  Nat.one_lt_pow (Nat.ne_of_gt hw) (by decide)
-
 /-- Every complementary checksum fits in the selected digit width. -/
 theorem maximum_lt_pow_width (n₀ w : ℕ) (hw : 0 < w) :
     maximum n₀ w < (2 ^ w) ^ checksumWidth n₀ w :=
-  Nat.lt_pow_succ_log_self (one_lt_radix hw) (maximum n₀ w)
+  Nat.lt_pow_succ_log_self (Nat.one_lt_two_pow hw.ne') (maximum n₀ w)
 
 /-- The sum of the payload digits. -/
 @[expose] def payloadSum {n₀ w : ℕ} (payload : Codeword n₀ (2 ^ w)) : ℕ :=
@@ -86,7 +82,8 @@ theorem checksum_eq_padded_digits {n₀ w : ℕ} (hw : 0 < w)
     (payload : Codeword n₀ (2 ^ w)) :
     (List.ofFn fun i => (checksum payload i).val) =
       Nat.digitsAppend (2 ^ w) (checksumWidth n₀ w) (complement payload) :=
-  (Nat.digitsAppend_eq_ofFn _ _ _ (one_lt_radix hw) (complement_lt_pow_width hw payload)).symm
+  (Nat.digitsAppend_eq_ofFn _ _ _ (Nat.one_lt_two_pow hw.ne')
+    (complement_lt_pow_width hw payload)).symm
 
 /-- The checksum digits decode to the complement. -/
 theorem checksum_reconstruct {n₀ w : ℕ} (hw : 0 < w)
@@ -94,7 +91,7 @@ theorem checksum_reconstruct {n₀ w : ℕ} (hw : 0 < w)
     Nat.ofDigits (2 ^ w) (List.ofFn fun i => (checksum payload i).val) =
       complement payload := by
   rw [checksum_eq_padded_digits hw]
-  exact (Nat.setInvOn_digitsAppend_ofDigits (one_lt_radix hw) _).2
+  exact (Nat.setInvOn_digitsAppend_ofDigits (Nat.one_lt_two_pow hw.ne') _).2
     (complement_lt_pow_width hw payload)
 
 /-- The payload followed by its checksum digits. -/

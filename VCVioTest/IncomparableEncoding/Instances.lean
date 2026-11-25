@@ -165,4 +165,47 @@ theorem target_single_digit_rejected :
     TargetSum.accepts 1 (v := 1) (radix := 2) (fun _ => 0) = false := by
   decide
 
+/-- The hash returns its randomizer, so a uniform randomizer gives a uniform hash output. -/
+@[expose] def identityTargetParameters :
+    TargetSum.Parameters PUnit PUnit (Codeword 2 (2 ^ 2)) PUnit PUnit 2 2 3 where
+  thf := { seedGen := pure PUnit.unit, eval := fun _ _ (_, r) => r }
+  epochToTweak := fun _ => PUnit.unit
+
+/-- With that hash and a uniform randomizer, `EpsilonUniform` holds at `ε = 0`. -/
+theorem identity_epsilonUniform_zero :
+    TargetSum.EpsilonUniform identityTargetParameters ProbCompRuntime.probComp
+      ($ᵗ (Codeword 2 (2 ^ 2))) 0 := by
+  intro pp tw msg event
+  let : MeasurableSpace (Codeword 2 (2 ^ 2)) := ⊤
+  have h : TargetSum.outputEventMass identityTargetParameters ProbCompRuntime.probComp
+      ($ᵗ (Codeword 2 (2 ^ 2))) pp tw msg event = TargetSum.uniformEventMass 2 2 event := by
+    unfold TargetSum.outputEventMass TargetSum.uniformEventMass
+    rw [ProbCompRuntime.probComp.evalDist_map _ Measurable.of_discrete,
+      MeasureTheory.Measure.map_apply Measurable.of_discrete (MeasurableSet.singleton true),
+      ProbCompRuntime.probComp_evalDist]
+    have hpre : (fun r => decide (identityTargetParameters.thf.eval pp tw (msg, r) ∈ event)) ⁻¹'
+        ({true} : Set Bool) = (event : Set (Codeword 2 (2 ^ 2))) := by
+      ext r
+      simp only [identityTargetParameters, Set.mem_preimage, Set.mem_singleton_iff, Finset.mem_coe]
+      exact decide_eq_true_iff
+    rw [hpre, SampleableType.evalDist_uniformSample_eq_encard_div]
+    simp [div_eq_mul_inv]
+  rw [h, ENNReal.absDiff_self]
+
+/-- Lemma 7 at this witness: the failure mass is at most the uniform rejection mass, which is
+below one because four of the sixteen words have digit sum three. -/
+theorem identity_failureMass_lt_one (pp msg ep : PUnit) :
+    (TargetSum.encoding identityTargetParameters).failureMass ProbCompRuntime.probComp
+      ($ᵗ (Codeword 2 (2 ^ 2))) pp msg ep < 1 := by
+  have h := TargetSum.failureMass_le identityTargetParameters ProbCompRuntime.probComp
+    ($ᵗ (Codeword 2 (2 ^ 2))) 0 identity_epsilonUniform_zero pp msg ep
+  have hc : TargetSum.coefficient 2 2 3 = 4 := by
+    rw [TargetSum.coefficient_eq_acceptedCount]
+    decide
+  have hmass : TargetSum.uniformRejectionMass 2 2 3 < 1 := by
+    rw [TargetSum.uniformRejectionMass, hc]
+    exact ENNReal.sub_lt_self (by simp) (by simp) (by simp)
+  rw [zero_add] at h
+  exact h.trans_lt hmass
+
 end IncomparableEncoding.InstanceProbe

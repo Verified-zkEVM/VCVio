@@ -48,7 +48,7 @@ theorem two_codewords (p : Parameters PP M R E Tweak n₀ w) :
     ∃ x y : Codeword (n₀ + checksumWidth n₀ w) (2 ^ w),
       x ∈ checksumWordCode n₀ w ∧ y ∈ checksumWordCode n₀ w ∧ x ≠ y := by
   let zero : Codeword n₀ (2 ^ w) := fun _ => ⟨0, by positivity⟩
-  let one : Codeword n₀ (2 ^ w) := fun _ => ⟨1, one_lt_radix p.digitWidthPositive⟩
+  let one : Codeword n₀ (2 ^ w) := fun _ => ⟨1, Nat.one_lt_two_pow p.digitWidthPositive.ne'⟩
   refine ⟨word zero, word one, ⟨zero, rfl⟩, ⟨one, rfl⟩, ?_⟩
   intro heq
   have hcoord := congrFun heq (Fin.castAdd (checksumWidth n₀ w)
@@ -71,7 +71,7 @@ outputs. -/
 
 /-- Lemma 5 of DKKW25: the Winternitz encoding fails with probability zero, for every randomizer
 sampler. -/
-theorem failureMass_zero {m : Type → Type} [Monad m]
+theorem failureMass_zero {m : Type → Type*} [Monad m]
     (p : Parameters PP M R E Tweak n₀ w)
     (runtime : ProbCompRuntime m) (sample : m R) (pp : PP) (msg : M) (ep : E) :
     (encoding p).failureMass runtime sample pp msg ep = 0 := by
