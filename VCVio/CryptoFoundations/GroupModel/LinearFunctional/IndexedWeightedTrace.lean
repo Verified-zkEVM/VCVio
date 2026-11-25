@@ -22,7 +22,7 @@ open OracleComp OracleSpec
 namespace GroupModel.LinearFunctional
 
 /-- Independent uniform tables pair to a uniform table of pairs. -/
-theorem uniformSample_pair_tables {F I : Type} [SampleableType F] [Fintype I] [DecidableEq I] :
+theorem uniformSample_pair_tables {F I : Type} [SampleableType F] [Fintype I] :
     (do let a ← $ᵗ (I → F); let b ← $ᵗ (I → F); return fun i => (a i, b i)) =ᵈ
       ($ᵗ (I → F × F) : ProbComp _) := by
   apply SampleableType.evalDistEq_uniformSample_pair_of_bijective

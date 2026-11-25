@@ -107,7 +107,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
   have hx : Pr{let b ← DLog11.experiment g₁ g₂ (xReduction A)}[b = true] =
       Pr{let z ← game}[gx z] := by
     rw [← horder.prEvent_eq gx]
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
@@ -123,7 +123,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
         let z ← AGM.fixedView A (extendTable S 0 ρ) x y
         return (ρ, x, y, z))
     rw [hswap.prEvent_eq gy]
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
@@ -178,7 +178,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
          let a ← $ᵗ (S → F); let b ← $ᵗ (S → F)
          let z ← pub (fun i => a i * α + b i)}[
         (-∑ i, gap z.2.2 i * b i) / (∑ i, gap z.2.2 i * a i) = α] := by
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
