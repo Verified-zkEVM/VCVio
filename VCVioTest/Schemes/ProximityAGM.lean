@@ -51,10 +51,6 @@ private def oneHash :
     · exact fun s => by cases s <;> exact .nil
     · intro reply
       exact Explained.valid_ofVectors _ _ _
-  protocol input := by
-    rw [allPathsSatisfy_query_bind]
-    refine ⟨fun s => by cases s <;> rfl, fun reply _ => ?_⟩
-    simp [output, Explained.ofVectors]
 
 private theorem oneHash_raw (pk : K) :
     oneHash.toUnforgeableAdversary.main pk = (do
@@ -144,12 +140,8 @@ theorem security (dimension : ℕ)
       Pr{let b ← DLog11.experiment 1 1 (Proximity.goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment 1 1 (Proximity.badReduction A)}[b = true] +
       1 / 101 + Proximity.freshCollisionProbability A qh qs := by
-  have hg : Function.Bijective (· • (1 : ZMod 101) : ZMod 101 → ZMod 101) := by
-    constructor
-    · intro x y h
-      simpa only [smul_eq_mul, mul_one] using h
-    · intro y
-      exact ⟨y, by simp⟩
+  have hg : Function.Surjective (· • (1 : ZMod 101) : ZMod 101 → ZMod 101) :=
+    fun y => ⟨y, by simp⟩
   have he : LinearMap.mul (ZMod 101) (ZMod 101) 1 1 ≠ 0 := by simp
   simpa using Proximity.unforgeableAdvantage_le_of_algebraic A qh qs hqueries hg he
 
