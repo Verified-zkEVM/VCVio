@@ -7,7 +7,6 @@ Authors: Quang Dao
 module
 public import VCVio.Schemes.Proximity.Basic
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
-public import VCVio.OracleComp.Traversal
 public import VCVio.OracleComp.QueryTracking.QueryBound
 
 /-! # Certified algebraic adversaries for Proximity
@@ -81,18 +80,15 @@ end Proximity.AGM
 
 namespace Proximity
 
-/-- A certified interactive algebraic adversary with the Proximity message and output protocol. -/
+/-- A certified interactive algebraic adversary for Proximity: an algebraic program over the
+scheme's queries. Generators are supplied as group inputs; its output is read as a message and the
+first first-source point, or zero when there is none. -/
 structure AlgebraicAdversary (F Slot G₁ G₂ : Type) (dimension : ℕ) {Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) extends
     GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit
-      (AGM.Query F Slot dimension) AGM.Reply (Message F Slot dimension) where
-  /-- Requests have no group arguments; a forgery contains one first-source signature point. -/
-  protocol : ∀ input, allPathsSatisfy
-    (fun q => ∀ s, q.value.groups s = [])
-    (fun out => (out.value.groups false).length = 1 ∧ out.value.groups true = [])
-    (fun _ => Set.univ) (main input)
+      (AGM.Query F Slot dimension) AGM.Reply (Message F Slot dimension)
 
 /-- Execute the certified program against the direct scheme's raw oracle interface. -/
 @[expose] def AlgebraicAdversary.rawMain {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}

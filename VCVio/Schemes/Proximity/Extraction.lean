@@ -186,6 +186,6 @@ theorem goodRepresentation_extract {F Slot G₁ G₂ Gₜ : Type} {dimension : �
     (goodRepresentation ρ z.1 z.2).const /
       (Weighted.value ρ (terms z.1.value.data) - (goodRepresentation ρ z.1 z.2).lin) = κ := by
   exact (AffineForm.extract_secret
-    (pairing_eq_implies_eval_eq e g₁ g₂ he (fixedRun_good_sound A κ ρ z hz) hv) hgap).symm
+    (eval_eq_of_pairing_eq e g₁ g₂ he (fixedRun_good_sound A κ ρ z hz) hv) hgap).symm
 
 end Proximity.AGM

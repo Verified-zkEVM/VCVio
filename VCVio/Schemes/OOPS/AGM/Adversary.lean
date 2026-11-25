@@ -7,14 +7,13 @@ Authors: Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
 public import VCVio.Schemes.OOPS.Basic
-public import VCVio.OracleComp.Traversal
 
 /-! # Certified algebraic OOPS adversaries
 
 An adversary receives the first generator and the second generator/public key. Hash queries
-name a topic/degree base; signing queries name a scalar/topic pair. Every query has only plain
-data arguments, and every output has exactly one first-source signature point. Forgetting the
-explanations forwards exactly these queries to the original signature algorithm's oracles.
+name a topic/degree base; signing queries name a scalar/topic pair. Its output is read as a
+message and the first first-source point, or zero when there is none. Forgetting the explanations
+forwards exactly the queries to the original signature algorithm's oracles.
 -/
 
 public section
@@ -64,19 +63,14 @@ end OOPS.AGM
 
 namespace OOPS
 
-/-- A shared interactive algebraic adversary with the OOPS query and output protocol.
-Generators are supplied as group inputs; the pairing parameters index the forgetful map. -/
+/-- A shared interactive algebraic adversary with the OOPS queries. Generators are supplied as
+group inputs; the pairing parameters index the forgetful map. -/
 structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) (degree : ℕ) extends
     GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
-      (AGM.Query F T degree) AGM.Reply (F × T) where
-  /-- Queries have no group arguments and final outputs contain exactly one signature point. -/
-  protocol : ∀ input, allPathsSatisfy
-    (fun q => ∀ s, q.value.groups s = [])
-    (fun out => (out.value.groups false).length = 1 ∧ out.value.groups true = [])
-    (fun _ => Set.univ) (main input)
+      (AGM.Query F T degree) AGM.Reply (F × T)
 
 /-- Forget algebraic certificates while preserving the adversary's exact oracle computation. -/
 @[expose] def AlgebraicAdversary.toUnforgeableAdversary {F T G₁ G₂ Gₜ : Type}

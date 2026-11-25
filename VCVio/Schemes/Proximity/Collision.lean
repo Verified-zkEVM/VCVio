@@ -7,6 +7,7 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.Schemes.Proximity.Reductions
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Extraction
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Weights
 
 /-! # Proximity's fresh linear-collision event
 

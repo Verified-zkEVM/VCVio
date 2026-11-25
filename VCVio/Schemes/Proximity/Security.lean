@@ -43,12 +43,14 @@ theorem unforgeableAdvantage_le {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂)
-    (hg₁ : Function.Bijective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
+    (hg₁ : Function.Surjective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
     SignatureAlg.unforgeableAdvantage (ProbCompRuntime.rom (Index Slot dimension →ₒ G₁))
       A.toUnforgeableAdversary ≤
       Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (badReduction A)}[b = true] +
       1 / Fintype.card F + Pr{let b ← freshCollisionExperiment A}[b = true] := by
+  have hg₁ : Function.Bijective (· • g₁ : F → G₁) :=
+    ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩
   classical
   obtain ⟨S, hS⟩ := AGM.exists_base_cover A
   let table := fun ρ : S → F => extendTable S 0 ρ
@@ -94,7 +96,7 @@ theorem unforgeableAdvantage_le {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   have hgood : Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] =
       Pr{let z ← game}[good z] := by
     rw [← horder.prEvent_eq good]
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
@@ -146,7 +148,7 @@ theorem unforgeableAdvantage_le {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
          let a ← $ᵗ (S → F); let b ← $ᵗ (S → F)
          let z ← pub (fun i => a i * α + b i)}[
         (0 - ∑ i, AGM.gap S z.2 i * b i) / (∑ i, AGM.gap S z.2 i * a i) = α] := by
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
@@ -177,13 +179,14 @@ theorem unforgeableAdvantage_le_of_algebraic {F Slot G₁ G₂ Gₜ : Type} {dim
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (qh qs : ℕ)
     (hqueries : A.QueryBound qh qs)
-    (hg₁ : Function.Bijective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
+    (hg₁ : Function.Surjective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
     SignatureAlg.unforgeableAdvantage (ProbCompRuntime.rom (Index Slot dimension →ₒ G₁))
       A.toUnforgeableAdversary ≤
       Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (badReduction A)}[b = true] +
       1 / Fintype.card F + freshCollisionProbability A qh qs := by
-  rw [freshCollisionProbability_eq A qh qs hqueries hg₁]
+  rw [freshCollisionProbability_eq A qh qs hqueries
+    ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩]
   exact unforgeableAdvantage_le A hg₁ he
 
 end Proximity

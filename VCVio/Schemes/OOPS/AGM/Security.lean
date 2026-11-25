@@ -25,7 +25,8 @@ private abbrev Trace (F T G₁ G₂ : Type) (degree : ℕ) :=
   Explained F (F × T) (SourceGroup G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
 
 /-- Every algebraic OOPS adversary obeying the target-topic degree rule has EUF-CMA advantage
-at most the successes of the two named (1,1)-DLog reductions plus one over the field size.
+at most the successes of the two named (1,1)-DLog reductions plus one over the field size, when
+scalar multiplication by `g₁` is surjective and the pairing of the generators is nonzero.
 Topics and total signing-query counts are unrestricted. -/
 theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     [Field F] [Fintype F] [SampleableType F] [DecidableEq F]
@@ -34,12 +35,14 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     [DecidableEq Gₜ] [DecidableEq T]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (hA : A.Admissible)
-    (hg₁ : Function.Bijective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
+    (hg₁ : Function.Surjective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
     SignatureAlg.unforgeableAdvantage
         (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)) A.toUnforgeableAdversary ≤
       Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (badReduction A)}[b = true] +
       1 / Fintype.card F := by
+  have hg₁ : Function.Bijective (· • g₁ : F → G₁) :=
+    ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩
   classical
   obtain ⟨S₁, hS₁⟩ := exists_weightedInterfaceCovered (terms degree) (fun out => out.value.data)
     (fun κ : F => AGM.rawMain A (κ • g₂))
@@ -93,7 +96,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
   have hgood : Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] =
       Pr{let z ← game}[good z] := by
     rw [← horder.prEvent_eq good]
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
@@ -160,7 +163,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
          let a ← $ᵗ (S → F); let b ← $ᵗ (S → F)
          let z ← pub (fun i => a i * α + b i)}[
         (-∑ i, gap z.2 i * b i) / (∑ i, gap z.2 i * a i) = α] := by
-    simp only [DLog11.experiment, prEvent_norm, decide_eq_true_eq]
+    simp only [DLog11.experiment_eq, prEvent_norm, decide_eq_true_eq]
     let : MeasurableSpace F := ⊤
     rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
     apply MeasureTheory.lintegral_congr
