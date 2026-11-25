@@ -117,6 +117,17 @@ theorem xReduction_generator :
     Explained.ofVectors, AGM.initialInput, sourceInputs, coefficients, evaluate,
     terms, weightedQuery, offset, QueryImpl.simulateQ_add_liftM_right]
 
+/-- With message scalar zero the y-reduction's denominator `ρ · m - D'` vanishes, so on the
+generator fixture it returns zero whatever the challenge. The x-reduction handles this branch. -/
+theorem yReduction_generator :
+    yReduction generatorForgery 1 7 1 7 = (do
+      let _x ← ($ᵗ (ZMod 101) : ProbComp _)
+      let _ρ ← $ᵗ (ZMod 101)
+      return 0) := by
+  simp [yReduction, reductionRun, generatorForgery, indexedWeightedExtractionProgram,
+    Explained.ofVectors, AGM.initialInput, sourceInputs, coefficients, evaluate,
+    terms, weightedQuery, offset, QueryImpl.simulateQ_add_liftM_right]
+
 /-- The explicit run with target-period exponent 71 extracts challenge 37. -/
 theorem xReduction_explicit_run :
     (37 : ZMod 101) ∈ support (xReduction generatorForgery 1 37 1 37) := by

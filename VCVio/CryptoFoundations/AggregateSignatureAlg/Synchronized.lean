@@ -12,8 +12,8 @@ public import VCVio.CryptoFoundations.AggregateSignatureAlg
 Messages carry a period. An adversary receives one honest public key and supplies the secret
 keys and messages of its co-signers. Success requires a fresh honest message, aggregate
 verification, and at most one signing request per period in the entire signing log. The latter
-is a winning condition, not an adversary restriction. This is the certified-key experiment of
-Ahn, Green and Hohenberger, *Synchronized aggregate signatures* (CCS 2010).
+is a winning condition, not an adversary restriction. The experiment follows the certified-key
+setting of Ahn, Green and Hohenberger, *Synchronized aggregate signatures* (CCS 2010).
 
 Public-key derivation is an argument of the experiment, so the aggregate-signature interface
 also supports schemes whose key generation does not expose deterministic key derivation.
@@ -57,7 +57,11 @@ theorem winningEvent_eq_false_of_not_onePerPeriod {Period M S : Type}
 
 open scoped Classical in
 /-- Certified-key synchronized unforgeability. Every co-signer uses the target period and a
-public key derived from its supplied secret key. Signing and verification share ambient oracles. -/
+public key derived from its supplied secret key. Signing and verification share ambient oracles.
+
+The experiment means certified-key security only when `publicKeyOf` is the scheme's own key
+derivation, so that `publicKeyOf sk = pk` for every key pair `sigAlg.keygen` can return; with any
+other map the co-signers' keys are not the ones their secret keys certify. -/
 @[expose] noncomputable def unforgeableExperiment
     {ι : Type} {spec : OracleSpec ι} {Period M PK SK S : Type}
     {sigAlg : AggregateSignatureAlg (OracleComp spec) (Period × M) PK SK S}
