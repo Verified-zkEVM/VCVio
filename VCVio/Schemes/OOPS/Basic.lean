@@ -80,13 +80,8 @@ theorem perfectlyComplete {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType 
     {b | b = true} = 1
   rw [evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
   intro f _
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl f) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + f.liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) (f.liftTarget ProbComp) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM f oa
   simp only [scheme, simulateQ_bind, simulateQ_pure, hlift]
   have hhash := simulateQ_unifFwd_weightedQuery (G := G₁)
     (fun i => f i) (terms degree mt)

@@ -91,7 +91,7 @@ private theorem signOnce_raw (m pk : ZMod 101) :
     (signOnce m).toUnforgeableAdversary.main pk = (do
       let σ ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inr (0, false))
       return ((m, false), σ)) := by
-  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, OOPS.AGM.oracle,
+  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, sourceOracle,
     Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 

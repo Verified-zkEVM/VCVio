@@ -286,6 +286,14 @@ def unifFwdAnswerImpl (f : QueryImpl spec Id) :
     QueryImpl (unifSpec + spec) ProbComp :=
   unifSpec.passthrough + f.liftTarget ProbComp
 
+/-- A computation that makes only uniform queries runs unchanged under a fixed hash table. -/
+theorem simulateQ_unifFwdAnswerImpl_liftM (f : QueryImpl spec Id) (oa : ProbComp α) :
+    simulateQ (unifFwdAnswerImpl f) (liftM oa : OracleComp (unifSpec + spec) α) = oa := by
+  change simulateQ (unifSpec.passthrough + f.liftTarget ProbComp)
+    (OracleComp.liftComp oa (unifSpec + spec)) = oa
+  simpa using QueryImpl.simulateQ_add_liftComp_left
+    (unifSpec.passthrough : QueryImpl unifSpec ProbComp) (f.liftTarget ProbComp) oa
+
 /-- Running the lazy random oracle on an uncached query `t` and binding the result samples the
 fresh answer uniformly, so the support of the bound computation is the union over all answers of
 the support obtained after caching that answer. -/

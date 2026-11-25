@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
 public import VCVio.Schemes.OOPS.Basic
 
 /-! # Certified algebraic OOPS adversaries
@@ -23,36 +23,23 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace OOPS.AGM
 
 /-- Randomness, base hashes, and scalar/topic signing queries. -/
-abbrev Query (F T : Type) (degree : ℕ) := (ℕ ⊕ (T × Fin (degree + 1))) ⊕ (F × T)
+abbrev Query (F T : Type) (degree : ℕ) := SourceQuery (T × Fin (degree + 1)) (F × T)
 
 /-- Uniform samples are plain data; hash and signing replies are source-group inputs. -/
-@[expose] def Reply {F T : Type} {degree : ℕ} : Query F T degree → Type
-  | .inl (.inl n) => Fin (n + 1)
-  | _ => Unit
+abbrev Reply {F T : Type} {degree : ℕ} : Query F T degree → Type := SourceReply
 
 /-- The signature algorithm's ambient oracles together with its signing interface. -/
 abbrev rawSpec (F T G₁ : Type) (degree : ℕ) :=
-  (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) + ((F × T) →ₒ G₁)
+  weightedInterfaceSpec (T × Fin (degree + 1)) (F × T) G₁
 
 /-- Supply the generators and the second-source public key as received group inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ pk : G₂) :
     Message Unit (SourceGroup G₁ G₂) := ⟨(), sourceInputs [g₁] [g₂, pk]⟩
 
-/-- Forward protocol queries and mark hash/signature points as new received group inputs. -/
-@[expose] def oracle {F T G₁ G₂ : Type} {degree : ℕ} :
+/-- Forward queries and mark hash and signature points as new received group inputs. -/
+abbrev oracle {F T G₁ G₂ : Type} {degree : ℕ} :
     QueryImpl (plainSpec (SourceGroup G₁ G₂) (Query F T degree) Reply)
-      (OracleComp (rawSpec F T G₁ degree)) := by
-  intro ⟨q, _⟩
-  rcases q with ((n | i) | mt)
-  · exact do
-      let r ← (rawSpec F T G₁ degree).query (.inl (.inl n))
-      return ⟨r, sourceInputs [] []⟩
-  · exact do
-      let h ← (rawSpec F T G₁ degree).query (.inl (.inr i))
-      return ⟨(), sourceInputs [h] []⟩
-  · exact do
-      let σ ← (rawSpec F T G₁ degree).query (.inr mt)
-      return ⟨(), sourceInputs [σ] []⟩
+      (OracleComp (rawSpec F T G₁ degree)) := sourceOracle
 
 /-- Decode the scalar/topic message and its first signature point. -/
 @[expose] def forgery {F T G₁ G₂ : Type} [Zero G₁]
