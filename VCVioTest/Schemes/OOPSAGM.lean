@@ -40,8 +40,7 @@ private abbrev Groups := SourceGroup (ZMod 101) (ZMod 101)
   main input := pure (Explained.ofVectors input.groups (0, false) (fun s => match s with
     | false => [fun i => if i.val = 0 then 1 else 0]
     | true => []))
-  algebraic input := Explained.valid_ofVectors _ _ _
-  protocol input := by simp [Explained.ofVectors]
+  algebraic _ := Explained.valid_ofVectors _ _ _
 
 private theorem generatorForgery_raw (pk : (ZMod 101)) :
     generatorForgery.toUnforgeableAdversary.main pk = pure ((0, false), 1) := by
@@ -87,13 +86,6 @@ The zero choice replays the signed message; any nonzero choice is fresh at degre
   algebraic input := by
     apply (isAlgebraic_query _ _ _).mpr
     exact ⟨Explained.valid_ofVectors _ _ _, fun _ => Explained.valid_ofVectors _ _ _⟩
-  protocol input := by
-    unfold signOnceMain
-    apply (allPathsSatisfy_query_bind _ _).mpr
-    constructor
-    · simp [Explained.ofVectors]
-    · intro reply _
-      simp [Explained.ofVectors]
 
 private theorem signOnce_raw (m pk : ZMod 101) :
     (signOnce m).toUnforgeableAdversary.main pk = (do
@@ -233,13 +225,7 @@ theorem generatorForgery_unforgeable_bound :
       (1 / 101 : ℝ≥0∞) := by
   have h := OOPS.unforgeableAdvantage_le_of_algebraic generatorForgery
     generatorForgery_admissible
-    (by
-      constructor
-      · intro a b hab
-        simpa only [smul_eq_mul, mul_one] using hab
-      · intro a
-        exact ⟨a, by simp⟩)
-    (by simp)
+    (fun a => ⟨a, by simp⟩) (by simp)
   simpa using h
 
 end OOPSAGMTest
