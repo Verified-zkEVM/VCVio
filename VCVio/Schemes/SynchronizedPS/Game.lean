@@ -110,13 +110,8 @@ theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
           decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset z.1.2.1) • g₂) =
             e z.1.2.2 g₂)) := by
   classical
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + (QueryImpl.ofFn H).liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + (T →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) ((QueryImpl.ofFn H).liftTarget _) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
   have hquery (t : T) : simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
       (liftM ((T →ₒ G₁).query t) : OracleComp (unifSpec + (T →ₒ G₁)) G₁) =
       (pure (H t) : ProbComp G₁) := by
@@ -186,10 +181,8 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
   rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
     ← h.prEvent_eq (· = true)]
   have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
-      (fun i => extendTable S 0 ρ i • g₁) := by
-    funext i
-    simp only [GroupModel.LinearFunctional.extendTable]
-    split <;> simp
+      (fun i => extendTable S 0 ρ i • g₁) :=
+    funext (extendTable_smul S ρ g₁)
   simp only [bind_map_left, unforgeableExperiment_fixedTable, htab,
     AlgebraicAdversary.toUnforgeableAdversary, weightedFixedRun, simulateQ_map,
     StateT.run_map, fixedView, rawMain, prEvent_norm,

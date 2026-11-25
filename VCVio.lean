@@ -149,7 +149,6 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Collision
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Extraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedTrace
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyCover
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution

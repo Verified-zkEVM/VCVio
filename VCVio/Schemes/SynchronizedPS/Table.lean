@@ -267,23 +267,22 @@ theorem hashReduction_table {F T G₁ G₂ Gₜ : Type}
   intro x
   apply _root_.EvalDistEq.bind_right
   intro y
-  refine ((uniformSample_pair_tables (F := F) (I := S)).symm.bind_left _).trans ?_
+  refine ((SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).symm.bind_left
+    _).trans ?_
   simp only [bind_assoc, pure_bind]
   apply _root_.EvalDistEq.bind_right
   intro a
   apply _root_.EvalDistEq.bind_right
   intro b
   have hp (t : T) : extendTable S (0, 0) (fun i => (a i, b i)) t =
-      (extendTable S 0 a t, extendTable S 0 b t) := by
-    apply Prod.ext
-    · exact (extendTable_map S (0, 0) (fun i => (a i, b i)) Prod.fst t).symm
-    · exact (extendTable_map S (0, 0) (fun i => (a i, b i)) Prod.snd t).symm
+      (extendTable S 0 a t, extendTable S 0 b t) :=
+    extendTable_pair S a b t
   have ha : (fun t => (extendTable S (0, 0) (fun i => (a i, b i)) t).1 * α +
       (extendTable S (0, 0) (fun i => (a i, b i)) t).2) =
       extendTable S 0 (fun i => a i * α + b i) := by
     funext t
-    simpa only [zero_mul, zero_add] using
-      (extendTable_map S (0, 0) (fun i => (a i, b i)) (fun r => r.1 * α + r.2) t).symm
+    rw [hp t]
+    exact (extendTable_mul_add S a b α t).symm
   rw [ha]
   apply _root_.EvalDistEq.bind_right
   intro z

@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.SynchronizedPS.Adversary
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedTrace
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
 public import VCVio.CryptoFoundations.HardnessAssumptions.DLog11
 import Mathlib.Algebra.Module.Prod
 

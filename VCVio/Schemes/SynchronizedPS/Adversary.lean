@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
 public import VCVio.Schemes.SynchronizedPS.Basic
 
 /-! # Algebraic adversaries for synchronized PS
@@ -23,36 +23,22 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace SynchronizedPS.AGM
 
 /-- Randomness, base hashes, and period/scalar signing queries. -/
-abbrev Query (F T : Type) := (ℕ ⊕ T) ⊕ (T × F)
+abbrev Query (F T : Type) := SourceQuery T (T × F)
 
 /-- Uniform samples are plain data; hash and signing replies are source-group inputs. -/
-@[expose] def Reply {F T : Type} : Query F T → Type
-  | .inl (.inl n) => Fin (n + 1)
-  | _ => Unit
+abbrev Reply {F T : Type} : Query F T → Type := SourceReply
 
 /-- The signature algorithm's ambient oracles together with its signing interface. -/
-abbrev rawSpec (F T G₁ : Type) :=
-  (unifSpec + (T →ₒ G₁)) + ((T × F) →ₒ G₁)
+abbrev rawSpec (F T G₁ : Type) := weightedInterfaceSpec T (T × F) G₁
 
 /-- Supply the generators and the second-source public key as received group inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ : G₂) (pk : G₂ × G₂) :
     Message Unit (SourceGroup G₁ G₂) := ⟨(), sourceInputs [g₁] [g₂, pk.1, pk.2]⟩
 
-/-- Forward protocol queries and mark hash/signature points as new received group inputs. -/
-@[expose] def oracle {F T G₁ G₂ : Type} :
+/-- Forward queries and mark hash and signature points as new received group inputs. -/
+abbrev oracle {F T G₁ G₂ : Type} :
     QueryImpl (plainSpec (SourceGroup G₁ G₂) (Query F T) Reply)
-      (OracleComp (rawSpec F T G₁)) := by
-  intro ⟨q, _⟩
-  rcases q with ((n | i) | mt)
-  · exact do
-      let r ← (rawSpec F T G₁).query (.inl (.inl n))
-      return ⟨r, sourceInputs [] []⟩
-  · exact do
-      let h ← (rawSpec F T G₁).query (.inl (.inr i))
-      return ⟨(), sourceInputs [h] []⟩
-  · exact do
-      let σ ← (rawSpec F T G₁).query (.inr mt)
-      return ⟨(), sourceInputs [σ] []⟩
+      (OracleComp (rawSpec F T G₁)) := sourceOracle
 
 /-- Decode the period/scalar message and its first signature point. -/
 @[expose] def forgery {F T G₁ G₂ : Type} [Zero G₁]
