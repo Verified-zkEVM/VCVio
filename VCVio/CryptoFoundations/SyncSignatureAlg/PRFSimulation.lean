@@ -7,7 +7,7 @@ Authors: Matthias Meijers
 module
 public import VCVio.CryptoFoundations.PRF
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Unforgeability
-public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
+public import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Answering signing queries with a signer that queries an ideal PRF
@@ -15,9 +15,9 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 Some synchronized signature schemes derive their signing randomness from a PRF. This file models
 such a signer as a `SyncSignatureAlg` over `OracleComp (PRFScheme.PRFOracleSpec D Response)`: it
 may sample uniformly and query a function `D → Response`. When that function is a random function,
-the signer should behave like a direct signer that samples its randomness itself. This file states
-and proves that comparison for a whole unforgeability adversary, including repeated epochs and
-failed signatures.
+the signer should behave like a direct signer that samples its randomness itself. This file lifts
+that comparison from one signing call to a whole run of any program that makes signing queries,
+including repeated epochs and failed signatures.
 
 `signingHandler` answers the adversary's queries: it passes uniform sampling through and answers
 signing queries with the scheme's signing oracle `SyncSignatureAlg.signingOracle`, which records
@@ -43,7 +43,6 @@ with `idealHandler` and then dropping the cache has the distribution of
 public section
 namespace SyncSignatureAlg.PRFSimulation
 open OracleComp OracleSpec
-open OracleComp.ProgramLogic.Relational
 
 variable {D Response M PK SK Sig E : Type} [DecidableEq E]
 
@@ -222,9 +221,11 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
       (simulateQ (idealHandler oracleAlg osk) program).run (history, cache) =ᵈ
       directAlg.runWithSigningOracle dsk program history := by
   unfold runWithSigningOracle runWithSigningKernel
-  refine evalDistEq_map_run_simulateQ_of_inv (idealHandler oracleAlg osk) _ Prod.fst
-    (fun state => fresh state.1 state.2) ?_ ?_ program (history, cache) hfresh
-  · rintro (q | ⟨ep, msg⟩) ⟨hist, table⟩ htable
+  have hstep : ∀ (q : (unifSpec + signingSpec E M Sig).Domain)
+      (state : History E M Sig × (D →ₒ Response).QueryCache), fresh state.1 state.2 →
+      Prod.map id Prod.fst <$> (idealHandler oracleAlg osk q).run state =ᵈ
+        ((unifSpec.passthrough + signingKernelOracle (directAlg.sign dsk)) q).run state.1 := by
+    rintro (q | ⟨ep, msg⟩) ⟨hist, table⟩ htable
     · rw [idealHandler_inl, directHandler_inl]
       simp [Functor.map_map]
     · rw [directHandler_inr]
@@ -241,7 +242,11 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
             (fun answer => (answer, Function.update hist ep (some (msg, answer))))
           rw [StateT.run'_eq, Functor.map_map] at hmap
           exact hmap
-  · rintro (q | ⟨ep, msg⟩) ⟨hist, table⟩ htable result hresult
+  have hclosed : ∀ (q : (unifSpec + signingSpec E M Sig).Domain)
+      (state : History E M Sig × (D →ₒ Response).QueryCache), fresh state.1 state.2 →
+      ∀ result ∈ support ((idealHandler oracleAlg osk q).run state),
+        fresh result.2.1 result.2.2 := by
+    rintro (q | ⟨ep, msg⟩) ⟨hist, table⟩ htable result hresult
     · rw [idealHandler_inl, support_map] at hresult
       obtain ⟨_, _, rfl⟩ := hresult
       exact htable
@@ -255,5 +260,14 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
           rw [idealHandler_unused oracleAlg osk ep msg hist table hused, support_map] at hresult
           obtain ⟨signed, hsigned, rfl⟩ := hresult
           exact hpreserve ep msg hist table htable hused signed hsigned
+  have h := OracleComp.simulateQ_intertwine_of_invariant (idealHandler oracleAlg osk)
+    (unifSpec.passthrough + signingKernelOracle (directAlg.sign dsk)) (fun state => pure state.1)
+    (fun state => fresh state.1 state.2) hclosed
+    (fun q state hstate => by
+      simpa only [pure_bind, map_eq_bind_pure_comp, Function.comp_def, Prod.map, id] using
+        hstep q state hstate)
+    program (history, cache) hfresh
+  refine evalDistEq_iff_evalDist_eq.mpr ?_
+  simpa only [pure_bind, map_eq_bind_pure_comp, Function.comp_def, Prod.map, id] using h
 
 end SyncSignatureAlg.PRFSimulation
