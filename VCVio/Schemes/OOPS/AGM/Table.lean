@@ -80,31 +80,6 @@ theorem goodReduction_table {F T G₁ G₂ Gₜ : Type}
     Functor.map_map, fixedView, scalarHash, goodRepresentation, Function.comp_def,
     smul_eq_mul, smul_smul, mul_comm, List.singleton_append] using h
 
-private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] :
-    (do let a ← $ᵗ (ι → F); let b ← $ᵗ (ι → F); return fun i => (a i, b i)) =ᵈ
-      ($ᵗ (ι → F × F) : ProbComp _) := by
-  apply SampleableType.evalDistEq_uniformSample_pair_of_bijective
-  constructor
-  · intro ⟨a, b⟩ ⟨c, d⟩ h
-    exact Prod.ext (funext fun i => congrArg Prod.fst (congrFun h i))
-      (funext fun i => congrArg Prod.snd (congrFun h i))
-  · intro ρ
-    exact ⟨(fun i => (ρ i).1, fun i => (ρ i).2), rfl⟩
-
-private theorem table_pair {F I : Type} [Zero F] [DecidableEq I]
-    (S : Finset I) (a b : S → F) (i : I) :
-    extendTable S (0, 0) (fun i => (a i, b i)) i =
-      (extendTable S 0 a i, extendTable S 0 b i) := by
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> rfl
-
-private theorem table_affine {F I : Type} [Ring F] [DecidableEq I]
-    (S : Finset I) (a b : S → F) (α : F) (i : I) :
-    extendTable S 0 (fun i => a i * α + b i) i =
-      extendTable S 0 a i * α + extendTable S 0 b i := by
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> simp
-
 private theorem terms_pair {F I : Type} [Semiring F] (ts : List (I × F)) (a b : I → F) :
     (ts.map fun p => p.2 • (a p.1, b p.1)).sum =
       ((ts.map fun p => p.2 * a p.1).sum, (ts.map fun p => p.2 * b p.1).sum) := by
@@ -154,8 +129,9 @@ theorem badReduction_table {F T G₁ G₂ Gₜ : Type}
   simp only [bind_pure_comp]
   refine _root_.EvalDistEq.trans (m'' := ProbComp) h ?_
   simp only [map_bind, map_pure]
-  refine ((pair_tables (F := F) (ι := S)).symm.bind_left _).trans ?_
-  simp only [bind_assoc, pure_bind, table_pair, terms_pair,
+  refine ((SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).symm.bind_left
+    _).trans ?_
+  simp only [bind_assoc, pure_bind, extendTable_pair, terms_pair,
     OOPS.coefficients, id_eq, List.singleton_append]
   apply _root_.EvalDistEq.bind_right
   intro a
@@ -168,7 +144,7 @@ theorem badReduction_table {F T G₁ G₂ Gₜ : Type}
       fixedView A (extendTable S 0 (fun i => a i * α + b i)) κ := by
     have hf : extendTable S 0 (fun i => a i * α + b i) =
         (fun i => extendTable S 0 a i * α + extendTable S 0 b i) :=
-      funext (table_affine S a b α)
+      funext (extendTable_mul_add S a b α)
     simp only [fixedView, hf, scalarHash_affine, add_smul, mul_smul]
   change (do
     let z ← weightedFixedRun
