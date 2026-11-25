@@ -98,7 +98,7 @@ theorem weighted_gap_branch :
   main input := pure (Explained.ofVectors input.groups ((23, 0), []) (fun s => match s with
     | false => [fun i => if i.val = 0 then 1 else 0]
     | true => []))
-  algebraic input := Explained.valid_ofVectors _ _ _
+  algebraic _ := Explained.valid_ofVectors _ _ _
 
 /-- The fixture's certified explanation erases to exactly its advertised aggregate forgery. -/
 theorem generatorForgery_forget (pk : ZMod 101 × ZMod 101) :
