@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduction.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 /-!
 # The coupled run behind the encoding reduction
@@ -33,7 +34,8 @@ open OracleComp OracleSpec TargetCollisionResistance TweakableHash
 variable {PP M R E Tweak Y : Type} {n radix : ℕ}
 
 /-- Each source challenge query is forwarded to the corresponding hash challenge and its returned
-word is lifted. Recording through `finish` retains rejected queries and exhausted entries. -/
+word is lifted. `finish` records the query unless it is rejected, so an exhausted query keeps its
+entry and a rejected one leaves the transcript unchanged. -/
 @[expose] def challengeLift [DecidableEq E]
     (bridge : Bridge PP M R E Tweak Y n radix) (p : ℕ) :
     QueryImpl (TargetCollisionResistance.challengeSpec M R E n radix)
@@ -112,7 +114,7 @@ theorem coupledInv_empty (bridge : Bridge PP M R E Tweak Y n radix) (pp : PP) :
 
 /-- Under the history relation, one source query and its hash simulation have identical
 returned values and next states. -/
-theorem coupledOracles_eq_sourceCoupled_of_inv
+private theorem coupledOracles_eq_sourceCoupled_of_inv
     [DecidableEq E] [DecidableEq Tweak] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     (q : (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix).Domain)
@@ -170,7 +172,7 @@ theorem coupledOracles_eq_sourceCoupled_of_inv
 
 /-- The direct challenge handler maintains history alignment and full-word correctness on every
 returned path. Missing execution mass contributes no path and is left unchanged. -/
-theorem sourceCoupledChallenge_preserves_inv [DecidableEq E] [SampleableType R]
+private theorem sourceCoupledChallenge_preserves_inv [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     (q : M × E)
     (state : TargetCollisionResistance.Transcript M R E n radix ×
@@ -212,7 +214,7 @@ theorem sourceCoupledChallenge_preserves_inv [DecidableEq E] [SampleableType R]
 
 /-- Ordinary random draws leave both histories alone; the challenge case uses the preceding
 invariant lemma. -/
-theorem sourceCoupledOracles_preserves_inv [DecidableEq E] [SampleableType R]
+private theorem sourceCoupledOracles_preserves_inv [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     (q : (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix).Domain)
     (state : TargetCollisionResistance.Transcript M R E n radix ×
@@ -238,7 +240,7 @@ theorem sourceCoupledOracles_preserves_inv [DecidableEq E] [SampleableType R]
 /-- Adaptive source and target simulations agree on the full paired state from an aligned
 starting point. The theorem is an equality of partial computations, so returned failure and
 unreturned mass are retained. -/
-theorem coupled_run_eq_source [DecidableEq E] [DecidableEq Tweak] [SampleableType R]
+private theorem coupled_run_eq_source [DecidableEq E] [DecidableEq Tweak] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     {α : Type}
     (program : OracleComp (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix) α)
@@ -258,7 +260,7 @@ theorem coupled_run_eq_source [DecidableEq E] [DecidableEq Tweak] [SampleableTyp
         (sourceCoupledOracles_preserves_inv bridge p K pp q state hinv output houtput)
 
 /-- Forgetting the target history gives exactly the source challenge handler. -/
-theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
+private theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     (q : (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix).Domain)
     (state : TargetCollisionResistance.Transcript M R E n radix ×
@@ -303,22 +305,11 @@ theorem sourceCoupled_run_preserves_inv [DecidableEq E] [SampleableType R]
     (out : α × (TargetCollisionResistance.Transcript M R E n radix ×
       SM_DT_RTCR_State Tweak M R))
     (hout : out ∈ support ((simulateQ (sourceCoupledOracles bridge p K pp) program).run state)) :
-    CoupledInv bridge pp out.2 := by
-  induction program using OracleComp.inductionOn generalizing state with
-  | pure value =>
-      have heq := (mem_support_pure_iff _ _).mp hout
-      subst out
-      exact hinv
-  | query_bind q next ih =>
-      have hbind : out ∈ support
-          (((sourceCoupledOracles bridge p K pp q).run state) >>= fun result =>
-            (simulateQ (sourceCoupledOracles bridge p K pp) (next result.1)).run result.2) := by
-        simpa [simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-          OracleQuery.input_query, StateT.run_bind] using hout
-      obtain ⟨result, hstep, hrest⟩ := (mem_support_bind_iff _ _ _).mp hbind
-      exact ih result.1 result.2
-        (sourceCoupledOracles_preserves_inv bridge p K pp q state hinv result hstep)
-        hrest
+    CoupledInv bridge pp out.2 :=
+  OracleComp.simulateQ_run_preservesInv (sourceCoupledOracles bridge p K pp) (CoupledInv bridge pp)
+    (fun q state hinv out hout =>
+      sourceCoupledOracles_preserves_inv bridge p K pp q state hinv out hout)
+    program state hinv out hout
 
 /-- Flattening the hash game around the source adversary yields the same coupled program from
 empty histories. This equality includes both histories and every returned failure. -/
