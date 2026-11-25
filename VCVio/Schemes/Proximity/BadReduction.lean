@@ -19,7 +19,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace Proximity.AGM
 
-private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] [DecidableEq ι] :
+private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] :
     (do let a ← $ᵗ (ι → F); let b ← $ᵗ (ι → F); return fun i => (a i, b i)) =ᵈ
       ($ᵗ (ι → F × F) : ProbComp _) := by
   apply SampleableType.evalDistEq_uniformSample_pair_of_bijective
