@@ -1113,8 +1113,8 @@ each collision term counts the pairs among `m` entries and zero, `((m + 1) choos
 
 **Milestones and placement.** The model lives under `VCVio/CryptoFoundations/GroupModel/`;
 problem statements belong under `VCVio/CryptoFoundations/HardnessAssumptions/`. Named schemes
-belong under `VCVio/Schemes/BLS/`, and the shared linear-functional proof layer under
-`VCVio/CryptoFoundations/GroupModel/LinearFunctional/`, following
+belong under `VCVio/Schemes/`, one directory each, and the shared linear-functional proof
+layer under `VCVio/CryptoFoundations/GroupModel/LinearFunctional/`, following
 [the repository ownership map](repository-layout.md). `Examples/` is for instructional consumers.
 Names follow [the cryptographic naming rules](../agents/crypto.md#naming): experiments are
 programs, advantages evaluate them, and reduction inequalities name their reductions.
@@ -1301,7 +1301,7 @@ the committed polynomial.
 | signature repo | `Signatures/Model/DirectAGM.lean` | the same certified `Interaction.Adversary` as agm-lean, not another presentation |
 | signature repo | `Signatures/Model/AlgebraicRepresentation.lean`: `Representation F Token`, `Transcript Token G` | token-indexed representations; fixed-slot coefficients are a derived grouping of the receipt basis |
 | signature repo | `Signatures/Model/LazyAGM.lean`, `Proofs/Model/DirectAGM.lean` | hash-to-group handlers with an element cache and a fresh given handle for each reply |
-| signature repo | `Proofs/LinearFunctional/`, `Proofs/BLS/`: `goodReduction`, `badReduction` and security proofs | handlers under `VCVio/CryptoFoundations/GroupModel/LinearFunctional/` and `VCVio/Schemes/BLS/`; generic corollaries by T5, for BLS `BLS.unforgeableAdvantage_le_generic` |
+| signature repo | `Proofs/LinearFunctional/`, `Proofs/BLS/`: `goodReduction`, `badReduction` and security proofs | handlers under `VCVio/CryptoFoundations/GroupModel/LinearFunctional/` and the scheme directories under `VCVio/Schemes/`; generic corollaries by T5, for BLS `BLS.unforgeableAdvantage_le_generic` |
 | signature repo | `Signatures/Model/DLog11.lean`, `Signatures/Model/CoCDH.lean` | problems under `HardnessAssumptions/`; the co-CDH experiment is the Type 3 form |
 | signature repo | `Signatures/Model/BilinearGroup.lean`: `BilinearPairing` | a one-line adapter in that repository to the Mathlib bilinear map used by `pairingSig` |
 | ArkLib | KZG's pairing, `Groups.tSdhExperiment`, `Groups.arsdhExperiment` | the real pairing model through `Additive`; bounds by T8 |

@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.OOPS.AGM.Game
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Extraction
+import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Extraction
 
 /-! # OOPS algebraic unforgeability in the random-oracle model
 
@@ -118,9 +118,8 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     have hs := AGM.fixedRun_good_sound A κ (extendTable S 0 ρ) t ht
     change (AGM.forgery t.1).2 = ((repr ρ t).1 + (repr ρ t).2 * κ) • g₁ at hs
     have heq : (repr ρ t).1 + (repr ρ t).2 * κ =
-        AGM.scalarHash degree (extendTable S 0 ρ) t.1.value.data * κ := by
-      apply smul_left_injective F he
-      simpa only [hs, LinearMap.map_smul, LinearMap.smul_apply, smul_smul] using hw.2
+        AGM.scalarHash degree (extendTable S 0 ρ) t.1.value.data * κ :=
+      eval_eq_of_pairing_eq e g₁ g₂ he (repr := ⟨(repr ρ t).1, (repr ρ t).2⟩) hs hw.2
     by_cases hgap : AGM.scalarHash degree (extendTable S 0 ρ) t.1.value.data -
         (repr ρ t).2 = 0
     · apply Or.inr
