@@ -80,7 +80,7 @@ theorem goodReduction_table {F T G₁ G₂ Gₜ : Type}
     Functor.map_map, fixedView, scalarHash, goodRepresentation, Function.comp_def,
     smul_eq_mul, smul_smul, mul_comm, List.singleton_append] using h
 
-private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] [DecidableEq ι] :
+private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] :
     (do let a ← $ᵗ (ι → F); let b ← $ᵗ (ι → F); return fun i => (a i, b i)) =ᵈ
       ($ᵗ (ι → F × F) : ProbComp _) := by
   apply SampleableType.evalDistEq_uniformSample_pair_of_bijective
