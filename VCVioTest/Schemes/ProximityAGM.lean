@@ -57,14 +57,14 @@ private theorem oneHash_raw (pk : K) :
       let h ← (Proximity.AGM.rawSpec K Bool K 0).query (.inl (.inr (none, false)))
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
-    Proximity.AlgebraicAdversary.rawMain, oneHash, Proximity.AGM.oracle,
+    Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle,
     output, Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
 private theorem oneHash_good (X Y : K) :
     Proximity.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
   simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, weightedExtractionProgram,
-    smul_eq_mul, mul_one, Proximity.AGM.program, Proximity.AGM.oracle, add_apply_inl,
+    smul_eq_mul, mul_one, Proximity.AGM.program, sourceOracle, add_apply_inl,
     bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, Matrix.zero_empty,
     extend, evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk,
     Proximity.AGM.initialInput, sourceInputs, List.cons_append, List.nil_append,

@@ -10,9 +10,9 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-! # Query budgets for Proximity's fresh-collision term
 
-The fresh-collision probability explicitly records at most `qh` direct hash replies and
-`qs` signing replies. Under the adversary's pathwise query bounds this is exactly the source
-collision probability. It is a linear-relation event, not a collision of random-oracle
+The fresh-collision probability is restricted to runs with at most `qh` direct hash replies and
+`qs` signing replies. Under the adversary's pathwise query bounds that restriction changes nothing:
+the term is exactly the source collision probability (`freshCollisionProbability_eq`). It is a linear-relation event, not a collision of random-oracle
 answers, so a birthday estimate cannot replace it.
 -/
 

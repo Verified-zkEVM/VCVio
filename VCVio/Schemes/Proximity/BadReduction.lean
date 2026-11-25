@@ -19,31 +19,6 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace Proximity.AGM
 
-private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] :
-    (do let a ← $ᵗ (ι → F); let b ← $ᵗ (ι → F); return fun i => (a i, b i)) =ᵈ
-      ($ᵗ (ι → F × F) : ProbComp _) := by
-  apply SampleableType.evalDistEq_uniformSample_pair_of_bijective
-  constructor
-  · intro ⟨a, b⟩ ⟨c, d⟩ h
-    exact Prod.ext (funext fun i => congrArg Prod.fst (congrFun h i))
-      (funext fun i => congrArg Prod.snd (congrFun h i))
-  · intro ρ
-    exact ⟨(fun i => (ρ i).1, fun i => (ρ i).2), rfl⟩
-
-private theorem table_pair {F I : Type} [Zero F] [DecidableEq I]
-    (S : Finset I) (a b : S → F) (i : I) :
-    extendTable S (0, 0) (fun j => (a j, b j)) i =
-      (extendTable S 0 a i, extendTable S 0 b i) := by
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> rfl
-
-private theorem table_affine {F I : Type} [Ring F] [DecidableEq I]
-    (S : Finset I) (a b : S → F) (α : F) (i : I) :
-    extendTable S 0 (fun j => a j * α + b j) i =
-      extendTable S 0 a i * α + extendTable S 0 b i := by
-  simp only [GroupModel.LinearFunctional.extendTable]
-  split <;> simp
-
 /-- Weighted evaluation of a pair table is componentwise. -/
 theorem value_pair {F I : Type} [CommSemiring F] (a b : I → F) (ts : List (I × F)) :
     Weighted.value (fun i => (a i, b i)) ts = (Weighted.value a ts, Weighted.value b ts) := by
@@ -82,7 +57,8 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   apply _root_.EvalDistEq.bind_right
   intro κ
   refine (badProgram_rom_table A α κ S (hS κ)).trans ?_
-  have ht := (pair_tables (F := F) (ι := S)).bind_left (fun ab => do
+  have ht := (SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).bind_left
+    (fun ab => do
     let table := extendTable S (0, 0) ab
     let point := fun r : F × F => r.1 • (α • g₁) + r.2 • g₁
     let z ← weightedFixedRun (point ∘ table)
@@ -100,11 +76,11 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   have hp : extendTable S (0, 0) (fun i => (a i, b i)) =
       fun i => (extendTable S 0 a i, extendTable S 0 b i) := by
     funext i
-    exact table_pair S a b i
+    exact extendTable_pair S a b i
   have ha : extendTable S 0 (fun i => a i * α + b i) =
       fun i => extendTable S 0 a i * α + extendTable S 0 b i := by
     funext i
-    exact table_affine S a b α i
+    exact extendTable_mul_add S a b α i
   rw [hp, ha]
   simp only [value_pair, value_affine, Function.comp_def]
   have hs (m : Proximity.Message F Slot dimension) :

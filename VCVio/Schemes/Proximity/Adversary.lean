@@ -6,14 +6,14 @@ Authors: Quang Dao
 
 module
 public import VCVio.Schemes.Proximity.Basic
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
 public import VCVio.OracleComp.QueryTracking.QueryBound
 
 /-! # Certified algebraic adversaries for Proximity
 
 The initial group inputs are the first-source generator and the second-source generator and
-public key. Each hash or signing reply adds one first-source input. Query arguments carry
-only ordinary data; a forgery carries exactly one first-source point. Forgetting explanations
+public key. Each hash or signing reply adds one first-source input. A forgery is read as a
+message and the first first-source point, or zero when there is none. Forgetting explanations
 forwards the same requests and returns the same message and signature to `SignatureAlg`.
 -/
 
@@ -28,16 +28,14 @@ abbrev Group (G₁ G₂ : Type) := GroupModel.LinearFunctional.SourceGroup G₁ 
 
 /-- Requests distinguish randomness, base hashes, and signatures. -/
 abbrev Query (F Slot : Type) (dimension : ℕ) :=
-  (ℕ ⊕ Index Slot dimension) ⊕ Proximity.Message F Slot dimension
+  SourceQuery (Index Slot dimension) (Proximity.Message F Slot dimension)
 
 /-- Randomness is ordinary reply data; hash and signature replies carry group points. -/
-@[expose] def Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type
-  | .inl (.inl n) => Fin (n + 1)
-  | _ => Unit
+abbrev Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type := SourceReply
 
 /-- The direct scheme's ambient and signing oracles. -/
 abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
-  (unifSpec + (Index Slot dimension →ₒ G₁)) + (Proximity.Message F Slot dimension →ₒ G₁)
+  weightedInterfaceSpec (Index Slot dimension) (Proximity.Message F Slot dimension) G₁
 
 /-- Both generators and the second-source public key are explicit received inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ pk : G₂) :
@@ -45,20 +43,9 @@ abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
   ⟨(), sourceInputs [g₁] [g₂, pk]⟩
 
 /-- Forward ordinary requests, delivering hash and signature values as received group points. -/
-@[expose] def oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
+abbrev oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
     QueryImpl (plainSpec (Group G₁ G₂) (Query F Slot dimension) Reply)
-      (OracleComp (rawSpec F Slot G₁ dimension)) := by
-  intro ⟨q, _⟩
-  rcases q with ((n | i) | m)
-  · exact do
-      let r ← (rawSpec F Slot G₁ dimension).query (.inl (.inl n))
-      return ⟨r, sourceInputs [] []⟩
-  · exact do
-      let h ← (rawSpec F Slot G₁ dimension).query (.inl (.inr i))
-      return ⟨(), sourceInputs [h] []⟩
-  · exact do
-      let σ ← (rawSpec F Slot G₁ dimension).query (.inr m)
-      return ⟨(), sourceInputs [σ] []⟩
+      (OracleComp (rawSpec F Slot G₁ dimension)) := sourceOracle
 
 /-- Decode the forged message and the first signature point. -/
 @[expose] def forgery {F Slot G₁ G₂ : Type} [Zero G₁] {dimension : ℕ}

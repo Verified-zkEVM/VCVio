@@ -64,40 +64,6 @@ namespace Proximity.AGM
   let repr := evaluate (coefficients out) basis
   return (repr.2 - target.2) / (target.1 - repr.1)
 
-/-- At a fixed scalar table the good program divides the constant representation by its gap. -/
-theorem goodProgram_table {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g X : G₁) (h Y : G₂)
-    (ρ : Index Slot dimension → F) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn ρ)) (goodProgram A g X h Y) =
-      (fun z =>
-        let repr := evaluate (coefficients z.1) ([(1, 0)] ++ z.2.map
-          (Sum.elim (fun i => (ρ i, (0 : F)))
-            (fun m => ((0 : F), Weighted.value ρ (terms m)))))
-        repr.1 / (Weighted.value ρ (terms z.1.value.data) - repr.2)) <$>
-      weightedFixedRun (fun i => ρ i • g) (fun m => Weighted.value ρ (terms m) • X)
-        (program A g h Y) := by
-  simp [goodProgram, Weighted.extractionProgram_table, Function.comp_def]
-
-/-- At a fixed affine table the bad program extracts from the signing coefficients' gap. -/
-theorem badProgram_table {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g X : G₁) (h : G₂) (κ : F)
-    (ab : Index Slot dimension → F × F) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn ab)) (badProgram A g X h κ) =
-      (fun z =>
-        let repr := evaluate (coefficients z.1) ([(0, 0)] ++ z.2.map
-          (Sum.elim (fun _ => ((0 : F), (0 : F)))
-            (fun m => Weighted.value ab (terms m))))
-        let target := Weighted.value ab (terms z.1.value.data)
-        (repr.2 - target.2) / (target.1 - repr.1)) <$>
-      weightedFixedRun (fun i => (ab i).1 • X + (ab i).2 • g)
-        (fun m => κ • ((Weighted.value ab (terms m)).1 • X +
-          (Weighted.value ab (terms m)).2 • g)) (program A g h (κ • h)) := by
-  simp [badProgram, Weighted.extractionProgram_table, Function.comp_def]
-
 end Proximity.AGM
 
 namespace Proximity
