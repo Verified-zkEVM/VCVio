@@ -99,7 +99,6 @@ theorem weighted_gap_branch :
     | false => [fun i => if i.val = 0 then 1 else 0]
     | true => []))
   algebraic input := Explained.valid_ofVectors _ _ _
-  protocol input := by simp [Explained.ofVectors]
 
 /-- The fixture's certified explanation erases to exactly its advertised aggregate forgery. -/
 theorem generatorForgery_forget (pk : ZMod 101 × ZMod 101) :
@@ -143,13 +142,7 @@ theorem generatorForgery_unforgeable_bound :
       Pr{let b ← DLog11.experiment 1 1 (hashReduction generatorForgery)}[b = true] +
       (1 / 101 : ℝ≥0∞) := by
   have h := unforgeableAdvantage_le_of_algebraic generatorForgery
-    (by
-      constructor
-      · intro a b hab
-        simpa only [smul_eq_mul, mul_one] using hab
-      · intro a
-        exact ⟨a, by simp⟩)
-    (by simp)
+    (fun a => ⟨a, by simp⟩) (by simp)
   simpa using h
 
 end SynchronizedPSAGMTest

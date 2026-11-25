@@ -7,7 +7,6 @@ Authors: Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
 public import VCVio.Schemes.SynchronizedPS.Basic
-public import VCVio.OracleComp.Traversal
 
 /-! # Algebraic adversaries for synchronized PS
 
@@ -65,19 +64,15 @@ end SynchronizedPS.AGM
 
 namespace SynchronizedPS
 
-/-- A shared interactive algebraic adversary with the SynchronizedPS query and output protocol.
-Generators are supplied as group inputs; the pairing parameters index the forgetful map. -/
+/-- A shared interactive algebraic adversary with the SynchronizedPS queries. Generators are
+supplied as group inputs; the pairing parameters index the forgetful map. Its output is read as a
+message, co-signers and the first first-source point, or zero when there is none. -/
 structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) extends
     GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
-      (AGM.Query F T) AGM.Reply ((T × F) × List ((F × F) × F)) where
-  /-- Queries have no group arguments and final outputs contain exactly one signature point. -/
-  protocol : ∀ input, allPathsSatisfy
-    (fun q => ∀ s, q.value.groups s = [])
-    (fun out => (out.value.groups false).length = 1 ∧ out.value.groups true = [])
-    (fun _ => Set.univ) (main input)
+      (AGM.Query F T) AGM.Reply ((T × F) × List ((F × F) × F))
 
 /-- Forget algebraic certificates while preserving the adversary's exact oracle computation. -/
 @[expose] def AlgebraicAdversary.toUnforgeableAdversary {F T G₁ G₂ Gₜ : Type}

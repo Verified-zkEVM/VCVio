@@ -27,21 +27,24 @@ private abbrev Trace (F T G₁ G₂ : Type) :=
   Explained F ((T × F) × List ((F × F) × F)) (SourceGroup G₁ G₂) × List (T ⊕ (T × F))
 
 /-- Certified-key synchronized PS unforgeability against an algebraic adversary is bounded by
-three named (1,1)-DLog reductions and one over the field size. The once-per-period signing rule
-is checked by the experiment's winning event, with no admissibility premise on the adversary. -/
+three named (1,1)-DLog reductions and one over the field size, when scalar multiplication by `g₁`
+is surjective and the pairing of the generators is nonzero. The once-per-period signing rule is
+checked by the experiment's winning event, with no admissibility premise on the adversary. -/
 theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     [Field F] [Fintype F] [SampleableType F] [DecidableEq F] [DecidableEq T]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂)
-    (hg₁ : Function.Bijective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
+    (hg₁ : Function.Surjective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0) :
     AggregateSignatureAlg.Synchronized.unforgeableAdvantage
         (ProbCompRuntime.rom (T →ₒ G₁)) (publicKeyOf g₂) A.toUnforgeableAdversary ≤
       Pr{let b ← DLog11.experiment g₁ g₂ (xReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (yReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (hashReduction A)}[b = true] +
       1 / Fintype.card F := by
+  have hg₁ : Function.Bijective (· • g₁ : F → G₁) :=
+    ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩
   classical
   obtain ⟨S₁, hS₁⟩ := exists_weightedInterfaceCovered terms (fun out => out.value.data.1)
     (fun k : F × F => AGM.rawMain A (publicKeyOf g₂ k))
