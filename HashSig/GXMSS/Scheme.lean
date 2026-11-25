@@ -93,7 +93,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 @[expose] def verify [DecidableEq H] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (pk : PublicKey PP H) (ep : Fin (2 ^ h)) (msg : M) (sig : Signature R H h v) : Bool :=
-  match enc.value pk.seed msg sig.randomizer ep with
+  match enc.encode pk.seed msg sig.randomizer ep with
   | none => false
   | some word => decide (hash.recoverRoot pk.seed ep
       (fun i => hash.chain pk.seed ep i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i))

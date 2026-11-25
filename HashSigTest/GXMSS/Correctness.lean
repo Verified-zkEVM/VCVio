@@ -59,16 +59,19 @@ abbrev Input := Bool ⊕ ((Bool × Bool) ⊕ (Fin 1 → Bool))
   incomparable := by
     intro x hx y hy hne
     exact (hne ((Set.mem_singleton_iff.mp hx).trans (Set.mem_singleton_iff.mp hy).symm)).elim
-  encode _ _ r _ := if r then some ⟨fun _ => 0, by simp⟩ else none
+  encode _ _ r _ := if r then some (fun _ => 0) else none
+  mem_code_of_encode_eq_some := by
+    intro _ _ r _ x h
+    cases r <;> simp_all [eq_comm]
 
 /-- One canonical attempt fails with exactly one-half returned mass at every input. -/
 theorem failure_half (h : ℕ) (pp : Bool) (msg : Unit) (ep : Fin (2 ^ h)) :
     (enc h).failureMass ProbCompRuntime.probComp ($ᵗ Bool) pp msg ep = 2⁻¹ := by
-  have hclass : (enc h).failed pp msg ep = fun r : Bool => !r := by
+  have hclass : (fun r => ((enc h).encode pp msg r ep).isNone) = fun r : Bool => !r := by
     funext r
     cases r <;> rfl
-  change ProbCompRuntime.probComp.evalDist ((enc h).failed pp msg ep <$> ($ᵗ Bool)) {true} = 2⁻¹
-  rw [hclass, ProbCompRuntime.probComp_evalDist, evalDist_map _ Measurable.of_discrete,
+  rw [IncomparableEncoding.failureMass_eq_probability, hclass,
+    ProbCompRuntime.probComp_evalDist, evalDist_map _ Measurable.of_discrete,
     MeasureTheory.Measure.map_apply Measurable.of_discrete (MeasurableSet.singleton true)]
   have hpre : (fun r : Bool => !r) ⁻¹' ({true} : Set Bool) = {false} := by
     ext r

@@ -84,7 +84,7 @@ theorem verify_eq_false_of_encoding_failure [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (pk : PublicKey PP H) (ep : Fin (2 ^ h)) (msg : M) (sig : Signature R H h v)
-    (hf : enc.value pk.seed msg sig.randomizer ep = none) :
+    (hf : enc.encode pk.seed msg sig.randomizer ep = none) :
     verify hash enc pk ep msg sig = false := by
   simp [verify, hf]
 
@@ -93,7 +93,7 @@ theorem verify_signatureOfWord [DecidableEq H] (hash : HashInstance PP T X H h w
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (pk : PublicKey PP H) (sk : SecretKey PP H h v) (hc : Consistent hash pk sk)
     (ep : Fin (2 ^ h)) (msg : M) (wr : Codeword v (2 ^ w) × R)
-    (hw : enc.value sk.seed msg wr.2 ep = some wr.1) :
+    (hw : enc.encode sk.seed msg wr.2 ep = some wr.1) :
     verify hash enc pk ep msg (signatureOfWord hash sk ep wr) = true := by
   rcases hc with ⟨hseed, hend, hroot⟩
   have hchains : (fun i => hash.chain sk.seed ep i (wr.1 i)
@@ -144,7 +144,7 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
   cases o with
   | none => simp [SyncSignatureAlg.accepts]
   | some wr =>
-      have hv := IncomparableEncoding.Retry.value_eq_some_of_mem_retry enc
+      have hv := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
         ($ᵗ R) secretKey.seed msg ep K wr.1 wr.2 ho
       have ha := verify_signatureOfWord hash enc ks.1 ks.2 hc ep msg wr hv
       simp [SyncSignatureAlg.accepts, ha]
@@ -165,7 +165,7 @@ theorem verify_of_mem_support_sign [SampleableType R] [DecidableEq H]
     have heq : signatureOfWord hash sk ep wr = sig := by simpa using he
     rw [← heq]
     exact verify_signatureOfWord hash enc pk sk hc ep msg wr
-      (IncomparableEncoding.Retry.value_eq_some_of_mem_retry enc
+      (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
         ($ᵗ R) sk.seed msg ep K wr.1 wr.2 ho)
 
 /-- Actual signing exhaustion is exactly the Kth power of one-attempt encoding failure. -/
@@ -176,9 +176,9 @@ theorem sign_failure_probability [SampleableType R]
     ProbCompRuntime.probComp.evalDist
       ((fun out => out = none) <$> sign hash enc K sk ep msg) {True} =
       (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) sk.seed msg ep) ^ K := by
-  have hf := IncomparableEncoding.Retry.failureMass_eq_pow enc ProbCompRuntime.probComp
+  have hf := IncomparableEncoding.Retry.exhaustionMass_eq_pow enc ProbCompRuntime.probComp
     ProbCompRuntime.samplingLaws_probComp ($ᵗ R) sk.seed msg ep K
-  rw [IncomparableEncoding.Retry.failureMass_eq_probability] at hf
+  rw [IncomparableEncoding.Retry.exhaustionMass_eq_probability] at hf
   simpa [sign, ProbCompRuntime.probComp_evalDist, Functor.map_map] using hf
 
 /-- Successful verification has mass one minus exact exhaustion, under lossless sampling. -/

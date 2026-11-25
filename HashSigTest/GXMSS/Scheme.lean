@@ -38,7 +38,10 @@ open IncomparableEncoding
   incomparable := by
     intro x hx y hy hne
     exact (hne ((Set.mem_singleton_iff.mp hx).trans (Set.mem_singleton_iff.mp hy).symm)).elim
-  encode _ _ r _ := if r then some ⟨word, by simp⟩ else none
+  encode _ _ r _ := if r then some word else none
+  mem_code_of_encode_eq_some := by
+    intro _ _ r _ x h
+    cases r <;> simp_all [eq_comm]
 
 /-- The recovered randomizer is the successful one, without replacing it by a fresh draw. -/
 theorem randomizer_recovered {PP T X H : Type} {h w v : ℕ}
