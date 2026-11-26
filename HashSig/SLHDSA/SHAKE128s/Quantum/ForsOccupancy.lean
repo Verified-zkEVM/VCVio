@@ -43,7 +43,7 @@ private abbrev restored (a : X) (t : Rest (Y := Y) a) (u : Option Y) : Database 
 
 /-- Occupancy after reading an honest answer and recompressing the addressed cell.
 The mask supplied here is the one in force after the signing call. -/
-noncomputable def signingPostOccupancy [Nonempty Y] (s : E → Finset X) (addr : E → R → X)
+noncomputable def signingPostOccupancy (s : E → Finset X) (addr : E → R → X)
     (fallback : Y) (ψ : E → Database X Y → ℂ) : ℝ :=
   𝔼 r, ∑ e, let a := addr e r
             ∑ t : Rest (Y := Y) a, ∑ y, ∑ u,
