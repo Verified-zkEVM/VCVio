@@ -278,6 +278,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalArrivalBudget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAverageHybrid
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSampling

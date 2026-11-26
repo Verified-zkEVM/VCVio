@@ -739,8 +739,7 @@ separate budgets. With a uniform graph cell table, and the base, memo, seeds and
 fixed independently of those cells, write $D$ for expected total direct match weight
 and $T$ for reference terminal verifier-hit weight. Lean proves
 $(2\sqrt{q_H D}+\sqrt T)^2 \le (2q_H+\sqrt{3929})^2/2^{128}$.
-This expression is below $2^{-29}$ at $q_H=2^{48}$ and $p=2^{64}$. Using it to bound
-an event of the full experiment requires the distributional transport and hybrid below.
+This charge is below $2^{-29}$ at $q_H=2^{48}$ and $p=2^{64}$.
 [Wire adapter and benchmark](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAdversary.lean)
 
 The checked two-coordinate example makes a coherent call, then releases
@@ -761,21 +760,35 @@ and open overlays at a fixed ledger. The log length is at most 3,929.
 The history-dependent hybrid compares two runtimes using a coherent
 control bit. Each diagonal block recovers one run on the same
 initial state. Local instruments are common to both runs. A signing
-result has the same Kraus operator in each run. Each selected direct rank incurs the square root of the
-Kraus difference on the open run's incoming substate. A terminal
+result has the same Kraus operator in each run. Each selected direct
+rank incurs the square root of the Kraus difference on the open run's
+incoming substate. A terminal
 contraction can depend on the final ledger and output. The one-query
 estimate bounds its squared Kraus difference by four times the diagonal
 mass on disagreement addresses, including spectator registers.
 [History-dependent hybrid](../../VCVio/Quantum/Comp/HistoryHybrid.lean) ·
 [Oracle disagreement](../../VCVio/Quantum/Oracle/OracleDisagreement.lean)
 
-To transfer the reference charge to the compiled wire game, compose the exact table and
-honest operation laws with the compiled adversary, including the deterministic-randomizer
-hop. The supported hybrid must then compare the full and open runs at a common ledger.
-At good setups their signing transitions agree. Only direct queries advance the
-discrepancy rank. Account for excluded setups in the game comparison while retaining
-the uniform, unconditioned cell average in the incidence proof. The root inequality
-linking the full event to $D$ and $T$ remains open.
+At a good canonical setup, the full and open runs share each signing
+transition. Only direct queries advance the discrepancy rank. The
+fixed-setup hybrid holds for any common terminal event. Averaging its
+inequality with the good-setup indicator and applying the verifier
+comparison gives
+\[
+  \sqrt{p_{\mathrm{full}}}
+  \le \sqrt{p_{\mathrm{open}}} + 2\sqrt{q_H D} + \sqrt T .
+\]
+The two acceptance weights include only good setups. The charges $D$
+and $T$ average all cells in the same open run, with the base table,
+memo, seeds, and response tails held fixed. The terminal test uses the
+same freshness predicate on both sides.
+[Fixed-setup hybrid](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalHybrid.lean) ·
+[Averaged root bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAverageHybrid.lean)
+
+To use this bound in the compiled wire game, compose the exact table and
+honest operation laws with the compiled adversary. The game comparison
+must connect the deterministic-randomizer signer to the memo, and add
+the probability of setups outside the good event.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -913,7 +926,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | Direct and terminal trace accounting are proved for the wire adversary on the canonical reference. The terminal bound includes verifier-only hits, and absence of a hit preserves the verifier decision. The benchmark reference charge is below $2^{-29}$. The exact canonical table law is ready to use in the game transport. The supported root comparison remains open. |
+| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The benchmark charge is below $2^{-29}$. Transport to the stock wire experiment and accounting for excluded setups remain open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
 The frontier and the checked arithmetic describe conditional coverage

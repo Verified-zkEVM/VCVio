@@ -150,16 +150,31 @@ noncomputable def verifierHitMass (setup : Setup) : ℝ :=
       ((referenceTerminal address base memo I setup (x setup.pk) served).post initial b
         ).matrix.trace.re else 0
 
+/-- The wire forgery passes the given freshness test and the stock verifier at
+the terminal signing ledger. -/
+def wireAcceptanceEvent (setup : Setup) (fresh : (Σ u, Z u) → Prop)
+    (table : List HashOutput → Bytes → HashOutput) :
+    Set (List HashOutput × (Σ u, Z u)) :=
+  {b | fresh b.2 ∧
+    HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
+      setup.pk (forge b.2).message (forge b.2).signature = true}
+
+/-- The verifier hit weight sums nonnegative traces of terminal substates. -/
+theorem verifierHitMass_nonneg (setup : Setup) :
+    0 ≤ verifierHitMass address base memo I x served initial forge setup := by
+  classical
+  unfold verifierHitMass
+  exact tsum_nonneg fun b => ite_nonneg
+    ((referenceTerminal address base memo I setup (x setup.pk) served).post initial b
+      ).posSemidef.trace_re_nonneg le_rfl
+
 /-- On the reference terminal instrument, replacing the open verifier by the full verifier
 adds at most the weight of unopened matches. The same freshness test is used on both sides. -/
 theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) → Prop) :
     letI : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
     let outcome := (referenceTerminal address base memo I setup (x setup.pk) served
       ).outcomeMeasure initial
-    let accepts (table : List HashOutput → Bytes → HashOutput) :
-        Set (List HashOutput × (Σ u, Z u)) := {b | fresh b.2 ∧
-      HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
-        setup.pk (forge b.2).message (forge b.2).signature = true}
+    let accepts := wireAcceptanceEvent forge setup fresh
     outcome (accepts (fun _ => full setup base)) ≤
       outcome (accepts (fun ledger => reference setup ledger base)) +
         ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
@@ -168,10 +183,7 @@ theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) →
   let : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
   let run := referenceTerminal address base memo I setup (x setup.pk) served
   let hits := {b : List HashOutput × (Σ u, Z u) | VerifierHit base setup b.1 (forge b.2)}
-  let accepts (table : List HashOutput → Bytes → HashOutput) :
-      Set (List HashOutput × (Σ u, Z u)) := {b | fresh b.2 ∧
-    HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
-      setup.pk (forge b.2).message (forge b.2).signature = true}
+  let accepts := wireAcceptanceEvent forge setup fresh
   have inclusion : accepts (fun _ => full setup base) ⊆
       accepts (fun ledger => reference setup ledger base) ∪ hits := by
     intro b h
