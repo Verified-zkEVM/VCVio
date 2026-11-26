@@ -280,20 +280,49 @@ The score permits a composition in which signing contributes linear charges.
 For the fixed-projector certificate in `Potential.lean`, a port with rate and
 additive leak both zero must satisfy its zero-commutator condition.
 
-For the run-level observable, take the backward probability that the ledger
-crosses the threshold or that some eligible candidate becomes covered.
-Score this probability once per database configuration.
-In a signing-address fibre, all candidates outside that cell are fixed.
-After the read the signing address is excluded. At a coherent query, adding
-one eligible candidate increases the union probability by at most that
-candidate's completion probability. This gives a route to one occupied-mass
-charge per signing read, regardless of the number of candidates.
-Composing the estimates still requires a runtime proof with adaptive stopping,
-honest-query provenance, and a terminal read that agrees with the forgery check.
+### One score for threshold crossing and recorded coverage
 
-The headline statement should quantify over every direct-query window $B$ with
-a bound independent of $B$. Honest calls retain their existing access outside
-that window.
+For each database, let $S$ contain the parsed views of every filled eligible address,
+including already covered views. On one common independent disclosure tape, let $U_n(d,S)$
+be the probability of crossing the threshold at any prefix or covering some view in $S$ by
+the horizon. The observable assigns that database the single score $F(U_n(d,S))$.
+An empty candidate set gives precisely the threshold event and has score at most
+$2M_n(d)/\tau$ for $\tau>0$. A threshold crossing or an already covered eligible view gives
+score one even if the adversary stops with unused signing budget.
+[Joint event and boundary values](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnion.lean)
+
+* **Fresh signing request.** The chosen address can contribute to the incoming score.
+  The outgoing eligible set erases it for every answer and every recompressed cell content.
+  Averaging over the actual answer, the whole joint workspace/database state, and a fresh
+  uniform randomizer yields an additive score charge of $5(q_H+2)/2^{128}$. This SHAKE-128s
+  specialization assumes a new framed message, its full raw address family, total incoming
+  mass at most one, and the supported-database provenance invariant. Charging this term
+  $2^{64}$ times at $q_H=2^{48}$ gives exactly $5/2^{16}+5/2^{63}$, about $2^{-13.68}$.
+  [Signing theorem and arithmetic](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionSigning.lean)
+* **Coherent query.** Inserting a view increases the joint probability by at most its own
+  backward coverage. The proof splits off the score of the other cells and applies the
+  character-block bound to the increment. Summing the blocks and undoing the response
+  Fourier transform gives an increase of at most $\sqrt{12\tau}$ times the incoming norm
+  in the **square root** of the scored mass. This holds for the full compressed addition
+  oracle with a spectator workspace and branch-dependent live ledgers.
+  [Workspace query theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean)
+* **Terminal digest read.** At a classically selected eligible address, the square root of
+  the mass of covered answers is at most the square root of the incoming joint scored mass
+  on the fibre plus $\sqrt{\tau}$ times its empty-cell amplitude magnitude. The hypothesis
+  is zero amplitude on the empty symbol after decompression, as required for a total raw
+  table. The empty compressed cell satisfies it, and an honest read and a phase query
+  preserve it locally. This theorem applies with unused signing budget.
+  [Terminal read and cell validity](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionRead.lean)
+
+The estimates contain no factor depending on the direct-query byte window $B$. The finite
+analysis domain must still contain the honest addresses used by the simulation, which may
+extend beyond $B$. The whole-run obligation is to instantiate these transitions in the
+shared-table runtime, carry stopped and memoized-repeat branches, establish provenance and
+validity on reachable states, and compose the linear score charges with the query and terminal
+amplitude charges under separate pathwise budgets. A full signing request also performs raw
+reads for other hash roles. Their effect on the eligible database needs an encoding or
+query-weight argument wherever the addresses can overlap. In the signature game the terminal
+address and freshness predicate must agree with those derived from the classical forgery.
 
 ### Consequences for the other review comments
 
@@ -324,7 +353,9 @@ or query budget to those component games.
 [Hülsing–Kudinov, §§5–8](https://eprint.iacr.org/2022/346)
 
 ```sh
-lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionSigning
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionQuery
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
