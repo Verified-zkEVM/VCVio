@@ -226,6 +226,30 @@ would meet that budget once the classifier and probability bounds are
 proved.
 [Same-run verifier comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoVerifier.lean)
 
+### Joint direct-query comparison
+
+On each eligible setup the randomizer slice key differs from the public
+seed. A hidden-value disagreement requires an address whose first block
+decodes to the public seed. A memo-slice disagreement requires an address
+whose first block decodes to the slice key. At a given rank, both charges
+use the same uninterrupted open reference. The stopped arrivals are
+dominated by its arrival states in positive semidefinite order.
+
+Redrawing an unavailable graph cell gives the inverse digest cardinality
+on the public-seed block. Averaging the slice key gives the same density
+on the complementary block. The two block weights sum to the incoming
+trace, so Lean bounds the mean squared Kraus difference at a direct rank
+by $4\operatorname{tr}(\rho)/2^{128}$. Composing at most $q_H$ ranks gives
+a root charge of $2q_H/2^{64}$ for a common observed event of the stopped
+runs, at fixed public seed, padding, base table and memo.
+[Joint disagreement and root comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointDisagreement.lean)
+
+The joint comparison uses baseline signing on both sides. A stock-game
+application needs the full patched sampling law and the equality of the
+stopped signing steps with the stock signer, together with the terminal
+alias and verifier comparison. The conditional benchmark above uses the
+composed stock inequality with separate hybrids.
+
 ## Canonical table and the forgery events
 
 ### Representation of honest values
@@ -676,6 +700,13 @@ selected queries and give $4(q_H+v)^2 2^{-128}$. Both target coefficients
 require a proof connecting the terminal witness to the real verifier
 trace. Verify an off-canonical input that matches only the first
 128 bits. A 240-bit equality would miss this event.
+
+The classifier can use a sparse cache consisting of the canonical warm
+entries and the answers in the stock verifier's own trace. Replaying
+against this cache preserves the verdict and the canonical graph values.
+A deviating input cannot belong to the warm entries, so its matching
+answer must occur on the verifier trace. The WOTS and FORS branches of
+the classifier still need the no-hit and signing-log invariants.
 
 ### Unavailable canonical value
 
