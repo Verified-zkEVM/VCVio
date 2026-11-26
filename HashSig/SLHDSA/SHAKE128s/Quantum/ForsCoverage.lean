@@ -17,7 +17,7 @@ output address selects disclosed leaves in all fourteen trees. The adversary can
 fixed disclosures. The oracle is uniform independently of them.
 -/
 
-@[expose] public section
+public section
 
 open Quantum MeasureTheory
 open scoped ENNReal

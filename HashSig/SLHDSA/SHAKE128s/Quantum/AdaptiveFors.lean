@@ -19,7 +19,7 @@ The event is a newly covered candidate at another address. Its answer set can de
 the complete prior ledger and on every other cell of the compressed database.
 -/
 
-@[expose] public section
+public section
 
 open Quantum Matrix
 open scoped Matrix.Norms.L2Operator

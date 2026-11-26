@@ -17,7 +17,7 @@ honest SHAKE accesses. Even an unbounded number of earlier honest calls in this 
 model contributes at most two randomizer values to the occupied family of a new frame.
 -/
 
-@[expose] public section
+public section
 
 open Quantum
 

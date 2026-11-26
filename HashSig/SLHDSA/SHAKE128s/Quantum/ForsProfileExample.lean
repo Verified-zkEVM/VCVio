@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
+import all HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 
 /-!
 # A one-leaf deficit after one prior disclosure
@@ -16,7 +17,7 @@ tree. The example is a conditional configuration of candidate digests, with no a
 the probability that a query-bounded program reaches it.
 -/
 
-@[expose] public section
+public section
 
 namespace SLHDSA.SHAKE128s.AdaptiveFors
 

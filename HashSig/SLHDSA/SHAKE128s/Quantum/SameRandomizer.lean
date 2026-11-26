@@ -18,7 +18,7 @@ randomizer fixes the digest and the FORS address. If the new signature verifies,
 therefore determine a FORS collision or a fault in the hypertree relative to the honest key.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec
 

@@ -192,6 +192,44 @@ exceeds one. The Lean theorem `neighbour_charge_at_cap` checks this inequality o
 fibre excluding both signing addresses. This example specifies a conditional database configuration. Its reachability
 weight under a budgeted adversary is precisely the kind of quantity an adaptive proof must bound.
 
+### A backward potential for a fixed candidate
+
+Fix a candidate view and an initial ledger. Let $V_n(d)$ be its probability of coverage after
+$n$ future independent full raw answers, using the actual digest parser. At horizon zero this
+is the coverage indicator. A fresh disclosure takes the mean of $V_{n-1}$ on the updated
+ledgers. In this independent process, first completion at different steps is disjoint.
+`sum_firstCompletion` proves that summing these probabilities gives $V_p(d)-V_0(d)$.
+For an initially empty ledger and the SHAKE-128s digest distribution, the corresponding
+fixed-target probability is the benchmark $\Gamma(p)$. No additional signing-cap factor enters
+this identity. [Backward potential](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsPotential.lean)
+
+There is also a signed drift estimate for an honest read of the compressed table. On a fixed
+fibre, let $a$ be the input mass on the empty cell, $b$ the total occupied mass, and
+$\sigma^2$ the variance of the next candidate value under a uniform raw answer.
+`completionPotential_read_le` bounds the expected outgoing value, weighted by the actual
+branch masses, by
+
+$$
+V_{n+1}(d)(a+b) + 2\sqrt{\sigma^2 a b} + b.
+$$
+
+This holds for arbitrary complex cell amplitudes, including interference between the two
+sectors. A wholly empty cell satisfies equality with the first term. In the independent
+process, `totalSigningVariance_eq` computes the expected sum of the successive conditional
+variances as $V_p(d)(1-V_p(d))$. Both horizon identities refer to one fixed candidate.
+A coherent query can introduce, remove or select candidates in a database correlated with
+the ledger. Applying either identity to those candidates requires a separate query inequality.
+
+The trace API can sum per-port inequalities once a positive observable on the runtime memory
+is specified. A proof using it must encode the ledger and remaining signing budget in that
+memory, since its step index counts every oracle call. It must justify the charge for a
+coherent query, preserve signer-address provenance over the run, and dominate the terminal
+fresh-address event including its final digest check. At $p=2^{64}$ and $q_H=2^{48}$,
+$2^{-15}+2^{-62}$ evaluates an occupied-family contribution of the earlier activation bound
+under its provenance hypothesis. It does not bound the interference term in this drift
+estimate. The factor 14 sometimes suggested for the direct-query term also requires proof.
+[Runtime potential theorem](../../VCVio/Quantum/Comp/Potential.lean)
+
 ### Consequences for the other review comments
 
 The existing projector estimate requires its intervening operations to commute with the fixed
@@ -221,6 +259,7 @@ or query budget to those component games.
 [Hülsing–Kudinov, §§5–8](https://eprint.iacr.org/2022/346)
 
 ```sh
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
