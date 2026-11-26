@@ -224,4 +224,19 @@ example :
   have hbound : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
   simpa [Fintype.card_bool, toySecondQuery_true_trace, hbound] using h
 
+open Classical in
+/-- The final probe guesses the second coordinate using the first, which has already
+been released. Its hit probability on this half-weight branch is at most one quarter. -/
+example :
+    (𝔼 s : Bool → Bool, if UnopenedMatch {false} s (some (true, s false))
+      then (1 / 2 : ℝ) else 0) ≤ 1 / 4 := by
+  classical
+  have h := expect_unopenedClaim_le (fun _ : Bool → Bool => {false})
+    (fun s => some (true, s false)) (fun _ => (1 / 2 : ℝ)) (fun _ => by norm_num)
+    (fun _ _ _ => Iff.rfl) (fun s i v hi => by
+      have hne : false ≠ i := fun he => hi (he ▸ Finset.mem_singleton_self _)
+      simp [Function.update_of_ne hne]) (fun _ _ _ _ => rfl)
+  have hquarter : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
+  simpa [Fintype.card_bool, hquarter] using h
+
 end SLHDSA.SHAKE128s.HiddenRelease

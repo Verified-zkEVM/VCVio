@@ -131,6 +131,40 @@ theorem expect_unopenedMatch_le_of_mask [Fintype H] [Fintype E]
     · exact le_rfl
 
 open Classical in
+/-- A classical probe can depend on the sampled cells. If redrawing any unavailable
+coordinate preserves the probe and the branch weight, its unopened hit has inverse
+cardinality incidence. An absent probe contributes zero. -/
+theorem expect_unopenedClaim_le (opened : (I → V) → Finset I)
+    (claim : (I → V) → Option (I × V)) (weight : (I → V) → ℝ) (hw : ∀ s, 0 ≤ weight s)
+    (mask : ∀ s i v, i ∈ opened (Function.update s i v) ↔ i ∈ opened s)
+    (hc : ∀ s i v, i ∉ opened s → claim (Function.update s i v) = claim s)
+    (hm : ∀ s i v, i ∉ opened s → weight (Function.update s i v) = weight s) :
+    (𝔼 s, if UnopenedMatch (opened s) s (claim s) then weight s else 0) ≤
+      (𝔼 s, weight s) / Fintype.card V := by
+  classical
+  let part := fun s (_ : Unit) (g : I × V) => if claim s = some g then weight s else 0
+  have h := expect_unopenedMatch_le_of_mask (fun s (_ : Unit) => opened s) some part
+    (fun s _ _ => ite_nonneg (hw s) le_rfl) (fun s _ => mask s)
+    (fun s _ i v hi => by simp only [part, hc s i v hi, hm s i v hi])
+  simp only [Fintype.sum_unique] at h
+  refine le_trans (le_of_eq ?_) (h.trans (div_le_div_of_nonneg_right ?_ (by positivity)))
+  · apply Finset.expect_congr rfl
+    intro s _
+    cases he : claim s with
+    | none => simp [part, he, UnopenedMatch]
+    | some g =>
+      simp only [part, he, Option.some.injEq]
+      rw [Finset.sum_eq_single g]
+      · simp
+      · intro b _ hb; simp [Ne.symm hb]
+      · simp
+  · apply Finset.expect_le_expect
+    intro s _
+    cases he : claim s with
+    | none => simpa [part, he] using hw s
+    | some g => simp [part, he]
+
+open Classical in
 /-- The mean unopened-match weight of a single reference execution is bounded by its
 mean total weight divided by the number of values of a coordinate. The weights come
 from a finite family of classical histories and can include lost trace. -/
@@ -143,6 +177,15 @@ theorem expect_unopenedMatch_le [Fintype H] [Fintype E]
       (𝔼 s, ∑ h, ∑ x, weight s h x) / Fintype.card V :=
   expect_unopenedMatch_le_of_mask (fun _ => opened) locate weight nonneg
     (fun _ _ _ _ => Iff.rfl) redraw
+
+/-- A common expected incidence bound on every finite set of branches extends to their
+entire summable family under a finite uniform choice of the table. -/
+theorem expect_tsum_le_of_finset {S J : Type*} [Fintype S] (f : S → J → ℝ) {b : ℝ}
+    (hs : ∀ s, Summable (f s)) (hf : ∀ F : Finset J, (𝔼 s, ∑ a ∈ F, f s a) ≤ b) :
+    (𝔼 s, ∑' a, f s a) ≤ b := by
+  simp only [Fintype.expect_eq_sum_div_card] at hf ⊢
+  exact le_of_tendsto ((tendsto_finsetSum Finset.univ
+    (fun s _ => (hs s).hasSum)).div_const _) (Filter.Eventually.of_forall hf)
 
 open Classical in
 /-- Projector onto the basis addresses matching an unopened coordinate. -/

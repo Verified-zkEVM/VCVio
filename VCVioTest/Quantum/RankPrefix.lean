@@ -78,4 +78,11 @@ example (M : Matrix ((Unit × Unit) × Unit) ((Unit × Unit) × Unit) ℂ) :
     simp
   · decide
 
+/-- The second selected rank has no branch, although both oracle calls were executed. -/
+example : rankInstrument 1 = DSubInstrument.fail := by
+  unfold rankInstrument
+  apply QuantumComp.rankPrefix_eq_fail_of_queryBoundAt (port := true) (q := 1)
+    (selects := fun i => Iff.rfl) (past := le_rfl)
+  simp [program, QuantumComp.isQueryBoundAt_queryBind_iff, QuantumComp.isQueryBoundAt_pure]
+
 end Quantum.RankPrefix.Tests

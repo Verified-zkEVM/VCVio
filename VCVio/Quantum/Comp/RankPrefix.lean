@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import VCVio.Quantum.Comp.Runtime
+public import VCVio.Quantum.Comp.QueryBound
 
 /-!
 # Adaptive prefixes before selected oracle calls
@@ -106,6 +107,36 @@ theorem rankPrefix_queryBind (i : spec.Port) (E : QReg) (e : A ≃ spec.In i × 
             (k r) (queryHistory i r h) (n - (selected i).toNat) := by
   unfold rankPrefix
   rfl
+
+/-- A rank at or beyond a syntactic single-port budget has an empty arrival instrument,
+including on paths whose intervening local steps or other ports have arbitrary outcomes. -/
+theorem rankPrefix_eq_fail_of_queryBoundAt (port : spec.Port)
+    (selects : ∀ i, selected i = true ↔ i = port)
+    (x : QuantumComp L spec X A) (h : H) {q n : ℕ} (bound : x.IsQueryBoundAt port q)
+    (past : q ≤ n) :
+    rankPrefix D selected localHistory queryHistory localStep queryStep x h n =
+      DSubInstrument.fail := by
+  induction x using QuantumComp.inductionOn generalizing h q n with
+  | pure _ _ => exact rankPrefix_pure ..
+  | primBind A o k ih =>
+    rw [isQueryBoundAt_primBind_iff] at bound
+    rw [rankPrefix_primBind]
+    simp_rw [ih _ _ (bound _) past]
+    exact DSubInstrument.bind_fail _
+  | queryBind A i E e k ih =>
+    rw [isQueryBoundAt_queryBind_iff] at bound
+    rw [rankPrefix_queryBind]
+    by_cases hi : i = port
+    · obtain ⟨hq, hk⟩ := bound.1 hi
+      have hn : n ≠ 0 := by omega
+      simp only [(selects i).2 hi, Bool.true_and, beq_iff_eq, hn, Bool.toNat_true, ite_false]
+      simp_rw [ih _ _ (hk _) (Nat.sub_le_sub_right past 1)]
+      exact DSubInstrument.bind_fail _
+    · have hsel : selected i = false := Bool.eq_false_iff.mpr fun ht => hi ((selects i).1 ht)
+      simp only [hsel, Bool.false_and, Bool.false_eq_true, ite_false, Bool.toNat_false,
+        Nat.sub_zero]
+      simp_rw [ih _ _ (bound.2 hi _) past]
+      exact DSubInstrument.bind_fail _
 
 /-- A prefix from a released history has zero branch map at every still-hidden
 arrival, when extending a released history preserves release. -/

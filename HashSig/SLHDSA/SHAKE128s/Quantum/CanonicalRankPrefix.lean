@@ -145,7 +145,7 @@ open Classical in
 the inverse digest cardinality. The query weight can read the whole arrival substate,
 including its unnormalized mass, through a nonnegative observation fixed in advance. -/
 theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
-    {Z : QReg → Type} {A : QReg} {H : Type} [Fintype H]
+    {Z : QReg → Type} {A : QReg} {H : Type*} [Fintype H]
     (prf publicSeed : Digest) (padding : Padding)
     (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
     (served : List HashOutput) (rank : ℕ)

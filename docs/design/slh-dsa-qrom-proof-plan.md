@@ -703,14 +703,34 @@ unavailable arrivals.
 [Selected-call prefix](../../VCVio/Quantum/Comp/RankPrefix.lean) ·
 [Canonical prefix](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalRankPrefix.lean)
 
-The incidence estimate averages the full cell table and uses the
-coordinate's redraw-invariant release status. It applies to any fixed
-finite family of arrival observations. Its denominator is the digest
-cardinality, and its numerator retains the total weight of the supplied
-family, including any multiplicities. The wire transport must provide
-the reachable arrival family and its total trace bound. Its signing
-continuation must pass only the signature to the adversary while
-retaining the digest in the analysis ledger.
+For each direct rank, `directMatchMass` sums the physical address marginal over every
+distinct arrival. The prefix instrument bounds the sum of any finite subset of branch
+traces by the incoming trace. Passing to the full sum preserves the inequality, including
+for programs with infinitely many possible local outcomes. With input trace $t$, the
+expected unopened-match mass at one rank is at most $t/2^{128}$. Every rank at or above
+the syntactic direct cap $q_H$ has zero mass. The expected sum over all natural ranks is
+therefore at most $q_H t/2^{128}$.
+[Direct-rank bounds](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalArrivalBudget.lean)
+
+The terminal instrument reports the final signing ledger, returned value and residual
+substate of this same reference interpreter. Redrawing a still-unavailable coordinate
+preserves that branch, the open verifier table and the public key. Thus it preserves each
+position in the adaptive verification log, including the address the verifier chooses.
+The fixed-ledger first-hit theorem transfers a full-table verifier hit to one of these
+positions. Averaging and summing over the actual terminal branches gives at most
+$3929t/2^{128}$, including when the adversary made zero direct calls.
+[Terminal verifier bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTerminal.lean)
+
+The reference adapter takes the wire adversary's original program, preserves its
+workspace, relabels all 30 answer bytes, returns only the signature to the adversary, and
+records the ordered signing log. Its direct-port cap follows from the source program's
+separate budgets. With a uniform graph cell table, and the base, memo, seeds and padding
+fixed independently of those cells, write $D$ for expected total direct match weight
+and $T$ for reference terminal verifier-hit weight. Lean proves
+$(2\sqrt{q_H D}+\sqrt T)^2 \le (2q_H+\sqrt{3929})^2/2^{128}$.
+This expression is below $2^{-29}$ at $q_H=2^{48}$ and $p=2^{64}$. Using it to bound
+an event of the full experiment requires the distributional transport and hybrid below.
+[Wire adapter and benchmark](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAdversary.lean)
 
 The checked two-coordinate example makes a coherent call, then releases
 a coordinate on one branch of a prior measurement, and makes a second
@@ -727,14 +747,13 @@ and open overlays at a fixed ledger. The log length is at most 3,929.
 [Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean) ·
 [Stock verifier trace](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenVerifier.lean)
 
-Lift this to a supported hybrid for the adaptive ledger-controlled
-comparison. Its root charge must depend on the rank among the
-changed direct calls. State the support as the inputs at which the
-full graph overlay and the current open overlay can differ. Prove
-that signing calls which update the ledger have zero disagreement
-at a common history. Use a classical first-hit argument for the verifier
-under the final ledger, which has no more releases. This proves the
-reference terminal event before applying the root hybrid.
+To transfer the reference charge to the compiled wire game, relate its key generation,
+honest signing, terminal verification and observation of the win event to the full
+canonical overlay, including the deterministic-randomizer hop. The supported hybrid must
+then compare the full and open runs at a common ledger. At good setups their signing
+transitions agree. Only direct queries advance the discrepancy rank. Account for excluded
+setups in the game comparison while retaining the uniform, unconditioned cell average in
+the incidence proof. The root inequality linking the full event to $D$ and $T$ remains open.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -872,7 +891,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The canonical protocol proves redraw on unopened arrivals and the verifier-only regression exercises a match after both coherent calls miss. The stock verifier first-hit law holds at a fixed ledger. The compiled wire transport, trace budget and cumulative hybrid remain open. |
+| Before a secret's release, its public image can still be used to test guesses. | Direct and terminal trace accounting are proved for the wire adversary on the canonical reference. The terminal bound includes verifier-only hits and the benchmark reference charge is below $2^{-29}$. Transport from the compiled experiment and the supported root hybrid remain open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
 The frontier and the checked arithmetic describe conditional coverage
