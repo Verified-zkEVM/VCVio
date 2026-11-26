@@ -103,3 +103,113 @@ unavailable in this game.
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 python3 scripts/slh-dsa/quantum-coverage.py
 ```
+
+## One adaptive signing step
+
+The signer looks up the framed message's randomizer in its memo table. On a miss it stores a
+uniform 128-bit draw. It reads the digest at the resulting address from the same compressed
+table as the adversary. In a basis in which only this cell is decompressed, the read selects
+the ordinary classical answer and recompresses that cell. The theorem
+`compressedOracle_readBranch` identifies every matrix coefficient with VCVio's coherent
+oracle on a zero answer register. The incoming vector can have arbitrary correlations between
+workspace and database. Squaring and summing over the register after the read retains
+interference between filled and empty components. No measurement of previous queries is
+inserted. `readMass_post` identifies the total covered mass after the read on each assignment
+of the other cells.
+
+A candidate is a filled cell outside the current and all earlier signing digest addresses.
+Candidates with equal parsed digests are counted once. The theorem also permits excluding
+malformed candidate addresses through the exclusion set. The raw table, including such cells,
+continues to participate in all oracle operations. For each candidate view $v$, write $m(v)$
+for the number of its still-missing leaves. The next signer must hit its 63-bit instance and
+each missing 12-bit leaf. Conditional on an empty signer cell, the exact completion density
+of that candidate is $2^{-63-12m(v)}$. This uses all 30 answer bytes, including the nine
+bits omitted by the parser.
+
+For a fresh memo entry, let $R$ range uniformly over the randomizers. For each assignment
+of the other cells and each ledger, let $A$ be the union of the raw answers that complete
+at least one prior candidate. Let $U$ be its density weighted by the squared incoming
+empty-cell amplitude, summed over these assignments and averaged over $R$. Let $W$ be
+the incoming occupied-cell weight at the selected address, averaged over $R$.
+`activationMass_le` proves that the newly covered mass is at most $2(U+W)$.
+Specifically, each squared database amplitude contributes to $W$ in proportion to the number
+of randomizers whose address is occupied in that database. The factor two bounds coherent
+interference. `readMass_empty` gives the exact density on a wholly empty cell.
+
+The frozen assignments in this calculation are coordinates of a joint vector. The ledger may
+depend on the classical history and the database may be entangled with arbitrary private
+memory. The same pre-call vector is used for every possible new randomizer. On a memo hit
+the stored randomizer is reused. A repeated read of a known answer is idempotent, and an answer
+already disclosed cannot activate a new candidate. The proof records these facts as
+`readBranch_repeat`, `chooseRandomizer_hit` and `replay_not_activating`. For other SHAKE roles,
+`occupied_randomizers_le` bounds how many randomizers in a fresh frame's family can address
+occupied cells. Earlier honest digests belong to disjoint families by
+`Hashing.messageInput_injective`. A tweakable or secret-derivation input starts with
+`PK.seed`, and a deterministic randomizer input starts with `SK.prf`. All of these honest
+accesses together can charge at most two randomizer values for the new frame. This argument
+continues to hold when the two keys coincide. It places no independence assumption on the
+prior database.
+
+### Test at the signature cap
+
+Suppose at most $2^{48}$ randomizers address an occupied cell per supported database,
+and at most $2^{48}$ distinct fresh candidate views occur on each relevant empty-cell fibre.
+If all of those views are missing at least $m$ leaves, the sum of upper bounds for the
+signers' activation charges across $2^{64}$ new frames is at most
+
+$$
+2^{64}\cdot 2\left(2^{48-63-12m}+2^{48-128}\right).
+$$
+
+| Minimum missing leaves | Completion charge | Occupied-address charge | Sum |
+|---:|---:|---:|---:|
+| 4 | 4 | $2^{-15}$ | $4+2^{-15}$ |
+| 5 | $2^{-10}$ | $2^{-15}$ | $33/32768$ |
+
+For a single fixed key, the raw-address accounting in `fresh_frame_bound` replaces the
+occupied-family assumption in the table by an explicit provenance condition. Each supported
+database can have up to $q_H$ exceptional cells beyond the honest input classes. At a nonzero
+compressed-oracle matrix entry an adversary query adds at most one exceptional cell, while an
+honest query contributes zero if its address is in an allowed class. This gives occupancy at
+most $q_H+2$, increasing the signing charges in the table by at most $2^{-62}$ at the stated cap.
+Lifting these local invariants through the complete signature experiment and controlling the
+fresh candidate deficit distribution are separate steps. In particular, signing can move
+candidates from five missing leaves to four. For an
+average-case bound it suffices to control the *weighted number* in each deficit class.
+With $C_m$ the average empty-cell-weighted number of candidates still missing $m$ positions
+per call, the completion contribution at this cap is at most
+$4\sum_{m=1}^{14} C_m/4096^m$. For example, a weighted mean of 1,024 candidates missing exactly one leaf would use the
+entire unit bound from that class alone. The weights are those of the actual adaptive run. A repeat
+or unused slot can be assigned zero activation when using a fixed cap.
+
+There is a simple obstruction to using a uniform worst-case density at every step. Consider
+a ledger with one previous disclosure, and 4,095 distinct fresh candidate cells with its
+instance and thirteen of its leaves. Set their last leaves to the 4,095 other values.
+A new signer reading a wholly empty cell activates some candidate exactly when it picks that
+instance and a last leaf different from the disclosed leaf. The density is
+$2^{-63}(4095/4096)$, so multiplying this worst-case one-step density by $2^{64}$ already
+exceeds one. The Lean theorem `neighbour_charge_at_cap` checks this inequality on an explicit database
+fibre excluding both signing addresses. This example specifies a conditional database configuration. Its reachability
+weight under a budgeted adversary is precisely the kind of quantity an adaptive proof must bound.
+
+### Consequences for the other review comments
+
+The existing projector estimate requires its intervening operations to commute with the fixed
+database label. Signing can change this label on the example above. The honest-read estimate
+isolates that change. The remaining adaptive proof must control the evolving deficit classes,
+occupation of the signing-address family by each caller, and the direct coherent-query steps.
+Section 7 of the pinned SHRINCS analysis mentions an additional hypothesis for an unpublished
+compressed-oracle route without stating the hypothesis there. Consequently it supplies no
+instantiation criterion for this game.
+[SHRINCS analysis, §7](https://github.com/SHRINCS/Security-Analysis/blob/f3bc554db17b4158a977fe867428ce4534ef42a4/SHRINCS-Security-Analysis.pdf)
+
+The secret-keyed randomizer hop must compare against a reference run independent of
+`SK.prf`. The existing `ByteClash` and `PrfKeyBound` classifications identify an
+execution-dependent alias involving an `H_msg` randomizer equal to the key. Bounding the
+query weight of the affected raw address family requires accounting for honest calls as well
+as the adversary's calls. The activation bound above starts after ideal randomizer selection.
+
+```sh
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
+```
