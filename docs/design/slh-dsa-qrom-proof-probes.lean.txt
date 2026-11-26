@@ -1,4 +1,5 @@
 import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
+import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Combinatorics.Enumerative.Stirling
 import Mathlib.Tactic
@@ -231,5 +232,28 @@ theorem concrete_amortized_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
       (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116) < 1 / 128 := by
     linarith
   exact (pow_lt_pow_left₀ h₂ (by positivity) (by decide : 2 ≠ 0)).trans_eq (by norm_num)
+
+/-- The square-root query step admits a linear charge on each unnormalized branch. -/
+theorem linear_query_step {old next charge q : ℝ} (hold : 0 ≤ old) (hn : 0 ≤ next)
+    (hc : 0 ≤ charge) (hq : 0 < q) (step : √next ≤ √old + √charge) :
+    next ≤ (1 + 1 / q) * old + (1 + q) * charge := by
+  have h := pow_le_pow_left₀ (Real.sqrt_nonneg _) step 2
+  rw [Real.sq_sqrt hn] at h
+  field_simp [hq.ne']
+  nlinarith [mul_le_mul_of_nonneg_right h hq.le, sq_nonneg (√old - q * √charge),
+    Real.sq_sqrt hold, Real.sq_sqrt hc,
+    congrArg (q * ·) (Real.sq_sqrt hold), congrArg (q * ·) (Real.sq_sqrt hc),
+    congrArg (q ^ 2 * ·) (Real.sq_sqrt hc)]
+
+open SLHDSA.SHAKE128s.AdaptiveFors in
+/-- On two frames with two randomizers, a repeat leaves the occupancy mask unchanged.
+The other frame is still counted even at the signed nonce. The other nonce on the
+signed frame stays eligible for a forgery after erasing the exact signed address. -/
+example {X : Type} (addr : Bool × Bool ↪ X) [Fintype X] [DecidableEq X] :
+    unsignedFrameCells addr (insert false {false}) = unsignedFrameCells addr {false} ∧
+    addr (false, true) ∈ unsignedFrameCells addr {false} ∧
+    addr (true, false) ∉ unsignedFrameCells addr {false} ∧
+    addr (true, false) ∈ Finset.univ.erase (addr (false, false)) := by
+  simp [mem_unsignedFrameCells_iff, addr.injective.eq_iff]
 
 end SLHDSA.QROMProofDesignProbe

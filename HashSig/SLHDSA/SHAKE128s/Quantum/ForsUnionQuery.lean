@@ -58,14 +58,14 @@ noncomputable def databaseScore (parse : Y → View) (τ : ℝ) (n : ℕ) (d : D
     (eligible : Finset X) (D : Database X Y) : ℝ :=
   coverageScore (unionProbability parse τ (eligibleViews parse eligible D) n d)
 
-/-- On a live prefix the full phase oracle costs at most the square root of twelve times
-the threshold times the incoming mass, independently of the address count. -/
-theorem unionScore_phaseOracle_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X) (live : meanCandidatePotential parse n d < τ)
+/-- A coherent phase query charges the actual ledger mean across all its address blocks. -/
+theorem unionScore_phaseOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X)
     (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) :
     let score := databaseScore parse τ n d eligible
     √(∑ j, score j.2 * ‖(phaseOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
-      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) + √(12 * τ * ∑ j, ‖ψ j‖ ^ 2) := by
+      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
+      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
   classical
   intro score
   let e := phaseCellSplit (X := X) (Q := AddChar Y ℂ) (Y := Y)
@@ -78,21 +78,34 @@ theorem unionScore_phaseOracle_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d :
     rw [← e.symm.sum_comp, Fintype.sum_prod_type_right]
   have hn (c φ) : 0 ≤ weighted c φ := Finset.sum_nonneg fun _ _ =>
     mul_nonneg (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1 (sq_nonneg _)
-  have hτ : 0 ≤ τ := le_trans (Finset.expect_nonneg
-    (fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1)) live.le
+  have hmean : 0 ≤ meanCandidatePotential parse n d := Finset.expect_nonneg
+    (fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1)
   have hlocal (c : Context X Y) : √(weighted c (phaseOracle X Y *ᵥ ψ)) ≤
-      √(weighted c ψ) + √(12 * τ * mass c) := by
+      √(weighted c ψ) + √(12 * meanCandidatePotential parse n d * mass c) := by
     let φ (u : Option Y) := ψ (phaseCellSplit.symm (u, c))
-    have h := unionScore_query_le parse τ n d eligible c.emptyDatabase c.1.1 c.1.2 φ live
+    have h := unionScore_query_mean_le parse τ n d eligible c.emptyDatabase c.1.1 c.1.2 φ
     dsimp only [weighted, mass, e]
     simp_rw [phase_fibre]
     simpa only [phaseCellSplit_symm_eq_update, score,
       databaseScore, φ] using h
   have h := sqrt_sum_le (fun c => weighted c (phaseOracle X Y *ᵥ ψ)) (fun c => weighted c ψ)
-    (fun c => 12 * τ * mass c) (fun c => hn c _) (fun c => hn c ψ)
-    (fun c => mul_nonneg (by positivity : 0 ≤ 12 * τ) (Finset.sum_nonneg fun _ _ => sq_nonneg _))
+    (fun c => 12 * meanCandidatePotential parse n d * mass c) (fun c => hn c _) (fun c => hn c ψ)
+    (fun c => mul_nonneg (by positivity : 0 ≤ 12 * meanCandidatePotential parse n d)
+      (Finset.sum_nonneg fun _ _ => sq_nonneg _))
     hlocal
   simpa only [sumScore, ← Finset.mul_sum, sumMass] using h
+
+/-- On a live prefix the full phase oracle costs at most the square root of twelve times
+the threshold times the incoming mass, independently of the address count. -/
+theorem unionScore_phaseOracle_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) (live : meanCandidatePotential parse n d < τ)
+    (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) :
+    let score := databaseScore parse τ n d eligible
+    √(∑ j, score j.2 * ‖(phaseOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
+      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) + √(12 * τ * ∑ j, ‖ψ j‖ ^ 2) := by
+  exact (unionScore_phaseOracle_mean_le parse τ n d eligible ψ).trans
+    (add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left live.le (by norm_num)) (by positivity))))
 
 private theorem unitary_mass {A B : Type} [Fintype A] [Fintype B] [DecidableEq A] [DecidableEq B]
     (U : Matrix B A ℂ) (hu : Uᴴ * U = 1) (hu' : U * Uᴴ = 1) (v : A → ℂ) :
@@ -125,6 +138,25 @@ private theorem fourier_score (f : Database X Y → ℝ) (hf : ∀ D, 0 ≤ f D)
   simpa only [scale, v, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs,
     abs_of_nonneg (Real.sqrt_nonneg _), Real.sq_sqrt (hf _)] using h
 
+/-- A direct compressed query charges the ledger mean times the incoming mass,
+including the correlation of the raw address, response and database. -/
+theorem unionScore_compressedOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X)
+    (ψ : (X × Y) × Database X Y → ℂ) :
+    let score := databaseScore parse τ n d eligible
+    √(∑ j, score j.2 * ‖(compressedOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
+      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
+      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
+  intro score
+  have hf (D) : 0 ≤ score D := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
+  have h := unionScore_phaseOracle_mean_le parse τ n d eligible (queryFourier X Y *ᵥ ψ)
+  have commute : phaseOracle X Y *ᵥ (queryFourier X Y *ᵥ ψ) =
+      queryFourier X Y *ᵥ (compressedOracle X Y *ᵥ ψ) := by
+    simp [phaseOracle, mulVec_mulVec, Matrix.mul_assoc, conjTranspose_queryFourier_mul]
+  simpa only [commute, score, fourier_score (databaseScore parse τ n d eligible) hf,
+    unitary_mass (queryFourier X Y)
+    (conjTranspose_queryFourier_mul X Y) (queryFourier_mul_conjTranspose X Y)] using h
+
 /-- A standard compressed XOR/addition query in arbitrary superposition obeys the same
 threshold bound as its response-character blocks. The database weights retain their correlation
 with the address and the response registers. -/
@@ -134,15 +166,9 @@ theorem unionScore_compressedOracle_le (parse : Y → View) (τ : ℝ) (n : ℕ)
     let score := databaseScore parse τ n d eligible
     √(∑ j, score j.2 * ‖(compressedOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
       √(∑ j, score j.2 * ‖ψ j‖ ^ 2) + √(12 * τ * ∑ j, ‖ψ j‖ ^ 2) := by
-  intro score
-  have hf (D) : 0 ≤ score D := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
-  have h := unionScore_phaseOracle_le parse τ n d eligible live (queryFourier X Y *ᵥ ψ)
-  have commute : phaseOracle X Y *ᵥ (queryFourier X Y *ᵥ ψ) =
-      queryFourier X Y *ᵥ (compressedOracle X Y *ᵥ ψ) := by
-    simp [phaseOracle, mulVec_mulVec, Matrix.mul_assoc, conjTranspose_queryFourier_mul]
-  simpa only [commute, score, fourier_score (databaseScore parse τ n d eligible) hf,
-    unitary_mass (queryFourier X Y)
-    (conjTranspose_queryFourier_mul X Y) (queryFourier_mul_conjTranspose X Y)] using h
+  exact (unionScore_compressedOracle_mean_le parse τ n d eligible ψ).trans
+    (add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left live.le (by norm_num)) (by positivity))))
 
 /-- A coherent call with a spectator workspace and classical ledger labels. All live
 branches use the same threshold and may have different disclosure histories and budgets. -/

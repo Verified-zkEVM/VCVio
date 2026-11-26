@@ -245,15 +245,13 @@ private theorem phase_score_le (χ : AddChar Y ℂ) (f : Option Y → ℝ) (ψ :
     (Finset.sum_nonneg fun y _ => mul_nonneg (hw y) (sq_nonneg _))
     (Real.sqrt_nonneg _) (phaseCell_weighted_le χ w hw ψ)
 
-/-- The coherent query bound for the same database score as the signing estimate. On a
-live prefix the mean charge is bounded by the threshold, for any finite eligible set. -/
-theorem unionScore_query_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ)
-    (live : meanCandidatePotential parse n d < τ) :
+/-- A coherent query at one cell charges the current ledger mean for any threshold. -/
+theorem unionScore_query_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
     let f (u : Option Y) := coverageScore (unionProbability parse τ
       (eligibleViews parse eligible (Function.update D a u)) n d)
     √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
-      √(12 * τ * ∑ u, ‖ψ u‖ ^ 2) := by
+      √(12 * meanCandidatePotential parse n d * ∑ u, ‖ψ u‖ ^ 2) := by
   classical
   intro f
   have hb : 0 ≤ f none := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
@@ -271,6 +269,19 @@ theorem unionScore_query_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Discl
   apply (phase_score_le χ f ψ hb (fun y => sub_nonneg.mp (marginal y).1)).trans
   apply add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right _ (by positivity)))
   linarith
+
+/-- The coherent query bound for the same database score as the signing estimate. On a
+live prefix the mean charge is bounded by the threshold, for any finite eligible set. -/
+theorem unionScore_query_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ)
+    (live : meanCandidatePotential parse n d < τ) :
+    let f (u : Option Y) := coverageScore (unionProbability parse τ
+      (eligibleViews parse eligible (Function.update D a u)) n d)
+    √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
+      √(12 * τ * ∑ u, ‖ψ u‖ ^ 2) := by
+  exact (unionScore_query_mean_le parse τ n d eligible D a χ ψ).trans
+    (add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left live.le (by norm_num)) (by positivity))))
 
 end Query
 

@@ -415,22 +415,23 @@ purposes. At a fresh signing read, the occupancy count removes the
 signed digest address**, since the same frame with another randomizer
 can be a fresh forgery.
 
-Prove two transition laws.
+Lean proves two transition laws for finite compressed-oracle amplitudes.
 
 1. At a fresh frame, average over its uniform randomizer. By
    `sum_filled` and injectivity within the family, the incoming
    expected occupation of the whole family is $2^{128}W$. After
    the read the family is outside the count. For each choice of
    randomizer, the outside-family count is constant on the fibre
-   and the summed classical read preserves its norm. Hence
-   $U_{\mathrm{out}}\le U_{\mathrm{in}}-2^{128}W$.
+   and the summed classical read preserves its norm. The exact identity in
+   `signingPostOccupancy_add_family_eq` gives
+   $U_{\mathrm{out}}+2^{128}W=U_{\mathrm{in}}$.
 2. A direct query increases $U$ by at most the incoming trace $t$.
    Use the orthogonal blocks indexed by the input address, the
    answer Fourier character, and the other cells. Within each
    block the unchanged-cell count is constant, the matrix
    preserves the norm, and the selected cell changes a single
-   occupation indicator. This proves the expectation inequality
-   for coherent inputs without measuring their address.
+   occupation indicator. `occupancy_query_le_trace` proves the expectation inequality
+   for coherent inputs, including an untouched workspace, without measuring the address.
 
 Initialize $U=0$ after canonical setup with the safe seed. The
 memoized nonce uses a private sample. Honest structural operations
@@ -449,7 +450,12 @@ $w=5q_H/2^{128}$ in the same coverage formula. At the benchmark
 the amortized occupancy alone is about $2^{-77.68}$. The Lean
 probes check the scalar cancellation and a conditional coverage
 bound below $2^{-14}$ using $\Gamma\le2^{-133}$ and $\tau=2^{-116}$.
-The two transition laws and their runtime lift remain proof obligations.
+`freshUnionScore_add_occupancy_le` combines the two signing estimates
+on the same incoming state. It takes an injective joint encoding of randomizer
+and frame. `raw_family_injective` provides this property when the finite
+domain contains the raw addresses. The adaptive runtime must still construct
+that domain, establish the fresh memo law on reachable branches, and carry
+the reserve through measurement, stopping and the terminal read.
 
 Exercise a previously queried frame, a repeat after more direct
 queries, two distinct frames with the same randomizer, and a
@@ -457,8 +463,37 @@ terminal forgery of a signed frame at a different randomizer.
 The stronger runtime theorem must count the entire family once
 for occupancy and preserve the unsigned addresses of that family
 for coverage.
+[Occupancy transitions](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsOccupancy.lean) ·
 [Exact occupied-mass charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionSigning.lean) ·
 [Checked arithmetic probes](slh-dsa-qrom-proof-probes.lean.txt)
+
+### Review proposal for removing the ledger threshold
+
+The second review of `8f50dc1ad` proposes charging queries at the actual
+ledger mean $M$. For an incoming branch of trace $t$, Lean now proves
+$\sqrt{\Phi'}\le\sqrt{\Phi}+\sqrt{12Mt}$ for the full compressed
+query. The score still takes a threshold parameter. The inequality itself
+holds at every ledger with no live-prefix hypothesis.
+[Direct-query mean bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean)
+
+For $q=q_H>0$, the scalar probe `linear_query_step` gives
+$\Phi'\le(1+1/q)\Phi+(1+q)12Mt$. Along a path of at most $q$
+direct queries the multiplicative factor is at most $(1+1/q)^q\le e$.
+At $q=0$ there is no direct-query step. The proposed leading term
+$12e q^2\Gamma$ is about $2^{-32.7}$ at the benchmark. It excludes
+signing drift, initial and terminal contributions.
+
+The open test is the **mean at adaptive query times**. Bound the sum of
+$Mt$ over the branches reaching each query, including the branches
+selected by earlier signing answers. For independent disclosures the mean
+has the martingale property. An honest read at an occupied cell has both
+an occupied-sector term and an interference term in `weighted_read_drift`.
+Bounding only the variance under independent disclosures leaves the
+occupied-sector term. Any error charged to the mean must still be small
+after multiplication by the query factors. The runtime induction and the
+terminal read must justify the resulting complete formula.
+[Signing drift](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsPotential.lean) ·
+[Scalar probe](slh-dsa-qrom-proof-probes.lean.txt)
 
 ## Structural and secret-value bounds
 
@@ -677,7 +712,11 @@ Run the probes from the repository root.
 
 ## Review disposition
 
-The table records the review findings and their status in the proof.
+The review of the plan at `1e6895a72` identified two open acceptance tests.
+The hidden-value comparison needs a single reference run with a release between
+two coherent queries. The FORS comparison needs a whole-run bound on honest
+digest reads at the stated budgets. The scalar probes and the budget frontier
+at `8f50dc1ad` establish conditional arithmetic. Both game-level tests remain open.
 The 26 November FORS review is archived in
 `~/SPHINCS/reports/review-qrom-fors-2026-11-26.md`.
 
@@ -685,7 +724,8 @@ The 26 November FORS review is archived in
 |---|---|
 | A per-candidate occupied-mass charge would multiply the loss by the number of candidates. | Addressed locally by the single union score at `15311c15b`. The reachable provenance invariant and runtime composition are open. |
 | The fixed ledger threshold loses a square root of $\Gamma$. | Quantified in the budget frontier. Controlling query-time means without the cutoff is open. |
-| The conservative occupancy estimate grows as $p q_H$. | Quantified in the budget frontier. The exact local $W$ is available for a proposed whole-frame amortization. The runtime count laws are open. |
+| Replace the ledger threshold with linear query charges (round 2, finding 6). | The coherent query estimate uses the actual ledger mean and the scalar linearization is checked. The signing drift of that mean, its bound at adaptive query times and the whole-run induction are open. |
+| The conservative occupancy estimate grows as $p q_H$. | Both finite-amplitude count laws and fresh-signature cancellation are proved. Accumulating the reserve in the adaptive canonical game remains open. |
 | Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction, repeated frames, threshold stopping, and terminal read are open. |
 | The public theorem needs to be uniform in the direct-query window. | Included in the theorem contract. The finite-domain transport is open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
