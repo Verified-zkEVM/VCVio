@@ -571,3 +571,32 @@ Run the probes from the repository root.
   lake env lean "$probe"
 )
 ```
+
+## Outstanding reviewer feedback on `1e6895a72`
+
+**Status: open.** The following feedback is preserved as received.
+
+> I wrote and independently reviewed a detailed proof plan. It is recorded in local commit 1e6895a72, with reproducible Lean probes.
+>
+> The architecture is one exact wire game, one canonical-table representation, and three named forgery events. A deterministic lemma classifies an accepted forgery using the signing log and the verifier’s classical trace. Separate probability lemmas then bound fresh FORS coverage, an addressed structural collision, and a correct claim of an unavailable secret value. Each lemma has an explicit oracle interface, resource budget, and test designed to expose a bad assumption.
+>
+> The validation already sharpened the design. Lean checked the scalar induction that combines adaptive branches without charging a square-root error at every signature, the FORS moment arithmetic, and the 2⁻⁷¹ public-seed separation bound. It also checked that if the proposed component bounds hold, their composition is below 2⁻¹² at 2⁶⁴ signing requests and 2⁴⁸ direct queries. lake build HashSig passed.
+>
+> The highest-risk lemma is now precise. The hidden-value argument needs one common reference execution whose substate before a value’s first release is independent of that value. The plan makes a two-coordinate example with a release between coherent queries the go/no-go test. In parallel, the FORS track has a concrete whole-run induction to implement from its checked local bounds. Those are the two places where early validation will do the most to keep the eventual proof short and legible.
+
+Two results would materially change the status of this feedback.
+
+1. **Hidden values.** In the two-coordinate game, redraw either coordinate while keeping the
+   other draws fixed. At each direct-query rank, prove equality of the unnormalized substates
+   on histories before that coordinate’s first release. Both locator projections must act on
+   the same reference execution. The test should allow a query to hit a just-released value
+   with weight one and a verifier to claim a value without an earlier matching query.
+2. **Adaptive FORS.** Instantiate the checked scalar inequalities on reachable runtime branches,
+   including early stopping and repeated framed messages. Derive the fresh terminal digest read
+   from the actual forgery, carry raw-address provenance and total-table validity through honest
+   calls, and keep the bound uniform in the direct-query window. The moment calculation still
+   needs its probability-model bridge to the runtime’s disclosure distribution.
+
+The numerical target below $2^{-12}$ remains conditional on the component estimates. Discharging
+these two obligations would still leave the exact-game classifier, canonical-table transport,
+randomizer comparison, and addressed component reductions to verify against the wire game.
