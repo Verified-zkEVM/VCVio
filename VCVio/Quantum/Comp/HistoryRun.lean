@@ -128,4 +128,24 @@ theorem runWithHistory_branch_eq_of_hidden
         runWithHistory_branch_eq_zero _ _ _ localStep' queryStep' live hl hq _ _ _ hr hb]
       simp
 
+/-- If the steps run against one fixed runtime, erasing their recorded history recovers the
+whole terminal instrument. The erased history may depend on both local outcomes and oracle
+responses. -/
+theorem bind_runWithHistory_ret_eq_run (R : QuantumRuntime spec) (I : L.Interp)
+    (x : QuantumComp L spec Z A) (h : H) :
+    (runWithHistory R.D localHistory queryHistory
+      (fun o _ => (I o).frame R.D) (fun p E e _ => R.queryStep p E e) x h).bind
+        (fun b => DSubInstrument.ret (fun p : Σ u, Z u => p.1 × R.D) b.2) = R.run I x := by
+  induction x using QuantumComp.inductionOn generalizing h with
+  | pure A y =>
+    rw [QuantumRuntime.run_pure]
+    unfold runWithHistory
+    exact DSubInstrument.ret_bind (B := fun b : H × (Σ u, Z u) => b.2.1 × R.D)
+      (h, ⟨A, y⟩) _
+  | primBind A o k ih =>
+    simp only [runWithHistory_primBind, DSubInstrument.bind_assoc, ih, QuantumRuntime.run_primBind]
+  | queryBind A p E e k ih =>
+    simp only [runWithHistory_queryBind, DSubInstrument.bind_assoc, ih,
+      QuantumRuntime.run_queryBind]
+
 end Quantum.QuantumComp

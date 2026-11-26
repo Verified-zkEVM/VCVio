@@ -593,6 +593,7 @@ public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.Combinators
 public import VCVio.Quantum.Comp.ContinuationBudget
 public import VCVio.Quantum.Comp.GradedRuntime
+public import VCVio.Quantum.Comp.HistoryHybrid
 public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.Hybrid
 public import VCVio.Quantum.Comp.HybridBudget
@@ -648,6 +649,7 @@ public import VCVio.Quantum.Oracle.DomainEmbedding
 public import VCVio.Quantum.Oracle.Emulated
 public import VCVio.Quantum.Oracle.EmulatedTensor
 public import VCVio.Quantum.Oracle.Model
+public import VCVio.Quantum.Oracle.OracleDisagreement
 public import VCVio.Quantum.Oracle.Parallel
 public import VCVio.Quantum.Oracle.ParallelFinding
 public import VCVio.Quantum.Oracle.ParallelHybrid

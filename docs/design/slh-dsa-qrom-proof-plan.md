@@ -758,6 +758,17 @@ and open overlays at a fixed ledger. The log length is at most 3,929.
 [Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean) ·
 [Stock verifier trace](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenVerifier.lean)
 
+The history-dependent hybrid compares two runtimes using a coherent
+control bit. Each diagonal block recovers one run on the same
+initial state. Local instruments are common to both runs. A signing
+result has the same Kraus operator in each run. Each selected direct rank incurs the square root of the
+Kraus difference on the open run's incoming substate. A terminal
+contraction can depend on the final ledger and output. The one-query
+estimate bounds its squared Kraus difference by four times the diagonal
+mass on disagreement addresses, including spectator registers.
+[History-dependent hybrid](../../VCVio/Quantum/Comp/HistoryHybrid.lean) ·
+[Oracle disagreement](../../VCVio/Quantum/Oracle/OracleDisagreement.lean)
+
 To transfer the reference charge to the compiled wire game, compose the exact table and
 honest operation laws with the compiled adversary, including the deterministic-randomizer
 hop. The supported hybrid must then compare the full and open runs at a common ledger.
