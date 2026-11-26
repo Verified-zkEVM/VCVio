@@ -41,6 +41,18 @@ noncomputable def coveredIndicator (v : View) (d : Disclosures) : ℝ := by
 noncomputable def completionPotential (parse : Y → View) (v : View) :=
   disclosureAverage parse (coveredIndicator v)
 
+/-- Mean backward coverage of a uniformly sampled raw candidate at the current ledger. -/
+@[expose]
+noncomputable def meanCandidatePotential (parse : Y → View) (n : ℕ) (d : Disclosures) : ℝ :=
+  𝔼 y, completionPotential parse (parse y) n d
+
+omit [Nonempty Y] in
+/-- An independent disclosure preserves the mean candidate value as the horizon decreases. -/
+theorem meanCandidatePotential_succ (parse : Y → View) (n : ℕ) (d : Disclosures) :
+    meanCandidatePotential parse (n + 1) d =
+      𝔼 y, meanCandidatePotential parse n (disclose d (parse y)) :=
+  Finset.expect_comm Finset.univ Finset.univ _
+
 /-- Probability that the very next independent read first completes the candidate. -/
 noncomputable def nextCompletion (parse : Y → View) (v : View) (d : Disclosures) : ℝ := by
   classical exact 𝔼 y, if ¬ Covered d v ∧ Covered (disclose d (parse y)) v then (1 : ℝ) else 0

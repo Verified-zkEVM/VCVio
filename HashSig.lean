@@ -278,6 +278,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity

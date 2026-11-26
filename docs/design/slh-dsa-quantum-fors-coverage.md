@@ -217,13 +217,21 @@ This holds for arbitrary complex cell amplitudes, including interference between
 sectors. A wholly empty cell satisfies equality with the first term. In the independent
 process, `totalSigningVariance_eq` computes the expected sum of the successive conditional
 variances as $V_p(d)(1-V_p(d))$. Both horizon identities refer to one fixed candidate.
-A coherent query can introduce, remove or select candidates in a database correlated with
-the ledger. Applying either identity to those candidates requires a separate query inequality.
+For a coherent query, fix the address, other database cells, classical ledger $d$ and a
+Fourier character of the response. Write $w(y)=V_n(d,\mathrm{parse}(y))$ and
+$M_n(d)=\mathbb{E}_y w(y)$ for a uniform raw answer. In that fibre,
+`completionPotential_query_le` bounds the increase of the square root of the occupied
+candidate mass by $\sqrt{6M_n(d)}\,\|\psi\|$. The proof uses VCVio's bound on the
+squared error in a filled row of the compressed query matrix. The remaining problem is to
+control $M_n(d)$ at actual adaptive query times and lift the fibre estimate to the observable
+on all eligible addresses. The identity `meanCandidatePotential_succ` gives the averaging
+law for $M_n$ under an independent disclosure. An honest signer reading an occupied cell
+can change the law of the ledger. [Coherent query estimate](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQuery.lean)
 
 The trace API can sum per-port inequalities once a positive observable on the runtime memory
 is specified. A proof using it must encode the ledger and remaining signing budget in that
-memory, since its step index counts every oracle call. It must justify the charge for a
-coherent query, preserve signer-address provenance over the run, and dominate the terminal
+memory, since its step index counts every oracle call. It must compose the local query and signing charges,
+preserve signer-address provenance over the run, and dominate the terminal
 fresh-address event including its final digest check. At $p=2^{64}$ and $q_H=2^{48}$,
 $2^{-15}+2^{-62}$ evaluates an occupied-family contribution of the earlier activation bound
 under its provenance hypothesis. It does not bound the interference term in this drift
@@ -259,7 +267,7 @@ or query budget to those component games.
 [Hülsing–Kudinov, §§5–8](https://eprint.iacr.org/2022/346)
 
 ```sh
-lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
