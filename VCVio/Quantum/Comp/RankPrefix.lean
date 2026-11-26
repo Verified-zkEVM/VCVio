@@ -1,0 +1,196 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+public import VCVio.Quantum.Comp.Runtime
+
+/-!
+# Adaptive prefixes before selected oracle calls
+
+The prefix instrument reports the incoming register and classical history of the
+selected call. Its branch maps retain the full unnormalized state. Local steps
+and unselected calls do not advance the selected-call rank.
+
+If release is monotone in the classical history, local equality on surviving
+transitions suffices for equality at every history where a value is still hidden.
+-/
+
+public section
+
+open IPFunctor
+
+namespace Quantum
+
+universe u v u₁ v₁ w z
+
+/-- An arrival at a query, with the history, the input register and its exposed port. -/
+structure QueryArrival (spec : QuantumOracleSpec.{u₁, v₁}) (H : Type z) where
+  /-- The history before the query. -/
+  history : H
+  /-- The whole program register at this point. -/
+  input : QReg
+  /-- The selected query port. -/
+  port : spec.Port
+  /-- The part of the program register carried through the call. -/
+  rest : QReg
+  /-- The factor of the register exposed to the call. -/
+  expose : input ≃ spec.In port × rest
+
+namespace QuantumComp
+
+variable {spec : QuantumOracleSpec.{u₁, v₁}} {L : LocalSig.{u, v}} {X : QReg → Type w}
+  {H : Type z} {A : QReg} (D : QReg)
+
+/-- A prefix instrument reporting the full incoming state at each query arrival. -/
+abbrev ArrivalInstrument (A D : QReg) :=
+  DSubInstrument (A × D) (QueryArrival spec H) (fun a => a.input × D)
+
+variable (selected : spec.Port → Bool)
+  (localHistory : ∀ {A : QReg} (o : L.Op A), L.Outcome o → H → H)
+  (queryHistory : ∀ i, spec.Result i → H → H)
+
+variable (localStep : ∀ {A : QReg} (o : L.Op A), H →
+    DSubInstrument (A × D) (L.Outcome o) (fun b => L.next o b × D))
+  (queryStep : ∀ {A : QReg} (i : spec.Port) (E : QReg), (A ≃ spec.In i × E) → H →
+    SubInstrument (A × D) ((spec.Out i × E) × D) (spec.Result i))
+
+/-- Stop immediately before the call of the given rank among selected ports, with rank
+zero denoting the first such call. A path ending earlier contributes no mass. -/
+noncomputable def rankPrefix (x : QuantumComp L spec X A) :
+    H → ℕ → ArrivalInstrument (spec := spec) (H := H) A D :=
+  IFreeM.fold (P := QuantumComp.toIPFunctor L spec)
+    (D := fun A => H → ℕ → ArrivalInstrument (spec := spec) (H := H) A D)
+    (fun _ _ _ _ => DSubInstrument.fail)
+    (fun A cmd next => match cmd with
+      | .prim o => fun h n =>
+        (localStep o h).bind fun b => next (ULift.up b) (localHistory o b h) n
+      | .query i E e => fun h n =>
+        if selected i && n == 0 then
+          DSubInstrument.ret (fun a : QueryArrival spec H => a.input × D) ⟨h, A, i, E, e⟩
+        else
+          DSubInstrument.bind (queryStep i E e h) fun r =>
+            next (ULift.up r) (queryHistory i r h) (n - (selected i).toNat)) x
+
+/-- A finished path makes no further arrival. -/
+theorem rankPrefix_pure (y : X A) (h : H) (n : ℕ) :
+    rankPrefix D selected localHistory queryHistory localStep queryStep
+      (QuantumComp.pure y) h n = DSubInstrument.fail := by
+  unfold rankPrefix
+  rfl
+
+/-- A local outcome extends the history without spending selected-call rank. -/
+theorem rankPrefix_primBind (o : L.Op A)
+    (k : (b : L.Outcome o) → QuantumComp L spec X (L.next o b)) (h : H) (n : ℕ) :
+    rankPrefix D selected localHistory queryHistory localStep queryStep
+        (QuantumComp.primBind o k) h n =
+      (localStep o h).bind fun b =>
+        rankPrefix D selected localHistory queryHistory localStep queryStep
+          (k b) (localHistory o b h) n := by
+  unfold rankPrefix
+  rfl
+
+/-- The selected call at rank zero reports its incoming state. Other queries advance
+the history, lowering the rank only for selected calls. -/
+theorem rankPrefix_queryBind (i : spec.Port) (E : QReg) (e : A ≃ spec.In i × E)
+    (k : spec.Result i → QuantumComp L spec X (QReg.of (spec.Out i × E))) (h : H) (n : ℕ) :
+    rankPrefix D selected localHistory queryHistory localStep queryStep
+        (QuantumComp.queryBind i E e k) h n =
+      if selected i && n == 0 then
+        DSubInstrument.ret (fun a : QueryArrival spec H => a.input × D) ⟨h, A, i, E, e⟩
+      else
+        DSubInstrument.bind (queryStep i E e h) fun r =>
+          rankPrefix D selected localHistory queryHistory localStep queryStep
+            (k r) (queryHistory i r h) (n - (selected i).toNat) := by
+  unfold rankPrefix
+  rfl
+
+/-- A prefix from a released history has zero branch map at every still-hidden
+arrival, when extending a released history preserves release. -/
+theorem rankPrefix_branch_eq_zero_of_released
+    (live : H → Prop)
+    (hlocal : ∀ {A : QReg} (o : L.Op A) b h, live (localHistory o b h) → live h)
+    (hquery : ∀ i r h, live (queryHistory i r h) → live h)
+    (x : QuantumComp L spec X A) (h : H) (n : ℕ) (a : QueryArrival spec H)
+    (hdead : ¬ live h) (halive : live a.history) :
+    (rankPrefix D selected localHistory queryHistory localStep queryStep x h n).branch a = 0 := by
+  classical
+  induction x using QuantumComp.inductionOn generalizing h n with
+  | pure _ y =>
+    simp only [rankPrefix_pure, DSubInstrument.branch_fail, Pi.zero_apply]
+  | primBind A o k ih =>
+    apply LinearMap.ext
+    intro M
+    rw [rankPrefix_primBind, DSubInstrument.branch_bind_apply]
+    have hz b := ih b (localHistory o b h) n (fun hb => hdead (hlocal o b h hb))
+    simp only [hz, LinearMap.zero_apply, tsum_zero]
+  | queryBind A i E e k ih =>
+    rw [rankPrefix_queryBind]
+    split
+    · apply DSubInstrument.branch_ret_of_ne
+      intro ha
+      subst a
+      exact hdead halive
+    · apply LinearMap.ext
+      intro M
+      rw [DSubInstrument.branch_bind_apply]
+      have hz r := ih r (queryHistory i r h) (n - (selected i).toNat)
+        (fun hr => hdead (hquery i r h hr))
+      simp only [hz, LinearMap.zero_apply, tsum_zero]
+
+/-- Two interpretations that agree on still-hidden transitions have equal full branch
+maps at each unopened arrival. Steps that first release the coordinate may differ. -/
+theorem rankPrefix_branch_eq_of_hidden
+    (localStep' : ∀ {A : QReg} (o : L.Op A), H →
+      DSubInstrument (A × D) (L.Outcome o) (fun b => L.next o b × D))
+    (queryStep' : ∀ {A : QReg} (i : spec.Port) (E : QReg), (A ≃ spec.In i × E) → H →
+      SubInstrument (A × D) ((spec.Out i × E) × D) (spec.Result i))
+    (live : H → Prop)
+    (hlocal : ∀ {A : QReg} (o : L.Op A) b h, live (localHistory o b h) → live h)
+    (hquery : ∀ i r h, live (queryHistory i r h) → live h)
+    (hl : ∀ {A : QReg} (o : L.Op A) b h, live (localHistory o b h) →
+      (localStep o h).branch b = (localStep' o h).branch b)
+    (hq : ∀ {A : QReg} (i : spec.Port) (E : QReg) (e : A ≃ spec.In i × E) r h,
+      live (queryHistory i r h) → (queryStep i E e h).branch r = (queryStep' i E e h).branch r)
+    (x : QuantumComp L spec X A) (h : H) (n : ℕ) (a : QueryArrival spec H)
+    (ha : live a.history) :
+    (rankPrefix D selected localHistory queryHistory localStep queryStep x h n).branch a =
+      (rankPrefix D selected localHistory queryHistory localStep' queryStep' x h n).branch a := by
+  classical
+  induction x using QuantumComp.inductionOn generalizing h n with
+  | pure _ y => rw [rankPrefix_pure, rankPrefix_pure]
+  | primBind A o k ih =>
+    apply LinearMap.ext
+    intro M
+    rw [rankPrefix_primBind, rankPrefix_primBind,
+      DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
+    apply tsum_congr
+    intro b
+    by_cases hb : live (localHistory o b h)
+    · rw [ih, hl _ _ _ hb]
+    · rw [rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
+        localStep queryStep live hlocal hquery _ _ _ _ hb ha,
+        rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
+          localStep' queryStep' live hlocal hquery _ _ _ _ hb ha]
+      simp
+  | queryBind A i E e k ih =>
+    rw [rankPrefix_queryBind, rankPrefix_queryBind]
+    split
+    · rfl
+    · apply LinearMap.ext
+      intro M
+      rw [DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
+      apply tsum_congr
+      intro r
+      by_cases hr : live (queryHistory i r h)
+      · rw [ih, hq _ _ _ _ _ hr]
+      · rw [rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
+          localStep queryStep live hlocal hquery _ _ _ _ hr ha,
+          rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
+            localStep' queryStep' live hlocal hquery _ _ _ _ hr ha]
+        simp
+
+end QuantumComp
+end Quantum

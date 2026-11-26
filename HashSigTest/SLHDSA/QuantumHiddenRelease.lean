@@ -168,7 +168,7 @@ private noncomputable def toySecondQuery (s : Bool → Bool) (h : Bool) : SubSta
     (toyState s h) ()
 
 /-- A query at a released value returns its canonical answer with the branch's half trace. -/
-example (s : Bool → Bool) :
+private theorem toySecondQuery_true_matrix (s : Bool → Bool) :
     (toySecondQuery s true).matrix =
       (2 : ℂ)⁻¹ • (SubState.basis (((false, s false), 1) : ToyRegister)).matrix := by
   rw [toySecondQuery, DSubInstrument.matrix_post, toyState_true_matrix, map_smul]
@@ -181,5 +181,47 @@ example (s : Bool → Bool) :
     (post_oracleQuery_basis
       (openOverlay 0 (fun _ => 1) toyLocator (openedValues (toyLedger true) s))
       (((false, s false), 0) : ToyRegister))
+
+/-! ## A verifier-only match -/
+
+private def verifierAddress : ToyAddress := (true, false)
+
+private def toyVerifier (table : ToyAddress → ZMod 2) : Bool :=
+  decide (table verifierAddress = 1)
+
+/-- The terminal verifier may first reach an unopened match. The coherent
+prefix addresses stay outside the unopened event on the releasing branch. -/
+example :
+    ¬ UnopenedMatch (∅ : Finset Bool) (!·) (toyLocator (false, false)) ∧
+    ¬ UnopenedMatch (toyLedger true) (!·) (toyLocator (false, true)) ∧
+    UnopenedMatch (toyLedger true) (!·) (toyLocator verifierAddress) ∧
+    toyVerifier (openOverlay 0 (fun _ => 1) toyLocator
+      (openedValues (toyLedger true) (!·))) = false ∧
+    toyVerifier (openOverlay 0 (fun _ => 1) toyLocator (fun i => some (!i))) = true := by
+  have hone : (0 : ZMod 2) ≠ 1 := by decide
+  simp [UnopenedMatch, toyLocator, toyLedger, toyVerifier, verifierAddress, openOverlay,
+    openedValues, hone]
+
+private theorem toySecondQuery_true_trace (s : Bool → Bool) :
+    (toySecondQuery s true).matrix.trace.re = 1 / 2 := by
+  rw [toySecondQuery_true_matrix, Matrix.trace_smul, SubState.trace_basis]
+  norm_num [smul_eq_mul]
+
+open Classical in
+/-- On the same reference branch the verifier's single fixed probe has
+expected matching mass at most half of the branch's unnormalized trace. -/
+example :
+    (𝔼 s : Bool → Bool, if UnopenedMatch (toyLedger true) s (toyLocator verifierAddress) then
+      (toySecondQuery s true).matrix.trace.re else 0) ≤ 1 / 4 := by
+  have h := expect_unopenedMatch_le
+    (fun _ : Unit => toyLedger true)
+    (fun _ : Unit => toyLocator verifierAddress)
+    (fun s _ _ => (toySecondQuery s true).matrix.trace.re)
+    (fun s _ _ => by rw [toySecondQuery_true_trace]; norm_num)
+    (fun s _ i v hi => by
+      funext _
+      simp only [toySecondQuery, openedValues_update _ _ _ _ hi, toyState_update s true i v hi])
+  have hbound : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
+  simpa [Fintype.card_bool, toySecondQuery_true_trace, hbound] using h
 
 end SLHDSA.SHAKE128s.HiddenRelease

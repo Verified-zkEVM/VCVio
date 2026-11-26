@@ -79,8 +79,12 @@ call and a trace-losing branch. The physical-port budget charges one for
 each direct query and includes the honest hash costs of key generation,
 signing and verification. A comparison indexed by direct calls needs to
 retain caller provenance when expanding a classical block.
+Erasing the caller tags from the expanded block gives the ordinary
+counted signing phase. Its direct-call budget follows the source
+syntax and charges none of the signer's internal calls.
 [Fixed and sampled runtime laws](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeObserver.lean) ·
-[Compiled budget](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeBudget.lean)
+[Compiled budget](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeBudget.lean) ·
+[Classical caller tags](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/CallerPhase.lean)
 
 **Statement.** Given an adversary in the present game and a syntactic
 budget, construct a finite raw domain and a `QuantumComp` execution which
@@ -681,18 +685,47 @@ reference state. This gives a per-call weight bound independent of the
 number of graph nodes. A family of separately optimized reference
 states would not have that property.
 
+The concrete overlay agrees with the full raw table away from unopened
+matches of the graph's locator. Redrawing a coordinate preserves its own
+availability at every ledger. On a good setup, signing uses the same
+digest in both overlays. The signer advances the ledger before comparing
+responses, and redrawing a cell preserves the response on branches that
+leave it unavailable.
+
+The prefix theorem now composes these local laws for a coherent raw port
+and request-indexed signing ports. At any selected direct rank, the two
+reference runs have equal branch maps at each arrival whose ledger leaves
+the coordinate unavailable. This equality preserves the full incoming
+substate. Releasing branches can have different outputs. The ledger
+only appends digests, so those branches contribute zero at later
+unavailable arrivals.
+[Canonical overlay and signer](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalOverlay.lean) ·
+[Selected-call prefix](../../VCVio/Quantum/Comp/RankPrefix.lean) ·
+[Canonical prefix](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalRankPrefix.lean)
+
+The incidence estimate averages the full cell table and uses the
+coordinate's redraw-invariant release status. It applies to any fixed
+finite family of arrival observations. Its denominator is the digest
+cardinality, and its numerator retains the total weight of the supplied
+family, including any multiplicities. The wire transport must provide
+the reachable arrival family and its total trace bound. Its signing
+continuation must pass only the signature to the adversary while
+retaining the digest in the analysis ledger.
+
 The checked two-coordinate example makes a coherent call, then releases
 a coordinate on one branch of a prior measurement, and makes a second
 coherent call. Resampling an unopened value preserves the entire
 unnormalized pre-query substate. The released coordinate carries half
 the trace and contributes zero to the next unopened-match projector.
 The other coordinate can still contribute half for a matching sample.
-The generic finite-history lemma sums all locator fibres on one
-reference execution and charges at most its mean trace divided by the
-coordinate cardinality. The graph-level redraw property and verifier
-first-hit argument still supply its premises in the scheme proof.
+The terminal probe checks a still-unopened match that neither coherent
+call tried. It uses the same reference branch. The stock FIPS 205
+verifier's chronological raw log agrees with the paper replay's query
+relation, and the unopened first-hit event is the same under the full
+and open overlays at a fixed ledger. The log length is at most 3,929.
 [Redraw and projector lemmas](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenRelease.lean) ·
-[Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean)
+[Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean) ·
+[Stock verifier trace](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenVerifier.lean)
 
 Lift this to a supported hybrid for the adaptive ledger-controlled
 comparison. Its root charge must depend on the rank among the
@@ -839,7 +872,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The two-coordinate test checks common-reference redraw and exclusion of an already released address. The graph-level lift and the verifier-only claim remain open. |
+| Before a secret's release, its public image can still be used to test guesses. | The canonical protocol proves redraw on unopened arrivals and the verifier-only regression exercises a match after both coherent calls miss. The stock verifier first-hit law holds at a fixed ledger. The compiled wire transport, trace budget and cumulative hybrid remain open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
 The frontier and the checked arithmetic describe conditional coverage

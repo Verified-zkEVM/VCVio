@@ -276,6 +276,8 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
@@ -290,6 +292,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
+public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.OffCanonicalTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
@@ -302,6 +305,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity
 public import HashSig.SLHDSA.SHAKE128s.Statement.FIPS205
 public import HashSig.SLHDSA.SHAKE128s.Statement.Game
+public import HashSig.SLHDSA.SHAKE128s.Statement.Game.CallerPhase
 public import HashSig.SLHDSA.SHAKE128s.Statement.Game.CompleteBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Game.QueryBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.RandomOracleModel

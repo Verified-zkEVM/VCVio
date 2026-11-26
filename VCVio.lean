@@ -604,6 +604,7 @@ public import VCVio.Quantum.Comp.Parallel
 public import VCVio.Quantum.Comp.Potential
 public import VCVio.Quantum.Comp.QueryBound
 public import VCVio.Quantum.Comp.QueryMass
+public import VCVio.Quantum.Comp.RankPrefix
 public import VCVio.Quantum.Comp.RoundBound
 public import VCVio.Quantum.Comp.Runtime
 public import VCVio.Quantum.Comp.Sequentialize

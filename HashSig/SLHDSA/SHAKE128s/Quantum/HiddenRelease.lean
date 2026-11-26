@@ -81,15 +81,15 @@ private theorem expect_coordinate_match (i : I) (v : V) (f : (I → V) → ℝ)
       exact Fintype.expect_equiv split.symm _ _ fun _ => rfl
 
 open Classical in
-/-- The mean unopened-match weight of a single reference execution is bounded by its
-mean total weight divided by the number of values of a coordinate. The weights come
-from a finite family of classical histories and can include lost trace. -/
-theorem expect_unopenedMatch_le [Fintype H] [Fintype E]
-    (opened : H → Finset I) (locate : E → Option (I × V))
+/-- A history can have a sample-dependent release ledger. For each locator, it suffices
+that redrawing its own coordinate preserves its release status and the unopened weight. -/
+theorem expect_unopenedMatch_le_of_mask [Fintype H] [Fintype E]
+    (opened : (I → V) → H → Finset I) (locate : E → Option (I × V))
     (weight : (I → V) → H → E → ℝ)
     (nonneg : ∀ s h x, 0 ≤ weight s h x)
-    (redraw : ∀ s h i v, i ∉ opened h → weight (Function.update s i v) h = weight s h) :
-    (𝔼 s, ∑ h, ∑ x, if UnopenedMatch (opened h) s (locate x) then weight s h x else 0) ≤
+    (mask : ∀ s h i v, i ∈ opened (Function.update s i v) h ↔ i ∈ opened s h)
+    (redraw : ∀ s h i v, i ∉ opened s h → weight (Function.update s i v) h = weight s h) :
+    (𝔼 s, ∑ h, ∑ x, if UnopenedMatch (opened s h) s (locate x) then weight s h x else 0) ≤
       (𝔼 s, ∑ h, ∑ x, weight s h x) / Fintype.card V := by
   classical
   simp only [Finset.expect_sum_comm, Finset.sum_div]
@@ -99,20 +99,50 @@ theorem expect_unopenedMatch_le [Fintype H] [Fintype E]
   intro x _
   cases locate x with
   | none => simp [UnopenedMatch, div_nonneg, Finset.expect_nonneg, nonneg]
-  | some iv =>
-    obtain ⟨i, v⟩ := iv
-    by_cases hi : i ∈ opened h
-    · simp [UnopenedMatch, hi, div_nonneg, Finset.expect_nonneg, nonneg]
-    · have hmatch (s : I → V) : UnopenedMatch (opened h) s (some (i, v)) ↔ s i = v := by
-        constructor
-        · rintro ⟨j, w, hw, _, hsw⟩
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hw)
-          exact hsw
-        · intro hsw
-          exact ⟨i, v, rfl, hi, hsw⟩
-      simp only [hmatch]
-      exact (expect_coordinate_match i v (fun s => weight s h x)
-        (fun s w => congrFun (redraw s h i w hi) x)).le
+  | some claim =>
+    obtain ⟨i, v⟩ := claim
+    let keep (s : I → V) := if i ∈ opened s h then 0 else weight s h x
+    have hkeep (s : I → V) (u : V) : keep (Function.update s i u) = keep s := by
+      simp only [keep, mask s h i u]
+      split_ifs with hi
+      · rfl
+      · rw [congrFun (redraw s h i u hi) x]
+    have hmatch (s : I → V) :
+        UnopenedMatch (opened s h) s (some (i, v)) ↔ i ∉ opened s h ∧ s i = v := by
+      constructor
+      · rintro ⟨j, u, hju, hclosed, huv⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hju)
+        exact ⟨hclosed, huv⟩
+      · rintro ⟨hclosed, hiv⟩
+        exact ⟨i, v, rfl, hclosed, hiv⟩
+    have hterm (s : I → V) :
+        (if UnopenedMatch (opened s h) s (some (i, v)) then weight s h x else 0) =
+          if s i = v then keep s else 0 := by
+      rw [hmatch]
+      by_cases hi : i ∈ opened s h <;> by_cases hv : s i = v <;> simp [keep, hi, hv]
+    simp_rw [hterm]
+    rw [expect_coordinate_match i v keep hkeep]
+    apply div_le_div_of_nonneg_right _ (by positivity)
+    apply Finset.expect_le_expect
+    intro s _
+    dsimp only [keep]
+    split_ifs
+    · exact nonneg s h x
+    · exact le_rfl
+
+open Classical in
+/-- The mean unopened-match weight of a single reference execution is bounded by its
+mean total weight divided by the number of values of a coordinate. The weights come
+from a finite family of classical histories and can include lost trace. -/
+theorem expect_unopenedMatch_le [Fintype H] [Fintype E]
+    (opened : H → Finset I) (locate : E → Option (I × V))
+    (weight : (I → V) → H → E → ℝ)
+    (nonneg : ∀ s h x, 0 ≤ weight s h x)
+    (redraw : ∀ s h i v, i ∉ opened h → weight (Function.update s i v) h = weight s h) :
+    (𝔼 s, ∑ h, ∑ x, if UnopenedMatch (opened h) s (locate x) then weight s h x else 0) ≤
+      (𝔼 s, ∑ h, ∑ x, weight s h x) / Fintype.card V :=
+  expect_unopenedMatch_le_of_mask (fun _ => opened) locate weight nonneg
+    (fun _ _ _ _ => Iff.rfl) redraw
 
 open Classical in
 /-- Projector onto the basis addresses matching an unopened coordinate. -/
@@ -139,6 +169,23 @@ theorem trace_unopenedMatchProjector [Fintype E] [DecidableEq E]
   intro x _
   split_ifs <;> simp_all
 
+/-- The query-projector bound for sample-dependent release masks that preserve the
+locator’s release status when its value is redrawn. -/
+theorem expect_trace_unopenedMatch_le_of_mask [Fintype H] [Fintype E] [DecidableEq E]
+    (opened : (I → V) → H → Finset I) (locate : E → Option (I × V))
+    (state : (I → V) → H → SubState E)
+    (mask : ∀ s h i v, i ∈ opened (Function.update s i v) h ↔ i ∈ opened s h)
+    (redraw : ∀ s h i v, i ∉ opened s h → state (Function.update s i v) h = state s h) :
+    (𝔼 s, ∑ h, (MatrixMap.conj (unopenedMatchProjector (opened s h) s locate)
+      (state s h).matrix).trace.re) ≤
+      (𝔼 s, ∑ h, (state s h).matrix.trace.re) / Fintype.card V := by
+  classical
+  simp_rw [trace_unopenedMatchProjector]
+  simp only [Matrix.trace, Complex.re_sum]
+  exact expect_unopenedMatch_le_of_mask opened locate (fun s h x => ((state s h).matrix x x).re)
+    (fun s h _ => (Complex.nonneg_iff.mp (state s h).posSemidef.diag_nonneg).1) mask
+    (fun s h i v hi => by rw [redraw s h i v hi])
+
 /-- Redraw invariance of the full unopened substates gives a query-projector bound without
 a multiplicative cost for the number of locators. -/
 theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
@@ -147,13 +194,9 @@ theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
     (redraw : ∀ s h i v, i ∉ opened h → state (Function.update s i v) h = state s h) :
     (𝔼 s, ∑ h,
       (MatrixMap.conj (unopenedMatchProjector (opened h) s locate) (state s h).matrix).trace.re) ≤
-        (𝔼 s, ∑ h, (state s h).matrix.trace.re) / Fintype.card V := by
-  classical
-  simp_rw [trace_unopenedMatchProjector]
-  simp only [Matrix.trace, Complex.re_sum]
-  exact expect_unopenedMatch_le opened locate (fun s h x => ((state s h).matrix x x).re)
-    (fun s h _ => (Complex.nonneg_iff.mp (state s h).posSemidef.diag_nonneg).1)
-    (fun s h i v hi => by rw [redraw s h i v hi])
+        (𝔼 s, ∑ h, (state s h).matrix.trace.re) / Fintype.card V :=
+  expect_trace_unopenedMatch_le_of_mask (fun _ => opened) locate state
+    (fun _ _ _ _ => Iff.rfl) redraw
 
 open Classical in
 /-- At a located address, use its canonical answer when the visible value matches its guess.
