@@ -277,6 +277,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsMeanOccupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
@@ -285,6 +286,9 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnion
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionSigning
+public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
+public import HashSig.SLHDSA.SHAKE128s.Quantum.OffCanonicalTable
+public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity

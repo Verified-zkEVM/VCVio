@@ -1,6 +1,8 @@
 import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
 import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
+import HashSig.SLHDSA.SHAKE128s.Quantum.OffCanonicalTable
+import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Combinatorics.Enumerative.Stirling
 import Mathlib.Tactic
@@ -15,9 +17,41 @@ or signature security bound.
 
 open scoped BigOperators
 
+/-- Replacement preserves every response outside the slice and uses the supplied full
+answer on the slice. A repeated read at the same address uses that same supplied value. -/
+example (tape : Bool → BitVec 240) (base : Bool × Bool → BitVec 240) (suffix : Bool) :
+    let address : Bool ↪ Bool × Bool := ⟨fun a => (true, a), fun _ _ h => congrArg Prod.snd h⟩
+    let table := OracleComp.replaceTableSlice address tape base
+    (table (true, suffix), table (true, suffix), table (false, suffix)) =
+      (tape suffix, tape suffix, base (false, suffix)) := by
+  dsimp only
+  congr 1
+  · exact OracleComp.replaceTableSlice_apply _ _ _ _
+  · congr 1
+    · exact OracleComp.replaceTableSlice_apply _ _ _ _
+    · exact OracleComp.replaceTableSlice_of_not_mem _ _ _ (by
+        rintro ⟨a, ha⟩
+        exact (by decide : true ≠ false) (congrArg Prod.fst ha))
+
 namespace SLHDSA.QROMProofDesignProbe
 
 open scoped BigOperators
+
+private def matchPrefix (addr : Bool) (answer : Bool × Bool) : Prop :=
+  answer.1 = addr
+
+private instance (addr : Bool) : DecidablePred (matchPrefix addr) :=
+  fun answer => inferInstanceAs (Decidable (answer.1 = addr))
+
+private def avoiding (addr : Bool) : {answer : Bool × Bool // ¬ matchPrefix addr answer} :=
+  ⟨(!addr, true), by cases addr <;> decide⟩
+
+/-- The same label matches only one row. Its trailing bit is used exactly on that row. -/
+example :
+    ProbabilityTheory.predicatePatch matchPrefix avoiding (fun _ => (false, false)) false =
+        (false, false) ∧
+      ProbabilityTheory.predicatePatch matchPrefix avoiding (fun _ => (false, false)) true =
+        (false, true) := ⟨rfl, rfl⟩
 
 theorem activation_le_continuation {old next charge weight : ℝ}
     (hold : 0 ≤ old) (hc : 0 ≤ charge) (hw : 0 ≤ weight)

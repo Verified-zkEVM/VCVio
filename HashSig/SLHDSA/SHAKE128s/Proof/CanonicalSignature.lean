@@ -13,6 +13,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.Experiment
 public import HashSig.SLHDSA.SHAKE128s.Proof.Signature
 public import HashSig.SLHDSA.SHAKE128s.Proof.Correctness.Fors
 public import HashSig.SLHDSA.SHAKE128s.Proof.Correctness.Merkle
+public import HashSig.SLHDSA.SHAKE128s.Proof.SignerRandomiser
 
 /-!
 # A forgery with nothing forged in it is the signer's own signature
@@ -48,7 +49,25 @@ namespace SLHDSA.SHAKE128s.CanonicalSignature
 
 variable {hash : HasQuery HashSpec Id}
 
-/-- **A parse whose three parts are canonical is the signature the signer writes.** -/
+/-- Canonical FORS and hypertree parts determine the signature at its supplied randomizer. -/
+theorem eq_signInternalAt (sk : SecretKey) (message : Bytes) (parsed : Signature) :
+    let digest := Hashing.messageDigest (m := Id) parsed.randomizer sk.publicKey message
+    let indices := MessageDigest.forsIndices digest
+    let address := Scheme.forsAddress digest
+    parsed.fors = Fors.sign (m := Id) indices sk.seed sk.publicKey.seed address →
+    parsed.hypertree = Hypertree.signLayers (m := Id) sk.seed sk.publicKey.seed layers 0
+      (MessageDigest.treeIndex digest).toNat (MessageDigest.leafIndex digest).toFin
+      (Fors.publicKeyFromSignature (m := Id) parsed.fors indices sk.publicKey.seed address) →
+    parsed = SignerRandomiser.signInternalAt (m := Id) parsed.randomizer sk message := by
+  dsimp only
+  intro hfors hhypertree
+  obtain ⟨randomizer, fors, hypertree⟩ := parsed
+  dsimp only at hfors hhypertree
+  subst hfors
+  subst hhypertree
+  rfl
+
+/-- Canonical signature parts and the deterministic randomizer recover the signer's output. -/
 theorem eq_signInternal (sk : SecretKey) (message : Bytes) (parsed : Signature)
     (hrandomizer : parsed.randomizer =
       Hashing.randomizer (m := Id) sk.prf sk.publicKey.seed message)
@@ -71,12 +90,9 @@ theorem eq_signInternal (sk : SecretKey) (message : Bytes) (parsed : Signature)
         (Scheme.forsAddress
           (Hashing.messageDigest (m := Id) parsed.randomizer sk.publicKey message)))) :
     parsed = Scheme.signInternal (m := Id) sk message := by
-  obtain ⟨randomizer, fors, hypertree⟩ := parsed
-  dsimp only at hrandomizer hfors hhypertree
-  subst hrandomizer
-  subst hfors
-  subst hhypertree
-  rfl
+  rw [SignerRandomiser.signInternal_eq]
+  exact (eq_signInternalAt sk message parsed hfors hhypertree).trans
+    (congrArg (fun r => SignerRandomiser.signInternalAt (m := Id) r sk message) hrandomizer)
 
 /-- **Such a forgery carries the bytes a signing request would have returned.** -/
 theorem signature_eq_toBytes (sk : SecretKey) (message : Bytes) (signature : Bytes)

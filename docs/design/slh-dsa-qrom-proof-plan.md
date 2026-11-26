@@ -70,6 +70,17 @@ would leave the reductions themselves unverified.
 
 ## Exact runtime law
 
+The finite-domain evaluator on the game branch preserves every weighted
+observation of the outcome and five counts, including the signing log,
+on any finite superset of the collected addresses. Its zero-byte-window
+regression includes an out-of-window signer, repeated requests, a coherent
+call and a trace-losing branch. The remaining equality relates that
+evaluator to `QuantumComp`. The game branch also proves the exact
+one-table law. A weighted expectation sums the local instrument outcomes.
+Finite eager sampling then applies to the entire interleaved run.
+The weighted trace preserves the observable call counts. Syntactic
+charges belong to the remaining `QuantumComp` translation.
+
 **Statement.** Given an adversary in the present game and a syntactic
 budget, construct a finite raw domain and a `QuantumComp` execution which
 preserves the joint law of the forgery, ordered signing log, verification
@@ -118,6 +129,15 @@ constructed domain.
 [Verifier cap](../../HashSig/SLHDSA/SHAKE128s/Bridge/Wire/QueryBudget.lean)
 
 ## Memoized randomizers
+
+`RandomizerGate.evalDist_replaceRandomizerSlice` proves the static
+table law on any finite analysis domain. The joint sample contains the
+uniform table and its full response at each address in the secret slice.
+The slice includes every in-domain suffix, even one that cannot be a
+framed request. The same raw address always uses the same answer.
+The hop still needs the accepting-prefix comparison and the
+direct-query bound.
+[Raw randomizer slice](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerTable.lean)
 
 **Statement.** For the same adversary and direct budget, compare the real
 winning event with the winning event of a signer which uses one uniform
@@ -225,16 +245,17 @@ verifier's trace or the signing log. The events can overlap.
 | Unavailable value | The verifier or a terminal projection of the forgery carries a correct canonical value still unavailable at that point. Include an unopened canonical FORS secret and a WOTS value below the honest disclosed digit. Finding a seed at a secret-derivation input is charged in the same search. | A hidden-coordinate bound with dynamically revealed values and a computed terminal probe list. |
 
 For an already signed message–randomizer pair, compare with the actual
-logged signature at that pair. Generalize the existing canonical
-signature equality and same-randomizer witness to `signInternalAt r`.
-It reads the supplied $r$ in the digest input and signature instead of
-recomputing deterministic `PRF_msg`. At an unchanged digest, if the
-structural witnesses fail, the FORS and hypertree signatures are the
-canonical ones. Byte parser round-trip then contradicts strong
-freshness. For a fresh pair, falling through the component witnesses
-gives canonical FORS secrets. Each must either have been disclosed or
-satisfy the unavailable-value event. Equal addresses and repeated
-frames must use exact byte equality, including the context framing.
+logged signature at that pair. Under a fixed raw table,
+`SameRandomizer.fault_of_fips205_logged_randomizer` proves that a
+fresh alternative accepted by the stock verifier has a structural fault.
+Its log premise uses `signInternalAt r`, which uses the supplied $r$
+in the digest input and signature. In the canonical branch the byte
+parser round-trip contradicts strong freshness. The memoized runtime
+must supply this log premise. For a fresh pair, falling through the
+component witnesses gives canonical FORS secrets. Each secret must
+either have been disclosed or satisfy the unavailable-value event.
+Equal addresses and repeated frames use exact byte equality, including
+the context framing.
 
 **Acceptance tests.** Inject fixtures at each first-divergence position
 and check that the returned raw input belongs to the actual verifier
@@ -517,6 +538,24 @@ At termination $Mt\le A$ covers the terminal digest read. The budgets
 use unnormalized branch traces, including when the adversary chooses
 whether to make another direct query.
 
+`QuantumRuntime.rpow_terminalMeasure_le_of_continuationBudget` proves
+the envelope by induction over the actual adaptive `QuantumComp` run.
+It accepts a syntactic charge function and sums the two budgets over
+the instrument's outcomes. The invariant follows the remaining program
+and its substate, including zero-weight branches. A terminal instrument
+observes the reached leaf and the runtime's private state. The signing
+ledger needed by that instrument must be carried in one of those.
+
+`signingPostMeanScore_add_occupancy_le` checks the auxiliary-budget
+signing contraction in an unnormalized pure joint state. It averages
+a uniform fresh randomizer independent of the incoming state, sums
+the read over workspace and database fibres, and retires the frame's
+entire address family at the same rate. The concrete runtime must
+identify these fibre weights with its instrument posts and supply the
+two budget laws and validity invariant.
+[Continuation theorem](../../VCVio/Quantum/Comp/ContinuationBudget.lean) ·
+[Mean and occupancy contraction](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsMeanOccupancy.lean)
+
 Account for stopped branches separately. The ideal probability $g$ of
 overflow is bounded by choosing 41 hits at any one instance, giving
 $g\le 2^{104}/41!<2^{-60}$. Score the backward overflow probability
@@ -552,6 +591,16 @@ independence each bound needs. Apply a union bound to the corresponding
 events in the real canonical game.
 
 ### Off-canonical structural match
+
+The addressed coupling is checked for full SHAKE answers.
+`average_truncationMatch_patch` preserves the joint law of the table
+and its matching addresses when each eligible address has its own
+128-bit target. A marked cell keeps its full 240-bit label. Lean proves
+the incidence bound $2^{-128}$ per address, with zero incidence outside
+the eligible set. The canonical representation must supply the row
+targets and eligibility predicate. The fixed-table verifier first-hit
+argument and direct-query hybrid still need to use this law.
+[Addressed table coupling](../../HashSig/SLHDSA/SHAKE128s/Quantum/OffCanonicalTable.lean)
 
 **Statement.** Condition on the full graph and its 112 tail bits per
 answer. At each bounded structural raw address $x$ whose payload differs
@@ -630,6 +679,19 @@ projector. Sum those disjoint locator projectors on the **same**
 reference state. This gives a per-call weight bound independent of the
 number of graph nodes. A family of separately optimized reference
 states would not have that property.
+
+The checked two-coordinate example makes a coherent call, then releases
+a coordinate on one branch of a prior measurement, and makes a second
+coherent call. Resampling an unopened value preserves the entire
+unnormalized pre-query substate. The released coordinate carries half
+the trace and contributes zero to the next unopened-match projector.
+The other coordinate can still contribute half for a matching sample.
+The generic finite-history lemma sums all locator fibres on one
+reference execution and charges at most its mean trace divided by the
+coordinate cardinality. The graph-level redraw property and verifier
+first-hit argument still supply its premises in the scheme proof.
+[Redraw and projector lemmas](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenRelease.lean) ·
+[Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean)
 
 Lift this to a supported hybrid for the adaptive ledger-controlled
 comparison. Its root charge must depend on the rank among the
@@ -773,10 +835,10 @@ The 26 November FORS review is archived in
 | The fixed ledger threshold loses a square root of $\Gamma$. | Quantified in the budget frontier. Controlling query-time means without the cutoff is open. |
 | Replace the ledger threshold with actual-mean query charges (round 2, finding 6). | Local query, signing and terminal estimates use the actual backward mean. The SHAKE ledger-to-binomial comparison, both mean bounds and the ideal overflow estimate are proved. The two-budget scalar step is checked. The actual stopped mass and whole-run induction are open. |
 | The conservative occupancy estimate grows as $p q_H$. | Both finite-amplitude count laws and fresh-signature cancellation are proved. Accumulating the reserve in the adaptive canonical game remains open. |
-| Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction must still handle repeated frames, stopping, and the terminal read across fibres. |
-| The public theorem needs to be uniform in the direct-query window. | Included in the theorem contract. The finite-domain transport is open. |
+| Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
+| The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction and the one-table law are proved on the game branch. `QuantumComp` transport and window-independent security remain open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The dynamic open-table comparison must cut this link. The two-coordinate test must compare unnormalized pre-release substates of the **same** reference run, allow a hit of weight one after release, and include a verifier-only claim. This is open. |
+| Before a secret's release, its public image can still be used to test guesses. | The two-coordinate test checks common-reference redraw and exclusion of an already released address. The graph-level lift and the verifier-only claim remain open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
 The frontier and the checked arithmetic describe conditional coverage

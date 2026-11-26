@@ -489,6 +489,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Relabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Routing
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Wiring
@@ -590,6 +591,7 @@ public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.Combinators
+public import VCVio.Quantum.Comp.ContinuationBudget
 public import VCVio.Quantum.Comp.GradedRuntime
 public import VCVio.Quantum.Comp.Hybrid
 public import VCVio.Quantum.Comp.HybridBudget
