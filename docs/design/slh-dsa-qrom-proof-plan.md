@@ -168,8 +168,9 @@ $2q_H/2^{64}$.
 [Direct-query estimate](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerDisagreement.lean) ·
 [History-event hybrid](../../VCVio/Quantum/Comp/HistoryEventHybrid.lean)
 
-Let $p_{\mathrm{memo}}$ denote the open-game winning mass with the
-independent suffix tape and the unmodified base table. Lean proves
+Let $p_{\mathrm{memo}}$ denote joint open-game winning mass on publicly
+separated keys, with the independent suffix tape and the unmodified base
+table. Lean proves
 
 $$
   \operatorname{Adv}_{\mathrm{SUF}}(A)
@@ -180,9 +181,11 @@ $$
   \right)^2 + 2^{-128}+2^{-165}.
 $$
 
-The reference mean includes all draws of the public seed and labels.
-For each wire adversary and finite direct-query window, choose a finite domain
-covering its reference signing frames. Every encoded signing reply comes from
+The reference mean gives zero weight to public seed and root pairs that fail
+prefix separation. The stock setup term accounts for those pairs. The signer
+uses the memo and the reference setup stores the public seed in the unused
+PRF field. For each wire adversary and finite direct-query window, choose a
+finite domain covering its reference signing frames. Every encoded signing reply comes from
 the finite signature type, so taking a union over the possible replies covers
 adaptive continuations even when they choose messages longer than the window.
 The first request for a valid frame outside the suffix tape has zero mass,
@@ -192,15 +195,36 @@ the extended, truncated tape to the entire frame set gives exactly a uniform
 function to 128-bit randomizers. A repeated frame uses the same cell. This is
 a distributional statement before observing the signing transcript. The coverage
 proof still has to bound the effect of each honest digest read on the joint
-ledger and quantum state. Any use of
-public prefix separation must account for its failure in the reference mean.
-[Signing-frame domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/SigningFrameDomain.lean)
-[Stock-to-independent-memo theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoComparison.lean)
+ledger and quantum state.
+[Covered stock comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/SigningFrameDomain.lean) ·
+[Prefix-separated memo comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoComparison.lean)
 
-At $q_H=2^{48}$, the squared sum of the two root charges is about
-$2^{-28}$. For $p\le2^{64}$ and $q_H\le2^{48}$, the checked arithmetic
-gives a bound below $2^{-26}$ if $p_{\mathrm{memo}}\le(15/16)2^{-28}$.
-[Benchmark probe](slh-dsa-qrom-proof-probes.lean.txt)
+At $q_H=2^{48}$ the squared sum of the two root charges is about
+$2^{-28}$. At the maximum caps the exact threshold on $p_{\mathrm{memo}}$
+for a strict $2^{-26}$ bound is slightly below $2^{-28}$, because the
+verifier, alias and setup terms are positive. The HashSig test library
+checks that $p_{\mathrm{memo}}\le(15/16)2^{-28}$ suffices throughout
+$p\le2^{64}$ and $q_H\le2^{48}$.
+[Benchmark test](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
+
+The final verification decision can be evaluated on the full canonical
+table after the same open execution. Both decisions use the same forgery,
+signing log and freshness event. The average mass of a correct
+unavailable-cell guess by that verifier is at most $3929/2^{128}$. It
+bounds the difference introduced by this change. In particular,
+
+$$
+  p_{\mathrm{memo}} \le p_{\mathrm{full\ ver}} + 3929\cdot2^{-128},
+$$
+
+where $p_{\mathrm{full\ ver}}$ is the winning mass with full verification
+on that open execution, restricted to publicly separated keys and no
+unopened match. The benchmark test checks that
+$p_{\mathrm{full\ ver}}\le2^{-29}+2^{-33}$ suffices.
+A structural term of $2^{-29}$ and an adaptive FORS term of $2^{-33}$
+would meet that budget once the classifier and probability bounds are
+proved.
+[Same-run verifier comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoVerifier.lean)
 
 ## Canonical table and the forgery events
 
@@ -732,8 +756,9 @@ preserves that branch, the open verifier table and the public key. Thus it prese
 position in the adaptive verification log, including the address the verifier chooses.
 The fixed-ledger first-hit theorem transfers a full-table verifier hit to one of these
 positions. When there is no hit, the stock verifier gives the same decision on the two
-tables. Full-table acceptance on the reference run is bounded by open-table acceptance
-plus the hit weight, with the same freshness test on both sides. Averaging and summing over
+tables. On the reference run, either verifier's acceptance mass is bounded by
+the other's acceptance mass on outcomes without an unopened match, plus the hit
+weight. Both use the same freshness test. Averaging and summing over
 the actual terminal branches bounds that weight by
 $3929t/2^{128}$, including when the adversary made zero direct calls.
 [Terminal verifier bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTerminal.lean)
@@ -941,16 +966,17 @@ values suffice at the benchmark.
 | Term | Conservative value used in the checked arithmetic |
 |---|---:|
 | Coverage for $\tau=2^{-117}$ and $\Gamma\le2^{-133}$ | $225/2^{20}$ |
-| Each of the two structural terms, for $v+b\le 4{,}188$ | $2^{-29}$ |
+| Each structural term in the original heuristic, for $v+b\le 4{,}188$ | $2^{-29}$ |
 | Seed separation | $2^{-71}$ |
 | Alias probability | $2^{-63}$ |
 | Randomizer comparison, in root units | $2^{-15}$ |
 
 The original planning formula gave a fallback below $2^{-12}$ and a
 value below $2^{-26}$ with the load-guard target $2^{-32}$. These probes
-record that arithmetic. The final signature bound requires a fresh
-composition with the proved stock-to-open inequality and the event
-bounds for the open game.
+record the original arithmetic assumptions. The current benchmark uses
+the covered stock comparison and the same-run verifier transfer in
+[Memoized randomizers](#memoized-randomizers). The remaining classifier
+and probability bounds concern the full-verifier event on the open run.
 
 Run the probes from the repository root.
 

@@ -168,6 +168,17 @@ def wireAcceptanceEvent (setup : Setup) (fresh : (Σ u, Z u) → Prop)
     HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
       setup.pk (forge b.2).message (forge b.2).signature = true}
 
+/-- The two stock verifier events coincide at every terminal outcome without an
+unopened match. Both use the same output and freshness test. -/
+theorem mem_fullAcceptanceEvent_iff_reference_of_not_verifierHit {Z : QReg → Type}
+    (base : Bytes → HashOutput) (setup : Setup) (forge : (Σ u, Z u) → Game.Forgery)
+    (fresh : (Σ u, Z u) → Prop) (b : List HashOutput × (Σ u, Z u))
+    (noHit : ¬ VerifierHit base setup b.1 (forge b.2)) :
+    b ∈ wireAcceptanceEvent forge setup fresh (fun _ => full setup base) ↔
+      b ∈ wireAcceptanceEvent forge setup fresh (fun ledger => reference setup ledger base) := by
+  simp only [wireAcceptanceEvent, Set.mem_ofPred_eq,
+    wire_verify_eq_of_not_verifierHit base setup b.1 (forge b.2) noHit]
+
 /-- The verifier hit weight sums nonnegative traces of terminal substates. -/
 theorem verifierHitMass_nonneg (setup : Setup) :
     0 ≤ verifierHitMass address base memo I x served initial forge setup := by
@@ -177,29 +188,26 @@ theorem verifierHitMass_nonneg (setup : Setup) :
     ((referenceTerminal address base memo I setup (x setup.pk) served).post initial b
       ).posSemidef.trace_re_nonneg le_rfl
 
-/-- On the reference terminal instrument, replacing the open verifier by the full verifier
-adds at most the weight of unopened matches. The same freshness test is used on both sides. -/
-theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) → Prop) :
+/-- On the same terminal reference run, either verifier's acceptance mass is bounded
+by the other's acceptance mass restricted to outcomes without a full-verifier hit,
+plus the full verifier's unopened-match weight. -/
+theorem referenceTerminal_accept_le_add_verifierHitMass
+    (setup : Setup) (fresh : (Σ u, Z u) → Prop) :
     letI : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
     let outcome := (referenceTerminal address base memo I setup (x setup.pk) served
       ).outcomeMeasure initial
     let accepts := wireAcceptanceEvent forge setup fresh
-    outcome (accepts (fun _ => full setup base)) ≤
-      outcome (accepts (fun ledger => reference setup ledger base)) +
-        ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
+    let fullMass := outcome (accepts (fun _ => full setup base))
+    let openMass := outcome (accepts (fun ledger => reference setup ledger base))
+    let hits := {b | VerifierHit base setup b.1 (forge b.2)}
+    let hitMass := ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup)
+    fullMass ≤ outcome (accepts (fun ledger => reference setup ledger base) ∩ hitsᶜ) + hitMass ∧
+      openMass ≤ outcome (accepts (fun _ => full setup base) ∩ hitsᶜ) + hitMass := by
   classical
   dsimp only
   let : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
   let run := referenceTerminal address base memo I setup (x setup.pk) served
   let hits := {b : List HashOutput × (Σ u, Z u) | VerifierHit base setup b.1 (forge b.2)}
-  let accepts := wireAcceptanceEvent forge setup fresh
-  have inclusion : accepts (fun _ => full setup base) ⊆
-      accepts (fun ledger => reference setup ledger base) ∪ hits := by
-    intro b h
-    by_cases hit : VerifierHit base setup b.1 (forge b.2)
-    · exact Or.inr hit
-    · refine Or.inl ⟨h.1, ?_⟩
-      exact (wire_verify_eq_of_not_verifierHit base setup b.1 (forge b.2) hit).symm.trans h.2
   have hmass : run.outcomeMeasure initial hits =
       ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
     rw [DSubInstrument.outcomeMeasure_apply _ _ .of_discrete, verifierHitMass,
@@ -218,7 +226,35 @@ theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) →
           · exact le_rfl
           · exact (run.post initial b).posSemidef.trace_re_nonneg)
         (run.isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
-  exact (measure_mono inclusion).trans (measure_union_le _ _ |>.trans_eq (by rw [hmass]))
+  have eventLe {s t : Set (List HashOutput × (Σ u, Z u))}
+      (h : ∀ b, b ∉ hits → b ∈ s → b ∈ t) :
+      run.outcomeMeasure initial s ≤ run.outcomeMeasure initial (t ∩ hitsᶜ) +
+        ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
+    have inclusion : s ⊆ (t ∩ hitsᶜ) ∪ hits := by
+      intro b hb
+      by_cases hit : b ∈ hits
+      · exact Or.inr hit
+      · exact Or.inl ⟨h b hit hb, hit⟩
+    exact (measure_mono inclusion).trans (measure_union_le _ _ |>.trans_eq (by rw [hmass]))
+  refine ⟨eventLe (fun b hb => ?_), eventLe (fun b hb => ?_)⟩
+  · exact (mem_fullAcceptanceEvent_iff_reference_of_not_verifierHit base setup forge fresh
+      b hb).mp
+  · exact (mem_fullAcceptanceEvent_iff_reference_of_not_verifierHit base setup forge fresh
+      b hb).mpr
+
+/-- On the reference terminal instrument, replacing the open verifier by the full verifier
+adds at most the weight of unopened matches. The same freshness test is used on both sides. -/
+theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) → Prop) :
+    letI : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
+    let outcome := (referenceTerminal address base memo I setup (x setup.pk) served
+      ).outcomeMeasure initial
+    let accepts := wireAcceptanceEvent forge setup fresh
+    outcome (accepts (fun _ => full setup base)) ≤
+      outcome (accepts (fun ledger => reference setup ledger base)) +
+        ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
+  dsimp only
+  exact (referenceTerminal_accept_le_add_verifierHitMass address base memo I x served initial
+    forge setup fresh).1.trans (add_le_add (measure_mono Set.inter_subset_left) le_rfl)
 
 /-- The stock full-table verifier applied to the reference run's own output has terminal
 unopened-match weight at most 3,929 times the inverse digest cardinality, scaled by the
