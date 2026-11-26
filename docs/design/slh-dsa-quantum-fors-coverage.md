@@ -1,5 +1,8 @@
 # Quantum FORS coverage for SHAKE-128s
 
+The [signature proof plan](slh-dsa-qrom-proof-plan.md) gives the whole-run statement
+and the game and component lemmas around it.
+
 ## Standalone game
 
 The challenger gives a quantum searcher a tape of $p$ independent pairs. Each pair contains

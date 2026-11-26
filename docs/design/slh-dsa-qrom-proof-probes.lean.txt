@@ -1,0 +1,189 @@
+import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Combinatorics.Enumerative.Stirling
+import Mathlib.Tactic
+
+/-!
+# SLH-DSA QROM proof design probes
+
+These finite arithmetic, composition, and byte-encoding lemmas check the
+interfaces used in the design note. No theorem here asserts an execution
+or signature security bound.
+-/
+
+open scoped BigOperators
+
+namespace SLHDSA.QROMProofDesignProbe
+
+open scoped BigOperators
+
+theorem activation_le_continuation {old next charge weight : ℝ}
+    (hold : 0 ≤ old) (hc : 0 ≤ charge) (hw : 0 ≤ weight)
+    (h : Real.sqrt next ≤ Real.sqrt old + weight) :
+    Real.sqrt (next + charge) ≤ Real.sqrt (old + charge) + weight := by
+  by_cases hn : 0 ≤ next
+  · apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, ?_⟩
+    have hsq := pow_le_pow_left₀ (Real.sqrt_nonneg next) h 2
+    have hmono : Real.sqrt old ≤ Real.sqrt (old + charge) :=
+      Real.sqrt_le_sqrt (le_add_of_nonneg_right hc)
+    nlinarith [Real.sq_sqrt hn, Real.sq_sqrt hold, Real.sq_sqrt (add_nonneg hold hc),
+      mul_le_mul_of_nonneg_right hmono hw]
+  · exact (Real.sqrt_le_sqrt (by linarith : next + charge ≤ old + charge)).trans
+      (le_add_of_nonneg_right hw)
+
+theorem sum_envelope_le {ι : Type} (t : Finset ι) (p m : ι → ℝ)
+    (hp : ∀ i, 0 ≤ p i) (hm : ∀ i, 0 ≤ m i)
+    (b : ℝ) (hb : 0 ≤ b) :
+    (∑ i ∈ t, (Real.sqrt (p i) + b * Real.sqrt (m i))^2) ≤
+      (Real.sqrt (∑ i ∈ t, p i) + b * Real.sqrt (∑ i ∈ t, m i))^2 := by
+  have expand (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
+      (Real.sqrt x + b * Real.sqrt y)^2 =
+        x + b^2 * y + (2*b)*(Real.sqrt x * Real.sqrt y) := by
+    linear_combination Real.sq_sqrt hx + b^2 * Real.sq_sqrt hy
+  simp_rw [expand _ _ (hp _) (hm _)]
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib,
+    ← Finset.mul_sum, ← Finset.mul_sum,
+    expand _ _ (Finset.sum_nonneg fun i _ => hp i) (Finset.sum_nonneg fun i _ => hm i)]
+  gcongr
+  exact Real.sum_sqrt_mul_sqrt_le t hp hm
+
+noncomputable def bernoulliCountMean (θ : ℝ) : ℕ → (ℕ → ℝ) → ℝ
+  | 0, f => f 0
+  | n + 1, f => (1 - θ) * bernoulliCountMean θ n f + θ * bernoulliCountMean θ n (fun k => f (k + 1))
+
+private theorem bernoulliCountMean_add (θ : ℝ) (n : ℕ) (f g : ℕ → ℝ) :
+    bernoulliCountMean θ n (fun k => f k + g k) = bernoulliCountMean θ n f + bernoulliCountMean θ n g := by
+  induction n generalizing f g with
+  | zero => rfl
+  | succ n ih => simp only [bernoulliCountMean, ih]; ring
+
+private theorem bernoulliCountMean_mul (θ b : ℝ) (n : ℕ) (f : ℕ → ℝ) :
+    bernoulliCountMean θ n (fun k => b * f k) = b * bernoulliCountMean θ n f := by
+  induction n generalizing f with
+  | zero => rfl
+  | succ n ih => simp only [bernoulliCountMean, ih]; ring
+
+private theorem succ_descFactorial_succ_add (n k : ℕ) :
+    (n + 1).descFactorial (k + 1) = n.descFactorial (k + 1) + (k + 1) * n.descFactorial k := by
+  by_cases h : k ≤ n
+  · rw [Nat.succ_descFactorial_succ, Nat.descFactorial_succ, ← Nat.add_mul]
+    congr 1
+    omega
+  · rw [Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n + 1 < k + 1),
+      Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n < k + 1),
+      Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n < k)]
+    simp
+
+theorem bernoulliCountMean_descFactorial (θ : ℝ) (n k : ℕ) :
+    bernoulliCountMean θ n (fun j => (j.descFactorial k : ℝ)) = (n.descFactorial k : ℝ) * θ ^ k := by
+  induction n generalizing k with
+  | zero => cases k <;> simp [bernoulliCountMean]
+  | succ n ih =>
+    cases k with
+    | zero =>
+      have hz : bernoulliCountMean θ n (fun _ => 1) = 1 := by simpa using ih 0
+      simp [bernoulliCountMean, hz]
+    | succ k =>
+      simp only [bernoulliCountMean, succ_descFactorial_succ_add, Nat.cast_add, Nat.cast_mul]
+      rw [bernoulliCountMean_add, bernoulliCountMean_mul]
+      simp only [ih, pow_succ]
+      ring
+
+theorem stirling_sum_at_signature_cap :
+    (∑ i ∈ Finset.range 15, Nat.stirlingSecond 14 i * 2 ^ i) = 20732504062 := by
+  decide
+
+example : (20732504062 : ℚ) / 2 ^ 168 ≤ 1 / 2 ^ 133 := by norm_num
+
+theorem concrete_coverage_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117)) ^ 2 ≤ 225 / 2 ^ 20 := by
+  have hinitial :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) ≤
+      3 / 256 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have hquery : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117) ≤ 3 / 1024 := by
+    have h12 : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    have ht : Real.sqrt (1 / 2 ^ 117 : ℝ) ≤ 3 / 2 ^ 60 := Real.sqrt_le_iff.mpr (by norm_num)
+    calc
+      _ ≤ ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (3 / 2 ^ 60) := by gcongr
+      _ ≤ _ := by norm_num
+  have hr :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117) ≤ 15 / 1024 := by
+    linarith
+  exact (pow_le_pow_left₀ (by positivity) hr 2).trans_eq (by norm_num)
+
+theorem concrete_structural_envelope {v : ℕ} (hv : v ≤ 3929 + 259) :
+    (2 * 2 ^ 48 + Real.sqrt v) ^ 2 / 2 ^ 128 ≤ 1 / 2 ^ 29 := by
+  have hbound : (v : ℝ) ≤ 3929 + 259 := by exact_mod_cast hv
+  have h65 : Real.sqrt v ≤ 65 := Real.sqrt_le_iff.mpr
+    ⟨by norm_num, hbound.trans (by norm_num)⟩
+  calc
+    _ ≤ (2 * 2 ^ 48 + 65 : ℝ) ^ 2 / 2 ^ 128 := by gcongr
+    _ ≤ _ := by norm_num
+
+theorem concrete_assembly_envelope :
+    (Real.sqrt (225 / 2 ^ 20 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) +
+      1 / 2 ^ 15) ^ 2 < 1 / 2 ^ 12 := by
+  have h : Real.sqrt (225 / 2 ^ 20 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) ≤
+      31 / 2048 := Real.sqrt_le_iff.mpr (by norm_num)
+  calc
+    _ ≤ (31 / 2048 + 1 / 2 ^ 15 : ℝ) ^ 2 := by gcongr
+    _ < _ := by norm_num
+
+end SLHDSA.QROMProofDesignProbe
+
+namespace SLHDSA.SHAKE128s.ProofDesignProbe
+
+open HashSeparation OracleComp OracleSpec ENNReal
+
+abbrev SeedPrefix := BitVec 3 × BitVec 54
+
+def seedPrefixBytes (fields : SeedPrefix) : Bytes :=
+  bytesBE 4 (fields.1.setWidth 32) ++ bytesBE 12 (fields.2.setWidth 96)
+
+theorem overlap_has_seed_prefix {r seed : Digest} {pk : PublicKey} {m payload : Bytes}
+    {address : Address} (ha : WithinBounds address)
+    (h : Hashing.messageInput r pk m = Hashing.tweakableInput seed address payload) :
+    ∃ fields : SeedPrefix, bytesBE n pk.seed = seedPrefixBytes fields := by
+  obtain ⟨parts, hp⟩ := bounded_address_has_prefix address ha
+  have hbytes := (message_tweakable_overlap h).2.1.trans hp
+  refine ⟨(parts.1, parts.2.1), ?_⟩
+  have hsplit : prefixBytes parts = seedPrefixBytes (parts.1, parts.2.1) ++
+      (bytesBE 4 (parts.2.2.1.setWidth 32) ++ bytesBE 4 (parts.2.2.2.1.setWidth 32) ++
+       bytesBE 4 (parts.2.2.2.2.1.setWidth 32) ++ bytesBE 4 (parts.2.2.2.2.2.setWidth 32)) := by
+    simp only [prefixBytes, seedPrefixBytes, List.append_assoc]
+  rw [publicBytes, hsplit] at hbytes
+  exact (List.append_inj hbytes (by simp only [seedPrefixBytes, List.length_append, length_bytesBE]; decide)).1
+
+theorem card_seed_prefix_le :
+    (Finset.univ.image seedPrefixBytes).card ≤ 2 ^ 57 := by
+  classical
+  refine Finset.card_image_le.trans ?_
+  rw [Finset.card_univ, Fintype.card_prod, Fintype.card_bitVec, Fintype.card_bitVec]
+  norm_num
+
+theorem prob_seed_prefix_le :
+    Pr{let seed ← ($ᵗ Digest : ProbComp _)}[∃ fields : SeedPrefix,
+      bytesBE n seed = seedPrefixBytes fields] ≤ 1 / ((2 ^ 71 : Nat) : ℝ≥0∞) := by
+  classical
+  have hsingle (fields : SeedPrefix) :
+      Pr{let seed ← ($ᵗ Digest : ProbComp _)}[bytesBE n seed = seedPrefixBytes fields] ≤
+        1 / ((2 ^ 128 : Nat) : ℝ≥0∞) := by
+    refine (SampleableType.prEvent_uniformSample_apply_eq_le (bytesBE_injective n) _).trans ?_
+    have hcard : Fintype.card Digest = 2 ^ 128 := Fintype.card_bitVec _
+    rw [Nat.card_eq_fintype_card, hcard, one_div]
+  refine (prEvent_exists_le_card_mul _ _ hsingle).trans (le_of_eq ?_)
+  have hcard : Fintype.card SeedPrefix = 2 ^ 57 := by
+    norm_num [SeedPrefix, Fintype.card_prod, Fintype.card_bitVec]
+  rw [hcard]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  norm_num
+
+end SLHDSA.SHAKE128s.ProofDesignProbe

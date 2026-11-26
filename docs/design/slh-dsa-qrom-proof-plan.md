@@ -1,0 +1,573 @@
+# A proof plan for strong unforgeability of SLH-DSA-SHAKE-128s in the QROM
+
+The proof has one public experiment, one canonical-table representation, and
+three bounds on named forgery events in that representation. The small
+lemmas should come from the operations that actually recur in the proof.
+A reviewer should be able to trace each term of the final inequality back
+to a runtime law, a witness, and a resource bound.
+
+This plan is based on the exact game at `0dcf47f5e` and the FORS union-score
+lemmas at `15311c15b`. The game and classical embedding, fixed-table
+same-randomizer witness, and local FORS estimates are proved. Composition
+and the structural and secret-search probability bounds below are proof
+targets. The game contract is in `docs/design/slh-dsa-qrom-suf-cma.md`
+on the game branch. The local estimates give the transition statements.
+[Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
+
+## Headline theorem and paper proof
+
+State the theorem on `QuantumGame.advantage` for pure-mode, deterministic,
+single-key FIPS 205 SHAKE-128s, with classical signing, an adaptive quantum
+workspace, and one full 30-byte raw oracle answer at every address. A valid
+forgery is fresh as a **message–signature pair**. Invalid requests and
+lost probability mass have their existing meanings. Use separate
+pathwise caps $q_H$ for direct hash calls and $p$ for signing requests.
+Quantify over every direct-query window $B$ with an error bound independent
+of $B$ and of the finite analysis domain used in the proof.
+
+The intended structure is
+
+$$
+  \operatorname{Adv}_{\mathrm{real}}(A) \le
+  \min\!\left\{1,\left(
+    \sqrt{\epsilon_{\mathrm{alias}}+\epsilon_{\mathrm{sep}}
+         +\epsilon_{\mathrm{cov}}+\epsilon_{\mathrm{tcr}}
+         +\epsilon_{\mathrm{secret}}}
+    + 2q_H\,2^{-64}\right)^2\right\}.
+$$
+
+The coefficient on the outside term and the displayed placement of the
+alias charge are targets of the randomizer lemma below. Introduce an
+explicit weaker term if a proof changes either. Each event bound inside
+the square has its own named experiment equality or one-sided comparison.
+The target numerical check takes $p=2^{64}$ and $q_H=2^{48}$ and reports
+the values of **all** terms and their composition. The work units are
+oracle queries. The classical ROM bound retains its own work definition.
+[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) ·
+[Exact ROM theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean)
+
+The main proof should follow these steps.
+
+1. Relate the exact wire experiment to a finite shared-table runtime.
+2. Couple the randomizer call to an independent memo table and apply a
+   direct-query hybrid.
+3. Sample the full canonical graph in rank order as an exact
+   representation of the same raw table. Split off a public-seed event
+   so that digest and structural addresses are disjoint at honest uses.
+4. At a fixed table, classify acceptance into a fresh covered digest, an
+   off-canonical structural collision, or a claim of an unavailable
+   secret value.
+5. Bound those three events, then substitute the parameter inequalities.
+   Branches may use different reference runtimes for their upper bounds.
+
+Keep the typed component equalities and wiring at the SHAKE-128s edge.
+Expose only the exact game equality, the cut at the memoized signer, the
+fixed-table classification, and the named event bounds to the final
+assembly. Organize each proof around the smallest statement its caller
+needs. A class of arbitrary component adversaries, a security predicate
+as a hypothesis, or a proof record with freely chosen advantage fields
+would leave the reductions themselves unverified.
+
+## Exact runtime law
+
+**Statement.** Given an adversary in the present game and a syntactic
+budget, construct a finite raw domain and a `QuantumComp` execution which
+preserves the joint law of the forgery, ordered signing log, verification
+result, and all five source counts. The translated program uses at most
+$q_H$ direct point calls and $p$ signing requests on each branch. For a
+fixed table the equality uses its actual restriction. The sampled
+corollary uses one uniform table and transports the observation to the
+purified and, where appropriate, compressed runtime.
+
+- Extract a finite domain by recursion over the actual responses of the
+  program. Coherent calls include all of `Address B`. A classical block
+  is first expanded into its raw and coin program with the real sign
+  handler. Use its finite support to collect continuations. Local
+  instruments in the existing game have `Fin n` outcomes. Include
+  key generation and final verification. The domain construction for the
+  memoized experiment also includes every randomizer for each reachable
+  framed request. Allow a larger domain for the graph and terminal
+  comparison probes. Fix this domain before sampling any seeds, graph
+  data, memo answers, or raw table. Use the union over all possible
+  graph addresses and probe locations, or a uniform length bound.
+- Use the existing restriction laws for a raw-and-coin block. Embed the
+  original address register by its byte injection. A direct coherent
+  query still acts on the original window and is charged once. Use
+  coherent basis preparation and readout for direct classical hashes,
+  with the same charge as one direct query. Keep direct-call provenance
+  before expanding signing.
+- An honest message can exceed the adversary's direct window. Collect
+  those honest addresses in the analysis domain. Keep the theorem
+  parameter $B$ for the original access interface. The domain collection
+  is a proof construction with no oracle cost.
+- The observation and cost equality belongs here. Later security hops
+  may project away the signer's internal hash count. Where a hop retains
+  it as an observation, count the logical randomizer read at the cut.
+  Verification has a universal raw cap of 3,929 calls by the existing
+  FIPS wire theorem. A sharper cap can replace it after a transport proof.
+
+**Acceptance tests.** Check a program with $B=0$, a signing request
+requiring an out-of-window digest read, a repeat of that request, and a
+coherent query before or after signing. Exercise a nontrivial measurement
+branch with lost mass. Compare all five counters and both budgets. Any
+use of a window bound on honest requests must be inferable from the
+constructed domain.
+[Finite support and restriction](../../VCVio/OracleComp/QueryTracking/RandomOracle/FiniteSupport.lean) ·
+[Classical query embedding](../../VCVio/Quantum/Oracle/Classical.lean) ·
+[Compressed basis read](../../VCVio/Quantum/Oracle/ClassicalRead.lean) ·
+[Verifier cap](../../HashSig/SLHDSA/SHAKE128s/Bridge/Wire/QueryBudget.lean)
+
+## Memoized randomizers
+
+**Statement.** For the same adversary and direct budget, compare the real
+winning event with the winning event of a signer which uses one uniform
+randomizer for each valid framed message, repeated on subsequent
+requests, and reads its digest honestly. The target is
+
+$$
+  \sqrt{\operatorname{Adv}_{\mathrm{real}}(A)}
+  \le \sqrt{\operatorname{Adv}_{\mathrm{memo}}(A)+(p+2)2^{-128}}
+       +2q_H\,2^{-64}.
+$$
+
+Use a static coupling. Draw a baseline table $G$, a uniform secret
+randomizer seed $k=\mathrm{SK.prf}$, and independent full raw values $T_m$
+indexed by suffix. For public seed $s$, replace the values at all
+$k\Vert s\Vert m$ by $T_m$. Keep the full 30 bytes. For each fixed seed
+pair this table is exactly uniform, by injectivity in $m$. The real
+signer's randomizer is the truncation of $T_m$ on that slice. Apply the
+existing signer cut at `signInternalAt`.
+
+Use a direct-only comparison program for each fixed $G$, the memo
+values, the secret derivation seed, and the public seed. Its honest
+operations evaluate against $G$. Its direct calls are the oracle
+ports and may use either table. Keep an accepting comparison event
+that accepts the actual win or any of three alias cases.
+
+- $k=s$.
+- A valid signature uses $R=k$.
+- The terminal parsed forgery uses $R^*=k$.
+
+Outside these cases the honest non-randomizer accesses agree on both
+tables by first-block separation. Prove the one-sided classical prefix
+comparison inside the joint quantum experiment. Record the comparison
+log even on an explicit failure leaf. Completing a trace-decreasing
+local instrument with an abort outcome lets the comparison count a bad
+prefix followed by lost mass. Since the program is independent of $k$,
+the same reference query weight is used for every $k$. Under the
+baseline table the alias probability is at most $(p+2)2^{-128}$,
+including adaptive frame selection, and each raw query address belongs
+to at most one secret slice. Apply the existing averaged root hybrid to
+the direct-only program at width one.
+
+**Acceptance tests.** Use a reduced byte model with a suffix outside the
+set of valid framed messages, an honest digest alias, and a bad prefix
+followed by a zero instrument. Also compare one direct call after an
+adaptively chosen number of honest calls. A hybrid indexed by the
+chronological rank of every call can assign total weight one across
+many ranks even for one changed call. Setting the other weights to zero
+would still give a spurious square-root sum over those ranks.
+[Signer interface](../../HashSig/SLHDSA/SHAKE128s/Proof/SignerRandomiser.lean) ·
+[Raw overlap cases](../../HashSig/SLHDSA/Security/ByteClash.lean) ·
+[Direct-query root hybrid](../../VCVio/Quantum/Oracle/ParallelFinding.lean)
+
+## Canonical table and the forgery events
+
+### Representation of honest values
+
+Condition the memoized experiment on its canonical graph labels and
+answer tails. `CanonicalGraph.Programming.warmup_uniform` samples those
+labels by traversing unique structural inputs in rank order. Prove the
+fixed-table decomposition and integrate it once for the QROM. The
+ambient raw table has the recorded full answers at canonical inputs and
+independent uniform answers on all other inputs. Runtime access on
+superpositions must preserve coherences across the two sets of
+addresses. The graph is private challenger data. Sampling it in this
+representation is an exact change of variables, so it incurs neither a
+graph-size oracle cost nor a running-time claim.
+
+Factor key generation and signature assembly into pure lookups on the
+graph. Use `ShareSigner.strippedSign_eq_draw` and
+`ShareSignCongr.cellSig_congr`. Prove that every honest structural
+request is at its canonical input. Digest reads still use the ambient
+raw table. Distinct prefixes also let a fixed graph representation use
+an empty eligible digest database at initialization.
+
+A sufficient separation event concerns the public seed alone. If an
+honest digest input equals an honest structural input, `PK.seed`
+equals the first 16 bytes of a bounded structural address. Those bytes
+encode a 3-bit layer and 54-bit tree, extended to 4 and 12 bytes. Thus
+there are at most $2^{57}$ such seeds and the exception probability
+is at most $2^{-71}$. The count requires uniformity of the seed and
+the structural address bounds. It avoids requiring independence of the
+seed and public root for the separation estimate. Apply it on valid
+key-generation and signing branches. Retain all other byte strings and
+answer tails in the adversary's oracle.
+[Presampling](../../HashSig/SLHDSA/SHAKE128s/Proof/CanonicalGraph/Programming.lean) ·
+[Pure signer assembly](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareSigner.lean) ·
+[Address separation](../../HashSig/SLHDSA/SHAKE128s/Proof/HashSeparation.lean) ·
+[Structural bounds](../../HashSig/SLHDSA/SHAKE128s/Proof/AddressBounds.lean)
+
+### A fixed-table classifier and three events
+
+Classify an accepted wire forgery using the submitted signature,
+its verification trace, and the canonical data. The verification trace
+is classical and comes from the real verifier. The adversary's quantum
+input registers stay coherent. Prove a deterministic implication
+from acceptance and strong freshness to a disjunction of the named
+events below. Each conclusion supplies a witness tied to the
+verifier's trace or the signing log. The events can overlap.
+
+| Event | Evidence at an accepted forgery | Quantitative obligation |
+|---|---|---|
+| Covered fresh digest | Its raw digest address has never been read for signing, and every FORS coordinate was disclosed at its own instance and tree. | Adaptive FORS coverage on the shared table, with the same digest and signing history. |
+| Off-canonical match | The verifier used the prefix of a canonical structural address, changed the payload, and obtained the canonical 128-bit output. Include WOTS merges, FORS leaf and internal-node matches, root-vector compression and hypertree matches. | Addressed target-collision bound against one target per raw row. |
+| Unavailable value | The verifier or a terminal projection of the forgery carries a correct canonical value still unavailable at that point. Include an unopened canonical FORS secret and a WOTS value below the honest disclosed digit. Finding a seed at a secret-derivation input is charged in the same search. | A hidden-coordinate bound with dynamically revealed values and a computed terminal probe list. |
+
+For an already signed message–randomizer pair, compare with the actual
+logged signature at that pair. Generalize the existing canonical
+signature equality and same-randomizer witness to `signInternalAt r`.
+It reads the supplied $r$ in the digest input and signature instead of
+recomputing deterministic `PRF_msg`. At an unchanged digest, if the
+structural witnesses fail, the FORS and hypertree signatures are the
+canonical ones. Byte parser round-trip then contradicts strong
+freshness. For a fresh pair, falling through the component witnesses
+gives canonical FORS secrets. Each must either have been disclosed or
+satisfy the unavailable-value event. Equal addresses and repeated
+frames must use exact byte equality, including the context framing.
+
+**Acceptance tests.** Inject fixtures at each first-divergence position
+and check that the returned raw input belongs to the actual verifier
+walk, or to the explicit terminal claim list. Include a logged message
+with changed $R$, a replay with the same $R$, malformed bytes, and an
+accepted alternative with the same $R$. Audit the classifier's types
+for uncharged calls that recompute the honest graph or forge a new
+signature. It should receive graph labels and reuse the verifier trace.
+[Fixed-table witness](../../HashSig/SLHDSA/SHAKE128s/Quantum/SameRandomizer.lean) ·
+[Canonical signature equality](../../HashSig/SLHDSA/SHAKE128s/Proof/CanonicalSignature.lean) ·
+[Structural locator](../../HashSig/SLHDSA/SHAKE128s/Proof/GraphStakes.lean) ·
+[Terminal claims](../../HashSig/SLHDSA/SHAKE128s/Proof/ClaimedProbes.lean)
+
+## Adaptive FORS coverage
+
+**Statement.** In the canonical memo game with safe public seed, the
+chance that the terminal forgery has a fresh covered digest is at most
+
+$$
+  \epsilon_{\mathrm{cov}}(q_H,p,\tau)=
+  \left(
+    \sqrt{\frac{2\Gamma(p)}{\tau}+\frac{5p(q_H+2)}{2^{128}}}
+    +(q_H\sqrt{12}+1)\sqrt{\tau}
+  \right)^2
+  \qquad (\tau>0).
+$$
+
+Here $\Gamma(p)$ is the independent-disclosure mean for a uniform
+candidate after $p$ draws. For a live ledger $d$, use its remaining
+draws $n$ to define $M_n(d)$, the uniform candidate's backward mean.
+Accept threshold crossing in the upper-bound experiment and stop
+that branch. This explicitly charges the high-mean histories where an
+adversary could choose to query. The original event is included whether
+or not the threshold crossed.
+
+Use one score for the probability that the threshold is crossed or
+that some eligible occupied digest is covered by the end of the
+independent horizon. Apply $u(2-u)$ to this probability.
+Eligibility starts with the digest-address family at the fixed public
+key and excludes each exact address used in signing. A valid repeat
+preserves the horizon and eligibility. An invalid request makes no
+disclosure. Both count as signing requests. Duplicate randomizer values
+on distinct frames have distinct raw addresses. The derived forgery
+address can be outside the direct window. Evaluate its digest at the
+first real verification read and upper-bound fresh coverage without
+requiring the rest of verification to accept.
+
+The union-score lemmas cover the local transitions. Preserve them in
+the following order.
+
+1. Initialize the eligible cells empty, with total-table validity. Carry
+   the classical ledger, remaining horizon and branch substate together.
+   The presampled canonical cells are outside eligibility by seed
+   separation. A prescribed raw value $y$ starts in the compressed
+   image of the basis vector for $y$. A cell with a uniform answer
+   starts empty.
+2. Lift the matrix-vector estimates to positive mixed inputs with
+   purification and a spectator register, or with a PSD decomposition
+   and the branch inequality below. On the supported states, ordinary
+   local instruments preserve or decrease the total expected score.
+3. At a fresh signing read apply one linear charge
+   $C\cdot\operatorname{Tr}(\rho)$, with $C=5(q_H+2)2^{-128}$.
+   Carry the supported-database invariant which bounds the occupied
+   randomizers. The state after that read excludes its address from
+   eligibility for every outcome. Honest structural lookups have zero
+   score charge by the canonical representation and separation.
+4. A direct point call on a live branch contributes at most
+   $\sqrt{12\tau\operatorname{Tr}(\rho)}$ in root units. A direct classical
+   point read is basis preparation, the same call, and an instrument
+   that reads the basis answer. It spends the same direct budget.
+5. The terminal read adds at most
+   $\sqrt{\tau\operatorname{Tr}(\rho)}$ in root units. Use the
+   compressed total-table invariant to eliminate the padded empty symbol
+   after decompression. Carry the deterministic condition for selecting
+   the address from the output request and signature.
+
+**Composition lemma.** For score $\Phi$, trace $t$, and remaining budgets
+$r,s$ for direct calls and signing, respectively, use the continuation
+bound
+
+$$
+  E_{r,s}(\Phi,t)=
+    \bigl(\sqrt{\Phi+sCt}+(r\sqrt{12\tau}+\sqrt\tau)\sqrt t\bigr)^2.
+$$
+
+Induct over the actual program. For a signing transition sum the output
+scores and spend one $s$. For a direct call spend one $r$, using
+$\sqrt{y+z}\le\sqrt{x+z}+a$ when $\sqrt y\le\sqrt x+a$ and the
+quantities are nonnegative. At classical branches,
+$\sum_i E_{r,s}(\Phi_i,t_i)\le
+E_{r,s}(\sum_i\Phi_i,\sum_i t_i)$ by Cauchy–Schwarz.
+Prove the finite-sum form first. Extend to countable outcomes if the
+selected runtime abstraction admits them. Successful threshold stops
+carry their original trace with score one. This induction uses separate
+remaining budgets and does not need a chronology-indexed hybrid or
+a signing leak condition in a fixed-projector theorem.
+
+**Parameter lemma.** For $p\le2^{64}$, condition on the number $T$ of
+independent disclosures at the uniform target's instance. Conditional on
+the instance indicators, each of the 14 coordinates is hit independently
+with probability at most $T/4096$. Thus
+$\Gamma(p)\le2^{-168}\operatorname E[T^{14}]$. Expand the moment in
+falling factorials. Since the instance-hit rate is $2^{-63}$,
+$\operatorname E[(T)_j]=(p)_j 2^{-63j}\le 2^j$.
+The exact Stirling sum is $20{,}732{,}504{,}062<2^{35}$, giving
+$\Gamma(p)\le2^{-133}$. With $\tau=2^{-117}$, the displayed candidate
+bound is below $2^{-12}$ at the requested caps. The independent-tape
+estimate evaluates the same expression at about $2^{-12.735}$.
+The conditional occupancy term alone is about $2^{-13.68}$.
+
+**Acceptance tests.** Check a half-trace mixed input, an adaptive
+threshold stop, a valid repeat after an intervening coherent call, a
+duplicate nonce on a distinct frame, and a fresh forgery address outside
+the direct window that was never queried. Check that a structural
+signing read has zero score effect under the separation hypothesis.
+Reject any composition that substitutes $\Gamma+5\sum W$ for $M_n(d)$
+inside every direct query charge.
+[Union score](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnion.lean) ·
+[Signer bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionSigning.lean) ·
+[Workspace query bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean) ·
+[Terminal read bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionRead.lean)
+
+## Structural and secret-value bounds
+
+Use two comparison runs starting from the same canonical memo game.
+In the first, an off-canonical raw answer avoids its own row's target.
+In the second, structural entries become visible as the signer releases
+their inputs. Keeping these comparisons separate preserves the
+independence each bound needs. Apply a union bound to the corresponding
+events in the real canonical game.
+
+### Off-canonical structural match
+
+**Statement.** Condition on the full graph and its 112 tail bits per
+answer. At each bounded structural raw address $x$ whose payload differs
+from that row's canonical input, let $y_x$ be the specific canonical
+128-bit truncated output. A raw address names at most one row. The
+event is that the actual verifier queries such an $x$ and receives a
+full answer with truncation $y_x$.
+
+For each such $x$, draw a reference raw answer avoiding the target
+truncation. Independently mark the address with probability $2^{-128}$.
+At a marked address draw a full answer in the matching truncation
+class, retaining the uniform tail. This recovers the off-canonical
+uniform distribution exactly. Key generation, structural signing and
+honest digest reads agree across the patch. A reference verifier can
+search its own classical trace for the first marked address, then
+compare with real verification until that first hit. For a fixed
+reference trace, at most $v=3{,}929$ addresses can be tried, including
+adaptive verification. The target bound is
+
+$$
+  \epsilon_{\mathrm{tcr}} \le
+     (2q_H+\sqrt v)^2\,2^{-128}.
+$$
+
+Apply the direct-only root hybrid with the actual verifier and event as
+a common finishing observation on the fixed challenger data. The
+reference event can be upper bounded via a run of the *avoiding*
+verifier before any hit. A simpler initial lemma may charge $v$ as
+selected queries and give $4(q_H+v)^2 2^{-128}$. Both target coefficients
+require a proof connecting the terminal witness to the real verifier
+trace. Verify an off-canonical input that matches only the first
+128 bits. A 240-bit equality would miss this event.
+
+### Unavailable canonical value
+
+**Statement.** Use the real classical verifier trace to test for a
+canonical raw input carrying a correctly guessed value from a coordinate
+still unavailable under the signing log. If a terminal claim is not
+present on that trace, compute an explicit bounded list of extra probes
+and charge their generation and checks. An unopened FORS leaf secret,
+a WOTS value below the honest digit, and the secret derivation seed at
+a PRF input belong to this event through the structural locator.
+The target is a cost on the scale of
+$(2q_H+\sqrt{v+b})^2 2^{-128}$. Aim for $b=0$. In the transcription,
+the verifier reads every FORS leaf claim and every WOTS claim whose
+digit is below $w-1$. An unavailable WOTS claim is strictly below
+the honest digit and hence below $w-1$. Transport these witness
+reads to the stock verifier. A fallback can use the broader list of
+at most 259 explicit probes. Prove that the list is computed from
+the existing verification trace and charge any additional reads.
+
+Define the reference at each realization of the base raw table, graph
+labels, tails, seeds and memo coins. The reference answers a canonical point from the graph only when its children are
+available at the current signing ledger, using `openAt`. All other
+points use the base table. Newly disclosed values may change this
+comparison oracle. The real table remains fixed. The stored signer
+log and honest digest and structural responses have the same semantics
+given a common history. The digest address separation is needed even
+when an adversary previously queried a structural address in superposition.
+
+The decisive local statement is about one common reference process.
+For a raw locator coordinate $i$, consider the unnormalized substate
+at a reached direct-query rank restricted to histories before the first
+release of $i$. Resampling only $i$ while holding the other draws fixed
+leaves that substate unchanged.
+Use monotone availability, closure of the graph, and signer congruence.
+Use `children_alwaysAvailable_or_singleton` to identify the one-child
+inputs on which the two tables can differ. In the redraw induction,
+take the new digest from the common digest table, decide whether it
+releases $i$, and drop released branches before
+using the assembly congruence. The parked substate keeps its original
+trace. The raw input parser must locate the one protected coordinate
+without inspecting its value. Then averaging the disagreement projector
+over that one coordinate gives density $2^{-128}$ times its locator
+projector. Sum those disjoint locator projectors on the **same**
+reference state. This gives a per-call weight bound independent of the
+number of graph nodes. A family of separately optimized reference
+states would not have that property.
+
+Lift this to a supported hybrid for the adaptive ledger-controlled
+comparison. Its root charge must depend on the rank among the
+changed direct calls. State the support as the inputs at which the
+full graph overlay and the current open overlay can differ. Prove
+that signing calls which update the ledger have zero disagreement
+at a common history. Use a classical first-hit argument for the verifier
+under the final ledger, which has no more releases. This proves the
+reference terminal event before applying the root hybrid.
+
+**Go/no-go tests.** Build an addressed toy graph with two secret
+coordinates, one release and two distinct locator projections.
+A query before release has mass at most the single-value density
+after averaging. A query of the known value after release can have
+weight one and must be outside the pre-release charge. Exercise a
+release between two coherent queries, branching before the first
+query, and a verifier witness with no previous matching query. Check
+the graph closure and locator invariant on FORS paths, WOTS steps and
+PRF nodes. If either invariant needs to be weakened, expose the
+resulting incidence factor and re-evaluate the caps. A generic
+unaddressed collision estimate of order $q_H^3/2^{128}$ is already
+vacuous at $q_H=2^{48}$. Charging the virtual graph traversal or all
+signer's internal calls to the hybrid also loses the intended bound.
+[Blind reference](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareGame.lean) ·
+[Availability and signer congruence](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareBlindFacts.lean) ·
+[Coordinate locator and claims](../../HashSig/SLHDSA/SHAKE128s/Proof/GraphStakes.lean) ·
+[Shape of sensitive inputs](../../HashSig/SLHDSA/SHAKE128s/Proof/SensitiveShape.lean) ·
+[Claimed inputs on the actual verifier path](../../HashSig/SLHDSA/SHAKE128s/Proof/ClaimsQueried.lean)
+
+### Literature boundary
+
+The addressed approach takes the canonical-table statements already
+available for the exact SHAKE profile as its starting point.
+Hülsing–Kudinov and the EasyCrypt development are references for the
+WOTS-TW checksum argument and component reductions. Their interactive
+multi-target games have specific setup, challenge and opening
+interfaces. If a library component is imported from this route, name
+the reduction constructed from the forger, show its interface
+simulation, and prove all overhead. In particular the tight
+multi-target DSPR term should only enter an unconditional theorem
+after a matching proof. SHRINCS describes a compressed-oracle
+alternative for adaptive digest coverage with an additional
+hypothesis. The FORS proposal here instead states the local score
+invariants it needs and leaves their runtime lift explicit.
+[Repaired SPHINCS+ proof](https://eprint.iacr.org/2022/346) ·
+[EasyCrypt development](https://eprint.iacr.org/2024/910) ·
+[T-openPRE and DSPR](https://eprint.iacr.org/2019/492) ·
+[SHRINCS analysis, §7 and Appendix F](https://github.com/SHRINCS/Security-Analysis)
+
+## Work order and review gates
+
+| Slice | Ready when |
+|---|---|
+| Exact runtime transport | Finite-support and basis-read probes pass with shared addresses and five caller counts. The public adversary class and budgets are preserved. |
+| Fixed-table classifier | The explicit-randomizer same-pair case, fresh pair case and actual verifier-read provenance all type-check against the existing game. |
+| Canonical memo representation | Full raw answer law, safe seed, pure assembly, and no added setup queries in the information-theoretic representation are verified. |
+| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The adaptive continuation theorem proves the stated numerical component bound. |
+| Static randomizer hop | Exact full-answer slice coupling and accepting-prefix comparison pass the trace-loss and uneven scheduling probes. The direct-only root bound uses the stated budgets. |
+| Off-canonical probability | Raw row masks and the verifier first-hit lemma yield a nonvacuous addressed term at the caps. |
+| Hidden-coordinate probability | Dynamic open-table comparison passes the toy release test with one common reference. Its verifier witnesses and incidence constants are tied to the actual classifier. |
+| Main theorem | Each term has a checked source and a budget. Substitute at the target caps and independently re-evaluate the composition. |
+
+The runtime, explicit-randomizer classifier and comparison prototypes
+can proceed in parallel. Prioritize the dynamic-open toy lemma and
+off-canonical row coupling before implementing the full classifier
+plumbing. These determine whether the structural search route works
+at the target budgets. A standalone FORS runtime can develop while
+the common canonical-table adapter is being proved.
+
+Put general matrix, trace and tensor facts in QuantumFoundations only
+when the statement belongs at that layer. Keep program semantics
+and reusable oracle hybrids in VCVio. Keep the typed witness,
+framing, encodings, parameter counts and concrete theorem in HashSig.
+A helper belongs at a shared boundary when it has a clear statement
+without the scheme's data. Preserve local names and direct proofs
+when a generic interface would increase the amount a reader has
+to unfold. Use ordinary public sections and selective exposure.
+
+Before committing a production slice, review its public theorem types
+and work counts independently, exercise the corresponding adversarial
+example, and check the standard axiom set on its headline declarations.
+Build the needed library and tests and run exposure, generated-import
+and import-isolation checks. The scope records model and validation
+obligations separately. A checked arithmetic bound on a candidate
+formula becomes a cryptographic bound when the theorem supplying
+that formula is proved.
+[Contribution guide](../../CONTRIBUTING.md) ·
+[Proof workflows](../agents/proof-workflows.md)
+
+## Checked design probes
+
+The [Lean probes](slh-dsa-qrom-proof-probes.lean.txt) check the two scalar
+inequalities for the continuation proof, the Bernoulli factorial moment
+and its exact Stirling sum, and the raw byte-prefix implication with
+its $2^{-71}$ bound for a uniform seed. The moment proof is over a
+recursively averaged Bernoulli count. Connecting that count and the
+conditional leaf events to the implementation's $\Gamma$ remains a
+probability-model lemma.
+
+The probes also check the conditional numerical envelope. If the stated
+coverage and structural estimates hold, the following conservative
+values suffice at the benchmark.
+
+| Term | Conservative value used in the checked arithmetic |
+|---|---:|
+| Coverage for $\tau=2^{-117}$ and $\Gamma\le2^{-133}$ | $225/2^{20}$ |
+| Each of the two structural terms, for $v+b\le 4{,}188$ | $2^{-29}$ |
+| Seed separation | $2^{-71}$ |
+| Alias probability | $2^{-63}$ |
+| Randomizer comparison, in root units | $2^{-15}$ |
+
+The composed expression is below $2^{-12}$. These are checks of the
+budget arithmetic with explicit component premises. The signature
+bound requires the runtime and probability lemmas above.
+
+Run the probes from the repository root.
+
+```sh
+(
+  set -eu
+  probe="$(mktemp --suffix=.lean)"
+  trap 'rm -f "$probe"' EXIT
+  cp docs/design/slh-dsa-qrom-proof-probes.lean.txt "$probe"
+  lake env lean "$probe"
+)
+```
