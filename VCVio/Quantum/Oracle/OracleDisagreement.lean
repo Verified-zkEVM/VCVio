@@ -14,13 +14,15 @@ import VCVio.Quantum.Foundations.Hybrid
 # Disagreement weight of one additive oracle query
 
 The squared Kraus difference of two oracle gates is controlled by the diagonal query
-weight on addresses where their tables can disagree.
+weight on addresses where their tables can disagree. For a uniformly sampled key,
+address incidence bounds the average over key-dependent query states dominated by a
+common incoming state.
 -/
 
 public section
 
 open Matrix
-open scoped ComplexOrder Kronecker
+open scoped ComplexOrder Kronecker ENNReal
 
 namespace Quantum
 
@@ -66,6 +68,55 @@ theorem re_trace_oracle_disagreement_le (f g : X → Y) (S : Set X)
   change (MatrixMap.conj (U - V) ρ).trace.re ≤ 4 * (MatrixMap.conj P ρ).trace.re
   exact MatrixMap.re_trace_conj_sub_le_of_support U V P (isometry f) (isometry g)
     support hρ
+
+open Classical in
+/-- The mean squared difference is at most four times the common query trace divided
+by the key-space cardinality. Each address is in at most one support, and each
+key's incoming state is dominated by the common state in positive semidefinite order. -/
+theorem uniform_oracle_disagreement_le {K : Type*} [Fintype K]
+    (f g : K → X → Y) (S : K → Set X)
+    (agree : ∀ k x, x ∉ S k → f k x = g k x)
+    (unique : ∀ x k l, x ∈ S k → x ∈ S l → k = l)
+    (ρ : K → Matrix ((X × Y) × D) ((X × Y) × D) ℂ)
+    (common : Matrix ((X × Y) × D) ((X × Y) × D) ℂ) (common_pos : common.PosSemidef)
+    (positive : ∀ k, (ρ k).PosSemidef) (dominated : ∀ k, (common - ρ k).PosSemidef) :
+    (∑' k, (Fintype.card K : ℝ≥0∞)⁻¹ * ENNReal.ofReal
+      (MatrixMap.conj ((oracleUnitary (f k) - oracleUnitary (g k)) ⊗ₖ
+        (1 : Matrix D D ℂ)) (ρ k)).trace.re) ≤
+      4 / Fintype.card K * ENNReal.ofReal common.trace.re := by
+  classical
+  have diagonal_le (k : K) (b : (X × Y) × D) : (ρ k b b).re ≤ (common b b).re := by
+    have h := (Complex.nonneg_iff.mp ((dominated k).diag_nonneg (i := b))).1
+    simpa only [Matrix.sub_apply, Complex.sub_re, sub_nonneg] using h
+  have sum_le :
+      (∑ k, (MatrixMap.conj ((oracleUnitary (f k) - oracleUnitary (g k)) ⊗ₖ
+        (1 : Matrix D D ℂ)) (ρ k)).trace.re) ≤ 4 * common.trace.re := by
+    calc
+      _ ≤ ∑ k, 4 * ∑ b : (X × Y) × D, if b.1.1 ∈ S k then (common b b).re else 0 := by
+        refine Finset.sum_le_sum fun k _ =>
+          (re_trace_oracle_disagreement_le _ _ _ (agree k) (positive k)).trans ?_
+        gcongr with b
+        split
+        · exact diagonal_le k b
+        · rfl
+      _ = 4 * ∑ b : (X × Y) × D, ∑ k, if b.1.1 ∈ S k then (common b b).re else 0 := by
+        rw [← Finset.mul_sum, Finset.sum_comm]
+      _ ≤ 4 * common.trace.re := by
+        rw [Matrix.trace, Complex.re_sum]
+        gcongr with b
+        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+        exact (mul_le_mul_of_nonneg_right
+          (show ((Finset.univ.filter fun k => b.1.1 ∈ S k).card : ℝ) ≤ 1 by
+            exact_mod_cast Finset.card_le_one.mpr (fun k hk l hl =>
+              unique b.1.1 k l (Finset.mem_filter.mp hk).2 (Finset.mem_filter.mp hl).2))
+          ((Complex.nonneg_iff.mp (common_pos.diag_nonneg (i := b))).1)).trans_eq (one_mul _)
+  rw [ENNReal.tsum_mul_left, tsum_fintype, ← ENNReal.ofReal_sum_of_nonneg]
+  · have bound := ENNReal.ofReal_le_ofReal sum_le
+    rw [ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 4), ENNReal.ofReal_ofNat] at bound
+    rw [div_eq_mul_inv, mul_comm 4, mul_assoc]
+    exact mul_le_mul le_rfl bound bot_le bot_le
+  · intro k _
+    exact ((positive k).mul_mul_conjTranspose_same _).trace_re_nonneg
 
 open Classical in
 /-- Taking the port marginal preserves every diagonal sum selected by a predicate
