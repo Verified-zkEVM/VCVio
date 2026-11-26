@@ -291,4 +291,16 @@ theorem advantage_le_coveredIndependentMemoWireWinMass (q s : ℕ)
   advantage_le_meanIndependentMemoWireWinMass a _ (Finset.subset_union_left.trans
     Finset.subset_union_left) (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
 
+/-- At the domain covering the reference signer, the stock comparison retains
+public separation in the independent-memo winning mass. -/
+theorem advantage_le_coveredPrefixSeparatedIndependentMemoWireWinMass (q s : ℕ)
+    (cap : ∀ pk, (a.main pk).Within q s) :
+    advantage a ≤
+      ((meanPrefixSeparatedIndependentMemoWireWinMass a (signingFrameDomain a) +
+        ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64 +
+        wireHiddenRootCharge q) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
+  advantage_le_meanPrefixSeparatedIndependentMemoWireWinMass a _ (Finset.subset_union_left.trans
+    Finset.subset_union_left) (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
+
 end SLHDSA.SHAKE128s.CanonicalOverlay

@@ -250,9 +250,30 @@ theorem rpow_inv_two_meanPatchedMemoWireWinMass_le
     (meanPatchedMemoWireWinMass a D) ^ (2⁻¹ : ℝ) ≤
       (meanIndependentMemoWireWinMass a D + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
         2 * (q : ℝ≥0∞) / 2 ^ 64 :=
-  rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise a D _ _
+  rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise a D (openWireWinMass a) _ _
     (fun seed labels tape table => rpow_inv_two_keyAverage_patchedMemo_le
       a D seed labels tape table q s cap)
+
+/-- The memo comparison retains the restriction to publicly separated keys as joint
+winning mass in the independent game. A setup failing public separation contributes
+zero on the patched side, since it fails `Setup.Good` for every slice key. -/
+theorem rpow_inv_two_meanPatchedMemoWireWinMass_le_prefixSeparated
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) (q s : ℕ)
+    (cap : ∀ pk, (a.main pk).Within q s) :
+    (meanPatchedMemoWireWinMass a D) ^ (2⁻¹ : ℝ) ≤
+      (meanPrefixSeparatedIndependentMemoWireWinMass a D + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^
+        (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64 := by
+  classical
+  unfold meanPrefixSeparatedIndependentMemoWireWinMass
+  refine rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise a D _ _ _ ?_
+  intro seed labels tape table base patched memo
+  by_cases separated : ¬ HashSeparation.Possible (seed, (⟨seed, seed, labels⟩ : Setup).pk.root)
+  · simpa only [ite_eq_left separated] using
+      rpow_inv_two_keyAverage_patchedMemo_le a D seed labels tape table q s cap
+  · have excluded (key : Digest) : ¬ (⟨key, seed, labels⟩ : Setup).Good :=
+      fun good => separated good.2
+    simp only [excluded, ite_false, mul_zero, tsum_zero, ENNReal.zero_rpow_of_pos
+      (by norm_num : (0 : ℝ) < 2⁻¹), zero_le]
 
 /-- The stock wire advantage is bounded by the open game with an independent finite
 suffix tape, the alias allowance, the two root hybrid charges, and the excluded setup
@@ -269,5 +290,21 @@ theorem advantage_le_meanIndependentMemoWireWinMass
     (add_le_add ?_ le_rfl)
   exact pow_le_pow_left' (add_le_add (rpow_inv_two_meanPatchedMemoWireWinMass_le a D q s cap)
     le_rfl) 2
+
+/-- The stock wire advantage reduces to joint winning mass on publicly separated
+keys in the independent-memo open game. The stock setup charge already accounts
+for the excluded public keys. -/
+theorem advantage_le_meanPrefixSeparatedIndependentMemoWireWinMass
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
+    (hc : canonicalDomain ⊆ D) (ha : analysisDomain FIPS205.scheme a ⊆ D)
+    (q s : ℕ) (cap : ∀ pk, (a.main pk).Within q s) :
+    advantage a ≤
+      ((meanPrefixSeparatedIndependentMemoWireWinMass a D + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^
+          (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64 + wireHiddenRootCharge q) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
+  refine (advantage_le_meanPatchedMemoWireWinMass a D hc ha q s cap).trans
+    (add_le_add ?_ le_rfl)
+  exact pow_le_pow_left' (add_le_add
+    (rpow_inv_two_meanPatchedMemoWireWinMass_le_prefixSeparated a D q s cap) le_rfl) 2
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

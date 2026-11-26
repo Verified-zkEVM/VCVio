@@ -206,14 +206,33 @@ private theorem meanPatchedMemoWireWinMass_eq_lintegral_key_last
     observe, applyMemoPatch, show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
     Nat.cast_pow, Nat.cast_ofNat]
 
+/-- Average a nonnegative payoff over the canonical setup, base table and memo.
+The public seed, labels, raw table and suffix tape are independent uniform draws.
+The memo truncates the tape answers. The sampler sets the PRF field to the public
+seed. The independent-memo signer reads its randomizers from the tape. -/
+noncomputable def meanIndependentMemoMass (D : Finset Bytes)
+    (mass : Setup → (Bytes → HashOutput) → (Bytes → Digest) → ℝ≥0∞) : ℝ≥0∞ :=
+  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
+  ∫⁻ data, mass ⟨data.1, data.1, data.2.2.2⟩
+    (extendHashTable (closeRandomizerDomain D) data.2.2.1)
+    (Hashing.truncate ∘ extendHashTable (suffixDomain D) data.2.1) ∂𝒟[commonMemoDraw D]
+
 /-- Average the open-game outcome with a uniform finite suffix tape independent of the
 raw base table. The memo truncates each raw tape answer. -/
 noncomputable def meanIndependentMemoWireWinMass
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) : ℝ≥0∞ :=
-  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
-  ∫⁻ data, openWireWinMass a ⟨data.1, data.1, data.2.2.2⟩
-    (extendHashTable (closeRandomizerDomain D) data.2.2.1)
-    (Hashing.truncate ∘ extendHashTable (suffixDomain D) data.2.1) ∂𝒟[commonMemoDraw D]
+  meanIndependentMemoMass D (openWireWinMass a)
+
+open Classical in
+/-- Joint open-game winning mass on publicly separated keys, with a uniform finite
+suffix tape independent of the raw base table. The setup's PRF field remains a
+placeholder since the signer uses the memo to draw randomizers. -/
+noncomputable def meanPrefixSeparatedIndependentMemoWireWinMass
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) : ℝ≥0∞ :=
+  meanIndependentMemoMass D fun setup base memo =>
+    if ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root) then
+      openWireWinMass a setup base memo
+    else 0
 
 private theorem rpow_inv_two_meanMemoKeyLast_le_add (D : Finset Bytes)
     (p : Digest → Digest → (suffixDomain D → HashOutput) →
@@ -241,6 +260,7 @@ private theorem rpow_inv_two_meanMemoKeyLast_le_add (D : Finset Bytes)
 open Classical in
 private theorem rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
+    (baseline : Setup → (Bytes → HashOutput) → (Bytes → Digest) → ℝ≥0∞)
     (aliasCharge charge : ℝ≥0∞)
     (h : ∀ (seed : Digest) (labels : Cells × Padding) (tape : suffixDomain D → HashOutput)
       (table : closeRandomizerDomain D → HashOutput),
@@ -252,10 +272,10 @@ private theorem rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise
         if (⟨key, seed, labels⟩ : Setup).Good then
           openWireWinMass a (⟨key, seed, labels⟩ : Setup) (patched key) memo
         else 0) ^ (2⁻¹ : ℝ) ≤
-          (openWireWinMass a ⟨seed, seed, labels⟩ base memo + aliasCharge) ^ (2⁻¹ : ℝ) + charge) :
+          (baseline ⟨seed, seed, labels⟩ base memo + aliasCharge) ^ (2⁻¹ : ℝ) + charge) :
     (meanPatchedMemoWireWinMass a D) ^ (2⁻¹ : ℝ) ≤
-      (meanIndependentMemoWireWinMass a D + aliasCharge) ^ (2⁻¹ : ℝ) + charge := by
-  rw [meanPatchedMemoWireWinMass_eq_lintegral_key_last, meanIndependentMemoWireWinMass]
+      (meanIndependentMemoMass D baseline + aliasCharge) ^ (2⁻¹ : ℝ) + charge := by
+  rw [meanPatchedMemoWireWinMass_eq_lintegral_key_last, meanIndependentMemoMass]
   exact rpow_inv_two_meanMemoKeyLast_le_add D _ _ aliasCharge charge
     (fun seed tape table labels => h seed labels tape table)
 
