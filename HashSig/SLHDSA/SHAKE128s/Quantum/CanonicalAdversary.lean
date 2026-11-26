@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
+public import VCVio.Quantum.Comp.ChargeWeight
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Game
 import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 import HashSig.SLHDSA.SHAKE128s.Bridge.Encodings
@@ -23,6 +24,57 @@ public section
 
 open Quantum OracleComp OracleSpec
 open scoped BigOperators
+
+namespace Quantum
+
+universe u v u₁ v₁ w w₁
+
+section
+
+variable {L : LocalSig.{u, v}} {spec : QuantumOracleSpec.{u₁, v₁}} {A B C : QReg}
+  {α : Type w} {β : Type w₁} {c : spec.Port → ℕ}
+
+/-- Port charges add when fixed-register programs are sequenced. -/
+private theorem QuantumComp₂.isQueryChargeBound_bind {x : QuantumComp₂ L spec A B α}
+    {k : α → QuantumComp₂ L spec B C β} {n m : ℕ}
+    (hx : x.IsQueryChargeBound c n) (hk : ∀ a, (k a).IsQueryChargeBound c m) :
+    (x.bind k).IsQueryChargeBound c (n + m) :=
+  QuantumComp.IsQueryChargeBound.bind hx fun _ ⟨h, a⟩ ↦ by
+    subst h
+    exact hk a
+
+/-- A single call spends its port charge. -/
+private theorem QuantumComp₂.isQueryChargeBound_query (p : spec.Port) (E : QReg)
+    (e : A ≃ spec.In p × E) :
+    (QuantumComp₂.query (L := L) p E e).IsQueryChargeBound c (c p) := by
+  unfold QuantumComp₂.query QuantumComp.query
+  rw [QuantumComp.isQueryChargeBound_queryBind_iff]
+  exact ⟨le_rfl, fun _ => QuantumComp.isQueryChargeBound_pure ..⟩
+
+/-- A local instrument spends no port charge. -/
+private theorem QComp.isQueryChargeBound_act (op : SubInstrument A B α) (n : ℕ) :
+    (QComp.act op : QComp spec A B α).IsQueryChargeBound c n := by
+  change (QuantumComp.primBind (L := LocalSig.instruments.{w}) (spec := spec)
+    (X := QuantumComp₂.Leaf B α) ⟨α, fun _ => B, op⟩
+    (fun a => QuantumComp.pure ⟨rfl, a⟩)).IsQueryChargeBound c n
+  rw [QuantumComp.isQueryChargeBound_primBind_iff]
+  exact fun _ => QuantumComp.isQueryChargeBound_pure ..
+
+/-- A basis read spends the charge of its single call. -/
+private theorem QComp.isQueryChargeBound_callBasis (p : spec.Port) (B : QReg) (a : spec.In p)
+    (read : spec.Out p → spec.Result p → α) :
+    (QComp.callBasis p B a read).IsQueryChargeBound c (c p) := by
+  unfold QComp.callBasis
+  have h := QuantumComp₂.isQueryChargeBound_bind
+    (QComp.isQueryChargeBound_act (c := c) (QComp.callBasisPrep.{u₁, v₁, w} p B a) 0) fun _ =>
+      QuantumComp₂.isQueryChargeBound_bind
+        (QuantumComp₂.isQueryChargeBound_query (L := LocalSig.instruments.{w}) (c := c)
+          (A := QReg.of (spec.In p × B)) p B (Equiv.refl _)) fun r =>
+          QComp.isQueryChargeBound_act (c := c) (QComp.callBasisMeasure p B read r) 0
+  simpa only [zero_add, add_zero] using h
+
+end
+end Quantum
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
@@ -233,5 +285,72 @@ theorem wireReferenceCharge_lt_at_benchmark
   calc
     _ ≤ (2 * ((2 ^ 48 : ℕ) : ℝ) + 63) ^ 2 / 2 ^ 128 := by gcongr
     _ < _ := by norm_num
+
+/-- A port charge of one for signing requests, and zero for direct reads. -/
+abbrev signingCharge : (referenceSpec (QuantumGame.Address B)).Port → ℕ :=
+  Sum.elim (fun _ => 0) (fun _ => 1)
+
+private theorem block_signingBound {α : Type}
+    (p : OracleComp (Game.World FIPS205.Answer + Game.SigningSpec) α) (fits : Fits B p)
+    (E : QReg) (log : Game.SigningLog) {s : ℕ}
+    (cap : IsQueryBoundP p
+      (SignatureAlg.IsSignQuery (hs := Bytes →ₒ FIPS205.Answer) (M := Message)
+        (S := Option Bytes)) s) :
+    (block E p fits log).IsQueryChargeBound signingCharge s := by
+  classical
+  induction p using OracleComp.inductionOn generalizing s log with
+  | pure a => exact QuantumComp.isQueryChargeBound_pure ..
+  | query_bind t k ih =>
+    rw [isQueryBoundP_query_bind_iff] at cap
+    rcases t with (n | raw) | msg
+    · rw [block, OracleComp.construct_query_bind]
+      exact (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+        (QComp.isQueryChargeBound_act (c := signingCharge) _ 0)
+        (fun y => ih y _ _ (s := s) (by simpa [SignatureAlg.IsSignQuery] using cap.2 y))).mono
+          (by omega)
+    · rw [block, OracleComp.construct_query_bind]
+      refine (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+        (QComp.isQueryChargeBound_callBasis (spec := referenceSpec (QuantumGame.Address B))
+          (.inl ()) _ _ _)
+        (fun y => ih y _ _ (s := s) (by simpa [SignatureAlg.IsSignQuery] using cap.2 y))).mono ?_
+      change 0 + s ≤ s
+      omega
+    · rw [block, OracleComp.construct_query_bind]
+      have hpos : 0 < s := by simpa [SignatureAlg.IsSignQuery] using cap.1
+      refine (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+        (QComp.isQueryChargeBound_callBasis (spec := referenceSpec (QuantumGame.Address B))
+          (.inr msg) _ _ _)
+        (fun y => ih y _ _ (s := s - 1)
+          (by simpa [SignatureAlg.IsSignQuery] using cap.2 y))).mono ?_
+      change 1 + (s - 1) ≤ s
+      omega
+
+/-- The signing cap bounds the combined ranks of every signing port. -/
+theorem wireProgram_signingBound (p : Program B E) (log : Game.SigningLog) {q s : ℕ}
+    (hp : p.Within q s) : (wireProgram p log).IsQueryChargeBound signingCharge s := by
+  induction p generalizing q s log with
+  | finish g => exact QuantumComp.isQueryChargeBound_pure ..
+  | block calls fits k ih =>
+    obtain ⟨_, _, n, hn, _, hs, hk⟩ := hp
+    rw [wireProgram]
+    exact (QuantumComp₂.isQueryChargeBound_bind (block_signingBound calls fits E log hs)
+      (fun z => ih z.1 z.2 (hk z.1))).mono (by omega)
+  | hash k ih =>
+    obtain ⟨_, hk⟩ := hp
+    rw [wireProgram]
+    refine (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+      (QuantumComp₂.isQueryChargeBound_query (spec := referenceSpec (QuantumGame.Address B))
+        (L := LocalSig.instruments.{0}) (A := QReg.of (Workspace B E))
+        (.inl ()) E (exposeWire B E))
+      (fun _ => by
+        simpa only [zero_add] using (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+          (QComp.isQueryChargeBound_act _ 0) fun _ => ih log hk))).mono ?_
+    change 0 + s ≤ s
+    omega
+  | act op k ih =>
+    rw [wireProgram]
+    exact (QuantumComp₂.isQueryChargeBound_bind (c := signingCharge)
+      (QComp.isQueryChargeBound_act (c := signingCharge) _ 0)
+      fun b => ih b log (hp b)).mono (by omega)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

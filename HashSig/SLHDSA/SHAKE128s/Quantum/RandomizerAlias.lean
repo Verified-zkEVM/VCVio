@@ -8,6 +8,8 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
+public import VCVio.Quantum.Comp.StopBeforeQuery
+import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
@@ -52,7 +54,8 @@ private theorem probes_wots_tweakable (cache : QueryCache HashSpec) (seed messag
   · exact probes_tweakable_self _ _ _ _ _ ⟨_, _, rfl⟩
 
 private theorem probes_path_tweakable {ι : Type} (cache : QueryCache HashSpec) (seed : Digest)
-    (address : ι → Address) (payload : Digest → ι → Bytes) (items : List ι) (initial : Digest) :
+    (address : ι → Address) (payload : Digest → ι → Bytes) (items : List ι)
+    (initial : Digest) :
     Probes cache
       (items.foldlM (fun value item => Hashing.tweakable seed (address item) (payload value item))
         initial) (TweakableAt seed) :=
@@ -196,7 +199,8 @@ theorem mem_wireAcceptanceEvent_iff_of_no_prf_alias {Z : QReg → Type}
     (agree : ∀ input,
       (¬ ∃ suffix, input = Hashing.randomizerInput setup.prf setup.publicSeed suffix) →
       left input = right input) :
-    terminal ∈ wireAcceptanceEvent forge setup fresh (fun served => reference setup served left) ↔
+    terminal ∈ wireAcceptanceEvent forge setup fresh
+      (fun served => reference setup served left) ↔
       terminal ∈ wireAcceptanceEvent forge setup fresh
         (fun served => reference setup served right) := by
   have h := HiddenVerifier.wire_verify_eq_of_no_prf_alias
@@ -208,5 +212,52 @@ theorem mem_wireAcceptanceEvent_iff_of_no_prf_alias {Z : QReg → Type}
       change reference setup terminal.1 left input = reference setup terminal.1 right input
       exact reference_eq_of_base_eq setup terminal.1 left right input (agree input out))
   simp only [wireAcceptanceEvent, Set.mem_ofPred_eq, h]
+
+variable {X : Type} [Fintype X] [DecidableEq X]
+
+/-- Stop before a valid signing request whose memoized randomizer equals the slice key. -/
+def signingAlias (memo : Bytes → Digest) (key : Digest) (i : (referenceSpec X).Port) : Bool :=
+  match i with
+  | .inl _ => false
+  | .inr request => decide (request.frame.map memo = some key)
+
+/-- With both direct ports reading the patched table, the stopped reference instrument is
+unchanged when signing reads the baseline table. The first potentially different signing
+call returns the incoming state before either signing step executes. -/
+theorem referenceTerminal_stopBeforeSigningAlias_eq
+    {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
+    (address : X → Bytes) (base patch : Bytes → HashOutput) (memo : Bytes → Digest)
+    (setup : Setup) (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
+    (agree : ∀ input,
+      (¬ ∃ suffix, input = Hashing.randomizerInput setup.prf setup.publicSeed suffix) →
+      patch input = base input) :
+    let keepHistory := fun {U : QReg} (o : L.Op U) (_ : L.Outcome o) (h : List HashOutput) => h
+    let cut := x.stopBeforeQuery keepHistory (referenceLedger X)
+      (fun i _ => signingAlias memo setup.prf i) served
+    referenceTerminal address patch memo I setup cut served =
+      QuantumComp.runWithHistory (QReg.of Unit) keepHistory (referenceLedger X)
+        (fun o _ => (I o).frame Unit)
+        (fun i E e h =>
+          (tableRuntime address (reference setup h patch)
+            (signingResult memo setup (reference setup h base))).queryStep i E e) cut served := by
+  dsimp only
+  rw [referenceTerminal]
+  apply QuantumComp.runWithHistory_stopBeforeQuery_eq_of_agree
+  intro A i E e h hn
+  cases i with
+  | inl _ => rfl
+  | inr request =>
+    have hsafe (frame : Bytes) (hf : request.frame = some frame) : memo frame ≠ setup.prf := by
+      simpa [signingAlias, hf] using hn
+    have hsign := referenceSigningResult_eq_of_no_prf_alias setup h patch base memo request
+      agree hsafe
+    have hstep : (referenceRuntime address patch memo setup h).step (.inr request) =
+        (tableRuntime address (reference setup h patch)
+          (signingResult memo setup (reference setup h base))).step (.inr request) := by
+      change SubInstrument.pure (signingResult memo setup (reference setup h patch) request) =
+        SubInstrument.pure (signingResult memo setup (reference setup h base) request)
+      rw [hsign]
+    unfold QuantumRuntime.queryStep
+    rw [hstep]
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

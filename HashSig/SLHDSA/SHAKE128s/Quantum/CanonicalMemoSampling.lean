@@ -5,7 +5,6 @@ Authors: Alexander Hicks
 -/
 
 module
-
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerDomain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
@@ -127,5 +126,137 @@ theorem advantage_le_meanPatchedMemoWireWinMass
   exact advantage_le_meanOpenWireWinMass a (closeRandomizerDomain D)
     (hc.trans (subset_closeRandomizerDomain D)) (ha.trans (subset_closeRandomizerDomain D))
     q s cap
+
+/-! ## Averaging the slice key last -/
+
+private noncomputable def commonMemoDraw (D : Finset Bytes) :
+    ProbComp (Digest × MemoDraw D) := do
+  let seed ← $ᵗ Digest
+  let tape ← $ᵗ (suffixDomain D → HashOutput)
+  let table ← $ᵗ (closeRandomizerDomain D → HashOutput)
+  let labels ← $ᵗ (Cells × Padding)
+  pure (seed, tape, table, labels)
+
+private noncomputable def applyMemoPatch (D : Finset Bytes) (key : Digest)
+    (data : Digest × MemoDraw D) : (Digest × Digest) × MemoDraw D :=
+  ((key, data.1), data.2.1,
+    replaceTableSlice (suffixEmbedding D key data.1) data.2.1 data.2.2.1, data.2.2.2)
+
+private theorem patchedMemoDraw_key_last (D : Finset Bytes) :
+    (do
+      let seeds ← $ᵗ (Digest × Digest)
+      let data ← patchedMemoDraw D seeds.1 seeds.2
+      pure (seeds, data)) =ᵈ (do
+      let data ← commonMemoDraw D
+      let key ← $ᵗ Digest
+      pure (applyMemoPatch D key data)) := by
+  refine EvalDistEq.trans ?_
+    (EvalDistEq.bind_bind_swap ($ᵗ Digest : ProbComp Digest) (commonMemoDraw D)
+      (fun key data => pure (applyMemoPatch D key data)))
+  simp only [SampleableType.uniformSample_prod_eq_bind Digest Digest, patchedMemoDraw,
+    commonMemoDraw, applyMemoPatch, bind_assoc, pure_bind]
+  exact EvalDistEq.refl _
+
+open Classical in
+private noncomputable def meanMemoKeyLast (D : Finset Bytes)
+    (mass : Digest → Digest → (suffixDomain D → HashOutput) →
+      (closeRandomizerDomain D → HashOutput) → (Cells × Padding) → ℝ≥0∞) : ℝ≥0∞ :=
+  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
+  ∫⁻ data, (∑' key : Digest, (2 ^ 128 : ℝ≥0∞)⁻¹ *
+    mass key data.1 data.2.1 data.2.2.1 data.2.2.2) ∂𝒟[commonMemoDraw D]
+
+open Classical in
+private theorem meanPatchedMemoWireWinMass_eq_lintegral_key_last
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) :
+    meanPatchedMemoWireWinMass a D =
+      meanMemoKeyLast D fun key seed tape table labels =>
+        let setup : Setup := ⟨key, seed, labels⟩
+        if setup.Good then openWireWinMass a setup
+          (extendHashTable (closeRandomizerDomain D)
+            (replaceTableSlice (suffixEmbedding D key seed) tape table))
+          (Hashing.truncate ∘ extendHashTable (suffixDomain D) tape)
+        else 0 := by
+  classical
+  let : MeasurableSpace (Digest × Digest) := ⊤
+  let : MeasurableSpace (MemoDraw D) := ⊤
+  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
+  let : MeasurableSpace ((Digest × Digest) × MemoDraw D) := ⊤
+  let : MeasurableSpace Digest := ⊤
+  let observe (z : (Digest × Digest) × MemoDraw D) : ℝ≥0∞ :=
+    let setup : Setup := ⟨z.1.1, z.1.2, z.2.2.2⟩
+    if setup.Good then openWireWinMass a setup
+      (extendHashTable (closeRandomizerDomain D) z.2.2.1)
+      (Hashing.truncate ∘ extendHashTable (suffixDomain D) z.2.1)
+    else 0
+  have left :
+      meanPatchedMemoWireWinMass a D = ∫⁻ z, observe z ∂𝒟[do
+        let seeds ← $ᵗ (Digest × Digest)
+        let data ← patchedMemoDraw D seeds.1 seeds.2
+        pure (seeds, data)] := by
+    unfold meanPatchedMemoWireWinMass
+    rw [lintegral_evalDist_bind_of_discrete _ _ .of_discrete]
+    refine lintegral_congr fun seeds => ?_
+    rw [lintegral_evalDist_bind_of_discrete _ _ .of_discrete]
+    simp [observe]
+  rw [left, (patchedMemoDraw_key_last D).evalDist_eq, meanMemoKeyLast,
+    lintegral_evalDist_bind_of_discrete _ _ .of_discrete]
+  refine lintegral_congr fun data => ?_
+  rw [lintegral_evalDist_eq_tsum, tsum_prEvent_bind_mul]
+  simp only [tsum_prEvent_pure_mul, SampleableType.prEvent_uniformSample_eq_singleton,
+    observe, applyMemoPatch, show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
+    Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Average the open-game outcome with a uniform finite suffix tape independent of the
+raw base table. The memo truncates each raw tape answer. -/
+noncomputable def meanIndependentMemoWireWinMass
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) : ℝ≥0∞ :=
+  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
+  ∫⁻ data, openWireWinMass a ⟨data.1, data.1, data.2.2.2⟩
+    (extendHashTable (closeRandomizerDomain D) data.2.2.1)
+    (Hashing.truncate ∘ extendHashTable (suffixDomain D) data.2.1) ∂𝒟[commonMemoDraw D]
+
+private theorem rpow_inv_two_meanMemoKeyLast_le_add (D : Finset Bytes)
+    (p : Digest → Digest → (suffixDomain D → HashOutput) →
+      (closeRandomizerDomain D → HashOutput) → (Cells × Padding) → ℝ≥0∞)
+    (a : Digest → (suffixDomain D → HashOutput) →
+      (closeRandomizerDomain D → HashOutput) → (Cells × Padding) → ℝ≥0∞)
+    (aliasCharge charge : ℝ≥0∞)
+    (h : ∀ seed tape table labels,
+      (∑' key : Digest, (2 ^ 128 : ℝ≥0∞)⁻¹ * p key seed tape table labels) ^ (2⁻¹ : ℝ) ≤
+        (a seed tape table labels + aliasCharge) ^ (2⁻¹ : ℝ) + charge) :
+    let : MeasurableSpace (Digest × MemoDraw D) := ⊤
+    (meanMemoKeyLast D p) ^ (2⁻¹ : ℝ) ≤
+      ((∫⁻ data, a data.1 data.2.1 data.2.2.1 data.2.2.2 ∂𝒟[commonMemoDraw D]) + aliasCharge) ^
+        (2⁻¹ : ℝ) + charge := by
+  intro
+  let value (data : Digest × MemoDraw D) :=
+    ∑' key : Digest, (2 ^ 128 : ℝ≥0∞)⁻¹ * p key data.1 data.2.1 data.2.2.1 data.2.2.2
+  have bound := rpow_inv_two_lintegral_evalDist_le_add (commonMemoDraw D)
+    value (fun data => a data.1 data.2.1 data.2.2.1 data.2.2.2 + aliasCharge) charge
+    (fun data => h data.1 data.2.1 data.2.2.1 data.2.2.2)
+  rw [lintegral_add_right _ measurable_const, lintegral_const, evalDist_apply_univ_eq_one,
+    mul_one] at bound
+  exact bound
+
+open Classical in
+private theorem rpow_inv_two_meanPatchedMemoWireWinMass_le_of_pointwise
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
+    (aliasCharge charge : ℝ≥0∞)
+    (h : ∀ (seed : Digest) (labels : Cells × Padding) (tape : suffixDomain D → HashOutput)
+      (table : closeRandomizerDomain D → HashOutput),
+      let base := extendHashTable (closeRandomizerDomain D) table
+      let patched := fun key => extendHashTable (closeRandomizerDomain D)
+        (replaceTableSlice (suffixEmbedding D key seed) tape table)
+      let memo := Hashing.truncate ∘ extendHashTable (suffixDomain D) tape
+      (∑' key : Digest, (2 ^ 128 : ℝ≥0∞)⁻¹ *
+        if (⟨key, seed, labels⟩ : Setup).Good then
+          openWireWinMass a (⟨key, seed, labels⟩ : Setup) (patched key) memo
+        else 0) ^ (2⁻¹ : ℝ) ≤
+          (openWireWinMass a ⟨seed, seed, labels⟩ base memo + aliasCharge) ^ (2⁻¹ : ℝ) + charge) :
+    (meanPatchedMemoWireWinMass a D) ^ (2⁻¹ : ℝ) ≤
+      (meanIndependentMemoWireWinMass a D + aliasCharge) ^ (2⁻¹ : ℝ) + charge := by
+  rw [meanPatchedMemoWireWinMass_eq_lintegral_key_last, meanIndependentMemoWireWinMass]
+  exact rpow_inv_two_meanMemoKeyLast_le_add D _ _ aliasCharge charge
+    (fun seed tape table labels => h seed labels tape table)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

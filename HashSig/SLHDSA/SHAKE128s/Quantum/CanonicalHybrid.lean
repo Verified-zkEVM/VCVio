@@ -49,54 +49,69 @@ private noncomputable def signingKraus (d r : SigningResult) :
     Matrix (Unit × Unit) (Unit × Unit) ℂ :=
   if r = d then 1 else 0
 
-private noncomputable def overlayKraus (f : Bytes → HashOutput) :
+/-- A single Kraus operator for each result of the direct-query and signing runtime. -/
+noncomputable def tableKraus (f : Bytes → HashOutput) (sign : Message → SigningResult) :
     (i : (referenceSpec X).Port) → (referenceSpec X).Result i →
       Matrix ((referenceSpec X).Out i × Unit) ((referenceSpec X).In i × Unit) ℂ
   | .inl _, _ =>
-    oracleUnitary (fun x => ForsCoverage.bitsEquiv (f (address x))) ⊗ₖ (1 : Matrix Unit Unit ℂ)
-  | .inr request, r =>
-    signingKraus (signingResult memo setup f request) r
+    oracleUnitary (fun x => ForsCoverage.bitsEquiv (f (address x))) ⊗ₖ
+      (1 : Matrix Unit Unit ℂ)
+  | .inr request, r => signingKraus (sign request) r
 
-private theorem pure_signing_branch (f : Bytes → HashOutput) (request : Message)
-    (r : SigningResult) :
-    (SubInstrument.pure (signingResult memo setup f request) :
-        SubInstrument (Unit × Unit) (Unit × Unit) SigningResult).branch r =
-      MatrixMap.conj (overlayKraus address memo setup f (.inr request) r) := by
-  classical
-  let d := signingResult memo setup f request
-  change (SubInstrument.pure d : SubInstrument (Unit × Unit) (Unit × Unit) SigningResult).branch r =
-    MatrixMap.conj (signingKraus d r)
-  unfold signingKraus
-  obtain rfl | h := eq_or_ne r d
-  · rw [ite_eq_left rfl, SubInstrument.branch_pure_self, MatrixMap.conj_one]
-  · rw [ite_eq_right h, SubInstrument.branch_pure_of_ne h, MatrixMap.conj_zero]
+/-- A direct port uses the additive oracle gate and preserves runtime memory. -/
+theorem tableKraus_direct (f : Bytes → HashOutput) (sign : Message → SigningResult) :
+    tableKraus address f sign (.inl ()) () =
+      oracleUnitary (fun x => ForsCoverage.bitsEquiv (f (address x))) ⊗ₖ
+        (1 : Matrix Unit Unit ℂ) := by
+  unfold tableKraus
+  rfl
+
+/-- A signing Kraus operator depends only on the classical signing result. -/
+theorem tableKraus_signing_eq (f g : Bytes → HashOutput) (sign : Message → SigningResult)
+    (request : Message) (r : SigningResult) :
+    tableKraus address f sign (.inr request) r = tableKraus address g sign (.inr request) r := by
+  unfold tableKraus
+  rfl
+
+/-- Each branch of the raw table runtime is conjugation by its table Kraus operator. -/
+theorem tableRuntime_step_eq_kraus (f : Bytes → HashOutput) (sign : Message → SigningResult)
+    (i : (referenceSpec X).Port) (r : (referenceSpec X).Result i) :
+    ((tableRuntime address f sign).step i).branch r =
+      MatrixMap.conj (tableKraus address f sign i r) := by
+  cases i with
+  | inl u =>
+    cases u
+    cases r
+    rw [tableKraus_direct]
+    change ((oracleQuery (fun x => ForsCoverage.bitsEquiv (f (address x)))).frame Unit).branch
+      () = _
+    rw [DSubInstrument.branch_frame_apply, branch_oracleQuery_apply, MatrixMap.amplify_conj]
+    rfl
+  | inr request =>
+    classical
+    change SigningResult at r
+    let d := sign request
+    change
+      (SubInstrument.pure d : SubInstrument (Unit × Unit) (Unit × Unit) SigningResult).branch r =
+        MatrixMap.conj (signingKraus d r)
+    unfold signingKraus
+    obtain rfl | h := eq_or_ne r d
+    · rw [ite_eq_left rfl, SubInstrument.branch_pure_self, MatrixMap.conj_one]
+    · rw [ite_eq_right h, SubInstrument.branch_pure_of_ne h, MatrixMap.conj_zero]
+
+private noncomputable abbrev overlayKraus (f : Bytes → HashOutput) :=
+  tableKraus address f (signingResult memo setup f)
 
 private theorem reference_step_eq_kraus (h : List HashOutput) (i : (referenceSpec X).Port)
     (r : (referenceSpec X).Result i) :
     ((referenceRuntime address base memo setup h).step i).branch r =
-      MatrixMap.conj (overlayKraus address memo setup (reference setup h base) i r) := by
-  cases i with
-  | inl u =>
-    cases u; cases r
-    let f := fun z => ForsCoverage.bitsEquiv (reference setup h base (address z))
-    change ((oracleQuery f).frame Unit).branch () =
-      MatrixMap.conj (oracleUnitary f ⊗ₖ (1 : Matrix Unit Unit ℂ))
-    rw [DSubInstrument.branch_frame_apply, branch_oracleQuery_apply, MatrixMap.amplify_conj]
-  | inr request =>
-    exact pure_signing_branch address memo setup (reference setup h base) request r
+      MatrixMap.conj (overlayKraus address memo setup (reference setup h base) i r) :=
+  tableRuntime_step_eq_kraus address _ _ i r
 
 private theorem full_step_eq_kraus (i : (referenceSpec X).Port) (r : (referenceSpec X).Result i) :
     ((fullRuntime address base memo setup).step i).branch r =
-      MatrixMap.conj (overlayKraus address memo setup (full setup base) i r) := by
-  cases i with
-  | inl u =>
-    cases u; cases r
-    let f := fun z => ForsCoverage.bitsEquiv (full setup base (address z))
-    change ((oracleQuery f).frame Unit).branch () =
-      MatrixMap.conj (oracleUnitary f ⊗ₖ (1 : Matrix Unit Unit ℂ))
-    rw [DSubInstrument.branch_frame_apply, branch_oracleQuery_apply, MatrixMap.amplify_conj]
-  | inr request =>
-    exact pure_signing_branch address memo setup (full setup base) request r
+      MatrixMap.conj (overlayKraus address memo setup (full setup base) i r) :=
+  tableRuntime_step_eq_kraus address _ _ i r
 
 private theorem overlayKraus_eq_of_sign (good : setup.Good) (h : List HashOutput)
     (i : (referenceSpec X).Port) (r : (referenceSpec X).Result i)
