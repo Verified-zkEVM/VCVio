@@ -10,9 +10,11 @@ The exact wire game, classical embedding, fixed-table same-randomizer
 witness, and local FORS estimates are proved. The stock advantage
 reduces to a canonical open game with a base-table memo. This reduction
 includes the direct-query and verifier charges for hidden values and
-the excluded-setup probability. The adaptive comparison with an
-independent memo, whole-run FORS coverage, and structural forgery
-probability remain open.
+the excluded-setup probability. The open game has an exact suffix-tape
+sampler. At a fixed memo, signing and verification agree with the
+baseline table outside the seed and nonce aliases. The adaptive comparison with an independent
+memo, whole-run FORS coverage, and structural forgery probability remain
+open.
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
 ## Headline theorem and paper proof
@@ -28,9 +30,11 @@ of $B$ and of the finite analysis domain used in the proof.
 
 The remaining assembly bounds the open-game mass in the
 [stock-to-open inequality](#unavailable-canonical-value). Each term
-needs a named game comparison or event bound. The numerical check at
-$p=2^{64}$ and $q_H=2^{48}$ must report the terms and their composition.
-The work units are oracle queries. The classical ROM bound retains its
+needs a named game comparison or event bound. The benchmark uses signing cap
+$p=2^{64}$ and direct-query cap $q_H=2^{48}$. The squared hidden-value
+charge is already about $2^{-30}$ there and reaches one near
+$q_H=2^{63}$. The final estimate must account for the cross terms from
+composing the root bounds. The work units are oracle queries. The classical ROM bound retains its
 own work definition.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) ·
 [Exact ROM theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean)
@@ -156,8 +160,14 @@ randomizer seed $k=\mathrm{SK.prf}$, and independent full raw values $T_m$
 indexed by suffix. For public seed $s$, replace the values at all
 $k\Vert s\Vert m$ by $T_m$. Keep the full 30 bytes. For each fixed seed
 pair this table is exactly uniform, by injectivity in $m$. The real
-signer's randomizer is the truncation of $T_m$ on that slice. Apply the
-existing signer cut at `signInternalAt`.
+signer's randomizer is the truncation of $T_m$ on that slice.
+`meanOpenWireWinMass_eq_meanPatchedMemoWireWinMass` proves equality of
+winning mass on the closed domain, with the setup test inside the
+expectation. The raw and suffix tables use the same fallback answer
+outside their finite domains. The static equality includes every raw
+answer byte. The theorem `advantage_le_meanPatchedMemoWireWinMass`
+applies the stock-to-open bound directly to this sampler.
+[Game sampler](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoSampling.lean)
 
 Use a direct-only comparison program for each fixed $G$, the memo
 values, the canonical cells and tails, and the public seed. Its honest
@@ -171,17 +181,27 @@ that accepts the actual win or any of three alias cases.
 - The terminal parsed forgery uses $R^*=k$.
 
 Outside these cases the honest non-randomizer accesses agree on both
-tables by first-block separation. Prove the one-sided classical prefix
-comparison inside the joint quantum experiment. Record the comparison
-log even on an explicit failure leaf. Completing a trace-decreasing
-local instrument with an abort outcome lets the comparison count a bad
-prefix followed by lost mass. Since the program is independent of $k$,
-the same reference query weight before the terminal good-setup and
-alias tests is used for every $k$. Under the
-baseline table the alias probability is at most $(p+2)2^{-128}$,
-including adaptive frame selection, and each raw query address belongs
-to at most one secret slice. Apply the existing averaged root hybrid to
-the direct-only program at width one.
+tables by first-block separation. The fixed-table agreement lemmas
+preserve the full signing result, including the ledger update, and the
+verifier's decision on the same forgery and signing log.
+[Signing and verifier agreement](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerAlias.lean)
+
+The adaptive comparison must count the mass of a signing alias at its
+prefix. An explicit stop at the first alias can record that mass even
+when the original continuation loses all trace. Each surviving
+reference query state must be dominated by the corresponding state of
+the uninterrupted, key-independent reference. Under the baseline
+table the target alias allowance is $(p+2)2^{-128}$, including adaptive
+frame selection. Each raw query address belongs to at most one secret
+slice. Apply a rank hybrid that counts direct calls only. With total
+reference disagreement weight at most $q_H/2^{128}$, the root charge
+is at most $2\sqrt{q_H(q_H/2^{128})}=2q_H/2^{64}$.
+
+At the benchmark, composing this prospective root charge with the
+proved hidden-value charge gives a squared sum of about $2^{-28}$
+before any independent-memo winning mass or alias allowance.
+A sufficient target for an overall bound below $2^{-26}$ is
+$p_{\mathrm{memo}}\le(15/16)2^{-28}$ with the stated alias allowance.
 
 **Acceptance tests.** Use a reduced byte model with a suffix outside the
 set of valid framed messages, an honest digest alias, and a bad prefix
