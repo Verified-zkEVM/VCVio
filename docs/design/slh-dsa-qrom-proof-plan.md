@@ -467,33 +467,73 @@ for coverage.
 [Exact occupied-mass charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionSigning.lean) ·
 [Checked arithmetic probes](slh-dsa-qrom-proof-probes.lean.txt)
 
-### Review proposal for removing the ledger threshold
+### Bounding the mean by controlling FORS load
 
-The second review of `8f50dc1ad` proposes charging queries at the actual
+The review of `8f50dc1ad` proposes charging queries at the actual
 ledger mean $M$. For an incoming branch of trace $t$, Lean now proves
 $\sqrt{\Phi'}\le\sqrt{\Phi}+\sqrt{12Mt}$ for the full compressed
-query. The score still takes a threshold parameter. The inequality itself
-holds at every ledger with no live-prefix hypothesis.
-[Direct-query mean bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean)
+query and uses the actual backward mean for the terminal digest read.
+[Direct-query bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean) ·
+[Terminal-read bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionRead.lean)
 
-For $q=q_H>0$, the scalar probe `linear_query_step` gives
-$\Phi'\le(1+1/q)\Phi+(1+q)12Mt$. Along a path of at most $q$
-direct queries the multiplicative factor is at most $(1+1/q)^q\le e$.
-At $q=0$ there is no direct-query step. The proposed leading term
-$12e q^2\Gamma$ is about $2^{-32.7}$ at the benchmark. It excludes
-signing drift, initial and terminal contributions.
+Stop when some FORS instance has exposed more than 40 distinct leaves in
+one tree. Starting from any live ledger, every successor ledger then has
+at most 41 disclosed leaves per tree and instance, including successors
+where the stop fires. After $n\le 2^{64}$ further independent disclosures,
+the number $T$ that hit a fixed candidate instance has binomial law with
+parameter $2^{-63}$. Conditional on that instance and the disclosure tape,
+the 14 candidate positions are independent uniform leaves. Their coverage
+probability is bounded by $(41+T)^{14}/2^{168}$. Expanding the shifted
+moment in falling factorials and using $\mathbb E[(T)_j]\le 2^j$ gives
+the uniform successor mean bound $B=2^{-91}$. This estimate includes the
+remaining disclosures. The arithmetic probe checks the moment numerator
+and the dyadic bound.
 
-The open test is the **mean at adaptive query times**. Bound the sum of
-$Mt$ over the branches reaching each query, including the branches
-selected by earlier signing answers. For independent disclosures the mean
-has the martingale property. An honest read at an occupied cell has both
-an occupied-sector term and an interference term in `weighted_read_drift`.
-Bounding only the variance under independent disclosures leaves the
-occupied-sector term. Any error charged to the mean must still be small
-after multiplication by the query factors. The runtime induction and the
-terminal read must justify the resulting complete formula.
-[Signing drift](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsPotential.lean) ·
-[Scalar probe](slh-dsa-qrom-proof-probes.lean.txt)
+Apply the concave read inequality to the successor mean divided by $B$.
+The resulting score $G_B(M)=2M-M^2/B$ lies between $M$ and $2M$.
+The ideal uniform average of the successor means is the incoming
+backward mean. Lean proves that the actual read increases expected scored
+mass by at most $5BW$, where $W$ is the occupied mass. This also controls
+interference between empty and occupied cells. For a fresh frame the
+nonce must be uniform and independent of the incoming database. Retiring
+the frame then pays the charge using occupancy weighted by $5B/2^{128}$.
+[Scaled read inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsPotential.lean)
+
+Use two continuation budgets. Write $\alpha=5/2^{128}$, $U$ for
+unsigned-frame occupancy and $r$ for the remaining direct queries. The
+budgets are $P=\Phi+\alpha(U+rt)$ and $A=G_B(M)t+\alpha B(U+rt)$.
+A fresh signing read keeps both budgets from increasing after summing
+the branches. It consumes one ideal disclosure. Invalid requests and
+repeated frames leave that horizon unchanged. Each direct query uses a
+unit of $r$, keeps $A$ from increasing, and increases $\sqrt{P}$ by
+at most $\sqrt{12 A}$. The scalar query step and the branch-sum inequality
+give the continuation envelope $(\sqrt P+(r\sqrt{12}+1)\sqrt A)^2$.
+At termination $Mt\le A$ covers the terminal digest read. The budgets
+use unnormalized branch traces, including when the adversary chooses
+whether to make another direct query.
+
+Account for stopped branches separately. The ideal probability $g$ of
+overflow is bounded by choosing 41 hits at any one instance, giving
+$g\le 2^{104}/41!<2^{-60}$. Score the backward overflow probability
+with the unscaled concave score and the same occupancy law. This targets
+an actual stopped mass at most $2g+\alpha q_H$. The live coverage score
+can use threshold parameter $2$, since a backward mean is at most one.
+Its initial candidate set is empty. The resulting target is
+
+$$
+2g+\alpha q_H+
+\left(\sqrt{\alpha q_H}+
+ (q_H\sqrt{12}+1)\sqrt{2\Gamma+\alpha B q_H}\right)^2 .
+$$
+
+At $p=2^{64}$ and $q_H=2^{48}$ the probe bounds this expression by
+$2^{-32}$ using $\Gamma\le 2^{-133}$. With the exact independent
+coverage mean, it is about $2^{-33.16}$. These figures are conditional.
+The remaining Lean obligations are the ledger-to-binomial comparison,
+the overflow probability on reachable branches, and the runtime induction
+that lifts the two budgets through signing, direct queries and terminal
+verification.
+[Arithmetic and continuation probes](slh-dsa-qrom-proof-probes.lean.txt)
 
 ## Structural and secret-value bounds
 
@@ -639,7 +679,7 @@ invariants it needs and leaves their runtime lift explicit.
 | Exact runtime transport | Finite-support and basis-read probes pass with shared addresses and five caller counts. The public adversary class and budgets are preserved. |
 | Fixed-table classifier | The explicit-randomizer same-pair case, fresh pair case and actual verifier-read provenance all type-check against the existing game. |
 | Canonical memo representation | Full raw answer law, safe seed, pure assembly, and no added setup queries in the information-theoretic representation are verified. |
-| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The adaptive continuation theorem proves the stated numerical component bound. |
+| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The load-guard continuation theorem proves the FORS bound below $2^{-32}$ at the benchmark. The threshold-based proof gives a fallback target. |
 | Static randomizer hop | Exact full-answer slice coupling and accepting-prefix comparison pass the trace-loss and uneven scheduling probes. The direct-only root bound uses the stated budgets. |
 | Off-canonical probability | Raw row masks and the verifier first-hit lemma yield a nonvacuous addressed term at the caps. |
 | Hidden-coordinate probability | Dynamic open-table comparison passes the toy release test with one common reference. Its verifier witnesses and incidence constants are tied to the actual classifier. |
@@ -682,7 +722,7 @@ recursively averaged Bernoulli count. Connecting that count and the
 conditional leaf events to the implementation's $\Gamma$ remains a
 probability-model lemma.
 
-The probes also check the conditional numerical envelope. If the stated
+The probes also check the original threshold-based fallback. If the
 coverage and structural estimates hold, the following conservative
 values suffice at the benchmark.
 
@@ -694,9 +734,10 @@ values suffice at the benchmark.
 | Alias probability | $2^{-63}$ |
 | Randomizer comparison, in root units | $2^{-15}$ |
 
-The composed expression is below $2^{-12}$. These are checks of the
-budget arithmetic with explicit component premises. The signature
-bound requires the runtime and probability lemmas above.
+The fallback expression is below $2^{-12}$. Using the load-guard target
+$2^{-32}$ for coverage gives a composed expression below $2^{-26}$ with
+the other entries unchanged. The signature bound requires the runtime
+and probability lemmas above.
 
 Run the probes from the repository root.
 
@@ -724,9 +765,9 @@ The 26 November FORS review is archived in
 |---|---|
 | A per-candidate occupied-mass charge would multiply the loss by the number of candidates. | Addressed locally by the single union score at `15311c15b`. The reachable provenance invariant and runtime composition are open. |
 | The fixed ledger threshold loses a square root of $\Gamma$. | Quantified in the budget frontier. Controlling query-time means without the cutoff is open. |
-| Replace the ledger threshold with linear query charges (round 2, finding 6). | The coherent query estimate uses the actual ledger mean and the scalar linearization is checked. The signing drift of that mean, its bound at adaptive query times and the whole-run induction are open. |
+| Replace the ledger threshold with actual-mean query charges (round 2, finding 6). | Local query, signing and terminal estimates use the actual backward mean. The bounded-load moment arithmetic and two-budget continuation step are checked. The load comparison and whole-run induction are open. |
 | The conservative occupancy estimate grows as $p q_H$. | Both finite-amplitude count laws and fresh-signature cancellation are proved. Accumulating the reserve in the adaptive canonical game remains open. |
-| Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction, repeated frames, threshold stopping, and terminal read are open. |
+| Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Included in the theorem contract. The finite-domain transport is open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
 | Before a secret's release, its public image can still be used to test guesses. | The dynamic open-table comparison must cut this link. The two-coordinate test must compare unnormalized pre-release substates of the **same** reference run, allow a hit of weight one after release, and include a verifier-only claim. This is open. |

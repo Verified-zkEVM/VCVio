@@ -233,6 +233,63 @@ theorem concrete_amortized_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
     linarith
   exact (pow_lt_pow_left₀ h₂ (by positivity) (by decide : 2 ≠ 0)).trans_eq (by norm_num)
 
+/-- The shifted factorial-moment majorant for a binomial count of mean at most two. -/
+theorem load_successor_moment :
+    (∑ j ∈ Finset.range 15,
+      Nat.choose 14 j * 41 ^ (14 - j) *
+        (∑ i ∈ Finset.range (j + 1), Nat.stirlingSecond j i * 2 ^ i)) =
+          82188572862290513924435 := by decide
+
+example : (82188572862290513924435 : ℚ) / 2 ^ 168 < 1 / 2 ^ 91 := by norm_num
+
+example : (2 : ℕ) ^ 164 < Nat.factorial 41 := by decide
+
+/-- Spending a direct query preserves the two-budget continuation bound. -/
+theorem mean_budget_query_step {p m p' m' : ℝ} (r : ℕ)
+    (hm' : m' ≤ m)
+    (hp' : √p' ≤ √p + √12 * √m) :
+    (√p' + ((r : ℝ) * √12 + 1) * √m') ^ 2 ≤
+      (√p + (((r : ℝ) + 1) * √12 + 1) * √m) ^ 2 := by
+  apply pow_le_pow_left₀ (by positivity) _ 2
+  have h := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hm')
+    (show 0 ≤ (r : ℝ) * √12 + 1 by positivity)
+  calc
+    _ ≤ (√p + √12 * √m) + ((r : ℝ) * √12 + 1) * √m := add_le_add hp' h
+    _ = _ := by ring
+
+theorem concrete_load_guard_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (5 / 2 ^ 80) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * gamma + 5 / 2 ^ 171)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) < 1 / 2 ^ 32 := by
+  have ho : Real.sqrt (5 / 2 ^ 80 : ℝ) ≤ 3 / 2 ^ 40 :=
+    Real.sqrt_le_iff.mpr (by norm_num)
+  have hmean : Real.sqrt (2 * gamma + 5 / 2 ^ 171) ≤ 17 / 2 ^ 70 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have hquery : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * gamma + 5 / 2 ^ 171) ≤
+      (2 ^ 48 * (7 / 2) + 1) * (17 / 2 ^ 70) := by
+    have h12 : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    gcongr
+  calc
+    (√(5 / 2 ^ 80) + (2 ^ 48 * √12 + 1) * √(2 * gamma + 5 / 2 ^ 171)) ^ 2 +
+          (2 / 2 ^ 60 + 5 / 2 ^ 80) ≤
+        ((3 : ℝ) / 2 ^ 40 + (2 ^ 48 * (7 / 2) + 1) * (17 / 2 ^ 70)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) :=
+      add_le_add (pow_le_pow_left₀ (by positivity) (add_le_add ho hquery) 2) le_rfl
+    _ < 1 / 2 ^ 32 := by norm_num
+
+theorem concrete_load_guard_assembly :
+    (Real.sqrt (1 / 2 ^ 32 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) +
+      1 / 2 ^ 15) ^ 2 < 1 / 2 ^ 26 := by
+  have h : Real.sqrt (1 / 2 ^ 32 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) ≤
+      5 / 2 ^ 16 := Real.sqrt_le_iff.mpr (by norm_num)
+  calc
+    _ ≤ (5 / 2 ^ 16 + 1 / 2 ^ 15 : ℝ) ^ 2 := by gcongr
+    _ < _ := by norm_num
+
 /-- The square-root query step admits a linear charge on each unnormalized branch. -/
 theorem linear_query_step {old next charge q : ℝ} (hold : 0 ≤ old) (hn : 0 ≤ next)
     (hc : 0 ≤ charge) (hq : 0 < q) (step : √next ≤ √old + √charge) :

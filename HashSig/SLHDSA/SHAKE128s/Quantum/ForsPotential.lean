@@ -290,6 +290,46 @@ theorem coverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
   have h := add_le_add_right hcross occupied
   exact hdrift.trans (by linarith only [h, hdrop])
 
+/-- Concave score on a probability interval of length `bound`. -/
+noncomputable def scaledCoverageScore (bound value : ℝ) : ℝ :=
+  bound * coverageScore (value / bound)
+
+/-- The scaled score dominates the original value and is at most twice that value. -/
+theorem scaledCoverageScore_bounds (bound value : ℝ) (hb : 0 < bound)
+    (hv : value ∈ Set.Icc 0 bound) :
+    value ≤ scaledCoverageScore bound value ∧ scaledCoverageScore bound value ≤ 2 * value := by
+  have hratio : value / bound ∈ Set.Icc 0 1 :=
+    ⟨div_nonneg hv.1 hb.le, (div_le_iff₀ hb).mpr (by simpa using hv.2)⟩
+  have hidentity : bound * (value / bound) = value := by field_simp
+  constructor
+  · calc
+      value = bound * (value / bound) := hidentity.symm
+      _ ≤ scaledCoverageScore bound value :=
+        mul_le_mul_of_nonneg_left (by
+          unfold coverageScore
+          nlinarith [mul_nonneg hratio.1 (sub_nonneg.mpr hratio.2)]) hb.le
+  · calc
+      scaledCoverageScore bound value ≤ bound * (2 * (value / bound)) :=
+        mul_le_mul_of_nonneg_left (coverageScore_le_two_mul _) hb.le
+      _ = 2 * value := by rw [mul_left_comm, hidentity]
+
+/-- Upper-bounding every possible successor value by `bound` scales the occupied-mass
+charge of an honest read by the same factor. The incoming score is evaluated at the
+ideal uniform mean of the successor values. -/
+theorem scaledCoverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
+    (bound : ℝ) (hb : 0 < bound) (hw : ∀ y, w y ∈ Set.Icc 0 bound) (ψ : Option Y → ℂ) :
+    ∑ y, scaledCoverageScore bound (w y) * readMass fallback {y} ψ ≤
+      scaledCoverageScore bound (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) +
+        (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  have hratio (y : Y) : w y / bound ∈ Set.Icc 0 1 :=
+    ⟨div_nonneg (hw y).1 hb.le, (div_le_iff₀ hb).mpr (by simpa using (hw y).2)⟩
+  have h := mul_le_mul_of_nonneg_left
+    (coverageScore_read_le fallback (fun y => w y / bound) hratio ψ) hb.le
+  have hmean : (𝔼 y, w y / bound) = (𝔼 y, w y) / bound := by
+    simp only [div_eq_mul_inv, Finset.expect_mul]
+  rw [hmean, Finset.mul_sum, mul_add] at h
+  simpa only [scaledCoverageScore, ← mul_assoc, mul_comm bound 5] using h
+
 /-- An honest signing read charges at most five times the occupied mass when the backward
 coverage probability is scored by `coverageScore`. -/
 theorem completionPotential_score_read_le [DecidableEq Y] (parse : Y → View) (v : View)
@@ -355,6 +395,20 @@ noncomputable def ledgerCrossingProbability (parse : Y → View) (threshold : �
 private theorem meanCandidatePotential_nonneg (parse : Y → View) (n : ℕ) (d : Disclosures) :
     0 ≤ meanCandidatePotential parse n d :=
   Finset.expect_nonneg fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1
+
+/-- An honest signing read controls the scaled mean backward coverage whenever all successor
+ledgers, including those that trigger a stopping rule, satisfy the supplied mean bound. -/
+theorem meanCandidatePotential_scaled_read_le [DecidableEq Y] (parse : Y → View) (n : ℕ)
+    (d : Disclosures) (bound : ℝ) (hb : 0 < bound)
+    (hcap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ bound)
+    (fallback : Y) (ψ : Option Y → ℂ) :
+    ∑ y, scaledCoverageScore bound (meanCandidatePotential parse n (disclose d (parse y))) *
+        readMass fallback {y} ψ ≤
+      scaledCoverageScore bound (meanCandidatePotential parse (n + 1) d) *
+        (∑ u, ‖ψ u‖ ^ 2) + (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  rw [meanCandidatePotential_succ]
+  exact scaledCoverageScore_read_le fallback _ bound hb
+    (fun y => ⟨meanCandidatePotential_nonneg parse n _, hcap y⟩) ψ
 
 /-- The ideal probability of crossing the ledger threshold, multiplied by the threshold, is
 at most the starting mean candidate potential. The event includes every prefix, so it also

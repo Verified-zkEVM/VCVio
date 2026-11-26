@@ -93,16 +93,16 @@ private theorem covered_value (parse : Y → View) (v : View) (n : ℕ) (d : Dis
     simp only [ih _ (covered_disclose _ hv), Fintype.expect_const]
 
 open Classical in
-/-- Reading a classical eligible forgery address on a live valid fibre costs at most
-the square root of the threshold times the empty-cell amplitude beyond the joint score. -/
-theorem unionScore_terminal_read_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
+/-- On a valid fibre, reading an eligible forgery address costs at most the square root
+of the backward mean times the empty-cell amplitude beyond the joint score. -/
+theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
     (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
-    (fresh : a ∈ eligible) (live : meanCandidatePotential parse n d < τ) (fallback : Y)
+    (fresh : a ∈ eligible) (fallback : Y)
     (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
     √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
       √(∑ u, coverageScore (unionProbability parse τ
         (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
-        √(τ * ‖ψ none‖ ^ 2) := by
+        √(meanCandidatePotential parse n d * ‖ψ none‖ ^ 2) := by
   classical
   let s := Finset.univ.filter fun y => Covered d (parse y)
   have dens : (s.card : ℝ) / Fintype.card Y ≤ meanCandidatePotential parse n d := by
@@ -124,7 +124,7 @@ theorem unionScore_terminal_read_le {X : Type} [DecidableEq X] (parse : Y → Vi
   have hn u : 0 ≤ f u := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
   apply (sqrt_readMass_le fallback s ψ valid).trans
   apply add_le_add (Real.sqrt_le_sqrt ?_)
-    (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right (dens.trans live.le) (sq_nonneg _)))
+    (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right dens (sq_nonneg _)))
   change (∑ y ∈ s, ‖ψ (some y)‖ ^ 2) ≤ ∑ u, f u * ‖ψ u‖ ^ 2
   rw [Fintype.sum_option]
   apply le_add_of_nonneg_of_le (mul_nonneg (hn _) (sq_nonneg _))
@@ -133,5 +133,19 @@ theorem unionScore_terminal_read_le {X : Type} [DecidableEq X] (parse : Y → Vi
       Finset.sum_congr rfl fun y hy => by rw [marked y hy, one_mul]
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
       mul_nonneg (hn _) (sq_nonneg _)
+
+open Classical in
+/-- Below the ledger threshold, the threshold bounds the empty-cell contribution to
+reading an eligible forgery address. -/
+theorem unionScore_terminal_read_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
+    (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
+    (fresh : a ∈ eligible) (live : meanCandidatePotential parse n d < τ) (fallback : Y)
+    (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
+    √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
+      √(∑ u, coverageScore (unionProbability parse τ
+        (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
+        √(τ * ‖ψ none‖ ^ 2) :=
+  (unionScore_terminal_read_mean_le parse τ n d eligible D a fresh fallback ψ valid).trans
+    (add_le_add_right (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right live.le (sq_nonneg _))) _)
 
 end SLHDSA.SHAKE128s.AdaptiveFors
