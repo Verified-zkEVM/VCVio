@@ -64,18 +64,21 @@ private theorem referenceLedger_available (setup : Setup) (i : Node)
 
 variable {X} (address : X → Bytes) (base : Bytes → HashOutput) (memo : Bytes → Digest)
 
-/-- Read the open table coherently and assemble ordinary signatures from the canonical graph. -/
-noncomputable abbrev referenceRuntime (setup : Setup) (served : List HashOutput) :
-    QuantumRuntime (referenceSpec X) where
+/-- Read one raw table on the direct port and return deterministic signing responses. -/
+noncomputable abbrev tableRuntime (table : Bytes → HashOutput)
+    (sign : Message → SigningResult) : QuantumRuntime (referenceSpec X) where
   D := QReg.of Unit
   init := SubState.basis ()
   step
-    | .inl _ =>
-      (oracleQuery (fun x => ForsCoverage.bitsEquiv (reference setup served base (address x)))
-        ).frame Unit
-    | .inr request =>
-      let draw := drawSigningDigest (reference setup served base) setup.pk memo request
-      SubInstrument.pure (draw, assembleSignature setup draw)
+    | .inl _ => (oracleQuery (fun x => ForsCoverage.bitsEquiv (table (address x)))).frame Unit
+    | .inr request => SubInstrument.pure (sign request)
+
+/-- Read the open table coherently and assemble ordinary signatures from the canonical graph. -/
+noncomputable abbrev referenceRuntime (setup : Setup) (served : List HashOutput) :
+    QuantumRuntime (referenceSpec X) :=
+  tableRuntime address (reference setup served base) fun request =>
+    let draw := drawSigningDigest (reference setup served base) setup.pk memo request
+    (draw, assembleSignature setup draw)
 
 private theorem referenceRuntime_step_branch_redraw (setup : Setup) (served : List HashOutput)
     (i : Node) (v : Digest) (port : (referenceSpec X).Port)

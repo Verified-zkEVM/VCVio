@@ -285,6 +285,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigner
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTransport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad

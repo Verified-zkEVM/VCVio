@@ -34,19 +34,15 @@ variable {X : Type} [Fintype X] [DecidableEq X]
   (address : X → Bytes) (base : Bytes → HashOutput) (memo : Bytes → Digest)
   (setup : Setup)
 
-private noncomputable def signingResult (f : Bytes → HashOutput) (request : Message) :
+/-- The digest draw and wire reply for one signing request at a fixed table and memo. -/
+@[expose]
+noncomputable def signingResult (f : Bytes → HashOutput) (request : Message) :
     SigningResult :=
   let d := drawSigningDigest f setup.pk memo request
   (d, assembleSignature setup d)
 
-private noncomputable abbrev fullRuntime : QuantumRuntime (referenceSpec X) where
-  D := QReg.of Unit
-  init := SubState.basis ()
-  step
-    | .inl _ =>
-      (oracleQuery (fun x => ForsCoverage.bitsEquiv (full setup base (address x)))).frame Unit
-    | .inr request =>
-      SubInstrument.pure (signingResult memo setup (full setup base) request)
+private noncomputable abbrev fullRuntime : QuantumRuntime (referenceSpec X) :=
+  tableRuntime address (full setup base) (signingResult memo setup (full setup base))
 
 open Classical in
 private noncomputable def signingKraus (d r : SigningResult) :
@@ -179,6 +175,13 @@ noncomputable def fullTerminal :
     DSubInstrument (A × Unit) (List HashOutput × (Σ u, Z u)) (fun b => b.2.1 × Unit) :=
   QuantumRuntime.runWithRuntimeHistory I (fun _ _ h => h) (referenceLedger X) (SubState.basis ())
     (fun _ => (fullRuntime address base memo setup).step) x served
+
+/-- Erasing the analysis ledger leaves the ordinary run against the full canonical table. -/
+theorem bind_fullTerminal_ret_eq_run :
+    (fullTerminal address base memo setup I x served).bind
+      (fun b => DSubInstrument.ret (fun z : Σ u, Z u => z.1 × Unit) b.2) =
+    (tableRuntime address (full setup base) (signingResult memo setup (full setup base))).run I x :=
+  QuantumComp.bind_runWithHistory_ret_eq_run (fun _ _ h => h) (referenceLedger X) _ I x served
 
 private theorem rank_disagreement_le (good : setup.Good) (initial : SubState (A × Unit))
     (rank : ℕ) :

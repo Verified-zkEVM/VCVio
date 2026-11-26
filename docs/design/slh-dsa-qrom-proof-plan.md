@@ -785,10 +785,18 @@ same freshness predicate on both sides.
 [Fixed-setup hybrid](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalHybrid.lean) ·
 [Averaged root bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAverageHybrid.lean)
 
-To use this bound in the compiled wire game, compose the exact table and
-honest operation laws with the compiled adversary. The game comparison
-must connect the deterministic-randomizer signer to the memo, and add
-the probability of setups outside the good event.
+At a fixed full canonical table, the split-port adversary has the same
+instrument as the wire source program. A basis read and a coherent
+query consult the same raw word. Signing supplies only the reply bytes
+to the source continuation. When the memo reads `PRF_msg` from the full
+table, erasing the analysis ledger preserves the stock adversary's
+forgery, ordered signing log, and unnormalized workspace.
+[Fixed-table wire adversary](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTransport.lean)
+
+To use this bound in the compiled wire game, join the key-generation
+prefix and terminal observation to the fixed-table adversary law. The
+game comparison must replace the derived memo with an independent
+one and add the probability of setups outside the good event.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
