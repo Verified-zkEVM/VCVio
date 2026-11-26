@@ -87,4 +87,28 @@ theorem completionPotential_query_le (parse : Y → View) (n : ℕ) (d : Disclos
       (fun y => completionPotential parse (parse y) n d)
       (fun _ => (completionPotential_mem_Icc ..).1) ψ
 
+/-- The concave score used by honest signing has a coherent-query coefficient of twelve
+against the mean of the original backward coverage probability. -/
+theorem completionPotential_score_query_le (parse : Y → View) (n : ℕ) (d : Disclosures)
+    (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
+    let w (y : Y) := coverageScore (completionPotential parse (parse y) n d)
+    Real.sqrt (∑ y, w y * ‖(phaseCell Y χ *ᵥ ψ) (some y)‖ ^ 2) ≤
+      Real.sqrt (∑ y, w y * ‖ψ (some y)‖ ^ 2) +
+        Real.sqrt (12 * meanCandidatePotential parse n d * ∑ u, ‖ψ u‖ ^ 2) := by
+  intro w
+  have hscore : ∀ y, 0 ≤ w y := fun _ =>
+    (coverageScore_mem_Icc (completionPotential_mem_Icc ..)).1
+  have hmean : (𝔼 y, w y) ≤ 2 * meanCandidatePotential parse n d := by
+    rw [meanCandidatePotential, Finset.mul_expect]
+    exact Finset.expect_le_expect fun y _ => coverageScore_le_two_mul _
+  refine (phaseCell_weighted_le χ w hscore ψ).trans ?_
+  refine add_le_add le_rfl (Real.sqrt_le_sqrt ?_)
+  calc
+    6 * (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) ≤
+        6 * (2 * meanCandidatePotential parse n d) * (∑ u, ‖ψ u‖ ^ 2) :=
+      mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left hmean (by norm_num : (0 : ℝ) ≤ 6))
+        (Finset.sum_nonneg fun u _ => sq_nonneg ‖ψ u‖)
+    _ = _ := by ring
+
 end SLHDSA.SHAKE128s.AdaptiveFors

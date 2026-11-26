@@ -234,9 +234,66 @@ memory, since its step index counts every oracle call. It must compose the local
 preserve signer-address provenance over the run, and dominate the terminal
 fresh-address event including its final digest check. At $p=2^{64}$ and $q_H=2^{48}$,
 $2^{-15}+2^{-62}$ evaluates an occupied-family contribution of the earlier activation bound
-under its provenance hypothesis. It does not bound the interference term in this drift
-estimate. The factor 14 sometimes suggested for the direct-query term also requires proof.
+under its provenance hypothesis. The untransformed drift estimate has a separate
+interference term.
 [Runtime potential theorem](../../VCVio/Quantum/Comp/Potential.lean)
+
+### A concave score and a ledger threshold
+
+For a probability $u\in[0,1]$, use the score $F(u)=u(2-u)$. It lies between
+$u$ and $2u$ and agrees with the terminal indicator at zero and one. If
+$w(y)$ is the next backward value and $\mu$ its uniform mean, then
+$\mathbb E F(w)=F(\mu)-\operatorname{Var}(w)$. The variance of $F(w)$ is at most
+$4\operatorname{Var}(w)$, since $F$ is $2$-Lipschitz on the unit interval.
+With empty and occupied masses $a,b$, the drop in the mean score pays for
+interference by the inequality
+
+$$
+-\operatorname{Var}(w)(a+b)+4\sqrt{\operatorname{Var}(w)ab}+b\le 5b.
+$$
+
+`coverageScore_read_le` proves a linear $5b$ charge for any backward value
+with a uniform averaging equation. The candidate query charge in
+`completionPotential_score_query_le` is $\sqrt{12M_n(d)}$ times the
+incoming norm, since the mean of the scored candidate values is at most
+$2M_n(d)$. A charge of $5b$ once per fresh frame would sum to
+$5p(q_H+2)/2^{128}$ if the local provenance condition holds throughout the run.
+The earlier $2^{-15}+2^{-62}$ figure uses the coefficient $2$ from the
+local activation estimate.
+[Signing score](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsPotential.lean) ·
+[Query score](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQuery.lean)
+
+To control the mean at adaptive query times, stop a coverage comparison
+when $M_n(d)$ first reaches a positive threshold $\tau$, where $n$ counts
+remaining fresh disclosures. In the independent disclosure tree,
+`mul_ledgerCrossingProbability_le` bounds crossing at any prefix by
+$M_p(d_0)/\tau$. Until the threshold is reached, the backward probability of
+crossing satisfies the same averaging equation. The theorem
+`ledgerCrossingProbability_score_read_le` bounds its change at an honest
+read by the same linear occupied-mass charge. On live branches below the
+threshold the local coherent-query charge is at most $\sqrt{12\tau}$
+times the norm.
+
+A hybrid that adds $\sqrt{q_H\delta_i}$ across signing steps can lose a factor
+$p$ after squaring by Cauchy–Schwarz, even when $\sum_i\delta_i=\Gamma(p)$.
+The score permits a composition in which signing contributes linear charges.
+For the fixed-projector certificate in `Potential.lean`, a port with rate and
+additive leak both zero must satisfy its zero-commutator condition.
+
+For the run-level observable, take the backward probability that the ledger
+crosses the threshold or that some eligible candidate becomes covered.
+Score this probability once per database configuration.
+In a signing-address fibre, all candidates outside that cell are fixed.
+After the read the signing address is excluded. At a coherent query, adding
+one eligible candidate increases the union probability by at most that
+candidate's completion probability. This gives a route to one occupied-mass
+charge per signing read, regardless of the number of candidates.
+Composing the estimates still requires a runtime proof with adaptive stopping,
+honest-query provenance, and a terminal read that agrees with the forgery check.
+
+The headline statement should quantify over every direct-query window $B$ with
+a bound independent of $B$. Honest calls retain their existing access outside
+that window.
 
 ### Consequences for the other review comments
 

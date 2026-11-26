@@ -11,11 +11,13 @@ public import Mathlib.Algebra.Order.BigOperators.Expect
 import all HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 
 /-!
-# Backward potential for a fixed FORS candidate
+# Backward potentials for FORS coverage
 
 The horizon counts fresh independent digest draws. The value at zero is the terminal
 coverage test. The one-step increase in that test records first completion, since
-disclosing leaves preserves coverage.
+disclosing leaves preserves coverage. A concave score bounds the effect of an honest
+compressed read by a linear occupied-mass charge. The ledger threshold controls
+the mean candidate potential at every prefix of the independent disclosure tree.
 -/
 
 public section
@@ -201,6 +203,103 @@ theorem weighted_read_drift [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
     ← Finset.mul_sum, cell_mass]
   linarith
 
+private theorem expect_centered_sq_le (w : Y → ℝ) (c : ℝ) :
+    (𝔼 y, (w y - (𝔼 z, w z)) ^ 2) ≤ 𝔼 y, (w y - c) ^ 2 := by
+  let μ := 𝔼 y, w y
+  have expand (y : Y) :
+      (w y - c) ^ 2 = (w y - μ) ^ 2 + 2 * (μ - c) * (w y - μ) + (μ - c) ^ 2 := by
+    ring
+  have centered : (𝔼 y, (w y - μ)) = 0 := by
+    rw [Finset.expect_sub_distrib, Fintype.expect_const, sub_self]
+  simp_rw [expand, Finset.expect_add_distrib]
+  rw [← Finset.mul_expect, centered, mul_zero, add_zero, Fintype.expect_const]
+  exact le_add_of_nonneg_right (sq_nonneg _)
+
+/-- A concave score for a coverage probability. On the unit interval it dominates the
+probability, is increasing, and agrees with the coverage indicator at both endpoints. -/
+def coverageScore (u : ℝ) : ℝ := u * (2 - u)
+
+/-- The concave score stays in the unit interval. -/
+theorem coverageScore_mem_Icc {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
+    coverageScore u ∈ Set.Icc 0 1 := by
+  change 0 ≤ u * (2 - u) ∧ u * (2 - u) ≤ 1
+  exact ⟨mul_nonneg hu.1 (by linarith [hu.2]), by nlinarith [sq_nonneg (1 - u)]⟩
+
+/-- The concave score is at most twice the original probability. -/
+theorem coverageScore_le_two_mul (u : ℝ) : coverageScore u ≤ 2 * u := by
+  dsimp [coverageScore]
+  nlinarith [sq_nonneg u]
+
+/-- Concavity absorbs the interference in a classical read into a linear occupied-mass charge.
+For uniform output scores `w`, the mean of `coverageScore ∘ w` is its value at the mean of
+`w` minus the variance of `w`. This drop pays for interference between the two input sectors. -/
+theorem coverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
+    (hw : ∀ y, w y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) :
+    ∑ y, coverageScore (w y) * readMass fallback {y} ψ ≤
+      coverageScore (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  let μ := 𝔼 y, w y
+  let v := 𝔼 y, (w y - μ) ^ 2
+  let score := coverageScore ∘ w
+  let occupied := ∑ y, ‖ψ (some y)‖ ^ 2
+  have hv : 0 ≤ v := Finset.expect_nonneg fun y _ => sq_nonneg _
+  have ho : 0 ≤ occupied := Finset.sum_nonneg fun y _ => sq_nonneg _
+  have hμ : μ ∈ Set.Icc 0 1 :=
+    ⟨Finset.expect_nonneg (fun y _ => (hw y).1),
+      Finset.expect_le Finset.univ_nonempty (fun y _ => (hw y).2)⟩
+  have hs (y : Y) : score y ∈ Set.Icc 0 1 := coverageScore_mem_Icc (hw y)
+  have hmean : (𝔼 y, score y) = coverageScore μ - v := by
+    have expand (y : Y) : score y = coverageScore μ + (2 - 2 * μ) * (w y - μ) -
+        (w y - μ) ^ 2 := by dsimp [score, coverageScore]; ring
+    have centered : (𝔼 y, (w y - μ)) = 0 := by
+      rw [Finset.expect_sub_distrib, Fintype.expect_const, sub_self]
+    simp_rw [expand, Finset.expect_sub_distrib, Finset.expect_add_distrib,
+      Fintype.expect_const, ← Finset.mul_expect, centered, mul_zero, add_zero]
+    rfl
+  have hvar : (𝔼 y, (score y - (𝔼 z, score z)) ^ 2) ≤ 4 * v := by
+    refine (expect_centered_sq_le score (coverageScore μ)).trans ?_
+    rw [show 4 * v = 𝔼 y, 4 * (w y - μ) ^ 2 from Finset.mul_expect ..]
+    apply Finset.expect_le_expect
+    intro y _
+    rw [show score y - coverageScore μ = (2 - w y - μ) * (w y - μ) by
+      dsimp [score, coverageScore]; ring, mul_pow]
+    gcongr
+    exact (pow_le_pow_left₀ (by linarith [(hw y).2, hμ.2])
+      (show 2 - w y - μ ≤ 2 by linarith [(hw y).1, hμ.1]) 2).trans_eq (by norm_num)
+  have hdrift := weighted_read_drift fallback score hs ψ
+  dsimp only at hdrift
+  nth_rw 1 [hmean] at hdrift
+  have hroot : √((𝔼 y, (score y - (𝔼 z, score z)) ^ 2) * ‖ψ none‖ ^ 2) ≤
+      2 * √(v * ‖ψ none‖ ^ 2) := by
+    refine (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right hvar (sq_nonneg _))).trans_eq ?_
+    rw [mul_assoc, Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4)]
+    have hfour : √(4 : ℝ) = 2 := by
+      rw [← show (2 : ℝ) ^ 2 = 4 by norm_num, Real.sqrt_sq (by norm_num)]
+    rw [hfour]
+  have hcross :
+      2 * √((𝔼 y, (score y - (𝔼 z, score z)) ^ 2) * ‖ψ none‖ ^ 2) * √occupied ≤
+        v * ‖ψ none‖ ^ 2 + 4 * occupied := by
+    have h := mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hroot (by norm_num : (0 : ℝ) ≤ 2)) (Real.sqrt_nonneg occupied)
+    linarith [sq_nonneg (√(v * ‖ψ none‖ ^ 2) - 2 * √occupied),
+      Real.sq_sqrt ho, Real.sq_sqrt (mul_nonneg hv (sq_nonneg ‖ψ none‖))]
+  have hdrop : v * ‖ψ none‖ ^ 2 ≤ v * ∑ u, ‖ψ u‖ ^ 2 := by
+    rw [Fintype.sum_option]
+    exact mul_le_mul_of_nonneg_left (le_add_of_nonneg_right ho) hv
+  change (∑ y, score y * readMass fallback {y} ψ) ≤
+    coverageScore μ * (∑ u, ‖ψ u‖ ^ 2) + 5 * occupied
+  have h := add_le_add_right hcross occupied
+  exact hdrift.trans (by linarith only [h, hdrop])
+
+/-- An honest signing read charges at most five times the occupied mass when the backward
+coverage probability is scored by `coverageScore`. -/
+theorem completionPotential_score_read_le [DecidableEq Y] (parse : Y → View) (v : View)
+    (n : ℕ) (d : Disclosures) (fallback : Y) (ψ : Option Y → ℂ) :
+    ∑ y, coverageScore (completionPotential parse v n (disclose d (parse y))) *
+        readMass fallback {y} ψ ≤
+      coverageScore (completionPotential parse v (n + 1) d) * (∑ u, ‖ψ u‖ ^ 2) +
+        5 * ∑ y, ‖ψ (some y)‖ ^ 2 :=
+  coverageScore_read_le fallback _ (fun _ => completionPotential_mem_Icc ..) ψ
+
 /-- Conditional variance of the candidate value across the next independent signing read. -/
 noncomputable def signingVariance (parse : Y → View) (v : View) (n : ℕ) (d : Disclosures) : ℝ :=
   𝔼 y, ((completionPotential parse v n (disclose d (parse y)) -
@@ -242,5 +341,65 @@ theorem totalSigningVariance_eq (parse : Y → View) (v : View) (p : ℕ) (d : D
     rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.expect_mul]
     change μ * (1 - 2 * μ) + μ ^ 2 = _
     ring
+
+open Classical in
+/-- Probability that the mean candidate potential reaches the threshold at any prefix of the
+remaining independent disclosures, including the present ledger. -/
+noncomputable def ledgerCrossingProbability (parse : Y → View) (threshold : ℝ) :
+    ℕ → Disclosures → ℝ
+  | 0, d => if threshold ≤ meanCandidatePotential parse 0 d then 1 else 0
+  | n + 1, d =>
+      if threshold ≤ meanCandidatePotential parse (n + 1) d then 1
+      else 𝔼 y, ledgerCrossingProbability parse threshold n (disclose d (parse y))
+
+private theorem meanCandidatePotential_nonneg (parse : Y → View) (n : ℕ) (d : Disclosures) :
+    0 ≤ meanCandidatePotential parse n d :=
+  Finset.expect_nonneg fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1
+
+/-- The ideal probability of crossing the ledger threshold, multiplied by the threshold, is
+at most the starting mean candidate potential. The event includes every prefix, so it also
+controls crossing at a time chosen using the past independent disclosures. -/
+theorem mul_ledgerCrossingProbability_le (parse : Y → View) (threshold : ℝ) (n : ℕ)
+    (d : Disclosures) :
+    threshold * ledgerCrossingProbability parse threshold n d ≤
+      meanCandidatePotential parse n d := by
+  induction n generalizing d with
+  | zero =>
+    rw [ledgerCrossingProbability]
+    split
+    · simpa
+    · simpa using meanCandidatePotential_nonneg parse 0 d
+  | succ n ih =>
+    rw [ledgerCrossingProbability]
+    split
+    · simpa
+    · rw [Finset.mul_expect, meanCandidatePotential_succ]
+      exact Finset.expect_le_expect fun y _ => ih (disclose d (parse y))
+
+private theorem ledgerCrossingProbability_mem_Icc (parse : Y → View) (threshold : ℝ)
+    (n : ℕ) (d : Disclosures) :
+    ledgerCrossingProbability parse threshold n d ∈ Set.Icc 0 1 := by
+  induction n generalizing d with
+  | zero => rw [ledgerCrossingProbability]; split <;> simp
+  | succ n ih =>
+    rw [ledgerCrossingProbability]
+    split
+    · simp
+    · exact ⟨Finset.expect_nonneg fun y _ => (ih (disclose d (parse y))).1,
+        Finset.expect_le Finset.univ_nonempty fun y _ => (ih (disclose d (parse y))).2⟩
+
+/-- Below the threshold, an honest signing read increases the scored crossing probability by
+at most five times the occupied mass of the selected address. -/
+theorem ledgerCrossingProbability_score_read_le [DecidableEq Y] (parse : Y → View)
+    (threshold : ℝ) (n : ℕ) (d : Disclosures)
+    (hbelow : meanCandidatePotential parse (n + 1) d < threshold)
+    (fallback : Y) (ψ : Option Y → ℂ) :
+    ∑ y, coverageScore (ledgerCrossingProbability parse threshold n (disclose d (parse y))) *
+        readMass fallback {y} ψ ≤
+      coverageScore (ledgerCrossingProbability parse threshold (n + 1) d) *
+        (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  rw [ledgerCrossingProbability, ite_eq_right (not_le.mpr hbelow)]
+  exact coverageScore_read_le fallback _
+    (fun y => ledgerCrossingProbability_mem_Icc parse threshold n (disclose d (parse y))) ψ
 
 end SLHDSA.SHAKE128s.AdaptiveFors
