@@ -486,8 +486,13 @@ the 14 candidate positions are independent uniform leaves. Their coverage
 probability is bounded by $(41+T)^{14}/2^{168}$. Expanding the shifted
 moment in falling factorials and using $\mathbb E[(T)_j]\le 2^j$ gives
 the uniform successor mean bound $B=2^{-91}$. This estimate includes the
-remaining disclosures. The arithmetic probe checks the moment numerator
-and the dyadic bound.
+remaining disclosures. Lean proves this comparison for every raw encoding equivalent to the 30-byte
+answer. The proof averages the terminal coverage count over instances, then
+advances the load at just the instance selected by each disclosure. The same
+comparison with zero initial load gives $\Gamma\le2^{-133}$ from the empty
+ledger. The successor estimate applies to every answer, including the first
+answer to expose a forty-first leaf.
+[Ledger comparison and concrete read bounds](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsLoad.lean)
 
 Apply the concave read inequality to the successor mean divided by $B$.
 The resulting score $G_B(M)=2M-M^2/B$ lies between $M$ and $2M$.
@@ -529,10 +534,12 @@ $$
 At $p=2^{64}$ and $q_H=2^{48}$ the probe bounds this expression by
 $2^{-32}$ using $\Gamma\le 2^{-133}$. With the exact independent
 coverage mean, it is about $2^{-33.16}$. These figures are conditional.
-The remaining Lean obligations are the ledger-to-binomial comparison,
-the overflow probability on reachable branches, and the runtime induction
-that lifts the two budgets through signing, direct queries and terminal
-verification.
+Lean bounds the ideal overflow probability from the empty ledger by
+$2^{-60}$ and proves that a crossed guard stays crossed under subsequent
+disclosures. The one-cell read estimate for this overflow score incurs
+$5W$. The runtime must still bound the total mass of actually stopped
+branches and carry both budgets through adaptively interleaved calls and
+the terminal verification.
 [Arithmetic and continuation probes](slh-dsa-qrom-proof-probes.lean.txt)
 
 ## Structural and secret-value bounds
@@ -717,10 +724,9 @@ that formula is proved.
 The [Lean probes](slh-dsa-qrom-proof-probes.lean.txt) check the two scalar
 inequalities for the continuation proof, the Bernoulli factorial moment
 and its exact Stirling sum, and the raw byte-prefix implication with
-its $2^{-71}$ bound for a uniform seed. The moment proof is over a
-recursively averaged Bernoulli count. Connecting that count and the
-conditional leaf events to the implementation's $\Gamma$ remains a
-probability-model lemma.
+its $2^{-71}$ bound for a uniform seed. The production load comparison connects the Bernoulli count to the backward
+mean for the SHAKE parser. Its initial, successor and ideal overflow bounds
+are exercised through their public Lean declarations.
 
 The probes also check the original threshold-based fallback. If the
 coverage and structural estimates hold, the following conservative
@@ -765,7 +771,7 @@ The 26 November FORS review is archived in
 |---|---|
 | A per-candidate occupied-mass charge would multiply the loss by the number of candidates. | Addressed locally by the single union score at `15311c15b`. The reachable provenance invariant and runtime composition are open. |
 | The fixed ledger threshold loses a square root of $\Gamma$. | Quantified in the budget frontier. Controlling query-time means without the cutoff is open. |
-| Replace the ledger threshold with actual-mean query charges (round 2, finding 6). | Local query, signing and terminal estimates use the actual backward mean. The bounded-load moment arithmetic and two-budget continuation step are checked. The load comparison and whole-run induction are open. |
+| Replace the ledger threshold with actual-mean query charges (round 2, finding 6). | Local query, signing and terminal estimates use the actual backward mean. The SHAKE ledger-to-binomial comparison, both mean bounds and the ideal overflow estimate are proved. The two-budget scalar step is checked. The actual stopped mass and whole-run induction are open. |
 | The conservative occupancy estimate grows as $p q_H$. | Both finite-amplitude count laws and fresh-signature cancellation are proved. Accumulating the reserve in the adaptive canonical game remains open. |
 | Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Included in the theorem contract. The finite-domain transport is open. |

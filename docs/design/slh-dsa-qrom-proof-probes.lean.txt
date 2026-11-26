@@ -1,4 +1,5 @@
 import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
+import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Combinatorics.Enumerative.Stirling
@@ -49,53 +50,10 @@ theorem sum_envelope_le {ι : Type} (t : Finset ι) (p m : ι → ℝ)
   gcongr
   exact Real.sum_sqrt_mul_sqrt_le t hp hm
 
-noncomputable def bernoulliCountMean (θ : ℝ) : ℕ → (ℕ → ℝ) → ℝ
-  | 0, f => f 0
-  | n + 1, f => (1 - θ) * bernoulliCountMean θ n f + θ * bernoulliCountMean θ n (fun k => f (k + 1))
-
-private theorem bernoulliCountMean_add (θ : ℝ) (n : ℕ) (f g : ℕ → ℝ) :
-    bernoulliCountMean θ n (fun k => f k + g k) = bernoulliCountMean θ n f + bernoulliCountMean θ n g := by
-  induction n generalizing f g with
-  | zero => rfl
-  | succ n ih => simp only [bernoulliCountMean, ih]; ring
-
-private theorem bernoulliCountMean_mul (θ b : ℝ) (n : ℕ) (f : ℕ → ℝ) :
-    bernoulliCountMean θ n (fun k => b * f k) = b * bernoulliCountMean θ n f := by
-  induction n generalizing f with
-  | zero => rfl
-  | succ n ih => simp only [bernoulliCountMean, ih]; ring
-
-private theorem succ_descFactorial_succ_add (n k : ℕ) :
-    (n + 1).descFactorial (k + 1) = n.descFactorial (k + 1) + (k + 1) * n.descFactorial k := by
-  by_cases h : k ≤ n
-  · rw [Nat.succ_descFactorial_succ, Nat.descFactorial_succ, ← Nat.add_mul]
-    congr 1
-    omega
-  · rw [Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n + 1 < k + 1),
-      Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n < k + 1),
-      Nat.descFactorial_eq_zero_iff_lt.mpr (by omega : n < k)]
-    simp
-
-theorem bernoulliCountMean_descFactorial (θ : ℝ) (n k : ℕ) :
-    bernoulliCountMean θ n (fun j => (j.descFactorial k : ℝ)) = (n.descFactorial k : ℝ) * θ ^ k := by
-  induction n generalizing k with
-  | zero => cases k <;> simp [bernoulliCountMean]
-  | succ n ih =>
-    cases k with
-    | zero =>
-      have hz : bernoulliCountMean θ n (fun _ => 1) = 1 := by simpa using ih 0
-      simp [bernoulliCountMean, hz]
-    | succ k =>
-      simp only [bernoulliCountMean, succ_descFactorial_succ_add, Nat.cast_add, Nat.cast_mul]
-      rw [bernoulliCountMean_add, bernoulliCountMean_mul]
-      simp only [ih, pow_succ]
-      ring
-
-theorem stirling_sum_at_signature_cap :
-    (∑ i ∈ Finset.range 15, Nat.stirlingSecond 14 i * 2 ^ i) = 20732504062 := by
-  decide
-
-example : (20732504062 : ℚ) / 2 ^ 168 ≤ 1 / 2 ^ 133 := by norm_num
+open SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) :
+    meanCandidatePotential SLHDSA.SHAKE128s.MessageDigest.parse n (fun _ _ => ∅) ≤ 1 / 2 ^ 133 :=
+  meanCandidatePotential_empty_le (Equiv.refl _) n hn
 
 theorem concrete_coverage_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
     (Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) +
@@ -233,16 +191,22 @@ theorem concrete_amortized_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
     linarith
   exact (pow_lt_pow_left₀ h₂ (by positivity) (by decide : 2 ≠ 0)).trans_eq (by norm_num)
 
-/-- The shifted factorial-moment majorant for a binomial count of mean at most two. -/
-theorem load_successor_moment :
-    (∑ j ∈ Finset.range 15,
-      Nat.choose 14 j * 41 ^ (14 - j) *
-        (∑ i ∈ Finset.range (j + 1), Nat.stirlingSecond j i * 2 ^ i)) =
-          82188572862290513924435 := by decide
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) (d : ForsCoverage.Disclosures)
+    (live : ∀ i j, (d i j).card ≤ 40) (v : ForsCoverage.View) :
+    meanCandidatePotential MessageDigest.parse n (disclose d v) ≤ 1 / 2 ^ 91 :=
+  meanCandidatePotential_disclose_le (Equiv.refl _) n hn d live v
 
-example : (82188572862290513924435 : ℚ) / 2 ^ 168 < 1 / 2 ^ 91 := by norm_num
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) :
+    overflowProbability (Equiv.refl HashOutput) n (fun _ _ => ∅) < 1 / 2 ^ 60 :=
+  overflowProbability_empty_lt (Equiv.refl HashOutput) n hn
 
-example : (2 : ℕ) ^ 164 < Nat.factorial 41 := by decide
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (d : ForsCoverage.Disclosures) (v : ForsCoverage.View) (j : ForsCoverage.Tree)
+    (atLimit : (d v.1 j).card = 40) (fresh : v.2 j ∉ d v.1 j)
+    (n : ℕ) : overflowProbability (Equiv.refl HashOutput) n (disclose d v) = 1 := by
+  exact overflowProbability_of_overflow _ n _ (loadOverflow_disclose_of_fresh d v j atLimit fresh)
 
 /-- Spending a direct query preserves the two-budget continuation bound. -/
 theorem mean_budget_query_step {p m p' m' : ℝ} (r : ℕ)

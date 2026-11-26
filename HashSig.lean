@@ -276,6 +276,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
