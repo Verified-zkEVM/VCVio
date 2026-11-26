@@ -209,7 +209,19 @@ execution-dependent alias involving an `H_msg` randomizer equal to the key. Boun
 query weight of the affected raw address family requires accounting for honest calls as well
 as the adversary's calls. The activation bound above starts after ideal randomizer selection.
 
+For a different valid wire signature on a previously signed request with the same randomizer,
+`SameRandomizer.fault_of_fips205_wire` applies the stock FIPS verifier and signer and derives a FORS collision or a hypertree fault for one fixed
+raw function. It compares the forged wire bytes with exactly the deterministic signing response.
+Both branches are properties of the submitted signature relative to the honest key and tree.
+Producing the honest comparison data has a cost for a reduction. A component game must also
+offer the challenge access required by that reduction. For example, the EasyCrypt WOTS-TW
+experiment supplies a collection oracle and a separate challenge interface, and the FORS game
+specifies a particular signing oracle. The fixed-table inclusion assigns no success probability
+or query budget to those component games.
+[Hülsing–Kudinov, §§5–8](https://eprint.iacr.org/2022/346)
+
 ```sh
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
+lake build HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 ```
