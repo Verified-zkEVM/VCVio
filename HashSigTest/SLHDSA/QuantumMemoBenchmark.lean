@@ -12,8 +12,8 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 /-!
 # Conditional SHAKE-128s QROM benchmark
 
-At the benchmark caps, the stock comparison yields a bound below `2⁻²⁶` when the
-independent-memo winning mass is at most `(15 / 16) * 2⁻²⁸`.
+Bounds at the direct-query and signing caps for the separate and joint comparisons.
+The joint comparison reaches `2⁻²⁶` with residual mass at most `2⁻²⁷`.
 -/
 
 public section
@@ -93,5 +93,65 @@ theorem coveredAdvantage_lt_of_fullVerifierNoHit_bound {B : ℕ} {E : QReg}
   apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
   repeat rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
   norm_num
+
+private theorem coveredJoint_lt_of_rootBudget {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    {p r target : ℝ≥0∞}
+    (hp : meanPrefixSeparatedFullVerifierNoHitWinMass a (signingFrameDomain a) ≤ p)
+    (hr : p + 3929 / 2 ^ 128 + (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128 ≤ r ^ (2 : ℕ))
+    (ht : (r + 1 / 2 ^ 15) ^ (2 : ℕ) + (1 / 2 ^ 128 + 1 / 2 ^ 165) < target) :
+    QuantumGame.advantage a < target := by
+  apply (advantage_le_coveredJointFullVerifierNoHitWinMass a q s cap).trans_lt
+  simp only [Nat.cast_pow, Nat.cast_ofNat]
+  apply lt_of_le_of_lt _ ht
+  apply add_le_add _ le_rfl
+  apply pow_le_pow_left' _ 2
+  apply add_le_add
+  · have h := (add_le_add (add_le_add hp le_rfl)
+        (show ((s : ℝ≥0∞) + 1) / 2 ^ 128 ≤ (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128 by
+          gcongr)).trans hr
+    have root := ENNReal.rpow_le_rpow h (by norm_num : (0 : ℝ) ≤ 2⁻¹)
+    refine root.trans_eq ?_
+    rw [← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
+    norm_num
+  · calc
+      _ ≤ 2 * ((2 ^ 48 : ℕ) : ℝ≥0∞) / 2 ^ 64 := by gcongr
+      _ = _ := by
+        apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+        norm_num
+
+/-- A residual full-verifier mass at most `2⁻²⁷` suffices for the `2⁻²⁶` benchmark. -/
+theorem coveredJointAdvantage_lt_at_benchmark {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (hp : meanPrefixSeparatedFullVerifierNoHitWinMass a (signingFrameDomain a) ≤ 1 / 2 ^ 27) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 26 := by
+  apply coveredJoint_lt_of_rootBudget a cap hq hs (r := 23 / 8 / 2 ^ 15) hp
+  · apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    repeat rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    norm_num
+  · apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
+    repeat first
+    | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    | rw [ENNReal.toReal_pow]
+    norm_num
+
+/-- At the proposed structural and FORS budgets the joint comparison reaches `2⁻²⁷`. -/
+theorem coveredJointAdvantage_lt_of_component_targets {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (hp : meanPrefixSeparatedFullVerifierNoHitWinMass a (signingFrameDomain a) ≤
+      1 / 2 ^ 29 + 1 / 2 ^ 33) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
+  apply coveredJoint_lt_of_rootBudget a cap hq hs (r := 3 / 2 / 2 ^ 15) hp
+  · apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    repeat rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    norm_num
+  · apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
+    repeat first
+    | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    | rw [ENNReal.toReal_pow]
+    norm_num
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

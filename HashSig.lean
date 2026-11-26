@@ -282,7 +282,9 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAverageHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalGameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointDisagreement
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoComparison
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoSampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoVerifier

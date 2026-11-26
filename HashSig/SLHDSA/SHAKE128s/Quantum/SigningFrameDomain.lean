@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoComparison
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointAdvantage
 public import VCVio.Quantum.Comp.PortSupport
 import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
@@ -301,6 +302,16 @@ theorem advantage_le_coveredPrefixSeparatedIndependentMemoWireWinMass (q s : ℕ
         wireHiddenRootCharge q) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
   advantage_le_meanPrefixSeparatedIndependentMemoWireWinMass a _ (Finset.subset_union_left.trans
+    Finset.subset_union_left) (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
+
+/-- The stock joint comparison on a domain covering every reachable signing frame. -/
+theorem advantage_le_coveredJointFullVerifierNoHitWinMass (q s : ℕ)
+    (cap : ∀ pk, (a.main pk).Within q s) :
+    advantage a ≤
+      ((meanPrefixSeparatedFullVerifierNoHitWinMass a (signingFrameDomain a) + 3929 / 2 ^ 128 +
+          ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
+  advantage_le_jointFullVerifierNoHitWinMass a _ (Finset.subset_union_left.trans
     Finset.subset_union_left) (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

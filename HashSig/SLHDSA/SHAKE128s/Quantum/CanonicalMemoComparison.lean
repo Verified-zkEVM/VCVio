@@ -49,6 +49,107 @@ private def signingNonce (memo : Bytes → Digest) : (WireSpec B).Port → Optio
   | .inr request => request.frame.map memo
 
 open Classical in
+/-- The stopped reference run pays at most one uniform slice-key guess per signing
+request and one for the parsed terminal nonce, for any ordinary acceptance event. -/
+private theorem keyAverage_stoppedWireMass_le
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (setup : Setup)
+    (base : Bytes → HashOutput) (memo : Bytes → Digest) (q s : ℕ)
+    (cap : ∀ pk, (a.main pk).Within q s) (event : Set (WireOutcome B E)) :
+    let : MeasurableSpace (WireOutcome B E) := ⊤
+    let x := program a setup.pk
+    let initial := a.initial.prod (SubState.basis ())
+    let loc := fun i (_ : WireHist) => signingNonce (B := B) memo i
+    let stop := fun key i h => decide (loc i h = some key)
+    let cut := fun key => x.stopBeforeQuery (fun _ _ h => h)
+      (referenceLedger (QuantumGame.Address B)) (stop key) []
+    let accept (key : Digest) (b : WireOutcome B E) :=
+      decide (b ∈ event) || decide (forgeryNonce b.2 = some key)
+    let w : ℝ≥0∞ := (2 ^ 128 : ℝ≥0∞)⁻¹
+    let measure := fun key => historyEventMass
+      (fun _ _ h => h) (referenceLedger (QuantumGame.Address B)) (QReg.of Unit)
+      (fun o _ => (LocalSig.Interp.instruments o).frame Unit)
+      (fun i E e h =>
+        (referenceRuntime QuantumGame.Address.bytes base memo setup h).queryStep i E e)
+      (acceptStopped (accept key)) (cut key) [] initial.matrix
+    (∑' key : Digest, w * measure key) ≤
+      (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup x []
+        ).outcomeMeasure initial event + ((s : ℝ≥0∞) + 1) / 2 ^ 128 := by
+  classical
+  intro _ x initial loc stop cut accept w measure
+  have hs := wireProgram_signingBound _ [] (cap (Bridge.pkMap setup.pk))
+  let selected : (WireSpec B).Port → Bool := Sum.elim (fun _ => false) (fun _ => true)
+  let localHistory := fun {A : QReg} (o : (LocalSig.instruments).Op A)
+    (_ : (LocalSig.instruments).Outcome o) (h : WireHist) => h
+  let ledger := referenceLedger (QuantumGame.Address B)
+  let localStep := fun {A : QReg} (o : (LocalSig.instruments).Op A) (_ : WireHist) =>
+    (LocalSig.Interp.instruments o).frame Unit
+  let queryStep := fun {A : QReg} (i : (WireSpec B).Port) (E : QReg)
+    (e : A ≃ (WireSpec B).In i × E) (h : WireHist) =>
+      (referenceRuntime QuantumGame.Address.bytes base memo setup h).queryStep i E e
+  let ordinary := fun (b : WireOutcome B E) => decide (b ∈ event)
+  let stoppedMass key := stopMass localHistory ledger (stop key) (QReg.of Unit) localStep
+    queryStep x [] initial.matrix
+  let mass ok := historyEventMass localHistory ledger (QReg.of Unit) localStep queryStep ok
+    x [] initial.matrix
+  have hstep (key : Digest) : measure key ≤ stoppedMass key + mass (accept key) := by
+    change historyEventMass localHistory ledger (QReg.of Unit) localStep queryStep
+      (acceptStopped (accept key)) (cut key) [] initial.matrix ≤ _
+    rw [historyEventMass_acceptStopped_eq_add localHistory ledger (stop key) (QReg.of Unit)
+      localStep queryStep (accept key) x [] initial.matrix]
+    exact add_le_add le_rfl (historyEventMass_acceptUnstopped_le localHistory ledger (stop key)
+      (QReg.of Unit) localStep queryStep (accept key) x [] initial.posSemidef)
+  have trace_le : ENNReal.ofReal initial.matrix.trace.re ≤ 1 :=
+    (ENNReal.ofReal_le_ofReal initial.trace_re_le_one).trans_eq ENNReal.ofReal_one
+  have hit_signs (i : (WireSpec B).Port) (h : WireHist) (key : Digest)
+      (hit : loc i h = some key) : selected i = true := by
+    cases i with
+    | inl u => simp [loc, signingNonce] at hit
+    | inr request => rfl
+  have charge_eq : (fun i => (selected i).toNat) = signingCharge (B := B) := by
+    funext i
+    cases i <;> rfl
+  have hsigning : x.IsQueryChargeBound (fun i => (selected i).toNat) s := by
+    rw [charge_eq]
+    exact hs
+  have hc : (Fintype.card Digest : ℝ≥0∞) = 2 ^ 128 := by
+    rw [show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
+      Nat.cast_pow, Nat.cast_ofNat]
+  have sum_sign : (∑ key : Digest, w * stoppedMass key) ≤ (s : ℝ≥0∞) / 2 ^ 128 := by
+    have hstop := average_key_stopMass_le localHistory ledger (QReg.of Unit) localStep
+      queryStep selected loc hit_signs x [] initial.posSemidef hsigning
+    rw [hc] at hstop
+    refine hstop.trans ?_
+    calc
+      _ ≤ (s : ℝ≥0∞) * 1 / 2 ^ 128 := by gcongr
+      _ = _ := by rw [mul_one]
+  have sum_term : (∑ key : Digest, w * mass (accept key)) ≤ mass ordinary + 1 / 2 ^ 128 := by
+    have hterm := uniform_historyEventMass_le_add_guess localHistory ledger (QReg.of Unit)
+      localStep queryStep ordinary accept (fun b => forgeryNonce b.2) x []
+      initial.posSemidef (fun k b h => by simpa [accept, ordinary] using h)
+    rw [hc] at hterm
+    refine hterm.trans ?_
+    calc
+      _ ≤ mass ordinary + (2 ^ 128 : ℝ≥0∞)⁻¹ * 1 := by gcongr
+      _ = _ := by rw [mul_one, one_div]
+  have mass_ordinary : mass ordinary =
+      (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup x []
+        ).outcomeMeasure initial event := by
+    let : MeasurableSpace (WireOutcome B E) := ⊤
+    exact historyEventMass_eq_outcomeMeasure localHistory ledger (QReg.of Unit) localStep
+      queryStep event (by trivial) x [] initial
+  rw [tsum_fintype]
+  calc
+    _ ≤ ∑ key : Digest, w * (stoppedMass key + mass (accept key)) :=
+      Finset.sum_le_sum fun key _ => mul_le_mul_right (hstep key) w
+    _ = (∑ key : Digest, w * stoppedMass key) + ∑ key : Digest, w * mass (accept key) := by
+      simp only [mul_add, Finset.sum_add_distrib]
+    _ ≤ (s : ℝ≥0∞) / 2 ^ 128 + (mass ordinary + 1 / 2 ^ 128) :=
+      add_le_add sum_sign sum_term
+    _ = _ := by
+      simp only [mass_ordinary, div_eq_mul_inv, add_mul]
+      ac_rfl
+
+open Classical in
 /-- At fixed public seed, canonical labels, tape and baseline raw table, replacing the
 programmed randomizer slice by the baseline increases the root bound by the direct
 query term. The bound adds a signing and terminal alias allowance to the independent-memo
@@ -93,7 +194,6 @@ theorem rpow_inv_two_keyAverage_patchedMemo_le
     (fun i E e h => (query b h).queryStep i E e)
     (acceptStopped (accept key)) (cut key) [] initial.matrix
   have hq : x.IsQueryBoundAt (.inl ()) q := wireProgram_queryBound _ [] (cap _)
-  have hs : x.IsQueryChargeBound signingCharge s := wireProgram_signingBound _ [] (cap _)
   have root := rpow_inv_two_meanStoppedSliceEvent_le .instruments QuantumGame.Address.bytes
     D setup tape table memo x stop (fun key => acceptStopped (accept key)) [] initial q hq
   have outside (key : Digest) (input : Bytes)
@@ -169,74 +269,7 @@ theorem rpow_inv_two_keyAverage_patchedMemo_le
   -- The reference event is bounded by ordinary acceptance and the two alias allowances.
   have hBaseline : (∑' key : Digest, w * measure base key) ≤
       openWireWinMass a setup base memo + ((s : ℝ≥0∞) + 1) / 2 ^ 128 := by
-    let selected : (WireSpec B).Port → Bool := Sum.elim (fun _ => false) (fun _ => true)
-    let localHistory := fun {A : QReg} (o : (LocalSig.instruments).Op A)
-      (_ : (LocalSig.instruments).Outcome o) (h : WireHist) => h
-    let ledger := referenceLedger (QuantumGame.Address B)
-    let localStep := fun {A : QReg} (o : (LocalSig.instruments).Op A) (_ : WireHist) =>
-      (LocalSig.Interp.instruments o).frame Unit
-    let queryStep := fun {A : QReg} (i : (WireSpec B).Port) (E : QReg)
-      (e : A ≃ (WireSpec B).In i × E) (h : WireHist) => (query base h).queryStep i E e
-    let ordinary := fun (b : WireOutcome B E) => decide (b ∈ event setup base)
-    let stoppedMass key := stopMass localHistory ledger (stop key) (QReg.of Unit) localStep
-      queryStep x [] initial.matrix
-    let mass ok := historyEventMass localHistory ledger (QReg.of Unit) localStep queryStep ok
-      x [] initial.matrix
-    have hstep (key : Digest) : measure base key ≤ stoppedMass key + mass (accept key) := by
-      change historyEventMass localHistory ledger (QReg.of Unit) localStep queryStep
-        (acceptStopped (accept key)) (cut key) [] initial.matrix ≤ _
-      rw [historyEventMass_acceptStopped_eq_add localHistory ledger (stop key) (QReg.of Unit)
-        localStep queryStep (accept key) x [] initial.matrix]
-      exact add_le_add le_rfl (historyEventMass_acceptUnstopped_le localHistory ledger (stop key)
-        (QReg.of Unit) localStep queryStep (accept key) x [] initial.posSemidef)
-    have trace_le : ENNReal.ofReal initial.matrix.trace.re ≤ 1 :=
-      (ENNReal.ofReal_le_ofReal initial.trace_re_le_one).trans_eq ENNReal.ofReal_one
-    have hit_signs (i : (WireSpec B).Port) (h : WireHist) (key : Digest)
-        (hit : loc i h = some key) : selected i = true := by
-      cases i with
-      | inl u => simp [loc, signingNonce] at hit
-      | inr request => rfl
-    have charge_eq : (fun i => (selected i).toNat) = signingCharge (B := B) := by
-      funext i
-      cases i <;> rfl
-    have hsigning : x.IsQueryChargeBound (fun i => (selected i).toNat) s := by
-      rw [charge_eq]
-      exact hs
-    have hc : (Fintype.card Digest : ℝ≥0∞) = 2 ^ 128 := by
-      rw [show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
-        Nat.cast_pow, Nat.cast_ofNat]
-    have sum_sign : (∑ key : Digest, w * stoppedMass key) ≤ (s : ℝ≥0∞) / 2 ^ 128 := by
-      have hstop := average_key_stopMass_le localHistory ledger (QReg.of Unit) localStep
-        queryStep selected loc hit_signs x [] initial.posSemidef hsigning
-      rw [hc] at hstop
-      refine hstop.trans ?_
-      calc
-        _ ≤ (s : ℝ≥0∞) * 1 / 2 ^ 128 := by gcongr
-        _ = _ := by rw [mul_one]
-    have sum_term : (∑ key : Digest, w * mass (accept key)) ≤ mass ordinary + 1 / 2 ^ 128 := by
-      have hterm := uniform_historyEventMass_le_add_guess localHistory ledger (QReg.of Unit)
-        localStep queryStep ordinary accept (fun b => forgeryNonce b.2) x []
-        initial.posSemidef (fun k b h => by simpa [accept, ordinary] using h)
-      rw [hc] at hterm
-      refine hterm.trans ?_
-      calc
-        _ ≤ mass ordinary + (2 ^ 128 : ℝ≥0∞)⁻¹ * 1 := by gcongr
-        _ = _ := by rw [mul_one, one_div]
-    have mass_ordinary : mass ordinary = openWireWinMass a setup base memo := by
-      let : MeasurableSpace (WireOutcome B E) := ⊤
-      exact historyEventMass_eq_outcomeMeasure localHistory ledger (QReg.of Unit) localStep
-        queryStep (event setup base) (by trivial) x [] initial
-    rw [tsum_fintype]
-    calc
-      _ ≤ ∑ key : Digest, w * (stoppedMass key + mass (accept key)) :=
-        Finset.sum_le_sum fun key _ => mul_le_mul_right (hstep key) w
-      _ = (∑ key : Digest, w * stoppedMass key) + ∑ key : Digest, w * mass (accept key) := by
-        simp only [mul_add, Finset.sum_add_distrib]
-      _ ≤ (s : ℝ≥0∞) / 2 ^ 128 + (mass ordinary + 1 / 2 ^ 128) :=
-        add_le_add sum_sign sum_term
-      _ = _ := by
-        simp only [mass_ordinary, div_eq_mul_inv, add_mul]
-        ac_rfl
+    exact keyAverage_stoppedWireMass_le a setup base memo q s cap (event setup base)
   refine (ENNReal.rpow_le_rpow (tsum_le_tsum fun key => mul_le_mul_right (hPatched key) w)
     (by norm_num : (0 : ℝ) ≤ 2⁻¹)).trans (root.trans ?_)
   exact add_le_add (ENNReal.rpow_le_rpow hBaseline (by norm_num)) le_rfl

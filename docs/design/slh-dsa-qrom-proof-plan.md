@@ -9,9 +9,10 @@ to a runtime law, a witness, and a resource bound.
 The exact wire game, classical embedding, fixed-table same-randomizer
 witness, and local FORS estimates are proved. The stock advantage
 reduces to a canonical open game with an independent finite memo tape.
-The bound includes the setup probability, the hidden-value comparison,
-the memo slice comparison, and the signing and terminal alias allowance.
-Whole-run FORS coverage and structural forgery remain open.
+The stock theorem charges hidden-value and memo-slice disagreements together.
+Its residual is full-verifier strong acceptance on the open run, restricted
+to publicly separated setups and outcomes with no unopened verifier hit.
+The classifier, whole-run FORS coverage and structural forgery bounds remain open.
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
 ## Headline theorem and paper proof
@@ -199,7 +200,7 @@ ledger and quantum state.
 [Covered stock comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/SigningFrameDomain.lean) ·
 [Prefix-separated memo comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoComparison.lean)
 
-At $q_H=2^{48}$ the squared sum of the two root charges is about
+For the separate-hybrid comparison at $q_H=2^{48}$ the squared sum of the two root charges is about
 $2^{-28}$. At the maximum caps the exact threshold on $p_{\mathrm{memo}}$
 for a strict $2^{-26}$ bound is slightly below $2^{-28}$, because the
 verifier, alias and setup terms are positive. The HashSig test library
@@ -244,11 +245,34 @@ a root charge of $2q_H/2^{64}$ for a common observed event of the stopped
 runs, at fixed public seed, padding, base table and memo.
 [Joint disagreement and root comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointDisagreement.lean)
 
-The joint comparison uses baseline signing on both sides. A stock-game
-application needs the full patched sampling law and the equality of the
-stopped signing steps with the stock signer, together with the terminal
-alias and verifier comparison. The conditional benchmark above uses the
-composed stock inequality with separate hybrids.
+The stock experiment has exactly the joint sampler's full-table winning mass.
+The public seed, raw tape, base table and padding can be drawn before the
+graph cells and the slice key. On good setups the full patched table supplies
+the tape randomizer. Stopping before the first signing alias preserves the
+entire stock instrument when signing uses the baseline open table. At a
+terminal forgery the full verifier gives the same decision after removing
+the patch if the parsed randomizer differs from the slice key. The reference
+therefore pays at most one key guess for each signing request and one at
+the terminal output.
+[Sampling and stopped signer](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointStock.lean)
+
+Writing $r$ for the publicly separated, no-hit full-verifier winning mass on
+the open run, Lean proves the following bound for every finite direct-query
+window, including at the domain covering all reachable signing frames.
+
+$$
+  \operatorname{Adv}_{\mathrm{SUF}}(A)
+  \le \left(\sqrt{r + 3929\,2^{-128} + (s+1)2^{-128}}
+                + 2q_H/2^{64}\right)^2 + 2^{-128}+2^{-165}.
+$$
+
+At $s\le2^{64}$ and $q_H\le2^{48}$, $r\le2^{-27}$ suffices for a strict
+$2^{-26}$ bound. The proposed $r\le2^{-29}+2^{-33}$ would give a strict
+$2^{-27}$ bound. Both implications are checked. Bounding $r$ for actual
+adversaries still requires the classifier and the adaptive FORS and structural
+probability estimates.
+[Stock joint inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
+[Conditional benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
 
 ## Canonical table and the forgery events
 
@@ -1005,8 +1029,7 @@ values suffice at the benchmark.
 The original planning formula gave a fallback below $2^{-12}$ and a
 value below $2^{-26}$ with the load-guard target $2^{-32}$. These probes
 record the original arithmetic assumptions. The current benchmark uses
-the covered stock comparison and the same-run verifier transfer in
-[Memoized randomizers](#memoized-randomizers). The remaining classifier
+the [joint stock comparison](#joint-direct-query-comparison). The remaining classifier
 and probability bounds concern the full-verifier event on the open run.
 
 Run the probes from the repository root.
