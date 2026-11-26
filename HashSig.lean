@@ -285,6 +285,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSetupCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigner
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTransport
@@ -305,6 +306,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.OffCanonicalTable
+public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeBudget

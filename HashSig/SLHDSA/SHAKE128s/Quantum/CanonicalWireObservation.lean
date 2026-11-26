@@ -9,7 +9,9 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalGameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.Equality
+import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
 import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigner
+import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalGameLaw
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
@@ -129,6 +131,35 @@ noncomputable def stockMemo (setup : Setup) (base : Bytes → HashOutput)
     (frame : Bytes) : Digest :=
   Hashing.truncate (full setup base (Hashing.randomizerInput setup.prf setup.publicSeed frame))
 
+/-- The deterministic randomizer memo read from the base table at fixed seeds. -/
+def baseMemo (prf publicSeed : Digest) (base : Bytes → HashOutput) (frame : Bytes) : Digest :=
+  Hashing.truncate (base (Hashing.randomizerInput prf publicSeed frame))
+
+/-- With distinct PRF and public seeds, all randomizer inputs retain their full base answers.
+Canonical graph programming is confined to inputs with the public seed prefix. -/
+theorem full_randomizerInput_eq_base (setup : Setup) (base : Bytes → HashOutput)
+    (hne : setup.prf ≠ setup.publicSeed) (frame : Bytes) :
+    full setup base (Hashing.randomizerInput setup.prf setup.publicSeed frame) =
+      base (Hashing.randomizerInput setup.prf setup.publicSeed frame) := by
+  let input := Hashing.randomizerInput setup.prf setup.publicSeed frame
+  have unprogrammed : setup.warm input = none := by
+    by_contra hmem
+    obtain ⟨node, hnode⟩ := CanonicalGraph.Programming.cacheFrom_empty_canonical
+      setup.publicSeed setup.table.1 (CanonicalGraph.fullOutput setup.table.1 setup.table.2)
+      CanonicalGraph.Programming.order input hmem
+    exact RandomizerGate.canonicalInput_ne_randomizerInput setup.publicSeed setup.prf
+      setup.publicSeed setup.table.1 node frame hne hnode.symm
+  change full setup base input = base input
+  simp [full, unprogrammed]
+
+/-- With the seeds and base table fixed, the stock memo is constant under every
+choice of canonical cells and padding when the PRF seed differs from the public seed. -/
+theorem stockMemo_eq_baseMemo (setup : Setup) (base : Bytes → HashOutput)
+    (hne : setup.prf ≠ setup.publicSeed) :
+    stockMemo setup base = baseMemo setup.prf setup.publicSeed base := by
+  funext frame
+  simp only [stockMemo, baseMemo, full_randomizerInput_eq_base setup base hne]
+
 /-- Winning mass on the full canonical terminal instrument, starting with empty signing and
 disclosure logs. The stock verifier and strong freshness test inspect the returned wire bytes. -/
 noncomputable def fullWireWinMass {B : ℕ} {E : QReg}
@@ -143,6 +174,17 @@ noncomputable def fullWireWinMass {B : ℕ} {E : QReg}
     .instruments program []).outcomeMeasure (a.initial.prod (SubState.basis ()))
       (wireAcceptanceEvent (fun leaf => (e.symm leaf).1) setup
         (fun leaf => Game.Fresh (e.symm leaf).2 (e.symm leaf).1) (fun _ => full setup base))
+
+/-- The full canonical acceptance weight is at most one. -/
+theorem fullWireWinMass_le_one {B : ℕ} {E : QReg}
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (setup : Setup)
+    (base : Bytes → HashOutput) :
+    fullWireWinMass a setup base ≤ 1 := by
+  let : MeasurableSpace (List HashOutput × (Σ u, QuantumComp₂.Leaf
+      (QReg.of (Workspace B E)) (Game.Forgery × Game.SigningLog) u)) := ⊤
+  unfold fullWireWinMass
+  exact (measure_mono (Set.subset_univ _)).trans
+    (DSubInstrument.outcomeMeasure_apply_univ_le_one _ _)
 
 private theorem forgetLedger {A : Type} {L : Type} {Z : Type*} [Fintype A] (C : Z → Type)
     [∀ z, Fintype (C z)] [MeasurableSpace Z] [MeasurableSpace (L × Z)]
@@ -240,6 +282,31 @@ open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 local notation "extendHashTable" => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
 
+/-- The exact canonical winning-mass law holds on each finite domain containing every
+canonical input and every input used by the wire analysis. -/
+theorem advantage_eq_mean_fullWireWinMass_of_subset {B : ℕ} {E : QReg}
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
+    (hc : canonicalDomain ⊆ D) (ha : analysisDomain FIPS205.scheme a ⊆ D) :
+    letI : MeasurableSpace (Digest × Digest) := ⊤
+    letI : MeasurableSpace ((D → HashOutput) × (Cells × Padding)) := ⊤
+    advantage a = ∫⁻ seeds, ∫⁻ p,
+      fullWireWinMass a ⟨seeds.1, seeds.2, p.2⟩ (extendHashTable D p.1)
+        ∂𝒟[$ᵗ ((D → HashOutput) × (Cells × Padding))]
+          ∂𝒟[$ᵗ (Digest × Digest)] := by
+  classical
+  let : MeasurableSpace (Digest × Digest) := ⊤
+  let : MeasurableSpace ((D → HashOutput) × (Cells × Padding)) := ⊤
+  let : MeasurableSpace (Option Game.Outcome × ℝ≥0∞) := ⊤
+  rw [advantage_eq_canonical a D hc ha]
+  simp only [lintegral_evalDist_eq_tsum, canonicalWeightedRun, tsum_prEvent_bind_mul]
+  apply tsum_congr
+  intro seeds
+  apply congrArg (_ * ·)
+  apply tsum_congr
+  intro p
+  apply congrArg (_ * ·)
+  exact weightedAfterKeys_win_eq_fullWireWinMass a ⟨seeds.1, seeds.2, p.2⟩ (extendHashTable D p.1)
+
 /-- The stock strong-forgery advantage equals the mean acceptance weight of the full canonical
 terminal instrument with its table-derived memo. Key generation, signing, direct queries and
 verification share one table. The expectation ranges over all setups. -/
@@ -251,20 +318,7 @@ theorem advantage_eq_mean_fullWireWinMass {B : ℕ} {E : QReg}
     advantage a = ∫⁻ seeds, ∫⁻ p,
       fullWireWinMass a ⟨seeds.1, seeds.2, p.2⟩ (extendHashTable D p.1)
         ∂𝒟[$ᵗ ((D → HashOutput) × (Cells × Padding))]
-          ∂𝒟[$ᵗ (Digest × Digest)] := by
-  classical
-  let D := canonicalDomain ∪ analysisDomain FIPS205.scheme a
-  let : MeasurableSpace (Digest × Digest) := ⊤
-  let : MeasurableSpace ((D → HashOutput) × (Cells × Padding)) := ⊤
-  let : MeasurableSpace (Option Game.Outcome × ℝ≥0∞) := ⊤
-  rw [advantage_eq_canonical a D Finset.subset_union_left Finset.subset_union_right]
-  simp only [lintegral_evalDist_eq_tsum, canonicalWeightedRun, tsum_prEvent_bind_mul]
-  apply tsum_congr
-  intro seeds
-  apply congrArg (_ * ·)
-  apply tsum_congr
-  intro p
-  apply congrArg (_ * ·)
-  exact weightedAfterKeys_win_eq_fullWireWinMass a ⟨seeds.1, seeds.2, p.2⟩ (extendHashTable D p.1)
+          ∂𝒟[$ᵗ (Digest × Digest)] :=
+  advantage_eq_mean_fullWireWinMass_of_subset a _ Finset.subset_union_left Finset.subset_union_right
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

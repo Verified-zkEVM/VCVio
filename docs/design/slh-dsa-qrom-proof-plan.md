@@ -141,9 +141,13 @@ table law on any finite analysis domain. The joint sample contains the
 uniform table and its full response at each address in the secret slice.
 The slice includes every in-domain suffix, even one that cannot be a
 framed request. The same raw address always uses the same answer.
-The hop still needs the accepting-prefix comparison and the
-direct-query bound.
-[Raw randomizer slice](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerTable.lean)
+Closing the finite domain under changes to both seed blocks gives one
+suffix type for every key pair. The exact wire law permits this enlarged
+domain, and the slice resampling law preserves the full raw answers
+with a tape drawn on that shared type. The hop still needs the
+accepting-prefix comparison and the direct-query bound.
+[Raw randomizer slice](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerTable.lean) ·
+[Common suffix tape](../../HashSig/SLHDSA/SHAKE128s/Quantum/RandomizerDomain.lean)
 
 **Statement.** For the same adversary and direct budget, compare the real
 winning event with the winning event of a signer which uses one uniform
@@ -809,11 +813,24 @@ a new valid signature on a previously signed request.
 [Key generation and verification](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalExperiment.lean) ·
 [Weighted wire-game law](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalGameLaw.lean)
 
-For the hidden-value comparison, the memo must be held fixed while
-averaging over the graph cells. The stock memo reads the full table and
-can depend on those cells. The independent-memo hop must account for
-repeated requests and honest byte aliases. The comparison on good
-setups also needs a probability bound for the excluded setups.
+On good setups, the PRF and public seeds differ. Canonical programming
+therefore preserves the full answer at every `PRF_msg` input. With the
+base table and seeds fixed, the stock memo is constant across draws of
+the cells and response tails. This suffices for the hidden-value
+comparison. The independent-memo hop for the open game must still
+account for adaptive queries to the PRF slice and honest byte aliases.
+[Stock memo law](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalWireObservation.lean)
+
+The excluded-setup probability under the canonical sampler is at
+most $2^{-128}+2^{-165}$. The first term charges equal seeds. The
+second uses the joint uniform law of the public seed and the root
+cell to bound the address-prefix event. Each setup contributes at
+most one unit of winning mass.
+[Setup charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSetupCharge.lean)
+
+The hidden-value charge grows quadratically in the direct-query cap.
+Its squared value is below $2^{-29}$ throughout the benchmark regime
+$q_H\le 2^{48}$ and reaches one near $q_H=2^{63}$.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -953,7 +970,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The benchmark charge is below $2^{-29}$. The full terminal instrument with the table-derived memo has exactly the stock wire winning mass after averaging. Applying the root comparison still requires the independent-memo hop and accounting for excluded setups. |
+| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The stock memo is fixed across the cell average on good setups. The full terminal instrument has exactly the stock wire winning mass after averaging, and the excluded-setup probability is bounded. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | The independent-memo and structural forgery bounds remain open. The hidden-value root comparison applies to good setups at fixed memo. Its squared charge alone is below $2^{-29}$ at the benchmark. |
 
 The frontier and the checked arithmetic describe conditional coverage

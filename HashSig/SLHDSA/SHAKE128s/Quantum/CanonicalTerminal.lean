@@ -9,6 +9,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalArrivalBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 public import VCVio.Quantum.Comp.HistoryRun
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
+import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 
 /-!
 # Terminal verifier hits in the canonical reference
@@ -38,6 +39,14 @@ noncomputable def referenceTerminal (setup : Setup)
   QuantumComp.runWithHistory (QReg.of Unit) (fun _ _ h => h) (referenceLedger X)
     (fun o _ => (I o).frame Unit)
     (fun k E e h => (referenceRuntime address base memo setup h).queryStep k E e) x served
+
+/-- At a fixed memo, changing the PRF seed leaves the entire reference terminal instrument
+unchanged. The open table and the assembled signatures use the other setup coordinates. -/
+theorem referenceTerminal_prf_irrel (prf prf' publicSeed : Digest) (table : Cells × Padding)
+    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) :
+    referenceTerminal address base memo I ⟨prf, publicSeed, table⟩ x served =
+      referenceTerminal address base memo I ⟨prf', publicSeed, table⟩ x served := by
+  rfl
 
 /-- Each still-unavailable coordinate can be redrawn without changing a terminal branch. -/
 theorem referenceTerminal_branch_redraw (setup : Setup)
