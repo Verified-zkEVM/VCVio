@@ -70,16 +70,17 @@ would leave the reductions themselves unverified.
 
 ## Exact runtime law
 
-The finite-domain evaluator on the game branch preserves every weighted
-observation of the outcome and five counts, including the signing log,
-on any finite superset of the collected addresses. Its zero-byte-window
+The finite-domain evaluator preserves every weighted observation of the
+outcome and five counts, including the signing log, on any finite superset
+of the collected addresses. The `QuantumComp` translation on the collected
+domain uses the same table for every caller. The zero-byte-window
 regression includes an out-of-window signer, repeated requests, a coherent
-call and a trace-losing branch. The remaining equality relates that
-evaluator to `QuantumComp`. The game branch also proves the exact
-one-table law. A weighted expectation sums the local instrument outcomes.
-Finite eager sampling then applies to the entire interleaved run.
-The weighted trace preserves the observable call counts. Syntactic
-charges belong to the remaining `QuantumComp` translation.
+call and a trace-losing branch. The physical-port budget charges one for
+each direct query and includes the honest hash costs of key generation,
+signing and verification. A comparison indexed by direct calls needs to
+retain caller provenance when expanding a classical block.
+[Fixed and sampled runtime laws](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeObserver.lean) ·
+[Compiled budget](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeBudget.lean)
 
 **Statement.** Given an adversary in the present game and a syntactic
 budget, construct a finite raw domain and a `QuantumComp` execution which
@@ -836,7 +837,7 @@ The 26 November FORS review is archived in
 | Replace the ledger threshold with actual-mean query charges (round 2, finding 6). | Local query, signing and terminal estimates use the actual backward mean. The SHAKE ledger-to-binomial comparison, both mean bounds and the ideal overflow estimate are proved. The two-budget scalar step is checked. The actual stopped mass and whole-run induction are open. |
 | The conservative occupancy estimate grows as $p q_H$. | Both finite-amplitude count laws and fresh-signature cancellation are proved. Accumulating the reserve in the adaptive canonical game remains open. |
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
-| The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction and the one-table law are proved on the game branch. `QuantumComp` transport and window-independent security remain open. |
+| The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
 | Before a secret's release, its public image can still be used to test guesses. | The two-coordinate test checks common-reference redraw and exclusion of an already released address. The graph-level lift and the verifier-only claim remain open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |

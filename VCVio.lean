@@ -614,6 +614,7 @@ public import VCVio.Quantum.Foundations.Parallel
 public import VCVio.Quantum.Oracle.Classical
 public import VCVio.Quantum.Oracle.ClassicalCalls
 public import VCVio.Quantum.Oracle.ClassicalParallel
+public import VCVio.Quantum.Oracle.ClassicalPhase
 public import VCVio.Quantum.Oracle.ClassicalRandomized
 public import VCVio.Quantum.Oracle.ClassicalRead
 public import VCVio.Quantum.Oracle.ClassicalRepeatability
@@ -641,6 +642,7 @@ public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
 public import VCVio.Quantum.Oracle.Compressed.Size
 public import VCVio.Quantum.Oracle.Compressed.Truncation
+public import VCVio.Quantum.Oracle.DomainEmbedding
 public import VCVio.Quantum.Oracle.Emulated
 public import VCVio.Quantum.Oracle.EmulatedTensor
 public import VCVio.Quantum.Oracle.Model
