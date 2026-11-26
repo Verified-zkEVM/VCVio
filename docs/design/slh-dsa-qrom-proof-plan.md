@@ -828,9 +828,22 @@ cell to bound the address-prefix event. Each setup contributes at
 most one unit of winning mass.
 [Setup charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSetupCharge.lean)
 
-The hidden-value charge grows quadratically in the direct-query cap.
-Its squared value is below $2^{-29}$ throughout the benchmark regime
-$q_H\le 2^{48}$ and reaches one near $q_H=2^{63}$.
+The stock-to-open comparison averages first over cells and then over
+the base table, response tails, and two seeds. Let $p_{\mathrm{open}}$
+be the open-game winning mass with the base-table memo, counting
+only good setups in the original sampling measure. Lean proves
+\[
+  \operatorname{Adv}_{\mathrm{SUF}}(A)
+  \le
+  \left(\sqrt{p_{\mathrm{open}}}
+          + \frac{2q_H+\sqrt{3929}}{2^{64}}\right)^2
+  + 2^{-128} + 2^{-165}.
+\]
+The hidden-value charge grows quadratically after squaring. Its
+squared value is below $2^{-29}$ for $q_H\le 2^{48}$ and reaches one
+near $q_H=2^{63}$. The independent-memo and forgery bounds now apply
+at the open-game interface.
+[Stock-to-open comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalOpenExperiment.lean)
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -970,7 +983,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The stock memo is fixed across the cell average on good setups. The full terminal instrument has exactly the stock wire winning mass after averaging, and the excluded-setup probability is bounded. |
+| Before a secret's release, its public image can still be used to test guesses. | The stock advantage is bounded by the open-game winning mass with a base-table memo, the hidden-value comparison charge, and the excluded-setup probability. The squared comparison charge is below $2^{-29}$ for $q_H\le2^{48}$. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | The independent-memo and structural forgery bounds remain open. The hidden-value root comparison applies to good setups at fixed memo. Its squared charge alone is below $2^{-29}$ at the benchmark. |
 
 The frontier and the checked arithmetic describe conditional coverage
