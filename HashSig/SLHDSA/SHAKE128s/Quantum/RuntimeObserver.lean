@@ -9,6 +9,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 import all HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
+import ToMathlib.MeasureTheory.Measure.UniformTable
 
 /-!
 # The quantum runtime and the weighted wire experiment
@@ -199,5 +200,45 @@ theorem experiment_eq_runtime (scheme : Game.ExternalScheme FIPS205.Answer PK SK
   apply lintegral_congr
   intro table
   exact (observe_compile scheme adv table f).symm
+
+/-- The compiled wire experiment can draw its raw table on any larger finite domain
+and restrict it to the inputs used by the game. -/
+theorem experiment_eq_runtime_of_subset (scheme : Game.ExternalScheme FIPS205.Answer PK SK)
+    (adv : Adversary B E PK) (f : Result → ℝ≥0∞)
+    (D : Finset Bytes) (h : analysisDomain scheme adv ⊆ D) :
+    letI : MeasurableSpace (D → FIPS205.Answer) := ⊤
+    let restrict (table : D → FIPS205.Answer) (x : analysisDomain scheme adv) :=
+      table ⟨x, h x.property⟩
+    experiment scheme adv f =
+      ∫⁻ table, observeResult
+        ((additiveOracleRuntime (restrict table)).run₂ .instruments (compile scheme adv))
+        (adv.initial.prod (additiveOracleRuntime (restrict table)).init) f
+        ∂𝒟[$ᵗ (D → FIPS205.Answer)] := by
+  classical
+  let : MeasurableSpace (analysisDomain scheme adv → FIPS205.Answer) := ⊤
+  let : MeasurableSpace (D → FIPS205.Answer) := ⊤
+  let : MeasurableSpace FIPS205.Answer := ⊤
+  let e : analysisDomain scheme adv → D := fun x => ⟨x, h x.property⟩
+  have he : Function.Injective e := fun x y eq => Subtype.ext (congrArg (fun d : D => d.val) eq)
+  have discrete (T : Type) [Finite T] [space : MeasurableSpace T]
+      [MeasurableSingletonClass T] : space = ⊤ :=
+    eq_top_iff.mpr fun s _ => s.to_countable.measurableSet
+  have hm : (ProbabilityTheory.uniformOn Set.univ : Measure (D → FIPS205.Answer)).map
+      (fun table => table ∘ e) = ProbabilityTheory.uniformOn Set.univ := by
+    let law (large : MeasurableSpace (D → FIPS205.Answer))
+        (small : MeasurableSpace (analysisDomain scheme adv → FIPS205.Answer)) : Prop :=
+      letI := large
+      letI := small
+      (ProbabilityTheory.uniformOn Set.univ : Measure (D → FIPS205.Answer)).map
+        (fun table => table ∘ e) = ProbabilityTheory.uniformOn Set.univ
+    have hl : law MeasurableSpace.pi MeasurableSpace.pi :=
+      ProbabilityTheory.uniformOn_univ_map_comp_injective (R := FIPS205.Answer) he
+    change law ⊤ ⊤
+    rw [← @discrete (D → FIPS205.Answer) _ MeasurableSpace.pi _,
+      ← @discrete (analysisDomain scheme adv → FIPS205.Answer) _ MeasurableSpace.pi _]
+    exact hl
+  rw [experiment_eq_runtime, SampleableType.evalDist_uniformSample,
+    SampleableType.evalDist_uniformSample, ← hm]
+  exact lintegral_map .of_discrete .of_discrete
 
 end SLHDSA.SHAKE128s.QuantumGame.Runtime

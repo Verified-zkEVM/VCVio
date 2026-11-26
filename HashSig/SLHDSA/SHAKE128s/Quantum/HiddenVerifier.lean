@@ -130,6 +130,33 @@ noncomputable def wireVerifyLog (cache : QueryCache HashSpec) (pk : PublicKey)
   (simulateQ (replayWire cache).withLogging
     (FIPS205.scheme.verify (Bridge.pkMap pk) request wire)).run.run.2
 
+/-- The stock FIPS 205 verifier's decision under a fixed paper replay table. -/
+noncomputable def wireVerifyResult (cache : QueryCache HashSpec) (pk : PublicKey)
+    (request : Message) (wire : Bytes) : Bool :=
+  (simulateQ (replayWire cache)
+    (FIPS205.scheme.verify (Bridge.pkMap pk) request wire)).run
+
+/-- If the left verifier log avoids the inputs on which two tables may disagree, both
+stock verifier runs give the same decision. -/
+theorem wire_verify_eq_of_no_hit (left right : QueryCache HashSpec) (pk : PublicKey)
+    (request : Message) (wire : Bytes) (hit : Bytes → Prop)
+    (agree : ∀ input, ¬ hit input → replay left input = replay right input)
+    (noHit : ¬ ∃ input, (∃ e ∈ wireVerifyLog left pk request wire, e.1 = .inr input) ∧ hit input) :
+    wireVerifyResult left pk request wire = wireVerifyResult right pk request wire := by
+  let verify := FIPS205.scheme.verify (Bridge.pkMap pk) request wire
+  have h := run_simulateQ_withLogging_eq_of_agree (replayWire left) (replayWire right) verify
+    (fun e he => by
+      cases hi : e.1 with
+      | inl _ => rfl
+      | inr input =>
+        exact congrArg Bridge.answerEquiv (agree input (fun hhit =>
+          noHit ⟨input, ⟨e, he, hi⟩, hhit⟩)))
+  have result := congrArg Prod.fst h
+  change (Prod.fst <$> (simulateQ (replayWire left).withLogging verify).run).run =
+    (Prod.fst <$> (simulateQ (replayWire right).withLogging verify).run).run at result
+  rw [QueryImpl.fst_map_run_withLogging, QueryImpl.fst_map_run_withLogging] at result
+  exact result
+
 /-- A raw query occurs in the wire verifier's log exactly when it is reached by
 the corresponding hash-only replay. -/
 theorem mem_wire_verify_log_iff (cache : QueryCache HashSpec) (pk : PublicKey)

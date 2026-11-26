@@ -200,23 +200,31 @@ would still give a spurious square-root sum over those ranks.
 
 ### Representation of honest values
 
-Condition the memoized experiment on its canonical graph labels and
-answer tails. `CanonicalGraph.Programming.warmup_uniform` samples those
-labels by traversing unique structural inputs in rank order. Prove the
-fixed-table decomposition and integrate it once for the QROM. The
-ambient raw table has the recorded full answers at canonical inputs and
-independent uniform answers on all other inputs. Runtime access on
-superpositions must preserve coherences across the two sets of
-addresses. The graph is private challenger data. Sampling it in this
-representation is an exact change of variables, so it incurs neither a
-graph-size oracle cost nor a running-time claim.
+Sample the full answers at structural nodes independently of the base
+raw table. A structural address depends only on the secret seed and
+responses at lower ranks. Exchanging full answers in reverse rank order
+gives the canonical overlay of the sampled table. For fixed public and
+`PRF_msg` seeds, the raw table on a domain containing every possible
+canonical input and the secret seed have the law of independent uniform
+draws. This holds in the FIPS 205 answer encoding and retains all 30
+bytes at each address. Re-evaluating the honest graph on that same full
+table recovers the sampled cells. The wire transport will use a domain
+containing both `canonicalDomain` and the compiled game's analysis
+domain. Runtime access across the canonical and other addresses remains
+a single coherent query to the raw table.
+[Exact canonical sampling](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSampling.lean)
 
-Factor key generation and signature assembly into pure lookups on the
-graph. Use `ShareSigner.strippedSign_eq_draw` and
-`ShareSignCongr.cellSig_congr`. Prove that every honest structural
-request is at its canonical input. Digest reads still use the ambient
-raw table. Distinct prefixes also let a fixed graph representation use
-an empty eligible digest database at initialization.
+At fixed seeds, honest internal key generation reads the setup's keys
+from the full table. At a fixed memo and full table, the honest signing
+suffix agrees with the canonical signature assembler. This covers
+invalid frames and repeated reads at the same frame. The stock signer
+agrees with the assembler when the memo reads `PRF_msg` from the full
+table. The digest is still read from the ambient raw table. The wire experiment's
+fixed-table observation law allows any finite superset of the original
+analysis domain. Distinct prefixes also let a fixed graph representation
+use an empty eligible digest database at initialization.
+[Memoized signer](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSigner.lean) ·
+[Finite-domain observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeObserver.lean)
 
 A sufficient separation event concerns the public seed alone. If an
 honest digest input equals an honest structural input, `PK.seed`
@@ -717,7 +725,10 @@ substate of this same reference interpreter. Redrawing a still-unavailable coord
 preserves that branch, the open verifier table and the public key. Thus it preserves each
 position in the adaptive verification log, including the address the verifier chooses.
 The fixed-ledger first-hit theorem transfers a full-table verifier hit to one of these
-positions. Averaging and summing over the actual terminal branches gives at most
+positions. When there is no hit, the stock verifier gives the same decision on the two
+tables. Full-table acceptance on the reference run is bounded by open-table acceptance
+plus the hit weight, with the same freshness test on both sides. Averaging and summing over
+the actual terminal branches bounds that weight by
 $3929t/2^{128}$, including when the adversary made zero direct calls.
 [Terminal verifier bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTerminal.lean)
 
@@ -747,13 +758,13 @@ and open overlays at a fixed ledger. The log length is at most 3,929.
 [Release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean) ·
 [Stock verifier trace](../../HashSig/SLHDSA/SHAKE128s/Quantum/HiddenVerifier.lean)
 
-To transfer the reference charge to the compiled wire game, relate its key generation,
-honest signing, terminal verification and observation of the win event to the full
-canonical overlay, including the deterministic-randomizer hop. The supported hybrid must
-then compare the full and open runs at a common ledger. At good setups their signing
-transitions agree. Only direct queries advance the discrepancy rank. Account for excluded
-setups in the game comparison while retaining the uniform, unconditioned cell average in
-the incidence proof. The root inequality linking the full event to $D$ and $T$ remains open.
+To transfer the reference charge to the compiled wire game, compose the exact table and
+honest operation laws with the compiled adversary, including the deterministic-randomizer
+hop. The supported hybrid must then compare the full and open runs at a common ledger.
+At good setups their signing transitions agree. Only direct queries advance the
+discrepancy rank. Account for excluded setups in the game comparison while retaining
+the uniform, unconditioned cell average in the incidence proof. The root inequality
+linking the full event to $D$ and $T$ remains open.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -891,7 +902,7 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | Direct and terminal trace accounting are proved for the wire adversary on the canonical reference. The terminal bound includes verifier-only hits and the benchmark reference charge is below $2^{-29}$. Transport from the compiled experiment and the supported root hybrid remain open. |
+| Before a secret's release, its public image can still be used to test guesses. | Direct and terminal trace accounting are proved for the wire adversary on the canonical reference. The terminal bound includes verifier-only hits, and absence of a hit preserves the verifier decision. The benchmark reference charge is below $2^{-29}$. The exact canonical table law is ready to use in the game transport. The supported root comparison remains open. |
 | The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
 The frontier and the checked arithmetic describe conditional coverage

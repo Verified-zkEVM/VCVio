@@ -20,8 +20,8 @@ unavailable at termination preserves that path and its terminal weight.
 
 public section
 
-open Quantum OracleSpec
-open scoped BigOperators
+open Quantum OracleSpec MeasureTheory
+open scoped BigOperators ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
@@ -122,6 +122,23 @@ def VerifierHit (setup : Setup) (served : List HashOutput) (g : Game.Forgery) : 
       entry.1 = .inr inp) ∧ HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
         (locateGuess setup.publicSeed inp)
 
+/-- At a terminal ledger without a verifier hit, the full and open overlays give
+the same stock verifier decision on the same wire forgery. -/
+theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOutput)
+    (g : Game.Forgery) (noHit : ¬ VerifierHit base setup served g) :
+    HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun inp => some (full setup base inp))
+      setup.pk g.message g.signature =
+    HiddenVerifier.wireVerifyResult
+      (QueryCache.ofFn fun inp => some (reference setup served base inp))
+      setup.pk g.message g.signature := by
+  refine HiddenVerifier.wire_verify_eq_of_no_hit _ _ _ _ _
+    (fun inp => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+      (locateGuess setup.publicSeed inp)) ?_ noHit
+  intro inp h
+  change full setup base inp = reference setup served base inp
+  by_contra hne
+  exact h (unopenedMatch_of_reference_ne_full setup served base inp (Ne.symm hne))
+
 variable (x : PublicKey → QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
   (initial : SubState (A × Unit)) (forge : (Σ u, Z u) → Game.Forgery)
 
@@ -132,6 +149,55 @@ noncomputable def verifierHitMass (setup : Setup) : ℝ :=
     if VerifierHit base setup b.1 (forge b.2) then
       ((referenceTerminal address base memo I setup (x setup.pk) served).post initial b
         ).matrix.trace.re else 0
+
+/-- On the reference terminal instrument, replacing the open verifier by the full verifier
+adds at most the weight of unopened matches. The same freshness test is used on both sides. -/
+theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) → Prop) :
+    letI : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
+    let outcome := (referenceTerminal address base memo I setup (x setup.pk) served
+      ).outcomeMeasure initial
+    let accepts (table : List HashOutput → Bytes → HashOutput) :
+        Set (List HashOutput × (Σ u, Z u)) := {b | fresh b.2 ∧
+      HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
+        setup.pk (forge b.2).message (forge b.2).signature = true}
+    outcome (accepts (fun _ => full setup base)) ≤
+      outcome (accepts (fun ledger => reference setup ledger base)) +
+        ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
+  classical
+  dsimp only
+  let : MeasurableSpace (List HashOutput × (Σ u, Z u)) := ⊤
+  let run := referenceTerminal address base memo I setup (x setup.pk) served
+  let hits := {b : List HashOutput × (Σ u, Z u) | VerifierHit base setup b.1 (forge b.2)}
+  let accepts (table : List HashOutput → Bytes → HashOutput) :
+      Set (List HashOutput × (Σ u, Z u)) := {b | fresh b.2 ∧
+    HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
+      setup.pk (forge b.2).message (forge b.2).signature = true}
+  have inclusion : accepts (fun _ => full setup base) ⊆
+      accepts (fun ledger => reference setup ledger base) ∪ hits := by
+    intro b h
+    by_cases hit : VerifierHit base setup b.1 (forge b.2)
+    · exact Or.inr hit
+    · refine Or.inl ⟨h.1, ?_⟩
+      exact (wire_verify_eq_of_not_verifierHit base setup b.1 (forge b.2) hit).symm.trans h.2
+  have hmass : run.outcomeMeasure initial hits =
+      ENNReal.ofReal (verifierHitMass address base memo I x served initial forge setup) := by
+    rw [DSubInstrument.outcomeMeasure_apply _ _ .of_discrete, verifierHitMass,
+      ENNReal.ofReal_tsum_of_nonneg]
+    · apply tsum_congr
+      intro b
+      by_cases hit : b ∈ hits <;> simp [Set.indicator, hits] at hit ⊢ <;> simp [hit, run]
+    · intro b
+      split_ifs
+      · exact (run.post initial b).posSemidef.trace_re_nonneg
+      · exact le_rfl
+    · exact Summable.of_nonneg_of_le
+        (fun b => ite_nonneg (run.post initial b).posSemidef.trace_re_nonneg le_rfl)
+        (fun b => by
+          split_ifs
+          · exact le_rfl
+          · exact (run.post initial b).posSemidef.trace_re_nonneg)
+        (run.isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
+  exact (measure_mono inclusion).trans (measure_union_le _ _ |>.trans_eq (by rw [hmass]))
 
 /-- The stock full-table verifier applied to the reference run's own output has terminal
 unopened-match weight at most 3,929 times the inverse digest cardinality, scaled by the
