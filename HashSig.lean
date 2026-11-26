@@ -318,6 +318,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
+public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
 public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity

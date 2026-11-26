@@ -181,11 +181,20 @@ $$
 $$
 
 The reference mean includes all draws of the public seed and labels.
-Both the raw and suffix tapes have a fixed fallback outside their
-finite domains. The FORS step still needs a finite domain covering
-all reachable reference signing frames to use independent uniform
-nonces at each new frame. Any use of public prefix separation in the
-reference must account for its failure in that mean.
+For each wire adversary and finite direct-query window, choose a finite domain
+covering its reference signing frames. Every encoded signing reply comes from
+the finite signature type, so taking a union over the possible replies covers
+adaptive continuations even when they choose messages longer than the window.
+The first request for a valid frame outside the suffix tape has zero mass,
+including on branches that later lose trace. The raw domain also contains
+every digest input for each covered frame, nonce and public key. Restricting
+the extended, truncated tape to the entire frame set gives exactly a uniform
+function to 128-bit randomizers. A repeated frame uses the same cell. This is
+a distributional statement before observing the signing transcript. The coverage
+proof still has to bound the effect of each honest digest read on the joint
+ledger and quantum state. Any use of
+public prefix separation must account for its failure in the reference mean.
+[Signing-frame domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/SigningFrameDomain.lean)
 [Stock-to-independent-memo theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoComparison.lean)
 
 At $q_H=2^{48}$, the squared sum of the two root charges is about

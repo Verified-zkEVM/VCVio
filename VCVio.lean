@@ -604,6 +604,7 @@ public import VCVio.Quantum.Comp.HybridProjected
 public import VCVio.Quantum.Comp.Lift
 public import VCVio.Quantum.Comp.LocalSig
 public import VCVio.Quantum.Comp.Parallel
+public import VCVio.Quantum.Comp.PortSupport
 public import VCVio.Quantum.Comp.Potential
 public import VCVio.Quantum.Comp.QueryBound
 public import VCVio.Quantum.Comp.QueryMass
