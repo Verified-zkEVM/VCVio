@@ -8,9 +8,10 @@ to a runtime law, a witness, and a resource bound.
 
 This plan is based on the exact game at `0dcf47f5e` and the FORS union-score
 lemmas at `15311c15b`. The game and classical embedding, fixed-table
-same-randomizer witness, and local FORS estimates are proved. Composition
-and the structural and secret-search probability bounds below are proof
-targets. The game contract is in `docs/design/slh-dsa-qrom-suf-cma.md`
+same-randomizer witness, and local FORS estimates are proved. The canonical
+hidden-value comparison bounds direct and terminal hits on good setups for
+a fixed memo. The shared-table randomizer comparison, excluded-setup mass,
+adaptive FORS coverage and structural forgery probability are open. The game contract is in `docs/design/slh-dsa-qrom-suf-cma.md`
 on the game branch. The local estimates give the transition statements.
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
@@ -793,10 +794,26 @@ table, erasing the analysis ledger preserves the stock adversary's
 forgery, ordered signing log, and unnormalized workspace.
 [Fixed-table wire adversary](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTransport.lean)
 
-To use this bound in the compiled wire game, join the key-generation
-prefix and terminal observation to the fixed-table adversary law. The
-game comparison must replace the derived memo with an independent
-one and add the probability of setups outside the good event.
+The full overlay with its table-derived memo now has an exact wire-game
+interpretation. Stock FIPS key generation has the joint law of the
+canonical keys and the full raw table. The finite domain contains the
+canonical addresses and the entire wire analysis domain, including
+honest reads outside the adversary’s window. The weighted-outcome law
+preserves the forgery, ordered log, stock verification decision and
+branch weight. It projects away the separate source-count record.
+The theorem `advantage_eq_mean_fullWireWinMass` identifies the original
+SUF-CMA advantage with the mean of the `wireAcceptanceEvent` on
+`fullTerminal`, starting with empty logs. Strong freshness still permits
+a new valid signature on a previously signed request.
+[Terminal acceptance](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalWireObservation.lean) ·
+[Key generation and verification](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalExperiment.lean) ·
+[Weighted wire-game law](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalGameLaw.lean)
+
+For the hidden-value comparison, the memo must be held fixed while
+averaging over the graph cells. The stock memo reads the full table and
+can depend on those cells. The independent-memo hop must account for
+repeated requests and honest byte aliases. The comparison on good
+setups also needs a probability bound for the excluded setups.
 
 **Go/no-go tests.** Build an addressed toy graph with two secret
 coordinates, one release and two distinct locator projections.
@@ -921,7 +938,9 @@ The review of the plan at `1e6895a72` identified two open acceptance tests.
 The hidden-value comparison needs a single reference run with a release between
 two coherent queries. The FORS comparison needs a whole-run bound on honest
 digest reads at the stated budgets. The scalar probes and the budget frontier
-at `8f50dc1ad` establish conditional arithmetic. Both game-level tests remain open.
+at `8f50dc1ad` establish conditional arithmetic. The canonical prefix and verifier
+regressions now cover release and terminal-only hits. The whole-run adaptive FORS
+bound remains open.
 The 26 November FORS review is archived in
 `~/SPHINCS/reports/review-qrom-fors-2026-11-26.md`.
 
@@ -934,8 +953,8 @@ The 26 November FORS review is archived in
 | Signing costs must compose linearly across adaptive branches. | The continuation theorem composes the local laws over a mixed-state adaptive run. Its FORS instantiation must still handle repeated frames, stopping, and the terminal read across fibres. |
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
-| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The benchmark charge is below $2^{-29}$. Transport to the stock wire experiment and accounting for excluded setups remain open. |
-| The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
+| Before a secret's release, its public image can still be used to test guesses. | The canonical full-to-open root comparison is proved on good setups, with the direct and verifier-only charges averaged on the same open reference. The benchmark charge is below $2^{-29}$. The full terminal instrument with the table-derived memo has exactly the stock wire winning mass after averaging. Applying the root comparison still requires the independent-memo hop and accounting for excluded setups. |
+| The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | The independent-memo and structural forgery bounds remain open. The hidden-value root comparison applies to good setups at fixed memo. Its squared charge alone is below $2^{-29}$ at the benchmark. |
 
 The frontier and the checked arithmetic describe conditional coverage
 and assembly targets. They leave the wire-game bound to the proofs
