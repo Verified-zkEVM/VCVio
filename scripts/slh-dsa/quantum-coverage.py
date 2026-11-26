@@ -1,4 +1,6 @@
-"""Evaluate SHRINCS Appendix F.3 (15) for the independent-challenge SHAKE-128s ITSR game."""
+"""Evaluate the independent-tape benchmark and candidate adaptive FORS bounds for SHAKE-128s."""
+
+from argparse import ArgumentParser
 from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR
 from fractions import Fraction
 from math import comb
@@ -41,7 +43,45 @@ def bits(probability):
     return -hi.divide(hi.ln(probability), hi.ln(D(2)))
 
 
+def sqrt_upper(value):
+    # Decimal square root rounds to nearest. The next representable value encloses it above.
+    return hi.next_plus(hi.sqrt(value))
+
+
+def coverage_envelope(gamma, query_count, occupied_charge, tau):
+    initial = hi.add(hi.divide(hi.multiply(D(2), gamma), tau), occupied_charge)
+    rate = hi.add(hi.multiply(D(query_count), sqrt_upper(D(12))), D(1))
+    root = hi.add(sqrt_upper(initial), hi.multiply(rate, sqrt_upper(tau)))
+    return hi.multiply(root, root)
+
+
+def best_dyadic(gamma, query_count, occupied_charge):
+    return min(
+        (coverage_envelope(gamma, query_count, occupied_charge, hi.divide(D(1), D(2**exponent))),
+         exponent)
+        for exponent in range(1, 241)
+    )
+
+
+def print_frontier(gamma):
+    signatures, nonces = 2**64, D(2**128)
+    print("log2(qH)  -log2(tau)  occupancy_bits  coverage_bits  "
+          "-log2(amortized_tau)  amortized_coverage_bits")
+    for lg_q in (48, 52, 56, 60, 64):
+        q = 2**lg_q
+        occupied = hi.divide(D(5 * signatures * (q + 2)), nonces)
+        amortized = hi.divide(D(5 * q), nonces)
+        bound, tau = best_dyadic(gamma, q, occupied)
+        refined_bound, refined_tau = best_dyadic(gamma, q, amortized)
+        print(lg_q, tau, f"{bits(occupied):.3f}", f"{bits(min(D(1), bound)):.3f}",
+              refined_tau, f"{bits(min(D(1), refined_bound)):.3f}")
+
+
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--frontier", action="store_true",
+                        help="compare the conditional FORS envelopes at the signing cap")
+    args = parser.parse_args()
     assert coverage(0) == (0, 0)
     assert coverage(1) == (lo.divide(D(1), D(2**231)),) * 2
     # Independently condition on how many of two challenges hit the target instance.
@@ -51,6 +91,9 @@ if __name__ == "__main__":
              + theta**2*(1-(1-match)**2)**14)
     lower, upper = coverage(2)
     assert Fraction(lower) <= exact <= Fraction(upper)
+    if args.frontier:
+        print_frontier(coverage(2**64)[1])
+        raise SystemExit
     print("log2(signatures) log2(hash calls) -log2(Gamma) search_bits reprogram_bits capped_total_bits")
     for lg_p in (16, 32, 48, 64):
         p = 2**lg_p

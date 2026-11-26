@@ -63,16 +63,19 @@ private theorem fibre_score_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Di
   simpa only [restore_update, readMass, Finset.sum_singleton] using
     unionScore_sign_read_le parse τ n d eligible (restore a t none) a fallback φ
 
-/-- One honest digest read, averaged over fresh randomizers. Only incoming basis
-configurations of nonzero mass need the occupied-randomizer bound. -/
-theorem freshUnionScore_le [Nonempty R] (parse : Y → View) (τ : ℝ) (remaining : E → ℕ)
-    (ledger : E → Disclosures) (eligible : E → Finset X) (addr : E → R → X)
-    (fallback : Y) (ψ : E → Database X Y → ℂ) (k : ℕ)
-    (hstate : (∑ e, ∑ D, ‖ψ e D‖ ^ 2) ≤ 1)
-    (hk : ∀ e D, ψ e D ≠ 0 → (Finset.univ.filter fun r => (D (addr e r)).isSome).card ≤ k) :
+/-- Incoming mass on the occupied cell of a uniformly selected signing address. -/
+noncomputable def signingOccupiedMass (addr : E → R → X) (ψ : E → Database X Y → ℂ) : ℝ :=
+  (∑ e, ∑ D, ((Finset.univ.filter fun r => (D (addr e r)).isSome).card : ℝ) *
+    ‖ψ e D‖ ^ 2) / Fintype.card R
+
+/-- An honest signing read increases the expected union score by at most five times
+the incoming occupied mass of its uniformly selected address. -/
+theorem freshUnionScore_le_add_occupied [Nonempty R] (parse : Y → View) (τ : ℝ)
+    (remaining : E → ℕ) (ledger : E → Disclosures) (eligible : E → Finset X)
+    (addr : E → R → X) (fallback : Y) (ψ : E → Database X Y → ℂ) :
     freshUnionScore parse τ remaining ledger eligible addr fallback ψ ≤
       (∑ e, ∑ D, coverageScore (unionProbability parse τ (eligibleViews parse (eligible e) D)
-        (remaining e + 1) (ledger e)) * ‖ψ e D‖ ^ 2) + 5 * k / Fintype.card R := by
+        (remaining e + 1) (ledger e)) * ‖ψ e D‖ ^ 2) + 5 * signingOccupiedMass addr ψ := by
   classical
   let prior (e : E) (D : Database X Y) := coverageScore (unionProbability parse τ
     (eligibleViews parse (eligible e) D) (remaining e + 1) (ledger e)) * ‖ψ e D‖ ^ 2
@@ -92,13 +95,33 @@ theorem freshUnionScore_le [Nonempty R] (parse : Y → View) (τ : ℝ) (remaini
     rw [← (Equiv.funSplitAt (addr e r) (Option Y)).symm.sum_comp (prior e),
       Fintype.sum_prod_type_right]
     rfl
-  have occ : ∑ r, ∑ e, W r e ≤ (k : ℝ) := by
+  have hW : ∑ r, ∑ e, W r e =
+      ∑ e, ∑ D, ((Finset.univ.filter fun r => (D (addr e r)).isSome).card : ℝ) *
+        ‖ψ e D‖ ^ 2 := by
     rw [Finset.sum_comm]
+    simp_rw [W, sum_filled]
+  apply bound.trans_eq
+  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.expect_add_distrib,
+    Fintype.expect_const, ← Finset.mul_expect, signingOccupiedMass]
+  rw [Fintype.expect_eq_sum_div_card, hW]
+
+/-- One honest digest read, averaged over fresh randomizers. Only incoming basis
+configurations of nonzero mass need the occupied-randomizer bound. -/
+theorem freshUnionScore_le [Nonempty R] (parse : Y → View) (τ : ℝ) (remaining : E → ℕ)
+    (ledger : E → Disclosures) (eligible : E → Finset X) (addr : E → R → X)
+    (fallback : Y) (ψ : E → Database X Y → ℂ) (k : ℕ)
+    (hstate : (∑ e, ∑ D, ‖ψ e D‖ ^ 2) ≤ 1)
+    (hk : ∀ e D, ψ e D ≠ 0 → (Finset.univ.filter fun r => (D (addr e r)).isSome).card ≤ k) :
+    freshUnionScore parse τ remaining ledger eligible addr fallback ψ ≤
+      (∑ e, ∑ D, coverageScore (unionProbability parse τ (eligibleViews parse (eligible e) D)
+        (remaining e + 1) (ledger e)) * ‖ψ e D‖ ^ 2) + 5 * k / Fintype.card R := by
+  have occ : signingOccupiedMass addr ψ ≤ k / Fintype.card R := by
+    unfold signingOccupiedMass
+    apply div_le_div_of_nonneg_right _ (by positivity)
     calc
       _ ≤ ∑ e, ∑ D, k * ‖ψ e D‖ ^ 2 := by
         apply Finset.sum_le_sum
         intro e _
-        rw [show (∑ r, W r e) = _ from sum_filled ψ e (addr e)]
         apply Finset.sum_le_sum
         intro D _
         by_cases hz : ψ e D = 0
@@ -106,14 +129,10 @@ theorem freshUnionScore_le [Nonempty R] (parse : Y → View) (τ : ℝ) (remaini
         · exact mul_le_mul_of_nonneg_right (by exact_mod_cast hk e D hz) (sq_nonneg _)
       _ ≤ _ := by simp_rw [← Finset.mul_sum]; simpa using
                     mul_le_mul_of_nonneg_left hstate (Nat.cast_nonneg (α := ℝ) k)
-  apply bound.trans
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.expect_add_distrib,
-    Fintype.expect_const, ← Finset.mul_expect]
-  rw [Fintype.expect_eq_sum_div_card]
-  change (∑ e, ∑ D, prior e D) + _ ≤ (∑ e, ∑ D, prior e D) + _
-  apply add_le_add le_rfl
-  rw [← mul_div_assoc]
-  exact div_le_div_of_nonneg_right (by linarith) (by positivity)
+  refine (freshUnionScore_le_add_occupied parse τ remaining ledger eligible addr
+    fallback ψ).trans ?_
+  rw [mul_div_assoc]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left occ (by norm_num))
 
 /-- SHAKE-128s specialization for a newly framed message under the raw-address provenance
 invariant. The charge is independent of the finite address type's cardinality. -/

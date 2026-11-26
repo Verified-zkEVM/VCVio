@@ -357,6 +357,109 @@ inside every direct query charge.
 [Workspace query bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionQuery.lean) ·
 [Terminal read bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionRead.lean)
 
+### Budget frontier and threshold cost
+
+The coverage formula depends on two quantities with different proof
+origins. Write $w$ for the occupied-address charge, $a=2\Gamma(p)$,
+and $c=q_H\sqrt{12}+1$. For $\tau>0$,
+
+$$
+  \epsilon_{\mathrm{cov}}
+  = w+a/\tau+c^2\tau+2c\sqrt{a+w\tau}
+  \;\ge\; w+4c\sqrt{a}.
+$$
+
+The cross term alone is at least $2c\sqrt a$, and the two other
+threshold-dependent terms contribute at least as much. With $w=0$,
+the full floor $4c\sqrt a$ is attained at $\tau=\sqrt a/c$. At the
+benchmark the cross-term floor is about $2^{-15.58}$ and the
+threshold-only floor is about $2^{-14.58}$. Tuning $\tau$ cannot
+recover a quadratic-in-query search term of order $q_H^2\Gamma$ from
+this formula. Removing the cutoff would require a bound on the mean
+candidate score at the adaptive query times in the actual run.
+
+The table fixes $p=2^{64}$ and uses the independent-disclosure enclosure
+for $\Gamma(2^{64})\approx 2^{-133.749}$. Each column chooses the dyadic
+$\tau$ giving the smallest uncapped coverage formula on the grid
+$2^{-1},\ldots,2^{-240}$, then caps the result at one. These are
+conditional FORS coverage estimates.
+
+| Direct queries | Current $\tau$ | Current occupancy $5p(q_H+2)/2^{128}$ | Current coverage | Amortized $\tau$ | Coverage with proposed amortization |
+|---:|---:|---:|---:|---:|---:|
+| $2^{48}$ | $2^{-117}$ | $2^{-13.678}$ | $2^{-12.735}$ | $2^{-116}$ | $2^{-14.577}$ |
+| $2^{52}$ | $2^{-121}$ | $2^{-9.678}$ | $2^{-8.735}$ | $2^{-120}$ | $2^{-10.577}$ |
+| $2^{56}$ | $2^{-125}$ | $2^{-5.678}$ | $2^{-4.735}$ | $2^{-124}$ | $2^{-6.577}$ |
+| $2^{60}$ | $2^{-129}$ | $2^{-1.678}$ | $2^{-0.735}$ | $2^{-128}$ | $2^{-2.577}$ |
+| $2^{64}$ | $2^{-133}$ | $5$ to displayed precision | $1$ | $2^{-132}$ | $1$ |
+
+The current occupancy term dominates these examples. Its $p q_H$
+dependence comes from bounding each fresh frame by the full direct-query
+cap. It is a proof charge. The existence of a corresponding forgery
+attack has not been established. Even with the proposed amortization,
+the threshold alone makes this formula vacuous at $q_H=2^{64}$.
+
+Reproduce both columns with
+`python3 scripts/slh-dsa/quantum-coverage.py --frontier` from the
+repository root.
+[Numerical evaluator](../../scripts/slh-dsa/quantum-coverage.py)
+
+### Amortizing occupied addresses over fresh frames
+
+Retain the actual occupied mass $W$ from
+`freshUnionScore_le_add_occupied`. In the canonical memo game, let $U$
+be the expected number of occupied cells in digest-address families
+of frames that have never been signed. This is a diagonal observable
+on the joint database and history. The two masks serve different
+purposes. At a fresh signing read, the occupancy count removes the
+**entire frame**. The coverage score still excludes only the **exact
+signed digest address**, since the same frame with another randomizer
+can be a fresh forgery.
+
+Prove two transition laws.
+
+1. At a fresh frame, average over its uniform randomizer. By
+   `sum_filled` and injectivity within the family, the incoming
+   expected occupation of the whole family is $2^{128}W$. After
+   the read the family is outside the count. For each choice of
+   randomizer, the outside-family count is constant on the fibre
+   and the summed classical read preserves its norm. Hence
+   $U_{\mathrm{out}}\le U_{\mathrm{in}}-2^{128}W$.
+2. A direct query increases $U$ by at most the incoming trace $t$.
+   Use the orthogonal blocks indexed by the input address, the
+   answer Fourier character, and the other cells. Within each
+   block the unchanged-cell count is constant, the matrix
+   preserves the norm, and the selected cell changes a single
+   occupation indicator. This proves the expectation inequality
+   for coherent inputs without measuring their address.
+
+Initialize $U=0$ after canonical setup with the safe seed. The
+memoized nonce uses a private sample. Honest structural operations
+stay outside the counted families. Memo hits and invalid requests
+leave the count unchanged or decrease it through lost trace. A
+frame never becomes fresh again. Prove the same laws on mixed
+inputs, summing original branch traces, and justify uniform
+unseen memo values if the tape is sampled in advance.
+
+With augmented score $\Psi=\Phi+5U/2^{128}$, the per-signature
+$5W$ charge cancels against the drop in $U$. For $r$ remaining direct
+points, reserve $(5/2^{128})rt$ alongside $\Psi$ inside the inner
+square root of the continuation bound. Spend one direct point
+to cover the growth of $U$. This gives the candidate substitution
+$w=5q_H/2^{128}$ in the same coverage formula. At the benchmark
+the amortized occupancy alone is about $2^{-77.68}$. The Lean
+probes check the scalar cancellation and a conditional coverage
+bound below $2^{-14}$ using $\Gamma\le2^{-133}$ and $\tau=2^{-116}$.
+The two transition laws and their runtime lift remain proof obligations.
+
+Exercise a previously queried frame, a repeat after more direct
+queries, two distinct frames with the same randomizer, and a
+terminal forgery of a signed frame at a different randomizer.
+The stronger runtime theorem must count the entire family once
+for occupancy and preserve the unsigned addresses of that family
+for coverage.
+[Exact occupied-mass charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionSigning.lean) ·
+[Checked arithmetic probes](slh-dsa-qrom-proof-probes.lean.txt)
+
 ## Structural and secret-value bounds
 
 Use two comparison runs starting from the same canonical memo game.
@@ -572,31 +675,23 @@ Run the probes from the repository root.
 )
 ```
 
-## Outstanding reviewer feedback on `1e6895a72`
+## Review disposition
 
-**Status: open.** The following feedback is preserved as received.
+The table records the review findings and their status in the proof.
+The 26 November FORS review is archived in
+`~/SPHINCS/reports/review-qrom-fors-2026-11-26.md`.
 
-> I wrote and independently reviewed a detailed proof plan. It is recorded in local commit 1e6895a72, with reproducible Lean probes.
->
-> The architecture is one exact wire game, one canonical-table representation, and three named forgery events. A deterministic lemma classifies an accepted forgery using the signing log and the verifier’s classical trace. Separate probability lemmas then bound fresh FORS coverage, an addressed structural collision, and a correct claim of an unavailable secret value. Each lemma has an explicit oracle interface, resource budget, and test designed to expose a bad assumption.
->
-> The validation already sharpened the design. Lean checked the scalar induction that combines adaptive branches without charging a square-root error at every signature, the FORS moment arithmetic, and the 2⁻⁷¹ public-seed separation bound. It also checked that if the proposed component bounds hold, their composition is below 2⁻¹² at 2⁶⁴ signing requests and 2⁴⁸ direct queries. lake build HashSig passed.
->
-> The highest-risk lemma is now precise. The hidden-value argument needs one common reference execution whose substate before a value’s first release is independent of that value. The plan makes a two-coordinate example with a release between coherent queries the go/no-go test. In parallel, the FORS track has a concrete whole-run induction to implement from its checked local bounds. Those are the two places where early validation will do the most to keep the eventual proof short and legible.
+| Finding | Disposition |
+|---|---|
+| A per-candidate occupied-mass charge would multiply the loss by the number of candidates. | Addressed locally by the single union score at `15311c15b`. The reachable provenance invariant and runtime composition are open. |
+| The fixed ledger threshold loses a square root of $\Gamma$. | Quantified in the budget frontier. Controlling query-time means without the cutoff is open. |
+| The conservative occupancy estimate grows as $p q_H$. | Quantified in the budget frontier. The exact local $W$ is available for a proposed whole-frame amortization. The runtime count laws are open. |
+| Signing costs must compose linearly across adaptive branches. | The scalar continuation inequalities are checked. The reachable mixed-state induction, repeated frames, threshold stopping, and terminal read are open. |
+| The public theorem needs to be uniform in the direct-query window. | Included in the theorem contract. The finite-domain transport is open. |
+| The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
+| Before a secret's release, its public image can still be used to test guesses. | The dynamic open-table comparison must cut this link. The two-coordinate test must compare unnormalized pre-release substates of the **same** reference run, allow a hit of weight one after release, and include a verifier-only claim. This is open. |
+| The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | Each has a scoped event and resource budget. Those comparisons remain open. |
 
-Two results would materially change the status of this feedback.
-
-1. **Hidden values.** In the two-coordinate game, redraw either coordinate while keeping the
-   other draws fixed. At each direct-query rank, prove equality of the unnormalized substates
-   on histories before that coordinate’s first release. Both locator projections must act on
-   the same reference execution. The test should allow a query to hit a just-released value
-   with weight one and a verifier to claim a value without an earlier matching query.
-2. **Adaptive FORS.** Instantiate the checked scalar inequalities on reachable runtime branches,
-   including early stopping and repeated framed messages. Derive the fresh terminal digest read
-   from the actual forgery, carry raw-address provenance and total-table validity through honest
-   calls, and keep the bound uniform in the direct-query window. The moment calculation still
-   needs its probability-model bridge to the runtime’s disclosure distribution.
-
-The numerical target below $2^{-12}$ remains conditional on the component estimates. Discharging
-these two obligations would still leave the exact-game classifier, canonical-table transport,
-randomizer comparison, and addressed component reductions to verify against the wire game.
+The frontier and the checked arithmetic describe conditional coverage
+and assembly targets. They leave the wire-game bound to the proofs
+of the runtime, classification and comparison lemmas above.

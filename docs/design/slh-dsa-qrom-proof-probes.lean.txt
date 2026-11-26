@@ -187,3 +187,49 @@ theorem prob_seed_prefix_le :
   norm_num
 
 end SLHDSA.SHAKE128s.ProofDesignProbe
+
+namespace SLHDSA.QROMProofDesignProbe
+
+theorem amortized_direct_reserve {score nextScore occ nextOcc trace r rate amplitude : ℝ}
+    (hscore : 0 ≤ score) (hocc : 0 ≤ occ) (htrace : 0 ≤ trace) (hr : 0 ≤ r)
+    (hrate : 0 ≤ rate) (ha : 0 ≤ amplitude)
+    (hstep : Real.sqrt nextScore ≤ Real.sqrt score + amplitude)
+    (hmove : nextOcc ≤ occ + trace) :
+    Real.sqrt (nextScore + rate * (nextOcc + r * trace)) ≤
+      Real.sqrt (score + rate * (occ + (r + 1) * trace)) + amplitude := by
+  have hmul : rate * (nextOcc + r * trace) ≤ rate * (occ + (r + 1) * trace) := by
+    apply mul_le_mul_of_nonneg_left _ hrate
+    nlinarith
+  calc
+    _ ≤ Real.sqrt (nextScore + rate * (occ + (r + 1) * trace)) :=
+      Real.sqrt_le_sqrt (add_le_add_right hmul _)
+    _ ≤ _ := activation_le_continuation hscore (by positivity) ha hstep
+
+theorem amortized_signing_drop {score nextScore occ nextOcc drop rate : ℝ}
+    (hrate : 0 ≤ rate) (hstep : nextScore ≤ score + rate * drop)
+    (hmove : nextOcc ≤ occ - drop) :
+    nextScore + rate * nextOcc ≤ score + rate * occ := by
+  linarith [mul_le_mul_of_nonneg_left hmove hrate]
+
+theorem concrete_amortized_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116)) ^ 2 < 1 / 2 ^ 14 := by
+  have h₀ : Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) ≤ 17 / 4096 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have h₁ : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116) ≤ 14.5 / 4096 := by
+    have hbound : Real.sqrt (12 : ℝ) ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    have hroot : Real.sqrt (1 / 2 ^ 116 : ℝ) ≤ 1 / 2 ^ 58 := Real.sqrt_le_iff.mpr (by norm_num)
+    calc
+      _ ≤ ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (1 / 2 ^ 58) := by gcongr
+      _ ≤ _ := by norm_num
+  have h₂ :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116) < 1 / 128 := by
+    linarith
+  exact (pow_lt_pow_left₀ h₂ (by positivity) (by decide : 2 ≠ 0)).trans_eq (by norm_num)
+
+end SLHDSA.QROMProofDesignProbe
