@@ -472,6 +472,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfinite
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
+public import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
@@ -595,6 +596,7 @@ public import VCVio.Quantum.Comp.ContinuationBudget
 public import VCVio.Quantum.Comp.GradedRuntime
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.HistoryHybrid
+public import VCVio.Quantum.Comp.HistoryInvariant
 public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.Hybrid
 public import VCVio.Quantum.Comp.HybridBudget

@@ -12,19 +12,14 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalSignature
 /-!
 # A win leaves a fault, a collision, or the signer's own signature
 
-`SplitCharged.cases_of_win_charged` ends its third branch at the forgery's FORS *secrets*, and
-that is not enough to say anything about the forgery as a whole: two different signatures can
-open the same secrets. Both dichotomies pin more than that — the hypertree chain's
-fault-free branch gives the whole signature array and the FORS dichotomy gives the whole FORS
-part — so the branch can end where it has to, at the forgery being the signature the signer
-writes for that message.
+The hypertree dichotomy recovers the full signature array in the absence of a
+fault. The FORS dichotomy recovers the signed paths as well as the disclosed
+secrets. `cases_of_accepted` combines the dichotomies for a verifier replay,
+and `cases_of_win_canonical` applies the split to the warmed ROM game.
 
-That is what the replay case needs. A forgery that repeats a signed message with the signer's
-randomiser produces the same digest, hence the same FORS instance and the same addresses; if
-neither dichotomy fires, every part of it is the signer's and `CanonicalSignature.eq_signInternal`
-identifies it with the signature a request returned, which strong freshness forbids.
-
-Nothing here decides which branch a given win lands in; the two taken jointly are the content.
+The canonical parts identify the signer's signature through
+`CanonicalSignature.eq_signInternal`. This lets the strong freshness check
+exclude a forgery that repeats a served message and randomizer.
 -/
 
 public section
@@ -37,6 +32,53 @@ open Security CacheReplay Extraction CanonicalGraph VerifierProbes SplitCharged
 
 attribute [local irreducible] WarmedGame.afterSeeds Scheme.verify Scheme.sign
   Security.signingOracle Security.countQueries
+
+/-- An accepted signature under a cache that contains its verifier queries is either
+canonical at the verified digest or supplies a structural fault. -/
+theorem cases_of_accepted {α : Type} (seed : Digest) (cache initial : QueryCache HashSpec)
+    (pk : PublicKey) (request : Message) (wire : Bytes)
+    (hroot : pk.root = Extraction.HypertreeChain.honestNode (replayQuery cache)
+      seed pk.seed (layers - 1) 0)
+    (hmem : (true, cache) ∈ support ((simulateQ randomOracle
+      (Scheme.verify (m := OracleComp HashSpec) pk request wire)).run initial))
+    (result : α × QueryCache HashSpec) (hcache : result.2 = cache) :
+    ∃ (frame : Bytes) (signature : Signature),
+      request.frame = some frame ∧ Signature.fromBytes? wire = some signature ∧
+      let H := replayQuery cache
+      let digest := digestOf cache pk frame signature
+      let forsKey := honestForsKey seed pk.seed cache (Scheme.forsAddress digest)
+      let tree := MessageDigest.treeIndex digest
+      let leaf := (MessageDigest.leafIndex digest).toFin
+      StructuralTerm.DeviatingCollision pk.seed (value H seed pk.seed) result ∨
+        FaultCharge.WotsResidue H seed pk.seed layers signature.hypertree 0
+          tree.toNat leaf (forsKeyOf cache pk frame signature) forsKey ∨
+        (forsKeyOf cache pk frame signature = forsKey ∧
+          signature.fors = @Fors.sign Id Id.instMonad H (MessageDigest.forsIndices digest)
+          seed pk.seed (Scheme.forsAddress digest) ∧
+        signature.hypertree = @Hypertree.signLayers Id Id.instMonad H
+          seed pk.seed layers 0 tree.toNat leaf forsKey) := by
+  have accepted := (GameBridge.verify_eq_replay _ _ _ _ _ _ hmem).symm
+  obtain ⟨frame, sig, hframe, hsig, hinternal⟩ :=
+    @GameBridge.verifyInternal_of_verify (replayQuery cache) _ _ _ accepted
+  refine ⟨frame, sig, hframe, hsig, ?_⟩
+  let digest := digestOf cache pk frame sig
+  let key := honestForsKey seed pk.seed cache (Scheme.forsAddress digest)
+  rcases @HypertreeDispatch.cases_of_accepted_signed (replayQuery cache) seed pk.seed pk
+    (MessageDigest.treeIndex digest) (MessageDigest.leafIndex digest).toFin
+    (forsKeyOf cache pk frame sig) key sig.hypertree rfl hroot
+    (@GameBridge.hypertree_of_verifyInternal (replayQuery cache) _ _ _ hinternal)
+    with ⟨hkey, htree⟩ | fault
+  · rcases VerifierProbes.deviatingCollision_or_canonical_of_verified seed cache initial pk request
+      wire frame
+      sig true (forsKeyOfDigest digest) (forsKeyOfDigest_address _) hframe hsig hmem
+      result hcache hkey with collision | hfors
+    · exact Or.inl collision
+    · exact Or.inr (Or.inr ⟨hkey, hfors, htree⟩)
+  · rcases VerifierProbes.deviatingCollision_or_residue_of_verified seed cache initial pk request
+      wire frame
+      sig true key hframe hsig hmem result hcache fault with collision | residue
+    · exact Or.inl collision
+    · exact Or.inr (Or.inl residue)
 
 /-- **A win in the warmed tail is a charged structural collision, a WOTS one-wayness residue, or
 a forgery whose FORS part and hypertree are both the signer's own.** -/
@@ -104,48 +146,10 @@ theorem cases_of_win_canonical (adversary : Adversary)
     WarmedSplit.keygenInternal_eq_replay_of_subset _ _ _ walk.2 keyCache result.2 keys
       (by clear * - hkeys; assumption) hpersist
   rw [hkeyreplay] at hverify
-  have hverifyreplay : result.1.1.verified =
-      @Scheme.verify Id Id.instMonad (CacheReplay.replayQuery result.2)
-        (@Scheme.keygenInternal Id Id.instMonad (CacheReplay.replayQuery result.2)
-          walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2).2
-        result.1.1.forgery.message result.1.1.forgery.signature :=
-    GameBridge.verify_eq_replay _ _ _ verifyCache result.2 _ hverify
-  have haccept : @Scheme.verify Id Id.instMonad (CacheReplay.replayQuery result.2)
-      (@Scheme.keygenInternal Id Id.instMonad (CacheReplay.replayQuery result.2)
-        walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2).2
-      result.1.1.forgery.message result.1.1.forgery.signature = true := by
-    rw [← hverifyreplay, hverified]
-  obtain ⟨message, parsed, hframe, hparsed, hinternal⟩ :=
-    @GameBridge.verifyInternal_of_verify (CacheReplay.replayQuery result.2) _ _ _ haccept
-  refine ⟨message, parsed, hframe, hparsed, ?_⟩
-  rcases @HypertreeDispatch.cases_of_accepted_signed (CacheReplay.replayQuery result.2)
-      walk.1.1.1 walk.1.1.2.2 _ _ _ _
-      (honestForsKey walk.1.1.1 walk.1.1.2.2 result.2
-        (Scheme.forsAddress (digestOf result.2
-          (generatedKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2) message parsed))) _
-      (GameBridge.keygen_publicKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2).1
-      (GameBridge.keygen_publicKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2).2
-      (@GameBridge.hypertree_of_verifyInternal (CacheReplay.replayQuery result.2) _ _ _ hinternal)
-    with ⟨hkey, hhypertree⟩ | hfault
-  · -- The recovered FORS key is the genuine one, so the FORS branch applies.
-    rcases VerifierProbes.deviatingCollision_or_canonical_of_verified walk.1.1.1 result.2
-      verifyCache (generatedKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2)
-      result.1.1.forgery.message result.1.1.forgery.signature message parsed
-      result.1.1.verified (forsKeyOfDigest (digestOf result.2
-        (generatedKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2) message parsed))
-      (forsKeyOfDigest_address _) hframe hparsed hverify result rfl hkey
-      with hdeviating | hcanonical
-    · exact Or.inl hdeviating
-    · exact Or.inr (Or.inr ⟨hkey, hcanonical, hhypertree⟩)
-  · -- The hypertree carries a fault, which the fault charge consumes.
-    rcases VerifierProbes.deviatingCollision_or_residue_of_verified walk.1.1.1 result.2
-      verifyCache (generatedKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2)
-      result.1.1.forgery.message result.1.1.forgery.signature message parsed
-      result.1.1.verified (honestForsKey walk.1.1.1 walk.1.1.2.2 result.2
-        (Scheme.forsAddress (digestOf result.2
-          (generatedKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2) message parsed)))
-      hframe hparsed hverify result rfl hfault with hdeviating | hresidue
-    · exact Or.inl hdeviating
-    · exact Or.inr (Or.inl hresidue)
+  have hverifyAccepted := hverify
+  rw [hverified] at hverifyAccepted
+  exact cases_of_accepted walk.1.1.1 result.2 verifyCache _ _ _
+    (GameBridge.keygen_publicKey walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2 result.2).2
+    hverifyAccepted result rfl
 
 end SLHDSA.SHAKE128s.CanonicalSplit

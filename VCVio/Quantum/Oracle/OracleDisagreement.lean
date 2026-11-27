@@ -70,6 +70,61 @@ theorem re_trace_oracle_disagreement_le (f g : X → Y) (S : Set X)
     support hρ
 
 open Classical in
+/-- For a common query state, the average squared Kraus difference is bounded by four
+times the largest weighted address incidence and the incoming trace. The weights
+may be subnormalized, and the disagreement sets may overlap. -/
+theorem sum_mul_oracle_disagreement_le {K : Type*} [Fintype K]
+    (f g : K → X → Y) (S : K → Set X) (weight : K → ℝ≥0∞) (density : ℝ≥0∞)
+    (agree : ∀ k x, x ∉ S k → f k x = g k x)
+    (incidence : ∀ x, (∑ k, if x ∈ S k then weight k else 0) ≤ density)
+    {ρ : Matrix ((X × Y) × D) ((X × Y) × D) ℂ} (hρ : ρ.PosSemidef) :
+    (∑ k, weight k * ENNReal.ofReal
+      (MatrixMap.conj ((oracleUnitary (f k) - oracleUnitary (g k)) ⊗ₖ
+        (1 : Matrix D D ℂ)) ρ).trace.re) ≤
+      4 * density * ENNReal.ofReal ρ.trace.re := by
+  classical
+  have diagonal_nonneg (b : (X × Y) × D) : 0 ≤ (ρ b b).re :=
+    (Complex.nonneg_iff.mp (hρ.diag_nonneg (i := b))).1
+  let diagonal := fun b : (X × Y) × D => ENNReal.ofReal (ρ b b).re
+  have trace_eq : ENNReal.ofReal ρ.trace.re = ∑ b, diagonal b := by
+    rw [Matrix.trace, Complex.re_sum, ENNReal.ofReal_sum_of_nonneg]
+    · rfl
+    · exact fun b _ => diagonal_nonneg b
+  have bound (k : K) :
+      ENNReal.ofReal (MatrixMap.conj ((oracleUnitary (f k) - oracleUnitary (g k)) ⊗ₖ
+        (1 : Matrix D D ℂ)) ρ).trace.re ≤
+        4 * ∑ b, if b.1.1 ∈ S k then diagonal b else 0 := by
+    apply (ENNReal.ofReal_le_ofReal (re_trace_oracle_disagreement_le _ _ _ (agree k) hρ)).trans
+    rw [ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 4), ENNReal.ofReal_ofNat,
+      ENNReal.ofReal_sum_of_nonneg]
+    · gcongr with b
+      split <;> simp_all [diagonal]
+    · intro b _
+      split
+      · exact diagonal_nonneg b
+      · rfl
+  calc
+    _ ≤ ∑ k, weight k * (4 * ∑ b, if b.1.1 ∈ S k then diagonal b else 0) :=
+      Finset.sum_le_sum fun k _ => mul_le_mul le_rfl (bound k) bot_le bot_le
+    _ = 4 * ∑ b : (X × Y) × D, (∑ k, if b.1.1 ∈ S k then weight k else 0) * diagonal b := by
+      have distribute (k : K) :
+          weight k * (4 * ∑ b, if b.1.1 ∈ S k then diagonal b else 0) =
+            4 * ∑ b, weight k * (if b.1.1 ∈ S k then diagonal b else 0) := by
+        rw [mul_left_comm (weight k), Finset.mul_sum]
+      simp_rw [distribute]
+      rw [← Finset.mul_sum, Finset.sum_comm]
+      apply congrArg (fun t : ℝ≥0∞ => 4 * t)
+      refine Finset.sum_congr rfl fun b _ => ?_
+      rw [Finset.sum_mul]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      split <;> simp
+    _ ≤ _ := by
+      rw [trace_eq, mul_assoc]
+      gcongr
+      rw [Finset.mul_sum]
+      exact Finset.sum_le_sum fun b _ => mul_le_mul (incidence b.1.1) le_rfl bot_le bot_le
+
+open Classical in
 /-- The mean squared difference is at most four times the common query trace divided
 by the key-space cardinality. Each address is in at most one support, and each
 key's incoming state is dominated by the common state in positive semidefinite order. -/

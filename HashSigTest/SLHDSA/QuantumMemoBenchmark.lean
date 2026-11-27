@@ -6,14 +6,15 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
-public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoVerifier
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTargetSearch
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
+import all HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 
 /-!
 # Conditional SHAKE-128s QROM benchmark
 
 Bounds at the direct-query and signing caps for the separate and joint comparisons.
-The joint comparison reaches `2⁻²⁶` with residual mass at most `2⁻²⁷`.
+The addressed target bound leaves only the fresh covered-digest mass to certify.
 -/
 
 public section
@@ -153,5 +154,35 @@ theorem coveredJointAdvantage_lt_of_component_targets {B : ℕ} {E : QReg}
     | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
     | rw [ENNReal.toReal_pow]
     norm_num
+
+/-- At the benchmark budgets, fresh covered-digest mass at most `2⁻³³`
+suffices for stock strong-forgery advantage below `2⁻²⁷`. -/
+theorem coveredJointAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (coverage : meanPrefixSeparatedFreshCoveredDigestMass a (signingFrameDomain a) ≤
+      1 / 2 ^ 33) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
+  apply coveredJointAdvantage_lt_of_component_targets a cap hq hs
+  have domain : canonicalDomain ⊆ signingFrameDomain a :=
+    Finset.subset_union_left.trans Finset.subset_union_left
+  refine (meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a
+    (signingFrameDomain a)).trans (add_le_add ?_ coverage)
+  refine (meanPrefixSeparatedVerifierTargetHitMass_le a _ domain q s cap).trans ?_
+  have verifier : (3929 : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ (2 : ℕ) := by
+    apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    norm_num
+  have root : ((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 63 / 2 ^ 64 := by
+    refine (ENNReal.rpow_le_rpow verifier (by norm_num : (0 : ℝ) ≤ 2⁻¹)).trans_eq ?_
+    rw [← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
+    norm_num
+  calc
+    _ ≤ (63 / 2 ^ 64 + 2 * ((2 ^ 48 : ℕ) : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) := by
+      apply pow_le_pow_left' (add_le_add root ?_) 2
+      gcongr
+    _ ≤ _ := by
+      apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+      rw [ENNReal.toReal_pow, ENNReal.toReal_add (by finiteness) (by finiteness)]
+      norm_num
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

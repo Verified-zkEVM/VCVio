@@ -12,7 +12,11 @@ reduces to a canonical open game with an independent finite memo tape.
 The stock theorem charges hidden-value and memo-slice disagreements together.
 Its residual is full-verifier strong acceptance on the open run, restricted
 to publicly separated setups and outcomes with no unopened verifier hit.
-The classifier, whole-run FORS coverage and structural forgery bounds remain open.
+The classifier and the structural target bound reduce this residual to one
+remaining probability term, the mass of a fresh covered FORS digest.
+`advantage_le_coveredFreshDigestMass` states this reduction on the memo
+domain `signingFrameDomain a`, which covers the adversary's signing frames.
+[Stock bound with the FORS residual](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
 ## Headline theorem and paper proof
@@ -37,20 +41,20 @@ own work definition.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) ·
 [Exact ROM theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean)
 
-The first four steps are proved.
+The first five steps are proved.
 
 1. Relate the exact wire experiment to a finite shared-table runtime.
 2. Sample the full canonical graph as an exact representation of the
    same raw table.
-3. Split off the excluded setups and apply the full-to-open comparison
-   with the base-table memo.
-4. In the open game, compare the base-table memo with an independent
-   memo using the slice coupling and a direct-query hybrid.
-5. At a fixed table, classify acceptance into a fresh covered digest, an
-   off-canonical structural collision, or a claim of an unavailable
-   secret value.
-6. Bound the resulting events and substitute the parameter inequalities.
-   Branches may use different reference runtimes for their upper bounds.
+3. Split off the excluded setups. Compare the full run and the
+   independent-memo open run using one direct-query hybrid.
+4. Classify a full-verifier win without an unopened hit into a
+   structural target hit or a fresh covered digest. Track the actual
+   signing log to establish address freshness.
+5. Bound the structural event using one target per raw address and
+   the stock verifier's query cap.
+6. Bound the fresh covered-digest event over the whole adaptive run.
+   Substitute the parameter inequalities in the stock bound.
 
 Keep the typed component equalities and wiring at the SHAKE-128s edge.
 Expose only the exact game equality, the cut at the memoized signer, the
@@ -222,9 +226,9 @@ where $p_{\mathrm{full\ ver}}$ is the winning mass with full verification
 on that open execution, restricted to publicly separated keys and no
 unopened match. The benchmark test checks that
 $p_{\mathrm{full\ ver}}\le2^{-29}+2^{-33}$ suffices.
-A structural term of $2^{-29}$ and an adaptive FORS term of $2^{-33}$
-would meet that budget once the classifier and probability bounds are
-proved.
+The classifier and structural estimate below supply the structural term
+of $2^{-29}$. An adaptive FORS bound of $2^{-33}$ would complete this
+budget.
 [Same-run verifier comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalMemoVerifier.lean)
 
 ### Joint direct-query comparison
@@ -262,15 +266,16 @@ window, including at the domain covering all reachable signing frames.
 
 $$
   \operatorname{Adv}_{\mathrm{SUF}}(A)
-  \le \left(\sqrt{r + 3929\,2^{-128} + (s+1)2^{-128}}
+  \le \left(\sqrt{r + 3929\,2^{-128} + (p+1)2^{-128}}
                 + 2q_H/2^{64}\right)^2 + 2^{-128}+2^{-165}.
 $$
 
-At $s\le2^{64}$ and $q_H\le2^{48}$, $r\le2^{-27}$ suffices for a strict
-$2^{-26}$ bound. The proposed $r\le2^{-29}+2^{-33}$ would give a strict
-$2^{-27}$ bound. Both implications are checked. Bounding $r$ for actual
-adversaries still requires the classifier and the adaptive FORS and structural
-probability estimates.
+At $p\le2^{64}$ and $q_H\le2^{48}$, $r\le2^{-27}$ suffices for a strict
+$2^{-26}$ bound, and $r\le2^{-29}+2^{-33}$ gives a strict $2^{-27}$ bound.
+Both implications are checked. The classifier bounds $r$ by the structural
+target-hit mass plus the fresh covered-digest mass on this same reference
+run. The structural estimate below supplies $2^{-29}$; the whole-run
+adaptive FORS bound remains open.
 [Stock joint inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
 [Conditional benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
 
@@ -321,44 +326,31 @@ answer tails in the adversary's oracle.
 
 ### A fixed-table classifier and three events
 
-Classify an accepted wire forgery using the submitted signature,
-its verification trace, and the canonical data. The stock verifier
-produces the classical trace on the open overlay at the final ledger.
-The adversary's quantum input registers stay coherent. Prove a deterministic implication
-from acceptance and strong freshness to a disjunction of the named
-events below. Each conclusion supplies a witness tied to the
-verifier's trace or the signing log. The events can overlap.
+The classifier uses the submitted signature, the actual stock verifier
+trace, and the canonical graph. Sparse replay starts with the warm
+graph cache and adds only the verifier's own reads. It preserves the
+verification decision and reconstructs the canonical cells. Quantum
+queries keep their registers coherent throughout.
 
-| Event | Evidence at an accepted forgery | Quantitative obligation |
+| Event | Witness | Bound |
 |---|---|---|
-| Covered fresh digest | Its raw digest address has never been read for signing, and every FORS coordinate was disclosed at its own instance and tree. | Adaptive FORS coverage on the shared table, with the same digest and signing history. |
-| Off-canonical match | The verifier used the prefix of a canonical structural address, changed the payload, and obtained the canonical 128-bit output. Include WOTS merges, FORS leaf and internal-node matches, root-vector compression and hypertree matches. | Addressed target-collision bound against one target per raw row. |
-| Unavailable value | The verifier or a terminal projection of the forgery carries a correct canonical value still unavailable at that point. Include an unopened canonical FORS secret and a WOTS value below the honest disclosed digit. | A terminal witness bound on the open run, using its final ledger and a computed probe list. |
+| Covered fresh digest | Its raw digest address is absent from the signing log, and each FORS index has been disclosed at its own instance and tree. | Whole-run adaptive FORS coverage remains open. |
+| Off-canonical match | The stock verifier reads a deviating structural payload and receives its row's canonical 128-bit output. | The raw-address target search bound below. |
+| Unavailable value | The stock verifier reads a canonical FORS secret or a WOTS chain value before disclosure. | The existing unopened-hit allowance. |
 
-For an already signed message–randomizer pair, compare with the actual
-logged signature at that pair. Under a fixed raw table,
-`SameRandomizer.fault_of_fips205_logged_randomizer` proves that a
-fresh alternative accepted by the stock verifier has a structural fault.
-Its log premise uses `signInternalAt r`, which uses the supplied $r$
-in the digest input and signature. In the canonical branch the byte
-parser round-trip contradicts strong freshness. The memoized runtime
-must supply this log premise. For a fresh pair, falling through the
-component witnesses gives canonical FORS secrets. Each secret must
-either have been disclosed or satisfy the unavailable-value event.
-Equal addresses and repeated frames use exact byte equality, including
-the context framing.
+The canonical case identifies the exact signature bytes. The wire log
+invariant identifies the served digest ledger at each terminal outcome
+of positive weight. Invalid requests append an absent reply and serve
+no digest. Repeated valid requests append the same reply and digest.
+If the canonical signature uses a logged digest address, framing
+injectivity and the byte parser's round trip identify a replay.
+A new randomizer on the same frame can still use an unlogged address.
 
-**Acceptance tests.** Inject fixtures at each first-divergence position
-and check that the returned raw input belongs to the actual verifier
-walk, or to the explicit terminal claim list. Include a logged message
-with changed $R$, a replay with the same $R$, malformed bytes, and an
-accepted alternative with the same $R$. Audit the classifier's types
-for uncharged calls that recompute the honest graph or forge a new
-signature. It should receive graph labels and reuse the verifier trace.
-[Fixed-table witness](../../HashSig/SLHDSA/SHAKE128s/Quantum/SameRandomizer.lean) ·
-[Canonical signature equality](../../HashSig/SLHDSA/SHAKE128s/Proof/CanonicalSignature.lean) ·
-[Structural locator](../../HashSig/SLHDSA/SHAKE128s/Proof/GraphStakes.lean) ·
-[Terminal claims](../../HashSig/SLHDSA/SHAKE128s/Proof/ClaimedProbes.lean)
+The two events inside the no-hit residual can overlap. The averaged
+bound uses the same open run and separation filter for both.
+[Fixed-table classifier](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalVerifierClassification.lean) ·
+[Signing-log provenance](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSigningLog.lean) ·
+[Residual event bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalForgeryEvents.lean)
 
 ## Adaptive FORS coverage
 
@@ -674,63 +666,41 @@ the terminal verification.
 
 ## Structural and secret-value bounds
 
-Use two comparison runs starting from the same canonical memo game.
-In the first, an off-canonical raw answer avoids its own row's target.
-In the second, structural entries become visible as the signer releases
-their inputs. Keeping these comparisons separate preserves the
-independence each bound needs. Apply a union bound to the corresponding
-events in the real canonical game.
-
 ### Off-canonical structural match
 
-The addressed coupling is checked for full SHAKE answers.
-`average_truncationMatch_patch` preserves the joint law of the table
-and its matching addresses when each eligible address has its own
-128-bit target. A marked cell keeps its full 240-bit label. Lean proves
-the incidence bound $2^{-128}$ per address, with zero incidence outside
-the eligible set. The canonical representation must supply the row
-targets and eligibility predicate. The fixed-table verifier first-hit
-argument and direct-query hybrid still need to use this law.
-[Addressed table coupling](../../HashSig/SLHDSA/SHAKE128s/Quantum/OffCanonicalTable.lean)
+A deviating structural payload has one 128-bit target, the truncated
+canonical output at its parsed parent. These addresses lie in the
+finite analysis domain and read the base table at every ledger.
+Public-prefix separation excludes all honest message digest reads
+from the target set.
 
-**Statement.** Condition on the full graph and its 112 tail bits per
-answer. At each bounded structural raw address $x$ whose payload differs
-from that row's canonical input, let $y_x$ be the specific canonical
-128-bit truncated output. A raw address names at most one row. The
-event is that the actual verifier queries such an $x$ and receives a
-full answer with truncation $y_x$.
+The exact addressed coupling samples an avoiding table and patches
+its marked cells with full 240-bit labels. The raw table and its
+matching-address set have the same joint law as before the coupling.
+Fix the avoiding table. The baseline run then has no dependence on the
+marks, which have incidence at most $2^{-128}$ per address. The root
+comparison charges each direct call by $2/2^{64}$ and preserves every
+signing operation.
 
-For each such $x$, draw a reference raw answer avoiding the target
-truncation. Independently mark the address with probability $2^{-128}$.
-At a marked address draw a full answer in the matching truncation
-class, retaining the uniform tail. This recovers the off-canonical
-uniform distribution exactly. Key generation, structural signing and
-honest digest reads agree across the patch. A reference verifier can
-search its own classical trace for the first marked address, then
-compare with real verification until that first hit. For a fixed
-reference trace, at most $v=3{,}929$ addresses can be tried, including
-adaptive verification. The target bound is
+For an output of that run, the full verifier agrees across the patch
+until its first marked address. The baseline verifier log is fixed
+given that output and contains at most $v=3{,}929$ queries, so its hit
+mass is at most $v/2^{128}$. Combining the two estimates gives
 
 $$
-  \epsilon_{\mathrm{tcr}} \le
+  \epsilon_{\mathrm{target}} \le
      (2q_H+\sqrt v)^2\,2^{-128}.
 $$
 
-Apply the direct-only root hybrid with the actual verifier and event as
-a common finishing observation on the fixed challenger data. The
-reference event can be upper bounded via a run of the *avoiding*
-verifier before any hit. A simpler initial lemma may charge $v$ as
-selected queries and give $4(q_H+v)^2 2^{-128}$. Both target coefficients
-require a proof connecting the terminal witness to the real verifier
-trace. Verify an off-canonical input that matches only the first
-128 bits. A 240-bit equality would miss this event.
-
-The classifier can use a sparse cache consisting of the canonical warm
-entries and the answers in the stock verifier's own trace. Replaying
-against this cache preserves the verdict and the canonical graph values.
-A deviating input cannot belong to the warm entries, so its matching
-answer must occur on the verifier trace. The WOTS and FORS branches of
-the classifier still need the no-hit and signing-log invariants.
+The theorem averages this estimate over the same independent memo and
+publicly separated setups as the residual comparison. At the benchmark
+the structural contribution is below $2^{-29}$, so fresh covered-digest
+mass at most $2^{-33}$ suffices for stock advantage below $2^{-27}$.
+The benchmark implication is in the test library.
+[Addressed table coupling](../../HashSig/SLHDSA/SHAKE128s/Quantum/OffCanonicalTable.lean) ·
+[Sampled table hybrid](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTableHybrid.lean) ·
+[Structural target bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
+[Benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
 
 ### Unavailable canonical value
 
@@ -978,12 +948,12 @@ invariants it needs and leaves their runtime lift explicit.
 | Hidden-coordinate probability | Dynamic open-table comparison passes the toy release test with one common reference. Its verifier witnesses and incidence constants are tied to the actual classifier. |
 | Main theorem | Each term has a checked source and a budget. Substitute at the target caps and independently re-evaluate the composition. |
 
-The runtime, explicit-randomizer classifier and comparison prototypes
-can proceed in parallel. Prioritize the dynamic-open toy lemma and
-off-canonical row coupling before implementing the full classifier
-plumbing. These determine whether the structural search route works
-at the target budgets. A standalone FORS runtime can develop while
-the common canonical-table adapter is being proved.
+The runtime transport, fixed-table classifier, memo comparison and
+addressed structural estimate are proved. The next step is to instantiate
+the continuation theorem on the actual canonical run, carrying the FORS
+ledger, load guard and occupancy reserve through signing, measurements
+and the terminal read. The resulting fresh covered-digest bound supplies
+the remaining term in `advantage_le_coveredFreshDigestMass`.
 
 Put general matrix, trace and tensor facts in QuantumFoundations only
 when the statement belongs at that layer. Keep program semantics
@@ -1029,8 +999,8 @@ values suffice at the benchmark.
 The original planning formula gave a fallback below $2^{-12}$ and a
 value below $2^{-26}$ with the load-guard target $2^{-32}$. These probes
 record the original arithmetic assumptions. The current benchmark uses
-the [joint stock comparison](#joint-direct-query-comparison). The remaining classifier
-and probability bounds concern the full-verifier event on the open run.
+the [joint stock comparison](#joint-direct-query-comparison) and the proved
+structural bound. The fresh covered-digest mass remains to be bounded.
 
 Run the probes from the repository root.
 
@@ -1066,8 +1036,9 @@ The 26 November FORS review is archived in
 | The public theorem needs to be uniform in the direct-query window. | Finite-domain restriction, the one-table law and transport to the compiled `QuantumComp` game are proved. Window-independent security remains open. |
 | The original game branch exceeded the exposure ceiling. | Both current worktrees pass the ceiling at 44 broadly exposed HashSig files. The basis-read regression is in the game branch at `0dcf47f5e`. |
 | Before a secret's release, its public image can still be used to test guesses. | The stock advantage is bounded by the open-game winning mass with a base-table memo, the hidden-value comparison charge, and the excluded-setup probability. The squared comparison charge is below $2^{-29}$ for $q_H\le2^{48}$. |
-| The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | The stock advantage reduces to the open game with an independent finite suffix tape. Structural forgery and whole-run coverage bounds for that game remain open. |
+| The memoized signer, structural match and hidden-value comparison need game-level probability proofs. | The stock advantage reduces to the open game with an independent finite suffix tape. The classifier and the addressed structural bound are proved. Whole-run FORS coverage remains open. |
 
 The frontier and the checked arithmetic describe conditional coverage
-and assembly targets. They leave the wire-game bound to the proofs
-of the runtime, classification and comparison lemmas above.
+and assembly targets. The wire-game bound now has explicit runtime,
+classification, structural-search and comparison theorems. A final
+numerical security bound still requires whole-run adaptive FORS coverage.

@@ -280,11 +280,13 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalArrivalBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAverageHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalExperiment
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalForgeryEvents
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalGameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointDisagreement
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointStock
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMarkedVerifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoComparison
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoSampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoVerifier
@@ -294,8 +296,13 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSetupCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigner
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningLog
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTableHybrid
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTargetSearch
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTargetTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTransport
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalVerifierClassification
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalWireObservation
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
@@ -323,6 +330,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierTraceCache
 public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
 public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity
