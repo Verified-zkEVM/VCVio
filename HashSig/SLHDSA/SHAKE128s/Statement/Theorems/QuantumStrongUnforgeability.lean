@@ -99,7 +99,9 @@ alias slhDsa_qrom_sufCma_le := CanonicalOverlay.advantage_le_loadGuardEnvelope
 
 /-- Closed-form strong-forgery bound for deterministic pure-mode SHAKE-128s
 in the QROM. The FORS mean is bounded by `20732504062 / 2 ^ 168` over the
-entire signing range. The resulting formula uses only the two query caps. -/
+entire signing range. The resulting formula uses only the two query caps.
+The fixed load-guard charge keeps this upper bound at or above `2⁻⁵⁹`
+even at small budgets. -/
 theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :

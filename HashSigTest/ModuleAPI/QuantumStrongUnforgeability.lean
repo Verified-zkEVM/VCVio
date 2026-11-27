@@ -10,8 +10,8 @@ public import HashSig
 /-!
 # Public SHAKE-128s QROM security statements
 
-A consumer of the library umbrella can use the concrete and parameterized
-bounds with the stock adversary type and the two syntactic query caps.
+A consumer of the library umbrella can use the concrete benchmark and both
+parameterized bounds with the stock adversary type and the two syntactic query caps.
 -/
 
 public section
@@ -36,3 +36,18 @@ example :
             2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
             (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
   @slhDsa_qrom_sufCma_le
+
+example :
+    ∀ {B : ℕ} {E : QReg} (a : QuantumGame.Adversary B E (SLHDSA.PublicKeyCore FIPS205.core))
+      {q s : ℕ}, (∀ pk, (a.main pk).Within q s) → s ≤ 2 ^ 64 →
+        let reserve : ℝ := 5 * (q : ℝ) / 2 ^ 128
+        let fors := (Real.sqrt reserve + ((q : ℝ) * Real.sqrt 12 + 1) *
+          Real.sqrt (2 * (20732504062 / 2 ^ 168) + 5 * (q : ℝ) / 2 ^ 219)) ^ 2 +
+            (2 / 2 ^ 60 + reserve)
+        let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
+        let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+        QuantumGame.advantage a ≤
+          ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+              verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+            (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
+  @slhDsa_qrom_sufCma_le_closed
