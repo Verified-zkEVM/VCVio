@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageRepeat
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Game
 
 /-!
@@ -149,3 +150,28 @@ theorem basisReadAcrossSign_agrees (scheme : Game.ExternalScheme FIPS205.Answer 
       zero_mul, zero_mul]
 
 end SLHDSA.SHAKE128s.QuantumGame
+
+namespace SLHDSA.SHAKE128s.CanonicalOverlay
+open QuantumGame ForsCoverage ShareGame
+
+/-- After signing and any intervening compressed program, signing at the same
+frame returns the original digest and signature on the entire surviving branch. -/
+theorem repeatSigningAfterProgram {D : Finset Bytes} {A W : QReg} {α : Type}
+    (setup : Setup) (memo : Bytes → Digest) (request : Message) {f : Bytes}
+    (hf : request.frame = some f) (inside : Hashing.messageInput (memo f) setup.pk f ∈ D)
+    (word : HashOutput) (ρ : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ)
+    (total : CompressedTotalTable ρ) (p : QComp (qromSpec D DigestBits) A W α) (b : α)
+    (z : SigningResult) :
+    let R := compressedRuntime D DigestBits
+    let draw := some (memo f, word)
+    let result : SigningResult := (draw, assembleSignature setup draw)
+    let signed := (R.run₂ .instruments (coverageSign D A setup memo request)).branch result ρ
+    let arrived := (R.run₂ .instruments p).branch b signed
+    (R.run₂ .instruments (coverageSign D W setup memo request)).branch z arrived =
+      (SubInstrument.pure result).branch z arrived := by
+  dsimp only
+  apply run₂_coverageSign_recorded setup memo request hf inside word
+  rw [QuantumRuntime.branch_run₂ _ _ p b]
+  exact (record_coverageSign setup memo request hf inside word total).run .instruments p ⟨W, rfl, b⟩
+
+end SLHDSA.SHAKE128s.CanonicalOverlay

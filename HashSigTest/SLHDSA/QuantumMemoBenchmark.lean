@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
-public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageSampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.DeferredWire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
@@ -252,5 +252,15 @@ theorem forgeryFrameAdvantage_lt_of_compressed_bound {B : ℕ} {E : QReg}
     QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 :=
   forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound a cap hq hs
     ((meanPrefixSeparatedFreshCoveredDigestMass_eq_compressed a).le.trans coverage)
+
+/-- A bound on the game that samples each signing nonce at first use suffices for
+the stock benchmark, for every finite direct-query window. -/
+theorem forgeryFrameAdvantage_lt_of_deferred_bound {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (coverage : deferredFreshCoveredDigestMass a ≤ 1 / 2 ^ 33) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 :=
+  forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound a cap hq hs
+    ((meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred a).le.trans coverage)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

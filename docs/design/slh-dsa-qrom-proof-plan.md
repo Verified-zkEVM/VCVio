@@ -16,8 +16,10 @@ The classifier and the structural target bound reduce this residual to one
 remaining probability term, the mass of a fresh covered FORS digest.
 `advantage_le_forgeryFrameFreshDigestMass` uses a finite domain covering
 both signing and terminal digest reads. On that domain the remaining
-mass equals the success probability of the compiled compressed-oracle
-experiment. The whole-run adaptive bound on that probability is open.
+mass equals the success probability of the compressed-oracle experiment that
+draws each signing nonce at first use. A signing read records its digest, which
+survives intervening coherent calls. The whole-run adaptive bound on fresh
+covered-digest mass is open.
 [Stock bound with the FORS residual](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
@@ -433,11 +435,15 @@ For each reachable signing frame, the first request has the same arrival
 instrument after redrawing only that frame's nonce. This holds jointly for
 the compressed database, the disclosure ledger, and the entire adversary
 workspace. Drawing an independent nonce at this arrival and installing it
-for the continuation gives the presampled memo law. Repeats use the
-installed nonce. The whole-run estimate still has to account for repeated
-basis reads, fresh-frame retirement, and the actual stopped mass on
-reachable mixed states.
-[First signing arrival](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageArrival.lean)
+for the continuation gives the presampled memo law. The whole-run equality
+`meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred` starts with an
+empty cache. It samples at first use, reuses the installed nonce on later
+requests, and keeps the original public-prefix filter. The terminal test
+recovers each signed frame's nonce from the actual signature bytes in the log.
+The equality holds for every finite direct-query window.
+[First signing arrival](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageArrival.lean) ·
+[Adaptive cache completion](../../HashSig/SLHDSA/SHAKE128s/Quantum/DeferredMemo.lean) ·
+[Stock residual equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/DeferredWire.lean)
 
 ### Score transitions
 
@@ -699,16 +705,17 @@ a uniform fresh randomizer independent of the incoming state, sums
 the read over workspace and database fibres, and retires the frame's
 entire address family at the same rate. The concrete runtime must
 identify these fibre weights with its instrument posts and supply the
-two budget laws. The fixed-frame arrival law applies before the
-first request at a specified frame. To apply the fresh step inside
-the continuation induction, transport the eager memo experiment to
-a history interpreter with an installed nonce cache. Complete the
-cache with independent uniform values in the induction hypothesis.
-Extract one uniform cell at a fresh request and reuse the installed
-value at a repeat. The terminal freshness test uses the cache at
-the frames in the actual signing log. Repeat-read consistency also
-requires that each earlier answer remain fixed in the decompressed
-table through subsequent calls.
+two budget laws. The adaptive cache-completion theorem
+supplies a fresh nonce inside the signing transition. Its induction conditions
+on the installed cache and averages over its independent completions. A repeat
+uses the same nonce. At an in-domain signing read, `record_coverageSign` records the
+observed digest on its full branch. Any intervening oracle program preserves the
+recorded answer, and `run₂_coverageSign_recorded` gives the same signature and
+digest upon rereading that address. The whole-run invariant must associate each
+installed frame with its earlier read, retire unsigned-frame occupancy, and bound
+the actual load-guard stopping mass.
+[Recorded table answers](../../VCVio/Quantum/Oracle/Compressed/RecordedAnswer.lean) ·
+[Repeated signing](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageRepeat.lean)
 
 [Continuation theorem](../../VCVio/Quantum/Comp/ContinuationBudget.lean) ·
 [Mixed-state query score](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQueryState.lean) ·

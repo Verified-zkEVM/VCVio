@@ -649,6 +649,7 @@ public import VCVio.Quantum.Oracle.Compressed.Parallel
 public import VCVio.Quantum.Oracle.Compressed.Phase
 public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
+public import VCVio.Quantum.Oracle.Compressed.RecordedAnswer
 public import VCVio.Quantum.Oracle.Compressed.Size
 public import VCVio.Quantum.Oracle.Compressed.TotalTable
 public import VCVio.Quantum.Oracle.Compressed.Truncation
