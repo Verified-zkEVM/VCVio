@@ -326,6 +326,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQueryState
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSigningPort
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSigningState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnion
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead

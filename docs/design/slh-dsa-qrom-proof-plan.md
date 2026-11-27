@@ -707,9 +707,11 @@ a uniform fresh randomizer independent of the incoming state, sums
 the read over workspace and database fibres, and retires the frame's
 entire address family at the same rate. Each branch of the actual
 compressed basis read is conjugation by the database block for its answer
-tensored with the identity on the held register. The signing proof must
-use these blocks to identify the fibre weights in the instrument posts
-and supply the two budget laws. The adaptive cache-completion theorem
+tensored with the identity on the held register. The mixed-state signing proof
+identifies each block's action on a vector with
+the one-cell read on each workspace and remaining-database fibre. It then sums
+the result over a positive decomposition of the incoming state. The resulting
+contractions hold for arbitrary trace, including a branch that loses mass. The adaptive cache-completion theorem
 supplies a fresh nonce inside the signing transition. Its induction conditions
 on the installed cache and averages over its independent completions. A repeat
 uses the same nonce. At an in-domain signing read, `record_coverageSign` records the
@@ -718,10 +720,18 @@ recorded answer, and `run₂_coverageSign_recorded` gives the same signature and
 digest upon rereading that address. The deferred wire run preserves a
 record of the nonce and complete digest for each installed frame. The
 record agrees with the cache, the disclosure ledger and the compressed
-database. A repeat preserves the disclosed leaf sets. The fresh-read
-inequality still needs a mixed-state proof on the actual signing
-instrument, with the unsigned-frame reserve and the remaining disclosure
-horizon.
+database. A repeat preserves the disclosed leaf sets. For a fresh in-tape
+frame, the deferred port averages the scores of its actual
+signing replies over the installed nonce. The candidate score and guard score
+retire the full address family at rate $5/2^{128}$. The scaled mean retires it
+at rate $5B/2^{128}$, where $B=2^{-91}$ bounds each successor of a live ledger.
+Only the exact digest address is removed from candidate eligibility. On answers
+that cross the guard, the incoming overflow budget pays the full post-signing
+trace. The same inequality retains the successor budget on every live answer.
+The whole-run proof must apply these contractions along the stopped interpreter,
+combine them with the direct-query and repeat laws, and charge its terminal read.
+[Mixed signing estimates](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSigningState.lean) ·
+[Stock signing transition](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSigningPort.lean)
 [Compressed basis read](../../VCVio/Quantum/Oracle/Compressed/BasisRead.lean) ·
 [Recorded signing history](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageHistory.lean) ·
 [Recorded table answers](../../VCVio/Quantum/Oracle/Compressed/RecordedAnswer.lean) ·
