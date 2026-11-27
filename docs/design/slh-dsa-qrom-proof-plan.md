@@ -386,6 +386,48 @@ address can be outside the direct window. Evaluate its digest at the
 first real verification read and upper-bound fresh coverage without
 requiring the rest of verification to accept.
 
+### Finite domain for the terminal digest
+
+The forgery domain contains the direct window, the source analysis
+domain, and the full digest-address families for covered signing and
+terminal frames. The support certificate adds a frame marker at each
+syntactic return. Its zero-branch theorem applies to the original
+reference program. Every valid forgery observed with positive mass
+therefore reads its digest from the sampled raw table, including a
+forgery at a frame that was never signed.
+
+Restricting the base table to this domain gives a jointly uniform raw
+function. Restricting the independent memo to covered signing frames
+gives a jointly uniform randomizer function before observing any
+transcript. The stock bound and its conditional numerical benchmark
+apply to this enlarged domain with the same direct and signing
+budgets. The compressed-runtime transport and the adaptive law for a
+fresh frame still need proofs.
+[Finite forgery domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForgeryFrameDomain.lean) ·
+[Domain-parametric stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean)
+
+### Transport to the compressed runtime
+
+Compile the ledger and wire signing log as classical continuation
+data in a single base-table QROM program. A signing step reads the
+memoized digest address in the computational basis, then assembles
+the canonical signature locally. A direct call must implement the
+open overlay coherently with one base-table query. On an address
+answered by the overlay, route the unused base answer into a uniform
+auxiliary register. Additive translations preserve that register and
+let the program uncompute the routing.
+
+Prove the fixed-table outcome equality, including the terminal
+digest read and its original signing ledger, before using the
+compressed-runtime equivalence. Carry the direct budget separately
+from the basis reads by the signer and the final observer. For each
+fresh frame, prove that the arriving reference substate is invariant
+under redrawing only that frame's memo cell. Use this invariance to
+justify the uniform randomizer in the fresh-signing score law. For a
+repeat, use the already logged digest and reply.
+
+### Score transitions
+
 The union-score lemmas cover the local transitions. Preserve them in
 the following order.
 

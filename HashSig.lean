@@ -305,6 +305,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTransport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalVerifierClassification
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalWireObservation
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsMeanOccupancy

@@ -140,24 +140,33 @@ private theorem coverBlock {B : ℕ} {α β : Type} {E D : QReg}
       erw [QuantumComp₂.bind_assoc]
       exact coverSign _ _ (fun y => ih (y.map Signature.toBytes) _ _)
 
-private theorem coverProgram {B : ℕ} {E : QReg} (p : Program B E) (log : Game.SigningLog) :
-    HasCover (wireProgram p log) := by
+private theorem coverProgramWith {B : ℕ} {E D : QReg} {β : Type}
+    (p : Program B E) (log : Game.SigningLog)
+    (k : Game.Forgery × Game.SigningLog → QComp (Spec B) (QReg.of (Workspace B E)) D β)
+    (hk : ∀ z, HasCover (k z)) : HasCover ((wireProgram p log).bind k) := by
   induction p generalizing log with
-  | finish g => exact ⟨∅, .pure _⟩
-  | block calls fits k ih =>
+  | finish g => exact hk (g, log)
+  | block calls fits next ih =>
     rw [wireProgram]
+    erw [QuantumComp₂.bind_assoc]
     exact coverBlock calls fits log _ fun z => ih z.1 z.2
   | hash next ih =>
     obtain ⟨S, hs⟩ := ih log
     rw [wireProgram]
-    erw [QuantumComp₂.query_bind]
+    erw [QuantumComp₂.bind_assoc, QuantumComp₂.query_bind]
     refine ⟨S, .queryBind _ _ _ _ trivial (fun _ _ => ?_)⟩
-    erw [QComp.act_bind]
+    erw [QuantumComp₂.bind_assoc, QComp.act_bind]
     exact .primBind _ _ fun _ _ => hs
-  | act op k ih =>
+  | act op next ih =>
     rw [wireProgram]
+    erw [QuantumComp₂.bind_assoc]
     exact coverAct (A := QReg.of (Workspace B E)) (C := QReg.of (Workspace B E))
       op _ fun b => ih b log
+
+private theorem coverProgram {B : ℕ} {E : QReg} (p : Program B E) (log : Game.SigningLog) :
+    HasCover (wireProgram p log) := by
+  simpa only [QuantumComp₂.bind_pure] using
+    coverProgramWith p log QuantumComp₂.pure (fun z => ⟨∅, .pure _⟩)
 
 variable {B : ℕ} {E : QReg} (a : Adversary B E (PublicKeyCore FIPS205.core))
 
@@ -188,6 +197,35 @@ theorem mem_suffixDomain_of_mem_referenceSigningFrames {frame : Bytes}
     exact Finset.mem_image_of_mem _ hf
   simpa only [suffixDomain, prfSuffix_randomizerInput] using Finset.mem_image_of_mem prfSuffix h
 
+/-- Enlarging the raw domain preserves the jointly uniform memo on covered signing frames.
+Repeated requests still read the same memo cell. -/
+theorem referenceSigningFrames_memo_uniform_of_subset
+    (D : Finset Bytes)
+    (hD : signingFrameDomain a ⊆ D) :
+    ((fun (tape : suffixDomain D → HashOutput) (f : referenceSigningFrames a) =>
+        Hashing.truncate (OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
+          (suffixDomain D) tape f.val)) <$>
+      ($ᵗ (suffixDomain D → HashOutput) : ProbComp _)) =ᵈ
+      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) := by
+  classical
+  have hs : suffixDomain (signingFrameDomain a) ⊆ suffixDomain D :=
+    Finset.image_subset_image hD
+  let e (f : referenceSigningFrames a) : suffixDomain D :=
+    ⟨f.val, hs (mem_suffixDomain_of_mem_referenceSigningFrames a f.property)⟩
+  have he : Function.Injective e := fun _ _ h => Subtype.ext
+    (congrArg (fun t : suffixDomain D => t.val) h)
+  have hp := (truncateTape_uniform (suffixDomain D)).map (fun g => g ∘ e)
+  rw [Functor.map_map] at hp
+  have hext (tape : suffixDomain D → HashOutput) :
+      (fun f : referenceSigningFrames a => Hashing.truncate (OracleComp.extendTable
+        (R := fun _ : Bytes => HashOutput) (suffixDomain D) tape f.val)) =
+        (Hashing.truncate ∘ tape) ∘ e :=
+    funext fun f => congrArg Hashing.truncate
+      (OracleComp.extendTable_subtype (R := fun _ : Bytes => HashOutput) _ tape (e f))
+  rw [funext hext]
+  exact hp.trans (EvalDistEq.of_evalDist_eq (evalDist_map_table_comp_injective _ _
+    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample he))
+
 /-- On all covered signing frames jointly, the open memo has the law of a uniform
 function to 128-bit randomizers. Evaluating the same frame again reads the same cell. -/
 theorem referenceSigningFrames_memo_uniform :
@@ -196,24 +234,8 @@ theorem referenceSigningFrames_memo_uniform :
         Hashing.truncate (OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
           (suffixDomain (signingFrameDomain a)) tape f.val)) <$>
       ($ᵗ (suffixDomain (signingFrameDomain a) → HashOutput) : ProbComp _)) =ᵈ
-      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) := by
-  classical
-  let e (f : referenceSigningFrames a) : suffixDomain (signingFrameDomain a) :=
-    ⟨f.val, mem_suffixDomain_of_mem_referenceSigningFrames a f.property⟩
-  have he : Function.Injective e := fun _ _ h => Subtype.ext
-    (congrArg (fun t : suffixDomain (signingFrameDomain a) => t.val) h)
-  have hp := (truncateTape_uniform (suffixDomain (signingFrameDomain a))).map
-    (fun g => g ∘ e)
-  rw [Functor.map_map] at hp
-  have hext (tape : suffixDomain (signingFrameDomain a) → HashOutput) :
-      (fun f : referenceSigningFrames a => Hashing.truncate (OracleComp.extendTable
-        (R := fun _ : Bytes => HashOutput) (suffixDomain (signingFrameDomain a)) tape f.val)) =
-        (Hashing.truncate ∘ tape) ∘ e :=
-    funext fun f => congrArg Hashing.truncate
-      (OracleComp.extendTable_subtype (R := fun _ : Bytes => HashOutput) _ tape (e f))
-  rw [funext hext]
-  exact hp.trans (EvalDistEq.of_evalDist_eq (evalDist_map_table_comp_injective _ _
-    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample he))
+      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) :=
+  referenceSigningFrames_memo_uniform_of_subset a _ (Finset.Subset.refl _)
 
 /-- The signer's raw digest address is in the finite base domain for every nonce and key. -/
 theorem messageInput_mem_of_mem_referenceSigningFrames {frame : Bytes}

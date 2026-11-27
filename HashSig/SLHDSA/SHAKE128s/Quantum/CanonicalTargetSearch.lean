@@ -380,6 +380,26 @@ theorem meanPrefixSeparatedVerifierTargetHitMass_le
   · simp only [ite_eq_right separated, mul_zero, Finset.sum_const_zero, zero_le]
 
 /-- Stock strong-forgery advantage in terms of the fresh covered-digest event.
+The finite table domain may include any additional raw addresses needed to
+observe the digest event. The structural, unopened-verifier and randomizer
+charges are independent of that domain. -/
+theorem advantage_le_freshCoveredDigestMass
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
+    (canonical : canonicalDomain ⊆ D) (wire : analysisDomain FIPS205.scheme a ⊆ D)
+    (q s : ℕ) (cap : ∀ pk, (a.main pk).Within q s) :
+    advantage a ≤
+      ((meanPrefixSeparatedFreshCoveredDigestMass a D +
+          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
+          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
+  have split := meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a D
+  have target := meanPrefixSeparatedVerifierTargetHitMass_le a D canonical q s cap
+  refine (advantage_le_jointFullVerifierNoHitWinMass a D canonical wire q s cap).trans ?_
+  gcongr
+  exact split.trans ((add_le_add target le_rfl).trans_eq (add_comm _ _))
+
+/-- Stock strong-forgery advantage in terms of the fresh covered-digest event.
 The structural target search, verifier hits and randomizer aliases appear as
 explicit charges. The digest event uses the memo covering all signing frames. -/
 theorem advantage_le_coveredFreshDigestMass
@@ -390,14 +410,8 @@ theorem advantage_le_coveredFreshDigestMass
           (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
           3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
         2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-  have domain : canonicalDomain ⊆ signingFrameDomain a :=
-    Finset.subset_union_left.trans Finset.subset_union_left
-  have split := meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a
-    (signingFrameDomain a)
-  have target := meanPrefixSeparatedVerifierTargetHitMass_le a _ domain q s cap
-  refine (advantage_le_coveredJointFullVerifierNoHitWinMass a q s cap).trans ?_
-  gcongr
-  exact split.trans ((add_le_add target le_rfl).trans_eq (add_comm _ _))
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
+  advantage_le_freshCoveredDigestMass a _ (Finset.subset_union_left.trans Finset.subset_union_left)
+    (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
