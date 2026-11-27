@@ -226,15 +226,21 @@ private theorem uniform_load_bound {Y : Type} [Fintype Y] (enc : Y ≃ HashOutpu
   push_cast
   linarith
 
+/-- The unrounded fourteenth-moment estimate for a ledger with no disclosures. -/
+theorem meanCandidatePotential_empty_le_moment {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
+    (n : ℕ) (hn : n ≤ 2 ^ 64) :
+    meanCandidatePotential (fun y => MessageDigest.parse (enc y)) n (fun _ _ => ∅) ≤
+      20732504062 / 2 ^ 168 := by
+  simpa only [show shiftedNumerator 0 = 20732504062 by decide, Nat.cast_ofNat] using
+    (uniform_load_bound enc n 0 hn (fun _ _ => ∅) (by simp))
+
 /-- Before any disclosures the independent backward mean is below the SHAKE-128s
 initial coverage budget for every horizon up to the signing cap. -/
 theorem meanCandidatePotential_empty_le {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
     (n : ℕ) (hn : n ≤ 2 ^ 64) :
     meanCandidatePotential (fun y => MessageDigest.parse (enc y)) n (fun _ _ => ∅) ≤
       1 / 2 ^ 133 := by
-  refine (uniform_load_bound enc n 0 hn _ (by simp)).trans ?_
-  rw [show shiftedNumerator 0 = 20732504062 by decide]
-  norm_num
+  exact (meanCandidatePotential_empty_le_moment enc n hn).trans (by norm_num)
 
 /-- A live ledger with at most forty leaves in each tree gives the scaled-read
 mean bound for every successor, including a disclosure that crosses the guard. -/

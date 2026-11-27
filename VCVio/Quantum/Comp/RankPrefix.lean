@@ -108,6 +108,28 @@ theorem rankPrefix_queryBind (i : spec.Port) (E : QReg) (e : A ≃ spec.In i × 
   unfold rankPrefix
   rfl
 
+/-- The complete first-arrival instrument depends only on the steps executed before
+the first selected call. The selected call itself may have different semantics. -/
+theorem rankPrefix_zero_eq_of_agree
+    (other : ∀ {A : QReg} (i : spec.Port) (E : QReg), (A ≃ spec.In i × E) → H →
+      SubInstrument (A × D) ((spec.Out i × E) × D) (spec.Result i))
+    (agree : ∀ {A : QReg} i (E : QReg) (e : A ≃ spec.In i × E) h, selected i = false →
+      queryStep i E e h = other i E e h)
+    (x : QuantumComp L spec X A) (h : H) :
+    rankPrefix D selected localHistory queryHistory localStep queryStep x h 0 =
+      rankPrefix D selected localHistory queryHistory localStep other x h 0 := by
+  induction x using QuantumComp.inductionOn generalizing h with
+  | pure _ y => rw [rankPrefix_pure, rankPrefix_pure]
+  | primBind A o k ih =>
+    rw [rankPrefix_primBind, rankPrefix_primBind]
+    simp_rw [ih]
+  | queryBind A i E e k ih =>
+    rw [rankPrefix_queryBind, rankPrefix_queryBind]
+    cases hi : selected i with
+    | false => simp only [Bool.false_and, Bool.false_eq_true, ite_false, Nat.zero_sub, ih,
+        agree i E e h hi]
+    | true => simp
+
 /-- A rank at or beyond a syntactic single-port budget has an empty arrival instrument,
 including on paths whose intervening local steps or other ports have arbitrary outcomes. -/
 theorem rankPrefix_eq_fail_of_queryBoundAt (port : spec.Port)

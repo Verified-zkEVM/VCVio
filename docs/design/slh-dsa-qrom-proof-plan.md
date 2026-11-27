@@ -14,8 +14,10 @@ Its residual is full-verifier strong acceptance on the open run, restricted
 to publicly separated setups and outcomes with no unopened verifier hit.
 The classifier and the structural target bound reduce this residual to one
 remaining probability term, the mass of a fresh covered FORS digest.
-`advantage_le_coveredFreshDigestMass` states this reduction on the memo
-domain `signingFrameDomain a`, which covers the adversary's signing frames.
+`advantage_le_forgeryFrameFreshDigestMass` uses a finite domain covering
+both signing and terminal digest reads. On that domain the remaining
+mass equals the success probability of the compiled compressed-oracle
+experiment. The whole-run adaptive bound on that probability is open.
 [Stock bound with the FORS residual](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
 [Adaptive FORS estimates](slh-dsa-quantum-fors-coverage.md)
 
@@ -401,30 +403,41 @@ function. Restricting the independent memo to covered signing frames
 gives a jointly uniform randomizer function before observing any
 transcript. The stock bound and its conditional numerical benchmark
 apply to this enlarged domain with the same direct and signing
-budgets. The compressed-runtime transport and the adaptive law for a
-fresh frame still need proofs.
+budgets.
 [Finite forgery domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForgeryFrameDomain.lean) ·
 [Domain-parametric stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean)
 
 ### Transport to the compressed runtime
 
-Compile the ledger and wire signing log as classical continuation
-data in a single base-table QROM program. A signing step reads the
-memoized digest address in the computational basis, then assembles
-the canonical signature locally. A direct call must implement the
-open overlay coherently with one base-table query. On an address
-answered by the overlay, route the unused base answer into a uniform
-auxiliary register. Additive translations preserve that register and
-let the program uncompute the routing.
+The compiler carries the disclosure ledger through the stock wire adversary.
+For each fixed base table and memo it preserves the full instrument followed
+by any terminal continuation. A direct call uses one coherent base query.
+The routing sends the base translation into a uniform auxiliary response
+on addresses answered by the overlay and restores the auxiliary register
+after the query. Signing reads the honest digest in the computational basis
+and computes the canonical signature locally. The terminal read tests the
+stock fresh-address predicate with the actual signature and signing log.
+[Coherent overlay](../../VCVio/Quantum/Oracle/Overlay.lean) ·
+[Wire compiler](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageTransport.lean)
 
-Prove the fixed-table outcome equality, including the terminal
-digest read and its original signing ledger, before using the
-compressed-runtime equivalence. Carry the direct budget separately
-from the basis reads by the signer and the final observer. For each
-fresh frame, prove that the arriving reference substate is invariant
-under redrawing only that frame's memo cell. Use this invariance to
-justify the uniform randomizer in the fresh-signing score law. For a
-repeat, use the already logged digest and reply.
+Averaging over the full 30-byte table and keeping the public-prefix filter
+gives `meanPrefixSeparatedFreshCoveredDigestMass_eq_compressed`. The
+initially empty database serves all calls. Each direct source call spends
+one unit of $q_H$, each request can spend one signing read, and the terminal
+test can spend one more read. The compiled total is at most $q_H+p+1$.
+The adaptive score estimates need the two source budgets separately.
+[Sampling equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageSampling.lean) ·
+[Source accounting](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageBudget.lean)
+
+For each reachable signing frame, the first request has the same arrival
+instrument after redrawing only that frame's nonce. This holds jointly for
+the compressed database, the disclosure ledger, and the entire adversary
+workspace. Drawing an independent nonce at this arrival and installing it
+for the continuation gives the presampled memo law. Repeats use the
+installed nonce. The whole-run estimate still has to account for repeated
+basis reads, fresh-frame retirement, and the actual stopped mass on
+reachable mixed states.
+[First signing arrival](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageArrival.lean)
 
 ### Score transitions
 
@@ -695,9 +708,11 @@ $$
  (q_H\sqrt{12}+1)\sqrt{2\Gamma+\alpha B q_H}\right)^2 .
 $$
 
-At $p=2^{64}$ and $q_H=2^{48}$ the probe bounds this expression by
-$2^{-32}$ using $\Gamma\le 2^{-133}$. With the exact independent
-coverage mean, it is about $2^{-33.16}$. These figures are conditional.
+At $p=2^{64}$ and $q_H=2^{48}$, Lean proves that the displayed expression
+is below $2^{-33}$ using the unrounded moment bound
+$\Gamma\le 20{,}732{,}504{,}062/2^{168}$. The whole-run proof must show
+that the compressed success mass is at most this expression.
+[Benchmark arithmetic](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
 Lean bounds the ideal overflow probability from the empty ledger by
 $2^{-60}$ and proves that a crossed guard stays crossed under subsequent
 disclosures. The one-cell read estimate for this overflow score incurs
@@ -984,7 +999,7 @@ invariants it needs and leaves their runtime lift explicit.
 | Exact runtime transport | Finite-support and basis-read probes pass with shared addresses and five caller counts. The public adversary class and budgets are preserved. |
 | Fixed-table classifier | The explicit-randomizer same-pair case, fresh pair case and actual verifier-read provenance all type-check against the existing game. |
 | Canonical memo representation | Full raw answer law, safe seed, pure assembly, and no added setup queries in the information-theoretic representation are verified. |
-| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The load-guard continuation theorem proves the FORS bound below $2^{-32}$ at the benchmark. The threshold-based proof gives a fallback target. |
+| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The whole-run continuation estimate bounds the compressed FORS mass by the checked $2^{-33}$ allocation at the benchmark. The threshold-based proof gives a fallback target. |
 | Memo comparison | The full-answer coupling and prefix comparison are proved. The cutoff regression retains the pre-stop state even when the original continuation loses all trace. The direct-only root bound and alias allowance use separate pathwise caps. |
 | Off-canonical probability | Raw row masks and the verifier first-hit lemma yield a nonvacuous addressed term at the caps. |
 | Hidden-coordinate probability | Dynamic open-table comparison passes the toy release test with one common reference. Its verifier witnesses and incidence constants are tied to the actual classifier. |
@@ -995,7 +1010,7 @@ addressed structural estimate are proved. The next step is to instantiate
 the continuation theorem on the actual canonical run, carrying the FORS
 ledger, load guard and occupancy reserve through signing, measurements
 and the terminal read. The resulting fresh covered-digest bound supplies
-the remaining term in `advantage_le_coveredFreshDigestMass`.
+the remaining term in the stock theorem on the forgery domain.
 
 Put general matrix, trace and tensor facts in QuantumFoundations only
 when the statement belongs at that layer. Keep program semantics

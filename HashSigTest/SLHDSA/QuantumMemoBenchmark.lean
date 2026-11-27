@@ -6,7 +6,8 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
-public import HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageSampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 
@@ -218,5 +219,38 @@ theorem forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QReg
   jointAdvantage_lt_of_freshCoveredDigest_bound a cap hq hs (forgeryFrameDomain a)
     (canonicalDomain_subset_forgeryFrameDomain a) (analysisDomain_subset_forgeryFrameDomain a)
     coverage
+
+/-- Using the unrounded SHAKE moment, the proposed load-guard expression fits the
+fresh-digest allocation at the benchmark. Its game-level upper bound is a separate premise. -/
+theorem loadGuardEnvelope_lt_freshDigestBudget (s : ℕ) (hs : s ≤ 2 ^ 64) :
+    let γ := AdaptiveFors.meanCandidatePotential MessageDigest.parse s (fun _ _ => ∅)
+    (Real.sqrt (5 / 2 ^ 80) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * γ + 5 / 2 ^ 171)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) < 1 / 2 ^ 33 := by
+  intro γ
+  have hg : γ ≤ 20732504062 / 2 ^ 168 :=
+    AdaptiveFors.meanCandidatePotential_empty_le_moment (Equiv.refl _) s hs
+  have hm : Real.sqrt (2 * γ + 5 / 2 ^ 171) ≤ 25 / 2 ^ 71 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · linarith only [hg]
+  have ho : Real.sqrt (5 / 2 ^ 80 : ℝ) ≤ 3 / 2 ^ 40 :=
+    Real.sqrt_le_iff.mpr (by norm_num)
+  have hq : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+  calc
+    _ ≤ ((3 : ℝ) / 2 ^ 40 + (2 ^ 48 * (7 / 2) + 1) * (25 / 2 ^ 71)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) := by gcongr
+    _ < 1 / 2 ^ 33 := by norm_num
+
+/-- At the benchmark caps, bounding the compiled compressed experiment suffices
+for the stock strong-forgery claim. -/
+theorem forgeryFrameAdvantage_lt_of_compressed_bound {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (coverage : compressedFreshCoveredDigestMass a ≤ 1 / 2 ^ 33) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 :=
+  forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound a cap hq hs
+    ((meanPrefixSeparatedFreshCoveredDigestMass_eq_compressed a).le.trans coverage)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
