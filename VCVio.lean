@@ -619,6 +619,7 @@ public import VCVio.Quantum.Comp.StopBeforeQuery
 public import VCVio.Quantum.Comp.TotalQueryBound
 public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Foundations.Parallel
+public import VCVio.Quantum.Foundations.TraceComparison
 public import VCVio.Quantum.Oracle.Classical
 public import VCVio.Quantum.Oracle.ClassicalCalls
 public import VCVio.Quantum.Oracle.ClassicalParallel
@@ -649,6 +650,7 @@ public import VCVio.Quantum.Oracle.Compressed.Phase
 public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
 public import VCVio.Quantum.Oracle.Compressed.Size
+public import VCVio.Quantum.Oracle.Compressed.TotalTable
 public import VCVio.Quantum.Oracle.Compressed.Truncation
 public import VCVio.Quantum.Oracle.DeterministicCalls
 public import VCVio.Quantum.Oracle.DomainEmbedding

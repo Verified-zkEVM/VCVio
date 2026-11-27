@@ -7,6 +7,8 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.Quantum.Comp.ChargeWeight
+public import VCVio.Quantum.Comp.HistoryRun
+import all VCVio.Quantum.Comp.HistoryRun
 import QuantumFoundations.MatrixMap.Norm
 
 /-!
@@ -17,6 +19,8 @@ branch. Free steps contract the sums of both potentials. A charged call may grow
 of the primary potential by a fixed multiple of the auxiliary root, while the auxiliary
 potential still contracts. A terminal instrument can charge another auxiliary root.
 The continuation estimate sums actual outcome weights, including for trace-decreasing steps.
+The history-dependent form admits whole macro instruments controlled by earlier outcomes;
+the fixed-runtime form uses the same continuation argument.
 -/
 
 public section
@@ -86,6 +90,79 @@ theorem Step.tsum_rpow_le {β : Type*} {b : ContinuationBudget}
 
 end ContinuationBudget
 
+namespace QuantumComp
+universe u v u₁ v₁ w z
+variable {spec : QuantumOracleSpec.{u₁, v₁}} {L : LocalSig.{u, v}}
+  {X : QReg → Type w} {H : Type z} {A B : QReg} {γ : Type*} [MeasurableSpace γ]
+
+/-- Bound a terminal event along history-dependent instruments with two continuation budgets.
+Charges apply to source calls. A source instrument may implement several internal actions.
+The terminal observer retains both the final history and the full joint substate. -/
+theorem rpow_runWithHistory_terminal_le_of_continuationBudget
+    (D : QReg)
+    (localHistory : ∀ {A : QReg} (o : L.Op A), L.Outcome o → H → H)
+    (queryHistory : ∀ i, spec.Result i → H → H)
+    (localStep : ∀ {A : QReg} (o : L.Op A), H →
+      DSubInstrument (A × D) (L.Outcome o) (fun b => L.next o b × D))
+    (queryStep : ∀ {A : QReg} (i : spec.Port) (E : QReg), (A ≃ spec.In i × E) → H →
+      SubInstrument (A × D) ((spec.Out i × E) × D) (spec.Result i))
+    (x : QuantumComp L spec X A)
+    (test : H → (p : Σ A, X A) → SubInstrument (p.1 × D) B γ)
+    {s : Set γ} (hs : MeasurableSet s)
+    (charge : spec.Port → ℕ) (rate : ℝ≥0∞)
+    (budget : ℕ → H → (A : QReg) → SubState (A × D) → ContinuationBudget)
+    (valid : ℕ → H → {A : QReg} → QuantumComp L spec X A → SubState (A × D) → Prop)
+    (hlocal : ∀ {A : QReg} (o : L.Op A)
+      (k : (b : L.Outcome o) → QuantumComp L spec X (L.next o b))
+      (n h) (ρ : SubState (A × D)),
+      valid n h (QuantumComp.primBind o k) ρ →
+      let next b := (localStep o h).post ρ b
+      (∀ b, valid n (localHistory o b h) (k b) (next b)) ∧
+        (budget n h A ρ).Step
+          (fun b => budget n (localHistory o b h) (L.next o b) (next b)) rate 0)
+    (hquery : ∀ {A : QReg} (i : spec.Port) (E : QReg) (e : A ≃ spec.In i × E)
+      (k : spec.Result i → QuantumComp L spec X (QReg.of (spec.Out i × E)))
+      (n h) (ρ : SubState (A × D)),
+      valid n h (QuantumComp.queryBind i E e k) ρ → charge i ≤ n →
+      let next b := (queryStep i E e h).post ρ b
+      (∀ b, valid (n - charge i) (queryHistory i b h) (k b) (next b)) ∧
+        (budget n h A ρ).Step (fun b =>
+          budget (n - charge i) (queryHistory i b h) (QReg.of (spec.Out i × E)) (next b))
+          rate (charge i))
+    (hterminal : ∀ {A : QReg} (a : X A) (n h) (ρ : SubState (A × D)),
+      valid n h (QuantumComp.pure a) ρ →
+      ((test h ⟨A, a⟩).outcomeMeasure ρ s) ^ (2⁻¹ : ℝ) ≤ (budget n h A ρ).bound rate 0)
+    (n : ℕ) (h : H) (ρ : SubState (A × D)) (hv : valid n h x ρ)
+    (hq : x.IsQueryChargeBound charge n) :
+    (((runWithHistory D localHistory queryHistory localStep queryStep x h).bind
+      (fun b => test b.1 b.2)).outcomeMeasure ρ s) ^ (2⁻¹ : ℝ) ≤
+      (budget n h A ρ).bound rate n := by
+  induction x using QuantumComp.inductionOn generalizing n h with
+  | pure A a =>
+    change (((DSubInstrument.ret (fun b : H × (Σ U, X U) => b.2.1 × D)
+      (h, ⟨A, a⟩)).bind (fun b => test b.1 b.2)).outcomeMeasure ρ s) ^ _ ≤ _
+    rw [DSubInstrument.ret_bind]
+    refine (hterminal a n h ρ hv).trans ?_
+    simp only [ContinuationBudget.bound, Nat.cast_zero, zero_mul, zero_add]
+    gcongr
+    exact le_add_self
+  | primBind A o k ih =>
+    obtain ⟨hvalid, hstep⟩ := hlocal o k n h ρ hv
+    rw [runWithHistory_primBind, DSubInstrument.bind_assoc,
+      DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hs]
+    rw [QuantumComp.isQueryChargeBound_primBind_iff] at hq
+    exact hstep.tsum_rpow_le (Nat.zero_le n) _ fun b =>
+      ih b n (localHistory o b h) ((localStep o h).post ρ b) (hvalid b) (hq b)
+  | queryBind A i E e k ih =>
+    rw [QuantumComp.isQueryChargeBound_queryBind_iff] at hq
+    obtain ⟨hvalid, hstep⟩ := hquery i E e k n h ρ hv hq.1
+    rw [runWithHistory_queryBind, DSubInstrument.bind_assoc,
+      DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hs]
+    exact hstep.tsum_rpow_le hq.1 _ fun b =>
+      ih b (n - charge i) (queryHistory i b h) ((queryStep i E e h).post ρ b)
+        (hvalid b) (hq.2 b)
+end QuantumComp
+
 namespace QuantumRuntime
 
 universe u v u₁ v₁ w
@@ -141,29 +218,14 @@ theorem rpow_terminalMeasure_le_of_continuationBudget (x : QuantumComp L spec X 
     (n : ℕ) (h : H) (ρ : SubState (A × R.D)) (hv : valid n h x ρ)
     (hq : x.IsQueryChargeBound charge n) :
     (R.terminalMeasure I x test ρ s) ^ (2⁻¹ : ℝ) ≤ (budget n h A ρ).bound rate n := by
-  induction x using QuantumComp.inductionOn generalizing n h with
-  | pure A a =>
-    rw [terminalMeasure, run_pure, DSubInstrument.ret_bind]
-    refine (hterminal a n h ρ hv).trans ?_
-    simp only [ContinuationBudget.bound, Nat.cast_zero, zero_mul, zero_add]
-    gcongr
-    exact le_add_self
-  | primBind A o k ih =>
-    obtain ⟨hvalid, hstep⟩ := hlocal o k n h ρ hv
-    rw [terminalMeasure, run_primBind, DSubInstrument.bind_assoc,
-      DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hs]
-    rw [QuantumComp.isQueryChargeBound_primBind_iff] at hq
-    refine hstep.tsum_rpow_le (Nat.zero_le n) _ fun b => ?_
-    simpa [terminalMeasure] using ih b (n := n) (h := localHistory o b h)
-      (ρ := ((I o).frame R.D).post ρ b) (hvalid b) (hq b)
-  | queryBind A i E ℓ k ih =>
-    rw [QuantumComp.isQueryChargeBound_queryBind_iff] at hq
-    obtain ⟨hvalid, hstep⟩ := hquery i E ℓ k n h ρ hv hq.1
-    rw [terminalMeasure, run_queryBind, DSubInstrument.bind_assoc,
-      DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hs]
-    exact hstep.tsum_rpow_le hq.1 _ fun b =>
-      ih b (n - charge i) (queryHistory i b h) ((R.queryStep i E ℓ).post ρ b)
-        (hvalid b) (hq.2 b)
+  rw [terminalMeasure,
+    ← QuantumComp.bind_runWithHistory_ret_eq_run localHistory queryHistory R I x h,
+    DSubInstrument.bind_assoc]
+  simp_rw [DSubInstrument.ret_bind]
+  exact QuantumComp.rpow_runWithHistory_terminal_le_of_continuationBudget R.D
+    localHistory queryHistory (fun o _ => (I o).frame R.D)
+    (fun i E e _ => R.queryStep i E e) x (fun _ p => test p) hs charge rate budget valid
+    hlocal hquery hterminal n h ρ hv hq
 
 end QuantumRuntime
 end Quantum

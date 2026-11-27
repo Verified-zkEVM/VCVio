@@ -676,13 +676,22 @@ At termination $Mt\le A$ covers the terminal digest read. The budgets
 use unnormalized branch traces, including when the adversary chooses
 whether to make another direct query.
 
-`QuantumRuntime.rpow_terminalMeasure_le_of_continuationBudget` proves
-the envelope by induction over the actual adaptive `QuantumComp` run.
-It accepts a syntactic charge function and sums the two budgets over
-the instrument's outcomes. The invariant follows the remaining program
-and its substate, including zero-weight branches. A terminal instrument
-observes the reached leaf and the runtime's private state. The signing
-ledger needed by that instrument must be carried in one of those.
+`QuantumComp.rpow_runWithHistory_terminal_le_of_continuationBudget`
+proves the envelope on `runWithHistory`, summing the two budgets
+over the instrument's actual outcomes. Apply it to the source program with one unit of
+charge on the direct port. Its signing macro can read the database
+without spending a direct unit. The terminal instrument sees the
+reached leaf, ledger and private register.
+
+The database score is a diagonal potential. Local operations
+contract its sum across outcomes. The actual direct-call macro grows
+its root by at most $\sqrt{12Mt}$ on a mixed state of trace $t$,
+including local preparation, the compressed query, and decoding.
+The compiled program also has total-table support at each physical
+query. Decompressing just that query's selected cell rules out a
+blank answer at that cell. The total population bound $q_H+p$
+counts all prior queries and is separate from the sharper unsigned
+frame occupancy law needed for the budget.
 
 `signingPostMeanScore_add_occupancy_le` checks the auxiliary-budget
 signing contraction in an unnormalized pure joint state. It averages
@@ -690,8 +699,20 @@ a uniform fresh randomizer independent of the incoming state, sums
 the read over workspace and database fibres, and retires the frame's
 entire address family at the same rate. The concrete runtime must
 identify these fibre weights with its instrument posts and supply the
-two budget laws and validity invariant.
+two budget laws. The fixed-frame arrival law applies before the
+first request at a specified frame. To apply the fresh step inside
+the continuation induction, transport the eager memo experiment to
+a history interpreter with an installed nonce cache. Complete the
+cache with independent uniform values in the induction hypothesis.
+Extract one uniform cell at a fresh request and reuse the installed
+value at a repeat. The terminal freshness test uses the cache at
+the frames in the actual signing log. Repeat-read consistency also
+requires that each earlier answer remain fixed in the decompressed
+table through subsequent calls.
+
 [Continuation theorem](../../VCVio/Quantum/Comp/ContinuationBudget.lean) ·
+[Mixed-state query score](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQueryState.lean) ·
+[Reachable database support](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageValidity.lean) ·
 [Mean and occupancy contraction](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsMeanOccupancy.lean)
 
 Account for stopped branches separately. The ideal probability $g$ of

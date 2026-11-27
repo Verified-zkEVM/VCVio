@@ -309,6 +309,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageCalls
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageSampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageTransport
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageValidity
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FirstFrameSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
@@ -319,6 +320,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQueryState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnion
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead
