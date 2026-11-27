@@ -13,18 +13,27 @@ The proof applies to every finite direct-query window. The general stock
 bound uses the same separated canonical experiment for the structural
 target hit and fresh covered-digest events.
 [Stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
-[Concrete benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
+[Concrete benchmark](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
 
 ## Headline theorem and paper proof
 
 The theorem uses `QuantumGame.advantage` for the stock single-key FIPS 205
-game with classical signing, adaptive quantum workspace, and one shared
-raw oracle returning all 30 answer bytes. Freshness is tested on the full
-message–signature pair. Invalid requests consume signing budget, and
-lost trace counts as failure. The two caps hold along each branch of the
-program. The bound is independent of the finite analysis domain and the
-length of the adversary's direct-query window. The resource counts are
-oracle calls. The classical ROM result has its own work definition.
+game with independent uniform key seeds, deterministic pure-mode signing
+and an adaptive quantum workspace. Each signing request and forgery carries
+its own context. Strong freshness compares the full request, including its
+context, and the exact signature bytes. Invalid requests consume signing
+budget and lost trace counts as failure.
+
+The shared SHAKE256 random oracle returns 30 bytes. Shorter scheme hashes
+read its 16-byte prefix. Direct hash inputs fit the adversary's finite byte
+window, while honest scheme calls may use longer inputs. The error bound is
+independent of the window and workspace. Variable-output XOF access is a
+separate model extension.
+
+The syntactic caps `Program.Within` count classical and coherent adversary
+hash calls against the direct cap. Classical signing requests have their own cap. The signer’s internal
+hashes are outside the direct cap. The proof charges the final verifier’s
+universal cap of 3,929 calls separately.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) ·
 [Exact ROM theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean)
 
@@ -383,7 +392,7 @@ forgery at a frame that was never signed.
 Restricting the base table to this domain gives a jointly uniform raw
 function. Restricting the independent memo to covered signing frames
 gives a jointly uniform randomizer function before observing any
-transcript. The stock bound and its conditional numerical benchmark
+transcript. The stock bound and its numerical benchmark
 apply to this enlarged domain with the same direct and signing
 budgets.
 [Finite forgery domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForgeryFrameDomain.lean) ·
@@ -685,7 +694,7 @@ candidate charge comes from the reserve. The two initial budgets give
 the bound at the start of this section. The numerical enclosure at
 $p=2^{64}$ and $q_H=2^{48}$ uses the unrounded moment and is less than
 $2^{-33}$.
-[Benchmark arithmetic](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
+[Benchmark arithmetic](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean)
 
 ## Structural and secret-value bounds
 
@@ -974,7 +983,8 @@ invariants it needs and leaves their runtime lift explicit.
 The general stock bound assembles the runtime transport, fixed-table
 classifier, memo comparison, structural search and whole-run FORS bound.
 The benchmark instantiates that chain over actual adversaries with the
-two resource caps.
+two resource caps. The production theorem is exported through `HashSig`.
+[Review series](slh-dsa-qrom-review-plan.md) ·
 [Whole-run and stock bounds](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean)
 
 Put general matrix, trace and tensor facts in QuantumFoundations only

@@ -7,21 +7,15 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.DeferredWire
-public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
-public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSecurity
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
-import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
-import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsLiveBudget
-import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsGuardBudget
-import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsSecurity
 
 /-!
-# SHAKE-128s QROM benchmark
+# SHAKE-128s QROM benchmark regressions
 
-Bounds at the direct-query and signing caps for the separate and joint comparisons.
-The stopped FORS estimate supplies the fresh covered-digest contribution to the
-stock strong-unforgeability bound.
+Numerical checks for the separate and joint comparisons and an invocation of the
+production strong-unforgeability theorem at the benchmark caps.
 -/
 
 public section
@@ -235,29 +229,6 @@ theorem forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QReg
     (canonicalDomain_subset_forgeryFrameDomain a) (analysisDomain_subset_forgeryFrameDomain a)
     coverage
 
-/-- Using the unrounded SHAKE moment, the proposed load-guard expression fits the
-fresh-digest allocation at the benchmark. -/
-theorem loadGuardEnvelope_lt_freshDigestBudget (s : ℕ) (hs : s ≤ 2 ^ 64) :
-    let γ := AdaptiveFors.meanCandidatePotential MessageDigest.parse s (fun _ _ => ∅)
-    (Real.sqrt (5 / 2 ^ 80) +
-      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * γ + 5 / 2 ^ 171)) ^ 2 +
-        (2 / 2 ^ 60 + 5 / 2 ^ 80) < 1 / 2 ^ 33 := by
-  intro γ
-  have hg : γ ≤ 20732504062 / 2 ^ 168 :=
-    AdaptiveFors.meanCandidatePotential_empty_le_moment (Equiv.refl _) s hs
-  have hm : Real.sqrt (2 * γ + 5 / 2 ^ 171) ≤ 25 / 2 ^ 71 := by
-    apply Real.sqrt_le_iff.mpr
-    constructor
-    · norm_num
-    · linarith only [hg]
-  have ho : Real.sqrt (5 / 2 ^ 80 : ℝ) ≤ 3 / 2 ^ 40 :=
-    Real.sqrt_le_iff.mpr (by norm_num)
-  have hq : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
-  calc
-    _ ≤ ((3 : ℝ) / 2 ^ 40 + (2 ^ 48 * (7 / 2) + 1) * (25 / 2 ^ 71)) ^ 2 +
-        (2 / 2 ^ 60 + 5 / 2 ^ 80) := by gcongr
-    _ < 1 / 2 ^ 33 := by norm_num
-
 /-- At the benchmark caps, bounding the compiled compressed experiment suffices
 for the stock strong-forgery claim. -/
 theorem forgeryFrameAdvantage_lt_of_compressed_bound {B : ℕ} {E : QReg}
@@ -303,73 +274,9 @@ theorem forgeryFrameAdvantage_lt_of_deferred_bound_le_two_pow_neg_29 {B : ℕ} {
     | rw [ENNReal.toReal_pow]
     norm_num
 
-open scoped BigOperators
-
-open AdaptiveFors ForsCoverage
-
-private theorem digest_expect (w : HashOutput → ℝ) :
-    (𝔼 y : DigestBits, w (bitsEquiv.symm y)) = 𝔼 y, w y := by
-  simp only [Fintype.expect_eq_sum_div_card]
-  rw [Fintype.card_congr bitsEquiv.symm, bitsEquiv.symm.sum_comp w]
-
-private theorem completionPotential_bits_eq (v : View) (n : ℕ) (d : Disclosures) :
-    completionPotential (MessageDigest.parse ∘ bitsEquiv.symm) v n d =
-      completionPotential MessageDigest.parse v n d := by
-  induction n generalizing d with
-  | zero => rfl
-  | succ n ih =>
-    change (𝔼 y : DigestBits, completionPotential (MessageDigest.parse ∘ bitsEquiv.symm) v n
-      (disclose d (MessageDigest.parse (bitsEquiv.symm y)))) =
-      𝔼 y : HashOutput, completionPotential MessageDigest.parse v n
-        (disclose d (MessageDigest.parse y))
-    simp_rw [ih]
-    exact digest_expect (fun y => completionPotential MessageDigest.parse v n
-      (disclose d (MessageDigest.parse y)))
-
-private theorem liveMean_empty_eq (n : ℕ) :
-    liveMean n [] = meanCandidatePotential MessageDigest.parse n (fun _ _ => ∅) := by
-  rw [liveMean, servedDisclosures_empty, meanCandidatePotential, meanCandidatePotential]
-  have parse : liveParse = MessageDigest.parse ∘ bitsEquiv.symm := rfl
-  simp_rw [parse, completionPotential_bits_eq]
-  exact digest_expect (fun y => completionPotential MessageDigest.parse (MessageDigest.parse y)
-    n (fun _ _ => ∅))
-
-private theorem loadGuardEnvelope_lt_at_benchmark {q s : ℕ} (hq : q ≤ 2 ^ 48)
-    (hs : s ≤ 2 ^ 64) : loadGuardEnvelope q s < 1 / 2 ^ 33 := by
-  let γ := meanCandidatePotential MessageDigest.parse s (fun _ _ => ∅)
-  have rewrite (r : ℕ) : loadGuardEnvelope r s =
-      (Real.sqrt (5 * (r : ℝ) / 2 ^ 128) +
-        ((r : ℝ) * Real.sqrt 12 + 1) * Real.sqrt (2 * γ + 5 * (r : ℝ) / 2 ^ 219)) ^ 2 +
-      (2 / 2 ^ 60 + 5 * (r : ℝ) / 2 ^ 128) := by
-    rw [loadGuardEnvelope, liveEnvelope, liveMean_empty_eq, guardRate, liveScale,
-      show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _]
-    simp only [Nat.cast_pow, Nat.cast_ofNat]
-    rw [show 5 / (2 : ℝ) ^ 128 * (r : ℝ) = 5 * (r : ℝ) / 2 ^ 128 by ring,
-      show 5 / (2 : ℝ) ^ 128 * (1 / 2 ^ 91) * (r : ℝ) = 5 * (r : ℝ) / 2 ^ 219 by ring]
-  have mono : loadGuardEnvelope q s ≤ loadGuardEnvelope (2 ^ 48) s := by
-    rw [rewrite, rewrite]
-    have cast : (q : ℝ) ≤ ((2 ^ 48 : ℕ) : ℝ) := by exact_mod_cast hq
-    gcongr
-  refine mono.trans_lt ?_
-  rw [rewrite]
-  have h1 : 5 * ((2 ^ 48 : ℕ) : ℝ) / 2 ^ 128 = 5 / 2 ^ 80 := by norm_num
-  have h2 : 5 * ((2 ^ 48 : ℕ) : ℝ) / 2 ^ 219 = 5 / 2 ^ 171 := by norm_num
-  rw [h1, h2, Nat.cast_pow, Nat.cast_ofNat]
-  exact loadGuardEnvelope_lt_freshDigestBudget s hs
-
-/-- At most `2⁴⁸` direct queries and `2⁶⁴` signing calls give stock SHAKE-128s
-strong-forgery advantage below `2⁻²⁷` in every finite direct-query window. -/
-theorem advantage_lt_at_loadGuard_benchmark {B : ℕ} {E : QReg}
-    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64) :
-    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
-  apply forgeryFrameAdvantage_lt_of_deferred_bound a cap hq hs
-  refine (deferredFreshCoveredDigestMass_le_loadGuardEnvelope a cap hs).trans ?_
-  have cast : ENNReal.ofReal (1 / (2 : ℝ) ^ 33) = 1 / 2 ^ 33 := by
-    rw [ENNReal.ofReal_div_of_pos (by positivity),
-      ENNReal.ofReal_pow (by norm_num : (0 : ℝ) ≤ 2)]
-    norm_num
-  rw [← cast]
-  exact ENNReal.ofReal_le_ofReal (loadGuardEnvelope_lt_at_benchmark hq hs).le
+example {B : ℕ} {E : QReg} (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core))
+    (cap : ∀ pk, (a.main pk).Within (2 ^ 48) (2 ^ 64)) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 :=
+  advantage_lt_at_loadGuard_benchmark a cap le_rfl le_rfl
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

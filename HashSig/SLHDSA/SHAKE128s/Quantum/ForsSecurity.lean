@@ -13,6 +13,7 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.DeferredWire
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CoverageTransport
 import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoadGuard
 import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsLiveBudget
+import all HashSig.SLHDSA.SHAKE128s.Quantum.ForsGuardBudget
 
 /-!
 # Whole-run FORS coverage with a load guard
@@ -141,6 +142,36 @@ theorem deferredFreshCoveredDigestMass_le_loadGuardEnvelope
       · exact deferredWireMass_le_loadGuardEnvelope a ⟨seed, seed, labels⟩ cap hs
       · exact zero_le
     _ = _ := by simp only [lintegral_const, evalDist_apply_univ_eq_one, mul_one, bound]
+
+/-- At the benchmark caps, the stopped FORS envelope is below `2⁻³³`.
+The moment bound applies directly to the raw answers encoded as digest bits. -/
+theorem loadGuardEnvelope_lt_at_benchmark {q s : ℕ} (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64) :
+    loadGuardEnvelope q s < 1 / 2 ^ 33 := by
+  have mean : liveMean s [] ≤ 20732504062 / 2 ^ 168 := by
+    rw [liveMean, servedDisclosures_empty,
+      show liveParse = (fun y => MessageDigest.parse (bitsEquiv.symm y)) from rfl]
+    exact meanCandidatePotential_empty_le_moment bitsEquiv.symm s hs
+  have query : (q : ℝ) ≤ 2 ^ 48 := by exact_mod_cast hq
+  have reserve : 5 * (q : ℝ) / 2 ^ 128 ≤ 5 / 2 ^ 80 := by linarith only [query]
+  have aux : 2 * liveMean s [] + 5 * (q : ℝ) / 2 ^ 219 ≤ (25 / 2 ^ 71) ^ 2 := by
+    linarith only [query, mean]
+  have rootReserve : Real.sqrt (5 * (q : ℝ) / 2 ^ 128) ≤ 3 / 2 ^ 40 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · linarith only [reserve]
+  have rootAux : Real.sqrt (2 * liveMean s [] + 5 * (q : ℝ) / 2 ^ 219) ≤ 25 / 2 ^ 71 :=
+    Real.sqrt_le_iff.mpr ⟨by norm_num, aux⟩
+  have rootRate : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+  rw [loadGuardEnvelope, liveEnvelope, guardRate, liveScale,
+    show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _]
+  simp only [Nat.cast_pow, Nat.cast_ofNat]
+  rw [show 5 / (2 : ℝ) ^ 128 * (q : ℝ) = 5 * (q : ℝ) / 2 ^ 128 by ring,
+    show 5 / (2 : ℝ) ^ 128 * (1 / 2 ^ 91) * (q : ℝ) = 5 * (q : ℝ) / 2 ^ 219 by ring]
+  calc
+    _ ≤ ((3 : ℝ) / 2 ^ 40 + ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (25 / 2 ^ 71)) ^ 2 +
+          (2 / 2 ^ 60 + 5 / 2 ^ 80) := by gcongr
+    _ < _ := by norm_num
 
 /-- Stock strong-forgery advantage in the quantum random-oracle model, with
 the fresh covered-digest contribution discharged by the stopped FORS run. -/

@@ -7,7 +7,7 @@ for deterministic, pure-mode SHAKE-128s in every finite direct-query window.
 This note records the standalone search game and local estimates that motivate
 the adaptive argument.
 [Whole-run bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
-[Benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean) ·
+[Benchmark](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
 [Signature proof plan](slh-dsa-qrom-proof-plan.md)
 
 ## Standalone game
@@ -113,6 +113,7 @@ and signing log, which remain classical under coherent oracle access.
 
 ```sh
 lake build +HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
+lake build +HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
 lake build +HashSigTest.SLHDSA.QuantumMemoBenchmark
 uv run --no-project --python 3.12 python scripts/slh-dsa/quantum-coverage.py
 ```

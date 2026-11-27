@@ -245,6 +245,11 @@ proved universal cap of 3929 calls, without an acceptance premise.
 wire corollaries share deterministic signing, one fixed valid context, independent uniform seeds,
 and the fixed 30-byte oracle. The original variable-context theorem remains unchanged.
 
+The QROM proof uses the variable-context stock request type with coherent hash access
+and classical signing. It proves strong-forgery advantage below `2^-27` at `2^48`
+direct hash calls and `2^64` signing requests in the shared fixed-30-byte model.
+[Production theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) · [QROM proof and scope](slh-dsa-qrom-proof-plan.md)
+
 The original general-depth results, all-six-set deterministic/hedged SHAKE bounds, pure-wire
 reductions, exact evaluators, certified table and three-oracle range certificates remain
 available. The two design records describe their distinct accounting and interfaces:
