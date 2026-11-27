@@ -34,18 +34,26 @@ open QuantumGame QuantumComp RandomizerGate ShareGame
 
 private abbrev Spec (B : ℕ) := referenceSpec (QuantumGame.Address B)
 
-private def frameAllowed {B : ℕ} (S : Finset Bytes) : (Spec B).Port → Prop
+/-- A signing port may only request a valid frame in the finite support. -/
+@[expose]
+def frameAllowed {B : ℕ} (S : Finset Bytes) : (referenceSpec (QuantumGame.Address B)).Port → Prop
   | .inl _ => True
   | .inr msg => ∀ f, msg.frame = some f → f ∈ S
 
-private def replyAllowed {B : ℕ} : (i : (Spec B).Port) → (Spec B).Result i → Prop
+/-- Signing continuations accept invalid replies and canonically encoded signatures. -/
+@[expose]
+def replyAllowed {B : ℕ} : (i : (referenceSpec (QuantumGame.Address B)).Port) →
+    (referenceSpec (QuantumGame.Address B)).Result i → Prop
   | .inl _, _ => True
   | .inr _, r => ∃ sig : Option Signature, sig.map Signature.toBytes = r.2
 
-private abbrev Covered {B : ℕ} {Z : QReg → Type} {A : QReg} (S : Finset Bytes)
-    (x : QuantumComp LocalSig.instruments (Spec B) Z A) :=
+/-- Syntactic support of signing frames along possible source outcomes. -/
+abbrev SigningFrameSupport {B : ℕ} {Z : QReg → Type} {A : QReg} (S : Finset Bytes)
+    (x : QuantumComp LocalSig.instruments (referenceSpec (QuantumGame.Address B)) Z A) :=
   PortSupport (fun o b => (LocalSig.Interp.instruments o).branch b ≠ 0)
     replyAllowed (frameAllowed S) x
+
+private abbrev Covered := @SigningFrameSupport
 
 private theorem covered_mono {B : ℕ} {Z : QReg → Type} {A : QReg}
     {x : QuantumComp LocalSig.instruments (Spec B) Z A}

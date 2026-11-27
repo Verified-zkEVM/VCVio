@@ -34,7 +34,9 @@ open ShareGame QuantumGame ForsCoverage RandomizerGate
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 open Classical in
-private noncomputable def loggedNonce (log : Game.SigningLog) (f : Bytes) : Digest :=
+/-- Read the nonce of a signed frame from an entry in the wire log, using zero
+when no parsed signature is available. -/
+noncomputable def loggedNonce (log : Game.SigningLog) (f : Bytes) : Digest :=
   if h : ∃ e ∈ log, e.1.frame = some f then
     ((h.choose.2.bind Signature.fromBytes?).map Signature.randomizer).getD 0
   else 0

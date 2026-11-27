@@ -1,7 +1,14 @@
 # Quantum FORS coverage for SHAKE-128s
 
-The [signature proof plan](slh-dsa-qrom-proof-plan.md) gives the whole-run statement
-and the game and component lemmas around it.
+The stopped compressed-oracle run bounds the stock fresh covered-digest mass by the
+load-guard envelope. At most $2^{48}$ direct hash calls and $2^{64}$ signing requests
+give strong-forgery advantage below $2^{-27}$ in the quantum random-oracle model
+for deterministic, pure-mode SHAKE-128s in every finite direct-query window.
+This note records the standalone search game and local estimates that motivate
+the adaptive argument.
+[Whole-run bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
+[Benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean) ·
+[Signature proof plan](slh-dsa-qrom-proof-plan.md)
 
 ## Standalone game
 
@@ -84,27 +91,30 @@ schedule requires a proof of its effect on the prefix counts used by the bound. 
 the Fourier invariant could be transported to VCVio's instrument semantics directly.
 [Adaptive reprogramming in the QROM](https://arxiv.org/abs/2010.15103)
 
-For deterministic pure-mode signing, repeated valid requests reuse the same framed message,
-randomizer and digest. The game hop must therefore memoize by framed message. For distinct
-requests it must control superposition queries to the raw encodings of the secret-keyed
-randomizer and the digest. Both calls use the shared byte-string table accessed by the rest
-of the signer. A proof of table separation must address intersections of those encodings,
-including arbitrary adversary byte strings. Charges for honest accesses and the reduction's
-reads remain distinct from adversary $q$. The numerical table does not bound this hop.
+For deterministic pure-mode signing, repeated valid requests use the same framed message,
+randomizer and digest. The joint stock comparison samples a finite independent memo indexed
+by framed messages. The hash oracle remains a single raw table. The comparison accounts for
+guesses at the secret key in coherent queries, signing randomizer aliases and the forgery's
+terminal alias. The compressed experiment draws each memo value at its first valid request.
+[Joint stock comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
+[Deferred signing experiment](../../HashSig/SLHDSA/SHAKE128s/Quantum/DeferredWire.lean) ·
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
-A different valid signature on an already signed message can reuse its covered digest. The
-fresh-address search theorem therefore addresses just one branch of strong unforgeability.
-The remaining branch needs a FORS, WOTS+ or authentication-path witness and a reduction
-valid under coherent access. The classical transcript of every adversary hash input is
-unavailable in this game.
+A different valid signature on an already signed message can reuse its covered digest.
+After charging guesses at unreleased values, the stock proof classifies an accepted
+fresh message–signature pair relative to the canonical table. Fresh covered digests
+receive the FORS bound. Structural deviations receive the addressed target-search bound. The classifier uses the submitted signature
+and signing log, which remain classical under coherent oracle access.
+[Forgery events](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalForgeryEvents.lean) ·
+[Addressed target search](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
 [Repaired SPHINCS+ reduction](https://eprint.iacr.org/2022/346)
 
 ## Reproduction
 
 ```sh
-lake build HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
-python3 scripts/slh-dsa/quantum-coverage.py
+lake build +HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
+lake build +HashSigTest.SLHDSA.QuantumMemoBenchmark
+uv run --no-project --python 3.12 python scripts/slh-dsa/quantum-coverage.py
 ```
 
 ## One adaptive signing step
@@ -225,21 +235,19 @@ Fourier character of the response. Write $w(y)=V_n(d,\mathrm{parse}(y))$ and
 $M_n(d)=\mathbb{E}_y w(y)$ for a uniform raw answer. In that fibre,
 `completionPotential_query_le` bounds the increase of the square root of the occupied
 candidate mass by $\sqrt{6M_n(d)}\,\|\psi\|$. The proof uses VCVio's bound on the
-squared error in a filled row of the compressed query matrix. The remaining problem is to
-control $M_n(d)$ at actual adaptive query times and lift the fibre estimate to the observable
-on all eligible addresses. The identity `meanCandidatePotential_succ` gives the averaging
-law for $M_n$ under an independent disclosure. An honest signer reading an occupied cell
-can change the law of the ledger. [Coherent query estimate](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQuery.lean)
+squared error in a filled row of the compressed query matrix. The identity
+`meanCandidatePotential_succ` gives the averaging law for $M_n$ under an independent
+disclosure. An honest signer reading an occupied cell can change the law of the ledger.
+The adaptive proof lifts the fibre estimate to a score on all eligible addresses and
+carries an auxiliary budget for $M_n$ at each query.
+[Coherent query estimate](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsQuery.lean) ·
+[Live continuation budget](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsLiveBudget.lean)
 
-The trace API can sum per-port inequalities once a positive observable on the runtime memory
-is specified. A proof using it must encode the ledger and remaining signing budget in that
-memory, since its step index counts every oracle call. It must compose the local query and signing charges,
-preserve signer-address provenance over the run, and dominate the terminal
-fresh-address event including its final digest check. At $p=2^{64}$ and $q_H=2^{48}$,
-$2^{-15}+2^{-62}$ evaluates an occupied-family contribution of the earlier activation bound
-under its provenance hypothesis. The untransformed drift estimate has a separate
-interference term.
-[Runtime potential theorem](../../VCVio/Quantum/Comp/Potential.lean)
+At $p=2^{64}$ and $q_H=2^{48}$, $2^{-15}+2^{-62}$ evaluates an occupied-family
+contribution of the earlier activation bound under its provenance hypothesis. The
+adaptive bound amortizes that charge by retiring the entire family at its first
+signing read.
+[Fresh signing budget](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsFreshBudget.lean)
 
 ### A concave score and a ledger threshold
 
@@ -283,7 +291,11 @@ The score permits a composition in which signing contributes linear charges.
 For the fixed-projector certificate in `Potential.lean`, a port with rate and
 additive leak both zero must satisfy its zero-commutator condition.
 
-### One score for threshold crossing and recorded coverage
+### Threshold-based diagnostic
+
+The threshold estimate illustrates the loss from substituting a global cutoff for the
+ledger-dependent $M_n$. The adaptive theorem stops at the load guard and uses $M_n$ itself
+in the live continuation budget.
 
 For each database, let $S$ contain the parsed views of every filled eligible address,
 including already covered views. On one common independent disclosure tape, let $U_n(d,S)$
@@ -317,32 +329,24 @@ score one even if the adversary stops with unused signing budget.
   preserve it locally. This theorem applies with unused signing budget.
   [Terminal read and cell validity](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsUnionRead.lean)
 
-The estimates contain no factor depending on the direct-query byte window $B$. The finite
-analysis domain must still contain the honest addresses used by the simulation, which may
-extend beyond $B$. The whole-run obligation is to instantiate these transitions in the
-shared-table runtime, carry stopped and memoized-repeat branches, establish provenance and
-validity on reachable states, and compose the linear score charges with the query and terminal
-amplitude charges under separate pathwise budgets. A full signing request also performs raw
-reads for other hash roles. Their effect on the eligible database needs an encoding or
-query-weight argument wherever the addresses can overlap. In the signature game the terminal
-address and freshness predicate must agree with those derived from the classical forgery.
+### Composition in the stock game
 
-### Consequences for the other review comments
+The finite analysis domain contains the digest addresses of every valid terminal frame,
+including addresses outside the direct-query window. The nonce cache agrees with the
+signature bytes in the stock signing log. The stopped-run induction carries the ledger,
+recorded answers and unsigned-frame occupancy on actual unnormalized branches.
+At the first load crossing, the guard budget pays the full trace. On branches inside the
+guard, the two continuation budgets pay direct queries and the terminal digest read.
+[Terminal provenance](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsNonceLog.lean) ·
+[Actual crossing bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsGuardBudget.lean) ·
+[Whole-run bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean)
 
-The existing projector estimate requires its intervening operations to commute with the fixed
-database label. Signing can change this label on the example above. The honest-read estimate
-isolates that change. The remaining adaptive proof must control the evolving deficit classes,
-occupation of the signing-address family by each caller, and the direct coherent-query steps.
-Section 7 of the pinned SHRINCS analysis mentions an additional hypothesis for an unpublished
-compressed-oracle route without stating the hypothesis there. Consequently it supplies no
-instantiation criterion for this game.
+The example of an honest read completing a previously queried candidate also explains
+why the fixed-projector estimate cannot hold the database label constant across signing.
+The adaptive proof uses a ledger-dependent union score and an auxiliary mean bound.
+Section 7 of the pinned SHRINCS analysis describes a compressed-oracle route with
+an additional hypothesis whose statement is unavailable there.
 [SHRINCS analysis, §7](https://github.com/SHRINCS/Security-Analysis/blob/f3bc554db17b4158a977fe867428ce4534ef42a4/SHRINCS-Security-Analysis.pdf)
-
-The secret-keyed randomizer hop must compare against a reference run independent of
-`SK.prf`. The existing `ByteClash` and `PrfKeyBound` classifications identify an
-execution-dependent alias involving an `H_msg` randomizer equal to the key. Bounding the
-query weight of the affected raw address family requires accounting for honest calls as well
-as the adversary's calls. The activation bound above starts after ideal randomizer selection.
 
 For a different valid wire signature on a previously signed request with the same randomizer,
 `SameRandomizer.fault_of_fips205_wire` applies the stock FIPS verifier and signer and derives a FORS collision or a hypertree fault for one fixed
