@@ -278,7 +278,8 @@ At $p\le2^{64}$ and $q_H\le2^{48}$, $r\le2^{-27}$ suffices for a strict
 $2^{-26}$ bound, and $r\le2^{-29}+2^{-33}$ gives a strict $2^{-27}$ bound.
 Both implications are checked. The classifier bounds $r$ by the structural
 target-hit mass plus the fresh covered-digest mass on this same reference
-run. The structural estimate below supplies $2^{-29}$; the whole-run
+run. The sharper structural estimate below leaves a fresh-coverage
+allowance of $2^{-29}$ for the stock $2^{-27}$ claim. The whole-run
 adaptive FORS bound remains open.
 [Stock joint inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
 [Conditional benchmark](../../HashSigTest/SLHDSA/QuantumMemoBenchmark.lean)
@@ -694,26 +695,35 @@ contract its sum across outcomes. The actual direct-call macro grows
 its root by at most $\sqrt{12Mt}$ on a mixed state of trace $t$,
 including local preparation, the compressed query, and decoding.
 The compiled program also has total-table support at each physical
-query. Decompressing just that query's selected cell rules out a
-blank answer at that cell. The total population bound $q_H+p$
-counts all prior queries and is separate from the sharper unsigned
-frame occupancy law needed for the budget.
+query. Decompressing any one cell at a query arrival rules out a
+blank answer at that cell. The direct-call macro increases the expected
+occupancy of any fixed address mask by at most $t$. During a direct
+call the nonce cache is fixed, so the unsigned-frame mask can be held
+fixed. This lets each direct query spend one unit of the reserve $rt$.
 
 `signingPostMeanScore_add_occupancy_le` checks the auxiliary-budget
 signing contraction in an unnormalized pure joint state. It averages
 a uniform fresh randomizer independent of the incoming state, sums
 the read over workspace and database fibres, and retires the frame's
-entire address family at the same rate. The concrete runtime must
-identify these fibre weights with its instrument posts and supply the
-two budget laws. The adaptive cache-completion theorem
+entire address family at the same rate. Each branch of the actual
+compressed basis read is conjugation by the database block for its answer
+tensored with the identity on the held register. The signing proof must
+use these blocks to identify the fibre weights in the instrument posts
+and supply the two budget laws. The adaptive cache-completion theorem
 supplies a fresh nonce inside the signing transition. Its induction conditions
 on the installed cache and averages over its independent completions. A repeat
 uses the same nonce. At an in-domain signing read, `record_coverageSign` records the
 observed digest on its full branch. Any intervening oracle program preserves the
 recorded answer, and `run₂_coverageSign_recorded` gives the same signature and
-digest upon rereading that address. The whole-run invariant must associate each
-installed frame with its earlier read, retire unsigned-frame occupancy, and bound
-the actual load-guard stopping mass.
+digest upon rereading that address. The deferred wire run preserves a
+record of the nonce and complete digest for each installed frame. The
+record agrees with the cache, the disclosure ledger and the compressed
+database. A repeat preserves the disclosed leaf sets. The fresh-read
+inequality still needs a mixed-state proof on the actual signing
+instrument, with the unsigned-frame reserve and the remaining disclosure
+horizon.
+[Compressed basis read](../../VCVio/Quantum/Oracle/Compressed/BasisRead.lean) ·
+[Recorded signing history](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageHistory.lean) ·
 [Recorded table answers](../../VCVio/Quantum/Oracle/Compressed/RecordedAnswer.lean) ·
 [Repeated signing](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageRepeat.lean)
 
@@ -722,9 +732,18 @@ the actual load-guard stopping mass.
 [Reachable database support](../../HashSig/SLHDSA/SHAKE128s/Quantum/CoverageValidity.lean) ·
 [Mean and occupancy contraction](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsMeanOccupancy.lean)
 
-Account for stopped branches separately. The ideal probability $g$ of
-overflow is bounded by choosing 41 hits at any one instance, giving
-$g\le 2^{104}/41!<2^{-60}$. Score the backward overflow probability
+The deferred run bounds its success by the sum of the first-crossing trace
+and the terminal success mass on branches that stay within the load guard.
+The first crossing charges the unnormalized trace of the first state whose
+ledger reaches the guard, even if the unstopped continuation would later
+lose trace. The guard uses the same
+disclosed leaves as the forgery event. For a horizon of at most $2^{64}$
+further disclosures, the mean bound $B$ holds before and immediately
+after a live step.
+[Load guard on the deferred run](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsLoadGuard.lean)
+
+The ideal probability $g$ of overflow is bounded by choosing 41 hits at
+any one instance, giving $g\le 2^{104}/41!<2^{-60}$. Score the backward overflow probability
 with the unscaled concave score and the same occupancy law. This targets
 an actual stopped mass at most $2g+\alpha q_H$. The live coverage score
 can use threshold parameter $2$, since a backward mean is at most one.
@@ -779,9 +798,9 @@ $$
 
 The theorem averages this estimate over the same independent memo and
 publicly separated setups as the residual comparison. At the benchmark
-the structural contribution is below $2^{-29}$, so fresh covered-digest
-mass at most $2^{-33}$ suffices for stock advantage below $2^{-27}$.
-The benchmark implication is in the test library.
+the structural contribution is at most $33/2^{35}$. Fresh covered-digest
+mass at most $2^{-29}$ suffices for stock advantage below $2^{-27}$.
+The test library checks this implication for the deferred experiment.
 [Addressed table coupling](../../HashSig/SLHDSA/SHAKE128s/Quantum/OffCanonicalTable.lean) ·
 [Sampled table hybrid](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTableHybrid.lean) ·
 [Structural target bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean) ·
@@ -1027,7 +1046,7 @@ invariants it needs and leaves their runtime lift explicit.
 | Exact runtime transport | Finite-support and basis-read probes pass with shared addresses and five caller counts. The public adversary class and budgets are preserved. |
 | Fixed-table classifier | The explicit-randomizer same-pair case, fresh pair case and actual verifier-read provenance all type-check against the existing game. |
 | Canonical memo representation | Full raw answer law, safe seed, pure assembly, and no added setup queries in the information-theoretic representation are verified. |
-| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. The whole-run continuation estimate bounds the compressed FORS mass by the checked $2^{-33}$ allocation at the benchmark. The threshold-based proof gives a fallback target. |
+| Whole-run FORS | Local ledgers and total-table validity lift to reachable mixed states. A whole-run bound of at most $2^{-29}$ at the benchmark suffices. The load-guard envelope targets $2^{-33}$. |
 | Memo comparison | The full-answer coupling and prefix comparison are proved. The cutoff regression retains the pre-stop state even when the original continuation loses all trace. The direct-only root bound and alias allowance use separate pathwise caps. |
 | Off-canonical probability | Raw row masks and the verifier first-hit lemma yield a nonvacuous addressed term at the caps. |
 | Hidden-coordinate probability | Dynamic open-table comparison passes the toy release test with one common reference. Its verifier witnesses and incidence constants are tied to the actual classifier. |

@@ -170,16 +170,11 @@ theorem coveredJointAdvantage_lt_of_component_targets {B : ℕ} {E : QReg}
     (Finset.subset_union_left.trans Finset.subset_union_left)
     (Finset.subset_union_right.trans Finset.subset_union_left) hp
 
-private theorem jointAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QReg}
+private theorem verifierTargetHitMass_le_at_benchmark {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
-    (D : Finset Bytes) (canonical : canonicalDomain ⊆ D)
-    (wire : QuantumGame.analysisDomain FIPS205.scheme a ⊆ D)
-    (coverage : meanPrefixSeparatedFreshCoveredDigestMass a D ≤ 1 / 2 ^ 33) :
-    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
-  apply jointAdvantage_lt_of_component_targets a cap hq hs D canonical wire
-  have split := meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a D
-  refine split.trans (add_le_add ?_ coverage)
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48)
+    (D : Finset Bytes) (canonical : canonicalDomain ⊆ D) :
+    meanPrefixSeparatedVerifierTargetHitMass a D ≤ 33 / 2 ^ 35 := by
   refine (meanPrefixSeparatedVerifierTargetHitMass_le a D canonical q s cap).trans ?_
   have verifier : (3929 : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ (2 : ℕ) := by
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
@@ -196,6 +191,20 @@ private theorem jointAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QRe
       apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
       rw [ENNReal.toReal_pow, ENNReal.toReal_add (by finiteness) (by finiteness)]
       norm_num
+
+private theorem jointAdvantage_lt_of_freshCoveredDigest_bound {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (D : Finset Bytes) (canonical : canonicalDomain ⊆ D)
+    (wire : QuantumGame.analysisDomain FIPS205.scheme a ⊆ D)
+    (coverage : meanPrefixSeparatedFreshCoveredDigestMass a D ≤ 1 / 2 ^ 33) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
+  apply jointAdvantage_lt_of_component_targets a cap hq hs D canonical wire
+  have split := meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a D
+  refine split.trans (add_le_add ?_ coverage)
+  refine (verifierTargetHitMass_le_at_benchmark a cap hq D canonical).trans ?_
+  apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+  norm_num
 
 /-- At the benchmark budgets, fresh covered-digest mass at most `2⁻³³`
 suffices for stock strong-forgery advantage below `2⁻²⁷`. -/
@@ -262,5 +271,30 @@ theorem forgeryFrameAdvantage_lt_of_deferred_bound {B : ℕ} {E : QReg}
     QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 :=
   forgeryFrameAdvantage_lt_of_freshCoveredDigest_bound a cap hq hs
     ((meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred a).le.trans coverage)
+
+/-- The structural search bound leaves a fresh-coverage allowance of at least
+`2⁻²⁹` for the stock `2⁻²⁷` benchmark. -/
+theorem forgeryFrameAdvantage_lt_of_deferred_bound_le_two_pow_neg_29 {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hq : q ≤ 2 ^ 48) (hs : s ≤ 2 ^ 64)
+    (coverage : deferredFreshCoveredDigestMass a ≤ 1 / 2 ^ 29) :
+    QuantumGame.advantage a < (1 : ℝ≥0∞) / 2 ^ 27 := by
+  let D := forgeryFrameDomain a
+  have canonical : canonicalDomain ⊆ D := canonicalDomain_subset_forgeryFrameDomain a
+  have wire : QuantumGame.analysisDomain FIPS205.scheme a ⊆ D :=
+    analysisDomain_subset_forgeryFrameDomain a
+  have hp : meanPrefixSeparatedFullVerifierNoHitWinMass a D ≤ 33 / 2 ^ 35 + 1 / 2 ^ 29 :=
+    (meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a D).trans
+      (add_le_add (verifierTargetHitMass_le_at_benchmark a cap hq D canonical)
+        ((meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred a).le.trans coverage))
+  apply joint_lt_of_rootBudget a cap hq hs D canonical wire (r := 7 / 4 / 2 ^ 15) hp
+  · apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    repeat rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    norm_num
+  · apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
+    repeat first
+    | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+    | rw [ENNReal.toReal_pow]
+    norm_num
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
