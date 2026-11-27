@@ -6,12 +6,15 @@ lemmas should come from the operations that actually recur in the proof.
 A reviewer should be able to trace each term of the final inequality back
 to a runtime law, a witness, and a resource bound.
 
-Lean proves that the stock strong-forgery advantage is less than
-$2^{-27}$ for deterministic, pure-mode SLH-DSA-SHAKE-128s at
+The public theorem `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds the
+stock strong-forgery advantage below $2^{-27}$ for deterministic,
+pure-mode SLH-DSA-SHAKE-128s at
 $q_H\le2^{48}$ direct hash calls and $p\le2^{64}$ signing requests.
-The proof applies to every finite direct-query window. The general stock
-bound uses the same separated canonical experiment for the structural
-target hit and fresh covered-digest events.
+The proof applies to every finite direct-query window.
+`SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the full expression at
+arbitrary direct budgets and signing caps up to $2^{64}$. It uses the
+same separated canonical experiment for structural target hits and
+fresh covered digests.
 [Stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
 [Concrete benchmark](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
 
@@ -283,7 +286,7 @@ Sample the full answers at structural nodes independently of the base
 raw table. A structural address depends only on the secret seed and
 responses at lower ranks. Exchanging full answers in reverse rank order
 gives the canonical overlay of the sampled table. For fixed public and
-`PRF_msg` seeds, the raw table on a domain containing every possible
+$\mathrm{PRF}_{\mathrm{msg}}$ seeds, the raw table on a domain containing every possible
 canonical input and the secret seed have the law of independent uniform
 draws. This holds in the FIPS 205 answer encoding and retains all 30
 bytes at each address. Re-evaluating the honest graph on that same full
@@ -297,7 +300,7 @@ At fixed seeds, honest internal key generation reads the setup's keys
 from the full table. At a fixed memo and full table, the honest signing
 suffix agrees with the canonical signature assembler. This covers
 invalid frames and repeated reads at the same frame. The stock signer
-agrees with the assembler when the memo reads `PRF_msg` from the full
+agrees with the assembler when the memo reads $\mathrm{PRF}_{\mathrm{msg}}$ from the full
 table. The digest is still read from the ambient raw table. The wire experiment's
 fixed-table observation law allows any finite superset of the original
 analysis domain. Distinct prefixes also let a fixed graph representation
@@ -306,7 +309,7 @@ use an empty eligible digest database at initialization.
 [Finite-domain observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/RuntimeObserver.lean)
 
 A sufficient separation event concerns the public seed alone. If an
-honest digest input equals an honest structural input, `PK.seed`
+honest digest input equals an honest structural input, $\mathrm{PK.seed}$
 equals the first 16 bytes of a bounded structural address. Those bytes
 encode a 3-bit layer and 54-bit tree, extended to 4 and 12 bytes. Thus
 there are at most $2^{57}$ such seeds and the exception probability
@@ -876,7 +879,7 @@ same freshness predicate on both sides.
 At a fixed full canonical table, the split-port adversary has the same
 instrument as the wire source program. A basis read and a coherent
 query consult the same raw word. Signing supplies only the reply bytes
-to the source continuation. When the memo reads `PRF_msg` from the full
+to the source continuation. When the memo reads $\mathrm{PRF}_{\mathrm{msg}}$ from the full
 table, erasing the analysis ledger preserves the stock adversary's
 forgery, ordered signing log, and unnormalized workspace.
 [Fixed-table wire adversary](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTransport.lean)
@@ -897,7 +900,7 @@ a new valid signature on a previously signed request.
 [Weighted wire-game law](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalGameLaw.lean)
 
 On good setups, the PRF and public seeds differ. Canonical programming
-therefore preserves the full answer at every `PRF_msg` input. With the
+therefore preserves the full answer at every $\mathrm{PRF}_{\mathrm{msg}}$ input. With the
 base table and seeds fixed, the stock memo is constant across draws of
 the cells and response tails. This suffices for the hidden-value
 comparison. The open-game memo comparison then accounts for direct

@@ -116,11 +116,13 @@ build boundaries and the staged consolidation.
   remain available. See the
   [integration execution record](docs/design/slh-dsa-pr766-pr912-integration-plan.md#implementation-execution-record)
   for the accepted revisions and exact-head validation requirements.
-  The QROM theorem bounds strong-forgery advantage below `2^-27` under syntactic caps of
-  `2^48` direct hash queries and `2^64` classical signing requests. It covers deterministic pure-mode SHAKE-128s with per-request
-  contexts, independent uniform key seeds, and one shared 30-byte oracle. The bound is uniform
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds QROM strong-forgery advantage below `2^-27`
+  under syntactic caps of `2^48` direct hash queries and `2^64` classical signing requests.
+  It covers deterministic pure-mode SHAKE-128s with per-request contexts, independent uniform key
+  seeds, and one shared 30-byte oracle. The bound is uniform
   in the finite direct-query window. The direct cap counts classical and coherent adversary
   hash calls. The proof charges up to 3,929 final-verification calls separately.
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized bound.
   [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
   [QROM proof and scope](docs/design/slh-dsa-qrom-proof-plan.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.

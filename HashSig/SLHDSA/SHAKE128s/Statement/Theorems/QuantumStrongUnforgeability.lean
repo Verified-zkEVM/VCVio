@@ -18,6 +18,9 @@ context. Strong freshness compares the full request and exact signature bytes.
 The direct-query cap counts the adversary's classical and coherent hash calls.
 Signing requests have a separate cap. The bound charges up to 3929 calls by the
 final verifier and holds uniformly over the adversary's finite query window.
+
+`slhDsa_qrom_sufCma_27` gives the concrete benchmark.
+`slhDsa_qrom_sufCma_le` gives the full bound as a function of both query caps.
 -/
 
 public section
@@ -83,3 +86,19 @@ theorem advantage_lt_at_loadGuard_benchmark {B : ℕ} {E : QReg}
       norm_num
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
+
+namespace SLHDSA.SHAKE128s
+
+/-- Parameterized strong-forgery bound for deterministic pure-mode SHAKE-128s
+in the QROM. The direct cap is arbitrary and the signing cap is at most `2⁶⁴`.
+The explicit bound includes the stopped FORS estimate, structural search,
+and the joint oracle comparison. -/
+alias slhDsa_qrom_sufCma_le := CanonicalOverlay.advantage_le_loadGuardEnvelope
+
+/-- The stock SHAKE-128s strong-forgery advantage in the QROM is below `2⁻²⁷`
+under syntactic caps of `2⁴⁸` direct hash calls and `2⁶⁴` classical signing
+requests, for every finite direct-query window. See `slhDsa_qrom_sufCma_le`
+for the bound at other budgets. -/
+alias slhDsa_qrom_sufCma_27 := CanonicalOverlay.advantage_lt_at_loadGuard_benchmark
+
+end SLHDSA.SHAKE128s
