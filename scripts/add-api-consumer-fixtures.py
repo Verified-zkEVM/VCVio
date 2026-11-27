@@ -22,6 +22,7 @@ FIXTURES = {
     "APIReactive": "VCVioTest/ReactiveKernel.lean",
     "APIReactiveAdversarial": "VCVioTest/ReactiveNetworkAdversarial.lean",
     "APIRuntime": "VCVioTest/Runtime.lean",
+    "APIQuantumStrongUnforgeability": "HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean",
 }
 
 

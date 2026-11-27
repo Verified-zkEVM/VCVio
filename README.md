@@ -123,6 +123,7 @@ build boundaries and the staged consolidation.
   in the finite direct-query window. The direct cap counts classical and coherent adversary
   hash calls. The proof charges up to 3,929 final-verification calls separately.
   `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized bound.
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` gives a formula in the two caps alone.
   [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
   [QROM proof and scope](docs/design/slh-dsa-qrom-proof-plan.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.

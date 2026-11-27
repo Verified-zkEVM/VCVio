@@ -14,7 +14,9 @@ The proof applies to every finite direct-query window.
 `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the full expression at
 arbitrary direct budgets and signing caps up to $2^{64}$. It uses the
 same separated canonical experiment for structural target hits and
-fresh covered digests.
+fresh covered digests. For direct evaluation,
+`SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` substitutes the uniform
+moment bound $20{,}732{,}504{,}062/2^{168}$ for the FORS mean.
 [Stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
 [Concrete benchmark](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
 

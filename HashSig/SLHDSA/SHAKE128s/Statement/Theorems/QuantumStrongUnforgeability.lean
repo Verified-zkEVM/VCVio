@@ -20,7 +20,9 @@ Signing requests have a separate cap. The bound charges up to 3929 calls by the
 final verifier and holds uniformly over the adversary's finite query window.
 
 `slhDsa_qrom_sufCma_27` gives the concrete benchmark.
-`slhDsa_qrom_sufCma_le` gives the full bound as a function of both query caps.
+`slhDsa_qrom_sufCma_le` gives the full bound with the signing-dependent FORS mean.
+`slhDsa_qrom_sufCma_le_closed` bounds that mean by its uniform moment estimate
+and gives a formula in the query caps alone.
 -/
 
 public section
@@ -94,6 +96,27 @@ in the QROM. The direct cap is arbitrary and the signing cap is at most `2⁶⁴
 The explicit bound includes the stopped FORS estimate, structural search,
 and the joint oracle comparison. -/
 alias slhDsa_qrom_sufCma_le := CanonicalOverlay.advantage_le_loadGuardEnvelope
+
+/-- Closed-form strong-forgery bound for deterministic pure-mode SHAKE-128s
+in the QROM. The FORS mean is bounded by `20732504062 / 2 ^ 168` over the
+entire signing range. The resulting formula uses only the two query caps. -/
+theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
+    let reserve : ℝ := 5 * (q : ℝ) / 2 ^ 128
+    let fors := (Real.sqrt reserve + ((q : ℝ) * Real.sqrt 12 + 1) *
+      Real.sqrt (2 * (20732504062 / 2 ^ 168) + 5 * (q : ℝ) / 2 ^ 219)) ^ 2 +
+        (2 / 2 ^ 60 + reserve)
+    let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
+    let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+    QuantumGame.advantage a ≤
+      ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+          verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
+  dsimp only
+  refine (slhDsa_qrom_sufCma_le a cap hs).trans ?_
+  have fors := CanonicalOverlay.loadGuardEnvelope_le_moment q hs
+  gcongr
 
 /-- The stock SHAKE-128s strong-forgery advantage in the QROM is below `2⁻²⁷`
 under syntactic caps of `2⁴⁸` direct hash calls and `2⁶⁴` classical signing

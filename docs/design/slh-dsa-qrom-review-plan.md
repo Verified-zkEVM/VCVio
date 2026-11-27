@@ -75,7 +75,8 @@ Check exact public theorem types, build each cut, run lint and the import
 and exposure checks, and run the production axiom sweep after the full
 build. On the final landing tree, compile a downstream invocation using
 only the HashSig umbrella and compare the kernel axiom set of both the
-parameterized and concrete bounds. The concrete type is checked by the
-module API regression built by `lake test`.
+parameterized and concrete bounds. The module API regression pins both
+types. `lake test` builds it with `HashSigTest`, and the external consumer
+job builds it as a downstream module.
 [Public type regression](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean)
 [Contribution guide](../../CONTRIBUTING.md)
