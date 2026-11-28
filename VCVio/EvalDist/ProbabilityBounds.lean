@@ -439,6 +439,16 @@ theorem prEvent_bind_mono_of_forall_le_of_support {γ : Type} (mx : m α) (f : �
   rw [bind_eq_attach_bind mx f, bind_eq_attach_bind mx g]
   exact prEvent_bind_mono_of_forall_le _ _ _ p q fun a ↦ h a.1 a.2
 
+/-- A split of a continuation event into two other continuation events on the possible outputs
+survives a common draw. -/
+theorem prEvent_bind_le_add_of_forall_le_of_support {γ δ : Type} (mx : m α) (f : α → m β)
+    (g : α → m γ) (k : α → m δ) (p : β → Prop) (q : γ → Prop) (r : δ → Prop)
+    (h : ∀ a ∈ support mx,
+      Pr{let y ← f a}[p y] ≤ Pr{let y ← g a}[q y] + Pr{let y ← k a}[r y]) :
+    Pr{let y ← mx >>= f}[p y] ≤ Pr{let y ← mx >>= g}[q y] + Pr{let y ← mx >>= k}[r y] := by
+  rw [bind_eq_attach_bind mx f, bind_eq_attach_bind mx g, bind_eq_attach_bind mx k]
+  exact prEvent_bind_le_add_of_forall_le _ _ _ _ p q r fun a ↦ h a.1 a.2
+
 /-- **An event of a draw bounds an event after its continuation.** An event `p` of `mx`, each of
 whose reachable occurrences leads almost surely to the event `q` of the continuation, has
 probability at most that of `q` after the bind. -/
