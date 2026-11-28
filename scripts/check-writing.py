@@ -143,20 +143,27 @@ LIST_ITEM = re.compile(r"^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$")
 # `extract-doc-fragments.py` writes each marker on a line of its own.
 AUTO_BEGIN = re.compile(r"<!--\s*BEGIN AUTO:(\w+)\s*-->")
 AUTO_END = re.compile(r"<!--\s*END AUTO:(\w+)\s*-->")
-QUOTE_PREFIX = re.compile(r"(?:>[ \t]?)*")
 # A backtick fence's info string cannot contain a backtick, so "```x```" is a code span.
 FENCE_OPENING = re.compile(r"(`{3,})[^`]*$|(~{3,})")
 TABLE_DELIMITER = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 
 
-def unquote(line: str) -> tuple[int, str]:
-    """Remove the block quote markers. Return the quote depth and the rest of the line."""
-    text = line.lstrip()
-    prefix = QUOTE_PREFIX.match(text)
-    if prefix is None or not prefix.group():
-        return 0, line
-    return prefix.group().count(">"), text[prefix.end():]
+def unquote(line: str, limit: int | None = None) -> tuple[int, str]:
+    """Remove at most `limit` block quote markers (all of them by default). Return how many
+    were removed and the rest of the line. A further `>` stays as text, so a quoted example
+    inside a fence that a block quote holds remains code."""
+    depth = 0
+    rest = line
+    while limit is None or depth < limit:
+        candidate = rest.lstrip(" ")
+        if not candidate.startswith(">") or len(rest) - len(candidate) > 3:
+            break
+        rest = candidate[1:]
+        if rest[:1] in (" ", "\t"):
+            rest = rest[1:]
+        depth += 1
+    return depth, rest
 
 
 def indentation(text: str) -> int:
@@ -233,6 +240,7 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
     generated: str | None = None
     fence: tuple[str, int, int] | None = None
     table: str | None = None  # "delimiter", then "body"
+    table_depth = 0
     legal_section: int | None = None
     comment = False
     list_context = False
@@ -265,16 +273,17 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
             if end and end.group(1) == generated:
                 generated = None
             continue
-        depth, inner = unquote(raw)
         if fence is not None:
             character, width, fence_depth = fence
-            if depth >= fence_depth:
+            depth, inner = unquote(raw, fence_depth)
+            if depth == fence_depth:
                 if re.fullmatch(re.escape(character) + "{" + str(width) + r",}\s*", inner.strip()):
                     fence = None
                 continue
             fence = None  # The block quote that contains the fence has ended.
+        depth, inner = unquote(raw)
         if not comment:
-            begin = AUTO_BEGIN.fullmatch(stripped)
+            begin = AUTO_BEGIN.fullmatch(stripped) if indentation(raw) <= 3 else None
             if begin:
                 flush()
                 generated = begin.group(1)
@@ -311,7 +320,8 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
             table = "body"
             continue
         if table == "body":
-            if stripped:
+            # A blank line, a change of block quote, or a list item ends the table.
+            if stripped and depth == table_depth and not LIST_ITEM.match(inner):
                 for cell in table_cells(stripped):
                     if cell:
                         blocks.append(Block(path, number, cell, False, number))
@@ -320,11 +330,14 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
         if not stripped or re.fullmatch(r"[-*_=]{3,}", stripped):
             flush()
             continue
-        following = unquote(lines[offset + 1])[1].strip() if offset + 1 < len(lines) else ""
-        if table_header(stripped, following):
+        following_depth, following = (unquote(lines[offset + 1]) if offset + 1 < len(lines)
+                                      else (depth, ""))
+        if (following_depth == depth and not LIST_ITEM.match(inner)
+                and table_header(stripped, following.strip())):
             # The header row holds labels, which the guide allows as fragments.
             flush()
             table = "delimiter"
+            table_depth = depth
             continue
         item = LIST_ITEM.match(raw)
         if item:
@@ -628,17 +641,22 @@ def report(found: list[Finding], github: bool, label_is_file: bool) -> None:
                     f"line={item.line}," if label_is_file else "")
         print(f"::warning {location}title=Writing {item.rule}::"
               f"{escape(item.message + ' ' + repr(item.excerpt))}")
-    if len(shown) < len(found):
-        print(f"{len(found) - len(shown)} more suggestion(s) are listed in the job summary.")
-    print(summary)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    text, listed = job_summary(found, summary)
+    if len(shown) < len(found):
+        where = (f"The job summary lists {listed} of the {len(found)} suggestions."
+                 if summary_path else "Run without --github to see them all.")
+        print(f"{len(found) - len(shown)} suggestion(s) are not annotated. {where}")
+    print(summary)
     if summary_path:
         with open(summary_path, "a", encoding="utf-8", errors="backslashreplace") as output:
-            output.write(job_summary(found, summary))
+            output.write(text)
 
 
-def job_summary(found: list[Finding], summary: str, limit: int = SUMMARY_LIMIT) -> str:
-    """The Markdown for the job summary, with the listed findings kept under `limit` bytes."""
+def job_summary(found: list[Finding], summary: str,
+                limit: int = SUMMARY_LIMIT) -> tuple[str, int]:
+    """The Markdown for the job summary and the number of findings that it lists. The listed
+    findings take at most `limit` bytes."""
     lines: list[str] = []
     size = 0
     for item in found:
@@ -652,8 +670,8 @@ def job_summary(found: list[Finding], summary: str, limit: int = SUMMARY_LIMIT) 
         text += "\n<pre>" + "\n".join(lines) + "</pre>\n"
     if len(lines) < len(found):
         text += (f"\n{len(found) - len(lines)} more suggestion(s) are not listed. Run "
-                 "`scripts/check-writing.py --base origin/main` locally to see them all.\n")
-    return text
+                 "`scripts/check-writing.py` locally on the same input to see them all.\n")
+    return text, len(lines)
 
 
 def main(argv: list[str]) -> int:

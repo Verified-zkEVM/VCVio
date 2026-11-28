@@ -147,6 +147,14 @@ class WritingRuleTests(unittest.TestCase):
                 "y | We utilize another cell.\n")
         self.assertEqual(located(text), [(3, "W1"), (4, "W1")])
 
+    def test_lists_and_quotes_end_or_prevent_a_table(self) -> None:
+        text = "Column | Column\n--- | ---\nx | y\n- Carry\n  out the test.\n"
+        self.assertEqual(located(text), [(4, "W6")])
+        self.assertEqual(located("- We utilize one | two.\n--- | ---\n"), [(1, "W1")])
+        self.assertEqual(located("> We utilize one | two.\n--- | ---\n"), [(1, "W1")])
+        text = "> a | b\n> --- | ---\n> c | d\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(4, "W1")])
+
     def test_a_table_needs_a_matching_delimiter_row(self) -> None:
         self.assertEqual(located("| We utilize prose.\n"), [(1, "W1")])
         self.assertEqual(located("We utilize a | b.\n---\n"), [(1, "W1")])
@@ -171,6 +179,9 @@ class WritingRuleTests(unittest.TestCase):
     def test_generated_markers_must_stand_alone_and_match(self) -> None:
         # A marker shown in a code span is an example, not the start of a region.
         text = "Write `<!-- BEGIN AUTO:tactics -->` to start.\n\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(3, "W1")])
+        # An indented marker is part of an indented code block.
+        text = "    <!-- BEGIN AUTO:tactics -->\n\nWe utilize prose.\n"
         self.assertEqual(located(text), [(3, "W1")])
         # Only the end marker with the same name closes a region.
         text = ("<!-- BEGIN AUTO:a -->\nWe utilize it.\n<!-- END AUTO:b -->\nWe utilize it.\n"
@@ -464,6 +475,12 @@ class WritingRegressionTests(unittest.TestCase):
     def test_fences_in_block_quotes(self) -> None:
         text = "> ```\n> Utilize code.\n>\n> Utilize code.\n> ```\n\nWe utilize prose.\n"
         self.assertEqual(located(text), [(7, "W1")])
+        # A quoted example inside a fence stays code: only the fence's own quote level counts.
+        text = ("```markdown\n> ```text\n> Utilize code.\n> ```\n```\n\nWe utilize prose.\n")
+        self.assertEqual(located(text), [(7, "W1")])
+        self.assertEqual(located("/-!\n" + text + "-/\n", "A.lean"), [(8, "W1")])
+        text = "> ```\n> > ```\n> Utilize code.\n> ```\n\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(6, "W1")])
         # The end of the block quote also ends a fence that has no closing line.
         text = "> ```\n> Utilize code.\n\nWe utilize prose.\n"
         self.assertEqual(located(text), [(4, "W1")])
@@ -545,7 +562,8 @@ class WritingRegressionTests(unittest.TestCase):
         self.assertEqual(len(annotations), WRITING.ANNOTATION_LIMIT)
         self.assertEqual([line.split(",")[0] for line in annotations[:3]],
                          ["::warning file=a.md", "::warning file=b.md", "::warning file=c.md"])
-        self.assertIn("5 more suggestion(s) are listed in the job summary.", output.getvalue())
+        self.assertIn("5 suggestion(s) are not annotated. The job summary lists 15 of the 15",
+                      output.getvalue())
         self.assertEqual(text.count("[W1]"), 15)
         self.assertIn("c.md:5: [W1]", text)
 
@@ -562,13 +580,13 @@ class WritingRegressionTests(unittest.TestCase):
         found = [WRITING.Finding("a.md", line, "W1", "message", "excerpt")
                  for line in range(1, 101)]
         limit = 2000
-        text = WRITING.job_summary(found, "summary", limit=limit)
-        listed = text.count("[W1]")
+        text, listed = WRITING.job_summary(found, "summary", limit=limit)
+        self.assertEqual(text.count("[W1]"), listed)
         self.assertTrue(0 < listed < 100)
         self.assertIn(f"{100 - listed} more suggestion(s) are not listed.", text)
         body = text[text.index("<pre>") + 5:text.index("</pre>")]
         self.assertLessEqual(len(body.encode()), limit)
-        self.assertNotIn("not listed", WRITING.job_summary(found[:3], "summary"))
+        self.assertNotIn("not listed", WRITING.job_summary(found[:3], "summary")[0])
 
     def test_annotation_properties_are_escaped(self) -> None:
         item = WRITING.Finding('a%,line=9::b.md', 2, 'W1', 'message', 'excerpt')

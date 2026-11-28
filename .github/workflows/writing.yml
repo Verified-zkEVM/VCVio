@@ -41,6 +41,13 @@ jobs:
       - name: Test the writing checker
         run: uv run --no-project --python 3.12 python scripts/test-check-writing.py
 
+      # The event's base commit can be missing from the branch histories if the base branch
+      # was rewritten after the event. A failed fetch fails the job.
+      - name: Fetch the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags origin "${BASE_SHA}"
+
       - name: Check the changed prose (warnings only)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
