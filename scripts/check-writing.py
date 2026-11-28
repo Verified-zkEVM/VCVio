@@ -7,27 +7,38 @@ leave clear, correct text alone. The checker does not judge grammar, accuracy or
 
 Usage: check-writing.py --base REF, check-writing.py FILE..., or
 check-writing.py --stdin LABEL. The base mode reads tracked worktree paragraphs,
-list items and table cells containing added lines, excluding generated files.
-Extraction and word counts are estimates. Quotes, code and licence text are excluded.
-Findings exit successfully by default; usage, Git and configuration errors exit with 2.
+list items and table cells containing added lines. Regions between `<!-- BEGIN AUTO:name -->`
+and `<!-- END AUTO:name -->`, which `extract-doc-fragments.py` generates, are skipped.
+Extraction and word counts are estimates. Quotes, code and license text are excluded.
+Sentence lengths use the descriptive estimate of 25 words for all prose: the guide chooses a
+text type from its purpose, and a Markdown marker such as a numbered list does not show it.
+With `--github`, at most 10 suggestions become annotations, spread across files, and the full
+list goes to the job summary. Findings exit successfully by default; usage, Git and
+configuration errors exit with 2.
+
+This copy started from ArkLib's `scripts/check-writing.py` and has since diverged. Lean
+comments are found by `lean_lexer.py`, which `check-comment-fences.py` also uses.
 """
 
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import html
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 
+from lean_lexer import comments
+
 ROOT = Path(__file__).resolve().parent.parent
 VOCABULARY = ROOT / "docs" / "agents" / "writing-vocabulary.md"
 EXCLUDED_PREFIXES = (".lake/", "third_party/")
-EXCLUDED_FILES: set[str] = set()
 
-PROCEDURAL_LIMIT = 20
 DESCRIPTIVE_LIMIT = 25
+ANNOTATION_LIMIT = 10  # GitHub shows at most 10 warning annotations from one step.
 
 ABBREVIATIONS = {"e.g.", "i.e.", "etc.", "cf.", "vs.", "al.", "fig.", "no.", "resp.", "viz.",
                  "thm.", "lem.", "sec.", "eq.", "approx.", "def.", "prop.", "cor."}
@@ -55,7 +66,6 @@ class Block:
     path: str
     line: int
     text: str
-    procedural: bool
     paragraph: bool
     last_line: int
 
@@ -79,12 +89,24 @@ def avoid_words(vocabulary: Path = VOCABULARY) -> tuple[list[str], list[str]]:
     The words are the quoted terms in the first column of the "Words to avoid" table. A row whose
     second column names rule C3 gives history words, which apply only to library text.
     """
-    text = vocabulary.read_text(encoding="utf-8")
-    table = text[text.index("## Words to avoid"):]
+    lines = vocabulary.read_text(encoding="utf-8").splitlines()
+    section: list[str] | None = None
+    level = 0
+    for line in lines:
+        heading = re.fullmatch(r"(#{1,6})\s+(.+?)\s*#*\s*", line)
+        if section is None:
+            if heading and heading.group(2).strip().casefold() == "words to avoid":
+                section, level = [], len(heading.group(1))
+        elif heading and len(heading.group(1)) <= level:
+            break
+        else:
+            section.append(line)
+    if section is None:
+        raise ValueError(f"no 'Words to avoid' section found in {vocabulary}")
     general: list[str] = []
     history: list[str] = []
-    for row in table.splitlines():
-        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+    for row in section:
+        cells = table_cells(row)
         if len(cells) < 2 or not cells[0].startswith('"'):
             continue
         words = re.findall(r'"([^"]+)"', cells[0])
@@ -116,6 +138,36 @@ def word_pattern(words: list[str]) -> re.Pattern[str] | None:
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
 
 LIST_ITEM = re.compile(r"^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$")
+AUTO_BEGIN = re.compile(r"<!--\s*BEGIN AUTO:\w+\s*-->")
+AUTO_END = re.compile(r"<!--\s*END AUTO:\w+\s*-->")
+
+
+def table_cells(row: str) -> list[str]:
+    """Split a table row into its cells, as GitHub-flavoured Markdown does.
+
+    Only an unescaped `|` separates cells, also inside a code span, and `\\|` stands for a
+    literal `|`. So the row ``| `a \\| b` | c |`` has the cells `` `a | b` `` and `c`.
+    """
+    row = row.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    cells: list[str] = []
+    current: list[str] = []
+    index = 0
+    while index < len(row):
+        if row.startswith("\\|", index):
+            current.append("|")
+            index += 2
+            continue
+        if row[index] == "|":
+            cells.append("".join(current).strip())
+            current = []
+        else:
+            current.append(row[index])
+        index += 1
+    if current and "".join(current).strip():
+        cells.append("".join(current).strip())
+    return cells
 
 
 def strip_html_comments(text: str, inside: bool, visible: str) -> tuple[str, bool]:
@@ -148,8 +200,8 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
     current: list[str] = []
     start = 0
     last = 0
-    procedural = False
     paragraph = True
+    generated = False
     fence: tuple[str, int] | None = None
     header_row = True
     legal_section: int | None = None
@@ -161,7 +213,7 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
     def flush() -> None:
         nonlocal current
         if current:
-            blocks.append(Block(path, start, "\n".join(current), procedural, paragraph, last))
+            blocks.append(Block(path, start, "\n".join(current), paragraph, last))
         current = []
 
     index = 0
@@ -179,6 +231,13 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
         number = first_line + offset
         raw = lines[offset]
         stripped = raw.strip()
+        if generated:
+            generated = not AUTO_END.search(raw)
+            continue
+        if AUTO_BEGIN.search(raw) and fence is None and not comment:
+            flush()
+            generated = not AUTO_END.search(raw[AUTO_BEGIN.search(raw).end():])
+            continue
         if fence is not None:
             character, width = fence
             if re.fullmatch(re.escape(character) + "{" + str(width) + r",}\s*", stripped):
@@ -217,9 +276,9 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
             if re.fullmatch(r"\|[\s:|-]+\|?", stripped):
                 continue
             if not header_row:
-                for cell in stripped.strip("|").split("|"):
-                    if cell.strip():
-                        blocks.append(Block(path, number, cell.strip(), False, False, number))
+                for cell in table_cells(stripped):
+                    if cell:
+                        blocks.append(Block(path, number, cell, False, number))
             header_row = False
             continue
         header_row = True
@@ -228,7 +287,6 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
             flush()
             list_context = True
             start = number
-            procedural = item.group(2) is not None
             paragraph = False
             current.append(item.group(3))
             last = number
@@ -237,7 +295,6 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
             list_context = False
         if not current:
             start = number
-            procedural = False
             paragraph = True
         current.append(stripped)
         last = number
@@ -245,15 +302,14 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
     return blocks
 
 
-CHAR_LITERAL = re.compile(r"'(?:\\(?:u\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
-
-
 def lean_blocks(path: str, text: str) -> list[Block]:
-    """Return the prose blocks of the doc comments, block comments, and line comments."""
+    """Return the prose blocks of the doc comments, block comments, and line comments.
+
+    `lean_lexer.comments` finds the comments, so strings, character literals, interpolated
+    strings and `«…»` identifiers cannot hide or forge one. Consecutive line comments that
+    each fill their own line form one block; a line comment after code is a block of its own.
+    """
     blocks: list[Block] = []
-    index = 0
-    line = 1
-    length = len(text)
     comment_lines: list[tuple[int, str]] = []
 
     def flush_line_comments() -> None:
@@ -263,75 +319,24 @@ def lean_blocks(path: str, text: str) -> list[Block]:
             blocks.extend(markdown_blocks(path, body, first, indented_code=False))
             comment_lines.clear()
 
-    while index < length:
-        char = text[index]
-        if char == "\n":
-            line += 1
-            index += 1
-            continue
-        literal = CHAR_LITERAL.match(text, index) if char == "'" else None
-        if literal and not (index and (text[index - 1].isalnum() or text[index - 1] in "_'.")):
-            # A character literal such as '"' does not start a string.
-            index = literal.end()
-            continue
-        raw_string = re.match(r'r(#+)?"', text[index:]) if char == "r" else None
-        if raw_string and not (index and (text[index - 1].isalnum() or text[index - 1] in "_'.")):
-            terminator = '"' + (raw_string.group(1) or "")
-            end = text.find(terminator, index + raw_string.end())
-            end = length if end == -1 else end + len(terminator)
-            line += text.count("\n", index, end)
-            index = end
-            continue
-        if char == '"':
-            index += 1
-            while index < length and text[index] != '"':
-                if text[index] == "\\":
-                    if index + 1 < length and text[index + 1] == "\n":
-                        line += 1
-                    index += 1
-                elif text[index] == "\n":
-                    line += 1
-                index += 1
-            index += 1
-            continue
-        if text.startswith("/-", index):
+    for comment in comments(text):
+        if comment.kind == "block":
             flush_line_comments()
-            body_start = index + 2
-            if text.startswith(("/--", "/-!"), index):
-                body_start = index + 3
-            depth = 1
-            cursor = index + 2
-            while cursor < length and depth:
-                if text.startswith("/-", cursor):
-                    depth += 1
-                    cursor += 2
-                elif text.startswith("-/", cursor):
-                    depth -= 1
-                    cursor += 2
-                else:
-                    cursor += 1
-            body = text[body_start:cursor - 2 if depth == 0 else cursor]
-            blocks.extend(markdown_blocks(path, body, line, indented_code=False))
-            line += text.count("\n", index, cursor)
-            index = cursor
+            body_start = comment.start + (3 if text.startswith(("/--", "/-!"), comment.start)
+                                          else 2)
+            body_end = comment.end - 2 if comment.closed else comment.end
+            body = text[body_start:max(body_start, body_end)]
+            blocks.extend(markdown_blocks(path, body, comment.open_line, indented_code=False))
             continue
-        if text.startswith("--", index):
-            end = text.find("\n", index)
-            end = length if end == -1 else end
-            before = text[text.rfind("\n", 0, index) + 1:index]
-            content = text[index + 2:end].strip()
-            if before.strip():
-                flush_line_comments()
-                blocks.extend(markdown_blocks(path, content, line, indented_code=False))
-            else:
-                if comment_lines and comment_lines[-1][0] != line - 1:
-                    flush_line_comments()
-                comment_lines.append((line, content))
-            index = end
-            continue
-        if not char.isspace() and comment_lines and comment_lines[-1][0] != line:
+        content = text[comment.start + 2:comment.end].strip()
+        before = text[text.rfind("\n", 0, comment.start) + 1:comment.start]
+        if before.strip():
             flush_line_comments()
-        index += 1
+            blocks.extend(markdown_blocks(path, content, comment.open_line, indented_code=False))
+            continue
+        if comment_lines and comment_lines[-1][0] != comment.open_line - 1:
+            flush_line_comments()
+        comment_lines.append((comment.open_line, content))
     flush_line_comments()
     return blocks
 
@@ -434,7 +439,7 @@ def check_block(block: Block, general: re.Pattern[str] | None,
     parenthetical_offsets: list[int] = []
     counted = mask(block.text, True, parentheticals, parenthetical_offsets)
     plain = mask(block.text, False)
-    suggested_length = PROCEDURAL_LIMIT if block.procedural else DESCRIPTIVE_LIMIT
+    suggested_length = DESCRIPTIVE_LIMIT
     sentence_parts = [(counted, 0)] + list(zip(parentheticals, parenthetical_offsets))
     for text, offset in sentence_parts:
         for start, end in sentence_spans(text):
@@ -477,8 +482,7 @@ def git(*args: str) -> str:
 
 
 def checked_path(path: str) -> bool:
-    return (path.endswith((".md", ".lean")) and path not in EXCLUDED_FILES
-            and not path.startswith(EXCLUDED_PREFIXES))
+    return path.endswith((".md", ".lean")) and not path.startswith(EXCLUDED_PREFIXES)
 
 
 def added_lines(base: str) -> dict[str, set[int]]:
@@ -544,19 +548,52 @@ def escape(message: str) -> str:
     return message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def report(found: list[Finding], github: bool, label_is_file: bool) -> None:
+def plain_line(item: Finding) -> str:
+    return f"{item.path}:{item.line}: [{item.rule}] {item.message} {item.excerpt!r}"
+
+
+def annotated(found: list[Finding], limit: int = ANNOTATION_LIMIT) -> list[Finding]:
+    """Choose at most `limit` findings to annotate, taking one per file in turn.
+
+    GitHub shows only the first few warning annotations of a step, so without this choice a
+    large pull request would show warnings from the alphabetically first file only.
+    """
+    queues: dict[str, list[Finding]] = {}
     for item in found:
-        if github:
-            location = (f"file={escape(item.path).replace(':', '%3A').replace(',', '%2C')},"
-                        f"line={item.line}," if label_is_file else "")
-            print(f"::warning {location}title=Writing {item.rule}::"
-                  f"{escape(item.message + ' ' + repr(item.excerpt))}")
-        else:
-            print(f"{item.path}:{item.line}: [{item.rule}] {item.message} {item.excerpt!r}")
+        queues.setdefault(item.path, []).append(item)
+    chosen: list[Finding] = []
+    while len(chosen) < limit and any(queues.values()):
+        for queue in queues.values():
+            if queue and len(chosen) < limit:
+                chosen.append(queue.pop(0))
+    return chosen
+
+
+def report(found: list[Finding], github: bool, label_is_file: bool) -> None:
     rules = sorted({item.rule for item in found})
     summary = (f"{len(found)} writing suggestion(s) for {', '.join(rules)}. Review in context; "
                "leave clear, correct text alone." if found else "No writing suggestions.")
+    if not github:
+        for item in found:
+            print(plain_line(item))
+        print(summary)
+        return
+    shown = annotated(found)
+    for item in shown:
+        location = (f"file={escape(item.path).replace(':', '%3A').replace(',', '%2C')},"
+                    f"line={item.line}," if label_is_file else "")
+        print(f"::warning {location}title=Writing {item.rule}::"
+              f"{escape(item.message + ' ' + repr(item.excerpt))}")
+    if len(shown) < len(found):
+        print(f"{len(found) - len(shown)} more suggestion(s) are listed in the job summary.")
     print(summary)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8", errors="backslashreplace") as output:
+            output.write("\n### Writing suggestions\n\n" + html.escape(summary) + "\n")
+            if found:
+                output.write("\n<pre>" + html.escape("\n".join(map(plain_line, found)))
+                             + "</pre>\n")
 
 
 def main(argv: list[str]) -> int:

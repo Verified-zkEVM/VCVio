@@ -28,6 +28,8 @@ def load(name: str, filename: str):
 
 
 WRITING = load("check_writing", "check-writing.py")
+# Tests that print GitHub output must not append to the job summary of the CI step that runs them.
+os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
 
 def findings(text: str, path: str = "doc.md") -> list[str]:
@@ -57,8 +59,10 @@ class WritingRuleTests(unittest.TestCase):
         long_sentence = " ".join(["word"] * 26) + "."
         self.assertEqual(findings(long_sentence), ["S1"])
         self.assertEqual(findings(" ".join(["word"] * 25) + "."), [])
-        self.assertEqual(findings("1. " + " ".join(["word"] * 21) + "."), ["S1"])
-        self.assertEqual(findings("- " + " ".join(["word"] * 21) + "."), [])
+        # A numbered item is not necessarily a procedure, so it uses the descriptive estimate.
+        self.assertEqual(findings("1. " + " ".join(["word"] * 25) + "."), [])
+        self.assertEqual(findings("1. " + " ".join(["word"] * 26) + "."), ["S1"])
+        self.assertEqual(findings("- " + " ".join(["word"] * 25) + "."), [])
 
     def test_text_in_parentheses_is_a_separate_sentence(self) -> None:
         inner = " ".join(["word"] * 40)
@@ -133,6 +137,33 @@ class WritingRuleTests(unittest.TestCase):
         text = "| Utilize this header | Use |\n|---|---|\n| We utilize this cell. | Fine. |\n"
         self.assertEqual(findings(text), ["W1"])
 
+    def test_escaped_pipes_do_not_split_cells(self) -> None:
+        self.assertEqual(WRITING.table_cells("| `x \\| utilize` | ok |"), ["`x | utilize`", "ok"])
+        self.assertEqual(WRITING.table_cells("| a | b"), ["a", "b"])
+        text = "| Code | Note |\n|---|---|\n| `x \\| utilize` | ok |\n"
+        self.assertEqual(findings(text), [])
+        self.assertEqual(findings("| A | B |\n|---|---|\n| x \\| we utilize it | ok |\n"), ["W1"])
+
+    def test_generated_regions_are_skipped(self) -> None:
+        text = ("<!-- BEGIN AUTO:tactics -->\n| Name | Note |\n|---|---|\n"
+                "| t | We utilize it. |\n<!-- END AUTO:tactics -->\n\nWe utilize this.\n")
+        found = WRITING.check_blocks(WRITING.file_blocks("doc.md", text))
+        self.assertEqual([(item.line, item.rule) for item in found], [(7, "W1")])
+        self.assertEqual(findings("<!-- BEGIN AUTO:x --> <!-- END AUTO:x -->\nWe utilize this.\n"),
+                         ["W1"])
+
+    def test_vocabulary_section_is_found_by_heading_level(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vocabulary.md"
+            path.write_text("# Vocabulary\n\n### Words to avoid\n\n| Word | Rule |\n|---|---|\n"
+                            '| "utilize" | W1 |\n\n#### Detail\n\n| "leverage" | W1 |\n\n'
+                            '### Terms\n\n| "robust" | W1 |\n')
+            general, _history = WRITING.avoid_words(path)
+            self.assertEqual(general, ["utilize", "leverage"])
+            path.write_text("# Vocabulary\n\nNo table here.\n")
+            with self.assertRaises(ValueError):
+                WRITING.avoid_words(path)
+
 
 class LeanExtractionTests(unittest.TestCase):
     def test_doc_comments_and_line_numbers(self) -> None:
@@ -149,6 +180,21 @@ class LeanExtractionTests(unittest.TestCase):
         self.assertNotIn(5, lines)
         rules = {(item.line, item.rule) for item in WRITING.check_blocks(blocks)}
         self.assertEqual(rules, {(3, "W1"), (4, "W1"), (6, "W1")})
+
+    def test_interpolated_strings_and_guillemets_do_not_hide_comments(self) -> None:
+        for code in ("def k := 1", "def k := s!\"{String.mk ['\"']} done\"",
+                     "def «weird--name» := 1", "def k := s!\"a {\"b\"} c\""):
+            with self.subTest(code=code):
+                source = code + "\n/-- The definition utilizes a quote. -/\ndef y : Nat := 2\n"
+                blocks = WRITING.lean_blocks("A.lean", source)
+                rules = {(item.line, item.rule) for item in WRITING.check_blocks(blocks)}
+                self.assertEqual(rules, {(2, "W1")})
+
+    def test_comment_text_inside_interpolation_is_a_comment(self) -> None:
+        source = 'def k := s!"literal -- utilize {1 -- We utilize this.\n}"\n'
+        rules = {(item.line, item.rule)
+                 for item in WRITING.check_blocks(WRITING.lean_blocks("A.lean", source))}
+        self.assertEqual(rules, {(1, "W1")})
 
     def test_character_literals_do_not_start_strings(self) -> None:
         source = ("def quote : Char := '\"'\n"
@@ -439,6 +485,33 @@ class WritingRegressionTests(unittest.TestCase):
         text = 'The text "utilize quoted\nwords; ignored" is literal.\nWe utilize prose.'
         found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
         self.assertEqual([f.line for f in found if f.rule == 'W1'], [3])
+
+    def test_annotations_are_capped_and_spread_across_files(self) -> None:
+        found = [WRITING.Finding(name, line, "W1", "message", "excerpt")
+                 for name in ("a.md", "b.md", "c.md") for line in range(1, 6)]
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                    mock.patch("sys.stdout", io.StringIO()) as output:
+                WRITING.report(found, True, True)
+            text = summary.read_text()
+        annotations = [line for line in output.getvalue().splitlines()
+                       if line.startswith("::warning")]
+        self.assertEqual(len(annotations), WRITING.ANNOTATION_LIMIT)
+        self.assertEqual([line.split(",")[0] for line in annotations[:3]],
+                         ["::warning file=a.md", "::warning file=b.md", "::warning file=c.md"])
+        self.assertIn("5 more suggestion(s) are listed in the job summary.", output.getvalue())
+        self.assertEqual(text.count("[W1]"), 15)
+        self.assertIn("c.md:5: [W1]", text)
+
+    def test_summary_escapes_html(self) -> None:
+        item = WRITING.Finding("a.md", 1, "W1", "message", "<script>")
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                    mock.patch("sys.stdout", io.StringIO()):
+                WRITING.report([item], True, True)
+            self.assertNotIn("<script>", summary.read_text())
 
     def test_annotation_properties_are_escaped(self) -> None:
         item = WRITING.Finding('a%,line=9::b.md', 2, 'W1', 'message', 'excerpt')
