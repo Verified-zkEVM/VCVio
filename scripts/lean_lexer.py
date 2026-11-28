@@ -129,6 +129,11 @@ def comments(source: str) -> list[Comment]:
         if character == "'" and not is_identifier_tail(source, index - 1):
             skipped = skip_character_literal(source, index)
             if skipped is not None:
+                # A character literal can hold a raw line break.
+                for offset in range(index, skipped):
+                    if source[offset] == "\n":
+                        line += 1
+                        line_start = offset + 1
                 index = skipped
                 last_token = "<character>"
                 continue

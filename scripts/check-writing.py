@@ -9,11 +9,12 @@ Usage: check-writing.py --base REF, check-writing.py FILE..., or
 check-writing.py --stdin LABEL. The base mode reads tracked worktree paragraphs,
 list items and table cells containing added lines. Regions between `<!-- BEGIN AUTO:name -->`
 and `<!-- END AUTO:name -->`, which `extract-doc-fragments.py` generates, are skipped.
-Extraction and word counts are estimates. Quotes, code and license text are excluded.
+Extraction and word counts are estimates. Code, license text and text in double quotation
+marks are excluded. Block quotes are checked.
 Sentence lengths use the descriptive estimate of 25 words for all prose: the guide chooses a
 text type from its purpose, and a Markdown marker such as a numbered list does not show it.
-With `--github`, at most 10 suggestions become annotations, spread across files, and the full
-list goes to the job summary. Findings exit successfully by default; usage, Git and
+With `--github`, at most 10 suggestions become annotations, spread across files, and the job
+summary lists the findings up to 512 KiB. Findings exit successfully by default; usage, Git and
 configuration errors exit with 2.
 
 This copy started from ArkLib's `scripts/check-writing.py` and has since diverged. Lean
@@ -39,6 +40,7 @@ EXCLUDED_PREFIXES = (".lake/", "third_party/")
 
 DESCRIPTIVE_LIMIT = 25
 ANNOTATION_LIMIT = 10  # GitHub shows at most 10 warning annotations from one step.
+SUMMARY_LIMIT = 512 * 1024  # GitHub rejects a step summary larger than 1 MiB.
 
 ABBREVIATIONS = {"e.g.", "i.e.", "etc.", "cf.", "vs.", "al.", "fig.", "no.", "resp.", "viz.",
                  "thm.", "lem.", "sec.", "eq.", "approx.", "def.", "prop.", "cor."}
@@ -138,9 +140,36 @@ def word_pattern(words: list[str]) -> re.Pattern[str] | None:
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
 
 LIST_ITEM = re.compile(r"^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$")
-AUTO_BEGIN = re.compile(r"<!--\s*BEGIN AUTO:\w+\s*-->")
-AUTO_END = re.compile(r"<!--\s*END AUTO:\w+\s*-->")
+# `extract-doc-fragments.py` writes each marker on a line of its own.
+AUTO_BEGIN = re.compile(r"<!--\s*BEGIN AUTO:(\w+)\s*-->")
+AUTO_END = re.compile(r"<!--\s*END AUTO:(\w+)\s*-->")
+QUOTE_PREFIX = re.compile(r"(?:>[ \t]?)*")
+# A backtick fence's info string cannot contain a backtick, so "```x```" is a code span.
+FENCE_OPENING = re.compile(r"(`{3,})[^`]*$|(~{3,})")
+TABLE_DELIMITER = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
+UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 
+
+def unquote(line: str) -> tuple[int, str]:
+    """Remove the block quote markers. Return the quote depth and the rest of the line."""
+    text = line.lstrip()
+    prefix = QUOTE_PREFIX.match(text)
+    if prefix is None or not prefix.group():
+        return 0, line
+    return prefix.group().count(">"), text[prefix.end():]
+
+
+def indentation(text: str) -> int:
+    expanded = text.expandtabs(4)
+    return len(expanded) - len(expanded.lstrip(" "))
+
+
+def table_header(row: str, delimiter: str) -> bool:
+    """Whether `row` followed by `delimiter` starts a table: the delimiter row must have one
+    cell per header cell."""
+    return (UNESCAPED_PIPE.search(row) is not None
+            and TABLE_DELIMITER.fullmatch(delimiter) is not None
+            and len(table_cells(row)) == len(table_cells(delimiter)))
 
 def table_cells(row: str) -> list[str]:
     """Split a table row into its cells, as GitHub-flavoured Markdown does.
@@ -201,9 +230,9 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
     start = 0
     last = 0
     paragraph = True
-    generated = False
-    fence: tuple[str, int] | None = None
-    header_row = True
+    generated: str | None = None
+    fence: tuple[str, int, int] | None = None
+    table: str | None = None  # "delimiter", then "body"
     legal_section: int | None = None
     comment = False
     list_context = False
@@ -231,57 +260,72 @@ def markdown_blocks(path: str, text: str, first_line: int = 1,
         number = first_line + offset
         raw = lines[offset]
         stripped = raw.strip()
-        if generated:
-            generated = not AUTO_END.search(raw)
+        if generated is not None:
+            end = AUTO_END.fullmatch(stripped)
+            if end and end.group(1) == generated:
+                generated = None
             continue
-        if AUTO_BEGIN.search(raw) and fence is None and not comment:
-            flush()
-            generated = not AUTO_END.search(raw[AUTO_BEGIN.search(raw).end():])
-            continue
+        depth, inner = unquote(raw)
         if fence is not None:
-            character, width = fence
-            if re.fullmatch(re.escape(character) + "{" + str(width) + r",}\s*", stripped):
-                fence = None
-            continue
-        opening = re.match(r"(`{3,}|~{3,})", stripped) if not comment else None
-        if opening:
-            flush()
-            fence = (opening.group()[0], len(opening.group()))
-            continue
+            character, width, fence_depth = fence
+            if depth >= fence_depth:
+                if re.fullmatch(re.escape(character) + "{" + str(width) + r",}\s*", inner.strip()):
+                    fence = None
+                continue
+            fence = None  # The block quote that contains the fence has ended.
+        if not comment:
+            begin = AUTO_BEGIN.fullmatch(stripped)
+            if begin:
+                flush()
+                generated = begin.group(1)
+                table = None
+                continue
+            opening = FENCE_OPENING.match(inner.lstrip())
+            # Four spaces of indentation make an indented code block, except in a list item
+            # or a Lean comment, whose fences follow the comment's indentation.
+            if opening and (indentation(inner) <= 3 or list_context or not indented_code):
+                flush()
+                marker = opening.group(1) or opening.group(2)
+                fence = (marker[0], len(marker), depth)
+                table = None
+                continue
         if (indented_code and raw.startswith(("    ", "\t")) and not current
                 and not comment and not list_context):
             continue
         raw, comment = strip_html_comments(raw, comment, visible_lines[offset])
-        stripped = raw.strip()
-        stripped = re.sub(r"^(?:>\s?)+", "", stripped)
+        stripped = unquote(raw)[1].strip()
         heading = re.fullmatch(r"(#{1,6})\s+(.+?)(?:\s+#+)?", stripped)
         if heading:
             flush()
+            table = None
             level = len(heading.group(1))
             if legal_section is not None and level <= legal_section:
                 legal_section = None
             if legal_section is None and heading.group(2).casefold() in {
                     "license", "licence", "licensing"}:
                 legal_section = level
-            header_row = True
             continue
         if legal_section is not None:
             continue
-        if not stripped or re.fullmatch(r"[-*_=]{3,}", stripped):
-            flush()
-            header_row = True
+        if table == "delimiter":
+            table = "body"
             continue
-        if stripped.startswith("|"):
-            flush()
-            if re.fullmatch(r"\|[\s:|-]+\|?", stripped):
-                continue
-            if not header_row:
+        if table == "body":
+            if stripped:
                 for cell in table_cells(stripped):
                     if cell:
                         blocks.append(Block(path, number, cell, False, number))
-            header_row = False
+                continue
+            table = None
+        if not stripped or re.fullmatch(r"[-*_=]{3,}", stripped):
+            flush()
             continue
-        header_row = True
+        following = unquote(lines[offset + 1])[1].strip() if offset + 1 < len(lines) else ""
+        if table_header(stripped, following):
+            # The header row holds labels, which the guide allows as fragments.
+            flush()
+            table = "delimiter"
+            continue
         item = LIST_ITEM.match(raw)
         if item:
             flush()
@@ -590,10 +634,26 @@ def report(found: list[Finding], github: bool, label_is_file: bool) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8", errors="backslashreplace") as output:
-            output.write("\n### Writing suggestions\n\n" + html.escape(summary) + "\n")
-            if found:
-                output.write("\n<pre>" + html.escape("\n".join(map(plain_line, found)))
-                             + "</pre>\n")
+            output.write(job_summary(found, summary))
+
+
+def job_summary(found: list[Finding], summary: str, limit: int = SUMMARY_LIMIT) -> str:
+    """The Markdown for the job summary, with the listed findings kept under `limit` bytes."""
+    lines: list[str] = []
+    size = 0
+    for item in found:
+        line = html.escape(plain_line(item))
+        size += len(line.encode("utf-8", "backslashreplace")) + 1
+        if size > limit:
+            break
+        lines.append(line)
+    text = "\n### Writing suggestions\n\n" + html.escape(summary) + "\n"
+    if lines:
+        text += "\n<pre>" + "\n".join(lines) + "</pre>\n"
+    if len(lines) < len(found):
+        text += (f"\n{len(found) - len(lines)} more suggestion(s) are not listed. Run "
+                 "`scripts/check-writing.py --base origin/main` locally to see them all.\n")
+    return text
 
 
 def main(argv: list[str]) -> int:

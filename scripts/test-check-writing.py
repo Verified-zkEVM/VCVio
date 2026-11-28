@@ -37,6 +37,12 @@ def findings(text: str, path: str = "doc.md") -> list[str]:
     return sorted({item.rule for item in WRITING.check_blocks(blocks)})
 
 
+def located(text: str, path: str = "doc.md") -> list[tuple[int, str]]:
+    """The line and rule of every finding, in order."""
+    return [(item.line, item.rule)
+            for item in WRITING.check_blocks(WRITING.file_blocks(path, text))]
+
+
 class WritingRuleTests(unittest.TestCase):
     def test_grammar_and_structure_are_left_to_review(self) -> None:
         for text in ["The verifier is rejecting the message.", "The lemma has changed.",
@@ -135,7 +141,17 @@ class WritingRuleTests(unittest.TestCase):
 
     def test_table_cells_and_header(self) -> None:
         text = "| Utilize this header | Use |\n|---|---|\n| We utilize this cell. | Fine. |\n"
-        self.assertEqual(findings(text), ["W1"])
+        self.assertEqual(located(text), [(3, "W1")])
+        # GitHub-flavoured Markdown allows rows without the outer pipes.
+        text = ("Utilize this header | Heading\n--- | ---\nWe utilize a cell. | x\n"
+                "y | We utilize another cell.\n")
+        self.assertEqual(located(text), [(3, "W1"), (4, "W1")])
+
+    def test_a_table_needs_a_matching_delimiter_row(self) -> None:
+        self.assertEqual(located("| We utilize prose.\n"), [(1, "W1")])
+        self.assertEqual(located("We utilize a | b.\n---\n"), [(1, "W1")])
+        self.assertEqual(located("| a | b |\n|---|---|\n| c | d |\n\nWe utilize prose.\n"),
+                         [(5, "W1")])
 
     def test_escaped_pipes_do_not_split_cells(self) -> None:
         self.assertEqual(WRITING.table_cells("| `x \\| utilize` | ok |"), ["`x | utilize`", "ok"])
@@ -151,6 +167,15 @@ class WritingRuleTests(unittest.TestCase):
         self.assertEqual([(item.line, item.rule) for item in found], [(7, "W1")])
         self.assertEqual(findings("<!-- BEGIN AUTO:x --> <!-- END AUTO:x -->\nWe utilize this.\n"),
                          ["W1"])
+
+    def test_generated_markers_must_stand_alone_and_match(self) -> None:
+        # A marker shown in a code span is an example, not the start of a region.
+        text = "Write `<!-- BEGIN AUTO:tactics -->` to start.\n\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(3, "W1")])
+        # Only the end marker with the same name closes a region.
+        text = ("<!-- BEGIN AUTO:a -->\nWe utilize it.\n<!-- END AUTO:b -->\nWe utilize it.\n"
+                "<!-- END AUTO:a -->\nWe utilize prose.\n")
+        self.assertEqual(located(text), [(6, "W1")])
 
     def test_vocabulary_section_is_found_by_heading_level(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -195,6 +220,10 @@ class LeanExtractionTests(unittest.TestCase):
         rules = {(item.line, item.rule)
                  for item in WRITING.check_blocks(WRITING.lean_blocks("A.lean", source))}
         self.assertEqual(rules, {(1, "W1")})
+
+    def test_line_breaks_in_character_literals_keep_comment_lines(self) -> None:
+        source = "def c : Char := '\n'\n/-- We utilize prose. -/\ndef y : Nat := 2\n"
+        self.assertEqual(located(source, "A.lean"), [(3, "W1")])
 
     def test_character_literals_do_not_start_strings(self) -> None:
         source = ("def quote : Char := '\"'\n"
@@ -423,6 +452,22 @@ class WritingRegressionTests(unittest.TestCase):
             found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
             self.assertEqual([(f.line, f.rule) for f in found], [(6, 'W1')])
 
+    def test_code_that_is_not_a_fence_does_not_hide_later_prose(self) -> None:
+        cases = [("```sample```\n\nWe utilize prose.\n", [(3, "W1")]),
+                 ("    ```\n    Utilize example code.\n\nWe utilize prose.\n", [(4, "W1")]),
+                 ("- Item.\n\n    ```\n    Utilize code.\n    ```\n\nWe utilize prose.\n",
+                  [(7, "W1")])]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(located(text), expected)
+
+    def test_fences_in_block_quotes(self) -> None:
+        text = "> ```\n> Utilize code.\n>\n> Utilize code.\n> ```\n\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(7, "W1")])
+        # The end of the block quote also ends a fence that has no closing line.
+        text = "> ```\n> Utilize code.\n\nWe utilize prose.\n"
+        self.assertEqual(located(text), [(4, "W1")])
+
     def test_visible_prose_after_comments_and_thematic_breaks(self) -> None:
         for text in ['<!-- comment --> We utilize prose.',
                      '---\nWe utilize prose.\n---', '#1431 utilizes prose.']:
@@ -512,6 +557,18 @@ class WritingRegressionTests(unittest.TestCase):
                     mock.patch("sys.stdout", io.StringIO()):
                 WRITING.report([item], True, True)
             self.assertNotIn("<script>", summary.read_text())
+
+    def test_job_summary_is_capped(self) -> None:
+        found = [WRITING.Finding("a.md", line, "W1", "message", "excerpt")
+                 for line in range(1, 101)]
+        limit = 2000
+        text = WRITING.job_summary(found, "summary", limit=limit)
+        listed = text.count("[W1]")
+        self.assertTrue(0 < listed < 100)
+        self.assertIn(f"{100 - listed} more suggestion(s) are not listed.", text)
+        body = text[text.index("<pre>") + 5:text.index("</pre>")]
+        self.assertLessEqual(len(body.encode()), limit)
+        self.assertNotIn("not listed", WRITING.job_summary(found[:3], "summary"))
 
     def test_annotation_properties_are_escaped(self) -> None:
         item = WRITING.Finding('a%,line=9::b.md', 2, 'W1', 'message', 'excerpt')
