@@ -1,28 +1,31 @@
 name: Writing
 
-# Advisory prose check. The checker reports findings as warning annotations and exits with
-# status 0 when it runs, even when it finds prose problems. Checker errors and failures
-# of its tests fail the job.
+# Advisory prose check. The checker reports suggestions as warning annotations and exits with
+# status 0 when it runs, even when it has suggestions. Checker errors and failures of its tests
+# fail the job.
 #
 # The pull request body comes from its author. Pass it to the script through an environment
 # variable, and never interpolate it into a shell command.
 
 on:
   # Every pull request, even a stacked one whose base is another pull request's branch.
-  # `edited` reruns the check when the author changes the description.
+  # `edited` reruns only the description check when the author changes the description.
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
+# An `edited` run and a code run get separate groups, so a description edit does not cancel
+# the check of the changed prose.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'edited' && 'description' || 'code' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  writing:
-    name: Check Writing (advisory)
+  prose:
+    name: Check Changed Prose (advisory)
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +46,26 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: uv run --no-project --python 3.12 python scripts/check-writing.py --base "origin/${BASE_REF}" --github
+
+  description:
+    name: Check PR Description (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      # Only the checker, its shared lexer and the vocabulary are needed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/check-writing.py
+            scripts/lean_lexer.py
+            docs/agents/writing-vocabulary.md
+          sparse-checkout-cone-mode: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
 
       - name: Check the pull request description (warnings only)
         env:
