@@ -108,6 +108,23 @@ build boundaries and the staged consolidation.
   6. module docstring
   Keep exactly one blank line between these blocks.
 
+## Writing
+
+The [writing guide](docs/agents/writing.md) offers advice for documentation, docstrings, comments,
+commit messages, PR and issue text, and review comments. Use it to improve clarity and precision.
+Leave clear, correct text alone, even if it does not follow a rule or the checker reports it.
+The requirements elsewhere in this document keep their force.
+
+The [writing workflow](docs/agents/write-technical-prose.md) describes how to draft and revise
+that text. During a style edit, keep claims, hypotheses, uncertainty and requirement strength
+unchanged. The [vocabulary](docs/agents/writing-vocabulary.md) records technical meanings. It
+does not prohibit other meanings when the context makes them clear.
+
+`scripts/check-writing.py` offers optional wording suggestions. It does not establish clarity,
+accuracy or STE conformance. The Writing workflow runs it on the changed prose and the description
+of a pull request, and reports its suggestions as warnings only. GitHub does not run the workflow
+while the pull request has merge conflicts.
+
 ## Module Scopes
 
 All active Lean libraries and tests use the module system. Put ordinary declarations in a
