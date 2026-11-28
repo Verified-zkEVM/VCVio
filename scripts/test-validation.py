@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project --python 3.12 python
 """Exercise validation failure propagation with lightweight command substitutes."""
 
 import os
@@ -23,15 +23,13 @@ class ValidationTests(unittest.TestCase):
             shutil.copy2(source / name, scripts / name)
         for name in ("check-imports", "test-polyfun-boundary", "check-polyfun-boundary",
                      "test-expose-boundary",
-                     "check-expose-boundary", "test-complexity-backend-isolation",
-                     "check-complexity-backend-isolation", "check-extern-isolation",
+                     "check-expose-boundary", "check-extern-isolation",
                      "check-interop-isolation", "test-axiomsweep",
                      "test-comment-fences", "test-initsweep", "test-docnames"):
             self.script(scripts / f"{name}.sh", 'exit 0\n')
         for name in ("test-agent-docs.py", "test-interop-isolation.py", "test-check-imports.py", "test-validation.py", "test-lint.py", "check-agent-docs.py",
                      "extract-doc-fragments.py", "test-migrate-native-probability.py",
-                     "test-classify-migration-errors.py", "check-doc-names.py",
-                     "test-check-writing.py"):
+                     "test-classify-migration-errors.py", "check-doc-names.py"):
             (scripts / name).write_text("pass\n")
         # Not a no-op stub: the default pass has to be shown to reach it.
         (scripts / "check-comment-fences.py").write_text(

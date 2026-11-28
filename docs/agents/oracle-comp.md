@@ -230,7 +230,9 @@ Substitutes every `query t` in a computation with `impl t`:
 def simulateQ [Monad r] (impl : QueryImpl spec r) (mx : OracleComp spec α) : r α
 ```
 
-**Universal property.** `simulateQ impl` is the *unique* monad morphism `OracleComp spec →ᵐ r` that agrees with `impl` on queries. Internally it is `PFunctor.FreeM.mapM impl`, i.e. the fold of the free-monad syntax tree into `r`. Every way of "running" an `OracleComp` in another monad factors through `simulateQ`.
+**Universal property.** `simulateQ impl` is the *unique* monad morphism `OracleComp spec →ᵐ r` that agrees with `impl` on queries. It is the fold `PFunctor.FreeM.liftM impl` of the free-monad syntax tree into `r` (`simulateQ_def`). Every way of "running" an `OracleComp` in another monad factors through `simulateQ`.
+
+**Normal form.** `simulateQ` is a semireducible `def`, so CSLib's and PolyFun's `PFunctor.FreeM.liftM` simp lemmas do not fire on `simulateQ` goals and `simp` leaves them `simulateQ`-headed. That keeps `rw` working after a `simp` step: `rw` finds its pattern by head constant, so `rw [simulateQ_spec_query]`, or `rw [h]` with a hypothesis `h` about `simulateQ impl oa`, cannot see a `simulateQ` that has become `PFunctor.FreeM.liftM impl …`. Fold laws enter through `simulateQ`-headed restatements: `simulateQ_natural` (naturality along a monad morphism `F : r →ᵐ n`), `simulateQ_mapLens` (relabelling along a `PFunctor.Lens`), `QueryImpl.simulateQ_compose` (composition `so' ∘ₛ so`) and `simulateQ_liftTarget`. For another `PFunctor.FreeM.liftM` law, state a `simulateQ`-headed lemma and prove it from `simulateQ_def`; do not add a simp lemma folding `PFunctor.FreeM.liftM` back into `simulateQ`.
 
 **Handler vs denotation.** The target monad `r` determines how `simulateQ impl` reads:
 
@@ -248,6 +250,28 @@ So "operational vs denotational" is not a primitive split for monad-valued inter
 | `simulateQ_query` | `simulateQ impl (liftM q) = q.cont <$> (impl q.input)` |
 | `simulateQ_map` | `simulateQ impl (f <$> mx) = f <$> simulateQ impl mx` |
 | `simulateQ_id'` | `simulateQ (QueryImpl.id' spec) mx = mx` |
+
+`simulateQ_seq`, `simulateQ_seqLeft` and `simulateQ_seqRight` are `@[simp]` as well. For an
+explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.query t)) = impl t`
+(`@[grind =]`, not `@[simp]`) avoids the `id <$>` that `simulateQ_query` leaves.
+
+### Results in large universes: `subst`
+
+Because `simulateQ impl` runs in one monad `r : Type v → Type w` that also answers the queries,
+its result type lies in the answer universe `v`. The same holds for every `WriterT` or `StateT`
+handler, including `QueryImpl.withLogging`, whose log `QueryLog spec` must then lie in the answer
+universe too. For a target `OracleComp target`, `OracleComp.subst impl oa` replaces each query
+with `impl t` and returns a result in any universe, because the free monad's bind changes
+universes. `subst_eq_simulateQ` identifies it with `simulateQ` when the result lies in the answer
+universe; `subst_freeM_bind` and `subst_freeM_map` are its laws across universes.
+
+To return a query log over an index larger than the answers, log through the path run:
+`subst impl (PFunctor.FreeM.map (pathLogResult oa) (PFunctor.FreeM.withPath oa))`.
+`map_fst_subst_map_pathLogResult_withPath` forgets the log at every universe, and
+`subst_map_pathLogResult_withPath` identifies the run with `(simulateQ impl.withLogging oa).run`
+at small universes. `ProbComp : Type u → Type u` returns values in every universe as well; a
+small sampler moves to a large output type with `PFunctor.FreeM.map`, since `<$>` keeps one
+universe.
 
 ### QueryImpl composition
 
@@ -376,3 +400,18 @@ def myImpl : QueryImpl spec (StateT MyState ProbComp) := fun t => do
 ```
 
 Then run with `(simulateQ myImpl computation).run initialState`.
+
+### Adding or fixing a component of handler state
+
+Use `QueryImpl.extendState` to record information that the base handler never reads.
+For example, `SignatureAlg.forgerCountingRomImpl` increments a counter for each hash query
+from the adversary, including cache hits. `OracleComp.extendState_run_proj_eq` lets the proof
+drop the final counter and keep both the experiment result and the final cache.
+[Counted random-oracle experiment](../../VCVio/CryptoFoundations/SignatureAlg/RomQueryCount.lean)
+
+Use `QueryImpl.fixSndStateT impl q₀` when a `ProbComp` handler reads a parameter from its
+second state component. Each query receives `q₀` afresh. To recover the full run, prove that
+every supported step starting with `q₀` leaves it in place, then apply
+`OracleComp.simulateQ_run_eq_of_snd_invariant`. The pointer-chain puzzle uses this to run with
+a fixed key table while still threading the cache and encryption counter.
+[Key-table projection](../../VCVio/Schemes/PointerChainPuzzle/HidingNonce.lean)
