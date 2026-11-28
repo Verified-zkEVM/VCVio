@@ -6,18 +6,15 @@ name: Writing
 #
 # The pull request body comes from its author. Pass it to the script through an environment
 # variable, and never interpolate it into a shell command.
+#
+# Both jobs run on every event, so a check on the current head is never skipped or cancelled.
+# They take about a minute, so the workflow has no concurrency group. An `edited` event can
+# change the base branch, which changes the prose to check, as well as the description.
 
 on:
-  # Every pull request, even a stacked one whose base is another pull request's branch.
-  # `edited` reruns only the description check when the author changes the description.
+  # Pull requests, including a stacked one whose base is another pull request's branch.
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
-
-# An `edited` run and a code run get separate groups, so a description edit does not cancel
-# the check of the changed prose.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'edited' && 'description' || 'code' }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -25,11 +22,13 @@ permissions:
 jobs:
   prose:
     name: Check Changed Prose (advisory)
-    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
+      # Check out the pull request head, not the merge commit, so that annotation lines match
+      # the lines on the Files changed tab.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -44,8 +43,8 @@ jobs:
 
       - name: Check the changed prose (warnings only)
         env:
-          BASE_REF: ${{ github.base_ref }}
-        run: uv run --no-project --python 3.12 python scripts/check-writing.py --base "origin/${BASE_REF}" --github
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --no-project --python 3.12 python scripts/check-writing.py --base "${BASE_SHA}" --github
 
   description:
     name: Check PR Description (advisory)

@@ -21,6 +21,10 @@ output, and license terms accurate. Do not rewrite them to satisfy a prose rule.
 do not cover explanations that an author puts in quotation marks. Headings and table labels can be
 fragments, but they must use clear and consistent terms.
 
+The checker cannot tell a source quotation from an author's text in quotation marks. It skips all
+text in straight or curly double quotation marks and checks block quotes. Ignore its suggestions
+on a source quotation, and review quoted explanations yourself.
+
 ## How to use STE
 
 The guide draws on ASD-STE100 Simplified Technical English (STE), Issue 9, and adapts it freely

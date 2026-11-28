@@ -121,8 +121,9 @@ unchanged. The [vocabulary](docs/agents/writing-vocabulary.md) records technical
 does not prohibit other meanings when the context makes them clear.
 
 `scripts/check-writing.py` offers optional wording suggestions. It does not establish clarity,
-accuracy or STE conformance. The Writing workflow runs it on the changed prose and the PR
-description of every pull request, and reports its suggestions as warnings only.
+accuracy or STE conformance. The Writing workflow runs it on the changed prose and the description
+of a pull request, and reports its suggestions as warnings only. GitHub does not run the workflow
+while the pull request has merge conflicts.
 
 ## Module Scopes
 
