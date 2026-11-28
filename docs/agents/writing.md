@@ -17,7 +17,7 @@ for context. Correct related defects that affect the passage, but keep unrelated
 separate change.
 
 Keep formulas, identifiers, notation, commands, source quotations, official titles, generated
-output, and licence terms accurate. Do not rewrite them to satisfy a prose rule. These exclusions
+output, and license terms accurate. Do not rewrite them to satisfy a prose rule. These exclusions
 do not cover explanations that an author puts in quotation marks. Headings and table labels can be
 fragments, but they must use clear and consistent terms.
 
@@ -71,7 +71,7 @@ not require an edit. Contribution requirements remain in CONTRIBUTING.md.
   For example, write "find" rather than "figure out". (STE 9.3)
 - **W7.** Write English words instead of Latin abbreviations in prose. For example, write
   "for example" instead of "e.g.". Preserve official titles and source quotations. (STE GR-6)
-- **W8.** Use Oxford spelling in prose: British spelling with "-ize" endings, such as "behaviour",
+- **W8.** Prefer Oxford spelling in prose: British spelling with "-ize" endings, such as "behaviour",
   "optimization", and "analyse". American spelling is also correct. Keep one spelling within a
   file. Preserve official names, identifiers, and quotations with a different spelling. Lean
   declaration names follow the American spelling of Mathlib. (STE 1.14, 9.4)
@@ -84,16 +84,16 @@ not require an edit. Contribution requirements remain in CONTRIBUTING.md.
   when a simpler construction gives the same information. Preserve time and uncertainty:
   "the build may have failed" does not mean "the build failed". (STE 3.1 to 3.4, VCVio
   adaptation)
-- **V3.** Use the active voice. Name the person, tool, protocol participant, adversary, oracle, or
+- **V2.** Use the active voice. Name the person, tool, protocol participant, adversary, oracle, or
   mathematical object that does the action. Make clear who or what does each action.
   Do not invent an actor. (STE 3.6)
-- **V4.** Use the passive voice in descriptive text only when the actor is unknown. A participle
+- **V3.** Use the passive voice in descriptive text only when the actor is unknown. A participle
   can describe a state without forming a passive construction: "the query count is bounded".
   (STE 3.3, 3.6)
-- **V5.** Express an action with a verb rather than an abstract noun phrase. Write
+- **V4.** Express an action with a verb rather than an abstract noun phrase. Write
   "the reduction queries the oracle", not "the reduction performs a query to the oracle".
   (STE 3.7)
-- **V6.** Use "that" after "prove", "show", "assume", or "make sure" when it separates a claim
+- **V5.** Use "that" after "prove", "show", "assume", or "make sure" when it separates a claim
   from the preceding verb. Do not add it before an object: "prove the theorem". (STE GR-1)
 
 ### Sentences
@@ -193,7 +193,7 @@ requirements remain in CONTRIBUTING.md:
 - **C7.** Remove repetition that adds no useful context. Repeat a condition when the reader
   needs it at the point of use.
 - **C8.** Make the source of each mathematical or cryptographic claim traceable. Use the
-  [documentation conventions](../../CONTRIBUTING.md#documentation-and-docstrings) rather than
+  [documentation conventions](../../CONTRIBUTING.md#documentation-expectations) rather than
   inventing a second citation policy here.
 - **C9.** Give the scope of a security claim: the security notion, the model, the assumptions,
   the resource budgets, and the bound. Name the reduction, simulator, or extractor that the
@@ -230,7 +230,7 @@ Some are parts of longer sentences. They show when to revise a passage and when 
 | "Resolve failed and cancelled runs; a successful duplicate does not clear a cancelled run." | Resolve each failed or cancelled run. A successful duplicate run does not clear a cancelled run. | Replace the semicolon with a sentence boundary (U1). |
 | "Commented-out code is legacy — follow only uncommented code." | Follow only uncommented code. Commented-out code is legacy. | Remove the dash between clauses and put the instruction first (U2). |
 | "Terms of `Prop`s (e.g. proofs, theorem names) use `snake_case`." | Terms of a `Prop`, for example proofs and theorem names, use `snake_case`. | Write the English words (W7). |
-| "Hash queries are answered by the lazily sampled random oracle." | The lazily sampled random oracle answers hash queries. | The actor is known, so use the active voice (V3). |
+| "Hash queries are answered by the lazily sampled random oracle." | The lazily sampled random oracle answers hash queries. | The actor is known, so use the active voice (V2). |
 | "Every `OracleComp spec` computation is lossless under `[OracleSpec.AnswerMeasure spec]`." | Keep as written. | The sentence is short, active, and uses technical terms with their stated meanings. |
 | "The Pedersen commitment scheme is perfectly hiding." | Keep as written. | "Hiding" names a security property. It is not a progressive verb form. |
 

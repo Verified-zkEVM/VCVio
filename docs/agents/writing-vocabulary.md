@@ -40,12 +40,12 @@ meaning of a word in a different context:
 | kernel | A Markov kernel of Mathlib, or the Lean kernel that checks proofs | Write "Markov kernel" or "Lean kernel" when the distinction matters. |
 | key | A cryptographic key or the key of a map, such as a cache entry | Write "secret key", "public key", or "cache key" when both occur. |
 | lossless | A computation whose output distribution has total mass one | Under an answer measure, every `OracleComp` computation is lossless. Failure arises in transformers such as `OptionT`. |
+| masking | Hiding text while preserving its source positions, or a cryptographic masking operation such as ML-DSA's masking vector `y` | Name the text-processing or cryptographic context. For ML-DSA, retain the vector's specified distribution and role. |
 | module | A Lean module or an algebraic module, as in module lattices | Write "Lean module" or "module over `R`" when the distinction matters. |
 | proof | A Lean proof, a mathematical proof, or a proof-system object | Name each kind of proof before you compare different kinds. |
 | reduction | A named computation that turns one adversary into another | Name the reduction in a security theorem. Do not state only that one exists. |
 | sound, soundness | A specified soundness property of a protocol | Name the property and its assumptions. Ordinary prose can use "correct" for an argument. |
 | spec | An oracle specification, `OracleSpec` | Write "specification" or the standard name, such as FIPS 205, for a document. |
-| masking | Hiding text while preserving its source positions, or a cryptographic masking operation such as ML-DSA's masking vector `y` | Name the text-processing or cryptographic context. For ML-DSA, retain the vector's specified distribution and role. |
 | statement | A theorem's proposition or the public input of a relation | Use "theorem statement" or "protocol statement" when both meanings occur. |
 | support | The set of possible outputs of a computation, `support` | Do not use "support" for library coverage in the same passage. |
 | valid | Satisfaction of a specified predicate or well-formedness condition | Name the predicate. Do not replace "valid signature" with "accepted signature" unless they mean the same thing. |
@@ -97,7 +97,7 @@ sentence when a direct replacement does not work:
 | "prior to", "subsequent to" | before, after |
 | "in the event that" | if |
 | "comprised of" | has, contains |
-| "a number of", "various" | the number, or "some", if the quantity is not specified |
+| "a number of", "various" | the exact number, or "some" if the quantity is not known |
 | "e.g.", "i.e.", "etc." | for example, that is, the full list |
 | "cf.", "resp.", "w.r.t.", "wlog" | compare, explicit pairings, with respect to, without loss of generality |
 | "respectively" | explicit pairings when the reference would otherwise be unclear |
