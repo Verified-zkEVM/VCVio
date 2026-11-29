@@ -24,20 +24,27 @@ keyGen expected results, sigGen expected results, and sigVer prompt and expected
 merged each test case's prompt and expected-result fields into one record. The byte strings are
 unchanged upstream values, in upstream upper-case hexadecimal.
 
-The SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f fixtures likewise project selected records
-from the pinned sample suites. Each uses the first key-generation case, the shortest-message
+The SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f fixtures project selected records from the
+pinned sample suites. Each uses the first key-generation case, the shortest-message
 deterministic and hedged signing cases, and the first accepting and first full-length rejecting
 verification cases of the internal-interface group.
 
+Modification notice (2026-10-24): VCVio selected the ten SHAKE-192f and SHAKE-256f records from
+the same six upstream files. Each record merges the vector-set and test-group IDs, the test
+case's prompt and expected-result fields and, for signing, its group's `deterministic` flag. The
+byte strings are unchanged upstream values, in upstream upper-case hexadecimal.
+
 Modification notice (2026-11-28): VCVio selected the ten SHA2-128f and SHA2-192f records from the
-same six upstream files. Each record merges the test case's prompt and expected-result fields
-with its group's `deterministic` flag (signing) and `signatureInterface` value. The byte strings
-are unchanged upstream values, in upstream upper-case hexadecimal.
+same six upstream files. Each record merges the vector-set and test-group IDs and the test case's
+prompt and expected-result fields. Each signing record also carries its group's `deterministic`
+flag, and each signing and verification record its group's `signatureInterface` value. The byte
+strings are unchanged upstream values, in upstream upper-case hexadecimal.
 
 `scripts/check-slh-dsa-byte-vectors.py` checks every fixture in this directory against a local
 copy of the pinned corpus: the source digests, each record field against the upstream case it
-names, the selection rule, and that each fixture has a row in the table above and a call in the
-executable checks.
+names, the selection rule and each fixture's statement of it, and that each fixture has a row in
+the table above and an entry in the executable's `acvpFixtures` table. The executable fails
+unless that table lists each fixture in this directory exactly once.
 
 ## Upstream license notice
 
