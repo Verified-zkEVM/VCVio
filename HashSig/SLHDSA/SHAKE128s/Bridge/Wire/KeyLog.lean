@@ -10,9 +10,9 @@ public import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.Defs
 /-!
 # Fixed-context wire keys and signing logs
 
-Generated keys share their public seed and root. At those keys the fixed-context signer
-returns precisely the wire signature inside `some`, and the signing transcript retains every
-returned pair under context attachment. These identities relate returned-pair freshness and
+At a public key equal to the one its secret key carries, the fixed-context signer returns
+precisely the wire signature inside `some`, and the signing transcript retains every returned
+pair under context attachment. These identities relate returned-pair freshness and
 strict verification at their shared oracle interface.
 -/
 
@@ -51,15 +51,6 @@ theorem fresh_fixedContextLog_iff (ctx : SLHDSA.Security.PureContext)
     subst message
     subst answer
     exact fresh sourceMember
-
-/-- The challenger-generated public key is the public key carried by its secret key. -/
-theorem keygen_consistent (keys : SecretKeyCore FIPS205.core × PublicKeyCore FIPS205.core)
-    (member : keys ∈ support FIPS205.scheme.keygen) :
-    keys.2 = FIPS205.SecretKeyCore.publicKey keys.1 := by
-  change keys ∈ support ((fun pair => (pair.2, pair.1)) <$> FIPS205.internal.keygen) at member
-  rw [support_map] at member
-  obtain ⟨pair, member, rfl⟩ := member
-  exact internal_keygen_consistent pair member
 
 /-- At consistent keys, external signing returns exactly the byte-wire signing reply in `some`. -/
 theorem fixedContext_sign_eq_wire_sign (ctx : SLHDSA.Security.PureContext)

@@ -56,7 +56,7 @@ private theorem pureShakeView_fips205_generated_coherence :
           externalView, FIPS205.scheme, hf, hd, Except.toOption]
   · intro keys member request
     have consistent : keys.1 = FIPS205.SecretKeyCore.publicKey keys.2 :=
-      Bridge.internal_keygen_consistent keys member
+      FIPS205.internal_keygen_consistent keys member
     cases hf : External.encodePureMessage request.context request.message <;>
       simp [pureShakeView, SLHDSA.SigningView.fromInternalPure,
         SignatureAlg.SigningView.rejectingEncoding,
