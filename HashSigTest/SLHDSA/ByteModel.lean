@@ -29,11 +29,12 @@ with FIPS 205's SHAKE internal algorithms. This file checks both at concrete par
   consistency evaluates at the 256s widths `n = 32`, `m = 47`.
 * **Approved SHAKE and SHA-2 implementations against NIST vectors.** The registered executable
   runs five internal-interface ACVP records per set at SHAKE-128f, SHAKE-192f, SHAKE-256f,
-  SHA2-128f and SHA2-192f. Each fixture checks both generated keys, exact deterministic and
-  hedged signature bytes, and successful and unsuccessful verification of full-length signatures.
-  A perturbed `SK.seed` is a negative control for key generation. The record IDs and source
-  digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the concrete side of the
-  single-oracle conformance theorem.
+  SHA2-128f and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2
+  sets run the FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys,
+  exact deterministic and hedged signature bytes, and successful and unsuccessful verification
+  of full-length signatures. A perturbed `SK.seed` is a negative control for key generation. The
+  record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
+  concrete side of the single-oracle conformance theorem.
 * **The oracle does not separate roles.** A tweakable-hash string and a `PRF_msg` string can be the
   same bytes, so the two queries are one oracle point (`encode_thash_eq_encode_prfMsg`): the model
   is a single function, as FIPS 205's SHAKE instantiation is, unlike the three-oracle model of

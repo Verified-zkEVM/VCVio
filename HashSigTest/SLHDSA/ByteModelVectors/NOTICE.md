@@ -3,7 +3,7 @@
 The five fixtures contain 25 SLH-DSA test records from NIST ACVP-Server release v1.1.0.43.
 Each file records the SHA-256 digests of its upstream inputs and the vector-set, test-group
 and test-case IDs. The table gives the test-case IDs. Signing and verification use the
-internal interface. [Pinned NIST source](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d) · [Executable checks](../ByteModel.lean)
+internal interface. [Pinned NIST source](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d) · [Executable checks](../ByteModel.lean) · [Provenance check](../../../scripts/check-slh-dsa-byte-vectors.py)
 
 | Parameter set and fixture | Key generation | Deterministic signing | Hedged signing | Accepting verification | Rejecting verification |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -24,6 +24,29 @@ keyGen expected results, sigGen expected results, and sigVer prompt and expected
 merged each test case's prompt and expected-result fields into one record. The byte strings are
 unchanged upstream values, in upstream upper-case hexadecimal.
 
-The SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f fixtures likewise project selected records from the pinned
-sample suites. Each uses the first key-generation case, shortest-message deterministic and
-hedged signing cases, and an accepting and a full-length rejecting verification case.
+The SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f fixtures likewise project selected records
+from the pinned sample suites. Each uses the first key-generation case, the shortest-message
+deterministic and hedged signing cases, and the first accepting and first full-length rejecting
+verification cases of the internal-interface group.
+
+Modification notice (2026-11-28): VCVio selected the ten SHA2-128f and SHA2-192f records from the
+same six upstream files. Each record merges the test case's prompt and expected-result fields
+with its group's `deterministic` flag (signing) and `signatureInterface` value. The byte strings
+are unchanged upstream values, in upstream upper-case hexadecimal.
+
+`scripts/check-slh-dsa-byte-vectors.py` checks every fixture in this directory against a local
+copy of the pinned corpus: the source digests, each record field against the upstream case it
+names, the selection rule, and that each fixture has a row in the table above and a call in the
+executable checks.
+
+## Upstream license notice
+
+The ACVP-Server README at the pinned revision (SHA-256
+`d5a569884ee83bd1c4737042d0a2cc7d68c6950690f75a73ef14f505a9aa3555`) states the following
+license, reproduced unchanged:
+
+> NIST-developed software is provided by NIST as a public service. You may use, copy, and distribute copies of the software in any medium, provided that you keep intact this entire notice. You may improve, modify, and create derivative works of the software or any portion of the software, and you may copy and distribute such modifications or works. Modified works should carry a notice stating that you changed the software and should note the date and nature of any such change. Please explicitly acknowledge the National Institute of Standards and Technology as the source of the software.
+
+> NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF ANY KIND, EXPRESS, IMPLIED, IN FACT, OR ARISING BY OPERATION OF LAW, INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTY OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND DATA ACCURACY. NIST NEITHER REPRESENTS NOR WARRANTS THAT THE OPERATION OF THE SOFTWARE WILL BE UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. NIST DOES NOT WARRANT OR MAKE ANY REPRESENTATIONS REGARDING THE USE OF THE SOFTWARE OR THE RESULTS THEREOF, INCLUDING BUT NOT LIMITED TO THE CORRECTNESS, ACCURACY, RELIABILITY, OR USEFULNESS OF THE SOFTWARE.
+
+> You are solely responsible for determining the appropriateness of using and distributing the software and you assume all risks associated with its use, including but not limited to the risks and costs of program errors, compliance with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of operation. This software is not intended to be used in any situation where a failure could cause risk of injury or damage to property. The software developed by NIST employees is not subject to copyright protection within the United States.
