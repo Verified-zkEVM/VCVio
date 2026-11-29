@@ -901,6 +901,7 @@ public import VCVio.Schemes.Proximity.Game
 public import VCVio.Schemes.Proximity.Reductions
 public import VCVio.Schemes.Proximity.Security
 public import VCVio.Schemes.Proximity.Tables
+public import VCVio.Schemes.Proximity.Unforgeability
 public import VCVio.Schemes.Proximity.Weighted
 public import VCVio.Schemes.Schnorr.AGM.Adversary
 public import VCVio.Schemes.Schnorr.AGM.Bridge

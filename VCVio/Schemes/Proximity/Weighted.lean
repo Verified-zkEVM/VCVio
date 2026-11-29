@@ -33,7 +33,8 @@ abbrev Transcript (I M : Type) := List (I ⊕ M)
 @[expose] def value {F I R : Type} [AddMonoid R] [SMul F R]
     (table : I → R) (ts : List (I × F)) : R := (ts.map fun t => t.2 • table t.1).sum
 
-/-- A private oracle supplies bases shared by direct hashing and weighted signing. -/
+/-- A private oracle supplies bases shared by direct hashing and weighted signing, and the
+transcript records the label of each public reply. -/
 @[expose] def oracle {F I M R G : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (hash sign : R → G) :
     QueryImpl (interfaceSpec I M G)
@@ -86,21 +87,6 @@ theorem oracle_table {F I M R G α : Type} [AddMonoid R] [SMul F R]
   rcases q with ((n | i) | m) <;>
     simp [StateT.run, oracle, weightedFixedOracle, table_random, table_lookup,
       simulateQ_unifFwd_weightedQuery, value]
-
-/-- One fixed table supplies the execution, chronological representations, and final target. -/
-theorem extractionProgram_table {F I M R G V α : Type} [AddMonoid R] [SMul F R]
-    (terms : M → List (I × F)) (table : I → R) (target : α → M)
-    (hash sign : R → G) (hashRep signRep : R → V) (initial : List V)
-    (oa : OracleComp (interfaceSpec I M G) α) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn table))
-      (weightedExtractionProgram terms target hash sign hashRep signRep initial oa) =
-      (fun z => (z.1, initial ++ z.2.map
-        (Sum.elim (hashRep ∘ table) (fun m => signRep (value table (terms m)))),
-        value table (terms (target z.1)))) <$>
-        weightedFixedRun (hash ∘ table) (fun m => sign (value table (terms m))) oa := by
-  rw [weightedExtractionProgram_table, weightedTableOracle_run_eq]
-  simp only [Functor.map_map]
-  rfl
 
 /-- Chronological execution with the final weighted verification target retained. -/
 @[expose] def targetProgram {F I M R G α : Type} [AddMonoid R] [SMul F R]
