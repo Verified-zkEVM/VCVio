@@ -12,10 +12,16 @@ public import Mathlib.Algebra.Field.ZMod
 
 /-! # Concrete OOPS checks over the field of order 101
 
-Multiplication supplies the pairing and both generators are one. The tests check an honest
-polynomial signature, target-topic counting, the nonzero polynomial gap, and an explicit
-execution of the good reduction. Uniform field sampling uses `Fin 101` without a load-time
-enumeration of the field.
+Multiplication supplies the pairing and both generators are one. The tests check:
+- an honest polynomial signature and its verification, under a table that distinguishes bases and
+  topics;
+- that forgetting the explanations forwards hash, coin and signing requests to the right oracles;
+- target-topic counting, and the degree rule on actual runs;
+- that a degree-zero forgery wins the plain experiment and loses the OOPS one;
+- the nonzero polynomial gap and the exact outputs of both reductions;
+- the bounds, for an adversary that obeys the degree rule and for one that does not.
+
+Uniform field sampling uses `Fin 101` without a load-time enumeration of the field.
 -/
 
 public section
@@ -32,6 +38,17 @@ local instance sampleField : SampleableType (ZMod 101) :=
   inferInstanceAs (SampleableType (Fin 101))
 
 private abbrev Groups := SourceGroup (ZMod 101) (ZMod 101)
+
+/-- Both paths to the additive monoid of a source sort are the same instance. -/
+example {G₁ G₂ : Type} [AddCommMonoid G₁] [AddCommMonoid G₂] (s : Bool) :
+    (AddCommMonoid.toAddMonoid : AddMonoid (SourceGroup G₁ G₂ s)) =
+      instAddMonoidSourceGroup s := rfl
+
+/-- Both paths to the scalar action of a source sort are the same instance. -/
+example {F G₁ G₂ : Type} [Semiring F] [AddCommMonoid G₁] [AddCommMonoid G₂] [Module F G₁]
+    [Module F G₂] (s : Bool) :
+    (Module.toDistribMulAction.toSMul : SMul F (SourceGroup G₁ G₂ s)) =
+      instSMulSourceGroup s := rfl
 
 /-- A degree-zero algebraic adversary that returns the first generator without queries. -/
 @[expose] def generatorForgery :
@@ -109,6 +126,76 @@ private theorem signOnce_checked_table (m x : ZMod 101)
     QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash, simulateQ_unifFwd_weightedQuery,
     OOPS.terms, mul_comm]
 
+/-- The algebraic program that hashes base `(true, 0)` and returns the reply as its signature on
+`(5, true)`. -/
+@[expose] def hashOnceMain (input : Message Unit (SourceGroup (ZMod 101) (ZMod 101))) :
+    OracleComp (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
+      (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply)
+      (Explained (ZMod 101) (ZMod 101 × Bool) (SourceGroup (ZMod 101) (ZMod 101))) := do
+  let q := Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
+    input.groups
+    (Sum.inl (Sum.inr (true, 0)) : OOPS.AGM.Query (ZMod 101) Bool 0) (fun _ => [])
+  let reply ← (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
+    (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply).query q
+  return Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
+    (extend input.groups reply.groups) (5, true)
+    (fun s => match s with
+      | false => [fun i => if i.val = (input.groups false).length then 1 else 0]
+      | true => [])
+
+/-- Hash one base and output the reply as a signature. -/
+@[expose] def hashOnce :
+    OOPS.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101)
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 0 where
+  main := hashOnceMain
+  algebraic input := by
+    apply (isAlgebraic_query _ _ _).mpr
+    exact ⟨Explained.valid_ofVectors _ _ _, fun _ => Explained.valid_ofVectors _ _ _⟩
+
+/-- Forgetting the explanations sends the hash request to base `(true, 0)` of the scheme's random
+oracle and returns its reply as the signature. A request routed to another base or interface, or
+a reply not delivered as the received point, changes the right side. -/
+theorem hashOnce_forget (pk : ZMod 101) :
+    hashOnce.toUnforgeableAdversary.main pk = (do
+      let h ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inr (true, 0)))
+      return ((5, true), h)) := by
+  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, hashOnce, hashOnceMain, sourceOracle,
+    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    evaluate, extend, bind_pure_comp]
+
+/-- The algebraic program that draws a coin and chooses its topic from it, outputting no group
+element. -/
+@[expose] def coinTopicMain (input : Message Unit (SourceGroup (ZMod 101) (ZMod 101))) :
+    OracleComp (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
+      (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply)
+      (Explained (ZMod 101) (ZMod 101 × Bool) (SourceGroup (ZMod 101) (ZMod 101))) := do
+  let q := Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
+    input.groups
+    (Sum.inl (Sum.inl 1) : OOPS.AGM.Query (ZMod 101) Bool 0) (fun _ => [])
+  let reply ← (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
+    (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply).query q
+  return Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
+    (extend input.groups reply.groups) (0, decide ((show Fin 2 from reply.data) = 1)) (fun _ => [])
+
+/-- Draw a coin and choose the topic from it. -/
+@[expose] def coinTopic :
+    OOPS.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101)
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 0 where
+  main := coinTopicMain
+  algebraic input := by
+    apply (isAlgebraic_query _ _ _).mpr
+    exact ⟨Explained.valid_ofVectors _ _ _, fun _ => Explained.valid_ofVectors _ _ _⟩
+
+/-- Forgetting the explanations sends the coin request to the uniform interface and reads the
+topic from its answer; with no group output the signature is zero. -/
+theorem coinTopic_forget (pk : ZMod 101) :
+    coinTopic.toUnforgeableAdversary.main pk = (do
+      let r ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inl 1))
+      return ((0, decide ((show Fin 2 from r) = 1)), 0)) := by
+  simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, coinTopic, coinTopicMain, sourceOracle,
+    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    evaluate, extend, bind_pure_comp]
+
 /-- Signing and replaying the same message is admissible even though its degree-zero target
 has one signed message: the output loses freshness. -/
 theorem signOnce_replay_admissible : (signOnce 0).Admissible := by
@@ -164,8 +251,8 @@ theorem honest_signature :
     pure_bind, simulateQ_pure]
   congr 1
 
-/-- The honestly computed signature satisfies the actual verification program, and the
-signature for a constant table does not. -/
+/-- The honestly computed signature satisfies the actual verification program, and `51`, the
+signature on the same message under the constant table of sevens (`5 · 7 · 13`), does not. -/
 theorem honest_verification :
     simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn
         (fun p : Bool × Fin 3 => (10 * (p.2 : ZMod 101) + if p.1 then 1 else 2))))
@@ -230,8 +317,7 @@ theorem generatorForgery_bad (X Y : (ZMod 101)) :
     OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
     QueryImpl.simulateQ_add_liftM_right]
 
-/-- The concrete admissible adversary instantiates the main EUF-CMA bound over `ZMod 101`
-with the existing random-oracle game and both named reductions. -/
+/-- The admissible generator fixture instantiates the plain EUF-CMA bound over `ZMod 101`. -/
 theorem generatorForgery_unforgeable_bound :
     SignatureAlg.unforgeableAdvantage
         (ProbCompRuntime.rom ((Bool × Fin 1) →ₒ ZMod 101))
@@ -239,9 +325,42 @@ theorem generatorForgery_unforgeable_bound :
       Pr{let b ← DLog11.experiment 1 1 (OOPS.goodReduction generatorForgery)}[b = true] +
       Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction generatorForgery)}[b = true] +
       (1 / 101 : ℝ≥0∞) := by
-  have h := OOPS.unforgeableAdvantage_le_of_algebraic generatorForgery
+  have h := OOPS.unforgeableAdvantage_le_of_admissible generatorForgery
     generatorForgery_admissible
     (fun a => ⟨a, by simp⟩) (by simp)
   simpa using h
+
+/-- At degree zero, `signOnce 1` turns its one signature into a forgery on a fresh message of the
+same topic: it wins the plain EUF-CMA experiment on every key and table. -/
+theorem signOnce_wins_plain (H : Bool × Fin 1 → ZMod 101) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+        (SignatureAlg.unforgeableExperiment (signOnce 1).toUnforgeableAdversary) =
+      (fun _ => true) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
+  simp [SignatureAlg.unforgeableExperiment, signOnce_raw, SignatureAlg.runWithSigningOracle,
+    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash,
+    simulateQ_unifFwd_weightedQuery, OOPS.terms, simulateQ_unifFwdAnswerImpl_liftM,
+    QueryLog.wasQueried, mul_comm]
+
+/-- The same forgery breaks the degree rule (one message already signed on its topic at degree
+zero), so it never wins the OOPS experiment. Dropping the rule from the winning event would make
+this equal `signOnce_wins_plain`. -/
+theorem signOnce_loses_oops (H : Bool × Fin 1 → ZMod 101) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+        (OOPS.unforgeableExperiment (signOnce 1).toUnforgeableAdversary) =
+      (fun _ => false) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
+  simp [OOPS.unforgeableExperiment, signOnce_raw, SignatureAlg.runWithSigningOracle,
+    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash,
+    simulateQ_unifFwd_weightedQuery, OOPS.terms, simulateQ_unifFwdAnswerImpl_liftM,
+    OOPS.admissible]
+
+/-- The OOPS bound holds for `signOnce 1`, which `OOPS.AlgebraicAdversary.Admissible` excludes. -/
+theorem signOnce_oops_bound :
+    OOPS.unforgeableAdvantage (ProbCompRuntime.rom ((Bool × Fin 1) →ₒ ZMod 101))
+        (signOnce 1).toUnforgeableAdversary ≤
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.goodReduction (signOnce 1))}[b = true] +
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction (signOnce 1))}[b = true] +
+      (1 / 101 : ℝ≥0∞) := by
+  simpa using OOPS.unforgeableAdvantage_le_of_algebraic (signOnce 1)
+    (fun a => ⟨a, by simp⟩) (by simp)
 
 end OOPSAGMTest

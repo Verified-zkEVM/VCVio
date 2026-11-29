@@ -24,22 +24,32 @@ abbrev SourceGroup (G₁ G₂ : Type) : Bool → Type
   | true => G₂
 
 /-- Each source sort inherits the corresponding additive operations. -/
-instance {G₁ G₂ : Type} [AddMonoid G₁] [AddMonoid G₂] (s : Bool) :
+instance instAddMonoidSourceGroup {G₁ G₂ : Type} [AddMonoid G₁] [AddMonoid G₂] (s : Bool) :
     AddMonoid (SourceGroup G₁ G₂ s) := by cases s <;> dsimp [SourceGroup] <;> infer_instance
 
 /-- Scalar multiplication is inherited separately at each source sort. -/
-instance {F G₁ G₂ : Type} [SMul F G₁] [SMul F G₂] (s : Bool) :
+instance instSMulSourceGroup {F G₁ G₂ : Type} [SMul F G₁] [SMul F G₂] (s : Bool) :
     SMul F (SourceGroup G₁ G₂ s) := by cases s <;> dsimp [SourceGroup] <;> infer_instance
 
-/-- Commutative addition is inherited separately at each source sort. -/
-instance {G₁ G₂ : Type} [AddCommMonoid G₁] [AddCommMonoid G₂] (s : Bool) :
-    AddCommMonoid (SourceGroup G₁ G₂ s) := by
-  cases s <;> dsimp [SourceGroup] <;> infer_instance
+/-- Commutative addition is inherited separately at each source sort. Its additive monoid is
+`instAddMonoidSourceGroup`, so the two instance paths agree. -/
+instance instAddCommMonoidSourceGroup {G₁ G₂ : Type} [AddCommMonoid G₁] [AddCommMonoid G₂]
+    (s : Bool) : AddCommMonoid (SourceGroup G₁ G₂ s) where
+  toAddMonoid := instAddMonoidSourceGroup s
+  add_comm := by cases s <;> exact add_comm
 
-/-- Linear interpretations use the module structure of the corresponding source group. -/
-instance {F G₁ G₂ : Type} [Semiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
-    [Module F G₁] [Module F G₂] (s : Bool) : Module F (SourceGroup G₁ G₂ s) := by
-  cases s <;> dsimp [SourceGroup] <;> infer_instance
+/-- Linear interpretations use the module structure of the corresponding source group. Its
+scalar action is `instSMulSourceGroup`, so the two instance paths agree. -/
+instance instModuleSourceGroup {F G₁ G₂ : Type} [Semiring F] [AddCommMonoid G₁]
+    [AddCommMonoid G₂] [Module F G₁] [Module F G₂] (s : Bool) :
+    Module F (SourceGroup G₁ G₂ s) where
+  toSMul := instSMulSourceGroup s
+  one_smul := by cases s <;> exact one_smul F
+  mul_smul := by cases s <;> exact mul_smul
+  smul_zero := by cases s <;> exact smul_zero
+  smul_add := by cases s <;> exact smul_add
+  add_smul := by cases s <;> exact add_smul
+  zero_smul := by cases s <;> exact zero_smul F
 
 /-- A pair of chronological input lists, one for each source group. -/
 @[expose] def sourceInputs {G₁ G₂ : Type} (xs : List G₁) (ys : List G₂) :
