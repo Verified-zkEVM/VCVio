@@ -52,16 +52,6 @@ theorem fresh_fixedContextLog_iff (ctx : SLHDSA.Security.PureContext)
     subst answer
     exact fresh sourceMember
 
-/-- Every possible internal key-generation output stores its public seed and root in both keys. -/
-theorem internal_keygen_consistent (keys : PublicKeyCore FIPS205.core × SecretKeyCore FIPS205.core)
-    (member : keys ∈ support FIPS205.internal.keygen) :
-    keys.1 = FIPS205.SecretKeyCore.publicKey keys.2 := by
-  simp only [FIPS205.internal, SLHDSA.Security.shakeRomScheme, SignatureAlg.map_keygen,
-    SLHDSA.Security.romScheme, SLHDSA.Security.romKeygenAt, simulateQ_bind, simulateQ_pure,
-    mem_support_bind_iff, mem_support_pure_iff] at member
-  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := member
-  rfl
-
 /-- The challenger-generated public key is the public key carried by its secret key. -/
 theorem keygen_consistent (keys : SecretKeyCore FIPS205.core × PublicKeyCore FIPS205.core)
     (member : keys ∈ support FIPS205.scheme.keygen) :

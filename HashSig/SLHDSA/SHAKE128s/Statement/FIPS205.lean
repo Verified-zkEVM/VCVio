@@ -29,6 +29,9 @@ pure-mode external interface of FIPS 205 Algorithms 22 and 24:
 
 The random oracle answers `m = 30` bytes (`SLHDSA.Security.shakeSpec`); FIPS 205 reads the first
 `n = 16` of them for `F`, `H`, `T_ℓ`, `PRF` and `PRF_msg`, and all of them for `H_msg`.
+
+Every internal key-generation output stores the same public seed and root in its public and
+secret keys (`SLHDSA.SHAKE128s.Bridge.internal_keygen_consistent`).
 -/
 
 public section
@@ -101,3 +104,17 @@ decode. -/
   verify := signingView.verify
 
 end SLHDSA.SHAKE128s.FIPS205
+
+namespace SLHDSA.SHAKE128s.Bridge
+
+/-- Every possible internal key-generation output stores its public seed and root in both keys. -/
+theorem internal_keygen_consistent (keys : PublicKeyCore FIPS205.core × SecretKeyCore FIPS205.core)
+    (member : keys ∈ support FIPS205.internal.keygen) :
+    keys.1 = FIPS205.SecretKeyCore.publicKey keys.2 := by
+  simp only [FIPS205.internal, SLHDSA.Security.shakeRomScheme, SignatureAlg.map_keygen,
+    SLHDSA.Security.romScheme, SLHDSA.Security.romKeygenAt, simulateQ_bind, simulateQ_pure,
+    mem_support_bind_iff, mem_support_pure_iff] at member
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := member
+  rfl
+
+end SLHDSA.SHAKE128s.Bridge

@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Pure
 public import HashSig.SLHDSA.SHAKE128s.Statement.FIPS205
-import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.KeyLog
 
 /-!
 # Canonical pure SHAKE signing views of the complete FIPS experiment
