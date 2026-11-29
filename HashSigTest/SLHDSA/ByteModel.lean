@@ -267,9 +267,10 @@ def checkSigVer (set : FipsParameterSet) (record : Lean.Json) : IO Unit := do
     (GeneralScheme.verifyInternal set.validatedParams (approvedPrimitives set)
       (← hexField record "message") sig pk == (← field Bool record "testPassed"))
 
-/-- Run the five pinned ACVP records for one approved parameter set. -/
+/-- Run the pinned ACVP records of one fixture at an approved parameter set, returning how many
+records it checked. -/
 def checkAcvp (set : FipsParameterSet) (filename : String)
-    (keyIds signIds verifyIds : Array Nat) : IO Unit := do
+    (keyIds signIds verifyIds : Array Nat) : IO Nat := do
   let source ← IO.FS.readFile s!"HashSigTest/SLHDSA/ByteModelVectors/{filename}"
   let root ← match Lean.Json.parse source with
     | .ok root => pure root
@@ -288,6 +289,9 @@ def checkAcvp (set : FipsParameterSet) (filename : String)
   keyGen.forM (checkKeyGen set)
   sigGen.forM (checkSigGen set)
   sigVer.forM (checkSigVer set)
+  let count := keyGen.size + sigGen.size + sigVer.size
+  IO.println s!"{set.name}: {count} ACVP records PASS"
+  pure count
 
 /-! ## The oracle does not separate roles -/
 
@@ -331,15 +335,16 @@ example (set : FipsParameterSet) (t : (hashSpec (shakeCore set.validatedParams))
 def main : IO Unit := do
   checkRoles
   checkMultiBlockPrefixes
-  checkAcvp .SLHDSA_SHAKE_128f "vectors.json" #[31] #[137, 448] #[223, 219]
-  checkAcvp .SLHDSA_SHAKE_192f "vectors-192f.json" #[71] #[148, 461] #[232, 225]
-  checkAcvp .SLHDSA_SHAKE_256f "vectors-256f.json" #[111] #[154, 462] #[239, 241]
-  checkAcvp .SLHDSA_SHA2_128f "vectors-sha2-128f.json" #[21] #[115, 433] #[174, 169]
-  checkAcvp .SLHDSA_SHA2_192f "vectors-sha2-192f.json" #[61] #[122, 437] #[183, 184]
-  IO.println "SLH-DSA byte-model tests: PASS \
+  let counts ← [
+    checkAcvp .SLHDSA_SHAKE_128f "vectors.json" #[31] #[137, 448] #[223, 219],
+    checkAcvp .SLHDSA_SHAKE_192f "vectors-192f.json" #[71] #[148, 461] #[232, 225],
+    checkAcvp .SLHDSA_SHAKE_256f "vectors-256f.json" #[111] #[154, 462] #[239, 241],
+    checkAcvp .SLHDSA_SHA2_128f "vectors-sha2-128f.json" #[21] #[115, 433] #[174, 169],
+    checkAcvp .SLHDSA_SHA2_192f "vectors-sha2-192f.json" #[61] #[122, 437] #[183, 184]].mapM id
+  IO.println s!"SLH-DSA byte-model tests: PASS \
     (SHAKE256 at the F, H_msg and PRF_msg layouts, PRF, prefix consistency, \
-    ACVP SHAKE-128f/192f/256f and SHA2-128f/192f key generation, deterministic and hedged signing, \
-    valid and invalid verification)"
+    {counts.sum} ACVP records at SHAKE-128f/192f/256f and SHA2-128f/192f: key generation, \
+    deterministic and hedged signing, valid and invalid verification)"
 
 end SLHDSA.ByteModelTest
 
