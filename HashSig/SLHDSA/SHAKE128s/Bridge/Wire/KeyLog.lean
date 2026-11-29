@@ -10,10 +10,11 @@ public import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.Defs
 /-!
 # Fixed-context wire keys and signing logs
 
-At a public key equal to the one its secret key carries, the fixed-context signer returns
-precisely the wire signature inside `some`, and the signing transcript retains every returned
-pair under context attachment. These identities relate returned-pair freshness and
-strict verification at their shared oracle interface.
+Attaching one valid context to every entry of a wire signing log, with each reply marked as
+successful, preserves concatenation and returned-pair freshness. A valid fixed context never makes
+the FIPS signer return `none`. When the public key is the one its secret key carries, the FIPS
+signer returns exactly the wire signer's signature at the encoded public key, inside `some`. At an
+encoded key both strict verifiers run the same program.
 -/
 
 public section
