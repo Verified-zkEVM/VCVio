@@ -13,7 +13,7 @@ import VCVio.EvalDist.IndepProduct
 # Semantics of the block step
 
 `Rewinding.blockChildren` commutes with monad morphisms (`Rewinding.map_blockChildren`), through the
-same fact for `Fin.mOfFn` and `Fintype.mPi` (`MonadHom.mmap_mOfFn`, `MonadHom.mmap_mPi`). In an
+same fact for `Fin.mOfFn` and `FinEnum.mPi` (`MonadHom.mmap_mOfFn`, `FinEnum.mmap_mPi`). In an
 oracle computation, a successful block step ran its child at the centre successfully and returned,
 at every coordinate, an output of that coordinate's collector with `k j - 1` entries
 (`Rewinding.mem_support_blockChildren`); the counter form is
@@ -29,7 +29,7 @@ namespace Rewinding
 
 /-- The block step commutes with monad morphisms. -/
 theorem map_blockChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
-    [Monad n] [LawfulMonad n] (φ : m →ᵐ n) {ι : Type} [Fintype ι] {C W : Type}
+    [Monad n] [LawfulMonad n] (φ : m →ᵐ n) {ι : Type} [FinEnum ι] {C W : Type}
     (sample : (j : ℕ) → m (Fin (j + 1))) (child : C → m (Option W)) (k : ι → ℕ) (c₀ : C)
     (pools : ι → List C) :
     φ (blockChildren sample child k c₀ pools) =
@@ -40,14 +40,14 @@ theorem map_blockChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
   cases w with
   | none => exact φ.mmap_pure _
   | some w₀ =>
-      simp only [φ.mmap_bind, φ.mmap_pure, MonadHom.mmap_mPi]
+      simp only [φ.mmap_bind, φ.mmap_pure, FinEnum.mmap_mPi]
       congr 2
       funext j
       exact map_collectChildren φ sample child _ _ _ rfl
 
 /-- A successful block step in an oracle computation: the centre's child succeeded, and every
 coordinate's results are an output of its collector with `k j - 1` entries. -/
-theorem mem_support_blockChildren {ιs : Type} {spec : OracleSpec ιs} {ι : Type} [Fintype ι]
+theorem mem_support_blockChildren {ιs : Type} {spec : OracleSpec ιs} {ι : Type} [FinEnum ι]
     {C W : Type} (sample : (j : ℕ) → OracleComp spec (Fin (j + 1)))
     (child : C → OracleComp spec (Option W)) (k : ι → ℕ) (c₀ : C) (pools : ι → List C)
     (w₀ : W) (ws : ι → List W)
@@ -66,11 +66,11 @@ theorem mem_support_blockChildren {ιs : Type} {spec : OracleSpec ιs} {ι : Typ
       · rename_i hlen
         simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hv, fun j => ⟨mem_support_mPi _ _ hu j, hlen j⟩⟩
+        exact ⟨hv, fun j => ⟨FinEnum.mem_support_mPi _ _ hu j, hlen j⟩⟩
       · simp at h
 
 /-- A successful block step returns exactly `k j - 1` results at every coordinate. -/
-theorem length_of_mem_support_blockChildren_run {ι : Type} [Fintype ι] {C W : Type}
+theorem length_of_mem_support_blockChildren_run {ι : Type} [FinEnum ι] {C W : Type}
     (sample : (j : ℕ) → ProbComp (Fin (j + 1))) (child : C → StateT ℕ ProbComp (Option W))
     (k : ι → ℕ) (c₀ : C) (pools : ι → List C) (count : ℕ)
     (z : Option (W × (ι → List W)) × ℕ)

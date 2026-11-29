@@ -55,22 +55,29 @@ namespace OracleComp
 
 /-- The children of a successful block step in order: the centre's result, then the collected
 results of every coordinate. -/
-@[expose] noncomputable def blockChildList {ι : Type} [Fintype ι] {W : Type}
+@[expose] def blockChildList {ι : Type} [FinEnum ι] {W : Type}
     (z : W × (ι → List W)) : List W :=
-  z.1 :: (Finset.univ : Finset ι).toList.flatMap z.2
+  z.1 :: (FinEnum.toList ι).flatMap z.2
+
+/-- The coordinates in the order of a `FinEnum` instance list the coordinates of `Finset.univ`. -/
+private theorem perm_toList_univ (ι : Type) [Fintype ι] [FinEnum ι] :
+    (FinEnum.toList ι).Perm (Finset.univ : Finset ι).toList :=
+  (List.perm_ext_iff_of_nodup FinEnum.nodup_toList (Finset.nodup_toList _)).mpr fun x => by
+    simp [FinEnum.mem_toList]
 
 /-- The child list of a successful block step has the arity of the round. -/
-theorem length_blockChildList {ι : Type} [Fintype ι] {W : Type} (k : ι → ℕ)
+theorem length_blockChildList {ι : Type} [Fintype ι] [FinEnum ι] {W : Type} (k : ι → ℕ)
     (w : W × (ι → List W)) (h : ∀ j, (w.2 j).length = k j - 1) :
     (blockChildList w).length = blockArity k := by
-  rw [blockChildList, List.length_cons, List.length_flatMap, blockArity, Finset.sum_map_toList]
+  rw [blockChildList, List.length_cons, List.length_flatMap, blockArity,
+    ((perm_toList_univ ι).map _).sum_eq, Finset.sum_map_toList]
   simp only [h]
 
 /-- **The root of a successful block step is a block star.** If the centre's result has key `c₀`,
 and every coordinate `j` returned `k j - 1` results with distinct keys from the neighbour pool of
 `c₀` at `j`, the keys of the child list are pairwise distinct and form a block star. -/
-theorem blockChildList_keys {ι : Type} [Fintype ι] [DecidableEq ι] {S : ι → Type}
-    [∀ i, Fintype (S i)] [∀ i, DecidableEq (S i)] {T : Type} (k : ι → ℕ)
+theorem blockChildList_keys {ι : Type} [Fintype ι] [DecidableEq ι] [FinEnum ι] {S : ι → Type}
+    [∀ i, DecidableEq (S i)] [∀ i, FinEnum (S i)] {T : Type} (k : ι → ℕ)
     (c₀ : (i : ι) → S i) (w₀ : ((i : ι) → S i) × T) (ws : ι → List (((i : ι) → S i) × T))
     (h0 : w₀.1 = c₀)
     (hws : ∀ j, ((ws j).map Prod.fst).Nodup ∧ ∀ w ∈ ws j, w.1 ∈ neighbourPool c₀ j)
@@ -82,7 +89,7 @@ theorem blockChildList_keys {ι : Type} [Fintype ι] [DecidableEq ι] {S : ι �
     obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hy
     exact (hws j).2 w hw
   have hmap : (blockChildList (w₀, ws)).map Prod.fst =
-      c₀ :: (Finset.univ : Finset ι).toList.flatMap fun j => (ws j).map Prod.fst := by
+      c₀ :: (FinEnum.toList ι).flatMap fun j => (ws j).map Prod.fst := by
     simp [blockChildList, List.map_flatMap, h0]
   rw [hmap]
   set N : ι → Finset ((i : ι) → S i) := fun j => ((ws j).map Prod.fst).toFinset
@@ -91,35 +98,36 @@ theorem blockChildList_keys {ι : Type} [Fintype ι] [DecidableEq ι] {S : ι �
   have hcard : ∀ j, (N j).card = k j - 1 := fun j => by
     rw [List.toFinset_card_of_nodup (hws j).1, List.length_map, hlen j]
   refine ⟨List.nodup_cons.mpr ⟨?_, ?_⟩, ?_⟩
-  · simp only [List.mem_flatMap, Finset.mem_toList, Finset.mem_univ, true_and, not_exists]
+  · simp only [List.mem_flatMap, FinEnum.mem_toList, true_and, not_exists]
     intro j hj
     exact centre_notMem_neighbourPool c₀ j (hmem j c₀ hj)
   · refine List.nodup_flatMap.mpr ⟨fun j _ => (hws j).1, ?_⟩
-    refine (Finset.nodup_toList _).pairwise_of_forall_ne fun j _ j' _ hne => ?_
+    refine FinEnum.nodup_toList.pairwise_of_forall_ne fun j _ j' _ hne => ?_
     exact List.disjoint_left.mpr fun y hy hy' =>
       hne (eq_of_mem_neighbourPool (hmem j y hy) (hmem j' y hy'))
   · have hset :
-        (c₀ :: (Finset.univ : Finset ι).toList.flatMap fun j => (ws j).map Prod.fst).toFinset =
+        (c₀ :: (FinEnum.toList ι).flatMap fun j => (ws j).map Prod.fst).toFinset =
           neighbourFamily c₀ N := by
       ext x
-      simp [neighbourFamily, N, List.mem_flatMap]
+      simp [neighbourFamily, N, List.mem_flatMap, FinEnum.mem_toList]
     rw [hset]
     exact isBlockSpecialSound_neighbourFamily hN hcard
 
 /-- **The multi-round block program.** Round `0` draws a centre with `centre 0` and runs the block
 step with the program on the later rounds as the child; the centre's subtree and the collected
 subtrees become the children of the root. -/
-@[expose] noncomputable def blockTreeProgram {m : Type → Type} [Monad m]
+@[expose] def blockTreeProgram {m : Type → Type} [Monad m]
     (sample : (j : ℕ) → m (Fin (j + 1))) :
     (n : ℕ) → (ι : Fin n → Type) → [∀ r, Fintype (ι r)] → [∀ r, DecidableEq (ι r)] →
-    (S : (r : Fin n) → ι r → Type) → [∀ r i, Fintype (S r i)] → [∀ r i, DecidableEq (S r i)] →
+    [∀ r, FinEnum (ι r)] →
+    (S : (r : Fin n) → ι r → Type) → [∀ r i, DecidableEq (S r i)] → [∀ r i, FinEnum (S r i)] →
     (k : (r : Fin n) → ι r → ℕ) → (centre : (r : Fin n) → m ((i : ι r) → S r i)) →
     (((r : Fin n) → (i : ι r) → S r i) → m Bool) →
     m (Option (VecTree (fun r => (i : ι r) → S r i) (fun r => blockArity (k r))))
-  | 0, _, _, _, _, _, _, _, _, accept => do
+  | 0, _, _, _, _, _, _, _, _, _, accept => do
       let b ← accept (fun r => Fin.elim0 r)
       pure (if b then some (VecTree.empty _ _) else none)
-  | n + 1, ι, _, _, S, _, _, k, centre, accept => do
+  | n + 1, ι, _, _, _, S, _, _, k, centre, accept => do
       let c₀ ← centre 0
       let z ← blockChildren sample
         (fun c => do
@@ -132,16 +140,16 @@ subtrees become the children of the root. -/
 /-- The multi-round block program commutes with monad morphisms. -/
 theorem map_blockTreeProgram {m m' : Type → Type} [Monad m] [LawfulMonad m] [Monad m']
     [LawfulMonad m'] (φ : m →ᵐ m') (sample : (j : ℕ) → m (Fin (j + 1))) :
-    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)]
-      (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)] [∀ r i, DecidableEq (S r i)]
+    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)]
+      (S : (r : Fin n) → ι r → Type) [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)]
       (k : (r : Fin n) → ι r → ℕ) (centre : (r : Fin n) → m ((i : ι r) → S r i))
       (accept : ((r : Fin n) → (i : ι r) → S r i) → m Bool),
       φ (blockTreeProgram sample n ι S k centre accept) =
         blockTreeProgram (fun j => φ (sample j)) n ι S k (fun r => φ (centre r))
           (fun q => φ (accept q))
-  | 0, _, _, _, _, _, _, _, _, accept => by
+  | 0, _, _, _, _, _, _, _, _, _, accept => by
       simp [blockTreeProgram]
-  | n + 1, ι, _, _, S, _, _, k, centre, accept => by
+  | n + 1, ι, _, _, _, S, _, _, k, centre, accept => by
       rw [blockTreeProgram, blockTreeProgram, φ.mmap_bind]
       congr 1
       funext c₀
@@ -154,9 +162,9 @@ theorem map_blockTreeProgram {m m' : Type → Type} [Monad m] [LawfulMonad m] [M
 
 /-- **The multi-round block finder.** Every round draws a uniform centre and runs the block step,
 with the finder on the later rounds as the child. -/
-@[expose] noncomputable def blockTreeFinder (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+@[expose] def blockTreeFinder (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) :
     OracleComp (unifSpec + accSpec fun r => (i : ι r) → S r i)
       (Option (VecTree (fun r => (i : ι r) → S r i) (fun r => blockArity (k r)))) :=
@@ -167,8 +175,8 @@ with the finder on the later rounds as the child. -/
 /-- Against a fixed acceptance function, the counted finder is the block program in the counter
 monad, with uniform centres. -/
 theorem simulateQ_counted_blockTreeFinder (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (f : ((r : Fin n) → (i : ι r) → S r i) → Bool) :
     simulateQ (coins (S := ℕ) + counted f) (blockTreeFinder n ι S k) =
       blockTreeProgram (fun j => StateT.lift (ProbComp.uniformFin j)) n ι S k
@@ -188,8 +196,8 @@ theorem simulateQ_counted_blockTreeFinder (n : ℕ) (ι : Fin n → Type) [∀ r
 
 /-- Running the counted program from the counter `count` adds `count` to the finder's count. -/
 theorem blockTreeProgram_counted_run (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (f : ((r : Fin n) → (i : ι r) → S r i) → Bool) (count : ℕ) :
     (blockTreeProgram (fun j => StateT.lift (ProbComp.uniformFin j)) n ι S k
         (fun r => StateT.lift ($ᵗ ((i : ι r) → S r i))) (counted f)).run count =
@@ -202,8 +210,8 @@ theorem blockTreeProgram_counted_run (n : ℕ) (ι : Fin n → Type) [∀ r, Fin
 at a uniform centre, with charged children that are counted runs of the finder on the later
 rounds. -/
 theorem runFinder_blockTreeFinder_succ (n : ℕ) (ι : Fin (n + 1) → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin (n + 1)) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin (n + 1)) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin (n + 1)) → ι r → ℕ) (f : ((r : Fin (n + 1)) → (i : ι r) → S r i) → Bool) :
     runFinder (blockTreeFinder (n + 1) ι S k) f =
       (fun z => (z.1.bind fun z => assembleChildren (blockChildList z), z.2)) <$>
@@ -239,8 +247,8 @@ theorem runFinder_blockTreeFinder_succ (n : ℕ) (ι : Fin (n + 1) → Type) [�
 
 /-- With no round left, the finder asks the acceptance oracle about the empty challenge, once. -/
 theorem runFinder_blockTreeFinder_zero (ι : Fin 0 → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin 0) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin 0) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin 0) → ι r → ℕ) (f : ((r : Fin 0) → (i : ι r) → S r i) → Bool) :
     runFinder (blockTreeFinder 0 ι S k) f =
       pure (if f (fun r => Fin.elim0 r) then some (VecTree.empty _ _) else none, 1) := by
@@ -250,14 +258,14 @@ theorem runFinder_blockTreeFinder_zero (ι : Fin 0 → Type) [∀ r, Fintype (ι
 /-- **The cost of the multi-round block finder.** Its expected number of acceptance-oracle calls
 is at most the product of the arities of its rounds. -/
 theorem expectedCalls_blockTreeFinder : ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (f : ((r : Fin n) → (i : ι r) → S r i) → Bool),
     expectedCalls (runFinder (blockTreeFinder n ι S k) f) ≤ ∏ r, (blockArity (k r) : ℝ≥0∞)
-  | 0, ι, _, _, S, _, _, _, k, f => by
+  | 0, ι, _, _, _, S, _, _, _, k, f => by
       rw [runFinder_blockTreeFinder_zero, expectedCalls_pure]
       simp
-  | n + 1, ι, _, _, S, _, _, _, k, f => by
+  | n + 1, ι, _, _, _, S, _, _, _, k, f => by
       rw [runFinder_blockTreeFinder_succ, Fin.prod_univ_succ]
       refine (le_of_eq (expectedCalls_map_output
         (fun o => Option.bind o fun z => assembleChildren (blockChildList z)) _)).trans ?_
@@ -284,11 +292,6 @@ theorem expectedCalls_blockTreeFinder : ∀ (n : ℕ) (ι : Fin n → Type) [∀
           rw [blockArity]
           push_cast
           ring
-
-/-- The error of one block round, `∑ j, (k j - 1) / |S j|`. -/
-@[expose] noncomputable def blockError {ι : Type} [Fintype ι] {S : ι → Type} [∀ i, Fintype (S i)]
-    (k : ι → ℕ) : ℝ≥0∞ :=
-  ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞)
 
 /-- The error of the multi-round block finder, `1 - ∏ r, (1 - κ r)` for the round errors `κ r`. -/
 @[expose] noncomputable def blockTreeError {n : ℕ} {ι : Fin n → Type} [∀ r, Fintype (ι r)]
@@ -326,14 +329,14 @@ theorem blockTreeError_succ {n : ℕ} {ι : Fin (n + 1) → Type} [∀ r, Fintyp
 
 /-- The success induction, when the error of every round is at most one. -/
 private theorem blockTreeFinder_success_of_le_one :
-    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)]
-    (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)]
+    (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)] [∀ r i, DecidableEq (S r i)]
+    [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (_hκ : ∀ r, blockError (S := S r) (k r) ≤ 1)
     (f : ((r : Fin n) → (i : ι r) → S r i) → Bool),
     acceptRate f ≤ blockTreeError S k + (1 - blockTreeError S k) *
       Pr{let z ← runFinder (blockTreeFinder n ι S k) f}[z.1.isSome]
-  | 0, ι, _, _, S, _, _, _, k, _, f => by
+  | 0, ι, _, _, _, S, _, _, _, _, k, _, f => by
       rw [runFinder_blockTreeFinder_zero]
       have he : (default : (r : Fin 0) → (i : ι r) → S r i) = (fun r => Fin.elim0 r) :=
         Subsingleton.elim _ _
@@ -343,7 +346,7 @@ private theorem blockTreeFinder_success_of_le_one :
           have hcard : ({c ∈ ({fun r => Fin.elim0 r} : Finset ((r : Fin 0) → (i : ι r) → S r i)) |
               f c = true}).card ≤ 1 := (Finset.card_filter_le _ _).trans (by simp)
           simpa [blockTreeError, acceptRate, he, hf] using hcard
-  | n + 1, ι, _, _, S, _, _, _, k, hκ, f => by
+  | n + 1, ι, _, _, _, S, _, _, _, _, k, hκ, f => by
       classical
       let tail := fun c : (i : ι 0) → S 0 i =>
         runFinder (blockTreeFinder n (fun r => ι r.succ) (fun r => S r.succ) (fun r => k r.succ))
@@ -384,7 +387,8 @@ private theorem blockTreeFinder_success_of_le_one :
             Fintype.card ((i : ι 0) → S 0 i) := acceptRate_cons f
         _ ≤ (∑ c : (i : ι 0) → S 0 i, (b + (1 - b) * p c)) / Fintype.card ((i : ι 0) → S 0 i) :=
           ENNReal.div_le_div_right (Finset.sum_le_sum fun c _ => htail c) _
-        _ = b + (1 - b) * ((∑ c, p c) / Fintype.card ((i : ι 0) → S 0 i)) := average_affine _ _ _
+        _ = b + (1 - b) * ((∑ c, p c) / Fintype.card ((i : ι 0) → S 0 i)) :=
+          ENNReal.average_affine _ _ _
         _ ≤ b + (1 - b) * (blockError (S := S 0) (k 0) +
             (1 - blockError (S := S 0) (k 0)) * Pr{let z ← node}[z.1.isSome]) :=
           add_le_add le_rfl (mul_le_mul' le_rfl hstep)
@@ -394,8 +398,9 @@ function and the success probability `p` of the finder satisfy `ε ≤ κ + (1 -
 `κ = 1 - ∏ r, (1 - κ r)` of `blockTreeError`. When a round error exceeds one, `κ = 1` and the bound
 is `ε ≤ 1`. -/
 theorem blockTreeFinder_success (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, Fintype (S r i)] [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)]
+    [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (f : ((r : Fin n) → (i : ι r) → S r i) → Bool) :
     acceptRate f ≤ blockTreeError S k + (1 - blockTreeError S k) *
       Pr{let z ← runFinder (blockTreeFinder n ι S k) f}[z.1.isSome] := by
@@ -420,8 +425,8 @@ star. -/
 nodes and accepted leaves. -/
 theorem blockTreeProgram_sound {ιs : Type} {spec : OracleSpec ιs}
     (sample : (j : ℕ) → OracleComp spec (Fin (j + 1))) :
-    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)]
-      (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)] [∀ r i, DecidableEq (S r i)]
+    ∀ (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)] [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)]
+      (S : (r : Fin n) → ι r → Type) [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)]
       (k : (r : Fin n) → ι r → ℕ)
       (centre : (r : Fin n) → OracleComp spec ((i : ι r) → S r i))
       (accept : ((r : Fin n) → (i : ι r) → S r i) → OracleComp spec Bool)
@@ -430,7 +435,7 @@ theorem blockTreeProgram_sound {ιs : Type} {spec : OracleSpec ιs}
       (t : VecTree (fun r => (i : ι r) → S r i) (fun r => blockArity (k r)))
       (_ht : some t ∈ support (blockTreeProgram sample n ι S k centre accept)),
       t.IsStructured (blockNodeOk k) ∧ ∀ p, f (t.leaf p) = true
-  | 0, ι, _, _, S, _, _, k, centre, accept, f, haccept, t, ht => by
+  | 0, ι, _, _, _, S, _, _, k, centre, accept, f, haccept, t, ht => by
       rw [blockTreeProgram, mem_support_bind_iff] at ht
       obtain ⟨b, hb, ht⟩ := ht
       cases b with
@@ -439,7 +444,7 @@ theorem blockTreeProgram_sound {ιs : Type} {spec : OracleSpec ιs}
           simp only [ite_true, support_pure, Set.mem_singleton_iff, Option.some.injEq] at ht
           subst t
           exact ⟨fun _ r => Fin.elim0 r, fun _ => haccept _ hb⟩
-  | n + 1, ι, _, _, S, _, _, k, centre, accept, f, haccept, t, ht => by
+  | n + 1, ι, _, _, _, S, _, _, k, centre, accept, f, haccept, t, ht => by
       classical
       rw [blockTreeProgram, mem_support_bind_iff] at ht
       obtain ⟨c₀, -, ht⟩ := ht
@@ -520,8 +525,8 @@ theorem blockTreeProgram_sound {ιs : Type} {spec : OracleSpec ιs}
 /-- **Soundness of the multi-round block finder.** Against every acceptance function, every
 returned tree has block stars at its nodes and accepted leaves. -/
 theorem blockTreeFinder_sound (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) (f : ((r : Fin n) → (i : ι r) → S r i) → Bool)
     (z : Option (VecTree (fun r => (i : ι r) → S r i) (fun r => blockArity (k r))) × ℕ)
     (hz : z ∈ support (runFinder (blockTreeFinder n ι S k) f))
@@ -539,11 +544,12 @@ theorem blockTreeFinder_sound (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (�
   simpa only [support_pure, Set.mem_singleton_iff, eq_comm] using hq
 
 /-- **The multi-round block finder meets the tree-finder contract**, with block stars at its
-nodes, the error `1 - ∏ r, (1 - κ r)` of `blockTreeError` when every round error `κ r` is at most
-one, and cost the product of the round arities. -/
+nodes, the error `1 - ∏ r, (1 - κ r)` of `blockTreeError` for the round errors `κ r`, and cost the
+product of the round arities. When a round error exceeds one the error is `1`. -/
 theorem isTreeFinder_blockTreeFinder (n : ℕ) (ι : Fin n → Type) [∀ r, Fintype (ι r)]
-    [∀ r, DecidableEq (ι r)] (S : (r : Fin n) → ι r → Type) [∀ r i, Fintype (S r i)]
-    [∀ r i, DecidableEq (S r i)] [∀ r, SampleableType ((i : ι r) → S r i)]
+    [∀ r, DecidableEq (ι r)] [∀ r, FinEnum (ι r)] (S : (r : Fin n) → ι r → Type)
+    [∀ r i, Fintype (S r i)] [∀ r i, DecidableEq (S r i)] [∀ r i, FinEnum (S r i)]
+    [∀ r, SampleableType ((i : ι r) → S r i)]
     (k : (r : Fin n) → ι r → ℕ) :
     IsTreeFinder (fun r => blockArity (k r)) (blockNodeOk k) (blockTreeFinder n ι S k)
       (blockTreeError S k) (∏ r, (blockArity (k r) : ℝ≥0∞)) where
