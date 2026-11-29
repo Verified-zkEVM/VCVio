@@ -9,6 +9,7 @@ public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Merkle
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Basic
+public import VCVio.EvalDist.IndepProductMeasure
 
 /-!
 # Generalized XMSS
@@ -66,6 +67,13 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 @[expose] def sampleStarts (H : Type) [SampleableType H] (h v : ℕ) :
     ProbComp (Fin (2 ^ h) → Fin v → H) :=
   Fin.mOfFn (2 ^ h) fun _ => Fin.mOfFn v fun _ => $ᵗ H
+
+/-- The sampled chain starts are uniform over all arrays of starts. -/
+theorem evalDist_sampleStarts (H : Type) [SampleableType H] [MeasurableSpace H]
+    [MeasurableSingletonClass H] (h v : ℕ) :
+    𝒟[sampleStarts H h v] = ProbabilityTheory.uniformOn Set.univ :=
+  evalDist_mOfFn_const_uniform (2 ^ h) (Fin.mOfFn v fun _ => ($ᵗ H : ProbComp H))
+    (evalDist_mOfFn_const_uniform v ($ᵗ H) SampleableType.evalDist_uniformSample)
 
 /-- Parameterless key generation using the existing THF seed generator. -/
 @[expose] def keygen [SampleableType H] (hash : HashInstance PP T X H h w v) :
