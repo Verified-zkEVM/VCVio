@@ -190,4 +190,14 @@ lemma add_div_two_mul_nat (a b N : ℕ) :
     ENNReal.div_add_div_same]
   norm_cast
 
+/-- The average of affine estimates `b + d p c` over a nonempty finite type is the affine estimate
+of the average. -/
+theorem average_affine {C : Type*} [Fintype C] [Nonempty C] (b d : ℝ≥0∞) (p : C → ℝ≥0∞) :
+    (∑ c, (b + d * p c)) / Fintype.card C = b + d * ((∑ c, p c) / Fintype.card C) := by
+  have hN : (Fintype.card C : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, ← Finset.mul_sum, div_eq_mul_inv, add_mul]
+  rw [mul_comm (Fintype.card C : ℝ≥0∞) b, mul_assoc b,
+    ENNReal.mul_inv_cancel hN (by finiteness), mul_one, mul_assoc]
+
 end ENNReal

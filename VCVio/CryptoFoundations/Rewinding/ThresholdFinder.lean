@@ -166,7 +166,7 @@ theorem thresholdFinder_success_scaled {n : ℕ} (C : Fin n → Type)
           apply ENNReal.div_le_div_right
           exact Finset.sum_le_sum (fun c _ => htail c)
       _ = b + (1 - b) * ((∑ c : C 0, p c) / Fintype.card (C 0)) :=
-        average_affine _ _ _
+        ENNReal.average_affine _ _ _
       _ ≤ b + (1 - b) * (a + (1 - a) * Pr{let z ← node}[z.1.isSome]) :=
         by
           apply add_le_add le_rfl
