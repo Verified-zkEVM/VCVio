@@ -7,7 +7,6 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Interval.Merkle.Basic
 public import VCVio.EvalDist.IndepProductMeasure
-import all HashSig.GXMSS.Merkle
 
 /-!
 # The Merkle tree of an epoch interval
@@ -73,27 +72,6 @@ its stored uniform digest; all other reachable internal nodes use the ordinary o
       else P.nodeHash pp ⟨subtreeHeight, hl⟩ ⟨subtreeIndex, hi⟩ left right
     else left
   else left
-
-/-- The ordinary addressed pair hash on natural indices, including the complete tree's
-out-of-rectangle default. This is the recurrence used by unrestricted root recovery. -/
-@[expose] def ordinaryNode {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (pp : PP)
-    (subtreeHeight subtreeIndex : ℕ) (left right : H) : H :=
-  if hl : subtreeHeight < h + 1 then
-    if hi : subtreeIndex < 2 ^ h then
-      P.nodeHash pp ⟨subtreeHeight, hl⟩ ⟨subtreeIndex, hi⟩ left right
-    else left
-  else left
-
-/-- The unrestricted complete-tree root recovery is the ordinary addressed climb. -/
-theorem recoverRoot_eq_climb {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (pp : PP)
-    (e : Fin (2 ^ h)) (xs : Fin v → H) (auth : Fin h → H) :
-    P.recoverRoot pp e xs auth =
-      PerfectMerkleTree.climb (ordinaryNode P pp) e.val
-        (P.leafHash pp e xs) (List.ofFn auth) := by
-  unfold HashInstance.recoverRoot HashInstance.nodeExtension ordinaryNode
-  rfl
 
 /-- Mixed-tree digest of the subtree at a natural height and index. -/
 @[expose] def subtreeRoot {PP T X H : Type} {w v : ℕ}

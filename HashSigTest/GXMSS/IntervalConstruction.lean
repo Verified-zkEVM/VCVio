@@ -6,8 +6,8 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.Scheme
+public import HashSig.GXMSS.Interval.Merkle.Pruned
 public import HashSigTest.GXMSS.Chain
-import all HashSig.GXMSS.Merkle
 
 /-!
 # Interval Merkle tree examples

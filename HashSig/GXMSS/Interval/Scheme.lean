@@ -5,7 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
-public import HashSig.GXMSS.Interval.Merkle
+public import HashSig.GXMSS.Interval.Merkle.Active
 public import HashSig.GXMSS.Scheme
 
 /-!

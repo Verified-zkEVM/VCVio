@@ -49,9 +49,9 @@ structure Interval (h : ℕ) where
 @[expose] def Epoch.IsActive (I : Interval h) (e : Fin (2 ^ h)) : Prop :=
   I.first ≤ e ∧ e ≤ I.last
 
-instance (I : Interval h) (e : Fin (2 ^ h)) : Decidable (Epoch.IsActive I e) := by
-  unfold Epoch.IsActive
-  infer_instance
+instance Epoch.IsActive.instDecidable (I : Interval h) (e : Fin (2 ^ h)) :
+    Decidable (Epoch.IsActive I e) :=
+  inferInstanceAs (Decidable (I.first ≤ e ∧ e ≤ I.last))
 
 /-- The dyadic leaf span is disjoint from the active interval, independently of address validity. -/
 @[expose] def Subtree.DisjointFromInterval (I : Interval h)
@@ -59,48 +59,37 @@ instance (I : Interval h) (e : Fin (2 ^ h)) : Decidable (Epoch.IsActive I e) := 
   (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ I.first.val ∨
     I.last.val < subtreeIndex * 2 ^ subtreeHeight
 
-instance (I : Interval h) (subtreeHeight subtreeIndex : ℕ) :
-    Decidable (Subtree.DisjointFromInterval I subtreeHeight subtreeIndex) := by
-  unfold Subtree.DisjointFromInterval
-  infer_instance
+instance Subtree.DisjointFromInterval.instDecidable (I : Interval h)
+    (subtreeHeight subtreeIndex : ℕ) :
+    Decidable (Subtree.DisjointFromInterval I subtreeHeight subtreeIndex) :=
+  inferInstanceAs (Decidable ((subtreeIndex + 1) * 2 ^ subtreeHeight ≤ I.first.val ∨
+    I.last.val < subtreeIndex * 2 ^ subtreeHeight))
 
-/-- A legal tree address whose subtree is inactive while its parent meets the interval. -/
-@[expose] def Subtree.IsInactiveFrontier (I : Interval h) (subtreeHeight subtreeIndex : ℕ) : Prop :=
-  subtreeHeight < h ∧ (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h ∧
-    Subtree.DisjointFromInterval I subtreeHeight subtreeIndex ∧
-    ¬ Subtree.DisjointFromInterval I (subtreeHeight + 1) (subtreeIndex / 2)
+/-- A frontier node: an address of the tree below the root whose subtree is disjoint from the
+interval while its parent's subtree is not. -/
+structure Subtree.IsInactiveFrontier (I : Interval h) (subtreeHeight subtreeIndex : ℕ) :
+    Prop where
+  /-- The node is below the root. -/
+  height_lt : subtreeHeight < h
+  /-- The subtree lies within the `2 ^ h` leaves. -/
+  span_le : (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h
+  /-- No leaf of the subtree is active. -/
+  disjoint : Subtree.DisjointFromInterval I subtreeHeight subtreeIndex
+  /-- Some leaf of the parent's subtree is active. -/
+  parent_not_disjoint : ¬ Subtree.DisjointFromInterval I (subtreeHeight + 1) (subtreeIndex / 2)
 
-instance (I : Interval h) (subtreeHeight subtreeIndex : ℕ) :
-    Decidable (Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex) := by
-  unfold Subtree.IsInactiveFrontier
-  infer_instance
+instance Subtree.IsInactiveFrontier.instDecidable (I : Interval h)
+    (subtreeHeight subtreeIndex : ℕ) :
+    Decidable (Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex) :=
+  decidable_of_iff (subtreeHeight < h ∧ (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h ∧
+      Subtree.DisjointFromInterval I subtreeHeight subtreeIndex ∧
+      ¬ Subtree.DisjointFromInterval I (subtreeHeight + 1) (subtreeIndex / 2))
+    ⟨fun ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩, fun ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩⟩
 
-/-- A maximal inactive subtree has a height inside the finite address rectangle. -/
+/-- A frontier node has height at most `h`. -/
 theorem Subtree.IsInactiveFrontier.height_le {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
     (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) : subtreeHeight ≤ h :=
-  Nat.le_of_lt hf.1
-
-/-- A maximal inactive subtree's dyadic span fits inside the full epoch range. -/
-theorem Subtree.IsInactiveFrontier.span_le {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
-    (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) :
-    (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h := by
-  obtain ⟨_, hspan, _, _⟩ := hf
-  exact hspan
-
-/-- A maximal inactive subtree is disjoint from the active interval. -/
-theorem Subtree.IsInactiveFrontier.disjoint {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
-    (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) :
-    DisjointFromInterval I subtreeHeight subtreeIndex := by
-  obtain ⟨_, _, hdisjoint, _⟩ := hf
-  exact hdisjoint
-
-/-- A maximal inactive subtree's parent intersects the active interval. -/
-theorem Subtree.IsInactiveFrontier.parent_not_disjoint
-    {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
-    (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) :
-    ¬ DisjointFromInterval I (subtreeHeight + 1) (subtreeIndex / 2) := by
-  obtain ⟨_, _, _, hparent⟩ := hf
-  exact hparent
+  hf.height_lt.le
 
 /-- The strict frontier characterization agrees with the expanded legal-address formula,
 including its root alternative: a nonempty active interval rules out an inactive legal root. -/
