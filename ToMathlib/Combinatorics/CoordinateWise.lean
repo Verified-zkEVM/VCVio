@@ -931,32 +931,6 @@ theorem div_card_filter_le_affine_pi [∀ j, Nonempty (S j)] (k : ι → ℕ) :
       ← (ENNReal.cancel_of_ne hκgtop).add_tsub_assoc_of_le hκg_le_κ,
       ← (ENNReal.cancel_of_ne hκgtop).add_tsub_assoc_of_le hκg_le_g, add_comm]
 
-/-- **The weighted count of one column.** Let `A` be the accepted values of a column, `H = |A|`. For
-each accepted value `x`, a search that inspects every other accepted value with probability
-`R / (H - 1)` and every rejected value with probability `R / H` has expected weight at most
-`R / (H - 1)` times the other accepted weight plus `R / H` times the rejected weight. Summed over
-the accepted values, this is at most `R` times the weight of the column. -/
-theorem sum_filter_weight_le {α : Type*} [Fintype α] [DecidableEq α] (p : α → Prop)
-    [DecidablePred p] (a : α → ℝ≥0) (R : ℝ≥0) :
-    ∑ x ∈ Finset.univ.filter p,
-        (R / (((Finset.univ.filter p).card - 1 : ℕ) : ℝ≥0) *
-            ∑ y ∈ (Finset.univ.filter p).erase x, a y +
-          R / ((Finset.univ.filter p).card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y)
-      ≤ R * ∑ y, a y := by
-  set A := Finset.univ.filter p
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_sum_erase, nsmul_eq_mul,
-    Finset.sum_const, nsmul_eq_mul, ← Finset.sum_filter_add_sum_filter_not Finset.univ p, mul_add]
-  have key : ∀ R n : ℝ≥0, R / n * n ≤ R := fun R n => by
-    rcases eq_or_ne n 0 with h | h
-    · simp [h]
-    · rw [div_mul_cancel₀ R h]
-  refine add_le_add ?_ ?_
-  · rw [← mul_assoc]
-    exact mul_le_mul_left (key R _) _
-  · calc (A.card : ℝ≥0) * (R / (A.card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y)
-        = R / (A.card : ℝ≥0) * (A.card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y := by ring
-      _ ≤ R * ∑ y ∈ Finset.univ.filter (¬ p ·), a y := mul_le_mul_left (key R _) _
-
 /-- **The weighted count over all columns.** For every accepted challenge `c`, weigh the other
 accepted challenges of its column at coordinate `j` by `R / (N - 1)` and the rejected ones by
 `R / N`, where `N` is the number of accepted challenges of the column. Summed over the accepted
@@ -1001,7 +975,7 @@ theorem sum_accept_column_weight_le [∀ j, DecidableEq (S j)] (j : ι)
       (Finset.univ.filter fun y => accept (Function.update r j y)).card := rfl
   rw [hcol]
   simp only [Function.update_self]
-  exact sum_filter_weight_le (fun y => accept (Function.update r j y))
+  exact Finset.sum_filter_weight_le (fun y => accept (Function.update r j y))
     (fun y => w (Function.update r j y)) R
 
 end ColumnCount

@@ -14,7 +14,8 @@ public import Mathlib.Topology.Instances.ENNReal.Lemmas
 
 Rewriting `∑ i, Function.update f j v i` in terms of `∑ i, f i`, the filtered variants, and
 `Finset.sum_boole'` for a scaled indicator. `Finset.sum_sum_erase` counts the members of a set
-summed over the others.
+summed over the others, and `Finset.sum_filter_weight_le` bounds a weighted sum of that shape over
+the accepted values of a finite type.
 -/
 
 public section
@@ -77,3 +78,30 @@ theorem Finset.sum_sum_erase {α M : Type*} [DecidableEq α] [AddCommMonoid M] (
     simp only [Finset.mem_erase]; tauto, Finset.smul_sum]
   refine Finset.sum_congr rfl fun y hy => ?_
   rw [Finset.sum_const, Finset.card_erase_of_mem hy]
+
+open scoped NNReal in
+/-- **A weighted count over the members of a set.** Let `A` be the values that satisfy `p`, with
+`H = |A|`. For each `x ∈ A`, weigh the other members of `A` by `R / (H - 1)` and the values outside
+`A` by `R / H`. Summed over `A`, these weights total at most `R` times the total weight. A search
+that inspects every other accepted value with probability `R / (H - 1)` and every rejected one with
+probability `R / H` has this expected weight (`CoordinateWise.sum_accept_column_weight_le`). -/
+theorem Finset.sum_filter_weight_le {α : Type*} [Fintype α] [DecidableEq α] (p : α → Prop)
+    [DecidablePred p] (a : α → ℝ≥0) (R : ℝ≥0) :
+    ∑ x ∈ Finset.univ.filter p,
+        (R / (((Finset.univ.filter p).card - 1 : ℕ) : ℝ≥0) *
+            ∑ y ∈ (Finset.univ.filter p).erase x, a y +
+          R / ((Finset.univ.filter p).card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y)
+      ≤ R * ∑ y, a y := by
+  set A := Finset.univ.filter p
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_sum_erase, nsmul_eq_mul,
+    Finset.sum_const, nsmul_eq_mul, ← Finset.sum_filter_add_sum_filter_not Finset.univ p, mul_add]
+  have key : ∀ R n : ℝ≥0, R / n * n ≤ R := fun R n => by
+    rcases eq_or_ne n 0 with h | h
+    · simp [h]
+    · rw [div_mul_cancel₀ R h]
+  refine add_le_add ?_ ?_
+  · rw [← mul_assoc]
+    exact mul_le_mul_left (key R _) _
+  · calc (A.card : ℝ≥0) * (R / (A.card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y)
+        = R / (A.card : ℝ≥0) * (A.card : ℝ≥0) * ∑ y ∈ Finset.univ.filter (¬ p ·), a y := by ring
+      _ ≤ R * ∑ y ∈ Finset.univ.filter (¬ p ·), a y := mul_le_mul_left (key R _) _
