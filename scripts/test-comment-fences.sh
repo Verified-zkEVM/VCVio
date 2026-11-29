@@ -20,7 +20,11 @@ trap 'rm -rf "$FIXTURE_REPO"' EXIT
 
 mkdir -p "$FIXTURE_REPO/scripts" "$FIXTURE_REPO/Lib" "$FIXTURE_REPO/third_party/vendor"
 cp "$CHECKER_SRC" "$FIXTURE_REPO/scripts/check-comment-fences.py"
-cp "$REPO_ROOT/scripts/lean_lexer.py" "$FIXTURE_REPO/scripts/lean_lexer.py"
+# The checker loads PolyFun's `lean_lexer.py` from the pinned PolyFun checkout.
+cp "$REPO_ROOT/scripts/polyfun.py" "$FIXTURE_REPO/scripts/polyfun.py"
+cp "$REPO_ROOT/lake-manifest.json" "$FIXTURE_REPO/lake-manifest.json"
+mkdir -p "$FIXTURE_REPO/.lake/packages"
+ln -s "$REPO_ROOT/.lake/packages/PolyFun" "$FIXTURE_REPO/.lake/packages/PolyFun"
 CHECKER="$FIXTURE_REPO/scripts/check-comment-fences.py"
 
 cd "$FIXTURE_REPO"

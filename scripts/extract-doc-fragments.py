@@ -101,6 +101,54 @@ def format_simp_catalog(lemmas: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
+def load_writing_checker():
+    """Load the writing checker, whose Markdown parser decides which markers are outside code.
+
+    PolyFun keeps the checker. `polyfun.py` explains how VCVio loads it.
+    """
+    scripts = Path(__file__).resolve().parent
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    from polyfun import ROOT, polyfun_scripts
+    return polyfun_scripts.writing_checker(ROOT)
+
+
+def auto_markers(text: str) -> list[tuple[str, str, int]]:
+    """Return `("begin" | "end", name, line index)` for each marker that `check-writing.py`
+    recognizes."""
+    markers: list[tuple[str, str, int]] = []
+    load_writing_checker().markdown_blocks("doc.md", text, markers=markers)
+    return markers
+
+
+def auto_region(text: str, name: str) -> tuple[int, int] | None:
+    """Return the offsets just after `<!-- BEGIN AUTO:name -->` and at the start of its
+    matching `<!-- END AUTO:name -->`, or None if the text has no such region.
+
+    The markers are the ones that `check-writing.py` recognizes, so a marker inside code, in
+    a list item or a block quote, follows the same rules in both scripts. A begin marker
+    without a matching end marker is an error.
+    """
+    markers = auto_markers(text)
+    lines = text.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+    begin = next((index for kind, found, index in markers
+                  if kind == "begin" and found == name), None)
+    if begin is None:
+        return None
+    end = next((index for kind, found, index in markers
+                if kind == "end" and found == name and index > begin), None)
+    if end is None:
+        raise ValueError(f"<!-- BEGIN AUTO:{name} --> on line {begin + 1} has no matching "
+                         f"<!-- END AUTO:{name} -->")
+    opening = BEGIN_AUTO_RE.search(lines[begin])
+    closing = END_AUTO_RE.search(lines[end])
+    assert opening and closing
+    return starts[begin] + opening.end(), starts[end] + closing.start()
+
+
 def splice_auto_sections(filepath: Path, fragments: dict[str, str]) -> str | None:
     """Replace AUTO sections in a file. Returns new content if changed, None otherwise."""
     if not filepath.exists():
@@ -108,20 +156,46 @@ def splice_auto_sections(filepath: Path, fragments: dict[str, str]) -> str | Non
 
     text = filepath.read_text()
     changed = False
+    # A misspelled, repeated or overlapping region would leave text that this script never
+    # checks, or that it rewrites in the wrong place.
+    seen: set[str] = set()
+    open_region: tuple[str, int] | None = None
+    for kind, name, index in auto_markers(text):
+        if kind == "open":
+            # GitHub hides everything after this comment or tag up to its end, wherever that
+            # falls, so the markers after it may not mean what they say.
+            raise ValueError(f"{filepath}: the HTML {name} that opens on line {index + 1} is "
+                             f"still open where its block ends. Close it inside that block.")
+        if kind == "end":
+            if open_region is None or open_region[0] != name:
+                raise ValueError(f"{filepath}: <!-- END AUTO:{name} --> on line {index + 1} "
+                                 f"closes no open generated section.")
+            open_region = None
+            continue
+        if name not in fragments:
+            raise ValueError(f"{filepath}: <!-- BEGIN AUTO:{name} --> on line {index + 1} names "
+                             f"no generated section. The known names are "
+                             f"{', '.join(sorted(fragments))}.")
+        if name in seen:
+            raise ValueError(f"{filepath}: <!-- BEGIN AUTO:{name} --> on line {index + 1} "
+                             f"repeats a generated section. Each name may appear once.")
+        if open_region is not None:
+            raise ValueError(f"{filepath}: <!-- BEGIN AUTO:{name} --> on line {index + 1} "
+                             f"opens inside the generated section that begins on line "
+                             f"{open_region[1] + 1}. Generated sections may not overlap.")
+        seen.add(name)
+        open_region = (name, index)
 
     for section_name, new_content in fragments.items():
-        begin_pattern = f"<!-- BEGIN AUTO:{section_name} -->"
-        end_pattern = f"<!-- END AUTO:{section_name} -->"
-
-        begin_idx = text.find(begin_pattern)
-        end_idx = text.find(end_pattern)
-
-        if begin_idx == -1 or end_idx == -1:
+        try:
+            region = auto_region(text, section_name)
+        except ValueError as error:
+            raise ValueError(f"{filepath}: {error}") from None
+        if region is None:
             continue
 
-        before = text[:begin_idx + len(begin_pattern)]
-        after = text[end_idx:]
-        new_text = f"{before}\n{new_content}\n{after}"
+        begin, end = region
+        new_text = f"{text[:begin]}\n{new_content}\n{text[end:]}"
 
         if new_text != text:
             changed = True
@@ -161,7 +235,11 @@ def main():
     drifted = []
 
     for doc_file in sorted(docs_dir.glob("*.md")):
-        new_content = splice_auto_sections(doc_file, fragments)
+        try:
+            new_content = splice_auto_sections(doc_file, fragments)
+        except ValueError as error:
+            print(error)
+            sys.exit(1)
         if new_content is not None:
             drifted.append(doc_file.relative_to(REPO_ROOT))
 
