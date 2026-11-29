@@ -7,15 +7,11 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Merkle
 public import HashSigTest.GXMSS.Chain
-import all HashSig.GXMSS.Merkle
 
 /-!
 # Merkle tree examples
 
 Small trees check leaf hashing, tree addresses and the order of authentication-path recovery.
-
-The file uses `import all` on the chain and Merkle modules so that `decide` can evaluate their
-definitions.
 -/
 
 public section
@@ -135,5 +131,9 @@ theorem empty_vectors_recover (P : HashInstance PP T X H h w 0) (pp : PP)
     P.recoverRoot pp e Fin.elim0 (P.authPath pp (fun _ => Fin.elim0) e) =
       P.merkleRoot pp (fun _ => Fin.elim0) :=
   P.recoverRoot_authPath pp (fun _ => Fin.elim0) e
+
+/-- With two chains per epoch, the leaf hash takes the two endpoints in chain order. -/
+theorem leaf_endpoint_order :
+    (ChainProbe.traceInstance₂ 3 3).leafHash () 2 ![[7], [8]] = [7, 8, 2000, 0, 2] := by decide
 
 end GXMSS.MerkleProbe
