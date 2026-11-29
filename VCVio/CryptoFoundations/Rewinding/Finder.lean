@@ -268,8 +268,8 @@ theorem counted_mPi {Q α β : Type} (f : Q → α) {ι : Type} [Fintype ι]
     (Fintype.card ((r : R) → C r) : ℝ≥0∞)
 
 /-- The acceptance rate of any acceptance function is at most one. -/
-theorem acceptRate_le_one {R : Type} [Fintype R] [DecidableEq R] {C : R → Type}
-    [∀ r, Fintype (C r)] (f : ((r : R) → C r) → Bool) : acceptRate f ≤ 1 := by
+theorem acceptRate_le_one [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]
+    (f : ((r : R) → C r) → Bool) : acceptRate f ≤ 1 := by
   rw [acceptRate]
   refine ENNReal.div_le_of_le_mul ?_
   rw [one_mul]

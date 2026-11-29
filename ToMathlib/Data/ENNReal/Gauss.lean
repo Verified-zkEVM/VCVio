@@ -33,6 +33,9 @@ in a separate module that only the files that need them pull in.
   birthday bound.
 - `ENNReal.add_div_two_mul_nat` — a nat-cast identity pairing `a/(2N)` with `b/N` over
   the common denominator `2N`.
+- `ENNReal.add_one_sub_mul_le_add_one_sub_mul` — `a ↦ a + (1 - a) b` is monotone for `b ≤ 1`.
+- `ENNReal.average_affine` — the average of affine estimates `b + d p c` over a nonempty finite
+  type is the affine estimate of the average.
 -/
 
 @[expose] public section

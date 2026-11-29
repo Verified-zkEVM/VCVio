@@ -19,7 +19,10 @@ coordinates `ι r`, an alphabet `S r i` and a threshold `k r i` at every coordin
 `(i : ι r) → S r i`. Every round draws a uniform centre and runs the block step
 `Rewinding.blockChildren`, with the finder on the later rounds as the child. The children of a node
 are the centre and, at every coordinate `j`, `k r j - 1` neighbours of the centre that differ from
-it at `j` alone, `∑ j, (k r j - 1) + 1 = blockArity (k r)` in all.
+it at `j` alone, `∑ j, (k r j - 1) + 1 = blockArity (k r)` in all, listed in the order of the
+coordinates' `FinEnum` instance (`OracleComp.blockChildList`). The finder takes `FinEnum` instances
+on the coordinates and the alphabets of every round, and it is computable given computable samplers
+of the challenges.
 
 `OracleComp.isTreeFinder_blockTreeFinder` is its tree-finder contract:
 
@@ -59,7 +62,8 @@ results of every coordinate. -/
     (z : W × (ι → List W)) : List W :=
   z.1 :: (FinEnum.toList ι).flatMap z.2
 
-/-- The coordinates in the order of a `FinEnum` instance list the coordinates of `Finset.univ`. -/
+/-- The coordinates in the order of a `FinEnum` instance are a permutation of
+`Finset.univ.toList`. -/
 private theorem perm_toList_univ (ι : Type) [Fintype ι] [FinEnum ι] :
     (FinEnum.toList ι).Perm (Finset.univ : Finset ι).toList :=
   (List.perm_ext_iff_of_nodup FinEnum.nodup_toList (Finset.nodup_toList _)).mpr fun x => by
