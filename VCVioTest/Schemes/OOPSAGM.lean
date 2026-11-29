@@ -325,7 +325,7 @@ theorem generatorForgery_unforgeable_bound :
       Pr{let b ← DLog11.experiment 1 1 (OOPS.goodReduction generatorForgery)}[b = true] +
       Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction generatorForgery)}[b = true] +
       (1 / 101 : ℝ≥0∞) := by
-  have h := OOPS.unforgeableAdvantage_le_of_admissible generatorForgery
+  have h := OOPS.signatureAlg_unforgeableAdvantage_le_of_admissible generatorForgery
     generatorForgery_admissible
     (fun a => ⟨a, by simp⟩) (by simp)
   simpa using h
