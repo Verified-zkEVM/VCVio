@@ -6,6 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.Merkle.Basic
+public import VCVio.EvalDist.IndepProductMeasure
 import all HashSig.GXMSS.Merkle
 
 /-!
@@ -37,6 +38,12 @@ instance Subtree.FrontierNode.isEmpty_full (h : ℕ) :
 @[expose] noncomputable def sampleFillers (I : Interval h) (H : Type) [SampleableType H] :
     ProbComp (Fillers I H) :=
   Fintype.mPi (fun _ : Subtree.FrontierNode I => $ᵗ H)
+
+/-- The sampled fillers are uniform over all assignments of digests to frontier nodes. -/
+theorem evalDist_sampleFillers (I : Interval h) (H : Type) [SampleableType H]
+    [MeasurableSpace H] [MeasurableSingletonClass H] :
+    𝒟[sampleFillers I H] = ProbabilityTheory.uniformOn Set.univ :=
+  evalDist_mPi_const_uniform ($ᵗ H) SampleableType.evalDist_uniformSample
 
 /-- The full interval has no frontier node, so `sampleFillers` draws nothing. -/
 theorem sampleFillers_full (h : ℕ) (H : Type) [SampleableType H] :
