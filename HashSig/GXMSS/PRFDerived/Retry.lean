@@ -86,7 +86,7 @@ theorem signResult_cons (hash : HashInstance PP T X H h w v)
     (sk : GXMSS.SecretKey PP H h v) (epoch : Fin (2 ^ h)) (message : M)
     (randomizer : R) (remaining : List R) :
     signResult hash enc sk epoch message (randomizer :: remaining) =
-      match enc.value sk.seed message randomizer epoch with
+      match enc.encode sk.seed message randomizer epoch with
       | some word => .success (GXMSS.signatureOfWord hash sk epoch (word, randomizer))
           1 [randomizer]
       | none =>
@@ -96,7 +96,7 @@ theorem signResult_cons (hash : HashInstance PP T X H h w v)
           | .exhausted consumed => .exhausted (randomizer :: consumed) := by
   simp only [signResult, List.length_cons, IncomparableEncoding.retryIndexed_id_succ,
     List.get_cons_zero]
-  cases hv : enc.value sk.seed message randomizer epoch with
+  cases hv : enc.encode sk.seed message randomizer epoch with
   | some word => simp [FirstSuccess.Result.map]
   | none =>
       cases htail : enc.retryIndexed (m := Id) sk.seed message epoch remaining.length
