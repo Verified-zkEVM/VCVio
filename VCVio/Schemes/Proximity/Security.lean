@@ -57,7 +57,7 @@ private noncomputable def tableRun {F Slot G₁ G₂ Gₜ : Type} {dimension : �
 event are bounded by the two named (1,1)-DLog reductions and one field-sized term. -/
 private theorem prEvent_fresh_verify_le {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     [Field F] [Fintype F] [SampleableType F] [DecidableEq F] [DecidableEq Slot]
-    [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
+    [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂)
