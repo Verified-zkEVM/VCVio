@@ -186,7 +186,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
 /-- An adversary whose successful fresh forgeries obey the degree rule (`A.Admissible`) has the
 same bound for the plain `SignatureAlg.unforgeableExperiment`, since for it the two experiments
 have the same success probability. -/
-theorem unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ : Type}
+theorem signatureAlg_unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ : Type}
     [Field F] [Fintype F] [SampleableType F] [DecidableEq F]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
