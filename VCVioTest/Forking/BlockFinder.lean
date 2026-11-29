@@ -6,7 +6,10 @@ Authors: aryaethn
 module
 
 public import VCVio.CryptoFoundations.CoordinateFork.BlockFinder
+public import VCVio.CryptoFoundations.Rewinding.Threshold
 public import Mathlib.Data.Fin.VecNotation
+meta import VCVio.CryptoFoundations.CoordinateFork.BlockFinder
+meta import VCVio.CryptoFoundations.Rewinding.Threshold
 
 /-!
 # Regression checks for the block finder
@@ -18,6 +21,10 @@ cost `4`, both evaluated from the theorem's statement and strictly below the tri
 
 **A nonempty good set.** A table with seven accepted challenges, six of them good, checks the
 good set that the success probability counts.
+
+**Running the finder.** The finder is computable, with the sampler `FinEnum.SampleableType` gives
+the challenges through `Pi.finEnum`. It is run against the table on every outcome of its coins,
+and each outcome's result and number of calls are checked.
 
 The one-alphabet contract is checked in `VCVioTest/Forking/CoordinateFinder.lean`.
 -/
@@ -43,19 +50,20 @@ instance : ∀ u, Fintype (alph u)
   | 0 => inferInstanceAs (Fintype (Fin 5))
   | 1 => inferInstanceAs (Fintype (Fin 3))
 
+instance : ∀ u, FinEnum (alph u)
+  | 0 => inferInstanceAs (FinEnum (Fin 5))
+  | 1 => inferInstanceAs (FinEnum (Fin 3))
+
 instance : ∀ u, Nonempty (alph u)
   | 0 => inferInstanceAs (Nonempty (Fin 5))
   | 1 => inferInstanceAs (Nonempty (Fin 3))
-
-noncomputable instance : SampleableType ((u : Fin 2) → alph u) :=
-  SampleableType.piOfFintype alph
 
 /-- Thresholds `(3, 2)`. -/
 def k : Fin 2 → ℕ := ![3, 2]
 
 /-- The error of thresholds `(3, 2)` over `Fin 5` and `Fin 3` is `2/5 + 1/3 = 11/15`. -/
-theorem kappa_eq : (∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (alph j) : ℝ≥0∞)) = 11 / 15 := by
-  rw [Fin.sum_univ_two]
+theorem kappa_eq : blockError (S := alph) k = 11 / 15 := by
+  rw [blockError, Fin.sum_univ_two]
   have h5 : Fintype.card (alph 0) = 5 := by decide
   have h3 : Fintype.card (alph 1) = 3 := by decide
   simp only [k, h5, h3, Matrix.cons_val_zero, Matrix.cons_val_one]
@@ -89,5 +97,22 @@ example : (Finset.univ.filter fun c : (u : Fin 2) → alph u => ρ c = true).car
 
 example : (blockGoodSet k ρ).card = 6 := by
   decide +kernel
+
+/-- The finder against `ρ`, run on every outcome of its coins. A rejected centre, one of eight,
+ends the run after one call. The accepted centre `(4, 2)` has no accepted neighbour, so the finder
+reads all four coordinate-`0` neighbours and both coordinate-`1` neighbours and fails after
+`1 + 4 + 2 = 7` calls. A good centre has two accepted and two rejected coordinate-`0` neighbours
+and one of each at coordinate `1`, so the finder succeeds after `4` to `7` calls and returns a
+block star of `1 + 2 + 1 = 4` accepted challenges. Both outcomes occur. -/
+def runCheck : IO Unit := do
+  let outcomes := samplerOutcomes (runFinder (blockFinder (S := alph) k) ρ)
+  unless outcomes.all fun z => match z.1 with
+      | some X => X.card == 4 && decide (∀ c ∈ X, ρ c = true) && 4 ≤ z.2 && z.2 ≤ 7
+      | none => z.2 == 1 || z.2 == 7 do
+    throw <| IO.userError s!"block finder: unexpected outcome costs {outcomes.map (·.2)}"
+  unless outcomes.any (·.1.isSome) && outcomes.any (·.1.isNone) do
+    throw <| IO.userError "block finder: every outcome succeeded, or none did"
+
+run_cmd liftM runCheck
 
 end BlockFinderTest
