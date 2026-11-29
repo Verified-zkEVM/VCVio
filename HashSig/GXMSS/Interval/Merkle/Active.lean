@@ -94,21 +94,21 @@ theorem recoverRoot_authPath_isActive {PP T X H : Type} {w v : ℕ}
     P.recoverRoot pp e (xs e) (authPath P I pp xs fillers e) =
       root P I pp xs fillers := by
   have hn : ∀ subtreeHeight, 0 < subtreeHeight → subtreeHeight ≤ h → ∀ l r,
-      ordinaryNode P pp subtreeHeight (e.val / 2 ^ subtreeHeight) l r =
+      HashInstance.nodeExtension P pp subtreeHeight (e.val / 2 ^ subtreeHeight) l r =
         node P I pp fillers subtreeHeight (e.val / 2 ^ subtreeHeight) l r := by
     intro subtreeHeight _ hle l r
     have hl' : subtreeHeight < h + 1 := by omega
     have hi' := (PerfectMerkleTree.ancestor_legal e subtreeHeight hle).2
-    simpa [ordinaryNode, hl', hi'] using
+    simpa [HashInstance.nodeExtension, hl', hi'] using
       (node_isActive_ancestor P I pp fillers e he subtreeHeight hle l r).symm
-  have hc := PerfectMerkleTree.climb_congr_ancestors (ordinaryNode P pp) (node P I pp fillers)
-    e.val (P.leafHash pp e (xs e)) (List.ofFn (authPath P I pp xs fillers e))
+  have hc := PerfectMerkleTree.climb_congr_ancestors (HashInstance.nodeExtension P pp)
+    (node P I pp fillers) e.val (P.leafHash pp e (xs e)) (List.ofFn (authPath P I pp xs fillers e))
     (by intro subtreeHeight hp hl l r; exact hn subtreeHeight hp (by simpa using hl) l r)
   have heq := PerfectMerkleTree.climb_authPath
     (leaf P I pp xs fillers) (node P I pp fillers) e.val h
   rw [← ofFn_authPath, leaf_isActive P I pp xs fillers e he] at heq
   rw [Nat.div_eq_of_lt e.isLt] at heq
-  rw [recoverRoot_eq_climb]
+  rw [HashInstance.recoverRoot_eq_climb]
   exact hc.trans (by simpa [root, subtreeRoot] using heq)
 
 /-- A maximal inactive subtree contributes exactly its sampled digest, irrespective of the

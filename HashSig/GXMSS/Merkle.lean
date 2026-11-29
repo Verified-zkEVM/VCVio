@@ -12,8 +12,9 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 # Hashed-leaf Merkle adapters
 
 Construction 1 of ePrint 2025/055 hashes endpoint vectors at level zero and pairs left to right.
-`PerfectMerkleTree` supplies the root and the leaf-first authentication paths. Paths here are
-functions on `Fin h`, converted to the lists `PerfectMerkleTree` uses inside the definitions.
+`PerfectMerkleTree` supplies the root and the leaf-first authentication paths, on the leaves
+`leafExtension` and the pair hash `nodeExtension`. Paths here are functions on `Fin h`;
+`ofFn_authPath` and `recoverRoot_eq_climb` relate them to the lists `PerfectMerkleTree` uses.
 -/
 
 public section
@@ -34,44 +35,46 @@ namespace HashInstance
     (z : Fin (h + 1)) (t : Fin (2 ^ h)) (left right : H) : H :=
   (HashInstance.thf P).eval pp (P.treeTweak (z, t)) (P.pairInput (left, right))
 
-/-- Natural-index extension of finite leaves. The default is used only outside the leaf domain. -/
-private def leafExtension (P : HashInstance PP T X H h w v) (pp : PP)
+/-- The leaves as a function on `ℕ`, as `PerfectMerkleTree` takes them. Past the last leaf it
+returns the hash of leaf zero; no root or path of the tree reads those values. -/
+@[expose] def leafExtension (P : HashInstance PP T X H h w v) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (t : ℕ) : H :=
   if ht : t < 2 ^ h then P.leafHash pp ⟨t, ht⟩ (xs ⟨t, ht⟩) else P.leafHash pp 0 (xs 0)
 
-/-- Natural-index extension of the full finite tree rectangle. Outside the rectangle it returns
-its left argument; legal computations are independent of those values. -/
-private def nodeExtension (P : HashInstance PP T X H h w v) (pp : PP)
+/-- The pair hash as a function of natural-number height and index, as `PerfectMerkleTree` takes
+it. Outside the addresses of the tree it returns its left argument; no root or path of the tree
+reads those values. -/
+@[expose] def nodeExtension (P : HashInstance PP T X H h w v) (pp : PP)
     (z t : ℕ) (left right : H) : H :=
   if hz : z < h + 1 then
     if ht : t < 2 ^ h then P.nodeHash pp ⟨z, hz⟩ ⟨t, ht⟩ left right else left
   else left
 
 /-- Finite-to-natural leaf conversion agrees with the hashed endpoint vector. -/
-@[simp] private theorem leafExtension_fin (P : HashInstance PP T X H h w v) (pp : PP)
+@[simp] theorem leafExtension_fin (P : HashInstance PP T X H h w v) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (e : Fin (2 ^ h)) :
     P.leafExtension pp xs e = P.leafHash pp e (xs e) := by
   simp [leafExtension]
 
 /-- Finite-to-natural node conversion preserves the full rectangle and left/right order. -/
-@[simp] private theorem nodeExtension_fin (P : HashInstance PP T X H h w v) (pp : PP)
+@[simp] theorem nodeExtension_fin (P : HashInstance PP T X H h w v) (pp : PP)
     (z : Fin (h + 1)) (t : Fin (2 ^ h)) (left right : H) :
     P.nodeExtension pp z t left right = P.nodeHash pp z t left right := by
   simp [nodeExtension, z.isLt]
 
 /-- The root constructed from hashed endpoint vectors. -/
-def merkleRoot (P : HashInstance PP T X H h w v) (pp : PP)
+@[expose] def merkleRoot (P : HashInstance PP T X H h w v) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) : H :=
   PerfectMerkleTree.merkleRoot (P.leafExtension pp xs) (P.nodeExtension pp) h 0
 
 /-- Canonical authentication path, ordered from the leaf level upward. -/
-def authPath (P : HashInstance PP T X H h w v) (pp : PP)
+@[expose] def authPath (P : HashInstance PP T X H h w v) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (e : Fin (2 ^ h)) : Fin h → H :=
   fun z => (PerfectMerkleTree.authPath (P.leafExtension pp xs)
     (P.nodeExtension pp) e h)[z.val]'(by simp)
 
 /-- Converting the finite path to the engine representation preserves leaf-first order. -/
-@[simp] private theorem ofFn_authPath (P : HashInstance PP T X H h w v) (pp : PP)
+@[simp] theorem ofFn_authPath (P : HashInstance PP T X H h w v) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (e : Fin (2 ^ h)) :
     List.ofFn (P.authPath pp xs e) =
       PerfectMerkleTree.authPath (P.leafExtension pp xs) (P.nodeExtension pp) e h := by
@@ -81,9 +84,15 @@ def authPath (P : HashInstance PP T X H h w v) (pp : PP)
     simp [authPath]
 
 /-- Recover a root from a hashed endpoint vector and one sibling per level, leaf first. -/
-def recoverRoot (P : HashInstance PP T X H h w v) (pp : PP)
+@[expose] def recoverRoot (P : HashInstance PP T X H h w v) (pp : PP)
     (e : Fin (2 ^ h)) (xs : Fin v → H) (auth : Fin h → H) : H :=
   PerfectMerkleTree.climb (P.nodeExtension pp) e (P.leafHash pp e xs) (List.ofFn auth)
+
+/-- `recoverRoot` is the climb of `PerfectMerkleTree` from the hashed leaf along the path. -/
+theorem recoverRoot_eq_climb (P : HashInstance PP T X H h w v) (pp : PP)
+    (e : Fin (2 ^ h)) (xs : Fin v → H) (auth : Fin h → H) :
+    P.recoverRoot pp e xs auth =
+      PerfectMerkleTree.climb (P.nodeExtension pp) e (P.leafHash pp e xs) (List.ofFn auth) := rfl
 
 /-- The honest path reconstructs the constructed root at natural index zero. -/
 theorem recoverRoot_authPath (P : HashInstance PP T X H h w v) (pp : PP)
@@ -99,15 +108,15 @@ theorem merkleRoot_zero (P : HashInstance PP T X H 0 w v) (pp : PP)
     P.merkleRoot pp xs = P.leafHash pp 0 (xs 0) := by
   simp [merkleRoot, leafExtension]
 
-/-- Finite hashed-leaf agreement supplies the private natural-index adapter agreement. -/
-private theorem leafExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
+/-- Leaf hashes that agree on every epoch give leaf extensions that agree below `2 ^ h`. -/
+theorem leafExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H)
     (hl : ∀ e, P.leafHash pp e (xs e) = Q.leafHash qq e (ys e)) (t : ℕ) (ht : t < 2 ^ h) :
     P.leafExtension pp xs t = Q.leafExtension qq ys t := by
   simpa [leafExtension, ht] using hl ⟨t, ht⟩
 
 /-- Reachable finite hash agreement supplies all natural-index engine obligations. -/
-private theorem nodeExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
+theorem nodeExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
     (hn : PerfectMerkleTree.NodeHashAgreement h (P.nodeHash pp) (Q.nodeHash qq))
     (z : ℕ) (hpos : 0 < z) (hz : z ≤ h) (t : ℕ) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
     (l r : H) : P.nodeExtension pp z t l r = Q.nodeExtension qq z t l r := by
