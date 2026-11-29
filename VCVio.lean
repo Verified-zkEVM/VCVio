@@ -862,6 +862,7 @@ public import VCVio.Schemes.OOPS.AGM.Security
 public import VCVio.Schemes.OOPS.AGM.Table
 public import VCVio.Schemes.OOPS.Admissibility
 public import VCVio.Schemes.OOPS.Basic
+public import VCVio.Schemes.OOPS.Unforgeability
 public import VCVio.Schemes.OOPS.Weights
 public import VCVio.Schemes.PRFEncryption
 public import VCVio.Schemes.Pedersen

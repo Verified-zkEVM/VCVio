@@ -7,13 +7,14 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.Schemes.OOPS.AGM.Adversary
 public import VCVio.Schemes.OOPS.Weights
+public import VCVio.Schemes.OOPS.Unforgeability
 
-/-! # Target-topic degree admissibility for OOPS
+/-! # The OOPS degree rule as an adversary property
 
-Only distinct signed scalar messages on the final forgery's topic count toward the degree.
-Repeated signatures and signatures on other topics do not consume this allowance. The
-adversary predicate constrains successful fresh forgeries in the existing signature game under
-its random-oracle runtime; it introduces no separate EUF-CMA experiment.
+The degree rule `admissible` gives a nonzero gap coordinate for every explanation of a fresh
+forgery. `AlgebraicAdversary.Admissible` says that an adversary's successful fresh forgeries in
+`SignatureAlg.unforgeableExperiment` obey the rule; for such an adversary that experiment and
+`OOPS.unforgeableExperiment` have the same success probability.
 -/
 
 public section
@@ -21,16 +22,6 @@ public section
 open OracleComp OracleSpec
 
 namespace OOPS
-
-/-- At most `degree` distinct signed scalar messages lie on the final forgery's topic. -/
-@[expose] def admissible {F T : Type} [DecidableEq F] [DecidableEq T]
-    (degree : ℕ) (mt : F × T) (signed : List (F × T)) : Prop :=
-  ((signed.filter fun q => q.2 = mt.2).map Prod.fst).toFinset.card ≤ degree
-
-/-- The degree rule is decidable from the signed messages and the final topic. -/
-instance {F T : Type} [DecidableEq F] [DecidableEq T]
-    (degree : ℕ) (mt : F × T) (signed : List (F × T)) :
-    Decidable (admissible degree mt signed) := by unfold admissible; infer_instance
 
 /-- The actual signing list yields a nonzero target coordinate for every explanation vector
 when the final message is fresh and obeys the target-topic degree rule. -/

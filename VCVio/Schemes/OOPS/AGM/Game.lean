@@ -7,11 +7,12 @@ Authors: Quang Dao
 module
 public import VCVio.Schemes.OOPS.AGM.Table
 
-/-! # Signing transcripts in the existing OOPS signature game
+/-! # Signing transcripts in the OOPS signature games
 
-The fixed-table interpretation preserves the actual signing messages of the existing
-signature experiment. In particular, its target-topic degree predicate transports without
-introducing another unforgeability experiment.
+The fixed-table interpretation preserves the actual signing messages of the signature
+experiment, so freshness and the degree rule transport with it. Both
+`SignatureAlg.unforgeableExperiment` and `OOPS.unforgeableExperiment` become a probability over the
+common scalar-table view.
 -/
 
 public section
@@ -144,40 +145,71 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
     exact ⟨((w, true), cache), hc, rfl⟩) (by simpa only [hm, hs] using hfresh) rfl
   simpa only [hm, hs] using hadm
 
-open scoped Classical in
-private theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
+/-- The signature experiment with an arbitrary final test on the forged message, the signed
+messages and the verification bit. `SignatureAlg.unforgeableExperiment` and
+`OOPS.unforgeableExperiment` are two instances. -/
+private def winExperiment {F T G₁ G₂ Gₜ : Type}
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (degree : ℕ)
+    (win : F × T → List (F × T) → Bool → Bool)
+    (A : SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree)) :
+    OracleComp (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) Bool := do
+  let (pk, sk) ← (scheme (T := T) e g₂ degree).keygen
+  let ((msg, σ), log) ← (scheme (T := T) e g₂ degree).runWithSigningOracle pk sk (A.main pk)
+  let verified ← (scheme (T := T) e g₂ degree).verify pk msg σ
+  return win msg (log.map fun q => q.1) verified
+
+open scoped Classical in
+private theorem unforgeableExperiment_eq_winExperiment {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
+    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (degree : ℕ)
+    (A : SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree)) :
+    SignatureAlg.unforgeableExperiment A =
+      winExperiment e g₂ degree (fun m signed v => !decide (m ∈ signed) && v) A := by
+  simp only [SignatureAlg.unforgeableExperiment, winExperiment,
+    QueryLog.wasQueried_eq_decide_mem_map_fst]
+  congr!
+
+private theorem oopsExperiment_eq_winExperiment {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [DecidableEq F] [DecidableEq T] [AddCommGroup G₁] [Module F G₁]
+    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (degree : ℕ)
+    (A : SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree)) :
+    OOPS.unforgeableExperiment A = winExperiment e g₂ degree
+      (fun m signed v => !decide (m ∈ signed) && decide (admissible degree m signed) && v) A :=
+  rfl
+
+private theorem winExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
+    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (degree : ℕ)
+    (win : F × T → List (F × T) → Bool → Bool)
     (A : SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree))
     (H : T × Fin (degree + 1) → G₁) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (SignatureAlg.unforgeableExperiment A) =
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (winExperiment e g₂ degree win A) =
       (do
         let x ← ($ᵗ F : ProbComp F)
         let z ← weightedFixedRun H
           (fun m => x • ((terms degree m).map fun p => p.2 • H p.1).sum)
           (A.main (x • g₂))
-        return decide (z.1.1 ∉ weightedSignedMessages z.2) &&
-          decide (e z.1.2 g₂ = e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum)
-            (x • g₂))) := by
-  classical
+        return win z.1.1 (weightedSignedMessages z.2)
+          (decide (e z.1.2 g₂ = e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum)
+            (x • g₂)))) := by
   have hlift := fun {α : Type} (oa : ProbComp α) =>
     simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
-  simp only [SignatureAlg.unforgeableExperiment, scheme, bind_assoc, pure_bind,
+  simp only [winExperiment, scheme, bind_assoc, pure_bind,
     simulateQ_bind, simulateQ_pure, hlift, hash, simulateQ_unifFwd_weightedQuery]
   apply bind_congr
   intro x
   have h := congrArg (fun oc => (fun z : ((F × T) × G₁) × List (F × T) =>
-    decide (z.1.1 ∉ z.2) && decide (e z.1.2 g₂ =
-      e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum) (x • g₂))) <$> oc)
+    win z.1.1 z.2 (decide (e z.1.2 g₂ =
+      e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum) (x • g₂)))) <$> oc)
     (runWithSigningOracle_fixedTable e g₂ (x • g₂) degree x H (A.main (x • g₂)))
-  simp only [Functor.map_map, bind_pure_comp,
-    QueryLog.wasQueried_eq_decide_mem_map_fst, decide_not] at h ⊢
+  simp only [Functor.map_map, bind_pure_comp] at h ⊢
   convert h using 2
-  · funext a
-    congr 2
-    exact decide_eq_decide.mpr Iff.rfl
-  · simp only [scheme, hash, bind_pure_comp]
+  simp only [scheme, hash, bind_pure_comp]
 
 private theorem terms_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module F G]
     (ts : List (I × F)) (ρ : I → F) (g : G) :
@@ -206,9 +238,52 @@ theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
   · exact hfresh
   · simpa only [terms_smul, scalarHash] using hverify
 
-/-- Generator bijectivity identifies the existing advantage with the common scalar-table
-view. This preserves both freshness and the original pairing verification equation. -/
-theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
+/-- Generator bijectivity turns the success probability of a `winExperiment` into the probability
+of its final test in the common scalar-table view, where verification is the original pairing
+equation. -/
+private theorem winExperiment_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
+    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
+    [DecidableEq Gₜ] [DecidableEq T]
+    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
+    (win : F × T → List (F × T) → Bool → Bool)
+    (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree)
+    (hg₁ : Function.Bijective (· • g₁ : F → G₁))
+    (S : Finset (T × Fin (degree + 1)))
+    (hS : QueriesCovered S (winExperiment e g₂ degree win A.toUnforgeableAdversary)) :
+    (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)).evalDist
+        (winExperiment e g₂ degree win A.toUnforgeableAdversary) {true} =
+      Pr{let ρ ← ($ᵗ (S → F) : ProbComp _)
+         let x ← ($ᵗ F : ProbComp F)
+         let z ← fixedView A (extendTable S 0 ρ) x}[
+        win z.1.value.data (weightedSignedMessages z.2)
+          (decide (e (forgery z.1).2 g₂ =
+            e (scalarHash degree (extendTable S 0 ρ) z.1.value.data • g₁) (x • g₂))) = true] := by
+  classical
+  have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := by
+    constructor
+    · intro a b h
+      exact funext fun i => hg₁.1 (congrFun h i)
+    · intro H
+      choose ρ hρ using fun i => hg₁.2 (H i)
+      exact ⟨ρ, funext hρ⟩
+  have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij).bind_left
+    (fun H : S → G₁ => simulateQ
+      (unifFwdAnswerImpl (QueryImpl.ofFn (extendTable S 0 H)))
+      (winExperiment e g₂ degree win A.toUnforgeableAdversary))
+  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton]
+  rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
+    ← h.prEvent_eq (· = true)]
+  have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
+      (fun i => extendTable S 0 ρ i • g₁) := funext (extendTable_smul S ρ g₁)
+  simp only [bind_map_left, winExperiment_fixedTable, htab, terms_smul,
+    AlgebraicAdversary.toUnforgeableAdversary, weightedFixedRun, simulateQ_map,
+    StateT.run_map, fixedView, rawMain, scalarHash, prEvent_norm, forgery]
+  rfl
+
+/-- Generator bijectivity identifies the EUF-CMA advantage with the common scalar-table view.
+This preserves both freshness and the original pairing verification equation. -/
+theorem signatureAlg_unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
     [DecidableEq Gₜ] [DecidableEq T]
@@ -226,26 +301,35 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
           e (forgery z.1).2 g₂ =
             e (scalarHash degree (extendTable S 0 ρ) z.1.value.data • g₁) (x • g₂)] := by
   classical
-  have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := by
-    constructor
-    · intro a b h
-      exact funext fun i => hg₁.1 (congrFun h i)
-    · intro H
-      choose ρ hρ using fun i => hg₁.2 (H i)
-      exact ⟨ρ, funext hρ⟩
-  have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij).bind_left
-    (fun H : S → G₁ => simulateQ
-      (unifFwdAnswerImpl (QueryImpl.ofFn (extendTable S 0 H)))
-      (SignatureAlg.unforgeableExperiment A.toUnforgeableAdversary))
-  rw [SignatureAlg.unforgeableAdvantage, ProbCompRuntime.rom_evalDist,
-    ← prEvent_eq_evalDist_singleton]
-  rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
-    ← h.prEvent_eq (· = true)]
-  have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
-      (fun i => extendTable S 0 ρ i • g₁) := funext (extendTable_smul S ρ g₁)
-  simp only [bind_map_left, unforgeableExperiment_fixedTable, htab, terms_smul,
-    AlgebraicAdversary.toUnforgeableAdversary, weightedFixedRun, simulateQ_map,
-    StateT.run_map, fixedView, rawMain, scalarHash, prEvent_norm,
-    Bool.and_eq_true, decide_eq_true_eq, forgery]
+  rw [unforgeableExperiment_eq_winExperiment] at hS
+  rw [SignatureAlg.unforgeableAdvantage, unforgeableExperiment_eq_winExperiment,
+    winExperiment_eq_scalarTable _ A hg₁ S hS]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq]
+
+/-- Generator bijectivity identifies the OOPS advantage with the common scalar-table view: a
+fresh message, the degree rule and the original pairing verification equation. -/
+theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [DecidableEq F] [AddCommGroup G₁] [Module F G₁]
+    [SampleableType G₁] [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
+    [DecidableEq Gₜ] [DecidableEq T]
+    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
+    (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree)
+    (hg₁ : Function.Bijective (· • g₁ : F → G₁))
+    (S : Finset (T × Fin (degree + 1)))
+    (hS : QueriesCovered S (OOPS.unforgeableExperiment A.toUnforgeableAdversary)) :
+    OOPS.unforgeableAdvantage
+        (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)) A.toUnforgeableAdversary =
+      Pr{let ρ ← ($ᵗ (S → F) : ProbComp _)
+         let x ← ($ᵗ F : ProbComp F)
+         let z ← fixedView A (extendTable S 0 ρ) x}[
+        z.1.value.data ∉ weightedSignedMessages z.2 ∧
+          admissible degree z.1.value.data (weightedSignedMessages z.2) ∧
+          e (forgery z.1).2 g₂ =
+            e (scalarHash degree (extendTable S 0 ρ) z.1.value.data • g₁) (x • g₂)] := by
+  rw [oopsExperiment_eq_winExperiment] at hS
+  rw [OOPS.unforgeableAdvantage, oopsExperiment_eq_winExperiment,
+    winExperiment_eq_scalarTable _ A hg₁ S hS]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
+    and_assoc]
 
 end OOPS.AGM

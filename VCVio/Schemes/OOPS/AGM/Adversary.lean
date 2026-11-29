@@ -12,8 +12,8 @@ public import VCVio.Schemes.OOPS.Basic
 
 An adversary receives the first generator and the second generator/public key. Hash queries
 name a topic/degree base; signing queries name a scalar/topic pair. Its output is read as a
-message and the first first-source point, or zero when there is none. Forgetting the explanations
-forwards exactly the queries to the original signature algorithm's oracles.
+message and the first point in the first source group, or zero when there is none. Forgetting the
+explanations forwards exactly the queries to the original signature algorithm's oracles.
 -/
 
 public section
