@@ -130,7 +130,7 @@ theorem verify_signatureOfWord_isActive [DecidableEq H]
     (hc : Consistent hash I pk sk) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep)
     (msg : M) (wr : Codeword v (2 ^ w) × R)
     (hw : let complete := sk.complete
-      enc.value complete.seed msg wr.2 ep = some wr.1) :
+      enc.encode complete.seed msg wr.2 ep = some wr.1) :
     verify hash enc pk ep msg (signatureOfWord hash I sk ep wr) = true := by
   let complete := sk.complete
   rcases hc with ⟨hseed, hend, hroot⟩

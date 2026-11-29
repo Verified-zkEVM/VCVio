@@ -41,25 +41,26 @@ open IncomparableEncoding IntervalMerkle ENNReal OracleComp
 @[expose] def enc : IncomparableEncoding Unit Unit Bool (Fin 8) 1 2 where
   code := {fun _ => 0}
   incomparable := by
-    intro x hx y hy
-    have hx' : x = fun _ => 0 := Set.mem_singleton_iff.mp hx
-    have hy' : y = fun _ => 0 := Set.mem_singleton_iff.mp hy
-    subst x y
-    intro hne
-    exact (hne rfl).elim
-  encode := fun _ _ r _ => if r then some ⟨fun _ => 0, Set.mem_singleton _⟩ else none
+    intro x hx y hy hne
+    exact (hne ((Set.mem_singleton_iff.mp hx).trans (Set.mem_singleton_iff.mp hy).symm)).elim
+  encode _ _ r _ := if r then some (fun _ => 0) else none
+  mem_code_of_encode_eq_some := by
+    intro _ _ r _ x h
+    cases r <;> simp_all [eq_comm]
 
 private theorem failure_half (pp : Unit) (msg : Unit) (ep : Fin 8) :
     enc.failureMass ProbCompRuntime.probComp ($ᵗ Bool) pp msg ep = 2⁻¹ := by
-  rw [IncomparableEncoding.failureMass_eq_probability, ProbCompRuntime.probComp_evalDist,
-    evalDist_map_apply ($ᵗ Bool) Measurable.of_discrete (measurableSet_singleton true)]
-  change 𝒟[$ᵗ Bool] {r | enc.failed pp msg ep r = true} = 2⁻¹
-  rw [← prEvent_eq_evalDist_of_discrete]
-  have heq : ∀ r : Bool, enc.failed pp msg ep r = true ↔ r = false := by
-    intro r
-    cases r <;> simp [IncomparableEncoding.failed, IncomparableEncoding.value, enc]
-  simp_rw [heq]
-  exact SampleableType.prEvent_uniformSample_eq_singleton false
+  have hclass : (fun r => (enc.encode pp msg r ep).isNone) = fun r : Bool => !r := by
+    funext r
+    cases r <;> rfl
+  rw [IncomparableEncoding.failureMass_eq_probability, hclass,
+    ProbCompRuntime.probComp_evalDist, evalDist_map _ Measurable.of_discrete,
+    MeasureTheory.Measure.map_apply Measurable.of_discrete (MeasurableSet.singleton true)]
+  have hpre : (fun r : Bool => !r) ⁻¹' ({true} : Set Bool) = {false} := by
+    ext r
+    cases r <;> simp
+  rw [hpre]
+  simp
 
 private theorem error_half :
     enc.UniformErrorAtMost ProbCompRuntime.probComp ($ᵗ Bool) 2⁻¹ := by

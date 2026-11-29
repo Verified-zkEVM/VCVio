@@ -18,19 +18,13 @@ open IncomparableEncoding ENNReal GXMSS.IntervalMerkle
 
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-/-- Every generated interval key satisfies the mixed-root and complete-chain equations. -/
-theorem consistent_generated [SampleableType H] [SampleableType R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (ks : PublicKey PP H × SecretKey PP H h v I)
-    (hks : (scheme hash enc K I).Generated ProbCompRuntime.probComp ks) :
-    Consistent hash I ks.1 ks.2 := by
-  rw [SyncSignatureAlg.Generated, ProbCompRuntime.probComp_evalDist,
-    ← prEvent_eq_evalDist_map] at hks
-  obtain ⟨_, hmem, rfl⟩ := (OracleComp.prEvent_pos_iff _ _).mp hks
-  simp only [scheme, keygen, mem_support_bind_iff, support_pure,
-    Set.mem_singleton_iff] at hmem
-  obtain ⟨pp, _, starts, _, fillers, _, rfl⟩ := hmem
+/-- Every key pair that interval key generation can return is consistent. -/
+theorem consistent_of_mem_support_keygen [SampleableType H]
+    (hash : HashInstance PP T X H h w v) (I : Interval h)
+    (ks : PublicKey PP H × SecretKey PP H h v I)
+    (hks : ks ∈ support (keygen hash I)) : Consistent hash I ks.1 ks.2 := by
+  simp only [keygen, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hks
+  obtain ⟨pp, _, starts, _, fillers, _, rfl⟩ := hks
   exact consistent_keys hash I pp starts fillers
 
 /-- At an active epoch, honest signing accepts exactly the successful retry outputs. -/
@@ -61,7 +55,7 @@ theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [Dec
   cases o with
   | none => simp [SyncSignatureAlg.accepts]
   | some wr =>
-      have hv := IncomparableEncoding.Retry.value_eq_some_of_mem_retry enc
+      have hv := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
         ($ᵗ R) ks.2.complete.seed msg ep K wr.1 wr.2 ho
       have ha := verify_signatureOfWord_isActive hash enc I ks.1 ks.2 hc ep he msg wr hv
       simp [SyncSignatureAlg.accepts, ha]
@@ -78,7 +72,7 @@ theorem successMass_eq_one_sub_pow_isActive
       1 - (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) ks.2.complete.seed msg ep) ^ K := by
   rw [successMass_eq_retry_isActive hash enc K I ks hc ep he]
   exact IncomparableEncoding.Retry.successMass_eq_one_sub_pow enc ProbCompRuntime.probComp
-    ProbCompRuntime.samplingLaws_probComp ($ᵗ R) (by unfold LosslessSampler; simp)
+    ProbCompRuntime.samplingLaws_probComp ($ᵗ R) (losslessSampler_probComp _)
       ks.2.complete.seed msg ep K
 
 /-- Inactive epochs have zero success mass because signing returns explicit failure. -/
@@ -100,7 +94,8 @@ theorem completePerKey_isActive [SampleableType H] [SampleableType R] [Decidable
       (Epoch.IsActive I) (δ ^ K) := by
   intro ks hks ep hactive msg
   rw [successMass_eq_one_sub_pow_isActive hash enc K I ks
-    (consistent_generated hash enc K I ks hks) ep hactive]
+    (consistent_of_mem_support_keygen hash I ks
+      (((scheme hash enc K I).generated_probComp_iff_mem_support ks).mp hks)) ep hactive]
   exact tsub_le_tsub_left (pow_le_pow_left' (he ks.2.complete.seed msg ep) K) 1
 
 /-- Canonical joint correctness holds at every active epoch without conditioning on signing. -/
