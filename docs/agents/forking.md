@@ -105,9 +105,11 @@ centre and its collected neighbours as children, `blockArity (k r) = ∑ j, (k r
 `∑ r, κ r` by `OracleComp.blockTreeError_le_sum`) for the round errors `κ r`, and cost
 `∏ r, blockArity (k r)`. One round of the counted finder
 is the block step with probabilistic children (`OracleComp.runFinder_blockTreeFinder_succ`), so the
-induction uses the success and cost clauses above. The finder sequences coordinates with
-`Fintype.mPi` and is noncomputable, and it draws its centres uniformly over the challenges rather
-than by index into a pool.
+induction uses the success and cost clauses above. The finder takes `[∀ r, FinEnum (ι r)]` and
+`[∀ r i, FinEnum (S r i)]`: the children of a node are listed in the order of the coordinates'
+`FinEnum` instance (`OracleComp.blockChildList`), and it is computable given computable samplers of
+the challenges. It draws its centres uniformly over the challenges rather than by index into a
+pool.
 
 ## Quadratic forks: seeded vs replay
 

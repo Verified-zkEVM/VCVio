@@ -72,7 +72,8 @@ theorem cons_isStructured_of {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 
       (children (p 0)).2.leaf (Function.update (fun i => p i.succ) r j) r) at ht
     simpa only [← Fin.tail_def, Fin.tail_update_succ] using ht
 
-/-- Distinct root challenges and structured children form a structured threshold tree. -/
+/-- Distinct root challenges and structured children form a structured threshold tree: the case
+of `VecTree.cons_isStructured_of` whose node predicate is injectivity. -/
 theorem cons_isStructured {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 1) → ℕ}
     (children : Fin (k 0) → C 0 × VecTree (fun i : Fin n => C i.succ) (fun i : Fin n => k i.succ))
     (hroot : Function.Injective fun j => (children j).1)
