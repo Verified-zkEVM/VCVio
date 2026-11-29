@@ -33,6 +33,9 @@ Default fast checks (shared with per-PR CI):
   - uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py and extract-doc-fragments.py --check
   - scripts/test-docnames.sh, then uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
     (the declaration names the guides cite, against the oleans the build produced)
+  - uv run --no-project --python 3.12 python ./scripts/test-check-writing.py (the tests of how
+    VCVio loads PolyFun's advisory writing checker; the Writing workflow runs the checker itself
+    on pull requests)
 
 Optional checks:
   --lint    Batteries environment linters, one process per proof library as in CI
@@ -116,6 +119,7 @@ uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python ./scripts/extract-doc-fragments.py --check
 bash scripts/test-docnames.sh
 uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
+uv run --no-project --python 3.12 python ./scripts/test-check-writing.py
 
 if (( run_lint )); then
   echo ""
