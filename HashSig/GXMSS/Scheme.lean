@@ -88,7 +88,9 @@ variable {PP T X H M R : Type} {h w v : ℕ}
     ProbComp (Option (Signature R H h v)) :=
   Option.map (signatureOfWord hash sk ep) <$> enc.retry ($ᵗ R) sk.seed msg ep K
 
-/-- All-input verification re-encodes, completes chains, and checks the recovered root. -/
+/-- Verification re-encodes the message, completes each chain from the signature value, and
+compares the root recovered along the path with the public root. It rejects when the encoding
+fails. -/
 @[expose] def verify [DecidableEq H] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (pk : PublicKey PP H) (ep : Fin (2 ^ h)) (msg : M) (sig : Signature R H h v) : Bool :=

@@ -10,12 +10,12 @@ public import HashSigTest.GXMSS.Chain
 import all HashSig.GXMSS.Merkle
 
 /-!
-# Merkle foundation probes
+# Merkle tree examples
 
-Finite controls pin leaf hashing, tree addresses and ordered authentication-path recovery.
+Small trees check leaf hashing, tree addresses and the order of authentication-path recovery.
 
-These implementation fixtures import the owning chain/Merkle kernels privately for their concrete
-computations. Ordinary endpoint applications are checked separately through public imports.
+The file uses `import all` on the chain and Merkle modules so that `decide` can evaluate their
+definitions.
 -/
 
 public section

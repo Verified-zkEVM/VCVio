@@ -16,12 +16,14 @@ import all HashSig.GXMSS.Chain
 import all HashSig.GXMSS.Merkle
 
 /-!
-# GXMSS construction and correctness audit root
+# GXMSS signing and verification examples
 
-Imports the accepted foundations for the corresponding proof modules.
+Evaluates `sign` and `verify` on the height-three trace instance. A signature built from the
+accepted word verifies. A zero retry budget signs nothing, and a failed encoding, another epoch
+and a changed signature value are rejected.
 
-These implementation fixtures import the owning chain/Merkle kernels privately for their concrete
-computations. Ordinary endpoint applications are checked separately through public imports.
+The file uses `import all` on the chain and Merkle modules so that `decide` can evaluate their
+definitions.
 -/
 
 public section
@@ -55,7 +57,7 @@ theorem zero_retries (sk : SecretKey Unit (List ℕ) 3 1) :
     sign (ChainProbe.traceInstance 3 3) enc 0 sk 2 () = pure none :=
   sign_zero _ _ _ _ _
 
-/-- The false randomizer is rejected by actual all-input verification. -/
+/-- A signature whose randomizer fails to encode is rejected. -/
 theorem encoding_failure (pk : PublicKey Unit (List ℕ))
     (ots : Fin 1 → List ℕ) (path : Fin 3 → List ℕ) :
     verify (ChainProbe.traceInstance 3 3) enc pk 2 () ⟨false, ots, path⟩ = false := by

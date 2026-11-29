@@ -12,8 +12,8 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 # Hashed-leaf Merkle adapters
 
 Construction 1 of ePrint 2025/055 hashes endpoint vectors at level zero and pairs left to right.
-The pinned perfect-tree engine supplies the root and leaf-first authentication paths.
-Fixed-length paths use functions on `Fin h`; list conversion is confined to the engine boundary.
+`PerfectMerkleTree` supplies the root and the leaf-first authentication paths. Paths here are
+functions on `Fin h`, converted to the lists `PerfectMerkleTree` uses inside the definitions.
 -/
 
 public section
