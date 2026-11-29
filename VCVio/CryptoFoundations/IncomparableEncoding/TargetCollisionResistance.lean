@@ -20,6 +20,10 @@ query without sampling once `numRecords` records exist, or when its epoch was us
 The adversary outputs `(m*, r*, ep*)`. It wins if `m*` and `r*` encode at `ep*` to the word of a
 successful record at `ep*` whose message/randomizer pair differs from `(m*, r*)`.
 
+Definition 15 rejects a query when the list holds an entry with the same epoch, and inserts
+`(m, ⊥, ep, ⊥)` after `K` failed draws. Here that failed entry counts as an entry with epoch `ep`,
+so the epoch stays blocked.
+
 The paper samples the public parameters and the randomizers uniformly. `Problem` takes both
 samplers as parameters instead.
 

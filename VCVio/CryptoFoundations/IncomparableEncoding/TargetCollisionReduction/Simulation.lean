@@ -99,7 +99,8 @@ hash target. The second history remains a projection of the first. -/
       SM_DT_RTCR_State Tweak M R) ProbComp) +
     sourceCoupledChallenge bridge p K pp
 
-/-- The source record word and hash history agree with the pinned target game. -/
+/-- The SM-rTCR state is the image `targetHistory` of the encoding transcript, and the transcript
+is well formed. -/
 @[expose] def CoupledInv (bridge : Bridge PP M R E Tweak Y n radix) (pp : PP)
     (state : TargetCollisionResistance.Transcript M R E n radix ×
       SM_DT_RTCR_State Tweak M R) : Prop :=
