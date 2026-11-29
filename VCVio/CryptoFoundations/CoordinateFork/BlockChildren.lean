@@ -22,9 +22,12 @@ every `j`.
 succeeds with probability `ε`, the step succeeds with a probability `p` such that
 `ε ≤ κ + (1 - κ) p`, with `κ = ∑ j, (k j - 1) / |S j|`, as for the acceptance oracle.
 
-The proof draws all children in advance (`Rewinding.blockChildren_eager_table`). With a table of
-results as the child, the step succeeds exactly at the good centres of the table's successful
-entries (`OracleComp.prEvent_isSome_blockChildren_table`), so the counting bound
+The step runs the coordinates in the order of the `FinEnum ι` instance and takes each pool in the
+order of the alphabet's `FinEnum` instance; with a computable sampler and computable children it is
+computable. The proof draws all children in advance (`Rewinding.blockChildren_eager_table`), as a
+family over the challenges sequenced in the order of their `FinEnum` instance (`Pi.finEnum`).
+With a table of results as the child, the step succeeds exactly at the good centres of the table's
+successful entries (`OracleComp.prEvent_isSome_blockChildren_table`), so the counting bound
 `CoordinateWise.div_card_filter_le_affine_pi` holds for every table, and the success clause is its
 expectation over the table.
 
@@ -48,8 +51,8 @@ open scoped ENNReal NNReal
 
 namespace OracleComp
 
-variable {ι : Type} [DecidableEq ι] [Fintype ι] {S : ι → Type} [∀ j, DecidableEq (S j)]
-  [∀ j, Fintype (S j)] {W : Type}
+variable {ι : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] {S : ι → Type}
+  [∀ j, DecidableEq (S j)] [∀ j, Fintype (S j)] [∀ j, FinEnum (S j)] {W : Type}
 
 /-- **Success on a table.** With a deterministic table of results as the child, the block step at
 `c₀` succeeds with certainty or not at all, according to whether `c₀` is good for the table's
@@ -69,10 +72,10 @@ theorem prEvent_isSome_blockChildren_table (T : ((i : ι) → S i) → Option W 
       simp
   | some w₀ =>
       have hacc : ρ c₀ = true := by simp [hρ, hw]
-      have hdraws : (Fintype.mPi fun j => ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome)
+      have hdraws : (FinEnum.mPi fun j => ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome)
           (k j - 1) ((neighbourPool c₀ j).map T)) =
-          (fun d j => (d j).map T) <$> Fintype.mPi (blockDraws k ρ c₀) := by
-        rw [Fintype.mPi_map]
+          (fun d j => (d j).map T) <$> FinEnum.mPi (blockDraws k ρ c₀) := by
+        rw [FinEnum.mPi_map]
         congr 1
         funext j
         exact ProbComp.drawUntil_map T _ _ _ _ rfl
@@ -97,20 +100,21 @@ theorem prEvent_isSome_blockChildren_table (T : ((i : ι) → S i) → Option W 
 on it from the counter `0`, with `child c` giving the result of the child at `c` and its cost. The
 result is the centre's result with the collected results of every coordinate, or `none`, together
 with the total cost of the children run. -/
-@[expose] noncomputable def blockChildStep [SampleableType ((i : ι) → S i)]
+@[expose] def blockChildStep [SampleableType ((i : ι) → S i)]
     (child : ((i : ι) → S i) → ProbComp (Option W × ℕ)) (k : ι → ℕ) :
     ProbComp (Option (W × (ι → List W)) × ℕ) := do
   let c₀ ← $ᵗ ((i : ι) → S i)
   (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) k c₀
     (neighbourPool c₀)).run 0
 
+omit [Fintype ι] [∀ j, Fintype (S j)] in
 /-- The block step with probabilistic children has the law of drawing a table of all children
 first and then running the step at a uniform centre with the table as the child. -/
 theorem blockChildStep_eager [SampleableType ((i : ι) → S i)]
     (child : ((i : ι) → S i) → ProbComp (Option W × ℕ)) (k : ι → ℕ) :
     blockChildStep child k =ᵈ
       (do
-        let T ← Fintype.mPi child
+        let T ← FinEnum.mPi child
         let c₀ ← $ᵗ ((i : ι) → S i)
         (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (tableChild ∘ T) k c₀
           (neighbourPool c₀)).run 0) := by
@@ -143,41 +147,43 @@ with these children succeeds with a probability `p` such that `ε ≤ κ + (1 - 
 theorem prEvent_child_le_blockChildStep [SampleableType ((i : ι) → S i)]
     (child : ((i : ι) → S i) → ProbComp (Option W × ℕ)) (k : ι → ℕ) :
     Pr{let z ← (do let c ← $ᵗ ((i : ι) → S i); child c)}[z.1.isSome] ≤
-      (∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞)) +
-        (1 - ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞)) *
-          Pr{let z ← blockChildStep child k}[z.1.isSome] := by
+      blockError (S := S) k + (1 - blockError (S := S) k) *
+        Pr{let z ← blockChildStep child k}[z.1.isSome] := by
+  rw [blockError]
   classical
   have : ∀ j, Nonempty (S j) := fun j => ⟨(Classical.arbitrary ((i : ι) → S i)) j⟩
   let _ : MeasurableSpace (((i : ι) → S i) → Option W × ℕ) := ⊤
   let _ : DiscreteMeasurableSpace (((i : ι) → S i) → Option W × ℕ) := ⟨fun _ => trivial⟩
   set κ : ℝ≥0∞ := ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞) with hκ
-  rw [(Fintype.uniformSample_bind_evalDistEq_mPi child).prEvent_eq,
+  rw [(FinEnum.uniformSample_bind_evalDistEq_mPi child).prEvent_eq,
     (blockChildStep_eager child k).prEvent_eq, prEvent_bind_eq_lintegral_of_discrete,
     prEvent_bind_eq_lintegral_of_discrete]
   simp only [prEvent_isSome_blockChildren_table_uniform]
   simp only [bind_pure_comp, Functor.map_map, SampleableType.prEvent_uniformSample]
   calc ∫⁻ T, ((Finset.univ.filter fun c => (T c).1.isSome = true).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i) ∂𝒟[Fintype.mPi child]
+          Fintype.card ((i : ι) → S i) ∂𝒟[FinEnum.mPi child]
       ≤ ∫⁻ T, κ + (1 - κ) * (((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i)) ∂𝒟[Fintype.mPi child] := by
+          Fintype.card ((i : ι) → S i)) ∂𝒟[FinEnum.mPi child] := by
         refine lintegral_mono fun T => ?_
         have h := CoordinateWise.div_card_filter_le_affine_pi
           (accept := fun c => (T c).1.isSome = true) k
         rw [hκ]
         simpa [blockGoodSet] using h
     _ = κ + (1 - κ) * ∫⁻ T, ((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i) ∂𝒟[Fintype.mPi child] := by
+          Fintype.card ((i : ι) → S i) ∂𝒟[FinEnum.mPi child] := by
         rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
           lintegral_const_mul _ Measurable.of_discrete]
 
-omit [Fintype ι] in
+omit [Fintype ι] [FinEnum ι] in
 /-- The weight of a neighbour pool is the weight of the other values of the coordinate. -/
 theorem listWeight_neighbourPool (f : ((i : ι) → S i) → ℝ≥0) (c : (i : ι) → S i) (j : ι) :
     listWeight f (neighbourPool c j) =
       ∑ y ∈ Finset.univ.erase (c j), f (Function.update c j y) := by
-  rw [listWeight, neighbourPool, altPool, List.map_map, Finset.sum_map_toList]
+  rw [listWeight, neighbourPool, List.map_map,
+    ((perm_altPool c j).map (f ∘ Function.update c j)).sum_eq, Finset.sum_map_toList]
   rfl
 
+omit [FinEnum ι] in
 /-- **The expected weight of the draws of all accepted centres at one coordinate.** On a table
 with acceptance `ρ` and entry weights `w`, the expected weight that the draws at coordinate `j` of
 the block step inspect, summed over the accepted centres, is at most `k j - 1` times the total
@@ -264,9 +270,9 @@ theorem expectedCalls_blockChildStep_le [SampleableType ((i : ι) → S i)]
   calc ∫⁻ T, expectedCalls (do
           let c₀ ← $ᵗ ((i : ι) → S i)
           (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (tableChild ∘ T) k c₀
-            (neighbourPool c₀)).run 0) ∂𝒟[Fintype.mPi child]
+            (neighbourPool c₀)).run 0) ∂𝒟[FinEnum.mPi child]
       ≤ ∫⁻ T, (1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)) * ((∑ c, ((T c).2 : ℝ≥0∞)) / N)
-          ∂𝒟[Fintype.mPi child] := lintegral_mono hT
+          ∂𝒟[FinEnum.mPi child] := lintegral_mono hT
     _ = (1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)) * ((∑ c, expectedCalls (child c)) / N) := by
         simp only [div_eq_mul_inv]
         rw [lintegral_const_mul _ Measurable.of_discrete,
@@ -274,9 +280,9 @@ theorem expectedCalls_blockChildStep_le [SampleableType ((i : ι) → S i)]
           lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
         congr 3
         funext c
-        rw [← expectedCalls_eq_of_evalDistEq (Fintype.mPi_map_eval child c),
+        rw [← expectedCalls_eq_of_evalDistEq (FinEnum.mPi_map_eval child c),
           expectedCalls_eq_lintegral]
-        exact (lintegral_evalDist_map (Fintype.mPi child) (f := fun T => T c)
+        exact (lintegral_evalDist_map (FinEnum.mPi child) (f := fun T => T c)
           Measurable.of_discrete (g := fun z : Option W × ℕ => (z.2 : ℝ≥0∞))
           ((Measurable.of_discrete (f := fun n : ℕ => (n : ℝ≥0∞))).comp measurable_snd)).symm
 

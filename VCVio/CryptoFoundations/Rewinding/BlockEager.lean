@@ -31,6 +31,10 @@ This file reads the block step against children sampled in advance, in three for
   the centre and along the pools (`Rewinding.blockChildren_eager_table`). This is the form in which
   a bound proved for every table holds in expectation.
 
+The coordinates run in the order of the `FinEnum ι` instance; a table of all children is a family
+over the challenges, sequenced in the order of a `FinEnum` instance on them, which only the
+statements read.
+
 On a table, the expected cost of the step is the centre's cost and, if the centre's entry
 succeeds, the expected weight of every pool's draws (`Rewinding.expectedCalls_blockChildren_table`).
 -/
@@ -118,7 +122,7 @@ theorem collectChildren_map {C D W : Type} (sample : (n : ℕ) → ProbComp (Fin
 
 /-- Running the block step on the image of a centre and pools is running it with the relabelled
 child. -/
-theorem blockChildren_map {ι : Type} [Fintype ι] {C D W : Type}
+theorem blockChildren_map {ι : Type} [FinEnum ι] {C D W : Type}
     (sample : (n : ℕ) → ProbComp (Fin (n + 1))) (child : D → StateT ℕ ProbComp (Option W))
     (g : C → D) (k : ι → ℕ) (c₀ : C) (pools : ι → List C) :
     blockChildren (fun n => StateT.lift (sample n)) child k (g c₀) (fun j => (pools j).map g) =
@@ -128,11 +132,11 @@ theorem blockChildren_map {ι : Type} [Fintype ι] {C D W : Type}
 
 section Block
 
-variable {ι : Type} [Fintype ι] {C W : Type}
+variable {ι : Type} [Fintype ι] [FinEnum ι] {C W : Type}
 
 /-- The block step run from the counter `count` on results sampled in advance: the result `z₀` at
 the centre, and the list `tables j` of results along the pool of coordinate `j`. -/
-@[expose] noncomputable def blockTableRun (k : ι → ℕ) (z₀ : Option W × ℕ)
+@[expose] def blockTableRun (k : ι → ℕ) (z₀ : Option W × ℕ)
     (tables : ι → List (Option W × ℕ)) (count : ℕ) :
     ProbComp (Option (W × (ι → List W)) × ℕ) :=
   (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) tableChild k z₀ tables).run count
@@ -151,7 +155,7 @@ theorem blockTableRun_eq (k : ι → ℕ) (z₀ : Option W × ℕ) (tables : ι 
                 some (w₀, fun j => (d j).filterMap Prod.fst)
               else none,
               count + z₀.2 + ∑ j, ((d j).map Prod.snd).sum)) <$>
-            Fintype.mPi fun j =>
+            FinEnum.mPi fun j =>
               ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome) (k j - 1) (tables j) := by
   have hg : ∀ j, CounterAdditive (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n))
       tableChild (k j - 1) (tables j)) := fun j =>
@@ -163,12 +167,13 @@ theorem blockTableRun_eq (k : ι → ℕ) (z₀ : Option W × ℕ) (tables : ι 
   | none => simp
   | some w₀ =>
       simp only
-      rw [StateT.run_bind, run_mPi_add _ hg]
-      simp only [collectChildren_table _ _ _ rfl 0, ← Fintype.mPi_map, bind_map_left,
+      rw [StateT.run_bind, FinEnum.run_mPi_add _ hg]
+      simp only [collectChildren_table _ _ _ rfl 0, ← FinEnum.mPi_map, bind_map_left,
         Functor.map_map, StateT.run_pure, zero_add]
       rw [map_eq_bind_pure_comp]
       rfl
 
+omit [Fintype ι] in
 /-- **The eager block step.** With probabilistic children, the block step has the law of the step
 run on results sampled in advance: the result at the centre and, independently for every
 coordinate, one result per entry of its pool. -/
@@ -178,7 +183,7 @@ theorem blockChildren_eager (child : C → ProbComp (Option W × ℕ)) (k : ι �
         pools).run count =ᵈ
       (do
         let z₀ ← child c₀
-        let tables ← Fintype.mPi fun j => (pools j).mapM child
+        let tables ← FinEnum.mPi fun j => (pools j).mapM child
         blockTableRun k z₀ tables count) := by
   have hcharged : ∀ j, CounterAdditive (collectChildren
       (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) (k j - 1) (pools j)) :=
@@ -194,34 +199,35 @@ theorem blockChildren_eager (child : C → ProbComp (Option W × ℕ)) (k : ι �
       simp only [StateT.run_pure]
       exact (OracleComp.EvalDistEq.bind_const _ _).symm
   | some w₀ =>
-      simp only [StateT.run_bind, run_mPi_add _ hcharged, run_mPi_add _ (htable _), bind_map_left,
-        StateT.run_pure]
-      have heager := Fintype.mPi_evalDistEq fun j =>
+      simp only [StateT.run_bind, FinEnum.run_mPi_add _ hcharged, FinEnum.run_mPi_add _ (htable _),
+        bind_map_left, StateT.run_pure]
+      have heager := FinEnum.mPi_evalDistEq fun j =>
         collectChildren_eager ProbComp.uniformFin child _ (k j - 1) (pools j) rfl 0
       refine (heager.bind_left _).trans ?_
-      refine ((Fintype.mPi_bind_evalDistEq _ _).bind_left _).trans ?_
+      refine ((FinEnum.mPi_bind_evalDistEq _ _).bind_left _).trans ?_
       simp only [bind_assoc]
       exact .rfl
 
+omit [Fintype ι] in
 /-- **The block step against a table of children.** With probabilistic children, the block step
 has the law of drawing a table of independent results of all children in advance and running the
 step with the table as the child, when the pools have no repeated entry, no entry in two pools, and
 do not contain the centre. -/
-theorem blockChildren_eager_table [Fintype C]
+theorem blockChildren_eager_table [FinEnum C]
     (child : C → ProbComp (Option W × ℕ)) (k : ι → ℕ) (c₀ : C) (pools : ι → List C)
     (hnd : ∀ j, (pools j).Nodup) (hdisj : ∀ j j' c, c ∈ pools j → c ∈ pools j' → j = j')
     (hc₀ : ∀ j, c₀ ∉ pools j) (count : ℕ) :
     (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) k c₀
         pools).run count =ᵈ
       (do
-        let T ← Fintype.mPi child
+        let T ← FinEnum.mPi child
         (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (tableChild ∘ T) k c₀
           pools).run count) := by
   classical
   refine (blockChildren_eager child k c₀ pools count).trans ?_
   simp only [← blockChildren_map]
   have h := EvalDistEq.bind_left (m := ProbComp)
-    (Fintype.mPi_map_eval_lists child c₀ pools hnd hdisj hc₀)
+    (FinEnum.mPi_map_eval_lists child c₀ pools hnd hdisj hc₀)
     (fun p => blockTableRun k p.1 p.2 count)
   simp only [bind_map_left, bind_assoc, pure_bind] at h
   exact h.symm
@@ -246,11 +252,11 @@ theorem expectedCalls_blockChildren_table (T : C → Option W × ℕ) (k : ι �
   cases hw : (T c₀).1 with
   | none => simp
   | some w₀ =>
-      have hdraws : (Fintype.mPi fun j => ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome)
+      have hdraws : (FinEnum.mPi fun j => ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome)
           (k j - 1) ((pools j).map T)) =
-          (fun d j => (d j).map T) <$> Fintype.mPi fun j =>
+          (fun d j => (d j).map T) <$> FinEnum.mPi fun j =>
             ProbComp.drawUntil (fun c => (T c).1.isSome) (k j - 1) (pools j) := by
-        rw [Fintype.mPi_map]
+        rw [FinEnum.mPi_map]
         congr 1
         funext j
         exact ProbComp.drawUntil_map T _ _ _ _ rfl
@@ -260,10 +266,10 @@ theorem expectedCalls_blockChildren_table (T : C → Option W × ℕ) (k : ι �
       have hprob : ∀ j, 𝒟[ProbComp.drawUntil (fun c => (T c).1.isSome) (k j - 1) (pools j)]
           Set.univ = 1 := fun j =>
         (isProbabilityMeasure_evalDist_drawUntil _ _ _ _ rfl).measure_univ
-      have hpi : IsProbabilityMeasure 𝒟[Fintype.mPi fun j =>
+      have hpi : IsProbabilityMeasure 𝒟[FinEnum.mPi fun j =>
           ProbComp.drawUntil (fun c => (T c).1.isSome) (k j - 1) (pools j)] := by
         constructor
-        rw [evalDist_mPi_apply_univ]
+        rw [FinEnum.evalDist_mPi_apply_univ]
         exact Finset.prod_eq_one fun j _ => hprob j
       have hcoord : ∀ j, Measurable fun d : ι → List C =>
           ((((d j).map T).map Prod.snd).sum : ℝ≥0∞) := fun j =>
@@ -285,7 +291,7 @@ theorem expectedCalls_blockChildren_table (T : C → Option W × ℕ) (k : ι �
         lintegral_finsetSum _ fun j _ => hcoord j]
       congr 1
       refine Finset.sum_congr rfl fun j _ => ?_
-      rw [lintegral_evalDist_mPi_coord _ hprob j
+      rw [FinEnum.lintegral_evalDist_mPi_coord _ hprob j
         (fun l : List C => ((((l.map T).map Prod.snd).sum : ℕ) : ℝ≥0∞)) Measurable.of_discrete,
         ← lintegral_listWeight_drawUntil _ _ _ _ _ rfl,
         lintegral_evalDist_map _ Measurable.of_discrete measurable_coe_nnreal_ennreal]
