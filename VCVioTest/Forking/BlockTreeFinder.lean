@@ -27,7 +27,9 @@ of the error, of the cost or of the arity breaks a check.
 
 The challenges have the computable sampler of their `FinEnum` instance (`FinEnum.SampleableType`
 through `Pi.finEnum`), so the finder runs: on the two rounds of the first check it is run against
-two acceptance functions on every outcome of its coins.
+three acceptance functions on every outcome of its coins, and on the round of two coordinates
+against the function that accepts every challenge, where the children of the root are checked to
+come in the order of the coordinates.
 -/
 
 public section
@@ -165,6 +167,26 @@ theorem blockTreeError_eq : blockTreeError alph k = 5 / 6 := by
   rw [blockTreeError, Fin.prod_univ_one, blockError_k]
   exact ENNReal.sub_sub_cancel (by finiteness) (ENNReal.div_le_of_le_mul (by norm_num))
 
+/-- The children of the root of a tree of this round in order: the centre, the neighbour at
+coordinate `0`, then the two neighbours at coordinate `1`. -/
+def rootInOrder
+    (t : VecTree (fun r : Fin 1 => (i : Fin 2) → alph r i) (fun r => blockArity (k r))) : Bool :=
+  let c := fun j : Fin 4 => t.leaf (fun _ => Fin.cast blockArity_k.symm j) 0
+  decide (c 1 0 ≠ c 0 0 ∧ c 1 1 = c 0 1 ∧ c 2 0 = c 0 0 ∧ c 2 1 ≠ c 0 1 ∧
+    c 3 0 = c 0 0 ∧ c 3 1 ≠ c 0 1)
+
+/-! The finder on this round against the function that accepts every challenge, run on every
+outcome of its coins: every outcome is a tree found with `4` calls whose root children come in the
+order of the coordinates (`rootInOrder`). The check runs inside `run_cmd`. -/
+
+run_cmd liftM (show IO Unit from do
+  let outcomes :=
+    samplerOutcomes (runFinder (blockTreeFinder 1 (fun _ => Fin 2) alph k) fun _ => true)
+  unless outcomes.all fun z => match z.1 with
+      | some t => z.2 == 4 && rootInOrder t
+      | none => false do
+    throw <| IO.userError "block tree finder: a run of two coordinates is out of order or failed")
+
 /-- The contract at these values: error `5/6`, cost `4`. -/
 example : IsTreeFinder (fun r => blockArity (k r)) (blockNodeOk k)
     (blockTreeFinder 1 (fun _ => Fin 2) alph k) (5 / 6) 4 := by
@@ -212,15 +234,15 @@ with threshold `2`, run on every outcome of its coins.
   contract is not met vacuously.
 * Against the function that rejects every challenge, every outcome fails after the one call at the
   first centre.
-* Against a prover that is accepted when it guesses `0` in either round, no outcome is a tree: a
-  tree needs three round-`0` challenges each with two accepted round-`1` challenges, and only the
-  round-`0` challenge `0` has more than one. Its acceptance rate `1/5 + (4/5)(1/3) = 7/15` is below
-  the error `3/5`.
+* Against the acceptance function of a prover that guesses `0` in either round, no outcome is a
+  tree: a tree needs three round-`0` challenges each with two accepted round-`1` challenges, and
+  only the round-`0` challenge `0` has more than one. Its acceptance rate `1/5 + (4/5)(1/3) = 7/15`
+  is below the error `3/5`.
 
 The checks run inside `run_cmd`, so no constant of the module enumerates the challenges when it is
 loaded. -/
 
-/-- A prover accepted when it guesses `0` in either round. -/
+/-- The acceptance function of a prover that guesses `0` in either round. -/
 def guessZero (q : (r : Fin 2) → (i : Fin 1) → alph r i) : Bool :=
   decide ((q 0 0 : Fin 5) = 0 ∨ (q 1 0 : Fin 3) = 0)
 
