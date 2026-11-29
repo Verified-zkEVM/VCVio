@@ -1,3 +1,5 @@
+<!-- Use the title format in CONTRIBUTING.md, *Title*. -->
+
 ## Summary
 
 <!-- What changes and why. When a Mathlib, core, or Batteries lemma or idiom replaces a local
@@ -24,3 +26,5 @@ one, cite the row in docs/reading/upstream-alignment.md. -->
 - [ ] If a simp/grind/gcongr set changed: the gate files under `VCVioTest/` gained one-call
       entries, no proof gained a second tactic call outside a dated gap pair, and the before/after
       line counts of the touched proofs are listed above.
+- [ ] The title follows `CONTRIBUTING.md` (*Title*).
+- [ ] The description matches the code and the validation evidence.
