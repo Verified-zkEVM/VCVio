@@ -18,7 +18,8 @@ must use the internal interface without prehashing.
 
 Selection. Key generation is the first case of its group. The deterministic and hedged signing
 cases each have a shortest message in their group. Verification is an accepted case followed by
-a rejected case whose signature has the full FIPS 205 length.
+a rejected case whose signature has the full FIPS 205 length; except in `vectors.json`, whose
+selection names its two verification cases, these are the first such cases of their group.
 """
 
 import hashlib
@@ -53,6 +54,9 @@ ROOT_KEYS = {
     "schema_version", "classification", "source", "selection", "parameterSet",
     "keyGen", "sigGen", "sigVer",
 }
+# Fixtures whose verification cases are named individually rather than chosen as the first
+# accepted and first full-length rejected case of their group.
+NAMED_VERIFICATION_CASES = {"vectors.json"}
 COUNT_WORDS = {
     1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight",
     9: "nine", 10: "ten", 11: "eleven", 12: "twelve",
@@ -138,8 +142,10 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
                     merged["signatureInterface"] = group["signatureInterface"]
             if mode_name == "sigGen":
                 merged["deterministic"] = group["deterministic"]
-            require(record == merged, f"{label}: differs from the upstream record, fields "
-                    f"{sorted(k for k in set(record) | set(merged) if record.get(k) != merged.get(k))}")
+            differing = sorted(key for key in set(record) | set(merged)
+                               if key not in record or key not in merged
+                               or record[key] != merged[key])
+            require(differing == [], f"{label}: differs from the upstream record in {differing}")
             if mode_name == "keyGen":
                 require(test is group["tests"][0], f"{label}: not the first case of its group")
             if mode_name == "sigGen":
@@ -153,6 +159,17 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
             f"{name}: sigVer is one accepted then one rejected record")
     require(len(sig_ver[1]["signature"]) == full_length,
             f"{name}: rejected signature is not of full length")
+    if name not in NAMED_VERIFICATION_CASES:
+        mode = modes["sigVer"]
+        group_id = sig_ver[0]["tgId"]
+        require(sig_ver[1]["tgId"] == group_id, f"{name}: sigVer cases from different groups")
+        cases = [(test, mode.results[group_id, test["tcId"]]["testPassed"])
+                 for test in mode.groups[group_id]["tests"]]
+        first_accepted = next(test["tcId"] for test, passed in cases if passed)
+        first_rejected = next(test["tcId"] for test, passed in cases
+                              if not passed and len(test["signature"]) == full_length)
+        require([r["tcId"] for r in sig_ver] == [first_accepted, first_rejected],
+                f"{name}: sigVer cases are not the first accepted and full-length rejected")
     return {
         "parameterSet": parameter_set,
         "ids": [r["tcId"] for r in key_gen + sig_gen + sig_ver],
