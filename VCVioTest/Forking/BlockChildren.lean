@@ -145,23 +145,24 @@ example : Rewinding.expectedCalls (blockChildStep child k) ≤ 4 := by
 
 /-! ## Running the block step -/
 
-/-- The block step on the deterministic child, run on every outcome of its coins. A centre whose
+/-! The block step on the deterministic child, run on every outcome of its coins. A centre whose
 first coordinate is `4` fails after the one call at the centre. Any other centre succeeds: its
 coordinate-`0` pool holds three accepted values and one rejected, so the step draws two or three of
 them, and its coordinate-`1` pool holds two accepted values, so it draws one. The step then costs
 `1 + 2 + 1 = 4` or `1 + 3 + 1 = 5` calls and holds two results at coordinate `0` and one at
-coordinate `1`. Both cases occur. A step that kept drawing after a failed centre, skipped a
-coordinate, or charged nothing for a rejected draw breaks a check. -/
-def blockChildStepCheck : IO Unit := do
+coordinate `1`, and both costs occur. A step that kept drawing after a failed centre, skipped a
+coordinate, or charged nothing for a rejected draw (which never costs `5`) fails a check. The check
+runs inside `run_cmd`, so no constant of the module enumerates the challenges when it is loaded. -/
+
+run_cmd liftM (show IO Unit from do
   let outcomes := samplerOutcomes (blockChildStep child k)
   unless outcomes.all fun z => match z.1 with
       | some (_, ws) => (z.2 == 4 || z.2 == 5) && (ws 0).length == 2 && (ws 1).length == 1
       | none => z.2 == 1 do
     throw <| IO.userError s!"block step: unexpected outcome costs {outcomes.map (·.2)}"
-  unless outcomes.any (·.1.isSome) && outcomes.any (·.1.isNone) do
-    throw <| IO.userError "block step: every outcome succeeded, or none did"
-
-run_cmd liftM blockChildStepCheck
+  unless outcomes.any (fun z => z.1.isSome && z.2 == 4) &&
+      outcomes.any (fun z => z.1.isSome && z.2 == 5) && outcomes.any (·.1.isNone) do
+    throw <| IO.userError "block step: a success at cost 4 or 5, or a failure, is missing")
 
 /-- A child that flips a coin and succeeds on heads, at cost `1`. -/
 def coinChild (_ : (u : Fin 2) → alph u) : ProbComp (Option Unit × ℕ) := do
@@ -178,22 +179,24 @@ example : (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (charged
   blockChildren_eager_table coinChild k c₀ (neighbourPool c₀) (nodup_neighbourPool c₀)
     (fun _ _ _ h h' => eq_of_mem_neighbourPool h h') (centre_notMem_neighbourPool c₀) 0
 
-/-- The block step with the sampling child, run on every outcome of its coins and the child's. A
+/-! The block step with the sampling child, run on every outcome of its coins and the child's. A
 child that fails at the centre ends the step after one call. Otherwise the step draws two to four
 of the four coordinate-`0` neighbours and one or two of the two coordinate-`1` neighbours, so a
 successful outcome costs `4` to `7` calls and holds two results at coordinate `0` and one at
 coordinate `1`, and a failure after the centre has exhausted a pool, which costs at least
-`1 + 2 + 2 = 5` calls. The child succeeds on some coins at every challenge, so both cases occur. -/
-def coinChildStepCheck : IO Unit := do
+`1 + 2 + 2 = 5` calls. Both ends of each range occur. -/
+
+run_cmd liftM (show IO Unit from do
   let outcomes := samplerOutcomes ((blockChildren (fun n => StateT.lift (ProbComp.uniformFin n))
     (chargedChild coinChild) k c₀ (neighbourPool c₀)).run 0)
   unless outcomes.all fun z => match z.1 with
       | some (_, ws) => 4 ≤ z.2 && z.2 ≤ 7 && (ws 0).length == 2 && (ws 1).length == 1
       | none => z.2 == 1 || (5 ≤ z.2 && z.2 ≤ 7) do
     throw <| IO.userError s!"sampling child: unexpected outcome costs {outcomes.map (·.2)}"
-  unless outcomes.any (·.1.isSome) && outcomes.any (·.1.isNone) do
-    throw <| IO.userError "sampling child: every outcome succeeded, or none did"
-
-run_cmd liftM coinChildStepCheck
+  unless outcomes.any (fun z => z.1.isSome && z.2 == 4) &&
+      outcomes.any (fun z => z.1.isSome && z.2 == 7) &&
+      outcomes.any (fun z => z.1.isNone && z.2 == 1) &&
+      outcomes.any (fun z => z.1.isNone && 5 ≤ z.2) do
+    throw <| IO.userError "sampling child: an end of a cost range is missing")
 
 end BlockChildrenTest

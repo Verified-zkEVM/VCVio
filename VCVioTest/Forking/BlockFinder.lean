@@ -98,21 +98,32 @@ example : (Finset.univ.filter fun c : (u : Fin 2) → alph u => ρ c = true).car
 example : (blockGoodSet k ρ).card = 6 := by
   decide +kernel
 
-/-- The finder against `ρ`, run on every outcome of its coins. A rejected centre, one of eight,
+/-! The finder against `ρ`, run on every outcome of its coins. A rejected centre, one of eight,
 ends the run after one call. The accepted centre `(4, 2)` has no accepted neighbour, so the finder
 reads all four coordinate-`0` neighbours and both coordinate-`1` neighbours and fails after
 `1 + 4 + 2 = 7` calls. A good centre has two accepted and two rejected coordinate-`0` neighbours
-and one of each at coordinate `1`, so the finder succeeds after `4` to `7` calls and returns a
-block star of `1 + 2 + 1 = 4` accepted challenges. Both outcomes occur. -/
-def runCheck : IO Unit := do
+and one of each at coordinate `1`, so the finder succeeds after `4` to `7` calls, and both ends
+occur. A returned set is a block star of accepted challenges: a centre, two members that differ from
+it at coordinate `0` only and one at coordinate `1` only. The check runs inside `run_cmd`, so no
+constant of the module enumerates the challenges when it is loaded. -/
+
+/-- `X` is a star for thresholds `(3, 2)` at some centre `c`: four members, two of which differ from
+`c` at coordinate `0` only and one at coordinate `1` only. -/
+def isStar (X : Finset ((u : Fin 2) → alph u)) : Bool :=
+  decide (∃ c ∈ X, X.card = 4 ∧
+    (X.filter fun y => y 0 ≠ c 0 ∧ y 1 = c 1).card = 2 ∧
+    (X.filter fun y => y 0 = c 0 ∧ y 1 ≠ c 1).card = 1)
+
+run_cmd liftM (show IO Unit from do
   let outcomes := samplerOutcomes (runFinder (blockFinder (S := alph) k) ρ)
   unless outcomes.all fun z => match z.1 with
-      | some X => X.card == 4 && decide (∀ c ∈ X, ρ c = true) && 4 ≤ z.2 && z.2 ≤ 7
+      | some X => isStar X && decide (∀ c ∈ X, ρ c = true) && 4 ≤ z.2 && z.2 ≤ 7
       | none => z.2 == 1 || z.2 == 7 do
     throw <| IO.userError s!"block finder: unexpected outcome costs {outcomes.map (·.2)}"
-  unless outcomes.any (·.1.isSome) && outcomes.any (·.1.isNone) do
-    throw <| IO.userError "block finder: every outcome succeeded, or none did"
-
-run_cmd liftM runCheck
+  unless outcomes.any (fun z => z.1.isSome && z.2 == 4) &&
+      outcomes.any (fun z => z.1.isSome && z.2 == 7) &&
+      outcomes.any (fun z => z.1.isNone && z.2 == 1) &&
+      outcomes.any (fun z => z.1.isNone && z.2 == 7) do
+    throw <| IO.userError "block finder: an expected outcome is missing")
 
 end BlockFinderTest
