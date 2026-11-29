@@ -7,14 +7,14 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Interval.PRFDerivedScheme
 public import HashSigTest.GXMSS.PRFDerivedScheme
-import all HashSig.GXMSS.Chain
-import all HashSig.GXMSS.Merkle
 
 /-!
-# Interval PRF-derived signing controls
+# PRF-derived generalized XMSS with an active interval: examples
 
-Active signing retains first-success evidence, while an inactive request records its spent epoch
-and returns failure without a retry prefix. Retry coordinates use the complete-query embedding.
+On the interval `[2, 4]` at height three: signing at an active epoch has the attempt number and
+consumed prefix of the complete-tree scheme, signing at an inactive epoch fails without consuming
+a randomizer, and a signature returned at the active epoch three verifies there and not at epoch
+four.
 -/
 
 public section
@@ -28,7 +28,7 @@ open GXMSS.Probe GXMSS.IntervalMerkle
 @[expose] def evaluate :
     GXMSS.Interval.PRFDerived.Evaluator Bool Unit Unit (List ℕ × Bool) 3 1
   | key, .complete query => sharedSeedEvaluator key query
-  | _, .filler _ _ _ => ([777], false)
+  | _, .filler _ level index => ([7000 + 100 * level.val + index.val], false)
 
 /-- The filler projection is additional to the three complete projections. -/
 @[expose] def projection :
@@ -36,21 +36,23 @@ open GXMSS.Probe GXMSS.IntervalMerkle
   toComplete := sharedSeedInterpretation
   fillerDigest := Prod.fst
 
-/-- An active interval signature retains the same successful attempt and consumed prefix. -/
+/-- At an active epoch the first success is at attempt two with two randomizers consumed. -/
 theorem active_prefix :
-    let transition := GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-      evaluate projection 3 interior true 2 ()
-    transition.result.attempt? = some 2 ∧ transition.result.consumed = [false, true] ∧
-      transition.epoch = 2 := by
-  exact ⟨rfl, rfl, rfl⟩
+    (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+        evaluate projection 3 interior true 2 ()).attempt? = some 2 ∧
+      (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+        evaluate projection 3 interior true 2 ()).consumed = [false, true] :=
+  ⟨rfl, rfl⟩
 
-/-- An inactive epoch returns failure without consuming a randomizer. -/
+/-- At an inactive epoch signing fails without consuming a randomizer. -/
 theorem inactive_prefix :
-    let transition := GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-      evaluate projection 3 interior true 0 ()
-    transition.result.output = none ∧ transition.result.consumed = [] ∧
-      transition.epoch = 0 := by
-  exact ⟨rfl, rfl, rfl⟩
+    GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+        evaluate projection 3 interior true 0 () = .exhausted [] := rfl
+
+/-- The filler of a frontier node is the response to the filler query at its height and index. -/
+theorem filler_at_frontier_node :
+    GXMSS.Interval.PRFDerived.fillers interior evaluate projection true ()
+      ⟨(1, 3), by decide⟩ = [7103] := rfl
 
 /-- Signing at the active epoch three, which is not the first of the interval, returns a
 signature, and it verifies under the derived public key, whose root uses the fillers. -/

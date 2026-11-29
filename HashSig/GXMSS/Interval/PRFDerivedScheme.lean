@@ -57,25 +57,27 @@ structure Interpretation (PP H R Response : Type) extends
   /-- Interpret an inactive-frontier response as its committed digest. -/
   fillerDigest : Response → H
 
-/-- Embed the complete three-family query domain without changing any coordinates. -/
-@[expose] def Query.ofComplete : GXMSS.PRFDerived.Query PP M h v → Query PP M h v :=
-  Query.complete
+/-- The embedding of the complete-tree queries is injective. -/
+theorem Query.complete_injective : Function.Injective
+    (Query.complete : GXMSS.PRFDerived.Query PP M h v → Query PP M h v) :=
+  fun _ _ hab => Query.complete.inj hab
 
-/-- The complete-query embedding is injective. -/
-theorem Query.ofComplete_injective : Function.Injective
-    (Query.ofComplete : GXMSS.PRFDerived.Query PP M h v → Query PP M h v) := by
-  intro a b hab
-  exact Query.complete.inj hab
-
-/-- Position in the finite active interval selects its ordinary full-tree epoch. -/
+/-- The `i`-th active epoch. -/
 @[expose] def activeEpoch (I : Interval h)
-    (i : Fin (I.last.val - I.first.val + 1)) : Fin (2 ^ h) :=
-  ⟨I.first.val + i.val, by have := I.last.isLt; have := I.ordered; omega⟩
+    (i : Fin I.length) : Fin (2 ^ h) :=
+  ⟨I.first.val + i.val, by
+    have := I.last.isLt
+    have := I.ordered
+    have := i.isLt
+    simp only [Interval.length] at this
+    omega⟩
 
 /-- Every enumerated setup epoch belongs to the captured interval. -/
 theorem activeEpoch_isActive (I : Interval h)
-    (i : Fin (I.last.val - I.first.val + 1)) : Epoch.IsActive I (activeEpoch I i) := by
+    (i : Fin I.length) : Epoch.IsActive I (activeEpoch I i) := by
   have := I.ordered
+  have hi := i.isLt
+  simp only [Interval.length] at hi
   simp only [Epoch.IsActive, activeEpoch, Fin.le_def]
   omega
 
@@ -89,27 +91,28 @@ theorem activeEpoch_injective (I : Interval h) : Function.Injective (activeEpoch
 
 /-- Extend active starts deterministically; inactive epochs copy the first active epoch. -/
 @[expose] def extendStarts (I : Interval h)
-    (active : Fin (I.last.val - I.first.val + 1) → Fin v → H) :
+    (active : Fin I.length → Fin v → H) :
     Fin (2 ^ h) → Fin v → H := fun ep chain =>
   if he : Epoch.IsActive I ep then
     active ⟨ep.val - I.first.val, by
       have := I.ordered
       rcases he with ⟨ha, hb⟩
       simp only [Fin.le_def] at ha hb
+      simp only [Interval.length]
       omega⟩ chain
-  else active ⟨0, by omega⟩ chain
+  else active ⟨0, by simp [Interval.length]⟩ chain
 
 /-- Active setup data are recovered exactly from the deterministic extension. -/
 theorem extendStarts_activeEpoch (I : Interval h)
-    (active : Fin (I.last.val - I.first.val + 1) → Fin v → H)
-    (i : Fin (I.last.val - I.first.val + 1)) (chain : Fin v) :
+    (active : Fin I.length → Fin v → H)
+    (i : Fin I.length) (chain : Fin v) :
     extendStarts I active (activeEpoch I i) chain = active i chain := by
   rw [extendStarts, dite_eq_left (activeEpoch_isActive I i)]
   simp [activeEpoch]
 
 /-- Restrict any complete array to its active rows. -/
 @[expose] def restrictStarts (I : Interval h) (full : Fin (2 ^ h) → Fin v → H) :
-    Fin (I.last.val - I.first.val + 1) → Fin v → H := fun i => full (activeEpoch I i)
+    Fin I.length → Fin v → H := fun i => full (activeEpoch I i)
 
 /-- Replacing inactive entries leaves every active start unchanged. -/
 theorem extendStarts_restrictStarts_active (I : Interval h)
@@ -173,76 +176,56 @@ theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w
 /-- Each maximal inactive root uses its raw level/index query under the derived parameter. -/
 @[expose] def fillers (I : Interval h) (evaluate : Evaluator Key PP M Response h v)
     (p : Interpretation PP H R Response) (key : Key) (pp : PP) : Fillers I H :=
-  fun node =>
-    let (level, index) := node.val
-    p.fillerDigest (evaluate key (.filler pp level index))
+  fun node => p.fillerDigest (evaluate key (.filler pp node.val.1 node.val.2))
 
 /-- Transient material is recomputed from the one retained evaluator key. -/
 @[expose] def transientCore (hash : HashInstance PP T X H h w v) (I : Interval h)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : GXMSS.Interval.SecretKey PP H h v I :=
-  let pp := publicSeed evaluate p key
-  (GXMSS.Interval.keys hash I pp (starts I evaluate p key pp) (fillers I evaluate p key pp)).2
+  (GXMSS.Interval.keys hash I (publicSeed evaluate p key)
+    (starts I evaluate p key (publicSeed evaluate p key))
+    (fillers I evaluate p key (publicSeed evaluate p key))).2
 
 /-- Assemble the mixed root and retain only the evaluator key. -/
 @[expose] def keys (hash : HashInstance PP T X H h w v) (I : Interval h)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : PublicKey PP H × Key :=
-  let pp := publicSeed evaluate p key
-  ((GXMSS.Interval.keys hash I pp (starts I evaluate p key pp)
-    (fillers I evaluate p key pp)).1, key)
+  ((GXMSS.Interval.keys hash I (publicSeed evaluate p key)
+    (starts I evaluate p key (publicSeed evaluate p key))
+    (fillers I evaluate p key (publicSeed evaluate p key))).1, key)
 
-/-- Key generation: sample an evaluator key with `sampleKey` and return `keys` of it. -/
-@[expose] def keygen (sampleKey : ProbComp Key) (hash : HashInstance PP T X H h w v)
-    (I : Interval h) (evaluate : Evaluator Key PP M Response h v)
-    (p : Interpretation PP H R Response) : ProbComp (PublicKey PP H × Key) := do
-  let key ← sampleKey
-  pure (keys hash I evaluate p key)
-
-/-- The whole bounded list is queried eagerly; consumed prefixes remain a separate observation. -/
+/-- The `K` randomizers derived for one epoch and message, in attempt order: those of the
+complete-tree scheme for the evaluator restricted to the complete-tree queries. -/
 @[expose] def retryRandomizers (K : ℕ) (evaluate : Evaluator Key PP M Response h v)
     (p : Interpretation PP H R Response) (key : Key) (pp : PP)
     (ep : Fin (2 ^ h)) (msg : M) : List R :=
-  GXMSS.PRFDerived.retryRandomizers K (fun k q => evaluate k (Query.ofComplete q))
+  GXMSS.PRFDerived.retryRandomizers K (fun k q => evaluate k (Query.complete q))
     p.toComplete key pp ep msg
 
-/-- The interval construction evaluates the same ordered retry coordinates through its embedding. -/
-theorem retryRandomizers_eq_map (K : ℕ) (evaluate : Evaluator Key PP M Response h v)
-    (p : Interpretation PP H R Response) (key : Key) (pp : PP)
-    (ep : Fin (2 ^ h)) (msg : M) :
-    retryRandomizers K evaluate p key pp ep msg =
-      (GXMSS.PRFDerived.retryCoordinates K pp ep msg).map
-        (fun q => p.retryRandomizer (evaluate key (Query.ofComplete q))) :=
-  GXMSS.PRFDerived.retryRandomizers_eq_map K _ p.toComplete key pp ep msg
-
-/-- Replace the complete-tree path in a first-success result, retaining its consumption evidence. -/
-@[expose] def replacePath (path : Fin h → H) :
-    GXMSS.PRFDerived.SignResult R H h v → GXMSS.PRFDerived.SignResult R H h v :=
-  FirstSuccess.Result.map (fun sig => {sig with path := path})
-
-/-- First-success signing retains the original attempt and exact consumed prefix. -/
+/-- First-success signing over a list of randomizers: the interval signature of the first word
+that encodes. -/
 @[expose] def signResult (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (I : Interval h) (sk : GXMSS.Interval.SecretKey PP H h v I)
     (ep : Fin (2 ^ h)) (msg : M) (randomizers : List R) :
-    GXMSS.PRFDerived.SignResult R H h v :=
-  let complete := sk.complete
-  replacePath (GXMSS.IntervalMerkle.authPath hash I complete.seed complete.endpoints sk.fillers ep)
-    (GXMSS.PRFDerived.signResult hash enc complete ep msg randomizers)
+    FirstSuccess.Result R (Signature R H h v) :=
+  (GXMSS.PRFDerived.retryResult enc sk.complete.seed msg ep randomizers).map
+    (GXMSS.Interval.signatureOfWord hash I sk ep)
 
-/-- Inactive signing fails before deriving any randomizer. -/
+/-- One signing call. At an active epoch it derives `K` randomizers and runs `signResult` on
+them; at an inactive epoch it is exhaustion with nothing consumed. -/
 @[expose] def run (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (K : ℕ) (I : Interval h) (key : Key) (ep : Fin (2 ^ h)) (msg : M) :
-    GXMSS.PRFDerived.SigningTransition M R H h v :=
-  ⟨ep, msg, if Epoch.IsActive I ep then
-    let pp := publicSeed evaluate p key
+    FirstSuccess.Result R (Signature R H h v) :=
+  if Epoch.IsActive I ep then
     signResult hash enc I (transientCore hash I evaluate p key) ep msg
-      (retryRandomizers K evaluate p key pp ep msg)
-  else .exhausted []⟩
+      (retryRandomizers K evaluate p key (publicSeed evaluate p key) ep msg)
+  else .exhausted []
 
-/-- Observe optional signatures while retaining exhaustion as returned failure. -/
+/-- Signing returns the signature of `run`, or `none` when every attempt failed or the epoch is
+inactive. It makes no random choice. -/
 @[expose] def sign (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
@@ -250,23 +233,33 @@ theorem retryRandomizers_eq_map (K : ℕ) (evaluate : Evaluator Key PP M Respons
     ProbComp (Option (Signature R H h v)) :=
   pure (run hash enc evaluate p K I key ep msg).output
 
-/-- An inactive request returns failure and consumes no retry prefix. -/
-theorem run_inactive (hash : HashInstance PP T X H h w v)
+/-- At an inactive epoch, `run` is exhaustion with nothing consumed. -/
+theorem run_of_not_isActive (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (K : ℕ) (I : Interval h) (key : Key) (ep : Fin (2 ^ h)) (msg : M)
     (he : ¬ Epoch.IsActive I ep) :
-    run hash enc evaluate p K I key ep msg = ⟨ep, msg, .exhausted []⟩ := by
+    run hash enc evaluate p K I key ep msg = .exhausted [] := by
   simp [run, he]
 
-/-- A zero budget exhausts without consumption at every epoch. -/
+/-- At an inactive epoch, signing returns `none`. -/
+theorem sign_of_not_isActive (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+    (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
+    (K : ℕ) (I : Interval h) (key : Key) (ep : Fin (2 ^ h)) (msg : M)
+    (he : ¬ Epoch.IsActive I ep) :
+    sign hash enc evaluate p K I key ep msg = pure none := by
+  simp [sign, run_of_not_isActive hash enc evaluate p K I key ep msg he,
+    FirstSuccess.Result.output]
+
+/-- With a budget of zero, `run` is exhaustion with nothing consumed, at every epoch. -/
 theorem run_zero (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (I : Interval h) (key : Key) (ep : Fin (2 ^ h)) (msg : M) :
-    run hash enc evaluate p 0 I key ep msg = ⟨ep, msg, .exhausted []⟩ := by
+    run hash enc evaluate p 0 I key ep msg = .exhausted [] := by
   simp [run, retryRandomizers, GXMSS.PRFDerived.retryRandomizers, signResult,
-    GXMSS.PRFDerived.signResult_nil, replacePath, FirstSuccess.Result.map]
+    FirstSuccess.Result.map]
 
 /-- A signature that `run` returns verifies under the public key of `keys`. -/
 theorem verify_of_run_output [DecidableEq H] (hash : HashInstance PP T X H h w v)
@@ -277,101 +270,91 @@ theorem verify_of_run_output [DecidableEq H] (hash : HashInstance PP T X H h w v
     (hsig : (run hash enc evaluate p K I key ep msg).output = some signature) :
     GXMSS.verify hash enc (keys hash I evaluate p key).1 ep msg signature = true := by
   by_cases he : Epoch.IsActive I ep
-  · have hsig' : (signResult hash enc I (transientCore hash I evaluate p key) ep msg
-        (retryRandomizers K evaluate p key (publicSeed evaluate p key) ep msg)).output =
-          some signature := by
-      simpa [run, he, GXMSS.PRFDerived.SigningTransition.output] using hsig
-    simp only [signResult, replacePath, FirstSuccess.Result.output_map,
-      Option.map_eq_some_iff] at hsig'
-    obtain ⟨inner, hinner, rfl⟩ := hsig'
-    obtain ⟨wr, hword, rfl⟩ := GXMSS.PRFDerived.exists_encode_of_signResult_output hash enc _
-      ep msg _ inner hinner
+  · simp only [run, ite_eq_left he, signResult, FirstSuccess.Result.output_map,
+      Option.map_eq_some_iff] at hsig
+    obtain ⟨wr, hout, rfl⟩ := hsig
+    have hword := GXMSS.PRFDerived.encode_of_retryResult_output enc _ msg ep _ wr hout
     have hc := GXMSS.Interval.consistent_keys hash I (publicSeed evaluate p key)
       (starts I evaluate p key (publicSeed evaluate p key))
       (fillers I evaluate p key (publicSeed evaluate p key))
     exact GXMSS.Interval.verify_signatureOfWord_isActive hash enc I _ _ hc ep he msg wr hword
-  · simp [run_inactive hash enc evaluate p K I key ep msg he,
-      GXMSS.PRFDerived.SigningTransition.output, FirstSuccess.Result.output] at hsig
+  · simp [run_of_not_isActive hash enc evaluate p K I key ep msg he,
+      FirstSuccess.Result.output] at hsig
 
-/-- PRF-derived generalized XMSS with active interval `I` as a synchronized signature scheme. -/
+/-- PRF-derived generalized XMSS with active interval `I` as a synchronized signature scheme: key
+generation samples a key of `prf`, and everything else is derived from `prf.eval` at that key. -/
 @[expose] def scheme [DecidableEq H]
-    (sampleKey : ProbComp Key)
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
+    (prf : PRFScheme Key (Query PP M h v) Response) (p : Interpretation PP H R Response)
     (K : ℕ) (I : Interval h) :
     SyncSignatureAlg ProbComp M (PublicKey PP H) Key (Signature R H h v) (Fin (2 ^ h)) where
-  keygen := keygen sampleKey hash I evaluate p
-  sign := sign hash enc evaluate p K I
+  keygen := do
+    let key ← prf.keygen
+    pure (keys hash I prf.eval p key)
+  sign := sign hash enc prf.eval p K I
   verify := GXMSS.verify hash enc
 
 /-- The full interval evaluates every start at its original three-family coordinate. -/
 theorem starts_full (evaluate : Evaluator Key PP M Response h v)
     (p : Interpretation PP H R Response) (key : Key) (pp : PP) :
     starts (Interval.full h) evaluate p key pp = GXMSS.PRFDerived.starts
-      (fun k q => evaluate k (Query.ofComplete q)) p.toComplete key pp := by
+      (fun k q => evaluate k (Query.complete q)) p.toComplete key pp := by
   funext ep chain
   unfold starts extendStarts
   rw [dite_eq_left (Epoch.isActive_full ep)]
-  simp [activeEpoch, Interval.full, GXMSS.PRFDerived.starts,
-    Query.ofComplete]
+  simp [activeEpoch, Interval.full, GXMSS.PRFDerived.starts]
 
 /-- At full range, the public root and the retained evaluator key are the complete scheme's. -/
 theorem keys_full (hash : HashInstance PP T X H h w v)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : keys hash (Interval.full h) evaluate p key =
-      GXMSS.PRFDerived.keys hash (fun k q => evaluate k (Query.ofComplete q)) p.toComplete key := by
+      GXMSS.PRFDerived.keys hash (fun k q => evaluate k (Query.complete q)) p.toComplete key := by
   simp [keys, GXMSS.PRFDerived.keys, GXMSS.Interval.keys, GXMSS.keys,
-    GXMSS.IntervalMerkle.root_full, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed,
-    Query.ofComplete]
+    GXMSS.IntervalMerkle.root_full, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed]
 
-/-- The full-range path replacement retains the original first-success result and prefix. -/
+/-- At the full interval, `signResult` is the complete-tree `signResult`. -/
 theorem signResult_full (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (sk : GXMSS.Interval.SecretKey PP H h v (Interval.full h))
     (ep : Fin (2 ^ h)) (msg : M) (randomizers : List R) :
     signResult hash enc (Interval.full h) sk ep msg randomizers =
       GXMSS.PRFDerived.signResult hash enc sk.complete ep msg randomizers := by
-  let complete := sk.complete
   unfold signResult GXMSS.PRFDerived.signResult
-  dsimp only
-  simp only [List.get_eq_getElem]
-  cases hretry : enc.retryIndexed (m := Id) complete.seed msg ep randomizers.length
-      (fun i => (randomizers[i.val] : Id R)) <;>
-    simp [replacePath, FirstSuccess.Result.map,
-      GXMSS.IntervalMerkle.authPath_full, GXMSS.signatureOfWord]
+  congr 1
+  funext wr
+  exact GXMSS.Interval.signatureOfWord_full hash sk ep wr
 
-/-- Full-range signing retains the exact first-success attempt and consumed prefix. -/
+/-- At the full interval, `run` is the complete-tree `run` for the evaluator restricted to the
+complete-tree queries. -/
 theorem run_full (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (K : ℕ) (key : Key) (ep : Fin (2 ^ h)) (msg : M) :
     run hash enc evaluate p K (Interval.full h) key ep msg =
-      GXMSS.PRFDerived.run K (fun k q => evaluate k (Query.ofComplete q)) p.toComplete
-        hash enc key ep msg := by
+      GXMSS.PRFDerived.run hash enc (fun k q => evaluate k (Query.complete q)) p.toComplete K
+        key ep msg := by
   unfold run
   rw [ite_eq_left (Epoch.isActive_full ep), signResult_full]
   simp [GXMSS.PRFDerived.run, transientCore, GXMSS.Interval.keys, GXMSS.keys,
     GXMSS.PRFDerived.transientCore, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed,
-    retryRandomizers, GXMSS.PRFDerived.retryRandomizers,
-    Query.ofComplete]
+    retryRandomizers, GXMSS.PRFDerived.retryRandomizers]
 
-/-- At the full interval the scheme is `GXMSS.PRFDerived.scheme` for the evaluator restricted to
-the complete-tree queries. -/
+/-- At the full interval the scheme is `GXMSS.PRFDerived.scheme` for the PRF restricted to the
+complete-tree queries. -/
 theorem scheme_full [DecidableEq H]
-    (sampleKey : ProbComp Key)
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response) (K : ℕ) :
-    scheme sampleKey hash enc evaluate p K (Interval.full h) =
-      GXMSS.PRFDerived.scheme sampleKey hash enc (fun k q => evaluate k (Query.ofComplete q))
+    (prf : PRFScheme Key (Query PP M h v) Response) (p : Interpretation PP H R Response)
+    (K : ℕ) :
+    scheme hash enc prf p K (Interval.full h) =
+      GXMSS.PRFDerived.scheme hash enc ⟨prf.keygen, fun k q => prf.eval k (Query.complete q)⟩
         p.toComplete K := by
   unfold scheme GXMSS.PRFDerived.scheme
   congr 1
-  · unfold keygen GXMSS.PRFDerived.keygen
-    apply bind_congr
+  · apply bind_congr
     intro key
-    exact congrArg pure (keys_full hash evaluate p key)
+    exact congrArg pure (keys_full hash prf.eval p key)
   · funext key ep msg
     unfold sign GXMSS.PRFDerived.sign
     rw [run_full]
