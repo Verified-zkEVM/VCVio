@@ -25,8 +25,9 @@ open OracleComp OracleSpec TargetCollisionResistance TweakableHash
 
 variable {PP M R E Tweak Y : Type} {n radix : ℕ}
 
-/-- Data needed to compare the full encoding word with one tweakable-hash output. The success law
-includes returned failure, so the target-sum instance cannot silently register failed draws. -/
+/-- An incomparable encoding that is computed from one tweakable-hash output: the encoding of
+`(msg, r)` at `ep` is `word` of the hash of `(msg, r)` under the tweak of `ep` when `accepts`
+holds of that hash, and fails otherwise (`encode_eq`). -/
 structure Bridge (PP M R E Tweak Y : Type) (n radix : ℕ) where
   /-- Randomized incomparable encoding connected to the message hash. -/
   enc : IncomparableEncoding PP M R E n radix
@@ -48,7 +49,8 @@ structure Bridge (PP M R E Tweak Y : Type) (n radix : ℕ) where
       if accepts (th.eval pp (epochToTweak ep) (msg, r)) then
         some (word (th.eval pp (epochToTweak ep) (msg, r))) else none
 
-/-- Both games use the same public-seed draw, record capacity, and retry capacity. -/
+/-- The target-collision problem of `bridge.enc` with at most `p` records and `K` draws per query:
+public parameters come from the hash's seed generator and randomizers are uniform. -/
 @[expose] def encodingProblem [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) :
     TargetCollisionResistance.Problem PP M R E n radix where
@@ -58,7 +60,8 @@ structure Bridge (PP M R E Tweak Y : Type) (n radix : ℕ) where
   numRecords := p
   numRetries := K
 
-/-- The SM-rTCR game uses the hash word and the encoding success predicate. -/
+/-- The SM-rTCR problem of `bridge.th` with predicate `bridge.accepts`, at the same capacities
+`p` and `K` as `encodingProblem`. -/
 @[expose] def hashProblem (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) :
     SM_DT_RTCR_Problem PP Tweak M R Y where
   th := bridge.th
