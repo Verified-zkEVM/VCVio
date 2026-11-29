@@ -12,8 +12,6 @@ public import HashSig.GXMSS.Merkle
 public import VCVioTest.IncomparableEncoding.Retry
 public import HashSigTest.GXMSS.Merkle
 public import VCVio.CryptoFoundations.SyncSignatureAlg
-import all HashSig.GXMSS.Chain
-import all HashSig.GXMSS.Merkle
 
 /-!
 # GXMSS signing and verification examples
@@ -21,9 +19,6 @@ import all HashSig.GXMSS.Merkle
 Evaluates `sign` and `verify` on the height-three trace instance. A signature built from the
 accepted word verifies. A zero retry budget signs nothing, and a failed encoding, another epoch
 and a changed signature value are rejected.
-
-The file uses `import all` on the chain and Merkle modules so that `decide` can evaluate their
-definitions.
 -/
 
 public section
