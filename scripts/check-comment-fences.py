@@ -130,7 +130,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from lean_lexer import comments, is_identifier_tail, skip_character_literal, skip_string
+from polyfun import ROOT, polyfun_scripts
+
+# PolyFun keeps `lean_lexer.py`, the Lean comment scanner that the writing checker also uses.
+try:
+    polyfun_scripts.check_pin(ROOT)
+except (ValueError, OSError) as error:
+    sys.exit(f"check-comment-fences.py: {error}")
+from lean_lexer import comments, is_identifier_tail, skip_character_literal, skip_string  # noqa: E402
 
 EXCLUDED_TOP_LEVEL = {"third_party"}
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent

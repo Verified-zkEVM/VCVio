@@ -30,4 +30,10 @@ uv run --no-project --python 3.12 python scripts/check-writing.py --base origin/
 uv run --no-project --python 3.12 python scripts/check-writing.py --stdin description < /tmp/pr-description.md
 ```
 
+PolyFun keeps the checker. `scripts/check-writing.py` runs it from the PolyFun revision that
+`lake-manifest.json` pins, with VCVio's settings in `scripts/check-writing.toml`. If the command
+reports that PolyFun is missing or at another revision, run `lake env true` to fetch the pinned
+revision. Make changes to the checker itself in PolyFun. They reach VCVio when VCVio updates its
+PolyFun pin.
+
 If the task includes a commit or push, run the validation required by CONTRIBUTING first.

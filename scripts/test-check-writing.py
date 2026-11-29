@@ -1,33 +1,33 @@
 #!/usr/bin/env -S uv run --no-project --python 3.12 python
-"""Tests for the advisory writing checker, `scripts/check-writing.py`."""
+"""Tests for VCVio's use of PolyFun's writing checker.
+
+PolyFun's `scripts/test-writing.py` tests the checker and the loader in `polyfun_scripts.py`.
+These tests cover what VCVio adds: `polyfun.py`, which finds VCVio's copy of PolyFun, VCVio's
+settings in `check-writing.toml`, and `extract-doc-fragments.py`, which finds generated sections
+with the checker's Markdown parser.
+"""
 
 from __future__ import annotations
 
-from contextlib import ExitStack
-import errno
 import importlib.util
-import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
 
+from polyfun import ROOT, polyfun_scripts  # noqa: E402
 
-def load(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS / filename)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-WRITING = load("check_writing", "check-writing.py")
+WRITING = polyfun_scripts.writing_checker(ROOT)
+spec = importlib.util.spec_from_file_location("extract_doc_fragments",
+                                              SCRIPTS / "extract-doc-fragments.py")
+assert spec and spec.loader
+EXTRACTOR = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(EXTRACTOR)
 # Tests that print GitHub output must not append to the job summary of the CI step that runs them.
 os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
@@ -43,668 +43,220 @@ def located(text: str, path: str = "doc.md") -> list[tuple[int, str]]:
             for item in WRITING.check_blocks(WRITING.file_blocks(path, text))]
 
 
-class WritingRuleTests(unittest.TestCase):
-    def test_grammar_and_structure_are_left_to_review(self) -> None:
-        for text in ["The verifier is rejecting the message.", "The lemma has changed.",
-                     "Leading coefficients aside, the lemma holds.", "Constructing a proof, the budget changes.",
-                     "The bound holds. This is the main result.", "The code is linear; it is cyclic.",
-                     "The code is linear — it is cyclic.", "Before making a change, run the tests.",
-                     " ".join(["One sentence."] * 7)]:
-            with self.subTest(text=text):
-                self.assertEqual(findings(text), [])
+class PolyFunTests(unittest.TestCase):
+    def test_the_checker_comes_from_the_pinned_copy_of_polyfun(self) -> None:
+        self.assertEqual(Path(WRITING.__file__).resolve(),
+                         (SCRIPTS.parent / ".lake" / "packages" / "PolyFun" / "scripts"
+                          / "check-writing.py").resolve())
+        polyfun_scripts.check_pin(ROOT)
 
-    def test_vocabulary_is_parsed(self) -> None:
-        general, history = WRITING.avoid_words()
-        self.assertIn("utilize", general)
-        self.assertIn("e.g.", general)
-        self.assertIn("no longer", history)
-        self.assertNotIn("now", history)
-        self.assertNotIn("new", history)
-
-    def test_sentence_length(self) -> None:
-        long_sentence = " ".join(["word"] * 26) + "."
-        self.assertEqual(findings(long_sentence), ["S1"])
-        self.assertEqual(findings(" ".join(["word"] * 25) + "."), [])
-        # A numbered item is not necessarily a procedure, so it uses the descriptive estimate.
-        self.assertEqual(findings("1. " + " ".join(["word"] * 25) + "."), [])
-        self.assertEqual(findings("1. " + " ".join(["word"] * 26) + "."), ["S1"])
-        self.assertEqual(findings("- " + " ".join(["word"] * 25) + "."), [])
-
-    def test_text_in_parentheses_is_a_separate_sentence(self) -> None:
-        inner = " ".join(["word"] * 40)
-        self.assertEqual(findings(f"The bound holds ({inner})."), ["S1"])
-        self.assertEqual(findings(f"The bound holds (see ({inner}))."), ["S1"])
-        self.assertEqual(findings("The bound holds (for each code)."), [])
-
-    def test_one_word_elements(self) -> None:
-        sentence = ("The bound `Code.dist_le_of_mem (h : x ∈ C)` and $\\delta \\le 1 - \\sqrt{\\rho}$ "
-                    "from [BCIKS20, Theorem 1.2] and [the page](https://example.org/a.b) hold "
-                    "(for every code that this page lists) here.")
-        self.assertEqual(findings(sentence), [])
-        counted = WRITING.mask(sentence, collapse_parentheses=True)
-        self.assertEqual(WRITING.word_count(counted), 13)
-
-    def test_sentence_can_start_with_a_lowercase_filename(self) -> None:
-        text = " ".join(["word"] * 20) + ". pr-scope.py " + " ".join(["word"] * 20) + "."
-        self.assertEqual(findings(text), [])
-        self.assertEqual(len(WRITING.sentences(text)), 2)
-
-    def test_license_text_is_exempt_but_later_prose_is_checked(self) -> None:
-        legal = "## Licensing\n\nEnsure these terms; do not change them.\n"
-        self.assertEqual(findings(legal, "CONTRIBUTING.md"), [])
-        nested = legal + "\n### Conditions\n\nWe utilize these terms.\n"
-        self.assertEqual(findings(nested, "CONTRIBUTING.md"), [])
-        resumed = nested + "\n## Next steps\n\nWe utilize the lemma.\n"
-        self.assertEqual(findings(resumed, "CONTRIBUTING.md"), ["W1"])
-        self.assertEqual(findings("Ensure these terms; do not change them.", "LICENSE.md"), [])
-        fenced = "```md\n## License\n```\n\nWe utilize the lemma.\n"
-        self.assertEqual(findings(fenced), ["W1"])
-
-    def test_mathematical_terms_are_not_blanket_vocabulary_bans(self) -> None:
-        for text in ["The following are equivalent.", "Every valid transcript has a witness.",
-                     "The space is simply connected.", "This functor is essentially surjective.",
-                     "Complete the pull request template."]:
-            self.assertNotIn("W1", findings(text), text)
-
-
-    def test_definition_description_is_still_checked(self) -> None:
-        self.assertEqual(findings("- `δ` — We utilize the lemma."), ["W1"])
-
-    def test_words(self) -> None:
-        self.assertEqual(findings("Use a ring, e.g. the integers."), ["W7"])
-        self.assertEqual(findings("We utilize the lemma."), ["W1"])
-        self.assertEqual(findings("Set up the build."), ["W6"])
-        self.assertEqual(findings("The word ends in a vowel."), [])
-        self.assertEqual(findings("Don't run the build."), ["S5"])
-        self.assertEqual(findings("The prover's message is short."), [])
-
-
-    def test_history_words_apply_to_library_text_only(self) -> None:
+    def test_vcvio_settings(self) -> None:
+        self.assertEqual(WRITING.VOCABULARY,
+                         SCRIPTS.parent / "docs" / "agents" / "writing-vocabulary.md")
+        self.assertFalse(WRITING.checked_path("third_party/lib/README.md"))
+        self.assertTrue(WRITING.checked_path("VCVio/A.lean"))
         for path in ["docs/agents/page.md", "AGENTS.md"]:
             self.assertEqual(findings("The lemma is no longer needed.", path), ["C3"], path)
         self.assertEqual(findings("-- The lemma is no longer needed.\n", "VCVio/A.lean"), ["C3"])
-        for path in ["body.md", "docs/reading/record.md", "docs/design/plan.md"]:
+        for path in ["body.md", "docs/design/plan.md"]:
             self.assertEqual(findings("The lemma is no longer needed.", path), [], path)
-        self.assertEqual(findings("The new code is now linear.", "docs/agents/page.md"), [])
+        # VCVio marks no prose as procedural.
+        self.assertEqual(findings("1. " + " ".join(["word"] * 25) + ".", "AGENTS.md"), [])
+
+    def test_the_command_runs_the_checker(self) -> None:
+        result = subprocess.run([sys.executable, str(SCRIPTS / "check-writing.py"), "--stdin",
+                                 "body"], input="We utilize text.\n", capture_output=True,
+                                text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("body:1: [W1]", result.stdout)
+
+    def test_a_missing_copy_of_polyfun_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            for name in ("check-writing.py", "polyfun.py"):
+                (root / "scripts" / name).write_bytes((SCRIPTS / name).read_bytes())
+            (root / "lake-manifest.json").write_text('{"packages": []}')
+            result = subprocess.run([sys.executable, str(root / "scripts" / "check-writing.py"),
+                                     "--stdin", "body"], input="Text.\n", capture_output=True,
+                                    text=True, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("lake env true", result.stderr)
 
 
-    def test_cryptographic_terms_are_not_vocabulary_findings(self) -> None:
-        for text in ["The simulator answers each query.", "The reduction is tight.",
-                     "A negligible function is eventually below every inverse polynomial.",
-                     "The forking lemma bounds the extraction probability."]:
-            self.assertEqual(findings(text), [], text)
+class ExtractorTests(unittest.TestCase):
+    """`extract-doc-fragments.py` finds generated sections with the checker's parser."""
 
-    def test_exempt_text(self) -> None:
-        text = ("Avoid \"e.g.; it's robust\" in prose.\n\n# Heading; with e.g. a dash — here\n\n"
-                "```\nlet x := 1; e.g.\n```\n\n<!-- e.g.; utilize -->\n")
-        self.assertEqual(findings(text), [])
+    def test_a_repeated_generated_section_is_an_error(self) -> None:
+        current = "<!-- BEGIN AUTO:x -->\nFRESH\n<!-- END AUTO:x -->\n\n"
+        for second in ("<!-- BEGIN AUTO:x -->\nSTALE\n<!-- END AUTO:x -->\n",
+                       "<!-- BEGIN AUTO:x -->\nSTALE\n"):
+            with self.subTest(second=second), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "doc.md"
+                path.write_text(current + second)
+                with self.assertRaisesRegex(ValueError, "repeats a generated section"):
+                    EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
 
-    def test_table_cells_and_header(self) -> None:
-        text = "| Utilize this header | Use |\n|---|---|\n| We utilize this cell. | Fine. |\n"
+    def test_an_unclosed_comment_hides_text_past_its_container(self) -> None:
+        # cmark-gfm ends the block quote or list item and emits a bare `<!--`, which GitHub's
+        # HTML parser reads as a comment up to the next `-->`.
+        for text in ("> <!-- open\n\nUtilize hidden.\n", "- <!-- open\n  hidden\n\nUtilize hidden.\n"):
+            with self.subTest(text=text):
+                self.assertEqual(located(text), [])
+        # The begin marker's `-->` closes the comment, so GitHub shows the next line. The
+        # extractor rejects the open comment, since the markers after it do not mean what they
+        # say.
+        text = "> <!-- open\n<!-- BEGIN AUTO:x -->\nWe utilize text.\n<!-- END AUTO:x -->\n"
         self.assertEqual(located(text), [(3, "W1")])
-        # GitHub-flavoured Markdown allows rows without the outer pipes.
-        text = ("Utilize this header | Heading\n--- | ---\nWe utilize a cell. | x\n"
-                "y | We utilize another cell.\n")
-        self.assertEqual(located(text), [(3, "W1"), (4, "W1")])
-
-    def test_lists_and_quotes_end_or_prevent_a_table(self) -> None:
-        text = "Column | Column\n--- | ---\nx | y\n- Carry\n  out the test.\n"
-        self.assertEqual(located(text), [(4, "W6")])
-        self.assertEqual(located("- We utilize one | two.\n--- | ---\n"), [(1, "W1")])
-        self.assertEqual(located("> We utilize one | two.\n--- | ---\n"), [(1, "W1")])
-        text = "> a | b\n> --- | ---\n> c | d\nWe utilize prose.\n"
-        self.assertEqual(located(text), [(4, "W1")])
-
-    def test_a_table_needs_a_matching_delimiter_row(self) -> None:
-        self.assertEqual(located("| We utilize prose.\n"), [(1, "W1")])
-        self.assertEqual(located("We utilize a | b.\n---\n"), [(1, "W1")])
-        self.assertEqual(located("| a | b |\n|---|---|\n| c | d |\n\nWe utilize prose.\n"),
-                         [(5, "W1")])
-
-    def test_escaped_pipes_do_not_split_cells(self) -> None:
-        self.assertEqual(WRITING.table_cells("| `x \\| utilize` | ok |"), ["`x | utilize`", "ok"])
-        self.assertEqual(WRITING.table_cells("| a | b"), ["a", "b"])
-        text = "| Code | Note |\n|---|---|\n| `x \\| utilize` | ok |\n"
-        self.assertEqual(findings(text), [])
-        self.assertEqual(findings("| A | B |\n|---|---|\n| x \\| we utilize it | ok |\n"), ["W1"])
-
-    def test_generated_regions_are_skipped(self) -> None:
-        text = ("<!-- BEGIN AUTO:tactics -->\n| Name | Note |\n|---|---|\n"
-                "| t | We utilize it. |\n<!-- END AUTO:tactics -->\n\nWe utilize this.\n")
-        found = WRITING.check_blocks(WRITING.file_blocks("doc.md", text))
-        self.assertEqual([(item.line, item.rule) for item in found], [(7, "W1")])
-        self.assertEqual(findings("<!-- BEGIN AUTO:x --> <!-- END AUTO:x -->\nWe utilize this.\n"),
-                         ["W1"])
-
-    def test_generated_markers_must_stand_alone_and_match(self) -> None:
-        # A marker shown in a code span is an example, not the start of a region.
-        text = "Write `<!-- BEGIN AUTO:tactics -->` to start.\n\nWe utilize prose.\n"
-        self.assertEqual(located(text), [(3, "W1")])
-        # An indented marker is part of an indented code block.
-        text = "    <!-- BEGIN AUTO:tactics -->\n\nWe utilize prose.\n"
-        self.assertEqual(located(text), [(3, "W1")])
-        # Only the end marker with the same name closes a region.
-        text = ("<!-- BEGIN AUTO:a -->\nWe utilize it.\n<!-- END AUTO:b -->\nWe utilize it.\n"
-                "<!-- END AUTO:a -->\nWe utilize prose.\n")
-        self.assertEqual(located(text), [(6, "W1")])
-
-    def test_vocabulary_section_is_found_by_heading_level(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "vocabulary.md"
-            path.write_text("# Vocabulary\n\n### Words to avoid\n\n| Word | Rule |\n|---|---|\n"
-                            '| "utilize" | W1 |\n\n#### Detail\n\n| "leverage" | W1 |\n\n'
-                            '### Terms\n\n| "robust" | W1 |\n')
-            general, _history = WRITING.avoid_words(path)
-            self.assertEqual(general, ["utilize", "leverage"])
-            path.write_text("# Vocabulary\n\nNo table here.\n")
-            with self.assertRaises(ValueError):
-                WRITING.avoid_words(path)
-
-
-class LeanExtractionTests(unittest.TestCase):
-    def test_doc_comments_and_line_numbers(self) -> None:
-        source = ('/-! # Title\n\nWe utilize this module. -/\n'
-                  'def f : Nat := 1 -- We utilize this value.\n'
-                  'def s : String := "-- utilize is not a comment"\n'
-                  '/-- The definition utilizes `x; y`. -/\n'
-                  'theorem t : True := trivial\n')
-        blocks = WRITING.lean_blocks("A.lean", source)
-        lines = {block.line: block.text for block in blocks}
-        self.assertIn(3, lines)
-        self.assertIn(4, lines)
-        self.assertIn(6, lines)
-        self.assertNotIn(5, lines)
-        rules = {(item.line, item.rule) for item in WRITING.check_blocks(blocks)}
-        self.assertEqual(rules, {(3, "W1"), (4, "W1"), (6, "W1")})
-
-    def test_interpolated_strings_and_guillemets_do_not_hide_comments(self) -> None:
-        for code in ("def k := 1", "def k := s!\"{String.mk ['\"']} done\"",
-                     "def «weird--name» := 1", "def k := s!\"a {\"b\"} c\""):
-            with self.subTest(code=code):
-                source = code + "\n/-- The definition utilizes a quote. -/\ndef y : Nat := 2\n"
-                blocks = WRITING.lean_blocks("A.lean", source)
-                rules = {(item.line, item.rule) for item in WRITING.check_blocks(blocks)}
-                self.assertEqual(rules, {(2, "W1")})
-
-    def test_comment_text_inside_interpolation_is_a_comment(self) -> None:
-        source = 'def k := s!"literal -- utilize {1 -- We utilize this.\n}"\n'
-        rules = {(item.line, item.rule)
-                 for item in WRITING.check_blocks(WRITING.lean_blocks("A.lean", source))}
-        self.assertEqual(rules, {(1, "W1")})
-
-    def test_line_breaks_in_character_literals_keep_comment_lines(self) -> None:
-        source = "def c : Char := '\n'\n/-- We utilize prose. -/\ndef y : Nat := 2\n"
-        self.assertEqual(located(source, "A.lean"), [(3, "W1")])
-
-    def test_character_literals_do_not_start_strings(self) -> None:
-        source = ("def quote : Char := '\"'\n"
-                  "def escaped : Char := '\\''\n"
-                  "def x' : Nat := 1\n"
-                  "/-- The definition utilizes a quote. -/\n"
-                  "def y : Nat := 2\n")
-        blocks = WRITING.lean_blocks("A.lean", source)
-        rules = {(item.line, item.rule) for item in WRITING.check_blocks(blocks)}
-        self.assertEqual(rules, {(4, "W1")})
-
-
-class ChangedLineTests(unittest.TestCase):
-    def setUp(self) -> None:
-        # Keep fixture Git commands and checker reads independent of the contributor's setup.
-        contexts = ExitStack()
-        self.addCleanup(contexts.close)
-        template = contexts.enter_context(tempfile.TemporaryDirectory())
-        environment = {key: value for key, value in os.environ.items()
-                       if not key.upper().startswith("GIT_")}
-        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_SYSTEM=os.devnull,
-                           GIT_CONFIG_GLOBAL=os.devnull, GIT_TEMPLATE_DIR=template)
-        contexts.enter_context(mock.patch.dict(os.environ, environment, clear=True))
-
-    def test_only_changed_blocks_are_checked(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-
-            def run(*args: str) -> None:
-                subprocess.run(["git", "-c", f"core.hooksPath={os.devnull}",
-                                "-c", "commit.gpgSign=false", *args],
-                               cwd=root, check=True, capture_output=True)
-
-            run("init", "-q", "-b", "main")
-            run("config", "user.email", "test@example.org")
-            run("config", "user.name", "Test")
-            (root / "page.md").write_text("Old text; with a semicolon.\n\nA clean line.\n")
-            run("add", "page.md")
-            run("commit", "-q", "-m", "base")
-            run("checkout", "-q", "-b", "topic")
-            (root / "page.md").write_text(
-                "Old text; with a semicolon.\n\nA clean line.\n\nNew text; also bad.\n")
-            (root / "untracked.md").write_text("Untracked; ignored.\n")
-            with mock.patch.object(WRITING, "ROOT", root):
-                blocks = WRITING.changed_blocks("main")
-            self.assertEqual([block.line for block in blocks], [5])
-
-    def test_unchanged_symbolic_alias_does_not_repeat_the_target(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-
-            def run(*args: str) -> None:
-                subprocess.run(["git", "-c", f"core.hooksPath={os.devnull}",
-                                "-c", "commit.gpgSign=false", *args],
-                               cwd=root, check=True, capture_output=True)
-
-            run("init", "-q", "-b", "main")
-            run("config", "user.email", "test@example.org")
-            run("config", "user.name", "Test")
-            (root / "AGENTS.md").write_text("A clean line.\n")
-            (root / "CLAUDE.md").symlink_to("AGENTS.md")
-            run("add", "AGENTS.md", "CLAUDE.md")
-            run("commit", "-q", "-m", "base")
-            run("checkout", "-q", "-b", "topic")
-            (root / "AGENTS.md").write_text("A clean line.\n\nNew text; also bad.\n")
-            run("add", "AGENTS.md")
-            run("commit", "-q", "-m", "topic")
-            with mock.patch.object(WRITING, "ROOT", root):
-                blocks = WRITING.changed_blocks("main")
-            self.assertEqual([(block.path, block.line) for block in blocks], [("AGENTS.md", 3)])
-
-
-class CommandLineTests(unittest.TestCase):
-    def run_main(self, *args: str, stdin: str = "") -> tuple[int, str]:
-        output = io.StringIO()
-        with mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", output):
-            code = WRITING.main(["check-writing.py", *args])
-        return code, output.getvalue()
-
-    def test_findings_are_advisory(self) -> None:
-        code, output = self.run_main("--stdin", "body", stdin="Don't run the build.\n")
-        self.assertEqual(code, 0)
-        self.assertIn("[S5]", output)
-
-    def test_github_output_uses_warnings_and_escapes_data(self) -> None:
-        code, output = self.run_main("--stdin", "body", "--github",
-                                     stdin="We utilize 100% of it " + "word " * 26 + ".\n")
-        self.assertEqual(code, 0)
-        self.assertIn("::warning title=Writing W1::", output)
-        self.assertIn("100%25", output)
-        self.assertNotIn("::error", output)
-
-    def test_files_are_checked(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "page.md"
-            path.write_text("A clean line.\n")
-            code, output = self.run_main(str(path))
-        self.assertEqual(code, 0)
-        self.assertIn("No writing suggestions.", output)
-
-    def test_symlink_directory_and_loops_are_advisory(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "directory").mkdir()
-            (root / "directory.md").symlink_to("directory", target_is_directory=True)
-            (root / "loop.md").symlink_to("loop.md")
-            (root / "a.md").symlink_to("b.md")
-            (root / "b.md").symlink_to("a.md")
-            good = root / "good.md"
-            good.write_text("We utilize prose.\n")
-            for name in ["directory.md", "loop.md", "a.md"]:
-                with self.subTest(name=name):
-                    code, output = self.run_main(str(root / name), str(good))
-                    self.assertEqual(code, 0)
-                    self.assertIn("[Input]", output)
-                    self.assertIn("symlink", output)
-                    self.assertIn("[W1]", output)
-
-    def test_other_input_errors_still_fail(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for path in [root, root / "missing.md"]:
-                with self.subTest(path=path), mock.patch("sys.stderr", io.StringIO()):
-                    with self.assertRaises(SystemExit) as result:
-                        self.run_main(str(path))
-                    self.assertEqual(result.exception.code, 2)
-            target = root / "target.md"
-            target.write_text("Clean prose.\n")
-            original = Path.read_text
-
-            def denied(path: Path, *args, **kwargs):
-                if path == target:
-                    raise PermissionError(errno.EACCES, "permission denied")
-                return original(path, *args, **kwargs)
-
-            with mock.patch.object(Path, "read_text", denied), \
-                    mock.patch("sys.stderr", io.StringIO()) as error:
-                with self.assertRaises(SystemExit) as result:
-                    self.run_main(str(target))
-                self.assertEqual(result.exception.code, 2)
-                self.assertIn("permission denied", error.getvalue())
-
-    def test_valid_symlink_is_input_without_a_target_read(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            target = root / "target.md"
-            target.write_text("Clean prose.\n\nLater prose; checked only by its own path.\n")
-            link = root / "link.md"
-            link.symlink_to("target.md")
-            original = Path.read_text
-
-            def no_target_read(path: Path, *args, **kwargs):
-                if path in {link, target}:
-                    self.fail("A symlink source must not read its target.")
-                return original(path, *args, **kwargs)
-
-            with mock.patch.object(Path, "read_text", no_target_read):
-                code, output = self.run_main(str(link))
-            self.assertEqual(code, 0)
-            self.assertIn(f"{link}:1: [Input]", output)
-            self.assertNotIn("[W1]", output)
-
-    def test_configuration_error_test_finishes_with_stdin_open(self) -> None:
-        command = [sys.executable, "-B", str(Path(__file__).resolve()),
-                   "ChangedFileRegressionTests.test_missing_base_and_broken_configuration_are_errors"]
-        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT) as process:
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-                self.fail("The configuration-error test did not finish with stdin open.")
-            self.assertFalse(process.stdin.closed)
-            output = process.stdout.read().decode()
-            self.assertEqual(process.returncode, 0, output)
-
-
-class WritingRegressionTests(unittest.TestCase):
-    def test_findings_point_to_the_source_line(self) -> None:
-        text = ('The [reference](https://example.org/a(b)) and `x` agree.\n'
-                'The quoted "a; b" is code here.\n'
-                'We utilize the last line.\n')
-        found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
-        item = next(f for f in found if f.rule == 'W1')
-        self.assertEqual(item.line, 3)
-        self.assertEqual(item.excerpt, 'utilize')
-        self.assertNotIn('Code', item.excerpt)
-
-    def test_line_numbers_in_lists_and_lean_comments(self) -> None:
-        cases = [('- First line.\n  We utilize the second line.\n', 'page.md', 2),
-                 ('/-! First line.\nWe utilize the second line.\n-/', 'A.lean', 2),
-                 ('-- First line.\n-- We utilize the second line.\n', 'A.lean', 2)]
-        for text, path, line in cases:
-            with self.subTest(path=path, text=text):
-                found = WRITING.check_blocks(WRITING.file_blocks(path, text))
-                self.assertEqual([f.line for f in found if f.rule == 'W1'], [line])
-
-    def test_word_findings_keep_source_spelling_and_line(self) -> None:
-        text = 'A clean line with `code`.\nWe utilize the lemma.\n'
-        found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
-        self.assertEqual([(f.line, f.excerpt) for f in found if f.rule == 'W1'], [(2, 'utilize')])
-
-    def test_parenthetical_length_finding_points_inside_the_parenthesis(self) -> None:
-        text = 'A short sentence (\n' + ' '.join(['word'] * 30) + ').'
-        found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
-        self.assertEqual([f.line for f in found if f.rule == 'S1'], [2])
-
-
-    def test_latin_abbreviations_have_one_finding(self) -> None:
-        for word in ['e.g.', 'i.e.', 'etc.', 'cf.', 'resp.']:
-            pattern = WRITING.word_pattern([word])
-            blocks = WRITING.file_blocks('page.md', f'Use {word} here.')
-            found = [f for b in blocks for f in WRITING.check_block(b, pattern, None)]
-            self.assertEqual([f.rule for f in found], ['W7'])
-
-    def test_final_e_verbs_keep_ing_inflections(self) -> None:
-        pattern = WRITING.word_pattern(['ensure', 'utilize', 'leverage'])
-        for word in ['ensure', 'ensures', 'ensured', 'ensuring', 'utilizing', 'leveraging']:
-            self.assertIsNotNone(pattern.fullmatch(word), word)
-        self.assertIsNone(pattern.fullmatch('reassuring'))
-
-    def test_fences_use_their_opening_character_and_length(self) -> None:
-        for opening, inner in [('~~~~', '```'), ('````', '```'), ('~~~', '```')]:
-            text = f'{opening}\n{inner}\nUtilize ignored code.\n{opening}\n\nWe utilize prose.\n'
-            found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
-            self.assertEqual([(f.line, f.rule) for f in found], [(6, 'W1')])
-
-    def test_code_that_is_not_a_fence_does_not_hide_later_prose(self) -> None:
-        cases = [("```sample```\n\nWe utilize prose.\n", [(3, "W1")]),
-                 ("    ```\n    Utilize example code.\n\nWe utilize prose.\n", [(4, "W1")]),
-                 ("- Item.\n\n    ```\n    Utilize code.\n    ```\n\nWe utilize prose.\n",
-                  [(7, "W1")])]
+            path = Path(directory) / "doc.md"
+            path.write_text(text)
+            with self.assertRaisesRegex(ValueError, "opens on line 1 is still open"):
+                EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
+        # Markdown blocks go on as usual, and only a `-->` in raw HTML ends the comment. A
+        # `-->` in a paragraph or a code block is escaped, so it does not.
+        cases = [
+            ("> <!-- open\n\nHidden. -->\n\nUtilize hidden.\n", []),
+            ("> <!-- open\n\n```\n-->\n```\n\nUtilize hidden.\n", []),
+            ("> <!-- open\n\n<div>\nhidden --> We utilize text.\n</div>\n", [(4, "W1")]),
+            ("> <!-- open\n\nHidden <!-- x --> We utilize text.\n", [(3, "W1")]),
+            ("> <!-- open\n\n<!-- x -->\nWe utilize text.\n", [(4, "W1")]),
+            ("> <!-- open\n\n<pre>\n-->\n</pre>\nWe utilize text.\n", [(6, "W1")]),
+            ("> <!-- open\n\n| A |\n| - |\n| Utilize hidden. |\n", []),
+        ]
         for text, expected in cases:
             with self.subTest(text=text):
                 self.assertEqual(located(text), expected)
 
-    def test_fences_in_block_quotes(self) -> None:
-        text = "> ```\n> Utilize code.\n>\n> Utilize code.\n> ```\n\nWe utilize prose.\n"
+    def test_overlapping_and_stray_generated_markers_are_errors(self) -> None:
+        cases = [
+            ("<!-- BEGIN AUTO:x -->\n<!-- BEGIN AUTO:y -->\n<!-- END AUTO:x -->\n"
+             "<!-- END AUTO:y -->\n", "opens inside the generated section that begins on line 1"),
+            ("<!-- BEGIN AUTO:x -->\n<!-- BEGIN AUTO:x -->\n<!-- END AUTO:x -->\n",
+             "repeats a generated section"),
+            ("<!-- END AUTO:x -->\n", "closes no open generated section"),
+        ]
+        for text, message in cases:
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "doc.md"
+                path.write_text(text)
+                with self.assertRaisesRegex(ValueError, message):
+                    EXTRACTOR.splice_auto_sections(path, {"x": "FRESH", "y": "FRESH"})
+        # The checker hides both regions of crossed markers.
+        text = ("<!-- BEGIN AUTO:x -->\n<!-- BEGIN AUTO:y -->\n<!-- END AUTO:x -->\n"
+                "Utilize text.\n<!-- END AUTO:y -->\n\nWe utilize prose.\n")
         self.assertEqual(located(text), [(7, "W1")])
-        # A quoted example inside a fence stays code: only the fence's own quote level counts.
-        text = ("```markdown\n> ```text\n> Utilize code.\n> ```\n```\n\nWe utilize prose.\n")
-        self.assertEqual(located(text), [(7, "W1")])
-        self.assertEqual(located("/-!\n" + text + "-/\n", "A.lean"), [(8, "W1")])
-        text = "> ```\n> > ```\n> Utilize code.\n> ```\n\nWe utilize prose.\n"
-        self.assertEqual(located(text), [(6, "W1")])
-        # The end of the block quote also ends a fence that has no closing line.
-        text = "> ```\n> Utilize code.\n\nWe utilize prose.\n"
-        self.assertEqual(located(text), [(4, "W1")])
 
-    def test_visible_prose_after_comments_and_thematic_breaks(self) -> None:
-        for text in ['<!-- comment --> We utilize prose.',
-                     '---\nWe utilize prose.\n---', '#1431 utilizes prose.']:
-            self.assertIn('W1', findings(text), text)
-        self.assertEqual(findings('    Utilize example code.\n'), [])
-        self.assertEqual(findings('---\nstatus: utilize metadata\n---\nClean prose.'), [])
-
-    def test_literal_comment_markers_do_not_hide_prose(self) -> None:
-        for text in ['The token `<!--` opens a comment.\nWe utilize prose.\n',
-                     '```\n<!--\n```\nWe utilize prose.\n',
-                     'The token `<!--` is code, as is `-->`.\nWe utilize prose.\n',
-                     'The token `some\n<!--\ntext` is literal.\nWe utilize prose.\n',
-                     'The text \\<!-- is literal.\nWe utilize prose.\n',
-                     'The text \\<!-- utilizes a literal; --> stays visible.']:
-            with self.subTest(text=text):
-                self.assertIn('W1', findings(text))
-        text = 'A clean line.\n    We utilize this paragraph continuation.\n'
-        self.assertIn('W1', findings(text))
-
-    def test_indented_list_continuations_remain_prose(self) -> None:
-        for text in ['- Outer item.\n\n    - We utilize prose.\n',
-                     '1. Outer item.\n\n    1. We utilize prose.\n',
-                     '- Outer item.\n\n    We utilize prose.\n']:
-            with self.subTest(text=text):
-                self.assertIn('W1', findings(text))
-
-    def test_lean_comment_indentation_does_not_hide_prose(self) -> None:
-        cases = [('a.lean', '/-!\n    We utilize prose.\n    Next line.\n-/\n', 2),
-                 ('a.lean', '/-- First line.\n\n        We utilize prose.\n-/\n', 3),
-                 ('a.lean', '/-\n    We utilize prose.\n-/\n', 2),
-                 ('a.lean', '    -- We utilize prose.\n', 1),
-                 ('a.lean', '/-!\n\n    ```lean\n    Utilize exempt code.\n    ```\n\n'
-                            '    We utilize prose.\n-/\n', 7)]
-        for path, text, expected_line in cases:
-            with self.subTest(text=text):
-                found = WRITING.check_blocks(WRITING.file_blocks(path, text))
-                self.assertEqual([f.line for f in found if f.rule == 'W1'], [expected_line])
-        self.assertEqual(findings('    Utilize exempt code.\n', 'a.md'), [])
-
-    def test_raw_lean_strings_do_not_create_comments(self) -> None:
-        for value in ['r#"a " -- utilize fake comment"#', 'r"a\\"']:
-            text = f'def s := {value}\n-- We utilize prose.\n'
-            found = WRITING.check_blocks(WRITING.file_blocks('A.lean', text))
-            self.assertEqual([(f.line, f.rule) for f in found], [(2, 'W1')])
-
-    def test_escaped_newlines_in_lean_strings_keep_comment_locations(self) -> None:
-        text = 'def s := "a\\\nb"\n-- We utilize prose.\n'
-        found = WRITING.check_blocks(WRITING.file_blocks('A.lean', text))
-        self.assertEqual([(f.line, f.rule) for f in found], [(3, 'W1')])
-
-
-    def test_wrapped_phrasal_and_history_terms_remain_visible(self) -> None:
-        self.assertIn('W6', findings('Carry\nout the test.'))
-        self.assertIn('C3', findings('The lemma is no\nlonger needed.', 'docs/agents/page.md'))
-
-    def test_wrapped_straight_quotes_are_one_exempt_element(self) -> None:
-        text = ('"essentially\nsurjective". Review their meaning. Do not delete them as '
-                'isolated words. "Negligible" retains its technical meaning.')
-        self.assertEqual(findings(text), [])
-        text = 'The text "utilize quoted\nwords; ignored" is literal.\nWe utilize prose.'
-        found = WRITING.check_blocks(WRITING.file_blocks('page.md', text))
-        self.assertEqual([f.line for f in found if f.rule == 'W1'], [3])
-
-    def test_annotations_are_capped_and_spread_across_files(self) -> None:
-        found = [WRITING.Finding(name, line, "W1", "message", "excerpt")
-                 for name in ("a.md", "b.md", "c.md") for line in range(1, 6)]
+    def test_a_comment_inside_escaped_backticks_hides_its_marker(self) -> None:
+        text = ("Escaped \\` and ` tick.\n\n<!--\n<!-- BEGIN AUTO:x -->\n-->\n\n"
+                "<!-- BEGIN AUTO:x -->\nFRESH\n<!-- END AUTO:x -->\n\nLone ` tick.\n")
+        self.assertEqual(EXTRACTOR.auto_markers(text), [("begin", "x", 6), ("end", "x", 8)])
         with tempfile.TemporaryDirectory() as directory:
-            summary = Path(directory) / "summary.md"
-            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
-                    mock.patch("sys.stdout", io.StringIO()) as output:
-                WRITING.report(found, True, True)
-            text = summary.read_text()
-        annotations = [line for line in output.getvalue().splitlines()
-                       if line.startswith("::warning")]
-        self.assertEqual(len(annotations), WRITING.ANNOTATION_LIMIT)
-        self.assertEqual([line.split(",")[0] for line in annotations[:3]],
-                         ["::warning file=a.md", "::warning file=b.md", "::warning file=c.md"])
-        self.assertIn("5 suggestion(s) are not annotated. The job summary lists 15 of the 15",
-                      output.getvalue())
-        self.assertEqual(text.count("[W1]"), 15)
-        self.assertIn("c.md:5: [W1]", text)
+            path = Path(directory) / "doc.md"
+            path.write_text(text)
+            self.assertIsNone(EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"}))
 
-    def test_summary_escapes_html(self) -> None:
-        item = WRITING.Finding("a.md", 1, "W1", "message", "<script>")
+    def test_markers_inside_declarations_do_not_count(self) -> None:
+        text = ("<![CDATA[\n<!-- END AUTO:x -->\n]]>\n\n"
+                "<!-- BEGIN AUTO:x -->\nFRESH\n<!-- END AUTO:x -->\n")
+        self.assertEqual(EXTRACTOR.auto_markers(text), [("begin", "x", 4), ("end", "x", 6)])
         with tempfile.TemporaryDirectory() as directory:
-            summary = Path(directory) / "summary.md"
-            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
-                    mock.patch("sys.stdout", io.StringIO()):
-                WRITING.report([item], True, True)
-            self.assertNotIn("<script>", summary.read_text())
+            path = Path(directory) / "doc.md"
+            path.write_text(text)
+            self.assertIsNone(EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"}))
 
-    def test_job_summary_is_capped(self) -> None:
-        found = [WRITING.Finding("a.md", line, "W1", "message", "excerpt")
-                 for line in range(1, 101)]
-        limit = 2000
-        text, listed = WRITING.job_summary(found, "summary", limit=limit)
-        self.assertEqual(text.count("[W1]"), listed)
-        self.assertTrue(0 < listed < 100)
-        self.assertIn(f"{100 - listed} more suggestion(s) are not listed.", text)
-        body = text[text.index("<pre>") + 5:text.index("</pre>")]
-        self.assertLessEqual(len(body.encode()), limit)
-        self.assertNotIn("not listed", WRITING.job_summary(found[:3], "summary")[0])
+    def test_an_open_comment_over_a_fence_fails_the_extractor(self) -> None:
+        # The fenced `-->` is escaped, so GitHub's comment ends at the raw comment's `-->` and
+        # shows the markers after it. The extractor cannot tell, so it rejects the file.
+        for opener in ("> <!-- open", "- <!-- open"):
+            text = (f"{opener}\n\n~~~\n-->\n~~~\n\n<!-- raw close -->\n"
+                    "<!-- BEGIN AUTO:x -->\nUtilize stale.\n<!-- END AUTO:x -->\n")
+            with self.subTest(opener=opener):
+                self.assertEqual(located(text), [])
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "doc.md"
+                    path.write_text(text)
+                    with self.assertRaisesRegex(ValueError, "opens on line 1 is still open"):
+                        EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
 
-    def test_annotation_properties_are_escaped(self) -> None:
-        item = WRITING.Finding('a%,line=9::b.md', 2, 'W1', 'message', 'excerpt')
-        with mock.patch('sys.stdout', io.StringIO()) as output:
-            WRITING.report([item], True, True)
-        self.assertIn('file=a%25%2Cline=9%3A%3Ab.md,line=2,', output.getvalue())
+    def test_the_extractor_reports_the_last_open_comment(self) -> None:
+        section = "<!-- BEGIN AUTO:x -->\nFRESH\n<!-- END AUTO:x -->\n"
+        cases = [
+            (section + "\n<!-- open", 5),
+            (section + "\n- <!-- open", 5),
+            ("<div>\n<!-- first\n--> <!-- open\n\n" + section, 3),
+            ("<!-- one --> <!-- open\n~~~\n-->\n~~~\n\n<!-- close -->\n" + section, 1),
+            ("<? one ?> <!-- open\n~~~\n-->\n~~~\n\n<!-- close -->\n" + section, 1),
+        ]
+        for text, line in cases:
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "doc.md"
+                path.write_text(text)
+                with self.assertRaisesRegex(ValueError, f"comment that opens on line {line} "):
+                    EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
 
+    def test_an_attribute_value_does_not_fail_the_extractor(self) -> None:
+        text = "<details title='<!--'>\nVisible.\n</details>\n\nOrdinary prose.\n"
+        self.assertEqual(EXTRACTOR.auto_markers(text), [])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "doc.md"
+            path.write_text(text)
+            self.assertIsNone(EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"}))
 
-class ChangedFileRegressionTests(unittest.TestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        environment = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
-        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-                           GIT_CONFIG_SYSTEM=os.devnull)
-        patcher = mock.patch.dict(os.environ, environment, clear=True)
-        patcher.start(); self.addCleanup(patcher.stop)
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        patcher = mock.patch.object(WRITING, 'ROOT', self.root)
-        patcher.start(); self.addCleanup(patcher.stop)
-        self.git('init', '-q', '-b', 'main', '--template=')
-        self.git('config', 'user.email', 'test@example.org')
-        self.git('config', 'user.name', 'Test')
-        self.git('config', 'commit.gpgsign', 'false')
-        self.git('config', 'core.hooksPath', os.devnull)
-        self.git('commit', '-q', '--allow-empty', '-m', 'base')
-        self.git('checkout', '-q', '-b', 'topic')
+    def test_an_end_marker_in_a_fence_does_not_end_a_generated_region(self) -> None:
+        text = ("<!-- BEGIN AUTO:x -->\n~~~\n<!-- END AUTO:x -->\nUtilize code.\n~~~\n"
+                "Utilize text.\n<!-- END AUTO:x -->\n\nWe utilize prose.\n")
+        self.assertEqual(located(text), [(9, "W1")])
+        # The fragment extractor ends the region at the same marker.
+        begin, end = EXTRACTOR.auto_region(text, "x")
+        self.assertEqual((text.count("\n", 0, begin) + 1, text.count("\n", 0, end) + 1), (1, 7))
 
-    def git(self, *args: str) -> None:
-        subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
+    def test_markers_in_a_list_item_do_not_end_a_generated_region(self) -> None:
+        text = ("<!-- BEGIN AUTO:x -->\n\n- Item.\n  <!-- END AUTO:x -->\n  Utilize text.\n\n"
+                "<!-- END AUTO:x -->\n\nWe utilize prose.\n")
+        self.assertEqual(located(text), [(9, "W1")])
+        begin, end = EXTRACTOR.auto_region(text, "x")
+        self.assertEqual(text.count("\n", 0, end) + 1, 7)
 
-    def test_git_settings_and_quoted_paths_do_not_hide_changes(self) -> None:
-        names = ['page.md', 'space name.md', 'café.md', 'quote"name.md', 'back\\slash.md',
-                 'line\nbreak.md', ':(glob)nothing.md', ':(literal)foo.md', 'a[1].md', 'a*.md']
-        for name in names:
-            (self.root / name).write_text('Good line.\nWe utilize the second line.\n')
-        self.git('add', '.')
-        for option in ['diff.noprefix', 'diff.mnemonicPrefix', 'core.quotePath']:
-            for value in ['true', 'false']:
-                with self.subTest(option=option, value=value):
-                    self.git('config', option, value)
-                    found = WRITING.check_blocks(WRITING.changed_blocks('main'))
-                    self.assertEqual({f.path for f in found if f.rule == 'W1'}, set(names))
-                    self.assertEqual({f.line for f in found if f.rule == 'W1'}, {2})
+    def test_the_extractor_finds_the_markers_that_the_checker_finds(self) -> None:
+        stale = "<!-- BEGIN AUTO:x -->\nSTALE\n<!-- END AUTO:x -->\n"
+        cases = [
+            # A run of backticks with more backticks after it is a code span, not a fence.
+            "```sample```\n\n" + stale,
+            # Markers inside a fence in a list item are code.
+            "- ~~~\n  <!-- BEGIN AUTO:x -->\n  <!-- END AUTO:x -->\n  ~~~\n\n" + stale,
+            # A marker line ends a block quote or list item without a blank line.
+            "> Quote.\n" + stale,
+            "- Item.\n" + stale,
+            "<!-- BEGIN AUTO:x -->\n> STALE\n<!-- END AUTO:x -->\n",
+            "<!-- BEGIN AUTO:x -->\n- STALE\n<!-- END AUTO:x -->\n",
+        ]
+        for text in cases:
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "doc.md"
+                path.write_text(text)
+                new = EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
+                self.assertIsNotNone(new)
+                begin, end = EXTRACTOR.auto_region(text, "x")
+                self.assertEqual(new, f"{text[:begin]}\nFRESH\n{text[end:]}")
+                self.assertIn("STALE", text[begin:end])
 
-    def test_renames_check_only_edited_prose(self) -> None:
-        old, new = 'old café.md', 'new name.md'
-        text = 'We utilize unchanged prose.\n\nA clean line.\n'
-        (self.root/old).write_text(text)
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'base prose')
-        self.git('branch', '-f', 'main', 'HEAD')
-        self.git('mv', old, new)
-        (self.root/new).write_text(text + '\nWe utilize changed prose.\n')
-        self.git('add', '.')
-        found = WRITING.check_blocks(WRITING.changed_blocks('main'))
-        self.assertEqual([(f.path, f.line) for f in found if f.rule == 'W1'], [(new, 5)])
+    def test_a_begin_marker_without_an_end_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "doc.md"
+            path.write_text("<!-- BEGIN AUTO:x -->\nSTALE\n~~~\n<!-- END AUTO:x -->\n~~~\n")
+            with self.assertRaisesRegex(ValueError, "no matching"):
+                EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
+        # The unclosed region hides nothing from the writing checker.
+        self.assertEqual(located("<!-- BEGIN AUTO:x -->\nWe utilize prose.\n"), [(2, "W1")])
 
-    def test_inter_hunk_context_does_not_add_unchanged_paragraphs(self) -> None:
-        path = self.root / 'page.md'
-        text = 'Top source.\n\nUnchanged text; preserved.\n\nBottom source.\n'
-        path.write_text(text)
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'base prose')
-        self.git('branch', '-f', 'main', 'HEAD')
-        path.write_text(text.replace('Top source', 'Top revised')
-                       .replace('Bottom source', 'Bottom revised'))
-        self.git('config', 'diff.interHunkContext', '5')
-        self.assertEqual(WRITING.added_lines('main')['page.md'], {1, 5})
-        found = WRITING.check_blocks(WRITING.changed_blocks('main'))
-        self.assertNotIn('W1', [f.rule for f in found])
-
-    def test_non_utf8_and_dangling_symlinks_are_advisory(self) -> None:
-        (self.root / 'invalid.md').write_bytes(b'Caf\xe9; text.\n')
-        (self.root / 'dangling.md').symlink_to('missing-target')
-        (self.root / 'good.md').write_text('We utilize prose.\n')
-        self.git('add', '.')
-        with mock.patch('sys.stdout', io.StringIO()) as output:
-            self.assertEqual(WRITING.main(['check-writing.py', '--base', 'main']), 0)
-        self.assertIn('not UTF-8', output.getvalue())
-        self.assertIn('symlink', output.getvalue())
-        self.assertIn('W1', output.getvalue())
-        self.assertNotIn('No writing suggestions', output.getvalue())
-        with mock.patch('sys.stdout', io.StringIO()) as output:
-            self.assertEqual(WRITING.main(['check-writing.py', str(self.root/'invalid.md')]), 0)
-        self.assertIn('not UTF-8', output.getvalue())
-
-    def test_changed_symlink_does_not_borrow_target_line_numbers(self) -> None:
-        target = self.root / 'target.md'
-        target.write_text('Clean prose.\n\nWe utilize later prose.\n')
-        (self.root / 'link.md').symlink_to('target.md')
-        self.git('add', '.')
-        with mock.patch('sys.stdout', io.StringIO()) as output:
-            self.assertEqual(WRITING.main(['check-writing.py', '--base', 'main']), 0)
-        self.assertIn('link.md:1: [Input]', output.getvalue())
-        self.assertNotIn('link.md:3:', output.getvalue())
-        self.assertIn('target.md:3: [W1]', output.getvalue())
-
-    def test_invalid_byte_stdin_has_an_input_diagnostic(self) -> None:
-        environment = dict(os.environ, PYTHONIOENCODING='utf-8:surrogateescape')
-        result = subprocess.run([sys.executable, WRITING.__file__, '--stdin', 'body'],
-                                input=b'\xff\n', capture_output=True, env=environment)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(b'not UTF-8', result.stdout)
-        self.assertNotIn(b'No writing suggestions', result.stdout)
-
-    def test_missing_base_and_broken_configuration_are_errors(self) -> None:
-        with mock.patch('sys.stderr', io.StringIO()) as error:
-            with self.assertRaises(SystemExit) as result:
-                WRITING.main(['check-writing.py', '--base', 'missing-base'])
-        self.assertEqual(result.exception.code, 2)
-        self.assertIn('git failed', error.getvalue())
-        with mock.patch('sys.stderr', io.StringIO()), mock.patch('sys.stdin', io.StringIO('')):
-            with self.assertRaises(SystemExit) as result:
-                WRITING.main(['check-writing.py', '--stdin', 'body', '--vocabulary',
-                              str(self.root/'missing-vocabulary')])
-        self.assertEqual(result.exception.code, 2)
+    def test_a_begin_marker_with_an_unknown_name_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "doc.md"
+            path.write_text("<!-- BEGIN AUTO:typo -->\n<!-- BEGIN AUTO:x -->\nSTALE\n"
+                            "<!-- END AUTO:x -->\n")
+            with self.assertRaisesRegex(ValueError, "names no generated section"):
+                EXTRACTOR.splice_auto_sections(path, {"x": "FRESH"})
 
 
 if __name__ == "__main__":
