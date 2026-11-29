@@ -24,12 +24,14 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace SynchronizedPS
 
 private abbrev Trace (F T G₁ G₂ : Type) :=
-  Explained F ((T × F) × List ((F × F) × F)) (SourceGroup G₁ G₂) × List (T ⊕ (T × F))
+  Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) × List (T ⊕ (T × F))
 
 /-- Certified-key synchronized PS unforgeability against an algebraic adversary is bounded by
 three named (1,1)-DLog reductions and one over the field size, when scalar multiplication by `g₁`
 is surjective and the pairing of the generators is nonzero. The once-per-period signing rule is
-checked by the experiment's winning event, with no admissibility premise on the adversary. -/
+checked by the experiment's winning event, with no admissibility premise on the adversary, and
+the co-signers may sit before or after the honest key. The experiment takes `publicKeyOf g₂`, the
+scheme's own key derivation (`publicKeyOf_eq_of_mem_support_keygen`). -/
 theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     [Field F] [Fintype F] [SampleableType F] [DecidableEq F] [DecidableEq T]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
@@ -75,7 +77,8 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
   let dy := fun (ρ : S → F) (z : Trace F T G₁ G₂) =>
     AGM.yDenominator (coeff z) z.2 z.1.value.data.1 (extendTable S 0 ρ)
   let k := fun (ρ : S → F) (z : Trace F T G₁ G₂) =>
-    AGM.knownTerm (coeff z) z.2 z.1.value.data.1 z.1.value.data.2 (extendTable S 0 ρ)
+    AGM.knownTerm (coeff z) z.2 z.1.value.data.1 (z.1.value.data.2.1 ++ z.1.value.data.2.2)
+      (extendTable S 0 ρ)
   let gap := fun (z : Trace F T G₁ G₂) (i : S) =>
     AGM.verificationGap (AGM.selectedWeight (coeff z) z.2 z.1.value.data.1)
       (coeff z) z.2 z.1.value.data.1 i.val
@@ -84,7 +87,8 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
       AggregateSignatureAlg.Synchronized.OnePerPeriod (weightedSignedMessages z.2.2.2)
   let win := fun z : (S → F) × F × F × Trace F T G₁ G₂ =>
     valid z.2 ∧ e (extendTable S 0 z.1 z.2.2.2.1.value.data.1.1 • g₁)
-      ((z.2.1 + z.2.2.1 * z.2.2.2.1.value.data.1.2 + offset z.2.2.2.1.value.data.2) • g₂) =
+      ((z.2.1 + z.2.2.1 * z.2.2.2.1.value.data.1.2 +
+        offset (z.2.2.2.1.value.data.2.1 ++ z.2.2.2.1.value.data.2.2)) • g₂) =
         e (AGM.forgery z.2.2.2.1).2.2 g₂
   let gx := fun z : (S → F) × F × F × Trace F T G₁ G₂ =>
     (k z.1 z.2.2.2 - z.2.2.1 * dy z.1 z.2.2.2) / dx z.1 z.2.2.2 = z.2.1

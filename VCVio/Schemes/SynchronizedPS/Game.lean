@@ -9,8 +9,8 @@ public import VCVio.Schemes.SynchronizedPS.Execution
 
 /-! # Signing transcripts in the synchronized certified-key game
 
-The fixed-table interpretation preserves the actual signing messages of the existing
-aggregate experiment, including duplicate signing occurrences and the once-per-period
+The fixed-table interpretation preserves the actual signing messages of the aggregate
+experiment, including duplicate signing occurrences and the once-per-period
 winning condition. The random-oracle cache is shared with final aggregate verification.
 -/
 
@@ -97,7 +97,7 @@ theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
     [DecidableEq Gₜ] [DecidableEq T]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂)
-    (A : AggregateSignatureAlg.Synchronized.Adversary (scheme (Period := T) e g₂))
+    (A : AggregateSignatureAlg.Synchronized.UnforgeableAdversary (scheme (Period := T) e g₂))
     (H : T → G₁) :
     simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
       (AggregateSignatureAlg.Synchronized.unforgeableExperiment (publicKeyOf g₂) A) = (do
@@ -107,7 +107,7 @@ theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
           (A.main (publicKeyOf g₂ (x, y)))
         return decide (z.1.1 ∉ weightedSignedMessages z.2) &&
           decide (AggregateSignatureAlg.Synchronized.OnePerPeriod (weightedSignedMessages z.2)) &&
-          decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset z.1.2.1) • g₂) =
+          decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset (z.1.2.1.1 ++ z.1.2.1.2)) • g₂) =
             e z.1.2.2 g₂)) := by
   classical
   have hlift := fun {α : Type} (oa : ProbComp α) =>
@@ -131,7 +131,8 @@ theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
   have h := congrArg (fun oc => (fun z :
       AggregateSignatureAlg.Synchronized.Forgery T F (F × F) G₁ × List (T × F) =>
       decide (z.1.1 ∉ z.2) && decide (AggregateSignatureAlg.Synchronized.OnePerPeriod z.2) &&
-      decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset z.1.2.1) • g₂) = e z.1.2.2 g₂)) <$> oc)
+      decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset (z.1.2.1.1 ++ z.1.2.1.2)) • g₂) =
+        e z.1.2.2 g₂)) <$> oc)
     (runWithSigningOracle_fixedTable e g₂ (publicKeyOf g₂ (x, y)) (x, y) H
       (A.main (publicKeyOf g₂ (x, y))))
   simp only [Functor.map_map, bind_pure_comp, AggregateSignatureAlg.Synchronized.winningEvent,
@@ -161,7 +162,8 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
         (z.1.value.data.1 ∉ weightedSignedMessages z.2 ∧
           AggregateSignatureAlg.Synchronized.OnePerPeriod (weightedSignedMessages z.2)) ∧
           e (extendTable S 0 ρ z.1.value.data.1.1 • g₁)
-            ((x + y * z.1.value.data.1.2 + offset z.1.value.data.2) • g₂) =
+            ((x + y * z.1.value.data.1.2 +
+              offset (z.1.value.data.2.1 ++ z.1.value.data.2.2)) • g₂) =
               e (forgery z.1).2.2 g₂] := by
   classical
   have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := by

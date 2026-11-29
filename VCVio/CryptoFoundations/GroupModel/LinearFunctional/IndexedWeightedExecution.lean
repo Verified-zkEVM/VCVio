@@ -15,7 +15,7 @@ Signing and representation callbacks receive the signed message as well as the c
 This supports several secret-key coefficients acting on the same cached base, while preserving
 one chronological received input per signing request. The private base oracle and finite-table
 transport are shared with ordinary weighted extraction. The computational definitions are
-reducible so that the message-independent wrappers preserve their unfolding behavior.
+reducible, so the message-independent `weighted*` specializations unfold to them.
 -/
 
 public section
@@ -28,7 +28,9 @@ namespace GroupModel.LinearFunctional
 abbrev weightedInterfaceSpec (I M G : Type) := (unifSpec + (I →ₒ G)) + (M →ₒ G)
 
 /-- Answer public queries through one private base oracle and record each received point's
-representation. Weighted signing queries add one input, regardless of their number of bases. -/
+representation. The signing callback and its representation receive the signed message as well as
+the combined base. Weighted signing queries add one input, regardless of their number of
+bases. -/
 @[expose, reducible] def indexedWeightedOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (hash : R → G) (sign : M → R → G)
     (hashRep : R → V) (signRep : M → R → V) :
@@ -42,8 +44,9 @@ representation. Weighted signing queries add one input, regardless of their numb
   · exact (fun r => (sign m r, basis ++ [signRep m r])) <$>
       (liftM (weightedQuery (G := R) (terms m)) : OracleComp (unifSpec + (I →ₒ R)) R)
 
-/-- Run the public interaction and query the final weighted target using the same private
-oracle. The final target is excluded from the adversary's received-input basis. -/
+/-- Run the public interaction, with message-dependent signing callbacks, and query the final
+weighted target using the same private oracle. The final target is excluded from the adversary's
+received-input basis. -/
 @[expose, reducible] def indexedWeightedExtractionProgram {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] (terms : M → List (I × F)) (target : α → M)
     (hash : R → G) (sign : M → R → G)
@@ -55,7 +58,8 @@ oracle. The final target is excluded from the adversary's received-input basis. 
   let targetValue ← liftM (weightedQuery (G := R) (terms (target out)))
   return (out, basis, targetValue)
 
-/-- The fixed-table counterpart of weighted execution, retaining the same representation basis. -/
+/-- The fixed-table counterpart of message-dependent weighted execution, retaining the same
+representation basis. -/
 @[expose, reducible] def indexedWeightedTableOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (table : I → R)
     (hash : R → G) (sign : M → R → G)

@@ -34,11 +34,11 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddMonoid R] [SMul F R] [DecidableEq T] [SampleableType R]
     (A : GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
-      (AGM.Query F T) AGM.Reply ((T × F) × List ((F × F) × F)))
+      (AGM.Query F T) AGM.Reply (AGM.ForgeryData F T))
     (g₁ : G₁) (g₂ : G₂) (pk : G₂ × G₂)
     (hash : R → G₁) (sign : (T × F) → R → G₁)
     (hashRep : R → V) (signRep : (T × F) → R → V) (initial : List V) :
-    ProbComp (Explained F ((T × F) × List ((F × F) × F)) (SourceGroup G₁ G₂) ×
+    ProbComp (Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
       List V × R) :=
   (simulateQ (T →ₒ R).romImpl
     (indexedWeightedExtractionProgram terms (fun out => out.value.data.1)
@@ -47,7 +47,7 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F T G₁ G₂ : Type}
-    (out : Explained F ((T × F) × List ((F × F) × F)) (SourceGroup G₁ G₂)) : List F :=
+    (out : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂)) : List F :=
   (out.coefficients false).headD []
 
 /-- Embed the challenge in the first key and solve `x*D + y*D' = K` for `x`.
@@ -63,7 +63,7 @@ def xReduction {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F]
       (fun r : F => r • g) (fun tm r => r • X + (r * (y * tm.2)) • g)
       (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
     let repr := evaluate (coefficients out) basis
-    let k := repr.1 - offset out.value.data.2 * ρ
+    let k := repr.1 - offset (out.value.data.2.1 ++ out.value.data.2.2) * ρ
     return (k - y * (ρ * out.value.data.1.2 - repr.2.2)) / (ρ - repr.2.1)
 
 /-- Embed the challenge in the second key and solve `x*D + y*D' = K` for `y`.
@@ -79,7 +79,7 @@ def yReduction {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F]
       (fun r : F => r • g) (fun tm r => (r * x) • g + (r * tm.2) • X)
       (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
     let repr := evaluate (coefficients out) basis
-    let k := repr.1 - offset out.value.data.2 * ρ
+    let k := repr.1 - offset (out.value.data.2.1 ++ out.value.data.2.2) * ρ
     return (k - x * (ρ - repr.2.1)) / (ρ * out.value.data.1.2 - repr.2.2)
 
 private def hashQuotient {F T : Type} [Field F] [DecidableEq F] [DecidableEq T]

@@ -6,14 +6,18 @@ Authors: Quang Dao
 
 module
 public import VCVio.Schemes.SynchronizedPS.Security
-public import VCVio.Schemes.SynchronizedPS.Game
 import all VCVio.Schemes.SynchronizedPS.Reductions
 public import Mathlib.Algebra.Field.ZMod
 
 /-! # Synchronized PS regression checks over the field of order 101
 
-Multiplication is the pairing and both generators are one. The fixtures exercise honest
-aggregation, the signing-log synchronization condition, and a concrete lazy reduction.
+Multiplication is the pairing and both generators are one. The tests check:
+- honest aggregation, and the verifier on the empty list, on mixed periods, and with a co-signer
+  placed before the honest key, with and without its share;
+- that two signatures in one period interpolate a fresh valid aggregate, and that the experiment
+  itself rejects the attacker for its repeated period;
+- the weighted gap, the forgetful map, and the x- and y-reductions on a fixed adversary;
+- the bound, with natural-number periods.
 -/
 
 public section
@@ -49,40 +53,93 @@ theorem duplicate_period_rejected :
   apply AggregateSignatureAlg.Synchronized.winningEvent_eq_false_of_not_onePerPeriod
   simp [AggregateSignatureAlg.Synchronized.OnePerPeriod]
 
-/-- Two same-period signatures interpolate a fresh valid message; synchronization is therefore
-an essential winning condition in addition to ordinary freshness and verification. -/
-theorem interpolated_signature_verifies (x y h : ZMod 101) :
-    (LinearMap.mul (ZMod 101) (ZMod 101)) h (x + (2 : ZMod 101) * y) =
-      (LinearMap.mul (ZMod 101) (ZMod 101))
-        (2 * ((x + y) * h) - x * h) 1 := by
-  simp only [LinearMap.mul_apply']
+private theorem query_fixed (H : ℕ → ZMod 101) (t : ℕ) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+      (liftM ((ℕ →ₒ ZMod 101).query t) : OracleComp (unifSpec + (ℕ →ₒ ZMod 101)) (ZMod 101)) =
+      (pure (H t) : ProbComp (ZMod 101)) := by
+  have hId (a : ZMod 101) : (liftM (m := Id) (a : Id (ZMod 101)) :
+      ProbComp (ZMod 101)) = pure a := rfl
+  simp [unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_query_right, hId]
+
+/-- Two signatures in period 23, on messages 0 and 1, interpolate a valid aggregate on the fresh
+message 2: the actual aggregate verifier accepts it under every key and period hash. -/
+theorem interpolated_aggregate_verifies (x y : ZMod 101) (H : ℕ → ZMod 101) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+      ((scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1).aggregateVerify
+        ([] ++ (publicKeyOf 1 (x, y), (23, 2)) :: [])
+        (2 * ((x + y * 1) * H 23) - (x + y * 0) * H 23)) = pure true := by
+  have h := aggregateVerify_certified (LinearMap.mul (ZMod 101) (ZMod 101)) (1 : ZMod 101) x y
+    ((23 : ℕ), (2 : ZMod 101)) [] [] (2 * ((x + y * 1) * H 23) - (x + y * 0) * H 23)
+  simp only [List.map_nil] at h
+  rw [h]
+  simp only [simulateQ_bind, query_fixed, pure_bind, simulateQ_pure, offset, List.nil_append,
+    List.map_nil, List.sum_nil, LinearMap.mul_apply', smul_eq_mul, mul_one]
+  congr 1
+  simp only [decide_eq_true_iff]
   ring
 
 /-- An ordinary attacker interpolates a fresh message from two same-period signatures. -/
-@[expose] def repeatedPeriodAdversary : AggregateSignatureAlg.Synchronized.Adversary
+@[expose] def repeatedPeriodAdversary : AggregateSignatureAlg.Synchronized.UnforgeableAdversary
     (scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1) where
   main _ := do
     let σ₀ : ZMod 101 ← (AGM.rawSpec (ZMod 101) ℕ (ZMod 101)).query (.inr (23, 0))
     let σ₁ : ZMod 101 ← (AGM.rawSpec (ZMod 101) ℕ (ZMod 101)).query (.inr (23, 1))
-    return ((23, 2), [], 2 * σ₁ - σ₀)
+    return ((23, 2), ([], []), 2 * σ₁ - σ₀)
 
-/-- Running the actual signing oracle, aggregate verifier, and final winning test rejects the
-interpolating adversary under every consistent period hash, despite its fresh valid aggregate. -/
-theorem repeatedPeriod_run_rejected (x y : ZMod 101) (H : ℕ → ZMod 101) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (do
-      let a := scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1
-      let (out, log) ← a.runWithSigningOracle (publicKeyOf 1 (x, y)) (x, y)
-        (repeatedPeriodAdversary.main (publicKeyOf 1 (x, y)))
-      let verified ← a.aggregateVerify [(publicKeyOf 1 (x, y), out.1)] out.2.2
-      return AggregateSignatureAlg.Synchronized.winningEvent out.1 log verified) =
-      (pure false : ProbComp Bool) := by
-  have hId (a : ZMod 101) : (liftM (m := Id) (a : Id (ZMod 101)) :
-      ProbComp (ZMod 101)) = pure a := rfl
-  simp [repeatedPeriodAdversary, SignatureAlg.runWithSigningOracle,
-    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, scheme,
-    AggregateSignatureAlg.Synchronized.winningEvent,
-    AggregateSignatureAlg.Synchronized.OnePerPeriod,
-    unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_query_right, hId]
+/-- The experiment itself never accepts the interpolating attacker: its message is fresh and its
+aggregate verifies (`interpolated_aggregate_verifies`), but period 23 was signed twice. -/
+theorem repeatedPeriod_experiment_loses (H : ℕ → ZMod 101) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+      (AggregateSignatureAlg.Synchronized.unforgeableExperiment (publicKeyOf 1)
+        repeatedPeriodAdversary) =
+      (do let _ ← ($ᵗ (ZMod 101) : ProbComp _); let _ ← ($ᵗ (ZMod 101) : ProbComp _)
+          return false) := by
+  rw [AGM.unforgeableExperiment_fixedTable]
+  have hs : ∀ (f : ℕ × ZMod 101 → ZMod 101) (m : ℕ × ZMod 101) (tr : List (ℕ ⊕ (ℕ × ZMod 101))),
+      (weightedFixedOracle H f (.inr m)).run tr = (pure (f m, tr ++ [.inr m]) : ProbComp _) :=
+    fun _ _ _ => rfl
+  simp [repeatedPeriodAdversary, weightedFixedRun, StateT.run_bind, hs,
+    AggregateSignatureAlg.Synchronized.OnePerPeriod, weightedSignedMessages]
+
+/-- A co-signer placed before the honest key, with secret key `(3, 5)` on message 7 of the same
+period, contributes `(3 + 5 · 7) • H(23)`: with its share the aggregate verifies, and without it
+the verifier rejects. -/
+theorem coSigner_before_honest (x y : ZMod 101) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn fun _ : ℕ => (1 : ZMod 101)))
+      ((scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1).aggregateVerify
+        ([(publicKeyOf 1 (3, 5), (23, 7))] ++ (publicKeyOf 1 (x, y), (23, 4)) :: [])
+        ((x + y * 4) + (3 + 5 * 7))) = pure true ∧
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn fun _ : ℕ => (1 : ZMod 101)))
+      ((scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1).aggregateVerify
+        ([(publicKeyOf 1 (3, 5), (23, 7))] ++ (publicKeyOf 1 (x, y), (23, 4)) :: [])
+        (x + y * 4)) = pure false := by
+  have h := fun σ => aggregateVerify_certified (LinearMap.mul (ZMod 101) (ZMod 101))
+    (1 : ZMod 101) x y ((23 : ℕ), (4 : ZMod 101)) [((3, 5), 7)] [] σ
+  simp only [List.map_cons, List.map_nil] at h
+  constructor
+  · erw [h]
+    simp only [simulateQ_bind, query_fixed, pure_bind, simulateQ_pure, offset, List.cons_append,
+      List.nil_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      LinearMap.mul_apply', smul_eq_mul, mul_one, one_mul, add_zero]
+    rfl
+  · erw [h]
+    simp only [simulateQ_bind, query_fixed, pure_bind, simulateQ_pure, offset, List.cons_append,
+      List.nil_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      LinearMap.mul_apply', smul_eq_mul, mul_one, one_mul, add_zero]
+    congr 1
+    simp only [decide_eq_false_iff_not]
+    intro heq
+    have : (3 : ZMod 101) + 5 * 7 = 0 := by linear_combination heq
+    exact absurd this (by decide)
+
+/-- The empty aggregate verifies exactly when its pairing is zero, and a list with two periods is
+rejected before any hash is read. -/
+theorem aggregateVerify_edges (x y : ZMod 101) :
+    (scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1).aggregateVerify [] 0 =
+      pure true ∧
+    (scheme (Period := ℕ) (LinearMap.mul (ZMod 101) (ZMod 101)) 1).aggregateVerify
+      [(publicKeyOf 1 (x, y), (23, 0)), (publicKeyOf 1 (x, y), (24, 0))] 0 = pure false := by
+  simp [scheme]
 
 /-- The two gap coordinates separate a fresh target from one same-period signing occurrence,
 including the branch where the signature coefficient is exactly one. -/
@@ -95,14 +152,14 @@ theorem weighted_gap_branch :
 @[expose] def generatorForgery :
     AlgebraicAdversary (ZMod 101) ℕ (ZMod 101) (ZMod 101)
       (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 where
-  main input := pure (Explained.ofVectors input.groups ((23, 0), []) (fun s => match s with
+  main input := pure (Explained.ofVectors input.groups ((23, 0), ([], [])) (fun s => match s with
     | false => [fun i => if i.val = 0 then 1 else 0]
     | true => []))
   algebraic _ := Explained.valid_ofVectors _ _ _
 
 /-- The fixture's certified explanation erases to exactly its advertised aggregate forgery. -/
 theorem generatorForgery_forget (pk : ZMod 101 × ZMod 101) :
-    generatorForgery.toUnforgeableAdversary.main pk = pure ((23, 0), [], 1) := by
+    generatorForgery.toUnforgeableAdversary.main pk = pure ((23, 0), ([], []), 1) := by
   simp [AlgebraicAdversary.toUnforgeableAdversary, generatorForgery,
     Explained.ofVectors, AGM.forgery, AGM.initialInput, sourceInputs, evaluate]
 

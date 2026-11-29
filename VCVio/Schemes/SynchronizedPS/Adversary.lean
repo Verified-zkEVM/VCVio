@@ -11,9 +11,13 @@ public import VCVio.Schemes.SynchronizedPS.Basic
 /-! # Algebraic adversaries for synchronized PS
 
 The shared algebraic interaction supplies the first generator and the second-source generator
-and public-key components. Queries contain only plain data; final output contains one aggregate
-point and the target period/message together with certified co-signers. Forgetting explanations
+and public-key components. The final output carries the aggregate as its first point, and the
+target period and message with the certified co-signers as data. Forgetting explanations
 preserves the computation and forwards the same hash and signing requests.
+
+Each output point is explained from inputs of its own source group, even when the two carriers
+coincide, as in the `ZMod 101` tests: this is the Type 3 reading, with no map between the source
+groups.
 -/
 
 public section
@@ -21,6 +25,10 @@ public section
 open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace SynchronizedPS.AGM
+
+/-- The data of a forgery: the target period and message, and the certified co-signers before and
+after the honest key. -/
+abbrev ForgeryData (F T : Type) := (T × F) × (List ((F × F) × F) × List ((F × F) × F))
 
 /-- Randomness, base hashes, and period/scalar signing queries. -/
 abbrev Query (F T : Type) := SourceQuery T (T × F)
@@ -40,9 +48,10 @@ abbrev oracle {F T G₁ G₂ : Type} :
     QueryImpl (plainSpec (SourceGroup G₁ G₂) (Query F T) Reply)
       (OracleComp (rawSpec F T G₁)) := sourceOracle
 
-/-- Decode the period/scalar message and its first signature point. -/
+/-- Decode the target period and message, the certified co-signers before and after the honest
+key, and the first signature point. -/
 @[expose] def forgery {F T G₁ G₂ : Type} [Zero G₁]
-    (out : Explained F ((T × F) × List ((F × F) × F)) (SourceGroup G₁ G₂)) :
+    (out : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂)) :
     AggregateSignatureAlg.Synchronized.Forgery T F (F × F) G₁ :=
   (out.value.data.1, out.value.data.2, (out.value.groups false).headD 0)
 
@@ -58,7 +67,7 @@ structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) extends
     GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
-      (AGM.Query F T) AGM.Reply ((T × F) × List ((F × F) × F))
+      (AGM.Query F T) AGM.Reply (AGM.ForgeryData F T)
 
 /-- Forget algebraic certificates while preserving the adversary's exact oracle computation. -/
 @[expose] def AlgebraicAdversary.toUnforgeableAdversary {F T G₁ G₂ Gₜ : Type}
@@ -66,7 +75,7 @@ structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ] [DecidableEq T]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) :
-    AggregateSignatureAlg.Synchronized.Adversary (scheme (Period := T) e g₂) where
+    AggregateSignatureAlg.Synchronized.UnforgeableAdversary (scheme (Period := T) e g₂) where
   main pk := AGM.forgery <$> simulateQ (fun q => AGM.oracle q.value)
     (A.main (AGM.initialInput g₁ g₂ pk))
 

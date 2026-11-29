@@ -52,7 +52,7 @@ theorem xReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
       let H := extendTable S 0 ρ
       let z ← fixedView A H x y
       let c := (z.1.coefficients false).headD []
-      return (knownTerm c z.2 z.1.value.data.1 z.1.value.data.2 H -
+      return (knownTerm c z.2 z.1.value.data.1 (z.1.value.data.2.1 ++ z.1.value.data.2.2) H -
         y * yDenominator c z.2 z.1.value.data.1 H) /
           xDenominator c z.2 z.1.value.data.1 H) := by
   unfold xReduction
@@ -63,7 +63,7 @@ theorem xReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
     (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
     S (hS y) 0).map (fun z =>
       let repr := evaluate (coefficients z.1) z.2.1
-      (repr.1 - offset z.1.value.data.2 * z.2.2 -
+      (repr.1 - offset (z.1.value.data.2.1 ++ z.1.value.data.2.2) * z.2.2 -
         y * (z.2.2 * z.1.value.data.1.2 - repr.2.2)) / (z.2.2 - repr.2.1))
   have hsign (tm : T × F) (r : F) :
       r • (x • g₁) + (r * (y * tm.2)) • g₁ = (x + y * tm.2) • (r • g₁) := by
@@ -89,7 +89,7 @@ theorem yReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
       let H := extendTable S 0 ρ
       let z ← fixedView A H x y
       let c := (z.1.coefficients false).headD []
-      return (knownTerm c z.2 z.1.value.data.1 z.1.value.data.2 H -
+      return (knownTerm c z.2 z.1.value.data.1 (z.1.value.data.2.1 ++ z.1.value.data.2.2) H -
         x * xDenominator c z.2 z.1.value.data.1 H) /
           yDenominator c z.2 z.1.value.data.1 H) := by
   unfold yReduction
@@ -100,7 +100,8 @@ theorem yReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
     (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
     S (hS x) 0).map (fun z =>
       let repr := evaluate (coefficients z.1) z.2.1
-      (repr.1 - offset z.1.value.data.2 * z.2.2 - x * (z.2.2 - repr.2.1)) /
+      (repr.1 - offset (z.1.value.data.2.1 ++ z.1.value.data.2.2) * z.2.2 -
+        x * (z.2.2 - repr.2.1)) /
         (z.2.2 * z.1.value.data.1.2 - repr.2.2))
   have hsign (tm : T × F) (r : F) :
       (r * x) • g₁ + (r * tm.2) • (y • g₁) = (x + y * tm.2) • (r • g₁) := by
