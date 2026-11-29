@@ -9,10 +9,12 @@ public import HashSig.GXMSS.PRFDerived.Query
 public import HashSig.GXMSS.Scheme
 
 /-!
-# PRF-derived bounded signing
+# Signing from a list of derived randomizers
 
-The complete retry coordinate list is derived eagerly. First-success classification maps only its
-payload to a signature, retaining the shared one-based attempt and ordered consumed prefix.
+`retryRandomizers` is the list of the `budget` randomizers derived for one epoch and message, in
+attempt order. `signResult` runs the first-success search of the encoding over a list of
+randomizers and maps a successful word to its signature; the result records the number of the
+successful attempt and the randomizers consumed.
 -/
 
 public section
@@ -20,7 +22,7 @@ namespace GXMSS.PRFDerived
 open IncomparableEncoding GXMSS VCVio.Algorithms
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
-/-- Every bounded retry coordinate in its eager zero-based order. -/
+/-- The retry queries for attempts `0, ..., budget - 1`, in order. -/
 @[expose] def retryCoordinates (budget : ℕ) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
     List (Query PP M h v) :=
   List.ofFn fun attempt : Fin budget => Query.retry pp epoch message attempt.val
@@ -32,14 +34,14 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
   List.ofFn fun attempt : Fin budget =>
     interpretation.retryRandomizer (evaluate key (.retry pp epoch message attempt.val))
 
-/-- The derived retry sequence has exactly the requested budget. -/
+/-- There are `budget` derived randomizers. -/
 theorem retryRandomizers_length (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
     (interpretation : Interpretation PP H R Response)
     (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
     (retryRandomizers budget evaluate interpretation key pp epoch message).length = budget :=
   List.length_ofFn
 
-/-- All retry coordinates are evaluated before the first-success consumed-prefix observation. -/
+/-- The derived randomizers are the responses at `retryCoordinates`, in order. -/
 theorem retryRandomizers_eq_map (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
     (interpretation : Interpretation PP H R Response)
     (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
@@ -48,7 +50,7 @@ theorem retryRandomizers_eq_map (budget : ℕ) (evaluate : Evaluator Key PP M Re
         (fun query => interpretation.retryRandomizer (evaluate key query)) := by
   simp [retryRandomizers, retryCoordinates, List.map_ofFn, Function.comp_def]
 
-/-- Position `attempt` uses its exact zero-based PP-indexed query. -/
+/-- The randomizer at position `attempt` is the response to the retry query of that attempt. -/
 theorem retryRandomizers_get (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
     (interpretation : Interpretation PP H R Response)
     (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M)
@@ -60,12 +62,12 @@ theorem retryRandomizers_get (budget : ℕ) (evaluate : Evaluator Key PP M Respo
       interpretation.retryRandomizer (evaluate key (.retry pp epoch message attempt.val)) := by
   simp [retryRandomizers, Fin.cast]
 
-/-- Shared first-success evidence with a signature as its returned payload. -/
+/-- A first-success result over randomizers whose payload is a signature. -/
 abbrev SignResult (R H : Type) (h v : ℕ) :=
   FirstSuccess.Result R (Signature R H h v)
 
-/-- Deterministic signing uses the shared indexed first-success operation on the
-finite derived retry sequence. Each finite index selects its exact randomizer. -/
+/-- First-success signing over a list of randomizers: try them in order, and return the
+signature of the first one whose encoding succeeds. -/
 @[expose] def signResult (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (sk : GXMSS.SecretKey PP H h v) (epoch : Fin (2 ^ h)) (message : M)
@@ -74,13 +76,14 @@ finite derived retry sequence. Each finite index selects its exact randomizer. -
   (enc.retryIndexed sk.seed message epoch randomizers.length sample).map
     (GXMSS.signatureOfWord hash sk epoch)
 
-/-- The empty derived sequence returns exhaustion without consumption. -/
+/-- With no randomizers the result is exhaustion with nothing consumed. -/
 theorem signResult_nil (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (sk : GXMSS.SecretKey PP H h v) (epoch : Fin (2 ^ h)) (message : M) :
     signResult hash enc sk epoch message [] = .exhausted [] := rfl
 
-/-- The indexed operation retains the familiar first-success list equation. -/
+/-- `signResult` on a nonempty list: succeed at the head if it encodes, and otherwise continue
+with the tail, counting one more attempt and one more consumed randomizer. -/
 theorem signResult_cons (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (sk : GXMSS.SecretKey PP H h v) (epoch : Fin (2 ^ h)) (message : M)

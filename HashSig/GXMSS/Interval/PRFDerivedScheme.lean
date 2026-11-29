@@ -9,10 +9,15 @@ public import HashSig.GXMSS.Interval.Scheme
 public import HashSig.GXMSS.PRFDerivedScheme
 
 /-!
-# Shared-response PRF-derived interval GXMSS
+# PRF-derived generalized XMSS with an active interval
 
-Active chain starts and maximal inactive frontier digests use disjoint query coordinates.
-The interval is captured before key generation, and verification remains defined at every epoch.
+The scheme `GXMSS.Interval.scheme` with all secret material derived from one key of a keyed
+function. Its inputs are those of `GXMSS.PRFDerived.Query` and one more kind for the filler of
+each frontier node. Chain starts are derived only at active epochs; inactive epochs reuse the
+starts of the first active epoch, which the public key and the signatures at active epochs do not
+depend on (`publicKey_eq_of_active_starts_eq`, `signatureOfWord_eq_of_active_starts_eq`). Every
+signature that signing returns verifies (`verify_of_run_output`), and at the full interval the
+scheme is `GXMSS.PRFDerived.scheme` (`scheme_full`).
 -/
 
 public section
@@ -29,6 +34,7 @@ inductive Query (PP M : Type) (h v : ℕ) where
   | complete (query : GXMSS.PRFDerived.Query PP M h v)
   /-- A maximal inactive subtree root at its raw tree coordinates. -/
   | filler (pp : PP) (level : Fin (h + 1)) (index : Fin (2 ^ h))
+  deriving DecidableEq
 
 /-- The distinguished complete-tree public-parameter coordinate. -/
 @[match_pattern] abbrev Query.publicSeed : Query PP M h v := .complete .publicSeed
@@ -129,7 +135,7 @@ theorem endpoints_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
   simp only [GXMSS.endpoints]
   rw [hactive ep he]
 
-/-- The mixed public key cannot observe inactive starts. -/
+/-- For fixed fillers, the public key depends only on the starts at active epochs. -/
 theorem publicKey_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
     (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
@@ -139,7 +145,8 @@ theorem publicKey_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
     (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive)
   exact congrArg (fun root => GXMSS.PublicKey.mk root pp) hroot
 
-/-- Honest active signatures cannot observe inactive starts, including through their paths. -/
+/-- For fixed fillers, the signature of a word at an active epoch depends only on the starts at
+active epochs. -/
 theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
     (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep)
@@ -185,7 +192,7 @@ theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w
   ((GXMSS.Interval.keys hash I pp (starts I evaluate p key pp)
     (fillers I evaluate p key pp)).1, key)
 
-/-- Parameterless key generation uses the captured evaluator-key sampler. -/
+/-- Key generation: sample an evaluator key with `sampleKey` and return `keys` of it. -/
 @[expose] def keygen (sampleKey : ProbComp Key) (hash : HashInstance PP T X H h w v)
     (I : Interval h) (evaluate : Evaluator Key PP M Response h v)
     (p : Interpretation PP H R Response) : ProbComp (PublicKey PP H × Key) := do
@@ -261,7 +268,32 @@ theorem run_zero (hash : HashInstance PP T X H h w v)
   simp [run, retryRandomizers, GXMSS.PRFDerived.retryRandomizers, signResult,
     GXMSS.PRFDerived.signResult_nil, replacePath, FirstSuccess.Result.map]
 
-/-- Captured configuration defines the one-key scheme; verification covers all epochs. -/
+/-- A signature that `run` returns verifies under the public key of `keys`. -/
+theorem verify_of_run_output [DecidableEq H] (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+    (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
+    (K : ℕ) (I : Interval h) (key : Key) (ep : Fin (2 ^ h)) (msg : M)
+    (signature : Signature R H h v)
+    (hsig : (run hash enc evaluate p K I key ep msg).output = some signature) :
+    GXMSS.verify hash enc (keys hash I evaluate p key).1 ep msg signature = true := by
+  by_cases he : Epoch.IsActive I ep
+  · have hsig' : (signResult hash enc I (transientCore hash I evaluate p key) ep msg
+        (retryRandomizers K evaluate p key (publicSeed evaluate p key) ep msg)).output =
+          some signature := by
+      simpa [run, he, GXMSS.PRFDerived.SigningTransition.output] using hsig
+    simp only [signResult, replacePath, FirstSuccess.Result.output_map,
+      Option.map_eq_some_iff] at hsig'
+    obtain ⟨inner, hinner, rfl⟩ := hsig'
+    obtain ⟨wr, hword, rfl⟩ := GXMSS.PRFDerived.exists_encode_of_signResult_output hash enc _
+      ep msg _ inner hinner
+    have hc := GXMSS.Interval.consistent_keys hash I (publicSeed evaluate p key)
+      (starts I evaluate p key (publicSeed evaluate p key))
+      (fillers I evaluate p key (publicSeed evaluate p key))
+    exact GXMSS.Interval.verify_signatureOfWord_isActive hash enc I _ _ hc ep he msg wr hword
+  · simp [run_inactive hash enc evaluate p K I key ep msg he,
+      GXMSS.PRFDerived.SigningTransition.output, FirstSuccess.Result.output] at hsig
+
+/-- PRF-derived generalized XMSS with active interval `I` as a synchronized signature scheme. -/
 @[expose] def scheme [DecidableEq H]
     (sampleKey : ProbComp Key)
     (hash : HashInstance PP T X H h w v)
@@ -324,7 +356,8 @@ theorem run_full (hash : HashInstance PP T X H h w v)
     retryRandomizers, GXMSS.PRFDerived.retryRandomizers,
     Query.ofComplete]
 
-/-- Full-range schemes agree exactly, independently of any filler response sampling law. -/
+/-- At the full interval the scheme is `GXMSS.PRFDerived.scheme` for the evaluator restricted to
+the complete-tree queries. -/
 theorem scheme_full [DecidableEq H]
     (sampleKey : ProbComp Key)
     (hash : HashInstance PP T X H h w v)

@@ -7,6 +7,8 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Interval.PRFDerivedScheme
 public import HashSigTest.GXMSS.PRFDerivedScheme
+import all HashSig.GXMSS.Chain
+import all HashSig.GXMSS.Merkle
 
 /-!
 # Interval PRF-derived signing controls
@@ -50,12 +52,27 @@ theorem inactive_prefix :
       transition.epoch = 0 := by
   exact ⟨rfl, rfl, rfl⟩
 
-/-- The actual interval key generator uses its captured evaluator-key sampler. -/
-theorem keygen_actual :
-    GXMSS.Interval.PRFDerived.keygen (pure true) (ChainProbe.traceInstance 3 3)
-      interior evaluate projection =
-      pure (GXMSS.Interval.PRFDerived.keys (ChainProbe.traceInstance 3 3)
-        interior evaluate projection true) := by
-  simp [GXMSS.Interval.PRFDerived.keygen]
+/-- Signing at the active epoch three, which is not the first of the interval, returns a
+signature, and it verifies under the derived public key, whose root uses the fillers. -/
+theorem active_signature_verifies :
+    ∃ signature, (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+        evaluate projection 3 interior true 3 ()).output = some signature ∧
+      GXMSS.verify (ChainProbe.traceInstance 3 3) enc
+        (GXMSS.Interval.PRFDerived.keys (ChainProbe.traceInstance 3 3) interior
+          evaluate projection true).1 3 () signature = true := by
+  have hsome : (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+      evaluate projection 3 interior true 3 ()).output.isSome = true := rfl
+  obtain ⟨signature, hsig⟩ := Option.isSome_iff_exists.mp hsome
+  exact ⟨signature, hsig,
+    GXMSS.Interval.PRFDerived.verify_of_run_output _ _ _ _ _ _ _ _ _ _ hsig⟩
+
+/-- The signature of epoch three is rejected at the active epoch four. -/
+theorem active_signature_other_epoch :
+    (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
+        evaluate projection 3 interior true 3 ()).output.map
+      (GXMSS.verify (ChainProbe.traceInstance 3 3) enc
+        (GXMSS.Interval.PRFDerived.keys (ChainProbe.traceInstance 3 3) interior
+          evaluate projection true).1 4 ()) = some false := by
+  decide
 
 end GXMSS.PRFIntervalProbe
