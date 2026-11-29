@@ -507,9 +507,9 @@ implementation does depend on are:
   The SHA-2 known-answer test runs the compatibility bundle, whose unchecked `ADRSc` key agrees
   with the FIPS SHA-2 key on the checked domain but which never evaluates the latter; the FIPS
   SHA-2 bundle is exercised at runtime by the primitive vectors, the NIST ACVP records at
-  SHA2-128f and SHA2-192f, the SHA2-128f round trips and the trace-target tests. An implementation is covered when its encoding agrees with the
-  specification's, which these tests check on fixed inputs and a refinement proof would check for
-  all.
+  SHA2-128f and SHA2-192f, the SHA2-128f round trips and the trace-target tests. An
+  implementation is covered when its encoding agrees with the specification's, which these tests
+  check on fixed inputs and a refinement proof would check for all.
 - **Interface.** The pure wire theorem fixes context and mode and reuses the strict codecs.
   Prehash collision accounting and external entropy-failure contracts require separate proofs.
 - **Hash functions.** SHAKE256 and SHA-2 are idealized as random oracles. The SHA-2 instantiation,

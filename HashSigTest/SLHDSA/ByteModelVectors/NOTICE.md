@@ -20,9 +20,10 @@ States. Their appearance here does not imply NIST endorsement of this project, a
 are conformance evidence only, not an implementation-validation certificate.
 
 Modification notice (2026-10-17): VCVio selected the five SHAKE-128f records from the upstream
-keyGen expected results, sigGen expected results, and sigVer prompt and expected results, and
-merged each test case's prompt and expected-result fields into one record. The byte strings are
-unchanged upstream values, in upstream upper-case hexadecimal.
+keyGen, sigGen and sigVer prompt and expected-result files. Each record merges the vector-set and
+test-group IDs, the test case's prompt and expected-result fields and, for signing, its group's
+`deterministic` flag. The byte strings are unchanged upstream values, in upstream upper-case
+hexadecimal.
 
 The SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f fixtures project selected records from the
 pinned sample suites. Each uses the first key-generation case, the shortest-message
