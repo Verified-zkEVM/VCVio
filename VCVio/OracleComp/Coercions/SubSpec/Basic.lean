@@ -137,8 +137,8 @@ variable {ι : Type u} {τ : Type v} {spec : OracleSpec ι} {superSpec : OracleS
 /-- The lens-level statement of `LawfulSubSpec`: the underlying
 `PFunctor.Lens` is cartesian. This makes the dictionary between the
 oracle-spec layer and the polynomial-functor lens layer explicit. -/
-lemma toLens_isCartesian : h.toLens.IsCartesian := fun t =>
-  onResponse_bijective (h := h) t
+lemma toLens_isCartesian : h.toLens.IsCartesian where
+  bijective t := onResponse_bijective (h := h) t
 
 
 end LawfulSubSpec

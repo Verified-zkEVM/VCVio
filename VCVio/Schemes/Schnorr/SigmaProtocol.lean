@@ -47,7 +47,7 @@ verification is `g^z = R · pk^c`.
 |                                      |     `(z₁ - z₂) · (c₁ - c₂)⁻¹`
 | `sigma_hvzk`                         | perfect HVZK (`ζ_zk = 0`)
 | `sigma_simCommitPredictability`      | simulator commit-predictability
-|                                      |     `β = 1/|F|` (needs the bijection
+|                                      |     `β = 1/\|F\|` (needs the bijection
 |                                      |     `· • g : F → G`)
 | `sigma_simChalUniformGivenCommit`    | simulator's challenge is conditionally
 |                                      |     uniform given the commit
