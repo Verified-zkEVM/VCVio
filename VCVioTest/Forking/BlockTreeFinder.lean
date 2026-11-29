@@ -7,6 +7,7 @@ module
 
 public import VCVio.CryptoFoundations.CoordinateFork.BlockTreeFinder
 public import Mathlib.Data.Fin.VecNotation
+meta import VCVio.CryptoFoundations.CoordinateFork.BlockTreeFinder
 
 /-!
 # Regression checks for the multi-round block finder
@@ -23,6 +24,10 @@ of the error, of the cost or of the arity breaks a check.
   read; the error is `1/3 + 2/4 = 5/6` and the cost is `4`.
 * One round of one coordinate over `Fin 2` with threshold `4`, whose error `3/2` exceeds one. The
   error of the finder is then `1`, and the contract still holds.
+
+The challenges have the computable sampler of their `FinEnum` instance (`FinEnum.SampleableType`
+through `Pi.finEnum`), so the finder runs: on the two rounds of the first check it is run against
+two acceptance functions on every outcome of its coins.
 -/
 
 public section
@@ -46,12 +51,13 @@ instance : ∀ r i, DecidableEq (alph r i)
   | 0, _ => inferInstanceAs (DecidableEq (Fin 5))
   | 1, _ => inferInstanceAs (DecidableEq (Fin 3))
 
+instance : ∀ r i, FinEnum (alph r i)
+  | 0, _ => inferInstanceAs (FinEnum (Fin 5))
+  | 1, _ => inferInstanceAs (FinEnum (Fin 3))
+
 instance : ∀ r i, Nonempty (alph r i)
   | 0, _ => inferInstanceAs (Nonempty (Fin 5))
   | 1, _ => inferInstanceAs (Nonempty (Fin 3))
-
-noncomputable instance (r : Fin 2) : SampleableType ((i : Fin 1) → alph r i) :=
-  SampleableType.piOfFintype (alph r)
 
 /-- Thresholds `3` and `2`. -/
 def k : (r : Fin 2) → Fin 1 → ℕ := fun r _ => ![3, 2] r
@@ -130,12 +136,13 @@ instance : ∀ r i, DecidableEq (alph r i)
   | _, 0 => inferInstanceAs (DecidableEq (Fin 3))
   | _, 1 => inferInstanceAs (DecidableEq (Fin 4))
 
+instance : ∀ r i, FinEnum (alph r i)
+  | _, 0 => inferInstanceAs (FinEnum (Fin 3))
+  | _, 1 => inferInstanceAs (FinEnum (Fin 4))
+
 instance : ∀ r i, Nonempty (alph r i)
   | _, 0 => inferInstanceAs (Nonempty (Fin 3))
   | _, 1 => inferInstanceAs (Nonempty (Fin 4))
-
-noncomputable instance (r : Fin 1) : SampleableType ((i : Fin 2) → alph r i) :=
-  SampleableType.piOfFintype (alph r)
 
 /-- Thresholds `2` and `3`. -/
 def k : (r : Fin 1) → Fin 2 → ℕ := fun _ => ![2, 3]
@@ -173,9 +180,6 @@ namespace LargeError
 /-- One coordinate over `Fin 2`. -/
 abbrev alph : (r : Fin 1) → Fin 1 → Type := fun _ _ => Fin 2
 
-noncomputable instance (r : Fin 1) : SampleableType ((i : Fin 1) → alph r i) :=
-  SampleableType.piOfFintype (alph r)
-
 /-- Threshold `4`, above the size of the alphabet. -/
 def k : (r : Fin 1) → Fin 1 → ℕ := fun _ _ => 4
 
@@ -197,5 +201,39 @@ example : IsTreeFinder (fun r => blockArity (k r)) (blockNodeOk k)
     show blockArity (k 0) = 4 by decide, Nat.cast_ofNat] at h
 
 end LargeError
+
+/-! ## Running the finder
+
+The finder on the two rounds of the first check, over `Fin 5` with threshold `3` and over `Fin 3`
+with threshold `2`, run on every outcome of its coins.
+
+* Against the function that accepts every challenge, every outcome is a tree found with exactly
+  `3 · 2 = 6` calls, the number of its leaves: the finder succeeds with probability one, so the
+  contract is not met vacuously.
+* Against the function that rejects every challenge, every outcome fails after the one call at the
+  first centre.
+* Against a prover that is accepted when it guesses `0` in either round, no outcome is a tree: a
+  tree needs three round-`0` challenges each with two accepted round-`1` challenges, and only the
+  round-`0` challenge `0` has more than one. Its acceptance rate `1/5 + (4/5)(1/3) = 7/15` is below
+  the error `3/5`.
+
+The checks run inside `run_cmd`, so no constant of the module enumerates the challenges when it is
+loaded. -/
+
+/-- A prover accepted when it guesses `0` in either round. -/
+def guessZero (q : (r : Fin 2) → (i : Fin 1) → alph r i) : Bool :=
+  decide ((q 0 0 : Fin 5) = 0 ∨ (q 1 0 : Fin 3) = 0)
+
+run_cmd liftM (show IO Unit from do
+  let all := samplerOutcomes (runFinder (blockTreeFinder 2 (fun _ => Fin 1) alph k) fun _ => true)
+  unless all.all fun z => z.1.isSome && z.2 == 6 do
+    throw <| IO.userError "block tree finder: an accepting run failed or did not make six calls"
+  let rejected :=
+    samplerOutcomes (runFinder (blockTreeFinder 2 (fun _ => Fin 1) alph k) fun _ => false)
+  unless rejected.all fun z => z.1.isNone && z.2 == 1 do
+    throw <| IO.userError "block tree finder: a rejecting run succeeded or made more than one call"
+  let guess := samplerOutcomes (runFinder (blockTreeFinder 2 (fun _ => Fin 1) alph k) guessZero)
+  unless guess.all (·.1.isNone) do
+    throw <| IO.userError "block tree finder: the guessing prover was extracted")
 
 end BlockTreeFinderTest
