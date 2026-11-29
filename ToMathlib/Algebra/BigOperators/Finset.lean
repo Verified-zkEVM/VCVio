@@ -82,9 +82,9 @@ theorem Finset.sum_sum_erase {α M : Type*} [DecidableEq α] [AddCommMonoid M] (
 open scoped NNReal in
 /-- **A weighted count over the members of a set.** Let `A` be the values that satisfy `p`, with
 `H = |A|`. For each `x ∈ A`, weigh the other members of `A` by `R / (H - 1)` and the values outside
-`A` by `R / H`. Summed over `A`, these weights total at most `R` times the total weight. A search
-that inspects every other accepted value with probability `R / (H - 1)` and every rejected one with
-probability `R / H` has this expected weight (`CoordinateWise.sum_accept_column_weight_le`). -/
+`A` by `R / H`. Summed over `A`, these weights total at most `R` times the total weight: a search
+that inspects every other member with probability `R / (H - 1)` and every non-member with
+probability `R / H` has this expected weight. -/
 theorem Finset.sum_filter_weight_le {α : Type*} [Fintype α] [DecidableEq α] (p : α → Prop)
     [DecidablePred p] (a : α → ℝ≥0) (R : ℝ≥0) :
     ∑ x ∈ Finset.univ.filter p,

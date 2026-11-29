@@ -29,6 +29,9 @@ results into a function. This file gives its laws in distribution for `ProbComp`
   then a uniform index (`FinEnum.uniformSample_bind_evalDistEq_mPi`): a lazily sampled table and an
   eagerly sampled one agree.
 
+For `Fintype.mPi`, which is `FinEnum.mPi` under `Fintype.finEnum`, each law applies after
+`letI := Fintype.finEnum ι`.
+
 The measures of `FinEnum.mPi` are the product measures of `evalDist_mPi`; the laws here are stated
 with `=ᵈ`, which compares laws in the discrete structure on the results and so is not a corollary of
 `evalDist_mPi` when the payload is uncountable.
@@ -298,6 +301,7 @@ theorem FinEnum.mPi_map_eval {α : Type} {ι : Type} [FinEnum ι]
 law of drawing the whole family of independent computations and then reading it at a uniform
 index. -/
 theorem FinEnum.uniformSample_bind_evalDistEq_mPi {α : Type} {ι : Type} [FinEnum ι]
+    -- The class `SampleableType`, not the instance `FinEnum.SampleableType`.
     [_root_.SampleableType ι] (f : ι → ProbComp α) :
     (do let c ← $ᵗ ι; f c) =ᵈ (do let T ← FinEnum.mPi f; let c ← $ᵗ ι; pure (T c)) := by
   classical

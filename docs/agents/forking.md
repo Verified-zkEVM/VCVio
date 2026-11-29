@@ -58,15 +58,18 @@ on the rest of the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The bl
 draws its centre uniformly from the whole challenge space and takes its pools from `neighbourPool`,
 so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder.
 
-The block finder, `coordFinder` and `blockChildStep` are computable. `blockChildren` runs the
-coordinates with `FinEnum.mPi`, in the order of the `[FinEnum ι]` instance, and `OracleComp.altPool`
-lists each alphabet in the order of its `[FinEnum (S j)]` instance, so the finders take these
-instances beside `[Fintype ι]` and `[∀ j, Fintype (S j)]`, which the sums and cardinalities of the
-statements use. The table loops `blockForkOpAt` and `coordForkOpAt` sequence with the same
-instances, which is what the program equalities `runFinder_blockFinder` and `blockForkOpAt_const`
-need; they stay noncomputable through `drawUntil`. The sampler for the whole challenge is an
-argument: `FinEnum.SampleableType` supplies a computable one for a dependent product through
-`Pi.finEnum`, and `SampleableType.piOfFintype` a noncomputable one from `Fintype` alone.
+The block finder, `coordFinder` and `blockChildStep` are computable given a computable sampler of
+the challenges. `blockChildren` runs the coordinates with `FinEnum.mPi`, in the order of the
+`[FinEnum ι]` instance, and `OracleComp.altPool` lists each alphabet in the order of its
+`[FinEnum (S j)]` instance. A theorem takes `[Fintype ι]` or `[∀ j, Fintype (S j)]` beside these
+only when its statement has a sum, a product or a cardinality over that type: the `Fintype`
+instance a `FinEnum` instance gives is not definitionally the caller's own, so a statement over it
+would not match a caller's `∑` or `Fintype.card`. The table loops `blockForkOpAt` and
+`coordForkOpAt` sequence with the same instances, which is what the program equalities
+`runFinder_blockFinder` and `blockForkOpAt_const` need; they stay noncomputable through
+`drawUntil`. The sampler for the whole challenge is an argument: `FinEnum.SampleableType` supplies
+a computable one for a nonempty dependent product through `Pi.finEnum`, and
+`SampleableType.piOfFintype` a noncomputable one from `Fintype` alone.
 
 ### Probabilistic children
 

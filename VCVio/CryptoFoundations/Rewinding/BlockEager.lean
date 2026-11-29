@@ -31,9 +31,9 @@ This file reads the block step against children sampled in advance, in three for
   the centre and along the pools (`Rewinding.blockChildren_eager_table`). This is the form in which
   a bound proved for every table holds in expectation.
 
-The coordinates run in the order of the `FinEnum ι` instance; a table of all children is a family
-over the challenges, sequenced in the order of a `FinEnum` instance on them, which only the
-statements read.
+The coordinates run in the order of the `FinEnum ι` instance. A table of all children is a family
+over the challenges, sequenced in the order of a `FinEnum` instance on them; the table appears
+only in the statements of the eager laws, and the step itself never draws it.
 
 On a table, the expected cost of the step is the centre's cost and, if the centre's entry
 succeeds, the expected weight of every pool's draws (`Rewinding.expectedCalls_blockChildren_table`).

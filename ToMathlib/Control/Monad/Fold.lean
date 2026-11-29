@@ -86,8 +86,8 @@ theorem Fin.mOfFn_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawful
       funext i
       exact Fin.cases rfl (fun _ ↦ rfl) i
 
-/-- A finite family of computations over an index type with one element is the computation at
-that element. -/
+/-- Over an index type with one element, a family sequenced in the order of any `FinEnum`
+instance is the computation at that element. -/
 theorem FinEnum.mPi_unique {α : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
     {ι : Type} [FinEnum ι] [Unique ι] (g : ι → m α) :
     FinEnum.mPi g = (fun a _ => a) <$> g default := by
