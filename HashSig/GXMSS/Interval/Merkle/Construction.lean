@@ -9,10 +9,13 @@ public import HashSig.GXMSS.Interval.Merkle.Basic
 import all HashSig.GXMSS.Merkle
 
 /-!
-# Mixed interval Merkle construction
+# The Merkle tree of an epoch interval
 
-Sample one independent root per maximal inactive subtree. Natural-index adapters retain the
-complete hashed-leaf engine, with exact full-range root and authentication-path equalities.
+`Fillers I H` assigns a digest to each frontier node of `I`. The tree `subtreeRoot` is the
+hashed-leaf tree of `HashSig/GXMSS/Merkle.lean` in which the subtree at each frontier node is
+replaced by that node's filler; `root` and `authPath` are its root and leaf-first authentication
+paths. At the full interval they are `HashInstance.merkleRoot` and `HashInstance.authPath`
+(`root_full`, `authPath_full`).
 -/
 
 public section
@@ -24,26 +27,21 @@ variable {h : ℕ}
 /-- One digest for each maximal inactive subtree. -/
 abbrev Fillers (I : Interval h) (H : Type) := Subtree.FrontierNode I → H
 
-instance (h : ℕ) : IsEmpty (Subtree.FrontierNode (Interval.full h)) where
+instance Subtree.FrontierNode.isEmpty_full (h : ℕ) :
+    IsEmpty (Subtree.FrontierNode (Interval.full h)) where
   false node := by
     obtain ⟨⟨subtreeHeight, subtreeIndex⟩, hfrontier⟩ := node
     exact Subtree.full_not_isInactiveFrontier h subtreeHeight.val subtreeIndex.val hfrontier
 
-/-- Sample independent uniform digests only at maximal inactive subtree roots. -/
+/-- Draw one uniform digest for each frontier node. -/
 @[expose] noncomputable def sampleFillers (I : Interval h) (H : Type) [SampleableType H] :
     ProbComp (Fillers I H) :=
-  if hc : Fintype.card (Subtree.FrontierNode I) = 0 then
-    let emptyFrontier : IsEmpty (Subtree.FrontierNode I) := Fintype.card_eq_zero_iff.mp hc
-    pure (fun node => False.elim (emptyFrontier.false node))
-  else Fintype.mPi (fun _ : Subtree.FrontierNode I => $ᵗ H)
+  Fintype.mPi (fun _ : Subtree.FrontierNode I => $ᵗ H)
 
-/-- Full-range key generation has no filler draw or filler output coordinate. -/
+/-- The full interval has no frontier node, so `sampleFillers` draws nothing. -/
 theorem sampleFillers_full (h : ℕ) (H : Type) [SampleableType H] :
-    sampleFillers (Interval.full h) H = pure (fun x => isEmptyElim x) := by
-  have hc : Fintype.card (Subtree.FrontierNode (Interval.full h)) = 0 :=
-    Fintype.card_eq_zero
-  simp only [sampleFillers, dite_eq_left hc]
-  congr 1
+    sampleFillers (Interval.full h) H = pure isEmptyElim :=
+  Fintype.mPi_of_isEmpty _
 
 /-- The mixed tree's natural-index leaf adapter. A leaf covered by a larger inactive subtree
 may retain its ordinary endpoint hash; the ancestor filler replaces that subtree's result. -/

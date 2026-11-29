@@ -13,6 +13,6 @@ public import HashSig.GXMSS.Interval.Merkle.Pruned
 /-!
 # Interval Merkle trees
 
-Inclusive active intervals, maximal inactive frontiers, mixed hashed-leaf trees and pruned
-recursion with exact active and full-range observations.
+Epoch intervals and their frontier nodes, the Merkle tree with fillers, its paths at active epochs,
+and the pruned recursion that computes its root.
 -/

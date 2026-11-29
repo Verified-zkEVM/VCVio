@@ -10,8 +10,9 @@ public import HashSig.GXMSS.Interval.Merkle.Active
 /-!
 # Pruned interval Merkle recursion
 
-The direct recursion returns a stored digest at each inactive frontier without descending.
-It agrees with the mixed engine at every address and preserves shifted subtree coordinates.
+`prunedRoot` computes a subtree root by recursion on the height and returns the filler at a
+frontier node without descending into it. It agrees with `subtreeRoot` at every address
+(`prunedRoot_eq_subtreeRoot`).
 -/
 
 public section
@@ -75,8 +76,8 @@ theorem authPath_eq_prunedRoot {PP T X H : Type} {w v : ℕ}
       (PerfectMerkleTree.sibling (e.val / 2 ^ z.val)) := by
   rw [authPath_eq_subtreeRoot, prunedRoot_eq_subtreeRoot]
 
-/-- A complete subtree can be used as a leaf in a higher perfect tree, with original
-address levels retained by shifting each parent hash height. -/
+/-- The subtree roots at height `z` are the leaves of the tree above them, whose node at height
+`k` is the node of the full tree at height `z + k`. -/
 theorem subtreeRoot_shift {PP T X H : Type} {w v : ℕ}
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)

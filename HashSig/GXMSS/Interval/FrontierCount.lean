@@ -10,8 +10,8 @@ public import HashSig.GXMSS.Interval.Merkle.Basic
 /-!
 # Counting inactive frontier nodes
 
-Distinct maximal inactive subtrees have distinct least covered epochs. Their images are
-separate from the inclusive active interval, giving a bound by the inactive leaf count.
+Distinct frontier nodes have distinct least epochs, and those epochs are inactive, so there are at
+most `2 ^ h - I.length` frontier nodes (`frontier_card_le_inactive`).
 -/
 
 public section
@@ -19,15 +19,6 @@ public section
 namespace GXMSS.IntervalMerkle
 
 variable {h : ℕ}
-
-/-- Number of epochs in the inclusive active interval. -/
-@[expose] def Interval.length (I : Interval h) : ℕ := I.last.val - I.first.val + 1
-
-/-- Full-range interval length is the complete epoch count, including at height zero. -/
-@[simp] theorem Interval.length_full (h : ℕ) : (Interval.full h).length = 2 ^ h := by
-  have hn : 0 < 2 ^ h := by positivity
-  simp [Interval.length, Interval.full]
-  omega
 
 private def frontierLeastEpoch (I : Interval h) (node : Subtree.FrontierNode I) : Fin (2 ^ h) :=
   match node with
@@ -108,8 +99,8 @@ private theorem frontierAndActiveEpoch_injective (I : Interval h) :
       change I.first.val + x.val = I.first.val + y.val at he
       omega
 
-/-- Each inactive frontier node consumes a distinct inactive epoch; no height or numerical
-frontier cap is assumed. -/
+/-- There are at most as many frontier nodes as inactive epochs: distinct frontier nodes have
+distinct least epochs, and those are inactive. -/
 theorem frontier_card_le_inactive (I : Interval h) :
     Fintype.card (Subtree.FrontierNode I) ≤ 2 ^ h - I.length := by
   have hc := Fintype.card_le_of_injective _ (frontierAndActiveEpoch_injective I)

@@ -5,12 +5,15 @@ Authors: Matthias Meijers
 -/
 
 module
-public import HashSig.GXMSS.Interval.Scheme
+public import HashSig.GXMSS.Interval.Merkle.Basic
 
 /-!
-# Interval GXMSS frontier geometry
+# Frontier nodes of small intervals
 
-The finite fixtures exercise mixed frontier geometry.
+For the height-three intervals `[2, 5]`, `[1, 6]`, `[3, 3]` and `[2, 4]` the examples decide which
+epochs are active, which addresses are frontier nodes, and the height `frontierLevel` of the
+frontier node above an epoch. An address past the last leaf is disjoint from the interval but is
+not a frontier node, and neither is the root.
 -/
 
 public section
@@ -19,79 +22,76 @@ namespace GXMSS.IntervalGXMSSProbe
 
 open GXMSS.IntervalMerkle
 
-private def interval25 : Interval 3 := ⟨2, 5, by decide⟩
+/-- A height-three interval used by the examples below. -/
+def interval25 : Interval 3 := ⟨2, 5, by decide⟩
 
-private def interval16 : Interval 3 := ⟨1, 6, by decide⟩
+/-- A height-three interval used by the examples below. -/
+def interval16 : Interval 3 := ⟨1, 6, by decide⟩
 
-private def singleton3 : Interval 3 := ⟨3, 3, by decide⟩
+/-- A height-three interval used by the examples below. -/
+def singleton3 : Interval 3 := ⟨3, 3, by decide⟩
 
-private theorem control_1 :
+example :
     Epoch.IsActive interval25 2 := by decide
-private theorem control_2 :
+example :
     Epoch.IsActive interval25 5 := by decide
-private theorem control_3 :
+example :
     ¬ Epoch.IsActive interval25 1 := by decide
-private theorem control_4 :
+example :
     Subtree.DisjointFromInterval interval25 0 8 := by decide
-private theorem control_5 :
+example :
     ¬ Subtree.IsInactiveFrontier interval25 0 8 := by decide
-private theorem control_6 :
+example :
     ¬ Subtree.IsInactiveFrontier interval25 3 0 := by decide
-private theorem control_7 :
+example :
     Subtree.IsInactiveFrontier interval25 1 0 := by decide
-private theorem control_8 :
+example :
     Subtree.IsInactiveFrontier interval25 1 3 := by decide
-private theorem control_9 :
+example :
     frontierLevel interval25 (0 : Fin 8) = 1 := by decide
-private theorem control_10 :
+example :
     frontierLevel interval25 (7 : Fin 8) = 1 := by decide
-private theorem control_11 :
+example :
     Subtree.IsInactiveFrontier interval16 0 0 := by decide
-private theorem control_12 :
+example :
     Subtree.IsInactiveFrontier interval16 0 7 := by decide
-private theorem control_13 :
+example :
     Subtree.IsInactiveFrontier singleton3 1 0 := by decide
-private theorem control_14 :
+example :
     Subtree.IsInactiveFrontier singleton3 0 2 := by decide
-private theorem control_15 :
+example :
     Subtree.IsInactiveFrontier singleton3 2 1 := by decide
-private theorem control_16 :
+example :
     frontierLevel singleton3 (2 : Fin 8) = 0 := by decide
-private theorem control_17 :
+example :
     frontierLevel singleton3 (0 : Fin 8) = 1 := by decide
 
-/-- A one-step constant hash collision keeps the honest ordered pair first. -/
-theorem one_step_collision_oriented :
-    PerfectMerkleTree.findCollision (fun _ : ℕ => (0 : ℕ))
-      (fun _ _ _ _ => (0 : ℕ)) 0 1 [0] =
-        some (1, (0, 0), (1, 0)) := by decide
+/-- A height-three interval used by the examples below. -/
+def interval24 : Interval 3 := ⟨2, 4, by decide⟩
 
-/-- The height-zero full interval has no filler frontier. -/
-theorem full_zero_not_isInactiveFrontier (subtreeHeight subtreeIndex : ℕ) :
-    ¬ Subtree.IsInactiveFrontier (Interval.full 0) subtreeHeight subtreeIndex :=
-  Subtree.full_not_isInactiveFrontier 0 subtreeHeight subtreeIndex
-
-private def interval24 : Interval 3 := ⟨2, 4, by decide⟩
-
-private theorem control_18 :
+example :
     Epoch.IsActive interval24 2 ∧ Epoch.IsActive interval24 4 := by decide
-private theorem control_19 :
+example :
     ¬ Epoch.IsActive interval24 1 ∧ ¬ Epoch.IsActive interval24 5 := by decide
-private theorem control_20 :
+example :
     Subtree.IsInactiveFrontier interval24 1 0 := by decide
-private theorem control_21 :
+example :
     Subtree.IsInactiveFrontier interval24 0 5 := by decide
-private theorem control_22 :
+example :
     Subtree.IsInactiveFrontier interval24 1 3 := by decide
-private theorem control_23 :
+example :
     ¬ Subtree.IsInactiveFrontier interval24 0 0 := by decide
-private theorem control_24 :
+example :
     ¬ Subtree.IsInactiveFrontier interval24 2 0 := by decide
-private theorem control_25 :
+example :
     frontierLevel interval24 (0 : Fin 8) = 1 := by decide
-private theorem control_26 :
+example :
     frontierLevel interval24 (5 : Fin 8) = 0 := by decide
-private theorem control_27 :
+example :
     frontierLevel interval24 (6 : Fin 8) = 1 := by decide
+
+/-- At an active epoch no ancestor is disjoint from the interval and `frontierLevel` is `0`. -/
+example :
+    frontierLevel interval24 (3 : Fin 8) = 0 := by decide
 
 end GXMSS.IntervalGXMSSProbe

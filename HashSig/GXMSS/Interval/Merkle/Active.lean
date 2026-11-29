@@ -10,8 +10,9 @@ public import HashSig.GXMSS.Interval.Merkle.Construction
 /-!
 # Active paths in interval Merkle trees
 
-Active paths use ordinary ordered pair hashes. Mixed roots and active authentication paths
-depend only on active endpoints and the retained frontier table.
+Along the path of an active epoch every node is a pair hash, so `HashInstance.recoverRoot` on the
+path of `authPath` returns `root` (`recoverRoot_authPath_isActive`). The root and the paths of
+active epochs depend only on the endpoint vectors at active epochs and on the fillers.
 -/
 
 public section
@@ -20,7 +21,7 @@ namespace GXMSS.IntervalMerkle
 
 variable {h : ℕ}
 
-/-- An active epoch retains its ordinary endpoint-vector leaf hash. -/
+/-- The leaf at an active epoch is the hash of its endpoint vector. -/
 theorem leaf_isActive {PP T X H : Type} {w v : ℕ}
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
@@ -43,8 +44,8 @@ theorem node_isActive_ancestor {PP T X H : Type} {w v : ℕ}
   have hi' := (PerfectMerkleTree.ancestor_legal e subtreeHeight hl).2
   simp [node, hl', hi', Epoch.isActive_ancestor_not_isInactiveFrontier I e he subtreeHeight]
 
-/-- Every pair hash strictly above an inactive epoch's frontier uses the ordinary addressed
-Merkle hash, which is the branch needed for inactive-opening collision extraction. -/
+/-- Strictly above the frontier node of an inactive epoch, each node on the epoch's path is the
+pair hash of its children. -/
 theorem node_above_frontier {PP T X H : Type} {w v : ℕ}
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (fillers : Fillers I H) (e : Fin (2 ^ h))
@@ -176,7 +177,7 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
       rw [hleft, hright]
       rfl
 
-/-- The interval root depends only on active endpoint vectors and the retained frontier table. -/
+/-- The root depends only on the endpoint vectors at active epochs and on the fillers. -/
 theorem root_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)

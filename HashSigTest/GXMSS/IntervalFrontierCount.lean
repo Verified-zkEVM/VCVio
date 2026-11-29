@@ -8,7 +8,10 @@ module
 public import HashSig.GXMSS.Interval.FrontierCount
 
 /-!
-# Inactive frontier count consumers
+# Frontier node counts
+
+Counts of frontier nodes for small intervals, including intervals that touch either end of the
+tree, and one where `frontier_card_le_inactive` holds with equality.
 -/
 
 public section
@@ -35,5 +38,19 @@ theorem singleton3_frontier_card : Fintype.card (Subtree.FrontierNode
 /-- The inclusive height-three range [2,4] has maximal inactive roots (1,0), (0,5), (1,3). -/
 theorem interior24_frontier_card : Fintype.card (Subtree.FrontierNode
     (⟨2, 4, by decide⟩ : Interval 3)) = 3 := by decide
+
+/-- The left half `[0, 3]` has the single frontier node `(2, 1)`. -/
+theorem left_half_frontier_card : Fintype.card (Subtree.FrontierNode
+    (⟨0, 3, by decide⟩ : Interval 3)) = 1 := by decide
+
+/-- The last epoch alone, `[7, 7]`, has one frontier node at each height. -/
+theorem last_epoch_frontier_card : Fintype.card (Subtree.FrontierNode
+    (⟨7, 7, by decide⟩ : Interval 3)) = 3 := by decide
+
+/-- For `[1, 6]` the two inactive epochs are the two frontier nodes, so
+`frontier_card_le_inactive` holds with equality. -/
+theorem interior16_frontier_card_eq :
+    Fintype.card (Subtree.FrontierNode (⟨1, 6, by decide⟩ : Interval 3)) =
+      2 ^ 3 - (⟨1, 6, by decide⟩ : Interval 3).length := by decide
 
 end GXMSS.IntervalFrontierCountProbe

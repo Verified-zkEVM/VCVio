@@ -7,12 +7,15 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Interval.Scheme
 public import HashSigTest.GXMSS.Chain
+import all HashSig.GXMSS.Merkle
 
 /-!
-# Interval construction and pruned-tree observations
+# Interval Merkle tree examples
 
-The height-three interval [2,4] has inactive frontier roots (1,0), (0,5), (1,3). Tagged digests
-pin retained child order and active leaf-first paths independently of the tree implementation.
+The height-three interval `[2, 4]` has frontier nodes `(1, 0)`, `(0, 5)` and `(1, 3)`. On the trace
+instance, which records every hash call, the tests evaluate the root, the pruned root and two
+authentication paths, and check that recovery succeeds at an active epoch and fails at an inactive
+one.
 -/
 
 public section
@@ -64,15 +67,11 @@ theorem active_recovery :
   rw [recoverRoot_authPath_isActive _ active _ endpoints fillers 2 (by decide)]
   exact mixed_root
 
-/-- A full-range sampler has no filler query, even for an arbitrary finite hash alphabet. -/
-theorem full_range_filler_program {H : Type} [SampleableType H] (h : ℕ) :
-    sampleFillers (Interval.full h) H = pure (fun x => isEmptyElim x) := sampleFillers_full h H
-
-/-- Full-range key generation keeps the entire actual seed/start computation after projection. -/
-theorem full_range_keygen {PP T X H : Type} {h w v : ℕ} [SampleableType H]
-    (hash : HashInstance PP T X H h w v) :
-    (fun ks => (ks.1, GXMSS.Interval.projectSecret ks.2)) <$>
-      GXMSS.Interval.keygen hash (Interval.full h) = GXMSS.keygen hash :=
-  GXMSS.Interval.keygen_full_project hash
+/-- At the inactive epoch five the leaf sits under a filler, so the path through the tree with
+fillers does not lead `recoverRoot` back to the root. -/
+theorem inactive_no_recovery :
+    (ChainProbe.traceInstance 3 3).recoverRoot () 5 (endpoints 5)
+      (authPath (ChainProbe.traceInstance 3 3) active () endpoints fillers 5) ≠ expectedRoot := by
+  decide
 
 end GXMSS.IntervalConstructionProbe

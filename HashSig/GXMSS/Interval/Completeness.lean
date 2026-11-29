@@ -6,9 +6,18 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.Scheme
-public import HashSig.GXMSS.Completeness
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Measure
+public import VCVio.CryptoFoundations.SyncSignatureAlg.Correctness
 
-/-! # Correctness restricted to active epochs -/
+/-!
+# Correctness of generalized XMSS at active epochs
+
+For a consistent key of `Interval.scheme`, signing at an active epoch succeeds with probability
+exactly `1 − failureMass ^ K`, as for `GXMSS.scheme`, and at an inactive epoch with probability
+zero. So the scheme is complete on the active epochs with error `δ ^ K` when one draw of the
+encoding fails with probability at most `δ` (`completePerKey_isActive`, `complete_isActive`), and
+complete at the full interval (`complete_full`).
+-/
 
 public section
 
@@ -27,7 +36,8 @@ theorem consistent_of_mem_support_keygen [SampleableType H]
   obtain ⟨pp, _, starts, _, fillers, _, rfl⟩ := hks
   exact consistent_keys hash I pp starts fillers
 
-/-- At an active epoch, honest signing accepts exactly the successful retry outputs. -/
+/-- At an active epoch, signing under a consistent key succeeds exactly when the retry loop
+does. -/
 theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -60,7 +70,8 @@ theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [Dec
       have ha := verify_signatureOfWord_isActive hash enc I ks.1 ks.2 hc ep he msg wr hv
       simp [SyncSignatureAlg.accepts, ha]
 
-/-- At an active epoch the exact correctness loss is independent retry exhaustion. -/
+/-- At an active epoch, signing under a consistent key succeeds with probability
+`1 − failureMass ^ K`. -/
 theorem successMass_eq_one_sub_pow_isActive
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
@@ -75,7 +86,7 @@ theorem successMass_eq_one_sub_pow_isActive
     ProbCompRuntime.samplingLaws_probComp ($ᵗ R) (losslessSampler_probComp _)
       ks.2.complete.seed msg ep K
 
-/-- Inactive epochs have zero success mass because signing returns explicit failure. -/
+/-- At an inactive epoch signing succeeds with probability zero. -/
 theorem successMass_not_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -85,7 +96,9 @@ theorem successMass_not_isActive [SampleableType H] [SampleableType R] [Decidabl
   simp [SyncSignatureAlg.successMass, scheme, sign_not_isActive hash enc K I ks.2 ep msg he,
     SyncSignatureAlg.accepts]
 
-/-- Canonical pointwise encoding error gives correctness at each generated active key. -/
+/-- If one draw of the encoding fails with probability at most `δ`, then for every generated key,
+active epoch and message, signing with `K` retries fails to produce a verifying signature with
+probability at most `δ ^ K`. -/
 theorem completePerKey_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -98,7 +111,7 @@ theorem completePerKey_isActive [SampleableType H] [SampleableType R] [Decidable
       (((scheme hash enc K I).generated_probComp_iff_mem_support ks).mp hks)) ep hactive]
   exact tsub_le_tsub_left (pow_le_pow_left' (he ks.2.complete.seed msg ep) K) 1
 
-/-- Canonical joint correctness holds at every active epoch without conditioning on signing. -/
+/-- The joint form of `completePerKey_isActive`. -/
 theorem complete_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -106,21 +119,7 @@ theorem complete_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (scheme hash enc K I).CompleteOn ProbCompRuntime.probComp (Epoch.IsActive I) (δ ^ K) :=
   (completePerKey_isActive hash enc K I δ he).completeOn
 
-/-- Uniform paper-facing encoding error supplies active per-key and joint correctness. -/
-theorem complete_isActive_of_uniform
-    [SampleableType H] [SampleableType R] [Fintype R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (δ : ℝ≥0∞)
-    (he : enc.UniformErrorAtMost ProbCompRuntime.probComp ($ᵗ R) δ) :
-    (scheme hash enc K I).CompleteOnPerKey ProbCompRuntime.probComp
-        (Epoch.IsActive I) (δ ^ K) ∧
-      (scheme hash enc K I).CompleteOn ProbCompRuntime.probComp (Epoch.IsActive I) (δ ^ K) := by
-  have hpointwise := ((enc.uniformErrorAtMost_uniformSample_iff δ).1 he)
-  exact ⟨completePerKey_isActive hash enc K I δ hpointwise,
-    complete_isActive hash enc K I δ hpointwise⟩
-
-/-- The full interval gives per-key correctness at every epoch. -/
+/-- At the full interval, `completePerKey_isActive` holds at every epoch. -/
 theorem completePerKey_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
@@ -130,7 +129,7 @@ theorem completePerKey_full [SampleableType H] [SampleableType R] [DecidableEq H
   exact completePerKey_isActive hash enc K (Interval.full h) δ he ks hks ep
     (Epoch.isActive_full ep) msg
 
-/-- Full-range active correctness supplies joint correctness at every epoch. -/
+/-- The joint form of `completePerKey_full`. -/
 theorem complete_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)

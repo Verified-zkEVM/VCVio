@@ -8,10 +8,13 @@ module
 public import HashSig.GXMSS.Merkle
 
 /-!
-# Inclusive epoch intervals and inactive frontiers
+# Epoch intervals and maximal inactive subtrees
 
-A nonempty active range determines the unique maximal inactive subtree covering each inactive
-epoch. Finite frontier addresses retain dyadic spans and exclude the public root.
+An `Interval h` is a nonempty range of active epochs among the `2 ^ h` leaves of a tree of height
+`h`. A subtree is inactive when its leaves are disjoint from the interval, and it is a frontier
+node (`Subtree.IsInactiveFrontier`) when it is inactive and its parent is not. Every inactive
+epoch lies under exactly one frontier node (`frontierOf`, `Subtree.frontierNode_unique`), and the
+root is never one.
 -/
 
 public section
@@ -20,7 +23,7 @@ namespace GXMSS.IntervalMerkle
 
 variable {h : ℕ}
 
-/-- An inclusive, nonempty interval selected before key generation. -/
+/-- A nonempty interval of epochs, given by its first and last epoch. -/
 structure Interval (h : ℕ) where
   /-- First active epoch. -/
   first : Fin (2 ^ h)
@@ -33,6 +36,14 @@ structure Interval (h : ℕ) where
 @[expose] def Interval.full (h : ℕ) : Interval h :=
   ⟨0, ⟨2 ^ h - 1, Nat.sub_lt (by positivity) (by decide)⟩, by simp⟩
 
+/-- The number of epochs in the interval. -/
+@[expose] def Interval.length (I : Interval h) : ℕ := I.last.val - I.first.val + 1
+
+/-- The full interval has all `2 ^ h` epochs. -/
+@[simp] theorem Interval.length_full (h : ℕ) : (Interval.full h).length = 2 ^ h := by
+  have hn : 0 < 2 ^ h := by positivity
+  simp [Interval.length, Interval.full]
+  omega
 
 /-- Membership in the inclusive active interval. -/
 @[expose] def Epoch.IsActive (I : Interval h) (e : Fin (2 ^ h)) : Prop :=
@@ -45,10 +56,8 @@ instance (I : Interval h) (e : Fin (2 ^ h)) : Decidable (Epoch.IsActive I e) := 
 /-- The dyadic leaf span is disjoint from the active interval, independently of address validity. -/
 @[expose] def Subtree.DisjointFromInterval (I : Interval h)
     (subtreeHeight subtreeIndex : ℕ) : Prop :=
-  let first := I.first
-  let last := I.last
-  (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ first.val ∨
-    last.val < subtreeIndex * 2 ^ subtreeHeight
+  (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ I.first.val ∨
+    I.last.val < subtreeIndex * 2 ^ subtreeHeight
 
 instance (I : Interval h) (subtreeHeight subtreeIndex : ℕ) :
     Decidable (Subtree.DisjointFromInterval I subtreeHeight subtreeIndex) := by
@@ -113,25 +122,21 @@ theorem Subtree.isInactiveFrontier_iff_expanded (I : Interval h)
       have hp : 0 < 2 ^ h := by positivity
       have hi : subtreeIndex = 0 := by nlinarith
       subst subtreeIndex
-      let first := I.first
-      let last := I.last
-      have hfirst : first.val < 2 ^ h := first.isLt
-      have hordered : first.val ≤ last.val := I.ordered
+      have hfirst : I.first.val < 2 ^ h := I.first.isLt
       simp only [DisjointFromInterval, zero_add, one_mul, zero_mul] at hdisjoint
-      change 2 ^ h ≤ first.val ∨ last.val < 0 at hdisjoint
       omega
     refine ⟨hlt, hspan, hdisjoint, ?_⟩
     rcases hparent with hroot | hparent
     · omega
     · exact hparent
 
-/-- A leaf outside the active range is itself inactive. -/
+/-- A leaf is disjoint from the interval exactly when its epoch is inactive. -/
 theorem Subtree.disjointFromInterval_leaf_iff (I : Interval h) (e : Fin (2 ^ h)) :
     Subtree.DisjointFromInterval I 0 e.val ↔ ¬ Epoch.IsActive I e := by
   simp only [Subtree.DisjointFromInterval, Epoch.IsActive, pow_zero, mul_one, not_and_or, not_le]
   omega
 
-/-- An active epoch lies strictly within every one of its ancestor subtrees. -/
+/-- No ancestor of an active epoch is disjoint from the interval. -/
 theorem Epoch.isActive_ancestor_not_disjointFromInterval (I : Interval h) (e : Fin (2 ^ h))
     (he : Epoch.IsActive I e) (subtreeHeight : ℕ) :
     ¬ Subtree.DisjointFromInterval I subtreeHeight (e.val / 2 ^ subtreeHeight) := by
@@ -185,7 +190,8 @@ theorem Subtree.disjointFromInterval_descendant (I : Interval h) (e : Fin (2 ^ h
   | base => exact hk
   | succ k _ ih => exact ih (Subtree.disjointFromInterval_child_of_parent I e k hk)
 
-/-- The highest inactive ancestor of an epoch, computed by bounded search. -/
+/-- The greatest height `z ≤ h` at which the ancestor of `e` is disjoint from the interval. At an
+active epoch no ancestor is disjoint and the value is `0`. -/
 @[expose] def frontierLevel (I : Interval h) (e : Fin (2 ^ h)) : ℕ :=
   Nat.findGreatest (fun z => Subtree.DisjointFromInterval I z (e.val / 2 ^ z)) h
 
@@ -223,23 +229,11 @@ theorem frontierLevel_isInactiveFrontier (I : Interval h) (e : Fin (2 ^ h))
     rw [hdiv]
     exact hparent (by omega)
 
-/-- A tree address whose span contains an epoch has that epoch's quotient index. -/
-theorem index_eq_div_of_contains (e : ℕ) (subtreeHeight subtreeIndex : ℕ)
-    (hlo : subtreeIndex * 2 ^ subtreeHeight ≤ e)
-    (hhi : e < (subtreeIndex + 1) * 2 ^ subtreeHeight) :
-    subtreeIndex = e / 2 ^ subtreeHeight := by
-  have hp : 0 < 2 ^ subtreeHeight := by positivity
-  have hle : subtreeIndex ≤ e / 2 ^ subtreeHeight :=
-    (Nat.le_div_iff_mul_le hp).2 hlo
-  have hlt : e / 2 ^ subtreeHeight < subtreeIndex + 1 :=
-    (Nat.div_lt_iff_lt_mul hp).2 hhi
-  omega
-
 /-- A subtree contains an epoch when its leaf span contains the epoch index. -/
 @[expose] def Subtree.CoversEpoch (subtreeHeight subtreeIndex epoch : ℕ) : Prop :=
   subtreeIndex * 2 ^ subtreeHeight ≤ epoch ∧ epoch < (subtreeIndex + 1) * 2 ^ subtreeHeight
 
-/-- Every inactive epoch is covered by the frontier address found by bounded search. -/
+/-- The ancestor of an epoch at height `frontierLevel I e` covers that epoch. -/
 theorem frontierLevel_coversEpoch (I : Interval h) (e : Fin (2 ^ h)) :
     Subtree.CoversEpoch (frontierLevel I e) (e.val / 2 ^ frontierLevel I e) e.val := by
   constructor
@@ -255,7 +249,7 @@ theorem Subtree.isInactiveFrontier_unique (I : Interval h) (e : Fin (2 ^ h))
     subtreeHeight = frontierLevel I e ∧ subtreeIndex = e.val / 2 ^ subtreeHeight := by
   let m := frontierLevel I e
   have hindex : subtreeIndex = e.val / 2 ^ subtreeHeight :=
-    index_eq_div_of_contains e.val subtreeHeight subtreeIndex hcover.1 hcover.2
+    (Nat.div_eq_of_lt_le hcover.1 hcover.2).symm
   have hlevel_le : subtreeHeight ≤ m := by
     have hfind := Nat.le_findGreatest (P := fun z => Subtree.DisjointFromInterval I z (e.val /
       2 ^ z))
@@ -337,14 +331,6 @@ abbrev Subtree.FrontierNode (I : Interval h) :=
         (PerfectMerkleTree.ancestor_legal e subtreeHeight hfrontier.height_le).2⟩)
   ⟨address, hfrontier⟩
 
-/-- The computed maximal frontier node covers its inactive epoch. -/
-theorem frontierOf_coversEpoch (I : Interval h) (e : Fin (2 ^ h))
-    (he : ¬ Epoch.IsActive I e) :
-    let node := frontierOf I e he
-    let (subtreeHeight, subtreeIndex) := node.val
-    Subtree.CoversEpoch subtreeHeight.val subtreeIndex.val e.val := by
-  exact frontierLevel_coversEpoch I e
-
 /-- Every frontier node containing an inactive epoch is the computed maximal node. -/
 theorem Subtree.frontierNode_unique (I : Interval h) (e : Fin (2 ^ h))
     (he : ¬ Epoch.IsActive I e) (node : Subtree.FrontierNode I)
@@ -361,11 +347,5 @@ theorem Subtree.frontierNode_unique (I : Interval h) (e : Fin (2 ^ h))
     exact hl
   · apply Fin.ext
     simpa [frontierOf, hl] using hi
-
-/-- Every inactive frontier is strictly below the public root because the active interval
-contains its first epoch. -/
-theorem Subtree.IsInactiveFrontier.height_lt (I : Interval h) (subtreeHeight subtreeIndex : ℕ)
-    (hf : Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex) : subtreeHeight < h := by
-  exact hf.1
 
 end GXMSS.IntervalMerkle
