@@ -6,9 +6,10 @@ Pass the corpus's gen-val/json-files directory as the only argument. The check u
 Coverage. The fixture set is every `.json` file in `HashSigTest/SLHDSA/ByteModelVectors`. That
 directory holds only fixtures and `NOTICE.md`. Each fixture must have exactly one row in the
 NOTICE table and exactly one entry in the `acvpFixtures` table of
-`HashSigTest/SLHDSA/ByteModel.lean`, read with Lean comments removed, with the same parameter set
-and test-case IDs. The NOTICE's fixture and record counts must match. The executable itself
-also fails unless `acvpFixtures` lists each `.json` file of the directory exactly once.
+`HashSigTest/SLHDSA/ByteModel.lean`, read inside that definition with Lean comments removed,
+with the same parameter set and test-case IDs. The NOTICE's fixture and record counts must
+match. The executable itself also fails unless `acvpFixtures` lists each `.json` file of the
+directory exactly once.
 
 Records. Each source file's SHA-256 digest must equal the pinned digest. Each fixture must cite
 the pinned revision and exactly the pinned digests. Each record must equal the upstream test
@@ -91,12 +92,24 @@ def named_selection(parameter_set: str, case_ids: list[int], signature_bytes: in
             f"(testPassed false, signature of the full {signature_bytes}-byte length)")
 
 
+LEAN_CHAR = re.compile(r"'(?:\\.|[^\\'\n])'")
+
+
 def strip_lean_comments(text: str) -> str:
-    """Lean source with `--` line comments and nested `/- ... -/` block comments removed."""
+    """Lean source with `--` line comments and nested `/- ... -/` block comments removed.
+
+    String and character literals are kept whole, so comment markers or quotes inside them do not
+    start a comment or a string. A quote that follows an identifier character is a prime, not a
+    character literal.
+    """
     out, i, depth, in_string = [], 0, 0, False
     while i < len(text):
         pair = text[i:i + 2]
-        if depth:
+        char = None if depth or in_string else LEAN_CHAR.match(text, i)
+        if char and not (i and (text[i - 1].isalnum() or text[i - 1] in "_'!?")):
+            out.append(char.group())
+            i = char.end()
+        elif depth:
             if pair == "/-":
                 depth, i = depth + 1, i + 2
             elif pair == "-/":
@@ -235,6 +248,20 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
     }
 
 
+def fixture_table(driver: str) -> str:
+    """The `acvpFixtures` definition of comment-free driver source: its first line and the
+    indented lines after it, up to the next line that starts in the first column."""
+    starts = [m.start() for m in re.finditer(r"^def acvpFixtures\b", driver, re.M)]
+    require(len(starts) == 1, f"driver: {len(starts)} definitions of acvpFixtures")
+    lines = driver[starts[0]:].split("\n")
+    body = [lines[0]]
+    for line in lines[1:]:
+        if line[:1] and not line[:1].isspace():
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
 def check(source_dir: Path) -> None:
     repo = Path(__file__).resolve().parents[1]
     fixture_dir = repo / "HashSigTest/SLHDSA/ByteModelVectors"
@@ -262,7 +289,7 @@ def check(source_dir: Path) -> None:
             f"NOTICE counts {counts}, expected {len(fixtures)} fixtures and {total} records")
 
     driver = strip_lean_comments((repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text())
-    calls = DRIVER_ENTRY.findall(driver)
+    calls = DRIVER_ENTRY.findall(fixture_table(driver))
     require(sorted(call[1] for call in calls) == fixtures,
             f"driver table lists {sorted(call[1] for call in calls)}, directory has {fixtures}")
     for constructor, name, key_ids, sign_ids, verify_ids in calls:
