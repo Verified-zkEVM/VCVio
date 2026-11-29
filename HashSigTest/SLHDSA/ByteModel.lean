@@ -11,11 +11,13 @@ public import HashSig.SLHDSA.Concrete.Codec
 public import Lean.Data.Json.Parser
 
 /-!
-# SLH-DSA over a single SHAKE256 oracle, checked
+# SLH-DSA over a single SHAKE256 oracle and NIST ACVP records, checked
 
 `HashSig.SLHDSA.Security.ByteModel` states SLH-DSA over one random oracle on byte strings, and
 `HashSig.SLHDSA.Security.ByteConformance` identifies it, with the oracle answered by SHAKE256,
-with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets.
+with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets. Its
+executable also runs NIST ACVP internal-interface records against the approved SHAKE and SHA-2
+primitive bundles.
 
 * **Conformance at the shipped sets, both signing modes.** At SLH-DSA-SHAKE-128s with
   deterministic signing (`opt_rand = PK.seed`) and at SLH-DSA-SHAKE-256f with hedged signing
@@ -268,11 +270,28 @@ def checkSigVer (set : FipsParameterSet) (record : Lean.Json) : IO Unit := do
     (GeneralScheme.verifyInternal set.validatedParams (approvedPrimitives set)
       (← hexField record "message") sig pk == (← field Bool record "testPassed"))
 
+/-- The directory of the pinned ACVP fixtures, relative to the repository root. -/
+def acvpFixtureDir : System.FilePath := "HashSigTest/SLHDSA/ByteModelVectors"
+
+/-- The pinned ACVP fixtures: parameter set, file in `acvpFixtureDir`, and the key-generation,
+signing (deterministic, hedged) and verification (accepted, rejected) test-case IDs. -/
+def acvpFixtures : List (FipsParameterSet × String × Array ℕ × Array ℕ × Array ℕ) := [
+  (.SLHDSA_SHAKE_128f, "vectors.json", #[31], #[137, 448], #[223, 219]),
+  (.SLHDSA_SHAKE_192f, "vectors-192f.json", #[71], #[148, 461], #[232, 225]),
+  (.SLHDSA_SHAKE_256f, "vectors-256f.json", #[111], #[154, 462], #[239, 241]),
+  (.SLHDSA_SHA2_128f, "vectors-sha2-128f.json", #[21], #[115, 433], #[174, 169]),
+  (.SLHDSA_SHA2_192f, "vectors-sha2-192f.json", #[61], #[122, 437], #[183, 184])]
+
+/-- The `.json` files in `acvpFixtureDir`. -/
+def acvpFixtureFiles : IO (Array String) := do
+  let entries ← acvpFixtureDir.readDir
+  pure (entries.map (·.fileName) |>.filter (·.endsWith ".json"))
+
 /-- Run the pinned ACVP records of one fixture at an approved parameter set, returning how many
 records it checked. -/
 def checkAcvp (set : FipsParameterSet) (filename : String)
-    (keyIds signIds verifyIds : Array Nat) : IO Nat := do
-  let source ← IO.FS.readFile s!"HashSigTest/SLHDSA/ByteModelVectors/{filename}"
+    (keyIds signIds verifyIds : Array ℕ) : IO ℕ := do
+  let source ← IO.FS.readFile (acvpFixtureDir / filename)
   let root ← match Lean.Json.parse source with
     | .ok root => pure root
     | .error error => throw (IO.userError s!"ACVP fixture rejected: {error}")
@@ -280,11 +299,11 @@ def checkAcvp (set : FipsParameterSet) (filename : String)
   let keyGen ← field (Array Lean.Json) root "keyGen"
   let sigGen ← field (Array Lean.Json) root "sigGen"
   let sigVer ← field (Array Lean.Json) root "sigVer"
-  ensure "ACVP fixture keyGen cases" ((← keyGen.mapM (field Nat · "tcId")) == keyIds)
-  ensure "ACVP fixture sigGen cases" ((← sigGen.mapM (field Nat · "tcId")) == signIds)
+  ensure "ACVP fixture keyGen cases" ((← keyGen.mapM (field ℕ · "tcId")) == keyIds)
+  ensure "ACVP fixture sigGen cases" ((← sigGen.mapM (field ℕ · "tcId")) == signIds)
   ensure "ACVP fixture sigGen modes"
     ((← sigGen.mapM (field Bool · "deterministic")) == #[true, false])
-  ensure "ACVP fixture sigVer cases" ((← sigVer.mapM (field Nat · "tcId")) == verifyIds)
+  ensure "ACVP fixture sigVer cases" ((← sigVer.mapM (field ℕ · "tcId")) == verifyIds)
   ensure "ACVP fixture sigVer verdicts"
     ((← sigVer.mapM (field Bool · "testPassed")) == #[true, false])
   keyGen.forM (checkKeyGen set)
@@ -336,12 +355,12 @@ example (set : FipsParameterSet) (t : (hashSpec (shakeCore set.validatedParams))
 def main : IO Unit := do
   checkRoles
   checkMultiBlockPrefixes
-  let counts ← [
-    checkAcvp .SLHDSA_SHAKE_128f "vectors.json" #[31] #[137, 448] #[223, 219],
-    checkAcvp .SLHDSA_SHAKE_192f "vectors-192f.json" #[71] #[148, 461] #[232, 225],
-    checkAcvp .SLHDSA_SHAKE_256f "vectors-256f.json" #[111] #[154, 462] #[239, 241],
-    checkAcvp .SLHDSA_SHA2_128f "vectors-sha2-128f.json" #[21] #[115, 433] #[174, 169],
-    checkAcvp .SLHDSA_SHA2_192f "vectors-sha2-192f.json" #[61] #[122, 437] #[183, 184]].mapM id
+  let files ← acvpFixtureFiles
+  ensure "every ACVP fixture file has exactly one entry in acvpFixtures"
+    (files.size == acvpFixtures.length &&
+      files.all fun file => (acvpFixtures.filter (·.2.1 == file)).length == 1)
+  let counts ← acvpFixtures.mapM fun (set, file, keyIds, signIds, verifyIds) =>
+    checkAcvp set file keyIds signIds verifyIds
   IO.println s!"SLH-DSA byte-model tests: PASS \
     (SHAKE256 at the F, H_msg and PRF_msg layouts, PRF, prefix consistency, \
     {counts.sum} ACVP records at SHAKE-128f/192f/256f and SHA2-128f/192f: key generation, \

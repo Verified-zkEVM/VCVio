@@ -5,8 +5,10 @@ Pass the corpus's gen-val/json-files directory as the only argument. The check u
 
 Coverage. The fixture set is every `.json` file in `HashSigTest/SLHDSA/ByteModelVectors`. That
 directory holds only fixtures and `NOTICE.md`. Each fixture must have exactly one row in the
-NOTICE table and exactly one `checkAcvp` call in `HashSigTest/SLHDSA/ByteModel.lean`, with the
-same parameter set and test-case IDs. The NOTICE's fixture and record counts must match.
+NOTICE table and exactly one entry in the `acvpFixtures` table of
+`HashSigTest/SLHDSA/ByteModel.lean`, read with Lean comments removed, with the same parameter set
+and test-case IDs. The NOTICE's fixture and record counts must match. The executable itself
+also fails unless `acvpFixtures` lists each `.json` file of the directory exactly once.
 
 Records. Each source file's SHA-256 digest must equal the pinned digest. Each fixture must cite
 the pinned revision and exactly the pinned digests. Each record must equal the upstream test
@@ -15,6 +17,10 @@ case it names, with prompt and expected-result fields merged:
 `signatureInterface`. An internal-interface test may carry only an empty `context`, which the
 record omits. Groups must match the fixture's parameter set, and signing and verification groups
 must use the internal interface without prehashing.
+
+Each fixture's `classification` is the fixed classification string, and its `selection` states
+the rule below with its parameter set, or, for fixtures whose verification cases are named, the
+case IDs it holds.
 
 Selection. Key generation is the first case of its group. The deterministic and hedged signing
 cases each have a shortest message in their group. Verification is an accepted case followed by
@@ -64,8 +70,54 @@ COUNT_WORDS = {
 NOTICE_ROW = re.compile(
     r"^\| \[([^\]]+)\]\(([^)]+)\) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$", re.M)
 NOTICE_COUNT = re.compile(r"The (\w+) fixtures contain (\d+) SLH-DSA test records")
-DRIVER_CALL = re.compile(
-    r'checkAcvp \.(SLHDSA_\w+) "([^"]+)" #\[([\d, ]*)\] #\[([\d, ]*)\] #\[([\d, ]*)\]')
+DRIVER_ENTRY = re.compile(
+    r'\(\.(SLHDSA_\w+), "([^"]+)", #\[([\d, ]*)\], #\[([\d, ]*)\], #\[([\d, ]*)\]\)')
+CLASSIFICATION = ("exact projection of selected NIST ACVP-Server SLH-DSA sample records; "
+                  "conformance evidence only, not a validation certificate")
+
+
+def rule_selection(parameter_set: str) -> str:
+    """The `selection` string of a fixture chosen by the selection rule."""
+    return (f"{parameter_set}; internal signature interface; first keyGen; shortest "
+            "deterministic and hedged sigGen; first valid and full-length invalid sigVer")
+
+
+def named_selection(parameter_set: str, case_ids: list[int], signature_bytes: int) -> str:
+    """The `selection` string of a fixture whose case IDs are named."""
+    key, deterministic, hedged, accepted, rejected = case_ids
+    return (f"parameter set {parameter_set}; signatureInterface internal; keyGen tcId {key}; "
+            f"sigGen tcId {deterministic} (deterministic) and {hedged} (hedged), the shortest "
+            f"message of each group; sigVer tcId {accepted} (testPassed true) and {rejected} "
+            f"(testPassed false, signature of the full {signature_bytes}-byte length)")
+
+
+def strip_lean_comments(text: str) -> str:
+    """Lean source with `--` line comments and nested `/- ... -/` block comments removed."""
+    out, i, depth, in_string = [], 0, 0, False
+    while i < len(text):
+        pair = text[i:i + 2]
+        if depth:
+            if pair == "/-":
+                depth, i = depth + 1, i + 2
+            elif pair == "-/":
+                depth, i = depth - 1, i + 2
+            else:
+                i += 1
+        elif in_string:
+            out.append(text[i:i + 2] if text[i] == "\\" else text[i])
+            in_string = text[i] != '"'
+            i += 2 if text[i] == "\\" else 1
+        elif pair == "/-":
+            depth, i = 1, i + 2
+        elif pair == "--":
+            while i < len(text) and text[i] != "\n":
+                i += 1
+        else:
+            in_string = text[i] == '"'
+            out.append(text[i])
+            i += 1
+    require(depth == 0 and not in_string, "driver: unterminated comment or string")
+    return "".join(out)
 
 
 class FixtureError(ValueError):
@@ -124,6 +176,7 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
     root = json.loads(path.read_text())
     name = path.name
     require(set(root) == ROOT_KEYS, f"{name}: top-level fields {sorted(root)}")
+    require(root["classification"] == CLASSIFICATION, f"{name}: classification")
     require(root["source"] == {
         "repository": REPOSITORY, "commit": COMMIT, "release": RELEASE, "files": SOURCES,
     }, f"{name}: source block differs from the pinned revision and digests")
@@ -170,6 +223,11 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
                               if not passed and len(test["signature"]) == full_length)
         require([r["tcId"] for r in sig_ver] == [first_accepted, first_rejected],
                 f"{name}: sigVer cases are not the first accepted and full-length rejected")
+    case_ids = [r["tcId"] for r in key_gen + sig_gen + sig_ver]
+    expected_selection = (
+        named_selection(parameter_set, case_ids, full_length // 2)
+        if name in NAMED_VERIFICATION_CASES else rule_selection(parameter_set))
+    require(root["selection"] == expected_selection, f"{name}: selection")
     return {
         "parameterSet": parameter_set,
         "ids": [r["tcId"] for r in key_gen + sig_gen + sig_ver],
@@ -203,21 +261,21 @@ def check(source_dir: Path) -> None:
     require(counts == [(COUNT_WORDS.get(len(fixtures), str(len(fixtures))), str(total))],
             f"NOTICE counts {counts}, expected {len(fixtures)} fixtures and {total} records")
 
-    driver = (repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text()
-    calls = DRIVER_CALL.findall(driver)
+    driver = strip_lean_comments((repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text())
+    calls = DRIVER_ENTRY.findall(driver)
     require(sorted(call[1] for call in calls) == fixtures,
-            f"driver runs {sorted(call[1] for call in calls)}, directory has {fixtures}")
+            f"driver table lists {sorted(call[1] for call in calls)}, directory has {fixtures}")
     for constructor, name, key_ids, sign_ids, verify_ids in calls:
         fixture = checked[name]
         require(constructor.replace("_", "-").replace("SLHDSA", "SLH-DSA")
-                == fixture["parameterSet"], f"driver call {name}: parameter set")
+                == fixture["parameterSet"], f"driver entry {name}: parameter set")
         require(ids(key_ids) + ids(sign_ids) + ids(verify_ids) == fixture["ids"],
-                f"driver call {name}: case IDs")
+                f"driver entry {name}: case IDs")
 
     for name in fixtures:
         print(f"{name}: {checked[name]['parameterSet']}, {checked[name]['records']} records "
               "match the pinned source")
-    print(f"{len(fixtures)} fixtures, {total} records: NOTICE table and driver calls cover each "
+    print(f"{len(fixtures)} fixtures, {total} records: NOTICE table and driver table cover each "
           "fixture PASS")
 
 
