@@ -31,7 +31,7 @@ The right-hand side `internalAlg vp (shakePrimitives vp.params)` runs the determ
 executable `slhdsa_byte_model_tests` (`HashSigTest.SLHDSA.ByteModel`) checks these three against
 NIST ACVP-Server SLH-DSA sample records (commit `975de31e`) at SLH-DSA-SHAKE-128f, SHAKE-192f and
 SHAKE-256f: per set, one key generation, one deterministic (`opt_rand = PK.seed`) and one hedged
-internal-interface signing, and one accepted and one rejected internal-interface verification.
+internal-interface signing, and one accepting and one rejecting internal-interface verification.
 The case IDs and provenance are in `HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md`. The same
 executable runs SHA2-128f and SHA2-192f records through the `approvedPrimitives` SHA-2 bundle,
 which is not the right-hand side of the statements here.

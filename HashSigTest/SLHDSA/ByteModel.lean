@@ -29,12 +29,12 @@ primitive bundles.
   `shakePRFmsg` and `shakeHmsg` on concrete inputs; the same answer at a layout with `PK.seed` and
   `ADRS` swapped, or with `R` and `PK.root` swapped, does not (negative controls). Prefix
   consistency evaluates at the 256s widths `n = 32`, `m = 47`.
-* **Approved SHAKE and SHA-2 implementations against NIST vectors.** The registered executable
-  runs five internal-interface ACVP records per set at SHAKE-128f, SHAKE-192f, SHAKE-256f,
-  SHA2-128f and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2
-  sets run the FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys,
-  exact deterministic and hedged signature bytes, and successful and unsuccessful verification
-  of full-length signatures. A perturbed `SK.seed` is a negative control for key generation. The
+* **Approved SHAKE and SHA-2 implementations against NIST vectors.** The same executable runs
+  five internal-interface ACVP records per set at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f
+  and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2 sets run the
+  FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys, exact
+  deterministic and hedged signature bytes, and one accepting and one rejecting verification of a
+  full-length signature. A perturbed `SK.seed` is a negative control for key generation. The
   record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
   concrete side of the single-oracle conformance theorem.
 * **The oracle does not separate roles.** A tweakable-hash string and a `PRF_msg` string can be the
@@ -287,8 +287,8 @@ def acvpFixtureFiles : IO (Array String) := do
   let entries ← acvpFixtureDir.readDir
   pure (entries.map (·.fileName) |>.filter (·.endsWith ".json"))
 
-/-- Run the pinned ACVP records of one fixture at an approved parameter set, returning how many
-records it checked. -/
+/-- Checks the pinned ACVP records of one fixture at an approved parameter set and returns how
+many records it checked. -/
 def checkAcvp (set : FipsParameterSet) (filename : String)
     (keyIds signIds verifyIds : Array ℕ) : IO ℕ := do
   let source ← IO.FS.readFile (acvpFixtureDir / filename)
@@ -364,7 +364,7 @@ def main : IO Unit := do
   IO.println s!"SLH-DSA byte-model tests: PASS \
     (SHAKE256 at the F, H_msg and PRF_msg layouts, PRF, prefix consistency, \
     {counts.sum} ACVP records at SHAKE-128f/192f/256f and SHA2-128f/192f: key generation, \
-    deterministic and hedged signing, valid and invalid verification)"
+    deterministic and hedged signing, accepting and rejecting verification)"
 
 end SLHDSA.ByteModelTest
 

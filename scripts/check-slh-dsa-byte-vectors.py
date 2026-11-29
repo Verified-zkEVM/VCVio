@@ -19,9 +19,9 @@ case it names, with prompt and expected-result fields merged:
 record omits. Groups must match the fixture's parameter set, and signing and verification groups
 must use the internal interface without prehashing.
 
-Each fixture's `classification` is the fixed classification string, and its `selection` states
-the rule below with its parameter set, or, for fixtures whose verification cases are named, the
-case IDs it holds.
+Each fixture's `classification` must equal `CLASSIFICATION`. Its `selection` must state the rule
+below with its parameter set or, for a fixture whose verification cases are named, the case IDs it
+holds.
 
 Selection. Key generation is the first case of its group. The deterministic and hedged signing
 cases each have a shortest message in their group. Verification is an accepted case followed by
@@ -134,7 +134,7 @@ def strip_lean_comments(text: str) -> str:
 
 
 class FixtureError(ValueError):
-    """A fixture, its NOTICE row or its driver call disagrees with the pinned corpus."""
+    """A fixture, its NOTICE row or its `acvpFixtures` entry disagrees with the pinned corpus."""
 
 
 def require(condition: bool, message: str) -> None:
@@ -289,10 +289,10 @@ def check(source_dir: Path) -> None:
             f"NOTICE counts {counts}, expected {len(fixtures)} fixtures and {total} records")
 
     driver = strip_lean_comments((repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text())
-    calls = DRIVER_ENTRY.findall(fixture_table(driver))
-    require(sorted(call[1] for call in calls) == fixtures,
-            f"driver table lists {sorted(call[1] for call in calls)}, directory has {fixtures}")
-    for constructor, name, key_ids, sign_ids, verify_ids in calls:
+    entries = DRIVER_ENTRY.findall(fixture_table(driver))
+    require(sorted(entry[1] for entry in entries) == fixtures,
+            f"driver table lists {sorted(entry[1] for entry in entries)}, directory has {fixtures}")
+    for constructor, name, key_ids, sign_ids, verify_ids in entries:
         fixture = checked[name]
         require(constructor.replace("_", "-").replace("SLHDSA", "SLH-DSA")
                 == fixture["parameterSet"], f"driver entry {name}: parameter set")
