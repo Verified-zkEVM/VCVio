@@ -114,6 +114,8 @@ public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
 public import VCVioTest.IncomparableEncoding.Retry
+public import VCVioTest.IncomparableEncoding.TargetCollisionReduction
+public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
 public import VCVioTest.IndexedChain
 public import VCVioTest.KernelSemantics
 public import VCVioTest.ListCache
@@ -167,6 +169,7 @@ public import VCVioTest.PRFCacheRepresentation
 public import VCVioTest.PRFNetworkKernel
 public import VCVioTest.PRFNetworkUnlinkability
 public import VCVioTest.PRFReductionBudgets
+public import VCVioTest.PRFResponseCache
 public import VCVioTest.PerfectMerkleTree
 public import VCVioTest.PointerChainPuzzle.AsymptoticHiding
 public import VCVioTest.PointerChainPuzzle.Bad
