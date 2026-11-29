@@ -13,8 +13,13 @@ public import VCVio.OracleComp.QueryTracking.QueryBound
 
 The initial group inputs are the first-source generator and the second-source generator and
 public key. Each hash or signing reply adds one first-source input. A forgery is read as a
-message and the first first-source point, or zero when there is none. Forgetting explanations
-forwards the same requests and returns the same message and signature to `SignatureAlg`.
+message and the first point in the first source group, or zero when there is none. Forgetting
+explanations forwards the same requests and returns the same message and signature to
+`SignatureAlg`.
+
+Unlike `signature-security-lean`, the adversary also receives `g₂`, and an output with no or
+several first-source points is read rather than rejected. Both enlarge the class of adversaries
+and their wins, so the bounds here imply the source's.
 -/
 
 public section

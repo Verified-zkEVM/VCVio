@@ -141,8 +141,8 @@ theorem extendTable_mul_add {M R : Type} [Ring R] [DecidableEq M] (S : Finset M)
     extendTable S 0 (fun i => a i * α + b i) m = extendTable S 0 a m * α + extendTable S 0 b m := by
   simpa using extendTable_map₂ S (fun u v => u * α + v) 0 0 a b m
 
-/-- Extending a table of multiples of one point, with fallback zero, multiplies the extended
-table. -/
+/-- Extending a table of multiples of one point `g`, with fallback zero, gives the extended
+scalar table acting on `g`. -/
 theorem extendTable_smul {M R G : Type} [Semiring R] [AddCommMonoid G] [Module R G]
     [DecidableEq M] (S : Finset M) (ρ : S → R) (g : G) (m : M) :
     extendTable S 0 (fun i => ρ i • g) m = extendTable S 0 ρ m • g := by

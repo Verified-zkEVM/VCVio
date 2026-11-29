@@ -8,6 +8,7 @@ module
 public import VCVio.Schemes.Proximity.Distribution
 public import VCVio.Schemes.Proximity.Extraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.TraceExtraction
+import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTraceExtraction
 
 /-! # Proximity's finite signing functional
 
@@ -164,20 +165,176 @@ theorem vectorMap_functional {F Slot G₁ G₂ : Type} [CommSemiring F] [Decidab
   | inl i => rfl
   | inr m => exact vectorMap_weights S m (h (.inr m) hq)
 
-/-- A noncolliding target vector forces a nonzero gap in the finite base cover. -/
-theorem gap_ne_zero {F Slot G₁ G₂ : Type} [CommRing F] [DecidableEq Slot]
+/-- Each covered coordinate of the signing functional is the signing weight of that base. -/
+theorem functional_apply {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq Slot]
     {dimension : ℕ} (S : Finset (Index Slot dimension)) (z : Trace F Slot G₁ G₂ dimension)
+    (i : S) : functional S z i = signingWeight (coefficients z.1) z.2 i.val := by
+  change (LinearMap.proj i : (S → F) →ₗ[F] F) (functional S z) = _
+  rw [functional, ← evaluate_map, signingWeight]
+  congr 1
+  simp only [List.map_append, List.map_cons, List.map_nil, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro q _
+  cases q <;> simp [weights_apply]
+
+private theorem evaluate_eq_zero_of_forall {F : Type} [Semiring F] (coeff : List F)
+    (inputs : List F) (h : ∀ x ∈ inputs, x = 0) : evaluate coeff inputs = 0 := by
+  simp only [evaluate, List.mapIdx_eq_ofFn, List.sum_ofFn]
+  apply Finset.sum_eq_zero
+  intro i _
+  rw [h _ (List.get_mem inputs i), smul_zero]
+
+/-- A base whose slot is neither the message's slot nor covered has weight zero in it. -/
+private theorem coordinateWeight_eq_zero_of_not_mem {F Slot : Type} [Semiring F]
+    [DecidableEq Slot] {dimension : ℕ} (S : Finset (Index Slot dimension))
+    (m : Proximity.Message F Slot dimension) (hm : ∀ p ∈ terms m, p.1 ∈ S)
+    (i : Index Slot dimension) (hi : i ∉ S) : coordinateWeight i m = 0 := by
+  unfold coordinateWeight
+  split_ifs with hs
+  · exfalso
+    apply hi
+    rcases i with ⟨_ | k, s⟩
+    · have hs' : s = m.2 := hs
+      subst hs'
+      exact hm ((none, m.2), 1) (by simp [terms])
+    · have hs' : s = m.2 := hs
+      subst hs'
+      exact hm ((some k, m.2), m.1 k) (by simp [terms])
+  · rfl
+
+/-- A fresh forgery outside the affine-collision event has a nonzero gap at some covered base. -/
+theorem gap_ne_zero_of_not_freshAffineCollision {F Slot G₁ G₂ : Type} [CommRing F]
+    [DecidableEq Slot] {dimension : ℕ} (S : Finset (Index Slot dimension))
+    (z : Trace F Slot G₁ G₂ dimension)
     (htarget : ∀ p ∈ terms z.1.value.data, p.1 ∈ S)
     (htrace : ∀ q ∈ z.2, Sum.elim (fun i => i ∈ S) (fun m => ∀ p ∈ terms m, p.1 ∈ S) q)
-    (hnc : z.1.value.data.1 ≠ signingVector (coefficients z.1) z.2) :
+    (hnc : ¬ ∀ i, coordinateWeight i z.1.value.data = signingWeight (coefficients z.1) z.2 i) :
     ∃ i : S, gap S z i ≠ 0 := by
-  by_contra h
-  push Not at h
-  have hw : weights S z.1.value.data = functional S z := by
+  push Not at hnc
+  obtain ⟨i, hi⟩ := hnc
+  have hmem : i ∈ S := by
+    by_contra hS
+    apply hi
+    rw [coordinateWeight_eq_zero_of_not_mem S _ htarget i hS, signingWeight]
+    symm
+    apply evaluate_eq_zero_of_forall
+    intro x hx
+    simp only [List.singleton_append, List.mem_cons, List.mem_map] at hx
+    rcases hx with rfl | ⟨q, hq, rfl⟩
+    · rfl
+    · cases q with
+      | inl _ => rfl
+      | inr m => exact coordinateWeight_eq_zero_of_not_mem S m (htrace (.inr m) hq) i hS
+  refine ⟨⟨i, hmem⟩, ?_⟩
+  simp only [gap, Pi.sub_apply, weights_apply, functional_apply]
+  exact sub_ne_zero.mpr hi
+
+/-- An affine collision is a collision of vectors: summing a coordinate's base weights over the
+slots recovers that coordinate. -/
+theorem FreshAffineCollision.freshCollision {F Slot G₁ G₂ : Type} [CommSemiring F]
+    [DecidableEq Slot] {dimension : ℕ}
+    {out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)}
+    {tr : Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension)}
+    (h : FreshAffineCollision out tr) : FreshCollision out tr := by
+  classical
+  refine ⟨h.1, ?_⟩
+  let S : Finset (Index Slot dimension) := ((terms out.value.data).map Prod.fst ++
+    tr.flatMap (Sum.elim (fun i => [i]) (fun m => (terms m).map Prod.fst))).toFinset
+  have htarget : ∀ p ∈ terms out.value.data, p.1 ∈ S := fun p hp => by
+    simp only [S, List.mem_toFinset, List.mem_append, List.mem_map]
+    exact Or.inl ⟨p, hp, rfl⟩
+  have htrace : ∀ q ∈ tr, Sum.elim (fun i => i ∈ S) (fun m => ∀ p ∈ terms m, p.1 ∈ S) q := by
+    intro q hq
+    cases q with
+    | inl i =>
+      simp only [Sum.elim_inl, S, List.mem_toFinset, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨.inl i, hq, by simp⟩
+    | inr m =>
+      intro p hp
+      simp only [S, List.mem_toFinset, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨.inr m, hq, List.mem_map_of_mem (f := Prod.fst) hp⟩
+  have hw : weights S out.value.data = functional S (out, tr) := by
     funext i
-    exact sub_eq_zero.mp (h i)
-  apply hnc
-  rw [← vectorMap_weights S _ htarget, hw, vectorMap_functional S z htrace]
+    rw [weights_apply, functional_apply]
+    exact h.2 i.val
+  change out.value.data.1 = signingVector (coefficients (out, tr).1) (out, tr).2
+  rw [← vectorMap_weights S _ htarget, hw, vectorMap_functional S (out, tr) htrace]
+
+/-- With at most one signed message on slot `s`, evaluation at any base of slot `s` sees at most
+that message, scaled by one coefficient. -/
+private theorem evaluate_slot {F Slot : Type} [Semiring F] [DecidableEq Slot] {dimension : ℕ}
+    (s : Slot) : ∀ (ms : List (Proximity.Message F Slot dimension)) (cs : List F),
+      (ms.filter fun m => m.2 = s).length ≤ 1 →
+      (∀ i : Index Slot dimension, i.2 = s → evaluate cs (ms.map (coordinateWeight i)) = 0) ∨
+      ∃ c, ∃ m₀ ∈ ms, m₀.2 = s ∧ ∀ i : Index Slot dimension, i.2 = s →
+        evaluate cs (ms.map (coordinateWeight i)) = c * coordinateWeight i m₀
+  | [], _, _ => Or.inl fun i _ => by simp [evaluate]
+  | m :: ms, cs, h => by
+    have hoff : ∀ m' : Proximity.Message F Slot dimension, m'.2 ≠ s →
+        ∀ i : Index Slot dimension, i.2 = s → coordinateWeight i m' = 0 := by
+      intro m' hm' i hi
+      simp [coordinateWeight, hi, Ne.symm hm']
+    by_cases hm : m.2 = s
+    · have hrest : ∀ m' ∈ ms, m'.2 ≠ s := by
+        have h' : (ms.filter fun m => m.2 = s).length = 0 := by
+          simp only [List.filter_cons, hm, decide_true, ite_true, List.length_cons] at h
+          omega
+        intro m' hm' hs'
+        have : m' ∈ ms.filter fun m => m.2 = s := List.mem_filter.mpr ⟨hm', by simpa using hs'⟩
+        simp [List.length_eq_zero_iff.mp h'] at this
+      refine Or.inr ⟨cs.headD 0, m, List.mem_cons_self .., hm, fun i hi => ?_⟩
+      rw [List.map_cons, evaluate_cons,
+        evaluate_eq_zero_of_forall cs.tail _ (fun x hx => by
+          obtain ⟨m', hm', rfl⟩ := List.mem_map.mp hx
+          exact hoff m' (hrest m' hm') i hi),
+        add_zero, smul_eq_mul]
+    · have h' : (ms.filter fun m => m.2 = s).length ≤ 1 := by
+        simpa [List.filter_cons, hm] using h
+      rcases evaluate_slot s ms cs.tail h' with h0 | ⟨c, m₀, hm₀, hs, hc⟩
+      · refine Or.inl fun i hi => ?_
+        rw [List.map_cons, evaluate_cons, h0 i hi, hoff m hm i hi, smul_zero, add_zero]
+      · refine Or.inr ⟨c, m₀, List.mem_cons_of_mem _ hm₀, hs, fun i hi => ?_⟩
+        rw [List.map_cons, evaluate_cons, hc i hi, hoff m hm i hi, smul_zero, zero_add]
+
+/-- When the forged slot was signed at most once, a fresh forgery is never an affine collision:
+with no signature on the slot its constant base has represented weight zero, and with one
+signature the coefficients would reproduce the signed message itself. -/
+theorem not_freshAffineCollision_of_admissible {F Slot G₁ G₂ : Type} [CommSemiring F]
+    [Nontrivial F] [DecidableEq Slot] {dimension : ℕ}
+    (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂))
+    (tr : Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension))
+    (hadm : admissible out.value.data (weightedSignedMessages tr)) :
+    ¬ FreshAffineCollision out tr := by
+  rintro ⟨hfresh, hw⟩
+  have hsw : ∀ i, signingWeight (coefficients out) tr i =
+      evaluate (signingCoefficients (coefficients out).tail tr)
+        ((weightedSignedMessages tr).map (coordinateWeight i)) := by
+    intro i
+    rw [signingWeight, List.singleton_append, evaluate_cons, smul_zero, zero_add,
+      evaluate_signingCoefficients]
+  rcases evaluate_slot out.value.data.2 (weightedSignedMessages tr)
+      (signingCoefficients (coefficients out).tail tr) hadm with h0 | ⟨c, m₀, hm₀, hs, hc⟩
+  · have e0 : coordinateWeight (none, out.value.data.2) out.value.data = (1 : F) := by
+      simp [coordinateWeight]
+    have h1 := hw (none, out.value.data.2)
+    rw [hsw, h0 _ rfl, e0] at h1
+    exact one_ne_zero h1
+  · have e0 : coordinateWeight (none, out.value.data.2) out.value.data = (1 : F) := by
+      simp [coordinateWeight]
+    have e1 : coordinateWeight (none, out.value.data.2) m₀ = (1 : F) := by
+      simp [coordinateWeight, hs]
+    have h1 := hw (none, out.value.data.2)
+    rw [hsw, hc _ rfl, e0, e1, mul_one] at h1
+    have hv : out.value.data.1 = m₀.1 := funext fun k => by
+      have e2 : coordinateWeight (some k, out.value.data.2) out.value.data =
+          out.value.data.1 k := by simp [coordinateWeight]
+      have e3 : coordinateWeight (some k, out.value.data.2) m₀ = m₀.1 k := by
+        simp [coordinateWeight, hs]
+      have hk := hw (some k, out.value.data.2)
+      rw [hsw, hc _ rfl, e2, e3, ← h1, one_mul] at hk
+      exact hk
+    exact hfresh (by rwa [show out.value.data = m₀ from Prod.ext hv hs.symm])
 
 /-- The affine signing representation consists of the two interpretations of the functional. -/
 theorem functional_bad {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq Slot]

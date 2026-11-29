@@ -24,7 +24,8 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace Proximity.AGM
 
-/-- The coefficient vector explaining the first signature point, with zero for a missing output. -/
+/-- The coefficient vector explaining the first signature point; empty, so evaluating to zero,
+when the output has no signature point. -/
 @[expose] def coefficients {F Slot G₁ G₂ : Type} {dimension : ℕ}
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) : List F :=
   if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []

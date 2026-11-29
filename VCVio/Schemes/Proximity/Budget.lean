@@ -8,13 +8,13 @@ module
 public import VCVio.Schemes.Proximity.Distribution
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
-/-! # Query budgets for Proximity's fresh-collision term
+/-! # Query budgets for Proximity's collision term
 
-The fresh-collision probability is restricted to runs with at most `qh` direct hash replies and
-`qs` signing replies. Under the adversary's pathwise query bounds that restriction changes
-nothing: the term is exactly the source collision probability (`freshCollisionProbability_eq`).
-It is a linear-relation event, not a collision of random-oracle answers, so a birthday estimate
-cannot replace it.
+`affineCollisionProbability` restricts the affine-collision probability to runs with at most `qh`
+direct hash replies and `qs` signing replies. Under the adversary's pathwise query bounds that
+restriction changes nothing: the term is exactly the probability of `affineCollisionExperiment`
+(`affineCollisionProbability_eq`). It is a linear-relation event, not a collision of random-oracle
+answers, so a birthday estimate cannot replace it.
 -/
 
 public section
@@ -63,9 +63,11 @@ end Proximity.Weighted
 
 namespace Proximity
 
-/-- The actual fresh linear-collision probability, with explicit direct-hash and signing
-reply budgets. Internal base lookups of signing are excluded from these public counts. -/
-noncomputable def freshCollisionProbability {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
+/-- The probability of a fresh affine collision on a run with at most `qh` direct hash replies
+and `qs` signing replies. Internal base lookups of signing are excluded from these public counts.
+Under the adversary's `QueryBound qh qs` every run is within the budgets, so this is the
+probability of `affineCollisionExperiment` (`affineCollisionProbability_eq`). -/
+@[expose] noncomputable def affineCollisionProbability {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     [Field F] [SampleableType F] [DecidableEq Slot]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
@@ -75,20 +77,22 @@ noncomputable def freshCollisionProbability {F Slot G₁ G₂ Gₜ : Type} {dime
      let z ← ((simulateQ (Index Slot dimension →ₒ G₁).romImpl
        ((simulateQ (Weighted.oracle terms id (fun r : G₁ => κ • r))
          (A.rawMain (κ • g₂))).run [])).run' ∅)}[
-    AGM.FreshCollision z.1 z.2 ∧ z.2.countP Sum.isLeft ≤ qh ∧ z.2.countP Sum.isRight ≤ qs]
+    AGM.FreshAffineCollision z.1 z.2 ∧ z.2.countP Sum.isLeft ≤ qh ∧ z.2.countP Sum.isRight ≤ qs]
 
-/-- Certified public query budgets make the budgeted collision term equal the original event. -/
-theorem freshCollisionProbability_eq {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
+/-- Under the adversary's query budgets, the budgeted collision term is the probability of the
+affine-collision experiment. -/
+theorem affineCollisionProbability_eq {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     [Field F] [SampleableType F] [DecidableEq Slot]
     [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (qh qs : ℕ)
     (hqueries : A.QueryBound qh qs) (hg₁ : Function.Bijective (· • g₁ : F → G₁)) :
-    freshCollisionProbability A qh qs = Pr{let b ← freshCollisionExperiment A}[b = true] := by
+    affineCollisionProbability A qh qs = Pr{let b ← affineCollisionExperiment A}[b = true] := by
   classical
   obtain ⟨S, hS⟩ := AGM.exists_base_cover A
-  rw [AGM.freshCollisionExperiment_eq_table A hg₁ S hS, freshCollisionProbability]
+  rw [affineCollisionExperiment, AGM.eventExperiment_eq_table _ A hg₁ S hS,
+    affineCollisionProbability]
   let : MeasurableSpace F := ⊤
   rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
   apply MeasureTheory.lintegral_congr

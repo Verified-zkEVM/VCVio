@@ -864,6 +864,7 @@ public import VCVio.Schemes.OOPS.AGM.Security
 public import VCVio.Schemes.OOPS.AGM.Table
 public import VCVio.Schemes.OOPS.Admissibility
 public import VCVio.Schemes.OOPS.Basic
+public import VCVio.Schemes.OOPS.Unforgeability
 public import VCVio.Schemes.OOPS.Weights
 public import VCVio.Schemes.PRFEncryption
 public import VCVio.Schemes.Pedersen
@@ -902,6 +903,7 @@ public import VCVio.Schemes.Proximity.Game
 public import VCVio.Schemes.Proximity.Reductions
 public import VCVio.Schemes.Proximity.Security
 public import VCVio.Schemes.Proximity.Tables
+public import VCVio.Schemes.Proximity.Unforgeability
 public import VCVio.Schemes.Proximity.Weighted
 public import VCVio.Schemes.Schnorr.AGM.Adversary
 public import VCVio.Schemes.Schnorr.AGM.Bridge
