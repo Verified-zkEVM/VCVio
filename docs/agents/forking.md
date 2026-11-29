@@ -56,8 +56,17 @@ At width one, `blockChildren` is the step of the threshold round of Attema–Cra
 first draw: the threshold round draws the centre from its pool by index and then runs the block step
 on the rest of the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The block finder instead
 draws its centre uniformly from the whole challenge space and takes its pools from `neighbourPool`,
-so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder. The sampler for the whole challenge is an
-argument: `SampleableType.piOfFintype` supplies it for a dependent product.
+so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder.
+
+The block finder, `coordFinder` and `blockChildStep` are computable. `blockChildren` runs the
+coordinates with `FinEnum.mPi`, in the order of the `[FinEnum ι]` instance, and `OracleComp.altPool`
+lists each alphabet in the order of its `[FinEnum (S j)]` instance, so the finders take these
+instances beside `[Fintype ι]` and `[∀ j, Fintype (S j)]`, which the sums and cardinalities of the
+statements use. The table loops `blockForkOpAt` and `coordForkOpAt` sequence with the same
+instances, which is what the program equalities `runFinder_blockFinder` and `blockForkOpAt_const`
+need; they stay noncomputable through `drawUntil`. The sampler for the whole challenge is an
+argument: `FinEnum.SampleableType` supplies a computable one for a dependent product through
+`Pi.finEnum`, and `SampleableType.piOfFintype` a noncomputable one from `Fintype` alone.
 
 ### Probabilistic children
 
@@ -72,7 +81,7 @@ the step run on a table of independent results of all children
 (`Rewinding.blockChildren_eager_table`, in
 [`Rewinding/BlockEager.lean`](../../VCVio/CryptoFoundations/Rewinding/BlockEager.lean)), so the
 counting bound holds for every table and the success clause is its expectation. The eager form
-needs the marginals of `Fintype.mPi` along disjoint lists of indices (`Fintype.mPi_map_lists`, in
+needs the marginals of `FinEnum.mPi` along disjoint lists of indices (`FinEnum.mPi_map_lists`, in
 [`OracleComp/EvalDist/PiSampling.lean`](../../VCVio/OracleComp/EvalDist/PiSampling.lean)).
 `OracleComp.expectedCalls_blockChildStep_le` is the cost clause: the step costs at most
 `1 + ∑ j, (k j - 1)` times the children's average expected cost. On a table, the step costs the
@@ -280,7 +289,7 @@ order. That is not what Figure 11 does. `coordForkOp` is:
 noncomputable def coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     ProbComp (Option (Finset (ι → S)) × ℕ) :=
   if ρ c₀ then do
-    let d ← Fintype.mPi (coordDraws k ρ c₀)
+    let d ← FinEnum.mPi (coordDraws k ρ c₀)
     let cost : ℕ := 1 + ∑ j, (d j).length
     if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
       return (some (coordFamily c₀ (collected ρ c₀ d)), cost)
