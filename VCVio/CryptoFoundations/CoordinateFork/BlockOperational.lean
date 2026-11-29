@@ -186,7 +186,7 @@ theorem sum_expectedDraws_le {ι : Type} [DecidableEq ι] [Fintype ι] {S : ι �
         ring
 
 variable {ι : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] {S : ι → Type}
-  [∀ j, DecidableEq (S j)] [∀ j, Fintype (S j)] [∀ j, FinEnum (S j)]
+  [∀ j, DecidableEq (S j)] [∀ j, FinEnum (S j)]
 variable {k : ι → ℕ} {ρ : ((i : ι) → S i) → Bool} {c₀ : (i : ι) → S i}
   {d : ι → List ((i : ι) → S i)}
 
@@ -223,14 +223,15 @@ examined. -/
 
 /-! ## What a run collects -/
 
-omit [Fintype ι] [∀ j, Fintype (S j)] in
+omit [Fintype ι] in
 theorem mem_support_blockDraws (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
     d j ∈ support (blockDraws k ρ c₀ j) :=
   FinEnum.mem_support_mPi _ d hd j
 
 /-- The loop collects as many accepted neighbours as it was asked for, or as many as the
 coordinate had. -/
-theorem card_blockCollected (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
+theorem card_blockCollected [∀ j, Fintype (S j)]
+    (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
     (blockCollected ρ d j).card = min (k j - 1) ((hitSet ρ c₀ j).card) := by
   classical
   have hj := mem_support_blockDraws hd j
@@ -242,14 +243,13 @@ theorem card_blockCollected (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c�
 
 omit [Fintype ι] in
 /-- The number of accepted neighbours a run drew at coordinate `j`. -/
-theorem length_filter_of_mem_support_blockDraws
+theorem length_filter_of_mem_support_blockDraws [∀ j, Fintype (S j)]
     (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
     ((d j).filter ρ).length = min (k j - 1) ((hitSet ρ c₀ j).card) := by
   rw [← List.countP_eq_length_filter, ← countP_neighbourPool]
   exact countP_of_mem_support_drawUntil ρ (neighbourPool c₀ j).length (k j - 1) _ rfl _
     (mem_support_blockDraws hd j)
 
-omit [∀ j, Fintype (S j)] in
 theorem mem_neighbourPool_of_mem_blockCollected (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀)))
     {j : ι} {y : (i : ι) → S i} (hy : y ∈ blockCollected ρ d j) : y ∈ neighbourPool c₀ j := by
   classical
@@ -257,7 +257,7 @@ theorem mem_neighbourPool_of_mem_blockCollected (hd : d ∈ support (FinEnum.mPi
   exact mem_of_mem_support_drawUntil _ (neighbourPool c₀ j).length (k j - 1) _ rfl _
     (mem_support_blockDraws hd j) y hy.1
 
-omit [DecidableEq ι] [∀ j, Fintype (S j)] [FinEnum ι] [∀ j, FinEnum (S j)] in
+omit [DecidableEq ι] [FinEnum ι] [∀ j, FinEnum (S j)] in
 theorem accept_of_mem_blockCollected {j : ι} {y : (i : ι) → S i}
     (hy : y ∈ blockCollected ρ d j) : ρ y = true := by
   classical
@@ -268,20 +268,20 @@ theorem accept_of_mem_blockCollected {j : ι} {y : (i : ι) → S i}
 
 /-- The challenges on which the loop succeeds: accepted, with every column holding at least `k j`
 accepted challenges. -/
-@[expose] def blockGoodSet (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool) :
+@[expose] def blockGoodSet [∀ j, Fintype (S j)] (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool) :
     Finset ((i : ι) → S i) :=
   Finset.univ.filter fun c =>
     ρ c = true ∧ ∀ j, k j ≤ columnCount (fun c => ρ c = true) j c
 
 omit [∀ j, DecidableEq (S j)] [FinEnum ι] [∀ j, FinEnum (S j)] in
-theorem mem_blockGoodSet {c : (i : ι) → S i} :
+theorem mem_blockGoodSet [∀ j, Fintype (S j)] {c : (i : ι) → S i} :
     c ∈ blockGoodSet k ρ ↔ ρ c = true ∧ ∀ j, k j ≤ columnCount (fun c => ρ c = true) j c := by
   simp [blockGoodSet]
 
 /-- On an accepted centre the loop succeeds exactly when the centre is good. The order the
 coordinates were resampled in cannot matter, because the loop stops only on success or on
 exhaustion. -/
-theorem forall_length_filter_blockDraws_iff (hacc : ρ c₀ = true)
+theorem forall_length_filter_blockDraws_iff [∀ j, Fintype (S j)] (hacc : ρ c₀ = true)
     (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) :
     (∀ j, ((d j).filter ρ).length = k j - 1) ↔ c₀ ∈ blockGoodSet k ρ := by
   rw [mem_blockGoodSet]
@@ -295,7 +295,6 @@ theorem forall_length_filter_blockDraws_iff (hacc : ρ c₀ = true)
     have h2 := card_hitSet_succ hacc j
     omega
 
-omit [∀ j, Fintype (S j)] in
 /-- **The output guarantee.** A successful run returns a block star of challenges the table
 accepts. -/
 theorem blockForkOpAt_success {X : Finset ((i : ι) → S i)} {cost : ℕ}
@@ -326,7 +325,6 @@ theorem blockForkOpAt_success {X : Finset ((i : ι) → S i)} {cost : ℕ}
   · rw [ite_eq_right hacc] at h
     simp at h
 
-omit [∀ j, Fintype (S j)] in
 theorem blockForkOp_success [SampleableType ((i : ι) → S i)] {X : Finset ((i : ι) → S i)}
     {cost : ℕ} (h : (some X, cost) ∈ support (blockForkOp k ρ)) :
     IsBlockSpecialSound k X ∧ ∀ c ∈ X, ρ c = true := by
@@ -338,7 +336,7 @@ theorem blockForkOp_success [SampleableType ((i : ι) → S i)] {X : Finset ((i 
 
 /-- On a fixed challenge the loop succeeds with certainty or not at all, according to whether that
 challenge is good. Which neighbours the resampling happened to draw does not matter. -/
-theorem prEvent_isSome_blockForkOpAt (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool)
+theorem prEvent_isSome_blockForkOpAt [∀ j, Fintype (S j)] (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool)
     (c₀ : (i : ι) → S i) :
     Pr{let r ← blockForkOpAt k ρ c₀}[r.1.isSome] = if c₀ ∈ blockGoodSet k ρ then 1 else 0 := by
   classical
@@ -366,7 +364,7 @@ theorem prEvent_isSome_blockForkOpAt (k : ι → ℕ) (ρ : ((i : ι) → S i) �
     simp
 
 /-- **The success probability.** The loop succeeds exactly as often as the challenge is good. -/
-theorem prEvent_isSome_blockForkOp [SampleableType ((i : ι) → S i)] (k : ι → ℕ)
+theorem prEvent_isSome_blockForkOp [∀ j, Fintype (S j)] [SampleableType ((i : ι) → S i)] (k : ι → ℕ)
     (ρ : ((i : ι) → S i) → Bool) :
     Pr{let r ← blockForkOp k ρ}[r.1.isSome]
       = ((blockGoodSet k ρ).card : ℝ≥0∞) / Fintype.card ((i : ι) → S i) := by
@@ -382,7 +380,7 @@ theorem prEvent_isSome_blockForkOp [SampleableType ((i : ι) → S i)] (k : ι �
 
 /-- The loop's expected cost at a fixed challenge: one lookup for the challenge itself, and then
 one negative hypergeometric experiment per coordinate. -/
-theorem lintegral_cost_blockForkOpAt (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool)
+theorem lintegral_cost_blockForkOpAt [∀ j, Fintype (S j)] (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool)
     (c₀ : (i : ι) → S i) :
     ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> blockForkOpAt k ρ c₀]
       = if ρ c₀ = true then
@@ -426,7 +424,6 @@ theorem lintegral_cost_blockForkOpAt (k : ι → ℕ) (ρ : ((i : ι) → S i) �
     push_cast
     ring
 
-omit [∀ j, Fintype (S j)] in
 /-- **The expected-query clause.** The loop looks at one table entry for the sampled challenge and,
 on average, at most `k j - 1` further entries at coordinate `j`. -/
 theorem lintegral_cost_blockForkOp_le [SampleableType ((i : ι) → S i)]

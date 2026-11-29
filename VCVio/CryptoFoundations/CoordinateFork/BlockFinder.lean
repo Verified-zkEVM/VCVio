@@ -19,7 +19,7 @@ the block step `Rewinding.blockChildren` with the acceptance oracle as the child
 is charged, including the rejected ones. It returns the block star the neighbours form with the
 challenge if every coordinate supplied them. It runs the coordinates in the order of the
 `FinEnum ι` instance and lists each alphabet in the order of its `FinEnum` instance, so it is
-computable.
+computable given a computable sampler of the challenges.
 
 `isFinder_blockFinder` states that this meets the finder contract of the rewinding framework, with
 error `κ = ∑ j, (k j - 1) / |S j|` and at most `1 + ∑ j, (k j - 1)` acceptance-oracle calls in
@@ -41,7 +41,7 @@ open scoped ENNReal
 namespace OracleComp
 
 variable {ι : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] {S : ι → Type}
-  [∀ j, DecidableEq (S j)] [∀ j, Fintype (S j)] [∀ j, FinEnum (S j)]
+  [∀ j, DecidableEq (S j)] [∀ j, FinEnum (S j)]
 
 /-- **The block extractor as a black-box finder.** Draw a challenge `c₀` and run the block step
 (`Rewinding.blockChildren`) with the acceptance oracle as the child: ask about `c₀` and, on
@@ -54,7 +54,6 @@ block star they form with `c₀` if every coordinate supplied them. -/
     (neighbourPool c₀)
   pure (z.map fun p => neighbourFamily c₀ fun j => (p.2 j).toFinset)
 
-omit [∀ j, Fintype (S j)] in
 /-- Against a fixed acceptance function, the finder's output and its count of acceptance-oracle
 calls have exactly the law of `blockForkOp`: the table loop's lookups are the finder's oracle
 calls. -/
@@ -99,7 +98,7 @@ calls in expectation. Every returned set is a block star of accepted challenges.
 The success field is the affine form `ε ≤ κ + (1 - κ) p`
 (`CoordinateWise.div_card_filter_le_affine_pi`), so `Rewinding.ResetPolicy.finder_bounds`
 carries the success and cost guarantees to frozen reruns of a prover. -/
-theorem isFinder_blockFinder [SampleableType ((i : ι) → S i)] (k : ι → ℕ) :
+theorem isFinder_blockFinder [∀ j, Fintype (S j)] [SampleableType ((i : ι) → S i)] (k : ι → ℕ) :
     Rewinding.IsFinder (fun ρ X => IsBlockSpecialSound k X ∧ ∀ c ∈ X, ρ c = true)
       (blockFinder (S := S) k) (blockError (S := S) k)
       (1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)) where

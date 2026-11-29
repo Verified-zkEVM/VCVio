@@ -52,12 +52,13 @@ open scoped ENNReal NNReal
 namespace OracleComp
 
 variable {ι : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] {S : ι → Type}
-  [∀ j, DecidableEq (S j)] [∀ j, Fintype (S j)] [∀ j, FinEnum (S j)] {W : Type}
+  [∀ j, DecidableEq (S j)] [∀ j, FinEnum (S j)] {W : Type}
 
 /-- **Success on a table.** With a deterministic table of results as the child, the block step at
 `c₀` succeeds with certainty or not at all, according to whether `c₀` is good for the table's
 successful entries. -/
-theorem prEvent_isSome_blockChildren_table (T : ((i : ι) → S i) → Option W × ℕ) (k : ι → ℕ)
+theorem prEvent_isSome_blockChildren_table [∀ j, Fintype (S j)]
+    (T : ((i : ι) → S i) → Option W × ℕ) (k : ι → ℕ)
     (c₀ : (i : ι) → S i) (count : ℕ) :
     Pr{let z ← (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (tableChild ∘ T) k
         c₀ (neighbourPool c₀)).run count}[z.1.isSome] =
@@ -107,7 +108,7 @@ with the total cost of the children run. -/
   (blockChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) k c₀
     (neighbourPool c₀)).run 0
 
-omit [Fintype ι] [∀ j, Fintype (S j)] in
+omit [Fintype ι] in
 /-- The block step with probabilistic children has the law of drawing a table of all children
 first and then running the step at a uniform centre with the table as the child. -/
 theorem blockChildStep_eager [SampleableType ((i : ι) → S i)]
@@ -125,7 +126,8 @@ theorem blockChildStep_eager [SampleableType ((i : ι) → S i)]
 
 /-- With a table of results as the child, the block step at a uniform centre succeeds with the
 probability that a uniform challenge is good for the table's successful entries. -/
-theorem prEvent_isSome_blockChildren_table_uniform [SampleableType ((i : ι) → S i)]
+theorem prEvent_isSome_blockChildren_table_uniform [∀ j, Fintype (S j)]
+    [SampleableType ((i : ι) → S i)]
     (T : ((i : ι) → S i) → Option W × ℕ) (k : ι → ℕ) :
     Pr{let z ← (do
         let c₀ ← $ᵗ ((i : ι) → S i)
@@ -144,7 +146,7 @@ theorem prEvent_isSome_blockChildren_table_uniform [SampleableType ((i : ι) →
 /-- **The success clause.** If a uniformly drawn child succeeds with probability `ε`, the block step
 with these children succeeds with a probability `p` such that `ε ≤ κ + (1 - κ) p`, where
 `κ = ∑ j, (k j - 1) / |S j|`. -/
-theorem prEvent_child_le_blockChildStep [SampleableType ((i : ι) → S i)]
+theorem prEvent_child_le_blockChildStep [∀ j, Fintype (S j)] [SampleableType ((i : ι) → S i)]
     (child : ((i : ι) → S i) → ProbComp (Option W × ℕ)) (k : ι → ℕ) :
     Pr{let z ← (do let c ← $ᵗ ((i : ι) → S i); child c)}[z.1.isSome] ≤
       blockError (S := S) k + (1 - blockError (S := S) k) *
@@ -176,7 +178,8 @@ theorem prEvent_child_le_blockChildStep [SampleableType ((i : ι) → S i)]
 
 omit [Fintype ι] [FinEnum ι] in
 /-- The weight of a neighbour pool is the weight of the other values of the coordinate. -/
-theorem listWeight_neighbourPool (f : ((i : ι) → S i) → ℝ≥0) (c : (i : ι) → S i) (j : ι) :
+theorem listWeight_neighbourPool [∀ j, Fintype (S j)]
+    (f : ((i : ι) → S i) → ℝ≥0) (c : (i : ι) → S i) (j : ι) :
     listWeight f (neighbourPool c j) =
       ∑ y ∈ Finset.univ.erase (c j), f (Function.update c j y) := by
   rw [listWeight, neighbourPool, List.map_map,
@@ -188,7 +191,7 @@ omit [FinEnum ι] in
 with acceptance `ρ` and entry weights `w`, the expected weight that the draws at coordinate `j` of
 the block step inspect, summed over the accepted centres, is at most `k j - 1` times the total
 weight. -/
-theorem sum_drawWeight_neighbourPool_le (ρ : ((i : ι) → S i) → Bool)
+theorem sum_drawWeight_neighbourPool_le [∀ j, Fintype (S j)] (ρ : ((i : ι) → S i) → Bool)
     (w : ((i : ι) → S i) → ℝ≥0) (k : ι → ℕ) (j : ι) :
     ∑ c, (if ρ c then drawWeight ρ w (k j - 1) (neighbourPool c j) else 0) ≤
       ((k j - 1 : ℕ) : ℝ≥0) * ∑ c, w c := by
@@ -225,7 +228,7 @@ theorem sum_drawWeight_neighbourPool_le (ρ : ((i : ι) → S i) → Bool)
 /-- **The cost clause.** If the children cost `expectedCalls (child c)` in expectation, the block
 step with these children costs at most `1 + ∑ j, (k j - 1)` times their average cost: the centre's
 child, and at every coordinate `j` at most `k j - 1` children in expectation. -/
-theorem expectedCalls_blockChildStep_le [SampleableType ((i : ι) → S i)]
+theorem expectedCalls_blockChildStep_le [∀ j, Fintype (S j)] [SampleableType ((i : ι) → S i)]
     (child : ((i : ι) → S i) → ProbComp (Option W × ℕ)) (k : ι → ℕ) :
     expectedCalls (blockChildStep child k) ≤
       (1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)) *

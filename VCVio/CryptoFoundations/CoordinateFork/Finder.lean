@@ -28,7 +28,7 @@ open scoped ENNReal
 
 namespace OracleComp
 
-variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S] [Fintype S]
+variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S]
   [FinEnum S]
 
 /-- **Figure 11 of Fenzi–Moghaddas–Nguyen as a black-box finder.** Draw a challenge `c₀` and ask
@@ -39,7 +39,6 @@ every coordinate supplied them. -/
     OracleComp (unifSpec + Rewinding.accSpec (fun _ : ι => S)) (Option (Finset (ι → S))) :=
   blockFinder (S := fun _ => S) fun _ => k
 
-omit [Fintype S] in
 /-- Against a fixed acceptance function, the finder's output and its count of acceptance-oracle
 calls have exactly the law of `coordForkOp`: the table loop's lookups are the finder's oracle
 calls. -/
@@ -57,7 +56,7 @@ The success field is the affine form `ε ≤ κ + (1 - κ) p`
 success and cost guarantees to frozen reruns of a prover. The threshold finder
 (`Rewinding.isTreeFinder_thresholdFinder`) has the smaller error `1 - (1 - (k - 1) / N) ^ ℓ` on
 `ℓ` rounds, at the cost of `k ^ ℓ` runs. -/
-theorem isFinder_coordFinder [SampleableType (ι → S)] (k : ℕ) :
+theorem isFinder_coordFinder [Fintype S] [SampleableType (ι → S)] (k : ℕ) :
     Rewinding.IsFinder (fun ρ X => IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ c = true)
       (coordFinder (ι := ι) (S := S) k)
       ((Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S)

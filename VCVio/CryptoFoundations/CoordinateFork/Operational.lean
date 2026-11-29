@@ -50,7 +50,7 @@ open scoped ENNReal
 
 namespace OracleComp
 
-variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S] [Fintype S]
+variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S]
   [FinEnum S]
 variable {k : ℕ} {ρ : (ι → S) → Bool} {c₀ : ι → S} {d : ι → List S}
 
@@ -86,7 +86,6 @@ examined. -/
 
 /-! ## One alphabet and one threshold -/
 
-omit [Fintype S] in
 /-- With one alphabet and one threshold, the block loop is the coordinate-wise loop
 `coordForkOpAt`: the neighbours it draws are the values `coordForkOpAt` draws, written into the
 centre. -/
@@ -123,14 +122,13 @@ section Op
 
 variable [SampleableType (ι → S)]
 
-omit [Fintype S] in
 /-- With one alphabet and one threshold, the block loop is the coordinate-wise loop. -/
 theorem blockForkOp_const (k : ℕ) (ρ : (ι → S) → Bool) :
     blockForkOp (S := fun _ => S) (fun _ => k) ρ = coordForkOp k ρ := by
   unfold blockForkOp coordForkOp
   exact bind_congr fun c₀ => blockForkOpAt_const k ρ c₀
 
-omit [SampleableType (ι → S)] [Fintype S] in
+omit [SampleableType (ι → S)] in
 /-- **The output guarantee.** A successful run returns a coordinate-wise `k`-special sound set of
 challenges the table accepts. -/
 theorem coordForkOpAt_success {X : Finset (ι → S)} {cost : ℕ}
@@ -140,7 +138,6 @@ theorem coordForkOpAt_success {X : Finset (ι → S)} {cost : ℕ}
   obtain ⟨hX, hacc⟩ := blockForkOpAt_success h
   exact ⟨isCoordSpecialSound_iff_isBlockSpecialSound.2 hX, hacc⟩
 
-omit [Fintype S] in
 theorem coordForkOp_success {X : Finset (ι → S)} {cost : ℕ}
     (h : (some X, cost) ∈ support (coordForkOp k ρ)) :
     IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ c := by
@@ -148,7 +145,6 @@ theorem coordForkOp_success {X : Finset (ι → S)} {cost : ℕ}
   obtain ⟨c₀, hc₀, hAt⟩ := h
   exact coordForkOpAt_success hAt
 
-omit [Fintype S] in
 /-- **The two-transcript reading of a successful run.** In every coordinate the returned set holds
 two accepting challenges differing there and nowhere else.
 
@@ -167,7 +163,7 @@ theorem coordForkOp_exists_pair {X : Finset (ι → S)} {cost : ℕ} (hk : 2 ≤
 omit [SampleableType (ι → S)] in
 /-- On a fixed challenge the loop succeeds with certainty or not at all, according to whether that
 challenge is good. Which values the coordinate resampling happened to draw does not matter. -/
-theorem prEvent_isSome_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
+theorem prEvent_isSome_coordForkOpAt [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     Pr{let r ← coordForkOpAt k ρ c₀}[r.1.isSome] = if c₀ ∈ goodSet k ρ then 1 else 0 := by
   rw [← blockForkOpAt_const]
   exact prEvent_isSome_blockForkOpAt _ ρ c₀
@@ -175,7 +171,7 @@ theorem prEvent_isSome_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ 
 /-- **The success probability of Figure 11.** The loop succeeds exactly as often as the
 deterministic table core: on `goodSet k ρ`, the challenges whose every column holds at least `k`
 accepting values. -/
-theorem prEvent_isSome_coordForkOp (k : ℕ) (ρ : (ι → S) → Bool) :
+theorem prEvent_isSome_coordForkOp [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) :
     Pr{let r ← coordForkOp k ρ}[r.1.isSome]
       = ((goodSet k ρ).card : ℝ≥0∞) / Fintype.card (ι → S) := by
   rw [← blockForkOp_const]
@@ -187,7 +183,8 @@ returns a coordinate-wise `k`-special sound set of accepting challenges with pro
 
 The output is guaranteed by `coordForkOp_success` and the lookup count by
 `lintegral_cost_coordForkOp_le`. -/
-theorem sub_div_le_prEvent_isSome_coordForkOp [Nonempty S] (k : ℕ) (ρ : (ι → S) → Bool) :
+theorem sub_div_le_prEvent_isSome_coordForkOp [Fintype S]
+    [Nonempty S] (k : ℕ) (ρ : (ι → S) → Bool) :
     ((Finset.univ.filter fun c : ι → S => ρ c).card : ℝ≥0∞) / Fintype.card (ι → S)
         - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
       ≤ Pr{let r ← coordForkOp k ρ}[r.1.isSome] := by
@@ -199,7 +196,7 @@ theorem sub_div_le_prEvent_isSome_coordForkOp [Nonempty S] (k : ℕ) (ρ : (ι �
 omit [SampleableType (ι → S)] in
 /-- The loop's expected cost at a fixed challenge: one lookup for the challenge itself, and then
 one negative hypergeometric experiment per coordinate. -/
-theorem lintegral_cost_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
+theorem lintegral_cost_coordForkOpAt [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> coordForkOpAt k ρ c₀]
       = if ρ c₀ then
           1 + ∑ j, NegHypergeom.expectedDraws (Fintype.card S - 1) ((hitSet ρ c₀ j).card) (k - 1)
@@ -207,7 +204,6 @@ theorem lintegral_cost_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ 
   rw [← blockForkOpAt_const]
   exact lintegral_cost_blockForkOpAt _ ρ c₀
 
-omit [Fintype S] in
 /-- **The expected-query clause of Lemma 7.1.** The resampling loop looks at one table entry for
 the sampled challenge and, on average, at most `k - 1` further entries per coordinate. Together
 with `sub_div_le_prEvent_isSome_coordForkOp` and `coordForkOp_success` this is all three clauses
@@ -237,7 +233,7 @@ variable [Nonempty S] [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List 
 omit [Nonempty S] [SampleableType (ι → S)] [MeasurableSpace (List S)]
   [DiscreteMeasurableSpace (List S)] [FinEnum S] [FinEnum ι] in
 /-- Summing over all challenges is summing over columns and then along each column. -/
-private theorem sum_eq_sum_column (j : ι) (F : (ι → S) → ℝ≥0∞) (d : S) :
+private theorem sum_eq_sum_column [Fintype S] (j : ι) (F : (ι → S) → ℝ≥0∞) (d : S) :
     ∑ c : ι → S, F c
       = ∑ r ∈ (Finset.univ : Finset (ι → S)).image (fun c => Function.update c j d),
           ∑ x : S, F (Function.update r j x) := by
@@ -257,7 +253,8 @@ private theorem sum_eq_sum_column (j : ι) (F : (ι → S) → ℝ≥0∞) (d : 
 omit [SampleableType (ι → S)] [FinEnum ι] in
 /-- **The weighted counting step.** Averaged over the sampled challenge, one coordinate's
 resampling charges at most `k - 1` entries' worth. -/
-theorem sum_lintegral_weight_le (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) (j : ι) :
+theorem sum_lintegral_weight_le [Fintype S]
+    (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) (j : ι) :
     ∑ c₀ : ι → S, (if ρ c₀ then
         ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
       else 0)
@@ -312,7 +309,7 @@ theorem sum_lintegral_weight_le (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι �
     (Γ : (ι → S) → ℝ≥0∞) : ProbComp (Option (Finset (ι → S)) × ℝ≥0∞) :=
   ($ᵗ (ι → S)) >>= coordForkOpWAt k ρ Γ
 
-omit [Nonempty S] [SampleableType (ι → S)] [Fintype S] in
+omit [Nonempty S] [SampleableType (ι → S)] in
 /-- At a fixed challenge, the charge is the challenge's own plus one resampling experiment per
 coordinate. -/
 theorem lintegral_weight_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞)
@@ -361,7 +358,7 @@ omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 average charge of a single entry. Taking `Γ = 1` recovers `lintegral_cost_coordForkOp_le`;
 taking `Γ` to be a sub-extractor's expected cost is what multiplies the levels of the multi-round
 recursion. -/
-theorem lintegral_weight_coordForkOpW_le (k : ℕ)
+theorem lintegral_weight_coordForkOpW_le [Fintype S] (k : ℕ)
     (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) :
     ∫⁻ w, w ∂𝒟[Prod.snd <$> coordForkOpW k ρ Γ]
       ≤ (1 + Fintype.card ι * ((k - 1 : ℕ) : ℝ≥0∞))
@@ -402,7 +399,7 @@ theorem lintegral_weight_coordForkOpW_le (k : ℕ)
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, div_eq_mul_inv]
         ring
 
-omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] [Fintype S] in
+omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- The form a recursion consumes: if no entry costs more than `B`, the fork costs at most
 `(1 + ℓ(k-1)) · B`. Iterating this `μ` times is the paper's `(ℓ(k-1)+1)^μ`; what it still needs is
 a `μ`-round extractor that runs its sub-extractor at the entries it examines rather than eagerly
@@ -421,7 +418,7 @@ theorem lintegral_weight_coordForkOpW_le_of_le (k : ℕ) (ρ : (ι → S) → Bo
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
 
 omit [Nonempty S] [SampleableType (ι → S)] [MeasurableSpace (List S)]
-  [DiscreteMeasurableSpace (List S)] [Fintype S] in
+  [DiscreteMeasurableSpace (List S)] in
 /-- Charging instead of counting does not change what the fork *returns*. -/
 theorem map_fst_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞)
     (c₀ : ι → S) :
@@ -436,7 +433,7 @@ theorem map_fst_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι �
   · rw [ite_eq_right hacc, ite_eq_right hacc]
     simp
 
-omit [Nonempty S] [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] [Fintype S] in
+omit [Nonempty S] [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- The same, for the whole fork. -/
 theorem map_fst_coordForkOpW (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) :
     (·.1) <$> coordForkOpW k ρ Γ = (·.1) <$> coordForkOp k ρ := by
@@ -469,7 +466,6 @@ variable {Y : Type} [DecidableEq Y]
   let r ← coordForkOp k fun c => V c (τ c)
   return (r.1.map fun X => (τ, X), r.2)
 
-omit [Fintype S] in
 /-- **The output clause of Lemma 7.1 with responses.** A successful run returns `ℓ(k-1)+1`
 transcripts that the verifier accepts, whose challenges form an `SS(S, ℓ, k)` set. -/
 theorem coordForkOpT_success (V : (ι → S) → Y → Bool) (k : ℕ) (D : ProbComp ((ι → S) → Y))
@@ -491,7 +487,7 @@ theorem coordForkOpT_success (V : (ι → S) → Y → Bool) (k : ℕ) (D : Prob
 omit [DecidableEq Y] in
 /-- **The success clause with responses.** The loop's first component is `some` exactly as often
 as the acceptance-table loop's is, averaged over the response table. -/
-theorem prEvent_isSome_coordForkOpT (V : (ι → S) → Y → Bool) (k : ℕ)
+theorem prEvent_isSome_coordForkOpT [Fintype S] (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
     Pr{let r ← coordForkOpT V k D}[r.1.isSome] = forkSuccOf k (acceptTable V D) := by
   classical
@@ -515,7 +511,6 @@ theorem prEvent_isSome_coordForkOpT (V : (ι → S) → Y → Bool) (k : ℕ)
     lintegral_evalDist_map_of_discrete D (f := fun (τ : (ι → S) → Y) c => V c (τ c))
       (g := fun ρ => ((goodSet k ρ).card : ℝ≥0∞) / Fintype.card (ι → S))]
 
-omit [Fintype S] in
 /-- Succeeding and returning good transcripts are the same event. -/
 theorem prEvent_goodTranscripts_coordForkOpT (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
@@ -533,14 +528,15 @@ theorem prEvent_goodTranscripts_coordForkOpT (V : (ι → S) → Y → Bool) (k 
 /-- **Lemma 7.1 for the paper's algorithm, with responses.** The resampling loop returns
 `ℓ(k-1)+1` verifier-accepting transcripts whose challenges form an `SS(S, ℓ, k)` set, with
 probability at least `ε - ℓ(k-1)/N`. -/
-theorem sub_div_le_prEvent_goodTranscripts_coordForkOpT [Nonempty S] (V : (ι → S) → Y → Bool)
+theorem sub_div_le_prEvent_goodTranscripts_coordForkOpT [Fintype S]
+    [Nonempty S] (V : (ι → S) → Y → Bool)
     (k : ℕ) (D : ProbComp ((ι → S) → Y)) :
     acceptRatio (acceptTable V D) - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
       ≤ Pr{let r ← coordForkOpT V k D}[GoodTranscripts V k r.1] := by
   rw [prEvent_goodTranscripts_coordForkOpT, prEvent_isSome_coordForkOpT]
   exact sub_div_le_lintegral_card_goodSet (acceptTable V D) k
 
-omit [DecidableEq Y] [Fintype S] in
+omit [DecidableEq Y] in
 /-- **The expected-lookup clause with responses**, unchanged by carrying the table. -/
 theorem lintegral_cost_coordForkOpT_le (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
