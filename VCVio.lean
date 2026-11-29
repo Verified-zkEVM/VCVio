@@ -220,6 +220,8 @@ public import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Measure
+public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduction
+public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
 public import VCVio.CryptoFoundations.KeyEncapMech
 public import VCVio.CryptoFoundations.KeyEncapMech.ANO
 public import VCVio.CryptoFoundations.LeftOrRight
