@@ -34,7 +34,7 @@ public section
 namespace PRFScheme.QuerySimulation
 open OracleComp OracleSpec
 
-/-- A function query makes one oracle query. -/
+/-- A function query makes at most one oracle query. -/
 theorem functionQuery_bound {D S : Type} (query : D) :
     IsTotalQueryBound (PRFScheme.functionQuery (R := S) query) 1 := by
   unfold PRFScheme.functionQuery
