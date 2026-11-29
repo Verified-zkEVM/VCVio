@@ -208,4 +208,18 @@ theorem identity_failureMass_lt_one (pp msg ep : PUnit) :
   rw [zero_add] at h
   exact h.trans_lt hmass
 
+/-- The error bound of Lemma 5 for the Winternitz instance, with the uniform randomizer sampler. -/
+theorem toyWinternitz_errorAtMost_zero :
+    (Winternitz.encoding toyWinternitzParameters).ErrorAtMost ProbCompRuntime.probComp
+      ($ᵗ Bool) 0 :=
+  Winternitz.errorAtMost_zero toyWinternitzParameters ProbCompRuntime.probComp _
+    (by simp [LosslessSampler])
+
+/-- The error bound of Lemma 7 at this witness, with the uniform randomizer sampler. -/
+theorem identity_errorAtMost :
+    (TargetSum.encoding identityTargetParameters).ErrorAtMost ProbCompRuntime.probComp
+      ($ᵗ (Codeword 2 (2 ^ 2))) (0 + TargetSum.uniformRejectionMass 2 2 3) :=
+  TargetSum.errorAtMost identityTargetParameters ProbCompRuntime.probComp _ 0
+    (by simp [LosslessSampler]) identity_epsilonUniform_zero
+
 end IncomparableEncoding.InstanceProbe
