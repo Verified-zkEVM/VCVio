@@ -89,13 +89,8 @@ theorem perfectlyComplete [Field F] [SampleableType F]
   change 𝒟[(simulateQ (M →ₒ G₁).romImpl _).run' ∅] {b | b = true} = 1
   rw [evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
   intro f _
-  have hlift : ∀ {α : Type} (oa : ProbComp α),
-      simulateQ (unifFwdAnswerImpl f) (liftM oa) = oa := by
-    intro α oa
-    change simulateQ (unifSpec.passthrough + f.liftTarget ProbComp)
-      (OracleComp.liftComp oa (unifSpec + (M →ₒ G₁))) = oa
-    simpa using QueryImpl.simulateQ_add_liftComp_left
-      (unifSpec.passthrough : QueryImpl unifSpec ProbComp) (f.liftTarget ProbComp) oa
+  have hlift := fun {α : Type} (oa : ProbComp α) =>
+    simulateQ_unifFwdAnswerImpl_liftM f oa
   simp only [scheme, simulateQ_bind, simulateQ_pure, hlift]
   have hquery : simulateQ (unifFwdAnswerImpl f)
       (liftM ((M →ₒ G₁).query msg)) = (pure (f msg) : ProbComp G₁) := by

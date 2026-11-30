@@ -99,18 +99,6 @@ private theorem goodReduction_table {F M G₁ G₂ Gₜ : Type}
   simpa only [BLS.goodReduction, bind_pure_comp, map_bind, map_pure, Functor.map_map, view, table,
     goodRep, Function.comp_def, smul_smul, mul_comm] using h
 
-private theorem pair_tables {F ι : Type} [SampleableType F] [Fintype ι] :
-    (do let a ← $ᵗ (ι → F); let b ← $ᵗ (ι → F); return fun i => (a i, b i)) =ᵈ
-      ($ᵗ (ι → F × F) : ProbComp _) := by
-  classical
-  apply SampleableType.evalDistEq_uniformSample_pair_of_bijective
-  constructor
-  · intro ⟨a, b⟩ ⟨c, d⟩ h
-    exact Prod.ext (funext fun i => congrArg Prod.fst (congrFun h i))
-      (funext fun i => congrArg Prod.snd (congrFun h i))
-  · intro ρ
-    exact ⟨(fun i => (ρ i).1, fun i => (ρ i).2), rfl⟩
-
 private theorem table_pair {F M : Type} [Zero F] [DecidableEq M]
     (S : Finset M) (a b : S → F) (m : M) :
     GroupModel.LinearFunctional.extendTable S (0, 0) (fun i => (a i, b i)) m =
@@ -148,7 +136,8 @@ private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
         (z.2.2.1 - (evaluate (BLS.coefficients z.1) z.2.1).1))
   simp only [bind_pure_comp]
   refine _root_.EvalDistEq.trans (m'' := ProbComp) h ?_
-  have ht := (pair_tables (F := F) (ι := S)).bind_left (fun ρ => do
+  have ht := (SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).bind_left
+    (fun ρ => do
     let z ← fixedRun
       (fun m => (GroupModel.LinearFunctional.extendTable S (0, 0) ρ m).1 • (α • g₁) +
         (GroupModel.LinearFunctional.extendTable S (0, 0) ρ m).2 • g₁)

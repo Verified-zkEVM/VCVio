@@ -50,6 +50,11 @@ key–message lists, the interface of Boneh, Gentry, Lynn and Shacham. Its chose
 that names the honest key with a message never signed under it; in the random-oracle model,
 `UnforgeableAdversary.RomQueryBound` adds a bound on the forgery's length to the hash and signing
 budgets. Aggregate BLS (`VCVio/Schemes/BLS/Aggregate/`) instantiates it.
+`AggregateSignatureAlg.Synchronized` is the certified-key game for synchronized aggregate
+signatures: messages carry a period, the adversary supplies its co-signers' secret keys and places
+them before and after the honest key, and a win also requires at most one signing request per
+period. It takes the scheme's key derivation as an
+argument. Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
 
 ### Commitment schemes (`CommitmentScheme`)
 

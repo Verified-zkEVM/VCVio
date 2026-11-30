@@ -307,10 +307,13 @@ public import VCVioTest.Schemes.BLSAggregate
 public import VCVioTest.Schemes.BLSGeneric
 public import VCVioTest.Schemes.KEMDEM
 public import VCVioTest.Schemes.MerkleDamgard
+public import VCVioTest.Schemes.OOPSAGM
 public import VCVioTest.Schemes.Pedersen.Generic
+public import VCVioTest.Schemes.ProximityAGM
 public import VCVioTest.Schemes.Schnorr.ChallengeRestriction
 public import VCVioTest.Schemes.Schnorr.Transforms
 public import VCVioTest.Schemes.SchnorrAGM
+public import VCVioTest.Schemes.SynchronizedPSAGM
 public import VCVioTest.Schemes.VectorPedersen
 public import VCVioTest.SeparatedOTP
 public import VCVioTest.SigmaProtocolMonad
