@@ -16,9 +16,9 @@ the inactive-epoch bound, and which table the assembled fillers read at each nod
 
 public section
 
-namespace HashSigTest.GXMSS.IntervalFillerTables
+namespace GXMSS.IntervalFillerTablesTest
 
-open _root_.GXMSS _root_.GXMSS.Interval.Filler _root_.GXMSS.IntervalMerkle
+open GXMSS.Interval.Filler GXMSS.IntervalMerkle
 
 /-- Epochs 3 and 4 of 8: the frontier is the leaves 2 and 5 and the pairs over 0–1 and 6–7. -/
 def interior34 : Interval 3 := ⟨3, 4, by decide⟩
@@ -32,37 +32,43 @@ def interior16 : Interval 3 := ⟨1, 6, by decide⟩
 /-- Epochs 0 to 3 of 8: the frontier is the single node over 4–7. -/
 def leftHalf : Interval 3 := ⟨0, 3, by decide⟩
 
+/-- Epoch 7 of 8, at the right edge: the frontier is the leaf 6, the pair over 4–5 and the node
+over 0–3. -/
+def lastEpoch : Interval 3 := ⟨7, 7, by decide⟩
+
 example : targetCapacity .endpointVector interior34 = 2 := by decide
 example : targetCapacity .childPair interior34 = 2 := by decide
 example : targetCapacity .endpointVector singleton3 = 1 := by decide
 example : targetCapacity .childPair singleton3 = 2 := by decide
+example : targetCapacity .endpointVector lastEpoch = 1 := by decide
+example : targetCapacity .childPair lastEpoch = 2 := by decide
 
 /-- With only leaves on the frontier, the two families meet the inactive-epoch bound. -/
-example :
-    targetCapacity .endpointVector interior16 + targetCapacity .childPair interior16 =
-      2 ^ 3 - interior16.length := by decide
+example : targetCapacity .endpointVector interior16 = 2 := by decide
+example : targetCapacity .childPair interior16 = 0 := by decide
+example : 2 ^ 3 - interior16.length = 2 := by decide
 
-/-- One node covering four inactive epochs: the total is strictly below the bound. -/
-example :
-    targetCapacity .endpointVector leftHalf + targetCapacity .childPair leftHalf <
-      2 ^ 3 - leftHalf.length := by decide
-
-/-- The left half has no leaf on its frontier. -/
+/-- One node covering four inactive epochs: the total is strictly below the bound of four. -/
 example : targetCapacity .endpointVector leftHalf = 0 := by decide
+example : targetCapacity .childPair leftHalf = 1 := by decide
+example : 2 ^ 3 - leftHalf.length = 4 := by decide
 
-/-- Assembled from a leaf table and a pair table, the fillers read the leaf table exactly at
-height zero. -/
+/-- The tree of height zero has one epoch and no target. -/
+example : targetCapacity .endpointVector (Interval.full 0) = 0 := by decide
+example : targetCapacity .childPair (Interval.full 0) = 0 := by decide
+
+/-- Assembled from tables that record the address they are read at, the fillers hold each node's
+own address, tagged by the table it came from: the leaf table exactly at height zero. -/
 example : ∀ node : Subtree.FrontierNode interior34,
-    assemble .endpointVector interior34 (fun _ => true) (fun _ => false) node =
-      decide (node.val.1.val = 0) := by decide
+    assemble .endpointVector interior34 (fun n => (true, address n)) (fun n => (false, address n))
+      node = (decide (node.val.1.val = 0), node.val) := by decide
 
 /-- With the child-pair family selected, the roles of the two tables swap. -/
 example : ∀ node : Subtree.FrontierNode interior34,
-    assemble .childPair interior34 (fun _ => true) (fun _ => false) node =
-      decide (0 < node.val.1.val) := by decide
+    assemble .childPair interior34 (fun n => (true, address n)) (fun n => (false, address n))
+      node = (decide (0 < node.val.1.val), node.val) := by decide
 
-/-- A program run on the fillers has the same distribution when they are assembled from two
-independent family tables as when they come from `sampleFillers`. -/
+/-- The sampling law in the form the filler reductions use it: under a continuation. -/
 example (f : Family) (next : Fillers interior34 Bool → ProbComp Bool) :
     𝒟[(do
       let selected ← (sampleTable f interior34 : ProbComp (Target f interior34 → Bool))
@@ -71,4 +77,4 @@ example (f : Family) (next : Fillers interior34 Bool → ProbComp Bool) :
       𝒟[sampleFillers interior34 Bool >>= next] := by
   rw [evalDist_bind_of_discrete, evalDist_assemble_sampleTable, ← evalDist_bind_of_discrete]
 
-end HashSigTest.GXMSS.IntervalFillerTables
+end GXMSS.IntervalFillerTablesTest

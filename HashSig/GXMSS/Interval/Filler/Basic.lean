@@ -11,8 +11,10 @@ public import HashSig.GXMSS.Interval.Merkle.Construction
 /-!
 # The two families of inactive frontier nodes
 
-A node on the inactive frontier of an interval is a leaf, whose hash input is an endpoint vector,
-or an internal node, whose hash input is an ordered pair of children. `Target f I` is the type of
+A node on the inactive frontier of an interval stands for a leaf, which the full tree computes by
+hashing an endpoint vector, or for an internal node, computed by hashing an ordered pair of
+children. The interval tree samples its digest instead, so an opening of it is a preimage of that
+kind. `Target f I` is the type of
 frontier nodes of family `f`, with its address, its tree tweak and the embedding of its hash input.
 The two families partition the frontier, so together they have at most one node for each inactive
 epoch.
@@ -26,7 +28,7 @@ open GXMSS.IntervalMerkle
 
 variable {PP T X H : Type} {h w v : ℕ}
 
-/-- The two kinds of hash input at an inactive frontier node. -/
+/-- The two kinds of hash input that a digest at an inactive frontier node can be opened to. -/
 inductive Family
   /-- A leaf hashes its endpoint vector. -/
   | endpointVector
@@ -60,7 +62,7 @@ instance (f : Family) (I : Interval h) (node : Subtree.FrontierNode I) :
   cases f <;> unfold HasFamily <;> infer_instance
 
 /-- A frontier node belongs to exactly one family. -/
-theorem hasFamily_other_iff (f : Family) {I : Interval h} (node : Subtree.FrontierNode I) :
+@[simp] theorem hasFamily_other_iff (f : Family) {I : Interval h} (node : Subtree.FrontierNode I) :
     HasFamily f.other node ↔ ¬ HasFamily f node := by
   cases f <;> simp [HasFamily, Family.other, Nat.pos_iff_ne_zero]
 
