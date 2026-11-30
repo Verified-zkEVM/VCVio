@@ -19,7 +19,7 @@ sub-project of [`Interop/`](../README.md), whose index states the rules all sub-
   cache.
 
 hax and Aeneas emit code in one monad, `Aeneas.Std.RustM`. hax's Lean library builds on Aeneas's,
-and the fork of Aeneas it pins names it `RustM`; upstream Aeneas calls the same definition `Result`.
+and the Aeneas fork this package requires names it `RustM`; upstream Aeneas calls the same definition `Result`.
 - It is an interaction tree over Aeneas's effect `RustEffect`, from Aeneas's own coinductive
   library.
 - That effect's only event is `fail e`, with no answer. So a `RustM` computation unfolds in one step
@@ -92,7 +92,7 @@ interaction-tree bridges) and `Interop.Hax` (the examples). CI's axiom sweep hol
 
 Beyond the [stability](../README.md#stability) of `Interop/`, this sub-project follows hax and
 Aeneas: their Lean output and libraries change between releases, and the lift, the triples and the
-extractions change with them. The pins move together with `lake update hax mathlib`, run in this
+extractions change with them. The pins move together with `lake update hax aeneas mathlib`, run in this
 directory and never as a bare `lake update`, and then the extractions are regenerated.
 
 ## Build and test

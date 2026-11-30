@@ -67,14 +67,11 @@ def sweep_roots(package: Path) -> list[str]:
     roots = []
     for name in defaults:
         lib = libraries[name]
-        if "globs" in lib and "roots" not in lib:
-            raise SystemExit(f"{package}/lakefile.toml: default library {name} has `globs` but "
-                             "no `roots`; the sweep imports its roots")
-        # Lake's default: a library without `roots` has the single root named after it.
-        roots.extend(lib.get("roots", [name]))
-    # `lake exe axiomsweep` with no `--root` sweeps VCVio's own libraries instead.
-    if not roots:
-        raise SystemExit(f"{package}/lakefile.toml: no sweep roots")
+        declared = lib.get("roots", [name])
+        if not declared or any(glob not in declared for glob in lib.get("globs", [])):
+            raise SystemExit(f"{package}/lakefile.toml: list every default proof module "
+                             f"of {name} as a sweep root")
+        roots.extend(declared)
     return roots
 
 

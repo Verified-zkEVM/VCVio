@@ -56,7 +56,8 @@ A sub-project is a new directory and a row in the table above:
 - a `README.md` with the sections of the [template](#readme-template).
 
 The libraries in its lakefile's `defaultTargets` list their `roots`, which are also the roots of
-its axiom sweep. CI finds the directory by itself. A check that only one tool needs, such as
+its axiom sweep. Each default proof library lists its modules as roots. Additional glob-only
+targets belong in a separate library, as for Aeneas’s generated extractions. CI finds the directory by itself. A check that only one tool needs, such as
 re-running an extraction, is a workflow of its own beside the generic job.
 
 ## README template

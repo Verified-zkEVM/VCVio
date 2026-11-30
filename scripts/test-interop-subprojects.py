@@ -54,6 +54,11 @@ class SubprojectTests(unittest.TestCase):
             "empty roots": 'name = "A"\ndefaultTargets = ["L"]\n'
                            '[[lean_lib]]\nname = "L"\nroots = []\n',
         }
+        for roots in ('[]', '["Interop.A.Listed"]'):
+            cases[f"extra glob alongside {roots}"] = (
+                'name = "A"\ndefaultTargets = ["L", "Other"]\n[[lean_lib]]\nname = "L"\n'
+                'roots = ["Interop.A.Main"]\n[[lean_lib]]\nname = "Other"\n'
+                f'roots = {roots}\nglobs = ["Interop.A.Extra.+"]\n')
         for case, text in cases.items():
             with self.subTest(case=case):
                 self.lakefile("A", text)
