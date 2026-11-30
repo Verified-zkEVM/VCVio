@@ -12,7 +12,6 @@ on:
       - 'lake-manifest.json'
       - 'lean-toolchain'
       - 'scripts/AxiomSweep.lean'
-      - 'scripts/axiom_baseline.json'
       - 'scripts/lean_source_tokens.py'
       - 'scripts/free-ci-disk-space.sh'
       - '.github/workflows/frontier.yml'
@@ -66,8 +65,7 @@ jobs:
       - run: lake exe mk_all --lib VCVioFrontierExamples --module --check
       - name: Check axioms and sorry debt
         run: >-
-          lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples
-          --baseline ../scripts/axiom_baseline.json --check
+          lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
       - name: Save pinned dependencies
         if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

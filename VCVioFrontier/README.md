@@ -138,7 +138,7 @@ lake build VCVioFrontier VCVioFrontierExamples
 lake test
 lake exe mk_all --lib VCVioFrontier --module --check
 lake exe mk_all --lib VCVioFrontierExamples --module --check
-lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --baseline ../scripts/axiom_baseline.json --check
+lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
 ```
 
 The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run
