@@ -23,9 +23,13 @@ open Quantum
 
 namespace SLHDSA.SHAKE128s.QuantumGame
 
+/-- The XOR identity is the all-zero answer. -/
 local instance : Zero FIPS205.Answer := ⟨Vector.replicate _ 0⟩
+/-- The answer shift adds bytes coordinatewise by XOR. -/
 local instance : Add FIPS205.Answer := ⟨xorAnswer⟩
+/-- Each answer is its own XOR inverse. -/
 local instance : Neg FIPS205.Answer := ⟨id⟩
+/-- Subtraction by an answer is the same coordinatewise XOR shift. -/
 local instance : Sub FIPS205.Answer := ⟨xorAnswer⟩
 
 /-- Addition on the raw SHAKE response register is coordinatewise byte XOR. -/
