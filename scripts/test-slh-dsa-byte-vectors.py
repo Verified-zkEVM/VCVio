@@ -1,11 +1,13 @@
 #!/usr/bin/env -S uv run --no-project --python 3.12 python
 """Fixtures for `check-slh-dsa-byte-vectors.py` that need no NIST corpus.
 
-Each test checks one committed fixture against an upstream stand-in built from that fixture's own
-records, so the genuine fixture passes and every malformed variant must fail: a wrong JSON type, an
-unsupported schema version or parameter set, an unknown or missing field, malformed hexadecimal
-bytes, duplicate keys and non-standard constants. The driver-table tests check that an entry in a
-comment or outside the `acvpFixtures` definition is not read.
+A fixture is checked against an upstream stand-in built from its own records, so every check
+except the comparison with the pinned corpus applies. Every committed fixture passes, with the
+committed NOTICE and driver tables. Malformed variants of one fixture must fail: a wrong JSON type,
+an unsupported schema version or parameter set, an unknown or missing field, malformed hexadecimal
+bytes, a byte-order mark or another encoding, duplicate keys and non-standard constants. So must
+NOTICE and driver tables whose case IDs use non-ASCII digits. The driver-table tests check that an
+entry in a comment or outside the `acvpFixtures` definition is not read.
 """
 
 import copy
@@ -23,8 +25,10 @@ checker = importlib.util.module_from_spec(spec)
 sys.modules["byte_vectors"] = checker
 spec.loader.exec_module(checker)
 
+FIXTURE_DIR = HERE.parent / "HashSigTest/SLHDSA/ByteModelVectors"
+DRIVER = HERE.parent / "HashSigTest/SLHDSA/ByteModel.lean"
 FIXTURE = "vectors-sha2-128f.json"
-FIXTURE_TEXT = (HERE.parent / "HashSigTest/SLHDSA/ByteModelVectors" / FIXTURE).read_text()
+FIXTURE_TEXT = (FIXTURE_DIR / FIXTURE).read_text()
 # The fields an upstream prompt test does not carry: group fields and expected results.
 GROUP_FIELDS = {"vsId", "tgId", "deterministic", "signatureInterface"}
 EXPECTED_FIELDS = {"keyGen": {"pk", "sk"}, "sigGen": {"signature"}, "sigVer": {"testPassed"}}
@@ -132,12 +136,56 @@ class FixtureTypeTests(unittest.TestCase):
             self.check_text(text)
         self.assertIn("duplicate keys ['parameterSet']", str(caught.exception))
 
+    def test_rejects_byte_order_mark_and_other_encodings(self):
+        for raw in (b"\xef\xbb\xbf" + FIXTURE_TEXT.encode(), FIXTURE_TEXT.encode("utf-16")):
+            with self.subTest(prefix=raw[:3]):
+                self.path.write_bytes(raw)
+                with self.assertRaises(checker.FixtureError) as caught:
+                    checker.check_fixture(self.path, self.modes)
+                self.assertIn("not JSON", str(caught.exception))
+
     def test_rejects_non_standard_constants(self):
         text = FIXTURE_TEXT.replace('"vsId": 53', '"vsId": NaN', 1)
         self.assertNotEqual(text, FIXTURE_TEXT)
         with self.assertRaises(checker.FixtureError) as caught:
             self.check_text(text)
         self.assertIn("non-standard JSON constant NaN", str(caught.exception))
+
+
+class CommittedFixtureTests(unittest.TestCase):
+    """Every committed fixture, with the committed NOTICE and driver tables."""
+
+    def setUp(self):
+        fixtures = sorted(FIXTURE_DIR.glob("*.json"))
+        self.assertGreater(len(fixtures), 0)
+        self.checked = {
+            path.name: checker.check_fixture(path, upstream_modes(json.loads(path.read_text())))
+            for path in fixtures
+        }
+        self.notice = (FIXTURE_DIR / "NOTICE.md").read_text()
+        self.driver = DRIVER.read_text()
+
+    def test_notice_and_driver_tables_cover_every_fixture(self):
+        self.assertEqual(checker.check_notice(self.notice, self.checked), 5 * len(self.checked))
+        checker.check_driver(self.driver, self.checked)
+
+    def test_notice_rejects_non_ascii_digits(self):
+        for digits in ("\u0662\u0661", "\uff12\uff11"):
+            with self.subTest(digits=digits):
+                notice = self.notice.replace("| 21 |", f"| {digits} |", 1)
+                self.assertNotEqual(notice, self.notice)
+                with self.assertRaises(checker.FixtureError):
+                    checker.check_notice(notice, self.checked)
+        notice = self.notice.replace("contain 25 ", "contain \uff12\uff15 ", 1)
+        self.assertNotEqual(notice, self.notice)
+        with self.assertRaises(checker.FixtureError):
+            checker.check_notice(notice, self.checked)
+
+    def test_driver_rejects_non_ascii_digits(self):
+        driver = self.driver.replace("#[21]", "#[\uff12\uff11]", 1)
+        self.assertNotEqual(driver, self.driver)
+        with self.assertRaises(checker.FixtureError):
+            checker.check_driver(driver, self.checked)
 
 
 class DriverTableTests(unittest.TestCase):
