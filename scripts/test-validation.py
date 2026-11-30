@@ -31,7 +31,8 @@ class ValidationTests(unittest.TestCase):
                      "test-interop-subprojects.py", "test-check-imports.py", "test-validation.py",
                      "test-lint.py", "check-agent-docs.py",
                      "extract-doc-fragments.py", "test-migrate-native-probability.py",
-                     "test-classify-migration-errors.py", "check-doc-names.py"):
+                     "test-classify-migration-errors.py", "check-doc-names.py",
+                     "test-check-writing.py"):
             (scripts / name).write_text("pass\n")
         # Not a no-op stub: the default pass has to be shown to reach it.
         (scripts / "check-comment-fences.py").write_text(

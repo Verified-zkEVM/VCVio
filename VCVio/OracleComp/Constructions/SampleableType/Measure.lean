@@ -370,6 +370,18 @@ theorem evalDistEq_uniformSample_pair_of_bijective [SampleableType γ] {f : α �
   intro p
   simpa only [prEvent_norm] using prEvent_uniformSample_pair_of_bijective hf p
 
+/-- Two independent uniform tables, zipped, are a uniform table of pairs. -/
+theorem evalDistEq_uniformSample_pi_prod {ι : Type} [Fintype ι] :
+    (do let a ← $ᵗ (ι → α); let b ← $ᵗ (ι → α); return fun i => (a i, b i)) =ᵈ
+      ($ᵗ (ι → α × α) : ProbComp _) := by
+  apply evalDistEq_uniformSample_pair_of_bijective
+  constructor
+  · intro ⟨a, b⟩ ⟨c, d⟩ h
+    exact Prod.ext (funext fun i => congrArg Prod.fst (congrFun h i))
+      (funext fun i => congrArg Prod.snd (congrFun h i))
+  · intro ρ
+    exact ⟨(fun i => (ρ i).1, fun i => (ρ i).2), rfl⟩
+
 /-- A uniform draw from a product is two independent uniform draws. -/
 theorem prEvent_uniformSample_prod (p : α × β → Prop) :
     Pr{let z ← $ᵗ (α × β)}[p z] = Pr{let x ← $ᵗ α; let y ← $ᵗ β}[p (x, y)] :=

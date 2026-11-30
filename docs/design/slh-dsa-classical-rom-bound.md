@@ -1,11 +1,6 @@
 # SLH-DSA in the classical random-oracle model: the target bound and leanVM's 127-bit proof
 
-Status: design record, established 2026-10-05. It fixes how the classical random-oracle bound for
-FIPS 205 SLH-DSA is accounted, records the levels that accounting reaches, and compares the result
-with the 127-bit proof for a SPHINCS variant in
-[`leanEthereum/leanVM`](https://github.com/leanEthereum/leanVM) (`formal/sphincs`), whose argument
-this work draws on. The development is in pull request #766; the implementation status of `main`
-is in [`slh-dsa-status-and-roadmap.md`](slh-dsa-status-and-roadmap.md).
+This guide follows the structural reduction for the FIPS 205 SHAKE profiles, its concrete coefficients and its relationship to the leanVM proof for a SPHINCS variant. For deterministic SHAKE-128s under a cap on actual work, use the companion proof guide. [Structural reduction](https://github.com/Verified-zkEVM/VCVio/pull/766) · [leanVM](https://github.com/leanEthereum/leanVM) · [Actual-work theorem](slh-dsa-shake128s-suf-cma.md) · [FIPS 205 source guide](../agents/slh-dsa.md)
 
 **What is proved.** Every bound below is a bound on the strong forging advantage (SUF-CMA): the
 forger wins with a valid pair of message and signature that the signing oracle never returned, so
@@ -256,6 +251,14 @@ Beside the forger's `2·q_h / 2^{8n}`, the bound has two terms:
   `2^{−ak}·E[Bin(q_s, 2^{−h})^k]` and is at most the weighted term at every weight
   (`targetCoverBound_le_weightedTargetCoverBound`);
 - the verifier's own queries, `(r + 1) · verifyInternalQueryBound` at `r = 1`, two hazards each.
+
+The WOTS+ payload and checksum digits have a positive sum divisible by `w − 1`.
+Across one recovered XMSS root this reduces the chain allowance by at least `w − 1`,
+saving 15 calls per hypertree layer for each FIPS parameter set. The resulting verifier
+caps are 3824 (128s), 11541 (128f), 5577 (192s), 16887 (192f), 8324 (256s), and
+17267 (256f). They apply to each verification outcome and enter both the structured
+bound and the deterministic and hedged single-SHAKE bounds.
+
 
 The three-oracle bound (`securityBound` in `Target.lean`) has no term linear in `q_s`, in either
 signing mode: signing queries enter only through the coverage term. The byte-level statement adds
