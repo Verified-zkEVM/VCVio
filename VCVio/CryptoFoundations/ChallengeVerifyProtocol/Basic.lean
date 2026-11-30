@@ -25,18 +25,9 @@ This file states the properties that only concern the interaction:
 - completeness: `PerfectlyComplete`;
 - honest-verifier zero-knowledge: the transcript distribution `realTranscript`, `HVZK`,
   `PerfectHVZK`, `simCommitPredictability` and `simChalUniformGivenCommit`;
-- `UniqueResponses`;
-- soundness as an interactive *argument*: `Sound` / `PerfectlySound`, statistical soundness
-  against arbitrary provers, obtained by quantifying existentially over the response once the
-  challenge has been drawn uniformly;
-- special soundness relative to an extractor supplied as a parameter: `SpeciallySoundAt` /
-  `SpeciallySound`. When the extractor is bundled as data, use the corresponding
-  `SigmaProtocol` properties instead.
+- `UniqueResponses`.
 
-`Sound` allows unbounded provers, so it is too strong for protocols whose soundness rests on a
-computational or idealized assumption. The Kilian transformation is one such protocol: its
-soundness is stated in the random-oracle model (`KilianTransformation_rom_sound`, in
-`VCVio.CryptoFoundations.ChallengeVerifyProtocol.Kilian.Soundness`).
+Special soundness consumes a witness extractor, so it is stated on `SigmaProtocol`.
 
 ## The participants' monad
 
@@ -46,8 +37,7 @@ also admits provers that query oracles. The probability-bearing properties
 (`PerfectlyComplete`, `HVZK`, `PerfectHVZK`, `simCommitPredictability`,
 `simChalUniformGivenCommit`) are stated against the measure semantics `[EvalDistSemantics m]`.
 Lemmas that reason about them add `[LawfulEvalDistSemantics m]`, under which the denotation of a
-protocol run decomposes along its binds. The support-bearing property `SpeciallySound` uses the
-possible outputs given by `[MonadAttach m]`. `ProbComp` carries all of these structures.
+protocol run decomposes along its binds. `ProbComp` carries all of these structures.
 
 `PerfectlyComplete` quantifies over the verifier's challenge pointwise, so its statement needs no
 sampling structure on `m`. At `m := ProbComp` it is equivalent to the sampled form, which draws
@@ -55,19 +45,11 @@ the challenge uniformly (`perfectlyComplete_iff_evalDist_uniform_challenge_eq_on
 transcript `realTranscript`, and with it `HVZK` and `PerfectHVZK`, draws the challenge as
 `liftM ($ᵗ Chal)` and so asks for `[SampleableType Chal] [MonadLiftT ProbComp m]`; at
 `m := ProbComp` the lifted draw is the plain uniform sample (`realTranscript_probComp`).
-The soundness properties `Sound` and `PerfectlySound` have the challenge as their only
-randomness, since the commitment and response are quantified and `verify` is deterministic; they
-draw `$ᵗ Chal` in `ProbComp` and need neither a lift into `m` nor a probability semantics on it.
 
-In a general monad these structures are independent of one another, with two consequences:
-
-- Nothing requires the `MonadLiftT ProbComp m` instance to preserve distributions, so the lifted
-  challenge need not be uniform under `[EvalDistSemantics m]`, and `HVZK` and `PerfectHVZK` are
-  relative to the chosen lift.
-- Nothing requires the possible outputs of `[MonadAttach m]` to agree with the outputs of positive
-  mass, so `SpeciallySound` and the probability-bearing properties need not describe the same
-  semantics. For `OracleComp spec` the two agree when every oracle answer has positive mass
-  (`mem_support_iff_evalDist_singleton_pos_of_fullSupport`), as it does in `ProbComp`.
+In a general monad these structures are independent of one another. In particular, nothing
+requires the `MonadLiftT ProbComp m` instance to preserve distributions. The lifted challenge
+therefore need not be uniform under `[EvalDistSemantics m]`, and `HVZK` and `PerfectHVZK` are
+relative to the chosen lift.
 
 ## Type Parameters
 
@@ -200,12 +182,6 @@ theorem perfectlyComplete_iff_evalDist_uniform_challenge_eq_one [SampleableType 
     perfectlyComplete_of_evalDist_uniform_challenge_eq_one⟩
 
 end complete
-
-end ChallengeVerifyProtocol
-
-namespace ChallengeVerifyProtocol
-
-variable {m : Type → Type u} {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
 
 section hvzk
 
@@ -360,82 +336,5 @@ instance : Coe (ChallengeVerifyProtocol ProbComp Stmt Wit Commit PrvState Chal R
   ⟨toIdenSchemeWithAbort⟩
 
 end toIdenSchemeWithAbort
-
-end ChallengeVerifyProtocol
-
-namespace ChallengeVerifyProtocol
-
-variable {m : Type → Type u} {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
-
-section sound
-
-open scoped NNReal
-
-variable [SampleableType Chal]
-
-/-- Soundness of a challenge-verify protocol as an interactive argument, against arbitrary — even
-computationally unbounded and adaptive — provers: for every statement outside the relation's
-language and every adversarially chosen commitment, the probability over the verifier's uniform
-challenge that *some* response would be accepted is at most `soundnessError`.
-
-Because the protocol is public-coin and `verify` is deterministic, quantifying existentially over
-the response after the challenge is drawn dominates every prover strategy, so no prover model is
-needed: whatever computation produces the response, it can do no better than the best response for
-the sampled challenge. -/
-@[expose]
-def Sound (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
-    (soundnessError : ℝ≥0) : Prop :=
-  ∀ x : Stmt, (¬ ∃ w : Wit, rel x w) → ∀ pc : Commit,
-    Pr{let chal ← $ᵗ Chal}[∃ resp : Resp, σ.verify x pc chal resp = true]
-      ≤ soundnessError
-
-/-- A protocol is perfectly sound if it is sound with no error: outside the language, the set of
-challenges admitting any accepted response has probability zero. -/
-@[expose]
-def PerfectlySound (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel) :
-    Prop :=
-  σ.Sound 0
-
-end sound
-
-section speciallySound
-
-variable [MonadAttach m]
-
-/-- Special soundness at a particular statement, relative to an extractor `extract` that recovers a
-witness from two accepting transcripts: given two accepting transcripts with the same commitment but
-different challenges, the extracted witness is valid.
-
-The extractor is taken as a parameter rather than being a field of `ChallengeVerifyProtocol`, since
-a protocol's interaction (`commit`/`respond`/`verify`) is independent of any particular
-witness-extraction strategy. For a protocol that does bundle an extractor, see
-`SigmaProtocol.SpeciallySoundAt`. -/
-@[expose]
-def SpeciallySoundAt (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
-    (extract : Chal → Resp → Chal → Resp → m Wit) (x : Stmt) : Prop :=
-  ∀ pc ω₁ ω₂ p₁ p₂, ω₁ ≠ ω₂ →
-    σ.verify x pc ω₁ p₁ = true → σ.verify x pc ω₂ p₂ = true →
-    ∀ w ∈ support (extract ω₁ p₁ ω₂ p₂), rel x w = true
-
-/-- A protocol is specially sound (relative to `extract`) if `SpeciallySoundAt` holds for all
-statements. -/
-@[expose]
-def SpeciallySound (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
-    (extract : Chal → Resp → Chal → Resp → m Wit) : Prop :=
-  ∀ x, SpeciallySoundAt σ extract x
-
-/-- Special soundness immediately validates any witness returned by the extractor from two accepting
-transcripts with the same statement and commitment and with distinct challenges. -/
-theorem extract_sound_of_speciallySoundAt
-    (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
-    {extract : Chal → Resp → Chal → Resp → m Wit} {x : Stmt}
-    (hss : σ.SpeciallySoundAt extract x)
-    {pc : Commit} {ω₁ ω₂ : Chal} {p₁ p₂ : Resp} (hω : ω₁ ≠ ω₂)
-    (hv₁ : σ.verify x pc ω₁ p₁ = true) (hv₂ : σ.verify x pc ω₂ p₂ = true)
-    {w : Wit} (hw : w ∈ support (extract ω₁ p₁ ω₂ p₂)) :
-    rel x w = true :=
-  hss pc ω₁ ω₂ p₁ p₂ hω hv₁ hv₂ w hw
-
-end speciallySound
 
 end ChallengeVerifyProtocol
