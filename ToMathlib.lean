@@ -7,6 +7,7 @@ public import ToMathlib.Analysis.SumIntegralComparisons
 public import ToMathlib.Combinatorics.ChallengeTree
 public import ToMathlib.Combinatorics.CoordinateWise
 public import ToMathlib.Combinatorics.MonotoneStructure
+public import ToMathlib.Compiler.FinCases
 public import ToMathlib.Control.Except
 public import ToMathlib.Control.Functor.Prod
 public import ToMathlib.Control.Monad.Algebra
@@ -19,6 +20,8 @@ public import ToMathlib.Control.Option
 public import ToMathlib.Control.OptionT
 public import ToMathlib.Control.StateT
 public import ToMathlib.Control.WriterT
+public import ToMathlib.Control.WriterT.Map
+public import ToMathlib.Control.WriterT.State
 public import ToMathlib.Data.BitVec
 public import ToMathlib.Data.ByteArray
 public import ToMathlib.Data.ENNReal.AbsDiff
@@ -39,6 +42,7 @@ public import ToMathlib.Data.List.Forall2
 public import ToMathlib.Data.List.GetD
 public import ToMathlib.Data.List.MapM
 public import ToMathlib.Data.Nat.Digits
+public import ToMathlib.Data.Nat.Log
 public import ToMathlib.Data.Nat.Max
 public import ToMathlib.Data.Set.Functor
 public import ToMathlib.Data.Vector
@@ -73,6 +77,7 @@ public import ToMathlib.Probability.Divergence.TotalVariation
 public import ToMathlib.Probability.Kernel.Bounds
 public import ToMathlib.Probability.Kernel.Quadratic
 public import ToMathlib.Probability.Kernel.TotalVariation
+public import ToMathlib.Probability.Moments.IndependentPowers
 public import ToMathlib.Probability.NegativeHypergeometric
 public import ToMathlib.Probability.TailSums
 public import ToMathlib.ProbabilityTheory.FinRatPMF

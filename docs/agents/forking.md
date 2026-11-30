@@ -16,6 +16,7 @@ of genuine acceptance-oracle calls, and its guarantees transfer to frozen reruns
 | **Replay** (cursor-native) | only the forked oracle family | `acc²/q − acc/h` | [`VCVio/CryptoFoundations/ReplayFork.lean`](../../VCVio/CryptoFoundations/ReplayFork.lean) |
 | **Coordinate-wise** (table model) | the whole acceptance table | `ε − κ ≤ p`, `κ = ℓ(k−1)/N` | [`VCVio/CryptoFoundations/CoordinateFork.lean`](../../VCVio/CryptoFoundations/CoordinateFork.lean) |
 | **Coordinate-wise** (finder) | nothing: a black-box finder | `ε ≤ κ + (1 − κ) p`, `κ = ℓ(k−1)/N` | [`VCVio/CryptoFoundations/CoordinateFork/Finder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/Finder.lean) |
+| **Block** (finder, alphabet and threshold per coordinate) | nothing: a black-box finder | `ε ≤ κ + (1 − κ) p`, `κ = ∑ⱼ (kⱼ−1)/Nⱼ` | [`VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean) |
 | **Threshold tree** (Attema–Cramer–Kohl) | nothing: a black-box finder | `ε ≤ κ + (1 − κ) p`, `κ = 1 − ∏(1 − (kᵣ−1)/Nᵣ)` | [`VCVio/CryptoFoundations/Rewinding/ThresholdFinder.lean`](../../VCVio/CryptoFoundations/Rewinding/ThresholdFinder.lean) |
 
 Seeded and replay share a generic core in
@@ -32,6 +33,31 @@ extractor; the present formalization proves all three of its clauses — the out
 probability and the expected number of oracle calls — of the paper's own algorithm, against a
 fixed acceptance table. Stated as a finder (`OracleComp.isFinder_coordFinder`), the success and
 cost clauses transfer to frozen reruns of a prover (`Rewinding.ResetPolicy.finder_bounds`).
+
+## Block forking
+
+`OracleComp.blockFinder` is a generalization of Figure 11 to a challenge `(j : ι) → S j` with an
+alphabet `S j` and a threshold `k j` at every coordinate. It draws the neighbours of a uniform
+centre at each coordinate without replacement (`Rewinding.blockChildren`, run on
+`OracleComp.neighbourPool`), and returns a block star
+(`CoordinateWise.IsBlockSpecialSound`): a centre and, at every `j`, `k j - 1` accepted challenges
+that differ from it at `j` and nowhere else. `OracleComp.isFinder_blockFinder` gives the finder
+contract at error `∑ j, (k j - 1) / |S j|` and cost `1 + ∑ j, (k j - 1)`. The counting lives in
+[`ToMathlib/Combinatorics/CoordinateWise.lean`](../../ToMathlib/Combinatorics/CoordinateWise.lean),
+whose column counts take an alphabet per coordinate: a column that holds fewer than `k j` accepted
+challenges holds at most `k j - 1` of them, and all of its challenges are outside the good set
+(`CoordinateWise.div_card_filter_le_affine_pi`). The bounds for one alphabet and one threshold are
+its constant case, and so is the loop: `OracleComp.coordFinder k` is the block finder at one
+alphabet and the constant threshold `k`, `OracleComp.blockForkOpAt_const` identifies the block loop
+with `coordForkOpAt`, and the success and cost results of `coordForkOp` and the contract
+`OracleComp.isFinder_coordFinder` are derived from the block ones. A call site with one alphabet
+names it, as in `blockFinder (S := fun _ => S)`, since Lean does not infer a constant family.
+At width one, `blockChildren` is the step of the threshold round of Attema–Cramer–Kohl after its
+first draw: the threshold round draws the centre from its pool by index and then runs the block step
+on the rest of the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The block finder instead
+draws its centre uniformly from the whole challenge space and takes its pools from `neighbourPool`,
+so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder. The sampler for the whole challenge is an
+argument: `SampleableType.piOfFintype` supplies it for a dependent product.
 
 ## Quadratic forks: seeded vs replay
 
@@ -207,8 +233,8 @@ What is **not** covered:
 - **No transcript extraction against a rewound prover.** The finder's calls are genuine
   acceptance-oracle calls (`OracleComp.runFinder_coordFinder` identifies them with the loop's
   lookups), and frozen reruns carry its success and cost to a prover. Recovering the prover's
-  *responses* on the found challenges, by replaying them against the frozen world, is not yet a
-  library construction; see *Against a rewound prover* below.
+  *responses* on the found challenges is `Rewinding.recover`, which is generic in the finder and
+  is not specialized here; see *Against a rewound prover* below.
 - **No security parameter.** `CoordSpeciallySoundAt` is the extensional, fixed-statement clause of
   Definition 2.29 — no polynomial-time requirement, no joint bad event, no asymptotics. So this is
   not Definition 2.28.
@@ -233,7 +259,7 @@ noncomputable def coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι 
   if ρ c₀ then do
     let d ← Fintype.mPi (coordDraws k ρ c₀)
     let cost : ℕ := 1 + ∑ j, (d j).length
-    if ∀ j, (collected ρ c₀ d j).card = k - 1 then
+    if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
       return (some (coordFamily c₀ (collected ρ c₀ d)), cost)
     else return (none, cost)
   else return (none, 1)
@@ -243,9 +269,11 @@ The two agree on everything the bound sees. `prEvent_isSome_coordForkOp` proves 
 with exactly the core's probability — which column order it happened to draw is irrelevant, because
 it stops only on success or on exhaustion (`countP_of_mem_support_drawUntil` is what pins that
 down) — and `coordForkOp_success` proves a successful run returns a coordinate-wise `k`-special
-sound set of accepting challenges. Both the core and the loop reach that conclusion through the
-same `coordFamily_success`, which asks only for `k − 1` accepting replacements per coordinate and
-does not care which ones.
+sound set of accepting challenges. The core reaches that conclusion through `coordFamily_success`,
+which asks only for `k − 1` accepting replacements per coordinate and does not care which ones. The
+loop reaches it as the constant case of the block loop: `coordForkOpAt_success` rewrites with
+`blockForkOpAt_const` and reads `blockForkOpAt_success`, whose output is a block star by
+`CoordinateWise.isBlockSpecialSound_neighbourFamily`.
 
 `coordForkOpT` is the same loop carrying the prover's responses, so its output clause is about
 *transcripts*; it is what `CoordinateFork/Extraction.lean` names as the extractor.
@@ -429,10 +457,9 @@ and cost bounds to an acceptance oracle implemented by such reruns, with the acc
 as the prover's honest acceptance probability averaged over challenges (`finder_bounds_honest`).
 So `isFinder_coordFinder` already bounds Figure 11 against a real prover.
 
-What is not yet a library construction is the last step of extraction: a finder returns
-challenges, and a witness extractor needs the prover's responses on them. Replaying the found
-challenges against the same frozen world returns the responses of the runs the finder saw, by the
-policy's `frozen` law (`Rewinding.ResetPolicy.frozen_run`). That transcript-recovery layer is
-generic over finders, so it serves the threshold finder as well, and is planned as its own change.
-Until it lands, `CoordinateFork/Extraction.lean` extracts in the table model, where the responses
-are a table.
+The last step of extraction is transcript recovery: a finder returns challenges, and a witness
+extractor needs the prover's responses on them. `Rewinding.recover` runs any finder against frozen
+reruns, caches the output of every run it makes, and hands the extractor the transcripts at the
+points of the finder's output (`Rewinding.ResetPolicy.recover_bounds_honest`).
+[rewinding.md](rewinding.md) describes it. `CoordinateFork/Extraction.lean` still extracts in the
+table model, where the responses are a table.
