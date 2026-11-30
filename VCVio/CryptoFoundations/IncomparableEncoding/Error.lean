@@ -38,6 +38,12 @@ variable {m : Type → Type v} [Monad m] {PP M E : Type*} {R : Type} {n radix : 
 @[expose] def LosslessSampler (runtime : ProbCompRuntime m) {α : Type} (sample : m α) : Prop :=
   runtime.evalDist ((fun _ => true) <$> sample) {true} = 1
 
+/-- Every `ProbComp` is lossless in the canonical runtime. -/
+theorem losslessSampler_probComp {α : Type} (oa : ProbComp α) :
+    LosslessSampler ProbCompRuntime.probComp oa := by
+  unfold LosslessSampler
+  simp
+
 /-- Uniform finite sampling is lossless and assigns each element inverse-cardinality mass. -/
 @[expose] def UniformSampler (runtime : ProbCompRuntime m) {α : Type} [Fintype α]
     (sample : m α) : Prop :=

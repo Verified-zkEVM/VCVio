@@ -70,6 +70,23 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+## Runs with fixed answers
+
+`evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
+[`RunLog.lean`](../../VCVio/OracleComp/QueryTracking/RunLog.lean) records the path it follows:
+`OracleComp.runLog ans oa` lists the queries of that run, oldest first, with their answers, and
+`evalWithAnswerFn_withQueryLog` identifies it with `withQueryLog` answered by `ans`. The log of a
+bind concatenates the logs, the log of `simulateQ impl oa` concatenates the handler's logs
+(`runLog_simulateQ`), answer functions that agree at every logged query give the same run and the
+same log, and `length_filterMap_runLog_le` bounds the logged queries that a predicate-targeted
+query bound counts. `tableQueryLog` in `RandomOracle/FreshQuery.lean` is `runLog` against a
+complete answer table.
+
+A program whose queries all satisfy `P` does not read a cache outside `P`: from two caches that
+agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy` returns the
+same results, and so does
+`OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
+
 ## Universes
 
 `CostModel` and `WorstCaseCostBound` take the query index, the responses, the program result and
@@ -97,6 +114,7 @@ universe.
 | `VCVio/OracleComp/QueryTracking/CostModel/Simulation.lean` | Weighted cost bounds for actual oracle-query substitution |
 | `VCVio/OracleComp/QueryTracking/QueryBound/Weighted.lean` | Weighted charge bounds through stateful and stateless handlers, per-kind budgets, and the completed-path bound |
 | `VCVio/OracleComp/QueryTracking/DeterminedCost.lean` | Deterministic executions and singleton-response complete-path costs |
+| `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
 | `VCVio/OracleComp/QueryTracking/AdaptivePrefix.lean` | Shared-ROM stopping-time bounds for an adaptive prefix followed by a transcript-dependent suffix |
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
@@ -126,6 +144,35 @@ proof fixtures in `VCVioTest/OracleComp/CostSimulation.lean` exercise the substi
 response-dependent routing, repeated labels and the empty-response boundary. Runtime checks
 execute the concrete routing and vector counters; they do not test proof terms, which are erased.
 Run the concrete checks with `lake exe oracle_cost_tests`; `lake test` includes that executable.
+
+## Adaptive trials and cache charges
+
+For an adaptive caller, charge a counted trial in the state in which the call starts.
+Under `OracleComp.BernoulliMoment.CountsTrials`, each call either leaves the trial counter alone
+or increments it by one on every supported reply.
+`CountsTrials.expected_trials_eq_charge` identifies the expected final count with the initial
+count plus PolyFun's expected charge over the caller's free program.
+The per-call charge is the probability of that increment.
+For example, a fair trial that stops on success and allows at most two attempts incurs one charge
+for its first attempt and another with probability one half, for an expected charge of 3/2.
+See `VCVioTest/AdaptiveTrialCount.lean` for the checked example.
+
+Meter placement matters when a public hash read can touch two cache rows at one physical address.
+With one row already present, fetching the missing row makes a fresh row query but adds zero
+physical addresses.
+`CanonicalGraph.PairedQueries.metered_footprint` bounds the final number of physical addresses by
+the initial number plus the original caller's charge on each supported run.
+The two rows contribute at most one address to this bound.
+
+PolyFun's `PFunctor.FreeM.Path.exists_run_liftM_amortized` transfers target charges along a
+completed path using a potential on the handler state.
+Its inequality is `target charge + initial potential ≤ final potential + source charge`.
+The footprint theorem uses `final footprint ≤ initial footprint + caller charge`.
+PolyFun also bounds resource growth by a uniform program budget in
+`PFunctor.FreeM.IsChargeBound.le_of_canReturn_run_liftM`.
+The footprint theorem charges the caller for the calls it made on the particular return path.
+For the meter that counts individual keys forwarded by a memoizing handler, see
+[PolyFun's cache-meter law](https://github.com/Verified-zkEVM/PolyFun/pull/499).
 
 ## Association-list cache representation
 
@@ -598,3 +645,29 @@ repetitions and a one-point hash range. The count measures hash calls; prover-lo
 response arithmetic, and cache lookup work have separate costs. Ordinary-import consumers in
 `VCVioTest/FischlinExpectedCost.lean` also check the joint output/count/cache law for repeated
 cached queries with a nonzero answer, where the fresh-search formula's hypotheses do not hold.
+
+
+## Branch-uniform exact query counts
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Exact` for
+`OracleComp.QueryBound.ExactQueryCount`. Its constructors certify zero queries for a return
+and one query plus a common certified continuation count for a query node. `bind` permits
+different intermediate and final result universes; `map` preserves the count.
+
+`VCVio.OracleComp.QueryTracking.QueryBound.Exact.Sequence` provides `fin_mOfFn`, which sums
+per-index counts, and `foldlM`, which multiplies a uniform step count by the list length.
+Repeated addresses and repeated items retain their separate query charges.
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Exact.Cost` to interpret a structural
+certificate using `ExactQueryCount.queryCostExactly`. It supplies unit-cost exactness on
+reachable results for every interpreter with `Monad`, `LawfulMonad`, `MonadAttach` and
+`LawfulMonadAttach`. Source indices and runtime may have independent universes; responses,
+returned values and the natural-number writer payload are in `Type`.
+
+`VCVio.OracleComp.QueryTracking.WriterCost.LawfulAttach` supplies the supporting one-way
+writer rules. Exactness on support alone does not assert that an execution is reachable.
+It also does not imply a structural certificate: a deterministic interpreter can select a
+single branch of a program whose other branches perform different numbers of queries.
+With an empty response type, even structural counts need not be unique. Use the structural
+certificate when every syntactic response branch must have a common count, and the existing
+pathwise cost API when reasoning about an interpreter's reachable executions.
