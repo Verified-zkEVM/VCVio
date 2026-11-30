@@ -51,16 +51,6 @@ oracle. The final target is excluded from the adversary's received-input basis. 
     QueryImpl (weightedInterfaceSpec I M G) (StateT (List V) ProbComp) :=
   indexedWeightedTableOracle terms table hash (fun _ => sign) hashRep (fun _ => signRep)
 
-/-- Interpreting all private base lookups by one table preserves chronological execution. -/
-theorem weightedOracle_table {F I M R G V α : Type} [AddMonoid R] [SMul F R]
-    (terms : M → List (I × F)) (table : I → R)
-    (hash sign : R → G) (hashRep signRep : R → V)
-    (oa : OracleComp (weightedInterfaceSpec I M G) α) (initial : List V) :
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn table))
-      ((simulateQ (weightedOracle terms hash sign hashRep signRep) oa).run initial) =
-      (simulateQ (weightedTableOracle terms table hash sign hashRep signRep) oa).run initial :=
-  indexedWeightedOracle_table terms table hash (fun _ => sign) hashRep (fun _ => signRep) oa initial
-
 /-- A fixed table interprets both the interaction and its final polynomial target. -/
 theorem weightedExtractionProgram_table {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] (terms : M → List (I × F)) (table : I → R)
