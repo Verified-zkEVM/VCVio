@@ -11,6 +11,14 @@ with the same parameter set and test-case IDs. The NOTICE's fixture and record c
 match. The executable itself also fails unless `acvpFixtures` lists each `.json` file of the
 directory exactly once.
 
+Types. Fixtures are strict JSON: duplicate object keys and the non-standard constants `NaN`,
+`Infinity` and `-Infinity` are errors. `schema_version` must be the integer `SCHEMA_VERSION`, and
+`parameterSet` one of the twelve FIPS 205 parameter sets. Each record may carry only the fields
+of its mode, each of its exact JSON type: IDs are integers (not booleans or floats),
+`deterministic` and `testPassed` are booleans, and byte fields are strings of an even number of
+hexadecimal digits. Every comparison with the pinned source and with the expected constants also
+compares JSON types, so `1` does not equal `true` and `21.0` does not equal `21`.
+
 Records. Each source file's SHA-256 digest must equal the pinned digest. Each fixture must cite
 the pinned revision and exactly the pinned digests. Each record must equal the upstream test
 case it names, with prompt and expected-result fields merged:
@@ -57,10 +65,33 @@ SOURCES = {
 SIGNATURE_BYTES = {
     "128s": 7856, "128f": 17088, "192s": 16224, "192f": 35664, "256s": 29792, "256f": 49856,
 }
+SCHEMA_VERSION = 1
+PARAMETER_SETS = {
+    f"SLH-DSA-{family}-{level}{variant}"
+    for family in ("SHA2", "SHAKE") for level in (128, 192, 256) for variant in "sf"
+}
 ROOT_KEYS = {
     "schema_version", "classification", "source", "selection", "parameterSet",
     "keyGen", "sigGen", "sigVer",
 }
+# The fields each record of a mode may carry, with their JSON types. `HEX` marks a byte string.
+HEX = "hex"
+COMMON_FIELDS = {"vsId": int, "tgId": int, "tcId": int}
+RECORD_FIELDS = {
+    "keyGen": COMMON_FIELDS | {
+        "skSeed": HEX, "skPrf": HEX, "pkSeed": HEX, "pk": HEX, "sk": HEX,
+    },
+    "sigGen": COMMON_FIELDS | {
+        "deterministic": bool, "sk": HEX, "message": HEX, "additionalRandomness": HEX,
+        "signature": HEX, "signatureInterface": str,
+    },
+    "sigVer": COMMON_FIELDS | {
+        "testPassed": bool, "pk": HEX, "message": HEX, "signature": HEX,
+        "signatureInterface": str,
+    },
+}
+OPTIONAL_FIELDS = {"additionalRandomness", "signatureInterface"}
+HEX_DIGITS = re.compile(r"[0-9A-Fa-f]*")
 # Fixtures whose verification cases are named individually rather than chosen as the first
 # accepted and first full-length rejected case of their group.
 NAMED_VERIFICATION_CASES = {"vectors.json"}
@@ -142,6 +173,70 @@ def require(condition: bool, message: str) -> None:
         raise FixtureError(message)
 
 
+def same_json(left: object, right: object) -> bool:
+    """JSON equality that also compares types: `true` is not `1`, and `21.0` is not `21`."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(same_json(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(map(same_json, left, right))
+    return left == right
+
+
+def reject_constant(name: str) -> None:
+    raise FixtureError(f"non-standard JSON constant {name}")
+
+
+def load_json(raw: bytes | str, label: str) -> object:
+    """Strict JSON: a duplicate object key or `NaN`/`Infinity` is an error."""
+    def unique_object(pairs: list[tuple[str, object]]) -> dict:
+        keys = [key for key, _ in pairs]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        require(duplicates == [], f"duplicate keys {duplicates}")
+        return dict(pairs)
+    try:
+        return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    except FixtureError as error:
+        raise FixtureError(f"{label}: {error}") from None
+    except ValueError as error:
+        raise FixtureError(f"{label}: not JSON: {error}") from None
+
+
+def check_record_types(label: str, mode_name: str, record: object) -> None:
+    """A record carries only its mode's fields, each of its exact JSON type."""
+    require(type(record) is dict, f"{label}: not a JSON object")
+    fields = RECORD_FIELDS[mode_name]
+    unknown = sorted(set(record) - set(fields))
+    require(unknown == [], f"{label}: unknown fields {unknown}")
+    missing = sorted(set(fields) - OPTIONAL_FIELDS - set(record))
+    require(missing == [], f"{label}: missing fields {missing}")
+    for key, value in record.items():
+        expected = str if fields[key] == HEX else fields[key]
+        require(type(value) is expected,
+                f"{label}: field {key} is {type(value).__name__}, not {expected.__name__}")
+        if fields[key] == HEX:
+            require(len(value) % 2 == 0, f"{label}: field {key} has an odd number of characters")
+            require(HEX_DIGITS.fullmatch(value) is not None,
+                    f"{label}: field {key} has a character that is not a hexadecimal digit")
+
+
+def check_root_types(name: str, root: object) -> None:
+    """The fixture's top level has exactly the supported fields, version and parameter set."""
+    require(type(root) is dict, f"{name}: not a JSON object")
+    require(set(root) == ROOT_KEYS, f"{name}: top-level fields {sorted(root)}")
+    require(same_json(root["schema_version"], SCHEMA_VERSION),
+            f"{name}: schema_version {root['schema_version']!r}, supported {SCHEMA_VERSION}")
+    require(type(root["parameterSet"]) is str and root["parameterSet"] in PARAMETER_SETS,
+            f"{name}: unknown parameterSet {root['parameterSet']!r}")
+    for mode_name in RECORD_FIELDS:
+        require(type(root[mode_name]) is list, f"{name}: {mode_name} is not a JSON array")
+        for index, record in enumerate(root[mode_name]):
+            case = record.get("tcId") if type(record) is dict else None
+            check_record_types(f"{name}: {mode_name} record {index} (tcId {case!r})", mode_name,
+                               record)
+
+
 def ids(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip()]
 
@@ -152,7 +247,7 @@ def load_sources(source_dir: Path) -> dict[str, dict]:
         raw = (source_dir / relative.removeprefix(SOURCE_PREFIX)).read_bytes()
         require(hashlib.sha256(raw).hexdigest() == expected_hash,
                 f"source hash mismatch: {relative}")
-        sources[relative] = json.loads(raw)
+        sources[relative] = load_json(raw, relative)
     return sources
 
 
@@ -186,13 +281,13 @@ class Mode:
 
 def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
     """Check one fixture and return its parameter set and test-case IDs by role."""
-    root = json.loads(path.read_text())
     name = path.name
-    require(set(root) == ROOT_KEYS, f"{name}: top-level fields {sorted(root)}")
-    require(root["classification"] == CLASSIFICATION, f"{name}: classification")
-    require(root["source"] == {
+    root = load_json(path.read_bytes(), name)
+    check_root_types(name, root)
+    require(same_json(root["classification"], CLASSIFICATION), f"{name}: classification")
+    require(same_json(root["source"], {
         "repository": REPOSITORY, "commit": COMMIT, "release": RELEASE, "files": SOURCES,
-    }, f"{name}: source block differs from the pinned revision and digests")
+    }), f"{name}: source block differs from the pinned revision and digests")
     parameter_set = root["parameterSet"]
     full_length = 2 * SIGNATURE_BYTES[parameter_set[-4:]]
     for mode_name, mode in modes.items():
@@ -210,7 +305,7 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
                 merged["deterministic"] = group["deterministic"]
             differing = sorted(key for key in set(record) | set(merged)
                                if key not in record or key not in merged
-                               or record[key] != merged[key])
+                               or not same_json(record[key], merged[key]))
             require(differing == [], f"{label}: differs from the upstream record in {differing}")
             if mode_name == "keyGen":
                 require(test is group["tests"][0], f"{label}: not the first case of its group")
@@ -219,9 +314,9 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
                 require(len(test["message"]) == shortest, f"{label}: not a shortest message")
     key_gen, sig_gen, sig_ver = root["keyGen"], root["sigGen"], root["sigVer"]
     require(len(key_gen) == 1, f"{name}: one keyGen record")
-    require([r["deterministic"] for r in sig_gen] == [True, False],
+    require(same_json([r["deterministic"] for r in sig_gen], [True, False]),
             f"{name}: sigGen is one deterministic then one hedged record")
-    require([r["testPassed"] for r in sig_ver] == [True, False],
+    require(same_json([r["testPassed"] for r in sig_ver], [True, False]),
             f"{name}: sigVer is one accepted then one rejected record")
     require(len(sig_ver[1]["signature"]) == full_length,
             f"{name}: rejected signature is not of full length")
@@ -240,7 +335,7 @@ def check_fixture(path: Path, modes: dict[str, Mode]) -> dict:
     expected_selection = (
         named_selection(parameter_set, case_ids, full_length // 2)
         if name in NAMED_VERIFICATION_CASES else rule_selection(parameter_set))
-    require(root["selection"] == expected_selection, f"{name}: selection")
+    require(same_json(root["selection"], expected_selection), f"{name}: selection")
     return {
         "parameterSet": parameter_set,
         "ids": [r["tcId"] for r in key_gen + sig_gen + sig_ver],
