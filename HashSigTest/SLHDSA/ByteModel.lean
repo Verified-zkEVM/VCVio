@@ -219,12 +219,15 @@ def parseHex (hex : String) : Except String (List Byte) := do
     | none => throw s!"{c.quote} is not a hexadecimal digit"
   pure (bytesOfHexDigits digits)
 
-/-- The field `key` of the fixture record `label`. -/
+/-- The field `key` of the fixture record `label`. A missing field and a value of the wrong type
+are errors naming the record and field. -/
 def field (α : Type) [Lean.FromJson α] (label : String) (record : Lean.Json) (key : String) :
     IO α :=
-  match record.getObjValAs? α key with
-  | .ok value => pure value
-  | .error error => throw (IO.userError s!"ACVP fixture {label}: field {key}: {error}")
+  match record.getObjVal? key with
+  | .error _ => throw (IO.userError s!"ACVP fixture {label}: field {key} is missing")
+  | .ok json => match Lean.fromJson? json with
+    | .ok value => pure value
+    | .error error => throw (IO.userError s!"ACVP fixture {label}: field {key}: {error}")
 
 /-- The hexadecimal field `key` of the fixture record `label`, as bytes. -/
 def hexField (label : String) (record : Lean.Json) (key : String) : IO (List Byte) := do
@@ -259,6 +262,9 @@ def checkHexDecoder : IO Unit := do
     (← throwsExactly (hexField "vectors-test.json sigGen tcId 1" record "signature")
       "ACVP fixture vectors-test.json sigGen tcId 1: field signature: \
         'Z' is not a hexadecimal digit")
+  ensure "hexField names a missing field"
+    (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "pk")
+      "ACVP fixture vectors-test.json keyGen tcId 1: field pk is missing")
   ensure "hexField rejects a number"
     (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "tcId")
       "ACVP fixture vectors-test.json keyGen tcId 1: field tcId: String expected")
@@ -273,8 +279,8 @@ def checkSchemaVersion (file : String) (root : Lean.Json) : IO Unit := do
     throw (IO.userError
       s!"ACVP fixture {file}: field schema_version: {version}, supported {acvpSchemaVersion}")
 
-/-- `checkSchemaVersion` accepts version 1 and rejects another number, a string, a boolean and a
-decimal fraction, naming the fixture and field. -/
+/-- `checkSchemaVersion` accepts version 1 and rejects another number, a string, a boolean, a
+decimal fraction and a missing field, naming the fixture and field. -/
 def checkSchemaVersionRejections : IO Unit := do
   let root (version : Lean.Json) := Lean.Json.mkObj [("schema_version", version)]
   checkSchemaVersion "vectors-test.json" (root 1)
@@ -287,6 +293,9 @@ def checkSchemaVersionRejections : IO Unit := do
     ensure s!"schema_version {version.compress} is rejected"
       (← throwsExactly (checkSchemaVersion "vectors-test.json" (root version))
         "ACVP fixture vectors-test.json: field schema_version: Natural number expected")
+  ensure "a missing schema_version is reported by name"
+    (← throwsExactly (checkSchemaVersion "vectors-test.json" (Lean.Json.mkObj []))
+      "ACVP fixture vectors-test.json: field schema_version is missing")
 
 /-- ACVP keyGen: `slh_keygen_internal` at the record's seeds gives its public and secret keys. -/
 def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
