@@ -12,7 +12,7 @@ public import VCVio.OracleComp.QueryTracking.Tracing.Core
 # Query counting and cost instrumentation
 
 Response-independent writer traces accumulate per-query costs and per-index query counts.
-Their output projections and operational support equations preserve the original program.
+Mapping `Prod.fst` over an instrumented run recovers the simulation with the original handler.
 Counting uses an additive writer backed by `Multiplicative (QueryCount ι)`; an abort in the
 underlying monad can discard the whole writer result.
 -/
@@ -72,6 +72,7 @@ lemma withCost_apply (so : QueryImpl spec m) (costFn : spec.Domain → ω)
     so.withCost costFn t = (do tell (costFn t); so t) := by
   exact withTraceBefore_apply so costFn t
 
+/-- Dropping the accumulated cost recovers the simulation with `so` in the base monad. -/
 lemma fst_map_run_withCost [LawfulMonad m]
     (so : QueryImpl spec m) (costFn : spec.Domain → ω) (mx : OracleComp spec α) :
     Prod.fst <$> (simulateQ (so.withCost costFn) mx).run = simulateQ so mx :=
@@ -86,11 +87,8 @@ lemma run_simulateQ_withCost_const_one [LawfulMonad m]
       (·, 1) <$> simulateQ so mx :=
   run_simulateQ_withTraceBefore_const_one so mx
 
-/-! ### EvalDist Bridge for `withCost`
-
-These lemmas connect the result-marginal distribution of a `withCost`-instrumented
-computation to the distribution of the uninstrumented computation, enabling direct
-probability-level reasoning about traced computations. -/
+/-- The simulation has the same possible return values after dropping the cost. This follows
+by applying `support` to `fst_map_run_withCost`. -/
 lemma support_fst_run_withCost [LawfulMonad m] [MonadAttach m]
     (so : QueryImpl spec m) (costFn : spec.Domain → ω) (mx : OracleComp spec α) :
     support (Prod.fst <$> (simulateQ (so.withCost costFn) mx).run) =
