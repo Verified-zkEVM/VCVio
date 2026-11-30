@@ -43,7 +43,7 @@ theorem explainProgram_transcript_view [Field F]
       (if (a.1.value.groups false).isEmpty then []
         else (a.1.coefficients false).headD []), a.2)) <$>
       (simulateQ (LinearFunctional.transcriptOracle hash sign)
-        (simulateQ ⟨fun q => AGM.oracle q.value⟩
+        (simulateQ (forgetExplanations AGM.oracle)
           (simulateQ relabel
             (Pairing.explainProgram (G := AGM.Group G₁ G₂) e program st)))).run tr =
     (fun a => realReductionView a.1 a.2) <$>
@@ -74,10 +74,8 @@ theorem explainProgram_transcript_view [Field F]
           change simulateQ _ (liftM ((AGM.rawSpec M G₁).query (.inl (.inl n)))) = _
           exact simulateQ_spec_query _ _
         simp only [Pairing.explainProgram_query_bind, simulateQ_bind, simulateQ_spec_query,
-          withCoins_apply_inr, QueryImpl.ofLift_apply, hcoin,
-          simulateQ_pure,
-          StateT.run_bind, StateT.run_pure,
-          map_bind]
+          forgetExplanations_apply, withCoins_apply_inr, QueryImpl.ofLift_apply, hcoin,
+          simulateQ_pure, StateT.run_bind, StateT.run_pure, map_bind]
         simp only [realReductionHandler_apply, StateT.run, bind_assoc, pure_bind,
           LinearFunctional.transcriptOracle_apply, bind_map_left, receive_empty]
         apply bind_congr
@@ -85,7 +83,8 @@ theorem explainProgram_transcript_view [Field F]
         simpa only [StateT.run] using ih coin st tr
       · rcases q with ⟨m | m, gs⟩ <;>
           simp only [Pairing.explainProgram_query_bind, explain, Pairing.sourceMessage,
-            simulateQ_bind, simulateQ_spec_query, withCoins_apply_inl, sourceOracle,
+            simulateQ_bind, simulateQ_spec_query, forgetExplanations_apply, withCoins_apply_inl,
+            sourceOracle,
             bind_assoc, pure_bind,
             StateT.run_bind,
             LinearFunctional.transcriptOracle_hash, LinearFunctional.transcriptOracle_sign,

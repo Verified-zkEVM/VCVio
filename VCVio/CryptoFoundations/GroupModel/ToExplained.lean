@@ -371,7 +371,7 @@ theorem run_value {N : Type → Type} [Monad N] [LawfulMonad N]
         let reply ← game q.value
         pure (reply, extend basis reply.groups)⟩ p).run b =
       Explained.value <$>
-        simulateQ (spec := explainedSpec F G Query Reply) ⟨fun q => game q.value⟩ p := by
+        simulateQ (spec := explainedSpec F G Query Reply) (forgetExplanations game) p := by
   induction p using OracleComp.inductionOn generalizing b with
   | pure out => simp
   | query_bind q next ih =>

@@ -141,10 +141,7 @@ private theorem countedPhase_wire_eq_externalView :
             (SigningView.ofTotal (Bridge.wireAlgorithm ctx))
             (Bridge.encodeWirePublicKey keys.1) keys.2 body).runAdd := by
   intro C inst policy ctx keys generated α body
-  have interpreted := QueryImpl.simulateQ_simulateQ_eq_of_apply
-    (impl := ⟨fun input => attachLog ctx (SigningView.countedHandler (contextPolicy ctx policy)
-      (SigningView.ofTotal (Bridge.wireAlgorithm ctx)) (Bridge.encodeWirePublicKey keys.1) keys.2
-      input)⟩)
+  have interpreted := QueryImpl.simulateQ_simulateQ_eq_mk_of_apply
     (countedHandler_attach policy ctx keys generated) body
   have natural := PFunctor.FreeM.liftM_natural
     (SigningView.countedHandler (contextPolicy ctx policy)

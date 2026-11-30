@@ -347,8 +347,8 @@ theorem holds_of_mem_support_run_add_stateful_withLogging
   let mixed : QueryImpl (spec + loggedSpec)
       (WriterT (QueryLog loggedSpec) (StateT World ProbComp)) :=
     QueryImpl.add (ambient.liftTarget _) service.withLogging
-  let augmented : QueryImpl (spec + loggedSpec) (StateT (World × QueryLog loggedSpec) ProbComp) :=
-    ⟨fun input => WriterT.appendToState (mixed input)⟩
+  let augmented := QueryImpl.mk fun input : (spec + loggedSpec).Domain =>
+    WriterT.appendToState (mixed input)
   let JointInv : World × QueryLog loggedSpec → Prop :=
     fun current => Inv current.2 current.1
   have augmented_step (input : (spec + loggedSpec).Domain)

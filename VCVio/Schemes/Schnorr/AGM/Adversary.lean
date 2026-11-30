@@ -107,6 +107,6 @@ structure AlgebraicAdversary (F G M : Type) [Field F] [AddCommGroup G] [Module F
     [Field F] [SampleableType F] [AddCommGroup G] [Module F G] [DecidableEq G]
     [SampleableType G] (A : AlgebraicAdversary F G M) (g : G) :
     SignatureAlg.UnforgeableAdversary (signature F G g M) where
-  main pk := AGM.forgery <$> simulateQ ⟨fun q => AGM.oracle q.value⟩ (A.main (AGM.initial g pk))
+  main pk := AGM.forgery <$> simulateQ (forgetExplanations AGM.oracle) (A.main (AGM.initial g pk))
 
 end Schnorr

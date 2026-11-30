@@ -107,7 +107,8 @@ when `VCVio/` had 810 modules.
   lemmas instead brought them to 1.00–1.05× and lowered the total by about 6 s more. The largest
   remaining differences are `GPVHashAndSign/GameRuns` (1.20×), `PointerChainPuzzle/HidingIdeal` and
   `QueryTracking/QueryLog` (1.12× each).
-- **ArkLib.** 1164 of 1277 `ArkLib/` modules, one run each, before the run was stopped: 3041 s
+- **ArkLib.** On the earlier port, onto ArkLib `4c9a2bd3b`: 1164 of 1277 `ArkLib/` modules, one
+  run each, before the run was stopped: 3041 s
   before and 2968 s after (0.976×). Single runs of 2–5 s modules vary by up to 30% here; the
   largest apparent slowdowns (FRI `Spec/SingleRound` 1.62×, `ToyProblem/ConstrainedCode`,
   `Sumcheck/Spec/General`) were not re-timed.
@@ -119,22 +120,21 @@ when `VCVio/` had 810 modules.
 
 ## Consumer test: ArkLib
 
-ArkLib was moved onto both changes as a downstream test, in two commits: the first moves its pins
-to PolyFun and VCVio `main` without the change, the second takes the change. The second commit
-touches 69 library files, 55 test files and the four runtime executables in `scripts/`.
+ArkLib was moved onto both changes as a downstream test, in two commits: the first moves its
+VCVio pin to `main` without the change, the second takes the change and pins both forks. The
+second commit touches 77 library files, 65 test files and the four runtime executables in
+`scripts/`.
 
 | Class of edit | Hunks |
 | --- | --- |
-| Handler built with `where toFun …` instead of `fun … =>` | 216 |
-| Raw function or draw wrapped as `⟨…⟩` where a handler is expected | 243 |
-| `funext` or `congrFun` on handlers replaced by `ext` or `QueryImpl.congr_fun` | 28 |
-| `@[simps]` added, an `_apply` lemma named, or `toHandler` | 27 |
-| Other: type ascriptions, named arguments, one restructured proof | 25 |
+| Handler built with `where toFun …` instead of `fun … =>` | 179 |
+| Raw function or draw wrapped as `⟨…⟩` or `QueryImpl.mk` where a handler is expected | 281 |
+| `funext` or `congrFun` on handlers replaced by `ext` or `QueryImpl.ext` | 33 |
+| `@[simps]` added, an `_apply` lemma named, or `toHandler` | 38 |
+| Other: type ascriptions, named arguments, restructured steps | 32 |
 
-Twenty-four ArkLib library handlers (two with `-isSimp`) and one test handler are tagged
-`@[simps]`. None of the
-roughly 270 `change`, `show` and `rfl` steps across handlers that a census flagged as at risk
-broke. No theorem was weakened, and no `erw`, option or suppression was added.
+Thirty-six ArkLib library handlers (fourteen with `-isSimp`) and one test handler are tagged
+`@[simps]`. No theorem was weakened, and no `erw`, option or suppression was added.
 
 ## What the ports exposed
 
@@ -154,6 +154,10 @@ broke. No theorem was weakened, and no `erw`, option or suppression was added.
 | ArkLib `Security/Agreement.lean`, `KnowledgeComposition.lean` | Rewrites of transported or combined draws failed | `⇑(e ▸ f)` is not syntactically `e ▸ ⇑f`, and `?d p` does not unify with `⇑(d p)` | The statement transports a handler; the draw argument is named |
 | ArkLib `Interaction/Oracle/DerivedOracles` test | No coercion to a function | A handler stored as `(OracleBundle.ofSpec spec).Data` is not seen as a `QueryImpl` without unfolding | `QueryImpl.toFun` is written explicitly |
 | VCVio BLS `Generic/Cache`, `Generic/ReductionCost`, `AGM/Reductions`; Fiat–Shamir `Stateful/Compatibility` | 1.27–1.84× slower | `simp [foo, …]` unfolded handlers that have application lemmas | The proofs name `foo_apply`, or drop `foo` where its lemma is already a simp lemma |
+| VCVio group-model schemes (BLS, OOPS, Proximity, Schnorr, Synchronized PS), ArkLib KZG | Thirty runs answered explained requests with `⟨fun q => oracle q.value⟩`, eleven of them only with a typed binder `(q : Explained _ _ _)` | `⟨…⟩` elaborates its function before `simulateQ` has fixed the interface, so `q.value` cannot resolve; a raw function was elaborated after it | `forgetExplanations oracle`, a named handler with an application lemma |
+| VCVio `QueryImpl/Compose.lean` | `rw [simulateQ_simulateQ_eq_of_apply (fun _ => rfl) p]` needed the composite handler named | `?impl.toFun t` is not a pattern for unification, as `?impl t` was | `simulateQ_simulateQ_eq_mk_of_apply` takes the answer function, which unification reads off the hypothesis |
+| VCVio sums and untyped `let`s | `impl + ⟨f⟩` needed `(⟨f⟩ : QueryImpl spec m)` | Each summand of `+` is elaborated without an expected type, and `⟨…⟩` needs one | `QueryImpl.mk fun (x : X) => (… : m R)` where the binder and the answer are typed; an ascription otherwise |
+| ArkLib `StateRestoration/Game.lean` | The universe rule reported `recordedAnswers` | Built with `where toFun`, the definition generalizes the universe of `[]ₒ`, which no argument determines; its callers use `[]ₒ` at universe 0 | The signature states `[]ₒ : OracleSpec.{0, 0} PEmpty` |
 | ArkLib CI | The handler linters do not run | ArkLib imports VCVio modules, not its umbrella, and runs no environment linters | Recorded; with `VCVio.Lint.HandlerApply` imported, ArkLib reports nothing |
 
 Challenge draws in ArkLib (`combineDraw`, `prefixDraw`, `suffixDraw`, `transportDraw`, `sampler`)
@@ -165,8 +169,8 @@ wrapped where a handler is expected.
 | Repository | Hunks | Mechanical | Other |
 | --- | --- | --- | --- |
 | PolyFun | 325 | 290 (89%), including 48 signatures respelled from function types to `Handler` | the `HAdd` instance, combinator names replacing raw lambdas, import lines |
-| VCVio | 1834 | 1704 (93%) | ascriptions, `change` repairs, the cases above |
-| ArkLib | 539 | 514 (95%) | ascriptions, named arguments, one restructured proof |
+| VCVio | 1842 | 1685 (91%) | ascriptions, `change` repairs, the cases above |
+| ArkLib | 563 | 531 (94%) | ascriptions, named arguments, restructured steps |
 
-Counts are diff hunks classified by pattern, so they are approximate. VCVio tags 258 handlers with
+Counts are diff hunks classified by pattern, so they are approximate. VCVio tags 259 handlers with
 `@[simps]`, 90 of them `-isSimp`.

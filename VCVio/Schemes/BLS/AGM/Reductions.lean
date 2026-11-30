@@ -43,7 +43,7 @@ private def reductionRun {F M G₁ G₂ R V : Type} [Zero F]
   (simulateQ (M →ₒ R).romImpl
     (GroupModel.LinearFunctional.extractionProgram (fun out => out.value.data)
       hash sign hashRep signRep basis
-      (simulateQ ⟨fun q => AGM.oracle q.value⟩
+      (simulateQ (forgetExplanations AGM.oracle)
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F M G₁ G₂ : Type}
@@ -93,7 +93,7 @@ private def rawMain {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) (pk : G₁ × G₂) :=
-  simulateQ ⟨fun q => oracle q.value⟩ (A.main (initialInput g₁ g₂ pk))
+  simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
 
 private def received {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
     (hash sign : M → G₁) (tr : Transcript M) : Groups (Group G₁ G₂) :=
@@ -122,7 +122,7 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
       fixedRun hash sign (rawMain A pk) =
       A.toAdversary.run (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk) := by
   let input := initialInput g₁ g₂ pk
-  let impl₁ := (fixedOracle hash sign) ∘ₛ (⟨fun q => oracle q.value⟩
+  let impl₁ := (fixedOracle hash sign) ∘ₛ (forgetExplanations oracle
     : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply) (OracleComp (rawSpec M G₁)))
   let impl₂ : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
       (StateT (Groups (Group G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
@@ -132,9 +132,9 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
       (impl₁ q).run tr = (impl₂ q).run (received input.groups hash sign tr) := by
     intro ⟨⟨q, groups⟩, coeff⟩ tr
     rcases q with ((n | m) | m) <;>
-      simp only [impl₁, impl₂, QueryImpl.apply_compose, oracle, fixedPlainOracle_apply,
-        simulateQ_map, simulateQ_spec_query, StateT.run_map, StateT.run_mk,
-        bind_pure_comp, Functor.map_map]
+      simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply, oracle,
+        fixedPlainOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
+        StateT.run_mk, bind_pure_comp, Functor.map_map]
     · rw [fixedOracle_run_random]
       change (fun r : Fin (n + 1) =>
           ((⟨r, groupInputs [] []⟩ : Message _ (Group G₁ G₂)),

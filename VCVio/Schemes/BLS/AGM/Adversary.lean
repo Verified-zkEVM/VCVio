@@ -97,7 +97,7 @@ requests to the original scheme oracles and returning the raw decoded forgery. -
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) :
     SignatureAlg.UnforgeableAdversary (scheme (M := M) e g₁ g₂) where
-  main pk := AGM.forgery <$> simulateQ ⟨fun q => AGM.oracle q.value⟩
+  main pk := AGM.forgery <$> simulateQ (forgetExplanations AGM.oracle)
     (A.main (AGM.initialInput g₁ g₂ pk))
 
 end BLS

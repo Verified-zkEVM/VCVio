@@ -69,7 +69,8 @@ theorem oneHash_toUnforgeableAdversary (pk : K × K) :
 theorem goodReduction_oneHash (X Y : K) :
     BLS.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
   simp only [BLS.goodReduction, BLS.reductionRun,
-    GroupModel.LinearFunctional.extractionProgram, smul_eq_mul, mul_one, BLS.AGM.oracle,
+    GroupModel.LinearFunctional.extractionProgram, smul_eq_mul, mul_one, forgetExplanations_apply,
+    BLS.AGM.oracle,
     add_apply_inl, bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, extend,
     evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk, BLS.AGM.initialInput,
     BLS.AGM.groupInputs, List.cons_append, List.nil_append, List.length_cons, List.length_nil,

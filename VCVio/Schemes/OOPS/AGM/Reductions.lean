@@ -40,7 +40,7 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
   (simulateQ ((T × Fin (degree + 1)) →ₒ R).romImpl
     (weightedExtractionProgram (terms degree) (fun out => out.value.data)
       hash sign hashRep signRep initial
-      (simulateQ ⟨fun (q : Explained _ _ _) => AGM.oracle q.value⟩
+      (simulateQ (forgetExplanations AGM.oracle)
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F T G₁ G₂ : Type}

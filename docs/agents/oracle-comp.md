@@ -205,7 +205,12 @@ structure QueryImpl (spec : OracleSpec ι) (m : Type u → Type v) where
 
 It is a one-field structure that applies like a function: `impl x` is `impl.toFun x`, and `impl` is
 accepted where a raw answer function is expected. There is no coercion in the other direction, so
-a handler is built with `where toFun …`, `⟨fun x => …⟩`, or a combinator. `impl.toHandler` and
+a handler is built with `where toFun …`, `⟨fun x => …⟩`, or a combinator. `⟨…⟩` needs an expected type. Where
+there is none, as for a summand of `impl + …` or a `let` without a type, write
+`QueryImpl.mk fun (x : X) => (… : m R)`: with the binder and the answer typed, Lean infers the
+interface from the function. `simulateQ_simulateQ_eq_of_apply` cannot infer a handler from its
+applications, so a rewrite that composes two handlers into an anonymous one uses
+`simulateQ_simulateQ_eq_mk_of_apply (fun _ => rfl)`, which takes the answer function instead. `impl.toHandler` and
 `QueryImpl.ofHandler` convert to and from PolyFun's `PFunctor.Handler m spec.toPFunctor`, which is a
 structure too. The oracle-shaped field gives Lean better expected-type information for polymorphic
 query code than the handler of `spec.toPFunctor`.

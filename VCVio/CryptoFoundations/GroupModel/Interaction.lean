@@ -104,6 +104,13 @@ abbrev plainSpec (G : Tag → Type) (Query : Type) (Reply : Query → Type) : Or
 abbrev explainedSpec (F : Type) (G : Tag → Type) (Query : Type) (Reply : Query → Type) :
     OracleSpec (Explained F Query G) := fun q => Message (Reply q.value.data) G
 
+/-- Answer each explained request as `oracle` answers its message, forgetting the explanation. -/
+@[expose, simps]
+def forgetExplanations {F Query : Type} {G : Tag → Type} {Reply : Query → Type}
+    {m : Type → Type*} (oracle : QueryImpl (plainSpec G Query Reply) m) :
+    QueryImpl (explainedSpec F G Query Reply) m where
+  toFun q := oracle q.value
+
 variable {F Query Result : Type} {G : Tag → Type} {Reply : Query → Type}
 
 section Algebraicity

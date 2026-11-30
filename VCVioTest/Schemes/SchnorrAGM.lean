@@ -81,7 +81,8 @@ theorem oneHashOneSign_raw (pk : K) :
       let _ ← (rawSpec K Bool K).query (.inr false)
       let c : K ← (rawSpec K Bool K).query (.inl (.inr (true, 0)))
       pure (true, (0, c * pk))) := by
-  simp only [Schnorr.AlgebraicAdversary.toUnforgeableAdversary, oracle_apply, add_apply_inl,
+  simp only [Schnorr.AlgebraicAdversary.toUnforgeableAdversary, forgetExplanations_apply,
+    oracle_apply, add_apply_inl,
     bind_pure_comp, add_apply_inr, oneHashOneSign, zeroPoint_data, List.getD_eq_getElem?_getD,
     initial, List.length_cons, List.length_nil, zero_add, Nat.reduceAdd, Order.lt_two_iff,
     Std.le_refl, getElem?_pos, List.getElem_cons_succ, List.getElem_cons_zero, Option.getD_some,

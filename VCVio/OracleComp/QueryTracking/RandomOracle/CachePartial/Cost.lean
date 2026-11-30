@@ -43,7 +43,7 @@ theorem simulateQ_withAddCost_runAdd_fusion (impl : QueryImpl spec m)
   have natural := PFunctor.FreeM.liftM_natural ((QueryImpl.id' spec).withAddCost w) F body
   change F (simulateQ ((QueryImpl.id' spec).withAddCost w) body) =
     simulateQ ⟨fun t => F (((QueryImpl.id' spec).withAddCost w) t)⟩ body at natural
-  have point : (⟨fun t => F (((QueryImpl.id' spec).withAddCost w) t)⟩ : QueryImpl spec _) =
+  have point : QueryImpl.mk (fun t => F (((QueryImpl.id' spec).withAddCost w) t)) =
       impl.withAddCost w := by
     ext t : 1
     apply WriterT.ext

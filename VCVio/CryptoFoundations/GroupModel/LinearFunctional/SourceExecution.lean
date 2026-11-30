@@ -76,9 +76,9 @@ theorem weightedFixedRun_sourceOracle
     (A : Adversary F (SourceGroup G₁ G₂) In (SourceQuery I M) SourceReply Out)
     (input : Message In (SourceGroup G₁ G₂)) (hash : I → G₁) (sign : M → G₁) :
     (fun z => (z.1, sourceReceived input.groups hash sign z.2)) <$>
-      weightedFixedRun hash sign (simulateQ ⟨fun q => sourceOracle q.value⟩ (A.main input)) =
+      weightedFixedRun hash sign (simulateQ (forgetExplanations sourceOracle) (A.main input)) =
       A.run (sourceFixedOracle hash sign) input := by
-  let impl₁ := (weightedFixedOracle hash sign) ∘ₛ (⟨fun q => sourceOracle q.value⟩
+  let impl₁ := (weightedFixedOracle hash sign) ∘ₛ (forgetExplanations sourceOracle
     : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply)
       (OracleComp (weightedInterfaceSpec I M G₁)))
   let impl₂ : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply)
@@ -89,9 +89,9 @@ theorem weightedFixedRun_sourceOracle
       (impl₁ q).run tr = (impl₂ q).run (sourceReceived input.groups hash sign tr) := by
     intro ⟨⟨q, groups⟩, coeff⟩ tr
     rcases q with ((n | m) | m) <;>
-      simp only [impl₁, impl₂, QueryImpl.apply_compose, sourceOracle_apply, sourceFixedOracle_apply,
-        simulateQ_map, simulateQ_spec_query, StateT.run_map, StateT.run_mk, bind_pure_comp,
-        Functor.map_map]
+      simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply,
+        sourceOracle_apply, sourceFixedOracle_apply, simulateQ_map, simulateQ_spec_query,
+        StateT.run_map, StateT.run_mk, bind_pure_comp, Functor.map_map]
     · change (Prod.map id (sourceReceived input.groups hash sign) <$>
         ((fun r => ((⟨r, sourceInputs [] []⟩ : Message _ (SourceGroup G₁ G₂)), tr)) <$>
           (unifSpec.query n : ProbComp _))) = _
@@ -135,7 +135,7 @@ theorem weightedFixedRun_sourceOracle_valid
     (input : Message In (SourceGroup G₁ G₂)) (hash : I → G₁) (sign : M → G₁)
     (z : Explained F Out (SourceGroup G₁ G₂) × List (I ⊕ M))
     (hz : z ∈ support (weightedFixedRun hash sign
-      (simulateQ ⟨fun q => sourceOracle q.value⟩ (A.main input)))) :
+      (simulateQ (forgetExplanations sourceOracle) (A.main input)))) :
     z.1.Valid (sourceReceived input.groups hash sign z.2) := by
   apply A.run_valid (sourceFixedOracle hash sign) input
     (z.1, sourceReceived input.groups hash sign z.2)

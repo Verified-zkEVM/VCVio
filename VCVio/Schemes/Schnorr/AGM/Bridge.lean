@@ -140,7 +140,7 @@ private theorem erased_program [Field F] [SampleableType F] [SampleableType G]
       let p ← (simulateQ
         (simulatedNmaLoggedProbImpl (M := M) (Commit := G) (Chal := F)
           (Resp := F) (Schnorr.simTranscript F G g) pk)
-        (simulateQ ⟨fun q => oracle q.value⟩ program)).run (stateProjection s)
+        (simulateQ (forgetExplanations oracle) program)).run (stateProjection s)
       simLoggedVerifyFreshComp (M := M) (Schnorr.sigma F G g) pk (forgery p.1) p.2) := by
   induction program using OracleComp.inductionOn generalizing s with
   | pure out =>
@@ -148,7 +148,8 @@ private theorem erased_program [Field F] [SampleableType F] [SampleableType G]
       exact finish_projection g pk s out
   | query_bind q next ih =>
       obtain ⟨hq, hn⟩ := (isAlgebraic_query _ _ _).mp halg
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind, bind_assoc]
+      simp only [simulateQ_bind, simulateQ_spec_query, forgetExplanations_apply, StateT.run_bind,
+        map_bind, bind_assoc]
       rw [← erased_handler_step g pk s q, bind_map_left]
       apply bind_congr_of_forall_mem_support
       rintro ⟨reply, st⟩ hr

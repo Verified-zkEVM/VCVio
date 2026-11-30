@@ -544,7 +544,7 @@ private lemma simulateQ_unifFwdAnswerImpl_liftM {α : Type} (oa : OracleComp spe
 
 private lemma simulateQ_stateOracle {σ α : Type} (oa : OracleComp (unifSpec + spec) α) :
     simulateQ ((QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT σ ProbComp) +
-        (⟨fun t => (pure (f t) : StateT σ ProbComp (spec.Range t))⟩ : QueryImpl spec _)) oa =
+        QueryImpl.mk fun (t : spec.Domain) => (pure (f t) : StateT σ ProbComp (spec.Range t))) oa =
       liftM (simulateQ (unifFwdAnswerImpl f) oa) := by
   rw [← simulateQ_liftTarget]
   congr 1

@@ -86,22 +86,22 @@ attribute [local implicit_reducible] AGM.Reply CoinReply GroupModel.PFam
 private theorem relabel_run
     (p : OracleComp (explainedSpec F (AGM.Group G₁ G₂) (CoinQuery (Query M))
       (CoinReply (fun _ => Unit))) (Explained F M (AGM.Group G₁ G₂))) :
-    simulateQ ⟨fun q => AGM.oracle q.value⟩ (simulateQ relabel p) =
-      simulateQ ⟨fun q => withCoins
-        (QueryImpl.ofLift unifSpec (OracleComp (AGM.rawSpec M G₁))) sourceOracle q.value⟩ p := by
+    simulateQ (forgetExplanations AGM.oracle) (simulateQ relabel p) =
+      simulateQ (forgetExplanations (withCoins
+        (QueryImpl.ofLift unifSpec (OracleComp (AGM.rawSpec M G₁))) sourceOracle)) p := by
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   rintro ⟨⟨(m | m) | n, gs⟩, cs⟩
   · exact simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      ⟨fun q => AGM.oracle q.value⟩
+      (forgetExplanations AGM.oracle)
       (⟨⟨.inl (.inr m), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
   · exact simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      ⟨fun q => AGM.oracle q.value⟩
+      (forgetExplanations AGM.oracle)
       (⟨⟨.inr m, gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
   · have h := simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      ⟨fun q => AGM.oracle (G₁ := G₁) (G₂ := G₂) q.value⟩
+      (forgetExplanations (AGM.oracle (G₁ := G₁) (G₂ := G₂)))
       (⟨⟨.inl (.inl n), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
     have he : AGM.groupInputs ([] : List G₁) ([] : List G₂) = fun _ => [] := by
       funext b
