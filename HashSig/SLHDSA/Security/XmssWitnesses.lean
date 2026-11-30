@@ -535,12 +535,10 @@ theorem findXmssWitness_sound (prims : Primitives p) [DecidableEq prims.Y] (idx 
           p.hp (idx / 2 ^ p.hp) := by
       rw [Nat.div_eq_of_lt hidx]
       simpa only [xmssPkFromSig_eq_climb, xmssRoot_eq_node, xmssNode_eq_merkleRoot] using hroot
-    obtain ⟨z, c, hor⟩ := PerfectMerkleTree.findCollision_oriented
+    obtain ⟨z, c, hor, hzpos, hzle, hne, hcoll⟩ := PerfectMerkleTree.findCollision_oriented_sound
       (xmssLeaf prims sk pk adrs) (xmssNodeHash prims pk adrs) p.hp idx _ _ hlen hclimb hleaf
     rw [hor, Option.some.injEq] at hu
     subst hu
-    obtain ⟨hzpos, hzle, hne, hcoll⟩ := PerfectMerkleTree.findCollision_sound
-      (xmssLeaf prims sk pk adrs) (xmssNodeHash prims pk adrs) p.hp idx _ _ hlen z _ c hor
     refine ⟨hzpos, hzle, ?_, ?_⟩
     · rw [xmssHonestChildren]; exact hne
     · rw [xmssHonestChildren]

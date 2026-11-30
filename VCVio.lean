@@ -246,6 +246,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.Monadic
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.CacheRefinement
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.CacheRefinement.Cost
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Collision
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.EqDistTriple
