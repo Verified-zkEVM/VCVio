@@ -39,7 +39,8 @@ open VCVioFrontier.ElGamal Cslib.Crypto Turing.MultiTapeTM PFunctor
 /-- Supply distinct group messages and a fixed false bit. Guess true exactly when the expected
 saved state and the encryption of the zero message both arrive at the second stage. -/
 @[expose] noncomputable def wrongGuess (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    Handler Id signature
+    Handler Id signature where
+  toFun
   | .choose .. => ((F.encode d 0, F.encode d (F.generator d)), [true, false])
   | .coin => false
   | .guess _ st ct =>

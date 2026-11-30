@@ -26,8 +26,8 @@ namespace VCVioFrontier.OneTimePad
 
 private theorem fairCoin_liftM :
     PFunctor.FreeM.liftM (P := coinSpec.toPFunctor) (m := Cslib.ProbComp)
-      fairBits oneTimePad.fairCoin = Cslib.ProbComp.uniform Bool :=
-  PFunctor.FreeM.liftM_lift (m := Cslib.ProbComp) (P := coinSpec.toPFunctor) fairBits ()
+      fairBits.toHandler oneTimePad.fairCoin = Cslib.ProbComp.uniform Bool :=
+  PFunctor.FreeM.liftM_lift (m := Cslib.ProbComp) (P := coinSpec.toPFunctor) fairBits.toHandler ()
 
 private theorem keyWords_sampleBits (n : ℕ) :
     sampleBits oneTimePad.fairCoin n = keyWords n := by
@@ -37,7 +37,7 @@ private theorem keyWords_sampleBits (n : ℕ) :
 
 /-- The unary security parameter is the input of a single strict-PPT key generator. -/
 theorem keyWords_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits encUnary encBits keyWords :=
+    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encUnary encBits keyWords :=
   (PPTProgram.sampleBits (count := id) fairCoin_liftM ComputableInPolyTime.id').congr
     keyWords_sampleBits
 
@@ -46,7 +46,7 @@ theorem keyWords_linear_machine (n : ℕ) :
     Cslib.ProbComp.eval (Turing.MultiTapePTM.uniformListMachine.runClosed (n + 1) (encUnary n)) =
       Cslib.ProbComp.eval (simulateQ fairBits (keyWords n)) := by
   rw [← keyWords_sampleBits]
-  change _ = Cslib.ProbComp.eval ((sampleBits oneTimePad.fairCoin n).liftM fairBits)
+  change _ = Cslib.ProbComp.eval ((sampleBits oneTimePad.fairCoin n).liftM fairBits.toHandler)
   rw [liftM_sampleBits fairCoin_liftM, Cslib.BitString.eval_sampleList]
   simpa only [encUnary_apply, List.length_replicate] using
     Turing.MultiTapePTM.eval_uniformListMachine (encUnary n)
@@ -54,7 +54,7 @@ theorem keyWords_linear_machine (n : ℕ) :
 open IPFunctor.ScopedSignature in
 /-- Sample a key, then evaluate the scoped expression `key xor msg` with the sampled bits. -/
 theorem encryptWord_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits encBits encBits encryptWord := by
+    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encBits encBits encryptWord := by
   have draw := keyWords_certificate.preprocess ComputableInPolyTime.length_bits
   apply draw.mapWith (f := fun msg key => key.zipWith Bool.xor msg)
   simpa only [Binary.denote_app, Binary.denote_fst, Binary.denote_snd] using
@@ -63,7 +63,7 @@ theorem encryptWord_certificate :
 open IPFunctor.ScopedSignature in
 /-- The scoped expression `key xor (key xor msg)` uses the same sampled key in both places. -/
 theorem roundTripWord_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits encBits encBits roundTripWord := by
+    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encBits encBits roundTripWord := by
   have draw := keyWords_certificate.preprocess ComputableInPolyTime.length_bits
   apply draw.mapWith (f := fun msg key => key.zipWith Bool.xor (key.zipWith Bool.xor msg))
   simpa only [Binary.denote_app, Binary.denote_fst, Binary.denote_snd] using
@@ -72,7 +72,7 @@ theorem roundTripWord_certificate :
 /-- A fixed machine realizing a word computation with its coin requests interpreted fairly. -/
 abbrev WordMachine {α : Type} (input : α ↪ List Bool)
     (program : α → OracleComp coinSpec (List Bool)) :=
-  MachineRealization (P := coinSpec.toPFunctor) fairBits input encBits program
+  MachineRealization (P := coinSpec.toPFunctor) fairBits.toHandler input encBits program
 
 /-- Encoded output at the implementation's certified clock. -/
 noncomputable abbrev WordMachine.output {α : Type} {input : α ↪ List Bool} {p}
@@ -84,7 +84,9 @@ theorem WordMachine.agrees {α : Type} {input : α ↪ List Bool} {p}
     (M : WordMachine input p) (a : α) :
     M.output a = Cslib.ProbComp.eval (simulateQ fairBits (p a)) := by
   unfold WordMachine.output MachineRealization.output simulateQ
-  simpa only [encBits, Function.Embedding.coe_refl, PMF.map_id] using M.encoded_law a
+  have h := M.encoded_law a
+  simp only [encBits, Function.Embedding.coe_refl, PMF.map_id] at h
+  exact h
 
 /-- The output at the same clock at which the machine halts has the source program's law. -/
 theorem WordMachine.output_law {α : Type} {input : α ↪ List Bool} {p}
@@ -95,8 +97,9 @@ theorem WordMachine.output_law {α : Type} {input : α ↪ List Bool} {p}
   let _ := words
   dsimp only
   rw [M.output_measure a words, evalDist_eq_toMeasure, Cslib.ProbComp.eval_map]
-  simpa only [encBits, Function.Embedding.coe_refl, PMF.map_id, simulateQ] using
-    (evalDist_fairBits (p a)).symm
+  have h := (evalDist_fairBits (p a)).symm
+  simp only [encBits, Function.Embedding.coe_refl, PMF.map_id, simulateQ] at h ⊢
+  exact h
 
 /-- A fixed fair-coin machine realizing encryption at every message width. -/
 noncomputable def encryptMachine : WordMachine encBits encryptWord :=

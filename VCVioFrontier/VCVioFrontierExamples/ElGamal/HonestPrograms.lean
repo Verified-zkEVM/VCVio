@@ -80,7 +80,8 @@ theorem liftM_decrypt (n : ℕ) (sk ct : List Bool) :
   FreeM.liftM_pure _ _
 
 /-- Install a caller-supplied exponent in a deterministic run of an honest algorithm. -/
-@[expose] def fixedExponent (a : ℕ) : Handler Id (signature F) := fun _ => a
+@[expose, simps] def fixedExponent (a : ℕ) : Handler Id (signature F) where
+  toFun _ := a
 
 /-- With a chosen exponent the generator returns its encoded key pair. -/
 theorem keygen_fixedExponent (n a : ℕ) :

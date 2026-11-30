@@ -39,8 +39,9 @@ abbrev signature : PFunctor := ⟨Request, fun
   | .coin | .guess .. => Bool⟩
 
 /-- Close the adversary ports with their installed procedures and the coin port with a fair bit. -/
-@[expose] noncomputable def runRequest (adv : Encryption.WordAdversary) :
-    Handler Cslib.ProbComp signature
+@[expose, simps -isSimp] noncomputable def runRequest (adv : Encryption.WordAdversary) :
+    Handler Cslib.ProbComp signature where
+  toFun
   | .choose n pk => adv.choose n pk
   | .coin => Cslib.ProbComp.uniform Bool
   | .guess n st ct => adv.guess n st ct
@@ -119,13 +120,13 @@ theorem reductionSource_realized {adv : Encryption.WordAdversary} (hA : adv.IsPP
     simpa only [id_map] using FreeM.PPTProgram.call
       (H := runRequest adv)
       (query := fun x : F.DDHInput => Request.choose x.secParam (publicKey F x))
-      (answer := fun _ => id) (by simpa only [runRequest, id_map] using hc)
+      (answer := fun _ => id) (by simpa only [runRequest_apply, id_map] using hc)
   have hcoin : FreeM.PPTProgram (runRequest adv) E encBool
       (fun _ => FreeM.lift (P := signature) Request.coin) := by
     simpa only [id_map] using FreeM.PPTProgram.call (H := runRequest adv)
       (query := fun _ : F.DDHInput × Encryption.ChoiceOut (List Bool) => Request.coin)
       (answer := fun _ => id) (by
-        simp only [runRequest, id_map]
+        simp only [runRequest_apply, id_map]
         ppt)
   let mkInput := fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
     (p.1.1.secParam, p.1.2.2, challenge F p.1.1 p.1.2 p.2)

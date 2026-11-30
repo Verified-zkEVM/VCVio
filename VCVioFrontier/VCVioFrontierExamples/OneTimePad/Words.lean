@@ -75,8 +75,8 @@ theorem keyWords_succ (n : ℕ) :
   (fun key => key.zipWith Bool.xor (key.zipWith Bool.xor msg)) <$> keyWords msg.length
 
 /-- Supply coin responses from a tape. A request on an empty tape fails. -/
-@[expose] def tapeBits : QueryImpl coinSpec (StateT (List Bool) Option) :=
-  fun _ tape => match tape with
+@[expose, simps -isSimp] def tapeBits : QueryImpl coinSpec (StateT (List Bool) Option) where
+  toFun _ tape := match tape with
     | [] => none
     | b :: rest => some (b, rest)
 
