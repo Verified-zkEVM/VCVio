@@ -32,8 +32,8 @@ variable (F : PrimeOrderGroupFamily)
 abbrev signature := monomial (ℕ × F.Desc) ℕ
 
 /-- Realize each request with Frontier's bounded fair-coin sampler. -/
-@[expose] noncomputable def sample : Handler Cslib.ProbComp (signature F) :=
-  fun q => F.sampleExp q.1 q.2
+@[expose, simps] noncomputable def sample : Handler Cslib.ProbComp (signature F) where
+  toFun q := F.sampleExp q.1 q.2
 
 variable (desc : ℕ → F.Desc)
 
@@ -65,14 +65,14 @@ theorem liftM_exponent {m : Type → Type} [Monad m] [LawfulMonad m]
 theorem liftM_keygen (n : ℕ) :
     (keygen F desc n).liftM (sample F) = F.elGamalKeyGenProb desc n := by
   simp only [keygen, FreeM.liftM_map, liftM_exponent,
-    PrimeOrderGroupFamily.elGamalKeyGenProb, sample, bind_pure_comp]
+    PrimeOrderGroupFamily.elGamalKeyGenProb, sample_apply, bind_pure_comp]
 
 /-- Handling encryption yields Frontier's bounded encryptor, including framing. -/
 theorem liftM_encrypt (n : ℕ) (pk msg : List Bool) :
     (encrypt F desc n pk msg).liftM (sample F) =
       F.elGamalEncryptProb (fun _ m => m) desc n pk msg := by
   simp only [encrypt, FreeM.liftM_map, liftM_exponent,
-    PrimeOrderGroupFamily.elGamalEncryptProb, sample, bind_pure_comp]
+    PrimeOrderGroupFamily.elGamalEncryptProb, sample_apply, bind_pure_comp]
 
 /-- Decryption is independent of each sampling request. -/
 theorem liftM_decrypt (n : ℕ) (sk ct : List Bool) :
@@ -118,7 +118,7 @@ theorem exponent_realized :
   change FreeM.PPTProgram _ encUnary encNat (fun n => FreeM.lift (P := signature F) (n, desc n))
   simpa only [id_map] using FreeM.PPTProgram.call
     (H := sample F) (query := fun n => (n, desc n)) (answer := fun _ => id)
-    (by simpa only [sample, id_map] using F.isPPTOn_sampleExp ComputableInPolyTime.id' hd)
+    (by simpa only [sample_apply, id_map] using F.isPPTOn_sampleExp ComputableInPolyTime.id' hd)
 
 /-- The key-generation certificate composes its exponent draw with public-key derivation. -/
 theorem keygen_realized :

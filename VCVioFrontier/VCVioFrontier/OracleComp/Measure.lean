@@ -65,8 +65,8 @@ theorem eval_uniformSample (α : Type) [Fintype α] [SampleableType α] :
   exact measurableSet_singleton a
 
 /-- Answer each source coin request with Frontier's fair bit. -/
-@[expose] noncomputable def fairBits : QueryImpl coinSpec _root_.ProbComp :=
-  fun _ => Cslib.ProbComp.uniform Bool
+@[expose, simps] noncomputable def fairBits : QueryImpl coinSpec _root_.ProbComp where
+  toFun _ := Cslib.ProbComp.uniform Bool
 
 /-- Interpreting explicit coin requests in Frontier preserves VCVio's fair-coin measure. -/
 theorem evalDist_fairBits {α : Type} [MeasurableSpace α] (p : OracleComp coinSpec α) :
