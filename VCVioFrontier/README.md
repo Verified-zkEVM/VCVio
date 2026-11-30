@@ -40,7 +40,7 @@ ciphertext distributions, including at width zero.
    `(msg, key)`. Encryption evaluates `key xor msg` and the full round trip evaluates
    `key xor (key xor msg)`. In PolyFunFrontier, Samuel Schlesinger’s `polytime` tactic from
    cslib-frontier proves the primitive word-operation bound. `wordTerm_polyTime` gives the bound
-   for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/774ad8d536a55999156e1722af45ffe121737505/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
+   for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/60164980b78bed86f815ff6fabb3b1c40675a948/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
 2. PolyFunFrontier combines these local steps with the fair-bit handler. It noncomputably
    chooses a finite-control probabilistic multi-tape machine whose output law agrees with the handler on encoded
    inputs. Its polynomial clock bounds every supported run on every input word.
