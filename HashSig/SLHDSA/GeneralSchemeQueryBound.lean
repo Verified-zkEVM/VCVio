@@ -39,6 +39,8 @@ def signInternalQueryBound (p : Params) : ℕ :=
 def verifyInternalQueryBound (p : Params) : ℕ :=
   1 + (p.k * (p.a + 1) + 1) + GeneralHypertree.recoverQueryBound p
 
+/-- Internal key generation makes at most `keygenInternalQueryBound` public-hash queries for any
+seeds at the validated parameters. -/
 theorem keygenInternalM_isTotalQueryBound (vp : ValidatedParams)
     (core : CorePrimitives vp.params) (skSeed : core.SkSeed) (skPrf : core.SkPrf)
     (pkSeed : core.PkSeed) :
@@ -46,7 +48,7 @@ theorem keygenInternalM_isTotalQueryBound (vp : ValidatedParams)
       (keygenInternalM vp core skSeed skPrf pkSeed :
         OracleComp (publicHashSpec core) (PublicKeyCore core × SecretKeyCore core))
       (keygenInternalQueryBound vp.params) := by
-  simpa [keygenInternalM, keygenInternalQueryBound, GeneralHypertree.rootM,
+  simpa [keygenInternalM, Scheme.Program.keygen, keygenInternalQueryBound, GeneralHypertree.rootM,
     GeneralHypertree.rootWith, xmssRootM] using
     isTotalQueryBound_bind
       (xmssRootM_isTotalQueryBound core skSeed pkSeed
@@ -56,6 +58,8 @@ theorem keygenInternalM_isTotalQueryBound (vp : ValidatedParams)
           SecretKeyCore.mk skSeed skPrf pkSeed pkRoot) :
           OracleComp (publicHashSpec core) _) 0 from trivial)
 
+/-- For any message, key and randomizer input, internal signing makes at most
+`signInternalQueryBound` public-hash queries. -/
 theorem signInternalM_isTotalQueryBound (vp : ValidatedParams)
     (core : CorePrimitives vp.params) (msg : List Byte) (sk : SecretKeyCore core)
     (addrnd : core.Y) :
@@ -76,8 +80,11 @@ theorem signInternalM_isTotalQueryBound (vp : ValidatedParams)
                   show IsTotalQueryBound
                     (pure (SignatureCore.mk R sigAndPk.1 htSig) :
                       OracleComp (publicHashSpec core) (SignatureCore vp core)) 0 from trivial
-  simpa [signInternalM, signInternalQueryBound, R, bind_assoc, Nat.add_assoc] using hbound
+  simpa [signInternalM, signInternalWithRandomizerM, Scheme.Program.sign,
+    signInternalQueryBound, R, bind_assoc, Nat.add_assoc] using hbound
 
+/-- For any message, structured signature and public key, internal verification makes at most
+`verifyInternalQueryBound` public-hash queries. -/
 theorem verifyInternalM_isTotalQueryBound (vp : ValidatedParams)
     (core : CorePrimitives vp.params) [DecidableEq core.Y]
     (msg : List Byte) (sig : SignatureCore vp core) (pk : PublicKeyCore core) :
@@ -97,7 +104,7 @@ theorem verifyInternalM_isTotalQueryBound (vp : ValidatedParams)
                   show IsTotalQueryBound
                     (pure (decide (recovered = pk.pkRoot)) :
                       OracleComp (publicHashSpec core) Bool) 0 from trivial
-  simpa [verifyInternalM, GeneralHypertree.verifyM, verifyInternalQueryBound,
+  simpa [verifyInternalM_components, GeneralHypertree.verifyM, verifyInternalQueryBound,
     bind_assoc, Nat.add_assoc] using hbound
 
 end SLHDSA.GeneralScheme

@@ -10,15 +10,14 @@ public import VCVio.OracleComp.SimSemantics.WriterT.Core
 /-!
 # `WriterT ω` Invariant Theory
 
-Support-based invariant reasoning for query-implementations that accumulate a writer
-log in a monoid `ω` (as opposed to threading state through `StateT`). Typical
-use-cases include `countingOracle` (with `ω = Multiplicative (QueryCount ι)`) and `costOracle`
-(with an arbitrary `Monoid ω`).
+A writer handler emits an increment `w` with its answer. If the log before the call is `s₀`,
+the accumulated log after the call is `s₀ * w`. This order matters for a noncommutative
+monoid. For example, `countingOracle` accumulates query counts in
+`Multiplicative (QueryCount ι)`, and `costOracle` accumulates costs in an arbitrary monoid.
 
-These statements mirror `QueryImpl.PreservesInv` /
-`OracleComp.simulateQ_run_preservesInv` from
-`SimSemantics/StateT/PreservesInv.lean`, with the writer log playing the role of
-the threaded state.
+For `StateT`, `QueryImpl.PreservesInv` restricts the state passed to each call. A writer
+handler takes only the query as input. Its preservation law says that every supported
+increment extends each prefix satisfying `Inv` to another prefix satisfying `Inv`.
 
 ## Main definitions
 
@@ -70,13 +69,9 @@ lemma WriterPreservesInv.of_forall
     WriterPreservesInv impl Inv :=
   fun t s₀ _ z hz => h t s₀ z hz
 
-/-- `WriterPreservesInv` from a multiplicatively-closed predicate.
-
-If `Inv` holds on every writer increment `w` produced by a single query
-(`hPerQuery`) and is closed under `*` (`hClosed`), then `Inv` is
-preserved across the whole simulation. This is the canonical builder for
-writer invariants: pick a submonoid-like predicate, show every per-query
-increment lands in it, and you're done. -/
+/-- If `Inv` is closed under multiplication and holds on every supported query increment,
+appending an increment preserves `Inv`. For example, membership in a submonoid is closed
+under multiplication, so it suffices to check that each query emits a member. -/
 lemma WriterPreservesInv.of_mul_closed {ι : Type} {spec : OracleSpec ι}
     {ω : Type} [Monoid ω] {impl : QueryImpl spec (WriterT ω (OracleComp spec))} {Inv : ω → Prop}
     (hClosed : ∀ a b, Inv a → Inv b → Inv (a * b))
@@ -99,8 +94,9 @@ namespace OracleComp
 
 open QueryImpl
 
-/-- If `impl` preserves the writer invariant `Inv`, then simulating *any* oracle computation
-with `simulateQ impl` preserves `Inv` on the final accumulated writer (support-wise). -/
+/-- If `Inv s₀` and each query preserves `Inv`, then every supported outcome `(a, w)`
+of the simulation satisfies `Inv (s₀ * w)`. Taking `s₀ = 1` gives `Inv w` for the emitted
+log whenever `Inv 1` holds. -/
 theorem simulateQ_run_writerPreservesInv
     {ι : Type} {spec : OracleSpec ι} {ω α : Type} [Monoid ω]
     (impl : QueryImpl spec (WriterT ω (OracleComp spec))) (Inv : ω → Prop)
