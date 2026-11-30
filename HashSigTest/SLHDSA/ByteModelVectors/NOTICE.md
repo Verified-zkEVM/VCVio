@@ -44,8 +44,10 @@ strings are unchanged upstream values, in upstream upper-case hexadecimal.
 `scripts/check-slh-dsa-byte-vectors.py` checks every fixture in this directory against a local
 copy of the pinned corpus: the source digests, each record field against the upstream case it
 names, the selection rule and each fixture's statement of it, and that each fixture has a row in
-the table above and an entry in the executable's `acvpFixtures` table. The executable fails
-unless that table lists each fixture in this directory exactly once.
+the table above and an entry in the executable's `acvpFixtures` table. It also requires the
+supported `schema_version` and each field's exact JSON type. The executable fails unless that
+table lists each fixture in this directory exactly once, and it rejects a byte field that is not an
+even number of hexadecimal digits.
 
 ## Upstream license notice
 
