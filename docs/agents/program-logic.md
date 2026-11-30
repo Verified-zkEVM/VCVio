@@ -15,8 +15,9 @@ postcondition under a Mathlib `Measure.Coupling`, and `eRelWP` integrates quanti
 post-expectations with `lintegral`. The `OracleComp` relational logic (`RelTriple`, `CouplingPost`,
 `eRelWP`) specializes these to the output measures in the discrete structure on each output
 type. Countable oracle response types suffice for the qualitative bind rule
-`OracleComp.ProgramLogic.Relational.relTriple_bind`. Anchoring and the query-bijection rules
-use uniform response measures.
+`OracleComp.ProgramLogic.Relational.relTriple_bind`. The quantitative bind rule
+`OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
+Anchoring and the query-bijection rules use uniform response measures.
 
 ## In-Tree Walkthroughs
 
