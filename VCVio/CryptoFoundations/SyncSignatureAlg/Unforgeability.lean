@@ -306,6 +306,61 @@ answered with `none`. The query-bound API requires an index type in `Type`. -/
   let (forgery, history) ← alg.runWithSigningOracle sk (adv.forge pk) emptyHistory
   pure (pk, forgery, history)
 
+/-- Run the adversary against the signing oracle of a given key pair, from the empty history. -/
+@[expose] def interactionWithKeys [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) (pk : PK) (sk : SK) :
+    OracleComp spec (ExperimentResult PK E M S) := do
+  let (forgery, history) ← alg.runWithSigningOracle sk (adv.forge pk) emptyHistory
+  pure (pk, forgery, history)
+
+/-- The interaction generates keys and then runs `interactionWithKeys` on them. -/
+theorem interaction_eq_keygen_bind [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    alg.interaction adv = alg.keygen >>= fun keys => alg.interactionWithKeys adv keys.1 keys.2 :=
+  rfl
+
+/-- The public key in a result of `interactionWithKeys` is the given one. -/
+theorem fst_eq_of_mem_support_interactionWithKeys [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) (pk : PK) (sk : SK)
+    {out : ExperimentResult PK E M S} (h : out ∈ support (alg.interactionWithKeys adv pk sk)) :
+    out.1 = pk := by
+  simp only [interactionWithKeys, support_bind, Set.mem_iUnion] at h
+  obtain ⟨_, _, h⟩ := h
+  rw [eq_of_mem_support_pure _ h]
+
+/-- The interaction, returning the secret key beside its result. The secret key is not part of
+the adversary's view; events of a security proof that depend on it are stated on this
+computation. -/
+@[expose] def interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    OracleComp spec (SK × ExperimentResult PK E M S) := do
+  let (pk, sk) ← alg.keygen
+  let out ← alg.interactionWithKeys adv pk sk
+  pure (sk, out)
+
+/-- Forgetting the secret key of `interactionWithSecretKey` gives the interaction. -/
+theorem snd_map_interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    Prod.snd <$> alg.interactionWithSecretKey adv = alg.interaction adv := by
+  simp [interactionWithSecretKey, interaction_eq_keygen_bind]
+
+/-- The secret key returned by `interactionWithSecretKey` and the public key of its result are a
+possible output of key generation. -/
+theorem mem_support_keygen_of_mem_support_interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) {sk : SK} {out : ExperimentResult PK E M S}
+    (h : (sk, out) ∈ support (alg.interactionWithSecretKey adv)) :
+    (out.1, sk) ∈ support alg.keygen := by
+  simp only [interactionWithSecretKey, support_bind, support_pure, Set.mem_iUnion,
+    Set.mem_singleton_iff, Prod.mk.injEq] at h
+  obtain ⟨⟨pk, sk'⟩, hkeys, out', hout, rfl, rfl⟩ := h
+  rwa [alg.fst_eq_of_mem_support_interactionWithKeys adv pk sk hout]
+
 /-- A strong forgery verifies and differs from the exact pair returned at its epoch. -/
 @[expose] def strongValid [DecidableEq M] [DecidableEq S]
     (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
