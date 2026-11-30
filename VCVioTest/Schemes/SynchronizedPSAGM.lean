@@ -164,9 +164,10 @@ theorem generatorForgery_forget (pk : ZMod 101 × ZMod 101) :
     Explained.ofVectors, AGM.forgery, AGM.initialInput, sourceInputs, evaluate]
 
 /-- With no signing queries the x-reduction returns the inverse of its one lazily sampled
-period exponent. Its other uniform sample is the independent second secret key. -/
-theorem xReduction_generator :
-    xReduction generatorForgery 1 7 1 7 = (do
+period exponent, whatever the challenge. Its other uniform sample is the independent second
+secret key. -/
+theorem xReduction_generator (X Y : ZMod 101) :
+    xReduction generatorForgery 1 X 1 Y = (do
       let _y ← ($ᵗ (ZMod 101) : ProbComp _)
       let ρ ← $ᵗ (ZMod 101)
       return 1 / ρ) := by
@@ -188,14 +189,8 @@ theorem yReduction_generator :
 /-- The explicit run with target-period exponent 71 extracts challenge 37. -/
 theorem xReduction_explicit_run :
     (37 : ZMod 101) ∈ support (xReduction generatorForgery 1 37 1 37) := by
-  have h : xReduction generatorForgery 1 37 1 37 = (do
-      let _y ← ($ᵗ (ZMod 101) : ProbComp _)
-      let ρ ← $ᵗ (ZMod 101)
-      return 1 / ρ) := by
-    simp [xReduction, reductionRun, generatorForgery, indexedWeightedExtractionProgram,
-      Explained.ofVectors, AGM.initialInput, sourceInputs, coefficients, evaluate,
-      terms, weightedQuery, offset, QueryImpl.simulateQ_add_liftM_right]
-  simp only [h, support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff]
+  simp only [xReduction_generator, support_bind, Set.mem_iUnion, support_pure,
+    Set.mem_singleton_iff]
   refine ⟨0, by simp, 71, by simp, ?_⟩
   symm
   exact (div_eq_iff (by decide : (71 : ZMod 101) ≠ 0)).2 (by decide)

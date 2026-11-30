@@ -59,7 +59,9 @@ example {F G₁ G₂ : Type} [Semiring F] [AddCommMonoid G₁] [AddCommMonoid G�
     | true => []))
   algebraic _ := Explained.valid_ofVectors _ _ _
 
-private theorem generatorForgery_raw (pk : (ZMod 101)) :
+/-- The generator fixture's certified explanation erases to its advertised forgery on message zero,
+whatever the public key. -/
+theorem generatorForgery_raw (pk : (ZMod 101)) :
     generatorForgery.toUnforgeableAdversary.main pk = pure ((0, false), 1) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, generatorForgery,
     Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs, evaluate]
@@ -286,13 +288,6 @@ theorem nonzero_gap (ξ : Fin 1 → (ZMod 101)) :
   · intro q h
     have h' : (2 : (ZMod 101)) = 1 := congrArg Prod.fst h
     exact (by decide : (2 : (ZMod 101)) ≠ 1) h'
-
-/-- A certified generator forgery forgets to the corresponding ordinary signature adversary. -/
-theorem generator_forgery_exists :
-    ∃ A : OOPS.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101)
-      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 0,
-      ∀ pk, A.toUnforgeableAdversary.main pk = pure ((0, false), 1) :=
-  ⟨generatorForgery, generatorForgery_raw⟩
 
 /-- The good reduction on the generator fixture returns `1 / ρ` for a uniform table value `ρ`,
 whatever the challenge. -/
