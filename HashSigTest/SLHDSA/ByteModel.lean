@@ -36,9 +36,10 @@ primitive bundles.
   deterministic and hedged signature bytes, and one accepting and one rejecting verification of a
   full-length signature. A perturbed `SK.seed` is a negative control for key generation. The
   record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
-  concrete side of the single-oracle conformance theorem. A fixture byte field must be an even
-  number of hexadecimal digits: any other string stops the executable with an error naming its
-  file, record and field, and the executable checks those rejections on malformed strings.
+  concrete side of the single-oracle conformance theorem. A fixture must declare
+  `schema_version` 1, and each byte field must be an even number of hexadecimal digits: anything
+  else stops the executable with an error naming the file, record and field, and the executable
+  checks those rejections on malformed values.
 * **The oracle does not separate roles.** A tweakable-hash string and a `PRF_msg` string can be the
   same bytes, so the two queries are one oracle point (`encode_thash_eq_encode_prfMsg`): the model
   is a single function, as FIPS 205's SHAKE instantiation is, unlike the three-oracle model of
@@ -262,6 +263,31 @@ def checkHexDecoder : IO Unit := do
     (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "tcId")
       "ACVP fixture vectors-test.json keyGen tcId 1: field tcId: String expected")
 
+/-- The fixture schema version the executable reads. -/
+def acvpSchemaVersion : ℕ := 1
+
+/-- The fixture `file` declares `schema_version` `acvpSchemaVersion`. -/
+def checkSchemaVersion (file : String) (root : Lean.Json) : IO Unit := do
+  let version ← field ℕ file root "schema_version"
+  unless version == acvpSchemaVersion do
+    throw (IO.userError
+      s!"ACVP fixture {file}: field schema_version: {version}, supported {acvpSchemaVersion}")
+
+/-- `checkSchemaVersion` accepts version 1 and rejects another number, a string, a boolean and a
+decimal fraction, naming the fixture and field. -/
+def checkSchemaVersionRejections : IO Unit := do
+  let root (version : Lean.Json) := Lean.Json.mkObj [("schema_version", version)]
+  checkSchemaVersion "vectors-test.json" (root 1)
+  ensure "schema_version 2 is rejected"
+    (← throwsExactly (checkSchemaVersion "vectors-test.json" (root 2))
+      "ACVP fixture vectors-test.json: field schema_version: 2, supported 1")
+  let invalid : List Lean.Json :=
+    ["future-wire-format", true, .num { mantissa := 10, exponent := 1 }]
+  for version in invalid do
+    ensure s!"schema_version {version.compress} is rejected"
+      (← throwsExactly (checkSchemaVersion "vectors-test.json" (root version))
+        "ACVP fixture vectors-test.json: field schema_version: Natural number expected")
+
 /-- ACVP keyGen: `slh_keygen_internal` at the record's seeds gives its public and secret keys. -/
 def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
   let n := set.params.n
@@ -344,6 +370,7 @@ def checkAcvp (set : FipsParameterSet) (filename : String)
   let root ← match Lean.Json.parse source with
     | .ok root => pure root
     | .error error => throw (IO.userError s!"ACVP fixture {filename} rejected: {error}")
+  checkSchemaVersion filename root
   ensure "ACVP fixture parameter set" ((← field String filename root "parameterSet") == set.name)
   let keyGen ← field (Array Lean.Json) filename root "keyGen"
   let sigGen ← field (Array Lean.Json) filename root "sigGen"
@@ -408,6 +435,7 @@ def main : IO Unit := do
   checkRoles
   checkMultiBlockPrefixes
   checkHexDecoder
+  checkSchemaVersionRejections
   let files ← acvpFixtureFiles
   ensure "every ACVP fixture file has exactly one entry in acvpFixtures"
     (files.size == acvpFixtures.length &&
