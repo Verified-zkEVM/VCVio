@@ -107,3 +107,14 @@ theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawf
   congr 1
   funext w i
   simp [Function.comp_def, Equiv.arrowCongr]
+
+/-- Mapping a monadic function over a list runs it at each position in order and collects the
+results: the list of results of the family indexed by the positions of the list. -/
+theorem List.mapM_eq_ofFn_mOfFn {α β : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    (f : α → m β) (l : List α) :
+    l.mapM f = List.ofFn <$> Fin.mOfFn l.length fun i ↦ f l[i] := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.mapM_cons, ih, Fin.mOfFn, List.length_cons, map_bind, map_pure, bind_map_left]
+    simp [List.ofFn_succ]

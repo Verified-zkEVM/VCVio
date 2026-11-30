@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 
+public import VCVio.EvalDist.EvalDistEq
 public import VCVio.EvalDist.Kernel
 public import ToMathlib.Control.Monad.Fold
 public import Mathlib.MeasureTheory.Constructions.Pi
@@ -121,18 +122,23 @@ variable {α : Type} {m : Type → Type v'} [Monad m] [LawfulMonad m] {ι : Type
   [EvalDistSemantics m] [LawfulEvalDistSemantics m]
   [MeasurableSpace α]
 
-/-- The independent product of a finitely indexed family of computations denotes the product
-measure of their denotations. -/
-theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] := by
-  let e := (Fintype.equivFin ι).symm
+/-- Running a family along any enumeration `e : Fin n ≃ ι` of its index type, and reading the
+results back as a function on `ι`, denotes the product measure of the family's denotations. -/
+theorem evalDist_map_arrowCongr_mOfFn {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
+    𝒟[Equiv.arrowCongr e (Equiv.refl α) <$> Fin.mOfFn n fun k ↦ f (e k)] =
+      Measure.pi fun i ↦ 𝒟[f i] := by
   have hfun : (⇑(Equiv.arrowCongr e (Equiv.refl α))) =
       (⇑(MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e)) := by
     funext w i
     simp [Equiv.arrowCongr, MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-  rw [Fintype.mPi, hfun]
-  rw [evalDist_map _ (MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e).measurable,
+  rw [hfun, evalDist_map _ (MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e).measurable,
     evalDist_mOfFn]
   exact Measure.pi_map_piCongrLeft e (fun i ↦ 𝒟[f i])
+
+/-- The independent product of a finitely indexed family of computations denotes the product
+measure of their denotations. -/
+theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] :=
+  evalDist_map_arrowCongr_mOfFn (Fintype.equivFin ι).symm f
 
 /-- A finite family, uniform on potentially different sets, denotes the uniform measure on
 their product set. -/
@@ -190,6 +196,33 @@ theorem lintegral_evalDist_mPi_coord (f : ι → m α)
     (g : α → ℝ≥0∞) (hg : Measurable g) :
     (∫⁻ v, g (v i) ∂𝒟[Fintype.mPi f]) = ∫⁻ x, g x ∂𝒟[f i] := by
   rw [← lintegral_map hg (measurable_pi_apply i), evalDist_map_eval_mPi f hf i]
+
+/-- Sampling along an enumeration is sampling the table. For a list `l` that contains every
+element of a finite type exactly once, running a family at the entries of `l` in order has the
+distribution of running the whole family and reading its results off along `l`. -/
+theorem List.mapM_evalDistEq_map_mPi {α : Type} [Countable α] (f : ι → m α) (l : List ι)
+    (hnd : l.Nodup) (hmem : ∀ i, i ∈ l) :
+    l.mapM f =ᵈ (fun g : ι → α ↦ l.map g) <$> Fintype.mPi f := by
+  classical
+  let e : Fin l.length ≃ ι := hnd.getEquivOfForallMemList l hmem
+  have hmap : (fun g : ι → α ↦ l.map g) = List.ofFn ∘ fun g k ↦ g (e k) := by
+    funext g
+    apply List.ext_getElem <;> simp [e]
+  have hf : (fun i : Fin l.length ↦ f l[i]) = fun k ↦ f (e k) := rfl
+  rw [List.mapM_eq_ofFn_mOfFn f l, hmap, LawfulFunctor.comp_map, hf]
+  refine EvalDistEq.map ?_ _
+  let : MeasurableSpace α := ⊤
+  have h : Fin.mOfFn l.length (fun k ↦ f (e k)) =
+      (fun g k ↦ g (e k)) <$> (Equiv.arrowCongr e (Equiv.refl α) <$>
+        Fin.mOfFn l.length fun k ↦ f (e k)) := by
+    rw [Functor.map_map]
+    conv_lhs => rw [← id_map (Fin.mOfFn l.length fun k ↦ f (e k))]
+    congr 1
+    funext w k
+    simp [Equiv.arrowCongr]
+  rw [h]
+  refine EvalDistEq.map (EvalDistEq.of_evalDist_eq ?_) _
+  rw [evalDist_map_arrowCongr_mOfFn, evalDist_mPi]
 
 end mPi
 

@@ -7,6 +7,8 @@ Authors: Devon Tuma
 module
 
 public import VCVio.EvalDist.IndepProduct
+public import VCVio.OracleComp.Constructions.SampleableType.Basic
+public import VCVio.OracleComp.EvalDist.Measure
 public import PolyFun.Control.Monad.Measure.Deterministic
 public import VCVio.EvalDist.Defs.Measure.Core
 public import VCVio.EvalDist.ProbabilityNotation
@@ -105,5 +107,54 @@ example (mx : Option ℝ) (p : ℝ → Prop) :
       Pr{let x ← mx}[p x] := by
   rw [prEvent_coord_mPi_eq_mul]
   simp [Finset.erase_insert_of_ne]
+
+section enumeration
+
+variable {m : Type → Type v} [Monad m] [LawfulMonad m]
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m]
+
+/-- `List.mapM` runs the function at the entries of the list, in the order of the list. -/
+example (f : ℕ → Option ℕ) :
+    [3, 5].mapM f = List.ofFn <$> Fin.mOfFn 2 fun i ↦ f [3, 5][i] :=
+  List.mapM_eq_ofFn_mOfFn f [3, 5]
+
+/-- A failure at the second entry fails the family indexed by positions. -/
+example : (List.ofFn <$> Fin.mOfFn 2 fun i ↦
+    (fun x : ℕ ↦ if x = 5 then none else some x) [3, 5][i]) = none := by
+  exact (List.mapM_eq_ofFn_mOfFn (fun x : ℕ ↦ if x = 5 then none else some x) [3, 5]).symm.trans
+    rfl
+
+/-- Running a family over `Bool` along the enumeration `[true, false]`. -/
+example (f : Bool → m ℕ) :
+    [true, false].mapM f =ᵈ (fun g ↦ [g true, g false]) <$> Fintype.mPi f :=
+  List.mapM_evalDistEq_map_mPi f [true, false] (by decide) (by decide)
+
+/-- The order of the enumeration does not change the joint distribution of the results. -/
+example (f : Bool → m ℕ) :
+    (fun ys ↦ (ys[0]?, ys[1]?)) <$> [true, false].mapM f =ᵈ
+      (fun ys ↦ (ys[1]?, ys[0]?)) <$> [false, true].mapM f := by
+  have h₁ := (List.mapM_evalDistEq_map_mPi f [true, false] (by decide) (by decide)).map
+    fun ys ↦ (ys[0]?, ys[1]?)
+  have h₂ := (List.mapM_evalDistEq_map_mPi f [false, true] (by decide) (by decide)).map
+    fun ys ↦ (ys[1]?, ys[0]?)
+  rw [Functor.map_map] at h₁ h₂
+  exact h₁.trans h₂.symm
+
+/-- Over an empty index type nothing is run. -/
+example (f : Empty → m ℕ) : ([] : List Empty).mapM f =ᵈ (fun _ ↦ []) <$> Fintype.mPi f :=
+  List.mapM_evalDistEq_map_mPi f [] List.nodup_nil (fun i ↦ i.elim)
+
+/-- A list with a repeated entry does not qualify: it draws twice where the table is drawn once,
+so the two results can differ. -/
+example : ¬ ([true, true].mapM (fun _ ↦ ($ᵗ Bool : ProbComp Bool)) =ᵈ
+    (fun g : Bool → Bool ↦ [true, true].map g) <$>
+      Fintype.mPi fun _ ↦ ($ᵗ Bool : ProbComp Bool)) := by
+  intro h
+  have hmem : [true, false] ∈ support ([true, true].mapM fun _ ↦ ($ᵗ Bool : ProbComp Bool)) := by
+    simp
+  rw [OracleComp.support_eq_of_evalDistEq h] at hmem
+  simp at hmem
+
+end enumeration
 
 end VCVioTest.IndepProductMeasure
