@@ -92,7 +92,10 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
     def test_extern_boundary(self):
-        for source in ("VCVio.lean", "VCVio/X.lean", "HashSig/X.lean", "Interop/Aeneas/Hax/X.lean"):
+        for source in ("VCVio.lean", "VCVio/X.lean", "HashSig/X.lean", "Interop/Aeneas/Hax/X.lean",
+                       "VCVioFrontier/VCVioFrontier.lean", "VCVioFrontier/VCVioFrontier/X.lean",
+                       "VCVioFrontier/VCVioFrontierExamples.lean",
+                       "VCVioFrontier/VCVioFrontierExamples/X.lean"):
             result = self.check({source: "module\npublic import all Extern.X\n"}, extern=True)
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("forbidden import Extern.X", result.stderr)

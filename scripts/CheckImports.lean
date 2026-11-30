@@ -71,14 +71,16 @@ def main (args : List String) : IO UInt32 := do
     return 2
   let allow := args.drop 1
   let mut failed := false
-  for owner in core ++ ["Interop"] do
+  let externOnly := args == ["--extern"]
+  let frontierProofs := ["VCVioFrontier/VCVioFrontier", "VCVioFrontier/VCVioFrontierExamples"]
+  for owner in core ++ ["Interop"] ++ (if externOnly then frontierProofs else []) do
     let mut paths ← sources owner
     let umbrella : FilePath := owner ++ ".lean"
     if ← umbrella.pathExists then paths := paths.push umbrella
     for path in paths do
       let header ← parseImports' (← IO.FS.readFile path) path.toString
       for imp in header.imports do
-        unless allowed (args == ["--extern"]) owner path imp.module do
+        unless allowed externOnly owner path imp.module do
           IO.eprintln s!"{path}: forbidden import {imp.module}"
           failed := true
         if owner == "Interop" && args.head? == some "--interop" &&

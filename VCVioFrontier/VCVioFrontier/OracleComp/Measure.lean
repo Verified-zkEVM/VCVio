@@ -25,10 +25,10 @@ open MeasureTheory ProbabilityTheory OracleComp
 namespace VCVioFrontier
 
 /-- Frontier and VCVio use the same free programs over uniform finite choices. -/
-theorem probComp_eq (α : Type) : _root_.ProbComp α = Cslib.ProbComp α := rfl
+theorem probComp_eq (α : Type*) : _root_.ProbComp α = Cslib.ProbComp α := rfl
 
 /-- The VCVio measure of a uniform-choice program is the measure of Frontier's PMF. -/
-theorem evalDist_eq_toMeasure {α : Type} [MeasurableSpace α] (p : _root_.ProbComp α) :
+theorem evalDist_eq_toMeasure {α : Type*} [MeasurableSpace α] (p : _root_.ProbComp α) :
     𝒟[p] = (Cslib.ProbComp.eval p).toMeasure := by
   induction p using Cslib.OracleComp.induction with
   | pure a =>
