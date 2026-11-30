@@ -10,22 +10,27 @@ public import VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic
 /-!
 # Sigma Protocols
 
-`SigmaProtocol` extends the commit–challenge–response interaction `ChallengeVerifyProtocol`
-(`VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic`) with `sim` and `extract` fields,
-packaging a Σ-protocol together with the simulator and the witness extractor that special
-soundness refers to. Both conventions appear in the literature — Damgård's canonical treatment
-leaves the extractor existentially quantified inside the special soundness property, whereas
-bundling it as data lets consumers such as the Fischlin transform and the Fiat-Shamir Σ-layer
-name and run it. Splitting the two records supports both readings: use `ChallengeVerifyProtocol`
-when the extractor is irrelevant, `SigmaProtocol` when it is needed.
+`SigmaProtocol` extends `ChallengeVerifyProtocol`
+(`VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic`) with `sim` and `extract` fields. It
+packages a Σ-protocol together with its simulator and the witness extractor of special soundness.
+Damgård's canonical treatment leaves the extractor existentially quantified inside the special
+soundness property. Bundling it as data instead lets consumers such as the Fischlin transform and
+the Fiat-Shamir Σ-layer name and run it. Use `ChallengeVerifyProtocol` when the extractor is
+irrelevant, and `SigmaProtocol` when it is needed.
 
-Properties that only concern the interaction — `PerfectlyComplete`, `HVZK`, `PerfectHVZK`,
-`UniqueResponses`, and the transcript distribution `realTranscript` — are stated on
-`ChallengeVerifyProtocol`, and are available on a `SigmaProtocol` through the parent projection.
-`SpeciallySound` lives here, on `SigmaProtocol`, since it is the property that consumes
-`extract`. It uses the possible outputs given by `[MonadAttach m]`; the conventions for the
-participants' monad `m` are those of `VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic`, and
-the Fiat-Shamir and Fischlin developments instantiate `m := ProbComp`.
+The properties that only concern the interaction, such as `PerfectlyComplete`, `HVZK`,
+`PerfectHVZK` and `UniqueResponses`, are stated on `ChallengeVerifyProtocol`. They apply to a
+`SigmaProtocol` through the parent projection. `SpeciallySound` consumes `extract`, so it is
+stated here. The conventions for the participants' monad `m` are those of
+`VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic`. The Fiat-Shamir and Fischlin developments
+instantiate `m := ProbComp`.
+
+`SpeciallySound` quantifies over the possible outputs of the extractor, given by
+`[MonadAttach m]`, and needs no probability semantics. In a general monad nothing requires those
+possible outputs to agree with the outputs of positive mass under `[EvalDistSemantics m]`. So
+`SpeciallySound` and the probability-bearing properties need not describe the same semantics. For
+`OracleComp spec` the two agree when every oracle answer has positive mass
+(`mem_support_iff_evalDist_singleton_pos_of_fullSupport`), as it does in `ProbComp`.
 -/
 
 @[expose] public section
