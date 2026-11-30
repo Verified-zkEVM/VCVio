@@ -13,9 +13,11 @@ For continuous or otherwise non-discrete denotations, import PolyFun's
 `PolyFun.Control.Monad.Measure.Relational`. Its `ExpectationWP.RelWP` uses an almost-everywhere
 postcondition under a Mathlib `Measure.Coupling`, and `eRelWP` integrates quantitative
 post-expectations with `lintegral`. The `OracleComp` relational logic (`RelTriple`, `CouplingPost`,
-`eRelWP`) specializes these to the output measures observed in the discrete structure on each
-output type; its sequential rules need finite response types, and its anchoring and bijection
-rules for queries need uniform response measures.
+`eRelWP`) specializes these to the output measures in the discrete structure on each output
+type. Countable oracle response types suffice for the qualitative bind rule
+`OracleComp.ProgramLogic.Relational.relTriple_bind`. The quantitative bind rule
+`OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
+Anchoring and the query-bijection rules use uniform response measures.
 
 ## In-Tree Walkthroughs
 
@@ -425,6 +427,21 @@ Key rules:
 | `evalDistEq_of_relTriple_eqRel` | Extract `oa =ᵈ ob` from an `EqRel` triple; `evalDist_eq_of_relTriple_eqRel` gives the output measures in any structure |
 | `prEvent_eq_of_relTriple_eqRel` | Equal event probabilities from `EqRel` triple |
 | `prEvent_le_of_relTriple` | Event inequality from an implication along the coupling |
+
+### Comparing observable traces
+
+Choose what the observer sees and put it in the second component of each computation's output.
+For two runs with the same public inputs, use `OracleComp.Leakage.TraceNoninterference` when
+you can couple the runs so that their traces agree almost surely. Use
+`OracleComp.Leakage.ProbLeakFree` to compare the two trace laws directly, or
+`OracleComp.Leakage.LeakageBound` to bound the probability gap for every trace event.
+If the observer sees a ciphertext as well as a side channel, use the pair as the trace.
+See the [leakage judgments and composition rules](../../VCVio/ProgramLogic/Relational/Leakage.lean).
+
+The [one-time-pad trace proof](../../Examples/OneTimePad/LeakageFree.lean) uses a `Unit` cost.
+Even an empty sequence of queries gives the same trace as a nonempty one.
+For an exact count, the [explicit fair-bit key sampler](../../Examples/OneTimePad/ComputationalComplexity.lean)
+makes one coin query per bit on every complete path.
 
 ### Relational simulateQ
 
