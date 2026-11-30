@@ -1,0 +1,9 @@
+# Settings for PolyFun's writing checker, which `scripts/check-writing.py` runs. PolyFun's
+# `scripts/check-writing.py` explains each key.
+
+vocabulary = "docs/agents/writing-vocabulary.md"
+
+excluded_prefixes = [".lake/", "third_party/"]
+
+# History words count in the agent pages and the Lean sources.
+history_scope = '^(?:docs/agents/|AGENTS\.md$)|\.lean$'
