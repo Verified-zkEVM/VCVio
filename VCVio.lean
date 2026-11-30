@@ -868,6 +868,7 @@ public import VCVio.Schemes.KEMDEM
 public import VCVio.Schemes.KEMDEM.Measure
 public import VCVio.Schemes.MacFromPRF
 public import VCVio.Schemes.MerkleDamgard
+public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Adversary
 public import VCVio.Schemes.OOPS.AGM.Execution
 public import VCVio.Schemes.OOPS.AGM.Functional
@@ -875,7 +876,6 @@ public import VCVio.Schemes.OOPS.AGM.Game
 public import VCVio.Schemes.OOPS.AGM.Reductions
 public import VCVio.Schemes.OOPS.AGM.Security
 public import VCVio.Schemes.OOPS.AGM.Table
-public import VCVio.Schemes.OOPS.Admissibility
 public import VCVio.Schemes.OOPS.Basic
 public import VCVio.Schemes.OOPS.Unforgeability
 public import VCVio.Schemes.OOPS.Weights
