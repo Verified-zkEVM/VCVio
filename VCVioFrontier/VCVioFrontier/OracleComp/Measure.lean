@@ -32,13 +32,15 @@ theorem evalDist_eq_toMeasure {α : Type*} [MeasurableSpace α] (p : _root_.Prob
     𝒟[p] = (Cslib.ProbComp.eval p).toMeasure := by
   induction p using Cslib.OracleComp.induction with
   | pure a =>
-    change Measure.dirac a = (PMF.pure a).toMeasure
-    exact (PMF.toMeasure_pure _).symm
+    rw [evalDist_pure, Cslib.ProbComp.eval_pure, PMF.toMeasure_pure]
   | query_bind q k ih =>
     let _ : MeasurableSpace (Fin (q + 1)) := ⊤
-    change PFunctor.FreeM.denote (PFunctor.FreeM.liftBind (P := unifSpec.toPFunctor) q k) =
-      ((Cslib.ProbComp.unifOracle q).bind fun i => Cslib.ProbComp.eval (k i)).toMeasure
-    rw [PFunctor.FreeM.denote_liftBind _ _ Measurable.of_discrete.aemeasurable]
+    rw [Cslib.ProbComp.eval_freeMBind]
+    change 𝒟[PFunctor.FreeM.liftBind (P := unifSpec.toPFunctor) q k] =
+      ((Cslib.ProbComp.eval (Cslib.ProbComp.unifFin q)).bind fun i =>
+        Cslib.ProbComp.eval (k i)).toMeasure
+    rw [PFunctor.FreeM.evalDist_liftBind _ _ Measurable.of_discrete.aemeasurable,
+      Cslib.ProbComp.eval_unifFin]
     apply Measure.ext
     intro s hs
     rw [Measure.bind_apply hs Measurable.of_discrete.aemeasurable,
@@ -46,7 +48,7 @@ theorem evalDist_eq_toMeasure {α : Type*} [MeasurableSpace α] (p : _root_.Prob
     change @MeasureTheory.lintegral (unifSpec.Range q) ⊤
       (OracleSpec.AnswerMeasure.toMeasure (spec := unifSpec) q) (fun i => 𝒟[k i] s) = _
     rw [OracleSpec.AnswerMeasure.toMeasure_eq_uniformOn]
-    simp only [lintegral_fintype, uniformOn_univ_apply_singleton, Cslib.ProbComp.unifOracle,
+    simp only [lintegral_fintype, uniformOn_univ_apply_singleton,
       Cslib.Probability.PMF.uniformOfFintype_apply, tsum_fintype]
     apply Finset.sum_congr rfl
     intro i _

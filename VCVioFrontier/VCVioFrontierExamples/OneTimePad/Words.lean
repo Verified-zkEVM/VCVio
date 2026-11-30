@@ -140,6 +140,7 @@ theorem encryptWord_law (words : MeasurableSpace (List Bool)) {n : ℕ} (msg : B
   dsimp only
   rw [encryptWord_eq, evalDist_map_of_discrete]
   apply congrArg (Measure.map word)
+  rw [PFunctor.FreeM.evalDist_eq_denote]
   change @PFunctor.FreeM.denote coinSpec.toPFunctor _
     (inferInstance : OracleSpec.AnswerMeasure coinSpec) _ _ _ = _
   rw [fairCoinAnswer_eq]
