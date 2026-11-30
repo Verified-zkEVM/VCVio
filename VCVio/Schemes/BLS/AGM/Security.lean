@@ -99,19 +99,6 @@ private theorem goodReduction_table {F M G₁ G₂ Gₜ : Type}
   simpa only [BLS.goodReduction, bind_pure_comp, map_bind, map_pure, Functor.map_map, view, table,
     goodRep, Function.comp_def, smul_smul, mul_comm] using h
 
-private theorem table_pair {F M : Type} [Zero F] [DecidableEq M]
-    (S : Finset M) (a b : S → F) (m : M) :
-    GroupModel.LinearFunctional.extendTable S (0, 0) (fun i => (a i, b i)) m =
-      (table S a m, table S b m) := by
-  simp only [GroupModel.LinearFunctional.extendTable, table]
-  split <;> rfl
-
-private theorem table_affine {F M : Type} [Ring F] [DecidableEq M]
-    (S : Finset M) (a b : S → F) (α : F) (m : M) :
-    table S (fun i => a i * α + b i) m = table S a m * α + table S b m := by
-  simp only [table, GroupModel.LinearFunctional.extendTable]
-  split <;> simp
-
 private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq M]
@@ -156,13 +143,12 @@ private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
   intro a
   apply _root_.EvalDistEq.bind_right
   intro b
-  simp only [table_pair, view, table_affine, add_smul, mul_smul, bind_pure_comp]
+  simp only [table, extendTable_pair, view, extendTable_mul_add, add_smul, mul_smul, bind_pure_comp]
   convert _root_.EvalDistEq.refl _ using 1
   congr 1
   funext z
   have hr := traceFunctional_bad (labelWeight S) (BLS.coefficients z.1) z.2 a b
   simp only [sum_labelWeight_mul] at hr
-  simp only [table]
   rw [hr]
   simp only [functional, gap, sub_mul, Finset.sum_sub_distrib, sum_labelWeight_mul]
   congr 1
