@@ -10,10 +10,12 @@ public import HashSig.GXMSS.HashInstance
 public import VCVio.OracleComp.EvalDist.Measure
 
 /-!
-# GXMSS response projection laws
+# How uniform responses are read in PRF-derived generalized XMSS
 
-Public-parameter projection uses the actual tweakable-hash seed sampler. Start and retry
-projections use their native uniform sampling laws, independently of evaluator-key sampling.
+Three predicates on an `Interpretation`: a uniform response, read as a public parameter, has the
+distribution of the hash's seed generator, and read as a chain start or as a randomizer it is
+uniform. They are the hypotheses under which a random function in place of the PRF gives the
+key material and randomizers of the direct scheme.
 -/
 
 public section
@@ -21,7 +23,8 @@ namespace GXMSS.PRFDerived.Unforgeability
 open OracleComp OracleSpec ProbabilityTheory MeasureTheory
 variable {PP T X H M R Response : Type} {h w v : ℕ}
 
-/-- The distinguished response has exactly the THF public-seed sampling law. -/
+/-- A uniform response read as a public parameter has the distribution of the hash's seed
+generator. -/
 @[expose] def PublicSeedSamplingLaw [SampleableType Response]
     (hash : HashInstance PP T X H h w v)
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
@@ -29,13 +32,13 @@ variable {PP T X H M R Response : Type} {h w v : ℕ}
   𝒟[projection.publicParameter <$> ($ᵗ Response)] =
     𝒟[(HashInstance.thf hash).seedGen]
 
-/-- Each distinct chain-start response projects to the canonical uniform start law. -/
+/-- A uniform response read as a chain start is uniform. -/
 @[expose] def ChainStartSamplingLaw [SampleableType Response] [SampleableType H]
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
   letI : MeasurableSpace H := ⊤
   𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ H]
 
-/-- One projected response has exactly the canonical uniform retry-randomizer law. -/
+/-- A uniform response read as a randomizer is uniform. -/
 @[expose] def RetrySamplingLaw [SampleableType Response] [SampleableType R]
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
   letI : MeasurableSpace R := ⊤

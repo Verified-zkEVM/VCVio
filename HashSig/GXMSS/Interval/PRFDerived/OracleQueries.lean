@@ -6,15 +6,20 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.PRFDerivedScheme
-public import HashSig.GXMSS.Interval.FrontierCount
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
 public import VCVio.CryptoFoundations.PRF.ResponseQueries
 
 /-!
-# Interval PRF setup and retry queries
+# Setup and retry queries of interval generalized XMSS to a PRF function oracle
 
-Typed coordinates enumerate the seed, active starts, inactive frontier and eager retries. Query
-counts include every prefetched retry; the real handler retains the actual evaluator's values.
+The programs that fetch the key material of `GXMSS.Interval.PRFDerived.scheme` from a PRF
+function oracle: `publicSeedQuery`, `startQueries` (one query per active epoch and chain),
+`fillerQueries` (one per frontier node), together `keyMaterialQueries`, and `retryQueries` for
+the randomizers of one signing call. Each has a bound on its number of function queries and its
+value when the oracle is the real PRF at a key (`…_real`), which is what the scheme derives from
+that key. The `…SamplingLaw` predicates say that a uniform response is read as a public parameter,
+chain start, filler or randomizer with the distribution the direct scheme samples; they are the
+hypotheses of the step that replaces the PRF by a random function.
 -/
 
 public section
@@ -31,13 +36,21 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 @[expose] def functionQueryCount (I : Interval h) (v qs K : ℕ) : ℕ :=
   keyMaterialQueryCount I v + qs * K
 
-/-- The distinguished response has exactly the THF public-seed sampling law. -/
+/-- At the full interval there are no fillers: the count is one for the public parameter, one per
+chain start and `K` per signing query. -/
+theorem functionQueryCount_full (h v qs K : ℕ) :
+    functionQueryCount (Interval.full h) v qs K = 1 + 2 ^ h * v + qs * K := by
+  have hc : Fintype.card (Subtree.FrontierNode (Interval.full h)) = 0 := Fintype.card_eq_zero
+  simp only [functionQueryCount, keyMaterialQueryCount, Interval.length_full, hc, Nat.add_zero]
+
+/-- A uniform response read as a public parameter has the distribution of the hash's seed
+generator. -/
 @[expose] def PublicSeedSamplingLaw [SampleableType Response]
     (hash : HashInstance PP T X H h w v)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
   GXMSS.PRFDerived.Unforgeability.PublicSeedSamplingLaw hash projection.toComplete
 
-/-- Each distinct chain-start response projects to the canonical uniform start law. -/
+/-- A uniform response read as a chain start is uniform. -/
 @[expose] def ChainStartSamplingLaw [SampleableType Response] [SampleableType H]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
   GXMSS.PRFDerived.Unforgeability.ChainStartSamplingLaw projection.toComplete
@@ -84,7 +97,7 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
     Fin.mOfFn (Fintype.card (Subtree.FrontierNode I)) (fun i =>
       fillerQuery projection pp ((Fintype.equivFin (Subtree.FrontierNode I)).symm i))
 
-/-- Frontier response projection has the canonical uniform digest law. -/
+/-- A uniform response read as a filler is uniform. -/
 @[expose] def FillerSamplingLaw [SampleableType Response] [SampleableType H]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
   letI : MeasurableSpace H := ⊤
@@ -111,7 +124,7 @@ theorem startQuery_bound
       (GXMSS.Interval.PRFDerived.Query.start pp epoch chain :
         GXMSS.Interval.PRFDerived.Query PP M h v))
 
-/-- Exactly the active start enumeration is charged. -/
+/-- The start queries make at most one function query per active epoch and chain. -/
 theorem startQueries_bound (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     IsTotalQueryBound (startQueries (M := M) (v := v) I p pp)
@@ -138,6 +151,8 @@ theorem fillerQueries_bound (I : Interval h)
           ((Fintype.equivFin (Subtree.FrontierNode I)).symm i).val.1
           ((Fintype.equivFin (Subtree.FrontierNode I)).symm i).val.2)))
 
+/-- With the real PRF at `key`, the start queries return the starts the scheme derives from
+`key`. -/
 theorem startQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -160,6 +175,8 @@ theorem startQueries_real
   exact congrArg (fun ij => p.chainStart (prf.eval key
     (.start pp (GXMSS.Interval.PRFDerived.activeEpoch I ij.1) ij.2))) hi
 
+/-- With the real PRF at `key`, the filler queries return the fillers the scheme derives from
+`key`. -/
 theorem fillerQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -201,7 +218,7 @@ theorem retryQueries_bound
     (budget : ℕ) : ProbComp (List R) :=
   List.ofFn <$> Fin.mOfFn budget (fun _ => projection.retryRandomizer <$> ($ᵗ Response))
 
-/-- One projected response has exactly the canonical uniform retry-randomizer law. -/
+/-- A uniform response read as a randomizer is uniform. -/
 @[expose] def RetrySamplingLaw [SampleableType Response] [SampleableType R]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
   GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw projection.toComplete
@@ -233,7 +250,8 @@ theorem keyMaterialQueries_bound (I : Interval h)
       (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0
       from trivial))
 
-/-- The real evaluator supplies the exact indexed retry list. -/
+/-- With the real PRF at `key`, the retry queries return the randomizers the scheme derives from
+`key`. -/
 theorem retryQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -247,5 +265,22 @@ theorem retryQueries_real
   rw [responseQueries_real]
   rfl
 
+/-- With the function queries answered by the real PRF at `key`, the setup queries return the
+public parameter, the chain starts and the fillers that the PRF-derived scheme derives from
+`key`. -/
+theorem keyMaterialQueries_real
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
+    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (key : Key) :
+    simulateQ (prf.prfRealQueryImpl key) (keyMaterialQueries I p) =
+      pure (GXMSS.Interval.PRFDerived.publicSeed prf.eval p key,
+        GXMSS.Interval.PRFDerived.starts I prf.eval p key
+          (GXMSS.Interval.PRFDerived.publicSeed prf.eval p key),
+        GXMSS.Interval.PRFDerived.fillers I prf.eval p key
+          (GXMSS.Interval.PRFDerived.publicSeed prf.eval p key)) := by
+  unfold keyMaterialQueries
+  simp only [simulateQ_bind, publicSeedQuery, simulateQ_map,
+    PRFScheme.simulateQ_prfRealQueryImpl_functionQuery, map_pure, pure_bind, startQueries_real,
+    fillerQueries_real, simulateQ_pure]
+  rfl
 
 end GXMSS.Interval.PRFDerived.Unforgeability
