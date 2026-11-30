@@ -14,8 +14,9 @@ public import VCVio.OracleComp.SimSemantics.StateT.Basic
 Signing and representation callbacks receive the signed message as well as the combined base.
 This supports several secret-key coefficients acting on the same cached base, while preserving
 one chronological received input per signing request. The private base oracle and finite-table
-transport are shared with ordinary weighted extraction. The computational definitions are
-reducible, so the message-independent `weighted*` specializations unfold to them.
+transport are shared with ordinary weighted extraction. `indexedWeightedOracle` and
+`indexedWeightedExtractionProgram` are reducible, so the message-independent `weighted*`
+specializations unfold to them.
 -/
 
 public section
@@ -60,7 +61,7 @@ received-input basis. -/
 
 /-- The fixed-table counterpart of message-dependent weighted execution, retaining the same
 representation basis. -/
-@[expose, reducible] def indexedWeightedTableOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
+@[expose] def indexedWeightedTableOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (table : I → R)
     (hash : R → G) (sign : M → R → G)
     (hashRep : R → V) (signRep : M → R → V) :
