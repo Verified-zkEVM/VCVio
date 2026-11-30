@@ -94,6 +94,61 @@ theorem signingHandler_query_bound
                 OracleComp (PRFScheme.PRFOracleSpec D Response) _)
               (fun q => q.isRight = true) 0 from trivial))
 
+/-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
+that makes at most `budget` function queries per call, makes at most `qs * budget` function
+queries. Every signing query is charged, including one at a used epoch, which runs no signer. -/
+theorem signingHandler_run_query_bound
+    (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
+    (sk : SK) (budget qs : ℕ)
+    (hsign : ∀ ep msg, IsQueryBoundP (alg.sign sk ep msg) (fun q => q.isRight = true) budget)
+    {A : Type} (program : OracleComp (unifSpec + signingSpec E M Sig) A)
+    (hprogram : IsQueryBoundP program (fun q => q.isRight = true) qs)
+    (history : History E M Sig) :
+    IsQueryBoundP ((simulateQ (signingHandler alg sk) program).run history)
+      (fun q => q.isRight = true) (qs * budget) := by
+  apply hprogram.simulateQ_run_of_step_le (cost := budget) (impl := signingHandler alg sk)
+  · intro query hp history
+    change query.isRight = true at hp
+    simpa only [hp, ite_true] using signingHandler_query_bound alg sk budget hsign query history
+  · intro query hp history
+    change ¬ query.isRight = true at hp
+    simpa only [ite_eq_right hp] using
+      signingHandler_query_bound alg sk budget hsign query history
+
+/-- With the function queries answered by the real PRF at `key`, the signing handler of a signer
+that queries the PRF runs as the signing oracle of a direct signer, provided each signing call
+does: the signer `alg.sign sk`, with its function queries answered by `prf.eval key`, is the
+program `directAlg.sign dsk`. This is the real-PRF counterpart of `idealHandler_run_evalDistEq`,
+and it is an equality of programs. -/
+theorem simulateQ_prfReal_signingHandler_run {Key SK' A : Type}
+    (prf : PRFScheme Key D Response) (key : Key)
+    (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
+    (sk : SK) (directAlg : SyncSignatureAlg ProbComp M PK SK' Sig E) (dsk : SK')
+    (hsign : ∀ ep msg,
+      simulateQ (prf.prfRealQueryImpl key) (alg.sign sk ep msg) = directAlg.sign dsk ep msg)
+    (program : OracleComp (unifSpec + signingSpec E M Sig) A) (history : History E M Sig) :
+    simulateQ (prf.prfRealQueryImpl key)
+        ((simulateQ (signingHandler alg sk) program).run history) =
+      directAlg.runWithSigningOracle dsk program history := by
+  apply simulateQ_StateT_compose
+  intro query history
+  cases query with
+  | inl q =>
+      simp [signingHandler, PRFScheme.prfRealQueryImpl, QueryImpl.passthrough_add,
+        QueryImpl.add_apply_inl]
+  | inr request =>
+      rcases request with ⟨ep, msg⟩
+      change simulateQ (prf.prfRealQueryImpl key) (alg.signingOracle sk (ep, msg) history) =
+        directAlg.signingOracle dsk (ep, msg) history
+      cases hused : history ep with
+      | some previous =>
+          rcases previous with ⟨first, answer⟩
+          rw [signingOracle_used (h := hused), signingOracle_used (h := hused)]
+          simp
+      | none =>
+          rw [signingOracle_unused (h := hused), signingOracle_unused (h := hused)]
+          simp only [simulateQ_bind, simulateQ_pure, hsign]
+
 /-- Answer the adversary's queries with `signingHandler`, and the signer's function queries with
 the ideal PRF handler. The state is the signing history together with the PRF cache. -/
 @[expose] def idealHandler [DecidableEq D] [SampleableType Response]
