@@ -183,6 +183,36 @@ class CommittedFixtureTests(unittest.TestCase):
         with self.assertRaises(checker.FixtureError):
             checker.check_notice(notice, self.checked)
 
+    def assert_table_rejected(self, check, text, old, new, message):
+        changed = text.replace(old, new, 1)
+        self.assertNotEqual(changed, text)
+        with self.assertRaises(checker.FixtureError) as caught:
+            check(changed, self.checked)
+        self.assertIn(message, str(caught.exception))
+
+    def test_notice_rejects_wrong_labels_and_ids(self):
+        row = "| [SHA2-128f](vectors-sha2-128f.json) | 21 | 115 | 433 | 174 | 169 |"
+        for wrong, message in (
+                (row.replace("[SHA2-128f]", "[SHA2-192f]"),
+                 "NOTICE row vectors-sha2-128f.json: label"),
+                (row.replace("| 21 |", "| 22 |"), "NOTICE row vectors-sha2-128f.json: case IDs"),
+                (row.replace("174 | 169", "169 | 174"),
+                 "NOTICE row vectors-sha2-128f.json: case IDs")):
+            with self.subTest(row=wrong):
+                self.assert_table_rejected(checker.check_notice, self.notice, row, wrong, message)
+
+    def test_driver_rejects_wrong_parameter_sets_and_ids(self):
+        entry = '(.SLHDSA_SHA2_128f, "vectors-sha2-128f.json", #[21], #[115, 433], #[174, 169])'
+        for wrong, message in (
+                (entry.replace("SHA2_128f", "SHA2_192f"),
+                 "driver entry vectors-sha2-128f.json: parameter set"),
+                (entry.replace("#[21]", "#[22]"), "driver entry vectors-sha2-128f.json: case IDs"),
+                (entry.replace("#[174, 169]", "#[169, 174]"),
+                 "driver entry vectors-sha2-128f.json: case IDs")):
+            with self.subTest(entry=wrong):
+                self.assert_table_rejected(checker.check_driver, self.driver, entry, wrong,
+                                           message)
+
     def test_driver_rejects_non_ascii_digits(self):
         driver = self.driver.replace("#[21]", "#[\uff12\uff11]", 1)
         self.assertNotEqual(driver, self.driver)
