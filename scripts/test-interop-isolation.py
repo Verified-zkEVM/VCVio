@@ -80,6 +80,11 @@ class IsolationTests(unittest.TestCase):
         result = self.check({**packages, "Interop/Other/X.lean": "import Interop.Aeneas.WP\n",
                              "Interop/Other/.lake/packages/X.lean": "import Extern.X\nimport HashSig\n"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = packages["Interop/Other/lakefile.toml"].replace(
+            'path = "../Aeneas"', 'source = { type = "path", dir = "../Aeneas" }')
+        result = self.check({**packages, "Interop/Other/lakefile.toml": config,
+                             "Interop/Other/X.lean": "import Interop.Aeneas.WP\n"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         result = self.check({**packages, "Interop/Aeneas/X.lean": "import Interop.Other.Y\n"})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 

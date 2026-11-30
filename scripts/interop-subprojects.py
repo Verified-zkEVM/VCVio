@@ -31,8 +31,12 @@ def sibling_imports(interop: Path) -> list[str]:
     edges = []
     for path, config in packages.items():
         for dep in config.get("require", []):
-            if "path" in dep:
-                target = (path / dep["path"]).resolve()
+            directory = dep.get("path")
+            source = dep.get("source", {})
+            if directory is None and "git" not in dep and source.get("type") == "path":
+                directory = source["dir"]
+            if directory is not None:
+                target = (path / directory).resolve()
                 if target in packages and packages[target]["name"] == dep["name"]:
                     edges.append(f"{path.name}/{target.name}")
     return edges
