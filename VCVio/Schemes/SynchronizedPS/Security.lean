@@ -160,8 +160,9 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
         change _ = ∑ i, gap t i * ρ i at hd
         rw [← hd]
         split <;> assumption
-      · exact Or.inl (Or.inr (AGM.y_quotient_eq x y (dx ρ t) (dy ρ t) (k ρ t) hr hdy))
-    · exact Or.inl (Or.inl (AGM.x_quotient_eq x y (dx ρ t) (dy ρ t) (k ρ t) hr hdx))
+      · exact Or.inl (Or.inr
+          (AGM.quotient_eq y x (dy ρ t) (dx ρ t) (k ρ t) ((add_comm _ _).trans hr) hdy))
+    · exact Or.inl (Or.inl (AGM.quotient_eq x y (dx ρ t) (dy ρ t) (k ρ t) hr hdx))
   obtain ⟨z₀, hz₀⟩ := support_nonempty (AGM.fixedView A (fun _ => 0) (0 : F) 0)
   have hm₀ := (weightedFixedRun_mem_cover S terms (fun out => out.value.data.1)
     _ _ _ (hS 0 0) z₀ hz₀).1

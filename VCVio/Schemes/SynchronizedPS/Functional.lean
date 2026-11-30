@@ -182,15 +182,10 @@ theorem scalar_relation {F : Type} [Field F] (x y c ρ m a b d : F)
     x * (ρ - b) + y * (ρ * m - d) = a - c * ρ := by
   linear_combination -h
 
-/-- The first-secret quotient extracts whenever its denominator is nonzero. -/
-theorem x_quotient_eq {F : Type} [Field F] (x y dx dy k : F)
+/-- The relation `x * dx + y * dy = k` determines `x` as `(k - y * dy) / dx` whenever `dx ≠ 0`.
+With the two secrets swapped, it determines `y`. -/
+theorem quotient_eq {F : Type} [Field F] (x y dx dy k : F)
     (h : x * dx + y * dy = k) (hd : dx ≠ 0) : (k - y * dy) / dx = x := by
-  apply (div_eq_iff hd).2
-  linear_combination -h
-
-/-- The second-secret quotient extracts whenever its denominator is nonzero. -/
-theorem y_quotient_eq {F : Type} [Field F] (x y dx dy k : F)
-    (h : x * dx + y * dy = k) (hd : dy ≠ 0) : (k - x * dx) / dy = y := by
   apply (div_eq_iff hd).2
   linear_combination -h
 
