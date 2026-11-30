@@ -19,8 +19,7 @@ public section
 namespace GXMSS.Interval.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
 open ProbabilityTheory MeasureTheory
-open OracleComp.ProgramLogic.Relational
-open PRFScheme.QuerySimulation PRFScheme.ProjectedQueries
+open PRFScheme.QuerySimulation PRFScheme.ResponseQueries
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- An active request queries the whole retry budget; an inactive request has no function calls. -/
@@ -83,13 +82,13 @@ nor signing and leaves the first-request history unchanged. -/
     (budget : ℕ) (I : Interval h)
     (core : GXMSS.Interval.SecretKey PP H h v I) :
     QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Fin (2 ^ h)) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (Signature R H h v))
-      (StateT (SyncSignatureUnforgeability.History (Fin (2 ^ h)) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (Signature R H h v))
         (OracleComp (PRFScheme.PRFOracleSpec
           (GXMSS.Interval.PRFDerived.Query PP M h v) Response))) :=
-  SyncSignatureUnforgeability.PRFSimulation.signingHandler
+  SyncSignatureAlg.PRFSimulation.signingHandler
     (oracleScheme hash enc projection budget I) core
 
 /-- Ambient sampling makes no function calls; an eligible signing query makes
@@ -100,16 +99,17 @@ private theorem adaptiveHandler_query_bound [DecidableEq H]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h)
     (core : GXMSS.Interval.SecretKey PP H h v I)
-    (query : (unifSpec + SyncSignatureUnforgeability.signingSpec (Fin (2 ^ h)) M
+    (query : (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
       (Signature R H h v)).Domain)
-    (history : SyncSignatureUnforgeability.History (Fin (2 ^ h)) M
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (Signature R H h v)) :
     IsQueryBoundP ((adaptiveHandler hash enc projection budget I core query).run history)
       (fun q => q.isRight = true)
       (if query.isRight then budget else 0) := by
-  exact SyncSignatureUnforgeability.PRFSimulation.signingHandler_query_bound
+  exact SyncSignatureAlg.PRFSimulation.signingHandler_query_bound
     (oracleScheme hash enc projection budget I) core budget
-    (oracleSign_bound hash enc projection budget I core) query history
+    (fun ep msg => (oracleSign_bound hash enc projection budget I core ep msg).isQueryBoundP)
+    query history
 
 /-- The ideal function cache and synchronized signing history as one state machine. -/
 @[expose] noncomputable def adaptiveInteraction [DecidableEq H]
@@ -117,10 +117,10 @@ private theorem adaptiveHandler_query_bound [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-      (SyncSignatureUnforgeability.ExperimentResult
+      (SyncSignatureAlg.ExperimentResult
         (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) := do
   let pp ← publicSeedQuery projection
   let starts ← startQueries I projection pp
@@ -129,7 +129,7 @@ private theorem adaptiveHandler_query_bound [DecidableEq H]
   let pk := pair.1
   (fun outcome => (pk, outcome.1, outcome.2)) <$>
     (simulateQ (adaptiveHandler hash enc projection budget I pair.2) (adv.forge pk)).run
-      SyncSignatureUnforgeability.emptyHistory
+      SyncSignatureAlg.emptyHistory
 
 /-- The reduction key generator retains its complete signing core locally. -/
 private theorem adaptiveInteraction_from_material [DecidableEq H]
@@ -137,7 +137,7 @@ private theorem adaptiveInteraction_from_material [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     adaptiveInteraction hash enc projection budget I adv = (do
       let material ← keyMaterialQueries I projection
@@ -145,7 +145,7 @@ private theorem adaptiveInteraction_from_material [DecidableEq H]
       let pair := GXMSS.Interval.keys hash I pp starts fillers
       let outcome ←
         (simulateQ (adaptiveHandler hash enc projection budget I pair.2)
-          (adv.forge pair.1)).run SyncSignatureUnforgeability.emptyHistory
+          (adv.forge pair.1)).run SyncSignatureAlg.emptyHistory
       pure (pair.1, outcome.1, outcome.2)) := by
   unfold adaptiveInteraction keyMaterialQueries
   simp only [bind_assoc, pure_bind]
@@ -166,12 +166,12 @@ private theorem adaptiveInteraction_from_material [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     : PRFScheme.PRFAdversary (GXMSS.Interval.PRFDerived.Query PP M h v) Response :=
   let alg := oracleScheme hash enc projection budget I
   let run := adaptiveInteraction hash enc projection budget I adv
-  run.map (SyncSignatureUnforgeability.strongValid alg)
+  run.map (SyncSignatureAlg.strongValid alg)
 
 /-- Real oracle signing from the reduction's retained core agrees with
 recomputation by the seed-only scheme for the same evaluator key. -/
@@ -192,8 +192,7 @@ private theorem oracleSign_real
   · simp only [ite_eq_left he, simulateQ_bind]
     rw [retryQueries_real]
     rfl
-  · simp [he, GXMSS.PRFDerived.SigningTransition.output,
-      VCVio.Algorithms.FirstSuccess.Result.output]
+  · simp [he, VCVio.Algorithms.FirstSuccess.Result.output]
 
 /-- The source scheme with its sampled evaluator key fixed for one interaction. -/
 private def fixedKeyScheme [DecidableEq H]
@@ -216,12 +215,11 @@ private def fixedKeyHandler [DecidableEq H]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h) (key : Key) :
     QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Fin (2 ^ h)) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (Signature R H h v))
-      (StateT (SyncSignatureUnforgeability.History (Fin (2 ^ h)) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (Signature R H h v)) ProbComp) :=
-  SyncSignatureUnforgeability.PRFSimulation.fixedHandler
-    (fixedKeyScheme hash enc prf projection budget I key) key
+  unifSpec.passthrough + (fixedKeyScheme hash enc prf projection budget I key).signingOracle key
 
 /-- Per-query real simulation preserves the synchronized history, including failed
 answers and already consumed epochs. -/
@@ -231,9 +229,9 @@ private theorem adaptiveHandler_real [DecidableEq H]
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h) (key : Key)
-    (query : (unifSpec + SyncSignatureUnforgeability.signingSpec (Fin (2 ^ h)) M
+    (query : (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
       (Signature R H h v)).Domain)
-    (history : SyncSignatureUnforgeability.History (Fin (2 ^ h)) M
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (Signature R H h v)) :
     simulateQ (prf.prfRealQueryImpl key)
       ((adaptiveHandler hash enc projection budget I
@@ -242,8 +240,8 @@ private theorem adaptiveHandler_real [DecidableEq H]
     (fixedKeyHandler hash enc prf projection budget I key query).run history := by
   cases query with
   | inl q =>
-      simp [adaptiveHandler, SyncSignatureUnforgeability.PRFSimulation.signingHandler,
-        fixedKeyHandler, SyncSignatureUnforgeability.PRFSimulation.fixedHandler,
+      simp [adaptiveHandler, SyncSignatureAlg.PRFSimulation.signingHandler,
+        fixedKeyHandler,
         PRFScheme.prfRealQueryImpl,
         QueryImpl.passthrough_add, QueryImpl.add_apply_inl]
   | inr q =>
@@ -251,34 +249,34 @@ private theorem adaptiveHandler_real [DecidableEq H]
       cases hused : history epoch with
       | some previous =>
           rcases previous with ⟨first, answer⟩
-          simp only [adaptiveHandler, SyncSignatureUnforgeability.PRFSimulation.signingHandler,
-            fixedKeyHandler, SyncSignatureUnforgeability.PRFSimulation.fixedHandler,
+          simp only [adaptiveHandler, SyncSignatureAlg.PRFSimulation.signingHandler,
+            fixedKeyHandler,
             QueryImpl.add_apply_inr]
           change simulateQ (prf.prfRealQueryImpl key)
-              (SyncSignatureUnforgeability.signingOracle
+              (SyncSignatureAlg.signingOracle
                 (oracleScheme hash enc projection budget I)
                   (GXMSS.Interval.PRFDerived.transientCore hash I prf.eval projection key)
                   (epoch, message) history) =
-            SyncSignatureUnforgeability.signingOracle
+            SyncSignatureAlg.signingOracle
               (fixedKeyScheme hash enc prf projection budget I key) key
               (epoch, message) history
-          rw [SyncSignatureUnforgeability.signingOracle_used (h := hused),
-            SyncSignatureUnforgeability.signingOracle_used (h := hused)]
+          rw [SyncSignatureAlg.signingOracle_used (h := hused),
+            SyncSignatureAlg.signingOracle_used (h := hused)]
           simp
       | none =>
-          simp only [adaptiveHandler, SyncSignatureUnforgeability.PRFSimulation.signingHandler,
-            fixedKeyHandler, SyncSignatureUnforgeability.PRFSimulation.fixedHandler,
+          simp only [adaptiveHandler, SyncSignatureAlg.PRFSimulation.signingHandler,
+            fixedKeyHandler,
             QueryImpl.add_apply_inr]
           change simulateQ (prf.prfRealQueryImpl key)
-              (SyncSignatureUnforgeability.signingOracle
+              (SyncSignatureAlg.signingOracle
                 (oracleScheme hash enc projection budget I)
                   (GXMSS.Interval.PRFDerived.transientCore hash I prf.eval projection key)
                   (epoch, message) history) =
-            SyncSignatureUnforgeability.signingOracle
+            SyncSignatureAlg.signingOracle
               (fixedKeyScheme hash enc prf projection budget I key) key
               (epoch, message) history
-          rw [SyncSignatureUnforgeability.signingOracle_unused (h := hused),
-            SyncSignatureUnforgeability.signingOracle_unused (h := hused)]
+          rw [SyncSignatureAlg.signingOracle_unused (h := hused),
+            SyncSignatureAlg.signingOracle_unused (h := hused)]
           simp only [simulateQ_bind, simulateQ_pure]
           change (do
             let answer ← simulateQ (prf.prfRealQueryImpl key)
@@ -300,11 +298,11 @@ private theorem adaptiveInteraction_real [DecidableEq H]
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h) (key : Key)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     simulateQ (prf.prfRealQueryImpl key)
       (adaptiveInteraction hash enc projection budget I adv) =
-    SyncSignatureUnforgeability.interaction
+    SyncSignatureAlg.interaction
       (fixedKeyScheme hash enc prf projection budget I key) adv := by
   unfold adaptiveInteraction
   rw [simulateQ_bind]
@@ -323,7 +321,7 @@ private theorem adaptiveInteraction_real [DecidableEq H]
     (fixedKeyHandler hash enc prf projection budget I key)
     (adaptiveHandler_real hash enc prf projection budget I key)
     (adv.forge (GXMSS.Interval.PRFDerived.keys hash I prf.eval projection key).1)
-    SyncSignatureUnforgeability.emptyHistory
+    SyncSignatureAlg.emptyHistory
   change (fun outcome =>
     ((GXMSS.Interval.PRFDerived.keys hash I prf.eval projection key).1,
       outcome.1, outcome.2)) <$>
@@ -331,10 +329,9 @@ private theorem adaptiveInteraction_real [DecidableEq H]
         ((simulateQ (adaptiveHandler hash enc projection budget I
           (GXMSS.Interval.PRFDerived.transientCore hash I prf.eval projection key))
           (adv.forge (GXMSS.Interval.PRFDerived.keys hash I prf.eval projection key).1)).run
-            SyncSignatureUnforgeability.emptyHistory) = _
+            SyncSignatureAlg.emptyHistory) = _
   rw [hcomp]
-  unfold SyncSignatureUnforgeability.interaction fixedKeyScheme fixedKeyHandler
-    SyncSignatureUnforgeability.PRFSimulation.fixedHandler
+  unfold SyncSignatureAlg.interaction fixedKeyScheme fixedKeyHandler
   simp only [pure_bind]
   rw [map_eq_bind_pure_comp]
   rfl
@@ -348,24 +345,23 @@ theorem randgenPRFReduction_real_strong [DecidableEq H]
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     prf.prfRealExperiment (randgenPRFReduction hash enc projection budget I adv) =
-      SyncSignatureUnforgeability.strongValid
-        (GXMSS.Interval.PRFDerived.scheme prf.keygen hash enc prf.eval projection budget I) <$>
-      SyncSignatureUnforgeability.interaction
-        (GXMSS.Interval.PRFDerived.scheme prf.keygen hash enc prf.eval projection budget I)
+      SyncSignatureAlg.strongValid
+        (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget I) <$>
+      SyncSignatureAlg.interaction
+        (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget I)
           adv := by
   unfold PRFScheme.prfRealExperiment randgenPRFReduction
   change (do
     let key ← prf.keygen
     simulateQ (prf.prfRealQueryImpl key)
-      ((SyncSignatureUnforgeability.strongValid
+      ((SyncSignatureAlg.strongValid
         (oracleScheme hash enc projection budget I)) <$>
         adaptiveInteraction hash enc projection budget I adv)) = _
   simp only [simulateQ_map, adaptiveInteraction_real]
-  unfold SyncSignatureUnforgeability.interaction GXMSS.Interval.PRFDerived.scheme
-    GXMSS.Interval.PRFDerived.keygen
+  unfold SyncSignatureAlg.interaction GXMSS.Interval.PRFDerived.scheme
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind]
   apply bind_congr
   intro key
@@ -378,9 +374,9 @@ theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget qs : ℕ) (I : Interval h)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hbound : SyncSignatureUnforgeability.SigningQueryBound qs adv) :
+    (hbound : SyncSignatureAlg.SigningQueryBound qs adv) :
     IsQueryBoundP (randgenPRFReduction hash enc projection budget I adv)
       (fun query => query.isRight = true)
       (functionQueryCount I v qs budget) := by
@@ -397,7 +393,7 @@ theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
   have hrun : IsQueryBoundP
       ((simulateQ (adaptiveHandler hash enc projection budget I pair.2)
         (adv.forge pair.1)).run
-        SyncSignatureUnforgeability.emptyHistory)
+        SyncSignatureAlg.emptyHistory)
       (fun query => query.isRight = true)
       (qs * budget) := by
     apply (hbound pair.1).simulateQ_run_of_step_le
@@ -413,7 +409,7 @@ theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
   have hresult : IsQueryBoundP
       (do
         let result ← (simulateQ (adaptiveHandler hash enc projection budget I pair.2)
-          (adv.forge pair.1)).run SyncSignatureUnforgeability.emptyHistory
+          (adv.forge pair.1)).run SyncSignatureAlg.emptyHistory
         pure (pair.1, result.1, result.2))
       (fun query => query.isRight = true)
       (qs * budget) := by
