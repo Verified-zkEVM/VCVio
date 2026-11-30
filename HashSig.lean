@@ -244,6 +244,11 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WorkFinal
 public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssAuthentication
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
+public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
+public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Representation
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity
 public import HashSig.SLHDSA.SHAKE128s.Statement.FIPS205
