@@ -66,6 +66,11 @@ example : openingFrontierDigest trace active () 7 (ends 7) path =
     trace.nodeHash () 1 3 [7] [97, 2000, 0, 7] :=
   openingFrontierDigest_eq_nodeHash trace active () 7 (by decide) (by decide) (ends 7) path
 
+/-- The same at a left child, at the address `(1, 0)`. -/
+example : openingFrontierDigest trace active () 0 (ends 0) path =
+    trace.nodeHash () 1 0 [90, 2000, 0, 0] [7] :=
+  openingFrontierDigest_eq_nodeHash trace active () 0 (by decide) (by decide) (ends 0) path
+
 /-! ## Preimages of the filler -/
 
 /-- Fillers that store, at each frontier node, the digest the opening `(ends e, path)`
@@ -105,13 +110,13 @@ example : trace.leafHash () 5 (ends 5) = openedFillers (frontierOf active 5 (by 
     (.inl (ends 5)) (by decide)).2
 
 /-- A pair is no preimage at a leaf, and a vector none above the leaves. -/
-example : ¬ RawFrontierPreimage trace active () openedFillers 5 (by decide)
+example : ¬ IsFrontierPreimage trace active () openedFillers 5 (by decide)
     (.inr ([90, 2000, 0, 0], [7])) := by
   rintro ⟨h, -⟩
   revert h
   decide
 
-example : ¬ RawFrontierPreimage trace active () openedFillers 0 (by decide)
+example : ¬ IsFrontierPreimage trace active () openedFillers 0 (by decide)
     (.inl (ends 0)) := by
   rintro ⟨h, -⟩
   revert h
@@ -170,9 +175,27 @@ example : findAboveFrontier trace active () ends fillers 0 five forged = none :=
 /-- At epoch five the frontier node is the leaf `(0, 5)`, and the opening's leaf hash is not the
 filler `[9005]`. The collision is two levels up, at `(2, 1)`: the first pair holds the root of
 the subtree `(1, 2)` and the filler at `(1, 3)`. -/
-example : findAboveFrontier lossy active () ends fillers 5 (ends 5)
-    ![[9005], [9103], [3000, 2, 0]] =
+def forgedFive : Fin 3 → List ℕ := ![[9005], [9103], [3000, 2, 0]]
+
+example : lossy.recoverRoot () 5 (ends 5) forgedFive = lossyRoot := by decide
+
+example : findAboveFrontier lossy active () ends fillers 5 (ends 5) forgedFive =
     some (2, ([94, 2000, 0, 4, 9005, 3000, 1, 2], [9103]),
       ([9005, 95, 2000, 0, 5, 3000, 1, 2], [9103])) := by decide
+
+/-- At epoch seven the path runs through the right child `(1, 3)` of `(2, 1)`: the digest the
+opening reaches there is the second component of the pair it hashes. -/
+def forgedSeven : Fin 3 → List ℕ := ![[7], [8], [3000, 2, 0]]
+
+example : lossy.recoverRoot () 7 five forgedSeven = lossyRoot := by decide
+
+example : findAboveFrontier lossy active () ends fillers 7 five forgedSeven =
+    some (1, ([94, 2000, 0, 4, 9005, 3000, 1, 2], [9103]),
+      ([8], [7, 5, 2000, 0, 7, 3000, 1, 3])) := by decide
+
+/-- An opening that reaches the filler at the frontier node and carries the tree's own digests
+above it gives no collision, even under the lossy hash. -/
+example : findAboveFrontier lossy active () ends openedFillers 0 (ends 0)
+    ![[7], [92, 2000, 0, 2, 93, 2000, 0, 3, 3000, 1, 1], [3000, 2, 1]] = none := by decide
 
 end GXMSS.IntervalMerkleWitnessesTest

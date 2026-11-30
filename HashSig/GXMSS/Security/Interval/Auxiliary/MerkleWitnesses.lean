@@ -6,7 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.Merkle.Pruned
-public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
+import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 
 /-!
 # Openings at inactive epochs
@@ -65,8 +65,9 @@ private theorem climb_above_frontier (xs : Fin (2 ^ h) → Fin v → H) (fillers
 /-- The collision search of `PerfectMerkleTree.findCollision` in the tree above height
 `frontierLevel I e`, whose leaves are the subtree roots at that height, run on the digest the
 opening reaches at the frontier node and the rest of its path. A result `(q, first, second)` is
-at the node of height `frontierLevel I e + q` on the path of `e`, and `first` is the pair of
-child digests of that node in the tree. -/
+at the node of height `frontierLevel I e + q` on the path of `e`; `second` is the pair the opening
+hashes there, and when the opening recovers the root `first` is the pair of child digests of
+that node in the tree (`findAboveFrontier_oriented_sound`). -/
 @[expose] def findAboveFrontier [DecidableEq H] (xs : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (e : Fin (2 ^ h)) (ys : Fin v → H) (auth : Fin h → H) :
     Option (ℕ × (H × H) × (H × H)) :=
@@ -133,8 +134,8 @@ theorem findAboveFrontier_oriented_sound [DecidableEq H] (xs : Fin (2 ^ h) → F
 /-- The two digests hashed last below the frontier node when the opening `(ys, auth)` is climbed
 from epoch `e`, in left-to-right order: the digest reached one level below, and the path entry
 beside it. It is the input of the pair hash at the frontier node when `0 < frontierLevel I e`
-(`openingFrontierDigest_eq_nodeHash`); at height zero no pair is hashed, and both components are
-the hashed leaf. -/
+(`openingFrontierDigest_eq_nodeHash`). When the frontier node is a leaf no pair is hashed below
+it, and the value has no meaning. -/
 @[expose] def openingFrontierPair (e : Fin (2 ^ h)) (ys : Fin v → H) (auth : Fin h → H) : H × H :=
   let below := climb (P.nodeExtension pp) e.val (P.leafHash pp e ys)
     ((List.ofFn auth).take (frontierLevel I e - 1))
@@ -163,7 +164,7 @@ theorem openingFrontierDigest_eq_nodeHash (e : Fin (2 ^ h)) (he : ¬ Epoch.IsAct
 /-- What it means for `raw` to be a preimage of the filler at the frontier node of the inactive
 epoch `e`: an endpoint vector whose leaf hash is the filler when the node is a leaf, and a pair
 whose hash at the node is the filler when it is above the leaves. -/
-@[expose] def RawFrontierPreimage (fillers : Fillers I H) (e : Fin (2 ^ h))
+@[expose] def IsFrontierPreimage (fillers : Fillers I H) (e : Fin (2 ^ h))
     (he : ¬ Epoch.IsActive I e) : (Fin v → H) ⊕ (H × H) → Prop
   | .inl vector =>
     frontierLevel I e = 0 ∧ P.leafHash pp e vector = fillers (frontierOf I e he)
@@ -187,10 +188,10 @@ theorem openingFrontierPreimage_sound [DecidableEq H] (fillers : Fillers I H) (e
     (he : ¬ Epoch.IsActive I e) (ys : Fin v → H) (auth : Fin h → H)
     (raw : (Fin v → H) ⊕ (H × H))
     (hraw : openingFrontierPreimage P I pp fillers e he ys auth = some raw) :
-    RawFrontierPreimage P I pp fillers e he raw := by
+    IsFrontierPreimage P I pp fillers e he raw := by
   unfold openingFrontierPreimage at hraw
   split at hraw
-  · rename_i hd
+  next hd =>
     obtain rfl := Option.some.inj hraw
     by_cases hz : frontierLevel I e = 0
     · simp only [hz, ↓reduceIte]
@@ -200,6 +201,6 @@ theorem openingFrontierPreimage_sound [DecidableEq H] (fillers : Fillers I H) (e
       exact ⟨Nat.pos_of_ne_zero hz,
         (openingFrontierDigest_eq_nodeHash P I pp e he (Nat.pos_of_ne_zero hz) ys auth).symm.trans
           hd⟩
-  · simp at hraw
+  next => simp at hraw
 
 end GXMSS.Interval.MerkleWitnesses
