@@ -82,8 +82,12 @@ gain.
 The environment linter `handlerApply` (PolyFun) reports a definition headed by the constructor of a
 handler structure that is reducible or has no application lemma: a stated theorem of its module, or
 a simp lemma, whose left side applies the handler to a position. An equation for the handler itself
-(`foo = ⟨…⟩`), for one instance of a family, or for a whole program it runs does not count, and
-neither do equation lemmas that Lean derives from the definition. A definition that branches or
+(`foo = ⟨…⟩`) or for a whole program it runs does not count, and neither do equation lemmas that
+Lean derives from the definition. The check is syntactic: it looks for an applied projection whose
+handler is headed by `foo` somewhere in the left side. An equation for one instance of a family
+(`foo 0 x = …`) therefore counts for the whole family, and the linter does not check that the right
+side is useful. In another module it finds only simp lemmas indexed at the application itself, so
+it can miss a `(foo a).run s = …` lemma stated elsewhere. A definition that branches or
 recurses before reaching the constructor is not checked. `PolyFun.Lint.handlerApplyFor` takes a list
 of structures; VCVio's `queryImplApply` instantiates it for `QueryImpl`.
 
