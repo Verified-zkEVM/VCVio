@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Quang Dao. All rights reserved.
+Copyright (c) 2026 Thomas Coratger, Quang Dao. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Quang Dao
+Authors: Thomas Coratger, Quang Dao
 -/
 
 module
@@ -22,8 +22,10 @@ into calls of `f1600Lanes`.
 ## References
 
 - FIPS 202, §3.1–§3.4
-- The lane structure and the step mappings follow `EthLib/Cryptography/Hash/Keccak.lean` of
-  EthLib (github.com/ethereum/EthLib, CC0-1.0), at commit `5d48beec1d3a`.
+- `State` and the step mappings `theta`, `rho`, `pi` and `chi` are copied from
+  `EthLib/Cryptography/Hash/Keccak.lean` of EthLib (github.com/ethereum/EthLib, CC0-1.0), at commit
+  `5d48beec1d3a`, without its per-lane comments. `rounds8` takes EthLib's grouping of eight
+  rounds per call.
 -/
 
 public section
