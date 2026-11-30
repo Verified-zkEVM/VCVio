@@ -8,7 +8,7 @@ module
 public import HashSig.GXMSS.Interval.PRFDerivedScheme
 public import HashSig.GXMSS.Interval.FrontierCount
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
-public import VCVio.CryptoFoundations.PRF.ProjectedQueries
+public import VCVio.CryptoFoundations.PRF.ResponseQueries
 
 /-!
 # Interval PRF setup and retry queries
@@ -20,7 +20,7 @@ counts include every prefetched retry; the real handler retains the actual evalu
 public section
 namespace GXMSS.Interval.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
-open ProbabilityTheory MeasureTheory PRFScheme.QuerySimulation PRFScheme.ProjectedQueries
+open ProbabilityTheory MeasureTheory PRFScheme.QuerySimulation PRFScheme.ResponseQueries
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- Setup queries one seed, each active chain start and each inactive frontier root. -/
@@ -64,7 +64,7 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
       (Fin (2 ^ h) → Fin v → H) :=
   (fun flat => GXMSS.Interval.PRFDerived.extendStarts I
     (fun i chain => flat (finProdFinEquiv (i, chain)))) <$>
-      Fin.mOfFn ((I.last.val - I.first.val + 1) * v) (fun index =>
+      Fin.mOfFn (I.length * v) (fun index =>
         startQuery projection pp (GXMSS.Interval.PRFDerived.activeEpoch I index.divNat)
           index.modNat)
 
@@ -73,8 +73,7 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
     {I : Interval h} (node : Subtree.FrontierNode I) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response) H :=
-  let (level, index) := node.val
-  projection.fillerDigest <$> PRFScheme.functionQuery (.filler pp level index)
+  projection.fillerDigest <$> PRFScheme.functionQuery (.filler pp node.val.1 node.val.2)
 
 /-- Enumerate exactly the maximal inactive frontier. -/
 @[expose] noncomputable def fillerQueries (I : Interval h)
@@ -116,7 +115,7 @@ theorem startQuery_bound
 theorem startQueries_bound (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     IsTotalQueryBound (startQueries (M := M) (v := v) I p pp)
-    ((I.last.val - I.first.val + 1) * v) := by
+    (I.length * v) := by
   unfold startQueries
   apply (isQueryBound_map_iff _ _ _ _ _).mpr
   simpa only [Nat.mul_one, IsTotalQueryBound] using OracleComp.isTotalQueryBound_fin_mOfFn _
@@ -156,7 +155,7 @@ theorem startQueries_real
   unfold GXMSS.Interval.PRFDerived.starts
   congr 1
   funext i chain
-  have hi := (finProdFinEquiv (m := I.last.val - I.first.val + 1) (n := v)).symm_apply_apply
+  have hi := (finProdFinEquiv (m := I.length) (n := v)).symm_apply_apply
     (i, chain)
   exact congrArg (fun ij => p.chainStart (prf.eval key
     (.start pp (GXMSS.Interval.PRFDerived.activeEpoch I ij.1) ij.2))) hi
@@ -222,7 +221,7 @@ theorem keyMaterialQueries_bound (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     IsTotalQueryBound (keyMaterialQueries (M := M) (h := h) (v := v) I p)
       (keyMaterialQueryCount I v) := by
-  unfold keyMaterialQueryCount Interval.length
+  unfold keyMaterialQueryCount
   unfold keyMaterialQueries
   rw [Nat.add_assoc]
   apply isTotalQueryBound_bind (publicSeedQuery_bound p)
