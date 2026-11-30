@@ -123,7 +123,9 @@ class FixtureTypeTests(unittest.TestCase):
         signature = self.genuine["sigGen"][0]["signature"]
         self.assert_rejected(
             lambda f: f["sigGen"][0].update(signature=signature[:100] + "Z" + signature[101:]),
-            "field signature has a character that is not a hexadecimal digit")
+            "field signature has a character that is not an upper-case hexadecimal digit")
+        self.assert_rejected(lambda f: f["keyGen"][0].update(pk=f["keyGen"][0]["pk"].lower()),
+                             "field pk has a character that is not an upper-case")
 
     def test_rejects_non_string_bytes(self):
         self.assert_rejected(lambda f: f["sigVer"][0].update(message=[0]),

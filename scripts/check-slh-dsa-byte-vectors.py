@@ -15,9 +15,9 @@ keys and the non-standard constants `NaN`, `Infinity` and `-Infinity` are errors
 must be the integer `SCHEMA_VERSION`, and `parameterSet` one of the twelve FIPS 205 parameter sets.
 Each record may carry only the fields of its mode, each of its exact JSON type: IDs are integers
 (not booleans or floats), `deterministic` and `testPassed` are booleans, and byte fields are
-strings of an even number of hexadecimal digits. Every comparison with the pinned source and with
-the expected constants also compares JSON types, so `1` does not equal `true` and `21.0` does not
-equal `21`.
+strings of an even number of upper-case hexadecimal digits, as upstream writes them. Every
+comparison with the pinned source and with the expected constants also compares JSON types, so `1`
+does not equal `true` and `21.0` does not equal `21`.
 
 Records. Each source file's SHA-256 digest must equal the pinned digest. Each fixture must cite
 the pinned revision and exactly the pinned digests. Each record must equal the upstream test
@@ -91,7 +91,7 @@ RECORD_FIELDS = {
     },
 }
 OPTIONAL_FIELDS = {"additionalRandomness", "signatureInterface"}
-HEX_DIGITS = re.compile(r"[0-9A-Fa-f]*")
+HEX_DIGITS = re.compile(r"[0-9A-F]*")
 # Fixtures whose verification cases are named individually rather than chosen as the first
 # accepted and first full-length rejected case of their group.
 NAMED_VERIFICATION_CASES = {"vectors.json"}
@@ -221,7 +221,8 @@ def check_record_types(label: str, mode_name: str, record: object) -> None:
         if fields[key] == HEX:
             require(len(value) % 2 == 0, f"{label}: field {key} has an odd number of characters")
             require(HEX_DIGITS.fullmatch(value) is not None,
-                    f"{label}: field {key} has a character that is not a hexadecimal digit")
+                    f"{label}: field {key} has a character that is not an upper-case "
+                    "hexadecimal digit")
 
 
 def check_root_types(name: str, root: object) -> None:
