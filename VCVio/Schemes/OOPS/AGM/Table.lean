@@ -82,12 +82,9 @@ theorem goodReduction_table {F T G₁ G₂ Gₜ : Type}
 
 private theorem terms_pair {F I : Type} [Semiring F] (ts : List (I × F)) (a b : I → F) :
     (ts.map fun p => p.2 • (a p.1, b p.1)).sum =
-      ((ts.map fun p => p.2 * a p.1).sum, (ts.map fun p => p.2 * b p.1).sum) := by
-  induction ts with
-  | nil => rfl
-  | cons p rest ih =>
-    simp only [List.map_cons, List.sum_cons, ih]
-    rfl
+      ((ts.map fun p => p.2 * a p.1).sum, (ts.map fun p => p.2 * b p.1).sum) :=
+  Prod.ext ((map_list_sum (AddMonoidHom.fst F F) _).trans (by simp [Function.comp_def]))
+    ((map_list_sum (AddMonoidHom.snd F F) _).trans (by simp [Function.comp_def]))
 
 private theorem scalarHash_affine {F T : Type} [CommRing F] (degree : ℕ)
     (a b : T × Fin (degree + 1) → F) (α : F) (m : F × T) :

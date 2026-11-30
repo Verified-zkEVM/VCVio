@@ -11,27 +11,25 @@ public import ToMathlib.MeasureTheory.Measure.TotalVariation.Bind
 /-!
 # Leakage Judgments for Side-Channel Reasoning
 
-This file defines three leakage judgments of increasing strength, enabling formal
-side-channel reasoning within the VCVio framework. All three operate on observed
-computations (outputs of `runObs`) that produce a result paired with an accumulated trace.
-Trace laws are compared in the discrete structure on the trace type.
+An observer sees the second component of a computation returning `(result, trace)`.
+The two computations being compared can use different oracles and return different types of
+results. They share a trace type. To express secrecy for a family of computations, fix the
+public input and compare the runs for every pair of secrets.
 
 ## Main Definitions
 
-* `TraceNoninterference`: exact trace equality along a coupling (a pRHL triple).
-  Two observed computations satisfy this when their trace components always match,
-  regardless of the result. This is the VCVio analogue of constant-time execution.
-* `ProbLeakFree`: distributional trace independence.
-  The trace distribution does not depend on secrets.
-* `LeakageBound`: approximate trace independence via statistical distance.
-  The trace distributions differ by at most `ε`.
+* `TraceNoninterference` lets a relational proof couple the full outputs so that their traces
+  agree almost surely. Its interface assumes finite oracle answer types on both sides.
+* `ProbLeakFree` compares the laws of the two traces under the chosen oracle answer measures.
+  Equality gives every event on the discrete trace type the same probability in both runs.
+* `LeakageBound ε` bounds the statistical distance between those laws. The bound applies to
+  every event an observer can test on the trace.
 
 ## Main Results
 
-* `traceNoninterference_implies_probLeakFree`: exact trace equality implies distributional
-  independence.
-* `probLeakFree_iff_leakageBound_zero`: `ProbLeakFree` is the `ε = 0` case of `LeakageBound`.
-* `leakageBound_triangle`: transitivity for game-hopping arguments.
+* `traceNoninterference_implies_probLeakFree` converts a coupling proof into equality of trace laws.
+* `probLeakFree_iff_leakageBound_zero` identifies this equality with a leakage bound of zero.
+* `leakageBound_triangle` adds the bounds for two consecutive game hops.
 -/
 
 @[expose] public section
@@ -50,9 +48,8 @@ variable {α β γ : Type} {ω : Type}
 
 /-! ### TraceNoninterference -/
 
-/-- Exact trace noninterference: two observed computations produce equal trace components
-along some coupling of their outputs. This is the strongest leakage judgment, corresponding to
-constant-time execution for deterministic channels. -/
+/-- The two output measures admit a coupling under which the traces agree almost surely.
+The postcondition leaves the returned values unrestricted. -/
 def TraceNoninterference
     [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
     (oa₁ : OracleComp spec₁ (α × ω))
@@ -61,28 +58,23 @@ def TraceNoninterference
 
 /-! ### ProbLeakFree -/
 
-/-- Distributional trace independence: the trace distributions are identical regardless
-of which computation produced them. This captures the property that an adversary observing
-only the trace cannot distinguish between the two computations.
-
-The trace laws are compared as measures in the discrete structure on the trace type, allowing
-computations over different oracle specs to be compared. -/
+/-- An observer who sees only the trace gets the same distribution from both computations.
+Projecting each output to its trace allows the result types to differ. The discrete measurable
+space on the trace type lets the observer test any set of traces. -/
 def ProbLeakFree (oa₁ : OracleComp spec₁ (α × ω)) (oa₂ : OracleComp spec₂ (β × ω)) : Prop :=
   letI : MeasurableSpace ω := ⊤; 𝒟[Prod.snd <$> oa₁] = 𝒟[Prod.snd <$> oa₂]
 
 /-! ### LeakageBound -/
 
-/-- Approximate trace independence: the trace distributions differ by at most `ε` in statistical
-distance. This enables game-hopping arguments where each hop introduces a small
-leakage discrepancy. -/
+/-- The statistical distance between the trace laws is at most `ε`. Equivalently, the
+probabilities assigned to any set of traces differ by at most `ε`. -/
 def LeakageBound (ε : ℝ≥0∞) (oa₁ : OracleComp spec₁ (α × ω))
     (oa₂ : OracleComp spec₂ (β × ω)) : Prop :=
   letI : MeasurableSpace ω := ⊤; 𝒟[Prod.snd <$> oa₁].statEDist 𝒟[Prod.snd <$> oa₂] ≤ ε
 
 /-! ### Bridge Lemmas -/
 
-/-- Exact trace noninterference implies distributional trace independence:
-if traces always match along a coupling, their distributions must be equal. -/
+/-- Projecting a coupling with almost surely equal traces gives equal trace laws. -/
 theorem traceNoninterference_implies_probLeakFree
     [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
@@ -148,7 +140,11 @@ theorem leakageBound_mono
     (h : LeakageBound ε₁ oa₁ oa₂) :
     LeakageBound ε₂ oa₁ oa₂ := le_trans h hε
 
-/-! ### Compositional Lemmas: Map -/
+/-! ### Mapping results and traces
+
+Each side can transform its own result freely because the observer sees only the trace.
+Applying the same function to both traces preserves equality of their laws and can only
+decrease their statistical distance. -/
 
 /-- Mapping the result component preserves distributional trace independence. -/
 theorem probLeakFree_map_fst
@@ -210,7 +206,10 @@ theorem traceNoninterference_map_snd
   exact ProgramLogic.Relational.relTriple_map
     (ProgramLogic.Relational.relTriple_post_mono h fun {_ _} hw => congrArg g hw)
 
-/-! ### Compositional Lemmas: Bind -/
+/-! ### Sequential composition
+
+After a bind the observer sees the trace returned by the continuation. A continuation that
+copies the first result into this trace can reveal a difference the incoming trace concealed. -/
 
 private lemma snd_map_bind_snd {m : Type → Type _} [Monad m] [LawfulMonad m]
     {α' ω₁ γ' ω₂ : Type} (mx : m (α' × ω₁)) (f : ω₁ → m (γ' × ω₂)) :
@@ -235,8 +234,8 @@ theorem traceNoninterference_bind
   subst hw
   exact hf a b w₁
 
-/-- Distributional trace independence is preserved by bind when the continuation
-depends only on the trace (second component). -/
+/-- Equal incoming trace laws give equal final trace laws when both continuations read only
+the incoming trace and produce the same trace law for each common input trace. -/
 theorem probLeakFree_bind_of_trace_only
     {δ ω' : Type}
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
@@ -252,8 +251,8 @@ theorem probLeakFree_bind_of_trace_only
     show 𝒟[Prod.snd <$> oa₁] = 𝒟[Prod.snd <$> oa₂] from h,
     show (fun w => 𝒟[Prod.snd <$> f w]) = fun w => 𝒟[Prod.snd <$> g w] from funext hfg]
 
-/-- Approximate trace independence is preserved by bind when the continuation depends
-only on the trace and produces identical trace distributions. -/
+/-- An incoming leakage bound of `ε` still holds after bind if the continuations read only
+the incoming trace and give exactly equal trace laws for each common input trace. -/
 theorem leakageBound_bind_of_trace_only
     {ε : ℝ≥0∞} {δ ω' : Type}
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}

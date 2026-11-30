@@ -215,9 +215,7 @@ private theorem terms_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module
     (ts : List (I × F)) (ρ : I → F) (g : G) :
     (ts.map fun p => p.2 • (ρ p.1 • g)).sum =
       (ts.map fun p => p.2 * ρ p.1).sum • g := by
-  induction ts with
-  | nil => simp
-  | cons p rest ih => simp [ih, add_smul, mul_smul]
+  simp only [List.sum_smul, List.map_map, Function.comp_def, mul_smul]
 
 /-- Successful fresh forgeries in the common scalar-table view obey the degree rule. -/
 theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
