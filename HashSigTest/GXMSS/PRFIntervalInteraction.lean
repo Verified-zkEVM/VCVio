@@ -17,7 +17,7 @@ requests still count in the source budget, and the displayed bound charges the w
 
 public section
 namespace GXMSS.PRFInteractionProbe
-open OracleComp OracleSpec SyncSignatureUnforgeability GXMSS.Probe GXMSS.IntervalMerkle
+open OracleComp OracleSpec SyncSignatureAlg GXMSS.Probe GXMSS.IntervalMerkle
 open GXMSS.Interval.PRFDerived.Unforgeability
 
 /-- The captured key sampler derives a Boolean from a uniform three-way draw. -/
@@ -29,7 +29,7 @@ open GXMSS.Interval.PRFDerived.Unforgeability
   eval := PRFIntervalProbe.evaluate
 
 /-- One active request, its repetition and an inactive request are three signing calls. -/
-@[expose] def adversary : Adversary unifSpec (PublicKey Unit (List ℕ)) (Fin 8) Unit
+@[expose] def adversary : UnforgeableAdversary unifSpec (PublicKey Unit (List ℕ)) (Fin 8) Unit
     (Signature Bool (List ℕ) 3 1) where
   forge _ := do
     let sig ← (unifSpec + signingSpec (Fin 8) Unit (Signature Bool (List ℕ) 3 1)).query
@@ -83,10 +83,10 @@ theorem native_budget :
 theorem native_real :
     prf.prfRealExperiment (randgenPRFReduction (ChainProbe.traceInstance 3 3) enc
       PRFIntervalProbe.projection 3 PRFIntervalProbe.interior adversary) =
-      strongValid (GXMSS.Interval.PRFDerived.scheme prf.keygen (ChainProbe.traceInstance 3 3)
-        enc prf.eval PRFIntervalProbe.projection 3 PRFIntervalProbe.interior) <$>
-      interaction (GXMSS.Interval.PRFDerived.scheme prf.keygen (ChainProbe.traceInstance 3 3)
-        enc prf.eval PRFIntervalProbe.projection 3 PRFIntervalProbe.interior) adversary :=
+      strongValid (GXMSS.Interval.PRFDerived.scheme (ChainProbe.traceInstance 3 3)
+        enc prf PRFIntervalProbe.projection 3 PRFIntervalProbe.interior) <$>
+      interaction (GXMSS.Interval.PRFDerived.scheme (ChainProbe.traceInstance 3 3)
+        enc prf PRFIntervalProbe.projection 3 PRFIntervalProbe.interior) adversary :=
   randgenPRFReduction_real_strong (ChainProbe.traceInstance 3 3) enc prf
     PRFIntervalProbe.projection 3 PRFIntervalProbe.interior adversary
 
