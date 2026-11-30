@@ -131,7 +131,7 @@ contract is one-way:
 
 ```
 Interop/<A>/  →  VCVio/, ToMathlib/, PolyFun, its own tools (Hax.…, Aeneas.…)
-Interop/<A>/  →  Interop/<B>/  only through a require listed in scripts/interop_import_allowlist.txt
+Interop/<A>/  →  Interop/<B>/  only through a direct Lake path requirement
 ```
 
 `Interop/**` may **never** be imported from `VCVio/`, `LatticeCrypto/`,

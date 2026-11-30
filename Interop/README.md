@@ -31,8 +31,7 @@ To build on a sub-project, pin a VCVio commit and open an issue describing what 
   `Interop/**` may import VCVio, ToMathlib, PolyFun and its own tools, but not the libraries that
   are themselves VCVio's clients.
 - **A sub-project imports another only through a declared `require`.** A module `Interop.<A>.…`
-  imports `Interop.<B>.…` only when the package of `Interop/<A>/` requires that of `Interop/<B>/`
-  and the pair `A B` is listed in `scripts/interop_import_allowlist.txt`. No pair is listed.
+  imports `Interop.<B>.…` only when the package of `Interop/<A>/` requires the package at `Interop/<B>/` by path.
 - **Generic code moves to VCVio or PolyFun first.** Code that does not depend on a sub-project's
   tools, and that another sub-project could use, belongs in VCVio, or in PolyFun when it is general
   theory of free programs.

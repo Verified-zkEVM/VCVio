@@ -13,6 +13,7 @@ Run from the repository root (`list`) or from anywhere (`roots`).
 """
 
 import json
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -20,6 +21,41 @@ from pathlib import Path
 
 def subprojects(interop: Path) -> list[str]:
     return sorted(path.parent.name for path in interop.glob("*/lakefile.toml"))
+
+
+def sibling_imports(interop: Path) -> list[str]:
+    packages = {}
+    for name in subprojects(interop):
+        path = (interop / name).resolve()
+        packages[path] = tomllib.loads((path / "lakefile.toml").read_text())
+    edges = []
+    for path, config in packages.items():
+        for dep in config.get("require", []):
+            if "path" in dep:
+                target = (path / dep["path"]).resolve()
+                if target in packages and packages[target]["name"] == dep["name"]:
+                    edges.append(f"{path.name}/{target.name}")
+    return edges
+
+
+def shares_root_cache(package: Path) -> bool:
+    root = package.resolve().parents[1]
+    config = tomllib.loads((package / "lakefile.toml").read_text())
+    directory = (package / config.get("packagesDir", ".lake/packages")).resolve()
+    if directory != root / ".lake/packages":
+        return False
+
+    def pins(directory):
+        entries = json.loads((directory / "lake-manifest.json").read_text())["packages"]
+        return {p["name"]: (p["type"], p.get("url"), p.get("subDir"), p.get("rev"))
+                for p in entries}
+
+    inherited = pins(package)
+    if ((package / "lean-toolchain").read_text().strip() !=
+            (root / "lean-toolchain").read_text().strip() or
+            any(inherited.get(name) != pin for name, pin in pins(root).items())):
+        raise SystemExit(f"{package}: toolchain or dependencies differ from the shared root cache")
+    return True
 
 
 def sweep_roots(package: Path) -> list[str]:
@@ -45,10 +81,15 @@ def sweep_roots(package: Path) -> list[str]:
 def main(args: list[str]) -> int:
     if args == ["list"]:
         print(json.dumps(subprojects(Path("Interop"))))
+    elif args == ["check-imports"]:
+        return subprocess.run(["lean", "--run", "scripts/CheckImports.lean", "--interop",
+                               *sibling_imports(Path("Interop"))]).returncode
+    elif len(args) == 2 and args[0] == "shared-cache":
+        print(str(shares_root_cache(Path(args[1]))).lower())
     elif len(args) == 2 and args[0] == "roots":
         print("\n".join(sweep_roots(Path(args[1]))))
     else:
-        print("usage: interop-subprojects.py list | roots DIR", file=sys.stderr)
+        print("usage: interop-subprojects.py list | roots DIR | shared-cache DIR | check-imports", file=sys.stderr)
         return 2
     return 0
 

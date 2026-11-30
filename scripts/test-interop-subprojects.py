@@ -61,6 +61,23 @@ class SubprojectTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
 
+    def test_shared_cache_needs_the_root_toolchain_and_pins(self):
+        self.lakefile("A", 'name = "A"\n')
+        package = self.root / "Interop/A"
+        command = ("shared-cache", str(package))
+        self.assertEqual(self.run_script(*command).stdout.strip(), "false")
+        (package / "lakefile.toml").write_text('name = "A"\npackagesDir = "../../.lake/packages"\n')
+        for directory in (self.root, package):
+            (directory / "lean-toolchain").write_text("lean:v1")
+            (directory / "lake-manifest.json").write_text(json.dumps(
+                {"packages": [{"name": "Lib", "type": "git", "rev": "pin"}]}))
+        self.assertEqual(self.run_script(*command).stdout.strip(), "true")
+        (package / "lean-toolchain").write_text("lean:v2")
+        self.assertNotEqual(self.run_script(*command).returncode, 0)
+        (package / "lean-toolchain").write_text("lean:v1")
+        (package / "lake-manifest.json").write_text('{"packages": []}')
+        self.assertNotEqual(self.run_script(*command).returncode, 0)
+
     def test_repository_subprojects_have_sweep_roots(self):
         repo = SCRIPT.resolve().parents[1]
         listed = subprocess.run([sys.executable, str(SCRIPT), "list"], cwd=repo, text=True,

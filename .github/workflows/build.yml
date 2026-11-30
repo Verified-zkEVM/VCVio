@@ -144,21 +144,21 @@ jobs:
           enable-cache: false
       - name: Free unused hosted-runner SDKs
         run: bash "$GITHUB_WORKSPACE/scripts/free-ci-disk-space.sh"
-      # The same caches as `Build Project`. A sub-project whose pins equal the root's shares the
-      # root's dependency cache (`packagesDir = "../../.lake/packages"`), and every sub-project
-      # requires VCVio by path, whose build lands in the root's `.lake/build`, so both restore as
-      # they are.
+      - name: Check compatibility with root caches
+        id: cache-mode
+        run: |
+          shared="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py shared-cache .)"
+          echo "shared=$shared" >> "$GITHUB_OUTPUT"
       - name: Restore dependency cache
+        if: steps.cache-mode.outputs.shared == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .lake/packages
             !.lake/packages/**/*.setup.json
           key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
-          restore-keys: |
-            lake-deps-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore build cache
-        if: env.CLEAN_BUILD != 'true'
+        if: steps.cache-mode.outputs.shared == 'true' && env.CLEAN_BUILD != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -167,7 +167,6 @@ jobs:
           key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
         uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
         with:

@@ -64,7 +64,7 @@ extract_all() {
   for dir in "$base"/Interop/Aeneas/Hax/*/; do
     [[ -f "$dir/hax.toml" ]] || continue
     scenario="$(sed -n 's/^\[scenario\.\([a-z0-9-]*\)\]$/\1/p' "$dir/hax.toml")"
-    ( cd "$dir" && cargo hax extract "$scenario" ) >/dev/null
+    ( cd "$dir" && cargo hax extract "$scenario" )
     ext="$dir/Extraction"
     rm -f "$ext/ProofObligations.lean"
     for template in "$ext"/*_Template.lean; do

@@ -21,6 +21,8 @@ class IsolationTests(unittest.TestCase):
                             root / "scripts/CheckImports.lean")
             shutil.copyfile(Path(__file__).resolve().parents[1] / "lean-toolchain",
                             root / "lean-toolchain")
+            shutil.copyfile(Path(__file__).with_name("interop-subprojects.py"),
+                            root / "scripts/interop-subprojects.py")
             for name, source in files.items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,7 +61,6 @@ class IsolationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
     def test_imports_between_interop_subprojects(self):
-        allowlist = "scripts/interop_import_allowlist.txt"
         edges = [("Interop/Other/X.lean", "Interop.Aeneas.Lift.RustM"),
                  ("Interop/Aeneas/Hax/X.lean", "Interop.Other.Model"),
                  ("Interop/Aeneas/X.lean", "Interop.Other"),
@@ -71,21 +72,16 @@ class IsolationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"{source}: forbidden import {target} from another Interop "
                               "sub-project", result.stderr)
-        listed = "# importer imported\nOther\tAeneas # through a `require`\n\n"
-        result = self.check({"Interop/Other/X.lean": "import Interop.Aeneas.Lift.RustM\n"
-                                                     "import Interop.Other.Y\n",
-                             "Interop/Aeneas/X.lean": "import Interop.Aeneas.Lift.RustM\n",
-                             allowlist: listed})
+        packages = {
+            "Interop/Other/lakefile.toml": 'name = "Other"\n[[require]]\n'
+                                           'name = "RustBridge"\npath = "../Aeneas"\n',
+            "Interop/Aeneas/lakefile.toml": 'name = "RustBridge"\n',
+        }
+        result = self.check({**packages, "Interop/Other/X.lean": "import Interop.Aeneas.WP\n",
+                             "Interop/Other/.lake/packages/X.lean": "import Extern.X\nimport HashSig\n"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        # A pair allows one direction only.
-        result = self.check({"Interop/Aeneas/X.lean": "import Interop.Other.Y\n",
-                             allowlist: listed})
+        result = self.check({**packages, "Interop/Aeneas/X.lean": "import Interop.Other.Y\n"})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("forbidden import Interop.Other.Y", result.stderr)
-        result = self.check({"Interop/Other/X.lean": "import VCVio\n",
-                             allowlist: "Other Aeneas Extra\n"})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("expected `<importer> <imported>`", result.stderr)
 
     def test_extern_boundary(self):
         for source in ("VCVio.lean", "VCVio/X.lean", "HashSig/X.lean", "Interop/Aeneas/Hax/X.lean"):

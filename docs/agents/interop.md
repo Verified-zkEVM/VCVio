@@ -17,7 +17,7 @@ rules for agents:
   from `Interop/Aeneas/`, never a bare `lake update`.
 - **Isolation.** Core libraries never import `Interop.…`, `Hax.…` or `Aeneas.…`, and `Interop/**`
   never imports VCVio's own clients. A sub-project imports another only through a `require` of
-  that sub-project's package, with the pair listed in `scripts/interop_import_allowlist.txt`. Run
+  that sub-project’s package by path. Run
   `scripts/check-interop-isolation.sh` after changing imports.
 - **Generic code goes to VCVio or PolyFun first,** never into one sub-project for another to
   import.
