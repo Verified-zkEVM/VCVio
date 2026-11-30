@@ -42,27 +42,19 @@ section withCost
 
 variable {ω : Type u} [Monoid ω]
 
-/-- Wrap an oracle implementation to accumulate cost in a `WriterT ω` layer.
-The cost function `costFn` assigns a cost value to each oracle query.
-Cost is accumulated *before* the implementation runs, so failed queries are still costed.
+/-- Charge `costFn t` for each query `t` handled by `so`. The charge depends only on the
+query, so `QueryImpl.withTraceBefore` emits it before running `so t`.
 
-This is the response-independent specialisation of `QueryImpl.withTraceBefore`:
-the trace value depends only on the query, not on the response.
+With `WriterT ω Option`, a failing call returns `none` and discards the accumulated log.
+With the transformers in the other order,
+`OptionT (WriterT ω Id)` can return `(none, w)` with the charges accumulated before failure.
 
-**Side-channel trace instrumentation.**
-`withCost` doubles as automatic side-channel instrumentation: given any
-`OracleComp spec α` and a cost function `costFn : spec.Domain → ω`,
-`(simulateQ (base.withCost costFn) oa).run` produces `m (α × ω)` without
-modifying the computation's source code. The cost function encodes the
-observation model:
-
-* `fun _ => ()` (constant-time): every query looks identical to the observer.
-* `fun t => queryLabel t` (typed): the observer sees which oracle was queried
-  but not the arguments or results.
-
-This is the preferred approach when the observation model is "every oracle
-query is visible." For observations at non-query points (e.g. pure-computation
-timing), use the explicit `observe` / `runObs` API from `ObservationOracle`.
+To collect a side-channel trace at query boundaries, run
+`(simulateQ (so.withCost costFn) oa).run : m (α × ω)` on the original program.
+The writer multiplies the charges in execution order. For example, emitting one label per
+query in a free monoid records the sequence of labels. A `Unit`-valued trace is always `()`
+when returned, even for a program that makes no queries. To record an observation elsewhere
+in the program, emit an event with `observe` and collect it with `runObs`.
 
 The trace lives in an arbitrary monoid. For additive charges over a lawful monad,
 `QueryImpl.withAddCost` records them in `Multiplicative ω`, where the instrumentation is
