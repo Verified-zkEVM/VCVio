@@ -25,7 +25,7 @@ variable {F T : Type} {d : ℕ}
 
 /-- Full multi-topic OOPS weight family.  A base coordinate contributes only to messages carrying
 the same topic. -/
-@[expose] def weight [Monoid F] [Zero F] [DecidableEq T]
+@[expose] def weight [MonoidWithZero F] [DecidableEq T]
     (d : ℕ) : (T × Fin (d + 1)) → (F × T) → F := fun b mt =>
   if b.1 = mt.2 then mt.1 ^ (b.2 : ℕ) else 0
 
