@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVioFrontier.Examples.ElGamal.Bound
+public import VCVioFrontierExamples.ElGamal.Bound
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 
@@ -79,6 +79,12 @@ noncomputable def realization (hd : ComputableInPolyTime desc encUnary F.encDesc
     simp only [words, typed, Cslib.ProbComp.eval_pure, dropFrame_encPair_encBits]
     change PMF.pure (decide (F.encode _ w = F.encode _ st)) = PMF.pure (decide (w = st))
     exact congrArg PMF.pure (decide_eq_decide.mpr (F.encode_injective _).eq_iff)
+
+/-- The same named reduction whose typed advantage VCVio bounds is realized by a
+uniform word distinguisher. -/
+theorem reduction_efficient (hd : ComputableInPolyTime desc encUnary F.encDesc) :
+    (ddhReduction F (words F desc)).IsPPT :=
+  ddhReduction_isPPT F (realization F desc hd).efficient
 
 /-- The stateful procedure is admissible for the machine-grounded security theorem. -/
 theorem secure (hd : ComputableInPolyTime desc encUnary F.encDesc)

@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVioFrontier.Examples.ElGamal.Reduction
+public import VCVioFrontierExamples.ElGamal.Reduction
 
 /-! # Two challenge-bit branches of VCVio's ElGamal reduction -/
 

@@ -154,13 +154,17 @@ The fields *are* a lens. We extend `MonadLift` for two pragmatic reasons:
 
 ### LawfulSubSpec ↔ cartesian lens
 
-`LawfulSubSpec spec superSpec` (notation `spec ˡ⊂ₒ superSpec`) is a `Prop`-valued class over an instance `[spec ⊂ₒ superSpec]` requiring that **every backward fiber `onResponse t` is a bijection** (`onResponse_bijective`). This is *exactly* the `PFunctor.Lens.IsCartesian` predicate from `PolyFun.PFunctor.Lens.Cartesian`:
+For a given `[h : SubSpec spec superSpec]`, `LawfulSubSpec spec superSpec`
+(`spec ˡ⊂ₒ superSpec`) says that every backward map `h.onResponse t` is bijective.
+The instance `LawfulSubSpec.toLens_isCartesian` gives the corresponding PolyFun
+property of `h.toLens` by typeclass inference.
 
 ```lean
-def Lens.IsCartesian (l : Lens P Q) : Prop := ∀ a, Function.Bijective (l.toFunB a)
-```
+open OracleSpec
 
-The bridge lemma `LawfulSubSpec.toLens_isCartesian` is the one-line statement that the underlying lens of a `LawfulSubSpec` is cartesian.
+example {ι τ : Type} {s : OracleSpec ι} {t : OracleSpec τ}
+    [h : SubSpec s t] [LawfulSubSpec s t] : h.toLens.IsCartesian := inferInstance
+```
 
 A *cartesian* lens is a fiberwise isomorphism over an arbitrary forward map on positions. This is **strictly weaker** than `PFunctor.Lens.Equiv` (an isomorphism in the lens category), which would *also* require `onQuery` to be a bijection. We intentionally only require fiberwise bijectivity because the basic `SubSpec` instances embed a small spec into a larger one (e.g. `spec₁ ⊂ₒ (spec₁ + spec₂)` with `onQuery = Sum.inl`); these embeddings are essential and would be ruled out by `Equiv`.
 
@@ -254,6 +258,24 @@ So "operational vs denotational" is not a primitive split for monad-valued inter
 `simulateQ_seq`, `simulateQ_seqLeft` and `simulateQ_seqRight` are `@[simp]` as well. For an
 explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.query t)) = impl t`
 (`@[grind =]`, not `@[simp]`) avoids the `id <$>` that `simulateQ_query` leaves.
+
+### Results in large universes: `subst`
+
+Because `simulateQ impl` runs in one monad `r : Type v → Type w` that also answers the queries,
+its result type lies in the answer universe `v`. The same holds for every `WriterT` or `StateT`
+handler, including `QueryImpl.withLogging`, whose log `QueryLog spec` must then lie in the answer
+universe too. For a target `OracleComp target`, `OracleComp.subst impl oa` replaces each query
+with `impl t` and returns a result in any universe, because the free monad's bind changes
+universes. `subst_eq_simulateQ` identifies it with `simulateQ` when the result lies in the answer
+universe; `subst_freeM_bind` and `subst_freeM_map` are its laws across universes.
+
+To return a query log over an index larger than the answers, log through the path run:
+`subst impl (PFunctor.FreeM.map (pathLogResult oa) (PFunctor.FreeM.withPath oa))`.
+`map_fst_subst_map_pathLogResult_withPath` forgets the log at every universe, and
+`subst_map_pathLogResult_withPath` identifies the run with `(simulateQ impl.withLogging oa).run`
+at small universes. `ProbComp : Type u → Type u` returns values in every universe as well; a
+small sampler moves to a large output type with `PFunctor.FreeM.map`, since `<$>` keeps one
+universe.
 
 ### QueryImpl composition
 
@@ -382,3 +404,18 @@ def myImpl : QueryImpl spec (StateT MyState ProbComp) := fun t => do
 ```
 
 Then run with `(simulateQ myImpl computation).run initialState`.
+
+### Adding or fixing a component of handler state
+
+Use `QueryImpl.extendState` to record information that the base handler never reads.
+For example, `SignatureAlg.forgerCountingRomImpl` increments a counter for each hash query
+from the adversary, including cache hits. `OracleComp.extendState_run_proj_eq` lets the proof
+drop the final counter and keep both the experiment result and the final cache.
+[Counted random-oracle experiment](../../VCVio/CryptoFoundations/SignatureAlg/RomQueryCount.lean)
+
+Use `QueryImpl.fixSndStateT impl q₀` when a `ProbComp` handler reads a parameter from its
+second state component. Each query receives `q₀` afresh. To recover the full run, prove that
+every supported step starting with `q₀` leaves it in place, then apply
+`OracleComp.simulateQ_run_eq_of_snd_invariant`. The pointer-chain puzzle uses this to run with
+a fixed key table while still threading the cache and encryption counter.
+[Key-table projection](../../VCVio/Schemes/PointerChainPuzzle/HidingNonce.lean)

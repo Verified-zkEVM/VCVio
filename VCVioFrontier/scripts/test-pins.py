@@ -21,8 +21,10 @@ class FrontierPins(unittest.TestCase):
         self.core = {"name": "PolyFun", "type": "git", "url": "https://example.org/PolyFun",
                      "rev": "a" * 40, "inputRev": "a" * 40}
         (self.root / "lake-manifest.json").write_text(json.dumps({"packages": [self.core]}))
-        (self.root / "Interop").mkdir()
-        self.interop = self.root / "Interop/lake-manifest.json"
+        child = self.root / "Interop/Aeneas"
+        child.mkdir(parents=True)
+        (child / "lakefile.toml").write_text('packagesDir = "../../.lake/packages"\n')
+        self.interop = child / "lake-manifest.json"
         self.interop.write_text(json.dumps({"packages": [dict(self.core, inherited=True)]}))
 
     def test_root_without_updated_lockfile(self):

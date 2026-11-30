@@ -21,7 +21,8 @@ Usage: ./scripts/validate.sh [--lint] [--test] [--ffi] [--axioms]
 Default fast checks (shared with per-PR CI):
   - lake build of the six default proof libraries, with the non-sorry warning budget
   - ./scripts/check-imports.sh (generated umbrella modules are current)
-  - the boundary checks: PolyFun, broad expose, Extern and Interop isolation
+  - the boundary checks: PolyFun, broad expose, Extern and Interop isolation, and the
+    listing of the Interop sub-projects and their axiom-sweep roots
   - the fixture tests of the downstream probability codemod
   - the comment-fence rule over every Lean source the repository tracks or would
     track, `third_party/` excluded and the lakefile included
@@ -33,6 +34,9 @@ Default fast checks (shared with per-PR CI):
   - uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py and extract-doc-fragments.py --check
   - scripts/test-docnames.sh, then uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
     (the declaration names the guides cite, against the oleans the build produced)
+  - uv run --no-project --python 3.12 python ./scripts/test-check-writing.py (the tests of how
+    VCVio loads PolyFun's advisory writing checker; the Writing workflow runs the checker itself
+    on pull requests)
 
 Optional checks:
   --lint    Batteries environment linters, one process per proof library as in CI
@@ -99,6 +103,7 @@ uv run --no-project --python 3.12 python scripts/test-interop-isolation.py
 bash scripts/check-interop-isolation.sh
 uv run --no-project --python 3.12 python VCVioFrontier/scripts/check-pins.py --root-only
 uv run --no-project --python 3.12 python VCVioFrontier/scripts/test-pins.py
+uv run --no-project --python 3.12 python scripts/test-interop-subprojects.py
 bash scripts/test-comment-fences.sh
 uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py
 
@@ -118,6 +123,7 @@ uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python ./scripts/extract-doc-fragments.py --check
 bash scripts/test-docnames.sh
 uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
+uv run --no-project --python 3.12 python ./scripts/test-check-writing.py
 
 if (( run_lint )); then
   echo ""

@@ -12,7 +12,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = ("PolyFun", "PolyFunFrontier", "cslib-frontier", "cslib", "mathlib")
-FRONTIER_NAMES = {"VCVioFrontier", "PolyFunFrontier", "CslibFrontier", "cslib-frontier"}
+FRONTIER_NAMES = {"VCVioFrontier", "VCVioFrontierExamples", "VCVioFrontierTest", "PolyFunFrontier", "CslibFrontier", "cslib-frontier"}
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 from lean_source_tokens import token_matches
 
@@ -35,13 +35,19 @@ def check_root(root):
 
     # Interop requires VCVio by path, so its inherited core PolyFun entry must follow VCVio.
     # The optional Frontier package resolves its own pins on its own toolchain.
-    interop = json.loads((root / "Interop/lake-manifest.json").read_text())
-    inherited = next((p for p in interop["packages"] if p["name"] == "PolyFun"), {})
     core = stable.get("PolyFun", {})
     fields = ("type", "url", "subDir", "rev", "inputRev")
-    if (not core.get("rev") or not inherited.get("inherited")
-            or any(core.get(k) != inherited.get(k) for k in fields)):
-        sys.exit("Interop must inherit the stable VCVio PolyFun repository and revision")
+    for config in sorted((root / "Interop").glob("*/lakefile.toml")):
+        child = config.parent
+        packages = tomllib.loads(config.read_text()).get("packagesDir", ".lake/packages")
+        if (child / packages).resolve() != (root / ".lake/packages").resolve():
+            continue
+        manifest = json.loads((child / "lake-manifest.json").read_text())
+        inherited = next((p for p in manifest["packages"] if p["name"] == "PolyFun"), {})
+        if (not core.get("rev") or not inherited.get("inherited")
+                or any(core.get(k) != inherited.get(k) for k in fields)):
+            sys.exit(f"Interop must inherit the stable VCVio PolyFun revision in {child.name}")
+
 
 
 def check(root=ROOT):

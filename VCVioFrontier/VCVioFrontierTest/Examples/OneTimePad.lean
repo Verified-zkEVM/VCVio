@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-import VCVioFrontier.Examples.OneTimePad.Machine
+import VCVioFrontierExamples.OneTimePad.Machine
 
 /-!
 # One program with supplied or fair key bits

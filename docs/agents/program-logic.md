@@ -36,6 +36,15 @@ lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, a
 `wp_eq_lintegral` integrates a measurable assertion in the chosen result space;
 `wp_eq_lintegral_map` observes an arbitrary assertion without requiring a space on hidden results.
 
+Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the
+same expectation one call at a time, integrating each continuation under the configured answer
+measure. It applies to an arbitrary postcondition and needs no measurable space on results.
+The uniform-draw and constant-postcondition equations accept any empty exception postcondition,
+including the unit value that core normalization leaves in verification conditions.
+`OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
+PolyFun's free-program expectation reading. The default query rule integrates the exact
+postcondition, while `OracleComp.Lower.Pointwise` lets `vcgen` descend through each answer.
+
 Use `finiteness` for `wp oa post ≠ ⊤` when the result type is finite and the postcondition is
 pointwise finite. An arbitrary quantitative postcondition may still take the value `⊤`.
 The regression module `VCVioTest/ProgramLogic/GCongr.lean` checks the support binders and the
@@ -448,16 +457,18 @@ The `WriterT`-based handlers come in both `Append`-parameterized
 `costOracle`) flavors. Their core interpretations are `WriterT.AppendWP` and
 `WriterT.MonoidWP`.
 
-### Whole-program invariant preservation (`SimSemantics/PreservesInv.lean`)
+### Whole-program invariant preservation
 
-Support-based invariant-preservation over `simulateQ`, for both the
-state-transformer and writer-transformer models:
+The support-based rules lift a property preserved by each query through `simulateQ`.
+The [state rules](../../VCVio/OracleComp/SimSemantics/StateT/PreservesInv.lean) track the
+state passed to each handler call. The [writer rules](../../VCVio/OracleComp/SimSemantics/WriterT/PreservesInv.lean)
+track the product of the increments the calls emit.
 
 | Definition | Shape | Meaning |
 |------------|-------|---------|
 | `QueryImpl.PreservesInv` | `σ → Prop` | every `(impl t).run σ₀` keeps the state invariant |
-| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | every `(impl t).run` step keeps `s₀ * w` satisfying `Inv` |
-| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | canonical builder: `Q` closed under `*` and holding on per-query increments yields `WriterPreservesInv` |
+| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | for every prefix `s₀` satisfying `Inv` and every supported query increment `w`, the product `s₀ * w` satisfies `Inv` |
+| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | if `Inv` is closed under multiplication, it suffices to prove it for each supported increment |
 | `OracleComp.simulateQ_run_preservesInv` | — | lift per-query `PreservesInv` to whole simulation |
 | `OracleComp.simulateQ_run_writerPreservesInv` | — | writer analogue |
 
@@ -471,10 +482,12 @@ state-transformer and writer-transformer models:
 Both instantiate PolyFun's `PFunctor.FreeM.triple_liftM_invariant`, which lifts a per-call
 invariant through `PFunctor.FreeM.liftM` into any `Std.WP.WPMonad`.
 
-`WriterPreservesInv` is the canonical invariant-preservation API for
-writer-based handlers like `countingOracle`/`costOracle`. Typical use:
-pick `Inv s := s ≤ B` (cost-budget) or `Inv s := s ∈ Submonoid.S` (stays
-in a submonoid).
+For `countingOracle`, adding a query preserves a lower bound on the accumulated count.
+For `costOracle`, if each charge belongs to a submonoid, every run starting in that
+submonoid stays in it. A fixed upper bound asks a different question. A natural-number
+counter at `B` satisfies `s ≤ B`, but a query that costs one takes it to `B + 1`.
+To bound the total charge on every completed path of a particular program, use
+[`WorstCaseCostBound`](../../VCVio/OracleComp/QueryTracking/CostModel.lean).
 
 Worked examples in `HandlerSpecs.lean`:
 

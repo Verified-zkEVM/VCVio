@@ -12,7 +12,10 @@ import Lean.Elab.ParseImportsFast
 
 Checks the optional-backend, native-linking and pure-algorithm boundaries directly from source.
 Lean's own header parser handles import modifiers, comments and module names. No project or
-dependency build is needed. Run `lean --run scripts/CheckImports.lean [--extern]` from the root.
+dependency build is needed. Run `scripts/check-interop-isolation.sh` from the root.
+
+Each directory `Interop/<A>/` is a sub-project with its own Lake package. A module of `Interop/<A>/`
+imports a module `Interop.<B>.…` of another sub-project only through a direct path requirement on that package.
 -/
 
 public section
@@ -41,7 +44,7 @@ private def allowed (externOnly : Bool) (owner : String) (path : FilePath) (name
   let source := (path.withExtension "").components.foldl Name.str .anonymous
   if externOnly then
     owner == "Extern" || tests.contains owner || head != "Extern"
-  else if ["CslibFrontier", "PolyFunFrontier", "VCVioFrontier"].contains head then
+  else if ["CslibFrontier", "PolyFunFrontier", "VCVioFrontier", "VCVioFrontierExamples", "VCVioFrontierTest"].contains head then
     false
   else if core.contains owner then
     !(["Interop", "Hax", "Aeneas"].contains head) &&
@@ -52,11 +55,21 @@ private def allowed (externOnly : Bool) (owner : String) (path : FilePath) (name
   else
     !(core.filter fun root => root != "VCVio" && root != "ToMathlib").contains head
 
+/-- Whether the `Interop/` source at `path` may import `name` as far as sub-projects go: a module
+`Interop.<B>.…` only from `Interop/<B>/` itself or from a sub-project `A` requiring its package. -/
+private def interopSubprojectAllowed (allow : List String) (path : FilePath)
+    (name : Name) : Bool :=
+  if name.getRoot != `Interop then true else
+  match (path.withExtension "").components[1]?, name.components[1]?.map (·.toString) with
+  | some importer, some imported => importer == imported || allow.contains (importer ++ "/" ++ imported)
+  | _, _ => false
+
 /-- Check source imports without resolving or compiling their targets. -/
 def main (args : List String) : IO UInt32 := do
-  unless args.isEmpty || args == ["--extern"] do
-    IO.eprintln "Usage: lean --run scripts/CheckImports.lean [--extern]"
+  unless args.head? == some "--interop" || args == ["--extern"] do
+    IO.eprintln "Usage: lean --run scripts/CheckImports.lean --interop [A/B ...] | --extern"
     return 2
+  let allow := args.drop 1
   let mut failed := false
   for owner in core ++ ["Interop"] do
     let mut paths ← sources owner
@@ -67,6 +80,10 @@ def main (args : List String) : IO UInt32 := do
       for imp in header.imports do
         unless allowed (args == ["--extern"]) owner path imp.module do
           IO.eprintln s!"{path}: forbidden import {imp.module}"
+          failed := true
+        if owner == "Interop" && args.head? == some "--interop" &&
+            !interopSubprojectAllowed allow path imp.module then
+          IO.eprintln s!"{path}: forbidden import {imp.module} from another Interop sub-project"
           failed := true
   if failed then return 1
   IO.println "Import isolation: OK"

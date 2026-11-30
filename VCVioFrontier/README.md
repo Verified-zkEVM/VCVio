@@ -18,7 +18,7 @@ To print the first result, save the snippet below to a scratch file and run
 [Open the Lean example](VCVioFrontierTest/Examples/OneTimePad.lean)
 
 ```lean
-import VCVioFrontier.Examples.OneTimePad.Machine
+import VCVioFrontierExamples.OneTimePad.Machine
 open VCVioFrontier.OneTimePad
 
 #eval (simulateQ tapeBits (encryptWord [false, true, false])).run [true, false, false, true]
@@ -29,7 +29,7 @@ The tape supplies the key `[true, false, false]`. The ciphertext is `[true, true
 the final `true` is still on the tape. Try changing the first key bit to `false` and updating the
 expected ciphertext in the example. The general law `encryptWord_tapeBits` states the result
 for every equal-width key and message and every unused suffix.
-[Word program and tape law](VCVioFrontier/Examples/OneTimePad/Words.lean)
+[Word program and tape law](VCVioFrontierExamples/OneTimePad/Words.lean)
 
 Install `fairBits` to interpret **the same** `encryptWord` probabilistically.
 `WordMachine.agrees` identifies the output distribution of `encryptMachine` with the law of `simulateQ fairBits (encryptWord msg)`.
@@ -40,13 +40,13 @@ ciphertext distributions, including at width zero.
    `(msg, key)`. Encryption evaluates `key xor msg` and the full round trip evaluates
    `key xor (key xor msg)`. In PolyFunFrontier, Samuel Schlesinger’s `polytime` tactic from
    cslib-frontier proves the primitive word-operation bound. `wordTerm_polyTime` gives the bound
-   for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/01547e783a20b7c3acee3137acf96d6c7fabbb7b/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
+   for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/774ad8d536a55999156e1722af45ffe121737505/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
 2. PolyFunFrontier combines these local steps with the fair-bit handler. It noncomputably
    chooses a finite-control probabilistic multi-tape machine whose output law agrees with the handler on encoded
    inputs. Its polynomial clock bounds every supported run on every input word.
    The explicit key sampler has the required output law at clock `n + 1` on unary input `n`.
    The encryption machine has its own polynomial clock.
-   [Pad machines and correctness](VCVioFrontier/Examples/OneTimePad/Machine.lean)
+   [Pad machines and correctness](VCVioFrontierExamples/OneTimePad/Machine.lean)
 3. `encryptWord_eq` identifies the tree with VCVio’s encryption experiment. The pad’s
    perfect-secrecy theorem, `oneTimePad.denote_coinOneTimePad_cipherGivenMsg_eq_uniform`,
    proves its ciphertext is uniform for every message. `encryptWord_law` transports this
@@ -69,7 +69,7 @@ as the pad example and run `lake env lean /path/to/ElGamalReview.lean`.
 
 ```lean
 import VCVioFrontierTest.Examples.ElGamal.Branches
-import VCVioFrontier.Examples.ElGamal.Bound
+import VCVioFrontierExamples.ElGamal.Bound
 
 #check VCVioFrontierTest.ElGamal.incorrectGuessLoses
 #check VCVioFrontier.ElGamal.AdversaryRealization.implemented_advantage_le
@@ -81,7 +81,7 @@ import VCVioFrontier.Examples.ElGamal.Bound
    handler offers zero and the generator, supplies a false bit, receives the saved state and
    the ciphertext of zero, and guesses true. The reduction therefore returns false.
    [Original open reduction](../Examples/ElGamal/ComputationalComplexity.lean) ·
-   [Encoded requests and handlers](VCVioFrontier/Examples/ElGamal/Reduction.lean) ·
+   [Encoded requests and handlers](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
    [Losing encoded run](VCVioFrontierTest/Examples/ElGamal/Branches.lean)
 2. **Identify the machine.** A realization `R` supplies uniform polynomial-time word procedures
    for the two adversary stages. Its choose law preserves both messages and their saved state
@@ -90,8 +90,8 @@ import VCVioFrontier.Examples.ElGamal.Bound
    original handled reduction. The clock bounds supported runs on every input word.
    `eval_ddhReduction_fixedBits` also identifies the reducer’s law with the fair mixture of
    Frontier’s two fixed-bit distinguishers after scoring their guesses.
-   [Machine correspondence](VCVioFrontier/Examples/ElGamal/Security.lean) ·
-   [Fixed-bit comparison](VCVioFrontier/Examples/ElGamal/Reduction.lean) ·
+   [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
+   [Fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
    [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal.lean#L606)
 3. **Install the exponent handler in the honest algorithms.** Fixed exponents recover every
    encoded group-element message for every secret and nonce. A stateful tape handler feeds these
@@ -99,8 +99,8 @@ import VCVioFrontier.Examples.ElGamal.Bound
    sampler gives the three fields of the implemented word scheme. If selecting the group
    description from the security parameter is polynomial time, `wordScheme_efficient`
    certifies all three fields, including the option-valued plaintext returned by decryption.
-   [Honest programs and sampler equations](VCVioFrontier/Examples/ElGamal/HonestPrograms.lean) ·
-   [Implemented algorithms](VCVioFrontier/Examples/ElGamal/Honest.lean) ·
+   [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
+   [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
    [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
 4. **Read the bound at a single parameter.** With exact exponents, `R.advantage_eq` gives
@@ -109,8 +109,8 @@ import VCVioFrontier.Examples.ElGamal.Bound
    `R.implemented_advantage_le`, bounding the original VCVio game by `2 * AdvDDH + 4 / 2^n`.
    Both statements hold before assuming DDH.
    [Original factor-of-two proof](../Examples/ElGamal/Basic.lean) ·
-   [Exact-exponent machine games](VCVioFrontier/Examples/ElGamal/Security.lean) ·
-   [Implemented advantage](VCVioFrontier/Examples/ElGamal/Bound.lean)
+   [Exact-exponent machine games](VCVioFrontierExamples/ElGamal/Security.lean) ·
+   [Implemented advantage](VCVioFrontierExamples/ElGamal/Bound.lean)
 
 For asymptotic security, assume uniform machine DDH for a prime-order group family with a fixed
 public description at each security parameter. For bit messages, `bitAdversary_secure` covers
@@ -118,24 +118,27 @@ every uniform strict-PPT two-stage bit-message adversary. For guarded word messa
 `wordGame_measure_negligible` covers every uniform strict-PPT word adversary when the
 polynomial-time guard accepts only group-element encodings. For the unguarded group-message
 game, `implemented_secureAgainst` covers word adversaries realizing a typed adversary as in
-step 2. [Bit and guarded-word theorems](VCVioFrontier/Examples/ElGamal/Honest.lean) ·
-[Unguarded security theorem](VCVioFrontier/Examples/ElGamal/Bound.lean) ·
+step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lean) ·
+[Unguarded security theorem](VCVioFrontierExamples/ElGamal/Bound.lean) ·
 [Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
 
 ## Build
 
-The stable root, its Interop consumer, and this optional package currently use the same PolyFun
-commit. The root and Interop resolve core PolyFun on Lean 4.36.0. The nested package selects
-PolyFunFrontier and cslib-frontier on their own Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
+Import `VCVioFrontier` for the probability, machine and security bridges.
+Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
+Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
+on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
 build, since the path dependency on VCVio writes into the parent directory's `.lake/build`.
 
 ```sh
 cd VCVioFrontier
 lake exe cache get
 python3 ./scripts/check-pins.py
-lake build VCVioFrontier VCVioFrontierTest
+lake build VCVioFrontier VCVioFrontierExamples
+lake test
 lake exe mk_all --lib VCVioFrontier --module --check
-lake exe axiomsweep --root VCVioFrontier --baseline ../scripts/axiom_baseline.json --check
+lake exe mk_all --lib VCVioFrontierExamples --module --check
+lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --baseline ../scripts/axiom_baseline.json --check
 ```
 
 The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run

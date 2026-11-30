@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.Congruence
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 
 /-!
 # Perfect Addressed-Merkle Canaries
@@ -253,5 +254,47 @@ example : 0 < 1 ∧ 1 ≤ 3 ∧ (3, 4) ≠ (3, 99) ∧
   exact PerfectMerkleTree.findCollisionBetween_sound addressOnlyHash 3 2 3 3
     ⟨[201, 100, 4], by decide⟩ ⟨[201, 100, 99], by decide⟩
     1 (3, 4) (3, 99) (by decide)
+
+/-- Splitting off the last sibling: leaf `2` is a left child and its parent a right child, so
+the last hash takes the sibling `1012` on the left. -/
+example :
+    climb orderedHash 2 (leaf 2) ([4] ++ [1012]) =
+      orderedHash 2 0 1012 (climb orderedHash 2 (leaf 2) [4]) := by
+  rw [climb_concat]
+  rfl
+
+/-- Splitting a path in two: the second climb starts at index `5 / 2` and its hashes sit one
+level higher. -/
+example :
+    climb orderedHash 5 (leaf 5) ([5] ++ [7, 9]) =
+      climb (fun h i => orderedHash (h + 1) i) (5 / 2) (climb orderedHash 5 (leaf 5) [5])
+        [7, 9] :=
+  climb_append orderedHash 5 (leaf 5) [5] [7, 9]
+
+/-- The same split read off a whole path at height `1`. -/
+example :
+    climb orderedHash 5 (leaf 5) [5, 7, 9] =
+      climb (fun h i => orderedHash (h + 1) i) (5 / 2) (climb orderedHash 5 (leaf 5) [5])
+        [7, 9] :=
+  climb_eq_climb_drop_climb_take orderedHash 5 (leaf 5) [5, 7, 9] 1 (by decide)
+
+/-- With hashes shifted by the wrong amount the split value differs. -/
+example :
+    climb orderedHash 5 (leaf 5) [5, 7, 9] ≠
+      climb orderedHash (5 / 2) (climb orderedHash 5 (leaf 5) [5]) [7, 9] := by
+  decide
+
+/-- The oriented extractor's output is a collision with the honest child pair: for the
+collision-heavy hash and an adversarial leaf value `9`, the pair it returns differs from the
+honest pair and hashes to the same value at the returned address. -/
+example :
+    ∃ (h : ℕ) (c : ℕ × ℕ),
+      findCollision leaf addressOnlyHash 0 9 (authPath leaf addressOnlyHash 0 2) =
+          some (h, honestChildren leaf addressOnlyHash h (0 / 2 ^ h), c) ∧
+        0 < h ∧ h ≤ 2 ∧ honestChildren leaf addressOnlyHash h (0 / 2 ^ h) ≠ c ∧
+        addressOnlyHash h (0 / 2 ^ h) (honestChildren leaf addressOnlyHash h (0 / 2 ^ h)).1
+            (honestChildren leaf addressOnlyHash h (0 / 2 ^ h)).2 =
+          addressOnlyHash h (0 / 2 ^ h) c.1 c.2 :=
+  findCollision_oriented_sound leaf addressOnlyHash 2 0 9 _ (by decide) (by decide) (by decide)
 
 end VCVioTest.PerfectMerkleTreeCanary

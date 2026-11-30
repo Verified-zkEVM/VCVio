@@ -18,6 +18,8 @@ on:
       - '.github/workflows/frontier.yml'
   pull_request:
     paths: *frontier-paths
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 concurrency:
@@ -58,11 +60,13 @@ jobs:
           use-mathlib-cache: false
       - run: lake exe cache get
       - run: uv run --no-project --python 3.12 python scripts/check-pins.py
-      - run: lake build VCVioFrontier VCVioFrontierTest
+      - run: lake build VCVioFrontier VCVioFrontierExamples
+      - run: lake test
       - run: lake exe mk_all --lib VCVioFrontier --module --check
+      - run: lake exe mk_all --lib VCVioFrontierExamples --module --check
       - name: Check axioms and sorry debt
         run: >-
-          lake exe axiomsweep --root VCVioFrontier
+          lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples
           --baseline ../scripts/axiom_baseline.json --check
       - name: Save pinned dependencies
         if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'

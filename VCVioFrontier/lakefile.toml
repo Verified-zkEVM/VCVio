@@ -17,12 +17,12 @@ path = ".."
 [[require]]
 name = "PolyFunFrontier"
 git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "01547e783a20b7c3acee3137acf96d6c7fabbb7b"
+rev = "774ad8d536a55999156e1722af45ffe121737505"
 
 [[require]]
 name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "01547e783a20b7c3acee3137acf96d6c7fabbb7b"
+rev = "774ad8d536a55999156e1722af45ffe121737505"
 
 # Lake resolves direct dependencies in reverse order. Use Frontier's complete toolchain.
 [[require]]
@@ -42,6 +42,10 @@ rev = "bbff2954fe5ee3b7a4b33cc26ef873a1c3277d91"
 
 [[lean_lib]]
 name = "VCVioFrontier"
+leanOptions = {warningAsError = true}
+
+[[lean_lib]]
+name = "VCVioFrontierExamples"
 leanOptions = {warningAsError = true}
 
 [[lean_lib]]
