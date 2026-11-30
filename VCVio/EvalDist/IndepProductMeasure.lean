@@ -19,7 +19,9 @@ public import Mathlib.Probability.UniformOn
 their results as a function. Their denotation is Mathlib's product measure `Measure.pi`.
 The finite-index proof uses the monadic product law `evalDist_pair` and Mathlib's measurable
 equivalence between a successor-indexed function and its head/tail pair. Reindexing gives the
-arbitrary finite-index form. Coordinate marginals use `Measure.pi_map_eval` and retain the
+arbitrary finite-index form, along any enumeration of the index type; in distribution, a family
+run along a list that enumerates its index type is the whole family read off along the list
+(`List.mapM_evalDistEq_map_mPi`). Coordinate marginals use `Measure.pi_map_eval` and retain the
 other factors’ success masses. Coordinate observations measure only their chosen output
 space, and measurable factor families assemble into measurable product families using
 Mathlib kernel products.
@@ -197,26 +199,25 @@ theorem lintegral_evalDist_mPi_coord (f : ι → m α)
     (∫⁻ v, g (v i) ∂𝒟[Fintype.mPi f]) = ∫⁻ x, g x ∂𝒟[f i] := by
   rw [← lintegral_map hg (measurable_pi_apply i), evalDist_map_eval_mPi f hf i]
 
-/-- Sampling along an enumeration is sampling the table. For a list `l` that contains every
-element of a finite type exactly once, running a family at the entries of `l` in order has the
-distribution of running the whole family and reading its results off along `l`. -/
-theorem List.mapM_evalDistEq_map_mPi {α : Type} [Countable α] (f : ι → m α) (l : List ι)
-    (hnd : l.Nodup) (hmem : ∀ i, i ∈ l) :
-    l.mapM f =ᵈ (fun g : ι → α ↦ l.map g) <$> Fintype.mPi f := by
-  classical
-  let e : Fin l.length ≃ ι := hnd.getEquivOfForallMemList l hmem
-  have hmap : (fun g : ι → α ↦ l.map g) = List.ofFn ∘ fun g k ↦ g (e k) := by
-    funext g
-    apply List.ext_getElem <;> simp [e]
-  have hf : (fun i : Fin l.length ↦ f l[i]) = fun k ↦ f (e k) := rfl
-  rw [List.mapM_eq_ofFn_mOfFn f l, hmap, LawfulFunctor.comp_map, hf]
-  refine EvalDistEq.map ?_ _
+end mPi
+
+section enumeration
+
+universe v'
+
+variable {α : Type} {m : Type → Type v'} [Monad m] [LawfulMonad m] {ι : Type} [Fintype ι]
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m] [Countable α]
+
+/-- Running a family along an enumeration `e : Fin n ≃ ι` of its index type has the distribution
+of running the whole family and reading its results off along `e`. -/
+theorem Fin.mOfFn_evalDistEq_map_mPi {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
+    Fin.mOfFn n (fun k ↦ f (e k)) =ᵈ (fun g k ↦ g (e k)) <$> Fintype.mPi f := by
   let : MeasurableSpace α := ⊤
-  have h : Fin.mOfFn l.length (fun k ↦ f (e k)) =
+  have h : Fin.mOfFn n (fun k ↦ f (e k)) =
       (fun g k ↦ g (e k)) <$> (Equiv.arrowCongr e (Equiv.refl α) <$>
-        Fin.mOfFn l.length fun k ↦ f (e k)) := by
+        Fin.mOfFn n fun k ↦ f (e k)) := by
     rw [Functor.map_map]
-    conv_lhs => rw [← id_map (Fin.mOfFn l.length fun k ↦ f (e k))]
+    conv_lhs => rw [← id_map (Fin.mOfFn n fun k ↦ f (e k))]
     congr 1
     funext w k
     simp [Equiv.arrowCongr]
@@ -224,7 +225,20 @@ theorem List.mapM_evalDistEq_map_mPi {α : Type} [Countable α] (f : ι → m α
   refine EvalDistEq.map (EvalDistEq.of_evalDist_eq ?_) _
   rw [evalDist_map_arrowCongr_mOfFn, evalDist_mPi]
 
-end mPi
+/-- Sampling along an enumeration is sampling the table. For a list `l` that contains every
+element of a finite type exactly once, running a family at the entries of `l` in order has the
+distribution of running the whole family and reading its results off along `l`. -/
+theorem List.mapM_evalDistEq_map_mPi (f : ι → m α) (l : List ι) (hnd : l.Nodup)
+    (hmem : ∀ i, i ∈ l) : l.mapM f =ᵈ (fun g : ι → α ↦ l.map g) <$> Fintype.mPi f := by
+  classical
+  let e : Fin l.length ≃ ι := hnd.getEquivOfForallMemList l hmem
+  have hmap : (fun g : ι → α ↦ l.map g) = List.ofFn ∘ fun g k ↦ g (e k) := by
+    funext g
+    apply List.ext_getElem <;> simp [e]
+  rw [List.mapM_eq_ofFn_mOfFn f l, hmap, LawfulFunctor.comp_map]
+  exact (Fin.mOfFn_evalDistEq_map_mPi e f).map _
+
+end enumeration
 
 /-- Coordinate observations of independent draws denote a product measure, with no
 measurable space required on the original payloads. -/
