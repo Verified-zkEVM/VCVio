@@ -272,4 +272,50 @@ theorem win_coin :
   rw [run_coinFlip]
   simp [coinFlip, problem_eval]
 
+/-! ## Registering a list of targets
+
+`SM_DT_TCR_registerTargets` asks for each target in order. Two targets with distinct tweaks under
+a cap of two are both accepted and recorded in order. Under a cap of one the second is refused, so
+the result is `none` and only the first is recorded; the same happens when the second target
+repeats the first one's tweak. -/
+
+/-- Two distinct tweaks under a cap of two: both answered, recorded in order. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles problemTwo Seed.only)
+      (SM_DT_TCR_registerTargets problemTwo [(true, false), (false, true)])).run ([], []) =
+      pure (some [false, false], ([(true, false), (false, true)], [])) :=
+  SM_DT_TCR_registerTargets_run_of_fresh (prob := problemTwo) _ (by decide)
+    (by simp [TweakFresh, TweakReserved]) (by decide)
+
+/-- The same list under a cap of one: the second query is refused, the result is `none`, and
+only the first target is recorded. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles problem Seed.only)
+      (SM_DT_TCR_registerTargets problem [(true, false), (false, true)])).run ([], []) =
+      pure (none, ([(true, false)], [])) := by
+  simp only [SM_DT_TCR_registerTargets, simulateQ_bind, StateT.run_bind,
+    SM_DT_TCR_oracles_run_challenge]
+  rw [SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
+  simp only [pure_bind, simulateQ_bind, StateT.run_bind, SM_DT_TCR_oracles_run_challenge]
+  rw [SM_DT_TCR_challengeOracle_run_of_full (by decide)]
+  simp
+
+/-- A repeated tweak under a cap of two: the second query is refused and the result is `none`. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles problemTwo Seed.only)
+      (SM_DT_TCR_registerTargets problemTwo [(true, false), (true, true)])).run ([], []) =
+      pure (none, ([(true, false)], [])) := by
+  simp only [SM_DT_TCR_registerTargets, simulateQ_bind, StateT.run_bind,
+    SM_DT_TCR_oracles_run_challenge]
+  rw [SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
+  simp only [pure_bind, simulateQ_bind, StateT.run_bind, SM_DT_TCR_oracles_run_challenge]
+  rw [SM_DT_TCR_challengeOracle_run_of_reused false (by simp)]
+  simp
+
+/-- A lifted coin flip runs through the game's oracles as itself and leaves the state alone. -/
+example (state : SM_DT_TCR_State Bool Bool) :
+    (simulateQ (SM_DT_TCR_oracles problem Seed.only)
+      (liftComp ($ᵗ Bool : ProbComp Bool) _)).run state = (fun b => (b, state)) <$> ($ᵗ Bool) :=
+  SM_DT_TCR_oracles_run_liftComp _ state
+
 end SMDTTCRTest

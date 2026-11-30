@@ -195,4 +195,85 @@ theorem SM_DT_PRE_challengeOracle_run_of_collection_clash (hmem : t ∈ twsColl)
       pure (none, (qsChal, twsColl)) := by
   simp [SM_DT_PRE_challengeOracle, TweakFresh, hmem]
 
+/-! ## Registering a list of targets -/
+
+section Registration
+
+variable {prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y}
+  {pk : PkSeed} {qsChal : List (Tweak × M')} {twsColl : List Tweak}
+
+/-- A challenge query, run through the game's oracles, is the challenge oracle. -/
+theorem SM_DT_PRE_oracles_run_challenge (t : Tweak) (s : SM_DT_PRE_State Tweak M') :
+    (simulateQ (SM_DT_PRE_oracles prob pk)
+      (liftM ((unifSpec + (SM_DT_PRE_challengeSpec Tweak Y + collectionSpec prob.thColl)).query
+        (.inr (.inl t))))).run s =
+      (SM_DT_PRE_challengeOracle prob pk t).run s := by
+  rw [SM_DT_PRE_oracles, QueryImpl.simulateQ_add_query_right, QueryImpl.add_apply_inl]
+
+/-- A sampling program lifted to the game's oracle interface runs as itself and leaves the game
+state unchanged. -/
+theorem SM_DT_PRE_oracles_run_liftComp {α : Type} (oa : ProbComp α)
+    (s : SM_DT_PRE_State Tweak M') :
+    (simulateQ (SM_DT_PRE_oracles prob pk) (liftComp oa _)).run s = (fun a => (a, s)) <$> oa := by
+  rw [SM_DT_PRE_oracles, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
+    simulateQ_ofLift_eq_self]
+  simp
+
+/-- Ask the challenge oracle for each tweak of a list in order, and return the answers. If a
+query is refused the result is `none`. -/
+def SM_DT_PRE_registerTargets (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
+    List Tweak → OracleComp
+      (unifSpec + (SM_DT_PRE_challengeSpec Tweak Y + collectionSpec prob.thColl))
+      (Option (List Y))
+  | [] => pure (some [])
+  | t :: ts => do
+      let answer ← liftM ((unifSpec + (SM_DT_PRE_challengeSpec Tweak Y +
+        collectionSpec prob.thColl)).query (.inr (.inl t)))
+      match answer with
+      | none => pure none
+      | some y => do
+          let rest ← SM_DT_PRE_registerTargets prob ts
+          pure (rest.map (y :: ·))
+
+/-- Registering a list of distinct fresh tweaks that fits below the target cap: every query is
+accepted, each draws a hidden input and answers with the hash of its embedding, and the tweaks
+with their hidden inputs are appended to the challenge history in order. -/
+theorem SM_DT_PRE_registerTargets_run_of_fresh (ts : List Tweak) (hnodup : ts.Nodup)
+    (hfresh : ∀ t ∈ ts, TweakFresh Prod.fst qsChal twsColl t)
+    (hcap : qsChal.length + ts.length ≤ prob.numTargets) :
+    (simulateQ (SM_DT_PRE_oracles prob pk) (SM_DT_PRE_registerTargets prob ts)).run
+        (qsChal, twsColl) =
+      (fun xs => (some (List.zipWith (fun t x => prob.th.eval pk t (prob.emb x)) ts xs),
+          (qsChal ++ ts.zip xs, twsColl))) <$> ts.mapM (fun _ => ($ᵗ M' : ProbComp M')) := by
+  induction ts generalizing qsChal with
+  | nil => simp [SM_DT_PRE_registerTargets]
+  | cons t ts ih =>
+    have ht : t ∉ ts := (List.nodup_cons.mp hnodup).1
+    have hlen : qsChal.length < prob.numTargets := by
+      simp only [List.length_cons] at hcap
+      omega
+    have hfresh' : ∀ x : M', ∀ t' ∈ ts, TweakFresh Prod.fst (qsChal ++ [(t, x)]) twsColl t' := by
+      intro x t' ht'
+      obtain ⟨hres, hcoll⟩ := hfresh t' (List.mem_cons_of_mem t ht')
+      refine ⟨?_, hcoll⟩
+      rw [not_tweakReserved_iff] at hres ⊢
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact hres e he
+      · rw [List.mem_singleton.mp he]
+        intro heq
+        exact ht ((show t = t' from heq) ▸ ht')
+    have hcap' : ∀ x : M', (qsChal ++ [(t, x)]).length + ts.length ≤ prob.numTargets := by
+      intro x
+      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
+      omega
+    simp only [SM_DT_PRE_registerTargets, simulateQ_bind, StateT.run_bind]
+    rw [SM_DT_PRE_oracles_run_challenge,
+      SM_DT_PRE_challengeOracle_run_of_fresh hlen (hfresh t (List.mem_cons_self ..))]
+    simp only [bind_map_left, simulateQ_bind, StateT.run_bind]
+    simp only [fun x => ih (List.nodup_cons.mp hnodup).2 (hfresh' x) (hcap' x)]
+    simp [map_bind, Functor.map_map, bind_pure_comp]
+
+end Registration
+
 end TweakableHash
