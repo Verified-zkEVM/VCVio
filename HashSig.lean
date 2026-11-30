@@ -4,6 +4,8 @@ public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
 public import HashSig.GXMSS.HashInstance
 public import HashSig.GXMSS.Interval.Completeness
+public import HashSig.GXMSS.Interval.Filler.Basic
+public import HashSig.GXMSS.Interval.Filler.Sampling
 public import HashSig.GXMSS.Interval.FrontierCount
 public import HashSig.GXMSS.Interval.Merkle.Active
 public import HashSig.GXMSS.Interval.Merkle.Basic
