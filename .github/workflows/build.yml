@@ -87,6 +87,9 @@ jobs:
       # no Mathlib linter registered, the Interop sub-project jobs build only the modules
       # their lakefiles list and do not gate on warnings, and scripts/ is built here but
       # imports no Mathlib, so the `weak.` option is dropped.
+      - name: Check out PolyFun's scripts for the Lean comment scanner
+        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@7f64d8b21a0e52d5f84b1a9477e9e65e44edf429 # PolyFun's scripts action
+
       - name: Check comment fences
         run: |
           bash scripts/test-comment-fences.sh
