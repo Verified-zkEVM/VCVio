@@ -4,20 +4,20 @@
 Pass the corpus's gen-val/json-files directory as the only argument. The check uses no network.
 
 Coverage. The fixture set is every `.json` file in `HashSigTest/SLHDSA/ByteModelVectors`. That
-directory holds only fixtures and `NOTICE.md`. Each fixture must have exactly one row in the
-NOTICE table and exactly one entry in the `acvpFixtures` table of
-`HashSigTest/SLHDSA/ByteModel.lean`, read inside that definition with Lean comments removed,
-with the same parameter set and test-case IDs. The NOTICE's fixture and record counts must
-match. The executable itself also fails unless `acvpFixtures` lists each `.json` file of the
-directory exactly once.
+directory holds only fixtures and `NOTICE.md`. Each fixture must have exactly one row in the NOTICE
+table and exactly one entry in the `acvpFixtures` table of `HashSigTest/SLHDSA/ByteModel.lean`,
+read inside that definition with Lean comments removed, with the same parameter set and test-case
+IDs, written in ASCII digits. The NOTICE's fixture and record counts must match. The executable
+itself also fails unless `acvpFixtures` lists each `.json` file of the directory exactly once.
 
-Types. Fixtures are strict JSON: duplicate object keys and the non-standard constants `NaN`,
-`Infinity` and `-Infinity` are errors. `schema_version` must be the integer `SCHEMA_VERSION`, and
-`parameterSet` one of the twelve FIPS 205 parameter sets. Each record may carry only the fields
-of its mode, each of its exact JSON type: IDs are integers (not booleans or floats),
-`deterministic` and `testPassed` are booleans, and byte fields are strings of an even number of
-hexadecimal digits. Every comparison with the pinned source and with the expected constants also
-compares JSON types, so `1` does not equal `true` and `21.0` does not equal `21`.
+Types. Fixtures are strict JSON in UTF-8: a byte-order mark, another encoding, duplicate object
+keys and the non-standard constants `NaN`, `Infinity` and `-Infinity` are errors. `schema_version`
+must be the integer `SCHEMA_VERSION`, and `parameterSet` one of the twelve FIPS 205 parameter sets.
+Each record may carry only the fields of its mode, each of its exact JSON type: IDs are integers
+(not booleans or floats), `deterministic` and `testPassed` are booleans, and byte fields are
+strings of an even number of hexadecimal digits. Every comparison with the pinned source and with
+the expected constants also compares JSON types, so `1` does not equal `true` and `21.0` does not
+equal `21`.
 
 Records. Each source file's SHA-256 digest must equal the pinned digest. Each fixture must cite
 the pinned revision and exactly the pinned digests. Each record must equal the upstream test
@@ -100,10 +100,11 @@ COUNT_WORDS = {
     9: "nine", 10: "ten", 11: "eleven", 12: "twelve",
 }
 NOTICE_ROW = re.compile(
-    r"^\| \[([^\]]+)\]\(([^)]+)\) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$", re.M)
-NOTICE_COUNT = re.compile(r"The (\w+) fixtures contain (\d+) SLH-DSA test records")
+    r"^\| \[([^\]]+)\]\(([^)]+)\) \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \|$",
+    re.M)
+NOTICE_COUNT = re.compile(r"The ([a-z]+|[0-9]+) fixtures contain ([0-9]+) SLH-DSA test records")
 DRIVER_ENTRY = re.compile(
-    r'\(\.(SLHDSA_\w+), "([^"]+)", #\[([\d, ]*)\], #\[([\d, ]*)\], #\[([\d, ]*)\]\)')
+    r'\(\.(SLHDSA_[A-Za-z0-9_]+), "([^"]+)", #\[([0-9, ]*)\], #\[([0-9, ]*)\], #\[([0-9, ]*)\]\)')
 CLASSIFICATION = ("exact projection of selected NIST ACVP-Server SLH-DSA sample records; "
                   "conformance evidence only, not a validation certificate")
 
@@ -188,15 +189,17 @@ def reject_constant(name: str) -> None:
     raise FixtureError(f"non-standard JSON constant {name}")
 
 
-def load_json(raw: bytes | str, label: str) -> object:
-    """Strict JSON: a duplicate object key or `NaN`/`Infinity` is an error."""
+def load_json(raw: bytes, label: str) -> object:
+    """Strict JSON in UTF-8: a byte-order mark, another encoding, a duplicate object key or
+    `NaN`/`Infinity` is an error."""
     def unique_object(pairs: list[tuple[str, object]]) -> dict:
         keys = [key for key, _ in pairs]
         duplicates = sorted({key for key in keys if keys.count(key) > 1})
         require(duplicates == [], f"duplicate keys {duplicates}")
         return dict(pairs)
     try:
-        return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
+                          parse_constant=reject_constant)
     except FixtureError as error:
         raise FixtureError(f"{label}: {error}") from None
     except ValueError as error:
@@ -357,6 +360,39 @@ def fixture_table(driver: str) -> str:
     return "\n".join(body)
 
 
+def check_notice(notice: str, checked: dict[str, dict]) -> int:
+    """The NOTICE table has one row per checked fixture with its parameter set and case IDs, and
+    states the fixture and record counts. Returns the record count."""
+    fixtures = sorted(checked)
+    rows = NOTICE_ROW.findall(notice)
+    require(sorted(row[1] for row in rows) == fixtures,
+            f"NOTICE table lists {sorted(row[1] for row in rows)}, directory has {fixtures}")
+    for label, name, *row_ids in rows:
+        fixture = checked[name]
+        require(f"SLH-DSA-{label}" == fixture["parameterSet"], f"NOTICE row {name}: label")
+        require([int(i) for i in row_ids] == fixture["ids"], f"NOTICE row {name}: case IDs")
+    total = sum(fixture["records"] for fixture in checked.values())
+    counts = NOTICE_COUNT.findall(notice)
+    require(counts == [(COUNT_WORDS.get(len(fixtures), str(len(fixtures))), str(total))],
+            f"NOTICE counts {counts}, expected {len(fixtures)} fixtures and {total} records")
+    return total
+
+
+def check_driver(source: str, checked: dict[str, dict]) -> None:
+    """The driver's `acvpFixtures` table has one entry per checked fixture with its parameter set
+    and case IDs."""
+    fixtures = sorted(checked)
+    entries = DRIVER_ENTRY.findall(fixture_table(strip_lean_comments(source)))
+    require(sorted(entry[1] for entry in entries) == fixtures,
+            f"driver table lists {sorted(entry[1] for entry in entries)}, directory has {fixtures}")
+    for constructor, name, key_ids, sign_ids, verify_ids in entries:
+        fixture = checked[name]
+        require(constructor.replace("_", "-").replace("SLHDSA", "SLH-DSA")
+                == fixture["parameterSet"], f"driver entry {name}: parameter set")
+        require(ids(key_ids) + ids(sign_ids) + ids(verify_ids) == fixture["ids"],
+                f"driver entry {name}: case IDs")
+
+
 def check(source_dir: Path) -> None:
     repo = Path(__file__).resolve().parents[1]
     fixture_dir = repo / "HashSigTest/SLHDSA/ByteModelVectors"
@@ -370,29 +406,8 @@ def check(source_dir: Path) -> None:
     modes = {mode: Mode(sources, mode) for mode in ("keyGen", "sigGen", "sigVer")}
     checked = {name: check_fixture(fixture_dir / name, modes) for name in fixtures}
 
-    notice = (fixture_dir / "NOTICE.md").read_text()
-    rows = NOTICE_ROW.findall(notice)
-    require(sorted(row[1] for row in rows) == fixtures,
-            f"NOTICE table lists {sorted(row[1] for row in rows)}, directory has {fixtures}")
-    for label, name, *row_ids in rows:
-        fixture = checked[name]
-        require(f"SLH-DSA-{label}" == fixture["parameterSet"], f"NOTICE row {name}: label")
-        require([int(i) for i in row_ids] == fixture["ids"], f"NOTICE row {name}: case IDs")
-    total = sum(fixture["records"] for fixture in checked.values())
-    counts = NOTICE_COUNT.findall(notice)
-    require(counts == [(COUNT_WORDS.get(len(fixtures), str(len(fixtures))), str(total))],
-            f"NOTICE counts {counts}, expected {len(fixtures)} fixtures and {total} records")
-
-    driver = strip_lean_comments((repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text())
-    entries = DRIVER_ENTRY.findall(fixture_table(driver))
-    require(sorted(entry[1] for entry in entries) == fixtures,
-            f"driver table lists {sorted(entry[1] for entry in entries)}, directory has {fixtures}")
-    for constructor, name, key_ids, sign_ids, verify_ids in entries:
-        fixture = checked[name]
-        require(constructor.replace("_", "-").replace("SLHDSA", "SLH-DSA")
-                == fixture["parameterSet"], f"driver entry {name}: parameter set")
-        require(ids(key_ids) + ids(sign_ids) + ids(verify_ids) == fixture["ids"],
-                f"driver entry {name}: case IDs")
+    total = check_notice((fixture_dir / "NOTICE.md").read_text(), checked)
+    check_driver((repo / "HashSigTest/SLHDSA/ByteModel.lean").read_text(), checked)
 
     for name in fixtures:
         print(f"{name}: {checked[name]['parameterSet']}, {checked[name]['records']} records "
