@@ -43,7 +43,7 @@ theorem mapCostHom_simulateQ_withAddCost (f : C →+ D) (impl : QueryImpl spec m
   have natural := PFunctor.FreeM.liftM_natural (impl.withAddCost cost)
     (AddWriterT.mapCostHom f) body
   change AddWriterT.mapCostHom f (simulateQ (impl.withAddCost cost) body) =
-    simulateQ (fun input => AddWriterT.mapCostHom f (impl.withAddCost cost input)) body at natural
+    simulateQ ⟨fun input => AddWriterT.mapCostHom f (impl.withAddCost cost input)⟩ body at natural
   simpa only [mapCostHom_withAddCost] using natural
 
 end QueryImpl

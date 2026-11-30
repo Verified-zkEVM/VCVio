@@ -45,26 +45,26 @@ open scoped Classical in
 /-- **The recording oracle with its class answers read off a tape.** A fresh query whose input
 passes `keep` takes the head of the tape as its answer; everything else draws as before, and so
 does a class query made after the tape is spent. -/
-@[expose] noncomputable def tapeRecorder (keep : Bytes → Prop) :
-    QueryImpl OracleWorld (StateT TapeState ProbComp) :=
-  fun queried state =>
+@[expose, simps] noncomputable def tapeRecorder (keep : Bytes → Prop) :
+    QueryImpl OracleWorld (StateT TapeState ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        if keep input ∧ state.1 input = none then
-          match state.2.1 with
-          | head :: rest =>
-              (pure (head, (state.1.cacheQuery input head, rest,
-                state.2.2 ++ [(input, head)])) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (state.1.cacheQuery input value, ([] : List HashOutput),
-                state.2.2 ++ [(input, value)]))
-        else do
-          let step ← (randomOracle input).run state.1
-          pure (step.1, (step.2, state.2.1, state.2.2))
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          if keep input ∧ state.1 input = none then
+            match state.2.1 with
+            | head :: rest =>
+                (pure (head, (state.1.cacheQuery input head, rest,
+                  state.2.2 ++ [(input, head)])) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (state.1.cacheQuery input value, ([] : List HashOutput),
+                  state.2.2 ++ [(input, value)]))
+          else do
+            let step ← (randomOracle input).run state.1
+            pure (step.1, (step.2, state.2.1, state.2.2))
 
 /-! ## Normalising a block at the head of a bind
 
@@ -157,36 +157,36 @@ open scoped Classical in
 is tried first, so one answer is never read off both blocks. -/
 @[expose] noncomputable def splitTapeRecorder
     (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (SplitTapeState σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (SplitTapeState σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        if RecorderView.CacheView.cacheOf state.1 input = none ∧ leftKeep input state.1 then
-          match state.2.1.1 with
-          | head :: rest =>
-              (pure (head, (RecorderView.CacheView.update state.1 input head, (rest, state.2.1.2),
-                (state.2.2.1 ++ [(input, head)], state.2.2.2))) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (RecorderView.CacheView.update state.1 input value,
-                (([] : List HashOutput), state.2.1.2),
-                (state.2.2.1 ++ [(input, value)], state.2.2.2)))
-        else if RecorderView.CacheView.cacheOf state.1 input = none ∧ rightKeep input state.1 then
-          match state.2.1.2 with
-          | head :: rest =>
-              (pure (head, (RecorderView.CacheView.update state.1 input head, (state.2.1.1, rest),
-                (state.2.2.1, state.2.2.2 ++ [(input, head)]))) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (RecorderView.CacheView.update state.1 input value,
-                (state.2.1.1, ([] : List HashOutput)),
-                (state.2.2.1, state.2.2.2 ++ [(input, value)])))
-        else do
-          let step ← plainStep input state.1
-          pure (step.1, (step.2, state.2.1, state.2.2))
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          if RecorderView.CacheView.cacheOf state.1 input = none ∧ leftKeep input state.1 then
+            match state.2.1.1 with
+            | head :: rest =>
+                (pure (head, (RecorderView.CacheView.update state.1 input head, (rest, state.2.1.2),
+                  (state.2.2.1 ++ [(input, head)], state.2.2.2))) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (RecorderView.CacheView.update state.1 input value,
+                  (([] : List HashOutput), state.2.1.2),
+                  (state.2.2.1 ++ [(input, value)], state.2.2.2)))
+          else if RecorderView.CacheView.cacheOf state.1 input = none ∧ rightKeep input state.1 then
+            match state.2.1.2 with
+            | head :: rest =>
+                (pure (head, (RecorderView.CacheView.update state.1 input head, (state.2.1.1, rest),
+                  (state.2.2.1, state.2.2.2 ++ [(input, head)]))) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (RecorderView.CacheView.update state.1 input value,
+                  (state.2.1.1, ([] : List HashOutput)),
+                  (state.2.2.1, state.2.2.2 ++ [(input, value)])))
+          else do
+            let step ← plainStep input state.1
+            pure (step.1, (step.2, state.2.1, state.2.2))
 
 /-! ### The step shapes -/
 

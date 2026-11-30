@@ -44,9 +44,10 @@ variable {L H F X K : Type} (G : CanonicalGraph (PairedSpec L H) X K H) (e : F �
 abbrev rawCost : ℕ ⊕ L → Nat := Sum.elim (fun _ => 0) (fun _ => 1)
 
 /-- Forward private and public queries to the public part of the graph interpreter. -/
-@[expose] def liftPublic :
-    QueryImpl (unifSpec + PairedSpec L H) (OracleComp ((PairedSpec L H).withLabels X K H)) :=
-  Sum.rec (fun n => query (spec := (PairedSpec L H).withLabels X K H) (.inl (.inl (.inl n))))
+@[expose, simps -isSimp] def liftPublic :
+    QueryImpl (unifSpec + PairedSpec L H) (OracleComp ((PairedSpec L H).withLabels X K H)) where
+  toFun := Sum.rec
+    (fun n => query (spec := (PairedSpec L H).withLabels X K H) (.inl (.inl (.inl n))))
     (fun row => query (spec := (PairedSpec L H).withLabels X K H) (.inl (.inl (.inr row))))
 
 /-- Answer a full query by reading its paired rows in the deferred graph. -/
@@ -92,9 +93,9 @@ private theorem full_step (b : L) (st : DeferredState L H X K) {z}
     (hz : z ∈ support (((callerImpl G e) (.inr b)).run st)) :
     physicalInputs z.2.1.1 ⊆ insert b (physicalInputs st.1.1) := by
   simp only [callerImpl, QueryImpl.compose,
-    RandomOraclePairedValue.readHalves, simulateQ_bind, simulateQ_pure,
-    simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure,
-    mem_support_bind_iff, mem_support_pure_iff] at hz
+    RandomOraclePairedValue.readHalves_apply, simulateQ_bind, simulateQ_pure,
+    simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query, StateT.run_bind,
+    StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
   obtain ⟨low, hl, high, hh, rfl⟩ := hz
   have afterLow := public_footprint G (.inl b) st hl
   have afterHigh := public_footprint G (.inr b) low.2 hh
@@ -123,7 +124,7 @@ theorem caller_step_cost (t : (FullWorld L F).Domain) (st : DeferredState L H X 
   | inr b => exact (Set.encard_le_encard (full_step G e b st hz)).trans (Set.encard_insert_le _ _)
   | inl n =>
     simp only [callerImpl, QueryImpl.compose,
-      RandomOraclePairedValue.readHalves, simulateQ_spec_query, liftPublic,
+      RandomOraclePairedValue.readHalves_apply, simulateQ_spec_query, liftPublic_apply,
       simulateQ_HasQuery_query, G.deferredImpl_run_inl, CanonicalGraph.relabelImpl_run_unif,
       Functor.map_map, support_map] at hz
     obtain ⟨_, _, rfl⟩ := hz

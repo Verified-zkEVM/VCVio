@@ -72,7 +72,7 @@ private def draw (input : Nat) : StateT Nat Id Nat := do
   return input + 1000
 
 private def handler : QueryImpl World (StateT (List (Nat × Nat)) (StateT Nat Id)) :=
-  QueryImpl.ListCache.handler (m := StateT Nat Id) draw
+  QueryImpl.ListCache.handler (m := StateT Nat Id) ⟨draw⟩
 
 private def execute (requestFrame : Nat → Option Nat)
     (body : Nat → OracleComp (World + (Nat →ₒ Option WireSig)) (Nat × WireSig))

@@ -24,8 +24,8 @@ namespace OracleComp.WeightedCap.HandlerTest
 /-- Boolean requests are logged and return `()`. -/
 abbrev Calls := Bool →ₒ Unit
 
-private def record : QueryImpl Calls (StateM (List Bool)) :=
-  fun t => modify (fun xs => xs ++ [t])
+private def record : QueryImpl Calls (StateM (List Bool)) where
+  toFun t := modify (fun xs => xs ++ [t])
 
 private def caller : OracleComp Calls Unit := do
   let _ ← liftM (Calls.query false)

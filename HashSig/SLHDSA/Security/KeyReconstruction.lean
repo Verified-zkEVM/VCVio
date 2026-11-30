@@ -111,7 +111,7 @@ theorem romScheme_partial_key_reconstruction :
   have liftSample {α : Type} (oa : ProbComp α) :
       simulateQ (liftTypedImpl (hs := H) (ext := raw))
         (liftM oa : OracleComp Typed α) = (liftM oa : OracleComp Native α) := by
-    rw [QueryImpl.simulateQ_liftM_eq_of_query _ (fun t => liftM (unifSpec.query t))
+    rw [QueryImpl.simulateQ_liftM_eq_of_query _ ⟨fun t => liftM (unifSpec.query t)⟩
       fun _ => rfl]
     rfl
   have hrightGen (secret : core.SkSeed × core.SkPrf) :

@@ -90,18 +90,20 @@ structure Adversary (prob : Problem PP M R E n radix) where
   find : PP → OracleComp (unifSpec + challengeSpec M R E n radix) (M × R × E)
 
 /-- The challenge handler rejects before sampling, and records returned exhaustion as data. -/
-@[expose] def challengeOracle [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :
+@[expose, simps -isSimp]
+def challengeOracle [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :
     QueryImpl (challengeSpec M R E n radix)
-      (StateT (Transcript M R E n radix) ProbComp) := fun q => do
-  let s ← get
-  if rejected prob.numRecords s q.2 then return none
-  else
-    let answer ← ((prob.enc.retry prob.randomGen pp q.1 q.2 prob.numRetries :
-      ProbComp (Option (Codeword n radix × R))) :
-      StateT (Transcript M R E n radix) ProbComp (Option (Codeword n radix × R)))
-    let result := finish prob.numRecords s q.1 q.2 answer
-    set result.2
-    return result.1
+      (StateT (Transcript M R E n radix) ProbComp) where
+  toFun q := do
+    let s ← get
+    if rejected prob.numRecords s q.2 then return none
+    else
+      let answer ← ((prob.enc.retry prob.randomGen pp q.1 q.2 prob.numRetries :
+        ProbComp (Option (Codeword n radix × R))) :
+        StateT (Transcript M R E n radix) ProbComp (Option (Codeword n radix × R)))
+      let result := finish prob.numRecords s q.1 q.2 answer
+      set result.2
+      return result.1
 
 /-- Forward private random draws while retaining the same challenge transcript. -/
 @[expose] def oracles [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :

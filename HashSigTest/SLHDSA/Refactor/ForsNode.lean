@@ -58,24 +58,25 @@ private def expectedDigest (input : Bytes) (position : Nat) : Digest :=
   BitVec.ofNat (8 * n) (code input position)
 
 private def handler (failAt : Option Nat) :
-    QueryImpl HashSpec (OptionT (StateM Observation)) := fun input =>
-  show StateM Observation (Option HashOutput) from do
-  let state ← get
-  let calls := state.calls ++ [input]
-  if failAt == some state.calls.length then
-    set { state with calls }
-    return none
-  else
-    match state.cache.find? (fun entry => entry.1 == input) with
-    | some entry =>
-        set { state with calls }
-        return some entry.2
-    | none =>
-        let answer := freshAnswer input state.calls.length
-        let next : Observation :=
-          { calls, cache := state.cache ++ [(input, answer)], draws := state.draws + 1 }
-        set next
-        return some answer
+    QueryImpl HashSpec (OptionT (StateM Observation)) where
+  toFun input :=
+    show StateM Observation (Option HashOutput) from do
+    let state ← get
+    let calls := state.calls ++ [input]
+    if failAt == some state.calls.length then
+      set { state with calls }
+      return none
+    else
+      match state.cache.find? (fun entry => entry.1 == input) with
+      | some entry =>
+          set { state with calls }
+          return some entry.2
+      | none =>
+          let answer := freshAnswer input state.calls.length
+          let next : Observation :=
+            { calls, cache := state.cache ++ [(input, answer)], draws := state.draws + 1 }
+          set next
+          return some answer
 
 private def secretSeed : Digest := 0x42
 private def publicSeed : Digest := 0x23

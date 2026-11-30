@@ -310,8 +310,9 @@ theorem keygen_of_seeds [SampleableType B] {e : A ≃ B} {PKA SKA PKB SKB : Type
 
 /-- Answer a query of the `B` world and signing oracle in the `A` world and signing oracle:
 world queries are unlabelled, signing requests pass through. -/
-@[expose] def unlabelAdversary (e : A ≃ B) :
-    QueryImpl (Game.World B + Game.SigningSpec) (OracleComp (Game.World A + Game.SigningSpec))
+@[expose, simps -isSimp] def unlabelAdversary (e : A ≃ B) :
+    QueryImpl (Game.World B + Game.SigningSpec) (OracleComp (Game.World A + Game.SigningSpec)) where
+  toFun
   | .inl (.inl n) => liftM ((Game.World A + Game.SigningSpec).query (.inl (.inl n)))
   | .inl (.inr x) => e <$> liftM ((Game.World A + Game.SigningSpec).query (.inl (.inr x)))
   | .inr req => liftM ((Game.World A + Game.SigningSpec).query (.inr req))
@@ -369,7 +370,8 @@ theorem adapt_surjective_of_leftInverse (b : SchemeBridge e SA SB) (recover : PK
   funext pk
   change simulateQ _ (simulateQ _ (main (recover (b.pk pk)))) = main pk
   rw [hpk, QueryImpl.simulateQ_simulateQ_eq_of_apply (impl := QueryImpl.id' _), simulateQ_id']
-  rintro ((n | input) | request) <;> simp [unlabelAdversary, QueryImpl.id', Functor.map_map]
+  rintro ((n | input) | request) <;> simp [unlabelAdversary_apply, QueryImpl.id'_apply,
+    Functor.map_map]
 
 /-- The relabelled adversary's phase of the adapted adversary against the `A` scheme is the
 adversary's phase against the `B` scheme, with the corresponding keys. -/
@@ -384,14 +386,14 @@ theorem simulateQ_relabel_adversaryPhase (b : SchemeBridge e SA SB)
   | pure value => simp [Game.runPhase_pure]
   | query_bind input next ih =>
     rcases input with (sample | input) | request
-    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary]
+    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary_apply]
       rw [Game.runPhase_query_bind_world, Game.runPhase_query_bind_world]
       simp [simulateQ_bind, ih]
       rfl
-    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary, bind_map_left]
+    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary_apply, bind_map_left]
       rw [Game.runPhase_query_bind_world, Game.runPhase_query_bind_world]
       simp [simulateQ_bind, ih, Game.hashCost, RandomOracleModel.hashCost]
-    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary]
+    · simp only [simulateQ_bind, simulateQ_spec_query, unlabelAdversary_apply]
       rw [Game.runPhase_query_bind_sign, Game.runPhase_query_bind_sign]
       simp [simulateQ_bind, b.sign, ih]
 

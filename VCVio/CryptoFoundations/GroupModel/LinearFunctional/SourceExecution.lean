@@ -33,20 +33,19 @@ abbrev SourceQuery (I M : Type) := (ℕ ⊕ I) ⊕ M
 
 /-- Forward each query to the scheme's oracles, delivering hash and signature points as new
 first-source inputs. -/
-@[expose] def sourceOracle {I M G₁ G₂ : Type} :
+@[expose, simps -isSimp] def sourceOracle {I M G₁ G₂ : Type} :
     QueryImpl (plainSpec (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply)
-      (OracleComp (weightedInterfaceSpec I M G₁)) := by
-  intro ⟨q, _⟩
-  rcases q with ((n | i) | m)
-  · exact do
-      let r ← (weightedInterfaceSpec I M G₁).query (.inl (.inl n))
-      return ⟨r, sourceInputs [] []⟩
-  · exact do
-      let h ← (weightedInterfaceSpec I M G₁).query (.inl (.inr i))
-      return ⟨(), sourceInputs [h] []⟩
-  · exact do
-      let σ ← (weightedInterfaceSpec I M G₁).query (.inr m)
-      return ⟨(), sourceInputs [σ] []⟩
+      (OracleComp (weightedInterfaceSpec I M G₁)) where
+  toFun
+    | ⟨.inl (.inl n), _⟩ => do
+        let r ← (weightedInterfaceSpec I M G₁).query (.inl (.inl n))
+        return ⟨r, sourceInputs [] []⟩
+    | ⟨.inl (.inr i), _⟩ => do
+        let h ← (weightedInterfaceSpec I M G₁).query (.inl (.inr i))
+        return ⟨(), sourceInputs [h] []⟩
+    | ⟨.inr m, _⟩ => do
+        let σ ← (weightedInterfaceSpec I M G₁).query (.inr m)
+        return ⟨(), sourceInputs [σ] []⟩
 
 /-- The inputs received after a chronological list of hash and signature replies, read from fixed
 tables. -/
@@ -55,13 +54,12 @@ tables. -/
   sourceInputs (initial false ++ tr.map (Sum.elim hash sign)) (initial true)
 
 /-- Answer the queries from fixed hash and signature tables. -/
-@[expose] def sourceFixedOracle {I M G₁ G₂ : Type} (hash : I → G₁) (sign : M → G₁) :
-    QueryImpl (plainSpec (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply) ProbComp := by
-  intro ⟨q, _⟩
-  rcases q with ((n | i) | m)
-  · exact (fun r => ⟨r, sourceInputs [] []⟩) <$> (unifSpec.query n : ProbComp _)
-  · exact pure ⟨(), sourceInputs [hash i] []⟩
-  · exact pure ⟨(), sourceInputs [sign m] []⟩
+@[expose, simps -isSimp] def sourceFixedOracle {I M G₁ G₂ : Type} (hash : I → G₁) (sign : M → G₁) :
+    QueryImpl (plainSpec (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply) ProbComp where
+  toFun
+    | ⟨.inl (.inl n), _⟩ => (fun r => ⟨r, sourceInputs [] []⟩) <$> (unifSpec.query n : ProbComp _)
+    | ⟨.inl (.inr i), _⟩ => pure ⟨(), sourceInputs [hash i] []⟩
+    | ⟨.inr m, _⟩ => pure ⟨(), sourceInputs [sign m] []⟩
 
 /-- Before any reply, the received inputs are the initial ones. -/
 @[simp] theorem sourceReceived_nil {I M G₁ G₂ : Type} (initial : Groups (SourceGroup G₁ G₂))
@@ -78,22 +76,22 @@ theorem weightedFixedRun_sourceOracle
     (A : Adversary F (SourceGroup G₁ G₂) In (SourceQuery I M) SourceReply Out)
     (input : Message In (SourceGroup G₁ G₂)) (hash : I → G₁) (sign : M → G₁) :
     (fun z => (z.1, sourceReceived input.groups hash sign z.2)) <$>
-      weightedFixedRun hash sign (simulateQ (fun q => sourceOracle q.value) (A.main input)) =
+      weightedFixedRun hash sign (simulateQ ⟨fun q => sourceOracle q.value⟩ (A.main input)) =
       A.run (sourceFixedOracle hash sign) input := by
-  let impl₁ := (weightedFixedOracle hash sign) ∘ₛ (fun q => sourceOracle q.value
+  let impl₁ := (weightedFixedOracle hash sign) ∘ₛ (⟨fun q => sourceOracle q.value⟩
     : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply)
       (OracleComp (weightedInterfaceSpec I M G₁)))
   let impl₂ : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery I M) SourceReply)
-      (StateT (Groups (SourceGroup G₁ G₂)) ProbComp) := fun q => StateT.mk fun basis => do
+      (StateT (Groups (SourceGroup G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
     let reply ← sourceFixedOracle hash sign q.value
-    return (reply, extend basis reply.groups)
+    return (reply, extend basis reply.groups)⟩
   have hstep : ∀ q tr, Prod.map id (sourceReceived input.groups hash sign) <$>
       (impl₁ q).run tr = (impl₂ q).run (sourceReceived input.groups hash sign tr) := by
     intro ⟨⟨q, groups⟩, coeff⟩ tr
     rcases q with ((n | m) | m) <;>
-      simp only [impl₁, impl₂, QueryImpl.apply_compose, sourceOracle, sourceFixedOracle,
-        simulateQ_map, simulateQ_spec_query, StateT.run_map, StateT.run_mk,
-        bind_pure_comp, Functor.map_map]
+      simp only [impl₁, impl₂, QueryImpl.apply_compose, sourceOracle_apply, sourceFixedOracle_apply,
+        simulateQ_map, simulateQ_spec_query, StateT.run_map, StateT.run_mk, bind_pure_comp,
+        Functor.map_map]
     · change (Prod.map id (sourceReceived input.groups hash sign) <$>
         ((fun r => ((⟨r, sourceInputs [] []⟩ : Message _ (SourceGroup G₁ G₂)), tr)) <$>
           (unifSpec.query n : ProbComp _))) = _
@@ -111,14 +109,14 @@ theorem weightedFixedRun_sourceOracle
       · rfl
       · funext s
         cases s <;> simp [sourceReceived, sourceInputs, extend]
-    · simp only [weightedFixedOracle, StateT.run]
+    · simp only [weightedFixedOracle_apply, StateT.run]
       simp only [map_pure, Prod.map_apply', id_eq]
       apply congrArg pure
       apply Prod.ext
       · rfl
       · funext s
         cases s <;> simp [sourceReceived, sourceInputs, extend, List.append_assoc]
-    · simp only [weightedFixedOracle, StateT.run]
+    · simp only [weightedFixedOracle_apply, StateT.run]
       simp only [map_pure, Prod.map_apply', id_eq]
       apply congrArg pure
       apply Prod.ext
@@ -137,7 +135,7 @@ theorem weightedFixedRun_sourceOracle_valid
     (input : Message In (SourceGroup G₁ G₂)) (hash : I → G₁) (sign : M → G₁)
     (z : Explained F Out (SourceGroup G₁ G₂) × List (I ⊕ M))
     (hz : z ∈ support (weightedFixedRun hash sign
-      (simulateQ (fun q => sourceOracle q.value) (A.main input)))) :
+      (simulateQ ⟨fun q => sourceOracle q.value⟩ (A.main input)))) :
     z.1.Valid (sourceReceived input.groups hash sign z.2) := by
   apply A.run_valid (sourceFixedOracle hash sign) input
     (z.1, sourceReceived input.groups hash sign z.2)

@@ -258,17 +258,17 @@ theorem simulateQ_capCompOpt_single_query {κ : Type} {target : OracleSpec κ}
     (compatible : ∀ i, targetWeight (indexMap i) = sourceWeight i)
     (oa : OracleComp spec α) (limit : Nat) :
     simulateQ
-        (fun i => replyMap i <$>
-          (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i))))
+        ⟨fun i => replyMap i <$>
+          (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i)))⟩
         (capCompOpt sourceWeight limit oa) =
       capCompOpt targetWeight limit
         (simulateQ
-          (fun i => replyMap i <$>
-            (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i))))
+          ⟨fun i => replyMap i <$>
+            (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i)))⟩
           oa) := by
   let impl : QueryImpl spec (OracleComp target) :=
-    fun i => replyMap i <$>
-      (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i)))
+    ⟨fun i => replyMap i <$>
+      (liftM (target.query (indexMap i)) : OracleComp target (target.Range (indexMap i)))⟩
   change simulateQ impl (capCompOpt sourceWeight limit oa) =
     capCompOpt targetWeight limit (simulateQ impl oa)
   induction oa using OracleComp.inductionOn generalizing limit with

@@ -41,8 +41,10 @@ variable (X Z R) [DecidableEq I] [DecidableEq J] [DecidableEq X] [DecidableEq Z]
 
 /-- An auxiliary or residual query performs its own cached random draw.
 Only uniform sampling, ordinary public queries and selected private keys reach the outer game. -/
-@[expose] noncomputable def handler : QueryImpl ((pub + aux).withDerivations (X ⊕ Z) R)
-    (StateT (Local aux Z R) (OracleComp (pub.withDerivations X R)))
+@[expose, simps -isSimp] noncomputable def handler :
+    QueryImpl ((pub + aux).withDerivations (X ⊕ Z) R)
+      (StateT (Local aux Z R) (OracleComp (pub.withDerivations X R))) where
+  toFun
   | .inl (.inl n) => liftM (liftM ((pub.withDerivations X R).query (.inl (.inl n))) :
       OracleComp (pub.withDerivations X R) _)
   | .inl (.inr (.inl i)) => liftM (liftM ((pub.withDerivations X R).query (.inl (.inr i))) :
@@ -88,7 +90,7 @@ private theorem step (t : ((pub + aux).withDerivations (X ⊕ Z) R).Domain)
       suffices store : ∀ u : aux.Range j,
           (s.1.cacheQuery (.inr j) u).fst = s.1.fst ∧
           (s.1.cacheQuery (.inr j) u).snd = s.1.snd.cacheQuery j u by
-        simp [handler, idealImpl, run_simulateQ_idealImpl_liftM, baseState, localState, h,
+        simp [handler_apply, run_simulateQ_idealImpl_liftM, baseState, localState, h,
           Functor.map_map, fun u => (store u).1, fun u => (store u).2]
       intro u
       constructor
@@ -119,7 +121,7 @@ private theorem step (t : ((pub + aux).withDerivations (X ⊕ Z) R).Domain)
       suffices store : ∀ u : R,
           (QueryCache.ofFn (fun k => (s.2.cacheQuery (.inr z) u) (.inr k)) :
             (Z →ₒ R).QueryCache) = (localState pub aux s).2.cacheQuery z u by
-        simp [handler, idealImpl, run_simulateQ_idealImpl_liftM, baseState, localState, h,
+        simp [handler_apply, run_simulateQ_idealImpl_liftM, baseState, localState, h,
           Functor.map_map, store]
       intro u
       ext k

@@ -37,7 +37,7 @@ when the output has no signature point. -/
       (Proximity.Message F Slot dimension)) (g₁ : G₁) (g₂ pk : G₂) :
     OracleComp (rawSpec F Slot G₁ dimension)
       (Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :=
-  simulateQ (fun q => oracle q.value) (A.main (initialInput g₁ g₂ pk))
+  simulateQ ⟨fun (q : Explained _ _ _) => oracle q.value⟩ (A.main (initialInput g₁ g₂ pk))
 
 /-- The scalar-table program for the good reduction, before the shared cache is interpreted. -/
 @[expose] def goodProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]

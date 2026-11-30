@@ -66,7 +66,7 @@ structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) :
     SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree) where
-  main pk := AGM.forgery <$> simulateQ (fun q => AGM.oracle q.value)
+  main pk := AGM.forgery <$> simulateQ ⟨fun (q : Explained _ _ _) => AGM.oracle q.value⟩
     (A.main (AGM.initialInput g₁ g₂ pk))
 
 end OOPS

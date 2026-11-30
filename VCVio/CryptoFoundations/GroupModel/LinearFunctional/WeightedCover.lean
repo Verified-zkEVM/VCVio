@@ -106,7 +106,7 @@ private theorem indexedWeighted_bind_covered {F I M R G V α β : Type}
     rcases q with ((n | i) | m) <;>
       simp only [QueriesCovered, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
         bind_assoc]
-    all_goals simp only [indexedWeightedOracle, StateT.run, bind_map_left]
+    all_goals simp only [indexedWeightedOracle_apply, StateT.run, bind_map_left]
     · exact (allQueriesSatisfy_query_bind_iff _ _ _).2
         ⟨trivial, fun r => ih r (hn r (Set.mem_univ _)) basis⟩
     · exact (allQueriesSatisfy_query_bind_iff _ _ _).2

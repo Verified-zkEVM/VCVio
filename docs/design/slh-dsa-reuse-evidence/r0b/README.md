@@ -54,6 +54,12 @@ docstrings. The independent exact-rational check and kernel checks also apply to
 [Original evaluator and binding](https://github.com/Verified-zkEVM/VCVio/tree/040dbc64214816233467b89fa37a2ffa2187afa0/docs/design/slh-dsa-reuse-evidence/r0b) ·
 [Reviewed evaluator changes](https://github.com/Verified-zkEVM/VCVio/pull/1243/files)
 
+Query implementations are one-field structures, so the test handlers in `WireBridge.lean` and
+`Support.lean` gained `where toFun`, and the `Legacy` signing equation wraps its signer as `⟨…⟩`.
+The checker maps exactly these edits back to the reviewed text before comparing digests
+(`HANDLER_STRUCTURE_EDITS`). The recorded digests are unchanged, and any other change to these
+files still fails the check.
+
 R0a's strict semantic fingerprints reject even benign changes to protected definition syntax.
 The readable contracts and sampled runtime controls do not prove future implementation
 compatibility, arbitrary compiler behavior, a shared counted-game equivalence, or P4/P5 recovery.

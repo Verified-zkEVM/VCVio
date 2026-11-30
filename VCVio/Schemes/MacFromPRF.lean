@@ -116,7 +116,7 @@ def macToPRFQueryImpl :
     QueryImpl (unifSpec + (D →ₒ R))
       (WriterT (QueryLog (D →ₒ R)) (OracleComp (unifSpec + (D →ₒ R)))) :=
   let fwdTag : QueryImpl (D →ₒ R) (OracleComp (unifSpec + (D →ₒ R))) :=
-    fun msg => prfFuncQuery msg
+    ⟨prfFuncQuery⟩
   unifSpec.passthrough +
   fwdTag.withLogging
 
@@ -131,7 +131,7 @@ private theorem simulateQ_prfReal_macToPRFQueryImpl_run [DecidableEq R]
       (prf.toMacAlg).runWithTaggingOracle k oa := by
   rw [MacAlg.runWithTaggingOracle_def, QueryImpl.simulateQ_writerTMapBase_run]
   congr 2
-  funext t
+  ext t : 1
   cases t with
   | inl n =>
       ext
@@ -312,7 +312,7 @@ private theorem log_cache_invariant_step_query [SampleableType R]
     cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
   rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.simulateQ_add_query_bind_right]
     at hmem
-  simp only [prfFuncQuery, WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
+  simp only [WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
   simp only [support_bind, Set.mem_iUnion, exists_prop] at hmem
   obtain ⟨⟨⟨val, log_q⟩, cache_mid⟩, hro, hmem⟩ := hmem
   dsimp only [Prod.fst, Prod.snd] at hmem

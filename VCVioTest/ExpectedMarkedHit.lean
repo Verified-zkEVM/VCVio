@@ -32,7 +32,8 @@ abbrev Store := Bool × Nat
 def marked (t : Q.Domain) (s : Store) : Bool := t && s.1
 
 /-- A hidden or public Boolean draw. -/
-noncomputable def impl : QueryImpl Q (StateT Store ProbComp)
+noncomputable def impl : QueryImpl Q (StateT Store ProbComp) where
+  toFun
   | false => StateT.mk fun s => (fun b => (false, b, s.2)) <$> ($ᵗ Bool)
   | true => StateT.mk fun s => (fun b => (b, s.1, s.2 + if s.1 then 1 else 0)) <$> ($ᵗ Bool)
 

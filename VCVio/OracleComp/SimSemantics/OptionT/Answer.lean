@@ -31,12 +31,12 @@ abbrev Spec (spec : OracleSpec ι) : OracleSpec ι := fun t => Option (spec.Rang
 /-- A refusal stops the caller before the next adaptive query. -/
 @[expose] def program (p : OracleComp spec α) : OracleComp (Spec spec) (Option α) :=
   (simulateQ (spec := spec) (r := OptionT (OracleComp (Spec spec)))
-    (fun t => OptionT.mk (liftM ((Spec spec).query t))) p).run
+    ⟨fun t => OptionT.mk (liftM ((Spec spec).query t))⟩ p).run
 
 /-- Returning the optional reply through the ordinary handler gives the exact stopped run. -/
 theorem simulate_program {m : Type → Type} [Monad m] [LawfulMonad m]
     (impl : QueryImpl spec (OptionT m)) (p : OracleComp spec α) :
-    simulateQ (spec := Spec spec) (fun t => (impl t).run) (program p) = (simulateQ impl p).run := by
+    simulateQ (spec := Spec spec) ⟨fun t => (impl t).run⟩ (program p) = (simulateQ impl p).run := by
   induction p using OracleComp.inductionOn with
   | pure a => simp [program]
   | query_bind t next ih =>
@@ -51,8 +51,8 @@ theorem simulate_program {m : Type → Type} [Monad m] [LawfulMonad m]
 the same bound holds at return. A refusal contributes the state reached by its query. -/
 theorem run_compensated {σ : Type} (impl : QueryImpl spec (OptionT (StateT σ ProbComp)))
     (I : σ → Prop)
-    (preserves : (show QueryImpl (Spec spec) (StateT σ ProbComp) from fun t =>
-      (impl t).run).PreservesInv I)
+    (preserves : (show QueryImpl (Spec spec) (StateT σ ProbComp) from ⟨fun t =>
+      (impl t).run⟩).PreservesInv I)
     (value reserve : σ → ℝ≥0∞) (finite : ∀ s, I s → reserve s ≠ ⊤)
     (step : ∀ t s, I s →
       (∑' z, Pr{let u ← ((impl t).run).run s}[u = z] * value z.2) + reserve s ≤

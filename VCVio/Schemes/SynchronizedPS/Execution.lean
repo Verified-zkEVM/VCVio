@@ -29,7 +29,7 @@ algorithm's ambient and signing interfaces. -/
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) (pk : G₂ × G₂) :=
-  simulateQ (fun q => oracle q.value) (A.main (initialInput g₁ g₂ pk))
+  simulateQ ⟨fun q => oracle q.value⟩ (A.main (initialInput g₁ g₂ pk))
 
 private theorem weightedFixedRun_valid {F T G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]

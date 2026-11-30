@@ -125,7 +125,7 @@ private theorem forgetCost_addTell [AddMonoid C] (cost : C) :
     QueryImpl (Request →ₒ Reply) (LoggedCostM spec Request Reply C) :=
   QueryImpl.withLogging
     (QueryImpl.preInsert (spec := Request →ₒ Reply)
-      (fun request => costed policy .signer (signer request))
+      ⟨fun request => costed policy .signer (signer request)⟩
       (fun request => AddWriterT.addTell (policy (.signingAttempt request))))
 
 /-- A callback attempt is charged before any signer traffic and retains the actual reply. -/
@@ -257,7 +257,7 @@ theorem countedPhase_erases [AddMonoid C] (policy : Event spec Request → C)
   have h := PFunctor.FreeM.liftM_natural (countedHandler policy view pk sk)
     (forgetCostWithLog (spec := spec) (Request := Request) (Reply := Reply) (C := C)) body
   have natural : forgetCostWithLog (simulateQ (countedHandler policy view pk sk) body) =
-      simulateQ (fun input => forgetCostWithLog (countedHandler policy view pk sk input)) body := h
+      simulateQ ⟨fun input => forgetCostWithLog (countedHandler policy view pk sk input)⟩ body := h
   change (forgetCostWithLog (simulateQ (countedHandler policy view pk sk) body)).run = _
   rw [natural, forgetCostWithLog_handler]
   rfl
@@ -385,8 +385,8 @@ abbrev Spec {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type) :
 @[expose] def phaseImpl {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type)
     (phase : Phase) : QueryImpl spec (OracleComp (Spec spec Request)) :=
   QueryImpl.preInsert
-    (fun input => (liftM ((Spec spec Request).query (.inl input)) :
-      OracleComp (Spec spec Request) (spec.Range input)))
+    ⟨fun input => (liftM ((Spec spec Request).query (.inl input)) :
+      OracleComp (Spec spec Request) (spec.Range input))⟩
     (fun input => emit spec Request (.ambient phase input))
 
 /-- Embed the supplied algorithms with their phase and callback-entry events. -/
@@ -407,10 +407,10 @@ abbrev Spec {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type) :
     PK → OracleComp (Spec spec Request + (Request →ₒ Reply)) (Request × Sig) :=
   fun pk => simulateQ
     (QueryImpl.add (spec₁ := spec) (spec₂ := Request →ₒ Reply)
-      (fun input => simulateQ
-        (fun native => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inl native)))
-        (phaseImpl spec Request .adversary input))
-      (fun request => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inr request))))
+      ⟨fun input => simulateQ
+        ⟨fun native => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inl native))⟩
+        (phaseImpl spec Request .adversary input)⟩
+      ⟨fun request => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inr request))⟩)
     (adv pk)
 
 /-- Run the marked signing view with its actual keys and complete raw outcome. -/
@@ -491,21 +491,22 @@ theorem fullExperiment_congr_generated
   simp only [viewWithEvents, hverify]
 
 /-- Interpret native queries with the supplied handler and event markers with unit. -/
-@[expose] def handlerWithEvents {ι Request : Type} {spec : OracleSpec.{0, 0} ι}
+@[expose, simps -isSimp] def handlerWithEvents {ι Request : Type} {spec : OracleSpec.{0, 0} ι}
     {m : Type → Type v} [Monad m] (handler : QueryImpl spec m) :
-    QueryImpl (Spec spec Request) m :=
-  fun input => match input with
-  | .inl native => handler native
-  | .inr _ => pure ⟨⟩
+    QueryImpl (Spec spec Request) m where
+  toFun input := match input with
+    | .inl native => handler native
+    | .inr _ => pure ⟨⟩
 
 /-- Interpret native queries unchanged and accumulate deterministic event costs. -/
+@[expose, simps -isSimp]
 def costImpl {ι Request C : Type} [AddMonoid C] {spec : OracleSpec.{0, 0} ι}
-    (policy : Event spec Request → C) : QueryImpl (Spec spec Request) (CostM spec C) :=
-  fun input => match input with
-  | .inl native => liftM (liftM (spec.query native) : OracleComp spec (spec.Range native))
-  | .inr event => do
-    AddWriterT.addTell (policy event)
-    pure ⟨⟩
+    (policy : Event spec Request → C) : QueryImpl (Spec spec Request) (CostM spec C) where
+  toFun input := match input with
+    | .inl native => liftM (liftM (spec.query native) : OracleComp spec (spec.Range native))
+    | .inr event => do
+      AddWriterT.addTell (policy event)
+      pure ⟨⟩
 
 private theorem simulateQ_phaseImpl {ι Request α C : Type} [AddMonoid C]
     {spec : OracleSpec.{0, 0} ι}
@@ -529,12 +530,12 @@ private theorem simulateQ_client {ι Request PK SK Sig Reply C : Type} [AddMonoi
     (costImpl policy) (viewWithEvents view) pk sk (adv pk)
   apply source.trans
   congr 2
-  funext input
+  ext input : 1
   cases input with
   | inl native =>
     have interpreted := simulateQ_phaseImpl policy .adversary (liftM (spec.query native))
     simp only [simulateQ_spec_query] at interpreted
-    simp [QueryImpl.add, countedHandlerUsing, QueryImpl.apply_compose,
+    simp [QueryImpl.add, countedHandlerUsing, 
       interpreted, costed, QueryImpl.withAddCost_apply]
   | inr request =>
     have charge : simulateQ (costImpl policy) (emit spec Request (.signingAttempt request)) =
@@ -598,14 +599,14 @@ theorem runObs_fullKeys_eq_counted
   have hhandlers : (fun input => morph (costImpl policy input)) =
       (eraseObsImpl handler).withCost
         (obsCostFn (fun event => Multiplicative.ofAdd (policy event))) := by
-    funext input
+    ext input : 1
     apply WriterT.ext
     cases input <;>
       simp [morph, costImpl, QueryImpl.withCost, eraseObsImpl, obsCostFn,
         AddWriterT.addTell, monad_norm]
   have natural := PFunctor.FreeM.liftM_natural (costImpl policy) morph marked
   change morph (simulateQ (costImpl policy) marked) =
-    simulateQ (fun input => morph (costImpl policy input)) marked at natural
+    simulateQ ⟨fun input => morph (costImpl policy input)⟩ marked at natural
   rw [hfree, hhandlers] at natural
   have hrun := congrArg (fun body => body.run.run initial) natural.symm
   change (runObs handler (fun event => Multiplicative.ofAdd (policy event)) marked).run initial =

@@ -242,8 +242,9 @@ private theorem execute_bind {α β : Type}
       execute seed caps fallback (rest mid.1.1.1.1) (world mid)) := by
   simp only [execute, simulateQ_bind, StateT.run_bind]
 
-private noncomputable abbrev markedLab (input : Lab.Domain) :=
-  simulateQ commonProjection (SigningView.Events.phaseImpl A Message .verification (.inl input))
+@[simps -isSimp] private noncomputable def markedLab : QueryImpl Lab (OracleComp LabCommon) where
+  toFun input :=
+    simulateQ commonProjection (SigningView.Events.phaseImpl A Message .verification (.inl input))
 
 /-- The marked external verifier on one request and a proposed wire signature. -/
 noncomputable abbrev verifySource (s : FIPS205.core.PkSeed) (key : PK)
@@ -271,8 +272,8 @@ private theorem verifySource_eq (s : FIPS205.core.PkSeed) (key : PK)
     | some sig =>
       rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
       congr 1
-      funext input
-      simp only [QueryImpl.apply_compose, simulateQ_spec_query, markedLab]
+      ext input : 1
+      simp only [QueryImpl.apply_compose, simulateQ_spec_query, markedLab_apply]
 
 /-- A property closed under sequencing holds for the marked wire verifier when honest
 construction-address hashes and message hashes at the retained public key preserve it. -/
@@ -301,10 +302,10 @@ private theorem verifySource_preserves (s : FIPS205.core.PkSeed) (root : FIPS205
     · intro address honest values
       change P (simulateQ markedLab (liftM (Lab.query (.inl (.inl (.inr (.inl
         (.thash s (FIPS205.core.adrsToKey address) values))))))))
-      simpa only [simulateQ_spec_query] using hthash address honest values
+      simpa only [simulateQ_spec_query, markedLab_apply] using hthash address honest values
     · change P (simulateQ markedLab (liftM (Lab.query (.inl (.inl (.inr (.inl
         (.hmsg sig.randomness s root message))))))))
-      simpa only [simulateQ_spec_query] using hhmsg sig.randomness message
+      simpa only [simulateQ_spec_query, markedLab_apply] using hhmsg sig.randomness message
   next => exact hpure false
 
 /-- Wire or framing rejection returns false with every state preserved. -/

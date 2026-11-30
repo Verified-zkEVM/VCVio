@@ -53,8 +53,8 @@ theorem evalDistEq_simulateQ_run_writerT_stateT_map :
     simpa only [WriterT.appendToState, StateT.run_mk, Functor.map_map, Function.comp_def,
       Prod.map, id_eq, happ] using h
   have h := OracleComp.evalDistEq_simulateQ_run_map
-    (fun input => WriterT.appendToState (left input))
-    (fun input => WriterT.appendToState (right input))
+    ⟨fun input => WriterT.appendToState (left input)⟩
+    ⟨fun input => WriterT.appendToState (right input)⟩
     (fun current => (project current.1, mapLog current.2)) augmentedStep
     program (state, (∅ : ω))
   rw [← writerToState_simulateQ, ← writerToState_simulateQ] at h

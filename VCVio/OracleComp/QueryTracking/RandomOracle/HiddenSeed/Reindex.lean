@@ -24,8 +24,9 @@ namespace SecretEncoding
 variable {I X Y R : Type} (pub : OracleSpec I) (e : X ≃ Y)
 
 /-- Apply the bijection only on the private derivation branch. -/
-@[expose] def reindexQueries : QueryImpl (pub.withDerivations X R)
-    (OracleComp (pub.withDerivations Y R))
+@[expose, simps -isSimp] def reindexQueries : QueryImpl (pub.withDerivations X R)
+    (OracleComp (pub.withDerivations Y R)) where
+  toFun
   | .inl t => liftM ((pub.withDerivations Y R).query (.inl t))
   | .inr x => liftM ((pub.withDerivations Y R).query (.inr (e x)))
 

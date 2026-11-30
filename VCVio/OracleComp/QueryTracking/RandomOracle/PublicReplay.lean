@@ -25,8 +25,8 @@ namespace CanonicalGraph
 variable {ι X K R : Type} {pub : OracleSpec ι}
 
 /-- The graph query corresponding to a raw public input. -/
-def publicRequests : QueryImpl pub (OracleComp (pub.withLabels X K R)) :=
-  fun t => query (spec := pub.withLabels X K R) (.inl (.inl (.inr t)))
+def publicRequests : QueryImpl pub (OracleComp (pub.withLabels X K R)) where
+  toFun t := query (spec := pub.withLabels X K R) (.inl (.inl (.inr t)))
 
 /-- A public request forwards its input to the public port of the graph oracle. -/
 theorem publicRequests_apply (row : ι) :
