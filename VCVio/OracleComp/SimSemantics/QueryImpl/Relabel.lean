@@ -33,7 +33,7 @@ variable {ι : Type u} {R S : OracleSpec.{u, v} ι}
 
 /-- A single target query whose answer is read in the source representation. -/
 @[expose] def relabel (e : ∀ input, R input ≃ S input) : QueryImpl R (OracleComp S) :=
-  PFunctor.Handler.ofLens (answerLens e)
+  ofHandler (PFunctor.Handler.ofLens (answerLens e))
 
 /-- Relabelling asks the same input and reads back its dependent answer. -/
 @[simp, grind =] theorem relabel_apply (e : ∀ input, R input ≃ S input) (input : ι) :

@@ -21,13 +21,12 @@ open OracleComp OracleSpec
 namespace GroupModel.LinearFunctional
 
 /-- A fixed public oracle with one chronological entry per group reply. -/
-@[expose] def weightedFixedOracle {I M G : Type} (hash : I → G) (sign : M → G) :
-    QueryImpl (weightedInterfaceSpec I M G) (StateT (List (I ⊕ M)) ProbComp) := by
-  intro q tr
-  rcases q with ((n | i) | m)
-  · exact (fun r => (r, tr)) <$> (unifSpec.query n : ProbComp _)
-  · exact pure (hash i, tr ++ [.inl i])
-  · exact pure (sign m, tr ++ [.inr m])
+@[expose, simps -isSimp] def weightedFixedOracle {I M G : Type} (hash : I → G) (sign : M → G) :
+    QueryImpl (weightedInterfaceSpec I M G) (StateT (List (I ⊕ M)) ProbComp) where
+  toFun q tr := match q with
+    | .inl (.inl n) => (fun r => (r, tr)) <$> (unifSpec.query n : ProbComp _)
+    | .inl (.inr i) => pure (hash i, tr ++ [.inl i])
+    | .inr m => pure (sign m, tr ++ [.inr m])
 
 /-- The chronological execution against fixed hash and signing functions. -/
 @[expose] def weightedFixedRun {I M G α : Type} (hash : I → G) (sign : M → G)
@@ -58,7 +57,7 @@ theorem indexedWeightedTableOracle_run_eq {F I M R G V α : Type}
       (indexedWeightedTableOracle terms table hash sign hashRep signRep q).run (decode tr) := by
     intro q tr
     rcases q with ((n | i) | m) <;>
-      simp [weightedFixedOracle, indexedWeightedTableOracle, StateT.run, decode,
+      simp [weightedFixedOracle_apply, indexedWeightedTableOracle_apply, StateT.run, decode,
         value, List.append_assoc]
   have h := map_run_simulateQ_eq_of_query_map_eq _ _ decode hstep oa []
   simpa only [weightedFixedRun, decode, List.map_nil, List.append_nil, Prod.map_def,
@@ -102,17 +101,17 @@ theorem weightedFixedRun_mem_cover {F I M G α : Type}
     obtain ⟨hq, hn⟩ := (allPathsSatisfy_query_bind q next).mp h
     rcases q with ((n | i) | m) <;>
       simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hz
-    · simp only [weightedFixedOracle, StateT.run, bind_map_left] at hz
+    · simp only [weightedFixedOracle_apply, StateT.run, bind_map_left] at hz
       obtain ⟨r, _, hr⟩ := mem_support_bind_peel _ _ hz
       exact ih r (hn r (Set.mem_univ _)) tr htr hr
-    · simp only [weightedFixedOracle, StateT.run, pure_bind] at hz
+    · simp only [weightedFixedOracle_apply, StateT.run, pure_bind] at hz
       apply ih (hash i) (hn _ (Set.mem_univ _)) _ _ hz
       intro q hmem
       rcases List.mem_append.mp hmem with hmem | hmem
       · exact htr q hmem
       · rcases List.mem_singleton.mp hmem with rfl
         exact hq
-    · simp only [weightedFixedOracle, StateT.run, pure_bind] at hz
+    · simp only [weightedFixedOracle_apply, StateT.run, pure_bind] at hz
       apply ih (sign m) (hn _ (Set.mem_univ _)) _ _ hz
       intro q hmem
       rcases List.mem_append.mp hmem with hmem | hmem

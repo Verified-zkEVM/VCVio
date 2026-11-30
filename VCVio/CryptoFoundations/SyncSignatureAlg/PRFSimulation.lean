@@ -54,8 +54,8 @@ function queries. -/
     (sk : SK) : QueryImpl (unifSpec + signingSpec E M Sig)
       (StateT (History E M Sig) (OracleComp (PRFScheme.PRFOracleSpec D Response))) :=
   let forward : QueryImpl unifSpec (OracleComp (PRFScheme.PRFOracleSpec D Response)) :=
-    fun q => liftM (OracleSpec.query (Sum.inl q) :
-      OracleQuery (PRFScheme.PRFOracleSpec D Response) _)
+    ⟨fun q => liftM (OracleSpec.query (Sum.inl q) :
+      OracleQuery (PRFScheme.PRFOracleSpec D Response) _)⟩
   forward.liftTarget (StateT (History E M Sig)
     (OracleComp (PRFScheme.PRFOracleSpec D Response))) + alg.signingOracle sk
 
@@ -71,9 +71,7 @@ theorem signingHandler_query_bound
       (fun q => q.isRight = true) (if query.isRight then budget else 0) := by
   cases query with
   | inl q =>
-      simp only [signingHandler, QueryImpl.add_apply_inl]
-      unfold QueryImpl.liftTarget
-      simp
+      simp [signingHandler, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
   | inr request =>
       rcases request with ⟨ep, msg⟩
       change IsQueryBoundP (alg.signingOracle sk (ep, msg) history)
@@ -193,7 +191,7 @@ theorem idealHandler_inl
       (fun response => (response, (history, cache))) <$>
         (liftM (unifSpec.query q) : ProbComp (unifSpec.Range q)) := by
   simp [idealHandler, signingHandler, PRFScheme.prfIdealQueryImpl,
-    QueryImpl.add_apply_inl, QueryImpl.liftTarget, unifFwdImpl]
+    QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, unifFwdImpl]
 
 /-- A signing query at a used epoch returns `none`, makes no PRF query and changes neither the
 history nor the cache. -/

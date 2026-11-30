@@ -32,18 +32,17 @@ abbrev weightedInterfaceSpec (I M G : Type) := (unifSpec + (I →ₒ G)) + (M �
 representation. The signing callback and its representation receive the signed message as well as
 the combined base. Weighted signing queries add one input, regardless of their number of
 bases. -/
-@[expose, reducible] def indexedWeightedOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
+@[expose, simps -isSimp] def indexedWeightedOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (hash : R → G) (sign : M → R → G)
     (hashRep : R → V) (signRep : M → R → V) :
     QueryImpl (weightedInterfaceSpec I M G)
-      (StateT (List V) (OracleComp (unifSpec + (I →ₒ R)))) := by
-  intro q basis
-  rcases q with ((n | i) | m)
-  · exact (fun r => (r, basis)) <$> (unifSpec + (I →ₒ R)).query (.inl n)
-  · exact (fun r => (hash r, basis ++ [hashRep r])) <$>
-      (unifSpec + (I →ₒ R)).query (.inr i)
-  · exact (fun r => (sign m r, basis ++ [signRep m r])) <$>
-      (liftM (weightedQuery (G := R) (terms m)) : OracleComp (unifSpec + (I →ₒ R)) R)
+      (StateT (List V) (OracleComp (unifSpec + (I →ₒ R)))) where
+  toFun q basis := match q with
+    | .inl (.inl n) => (fun r => (r, basis)) <$> (unifSpec + (I →ₒ R)).query (.inl n)
+    | .inl (.inr i) => (fun r => (hash r, basis ++ [hashRep r])) <$>
+        (unifSpec + (I →ₒ R)).query (.inr i)
+    | .inr m => (fun r => (sign m r, basis ++ [signRep m r])) <$>
+        (liftM (weightedQuery (G := R) (terms m)) : OracleComp (unifSpec + (I →ₒ R)) R)
 
 /-- Run the public interaction, with message-dependent signing callbacks, and query the final
 weighted target using the same private oracle. The final target is excluded from the adversary's
@@ -61,17 +60,17 @@ received-input basis. -/
 
 /-- The fixed-table counterpart of message-dependent weighted execution, retaining the same
 representation basis. -/
-@[expose] def indexedWeightedTableOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
-    (terms : M → List (I × F)) (table : I → R)
+@[expose, simps -isSimp] def indexedWeightedTableOracle {F I M R G V : Type} [AddMonoid R]
+    [SMul F R] (terms : M → List (I × F)) (table : I → R)
     (hash : R → G) (sign : M → R → G)
     (hashRep : R → V) (signRep : M → R → V) :
-    QueryImpl (weightedInterfaceSpec I M G) (StateT (List V) ProbComp) := by
-  intro q basis
-  rcases q with ((n | i) | m)
-  · exact (fun r => (r, basis)) <$> (unifSpec.query n : ProbComp _)
-  · exact pure (hash (table i), basis ++ [hashRep (table i)])
-  · let r := ((terms m).map fun p => p.2 • table p.1).sum
-    exact pure (sign m r, basis ++ [signRep m r])
+    QueryImpl (weightedInterfaceSpec I M G) (StateT (List V) ProbComp) where
+  toFun q basis := match q with
+    | .inl (.inl n) => (fun r => (r, basis)) <$> (unifSpec.query n : ProbComp _)
+    | .inl (.inr i) => pure (hash (table i), basis ++ [hashRep (table i)])
+    | .inr m =>
+        let r := ((terms m).map fun p => p.2 • table p.1).sum
+        pure (sign m r, basis ++ [signRep m r])
 
 /-- Interpreting all private base lookups by one table preserves chronological execution. -/
 theorem indexedWeightedOracle_table {F I M R G V α : Type} [AddMonoid R] [SMul F R]
@@ -86,14 +85,15 @@ theorem indexedWeightedOracle_table {F I M R G V α : Type} [AddMonoid R] [SMul 
   apply simulateQ_StateT_compose
   intro q basis
   rcases q with ((n | i) | m)
-  · simp [indexedWeightedOracle, indexedWeightedTableOracle, StateT.run, unifFwdAnswerImpl]
+  · simp [indexedWeightedOracle_apply, indexedWeightedTableOracle_apply, StateT.run,
+      unifFwdAnswerImpl]
   · change simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn table))
       ((fun r => (hash r, basis ++ [hashRep r])) <$>
         (liftM ((unifSpec + (I →ₒ R)).query (.inr i)))) = _
     rw [simulateQ_map, simulateQ_spec_query]
     rfl
-  · simp only [indexedWeightedOracle, indexedWeightedTableOracle, StateT.run, simulateQ_map,
-      simulateQ_unifFwd_weightedQuery, map_pure]
+  · simp only [indexedWeightedOracle_apply, indexedWeightedTableOracle_apply, StateT.run,
+      simulateQ_map, simulateQ_unifFwd_weightedQuery, map_pure]
 
 /-- A fixed table interprets both the interaction and its final polynomial target. -/
 theorem indexedWeightedExtractionProgram_table {F I M R G V α : Type}

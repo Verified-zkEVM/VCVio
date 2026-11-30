@@ -115,15 +115,15 @@ private theorem costedSquare (e : ∀ input, R input ≃ S input)
     costMorphism e (costed policyR phase body) =
       costed policyS phase (simulateQ (QueryImpl.relabel e) body) := by
   calc
-    _ = simulateQ (fun input => costMorphism e
+    _ = simulateQ ⟨fun input => costMorphism e
           (((QueryImpl.id' R).withAddCost
-            (fun input => policyR (.ambient phase input))) input)) body :=
+            (fun input => policyR (.ambient phase input))) input)⟩ body :=
       PFunctor.FreeM.liftM_natural _ (costMorphism e) body
     _ = simulateQ (QueryImpl.compose
           ((QueryImpl.id' S).withAddCost (fun input => policyS (.ambient phase input)))
           (QueryImpl.relabel e)) body := by
       congr 1
-      funext input
+      ext input : 1
       exact costQuerySquare e policyR policyS diagram phase input
     _ = _ := QueryImpl.simulateQ_compose _ _ body
 
@@ -182,14 +182,14 @@ private theorem countedPhaseSquare (e : ∀ input, R input ≃ S input)
       simulateQ (countedHandler policyS (relabelView e view) pk sk)
         (simulateQ (QueryImpl.relabel (relabelSigningAnswers e)) body) := by
     calc
-      _ = simulateQ (fun input => phaseMorphism e
-            (countedHandler policyR view pk sk input)) body :=
+      _ = simulateQ ⟨fun input => phaseMorphism e
+            (countedHandler policyR view pk sk input)⟩ body :=
         PFunctor.FreeM.liftM_natural _ (phaseMorphism e) body
       _ = simulateQ (QueryImpl.compose
             (countedHandler policyS (relabelView e view) pk sk)
             (QueryImpl.relabel (relabelSigningAnswers e))) body := by
         congr 1
-        funext input
+        ext input : 1
         exact countedHandlerSquare e policyR policyS view diagram pk sk input
       _ = _ := QueryImpl.simulateQ_compose _ _ body
   have h := congrArg (fun result : LoggedCostM S Request Reply C α => result.run) natural

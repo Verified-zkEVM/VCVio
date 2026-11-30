@@ -52,9 +52,10 @@ variable {ι : Type u} {spec : OracleSpec ι} {α : Type u}
 /-- Enforcement oracle: wraps the original oracle with a per-index budget tracked via `StateT`.
 When the remaining budget for the queried oracle is positive, the query is forwarded and
 the budget decremented. When the budget is exhausted, `default` is returned silently. -/
+@[simps -isSimp]
 def OracleSpec.enforceOracle [DecidableEq ι] [∀ t, Inhabited (spec.Range t)] :
-    QueryImpl spec (StateT (ι → ℕ) (OracleComp spec)) :=
-  fun t => StateT.mk fun budget =>
+    QueryImpl spec (StateT (ι → ℕ) (OracleComp spec)) where
+  toFun t := StateT.mk fun budget =>
     if 0 < budget t then
       (·, Function.update budget t (budget t - 1)) <$> liftM (query t)
     else
@@ -80,13 +81,18 @@ enforcement checks only the queried one. -/
 theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α)
     {qb spent : ι → ℕ} (hspent : spent ≤ qb) :
     (simulateQ spec.enforceOracle oa).run (qb - spent) =
-      Prod.map id (qb - ·) <$> (simulateQ (PFunctor.Handler.withBudgetOr (P := spec.toPFunctor)
-        (QueryImpl.ofLift spec (OracleComp spec)) (fun t => Pi.single t 1) qb
-        (fun _ => default)) oa).run spent := by
+      Prod.map id (qb - ·) <$> (simulateQ (.ofHandler (PFunctor.Handler.withBudgetOr
+        (QueryImpl.ofLift spec (OracleComp spec)).toHandler (fun t => Pi.single t 1) qb
+        (fun _ => default))) oa).run spent := by
   induction oa using OracleComp.inductionOn generalizing spent with
   | pure x => simp
   | query_bind t mx ih =>
-    rw [run_simulateQ_query_bind, run_simulateQ_query_bind, run_apply]
+    have hrun : (QueryImpl.ofHandler (PFunctor.Handler.withBudgetOr
+        (QueryImpl.ofLift spec (OracleComp spec)).toHandler (fun t => Pi.single t 1) qb
+        (fun _ => default)) t).run spent =
+      if spent + Pi.single t 1 ≤ qb then (·, spent + Pi.single t 1) <$> liftM (query t)
+      else pure (default, spent) := rfl
+    rw [run_simulateQ_query_bind, run_simulateQ_query_bind, run_apply, hrun]
     by_cases h : spent + Pi.single t 1 ≤ qb
     · have hpos : 0 < (qb - spent) t := by
         have := h t
@@ -98,16 +104,14 @@ theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α
         by_cases hj : j = t
         · subst hj; simp; omega
         · simp [hj]
-      simp only [ite_eq_left hpos, ite_eq_left h, PFunctor.Handler.withBudgetOr, StateT.run, hupd,
-        bind_map_left, map_bind]
+      simp only [ite_eq_left hpos, ite_eq_left h, hupd, bind_map_left, map_bind]
       exact bind_congr fun u => ih u h
     · have hpos : ¬ 0 < (qb - spent) t := by
         refine fun hlt => h fun j => ?_
         by_cases hj : j = t
         · subst hj; simp at hlt ⊢; omega
         · simpa [Pi.single_apply, hj] using hspent j
-      simp only [ite_eq_right hpos, ite_eq_right h, PFunctor.Handler.withBudgetOr, StateT.run,
-        pure_bind]
+      simp only [ite_eq_right hpos, ite_eq_right h, pure_bind]
       exact ih default hspent
 
 /-- When the computation is within its query bound, enforcement is transparent:
@@ -119,7 +123,8 @@ theorem fst_map_run_simulateQ {oa : OracleComp spec α} {qb : ι → ℕ}
   have hrun := run_simulateQ_sub_eq oa (qb := qb) (spent := 0) zero_le
   rw [tsub_zero] at hrun
   rw [hrun, Functor.map_map,
-    show (fun z : α × (ι → ℕ) => (Prod.map id (qb - ·) z).1) = Prod.fst from rfl, simulateQ,
+    show (fun z : α × (ι → ℕ) => (Prod.map id (qb - ·) z).1) = Prod.fst from rfl,
+    simulateQ_ofHandler,
     PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound _ _ _
       ((isPerIndexQueryBound_iff_isChargeBound oa qb).1 h),
     PFunctor.Handler.fst_map_run_liftM_withCharge]
@@ -174,6 +179,7 @@ universe v
 
 /-- Admit a query when its proposed accumulated cost fits the cap. Overflow freezes the
 physical state and accepted cost, and makes all subsequent requests return the supplied fallback. -/
+@[simps -isSimp]
 def guardQueryBudget
     {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
@@ -181,8 +187,8 @@ def guardQueryBudget
     (caps : C) (cost : spec.Domain → C)
     (handler : QueryImpl spec (StateT Cache m))
     (fallback : (input : spec.Domain) → spec.Range input) :
-    QueryImpl spec (StateT (Cache × (C × Bool)) m) :=
-  fun input => StateT.mk fun state =>
+    QueryImpl spec (StateT (Cache × (C × Bool)) m) where
+  toFun input := StateT.mk fun state =>
     if state.2.2 then pure (fallback input, state)
     else
       let proposed := state.2.1 + cost input

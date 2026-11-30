@@ -46,9 +46,10 @@ theorem ordinary_run (b : L) (off : OrdinaryAt G b) (st : DeferredState L H X K)
       let low ← ((PairedSpec L H).randomOracle (.inl b)).run st.1.1
       let high ← ((PairedSpec L H).randomOracle (.inr b)).run low.2
       return (e.symm (low.1, high.1), (high.2, st.1.2), st.2)) := by
-  simp only [callerImpl, QueryImpl.compose, RandomOraclePairedValue.readHalves, simulateQ_bind,
-    simulateQ_pure, simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind,
-    StateT.run_pure, ordinary_row G (.inl b) _ (off _).1, bind_map_left]
+  simp only [callerImpl, QueryImpl.compose, RandomOraclePairedValue.readHalves_apply,
+    simulateQ_bind, simulateQ_pure, simulateQ_spec_query, liftPublic_apply,
+    simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure, ordinary_row G (.inl b) _ (off _).1,
+    bind_map_left]
   apply bind_congr
   intro low
   rw [ordinary_row G (.inr b) _ (off _).2]
@@ -85,15 +86,15 @@ theorem mixed_rows_away (b : L) (t : (Mixed L F X K H).Domain) (st : DeferredSta
     (hz : z ∈ support ((simulateQ G.deferredImpl (expand e t)).run st)) :
     z.2.1.1 (.inl b) = st.1.1 (.inl b) ∧ z.2.1.1 (.inr b) = st.1.1 (.inr b) := by
   rcases t with (coin | a) | op
-  · simp only [expand, RandomOraclePairedValue.readHalves, simulateQ_spec_query, liftPublic,
-      simulateQ_HasQuery_query, G.deferredImpl_run_inl, CanonicalGraph.relabelImpl_run_unif,
-      Functor.map_map, support_map] at hz
+  · simp only [expand_apply, RandomOraclePairedValue.readHalves_apply, simulateQ_spec_query,
+      liftPublic_apply, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
+      CanonicalGraph.relabelImpl_run_unif, Functor.map_map, support_map] at hz
     obtain ⟨_, _, rfl⟩ := hz
     exact ⟨rfl, rfl⟩
   · have different : b ≠ a := fun h => away (h ▸ rfl)
-    simp only [expand, RandomOraclePairedValue.readHalves, simulateQ_bind, simulateQ_pure,
-      simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind,
-      StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
+    simp only [expand_apply, RandomOraclePairedValue.readHalves_apply, simulateQ_bind,
+      simulateQ_pure, simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query,
+      StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
     obtain ⟨lo, hl, hi, hh, rfl⟩ := hz
     have left := public_frame G _ _ hl
     have right := public_frame G _ _ hh
@@ -111,14 +112,15 @@ theorem mixed_rows_away (b : L) (t : (Mixed L F X K H).Domain) (st : DeferredSta
 theorem ordinary_occupancy (b : L) (off : OrdinaryAt G b) :
     (QueryImpl.compose G.deferredImpl (expand e)).PreservesInv (occupiedTogether b) := by
   rintro ((u | a) | op) s prior z hz
-  · simp only [QueryImpl.compose, expand, RandomOraclePairedValue.readHalves, simulateQ_spec_query,
-      liftPublic, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
+  · simp only [QueryImpl.compose, expand_apply, RandomOraclePairedValue.readHalves_apply,
+      simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
       CanonicalGraph.relabelImpl_run_unif, Functor.map_map, support_map] at hz
     obtain ⟨_, _, rfl⟩ := hz
     exact prior
-  · simp only [QueryImpl.compose, expand, RandomOraclePairedValue.readHalves, simulateQ_bind,
-      simulateQ_pure, simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind,
-      StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
+  · simp only [QueryImpl.compose, expand_apply, RandomOraclePairedValue.readHalves_apply,
+      simulateQ_bind, simulateQ_pure, simulateQ_spec_query, liftPublic_apply,
+      simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
+      mem_support_pure_iff] at hz
     obtain ⟨lo, hl, hi, hh, rfl⟩ := hz
     unfold occupiedTogether at prior ⊢
     by_cases same : a = b

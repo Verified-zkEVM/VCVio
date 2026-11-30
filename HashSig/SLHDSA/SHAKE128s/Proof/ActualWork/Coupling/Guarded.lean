@@ -62,9 +62,9 @@ noncomputable abbrev labProgram (s : FIPS205.core.PkSeed) (adv : Game.Adversary 
     ⟨fun action => StateT.lift action⟩
   let observer : QueryImpl (Lab + O) (StateT Meta (OracleComp Lab)) :=
     QueryImpl.add ((QueryImpl.id' Lab).liftTarget (StateT Meta (OracleComp Lab)))
-      (fun event => StateT.mk fun metadata => pure (PUnit.unit,
+      ⟨fun event => StateT.mk fun metadata => pure (PUnit.unit,
         aux (spec := Lab) (metadataCost trackRaw s)
-          (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata))
+          (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata)⟩
   (simulateQ observer (guardedRoutedSource s adv reserve caps fallback)).run (0, .keygen)
 
 /-- The two eager runs preserve the entire clipped observation together with their graph state. -/

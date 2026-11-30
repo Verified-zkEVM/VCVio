@@ -134,7 +134,7 @@ Failure (via `Alternative`) is available through `OptionT (OracleComp spec)`, wi
 
 ## Implementing and Simulating Oracles
 
-The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m` (which is just a function `(x : spec.Domain) → m (spec.Range x)`).
+The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m`, a structure whose one field `toFun : (x : spec.Domain) → m (spec.Range x)` answers each query; a handler applies like that function.
 This can also be seen as a way of providing event handlers for queries in the computation.
 The embedding can be into any `Monad`.
 

@@ -240,16 +240,17 @@ or never return are kept as they are.
 /-- Each source challenge query is forwarded to the corresponding hash challenge and its returned
 word is lifted. `finish` records the query unless it is rejected, so an exhausted query keeps its
 entry and a rejected one leaves the transcript unchanged. -/
-@[expose] def challengeLift [DecidableEq E]
+@[expose, simps -isSimp] def challengeLift [DecidableEq E]
     (bridge : Bridge PP M R E Tweak Y n radix) (p : ℕ) :
     QueryImpl (TargetCollisionResistance.challengeSpec M R E n radix)
       (StateT (TargetCollisionResistance.Transcript M R E n radix)
-        (OracleComp (unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y))) := fun q => do
-  let targetAnswer ← liftM ((unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y).query
-    (.inr (bridge.epochToTweak q.2, q.1)))
-  let answer := targetAnswer.map fun pair => (bridge.word pair.1, pair.2)
-  modify fun s => (TargetCollisionResistance.finish p s q.1 q.2 answer).2
-  return answer
+        (OracleComp (unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y))) where
+  toFun q := do
+    let targetAnswer ← liftM ((unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y).query
+      (.inr (bridge.epochToTweak q.2, q.1)))
+    let answer := targetAnswer.map fun pair => (bridge.word pair.1, pair.2)
+    modify fun s => (TargetCollisionResistance.finish p s q.1 q.2 answer).2
+    return answer
 
 /-- Private random queries pass through unchanged; challenge queries use `challengeLift`. -/
 @[expose] def liftedOracles [DecidableEq E]
@@ -275,22 +276,23 @@ entry and a rejected one leaves the transcript unchanged. -/
 
 /-- A direct coupled source handler mirrors the encoding challenge and records the corresponding
 hash target. The second history remains a projection of the first. -/
-@[expose] def sourceCoupledChallenge [DecidableEq E] [SampleableType R]
+@[expose, simps -isSimp] def sourceCoupledChallenge [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP) :
     QueryImpl (TargetCollisionResistance.challengeSpec M R E n radix)
       (StateT (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R) ProbComp) := fun q => do
-  let state ← get
-  let transcript := state.1
-  if TargetCollisionResistance.rejected p transcript q.2 then return none
-  else
-    let answer ← ((bridge.enc.retry ($ᵗ R) pp q.1 q.2 K :
-      ProbComp (Option (Codeword n radix × R))) :
-      StateT (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R) ProbComp (Option (Codeword n radix × R)))
-    let entry : TargetCollisionResistance.Record M R E n radix := ⟨q.2, q.1, answer⟩
-    set (transcript ++ [entry], state.2 ++ [targetRecord bridge entry])
-    return answer
+        SM_DT_RTCR_State Tweak M R) ProbComp) where
+  toFun q := do
+    let state ← get
+    let transcript := state.1
+    if TargetCollisionResistance.rejected p transcript q.2 then return none
+    else
+      let answer ← ((bridge.enc.retry ($ᵗ R) pp q.1 q.2 K :
+        ProbComp (Option (Codeword n radix × R))) :
+        StateT (TargetCollisionResistance.Transcript M R E n radix ×
+          SM_DT_RTCR_State Tweak M R) ProbComp (Option (Codeword n radix × R)))
+      let entry : TargetCollisionResistance.Record M R E n radix := ⟨q.2, q.1, answer⟩
+      set (transcript ++ [entry], state.2 ++ [targetRecord bridge entry])
+      return answer
 
 /-- Private random draws have the same meaning in the direct coupled source game. -/
 @[expose] def sourceCoupledOracles [DecidableEq E] [SampleableType R]

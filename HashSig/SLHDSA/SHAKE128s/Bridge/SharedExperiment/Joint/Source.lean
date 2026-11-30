@@ -168,7 +168,7 @@ theorem real_fips_marked_guard_eq_of_actual_joint_caps
     have handlers : (SigningView.Events.handlerWithEvents handler).withAddCost cost =
         (eraseObsImpl handler).withCost
           (obsCostFn (fun event => Multiplicative.ofAdd (policy event))) := by
-      funext input
+      ext input : 1
       cases input <;>
         simp [QueryImpl.withAddCost, SigningView.Events.handlerWithEvents,
           eraseObsImpl, obsCostFn, cost,
@@ -249,9 +249,9 @@ private theorem encodeFreeGuardedProgram :
     (program : OracleComp Common α) (initialCache : QueryCache Raw),
     let encodeObserved : QueryImpl Common (OracleComp (R + O)) :=
       QueryImpl.add (spec₁ := Native) (spec₂ := O)
-        (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-          ((encoding pkSeed).encodeImpl input))
-        (fun event => liftM ((R + O).query (.inr event)))
+        ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+          ((encoding pkSeed).encodeImpl input)⟩
+        ⟨fun event => liftM ((R + O).query (.inr event))⟩
     let rawHandler := SigningView.Events.handlerWithEvents (Request := Message)
       (RandomOracleModel.impl (List Byte) FIPS205.Answer)
     let forwarder : QueryImpl Common (StateT PUnit (OracleComp Common)) :=
@@ -275,43 +275,43 @@ private theorem encodeFreeGuardedProgram :
   let commonGuard := QueryImpl.guardQueryBudget caps commonCost forwarder
     (mixedFallback pkSeed fallback)
   let rawGuard := QueryImpl.guardQueryBudget caps rawCost rawForward fallback
-  let explicit : QueryImpl Common (OracleComp (R + O))
+  let explicit : QueryImpl Common (OracleComp (R + O)) := ⟨fun
     | .inl (.inl n) => liftM ((R + O).query (.inl (.inl n)))
     | .inl (.inr (.inl typed)) => (encoding pkSeed).trunc typed <$>
         (liftM ((R + O).query (.inl (.inr ((encoding pkSeed).encode typed)))))
     | .inl (.inr (.inr raw)) => liftM ((R + O).query (.inl (.inr raw)))
-    | .inr event => liftM ((R + O).query (.inr event))
+    | .inr event => liftM ((R + O).query (.inr event))⟩
   have normalize : encodeObserved = explicit := by
-    funext input
+    ext input : 1
     rcases input with (n | typed | raw) | event <;>
       simp [encodeObserved, explicit, QueryImpl.add, RandomOracleEncoding.encodeImpl,
         encoding] <;> rfl
   have step : encodeObserved.mapStateTBase commonGuard = rawGuard ∘ₛ encodeObserved := by
     rw [normalize]
-    funext input
+    ext input : 1
     apply StateT.ext
     intro state
     rcases state with ⟨token, counts, flag⟩
     rcases input with native | event
     · rcases native with n | typedOrRaw
       · cases flag <;> by_cases admitted : counts + (0, 0) ≤ caps <;>
-          simp [admitted, QueryImpl.mapStateTBase, commonGuard, rawGuard,
-            QueryImpl.guardQueryBudget, forwarder, rawForward, commonCost, rawCost,
-            mixedFallback, explicit, QueryImpl.apply_compose]
+          simp [admitted, QueryImpl.mapStateTBase_apply, commonGuard, rawGuard,
+            QueryImpl.guardQueryBudget_apply, forwarder, rawForward, commonCost, rawCost,
+            mixedFallback, explicit]
       · rcases typedOrRaw with typed | raw
         · cases flag <;> by_cases admitted : counts + (0, 0) ≤ caps <;>
-            simp [admitted, QueryImpl.mapStateTBase, commonGuard, rawGuard,
-              QueryImpl.guardQueryBudget, forwarder, rawForward, commonCost, rawCost,
-              mixedFallback, explicit, encoding, QueryImpl.apply_compose]
+            simp [admitted, QueryImpl.mapStateTBase_apply, commonGuard, rawGuard,
+              QueryImpl.guardQueryBudget_apply, forwarder, rawForward, commonCost, rawCost,
+              mixedFallback, explicit, encoding]
         · cases flag <;> by_cases admitted : counts + (0, 0) ≤ caps <;>
-            simp [admitted, QueryImpl.mapStateTBase, commonGuard, rawGuard,
-              QueryImpl.guardQueryBudget, forwarder, rawForward, commonCost, rawCost,
-              mixedFallback, explicit, QueryImpl.apply_compose]
+            simp [admitted, QueryImpl.mapStateTBase_apply, commonGuard, rawGuard,
+              QueryImpl.guardQueryBudget_apply, forwarder, rawForward, commonCost, rawCost,
+              mixedFallback, explicit]
     · have hf := Subsingleton.elim (α := PUnit) (fallback (.inr event)) PUnit.unit
       cases flag <;> by_cases admitted : counts + policy event ≤ caps <;>
-        simp [admitted, QueryImpl.mapStateTBase, commonGuard, rawGuard,
-          QueryImpl.guardQueryBudget, forwarder, rawForward, commonCost, rawCost,
-          mixedFallback, explicit, QueryImpl.apply_compose, hf]
+        simp [admitted, QueryImpl.mapStateTBase_apply, commonGuard, rawGuard,
+          QueryImpl.guardQueryBudget_apply, forwarder, rawForward, commonCost, rawCost,
+          mixedFallback, explicit, hf]
   have free : simulateQ encodeObserved
         ((simulateQ commonGuard program).run (PUnit.unit, ((0, 0), false))) =
       (simulateQ rawGuard (simulateQ encodeObserved program)).run
@@ -344,13 +344,13 @@ private theorem encodeFreeGuardedProgram :
       (OracleComp Common) :=
     QueryImpl.add (spec₁ := Native) (spec₂ := ObsSpec (SigningView.Event Native Message))
       (QueryImpl.ofLift Native (OracleComp Common))
-      (fun event => liftM (Common.query (.inr (mixedEventToRaw event))))
+      ⟨fun event => liftM (Common.query (.inr (mixedEventToRaw event)))⟩
   let rawMain : PublicKeyCore FIPS205.core →
       OracleComp (Native + Sign) (Message × List Byte) := fun pk =>
     simulateQ (QueryImpl.add (spec₁ := R) (spec₂ := Sign)
-      (fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
-        (liftRawImpl (hs := H) input))
-      (fun request => liftM ((Native + Sign).query (.inr request))))
+      ⟨fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
+        (liftRawImpl (hs := H) input)⟩
+      ⟨fun request => liftM ((Native + Sign).query (.inr request))⟩)
       (Game.Counted.externalMain adv pk)
   let typedAlg := romScheme FIPS205.core (Equiv.refl _) FIPS205.deterministicRand (pure seed)
   let view := SLHDSA.SigningView.fromInternalPure FIPS205.params
@@ -372,9 +372,9 @@ private theorem simulateQ_encode_mixedSourceAt
     let Common := Native + O
     let encodeObserved : QueryImpl Common (OracleComp (R + O)) :=
       QueryImpl.add (spec₁ := Native) (spec₂ := O)
-        (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-          ((shakeEncoding FIPS205.params (by decide) (by decide) seed).encodeImpl input))
-        (fun event => liftM ((R + O).query (.inr event)))
+        ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+          ((shakeEncoding FIPS205.params (by decide) (by decide) seed).encodeImpl input)⟩
+        ⟨fun event => liftM ((R + O).query (.inr event))⟩
     simulateQ encodeObserved (mixedSourceAt seed adv) =
       SigningView.Events.fullExperiment
         (pureShakeView FIPS205.params FIPS205.deterministicRand (pure seed))
@@ -388,19 +388,19 @@ private theorem simulateQ_encode_mixedSourceAt
     QueryImpl.add (spec₁ := Native)
       (spec₂ := ObsSpec (SigningView.Event Native Message))
       (QueryImpl.ofLift Native (OracleComp Common))
-      (fun event => liftM (Common.query (.inr (rawEvent event))))
+      ⟨fun event => liftM (Common.query (.inr (rawEvent event)))⟩
   let rawMain : PublicKeyCore FIPS205.core →
       OracleComp (Native + Sign) (Message × List Byte) := fun pk =>
     simulateQ (QueryImpl.add (spec₁ := R) (spec₂ := Sign)
-      (fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
-        (liftRawImpl (hs := H) input))
-      (fun request => liftM ((Native + Sign).query (.inr request))))
+      ⟨fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
+        (liftRawImpl (hs := H) input)⟩
+      ⟨fun request => liftM ((Native + Sign).query (.inr request))⟩)
       (Game.Counted.externalMain adv pk)
   let encodeObserved (seed : FIPS205.core.PkSeed) : QueryImpl Common (OracleComp (R + O)) :=
     QueryImpl.add (spec₁ := Native) (spec₂ := O)
-      (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-        ((encoding seed).encodeImpl input))
-      (fun event => liftM ((R + O).query (.inr event)))
+      ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+        ((encoding seed).encodeImpl input)⟩
+      ⟨fun event => liftM ((R + O).query (.inr event))⟩
   let eventMap (seed : FIPS205.core.PkSeed) := encodeObserved seed ∘ₛ markerProjection
   let typedView (seed : FIPS205.core.PkSeed) :=
     SLHDSA.SigningView.fromInternalPure FIPS205.params
@@ -422,7 +422,7 @@ private theorem simulateQ_encode_mixedSourceAt
     intro input
     rcases input with n | typed | raw <;>
       simp [eventMap, encodeObserved, markerProjection, rawEvent,
-        SigningView.Events.phaseImpl, SigningView.Events.emit, QueryImpl.apply_compose,
+        SigningView.Events.phaseImpl, SigningView.Events.emit, 
         QueryImpl.add, RandomOracleEncoding.encodeImpl] <;> rfl
   have honest (seed : FIPS205.core.PkSeed) (p : SigningView.Phase)
       {β : Type} (body : OracleComp (unifSpec + H) β) :
@@ -455,7 +455,7 @@ private theorem simulateQ_encode_mixedSourceAt
     rw [show simulateQ (eventMap seed) (SigningView.Events.emit Native Message
         (.signingAttempt request)) = SigningView.Events.emit R Message
         (.signingAttempt request) by simp [eventMap, encodeObserved, markerProjection,
-          rawEvent, mixedEventToRaw, SigningView.Events.emit, QueryImpl.apply_compose,
+          rawEvent, mixedEventToRaw, SigningView.Events.emit, 
           QueryImpl.add]]
     congr 1
     funext _
@@ -492,12 +492,12 @@ private theorem simulateQ_encode_mixedSourceAt
       · simp
       · exact honest seed .verification _
   let embed : QueryImpl (R + O) (OracleComp ((R + O) + Sign)) :=
-    fun input => liftM (((R + O) + Sign).query (.inl input))
+    ⟨fun input => liftM (((R + O) + Sign).query (.inl input))⟩
   let mappedClient (seed : FIPS205.core.PkSeed) :
       QueryImpl (SigningView.Events.Spec Native Message + Sign)
         (OracleComp ((R + O) + Sign)) :=
-    QueryImpl.add (fun native => simulateQ embed (eventMap seed native))
-      (fun request => liftM (((R + O) + Sign).query (.inr request)))
+    QueryImpl.add ⟨fun native => simulateQ embed (eventMap seed native)⟩
+      ⟨fun request => liftM (((R + O) + Sign).query (.inr request))⟩
   have client (seed : FIPS205.core.PkSeed) (pk : PK) (sk : SK)
       {β : Type} (body : OracleComp (SigningView.Events.Spec Native Message + Sign) β) :
       simulateQ (eventMap seed)
@@ -510,8 +510,8 @@ private theorem simulateQ_encode_mixedSourceAt
         (SigningView.Events.viewWithEvents (byteView seed)).signingOracle pk sk
     have pass : targetLog ∘ₛ embed =
         (QueryImpl.id' (R + O)).liftTarget (WriterT (QueryLog Sign) (OracleComp (R + O))) := by
-      funext input
-      simp [targetLog, embed, QueryImpl.apply_compose]
+      ext input : 1
+      simp [targetLog, embed]
     simp only [SigningView.runWithSigningOracle]
     rw [simulateQ_WriterT_compose
       ((SigningView.Events.Spec Native Message).passthrough +
@@ -522,7 +522,7 @@ private theorem simulateQ_encode_mixedSourceAt
       rw [← QueryImpl.simulateQ_compose, pass, writerT_run_simulateQ_liftTarget,
         simulateQ_id']
       simp
-    · simp [QueryImpl.apply_compose, mappedClient, targetLog, QueryImpl.add,
+    · simp [mappedClient, targetLog, QueryImpl.add,
         SigningView.signingOracle, signing]
   have main (seed : FIPS205.core.PkSeed) (pk : PK) :
       simulateQ (mappedClient seed)
@@ -533,11 +533,11 @@ private theorem simulateQ_encode_mixedSourceAt
     simp only [← QueryImpl.simulateQ_compose]
     apply congrArg (fun handler : QueryImpl (R + Sign) (OracleComp ((R + O) + Sign)) =>
       simulateQ handler (Game.Counted.externalMain adv pk))
-    funext input
+    ext input : 1
     rcases input with (n | raw) | request <;>
       simp [eventMap, encodeObserved, markerProjection, rawEvent, liftRawImpl,
         SigningView.Events.phaseImpl, SigningView.Events.emit, embed, mappedClient,
-        QueryImpl.apply_compose, QueryImpl.add, RandomOracleEncoding.encodeImpl] <;> rfl
+        QueryImpl.add, RandomOracleEncoding.encodeImpl] <;> rfl
   have source (seed : FIPS205.core.PkSeed) :
       simulateQ (eventMap seed) (SigningView.Events.fullExperiment (typedView seed) rawMain) =
         SigningView.Events.fullExperiment (byteView seed) (Game.Counted.externalMain adv) := by
@@ -664,9 +664,9 @@ theorem mixedSourceRecovery_bind
       (QueryImpl.id' Common).liftTarget (StateT PUnit (OracleComp Common))
     let encodeObserved := fun seed : FIPS205.core.PkSeed =>
       (QueryImpl.add (spec₁ := Native) (spec₂ := O)
-        (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-          ((shakeEncoding FIPS205.params (by decide) (by decide) seed).encodeImpl input))
-        (fun event => liftM ((R + O).query (.inr event))) :
+        ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+          ((shakeEncoding FIPS205.params (by decide) (by decide) seed).encodeImpl input)⟩
+        ⟨fun event => liftM ((R + O).query (.inr event))⟩ :
         QueryImpl Common (OracleComp (R + O)))
     (do
       let seed ← seedSampler
@@ -729,13 +729,13 @@ theorem mixedSourceRecovery :
       QueryImpl.add (spec₁ := Native)
         (spec₂ := ObsSpec (SigningView.Event Native Message))
         (QueryImpl.ofLift Native (OracleComp Common))
-        (fun event => liftM (Common.query (.inr (rawEvent event))))
+        ⟨fun event => liftM (Common.query (.inr (rawEvent event)))⟩
     let rawMain : PublicKeyCore FIPS205.core →
         OracleComp (Native + Sign) (Message × List Byte) := fun pk =>
       simulateQ (QueryImpl.add (spec₁ := R) (spec₂ := Sign)
-        (fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
-          (liftRawImpl (hs := H) input))
-        (fun request => liftM ((Native + Sign).query (.inr request))))
+        ⟨fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
+          (liftRawImpl (hs := H) input)⟩
+        ⟨fun request => liftM ((Native + Sign).query (.inr request))⟩)
         (Game.Counted.externalMain adv pk)
     let rawHandler := SigningView.Events.handlerWithEvents (Request := Message)
       (RandomOracleModel.impl (List Byte) FIPS205.Answer)
@@ -756,9 +756,9 @@ theorem mixedSourceRecovery :
         (mixedFallback pkSeed fallback)) mixed).run (PUnit.unit, ((0, 0), false))
       let encodeObserved : QueryImpl Common (OracleComp (R + O)) :=
         QueryImpl.add (spec₁ := Native) (spec₂ := O)
-          (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-            ((shakeEncoding FIPS205.params (by decide) (by decide) pkSeed).encodeImpl input))
-          (fun event => liftM ((R + O).query (.inr event)))
+          ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+            ((shakeEncoding FIPS205.params (by decide) (by decide) pkSeed).encodeImpl input)⟩
+          ⟨fun event => liftM ((R + O).query (.inr event))⟩
       (fun result : (Alpha × (PUnit × ((Nat × Nat) × Bool))) × QueryCache Raw =>
         (result.1.1, (result.2, result.1.2.2))) <$>
         (simulateQ rawHandler (simulateQ encodeObserved guarded)).run initialCache) =
@@ -771,9 +771,9 @@ theorem mixedSourceRecovery :
     Sign rawEvent markerProjection rawMain rawHandler
   let encodeObserved (seed : FIPS205.core.PkSeed) : QueryImpl Common (OracleComp (R + O)) :=
     QueryImpl.add (spec₁ := Native) (spec₂ := O)
-      (fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
-        ((encoding seed).encodeImpl input))
-      (fun event => liftM ((R + O).query (.inr event)))
+      ⟨fun input => simulateQ (QueryImpl.ofLift R (OracleComp (R + O)))
+        ((encoding seed).encodeImpl input)⟩
+      ⟨fun event => liftM ((R + O).query (.inr event))⟩
   let byteView (seed : FIPS205.core.PkSeed) :=
     pureShakeView FIPS205.params FIPS205.deterministicRand (pure seed)
   let initial := (initialCache, ((0, 0), false))
@@ -801,7 +801,7 @@ theorem mixedSourceRecovery :
           (liftM (R.query (.inl n))))).run initial
       rw [simulateQ_spec_query]
       simp [plain, controlled, initial, SigningView.Events.phaseImpl, SigningView.Events.emit,
-        QueryImpl.guardQueryBudget, rawHandler, SigningView.Events.handlerWithEvents,
+        QueryImpl.guardQueryBudget_apply, rawHandler, SigningView.Events.handlerWithEvents,
         RandomOracleModel.impl, unifFwdImpl, hfree, admissible]
     have projected := OracleComp.map_run_simulateQ_eq_of_query_map_eq plain
       (controlled ∘ₛ markedUniform) (fun _ : PUnit => initial) step body PUnit.unit

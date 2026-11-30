@@ -92,15 +92,14 @@ theorem caller_preserves_presence (paired : ∀ st b, Ready G st (.inl b) → Re
     (QueryImpl.compose liftPublic (RandomOraclePairedValue.readHalves e))) t).run s) at hw
   cases t with
   | inr b =>
-    simp only [QueryImpl.compose, RandomOraclePairedValue.readHalves, simulateQ_bind,
-      simulateQ_pure,
-      simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure,
-      mem_support_bind_iff, mem_support_pure_iff] at hw
+    simp only [QueryImpl.compose, RandomOraclePairedValue.readHalves_apply, simulateQ_bind,
+      simulateQ_pure, simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query,
+      StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hw
     obtain ⟨low, hl, high, hh, rfl⟩ := hw
     exact read_preserves G paired _ inv _ hl hh
   | inl n =>
-    simp only [QueryImpl.compose, RandomOraclePairedValue.readHalves, simulateQ_spec_query,
-      liftPublic, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
+    simp only [QueryImpl.compose, RandomOraclePairedValue.readHalves_apply, simulateQ_spec_query,
+      liftPublic_apply, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
       CanonicalGraph.relabelImpl_run_unif,
       Functor.map_map, support_map] at hw
     obtain ⟨_, _, rfl⟩ := hw

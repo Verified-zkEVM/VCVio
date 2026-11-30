@@ -35,14 +35,14 @@ variable [DecidableEq X] [DecidableEq K] [DecidableEq X'] [DecidableEq K']
   [DecidableEq ι] [SampleableType R] [∀ t, SampleableType (pub.Range t)]
 
 /-- Interpret the selected graph's requests in the larger graph. -/
-@[expose] noncomputable def liftQuery :
-    QueryImpl (pub.withLabels X K R) (OracleComp (pub.withLabels X' K' R)) :=
-  fun q => match q with
-  | .inl (.inl (.inl n)) => query (spec := pub.withLabels X' K' R) (.inl (.inl (.inl n)))
-  | .inl (.inl (.inr t)) => query (spec := pub.withLabels X' K' R) (.inl (.inl (.inr t)))
-  | .inl (.inr x) => readCell (some (f.cell (.inl x)))
-  | .inr (.inl c) => touchCell (some (f.cell c))
-  | .inr (.inr k) => readCell (some (.inr (f.node k)))
+@[expose, simps -isSimp] noncomputable def liftQuery :
+    QueryImpl (pub.withLabels X K R) (OracleComp (pub.withLabels X' K' R)) where
+  toFun q := match q with
+    | .inl (.inl (.inl n)) => query (spec := pub.withLabels X' K' R) (.inl (.inl (.inl n)))
+    | .inl (.inl (.inr t)) => query (spec := pub.withLabels X' K' R) (.inl (.inl (.inr t)))
+    | .inl (.inr x) => readCell (some (f.cell (.inl x)))
+    | .inr (.inl c) => touchCell (some (f.cell c))
+    | .inr (.inr k) => readCell (some (.inr (f.node k)))
 
 /-- Each supported full execution projects to a supported selected execution with the same
 reply, and its final state agrees with its initial state on the entries specified by `Framed`. -/

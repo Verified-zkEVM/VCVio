@@ -102,7 +102,7 @@ theorem deferred_nonabort_hidden_log_and_verify
   let routed := QueryImpl.Stateful.link (routeLab s) observed
   let plain := QueryImpl.Stateful.link (routeLab s) native
   let plainA : QueryImpl A (StateT (Raw.QueryCache × D) ProbComp) :=
-    fun input => plain (.inl input)
+    ⟨fun input => plain (.inl input)⟩
   let charge := Sum.elim (fun _ : A.Domain => (0, 0)) (policy reserve s)
   let reshape := fun result :
       (((Guarded.Full × (PUnit × Paid)) × Raw.QueryCache) × Meta) × D =>
@@ -133,14 +133,14 @@ theorem deferred_nonabort_hidden_log_and_verify
     pure (keys, (⟨candidate, replies, verified⟩ : RawOutcome))
   have sourceEvents : plain ∘ₛ commonProjection =
       SigningView.Events.handlerWithEvents (Request := Message) plainA := by
-    funext input
+    ext input : 1
     cases input with
-    | inl input => simp [plainA, commonProjection, QueryImpl.apply_compose, QueryImpl.add,
+    | inl input => simp [plainA, commonProjection, QueryImpl.add,
         SigningView.Events.handlerWithEvents]
     | inr event =>
       cases hevent : commonEvent event <;>
         simp [plain, native, commonProjection, hevent, QueryImpl.add,
-          SigningView.Events.handlerWithEvents, StateT.ext_iff, QueryImpl.apply_compose,
+          SigningView.Events.handlerWithEvents, StateT.ext_iff,
           routeLab, QueryImpl.Stateful.link_impl_apply_run, eraseObsImpl,
           QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod,
           PFunctor.Lens.State.fst_put, PFunctor.Lens.State.snd_put]
@@ -156,7 +156,7 @@ theorem deferred_nonabort_hidden_log_and_verify
         simp [SigningView.Events.handlerWithEvents, plainA]
   rw [eventErasure] at physical
   let liftLab : QueryImpl Lab (OracleComp A) :=
-    fun input => liftM (A.query (.inl input))
+    ⟨fun input => liftM (A.query (.inl input))⟩
   have labProjection {alpha : Type} (program : OracleComp Lab alpha)
       (before : Raw.QueryCache × D) :
       Prod.map id Prod.snd <$>
@@ -168,7 +168,7 @@ theorem deferred_nonabort_hidden_log_and_verify
       rintro input ⟨raw, st⟩
       simp [plainA, plain, native, liftLab, routeLab, eraseObsImpl, QueryImpl.add,
         simulateQ_map, StateT.run_map, StateT.run_mk,
-        QueryImpl.apply_compose, QueryImpl.Stateful.link_impl_apply_run,
+        QueryImpl.Stateful.link_impl_apply_run,
         QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod,
         PFunctor.Lens.State.fst_put, PFunctor.Lens.State.snd_put, Functor.map_map]
   have labSupport {alpha : Type} (program : OracleComp Lab alpha)
@@ -206,7 +206,7 @@ theorem deferred_nonabort_hidden_log_and_verify
           exact hiddenUndrawn_of_mem_support_deferredImpl hd s hbefore hgraph
         all_goals simp only [Allowed] at hi
       · let publicHandler : QueryImpl (unifSpec + H) (StateT D ProbComp) :=
-          fun input => graph (.inl (.inl input))
+          ⟨fun input => graph (.inl (.inl input))⟩
         let rawProgram := ((encoding s).tableRouter bytes).run before.1
         have normal : (plainA (.inr bytes)).run before =
             (fun result => (result.1.1, (result.1.2, result.2))) <$>
@@ -219,8 +219,8 @@ theorem deferred_nonabort_hidden_log_and_verify
           rw [← QueryImpl.simulateQ_compose]
           have same : eraseObsImpl (Ev := Ev) graph ∘ₛ
                 QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O)) =
-              (fun input => graph (.inl (.inl input))) := by
-            funext input
+              ⟨fun input => graph (.inl (.inl input))⟩ := by
+            ext input : 1
             have qi : QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O)) input =
                 (liftM ((Lab + O).query (.inl (.inl (.inl input)))) :
                   OracleComp (Lab + O) ((unifSpec + H).Range input)) := by
@@ -340,7 +340,7 @@ theorem deferred_nonabort_hidden_log_and_verify
   have afterClient : HiddenUndrawn FIPS205.core keys.1.1
       (decodeLog client.1.2) client.2.2.1 := by
     have h := QueryImpl.holds_of_mem_support_run_add_withLogging plainA
-      (view.sign keys.1.1 keys.1.1) (allowed := Allowed)
+      ⟨view.sign keys.1.1 keys.1.1⟩ (allowed := Allowed)
       (fun entries world => HiddenUndrawn FIPS205.core keys.1.1
         (decodeLog entries) world.2.1)
       (fun input hi entries current hcurrent result hresult =>

@@ -52,8 +52,9 @@ variable {ω : Type u}
 @[expose] def writerTMapBase
     (outer : QueryImpl spec₁ m₁)
     (inner : QueryImpl spec₀ (WriterT ω (OracleComp spec₁))) :
-    QueryImpl spec₀ (WriterT ω m₁) := fun t =>
-  WriterT.mk (simulateQ outer ((inner t).run))
+    QueryImpl spec₀ (WriterT ω m₁) where
+  toFun t :=
+    WriterT.mk (simulateQ outer ((inner t).run))
 
 @[simp]
 theorem writerTMapBase_apply
@@ -346,7 +347,7 @@ theorem holds_of_mem_support_run_add_stateful_withLogging
   let mixed : QueryImpl (spec + loggedSpec)
       (WriterT (QueryLog loggedSpec) (StateT World ProbComp)) :=
     QueryImpl.add (ambient.liftTarget _) service.withLogging
-  let augmented := fun input : (spec + loggedSpec).Domain =>
+  let augmented := QueryImpl.mk fun input : (spec + loggedSpec).Domain =>
     WriterT.appendToState (mixed input)
   let JointInv : World × QueryLog loggedSpec → Prop :=
     fun current => Inv current.2 current.1
@@ -454,8 +455,8 @@ theorem holds_of_mem_support_run_add_withLogging
           ((HasQuery.toQueryImpl (spec := spec) (m := OracleComp spec)).liftTarget
             (WriterT (QueryLog sigSpec) (OracleComp spec))) sign.withLogging) =
         QueryImpl.add (outer.liftTarget _)
-          (QueryImpl.withLogging (fun request => simulateQ outer (sign request))) := by
-    funext input
+          (QueryImpl.withLogging ⟨fun request => simulateQ outer (sign request)⟩) := by
+    ext input : 1
     apply WriterT.ext
     rcases input with native | request
     · simp only [writerTMapBase_apply, QueryImpl.add_eq_hAdd, QueryImpl.add_apply_inl,
@@ -466,7 +467,7 @@ theorem holds_of_mem_support_run_add_withLogging
   simp only [QueryImpl.add_eq_hAdd] at mapped
   rw [simulateQ_writerTMapBase_run, mapped] at hz
   exact holds_of_mem_support_run_add_stateful_withLogging outer
-    (fun request => simulateQ outer (sign request)) allowed I hamb hsign oa hoa
+    ⟨fun request => simulateQ outer (sign request)⟩ allowed I hamb hsign oa hoa
     log₀ s₀ h₀ z hz
 
 omit [Preorder σ] in
@@ -958,9 +959,9 @@ lemma withQueryLog_liftComp_left_of_query {ι₁ ι₂ : Type} {oSpec : OracleSp
       = (liftComp ((simulateQ loggingOracle X).run) (oSpec + spec₂) (h := i₁)) >>= fun p =>
           pure (p.1, QueryLog.inl p.2) := by
   let : MonadLiftT (OracleQuery oSpec) (OracleQuery (oSpec + spec₂)) := i₁
-  let impl : QueryImpl oSpec (OracleComp (oSpec + spec₂)) := fun t => liftM (oSpec.query t)
+  let impl : QueryImpl oSpec (OracleComp (oSpec + spec₂)) := ⟨fun t => liftM (oSpec.query t)⟩
   have hi (t : oSpec.Domain) : impl t = HasQuery.query (spec := oSpec + spec₂) (.inl t) := by
-    simpa only [liftComp_liftM_query] using hq t
+    simpa only [liftComp_liftM_query, impl, QueryImpl.mk_apply] using hq t
   have hquery (t : oSpec.Domain) :
       (simulateQ impl (liftM (oSpec.query t) : OracleComp oSpec _)).withQueryLog =
         (fun p => (p.1, p.2.map (fun e => ⟨.inl e.1, e.2⟩))) <$>

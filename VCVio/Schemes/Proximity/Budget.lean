@@ -45,14 +45,16 @@ theorem fixedRun_count_le {I M G α : Type} (hash : I → G) (sign : M → G)
       (w.2.countP p : ℕ∞) ≤ tr.countP p + if replyPredicate p q then 1 else 0 := by
     rcases q with ((n | i) | m)
     · obtain ⟨r, _, rfl⟩ := by
-        simpa only [weightedFixedOracle, StateT.run, support_map, Set.mem_image] using hw
+        simpa only [weightedFixedOracle_apply, StateT.run, support_map, Set.mem_image] using hw
       simp [replyPredicate]
     · have he : w = (hash i, tr ++ [.inl i]) := by
-        simpa only [weightedFixedOracle, StateT.run, support_pure, Set.mem_singleton_iff] using hw
+        simpa only [weightedFixedOracle_apply, StateT.run, support_pure,
+          Set.mem_singleton_iff] using hw
       subst w
       by_cases hp : p (.inl i) <;> simp [replyPredicate, hp]
     · have he : w = (sign m, tr ++ [.inr m]) := by
-        simpa only [weightedFixedOracle, StateT.run, support_pure, Set.mem_singleton_iff] using hw
+        simpa only [weightedFixedOracle_apply, StateT.run, support_pure,
+          Set.mem_singleton_iff] using hw
       subst w
       by_cases hp : p (.inr m) <;> simp [replyPredicate, hp]
   have hb := h.resource_le_add_of_mem_support_run_simulateQ

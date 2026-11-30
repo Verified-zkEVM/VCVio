@@ -20,8 +20,8 @@ open VCVioFrontier.ElGamal Turing.MultiTapeTM Cslib.Crypto Cslib.Probability
 
 variable (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
 
-private def drawTape : PFunctor.Handler (StateM (List ℕ)) (Honest.signature F) :=
-  fun _ tape => (tape.headD 0, tape.tail)
+private def drawTape : PFunctor.Handler (StateM (List ℕ)) (Honest.signature F) where
+  toFun _ tape := (tape.headD 0, tape.tail)
 
 /-- Installing a tape of exponents consumes the first for key generation and the second
 for encryption, preserves the rest and decrypts to the original encoded group element. -/

@@ -48,9 +48,10 @@ The bare `query` identifier is the `export`ed `HasQuery.query`, so writing `quer
 
 ### 7. Core types are thin wrappers with deliberate reducibility
 
-`OracleSpec`, `QueryImpl`, `OracleComp`, `OracleQuery`, and
+`OracleSpec`, `OracleComp`, `OracleQuery`, and
 `OracleSpec.toPFunctor` are thin `def`/`abbrev` façades over `PFunctor`
-machinery. Their reducibility statuses differ according to where elaboration
+machinery. `QueryImpl` is not: it is a structure with one field, used through application
+lemmas (see the *QueryImpl* section of [`oracle-comp.md`](oracle-comp.md)). Their reducibility statuses differ according to where elaboration
 needs them, and the `Monad`/`Functor` instances come directly from
 `PFunctor.FreeM`/`PFunctor.Obj`. Lean may unfold them aggressively. Use
 `OracleComp.inductionOn` / `OracleComp.construct` as canonical eliminators

@@ -59,12 +59,12 @@ abbrev TypedPV := H.QueryCache × Raw.QueryCache
 @[expose] def resolvedProjection :
     QueryImpl (SigningView.Events.Spec Native Message) (OracleComp Common) :=
   QueryImpl.add (QueryImpl.ofLift Native (OracleComp Common))
-    (fun event => liftM (Common.query (.inr (rawEvent event))))
+    ⟨fun event => liftM (Common.query (.inr (rawEvent event)))⟩
 
 /-- Public native observations before their unresolved native query. -/
 @[expose] def sparsePhase (phase : SigningView.Phase) : QueryImpl DNative (OracleComp DCommon) :=
   QueryImpl.preInsert
-    (fun input => (liftM (DCommon.query (.inl input)) : OracleComp DCommon (DNative.Range input)))
+    ⟨fun input => (liftM (DCommon.query (.inl input)) : OracleComp DCommon (DNative.Range input))⟩
     (fun input => match nativeObservation input with
       | some label => liftM (DCommon.query (.inr (.ambient phase label)))
       | none => pure PUnit.unit)
@@ -73,17 +73,17 @@ abbrev TypedPV := H.QueryCache × Raw.QueryCache
 @[expose] noncomputable def resolveNative (pkSeed : FIPS205.core.PkSeed) (secret : Secret) :
     QueryImpl DNative (OracleComp Native) :=
   QueryImpl.add
-    (fun input => simulateQ (liftTypedImpl (hs := H) (ext := Raw))
-      ((secretEncoding FIPS205.core (Equiv.refl _) pkSeed).deriveImpl secret input))
-    (fun bytes => liftM (Native.query (.inr (.inr bytes))))
+    ⟨fun input => simulateQ (liftTypedImpl (hs := H) (ext := Raw))
+      ((secretEncoding FIPS205.core (Equiv.refl _) pkSeed).deriveImpl secret input)⟩
+    ⟨fun bytes => liftM (Native.query (.inr (.inr bytes)))⟩
 
 /-- The actual external raw client at the resolved native interface. -/
 @[expose] def rawMain (adv : Game.Adversary FIPS205.Answer PK) (pk : PK) :
     OracleComp (Native + Sign) (Message × List Byte) :=
   simulateQ (QueryImpl.add
-    (fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
-      (liftRawImpl (hs := H) input))
-    (fun request => liftM ((Native + Sign).query (.inr request))))
+    ⟨fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Sign)))
+      (liftRawImpl (hs := H) input)⟩
+    ⟨fun request => liftM ((Native + Sign).query (.inr request))⟩)
     (Game.Counted.externalMain adv pk)
 
 /-- Strict FIPS framing and canonical signatures around the real seeded scheme. -/
@@ -203,8 +203,8 @@ theorem canonical_fallback_and_private_marker :
   ∀ (pkSeed : FIPS205.core.PkSeed) (secret : Secret)
     (reserve trackRaw : Bool),
     (∀ input : DNative.Domain,
-      simulateQ (fun native => (pure (mixedFallback pkSeed (.inl native)) :
-        ProbComp (Native.Range native))) (resolveNative pkSeed secret input) =
+      simulateQ ⟨fun native => (pure (mixedFallback pkSeed (.inl native)) :
+        ProbComp (Native.Range native))⟩ (resolveNative pkSeed secret input) =
           pure (deriveFallback pkSeed (.inl input))) ∧
     ∀ (derivation : DeriveQuery FIPS205.core) (phase : SigningView.Phase),
       phase = .keygen ∨ phase = .signer →
@@ -307,7 +307,7 @@ theorem guarded_phase_query_square :
         decode <$> (liftM (Native.query native) : OracleComp Native (Native.Range native)))
       (fallback : deriveFallback pkSeed (.inl unresolved) =
         decode (mixedFallback pkSeed (.inl native))) :
-      simulateQ (fun q => oldGuard (.inl q)) (resolveNative pkSeed secret unresolved) =
+      simulateQ ⟨fun q => oldGuard (.inl q)⟩ (resolveNative pkSeed secret unresolved) =
         newGuard (.inl unresolved) := by
     apply StateT.ext
     intro state
@@ -325,7 +325,7 @@ theorem guarded_phase_query_square :
     simp only [eraseObsImpl_inl, QueryImpl.apply_compose, resolution, simulateQ_map,
       simulateQ_spec_query, StateT.run_map, aux, map_bind, bind_map_left, map_pure]; rfl
   have nativeRuns (unresolved : DNative.Domain) :
-      simulateQ (fun q => oldGuard (.inl q)) (resolveNative pkSeed secret unresolved) =
+      simulateQ ⟨fun q => oldGuard (.inl q)⟩ (resolveNative pkSeed secret unresolved) =
         newGuard (.inl unresolved) := by
     rcases unresolved with ((n | typed) | (key | ⟨salt, message⟩)) | bytes
     · exact nativeTransfer _ (.inl n) id
@@ -667,7 +667,7 @@ theorem uniform_prefix_forwarding :
   let nativeHandler : QueryImpl Native (StateT S ProbComp) :=
     (actualGuard ∘ₛ resolvedProjection) ∘ₛ SigningView.Events.phaseImpl Native Message .keygen
   let uniformHandler : QueryImpl unifSpec (StateT S ProbComp) :=
-    fun n => nativeHandler (.inl n)
+    ⟨fun n => nativeHandler (.inl n)⟩
   let reference : QueryImpl unifSpec (StateT S ProbComp) :=
     (QueryImpl.id' unifSpec).liftTarget (StateT S ProbComp)
   have keygenFree (native : R.Domain) :
@@ -923,8 +923,8 @@ private theorem guarded_signing_callback {Cache : Type}
 /-- Public raw-client ports use no private derivation. -/
 private def rawLiftD : QueryImpl R (OracleComp DNative) :=
   QueryImpl.add
-    (fun n => liftM (DNative.query (.inl (.inl (.inl n)))))
-    (fun bytes => liftM (DNative.query (.inr bytes)))
+    ⟨fun n => liftM (DNative.query (.inl (.inl (.inl n))))⟩
+    ⟨fun bytes => liftM (DNative.query (.inr bytes))⟩
 
 /-- The existing logged external client transports as a whole, including each optional reply. -/
 private theorem guarded_external_client {Cache : Type}
@@ -979,11 +979,11 @@ private theorem guarded_external_client {Cache : Type}
     simp only [SigningView.runWithSigningOracle, SigningView.Events.mainWithEvents,
       rawMain, ← QueryImpl.simulateQ_compose]
     congr 2
-    funext input
+    ext input : 1
     rcases input with (n | bytes) | request
     all_goals apply WriterT.ext
     all_goals
-      simp [oldLogged, QueryImpl.apply_compose, QueryImpl.add_eq_hAdd,
+      simp [oldLogged, QueryImpl.add_eq_hAdd,
         SigningView.Events.phaseImpl, SigningView.Events.emit, QueryImpl.passthrough_add,
         liftRawImpl, monadLift_self, nativeToClient, seqRight_eq_bind]
     all_goals rfl
@@ -993,20 +993,20 @@ private theorem guarded_external_client {Cache : Type}
     simp only [SigningView.runWithSigningOracle, SigningView.Events.mainWithEvents,
       rawMainD, ← QueryImpl.simulateQ_compose]
     congr 2
-    funext input
+    ext input : 1
     rcases input with (n | bytes) | request
     all_goals apply WriterT.ext
     all_goals
-      simp [newLogged, rawLiftD, QueryImpl.apply_compose, QueryImpl.add_eq_hAdd,
+      simp [newLogged, rawLiftD, QueryImpl.add_eq_hAdd,
         SigningView.Events.phaseImpl, SigningView.Events.emit, QueryImpl.passthrough_add,
         monadLift_self, seqRight_eq_bind]
     all_goals rfl
   let oldGame : QueryImpl (R + Sign) (WriterT Log (StateT State ProbComp)) :=
-    fun input => WriterT.mk (simulateQ (oldGuard ∘ₛ resolvedProjection) (oldLogged input).run)
+    ⟨fun input => WriterT.mk (simulateQ (oldGuard ∘ₛ resolvedProjection) (oldLogged input).run)⟩
   let newGame : QueryImpl (R + Sign) (WriterT Log (StateT State ProbComp)) :=
-    fun input => WriterT.mk (simulateQ (newGuard ∘ₛ sparseProjection) (newLogged input).run)
+    ⟨fun input => WriterT.mk (simulateQ (newGuard ∘ₛ sparseProjection) (newLogged input).run)⟩
   have gameEq : oldGame = newGame := by
-    funext input
+    ext input : 1
     apply WriterT.ext
     funext s
     change (oldGame input).run.run s = (newGame input).run.run s
