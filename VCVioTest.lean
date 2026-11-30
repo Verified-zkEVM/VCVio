@@ -11,6 +11,7 @@ public import VCVioTest.CachedPointsBound
 public import VCVioTest.CompensatedState
 public import VCVioTest.ComplementaryChecksum
 public import VCVioTest.Computability
+public import VCVioTest.CryptoFoundations.AsymmEncOneTime
 public import VCVioTest.CryptoFoundations.BR93Measure
 public import VCVioTest.CryptoFoundations.ComplexityAdapters
 public import VCVioTest.CryptoFoundations.ComplexityTactics
@@ -113,7 +114,10 @@ public import VCVioTest.HashChainStrongPayload
 public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
+public import VCVioTest.IncomparableEncoding.Instances
 public import VCVioTest.IncomparableEncoding.Retry
+public import VCVioTest.IncomparableEncoding.TargetCollisionReduction
+public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
 public import VCVioTest.IndexedChain
 public import VCVioTest.KernelSemantics
 public import VCVioTest.ListCache
@@ -150,6 +154,7 @@ public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
 public import VCVioTest.OracleComp.QueryTracking.QueryLog
+public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
 public import VCVioTest.OracleComp.SecurityFamily
@@ -167,6 +172,7 @@ public import VCVioTest.PRFCacheRepresentation
 public import VCVioTest.PRFNetworkKernel
 public import VCVioTest.PRFNetworkUnlinkability
 public import VCVioTest.PRFReductionBudgets
+public import VCVioTest.PRFResponseCache
 public import VCVioTest.PerfectMerkleTree
 public import VCVioTest.PointerChainPuzzle.AsymptoticHiding
 public import VCVioTest.PointerChainPuzzle.Bad
@@ -245,6 +251,7 @@ public import VCVioTest.RandomOracleHiddenSeedCacheExtension
 public import VCVioTest.RandomOracleHiddenSeedCollapse
 public import VCVioTest.RandomOracleHiddenSeedUnit
 public import VCVioTest.RandomOracleHitPotential
+public import VCVioTest.RandomOracleIterateCollision
 public import VCVioTest.RandomOracleJointPotential
 public import VCVioTest.RandomOracleMixedCap
 public import VCVioTest.RandomOracleMixedQueries
@@ -293,16 +300,20 @@ public import VCVioTest.SMDTUD
 public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
+public import VCVioTest.SampleableTypeUpdate
 public import VCVioTest.Schemes.BLS
 public import VCVioTest.Schemes.BLSAGM
 public import VCVioTest.Schemes.BLSAggregate
 public import VCVioTest.Schemes.BLSGeneric
 public import VCVioTest.Schemes.KEMDEM
 public import VCVioTest.Schemes.MerkleDamgard
+public import VCVioTest.Schemes.OOPSAGM
 public import VCVioTest.Schemes.Pedersen.Generic
+public import VCVioTest.Schemes.ProximityAGM
 public import VCVioTest.Schemes.Schnorr.ChallengeRestriction
 public import VCVioTest.Schemes.Schnorr.Transforms
 public import VCVioTest.Schemes.SchnorrAGM
+public import VCVioTest.Schemes.SynchronizedPSAGM
 public import VCVioTest.Schemes.VectorPedersen
 public import VCVioTest.SeparatedOTP
 public import VCVioTest.SigmaProtocolMonad
@@ -327,6 +338,7 @@ public import VCVioTest.TimeLockPuzzle.LogSide
 public import VCVioTest.TimeLockPuzzle.Truncate
 public import VCVioTest.ToFinalValidity
 public import VCVioTest.ToMathlib.AbsDiff
+public import VCVioTest.ToMathlib.NatLog
 public import VCVioTest.UniformOn
 public import VCVioTest.UniversePolymorphism
 public import VCVioTest.Unpredictability
