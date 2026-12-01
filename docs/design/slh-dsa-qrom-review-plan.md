@@ -53,15 +53,20 @@ git diff --stat d4558d430..51a8ed8fe
 
 | Slice | Contents | Depends on |
 |---|---|---|
-| Game | Stock QROM game, classical embedding, finite raw domain, weighted observer, and XOR equivalence. Start from the game-only candidate with its own regressions. | Landing base |
+| [Game](https://github.com/Verified-zkEVM/VCVio/pull/1282) | Stock QROM game, classical embedding, finite raw domain, weighted observer, and XOR equivalence. Start from the game-only candidate with its own regressions. | Landing base |
 | [A](https://github.com/Verified-zkEVM/VCVio/pull/1299) | Generic finite-domain and raw-call transport, overlay, compressed basis reads, recorded answers, total-table support, and the mixed-state trace comparison. | Parallel-QROM model, #1190 follow-up |
 | [B](https://github.com/Verified-zkEVM/VCVio/pull/1300) | Generic history, support, stopping, hybrid and continuation lemmas, plus the fixed-trace and table-slice facts. Include the continuation, rank-prefix and stop-before-query regressions. | Parallel-QROM search |
-| Wire runtime | Compile the stock game to `QuantumComp`, preserve the joint outcome law, and transport source budgets. Use `RuntimeObserver`, `RuntimeBudget`, `CallerPhase` and the [finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean) to check the cut. | Game, A |
-| Canonical game | Exact canonical table sampling, hidden-value comparison and verifier classification. Use `CanonicalGameLaw`, `CanonicalVerifierClassification`, `CanonicalSigningLog`, `CanonicalArrivalBudget` and the [hidden-release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean). | Wire runtime, B, shared ToMathlib modules, parallel-QROM search |
-| Memo and structural search | Independent memo, joint comparison, addressed structural search and the finite forgery domain. Use `CanonicalJointAdvantage`, `CanonicalTargetSearch` and `ForgeryFrameDomain`. | Canonical game, #1190 follow-up |
-| FORS local estimates | Coverage scores, signing and direct-query estimates. Use `ForsProfileExample`, `ForsMeanOccupancy` and `ForsUnionRead`. | Canonical game |
-| Deferred transport | Exact compressed and deferred execution. Use `DeferredWire`, `CoverageValidity`, `CoverageHistory` and `CoverageBudget`. | Memo and structural search, A |
-| Whole-run FORS and security | The actual stopping, occupancy, signing, and terminal composition in `ForsSecurity`, the production theorem, and the final benchmark and signing regressions. | FORS local estimates, deferred transport |
+| [Wire runtime](https://github.com/Verified-zkEVM/VCVio/pull/1305) | Compile the stock game to `QuantumComp`, preserve the joint outcome law, and transport source budgets. Use `RuntimeObserver`, `RuntimeBudget`, `CallerPhase` and the [finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean) to check the cut. | Game, A |
+| [Canonical game](https://github.com/Verified-zkEVM/VCVio/pull/1306) | Exact canonical table sampling, hidden-value comparison and verifier classification. Use `CanonicalGameLaw`, `CanonicalVerifierClassification`, `CanonicalSigningLog`, `CanonicalArrivalBudget` and the [hidden-release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean). | Wire runtime, B, shared ToMathlib modules, parallel-QROM search |
+| [Memo and structural search](https://github.com/Verified-zkEVM/VCVio/pull/1307) | Independent memo, joint comparison, addressed structural search and the finite forgery domain. Use `CanonicalJointAdvantage`, `CanonicalTargetSearch` and `ForgeryFrameDomain`. | Canonical game, #1190 follow-up |
+| [FORS local estimates](https://github.com/Verified-zkEVM/VCVio/pull/1308) | Coverage scores, signing and direct-query estimates. Use `ForsProfileExample`, `ForsMeanOccupancy` and `ForsUnionRead`. | Canonical game |
+| [Deferred transport](https://github.com/Verified-zkEVM/VCVio/pull/1309) | Exact compressed and deferred execution. Use `DeferredWire`, `CoverageValidity`, `CoverageHistory` and `CoverageBudget`. | Memo and structural search, A |
+| [Whole-run FORS and security](https://github.com/Verified-zkEVM/VCVio/pull/1310) | The actual stopping, occupancy, signing, and terminal composition in `ForsSecurity`, the production theorem, and the final benchmark and signing regressions. | FORS local estimates, deferred transport |
+
+The draft scheme slices use two review bases. The wire-runtime base joins
+the game and slice A. The canonical-game base joins the wire runtime,
+slice B, and #1297. These bases keep prerequisites out of each review
+diff. The remaining four drafts stack on the canonical game in table order.
 
 The wire-runtime cut also needs `QuantumGame.oracleEquiv_eq_queryPerm`
 from `XorGate.lean`. The game-only candidate has the instrument equality.
