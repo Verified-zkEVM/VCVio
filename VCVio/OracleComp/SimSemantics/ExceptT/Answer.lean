@@ -25,7 +25,7 @@ has in `m` before an error, such as charged cost or changed state, are those of 
 
 public section
 
-universe w u uε v
+universe w u uε uα v
 
 open OracleSpec
 
@@ -60,22 +60,26 @@ end QueryImpl
 
 namespace OracleComp
 
-variable {ι : Type w} {spec : OracleSpec.{w, u} ι} {ε : Type u} {α β : Type u}
+section withExcept
+
+variable {ι : Type w} {spec : OracleSpec.{w, u} ι} {ε : Type uε}
 
 /-- The program that asks the queries of `client` with exceptional answers, stops at the first
 error answer and returns it. -/
 @[expose]
-def withExcept (ε : Type u) (client : OracleComp spec α) :
+def withExcept {α : Type uα} (ε : Type uε) (client : OracleComp spec α) :
     OracleComp (spec.withExcept ε) (Except ε α) :=
   PFunctor.FreeM.withExcept (ε := ε) client
 
 /-- A pure client returns its value without asking a query. -/
 @[simp]
-theorem withExcept_pure (a : α) : withExcept ε (pure a : OracleComp spec α) = pure (.ok a) :=
+theorem withExcept_pure {α : Type uα} (a : α) :
+    withExcept ε (pure a : OracleComp spec α) = pure (.ok a) :=
   PFunctor.FreeM.withExcept_pure a
 
 /-- The stopped bind runs its tail only after a successful prefix. -/
-theorem withExcept_bind (client : OracleComp spec α) (tail : α → OracleComp spec β) :
+theorem withExcept_bind {α β : Type uα} (client : OracleComp spec α)
+    (tail : α → OracleComp spec β) :
     withExcept ε (client >>= tail) = (do
       let reply ← withExcept ε client
       match reply with
@@ -95,7 +99,8 @@ theorem withExcept_query (t : spec.Domain) :
   exact congrArg _ (funext fun reply => by cases reply <;> rfl)
 
 /-- An error answer stops the program before any later query. -/
-theorem withExcept_query_bind (t : spec.Domain) (tail : spec.Range t → OracleComp spec α) :
+theorem withExcept_query_bind {α : Type u} (t : spec.Domain)
+    (tail : spec.Range t → OracleComp spec α) :
     withExcept ε (liftM (spec.query t) >>= tail) = (do
       let reply ← liftM ((spec.withExcept ε).query t)
       match reply with
@@ -104,6 +109,11 @@ theorem withExcept_query_bind (t : spec.Domain) (tail : spec.Range t → OracleC
   rw [withExcept_bind, withExcept_query]
   exact bind_congr fun reply => by cases reply <;> rfl
 
+end withExcept
+
+section simulateQ
+
+variable {ι : Type w} {spec : OracleSpec.{w, u} ι} {ε : Type u} {α : Type u}
 variable {m : Type u → Type v} [Monad m]
 
 /-- Interpreting the stopped program with exceptional answers is the `ExceptT` run of the original
@@ -115,7 +125,7 @@ theorem simulateQ_withExcept (impl : QueryImpl spec (ExceptT ε m)) (client : Or
 
 /-- Under any handler of the exceptional interface, a query followed by a tail runs the query,
 and continues with the tail only on an ordinary answer. -/
-theorem simulateQ_withExcept_query_bind [LawfulMonad m]
+theorem simulateQ_withExcept_query_bind
     (backend : QueryImpl (spec.withExcept ε) m) (t : spec.Domain)
     (tail : spec.Range t → OracleComp spec α) :
     simulateQ backend (withExcept ε (liftM (spec.query t) >>= tail)) = (do
@@ -123,7 +133,9 @@ theorem simulateQ_withExcept_query_bind [LawfulMonad m]
       match reply with
       | .error error => pure (.error error)
       | .ok a => simulateQ backend (withExcept ε (tail a))) := by
-  rw [withExcept_query_bind, simulateQ_bind, simulateQ_spec_query]
-  exact bind_congr fun reply => by cases reply <;> simp
+  rw [withExcept_query_bind]
+  exact bind_congr fun reply => by cases reply <;> rfl
+
+end simulateQ
 
 end OracleComp

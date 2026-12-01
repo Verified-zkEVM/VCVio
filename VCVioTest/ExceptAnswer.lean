@@ -170,4 +170,44 @@ theorem meter_outside_handler_loses_charge :
   rw [withAddCost_eq]
   rfl
 
+/-! ## Errors and results in a larger universe -/
+
+/-- A pure client returning a type keeps it under errors that are types. -/
+example : withExcept Type (pure ℕ : OracleComp sized Type) = pure (.ok ℕ) :=
+  withExcept_pure ℕ
+
+/-- A query of `sized`, whose answers are in `Type`, is answered by a type or an ordinary
+answer. -/
+example : withExcept Type (liftM (sized.query 2) : OracleComp sized (Fin 3)) =
+    liftM ((sized.withExcept Type).query 2) :=
+  withExcept_query 2
+
+/-! ## A handler monad that is not lawful -/
+
+/-- A result with a count of the binds that produced it. -/
+structure Tally (α : Type) where
+  /-- The number of binds performed. -/
+  binds : ℕ
+  /-- The result. -/
+  value : α
+
+/-- Each bind adds one to the counts of its two sides. -/
+instance : Monad Tally where
+  pure a := ⟨0, a⟩
+  bind x f := ⟨x.binds + (f x.value).binds + 1, (f x.value).value⟩
+
+/-- Binding `pure` counts one bind, so `Tally` has no lawful monad instance. -/
+example : (pure 0 >>= pure : Tally ℕ).binds ≠ (pure 0 : Tally ℕ).binds := by decide
+
+/-- The query step of the stopped program holds under a handler into `Tally`. -/
+example (backend : QueryImpl (sized.withExcept Bool) Tally)
+    (tail : Fin 3 → OracleComp sized ℕ) :
+    simulateQ backend (withExcept Bool (liftM (sized.query 2) >>= tail)) = (do
+      let reply ← backend 2
+      match reply with
+      | .error error => pure (.error error)
+      | .ok a => simulateQ backend (withExcept Bool (tail a))) := by
+  rw [simulateQ_withExcept_query_bind]
+  exact bind_congr fun reply => by cases reply <;> rfl
+
 end VCVioTest.ExceptAnswer
