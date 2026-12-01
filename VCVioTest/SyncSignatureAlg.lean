@@ -436,6 +436,37 @@ theorem resign_unforgeableAdvantage :
   rw [unforgeableAdvantage, resign_unforgeableExperiment]
   simp
 
+/-! ## The interaction at given keys, and with its secret key -/
+
+/-- Key generation draws one bit and uses it as both keys. -/
+@[expose] def keyed : SyncSignatureAlg ProbComp Unit Bool Bool Unit (Fin 1) where
+  keygen := (fun b => (b, b)) <$> ($ᵗ Bool)
+  sign _ _ _ := pure (some ())
+  verify _ _ _ _ := true
+
+/-- An adversary that asks nothing and returns a fixed forgery. -/
+@[expose] def silent : UnforgeableAdversary unifSpec Bool (Fin 1) Unit Unit where
+  forge _ := pure (0, (), ())
+
+/-- At given keys, the silent adversary's result is its forgery with the given public key and
+the empty history. -/
+example (pk sk : Bool) :
+    keyed.interactionWithKeys silent pk sk = pure (pk, (0, (), ()), emptyHistory) :=
+  rfl
+
+/-- The secret key returned beside the result is the one generated with the result's public key:
+for `keyed`, the two are equal. -/
+example {sk : Bool} {out : ExperimentResult Bool (Fin 1) Unit Unit}
+    (h : (sk, out) ∈ support (keyed.interactionWithSecretKey silent)) : out.1 = sk := by
+  have hkeys := keyed.mem_support_keygen_of_mem_support_interactionWithSecretKey silent h
+  simp only [keyed, support_map, Set.mem_image, Prod.mk.injEq] at hkeys
+  obtain ⟨b, _, h₁, h₂⟩ := hkeys
+  exact h₁.symm.trans h₂
+
+/-- Forgetting the secret key gives the interaction. -/
+example : Prod.snd <$> keyed.interactionWithSecretKey silent = keyed.interaction silent :=
+  keyed.snd_map_interactionWithSecretKey silent
+
 end VCVioTest.SyncSignatureProbe
 
 end

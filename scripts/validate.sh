@@ -24,6 +24,7 @@ Default fast checks (shared with per-PR CI):
   - the boundary checks: PolyFun, broad expose, Extern and Interop isolation, and the
     listing of the Interop sub-projects and their axiom-sweep roots
   - the fixture tests of the downstream probability codemod
+  - the malformed-fixture tests of the SLH-DSA vector checker (no NIST corpus needed)
   - the comment-fence rule over every Lean source the repository tracks or would
     track, `third_party/` excluded and the lakefile included
 
@@ -98,6 +99,7 @@ if [[ -f scripts/check-expose-boundary.sh ]]; then
 fi
 uv run --no-project --python 3.12 python ./scripts/test-migrate-native-probability.py
 uv run --no-project --python 3.12 python ./scripts/test-classify-migration-errors.py
+uv run --no-project --python 3.12 python ./scripts/test-slh-dsa-byte-vectors.py
 bash scripts/check-extern-isolation.sh
 uv run --no-project --python 3.12 python scripts/test-interop-isolation.py
 bash scripts/check-interop-isolation.sh
@@ -106,6 +108,7 @@ uv run --no-project --python 3.12 python VCVioFrontier/scripts/test-pins.py
 uv run --no-project --python 3.12 python scripts/test-interop-subprojects.py
 bash scripts/test-comment-fences.sh
 uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py
+uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.py
 
 echo ""
 echo "# Checking eagerly-initialised constants"

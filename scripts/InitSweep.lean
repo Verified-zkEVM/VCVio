@@ -712,7 +712,7 @@ structure Accepted where
   deriving FromJson, ToJson, Inhabited
 
 /-- The committed baseline: the constants whose load-time enumeration has been reviewed and
-accepted, in the shape of `scripts/axiom_baseline.json`. -/
+accepted. -/
 structure Baseline where
   accepted : Array Accepted
   deriving FromJson, ToJson
