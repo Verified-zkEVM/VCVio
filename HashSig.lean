@@ -20,7 +20,11 @@ public import HashSig.GXMSS.PRFDerived.Retry
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
 public import HashSig.GXMSS.PRFDerivedScheme
 public import HashSig.GXMSS.Scheme
+public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
+public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
+public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
+public import HashSig.GXMSS.Security.Interval.Reductions.FillerGames
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
 public import HashSig.SLHDSA.Address
 public import HashSig.SLHDSA.AddressDiscipline
