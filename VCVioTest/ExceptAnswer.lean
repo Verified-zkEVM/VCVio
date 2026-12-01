@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Alexander Hicks, Devon Tuma. All rights reserved.
+Copyright (c) 2026 VCVio Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Alexander Hicks, Devon Tuma
+Authors: VCVio Contributors
 -/
 
 module
