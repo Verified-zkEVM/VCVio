@@ -28,14 +28,36 @@ variable {Output PK SK α : Type}
 abbrev CallerWorld (Output : Type) := World Output + (Bytes →ₒ Output)
 
 /-- Tag the raw reads in an honest signing computation. Coins stay on the uniform port. -/
-def signCalls : QueryImpl (World Output) (OracleComp (CallerWorld Output))
-  | .inl n => liftM ((CallerWorld Output).query (.inl (.inl n)))
-  | .inr x => liftM ((CallerWorld Output).query (.inr x))
+def signCalls : QueryImpl (World Output) (OracleComp (CallerWorld Output)) where
+  toFun
+    | .inl n => liftM ((CallerWorld Output).query (.inl (.inl n)))
+    | .inr x => liftM ((CallerWorld Output).query (.inr x))
 
 /-- Interpret both origins using the same raw oracle. -/
-def sharedCalls : QueryImpl (CallerWorld Output) (OracleComp (World Output))
-  | .inl q => liftM ((World Output).query q)
-  | .inr x => liftM ((World Output).query (.inr x))
+def sharedCalls : QueryImpl (CallerWorld Output) (OracleComp (World Output)) where
+  toFun
+    | .inl q => liftM ((World Output).query q)
+    | .inr x => liftM ((World Output).query (.inr x))
+
+/-- A signing coin stays on the shared uniform port. -/
+@[simp] theorem signCalls_inl (n : ℕ) :
+    signCalls (Output := Output) (.inl n) =
+      liftM ((CallerWorld Output).query (.inl (.inl n))) := by rfl
+
+/-- A raw signing query uses the signing caller port. -/
+@[simp] theorem signCalls_inr (input : Bytes) :
+    signCalls (Output := Output) (.inr input) =
+      liftM ((CallerWorld Output).query (.inr input)) := by rfl
+
+/-- A shared coin or direct hash query keeps its original input. -/
+@[simp] theorem sharedCalls_inl (input : (World Output).Domain) :
+    sharedCalls (Output := Output) (.inl input) =
+      liftM ((World Output).query input) := by rfl
+
+/-- A signing-caller query reaches the same raw oracle as a direct query. -/
+@[simp] theorem sharedCalls_inr (input : Bytes) :
+    sharedCalls (Output := Output) (.inr input) =
+      liftM ((World Output).query (.inr input)) := by rfl
 
 /-- Charge a raw hash call only when the adversary made it directly. -/
 @[expose] def isDirectCall : (ℕ ⊕ Bytes) ⊕ Bytes → Prop
@@ -85,12 +107,13 @@ private theorem runPhaseWithCallers_sign
         (fun z => ((z.1.1, Counts.single .signing 1 + z.1.2), z.2)) <$>
           runPhaseWithCallers scheme sk (next answer) (signed ++ [⟨msg, answer⟩])) := rfl
 
+/-- Erasing the signing tags recovers the original oracle computation. -/
 @[simp] theorem simulateQ_sharedCalls_signCalls (p : OracleComp (World Output) α) :
     simulateQ sharedCalls (simulateQ signCalls p) = p := by
   induction p using OracleComp.inductionOn with
   | pure => simp
   | query_bind q next ih =>
-    cases q <;> simp [signCalls, sharedCalls, ih, simulateQ_bind]
+    cases q <;> simp only [simulateQ_bind, simulateQ_spec_query, ih] <;> rfl
 
 /-- Combining the ports restores the original signing phase, including its counts and log. -/
 theorem simulateQ_sharedCalls_runPhaseWithCallers
@@ -104,7 +127,9 @@ theorem simulateQ_sharedCalls_runPhaseWithCallers
     cases q with
     | inl q =>
       rw [runPhase_query_bind_world, runPhaseWithCallers_world]
-      simp [sharedCalls, simulateQ_bind, ih]
+      simp only [simulateQ_bind, simulateQ_spec_query, simulateQ_map, ih]
+      simp only [map_eq_bind_pure_comp, Function.comp_def]
+      rfl
     | inr msg =>
       rw [runPhase_query_bind_sign, runPhaseWithCallers_sign]
       simp [simulateQ_bind, ih]
