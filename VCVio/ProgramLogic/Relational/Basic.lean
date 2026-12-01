@@ -510,6 +510,21 @@ lemma relTriple_if {c : Prop} [Decidable c]
   · exact htrue h
   · exact hfalse h
 
+/-- Conditional on two guards: if the two sides branch on equivalent conditions, the relational
+triple holds if it holds on both branches. In the step of two stateful handlers, the guards
+`c₁ s₁` and `c₂ s₂` are equivalent when they agree on related states. -/
+lemma relTriple_if_of_iff {c₁ c₂ : Prop} [Decidable c₁] [Decidable c₂]
+    {oa₁ oa₂ : OracleComp spec₁ α} {ob₁ ob₂ : OracleComp spec₂ β}
+    {R : RelPost α β} (hc : c₁ ↔ c₂)
+    (htrue : c₁ → RelTriple oa₁ ob₁ R)
+    (hfalse : ¬c₁ → RelTriple oa₂ ob₂ R) :
+    RelTriple (if c₁ then oa₁ else oa₂) (if c₂ then ob₁ else ob₂) R := by
+  by_cases h : c₁
+  · rw [ite_eq_left h, ite_eq_left (hc.1 h)]
+    exact htrue h
+  · rw [ite_eq_right h, ite_eq_right (mt hc.2 h)]
+    exact hfalse h
+
 /-- Pure-left rule: the left side is a pure value, applied via bind decomposition. -/
 lemma relTriple_pure_left {a : α} {ob : OracleComp spec₂ β}
     {R : RelPost α β}

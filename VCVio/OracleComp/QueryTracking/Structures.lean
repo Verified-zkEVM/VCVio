@@ -134,6 +134,16 @@ lemma exists_agreesWithFn [∀ t, Nonempty (spec.Range t)] (cache : QueryCache s
   intro t r h
   simp [h]
 
+/-- The answers at `t` that agree with `cache`: only the cached answer if `t` is cached, and every
+answer otherwise. -/
+def consistentAnswers (cache : QueryCache spec) (t : spec.Domain) : Set (spec.Range t) :=
+  {u | ∀ v, cache t = some v → u = v}
+
+@[simp]
+lemma mem_consistentAnswers {cache : QueryCache spec} {t : spec.Domain} {u : spec.Range t} :
+    u ∈ cache.consistentAnswers t ↔ ∀ v, cache t = some v → u = v :=
+  Iff.rfl
+
 /-! ### Partial Order
 
 A `QueryCache` carries a natural partial order where `c₁ ≤ c₂` means every cached entry

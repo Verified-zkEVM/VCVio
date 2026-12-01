@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.Schemes.OOPS.Admissibility
+public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Security
 import all VCVio.Schemes.OOPS.AGM.Reductions
 public import Mathlib.Algebra.Field.ZMod
