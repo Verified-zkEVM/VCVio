@@ -9,6 +9,7 @@ module
 public import VCVio.OracleComp.SimSemantics.ExceptT.Answer
 public import ToMathlib.Control.WriterT
 public import VCVio.OracleComp.QueryTracking.Structures
+public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.ProbComp.Basic
 import Mathlib.Tactic.NormNum
 
@@ -19,6 +20,8 @@ The first request charges three and the second charges five before returning an 
 Both requests change a cache and a decimal trace, including the error-producing request.
 The stopped tail would charge 101 and write a third cache entry.
 A separate optional answer returns `ok none`, which allows the next request to run.
+A cost meter on the interface with exceptional answers keeps the charge of each query up to
+and including the failing one. The same meter outside an `ExceptT` handler returns no charge.
 -/
 
 public section
@@ -131,6 +134,40 @@ example : simulateQ sizedHandler.exceptAnswers
     (withExcept Bool (liftM (sized.query 1) >>= fun _ => liftM (sized.query 5))) =
     (pure (.error true) : Id (Except Bool (Fin 6))) := by
   rw [simulateQ_withExcept]
+  rfl
+
+/-! ## A cost meter inside and outside the exceptional answers -/
+
+/-- The client fails at its second query and never asks its third. -/
+def failingClient : OracleComp sized (Fin 6) := do
+  let _ ← liftM (sized.query 0)
+  let _ ← liftM (sized.query 1)
+  liftM (sized.query 5)
+
+/-- A handler with additive cost is the handler with its charge paired to each answer. -/
+private theorem withAddCost_eq {ι : Type} {spec : OracleSpec ι} {m : Type → Type}
+    [Monad m] [LawfulMonad m] (so : QueryImpl spec m) (w : spec.Domain → ℕ) :
+    so.withAddCost w =
+      ⟨fun t => WriterT.mk ((fun a => (a, Multiplicative.ofAdd (w t))) <$> so t)⟩ := by
+  ext t : 1
+  apply WriterT.ext
+  simp [QueryImpl.withAddCost_apply, AddWriterT.addTell, WriterT.run_bind]
+
+/-- A meter on the interface with exceptional answers charges both queries up to the error, and
+the error is returned with that charge. -/
+theorem meter_on_answers_keeps_charge :
+    (simulateQ (sizedHandler.exceptAnswers.withAddCost fun _ => 1)
+      (withExcept Bool failingClient)).runAdd =
+      (pure (.error true, 2) : Id (Except Bool (Fin 6) × ℕ)) := by
+  simp only [failingClient, simulateQ_withExcept_query_bind, withAddCost_eq,
+    QueryImpl.exceptAnswers_apply]
+  rfl
+
+/-- The same meter outside the `ExceptT` handler returns the error with no charge. -/
+theorem meter_outside_handler_loses_charge :
+    (simulateQ (sizedHandler.withAddCost fun _ => 1) failingClient).runAdd.run =
+      (pure (.error true) : Id (Except Bool (Fin 6 × ℕ))) := by
+  rw [withAddCost_eq]
   rfl
 
 end VCVioTest.ExceptAnswer
