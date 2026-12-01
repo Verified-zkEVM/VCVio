@@ -4,6 +4,8 @@ public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
 public import HashSig.GXMSS.HashInstance
 public import HashSig.GXMSS.Interval.Completeness
+public import HashSig.GXMSS.Interval.Filler.Basic
+public import HashSig.GXMSS.Interval.Filler.Sampling
 public import HashSig.GXMSS.Interval.FrontierCount
 public import HashSig.GXMSS.Interval.Merkle.Active
 public import HashSig.GXMSS.Interval.Merkle.Basic
@@ -18,6 +20,7 @@ public import HashSig.GXMSS.PRFDerived.Retry
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
 public import HashSig.GXMSS.PRFDerivedScheme
 public import HashSig.GXMSS.Scheme
+public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
 public import HashSig.SLHDSA.Address
 public import HashSig.SLHDSA.AddressDiscipline
