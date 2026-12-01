@@ -48,6 +48,7 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Fork
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.KnowledgeExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Reductions
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Security
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Bridge
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Chain
