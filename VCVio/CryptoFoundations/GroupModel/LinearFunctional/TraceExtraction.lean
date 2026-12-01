@@ -96,16 +96,6 @@ theorem traceFunctional_bad {F M ι : Type} [CommSemiring F] [Fintype ι]
   intro q _
   cases hq : q.1 <;> simp [hq, f, Fintype.linearCombination_apply]
 
-/-- Evaluation against inputs that are all zero is zero, whatever the coefficients. -/
-theorem evaluate_eq_zero {F V : Type} [Semiring F]
-    [AddCommMonoid V] [Module F V] (coeff : List F) (inputs : List V)
-    (h : ∀ v ∈ inputs, v = 0) : evaluate coeff inputs = 0 := by
-  simp only [evaluate, List.mapIdx_eq_ofFn, List.sum_ofFn]
-  apply Finset.sum_eq_zero
-  intro i _
-  rw [h _ (List.get_mem inputs i)]
-  exact smul_zero _
-
 /-- A coordinate absent from every signing weight has zero coefficient in the extracted
 signing functional, independently of all adaptive coefficient choices. -/
 theorem traceFunctional_apply_eq_zero {F M ι : Type} [Semiring F]
