@@ -134,6 +134,16 @@ lemma exists_agreesWithFn [∀ t, Nonempty (spec.Range t)] (cache : QueryCache s
   intro t r h
   simp [h]
 
+/-- The answers that a run reading `cache` can get at `t`: the cached answer, or any answer if
+none is cached. -/
+def cachedAnswers (cache : QueryCache spec) (t : spec.Domain) : Set (spec.Range t) :=
+  {u | ∀ v, cache t = some v → u = v}
+
+@[simp]
+lemma mem_cachedAnswers {cache : QueryCache spec} {t : spec.Domain} {u : spec.Range t} :
+    u ∈ cache.cachedAnswers t ↔ ∀ v, cache t = some v → u = v :=
+  Iff.rfl
+
 /-! ### Partial Order
 
 A `QueryCache` carries a natural partial order where `c₁ ≤ c₂` means every cached entry
