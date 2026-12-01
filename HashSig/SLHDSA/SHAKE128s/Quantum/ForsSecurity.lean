@@ -30,7 +30,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open AdaptiveFors ForsCoverage QuantumGame ShareGame RandomizerGate
+open AdaptiveFors ForsCoverage QuantumGame RandomizerGate
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 variable {B : ℕ} {E : QReg}

@@ -26,7 +26,7 @@ open Quantum OracleComp OracleSpec
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumComp ShareGame
+open QuantumComp
 
 variable {X : Type} [Fintype X] [DecidableEq X]
 
@@ -166,11 +166,8 @@ theorem signingResult_of_frame (setup : Setup)
     let draw := some (nonce, base (Hashing.messageInput nonce setup.pk frame))
     signingResult memo setup (reference setup served base) request =
       (draw, assembleSignature setup draw) := by
-  have clear : openAt setup served (Hashing.messageInput (memo frame) setup.pk frame) = none :=
-    ServedAgreement.openCache_messageInput_eq_none setup.publicSeed _ setup.pk frame separated
-      _ setup.table
-  simp only [signingResult, drawSigningDigest, hf, Option.map_some, reference, clear,
-    Option.getD_none]
+  rw [signingResult_reference_eq_base setup separated]
+  simp only [signingResult, drawSigningDigest, hf, Option.map_some]
 
 /-- For the compiled wire adversary, expose the unnormalized incoming state and the
 honest signing result at a covered frame's first request. An independent nonce gives

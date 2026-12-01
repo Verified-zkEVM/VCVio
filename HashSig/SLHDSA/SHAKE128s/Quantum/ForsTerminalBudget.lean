@@ -25,7 +25,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open AdaptiveFors ForsCoverage ShareGame
+open AdaptiveFors ForsCoverage
 
 variable {D S : Finset Bytes} {W : QReg}
 

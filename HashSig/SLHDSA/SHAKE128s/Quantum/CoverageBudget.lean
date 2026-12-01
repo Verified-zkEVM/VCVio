@@ -24,7 +24,7 @@ open Quantum
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame QuantumGame ForsCoverage QuantumComp
+open QuantumGame ForsCoverage QuantumComp
 
 variable {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
   (setup : Setup) (memo : Bytes → Digest)

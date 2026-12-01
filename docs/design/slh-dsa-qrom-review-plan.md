@@ -125,6 +125,21 @@ is the probability of a fresh digest whose FORS leaves were already disclosed.
 [Joint comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
 [Structural search and stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean)
 
+## Whole-run FORS and composition
+
+The deferred runtime records the sampled nonce and digest when a frame is
+first signed and reuses both on repeated requests. The load guard charges
+trace at its first crossing. On live branches, the continuation bound
+accounts for direct queries, signing calls and the terminal digest read.
+
+The port builds all three production bounds with their archived types.
+In particular, the benchmark gives advantage below `2⁻²⁷` at up to
+`2⁴⁸` direct hash calls and `2⁶⁴` classical signing requests. The exact-type
+regression checks all three statements through `import HashSig`.
+[Whole-run bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/ForsSecurity.lean) ·
+[Production theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
+[Exact-type regression](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean)
+
 ## Landing checks
 
 Use the game cut's checklist for the human review of

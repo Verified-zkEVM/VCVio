@@ -28,7 +28,7 @@ public section
 
 open Quantum OracleComp IPFunctor
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open ShareGame ForsCoverage QuantumComp
+open ForsCoverage QuantumComp
 
 private def swapResponse (X Y E : Type) : (X × Y) × E ≃ (X × E) × Y :=
   (Equiv.prodAssoc X Y E).trans

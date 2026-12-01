@@ -10,7 +10,6 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
 import all HashSig.SLHDSA.SHAKE128s.Quantum.DeferredMemo
 import all HashSig.SLHDSA.SHAKE128s.Quantum.DeferredWire
 import all HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
-import HashSig.SLHDSA.SHAKE128s.Proof.CoverageRouted
 
 /-!
 # Stopping the deferred coverage experiment at the load guard
@@ -21,7 +20,7 @@ terminal payoff. Charging the original trace at a stopped prefix also covers
 continuations that would subsequently lose mass.
 
 The per-tree disclosure ledger is the parsed projection of the canonical
-`ShareGame.disclosed` sets. On a live ledger, the current backward coverage mean
+`CanonicalAvailability.disclosed` sets. On a live ledger, the current backward coverage mean
 and every successor mean are at most `2⁻⁹¹`, for an explicit horizon at most
 `2⁶⁴`. This includes the successor that first crosses the guard, so the scaled
 read estimate retains its `5 * 2⁻⁹¹` occupied-mass rate.
@@ -35,7 +34,7 @@ open Quantum OracleComp OracleSpec IPFunctor MeasureTheory
 open scoped ENNReal BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumComp QuantumGame ForsCoverage ShareGame AdaptiveFors
+open QuantumComp QuantumGame ForsCoverage AdaptiveFors CanonicalAvailability
 
 /-- Pointwise continuation bounds persist through a deferred nonce choice. -/
 theorem withSigningNonce_mono (S : Finset Bytes) (c : NonceCache) (frame : Option Bytes)
@@ -300,30 +299,67 @@ theorem mem_servedDisclosures (served : List HashOutput) (i : Instance) (j : For
   simp only [servedDisclosures, Finset.mem_image, Finset.mem_filter, List.mem_toFinset]
   aesop
 
+private theorem forsIndex_injective {left right : Fors.Indices}
+    {treeLeft treeRight : Fin forsTrees}
+    (same : forsIndex left treeLeft = forsIndex right treeRight) :
+    treeLeft = treeRight ∧ left treeLeft = right treeRight := by
+  have h := congrArg Fin.val same
+  change treeLeft.val * 2 ^ forsHeight + (left treeLeft).val =
+    treeRight.val * 2 ^ forsHeight + (right treeRight).val at h
+  have hleft := (left treeLeft).isLt
+  have hright := (right treeRight).isLt
+  norm_num [forsHeight] at h hleft hright
+  exact ⟨Fin.ext (by omega), Fin.ext (by omega)⟩
+
+private theorem parse_instance_eq_iff (left right : HashOutput) :
+    (MessageDigest.parse left).1 = (MessageDigest.parse right).1 ↔
+      MessageDigest.treeIndex left = MessageDigest.treeIndex right ∧
+        MessageDigest.leafIndex left = MessageDigest.leafIndex right := by
+  constructor
+  · intro h
+    have packed : MessageDigest.treeIndex left ++ MessageDigest.leafIndex left =
+        MessageDigest.treeIndex right ++ MessageDigest.leafIndex right :=
+      BitVec.toFin_injective h
+    exact
+      ⟨by simpa only [BitVec.extractLsb'_append_eq_left] using
+          congrArg (fun v => v.extractLsb' subtreeHeight (totalHeight - subtreeHeight)) packed,
+        by simpa only [BitVec.extractLsb'_append_eq_right] using
+          congrArg (fun v => v.extractLsb' 0 subtreeHeight) packed⟩
+  · rintro ⟨tree, leaf⟩
+    simp only [MessageDigest.parse, tree, leaf]
+    rfl
+
+private theorem parse_instance_eq_of_forsKey_eq {left right : HashOutput}
+    (same : HonestProbes.forsKeyOf left = HonestProbes.forsKeyOf right) :
+    (MessageDigest.parse left).1 = (MessageDigest.parse right).1 :=
+  (parse_instance_eq_iff left right).mpr
+    ⟨BitVec.toFin_injective (congrArg CanonicalGraph.ForsKey.tree same),
+      BitVec.toFin_injective (congrArg CanonicalGraph.ForsKey.leaf same)⟩
+
 /-- The per-tree projection selects exactly the corresponding flattened canonical
 disclosure positions. -/
 theorem mem_servedDisclosures_iff_disclosed (served : List HashOutput)
     (digest : HashOutput) (tree : ForsCoverage.Tree) (leaf : Leaf) :
     leaf ∈ servedDisclosures served (MessageDigest.parse digest).1 tree ↔
-      GraphStakes.forsIndex (fun _ => leaf) tree ∈
-        disclosed served (SplitCharged.forsKeyOfDigest digest) := by
+      forsIndex (fun _ => leaf) tree ∈
+        disclosed served (HonestProbes.forsKeyOf digest) := by
   classical
   rw [mem_servedDisclosures]
   simp only [disclosed, Finset.mem_filter, Finset.mem_univ, true_and]
   constructor
   · rintro ⟨answer, mem, inst, hleaf⟩
-    obtain ⟨ht, hl⟩ := (CoverageTail.parse_instance_eq_iff answer digest).mp inst
-    have key : SplitCharged.forsKeyOfDigest answer = SplitCharged.forsKeyOfDigest digest := by
-      simp only [SplitCharged.forsKeyOfDigest, ht, hl]
+    obtain ⟨ht, hl⟩ := (parse_instance_eq_iff answer digest).mp inst
+    have key : HonestProbes.forsKeyOf answer = HonestProbes.forsKeyOf digest := by
+      simp only [HonestProbes.forsKeyOf, ht, hl]
     refine ⟨answer, mem, key, tree, ?_⟩
     apply Fin.ext
     change tree.val * 2 ^ forsHeight + (MessageDigest.forsIndices answer tree).val =
       tree.val * 2 ^ forsHeight + leaf.val
     exact congrArg (fun l : Leaf => tree.val * 2 ^ forsHeight + l.val) hleaf
   · rintro ⟨answer, mem, key, other, pos⟩
-    obtain ⟨same, leafEq⟩ := CoverageRouted.forsIndex_inj pos
+    obtain ⟨same, leafEq⟩ := forsIndex_injective pos
     subst other
-    exact ⟨answer, mem, CoverageRouted.parse_instance_eq_of_forsKeyOfDigest_eq key, leafEq⟩
+    exact ⟨answer, mem, parse_instance_eq_of_forsKey_eq key, leafEq⟩
 
 /-- Parsed coverage is precisely coverage by the canonical disclosed positions
 at the digest's FORS key. -/
@@ -331,8 +367,8 @@ theorem covered_servedDisclosures_iff_disclosed (served : List HashOutput)
     (digest : HashOutput) :
     Covered (servedDisclosures served) (MessageDigest.parse digest) ↔
       ∀ tree : ForsCoverage.Tree,
-        GraphStakes.forsIndex (MessageDigest.forsIndices digest) tree ∈
-          disclosed served (SplitCharged.forsKeyOfDigest digest) := by
+        forsIndex (MessageDigest.forsIndices digest) tree ∈
+          disclosed served (HonestProbes.forsKeyOf digest) := by
   apply forall_congr'
   intro tree
   exact mem_servedDisclosures_iff_disclosed served digest tree _

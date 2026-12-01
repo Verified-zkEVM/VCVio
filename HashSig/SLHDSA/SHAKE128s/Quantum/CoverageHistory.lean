@@ -29,7 +29,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame QuantumGame ForsCoverage RandomizerGate QuantumComp
+open QuantumGame ForsCoverage RandomizerGate QuantumComp CanonicalAvailability
 
 /-- A frame's installed signing nonce paired with the digest read at that nonce. -/
 abbrev SigningRecords := Bytes → Option (Digest × HashOutput)
@@ -307,7 +307,7 @@ theorem RecordedSigningHistory.freshPort {B : ℕ} {D : Finset Bytes}
 private theorem signingReply_allowed {B : ℕ} (request : Message) (setup : Setup)
     (nonce : Digest) (word : HashOutput) :
     replyAllowed (B := B) (.inr request) (signingReply setup nonce word) :=
-  ⟨some (ShareSigner.cellSig setup.warm setup.sk nonce word), rfl⟩
+  ⟨some (cellSig setup.warm setup.sk nonce word), rfl⟩
 
 variable {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
   (setup : Setup) (S : Finset Bytes)

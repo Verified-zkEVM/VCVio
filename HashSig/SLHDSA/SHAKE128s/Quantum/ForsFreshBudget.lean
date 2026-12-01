@@ -31,7 +31,7 @@ open Quantum Matrix OracleComp OracleSpec
 open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open AdaptiveFors QuantumGame ForsCoverage ShareGame
+open AdaptiveFors QuantumGame ForsCoverage
 
 variable {B : ℕ} {D : Finset Bytes} {S : Finset Bytes}
 

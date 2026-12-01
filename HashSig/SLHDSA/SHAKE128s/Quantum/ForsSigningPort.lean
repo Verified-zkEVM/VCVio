@@ -35,7 +35,7 @@ open Quantum Matrix OracleComp OracleSpec
 open scoped BigOperators ComplexOrder ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open AdaptiveFors QuantumGame ForsCoverage ShareGame
+open AdaptiveFors QuantumGame ForsCoverage
 
 /-- All raw digest addresses available to a signing request at one frame,
 indexed injectively by the full nonce. -/

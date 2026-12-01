@@ -22,7 +22,7 @@ public section
 open Quantum OracleComp
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame ForsCoverage
+open ForsCoverage
 
 /-- Decode the full additive table with the reference experiment's off-domain default. -/
 noncomputable def rawBase (D : Finset Bytes) (H : D → DigestBits) : Bytes → HashOutput :=

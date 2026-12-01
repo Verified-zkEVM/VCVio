@@ -21,7 +21,7 @@ public section
 
 open Quantum
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumGame ForsCoverage ShareGame
+open QuantumGame ForsCoverage
 
 /-- The raw byte observer on an already recorded answer has the same branches
 as a pure return, including its action on the entire compressed database. -/

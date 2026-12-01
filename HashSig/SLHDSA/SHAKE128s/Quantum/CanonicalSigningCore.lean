@@ -49,6 +49,11 @@ theorem signInternalWithRandomizer_eq {m : Type → Type} [Monad m]
     (randomizer : Digest) (digest : HashOutput) : Signature :=
   @signAfter Id _ (replayQuery cache) randomizer sk digest
 
+/-- The structural signature carries the randomizer supplied to the signer. -/
+theorem cellSig_randomizer (cache : QueryCache HashSpec) (sk : SecretKey)
+    (randomizer : Digest) (digest : HashOutput) :
+    (cellSig cache sk randomizer digest).randomizer = randomizer := rfl
+
 /-- The FORS and hypertree components determine the structural signature at its randomizer. -/
 theorem cellSig_eq_of_parts (cache : QueryCache HashSpec) (sk : SecretKey)
     (digest : HashOutput) (sig : Signature)

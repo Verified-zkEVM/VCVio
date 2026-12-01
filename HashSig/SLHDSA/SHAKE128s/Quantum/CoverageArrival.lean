@@ -25,7 +25,7 @@ open Quantum OracleComp OracleSpec
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame QuantumGame QuantumComp ForsCoverage RandomizerGate
+open QuantumGame QuantumComp ForsCoverage RandomizerGate
 
 variable {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
   (setup : Setup)

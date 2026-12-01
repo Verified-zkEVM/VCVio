@@ -36,7 +36,7 @@ open scoped ENNReal BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open AdaptiveFors ForsCoverage ShareGame QuantumGame QuantumComp RandomizerGate
+open AdaptiveFors ForsCoverage QuantumGame QuantumComp RandomizerGate
 
 variable {D : Finset Bytes}
 

@@ -26,7 +26,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame ShareGame RandomizerGate ForsCoverage
+open QuantumGame RandomizerGate ForsCoverage
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 variable {B : ℕ} {E : QReg} (a : Adversary B E (PublicKeyCore FIPS205.core))

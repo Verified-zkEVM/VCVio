@@ -25,7 +25,7 @@ open Quantum OracleComp OracleSpec IPFunctor MeasureTheory
 open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumComp QuantumGame ForsCoverage ShareGame
+open QuantumComp QuantumGame ForsCoverage
 
 /-- The nonce installed at each previously signed in-tape frame. -/
 abbrev NonceCache := Bytes → Option Digest

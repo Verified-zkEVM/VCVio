@@ -21,7 +21,7 @@ public section
 
 open Quantum
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open AdaptiveFors ForsCoverage ShareGame
+open AdaptiveFors ForsCoverage
 
 /-- Finite signing frames and their raw digest addresses in the compiled game. -/
 structure SigningScope (D : Finset Bytes) (pk : PublicKey) (S : Finset Bytes) where

@@ -151,7 +151,7 @@ theorem basisReadAcrossSign_agrees (scheme : Game.ExternalScheme FIPS205.Answer 
 end SLHDSA.SHAKE128s.QuantumGame
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumGame ForsCoverage ShareGame
+open QuantumGame ForsCoverage
 
 /-- After signing and any intervening compressed program, signing at the same
 frame returns the original digest and signature on the entire surviving branch. -/

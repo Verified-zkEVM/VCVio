@@ -14,7 +14,7 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalForgeryEvents
 import all HashSig.SLHDSA.SHAKE128s.Quantum.FirstFrameSigning
-import HashSig.SLHDSA.SHAKE128s.Proof.ShareEvent
+import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningCore
 
 /-!
 # Deferred signing in the stock fresh covered-digest experiment
@@ -30,7 +30,7 @@ open Quantum OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame QuantumGame ForsCoverage RandomizerGate
+open QuantumGame ForsCoverage RandomizerGate
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 open Classical in
@@ -41,14 +41,27 @@ noncomputable def loggedNonce (log : Game.SigningLog) (f : Bytes) : Digest :=
     ((h.choose.2.bind Signature.fromBytes?).map Signature.randomizer).getD 0
   else 0
 
+private theorem loggedNonce_of_reply (log : Game.SigningLog) (f : Bytes)
+    (has : ∃ e ∈ log, e.1.frame = some f) (sig : Signature)
+    (reply : has.choose.2 = some sig.toBytes) :
+    loggedNonce log f = sig.randomizer := by
+  classical
+  rw [loggedNonce, dite_eq_left has, reply, Option.bind_some, Signature.fromBytes_toBytes,
+    Option.map_some, Option.getD_some]
+
 private theorem loggedNonce_eq {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
     {log : Game.SigningLog} {served : List HashOutput} (tracks : SigningLogTracks setup base memo
       log served) {f : Bytes} (has : ∃ e ∈ log, e.1.frame = some f) :
     loggedNonce log f = memo f := by
   classical
-  rw [loggedNonce, dite_eq_left has, tracks.2 _ has.choose_spec.1]
-  simp [signingResult, drawSigningDigest, has.choose_spec.2, assembleSignature,
-    Signature.fromBytes_toBytes, ShareEvent.cellSig_randomizer]
+  let word := base (Hashing.messageInput (memo f) setup.pk f)
+  let sig := cellSig setup.warm setup.sk (memo f) word
+  have reply : has.choose.2 = some sig.toBytes := by
+    have h := tracks.2 _ has.choose_spec.1
+    rw [signingResult, drawSigningDigest, has.choose_spec.2, assembleSignature] at h
+    exact h
+  exact (loggedNonce_of_reply log f has sig reply).trans
+    (cellSig_randomizer setup.warm setup.sk (memo f) word)
 
 private theorem loggedNonce_freshCovered {setup : Setup} {base : Bytes → HashOutput}
     {memo : Bytes → Digest} {log : Game.SigningLog} {served : List HashOutput}

@@ -287,7 +287,7 @@ end SLHDSA.SHAKE128s.AdaptiveFors
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open AdaptiveFors ForsCoverage ShareGame
+open AdaptiveFors ForsCoverage
 
 private theorem potential_coveragePort_direct_le
     {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)

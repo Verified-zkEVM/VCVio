@@ -33,7 +33,7 @@ open Quantum Matrix OracleComp OracleSpec
 open scoped ENNReal BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumComp QuantumGame ForsCoverage ShareGame AdaptiveFors
+open QuantumComp QuantumGame ForsCoverage AdaptiveFors
 
 variable {B : ℕ} {D : Finset Bytes} {pk : PublicKey} {S : Finset Bytes}
 

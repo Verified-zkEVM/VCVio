@@ -100,7 +100,7 @@ end Quantum.QuantumComp
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame QuantumComp RandomizerGate ShareGame
+open QuantumGame QuantumComp RandomizerGate
 
 private noncomputable def forgeryMarker {B : ℕ} {E : QReg} (g : Game.Forgery × Game.SigningLog) :
     QComp (Spec B) (QReg.of (Workspace B E)) (QReg.of (Workspace B E)) Unit := by

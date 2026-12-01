@@ -257,7 +257,7 @@ end SLHDSA.SHAKE128s.AdaptiveFors
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open AdaptiveFors ForsCoverage ShareGame
+open AdaptiveFors ForsCoverage
 
 variable {D : Finset Bytes} {W : QReg}
 

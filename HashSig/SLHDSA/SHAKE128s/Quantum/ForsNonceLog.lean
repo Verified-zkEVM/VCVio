@@ -19,7 +19,7 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CoverageHistory
-import HashSig.SLHDSA.SHAKE128s.Proof.ShareEvent
+import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningCore
 
 /-!
 # Nonce provenance in the deferred wire signing log
@@ -33,7 +33,7 @@ public section
 
 open Quantum OracleComp OracleSpec IPFunctor
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-open QuantumGame ShareGame ForsCoverage
+open QuantumGame ForsCoverage
 open QuantumComp
 
 private abbrev NonceLogSpec (B : ℕ) := referenceSpec (QuantumGame.Address B)
@@ -63,6 +63,40 @@ private theorem NonceLogTracks.append_invalid {c : NonceCache} {log : Game.Signi
     · obtain rfl := List.mem_singleton.mp added
       simp [invalid] at has
 
+private theorem NonceLogTracks.append_signature {c : NonceCache} {log : Game.SigningLog}
+    (track : NonceLogTracks c log) (request : Message) (frame : Bytes)
+    (framed : request.frame = some frame) (nonce : Digest) (wire : Bytes) (sig : Signature)
+    (parsed : Signature.fromBytes? wire = some sig) (carried : sig.randomizer = nonce)
+    (known : c frame = none ∨ c frame = some nonce) :
+    NonceLogTracks (Function.update c frame (some nonce))
+      (log ++ [⟨request, some wire⟩]) := by
+  classical
+  constructor
+  · intro f value written
+    by_cases eq : f = frame
+    · subst f
+      exact ⟨⟨request, some wire⟩, List.mem_append_right _ (List.mem_singleton.mpr rfl),
+        framed⟩
+    · rw [Function.update_of_ne eq] at written
+      obtain ⟨entry, member, has⟩ := track.present f value written
+      exact ⟨entry, List.mem_append_left _ member, has⟩
+  · intro entry member f has
+    rcases List.mem_append.mp member with old | added
+    · obtain ⟨oldSig, parsed, installed⟩ := track.nonce entry old f has
+      refine ⟨oldSig, parsed, ?_⟩
+      by_cases eq : f = frame
+      · subst f
+        rw [Function.update_self]
+        rcases known with absent | same
+        · exact False.elim (by rw [installed] at absent; cases absent)
+        · exact same.symm.trans installed
+      · rwa [Function.update_of_ne eq]
+    · obtain rfl := List.mem_singleton.mp added
+      obtain rfl : f = frame := (Option.some.inj (has.symm.trans framed))
+      refine ⟨sig, ?_, ?_⟩
+      · exact parsed
+      · rw [Function.update_self, carried]
+
 private theorem NonceLogTracks.append_reply {B : ℕ} (setup : Setup)
     {c : NonceCache} {log : Game.SigningLog} (track : NonceLogTracks c log)
     (request : Message) (r : SigningResult)
@@ -78,7 +112,7 @@ private theorem NonceLogTracks.append_reply {B : ℕ} (setup : Setup)
   | some frame =>
     simp only [cacheReplyAllowed, framed] at allowed
     obtain ⟨nonce, word, rfl, known⟩ := allowed
-    let sig := ShareSigner.cellSig setup.warm setup.sk nonce word
+    let sig := cellSig setup.warm setup.sk nonce word
     have reply : assembleSignature setup (some (nonce, word)) = some sig.toBytes := rfl
     have update : cacheAfterReply (B := B) (.inr request)
         (some (nonce, word), assembleSignature setup (some (nonce, word))) c =
@@ -87,31 +121,8 @@ private theorem NonceLogTracks.append_reply {B : ℕ} (setup : Setup)
     rw [update]
     change NonceLogTracks _ (log ++ [⟨request, assembleSignature setup (some (nonce, word))⟩])
     rw [reply]
-    constructor
-    · intro f value written
-      by_cases eq : f = frame
-      · subst f
-        exact ⟨⟨request, some sig.toBytes⟩, List.mem_append_right _ (List.mem_singleton.mpr rfl),
-          framed⟩
-      · rw [Function.update_of_ne eq] at written
-        obtain ⟨entry, member, has⟩ := track.present f value written
-        exact ⟨entry, List.mem_append_left _ member, has⟩
-    · intro entry member f has
-      rcases List.mem_append.mp member with old | added
-      · obtain ⟨oldSig, parsed, installed⟩ := track.nonce entry old f has
-        refine ⟨oldSig, parsed, ?_⟩
-        by_cases eq : f = frame
-        · subst f
-          rw [Function.update_self]
-          rcases known with absent | same
-          · exact False.elim (by rw [installed] at absent; cases absent)
-          · exact same.symm.trans installed
-        · rwa [Function.update_of_ne eq]
-      · obtain rfl := List.mem_singleton.mp added
-        obtain rfl : f = frame := (Option.some.inj (has.symm.trans framed))
-        refine ⟨sig, ?_, ?_⟩
-        · simp only [Option.bind_some, Signature.fromBytes_toBytes]
-        · rw [Function.update_self, ShareEvent.cellSig_randomizer]
+    exact track.append_signature request frame framed nonce sig.toBytes sig
+      (Signature.fromBytes_toBytes sig) (cellSig_randomizer setup.warm setup.sk nonce word) known
 
 /-- The terminal log detects every raw digest address excluded by the cache. -/
 theorem NonceLogTracks.loggedDigestAddress_of_cache {c : NonceCache} {log : Game.SigningLog}

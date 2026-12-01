@@ -8,6 +8,7 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
+import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
 
 /-!
 # Occupation of a fresh frame's signing-address family
