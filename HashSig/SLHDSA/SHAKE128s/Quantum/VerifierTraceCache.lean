@@ -8,6 +8,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
+import VCVio.OracleComp.QueryTracking.RunLog
 import all HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 
@@ -34,13 +35,14 @@ theorem wire_verify_log_eq_of_agree (left right : QueryCache HashSpec) (pk : Pub
     (agree : ∀ x, (∃ e ∈ wireVerifyLog left pk request wire, e.1 = .inr x) →
       replay left x = replay right x) :
     wireVerifyLog left pk request wire = wireVerifyLog right pk request wire := by
-  unfold wireVerifyLog
-  apply congrArg Prod.snd
-  apply run_simulateQ_withLogging_eq_of_agree
+  simp only [wireVerifyLog, run_simulateQ_withLogging_eq_runLog, Id.run]
+  apply runLog_eq_of_forall_mem_runLog
   intro e he
+  have logged : e ∈ wireVerifyLog left pk request wire := by
+    simpa only [wireVerifyLog, run_simulateQ_withLogging_eq_runLog, Id.run] using he
   cases hi : e.1 with
   | inl _ => rfl
-  | inr x => exact congrArg Bridge.answerEquiv (agree x ⟨e, he, hi⟩)
+  | inr x => exact congrArg Bridge.answerEquiv (agree x ⟨e, logged, hi⟩)
 
 /-- Record the actual raw verifier inputs in a sparse cache extending the supplied cache. -/
 noncomputable def verifierTraceCache (table initial : QueryCache HashSpec) (pk : PublicKey)

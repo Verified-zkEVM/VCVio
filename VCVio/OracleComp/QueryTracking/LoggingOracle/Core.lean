@@ -662,22 +662,6 @@ theorem holds_of_mem_run_simulateQ_withLogging
       · exact hbound.1
       · exact ih (so t).run (hbound.2 _) e he
 
-/-- If two deterministic handlers agree on every input reached by the left execution, their
-logged runs have the same result and ordered query log. -/
-theorem run_simulateQ_withLogging_eq_of_agree {ι : Type} {spec : OracleSpec.{0, 0} ι}
-    {α : Type} (left right : QueryImpl spec Id) (oa : OracleComp spec α)
-    (agree : ∀ e ∈ (simulateQ left.withLogging oa).run.run.2, left e.1 = right e.1) :
-    (simulateQ left.withLogging oa).run.run = (simulateQ right.withLogging oa).run.run := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind input next ih =>
-    simp only [simulateQ_query_bind, OracleQuery.input_query, OracleQuery.cont_query,
-      monadLift_self, WriterT.run_bind', QueryImpl.run_withLogging_apply, Id.run_bind,
-      Id.run_map, Prod.map_snd, Id.run_pure, id_eq, List.singleton_append] at agree ⊢
-    have h : left input = right input := agree ⟨input, (left input).run⟩ List.mem_cons_self
-    have tail := ih (left input).run fun e he => agree e (List.mem_cons_of_mem _ he)
-    rw [← h, tail]
-
 /-- A predicate-only query bound controls every entry of every `loggingOracle` trace in support:
 if every query `oa` can make is to an index satisfying `P`, then each entry of each support
 point's log records a `P`-index at its input. Structural reachability bounds the possible traces

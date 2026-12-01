@@ -13,6 +13,7 @@ import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes.Keygen
 import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.Coinductive.DynSystem
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
+import VCVio.OracleComp.QueryTracking.RunLog
 
 /-!
 # Fixed-table query witnesses for the wire verifier
@@ -160,19 +161,15 @@ theorem wire_verify_eq_of_no_hit (left right : QueryCache HashSpec) (pk : Public
     (agree : ∀ input, ¬ hit input → replay left input = replay right input)
     (noHit : ¬ ∃ input, (∃ e ∈ wireVerifyLog left pk request wire, e.1 = .inr input) ∧ hit input) :
     wireVerifyResult left pk request wire = wireVerifyResult right pk request wire := by
-  let verify := FIPS205.scheme.verify (Bridge.pkMap pk) request wire
-  have h := run_simulateQ_withLogging_eq_of_agree (replayWire left) (replayWire right) verify
-    (fun e he => by
-      cases hi : e.1 with
-      | inl _ => rfl
-      | inr input =>
-        exact congrArg Bridge.answerEquiv (agree input (fun hhit =>
-          noHit ⟨input, ⟨e, he, hi⟩, hhit⟩)))
-  have result := congrArg Prod.fst h
-  change (Prod.fst <$> (simulateQ (replayWire left).withLogging verify).run).run =
-    (Prod.fst <$> (simulateQ (replayWire right).withLogging verify).run).run at result
-  rw [QueryImpl.fst_map_run_withLogging, QueryImpl.fst_map_run_withLogging] at result
-  exact result
+  apply evalWithAnswerFn_eq_of_forall_mem_runLog
+  intro e he
+  have logged : e ∈ wireVerifyLog left pk request wire := by
+    simpa only [wireVerifyLog, run_simulateQ_withLogging_eq_runLog, Id.run] using he
+  cases hi : e.1 with
+  | inl _ => rfl
+  | inr input =>
+    exact congrArg Bridge.answerEquiv (agree input (fun hhit =>
+      noHit ⟨input, ⟨e, logged, hi⟩, hhit⟩))
 
 /-- The stock verifier's ordered raw query log is the hash-only verifier log,
 with each answer encoded as one 30-byte oracle response. -/
