@@ -84,11 +84,13 @@ private def client (request : Nat) (pk : Nat) :
     let selected ← liftM ((traffic + (Nat →ₒ Except Nat Nat)).query (.inl (.inl true)))
     return (request, signature + selected.getD 0)
 
-private def handler : QueryImpl traffic (StateT (List Nat × Nat) Id)
-  | .inl false => StateT.mk fun state => pure ((), state)
-  | .inl true => StateT.mk fun state => pure (none, state)
-  | .inr input => StateT.mk fun (log, count) =>
-      pure (input + count, (log ++ [input], count + 1))
+@[simps -isSimp]
+private def handler : QueryImpl traffic (StateT (List Nat × Nat) Id) where
+  toFun
+    | .inl false => StateT.mk fun state => pure ((), state)
+    | .inl true => StateT.mk fun state => pure (none, state)
+    | .inr input => StateT.mk fun (log, count) =>
+        pure (input + count, (log ++ [input], count + 1))
 
 private theorem costed_map {α β : Type} (phase : Phase)
     (f : α → β) (body : OracleComp traffic α) :
@@ -110,7 +112,7 @@ private theorem adaptive_base (seed request count : Nat) (log : List Nat) :
     costed_bind, costed_query, costed_map,
     QueryImpl.withAddCost_apply, QueryImpl.withLogging_apply,
     AddWriterT.runAdd, AddWriterT.addTell, WriterT.run_bind,
-    handler, policy, weight, Nat.add_assoc, List.append_assoc]
+    handler_apply, policy, weight, Nat.add_assoc, List.append_assoc]
 
 -- Apply the public law to that same adaptive execution, from every warm starting counter.
 private theorem adaptive_warm_full_state (seed request count start : Nat) (log : List Nat) :
@@ -137,7 +139,9 @@ private def pureView :
     | .error _ => none
     | .ok signature => some signature
 
-private def unitHandler : QueryImpl UnitTraffic (StateT Unit Id) := fun _ => pure ()
+@[simps]
+private def unitHandler : QueryImpl UnitTraffic (StateT Unit Id) where
+  toFun _ := pure ()
 
 private theorem pure_boundary (start : Nat) :
     ((simulateQ (unitHandler.extendState (fun _ _ _ _ n => n))
@@ -203,7 +207,7 @@ private theorem phase_charge_not_metered (start : Nat) :
   simp [countedExperiment, countedAfterKeygen, countedPhase, countedPhaseUsing,
     countedHandlerUsing, phaseView, oneDirect, costed,
     QueryImpl.withAddCost_apply, phasePolicy, AddWriterT.runAdd, AddWriterT.addTell,
-    WriterT.run_bind, unitHandler, QueryImpl.extendState_apply, Nat.add_assoc]
+    WriterT.run_bind, QueryImpl.extendState_apply, Nat.add_assoc]
 
 private theorem phase_charge_breaks_coherence (start : Nat) :
     let result := ((simulateQ (unitHandler.extendState (fun _ _ _ _ n => n + 1))
