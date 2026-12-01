@@ -53,6 +53,21 @@ lemma lookup?_cons (t' : spec.Domain) (u : spec.Range t') (rest : QueryLog spec)
       = if ht : t' = t then some (ht ▸ u) else lookup? rest t := by
   by_cases ht : t' = t <;> simp [lookup?, getQueryValue?, ht]
 
+/-- The reply returned by a successful first-match lookup occurs in the log. -/
+theorem mem_of_lookup?_eq_some (log : QueryLog spec) (t : spec.Domain) (v : spec.Range t)
+    (h : log.lookup? t = some v) : ⟨t, v⟩ ∈ log := by
+  induction log with
+  | nil => simp at h
+  | cons a log ih =>
+    obtain ⟨q, u⟩ := a
+    rw [lookup?_cons] at h
+    split at h
+    next eq =>
+      subst q
+      cases Option.some.inj h
+      exact .head _
+    next => exact .tail _ (ih h)
+
 /-- `lookup?` scans left-to-right through an append: the second log answers only the
 queries the first leaves unanswered. -/
 lemma lookup?_append (l₁ l₂ : QueryLog spec) (t : spec.Domain) :
@@ -152,7 +167,7 @@ theorem withQueryLog_swapRight (p : OracleComp ((a + b) + c) α) :
   apply withQueryLog_simulateQ_of_query QueryImpl.swapRight QueryLog.swapRightEntry
   intro q
   rcases q with (q | q) | q <;>
-    simp [QueryImpl.swapRight, QueryLog.swapRightEntry, withQueryLog_query]
+    simp [QueryImpl.swapRight_apply, QueryLog.swapRightEntry, withQueryLog_query]
 
 /-- Embedding a logged computation preserves its log, with the corresponding query labels. -/
 theorem withQueryLog_insertMiddle (p : OracleComp (a + b) α) :
@@ -160,7 +175,7 @@ theorem withQueryLog_insertMiddle (p : OracleComp (a + b) α) :
       (fun z => (z.1, z.2.insertMiddle)) <$> p.withQueryLog.insertMiddle := by
   apply withQueryLog_simulateQ_of_query QueryImpl.insertMiddle QueryLog.insertMiddleEntry
   intro q
-  cases q <;> simp [QueryImpl.insertMiddle, QueryLog.insertMiddleEntry, withQueryLog_query]
+  cases q <;> simp [QueryImpl.insertMiddle_apply, QueryLog.insertMiddleEntry, withQueryLog_query]
 
 /-- Projecting away both merged slots preserves the retained query log. -/
 theorem fst_withQueryLog_mergeRight

@@ -41,11 +41,11 @@ noncomputable def classicalBatchQuery (ts : List X) :
           (fun m ↦ fun j ↦ (m.1 j).2) (fun _ ↦ ()))
 
 /-- Local coins together with one parallel basis call for each classical round. -/
-@[expose]
+@[expose, simps]
 noncomputable def classicalBatchImpl :
     QueryImpl (unifSpec + (X →ₒ Y).batch)
-      (QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit)) :=
-  fun t ↦ match t with
+      (QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit)) where
+  toFun t := match t with
     | .inl n => QComp.coinImpl (qromBatchSpec X Y) (QReg.of Unit) n
     | .inr ts => classicalBatchQuery (Y := Y) ts
 

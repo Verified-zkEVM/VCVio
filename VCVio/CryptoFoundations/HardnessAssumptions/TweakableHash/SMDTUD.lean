@@ -181,10 +181,10 @@ operational property: discarding a total sample can leave the advantage unchange
 
 Accepted queries are appended, so the history is in issue order and its `j`-th entry is the `j`-th
 target. -/
-@[expose] def SM_DT_UD_challengeOracle [DecidableEq Tweak] (world : SM_DT_UD_World)
+@[expose, simps] def SM_DT_UD_challengeOracle [DecidableEq Tweak] (world : SM_DT_UD_World)
     (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) (pk : PkSeed) :
-    QueryImpl (SM_DT_UD_challengeSpec Tweak Y) (StateT (SM_DT_UD_State Tweak) ProbComp) :=
-  fun t => do
+    QueryImpl (SM_DT_UD_challengeSpec Tweak Y) (StateT (SM_DT_UD_State Tweak) ProbComp) where
+  toFun t := do
     let s ← get
     if prob.numTargets ≤ s.1.length ∨ ¬ TweakFresh id s.1 s.2 t then
       return none
@@ -249,7 +249,7 @@ theorem SM_DT_UD_challengeOracle_run_of_fresh_real (hlen : qsChal.length < prob.
     (SM_DT_UD_challengeOracle .real prob pk t).run (qsChal, twsColl) =
       (fun x => (some (prob.th.eval pk t (prob.emb x)), (qsChal ++ [t], twsColl))) <$>
         prob.inputGen := by
-  simp [SM_DT_UD_challengeOracle, SM_DT_UD_response, Nat.not_le.mpr hlen, hfresh,
+  simp [SM_DT_UD_challengeOracle_apply, SM_DT_UD_response, Nat.not_le.mpr hlen, hfresh,
     Functor.map_map]
 
 /-- In the ideal world, the same query answers with a sample of `outputGen`, independently of the
@@ -258,10 +258,98 @@ theorem SM_DT_UD_challengeOracle_run_of_fresh_ideal (hlen : qsChal.length < prob
     (hfresh : TweakFresh id qsChal twsColl t) :
     (SM_DT_UD_challengeOracle .ideal prob pk t).run (qsChal, twsColl) =
       (fun y => (some y, (qsChal ++ [t], twsColl))) <$> prob.outputGen := by
-  simp [SM_DT_UD_challengeOracle, SM_DT_UD_response, Nat.not_le.mpr hlen, hfresh,
+  simp [SM_DT_UD_challengeOracle_apply, SM_DT_UD_response, Nat.not_le.mpr hlen, hfresh,
     Functor.map_map]
 
+/-- In either world, a query with a fresh tweak below the target cap answers with
+`SM_DT_UD_response` and appends the tweak to the challenge history. -/
+theorem SM_DT_UD_challengeOracle_run_of_fresh {world : SM_DT_UD_World}
+    (hlen : qsChal.length < prob.numTargets) (hfresh : TweakFresh id qsChal twsColl t) :
+    (SM_DT_UD_challengeOracle world prob pk t).run (qsChal, twsColl) =
+      (fun y => (some y, (qsChal ++ [t], twsColl))) <$> SM_DT_UD_response world prob pk t := by
+  simp [SM_DT_UD_challengeOracle, Nat.not_le.mpr hlen, hfresh]
+
 end AcceptedBranches
+
+/-! ## Registering a list of targets -/
+
+section Registration
+
+variable [DecidableEq Tweak] {world : SM_DT_UD_World}
+  {prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y} {pk : PkSeed} {qsChal twsColl : List Tweak}
+
+/-- A challenge query, run through the game's oracles, is the challenge oracle. -/
+theorem SM_DT_UD_oracles_run_challenge (t : Tweak) (s : SM_DT_UD_State Tweak) :
+    (simulateQ (SM_DT_UD_oracles world prob pk)
+      (liftM ((unifSpec + (SM_DT_UD_challengeSpec Tweak Y + collectionSpec prob.thColl)).query
+        (.inr (.inl t))))).run s =
+      (SM_DT_UD_challengeOracle world prob pk t).run s := by
+  rw [SM_DT_UD_oracles, QueryImpl.simulateQ_add_query_right, QueryImpl.add_apply_inl]
+
+/-- A sampling program lifted to the game's oracle interface runs as itself and leaves the game
+state unchanged. -/
+theorem SM_DT_UD_oracles_run_liftComp {α : Type} (oa : ProbComp α) (s : SM_DT_UD_State Tweak) :
+    (simulateQ (SM_DT_UD_oracles world prob pk) (liftComp oa _)).run s =
+      (fun a => (a, s)) <$> oa := by
+  rw [SM_DT_UD_oracles, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
+    simulateQ_ofLift_eq_self]
+  simp
+
+/-- Ask the challenge oracle for each tweak of a list in order, and return the answers. If a
+query is refused the result is `none`. -/
+def SM_DT_UD_registerTargets (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
+    List Tweak → OracleComp
+      (unifSpec + (SM_DT_UD_challengeSpec Tweak Y + collectionSpec prob.thColl))
+      (Option (List Y))
+  | [] => pure (some [])
+  | t :: ts => do
+      let answer ← liftM ((unifSpec + (SM_DT_UD_challengeSpec Tweak Y +
+        collectionSpec prob.thColl)).query (.inr (.inl t)))
+      match answer with
+      | none => pure none
+      | some y => do
+          let rest ← SM_DT_UD_registerTargets prob ts
+          pure (rest.map (y :: ·))
+
+/-- Registering a list of distinct fresh tweaks that fits below the target cap: every query is
+accepted, the answers are `SM_DT_UD_response` at each tweak in order, and the tweaks are appended
+to the challenge history. -/
+theorem SM_DT_UD_registerTargets_run_of_fresh (ts : List Tweak) (hnodup : ts.Nodup)
+    (hfresh : ∀ t ∈ ts, TweakFresh id qsChal twsColl t)
+    (hcap : qsChal.length + ts.length ≤ prob.numTargets) :
+    (simulateQ (SM_DT_UD_oracles world prob pk) (SM_DT_UD_registerTargets prob ts)).run
+        (qsChal, twsColl) =
+      (fun ys => (some ys, (qsChal ++ ts, twsColl))) <$>
+        ts.mapM (SM_DT_UD_response world prob pk) := by
+  induction ts generalizing qsChal with
+  | nil => simp [SM_DT_UD_registerTargets]
+  | cons t ts ih =>
+    have ht : t ∉ ts := (List.nodup_cons.mp hnodup).1
+    have hlen : qsChal.length < prob.numTargets := by
+      simp only [List.length_cons] at hcap
+      omega
+    have hfresh' : ∀ t' ∈ ts, TweakFresh id (qsChal ++ [t]) twsColl t' := by
+      intro t' ht'
+      obtain ⟨hres, hcoll⟩ := hfresh t' (List.mem_cons_of_mem t ht')
+      refine ⟨?_, hcoll⟩
+      rw [not_tweakReserved_iff] at hres ⊢
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact hres e he
+      · rw [List.mem_singleton.mp he]
+        intro heq
+        exact ht ((id_eq t ▸ heq : t = t') ▸ ht')
+    have hcap' : (qsChal ++ [t]).length + ts.length ≤ prob.numTargets := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
+      omega
+    simp only [SM_DT_UD_registerTargets, simulateQ_bind, StateT.run_bind]
+    rw [SM_DT_UD_oracles_run_challenge,
+      SM_DT_UD_challengeOracle_run_of_fresh hlen (hfresh t (List.mem_cons_self ..))]
+    simp only [bind_map_left, simulateQ_bind, StateT.run_bind,
+      ih (List.nodup_cons.mp hnodup).2 hfresh' hcap']
+    simp [map_bind, Functor.map_map, bind_pure_comp]
+
+end Registration
 
 /-! ## The refusing branch
 
@@ -286,7 +374,7 @@ theorem SM_DT_UD_challengeOracle_run_of_refused
     (hrefused : prob.numTargets ≤ qsChal.length ∨ ¬ TweakFresh id qsChal twsColl t) :
     (SM_DT_UD_challengeOracle world prob pk t).run (qsChal, twsColl) =
       pure (none, (qsChal, twsColl)) := by
-  simp [SM_DT_UD_challengeOracle, hrefused]
+  simp [SM_DT_UD_challengeOracle_apply, hrefused]
 
 /-- A query reusing a tweak already in the challenge history is refused, and the state is
 unchanged. -/
@@ -337,7 +425,7 @@ theorem SM_DT_UD_challengeOracle_run_two_queries (hne : t₁ ≠ t₂) (hcap : 2
           SM_DT_UD_response world prob pk t₂) := by
   have h₁ : ¬ prob.numTargets ≤ 0 := by omega
   have h₂ : ¬ prob.numTargets ≤ 1 := by omega
-  simp [SM_DT_UD_challengeOracle, TweakFresh, TweakReserved, h₁, h₂, hne.symm,
+  simp [SM_DT_UD_challengeOracle_apply, TweakFresh, TweakReserved, h₁, h₂, hne.symm,
     StateT.run_bind, Functor.map_map]
 
 end IssueOrder
@@ -361,7 +449,7 @@ theorem SM_DT_UD_oracles_run_collection_repeated (q : (i : ι) × Tweak × prob.
         (SM_DT_UD_oracles world prob pk (.inr (.inr q))).run r.2) =
       pure (some (prob.thColl.eval q.1 pk q.2.1 q.2.2),
         (qsChal, twsColl ++ [q.2.1, q.2.1])) := by
-  simp [SM_DT_UD_oracles, collectionOracle, hnew]
+  simp [SM_DT_UD_oracles, collectionOracle_apply, hnew]
 
 end CollectionHalf
 

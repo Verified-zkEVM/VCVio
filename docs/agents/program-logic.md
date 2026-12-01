@@ -13,9 +13,11 @@ For continuous or otherwise non-discrete denotations, import PolyFun's
 `PolyFun.Control.Monad.Measure.Relational`. Its `ExpectationWP.RelWP` uses an almost-everywhere
 postcondition under a Mathlib `Measure.Coupling`, and `eRelWP` integrates quantitative
 post-expectations with `lintegral`. The `OracleComp` relational logic (`RelTriple`, `CouplingPost`,
-`eRelWP`) specializes these to the output measures observed in the discrete structure on each
-output type; its sequential rules need finite response types, and its anchoring and bijection
-rules for queries need uniform response measures.
+`eRelWP`) specializes these to the output measures in the discrete structure on each output
+type. Countable oracle response types suffice for the qualitative bind rule
+`OracleComp.ProgramLogic.Relational.relTriple_bind`. The quantitative bind rule
+`OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
+Anchoring and the query-bijection rules use uniform response measures.
 
 ## In-Tree Walkthroughs
 
@@ -35,6 +37,15 @@ lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, a
 `ExactWPMonad` supplies its exact pure, bind and map equations.
 `wp_eq_lintegral` integrates a measurable assertion in the chosen result space;
 `wp_eq_lintegral_map` observes an arbitrary assertion without requiring a space on hidden results.
+
+Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the
+same expectation one call at a time, integrating each continuation under the configured answer
+measure. It applies to an arbitrary postcondition and needs no measurable space on results.
+The uniform-draw and constant-postcondition equations accept any empty exception postcondition,
+including the unit value that core normalization leaves in verification conditions.
+`OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
+PolyFun's free-program expectation reading. The default query rule integrates the exact
+postcondition, while `OracleComp.Lower.Pointwise` lets `vcgen` descend through each answer.
 
 Use `finiteness` for `wp oa post ≠ ⊤` when the result type is finite and the postcondition is
 pointwise finite. An arbitrary quantitative postcondition may still take the value `⊤`.
@@ -417,6 +428,21 @@ Key rules:
 | `prEvent_eq_of_relTriple_eqRel` | Equal event probabilities from `EqRel` triple |
 | `prEvent_le_of_relTriple` | Event inequality from an implication along the coupling |
 
+### Comparing observable traces
+
+Choose what the observer sees and put it in the second component of each computation's output.
+For two runs with the same public inputs, use `OracleComp.Leakage.TraceNoninterference` when
+you can couple the runs so that their traces agree almost surely. Use
+`OracleComp.Leakage.ProbLeakFree` to compare the two trace laws directly, or
+`OracleComp.Leakage.LeakageBound` to bound the probability gap for every trace event.
+If the observer sees a ciphertext as well as a side channel, use the pair as the trace.
+See the [leakage judgments and composition rules](../../VCVio/ProgramLogic/Relational/Leakage.lean).
+
+The [one-time-pad trace proof](../../Examples/OneTimePad/LeakageFree.lean) uses a `Unit` cost.
+Even an empty sequence of queries gives the same trace as a nonempty one.
+For an exact count, the [explicit fair-bit key sampler](../../Examples/OneTimePad/ComputationalComplexity.lean)
+makes one coin query per bit on every complete path.
+
 ### Relational simulateQ
 
 For oracle simulation with state invariants:
@@ -448,16 +474,18 @@ The `WriterT`-based handlers come in both `Append`-parameterized
 `costOracle`) flavors. Their core interpretations are `WriterT.AppendWP` and
 `WriterT.MonoidWP`.
 
-### Whole-program invariant preservation (`SimSemantics/PreservesInv.lean`)
+### Whole-program invariant preservation
 
-Support-based invariant-preservation over `simulateQ`, for both the
-state-transformer and writer-transformer models:
+The support-based rules lift a property preserved by each query through `simulateQ`.
+The [state rules](../../VCVio/OracleComp/SimSemantics/StateT/PreservesInv.lean) track the
+state passed to each handler call. The [writer rules](../../VCVio/OracleComp/SimSemantics/WriterT/PreservesInv.lean)
+track the product of the increments the calls emit.
 
 | Definition | Shape | Meaning |
 |------------|-------|---------|
 | `QueryImpl.PreservesInv` | `σ → Prop` | every `(impl t).run σ₀` keeps the state invariant |
-| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | every `(impl t).run` step keeps `s₀ * w` satisfying `Inv` |
-| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | canonical builder: `Q` closed under `*` and holding on per-query increments yields `WriterPreservesInv` |
+| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | for every prefix `s₀` satisfying `Inv` and every supported query increment `w`, the product `s₀ * w` satisfies `Inv` |
+| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | if `Inv` is closed under multiplication, it suffices to prove it for each supported increment |
 | `OracleComp.simulateQ_run_preservesInv` | — | lift per-query `PreservesInv` to whole simulation |
 | `OracleComp.simulateQ_run_writerPreservesInv` | — | writer analogue |
 
@@ -471,10 +499,12 @@ state-transformer and writer-transformer models:
 Both instantiate PolyFun's `PFunctor.FreeM.triple_liftM_invariant`, which lifts a per-call
 invariant through `PFunctor.FreeM.liftM` into any `Std.WP.WPMonad`.
 
-`WriterPreservesInv` is the canonical invariant-preservation API for
-writer-based handlers like `countingOracle`/`costOracle`. Typical use:
-pick `Inv s := s ≤ B` (cost-budget) or `Inv s := s ∈ Submonoid.S` (stays
-in a submonoid).
+For `countingOracle`, adding a query preserves a lower bound on the accumulated count.
+For `costOracle`, if each charge belongs to a submonoid, every run starting in that
+submonoid stays in it. A fixed upper bound asks a different question. A natural-number
+counter at `B` satisfies `s ≤ B`, but a query that costs one takes it to `B + 1`.
+To bound the total charge on every completed path of a particular program, use
+[`WorstCaseCostBound`](../../VCVio/OracleComp/QueryTracking/CostModel.lean).
 
 Worked examples in `HandlerSpecs.lean`:
 
