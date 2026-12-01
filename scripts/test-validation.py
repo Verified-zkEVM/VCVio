@@ -37,6 +37,8 @@ class ValidationTests(unittest.TestCase):
         # Not a no-op stub: the default pass has to be shown to reach it.
         (scripts / "check-comment-fences.py").write_text(
             'print("comment fences: stub")\n')
+        (scripts / "check-kernel-bypass.py").write_text(
+            'print("kernel bypass: stub")\n')
         frontier = self.root / "VCVioFrontier" / "scripts"
         frontier.mkdir(parents=True)
         (frontier / "check-pins.py").write_text(
@@ -117,6 +119,11 @@ exec {shlex.quote(sys.executable)} "$@"
         result = self.validate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("comment fences: stub", result.stdout)
+
+    def test_kernel_bypass_check_runs_in_the_default_pass(self):
+        result = self.validate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("kernel bypass: stub", result.stdout)
 
     def test_frontier_isolation_runs_in_the_default_pass(self):
         result = self.validate()
