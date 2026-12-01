@@ -59,17 +59,16 @@ private theorem mapCost_costed (impl : QueryImpl S (OracleComp T))
       AddWriterT.addTell (cs (.ambient phase q)); liftM (impl q)))
     (phase : Phase) {α : Type} (body : OracleComp S α) :
     mapCost impl (costed cs phase body) = costed ct phase (simulateQ impl body) := by
-  have natural := PFunctor.FreeM.liftM_natural
-    ((QueryImpl.id' S).withAddCost (fun q => cs (.ambient phase q))) (mapCost impl) body
-  change mapCost impl (costed cs phase body) =
-    simulateQ (fun q => mapCost impl
-      (((QueryImpl.id' S).withAddCost (fun t => cs (.ambient phase t))) q)) body at natural
-  rw [natural]
-  simp only [mapCost_query, ← compatible]
-  change simulateQ (((QueryImpl.id' T).withAddCost
-    (fun q => ct (.ambient phase q))) ∘ₛ impl) body = _
-  rw [QueryImpl.simulateQ_compose]
-  rfl
+  calc
+    _ = simulateQ ⟨fun q => mapCost impl
+          (((QueryImpl.id' S).withAddCost (fun t => cs (.ambient phase t))) q)⟩ body :=
+      PFunctor.FreeM.liftM_natural _ (mapCost impl) body
+    _ = simulateQ (((QueryImpl.id' T).withAddCost
+          (fun q => ct (.ambient phase q))) ∘ₛ impl) body := by
+      congr 1
+      ext q : 1
+      exact (mapCost_query impl cs phase q).trans (compatible phase q).symm
+    _ = _ := QueryImpl.simulateQ_compose _ _ body
 
 /-- Exact query-cost compatibility extends to each complete phase component.
 
@@ -85,16 +84,10 @@ theorem costed_simulateQ (impl : QueryImpl S (OracleComp T))
       (costed ct phase (simulateQ impl body)).runAdd := by
   rw [← mapCost_runAdd, mapCost_costed impl cs ct compatible]
 
--- Map only the base of the existing chronological append writer.
-private def mapLog (impl : QueryImpl S (OracleComp T)) :
-    LoggedCostM S Request Reply C →ᵐ LoggedCostM T Request Reply C where
-  toFun {_α} action := WriterT.mk (mapCost impl action.run)
-  toFun_pure' value := by
-    apply WriterT.ext
-    simp only [WriterT.run_mk, WriterT.run_pure', MonadHom.mmap_pure]
-  toFun_bind' action next := by
-    apply WriterT.ext
-    simp only [WriterT.run_mk, WriterT.run_bind', MonadHom.mmap_bind, MonadHom.mmap_map]
+/-- The base map `mapCost` under the chronological log writer. -/
+private abbrev mapLog (impl : QueryImpl S (OracleComp T)) :
+    LoggedCostM S Request Reply C →ᵐ LoggedCostM T Request Reply C :=
+  WriterT.mapBaseAppendHom (mapCost impl)
 
 private theorem mapLog_signing (impl : QueryImpl S (OracleComp T))
     (cs : Event S Request → C) (ct : Event T Request → C)
@@ -131,7 +124,7 @@ private theorem mapLog_handler (impl : QueryImpl S (OracleComp T))
     apply WriterT.ext
     change (mapLog impl (liftM (((QueryImpl.id' S).withAddCost
       (fun input => cs (.ambient .adversary input))) q))).run = _
-    simp only [mapLog, WriterT.run_mk, WriterT.run_monadLift', MonadHom.mmap_map]
+    simp only [mapLog, WriterT.run_mapBaseAppendHom, WriterT.run_monadLift', MonadHom.mmap_map]
     change (fun x => (x, ∅)) <$> mapCost impl
       (((QueryImpl.id' S).withAddCost (fun t => cs (.ambient .adversary t))) q) = _
     rw [mapCost_query, ← compatible]
@@ -160,15 +153,19 @@ private theorem mapCost_phase (impl : QueryImpl S (OracleComp T))
     mapCost impl (countedPhase cs source pk sk body) =
       countedPhase ct target pk (keyMap sk)
         (simulateQ (impl.addLift (QueryImpl.id' (Request →ₒ Reply))) body) := by
-  have natural := PFunctor.FreeM.liftM_natural (countedHandler cs source pk sk)
-    (mapLog impl) body
-  change mapLog impl (simulateQ (countedHandler cs source pk sk) body) =
-    simulateQ (fun q => mapLog impl (countedHandler cs source pk sk q)) body at natural
-  change (mapLog impl (simulateQ (countedHandler cs source pk sk) body)).run = _
-  rw [natural]
-  simp only [mapLog_handler impl cs ct source target keyMap compatible attempt sign]
-  rw [QueryImpl.simulateQ_compose]
-  rfl
+  have natural : mapLog impl (simulateQ (countedHandler cs source pk sk) body) =
+      simulateQ (countedHandler ct target pk (keyMap sk))
+        (simulateQ (impl.addLift (QueryImpl.id' (Request →ₒ Reply))) body) := by
+    calc
+      _ = simulateQ ⟨fun q => mapLog impl (countedHandler cs source pk sk q)⟩ body :=
+        PFunctor.FreeM.liftM_natural _ (mapLog impl) body
+      _ = simulateQ ((countedHandler ct target pk (keyMap sk)) ∘ₛ
+            impl.addLift (QueryImpl.id' (Request →ₒ Reply))) body := by
+        congr 1
+        ext q : 1
+        exact mapLog_handler impl cs ct source target keyMap compatible attempt sign pk sk q
+      _ = _ := QueryImpl.simulateQ_compose _ _ body
+  exact congrArg (fun result : LoggedCostM T Request Reply C _ => result.run) natural
 
 private theorem costed_map (policy : Event T Request → C) (phase : Phase)
     {α β : Type} (body : OracleComp T α) (f : α → β) :
@@ -262,7 +259,8 @@ theorem countedExperiment_realize_injected (impl : QueryImpl S (OracleComp T))
     ext (q | request)
     · simp only [QueryImpl.apply_compose, QueryImpl.addLift_def, QueryImpl.add_apply_inl,
         QueryImpl.liftTarget_apply, QueryImpl.simulateQ_add_liftM_left]
-      have h := congrFun roundtrip q
+      have h : simulateQ impl (inject q) = QueryImpl.id' T q := by
+        rw [← QueryImpl.apply_compose, roundtrip]
       rw [simulateQ_liftTarget]
       exact congrArg (fun body : OracleComp T (T.Range q) =>
         (liftM body : OracleComp (T + (Request →ₒ Reply)) (T.Range q))) h

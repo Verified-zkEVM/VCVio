@@ -34,16 +34,19 @@ abbrev Cost := FreeAddMonoid Bool
 abbrev Reply := Except Unit Nat
 
 /-- Interpret a macro by querying the false-labelled port before the true-labelled port. -/
-def expand : QueryImpl Source (OracleComp Target)
-  | .inl q => liftM (Target.query q)
-  | .inr n => do
-    let first ← Target.query (n, false)
-    let _ ← Target.query (n, true)
-    return first
+@[expose, simps -isSimp]
+def expand : QueryImpl Source (OracleComp Target) where
+  toFun
+    | .inl q => liftM (Target.query q)
+    | .inr n => do
+      let first ← Target.query (n, false)
+      let _ ← Target.query (n, true)
+      return first
 
 /-- Give the original client access only to the forwarded target ports. -/
-def inject : QueryImpl Target (OracleComp Source) := fun q =>
-  liftM (Source.query (.inl q))
+@[expose, simps]
+def inject : QueryImpl Target (OracleComp Source) where
+  toFun q := liftM (Source.query (.inl q))
 
 /-- Every target call contributes its label, and signing attempts contribute no label. -/
 def targetCost : Event Target Nat → Cost
@@ -62,15 +65,15 @@ theorem expansion_cost (phase : Phase) (q : Source.Domain) :
       AddWriterT.addTell (sourceCost (.ambient phase q)); liftM (expand q)) := by
   cases q with
   | inl q =>
-    simp [expand, costed_query, sourceCost, targetCost]
+    simp [expand_apply, costed_query, sourceCost, targetCost]
   | inr n =>
     apply WriterT.ext
-    simp [expand, costed_bind, costed_query, costed_pure, sourceCost, targetCost,
+    simp [expand_apply, costed_bind, costed_query, costed_pure, sourceCost, targetCost,
       WriterT.run_bind, monad_norm]
 
 theorem injection_left_inverse : expand ∘ₛ inject = QueryImpl.id' Target := by
-  funext q
-  simp [QueryImpl.apply_compose, inject, expand]
+  ext q : 1
+  simp [expand_apply]
 
 /-- A Unit-keyed service rejects even requests and answers odd requests through a macro. -/
 def sourceView (pk : Nat) : SigningView (OracleComp Source) Nat Nat Unit Nat Reply where
