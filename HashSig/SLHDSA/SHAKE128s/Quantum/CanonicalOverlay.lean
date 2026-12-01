@@ -6,10 +6,8 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Proof.ShareGame
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSignatureReads
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
-import HashSig.SLHDSA.SHAKE128s.Proof.ShareBlindFacts
-import HashSig.SLHDSA.SHAKE128s.Proof.ShareUntilBad
 import all HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
 
 /-!
@@ -26,38 +24,70 @@ public section
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open CanonicalGraph ShareGame
+open OracleComp OracleSpec CanonicalGraph CanonicalAvailability
+
+/-- A coordinate is available at the ledger's current signing digests. -/
+@[expose] noncomputable def available (setup : Setup) (served : List HashOutput) : Node → Prop :=
+  CanonicalAvailability.available setup.table.1 served
+
+open Classical in
+private noncomputable def openParents (opened : Node → Prop) : List StructuralNode :=
+  Programming.order.filter fun parent => decide (∀ child ∈ parent.children, opened child)
+
+open Classical in
+private theorem mem_openParents (opened : Node → Prop) (parent : StructuralNode) :
+    parent ∈ openParents opened ↔ ∀ child ∈ parent.children, opened child := by
+  simp [openParents, Programming.mem_order]
+
+/-- The canonical table restricted to inputs whose children are available. -/
+noncomputable def openAt (setup : Setup) (served : List HashOutput) : QueryCache HashSpec :=
+  Programming.cacheFrom setup.publicSeed setup.table.1 (fullOutput setup.table.1 setup.table.2)
+    (openParents (available setup served)) ∅
+
+/-- When all children are available, the open cache gives the full canonical answer. -/
+theorem openAt_lookup (setup : Setup) (served : List HashOutput) (parent : StructuralNode)
+    (hchildren : ∀ child ∈ parent.children, available setup served child) :
+    openAt setup served (canonicalInput setup.publicSeed setup.table.1 parent) =
+      some (fullOutput setup.table.1 setup.table.2 parent) := by
+  rw [openAt, Programming.cacheFrom_lookup, ite_eq_left ((mem_openParents _ _).mpr hchildren)]
+
+/-- Each answer in the open cache agrees with the warm cache. -/
+theorem openAt_le_warm (setup : Setup) (served : List HashOutput) (input : Bytes)
+    (answer : HashOutput) (hopen : openAt setup served input = some answer) :
+    setup.warm input = some answer := by
+  have hsome : openAt setup served input ≠ none := by simp [hopen]
+  obtain ⟨parent, rfl⟩ := Programming.cacheFrom_empty_canonical _ _ _ _ _ hsome
+  rw [Setup.warm_lookup]
+  rw [openAt, Programming.cacheFrom_lookup] at hopen
+  split at hopen
+  · exact hopen
+  · simp at hopen
 
 /-- The reference table at the current ledger, falling back to one fixed base table. -/
 noncomputable def reference (setup : Setup) (served : List HashOutput)
     (base : Bytes → HashOutput) (input : Bytes) : HashOutput :=
   (openAt setup served input).getD (base input)
 
-/-- The table that installs all the graph's canonical entries over the fixed base table. -/
-noncomputable def full (setup : Setup)
-    (base : Bytes → HashOutput) (input : Bytes) : HashOutput :=
-  (setup.warm input).getD (base input)
-
 /-- Locate a single-child input and recover the child value carried in its payload. -/
 noncomputable def locateGuess (publicSeed : Digest) (input : Bytes) : Option (Node × Digest) := by
   classical
-  exact (GraphStakes.locate publicSeed input).bind fun node =>
-    if h : ∃ value, GraphStakes.inputOf publicSeed node value = input then
+  exact (CanonicalAvailability.locate publicSeed input).bind fun node =>
+    if h : ∃ value, CanonicalAvailability.inputOf publicSeed node value = input then
       some (node.child, h.choose)
     else none
 
 /-- The locator recovers both the staked cell and the payload from a candidate input. -/
-theorem locateGuess_inputOf (publicSeed : Digest) (node : GraphStakes.SensitiveNode)
+theorem locateGuess_inputOf (publicSeed : Digest) (node : CanonicalAvailability.SensitiveNode)
     (value : Digest) :
-    locateGuess publicSeed (GraphStakes.inputOf publicSeed node value) =
+    locateGuess publicSeed (CanonicalAvailability.inputOf publicSeed node value) =
       some (node.child, value) := by
   classical
   unfold locateGuess
-  rw [GraphStakes.locate_inputOf]
+  rw [CanonicalAvailability.locate_inputOf]
   simp only [Option.bind_some]
-  have h : ∃ guess, GraphStakes.inputOf publicSeed node guess =
-      GraphStakes.inputOf publicSeed node value := ⟨value, rfl⟩
-  rw [dite_eq_left h, (GraphStakes.inputOf_inj publicSeed h.choose_spec).2]
+  have h : ∃ guess, CanonicalAvailability.inputOf publicSeed node guess =
+      CanonicalAvailability.inputOf publicSeed node value := ⟨value, rfl⟩
+  rw [dite_eq_left h, (CanonicalAvailability.inputOf_inj publicSeed h.choose_spec).2]
 
 /-- The coordinates available after serving the ledger's digests. -/
 noncomputable def opened (setup : Setup) (served : List HashOutput) : Finset Node := by
@@ -78,82 +108,115 @@ theorem unopenedMatch_of_reference_ne_full (setup : Setup) (served : List HashOu
     HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed input) := by
   classical
-  have hsens : Sens setup served input := by
-    cases hOpen : openAt setup served input with
+  have hopen : openAt setup served input = none := by
+    cases h : openAt setup served input with
+    | none => rfl
     | some answer =>
-      exact False.elim (hne (by
-        simp [reference, full, hOpen, ShareUntilBad.openAt_le_warm _ _ _ _ hOpen]))
-    | none =>
-      cases hFull : setup.warm input with
-      | none => exact False.elim (hne (by simp [reference, full, hOpen, hFull]))
-      | some answer => exact ShareUntilBad.sens_of_closed _ _ _ _ hFull hOpen
-  rcases hsens with ⟨node, hUnopened, hInput⟩
-  refine ⟨node.child, setup.table.1 node.child, ?_, ?_, rfl⟩
-  · change GraphStakes.inputOf setup.publicSeed node (setup.table.1 node.child) = input at hInput
-    rw [← hInput, locateGuess_inputOf]
-  · exact fun h => hUnopened ((mem_opened _ _ _).mp h)
+      exact (hne (by simp [reference, full, h, openAt_le_warm _ _ _ _ h])).elim
+  have hwarm : setup.warm input ≠ none := by
+    intro h
+    exact hne (by simp [reference, full, hopen, h])
+  obtain ⟨parent, rfl⟩ := setup.canonical_of_warm input hwarm
+  have hunavailable : ∃ child ∈ parent.children, ¬ available setup served child := by
+    by_contra hall
+    push Not at hall
+    rw [openAt_lookup _ _ _ hall] at hopen
+    contradiction
+  obtain ⟨child, hchild, hclosed⟩ := hunavailable
+  obtain ⟨node, hparent, hn⟩ := exists_sensitiveNode_of_unavailable_child
+    setup.table.1 served parent child hchild hclosed
+  refine ⟨child, setup.table.1 child, ?_, fun h => hclosed ((mem_opened _ _ _).1 h), rfl⟩
+  rw [← hparent, ← inputOf_eq_canonicalInput, locateGuess_inputOf, hn]
 
 /-- Replace one graph coordinate with all other oracle data held fixed. -/
-noncomputable def redraw (setup : Setup) (i : Node) (value : Digest) : Setup := by
-  classical
-  exact ShareBlindFacts.setupOf setup.publicSeed
-    (Function.update setup.table.1 i value) (setup.prf, setup.table.2)
+@[expose] noncomputable def redraw (setup : Setup) (i : Node) (value : Digest) : Setup :=
+  ⟨setup.prf, setup.publicSeed, (Function.update setup.table.1 i value, setup.table.2)⟩
 
-/-- For a setup indexed by its graph table, redraw is a single function update. -/
+/-- For a setup indexed by its graph table, redraw updates one cell. -/
 theorem redraw_mk (prf publicSeed : Digest) (cells : Cells) (padding : Padding)
     (i : Node) (value : Digest) :
     redraw ⟨prf, publicSeed, (cells, padding)⟩ i value =
-      ⟨prf, publicSeed, (Function.update cells i value, padding)⟩ := by
-  unfold redraw
-  rfl
+      ⟨prf, publicSeed, (Function.update cells i value, padding)⟩ := rfl
 
-private theorem agreeOff_redraw (setup : Setup) (i : Node) (value : Digest) :
-    BlindCharge.AgreeOff i setup.table.1 (redraw setup i value).table.1 := by
-  classical
-  intro j h
+private theorem agreeOff_redraw (setup : Setup) (i : Node) (value : Digest)
+    (j : Node) (hne : j ≠ i) : setup.table.1 j = (redraw setup i value).table.1 j := by
   change setup.table.1 j = (Function.update setup.table.1 i value) j
-  rw [Function.update_of_ne h]
+  rw [Function.update_of_ne hne]
 
-/-- Holding all other data fixed, redrawing an unavailable coordinate preserves the public key. -/
+/-- Redrawing an unavailable coordinate preserves the public key. -/
 theorem pk_redraw (setup : Setup) (served : List HashOutput) (i : Node) (value : Digest)
     (hi : ¬ available setup served i) : (redraw setup i value).pk = setup.pk := by
-  have hnot := ShareBlindFacts.not_alwaysAvailable_of_unavailable setup served i hi
-  exact (ShareBlindFacts.pk_congr setup.publicSeed i hnot _ _ (setup.prf, setup.table.2)
-    (agreeOff_redraw setup i value)).symm
+  have hne : Node.structural topRoot ≠ i := by
+    exact fun heq => (not_alwaysAvailable_of_unavailable setup.table.1 served i hi)
+      (heq ▸ topRoot_alwaysAvailable)
+  exact congrArg (PublicKey.mk setup.publicSeed) (agreeOff_redraw setup i value _ hne).symm
 
-/-- An unavailable coordinate cannot change the availability test at any ledger. -/
+private theorem available_redraw_of_not_alwaysAvailable (setup : Setup) (i : Node)
+    (value : Digest) (hi : ¬ AlwaysAvailable i) :
+    available (redraw setup i value) = available setup := by
+  apply (CanonicalAvailability.available_congr _ _ ?_).symm
+  exact fun j hj => agreeOff_redraw setup i value j (fun heq => hi (heq ▸ hj))
+
+/-- Redrawing an unavailable coordinate preserves availability at every ledger. -/
 theorem available_redraw (setup : Setup) (served : List HashOutput) (i : Node) (value : Digest)
     (hi : ¬ available setup served i) :
-    available (redraw setup i value) = available setup := by
-  have hnot := ShareBlindFacts.not_alwaysAvailable_of_unavailable setup served i hi
-  exact (ShareBlindFacts.available_congr setup.publicSeed _ _ (setup.prf, setup.table.2)
-    (ShareBlindFacts.agree_alwaysAvailable i hnot _ _ (agreeOff_redraw setup i value))).symm
+    available (redraw setup i value) = available setup :=
+  available_redraw_of_not_alwaysAvailable setup i value
+    (not_alwaysAvailable_of_unavailable setup.table.1 served i hi)
 
-/-- Replacing a cell's value preserves that cell's own release status on every ledger. -/
+/-- Redrawing a coordinate preserves its own release status. -/
 theorem opened_redraw_self (setup : Setup) (served : List HashOutput) (i : Node) (value : Digest) :
     i ∈ opened (redraw setup i value) served ↔ i ∈ opened setup served := by
   classical
   simp only [mem_opened]
   by_cases halways : AlwaysAvailable i
   · exact iff_of_true
-      (available_of_alwaysAvailable _ _ (ShareCells.revealedOf_le _) halways)
-      (available_of_alwaysAvailable _ _ (ShareCells.revealedOf_le _) halways)
-  · have h : available setup = available (redraw setup i value) :=
-      ShareBlindFacts.available_congr setup.publicSeed _ _ (setup.prf, setup.table.2)
-        (ShareBlindFacts.agree_alwaysAvailable i halways _ _ (agreeOff_redraw setup i value))
-    rw [← h]
+      (available_of_alwaysAvailable_cells (redraw setup i value).table.1 served halways)
+      (available_of_alwaysAvailable_cells setup.table.1 served halways)
+  · rw [available_redraw_of_not_alwaysAvailable setup i value halways]
 
-/-- The open reference oracle is identical on every input after redrawing an unavailable cell. -/
+private theorem cacheFrom_congr (publicSeed : Digest) (left right : Cells)
+    (leftOutput rightOutput : Programming.Outputs) (parents : List StructuralNode)
+    (cache : QueryCache HashSpec)
+    (hinput : ∀ parent ∈ parents,
+      canonicalInput publicSeed left parent = canonicalInput publicSeed right parent)
+    (houtput : ∀ parent ∈ parents, leftOutput parent = rightOutput parent) :
+    Programming.cacheFrom publicSeed left leftOutput parents cache =
+      Programming.cacheFrom publicSeed right rightOutput parents cache := by
+  induction parents generalizing cache with
+  | nil => simp only [Programming.cacheFrom_nil]
+  | cons parent rest ih =>
+    rw [Programming.cacheFrom_cons, Programming.cacheFrom_cons, hinput parent (by simp),
+      houtput parent (by simp)]
+    exact ih _ (fun p hp => hinput p (by simp [hp])) (fun p hp => houtput p (by simp [hp]))
+
+/-- The open cache is independent of each unavailable coordinate. -/
+theorem openAt_redraw (setup : Setup) (served : List HashOutput)
+    (i : Node) (value : Digest) (hi : ¬ available setup served i) :
+    openAt (redraw setup i value) served = openAt setup served := by
+  unfold openAt
+  rw [available_redraw setup served i value hi]
+  have hne : ∀ j, available setup served j → j ≠ i :=
+    fun j hj heq => hi (heq ▸ hj)
+  symm
+  refine cacheFrom_congr setup.publicSeed _ _ _ _ _ ∅ ?_ ?_
+  · intro parent hparent
+    exact canonicalInput_congr _ _ _ _ fun child hchild =>
+      agreeOff_redraw setup i value child
+        (hne child ((mem_openParents _ _).1 hparent child hchild))
+  · intro parent hparent
+    have havail := available_closed setup.table.1 served parent
+      ((mem_openParents _ _).1 hparent)
+    exact congrArg (fun cell => cell ++ setup.table.2 parent)
+      (agreeOff_redraw setup i value _ (hne _ havail))
+
+/-- The open reference oracle is independent of each unavailable coordinate. -/
 theorem reference_redraw (setup : Setup) (served : List HashOutput)
     (base : Bytes → HashOutput) (i : Node) (value : Digest)
     (hi : ¬ available setup served i) :
     reference (redraw setup i value) served base = reference setup served base := by
-  have h := ShareBlindFacts.openAt_congr setup.publicSeed i _ _ (setup.prf, setup.table.2)
-    (agreeOff_redraw setup i value) served hi
-  change openAt setup served = openAt (redraw setup i value) served at h
   funext input
-  unfold reference
-  rw [← h]
+  rw [reference, reference, openAt_redraw setup served i value hi]
 
 /-- Both overlays answer the signing digest from the common base table. -/
 theorem signingDigest (setup : Setup) (hgood : setup.Good) (served : List HashOutput)
@@ -161,24 +224,29 @@ theorem signingDigest (setup : Setup) (hgood : setup.Good) (served : List HashOu
     let input := Hashing.messageInput randomizer setup.pk framed
     reference setup served base input = base input ∧ full setup base input = base input := by
   dsimp only
-  simp [reference, full, ShareUntilBad.openAt_messageInput setup hgood served randomizer framed,
-    ShareUntilBad.warm_messageInput setup hgood randomizer framed]
+  have h := setup.warm_messageInput hgood.2 randomizer framed
+  have hopen : openAt setup served (Hashing.messageInput randomizer setup.pk framed) = none := by
+    cases ho : openAt setup served (Hashing.messageInput randomizer setup.pk framed) with
+    | none => rfl
+    | some value =>
+      have h' := openAt_le_warm _ _ _ _ ho
+      rw [h] at h'
+      contradiction
+  simp only [reference, full, hopen, h, Option.getD_none, and_self]
 
 /-- If a signed digest still leaves the coordinate unavailable, the assembled signature is
 independent of its value. -/
 theorem cellSig_redraw (setup : Setup) (served : List HashOutput)
     (i : Node) (value randomizer : Digest) (digest : HashOutput) (hserved : digest ∈ served)
     (hi : ¬ available setup served i) :
-    ShareSigner.cellSig (redraw setup i value).warm (redraw setup i value).sk randomizer digest =
-      ShareSigner.cellSig setup.warm setup.sk randomizer digest := by
-  have hagree := agreeOff_redraw setup i value
+    cellSig (redraw setup i value).warm (redraw setup i value).sk randomizer digest =
+      cellSig setup.warm setup.sk randomizer digest := by
   symm
-  refine ShareSignCongr.cellSig_congr setup.publicSeed setup.prf setup.prf
-    setup.table (redraw setup i value).table (disclosed served) (fun node hnode => ?_)
+  refine cellSig_congr setup.publicSeed setup.prf setup.prf setup.table
+    (redraw setup i value).table (disclosed served) (fun node hnode => ?_)
     randomizer digest (fun tree => ?_)
-  · exact hagree node fun heq => hi (heq ▸ hnode)
-  · simp only [disclosed, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨digest, hserved, rfl, tree, Fin.ext rfl⟩
+  · exact agreeOff_redraw setup i value node (fun heq => hi (heq ▸ hnode))
+  · exact forsIndex_mem_disclosed hserved tree
 
 /-! ## A signing request at fixed memo answers -/
 
@@ -196,7 +264,7 @@ theorem drawSigningDigest_reference_eq_full (setup : Setup) (hgood : setup.Good)
     drawSigningDigest (reference setup served base) setup.pk memo request =
       drawSigningDigest (full setup base) setup.pk memo request := by
   unfold drawSigningDigest
-  cases hframe : request.frame with
+  cases request.frame with
   | none => rfl
   | some frame =>
     have h := signingDigest setup hgood served base (memo frame) frame
@@ -210,7 +278,7 @@ def serveSigningDigest (served : List HashOutput) (draw : Option (Digest × Hash
 /-- Assemble an optional signing response from its already drawn randomizer and digest. -/
 noncomputable def assembleSignature (setup : Setup) (draw : Option (Digest × HashOutput)) :
     Option Bytes :=
-  draw.map fun pair => (ShareSigner.cellSig setup.warm setup.sk pair.1 pair.2).toBytes
+  draw.map fun pair => (cellSig setup.warm setup.sk pair.1 pair.2).toBytes
 
 /-- A digest that leaves a coordinate unavailable determines the same signature after
 redrawing that coordinate. -/
@@ -265,6 +333,26 @@ theorem signingStepBeforeRelease_eq (setup : Setup) (served : List HashOutput)
       if available setup next.2 i then none else some next := by
   unfold signingStepBeforeRelease signingStep
   rfl
+
+/-- Invalid framing keeps a branch with an absent reply and the original ledger. -/
+theorem signingStepBeforeRelease_of_frame_none (setup : Setup) (served : List HashOutput)
+    (base : Bytes → HashOutput) (memo : Bytes → Digest) (request : Message) (i : Node)
+    (hframe : request.frame = none) (hi : ¬ available setup served i) :
+    signingStepBeforeRelease setup served base memo request i = some (none, served) := by
+  classical
+  simp only [signingStepBeforeRelease, drawSigningDigest, hframe, Option.map_none,
+    serveSigningDigest, Option.elim_none, hi, ite_false, assembleSignature]
+
+open Classical in
+/-- The parked step stops exactly when the next ledger releases the coordinate. -/
+theorem signingStepBeforeRelease_eq_none_iff (setup : Setup) (served : List HashOutput)
+    (base : Bytes → HashOutput) (memo : Bytes → Digest) (request : Message) (i : Node) :
+    signingStepBeforeRelease setup served base memo request i = none ↔
+      available setup
+        (signingStep setup served (reference setup served base) memo request).2 i := by
+  rw [signingStepBeforeRelease_eq]
+  by_cases h : available setup
+    (signingStep setup served (reference setup served base) memo request).2 i <;> simp [h]
 
 /-- Redrawing an initially unavailable coordinate preserves the release decision and every
 retained signature and ledger. The branch reaching the release test has read only the same

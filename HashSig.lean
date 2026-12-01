@@ -248,6 +248,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalArrivalBudget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAvailability
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAverageHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalForgeryEvents
@@ -264,8 +265,11 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSetup
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSetupCharge
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSignatureReads
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigner
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningCore
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningLog
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTableHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTargetSearch
