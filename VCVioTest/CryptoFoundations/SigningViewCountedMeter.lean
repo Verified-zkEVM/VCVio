@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 VCVio Contributors. All rights reserved.
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: VCVio Contributors
+Authors: Alexander Hicks, Devon Tuma
 -/
 
 module
@@ -16,6 +16,9 @@ Zero-weight traffic, arbitrary warm counters and the entire underlying state rem
 Separate controls distinguish primitive weights from phase and attempt charges.
 A warm cache shows that the meter counts issued queries, not backend misses, and a vector policy
 that depends on the phase and charges a rejected attempt is read through its all-hash projection.
+A query cap on the plain experiment bounds the counted cost, and the all-hash projection of the
+vector cost, under every handler into `StateT σ (OracleComp spec')`. A counting handler meets the
+second bound exactly, while the attempt coordinate takes the full sum past it.
 -/
 
 public section
@@ -359,5 +362,70 @@ private theorem vector_meter (count start : Nat) :
   rw [experiment_extendState_weight_run_map allHashes vectorPolicy (fun _ => 1)
     (fun phase _ => by cases phase <;> rfl) (fun _ => rfl), Id.run_map, vector_counted]
   rfl
+
+/-! ## Query caps bound counted costs -/
+
+/-- The plain experiment of `repeated` makes two hash queries. -/
+private theorem repeated_bound :
+    IsQueryBoundP (cacheView.experiment repeated) (fun _ => True) 2 := by
+  simp [SignatureAlg.SigningView.experiment, cacheView, repeated,
+    SignatureAlg.SigningView.runWithSigningOracle]
+
+/-- Under every handler into `StateT σ (OracleComp spec')`, a cap of two queries bounds the
+unit-policy cost of every supported observation by 2. -/
+private theorem repeated_cost_le {σ ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
+    (impl : QueryImpl Hash (StateT σ (OracleComp spec'))) (initial : σ)
+    {z : Observation Nat Nat Nat Nat × σ}
+    (hz : z ∈ support ((simulateQ impl (countedExperiment unitPolicy cacheView repeated)).run
+      initial)) :
+    z.1.cost ≤ 2 :=
+  countedExperiment_cost_le_of_isQueryBoundP (AddMonoidHom.id ℕ) unitPolicy (fun _ => 1)
+    (fun _ _ => rfl) (fun _ => rfl) (fun _ => le_rfl) cacheView repeated repeated_bound impl
+    initial hz
+
+/-- The plain experiment of `directThenSign` against `rejecting` makes three queries: one in key
+generation, one direct and one in the signer. -/
+private theorem rejecting_bound :
+    IsQueryBoundP (rejecting.experiment directThenSign) (fun _ => True) 3 := by
+  simp [SignatureAlg.SigningView.experiment, rejecting, directThenSign,
+    SignatureAlg.SigningView.runWithSigningOracle, SignatureAlg.SigningView.signingOracle,
+    QueryImpl.withLogging_apply]
+
+/-- Under every handler into `StateT σ (OracleComp spec')`, the cap of three bounds the all-hash
+projection of every supported vector cost by 3. -/
+private theorem vector_cost_le {σ ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
+    (impl : QueryImpl UnitTraffic (StateT σ (OracleComp spec'))) (initial : σ)
+    {z : Observation Unit Unit (Except Unit Unit) (ℕ × ℕ × ℕ) × σ}
+    (hz : z ∈ support ((simulateQ impl (countedExperiment vectorPolicy rejecting
+      directThenSign)).run initial)) :
+    allHashes z.1.cost ≤ 3 :=
+  countedExperiment_cost_le_of_isQueryBoundP allHashes vectorPolicy (fun _ => 1)
+    (fun phase _ => by cases phase <;> rfl) (fun _ => rfl) (fun _ => le_rfl) rejecting
+    directThenSign rejecting_bound impl initial hz
+
+/-- A handler into `OracleComp` that counts its queries. -/
+private def tickComp : QueryImpl UnitTraffic (StateT Nat (OracleComp UnitTraffic)) where
+  toFun _ := modify (· + 1)
+
+/-- Under `tickComp`, the counted vector is one key-generation hash, two later hashes and one
+rejected attempt. -/
+private theorem vector_counted_mem (count : Nat) :
+    (({ forgery := ((), ()), rawLog := [⟨(), .error ()⟩], verified := false, cost := (1, 2, 1) } :
+      Observation Unit Unit (Except Unit Unit) (ℕ × ℕ × ℕ)), count + 3) ∈
+      support ((simulateQ tickComp (countedExperiment vectorPolicy rejecting directThenSign)).run
+        count) := by
+  simp [countedExperiment, countedAfterKeygen, countedPhase, countedPhaseUsing,
+    countedHandlerUsing, countedSigningOracleUsing, rejecting, directThenSign, costed,
+    QueryImpl.withAddCost_apply, QueryImpl.withLogging_apply, vectorPolicy, tickComp,
+    AddWriterT.runAdd, AddWriterT.addTell, WriterT.run_bind, Nat.add_assoc]
+
+/-- The bound of `vector_cost_le` is attained, and it needs the projection: the supported cost of
+`vector_counted_mem` has all-hash projection 3, while the sum of all three coordinates, which also
+counts the rejected attempt, is 4. -/
+private theorem vector_cost_sharp (count : Nat) :
+    ∃ z ∈ support ((simulateQ tickComp (countedExperiment vectorPolicy rejecting
+      directThenSign)).run count),
+      allHashes z.1.cost = 3 ∧ z.1.cost.1 + z.1.cost.2.1 + z.1.cost.2.2 = 4 :=
+  ⟨_, vector_counted_mem count, rfl, rfl⟩
 
 end VCVioTest.CryptoFoundations.SigningViewCountedMeter

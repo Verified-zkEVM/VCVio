@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 VCVio Contributors. All rights reserved.
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: VCVio Contributors
+Authors: Alexander Hicks, Devon Tuma
 -/
 
 module
@@ -25,9 +25,10 @@ The meter sees only queries, so it reads the same counter on the plain experimen
 (`experiment_extendState_weight_run`). A policy that depends on the phase or charges signing
 attempts is read through an additive projection `f : C →+ D` that is phase-independent on
 ambient queries and sends every attempt charge to zero
-(`experiment_extendState_weight_run_map`). With a weight of at most one per `p`-query, an
-`IsQueryBoundP` bound on the plain experiment bounds every supported counted cost
-(`cost_le_of_isQueryBoundP`).
+(`experiment_extendState_weight_run_map`). When such a projection to `ℕ` charges at most one
+for each `p`-query and nothing for any other query, an `IsQueryBoundP` bound on the plain
+experiment bounds the projection of every supported counted cost
+(`countedExperiment_cost_le_of_isQueryBoundP`).
 -/
 
 public section
@@ -54,7 +55,7 @@ theorem isMetered_costed {policy : Event spec Request → C} {weight : spec.Doma
 policy is phase-independent and signing attempts are not charged. -/
 theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight : spec.Domain → C}
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
-    (attempt_zero : ∀ request, policy (.signingAttempt request) = 0)
+    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
     (signer : Request → OracleComp spec Reply) {α : Type}
     (body : OracleComp (spec + (Request →ₒ Reply)) α) :
     IsMetered weight (countedPhaseUsing policy signer body) := by
@@ -76,7 +77,7 @@ theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight 
       rw [hquery]
       exact (isMetered_costed ambient _ _).map _
     | inr request =>
-      rw [countedPhaseUsing_signingQuery, attempt_zero]
+      rw [countedPhaseUsing_signingQuery, attempt0]
       exact IsMetered.addTell_zero.bind fun _ =>
         (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
 
@@ -135,8 +136,9 @@ theorem mem_support_countedExperiment_extendState_weight_run_iff
   · rintro ⟨h, rfl⟩
     exact ⟨(observation, final), h, rfl⟩
 
-/-- A passive meter on the plain experiment returns the erased counted observation, the full
-handler state and the counted cost after the starting counter. -/
+/-- For a phase-independent ambient policy that does not charge signing attempts, a passive meter
+on the plain experiment returns the erased counted observation, the full handler state and the
+counted cost after the starting counter. -/
 theorem experiment_extendState_weight_run
     (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
@@ -171,27 +173,30 @@ theorem experiment_extendState_weight_run_map {D : Type} [AddMonoid D] (f : C �
     ← countedExperiment_mapCost f, simulateQ_map, StateT.run_map, Functor.map_map]
   rfl
 
-/-- If the weight charges at most one for each `p`-query and nothing for any other query, an
-`IsQueryBoundP` bound of `q` on the plain experiment bounds the counted cost of every supported
-observation by `q`, under any stateful handler. -/
-theorem cost_le_of_isQueryBoundP {ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
-    {p : ι → Prop} [DecidablePred p] (policy : Event spec Request → ℕ)
+/-- Let an additive projection `f : C →+ ℕ` charge each ambient query `weight input` in every
+phase, and send every signing-attempt charge to zero, where `weight` charges at most one for each
+`p`-query and nothing for any other query. Under any handler into `StateT σ (OracleComp spec')`,
+an `IsQueryBoundP` bound of `q` on the plain experiment bounds by `q` the projection of the counted
+cost of every supported observation. At `f = AddMonoidHom.id ℕ` this bounds the counted cost of a
+phase-independent policy that does not charge attempts. -/
+theorem countedExperiment_cost_le_of_isQueryBoundP {ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
+    {p : ι → Prop} [DecidablePred p] (f : C →+ ℕ) (policy : Event spec Request → C)
     (weight : spec.Domain → ℕ)
-    (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
-    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
+    (ambient : ∀ phase input, f (policy (.ambient phase input)) = weight input)
+    (attempt0 : ∀ request, f (policy (.signingAttempt request)) = 0)
     (hweight : ∀ input, weight input ≤ if p input then 1 else 0)
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) {q : ℕ}
     (bound : IsQueryBoundP (view.experiment A) p q)
     (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (initial : σ)
-    {z : Observation Request Sig Reply ℕ × σ}
+    {z : Observation Request Sig Reply C × σ}
     (hz : z ∈ support ((simulateQ impl (countedExperiment policy view A)).run initial)) :
-    z.1.cost ≤ q := by
-  have mem : (erase z.1, (z.2, 0 + z.1.cost)) ∈ support
+    f z.1.cost ≤ q := by
+  have mem : (erase z.1, (z.2, 0 + f z.1.cost)) ∈ support
       ((simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
         (view.experiment A)).run (initial, 0)) := by
-    rw [experiment_extendState_weight_run policy weight ambient attempt0 view A impl initial 0,
-      support_map]
+    rw [experiment_extendState_weight_run_map f policy weight ambient attempt0 view A impl
+      initial 0, support_map]
     exact ⟨z, hz, rfl⟩
   have := IsQueryBoundP.cnt_le_of_mem_support_run_extendState impl
     (fun t _ _ _ c => by have := hweight t; omega) bound mem

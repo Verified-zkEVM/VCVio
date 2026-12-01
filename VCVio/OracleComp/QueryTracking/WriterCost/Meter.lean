@@ -69,9 +69,11 @@ theorem isMetered_iff {x : AddWriterT C (OracleComp spec) α} :
 
 namespace IsMetered
 
+/-- A pure program makes no query and writes no cost, so it is metered. -/
 protected theorem pure (a : α) : IsMetered weight (pure a : AddWriterT C (OracleComp spec) α) := by
   simp [IsMetered]
 
+/-- A metered program followed by a metered continuation is metered. -/
 protected theorem bind {x : AddWriterT C (OracleComp spec) α}
     {f : α → AddWriterT C (OracleComp spec) β} (hx : IsMetered weight x)
     (hf : ∀ a, IsMetered weight (f a)) : IsMetered weight (x >>= f) := by
@@ -79,6 +81,7 @@ protected theorem bind {x : AddWriterT C (OracleComp spec) α}
   rw [MonadHom.mmap_bind, MonadHom.mmap_bind, hx]
   exact bind_congr hf
 
+/-- Mapping the result of a metered program keeps it metered. -/
 protected theorem map {x : AddWriterT C (OracleComp spec) α} (f : α → β)
     (hx : IsMetered weight x) : IsMetered weight (f <$> x) := by
   rw [map_eq_bind_pure_comp]
