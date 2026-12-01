@@ -103,7 +103,7 @@ end OracleComp
 
 namespace OracleComp
 
-variable {ι : Type u} {spec : OracleSpec ι} {ω : Type u}
+variable {ι : Type idx} {spec : OracleSpec.{idx, u} ι} {ω : Type u}
   [EmptyCollection ω] [Append ω] [LawfulAppend ω]
 
 /-- Simulating through a handler lifted into an append-logged `WriterT` logs nothing: the run is
