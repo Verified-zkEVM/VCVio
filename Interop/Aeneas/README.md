@@ -55,11 +55,11 @@ The crates in `Hax/`, each extracted by the hax CLI and proved in VCVio:
 
 | Example | Shows |
 |---|---|
-| `CenteredBinomial` | ML-KEM's CBD(η = 1) step: its contract that the result is `-1`, `0` or `1`, its exact distribution, and its possible values by core's `vcgen` |
+| `CenteredBinomial` | ML-KEM's CBD(η = 1) step: its contract that the result is `-1`, `0` or `1`, its exact distribution, that it never fails, and its possible values by core's `vcgen` |
 | `Barrett` | ML-KEM's signed Barrett reduction modulo 3329: the result is reduced and congruent to the input, by hax's own proof |
 | `Adc` | 32-bit add-with-carry, the multi-precision building block, by hax's own proof |
 | `Computation` | `x + x + 1` from hax's Lean test suite, without overflow |
-| `Division` | checked `/`: the quotient for a nonzero divisor, a panic for zero, and a panic probability of `1/2` under a uniform bit |
+| `Division` | checked `/`: the quotient for a nonzero divisor, a panic for zero, and a panic probability, hence a failure probability, of `1/2` under a uniform bit |
 | `Examples` | a Rust addition after an oracle query, specified over every possible answer |
 
 `Adc` and `Barrett` are vendored from hax's examples, with provenance.
@@ -71,6 +71,7 @@ The crates in `Hax/`, each extracted by the hax CLI and proved in VCVio:
 | `Interop.Aeneas.Lift.Common` | `RustOracleComp spec α := ExceptT Error (OptionT (OracleComp spec)) α`: Rust panics, then divergence, then oracle queries |
 | `Interop.Aeneas.Lift.Run` | `.run.run` equations for that stack, for probabilistic proofs |
 | `Interop.Aeneas.Lift.RustM` | the lift `RustM → RustOracleComp spec`, with its `pure`/`bind` laws, `LawfulMonadLift` and a bundled `MonadHom` |
+| `Interop.Aeneas.Lift.Runtime` | the possible outputs, output measure, events and failure probability of `RustOracleComp spec` and of lifted `RustM` code, through `.run.run`. Failure is a panic or a divergence. `rustRuntime` is a `ProbCompRuntime` for `RustOracleComp unifSpec` that satisfies `AKE.UAKE.RuntimeCoherent` |
 | `Interop.Aeneas.Lift.Triple` | Aeneas's specifications (`spec`, `dspec`, `Std.Do` triples, and the implication form of hax's extracted contracts) as `Std.WP` triples for the lift, under any interpretation of `OracleComp spec`, and the `vcgen` rule `Spec.liftRustM` |
 | `Interop.Aeneas.ITree` | Aeneas's interaction trees as PolyFun's: an injective monad morphism into `ITree ⟨E.I, E.O⟩`, sending `div` to `ITree.diverge` |
 | `Interop.Aeneas.WP` | Aeneas's total and partial correctness (`DWP`, `DWLP`) are PolyFun's `ITree.wpTotal` and `ITree.wpPartial` along `toPolyFun`, for every Aeneas effect, with exact `bind` laws as corollaries |

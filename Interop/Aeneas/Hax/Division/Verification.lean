@@ -10,6 +10,7 @@ public import Hax
 public import Interop.Aeneas.Hax.Division.Extraction.Specs
 public import Interop.Aeneas.Lift.RustM
 public import Interop.Aeneas.Lift.Run
+public import Interop.Aeneas.Lift.Runtime
 public import Interop.Aeneas.Lift.Triple
 public import VCVio.OracleComp.ProbComp
 public import VCVio.EvalDist.Monad.Basic
@@ -40,6 +41,9 @@ which fails with `panic` on a zero divisor. This example follows both branches i
   `Interop.Rust.Error.panic`.
 * `prob_randomDiv_panic`: a program that divides by zero on one of two uniform bits panics with
   probability `1/2`.
+* `prFail_randomDiv`, `support_randomDiv`: so it fails with probability `1/2`, under the measure
+  semantics of `RustOracleComp` that `Interop.Rust.rustRuntime` observes, and its only possible
+  output is the dividend.
 -/
 
 public section
@@ -126,5 +130,30 @@ theorem prob_randomDiv_panic (x : U32) :
   simp only [ProbComp.uniformFin]
   rw [wp_query_uniform, Fin.sum_univ_two, show Fintype.card (unifSpec.Range 1) = 2 from rfl]
   simp
+
+/-- The program fails with probability `1/2`: it never diverges, and it panics on the draw `0`.
+-/
+theorem prFail_randomDiv (x : U32) : prFail (randomDiv x) = 2⁻¹ := by
+  have hpanic : ∀ b : Fin 2, (∃ e, (if b = 0 then Except.error Interop.Rust.Error.panic
+      else Except.ok x) = Except.error e) ↔
+        (if b = 0 then Except.error Interop.Rust.Error.panic else Except.ok x) =
+          Except.error Interop.Rust.Error.panic := by
+    intro b
+    split_ifs <;> simp
+  have h := prob_randomDiv_panic x
+  rw [randomDiv_run_run] at h
+  rw [RustOracleComp.prFail_eq, randomDiv_run_run]
+  simpa [hpanic] using h
+
+/-- Observed through `rustRuntime`, as a game that takes a runtime runs it, whether the program
+returns its dividend fails with the same probability `1/2`. -/
+example (x : U32) : rustRuntime.prFail ((fun r => decide (r = x)) <$> randomDiv x) = 2⁻¹ := by
+  rw [rustRuntime_prFail, prFail_map, prFail_randomDiv]
+
+/-- The panic has no output, so the dividend is the only possible output. -/
+theorem support_randomDiv (x : U32) : support (randomDiv x) = {x} := by
+  ext v
+  rw [RustOracleComp.mem_support_iff, randomDiv_run_run]
+  simp [eq_comm]
 
 end Interop.Hax.Examples.Division
