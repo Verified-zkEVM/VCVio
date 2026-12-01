@@ -20,9 +20,8 @@ the list of the queries on that path, oldest first, each with its answer. It is 
 * The log of a sequence concatenates the logs (`OracleComp.runLog_bind`), and a query logs itself
   (`OracleComp.runLog_query`). Logging a program makes the program's own queries
   (`OracleComp.runLog_withQueryLog`).
-* The run of a `Fin.mOfFn` family is the function of the runs, and its log concatenates their
-  logs in index order (`OracleComp.evalWithAnswerFn_fin_mOfFn`, `OracleComp.runLog_fin_mOfFn`).
-  Querying each entry of a list logs the list (`OracleComp.runLog_mapM_query`).
+* The log of a `Fin.mOfFn` family concatenates the logs of its members in index order
+  (`OracleComp.runLog_fin_mOfFn`); its run is `OracleComp.evalWithAnswerFn_fin_mOfFn`.
 * The log of a simulation concatenates the logs of the handler's programs at the queries of the
   simulated run (`OracleComp.runLog_simulateQ`).
 * Answer functions that agree at every logged query give the same run and the same log
@@ -98,13 +97,7 @@ theorem runLog_bind (ans : QueryImpl spec Id) (oa : OracleComp spec α)
     simp only [withQueryLog] at ih ⊢
     simp [WriterT.run_tell, -QueryImpl.ofLift_eq_id', ih]
 
-/-! ## Families and lists -/
-
-/-- The run of a finite family with fixed answers is the function of the runs. -/
-theorem evalWithAnswerFn_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ}
-    (f : Fin n → OracleComp spec α) :
-    evalWithAnswerFn ans (Fin.mOfFn n f) = fun i => evalWithAnswerFn ans (f i) :=
-  simulateQ_fin_mOfFn_pure ans f _ fun _ => rfl
+/-! ## Families -/
 
 /-- The log of a finite family concatenates the logs of its members in index order. -/
 theorem runLog_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ} (f : Fin n → OracleComp spec α) :
@@ -114,24 +107,6 @@ theorem runLog_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ} (f : Fin n → Orac
   | succ n ih =>
     rw [Fin.mOfFn_succ, runLog_bind, runLog_bind, ih, runLog_pure, List.append_nil,
       List.ofFn_succ, List.flatten_cons]
-
-/-- Querying each entry of a list in order returns the answers in order. -/
-theorem evalWithAnswerFn_mapM_query {D R : Type u} (ans : QueryImpl (D →ₒ R) Id) (ts : List D) :
-    evalWithAnswerFn ans (ts.mapM fun t => liftM ((D →ₒ R).query t)) = ts.map ans := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    rw [List.mapM_cons, evalWithAnswerFn_bind, evalWithAnswerFn_bind, ih]
-    rfl
-
-/-- Querying each entry of a list in order logs the list, each entry with its answer. -/
-theorem runLog_mapM_query {D R : Type u} (ans : QueryImpl (D →ₒ R) Id) (ts : List D) :
-    runLog ans (ts.mapM fun t => liftM ((D →ₒ R).query t)) = ts.map fun t => ⟨t, ans t⟩ := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    rw [List.mapM_cons, runLog_query_bind, runLog_bind, ih, runLog_pure, List.append_nil,
-      List.map_cons]
 
 /-! ## Simulation -/
 

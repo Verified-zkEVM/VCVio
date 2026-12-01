@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.Collection
 public import VCVio.OracleComp.EvalDist.AnswerMeasure
 public import VCVio.OracleComp.QueryTracking.RunLog
+public import VCVio.OracleComp.SimSemantics.OptionT.Answer
 public import VCVio.OracleComp.SimSemantics.Append
 
 /-!
@@ -168,90 +169,18 @@ theorem SM_DT_TCR_isCollision_of_collision (hj : qsChal[j]? = some (t, mj)) (hne
     SM_DT_TCR_IsCollision prob pk qsChal (j, m) = true := by
   simp [SM_DT_TCR_IsCollision, hj, hne, hcol]
 
+/-- The winning condition holds exactly when the named slot is recorded, the message differs from
+the recorded one and the two have the same hash under the recorded tweak. -/
+theorem SM_DT_TCR_isCollision_eq_true_iff :
+    SM_DT_TCR_IsCollision prob pk qsChal (j, m) = true ↔
+      ∃ t mj, qsChal[j]? = some (t, mj) ∧ m ≠ mj ∧
+        prob.th.eval pk t m = prob.th.eval pk t mj := by
+  unfold SM_DT_TCR_IsCollision
+  cases h : qsChal[j]? with
+  | none => simp
+  | some q => obtain ⟨t, mj⟩ := q; simp
+
 end IsCollision
-
-/-! ## Registration programs
-
-`SM_DT_TCR_registerTargets` asks the challenge oracle for a list of targets fixed in advance. A
-reduction that computes its key material through the challenge oracle makes adaptive queries
-instead: each hash input is built from earlier answers. Such a computation is a program over the
-hash oracle `(Tweak × M) →ₒ Y`, and `SM_DT_TCR_registerImpl` sends its queries to the challenge
-oracle. `SM_DT_TCR_registerImpl_run_of_fresh` describes the run through the run of the program
-against the hash itself (`TweakableHash.evalImpl`) and its query log (`OracleComp.runLog`). -/
-
-section register
-
-variable {α : Type}
-
-/-- The tweakable hash at a seed, as an answer function for the hash oracle. -/
-def evalImpl (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed) :
-    QueryImpl ((Tweak × M) →ₒ Y) Id where
-  toFun q := th.eval pk q.1 q.2
-
-@[simp] theorem evalImpl_apply (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed)
-    (q : Tweak × M) : th.evalImpl pk q = th.eval pk q.1 q.2 := rfl
-
-/-- Ask the challenge oracle for each target of a list in order, and return the answers. If a
-query is refused the result is `none`. -/
-def SM_DT_TCR_registerTargets (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
-    List (Tweak × M) → OracleComp
-      (unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl))
-      (Option (List Y))
-  | [] => pure (some [])
-  | q :: qs => do
-      let answer ← liftM ((unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y +
-        collectionSpec prob.thColl)).query (.inr (.inl q)))
-      match answer with
-      | none => pure none
-      | some y => do
-          let rest ← SM_DT_TCR_registerTargets prob qs
-          pure (rest.map (y :: ·))
-
-/-- Send every query of a program over the hash oracle to the challenge oracle. The result is
-`none` from the first refused query on. -/
-def SM_DT_TCR_registerImpl (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
-    QueryImpl ((Tweak × M) →ₒ Y) (OptionT (OracleComp
-      (unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl)))) where
-  toFun q := OptionT.mk (liftM ((unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y +
-    collectionSpec prob.thColl)).query (.inr (.inl q))))
-
-/-- A query followed by a continuation, under `SM_DT_TCR_registerImpl`: one challenge query, and
-the continuation on its answer unless it was refused. -/
-theorem SM_DT_TCR_registerImpl_run_query_bind (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y)
-    (q : Tweak × M) (oa : Y → OracleComp ((Tweak × M) →ₒ Y) α) :
-    (simulateQ (SM_DT_TCR_registerImpl prob)
-        (liftM (((Tweak × M) →ₒ Y).query q) >>= oa)).run =
-      liftM ((unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y +
-        collectionSpec prob.thColl)).query (.inr (.inl q))) >>= fun answer =>
-          match answer with
-          | none => pure none
-          | some y => (simulateQ (SM_DT_TCR_registerImpl prob) (oa y)).run := by
-  simp only [simulateQ_bind, simulateQ_query, OptionT.run_bind, SM_DT_TCR_registerImpl,
-    Option.elimM, OptionT.run_mk, OracleQuery.cont_query, id_map, OracleQuery.input_query]
-  refine bind_congr fun answer => ?_
-  cases answer <;> rfl
-
-/-- Registering a list of targets is the registration of the program that queries the hash at
-each of them in order. -/
-theorem SM_DT_TCR_registerTargets_eq_registerImpl (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y)
-    (qs : List (Tweak × M)) :
-    SM_DT_TCR_registerTargets prob qs =
-      (simulateQ (SM_DT_TCR_registerImpl prob)
-        (qs.mapM fun q => liftM (((Tweak × M) →ₒ Y).query q))).run := by
-  induction qs with
-  | nil => simp [SM_DT_TCR_registerTargets]
-  | cons q qs ih =>
-    rw [List.mapM_cons, SM_DT_TCR_registerImpl_run_query_bind, SM_DT_TCR_registerTargets]
-    refine bind_congr fun answer => ?_
-    cases answer with
-    | none => rfl
-    | some y =>
-      simp only [ih, simulateQ_bind, simulateQ_pure, OptionT.run_bind, OptionT.run_pure,
-        Option.elimM]
-      refine bind_congr fun rest => ?_
-      cases rest <;> rfl
-
-end register
 
 /-! ## Basic properties and conventions -/
 
@@ -288,7 +217,7 @@ theorem SM_DT_TCR_challengeOracle_run_of_collection_clash (hmem : t ∈ twsColl)
       pure (none, (qsChal, twsColl)) := by
   simp [SM_DT_TCR_challengeOracle_apply, TweakFresh, hmem]
 
-/-! ## Running through the game's oracles -/
+/-! ## Registering a list of targets -/
 
 /-- A challenge query, run through the game's oracles, is the challenge oracle. -/
 theorem SM_DT_TCR_oracles_run_challenge (q : Tweak × M) (s : SM_DT_TCR_State Tweak M) :
@@ -307,59 +236,21 @@ theorem SM_DT_TCR_oracles_run_liftComp {α : Type} (oa : ProbComp α)
     simulateQ_ofLift_eq_self]
   simp
 
-/-! ## Run laws for registration -/
-
-section registerRun
-
-variable {α : Type}
-
-/-- A program over the hash oracle, run against the challenge oracle from the state
-`(qsChal, twsColl)`. If the queries it makes against the hash itself have distinct tweaks that
-are fresh for both histories, and they fit below the target cap, then every query is accepted:
-the run returns the value the program has against the hash, and appends its queries to the
-challenge history in order. -/
-theorem SM_DT_TCR_registerImpl_run_of_fresh (prog : OracleComp ((Tweak × M) →ₒ Y) α)
-    (hnodup : ((OracleComp.runLog (prob.th.evalImpl pk) prog).map (·.1.1)).Nodup)
-    (hfresh : ∀ e ∈ OracleComp.runLog (prob.th.evalImpl pk) prog,
-      TweakFresh Prod.fst qsChal twsColl e.1.1)
-    (hcap : qsChal.length + (OracleComp.runLog (prob.th.evalImpl pk) prog).length ≤
-      prob.numTargets) :
-    (simulateQ (SM_DT_TCR_oracles prob pk)
-        (simulateQ (SM_DT_TCR_registerImpl prob) prog).run).run (qsChal, twsColl) =
-      pure (some (evalWithAnswerFn (prob.th.evalImpl pk) prog),
-        (qsChal ++ (OracleComp.runLog (prob.th.evalImpl pk) prog).map (·.1), twsColl)) := by
-  induction prog using OracleComp.inductionOn generalizing qsChal with
-  | pure x => simp
-  | query_bind q oa ih =>
-    obtain ⟨t, m⟩ := q
-    rw [OracleComp.runLog_query_bind] at hnodup hfresh hcap ⊢
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlen : qsChal.length < prob.numTargets := by
-      simp only [List.length_cons] at hcap
-      omega
-    have hfresh' : ∀ e ∈ OracleComp.runLog (prob.th.evalImpl pk)
-        (oa (prob.th.evalImpl pk (t, m))),
-        TweakFresh Prod.fst (qsChal ++ [(t, m)]) twsColl e.1.1 := by
-      intro e he
-      obtain ⟨hres, hcoll⟩ := hfresh e (List.mem_cons_of_mem _ he)
-      refine ⟨?_, hcoll⟩
-      rw [not_tweakReserved_iff] at hres ⊢
-      intro e' he'
-      rcases List.mem_append.mp he' with he' | he'
-      · exact hres e' he'
-      · rw [List.mem_singleton.mp he']
-        intro heq
-        exact hnodup.1 (List.mem_map.mpr ⟨e, he, heq.symm⟩)
-    have hcap' : (qsChal ++ [(t, m)]).length +
-        (OracleComp.runLog (prob.th.evalImpl pk) (oa (prob.th.evalImpl pk (t, m)))).length ≤
-        prob.numTargets := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
-      omega
-    rw [SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
-      SM_DT_TCR_oracles_run_challenge,
-      SM_DT_TCR_challengeOracle_run_of_fresh hlen (hfresh _ List.mem_cons_self), pure_bind,
-      evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
-    simpa using ih _ hnodup.2 hfresh' hcap'
+/-- Ask the challenge oracle for each target of a list in order, and return the answers. If a
+query is refused the result is `none`. -/
+def SM_DT_TCR_registerTargets (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
+    List (Tweak × M) → OracleComp
+      (unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl))
+      (Option (List Y))
+  | [] => pure (some [])
+  | q :: qs => do
+      let answer ← liftM ((unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y +
+        collectionSpec prob.thColl)).query (.inr (.inl q)))
+      match answer with
+      | none => pure none
+      | some y => do
+          let rest ← SM_DT_TCR_registerTargets prob qs
+          pure (rest.map (y :: ·))
 
 /-- Registering a list of targets with distinct fresh tweaks that fits below the target cap:
 every query is accepted and answered with its hash, and the targets are appended to the challenge
@@ -371,16 +262,142 @@ theorem SM_DT_TCR_registerTargets_run_of_fresh (qs : List (Tweak × M))
     (simulateQ (SM_DT_TCR_oracles prob pk) (SM_DT_TCR_registerTargets prob qs)).run
         (qsChal, twsColl) =
       pure (some (qs.map fun q => prob.th.eval pk q.1 q.2), (qsChal ++ qs, twsColl)) := by
-  have hlog := OracleComp.runLog_mapM_query (prob.th.evalImpl pk) qs
-  rw [SM_DT_TCR_registerTargets_eq_registerImpl, SM_DT_TCR_registerImpl_run_of_fresh _
-    (by simpa [hlog, Function.comp_def] using hnodup) (by
-      rw [hlog]
-      rintro e he
-      obtain ⟨q, hq, rfl⟩ := List.mem_map.mp he
-      exact hfresh q hq)
-    (by simpa [hlog] using hcap), hlog, OracleComp.evalWithAnswerFn_mapM_query]
-  simp [Function.comp_def]
+  induction qs generalizing qsChal with
+  | nil => simp [SM_DT_TCR_registerTargets]
+  | cons q qs ih =>
+    obtain ⟨t, m⟩ := q
+    rw [List.map_cons, List.nodup_cons] at hnodup
+    have hlen : qsChal.length < prob.numTargets := by
+      simp only [List.length_cons] at hcap
+      omega
+    have hfresh' : ∀ q' ∈ qs, TweakFresh Prod.fst (qsChal ++ [(t, m)]) twsColl q'.1 := by
+      intro q' hq'
+      obtain ⟨hres, hcoll⟩ := hfresh q' (List.mem_cons_of_mem _ hq')
+      refine ⟨?_, hcoll⟩
+      rw [not_tweakReserved_iff] at hres ⊢
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact hres e he
+      · rw [List.mem_singleton.mp he]
+        intro heq
+        have hmem : q'.1 ∈ qs.map Prod.fst := List.mem_map_of_mem hq'
+        exact hnodup.1 ((show t = q'.1 from heq) ▸ hmem)
+    have hcap' : (qsChal ++ [(t, m)]).length + qs.length ≤ prob.numTargets := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
+      omega
+    simp only [SM_DT_TCR_registerTargets, simulateQ_bind, StateT.run_bind]
+    rw [SM_DT_TCR_oracles_run_challenge,
+      SM_DT_TCR_challengeOracle_run_of_fresh hlen (hfresh (t, m) (List.mem_cons_self ..))]
+    simp only [pure_bind, simulateQ_bind, StateT.run_bind, ih hnodup.2 hfresh' hcap']
+    simp
 
-end registerRun
+/-! ## Registering a program over the hash
+
+`SM_DT_TCR_registerTargets` asks the challenge oracle for a list of targets fixed in advance. A
+reduction that computes its key material through the challenge oracle makes adaptive queries
+instead: each hash input is built from earlier answers. Such a computation is a program over the
+hash oracle `(Tweak × M) →ₒ Y`. `OracleComp.OptionalAnswer.program` turns it into a program over
+the challenge oracle that stops at the first refusal, and `SM_DT_TCR_registerProgram` is that
+program on the game's interface. `SM_DT_TCR_registerProgram_run_of_fresh` describes its run
+through the run of the program against the hash itself (`TweakableHash.evalImpl`) and its query
+log (`OracleComp.runLog`). -/
+
+section register
+
+variable {α : Type}
+
+/-- The tweakable hash at a seed, as the deterministic handler of the hash oracle. -/
+@[reducible] def evalImpl (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed) :
+    QueryImpl ((Tweak × M) →ₒ Y) Id :=
+  .ofFn fun q => th.eval pk q.1 q.2
+
+/-- A program over the challenge oracle, lifted to the game's interface and run through the
+game's oracles, runs against the challenge oracle. -/
+theorem SM_DT_TCR_oracles_run_liftComp_challenge
+    (p : OracleComp (SM_DT_TCR_challengeSpec Tweak M Y) α) (s : SM_DT_TCR_State Tweak M) :
+    (simulateQ (SM_DT_TCR_oracles prob pk)
+      (liftComp (liftComp p (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl))
+        (unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl)))).run s =
+      (simulateQ (SM_DT_TCR_challengeOracle prob pk) p).run s := by
+  rw [SM_DT_TCR_oracles, QueryImpl.simulateQ_add_liftComp_right,
+    QueryImpl.simulateQ_add_liftComp_left]
+
+/-- A program over the hash oracle, with every query sent to the challenge oracle of the game.
+The result is `none` from the first refused query on. -/
+def SM_DT_TCR_registerProgram (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y)
+    (prog : OracleComp ((Tweak × M) →ₒ Y) α) :
+    OracleComp (unifSpec + (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl))
+      (Option α) :=
+  liftComp (liftComp (OracleComp.OptionalAnswer.program prog)
+    (SM_DT_TCR_challengeSpec Tweak M Y + collectionSpec prob.thColl)) _
+
+/-- A program over the hash oracle, run against the challenge oracle from the state
+`(qsChal, twsColl)`. Let `qs` be the queries it makes against the hash itself. If their tweaks are
+distinct and fresh for both histories, and they fit below the target cap, then every query is
+accepted: the run returns the value the program has against the hash, and appends `qs` to the
+challenge history. -/
+theorem SM_DT_TCR_challengeOracle_run_program_of_fresh (prog : OracleComp ((Tweak × M) →ₒ Y) α)
+    {qs : List (Tweak × M)}
+    (hqs : (OracleComp.runLog (prob.th.evalImpl pk) prog).map (·.1) = qs)
+    (hnodup : (qs.map Prod.fst).Nodup)
+    (hfresh : ∀ q ∈ qs, TweakFresh Prod.fst qsChal twsColl q.1)
+    (hcap : qsChal.length + qs.length ≤ prob.numTargets) :
+    (simulateQ (SM_DT_TCR_challengeOracle prob pk)
+        (OracleComp.OptionalAnswer.program prog)).run (qsChal, twsColl) =
+      pure (some (evalWithAnswerFn (prob.th.evalImpl pk) prog), (qsChal ++ qs, twsColl)) := by
+  induction prog using OracleComp.inductionOn generalizing qsChal qs with
+  | pure x =>
+    obtain rfl : qs = [] := by simpa using hqs.symm
+    simp [OracleComp.OptionalAnswer.program_pure]
+  | query_bind q oa ih =>
+    obtain ⟨t, m⟩ := q
+    rw [OracleComp.runLog_query_bind, List.map_cons] at hqs
+    subst hqs
+    rw [List.map_cons, List.nodup_cons] at hnodup
+    have hlen : qsChal.length < prob.numTargets := by
+      simp only [List.length_cons] at hcap
+      omega
+    have hfresh' : ∀ q' ∈ (OracleComp.runLog (prob.th.evalImpl pk)
+        (oa (prob.th.evalImpl pk (t, m)))).map (·.1),
+        TweakFresh Prod.fst (qsChal ++ [(t, m)]) twsColl q'.1 := by
+      intro q' hq'
+      obtain ⟨hres, hcoll⟩ := hfresh q' (List.mem_cons_of_mem _ hq')
+      refine ⟨?_, hcoll⟩
+      rw [not_tweakReserved_iff] at hres ⊢
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact hres e he
+      · rw [List.mem_singleton.mp he]
+        intro heq
+        have hmem : q'.1 ∈ ((OracleComp.runLog (prob.th.evalImpl pk)
+            (oa (prob.th.evalImpl pk (t, m)))).map (·.1)).map Prod.fst :=
+          List.mem_map_of_mem hq'
+        exact hnodup.1 ((show t = q'.1 from heq) ▸ hmem)
+    have hcap' : (qsChal ++ [(t, m)]).length + ((OracleComp.runLog (prob.th.evalImpl pk)
+        (oa (prob.th.evalImpl pk (t, m)))).map (·.1)).length ≤ prob.numTargets := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
+      omega
+    rw [OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
+      simulateQ_spec_query,
+      SM_DT_TCR_challengeOracle_run_of_fresh hlen (hfresh _ List.mem_cons_self), pure_bind,
+      evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
+    simpa using ih _ rfl hnodup.2 hfresh' hcap'
+
+/-- `SM_DT_TCR_challengeOracle_run_program_of_fresh` through the game's oracles: the registered
+program returns the value the program has against the hash and appends its queries to the
+challenge history. -/
+theorem SM_DT_TCR_registerProgram_run_of_fresh (prog : OracleComp ((Tweak × M) →ₒ Y) α)
+    {qs : List (Tweak × M)}
+    (hqs : (OracleComp.runLog (prob.th.evalImpl pk) prog).map (·.1) = qs)
+    (hnodup : (qs.map Prod.fst).Nodup)
+    (hfresh : ∀ q ∈ qs, TweakFresh Prod.fst qsChal twsColl q.1)
+    (hcap : qsChal.length + qs.length ≤ prob.numTargets) :
+    (simulateQ (SM_DT_TCR_oracles prob pk) (SM_DT_TCR_registerProgram prob prog)).run
+        (qsChal, twsColl) =
+      pure (some (evalWithAnswerFn (prob.th.evalImpl pk) prog), (qsChal ++ qs, twsColl)) := by
+  rw [SM_DT_TCR_registerProgram, SM_DT_TCR_oracles_run_liftComp_challenge,
+    SM_DT_TCR_challengeOracle_run_program_of_fresh prog hqs hnodup hfresh hcap]
+
+end register
 
 end TweakableHash

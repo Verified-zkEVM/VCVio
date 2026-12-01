@@ -352,109 +352,92 @@ def single : OracleComp ((Bool × Bool) →ₒ Bool) Bool :=
 
 /-- Against the hash itself, `chained` makes two queries, the second one carrying the first
 answer, and returns `false`. -/
-lemma runLog_chained :
-    OracleComp.runLog (xorHash.evalImpl Seed.only) chained =
-      [⟨(false, true), true⟩, ⟨(true, true), false⟩] := by
-  simp [chained, xorHash]
+lemma runLog_chained (n : ℕ) :
+    (OracleComp.runLog ((xorProblem n).th.evalImpl Seed.only) chained).map (·.1) =
+      [(false, true), (true, true)] := by
+  simp [chained, xorProblem, xorHash, SM_DT_TCR_Problem.standalone]
 
-lemma evalWithAnswerFn_chained :
-    evalWithAnswerFn (xorHash.evalImpl Seed.only) chained = false := by
-  simp [chained, xorHash]
+lemma evalWithAnswerFn_chained (n : ℕ) :
+    evalWithAnswerFn ((xorProblem n).th.evalImpl Seed.only) chained = false := by
+  simp [chained, xorProblem, xorHash, SM_DT_TCR_Problem.standalone]
 
 /-- Under a cap of two, registering `chained` returns the same value and records both targets:
 the cap is reached exactly. -/
 example :
     (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) chained).run).run ([], []) =
+      (SM_DT_TCR_registerProgram (xorProblem 2) chained)).run ([], []) =
       pure (some false, ([(false, true), (true, true)], [])) := by
-  have hlog : OracleComp.runLog ((xorProblem 2).th.evalImpl Seed.only) chained =
-      [⟨(false, true), true⟩, ⟨(true, true), false⟩] := runLog_chained
-  have hval : evalWithAnswerFn ((xorProblem 2).th.evalImpl Seed.only) chained = false :=
-    evalWithAnswerFn_chained
-  have h := SM_DT_TCR_registerImpl_run_of_fresh (prob := xorProblem 2) (pk := Seed.only)
-    (qsChal := []) (twsColl := []) chained (by simp [hlog])
-    (by simp [TweakFresh, TweakReserved]) (by rw [hlog]; decide)
-  rw [hlog, hval] at h
-  exact h
+  rw [SM_DT_TCR_registerProgram_run_of_fresh chained (runLog_chained 2) (by decide)
+    (by simp [TweakFresh, TweakReserved]) (by decide), evalWithAnswerFn_chained]
+  rfl
 
-/-- From a history that holds a target at the tweak `false`, `single` is accepted and appended. -/
+/-- From a history that holds a target at the tweak `false`, and with a collection history at
+another tweak, `single` is accepted and appended. -/
 example :
     (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) single).run).run
-        ([(false, false)], []) =
-      pure (some true, ([(false, false), (true, false)], [])) := by
-  have h := SM_DT_TCR_registerImpl_run_of_fresh (prob := xorProblem 2) (pk := Seed.only)
-    (qsChal := [(false, false)]) (twsColl := []) single (by simp [single])
-    (by simp [single, TweakFresh, TweakReserved])
-    (by simp [single, xorProblem, SM_DT_TCR_Problem.standalone])
-  simpa [single, xorProblem, xorHash, SM_DT_TCR_Problem.standalone] using h
+      (SM_DT_TCR_registerProgram (xorProblem 2) single)).run ([(false, false)], [false]) =
+      pure (some true, ([(false, false), (true, false)], [false])) := by
+  rw [SM_DT_TCR_registerProgram_run_of_fresh single (qs := [(true, false)]) (by simp [single])
+    (by decide) (by simp [TweakFresh, TweakReserved]) (by decide)]
+  simp [single, xorProblem, xorHash, SM_DT_TCR_Problem.standalone]
 
 /-- A program without queries returns its value and leaves the state alone, even at a cap of
 zero. -/
 example (tws : List Bool) :
     (simulateQ (SM_DT_TCR_oracles (xorProblem 0) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 0))
-        (pure true : OracleComp ((Bool × Bool) →ₒ Bool) Bool)).run).run ([], tws) =
+      (SM_DT_TCR_registerProgram (xorProblem 0)
+        (pure true : OracleComp ((Bool × Bool) →ₒ Bool) Bool))).run ([], tws) =
       pure (some true, ([], tws)) := by
-  simp
+  rw [SM_DT_TCR_registerProgram_run_of_fresh _ (qs := []) (by simp) (by simp) (by simp)
+    (by simp)]
+  rfl
 
 /-- From a history that already holds a target at the tweak `false`, the first query of `chained`
 is refused and nothing is recorded. -/
 example :
-    (simulateQ (SM_DT_TCR_oracles (xorProblem 3) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 3)) chained).run).run
-        ([(false, false)], []) =
+    (simulateQ (SM_DT_TCR_challengeOracle (xorProblem 3) Seed.only)
+      (OracleComp.OptionalAnswer.program chained)).run ([(false, false)], []) =
       pure (none, ([(false, false)], [])) := by
-  rw [chained, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
-    SM_DT_TCR_oracles_run_challenge, SM_DT_TCR_challengeOracle_run_of_reused false (by simp)]
+  rw [chained, OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
+    simulateQ_spec_query, SM_DT_TCR_challengeOracle_run_of_reused false (by simp)]
   simp
 
 /-- A tweak spent on the collection oracle is refused. -/
 example :
-    (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) chained).run).run ([], [false]) =
+    (simulateQ (SM_DT_TCR_challengeOracle (xorProblem 2) Seed.only)
+      (OracleComp.OptionalAnswer.program chained)).run ([], [false]) =
       pure (none, ([], [false])) := by
-  rw [chained, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
-    SM_DT_TCR_oracles_run_challenge,
-    SM_DT_TCR_challengeOracle_run_of_collection_clash (by simp)]
+  rw [chained, OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
+    simulateQ_spec_query, SM_DT_TCR_challengeOracle_run_of_collection_clash (by simp)]
   simp
 
 /-- Under a cap of one the second query of `chained` is refused: the result is `none` and only the
 first target is recorded. -/
 example :
-    (simulateQ (SM_DT_TCR_oracles (xorProblem 1) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 1)) chained).run).run ([], []) =
+    (simulateQ (SM_DT_TCR_challengeOracle (xorProblem 1) Seed.only)
+      (OracleComp.OptionalAnswer.program chained)).run ([], []) =
       pure (none, ([(false, true)], [])) := by
-  rw [chained, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
-    SM_DT_TCR_oracles_run_challenge,
+  rw [chained, OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
+    simulateQ_spec_query,
     SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
   simp only [pure_bind]
-  rw [← bind_pure (liftM _), SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind,
-    StateT.run_bind, SM_DT_TCR_oracles_run_challenge,
-    SM_DT_TCR_challengeOracle_run_of_full (by decide)]
+  rw [← bind_pure (liftM _), OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind,
+    StateT.run_bind, simulateQ_spec_query, SM_DT_TCR_challengeOracle_run_of_full (by decide)]
   simp
 
 /-- `repeated` reuses a tweak, so its second query is refused even under a cap of two. -/
 example :
-    (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) repeated).run).run ([], []) =
+    (simulateQ (SM_DT_TCR_challengeOracle (xorProblem 2) Seed.only)
+      (OracleComp.OptionalAnswer.program repeated)).run ([], []) =
       pure (none, ([(false, true)], [])) := by
-  rw [repeated, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
-    SM_DT_TCR_oracles_run_challenge,
+  rw [repeated, OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
+    simulateQ_spec_query,
     SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
   simp only [pure_bind]
-  rw [← bind_pure (liftM _), SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind,
-    StateT.run_bind, SM_DT_TCR_oracles_run_challenge,
+  rw [← bind_pure (liftM _), OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind,
+    StateT.run_bind, simulateQ_spec_query,
     SM_DT_TCR_challengeOracle_run_of_reused true (by simp)]
   simp
-
-/-- Registering a list is registering the program that queries its entries in order. -/
-example :
-    SM_DT_TCR_registerTargets (xorProblem 2) [(false, true), (true, true)] =
-      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2))
-        ([(false, true), (true, true)].mapM fun q =>
-          liftM (((Bool × Bool) →ₒ Bool).query q))).run :=
-  SM_DT_TCR_registerTargets_eq_registerImpl _ _
 
 /-! ## The winning condition
 
@@ -486,6 +469,19 @@ example (out : ℕ × Bool) :
     SM_DT_TCR_IsCollision (xorProblem 2) Seed.only [(true, false)] out = false := by
   obtain ⟨_ | j, m⟩ := out <;> cases m <;> simp [SM_DT_TCR_IsCollision, xorProblem, xorHash,
     SM_DT_TCR_Problem.standalone]
+
+/-- The condition as an equivalence: the first target is the only slot `true` can win at. -/
+example (j : ℕ) :
+    SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false), (false, true)] (j, true) = true ↔
+      j = 0 := by
+  rw [SM_DT_TCR_isCollision_eq_true_iff]
+  constructor
+  · rintro ⟨t, mj, hj, hne, -⟩
+    match j, hj with
+    | 0, _ => rfl
+    | 1, hj => exact absurd (Prod.mk.inj (Option.some.inj hj)).2 hne
+  · rintro rfl
+    exact ⟨true, false, rfl, by decide, rfl⟩
 
 /-- The arms of the winning condition, at the collapsing hash. -/
 example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, true) = true :=

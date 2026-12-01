@@ -95,18 +95,10 @@ example :
 example (f : Fin 0 → OracleComp (Bool →ₒ Bool) Bool) : runLog echo (Fin.mOfFn 0 f) = [] := by
   rw [runLog_fin_mOfFn, List.ofFn_zero, List.flatten_nil]
 
--- Querying a list returns the answers in order and logs the list, repeats included.
-example :
-    evalWithAnswerFn echo ([true, false, true].mapM fun t => liftM ((Bool →ₒ Bool).query t)) =
-      [true, false, true] := by
-  rw [evalWithAnswerFn_mapM_query]
-  rfl
-
-example :
-    runLog echo ([true, false, true].mapM fun t => liftM ((Bool →ₒ Bool).query t)) =
-      [⟨true, true⟩, ⟨false, false⟩, ⟨true, true⟩] := by
-  rw [runLog_mapM_query]
-  rfl
+example (f : Fin 0 → OracleComp (Bool →ₒ Bool) Bool) :
+    evalWithAnswerFn echo (Fin.mOfFn 0 f) = Fin.elim0 := by
+  rw [evalWithAnswerFn_fin_mOfFn]
+  exact funext fun i => i.elim0
 
 /-! ## Agreeing answers -/
 
