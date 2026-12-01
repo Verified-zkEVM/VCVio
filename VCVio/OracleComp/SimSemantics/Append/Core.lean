@@ -563,6 +563,53 @@ abbrev passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : QueryImpl.Passth
 
 end OracleSpec
 
+namespace QueryImpl
+
+section routeWithImports
+
+variable {ι κ ν : Type*} {I : OracleSpec.{_, u} ι} {a : OracleSpec.{_, u} κ}
+  {b : OracleSpec.{_, u} ν} {α : Type u}
+
+/-- A computation over `I`, lifted into the left summand, runs under `I.passthrough + impl` as
+the computation itself, lifted into the target monad. -/
+lemma simulateQ_passthrough_add_liftLeft {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadLiftT (OracleComp I) m] [LawfulMonadLiftT (OracleComp I) m]
+    (impl : QueryImpl a m) (oa : OracleComp I α) :
+    simulateQ (I.passthrough + impl) (oa.liftLeft a) = liftM oa := by
+  rw [passthrough_add, simulateQ_add_liftComp_left, simulateQ_liftTarget, simulateQ_id']
+
+/-- Rewrite the queries of the right summand by `routing` and pass the `I` queries through. -/
+@[expose] def routeWithImports (routing : QueryImpl a (OracleComp b)) :
+    QueryImpl (I + a) (OracleComp (I + b)) :=
+  I.passthrough + routing.liftTarget (OracleComp (I + b))
+
+/-- Routing a program lifted into the right summand gives the lift of the routed program. -/
+lemma simulateQ_routeWithImports_liftComp (routing : QueryImpl a (OracleComp b))
+    (program : OracleComp a α) :
+    simulateQ (routing.routeWithImports (I := I)) (program.liftRight I) =
+      (simulateQ routing program).liftRight I := by
+  rw [routeWithImports, passthrough_add, simulateQ_add_liftComp_right, simulateQ_liftTarget]
+  rfl
+
+/-- Running a routed program with the `I` queries passed through is running the original program
+against the composite handler, again with the `I` queries passed through. -/
+lemma passthrough_add_compose_routeWithImports {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadLiftT (OracleComp I) m] [LawfulMonadLiftT (OracleComp I) m]
+    (impl : QueryImpl b m) (routing : QueryImpl a (OracleComp b)) :
+    (I.passthrough + impl) ∘ₛ routing.routeWithImports = I.passthrough + (impl ∘ₛ routing) := by
+  ext (q | q) : 1
+  · simp only [apply_compose, routeWithImports, passthrough_add, add_apply_inl,
+      liftTarget_apply, id'_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_left, simulateQ_liftTarget,
+      simulateQ_id']
+  · simp only [apply_compose, routeWithImports, passthrough_add, add_apply_inr,
+      liftTarget_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_right]
+
+end routeWithImports
+
+end QueryImpl
+
 namespace OracleComp
 
 variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}

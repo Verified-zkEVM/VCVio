@@ -14,16 +14,18 @@ public import VCVio.OracleComp.SimSemantics.StateT.Basic
 # State-Projection Lemmas for `simulateQ`
 
 If projecting the state after each query gives the same computation as running the base
-handler, the projection also commutes with `simulateQ` for the whole program. This equality
-holds in any lawful base monad. For `ProbComp`, a separate theorem lifts equality in
+handler, the projection also commutes with `simulateQ` for the whole program. The basic form,
+`OracleComp.map_run_simulateQ_eq_of_query_map_eq` with its `run'` corollary, holds in any lawful
+base monad and lives in `VCVio.OracleComp.SimSemantics.StateT.Basic`. This file adds the
+invariant-gated and distributional forms. For `ProbComp`, a separate theorem lifts equality in
 distribution of the projected steps to equality in distribution of the full runs.
 
 ## Main results
 
-- `OracleComp.map_run_simulateQ_eq_of_query_map_eq` (and its `_inv'` variant): if every oracle
-  step of `impl₁` becomes the corresponding `impl₂` step after mapping the state by `proj`, then
-  the full simulation does too.
-- `OracleComp.run'_simulateQ_eq_of_query_map_eq` (and variants): the `run'` (output-only)
+- `OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'`: if every oracle step of `impl₁`
+  becomes the corresponding `impl₂` step after mapping the state by `proj`, on states satisfying
+  an invariant that every step preserves, then the full simulation does too.
+- `OracleComp.run'_simulateQ_eq_of_query_map_eq_inv'` (and variants): the `run'` (output-only)
   projection corollaries.
 - `OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`: the transport of
   `map_run_simulateQ_eq_of_query_map_eq` for handlers into `StateT σ ProbComp` whose steps agree
@@ -55,47 +57,6 @@ namespace OracleComp
 variable {α : Type u}
 
 /-! ## State-projection: all states -/
-
-/-- State-projection transport for `simulateQ.run`.
-
-If each oracle call under `impl₁` becomes the corresponding `impl₂` call after mapping the state
-with `proj`, then the full simulated runs agree under the same projection. -/
-theorem map_run_simulateQ_eq_of_query_map_eq
-    {ι : Type u} {spec : OracleSpec ι}
-    {m : Type u → Type v} [Monad m] [LawfulMonad m]
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ m))
-    (impl₂ : QueryImpl spec (StateT σ₂ m))
-    (proj : σ₁ → σ₂)
-    (hproj : ∀ t s,
-      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
-    (oa : OracleComp spec α) (s : σ₁) :
-    Prod.map id proj <$> (simulateQ impl₁ oa).run s =
-      (simulateQ impl₂ oa).run (proj s) := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x =>
-      simp
-  | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      rw [← hproj t s, bind_map_left]
-      exact bind_congr fun x => by simpa using ih x.1 x.2
-
-/-- `run'` projection corollary of `map_run_simulateQ_eq_of_query_map_eq`. -/
-theorem run'_simulateQ_eq_of_query_map_eq
-    {ι : Type u} {spec : OracleSpec ι}
-    {m : Type u → Type v} [Monad m] [LawfulMonad m]
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ m))
-    (impl₂ : QueryImpl spec (StateT σ₂ m))
-    (proj : σ₁ → σ₂)
-    (hproj : ∀ t s,
-      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
-    (oa : OracleComp spec α) (s : σ₁) :
-    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) := by
-  have hmap := congrArg (fun p => Prod.fst <$> p)
-    (map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂ proj hproj oa s)
-  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
 
 /-- **State-projection transport in distribution (differing state types).** If every oracle step of
 `impl₁ : QueryImpl spec (StateT σ₁ ProbComp)` becomes the corresponding `impl₂` step after mapping

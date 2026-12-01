@@ -274,6 +274,24 @@ lemma liftM_eq_liftM_liftM [spec₁ ⊂ₒ spec₂]
 
 end OracleQuery
 
+namespace OracleComp
+
+universe u
+
+variable {ι κ : Type*} {α : Type u} {L : OracleSpec.{_, u} ι} {R : OracleSpec.{_, u} κ}
+
+/-- Send every query of a program to the left summand of a combined interface. Unlike the
+coercion, it fixes the summand when `L` and `R` coincide. -/
+abbrev liftLeft (program : OracleComp L α) (R : OracleSpec.{_, u} κ) : OracleComp (L + R) α :=
+  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩)
+
+/-- Send every query of a program to the right summand of a combined interface. Unlike the
+coercion, it fixes the summand when `L` and `R` coincide. -/
+abbrev liftRight (program : OracleComp R α) (L : OracleSpec.{_, u} ι) : OracleComp (L + R) α :=
+  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_right.monadLift⟩)
+
+end OracleComp
+
 section tests
 
 -- This set of examples serves as sort of a "unit test" for the coercions above

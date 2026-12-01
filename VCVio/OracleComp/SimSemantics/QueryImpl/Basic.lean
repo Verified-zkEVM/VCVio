@@ -270,6 +270,13 @@ def ofFn? (f : (t : spec.Domain) → Option (spec.Range t)) :
 
 end ofFn?
 
+/-- The implementation of `[]ₒ` in any monad. The specification has no queries, so there is
+nothing to answer. -/
+protected def empty {m : Type u → Type v} : QueryImpl emptySpec.{w, u} m := ⟨fun t => PEmpty.elim t⟩
+
+@[simp] lemma empty_apply {m : Type u → Type v} (t : emptySpec.{w, u}.Domain) :
+    (QueryImpl.empty : QueryImpl emptySpec.{w, u} m) t = PEmpty.elim t := rfl
+
 /-- Implement a single oracle as evaluation of a `Polynomial`. -/
 @[reducible] def ofPolynomial {R} [Semiring R] (p : Polynomial R) :
     QueryImpl (R →ₒ R) Id :=
