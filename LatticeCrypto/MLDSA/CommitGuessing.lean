@@ -24,8 +24,9 @@ commitment-guessing bound of the Fiat-Shamir-with-aborts analysis.
 - `prEvent_commit_eq_le` and `prEvent_commit_eq_le_ofReal`: take a public key whose matrix
   `ExpandA(ρ)` has an invertible entry, one whose inverse transform is a unit of `R_q`. A row
   with such an entry determines that component of the mask from the others
-  (`TransformOps.get_eq_of_coeffMatVecMul_get_eq`). The commitment of `identificationScheme` then takes any
-  fixed value with probability at most `ε = ((2γ₂ + 1)/(2γ₁))^256`. The identification scheme
+  (`TransformOps.get_eq_of_coeffMatVecMul_get_eq`). The commitment of `identificationScheme` then
+  takes any fixed value with probability at most `ε = ((2γ₂ + 1)/(2γ₁))^256`. The identification
+  scheme
   `identificationSchemeShort` runs the same `commit`, and `identificationSchemeFull` runs it at
   `fpk.pk`.
 - `commitGuessing_mldsa44_lt` and its ML-DSA-65 and ML-DSA-87 versions: `ε < 2^-117` at ML-DSA-44
