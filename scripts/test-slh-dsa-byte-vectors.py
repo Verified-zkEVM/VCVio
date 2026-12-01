@@ -7,16 +7,22 @@ committed NOTICE and driver tables. Malformed variants of one fixture must fail:
 an unsupported schema version or parameter set, an unknown or missing field, malformed hexadecimal
 bytes, a byte-order mark or another encoding, duplicate keys and non-standard constants. So must
 NOTICE and driver tables whose case IDs use non-ASCII digits. The driver-table tests check that an
-entry in a comment or outside the `acvpFixtures` definition is not read.
+entry in a comment or outside the `acvpFixtures` definition is not read. The download tests of
+`fetch-slh-dsa-acvp-corpus.py` replace the network: an HTTP client error fails at the first try,
+and network and HTTP server errors are retried.
 """
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("byte_vectors",
@@ -24,6 +30,10 @@ spec = importlib.util.spec_from_file_location("byte_vectors",
 checker = importlib.util.module_from_spec(spec)
 sys.modules["byte_vectors"] = checker
 spec.loader.exec_module(checker)
+fetch_spec = importlib.util.spec_from_file_location("fetch_corpus",
+                                                    HERE / "fetch-slh-dsa-acvp-corpus.py")
+fetcher = importlib.util.module_from_spec(fetch_spec)
+fetch_spec.loader.exec_module(fetcher)
 
 FIXTURE_DIR = HERE.parent / "HashSigTest/SLHDSA/ByteModelVectors"
 DRIVER = HERE.parent / "HashSigTest/SLHDSA/ByteModel.lean"
@@ -239,6 +249,41 @@ class DriverTableTests(unittest.TestCase):
     def test_ignores_an_entry_outside_the_definition(self):
         source = f"def acvpFixtures : List T := []\n\ndef unused : List T := [\n  {self.ENTRY}]\n"
         self.assertEqual(self.entries(source), [])
+
+
+class DownloadTests(unittest.TestCase):
+    URL = "https://example.invalid/prompt.json"
+
+    def download(self, *outcomes):
+        """Run `download` against `urlopen` stand-ins that raise or return `outcomes` in turn."""
+        with mock.patch.object(fetcher.urllib.request, "urlopen",
+                               side_effect=list(outcomes)) as urlopen, \
+                mock.patch.object(fetcher.time, "sleep") as sleep, \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                return fetcher.download(self.URL)
+            finally:
+                self.calls, self.sleeps = urlopen.call_count, sleep.call_count
+
+    def http_error(self, code: int) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError(self.URL, code, "status", {}, None)
+
+    def test_client_error_fails_at_the_first_try(self):
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            self.download(self.http_error(404), io.BytesIO(b"body"))
+        self.assertEqual(raised.exception.code, 404)
+        self.assertEqual((self.calls, self.sleeps), (1, 0))
+
+    def test_network_and_server_errors_are_retried(self):
+        body = self.download(urllib.error.URLError("unreachable"), self.http_error(503),
+                             io.BytesIO(b"body"))
+        self.assertEqual(body, b"body")
+        self.assertEqual((self.calls, self.sleeps), (3, 2))
+
+    def test_repeated_server_errors_fail_after_the_last_try(self):
+        with self.assertRaises(SystemExit):
+            self.download(*(self.http_error(502) for _ in range(fetcher.ATTEMPTS)))
+        self.assertEqual((self.calls, self.sleeps), (fetcher.ATTEMPTS, fetcher.ATTEMPTS - 1))
 
 
 if __name__ == "__main__":

@@ -33,16 +33,23 @@ def digest(raw: bytes) -> str:
 
 
 def download(url: str) -> bytes:
-    """The body at `url`, with up to `ATTEMPTS` tries on a network or HTTP protocol error."""
+    """The body at `url`, with up to `ATTEMPTS` tries on a network error, an HTTP protocol error
+    or an HTTP server error (status 500 or above). Any other HTTP error status, such as 404, is
+    raised at once."""
     for attempt in range(1, ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read()
-        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
-            if attempt == ATTEMPTS:
-                raise SystemExit(f"FAIL: {url}: {error}")
-            print(f"{url}: {error}; retrying", file=sys.stderr)
-            time.sleep(5 * attempt)
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                raise
+            failure = error
+        except (http.client.HTTPException, OSError) as error:
+            failure = error
+        if attempt == ATTEMPTS:
+            raise SystemExit(f"FAIL: {url}: {failure}")
+        print(f"{url}: {failure}; retrying", file=sys.stderr)
+        time.sleep(5 * attempt)
     raise AssertionError("unreachable")
 
 
