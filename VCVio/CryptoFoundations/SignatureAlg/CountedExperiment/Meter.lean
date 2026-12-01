@@ -14,38 +14,39 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Counter
 # Counted observations and passive query meters
 
 A passive meter is a counter that a stateful handler `impl` carries beside its own state
-(`QueryImpl.extendState`). During execution it advances by `weight t` at each query `t`, and it
-changes neither the answers nor the handler's state. Below, `z` is an endpoint of
-`(simulateQ impl (countedExperiment policy view A)).run initial`: the counted observation `z.1`
-and the handler's final state `z.2`. Two questions organize the results about a meter started at
-`start`: when it ends at `start + z.1.cost`, adding the full counted cost, and when it adds only a
-projection of that cost. A query cap on the plain program then bounds that projection.
+(`QueryImpl.extendState`). It advances by `weight t` at each query `t`. It changes neither the
+answers nor the handler's state. Below, `z` is an endpoint of
+`(simulateQ impl (countedExperiment policy view A)).run initial`. Its first component `z.1` is the
+counted observation, and `z.2` is the handler's final state. The meter starts at `start`. The
+results say when it ends at `start + z.1.cost`, adding the full counted cost, and when it adds
+only a projection of that cost. A query cap on the plain program then bounds that projection.
 
 ## When the meter adds the full cost
 
-When the ambient policy does not depend on the phase and signing attempts are not charged, the
-counted experiment is metered (`OracleComp.IsMetered`): the cost it records is the weight of its
-queries. The meter on `countedExperiment policy view A` returns `z.1`, `z.2` and the counter
-`start + z.1.cost` (`countedExperiment_extendState_weight_run`). The meter sees only queries, so
-on the plain experiment `view.experiment A` it returns the erased outcome `erase z.1`, `z.2` and
-the same counter (`experiment_extendState_weight_run`). The counter determines `z.1.cost` when
-`start = 0` or when `C` is cancellative; `C` is only assumed to be an `AddMonoid`.
+Suppose that the ambient policy does not depend on the phase and that signing attempts are not
+charged. Then the counted experiment is metered (`OracleComp.IsMetered`): the cost it records is
+the weight of its queries. The meter on `countedExperiment policy view A` returns `z.1`, `z.2` and
+the counter `start + z.1.cost` (`countedExperiment_extendState_weight_run`). The meter sees only
+queries. On the plain experiment `view.experiment A` it therefore returns the erased outcome
+`erase z.1`, `z.2` and the same counter (`experiment_extendState_weight_run`). The counter
+determines `z.1.cost` when `start = 0` or when `C` is cancellative. `C` is only assumed to be an
+`AddMonoid`.
 
 ## When it adds only a projection
 
-A policy that depends on the phase or charges signing attempts is read through an additive
-projection `f : C →+ D` that is phase-independent on ambient queries and sends every attempt
-charge to zero. The meter on the plain experiment returns `erase z.1`, `z.2` and the counter
-`start + f z.1.cost` (`experiment_extendState_weight_run_map`). It records the cost in `C` only
-through `f`.
+A policy may depend on the phase or charge signing attempts. Such a policy is read through an
+additive projection `f : C →+ D`. On ambient queries, the projected policy does not depend on the
+phase, and `f` sends every attempt charge to zero. The meter on the plain experiment returns
+`erase z.1`, `z.2` and the counter `start + f z.1.cost`
+(`experiment_extendState_weight_run_map`). It records the cost in `C` only through `f`.
 
 ## Query caps
 
 A cap `IsQueryBoundP (view.experiment A) p q` constrains the plain program before any handler is
-chosen. When a projection to `ℕ` charges at most one for each `p`-query and nothing for any other
-query, the cap bounds `f z.1.cost` by `q` for every supported endpoint `z`, under every handler
-into `StateT σ (OracleComp spec')` and from every initial state
-(`countedExperiment_cost_le_of_isQueryBoundP`).
+chosen. Let `f` be such a projection to `ℕ` that charges at most one for each `p`-query and nothing
+for any other query. Then the cap bounds `f z.1.cost` by `q` for every supported endpoint `z`
+(`countedExperiment_cost_le_of_isQueryBoundP`). This holds under every handler into
+`StateT σ (OracleComp spec')` and from every initial state.
 -/
 
 public section
