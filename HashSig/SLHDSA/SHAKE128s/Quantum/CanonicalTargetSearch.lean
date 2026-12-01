@@ -35,7 +35,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame CanonicalTarget HiddenVerifier
+open CanonicalTarget HiddenVerifier
 
 variable {X : Type} [Fintype X] [DecidableEq X]
   {L : LocalSig} {Z : QReg → Type} {A : QReg}

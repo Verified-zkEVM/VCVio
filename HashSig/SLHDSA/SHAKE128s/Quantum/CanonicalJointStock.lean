@@ -30,7 +30,7 @@ open scoped ENNReal
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
-open QuantumGame RandomizerGate ShareGame
+open QuantumGame RandomizerGate
 
 local notation "extendHashTable" => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
 

@@ -11,6 +11,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 public import VCVio.Quantum.Comp.StopBeforeQuery
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
 import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
+import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierClaims
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalTerminal
 
@@ -53,22 +54,31 @@ private theorem probes_wots_tweakable (cache : QueryCache HashSpec) (seed messag
   · exact probes_chain_tweakable cache seed _ _ _ _
   · exact probes_tweakable_self _ _ _ _ _ ⟨_, _, rfl⟩
 
-private theorem probes_path_tweakable {ι : Type} (cache : QueryCache HashSpec) (seed : Digest)
-    (address : ι → Address) (payload : Digest → ι → Bytes) (items : List ι)
-    (initial : Digest) :
-    Probes cache
-      (items.foldlM (fun value item => Hashing.tweakable seed (address item) (payload value item))
-        initial) (TweakableAt seed) :=
-  probes_foldlM cache (fun value item => Hashing.tweakableInput seed (address item)
-    (payload value item)) _ _ _ (fun _ _ => ⟨_, _, rfl⟩)
+private theorem probes_climb_tweakable (cache : QueryCache HashSpec) (seed : Digest)
+    (nodeHash : ℕ → ℕ → Digest → Digest → OracleComp HashSpec Digest)
+    (hashes : ∀ height index left right,
+      Probes cache (nodeHash height index left right) (TweakableAt seed))
+    (index : ℕ) (initial : Digest) (authentication : List Digest) :
+    Probes cache (PerfectMerkleTree.climbM nodeHash index initial authentication)
+      (TweakableAt seed) := by
+  induction authentication generalizing nodeHash index initial with
+  | nil =>
+    rw [PerfectMerkleTree.climbM_nil]
+    exact probes_pure _ _ _
+  | cons sibling rest ih =>
+    rw [PerfectMerkleTree.climbM_cons]
+    refine probes_bind_replay _ _ _ _ ?_ (ih _ (fun _ _ _ _ => hashes _ _ _ _) _ _)
+    split <;> exact hashes _ _ _ _
 
 private theorem probes_merkle_tweakable (cache : QueryCache HashSpec) (seed message : Digest)
     (leaf : Fin (2 ^ subtreeHeight)) (signature : XmssSignature) (address : Address) :
     Probes cache (Merkle.publicKeyFromSignature leaf signature message seed address)
       (TweakableAt seed) := by
   unfold Merkle.publicKeyFromSignature
-  exact probes_bind_replay _ _ _ _ (probes_wots_tweakable cache _ _ _ _)
-    (probes_path_tweakable cache seed _ _ _ _)
+  refine probes_bind_replay _ _ _ _ (probes_wots_tweakable cache _ _ _ _) ?_
+  unfold Merkle.climb
+  exact probes_climb_tweakable cache seed _
+    (fun _ _ _ _ => probes_tweakable_self _ _ _ _ _ ⟨_, _, rfl⟩) _ _ _
 
 private theorem probes_hypertree_tweakable (cache : QueryCache HashSpec) (seed : Digest)
     (remaining : ℕ) (signatures : Fin remaining → XmssSignature) (layer tree : ℕ)
@@ -76,9 +86,11 @@ private theorem probes_hypertree_tweakable (cache : QueryCache HashSpec) (seed :
     Probes cache (Hypertree.rootFromSignature seed remaining signatures layer tree leaf message)
       (TweakableAt seed) := by
   induction remaining generalizing layer tree leaf message with
-  | zero => exact probes_pure _ _ _
+  | zero =>
+    rw [Hypertree.rootFromSignature_zero]
+    exact probes_pure _ _ _
   | succ remaining ih =>
-    rw [Hypertree.rootFromSignature]
+    rw [Hypertree.rootFromSignature_succ]
     exact probes_bind_replay _ _ _ _ (probes_merkle_tweakable cache _ _ _ _ _)
       (ih _ _ _ _ _)
 
@@ -88,7 +100,10 @@ private theorem probes_fors_tweakable (cache : QueryCache HashSpec) (seed : Dige
       (TweakableAt seed) := by
   unfold Fors.publicKeyFromSignature
   refine probes_bind_replay _ _ _ _ (probes_sequenceFin _ _ _ _ fun _ => ?_) ?_
-  · exact probes_tweakable _ _ _ _ _ _ ⟨_, _, rfl⟩ (probes_path_tweakable cache seed _ _ _ _)
+  · refine probes_tweakable _ _ _ _ _ _ ⟨_, _, rfl⟩ ?_
+    unfold Fors.climb
+    exact probes_climb_tweakable cache seed _
+      (fun _ _ _ _ => probes_tweakable_self _ _ _ _ _ ⟨_, _, rfl⟩) _ _ _
   · exact probes_tweakable_self _ _ _ _ _ ⟨_, _, rfl⟩
 
 private def AvoidsSlice (key seed : Digest) (input : Bytes) : Prop :=
@@ -105,14 +120,18 @@ private theorem probes_verify_avoidsSlice (cache : QueryCache HashSpec) (pk : Pu
     (request : Message) (wire : Bytes) (key suffixSeed : Digest) (different : key ≠ pk.seed)
     (nonce : ∀ parsed, Signature.fromBytes? wire = some parsed → parsed.randomizer ≠ key) :
     Probes cache (Scheme.verify pk request wire) (AvoidsSlice key suffixSeed) := by
-  unfold Scheme.verify
   cases frame : request.frame with
-  | none => exact probes_pure _ _ _
+  | none =>
+    simpa only [Scheme.verify, SignatureAlg.SigningView.Encoding.verify, frame] using
+      probes_pure cache false (AvoidsSlice key suffixSeed)
   | some message =>
     cases parse : Signature.fromBytes? wire with
-    | none => exact probes_pure _ _ _
+    | none =>
+      simpa only [Scheme.verify, SignatureAlg.SigningView.Encoding.verify, frame, parse] using
+        probes_pure cache false (AvoidsSlice key suffixSeed)
     | some parsed =>
-      unfold Scheme.verifyInternal Hashing.messageDigest
+      rw [VerifierProbes.verify_of_frame pk request wire message parsed frame parse]
+      unfold Hashing.messageDigest
       refine probes_hash cache _ _ _ ?_ ?_
       · rintro ⟨suffix, overlap⟩
         exact nonce parsed parse (RandomizerGate.messageInput_eq_randomizerInput_iff
@@ -142,8 +161,6 @@ theorem wire_verify_eq_of_no_prf_alias (left right : QueryCache HashSpec) (pk : 
 end SLHDSA.SHAKE128s.HiddenVerifier
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
-
-open ShareGame
 
 /-- Replacing answers on one `PRF_msg` slice preserves the signing digest when a valid
 request's memo randomizer differs from that slice's key. -/

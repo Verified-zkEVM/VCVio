@@ -30,7 +30,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame QuantumComp RandomizerGate ShareGame
+open QuantumGame QuantumComp RandomizerGate
 
 private abbrev Spec (B : ℕ) := referenceSpec (QuantumGame.Address B)
 
@@ -265,7 +265,7 @@ private theorem reference_reply {A : QReg} (setup : Setup) (base : Bytes → Has
   | inl u => exact (hr trivial).elim
   | inr msg =>
     let draw := drawSigningDigest (reference setup ledger base) setup.pk memo msg
-    let sig := draw.map fun p => ShareSigner.cellSig setup.warm setup.sk p.1 p.2
+    let sig := draw.map fun p => cellSig setup.warm setup.sk p.1 p.2
     have h : r ≠ (draw, assembleSignature setup draw) := by
       rintro rfl
       apply hr

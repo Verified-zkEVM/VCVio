@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
+import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
 
 /-!
 # Addressed truncation matches in a raw SHAKE table

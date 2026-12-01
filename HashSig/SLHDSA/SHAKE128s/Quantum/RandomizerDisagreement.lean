@@ -29,7 +29,7 @@ open scoped ComplexOrder ENNReal Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open RandomizerGate ShareGame
+open RandomizerGate
 
 local notation "extendHashTable" => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
 

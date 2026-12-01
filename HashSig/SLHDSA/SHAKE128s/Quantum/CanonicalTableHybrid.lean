@@ -27,8 +27,6 @@ open scoped ENNReal Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame
-
 variable {X K : Type} [Fintype X] [DecidableEq X] [Fintype K]
   {L : LocalSig} {Z : QReg → Type} {A : QReg}
 

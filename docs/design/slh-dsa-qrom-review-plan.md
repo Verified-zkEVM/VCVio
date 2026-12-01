@@ -116,6 +116,15 @@ hit is therefore bounded by the sum of the target-hit and fresh-coverage masses.
 [Terminal split](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalFreshForgery.lean) ·
 [Sampled event masses](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalForgeryEvents.lean)
 
+## Memo and structural bounds
+
+The joint comparison pays for hidden-value and randomizer disagreements on
+each direct call. The structural search then bounds target hits in the stock
+verifier's ordered query log. The bound left to prove for the final theorem
+is the probability of a fresh digest whose FORS leaves were already disclosed.
+[Joint comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalJointAdvantage.lean) ·
+[Structural search and stock bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalTargetSearch.lean)
+
 ## Landing checks
 
 Use the game cut's checklist for the human review of

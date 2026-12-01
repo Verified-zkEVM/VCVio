@@ -31,7 +31,7 @@ open scoped BigOperators ComplexOrder ENNReal Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph RandomizerGate ShareGame
+open SLHDSA.SHAKE128s.CanonicalGraph RandomizerGate
 open Quantum Matrix
 
 /-- Every address named by the hidden-cell locator begins with the public seed. -/
@@ -41,14 +41,14 @@ private theorem seed_prefix_of_locateGuess {publicSeed : Digest} {input : Bytes}
     input.take n = bytesBE n publicSeed := by
   classical
   unfold locateGuess at h
-  cases hnode : GraphStakes.locate publicSeed input with
+  cases hnode : CanonicalAvailability.locate publicSeed input with
   | none => simp [hnode] at h
   | some node =>
     rw [hnode, Option.bind_some] at h
     split at h
     next hexists =>
       rw [← hexists.choose_spec]
-      unfold GraphStakes.inputOf Hashing.tweakableInput
+      unfold CanonicalAvailability.inputOf Hashing.tweakableInput
       rw [List.append_assoc, List.take_left' (length_bytesBE n publicSeed)]
     next _ => simp at h
 
