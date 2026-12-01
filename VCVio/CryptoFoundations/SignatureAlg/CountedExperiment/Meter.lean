@@ -18,19 +18,20 @@ A passive meter is a counter that a stateful handler `impl` carries beside its o
 changes neither the answers nor the handler's state. Below, `z` is an endpoint of
 `(simulateQ impl (countedExperiment policy view A)).run initial`: the counted observation `z.1`
 and the handler's final state `z.2`. Two questions organize the results about a meter started at
-`start`: when it recovers the full counted cost `z.1.cost`, and when only a projection of it. A
-query cap on the plain program then bounds that projection.
+`start`: when it ends at `start + z.1.cost`, adding the full counted cost, and when it adds only a
+projection of that cost. A query cap on the plain program then bounds that projection.
 
-## When the meter recovers the full cost
+## When the meter adds the full cost
 
 When the ambient policy does not depend on the phase and signing attempts are not charged, the
 counted experiment is metered (`OracleComp.IsMetered`): the cost it records is the weight of its
 queries. The meter on `countedExperiment policy view A` returns `z.1`, `z.2` and the counter
 `start + z.1.cost` (`countedExperiment_extendState_weight_run`). The meter sees only queries, so
 on the plain experiment `view.experiment A` it returns the erased outcome `erase z.1`, `z.2` and
-the same counter (`experiment_extendState_weight_run`).
+the same counter (`experiment_extendState_weight_run`). The counter determines `z.1.cost` when
+`start = 0` or when `C` is cancellative; `C` is only assumed to be an `AddMonoid`.
 
-## When it recovers only a projection
+## When it adds only a projection
 
 A policy that depends on the phase or charges signing attempts is read through an additive
 projection `f : C →+ D` that is phase-independent on ambient queries and sends every attempt
