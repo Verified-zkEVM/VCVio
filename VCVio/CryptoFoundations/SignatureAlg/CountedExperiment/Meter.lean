@@ -6,14 +6,17 @@ Authors: VCVio Contributors
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
-public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
 
 /-!
 # Counted observations and passive query meters
 
-A phase-independent ambient policy with zero attempt charges counts the same primitive queries
-as a passive state extension.
-The exact run equation retains the entire observation and underlying state at the same client.
+When the ambient policy of a counted signing experiment does not depend on the phase and signing
+attempts are not charged, the experiment is metered (`OracleComp.IsMetered`): the cost it records
+is the weight of the queries it makes. Under any stateful handler, a counter kept in passive
+extra state and advanced by that weight at each query then ends at its start followed by the
+recorded cost, with the observation and the handler's own state unchanged
+(`countedExperiment_extendState_weight_run`).
 -/
 
 public section
@@ -27,137 +30,44 @@ universe v
 variable {ι Request PK SK Sig Reply σ C : Type} [AddMonoid C] {spec : OracleSpec.{0, 0} ι}
   {m : Type → Type v} [Monad m] [LawfulMonad m]
 
--- These two closure laws use only the existing writer's sequencing and output maps.
-private theorem runAdd_bind_meter (weight : spec.Domain → C)
-    (impl : QueryImpl spec (StateT σ m)) {α β : Type}
-    (left : CostM spec C α) (next : α → CostM spec C β)
-    (hleft : ∀ initial start,
-      (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t)) left.runAdd).run
-        (initial, start) =
-      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl left.runAdd).run initial)
-    (hnext : ∀ value initial start,
-      (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-        (next value).runAdd).run (initial, start) =
-      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl (next value).runAdd).run initial)
-    (initial : σ) (start : C) :
-    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-      (left >>= next).runAdd).run (initial, start) =
-      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl (left >>= next).runAdd).run initial := by
-  simp only [AddWriterT.runAdd_bind, simulateQ_bind, simulateQ_map, StateT.run_bind,
-    StateT.run_map]
-  rw [hleft initial start]
-  simp only [bind_map_left, map_bind, Functor.map_map]
-  apply bind_congr
-  rintro ⟨⟨value, cost⟩, final⟩
-  rw [hnext value final (start + cost)]
-  simp [Functor.map_map, Prod.map, add_assoc]
-
-private theorem runAdd_map_meter (weight : spec.Domain → C)
-    (impl : QueryImpl spec (StateT σ m)) {α β : Type}
-    (action : CostM spec C α) (f : α → β) (initial : σ) (start : C)
-    (h : (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-      action.runAdd).run (initial, start) =
-      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl action.runAdd).run initial) :
-    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-      (f <$> action).runAdd).run (initial, start) =
-      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl (f <$> action).runAdd).run initial := by
-  have mapped := congrArg
-    (fun result : m ((α × C) × (σ × C)) =>
-      (fun z => ((f z.1.1, z.1.2), z.2)) <$> result) h
-  simpa only [AddWriterT.runAdd_map, simulateQ_map, StateT.run_map,
-    Functor.map_map, Prod.map, id_eq] using mapped
-
-private theorem costed_extendState_weight_run
-    (policy : Event spec Request → C) (weight : spec.Domain → C)
+/-- A component program charged by a phase-independent ambient policy writes the weight of its
+queries. -/
+theorem isMetered_costed {policy : Event spec Request → C} {weight : spec.Domain → C}
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
-    (impl : QueryImpl spec (StateT σ m)) (phase : Phase) {α : Type}
-    (body : OracleComp spec α) (initial : σ) (start : C) :
-    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-      (costed policy phase body).runAdd).run (initial, start) =
-      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl (costed policy phase body).runAdd).run initial := by
-  have charged (input : spec.Domain) :
-      (costed policy phase (liftM (spec.query input))).runAdd =
-        (fun reply => (reply, weight input)) <$>
-          (liftM (spec.query input) : OracleComp spec (spec.Range input)) := by
-    rw [costed_query]
-    simp [ambient, AddWriterT.runAdd, WriterT.run_bind, AddWriterT.addTell,
-      Functor.map_map, Prod.map]
-  induction body using OracleComp.inductionOn generalizing initial start with
-  | pure value => simp
-  | query_bind input next ih =>
-    simp only [costed_bind, AddWriterT.runAdd_bind, charged, simulateQ_bind,
-      simulateQ_map, simulateQ_spec_query, StateT.run_bind, StateT.run_map,
-      QueryImpl.extendState_apply, map_bind, bind_map_left, bind_assoc, pure_bind,
-      Functor.map_map]
-    apply bind_congr
-    rintro ⟨reply, final⟩
-    simp [ih, Prod.map, add_assoc]
+    (phase : Phase) {α : Type} (body : OracleComp spec α) :
+    IsMetered weight (costed policy phase body) := by
+  rw [costed, funext (ambient phase)]
+  exact IsMetered.withAddCost body
 
-private theorem countedPhase_extendState_weight_run
-    (policy : Event spec Request → C) (weight : spec.Domain → C)
+/-- A signing-enabled phase writes the weight of its queries, for any signer, when the ambient
+policy is phase-independent and signing attempts are not charged. -/
+theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight : spec.Domain → C}
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
-    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
-    (impl : QueryImpl spec (StateT σ m))
-    (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
-    (pk : PK) (sk : SK) {α : Type}
-    (body : OracleComp (spec + (Request →ₒ Reply)) α) (initial : σ) (start : C) :
-    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-      (countedPhase policy view pk sk body).runAdd).run (initial, start) =
-      (fun z : ((α × QueryLog (Request →ₒ Reply)) × C) × σ =>
-        (z.1, (z.2, start + z.1.2))) <$>
-        (simulateQ impl (countedPhase policy view pk sk body).runAdd).run initial := by
-  have ambientQuery (input : spec.Domain) :
-      countedPhase policy view pk sk
-        (liftM ((spec + (Request →ₒ Reply)).query (.inl input))) =
-      (fun reply => (reply, ([] : QueryLog (Request →ₒ Reply)))) <$>
-        costed policy .adversary (liftM (spec.query input)) := by
-    simp only [countedPhase, countedPhaseUsing, simulateQ_spec_query,
-      countedHandlerUsing, QueryImpl.add_apply_inl,
-      QueryImpl.liftTarget_apply, WriterT.run_monadLift']
-    rw [costed, simulateQ_spec_query]
-    rfl
-  have signingQuery (request : Request) :
-      countedPhase policy view pk sk
-        (liftM ((spec + (Request →ₒ Reply)).query (.inr request))) =
-      (fun reply => (reply, ([⟨request, reply⟩] : QueryLog (Request →ₒ Reply)))) <$>
-        costed policy .signer (view.sign pk sk request) := by
-    rw [countedPhase_signingQuery, attempt0]
-    apply WriterT.ext
-    simp [AddWriterT.addTell, WriterT.run_bind]
-  have queryCase (input : (spec + (Request →ₒ Reply)).Domain) (state : σ) (counter : C) :
-      (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-        (countedPhase policy view pk sk
-          (liftM ((spec + (Request →ₒ Reply)).query input))).runAdd).run (state, counter) =
-      (fun z : (((spec + (Request →ₒ Reply)).Range input ×
-          QueryLog (Request →ₒ Reply)) × C) × σ =>
-        (z.1, (z.2, counter + z.1.2))) <$>
-        (simulateQ impl (countedPhase policy view pk sk
-          (liftM ((spec + (Request →ₒ Reply)).query input))).runAdd).run state := by
-    cases input with
-    | inl input =>
-      rw [ambientQuery]
-      exact runAdd_map_meter weight impl _ _ state counter
-        (costed_extendState_weight_run policy weight ambient impl .adversary _ state counter)
+    (attempt_zero : ∀ request, policy (.signingAttempt request) = 0)
+    (signer : Request → OracleComp spec Reply) {α : Type}
+    (body : OracleComp (spec + (Request →ₒ Reply)) α) :
+    IsMetered weight (countedPhaseUsing policy signer body) := by
+  induction body using OracleComp.inductionOn with
+  | pure a => exact IsMetered.pure _
+  | query_bind i next ih =>
+    rw [countedPhaseUsing_bind]
+    refine IsMetered.bind ?_ fun a => (ih a.1).bind fun b => IsMetered.pure _
+    cases i with
+    | inl i =>
+      have hquery : countedPhaseUsing policy signer
+          (liftM ((spec + (Request →ₒ Reply)).query (.inl i))) =
+          (fun reply => (reply, ([] : QueryLog (Request →ₒ Reply)))) <$>
+            costed policy .adversary (liftM (spec.query i)) := by
+        simp only [countedPhaseUsing, simulateQ_spec_query, countedHandlerUsing,
+          QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, WriterT.run_monadLift']
+        rw [costed, simulateQ_spec_query]
+        rfl
+      rw [hquery]
+      exact (isMetered_costed ambient _ _).map _
     | inr request =>
-      rw [signingQuery]
-      exact runAdd_map_meter weight impl _ _ state counter
-        (costed_extendState_weight_run policy weight ambient impl .signer _ state counter)
-  induction body using OracleComp.inductionOn generalizing initial start with
-  | pure value => simp [countedPhase, countedPhaseUsing]
-  | query_bind input next ih =>
-    rw [countedPhase_bind]
-    apply runAdd_bind_meter
-    · exact queryCase input
-    · rintro ⟨reply, leftLog⟩ state counter
-      simpa only [map_eq_bind_pure_comp, Function.comp_def] using
-        runAdd_map_meter weight impl _ (fun (b, right) => (b, leftLog ++ right))
-          state counter (ih reply state counter)
+      rw [countedPhaseUsing_signingQuery, attempt_zero]
+      exact IsMetered.addTell_zero.bind fun _ =>
+        (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
 
 /-- A passive primitive-query meter records the observation's cost beside the same full state.
 
@@ -176,30 +86,18 @@ theorem countedExperiment_extendState_weight_run
       (fun z : Observation Request Sig Reply C × σ =>
         (z.1, (z.2, start + z.1.cost))) <$>
         (simulateQ impl (countedExperiment policy view A)).run initial := by
-  have after (pk : PK) (sk : SK) (state : σ) (counter : C) :
-      (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
-        (countedAfterKeygen policy view pk sk A).runAdd).run (state, counter) =
-      (fun z : (Outcome Request Sig Reply × C) × σ =>
-        (z.1, (z.2, counter + z.1.2))) <$>
-        (simulateQ impl (countedAfterKeygen policy view pk sk A).runAdd).run state := by
-    unfold countedAfterKeygen
-    apply runAdd_bind_meter
-    · exact countedPhase_extendState_weight_run policy weight ambient attempt0 impl view pk sk _
-    · rintro ⟨forgery, rawLog⟩
-      apply runAdd_bind_meter
-      · exact costed_extendState_weight_run policy weight ambient impl .verification _
-      · intro verified state counter
-        simp
-  have complete := runAdd_bind_meter weight impl (costed policy .keygen view.keygen)
-    (fun keys => countedAfterKeygen policy view keys.1 keys.2 A)
-    (costed_extendState_weight_run policy weight ambient impl .keygen _)
-    (fun keys => after keys.1 keys.2) initial start
+  have metered : IsMetered weight (do
+      let (pk, sk) ← costed policy .keygen view.keygen
+      countedAfterKeygen policy view pk sk A) :=
+    (isMetered_costed ambient _ _).bind fun keys =>
+      (isMetered_countedPhaseUsing ambient attempt0 _ _).bind fun _ =>
+        (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
   have mapped := congrArg
     (fun result : m ((Outcome Request Sig Reply × C) × (σ × C)) =>
       (fun z => (({ toOutcome := z.1.1, cost := z.1.2 } :
-        Observation Request Sig Reply C), z.2)) <$> result) complete
-  simpa only [countedExperiment, simulateQ_map, StateT.run_map,
-    Functor.map_map] using mapped
+        Observation Request Sig Reply C), z.2)) <$> result)
+    (metered.run_extendState impl initial start)
+  simpa only [countedExperiment, simulateQ_map, StateT.run_map, Functor.map_map] using mapped
 
 /-- Complete supported endpoints retain the same observation, full base state and exact meter. -/
 theorem mem_support_countedExperiment_extendState_weight_run_iff

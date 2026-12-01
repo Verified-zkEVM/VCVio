@@ -235,4 +235,23 @@ example {ι Request PK SK Sig Reply σ : Type} {spec : OracleSpec.{0, 0} ι}
         (simulateQ impl (countedExperiment policy view A)).run initial :=
   countedExperiment_extendState_weight_run policy weight ambient attempt0 view A impl initial start
 
+/-- A program that writes a cost without making a query is not metered. -/
+example {ι : Type} {spec : OracleSpec.{0, 0} ι} (weight : spec.Domain → Nat) :
+    ¬ OracleComp.IsMetered weight
+      (AddWriterT.addTell (1 : Nat) : AddWriterT Nat (OracleComp spec) PUnit) := by
+  rw [OracleComp.isMetered_iff]
+  simp only [AddWriterT.addTell, WriterT.run_tell, simulateQ_pure, WriterT.run_pure, map_pure,
+    pure_inj, Prod.mk.injEq, true_and]
+  exact fun h => absurd (congrArg Multiplicative.toAdd h) (by decide)
+
+/-- A charged program is metered, so a passive counter reads off its cost under any handler. -/
+example {ι σ α : Type} {spec : OracleSpec.{0, 0} ι} (weight : spec.Domain → FreeAddMonoid Bool)
+    (body : OracleComp spec α) (impl : QueryImpl spec (StateT σ Id)) (s : σ)
+    (start : FreeAddMonoid Bool) :
+    (simulateQ (impl.extendState (fun i _ _ _ word => word + weight i))
+      (simulateQ ((QueryImpl.id' spec).withAddCost weight) body).runAdd).run (s, start) =
+      (fun z : (α × FreeAddMonoid Bool) × σ => (z.1, (z.2, start + z.1.2))) <$>
+        (simulateQ impl (simulateQ ((QueryImpl.id' spec).withAddCost weight) body).runAdd).run s :=
+  (OracleComp.IsMetered.withAddCost body).run_extendState impl s start
+
 end VCVioTest.CryptoFoundations.SigningViewCountedMeter
