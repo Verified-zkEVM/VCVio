@@ -8,6 +8,7 @@ module
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import ToMathlib.Control.Except
 public import ToMathlib.Control.WriterT
+public import PolyFun.PFunctor.Free.Except
 
 /-!
 # Exceptional replies as total free programs
@@ -50,10 +51,10 @@ open OracleSpec
 variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {ε α β : Type u}
 
 /-- Ask for an exceptional reply and let `ExceptT` suppress the tail on an error. -/
-@[expose]
+@[expose, simps]
 def queryImpl (spec : OracleSpec.{u, u} ι) (ε : Type u) :
-    QueryImpl spec (ExceptT ε (OracleComp (spec.exceptReplies ε))) :=
-  fun t => ExceptT.mk (liftM ((spec.exceptReplies ε).query t))
+    QueryImpl spec (ExceptT ε (OracleComp (spec.exceptReplies ε))) where
+  toFun t := ExceptT.mk (liftM ((spec.exceptReplies ε).query t))
 
 /-- Reify the exceptional run as a total free program with the same query inputs. -/
 @[expose]
@@ -97,7 +98,27 @@ theorem compile_query_bind (t : spec.Domain) (tail : spec.Range t → OracleComp
   intro reply
   cases reply <;> rfl
 
-variable {m : Type u → Type v} [Monad m] [LawfulMonad m]
+/-- `compile` is PolyFun's `PFunctor.FreeM.withExcept` on oracle programs. -/
+theorem compile_eq_withExcept (client : OracleComp spec α) :
+    compile ε client = PFunctor.FreeM.withExcept (ε := ε) client := by
+  induction client using OracleComp.inductionOn with
+  | pure a => rfl
+  | query_bind t tail ih =>
+    rw [compile_query_bind]
+    simp only [ih]
+    refine Eq.trans ?_ (PFunctor.FreeM.withExcept_liftBind (P := spec.toPFunctor) (ε := ε) t
+      tail).symm
+    change PFunctor.FreeM.liftBind (P := (spec.exceptReplies ε).toPFunctor) t _ = _
+    exact congrArg _ (funext fun reply => by cases reply <;> rfl)
+
+variable {m : Type u → Type v} [Monad m]
+
+/-- A handler into `ExceptT ε m`, read as a handler into `m` for the interface with exceptional
+replies: the reply to a query is the handler's result or its error. -/
+@[expose, simps]
+def exceptAnswers (impl : QueryImpl spec (ExceptT ε m)) :
+    QueryImpl (spec.exceptReplies ε) m where
+  toFun t := (impl t).run
 
 /-- Interpreting exceptional replies agrees exactly with the original exceptional simulation.
 
@@ -105,18 +126,12 @@ The equality concerns the full run, including errors and all effects in `m`.
 -/
 theorem simulateQ_compile (impl : QueryImpl spec (ExceptT ε m))
     (client : OracleComp spec α) :
-    simulateQ (spec := spec.exceptReplies ε) (fun t => (impl t).run)
-      (compile ε client) = (simulateQ impl client).run := by
-  induction client using OracleComp.inductionOn with
-  | pure a => rw [compile_pure, simulateQ_pure, simulateQ_pure, ExceptT.run_pure]
-  | query_bind t tail ih =>
-    simp only [compile_query_bind, simulateQ_bind, simulateQ_spec_query, ExceptT.run_bind]
-    apply bind_congr
-    intro reply
-    cases reply <;> simp [ih]
+    simulateQ (exceptAnswers impl) (compile ε client) = (simulateQ impl client).run := by
+  rw [compile_eq_withExcept]
+  exact PFunctor.FreeM.liftM_withExcept impl.toHandler client
 
 /-- An error preserves the handler's final state and suppresses every later query. -/
-theorem run_compile_query_bind_of_error {σ : Type u}
+theorem run_compile_query_bind_of_error [LawfulMonad m] {σ : Type u}
     (backend : QueryImpl (spec.exceptReplies ε) (StateT σ m))
     (t : spec.Domain) (tail : spec.Range t → OracleComp spec α)
     (s final : σ) (error : ε)
@@ -130,8 +145,7 @@ theorem run_compile_query_bind_of_error {σ : Type u}
 theorem runAdd_run_simulateQ_compile {σ ω : Type u} [AddMonoid ω]
     (impl : QueryImpl spec (ExceptT ε (AddWriterT ω (StateT σ m))))
     (client : OracleComp spec α) (s : σ) :
-    (simulateQ (spec := spec.exceptReplies ε) (fun t => (impl t).run)
-      (compile ε client)).runAdd.run s =
+    (simulateQ (exceptAnswers impl) (compile ε client)).runAdd.run s =
       ((simulateQ impl client).run).runAdd.run s := by
   rw [simulateQ_compile]
 

@@ -43,9 +43,9 @@ abbrev Cache := QueryCache spec
   (10 * s.1 + q.val + 1, s.2.cacheQuery q ())
 
 /-- The second request errors after recording its own cost and state changes. -/
-@[expose] def request :
-    QueryImpl spec (ExceptT Unit (AddWriterT ℕ (StateT (ℕ × Cache) ProbComp))) :=
-  fun q => ExceptT.mk <| WriterT.mk <| StateT.mk fun s =>
+@[expose, simps] def request :
+    QueryImpl spec (ExceptT Unit (AddWriterT ℕ (StateT (ℕ × Cache) ProbComp))) where
+  toFun q := ExceptT.mk <| WriterT.mk <| StateT.mk fun s =>
     pure ((if q = 1 then .error () else .ok (), Multiplicative.ofAdd (charge q)), nextState q s)
 
 /-- The source client contains a third request after the error-producing second request. -/
@@ -57,7 +57,7 @@ abbrev Cache := QueryCache spec
 
 /-- Prefix cost is `3 + 5`, the trace is `7 -> 71 -> 712`, and both cache entries remain. -/
 theorem prefix_joint :
-    (simulateQ (spec := spec.exceptReplies Unit) (fun q => (request q).run)
+    (simulateQ (ExceptReplies.exceptAnswers request)
       (compile Unit client)).runAdd.run (7, ∅) =
       pure ((Except.error (), 8), (712, ((∅ : Cache).cacheQuery 0 ()).cacheQuery 1 ())) := by
   rw [runAdd_run_simulateQ_compile]
@@ -69,15 +69,15 @@ theorem prefix_joint :
 /-- The stopped tail leaves its cache entry absent despite its presence in the source client. -/
 theorem stopped_cache_entry :
     (fun z => z.2.2 2) <$>
-      (simulateQ (spec := spec.exceptReplies Unit) (fun q => (request q).run)
+      (simulateQ (ExceptReplies.exceptAnswers request)
         (compile Unit client)).runAdd.run (7, ∅) = pure none := by
   rw [prefix_joint]
   simp
 
 /-- A normal optional reply can be absent without being an outer exception. -/
-@[expose] def optionalRequest :
-    QueryImpl (Bool →ₒ Option Bool) (ExceptT Unit (StateT ℕ ProbComp)) :=
-  fun q => ExceptT.mk <| StateT.mk fun used =>
+@[expose, simps] def optionalRequest :
+    QueryImpl (Bool →ₒ Option Bool) (ExceptT Unit (StateT ℕ ProbComp)) where
+  toFun q := ExceptT.mk <| StateT.mk fun used =>
     pure (.ok (if q then some false else none), used + 1)
 
 /-- An absent first reply causes the client to ask its second request. -/
@@ -88,7 +88,7 @@ theorem stopped_cache_entry :
 /-- `ok none` continues to a second normal reply and increments the state twice. -/
 theorem ok_none_continues :
     (simulateQ (spec := (Bool →ₒ Option Bool).exceptReplies Unit)
-      (fun q => (optionalRequest q).run) (compile Unit optionalClient)).run 0 =
+      (ExceptReplies.exceptAnswers optionalRequest) (compile Unit optionalClient)).run 0 =
       pure (Except.ok (some false), 2) := by
   rw [simulateQ_compile]
   simp [optionalClient, simulateQ_bind, ExceptT.run_bind,
