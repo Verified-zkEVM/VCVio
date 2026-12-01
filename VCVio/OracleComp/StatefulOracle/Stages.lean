@@ -72,7 +72,7 @@ theorem runStage_simulateQ {other : OracleSpec κ} (oracle : StatefulOracle I sp
   oracle.runGame (oracle.runStage program)
 
 /-- An initialized experiment runs a program in the right summand against the exposed handler. -/
-@[simp] theorem experiment_liftComp {ι α : Type} {spec : OracleSpec ι}
+theorem experiment_liftComp {ι α : Type} {spec : OracleSpec ι}
     (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
     experiment oracle (program.liftRight I) =
       oracle.runGame (simulateQ oracle.impl program) := by
@@ -270,9 +270,9 @@ theorem experiment_prod_ofStateless_ofStateless (left : QueryImpl spec (OracleCo
     LawfulMonad.pure_bind, QueryImpl.simulateQ_add_liftComp_right]
 
 /-- A pure stage returns its value from every starting state. -/
-@[simp] theorem runStage_pure (oracle : StatefulOracle I spec) (state : oracle.State) (x : α) :
-    (oracle.runStage (pure x)).run' state = pure x := by
-  simp [runStage, StateT.run'_eq]
+@[simp] theorem runStage_pure (oracle : StatefulOracle I spec) (x : α) :
+    oracle.runStage (pure x) = pure x := by
+  simp [runStage]
 
 /-- A pointwise sum bound on reachable continuations bounds the whole experiment. -/
 theorem prEvent_experiment_bind_le_add [I.AnswerMeasure] (oracle : StatefulOracle I spec)

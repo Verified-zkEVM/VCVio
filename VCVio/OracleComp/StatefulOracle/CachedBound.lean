@@ -33,7 +33,7 @@ variable {ν ι D α : Type} {I : OracleSpec ν} {ambient : OracleSpec ι} {keye
   impl := ((QueryImpl.ofFn g).liftTarget (OracleComp I)).withCaching
 
 /-- Handle side queries with import queries and forward the original import and keyed queries. -/
-@[expose] def inlineSideImpl (side : StatefulOracle I ambient) :
+@[expose, simps -isSimp] def inlineSideImpl (side : StatefulOracle I ambient) :
     QueryImpl (I + (ambient + keyed))
       (StateT side.State (OracleComp (I + keyed))) where
   toFun

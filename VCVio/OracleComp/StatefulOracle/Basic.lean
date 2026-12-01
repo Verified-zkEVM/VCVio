@@ -303,7 +303,7 @@ theorem runStage_bind_run {β : Type} (oracle : StatefulOracle I spec)
   rw [runStage_bind, StateT.run_bind]
 
 /-- A program in the right summand runs against the exposed handler. -/
-@[simp] theorem runStage_liftComp (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
+theorem runStage_liftComp (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
     oracle.runStage (program.liftRight I) = simulateQ oracle.impl program := by
   exact QueryImpl.simulateQ_add_liftComp_right _ _ _
 

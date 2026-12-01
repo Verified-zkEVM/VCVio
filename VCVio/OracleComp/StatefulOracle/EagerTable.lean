@@ -25,7 +25,7 @@ open OracleComp OracleSpec MeasureTheory
 variable {ι κ α : Type} {spec : OracleSpec ι} {source : OracleSpec κ}
 
 /-- Read a source table at the corresponding key and decode the answer. -/
-@[expose] def transportTable (key : spec.Domain ≃ source.Domain)
+@[expose, simps] def transportTable (key : spec.Domain ≃ source.Domain)
     (answer : ∀ q, spec.Range q ≃ source.Range (key q))
     (table : QueryImpl source Id) : QueryImpl spec Id :=
   ⟨fun q => (answer q).symm (table (key q))⟩
@@ -42,7 +42,7 @@ private def tableEquiv (key : spec.Domain ≃ source.Domain)
   unifSpec.passthrough + ((⟨fun q => nomatch q⟩ : QueryImpl []ₒ ProbComp) +
     table.liftTarget ProbComp)
 
-private def dropEmpty :
+@[simps -isSimp] private def dropEmpty :
     QueryImpl (unifSpec + (emptySpec.{0, 0} + spec)) (OracleComp (unifSpec + spec)) :=
   ⟨fun
     | .inl q => liftM ((unifSpec + spec).query (.inl q))
