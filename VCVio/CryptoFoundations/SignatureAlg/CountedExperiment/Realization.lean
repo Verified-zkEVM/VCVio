@@ -7,7 +7,7 @@ Authors: VCVio Contributors
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
-import PolyFun.Control.Monad.Hom.Writer
+import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 import ToMathlib.Control.WriterT.Map
 
 /-!
@@ -56,36 +56,44 @@ private theorem mapCost_query (impl : QueryImpl S (OracleComp T))
   simp only [QueryImpl.withAddCost_apply, MonadHom.mmap_bind, mapCost_addTell,
     mapCost_lift, QueryImpl.id'_apply, simulateQ_spec_query]
 
+private theorem mapCost_costed_phase (impl : QueryImpl S (OracleComp T))
+    (cs : Event S Request → C) (ct : Event T Request → C) (phase : Phase)
+    (compatible : ∀ q, costed ct phase (impl q) = (do
+      AddWriterT.addTell (cs (.ambient phase q)); liftM (impl q)))
+    {α : Type} (body : OracleComp S α) :
+    mapCost impl (costed cs phase body) = costed ct phase (simulateQ impl body) := by
+  refine QueryImpl.mapHom_simulateQ_withAddCost_of_compose impl
+    (fun q => cs (.ambient phase q)) (fun q => ct (.ambient phase q)) ?_ body
+  ext q : 1
+  rw [QueryImpl.withAddCost_apply]
+  exact compatible q
+
 private theorem mapCost_costed (impl : QueryImpl S (OracleComp T))
     (cs : Event S Request → C) (ct : Event T Request → C)
     (compatible : ∀ phase q, costed ct phase (impl q) = (do
       AddWriterT.addTell (cs (.ambient phase q)); liftM (impl q)))
     (phase : Phase) {α : Type} (body : OracleComp S α) :
-    mapCost impl (costed cs phase body) = costed ct phase (simulateQ impl body) := by
-  calc
-    _ = simulateQ ⟨fun q => mapCost impl
-          (((QueryImpl.id' S).withAddCost (fun t => cs (.ambient phase t))) q)⟩ body :=
-      PFunctor.FreeM.liftM_natural _ (mapCost impl) body
-    _ = simulateQ (((QueryImpl.id' T).withAddCost
-          (fun q => ct (.ambient phase q))) ∘ₛ impl) body := by
-      congr 1
-      ext q : 1
-      exact (mapCost_query impl cs phase q).trans (compatible phase q).symm
-    _ = _ := QueryImpl.simulateQ_compose _ _ body
+    mapCost impl (costed cs phase body) = costed ct phase (simulateQ impl body) :=
+  mapCost_costed_phase impl cs ct phase (compatible phase) body
 
 /-- Exact query-cost compatibility extends to each complete phase component.
 
+The hypothesis says that the realization of each query, charged at the target, costs what the
+query is charged at the source: it is the handler equation
+`(QueryImpl.id' T).withAddCost ct ∘ₛ impl = impl.withAddCost cs` at the given phase
+(`QueryImpl.mapHom_simulateQ_withAddCost_of_compose`). Every run of a query's realization must
+therefore cost the same amount.
 The cost monoid need not be commutative.
 The interpretation may expand a source query into several target queries.
 -/
 theorem costed_simulateQ (impl : QueryImpl S (OracleComp T))
-    (cs : Event S Request → C) (ct : Event T Request → C)
-    (compatible : ∀ phase q, costed ct phase (impl q) = (do
+    (cs : Event S Request → C) (ct : Event T Request → C) (phase : Phase)
+    (compatible : ∀ q, costed ct phase (impl q) = (do
       AddWriterT.addTell (cs (.ambient phase q)); liftM (impl q)))
-    (phase : Phase) {α : Type} (body : OracleComp S α) :
+    {α : Type} (body : OracleComp S α) :
     simulateQ impl (costed cs phase body).runAdd =
       (costed ct phase (simulateQ impl body)).runAdd := by
-  rw [← mapCost_runAdd, mapCost_costed impl cs ct compatible]
+  rw [← mapCost_runAdd, mapCost_costed_phase impl cs ct phase compatible]
 
 /-- The base map `mapCost` under the chronological log writer. -/
 private abbrev mapLog (impl : QueryImpl S (OracleComp T)) :
@@ -175,7 +183,7 @@ private theorem costed_map (policy : Event T Request → C) (phase : Phase)
     costed policy phase (f <$> body) = f <$> costed policy phase body := by
   exact simulateQ_map _ body f
 
--- Keep the existing finite experiment body separate from its final cost packaging.
+/-- The counted experiment before its accumulated cost is read off. -/
 private def experimentBody {ι : Type idx} {SK : Type} {spec : OracleSpec.{idx, 0} ι}
     (policy : Event spec Request → C)
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)

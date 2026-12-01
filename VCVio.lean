@@ -657,6 +657,7 @@ public import VCVio.OracleComp.QueryTracking.WeightedCap.Handler
 public import VCVio.OracleComp.QueryTracking.WeightedCap.Resource
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.QueryTracking.WriterCost.Compose
+public import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 public import VCVio.OracleComp.QueryTracking.WriterCost.LawfulAttach
 public import VCVio.OracleComp.QueryTracking.WriterCost.Map
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT

@@ -59,7 +59,7 @@ def sourceCost : Event Source Nat → Cost
   | .ambient _ (.inr _) => FreeAddMonoid.of false + FreeAddMonoid.of true
   | .signingAttempt _ => 0
 
--- The macro's source charge is exactly the two target charges, in chronological order.
+/-- The macro's source charge is the two target charges, in chronological order. -/
 theorem expansion_cost (phase : Phase) (q : Source.Domain) :
     costed targetCost phase (expand q) = (do
       AddWriterT.addTell (sourceCost (.ambient phase q)); liftM (expand q)) := by
@@ -71,6 +71,33 @@ theorem expansion_cost (phase : Phase) (q : Source.Domain) :
     simp [expand_apply, costed_bind, costed_query, costed_pure, sourceCost, targetCost,
       WriterT.run_bind, monad_norm]
 
+/-- With the two labels of the macro's source charge swapped, the charges no longer match: the
+realization charges `false` before `true`, and the cost monoid is not commutative. -/
+theorem swapped_cost_ne (n : Nat) :
+    costed targetCost .adversary (expand (.inr n)) ≠ (do
+      AddWriterT.addTell (FreeAddMonoid.of true + FreeAddMonoid.of false : Cost)
+      liftM (expand (.inr n))) := by
+  intro h
+  have hrun := congrArg (fun body : CostM Target Cost (Source.Range (.inr n)) =>
+    simulateQ (QueryImpl.ofFn (spec := Target) fun q => (0 : Fin (q.1 + 1)))
+      (Prod.snd <$> body.runAdd)) h
+  have hword : (FreeAddMonoid.of false + FreeAddMonoid.of true : Cost) =
+      FreeAddMonoid.of true + FreeAddMonoid.of false := by
+    have hid : ∀ a b : Cost, ((0 : Id (Fin (n + 1))) >>= fun _ => (0 : Id (Fin (n + 1))) >>=
+        pure ∘ fun _ => a) = ((0 : Id (Fin (n + 1))) >>= fun _ => (0 : Id (Fin (n + 1))) >>=
+        pure ∘ fun _ => b) → a = b := fun _ _ h => h
+    apply hid
+    simpa [expand_apply, costed_bind, costed_query, costed_pure, targetCost, AddWriterT.runAdd,
+      WriterT.run_bind, monad_norm] using hrun
+  simpa using congrArg FreeAddMonoid.toList hword
+
+/-- One phase's charges move through the expansion for every program of that phase. -/
+example (phase : Phase) {α : Type} (body : OracleComp Source α) :
+    simulateQ expand (costed sourceCost phase body).runAdd =
+      (costed targetCost phase (simulateQ expand body)).runAdd :=
+  costed_simulateQ expand sourceCost targetCost phase (expansion_cost phase) body
+
+/-- The forwarded ports recover the original client. -/
 theorem injection_left_inverse : expand ∘ₛ inject = QueryImpl.id' Target := by
   ext q : 1
   simp [expand_apply]
@@ -95,7 +122,6 @@ def targetView {SK : Type} (pk : Nat) (fixedKey : SK) :
   verify key request sig := pure (decide (sig ≤ key + request))
   readback reply := match reply with | .error _ => none | .ok sig => some sig
 
--- This client observes a normal signing error before choosing its next request adaptively.
 /-- An error-aware client chooses an odd signing request from a dependent target reply. -/
 def adaptiveA (pk : Nat) : OracleComp (Target + (Nat →ₒ Reply)) (Nat × Nat) := do
   let rejected ← (Target + (Nat →ₒ Reply)).query (.inr 0)

@@ -69,7 +69,9 @@ theorem countedExperiment_relabel (e : ∀ input, R input ≃ S input)
   have hmain : (QueryImpl.relabel e).addLift (QueryImpl.id' (Request →ₒ Reply)) =
       QueryImpl.relabel (relabelSigningAnswers (Request := Request) (Reply := Reply) e) := by
     ext (input | request) : 1 <;>
-      simp [QueryImpl.addLift_def, relabelSigningAnswers] <;> rfl
+      simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
+        QueryImpl.liftTarget_apply, QueryImpl.relabel_apply, QueryImpl.id'_apply,
+        relabelSigningAnswers, Equiv.refl_symm, liftM_map] <;> rfl
   rw [countedExperiment_realize (QueryImpl.relabel e) policyR policyS view (relabelView e view) id
     (fun phase input => by
       rw [QueryImpl.relabel_apply, diagram (.ambient phase input)]
