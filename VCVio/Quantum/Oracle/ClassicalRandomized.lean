@@ -29,11 +29,11 @@ variable {X Y α : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
   [AddCommGroup Y]
 
 /-- Uniform private coins together with ordinary quantum basis calls to the function oracle. -/
-@[expose]
+@[expose, simps]
 noncomputable def classicalRandomizedImpl :
     QueryImpl (unifSpec + (X →ₒ Y))
-      (QComp (qromSpec X Y) (QReg.of Unit) (QReg.of Unit)) :=
-  fun t ↦ match t with
+      (QComp (qromSpec X Y) (QReg.of Unit) (QReg.of Unit)) where
+  toFun t := match t with
     | .inl n => QComp.coinImpl (qromSpec X Y) (QReg.of Unit) n
     | .inr t => classicalQuery (Y := Y) t
 

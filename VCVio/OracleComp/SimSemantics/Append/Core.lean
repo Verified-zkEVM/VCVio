@@ -26,10 +26,14 @@ variable {ι₁ ι₂} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
 The actual add notation for `QueryImpl` uses `QueryImpl.addLift` which adds monad lifting
 to this definition for greater flexibility. -/
 @[expose] protected def add (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
-    QueryImpl (spec₁ + spec₂) m | .inl t => impl₁ t | .inr t => impl₂ t
+    QueryImpl (spec₁ + spec₂) m where
+  toFun
+  | .inl t => impl₁ t
+  | .inr t => impl₂ t
 
 /-- Add two `QueryImpl` to get an implementation on the sum of the two `OracleSpec`. -/
-instance : HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
+instance instHAdd :
+    HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
   hAdd := QueryImpl.add
 
 /-- The `HAdd` notation for query implementations is their explicit `QueryImpl.add`
@@ -37,6 +41,11 @@ operation. This named bridge lets downstream proofs cross the module boundary wi
 requesting stronger reducibility for the instance. -/
 lemma add_eq_hAdd (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
     QueryImpl.add impl₁ impl₂ = impl₁ + impl₂ := rfl
+
+/-- Applied to a query, the explicit sum is the `+` sum, whose lemmas then apply. -/
+lemma add_apply_eq (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
+    (t : OracleSpec.Domain (spec₁ + spec₂)) : QueryImpl.add impl₁ impl₂ t = (impl₁ + impl₂) t :=
+  rfl
 
 lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
     (t : OracleSpec.Domain (spec₁ + spec₂)) : (impl₁ + impl₂) t =

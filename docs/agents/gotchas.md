@@ -48,9 +48,10 @@ The bare `query` identifier is the `export`ed `HasQuery.query`, so writing `quer
 
 ### 7. Core types are thin wrappers with deliberate reducibility
 
-`OracleSpec`, `QueryImpl`, `OracleComp`, `OracleQuery`, and
+`OracleSpec`, `OracleComp`, `OracleQuery`, and
 `OracleSpec.toPFunctor` are thin `def`/`abbrev` façades over `PFunctor`
-machinery. Their reducibility statuses differ according to where elaboration
+machinery. `QueryImpl` is not: it is a structure with one field, used through application
+lemmas (see the *QueryImpl* section of [`oracle-comp.md`](oracle-comp.md)). Their reducibility statuses differ according to where elaboration
 needs them, and the `Monad`/`Functor` instances come directly from
 `PFunctor.FreeM`/`PFunctor.Obj`. Lean may unfold them aggressively. Use
 `OracleComp.inductionOn` / `OracleComp.construct` as canonical eliminators
@@ -241,6 +242,28 @@ that differs syntactically from `Monad.toBind`. This means `pure_bind`, `bind_as
 expose that instance with `show`/`change`, so that the `LawfulMonad` laws `pure_bind`,
 `bind_assoc` and `bind_pure` match the desugared binds.
 
+### 13b. Membership in `support` does not run the computation
+
+On `OracleComp`, `support mx` is `{a | CanReturn mx a}`, and the return predicate is PolyFun's
+inductive `PFunctor.FreeM.CanReturn`. Neither the kernel nor the elaborator reduces an inductive
+predicate. Comparing `x ∈ support mx` with `x ∈ support my` therefore compares `mx` with `my`, and
+neither computation runs. A proof can unfold a definition under `support`, rewrite a `do` block
+with `mem_support_bind_iff` and `support_pure` (entry 13), and pass a hypothesis
+`h : x ∈ support mx` to a lemma, even when `mx` samples `$ᵗ BitVec (2 ^ 32)`.
+`VCVioTest/OracleComp/SupportKernel.lean` checks these cases.
+
+The structural equations of the support on the free monad are theorems, not definitional
+unfoldings: `PFunctor.FreeM.support_liftBind`, `PFunctor.FreeM.mem_support_liftBind` and the
+generic `support_pure`. Rewrite with them instead of `change` or `rfl`. To take a membership apart,
+use `PFunctor.FreeM.canReturn_pure_iff` and `PFunctor.FreeM.canReturn_liftBind_iff`, or `cases` on
+the constructors `PFunctor.FreeM.CanReturn.pure` and `PFunctor.FreeM.CanReturn.liftBind`.
+
+The hazard remains for other sets defined by recursion over a computation. Mathlib's `Set` is a
+structure (mathlib4#41506), so `x ∈ s` unfolds to the applied projection `s.Mem x`. Before the
+kernel compares two such memberships, it reduces `s` to a constructor (leanprover/lean4#16613).
+When `s` is computed by recursion over a program, that reduction runs the program. Define such a
+notion as an inductive predicate `P`, and take the set as `{a | P a}`, as `support` does.
+
 ### 14. Hypothesis satisfiability is a proof obligation
 
 A conditional theorem whose hypotheses are jointly uninhabitable is vacuously true, and
@@ -399,8 +422,8 @@ This regenerates the active module root files covered by the build import check:
 `ToMathlib.lean`, `VCVio.lean`, `LatticeCrypto.lean`, `Extern.lean`,
 `HashSig.lean`, `Examples.lean`, and `VCVioTest.lean`.
 CI runs `scripts/check-imports.sh`, which regenerates the umbrellas and fails if any differs
-from the committed file. The `Interop/` package lists its library roots in `Interop/lakefile.toml`
-and has no generated umbrella.
+from the committed file. Each `Interop/` sub-project lists its library roots in its own
+`lakefile.toml` (`Interop/Aeneas/lakefile.toml`) and has no generated umbrella.
 
 ### 25. Active Lean sources use explicit module scopes
 
@@ -414,7 +437,8 @@ use opaque `public section` when downstream code does not need definitional unfo
 `backward.proofsInPublic`; make helper visibility explicit or give proof terms enough type
 information to avoid public metavariables.
 
-The `Interop/` package builds separately; its unported hax examples are not built.
+The `Interop/` sub-projects build separately, each as its own package; the modules hax extracts
+keep the form the tool emits.
 `LatticeCryptoTest.lean` remains a curated umbrella and `HashSigTest` has no root umbrella because
 their executable modules contain colliding root-level `main` declarations.
 
