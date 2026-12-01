@@ -6,7 +6,9 @@ Authors: VCVio Contributors
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
+public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.CostMap
 public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
+public import VCVio.OracleComp.QueryTracking.QueryBound.Counter
 
 /-!
 # Counted observations and passive query meters
@@ -17,6 +19,15 @@ is the weight of the queries it makes. Under any stateful handler, a counter kep
 extra state and advanced by that weight at each query then ends at its start followed by the
 recorded cost, with the observation and the handler's own state unchanged
 (`countedExperiment_extendState_weight_run`).
+
+The meter sees only queries, so it reads the same counter on the plain experiment
+`view.experiment A`, which is the program a query cap inspects
+(`experiment_extendState_weight_run`). A policy that depends on the phase or charges signing
+attempts is read through an additive projection `f : C →+ D` that is phase-independent on
+ambient queries and sends every attempt charge to zero
+(`experiment_extendState_weight_run_map`). With a weight of at most one per `p`-query, an
+`IsQueryBoundP` bound on the plain experiment bounds every supported counted cost
+(`cost_le_of_isQueryBoundP`).
 -/
 
 public section
@@ -123,5 +134,67 @@ theorem mem_support_countedExperiment_extendState_weight_run_iff
     exact ⟨h, rfl⟩
   · rintro ⟨h, rfl⟩
     exact ⟨(observation, final), h, rfl⟩
+
+/-- A passive meter on the plain experiment returns the erased counted observation, the full
+handler state and the counted cost after the starting counter. -/
+theorem experiment_extendState_weight_run
+    (policy : Event spec Request → C) (weight : spec.Domain → C)
+    (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
+    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
+    (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
+    (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig))
+    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : C) :
+    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
+      (view.experiment A)).run (initial, start) =
+      (fun z : Observation Request Sig Reply C × σ =>
+        (erase z.1, (z.2, start + z.1.cost))) <$>
+        (simulateQ impl (countedExperiment policy view A)).run initial := by
+  rw [← countedExperiment_erases policy view A, simulateQ_map, StateT.run_map,
+    countedExperiment_extendState_weight_run policy weight ambient attempt0, Functor.map_map]
+
+/-- A passive meter on the plain experiment reads the image of the counted cost under an additive
+projection `f` that charges each ambient query `weight input` in every phase and sends every
+signing-attempt charge to zero. The policy itself may depend on the phase and charge attempts. -/
+theorem experiment_extendState_weight_run_map {D : Type} [AddMonoid D] (f : C →+ D)
+    (policy : Event spec Request → C) (weight : spec.Domain → D)
+    (ambient : ∀ phase input, f (policy (.ambient phase input)) = weight input)
+    (attempt0 : ∀ request, f (policy (.signingAttempt request)) = 0)
+    (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
+    (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig))
+    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : D) :
+    (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
+      (view.experiment A)).run (initial, start) =
+      (fun z : Observation Request Sig Reply C × σ =>
+        (erase z.1, (z.2, start + f z.1.cost))) <$>
+        (simulateQ impl (countedExperiment policy view A)).run initial := by
+  rw [experiment_extendState_weight_run (fun event => f (policy event)) weight ambient attempt0,
+    ← countedExperiment_mapCost f, simulateQ_map, StateT.run_map, Functor.map_map]
+  rfl
+
+/-- If the weight charges at most one for each `p`-query and nothing for any other query, an
+`IsQueryBoundP` bound of `q` on the plain experiment bounds the counted cost of every supported
+observation by `q`, under any stateful handler. -/
+theorem cost_le_of_isQueryBoundP {ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
+    {p : ι → Prop} [DecidablePred p] (policy : Event spec Request → ℕ)
+    (weight : spec.Domain → ℕ)
+    (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
+    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
+    (hweight : ∀ input, weight input ≤ if p input then 1 else 0)
+    (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
+    (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) {q : ℕ}
+    (bound : IsQueryBoundP (view.experiment A) p q)
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (initial : σ)
+    {z : Observation Request Sig Reply ℕ × σ}
+    (hz : z ∈ support ((simulateQ impl (countedExperiment policy view A)).run initial)) :
+    z.1.cost ≤ q := by
+  have mem : (erase z.1, (z.2, 0 + z.1.cost)) ∈ support
+      ((simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
+        (view.experiment A)).run (initial, 0)) := by
+    rw [experiment_extendState_weight_run policy weight ambient attempt0 view A impl initial 0,
+      support_map]
+    exact ⟨z, hz, rfl⟩
+  have := IsQueryBoundP.cnt_le_of_mem_support_run_extendState impl
+    (fun t _ _ _ c => by have := hweight t; omega) bound mem
+  simpa using this
 
 end SignatureAlg.SigningView

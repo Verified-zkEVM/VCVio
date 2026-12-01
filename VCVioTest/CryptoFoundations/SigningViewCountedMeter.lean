@@ -6,6 +6,7 @@ Authors: VCVio Contributors
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Meter
+public import VCVio.OracleComp.QueryTracking.CachingOracle
 
 /-!
 # Full-state consumers of counted query meters
@@ -13,6 +14,8 @@ public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Meter
 The adaptive client retains normal errors and branches on their actual values.
 Zero-weight traffic, arbitrary warm counters and the entire underlying state remain joint.
 Separate controls distinguish primitive weights from phase and attempt charges.
+A warm cache shows that the meter counts issued queries, not backend misses, and a vector policy
+that depends on the phase and charges a rejected attempt is read through its all-hash projection.
 -/
 
 public section
@@ -253,5 +256,108 @@ example {ι σ α : Type} {spec : OracleSpec.{0, 0} ι} (weight : spec.Domain �
       (fun z : (α × FreeAddMonoid Bool) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (simulateQ ((QueryImpl.id' spec).withAddCost weight) body).runAdd).run s :=
   (OracleComp.IsMetered.withAddCost body).run_extendState impl s start
+
+/-! ## Issued queries, not backend misses -/
+
+/-- A hash oracle on natural numbers. -/
+private abbrev Hash := Nat →ₒ Nat
+
+/-- A view without queries: the signer echoes, readback accepts and verification rejects. -/
+private def cacheView : SignatureAlg.SigningView (OracleComp Hash) Nat Unit Unit Nat Nat where
+  keygen := pure ((), ())
+  sign _ _ request := pure request
+  verify _ _ _ := pure false
+  readback := some
+
+/-- The client queries hash input 4 twice and never signs. -/
+private def repeated (_ : Unit) : OracleComp (Hash + (Nat →ₒ Nat)) (Nat × Nat) := do
+  let first ← liftM ((Hash + (Nat →ₒ Nat)).query (.inl 4))
+  let second ← liftM ((Hash + (Nat →ₒ Nat)).query (.inl 4))
+  return (first, second)
+
+/-- Every ambient query costs 1 and a signing attempt costs nothing. -/
+private def unitPolicy : Event Hash Nat → Nat
+  | .ambient _ _ => 1
+  | .signingAttempt _ => 0
+
+/-- A backend that would answer 5, behind a cache. -/
+private def cached : QueryImpl Hash (StateT Hash.QueryCache Id) :=
+  QueryImpl.withCaching ⟨fun _ => (pure 5 : Id Nat)⟩
+
+/-- A cache that already holds `4 ↦ 9`. -/
+private def warm : Hash.QueryCache := (∅ : Hash.QueryCache).cacheQuery 4 9
+
+/-- The warm cache answers both calls with 9, so the backend's 5 never appears and the cache is
+unchanged, and the meter still counts both calls: 7 + 2 = 9. -/
+private theorem warm_meter :
+    ((simulateQ (cached.extendState (fun _ _ _ _ counter => counter + 1))
+      (countedExperiment unitPolicy cacheView repeated)).run (warm, 7)).run =
+      ({ forgery := (9, 9), rawLog := [], verified := false, cost := 2 }, (warm, 9)) := by
+  rw [countedExperiment_extendState_weight_run unitPolicy (fun _ => 1) (fun _ _ => rfl)
+    (fun _ => rfl)]
+  simp [countedExperiment, countedAfterKeygen, countedPhase, countedPhaseUsing,
+    countedHandlerUsing, cacheView, repeated, costed, cached, warm, QueryImpl.withAddCost_apply,
+    QueryImpl.withCaching, AddWriterT.runAdd, AddWriterT.addTell, WriterT.run_bind,
+    StateT.run_bind, unitPolicy]
+
+/-! ## A phase-dependent policy that charges attempts, read through a projection -/
+
+/-- Key generation makes one query; every signing request is rejected after one signer query. -/
+private def rejecting :
+    SignatureAlg.SigningView (OracleComp UnitTraffic) Unit Unit Unit Unit (Except Unit Unit) where
+  keygen := do
+    let _ ← liftM (UnitTraffic.query ())
+    return ((), ())
+  sign _ _ _ := do
+    let _ ← liftM (UnitTraffic.query ())
+    return .error ()
+  verify _ _ _ := pure false
+  readback
+    | .error _ => none
+    | .ok signature => some signature
+
+/-- One direct query, then one signing request. -/
+private def directThenSign (_ : Unit) :
+    OracleComp (UnitTraffic + (Unit →ₒ Except Unit Unit)) (Unit × Unit) := do
+  let _ ← liftM ((UnitTraffic + (Unit →ₒ Except Unit Unit)).query (.inl ()))
+  let _ ← liftM ((UnitTraffic + (Unit →ₒ Except Unit Unit)).query (.inr ()))
+  return ((), ())
+
+/-- Key-generation hashes, later hashes and signing attempts, in separate coordinates. -/
+private def vectorPolicy : Event UnitTraffic Unit → ℕ × ℕ × ℕ
+  | .ambient .keygen _ => (1, 0, 0)
+  | .ambient _ _ => (0, 1, 0)
+  | .signingAttempt _ => (0, 0, 1)
+
+/-- All hash calls: the first two coordinates. -/
+private def allHashes : ℕ × ℕ × ℕ →+ ℕ where
+  toFun c := c.1 + c.2.1
+  map_zero' := rfl
+  map_add' _ _ := by simp only [Prod.fst_add, Prod.snd_add]; omega
+
+/-- A handler that counts its queries. -/
+private def tick : QueryImpl UnitTraffic (StateT Nat Id) where
+  toFun _ := modify (· + 1)
+
+/-- The counted vector is one key-generation hash, two later hashes and one rejected attempt. -/
+private theorem vector_counted (count : Nat) :
+    ((simulateQ tick (countedExperiment vectorPolicy rejecting directThenSign)).run count).run =
+      ({ forgery := ((), ()), rawLog := [⟨(), .error ()⟩], verified := false,
+          cost := (1, 2, 1) }, count + 3) := by
+  simp [countedExperiment, countedAfterKeygen, countedPhase, countedPhaseUsing,
+    countedHandlerUsing, countedSigningOracleUsing, rejecting, directThenSign, costed,
+    QueryImpl.withAddCost_apply, QueryImpl.withLogging_apply, vectorPolicy, tick,
+    AddWriterT.runAdd, AddWriterT.addTell, WriterT.run_bind, Nat.add_assoc]
+
+/-- A unit meter on the plain experiment reads the all-hash projection 3 of the vector cost, from
+every initial count and counter. -/
+private theorem vector_meter (count start : Nat) :
+    ((simulateQ (tick.extendState (fun _ _ _ _ counter => counter + 1))
+      (rejecting.experiment directThenSign)).run (count, start)).run =
+      ({ forgery := ((), ()), rawLog := [⟨(), .error ()⟩], verified := false },
+        (count + 3, start + 3)) := by
+  rw [experiment_extendState_weight_run_map allHashes vectorPolicy (fun _ => 1)
+    (fun phase _ => by cases phase <;> rfl) (fun _ => rfl), Id.run_map, vector_counted]
+  rfl
 
 end VCVioTest.CryptoFoundations.SigningViewCountedMeter
