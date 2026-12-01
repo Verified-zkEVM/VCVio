@@ -82,6 +82,33 @@ theorem relTriple_simulateQ_run
       id_map, StateT.run_bind]
     exact relTriple_bind (himpl t s₁ s₂ hs) fun ⟨u₁, s₁'⟩ ⟨u₂, s₂'⟩ ⟨rfl, hs'⟩ => ih _ s₁' s₂' hs'
 
+/-- The per-query coupling `himpl` of `relTriple_simulateQ_run` for two sums of handlers follows
+from the couplings of the summands. A query to `implA₁ + implB₁` is a query to `implA₁` or to
+`implB₁`. For a game with one handler per oracle, applying it again to summands that are sums
+gives one coupling per oracle. -/
+theorem relTriple_add_apply_run
+    {ιA ιB : Type u} {specA : OracleSpec ιA} {specB : OracleSpec ιB} {σ₁ σ₂ : Type}
+    {implA₁ : QueryImpl specA (StateT σ₁ (OracleComp spec₁))}
+    {implB₁ : QueryImpl specB (StateT σ₁ (OracleComp spec₁))}
+    {implA₂ : QueryImpl specA (StateT σ₂ (OracleComp spec₂))}
+    {implB₂ : QueryImpl specB (StateT σ₂ (OracleComp spec₂))}
+    {R_state : σ₁ → σ₂ → Prop}
+    (hA : ∀ (t : specA.Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple ((implA₁ t).run s₁) ((implA₂ t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2))
+    (hB : ∀ (t : specB.Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple ((implB₁ t).run s₁) ((implB₂ t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2)) :
+    ∀ (t : (specA + specB).Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple (((implA₁ + implB₁) t).run s₁) (((implA₂ + implB₂) t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2)
+  | .inl t, s₁, s₂, hs => by
+    rw [QueryImpl.add_apply_inl, QueryImpl.add_apply_inl]
+    exact hA t s₁ s₂ hs
+  | .inr t, s₁, s₂, hs => by
+    rw [QueryImpl.add_apply_inr, QueryImpl.add_apply_inr]
+    exact hB t s₁ s₂ hs
+
 /-- **Monotone relational `simulateQ`.** A generalization of `relTriple_simulateQ_run` that
 does *not* require equal per-query outputs. Instead, each per-query coupling must (a) preserve
 the state invariant and (b) supply, for the *same* free-monad continuation applied to the two
