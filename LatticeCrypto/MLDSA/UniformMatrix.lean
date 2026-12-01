@@ -10,6 +10,7 @@ public import LatticeCrypto.MLDSA.Concrete.NTT
 public import LatticeCrypto.Ring.Sampling
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 import Mathlib.Algebra.Field.ZMod
+import ToMathlib.Data.ENNReal.NatCast
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -123,20 +124,6 @@ private lemma natCard_exists_coeff_eq_zero_mul_le :
     _ = ringDegree * Nat.card Tq := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
-/-- A `Vector` of length `n` over `α` has `Nat.card α ^ n` elements. -/
-private lemma natCard_vector (α : Type) (n : ℕ) : Nat.card (Vector α n) = Nat.card α ^ n := by
-  rw [Nat.card_congr (arrayVectorEquivFin α n), Nat.card_fun, Nat.card_fin]
-
-/-- A ratio of counts is at most another when the cross products compare. -/
-private lemma natCast_div_le_natCast_div {s t n x : ℕ} (ht : t ≠ 0) (hx : x ≠ 0)
-    (h : s * x ≤ t * n) : (s : ℝ≥0∞) / t ≤ (n : ℝ≥0∞) / x := by
-  have hx0 : (x : ℝ≥0∞) ≠ 0 := by exact_mod_cast hx
-  have ht0 : (t : ℝ≥0∞) ≠ 0 := by exact_mod_cast ht
-  rw [← ENNReal.mul_div_mul_right (s : ℝ≥0∞) t hx0 (ENNReal.natCast_ne_top x),
-    ← ENNReal.mul_div_mul_left (n : ℝ≥0∞) x ht0 (ENNReal.natCast_ne_top t)]
-  gcongr ?_ / _
-  exact_mod_cast h
-
 /-- Take a uniform `k × l` matrix over `T_q`. The probability that no entry has an inverse
 transform that is a unit of `R_q` is at most `(256/q)^(k·l)`. The entries are independent and
 uniform. An entry fails only if one of its 256 coordinates is zero
@@ -169,23 +156,22 @@ theorem prEvent_uniformSample_not_exists_isUnit_le (k l : ℕ) :
     rwa [Nat.card_fun, Nat.card_fun, Nat.card_fin, Nat.card_fin, Nat.card_eq_fintype_card,
       Fintype.card_coe] at this
   have hZ := natCard_exists_coeff_eq_zero_mul_le
-  have hT : Nat.card Tq ≠ 0 := Nat.card_ne_zero.mpr ⟨⟨0⟩, inferInstance⟩
   have hq : modulus ≠ 0 := by norm_num [modulus]
   have hM : Fintype.card (TqMatrix k l) = (Nat.card Tq ^ l) ^ k := by
-    rw [← Nat.card_eq_fintype_card, natCard_vector, natCard_vector]
+    rw [← Nat.card_eq_fintype_card, Nat.card_arrayVector, Nat.card_arrayVector]
   rw [hM]
   have hrhs : ((ringDegree : ℝ≥0∞) / modulus) ^ (k * l) =
       ((ringDegree ^ (k * l) : ℕ) : ℝ≥0∞) / ((modulus ^ (k * l) : ℕ) : ℝ≥0∞) := by
     rw [Nat.cast_pow, Nat.cast_pow, div_eq_mul_inv, div_eq_mul_inv, mul_pow, ENNReal.inv_pow]
   rw [hrhs]
-  refine natCast_div_le_natCast_div (pow_ne_zero _ (pow_ne_zero _ hT)) (pow_ne_zero _ hq) ?_
+  refine ENNReal.div_le_div_of_mul_le (pow_pos (Nat.pos_of_ne_zero hq) _) ?_
   calc S.card * modulus ^ (k * l) ≤ (Nat.card Z ^ l) ^ k * modulus ^ (k * l) :=
         Nat.mul_le_mul_right _ hS
     _ = (Nat.card Z * modulus) ^ (k * l) := by
         rw [← pow_mul, mul_pow, mul_comm l k]
     _ ≤ (ringDegree * Nat.card Tq) ^ (k * l) := Nat.pow_le_pow_left hZ _
-    _ = (Nat.card Tq ^ l) ^ k * ringDegree ^ (k * l) := by
-        rw [← pow_mul, mul_pow, mul_comm l k, mul_comm]
+    _ = ringDegree ^ (k * l) * (Nat.card Tq ^ l) ^ k := by
+        rw [← pow_mul, mul_pow, mul_comm l k]
 
 /-- `prEvent_uniformSample_not_exists_isUnit_le` with the bound written as `ENNReal.ofReal δ` for
 the real number `δ = (256/q)^(k·l)`. -/
