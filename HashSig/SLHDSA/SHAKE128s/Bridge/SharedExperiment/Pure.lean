@@ -180,20 +180,20 @@ def nativeObservation : DNative.Domain → Option R.Domain
 def sparseProjection :
     QueryImpl (SigningView.Events.Spec DNative Message) (OracleComp DCommon) :=
   QueryImpl.add (QueryImpl.ofLift DNative (OracleComp DCommon))
-    (fun event => match event with
+    ⟨fun event => match event with
       | .signingAttempt request => liftM (DCommon.query (.inr (.signingAttempt request)))
       | .ambient phase input => match nativeObservation input with
         | some label => liftM (DCommon.query (.inr (.ambient phase label)))
-        | none => pure PUnit.unit)
+        | none => pure PUnit.unit⟩
 /-- The actual external raw client with unresolved honest derivation ports. -/
 @[expose]
 def rawMainD (adv : Game.Adversary FIPS205.Answer PK) (pk : PK) :
     OracleComp (DNative + Sign) (Message × List Byte) :=
   simulateQ (QueryImpl.add
     (QueryImpl.add
-      (fun n => liftM ((DNative + Sign).query (.inl (.inl (.inl (.inl n))))))
-      (fun bytes => liftM ((DNative + Sign).query (.inl (.inr bytes)))))
-    (fun request => liftM ((DNative + Sign).query (.inr request))))
+      ⟨fun n => liftM ((DNative + Sign).query (.inl (.inl (.inl (.inl n)))))⟩
+      ⟨fun bytes => liftM ((DNative + Sign).query (.inl (.inr bytes)))⟩)
+    ⟨fun request => liftM ((DNative + Sign).query (.inr request))⟩)
     (Game.Counted.externalMain adv pk)
 
 /-- Strict FIPS framing and canonical signatures around the derivation scheme. -/
@@ -239,25 +239,25 @@ noncomputable def routeLab (pkSeed : FIPS205.core.PkSeed) : QueryImpl LabCommon
     (StateT (QueryCache Raw) (OracleComp (Lab + O))) :=
   QueryImpl.add (spec₁ := Lab + Raw) (spec₂ := O)
     (QueryImpl.add (spec₁ := Lab) (spec₂ := Raw)
-      (fun input => StateT.mk fun privateCache => do
+      ⟨fun input => StateT.mk fun privateCache => do
         let answer ← (liftM ((Lab + O).query (.inl input)) :
           OracleComp (Lab + O) (Lab.Range input))
-        pure (answer, privateCache))
-      (fun raw => StateT.mk fun privateCache =>
+        pure (answer, privateCache)⟩
+      ⟨fun raw => StateT.mk fun privateCache =>
         simulateQ (QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O)))
-          (((encoding pkSeed).tableRouter raw).run privateCache)))
-    (fun event => StateT.mk fun privateCache => do
+          (((encoding pkSeed).tableRouter raw).run privateCache)⟩)
+    ⟨fun event => StateT.mk fun privateCache => do
       let answer ← (liftM ((Lab + O).query (.inr event)) :
         OracleComp (Lab + O) PUnit)
-      pure (answer, privateCache))
+      pure (answer, privateCache)⟩
 
 /-- Lift the framed signing view to the shared lab and raw-query interface. -/
 @[expose]
 noncomputable def commonView (useLab : Bool) (s : FIPS205.core.PkSeed) :
     SigningView (OracleComp A) Message PK PK (List Byte) (Option (List Byte)) :=
   (partialView useLab s).map
-    (simulateQ' (fun input : Lab.Domain =>
-      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))))
+    (simulateQ' ⟨fun input : Lab.Domain =>
+      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩)
 
 /-- The original external client with its raw queries and partial signing service. -/
 @[expose]
@@ -266,8 +266,8 @@ def commonMain (adv : Game.Adversary FIPS205.Answer PK) (pk : PK) :
   simulateQ (QueryImpl.add (spec₁ := R) (spec₂ := Sign)
     (QueryImpl.add (spec₁ := unifSpec) (spec₂ := Raw)
       (QueryImpl.ofLift unifSpec (OracleComp (A + Sign)))
-      (fun raw => liftM ((A + Sign).query (.inl (.inr raw)))))
-    (fun request => liftM ((A + Sign).query (.inr request))))
+      ⟨fun raw => liftM ((A + Sign).query (.inl (.inr raw)))⟩)
+    ⟨fun request => liftM ((A + Sign).query (.inr request))⟩)
     (Game.Counted.externalMain adv pk)
 
 /-- Original byte-source labels of public native inputs. -/
@@ -290,11 +290,11 @@ def commonEvent : SigningView.Event A Message → Option Ev
 def commonProjection :
     QueryImpl (SigningView.Events.Spec A Message) (OracleComp LabCommon) :=
   QueryImpl.add
-    (fun input : A.Domain => (liftM (LabCommon.query (.inl input)) :
-      OracleComp LabCommon (A.Range input)))
-    (fun event => match commonEvent event with
+    ⟨fun input : A.Domain => (liftM (LabCommon.query (.inl input)) :
+      OracleComp LabCommon (A.Range input))⟩
+    ⟨fun event => match commonEvent event with
       | some rawEvent => liftM (LabCommon.query (.inr rawEvent))
-      | none => pure PUnit.unit)
+      | none => pure PUnit.unit⟩
 
 /-- The complete marked signing experiment, including the generated key pair. -/
 @[expose]
@@ -329,18 +329,18 @@ noncomputable def routeD (pkSeed : FIPS205.core.PkSeed) :
       (StateT Raw.QueryCache (OracleComp (deriveSpec FIPS205.core + O))) :=
   QueryImpl.add
     (QueryImpl.add
-      (fun input : (deriveSpec FIPS205.core).Domain => StateT.mk fun privateCache => do
+      ⟨fun input : (deriveSpec FIPS205.core).Domain => StateT.mk fun privateCache => do
         let answer ← (liftM ((deriveSpec FIPS205.core + O).query (.inl input)) :
           OracleComp (deriveSpec FIPS205.core + O) ((deriveSpec FIPS205.core).Range input))
-        pure (answer, privateCache))
-      (fun bytes => StateT.mk fun privateCache =>
+        pure (answer, privateCache)⟩
+      ⟨fun bytes => StateT.mk fun privateCache =>
         simulateQ (QueryImpl.ofLift (unifSpec + H)
           (OracleComp (deriveSpec FIPS205.core + O)))
-          (((encoding pkSeed).tableRouter bytes).run privateCache)))
-    (fun event => StateT.mk fun privateCache => do
+          (((encoding pkSeed).tableRouter bytes).run privateCache)⟩)
+    ⟨fun event => StateT.mk fun privateCache => do
       let answer ← (liftM ((deriveSpec FIPS205.core + O).query (.inr event)) :
         OracleComp (deriveSpec FIPS205.core + O) PUnit)
-      pure (answer, privateCache))
+      pure (answer, privateCache)⟩
 
 /-- Retain the actual passive metadata in the secret-free source program. -/
 @[expose]
@@ -350,10 +350,10 @@ noncomputable def observeD (pkSeed : FIPS205.core.PkSeed) (trackRaw : Bool) :
   QueryImpl.add
     ((QueryImpl.id' (deriveSpec FIPS205.core)).liftTarget
       (StateT Meta (OracleComp (deriveSpec FIPS205.core))))
-    (fun event => StateT.mk fun metadata =>
+    ⟨fun event => StateT.mk fun metadata =>
       pure (PUnit.unit,
         aux (spec := deriveSpec FIPS205.core) (metadataCost trackRaw pkSeed)
-          (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata))
+          (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata)⟩
 
 end
 

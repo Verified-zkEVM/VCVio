@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -42,7 +42,7 @@ jobs:
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -72,6 +72,11 @@ jobs:
       - name: Test migration dry-run classifier
         run: uv run --no-project --python 3.12 python scripts/test-classify-migration-errors.py
 
+      # Malformed SLH-DSA byte-model fixtures: wrong JSON types, schema versions and hex bytes.
+      # The full provenance check needs the NIST corpus and runs by hand.
+      - name: Test SLH-DSA vector checker
+        run: uv run --no-project --python 3.12 python scripts/test-slh-dsa-byte-vectors.py
+
       # A declaration written after the `-/` of the comment that documents it parses,
       # builds and runs, and is invisible to a reader scanning the left margin. Neither
       # pass that might be expected to catch it does, and they are distinct passes.
@@ -84,16 +89,22 @@ jobs:
       # at column 0. This check is text only, so it belongs in this job rather than behind
       # a build, and for lakefile.lean, Interop/ and scripts/ it is the only check of any
       # kind that reads them for this: Lake elaborates the lakefile from `import Lake` with
-      # no Mathlib linter registered, the interop job builds only Interop/'s listed bridges
-      # and does not gate on warnings, and scripts/ is built here but imports no Mathlib, so
-      # the `weak.` option is dropped.
+      # no Mathlib linter registered, the Interop sub-project jobs build only the modules
+      # their lakefiles list and do not gate on warnings, and scripts/ is built here but
+      # imports no Mathlib, so the `weak.` option is dropped.
       - name: Check out PolyFun's scripts for the Lean comment scanner
-        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@7f64d8b21a0e52d5f84b1a9477e9e65e44edf429 # PolyFun's scripts action
+        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
 
       - name: Check comment fences
         run: |
           bash scripts/test-comment-fences.sh
           uv run --no-project --python 3.12 python scripts/check-comment-fences.py
+
+      # A declaration added with `debug.skipKernelTC` set, or through the kernel's unchecked
+      # entry points, depends on no axiom, so the axiom sweep reports it as clean even when it
+      # proves `False`. PolyFun's checker rejects those routes in every tracked Lean file.
+      - name: Reject kernel-check bypasses
+        run: uv run --no-project --python 3.12 python scripts/check-kernel-bypass.py
 
       # Regenerates every umbrella with scripts/update-lib.sh and fails if any of them changes.
       - name: Check generated umbrella modules
@@ -102,34 +113,63 @@ jobs:
           uv run --no-project --python 3.12 python scripts/test-validation.py
           bash scripts/check-imports.sh
 
-  interop:
-    name: Interop Bridges
+  interop_subprojects:
+    name: List Interop Sub-projects
     runs-on: ubuntu-latest
+    outputs:
+      subprojects: ${{ steps.list.outputs.subprojects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      # Every directory `Interop/<Sub>/` with a `lakefile.toml` is a sub-project of its own.
+      - name: List the sub-projects
+        id: list
+        run: |
+          uv run --no-project --python 3.12 python scripts/test-interop-subprojects.py
+          subprojects="$(uv run --no-project --python 3.12 python scripts/interop-subprojects.py list)"
+          echo "subprojects=$subprojects" >> "$GITHUB_OUTPUT"
+
+  interop:
+    name: Interop ${{ matrix.subproject }}
+    needs: interop_subprojects
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        subproject: ${{ fromJSON(needs.interop_subprojects.outputs.subprojects) }}
+    defaults:
+      run:
+        working-directory: Interop/${{ matrix.subproject }}
     env:
       CLEAN_BUILD: ${{ github.event_name == 'schedule' || inputs.clean_build == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
       - name: Free unused hosted-runner SDKs
-        run: bash scripts/free-ci-disk-space.sh
-      # The same caches as `Build Project`. `Interop/lakefile.toml` shares the root's dependency
-      # cache (`packagesDir = "../.lake/packages"`) and requires VCVio by path, whose build lands in
-      # the root's `.lake/build`, so both restore as they are.
+        run: bash "$GITHUB_WORKSPACE/scripts/free-ci-disk-space.sh"
+      - name: Check compatibility with root caches
+        id: cache-mode
+        run: |
+          shared="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py shared-cache .)"
+          echo "shared=$shared" >> "$GITHUB_OUTPUT"
       - name: Restore dependency cache
+        if: steps.cache-mode.outputs.shared == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .lake/packages
             !.lake/packages/**/*.setup.json
           key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
-          restore-keys: |
-            lake-deps-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore build cache
-        if: env.CLEAN_BUILD != 'true'
+        if: steps.cache-mode.outputs.shared == 'true' && env.CLEAN_BUILD != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -138,9 +178,8 @@ jobs:
           key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -148,22 +187,25 @@ jobs:
           lint: false
           use-github-cache: false
           use-mathlib-cache: false
-      - name: Build the Interop package (hax, Aeneas and the bridges)
-        working-directory: Interop
+          lake-package-directory: Interop/${{ matrix.subproject }}
+      - name: Build the sub-project
         run: |
           lake exe cache get
           lake build
-      # The modules are `InteropRust`'s roots in `Interop/lakefile.toml`.
-      - name: Enforce zero axiom and sorry debt in the bridges
-        working-directory: Interop
-        run: >-
-          lake exe axiomsweep --root Interop.Aeneas.ITree --root Interop.Aeneas.WP
-          --root Interop.Rust.Common --root Interop.Rust.Run --root Interop.Rust.RustM
-          --root Interop.Rust.Triple --root Interop.Hax.Holds
-          --root Interop.Hax.Adc.Verification --root Interop.Hax.Barrett.Verification
-          --root Interop.Hax.CenteredBinomial.Verification --root Interop.Hax.Computation.Verification
-          --root Interop.Hax.Division.Verification --root Interop.Hax.Examples.Verification
-          --baseline ../scripts/axiom_baseline.json --check
+      - name: Run the sub-project's tests
+        run: |
+          if lake check-test; then
+            lake test
+          else
+            echo "No test driver in Interop/${{ matrix.subproject }}."
+          fi
+      # The roots are those of the default libraries in the sub-project's `lakefile.toml`.
+      - name: Enforce zero axiom and sorry debt
+        run: |
+          roots="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py roots .)"
+          args=()
+          while read -r root; do args+=(--root "$root"); done <<< "$roots"
+          lake exe axiomsweep "${args[@]}" --check
 
   downstream_stub_link:
     name: Downstream Consumer Build (no submodules)
@@ -177,7 +219,7 @@ jobs:
       # consumer `lean_exe`, so the native targets must degrade gracefully.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -209,7 +251,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -315,7 +357,7 @@ jobs:
         with:
           submodules: recursive
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -396,7 +438,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -443,10 +485,9 @@ jobs:
           bash scripts/build_timing_report.sh run test_path "$BUILD_TIMING_RESULTS" -- \
             bash -eo pipefail -c 'lake env lean VCVioTest/Smoke.lean'
       # Zero debt: any taint (exit 1: `sorryAx` or a non-standard axiom) fails the build, as
-      # do infrastructure failures (exit 2: missing, unparsable or nonempty baseline, tool
+      # do infrastructure failures (exit 2: bad arguments, unimportable roots, tool
       # breakage) — a broken tool must never read as a clean verdict.
-      # Sweeps the non-test libraries; Interop (the declared TCB) is bounded by
-      # its import-isolation gate instead.
+      # Sweeps the non-test libraries; each Interop sub-project's job sweeps its own roots.
       # Exercise the sweep against its own fixtures before trusting its verdict on the
       # library: the fixtures carry synthetic taint of each shape the tool reasons about
       # (direct and transitive `sorryAx`, an axiom occurring only in a type, a mutual
@@ -629,7 +670,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -658,7 +699,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false

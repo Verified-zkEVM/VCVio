@@ -160,7 +160,7 @@ variable {ι : Type idx} {spec : OracleSpec ι}
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) :
     QueryImpl (Request →ₒ Reply) (WriterT (QueryLog (Request →ₒ Reply)) (OracleComp spec)) :=
-  QueryImpl.withLogging (view.sign pk sk)
+  QueryImpl.withLogging ⟨view.sign pk sk⟩
 
 /-- Run a client with ambient queries forwarded and raw signing replies logged. -/
 @[expose] def runWithSigningOracle
@@ -175,11 +175,11 @@ variable {ι : Type idx} {spec : OracleSpec ι}
     (impl : QueryImpl spec (OracleComp target)) :
     QueryImpl (spec + (Request →ₒ Reply)) (OracleComp (target + (Request →ₒ Reply))) :=
   QueryImpl.add
-    (fun input => simulateQ
-      (fun native : target.Domain =>
+    ⟨fun input => simulateQ
+      ⟨fun native : target.Domain =>
         (liftM ((target + (Request →ₒ Reply)).query (.inl native)) :
-          OracleComp (target + (Request →ₒ Reply)) (target.Range native))) (impl input))
-    (fun request => liftM ((target + (Request →ₒ Reply)).query (.inr request)))
+          OracleComp (target + (Request →ₒ Reply)) (target.Range native))⟩ (impl input)⟩
+    ⟨fun request => liftM ((target + (Request →ₒ Reply)).query (.inr request))⟩
 
 /-- Interpret a logged client through an ambient translation and then a handler.
 The returned value and raw signing replies are preserved together in the target monad. -/
@@ -194,14 +194,14 @@ theorem simulateQ_runWithSigningOracle_mapClient
       (simulateQ (QueryImpl.add ((handler ∘ₛ route).liftTarget
         (WriterT (QueryLog (Request →ₒ Reply)) m))
         (QueryImpl.withLogging (spec := Request →ₒ Reply)
-          (fun req => simulateQ handler (view.sign pk sk req)))) client).run := by
+          ⟨fun req => simulateQ handler (view.sign pk sk req)⟩)) client).run := by
   let service := target.passthrough + view.signingOracle pk sk
   let liftNative : QueryImpl target (OracleComp (target + (Request →ₒ Reply))) :=
-    fun input => liftM ((target + (Request →ₒ Reply)).query (.inl input))
+    ⟨fun input => liftM ((target + (Request →ₒ Reply)).query (.inl input))⟩
   have forward : service ∘ₛ liftNative =
       (QueryImpl.id' target).liftTarget (WriterT (QueryLog (Request →ₒ Reply))
         (OracleComp target)) := by
-    funext input
+    ext input : 1
     simp [service, liftNative, QueryImpl.compose, QueryImpl.passthrough_add]
   rw [runWithSigningOracle, ← QueryImpl.simulateQ_compose]
   apply simulateQ_WriterT_compose

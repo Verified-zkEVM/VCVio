@@ -35,7 +35,7 @@ theorem runWithSigningOracle_eq {F Slot G₁ G₂ Gₜ α : Type} {dimension : �
       (simulateQ (Weighted.oracle terms id (fun r : G₁ => κ • r)) oa).run [] := by
   let spec := unifSpec + (Index Slot dimension →ₒ G₁)
   let sign : QueryImpl (Message F Slot dimension →ₒ G₁) (OracleComp spec) :=
-    (scheme e g₂).sign pk κ
+    ⟨(scheme e g₂).sign pk κ⟩
   let impl : QueryImpl (AGM.rawSpec F Slot G₁ dimension)
       (StateT (List (Message F Slot dimension)) (OracleComp spec)) :=
     spec.passthrough + QueryImpl.appendInputLog sign

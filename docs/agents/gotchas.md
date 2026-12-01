@@ -48,9 +48,10 @@ The bare `query` identifier is the `export`ed `HasQuery.query`, so writing `quer
 
 ### 7. Core types are thin wrappers with deliberate reducibility
 
-`OracleSpec`, `QueryImpl`, `OracleComp`, `OracleQuery`, and
+`OracleSpec`, `OracleComp`, `OracleQuery`, and
 `OracleSpec.toPFunctor` are thin `def`/`abbrev` façades over `PFunctor`
-machinery. Their reducibility statuses differ according to where elaboration
+machinery. `QueryImpl` is not: it is a structure with one field, used through application
+lemmas (see the *QueryImpl* section of [`oracle-comp.md`](oracle-comp.md)). Their reducibility statuses differ according to where elaboration
 needs them, and the `Monad`/`Functor` instances come directly from
 `PFunctor.FreeM`/`PFunctor.Obj`. Lean may unfold them aggressively. Use
 `OracleComp.inductionOn` / `OracleComp.construct` as canonical eliminators
@@ -421,8 +422,8 @@ This regenerates the active module root files covered by the build import check:
 `ToMathlib.lean`, `VCVio.lean`, `LatticeCrypto.lean`, `Extern.lean`,
 `HashSig.lean`, `Examples.lean`, and `VCVioTest.lean`.
 CI runs `scripts/check-imports.sh`, which regenerates the umbrellas and fails if any differs
-from the committed file. The `Interop/` package lists its library roots in `Interop/lakefile.toml`
-and has no generated umbrella.
+from the committed file. Each `Interop/` sub-project lists its library roots in its own
+`lakefile.toml` (`Interop/Aeneas/lakefile.toml`) and has no generated umbrella.
 
 ### 25. Active Lean sources use explicit module scopes
 
@@ -436,7 +437,8 @@ use opaque `public section` when downstream code does not need definitional unfo
 `backward.proofsInPublic`; make helper visibility explicit or give proof terms enough type
 information to avoid public metavariables.
 
-The `Interop/` package builds separately; its unported hax examples are not built.
+The `Interop/` sub-projects build separately, each as its own package; the modules hax extracts
+keep the form the tool emits.
 `LatticeCryptoTest.lean` remains a curated umbrella and `HashSigTest` has no root umbrella because
 their executable modules contain colliding root-level `main` declarations.
 

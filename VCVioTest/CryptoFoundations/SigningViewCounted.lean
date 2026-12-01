@@ -61,9 +61,10 @@ private def adversary (_ : Unit) : OracleComp (World + (Nat →ₒ Option Nat)) 
   let _ ← query (spec := Nat →ₒ Option Nat) 1
   return (1, first + second)
 
-private def handler : QueryImpl World (StateT (List (Nat × Nat)) Id)
+private def handler : QueryImpl World (StateT (List (Nat × Nat)) Id) where
+  toFun
   | .inl n => fun cache => pure (⟨0, Nat.zero_lt_succ n⟩, cache)
-  | .inr input => QueryImpl.ListCache.handler (m := Id) (fun n => pure (n + 100)) input
+  | .inr input => QueryImpl.ListCache.handler (m := Id) ⟨fun n => pure (n + 100)⟩ input
 
 private def privatePolicy : Event World Nat → Cost
   | .ambient phase (.inl n) => (n + 1, .of (phaseCode phase, 1000 + n))

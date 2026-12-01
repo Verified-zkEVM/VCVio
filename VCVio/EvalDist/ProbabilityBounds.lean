@@ -94,17 +94,26 @@ theorem prEvent_exists_list_le {ι : Type*} (L : List ι) (mx : m α) (p : ι �
     · exact .inl h
     · exact .inr ⟨i, hi, h⟩
 
+/-- Finitely many events of which no output satisfies two have, together, the sum of their
+probabilities. -/
+theorem prEvent_exists_finset_eq_sum {ι : Type} (s : Finset ι) (mx : m α) (q : ι → α → Prop)
+    (hdisj : ∀ x, ∀ i ∈ s, ∀ j ∈ s, q i x → q j x → i = j) :
+    Pr{let x ← mx}[∃ i ∈ s, q i x] = ∑ i ∈ s, Pr{let x ← mx}[q i x] := by
+  let : MeasurableSpace α := ⊤
+  simp only [prEvent_eq_evalDist_of_discrete]
+  rw [← measure_biUnion_finset (f := fun i ↦ {x | q i x})
+    (fun i hi j hj hij ↦ Set.disjoint_left.mpr fun x hxi hxj ↦ hij (hdisj x i hi j hj hxi hxj))
+    fun _ _ ↦ MeasurableSet.of_discrete]
+  congr 1
+  ext x
+  simp
+
 /-- Over a finite type of values, the event that an optional observation is present has the total
 probability of its individual values. -/
 theorem prEvent_isSome_eq_sum {γ : Type} [Fintype γ] (mx : m α) (f : α → Option γ) :
     Pr{let x ← mx}[(f x).isSome] = ∑ k, Pr{let x ← mx}[f x = some k] := by
-  let : MeasurableSpace α := ⊤
-  simp only [prEvent_eq_evalDist_of_discrete]
-  rw [← measure_biUnion_finset (f := fun i ↦ {x | f x = some i})
-    (fun i _ j _ hij ↦ Set.disjoint_left.mpr fun _ hi hj ↦
-      hij (Option.some.inj (hi.symm.trans hj))) fun _ _ ↦ MeasurableSet.of_discrete]
-  congr 1
-  ext x
+  rw [← prEvent_exists_finset_eq_sum Finset.univ mx (fun k x ↦ f x = some k)
+    fun _ _ _ _ _ hi hj ↦ Option.some.inj (hi.symm.trans hj)]
   simp [Option.isSome_iff_exists]
 
 /-- Disjoint selector events of one computation have total probability at most one. -/
@@ -461,6 +470,26 @@ theorem prEvent_congr_of_support (mx : m α) (p q : α → Prop)
     Pr{let a ← mx}[p a] = Pr{let a ← mx}[q a] :=
   le_antisymm (prEvent_mono_of_support mx p q fun a ha ↦ (h a ha).1)
     (prEvent_mono_of_support mx q p fun a ha ↦ (h a ha).2)
+
+/-- An event that, on the possible outputs, holds exactly when one of finitely many events does,
+of which no possible output satisfies two, has the sum of their probabilities. -/
+theorem prEvent_eq_sum_of_support {ι : Type} (s : Finset ι) (mx : m α) (p : α → Prop)
+    (q : ι → α → Prop) (hcover : ∀ a ∈ support mx, p a ↔ ∃ i ∈ s, q i a)
+    (hdisj : ∀ a ∈ support mx, ∀ i ∈ s, ∀ j ∈ s, q i a → q j a → i = j) :
+    Pr{let a ← mx}[p a] = ∑ i ∈ s, Pr{let a ← mx}[q i a] := by
+  rw [prEvent_congr_of_support mx p (fun a ↦ ∃ i ∈ s, q i a ∧ a ∈ support mx) fun a ha ↦
+      (hcover a ha).trans (exists_congr fun i ↦ and_congr_right fun _ ↦ (and_iff_left ha).symm),
+    prEvent_exists_finset_eq_sum s mx _ fun a i hi j hj hqi hqj ↦
+      hdisj a hqi.2 i hi j hj hqi.1 hqj.1]
+  exact Finset.sum_congr rfl fun i _ ↦
+    prEvent_congr_of_support mx _ _ fun a ha ↦ and_iff_left ha
+
+/-- An event that, on the possible outputs, implies one of finitely many events is at most the
+sum of their probabilities. -/
+theorem prEvent_le_sum_of_support {ι : Type} (s : Finset ι) (mx : m α) (p : α → Prop)
+    (q : ι → α → Prop) (hcover : ∀ a ∈ support mx, p a → ∃ i ∈ s, q i a) :
+    Pr{let a ← mx}[p a] ≤ ∑ i ∈ s, Pr{let a ← mx}[q i a] :=
+  (prEvent_mono_of_support mx p _ hcover).trans (prEvent_exists_finset_le s mx q)
 
 /-- An event avoiding every possible output has probability zero. -/
 theorem prEvent_eq_zero_of_forall_mem_support (mx : m α) (p : α → Prop)

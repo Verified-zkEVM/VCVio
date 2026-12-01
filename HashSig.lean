@@ -4,6 +4,8 @@ public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
 public import HashSig.GXMSS.HashInstance
 public import HashSig.GXMSS.Interval.Completeness
+public import HashSig.GXMSS.Interval.Filler.Basic
+public import HashSig.GXMSS.Interval.Filler.Sampling
 public import HashSig.GXMSS.Interval.FrontierCount
 public import HashSig.GXMSS.Interval.Merkle.Active
 public import HashSig.GXMSS.Interval.Merkle.Basic
@@ -18,6 +20,11 @@ public import HashSig.GXMSS.PRFDerived.Retry
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
 public import HashSig.GXMSS.PRFDerivedScheme
 public import HashSig.GXMSS.Scheme
+public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
+public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
+public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
+public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
+public import HashSig.GXMSS.Security.Interval.Reductions.FillerGames
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
 public import HashSig.SLHDSA.Address
 public import HashSig.SLHDSA.AddressDiscipline
@@ -284,7 +291,6 @@ public import HashSig.SLHDSA.Security.CacheReaders
 public import HashSig.SLHDSA.Security.CacheSecret
 public import HashSig.SLHDSA.Security.CanonicalGames
 public import HashSig.SLHDSA.Security.ComponentTraces
-public import HashSig.SLHDSA.Security.Composition
 public import HashSig.SLHDSA.Security.CoverageBound
 public import HashSig.SLHDSA.Security.CoverageCountCausality
 public import HashSig.SLHDSA.Security.CoverageHits
@@ -338,7 +344,7 @@ public import HashSig.SLHDSA.Security.SecretTraces
 public import HashSig.SLHDSA.Security.SeedCoupling
 public import HashSig.SLHDSA.Security.SeedCouplingBound
 public import HashSig.SLHDSA.Security.SeedCouplingQueries
-public import HashSig.SLHDSA.Security.SufBound
+public import HashSig.SLHDSA.Security.SufPartition
 public import HashSig.SLHDSA.Security.SufResidual
 public import HashSig.SLHDSA.Security.Target
 public import HashSig.SLHDSA.Security.TargetCounts

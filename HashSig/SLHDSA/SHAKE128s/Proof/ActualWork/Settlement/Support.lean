@@ -74,7 +74,7 @@ private theorem erase_full_signing_events
     (SigningView.Events.fullExperiment view main)
   change erase (simulateQ (SigningView.Events.costImpl policy)
     (SigningView.Events.fullExperiment view main)) =
-      simulateQ (fun input => erase (SigningView.Events.costImpl policy input))
+      simulateQ ⟨fun input => erase (SigningView.Events.costImpl policy input)⟩
         (SigningView.Events.fullExperiment view main) at natural
   rw [handlers, SigningView.Events.simulateQ_fullKeys] at natural
   rw [← natural]
@@ -122,7 +122,7 @@ private theorem mem_support_source_of_guard_not_aborted
       simulateQ handler program := by
     have natural := PFunctor.FreeM.liftM_natural (handler.withAddCost cost) erase program
     change erase (simulateQ (handler.withAddCost cost) program) =
-      simulateQ (fun input => erase (handler.withAddCost cost input)) program at natural
+      simulateQ ⟨fun input => erase (handler.withAddCost cost input)⟩ program at natural
     simpa only [hstep] using natural
   let event : (α × C) × Cache → Prop := fun out =>
     out.1.1 = result.1 ∧ out.2 = result.2.1

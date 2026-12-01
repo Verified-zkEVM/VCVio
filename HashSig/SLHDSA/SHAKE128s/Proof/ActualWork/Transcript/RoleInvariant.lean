@@ -99,7 +99,7 @@ private theorem linked_native_eq (s : FIPS205.core.PkSeed) :
       (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
       (Coverage.roleRunImpl FIPS205.core) =
         NativeCounts.nativeImpl FIPS205.core s (metadataCost true s) := by
-  funext input world
+  ext input world : 2
   rcases world with ⟨state, role⟩
   change ((QueryImpl.Stateful.link
     (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
@@ -440,8 +440,8 @@ private theorem signer_private_query_preserves_role
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
-  let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+  let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
   let phase := SigningView.Events.phaseImpl A Message .signer
   let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
   ∀ (input : Lab.Domain),
@@ -477,8 +477,8 @@ private theorem signer_private_run_preserves_role
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
-  let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+  let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
   let phase := SigningView.Events.phaseImpl A Message .signer
   let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
   ∀ {alpha : Type} (program : OracleComp Lab alpha),
@@ -505,8 +505,8 @@ private theorem signer_nonce_role_marginal
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
-  let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+  let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
   let phase := SigningView.Events.phaseImpl A Message .signer
   let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
   ∀ (salt : FIPS205.core.Y) (current : World),
@@ -546,8 +546,8 @@ private theorem signer_hmsg_role_marginal
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
-  let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+  let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
   let phase := SigningView.Events.phaseImpl A Message .signer
   let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
   ∀ (R : FIPS205.core.Y) (current : World),
@@ -603,8 +603,8 @@ private theorem signer_internal_role_support
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
-  let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+  let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
   let phase := SigningView.Events.phaseImpl A Message .signer
   let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
   ∀ (R : FIPS205.core.Y) (current : World)
@@ -678,8 +678,8 @@ private theorem client_signing_preserves_runInv
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
   let marked := SigningView.Events.viewWithEvents (commonView true s)
-  let service : QueryImpl Sign (StateT World ProbComp) := fun request =>
-    simulateQ outer (marked.sign key key request)
+  let service : QueryImpl Sign (StateT World ProbComp) := ⟨fun request =>
+    simulateQ outer (marked.sign key key request)⟩
   ∀ (request : Message) (entries : QueryLog Sign) (before : World),
     Coverage.RunInv FIPS205.core key (decodeLog entries) before.2.2 →
     ∀ (after : Sign.Range request × World),
@@ -717,8 +717,8 @@ private theorem client_signing_preserves_runInv
       exact Settlement.typedLog_append_rejected entries request
     simpa only [rejectedLog, entered] using hbefore
   | some message =>
-    let liftLab : QueryImpl Lab (OracleComp A) := fun input =>
-      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+    let liftLab : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
     let phase := SigningView.Events.phaseImpl A Message .signer
     let signerImpl := outer ∘ₛ (phase ∘ₛ liftLab)
     simp only [commonView_eq_rejectingEncoding, ite_true, SigningView.rejectingEncoding_sign,
@@ -802,8 +802,8 @@ private theorem native_client_preserves_runInv
   let routed := QueryImpl.Stateful.link (routeLab s) native
   let outer := routed ∘ₛ commonProjection
   let ambient := outer ∘ₛ SigningView.Events.phaseImpl A Message .adversary
-  let service : QueryImpl Sign (StateT World ProbComp) := fun request =>
-    simulateQ outer (marked.sign key key request)
+  let service : QueryImpl Sign (StateT World ProbComp) := ⟨fun request =>
+    simulateQ outer (marked.sign key key request)⟩
   let mixed : QueryImpl (A + Sign) (WriterT (QueryLog Sign) (StateT World ProbComp)) :=
     QueryImpl.add (ambient.liftTarget _) service.withLogging
   let I : QueryLog Sign → World → Prop := fun entries world =>
@@ -873,9 +873,9 @@ theorem native_nonabort_terminal_runInv
       (hafter : after ∈ support
         ((simulateQ outer (marked.verify key request wire)).run before)) :
       Coverage.RunInv FIPS205.core key log after.2.2.2 := by
-    let liftPublic : QueryImpl (publicHashSpec FIPS205.core) (OracleComp A) := fun point =>
+    let liftPublic : QueryImpl (publicHashSpec FIPS205.core) (OracleComp A) := ⟨fun point =>
       (liftM (A.query (.inl (.inl (.inl (.inr (.inl point)))))) :
-        OracleComp A ((publicHashSpec FIPS205.core).Range point))
+        OracleComp A ((publicHashSpec FIPS205.core).Range point))⟩
     let phase := SigningView.Events.phaseImpl A Message .verification
     let impl := outer ∘ₛ (phase ∘ₛ liftPublic)
     have step (point : (publicHashSpec FIPS205.core).Domain)
@@ -941,8 +941,8 @@ theorem native_nonabort_terminal_runInv
       | some signature =>
         let publicHom := HasQuery.QueryHom.ofSimulateQ
           (spec := publicHashSpec FIPS205.core) (m := OracleComp Lab)
-        let labLift : QueryImpl Lab (OracleComp A) := fun input =>
-          (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))
+        let labLift : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+          (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
         have factor (body : OracleComp (publicHashSpec FIPS205.core) Bool) :
             simulateQ labLift (publicHom.toFun Bool body) = simulateQ liftPublic body := by
           change simulateQ labLift (simulateQ (HasQuery.toQueryImpl

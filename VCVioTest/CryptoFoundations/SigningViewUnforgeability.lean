@@ -120,7 +120,7 @@ private def adversary (_ : Unit) : OracleComp (HashSpec + (Bool →ₒ Nat)) (Bo
   return (first == second, signature + 1)
 
 private def handler : QueryImpl HashSpec (StateT (List (Nat × Nat)) Id) :=
-  QueryImpl.ListCache.handler (m := Id) (fun input => pure (input + 100))
+  QueryImpl.ListCache.handler (m := Id) ⟨fun input => pure (input + 100)⟩
 
 private def runFrom (initial : List (Nat × Nat)) :
     Observation Bool Nat Nat Cost × List (Nat × Nat) :=

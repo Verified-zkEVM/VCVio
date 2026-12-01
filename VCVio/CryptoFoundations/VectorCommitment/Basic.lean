@@ -177,7 +177,7 @@ variable {X : Type uX} {Y : Type}
 answers every oracle query with the fixed function `H`. -/
 @[expose]
 def fixedOracleImpl (H : X → Y) : QueryImpl (unifSpec + (X →ₒ Y)) ProbComp :=
-  QueryImpl.id' unifSpec + fun x ↦ (pure (H x) : ProbComp Y)
+  QueryImpl.id' unifSpec + QueryImpl.mk fun (x : X) ↦ (pure (H x) : ProbComp Y)
 
 /-- Against `fixedOracleImpl H`, a coin-free computation over `X →ₒ Y` is evaluated at `H`. -/
 theorem simulateQ_fixedOracleImpl_liftComp (H : X → Y) {α : Type}
@@ -185,7 +185,7 @@ theorem simulateQ_fixedOracleImpl_liftComp (H : X → Y) {α : Type}
     simulateQ (fixedOracleImpl H) (liftComp oa (unifSpec + (X →ₒ Y))) =
       pure (evalWithAnswerFn (QueryImpl.ofFn H) oa) := by
   rw [fixedOracleImpl, QueryImpl.simulateQ_add_liftComp_right (QueryImpl.id' unifSpec)
-    (fun x ↦ (pure (H x) : ProbComp Y)) oa]
+    ⟨fun x ↦ (pure (H x) : ProbComp Y)⟩ oa]
   exact simulateQ_pure_eq_evalWithAnswerFn (QueryImpl.ofFn H) oa
 
 end FixedOracle

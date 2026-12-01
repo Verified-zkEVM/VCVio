@@ -90,7 +90,7 @@ structure AlgebraicAdversary (F Slot G₁ G₂ : Type) (dimension : ℕ) {Gₜ :
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (pk : G₂) :
     OracleComp (AGM.rawSpec F Slot G₁ dimension)
       (Explained F (Message F Slot dimension) (AGM.Group G₁ G₂)) :=
-  simulateQ (fun q => AGM.oracle q.value) (A.main (AGM.initialInput g₁ g₂ pk))
+  simulateQ (forgetExplanations AGM.oracle) (A.main (AGM.initialInput g₁ g₂ pk))
 
 /-- Forget explanations by forwarding the original requests and returning the decoded forgery. -/
 @[expose] def AlgebraicAdversary.toUnforgeableAdversary {F Slot G₁ G₂ Gₜ : Type}

@@ -35,17 +35,16 @@ abbrev Transcript (I M : Type) := List (I ⊕ M)
 
 /-- A private oracle supplies bases shared by direct hashing and weighted signing, and the
 transcript records the label of each public reply. -/
-@[expose] def oracle {F I M R G : Type} [AddMonoid R] [SMul F R]
+@[expose, simps -isSimp] def oracle {F I M R G : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (hash sign : R → G) :
     QueryImpl (interfaceSpec I M G)
-      (StateT (Transcript I M) (OracleComp (unifSpec + (I →ₒ R)))) := by
-  intro q tr
-  rcases q with ((n | i) | m)
-  · exact (fun r => (r, tr)) <$> (unifSpec + (I →ₒ R)).query (.inl n)
-  · exact (fun r => (hash r, tr ++ [.inl i])) <$>
-      (unifSpec + (I →ₒ R)).query (.inr i)
-  · exact (fun r => (sign r, tr ++ [.inr m])) <$>
-      (liftM (weightedQuery (terms m)) : OracleComp (unifSpec + (I →ₒ R)) R)
+      (StateT (Transcript I M) (OracleComp (unifSpec + (I →ₒ R)))) where
+  toFun q tr := match q with
+    | .inl (.inl n) => (fun r => (r, tr)) <$> (unifSpec + (I →ₒ R)).query (.inl n)
+    | .inl (.inr i) => (fun r => (hash r, tr ++ [.inl i])) <$>
+        (unifSpec + (I →ₒ R)).query (.inr i)
+    | .inr m => (fun r => (sign r, tr ++ [.inr m])) <$>
+        (liftM (weightedQuery (terms m)) : OracleComp (unifSpec + (I →ₒ R)) R)
 
 /-- Randomness leaves the chronological transcript unchanged. -/
 @[simp] theorem oracle_run_random {F I M R G : Type} [AddMonoid R] [SMul F R]
@@ -85,7 +84,7 @@ theorem oracle_table {F I M R G α : Type} [AddMonoid R] [SMul F R]
   apply simulateQ_StateT_compose
   intro q tr
   rcases q with ((n | i) | m) <;>
-    simp [StateT.run, oracle, weightedFixedOracle, table_random, table_lookup,
+    simp [StateT.run, oracle_apply, weightedFixedOracle_apply, table_random, table_lookup,
       simulateQ_unifFwd_weightedQuery, value]
 
 /-- Chronological execution with the final weighted verification target retained. -/

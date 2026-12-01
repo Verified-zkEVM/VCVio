@@ -26,8 +26,9 @@ open OracleSpec
 variable {ι α : Type} {spec : OracleSpec ι} {m : Type → Type} [Monad m] [LawfulMonad m]
 
 /-- Stop before an unaffordable query, keeping all earlier effects. -/
-@[expose] def guard (weight : ι → Nat) (impl : QueryImpl spec m) :
-    QueryImpl spec (OptionT (StateT Nat m)) := fun t => OptionT.mk (StateT.mk fun remaining =>
+@[expose, simps -isSimp] def guard (weight : ι → Nat) (impl : QueryImpl spec m) :
+    QueryImpl spec (OptionT (StateT Nat m)) where
+  toFun t := OptionT.mk (StateT.mk fun remaining =>
   if weight t ≤ remaining then (fun a => (some a, remaining - weight t)) <$> impl t
   else pure (none, remaining))
 

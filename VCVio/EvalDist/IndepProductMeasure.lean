@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 
+public import VCVio.EvalDist.EvalDistEq
 public import VCVio.EvalDist.Kernel
 public import ToMathlib.Control.Monad.Fold
 public import Mathlib.MeasureTheory.Constructions.Pi
@@ -18,7 +19,9 @@ public import Mathlib.Probability.UniformOn
 their results as a function. Their denotation is Mathlib's product measure `Measure.pi`.
 The finite-index proof uses the monadic product law `evalDist_pair` and Mathlib's measurable
 equivalence between a successor-indexed function and its head/tail pair. Reindexing gives the
-arbitrary finite-index form. Coordinate marginals use `Measure.pi_map_eval` and retain the
+arbitrary finite-index form, along any enumeration of the index type; in distribution, a family
+run along a list that enumerates its index type is the whole family read off along the list
+(`List.mapM_evalDistEq_map_mPi`). Coordinate marginals use `Measure.pi_map_eval` and retain the
 other factors’ success masses. Coordinate observations measure only their chosen output
 space, and measurable factor families assemble into measurable product families using
 Mathlib kernel products.
@@ -121,18 +124,23 @@ variable {α : Type} {m : Type → Type v'} [Monad m] [LawfulMonad m] {ι : Type
   [EvalDistSemantics m] [LawfulEvalDistSemantics m]
   [MeasurableSpace α]
 
-/-- The independent product of a finitely indexed family of computations denotes the product
-measure of their denotations. -/
-theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] := by
-  let e := (Fintype.equivFin ι).symm
+/-- Running a family along any enumeration `e : Fin n ≃ ι` of its index type, and reading the
+results back as a function on `ι`, denotes the product measure of the family's denotations. -/
+theorem evalDist_map_arrowCongr_mOfFn {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
+    𝒟[Equiv.arrowCongr e (Equiv.refl α) <$> Fin.mOfFn n fun k ↦ f (e k)] =
+      Measure.pi fun i ↦ 𝒟[f i] := by
   have hfun : (⇑(Equiv.arrowCongr e (Equiv.refl α))) =
       (⇑(MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e)) := by
     funext w i
     simp [Equiv.arrowCongr, MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-  rw [Fintype.mPi, hfun]
-  rw [evalDist_map _ (MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e).measurable,
+  rw [hfun, evalDist_map _ (MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e).measurable,
     evalDist_mOfFn]
   exact Measure.pi_map_piCongrLeft e (fun i ↦ 𝒟[f i])
+
+/-- The independent product of a finitely indexed family of computations denotes the product
+measure of their denotations. -/
+theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] :=
+  evalDist_map_arrowCongr_mOfFn (Fintype.equivFin ι).symm f
 
 /-- A finite family, uniform on potentially different sets, denotes the uniform measure on
 their product set. -/
@@ -192,6 +200,45 @@ theorem lintegral_evalDist_mPi_coord (f : ι → m α)
   rw [← lintegral_map hg (measurable_pi_apply i), evalDist_map_eval_mPi f hf i]
 
 end mPi
+
+section enumeration
+
+universe v'
+
+variable {α : Type} {m : Type → Type v'} [Monad m] [LawfulMonad m] {ι : Type} [Fintype ι]
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m] [Countable α]
+
+/-- Running a family along an enumeration `e : Fin n ≃ ι` of its index type has the distribution
+of running the whole family and reading its results off along `e`. -/
+theorem Fin.mOfFn_evalDistEq_map_mPi {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
+    Fin.mOfFn n (fun k ↦ f (e k)) =ᵈ (fun g k ↦ g (e k)) <$> Fintype.mPi f := by
+  let : MeasurableSpace α := ⊤
+  have h : Fin.mOfFn n (fun k ↦ f (e k)) =
+      (fun g k ↦ g (e k)) <$> (Equiv.arrowCongr e (Equiv.refl α) <$>
+        Fin.mOfFn n fun k ↦ f (e k)) := by
+    rw [Functor.map_map]
+    conv_lhs => rw [← id_map (Fin.mOfFn n fun k ↦ f (e k))]
+    congr 1
+    funext w k
+    simp [Equiv.arrowCongr]
+  rw [h]
+  refine EvalDistEq.map (EvalDistEq.of_evalDist_eq ?_) _
+  rw [evalDist_map_arrowCongr_mOfFn, evalDist_mPi]
+
+/-- Sampling along an enumeration is sampling the table. For a list `l` that contains every
+element of a finite type exactly once, running a family at the entries of `l` in order has the
+distribution of running the whole family and reading its results off along `l`. -/
+theorem List.mapM_evalDistEq_map_mPi (f : ι → m α) (l : List ι) (hnd : l.Nodup)
+    (hmem : ∀ i, i ∈ l) : l.mapM f =ᵈ (fun g : ι → α ↦ l.map g) <$> Fintype.mPi f := by
+  classical
+  let e : Fin l.length ≃ ι := hnd.getEquivOfForallMemList l hmem
+  have hmap : (fun g : ι → α ↦ l.map g) = List.ofFn ∘ fun g k ↦ g (e k) := by
+    funext g
+    apply List.ext_getElem <;> simp [e]
+  rw [List.mapM_eq_ofFn_mOfFn f l, hmap, LawfulFunctor.comp_map]
+  exact (Fin.mOfFn_evalDistEq_map_mPi e f).map _
+
+end enumeration
 
 /-- Coordinate observations of independent draws denote a product measure, with no
 measurable space required on the original payloads. -/

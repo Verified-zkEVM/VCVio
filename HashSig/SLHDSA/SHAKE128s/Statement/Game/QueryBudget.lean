@@ -79,8 +79,8 @@ theorem phase_map {Output α : Type}
       (simulateQ (SigningView.countedHandlerUsing sourcePolicy signer) body) =
         simulateQ (SigningView.countedHandlerUsing phasePolicy signer) body := by
     calc
-      _ = simulateQ (fun input => phaseMorphism
-          (SigningView.countedHandlerUsing sourcePolicy signer input)) body :=
+      _ = simulateQ ⟨fun input => phaseMorphism
+          (SigningView.countedHandlerUsing sourcePolicy signer input)⟩ body :=
         PFunctor.FreeM.liftM_natural _ (phaseMorphism (Output := Output)) body
       _ = _ := by simp only [handler_map]
   have observed := congrArg (fun program => program.run) equality

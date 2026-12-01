@@ -62,6 +62,8 @@ See the [repository ownership map](docs/design/repository-layout.md) for placeme
 build boundaries and the staged consolidation.
 
 - `VCVio/` contains the oracle-computation framework, probability semantics, program logic, and generic crypto abstractions.
+- [VCVioFrontier](VCVioFrontier/README.md) is the optional package connecting VCVio's security games
+  to probabilistic Turing machines through PolyFun's polynomial interfaces and free programs.
 - `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations;
   their independent regressions run with `lake exe algorithm_tests`.
 - `LatticeCrypto/` contains lattice algebra, hardness assumptions, ML-DSA, ML-KEM, Falcon, and their concrete implementations.
@@ -75,7 +77,8 @@ build boundaries and the staged consolidation.
   `Examples/Widgets/` the proof widgets they display.
 - `VCVio/Schemes/` owns reusable Schnorr, Pedersen, KEM–DEM and MAC-from-PRF constructions;
   `Examples/` includes small consumers of these APIs.
-- `Interop/` contains experimental bridges to Rust verification frontends such as hax and Aeneas.
+- `Interop/` contains experimental sub-projects connecting VCVio to outside tools, each its own
+  Lake package; `Interop/Aeneas` verifies Rust code extracted by hax and Aeneas.
 - `csrc/` contains C FFI bridges for the native ML-DSA, ML-KEM, and Falcon implementations used in tests.
 - `third_party/` contains the native backends as git submodules, used by the `Extern` FFI layer and differential tests.
 - `ToMathlib/` contains supporting constructions that may eventually move to a separate project.
@@ -131,7 +134,7 @@ Failure (via `Alternative`) is available through `OptionT (OracleComp spec)`, wi
 
 ## Implementing and Simulating Oracles
 
-The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m` (which is just a function `(x : spec.Domain) → m (spec.Range x)`).
+The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m`, a structure whose one field `toFun : (x : spec.Domain) → m (spec.Range x)` answers each query; a handler applies like that function.
 This can also be seen as a way of providing event handlers for queries in the computation.
 The embedding can be into any `Monad`.
 

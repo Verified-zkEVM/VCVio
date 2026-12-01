@@ -102,7 +102,7 @@ those of the handler's programs run with `ans`. -/
 theorem runLog_simulateQ {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} (ans : QueryImpl spec' Id)
     (impl : QueryImpl spec (OracleComp spec')) (oa : OracleComp spec α) :
     runLog ans (simulateQ impl oa) =
-      (runLog (fun t => evalWithAnswerFn ans (impl t)) oa).flatMap
+      (runLog ⟨fun t => evalWithAnswerFn ans (impl t)⟩ oa).flatMap
         fun e => runLog ans (impl e.1) := by
   induction oa using OracleComp.inductionOn with
   | pure a => simp
@@ -116,7 +116,7 @@ theorem mem_runLog_simulateQ {ι' : Type u} {spec' : OracleSpec.{u, u} ι'}
     (ans : QueryImpl spec' Id) (impl : QueryImpl spec (OracleComp spec'))
     (oa : OracleComp spec α) {e' : (t : spec'.Domain) × spec'.Range t} :
     e' ∈ runLog ans (simulateQ impl oa) ↔
-      ∃ e ∈ runLog (fun t => evalWithAnswerFn ans (impl t)) oa, e' ∈ runLog ans (impl e.1) := by
+      ∃ e ∈ runLog ⟨fun t => evalWithAnswerFn ans (impl t)⟩ oa, e' ∈ runLog ans (impl e.1) := by
   rw [runLog_simulateQ, List.mem_flatMap]
 
 /-! ## Agreeing answers -/
