@@ -1,0 +1,202 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+
+public import VCVio.Quantum.Oracle.DomainEmbedding
+import VCVio.Quantum.Oracle.Compressed.Basic
+
+/-!
+# One coherent query to an overlaid additive oracle
+
+On an address with a local answer, the base call translates an auxiliary response
+in uniform superposition. On a missing address it translates the live response.
+The address routing and auxiliary register are erased coherently after the call.
+-/
+
+public section
+
+open Matrix
+open scoped Kronecker ComplexOrder
+
+namespace Quantum.AdditiveOracle
+
+variable {X Z Y : Type}
+
+private def pack (address : X → Z) (over : X → Option Y) (p : (X × Y) × Y) :
+    (Z × Y) × (X × Y) :=
+  if (over p.1.1).isSome then ((address p.1.1, p.2), p.1)
+  else ((address p.1.1, p.1.2), (p.1.1, p.2))
+
+private theorem pack_injective (address : X → Z) (over : X → Option Y) :
+    Function.Injective (pack address over) := by
+  rintro ⟨⟨x, y⟩, u⟩ ⟨⟨z, w⟩, v⟩ h
+  have hx : x = z := by
+    have eq := congrArg (fun p : (Z × Y) × (X × Y) => p.2.1) h
+    simpa [pack, apply_ite] using eq
+  subst z
+  cases ho : over x <;> simpa [pack, ho, and_comm] using h
+
+variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+
+private noncomputable def appendUniform : Matrix ((X × Y) × Y) (X × Y) ℂ :=
+  of fun p a => if p.1 = a then cellAmp Y else 0
+
+private theorem appendUniform_isometry :
+    (appendUniform (X := X) (Y := Y))ᴴ * appendUniform (X := X) (Y := Y) = 1 := by
+  ext a b
+  classical
+  have hcard : (Fintype.card Y : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [Matrix.mul_apply, Fintype.sum_prod_type, Finset.sum_eq_single a]
+  · by_cases h : a = b <;> simp [appendUniform, h, Matrix.one_apply, star_cellAmp,
+      cellAmp_mul_self, hcard]
+  · intro i _ hi
+    simp [appendUniform, hi]
+  · simp
+
+variable [Fintype Z] [DecidableEq Z]
+
+private noncomputable def encoding (address : X → Z) (over : X → Option Y) :=
+  basisMatrix (pack address over) * appendUniform
+
+private theorem encoding_isometry (address : X → Z) (over : X → Option Y) :
+    (encoding address over)ᴴ * encoding address over = 1 := by
+  rw [encoding, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (basisMatrix _)ᴴ,
+    conjTranspose_basisMatrix_mul_self (pack_injective address over), Matrix.one_mul,
+    appendUniform_isometry]
+
+private def routed (address : X → Z) (over : X → Option Y) (H : Z → Y) :
+    ((X × Y) × Y) ≃ ((X × Y) × Y) where
+  toFun
+    | ((x, y), u) => if (over x).isSome then ((x, y), u + H (address x))
+        else ((x, y + H (address x)), u)
+  invFun
+    | ((x, y), u) => if (over x).isSome then ((x, y), u - H (address x))
+        else ((x, y - H (address x)), u)
+  left_inv := by rintro ⟨⟨x, y⟩, u⟩; cases h : over x <;> simp [h]
+  right_inv := by rintro ⟨⟨x, y⟩, u⟩; cases h : over x <;> simp [h]
+
+private def missing (address : X → Z) (over : X → Option Y) (H : Z → Y) (x : X) : Y :=
+  if (over x).isSome then 0 else H (address x)
+
+private theorem raw_mul_encoding (address : X → Z) (over : X → Option Y) (H : Z → Y) :
+    (oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) * encoding address over =
+      encoding address over * oracleUnitary (missing address over H) := by
+  let e := routed address over H
+  have exchange : (Prod.map (oracleEquiv H) id) ∘ (pack address over) = pack address over ∘ e := by
+    funext ⟨⟨x, y⟩, u⟩
+    cases h : over x <;> simp [pack, e, routed, h, oracleEquiv]
+  have aux :
+      basisMatrix e * appendUniform = appendUniform * oracleUnitary (missing address over H) := by
+    ext ⟨⟨x, y⟩, u⟩ ⟨z, w⟩
+    rw [basisMatrix_equiv_mul_apply, oracleUnitary, mul_basisMatrix_apply]
+    by_cases hx : x = z
+    · subst z
+      cases h : over x <;>
+        simp [e, routed, appendUniform, oracleEquiv, missing, h, sub_eq_iff_eq_add]
+    · cases h : over x <;> simp [e, routed, appendUniform, oracleEquiv, missing, h, hx]
+  rw [encoding, oracleUnitary, basisMatrix_kronecker_one, ← Matrix.mul_assoc, ← basisMatrix_comp,
+    exchange, basisMatrix_comp, Matrix.mul_assoc, aux, Matrix.mul_assoc]
+
+private def localOffset (over : X → Option Y) (x : X) := (over x).getD 0
+
+private noncomputable def prepare (address : X → Z) (over : X → Option Y) :=
+  encoding address over * oracleUnitary (localOffset over)
+
+private theorem prepare_isometry (address : X → Z) (over : X → Option Y) :
+    (prepare address over)ᴴ * prepare address over = 1 := by
+  rw [prepare, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (encoding _ _)ᴴ,
+    encoding_isometry, Matrix.one_mul, conjTranspose_oracleUnitary_mul_self]
+
+/-- Routing the base translation between preparation and decoding implements the
+overlaid additive unitary, with the full auxiliary amplitude returned to its code space. -/
+private theorem decode_raw_prepare (address : X → Z) (over : X → Option Y) (H : Z → Y) :
+    (encoding address over)ᴴ * ((oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) *
+      prepare address over) = oracleUnitary (fun x => (over x).getD (H (address x))) := by
+  have sum : missing address over H + localOffset over =
+      fun x => (over x).getD (H (address x)) := by
+    funext x
+    cases h : over x <;> simp [missing, localOffset, h]
+  rw [prepare, ← Matrix.mul_assoc (oracleUnitary H ⊗ₖ _), raw_mul_encoding, Matrix.mul_assoc,
+    ← Matrix.mul_assoc, encoding_isometry, Matrix.one_mul, ← oracleUnitary_add, sum]
+
+private noncomputable def decode (address : X → Z) (over : X → Option Y) :
+    SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit :=
+  SubInstrument.ofMap (MatrixMap.conj (encoding address over)ᴴ) (MatrixMap.isCP_conj _)
+    (MatrixMap.isTNI_conj (Matrix.posSemidef_one_sub_conjTranspose_mul_self (by
+      rw [conjTranspose_conjTranspose, encoding_isometry])))
+
+/-- Implement an arbitrary partial local overlay with exactly one syntactic base
+query. The address map may be noninjective, and the local operations depend only
+on the address map and the overlay. -/
+noncomputable def overlayCall (address : X → Z) (over : X → Option Y) :
+    QComp (qromSpec Z Y) (QReg.of (X × Y)) (QReg.of (X × Y)) Unit :=
+  (QComp.act (B := QReg.of ((Z × Y) × (X × Y)))
+    (SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over))).bind fun _ =>
+    (QuantumComp₂.query (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
+      (Equiv.refl _)).bind fun _ => QComp.act (decode address over)
+
+/-- The compiled call has exactly the fixed-table instrument of the overlaid oracle.
+Instrument equality preserves off-diagonal entries and permits arbitrary spectators. -/
+theorem run₂_overlayCall (address : X → Z) (over : X → Option Y) (H : Z → Y) :
+    (additiveOracleRuntime H).run₂ .instruments (overlayCall address over) =
+      (oracleQuery (fun x => (over x).getD (H (address x)))).frame Unit := by
+  let pre := SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over)
+  let raw := (SubInstrument.relabel (oracleEquiv H)).frame (X × Y)
+  have gate : (pre.bind fun _ => raw.bind fun _ => decode address over) =
+      oracleQuery (fun x => (over x).getD (H (address x))) := by
+    apply DSubInstrument.ext
+    funext r
+    simp only [pre, raw, SubInstrument.bind, DSubInstrument.branch_bind_unit,
+      DSubInstrument.branch_frame_apply, SubInstrument.branch_relabel,
+      SubInstrument.branch_ofIsometry_apply, decode, SubInstrument.branch_ofMap,
+      branch_oracleQuery_apply, MatrixMap.amplify_conj, ← MatrixMap.conj_mul]
+    exact congrArg MatrixMap.conj (by
+      simpa only [Matrix.mul_assoc, oracleUnitary] using decode_raw_prepare address over H)
+  have framed := congrArg (fun p : SubInstrument (X × Y) (X × Y) Unit => p.frame Unit) gate
+  simp only [SubInstrument.frame_bind] at framed
+  rw [overlayCall, QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_bind,
+    run₂_query, QuantumRuntime.run₂_act, SubInstrument.bind_pure]
+  exact framed
+
+/-- The additive oracle instrument is a relabelling of the joint basis. -/
+theorem oracleQuery_eq_relabel (h : X → Y) :
+    oracleQuery h = SubInstrument.relabel (oracleEquiv h) := by
+  apply DSubInstrument.ext
+  funext r
+  rw [branch_oracleQuery_apply, SubInstrument.branch_relabel]
+  rfl
+
+/-- Transport the overlay gate through basis changes at both ends. -/
+theorem run₂_relabel_overlayCall {A C : QReg} (address : X → Z) (over : X → Option Y)
+    (e : A ≃ X × Y) (f : X × Y ≃ C) (H : Z → Y) :
+    (additiveOracleRuntime H).run₂ .instruments
+      ((QComp.act (B := QReg.of (X × Y)) (SubInstrument.relabel e)).bind fun _ =>
+        (overlayCall address over).bind fun _ => QComp.act (B := C) (SubInstrument.relabel f)) =
+      (SubInstrument.relabel ((e.trans (oracleEquiv (fun x => (over x).getD (H (address x))))).trans
+        f)).frame Unit := by
+  rw [QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_bind, run₂_overlayCall,
+    QuantumRuntime.run₂_act, SubInstrument.bind_pure]
+  let perm := oracleEquiv (fun x => (over x).getD (H (address x)))
+  have eq : ((SubInstrument.relabel e).bind fun _ => (SubInstrument.relabel perm).bind
+      fun _ => SubInstrument.relabel f) = SubInstrument.relabel ((e.trans perm).trans f) := by
+    rw [SubInstrument.relabel_bind_relabel, SubInstrument.relabel_bind_relabel]
+    rfl
+  rw [oracleQuery_eq_relabel]
+  have framed := congrArg (fun p : SubInstrument A C Unit => p.frame Unit) eq
+  simp only [SubInstrument.frame_bind] at framed
+  exact framed
+
+/-- Each compiled direct call fits the one-query budget. -/
+theorem isQueryBound_overlayCall (address : X → Z) (over : X → Option Y) :
+    (overlayCall address over).IsQueryBound (fun _ => 1) := by
+  rw [overlayCall, QComp.isQueryBound_act_bind_iff]
+  intro _
+  refine (QuantumComp₂.isQueryBound_bind (b₁ := fun _ => 1) (b₂ := 0) ?_
+    (fun _ => QComp.isQueryBound_act _ _)).mono (add_zero _).le
+  exact (QuantumComp₂.isQueryBound_query_iff ..).mpr Nat.one_pos
+
+end Quantum.AdditiveOracle
