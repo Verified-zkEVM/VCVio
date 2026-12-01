@@ -27,7 +27,8 @@ The theorems here are about an **idealized Falcon model**, precisely:
   target up to an attempt budget and returns `default` when the budget runs out. The fuel-bounded
   signer `sign` instead draws a fresh salt for every retry. Signatures carry the full `(s₁, s₂)`
   preimage; the compressed `s₂`-only wire encoding and byte-level (de)serialization of FN-DSA are
-  not modeled.
+  not modeled. The random oracle hashes `(salt, message)` for an abstract salt type; FN-DSA also
+  hashes the public key and fixes 40-byte salts.
 - The trapdoor sampler enters only through an ideal preimage-sampleable abstraction (`idealPSF`)
   sharing the deterministic `eval`/`isShort` of `falconPSF`. The concrete-to-ideal gap is the named
   total-variation hypothesis `attemptTransport`, and floating-point `ffSampling` with its precision
@@ -77,7 +78,7 @@ Falcon's parameters:
   `hReg` and the guessing bound.
 
 `LatticeCryptoTest.Falcon.NonVacuity` instantiates the hypotheses of `euf_cma_security` at an NTRU
-key with a genuinely rejecting sampler, and those of `euf_cma_collision_security_ntruSIS` at
+key with a sampler that can reject, and those of `euf_cma_collision_security_ntruSIS` at
 `εpp = 1`.
 
 ## Relation to the literature
@@ -437,7 +438,7 @@ def idealAttemptResamples
 
 /-- **The rejection loop transports at attempt granularity.**  Falcon's retry signer is within
 `ε_step / (1 - pRej) + pRej ^ maxAttempts` of the reject-free ideal sampler: the per-attempt
-precision gap accumulated geometrically across retries
+sampler gap accumulated geometrically across retries
 (`ProbComp.measureTVDist_retryToDefault_le_div`), plus the attempt-budget exhaustion mass
 (`ProbComp.measureTVDist_retryToDefault_le_pow`), on the discrete σ-algebra of preimages.
 

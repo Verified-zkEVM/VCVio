@@ -42,7 +42,7 @@ noncomputable def a₁ : ProbComp (Option Bool) := f₁ <$> ($ᵗ Fin 4)
 noncomputable def a₂ : ProbComp (Option Bool) := f₂ <$> ($ᵗ Fin 4)
 
 /-- One step of a loop over a uniform draw from `Fin 4`, as a sum over the four cases. -/
-private lemma prEvent_firstSome_succ (f : Fin 4 → Option Bool) (n : ℕ) (e : Option Bool) :
+private lemma prEvent_run_succ (f : Fin 4 → Option Bool) (n : ℕ) (e : Option Bool) :
     Pr{let x ← FirstSuccess.run (f <$> ($ᵗ Fin 4)) (n + 1)}[x = e] =
       4⁻¹ * ∑ u : Fin 4, (f u).elim (Pr{let x ← FirstSuccess.run (f <$> ($ᵗ Fin 4)) n}[x = e])
         fun a => if some a = e then 1 else 0 := by
@@ -56,16 +56,16 @@ private lemma prEvent_firstSome_succ (f : Fin 4 → Option Bool) (n : ℕ) (e : 
   | some a => simp [eq_comm]
 
 /-- With one attempt left, the first loop returns `some false` on one of the four cases. -/
-private lemma prEvent_firstSome_a₁_one :
+private lemma prEvent_run_a₁_one :
     Pr{let x ← FirstSuccess.run a₁ 1}[x = some false] = 4⁻¹ := by
-  rw [a₁, prEvent_firstSome_succ, Fin.sum_univ_four]
+  rw [a₁, prEvent_run_succ, Fin.sum_univ_four]
   simp [f₁]
 
 /-- Over two draws, the first loop returns `some false` with probability `3/8`. -/
-theorem prEvent_firstSome_a₁ : Pr{let x ← FirstSuccess.run a₁ 2}[x = some false] = 3 / 8 := by
-  have h := prEvent_firstSome_a₁_one
+theorem prEvent_run_a₁ : Pr{let x ← FirstSuccess.run a₁ 2}[x = some false] = 3 / 8 := by
+  have h := prEvent_run_a₁_one
   rw [a₁] at h
-  rw [a₁, prEvent_firstSome_succ, Fin.sum_univ_four]
+  rw [a₁, prEvent_run_succ, Fin.sum_univ_four]
   simp only [f₁, h, Option.some.injEq, Option.elim_none, Option.elim_some, Bool.true_eq_false,
     reduceIte, add_zero]
   rw [← ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)]
@@ -73,12 +73,12 @@ theorem prEvent_firstSome_a₁ : Pr{let x ← FirstSuccess.run a₁ 2}[x = some 
   norm_num
 
 /-- The second loop never returns `some false`. -/
-theorem prEvent_firstSome_a₂ : Pr{let x ← FirstSuccess.run a₂ 2}[x = some false] = 0 := by
+theorem prEvent_run_a₂ : Pr{let x ← FirstSuccess.run a₂ 2}[x = some false] = 0 := by
   have h : Pr{let x ← FirstSuccess.run a₂ 1}[x = some false] = 0 := by
-    rw [a₂, prEvent_firstSome_succ, Fin.sum_univ_four]
+    rw [a₂, prEvent_run_succ, Fin.sum_univ_four]
     simp [f₂]
   rw [a₂] at h ⊢
-  rw [prEvent_firstSome_succ, Fin.sum_univ_four]
+  rw [prEvent_run_succ, Fin.sum_univ_four]
   simp [f₂, h]
 
 /-- The attempts are at most `1/4` apart: they differ only on the input `3`. -/
@@ -120,7 +120,7 @@ theorem three_eighths_le_measureTVDist_run :
   let : MeasurableSpace (Option Bool) := ⊤
   have h := abs_prEvent_toReal_sub_le_measureTVDist (FirstSuccess.run a₁ 2) (FirstSuccess.run a₂ 2)
     (· = some false) .of_discrete
-  rw [prEvent_firstSome_a₁, prEvent_firstSome_a₂] at h
+  rw [prEvent_run_a₁, prEvent_run_a₂] at h
   refine le_trans (le_of_eq ?_) h
   simp only [ENNReal.toReal_div, ENNReal.toReal_ofNat, ENNReal.toReal_zero, sub_zero]
   exact (abs_of_pos (by norm_num)).symm
@@ -129,5 +129,17 @@ theorem three_eighths_le_measureTVDist_run :
 `3/8`. -/
 example : (1 / 4 : ℝ) * ∑ j ∈ Finset.range 2, (1 / 2 : ℝ) ^ j = 3 / 8 := by
   norm_num [Finset.sum_range_succ]
+
+/-- `FirstSuccess.measureTVDist_run_le_geometric` at these attempts: the loops are exactly `3/8`
+apart. -/
+example :
+    letI : MeasurableSpace (Option Bool) := ⊤
+    measureTVDist (FirstSuccess.run a₁ 2) (FirstSuccess.run a₂ 2) = 3 / 8 := by
+  let : MeasurableSpace (Option Bool) := ⊤
+  refine le_antisymm ?_ three_eighths_le_measureTVDist_run
+  have h := FirstSuccess.measureTVDist_run_le_geometric a₁ a₂ measureTVDist_a₁_a₂_le
+    prEvent_a₂_none 2
+  norm_num [Finset.sum_range_succ] at h
+  linarith
 
 end RetryLoopTest

@@ -123,7 +123,7 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   headline `euf_cma_collision_security_ntruSIS`.
 - `LatticeCryptoTest/Falcon/NonVacuity.lean`: a witness that the hypotheses of `euf_cma_security`,
   and those of `euf_cma_collision_security_ntruSIS` at `εpp = 1`, are jointly satisfiable at a
-  degree-2 NTRU key with a genuinely rejecting sampler. It uses a trapdoor domain sampler and
+  degree-2 NTRU key with a sampler that can reject. It uses a trapdoor domain sampler and
   `ε_step = 0`, so it claims neither that the collision term is hard nor that any precision gap is
   small.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,

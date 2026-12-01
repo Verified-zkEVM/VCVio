@@ -107,16 +107,13 @@ theorem rootAngle_two_mul_add_one (k i : ℕ) :
 
 /-- The Falcon tree (LDL tree), a binary tree used by `ffSampling` (Algorithm 11).
 
-- At level 0 (leaves): stores the bottom `2 × 2` LDL block — two **standard deviations**
-  `σ₀, σ₁ > 0` (for the `t₀`- and `t₁`-coordinates) and the off-diagonal `L` entry
-  `l01 = (l01Re, l01Im)`. These are the *true* standard deviations `σ₀ = σ / √d00`,
-  `σ₁ = σ / √d11` (with `l01 = conj(g01 / g00)`), passed directly to `samplerZ`, which by its
-  `Primitives.Laws.samplerZ_correct` contract takes a standard deviation. **Convention note:**
-  the deepest level of the concrete sampler (`ffsampFFTDeepest` in `Extern/Falcon/FFT.lean`)
-  instead passes the *reciprocal* `√d11 · (1/σ) = 1/σ₁` to its `samplerZ`; the two agree up to
-  that inversion. A single shared `σ` with no `l01` would be unfaithful: a
-  depth-`(logn − 1)` tree has `2^(logn − 1)` leaves, exactly one per bottom `2 × 2` block,
-  each with its own `l01` — there are only `2^(logn − 2)` level-`1` nodes, too few to carry them.
+- At level 0 (leaves): stores the bottom `2 × 2` LDL block: the standard deviations `σ₀` and
+  `σ₁` for the `t₀`- and `t₁`-coordinates, and the off-diagonal entry `l01 = (l01Re, l01Im)`,
+  which is `l₁₀` in the specification. For the Gram matrix `G` with LDL diagonal `(d00, d11)`,
+  `σ₀ = σ / √d00`, `σ₁ = σ / √d11` and `l01 = conj (g01 / g00)`. `samplerZ` takes these as
+  standard deviations. The deepest level of the concrete sampler (`ffsampFFTDeepest` in
+  `Extern/Falcon/FFT.lean`) passes the reciprocals `√d00 / σ` and `√d11 / σ` to its sampler.
+  A tree of depth `logn − 1` has `2 ^ (logn − 1)` leaves, one per bottom block.
 - At level `k + 1` (internal nodes): stores a polynomial `ℓ` in FFT representation
   (from the LDL decomposition of the Gram matrix) and two subtrees.
 

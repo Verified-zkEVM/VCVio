@@ -385,9 +385,10 @@ integrating: the pool's value type needs no measurable space. The stopping and e
 use the same negative-hypergeometric recursion.
 
 First-success rejection loops live in `VCVio.OracleComp.Constructions.RetryLoop`:
-`ProbComp.firstSome attempt n` runs an `Option`-valued attempt up to `n` times and
-`ProbComp.retryToDefault` totalizes it. `ProbComp.measureTVDist_firstSome_le_geometric`
-accumulates a per-attempt total-variation gap over the expected retry count, and
+`ProbComp.retryToDefault` reads the bounded first-success search
+`VCVio.Algorithms.FirstSuccess.run` as a total program.
+`VCVio.Algorithms.FirstSuccess.measureTVDist_run_le_geometric` accumulates a per-attempt
+total-variation gap over the expected retry count, and
 `ProbComp.measureTVDist_retryToDefault_le_pow` bounds a loop whose attempt resamples its
 accept-conditional (`ProbComp.ResamplesTo`) by the exhaustion mass `q ^ n`. Distances are real
 total variation `measureTVDist` under a discrete measurable structure on the outputs.

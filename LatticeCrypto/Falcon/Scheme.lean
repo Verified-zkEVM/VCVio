@@ -293,9 +293,9 @@ check and no retry. The message type is `List Byte` and the random oracle maps
 `(salt, message)` to elements of `R_q`; the hash is not bound to the public key.
 
 The generic GPV EUF-CMA endpoints need trapdoor-sampler correctness `CorrectAt`, which the
-non-rejecting `falconPSF` does not meet, so the EUF-CMA theorems of
-`LatticeCrypto.Falcon.Security` apply to this scheme through an ideal PSF and a
-sampler-transport hypothesis.
+non-rejecting `falconPSF` does not meet. The EUF-CMA theorems of
+`LatticeCrypto.Falcon.Security` are about the rejection-loop scheme
+`falconRetrySignatureAlg`, not this one.
 
 The Falcon specification uses `Salt = Bytes 40` (40 random bytes = 320 bits),
 chosen as `λ + log₂(Q_s)` for `λ = 256` and `Q_s = 2^64` (Section 2.2.2). -/

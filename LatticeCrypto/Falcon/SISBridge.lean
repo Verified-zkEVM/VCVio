@@ -224,7 +224,7 @@ for Falcon's floating-point sampler. `LatticeCryptoTest.Falcon.NonVacuity` disch
 hypothesis jointly at a toy key, at `εpp = 1`.
 
 For an adversary against the rejection-loop signer obeying the query bound `(qSign, qHash)`, under
-the per-attempt precision budget `ε_step` (`Falcon.attemptTransport`), the idealized
+the per-attempt sampler gap `ε_step` (`Falcon.attemptTransport`), the idealized
 per-attempt rejection probability `pRej` (`Falcon.attemptRejectBound`), the attempt budget
 `maxAttempts`, and the ideal-sampler guessing bound `εpp` (`Falcon.idealSamplerGuessBound`),
 

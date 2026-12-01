@@ -37,7 +37,7 @@ rejection loop, and pins the numbers the attempt-level frontier produces there.
   algorithm exactly. `SamplerZ(μ, σ)` is randomized rounding: `round μ + δ` with `δ` uniform on
   `{−1, 0, 1}`. The signing attempt is therefore the Babai round-off of the target perturbed
   by a uniform point of the box `{−1, 0, 1}⁴` in basis coordinates, followed by Falcon's norm
-  check — a genuine rejection sampler, rejecting whenever the perturbation leaves the ball.
+  check, which rejects whenever the perturbation leaves the ball.
 
 * **The idealized attempt is the attempt itself** (`ε_step = 0`, `toy_attemptTransport`),
   and the ideal PSF is its accept-conditional: uniform over the accepting perturbations. The
@@ -113,11 +113,6 @@ theorem toRq_polyOfPair (a b : ℤ) :
   fin_cases i <;> simp [IntPoly.toRq, integralLift, vectorIntegralLift, polyOfPair,
     PolyBackend.mapCoeffs, vectorBackend]
 
-/-- The coefficients of the reduction of a degree-2 integer polynomial. -/
-theorem toRq_get (a : IntPoly 2) (i : Fin 2) :
-    (IntPoly.toRq a : Rq 2).get i = ((a.get i : ℤ) : ZMod modulus) := by
-  simp [IntPoly.toRq, integralLift, vectorIntegralLift, PolyBackend.mapCoeffs, vectorBackend]
-
 /-- **The NTRU equation** `fG − gF = q`, evaluated through the integer multiplier at
 degree `2`. -/
 theorem toy_ntruEquation_deg2 :
@@ -168,7 +163,7 @@ theorem toy_keyRelation : negacyclicMul (IntPoly.toRq keyF) keyH = IntPoly.toRq 
   rw [keyF, keyG, toRq_polyOfPair, toRq_polyOfPair]
   apply Poly.ext_get_eq
   intro i
-  fin_cases i <;> simp (config := { decide := true })
+  fin_cases i <;> simp +decide
 
 /-- `F · h = G` in `R_q`, the second column relation of the basis. -/
 theorem toy_capRelation :
@@ -176,7 +171,7 @@ theorem toy_capRelation :
   rw [keyCapF, keyCapG, toRq_polyOfPair, toRq_polyOfPair]
   apply Poly.ext_get_eq
   intro i
-  fin_cases i <;> simp (config := { decide := true })
+  fin_cases i <;> simp +decide
 
 /-- The public key. -/
 @[expose] noncomputable def toyPk : PublicKey toyP := { h := keyH }
@@ -191,7 +186,9 @@ theorem toyPk_h_ne_zero : toyPk.h ≠ 0 := by
     LatticeCrypto.NegacyclicRing.coeff_zero (coeffRing 2) ⟨0, by decide⟩] at this
   exact absurd this (by decide)
 
-/-- The Falcon tree at depth `0`. -/
+/-- The Falcon tree at depth `0`. Its off-diagonal entry is `0`, which is the true value at this
+key: the basis rows are orthogonal (`g·G* + f·F* = 0`). The deviations are not read by
+`toySamplerZ`. -/
 @[expose] noncomputable def toyTree : FalconTree toyP.fftDepth := FalconTree.leaf 0 0 0 0
 
 /-- The secret key: the NTRU basis `(f, g, F, G)`. -/
@@ -292,7 +289,8 @@ theorem toyPrims_samplerZ : toyPrims.samplerZ = toySamplerZ := rfl
 /-! ## The signing attempt as a box sampler
 
 `Primitives.ffSampling` at depth `0` makes four `samplerZ` calls, one per real coordinate of the
-target pair `(t₀, t₁)`; with `toySamplerZ` each returns the rounded coordinate plus an offset in
+target pair `(t₀, t₁)`, since the leaf's correction term is zero here; with `toySamplerZ` each
+returns the rounded coordinate plus an offset in
 `{−1, 0, 1}`. The attempt is therefore a uniform draw from the box `(Fin 3)⁴`, mapped through the
 lattice basis and Falcon's norm check. -/
 
