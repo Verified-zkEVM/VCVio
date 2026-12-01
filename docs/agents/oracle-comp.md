@@ -265,8 +265,6 @@ def simulateQ [Monad r] (impl : QueryImpl spec r) (mx : OracleComp spec α) : r 
 
 So "operational vs denotational" is not a primitive split for monad-valued interpretations: both are `simulateQ` parameterized by the target monad. The measure semantics is the one exception, because `Measure α` needs a `MeasurableSpace α` and is not a Lean monad (see [Output measures and support](#output-measures-and-support) below).
 
-A handler `impl` into `ExceptT ε m` can fail at a query. [`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean) reads such a handler as a handler into `m` for `spec.withExcept ε`, whose answers carry the error (`QueryImpl.exceptAnswers impl`). `OracleComp.withExcept` stops a program at the first error answer. `OracleComp.simulateQ_withExcept` says that interpreting the stopped program with `QueryImpl.exceptAnswers impl` is the `ExceptT` run of the original program. The effects in `m` up to and including the failing query, such as charged cost or changed state, are therefore those of that run.
-
 ### Key lemmas (all `@[simp, grind =]`)
 
 | Lemma | Statement |
@@ -280,6 +278,11 @@ A handler `impl` into `ExceptT ε m` can fail at a query. [`ExceptT/Answer.lean`
 `simulateQ_seq`, `simulateQ_seqLeft` and `simulateQ_seqRight` are `@[simp]` as well. For an
 explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.query t)) = impl t`
 (`@[grind =]`, not `@[simp]`) avoids the `id <$>` that `simulateQ_query` leaves.
+
+For a handler into `ExceptT ε m`, which can fail at a query, see
+[`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean). Its
+`OracleComp.simulateQ_withExcept` equates a program's `ExceptT` run with the run in `m` of the
+program over `spec.withExcept ε` that stops at the first error answer.
 
 ### Results in large universes: `subst`
 
