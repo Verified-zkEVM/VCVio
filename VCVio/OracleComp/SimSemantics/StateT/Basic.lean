@@ -341,6 +341,16 @@ theorem support_simulateQ_subset
     obtain ⟨u, -, hx⟩ := hx
     exact (mem_support_bind_iff _ _ _).2 ⟨u, mem_support_query t u, ih u hx⟩
 
+/-- Simulating an `OracleComp` through an implementation that can give every answer to every
+query keeps the support. `uniformSampleImpl.support_simulateQ` is the case of uniform sampling. -/
+theorem support_simulateQ_of_support_eq_univ
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    (impl : QueryImpl spec n) (himpl : ∀ t, support (impl t) = Set.univ) (oa : OracleComp spec α) :
+    support (simulateQ impl oa) = support oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih => simp [himpl, ih]
+
 /-- Simulating an `OracleComp` through a stateful implementation in monad `m` can only shrink the
 support: any output reachable after simulation was already reachable in the original computation
 (where oracle queries may return any value). The statement needs no probability interpretation. -/
