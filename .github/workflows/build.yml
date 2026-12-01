@@ -95,6 +95,12 @@ jobs:
           bash scripts/test-comment-fences.sh
           uv run --no-project --python 3.12 python scripts/check-comment-fences.py
 
+      # A declaration added with `debug.skipKernelTC` set, or through the kernel's unchecked
+      # entry points, depends on no axiom, so the axiom sweep reports it as clean even when it
+      # proves `False`. PolyFun's checker rejects those routes in every tracked Lean file.
+      - name: Reject kernel-check bypasses
+        run: uv run --no-project --python 3.12 python scripts/check-kernel-bypass.py
+
       # Regenerates every umbrella with scripts/update-lib.sh and fails if any of them changes.
       - name: Check generated umbrella modules
         run: |

@@ -20,6 +20,7 @@ results as a function.
 `Fintype.mPi` transports this construction to any finite index type; over an index type with one
 element it is the computation at that element (`Fintype.mPi_unique`), and over an empty one it
 returns the empty function (`Fintype.mPi_of_isEmpty`).
+`List.mapM_eq_ofFn_mOfFn` writes `List.mapM` as the list of results of a `Fin.mOfFn`.
 -/
 
 public section
@@ -107,3 +108,14 @@ theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawf
   congr 1
   funext w i
   simp [Function.comp_def, Equiv.arrowCongr]
+
+/-- Mapping a monadic function over a list is running it at the entries of the list, as a family
+indexed by positions, and listing the results. -/
+theorem List.mapM_eq_ofFn_mOfFn {α : Type w} {β : Type u} {m : Type u → Type v} [Monad m]
+    [LawfulMonad m] (f : α → m β) (l : List α) :
+    l.mapM f = List.ofFn <$> Fin.mOfFn l.length fun i ↦ f l[i] := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.mapM_cons, ih, Fin.mOfFn, List.length_cons, map_bind, map_pure, bind_map_left]
+    simp [List.ofFn_succ]

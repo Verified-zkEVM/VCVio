@@ -106,6 +106,7 @@ uv run --no-project --python 3.12 python VCVioFrontier/scripts/test-pins.py
 uv run --no-project --python 3.12 python scripts/test-interop-subprojects.py
 bash scripts/test-comment-fences.sh
 uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py
+uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.py
 
 echo ""
 echo "# Checking eagerly-initialised constants"
