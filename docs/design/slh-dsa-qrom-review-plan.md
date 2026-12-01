@@ -8,27 +8,44 @@ concrete strong-unforgeability theorem from the production HashSig library.
 
 ## Integration base
 
-The audited proof is at `67b431a96` on
-`prototype/slhdsa-qrom-fresh-signing`. Its history contains the earlier
-proof prototypes and uses the parallel-QROM search head `fd1804d6a`
-(#1190, based on #1188). The diff from that search head to the audited
-proof contains 42 commits and changes 129 paths. Both heads share
-merge base `f1e63c780` with the local `origin/main` snapshot `84928e95c`.
-The game-only candidate `2e0043dc0` is already based on `84928e95c`.
+The proved snapshot is `d378ad741`. It uses parallel-QROM search
+head `fd1804d6a` from #1190. The port starts at `0783ab7b8`, which
+merges the updated #1190 head `f209eed5d` with the game PR #1282 at
+`51a8ed8fe`. Both include main at `d4558d430`.
+[Proved snapshot](https://github.com/Verified-zkEVM/VCVio/tree/d378ad741d09d64aadc5abd92a73cf0bc6604b92)
 
-Port the complete proof once to the intended landing base with the
-parallel-QROM prerequisites available. The local main snapshot uses
-Lean and Mathlib 4.36 and advances the PolyFun pin from `528b3b1f`
-to `713d8857`. Check the support lemmas and preserve both sides of
-the `LoggingOracle/Core.lean` changes. Regenerate the umbrella imports
-from the combined files. The source allocations below follow the
-audited import graph. Each cut still needs a build on its landing base.
+Open a separate follow-up to #1190 for the predicate-based table
+coupling in `UniformTable/Target.lean` and the supported trace
+comparison in `Foundations/Hybrid.lean`. Include the corresponding
+reuse in `Oracle/ParallelReprogramming.lean`. The existing #1190
+statements remain the contract for this follow-up. Slice A uses the
+trace comparison, and the structural search uses the table coupling.
+
+For the other shared uniform-table files, prefer landing #1194 and
+then #1195 before slice B. They supply identical copies of
+`UniformTable/Encoding.lean` and `UniformTable/Adaptive.lean`,
+respectively. If slice B lands first, agree which PR supplies the
+files, or land them in a common ToMathlib PR. The canonical game is
+their first consumer in this series.
+
+Validate the complete proof on the combined tree before cutting the
+remaining slices. The main snapshot
+uses Lean and Mathlib 4.36 and pins the PolyFun fork at `915e4848`.
+Review the handler definitions and application proofs against the
+`QueryImpl` structure and application equations from #1241. Check the
+support lemmas and preserve both sides of the
+`LoggingOracle/Core.lean` changes. Audit the quantum
+modules' classical proof imports against the shared SLH-DSA refactor
+in #1009. Port the dependencies of `CanonicalOverlay` and the
+acceptance split and canonical signature facts used by
+`CanonicalVerifierClassification` and `SameRandomizer` to the shared
+proof interfaces. Regenerate the umbrella imports from the combined
+files. The source allocations below follow the audited import graph.
 
 ```sh
-git merge-base 84928e95c 67b431a96
-git rev-list --count fd1804d6a..67b431a96
-git diff --name-status fd1804d6a 67b431a96
-git diff --stat 84928e95c 2e0043dc0
+git show --no-patch --format='%h %p' 0783ab7b8
+git diff --stat 0783ab7b8..draft/slhdsa-qrom-proof-port
+git diff --stat d4558d430..51a8ed8fe
 ```
 
 ## Review order
@@ -36,11 +53,11 @@ git diff --stat 84928e95c 2e0043dc0
 | Slice | Contents | Depends on |
 |---|---|---|
 | Game | Stock QROM game, classical embedding, finite raw domain, weighted observer, and XOR equivalence. Start from the game-only candidate with its own regressions. | Landing base |
-| A | Generic finite-domain and raw-call transport, overlay, compressed basis reads, recorded answers, total-table support, and the mixed-state trace comparison. | Parallel-QROM model |
+| A | Generic finite-domain and raw-call transport, overlay, compressed basis reads, recorded answers, total-table support, and the mixed-state trace comparison. | Parallel-QROM model, #1190 follow-up |
 | B | Generic history, support, stopping, hybrid and continuation lemmas, plus uniform-table and logged-run facts. Include the continuation, rank-prefix and stop-before-query regressions. | Parallel-QROM search |
 | Wire runtime | Compile the stock game to `QuantumComp`, preserve the joint outcome law, and transport source budgets. Use `RuntimeObserver`, `RuntimeBudget`, `CallerPhase` and the [finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean) to check the cut. | Game, A |
 | Canonical game | Exact canonical table sampling, hidden-value comparison and verifier classification. Use `CanonicalGameLaw`, `CanonicalVerifierClassification`, `CanonicalSigningLog`, `CanonicalArrivalBudget` and the [hidden-release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean). | Wire runtime, B, parallel-QROM search |
-| Memo and structural search | Independent memo, joint comparison, addressed structural search and the finite forgery domain. Use `CanonicalJointAdvantage`, `CanonicalTargetSearch` and `ForgeryFrameDomain`. | Canonical game, parallel-QROM search |
+| Memo and structural search | Independent memo, joint comparison, addressed structural search and the finite forgery domain. Use `CanonicalJointAdvantage`, `CanonicalTargetSearch` and `ForgeryFrameDomain`. | Canonical game, #1190 follow-up |
 | FORS local estimates | Coverage scores, signing and direct-query estimates. Use `ForsProfileExample`, `ForsMeanOccupancy` and `ForsUnionRead`. | Canonical game |
 | Deferred transport | Exact compressed and deferred execution. Use `DeferredWire`, `CoverageValidity`, `CoverageHistory` and `CoverageBudget`. | Memo and structural search, A |
 | Whole-run FORS and security | The actual stopping, occupancy, signing, and terminal composition in `ForsSecurity`, the production theorem, and the final benchmark and signing regressions. | FORS local estimates, deferred transport |
@@ -52,31 +69,35 @@ query compiler rewrites by it.
 [XOR bridge](../../HashSig/SLHDSA/SHAKE128s/Quantum/XorGate.lean) ·
 [Runtime use](../../HashSig/SLHDSA/SHAKE128s/Quantum/Runtime.lean)
 
-A and B can be reviewed independently. The game-only regression is
-sufficient for reviewing the model. Bring in the final mixed-input
-basis-read cases when their signing-state lemmas are available.
-[Basis-read regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean)
+A and B can be reviewed independently. Carry the budget and observation
+examples in `QuantumFiniteDomain.lean` with the wire runtime. Carry
+`repeatSigningAfterProgram` with deferred transport, and
+`freshSigning_halfTrace` with `ForsSigningState`. These examples
+extend the regressions already in the game PR.
+[Game-only PR #1282](https://github.com/Verified-zkEVM/VCVio/pull/1282) ·
+[Basis-read regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean) ·
+[Finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean)
 After the canonical game, local FORS estimates can be reviewed in parallel
 with the memo and structural search. The whole-run slice brings the two
 lines together.
 
 ## Landing checks
 
-Ask a human QROM reviewer to check `QuantumGame.advantage` against
-`Game.Wins`, the signing interface, shared 30-byte oracle, initial-state
-independence and `Program.Within`. The FIPS 205 request carries a context
-per call. The review should account for malformed requests, trace loss,
-and exact-byte strong freshness.
+Use the game cut's checklist for the human review of
+`QuantumGame.advantage`. Carry that design note with the game slice.
+[Model review checklist](slh-dsa-qrom-suf-cma.md#qrom-review-checklist)
 
 Cut the slices from the validated integration tree and regenerate
 `HashSig.lean`, `ToMathlib.lean`, `VCVio.lean`, and `VCVioTest.lean`
 as applicable. Each cut should contain its own regressions and docs.
-Check exact public theorem types, build each cut, run lint and the import
-and exposure checks, and run the production axiom sweep after the full
-build. On the final landing tree, compile a downstream invocation using
-only the HashSig umbrella and compare the kernel axiom set of both the
-parameterized and concrete bounds. The module API regression pins both
-types. `lake test` builds it with `HashSigTest`, and the external consumer
-job builds it as a downstream module.
+Build the combined tree and run `lake lint`, the import and exposure
+checks, the production axiom sweep, and the downstream consumer build.
+Build and check each review cut on its own base. On the final landing
+tree, check all three exports in
+`SLHDSA.SHAKE128s`: `slhDsa_qrom_sufCma_27`, `slhDsa_qrom_sufCma_le`,
+and `slhDsa_qrom_sufCma_le_closed`. Compare their kernel axiom sets
+and compile the exact-type regression with only the HashSig umbrella.
+`lake test` builds it with `HashSigTest`, and the external consumer job
+builds it as a downstream module.
 [Public type regression](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean)
 [Contribution guide](../../CONTRIBUTING.md)
