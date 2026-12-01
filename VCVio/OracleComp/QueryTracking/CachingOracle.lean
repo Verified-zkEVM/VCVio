@@ -328,6 +328,23 @@ lemma PreservesInv.withCaching_le {ι₀ : Type} {spec₀ : OracleSpec.{0, 0} ι
     QueryImpl.PreservesInv (so.withCaching) (cache₀ ≤ ·) :=
   fun t cache hle z hz => hle.trans (withCaching_cache_le so t cache z hz)
 
+/-- `so.withCaching` keeps the cache in agreement with `f` when every answer of `so` is the answer
+of `f`. -/
+lemma PreservesInv.withCaching_agreesWithFn {ι₀ : Type} [DecidableEq ι₀]
+    {spec₀ : OracleSpec.{0, 0} ι₀} {n : Type → Type v} [Monad n] [LawfulMonad n] [MonadAttach n]
+    [ExactMonadAttach n] (so : QueryImpl spec₀ n) (f : QueryImpl spec₀ Id)
+    (hso : ∀ t, ∀ u ∈ support (so t), u = f t) :
+    QueryImpl.PreservesInv so.withCaching (·.AgreesWithFn f) := by
+  intro t cache hagree z hz
+  cases hc : cache t with
+  | none =>
+    rw [withCaching_run_none so hc, support_map] at hz
+    obtain ⟨u, hu, rfl⟩ := hz
+    exact (QueryCache.agreesWithFn_cacheQuery_iff _ _ _ _ hc).mpr ⟨hagree, (hso t u hu).symm⟩
+  | some u =>
+    rw [withCaching_run_some so hc, support_pure, Set.mem_singleton_iff] at hz
+    exact hz ▸ hagree
+
 end CacheMonotonicity
 
 /-! ## Forward query bounds for `withCaching`

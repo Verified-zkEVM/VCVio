@@ -313,3 +313,57 @@ theorem domain_bound_cacheQuery [DecidableEq ι] (cache : (ι →ₒ Y).QueryCac
   · rw [cacheQuery_of_ne cache value hi] at hinput
     exact Finset.mem_insert_of_mem (hmem input hinput)
 end OracleSpec.QueryCache
+
+/-! ### Records of a logged run -/
+
+namespace OracleComp
+
+variable {m : Type u → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+  {σ α : Type u}
+
+/-- **Every logged query is recorded in the final state.** Suppose each step of `impl` from a
+state satisfying `Inv` ends in a state that satisfies `Inv`, records the step's query and answer
+(`Rec`), and keeps every record of the start state. Then a logged run from a state satisfying
+`Inv` ends in a state that satisfies `Inv`, keeps every record of the start state and records
+every entry of the log. -/
+theorem forall_mem_log_of_mem_support_run_simulateQ_withQueryLog
+    (impl : QueryImpl spec (StateT σ m)) (Inv : σ → Prop)
+    (Rec : ((t : spec.Domain) × spec.Range t) → σ → Prop)
+    (hstep : ∀ t s, Inv s → ∀ z ∈ support ((impl t).run s),
+      Inv z.2 ∧ Rec ⟨t, z.1⟩ z.2 ∧ ∀ e, Rec e s → Rec e z.2)
+    (program : OracleComp spec α) {s : σ} (hs : Inv s) {z : (α × QueryLog spec) × σ}
+    (hz : z ∈ support ((simulateQ impl program.withQueryLog).run s)) :
+    Inv z.2 ∧ (∀ e, Rec e s → Rec e z.2) ∧ ∀ e ∈ z.1.2, Rec e z.2 := by
+  induction program using OracleComp.inductionOn generalizing s z with
+  | pure x =>
+    rw [withQueryLog_pure, simulateQ_pure, StateT.run_pure, support_pure,
+      Set.mem_singleton_iff] at hz
+    subst hz
+    exact ⟨hs, fun _ h => h, by simp⟩
+  | query_bind t next ih =>
+    rw [withQueryLog_bind, withQueryLog_query, bind_assoc] at hz
+    simp only [pure_bind, simulateQ_bind, simulateQ_map, simulateQ_spec_query, StateT.run_bind,
+      StateT.run_map, mem_support_bind_iff, support_map, Set.mem_image] at hz
+    obtain ⟨step, hstep', tail, htail, rfl⟩ := hz
+    obtain ⟨hinv, hrec, hkeep⟩ := hstep t s hs step hstep'
+    obtain ⟨hinv', hkeep', hrec'⟩ := ih step.1 hinv htail
+    refine ⟨hinv', fun e he => hkeep' e (hkeep e he), fun e he => ?_⟩
+    rcases List.mem_append.mp he with he | he
+    · rw [List.mem_singleton.mp he]
+      exact hkeep' _ hrec
+    · exact hrec' e he
+
+/-- A cached run with a query log keeps every entry of the initial cache, and the final cache
+holds every logged answer. -/
+theorem le_and_cache_eq_some_of_mem_support_run_simulateQ_withCaching_withQueryLog
+    [DecidableEq ι] (so : QueryImpl spec m) (program : OracleComp spec α) (cache : spec.QueryCache)
+    {z : (α × QueryLog spec) × spec.QueryCache}
+    (hz : z ∈ support ((simulateQ so.withCaching program.withQueryLog).run cache)) :
+    cache ≤ z.2 ∧ ∀ e ∈ z.1.2, z.2 e.1 = some e.2 := by
+  obtain ⟨-, hkeep, hlog⟩ := forall_mem_log_of_mem_support_run_simulateQ_withQueryLog
+    so.withCaching (fun _ => True) (fun e c => c e.1 = some e.2)
+    (fun t c _ y hy => ⟨trivial, QueryImpl.withCaching_run_caches so t c y hy,
+      fun _ he => QueryImpl.withCaching_cache_le so t c y hy he⟩) program trivial hz
+  exact ⟨fun _ _ he => hkeep ⟨_, _⟩ he, hlog⟩
+
+end OracleComp
