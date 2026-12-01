@@ -8,6 +8,8 @@ module
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Relabel
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
+public import VCVio.OracleComp.StatefulOracle.FreshKeys
+public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
 
 /-!
 # Nonzero-Universe Consumer Canaries
@@ -162,5 +164,66 @@ example {PP M E : Type uι₁} {R : Type uQuery} {n radix : ℕ}
         | none => enc.retry sample pp msg ep k
         | some word => pure (some (word, r)) :=
   enc.retry_succ sample pp msg ep k
+
+/-! ## Stateful handlers, regrouping and fresh keys -/
+
+-- a computation over the imports runs unchanged beside a handler of the right summand
+example (impl : QueryImpl spec₂ (OracleComp spec₁)) (oa : OracleComp spec₁ α) :
+    simulateQ (spec₁.passthrough + impl) (oa.liftLeft spec₂) = liftM oa :=
+  QueryImpl.simulateQ_passthrough_add_liftLeft impl oa
+
+-- regrouping three slots commutes with the sum handlers
+example (h₁ : QueryImpl spec₁ target) (h₂ : QueryImpl spec₂ target)
+    (h₃ : QueryImpl spec₃ target) (p : OracleComp (spec₁ + (spec₂ + spec₃)) α) :
+    simulateQ ((h₁ + h₂) + h₃) p.reassocLeft = simulateQ (h₁ + (h₂ + h₃)) p :=
+  OracleComp.simulateQ_reassocLeft h₁ h₂ h₃ p
+
+example (h₁ : QueryImpl spec₁ target) (h₂ : QueryImpl spec₂ target)
+    (h₃ : QueryImpl spec₃ target) (p : OracleComp ((spec₁ + spec₂) + spec₃) α) :
+    simulateQ (h₁ + (h₂ + h₃)) p.reassocRight = simulateQ ((h₁ + h₂) + h₃) p :=
+  OracleComp.simulateQ_reassocRight h₁ h₂ h₃ p
+
+-- a stateless right handler runs beside a stateful left handler
+example {σ₁ σ₂ : Type uQuery} (impl₁ : QueryImpl spec₁ (StateT σ₁ target))
+    (impl₂ : QueryImpl spec₂ target) (oa : OracleComp (spec₁ + spec₂) α) (s₁ : σ₁) (s₂ : σ₂) :
+    (simulateQ (impl₁.parallelStateT (impl₂.liftTarget (StateT σ₂ target))) oa).run (s₁, s₂) =
+      (fun z => (z.1, z.2, s₂)) <$>
+        (simulateQ (impl₁.addLift impl₂ : QueryImpl _ (StateT σ₁ target)) oa).run s₁ :=
+  QueryImpl.run_simulateQ_parallelStateT_liftTarget impl₁ impl₂ oa s₁ s₂
+
+-- the experiment of a bundled oracle forgets the final state of its run
+example (oracle : StatefulOracle spec₁ spec₂) (program : OracleComp (spec₁ + spec₂) α) :
+    oracle.experiment program = Prod.fst <$> oracle.experimentWithState program :=
+  StatefulOracle.experiment_eq_map_experimentWithState oracle program
+
+-- caching is invisible on distinct keys
+example {τ κ : Type uQuery} {other : OracleSpec.{uQuery, uQuery} τ}
+    {keyed : OracleSpec.{uQuery, uQuery} κ} [DecidableEq κ] {σ : Type uQuery}
+    (side : QueryImpl other (StateT σ target)) (so : QueryImpl keyed target)
+    (program : OracleComp (other + keyed) α) {available : Set κ}
+    (h : OracleComp.FreshKeyQueries (Sum.elim (fun _ => none) some) available program)
+    (state : σ) (cache : keyed.QueryCache) (hc : ∀ c ∈ available, cache c = none) :
+    (simulateQ (side.parallelStateT so.withCaching) program).run' (state, cache) =
+      (simulateQ (side.addLift so : QueryImpl _ (StateT σ target)) program).run' state :=
+  OracleComp.run'_simulateQ_parallelStateT_withCaching_eq side so program h state cache hc
+
+-- every logged answer of a cached run is in the final cache
+example {κ : Type uQuery} {keyed : OracleSpec.{uQuery, uQuery} κ} [DecidableEq κ]
+    [MonadAttach target] [ExactMonadAttach target] (so : QueryImpl keyed target)
+    (program : OracleComp keyed α) (cache : keyed.QueryCache)
+    {z : (α × OracleSpec.QueryLog keyed) × keyed.QueryCache}
+    (hz : z ∈ support ((simulateQ so.withCaching program.withQueryLog).run cache)) :
+    cache ≤ z.2 ∧ ∀ e ∈ z.1.2, z.2 e.1 = some e.2 :=
+  OracleComp.le_and_cache_eq_some_of_mem_support_run_simulateQ_withCaching_withQueryLog
+    so program cache hz
+
+-- a weighted bound transfers through a stateful handler
+example {σ : Type uQuery} {ω : Type uTarget} [AddCommMonoid ω] [Preorder ω]
+    [IsOrderedAddMonoid ω] {program : OracleComp spec₁ α} {c₁ : CostModel spec₁ ω}
+    {c₂ : CostModel spec₂ ω} {B : ω} (h : WorstCaseCostBound program c₁ B)
+    (impl : QueryImpl spec₁ (StateT σ (OracleComp spec₂)))
+    (hstep : ∀ q s, WorstCaseCostBound ((impl q).run s) c₂ (c₁.queryCost q)) (s : σ) :
+    WorstCaseCostBound ((simulateQ impl program).run s) c₂ B :=
+  h.simulateQ_run impl hstep s
 
 end VCVioTest.UniversePolymorphism
