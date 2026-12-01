@@ -195,6 +195,36 @@ lemma allPathsSatisfy_bind_iff
   | pure x => simp [pure_bind]
   | query_bind q oa ih => simp [monad_norm, OracleComp.allPathsSatisfy_query_bind, ih]
 
+/-- A universal path property is monotone in the query and output predicates, and antitone in the
+sets of possible outputs. -/
+lemma allPathsSatisfy_mono {queryPred' : spec.Domain → Prop} {outputPred' : α → Prop}
+    {possibleOutputs' : (x : spec.Domain) → Set (spec.Range x)}
+    (hq : ∀ q, queryPred q → queryPred' q) (ho : ∀ x, outputPred x → outputPred' x)
+    (hp : ∀ q, possibleOutputs' q ⊆ possibleOutputs q) {oa : OracleComp spec α}
+    (h : allPathsSatisfy queryPred outputPred possibleOutputs oa) :
+    allPathsSatisfy queryPred' outputPred' possibleOutputs' oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x =>
+    rw [allPathsSatisfy_pure] at h ⊢
+    exact ho x h
+  | query_bind q oa ih =>
+    obtain ⟨hq', hrest⟩ := (allPathsSatisfy_query_bind q oa).1 h
+    exact (allPathsSatisfy_query_bind q oa).2
+      ⟨hq q hq', fun x hx => ih x (hrest x (hp q hx))⟩
+
+/-- Two universal path properties under the same possible outputs hold together exactly when
+their conjunction does. -/
+lemma allPathsSatisfy_and {queryPred' : spec.Domain → Prop} {outputPred' : α → Prop}
+    {oa : OracleComp spec α} :
+    allPathsSatisfy (fun q => queryPred q ∧ queryPred' q) (fun x => outputPred x ∧ outputPred' x)
+        possibleOutputs oa ↔
+      allPathsSatisfy queryPred outputPred possibleOutputs oa ∧
+        allPathsSatisfy queryPred' outputPred' possibleOutputs oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp only [allPathsSatisfy_pure]
+  | query_bind q oa ih =>
+    simp only [allPathsSatisfy_query_bind, ih, imp_and, forall_and, and_and_and_comm]
+
 /-- A bind satisfies an existential path property exactly when either the first computation
 already satisfies it on some path, or one reachable continuation does. -/
 @[simp]

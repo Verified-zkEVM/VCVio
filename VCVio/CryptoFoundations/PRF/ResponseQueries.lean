@@ -76,11 +76,13 @@ theorem responseQueries_ideal_fresh {D S R : Type} [DecidableEq D]
   rw [simulateQ_map, simulateQ_map, StateT.run'_map', StateT.run'_map',
     ideal_fin_queries_fresh n input hinj cache hfresh]
 
-/-- If no input equals `target`, then `responseQueries` never queries the function at `target`. -/
+/-- If no input equals `target`, then `responseQueries` never queries the function at `target`.
+The predicate is the one `OracleComp.snd_apply_eq_of_mem_support_run_romImpl` takes, so under the
+ideal handler a run leaves the cache entry at `target` unchanged. -/
 theorem responseQueries_avoids {D S R : Type} (project : S → R)
     (n : ℕ) (input : Fin n → D) (target : D) (hneq : ∀ i, input i ≠ target) :
     AllQueriesSatisfy (responseQueries project n input)
-      (fun query => ∀ d, query = Sum.inr d → d ≠ target) := by
+      (Sum.elim (fun _ => True) (· ≠ target)) := by
   unfold responseQueries
   rw [allQueriesSatisfy_def]
   apply (isQueryBound_map_iff _ _ _ _ _).mpr
@@ -92,8 +94,6 @@ theorem responseQueries_avoids {D S R : Type} (project : S → R)
   rw [← allQueriesSatisfy_def]
   unfold PRFScheme.functionQuery
   rw [allQueriesSatisfy_query_iff]
-  intro d hd
-  cases hd
   exact hneq i
 
 end PRFScheme.ResponseQueries

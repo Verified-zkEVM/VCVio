@@ -91,6 +91,40 @@ theorem swapped_cost_ne (n : Nat) :
       WriterT.run_bind, monad_norm] using hrun
   simpa using congrArg FreeAddMonoid.toList hword
 
+/-- A target oracle with natural-number inputs and Boolean answers. `branching_compose` charges
+each query by its input. -/
+abbrev Coins := OracleSpec.ofFn (fun _ : Nat => Bool)
+
+/-- Query input 1, then make one query of input 2 or two queries of input 1. -/
+@[expose, simps -isSimp]
+def branching : QueryImpl (Unit →ₒ Unit) (OracleComp Coins) where
+  toFun _ := do
+    let b ← Coins.query 1
+    if b then
+      let _ ← Coins.query 2
+      return ()
+    else
+      let _ ← Coins.query 1
+      let _ ← Coins.query 1
+      return ()
+
+/-- The charge condition of `QueryImpl.mapHom_simulateQ_withAddCost_of_compose` fixes the cost of
+every run, not the number of its target queries: `branching` makes two charged target queries on
+one path and three on the other, and every run costs 3. -/
+theorem branching_compose :
+    (QueryImpl.id' Coins).withAddCost (fun n : Nat => n) ∘ₛ branching =
+      branching.withAddCost (fun _ => (3 : Nat)) := by
+  ext q : 1
+  apply WriterT.ext
+  simp only [QueryImpl.apply_compose, QueryImpl.withAddCost_apply, branching_apply]
+  simp only [bind_pure_comp, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+    OracleQuery.cont_query, QueryImpl.withAddCost_apply, AddWriterT.addTell, QueryImpl.id'_apply,
+    map_bind, id_map, simulateQ_ite, simulateQ_map, bind_assoc, WriterT.run_bind, WriterT.run_tell,
+    WriterT.run_liftM, bind_map_left, one_mul, Prod.mk.eta, id_map', pure_bind, Functor.map_map,
+    mul_one]
+  refine bind_congr fun b => ?_
+  cases b <;> simp [WriterT.run_bind, map_bind, bind_map_left] <;> rfl
+
 /-- One phase's charges move through the expansion for every program of that phase. -/
 example (phase : Phase) {α : Type} (body : OracleComp Source α) :
     simulateQ expand (costed sourceCost phase body).runAdd =

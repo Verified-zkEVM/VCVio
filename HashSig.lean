@@ -26,6 +26,7 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
 public import HashSig.GXMSS.Security.Interval.Reductions.FillerGames
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
+public import HashSig.GXMSS.Security.Interval.Reductions.SourcePartition
 public import HashSig.SLHDSA.Address
 public import HashSig.SLHDSA.AddressDiscipline
 public import HashSig.SLHDSA.C13.Concrete

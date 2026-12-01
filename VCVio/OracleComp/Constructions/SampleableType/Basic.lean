@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
 # Canonical uniform samplers: the `$ᵗ` notation class
@@ -393,10 +394,8 @@ variable [∀ i, SampleableType (spec.Range i)]
 /-- Interpreting queries by full-support samplers preserves operational reachability. -/
 @[simp]
 lemma support_simulateQ {α : Type} (oa : OracleComp spec α) :
-    support (simulateQ uniformSampleImpl oa) = support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t next ih => simp [ih]
+    support (simulateQ uniformSampleImpl oa) = support oa :=
+  support_simulateQ_of_support_eq_univ _ (fun t => by simp) oa
 
 /-- Full-support query sampling also preserves the finite support when answers are enumerable. -/
 @[simp]
