@@ -352,6 +352,7 @@ public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.CostMap
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Encoding
+public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Meter
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel.RandomOracle
@@ -660,6 +661,7 @@ public import VCVio.OracleComp.QueryTracking.WriterCost.Compose
 public import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 public import VCVio.OracleComp.QueryTracking.WriterCost.LawfulAttach
 public import VCVio.OracleComp.QueryTracking.WriterCost.Map
+public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
 public import VCVio.OracleComp.ReachableWhen
 public import VCVio.OracleComp.RunIO
