@@ -7,6 +7,7 @@ Authors: Quang Dao
 module
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # ML-DSA Parameters
@@ -56,6 +57,10 @@ def ringDegree : ℕ := 256
 
 /-- The fixed modulus used by FIPS 204: q = 2^23 - 2^13 + 1 = 8380417. -/
 def modulus : ℕ := 8380417
+
+/-- The ML-DSA modulus `q = 8380417` is prime. -/
+theorem modulus_prime : Nat.Prime modulus := by
+  norm_num [modulus]
 
 /-- The distinguished root of unity: ζ = 1753 is a 512th root of unity in Z_q. -/
 def zeta : ZMod modulus := 1753
