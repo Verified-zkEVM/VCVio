@@ -303,6 +303,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQueryState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsRunBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsRunState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSecurity
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSignatureWitness
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSigningPort
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSigningState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsTerminalBudget

@@ -6,9 +6,10 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalSignature
-public import HashSig.SLHDSA.SHAKE128s.Proof.GameBridge
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Scheme
+public import HashSig.SLHDSA.SHAKE128s.Proof.GameBridge
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSignatureWitness
+import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
 
 /-!
 # A fixed-oracle witness for a different signature on the same message
@@ -36,9 +37,26 @@ def Fault (hash : HasQuery HashSpec Id) (sk : SecretKey) (msg : Bytes) (sig : Si
   let key := Fors.publicKeyFromSignature (m := Id) sig.fors indices pk.seed address
   let honest := Hashing.tweakable (m := Id) pk.seed (Extraction.Fors.rootAddress address)
     (digestArrayBytes (Extraction.Fors.canonicalRoots hash sk.seed pk.seed address))
-  ForsDispatch.ForsCollision hash sk.seed pk.seed address indices sig.fors ∨
+  Extraction.Fors.Collision hash sk.seed pk.seed address indices sig.fors ∨
     Extraction.HypertreeChain.HypertreeFault hash sk.seed pk.seed layers sig.hypertree 0
       (MessageDigest.treeIndex digest).toNat (MessageDigest.leafIndex digest).toFin key honest
+
+private theorem eq_signInternalWithRandomizer (sk : SecretKey) (msg : Bytes) (sig : Signature) :
+    let digest := Hashing.messageDigest (m := Id) sig.randomizer sk.publicKey msg
+    let indices := MessageDigest.forsIndices digest
+    let address := Scheme.forsAddress digest
+    sig.fors = Fors.sign (m := Id) indices sk.seed sk.publicKey.seed address →
+    sig.hypertree = Hypertree.signLayers (m := Id) sk.seed sk.publicKey.seed layers 0
+      (MessageDigest.treeIndex digest).toNat (MessageDigest.leafIndex digest).toFin
+      (Fors.publicKeyFromSignature (m := Id) sig.fors indices sk.publicKey.seed address) →
+    sig = Scheme.signInternalWithRandomizer (m := Id) sk msg sig.randomizer := by
+  dsimp only
+  intro hfors hhypertree
+  obtain ⟨randomizer, fors, hypertree⟩ := sig
+  dsimp only at hfors hhypertree
+  subst fors
+  subst hypertree
+  rfl
 
 /-- An accepted signature at an honest public key has a structural fault or equals the
 honest signature at its submitted randomizer. -/
@@ -47,17 +65,17 @@ theorem fault_or_eq_signInternalAt (sk : SecretKey) (msg : Bytes) (sig : Signatu
       Extraction.HypertreeChain.honestNode hash sk.seed sk.publicKey.seed (layers - 1) 0)
     (hv : Scheme.verifyInternal (m := Id) sk.publicKey msg sig = true) :
     Fault hash sk msg sig ∨
-      sig = SignerRandomiser.signInternalAt (m := Id) sig.randomizer sk msg := by
+      sig = Scheme.signInternalWithRandomizer (m := Id) sk msg sig.randomizer := by
   unfold Fault
   dsimp only
   rcases HypertreeDispatch.cases_of_accepted_signed sk.seed sk.publicKey.seed sk.publicKey
       _ _ _ _ sig.hypertree rfl hroot (GameBridge.hypertree_of_verifyInternal _ _ _ hv)
     with h | h
   · obtain ⟨hk, ht⟩ := h
-    rcases ForsDispatch.forsCollision_or_canonical_signature sk.seed sk.publicKey.seed
+    rcases Extraction.Fors.collision_or_eq_sign sk.seed sk.publicKey.seed
       _ _ sig.fors hk with h | hf
     · exact Or.inl (Or.inl h)
-    · exact Or.inr (CanonicalSignature.eq_signInternalAt sk msg sig hf (hk ▸ ht))
+    · exact Or.inr (eq_signInternalWithRandomizer sk msg sig hf (hk ▸ ht))
   · exact Or.inl (Or.inr h)
 
 /-- An accepted signature distinct from the deterministic signer's output at the same
@@ -70,7 +88,11 @@ theorem fault_of_alternative (sk : SecretKey) (msg : Bytes) (sig : Signature)
     (hne : sig ≠ Scheme.signInternal (m := Id) sk msg) : Fault hash sk msg sig := by
   rcases fault_or_eq_signInternalAt sk msg sig hroot hv with hfault | hsig
   · exact hfault
-  · exact False.elim (hne (by rwa [SignerRandomiser.signInternal_eq, ← hr]))
+  · apply (hne (hsig.trans ?_)).elim
+    change Scheme.signInternalWithRandomizer (m := Id) sk msg sig.randomizer =
+      Scheme.signInternalWithRandomizer (m := Id) sk msg
+        (Hashing.randomizer (m := Id) sk.prf sk.publicKey.seed msg)
+    rw [hr]
 
 /-- Strong freshness excludes the canonical branch when the signing log contains
 the honest signature for the same request and randomizer. -/
@@ -83,19 +105,19 @@ theorem fault_of_logged_randomizer (sk : SecretKey) (signed : Security.SigningLo
     (hv : Scheme.verify (m := Id) sk.publicKey forgery.message forgery.signature = true)
     (hfresh : Security.Fresh signed forgery)
     (hlog : (⟨forgery.message,
-      some (SignerRandomiser.signInternalAt (m := Id) sig.randomizer sk msg).toBytes⟩ :
+      some (Scheme.signInternalWithRandomizer (m := Id) sk msg sig.randomizer).toBytes⟩ :
         (request : Security.SigningSpec.Domain) × Security.SigningSpec.Range request) ∈ signed) :
     Fault hash sk msg sig := by
   have hinternal : Scheme.verifyInternal (m := Id) sk.publicKey msg sig = true := by
-    simpa [Scheme.verify, hframe, hparse] using hv
+    simpa [Scheme.verify, SignatureAlg.SigningView.Encoding.verify, hframe, hparse] using hv
   rcases fault_or_eq_signInternalAt sk msg sig hroot hinternal with hfault | hsig
   · exact hfault
   · have hwire : forgery.signature =
-        (SignerRandomiser.signInternalAt (m := Id) sig.randomizer sk msg).toBytes :=
+        (Scheme.signInternalWithRandomizer (m := Id) sk msg sig.randomizer).toBytes :=
       (Signature.toBytes_fromBytes hparse).symm.trans (congrArg Signature.toBytes hsig)
     exact False.elim (hfresh ⟨_, hlog, rfl, congrArg some hwire.symm⟩)
 
-/-- Fixed-oracle byte-level form for a verified wire signature on a previously signed request.
+/-- Fixed-oracle byte-level form for a verified wire signature on a signed request.
 Strong freshness supplies the inequality against the actual signing response. -/
 theorem fault_of_wire (sk : SecretKey) (request : Message) (wire : Bytes)
     (msg : Bytes) (sig : Signature)
@@ -106,15 +128,16 @@ theorem fault_of_wire (sk : SecretKey) (request : Message) (wire : Bytes)
     (hv : Scheme.verify (m := Id) sk.publicKey request wire = true)
     (hnew : Scheme.sign (m := Id) sk request ≠ some wire) : Fault hash sk msg sig := by
   apply fault_of_alternative sk msg sig hroot hr
-  · simpa [Scheme.verify, hframe, hparse] using hv
+  · simpa [Scheme.verify, SignatureAlg.SigningView.Encoding.verify, hframe, hparse] using hv
   · intro he
     apply hnew
-    rw [CanonicalSignature.signature_eq_toBytes sk msg wire sig hparse he]
-    simp [Scheme.sign, hframe]
-    rfl
+    simp only [Scheme.sign, SignatureAlg.SigningView.Encoding.sign, hframe]
+    change some (Scheme.signInternal (m := Id) sk msg).toBytes = some wire
+    exact congrArg some ((congrArg Signature.toBytes he).symm.trans
+      (Signature.toBytes_fromBytes hparse))
 
 /-- Read a fixed FIPS table through the exact 30-byte answer encoding. -/
-@[simps]
+@[expose, simps]
 def paperTable (F : QueryImpl (Game.World FIPS205.Answer) Id) : QueryImpl HashSpec Id where
   toFun x := Bridge.answerEquiv.symm (F (.inr x))
 
@@ -126,13 +149,7 @@ private theorem fixed_run {α : Type} (F : QueryImpl (Game.World FIPS205.Answer)
   induction p using OracleComp.inductionOn with
   | pure a => simp
   | query_bind x k ih =>
-    have hq : simulateQ F (simulateQ (Bridge.relabel Bridge.answerEquiv)
-        (query (spec := HashSpec) x : OracleComp OracleWorld _)) = paperTable F x := by
-      change simulateQ F (simulateQ (Bridge.relabel Bridge.answerEquiv)
-        (liftM ((Game.World HashOutput).query (.inr x)))) = _
-      rw [simulateQ_spec_query, Bridge.relabel_apply_inr, simulateQ_map, simulateQ_spec_query]
-      rfl
-    simp only [simulateQ_bind, simulateQ_spec_query, hq]
+    simp only [simulateQ_bind, simulateQ_spec_query]
     exact ih _
 
 private theorem fixed_verify (F : QueryImpl (Game.World FIPS205.Answer) Id)
@@ -145,8 +162,8 @@ private theorem fixed_verify (F : QueryImpl (Game.World FIPS205.Answer) Id)
     ← VerifierNaturality.verify_simulate forward (fun _ => rfl), fixed_run,
     VerifierNaturality.verify_simulate (paperTable F) (fun _ => rfl)]
 
-/-- With an arbitrary fixed raw table, the stock FIPS 205 verifier and signer imply a
-structural fault for a distinct accepted wire signature using the deterministic randomizer. -/
+/-- Under one raw table, a distinct FIPS 205 signature accepted at the deterministic randomizer
+exhibits a structural fault. -/
 theorem fault_of_fips205_wire (F : QueryImpl (Game.World FIPS205.Answer) Id)
     (sk : SecretKey) (request : Message) (wire msg : Bytes) (sig : Signature)
     (hroot : sk.publicKey.root = Extraction.HypertreeChain.honestNode (paperTable F).toHasQuery
@@ -177,8 +194,8 @@ theorem fault_of_fips205_logged_randomizer (F : QueryImpl (Game.World FIPS205.An
     (hv : simulateQ F (FIPS205.scheme.verify (Bridge.pkMap sk.publicKey)
       forgery.message forgery.signature) = true)
     (hfresh : Security.Fresh signed forgery)
-    (hlog : (⟨forgery.message, some (@SignerRandomiser.signInternalAt Id Id.instMonad
-      (paperTable F).toHasQuery sig.randomizer sk msg).toBytes⟩ :
+    (hlog : (⟨forgery.message, some (@Scheme.signInternalWithRandomizer Id Id.instMonad
+      (paperTable F).toHasQuery sk msg sig.randomizer).toBytes⟩ :
         (request : Security.SigningSpec.Domain) × Security.SigningSpec.Range request) ∈ signed) :
     Fault (paperTable F).toHasQuery sk msg sig := by
   let : HasQuery HashSpec Id := (paperTable F).toHasQuery
