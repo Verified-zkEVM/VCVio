@@ -20,8 +20,7 @@ answer of `spec`. `OracleComp.withExcept` turns a program over `spec` into a pro
 A handler into `ExceptT ε m` answers the queries of `spec.withExcept ε` in `m`
 (`QueryImpl.exceptAnswers`). Interpreting the stopped program with it is the `ExceptT` run of the
 original program (`OracleComp.simulateQ_withExcept`). The two runs therefore have the same effects
-in `m` up to and including the failing query, such as charged cost or changed state. What the
-handler does in `m` before it returns the error is kept.
+in `m` up to and including the failing query, such as charged cost or changed state.
 -/
 
 public section
@@ -135,7 +134,9 @@ theorem simulateQ_withExcept_query_bind {ε : Type uε} {α : Type u}
       match reply with
       | .error error => pure (.error error)
       | .ok a => simulateQ backend (withExcept ε (tail a))) := by
-  rw [withExcept_query_bind]
+  simp only [simulateQ]
+  rw [withExcept_query_bind, OracleComp.liftM_def, ← PFunctor.FreeM.bind_eq_bind,
+    PFunctor.FreeM.liftObj_bind, PFunctor.FreeM.liftM.eq_2]
   exact bind_congr fun reply => by cases reply <;> rfl
 
 end simulateQ
