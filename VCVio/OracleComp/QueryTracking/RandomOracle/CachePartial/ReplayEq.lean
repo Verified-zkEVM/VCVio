@@ -12,8 +12,8 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 # Comparing computations from a known cache
 
 `Resolves cache p a` means that the entries already in `cache` suffice to run `p` and return `a`.
-Read with the answers in `cachedAnswers cache`, such a `p` asks only cached queries
-(`Resolves.allPathsSatisfy`).
+Read with the answers in `consistentAnswers cache`, such a `p` asks only cached queries and
+returns `a` (`Resolves.allPathsSatisfy`).
 `ReplayEq cache p q` compares the joint laws of the return value and final cache
 for every sampler and every initial cache extending `cache`.
 Thus a caller may use the returned value to choose its next query.
@@ -79,12 +79,12 @@ theorem query_bind_iff (t : ι) (k : spec.Range t → OracleComp spec α) (y : �
   rw [simulateQ_bind, simulateQ_spec_query, toPartialImpl_apply]
   exact Option.bind_eq_some_iff
 
-/-- A computation that a cache resolves, read with the cached answers, asks only cached
-queries. -/
+/-- A computation that a cache resolves to `y`, read with the answers that agree with the cache,
+asks only cached queries and returns `y`. -/
 theorem allPathsSatisfy {p : OracleComp spec α} {y : α} (h : Resolves cache p y) :
-    allPathsSatisfy (fun t => cache t ≠ none) (fun _ => True) (cachedAnswers cache) p := by
+    allPathsSatisfy (fun t => cache t ≠ none) (· = y) (consistentAnswers cache) p := by
   induction p using OracleComp.inductionOn with
-  | pure x => simp
+  | pure x => simpa using pure_inv h
   | query_bind t k ih =>
     obtain ⟨u, hu, hk⟩ := (query_bind_iff t k y).1 h
     refine (allPathsSatisfy_query_bind t k).2
