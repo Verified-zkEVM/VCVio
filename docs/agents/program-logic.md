@@ -240,10 +240,12 @@ handlers, or state-transformer maps; then continue with `vcstep`, `rvcstep`,
 
 PolyFun owns the generic `handler_nf` rules for `FreeM`,
 `PFunctor.Handler.Stateful`, `StateT`, and standard `WriterT`. VCVio's
-`handler_simp` set adds only oracle simulation, query instrumentation,
-caching, and local WriterT compatibility equations. Downstream code can use
-the two sets independently; `handler_step` composes them in generic-to-specific
-order.
+`handler_simp` set adds oracle simulation, query instrumentation,
+caching, and local WriterT compatibility equations. It also carries the two
+`StateT` equations for a handler that reads its state and then branches
+(`StateT.run_get_bind`, `StateT.run_ite`), which `handler_nf` lacks.
+Downstream code can use the two sets independently; `handler_step` composes
+them in generic-to-specific order.
 
 **Raw `wp` rewrites**: the inner `wp`-stepping driver (`runWpStepRules`) rewrites a raw `wp`
 goal with one equation of the fixed table `wpStepRules`
