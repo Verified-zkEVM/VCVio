@@ -27,7 +27,7 @@ private abbrev spec : QuantumOracleSpec where
   Out _ := QReg.of Unit
   Result _ := Bool
 
-private abbrev W : QReg := QReg.of (Unit × Unit)
+local notation "W" => QReg.of (Unit × Unit)
 
 private noncomputable def program : QuantumComp LocalSig.instruments.{0} spec (fun _ => Unit) W :=
   .queryBind false (QReg.of Unit) (Equiv.refl _) fun _ =>
