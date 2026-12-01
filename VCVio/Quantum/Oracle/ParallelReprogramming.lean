@@ -8,6 +8,7 @@ module
 public import VCVio.Quantum.Oracle.Parallel
 public import QuantumFoundations.MatrixMap.Comparison
 public import QuantumFoundations.MatrixMap.Conjugation
+import VCVio.Quantum.Foundations.Hybrid
 
 /-!
 # Reprogramming one parallel oracle round
@@ -32,7 +33,7 @@ final verification event; an adversary-only marginal comparison is unnecessary.
 public section
 
 open Matrix
-open scoped ENNReal ComplexOrder Kronecker Matrix.Norms.L2Operator
+open scoped ENNReal ComplexOrder Kronecker
 
 namespace Quantum
 
@@ -235,36 +236,11 @@ theorem re_trace_parallel_disagreement_le (H H' : X → Y) (k : ℕ) (S : Set X)
       4 * (MatrixMap.conj (parallelInputProjector (Y := Y) k S ⊗ₖ
         (1 : Matrix E E ℂ)) ρ).trace.re := by
   classical
-  let U := parallelOracleUnitary H k ⊗ₖ (1 : Matrix E E ℂ)
-  let V := parallelOracleUnitary H' k ⊗ₖ (1 : Matrix E E ℂ)
-  let P := parallelInputProjector (Y := Y) k S ⊗ₖ (1 : Matrix E E ℂ)
-  have hi (G : X → Y) :
-      (parallelOracleUnitary G k ⊗ₖ (1 : Matrix E E ℂ))ᴴ *
-        (parallelOracleUnitary G k ⊗ₖ (1 : Matrix E E ℂ)) = 1 := by
-    have hG : (parallelOracleUnitary G k)ᴴ * parallelOracleUnitary G k = 1 :=
-      Matrix.mem_unitaryGroup_iff'.mp (parallelOracleUnitary_mem_unitaryGroup G k)
-    rw [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, hG,
-      Matrix.one_mul, one_kronecker_one]
-  have hU : ‖U‖ ≤ 1 := Matrix.l2_opNorm_le_one_of_conjTranspose_mul_self (hi H)
-  have hV : ‖V‖ ≤ 1 := Matrix.l2_opNorm_le_one_of_conjTranspose_mul_self (hi H')
-  have hUV : ‖U - V‖ ≤ 2 := (norm_sub_le _ _).trans (by linarith)
-  have hs : U - V = (U - V) * P := by
-    dsimp [U, V, P]
-    rw [← sub_kronecker_eq, ← mul_kronecker_mul, Matrix.one_mul,
-      ← parallelOracleUnitary_sub_eq_mul_projector H H' k S h]
-  have hPρ := hρ.mul_mul_conjTranspose_same P
-  rw [sub_kronecker_eq]
-  change (MatrixMap.conj (U - V) ρ).trace.re ≤ 4 * (MatrixMap.conj P ρ).trace.re
-  calc
-    _ = (MatrixMap.conj (U - V) (MatrixMap.conj P ρ)).trace.re := by
-      conv_lhs => rw [hs]
-      rw [MatrixMap.conj_mul, LinearMap.comp_apply]
-    _ ≤ ‖U - V‖ ^ 2 * (MatrixMap.conj P ρ).trace.re :=
-      MatrixMap.re_trace_conj_le _ hPρ
-    _ ≤ _ := by
-      have ht : 0 ≤ (MatrixMap.conj P ρ).trace.re := hPρ.trace_re_nonneg
-      gcongr
-      nlinarith [norm_nonneg (U - V)]
+  simp_rw [MatrixMap.trace_conj_kronecker_one_apply]
+  exact MatrixMap.re_trace_conj_sub_le_of_support _ _ _
+    (Matrix.mem_unitaryGroup_iff'.mp (parallelOracleUnitary_mem_unitaryGroup H k))
+    (Matrix.mem_unitaryGroup_iff'.mp (parallelOracleUnitary_mem_unitaryGroup H' k))
+    (parallelOracleUnitary_sub_eq_mul_projector H H' k S h) hρ.traceRight
 
 /-- Reprogramming one parallel round changes the square root of the acceptance weight by
 at most the square root of four times the disagreement-union weight. The common finishing
