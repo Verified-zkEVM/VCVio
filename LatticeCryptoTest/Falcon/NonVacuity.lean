@@ -192,7 +192,7 @@ theorem toyPk_h_ne_zero : toyPk.h ≠ 0 := by
   exact absurd this (by decide)
 
 /-- The Falcon tree at depth `0`. -/
-@[expose] noncomputable def toyTree : FalconTree toyP.fftDepth := FalconTree.leaf 0
+@[expose] noncomputable def toyTree : FalconTree toyP.fftDepth := FalconTree.leaf 0 0 0 0
 
 /-- The secret key: the NTRU basis `(f, g, F, G)`. -/
 @[expose] noncomputable def toySk : SecretKey toyP :=
@@ -311,12 +311,13 @@ abbrev Box : Type := Fin 3 × Fin 3 × Fin 3 × Fin 3
 @[expose] noncomputable def tgt (c : Rq 2) : FFTPair 0 := toFFTTarget toyP toyPrims c toySk
 
 /-- The sampled lattice coordinates `(z₀, z₁)` for target `c` and box point `δ`: the rounded
-target coordinates, each offset by the corresponding box coordinate. -/
+target coordinates, each offset by a box coordinate. The first two box coordinates offset `z₁`,
+which the leaf samples first, and the last two offset `z₀`. -/
 @[expose] noncomputable def zOf (c : Rq 2) (δ : Box) : IntPoly 2 × IntPoly 2 :=
-  (polyOfPair (round (RealFFTPoly.re (tgt c).1 0) + off δ.1)
-      (round (RealFFTPoly.im (tgt c).1 0) + off δ.2.1),
-   polyOfPair (round (RealFFTPoly.re (tgt c).2 0) + off δ.2.2.1)
-      (round (RealFFTPoly.im (tgt c).2 0) + off δ.2.2.2))
+  (polyOfPair (round (RealFFTPoly.re (tgt c).1 0) + off δ.2.2.1)
+      (round (RealFFTPoly.im (tgt c).1 0) + off δ.2.2.2),
+   polyOfPair (round (RealFFTPoly.re (tgt c).2 0) + off δ.1)
+      (round (RealFFTPoly.im (tgt c).2 0) + off δ.2.1))
 
 /-- The candidate preimage for target `c` and box point `δ`: `(c − v₀, −v₁)` for the lattice
 point `v = z · B`. -/
@@ -327,9 +328,10 @@ point `v = z · B`. -/
 theorem toy_trapdoorSample (c : Rq 2) :
     (falconPSF toyP toyPrims).trapdoorSample toyPk toySk c = (fun δ => sOf c δ) <$> ($ᵗ Box) := by
   change (do
-    let z ← Primitives.ffSampling toyPrims 0 (tgt c) (FalconTree.leaf 0)
+    let z ← Primitives.ffSampling toyPrims 0 (tgt c) (FalconTree.leaf 0 0 0 0)
     pure (fromFFTPreimage toyP toyPrims c toySk z)) = _
-  simp only [Primitives.ffSampling, toyPrims_samplerZ, toySamplerZ, bind_assoc, pure_bind]
+  simp only [Primitives.ffSampling, toyPrims_samplerZ, toySamplerZ, bind_assoc, pure_bind,
+    mul_zero, sub_zero, add_zero]
   simp only [uniformSample, SampleableType.selectElem, seq_eq_bind_map, map_eq_bind_pure_comp,
     bind_assoc, pure_bind, Function.comp_def]
   refine bind_congr fun d₀ => bind_congr fun d₁ => bind_congr fun d₂ => bind_congr fun d₃ => ?_

@@ -11,7 +11,8 @@ public import VCVio.OracleComp.Constructions.RetryLoop
 # Tests for first-success retry loops
 
 `VCVio.Algorithms.FirstSuccess.measureTVDist_run_le_geometric` at attempts that differ, with
-`ζ = 1/4` and `q = 1/2`. Over four equally likely cases both attempts reject on two; on the others `a₂` returns
+`ζ = 1/4` and `q = 1/2`. Over four equally likely cases both attempts reject on two; on the
+others `a₂` returns
 `some true` twice, while `a₁` returns `some true` once and `some false` once. At budget `2` the
 loops are at least `3/8` apart, which is the bound `ζ · (1 + q)`. A bound of `ζ` without the
 geometric factor would fail here.
