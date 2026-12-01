@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.OracleComp.Runtime
+public import VCVio.OracleComp.StatefulOracle.Basic
 public import PolyFun.Control.Monad.Measure.WithFailure
 public import VCVio.EvalDist.Defs.Measure.Core
 public import ToMathlib.MeasureTheory.Measure.GiryMonad
@@ -22,24 +22,24 @@ Two distinct queries distinguish state reset, reversed logs, and incorrect outpu
 public section
 
 -- Ordinary imports must not expose a split-projection run-result constructor.
-#check_failure RunResult.mk
+#check_failure StatefulOracle.RunResult.mk
 
-namespace VCVioTest.Runtime
+namespace VCVioTest.StatefulOracle
 
 open OracleSpec OracleComp
 
 variable {ι κ : Type} {Import : OracleSpec ι} {Surface : OracleSpec κ}
-    {Γ : OracleRuntime Import Surface} {α : Type}
+    {Γ : StatefulOracle Import Surface} {α : Type}
 
 /-- Ordinary imports can introduce the runtime's provenance predicate from support membership. -/
-example (program : OracleComp Surface α) (result : RunResult Γ α)
+example (program : OracleComp Surface α) (result : StatefulOracle.RunResult Γ α)
     (h : result ∈ support (Γ.run program)) : Γ.GeneratedBy program result :=
-  (OracleRuntime.generatedBy_iff_mem_support Γ program result).2 h
+  (StatefulOracle.generatedBy_iff_mem_support Γ program result).2 h
 
 /-- Ordinary imports can eliminate the runtime's provenance predicate to support membership. -/
-example (program : OracleComp Surface α) (result : RunResult Γ α)
+example (program : OracleComp Surface α) (result : StatefulOracle.RunResult Γ α)
     (h : Γ.GeneratedBy program result) : result ∈ support (Γ.run program) :=
-  (OracleRuntime.generatedBy_iff_mem_support Γ program result).1 h
+  (StatefulOracle.generatedBy_iff_mem_support Γ program result).1 h
 
 /-- Ordinary imports can bound a resumed run's success by a pointwise bound on every resumption:
 with no exceptional prefix results, the almost-everywhere premise of the uniform bound follows
@@ -53,10 +53,10 @@ example [EvalDistSemantics (OracleComp Import)] [LawfulEvalDistSemantics (Oracle
   Γ.run_bind_success_le_uniform first next (fun _ => False) Success ε
     (Filter.Eventually.of_forall fun b _ => h b)
 
-abbrev counter : OracleRuntime (fun _ : Empty => PUnit) (fun _ : Nat => Nat) where
+abbrev counter : StatefulOracle (fun _ : Empty => PUnit) (fun _ : Nat => Nat) where
   State := Nat
-  setup := pure 7
-  handler := ⟨fun n => fun s => pure (s + n, s + n)⟩
+  init := pure 7
+  impl := ⟨fun n => fun s => pure (s + n, s + n)⟩
 
 @[expose] def program : OracleComp (fun _ : Nat => Nat) (Nat × Nat) := do
   let a ← (query (spec := fun _ : Nat => Nat) 2)
@@ -67,9 +67,9 @@ abbrev counter : OracleRuntime (fun _ : Empty => PUnit) (fun _ : Nat => Nat) whe
 theorem counter_observations :
     (fun a => (a.output, a.state, a.trace)) <$> counter.run program =
     pure ((9, 12), 12, [⟨2, 9⟩, ⟨3, 12⟩]) := by
-  rw [OracleRuntime.run_eq]
+  rw [StatefulOracle.run_eq]
   simp only [counter, pure_bind]
-  rw [OracleRuntime.runFrom_observe]
+  rw [StatefulOracle.runFrom_observe]
   simp [program,
     QueryImpl.Stateful.runState, OracleComp.withQueryLog, monad_norm]
   rfl
@@ -86,4 +86,32 @@ theorem runtimeFailure_has_no_returnedValue :
       evalDistWithFailure (failure : OptionT ProbComp (Option Bool)) {none} = 1 := by
   simp [evalDistWithFailure_some, evalDistWithFailure_none]
 
-end VCVioTest.Runtime
+private abbrev oneKey : OracleSpec Unit := fun _ => Bool
+
+example : (StatefulOracle.fresh oneKey).impl () PUnit.unit =
+    ((fun b => (b, PUnit.unit)) <$> ($ᵗ Bool : ProbComp Bool)) := rfl
+
+example : (StatefulOracle.cached oneKey).init = pure (∅ : oneKey.QueryCache) := rfl
+
+example : ((StatefulOracle.cached oneKey).impl ()).run (∅ : oneKey.QueryCache) =
+    (($ᵗ Bool : ProbComp Bool) >>= fun b => pure (b, (∅ : oneKey.QueryCache).cacheQuery () b)) := by
+  change (oneKey.randomOracle ()).run ∅ = _
+  rw [randomOracle.run_eq, QueryCache.empty_apply]
+
+example (cache : oneKey.QueryCache) (b : Bool) (h : cache () = some b) :
+    ((StatefulOracle.cached oneKey).impl ()).run cache = pure (b, cache) := by
+  simp [StatefulOracle.cached, randomOracle, QueryImpl.withCaching, h]
+
+example : ((counter.prod counter).impl (.inl 2)).run (7, 1) = pure ((9 : Nat), (9, 1)) := rfl
+
+example : ((counter.prod counter).impl (.inr 2)).run (7, 1) = pure ((3 : Nat), (7, 3)) := rfl
+
+example (q : unifSpec.Domain) :
+    ((StatefulOracle.fresh oneKey).withImports.impl (.inl q)).run PUnit.unit =
+      (fun x => (x, PUnit.unit)) <$> (QueryImpl.id' unifSpec q) := rfl
+
+example : StatefulOracle.RunResult.output <$> counter.withImports.run (liftComp program _) =
+    counter.runGame (counter.runStage (liftComp program _)) :=
+  counter.map_output_run_withImports _
+
+end VCVioTest.StatefulOracle
