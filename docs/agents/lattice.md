@@ -77,10 +77,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   over short-box MLWE.
 - `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the no-message-attack bound with ExpandA a programmed
   random oracle, reaching uniform-matrix MLWE.
-- `LatticeCrypto/MLDSA/UniformMatrix.lean`: a uniform `k × l` matrix over `T_q` has no entry with a
-  unit inverse transform with probability at most `(256/q)^(k·l)`, at the FIPS 204 NTT
-  (`prEvent_uniformSample_not_exists_isUnit_le_ofReal`). It says nothing about the deterministic
-  `ExpandA` or a key generator.
+- `LatticeCrypto/MLDSA/UniformMatrix.lean`: a uniform `k × l` matrix over the transform domain has no
+  entry with a unit inverse transform with probability at most `(256/q)^(k·l)`, at the FIPS 204
+  NTT (`prEvent_uniformSample_not_exists_isUnit_le_ofReal`). It says nothing about the
+  deterministic ExpandA or a key generator.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
