@@ -9,6 +9,7 @@ digest is not downloaded again.
 """
 
 import hashlib
+import http.client
 import importlib.util
 import os
 from pathlib import Path
@@ -32,12 +33,12 @@ def digest(raw: bytes) -> str:
 
 
 def download(url: str) -> bytes:
-    """The body at `url`, with up to `ATTEMPTS` tries on a network error."""
+    """The body at `url`, with up to `ATTEMPTS` tries on a network or HTTP protocol error."""
     for attempt in range(1, ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read()
-        except (urllib.error.URLError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
             if attempt == ATTEMPTS:
                 raise SystemExit(f"FAIL: {url}: {error}")
             print(f"{url}: {error}; retrying", file=sys.stderr)
