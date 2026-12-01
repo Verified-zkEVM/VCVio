@@ -229,10 +229,10 @@ theorem oracle_separation_canary :
   refine ⟨?_, ?_, ?_⟩
   · simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
     rw [run_challengeOnly]
-    simp [challengeOnly, problem_eval]
+    simp [challengeOnly, problem_eval, SM_DT_TCR_IsCollision]
   · simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
     rw [run_challengeThenCollection]
-    simp [challengeThenCollection, problem_eval]
+    simp [challengeThenCollection, problem_eval, SM_DT_TCR_IsCollision]
   · simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
     rw [run_collectionThenChallenge]
     rfl
@@ -241,27 +241,27 @@ theorem oracle_separation_canary :
 theorem lose_overCap : SM_DT_TCR_Experiment overCap = pure false := by
   simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
   rw [run_overCap]
-  simp [overCap, problem_eval]
+  simp [overCap, problem_eval, SM_DT_TCR_IsCollision]
 
 /-- A second challenge query at a tweak already in the challenge history is rejected even below the
 cap, so no second target exists to forge against. -/
 theorem lose_reusedTweak : SM_DT_TCR_Experiment reusedTweak = pure false := by
   simp only [SM_DT_TCR_Experiment, problemTwo_th, problem_seedGen, pure_bind]
   rw [run_reusedTweak]
-  simp [reusedTweak, problem_eval]
+  simp [reusedTweak, problem_eval, SM_DT_TCR_IsCollision]
 
 /-- Accepted targets are appended, so index `1` holds the second one and forging its own message
 fails to differ from it. -/
 theorem lose_order : SM_DT_TCR_Experiment order = pure false := by
   simp only [SM_DT_TCR_Experiment, problemTwo_th, problem_seedGen, pure_bind]
   rw [run_order]
-  simp [order, problem_eval]
+  simp [order, problem_eval, SM_DT_TCR_IsCollision]
 
 /-- An index outside the challenge history loses. -/
 theorem lose_outOfRange : SM_DT_TCR_Experiment outOfRange = pure false := by
   simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
   rw [run_outOfRange]
-  simp [outOfRange, problem_eval]
+  simp [outOfRange, problem_eval, SM_DT_TCR_IsCollision]
 
 /-- The coin drawn during target selection is threaded through to the result, and the collision
 wins on either draw. -/
@@ -270,7 +270,7 @@ theorem win_coin :
       (liftM (unifSpec.query 1) : ProbComp (Fin 2)) >>= fun _ => pure true := by
   simp only [SM_DT_TCR_Experiment, problem_seedGen, pure_bind]
   rw [run_coinFlip]
-  simp [coinFlip, problem_eval]
+  simp [coinFlip, problem_eval, SM_DT_TCR_IsCollision]
 
 /-! ## Registering a list of targets
 
@@ -311,6 +311,111 @@ example :
   simp only [pure_bind, simulateQ_bind, StateT.run_bind, SM_DT_TCR_oracles_run_challenge]
   rw [SM_DT_TCR_challengeOracle_run_of_reused false (by simp)]
   simp
+
+/-! ## Registering a program over the hash oracle
+
+`chained` asks for the hash of `(false, true)` and then for the hash at tweak `true` of the answer,
+so its second target is not known before the first answer. `xorHash` makes that visible: the second
+target is `(true, true)` because the first answer is `true`. Under a cap of two the registration
+returns the value the hash gives and records both targets. A query is refused, and the result is
+`none`, when the history already holds its tweak, when the cap of one is reached, and at the second
+query of `repeated`, which reuses the tweak `false`. -/
+
+/-- A hash whose value depends on its input: the exclusive or of tweak and message. -/
+def xorHash : TweakableHash Seed Bool Bool Bool where
+  seedGen := $ᵗ Seed
+  eval _ tweak message := tweak != message
+
+/-- The stand-alone problem of `xorHash` at a cap of `n` targets. -/
+def xorProblem (n : ℕ) : SM_DT_TCR_Problem Empty Seed Bool Bool Bool :=
+  .standalone xorHash n
+
+/-- Hash `(false, true)`, then hash the answer under the tweak `true`. -/
+def chained : OracleComp ((Bool × Bool) →ₒ Bool) Bool := do
+  let y ← liftM (((Bool × Bool) →ₒ Bool).query (false, true))
+  liftM (((Bool × Bool) →ₒ Bool).query (true, y))
+
+/-- Hash `(false, true)`, then hash the answer under the same tweak. -/
+def repeated : OracleComp ((Bool × Bool) →ₒ Bool) Bool := do
+  let y ← liftM (((Bool × Bool) →ₒ Bool).query (false, true))
+  liftM (((Bool × Bool) →ₒ Bool).query (false, y))
+
+/-- Against the hash itself, `chained` returns `false` and records its two queries in order; the
+second one carries the first answer. -/
+lemma recordEval_chained (qs : List (Bool × Bool)) :
+    (simulateQ (recordEval xorHash Seed.only) chained).run qs =
+      pure (false, qs ++ [(false, true), (true, true)]) := by
+  rw [chained, recordEval_run_query_bind, recordEval_run_query]
+  simp [xorHash]
+
+/-- Under a cap of two, registering `chained` returns the same value and records both targets. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
+      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) chained).run).run ([], []) =
+      pure (some false, ([(false, true), (true, true)], [])) :=
+  SM_DT_TCR_registerImpl_run_of_fresh (prob := xorProblem 2) (recordEval_chained [])
+    (by decide) (by simp [TweakFresh, TweakReserved]) (by decide)
+
+/-- From a history that already holds a target at the tweak `false`, the first query of `chained`
+is refused and nothing is recorded. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles (xorProblem 3) Seed.only)
+      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 3)) chained).run).run
+        ([(false, false)], []) =
+      pure (none, ([(false, false)], [])) := by
+  rw [chained, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
+    SM_DT_TCR_oracles_run_challenge, SM_DT_TCR_challengeOracle_run_of_reused false (by simp)]
+  simp
+
+/-- Under a cap of one the second query of `chained` is refused: the result is `none` and only the
+first target is recorded. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles (xorProblem 1) Seed.only)
+      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 1)) chained).run).run ([], []) =
+      pure (none, ([(false, true)], [])) := by
+  rw [chained, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
+    SM_DT_TCR_oracles_run_challenge,
+    SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
+  simp only [pure_bind]
+  rw [← bind_pure (liftM _), SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind,
+    StateT.run_bind, SM_DT_TCR_oracles_run_challenge,
+    SM_DT_TCR_challengeOracle_run_of_full (by decide)]
+  simp
+
+/-- `repeated` reuses a tweak, so its second query is refused even under a cap of two. -/
+example :
+    (simulateQ (SM_DT_TCR_oracles (xorProblem 2) Seed.only)
+      (simulateQ (SM_DT_TCR_registerImpl (xorProblem 2)) repeated).run).run ([], []) =
+      pure (none, ([(false, true)], [])) := by
+  rw [repeated, SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind, StateT.run_bind,
+    SM_DT_TCR_oracles_run_challenge,
+    SM_DT_TCR_challengeOracle_run_of_fresh (by decide) (by simp [TweakFresh, TweakReserved])]
+  simp only [pure_bind]
+  rw [← bind_pure (liftM _), SM_DT_TCR_registerImpl_run_query_bind, simulateQ_bind,
+    StateT.run_bind, SM_DT_TCR_oracles_run_challenge,
+    SM_DT_TCR_challengeOracle_run_of_reused true (by simp)]
+  simp
+
+/-! ## The winning condition
+
+`SM_DT_TCR_IsCollision` reads the named slot of the challenge history. Under `xorHash` two
+messages collide only when they are equal, so no output wins; under the collapsing `hash` a
+different message at a recorded slot wins, the recorded message itself loses, and so does an index
+past the history. -/
+
+example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, true) = true := by
+  decide
+
+example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, false) = false := by
+  decide
+
+example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (1, true) = false := by
+  decide
+
+example (out : ℕ × Bool) :
+    SM_DT_TCR_IsCollision (xorProblem 2) Seed.only [(true, false)] out = false := by
+  obtain ⟨_ | j, m⟩ := out <;> cases m <;> simp [SM_DT_TCR_IsCollision, xorProblem, xorHash,
+    SM_DT_TCR_Problem.standalone]
 
 /-- A lifted coin flip runs through the game's oracles as itself and leaves the state alone. -/
 example (state : SM_DT_TCR_State Bool Bool) :
