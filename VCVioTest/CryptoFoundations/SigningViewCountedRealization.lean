@@ -91,10 +91,11 @@ theorem swapped_cost_ne (n : Nat) :
       WriterT.run_bind, monad_norm] using hrun
   simpa using congrArg FreeAddMonoid.toList hword
 
-/-- A target oracle whose input is also its charge. -/
+/-- A target oracle with natural-number inputs and Boolean answers. `branching_compose` charges
+each query by its input. -/
 abbrev Coins := OracleSpec.ofFn (fun _ : Nat => Bool)
 
-/-- Toss coin 1, then make one query of charge 2 or two queries of charge 1. -/
+/-- Query input 1, then make one query of input 2 or two queries of input 1. -/
 @[expose, simps -isSimp]
 def branching : QueryImpl (Unit →ₒ Unit) (OracleComp Coins) where
   toFun _ := do

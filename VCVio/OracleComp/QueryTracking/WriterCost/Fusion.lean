@@ -22,9 +22,10 @@ the realization of each query costs what the query was charged
 (`(QueryImpl.id' T).withAddCost d ∘ₛ impl = impl.withAddCost c`),
 `mapHom_simulateQ_withAddCost_of_compose` moves the interpretation inside the charging: the
 charged source program, interpreted, is the interpreted program charged at the target. The
-condition asks every run of a query's realization to accumulate, in order, exactly the charge
-`c` of that query. The number of target queries may still depend on answers: a run that makes
-one target query of charge 2 and a run that makes two of charge 1 both accumulate 2.
+condition asks the target charges along every run of a query's realization, summed in order, to
+equal the charge `c` of that query. The number of target queries may still depend on answers: a
+realization that first makes a query of charge 1, then one query of charge 2 or two of charge 1,
+accumulates 3 on every run.
 -/
 
 public section
