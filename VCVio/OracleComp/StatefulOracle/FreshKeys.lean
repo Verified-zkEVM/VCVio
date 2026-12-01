@@ -72,12 +72,14 @@ theorem bind_left (h : AllQueriesSatisfy program IsNonKeyQuery)
     · exact ⟨trivial, fun x => ih x (hn x)⟩
     · exact hq.elim
 
-/-- A continuation that works with any set of available keys can follow a bounded program. -/
-theorem bind (h : FreshKeyQueries available program)
-    (hk : ∀ x keys, FreshKeyQueries keys (k x)) :
+/-- A continuation that only queries the import and side interfaces preserves freshness. -/
+theorem bind_right (h : FreshKeyQueries available program)
+    (hk : ∀ x, AllQueriesSatisfy (k x) IsNonKeyQuery) :
     FreshKeyQueries available (program >>= k) := by
   induction program using OracleComp.inductionOn generalizing available with
-  | pure x => simpa only [LawfulMonad.pure_bind] using hk x available
+  | pure x =>
+    simpa using bind_left (available := available) (hk x) (k := Pure.pure)
+      (fun y => FreshKeyQueries.pure available y)
   | query_bind q next ih =>
     rw [bind_assoc]
     rcases q with q | q | q

@@ -133,8 +133,8 @@ theorem cached_impl_unprogrammed {state updated : spec.QueryCache} {program : AL
 
 end Cached
 
-/-- Run two oracles independently. Each optional program updates its own factor. If any
-requested update fails, the product installation fails. -/
+/-- Route queries to their factors, which keep separate private states and share imports.
+Each optional program updates its own factor. Installation succeeds if both updates succeed. -/
 @[expose] def prod {κ : Type} {other : OracleSpec κ}
     (a : ProgrammableOracle I spec) (b : ProgrammableOracle I other) :
     ProgrammableOracle I (spec + other) where

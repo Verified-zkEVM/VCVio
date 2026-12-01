@@ -6,7 +6,7 @@ Authors: ArkLib Contributors
 
 module
 public import VCVio.OracleComp.StatefulOracle.Stages
-import VCVio.OracleComp.MapLens
+import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfinite
 
 /-!
@@ -221,39 +221,33 @@ private theorem fixed_agrees (g : ∀ t, keyed t)
     (z : α × keyed.QueryCache)
     (hz : z ∈ support (((fixedTable keyed g).runStage program).run cache)) :
     z.2.AgreesWithFn (QueryImpl.ofFn g) := by
-  induction program using OracleComp.inductionOn generalizing cache z with
-  | pure a =>
-    change z ∈ support (pure (a, cache) : OracleComp I _) at hz
-    simp only [support_pure, Set.mem_singleton_iff] at hz
-    exact hz.symm ▸ hagree
-  | query_bind t k ih =>
-    simp only [runStage, simulateQ_bind, simulateQ_spec_query] at hz
-    obtain ⟨⟨u, cache'⟩, hu, htail⟩ := (mem_support_bind_iff _ _ _).mp hz
-    change keyed.QueryCache at cache'
-    apply ih u cache' _ z htail
-    rcases t with n | t
-    · change (u, cache') ∈ support ((fun x : I n => (x, cache)) <$>
-        (liftM (I.query n) : OracleComp I _)) at hu
-      rw [support_map] at hu
-      obtain ⟨v, _, heq⟩ := hu
-      have hcache : cache = cache' := congrArg Prod.snd heq
-      exact hcache ▸ hagree
-    · change (u, cache') ∈ support
-        ((((QueryImpl.ofFn g).liftTarget (OracleComp I)).withCaching t).run cache) at hu
-      cases hc : cache t with
-      | none =>
-        rw [QueryImpl.withCaching_run_none _ hc] at hu
-        change (u, cache') ∈ support
-          ((fun v => (v, cache.cacheQuery t v)) <$> (pure (g t) : OracleComp I _)) at hu
-        simp only [LawfulApplicative.map_pure, support_pure] at hu
-        have hcache : cache' = cache.cacheQuery t (g t) := congrArg Prod.snd hu
-        rw [hcache]
-        exact (QueryCache.agreesWithFn_cacheQuery_iff _ _ _ _ hc).mpr ⟨hagree, rfl⟩
-      | some v =>
-        rw [QueryImpl.withCaching_run_some _ hc] at hu
-        simp only [support_pure] at hu
-        have hcache : cache' = cache := congrArg Prod.snd hu
-        exact hcache.symm ▸ hagree
+  refine simulateQ_run_preservesInv (fixedTable (I := I) keyed g).withImports.impl
+    (fun c => c.AgreesWithFn (QueryImpl.ofFn g)) ?_ program cache hagree z hz
+  rintro t cache hagree ⟨u, cache'⟩ hu
+  change keyed.QueryCache at cache cache'
+  rcases t with n | t
+  · change (u, cache') ∈ support ((fun x : I n => (x, cache)) <$>
+      (liftM (I.query n) : OracleComp I _)) at hu
+    rw [support_map] at hu
+    obtain ⟨v, _, heq⟩ := hu
+    have hcache : cache = cache' := congrArg Prod.snd heq
+    exact hcache ▸ hagree
+  · change (u, cache') ∈ support
+      ((((QueryImpl.ofFn g).liftTarget (OracleComp I)).withCaching t).run cache) at hu
+    cases hc : cache t with
+    | none =>
+      rw [QueryImpl.withCaching_run_none _ hc] at hu
+      change (u, cache') ∈ support
+        ((fun v => (v, cache.cacheQuery t v)) <$> (pure (g t) : OracleComp I _)) at hu
+      simp only [LawfulApplicative.map_pure, support_pure] at hu
+      have hcache : cache' = cache.cacheQuery t (g t) := congrArg Prod.snd hu
+      rw [hcache]
+      exact (QueryCache.agreesWithFn_cacheQuery_iff _ _ _ _ hc).mpr ⟨hagree, rfl⟩
+    | some v =>
+      rw [QueryImpl.withCaching_run_some _ hc] at hu
+      simp only [support_pure] at hu
+      have hcache : cache' = cache := congrArg Prod.snd hu
+      exact hcache.symm ▸ hagree
 
 /-- Every entry produced by a fixed-table execution from the empty cache agrees with its table. -/
 theorem fixedTable_agrees (side : StatefulOracle I ambient) (g : ∀ t, keyed t)

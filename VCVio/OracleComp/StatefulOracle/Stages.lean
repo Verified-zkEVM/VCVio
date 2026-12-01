@@ -5,6 +5,7 @@ Authors: Quang Dao
 -/
 
 module
+public import VCVio.OracleComp.MapLens
 public import VCVio.OracleComp.StatefulOracle.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.OracleComp.SimSemantics.StateT.Measure
@@ -21,11 +22,10 @@ open OracleSpec OracleComp
 variable {ι κ ν : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}
 
 /-- Reassociate three oracle slots while preserving each query and its response type. -/
-@[expose] def reassocRight : QueryImpl ((a + b) + c) (OracleComp (a + (b + c))) where
-  toFun
-  | .inl (.inl q) => liftM ((a + (b + c)).query (.inl q))
-  | .inl (.inr q) => liftM ((a + (b + c)).query (.inr (.inl q)))
-  | .inr q => liftM ((a + (b + c)).query (.inr (.inr q)))
+@[expose] def reassocRight : QueryImpl ((a + b) + c) (OracleComp (a + (b + c))) :=
+  (QueryImpl.id' (a + (b + c))).comapLens
+    (PFunctor.Lens.Equiv.sumAssoc (P := a.toPFunctor) (Q := b.toPFunctor)
+      (R := c.toPFunctor)).toLens
 
 /-- Reassociating the handlers with the slots preserves the interpreted computation. -/
 theorem simulateQ_reassocRight {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
@@ -33,11 +33,9 @@ theorem simulateQ_reassocRight {m : Type → Type} [Monad m] [LawfulMonad m] {α
     (program : OracleComp ((a + b) + c) α) :
     simulateQ (ha + (hb + hc)) (simulateQ reassocRight program) =
       simulateQ ((ha + hb) + hc) program := by
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  rintro ((q | q) | q)
-  · exact simulateQ_spec_query (ha + (hb + hc)) (.inl q)
-  · exact simulateQ_spec_query (ha + (hb + hc)) (.inr (.inl q))
-  · exact simulateQ_spec_query (ha + (hb + hc)) (.inr (.inr q))
+  rw [reassocRight, ← mapLens_eq_simulateQ, OracleComp.simulateQ_mapLens]
+  congr 1
+  ext ((q | q) | q) : 1 <;> exact LawfulFunctor.id_map _
 
 variable {I : OracleSpec ν}
 
@@ -195,21 +193,20 @@ theorem runStage_reassocRight (side : StatefulOracle I spec)
     (side.prod (.ofStateless answers)).runStage
       (simulateQ QueryImpl.reassocRight program) =
     (side.withImports.prod (.ofStateless answers)).runStage (program.liftRight I) := by
-  rw [runStage_liftComp, runStage]
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  rw [runStage_liftComp, runStage, QueryImpl.reassocRight, ← mapLens_eq_simulateQ,
+    OracleComp.simulateQ_mapLens]
+  congr 1
+  apply QueryImpl.ext
   rintro ((coin | query) | keyed)
-  · simp only [QueryImpl.reassocRight, QueryImpl.mk_apply, simulateQ_spec_query]
-    apply StateT.ext
+  · apply StateT.ext
     rintro ⟨s, u⟩
     change (liftM (QueryImpl.id' I coin) :
       StateT (side.State × PUnit) (OracleComp I) _).run (s, u) = _
     simp [withImports, prod, QueryImpl.parallelStateT,
       Functor.map_map]
     rfl
-  · simp only [QueryImpl.reassocRight, QueryImpl.mk_apply, simulateQ_spec_query]
-    rfl
-  · simp only [QueryImpl.reassocRight, QueryImpl.mk_apply, simulateQ_spec_query]
-    rfl
+  · exact LawfulFunctor.id_map _
+  · exact LawfulFunctor.id_map _
 
 /-- Experiments agree when a program reassociates import, side and keyed queries. -/
 theorem experiment_reassocRight (side : StatefulOracle I spec)

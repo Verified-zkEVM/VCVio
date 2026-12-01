@@ -42,7 +42,10 @@ end OracleComp
 
 /-- An implementation of `E` with private state initialized by `init` and access to `I`.
 The bundle packages the state index of `QueryImpl.Stateful` so a game can accept any such
-implementation. Use `ofHandler h s₀` for a fixed start. -/
+implementation. Use `ofHandler h s₀` for a fixed start. `fresh` samples independent answers,
+`cached` samples once per key, and `prod` combines interfaces. The logged runners `run`,
+`runFrom`, and `resume` return a `RunResult`. Games use `runStage` and `runGame` to share state
+across stages. `map_output_run_withImports` identifies the two runners’ outputs. -/
 structure StatefulOracle {ι κ : Type} (I : OracleSpec ι) (E : OracleSpec κ) where
   /-- Private state shared by successive queries. -/
   State : Type
@@ -264,7 +267,7 @@ variable {δ : Type} {spec : OracleSpec δ}
   init := pure ∅
   impl := spec.randomOracle
 
-/-- Run two independent oracles side by side, routing each query to its summand. -/
+/-- Route each query to its summand. The factors keep separate private states and share imports. -/
 @[expose] def prod {other : OracleSpec κ} (a : StatefulOracle I spec) (b : StatefulOracle I other) :
     StatefulOracle I (spec + other) where
   State := a.State × b.State
