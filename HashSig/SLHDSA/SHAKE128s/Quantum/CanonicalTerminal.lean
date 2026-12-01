@@ -28,6 +28,28 @@ namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open SLHDSA.SHAKE128s.CanonicalGraph ShareGame
 
+/-- The verifier's unopened-match event at a fixed signing ledger is the same
+under the full and reference graph overlays of the same base table. -/
+theorem wire_verify_unopenedMatch_iff (setup : Setup) (served : List HashOutput)
+    (base : Bytes → HashOutput) (request : Message) (wire : Bytes) :
+    let fullCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
+      some (full setup base input)
+    let openCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
+      some (reference setup served base input)
+    let hit := fun input => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+      (locateGuess setup.publicSeed input)
+    (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog fullCache setup.pk request wire,
+        entry.1 = .inr input) ∧ hit input) ↔
+      ∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog openCache setup.pk request wire,
+        entry.1 = .inr input) ∧ hit input := by
+  dsimp only
+  refine HiddenVerifier.wire_verify_hit_iff _ _ _ _ _ _ ?_
+  intro input h
+  change full setup base input = reference setup served base input
+  by_contra hne
+  exact h (unopenedMatch_of_reference_ne_full setup served base input (Ne.symm hne))
+
+
 variable {X : Type} [Fintype X] [DecidableEq X]
   (address : X → Bytes) (base : Bytes → HashOutput) (memo : Bytes → Digest)
   {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}

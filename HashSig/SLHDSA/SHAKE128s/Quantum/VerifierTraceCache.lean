@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
+import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 import all HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
 import all HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
@@ -40,30 +41,6 @@ theorem wire_verify_log_eq_of_agree (left right : QueryCache HashSpec) (pk : Pub
   cases hi : e.1 with
   | inl _ => rfl
   | inr x => exact congrArg Bridge.answerEquiv (agree x ⟨e, he, hi⟩)
-
-private theorem mem_replayLog_iff_queriesUnder {α : Type} (cache : QueryCache HashSpec)
-    (p : OracleComp HashSpec α) (probe : Bytes) :
-    (∃ e ∈ (simulateQ (replay cache).withLogging p).run.run.2, e.1 = probe) ↔
-      QueriesUnder cache p probe := by
-  induction p using OracleComp.inductionOn with
-  | pure a =>
-    constructor
-    · simp
-    · intro h
-      cases h
-  | query_bind input next ih =>
-    change (∃ e ∈ (simulateQ (replay cache).withLogging
-      (query (spec := HashSpec) input >>= next)).run.run.2, e.1 = probe) ↔ _
-    rw [OracleComp.run_withLogging_query_bind]
-    simp only [List.mem_cons, exists_eq_or_imp]
-    constructor
-    · rintro (rfl | ht)
-      · exact .head input next
-      · exact .tail input probe next ((ih (replay cache input)).mp ht)
-    · intro h
-      rcases HonestProbes.queriesUnder_query_bind_cases h with rfl | ht
-      · exact Or.inl rfl
-      · exact Or.inr ((ih (replay cache input)).mpr ht)
 
 /-- Record the actual raw verifier inputs in a sparse cache extending the supplied cache. -/
 noncomputable def verifierTraceCache (table initial : QueryCache HashSpec) (pk : PublicKey)
@@ -131,8 +108,9 @@ theorem wireVerifyResult_mem_support_verifierTraceCache
   let verify := Scheme.verify (m := OracleComp HashSpec) pk request wire
   have h := mem_support_cacheOfFixedTrace verify (replay table) initial agree
   have result := SameRandomizer.fixed_verify (replayWire table) pk request wire
-  have paperEq : SameRandomizer.paperTable (replayWire table) = replay table :=
-    funext fun x => Bridge.answerEquiv.symm_apply_apply _
+  have paperEq : SameRandomizer.paperTable (replayWire table) = replay table := by
+    ext x : 1
+    rw [SameRandomizer.paperTable_apply, replayWire_apply, Equiv.symm_apply_apply]
   rw [paperEq] at result
   let : HasQuery HashSpec Id := (replay table).toHasQuery
   rw [← VerifierNaturality.verify_simulate (replay table) (fun _ => rfl)] at result

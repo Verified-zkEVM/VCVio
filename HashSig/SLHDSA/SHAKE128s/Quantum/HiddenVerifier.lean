@@ -6,11 +6,13 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Proof.ClaimsQueried
-public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
+public import HashSig.SLHDSA.SHAKE128s.Proof.CacheReplay
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.QueryBudget
+import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes.Keygen
+import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.Coinductive.DynSystem
+import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 
 /-!
 # Fixed-table query witnesses for the wire verifier
@@ -58,11 +60,11 @@ theorem queriesUnder_hit_iff {α : Type} (p : OracleComp HashSpec α)
 
 /-- The deterministic wire handler matching a paper replay cache.
 The verifier's raw queries use the right summand. -/
-@[simps]
+@[expose, simps]
 def replayWire (cache : QueryCache HashSpec) : QueryImpl (Game.World FIPS205.Answer) Id where
-  toFun
+  toFun input := match input with
     | .inl n => pure (0 : Fin (n + 1))
-    | .inr input => Bridge.answerEquiv (replay cache input)
+    | .inr x => Bridge.answerEquiv (replay cache x)
 
 private abbrev translate {α : Type} (p : OracleComp HashSpec α) :
     OracleComp (Game.World FIPS205.Answer) α :=
@@ -92,39 +94,52 @@ private theorem translated_log_cons {α : Type} (cache : QueryCache HashSpec) (i
   rw [translate_query, simulateQ_query_bind]
   simp only [OracleQuery.input_query, OracleQuery.cont_query, id_eq, monadLift_self,
     WriterT.run_bind', QueryImpl.run_withLogging_apply, Id.run_bind, Id.run_map, Prod.map_snd,
-    replayWire, Id.run_pure, List.singleton_append]
+    replayWire_apply, Id.run_pure, List.singleton_append]
   change _ :: (simulateQ (replayWire cache).withLogging
     (translate (next
       (Bridge.answerEquiv.symm (Bridge.answerEquiv (replay cache input)))))).run.run.2 = _
   rw [Equiv.symm_apply_apply]
   rfl
 
-private theorem mem_translated_log_iff {α : Type} (cache : QueryCache HashSpec)
+private theorem translated_log_eq_map {α : Type} (cache : QueryCache HashSpec)
+    (p : OracleComp HashSpec α) :
+    (simulateQ (replayWire cache).withLogging (translate p)).run.run.2 =
+      ((simulateQ (replay cache).withLogging p).run.run.2.map fun entry =>
+        ⟨.inr entry.1, Bridge.answerEquiv entry.2⟩) := by
+  induction p using OracleComp.inductionOn with
+  | pure a => simp [translate]
+  | query_bind input next ih =>
+    change (simulateQ (replayWire cache).withLogging
+      (translate (query (spec := HashSpec) input >>= next))).run.run.2 =
+      ((simulateQ (replay cache).withLogging
+        (query (spec := HashSpec) input >>= next)).run.run.2.map fun entry =>
+          ⟨.inr entry.1, Bridge.answerEquiv entry.2⟩)
+    rw [translated_log_cons, OracleComp.run_withLogging_query_bind, List.map_cons, ih]
+    rfl
+
+private theorem mem_replayLog_iff_queriesUnder {α : Type} (cache : QueryCache HashSpec)
     (p : OracleComp HashSpec α) (probe : Bytes) :
-    (∃ entry ∈ (simulateQ (replayWire cache).withLogging (translate p)).run.run.2,
-      entry.1 = .inr probe) ↔ QueriesUnder cache p probe := by
+    (∃ e ∈ (simulateQ (replay cache).withLogging p).run.run.2, e.1 = probe) ↔
+      QueriesUnder cache p probe := by
   induction p using OracleComp.inductionOn with
   | pure a =>
     constructor
-    · simp [translate]
+    · simp
     · intro h
       cases h
   | query_bind input next ih =>
-    change (∃ entry ∈ (simulateQ (replayWire cache).withLogging
-      (translate (query (spec := HashSpec) input >>= next))).run.run.2,
-        entry.1 = .inr probe) ↔ QueriesUnder cache (query (spec := HashSpec) input >>= next) probe
-    rw [translated_log_cons]
+    change (∃ e ∈ (simulateQ (replay cache).withLogging
+      (query (spec := HashSpec) input >>= next)).run.run.2, e.1 = probe) ↔ _
+    rw [OracleComp.run_withLogging_query_bind]
+    simp only [List.mem_cons, exists_eq_or_imp]
     constructor
-    · rintro ⟨entry, hentry, hkey⟩
-      rcases List.mem_cons.mp hentry with rfl | htail
-      · obtain rfl := Sum.inr.inj hkey
-        exact .head input next
-      · exact .tail input probe next ((ih (replay cache input)).1 ⟨entry, htail, hkey⟩)
+    · rintro (rfl | ht)
+      · exact .head input next
+      · exact .tail input probe next ((ih (replay cache input)).mp ht)
     · intro h
-      rcases HonestProbes.queriesUnder_query_bind_cases h with rfl | htail
-      · exact ⟨_, List.mem_cons_self, rfl⟩
-      · obtain ⟨entry, hentry, hkey⟩ := (ih (replay cache input)).2 htail
-        exact ⟨entry, List.mem_cons_of_mem _ hentry, hkey⟩
+      rcases HonestProbes.queriesUnder_query_bind_cases h with rfl | ht
+      · exact Or.inl rfl
+      · exact Or.inr ((ih (replay cache input)).mpr ht)
 
 /-- The raw FIPS 205 verifier log under a fixed paper replay table. -/
 noncomputable def wireVerifyLog (cache : QueryCache HashSpec) (pk : PublicKey)
@@ -159,17 +174,33 @@ theorem wire_verify_eq_of_no_hit (left right : QueryCache HashSpec) (pk : Public
   rw [QueryImpl.fst_map_run_withLogging, QueryImpl.fst_map_run_withLogging] at result
   exact result
 
+/-- The stock verifier's ordered raw query log is the hash-only verifier log,
+with each answer encoded as one 30-byte oracle response. -/
+theorem wire_verify_log_eq_map (cache : QueryCache HashSpec) (pk : PublicKey)
+    (request : Message) (wire : Bytes) :
+    wireVerifyLog cache pk request wire =
+      ((simulateQ (replay cache).withLogging
+        (Scheme.verify (m := OracleComp HashSpec) pk request wire)).run.run.2.map fun entry =>
+          ⟨.inr entry.1, Bridge.answerEquiv entry.2⟩) := by
+  unfold wireVerifyLog
+  rw [← Bridge.simulateQ_relabel_verify]
+  let forward := QueryImpl.ofLift HashSpec (OracleComp OracleWorld)
+  rw [← VerifierNaturality.verify_simulate forward (fun _ => rfl)]
+  exact translated_log_eq_map cache _
+
 /-- A raw query occurs in the wire verifier's log exactly when it is reached by
 the corresponding hash-only replay. -/
 theorem mem_wire_verify_log_iff (cache : QueryCache HashSpec) (pk : PublicKey)
     (request : Message) (wire probe : Bytes) :
     (∃ entry ∈ wireVerifyLog cache pk request wire, entry.1 = .inr probe) ↔
       QueriesUnder cache (Scheme.verify (m := OracleComp HashSpec) pk request wire) probe := by
-  unfold wireVerifyLog
-  rw [← Bridge.simulateQ_relabel_verify]
-  let forward := QueryImpl.ofLift HashSpec (OracleComp OracleWorld)
-  rw [← VerifierNaturality.verify_simulate forward (fun _ => rfl)]
-  exact mem_translated_log_iff cache _ probe
+  rw [wire_verify_log_eq_map, ← mem_replayLog_iff_queriesUnder]
+  simp only [List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨entry, hmem, rfl⟩, hkey⟩
+    exact ⟨entry, hmem, Sum.inr.inj hkey⟩
+  · rintro ⟨entry, hmem, rfl⟩
+    exact ⟨_, ⟨entry, hmem, rfl⟩, rfl⟩
 
 /-- The stock verifier has the same raw first-hit event under any two fixed
 tables agreeing away from that event. -/
@@ -195,28 +226,3 @@ theorem wire_verify_log_length_le (cache : QueryCache HashSpec) (pk : PublicKey)
     (Bridge.isTotalQueryBound_FIPS205_verify _ _ _)
 
 end SLHDSA.SHAKE128s.HiddenVerifier
-
-namespace SLHDSA.SHAKE128s.CanonicalOverlay
-
-/-- The verifier's unopened-match event at a fixed signing ledger is the same
-under the full and reference graph overlays of the same base table. -/
-theorem wire_verify_unopenedMatch_iff (setup : ShareGame.Setup) (served : List HashOutput)
-    (base : Bytes → HashOutput) (request : Message) (wire : Bytes) :
-    let fullCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
-      some (full setup base input)
-    let openCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
-      some (reference setup served base input)
-    let hit := fun input => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
-      (locateGuess setup.publicSeed input)
-    (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog fullCache setup.pk request wire,
-        entry.1 = .inr input) ∧ hit input) ↔
-      ∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog openCache setup.pk request wire,
-        entry.1 = .inr input) ∧ hit input := by
-  dsimp only
-  refine HiddenVerifier.wire_verify_hit_iff _ _ _ _ _ _ ?_
-  intro input h
-  change full setup base input = reference setup served base input
-  by_contra hne
-  exact h (unopenedMatch_of_reference_ne_full setup served base input (Ne.symm hne))
-
-end SLHDSA.SHAKE128s.CanonicalOverlay
