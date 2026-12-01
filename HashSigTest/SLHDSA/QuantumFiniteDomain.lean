@@ -6,6 +6,8 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
+import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeBudget
+import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Game
 import all HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 
@@ -100,5 +102,35 @@ example (event : Result → ℝ≥0∞) :
         let table ← $ᵗ (domain → FIPS205.Answer)
         weightedExperimentAt testScheme testAdversary domain Finset.Subset.rfl table] :=
   experiment_eq_lintegral_fixed_table testScheme testAdversary event _ Finset.Subset.rfl
+
+/-- Two one-hash signatures and one coherent call cost three physical port queries. -/
+example : (Runtime.compile (E := QReg.of Unit) testScheme testAdversary).IsQueryBound
+    fun _ => 3 := by
+  refine Runtime.compile_budget (E := QReg.of Unit) testScheme testAdversary 1 2 0 1 0 ?_ ?_ ?_ ?_
+  · intro pk
+    simp only [testAdversary, Program.sign, Program.Within]
+    refine ⟨0, by decide, 1, by decide, ?_, ?_, fun _ => ?_⟩
+    · simp [SignatureAlg.IsHashQuery]
+    · simp [SignatureAlg.IsSignQuery]
+    refine ⟨by decide, 0, by decide, 1, by decide, ?_, ?_, fun _ i => ?_⟩
+    · simp [SignatureAlg.IsHashQuery]
+    · simp [SignatureAlg.IsSignQuery]
+    split <;> simp [Program.Within]
+  · simp [testScheme, Runtime.HashBound]
+  · intro sk msg
+    simp [testScheme, Runtime.HashBound]
+  · intro pk msg sig
+    simp [testScheme, Runtime.HashBound]
+
+example (event : Result → ℝ≥0∞) :
+    letI : AddCommGroup FIPS205.Answer := answerXorGroup
+    letI : MeasurableSpace (analysisDomain testScheme testAdversary → FIPS205.Answer) := ⊤
+    experiment testScheme testAdversary event =
+      ∫⁻ table, Runtime.observeResult
+        ((additiveOracleRuntime table).run₂ .instruments
+          (Runtime.compile (E := QReg.of Unit) testScheme testAdversary))
+        (testAdversary.initial.prod (additiveOracleRuntime table).init) event
+        ∂𝒟[$ᵗ (analysisDomain testScheme testAdversary → FIPS205.Answer)] :=
+  Runtime.experiment_eq_runtime (E := QReg.of Unit) testScheme testAdversary event
 
 end SLHDSA.SHAKE128s.QuantumGame
