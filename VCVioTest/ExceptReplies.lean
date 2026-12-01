@@ -5,7 +5,8 @@ Authors: VCVio Contributors
 -/
 
 module
-public import VCVio.OracleComp.SimSemantics.ExceptT.Basic
+public import VCVio.OracleComp.SimSemantics.ExceptT.Answer
+public import ToMathlib.Control.WriterT
 public import VCVio.OracleComp.QueryTracking.Structures
 public import VCVio.OracleComp.ProbComp.Basic
 import Mathlib.Tactic.NormNum
@@ -21,7 +22,7 @@ A separate optional reply returns `ok none`, which allows the next request to ru
 
 public section
 
-open OracleComp OracleSpec OracleComp.ExceptReplies
+open OracleComp OracleSpec
 
 namespace ExceptRepliesTest
 
@@ -57,22 +58,13 @@ abbrev Cache := QueryCache spec
 
 /-- Prefix cost is `3 + 5`, the trace is `7 -> 71 -> 712`, and both cache entries remain. -/
 theorem prefix_joint :
-    (simulateQ (ExceptReplies.exceptAnswers request)
-      (compile Unit client)).runAdd.run (7, ∅) =
+    (simulateQ request.exceptAnswers (withExcept Unit client)).runAdd.run (7, ∅) =
       pure ((Except.error (), 8), (712, ((∅ : Cache).cacheQuery 0 ()).cacheQuery 1 ())) := by
-  rw [runAdd_run_simulateQ_compile]
+  rw [simulateQ_withExcept]
   norm_num [client, simulateQ_bind, simulateQ_spec_query, ExceptT.run_bind,
     request, AddWriterT.runAdd, WriterT.run_bind, StateT.run_bind, StateT.run_map,
     bind_map_left, map_bind, bind_assoc, Prod.map, nextState, charge, OracleQuery.input_query]
   rfl
-
-/-- The stopped tail leaves its cache entry absent despite its presence in the source client. -/
-theorem stopped_cache_entry :
-    (fun z => z.2.2 2) <$>
-      (simulateQ (ExceptReplies.exceptAnswers request)
-        (compile Unit client)).runAdd.run (7, ∅) = pure none := by
-  rw [prefix_joint]
-  simp
 
 /-- A normal optional reply can be absent without being an outer exception. -/
 @[expose, simps] def optionalRequest :
@@ -87,11 +79,57 @@ theorem stopped_cache_entry :
 
 /-- `ok none` continues to a second normal reply and increments the state twice. -/
 theorem ok_none_continues :
-    (simulateQ (spec := (Bool →ₒ Option Bool).exceptReplies Unit)
-      (ExceptReplies.exceptAnswers optionalRequest) (compile Unit optionalClient)).run 0 =
+    (simulateQ optionalRequest.exceptAnswers (withExcept Unit optionalClient)).run 0 =
       pure (Except.ok (some false), 2) := by
-  rw [simulateQ_compile]
+  rw [simulateQ_withExcept]
   simp [optionalClient, simulateQ_bind, ExceptT.run_bind,
     optionalRequest, StateT.run_bind]
+
+/-! ## The stopped program itself, with two errors and answers that depend on the query -/
+
+/-- Query `n` is answered in `Fin (n + 1)`. -/
+abbrev sized : OracleSpec ℕ := OracleSpec.ofFn fun n => Fin (n + 1)
+
+/-- Ask at `2`, then ask at the answer. -/
+def sizedClient : OracleComp sized ℕ := do
+  let first ← liftM (sized.query 2)
+  let second ← liftM (sized.query first.val)
+  pure (first.val + second.val)
+
+/-- The stopped program asks the same two queries, the second at the first ordinary answer, and
+returns the first error unchanged. -/
+example : withExcept Bool sizedClient = (do
+    let first ← liftM ((sized.withExcept Bool).query 2)
+    match first with
+    | .error error => pure (.error error)
+    | .ok first => do
+      let second ← liftM ((sized.withExcept Bool).query first.val)
+      match second with
+      | .error error => pure (.error error)
+      | .ok second => pure (.ok (first.val + second.val))) := by
+  simp only [sizedClient, withExcept_query_bind, withExcept_pure]
+  refine bind_congr fun first => ?_
+  cases first with
+  | error error => rfl
+  | ok first =>
+    exact bind_congr fun second => by cases second <;> rfl
+
+/-- A handler that answers the largest value, and fails with `true` at query `1` and `false`
+at query `5`. -/
+def sizedHandler : QueryImpl sized (ExceptT Bool Id) where
+  toFun n := if n = 1 then throw true else if n = 5 then throw false else pure (Fin.last n)
+
+/-- All answers ordinary: the result is returned. -/
+example : simulateQ sizedHandler.exceptAnswers (withExcept Bool sizedClient) =
+    (pure (.ok 4) : Id (Except Bool ℕ)) := by
+  rw [simulateQ_withExcept]
+  rfl
+
+/-- An error at the first query is returned with its own value, not the other error. -/
+example : simulateQ sizedHandler.exceptAnswers
+    (withExcept Bool (liftM (sized.query 1) >>= fun _ => liftM (sized.query 5))) =
+    (pure (.error true) : Id (Except Bool (Fin 6))) := by
+  rw [simulateQ_withExcept]
+  rfl
 
 end ExceptRepliesTest
