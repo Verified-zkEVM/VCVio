@@ -9,7 +9,6 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 public import VCVio.Quantum.Comp.RankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
-import HashSig.SLHDSA.SHAKE128s.Proof.ShareBlindFacts
 import VCVio.Quantum.Comp.Simulation
 
 /-!
@@ -27,7 +26,7 @@ open scoped BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open CanonicalGraph ShareGame
+open CanonicalGraph
 
 /-- The digest draw and returned bytes of an honest signing request. -/
 abbrev SigningResult := Option (Digest × HashOutput) × Option Bytes
@@ -58,7 +57,7 @@ private theorem referenceLedger_available (setup : Setup) (i : Node)
   cases port with
   | inl u => exact h
   | inr msg =>
-    refine ShareBlindFacts.available_mono setup ?_ i h
+    refine CanonicalAvailability.available_mono setup.table.1 ?_ i h
     change ∀ d ∈ served, d ∈ serveSigningDigest served result.1
     cases result.1 <;> intro d hd <;> simp [serveSigningDigest, hd]
 

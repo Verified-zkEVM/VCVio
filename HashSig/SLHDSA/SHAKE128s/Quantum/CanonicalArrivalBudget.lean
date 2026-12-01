@@ -23,7 +23,7 @@ open scoped BigOperators ComplexOrder Topology
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open CanonicalGraph ShareGame
+open CanonicalGraph
 
 variable {X : Type} [Fintype X] [DecidableEq X]
 

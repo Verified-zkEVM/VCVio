@@ -158,6 +158,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.Averaging
 public import HashSig.SLHDSA.SHAKE128s.Proof.BlockViews
 public import HashSig.SLHDSA.SHAKE128s.Proof.CacheReplay
 public import HashSig.SLHDSA.SHAKE128s.Proof.CachedRun
+public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalCells
 public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Address
 public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Children
 public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Correspondence
@@ -172,6 +173,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.CapRem
 public import HashSig.SLHDSA.SHAKE128s.Proof.Chain
 public import HashSig.SLHDSA.SHAKE128s.Proof.Checksum
 public import HashSig.SLHDSA.SHAKE128s.Proof.ChecksumAntichain
+public import HashSig.SLHDSA.SHAKE128s.Proof.CollisionToDeviating
 public import HashSig.SLHDSA.SHAKE128s.Proof.CombinedCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.Correctness.BinaryPath
 public import HashSig.SLHDSA.SHAKE128s.Proof.Correctness.Fors
@@ -189,6 +191,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.Extraction.Wots
 public import HashSig.SLHDSA.SHAKE128s.Proof.Extraction.WotsPreimage
 public import HashSig.SLHDSA.SHAKE128s.Proof.FiredCoverage
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsAdaptiveTargets
+public import HashSig.SLHDSA.SHAKE128s.Proof.ForsCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentration
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentrationExtended
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentrationOccupancy
@@ -196,6 +199,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentrationPoisson
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentrationSharper
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsDisclosureTape
+public import HashSig.SLHDSA.SHAKE128s.Proof.ForsLeafCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsLoadTail
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsMoments
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsPrefixCapacity
@@ -216,8 +220,10 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.HypertreeDispatch
 public import HashSig.SLHDSA.SHAKE128s.Proof.KeygenCost
 public import HashSig.SLHDSA.SHAKE128s.Proof.KeygenFresh
 public import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
+public import HashSig.SLHDSA.SHAKE128s.Proof.MerkleCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.MessageDigest
 public import HashSig.SLHDSA.SHAKE128s.Proof.NoticingTape
+public import HashSig.SLHDSA.SHAKE128s.Proof.PathEntry
 public import HashSig.SLHDSA.SHAKE128s.Proof.Presample
 public import HashSig.SLHDSA.SHAKE128s.Proof.RecorderView
 public import HashSig.SLHDSA.SHAKE128s.Proof.SecretGuessCharge
@@ -241,11 +247,14 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WarmedGame
 public import HashSig.SLHDSA.SHAKE128s.Proof.WarmedSplit
 public import HashSig.SLHDSA.SHAKE128s.Proof.WholeGameStructural
 public import HashSig.SLHDSA.SHAKE128s.Proof.WorkFinal
+public import HashSig.SLHDSA.SHAKE128s.Proof.WotsCharge
+public import HashSig.SLHDSA.SHAKE128s.Proof.WotsEntry
 public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssAuthentication
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAcceptance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalArrivalBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAvailability
@@ -288,10 +297,12 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageTransport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CoverageValidity
 public import HashSig.SLHDSA.SHAKE128s.Quantum.DeferredMemo
 public import HashSig.SLHDSA.SHAKE128s.Quantum.DeferredWire
+public import HashSig.SLHDSA.SHAKE128s.Quantum.FaultCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FirstFrameSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsDispatch
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsFreshBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsGuardBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLiveBudget
@@ -330,8 +341,11 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierClaims
+public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierFORSQueries
 public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierTraceCache
 public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
+public import HashSig.SLHDSA.SHAKE128s.Quantum.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Representation
 public import HashSig.SLHDSA.SHAKE128s.Statement.BitSecurity

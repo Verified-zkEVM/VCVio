@@ -344,6 +344,39 @@ theorem SensitiveNode.ext {left right : SensitiveNode} (hparent : left.parent = 
   cases List.head_eq_of_cons_eq (leftEq.symm.trans rightEq)
   rfl
 
+/-- The WOTS chain step with its incoming chain value as its only child. -/
+@[expose] def wotsHashNode (key : WotsKey) (chain : Fin chains) (step : Fin (w - 1)) :
+    SensitiveNode :=
+  ⟨.wotsHash key chain step,
+    .structural (wotsPosition key chain ⟨step.val, by have := step.isLt; omega⟩),
+    by by_cases hzero : step.val = 0 <;>
+      simp [StructuralNode.children, wotsPosition, hzero]⟩
+
+/-- The FORS leaf with its secret value as its only child. -/
+@[expose] def forsLeafNode (key : ForsKey) (index : Fin (forsTrees * 2 ^ forsHeight)) :
+    SensitiveNode :=
+  ⟨.forsTree key ⟨0, by omega⟩ ⟨index.val, by simp [index.isLt]⟩,
+    .structural (.forsPrf key index), by
+      rw [StructuralNode.children, dite_eq_left rfl]⟩
+
+/-- A WOTS step below the digit released by signing reads an unavailable chain value. -/
+theorem not_available_wotsHashNode (cells : Cells) (served : List HashOutput)
+    (key : WotsKey) (chain : Fin chains) (step : Fin (w - 1))
+    (hbelow : step.val < revealedOf cells key chain) :
+    ¬ available cells served (wotsHashNode key chain step).child := by
+  change ¬ Available (revealedOf cells) (disclosed served)
+    (.structural (wotsPosition key chain ⟨step.val, by have := step.isLt; omega⟩))
+  unfold wotsPosition
+  split
+  · rename_i hzero
+    change step.val = 0 at hzero
+    change ¬ revealedOf cells key chain = 0
+    omega
+  · rename_i hzero
+    change step.val ≠ 0 at hzero
+    change ¬ revealedOf cells key chain ≤ (step.val - 1) + 1
+    omega
+
 variable (publicSeed : Digest)
 
 /-- The canonical input of a sensitive node, as a function of the one cell at stake. -/

@@ -26,7 +26,7 @@ open scoped BigOperators ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph ShareGame
+open SLHDSA.SHAKE128s.CanonicalGraph
 
 /-- The verifier's unopened-match event at a fixed signing ledger is the same
 under the full and reference graph overlays of the same base table. -/

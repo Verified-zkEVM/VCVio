@@ -49,6 +49,23 @@ theorem signInternalWithRandomizer_eq {m : Type → Type} [Monad m]
     (randomizer : Digest) (digest : HashOutput) : Signature :=
   @signAfter Id _ (replayQuery cache) randomizer sk digest
 
+/-- The FORS and hypertree components determine the structural signature at its randomizer. -/
+theorem cellSig_eq_of_parts (cache : QueryCache HashSpec) (sk : SecretKey)
+    (digest : HashOutput) (sig : Signature)
+    (hfors : sig.fors = @Fors.sign Id _ (replayQuery cache) (MessageDigest.forsIndices digest)
+      sk.seed sk.publicKey.seed (Scheme.forsAddress digest))
+    (hhypertree : sig.hypertree = @Hypertree.signLayers Id _ (replayQuery cache) sk.seed
+      sk.publicKey.seed layers 0 (MessageDigest.treeIndex digest).toNat
+      (MessageDigest.leafIndex digest).toFin
+      (@Fors.publicKeyFromSignature Id _ (replayQuery cache) sig.fors
+        (MessageDigest.forsIndices digest) sk.publicKey.seed (Scheme.forsAddress digest))) :
+    sig = cellSig cache sk sig.randomizer digest := by
+  obtain ⟨randomizer, fors, hypertree⟩ := sig
+  dsimp only at hfors hhypertree
+  subst fors
+  subst hypertree
+  rfl
+
 private theorem probes_signAfter (cache : QueryCache HashSpec) (randomizer : Digest)
     (sk : SecretKey) (digest : HashOutput) :
     Probes cache (signAfter (m := OracleComp HashSpec) randomizer sk digest)
@@ -81,31 +98,41 @@ private theorem signAfter_simulate {m : Type → Type} [Monad m] [LawfulMonad m]
     VerifierNaturality.fors_simulate impl himpl, Correctness.Naturality.hypertree_sign_simulate
       impl himpl]
 
+/-- Structural signing reads only the warm cache, so extending that cache preserves the
+signature at a fixed digest and randomizer. -/
+theorem cellSig_eq_of_warm_le (setup : Setup) (cache : QueryCache HashSpec)
+    (extendsWarm : ∀ input answer, setup.warm input = some answer → cache input = some answer)
+    (randomizer : Digest) (digest : HashOutput) :
+    cellSig cache setup.sk randomizer digest = cellSig setup.warm setup.sk randomizer digest := by
+  have hcache (input : Bytes)
+      (hquery : QueriesUnder setup.warm
+        (signAfter (m := OracleComp HashSpec) randomizer setup.sk digest) input) :
+      setup.warm input = cache input := by
+    obtain ⟨parent, hinput⟩ := probes_signAfter setup.warm randomizer setup.sk digest input hquery
+    change input = canonicalInput setup.publicSeed
+      (value (replayQuery setup.warm) setup.secretSeed setup.publicSeed) parent at hinput
+    rw [setup.value_replay_warm] at hinput
+    subst input
+    obtain hw := setup.warm_lookup parent
+    exact hw.trans (extendsWarm _ _ hw).symm
+  have h := simulateQ_replay_congr
+    (signAfter (m := OracleComp HashSpec) randomizer setup.sk digest) setup.warm cache hcache
+  rw [@signAfter_simulate Id Id.instMonad _ (replay setup.warm)
+      (replayQuery setup.warm) (fun _ => rfl)] at h
+  rw [@signAfter_simulate Id Id.instMonad _ (replay cache)
+      (replayQuery cache) (fun _ => rfl)] at h
+  exact h.symm
+
 /-- On the full table, signing after the digest returns the signature from the warm cache. -/
 theorem signAfter_full (setup : Setup) (base : Bytes → HashOutput)
     (randomizer : Digest) (digest : HashOutput) :
     @signAfter Id Id.instMonad (⟨full setup base⟩ : HasQuery HashSpec Id)
       randomizer setup.sk digest = cellSig setup.warm setup.sk randomizer digest := by
   let table : QueryCache HashSpec := QueryCache.ofFn (some ∘ full setup base)
-  have hrep : ∀ input, replay table input = full setup base input := by
-    intro input
-    simp [replay, table]
-  have agrees (input : Bytes)
-      (hquery : QueriesUnder setup.warm
-        (signAfter (m := OracleComp HashSpec) randomizer setup.sk digest) input) :
-      setup.warm input = table input := by
-    obtain ⟨parent, hinput⟩ := probes_signAfter setup.warm randomizer setup.sk digest input hquery
-    change input = canonicalInput setup.publicSeed
-      (value (replayQuery setup.warm) setup.secretSeed setup.publicSeed) parent at hinput
-    rw [setup.value_replay_warm] at hinput
-    subst input
-    simp [table, full, setup.warm_lookup]
-  have h := simulateQ_replay_congr
-    (signAfter (m := OracleComp HashSpec) randomizer setup.sk digest) setup.warm table agrees
-  rw [@signAfter_simulate Id Id.instMonad _ (replay setup.warm)
-      (replayQuery setup.warm) (fun _ => rfl)] at h
-  rw [@signAfter_simulate Id Id.instMonad _ (replay table)
-      (⟨full setup base⟩ : HasQuery HashSpec Id) hrep] at h
-  exact h.symm
+  exact cellSig_eq_of_warm_le setup table
+    (fun input answer h => by
+      change some (full setup base input) = some answer
+      simp [full, h])
+    randomizer digest
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

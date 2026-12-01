@@ -23,7 +23,7 @@ open SLHDSA.SHAKE128s.CanonicalGraph
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame CanonicalTarget
+open CanonicalTarget
 
 /-- The canonical domain includes every structurally targeted payload. -/
 theorem mem_canonicalDomain_of_canonicalTarget_some {seed : Digest} {cells : Cells}
@@ -60,7 +60,7 @@ theorem reference_eq_base_of_canonicalTarget_some (setup : Setup) (served : List
   cases ho : openAt setup served input with
   | none => rfl
   | some output =>
-    have hw := ShareUntilBad.openAt_le_warm setup served input output ho
+    have hw := openAt_le_warm setup served input output ho
     rw [warm_eq_none_of_canonicalTarget_some setup h] at hw
     contradiction
 

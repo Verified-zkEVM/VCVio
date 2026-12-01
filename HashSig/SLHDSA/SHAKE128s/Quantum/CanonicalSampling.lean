@@ -26,7 +26,7 @@ open OracleComp OracleSpec
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open CanonicalGraph ShareGame
+open CanonicalGraph
 
 local notation "extendHashTable" => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
 
@@ -72,7 +72,7 @@ theorem keygenInternal_full (setup : Setup) (base : Bytes → HashOutput) :
   change @Merkle.node Id Id.instMonad handler setup.secretSeed setup.publicSeed
     (Hypertree.address (layers - 1) 0) subtreeHeight 0 = setup.pk.root at hroot
   change @Scheme.keygenInternal Id Id.instMonad handler _ _ _ = _
-  simp only [Scheme.keygenInternal, bind, pure, hroot]
+  simp only [Scheme.keygenInternal, hroot]
   rfl
 
 /-- Restricting the full overlay to a domain containing its canonical addresses and extending
@@ -163,7 +163,7 @@ private theorem full_split_eq_exchange (secretSeed prf : Digest) (table : D → 
     rfl
   · rw [Equiv.tableLabelProgram_apply_of_avoids input rawWord _ table outputs x
       (fun v _ he => hx ⟨v, he⟩)]
-    unfold full ShareGame.Setup.warm
+    unfold full Setup.warm
     rw [houtput]
     have hnone : Programming.cacheFrom publicSeed (Programming.cellsOfOutputs secretSeed outputs)
         outputs Programming.order ∅ x = none := by
