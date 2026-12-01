@@ -18,7 +18,7 @@ open scoped ComplexOrder
 
 namespace Quantum.StopBeforeQuery.Tests
 
-private abbrev W : QReg := QReg.of (Unit × Unit)
+local notation "W" => QReg.of (Unit × Unit)
 private abbrev D : QReg := QReg.of Unit
 
 /-- A unit query port for the stopping regression. -/
