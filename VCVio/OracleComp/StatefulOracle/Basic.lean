@@ -13,42 +13,36 @@ public import VCVio.OracleComp.SimSemantics.Append.Core
 
 /-! # Stateful oracles
 
-A `StatefulOracle I E` answers queries to `E` using private state and queries to `I`.
-Its `init` computation chooses the starting state. Use `pure s₀` for a fixed start.
-State-separating composition uses the explicit state index in `QueryImpl.Stateful I E σ`.
-The bundle hides that index so games can quantify over oracles. `ofHandler h s₀` bundles a handler.
+A `StatefulOracle I E` answers queries to `E` using private state and queries to `I`. It bundles a
+stateful handler `QueryImpl.Stateful I E σ` with its state type `σ` and a computation `init` that
+chooses the starting state, so a game can quantify over oracles without fixing their state type.
+`ofHandler h s₀` bundles a handler with a fixed start.
 
-`fresh` draws independent uniform answers, `cached` samples each key on demand, and `prod`
-runs two oracles side by side. The logged runners `run`, `runFrom` and `resume` return a
-`StatefulOracle.RunResult`. Games can also compose stages with `runStage` and draw the initial
-state once with `runGame`. The theorem `map_output_run_withImports` identifies their outputs.
+Examples: `ofStateless` wraps a stateless handler, `empty` answers the empty interface, `fresh`
+draws independent uniform answers, `cached` is the lazy random oracle, `fixedTable` answers from a
+function and caches the answers, and `prod` runs two oracles side by side. `route` rewrites
+another interface into this one.
+
+There are two runners.
+* The logged runners `run`, `runFrom` and `resume` return a `StatefulOracle.RunResult`: the
+  output, the final private state and the ordered log of the queries to `E`.
+* `experiment` runs a program over `I + E` against `withImports`, which passes the `I` queries
+  through. It draws the initial state once with `runGame`, so a game can run several stages as
+  one `StateT` computation and share the oracle state between them.
+
+The theorem `map_output_run_withImports` says the two runners return the same output.
 -/
 
 public section
 
-namespace OracleComp
-
-variable {ι κ α : Type} {L : OracleSpec ι} {R : OracleSpec κ}
-
-/-- Send every query of a program to the left summand of a combined interface. -/
-abbrev liftLeft (program : OracleComp L α) (R : OracleSpec κ) : OracleComp (L + R) α :=
-  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩)
-
-/-- Send every query of a program to the right summand of a combined interface. -/
-abbrev liftRight (program : OracleComp R α) (L : OracleSpec ι) : OracleComp (L + R) α :=
-  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_right.monadLift⟩)
-
-end OracleComp
+universe u v w
 
 /-- An implementation of `E` with private state initialized by `init` and access to `I`.
-The bundle packages the state index of `QueryImpl.Stateful` so a game can accept any such
-implementation. Use `ofHandler h s₀` for a fixed start. `fresh` samples independent answers,
-`cached` samples once per key, and `prod` combines interfaces. The logged runners `run`,
-`runFrom`, and `resume` return a `RunResult`. Games use `runStage` and `runGame` to share state
-across stages. `map_output_run_withImports` identifies the two runners’ outputs. -/
-structure StatefulOracle {ι κ : Type} (I : OracleSpec ι) (E : OracleSpec κ) where
+The bundle packages the state type of `QueryImpl.Stateful` so a game can accept any such
+implementation. Use `ofHandler h s₀` for a fixed start. -/
+structure StatefulOracle {ι κ : Type*} (I : OracleSpec ι) (E : OracleSpec.{_, v} κ) where
   /-- Private state shared by successive queries. -/
-  State : Type
+  State : Type v
   /-- Initial state drawn once by `run` or `runGame`. -/
   init : OracleComp I State
   /-- Answer a query to `E` and update the private state using queries to `I`. -/
@@ -57,8 +51,8 @@ structure StatefulOracle {ι κ : Type} (I : OracleSpec ι) (E : OracleSpec κ) 
 namespace StatefulOracle
 
 /-- Output, final private state, and ordered query log of a run. -/
-structure RunResult {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
-    (Γ : StatefulOracle I E) (α : Type) where
+structure RunResult {ι κ : Type*} {I : OracleSpec ι} {E : OracleSpec.{_, v} κ}
+    (Γ : StatefulOracle I E) (α : Type w) where
   private mk ::
   /-- Returned value of the completed phase. -/
   output : α
@@ -68,16 +62,18 @@ structure RunResult {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
   trace : OracleSpec.QueryLog E
 
 /-- Run results agree when all three paired observations agree. -/
-@[ext] theorem RunResult.ext {ι κ : Type} {I : OracleSpec ι}
-    {E : OracleSpec κ} {Γ : StatefulOracle I E} {α : Type}
+@[ext] theorem RunResult.ext {ι κ : Type*} {I : OracleSpec ι}
+    {E : OracleSpec.{_, v} κ} {Γ : StatefulOracle I E} {α : Type w}
     {a b : RunResult Γ α} (output : a.output = b.output)
     (state : a.state = b.state) (trace : a.trace = b.trace) : a = b := by
   cases a
   cases b
   simp_all
 
-variable {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
-    (Γ : StatefulOracle I E) {α β : Type}
+section runners
+
+variable {ι : Type*} {κ : Type u} {I : OracleSpec ι} {E : OracleSpec.{u, u} κ}
+    (Γ : StatefulOracle I E) {α β : Type u}
 
 /-- Run from a supplied state, recording only queries to `E` and their answers. -/
 def runFrom (s : Γ.State) (program : OracleComp E α) :
@@ -167,12 +163,15 @@ theorem mem_support_logged_of_generatedBy (program : OracleComp E α)
     simpa only [Prod.mk.injEq] using congrArg (fun p => (p.1, p.2.2)) heq
   exact same ▸ hlogged
 
+end runners
+
 section successBounds
 
 open MeasureTheory
 open scoped ENNReal
 
-variable {X : Type} [EvalDistSemantics (OracleComp I)]
+variable {ι : Type*} {κ : Type} {I : OracleSpec ι} {E : OracleSpec.{0, 0} κ}
+  (Γ : StatefulOracle I E) {α X : Type} [EvalDistSemantics (OracleComp I)]
   [LawfulEvalDistSemantics (OracleComp I)]
 
 /-- Average actual resumed success over the joint prefix result. The fixed continuation
@@ -240,109 +239,92 @@ section constructors
 
 open OracleComp OracleSpec
 
-variable {δ : Type} {spec : OracleSpec δ}
+variable {ι κ δ : Type*} {I : OracleSpec ι} {spec : OracleSpec.{_, v} δ}
 
 /-- Bundle a stateful handler with a fixed starting state. -/
-@[expose] def ofHandler {σ : Type} (h : QueryImpl.Stateful I spec σ) (s₀ : σ) :
+@[expose, reducible] def ofHandler {σ : Type v} (h : QueryImpl.Stateful I spec σ) (s₀ : σ) :
     StatefulOracle I spec := ⟨σ, pure s₀, h⟩
 
 /-- Lift a stateless query handler to an oracle with unit state. -/
-@[expose] def ofStateless (impl : QueryImpl spec (OracleComp I)) : StatefulOracle I spec where
-  State := PUnit
-  init := pure ⟨⟩
-  impl := impl.liftTarget _
+@[expose, reducible] def ofStateless (impl : QueryImpl spec (OracleComp I)) :
+    StatefulOracle I spec :=
+  ofHandler (QueryImpl.Stateful.ofStateless impl) PUnit.unit
 
 /-- The empty interface admits no queries. -/
-@[expose] def empty : StatefulOracle I []ₒ := ofStateless ⟨fun q => nomatch q⟩
+@[expose, reducible] def empty : StatefulOracle I emptySpec.{w, v} := ofStateless QueryImpl.empty
 
 /-- Sample an independent uniform answer to each query. -/
-@[expose] def fresh (spec : OracleSpec ι) [∀ i, SampleableType (spec.Range i)] :
+@[expose, reducible] def fresh (spec : OracleSpec.{_, 0} δ) [∀ i, SampleableType (spec.Range i)] :
     StatefulOracle unifSpec spec :=
   ofStateless uniformSampleImpl
 
 /-- Sample a uniform answer on the first query to each key and cache it for later queries. -/
-@[expose] def cached (spec : OracleSpec ι) [DecidableEq ι] [∀ i, SampleableType (spec.Range i)] :
-    StatefulOracle unifSpec spec where
-  State := spec.QueryCache
-  init := pure ∅
-  impl := spec.randomOracle
+@[expose, reducible] def cached {δ : Type} (spec : OracleSpec.{0, 0} δ) [DecidableEq δ]
+    [∀ i, SampleableType (spec.Range i)] : StatefulOracle unifSpec spec :=
+  ofHandler spec.randomOracle ∅
+
+/-- Answer each key from the fixed function `g`, recording the answers in a cache. -/
+@[expose, reducible] def fixedTable {δ : Type u} (keyed : OracleSpec.{u, u} δ) [DecidableEq δ]
+    (g : ∀ t, keyed t) : StatefulOracle I keyed :=
+  ofHandler ((QueryImpl.ofFn g).liftTarget (OracleComp I)).withCaching ∅
 
 /-- Route each query to its summand. The factors keep separate private states and share imports. -/
-@[expose] def prod {other : OracleSpec κ} (a : StatefulOracle I spec) (b : StatefulOracle I other) :
-    StatefulOracle I (spec + other) where
+@[expose, reducible] def prod {other : OracleSpec.{_, v} κ} (a : StatefulOracle I spec)
+    (b : StatefulOracle I other) : StatefulOracle I (spec + other) where
   State := a.State × b.State
   init := do return (← a.init, ← b.init)
   impl := a.impl.parallelStateT b.impl
 
-/-- Forward import queries and handle queries to the exposed interface in private state. -/
+/-- Interpret queries to another interface by routing them into this oracle, which keeps its
+state. -/
+@[expose, reducible] def route {other : OracleSpec.{_, v} κ} (oracle : StatefulOracle I spec)
+    (routing : QueryImpl other (OracleComp spec)) : StatefulOracle I other where
+  State := oracle.State
+  init := oracle.init
+  impl := oracle.impl ∘ₛ routing
+
+end constructors
+
+section experiment
+
+open OracleComp OracleSpec
+
+variable {ι δ : Type*} {I : OracleSpec.{_, v} ι} {spec : OracleSpec.{_, v} δ} {α : Type v}
+
+/-- Pass import queries through and answer queries to the exposed interface in private state. -/
 @[expose, reducible] def withImports (oracle : StatefulOracle I spec) :
     StatefulOracle I (I + spec) where
   State := oracle.State
   init := oracle.init
-  impl := (QueryImpl.id' I).liftTarget (StateT oracle.State (OracleComp I)) + oracle.impl
-
-/-- Interpret one stage while retaining the private state for the next stage. -/
-@[expose] def runStage (oracle : StatefulOracle I spec) (program : OracleComp (I + spec) α) :
-    StateT oracle.State (OracleComp I) α :=
-  simulateQ oracle.withImports.impl program
-
-/-- Running two programs in sequence carries the oracle state from the first to the second. -/
-theorem runStage_bind (oracle : StatefulOracle I spec) (first : OracleComp (I + spec) α)
-    (next : α → OracleComp (I + spec) β) :
-    oracle.runStage (first >>= next) =
-      (oracle.runStage first >>= fun x => oracle.runStage (next x)) :=
-  simulateQ_bind _ _ _
-
-/-- Sequential stages pass the first stage's result and oracle state to the second stage. -/
-theorem runStage_bind_run {β : Type} (oracle : StatefulOracle I spec)
-    (program : OracleComp (I + spec) α) (k : α → OracleComp (I + spec) β)
-    (state : oracle.State) :
-    (oracle.runStage (program >>= k)).run state =
-      (oracle.runStage program).run state >>= fun result =>
-        (oracle.runStage (k result.1)).run result.2 := by
-  rw [runStage_bind, StateT.run_bind]
-
-/-- A program in the right summand runs against the exposed handler. -/
-theorem runStage_liftComp (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
-    oracle.runStage (program.liftRight I) = simulateQ oracle.impl program := by
-  exact QueryImpl.simulateQ_add_liftComp_right _ _ _
-
-/-- A stage using only the import interface returns the imported result and preserves state. -/
-theorem runStage_liftComp_import (oracle : StatefulOracle I spec) (program : OracleComp I α)
-    (state : oracle.State) :
-    (oracle.runStage (program.liftLeft spec)).run state =
-      (fun x => (x, state)) <$> program := by
-  unfold runStage withImports liftLeft
-  rw [QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget, simulateQ_id']
-  simp [map_eq_bind_pure_comp]
+  impl := I.passthrough + oracle.impl
 
 /-- Draw the initial state once and return the result of the game. -/
 @[expose] def runGame (oracle : StatefulOracle I spec)
-    (game : StateT oracle.State (OracleComp I) α) :
-    OracleComp I α :=
+    (game : StateT oracle.State (OracleComp I) α) : OracleComp I α :=
   do game.run' (← oracle.init)
 
-/-- Interpret a stage's queries in another interface and retain that oracle's state. -/
-@[expose] def route {other : OracleSpec κ} (oracle : StatefulOracle I spec)
-    (routing : QueryImpl other (OracleComp spec)) :
-    StatefulOracle I other where
-  State := oracle.State
-  init := oracle.init
-  impl := ⟨fun q => simulateQ oracle.impl (routing q)⟩
+/-- Run a program over the import and exposed interfaces from a freshly initialized state. -/
+@[expose] def experiment (oracle : StatefulOracle I spec) (program : OracleComp (I + spec) α) :
+    OracleComp I α :=
+  oracle.runGame (simulateQ oracle.withImports.impl program)
 
-/-- Projecting the logged result gives the output of the staged game. -/
+end experiment
+
+section logged
+
+variable {ι δ : Type u} {I : OracleSpec.{u, u} ι} {spec : OracleSpec.{u, u} δ} {α : Type u}
+
+/-- Projecting the logged result gives the output of the experiment. -/
 theorem map_output_run_withImports (oracle : StatefulOracle I spec)
     (program : OracleComp (I + spec) α) :
-    RunResult.output <$> oracle.withImports.run program =
-      oracle.runGame (oracle.runStage program) := by
+    RunResult.output <$> oracle.withImports.run program = oracle.experiment program := by
   rw [run_eq, _root_.map_bind]
-  unfold runGame
   apply bind_congr
   intro s
   have h := congrArg (Prod.fst <$> ·) (oracle.withImports.runFrom_eraseTrace s program)
-  simpa only [Functor.map_map, Function.comp_def, StateT.run'_eq, QueryImpl.Stateful.runState,
-    runStage, withImports] using h
+  simpa only [Functor.map_map, Function.comp_def, StateT.run'_eq, QueryImpl.Stateful.runState]
+    using h
 
-end constructors
+end logged
 
 end StatefulOracle

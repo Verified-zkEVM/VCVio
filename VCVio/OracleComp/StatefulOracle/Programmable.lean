@@ -6,138 +6,119 @@ Authors: ArkLib Contributors
 
 module
 public import VCVio.OracleComp.StatefulOracle.Basic
-public import Mathlib.Data.List.AList
+public import VCVio.OracleComp.QueryTracking.ProgrammingOracle
 
 /-!
 # Programmable oracles
 
-The game installs a program between stages. A cached oracle installs a finite table when its
-entries agree with the cache. `QueryImpl.withProgramming` programs answers during individual
-queries and sets a bad flag when the policy supplies an answer on a cache miss.
+The game installs a program between stages. A cached oracle installs a programming policy when
+its answers agree with the cache. `QueryImpl.withProgramming` instead programs answers during
+individual queries and sets a bad flag when the policy supplies an answer on a cache miss.
 -/
 
 public section
 
 open OracleComp OracleSpec
 
+universe v w
+
 /-- A stateful oracle with a programming step that the game can perform between stages.
 The oracle chooses the program type and decides which updates to accept. -/
-structure ProgrammableOracle {ι ν : Type} (I : OracleSpec ν) (spec : OracleSpec ι)
+structure ProgrammableOracle {ι ν : Type*} (I : OracleSpec ν) (spec : OracleSpec.{_, v} ι)
     extends StatefulOracle I spec where
   /-- The proposed updates supported by the oracle. -/
-  Program : Type
+  Program : Type w
   /-- Return the updated state, or `none` if the oracle declines the program. -/
   install : Program → State → Option State
 
 namespace ProgrammableOracle
 
-variable {ι ν : Type} {I : OracleSpec ν} {spec : OracleSpec ι}
-
 section Cached
 
-variable [DecidableEq ι]
+variable {ι : Type} {spec : OracleSpec.{0, 0} ι}
 
-/-- Read a finite table first, then fall back to the original cache at all other keys. -/
-@[expose] def overlay (program : AList spec.Range) (state : spec.QueryCache) : spec.QueryCache :=
-  .ofFn fun q => program.lookup q <|> state q
+/-- Answer from the programming policy first, then from the original cache. -/
+@[expose] def overlay (program : ProgrammingPolicy spec) (state : spec.QueryCache) :
+    spec.QueryCache :=
+  .ofFn fun q => program q <|> state q
 
 @[simp]
-theorem overlay_apply (program : AList spec.Range) (state : spec.QueryCache) (q : ι) :
-    overlay program state q = (program.lookup q <|> state q) := rfl
+theorem overlay_apply (program : ProgrammingPolicy spec) (state : spec.QueryCache) (q : ι) :
+    overlay program state q = (program q <|> state q) := rfl
 
-variable [∀ q, DecidableEq (spec.Range q)] [∀ q, SampleableType (spec.Range q)]
+variable [DecidableEq ι] [∀ q, SampleableType (spec.Range q)]
 
-/-- A lazy random oracle that installs a finite table of dependent answers. The table may
-contain a key that the cache already holds if both answers agree. A conflicting entry causes
-installation to fail. Queries outside the table keep their lazy-sampling behavior. -/
-@[expose] def cached (spec : OracleSpec ι) [∀ q, DecidableEq (spec.Range q)]
+open Classical in
+/-- A lazy random oracle that installs a programming policy. The policy may answer a key that the
+cache already holds if both answers agree. A conflicting answer causes installation to fail.
+Queries outside the policy keep their lazy-sampling behavior. -/
+@[expose] noncomputable def cached (spec : OracleSpec.{0, 0} ι)
     [∀ q, SampleableType (spec.Range q)] : ProgrammableOracle unifSpec spec where
   toStatefulOracle := .cached spec
-  Program := AList spec.Range
-  install := fun (program : AList spec.Range) (state : spec.QueryCache) =>
-    if program.entries.all (fun entry =>
-      match state entry.1 with
-      | none => true
-      | some fixed => decide (fixed = entry.2)) then
+  Program := ProgrammingPolicy spec
+  install program state :=
+    if ∀ q u, program q = some u → state q = none ∨ state q = some u then
       some (overlay program state)
     else none
 
-/-- Installation succeeds exactly when every programmed entry agrees with the old cache at
+/-- Installation succeeds exactly when every programmed answer agrees with the old cache at
 that key or fills an empty entry. -/
-theorem cached_install_eq_some_iff (program : AList spec.Range)
+theorem cached_install_eq_some_iff (program : ProgrammingPolicy spec)
     (state updated : spec.QueryCache) :
     (cached spec).install program state = some updated ↔
       overlay program state = updated ∧
-        ∀ entry ∈ program.entries, state entry.1 = none ∨ state entry.1 = some entry.2 := by
-  have agrees : ∀ entry : Sigma spec.Range,
-      (match state entry.1 with
-        | none => true
-        | some fixed => decide (fixed = entry.2)) = true ↔
-        state entry.1 = none ∨ state entry.1 = some entry.2 := by
-    intro entry
-    cases state entry.1 <;> simp
-  simp only [cached, List.all_eq_true, agrees]
-  split
-  · simp_all only [implies_true, and_true]
-    exact Option.some_inj
-  · simp_all
+        ∀ q u, program q = some u → state q = none ∨ state q = some u := by
+  simp only [cached]
+  split <;> simp_all
 
-/-- The empty program succeeds in every state and returns that state. -/
+/-- The empty policy installs in every state and returns that state. -/
 @[simp]
 theorem cached_install_empty (state : spec.QueryCache) :
-    (cached spec).install (∅ : AList spec.Range) state = some state := by
+    (cached spec).install ProgrammingPolicy.empty state = some state := by
   rw [cached_install_eq_some_iff]
   exact ⟨QueryCache.ext fun q => rfl, by simp⟩
 
-/-- Installing a table of fresh keys succeeds. -/
-theorem cached_install_of_fresh (state : spec.QueryCache) (program : AList spec.Range)
-    (h : ∀ q ∈ program, state q = none) :
+/-- A policy that programs only fresh keys installs. -/
+theorem cached_install_of_fresh (state : spec.QueryCache) (program : ProgrammingPolicy spec)
+    (h : ∀ q u, program q = some u → state q = none) :
     (cached spec).install program state = some (overlay program state) := by
   rw [cached_install_eq_some_iff]
-  exact ⟨rfl, fun entry he => Or.inl (h entry.1 (List.mem_keys_of_mem he))⟩
+  exact ⟨rfl, fun q u hq => Or.inl (h q u hq)⟩
 
-/-- A query to an installed key returns the programmed answer and leaves the state unchanged. -/
-theorem cached_impl_programmed {state updated : spec.QueryCache} {program : AList spec.Range}
-    {q : ι} {answer : spec.Range q} (hInstall : (cached spec).install program state = some updated)
-    (hLookup : program.lookup q = some answer) :
+/-- A query to a programmed key returns the programmed answer and leaves the state unchanged. -/
+theorem cached_impl_programmed {state updated : spec.QueryCache}
+    {program : ProgrammingPolicy spec} {q : ι} {answer : spec.Range q}
+    (hInstall : (cached spec).install program state = some updated)
+    (hLookup : program q = some answer) :
     ((cached spec).impl q).run updated = (pure (answer, updated) : ProbComp _) := by
   obtain ⟨rfl, -⟩ := (cached_install_eq_some_iff _ _ _).mp hInstall
-  change (spec.randomOracle q).run (overlay program state) = _
-  rw [randomOracle.run_eq, overlay_apply, hLookup]
-  rfl
+  exact QueryImpl.withCaching_run_some _ (by simp [hLookup])
 
-/-- At a key outside the program, the oracle has the old query behavior with the program
-still installed in the resulting cache. -/
-theorem cached_impl_unprogrammed {state updated : spec.QueryCache} {program : AList spec.Range}
-    {q : ι} (hInstall : (cached spec).install program state = some updated)
-    (hLookup : program.lookup q = none) :
+/-- At a key outside the policy, the oracle has the old query behavior with the policy still
+installed in the resulting cache. -/
+theorem cached_impl_unprogrammed {state updated : spec.QueryCache}
+    {program : ProgrammingPolicy spec} {q : ι}
+    (hInstall : (cached spec).install program state = some updated)
+    (hLookup : program q = none) :
     ((cached spec).impl q).run updated =
       Prod.map id (overlay program) <$> ((cached spec).impl q).run state := by
   obtain ⟨rfl, -⟩ := (cached_install_eq_some_iff _ _ _).mp hInstall
-  change (spec.randomOracle q).run (overlay program state) =
-    Prod.map id (overlay program) <$> (spec.randomOracle q).run state
-  rw [randomOracle.run_eq, randomOracle.run_eq, overlay_apply, hLookup]
-  cases state q with
-  | some answer => simp [Prod.map]
-  | none =>
-    simp only [_root_.map_bind, map_pure, Prod.map, id_eq]
-    apply bind_congr
-    intro answer
-    congr 2
-    apply QueryCache.ext
-    intro key
-    by_cases he : key = q
-    · subst key
-      simp [hLookup]
-    · simp [QueryCache.cacheQuery_of_ne _ _ he]
+  refine (QueryImpl.map_withCaching_run_of_commute _ (overlay program) (by simp [hLookup])
+    fun u => QueryCache.ext fun key => ?_).symm
+  by_cases he : key = q
+  · subst key
+    simp [hLookup]
+  · simp [QueryCache.cacheQuery_of_ne _ _ he]
 
 end Cached
 
+variable {ι κ ν : Type*} {I : OracleSpec ν} {spec : OracleSpec.{_, v} ι}
+  {other : OracleSpec.{_, v} κ}
+
 /-- Route queries to their factors, which keep separate private states and share imports.
 Each optional program updates its own factor. Installation succeeds if both updates succeed. -/
-@[expose] def prod {κ : Type} {other : OracleSpec κ}
-    (a : ProgrammableOracle I spec) (b : ProgrammableOracle I other) :
-    ProgrammableOracle I (spec + other) where
+@[expose] def prod (a : ProgrammableOracle.{v, w} I spec) (b : ProgrammableOracle.{v, w} I other) :
+    ProgrammableOracle.{v, w} I (spec + other) where
   toStatefulOracle := a.toStatefulOracle.prod b.toStatefulOracle
   Program := Option a.Program × Option b.Program
   install program state := do
@@ -147,18 +128,16 @@ Each optional program updates its own factor. Installation succeeds if both upda
 
 /-- A program for the left oracle leaves the right oracle's state unchanged. -/
 @[simp]
-theorem prod_install_left {κ : Type} {other : OracleSpec κ}
-    (a : ProgrammableOracle I spec) (b : ProgrammableOracle I other)
-    (p : a.Program) (s : a.State) (t : b.State) :
+theorem prod_install_left (a : ProgrammableOracle.{v, w} I spec)
+    (b : ProgrammableOracle.{v, w} I other) (p : a.Program) (s : a.State) (t : b.State) :
     (a.prod b).install (some p, none) (s, t) = (a.install p s).map (·, t) := by
-  cases h : a.install p s <;> simp [prod, h] <;> rfl
+  cases h : a.install p s <;> simp [prod, h]
 
 /-- A program for the right oracle leaves the left oracle's state unchanged. -/
 @[simp]
-theorem prod_install_right {κ : Type} {other : OracleSpec κ}
-    (a : ProgrammableOracle I spec) (b : ProgrammableOracle I other)
-    (p : b.Program) (s : a.State) (t : b.State) :
+theorem prod_install_right (a : ProgrammableOracle.{v, w} I spec)
+    (b : ProgrammableOracle.{v, w} I other) (p : b.Program) (s : a.State) (t : b.State) :
     (a.prod b).install (none, some p) (s, t) = (b.install p t).map (s, ·) := by
-  cases h : b.install p t <;> simp [prod, h] <;> rfl
+  cases h : b.install p t <;> simp [prod, h]
 
 end ProgrammableOracle

@@ -111,7 +111,7 @@ example (q : unifSpec.Domain) :
       (fun x => (x, PUnit.unit)) <$> (QueryImpl.id' unifSpec q) := rfl
 
 example : StatefulOracle.RunResult.output <$> counter.withImports.run (program.liftRight _) =
-    counter.runGame (counter.runStage (program.liftRight _)) :=
+    counter.experiment (program.liftRight _) :=
   counter.map_output_run_withImports _
 
 /-- Both slots take the same query. The import answers true and the exposed oracle answers false. -/
@@ -123,7 +123,7 @@ example :
       let handled ← ask.liftRight oneKey
       pure (imported, handled)
     simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
-      (exposed.runGame (exposed.runStage stage)) = (true, false) := by
+      (exposed.experiment stage) = (true, false) := by
   rfl
 
 end VCVioTest.StatefulOracle
