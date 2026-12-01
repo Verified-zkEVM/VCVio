@@ -6,7 +6,11 @@ Authors: Quang Dao
 
 module
 
-public import VCVio.EvalDist.Defs.Measure.Deterministic
+public import PolyFun.Control.Monad.Measure.Deterministic
+public import VCVio.EvalDist.Defs.Measure.Core
+public import VCVio.EvalDist.ProbabilityNotation
+public import ToMathlib.Control.Except
+public import ToMathlib.Control.Option
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -52,7 +56,7 @@ variable {m : Type → Type v} [Monad m] {M K T : Type}
 /-- Oracle exposing chosen-message tagging queries while logging every queried message. -/
 def taggingOracle (macAlg : MacAlg m M K T) (k : K) :
     QueryImpl (M →ₒ T) (WriterT (QueryLog (M →ₒ T)) m) :=
-  QueryImpl.withLogging (fun msg => macAlg.tag k msg)
+  QueryImpl.withLogging ⟨macAlg.tag k⟩
 
 end taggingOracle
 

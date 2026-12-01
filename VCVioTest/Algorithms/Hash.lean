@@ -16,8 +16,11 @@ import Lean.Data.Json.Parser
 
 SHA2, HMAC, MGF1, SHA3 and SHAKE known answers exercise padding boundaries,
 absorb and squeeze rate crossings, truncation and rejecting size interfaces.
-Run `lake exe algorithm_tests`. Vector provenance is recorded in
-`VCVioTest/Algorithms/HashVectors/vectors.json`.
+Keccak-f[1600] known answers check the permutation on the zero state and on arrays
+that are not 25 lanes long.
+Run `lake exe algorithm_tests`. The provenance of the vectors in
+`VCVioTest/Algorithms/HashVectors/vectors.json` is recorded there. The Keccak-f[1600],
+SHA3-256 and Keccak-256 vectors are inline and cite their sources beside their assertions.
 -/
 
 public section
@@ -200,7 +203,52 @@ def testHmacAndMgf : IO Unit := do
     (mgf1Sha512Checked ByteArray.empty (mgf1Sha512Maximum + 1) ==
       .error (.maskTooLong "MGF1-SHA-512" (mgf1Sha512Maximum + 1) mgf1Sha512Maximum))
 
+/-- Keccak-f[1600] of the all-zero state, lanes in the order `x + 5 * y`, from XKCP's
+`tests/TestVectors/KeccakF-1600-IntermediateValues.txt`. -/
+def keccakFZeroOnce : Array UInt64 :=
+  #[0xF1258F7940E1DDE7, 0x84D5CCF933C0478A, 0xD598261EA65AA9EE,
+    0xBD1547306F80494D, 0x8B284E056253D057, 0xFF97A42D7F8E6FD4,
+    0x90FEE5A0A44647C4, 0x8C5BDA0CD6192E76, 0xAD30A6F71B19059C,
+    0x30935AB7D08FFC64, 0xEB5AA93F2317D635, 0xA9A6E6260D712103,
+    0x81A57C16DBCF555F, 0x43B831CD0347C826, 0x01F22F1A11A5569F,
+    0x05E5635A21D9AE61, 0x64BEFEF28CC970F2, 0x613670957BC46611,
+    0xB87C5A554FD00ECB, 0x8C3EE88A1CCF32C8, 0x940C7922AE3A2614,
+    0x1841F924A2C509E4, 0x16F53526E70465C2, 0x75F644E97F30A13B,
+    0xEAF1FF7B5CECA249]
+
+/-- Keccak-f[1600] applied twice to the all-zero state, from the same source. -/
+def keccakFZeroTwice : Array UInt64 :=
+  #[0x2D5C954DF96ECB3C, 0x6A332CD07057B56D, 0x093D8D1270D76B6C,
+    0x8A20D9B25569D094, 0x4F9C4F99E5E7F156, 0xF957B9A2DA65FB38,
+    0x85773DAE1275AF0D, 0xFAF4F247C3D810F7, 0x1F1B9EE6F79A8759,
+    0xE4FECC0FEE98B425, 0x68CE61B6B9CE68A1, 0xDEEA66C4BA8F974F,
+    0x33C43D836EAFB1F5, 0xE00654042719DBD9, 0x7CF8A9F009831265,
+    0xFD5449A6BF174743, 0x97DDAD33D8994B40, 0x48EAD5FC5D0BE774,
+    0xE3B8C8EE55B7B03C, 0x91A0226E649E42E9, 0x900E3129E7BADD7B,
+    0x202A9EC5FAA3CCE8, 0x5B3402464E1C3DB6, 0x609F4E62A44C1059,
+    0x20D06CD26A8FBF5C]
+
+def testKeccakF : IO Unit := do
+  let zero : Array UInt64 := Array.replicate 25 0
+  ensure "Keccak-f[1600] zero state" (f1600 zero == keccakFZeroOnce)
+  ensure "Keccak-f[1600] zero state twice" (f1600 (f1600 zero) == keccakFZeroTwice)
+  ensure "Keccak-f[1600] reads missing lanes as zero" (f1600 #[] == keccakFZeroOnce)
+  ensure "Keccak-f[1600] ignores lanes past 24" (f1600 (zero.push 1) == keccakFZeroOnce)
+  let rounds (s : Array UInt64) : Array UInt64 :=
+    (List.range 24).foldl (fun s r => round s roundConstants[r]!) s
+  ensure "Keccak-f[1600] lanes agree with array rounds"
+    (f1600 keccakFZeroOnce == rounds keccakFZeroOnce)
+
 def testShake : IO Unit := do
+  -- NIST SHA3-256 examples `SHA3-256_Msg0.pdf` and `SHA3-256_1600.pdf`.
+  checkHex "SHA3-256 empty" (sha3Digest256 ByteArray.empty)
+    "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"
+  checkHex "SHA3-256 1600-bit message"
+    (sha3Digest256 (ByteArray.mk (Array.replicate 200 0xa3)))
+    "79f38adec5c20307a98ef76e8324afbfd46cfd81b22e3973c65fa1bd9de31787"
+  -- The Ethereum hash of empty code, `EmptyCodeHash` in go-ethereum `core/types/hashes.go`.
+  checkHex "Keccak-256 empty" (keccak256 ByteArray.empty)
+    "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
   checkHex "SHA3-224 abc" (sha3Digest224 "abc".toUTF8)
     "e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf"
   checkHex "SHA3-224 exact-rate padding"
@@ -305,6 +353,7 @@ def run : IO Unit := do
   testProjection
   testSha2
   testHmacAndMgf
+  testKeccakF
   testShake
   IO.println "Shared hash algorithm tests: PASS"
 

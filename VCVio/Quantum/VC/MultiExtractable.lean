@@ -5,6 +5,7 @@ Authors: Quang Dao
 -/
 
 module
+public import QuantumFoundations.ForMathlib.Analysis.Matrix.PosSemidef
 public import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 public import VCVio.Quantum.VC.Emulated
 public import VCVio.Quantum.Oracle.ClassicalCalls
@@ -140,7 +141,7 @@ theorem QuantumRuntime.outcomeMeasure_run_forgetReg {L : LocalSig.{u, v}}
   rw [QuantumRuntime.run_forgetReg, DSubInstrument.map_eq_bind_ret,
     DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hs',
     DSubInstrument.outcomeMeasure_apply _ _ hs]
-  simp only [DSubInstrument.outcomeMeasure_ret, Measure.smul_apply, Measure.dirac_apply' _ hs',
+  simp only [DSubInstrument.outcomeMeasure_ret, smul_apply, Measure.dirac_apply' _ hs',
     smul_eq_mul, DSubInstrument.matrix_post]
   refine ((QuantumComp₂.leafEquiv B α).tsum_eq _).symm.trans (tsum_congr fun a ↦ ?_)
   rfl
@@ -229,8 +230,8 @@ theorem mixedLawWith_apply (p : StdSimplex ℝ Ω) (R : Ω → QuantumRuntime sp
     (x : QuantumComp L spec W A) (ρ : SubState A) (f : Ω → (Σ u, W u) → β) (s : Set β) :
     mixedLawWith p R I x ρ f s =
       p.weights.sum fun ω r ↦ ENNReal.ofReal r * (R ω).evalDistMap I x ρ (f ω) s := by
-  simp only [mixedLawWith, Finsupp.sum, Measure.coe_finsetSum, Finset.sum_apply,
-    Measure.smul_apply, smul_eq_mul]
+  simp only [mixedLawWith, Finsupp.sum, FunLike.coe_sum, Finset.sum_apply,
+    smul_apply, smul_eq_mul]
 
 /-- The uniform distribution on a sampleable type, as a finitely supported distribution: the
 barycenter of the standard simplex. -/
@@ -490,14 +491,6 @@ theorem ComBound.min {κ κ' : ℕ → ℝ≥0∞} (h : ComBound.{v, w} E ME cod
   ⟨fun i t _ _ _ x ρ hx ↦ le_min (h.1 i t x ρ hx) (h'.1 i t x ρ hx),
     fun t _ _ _ x ρ c hx ↦ le_min (h.2 t x ρ c hx) (h'.2 t x ρ c hx)⟩
 
-/-- The trace of `C |v⟩⟨v| C†` is the squared norm of `C v`. -/
-theorem trace_mul_vecMulVec_mul_conjTranspose_re {m n : Type*} [Fintype m] [Fintype n]
-    (C : Matrix n m ℂ) (v : m → ℂ) :
-    (C * vecMulVec v (star v) * Cᴴ).trace.re = ∑ a, ‖(C *ᵥ v) a‖ ^ 2 := by
-  rw [mul_vecMulVec, vecMulVec_mul, ← star_mulVec, trace_vecMulVec]
-  simp only [dotProduct, Pi.star_apply, Complex.star_def, Complex.mul_conj, Complex.re_sum,
-    Complex.ofReal_re, Complex.normSq_eq_norm_sq]
-
 variable (E ME code)
 
 /-- **P2's distance for a single-outcome adversary**: if the run of `x` against `EO^(Ext)` has the
@@ -535,7 +528,7 @@ theorem comError_of_pure {i : Fin k} {A Env : QReg} {α : Type w}
     comError E ME code i x ρ =
       ENNReal.ofReal (∑ b, ‖((comDefect E ME code Env i * V) *ᵥ v) b‖ ^ 2) := by
   rw [comError_eq_of_branch E ME code a₀ V hx₀ hx, hv,
-    ← trace_mul_vecMulVec_mul_conjTranspose_re, conjTranspose_mul]
+    ← Matrix.trace_mul_vecMulVec_mul_conjTranspose_re, conjTranspose_mul]
   simp only [Matrix.mul_assoc]
 
 /-- The ordinary commutator is bounded by four times the joint input trace. -/
@@ -550,7 +543,7 @@ theorem comDefect_trace_le_four (Env : QReg) (i : Fin k)
     (extractUnitary_mem_unitaryGroup ME code)
   have hV := onFactor_mem_unitaryGroup (slotFst₃ (X × Y) (TpIC k Cm × Z) Env E.S)
     (E.unitary i)
-  have h := sum_trace_conj_sub_le_four (fun _ : Unit ↦ U * V) (fun _ : Unit ↦ V * U)
+  have h := MatrixMap.sum_trace_conj_sub_le_four (fun _ : Unit ↦ U * V) (fun _ : Unit ↦ V * U)
     (by simpa only [Fintype.sum_unique, U, V, star_eq_conjTranspose] using
       (mem_unitaryGroup_iff'.mp (mul_mem hU hV)))
     (by simpa only [Fintype.sum_unique, U, V, star_eq_conjTranspose] using
@@ -578,18 +571,18 @@ theorem readComDefect_trace_le_four (Env : QReg) (c : Fin k × X)
   have hG : ∑ a, (U * J a)ᴴ * (U * J a) = 1 := by
     simpa only [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Uᴴ U,
       hU, Matrix.one_mul] using hJ
-  exact sum_trace_conj_sub_le_four (fun a ↦ J a * U) (fun a ↦ U * J a) hF hG ρ.posSemidef
+  exact MatrixMap.sum_trace_conj_sub_le_four (fun a ↦ J a * U) (fun a ↦ U * J a) hF hG ρ.posSemidef
 
 /-- Both commutation defects are at most four for every total call budget. -/
 theorem comBound_four : ComBound.{v, w} E ME code (fun _ ↦ 4) := by
   constructor
   · intro i t A Env α x ρ _
-    exact (ENNReal.tsum_le_tsum fun a ↦ comDefect_trace_le_four E ME code Env i
+    exact (tsum_le_tsum fun a ↦ comDefect_trace_le_four E ME code Env i
       ((E.mixedExtractRuntime ME code).jointPost₂ .instruments x ρ a)).trans
       (tsum_weighted_trace_le _
         (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4)
   · intro t A Env α x ρ c _
-    exact (ENNReal.tsum_le_tsum fun a ↦ readComDefect_trace_le_four E ME code Env (c a)
+    exact (tsum_le_tsum fun a ↦ readComDefect_trace_le_four E ME code Env (c a)
       ((E.mixedExtractRuntime ME code).jointPost₂ .instruments x ρ a)).trans
       (tsum_weighted_trace_le _
         (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4)
@@ -635,9 +628,9 @@ noncomputable def checkedRead (B : QReg) (j : Fin k) (t : X) :
 @[expose]
 noncomputable def checkedOracleImpl (B : QReg) (j : Fin k) :
     QueryImpl (unifSpec + (X →ₒ Y)) (OptionT (QComp (mixedExtSpec k X Y Cm Z) B B)) :=
-  (fun n ↦ OptionT.mk (some <$> QComp.coinImpl (mixedExtSpec k X Y Cm Z) B n) :
+  (⟨fun n ↦ OptionT.mk (some <$> QComp.coinImpl (mixedExtSpec k X Y Cm Z) B n)⟩ :
     QueryImpl unifSpec (OptionT (QComp (mixedExtSpec k X Y Cm Z) B B))) +
-    (fun t ↦ OptionT.mk (checkedRead B j t) :
+    (⟨fun t ↦ OptionT.mk (checkedRead B j t)⟩ :
       QueryImpl (X →ₒ Y) (OptionT (QComp (mixedExtSpec k X Y Cm Z) B B)))
 
 /-- Interpret a classical algorithm using uniform coins and checked oracle answers. -/
@@ -703,26 +696,33 @@ theorem run₂_checkedRead_eq (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
         ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D))
         ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D)) := by
   rw [checkedRead, QuantumRuntime.run₂_act_bind, SubInstrument.frame_relabel]
-  unfold SubInstrument.reindex
-  refine congrArg (fun f : Unit → SubInstrument ((Unit × B) × R.D) (B × R.D) (Option Y) ↦
-    (SubInstrument.relabel
-      ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D)).symm).bind f) ?_
-  funext u
-  have hq := R.run₂_query_bind (A := QReg.of (Unit × B)) (B := B)
-    .instruments (.inr (j, t)) B
-    (Equiv.refl (Unit × B)) (fun a ↦
-      QuantumComp₂.bind (QComp.act (SubInstrument.relabel (Equiv.uniqueProd B Unit)))
-        fun _ ↦ QuantumComp₂.pure a)
-  refine hq.trans ?_
-  refine congrArg (fun f : Option Y → SubInstrument ((Unit × B) × R.D) (B × R.D) (Option Y) ↦
-    (R.queryStep (A := QReg.of (Unit × B)) (.inr (j, t)) B (Equiv.refl _)).bind f) ?_
-  funext a
-  rw [QuantumRuntime.run₂_act_bind]
-  erw [SubInstrument.frame_relabel]
-  exact congrArg (fun f : Unit → SubInstrument (B × R.D) (B × R.D) (Option Y) ↦
-    (SubInstrument.relabel
-      ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D))).bind f)
-    (funext fun _ ↦ R.run₂_pure .instruments a)
+  trans (SubInstrument.relabel
+      ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D)).symm).bind fun _ ↦
+    (R.queryStep (A := QReg.of (Unit × B)) (.inr (j, t)) B (Equiv.refl _)).bind fun a ↦
+      (SubInstrument.relabel
+        ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D))).bind fun _ ↦
+          SubInstrument.pure a
+  · refine congrArg (fun f : Unit → SubInstrument ((Unit × B) × R.D) (B × R.D) (Option Y) ↦
+      (SubInstrument.relabel ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D)).symm).bind f) ?_
+    funext u
+    have hq := R.run₂_query_bind (A := QReg.of (Unit × B)) (B := B)
+      .instruments (.inr (j, t)) B (Equiv.refl (Unit × B)) (fun a ↦
+        QuantumComp₂.bind (QComp.act (SubInstrument.relabel (Equiv.uniqueProd B Unit)))
+          fun _ ↦ QuantumComp₂.pure a)
+    refine hq.trans ?_
+    refine congrArg (fun f : Option Y → SubInstrument ((Unit × B) × R.D) (B × R.D) (Option Y) ↦
+      (R.queryStep (A := QReg.of (Unit × B)) (.inr (j, t)) B (Equiv.refl _)).bind f) ?_
+    funext a
+    erw [QuantumRuntime.run₂_act_bind, SubInstrument.frame_relabel]
+    exact congrArg (fun f : Unit → SubInstrument (B × R.D) (B × R.D) (Option Y) ↦
+      (SubInstrument.relabel ((Equiv.uniqueProd B Unit).prodCongr (Equiv.refl R.D))).bind f)
+      (funext fun _ ↦ R.run₂_pure .instruments a)
+  · refine DSubInstrument.ext (funext fun a ↦ LinearMap.ext fun ρ ↦ ?_)
+    conv_rhs => erw [SubInstrument.branch_reindex_apply]
+    erw [DSubInstrument.branch_bind_unit, LinearMap.comp_apply,
+      SubInstrument.relabel_branch_apply, DSubInstrument.branch_bind_bind_unit_ret,
+      LinearMap.comp_apply, SubInstrument.relabel_branch_apply]
+    rfl
 
 variable [AddGroup Z]
 
@@ -770,7 +770,7 @@ theorem runClassicalChecked_rom [AddCommGroup Y] {α : Type} (H : Fin k → X �
     R.run₂ .instruments (runClassicalChecked B j p) =
       (R.run₂ .instruments (p.toQuantumAt
         (QComp.coinImpl (mixedExtSpec k X Y Cm Z) B +
-          (fun t ↦ QuantumComp₂.pure (H j t) :
+          (⟨fun t ↦ QuantumComp₂.pure (H j t)⟩ :
             QueryImpl (X →ₒ Y) (QComp (mixedExtSpec k X Y Cm Z) B B))))).map some := by
   dsimp only
   induction p using OracleComp.inductionOn with

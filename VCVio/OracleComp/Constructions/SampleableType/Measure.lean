@@ -10,7 +10,8 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.SimSemantics.Measure
-public import ToMathlib.MeasureTheory.DiscreteInstances
+public import ToCslib.MeasureTheory.MeasurableSpace.Instances
+import VCVio.EvalDist.Monad.DependentTable
 import VCVio.EvalDist.Monad.Measure
 import VCVio.EvalDist.ProbabilityBounds
 import Mathlib.Logic.Equiv.Bool
@@ -22,10 +23,14 @@ Finite-range sampling and transport through an equivalence preserve the uniform 
 certified by `SampleableType`. Events of a uniform sample are counting statements: comparisons with
 fractions of the sample space reduce to comparisons of counts, probability one and zero are
 universal and empty events, and independent uniform draws combined by a bijection are a single
-uniform draw. `natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter` is the double-counting
+uniform draw. Overwriting coordinates of a uniform table with independent uniform values leaves it
+uniform (`prEvent_uniformSample_prod_update`, `prEvent_uniformSample_prod_update_update`).
+`natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter` is the double-counting
 bound for uniform events: if every bad sample satisfies at least `k` of a finite family of
-events, then `k` times the bad probability is at most the sum of their probabilities. Every
-uniform sampler of a type denotes the same measure, so statements about `$ᵗ α`
+events, then `k` times the bad probability is at most the sum of their probabilities.
+`natCast_card_mul_prEvent_uniformSample_bind` averages over a uniform first draw: the number of
+draws times an event's probability after the draw is the sum of its probabilities after each draw.
+Every uniform sampler of a type denotes the same measure, so statements about `$ᵗ α`
 do not depend on the chosen sampler.
 
 There are two set-mass bounds for a uniform sample, and they differ in where the numerator comes
@@ -172,6 +177,12 @@ theorem prEvent_uniformSample_exists_eq_le {α : Type} [SampleableType α] [_roo
     fun i => (prEvent_uniformSample_eq_singleton' (f i)).le).trans (le_of_eq ?_)
   simp [div_eq_mul_inv]
 
+/-- A uniform sample lies in a list with probability at most its length over `|α|`. -/
+theorem prEvent_uniformSample_mem_le {α : Type} [SampleableType α] [_root_.Fintype α]
+    (l : List α) : Pr{let x ← $ᵗ α}[x ∈ l] ≤ l.length / Fintype.card α :=
+  le_of_eq_of_le (prEvent_congr _ _ _ fun _ => List.mem_iff_get)
+    (prEvent_uniformSample_exists_eq_le l.get)
+
 /-- Each length-`n` list is drawn by `n` independent uniform samples with probability
 `(|α| ^ n)⁻¹`. -/
 theorem prEvent_replicate_uniformSample {α : Type} [SampleableType α] [_root_.Fintype α]
@@ -287,6 +298,17 @@ theorem natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter {α ι : Type} [Sam
   gcongr
   exact_mod_cast hc
 
+/-- Averaging over a uniform first draw: the number of possible draws times the probability of an
+event after the draw is the sum, over the draws, of the event's probability after each one. -/
+theorem natCast_card_mul_prEvent_uniformSample_bind {α β : Type} [SampleableType α]
+    [_root_.Fintype α] (oa : α → ProbComp β) (p : β → Prop) :
+    (Fintype.card α : ℝ≥0∞) * Pr{let y ← ($ᵗ α : ProbComp α) >>= oa}[p y] =
+      ∑ x, Pr{let y ← oa x}[p y] := by
+  rw [prEvent_bind_eq_sum_fintype, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [prEvent_uniformSample_eq_singleton, ← mul_assoc,
+    ENNReal.mul_inv_cancel (by simp) (by simp), one_mul]
+
 /-! ## Transport between uniform samples -/
 
 section transport
@@ -302,6 +324,12 @@ theorem map_uniformSample_evalDistEq_of_bijective {f : α → β} (hf : Function
     rw [evalDist_map_of_discrete, evalDist_uniformSample, evalDist_uniformSample]
     exact map_uniformOn_univ_of_bijective Measurable.of_discrete hf
   exact EvalDistEq.of_evalDist_eq h
+
+/-- A uniform sample, read as a function on `Unit`, is a uniform function on `Unit`. -/
+theorem map_const_uniformSample_evalDistEq [SampleableType (Unit → α)] :
+    (fun a (_ : Unit) => a) <$> ($ᵗ α : ProbComp α) =ᵈ ($ᵗ (Unit → α) : ProbComp (Unit → α)) :=
+  map_uniformSample_evalDistEq_of_bijective
+    ⟨fun _ _ h => congrFun h (), fun f => ⟨f (), by funext u; cases u; rfl⟩⟩
 
 /-- Transport a uniform event along a bijection of sample spaces. -/
 theorem prEvent_uniformSample_comp_of_bijective {f : α → β} (hf : Function.Bijective f)
@@ -332,6 +360,27 @@ theorem prEvent_uniformSample_pair_of_bijective [SampleableType γ] {g : α → 
         rw [evalDist_map_of_discrete, evalDist_pair, evalDist_uniformSample,
           evalDist_uniformSample, evalDist_uniformSample, ← uniformOn_univ_prod]
         exact map_uniformOn_univ_of_bijective Measurable.of_discrete hg
+
+/-- Combining two independent uniform samples by a bijection gives the uniform distribution
+on the target sample space. -/
+theorem evalDistEq_uniformSample_pair_of_bijective [SampleableType γ] {f : α → β → γ}
+    (hf : Function.Bijective (Function.uncurry f)) :
+    (do let a ← $ᵗ α; let b ← $ᵗ β; pure (f a b)) =ᵈ ($ᵗ γ : ProbComp γ) := by
+  apply EvalDistEq.of_forall_prEvent_eq
+  intro p
+  simpa only [prEvent_norm] using prEvent_uniformSample_pair_of_bijective hf p
+
+/-- Two independent uniform tables, zipped, are a uniform table of pairs. -/
+theorem evalDistEq_uniformSample_pi_prod {ι : Type} [Fintype ι] :
+    (do let a ← $ᵗ (ι → α); let b ← $ᵗ (ι → α); return fun i => (a i, b i)) =ᵈ
+      ($ᵗ (ι → α × α) : ProbComp _) := by
+  apply evalDistEq_uniformSample_pair_of_bijective
+  constructor
+  · intro ⟨a, b⟩ ⟨c, d⟩ h
+    exact Prod.ext (funext fun i => congrArg Prod.fst (congrFun h i))
+      (funext fun i => congrArg Prod.snd (congrFun h i))
+  · intro ρ
+    exact ⟨(fun i => (ρ i).1, fun i => (ρ i).2), rfl⟩
 
 /-- A uniform draw from a product is two independent uniform draws. -/
 theorem prEvent_uniformSample_prod (p : α × β → Prop) :
@@ -452,6 +501,186 @@ theorem evalDist_uniformSample_bind_equiv_symm [SampleableType γ] {δ : Type} [
         simp
 
 end transport
+
+/-! ## Overwriting coordinates of a uniform table
+
+A uniform draw of a dependent table `∀ d, R d` over a finite index type is unchanged in
+distribution when some of its coordinates are overwritten with independent uniform values
+(`evalDist_bind_bind_update_map_dependent`). The lemmas here overwrite coordinates of the table in
+a uniform pair of a value and a table, with the overwriting values drawn before and after the
+pair. They are the couplings by which a reduction that receives some coordinates from its game and
+draws the others itself presents a uniform table. -/
+
+section update
+
+variable {D β : Type} {R : D → Type} [DecidableEq D] [Finite D] [∀ d, SampleableType (R d)]
+  [SampleableType (∀ d, R d)]
+
+private theorem update_uniformSample_evalDistEq (t : D) :
+    (do
+        let u ← $ᵗ (R t)
+        let g ← $ᵗ (∀ d, R d)
+        pure (Function.update g t u) : ProbComp (∀ d, R d)) =ᵈ
+      ($ᵗ (∀ d, R d) : ProbComp (∀ d, R d)) := EvalDistEq.of_forall_prEvent_eq fun p => by
+  let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
+  have h := evalDist_bind_bind_update_map_dependent t ($ᵗ (R t)) ($ᵗ (∀ d, R d))
+    evalDist_uniformSample evalDist_uniformSample p
+  simpa only [prEvent_norm, evalDist_singleton_true] using
+    congrArg (fun μ : Measure Prop => μ {True}) h
+
+private theorem update_update_uniformSample_evalDistEq (t₀ t₁ : D) :
+    (do
+        let g ← $ᵗ (∀ d, R d)
+        let u₀ ← $ᵗ (R t₀)
+        let u₁ ← $ᵗ (R t₁)
+        pure (Function.update (Function.update g t₀ u₀) t₁ u₁) : ProbComp (∀ d, R d)) =ᵈ
+      ($ᵗ (∀ d, R d) : ProbComp (∀ d, R d)) :=
+  calc (do
+          let g ← $ᵗ (∀ d, R d)
+          let u₀ ← $ᵗ (R t₀)
+          let u₁ ← $ᵗ (R t₁)
+          pure (Function.update (Function.update g t₀ u₀) t₁ u₁) : ProbComp (∀ d, R d))
+      =ᵈ (do
+          let u₀ ← $ᵗ (R t₀)
+          let g ← $ᵗ (∀ d, R d)
+          let u₁ ← $ᵗ (R t₁)
+          pure (Function.update (Function.update g t₀ u₀) t₁ u₁) : ProbComp (∀ d, R d)) :=
+        OracleComp.EvalDistEq.bind_bind_swap _ _ _
+    _ = (do
+          let g ← (do
+            let u₀ ← $ᵗ (R t₀)
+            let g ← $ᵗ (∀ d, R d)
+            pure (Function.update g t₀ u₀))
+          let u₁ ← $ᵗ (R t₁)
+          pure (Function.update g t₁ u₁) : ProbComp (∀ d, R d)) := by
+        simp only [bind_assoc, pure_bind]
+    _ =ᵈ (do
+          let g ← $ᵗ (∀ d, R d)
+          let u₁ ← $ᵗ (R t₁)
+          pure (Function.update g t₁ u₁) : ProbComp (∀ d, R d)) :=
+        (update_uniformSample_evalDistEq t₀).bind_left _
+    _ =ᵈ (do
+          let u₁ ← $ᵗ (R t₁)
+          let g ← $ᵗ (∀ d, R d)
+          pure (Function.update g t₁ u₁) : ProbComp (∀ d, R d)) :=
+        OracleComp.EvalDistEq.bind_bind_swap _ _ _
+    _ =ᵈ ($ᵗ (∀ d, R d) : ProbComp (∀ d, R d)) := update_uniformSample_evalDistEq t₁
+
+/-- Overwriting a coordinate of the table in a uniform pair of a value and a dependent table with
+an independent uniform value, drawn before the pair, leaves the pair uniform. -/
+theorem prEvent_uniformSample_prod_update [SampleableType β] (t : D)
+    (p : β × (∀ d, R d) → Prop) :
+    Pr{let u ← $ᵗ (R t); let x ← $ᵗ (β × ∀ d, R d)}[p (x.1, Function.update x.2 t u)] =
+      Pr{let x ← $ᵗ (β × ∀ d, R d)}[p x] := by
+  have h : (do
+        let u ← $ᵗ (R t)
+        let x ← $ᵗ (β × ∀ d, R d)
+        pure (x.1, Function.update x.2 t u) : ProbComp (β × ∀ d, R d)) =ᵈ
+      ($ᵗ (β × ∀ d, R d) : ProbComp (β × ∀ d, R d)) :=
+    calc (do
+            let u ← $ᵗ (R t)
+            let x ← $ᵗ (β × ∀ d, R d)
+            pure (x.1, Function.update x.2 t u) : ProbComp (β × ∀ d, R d))
+        = (do
+            let u ← $ᵗ (R t)
+            let b ← $ᵗ β
+            let g ← $ᵗ (∀ d, R d)
+            pure (b, Function.update g t u) : ProbComp (β × ∀ d, R d)) := by
+          simp [uniformSample_prod_eq_bind]
+      _ =ᵈ (do
+            let b ← $ᵗ β
+            let u ← $ᵗ (R t)
+            let g ← $ᵗ (∀ d, R d)
+            pure (b, Function.update g t u) : ProbComp (β × ∀ d, R d)) :=
+          OracleComp.EvalDistEq.bind_bind_swap _ _ _
+      _ = (do
+            let b ← $ᵗ β
+            Prod.mk b <$> (do
+              let u ← $ᵗ (R t)
+              let g ← $ᵗ (∀ d, R d)
+              pure (Function.update g t u)) : ProbComp (β × ∀ d, R d)) := by
+          simp [map_eq_bind_pure_comp, bind_assoc]
+      _ =ᵈ (do
+            let b ← $ᵗ β
+            Prod.mk b <$> ($ᵗ (∀ d, R d) : ProbComp (∀ d, R d)) : ProbComp (β × ∀ d, R d)) :=
+          EvalDistEq.bind_right _ fun _ => (update_uniformSample_evalDistEq t).map _
+      _ = ($ᵗ (β × ∀ d, R d) : ProbComp (β × ∀ d, R d)) := by
+          simp [uniformSample_prod_eq_bind, map_eq_bind_pure_comp]
+  simpa only [prEvent_norm] using h.prEvent_eq p
+
+/-- Overwriting two coordinates of the table in a uniform pair of a value and a dependent table
+with independent uniform values, the first drawn before the pair and the second after, leaves the
+pair uniform. -/
+theorem prEvent_uniformSample_prod_update_update [SampleableType β] (t₀ t₁ : D)
+    (p : β × (∀ d, R d) → Prop) :
+    Pr{let u₀ ← $ᵗ (R t₀); let x ← $ᵗ (β × ∀ d, R d); let u₁ ← $ᵗ (R t₁)}[
+        p (x.1, Function.update (Function.update x.2 t₀ u₀) t₁ u₁)] =
+      Pr{let x ← $ᵗ (β × ∀ d, R d)}[p x] := by
+  have h : (do
+        let u₀ ← $ᵗ (R t₀)
+        let x ← $ᵗ (β × ∀ d, R d)
+        let u₁ ← $ᵗ (R t₁)
+        pure (x.1, Function.update (Function.update x.2 t₀ u₀) t₁ u₁) :
+        ProbComp (β × ∀ d, R d)) =ᵈ ($ᵗ (β × ∀ d, R d) : ProbComp (β × ∀ d, R d)) :=
+    calc (do
+            let u₀ ← $ᵗ (R t₀)
+            let x ← $ᵗ (β × ∀ d, R d)
+            let u₁ ← $ᵗ (R t₁)
+            pure (x.1, Function.update (Function.update x.2 t₀ u₀) t₁ u₁) :
+            ProbComp (β × ∀ d, R d))
+        =ᵈ (do
+            let x ← $ᵗ (β × ∀ d, R d)
+            let u₀ ← $ᵗ (R t₀)
+            let u₁ ← $ᵗ (R t₁)
+            pure (x.1, Function.update (Function.update x.2 t₀ u₀) t₁ u₁) :
+            ProbComp (β × ∀ d, R d)) :=
+          OracleComp.EvalDistEq.bind_bind_swap _ _ _
+      _ = (do
+            let b ← $ᵗ β
+            Prod.mk b <$> (do
+              let g ← $ᵗ (∀ d, R d)
+              let u₀ ← $ᵗ (R t₀)
+              let u₁ ← $ᵗ (R t₁)
+              pure (Function.update (Function.update g t₀ u₀) t₁ u₁)) :
+            ProbComp (β × ∀ d, R d)) := by
+          simp [uniformSample_prod_eq_bind, bind_assoc, map_eq_bind_pure_comp]
+      _ =ᵈ (do
+            let b ← $ᵗ β
+            Prod.mk b <$> ($ᵗ (∀ d, R d) : ProbComp (∀ d, R d)) : ProbComp (β × ∀ d, R d)) :=
+          EvalDistEq.bind_right _ fun _ => (update_update_uniformSample_evalDistEq t₀ t₁).map _
+      _ = ($ᵗ (β × ∀ d, R d) : ProbComp (β × ∀ d, R d)) := by
+          simp [uniformSample_prod_eq_bind, map_eq_bind_pure_comp]
+  simpa only [prEvent_norm] using h.prEvent_eq p
+
+end update
+
+/-- Two injections of a uniform sample space give the same distribution to any continuation that
+ignores its argument outside a set both of them cover. A permutation of the sample space matches
+the two injections on the preimages of `S` (`Equiv.extendSubtype`), and permuting preserves the
+uniform distribution (`map_uniformSample_evalDistEq_of_bijective`). -/
+theorem uniformSample_bind_evalDistEq_of_cover {α β γ : Type} [SampleableType α]
+    {f₁ f₂ : α → β} (hf₁ : Function.Injective f₁) (hf₂ : Function.Injective f₂)
+    {S : Set β} (hS₁ : S ⊆ Set.range f₁) (hS₂ : S ⊆ Set.range f₂)
+    (k : β → ProbComp γ) (d : ProbComp γ) (hk : ∀ b ∉ S, k b = d) :
+    (do let a ← $ᵗ α; k (f₁ a)) =ᵈ (do let a ← $ᵗ α; k (f₂ a)) := by
+  classical
+  let e : ∀ f : α → β, Function.Injective f → S ⊆ Set.range f → {a // f a ∈ S} ≃ S :=
+    fun f hf hS => Equiv.ofBijective (fun a => ⟨f a.1, a.2⟩)
+      ⟨fun a b h => Subtype.ext (hf (congrArg Subtype.val h)), fun b => by
+        obtain ⟨a, ha⟩ := hS b.2
+        exact ⟨⟨a, ha ▸ b.2⟩, Subtype.ext ha⟩⟩
+  let e' : {a // f₁ a ∈ S} ≃ {a // f₂ a ∈ S} := (e f₁ hf₁ hS₁).trans (e f₂ hf₂ hS₂).symm
+  have hσ : ∀ a, k (f₁ a) = k (f₂ (e'.extendSubtype a)) := fun a => by
+    by_cases ha : f₁ a ∈ S
+    · rw [Equiv.extendSubtype_apply_of_mem _ a ha]
+      exact congrArg k (congrArg Subtype.val ((e f₂ hf₂ hS₂).apply_symm_apply
+        (e f₁ hf₁ hS₁ ⟨a, ha⟩))).symm
+    · have ha' : f₂ (e'.extendSubtype a) ∉ S := e'.extendSubtype_not_mem a ha
+      rw [hk _ ha, hk _ ha']
+  simp_rw [hσ]
+  simpa only [bind_map_left] using
+    (map_uniformSample_evalDistEq_of_bijective e'.extendSubtype.bijective).bind_left
+      fun a => k (f₂ a)
 
 /-! ## Independence of the chosen sampler -/
 

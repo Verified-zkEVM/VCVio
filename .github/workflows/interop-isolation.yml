@@ -2,9 +2,10 @@ name: Interop TCB Isolation
 
 # Enforces the contract documented in `Interop/README.md` and
 # `docs/agents/interop.md`: core VCVio libraries must not import from
-# `Interop.…`, `Hax.…`, or `Aeneas.…`, and `Interop/**` must not depend on
+# `Interop.…`, `Hax.…`, or `Aeneas.…`; `Interop/**` must not depend on
 # downstream libraries (`LatticeCrypto`, `Examples`, `LatticeCryptoTest`,
-# `Extern`, `VCVioWidgets`, `VCVioTest`).
+# `Extern`, `VCVioTest`); and a sub-project `Interop/<A>/` imports another,
+# `Interop.<B>.…`, only through a direct Lake path requirement.
 #
 # Runs on every PR and on pushes to `main`. The check is fast
 # and parses source with Lean; it does not build the project or fetch Lake dependencies.
@@ -44,6 +45,8 @@ jobs:
         run: |
           uv run --no-project --python 3.12 python scripts/test-interop-isolation.py
           bash scripts/check-interop-isolation.sh
+          uv run --no-project --python 3.12 python VCVioFrontier/scripts/check-pins.py --root-only
+          uv run --no-project --python 3.12 python VCVioFrontier/scripts/test-pins.py
 
       - name: Run Extern isolation check
         run: bash scripts/check-extern-isolation.sh

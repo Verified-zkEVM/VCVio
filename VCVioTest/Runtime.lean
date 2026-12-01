@@ -6,7 +6,10 @@ Authors: Quang Dao
 
 module
 public import VCVio.OracleComp.Runtime
-public import VCVio.EvalDist.WithFailure
+public import PolyFun.Control.Monad.Measure.WithFailure
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
+public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.EvalDist.Defs.Measure
 public import VCVio.OracleComp.EvalDist.Measure
 
@@ -53,7 +56,7 @@ example [EvalDistSemantics (OracleComp Import)] [LawfulEvalDistSemantics (Oracle
 abbrev counter : OracleRuntime (fun _ : Empty => PUnit) (fun _ : Nat => Nat) where
   State := Nat
   setup := pure 7
-  handler := fun n => fun s => pure (s + n, s + n)
+  handler := ⟨fun n => fun s => pure (s + n, s + n)⟩
 
 @[expose] def program : OracleComp (fun _ : Nat => Nat) (Nat × Nat) := do
   let a ← (query (spec := fun _ : Nat => Nat) 2)

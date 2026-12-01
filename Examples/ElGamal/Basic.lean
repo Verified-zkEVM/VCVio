@@ -9,7 +9,7 @@ public import Examples.ElGamal.Common
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA
 public import VCVio.CryptoFoundations.HardnessAssumptions.DiffieHellman
 import VCVio.OracleComp.Constructions.SampleableType.Measure
-import ToMathlib.Probability.UniformOn
+import ToCslib.Probability.UniformOn
 
 /-!
 # ElGamal Encryption: IND-CPA via the generic one-time lift
@@ -40,8 +40,9 @@ payloads (for example elliptic-curve points), and `gen : G` is a fixed public ge
    `IND_CPA_OneTime_DDHReduction_rand_half`, and
    `elGamal_oneTime_advantage_eq_two_mul_ddhAdvantage`.
 3. Final theorem:
-   `elGamal_IND_CPA_le_q_mul_ddh` is a direct instantiation of
-   `AsymmEncAlg.IND_CPA_Advantage_le_mul_of_oneTime_bound` with one-time loss `2 * ε`.
+   `elGamal_IND_CPA_le_sum_ddhAdvantage` instantiates
+   `AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_stepAdversary` and bounds the advantage by
+   twice the sum of the DDH advantages of the `q` named hybrid reductions.
 -/
 
 @[expose] public section
@@ -75,6 +76,15 @@ variable {F : Type} [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
 variable {G : Type} [AddCommGroup G] [Module F G] [SampleableType G]
 variable {gen : G}
 
+/-- Choose messages and state, sample the hidden bit, and score the guess on the resulting
+challenge. The challenge processing can use typed group elements or their encoded words. -/
+abbrev oneTimeDDHReductionWith {m : Type → Type} [Monad m] {Choice : Type}
+    (choose : m Choice) (coin : m Bool) (guess : Choice → Bool → m Bool) : m Bool := do
+  let choice ← choose
+  let bit ← coin
+  let out ← guess choice bit
+  return bit == out
+
 /-- The shared one-time DDH reduction body, parameterized by its three effectful operations.
 
 The closed probabilistic reduction, the open adversary interface, the profiled reduction, and the
@@ -82,10 +92,8 @@ fully syntactic oracle program all instantiate this definition. -/
 abbrev oneTimeDDHReductionBody {m : Type → Type} [Monad m] {State : Type}
     (chooseMessages : m (G × G × State)) (coin : m Bool)
     (distinguish : State → G × G → m Bool) (B T : G) : m Bool :=
-  chooseMessages >>= fun ⟨m₁, m₂, state⟩ ↦
-    coin >>= fun bit ↦ do
-      let bit' ← distinguish state (B, T + if bit then m₁ else m₂)
-      pure (bit == bit')
+  oneTimeDDHReductionWith chooseMessages coin fun c bit ↦
+    distinguish c.2.2 (B, T + if bit then c.1 else c.2.1)
 
 /-- ElGamal decryption perfectly inverts encryption: `Dec(sk, Enc(pk, msg)) = msg`. -/
 theorem correct [DecidableEq G] :
@@ -102,8 +110,6 @@ theorem correct [DecidableEq G] :
   simp [AsymmEncAlg.correctnessExperiment, elGamalAsymmEnc, hcancel]
 
 section IND_CPA
-
-local instance : Inhabited G := ⟨0⟩
 
 /-- One-time DDH reduction for ElGamal. On input `(gen, A, B, T)`, use `A` as the ElGamal public
 key, form the challenge ciphertext `(B, T + m_b)`, and return whether the one-time adversary
@@ -236,7 +242,7 @@ private lemma IND_CPA_OneTime_DDHReduction_rand_half
         pure (decide (bit = bit'))] {true}
       · congr 1
         simpa [DiffieHellman.ddhRandomExperiment, IND_CPA_OneTime_DDHReduction,
-          oneTimeDDHReductionBody, monad_norm,
+          oneTimeDDHReductionBody, oneTimeDDHReductionWith, monad_norm,
           show ∀ a b : Bool, (a == b) = decide (a = b) from by decide] using
           evalDist_bind_bijective_uniform_cross ($ᵗ F) ($ᵗ G) hF hG (· • gen) hg
             (fun pk => do
@@ -292,23 +298,21 @@ theorem elGamal_oneTime_advantage_eq_two_mul_ddhAdvantage
     DiffieHellman.ddhAdvantage, MeasureTheory.Measure.boolDist]
   rw [IND_CPA_OneTime_DDHReduction_rand_half hg adv]
 
-/-- **Main theorem.** If an adversary makes at most `q` LR queries and every extracted one-time
-ElGamal DDH reduction has DDH advantage at most `ε`, then ElGamal has IND-CPA advantage at most
-`q * (2 * ε)`. -/
-theorem elGamal_IND_CPA_le_q_mul_ddh [DecidableEq G]
+/-- **Main theorem.** An adversary making at most `q` LR queries has IND-CPA advantage at most
+twice the sum of the DDH advantages of the `q` named hybrid reductions. A hybrid whose adversary
+stops before its `k`-th query submits the default message twice, so the bound holds for every
+default element of `G`. -/
+theorem elGamal_IND_CPA_le_sum_ddhAdvantage [DecidableEq G] [Inhabited G]
     (hg : Function.Bijective (· • gen : F → G))
-    (adversary : (elGamalAsymmEnc F G gen).IND_CPA_Adversary)
-    (q : ℕ) (ε : ℝ≥0∞)
-    (hq : adversary.MakesAtMostQueries q)
-    (hddh : ∀ adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen),
-      DiffieHellman.ddhAdvantage gen
-        (IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen) adv) ≤ ε) :
-    (elGamalAsymmEnc F G gen).IND_CPA_Advantage adversary ≤ q * (2 * ε) := by
-  refine AsymmEncAlg.IND_CPA_Advantage_le_mul_of_oneTime_bound
-    (encAlg' := elGamalAsymmEnc F G gen) adversary q (2 * ε) hq fun adv => ?_
-  rw [elGamal_oneTime_advantage_eq_two_mul_ddhAdvantage hg adv]
-  gcongr
-  exact hddh adv
+    (adversary : (elGamalAsymmEnc F G gen).IND_CPA_Adversary) (q : ℕ)
+    (hq : adversary.MakesAtMostQueries q) :
+    (elGamalAsymmEnc F G gen).IND_CPA_Advantage adversary ≤
+      ∑ k ∈ Finset.range q, 2 * DiffieHellman.ddhAdvantage gen
+        (IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen)
+          (AsymmEncAlg.IND_CPA_stepAdversary adversary k)) := by
+  refine (AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_stepAdversary adversary q hq).trans_eq
+    (Finset.sum_congr rfl fun k _ => ?_)
+  rw [elGamal_oneTime_advantage_eq_two_mul_ddhAdvantage hg]
 
 end IND_CPA
 

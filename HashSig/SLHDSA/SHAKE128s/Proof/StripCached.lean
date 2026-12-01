@@ -45,11 +45,12 @@ namespace SLHDSA.SHAKE128s.StripCached
 open CacheReplay
 
 /-- Answer from the cache where it can, and forward the rest. -/
-@[expose] def stripImpl (cache : QueryCache HashSpec) : QueryImpl HashSpec (OracleComp HashSpec) :=
-  fun input =>
+@[expose, simps -isSimp]
+def stripImpl (cache : QueryCache HashSpec) : QueryImpl HashSpec (OracleComp HashSpec) where
+  toFun input :=
     match cache input with
-    | some value => pure value
-    | none => query (spec := HashSpec) input
+      | some value => pure value
+      | none => query (spec := HashSpec) input
 
 /-- **Stripping changes nothing about the run.** Stated against any cache extending the one
 stripping consults, because the run's cache grows while that one stays fixed — which is also
@@ -62,7 +63,7 @@ theorem run_simulateQ_strip {α : Type} (computation : OracleComp HashSpec α)
       (simulateQ randomOracle (simulateQ (stripImpl cache) computation)).run current =
         (simulateQ randomOracle computation).run current := by
   induction computation using OracleComp.inductionOn with
-  | pure value => intro current _; simp [simulateQ_pure, StateT.run_pure]
+  | pure value => intro current _; simp [StateT.run_pure]
   | query_bind input next ih =>
     intro current hsub
     have hreal : simulateQ randomOracle

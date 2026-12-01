@@ -147,26 +147,26 @@ for one sweep cannot green the same name in another.
 
 Its nine rows, read off the emitted C rather than off their names:
 
-* `SLHDSA.Security.instFintypeTargetRole` and `OneTimePad.Separated.instFintypeNode` —
-  `Fintype` instances on 8- and 6-constructor enumerations with `elems` written out in
-  source. Both are assigned in their module's initialiser: they really do build their
-  `Finset` at load, and it is eight and six elements.
+* `SLHDSA.Security.instFintypeTargetRole`, `OneTimePad.Separated.instFintypeNode` and
+  `GroupModel.instFintypePSort` — `Fintype` instances on 8-, 6- and 3-constructor
+  enumerations with `elems` written out in source. All three are assigned in their module's
+  initialiser: they really do build their `Finset` at load, and it is eight, six and three
+  elements.
 * `instFinEnumBool_toMathlib` — `FinEnum Bool` built by `FinEnum.ofList [true, false]`, so
   the two-element list really is materialised at load.
-* `FinRatPMF.Demo.instFinEnumBool_vCVio`, `instFinEnumUSize_vCVio`,
-  `instFinEnumISize_vCVio` — hand-written `FinEnum.mk` instances, initialised at load but
-  materialising nothing: a numeral and two closures. The `USize` and `ISize` rows are the
-  ones worth re-reading if `FinEnum`'s constructors ever change, since their `card` is
-  `2 ^ System.Platform.numBits`.
+* `instFinEnumUSize_vCVio` and `instFinEnumISize_vCVio` — hand-written `FinEnum.mk`
+  instances. The module computes the cardinality `2 ^ System.Platform.numBits` once. Each
+  initialiser stores that shared value in a constructor with the equivalence to `Fin` and a
+  decidable-equality closure, without enumerating the type. They are the rows worth re-reading if
+  `FinEnum`'s constructors ever change.
 * `VCVioTest.Computability.toyForkProb` — a load-time value that applies a parameterised
   `FinEnum` instance for a two-element coin spec.
-* `SMDTOpenPREFinalValidityTest.instFintypeInput` (a one-element `Fintype`) and
-  `VCVioTest.PFunctorFacade.instFintypeTriPFunctor` (a `PFunctor.Fintype`, a different class,
-  whose `Fin 3` instance sits inside a lambda) — these two are **not** initialised at load at
-  all: the emitter lays each of them out as a static literal
-  (`LEAN_EXPORT const lean_object* … = (const lean_object*)&…___closed__0_value;`). They are
-  the price of the over-approximation `isCompiledValue` documents, and they are why that
-  docstring says what it costs.
+* `FinRatPMF.Demo.instFinEnumBool_vCVio` (a hand-written `FinEnum.mk` on `Bool`) and
+  `SMDTOpenPREFinalValidityTest.instFintypeInput` (a one-element `Fintype`) are **not**
+  initialised at load at all: the emitter lays each of them out as a static literal
+  (`LEAN_EXPORT const lean_object* … = (const lean_object*)&…___closed__N_value;`). They
+  are the price of the over-approximation `isCompiledValue` documents, and they are why
+  that docstring says what it costs.
 
 Known limits, measured or constructed rather than assumed. The first two are about *size*,
 which this gate cannot see at all; the next three about what it can and cannot name; the
@@ -193,10 +193,9 @@ rest about reach.
   letter of "fixed by a type" they would be in scope. They are out, on the rationale rather
   than the letter — the `n` is written at the application and is as visible as
   `Array.replicate`'s — and the measurement says what that costs: over the load-time
-  population `Array.ofFn` occurs once (`Extern.Falcon.Instance`'s `sampleSamplerSeed`),
-  `Vector.ofFn` twice (`MLDSA.Concrete.rqEquivCoeffFun`, `MLKEM.Concrete.rqEquivCoeffFun`)
-  and `List.ofFn` not at all, so gating them would cost three baseline rows for three
-  constants whose size is a literal at the site.
+  population `Array.ofFn` occurs once (`Extern.Falcon.Instance`'s `sampleSamplerSeed`) and
+  `Vector.ofFn` and `List.ofFn` not at all, so gating them would cost one baseline row for
+  one constant whose size (`samplerSeedBytes`) is named at the site.
 * It reads the value that runs, and only that value. A helper **function** that enumerates
   and is *called* from an initialiser is the same hazard and is not flagged — constructed:
   `def h (u : Unit) : Nat := (Finset.univ : Finset (Fin 3 → Bool)).card` with
@@ -301,13 +300,13 @@ open Lean
 
 namespace InitSweep
 
-/-- Root modules swept when no `--root` is given: the same seven non-test libraries
+/-- Root modules swept when no `--root` is given: the same six non-test libraries
 `scripts/AxiomSweep.lean` sweeps, and for the same reason — `Interop` is the declared TCB,
 bounded by its import-isolation gate, and is not built by the main CI build job. The two
 test libraries that have umbrella modules are swept by an explicit `--root` pair after
 `lake test` has built them; see the module docstring. -/
 def defaultRoots : Array Name :=
-  #[`VCVio, `VCVioCslib, `ToMathlib, `Extern, `LatticeCrypto, `HashSig, `Examples, `VCVioWidgets]
+  #[`VCVio, `ToMathlib, `Extern, `LatticeCrypto, `HashSig, `Examples]
 
 /-- The constants whose appearance in an eagerly-initialised value means the initialiser
 enumerates a type. Listed in source, with the reason each one is here, so the gate's reach
@@ -362,8 +361,8 @@ that naming one of their *builders* in a load-time value means the collection is
   every instance carries one.
 * `FinEnum` qualifies through its constructors rather than its signature. Its fields are
   `card : ℕ` and `equiv : α ≃ Fin card`, which a hand-written instance can fill with a
-  numeral and two closures (`instance : FinEnum USize where card := 2 ^ …; equiv := ⟨…⟩`
-  materialises nothing) — but every Mathlib instance for a composite type is built by
+  number and two functions (`instance : FinEnum USize where card := 2 ^ …; equiv := ⟨…⟩`
+  builds no list of elements) — but every Mathlib instance for a composite type is built by
   `FinEnum.ofList xs h = ofNodupList xs.dedup …`, which takes a **materialised list of every
   element**, deduplicates it, sets `card := xs.length` and captures the list in both
   directions of the equivalence. `FinEnum.prod`, `sum`, `fin`, `Finset.finEnum`,
@@ -430,11 +429,11 @@ tool does and neither can be consulted from here. Measured over the seven swept 
 the other **293 are every one of them emitted as a static literal** —
 `LEAN_EXPORT const lean_object* X = (const lean_object*)&X___closed__N_value;`, checked by
 C symbol for all 293, and mostly notation constants. A literal cannot enumerate a type, so
-the surplus can only cost a false positive — and it costs exactly two, both in the test
-libraries: `SMDTOpenPREFinalValidityTest.instFintypeInput` and
-`VCVioTest.PFunctorFacade.instFintypeTriPFunctor` are baseline rows for constants the
-emitter proves are never evaluated at load. The LLVM backend has no such exemption at all,
-so there the mirror is exact and neither row is a false positive. -/
+the surplus can only cost a false positive. It costs exactly two, one in `VCVio` and one
+in the test libraries: `FinRatPMF.Demo.instFinEnumBool_vCVio` and
+`SMDTOpenPREFinalValidityTest.instFintypeInput` are baseline rows for constants the emitter
+proves are never evaluated at load. The LLVM backend has no such exemption at all, so there
+the mirror is exact and neither row is a false positive. -/
 def isCompiledValue (env : Environment) (n : Name) : Bool :=
   match Lean.IR.findEnvDecl env n with
   | some (.fdecl (xs := xs) ..) => xs.isEmpty
@@ -713,7 +712,7 @@ structure Accepted where
   deriving FromJson, ToJson, Inhabited
 
 /-- The committed baseline: the constants whose load-time enumeration has been reviewed and
-accepted, in the shape of `scripts/axiom_baseline.json`. -/
+accepted. -/
 structure Baseline where
   accepted : Array Accepted
   deriving FromJson, ToJson

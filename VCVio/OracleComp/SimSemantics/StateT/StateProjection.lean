@@ -1,21 +1,22 @@
 /-
 Copyright (c) 2026 Quang Dao. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Quang Dao
+Authors: Quang Dao, Oleksandr Vovkotrub
 -/
 
 module
 
+public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
 # State-Projection Lemmas for `simulateQ`
 
-This file collects the *equational* state-projection theorems for `simulateQ` over `StateT`-valued
-query implementations. They are pure equalities on distributions, with no relational, coupling, or
-TV-distance content, and so live at the `SimSemantics` layer alongside `StateT.lean` rather than in
-`ProgramLogic`.
+If projecting the state after each query gives the same computation as running the base
+handler, the projection also commutes with `simulateQ` for the whole program. This equality
+holds in any lawful base monad. For `ProbComp`, a separate theorem lifts equality in
+distribution of the projected steps to equality in distribution of the full runs.
 
 ## Main results
 
@@ -24,13 +25,17 @@ TV-distance content, and so live at the `SimSemantics` layer alongside `StateT.l
   the full simulation does too.
 - `OracleComp.run'_simulateQ_eq_of_query_map_eq` (and variants): the `run'` (output-only)
   projection corollaries.
+- `OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`: the transport of
+  `map_run_simulateQ_eq_of_query_map_eq` for handlers into `StateT σ ProbComp` whose steps agree
+  only in distribution (`=ᵈ`).
 - `QueryImpl.StateOrnament`: a package for the recurring pattern where one
   stateful handler refines another by carrying extra bookkeeping state.
-- `QueryImpl.fixSndStateT` + `OracleComp.simulateQ_run_eq_of_snd_invariant`: support-based
-  decomposition for product state spaces where one component is invariant.
-- `QueryImpl.extendState` + `OracleComp.extendState_run_proj_eq`: auxiliary-state lift, the
-  inverse direction of `fixSndStateT`. `QueryImpl.mem_support_extendState_run_iff` reads the
-  outcomes of one step of the lift off the outcomes of the base step.
+- `QueryImpl.fixSndStateT` supplies the same second component to each query.
+  `OracleComp.simulateQ_run_eq_of_snd_invariant` recovers the original run when every
+  supported step from that component preserves it.
+- `QueryImpl.extendState` adds bookkeeping to a base handler. Dropping the bookkeeping from
+  a full run recovers the base run (`OracleComp.extendState_run_proj_eq`).
+  `QueryImpl.mem_support_extendState_run_iff` describes the possible outcomes of one step.
 
 ## Layering
 
@@ -91,6 +96,35 @@ theorem run'_simulateQ_eq_of_query_map_eq
   have hmap := congrArg (fun p => Prod.fst <$> p)
     (map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂ proj hproj oa s)
   simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
+
+/-- **State-projection transport in distribution (differing state types).** If every oracle step of
+`impl₁ : QueryImpl spec (StateT σ₁ ProbComp)` becomes the corresponding `impl₂` step after mapping
+the state with `proj : σ₁ → σ₂` *in distribution*, then the full simulated runs agree under the same
+projection in distribution.  This is the distributional relaxation of
+`OracleComp.map_run_simulateQ_eq_of_query_map_eq`: the per-query hypothesis may discard a lossless
+answer-irrelevant draw (e.g. a write-only trapdoor sample) that breaks the *monadic* equality but
+preserves the distribution. -/
+theorem evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq
+    {ι : Type} {spec : OracleSpec ι}
+    {σ₁ σ₂ : Type} {α : Type}
+    (impl₁ : QueryImpl spec (StateT σ₁ ProbComp))
+    (impl₂ : QueryImpl spec (StateT σ₂ ProbComp))
+    (proj : σ₁ → σ₂)
+    (hproj : ∀ t s,
+      (Prod.map id proj <$> (impl₁ t).run s) =ᵈ ((impl₂ t).run (proj s)))
+    (oa : OracleComp spec α) (s : σ₁) :
+    (Prod.map id proj <$> (simulateQ impl₁ oa).run s) =ᵈ ((simulateQ impl₂ oa).run (proj s)) := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure x => simp
+  | query_bind t oa ih =>
+      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
+      refine (EvalDistEq.bind_right ((impl₁ t).run s) (fun x => ih x.1 x.2)).trans ?_
+      rw [show ((impl₁ t).run s >>= fun x => (simulateQ impl₂ (oa x.1)).run (proj x.2))
+            = ((Prod.map id proj <$> (impl₁ t).run s) >>= fun x =>
+                (simulateQ impl₂ (oa x.1)).run x.2) from by
+        rw [bind_map_left]; rfl]
+      exact (hproj t s).bind_left _
 
 /-! ## State-projection: invariant-gated -/
 
@@ -245,12 +279,13 @@ end QueryImpl
 
 namespace QueryImpl
 
-/-- Given a `StateT (σ × Q) ProbComp` query implementation, fix the second state component
-at `q₀` and project to `StateT σ ProbComp`. -/
-def fixSndStateT {ι : Type} {spec : OracleSpec ι} {σ Q : Type}
+/-- Run each query from `(s, q₀)`, keep its answer and next `σ` state, and discard its next
+`Q` state. The following query receives `q₀` again. This lets a read-only parameter move
+out of the threaded state. -/
+@[simps] def fixSndStateT {ι : Type} {spec : OracleSpec ι} {σ Q : Type}
     (impl : QueryImpl spec (StateT (σ × Q) ProbComp)) (q₀ : Q) :
-    QueryImpl spec (StateT σ ProbComp) :=
-  fun t => StateT.mk fun s => Prod.map id Prod.fst <$> (impl t).run (s, q₀)
+    QueryImpl spec (StateT σ ProbComp) where
+  toFun t := StateT.mk fun s => Prod.map id Prod.fst <$> (impl t).run (s, q₀)
 
 end QueryImpl
 
@@ -258,13 +293,10 @@ namespace OracleComp
 
 variable {α : Type}
 
-/-- If the Q-component of product state `(σ × Q)` is invariant under all oracle queries
-starting from `q₀`, then the full `simulateQ` computation decomposes: running with `(s, q₀)`
-produces the same result as running the projected implementation on `s` alone, with `q₀`
-appended back.
-
-This generalizes `map_run_simulateQ_eq_of_query_map_eq` from all-states commutativity to
-support-based invariance. -/
+/-- Suppose that for every query and every `s`, each outcome in the support of the step from
+`(s, q₀)` still has second component `q₀`. Running `fixSndStateT impl q₀` from `s` and
+restoring `q₀` to the final state then gives the original computation from `(s, q₀)`. The
+handler may use `q₀` to choose its answers. -/
 theorem simulateQ_run_eq_of_snd_invariant
     {ι : Type} {spec : OracleSpec ι} {σ Q : Type}
     (impl : QueryImpl spec (StateT (σ × Q) ProbComp))
@@ -276,12 +308,12 @@ theorem simulateQ_run_eq_of_snd_invariant
     (fun p => (p.1, (p.2, q₀))) <$> (simulateQ (QueryImpl.fixSndStateT impl q₀) oa).run s := by
   induction oa using OracleComp.inductionOn generalizing s with
   | pure x =>
-    simp [simulateQ_pure, StateT.run_pure]
+    simp [StateT.run_pure]
   | query_bind t oa ih =>
     simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
       OracleQuery.cont_query, id_map, StateT.run_bind]
     rw [map_bind]
-    simp only [QueryImpl.fixSndStateT, StateT.run, StateT.mk, bind_map_left]
+    simp only [QueryImpl.fixSndStateT_apply, StateT.run, StateT.mk, bind_map_left]
     refine OracleComp.bind_congr_of_forall_mem_support _ (fun ⟨u, s', q'⟩ hx => ?_)
     obtain rfl := h_inv t s ⟨u, s', q'⟩ hx
     simpa [StateT.run, Functor.map_map, Function.comp_def] using ih u s'
@@ -306,19 +338,15 @@ end OracleComp
 
 namespace QueryImpl
 
-/-- Extend a stateful query implementation with an auxiliary state component `Q`.
-The base implementation runs on the `σ` component. The auxiliary update may inspect the query
-input, the pre-state, the produced output, the post-state, and the old auxiliary value.
-
-Inverse direction of `QueryImpl.fixSndStateT`: `extendState` adds a passive auxiliary, while
-`fixSndStateT` projects one away. Together they witness the universal property of the product
-state space. -/
+/-- Add bookkeeping such as a counter or a log to a stateful query implementation. The base
+handler sees only the `σ` state. After it answers, `aux` computes the new `Q` from the query,
+the initial `σ`, the answer, the final `σ`, and the previous `Q`. -/
 def extendState
     {ι : Type u} {spec : OracleSpec ι} {σ Q : Type u} {m : Type u → Type v} [Monad m]
     (so : QueryImpl spec (StateT σ m))
     (aux : (t : spec.Domain) → σ → spec.Range t → σ → Q → Q) :
-    QueryImpl spec (StateT (σ × Q) m) :=
-  fun t => StateT.mk fun s => do
+    QueryImpl spec (StateT (σ × Q) m) where
+  toFun t := StateT.mk fun s => do
     let (u, s') ← (so t).run s.1
     pure (u, (s', aux t s.1 u s' s.2))
 
@@ -357,8 +385,8 @@ def extendStateLeft
     {ι : Type u} {spec : OracleSpec ι} {σ Q : Type u} {m : Type u → Type v} [Monad m]
     (so : QueryImpl spec (StateT σ m))
     (aux : (t : spec.Domain) → σ → spec.Range t → σ → Q → Q) :
-    QueryImpl spec (StateT (Q × σ) m) :=
-  fun t => StateT.mk fun s => do
+    QueryImpl spec (StateT (Q × σ) m) where
+  toFun t := StateT.mk fun s => do
     let (u, s') ← (so t).run s.2
     pure (u, (aux t s.2 u s' s.1, s'))
 
@@ -376,12 +404,9 @@ namespace OracleComp
 
 variable {α : Type u}
 
-/-- Forgetting the auxiliary `Q` component commutes with the full simulation.
-Running `so.extendState aux` and projecting away the `Q` component agrees with running `so`
-directly on the `σ` component, irrespective of the initial `Q` value or the auxiliary update.
-
-This is the universal-property statement: the `Q` component is genuinely *passive* in the sense
-that it does not influence the `σ`-side of the simulation. -/
+/-- Projecting away the final `Q` from a run of `extendState so aux` gives the base computation
+of the result and final `σ`. This holds for every update `aux` and initial `q` because only
+`aux` reads the bookkeeping. -/
 theorem extendState_run_proj_eq
     {ι : Type u} {spec : OracleSpec ι} {σ Q : Type u}
     {m : Type u → Type v} [Monad m] [LawfulMonad m]
@@ -396,9 +421,8 @@ theorem extendState_run_proj_eq
   intro t ⟨s', q'⟩
   simp
 
-/-- `run'` projection corollary of `extendState_run_proj_eq`: dropping both the auxiliary `Q`
-and the `σ` state of the extended simulation gives the same output distribution as the base
-simulation. -/
+/-- Discarding both components of the final state gives the same output computation as
+running the base handler with `run'`. This follows from `extendState_run_proj_eq`. -/
 theorem extendState_run'_eq
     {ι : Type u} {spec : OracleSpec ι} {σ Q : Type u}
     {m : Type u → Type v} [Monad m] [LawfulMonad m]

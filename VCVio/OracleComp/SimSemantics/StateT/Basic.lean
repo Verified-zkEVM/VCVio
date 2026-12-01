@@ -29,14 +29,15 @@ namespace QueryImpl
 
 /-- Push an outer oracle interpretation through the base monad of a
 `StateT`-valued query implementation. -/
-@[expose]
+@[expose, simps]
 def mapStateTBase {ι₀ ι₁ : Type _}
     {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
     {m : Type u → Type v} [Monad m] {σ : Type u}
     (outer : QueryImpl spec₁ m)
     (inner : QueryImpl spec₀ (StateT σ (OracleComp spec₁))) :
-    QueryImpl spec₀ (StateT σ m) := fun t =>
-  StateT.mk fun s => simulateQ outer ((inner t).run s)
+    QueryImpl spec₀ (StateT σ m) where
+  toFun t :=
+    StateT.mk fun s => simulateQ outer ((inner t).run s)
 
 /-- Running a `StateT` handler and then interpreting its base oracle
 computations is the same as first mapping the handler's base through the
@@ -84,13 +85,14 @@ theorem mapStateTBase_preserves_inv {ι₀ ι₁ ι₂ : Type u}
 /-- Given implementations for oracles in `spec₁` and `spec₂` in terms of state monads for
 two different contexts `σ₁` and `σ₂`, implement the combined set `spec₁ + spec₂` in terms
 of a combined `σ₁ × σ₂` state. -/
-@[expose]
+@[expose, simps]
 def parallelStateT {ι₁ : Type u} {ι₂ : Type v}
     {spec₁ : OracleSpec.{u, w} ι₁} {spec₂ : OracleSpec.{v, w} ι₂}
     {m : Type w → Type x} [Functor m] {σ₁ σ₂ : Type w}
     (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
     (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) :
-    QueryImpl (spec₁ + spec₂) (StateT (σ₁ × σ₂) m)
+    QueryImpl (spec₁ + spec₂) (StateT (σ₁ × σ₂) m) where
+  toFun
   | .inl t => StateT.mk fun | (s₁, s₂) => Prod.map id (·, s₂) <$> (impl₁ t).run s₁
   | .inr t => StateT.mk fun | (s₁, s₂) => Prod.map id (s₁, ·) <$> (impl₂ t).run s₂
 
@@ -99,29 +101,31 @@ def parallelStateT {ι₁ : Type u} {ι₂ : Type v}
 The outer state is the first component of the product; the inner/base state is
 the second component. This is the state-transformer analogue of reassociating
 handler stacks into an explicit joint state before applying projection lemmas. -/
-@[expose]
+@[expose, simps -isSimp]
 def flattenStateT {ι : Type _} {spec : OracleSpec ι}
     {m : Type u → Type v} [Monad m] {σ τ : Type u}
     (impl : QueryImpl spec (StateT σ (StateT τ m))) :
-    QueryImpl spec (StateT (σ × τ) m) := fun t =>
-  StateT.mk fun (s, q) =>
-    (fun ((u, s'), q') => (u, (s', q'))) <$> ((impl t).run s |>.run q)
+    QueryImpl spec (StateT (σ × τ) m) where
+  toFun t :=
+    StateT.mk fun (s, q) =>
+      (fun ((u, s'), q') => (u, (s', q'))) <$> ((impl t).run s |>.run q)
 
 @[simp, grind =] theorem flattenStateT_liftTarget_apply_run {ι : Type _} {spec : OracleSpec ι}
     {m : Type u → Type v} [Monad m] [LawfulMonad m] {σ τ : Type u}
     (impl : QueryImpl spec (StateT τ m)) (t : spec.Domain) (s : σ) (q : τ) :
     ((impl.liftTarget (StateT σ (StateT τ m))).flattenStateT t).run (s, q) =
       (fun y : spec.Range t × τ => (y.1, (s, y.2))) <$> (impl t).run q := by
-  simp [flattenStateT]
+  simp [flattenStateT_apply]
 
 /-- Push a `StateT`-valued handler into a deeper `StateT` stack, leaving the new inner state
 untouched: each query runs in the original stack and its result is lifted. -/
-@[expose]
+@[expose, simps]
 def liftBase {ι : Type _} {spec : OracleSpec ι}
     {m : Type u → Type v} [Monad m] {σ τ : Type u}
     (impl : QueryImpl spec (StateT σ m)) :
-    QueryImpl spec (StateT σ (StateT τ m)) := fun t =>
-  StateT.mk fun s => liftM ((impl t).run s)
+    QueryImpl spec (StateT σ (StateT τ m)) where
+  toFun t :=
+    StateT.mk fun s => liftM ((impl t).run s)
 
 /-- Flattening a base-lifted handler leaves the new inner state untouched: the query runs in the
 original stack and the inner state is reattached unchanged. -/
@@ -130,7 +134,7 @@ theorem flattenStateT_liftBase_apply_run {ι : Type _} {spec : OracleSpec ι}
     (impl : QueryImpl spec (StateT σ m)) (t : spec.Domain) (s : σ) (q : τ) :
     ((liftBase (τ := τ) impl).flattenStateT t).run (s, q) =
       (fun z : spec.Range t × σ => (z.1, (z.2, q))) <$> (impl t).run s := by
-  simp [flattenStateT, liftBase, StateT.run_monadLift, Functor.map_map]
+  simp [flattenStateT_apply, liftBase_apply, StateT.run_monadLift, Functor.map_map]
 
 /-- Flattening a stateless handler lifted into a two-level `StateT` stack gives the same handler
 lifted into the flattened stack. -/
@@ -139,10 +143,10 @@ theorem flattenStateT_liftTarget_base {ι : Type _} {spec : OracleSpec ι}
     (impl : QueryImpl spec m) :
     (impl.liftTarget (StateT σ (StateT τ m))).flattenStateT =
       impl.liftTarget (StateT (σ × τ) m) := by
-  funext t
+  ext t : 1
   refine StateT.ext fun p => ?_
   obtain ⟨s, q⟩ := p
-  simp [flattenStateT, StateT.run_monadLift, Functor.map_map]
+  simp [flattenStateT_apply, StateT.run_monadLift, Functor.map_map]
 
 /-- A stateless handler lifted into `StateT` runs the handler and keeps the state. -/
 theorem liftTarget_apply_run {ι : Type _} {spec : OracleSpec ι}
@@ -175,34 +179,37 @@ theorem run_liftTarget_map_eq {ι : Type _} {spec : OracleSpec ι}
 
 /-- Indexed version of `QueryImpl.parallelStateT`. Note that `m` cannot vary with `t`.
 dtumad: The `Function.update` thing is nice but forces `DecidableEq`. -/
-@[expose]
+@[expose, simps]
 def piStateT {τ : Type} [DecidableEq τ] {ι : τ → Type v}
     {spec : (t : τ) → OracleSpec.{v, w} (ι t)}
     {m : Type w → Type x} [Monad m] {σ : τ → Type w}
     (impl : (t : τ) → QueryImpl (spec t) (StateT (σ t) m)) :
-    QueryImpl (OracleSpec.sigma spec) (StateT ((t : τ) → σ t) m)
+    QueryImpl (OracleSpec.sigma spec) (StateT ((t : τ) → σ t) m) where
+  toFun
   | ⟨t, q⟩ => StateT.mk fun s => Prod.map id (Function.update s t) <$> (impl t q).run (s t)
 
 /-- Lift a stateful query implementation to a `(state × Bool)`-stateful version that threads
 the boolean (bad) flag unchanged. The output value and updated state come from the
 underlying `impl`; the second `Bool` component is preserved verbatim across each query. -/
-@[expose]
+@[expose, simps -isSimp]
 def withBadFlag {ι : Type u} {spec : OracleSpec.{u, v} ι}
     {m : Type v → Type w} [Functor m] {σ : Type v}
     (impl : QueryImpl spec (StateT σ m)) :
-    QueryImpl spec (StateT (σ × Bool) m) := fun t =>
-  StateT.mk fun | (s, b) => Prod.map id (·, b) <$> (impl t).run s
+    QueryImpl spec (StateT (σ × Bool) m) where
+  toFun t :=
+    StateT.mk fun | (s, b) => Prod.map id (·, b) <$> (impl t).run s
 
 /-- Lift a stateful query implementation to a `(state × Bool)`-stateful version that OR-updates
 the boolean (bad) flag with a predicate `f` evaluated on the pre-state and produced output.
 The flag is monotone: if it was already `true`, it stays `true`. -/
-@[expose]
+@[expose, simps -isSimp]
 def withBadUpdate {ι : Type u} {spec : OracleSpec.{u, v} ι}
     {m : Type v → Type w} [Functor m] {σ : Type v}
     (impl : QueryImpl spec (StateT σ m))
     (f : (t : spec.Domain) → σ → spec.Range t → Bool) :
-    QueryImpl spec (StateT (σ × Bool) m) := fun t =>
-  StateT.mk fun | (s, b) => (fun (v, s') => (v, s', b || f t s v)) <$> (impl t).run s
+    QueryImpl spec (StateT (σ × Bool) m) where
+  toFun t :=
+    StateT.mk fun | (s, b) => (fun (v, s') => (v, s', b || f t s v)) <$> (impl t).run s
 
 /-- Run-shape of `withBadFlag`: the lifted implementation maps the underlying run by tagging
 each `(value, state)` pair with the unchanged bad flag `b`. -/
@@ -247,7 +254,7 @@ lemma run_simulateQ_query_bind {α : Type u} (t : spec.Domain)
     (oa : spec.Range t → OracleComp spec α) (s : σ) :
     (simulateQ so ((liftM (spec.query t) : OracleComp spec _) >>= oa)).run s =
       (so t).run s >>= fun us => (simulateQ so (oa us.1)).run us.2 := by
-  simp [simulateQ_bind, simulateQ_query, StateT.run_bind, monad_norm,
+  simp [simulateQ_query, StateT.run_bind, monad_norm,
     OracleQuery.cont_query, OracleQuery.input_query]
 
 /-- If the state type is `Subsingleton`, then we can represent simulation in terms of `simulate'`,
@@ -283,7 +290,7 @@ theorem simulateQ_flattenStateT_run
         let ((a, s'), q') ← (simulateQ impl oa).run s |>.run q
         pure (a, (s', q')) : m (α × (σ × τ))) := by
   induction oa using OracleComp.inductionOn generalizing s q <;>
-    simp_all [QueryImpl.flattenStateT]
+    simp_all [QueryImpl.flattenStateT_apply]
 
 /-- Output-only corollary of `simulateQ_flattenStateT_run`. -/
 theorem simulateQ_flattenStateT_run'
@@ -355,7 +362,69 @@ theorem support_simulateQ_run'_subset
     rw [StateT.run'_eq, MonadAttach.support_map]
     exact Set.mem_image_of_mem _ hsupp
 
+/-- A supported stateful interpretation returns a value supported by the source computation.
+The final handler state is retained in the supplied supported outcome. -/
+theorem mem_support_of_mem_support_simulateQ_run
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {σ : Type w} (impl : QueryImpl spec (StateT σ n)) (oa : OracleComp spec α) (s : σ)
+    {z : α × σ} (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa := by
+  apply support_simulateQ_run'_subset impl oa s
+  rw [StateT.run'_eq, MonadAttach.support_map]
+  exact Set.mem_image_of_mem _ hz
+
 end support_simulateQ_StateT
+
+/-- Per-query support refinements preserve the output and relate the final states of the same
+free computation under two stateful handlers.
+
+The target oracle signatures and state types may differ.
+Every supported response on the first side must have the same response on the second side.
+No probability interpretation is required. -/
+theorem simulateQ_run_support_refinement
+    {ι ιCheap ιFull σCheap σFull α : Type}
+    {front : OracleSpec.{0, 0} ι}
+    {cheapSpec : OracleSpec.{0, 0} ιCheap} {fullSpec : OracleSpec.{0, 0} ιFull}
+    (cheap : QueryImpl front (StateT σCheap (OracleComp cheapSpec)))
+    (full : QueryImpl front (StateT σFull (OracleComp fullSpec)))
+    (R : σCheap → σFull → Prop)
+    (hstep : ∀ (t : front.Domain) (sCheap : σCheap) (sFull : σFull),
+      R sCheap sFull → ∀ (reply : front.Range t) (sCheap' : σCheap),
+        (reply, sCheap') ∈ support ((cheap t).run sCheap) →
+        ∃ sFull', (reply, sFull') ∈ support ((full t).run sFull) ∧ R sCheap' sFull')
+    (body : OracleComp front α) (sCheap : σCheap) (sFull : σFull) (hR : R sCheap sFull)
+    (outcome : α) (sCheap' : σCheap)
+    (hcheap : (outcome, sCheap') ∈ support ((simulateQ cheap body).run sCheap)) :
+    ∃ sFull', (outcome, sFull') ∈ support ((simulateQ full body).run sFull) ∧ R sCheap' sFull' := by
+  induction body using OracleComp.inductionOn generalizing sCheap sFull with
+  | pure value =>
+    have same : (outcome, sCheap') = (value, sCheap) :=
+      OracleComp.eq_of_mem_support_pure _
+        (by simpa only [simulateQ_pure, StateT.run_pure] using hcheap)
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
+    exact ⟨sFull, by simp, hR⟩
+  | query_bind t next ih =>
+    rw [OracleComp.run_simulateQ_query_bind] at hcheap
+    obtain ⟨⟨reply, middleCheap⟩, hcheapStep, hcheapTail⟩ :=
+      OracleComp.mem_support_bind_peel _ _ hcheap
+    obtain ⟨middleFull, hfullStep, hmiddle⟩ :=
+      hstep t sCheap sFull hR reply middleCheap hcheapStep
+    obtain ⟨finalFull, hfullTail, hfinal⟩ := ih reply middleCheap middleFull hmiddle hcheapTail
+    refine ⟨finalFull, ?_, hfinal⟩
+    rw [OracleComp.run_simulateQ_query_bind]
+    exact (mem_support_bind_iff _ _ _).2 ⟨(reply, middleFull), hfullStep, hfullTail⟩
+
+/-- Read-only oracle state can be evaluated by fixing its realization before simulation. -/
+theorem simulateQ_readOnly_run {ι : Type} {spec : OracleSpec ι} {σ α : Type}
+    {n : Type → Type v} [Monad n] [LawfulMonad n]
+    (impl : QueryImpl spec (StateT σ n)) (fixed : σ → QueryImpl spec n)
+    (h : ∀ q s, (impl q).run s = (fun x => (x, s)) <$> fixed s q)
+    (oa : OracleComp spec α) (s : σ) :
+    (simulateQ impl oa).run s = (fun x => (x, s)) <$> simulateQ (fixed s) oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind q k ih =>
+    simp only [simulateQ_bind, simulateQ_query, StateT.run_bind,
+      h, bind_map_left, map_bind, ih]
 
 end OracleComp
 

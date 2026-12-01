@@ -12,13 +12,12 @@ Status: current placement policy; the migration table distinguishes planned move
 | `VCVio/CryptoFoundations/` | Cryptographic interfaces, assumptions, games and generic reduction theory | Uses the framework; does not import concrete schemes |
 | `VCVio/Schemes/` | Named constructions with their correctness and security proofs | Uses algorithms and foundations, never Examples or widgets |
 | `LatticeCrypto/`, `HashSig/` | Existing lattice and hash-signature libraries | Peers above VCVio; migrate only in dependency-complete slices |
-| `VCVioCslib/` | Optional non-uniform complexity facade | Separate non-default Lake target |
-| `VCVioComplexity/` | Optional concrete machine backend | Separate Lake package with coordinated pins |
 | `Examples/` | Pedagogical consumers and proof walkthroughs | Above reusable libraries |
-| `VCVioWidgets/` | Interactive proof visualizations | Presentation dependency, never a scheme dependency |
+| `Examples/Widgets/` | Interactive proof visualizations used by the examples | Presentation dependency, never a scheme dependency |
 | `VCVioTest/`, `LatticeCryptoTest/`, `HashSigTest/` | Tests, vectors and executable regressions | Mirror the owning implementation; fixtures do not enter proof libraries |
 | `Extern/`, `csrc/`, `third_party/` | FFI bindings, native shims and vendored backends | Proof libraries never import Extern; downstream links work without submodules |
-| `Interop/` | Source-language models, imported references and conformance | Optional downstream development; core never imports it |
+| `Interop/` | Sub-projects connecting VCVio to outside code and tools: source-language models, imported references and conformance | One Lake package per sub-project (`Interop/<Sub>/`), each with its own trusted base; core never imports it, and a sub-project imports another only through a listed `require` |
+| `VCVioFrontier/` | Uniform machine realizations and security of probabilistic programs | Nested package on PolyFunFrontier's Lean, CSLib and Mathlib pins |
 | `docs/`, `scripts/`, `.github/` | Guides, validation tools and CI | Commands and references follow the same ownership boundaries |
 
 Root Lean files are public umbrellas; root Lake files define package and target boundaries.
@@ -30,6 +29,26 @@ Keep one implementation and update its consumers when moving it. Preserve declar
 proof statements and attribution where a move changes only module ownership. Examples should
 contain instructional uses, not forwarding aliases for library definitions. Test support may
 be shared by other test libraries without pulling a scheme into pure implementation imports.
+
+## Optional backends and external bridges
+
+External bridges live in `Interop/`, one Lake package per sub-project, each with its own trusted
+base, assumptions and coverage; [`Interop/README.md`](../../Interop/README.md) indexes them and
+states the rules they share.
+
+PolyFun owns the generic realizability theory. The optional VCVioFrontier package uses
+PolyFunFrontier's interpretation of polynomial free programs as multi-tape Turing machines.
+The VCVio package connects their output laws to its measure semantics and uses them in security
+experiments. See the [package guide](../../VCVioFrontier/README.md).
+
+The `VCVioCslib` library, a one-file non-uniform P/poly facade over PolyFun's
+`ComplexityBackends.CslibSingleTape`, was removed. cslib-frontier has its own P/poly, so the
+crypto-facing non-uniform facade belongs in `VCVioFrontier`. The `VCVioComplexity` nested
+package, which pinned complexitylib at `b6738219`, was also removed: cslib-frontier is the
+renamed complexitylib, and its oracle machines replace the substrate and adequacy phases of the
+[complexity design](computational-complexity.md#delivery-phases)
+([#906](https://github.com/Verified-zkEVM/VCVio/issues/906)). The removed sources remain in git
+history.
 
 ## Upstream comparison
 
@@ -51,10 +70,11 @@ including transitive imports. Its configuration is partly specific to Mathlib, a
 version keeps its rules in Lean. [importGraph](https://github.com/leanprover-community/import-graph)
 provides reusable graph analysis; both projects use Lean's import parser.
 
-VCVio uses `Lean.parseImports'` for its existing interop and FFI guards and the pure-algorithm
-boundary. These are a few coarse independence requirements. The other placement rules above
-are review guidance; the guard does not encode a total directory order or the whole framework
-DAG. The source check needs the pinned Lean toolchain but no built modules or Lake dependencies.
+VCVio uses `Lean.parseImports'` for its existing interop and FFI guards, the boundaries between
+`Interop/` sub-projects and the pure-algorithm boundary. These are a few coarse independence
+requirements. The other placement rules above are review guidance; the guard does not encode a
+total directory order or the whole framework DAG. The source check needs the pinned Lean
+toolchain but no built modules or Lake dependencies.
 
 ## Migration slices
 
@@ -108,13 +128,9 @@ backend names must be resolved in their owning environment. The reference audit 
 build commands, dependency versions, upstream citations and script/CI consumers of moved files.
 Generated guide fragments remain checked by `scripts/extract-doc-fragments.py --check`.
 
-## Review stack and provenance
+## Archived inputs
 
-The review order is repository groundwork, shared algorithms, Lean 4.35 compatibility,
-the remaining probability/program-logic work in PR #821, and Cryptol interop in PR #840.
-Scheme moves branch after the refreshed #821 and do not block Cryptol review.
-
-Preserved original inputs:
+The trees from before the consolidation are preserved:
 
 - Main: `afa6593f15e1e79ecb3cf22fc56191cecb452bb0`.
 - PR #821: `53e93b7679cc222c26ad1027779e4840a4262a93`.
@@ -122,9 +138,3 @@ Preserved original inputs:
 - Remote archive branches: `archive/main-before-consolidation-20261015`,
   `archive/measure-before-consolidation-20261015`, and
   `archive/cryptol-before-consolidation-20261015`.
-
-Extract the mixed commits by responsibility. The algorithm PR owns the native implementation,
-its pure helper decomposition and tests; Cryptol source imports, semantic models and conformance
-certificates stay in #840. The upgrade PR owns the dependency bump and required upstream API
-port; the larger notation and tactic redesign stays in #821. Validate each PR against its own
-base and pins, and compare the reconstructed combined tree against these preserved inputs.

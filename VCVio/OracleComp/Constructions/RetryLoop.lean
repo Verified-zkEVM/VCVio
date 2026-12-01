@@ -10,17 +10,18 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.EvalDist.MeasureTVDist.Event
+public import VCVio.OracleComp.Constructions.FirstSuccess.Distance
 
 /-! # First-Success Retry Loops and their Total-Variation Theory
 
 A *rejection sampler* is an attempt `attempt : ProbComp (Option α)` that either accepts,
 returning `some a`, or rejects, returning `none`.  Running it until the first acceptance,
-with a budget of `n` attempts, is `firstSome attempt n`; `retryToDefault` reads the loop as
+with a budget of `n` attempts, is `FirstSuccess.run attempt n`; `retryToDefault` reads the loop as
 a total `ProbComp α` by falling back to `default` when the budget is exhausted.
 
 Two facts about such loops are needed to price a rejection sampler against an idealization.
 
-* `measureTVDist_firstSome_le_geometric` — per-attempt closeness accumulates geometrically.
+* `FirstSuccess.measureTVDist_run_le_geometric` — per-attempt closeness accumulates geometrically.
   If two attempts are within total-variation distance `ζ` and the second rejects with
   probability at most `q`, the `n`-attempt loops are within `ζ · (1 + q + ⋯ + q^(n-1))`, hence
   within `ζ / (1 - q)` for every budget once `q < 1`.
@@ -42,6 +43,7 @@ rate to the approximation term.
 public section
 
 open OracleComp ENNReal
+open VCVio.Algorithms
 
 namespace ProbComp
 
@@ -49,35 +51,16 @@ variable {α : Type}
 
 /-! ## The loop -/
 
-/-- Run `attempt` up to `n` times, returning the first acceptance, or `none` if the budget is
-exhausted. -/
-@[expose] def firstSome (attempt : ProbComp (Option α)) : ℕ → ProbComp (Option α)
-  | 0 => pure none
-  | n + 1 => attempt >>= fun r =>
-      match r with
-      | some a => pure (some a)
-      | none => firstSome attempt n
-
-@[simp] lemma firstSome_zero (attempt : ProbComp (Option α)) :
-    firstSome attempt 0 = pure none := rfl
-
-lemma firstSome_succ (attempt : ProbComp (Option α)) (n : ℕ) :
-    firstSome attempt (n + 1) =
-      attempt >>= fun r =>
-        match r with
-        | some a => pure (some a)
-        | none => firstSome attempt n := rfl
-
 /-- The retry loop read as a total computation: fall back to `default` when the attempt budget
 is exhausted.  The fallback carries all of the loop's deviation from an ideal sampler
 (`measureTVDist_retryToDefault_le_pow`). -/
 noncomputable def retryToDefault [Inhabited α]
     (attempt : ProbComp (Option α)) (n : ℕ) : ProbComp α :=
-  (fun o => o.getD default) <$> firstSome attempt n
+  (fun o => o.getD default) <$> FirstSuccess.run attempt n
 
 @[simp] lemma retryToDefault_zero [Inhabited α] (attempt : ProbComp (Option α)) :
     retryToDefault attempt 0 = pure default := by
-  simp [retryToDefault, firstSome]
+  simp [retryToDefault]
 
 lemma retryToDefault_succ [Inhabited α] (attempt : ProbComp (Option α)) (n : ℕ) :
     retryToDefault attempt (n + 1) =
@@ -85,7 +68,7 @@ lemma retryToDefault_succ [Inhabited α] (attempt : ProbComp (Option α)) (n : �
         match r with
         | some a => pure a
         | none => retryToDefault attempt n := by
-  rw [retryToDefault, firstSome_succ, map_eq_bind_pure_comp, bind_assoc]
+  rw [retryToDefault, FirstSuccess.run_succ, map_eq_bind_pure_comp, bind_assoc]
   refine bind_congr fun r => ?_
   cases r with
   | some a => simp
@@ -93,72 +76,17 @@ lemma retryToDefault_succ [Inhabited α] (attempt : ProbComp (Option α)) (n : �
 
 /-! ## Per-attempt closeness accumulates geometrically -/
 
-/-- **Gluing per-attempt simulation across a first-success retry loop.**  If two optional
-samplers are within total-variation distance `ζ` and the second rejects with probability at
-most `q`, then the `n`-attempt retry loops are within `ζ · (1 + q + ⋯ + q^(n-1))`.  With
-`q < 1` this is at most `ζ / (1 - q)` for every budget.
-
-Each hybrid step couples one more attempt, and attempt `j` is only reached when the first `j`
-attempts of the second loop all rejected — which is where the geometric factor comes from. -/
-lemma measureTVDist_firstSome_le_geometric [MeasurableSpace (Option α)]
-    [DiscreteMeasurableSpace (Option α)] (a₁ a₂ : ProbComp (Option α))
-    {ζ q : ℝ} (hζ : measureTVDist a₁ a₂ ≤ ζ) (hq : Pr{let x ← a₂}[x = none].toReal ≤ q) :
-    ∀ n : ℕ, measureTVDist (firstSome a₁ n) (firstSome a₂ n) ≤
-      ζ * ∑ j ∈ Finset.range n, q ^ j
-  | 0 => by simp [firstSome]
-  | (n + 1) => by
-    have hq0 : 0 ≤ q := le_trans ENNReal.toReal_nonneg hq
-    have hζ0 : 0 ≤ ζ := le_trans (measureTVDist_nonneg a₁ a₂) hζ
-    have ih := measureTVDist_firstSome_le_geometric a₁ a₂ hζ hq n
-    have hGeomNonneg : (0 : ℝ) ≤ ∑ j ∈ Finset.range n, q ^ j :=
-      Finset.sum_nonneg fun j _ => pow_nonneg hq0 j
-    set k₁ : Option α → ProbComp (Option α) := fun r =>
-      match r with
-      | some a => pure (some a)
-      | none => firstSome a₁ n with hk₁
-    set k₂ : Option α → ProbComp (Option α) := fun r =>
-      match r with
-      | some a => pure (some a)
-      | none => firstSome a₂ n with hk₂
-    have hterm : ∀ b : Option α, b ≠ (none : Option α) →
-        Pr{let x ← a₂}[x = b].toReal * measureTVDist (k₁ b) (k₂ b) = 0 := by
-      intro b hb
-      match b, hb with
-      | some a, _ => simp [hk₁, hk₂]
-    have hStep : measureTVDist (a₂ >>= k₁) (a₂ >>= k₂) ≤
-        Pr{let x ← a₂}[x = none].toReal * measureTVDist (firstSome a₁ n) (firstSome a₂ n) := by
-      refine le_trans (measureTVDist_bind_left_le_tsum a₂ k₁ k₂) (le_of_eq ?_)
-      rw [tsum_eq_single (none : Option α) hterm]
-    calc
-      measureTVDist (firstSome a₁ (n + 1)) (firstSome a₂ (n + 1))
-          = measureTVDist (a₁ >>= k₁) (a₂ >>= k₂) := by
-            rw [firstSome_succ, firstSome_succ]
-      _ ≤ measureTVDist (a₁ >>= k₁) (a₂ >>= k₁) + measureTVDist (a₂ >>= k₁) (a₂ >>= k₂) :=
-            measureTVDist_triangle _ _ _
-      _ ≤ ζ + Pr{let x ← a₂}[x = none].toReal *
-            measureTVDist (firstSome a₁ n) (firstSome a₂ n) :=
-            add_le_add (le_trans (measureTVDist_bind_right_le a₁ a₂ k₁) hζ) hStep
-      _ ≤ ζ + q * (ζ * ∑ j ∈ Finset.range n, q ^ j) :=
-            add_le_add le_rfl (mul_le_mul hq ih (measureTVDist_nonneg _ _) hq0)
-      _ = ζ * ∑ j ∈ Finset.range (n + 1), q ^ j := by
-            have hsum : ∑ j ∈ Finset.range (n + 1), q ^ j =
-                q * (∑ j ∈ Finset.range n, q ^ j) + 1 := by
-              rw [Finset.sum_range_succ', Finset.mul_sum]
-              simp [pow_succ']
-            rw [hsum]
-            ring
-
 /-- The geometric accumulation in closed form: for a rejection probability `q < 1` the loop
 error is at most `ζ / (1 - q)` at every attempt budget. -/
-lemma measureTVDist_firstSome_le_div [MeasurableSpace (Option α)]
+lemma measureTVDist_run_le_div [MeasurableSpace (Option α)]
     [DiscreteMeasurableSpace (Option α)] (a₁ a₂ : ProbComp (Option α))
     {ζ q : ℝ} (hζ : measureTVDist a₁ a₂ ≤ ζ) (hq : Pr{let x ← a₂}[x = none].toReal ≤ q)
     (hq1 : q < 1) (n : ℕ) :
-    measureTVDist (firstSome a₁ n) (firstSome a₂ n) ≤ ζ / (1 - q) := by
+    measureTVDist (FirstSuccess.run a₁ n) (FirstSuccess.run a₂ n) ≤ ζ / (1 - q) := by
   have hq0 : 0 ≤ q := le_trans ENNReal.toReal_nonneg hq
   have hζ0 : 0 ≤ ζ := le_trans (measureTVDist_nonneg a₁ a₂) hζ
   have hlt : (0 : ℝ) < 1 - q := by linarith
-  refine le_trans (measureTVDist_firstSome_le_geometric a₁ a₂ hζ hq n) ?_
+  refine le_trans (FirstSuccess.measureTVDist_run_le_geometric a₁ a₂ hζ hq n) ?_
   have key : (∑ j ∈ Finset.range n, q ^ j) * (1 - q) = 1 - q ^ n := by
     have h := geom_sum_mul q n
     nlinarith [h]
@@ -170,24 +98,24 @@ lemma measureTVDist_firstSome_le_div [MeasurableSpace (Option α)]
     _ = ζ / (1 - q) := by ring
 
 /-- The total reading of the loop is no further apart than the optional one: `retryToDefault`
-is a deterministic image of `firstSome`. -/
-lemma measureTVDist_retryToDefault_le_firstSome [Inhabited α] [MeasurableSpace α]
+is a deterministic image of the first-success loop. -/
+lemma measureTVDist_retryToDefault_le_run [Inhabited α] [MeasurableSpace α]
     [MeasurableSpace (Option α)] [DiscreteMeasurableSpace (Option α)]
     (a₁ a₂ : ProbComp (Option α)) (n : ℕ) :
     measureTVDist (retryToDefault a₁ n) (retryToDefault a₂ n) ≤
-      measureTVDist (firstSome a₁ n) (firstSome a₂ n) :=
+      measureTVDist (FirstSuccess.run a₁ n) (FirstSuccess.run a₂ n) :=
   measureTVDist_map_le _ _ _ .of_discrete
 
 /-- Geometric accumulation for the total reading of the loop: the closed-form companion of
-`measureTVDist_firstSome_le_div`. -/
+`measureTVDist_run_le_div`. -/
 lemma measureTVDist_retryToDefault_le_div [Inhabited α] [MeasurableSpace α]
     [MeasurableSpace (Option α)] [DiscreteMeasurableSpace (Option α)]
     (a₁ a₂ : ProbComp (Option α))
     {ζ q : ℝ} (hζ : measureTVDist a₁ a₂ ≤ ζ) (hq : Pr{let x ← a₂}[x = none].toReal ≤ q)
     (hq1 : q < 1) (n : ℕ) :
     measureTVDist (retryToDefault a₁ n) (retryToDefault a₂ n) ≤ ζ / (1 - q) :=
-  le_trans (measureTVDist_retryToDefault_le_firstSome a₁ a₂ n)
-    (measureTVDist_firstSome_le_div a₁ a₂ hζ hq hq1 n)
+  le_trans (measureTVDist_retryToDefault_le_run a₁ a₂ n)
+    (measureTVDist_run_le_div a₁ a₂ hζ hq hq1 n)
 
 /-! ## Rejection resampling and the exhaustion-only error -/
 

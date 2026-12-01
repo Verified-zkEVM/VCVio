@@ -167,7 +167,7 @@ theorem drawCell_run_of_cell_eq_some {c : X ⊕ K} {st : RelabelState pub X K R}
 theorem drawCell_run_of_cell_eq_none {c : X ⊕ K} {st : RelabelState pub X K R}
     (h : st.2 c = none) :
     (drawCell c).run st = (fun u ↦ (u, (st.1, st.2.cacheQuery c u))) <$> ($ᵗ R) := by
-  simp [drawCell, h, uniformSampleImpl]
+  simp [drawCell, h, uniformSampleImpl_apply]
 
 /-- Drawing a cell extends the state, and leaves the cell drawn at the returned value. -/
 theorem le_and_cell_eq_of_mem_support_drawCell {c : X ⊕ K} {st : RelabelState pub X K R}
@@ -193,8 +193,9 @@ theorem cell_eq_of_mem_support_drawCell {c c' : X ⊕ K} {st : RelabelState pub 
 
 /-- The label operations with every operation drawing its cell: `touch c` draws `c` and discards
 it, `read k` draws the label of `k`. -/
-@[expose] noncomputable def labelImpl :
-    QueryImpl (OracleSpec.labelOps X K R) (StateT (RelabelState pub X K R) ProbComp) := fun
+@[expose, simps] noncomputable def labelImpl :
+    QueryImpl (OracleSpec.labelOps X K R) (StateT (RelabelState pub X K R) ProbComp) where
+  toFun
   | .inl c => (fun _ ↦ ()) <$> drawCell c
   | .inr k => drawCell (.inr k)
 
@@ -202,7 +203,7 @@ it, `read k` draws the label of `k`. -/
 theorem le_of_mem_support_labelImpl {t : (OracleSpec.labelOps X K R).Domain}
     {st : RelabelState pub X K R} {z} (hz : z ∈ support ((labelImpl t).run st)) : st ≤ z.2 := by
   rcases t with c | k
-  · simp only [labelImpl, StateT.run_map, support_map] at hz
+  · simp only [labelImpl_apply, StateT.run_map, support_map] at hz
     obtain ⟨w, hw, rfl⟩ := hz
     exact (le_and_cell_eq_of_mem_support_drawCell hw).1
   · exact (le_and_cell_eq_of_mem_support_drawCell hz).1
@@ -237,7 +238,7 @@ theorem length_eq_of_childVals_eq_some {st : RelabelState pub X K R} {k : K} {vs
 /-- The children of `k` are all drawn exactly when each of them is. -/
 theorem isSome_childVals_iff {st : RelabelState pub X K R} {k : K} :
     (G.childVals st k).isSome ↔ ∀ c ∈ G.ch k, (st.2 c).isSome :=
-  List.isSome_mapM_iff
+  List.isSome_mapM
 
 /-- Children drawn at some values stay drawn at those values in every extension. -/
 theorem childVals_mono {st st' : RelabelState pub X K R} (hle : st ≤ st') {k : K}
@@ -494,7 +495,8 @@ open Classical in
 at their values, draws (or reads) the node's label; every other public query is answered by the
 public cache; a derivation draws (or reads) its cell. -/
 noncomputable def relabelImpl :
-    QueryImpl (pub.withDerivations X R) (StateT (RelabelState pub X K R) ProbComp) := fun
+    QueryImpl (pub.withDerivations X R) (StateT (RelabelState pub X K R) ProbComp) where
+  toFun
   | .inl (.inl n) => StateT.mk fun st ↦ (fun u ↦ (u, st)) <$> (unifSpec.query n : ProbComp _)
   | .inl (.inr t) => StateT.mk fun st ↦
       if h : ∃ k vs, G.childVals st k = some vs ∧ G.pt k vs = t then

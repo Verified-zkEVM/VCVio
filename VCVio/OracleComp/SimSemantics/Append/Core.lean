@@ -26,10 +26,14 @@ variable {ι₁ ι₂} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
 The actual add notation for `QueryImpl` uses `QueryImpl.addLift` which adds monad lifting
 to this definition for greater flexibility. -/
 @[expose] protected def add (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
-    QueryImpl (spec₁ + spec₂) m | .inl t => impl₁ t | .inr t => impl₂ t
+    QueryImpl (spec₁ + spec₂) m where
+  toFun
+  | .inl t => impl₁ t
+  | .inr t => impl₂ t
 
 /-- Add two `QueryImpl` to get an implementation on the sum of the two `OracleSpec`. -/
-instance : HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
+instance instHAdd :
+    HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
   hAdd := QueryImpl.add
 
 /-- The `HAdd` notation for query implementations is their explicit `QueryImpl.add`
@@ -37,6 +41,11 @@ operation. This named bridge lets downstream proofs cross the module boundary wi
 requesting stronger reducibility for the instance. -/
 lemma add_eq_hAdd (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
     QueryImpl.add impl₁ impl₂ = impl₁ + impl₂ := rfl
+
+/-- Applied to a query, the explicit sum is the `+` sum, whose lemmas then apply. -/
+lemma add_apply_eq (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
+    (t : OracleSpec.Domain (spec₁ + spec₂)) : QueryImpl.add impl₁ impl₂ t = (impl₁ + impl₂) t :=
+  rfl
 
 lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
     (t : OracleSpec.Domain (spec₁ + spec₂)) : (impl₁ + impl₂) t =
@@ -553,3 +562,33 @@ original `spec` oracles alongside the handler `impl` for `spec'`. -/
 abbrev passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : QueryImpl.Passthrough spec := ⟨⟩
 
 end OracleSpec
+
+namespace OracleComp
+
+variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}
+  {m : Type → Type} [Monad m] [LawfulMonad m]
+
+/-- Discard an unused right-hand handler when the source interface is itself a sum.
+This handles the componentwise lift route chosen for a sum source. -/
+theorem simulateQ_add_liftComp_sum_left
+    (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
+    simulateQ (hab + hc) (liftComp p ((a + b) + c)) = simulateQ hab p := by
+  rw [liftComp_def]
+  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  intro q
+  cases q <;> change simulateQ _ (liftM (((a + b) + c).query _)) = _
+  all_goals rw [simulateQ_spec_query]; rfl
+
+/-- Discard two unused right-hand handlers when lifting into a nested sum interface. -/
+theorem simulateQ_add_add_liftComp_left
+    (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
+    (p : OracleComp a α) :
+    simulateQ ((ha + hb) + hc) (liftComp p ((a + b) + c)) = simulateQ ha p := by
+  rw [liftComp_def]
+  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  intro q
+  change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
+  rw [simulateQ_spec_query]
+  rfl
+
+end OracleComp

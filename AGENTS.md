@@ -44,7 +44,8 @@ unfold their definitions.
   access an unexposed implementation from the same dependency when proving its public API.
 - Do not enable `backward.privateInPublic` or `backward.proofsInPublic`; resolve visibility and
   proof-metavariable issues directly.
-- Keep the dormant `Interop` library outside this policy until it is migrated separately.
+- The `Interop/` sub-projects follow this policy; the modules hax extracts keep the form the tool
+  emits.
 
 Section `variable` lines carry an instance assumption only when the theorems in scope share it:
 Lean auto-includes an instance-implicit section variable in every theorem mentioning its types,
@@ -68,57 +69,17 @@ build boundaries and the staged consolidation.
 - `VCVio/`: generic oracle-computation framework, program logic, crypto abstractions, and generic reductions.
 - `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations;
   their independent regressions run with `lake exe algorithm_tests`.
-- `VCVioCslib/`: optional cslib-backed non-uniform P/poly adapters; it is a separate Lake library
-  so core `VCVio` remains backend-neutral.
 - `ToMathlib/`: local Mathlib-facing utilities and lemmas intended to remain below the framework layer.
 - `Extern/`: native FFI surface — the `@[extern]` bindings (SHA-3/SHAKE, ML-KEM, ML-DSA, Falcon) and the FFI-backed concrete instances that reach them. No proof library may import it; the backing `extern_lib`s become empty stubs when `third_party/` submodules are absent.
 - `LatticeCrypto/`: lattice-specific algebra, hardness assumptions, scheme definitions, security theorems, and concrete implementations.
-- `HashSig/`: hash-based signatures — SLH-DSA (SPHINCS+, FIPS 205) proof-level specs,
-  component-level FIPS conformance results, and an SUF-CMA bound (strong unforgeability, which
-  gives EUF-CMA at the same bound) in the classical random-oracle model with three oracles (the
-  tweakable hash, `Hmsg`, `PRFmsg`): `securityTarget_two_one`, per public seed and averaged over
-  seed distributions. A model of the SHAKE parameter sets over a single SHAKE256 random oracle on
-  byte strings is stated (`shakeRomScheme`); answering its oracle with SHAKE256 gives the library's
-  FIPS 205 SHAKE internal algorithms (`shakeRomScheme_map_shakeAnswer`), which are checked against
-  pinned NIST ACVP vectors at SLH-DSA-SHAKE-128f, 192f, and 256f; the SUF-CMA bound in that model, the three-oracle
-  bound plus `(q_s + 1) / 2^{8n}` and a weak-key term (at `n = 32` only the weak seeds' share of
-  the bound at every seed), is `shakeStrongAdvantage_le_securityBound` (per public seed:
-  `shakeStrongAdvantage_pure_le_securityBound`); in hedged signing `(q_s + 1) / 2^{8n}` becomes
-  `1 / 2^{8n} + q_s (q_h + q_s + 1) / 2^{16n}` (`shakeStrongAdvantage_le_securityBound_hedged`).
-  The EUF-CMA forms are `shakeAdvantage_le_securityBound`, `shakeAdvantage_pure_le_securityBound`
-  and `shakeAdvantage_le_securityBound_hedged`. `Security/Wire.lean` transports the bounds to
-  strict byte-list public keys and signatures in pure mode with a fixed checked context,
-  preserving both query budgets and strong freshness. Canonical parsing and injectivity are
-  proved in `Codec.lean`. `Security/Profile.lean` binds SHAKE parameters, signing mode, context,
-  codecs, uniform seed sampling, and the matching exact bound evaluator. Prehash collision
-  accounting, variable-length-XOF adversaries, and complete FIPS conformance remain open.
-  The specialized `HashSig/SLHDSA/SHAKE128s/` subtree contains `Statement/`, `Proof/` and `Bridge/`
-  for deterministic pure-mode SHAKE-128s over one fixed 30-byte random oracle, with independent
-  uniform key seeds. `SLHDSA.SHAKE128s.slhDsa_sufCma_127` allows message/context signing requests
-  and byte-string signatures. Its work counts signing requests, direct adversary hash calls and
-  final-verification hash calls, with a separate `2^64` signing-request lifetime cap;
-  key-generation and signer hashes are excluded. The general security, wire, evaluator and
-  certificate modules remain alongside it. `SHAKE128s/Bridge/Wire.lean` exports the exact
-  fixed-context advantage equality and the syntactic-to-counted budget transports; the verifier
-  overhead has a proved universal cap of 3929 oracle calls. `SHAKE128s/Statement/Theorems/WireStrongUnforgeability.lean`
-  exports `wireStrongAdvantage_le_workBound` and `wireStrongAdvantage_le_min_bound` for
-  `RomQueryBound qh qs` and `qs ≤ 2^64`. The common scope is deterministic signing, a fixed valid
-  context, independent uniform seeds, and the shared fixed-30-byte oracle.
-  `slhdsa_shake128s_game_tests` exercises actual counted work through the proved-equal computable
-  runner in `HashSigTest/SLHDSA/SHAKE128s/Support.lean`; `slhdsa_shake128s_wire_bridge_tests`
-  executes the actual adapter's translation, freshness, framing and rejection controls.
-  Both are explicit `lake test` steps. See
-  [the specialized design record](docs/design/slh-dsa-shake128s-suf-cma.md).
-  Peer of `LatticeCrypto/`; depends on `VCVio`/`ToMathlib` but nothing in those imports it back.
+- `HashSig/` contains the FIPS 205 SLH-DSA construction, its component conformance results and classical random-oracle security proofs. The [SLH-DSA guide](docs/agents/slh-dsa.md) maps the standard's algorithms to Lean, identifies the parameter sets and resource assumptions for each bound, and lists the executable checks. HashSig depends on VCVio and ToMathlib.
 - `LatticeCryptoTest/`: ACVP vectors, executable regression tests, and cross-checks against native backends.
 - `VCVioTest/`: framework smoke tests and test support modules.
-- `VCVioWidgets/`: optional widget experiments and visualizations.
-- `VCVioCslib/`: optional cslib-backed non-uniform P/poly certificates and security-game adapters.
-  It stays outside the default library graph but participates in repository validation.
-- `VCVioComplexity/`: optional isolated Lake package for the complexitylib-backed exact-machine
-  substrate; it is not part of VCVio's default dependency graph.
-- `Examples/`: compact framework examples such as OneTimePad, ElGamal, Schnorr, and program-logic tactic walkthroughs.
-- `Interop/`: experimental bridges to Rust verification frontends (hax, aeneas). **Strict TCB isolation**: nothing in core VCVio depends on it. See `docs/agents/interop.md`.
+- `Examples/`: compact framework examples such as OneTimePad, ElGamal, Schnorr, and program-logic tactic walkthroughs; `Examples/Widgets/` holds the proof widgets they display.
+- `Interop/`: sub-projects connecting VCVio to code and tools outside Lean, each a directory with
+  its own Lake package, trusted base and README, so their requires never reach VCVio's dependents;
+  `Interop/Aeneas` carries Rust code extracted by hax and Aeneas. **Strict TCB isolation**: nothing
+  in core VCVio depends on it. See `Interop/README.md` and `docs/agents/interop.md`.
 - `csrc/`: C FFI shims used for differential testing against native ML-DSA, ML-KEM, and Falcon code.
 - `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives.
 
@@ -160,19 +121,21 @@ Scheme-specific code in `LatticeCrypto/` may depend on `VCVio/CryptoFoundations`
 
 The native FFI surface lives in `Extern/`: it may import `VCVio`, `LatticeCrypto`,
 and `ToMathlib`, but no proof library (`VCVio/`, `ToMathlib/`, `LatticeCrypto/`,
-`HashSig/`, `Examples/`, `VCVioWidgets/`, `Interop/`) may import `Extern.…`. That
+`HashSig/`, `Examples/`, `Interop/`) may import `Extern.…`. That
 keeps every proof library — and any downstream Lake project requiring VCVio —
 link-safe when the `third_party/` submodules are absent. Enforced by
 `scripts/check-extern-isolation.sh` on every PR.
 
-For `Interop/`, the dependency contract is one-way:
+For `Interop/`, each sub-project `Interop/<A>/` is its own Lake package, and the dependency
+contract is one-way:
 
 ```
-Interop/{Hax,Aeneas,Rust}/  →  VCVio/, ToMathlib/, (Hax.…), (Aeneas.…)
+Interop/<A>/  →  VCVio/, ToMathlib/, PolyFun, its own tools (Hax.…, Aeneas.…)
+Interop/<A>/  →  Interop/<B>/  only through a direct Lake path requirement
 ```
 
 `Interop/**` may **never** be imported from `VCVio/`, `LatticeCrypto/`,
-`LatticeCryptoTest/`, `Examples/`, `ToMathlib/`, `Extern/`, `VCVioWidgets/`,
+`LatticeCryptoTest/`, `HashSig/`, `HashSigTest/`, `Examples/`, `ToMathlib/`, `Extern/`,
 or `VCVioTest/`. This contract is enforced by
 `scripts/check-interop-isolation.sh` and the
 `Interop TCB Isolation` GitHub workflow on every PR.
@@ -186,12 +149,12 @@ or `VCVioTest/`. This contract is enforced by
 5. **Commented-out code is legacy** — follow only uncommented code. Use `Examples/OneTimePad/Basic.lean` as canonical reference.
 6. **Preserve partial proofs** with `stop` instead of deleting large proof blocks, on a working branch: `main` carries no `sorry`, so nothing incomplete merges.
 7. **Do not disable linters to silence errors**. Do not use `set_option linter.* false`, `set_option weak.linter.* false`, or add repo-level `leanOptions` that turn lints off to dodge a fixable issue. Fix the root cause instead. (The one deliberate, documented exception is `weak.linter.unicodeLinter, false` in `lakefile.lean`, off so FIPS-204 math notation and diacritics in cited author names are allowed.)
-8. **Interop TCB isolation is mandatory**. Core VCVio (`VCVio/`, `ToMathlib/`, `LatticeCrypto/`, `Examples/`, `LatticeCryptoTest/`, `Extern/`, `VCVioWidgets/`, `VCVioTest/`) must never `import Interop.…`, `import Hax.…`, or `import Aeneas.…`. CI fails the PR if it does. See `docs/agents/interop.md`.
-9. **Extern link-safety isolation is mandatory**. Proof libraries (`VCVio/`, `ToMathlib/`, `LatticeCrypto/`, `HashSig/`, `Examples/`, `VCVioWidgets/`, `Interop/`) must never `import Extern.…`: the native backends behind it are built as empty stubs whenever the `third_party/` submodules are absent — always the case for Lake dependency checkouts — so importing `Extern` would break downstream executable links. Test libraries may import it. Enforced by `scripts/check-extern-isolation.sh` in CI.
+8. **Interop TCB isolation is mandatory**. Core VCVio (`VCVio/`, `ToMathlib/`, `LatticeCrypto/`, `Examples/`, `LatticeCryptoTest/`, `Extern/`, `VCVioTest/`) must never `import Interop.…`, `import Hax.…`, or `import Aeneas.…`. CI fails the PR if it does. See `docs/agents/interop.md`.
+9. **Extern link-safety isolation is mandatory**. Proof libraries (`VCVio/`, `ToMathlib/`, `LatticeCrypto/`, `HashSig/`, `Examples/`, `Interop/`) must never `import Extern.…`: the native backends behind it are built as empty stubs whenever the `third_party/` submodules are absent — always the case for Lake dependency checkouts — so importing `Extern` would break downstream executable links. Test libraries may import it. Enforced by `scripts/check-extern-isolation.sh` in CI.
 
 10. **Probability is `Measure`/`Kernel`, never `PMF`.** Semantic code uses `𝒟[…]`, `Pr{…}[…]`, `=ᵈ`, Mathlib measures and kernels. Mathlib owns `PMF`, so VCVio cannot deprecate it; the environment linter `ToMathlib.Lint.usesPMF` reports any declaration that uses it directly, and `scripts/nolints.json` holds no exceptions for it. Code written against VCVio's removed discrete API (`SPMF`, `Pr[= x | mx]`, `IsUniformSpec`, …) converts with the codemod and guide in [`docs/agents/probability-migration.md`](docs/agents/probability-migration.md). See `docs/reading/denotational-probability-semantics.md`.
 
-11. **Name the reduction in security theorems.** Write `bound ≤ Pr{let b ← exp (myReduction adv)}[b = true]`, never `∃ B, bound ≤ Pr{let b ← exp B}[b = true]`. Adversary types such as `X → ProbComp W` carry no resource bound, and `Classical.choice` can pick a witness directly, so the existential form holds for every scheme and passes the axiom sweep. The same applies to simulators (`∃ sim ζ, HVZK sim ζ` holds with `ζ := 1`), extractors, and distinguishers. If the reduction does not exist yet, the theorem stays on its branch: a `sorry` placeholder does not pass the axiom sweep. See [`docs/agents/crypto.md`](docs/agents/crypto.md#name-the-reduction-in-the-theorem-statement).
+11. **Name the reduction in security theorems.** Write `bound ≤ Pr{let b ← exp (myReduction adv)}[b = true]`, never `∃ B, bound ≤ Pr{let b ← exp B}[b = true]`. Adversary types such as `X → ProbComp W` carry no resource bound, and `Classical.choice` can pick a witness directly, so the existential form holds for every scheme and passes the axiom sweep. The same applies to simulators (`∃ sim ζ, HVZK sim ζ` holds with `ζ := 1`), extractors, and distinguishers, and to hypotheses: `∀ adv, Adv adv ≤ ε` over an adversary type holds only at trivial `ε`, even under query budgets, so assume the bound for the named distinguisher instead. The exception is security that is statistical in the pure random oracle model: when the oracle is sampled as the experiment runs, the adversary's only access to the secrets is through oracle queries (and its own coins), and those queries are bounded, as for Merkle-tree commitments, a bound over every query-bounded adversary is meaningful (`VCVio/CryptoFoundations/VectorCommitment/Hiding.lean`). Computational assumptions still need the named reduction. If the reduction does not exist yet, the theorem stays on its branch: a `sorry` placeholder does not pass the axiom sweep. See [`docs/agents/crypto.md`](docs/agents/crypto.md#name-the-reduction-in-the-theorem-statement).
 
 12. **No global instance may conclude `C spec.Domain` or `C (spec.Range t)` for a generic `spec`.** `Domain` and `Range` are reducible, so such an instance is indexed as `C ι`, respectively `C (?spec ?t)`, and becomes a candidate for every `C _` goal with `spec` undetermined; search then invents a specification through `ofFn` and either times out or routes ordinary `DecidableEq`/`Fintype`/`Inhabited` instances through oracle data (#772). Write `[DecidableEq ι]` for index equality and `[DecidableEq (spec.Range t)]`, `[Fintype (spec.Range t)]`, `[Inhabited (spec.Range t)]` (quantified over `t` only when a statement ranges over arbitrary queries) for answer types; concrete specifications reduce to their answer types. `VCVioTest/OracleComp/SpecInstanceSearch.lean` guards this.
 
@@ -237,18 +200,12 @@ Security notions, experiments, games, and advantages follow
   `VCVio/CryptoFoundations/Asymptotics/ComplexityTactics.lean`
 - Syntactic ElGamal complexity canary:
   `Examples/ElGamal/ComputationalComplexity.lean`
-- Optional exact complexitylib machine substrate:
-  `VCVioComplexity/VCVioComplexity/Backend/TuringMachine.lean`
-- Complexitylib polynomial adapter and end-to-end pure canary:
-  `VCVioComplexity/VCVioComplexity/Backend/Polynomial.lean`,
-  `VCVioComplexity/VCVioComplexityTest/Backend/PureCanary.lean`
-- End-to-end complexitylib canary with one enabled fair-coin query:
-  `VCVioComplexity/VCVioComplexityTest/Backend/OracleCanary.lean`
 - Asymptotic security games: `VCVio/CryptoFoundations/Asymptotics/Security.lean`
 - Negligible function algebra: `VCVio/CryptoFoundations/Asymptotics/Negligible.lean`
 - Query enforcement: `VCVio/OracleComp/QueryTracking/Enforcement.lean`
 - Seeded (Bellare-Neven) forking lemma: `VCVio/CryptoFoundations/SeededFork.lean`
 - Replay-based forking lemma: `VCVio/CryptoFoundations/ReplayFork.lean`
+- Coordinate-wise special soundness and its single-round rewinding extractor (eprint 2023/846 §2.9 and §7.1): `VCVio/CryptoFoundations/CoordinateFork.lean`, `VCVio/CryptoFoundations/CoordinateFork/Operational.lean`, `VCVio/CryptoFoundations/CoordinateFork/Realizability.lean`, `VCVio/CryptoFoundations/CoordinateFork/SpecialSoundness.lean`, `VCVio/CryptoFoundations/CoordinateFork/Extraction.lean`, `VCVio/CryptoFoundations/CoordinateFork/Finder.lean`, and with an alphabet and a threshold per coordinate `VCVio/CryptoFoundations/CoordinateFork/BlockOperational.lean` and `VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean`, over the combinatorics in `ToMathlib/Combinatorics/CoordinateWise.lean`
 - Independent products of computations: `VCVio/EvalDist/IndepProduct.lean`
 - Drawing without replacement and its expected draw count: `VCVio/OracleComp/Constructions/WithoutReplacement.lean`, `ToMathlib/Probability/NegativeHypergeometric.lean`
 - Expected values of `ℝ≥0∞`-valued functionals (`wp` and `∫⁻` against `𝒟[mx]`): `VCVio/ProgramLogic/Unary/HoareTriple.lean`
@@ -283,7 +240,7 @@ Security notions, experiments, games, and advantages follow
 - Falcon GPV instantiation: `LatticeCrypto/Falcon/Scheme.lean`
 - Lattice hardness assumptions: `LatticeCrypto/HardnessAssumptions/LearningWithErrors.lean`, `LatticeCrypto/HardnessAssumptions/ShortIntegerSolution.lean`
 - Differential and vector tests: `LatticeCryptoTest/`
-- Rust verification interop (hax / aeneas): `Interop/Rust/Common.lean`, `Interop/README.md`, `scripts/check-interop-isolation.sh`
+- Rust verification interop (hax / aeneas): `Interop/README.md`, `Interop/Aeneas/README.md`, `Interop/Aeneas/lakefile.toml`, `Interop/Aeneas/Lift/RustM.lean`, `scripts/check-interop-isolation.sh`
 
 ## Program Logic Tactics
 
@@ -292,13 +249,12 @@ For new program-logic proofs, import `VCVio.ProgramLogic.Tactics`.
 interactive proof mode.
 
 For the tactic reference, proof-mode entry points, and workflow details, see
-[`docs/agents/program-logic.md`](docs/agents/program-logic.md). The two
-`@[vcspec]` and `@[wpStep]` registries are indexed via
-`Lean.Meta.Sym.Pattern` / `Lean.Meta.Sym.DiscrTree`. `Sym.*` is under active
-development in core Lean; see the *Internal Architecture* and *SymM
-Stability Note* sections of that doc for the churn classes to watch at each
-toolchain bump; the `@[wpStep]` rewrites already run through
-`Sym.Simp.mkTheoremFromDecl` and `Sym.simpGoal`.
+[`docs/agents/program-logic.md`](docs/agents/program-logic.md). The `@[vcspec]`
+registry is indexed via `Lean.Meta.Sym.Pattern` / `Lean.Meta.Sym.DiscrTree`. `Sym.*` is under
+active development in core Lean; see the *Internal Architecture* and *SymM Stability Note*
+sections of that doc for the churn classes to watch at each toolchain bump. Raw `wp` goals are
+rewritten with the fixed `wpStepRules` table (PolyFun's `ExactWPMonad` laws plus the oracle
+primitives) through ordinary `simp only`.
 
 ## Building
 
@@ -306,15 +262,15 @@ toolchain bump; the `@[wpStep]` rewrites already run through
 lake exe cache get && lake build
 ```
 
-`lake build` builds the seven proof libraries (the default targets); `lake build VCVio` is
+`lake build` builds the six proof libraries (the default targets); `lake build VCVio` is
 the fast path for framework-only work. `./scripts/validate.sh` runs the fast per-PR CI checks
-locally in CI's order (including the optional `VCVioCslib` facade; build and warning budget, umbrella check, remaining boundary checks, style
+locally in CI's order (build and warning budget, umbrella check, remaining boundary checks, style
 linters, agent-docs checks); `--lint` adds Batteries' environment linters, one process per
 proof library as in CI. `lake lint` runs both source-style and environment checks;
 `-- --style-only` and `-- --env-only` select either pass, and `-- --no-build` requires existing
 proof oleans. Findings must exactly match `scripts/nolints.json`: obsolete entries and unlisted
 findings fail. After fixing findings, `lake lint -- --prune-baseline` safely removes obsolete
-entries across all eight checked libraries and refuses additions. PR CI also checks that the baseline
+entries across all six checked libraries and refuses additions. PR CI also checks that the baseline
 only shrinks against the merge base.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
@@ -324,8 +280,8 @@ the build just produced; `--test` runs it a second time over `VCVioTest` and
 `LatticeCryptoTest`, whose oleans `lake test` has just built.
 
 CI runs the timed build on the non-test Lean libraries:
-`ToMathlib`, `VCVio`, `VCVioCslib`, `LatticeCrypto`, `Extern`, `HashSig`, `Examples`,
-and `VCVioWidgets`. The dormant `Interop` target remains excluded.
+`ToMathlib`, `VCVio`, `LatticeCrypto`, `Extern`, `HashSig`, and `Examples`.
+Each `Interop/` sub-project builds separately, in its own CI job.
 Test libraries and test executables are not part of the timed build; CI only
 times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
 
@@ -348,17 +304,25 @@ After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every
 declaration in the non-test libraries, held at zero debt. Any declaration depending on
 `sorryAx` or on a non-standard axiom fails `--check`; that includes native trust
-(`native_decide`, which mints per-declaration `._native.` axioms). The committed baseline
-`scripts/axiom_baseline.json` must stay `{"sorry": [], "nonstandard": []}`: a nonempty one
-is a policy error rather than an allowlist, and `lake exe axiomsweep --update-baseline`
-refuses to write one. `Interop` (the declared TCB) is excluded — its boundary is enforced by
-the import-isolation gate instead. The `VCVioAxiomSweepTestFixtures` library carries
+(`native_decide`, which mints per-declaration `._native.` axioms). There is no baseline or
+allowlist. `Interop/` is excluded here: each sub-project's CI job sweeps the roots of its
+default libraries with the same `--check`. The `VCVioAxiomSweepTestFixtures` library carries
 synthetic taint for the tool's own tests and is deliberately excluded from every
-aggregate.
+aggregate. Pull-request and merge-queue runs skip the tool's self-test, and the init sweep's,
+unless `scripts/`, the toolchain, the manifest, the lakefile or the build workflow changed: their
+fixtures depend on nothing else, so the result is the one the last `main` run recorded. `main`,
+the nightly and manual runs always run them; the sweeps themselves run everywhere.
+
+The sweep cannot see a declaration added with `debug.skipKernelTC` set, or through
+`addDeclWithoutChecking` or `addDeclCore`: the kernel never checked it, and it depends on no
+axiom. `uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.py` runs PolyFun's
+checker, which rejects these routes in every Lean file the repository tracks, outside comments.
+Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
+builds the option name at run time.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
-vendored `third_party/` tree excluded and both lakefiles included: a block comment that begins
+vendored `third_party/` tree excluded and the lakefile included: a block comment that begins
 its line must be the last thing on the line where it ends. A declaration written after the `-/`
 of the docstring that documents it parses, builds and runs, and a reader scanning the left
 margin does not see it. Two passes miss that, for two different reasons, and they are easy to
@@ -369,18 +333,15 @@ and its warnings fail CI through the build log and `scripts/check-warning-log.py
 reject a command that does not start at the beginning of a line, and it does report the `/-`
 and `/-!` forms of this shape — but it is silent on the `/--` form, because a doc comment is
 part of the command it documents, so the command starts at the `/--`, at column 0. So this gate
-is the only thing that sees the doc-comment form anywhere; over the seven proof and three test
+is the only thing that sees the doc-comment form anywhere; over the six proof and three test
 libraries it deliberately repeats for the other forms what the whitespace linter already says;
-and in four further places it is the only check that can *fail* on any form of the shape, for
-three different reasons. `lakefile.lean` and `VCVioComplexity/lakefile.lean` are elaborated by
-Lake from `import Lake`, with no Mathlib linter registered. `Interop/` is not a default target
-and no job builds it. `scripts/` is built on every pull request, but nothing there imports
-Mathlib, so the `weak.` option is silently dropped and the linter is never registered — one
-Mathlib import in one axiom-sweep fixture would flip that. `VCVioComplexity/` sets
-`linter.style.whitespace` explicitly in its own lakefile and the blocking `complexity_backend`
-job builds it, so there the linter does run and does warn — what is missing is not the linter
-but the gate, since `check-warning-log.py` is invoked only with the proof- and test-library
-prefixes and `VCVioComplexity/scripts/test.sh` pipes its log nowhere. A block comment that
+and in three further places it is the only check that can *fail* on any form of the shape, for
+three different reasons. `lakefile.lean` is elaborated by Lake from `import Lake`, with no
+Mathlib linter registered. `Interop/` is not a default target, and its sub-project jobs do not
+gate on warnings. `scripts/`
+is built on every pull request, but nothing there imports Mathlib, so the `weak.` option is
+silently dropped and the linter is never registered — one Mathlib import in one axiom-sweep
+fixture would flip that. A block comment that
 opens part-way into a line is untouched however many lines it spans — that is an annotation
 inside an expression, a field or a tactic block, and wrapped field docstrings of that shape are
 common here. The rule is positional, so it also rejects five shapes that hide nothing: a
@@ -454,7 +415,7 @@ with the occurrences of each in the current tree.
 After adding new `.lean` files: `./scripts/update-lib.sh` (CI's `scripts/check-imports.sh`
 fails when a regenerated umbrella would differ from the committed one).
 
-Lean toolchain and Mathlib must stay in sync (both currently `v4.35.0`); the bump procedure
+Lean toolchain and Mathlib must stay in sync (both currently `v4.36.0`); the bump procedure
 is in `CONTRIBUTING.md`. Mathlib's file-length linter is enabled at 1500 lines. Split
 files by responsibility before crossing that limit; retain an import façade when an existing
 module path forms part of the public API.
@@ -470,20 +431,21 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **Query tracking / weighted cost / expected runtime**: [`docs/agents/query-tracking.md`](docs/agents/query-tracking.md)
 - **Honest computational-complexity design and implementation status**:
   [`docs/design/computational-complexity.md`](docs/design/computational-complexity.md)
-- **SLH-DSA general-`d` formalization, FIPS 205 conformance, KAT, and security stack plan**:
-  [`docs/design/slh-dsa-fips205-generalization.md`](docs/design/slh-dsa-fips205-generalization.md)
-- **SLH-DSA implementation status, stale-plan corrections, and remaining slices**:
-  [`docs/design/slh-dsa-status-and-roadmap.md`](docs/design/slh-dsa-status-and-roadmap.md)
-- **SLH-DSA classical random-oracle bound, its accounting, and leanVM's 127-bit proof**:
-  [`docs/design/slh-dsa-classical-rom-bound.md`](docs/design/slh-dsa-classical-rom-bound.md)
+- **SLH-DSA algorithms, security theorems and validation**: [FIPS 205 source guide](docs/agents/slh-dsa.md)
 - **Probability reasoning (EvalDist, ProbComp)**: [`docs/agents/probability.md`](docs/agents/probability.md)
 - **Converting code written against the removed discrete `Pr[…]` API**: [`docs/agents/probability-migration.md`](docs/agents/probability-migration.md)
 - **Crypto primitives and reductions**: [`docs/agents/crypto.md`](docs/agents/crypto.md)
+- **Forking lemmas and black-box finders (seeded / replay / coordinate-wise / threshold)**: [`docs/agents/forking.md`](docs/agents/forking.md)
+- **Rewinding: reset policies, finders against frozen reruns, transcript recovery, query cost**: [`docs/agents/rewinding.md`](docs/agents/rewinding.md)
 - **End-to-end crypto examples**: [`docs/agents/end-to-end-examples.md`](docs/agents/end-to-end-examples.md)
 - **Program logic tactics**: [`docs/agents/program-logic.md`](docs/agents/program-logic.md)
 - **All notation**: [`docs/agents/notation.md`](docs/agents/notation.md)
 - **Proof workflows (game-hopping, reductions)**: [`docs/agents/proof-workflows.md`](docs/agents/proof-workflows.md)
 - **Gotchas and troubleshooting**: [`docs/agents/gotchas.md`](docs/agents/gotchas.md)
+- **Writing documentation, docstrings and PR text (advice, not a gate)**:
+  [`docs/agents/writing.md`](docs/agents/writing.md), with the
+  [writing workflow](docs/agents/write-technical-prose.md) and the
+  [vocabulary](docs/agents/writing-vocabulary.md)
 - **Module visibility and the PolyFun façade**: [`docs/agents/module-system.md`](docs/agents/module-system.md)
 - **Upstream alignment ledger (what Mathlib/core/cslib/PolyFun already own, with verdicts)**:
   [`docs/reading/upstream-alignment.md`](docs/reading/upstream-alignment.md)
