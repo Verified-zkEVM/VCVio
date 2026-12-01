@@ -113,19 +113,20 @@ end withExcept
 
 section simulateQ
 
-variable {ι : Type w} {spec : OracleSpec.{w, u} ι} {ε : Type u} {α : Type u}
-variable {m : Type u → Type v} [Monad m]
+variable {ι : Type w} {spec : OracleSpec.{w, u} ι}
 
 /-- Interpreting the stopped program with exceptional answers is the `ExceptT` run of the original
 program, with every effect in `m`. -/
 @[simp]
-theorem simulateQ_withExcept (impl : QueryImpl spec (ExceptT ε m)) (client : OracleComp spec α) :
+theorem simulateQ_withExcept {ε α : Type u} {m : Type u → Type v} [Monad m]
+    (impl : QueryImpl spec (ExceptT ε m)) (client : OracleComp spec α) :
     simulateQ impl.exceptAnswers (withExcept ε client) = (simulateQ impl client).run :=
   PFunctor.FreeM.liftM_withExcept impl.toHandler client
 
 /-- Under any handler of the exceptional interface, a query followed by a tail runs the query,
 and continues with the tail only on an ordinary answer. -/
-theorem simulateQ_withExcept_query_bind
+theorem simulateQ_withExcept_query_bind {ε : Type uε} {α : Type u}
+    {m : Type (max uε u) → Type v} [Monad m]
     (backend : QueryImpl (spec.withExcept ε) m) (t : spec.Domain)
     (tail : spec.Range t → OracleComp spec α) :
     simulateQ backend (withExcept ε (liftM (spec.query t) >>= tail)) = (do

@@ -170,7 +170,7 @@ theorem meter_outside_handler_loses_charge :
   rw [withAddCost_eq]
   rfl
 
-/-! ## Errors and results in a larger universe -/
+/-! ## Errors in a larger universe -/
 
 /-- A pure client returning a type keeps it under errors that are types. -/
 example : withExcept Type (pure ℕ : OracleComp sized Type) = pure (.ok ℕ) :=
@@ -181,6 +181,17 @@ answer. -/
 example : withExcept Type (liftM (sized.query 2) : OracleComp sized (Fin 3)) =
     liftM ((sized.withExcept Type).query 2) :=
   withExcept_query 2
+
+/-- The query step of the stopped program holds with errors in `Type 1` and answers in `Type`. -/
+example (backend : QueryImpl (sized.withExcept Type) Id)
+    (tail : Fin 3 → OracleComp sized ℕ) :
+    simulateQ backend (withExcept Type (liftM (sized.query 2) >>= tail)) = (do
+      let reply ← backend 2
+      match reply with
+      | .error error => pure (.error error)
+      | .ok a => simulateQ backend (withExcept Type (tail a))) := by
+  rw [simulateQ_withExcept_query_bind]
+  exact bind_congr fun reply => by cases reply <;> rfl
 
 /-! ## A handler monad that is not lawful -/
 
