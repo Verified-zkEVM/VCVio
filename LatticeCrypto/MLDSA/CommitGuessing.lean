@@ -6,6 +6,7 @@ Authors: XC0R
 
 module
 public import LatticeCrypto.MLDSA.Scheme
+public import ToMathlib.Data.ENNReal.NatCast
 
 /-!
 # Commitment guessing for the ML-DSA identification scheme
@@ -20,16 +21,19 @@ commitment-guessing bound of the Fiat-Shamir-with-aborts analysis.
 - `prEvent_sampleMaskVec_highBits_le`: suppose a map `F` of the mask determines the component `j₀`
   once the other components are fixed. Then `HighBits (F y)` takes any fixed value with probability
   at most `(2γ₂ + 1)^256 / (2γ₁)^256`.
-- `get_eq_of_coeffMatVecMul_get_eq`: row `i` of `Â·y` determines `y_{j₀}` from the other components
-  when the entry `Â_{i j₀}` is invertible. Invertible means that its inverse transform is a unit of
-  `R_q`.
 - `prEvent_commit_eq_le` and `prEvent_commit_eq_le_ofReal`: take a public key whose matrix
-  `ExpandA(ρ)` has an invertible entry. The commitment of `identificationScheme` then takes any
+  `ExpandA(ρ)` has an invertible entry, one whose inverse transform is a unit of `R_q`. A row with
+  such an entry determines that component of the mask from the others
+  (`TransformOps.get_eq_of_coeffMatVecMul_get_eq`). The commitment of `identificationScheme` then takes any
   fixed value with probability at most `ε = ((2γ₂ + 1)/(2γ₁))^256`. The identification scheme
   `identificationSchemeShort` runs the same `commit`, and `identificationSchemeFull` runs it at
   `fpk.pk`.
 - `commitGuessing_mldsa44_lt` and its ML-DSA-65 and ML-DSA-87 versions: `ε < 2^-117` at ML-DSA-44
   and `ε < 2^-256` at ML-DSA-65 and ML-DSA-87.
+
+The bound uses one row of `Â·y`. At ML-DSA-44 it is about `2^-118`, so the term
+`2·q_S·(q_H + 1)·ε / (1 - p)` of `FiatShamirWithAbort.cmaToNmaLoss` reaches `1` at `q_S = 2^64`
+signing queries once `q_H` is about `2^53`.
 
 These results do not bound the probability that `ExpandA(ρ)` has an invertible entry. For the honest
 key generator, that probability depends on how `ExpandA` is modelled. They do not bound the abort
@@ -86,21 +90,6 @@ end Primitives
 
 /-! ### The mask -/
 
-/-- Decoding reads each component of a raw sample on its own. -/
-private lemma boxDecode_get_eq_of_get_eq (c : ℕ) {k w : ℕ} {a b : BoxSample k w} {j : Fin k}
-    (h : a.get j = b.get j) : (boxDecode c a).get j = (boxDecode c b).get j :=
-  Poly.ext_get_eq fun i => by rw [boxDecode_get, boxDecode_get, h]
-
-/-- A ratio of counts is at most another when the cross products compare. -/
-private lemma natCast_div_le_natCast_div {s t n x : ℕ} (ht : t ≠ 0) (hx : x ≠ 0)
-    (h : s * x ≤ t * n) : (s : ℝ≥0∞) / t ≤ (n : ℝ≥0∞) / x := by
-  have hx0 : (x : ℝ≥0∞) ≠ 0 := by exact_mod_cast hx
-  have ht0 : (t : ℝ≥0∞) ≠ 0 := by exact_mod_cast ht
-  rw [← ENNReal.mul_div_mul_right (s : ℝ≥0∞) t hx0 (ENNReal.natCast_ne_top x),
-    ← ENNReal.mul_div_mul_left (n : ℝ≥0∞) x ht0 (ENNReal.natCast_ne_top t)]
-  gcongr ?_ / _
-  exact_mod_cast h
-
 variable {p : Params} (prims : Primitives p) (nttOps : NTTRingOps)
 
 /-- Suppose `F` determines the component `j₀` of the mask once the other components are fixed. Then
@@ -150,71 +139,21 @@ theorem prEvent_sampleMaskVec_highBits_le [NeZero p.gamma1] (hlaws : prims.Laws 
     obtain rfl := boxDecode_injective hq (by omega) hy
     subst hv
     rfl
-  have hden : Fintype.card (BoxSample p.l (2 * p.gamma1)) =
-      (2 * p.gamma1) ^ (ringDegree * p.l) := by
-    rw [Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun,
-      Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_fin, Fintype.card_fin, ← pow_mul]
   have hV : Nat.card (Vector (Fin (2 * p.gamma1)) ringDegree) = (2 * p.gamma1) ^ ringDegree := by
-    rw [Nat.card_eq_fintype_card, Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun,
-      Fintype.card_fin, Fintype.card_fin]
+    rw [Nat.card_arrayVector, Nat.card_fin]
   have hcount : S.card * (2 * p.gamma1) ^ ringDegree ≤
       (2 * p.gamma1) ^ (ringDegree * p.l) * (2 * p.gamma2 + 1) ^ ringDegree := by
     have hle := Nat.card_le_card_of_injective g hg
     rw [Nat.card_prod, Nat.card_prod, Nat.card_eq_finsetCard, hV,
-      Nat.card_eq_fintype_card (α := BoxSample _ _), hden] at hle
+      Nat.card_eq_fintype_card (α := BoxSample _ _), card_boxSample] at hle
     exact hle.trans (Nat.mul_le_mul_left _ (prims.natCard_highBits_fiber_le nttOps hlaws h))
-  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample, hden]
+  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample,
+    card_boxSample]
   calc _ ≤ (((2 * p.gamma2 + 1) ^ ringDegree : ℕ) : ℝ≥0∞) /
         (((2 * p.gamma1) ^ ringDegree : ℕ) : ℝ≥0∞) :=
-        natCast_div_le_natCast_div (pow_ne_zero _ hw) (pow_ne_zero _ hw) hcount
+        ENNReal.div_le_div_of_mul_le (pow_pos (Nat.pos_of_ne_zero hw) _)
+          (hcount.trans_eq (mul_comm _ _))
     _ = _ := by push_cast; rfl
-
-/-! ### The matrix product -/
-
-/-- A sum written as a left fold over a vector is the sum of its components. -/
-private lemma foldl_add_eq_sum {M : Type*} [AddCommMonoid M] {k : ℕ} (v : Vector M k) :
-    v.foldl (· + ·) 0 = ∑ j, v.get j := by
-  rw [← Vector.foldl_toList, ← List.sum_eq_foldl, ← List.sum_ofFn]
-  congr 1
-  exact List.ext_get (by simp) fun n h₁ h₂ => by simp [Vector.get_eq_getElem]
-
-/-- Suppose the inverse transform of the entry `Â_{i j₀}` is a unit of `R_q`. Then row `i` of `Â·y`
-determines `y_{j₀}` once the other components of `y` are fixed. Indeed `(Â·y)_i = Σ_j Â_{i j}·y_j`,
-and multiplication by a unit is injective. -/
-theorem get_eq_of_coeffMatVecMul_get_eq (hT : NTTRingLaws nttOps) {rows cols : ℕ}
-    (A : TqMatrix rows cols) (i : Fin rows) (j₀ : Fin cols)
-    (hA : IsUnit (nttOps.fromHat ((A.get i).get j₀))) {y y' : RqVec cols}
-    (hy : ∀ j, j ≠ j₀ → y.get j = y'.get j) (h : (A * y).get i = (A * y').get i) :
-    y.get j₀ = y'.get j₀ := by
-  have hrow : ∀ v : RqVec cols, (A * v).get i =
-      nttOps.fromHat (∑ j, nttOps.mulHat ((A.get i).get j) (nttOps.toHat (v.get j))) :=
-    fun v => by
-      change (nttOps.coeffMatVecMul A v).get i = _
-      rw [coeffMatVecMul, unhatVec_get, matVecMul, Vector.get_map, dot, foldl_add_eq_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [Vector.get_eq_getElem, Vector.getElem_zipWith, hatVec, Vector.getElem_map]
-  have hmul : ∀ u : Rq, nttOps.mulHat ((A.get i).get j₀) (nttOps.toHat u) =
-      nttOps.toHat (nttOps.fromHat ((A.get i).get j₀) * u) := fun u => by
-    rw [hT.toHat_mul, hT.toHat_fromHat]
-  have hfrom : Function.Injective nttOps.fromHat :=
-    Function.LeftInverse.injective hT.toHat_fromHat
-  have hto : Function.Injective nttOps.toHat :=
-    Function.LeftInverse.injective hT.fromHat_toHat
-  rw [hrow, hrow] at h
-  have hsum := hfrom h
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)] at hsum
-  have hrest : ∑ j ∈ Finset.univ.erase j₀,
-      nttOps.mulHat ((A.get i).get j) (nttOps.toHat (y.get j)) =
-      ∑ j ∈ Finset.univ.erase j₀, nttOps.mulHat ((A.get i).get j) (nttOps.toHat (y'.get j)) :=
-    Finset.sum_congr rfl fun j hj => by
-      rw [hy j (Finset.ne_of_mem_erase hj)]
-  rw [hrest] at hsum
-  have hj₀ := add_right_cancel hsum
-  rw [hmul, hmul] at hj₀
-  exact hA.mul_left_cancel (hto hj₀)
 
 /-! ### The commitment -/
 
@@ -238,7 +177,8 @@ theorem prEvent_commit_eq_le [DecidableEq prims.High] [NeZero p.gamma1]
   refine (prEvent_mono _ _ (fun y => prims.highBits ((prims.expandA pk.rho * y).get i) =
     cm.get i) fun y hy => ?_).trans (prEvent_sampleMaskVec_highBits_le prims nttOps hlaws hq
       (fun y => (prims.expandA pk.rho * y).get i) j₀ (fun y y' hy h =>
-        get_eq_of_coeffMatVecMul_get_eq nttOps hlaws.transform _ i j₀ hA hy h) (cm.get i))
+        haveI := hlaws.transform
+        nttOps.get_eq_of_coeffMatVecMul_get_eq _ i j₀ hA.isRegular.left hy h) (cm.get i))
   rw [← hy]
   exact (Vector.get_map _ _ i).symm
 
@@ -265,21 +205,21 @@ theorem prEvent_commit_eq_le_ofReal [DecidableEq prims.High] [NeZero p.gamma1]
 theorem commitGuessing_mldsa44_lt :
     ((2 * mldsa44.gamma2 + 1 : ℕ) / (2 * mldsa44.gamma1 : ℕ) : ℝ) ^ ringDegree <
       ((2 : ℝ) ^ 117)⁻¹ := by
-  have hg : mldsa44.gamma2 = 95232 ∧ mldsa44.gamma1 = 2 ^ 17 := by decide +kernel
+  have hg : mldsa44.gamma2 = 95232 ∧ mldsa44.gamma1 = 2 ^ 17 := by decide
   norm_num [hg.1, hg.2, ringDegree]
 
 /-- At ML-DSA-65, `γ₁ = 2^19` and `γ₂ = 261888`, so `ε = (523777/1048576)^256 < 2^-256`. -/
 theorem commitGuessing_mldsa65_lt :
     ((2 * mldsa65.gamma2 + 1 : ℕ) / (2 * mldsa65.gamma1 : ℕ) : ℝ) ^ ringDegree <
       ((2 : ℝ) ^ 256)⁻¹ := by
-  have hg : mldsa65.gamma2 = 261888 ∧ mldsa65.gamma1 = 2 ^ 19 := by decide +kernel
+  have hg : mldsa65.gamma2 = 261888 ∧ mldsa65.gamma1 = 2 ^ 19 := by decide
   norm_num [hg.1, hg.2, ringDegree]
 
 /-- At ML-DSA-87, `γ₁ = 2^19` and `γ₂ = 261888`, so `ε = (523777/1048576)^256 < 2^-256`. -/
 theorem commitGuessing_mldsa87_lt :
     ((2 * mldsa87.gamma2 + 1 : ℕ) / (2 * mldsa87.gamma1 : ℕ) : ℝ) ^ ringDegree <
       ((2 : ℝ) ^ 256)⁻¹ := by
-  have hg : mldsa87.gamma2 = 261888 ∧ mldsa87.gamma1 = 2 ^ 19 := by decide +kernel
+  have hg : mldsa87.gamma2 = 261888 ∧ mldsa87.gamma1 = 2 ^ 19 := by decide
   norm_num [hg.1, hg.2, ringDegree]
 
 end MLDSA

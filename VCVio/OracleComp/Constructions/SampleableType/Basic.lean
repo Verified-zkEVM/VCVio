@@ -243,6 +243,15 @@ instance instFintypeVector (α : Type u) (n : ℕ) [Fintype α] : Fintype (Vecto
 instance instFiniteVector (α : Type u) (n : ℕ) [Finite α] : Finite (Vector α n) :=
   Finite.of_equiv (Fin n → α) (arrayVectorEquivFin α n).symm
 
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Nat.card_arrayVector (α : Type u) (n : ℕ) : Nat.card (Vector α n) = Nat.card α ^ n := by
+  rw [Nat.card_congr (arrayVectorEquivFin α n), Nat.card_fun, Nat.card_fin]
+
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Fintype.card_arrayVector (α : Type u) (n : ℕ) [Fintype α] :
+    Fintype.card (Vector α n) = Fintype.card α ^ n := by
+  rw [Fintype.card_congr (arrayVectorEquivFin α n), Fintype.card_fun, Fintype.card_fin]
+
 /-- Sample a `Vector α n` by independently sampling `α` at each index. -/
 def SampleableType.vector (α : Type) [SampleableType α] : (n : ℕ) → ProbComp (Vector α n)
   | 0 => pure #v[]
