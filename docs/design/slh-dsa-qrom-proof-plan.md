@@ -321,7 +321,7 @@ seed and public root for the separation estimate. Apply it on valid
 key-generation and signing branches. Retain all other byte strings and
 answer tails in the adversary's oracle.
 [Presampling](../../HashSig/SLHDSA/SHAKE128s/Proof/CanonicalGraph/Programming.lean) ·
-[Pure signer assembly](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareSigner.lean) ·
+[Structural signing at a fixed digest](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSigningCore.lean) ·
 [Address separation](../../HashSig/SLHDSA/SHAKE128s/Proof/HashSeparation.lean) ·
 [Structural bounds](../../HashSig/SLHDSA/SHAKE128s/Proof/AddressBounds.lean)
 
@@ -946,11 +946,10 @@ resulting incidence factor and re-evaluate the caps. A generic
 unaddressed collision estimate of order $q_H^3/2^{128}$ is already
 vacuous at $q_H=2^{48}$. Charging the virtual graph traversal or all
 signer's internal calls to the hybrid also loses the intended bound.
-[Blind reference](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareGame.lean) ·
-[Availability and signer congruence](../../HashSig/SLHDSA/SHAKE128s/Proof/ShareBlindFacts.lean) ·
-[Coordinate locator and claims](../../HashSig/SLHDSA/SHAKE128s/Proof/GraphStakes.lean) ·
-[Shape of sensitive inputs](../../HashSig/SLHDSA/SHAKE128s/Proof/SensitiveShape.lean) ·
-[Claimed inputs on the actual verifier path](../../HashSig/SLHDSA/SHAKE128s/Proof/ClaimsQueried.lean)
+[Open overlay and signing congruence](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalOverlay.lean) ·
+[Signature dependence on available cells](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSignatureReads.lean) ·
+[Sensitive inputs and their locator](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAvailability.lean) ·
+[Claimed inputs on the stock verifier path](../../HashSig/SLHDSA/SHAKE128s/Quantum/VerifierClaims.lean)
 
 ### Literature boundary
 
