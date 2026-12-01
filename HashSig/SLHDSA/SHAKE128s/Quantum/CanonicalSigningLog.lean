@@ -7,7 +7,7 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
-import HashSig.SLHDSA.SHAKE128s.Proof.ServedAgreement
+import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOverlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalRankPrefix
@@ -30,7 +30,7 @@ open Quantum OracleComp OracleSpec
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame ShareGame
+open QuantumGame
 
 /-- The digest ledger records valid signing requests in wire log order. Every entry
 remembers the memoized response, including an absent response for an invalid request. -/
@@ -77,11 +77,16 @@ theorem signingResult_reference_eq_base (setup : Setup)
   | none => rfl
   | some frame =>
     simp only [Option.map_some]
-    have ho := ServedAgreement.openCache_messageInput_eq_none setup.publicSeed (memo frame)
-      setup.pk frame separate (available setup served) setup.table
-    have htable : reference setup served base (Hashing.messageInput (memo frame) setup.pk frame) =
-        base (Hashing.messageInput (memo frame) setup.pk frame) := by
-      simp only [reference, openAt, ho, Option.getD_none]
+    let input := Hashing.messageInput (memo frame) setup.pk frame
+    have htable : reference setup served base input = base input := by
+      have hwarm : setup.warm input = none := setup.warm_messageInput separate (memo frame) frame
+      unfold reference
+      cases hopen : openAt setup served input with
+      | none => rfl
+      | some answer =>
+        have h := openAt_le_warm setup served input answer hopen
+        rw [hwarm] at h
+        contradiction
     rw [htable]
 
 /-- The raw message-digest addresses the signing log has actually disclosed. -/
@@ -100,14 +105,14 @@ theorem loggedDigestAddress_iff_wire {setup : Setup} {base : Bytes → HashOutpu
           input = Hashing.messageInput sig.randomizer setup.pk frame := by
   constructor
   · rintro ⟨entry, mem, frame, framed, address⟩
-    let sig := ShareSigner.cellSig setup.warm setup.sk (memo frame)
+    let sig := cellSig setup.warm setup.sk (memo frame)
       (base (Hashing.messageInput (memo frame) setup.pk frame))
     have reply := tracks.2 entry mem
     rw [signingResult, drawSigningDigest, framed, assembleSignature] at reply
     exact ⟨entry, mem, frame, sig.toBytes, sig, framed, reply,
       Signature.fromBytes_toBytes sig, address⟩
   · rintro ⟨entry, mem, frame, wire, sig, framed, reply, parsed, address⟩
-    let expected := ShareSigner.cellSig setup.warm setup.sk (memo frame)
+    let expected := cellSig setup.warm setup.sk (memo frame)
       (base (Hashing.messageInput (memo frame) setup.pk frame))
     have he := tracks.2 entry mem
     rw [signingResult, drawSigningDigest, framed, assembleSignature, reply] at he
@@ -142,7 +147,7 @@ theorem not_loggedDigestAddress_of_canonical {setup : Setup}
     {served : List HashOutput} (tracks : SigningLogTracks setup base memo log served)
     {g : Game.Forgery} (fresh : Game.Fresh log g) {frame : Bytes} {sig : Signature}
     (framed : g.message.frame = some frame) (parsed : Signature.fromBytes? g.signature = some sig)
-    (canonical : sig = ShareSigner.cellSig setup.warm setup.sk sig.randomizer
+    (canonical : sig = cellSig setup.warm setup.sk sig.randomizer
       (base (Hashing.messageInput sig.randomizer setup.pk frame))) :
     ¬ LoggedDigestAddress setup.pk memo log
       (Hashing.messageInput sig.randomizer setup.pk frame) := by

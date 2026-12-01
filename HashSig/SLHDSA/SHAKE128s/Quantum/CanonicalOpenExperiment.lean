@@ -28,7 +28,7 @@ open scoped ENNReal BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame ShareGame
+open QuantumGame
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 attribute [local irreducible] FIPS205.scheme

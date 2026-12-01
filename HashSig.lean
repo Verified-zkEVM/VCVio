@@ -225,6 +225,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.MessageDigest
 public import HashSig.SLHDSA.SHAKE128s.Proof.NoticingTape
 public import HashSig.SLHDSA.SHAKE128s.Proof.PathEntry
 public import HashSig.SLHDSA.SHAKE128s.Proof.Presample
+public import HashSig.SLHDSA.SHAKE128s.Proof.RandomizerGate
 public import HashSig.SLHDSA.SHAKE128s.Proof.RecorderView
 public import HashSig.SLHDSA.SHAKE128s.Proof.SecretGuessCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.Signature
@@ -261,6 +262,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAvailability
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAverageHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalForgeryEvents
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalFreshForgery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalGameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalJointAdvantage

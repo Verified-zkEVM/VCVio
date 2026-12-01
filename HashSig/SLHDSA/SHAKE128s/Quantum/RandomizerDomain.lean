@@ -8,6 +8,7 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
+import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
 
 /-!
 # A common suffix domain for the `PRF_msg` slice

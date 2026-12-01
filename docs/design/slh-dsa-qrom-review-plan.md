@@ -14,10 +14,9 @@ merges the updated #1190 head `f209eed5d` with the game PR #1282 at
 `51a8ed8fe`. Both include main at `d4558d430`.
 [Proved snapshot](https://github.com/Verified-zkEVM/VCVio/tree/d378ad741d09d64aadc5abd92a73cf0bc6604b92)
 
-Open a separate follow-up to #1190 for the predicate-based table
-coupling in `UniformTable/Target.lean` and the supported trace
-comparison in `Foundations/Hybrid.lean`. Include the corresponding
-reuse in `Oracle/ParallelReprogramming.lean`. The existing #1190
+The follow-up to #1190 adds the predicate-based table coupling in
+`UniformTable/Target.lean` and the supported trace comparison in
+`Foundations/Hybrid.lean`, with reuse in `Oracle/ParallelReprogramming.lean`. The existing #1190
 statements remain the contract for this follow-up. Slice A uses the
 trace comparison, and the structural search uses the table coupling.
 [Oracle comparison follow-up #1298](https://github.com/Verified-zkEVM/VCVio/pull/1298)
@@ -55,8 +54,8 @@ git diff --stat d4558d430..51a8ed8fe
 | Slice | Contents | Depends on |
 |---|---|---|
 | Game | Stock QROM game, classical embedding, finite raw domain, weighted observer, and XOR equivalence. Start from the game-only candidate with its own regressions. | Landing base |
-| A | Generic finite-domain and raw-call transport, overlay, compressed basis reads, recorded answers, total-table support, and the mixed-state trace comparison. | Parallel-QROM model, #1190 follow-up |
-| B | Generic history, support, stopping, hybrid and continuation lemmas, plus the fixed-trace and table-slice facts. Include the continuation, rank-prefix and stop-before-query regressions. | Parallel-QROM search |
+| [A](https://github.com/Verified-zkEVM/VCVio/pull/1299) | Generic finite-domain and raw-call transport, overlay, compressed basis reads, recorded answers, total-table support, and the mixed-state trace comparison. | Parallel-QROM model, #1190 follow-up |
+| [B](https://github.com/Verified-zkEVM/VCVio/pull/1300) | Generic history, support, stopping, hybrid and continuation lemmas, plus the fixed-trace and table-slice facts. Include the continuation, rank-prefix and stop-before-query regressions. | Parallel-QROM search |
 | Wire runtime | Compile the stock game to `QuantumComp`, preserve the joint outcome law, and transport source budgets. Use `RuntimeObserver`, `RuntimeBudget`, `CallerPhase` and the [finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean) to check the cut. | Game, A |
 | Canonical game | Exact canonical table sampling, hidden-value comparison and verifier classification. Use `CanonicalGameLaw`, `CanonicalVerifierClassification`, `CanonicalSigningLog`, `CanonicalArrivalBudget` and the [hidden-release regression](../../HashSigTest/SLHDSA/QuantumHiddenRelease.lean). | Wire runtime, B, shared ToMathlib modules, parallel-QROM search |
 | Memo and structural search | Independent memo, joint comparison, addressed structural search and the finite forgery domain. Use `CanonicalJointAdvantage`, `CanonicalTargetSearch` and `ForgeryFrameDomain`. | Canonical game, #1190 follow-up |
@@ -99,6 +98,23 @@ digest-address freshness.
 [Acceptance split](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalAcceptance.lean) ·
 [Verifier query reachability](../../HashSig/SLHDSA/SHAKE128s/Quantum/VerifierClaims.lean) ·
 [Open-table classifier](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalVerifierClassification.lean)
+
+## Signing-log freshness
+
+The open wire runtime records each request and its exact reply, including
+an absent reply when framing rejects a request. The digest ledger keeps
+the successful draws in log order. A terminal branch that disagrees with
+either record has zero weight.
+
+For a canonical signature, equality of digest addresses fixes both the
+frame and randomizer. The frame fixes the request and canonical encoding
+fixes the reply bytes. Strong freshness then excludes a logged digest
+address while allowing a different valid signature on a previous request.
+On the independent-memo run, full-verifier acceptance without an unopened
+hit is therefore bounded by the sum of the target-hit and fresh-coverage masses.
+[Signing-log invariant](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalSigningLog.lean) ·
+[Terminal split](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalFreshForgery.lean) ·
+[Sampled event masses](../../HashSig/SLHDSA/SHAKE128s/Quantum/CanonicalForgeryEvents.lean)
 
 ## Landing checks
 

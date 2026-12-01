@@ -25,7 +25,7 @@ open OracleComp OracleSpec Quantum
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph ShareGame QuantumGame
+open SLHDSA.SHAKE128s.CanonicalGraph QuantumGame
 
 /-- Stock wire queries at a fixed raw table, with uniform coins forwarded. -/
 abbrev wireReads (H : Bytes → HashOutput) :=
@@ -45,7 +45,7 @@ private theorem simulate_relabel (H : Bytes → HashOutput) {α : Type}
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   rintro (n | x)
   · rfl
-  · simp only [Bridge.relabel, simulateQ_map, simulateQ_spec_query, unifFwdAnswerImpl]
+  · simp only [Bridge.relabel, unifFwdAnswerImpl]
     change Bridge.answerEquiv.symm <$> (pure (Bridge.answerEquiv (H x)) : ProbComp _) = _
     rw [map_pure, Equiv.symm_apply_apply]
     rfl

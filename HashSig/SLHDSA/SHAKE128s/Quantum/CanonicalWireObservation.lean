@@ -32,7 +32,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame QuantumGame.Runtime ShareGame
+open QuantumGame QuantumGame.Runtime
 
 private noncomputable def accept (H : Bytes → HashOutput) (pk : PublicKey)
     (z : Game.Forgery × Game.SigningLog) : ℝ≥0∞ :=

@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Proof.ShareGame
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSetup
 import HashSig.SLHDSA.SHAKE128s.Proof.SecretGuessCharge
 
 /-!
@@ -25,7 +25,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph ShareGame
+open SLHDSA.SHAKE128s.CanonicalGraph
 
 private theorem prEvent_uniform_snd {A B : Type} [SampleableType A] [SampleableType B]
     (p : B → Prop) :

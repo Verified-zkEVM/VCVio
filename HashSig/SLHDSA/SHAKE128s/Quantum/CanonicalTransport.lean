@@ -244,7 +244,7 @@ theorem run_wireProgram_eq_fixedWireAdversary
 
 /-- With the memo read from the full table's `PRF_msg` slice, forgetting the analysis
 ledger gives the stock wire adversary's instrument at the canonical secret key. -/
-theorem fullTerminal_wireProgram_eq_fixedStock (setup : ShareGame.Setup)
+theorem fullTerminal_wireProgram_eq_fixedStock (setup : Setup)
     (base : Bytes → HashOutput) (memo : Bytes → Digest)
     (hmemo : ∀ frame,
       memo frame = Hashing.truncate

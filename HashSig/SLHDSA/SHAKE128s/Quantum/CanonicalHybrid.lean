@@ -28,7 +28,7 @@ open scoped ENNReal ComplexOrder Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph ShareGame
+open SLHDSA.SHAKE128s.CanonicalGraph
 
 variable {X : Type} [Fintype X] [DecidableEq X]
   (address : X → Bytes) (base : Bytes → HashOutput) (memo : Bytes → Digest)

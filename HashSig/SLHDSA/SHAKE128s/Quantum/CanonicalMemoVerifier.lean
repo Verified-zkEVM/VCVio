@@ -26,7 +26,7 @@ open scoped ENNReal BigOperators
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame RandomizerGate ShareGame
+open QuantumGame RandomizerGate
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 variable {B : ℕ} {E : QReg}

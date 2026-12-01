@@ -6,8 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoVerifier
-public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalSigningLog
-public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalVerifierClassification
+public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalFreshForgery
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoSampling
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalMemoVerifier
 import all HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalOpenExperiment
@@ -28,40 +27,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open ShareGame SplitCharged HiddenVerifier
-
-/-- The forgery names a digest address absent from the signing log, and every
-leaf selected by that digest was disclosed by earlier signing responses. -/
-@[expose]
-def FreshCoveredDigest (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
-    (served : List HashOutput) (forge : Game.Forgery) (log : Game.SigningLog) : Prop :=
-  ∃ (frame : Bytes) (sig : Signature),
-    forge.message.frame = some frame ∧ Signature.fromBytes? forge.signature = some sig ∧
-      let input := Hashing.messageInput sig.randomizer setup.pk frame
-      let digest := base input
-      ¬ LoggedDigestAddress setup.pk memo log input ∧
-        ∀ tree : Fin forsTrees, GraphStakes.forsIndex (MessageDigest.forsIndices digest) tree ∈
-          disclosed served (forsKeyOfDigest digest)
-
-/-- Full-table acceptance and freshness on the open run classify into a target hit
-or a fresh covered digest when the verifier made no unopened match. -/
-theorem targetHit_or_freshCoveredDigest_of_fullAccept {setup : Setup} {base : Bytes → HashOutput}
-    {memo : Bytes → Digest} {served : List HashOutput} {forge : Game.Forgery}
-    {log : Game.SigningLog}
-    (separate : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
-    (tracks : SigningLogTracks setup base memo log served)
-    (accept : wireVerifyResult (QueryCache.ofFn (some ∘ full setup base))
-      setup.pk forge.message forge.signature = true)
-    (fresh : Game.Fresh log forge) (noHit : ¬ VerifierHit base setup served forge) :
-    VerifierTargetHit setup base forge ∨ FreshCoveredDigest setup base memo served forge log := by
-  have openAccept :=
-    (wire_verify_eq_of_not_verifierHit base setup served forge noHit).symm.trans accept
-  rcases cases_of_openVerifierAccept setup base served forge separate openAccept with
-      hit | target | ⟨frame, sig, framed, parsed, canonical, covered⟩
-  · exact False.elim (noHit hit)
-  · exact Or.inl target
-  · exact Or.inr ⟨frame, sig, framed, parsed,
-      not_loggedDigestAddress_of_canonical tracks fresh framed parsed canonical, covered⟩
+open HiddenVerifier
 
 open QuantumGame
 

@@ -24,7 +24,7 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open QuantumGame ShareGame
+open QuantumGame
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
 local notation "extendHashTable" => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)

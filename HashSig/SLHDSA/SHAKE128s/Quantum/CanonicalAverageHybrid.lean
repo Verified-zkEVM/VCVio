@@ -23,7 +23,7 @@ open scoped BigOperators ENNReal ComplexOrder
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
-open SLHDSA.SHAKE128s.CanonicalGraph ShareGame
+open SLHDSA.SHAKE128s.CanonicalGraph
 
 open Classical in
 /-- Uniform graph-cell average with zero contribution on bad setups. -/
