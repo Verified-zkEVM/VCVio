@@ -6,6 +6,7 @@ Authors: VCVio Contributors
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
+public import VCVio.OracleComp.QueryTracking.RunLog
 public import Mathlib.Algebra.FreeMonoid.Basic
 
 /-!
@@ -109,8 +110,9 @@ def branching : QueryImpl (Unit →ₒ Unit) (OracleComp Coins) where
       return ()
 
 /-- The charge condition of `QueryImpl.mapHom_simulateQ_withAddCost_of_compose` fixes the cost of
-every run, not the number of its target queries: `branching` makes two charged target queries on
-one path and three on the other, and every run costs 3. -/
+every run, not the number of its target queries. `branching` makes two charged target queries on
+one path and three on the other (`runLog_branching_true`, `runLog_branching_false`), and every run
+costs 3. -/
 theorem branching_compose :
     (QueryImpl.id' Coins).withAddCost (fun n : Nat => n) ∘ₛ branching =
       branching.withAddCost (fun _ => (3 : Nat)) := by
@@ -124,6 +126,18 @@ theorem branching_compose :
     mul_one]
   refine bind_congr fun b => ?_
   cases b <;> simp [WriterT.run_bind, map_bind, bind_map_left] <;> rfl
+
+/-- With every answer `true`, `branching` queries input 1 and then input 2. -/
+theorem runLog_branching_true :
+    runLog (QueryImpl.ofFn (spec := Coins) fun _ => true) (branching ()) =
+      [⟨1, true⟩, ⟨2, true⟩] := by
+  simp [branching_apply]
+
+/-- With every answer `false`, `branching` queries input 1 three times. -/
+theorem runLog_branching_false :
+    runLog (QueryImpl.ofFn (spec := Coins) fun _ => false) (branching ()) =
+      [⟨1, false⟩, ⟨1, false⟩, ⟨1, false⟩] := by
+  simp [branching_apply]
 
 /-- One phase's charges move through the expansion for every program of that phase. -/
 example (phase : Phase) {α : Type} (body : OracleComp Source α) :
