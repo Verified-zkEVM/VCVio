@@ -201,7 +201,14 @@ end right_add_right_add
 
 section add_assoc
 
-instance subSpec_add_assoc : spec₁ + (spec₂ + spec₃) ⊂ₒ spec₁ + spec₂ + spec₃ where
+/-- Reassociation `spec₁ + (spec₂ + spec₃) ⊂ₒ (spec₁ + spec₂) + spec₃`.
+
+Low priority for the same reason as `subSpec_left_add_left_add_of_subSpec`: in searches whose
+source is a metavariable, the direct embeddings must win, so that lifting `spec₁ + spec₂` into
+`(spec₁ + spec₂) + spec₃` stays a single `liftComp` instead of a detour through
+`spec₁ + (spec₂ + spec₃)`. -/
+instance (priority := low) subSpec_add_assoc :
+    spec₁ + (spec₂ + spec₃) ⊂ₒ spec₁ + spec₂ + spec₃ where
   monadLift
     | ⟨.inl t, f⟩ => ⟨.inl (.inl t), f⟩
     | ⟨.inr (.inl t), f⟩ => ⟨.inl (.inr t), f⟩
@@ -374,7 +381,7 @@ example (q : OracleQuery spec₁ α) :
     (liftM (liftM q : OracleQuery (spec₁ + spec₂) α) :
       OracleQuery (spec₁ + spec₂ + spec₃) α) =
     (liftM (liftM q : OracleQuery (spec₁ + spec₃) α) :
-      OracleQuery (spec₁ + spec₂ + spec₃) α) := by simp
+      OracleQuery (spec₁ + spec₂ + spec₃) α) := by simp; rfl
 example (q : OracleQuery spec₁ α) :
     (liftM (liftM q : OracleQuery (spec₁ + (spec₂ + spec₃)) α) :
       OracleQuery (spec₁ + spec₂ + spec₃) α) =

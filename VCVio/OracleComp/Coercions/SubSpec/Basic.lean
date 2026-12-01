@@ -330,6 +330,16 @@ instance (priority := low) [MonadLift (OracleQuery spec) (OracleQuery superSpec)
 lemma liftComp_eq_liftM [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
     (mx : OracleComp spec α) : liftComp mx superSpec = (liftM mx : OracleComp superSpec α) := rfl
 
+/-- `liftComp_query` in the `liftM` normal form. `liftComp_eq_liftM` rewrites a `liftComp` to
+`liftM` before `liftComp_query` can fire, so pass this lemma to `simp` when a lifted query remains.
+It is not `@[simp]`, because it would fire before root lemmas such as
+`QueryImpl.simulateQ_add_liftM_right`. -/
+lemma liftM_liftM_query [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
+    (q : OracleQuery spec α) :
+    (liftM (liftM q : OracleComp spec α) : OracleComp superSpec α) =
+      q.cont <$> (liftM (spec.query q.input) : OracleComp superSpec _) :=
+  liftComp_query superSpec q
+
 /-- Peel the outermost step off a *chained* `OracleComp`-level lift: a `liftM` whose
 `MonadLiftT (OracleComp spec) (OracleComp spec₃)` instance is the transitive composition of
 the query-keyed `MonadLift (OracleComp superSpec) (OracleComp spec₃)` step with a remaining

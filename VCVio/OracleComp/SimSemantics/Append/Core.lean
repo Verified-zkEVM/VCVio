@@ -580,17 +580,15 @@ theorem simulateQ_add_liftComp_sum_left
   all_goals rw [simulateQ_spec_query]; rfl
 
 /-- A computation over `a + b` lifts to `(a + b) + c` the same way through `liftComp` and through
-the `liftM` instance, which resolves the lift through `a + (b + c)`. -/
+`liftM`. This holds by `rfl` because the direct embedding wins over reassociation. -/
 theorem liftComp_eq_liftM_add_add (p : OracleComp (a + b) α) :
-    liftComp p ((a + b) + c) = (liftM p : OracleComp ((a + b) + c) α) := by
-  rw [liftM_eq_liftComp_liftM, ← liftComp_eq_liftM]
-  exact (liftComp_liftComp (fun t => by rcases t with n | i <;> rfl) p).symm
+    liftComp p ((a + b) + c) = (liftM p : OracleComp ((a + b) + c) α) := rfl
 
 /-- Discard an unused right-hand handler for a computation over a sum lifted by `liftM`. -/
 theorem simulateQ_add_liftM_sum_left
     (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
-    simulateQ (hab + hc) (liftM p : OracleComp ((a + b) + c) α) = simulateQ hab p := by
-  rw [← liftComp_eq_liftM_add_add, simulateQ_add_liftComp_sum_left]
+    simulateQ (hab + hc) (liftM p : OracleComp ((a + b) + c) α) = simulateQ hab p :=
+  simulateQ_add_liftComp_sum_left hab hc p
 
 /-- Discard two unused right-hand handlers when lifting into a nested sum interface. -/
 theorem simulateQ_add_add_liftComp_left
