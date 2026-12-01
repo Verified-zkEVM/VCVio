@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 import PolyFun.Control.Monad.Hom.Writer
+import ToMathlib.Control.WriterT.Map
 
 /-!
 # Exact realization of counted signing experiments
@@ -19,12 +20,14 @@ Readback is separate: a raw observation does not itself interpret which replies 
 
 public section
 
+universe idx idx'
+
 namespace SignatureAlg.SigningView
 
 open OracleComp OracleSpec
 
-variable {ι κ Request PK SKs SKt Sig Reply C : Type}
-  {S : OracleSpec.{0, 0} ι} {T : OracleSpec.{0, 0} κ} [AddMonoid C]
+variable {ι : Type idx} {κ : Type idx'} {Request PK SKs SKt Sig Reply C : Type}
+  {S : OracleSpec.{idx, 0} ι} {T : OracleSpec.{idx', 0} κ} [AddMonoid C]
 
 private abbrev mapCost (impl : QueryImpl S (OracleComp T)) : CostM S C →ᵐ CostM T C :=
   WriterT.mapHom (ω := Multiplicative C) (simulateQ' impl)
@@ -173,7 +176,7 @@ private theorem costed_map (policy : Event T Request → C) (phase : Phase)
   exact simulateQ_map _ body f
 
 -- Keep the existing finite experiment body separate from its final cost packaging.
-private def experimentBody {ι SK : Type} {spec : OracleSpec ι}
+private def experimentBody {ι : Type idx} {SK : Type} {spec : OracleSpec.{idx, 0} ι}
     (policy : Event spec Request → C)
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :

@@ -133,6 +133,14 @@ example {A B : Type uQuery} (e : A → B) (impl₁ : QueryImpl spec₁ (WriterT 
     (simulateQ impl₂ oa).run = Prod.map id (List.map e) <$> (simulateQ impl₁ oa).run :=
   QueryImpl.run_simulateQ_map_log e impl₁ impl₂ h oa
 
+-- a handler lifted into an append-logged writer logs nothing, at an index universe other than the
+-- response universe
+example {A : Type uQuery} (impl : QueryImpl spec₁ target)
+    (oa : OracleComp spec₁ α) :
+    (simulateQ (impl.liftTarget (WriterT (List A) target)) oa).run =
+      (·, (∅ : List A)) <$> simulateQ impl oa :=
+  OracleComp.writerT_run_simulateQ_liftTarget impl oa
+
 -- translating the message oracle relabels the log at nonzero index and response universes
 example {M D T : Type uQuery} (tagFn : QueryImpl (D →ₒ T) (OracleComp spec₁))
     (tagFn' : QueryImpl (M →ₒ T) (OracleComp spec₁)) (f : M → D)
