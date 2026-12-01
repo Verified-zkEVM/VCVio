@@ -265,7 +265,7 @@ def simulateQ [Monad r] (impl : QueryImpl spec r) (mx : OracleComp spec α) : r 
 
 So "operational vs denotational" is not a primitive split for monad-valued interpretations: both are `simulateQ` parameterized by the target monad. The measure semantics is the one exception, because `Measure α` needs a `MeasurableSpace α` and is not a Lean monad (see [Output measures and support](#output-measures-and-support) below).
 
-A handler `impl` into `ExceptT ε m` can fail at a query. [`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean) reads such a run as a program over `spec.withExcept ε`, whose answers carry the error. `OracleComp.withExcept` stops a program at the first error answer, and `OracleComp.simulateQ_withExcept` says that interpreting the stopped program with `QueryImpl.exceptAnswers impl` in `m` is the `ExceptT` run of the original program. The effects in `m` before the failing query, such as charged cost or changed state, are therefore those of that run.
+A handler `impl` into `ExceptT ε m` can fail at a query. [`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean) reads such a handler as a handler into `m` for `spec.withExcept ε`, whose answers carry the error (`QueryImpl.exceptAnswers impl`). `OracleComp.withExcept` stops a program at the first error answer. `OracleComp.simulateQ_withExcept` says that interpreting the stopped program with `QueryImpl.exceptAnswers impl` is the `ExceptT` run of the original program. The effects in `m` up to and including the failing query, such as charged cost or changed state, are therefore those of that run.
 
 ### Key lemmas (all `@[simp, grind =]`)
 
