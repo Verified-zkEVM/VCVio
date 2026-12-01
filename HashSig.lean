@@ -256,6 +256,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WotsEntry
 public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssAuthentication
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
+public import HashSig.SLHDSA.SHAKE128s.Quantum.AdaptiveFors
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAcceptance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.CanonicalAdversary
@@ -296,7 +297,18 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForgeryFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsDispatch
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsMeanOccupancy
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsPotential
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsProfileExample
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSignatureWitness
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsSigningState
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnion
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionQuery
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionRead
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ForsUnionSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.HiddenVerifier
@@ -309,6 +321,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.RuntimeObserver
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SameRandomizer
+public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Quantum.SigningFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierClaims
 public import HashSig.SLHDSA.SHAKE128s.Quantum.VerifierFORSQueries
