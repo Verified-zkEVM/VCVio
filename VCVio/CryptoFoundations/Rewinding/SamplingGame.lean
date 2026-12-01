@@ -26,12 +26,15 @@ With `aᵢ(j)` the number of entries in the column of `j` at `i` with verdict `t
 most `1 + (k − 1)·P` entries in expectation (`Rewinding.samplingGame_expectedCalls_le`), and
 `Pr[verdict] ≤ P·(k − 1)/N + (1 − (k − 1)/N)·Pr[k entries found]` for `N = |C|`
 (`Rewinding.samplingGame_success`). If the index depends only on at most `Q` entries of the
-table, then `P ≤ Q + 1` (`Rewinding.hitMass_le`).
+table, then `P ≤ Q + 1` (`Rewinding.hitMass_le`). Charging the first table `Γ` of it, and every
+further entry `Γ` of it if its index is the first table's and `γ` otherwise, the expected cost is
+at most `k·E[Γ(J)] + (k − 1)·Q·γ` for `1 ≤ k` and such an index
+(`Rewinding.samplingGameCost_le`, `Rewinding.missMass_le`; AFK, Lemmas 5 and 6).
 
 ## References
 
 * T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive Proofs*,
-  TCC 2022, ePrint 2021/1377, Section 3.
+  TCC 2022, ePrint 2021/1377, Sections 3 and 5.
 -/
 
 public section
@@ -448,6 +451,223 @@ theorem samplingGame_expectedCalls_le_of_local [DecidableEq C] (M : (R → C) �
   refine (samplingGame_expectedCalls_le M k).trans ?_
   gcongr
   exact hitMass_le M Q S hS hidx
+
+end
+
+/-! ### The weighted cost of the game
+
+Charge the first table `Γ` of it, and every further entry evaluated `Γ` of it if its index is the
+first table's index and a constant `γ` otherwise (`Rewinding.samplingGameCost`; with unit costs it
+is the game's number of evaluations, `Rewinding.samplingGameCost_one`). With
+`T = ∑ᵢ Pr[idx(J) ≠ i ∧ aᵢ(J) > 0]` (`Rewinding.missMass`), the expected cost is at most
+`k·E[Γ(J)] + (k − 1)·T·γ` for `1 ≤ k` (`Rewinding.samplingGameCost_le`), and `T ≤ Q` if the
+index depends only on at most `Q` entries of the table (`Rewinding.missMass_le`). -/
+
+/-- A uniform sample integrates a function to its average. -/
+private theorem lintegral_uniformSample [Fintype C] [SampleableType C] [MeasurableSpace C]
+    [DiscreteMeasurableSpace C] (f : C → ℝ≥0∞) :
+    ∫⁻ u, f u ∂𝒟[$ᵗ C] = (∑ u, f u) / Fintype.card C := by
+  rw [lintegral_fintype]
+  simp_rw [SampleableType.evalDist_uniformSample_singleton]
+  rw [← Finset.sum_mul, div_eq_mul_inv]
+
+section
+
+variable [DecidableEq R]
+
+/-- The cost of the entry with value `c` in the column of `j` at `i`: `Γ` of the entry if its
+index is `i`, and `γ` otherwise. -/
+@[expose] def entryCost (M : (R → C) → Bool × R) (Γ : (R → C) → ℝ≥0∞) (γ : ℝ≥0∞) (j : R → C)
+    (i : R) (c : C) : ℝ≥0∞ :=
+  if (M (Function.update j i c)).2 = i then Γ (Function.update j i c) else γ
+
+end
+
+section
+
+variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C]
+
+/-- The total cost of one play of `samplingGame M k`: `Γ` of the first table, and `entryCost` of
+every further entry evaluated in its column. -/
+@[expose] noncomputable def samplingGameCost (M : (R → C) → Bool × R) (Γ : (R → C) → ℝ≥0∞)
+    (γ : ℝ≥0∞) (k : ℕ) : ProbComp ℝ≥0∞ := do
+  let j ← $ᵗ (R → C)
+  if (M j).1 then
+    (fun d => Γ j + (d.map (entryCost M Γ γ j (M j).2)).sum) <$>
+      ProbComp.drawUntil (fun c => decide (M (Function.update j (M j).2 c) = (true, (M j).2)))
+        (k - 1) ((challengePool C).erase (j (M j).2))
+  else pure (Γ j)
+
+/-- With unit costs, the cost of a play is the number of entries the game evaluates. -/
+theorem samplingGameCost_one (M : (R → C) → Bool × R) (k : ℕ) :
+    samplingGameCost M (fun _ => 1) 1 k = (fun z => (z.2 : ℝ≥0∞)) <$> samplingGame M k := by
+  rw [samplingGame_eq_drawUntil, map_bind, samplingGameCost]
+  refine bind_congr fun j => ?_
+  by_cases hM : (M j).1 = true
+  · have h1 : entryCost M (fun _ => 1) 1 j (M j).2 = fun _ => 1 := by
+      funext c
+      simp only [entryCost, ite_self]
+    simp only [hM, ↓reduceIte, Functor.map_map, h1]
+    congr 1
+    funext d
+    simp only [List.map_const', List.sum_replicate, nsmul_eq_mul, mul_one, Nat.cast_add,
+      Nat.cast_one]
+  · simp [hM]
+
+end
+
+section
+
+variable [Fintype R] [DecidableEq R] [Fintype C] [SampleableType C]
+
+/-- The sum over indices `i` of the probability that a uniform table has an index other than `i`
+and an entry with verdict `true` and index `i` in its column at `i`. -/
+@[expose] noncomputable def missMass (M : (R → C) → Bool × R) : ℝ≥0∞ :=
+  ∑ i, Pr{let j ← $ᵗ (R → C)}[(M j).2 ≠ i ∧ 0 < columnHits M j i]
+
+/-- If the index of every table depends only on at most `Q` of its entries, the mass `T` is at
+most `Q`. -/
+theorem missMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → Finset R)
+    (hS : ∀ j, (S j).card ≤ Q)
+    (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → (M j').2 = (M j).2) :
+    missMass M ≤ Q := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  have hpt : ∀ j,
+      (∑ i, if (M j).2 ≠ i ∧ 0 < columnHits M j i then (1 : ℝ≥0∞) else 0) ≤ Q := by
+    intro j
+    have hsub : (Finset.univ.filter fun i => (M j).2 ≠ i ∧ 0 < columnHits M j i) ⊆ S j := by
+      intro i hi
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
+      obtain ⟨hne, hpos⟩ := hi
+      have hi' : ∃ c, M (Function.update j i c) = (true, i) := by
+        simpa [columnHits, Finset.card_pos, Finset.filter_nonempty_iff] using hpos
+      obtain ⟨c, hc⟩ := hi'
+      by_contra hiS
+      have h := hidx j (Function.update j i c) fun r hr =>
+        Function.update_of_ne (fun h => hiS (by rwa [h] at hr)) _ _
+      rw [hc] at h
+      exact hne h.symm
+    calc (∑ i, if (M j).2 ≠ i ∧ 0 < columnHits M j i then (1 : ℝ≥0∞) else 0)
+        = ((Finset.univ.filter fun i => (M j).2 ≠ i ∧ 0 < columnHits M j i).card : ℝ≥0∞) := by
+          rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
+            nsmul_eq_mul, mul_one]
+      _ ≤ ((S j).card : ℝ≥0∞) := by exact_mod_cast Finset.card_le_card hsub
+      _ ≤ Q := by exact_mod_cast hS j
+  calc missMass M = ∫⁻ j, (∑ i, if (M j).2 ≠ i ∧ 0 < columnHits M j i then (1 : ℝ≥0∞) else 0)
+        ∂𝒟[$ᵗ (R → C)] := by
+        rw [missMass, lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+        exact Finset.sum_congr rfl fun i _ => prEvent_eq_lintegral _
+    _ ≤ ∫⁻ _, (Q : ℝ≥0∞) ∂𝒟[$ᵗ (R → C)] := lintegral_mono hpt
+    _ = Q := by rw [lintegral_const, measure_univ, mul_one]
+
+/-- The expected cost of the game. -/
+theorem samplingGameCost_le [DecidableEq C] (M : (R → C) → Bool × R) (Γ : (R → C) → ℝ≥0∞)
+    (γ : ℝ≥0∞) {k : ℕ} (hk : 1 ≤ k) :
+    (∫⁻ x, x ∂𝒟[samplingGameCost M Γ γ k]) ≤
+      k * (∫⁻ x, x ∂𝒟[Γ <$> ($ᵗ (R → C))]) + ((k - 1 : ℕ) : ℝ≥0∞) * missMass M * γ := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  let : MeasurableSpace C := ⊤
+  let : MeasurableSpace (List C) := ⊤
+  let μ := 𝒟[$ᵗ (R → C)]
+  -- the expected cost of the column search from a table with verdict `true` and index `i`
+  let F : R → (R → C) → ℝ≥0∞ := fun i j =>
+    ∫⁻ d, (d.map (entryCost M Γ γ j i)).sum
+      ∂𝒟[ProbComp.drawUntil (colHit M j i) (k - 1) ((challengePool C).erase (j i))]
+  have hL : (∫⁻ x, x ∂𝒟[samplingGameCost M Γ γ k]) =
+      (∫⁻ j, Γ j ∂μ) + ∑ i, ∫⁻ j, (if M j = (true, i) then F i j else 0) ∂μ := by
+    rw [samplingGameCost, lintegral_evalDist_bind_of_discrete _ _ measurable_id',
+      ← lintegral_finsetSum _ fun _ _ => Measurable.of_discrete,
+      ← lintegral_add_left Measurable.of_discrete]
+    refine lintegral_congr fun j => ?_
+    rw [sum_ite_eq_true]
+    by_cases hM : (M j).1 = true
+    · simp only [hM, ↓reduceIte]
+      rw [lintegral_evalDist_map _ Measurable.of_discrete measurable_id',
+        lintegral_add_left measurable_const, lintegral_const,
+        (ProbComp.isProbabilityMeasure_evalDist_drawUntil _ _ _ _ rfl).measure_univ, mul_one]
+      rfl
+    · simp [hM]
+  -- one column: the column bound of sampling without replacement
+  have hcol : ∀ i, ∫⁻ j, (if M j = (true, i) then F i j else 0) ∂μ ≤
+      ((k - 1 : ℕ) : ℝ≥0∞) * (∫⁻ j, (if (M j).2 = i then Γ j else 0) ∂μ +
+        γ * ∫⁻ j, (if (M j).2 ≠ i ∧ 0 < columnHits M j i then 1 else 0) ∂μ) := by
+    intro i
+    rw [lintegral_update i, lintegral_update i (fun j => if (M j).2 = i then Γ j else 0),
+      lintegral_update i
+        (fun j => if (M j).2 ≠ i ∧ 0 < columnHits M j i then (1 : ℝ≥0∞) else 0),
+      ← lintegral_const_mul _ Measurable.of_discrete, ← lintegral_add_left Measurable.of_discrete,
+      ← lintegral_const_mul _ Measurable.of_discrete]
+    refine lintegral_mono fun j => ?_
+    simp only [columnHits_update]
+    have hF : ∀ u, F i (Function.update j i u) = ∫⁻ d, (d.map (entryCost M Γ γ j i)).sum
+        ∂𝒟[ProbComp.drawUntil (colHit M j i) (k - 1) ((Finset.univ.erase u).toList)] := by
+      intro u
+      have he : entryCost M Γ γ (Function.update j i u) i = entryCost M Γ γ j i := by
+        funext c
+        simp [entryCost, Function.update_idem]
+      have hh : colHit M (Function.update j i u) i = colHit M j i := by
+        funext c
+        simp [colHit, Function.update_idem]
+      simp only [F, he, hh, Function.update_self]
+      rw [ProbComp.evalDist_drawUntil_congr _ (Fintype.card C - 1) _ _ _
+        (by rw [List.length_erase_of_mem (mem_challengePool u), length_challengePool])
+        (ProbComp.length_toList_erase u) ((nodup_challengePool C).erase u)
+        (Finset.nodup_toList _)
+        (fun y => by simp [(nodup_challengePool C).mem_erase_iff, mem_challengePool])]
+    rw [lintegral_uniformSample, lintegral_uniformSample, lintegral_uniformSample]
+    by_cases h0 : columnHits M j i = 0
+    · have hno : ∀ u, M (Function.update j i u) ≠ (true, i) := by
+        intro u hu
+        rw [columnHits, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at h0
+        exact h0 (Finset.mem_univ u) hu
+      simp [hno]
+    · have hsum : (∑ u, if M (Function.update j i u) = (true, i) then
+            F i (Function.update j i u) else 0) ≤
+          ((k - 1 : ℕ) : ℝ≥0∞) * ∑ u, entryCost M Γ γ j i u := by
+        refine le_of_eq_of_le ?_
+          (ProbComp.sum_lintegral_sum_map_erase_le (colHit M j i) (k - 1) (entryCost M Γ γ j i))
+        rw [Finset.sum_filter]
+        refine Finset.sum_congr rfl fun u _ => ?_
+        simp only [colHit, decide_eq_true_eq, hF]
+      have hsplit : ∑ u, entryCost M Γ γ j i u =
+          (∑ u, if (M (Function.update j i u)).2 = i then Γ (Function.update j i u) else 0) +
+            γ * ∑ u, (if (M (Function.update j i u)).2 ≠ i ∧ 0 < columnHits M j i then
+              (1 : ℝ≥0∞) else 0) := by
+        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun u _ => ?_
+        by_cases h : (M (Function.update j i u)).2 = i <;>
+          simp [entryCost, h, Nat.pos_of_ne_zero h0]
+      calc (∑ u, if M (Function.update j i u) = (true, i) then
+            F i (Function.update j i u) else 0) / Fintype.card C
+          ≤ ((k - 1 : ℕ) : ℝ≥0∞) * (∑ u, entryCost M Γ γ j i u) / Fintype.card C :=
+            ENNReal.div_le_div_right hsum _
+        _ = _ := by
+            rw [hsplit]
+            simp only [div_eq_mul_inv]
+            ring
+  have hX : ∑ i, ∫⁻ j, (if (M j).2 = i then Γ j else 0) ∂μ = ∫⁻ j, Γ j ∂μ := by
+    rw [← lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+    refine lintegral_congr fun j => ?_
+    rw [Finset.sum_ite_eq]
+    simp
+  have hB : missMass M =
+      ∑ i, ∫⁻ j, (if (M j).2 ≠ i ∧ 0 < columnHits M j i then 1 else 0) ∂μ := by
+    rw [missMass]
+    exact Finset.sum_congr rfl fun i _ => prEvent_eq_lintegral _
+  have hk' : (1 : ℝ≥0∞) + ((k - 1 : ℕ) : ℝ≥0∞) = k := by
+    exact_mod_cast (show 1 + (k - 1) = k by omega)
+  rw [hL, lintegral_evalDist_map _ Measurable.of_discrete measurable_id', hB, ← hk']
+  calc (∫⁻ j, Γ j ∂μ) + ∑ i, ∫⁻ j, (if M j = (true, i) then F i j else 0) ∂μ
+      ≤ (∫⁻ j, Γ j ∂μ) + ∑ i, ((k - 1 : ℕ) : ℝ≥0∞) *
+          (∫⁻ j, (if (M j).2 = i then Γ j else 0) ∂μ +
+            γ * ∫⁻ j, (if (M j).2 ≠ i ∧ 0 < columnHits M j i then 1 else 0) ∂μ) := by
+        gcongr with i
+        exact hcol i
+    _ = _ := by
+        simp only [mul_add, Finset.sum_add_distrib, ← Finset.mul_sum, hX]
+        ring
 
 end
 
