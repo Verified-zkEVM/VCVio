@@ -194,7 +194,7 @@ jobs:
           roots="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py roots .)"
           args=()
           while read -r root; do args+=(--root "$root"); done <<< "$roots"
-          lake exe axiomsweep "${args[@]}" --baseline ../../scripts/axiom_baseline.json --check
+          lake exe axiomsweep "${args[@]}" --check
 
   downstream_stub_link:
     name: Downstream Consumer Build (no submodules)
@@ -474,7 +474,7 @@ jobs:
           bash scripts/build_timing_report.sh run test_path "$BUILD_TIMING_RESULTS" -- \
             bash -eo pipefail -c 'lake env lean VCVioTest/Smoke.lean'
       # Zero debt: any taint (exit 1: `sorryAx` or a non-standard axiom) fails the build, as
-      # do infrastructure failures (exit 2: missing, unparsable or nonempty baseline, tool
+      # do infrastructure failures (exit 2: bad arguments, unimportable roots, tool
       # breakage) — a broken tool must never read as a clean verdict.
       # Sweeps the non-test libraries; each Interop sub-project's job sweeps its own roots.
       # Exercise the sweep against its own fixtures before trusting its verdict on the

@@ -304,11 +304,9 @@ After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every
 declaration in the non-test libraries, held at zero debt. Any declaration depending on
 `sorryAx` or on a non-standard axiom fails `--check`; that includes native trust
-(`native_decide`, which mints per-declaration `._native.` axioms). The committed baseline
-`scripts/axiom_baseline.json` must stay `{"sorry": [], "nonstandard": []}`: a nonempty one
-is a policy error rather than an allowlist, and `lake exe axiomsweep --update-baseline`
-refuses to write one. `Interop/` is excluded here: each sub-project's CI job sweeps the roots of
-its default libraries against the same baseline. The `VCVioAxiomSweepTestFixtures` library carries
+(`native_decide`, which mints per-declaration `._native.` axioms). There is no baseline or
+allowlist. `Interop/` is excluded here: each sub-project's CI job sweeps the roots of its
+default libraries with the same `--check`. The `VCVioAxiomSweepTestFixtures` library carries
 synthetic taint for the tool's own tests and is deliberately excluded from every
 aggregate. Pull-request and merge-queue runs skip the tool's self-test, and the init sweep's,
 unless `scripts/`, the toolchain, the manifest, the lakefile or the build workflow changed: their
