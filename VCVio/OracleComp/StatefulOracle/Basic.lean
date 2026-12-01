@@ -26,29 +26,42 @@ state once with `runGame`. The theorem `map_output_run_withImports` identifies t
 
 public section
 
+namespace OracleComp
+
+variable {ι κ α : Type} {L : OracleSpec ι} {R : OracleSpec κ}
+
+/-- Send every query of a program to the left summand of a combined interface. -/
+abbrev liftLeft (program : OracleComp L α) (R : OracleSpec κ) : OracleComp (L + R) α :=
+  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩)
+
+/-- Send every query of a program to the right summand of a combined interface. -/
+abbrev liftRight (program : OracleComp R α) (L : OracleSpec ι) : OracleComp (L + R) α :=
+  liftComp program (L + R) (h := ⟨OracleQuery.subSpec_add_right.monadLift⟩)
+
+end OracleComp
+
 /-- An implementation of `E` with private state initialized by `init` and access to `I`.
 The bundle packages the state index of `QueryImpl.Stateful` so a game can accept any such
 implementation. Use `ofHandler h s₀` for a fixed start. -/
 structure StatefulOracle {ι κ : Type} (I : OracleSpec ι) (E : OracleSpec κ) where
   /-- Private state shared by successive queries. -/
   State : Type
-  /-- Initialization, performed once by `run` before interpreting the program. -/
+  /-- Initial state drawn once by `run` or `runGame`. -/
   init : OracleComp I State
-  /-- Stateful implementation of surface queries using the import interface. -/
+  /-- Answer a query to `E` and update the private state using queries to `I`. -/
   impl : QueryImpl.Stateful I E State
 
 namespace StatefulOracle
 
-/-- Paired runner output. Construction is controlled by the runtime API; sampling provenance
-is a separate support-membership obligation. -/
+/-- Output, final private state, and ordered query log of a run. -/
 structure RunResult {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
     (Γ : StatefulOracle I E) (α : Type) where
   private mk ::
   /-- Returned value of the completed phase. -/
   output : α
-  /-- World state after the completed phase. -/
+  /-- Private state after the completed phase. -/
   state : Γ.State
-  /-- Ordered surface queries and answers, accumulated across resumed phases. -/
+  /-- Ordered queries to `E` and answers, accumulated across resumed phases. -/
   trace : OracleSpec.QueryLog E
 
 /-- Run results agree when all three paired observations agree. -/
@@ -63,13 +76,13 @@ structure RunResult {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
 variable {ι κ : Type} {I : OracleSpec ι} {E : OracleSpec κ}
     (Γ : StatefulOracle I E) {α β : Type}
 
-/-- Run from a supplied state, recording only the surface query/answer sequence. -/
+/-- Run from a supplied state, recording only queries to `E` and their answers. -/
 def runFrom (s : Γ.State) (program : OracleComp E α) :
     OracleComp I (RunResult Γ α) :=
   (fun p => RunResult.mk p.1.1 p.2 p.1.2) <$>
     Γ.impl.runState s program.withQueryLog
 
-/-- Initialize once and retain the paired output, final state, and surface log. -/
+/-- Initialize once and retain the paired output, final state, and query log. -/
 def run (program : OracleComp E α) :
     OracleComp I (RunResult Γ α) :=
   Γ.init >>= fun s => Γ.runFrom s program
@@ -108,7 +121,7 @@ theorem runFrom_observe (s : Γ.State) (program : OracleComp E α) :
       pure (x, s, []) := by
   simp [runFrom]
 
-/-- Erasing the surface log retains the ordinary stateful execution. -/
+/-- Erasing the query log retains the ordinary stateful execution. -/
 theorem runFrom_eraseTrace (s : Γ.State) (program : OracleComp E α) :
     (fun a => (a.output, a.state)) <$> Γ.runFrom s program =
       Γ.impl.runState s program := by
@@ -131,9 +144,7 @@ theorem run_bind (program : OracleComp E α)
       Γ.run program >>= fun a => Γ.resume a next := by
   simp only [run, runFrom_bind, bind_assoc]
 
-/-- A generated result's output and surface log belong to the original logged program's
-possible outputs. Stateful interpretation may restrict possible answers, but cannot invent a
-surface execution. No probability-spec assumption is required. -/
+/-- The program with query logging can return the output and log of every generated result. -/
 theorem mem_support_logged_of_generatedBy (program : OracleComp E α)
     (result : RunResult Γ α) (generated : Γ.GeneratedBy program result) :
     (result.output, result.trace) ∈ support program.withQueryLog := by
@@ -162,7 +173,7 @@ variable {X : Type} [EvalDistSemantics (OracleComp I)]
   [LawfulEvalDistSemantics (OracleComp I)]
 
 /-- Average actual resumed success over the joint prefix result. The fixed continuation
-receives only the returned value; the runtime retains state and history internally. Analytic
+receives the returned value. The oracle retains state and history. Analytic
 exceptional and error predicates may inspect the full joint result. No independence or
 normalization is assumed. -/
 theorem run_bind_success_le (first : OracleComp E α) (next : α → OracleComp E X)
@@ -272,26 +283,33 @@ variable {δ : Type} {spec : OracleSpec δ}
     StateT oracle.State (OracleComp I) α :=
   simulateQ oracle.withImports.impl program
 
+/-- Running two programs in sequence carries the oracle state from the first to the second. -/
+theorem runStage_bind (oracle : StatefulOracle I spec) (first : OracleComp (I + spec) α)
+    (next : α → OracleComp (I + spec) β) :
+    oracle.runStage (first >>= next) =
+      (oracle.runStage first >>= fun x => oracle.runStage (next x)) :=
+  simulateQ_bind _ _ _
+
 /-- Sequential stages pass the first stage's result and oracle state to the second stage. -/
-theorem runStage_bind {β : Type} (oracle : StatefulOracle I spec)
+theorem runStage_bind_run {β : Type} (oracle : StatefulOracle I spec)
     (program : OracleComp (I + spec) α) (k : α → OracleComp (I + spec) β)
     (state : oracle.State) :
     (oracle.runStage (program >>= k)).run state =
       (oracle.runStage program).run state >>= fun result =>
         (oracle.runStage (k result.1)).run result.2 := by
-  simp only [runStage, simulateQ_bind, StateT.run_bind]
+  rw [runStage_bind, StateT.run_bind]
 
-/-- A stage with no private draws uses only the stateful handler. -/
+/-- A program in the right summand runs against the exposed handler. -/
 @[simp] theorem runStage_liftComp (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
-    oracle.runStage (liftComp program (I + spec)) = simulateQ oracle.impl program :=
-  QueryImpl.simulateQ_add_liftComp_right _ _ _
+    oracle.runStage (program.liftRight I) = simulateQ oracle.impl program := by
+  exact QueryImpl.simulateQ_add_liftComp_right _ _ _
 
 /-- A stage using only the import interface returns the imported result and preserves state. -/
 theorem runStage_liftComp_import (oracle : StatefulOracle I spec) (program : OracleComp I α)
     (state : oracle.State) :
-    (oracle.runStage (liftComp program (I + spec))).run state =
+    (oracle.runStage (program.liftLeft spec)).run state =
       (fun x => (x, state)) <$> program := by
-  unfold runStage withImports
+  unfold runStage withImports liftLeft
   rw [QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget, simulateQ_id']
   simp [map_eq_bind_pure_comp]
 

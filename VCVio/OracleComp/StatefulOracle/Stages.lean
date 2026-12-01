@@ -73,10 +73,10 @@ theorem runStage_simulateQ {other : OracleSpec κ} (oracle : StatefulOracle I sp
     (program : OracleComp (I + spec) α) : OracleComp I α :=
   oracle.runGame (oracle.runStage program)
 
-/-- A freshly initialized experiment without private draws runs the original public program. -/
+/-- An initialized experiment runs a program in the right summand against the exposed handler. -/
 @[simp] theorem experiment_liftComp {ι α : Type} {spec : OracleSpec ι}
     (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
-    experiment oracle (liftComp program (I + spec)) =
+    experiment oracle (program.liftRight I) =
       oracle.runGame (simulateQ oracle.impl program) := by
   rw [experiment, runStage_liftComp]
 
@@ -101,12 +101,12 @@ theorem support_experiment_subset {ι α : Type} {spec : OracleSpec ι}
 theorem experiment_prod_ofStateless {ι κ α : Type} {spec : OracleSpec ι} {other : OracleSpec κ}
     (side : StatefulOracle I spec) (answers : QueryImpl other (OracleComp I))
     (program : OracleComp (spec + other) α) :
-    experiment (side.prod (.ofStateless answers)) (liftComp program _) =
+    experiment (side.prod (.ofStateless answers)) (program.liftRight I) =
       side.init >>= fun state =>
         (simulateQ (QueryImpl.addLift side.impl answers :
           QueryImpl _ (StateT side.State (OracleComp I)))
           program).run' state := by
-  unfold experiment runStage
+  unfold liftRight experiment runStage
   rw [QueryImpl.simulateQ_add_liftComp_right]
   simp only [runGame, prod,
     ofStateless, bind_assoc]
@@ -148,13 +148,6 @@ theorem experimentResume_simulateQ (oracle : StatefulOracle I spec)
   simp only [experimentResume, runStage_simulateQ, experiment,
     runGame]
   rfl
-
-/-- Running two programs in sequence carries the oracle state from the first to the second. -/
-theorem experiment_bind (oracle : StatefulOracle I spec) (first : OracleComp (I + spec) α)
-    (next : α → OracleComp (I + spec) β) :
-    oracle.runStage (first >>= next) =
-      (oracle.runStage first >>= fun x => oracle.runStage (next x)) :=
-  simulateQ_bind _ _ _
 
 /-- Run the continuation of a game from the result and state returned by its first step. -/
 theorem runGame_bind (oracle : StatefulOracle I spec)
@@ -201,7 +194,7 @@ theorem runStage_reassocRight (side : StatefulOracle I spec)
     (answers : QueryImpl other (OracleComp I)) (program : OracleComp ((I + spec) + other) α) :
     (side.prod (.ofStateless answers)).runStage
       (simulateQ QueryImpl.reassocRight program) =
-    (side.withImports.prod (.ofStateless answers)).runStage (liftComp program _) := by
+    (side.withImports.prod (.ofStateless answers)).runStage (program.liftRight I) := by
   rw [runStage_liftComp, runStage]
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   rintro ((coin | query) | keyed)
@@ -222,16 +215,16 @@ theorem runStage_reassocRight (side : StatefulOracle I spec)
 theorem experiment_reassocRight (side : StatefulOracle I spec)
     (answers : QueryImpl other (OracleComp I)) (program : OracleComp ((I + spec) + other) α) :
     experiment (side.prod (.ofStateless answers)) (simulateQ QueryImpl.reassocRight program) =
-    experiment (side.withImports.prod (.ofStateless answers)) (liftComp program _) := by
+    experiment (side.withImports.prod (.ofStateless answers)) (program.liftRight I) := by
   rw [experiment, runStage_reassocRight]
   rfl
 
 /-- A stage that only queries the left factor preserves the right state. -/
 theorem runStage_prod_left (left : StatefulOracle I spec) (right : StatefulOracle I other)
     (program : OracleComp spec α) (state : left.State × right.State) :
-    ((left.prod right).runStage (liftComp (liftComp program (spec + other)) _)).run state =
+    ((left.prod right).runStage ((program.liftLeft other).liftRight I)).run state =
       (fun z => (z.1, z.2, state.2)) <$> (simulateQ left.impl program).run state.1 := by
-  rw [runStage_liftComp, liftComp_def]
+  rw [runStage_liftComp, liftLeft, liftComp_def]
   rw [QueryImpl.simulateQ_simulateQ_eq_mk_of_apply (fun q =>
     simulateQ_spec_query (left.prod right).impl (.inl q))]
   exact (map_run_simulateQ_eq_of_query_map_eq _ _ (fun s => (s, state.2))
@@ -264,16 +257,18 @@ theorem experiment_stateless_withImports {σ : Type} (init : OracleComp I σ)
 /-- Routing a lifted program gives the lift of the routed program. -/
 theorem _root_.QueryImpl.simulateQ_routeWithImports_liftComp {ι κ α : Type} {a : OracleSpec ι}
     {b : OracleSpec κ} (routing : QueryImpl a (OracleComp b)) (program : OracleComp a α) :
-    simulateQ (routing.routeWithImports (I := I)) (liftComp program (I + a)) =
-      liftComp (simulateQ routing program) (I + b) := by
+    simulateQ (routing.routeWithImports (I := I)) (program.liftRight I) =
+      (simulateQ routing program).liftRight I := by
+  unfold liftRight
   rw [QueryImpl.routeWithImports, QueryImpl.simulateQ_add_liftComp_right, simulateQ_liftTarget]
   rfl
 
 /-- Two stateless handlers interpret a lifted sum program directly. -/
 theorem experiment_prod_ofStateless_ofStateless (left : QueryImpl spec (OracleComp I))
     (right : QueryImpl other (OracleComp I)) (program : OracleComp (spec + other) α) :
-    experiment ((ofStateless left).prod (.ofStateless right)) (liftComp program _) =
+    experiment ((ofStateless left).prod (.ofStateless right)) (program.liftRight I) =
       simulateQ (left + right) program := by
+  unfold liftRight
   erw [experiment_stateless_withImports (pure (PUnit.unit : PUnit)) left right,
     LawfulMonad.pure_bind, QueryImpl.simulateQ_add_liftComp_right]
 
@@ -292,7 +287,7 @@ theorem prEvent_experiment_bind_le_add [I.AnswerMeasure] (oracle : StatefulOracl
         Pr{let b ← (oracle.runStage (k x)).run' st}[b]) :
     Pr{let b ← experiment oracle (p >>= f)}[b] ≤
       Pr{let b ← experiment oracle (p >>= g)}[b] + Pr{let b ← experiment oracle (p >>= k)}[b] := by
-  simp only [experiment, experiment_bind, StatefulOracle.runGame_bind]
+  simp only [experiment, runStage_bind, StatefulOracle.runGame_bind]
   let stage (f : α → OracleComp (I + spec) Prop) (x : α × oracle.State) :=
     (oracle.runStage (f x.1)).run' x.2
   simpa only [LawfulFunctor.id_map] using prEvent_bind_le_add_of_forall_le_of_support
@@ -318,8 +313,8 @@ theorem experiment_prod_ofStateless_evalDistEq [I.AnswerMeasure] {κ₁ κ₂ α
         QueryImpl _ (StateT side.State (OracleComp I))) x).run state =ᵈ
       (simulateQ (QueryImpl.addLift side.impl ch₂ :
         QueryImpl _ (StateT side.State (OracleComp I))) y).run state) :
-    experiment (side.prod (.ofStateless ch₁)) (liftComp x _) =ᵈ
-      experiment (side.prod (.ofStateless ch₂)) (liftComp y _) := by
+    experiment (side.prod (.ofStateless ch₁)) (x.liftRight I) =ᵈ
+      experiment (side.prod (.ofStateless ch₂)) (y.liftRight I) := by
   simp only [experiment_prod_ofStateless, StateT.run'_eq]
   exact EvalDistEq.bind (EvalDistEq.refl _) fun state => (h state).map Prod.fst
 
@@ -329,8 +324,8 @@ theorem experiment_liftComp_evalDistEq [I.AnswerMeasure] {κ₁ κ₂ α : Type}
     (impl : QueryImpl spec₂ (StateT oracle.State (OracleComp I)))
     {x : OracleComp spec₁ α} {y : OracleComp spec₂ α}
     (h : ∀ state, (simulateQ oracle.impl x).run state =ᵈ (simulateQ impl y).run state) :
-    experiment oracle (liftComp x _) =ᵈ
-      experiment ⟨oracle.State, oracle.init, impl⟩ (liftComp y _) := by
+    experiment oracle (x.liftRight I) =ᵈ
+      experiment ⟨oracle.State, oracle.init, impl⟩ (y.liftRight I) := by
   simp only [experiment_liftComp, StatefulOracle.runGame, StateT.run'_eq]
   exact EvalDistEq.bind (EvalDistEq.refl _) fun state => (h state).map Prod.fst
 

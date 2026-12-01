@@ -236,7 +236,7 @@ private theorem cache_log_invariant (side : StatefulOracle unifSpec spec)
     exact ⟨le_rfl, by simp [QueryLog.snd]⟩
   | query_bind q next ih =>
     rw [withQueryLog_bind] at hz
-    erw [StatefulOracle.runStage_bind, mem_support_bind_iff] at hz
+    erw [StatefulOracle.runStage_bind_run, mem_support_bind_iff] at hz
     obtain ⟨step, hstep, hz⟩ := hz
     unfold StatefulOracle.runStage at hz
     erw [simulateQ_map, StateT.run_map, _root_.support_map] at hz
@@ -247,7 +247,7 @@ private theorem cache_log_invariant (side : StatefulOracle unifSpec spec)
           (((side.prod (.cached keyed)).runStage
             (liftM ((unifSpec + (spec + keyed)).query q))).run state) := by
       rw [withQueryLog_query] at hstep
-      erw [StatefulOracle.runStage_bind, mem_support_bind_iff] at hstep
+      erw [StatefulOracle.runStage_bind_run, mem_support_bind_iff] at hstep
       obtain ⟨response, hresponse, hstep⟩ := hstep
       rw [StatefulOracle.runStage, simulateQ_pure] at hstep
       erw [StateT.run_pure, mem_support_pure_iff] at hstep
