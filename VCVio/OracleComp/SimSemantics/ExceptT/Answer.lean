@@ -19,8 +19,9 @@ answer of `spec`. `OracleComp.withExcept` turns a program over `spec` into a pro
 
 A handler into `ExceptT ε m` answers the queries of `spec.withExcept ε` in `m`
 (`QueryImpl.exceptAnswers`), and `OracleComp.simulateQ_withExcept` says that interpreting the
-stopped program with it is the `ExceptT` run of the original program. The effects the handler
-has in `m` before an error, such as charged cost or changed state, are those of that run.
+stopped program with it is the `ExceptT` run of the original program. The effects in `m` up to
+and including the failing query, such as charged cost or changed state, are therefore those of that
+run: whatever the handler does in `m` before it returns the error is kept.
 -/
 
 public section
@@ -116,7 +117,7 @@ section simulateQ
 variable {ι : Type w} {spec : OracleSpec.{w, u} ι}
 
 /-- Interpreting the stopped program with exceptional answers is the `ExceptT` run of the original
-program, with every effect in `m`. -/
+program, with every effect in `m`, including those of the failing query. -/
 @[simp]
 theorem simulateQ_withExcept {ε α : Type u} {m : Type u → Type v} [Monad m]
     (impl : QueryImpl spec (ExceptT ε m)) (client : OracleComp spec α) :
