@@ -93,6 +93,12 @@ theorem expectedCalls_eq_of_evalDistEq {β : Type} {mx my : ProbComp (β × ℕ)
   let : MeasurableSpace β := ⊤
   rw [expectedCalls_eq_lintegral, expectedCalls_eq_lintegral, h.evalDist_eq]
 
+/-- Expected counters agree when the counters have the same law. -/
+theorem expectedCalls_congr_snd {β γ : Type} {mx : ProbComp (β × ℕ)} {my : ProbComp (γ × ℕ)}
+    (h : Prod.snd <$> mx =ᵈ Prod.snd <$> my) :
+    expectedCalls mx = expectedCalls my := by
+  rw [expectedCalls_eq_lintegral_counter, expectedCalls_eq_lintegral_counter, h.evalDist_eq]
+
 /-- The expected counter after a random choice is the average of its conditional expectations. -/
 theorem expectedCalls_bind {α β : Type} [MeasurableSpace α] [DiscreteMeasurableSpace α]
     (mx : ProbComp α) (f : α → ProbComp (β × ℕ)) :

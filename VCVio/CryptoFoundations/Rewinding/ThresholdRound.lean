@@ -294,6 +294,54 @@ theorem collectChildren_counted (f : C → Bool) (n : ℕ) :
                   simp [Functor.map_map, hacc,
                     Nat.add_comm, Nat.add_left_comm]
 
+/-- A column search whose entries each cost one evaluation and are kept according to `f` draws
+without replacement until it has kept `r` entries or exhausted the pool. -/
+theorem collectChildren_run_eq_drawUntil (f : C → Bool) (φ : C → W)
+    (child : C → StateT ℕ ProbComp (Option W))
+    (hchild : ∀ c n, (child c).run n = pure (if f c then some (φ c) else none, n + 1))
+    (n : ℕ) : ∀ (r : ℕ) (pool : List C), pool.length = n → ∀ count : ℕ,
+      (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) child r pool).run count =
+        (fun d => ((d.filter f).map φ, count + d.length)) <$> ProbComp.drawUntil f r pool := by
+  induction n with
+  | zero =>
+      intro r pool hp count
+      obtain rfl := List.length_eq_zero_iff.mp hp
+      simp
+  | succ n ih =>
+      intro r pool hp count
+      cases r with
+      | zero => simp
+      | succ r =>
+          cases pool with
+          | nil => simp at hp
+          | cons c cs =>
+              rw [collectChildren_cons, ProbComp.drawUntil_cons]
+              simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind, map_bind]
+              refine bind_congr fun i => ?_
+              have hi : (i : ℕ) < (c :: cs).length := by simpa using i.isLt
+              have hlen : ((c :: cs).eraseIdx i).length = n := by
+                rw [List.length_eraseIdx_of_lt hi]
+                simp only [List.length_cons] at hp ⊢
+                omega
+              rw [hchild, pure_bind]
+              cases hf : f (c :: cs)[(i : ℕ)] with
+              | false =>
+                  simp only [Bool.false_eq_true, ite_false]
+                  rw [ih _ _ hlen, Functor.map_map]
+                  congr 1
+                  funext d
+                  simp only [hf, Bool.false_eq_true, ite_false, List.filter_cons,
+                    List.length_cons, Prod.mk.injEq, true_and]
+                  omega
+              | true =>
+                  simp only [ite_true]
+                  rw [StateT.run_map, ih _ _ hlen, Functor.map_map, Functor.map_map]
+                  congr 1
+                  funext d
+                  simp only [hf, ite_true, List.filter_cons, List.map_cons, List.length_cons,
+                    Prod.mk.injEq, true_and]
+                  omega
+
 /-- The counted law of a positive threshold attempt on a nonempty challenge pool. -/
 theorem thresholdRound_counted (f : C → Bool) (r : ℕ) (c : C) (cs : List C)
     (count : ℕ) :
@@ -394,7 +442,9 @@ theorem prEvent_thresholdRound (f : C → Bool) (r : ℕ) (c : C) (cs : List C) 
   · simpa only [hk, and_true, ite_true] using prEvent_uniformPool f c cs
   · simp [hk]
 
-private theorem expectedCalls_drawUntil {B : Type} (out : List C → B)
+/-- The expected count of a column search charged one evaluation for its first entry and one for
+each draw. -/
+theorem expectedCalls_drawUntil {B : Type} (out : List C → B)
     (f : C → Bool) (r : ℕ) (pool : List C) :
     expectedCalls ((fun d => (out d, 1 + d.length)) <$> ProbComp.drawUntil f r pool) =
       NegHypergeom.expectedDraws pool.length (pool.countP f) r + 1 := by
@@ -543,5 +593,83 @@ theorem thresholdRound_success_scaled (f : C → Bool) (r : ℕ) (c : C) (cs : L
     have hle : ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) ≤
         (r : ℝ≥0∞) / (cs.length + 1) := by gcongr
     rw [tsub_eq_zero_of_le hle, mul_zero]
+
+/-- One step of `collectChildren`, with the child's result eliminated by `Option.elim`. -/
+theorem collectChildren_cons_elim {m : Type → Type} [Monad m] {C W : Type}
+    (sample : (n : ℕ) → m (Fin (n + 1))) (child : C → m (Option W)) (r : ℕ) (c : C)
+    (cs : List C) :
+    collectChildren sample child (r + 1) (c :: cs) = (do
+      let i ← sample cs.length
+      let w ← child ((c :: cs)[(i : ℕ)]'(by simpa using i.isLt))
+      Option.elim w (collectChildren sample child (r + 1) ((c :: cs).eraseIdx i))
+        fun w => (w :: ·) <$> collectChildren sample child r ((c :: cs).eraseIdx i)) := by
+  rw [collectChildren_cons]
+  congr 1
+  funext i
+  congr 1
+  funext w
+  cases w <;> rfl
+
+/-- Soundness of `collectChildren` in a state monad over `ProbComp`. -/
+theorem sound_collectChildren_run {S X W : Type}
+    (sample : (n : ℕ) → StateT S ProbComp (Fin (n + 1)))
+    (child : X → StateT S ProbComp (Option W)) (key : W → X) (P : W → Prop)
+    (hchild : ∀ c s w s', (some w, s') ∈ support ((child c).run s) → key w = c ∧ P w)
+    (n : ℕ) : ∀ (r : ℕ) (pool : List X), pool.length = n → pool.Nodup →
+      ∀ s ws s', (ws, s') ∈ support ((collectChildren sample child r pool).run s) →
+        (ws.map key).Nodup ∧ ∀ w ∈ ws, key w ∈ pool ∧ P w := by
+  induction n with
+  | zero =>
+      intro r pool hp hn s ws s' hw
+      obtain rfl := List.length_eq_zero_iff.mp hp
+      simp only [collectChildren_nil, StateT.run_pure, support_pure, Set.mem_singleton_iff,
+        Prod.mk.injEq] at hw
+      obtain ⟨rfl, -⟩ := hw
+      simp
+  | succ n ih =>
+      intro r pool hp hn s ws s' hw
+      cases r with
+      | zero =>
+          simp only [collectChildren_zero, StateT.run_pure, support_pure, Set.mem_singleton_iff,
+            Prod.mk.injEq] at hw
+          obtain ⟨rfl, -⟩ := hw
+          simp
+      | succ r =>
+          cases pool with
+          | nil => simp at hp
+          | cons c cs =>
+              rw [collectChildren_cons_elim, StateT.run_bind, mem_support_bind_iff] at hw
+              obtain ⟨⟨i, s₁⟩, -, hw⟩ := hw
+              rw [StateT.run_bind, mem_support_bind_iff] at hw
+              obtain ⟨⟨w, s₂⟩, hc, hw⟩ := hw
+              have hi : (i : ℕ) < (c :: cs).length := by simpa using i.isLt
+              have hlen : ((c :: cs).eraseIdx i).length = n := by
+                rw [List.length_eraseIdx_of_lt hi]
+                simp only [List.length_cons] at hp ⊢
+                omega
+              cases w with
+              | none =>
+                  obtain ⟨hnd, hmem⟩ := ih _ _ hlen (hn.eraseIdx i) _ ws s' hw
+                  exact ⟨hnd, fun w hw => ⟨List.mem_of_mem_eraseIdx (hmem w hw).1,
+                    (hmem w hw).2⟩⟩
+              | some w =>
+                  simp only [Option.elim, StateT.run_map, support_map, Set.mem_image] at hw
+                  obtain ⟨⟨tail, s₃⟩, ht, htail⟩ := hw
+                  simp only [Prod.mk.injEq] at htail
+                  obtain ⟨rfl, -⟩ := htail
+                  obtain ⟨hnd, hmem⟩ := ih _ _ hlen (hn.eraseIdx i) _ tail s₃ ht
+                  obtain ⟨hkey, hP⟩ := hchild _ _ _ _ hc
+                  constructor
+                  · simp only [List.map_cons, List.nodup_cons]
+                    refine ⟨?_, hnd⟩
+                    intro hm
+                    obtain ⟨v, hv, heq⟩ := List.mem_map.mp hm
+                    have hh := (hmem v hv).1
+                    rw [heq, hkey] at hh
+                    exact List.getElem_notMem_eraseIdx hn hi hh
+                  · intro v hv
+                    rcases List.mem_cons.mp hv with rfl | hv
+                    · exact ⟨hkey ▸ List.getElem_mem hi, hP⟩
+                    · exact ⟨List.mem_of_mem_eraseIdx (hmem v hv).1, (hmem v hv).2⟩
 
 end Rewinding
