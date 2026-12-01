@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 VCVio Contributors. All rights reserved.
+Copyright (c) 2026 Alexander Hicks, Devon Tuma. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: VCVio Contributors
+Authors: Alexander Hicks, Devon Tuma
 -/
 
 module
@@ -21,7 +21,8 @@ Both requests change a cache and a decimal trace, including the error-producing 
 The stopped tail would charge 101 and write a third cache entry.
 A separate optional answer returns `ok none`, which allows the next request to run.
 A cost meter on the interface with exceptional answers keeps the charge of each query up to
-and including the failing one. The same meter outside an `ExceptT` handler returns no charge.
+and including the failing one. The same meter outside an `ExceptT` handler returns an error
+result, which has no cost field.
 -/
 
 public section
@@ -163,7 +164,8 @@ theorem meter_on_answers_keeps_charge :
     QueryImpl.exceptAnswers_apply]
   rfl
 
-/-- The same meter outside the `ExceptT` handler returns the error with no charge. -/
+/-- The same meter outside the `ExceptT` handler returns the error result `.error true`, which has
+no cost field. -/
 theorem meter_outside_handler_loses_charge :
     (simulateQ (sizedHandler.withAddCost fun _ => 1) failingClient).runAdd.run =
       (pure (.error true) : Id (Except Bool (Fin 6 × ℕ))) := by
@@ -207,8 +209,9 @@ instance : Monad Tally where
   pure a := ⟨0, a⟩
   bind x f := ⟨x.binds + (f x.value).binds + 1, (f x.value).value⟩
 
-/-- Binding `pure` counts one bind, so `Tally` has no lawful monad instance. -/
-example : (pure 0 >>= pure : Tally ℕ).binds ≠ (pure 0 : Tally ℕ).binds := by decide
+/-- `Tally` has no lawful monad instance: binding `pure` counts one bind. -/
+example : ¬ LawfulMonad Tally := fun _ =>
+  absurd (congrArg Tally.binds (bind_pure (pure 0 : Tally ℕ))) (by decide)
 
 /-- The query step of the stopped program holds under a handler into `Tally`. -/
 example (backend : QueryImpl (sized.withExcept Bool) Tally)
