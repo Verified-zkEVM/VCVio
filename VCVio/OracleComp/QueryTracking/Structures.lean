@@ -105,6 +105,26 @@ theorem mapAnswers_symm_mapAnswers (e : ∀ input, R input ≃ S input)
 
 end AnswerMap
 
+section Comap
+
+variable {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
+
+/-- A cache of `S`, read as a cache of `R`: the entry at `t` is the entry at `f t`, mapped by `g t`.
+With `f = id` this is `mapAnswers g`. -/
+def comap (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache) : R.QueryCache :=
+  QueryCache.ofFn fun t => (cache (f t)).map (g t)
+
+/-- The read cache holds at `t` the entry at `f t`, mapped by `g t`. -/
+@[simp] theorem comap_apply (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache)
+    (t : ι) : comap f g cache t = (cache (f t)).map (g t) := rfl
+
+/-- The empty cache reads back as the empty cache. -/
+@[simp] theorem comap_empty (f : ι → ι') (g : ∀ t, S (f t) → R t) :
+    comap f g (∅ : S.QueryCache) = ∅ :=
+  QueryCache.ext fun t => by simp [comap]
+
+end Comap
+
 instance : Inhabited (QueryCache spec) := ⟨∅⟩
 
 instance [DecidableEq ((t : spec.Domain) → Option (spec.Range t))] :
