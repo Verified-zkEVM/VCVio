@@ -218,4 +218,21 @@ private theorem phase_charge_breaks_coherence (start : Nat) :
   rw [counter, cost]
   exact Nat.ne_of_lt (Nat.add_lt_add_left (by decide : 2 < 3) start)
 
+/-- The meter agrees with the recorded cost over a cost monoid that is not commutative: the
+counter is the starting word followed by the recorded word. -/
+example {ι Request PK SK Sig Reply σ : Type} {spec : OracleSpec.{0, 0} ι}
+    (policy : Event spec Request → FreeAddMonoid Bool)
+    (weight : spec.Domain → FreeAddMonoid Bool)
+    (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
+    (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
+    (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
+    (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig))
+    (impl : QueryImpl spec (StateT σ Id)) (initial : σ) (start : FreeAddMonoid Bool) :
+    (simulateQ (impl.extendState (fun t _ _ _ word => word + weight t))
+      (countedExperiment policy view A)).run (initial, start) =
+      (fun z : Observation Request Sig Reply (FreeAddMonoid Bool) × σ =>
+        (z.1, (z.2, start + z.1.cost))) <$>
+        (simulateQ impl (countedExperiment policy view A)).run initial :=
+  countedExperiment_extendState_weight_run policy weight ambient attempt0 view A impl initial start
+
 end VCVioTest.CryptoFoundations.SigningViewCountedMeter

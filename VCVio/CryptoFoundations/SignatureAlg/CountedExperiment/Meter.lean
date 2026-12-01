@@ -24,27 +24,27 @@ open OracleComp OracleSpec
 
 universe v
 
-variable {ι Request PK SK Sig Reply σ : Type} {spec : OracleSpec.{0, 0} ι}
+variable {ι Request PK SK Sig Reply σ C : Type} [AddMonoid C] {spec : OracleSpec.{0, 0} ι}
   {m : Type → Type v} [Monad m] [LawfulMonad m]
 
 -- These two closure laws use only the existing writer's sequencing and output maps.
-private theorem runAdd_bind_meter (weight : spec.Domain → Nat)
+private theorem runAdd_bind_meter (weight : spec.Domain → C)
     (impl : QueryImpl spec (StateT σ m)) {α β : Type}
-    (left : CostM spec Nat α) (next : α → CostM spec Nat β)
+    (left : CostM spec C α) (next : α → CostM spec C β)
     (hleft : ∀ initial start,
       (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t)) left.runAdd).run
         (initial, start) =
-      (fun z : (α × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl left.runAdd).run initial)
     (hnext : ∀ value initial start,
       (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
         (next value).runAdd).run (initial, start) =
-      (fun z : (β × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (next value).runAdd).run initial)
-    (initial : σ) (start : Nat) :
+    (initial : σ) (start : C) :
     (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       (left >>= next).runAdd).run (initial, start) =
-      (fun z : (β × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (left >>= next).runAdd).run initial := by
   simp only [AddWriterT.runAdd_bind, simulateQ_bind, simulateQ_map, StateT.run_bind,
     StateT.run_map]
@@ -53,33 +53,33 @@ private theorem runAdd_bind_meter (weight : spec.Domain → Nat)
   apply bind_congr
   rintro ⟨⟨value, cost⟩, final⟩
   rw [hnext value final (start + cost)]
-  simp [Functor.map_map, Prod.map, Nat.add_assoc]
+  simp [Functor.map_map, Prod.map, add_assoc]
 
-private theorem runAdd_map_meter (weight : spec.Domain → Nat)
+private theorem runAdd_map_meter (weight : spec.Domain → C)
     (impl : QueryImpl spec (StateT σ m)) {α β : Type}
-    (action : CostM spec Nat α) (f : α → β) (initial : σ) (start : Nat)
+    (action : CostM spec C α) (f : α → β) (initial : σ) (start : C)
     (h : (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       action.runAdd).run (initial, start) =
-      (fun z : (α × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl action.runAdd).run initial) :
     (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       (f <$> action).runAdd).run (initial, start) =
-      (fun z : (β × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (β × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (f <$> action).runAdd).run initial := by
   have mapped := congrArg
-    (fun result : m ((α × Nat) × (σ × Nat)) =>
+    (fun result : m ((α × C) × (σ × C)) =>
       (fun z => ((f z.1.1, z.1.2), z.2)) <$> result) h
   simpa only [AddWriterT.runAdd_map, simulateQ_map, StateT.run_map,
     Functor.map_map, Prod.map, id_eq] using mapped
 
 private theorem costed_extendState_weight_run
-    (policy : Event spec Request → Nat) (weight : spec.Domain → Nat)
+    (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
     (impl : QueryImpl spec (StateT σ m)) (phase : Phase) {α : Type}
-    (body : OracleComp spec α) (initial : σ) (start : Nat) :
+    (body : OracleComp spec α) (initial : σ) (start : C) :
     (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       (costed policy phase body).runAdd).run (initial, start) =
-      (fun z : (α × Nat) × σ => (z.1, (z.2, start + z.1.2))) <$>
+      (fun z : (α × C) × σ => (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (costed policy phase body).runAdd).run initial := by
   have charged (input : spec.Domain) :
       (costed policy phase (liftM (spec.query input))).runAdd =
@@ -97,19 +97,19 @@ private theorem costed_extendState_weight_run
       Functor.map_map]
     apply bind_congr
     rintro ⟨reply, final⟩
-    simp [ih, Prod.map, Nat.add_assoc]
+    simp [ih, Prod.map, add_assoc]
 
 private theorem countedPhase_extendState_weight_run
-    (policy : Event spec Request → Nat) (weight : spec.Domain → Nat)
+    (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
     (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
     (impl : QueryImpl spec (StateT σ m))
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) {α : Type}
-    (body : OracleComp (spec + (Request →ₒ Reply)) α) (initial : σ) (start : Nat) :
+    (body : OracleComp (spec + (Request →ₒ Reply)) α) (initial : σ) (start : C) :
     (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       (countedPhase policy view pk sk body).runAdd).run (initial, start) =
-      (fun z : ((α × QueryLog (Request →ₒ Reply)) × Nat) × σ =>
+      (fun z : ((α × QueryLog (Request →ₒ Reply)) × C) × σ =>
         (z.1, (z.2, start + z.1.2))) <$>
         (simulateQ impl (countedPhase policy view pk sk body).runAdd).run initial := by
   have ambientQuery (input : spec.Domain) :
@@ -130,12 +130,12 @@ private theorem countedPhase_extendState_weight_run
     rw [countedPhase_signingQuery, attempt0]
     apply WriterT.ext
     simp [AddWriterT.addTell, WriterT.run_bind]
-  have queryCase (input : (spec + (Request →ₒ Reply)).Domain) (state : σ) (counter : Nat) :
+  have queryCase (input : (spec + (Request →ₒ Reply)).Domain) (state : σ) (counter : C) :
       (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
         (countedPhase policy view pk sk
           (liftM ((spec + (Request →ₒ Reply)).query input))).runAdd).run (state, counter) =
       (fun z : (((spec + (Request →ₒ Reply)).Range input ×
-          QueryLog (Request →ₒ Reply)) × Nat) × σ =>
+          QueryLog (Request →ₒ Reply)) × C) × σ =>
         (z.1, (z.2, counter + z.1.2))) <$>
         (simulateQ impl (countedPhase policy view pk sk
           (liftM ((spec + (Request →ₒ Reply)).query input))).runAdd).run state := by
@@ -165,21 +165,21 @@ Ambient weights are independent of phase, and signing attempts have no separate 
 The base monad needs no probability or completion assumption.
 -/
 theorem countedExperiment_extendState_weight_run
-    (policy : Event spec Request → Nat) (weight : spec.Domain → Nat)
+    (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
     (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig))
-    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : Nat) :
+    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : C) :
     (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
       (countedExperiment policy view A)).run (initial, start) =
-      (fun z : Observation Request Sig Reply Nat × σ =>
+      (fun z : Observation Request Sig Reply C × σ =>
         (z.1, (z.2, start + z.1.cost))) <$>
         (simulateQ impl (countedExperiment policy view A)).run initial := by
-  have after (pk : PK) (sk : SK) (state : σ) (counter : Nat) :
+  have after (pk : PK) (sk : SK) (state : σ) (counter : C) :
       (simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
         (countedAfterKeygen policy view pk sk A).runAdd).run (state, counter) =
-      (fun z : (Outcome Request Sig Reply × Nat) × σ =>
+      (fun z : (Outcome Request Sig Reply × C) × σ =>
         (z.1, (z.2, counter + z.1.2))) <$>
         (simulateQ impl (countedAfterKeygen policy view pk sk A).runAdd).run state := by
     unfold countedAfterKeygen
@@ -195,22 +195,22 @@ theorem countedExperiment_extendState_weight_run
     (costed_extendState_weight_run policy weight ambient impl .keygen _)
     (fun keys => after keys.1 keys.2) initial start
   have mapped := congrArg
-    (fun result : m ((Outcome Request Sig Reply × Nat) × (σ × Nat)) =>
+    (fun result : m ((Outcome Request Sig Reply × C) × (σ × C)) =>
       (fun z => (({ toOutcome := z.1.1, cost := z.1.2 } :
-        Observation Request Sig Reply Nat), z.2)) <$> result) complete
+        Observation Request Sig Reply C), z.2)) <$> result) complete
   simpa only [countedExperiment, simulateQ_map, StateT.run_map,
     Functor.map_map] using mapped
 
 /-- Complete supported endpoints retain the same observation, full base state and exact meter. -/
 theorem mem_support_countedExperiment_extendState_weight_run_iff
     [MonadAttach m] [ExactMonadAttach m]
-    (policy : Event spec Request → Nat) (weight : spec.Domain → Nat)
+    (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
     (attempt0 : ∀ request, policy (.signingAttempt request) = 0)
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (A : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig))
-    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : Nat)
-    (observation : Observation Request Sig Reply Nat) (final : σ) (counter : Nat) :
+    (impl : QueryImpl spec (StateT σ m)) (initial : σ) (start : C)
+    (observation : Observation Request Sig Reply C) (final : σ) (counter : C) :
     (observation, (final, counter)) ∈ support
       ((simulateQ (impl.extendState (fun t _ _ _ n => n + weight t))
         (countedExperiment policy view A)).run (initial, start)) ↔
