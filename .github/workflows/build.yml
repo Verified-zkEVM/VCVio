@@ -72,6 +72,11 @@ jobs:
       - name: Test migration dry-run classifier
         run: uv run --no-project --python 3.12 python scripts/test-classify-migration-errors.py
 
+      # Malformed SLH-DSA byte-model fixtures: wrong JSON types, schema versions and hex bytes.
+      # The full provenance check needs the NIST corpus and runs by hand.
+      - name: Test SLH-DSA vector checker
+        run: uv run --no-project --python 3.12 python scripts/test-slh-dsa-byte-vectors.py
+
       # A declaration written after the `-/` of the comment that documents it parses,
       # builds and runs, and is invisible to a reader scanning the left margin. Neither
       # pass that might be expected to catch it does, and they are distinct passes.
