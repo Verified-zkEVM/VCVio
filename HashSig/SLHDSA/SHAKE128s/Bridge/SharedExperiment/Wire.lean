@@ -63,7 +63,7 @@ private theorem wire_sign_eq_externalView_of_generated :
   intro ctx keys member message
   have generated : keys ∈ support FIPS205.internal.keygen := by
     rwa [externalView_fips205_keygen] at member
-  have consistent := Bridge.internal_keygen_consistent keys generated
+  have consistent := FIPS205.internal_keygen_consistent keys generated
   change FIPS205.scheme.sign keys.2 ⟨message, ctx.bytes⟩ = _
   exact Bridge.fixedContext_sign_eq_wire_sign ctx keys.2 keys.1 consistent message
 

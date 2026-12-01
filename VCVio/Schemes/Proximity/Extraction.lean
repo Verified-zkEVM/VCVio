@@ -34,22 +34,6 @@ private theorem fixedRun_valid {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} 
     z.1.Valid (sourceReceived (initialInput g₁ g₂ pk).groups hash sign z.2) :=
   weightedFixedRun_sourceOracle_valid A.toAdversary _ hash sign z hz
 
-private theorem valid_head {F Slot G₁ G₂ : Type} [Semiring F] {dimension : ℕ}
-    [AddCommMonoid G₁] [Module F G₁] [AddCommMonoid G₂] [Module F G₂]
-    (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂))
-    (inputs : Groups (Group G₁ G₂)) (h : out.Valid inputs) :
-    evaluate (coefficients out) (inputs false) = (forgery out).2 := by
-  have hv := h false
-  cases hg : out.value.groups false with
-  | nil => simp [coefficients, forgery, hg, evaluate, List.mapIdx_eq_ofFn]
-  | cons σ rest =>
-      cases hc : out.coefficients false with
-      | nil => simp [hg, hc] at hv
-      | cons c cs =>
-          rw [hg, hc] at hv
-          have he := (List.forall₂_cons.mp hv).1.2
-          simpa [coefficients, forgery, hg, hc] using he
-
 /-- The affine representation obtained by interpreting a scalar-programmed transcript. -/
 @[expose] def goodRepresentation {F Slot G₁ G₂ : Type} [Semiring F] {dimension : ℕ}
     (ρ : Index Slot dimension → F)
@@ -74,7 +58,17 @@ theorem fixedRun_good_sound {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Fi
     (forgery z.1).2 = (goodRepresentation ρ z.1 z.2).eval κ • g₁ := by
   let f : (F × F) →ₗ[F] G₁ :=
     (LinearMap.fst F F F).smulRight g₁ + (LinearMap.snd F F F).smulRight (κ • g₁)
-  have hv := valid_head z.1 _ (fixedRun_valid A (κ • g₂) _ _ z hz)
+  have hvalid := fixedRun_valid A (κ • g₂) _ _ z hz
+  have hc : coefficients z.1 = (z.1.coefficients false).headD [] := by
+    unfold coefficients
+    split_ifs with he
+    · have h0 : z.1.coefficients false = [] := by
+        simpa [List.isEmpty_iff.mp he] using hvalid false
+      simp [h0]
+    · rfl
+  have hv := Explained.evaluate_headD z.1 _ hvalid false
+  rw [← hc] at hv
+  change _ = (forgery z.1).2 at hv
   let basis : List (F × F) := [(1, 0)] ++ z.2.map
     (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), Weighted.value ρ (terms m))))
   have hb : (sourceReceived (initialInput g₁ g₂ (κ • g₂)).groups

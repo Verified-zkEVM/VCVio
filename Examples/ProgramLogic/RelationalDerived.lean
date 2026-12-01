@@ -14,7 +14,8 @@ public import VCVio.ProgramLogic.Tactics.Relational
 /-!
 # Derived Relational Tactic Examples
 
-This file validates relational consequence, inlining, and `@[vcspec]` lookup.
+This file validates relational consequence, inlining, `@[vcspec]` lookup, and the per-query
+coupling of a sum of handlers.
 -/
 
 @[expose] public section
@@ -219,3 +220,28 @@ example {oa : OracleComp spec α} {ob : OracleComp spec β}
     (hpost : ∀ x y, R x y → R' x y) :
     ⟪oa ~ ob | R'⟫ := by
   rvcgen!
+
+/-! ## Per-query coupling of a sum of handlers -/
+
+/-- One coupling per oracle gives the coupling of a game with a handler per oracle, the sum
+nested to the right. -/
+example {ιA ιB ιC : Type u} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
+    {specC : OracleSpec ιC} {σ₁ σ₂ : Type}
+    {implA₁ : QueryImpl specA (StateT σ₁ (OracleComp spec))}
+    {implB₁ : QueryImpl specB (StateT σ₁ (OracleComp spec))}
+    {implC₁ : QueryImpl specC (StateT σ₁ (OracleComp spec))}
+    {implA₂ : QueryImpl specA (StateT σ₂ (OracleComp spec))}
+    {implB₂ : QueryImpl specB (StateT σ₂ (OracleComp spec))}
+    {implC₂ : QueryImpl specC (StateT σ₂ (OracleComp spec))}
+    (R_state : σ₁ → σ₂ → Prop) (oa : OracleComp (specA + (specB + specC)) α)
+    (hA : ∀ t s₁ s₂, R_state s₁ s₂ → ⟪(implA₁ t).run s₁ ~ (implA₂ t).run s₂
+      | fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2⟫)
+    (hB : ∀ t s₁ s₂, R_state s₁ s₂ → ⟪(implB₁ t).run s₁ ~ (implB₂ t).run s₂
+      | fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2⟫)
+    (hC : ∀ t s₁ s₂, R_state s₁ s₂ → ⟪(implC₁ t).run s₁ ~ (implC₂ t).run s₂
+      | fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2⟫)
+    (s₁ : σ₁) (s₂ : σ₂) (hs : R_state s₁ s₂) :
+    ⟪(simulateQ (implA₁ + (implB₁ + implC₁)) oa).run' s₁
+     ~ (simulateQ (implA₂ + (implB₂ + implC₂)) oa).run' s₂ | EqRel α⟫ :=
+  relTriple_simulateQ_run' _ _ R_state oa
+    (relTriple_add_apply_run hA (relTriple_add_apply_run hB hC)) s₁ s₂ hs

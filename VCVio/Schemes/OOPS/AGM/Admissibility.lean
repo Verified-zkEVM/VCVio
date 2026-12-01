@@ -32,7 +32,7 @@ theorem exists_gapCoeff_ne_zero_of_admissible {F T : Type}
     ∃ j : Fin (degree + 1),
       GroupModel.LinearFunctional.gapCoeff (weight degree) mt signed.get coeff (mt.2, j) ≠ 0 := by
   apply exists_gapCoeff_ne_zero
-  · simpa only [targetMessages_eq_ofFn, List.ofFn_get, admissible] using hdegree
+  · simpa only [List.ofFn_get] using hdegree
   · intro q h
     exact hfresh (h ▸ List.get_mem signed q)
 

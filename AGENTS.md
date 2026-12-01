@@ -313,6 +313,13 @@ unless `scripts/`, the toolchain, the manifest, the lakefile or the build workfl
 fixtures depend on nothing else, so the result is the one the last `main` run recorded. `main`,
 the nightly and manual runs always run them; the sweeps themselves run everywhere.
 
+The sweep cannot see a declaration added with `debug.skipKernelTC` set, or through
+`addDeclWithoutChecking` or `addDeclCore`: the kernel never checked it, and it depends on no
+axiom. `uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.py` runs PolyFun's
+checker, which rejects these routes in every Lean file the repository tracks, outside comments.
+Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
+builds the option name at run time.
+
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
 vendored `third_party/` tree excluded and the lakefile included: a block comment that begins
