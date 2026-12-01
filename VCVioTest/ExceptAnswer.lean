@@ -12,21 +12,21 @@ public import VCVio.OracleComp.ProbComp.Basic
 import Mathlib.Tactic.NormNum
 
 /-!
-# Total exceptional replies retain prefix effects
+# Total exceptional answers retain prefix effects
 
 The first request charges three and the second charges five before returning an error.
 Both requests change a cache and a decimal trace, including the error-producing request.
 The stopped tail would charge 101 and write a third cache entry.
-A separate optional reply returns `ok none`, which allows the next request to run.
+A separate optional answer returns `ok none`, which allows the next request to run.
 -/
 
 public section
 
 open OracleComp OracleSpec
 
-namespace ExceptRepliesTest
+namespace VCVioTest.ExceptAnswer
 
-/-- The three request inputs have unit successful replies. -/
+/-- The three request inputs have unit successful answers. -/
 abbrev spec : OracleSpec (Fin 3) := Fin 3 →ₒ Unit
 
 /-- A concrete cache records which requests the backend has processed. -/
@@ -66,18 +66,18 @@ theorem prefix_joint :
     bind_map_left, map_bind, bind_assoc, Prod.map, nextState, charge, OracleQuery.input_query]
   rfl
 
-/-- A normal optional reply can be absent without being an outer exception. -/
+/-- A normal optional answer can be absent without being an outer exception. -/
 @[expose, simps] def optionalRequest :
     QueryImpl (Bool →ₒ Option Bool) (ExceptT Unit (StateT ℕ ProbComp)) where
   toFun q := ExceptT.mk <| StateT.mk fun used =>
     pure (.ok (if q then some false else none), used + 1)
 
-/-- An absent first reply causes the client to ask its second request. -/
+/-- An absent first answer causes the client to ask its second request. -/
 @[expose] def optionalClient : OracleComp (Bool →ₒ Option Bool) (Option Bool) := do
   let first ← liftM ((Bool →ₒ Option Bool).query false)
   if first.isNone then liftM ((Bool →ₒ Option Bool).query true) else pure first
 
-/-- `ok none` continues to a second normal reply and increments the state twice. -/
+/-- `ok none` continues to a second normal answer and increments the state twice. -/
 theorem ok_none_continues :
     (simulateQ optionalRequest.exceptAnswers (withExcept Unit optionalClient)).run 0 =
       pure (Except.ok (some false), 2) := by
@@ -132,4 +132,4 @@ example : simulateQ sizedHandler.exceptAnswers
   rw [simulateQ_withExcept]
   rfl
 
-end ExceptRepliesTest
+end VCVioTest.ExceptAnswer
