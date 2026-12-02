@@ -231,6 +231,11 @@ The separate adapter `Oracle/Sequentialize.lean` proves `qromEvalDist_sequential
 function `H` and the returned leaf, retaining their correlation. `Oracle/Parallel.lean` remains
 independent of the translation.
 
+**Open translation.** An embedding from `qromSpec` into `qromBatchSpec` would use batches of
+width one. It needs a comparison of the base and width-one query steps, a run equality, and
+laws for the round, point and width bounds. Together these laws would let the parallel search
+results specialize to sequential programs.
+
 `Oracle/ClassicalParallel.lean` supplies the classical bridge. `OracleComp.toQuantumBatch` prepares
 one slot per list position, makes one call, and measures the responses. Private uniform coins use
 `QComp.coinImpl` without oracle calls. `run_toQuantumBatch` identifies the complete fixed-function
