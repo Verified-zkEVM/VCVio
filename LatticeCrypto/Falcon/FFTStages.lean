@@ -11,12 +11,12 @@ public import LatticeCrypto.Falcon.PackedFFT
 /-!
 # The packed FFT as in-place butterfly stages
 
-The reference FFT (`fpoly_FFT` of c-fn-dsa) does not run the merge recursion of
+The reference FFT (fpoly_FFT of c-fn-dsa) does not run the merge recursion of
 `RealFFTPoly.ofCoeffs`: it reads the `2 · 2^k` real coefficients `f` of a polynomial as the
 `2^k` complex numbers `fᵣ + i · f_{r + 2^k}` and runs `k` in-place butterfly stages over them.
 Stage `s` splits each block of `2^(k - s)` slots in two halves `x, y` and replaces them by
 `x + σ · y` and `x - σ · y`, where `σ = exp(i · rootAngle s c / 2)` for block `c`. The inverse
-transform (`fpoly_iFFT`) runs the stages in the opposite order with
+transform (fpoly_iFFT) runs the stages in the opposite order with
 `(a, b) ↦ (a + b, (a - b) · σ̄)`.
 
 This file describes these stages over `ℂ` and proves what the floating-point analysis needs from

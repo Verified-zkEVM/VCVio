@@ -26,9 +26,10 @@ if `A` makes at most `K` signing queries, then for every measurable event `s` an
 under these hypotheses:
 * the two `ffSampling` targets `toFFTTarget` are within squared slotwise distance `E2`
   (`slotsSqDist`), for every hash target;
-* every leaf of the tree is at least `σlo ≥ 1.277`, every slot of the root factor `ℓ` is at most
-  `Lroot` and every slot of the other factors at most `Lin` (`FalconTree.FactorsLeRoot`), with
-  growth constants `μroot`, `μin` (`L² ≤ (μ - 1)(μ - 1 - L²)`, `1 + L² ≤ μ`);
+* every leaf standard deviation `σ₀, σ₁` of the tree is at least `σlo ≥ 1.277`, every slot of the
+  root factor `ℓ` is at most `Lroot`, and every slot of the other factors and every leaf factor
+  `l01` at most `Lin` (`FalconTree.FactorsLeRoot`), with growth constants `μroot`, `μin`
+  (`L² ≤ (μ - 1)(μ - 1 - L²)`, `1 + L² ≤ μ`);
 * the two bundles' `fromFFTPreimage` agree on every sampled pair whose coefficients are at most
   `Z` (`PreimageCoeffsLe`);
 * `precisionRate λ σlo · K · maxAttempts · ffSamplingGrowth κ μroot μin · E2 ≤ log 2 / 2`,
@@ -57,9 +58,8 @@ targets under the reference ideal signer, which gives the additive term.
   tree, and `preimageTailMass_falcon512_le` at Falcon-512 when the tree is the true tree of a key
   satisfying the NTRU equation (`trueTree`).
 * The tree is a field of the secret key that nothing here ties to `f, g, F, G`: the leaf range and
-  the factor bounds `Lroot`, `Lin` are hypotheses. The leaf of `ffSampling` samples both halves at
-  one `σ` with no `ℓ` step at `n = 2`, unlike Falcon's `logn = 1` level. Both signers use the same
-  tree, so the leaf standard deviations are equal on the two sides and only the centres differ.
+  the factor bounds `Lroot`, `Lin` are hypotheses. Both signers use the same tree, so the leaf
+  standard deviations are equal on the two sides and only the centres differ.
 * The key pair and the hash target are fixed inputs: key generation is not part of the experiment,
   and no running-time or cost model ties `T` to `A`. This is not an EUF-CMA bound; it transfers the
   probability of any event of an experiment that uses the signer as an oracle.
@@ -98,7 +98,7 @@ variable (p) in
     QueryImpl (unifSpec + signOracleSpec) (OracleComp (unifSpec + idealSamplerSpec)) :=
   unifLift idealSamplerSpec +
     (show QueryImpl signOracleSpec (OracleComp (unifSpec + idealSamplerSpec)) from
-      fun msg => idealSign p prims pk sk msg maxAttempts)
+      ⟨fun msg => idealSign p prims pk sk msg maxAttempts⟩)
 
 variable (p) in
 /-- An experiment with uniform coins and a signing oracle answered by `idealSign prims`. -/
@@ -127,9 +127,10 @@ centres differ by `δ` has `R_{2λ-1} ≤ exp(precisionRate λ σlo · δ²)`. -
   (2 * lam - 1) / (2 * σlo ^ 2) + (2 * lam - 1) * (2 * lam) * (1 / 2 ^ 30) / (2 * (2 * lam - 2))
 
 /-- The growth of the summed squared centre error through `κ` levels of ffSampling: `μroot / 2` at
-the root and `μin / 2` at each of the `κ - 1` levels below. -/
+the root, `μin / 2` at each of the `κ - 1` levels below, and `μin` at the leaves, the last LDL
+step. -/
 @[expose] noncomputable def ffSamplingGrowth (κ : ℕ) (μroot μin : ℝ) : ℝ :=
-  μroot / 2 * (μin / 2) ^ (κ - 1)
+  μroot / 2 * (μin / 2) ^ (κ - 1) * μin
 
 /-- The coupled run at depth `κ ≥ 1` charges at most `ffSamplingGrowth κ μroot μin` times the
 squared slotwise distance of its targets. -/
@@ -347,7 +348,7 @@ variable (p) in
     QueryImpl (unifSpec + signOracleSpec) (OracleComp (unifSpec + jointSamplerSpec)) :=
   unifLift jointSamplerSpec +
     (show QueryImpl signOracleSpec (OracleComp (unifSpec + jointSamplerSpec)) from
-      fun msg => jointSign p prims primsB pk sk msg maxAttempts)
+      ⟨fun msg => jointSign p prims primsB pk sk msg maxAttempts⟩)
 
 variable (p) in
 /-- The signing oracle answered by `hybridSign`. -/
@@ -356,7 +357,7 @@ variable (p) in
     QueryImpl (unifSpec + signOracleSpec) (OracleComp (unifSpec + idealSamplerSpec)) :=
   unifLift idealSamplerSpec +
     (show QueryImpl signOracleSpec (OracleComp (unifSpec + idealSamplerSpec)) from
-      fun msg => hybridSign p prims primsB pk sk msg maxAttempts)
+      ⟨fun msg => hybridSign p prims primsB pk sk msg maxAttempts⟩)
 
 /-- Answered at the perturbed centres, the coupled signer is `idealSign primsB`. -/
 theorem simulateQ_jointSign_bar (prims primsB : Primitives p) (pk : PublicKey p)
@@ -413,8 +414,8 @@ theorem simulateQ_jointExperiment_center (prims primsB : Primitives p) (pk : Pub
 
 /-! ## The Rényi step -/
 
-/-- **One coupled call.** A call whose leaf is at least `σlo ≥ 1.277` has Rényi MGF of order
-`a = 2λ - 1` between its answers at the perturbed and at the reference centres at most
+/-- **One coupled call.** A call whose standard deviation is at least `σlo ≥ 1.277` has Rényi MGF
+of order `a = 2λ - 1` between its answers at the perturbed and at the reference centres at most
 `exp((a - 1) · precisionRate λ σlo · jointWeight t)`: Lemma 4 of ePrint 2026/1531 with the
 explicit curvature term at a shift `δ`, `jointWeight t = δ²`. A coin query has weight `0`. -/
 theorem renyiMGF_jointAnswer_le (σlo : ℝ) (hσlo : 1277 / 1000 ≤ σlo) (lam : ℕ) (hlam : 2 ≤ lam)
@@ -466,8 +467,8 @@ theorem renyiMGF_jointAnswer_le (σlo : ℝ) (hσlo : 1277 / 1000 ≤ σlo) (lam
 
 /-- **The Rényi step.** If the two `ffSampling` targets are within squared slotwise distance `E2`
 for every hash target, the tree has leaves at least `σlo ≥ 1.277`, root factor slots at most
-`Lroot` and the other factor slots at most `Lin`, and `A` makes at most `K` signing queries, the
-perturbed and hybrid experiments are within
+`Lroot` and the other factor slots and leaf factors at most `Lin`, and `A` makes at most `K`
+signing queries, the perturbed and hybrid experiments are within
 `R_{2λ-1} ≤ exp(precisionRate λ σlo · K · maxAttempts · ffSamplingGrowth κ μroot μin · E2)`. -/
 theorem renyiDiv_jointExperiment_le (prims primsB : Primitives p) (hdepth : 1 ≤ p.fftDepth)
     (pk : PublicKey p) (sk : SecretKey p) (E2 : ℝ)
@@ -619,8 +620,8 @@ theorem evalDist_hybridExperiment_le (prims primsB : Primitives p)
 hash, public-key encoding and compression, whose `ffSampling` targets are within squared slotwise
 distance `E2`, and whose `fromFFTPreimage` agree on sampled pairs with coefficients at most `Z`; a
 tree with leaves at least `σlo ≥ 1.277`, root factor slots at most `Lroot` and the other factor
-slots at most `Lin`, with growth constants `μroot`, `μin`; an experiment making at most `K`
-signing queries; the budget
+slots and leaf factors at most `Lin`, with growth constants `μroot`, `μin`; an experiment making
+at most `K` signing queries; the budget
 `precisionRate λ σlo · K · maxAttempts · ffSamplingGrowth κ μroot μin · E2 ≤ log 2 / 2`. Then an
 event of probability above `T · 2^{-(λ-1)}` in the perturbed ideal experiment has probability
 above `T · 2^{-λ}` in the reference one, up to `K · maxAttempts · preimageTailMass prims sk Z`. -/

@@ -19,8 +19,8 @@ real trees or the concrete sampler, and it does not bound `Falcon.preimageTailMa
 
 - `precisionSk`: the key `f = 1`, `g`, `F = 2`, `G = 2 · g` of `unitSk` (its key relations with
   `unitPk ≠ 0` hold, the NTRU equation does not; the theorem uses neither), with the tree
-  `halfTree`: every factor `ℓ` has all slots equal to `1/2`, every leaf is `3/2`, inside
-  `[σmin, σmax]`.
+  `halfTree`: every factor `ℓ` has all slots equal to `1/2`, every leaf has `σ₀ = σ₁ = 3/2`,
+  inside `[σmin, σmax]`, and leaf factor `l01 = 1/2`.
 - `oneSignature msg`: an experiment that makes one signing query and reports whether a
   signature came back.
 - `precision_witness`: the Falcon-512 transfer for that key and that experiment, with one attempt
@@ -40,9 +40,10 @@ namespace LatticeCryptoTest.FalconPrecision
 noncomputable def halfSlots (k : ℕ) : RealFFTPoly k :=
   RealFFTPoly.pack (Vector.ofFn fun _ => 1 / 2) (Vector.ofFn fun _ => 0)
 
-/-- A depth-`k` tree with every factor `halfSlots` and every leaf `3/2`. -/
+/-- A depth-`k` tree with every factor `halfSlots` and every leaf `σ₀ = σ₁ = 3/2`,
+`l01 = 1/2`. -/
 noncomputable def halfTree : (k : ℕ) → FalconTree k
-  | 0 => .leaf (3 / 2)
+  | 0 => .leaf (3 / 2) (3 / 2) (1 / 2) 0
   | k + 1 => .node (halfSlots (k + 1)) (halfTree k) (halfTree k)
 
 theorem norm_coord_halfSlots (k : ℕ) (j : Fin (2 ^ k)) :
@@ -52,8 +53,12 @@ theorem norm_coord_halfSlots (k : ℕ) (j : Fin (2 ^ k)) :
   rw [show (⟨1 / 2, 0⟩ : ℂ) = ((1 / 2 : ℝ) : ℂ) from rfl, Complex.norm_real, Real.norm_eq_abs]
   norm_num
 
+theorem norm_half : ‖(⟨1 / 2, 0⟩ : ℂ)‖ ≤ 1 / 2 := by
+  rw [show (⟨1 / 2, 0⟩ : ℂ) = ((1 / 2 : ℝ) : ℂ) from rfl, Complex.norm_real, Real.norm_eq_abs]
+  norm_num
+
 theorem halfTree_factorsLe {L : ℝ} (hL : 1 / 2 ≤ L) : ∀ k, (halfTree k).FactorsLe L
-  | 0 => trivial
+  | 0 => norm_half.trans hL
   | k + 1 => ⟨fun j => (norm_coord_halfSlots (k + 1) j).trans hL, halfTree_factorsLe hL k,
       halfTree_factorsLe hL k⟩
 
@@ -64,7 +69,8 @@ theorem halfTree_factorsLeRoot (k : ℕ) :
 
 theorem halfTree_leavesIn : ∀ k, (halfTree k).LeavesIn falcon512.sigmaMin falcon512.sigmaMax
   | 0 => by
-    change (12778336969128337 : ℝ) / 10000000000000000 ≤ 3 / 2 ∧ (3 / 2 : ℝ) ≤ 18205 / 10000
+    change ((12778336969128337 : ℝ) / 10000000000000000 ≤ 3 / 2 ∧ (3 / 2 : ℝ) ≤ 18205 / 10000) ∧
+      ((12778336969128337 : ℝ) / 10000000000000000 ≤ 3 / 2 ∧ (3 / 2 : ℝ) ≤ 18205 / 10000)
     norm_num
   | k + 1 => ⟨halfTree_leavesIn k, halfTree_leavesIn k⟩
 

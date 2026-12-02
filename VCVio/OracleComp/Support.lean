@@ -12,8 +12,22 @@ public import PolyFun.PFunctor.Free.Support
 /-!
 # Possible outputs of oracle programs
 
-Oracle-facing equations for PolyFun's attachment semantics. Possible outputs are
-structural: this API imposes no probabilistic interpretation or positivity assumption on answers.
+This file gives the equations for `support` on `OracleComp spec`. The support of a computation
+is the set of outputs it can return when each query may be answered with any value of the
+answer type. It depends only on the shape of the computation: it assumes no distribution on the
+answers and no positivity of answer probabilities.
+
+If every query has finitely many possible answers, each computation has finite support. Given a
+`Fintype` for each answer type and decidable equality on the result type, `finSupport` (the
+`HasEvalFinset` instance in this file) enumerates those outputs.
+
+## Main statements
+
+* `OracleComp.support_query`: a query can return every answer.
+* `OracleComp.support_nonempty`: the support is nonempty when every answer type is nonempty.
+* `OracleComp.support_finite`: the support is finite when every answer type is finite.
+* `OracleComp.bind_congr_of_forall_mem_support`: two binds are equal when the continuations
+  agree on the support of the first computation.
 -/
 
 public section
@@ -70,7 +84,8 @@ section finSupport
 
 variable {α : Type v} [∀ t, Fintype (spec.Range t)]
 
-/-- Finite version of support for when oracles have a finite set of possible outputs.
+/-- When every answer type is finite, `finSupport` computes the support of a computation as a
+`Finset`, by recursion on the computation.
 NOTE: we can't use `simulateQ` because `Finset` lacks a `Monad` instance. -/
 instance : HasEvalFinset (fun α : Type v ↦ OracleComp spec α) where
   finSupport {α} _ mx := OracleComp.construct (C := fun _ ↦ Finset α)
@@ -96,27 +111,20 @@ end finSupport
 
 section supportPeel
 
-/-- `obtain`-friendly bind support peeler at the bare `OracleComp` level. Unlike `rw
-[mem_support_bind_iff]`, applying this lemma to a hypothesis uses *definitional* unification to
-match `mx >>= f`, so it engages through the `Monad`/`MonadLift` instance-tree mismatches that block
-the syntactic `rw` (the elaborated `OracleComp.instMonad`/`Bind.bind` spelling produced by
-unfolding nested protocol definitions differs syntactically from the canonical `>>=`). -/
+/-- From membership in the support of a bind, obtain an intermediate value `a ∈ support mx`
+and a proof that `y ∈ support (f a)`. -/
 lemma mem_support_bind_peel (mx : OracleComp spec α) (f : α → OracleComp spec β) {y : β}
     (hy : y ∈ support (mx >>= f)) :
     ∃ a, a ∈ support mx ∧ y ∈ support (f a) := by
   rwa [mem_support_bind_iff] at hy
 
-/-- `obtain`-friendly `pure` support resolver at the bare `OracleComp` level: `y ∈ support (pure
-a)` forces `y = a`, matched by definitional unification (so it engages on the
-`PFunctor.FreeM.pure` spelling that the syntactic `support_pure` `rw` rejects). -/
+/-- A value `y` reachable from `pure a` satisfies `y = a`. -/
 lemma eq_of_mem_support_pure (a : α) {y : α}
     (hy : y ∈ support (pure a : OracleComp spec α)) : y = a := by
   rwa [support_pure, Set.mem_singleton_iff] at hy
 
-/-- `obtain`-friendly `<$>` (map) support peeler at the bare `OracleComp` level: `y ∈ support (g
-<$> mx)` yields a preimage `a ∈ support mx` with `y = g a`, matched by definitional unification
-(so it engages on the elaborated `Functor.map`/`OracleComp.instMonad` spelling that the syntactic
-`support_map` `rw` rejects). -/
+/-- From membership in the support of a map, obtain a preimage `a ∈ support mx`
+and the equation `y = g a`. -/
 lemma mem_support_map_peel (g : α → β) (mx : OracleComp spec α) {y : β}
     (hy : y ∈ support (g <$> mx)) :
     ∃ a, a ∈ support mx ∧ y = g a := by

@@ -48,6 +48,10 @@ instantiating those abstractions for a lattice scheme.
 
 ### ML-DSA
 
+The scheme and its security theorems take an explicit transform backend `nttOps : NTTRingOps`.
+For example, `keyGenFromSeed p prims nttOps seed` uses that backend for the matrix product.
+The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
+
 - `LatticeCrypto/MLDSA/Params.lean`: parameter sets and byte sizes.
 - `LatticeCrypto/MLDSA/Arithmetic.lean`: ML-DSA-specific arithmetic assembly, vectors, and
   NTT-facing types.
@@ -59,6 +63,10 @@ instantiating those abstractions for a lattice scheme.
   secrets, is the ExpandS instance. The range predicate `maskBounded` is in `Arithmetic.lean`.
 - `LatticeCrypto/MLDSA/Scheme.lean`: proof-level identification scheme with aborts, and its variant
   with `t₀` in the statement (`identificationSchemeFull`).
+- `LatticeCrypto/MLDSA/CommitGuessing.lean`: the commitment of the identification scheme takes any
+  fixed value with probability at most `((2γ₂ + 1)/(2γ₁))^256` on keys whose matrix `ExpandA(ρ)` has
+  an entry with a unit inverse transform (`prEvent_commit_eq_le_ofReal`). It does not bound the
+  probability of such keys.
 - `LatticeCrypto/MLDSA/Signature.lean`: FIPS-style signing and verification layer built on the
   proof-level scheme.
 - `LatticeCrypto/MLDSA/Security.lean`: completeness and commitment recoverability of the IDS.
@@ -67,6 +75,8 @@ instantiating those abstractions for a lattice scheme.
   which shows it equal in distribution to the honest prover on valid keys.
 - `LatticeCrypto/MLDSA/SecurityNMA.lean`: the no-message-attack chain, with the key swap modelled
   over short-box MLWE.
+- `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the no-message-attack bound with ExpandA a programmed
+  random oracle, reaching uniform-matrix MLWE.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
@@ -117,7 +127,7 @@ instantiating those abstractions for a lattice scheme.
   headline `euf_cma_collision_security_ntruSIS`.
 - `LatticeCryptoTest/Falcon/NonVacuity.lean`: a witness that the hypotheses of `euf_cma_security`,
   and those of `euf_cma_collision_security_ntruSIS` at `εpp = 1`, are jointly satisfiable at a
-  degree-2 NTRU key with a genuinely rejecting sampler. It uses a trapdoor domain sampler and
+  degree-2 NTRU key with a sampler that can reject. It uses a trapdoor domain sampler and
   `ε_step = 0`, so it claims neither that the collision term is hard nor that any precision gap is
   small.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,

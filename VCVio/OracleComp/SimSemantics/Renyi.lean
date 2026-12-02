@@ -27,9 +27,6 @@ budgets along `>>=`, and `PathSum.simulateQ_of_step` carries a budget through a 
 `measureETVDist_simulateQ_le_queryBoundP_mul` is the total-variation counterpart for
 stateless handlers: handlers within `ε` on each charged query and equal on the others keep the
 simulations of a computation making at most `n` charged queries within `n · ε`.
-
-`IsQueryBoundP.simulateQ_of_step_le` carries a charged-query bound through a simulation whose
-charged steps make at most `c` charged queries each.
 -/
 
 public section
@@ -134,35 +131,6 @@ theorem renyiMGF_simulateQ_le_of_pathSum {a : ℝ} (ha : 1 < a) (implQ implP : Q
           congr 2; ring
 
 end PathSum
-
-section QueryBounds
-
-variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} {α : Type}
-
-/-- A simulation whose `p`-steps make at most `c` charged queries and whose other steps make none
-makes at most `n · c` charged queries when the source makes at most `n` `p`-queries. -/
-theorem IsQueryBoundP.simulateQ_of_step_le {p : ι → Prop} [DecidablePred p] {q : ι' → Prop}
-    [DecidablePred q] {impl : QueryImpl spec (OracleComp spec')} {oa : OracleComp spec α}
-    {n c : ℕ} (h : IsQueryBoundP oa p n) (hstep_p : ∀ t, p t → IsQueryBoundP (impl t) q c)
-    (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
-    IsQueryBoundP (simulateQ impl oa) q (n * c) := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    simp only [simulateQ_query_bind, OracleQuery.input_query, monadLift_self]
-    by_cases hpt : p t
-    · have hn0 : 0 < n := h.1.resolve_left (not_not.2 hpt)
-      have hbind := isQueryBoundP_bind (hstep_p t hpt)
-        fun u _ => ih u (by simpa [hpt] using h.2 u)
-      refine hbind.mono (le_of_eq ?_)
-      conv_rhs => rw [← Nat.sub_add_cancel hn0]
-      ring
-    · have hbind := isQueryBoundP_bind (hstep_np t hpt)
-        fun u _ => ih u (by simpa [hpt] using h.2 u)
-      simpa using hbind
-
-end QueryBounds
 
 section TotalVariation
 

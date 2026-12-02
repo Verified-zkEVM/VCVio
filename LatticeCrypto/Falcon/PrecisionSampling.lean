@@ -30,17 +30,18 @@ parameter, so that it can be answered by an oracle with a discrete Gaussian answ
   `σ > 0` (`idealSamplerMeasure`). `idealSign prims` is `sign` with every `samplerZ` call
   replaced by a query to it; answering those queries with `prims.samplerZ` gives back
   `sign p prims` (`simulateQ_idealSign_samplerZ`).
-* `ffSamplingJoint t u` runs `ffSampling` on two targets at once: every sampler call carries the
-  leaf `σ` and the centres computed from `t` and from `u` (`JointQuery`), and its one answer is
-  used by both computations. Answering with the centre from `u` gives `ffSamplingWith` on `u`, and
-  answering with the centre from `t` gives it on `t` (`simulateQ_ffSamplingJoint_bar`,
-  `simulateQ_ffSamplingJoint_center`).
+* `ffSamplingJoint t u` runs `ffSampling` on two targets at once: every sampler call carries its
+  leaf standard deviation and the centres computed from `t` and from `u` (`JointQuery`), and its
+  one answer is used by both computations. Answering with the centre from `u` gives
+  `ffSamplingWith` on `u`, and answering with the centre from `t` gives it on `t`
+  (`simulateQ_ffSamplingJoint_bar`, `simulateQ_ffSamplingJoint_center`).
 * Along every execution of `ffSamplingJoint t u tree`, the squared differences of the two centres
-  of the sampler calls (`jointWeight`) sum to at most `(μroot/2)(μin/2)^(κ-1)` times the squared
-  slotwise distance `slotsSqDist` of the targets, when the root factor has every slot at most
-  `Lroot` and the other factors at most `Lin` (`pathSum_ffSamplingJoint_root`): a split halves
-  the squared distance (`slotsSqDist_splitFFT`), and one LDL step multiplies it by at most `μ`
-  (`slotsSqDist_add_adjustTarget`).
+  of the sampler calls (`jointWeight`) sum to at most `(μroot/2)(μin/2)^(κ-1) μin` times the
+  squared slotwise distance `slotsSqDist` of the targets, when the root factor has every slot at
+  most `Lroot` and the other factors and the leaf factors `l01` at most `Lin`
+  (`pathSum_ffSamplingJoint_root`): a split halves the squared distance (`slotsSqDist_splitFFT`),
+  and one LDL step multiplies it by at most `μ` (`slotsSqDist_add_adjustTarget` at a node,
+  `pathSum_ffSamplingJoint_leaf` at a leaf).
 -/
 
 public section
@@ -57,13 +58,26 @@ variable {p : Params}
 /-- `Primitives.ffSampling` with the integer sampler `samp μ σ` as a parameter, in any monad. -/
 @[expose] noncomputable def ffSamplingWith {m : Type → Type*} [Monad m] (samp : ℝ → ℝ → m ℤ) :
     (κ : ℕ) → FFTPair κ → FalconTree κ → m (FFTPair κ)
-  | 0, (t₀, t₁), .leaf σ => do
-    let z₀Re ← samp (RealFFTPoly.re t₀ ⟨0, by omega⟩) σ
-    let z₀Im ← samp (RealFFTPoly.im t₀ ⟨0, by omega⟩) σ
-    let z₁Re ← samp (RealFFTPoly.re t₁ ⟨0, by omega⟩) σ
-    let z₁Im ← samp (RealFFTPoly.im t₁ ⟨0, by omega⟩) σ
-    return (RealFFTPoly.pack (Vector.ofFn fun _ => (z₀Re : ℝ)) (Vector.ofFn fun _ => (z₀Im : ℝ)),
-      RealFFTPoly.pack (Vector.ofFn fun _ => (z₁Re : ℝ)) (Vector.ofFn fun _ => (z₁Im : ℝ)))
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im => do
+    let t₁Re := RealFFTPoly.re t₁ ⟨0, by omega⟩
+    let t₁Im := RealFFTPoly.im t₁ ⟨0, by omega⟩
+    let z₁Re ← samp t₁Re σ₁
+    let z₁Im ← samp t₁Im σ₁
+    let aRe := t₁Re - (z₁Re : ℝ)
+    let aIm := t₁Im - (z₁Im : ℝ)
+    let bRe := aRe * l01Re - aIm * l01Im
+    let bIm := aRe * l01Im + aIm * l01Re
+    let z₀Re ← samp (RealFFTPoly.re t₀ ⟨0, by omega⟩ + bRe) σ₀
+    let z₀Im ← samp (RealFFTPoly.im t₀ ⟨0, by omega⟩ + bIm) σ₀
+    let z₀ : RealFFTPoly 0 :=
+      RealFFTPoly.pack
+        (Vector.ofFn fun _ => (z₀Re : ℝ))
+        (Vector.ofFn fun _ => (z₀Im : ℝ))
+    let z₁ : RealFFTPoly 0 :=
+      RealFFTPoly.pack
+        (Vector.ofFn fun _ => (z₁Re : ℝ))
+        (Vector.ofFn fun _ => (z₁Im : ℝ))
+    return (z₀, z₁)
   | k + 1, (t₀, t₁), .node ℓ left right => do
     let z₁Split ← ffSamplingWith samp k (Primitives.splitFFT t₁) right
     let z₁ := Primitives.mergeFFT z₁Split.1 z₁Split.2
@@ -75,7 +89,7 @@ variable {p : Params}
 theorem ffSamplingWith_samplerZ (prims : Primitives p) :
     ∀ (κ : ℕ) (t : FFTPair κ) (tree : FalconTree κ),
       ffSamplingWith prims.samplerZ κ t tree = Primitives.ffSampling prims κ t tree
-  | 0, (t₀, t₁), .leaf σ => rfl
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im => rfl
   | k + 1, (t₀, t₁), .node ℓ left right => by
     simp only [ffSamplingWith, Primitives.ffSampling, ffSamplingWith_samplerZ prims k]
 
@@ -171,7 +185,7 @@ theorem simulateQ_ffSamplingWith {ι : Type} {spec : OracleSpec ι} {m : Type �
     ∀ (κ : ℕ) (t : FFTPair κ) (tree : FalconTree κ),
       simulateQ impl (ffSamplingWith samp κ t tree) =
         ffSamplingWith (fun μ σ => simulateQ impl (samp μ σ)) κ t tree
-  | 0, (t₀, t₁), .leaf σ => by simp [ffSamplingWith]
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im => by simp [ffSamplingWith]
   | k + 1, (t₀, t₁), .node ℓ left right => by
     simp [ffSamplingWith, simulateQ_ffSamplingWith impl samp k]
 
@@ -233,14 +247,14 @@ a query to the ideal sampler, which answers with `D_{σ,μ}`. -/
 theorem simulateQ_idealSign_samplerZ (prims : Primitives p) (pk : PublicKey p) (sk : SecretKey p)
     (msg : List Byte) (maxAttempts : ℕ) :
     simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (idealSign p prims pk sk msg maxAttempts) = sign p prims pk sk msg maxAttempts := by
   have hsalt : simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (liftComp ($ᵗ (Bytes 40)) (unifSpec + idealSamplerSpec)) = $ᵗ (Bytes 40) := by
     rw [QueryImpl.simulateQ_add_liftComp_left, simulateQ_id']
   have htrap : (fun c => simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (trapdoorWith p prims sk idealSamplerQuery c)) = trapdoorWith p prims sk prims.samplerZ := by
     funext c
     simp only [trapdoorWith, simulateQ_bind, simulateQ_pure, simulateQ_ffSamplingWith,
@@ -281,17 +295,39 @@ theorem simulateQ_jointQuery {m : Type → Type*} [Monad m] [LawfulMonad m]
   simulateQ_spec_query impl (Sum.inr q)
 
 /-- **The coupled ffSampling run** on a reference target `t` and a perturbed target `u`: each
-sampler call carries the leaf and both centres, and its answer is used on both sides. -/
+sampler call carries its leaf standard deviation and both centres, and its answer is used on
+both sides. -/
 @[expose] noncomputable def ffSamplingJoint :
     (κ : ℕ) → FFTPair κ → FFTPair κ → FalconTree κ →
       OracleComp (unifSpec + jointSamplerSpec) (FFTPair κ)
-  | 0, (t₀, t₁), (u₀, u₁), .leaf σ => do
-    let z₀Re ← jointQuery ⟨σ, RealFFTPoly.re t₀ ⟨0, by omega⟩, RealFFTPoly.re u₀ ⟨0, by omega⟩⟩
-    let z₀Im ← jointQuery ⟨σ, RealFFTPoly.im t₀ ⟨0, by omega⟩, RealFFTPoly.im u₀ ⟨0, by omega⟩⟩
-    let z₁Re ← jointQuery ⟨σ, RealFFTPoly.re t₁ ⟨0, by omega⟩, RealFFTPoly.re u₁ ⟨0, by omega⟩⟩
-    let z₁Im ← jointQuery ⟨σ, RealFFTPoly.im t₁ ⟨0, by omega⟩, RealFFTPoly.im u₁ ⟨0, by omega⟩⟩
-    return (RealFFTPoly.pack (Vector.ofFn fun _ => (z₀Re : ℝ)) (Vector.ofFn fun _ => (z₀Im : ℝ)),
-      RealFFTPoly.pack (Vector.ofFn fun _ => (z₁Re : ℝ)) (Vector.ofFn fun _ => (z₁Im : ℝ)))
+  | 0, (t₀, t₁), (u₀, u₁), .leaf σ₀ σ₁ l01Re l01Im => do
+    let t₁Re := RealFFTPoly.re t₁ ⟨0, by omega⟩
+    let t₁Im := RealFFTPoly.im t₁ ⟨0, by omega⟩
+    let u₁Re := RealFFTPoly.re u₁ ⟨0, by omega⟩
+    let u₁Im := RealFFTPoly.im u₁ ⟨0, by omega⟩
+    let z₁Re ← jointQuery ⟨σ₁, t₁Re, u₁Re⟩
+    let z₁Im ← jointQuery ⟨σ₁, t₁Im, u₁Im⟩
+    let aRe := t₁Re - (z₁Re : ℝ)
+    let aIm := t₁Im - (z₁Im : ℝ)
+    let bRe := aRe * l01Re - aIm * l01Im
+    let bIm := aRe * l01Im + aIm * l01Re
+    let aRe' := u₁Re - (z₁Re : ℝ)
+    let aIm' := u₁Im - (z₁Im : ℝ)
+    let bRe' := aRe' * l01Re - aIm' * l01Im
+    let bIm' := aRe' * l01Im + aIm' * l01Re
+    let z₀Re ← jointQuery ⟨σ₀, RealFFTPoly.re t₀ ⟨0, by omega⟩ + bRe,
+      RealFFTPoly.re u₀ ⟨0, by omega⟩ + bRe'⟩
+    let z₀Im ← jointQuery ⟨σ₀, RealFFTPoly.im t₀ ⟨0, by omega⟩ + bIm,
+      RealFFTPoly.im u₀ ⟨0, by omega⟩ + bIm'⟩
+    let z₀ : RealFFTPoly 0 :=
+      RealFFTPoly.pack
+        (Vector.ofFn fun _ => (z₀Re : ℝ))
+        (Vector.ofFn fun _ => (z₀Im : ℝ))
+    let z₁ : RealFFTPoly 0 :=
+      RealFFTPoly.pack
+        (Vector.ofFn fun _ => (z₁Re : ℝ))
+        (Vector.ofFn fun _ => (z₁Im : ℝ))
+    return (z₀, z₁)
   | k + 1, (t₀, t₁), (u₀, u₁), .node ℓ left right => do
     let z₁Split ← ffSamplingJoint k (Primitives.splitFFT t₁) (Primitives.splitFFT u₁) right
     let z₁ := Primitives.mergeFFT z₁Split.1 z₁Split.2
@@ -306,7 +342,7 @@ sampler call carries the leaf and both centres, and its answer is used on both s
     QueryImpl (unifSpec + jointSamplerSpec) (OracleComp (unifSpec + idealSamplerSpec)) :=
   unifLift idealSamplerSpec +
     (show QueryImpl jointSamplerSpec (OracleComp (unifSpec + idealSamplerSpec)) from
-      fun q => idealSamplerQuery (centre q) q.sigma)
+      ⟨fun q => idealSamplerQuery (centre q) q.sigma⟩)
 
 /-- `jointAnswer centre` answers a coupled call at `centre q`. -/
 theorem jointAnswer_inr (centre : JointQuery → ℝ) (q : JointQuery) :
@@ -317,7 +353,7 @@ theorem simulateQ_ffSamplingJoint_bar :
     ∀ (κ : ℕ) (t u : FFTPair κ) (tree : FalconTree κ),
       simulateQ (jointAnswer JointQuery.centerBar) (ffSamplingJoint κ t u tree) =
         ffSamplingWith idealSamplerQuery κ u tree
-  | 0, (t₀, t₁), (u₀, u₁), .leaf σ => by
+  | 0, (t₀, t₁), (u₀, u₁), .leaf σ₀ σ₁ l01Re l01Im => by
     simp only [ffSamplingJoint, ffSamplingWith, simulateQ_bind, simulateQ_pure,
       simulateQ_jointQuery, jointAnswer_inr]
   | k + 1, (t₀, t₁), (u₀, u₁), .node ℓ left right => by
@@ -329,7 +365,7 @@ theorem simulateQ_ffSamplingJoint_center :
     ∀ (κ : ℕ) (t u : FFTPair κ) (tree : FalconTree κ),
       simulateQ (jointAnswer JointQuery.center) (ffSamplingJoint κ t u tree) =
         ffSamplingWith idealSamplerQuery κ t tree
-  | 0, (t₀, t₁), (u₀, u₁), .leaf σ => by
+  | 0, (t₀, t₁), (u₀, u₁), .leaf σ₀ σ₁ l01Re l01Im => by
     simp only [ffSamplingJoint, ffSamplingWith, simulateQ_bind, simulateQ_pure,
       simulateQ_jointQuery, jointAnswer_inr]
   | k + 1, (t₀, t₁), (u₀, u₁), .node ℓ left right => by
@@ -372,9 +408,10 @@ theorem norm_cos_neg_sin (θ : ℝ) : ‖(⟨Real.cos θ, -Real.sin θ⟩ : ℂ)
 
 end RealFFTPoly
 
-/-- Every slot of every LDL factor `ℓ` of the tree has modulus at most `L`. -/
+/-- Every slot of every LDL factor `ℓ` and every leaf factor `l01` of the tree has modulus at
+most `L`. -/
 @[expose] def FalconTree.FactorsLe : {κ : ℕ} → FalconTree κ → ℝ → Prop
-  | _, .leaf _, _ => True
+  | _, .leaf _ _ l01Re l01Im, L => ‖(⟨l01Re, l01Im⟩ : ℂ)‖ ≤ L
   | _, .node ℓ left right, L =>
       (∀ j, ‖RealFFTPoly.coord ℓ j‖ ≤ L) ∧ left.FactorsLe L ∧ right.FactorsLe L
 
@@ -382,10 +419,10 @@ end RealFFTPoly
 @[expose] noncomputable def slotsSqDist {k : ℕ} (f g : RealFFTPoly k) : ℝ :=
   ∑ j, ‖RealFFTPoly.coord f j - RealFFTPoly.coord g j‖ ^ 2
 
-/-- The root factor has every slot at most `Lroot`, and every factor below it every slot at most
-`Lin`. -/
+/-- The root factor has every slot at most `Lroot`, and every factor and leaf factor below it at
+most `Lin`; a tree that is a single leaf has its leaf factor at most `Lroot`. -/
 @[expose] def FalconTree.FactorsLeRoot : {κ : ℕ} → FalconTree κ → ℝ → ℝ → Prop
-  | _, .leaf _, _, _ => True
+  | _, .leaf _ _ l01Re l01Im, Lroot, _ => ‖(⟨l01Re, l01Im⟩ : ℂ)‖ ≤ Lroot
   | _, .node ℓ left right, Lroot, Lin =>
       (∀ j, ‖RealFFTPoly.coord ℓ j‖ ≤ Lroot) ∧ left.FactorsLe Lin ∧ right.FactorsLe Lin
 
@@ -400,18 +437,18 @@ difference for a sampler call. -/
   | .inl _ => 0
   | .inr q => (q.centerBar - q.center) ^ 2
 
-/-- Along every execution of the coupled run, every leaf is at least `σlo`. -/
+/-- Along every execution of the coupled run, every leaf standard deviation is at least `σlo`. -/
 theorem allQueriesSatisfy_ffSamplingJoint_leafGe {σlo σhi : ℝ} :
     ∀ (κ : ℕ) (t u : FFTPair κ) (tree : FalconTree κ), tree.LeavesIn σlo σhi →
       AllQueriesSatisfy (ffSamplingJoint κ t u tree) (JointLeafGe σlo)
-  | 0, (t₀, t₁), (u₀, u₁), .leaf σ, hleaf => by
-    obtain ⟨hσ, -⟩ : σlo ≤ σ ∧ σ ≤ σhi := hleaf
-    have hq : ∀ q : JointQuery, q.sigma = σ →
+  | 0, (t₀, t₁), (u₀, u₁), .leaf σ₀ σ₁ l01Re l01Im, hleaf => by
+    obtain ⟨⟨hσ₀, -⟩, ⟨hσ₁, -⟩⟩ : (σlo ≤ σ₀ ∧ σ₀ ≤ σhi) ∧ (σlo ≤ σ₁ ∧ σ₁ ≤ σhi) := hleaf
+    have hq : ∀ q : JointQuery, σlo ≤ q.sigma →
         AllQueriesSatisfy (jointQuery q) (JointLeafGe σlo) := fun q hq =>
-      (allQueriesSatisfy_query_iff _ _).2 (by change σlo ≤ q.sigma; rw [hq]; exact hσ)
+      (allQueriesSatisfy_query_iff _ _).2 hq
     simp only [ffSamplingJoint]
-    exact allQueriesSatisfy_bind (hq _ rfl) fun _ => allQueriesSatisfy_bind (hq _ rfl) fun _ =>
-      allQueriesSatisfy_bind (hq _ rfl) fun _ => allQueriesSatisfy_bind (hq _ rfl) fun _ =>
+    exact allQueriesSatisfy_bind (hq _ hσ₁) fun _ => allQueriesSatisfy_bind (hq _ hσ₁) fun _ =>
+      allQueriesSatisfy_bind (hq _ hσ₀) fun _ => allQueriesSatisfy_bind (hq _ hσ₀) fun _ =>
         allQueriesSatisfy_pure _ _
   | k + 1, (t₀, t₁), (u₀, u₁), .node ℓ left right, hleaf => by
     obtain ⟨hlo, hro⟩ : left.LeavesIn σlo σhi ∧ right.LeavesIn σlo σhi := hleaf
@@ -497,10 +534,24 @@ theorem slotsSqDist_add_adjustTarget {k : ℕ} {L μ : ℝ} {t₀ u₀ t₁ u₁
   rw [e]
   exact norm_add_mul_sq_add_sq_le (hℓ j) hμ hμ'
 
-/-- A coupled run on a single slot charges the squared slotwise distance of its targets. -/
-theorem pathSum_ffSamplingJoint_leaf (t u : FFTPair 0) (σ : ℝ) :
-    PathSum jointWeight (ffSamplingJoint 0 t u (.leaf σ))
-      (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2) := by
+/-- One LDL step in coordinates: `‖a + ℓ b‖² + ‖b‖² ≤ μ (‖a‖² + ‖b‖²)` with `a = a₀ + a₁ i`,
+`b = b₀ + b₁ i`, `ℓ = ℓRe + ℓIm i`. -/
+private theorem leafCharge_le {a₀ a₁ b₀ b₁ ℓRe ℓIm L μ : ℝ} (hℓ : ‖(⟨ℓRe, ℓIm⟩ : ℂ)‖ ≤ L)
+    (hμ : L ^ 2 ≤ (μ - 1) * (μ - 1 - L ^ 2)) (hμ' : 1 + L ^ 2 ≤ μ) :
+    (a₀ + (b₀ * ℓRe - b₁ * ℓIm)) ^ 2 + (a₁ + (b₀ * ℓIm + b₁ * ℓRe)) ^ 2 + (b₀ ^ 2 + b₁ ^ 2) ≤
+      μ * (a₀ ^ 2 + a₁ ^ 2 + (b₀ ^ 2 + b₁ ^ 2)) := by
+  have h := norm_add_mul_sq_add_sq_le (a := ⟨a₀, a₁⟩) (b := ⟨b₀, b₁⟩) hℓ hμ hμ'
+  simp only [Complex.sq_norm, Complex.normSq_apply, Complex.add_re, Complex.add_im,
+    Complex.mul_re, Complex.mul_im] at h
+  linear_combination h
+
+/-- A coupled run on a single slot pair is one LDL step with factor `l01`: for `‖l01‖ ≤ L` it
+charges at most `μ` times the squared slotwise distance of its targets. -/
+theorem pathSum_ffSamplingJoint_leaf (t u : FFTPair 0) (σ₀ σ₁ l01Re l01Im : ℝ) {L μ : ℝ}
+    (hℓ : ‖(⟨l01Re, l01Im⟩ : ℂ)‖ ≤ L) (hμ : L ^ 2 ≤ (μ - 1) * (μ - 1 - L ^ 2))
+    (hμ' : 1 + L ^ 2 ≤ μ) :
+    PathSum jointWeight (ffSamplingJoint 0 t u (.leaf σ₀ σ₁ l01Re l01Im))
+      (μ * (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2)) := by
   obtain ⟨t₀, t₁⟩ := t
   obtain ⟨u₀, u₁⟩ := u
   have hone : ∀ a b : RealFFTPoly 0, slotsSqDist a b =
@@ -512,11 +563,16 @@ theorem pathSum_ffSamplingJoint_leaf (t u : FFTPair 0) (σ : ℝ) :
       Complex.normSq_apply]
     simp only [Complex.sub_re, Complex.sub_im, RealFFTPoly.coord_re, RealFFTPoly.coord_im]
     ring
+  have h := leafCharge_le
+    (a₀ := RealFFTPoly.re u₀ ⟨0, by omega⟩ - RealFFTPoly.re t₀ ⟨0, by omega⟩)
+    (a₁ := RealFFTPoly.im u₀ ⟨0, by omega⟩ - RealFFTPoly.im t₀ ⟨0, by omega⟩)
+    (b₀ := RealFFTPoly.re u₁ ⟨0, by omega⟩ - RealFFTPoly.re t₁ ⟨0, by omega⟩)
+    (b₁ := RealFFTPoly.im u₁ ⟨0, by omega⟩ - RealFFTPoly.im t₁ ⟨0, by omega⟩) hℓ hμ hμ'
   simp only [ffSamplingJoint]
   refine .query_bind (Sum.inr _) _ fun _ => .query_bind (Sum.inr _) _ fun _ =>
     .query_bind (Sum.inr _) _ fun _ => .query_bind (Sum.inr _) _ fun _ => .pure _ ?_
   simp only [jointWeight, hone]
-  linarith
+  linear_combination h
 
 /-- One node of the coupled run: if both subtrees charge at most `C` times the squared slotwise
 distance of their targets, the node charges at most `(μ/2) · C` times that of its targets. -/
@@ -550,40 +606,43 @@ theorem pathSum_ffSamplingJoint_node {k : ℕ} {L μ C : ℝ} (hC : 0 ≤ C)
   rw [slotsSqDist_splitFFT]
   ring
 
-/-- **Summed centre error, uniform factor bound.** If every factor slot is at most `L` and
-`L² ≤ (μ - 1)(μ - 1 - L²)`, `1 + L² ≤ μ`, the squared centre differences along every execution
-of the coupled run sum to at most `(μ/2)^κ` times the squared slotwise distance of the targets. -/
+/-- **Summed centre error, uniform factor bound.** If every factor slot and every leaf factor
+`l01` is at most `L` and `L² ≤ (μ - 1)(μ - 1 - L²)`, `1 + L² ≤ μ`, the squared centre differences
+along every execution of the coupled run sum to at most `(μ/2)^κ · μ` times the squared slotwise
+distance of the targets. -/
 theorem pathSum_ffSamplingJoint {L μ : ℝ} (hμ : L ^ 2 ≤ (μ - 1) * (μ - 1 - L ^ 2))
     (hμ' : 1 + L ^ 2 ≤ μ) :
     ∀ (κ : ℕ) (t u : FFTPair κ) (tree : FalconTree κ), tree.FactorsLe L →
       PathSum jointWeight (ffSamplingJoint κ t u tree)
-        ((μ / 2) ^ κ * (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2))
-  | 0, t, u, .leaf σ, _ => by
+        ((μ / 2) ^ κ * μ * (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2))
+  | 0, t, u, .leaf σ₀ σ₁ l01Re l01Im, hfac => by
     rw [pow_zero, one_mul]
-    exact pathSum_ffSamplingJoint_leaf t u σ
+    exact pathSum_ffSamplingJoint_leaf t u σ₀ σ₁ l01Re l01Im hfac hμ hμ'
   | k + 1, t, u, .node ℓ left right, hfac => by
     obtain ⟨hℓ, hfl, hfr⟩ := hfac
     have hμ0 : 0 ≤ μ := by nlinarith
-    rw [pow_succ']
-    exact pathSum_ffSamplingJoint_node (by positivity) hμ hμ' ℓ left right hℓ
+    exact (pathSum_ffSamplingJoint_node (by positivity) hμ hμ' ℓ left right hℓ
       (fun t u => pathSum_ffSamplingJoint hμ hμ' k t u left hfl)
-      (fun t u => pathSum_ffSamplingJoint hμ hμ' k t u right hfr) t u
+      (fun t u => pathSum_ffSamplingJoint hμ hμ' k t u right hfr) t u).weaken
+      (le_of_eq (by ring))
 
 /-- **Summed centre error, root and inner factor bounds.** With the root factor bounded by
-`Lroot` and the others by `Lin`, the squared centre differences along every execution sum to at
-most `(μroot/2)(μin/2)^(κ-1)` times the squared slotwise distance of the targets. -/
+`Lroot` and the factors and leaf factors below it by `Lin`, the squared centre differences along
+every execution sum to at most `(μroot/2)(μin/2)^κ · μin` times the squared slotwise distance of
+the targets, at depth `κ + 1`. -/
 theorem pathSum_ffSamplingJoint_root {Lroot Lin μroot μin : ℝ}
     (hμroot : Lroot ^ 2 ≤ (μroot - 1) * (μroot - 1 - Lroot ^ 2))
     (hμroot' : 1 + Lroot ^ 2 ≤ μroot) (hμin : Lin ^ 2 ≤ (μin - 1) * (μin - 1 - Lin ^ 2))
     (hμin' : 1 + Lin ^ 2 ≤ μin) (κ : ℕ) (t u : FFTPair (κ + 1)) (tree : FalconTree (κ + 1))
     (htree : tree.FactorsLeRoot Lroot Lin) :
     PathSum jointWeight (ffSamplingJoint (κ + 1) t u tree)
-      (μroot / 2 * (μin / 2) ^ κ * (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2)) := by
+      (μroot / 2 * (μin / 2) ^ κ * μin * (slotsSqDist u.1 t.1 + slotsSqDist u.2 t.2)) := by
   match tree, htree with
   | .node ℓ left right, ⟨hℓ, hfl, hfr⟩ =>
     have hμ0 : 0 ≤ μin := by nlinarith
-    exact pathSum_ffSamplingJoint_node (by positivity) hμroot hμroot' ℓ left right hℓ
+    exact (pathSum_ffSamplingJoint_node (by positivity) hμroot hμroot' ℓ left right hℓ
       (fun t u => pathSum_ffSamplingJoint hμin hμin' κ t u left hfl)
-      (fun t u => pathSum_ffSamplingJoint hμin hμin' κ t u right hfr) t u
+      (fun t u => pathSum_ffSamplingJoint hμin hμin' κ t u right hfr) t u).weaken
+      (le_of_eq (by ring))
 
 end Falcon

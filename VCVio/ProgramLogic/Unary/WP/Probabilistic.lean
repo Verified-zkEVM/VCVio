@@ -13,13 +13,30 @@ public import VCVio.ProgramLogic.Prob
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
 
 /-!
-# Probability-bounded weakest preconditions
+# Probability-bounded weakest preconditions for oracle computations
 
-`Prob` is Mathlib's lower interval `Set.Iic (1 : ℝ≥0∞)`. Restricting the expectation
-algebra to this interval gives a core `WPMonad` interpretation with probability-valued
-assertions. Enable it with `open scoped OracleComp.Probabilistic`.
+This file defines the probability-bounded reading of `OracleComp spec`. A postcondition takes
+values in `Prob`, the interval `[0, 1]` of `ℝ≥0∞` (Mathlib's `Set.Iic (1 : ℝ≥0∞)`), and
+`wp oa post` is the expected value of `post` over the outputs of `oa`, with each query answered
+according to its answer measure. The expected value of a postcondition with values in `[0, 1]` is
+again in `[0, 1]`: a weakest precondition in this reading is a probability. Enable the reading
+with `open scoped OracleComp.Probabilistic`.
 
-The underlying value agrees with the quantitative expectation by `wp_val_eq_wp`.
+The reading restricts to `Prob` the expectation algebra on which the lower reading
+`OracleComp.Lower.instWP` is built (`ExpectationWP.Probabilistic.algebra`). Its values in `ℝ≥0∞`
+are the expectations of the lower reading (`OracleComp.Probabilistic.wp_val_eq_wp`).
+
+## Main definitions
+
+* `OracleComp.Probabilistic.instMAlgOrdered`: the expectation algebra restricted to `Prob`, as a
+  scoped instance.
+* `OracleComp.Probabilistic.instWP_prob`: the probability-bounded reading, as a scoped
+  `Std.WP.WPMonad` instance.
+
+## Main statements
+
+* `OracleComp.Probabilistic.wp_val_eq_wp`: the value in `ℝ≥0∞` of `wp oa post` is the expectation
+  `OracleComp.ProgramLogic.wp oa (fun a => (post a).val)`.
 -/
 
 @[expose] public section
@@ -44,12 +61,15 @@ theorem wp_one_le (oa : OracleComp spec α) :
 noncomputable scoped instance instMAlgOrdered : MAlgOrdered (OracleComp spec) Prob :=
   ExpectationWP.Probabilistic.algebra (OracleComp spec)
 
-/-- Core weakest preconditions for probability-valued assertions. -/
+/-- The probability-bounded reading of `OracleComp spec`: `wp oa post` is the expected value of
+`post : α → Prob` over the outputs of `oa`, a value in `[0, 1]`. There is no exception
+postcondition (`EStack⟨⟩`). -/
 noncomputable scoped instance (priority := 1100) instWP_prob :
     Std.WP.WPMonad (OracleComp spec) Prob EStack⟨⟩ :=
   MAlgOrdered.toWPMonad
 
-/-- Forgetting the bound recovers quantitative expectation. -/
+/-- The value in `ℝ≥0∞` of the probability-bounded weakest precondition is the expectation of the
+values of `post` in the lower reading. -/
 theorem wp_val_eq_wp (oa : OracleComp spec α) (post : α → Prob) (epost : EStack⟨⟩) :
     (Std.WP.wp oa post epost).val =
       (OracleComp.ProgramLogic.wp (oa)) (fun a => (post a).val) :=

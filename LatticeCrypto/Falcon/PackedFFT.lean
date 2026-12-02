@@ -456,10 +456,10 @@ theorem Primitives.ffSampling_support_ofCoeffs_of_samplerZ {p : Params} (prims :
         ∃ a b : Fin (2 * 2 ^ κ) → ℤ, (∀ i, P (a i)) ∧ (∀ i, P (b i)) ∧
           z.1 = RealFFTPoly.ofCoeffs κ (fun i => (a i : ℝ)) ∧
           z.2 = RealFFTPoly.ofCoeffs κ (fun i => (b i : ℝ))
-  | 0, (t₀, t₁), .leaf σ, z, hz => by
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im, z, hz => by
     simp only [Primitives.ffSampling, mem_support_bind_iff, support_pure,
       Set.mem_singleton_iff] at hz
-    obtain ⟨z₀Re, h₀, z₀Im, h₁, z₁Re, h₂, z₁Im, h₃, rfl⟩ := hz
+    obtain ⟨z₁Re, h₂, z₁Im, h₃, z₀Re, h₀, z₀Im, h₁, rfl⟩ := hz
     refine ⟨fun i => if i.1 = 0 then z₀Re else z₀Im, fun i => if i.1 = 0 then z₁Re else z₁Im,
       fun i => ?_, fun i => ?_, ?_, ?_⟩
     · dsimp only

@@ -9,11 +9,13 @@ module
 public import VCVio.ProgramLogic.Tactics.Relational
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
+public import VCVio.OracleComp.SimSemantics.QueryImpl.Basic
 
 /-!
 # Relational VCGen Step Examples
 
-This file validates one-step relational tactic behavior.
+This file validates one-step relational tactic behavior, and the branching rule for two handlers
+whose guards agree on related states.
 -/
 
 @[expose] public section
@@ -333,6 +335,24 @@ example {c : Prop} [Decidable c]
     (h2 : ⟪oa₂ ~ ob₂ | EqRel α⟫) :
     ⟪(if c then oa₁ else oa₂) ~ (if c then ob₁ else ob₂) | EqRel α⟫ := by
   rvcstep
+
+/-- A handler that answers whether its counter is zero, and counts the other queries. -/
+@[simps]
+def counterImpl : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
+  toFun _ := StateT.mk fun n => if n = 0 then pure (true, n) else pure (false, n + 1)
+
+/-- A handler that answers its flag. -/
+@[simps]
+def flagImpl : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
+  toFun _ := StateT.mk fun b => if b then pure (true, b) else pure (false, b)
+
+/-- The two handlers branch on different guards, which agree on related states. -/
+example (oa : OracleComp (Unit →ₒ Bool) α) (n : ℕ) (b : Bool) (hs : n = 0 ↔ b = true) :
+    ⟪(simulateQ counterImpl oa).run' n ~ (simulateQ flagImpl oa).run' b | EqRel α⟫ :=
+  relTriple_simulateQ_run' _ _ (fun n b => n = 0 ↔ b = true) oa (fun _ n b hs => by
+    simp only [counterImpl, flagImpl, StateT.run_mk]
+    exact relTriple_if_of_iff hs (fun _ => relTriple_pure_pure ⟨rfl, hs⟩)
+      fun h => relTriple_pure_pure ⟨rfl, by simp_all⟩) n b hs
 
 /-! ## Auto relational hint consumption -/
 

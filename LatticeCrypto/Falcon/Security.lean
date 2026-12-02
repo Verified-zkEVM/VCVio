@@ -27,7 +27,8 @@ The theorems here are about an **idealized Falcon model**, precisely:
   target up to an attempt budget and returns `default` when the budget runs out. The fuel-bounded
   signer `sign` instead draws a fresh salt for every retry. Signatures carry the full `(s₁, s₂)`
   preimage; the compressed `s₂`-only wire encoding and byte-level (de)serialization of FN-DSA are
-  not modeled.
+  not modeled. The random oracle hashes `(salt, message)` for an abstract salt type; FN-DSA also
+  hashes the public key and fixes 40-byte salts.
 - The trapdoor sampler enters only through an ideal preimage-sampleable abstraction (`idealPSF`)
   sharing the deterministic `eval`/`isShort` of `falconPSF`. The concrete-to-ideal gap is the named
   total-variation hypothesis `attemptTransport`, and floating-point `ffSampling` with its precision
@@ -45,7 +46,7 @@ The theorems here are about an **idealized Falcon model**, precisely:
   semantics.
 - `hReg` requires `domainSample` to match the ideal sampler's joint distribution exactly. The
   collision term is a hardness assumption only when `domainSample` needs no trapdoor. The only
-  `domainSample` in the repository, in `LatticeCryptoTest.Falcon.NonVacuity`, samples with the
+  `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity, samples with the
   basis. A discrete Gaussian does not meet the exact form either, since its image is only
   statistically close to uniform; regularity up to an additive statistical term is not
   formalized.
@@ -80,8 +81,8 @@ fields, a Rényi sampler law and honest keys:
   reachable by taking Falcon's own attempt as the ideal one, which moves the precision question into
   `hReg` and the guessing bound; `LatticeCrypto.Falcon.GuessBound` takes that route.
 
-`LatticeCryptoTest.Falcon.NonVacuity` instantiates the hypotheses of `euf_cma_security` at an NTRU
-key with a genuinely rejecting sampler, and those of `euf_cma_collision_security_ntruSIS` at
+LatticeCryptoTest.Falcon.NonVacuity instantiates the hypotheses of `euf_cma_security` at an NTRU
+key with a sampler that can reject, and those of `euf_cma_collision_security_ntruSIS` at
 `εpp = 1`.
 
 ## Relation to the literature
@@ -199,6 +200,33 @@ theorem verify_sign_correct (pk : PublicKey p) (sk : SecretKey p) (msg : List By
         change decide (pairL2NormSq (c - negacyclicMul s₂ pk.h) s₂ ≤ p.betaSquared) = true
         rw [hs1]
         exact hshort
+
+/-- The payload of every signature the fuel-bounded signer returns is a successful compression
+at `p.sbytelen`: the signer emits `some ⟨salt, comp⟩` only when `prims.compress` returned
+`some comp`. -/
+theorem exists_compress_eq_of_mem_support_sign {pk : PublicKey p} {sk : SecretKey p}
+    {msg : List Byte} {maxAttempts : ℕ} {sig : Signature}
+    (hsig : some sig ∈ support (sign p prims pk sk msg maxAttempts)) :
+    ∃ s : IntPoly p.n, prims.compress s p.sbytelen = some sig.compressedS2 := by
+  induction maxAttempts with
+  | zero => simp [sign] at hsig
+  | succ k ih =>
+    rw [sign, mem_support_bind_iff] at hsig
+    obtain ⟨salt, -, hsig⟩ := hsig
+    rw [mem_support_bind_iff] at hsig
+    obtain ⟨r, -, hsig⟩ := hsig
+    rcases r with _ | ⟨s₁, s₂⟩
+    · exact ih hsig
+    · dsimp only at hsig
+      cases hcomp : prims.compress (rqToIntPolyCentered s₂) p.sbytelen with
+      | none =>
+        rw [hcomp] at hsig
+        exact ih hsig
+      | some comp =>
+        rw [hcomp] at hsig
+        simp only [support_pure, Set.mem_singleton_iff, Option.some.injEq] at hsig
+        subst hsig
+        exact ⟨_, hcomp⟩
 
 /-! ### NTRU-SIS Hardness Assumption -/
 
@@ -416,7 +444,7 @@ def idealAttemptResamples
 
 /-- **The rejection loop transports at attempt granularity.**  Falcon's retry signer is within
 `ε_step / (1 - pRej) + pRej ^ maxAttempts` of the reject-free ideal sampler: the per-attempt
-precision gap accumulated geometrically across retries
+sampler gap accumulated geometrically across retries
 (`ProbComp.measureTVDist_retryToDefault_le_div`), plus the attempt-budget exhaustion mass
 (`ProbComp.measureTVDist_retryToDefault_le_pow`), on the discrete σ-algebra of preimages.
 

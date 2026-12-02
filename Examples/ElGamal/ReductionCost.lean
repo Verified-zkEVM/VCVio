@@ -293,9 +293,11 @@ noncomputable def IND_CPA_OneTime_DDHReduction_openCost
     _gen A B T
 
 /-- Implementation of the reified one-time IND-CPA interface using a concrete adversary. -/
+@[simps]
 def oneTimeINDCPAImpl {gen : G}
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen)) :
-    QueryImpl (oneTimeINDCPASpec G G adv.State (G × G)) ProbComp
+    QueryImpl (oneTimeINDCPASpec G G adv.State (G × G)) ProbComp where
+  toFun
   | .chooseMessages pk => adv.chooseMessages pk
   | .distinguish st c => adv.distinguish st c
 
@@ -535,7 +537,7 @@ lemma IND_CPA_OneTime_DDHReduction_intrinsicProfile_pathwiseCostEqOnSupport
         | OneTimeINDCPACapability.distinguish =>
             ResourceProfile.ofIntrinsic (κ := κ) distinguishCost)
       adv g A B T using 1
-  all_goals ext <;> simp [add_assoc]
+  ext <;> simp [add_assoc]
 
 /-- Cost-aware reduction packaging for the one-time ElGamal DDH reduction.
 

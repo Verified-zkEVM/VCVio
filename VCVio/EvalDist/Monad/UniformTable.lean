@@ -11,9 +11,24 @@ public import ToMathlib.MeasureTheory.Measure.UniformTable
 /-!
 # Uniform table laws for measure-valued computations
 
-Explicit uniform-measure hypotheses suffice to resample or extract table cells. The
-continuation may return any measurable result space and may lose mass. No sampling
-implementation is required.
+This file proves laws for a computation `table : m (D → R)` whose measure is uniform on all
+functions `D → R`, with `D` and `R` finite. The main law says that overwriting one cell of the
+table with an independent uniform value `value : m R` does not change the measure of anything
+computed from the table. The laws hold in any monad `m` with `EvalDistSemantics m` and
+`LawfulEvalDistSemantics m`. The hypotheses are equations `𝒟[value] = uniformOn Set.univ` and
+`𝒟[table] = uniformOn Set.univ`: any computations with these measures qualify, whatever sampler
+produces them. The continuation may return a result in any measurable space and may lose mass.
+
+## Main statements
+
+* `evalDist_bind_bind_update`: drawing a uniform value and writing it into cell `t` of a uniform
+  table leaves the measure of every continuation unchanged.
+* `evalDist_bind_cell_extract`: reading cell `t` of a uniform table is the same in measure as
+  drawing a uniform value, writing it into cell `t`, and reading it back.
+* `evalDist_bind_uniform_equiv`: composing a finite uniform draw with a permutation before the
+  continuation does not change the measure.
+* `evalDist_map_table_comp_injective`: restricting a uniform table along an injection gives a
+  uniform table.
 -/
 
 public section
@@ -25,7 +40,9 @@ variable {m : Type → Type*} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
   {D R α : Type} [Finite D] [DecidableEq D] [Finite R] [Nonempty R]
   [MeasurableSpace R] [MeasurableSingletonClass R] [MeasurableSpace α]
 
-/-- Independent uniform cell resampling preserves every subsequent observation. -/
+/-- Drawing `u` from a uniform `value`, then a uniform `table`, and continuing with
+`Function.update g t u` gives the same measure as continuing with the table itself. The
+continuation `f` may lose mass. -/
 theorem evalDist_bind_bind_update (value : m R) (table : m (D → R))
     (hvalue : 𝒟[value] = uniformOn Set.univ) (htable : 𝒟[table] = uniformOn Set.univ)
     (t : D) (f : (D → R) → m α) :
@@ -47,7 +64,9 @@ theorem evalDist_bind_bind_update_map (value : m R) (table : m (D → R))
       𝒟[table >>= fun g => pure (f g)] :=
   evalDist_bind_bind_update value table hvalue htable t (fun g => pure (f g))
 
-/-- Expose a uniform table cell before running the continuation that reads it. -/
+/-- Running `f g (g t)` on a uniform table `g` has the same measure as drawing a uniform `u` and
+the table, writing `u` into cell `t`, and passing `u` as the cell value. This lets a proof treat
+the cell as a separate uniform draw. -/
 theorem evalDist_bind_cell_extract (value : m R) (table : m (D → R))
     (hvalue : 𝒟[value] = uniformOn Set.univ) (htable : 𝒟[table] = uniformOn Set.univ)
     (t : D) (f : (D → R) → R → m α) :
@@ -62,7 +81,9 @@ theorem evalDist_map_equiv_of_uniform [Finite α] [MeasurableSingletonClass α]
     𝒟[e <$> draw] = 𝒟[draw] := by
   rw [evalDist_map_of_discrete, hdraw, uniformOn_univ_map_equiv]
 
-/-- Reindexing a finite uniform draw by a permutation preserves every continuation measure. -/
+/-- If `𝒟[draw]` is uniform on a finite type, applying a permutation `e` to the drawn value
+before the continuation `f` does not change the measure. `evalDist_bind_bijective_of_uniform` in
+`VCVio/EvalDist/Monad/Measure.lean` states the same law for a bijective function. -/
 theorem evalDist_bind_uniform_equiv [Finite α] [MeasurableSingletonClass α]
     {β : Type} [MeasurableSpace β] (draw : m α)
     (hdraw : 𝒟[draw] = uniformOn Set.univ) (e : α ≃ α) (f : α → m β) :
@@ -88,7 +109,8 @@ theorem evalDist_bind_bind_bind_update_two_map (value : m R) (table : m (D → R
         (fun g => f (Function.update g t₁ u₁)))
   · exact evalDist_bind_bind_update_map value table hvalue htable t₁ f
 
-/-- An injective table restriction preserves uniformity under explicitly calibrated draws. -/
+/-- If `large` is uniform on `B → R` and `small` is uniform on `A → R`, then restricting the
+table of `large` along an injection `e : A → B` gives the measure of `small`. -/
 theorem evalDist_map_table_comp_injective {A B : Type} [Finite A] [Finite B]
     (small : m (A → R)) (large : m (B → R))
     (hsmall : 𝒟[small] = uniformOn Set.univ) (hlarge : 𝒟[large] = uniformOn Set.univ)

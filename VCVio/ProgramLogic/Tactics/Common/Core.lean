@@ -18,7 +18,26 @@ public import VCVio.EvalDist.ProbabilityNotation
 /-!
 # VCGen Planner Core
 
-Shared planning infrastructure for the unary and relational VCGen tactics.
+This file holds the infrastructure that the unary and relational VCGen tactics share: planned
+steps with replay text, bounded passes, speculative previews, timing counters, and recognizers
+for the shapes of goals and computations. It also registers the options below, which a user sets
+with `set_option` around a proof.
+
+## Options
+
+* `vcvio.vcgen.maxPasses` (default `64`): the number of passes that one run of `pvcgen`,
+  `pvcgen?`, `rvcgen`, `rvcgen?` or a finishing pass may take. A run that could still make
+  progress after this many passes fails with an error.
+* `vcvio.vcgen.traceSteps` (default `false`): log each step that `vcstep?`, `pvcgen?`,
+  `rvcstep?` and `rvcgen?` choose, with its replay text and the goal counts before and after
+  it. Where the planner compared several candidates, it also logs the others that succeeded.
+* `vcvio.vcgen.core` (default `true`): let each pass of `pvcgen`, `pvcgen using cut` and
+  `pvcgen inv I` hand a quantitative triple to core `vcgen` before VCVio's own steps. Set it to
+  `false` to use only VCVio's steps.
+* `vcvio.vcgen.time` (default `false`): after each run of `pvcgen`, `rvcgen`, their variants or
+  `rvcfinish`, report the time spent in each phase and the hits and misses of the cache of
+  backward rules built from `@[vcspec]` entries.
+* `vcvio.vcgen.traceCachedRules` (default `false`): log each hit and miss in that cache.
 -/
 
 public meta section
@@ -27,13 +46,15 @@ open Lean Elab Tactic Meta
 
 namespace OracleComp.ProgramLogic
 
-/-- Maximum number of exhaustive planner passes before requiring manual stepping. -/
+/-- Maximum number of passes in one exhaustive run. A run that could continue past it fails with
+an error that suggests raising the limit or stepping manually. -/
 register_option vcvio.vcgen.maxPasses : Nat := {
   defValue := 64
   descr := "Maximum number of exhaustive pvcgen/rvcgen passes before requiring manual stepping."
 }
 
-/-- Emit the selected steps, goal counts, and planner choice notes. -/
+/-- Log the steps that the planner-backed `?` tactics choose, with goal counts and the other
+candidates that succeeded. -/
 register_option vcvio.vcgen.traceSteps : Bool := {
   defValue := false
   descr := "Emit opt-in trace messages for chosen pvcgen/rvcgen planned steps."

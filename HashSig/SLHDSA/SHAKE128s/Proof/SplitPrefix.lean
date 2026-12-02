@@ -63,15 +63,15 @@ once. -/
 open scoped Classical in
 /-- The shared random oracle, keeping two recordings. -/
 @[expose] noncomputable def recorder (leftKeep rightKeep : Bytes → QueryCache HashSpec → Prop) :
-    QueryImpl OracleWorld (StateT SplitState ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT SplitState ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input => do
-        let step ← (randomOracle input).run state.1
-        pure (step.1, (step.2, appended leftKeep rightKeep input state step.1))
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input => do
+          let step ← (randomOracle input).run state.1
+          pure (step.1, (step.2, appended leftKeep rightKeep input state step.1))
 
 /-- A coin query to the recorder samples uniformly and leaves the state untouched. -/
 theorem recorder_run_inl (leftKeep rightKeep : Bytes → QueryCache HashSpec → Prop)

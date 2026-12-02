@@ -18,10 +18,12 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 
 `preimageTailMass prims sk Z` is the largest probability, over hash targets, that `ffSampling`
 with the ideal sampler returns a pair with a coefficient above `Z`. The sampled pair is `z = t - d`,
-and the deviation `d` is a fixed linear image of the leaf deviations of the sampler calls: at a
-node `d = (merge d_left - ℓ · merge d_right, merge d_right)`. Each leaf deviation is sub-Gaussian
-with proxy its leaf `σ` given the earlier calls (`LatticeCrypto.Theta.lintegral_exp_le`), so a
-linear functional `φ` of `d` has moment generating function at most
+and the deviation `d` is a fixed linear image of the deviations of the sampler calls: at a leaf
+`d = (e₀ - l01 · e₁, e₁)`, with `e₁` the deviation of the `t₁` draws and `e₀` that of the corrected
+`t₀` draws, and at a node `d = (merge d_left - ℓ · merge d_right, merge d_right)`. Each call's
+deviation is sub-Gaussian with proxy its `σ₀` or `σ₁` given the earlier calls
+(`LatticeCrypto.Theta.lintegral_exp_le`), so a linear functional `φ` of `d` has moment generating
+function at most
 `(1 + 2⁻³⁶)^(4 · 2^κ) exp(s² devVar tree φ / 2)` (`lintegral_exp_dev_le`), for any tree with
 leaves at least `1.277`, and the Chernoff bound `prob_abs_dev_ge_le` follows. Every output is the
 packed FFT of an integer pair (`ffSamplingWith_idealSamplerQuery_ofCoeffs`), so a union bound over
@@ -157,12 +159,17 @@ end RealFFTPoly
     ∀ (c : ℝ) x, φ (Primitives.scaleFFT c x.1, Primitives.scaleFFT c x.2) = c * φ x
 
 /-- **The variance proxy of a linear functional `φ` of the deviation `t - z`** of `ffSampling`
-on `tree`: at a leaf `σ²` times the sum of the squared weights of the four coordinates; at a node
-the proxies of `x ↦ φ (merge x, 0)` on the left subtree and of
+on `tree`. At a leaf, with weights `w₁, …, w₄` of the four coordinates: `σ₀² (w₁² + w₂²)` for the
+`t₀` draws plus `σ₁² (c₃² + c₄²)` for the `t₁` draws, whose weights `c₃, c₄` include the `l01`
+step; at a node the proxies of `x ↦ φ (merge x, 0)` on the left subtree and of
 `y ↦ φ (-ℓ · merge y, merge y)` on the right one. -/
 @[expose] noncomputable def FalconTree.devVar : {κ : ℕ} → FalconTree κ → (FFTPair κ → ℝ) → ℝ
-  | _, .leaf σ, φ => σ ^ 2 * (φ (leafPair 1 0 0 0) ^ 2 + φ (leafPair 0 1 0 0) ^ 2 +
-      φ (leafPair 0 0 1 0) ^ 2 + φ (leafPair 0 0 0 1) ^ 2)
+  | _, .leaf σ₀ σ₁ l01Re l01Im, φ =>
+      σ₀ ^ 2 * (φ (leafPair 1 0 0 0) ^ 2 + φ (leafPair 0 1 0 0) ^ 2) +
+        σ₁ ^ 2 * ((φ (leafPair 0 0 1 0) - l01Re * φ (leafPair 1 0 0 0) -
+            l01Im * φ (leafPair 0 1 0 0)) ^ 2 +
+          (φ (leafPair 0 0 0 1) + l01Im * φ (leafPair 1 0 0 0) -
+            l01Re * φ (leafPair 0 1 0 0)) ^ 2)
   | _, .node ℓ left right, φ =>
       left.devVar (fun x => φ (Primitives.mergeFFT x.1 x.2, 0)) +
         right.devVar (fun y => φ (-Primitives.mulFFT ℓ (Primitives.mergeFFT y.1 y.2),
@@ -188,7 +195,7 @@ theorem fftPairLinear_coeffSnd {κ : ℕ} (i : Fin (2 * 2 ^ κ)) : FFTPairLinear
 
 theorem FalconTree.devVar_nonneg : ∀ {κ : ℕ} (tree : FalconTree κ) (φ : FFTPair κ → ℝ),
     0 ≤ tree.devVar φ
-  | _, .leaf _, _ => by rw [FalconTree.devVar]; positivity
+  | _, .leaf _ _ _ _, _ => by rw [FalconTree.devVar]; positivity
   | _, .node _ left right, _ => by
     rw [FalconTree.devVar]
     exact add_nonneg (devVar_nonneg left _) (devVar_nonneg right _)
@@ -331,9 +338,10 @@ theorem lintegral_exp_dev_le {σlo σhi : ℝ} (hσlo : 1277 / 1000 ≤ σlo) :
   | zero =>
     intro _ _ t tree hleaves φ hφ s
     match t, tree with
-    | (t₀, t₁), .leaf σ =>
-      obtain ⟨hσ, -⟩ : σlo ≤ σ ∧ σ ≤ σhi := hleaves
-      have hσ' := hσlo.trans hσ
+    | (t₀, t₁), .leaf σ₀ σ₁ ℓRe ℓIm =>
+      obtain ⟨⟨hσ₀, -⟩, ⟨hσ₁, -⟩⟩ : (σlo ≤ σ₀ ∧ σ₀ ≤ σhi) ∧ (σlo ≤ σ₁ ∧ σ₁ ≤ σhi) := hleaves
+      have hσ₀' := hσlo.trans hσ₀
+      have hσ₁' := hσlo.trans hσ₁
       set K : ℝ := 1 + 1 / 2 ^ 36
       set a := RealFFTPoly.re t₀ ⟨0, by norm_num⟩
       set b := RealFFTPoly.im t₀ ⟨0, by norm_num⟩
@@ -343,40 +351,43 @@ theorem lintegral_exp_dev_le {σlo σhi : ℝ} (hσlo : 1277 / 1000 ≤ σlo) :
       set w₂ := φ (leafPair 0 1 0 0)
       set w₃ := φ (leafPair 0 0 1 0)
       set w₄ := φ (leafPair 0 0 0 1)
-      set e₁ := Real.exp (σ ^ 2 * (-(s * w₁)) ^ 2 / 2)
-      set e₂ := Real.exp (σ ^ 2 * (-(s * w₂)) ^ 2 / 2)
-      set e₃ := Real.exp (σ ^ 2 * (-(s * w₃)) ^ 2 / 2)
-      set e₄ := Real.exp (σ ^ 2 * (-(s * w₄)) ^ 2 / 2)
+      set u₁ := -(s * w₁)
+      set u₂ := -(s * w₂)
+      set u₃ := -(s * (w₃ - ℓRe * w₁ - ℓIm * w₂))
+      set u₄ := -(s * (w₄ + ℓIm * w₁ - ℓRe * w₂))
+      set e₁ := Real.exp (σ₀ ^ 2 * u₁ ^ 2 / 2)
+      set e₂ := Real.exp (σ₀ ^ 2 * u₂ ^ 2 / 2)
+      set e₃ := Real.exp (σ₁ ^ 2 * u₃ ^ 2 / 2)
+      set e₄ := Real.exp (σ₁ ^ 2 * u₄ ^ 2 / 2)
       have hF : Measurable fun z : FFTPair 0 => ENNReal.ofReal (Real.exp (s * φ ((t₀, t₁) - z))) :=
         Measurable.of_discrete
-      have hdev : ∀ z₀ z₁ z₂ z₃ : ℤ, s * φ ((t₀, t₁) - leafPair z₀ z₁ z₂ z₃) =
-          -(s * w₁) * (z₀ - a) + -(s * w₂) * (z₁ - b) + -(s * w₃) * (z₂ - c) +
-            -(s * w₄) * (z₃ - d) := by
-        intro z₀ z₁ z₂ z₃
+      have hdev : ∀ x₁ x₂ y₁ y₂ : ℤ, s * φ ((t₀, t₁) - leafPair x₁ x₂ y₁ y₂) =
+          u₁ * (x₁ - (a + ((c - y₁) * ℓRe - (d - y₂) * ℓIm))) +
+            u₂ * (x₂ - (b + ((c - y₁) * ℓIm + (d - y₂) * ℓRe))) + u₃ * (y₁ - c) +
+              u₄ * (y₂ - d) := by
+        intro x₁ x₂ y₁ y₂
         rw [sub_leafPair, hφ.leafPair]
+        simp only [u₁, u₂, u₃, u₄]
         ring
       simp only [ffSamplingWith]
-      refine (lintegral_idealSamplerQuery_bind_le hσ' _ hF (u := -(s * w₁))
-        (B := K * e₂ * (K * e₃ * (K * e₄))) fun z₀ => ?_).trans (le_of_eq ?_)
-      · refine (lintegral_idealSamplerQuery_bind_le hσ' _ hF
-          (u := -(s * w₂))
-          (B := K * e₃ * (K * e₄) * Real.exp (-(s * w₁) * (z₀ - a))) fun z₁ => ?_).trans
+      refine (lintegral_idealSamplerQuery_bind_le hσ₁' _ hF (u := u₃)
+        (B := K * e₄ * (K * e₁ * (K * e₂))) fun y₁ => ?_).trans (le_of_eq ?_)
+      · refine (lintegral_idealSamplerQuery_bind_le hσ₁' _ hF (u := u₄)
+          (B := K * e₁ * (K * e₂) * Real.exp (u₃ * (y₁ - c))) fun y₂ => ?_).trans
             (le_of_eq ?_)
-        · refine (lintegral_idealSamplerQuery_bind_le hσ' _ hF
-            (u := -(s * w₃)) (B := K * e₄ * (Real.exp (-(s * w₁) * (z₀ - a)) *
-              Real.exp (-(s * w₂) * (z₁ - b)))) fun z₂ => ?_).trans
-                (le_of_eq ?_)
-          · refine (lintegral_idealSamplerQuery_bind_le hσ' _ hF
-              (u := -(s * w₄))
-              (B := Real.exp (-(s * w₁) * (z₀ - a)) * Real.exp (-(s * w₂) * (z₁ - b)) *
-                Real.exp (-(s * w₃) * (z₂ - c))) fun z₃ => ?_).trans
-                  (le_of_eq ?_)
+        · refine (lintegral_idealSamplerQuery_bind_le hσ₀' _ hF (u := u₁)
+            (B := K * e₂ * (Real.exp (u₃ * (y₁ - c)) * Real.exp (u₄ * (y₂ - d))))
+            fun x₁ => ?_).trans (le_of_eq ?_)
+          · refine (lintegral_idealSamplerQuery_bind_le hσ₀' _ hF (u := u₂)
+              (B := Real.exp (u₃ * (y₁ - c)) * Real.exp (u₄ * (y₂ - d)) *
+                Real.exp (u₁ * (x₁ - (a + ((c - y₁) * ℓRe - (d - y₂) * ℓIm)))))
+              fun x₂ => ?_).trans (le_of_eq ?_)
             · rw [evalDist_pure, lintegral_dirac]
               refine le_of_eq (congrArg ENNReal.ofReal ?_)
-              rw [show (RealFFTPoly.pack (Vector.ofFn fun _ => ((z₀ : ℤ) : ℝ))
-                  (Vector.ofFn fun _ => ((z₁ : ℤ) : ℝ)),
-                RealFFTPoly.pack (Vector.ofFn fun _ => ((z₂ : ℤ) : ℝ))
-                  (Vector.ofFn fun _ => ((z₃ : ℤ) : ℝ))) = leafPair z₀ z₁ z₂ z₃ from rfl, hdev]
+              rw [show (RealFFTPoly.pack (Vector.ofFn fun _ => ((x₁ : ℤ) : ℝ))
+                  (Vector.ofFn fun _ => ((x₂ : ℤ) : ℝ)),
+                RealFFTPoly.pack (Vector.ofFn fun _ => ((y₁ : ℤ) : ℝ))
+                  (Vector.ofFn fun _ => ((y₂ : ℤ) : ℝ))) = leafPair x₁ x₂ y₁ y₂ from rfl, hdev]
               simp only [← Real.exp_add]
               congr 1
               simp only [a, b, c, d]
@@ -386,10 +397,12 @@ theorem lintegral_exp_dev_le {σlo σhi : ℝ} (hσlo : 1277 / 1000 ≤ σlo) :
         · congr 1; ring
       · congr 1
         rw [FalconTree.devVar]
-        have : Real.exp (s ^ 2 * (σ ^ 2 * (w₁ ^ 2 + w₂ ^ 2 + w₃ ^ 2 + w₄ ^ 2)) / 2) =
+        have : Real.exp (s ^ 2 * (σ₀ ^ 2 * (w₁ ^ 2 + w₂ ^ 2) + σ₁ ^ 2 *
+            ((w₃ - ℓRe * w₁ - ℓIm * w₂) ^ 2 + (w₄ + ℓIm * w₁ - ℓRe * w₂) ^ 2)) / 2) =
             e₁ * e₂ * e₃ * e₄ := by
-          simp only [e₁, e₂, e₃, e₄, ← Real.exp_add]
-          ring_nf
+          simp only [e₁, e₂, e₃, e₄, u₁, u₂, u₃, u₄, ← Real.exp_add]
+          congr 1
+          ring
         rw [this]
         ring
   | succ k ih =>
@@ -544,10 +557,10 @@ theorem ffSamplingWith_idealSamplerQuery_ofCoeffs (κ : ℕ) (t : FFTPair κ) (t
   induction κ with
   | zero =>
     match t, tree with
-    | (t₀, t₁), .leaf σ =>
+    | (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im =>
       simp only [ffSamplingWith, mem_support_bind_iff, support_pure,
         Set.mem_singleton_iff] at hz
-      obtain ⟨z₀Re, -, z₀Im, -, z₁Re, -, z₁Im, -, rfl⟩ := hz
+      obtain ⟨z₁Re, -, z₁Im, -, z₀Re, -, z₀Im, -, rfl⟩ := hz
       exact ⟨fun i => if i.1 = 0 then z₀Re else z₀Im, fun i => if i.1 = 0 then z₁Re else z₁Im,
         by simp [RealFFTPoly.ofCoeffs], by simp [RealFFTPoly.ofCoeffs]⟩
   | succ k ih =>

@@ -223,11 +223,11 @@ and `LatticeCrypto.Falcon.Security`: the only guessing bound proved there is `ε
 (`Falcon.idealSamplerGuessBound_one`), and no `ε_step` is proved for Falcon's floating-point
 sampler. `LatticeCrypto.Falcon.GuessBound` bounds the terms of
 `Falcon.euf_cma_collision_security` other than the collision term below one at Falcon's
-parameters. `LatticeCryptoTest.Falcon.NonVacuity` discharges every
+parameters. LatticeCryptoTest.Falcon.NonVacuity discharges every
 hypothesis jointly at a toy key, at `εpp = 1`.
 
 For an adversary against the rejection-loop signer obeying the query bound `(qSign, qHash)`, under
-the per-attempt precision budget `ε_step` (`Falcon.attemptTransport`), the idealized
+the per-attempt sampler gap `ε_step` (`Falcon.attemptTransport`), the idealized
 per-attempt rejection probability `pRej` (`Falcon.attemptRejectBound`), the attempt budget
 `maxAttempts`, and the ideal-sampler guessing bound `εpp` (`Falcon.idealSamplerGuessBound`),
 

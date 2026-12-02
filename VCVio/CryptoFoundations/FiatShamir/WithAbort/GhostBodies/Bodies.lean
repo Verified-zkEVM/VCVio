@@ -7,16 +7,15 @@ Authors: Quang Dao, Oleksandr Vovkotrub
 module
 
 public import VCVio.CryptoFoundations.FiatShamir.WithAbort
-public import VCVio.OracleComp.Constructions.RetryLoop
-public import VCVio.OracleComp.EvalDist.Sum
+public import VCVio.OracleComp.Constructions.FirstSuccess.Distance
 
 /-!
 # Ghost-layer machinery for Fiat-Shamir with aborts: Bodies
 
-The cache-level signing bodies of the CMA-to-NMA hybrid chain (`realSignBody`,
-`progSignBody`, `transSignBody`, `simSignBody`), which share the first-success retry loop
-`ProbComp.firstSome`. This module opens the hybrid signing-body development and holds its
-overview.
+The first-success retry loops (`firstSome` and its distribution laws) and
+the cache-level signing bodies of the CMA-to-NMA hybrid chain (`realSignBody`,
+`progSignBody`, `transSignBody`, `simSignBody`). This module opens the hybrid
+signing-body development and holds its overview.
 
 ## Overview
 
@@ -52,7 +51,6 @@ bounds), and `NMAHandler` (the layered ghost-tagged NMA handler).
 public section
 
 open OracleComp OracleSpec
-open ProbComp (firstSome)
 open scoped BigOperators ENNReal
 
 variable {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
@@ -63,6 +61,45 @@ variable [DecidableEq Commit] [SampleableType Chal]
 variable (ids : IdenSchemeWithAbort Stmt Wit Commit PrvState Chal Resp rel)
   (M : Type) [DecidableEq M] (maxAttempts : ℕ)
 variable (sim : Stmt → ProbComp (Option (Commit × Chal × Resp)))
+
+/-! ## First-success retry loops
+
+The real, reprogrammed, and simulated signing oracles of the hybrid chain all share the
+same restart structure: iterate an optional sampler until the first non-`none` result,
+up to a fixed attempt budget. `firstSome` abstracts that loop so the zero-knowledge hop
+can be reduced to a single distributional lemma about retry loops. -/
+
+/-- Iterate an optional sampler up to `n` times, returning the first non-`none` result
+(or `none` when every attempt fails). -/
+@[expose] def firstSome {α : Type} (attempt : ProbComp (Option α)) : ℕ → ProbComp (Option α) :=
+  VCVio.Algorithms.FirstSuccess.run attempt
+
+/-- An empty attempt budget returns `none` without executing the sampler. -/
+@[simp] theorem firstSome_zero {α : Type} (attempt : ProbComp (Option α)) :
+    firstSome attempt 0 = pure none := rfl
+
+lemma firstSome_succ {α : Type} (attempt : ProbComp (Option α)) (n : ℕ) :
+    firstSome attempt (n + 1) =
+      attempt >>= fun r =>
+        match r with
+        | some a => pure (some a)
+        | none => firstSome attempt n := rfl
+
+/-- Gluing per-attempt simulation across a first-success retry loop: if two optional
+samplers are within total-variation distance `ζ` and the second aborts with probability
+at most `q`, then the `n`-attempt retry loops are within `ζ * (1 + q + ⋯ + q^(n-1))`.
+In particular, with `q < 1` the loop simulation error is at most `ζ / (1 - q)`,
+independently of the attempt budget.
+
+This is the distributional core of the `transSignBody`-to-`simSignBody` hop: each
+hybrid step couples one more attempt, and attempt `j` is only reached when the first
+`j` attempts of the second loop all abort. -/
+lemma measureTVDist_firstSome_le_geometric {α : Type} [MeasurableSpace (Option α)]
+    [DiscreteMeasurableSpace (Option α)] (a₁ a₂ : ProbComp (Option α))
+    {ζ q : ℝ} (hζ : measureTVDist a₁ a₂ ≤ ζ) (hq : Pr{let x ← a₂}[x = none].toReal ≤ q) :
+    ∀ n : ℕ, measureTVDist (firstSome a₁ n) (firstSome a₂ n) ≤
+      ζ * ∑ j ∈ Finset.range n, q ^ j :=
+  VCVio.Algorithms.FirstSuccess.measureTVDist_run_le_geometric a₁ a₂ hζ hq
 
 /-! ## The hybrid signing bodies
 

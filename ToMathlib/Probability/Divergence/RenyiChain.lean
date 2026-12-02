@@ -71,7 +71,7 @@ theorem renyiMGF_eq_tsum {a : ℝ} (ha : 1 < a) (μ ν : Measure α) [IsFiniteMe
       exact hne x h (measure_mono_null (Set.singleton_subset_iff.2 hx) hs)
     calc ⊤ = μ {x} ^ a * ν {x} ^ (1 - a) := by
           rw [hνx, ENNReal.zero_rpow_of_neg ha1, ENNReal.mul_top (by simpa [ha0] using hμx)]
-      _ ≤ _ := ENNReal.le_tsum (f := fun x => μ {x} ^ a * ν {x} ^ (1 - a)) x
+      _ ≤ _ := le_tsum (fun x => μ {x} ^ a * ν {x} ^ (1 - a)) x
 
 /-- A finite measure of total mass at most `1` on a countable space has Rényi MGF at most `1`
 against itself. -/
@@ -79,7 +79,7 @@ theorem renyiMGF_self_le {a : ℝ} (ha : 1 < a) (μ : Measure α) [IsFiniteMeasu
     (h1 : μ Set.univ ≤ 1) : renyiMGF a μ μ ≤ 1 := by
   rw [renyiMGF_eq_tsum ha]
   calc ∑' x, μ {x} ^ a * μ {x} ^ (1 - a) ≤ ∑' x, μ {x} := by
-        refine ENNReal.tsum_le_tsum fun x => le_of_eq ?_
+        refine tsum_le_tsum fun x => le_of_eq ?_
         by_cases h0 : μ {x} = 0
         · rw [h0, ENNReal.zero_rpow_of_pos (by linarith), zero_mul]
         · rw [← ENNReal.rpow_add _ _ h0 (measure_ne_top _ _), add_sub_cancel, ENNReal.rpow_one]
@@ -117,7 +117,7 @@ theorem renyiMGF_compProd {a : ℝ} (ha : 1 < a) (μ ν : Measure ι) [IsFiniteM
   have hP : ∀ u, IsFiniteMeasure (fP u) := fun u => by
     have : IsFiniteMeasure (Kernel.ofFunOfCountable fP u) := inferInstance
     exact this
-  rw [renyiMGF_eq_tsum ha, ENNReal.tsum_prod']
+  rw [renyiMGF_eq_tsum ha, tsum_prod']
   refine tsum_congr fun u => ?_
   rw [renyiMGF_eq_tsum ha, ← ENNReal.tsum_mul_left]
   refine tsum_congr fun x => ?_
