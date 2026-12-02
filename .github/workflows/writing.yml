@@ -57,8 +57,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          count=$(git diff --name-only "${BASE_SHA}...HEAD" -- ToMathlib/ | wc -l)
-          if [ "$count" -gt 0 ]; then
+          if ! changed_files=$(git diff --name-only "${BASE_SHA}...HEAD" -- ToMathlib/); then
+            echo "::warning title=ToMathlib::The ToMathlib check could not run."
+            exit 0
+          fi
+          if [ -n "$changed_files" ]; then
+            count=$(printf '%s\n' "$changed_files" | wc -l)
             echo "::notice title=ToMathlib::This pull request changes ${count} file(s) under ToMathlib/. Consider whether a corresponding Mathlib PR is needed."
           fi
 
@@ -77,7 +81,7 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          pattern='^(feat|fix|docs|refactor|perf|test|chore|ci)(\([^()]+\))?!?: [^[:space:]]'
+          pattern='^(feat|fix|docs|refactor|perf|test|chore|ci)(\([^()]*[^()[:space:]][^()]*\))?!?: [^[:space:]]'
           if [[ ! "$PR_TITLE" =~ $pattern ]]; then
             echo "::warning title=PR title::Write the title as <type>(<optional scope>): <subject>, with a type from the Title section of CONTRIBUTING.md."
           fi
