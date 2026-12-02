@@ -38,9 +38,10 @@ def sourceCost : CostModel signature Profile :=
   ⟨fun label coordinate => if coordinate = label then 2 else 0⟩
 
 /-- Each source query retains the second of two target replies at its own label. -/
-def route : QueryImpl signature (OracleComp signature) := fun label => do
-  let _ ← (signature.query label : OracleComp signature Bool)
-  (signature.query label : OracleComp signature Bool)
+def route : QueryImpl signature (OracleComp signature) where
+  toFun label := do
+    let _ ← (signature.query label : OracleComp signature Bool)
+    (signature.query label : OracleComp signature Bool)
 
 /-- The observed first reply selects the next source query. -/
 def program : OracleComp signature Bool := do
@@ -77,8 +78,7 @@ theorem program_bound : WorstCaseCostBound program sourceCost bound := by
   have hnext (reply : Bool) :
       WorstCaseCostBound (signature.query reply : OracleComp signature Bool) sourceCost
         (fun _ => 2) := by
-    intro result member coordinate
-    refine (worstCaseCostBound_query reply sourceCost result member coordinate).trans ?_
+    refine (worstCaseCostBound_query reply sourceCost).mono fun coordinate => ?_
     by_cases h : coordinate = reply <;> simp [sourceCost, h]
   have hcost : sourceCost.queryCost false + (fun _ => 2) = bound := by
     funext coordinate
@@ -104,7 +104,7 @@ example (result : Bool × Multiplicative Profile)
 
 /-- Execute the actual route with a handler returning the same fixed bit at every query. -/
 def fixedRun (reply : Bool) : Bool × Profile :=
-  (simulateQ (QueryImpl.withAddCost (fun _ => pure reply : QueryImpl signature Id)
+  (simulateQ (QueryImpl.withAddCost (⟨fun _ => pure reply⟩ : QueryImpl signature Id)
       targetCost.queryCost)
     (simulateQ route program)).runAdd.run
 

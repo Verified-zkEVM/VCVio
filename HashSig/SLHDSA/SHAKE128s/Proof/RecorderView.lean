@@ -80,8 +80,7 @@ instance : CacheView (QueryCache HashSpec) where
   update := fun cache input answer => cache.cacheQuery input answer
   cache_update := fun _ _ _ => rfl
 
-/-- And so is the handler's carrier, at the operations it already has. A view that *does*
-notice its queries is `CarriedWitness.servingView`; this one carries the carrier along. -/
+/-- The carrier's cache view reads and updates the stored random-oracle answers. -/
 instance : CacheView HandlerCarrier.State where
   cacheOf := HandlerCarrier.cacheOf
   update := HandlerCarrier.cacheAnswer
@@ -248,22 +247,22 @@ The two branches are the shared oracle's own — a hit
 returns the cached answer and leaves the state, a miss draws and installs — so at the cache this
 is `SplitPrefix.recorder` and not merely something with its law. -/
 @[expose] noncomputable def recorderOf (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        match CacheView.cacheOf state.1 input with
-        | some cached =>
-            (pure (cached, (state.1, appendedOf leftKeep rightKeep input state cached)) :
-              ProbComp _)
-        | none =>
-            (fun answer => (answer,
-              (CacheView.update state.1 input answer,
-                appendedOf leftKeep rightKeep input state answer))) <$>
-              ($ᵗ HashOutput : ProbComp _)
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          match CacheView.cacheOf state.1 input with
+          | some cached =>
+              (pure (cached, (state.1, appendedOf leftKeep rightKeep input state cached)) :
+                ProbComp _)
+          | none =>
+              (fun answer => (answer,
+                (CacheView.update state.1 input answer,
+                  appendedOf leftKeep rightKeep input state answer))) <$>
+                ($ᵗ HashOutput : ProbComp _)
 
 open scoped Classical in
 /-- A coin query draws a uniform value and leaves the state unchanged. -/
@@ -322,7 +321,7 @@ open scoped Classical in
 theorem recorderOf_cache (leftKeep rightKeep : Bytes → QueryCache HashSpec → Prop) :
     recorderOf leftKeep rightKeep = recorder leftKeep rightKeep := by
   classical
-  funext queried state
+  ext queried state : 2
   rcases queried with coin | input
   · rfl
   · change ((recorderOf leftKeep rightKeep) (Sum.inr input)).run state =
@@ -519,13 +518,13 @@ because the law says it leaves the cache alone. -/
 open scoped Classical in
 /-- The recorder, with the view told about each hash query before it is answered. -/
 @[expose] noncomputable def noticingRecorderOf (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => ((recorderOf leftKeep rightKeep) (Sum.inl coin)).run state
-    | Sum.inr input =>
-        ((recorderOf leftKeep rightKeep) (Sum.inr input)).run
-          (CacheView.onQuery state.1 input, state.2)
+      | Sum.inl coin => ((recorderOf leftKeep rightKeep) (Sum.inl coin)).run state
+      | Sum.inr input =>
+          ((recorderOf leftKeep rightKeep) (Sum.inr input)).run
+            (CacheView.onQuery state.1 input, state.2)
 
 open scoped Classical in
 /-- At a coin query, the noticing recorder is `recorderOf`. -/

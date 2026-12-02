@@ -13,16 +13,70 @@ public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
+public import VCVio.OracleComp.Traversal
 
 /-!
 # Structural query bounds
 
-`IsQueryBound` admits arbitrary roll-budget automata. Predicate-targeted, per-index and total
-query bounds are its additive special cases, identified with PolyFun's prefix charge bounds by
-`isQueryBoundP_iff_isChargeBound`, `isPerIndexQueryBound_iff_isChargeBound` and
-`isTotalQueryBound_iff_isChargeBound`. `AllQueriesSatisfy` has zero budget for the complementary
-indicator charge. These bounds constrain every query prefix, including an unanswerable query;
-they do not merely constrain completed paths.
+This file defines predicates that bound the queries a computation `oa : OracleComp spec α` makes.
+A bound is a property of the tree of `oa`: it must hold on every path, for every answer to every
+query. It therefore does not depend on a handler or on a distribution of the answers. Each query
+on a path counts. A computation that makes the same query twice spends two units of budget, even
+if a caching handler would answer the second query without querying again: "at most `n` queries"
+is not "at most `n` distinct queries". A query whose answer type is empty still counts, because
+the query is made even though no path continues after it.
+
+The general predicate `OracleComp.IsQueryBound oa budget canQuery cost` starts with `budget`. At
+each query `t` with current budget `b` it requires `canQuery t b`, and the continuation gets the
+budget `cost t b`. The other bounds are special cases:
+
+* `OracleComp.IsTotalQueryBound oa n`: at most `n` queries on every path, at all indices together.
+* `OracleComp.IsQueryBoundP oa p n`: at most `n` queries at indices satisfying `p` on every path.
+  Queries at other indices are free.
+* `OracleComp.IsPerIndexQueryBound oa qb`: at most `qb t` queries at index `t`, for every `t`.
+  The index of a query is its input `t : ι`. On a single oracle `A →ₒ B` the bound is therefore
+  per queried point.
+* `OracleComp.AllQueriesSatisfy oa P`: every query is at an index satisfying `P`. It counts
+  nothing.
+
+The first three are PolyFun's prefix charge bounds `PFunctor.FreeM.IsChargeBound` with a charge
+of one unit per counted query, in the coordinate of the queried index for the per-index bound
+(`OracleComp.isTotalQueryBound_iff_isChargeBound` and its variants).
+A weighted sum of query charges is a charge bound with arbitrary charges; see
+`QueryBound/Weighted.lean`.
+
+## Main definitions
+
+* `OracleComp.IsQueryBound`: a bound by an arbitrary budget type, admission test and update.
+* `OracleComp.IsQueryBoundP`: at most `n` queries at indices satisfying a predicate.
+* `OracleComp.AllQueriesSatisfy`: every query is at an index satisfying a predicate.
+* `OracleComp.IsPerIndexQueryBound`: at most `qb t` queries at each index `t`.
+* `OracleComp.IsTotalQueryBound`: at most `n` queries in total.
+
+## Main statements
+
+* `OracleComp.isQueryBound_bind`, `OracleComp.isQueryBoundP_bind`,
+  `OracleComp.isPerIndexQueryBound_bind`, `OracleComp.isTotalQueryBound_bind`: a budget of `oa`
+  and a budget of every continuation combine into a budget of `oa >>= ob`. For the
+  natural-number bounds the budgets add.
+* `OracleComp.isQueryBound_iff_of_map_eq`: a bound transfers between `oa` and `f <$> oa`, which
+  is how bounds pass through handlers that only add a log or a state.
+* `OracleComp.IsQueryBound.proj`, `OracleComp.IsQueryBoundP.and_isQueryBound_pair`: move between
+  a bound with a budget of several components and bounds on single components.
+* `OracleComp.isQueryBoundP_iff_isChargeBound`,
+  `OracleComp.isPerIndexQueryBound_iff_isChargeBound`,
+  `OracleComp.isTotalQueryBound_iff_isChargeBound`: the bounds as PolyFun charge bounds.
+* `OracleComp.isQueryBoundP_zero_iff`: no query satisfying `¬ P` is the same as every query
+  satisfying `P`.
+* `OracleComp.IsPerIndexQueryBound.counting_bounded`: every count that
+  `OracleSpec.countingOracle` records for a run of `oa` is at most the per-index bound.
+* `OracleComp.IsQueryBound.simulateQ_run_of_step`,
+  `OracleComp.IsQueryBoundP.simulateQ_run_StateT_of_step`,
+  `OracleComp.IsPerIndexQueryBound.simulateQ_run_of_uniform_step`,
+  `OracleComp.IsTotalQueryBound.simulateQ_run_of_step`,
+  `OracleComp.IsTotalQueryBound.simulateQ_of_step_le`: a bound on `oa` and a bound on each
+  handler step give a bound on the simulation `simulateQ impl oa`. More transfers are in
+  `QueryBound/Simulation.lean`.
 -/
 
 public section
@@ -41,9 +95,10 @@ section IsQueryBound
 
 variable {B : Type*}
 
-/-- Generalized query bound parameterized by a budget type, a validity check, and a cost
-function. `pure` satisfies any bound; `query t >>= mx` satisfies the bound when
-`canQuery t b` and every continuation satisfies the bound at `cost t b`.
+/-- `IsQueryBound oa budget canQuery cost` bounds the queries of `oa` by a budget of any type `B`.
+`pure` satisfies every bound. `query t >>= mx` satisfies the bound at budget `b` when the query
+is admitted, `canQuery t b`, and every continuation `mx u` satisfies the bound at `cost t b`. Every
+query on every path is checked, including repeated queries and queries with no possible answer.
 
 This is the specialization of `PFunctor.FreeM.IsRollBound` to
 `OracleComp spec α = FreeM spec.toPFunctor α`: an oracle index `t : ι` plays
@@ -100,7 +155,8 @@ standard shape is `oa = (simulateQ wrapped mx).run s` and `ob = simulateQ inner 
 `(simulateQ inner mx).run s'`), where `wrapped` threads bookkeeping (a state, a writer log)
 that the underlying simulation does not see. The projection equality is supplied by the
 corresponding `QueryImpl.fst_map_run_*` lemma (with `f = Prod.fst`) or by an auxiliary
-projection identity such as `withCachingAux_run_proj_eq` (with `f = Prod.map id Prod.fst`). -/
+projection identity such as `QueryImpl.withCachingAux_run_proj_eq` (with
+`f = Prod.map id Prod.fst`). -/
 lemma isQueryBound_iff_of_map_eq
     {β : Type u} {oa : OracleComp spec α} {ob : OracleComp spec β} {f : α → β} {b : B}
     (h : f <$> oa = ob) (canQuery : ι → B → Prop) (cost : ι → B → B) :
@@ -119,14 +175,13 @@ lemma isQueryBound_congr
 
 If the source bound at budget `b` validates queries at every step, the projected
 bound at `proj b` is also validated, provided:
-* `h_can`  — whenever a step is allowed in the source (`canQuery t b'`), it is
+* `h_can`: whenever a step is allowed in the source (`canQuery t b'`), it is
   allowed in the projection (`canQuery' t (proj b')`);
-* `h_cost` — the projection commutes with the cost step on the allowed branch
+* `h_cost`: the projection commutes with the cost step on the allowed branch
   (`proj (cost t b') = cost' t (proj b')`).
 
-Typical use: extract a single-coordinate query bound (e.g. `qS`-only) from a
-multi-coordinate bound (e.g. `(qS, qH)` from `signHashQueryBound`) by setting
-`proj := Prod.fst`. -/
+Typical use: extract a bound on one component from a bound whose budget is a pair, such as
+the bound of `OracleComp.IsQueryBoundP.and_isQueryBound_pair`, by setting `proj := Prod.fst`. -/
 lemma IsQueryBound.proj
     {B' : Type*} (proj : B → B')
     {oa : OracleComp spec α} {b : B}
@@ -138,17 +193,16 @@ lemma IsQueryBound.proj
     IsQueryBound oa (proj b) canQuery' cost' :=
   PFunctor.FreeM.IsRollBound.proj proj h_can h_cost h
 
-/-- Generic bind composition for `IsQueryBound` parameterised by an arbitrary budget type
-`B` and a binary `combine` operation on it. The natural-number versions
-(`isTotalQueryBound_bind`, `isQueryBoundP_bind`, `isPerIndexQueryBound_bind`) are special
-cases at `combine := (· + ·)`; the vector-budget `cmaSignHashQueryBound_bind` uses this
-directly with component-wise `+`.
+/-- If `oa` satisfies a bound at budget `b₁` and every continuation `ob x` satisfies it at `b₂`,
+then `oa >>= ob` satisfies it at `combine b₁ b₂`. The natural-number bounds
+(`isTotalQueryBound_bind`, `isQueryBoundP_bind`, `isPerIndexQueryBound_bind`) have the same
+shape with `combine := (· + ·)`.
 
 The two side conditions are universally quantified so they survive recursion under
 `generalizing b₁`:
-* `h_can` — extending any validated budget on either side via `combine` keeps the query
+* `h_can`: extending any validated budget on either side via `combine` keeps the query
   valid;
-* `h_cost` — `cost` distributes left and right over `combine` on validated budgets. -/
+* `h_cost`: `cost` distributes left and right over `combine` on validated budgets. -/
 lemma isQueryBound_bind {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {canQuery : ι → B → Prop} {cost : ι → B → B}
     (combine : B → B → B) {b₁ b₂ : B}
@@ -177,9 +231,14 @@ lemma isQueryBound_seq {og : OracleComp spec (α → β)} {oa : OracleComp spec 
     IsQueryBound (og <*> oa) (combine b₁ b₂) canQuery cost :=
   PFunctor.FreeM.isRollBound_seq combine h_can h_cost h₁ h₂
 
-/-- Transfer a structural query bound through `simulateQ` into a stateful target semantics,
-provided each simulated source query has a target-side step bound and the target-side bind
-rule composes those step budgets with the recursive continuation budget. -/
+/-- Transfer a query bound through a stateful handler
+`impl : QueryImpl spec (StateT σ (OracleComp spec'))`. Suppose `oa` satisfies the source bound at
+`budget`. Suppose each handler step `(impl t).run s` at an admitted source query satisfies the
+target bound at `stepBudget t b` from every state, target bounds compose under bind by `combine`,
+and `combine (stepBudget t b) (mapBudget (cost t b)) = mapBudget b`. Then
+`(simulateQ impl oa).run s` satisfies the target bound at `mapBudget budget` from every state
+`s`. The last condition says that a step's budget, combined with the budget left for the rest of
+`oa`, gives the budget before the step. -/
 theorem IsQueryBound.simulateQ_run_of_step
     {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u} {B' : Type*}
     {canQuery : ι → B → Prop} {cost : ι → B → B}
@@ -219,9 +278,9 @@ end IsQueryBound
 section IsQueryBoundP
 
 /-- Predicate-targeted query bound: a middle ground between `IsQueryBound` and
-`IsPerIndexQueryBound` / `IsTotalQueryBound`. `IsQueryBoundP oa p n` says that `oa` makes at most
-`n` queries to oracle indices satisfying `p`, with no constraint on the number of queries to
-indices where `p` fails.
+`IsPerIndexQueryBound` / `IsTotalQueryBound`. `IsQueryBoundP oa p n` says that on every path `oa`
+makes at most `n` queries at indices satisfying `p`, with no constraint on the number of queries
+at indices where `p` fails. Repeated queries count each time.
 
 This is built on the generic `IsQueryBound` with the validity check `¬ p t ∨ 0 < qb` and the cost
 function that decrements the budget only on `p`-indices. At `n = 0` it forbids all `p`-queries;
@@ -258,8 +317,8 @@ theorem isQueryBoundP_iff_isChargeBound (oa : OracleComp spec α) (n : ℕ) :
     (fun t b => by by_cases ht : p t <;> simp [ht])
 
 /-- `IsQueryBoundP` rephrased with the `if … then 0 < b else True` validity check.
-This is the shape that arises naturally in `expectedSCost` hypotheses, where the
-gap between the two implementations is paid only on `p`-queries. -/
+A query `t` with `p t` needs a positive budget and uses one unit of it. Every other query is
+free. -/
 theorem isQueryBoundP_iff_isQueryBound_if (oa : OracleComp spec α) (n : ℕ) :
     IsQueryBoundP oa p n ↔
       IsQueryBound oa n
@@ -322,7 +381,15 @@ lemma isQueryBoundP_bind
     (h : IsQueryBoundP oa p n) (h' : ∀ x ∈ support oa, IsQueryBoundP (ob x) p m) :
     IsQueryBoundP (oa >>= ob) p (n + m) := by
   rw [isQueryBoundP_iff_isChargeBound] at h ⊢
-  exact h.bind_supp fun x hx => (isQueryBoundP_iff_isChargeBound p (ob x) m).1 (h' x hx)
+  exact h.bind_support fun x hx => (isQueryBoundP_iff_isChargeBound p (ob x) m).1 (h' x hx)
+
+/-- `oa >>= ob` is `p`-bounded by any `k ≥ n + m` when `oa` is `p`-bounded by `n` and every
+reachable continuation `ob x` is `p`-bounded by `m`. -/
+lemma isQueryBoundP_bind_le
+    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n m k : ℕ}
+    (h : IsQueryBoundP oa p n) (h' : ∀ x ∈ support oa, IsQueryBoundP (ob x) p m)
+    (hk : n + m ≤ k) : IsQueryBoundP (oa >>= ob) p k :=
+  (isQueryBoundP_bind h h').mono hk
 
 /-- `oa >>= ob` makes no `p`-query when `oa` and every continuation `ob x` make none. The
 continuations are taken at every value, so the bound composes as a predicate on programs that
@@ -332,13 +399,41 @@ lemma isQueryBoundP_bind_zero (oa : OracleComp spec α) (ob : α → OracleComp 
     IsQueryBoundP (oa >>= ob) p 0 :=
   isQueryBoundP_bind h fun x _ => h' x
 
-/-- Transfer a predicate-targeted query bound through a `StateT` simulation
-whose handler step consumes at most one target-side predicate query exactly when
-the source query satisfies the source predicate.
+/-- `oa >>= g` is `p`-bounded by `n` when `oa >>= f` is and, at every possible output `x` of
+`oa`, every `p`-budget of `f x` is a `p`-budget of `g x`. The comparison ranges over all budgets
+because a bound on the whole program leaves each continuation the budget its path through `oa` has
+not spent. -/
+theorem IsQueryBoundP.bind_mono_right {oa : OracleComp spec α} {f g : α → OracleComp spec β}
+    {n : ℕ} (h : IsQueryBoundP (oa >>= f) p n)
+    (hfg : ∀ x ∈ support oa, ∀ m, IsQueryBoundP (f x) p m → IsQueryBoundP (g x) p m) :
+    IsQueryBoundP (oa >>= g) p n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a =>
+    rw [pure_bind] at h ⊢
+    exact hfg a (by simp) n h
+  | query_bind t k ih =>
+    rw [bind_assoc, isQueryBoundP_query_bind_iff] at h ⊢
+    exact ⟨h.1, fun u ↦ ih u (h.2 u) fun x hx ↦
+      hfg x ((mem_support_bind_iff _ _ _).2 ⟨u, by simp, hx⟩)⟩
 
-This is the scalar `IsQueryBoundP` analogue of the more general vector-budget
-`IsQueryBound.simulateQ_run_of_step`. It is useful for logging and forwarding
-handlers whose state updates do not make additional oracle queries. -/
+/-- A probabilistic computation lifted to `unifSpec + hs` makes no query to `hs`. -/
+theorem isQueryBoundP_liftM_isRight {ι : Type} {hs : OracleSpec ι} {α : Type} (oa : ProbComp α) :
+    IsQueryBoundP (liftM oa : OracleComp (unifSpec + hs) α) (fun t => t.isRight) 0 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => trivial
+  | query_bind n k ih =>
+    simp only [liftM_bind]
+    exact isQueryBoundP_bind_zero _ _
+      ((isQueryBoundP_query_iff (spec := unifSpec + hs) _ (.inl n) 0).2 fun h => by
+        simp at h) ih
+
+/-- Transfer a predicate-targeted query bound through a `StateT` handler. If `oa` makes at most
+`n` queries satisfying `p`, and from every state each handler step `(impl t).run s` makes at most
+one query satisfying `q` when `p t` holds and none when it fails, then
+`(simulateQ impl oa).run s` makes at most `n` queries satisfying `q`.
+
+This is the `IsQueryBoundP` analogue of `IsQueryBound.simulateQ_run_of_step`. It suits logging
+and forwarding handlers whose state updates do not make additional oracle queries. -/
 theorem IsQueryBoundP.simulateQ_run_StateT_of_step
     {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u}
     {p : ι → Prop} [DecidablePred p]
@@ -350,7 +445,7 @@ theorem IsQueryBoundP.simulateQ_run_StateT_of_step
     (s : σ) :
     IsQueryBoundP ((simulateQ impl oa).run s) q n := by
   rw [isQueryBoundP_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl
+  exact h.run_liftM impl.toHandler
     (fun t s => (isQueryBoundP_iff_isChargeBound q _ _).1 (hstep t s)) s
 
 /-- Predicate-extensionality: replacing `p` with an equivalent predicate does not change the
@@ -413,12 +508,11 @@ lemma isQueryBoundP_iff_of_map_eq
 `IsQueryBound` whose `canQuery` admits a query iff every active predicate has positive
 budget, and whose cost decrements only the matching coordinates.
 
-This is the canonical bridge from the predicate-targeted scalar API to the vector-budget API:
-proofs that decompose a multi-oracle adversary into per-oracle counts can use the conjunction
-form for hypothesis statements while reusing the existing `IsQueryBound` propagation machinery
-(such as `simulateQ_run_of_step`) on the combined bound. The two predicates need not be
-disjoint — at an overlapping query both coordinates decrement and both must be positive,
-which exactly tracks the independent per-predicate counts. -/
+This connects the predicate-targeted bounds to bounds with a pair budget. A proof that splits
+the queries of an adversary into two kinds can state its hypotheses as two `IsQueryBoundP`
+bounds and apply the `IsQueryBound` lemmas, such as `IsQueryBound.simulateQ_run_of_step`, to the
+combined bound. The two predicates need not be disjoint. At a query satisfying both, both
+coordinates decrement and both must be positive, which tracks the two counts separately. -/
 theorem IsQueryBoundP.and_isQueryBound_pair
     {oa : OracleComp spec α}
     {p₁ p₂ : ι → Prop} [DecidablePred p₁] [DecidablePred p₂]
@@ -493,6 +587,24 @@ lemma allQueriesSatisfy_query_bind_iff (t : ι) (mx : spec t → OracleComp spec
       P t ∧ ∀ u, AllQueriesSatisfy (mx u) P :=
   Iff.rfl
 
+/-- Every query satisfies `P` exactly when, whatever the answers, every path asks only queries that
+satisfy `P`. -/
+theorem allQueriesSatisfy_iff_allPathsSatisfy (oa : OracleComp spec α) (P : ι → Prop) :
+    AllQueriesSatisfy oa P ↔ allPathsSatisfy P (fun _ => True) (fun _ => Set.univ) oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih =>
+    rw [allQueriesSatisfy_query_bind_iff, allPathsSatisfy_query_bind]
+    simp only [Set.mem_univ, forall_const, ih]
+
+/-- A computation whose queries all satisfy `P` asks only such queries on every path, for any sets
+of possible outputs. -/
+theorem AllQueriesSatisfy.allPathsSatisfy {oa : OracleComp spec α} {P : ι → Prop}
+    (h : AllQueriesSatisfy oa P) (possibleOutputs : (t : ι) → Set (spec.Range t)) :
+    OracleComp.allPathsSatisfy P (fun _ => True) possibleOutputs oa :=
+  allPathsSatisfy_mono (fun _ => id) (fun _ => id) (fun _ => Set.subset_univ _)
+    ((allQueriesSatisfy_iff_allPathsSatisfy oa P).1 h)
+
 /-- A predicate-only bound transfers along a pointwise implication of the predicates. -/
 theorem AllQueriesSatisfy.mono {oa : OracleComp spec α} {P Q : ι → Prop}
     (h : AllQueriesSatisfy oa P) (hPQ : ∀ t, P t → Q t) : AllQueriesSatisfy oa Q := by
@@ -535,14 +647,36 @@ lemma allQueriesSatisfy_of_forall {P : ι → Prop} (hP : ∀ t, P t) (oa : Orac
   exact (PFunctor.FreeM.callsIn_iff_forall_mayCall (P := spec.toPFunctor) oa).2
     fun t _ => hP t
 
+@[simp]
+lemma allQueriesSatisfy_map_iff (oa : OracleComp spec α) (f : α → β) (P : ι → Prop) :
+    AllQueriesSatisfy (f <$> oa) P ↔ AllQueriesSatisfy oa P :=
+  isQueryBound_map_iff oa f () _ _
+
+/-- Answer functions that agree on every query satisfying `P` give the same run of a program
+whose queries all satisfy `P`. -/
+theorem evalWithAnswerFn_eq_of_allQueriesSatisfy {ans ans' : QueryImpl spec Id} {P : ι → Prop}
+    (hans : ∀ t, P t → ans t = ans' t) {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P) :
+    evalWithAnswerFn ans oa = evalWithAnswerFn ans' oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => rfl
+  | query_bind t k ih =>
+    rw [allQueriesSatisfy_query_bind_iff] at h
+    rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
+      evalWithAnswerFn_liftM_query, hans t h.1, ih (ans' t) (h.2 _)]
+
 end AllQueriesSatisfy
 
 section IsPerIndexQueryBound
 
 variable [DecidableEq ι]
 
-/-- Per-index query bound: `qb t` gives the maximum number of queries to oracle `t`.
-Each query to `t` decrements `qb t` by one. Recovers the classical notion. -/
+/-- Per-index query bound: `qb t` gives the maximum number of queries at index `t`, and each
+query at `t` decrements `qb t` by one.
+
+The index of a query is its input. On a single function oracle `A →ₒ B` the index is the queried
+point `a : A`, so `qb a` bounds the queries at `a`, not the queries to the oracle as a whole. On a
+sum spec the index names the summand and the input within it. Use `IsQueryBoundP` or
+`IsTotalQueryBound` for a budget on all queries to one oracle. -/
 abbrev IsPerIndexQueryBound (oa : OracleComp spec α) (qb : ι → ℕ) : Prop :=
   IsQueryBound oa qb (fun t qb => 0 < qb t) (fun t qb => Function.update qb t (qb t - 1))
 
@@ -612,12 +746,9 @@ lemma isPerIndexQueryBound_iff_of_map_eq
 
 /-! ### Soundness: structural bound implies dynamic count bound -/
 
-/-- The structural query bound `IsPerIndexQueryBound` is sound with respect to the dynamic
-query count produced by `countingOracle`: if a computation satisfies a per-index query bound,
-then every execution path's query count is bounded.
-
-Proof strategy: induction on `OracleComp`, matching the structural `IsQueryBound` decomposition
-with the `mem_support_simulate_queryBind_iff` characterization of counting oracle support. -/
+/-- A per-index bound bounds the counts that `OracleSpec.countingOracle` records: if `oa`
+satisfies `IsPerIndexQueryBound oa qb`, then every possible result `z` of
+`countingOracle.simulate oa 0` has count `z.2 t ≤ qb t` at every index `t`. -/
 theorem IsPerIndexQueryBound.counting_bounded {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb)
     {z : α × QueryCount ι}
@@ -650,9 +781,13 @@ theorem IsPerIndexQueryBound.counting_bounded {oa : OracleComp spec α} {qb : ι
 /-! ### Uniform per-step transfer for `simulateQ`
 
 If each step `impl t` makes at most one query of the matching index `t` (and none of any
-other), the source's per-index bound transfers across `simulateQ`. Captures the
-`cachingOracle` / `seededOracle` shape, where each step delegates to a single `query t`. -/
+other), the source's per-index bound transfers across `simulateQ`. This is the shape of
+`OracleSpec.cachingOracle` and `OracleSpec.seededOracle`, where each step delegates to a single
+`query t`. -/
 
+/-- If `oa` satisfies the per-index bound `qb`, and from every state each handler step
+`(impl t).run s` makes at most one query, at the same index `t`, then
+`(simulateQ impl oa).run s` also satisfies `qb`. -/
 theorem IsPerIndexQueryBound.simulateQ_run_of_uniform_step
     {σ : Type u}
     {impl : QueryImpl spec (StateT σ (OracleComp spec))}
@@ -663,8 +798,8 @@ theorem IsPerIndexQueryBound.simulateQ_run_of_uniform_step
     (s : σ) :
     IsPerIndexQueryBound ((simulateQ impl oa).run s) qb := by
   rw [isPerIndexQueryBound_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl (fun t s => by
-    simpa only [Pi.single, Function.update] using
+  exact h.run_liftM impl.toHandler (fun t s => by
+    simpa only [Pi.single, Function.update, QueryImpl.toHandler_apply] using
       (isPerIndexQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
 
 /-- Stateless analogue of `IsPerIndexQueryBound.simulateQ_run_of_uniform_step`: when the
@@ -686,8 +821,8 @@ end IsPerIndexQueryBound
 
 /-! ### Total query bounds -/
 
-/-- A total query bound: the computation makes at most `n` queries total
-(across all oracle indices). -/
+/-- Total query bound: on every path, `oa` makes at most `n` queries, counted over all indices
+together and with repeated queries counted each time. -/
 @[expose]
 def IsTotalQueryBound (oa : OracleComp spec α) (n : ℕ) : Prop :=
   IsQueryBound oa n (fun _ b => 0 < b) (fun _ b => b - 1)
@@ -746,7 +881,7 @@ theorem isTotalQueryBound_bind_of_mem_support
     (hsuffix : ∀ x ∈ support oa, IsTotalQueryBound (ob x) suffixBound) :
     IsTotalQueryBound (oa >>= ob) (prefixBound + suffixBound) := by
   rw [isTotalQueryBound_iff_isChargeBound] at hprefix ⊢
-  exact hprefix.bind_supp fun x hx =>
+  exact hprefix.bind_support fun x hx =>
     (isTotalQueryBound_iff_isChargeBound _ _).1 (hsuffix x hx)
 
 /-- If `oa >>= ob` has a total query bound `n`, then `oa` alone has total query bound `n`
@@ -809,6 +944,26 @@ lemma IsTotalQueryBound.of_bind_query_prefix [∀ t, Nonempty (spec.Range t)]
         absurd (hz ▸ h.2 (Classical.arbitrary _)) not_isTotalQueryBound_bind_query_prefix_zero
       exact ⟨hn, fun u => ih u (n := n - 1) (Nat.sub_add_cancel hn ▸ h.2 u)⟩
 
+/-- A total query bound implies a predicate-targeted bound for every predicate `p`. -/
+theorem IsTotalQueryBound.isQueryBoundP {p : ι → Prop} [DecidablePred p] {oa : OracleComp spec α}
+    {n : ℕ} (h : IsTotalQueryBound oa n) : IsQueryBoundP oa p n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure _ => trivial
+  | query_bind t mx ih =>
+      rw [isTotalQueryBound_query_bind_iff] at h
+      rw [isQueryBoundP_query_bind_iff]
+      refine ⟨Or.inr h.1, fun u => ?_⟩
+      split
+      · exact ih u (h.2 u)
+      · exact (ih u (h.2 u)).mono (Nat.sub_le _ _)
+
+/-- With the always-true predicate, `IsQueryBoundP` reduces to `IsTotalQueryBound`. -/
+lemma isQueryBoundP_true_iff (oa : OracleComp spec α) (n : ℕ) :
+    IsQueryBoundP oa (fun _ => True) n ↔ IsTotalQueryBound oa n := by
+  refine isQueryBound_congr (fun t b => ?_) (fun t b => ?_) <;> simp
+
+/-- If `oa` makes at most `n` queries and from every state each handler step `(impl t).run s`
+makes at most one query, then `(simulateQ impl oa).run s` makes at most `n` queries. -/
 theorem IsTotalQueryBound.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec ι'}
      {σ : Type u}
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
@@ -818,7 +973,7 @@ theorem IsTotalQueryBound.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSp
     (s : σ) :
     IsTotalQueryBound ((simulateQ impl oa).run s) n := by
   rw [isTotalQueryBound_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl
+  exact h.run_liftM impl.toHandler
     (fun t s => (isTotalQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
 
 /-- Stateless analogue of `IsTotalQueryBound.simulateQ_run_of_step`: when the simulation

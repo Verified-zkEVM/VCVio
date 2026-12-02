@@ -22,6 +22,23 @@ hypergeometric recursion `NegHypergeom.expectedDraws`, and `lintegral_evalDist_l
 gives the resulting closed-form bound. Exhaustion needs no separate treatment: the loop simply
 returns the whole pool, and `NegHypergeom.expectedDraws_le` already covers that case.
 
+## Main definitions
+
+* `ProbComp.drawUntil accept r pool`: draw uniformly without replacement from `pool` until `r`
+  drawn values are accepted or the pool is empty, and return the values drawn, in order.
+
+## Main statements
+
+* `ProbComp.drawUntil_map`: relabelling the pool by any map relabels the values drawn.
+* `ProbComp.countP_of_mem_support_drawUntil`: every run collects `min r (pool.countP accept)`
+  accepting values.
+* `ProbComp.lintegral_evalDist_length_drawUntil`: the expected number of draws is
+  `NegHypergeom.expectedDraws` at the pool's length, its number of accepting values and `r`.
+* `ProbComp.lintegral_evalDist_length_drawUntil_le`: the expected number of draws is at most
+  `r * (pool.length + 1) / (pool.countP accept + 1)`.
+
+## Implementation notes
+
 The pool is a `List`, not a `Finset`, because a draw is an index rather than a value: that keeps
 the loop in `ProbComp` with no failure branch, makes the recursion terminate on the pool's length,
 and costs nothing, since positions are what the counting argument uses anyway. Duplicates in the
@@ -120,13 +137,57 @@ theorem drawUntil_cons (accept : S → Bool) (r : ℕ) (x : S) (xs : List S) :
           drawUntil accept (if accept y then r else r + 1) ((x :: xs).eraseIdx i)) := by
   rw [drawUntil]
 
+/-- A uniform draw from `Fin (a + 1)` can be read as one from `Fin (b + 1)` when `a = b`. Stated
+with free bounds so that the cast can be moved past a dependent continuation. -/
+theorem uniformFin_bind_congr {α : Type} {a b : ℕ} (h : a = b) (f : Fin (a + 1) → ProbComp α) :
+    ($[0..a] >>= f) = $[0..b] >>= fun i => f (Fin.cast (by omega) i) := by
+  subst h
+  rfl
+
+/-- Relabelling the pool relabels the run. The loop samples positions, never values, so any map of
+the pool commutes with it, injective or not. -/
+theorem drawUntil_map {T : Type} (g : S → T) (accept : T → Bool) (n : ℕ) :
+    ∀ (r : ℕ) (l : List S), l.length = n →
+      drawUntil accept r (l.map g) = List.map g <$> drawUntil (accept ∘ g) r l := by
+  induction n with
+  | zero =>
+      intro r l hl
+      obtain rfl := List.length_eq_zero_iff.mp hl
+      simp
+  | succ n ih =>
+      intro r l hl
+      cases r with
+      | zero => simp
+      | succ r =>
+          obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
+          rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
+            uniformFin_bind_congr (List.length_map g)]
+          refine bind_congr fun i => ?_
+          simp only [Fin.val_cast]
+          have hxs : xs.length = n := by simpa using hl
+          rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
+          · simp only [Fin.val_zero, List.getElem_cons_zero, List.eraseIdx_cons_zero,
+              Function.comp_apply]
+            rw [ih _ _ hxs]
+            simp only [Functor.map_map, Function.comp_def]
+            rfl
+          · have hj : (j : ℕ) < xs.length := by simp
+            have hlen : (x :: xs.eraseIdx j).length = n := by
+              rw [List.length_cons, List.length_eraseIdx_of_lt hj]
+              omega
+            simp only [Fin.val_succ, List.getElem_cons_succ, List.eraseIdx_cons_succ,
+              List.getElem_map, List.eraseIdx_map, Function.comp_apply]
+            simp only [← List.map_cons, ih _ _ hlen]
+            simp only [Functor.map_map, Function.comp_def]
+            rfl
 
 /-! ## What the loop returns
 
 Success is a property of the pool alone: the loop collects `r` accepting values exactly when the
-pool holds that many, and otherwise stops having drained it. That is what lets the extractor read
-its own success off the acceptance table. -/
+pool holds that many, and otherwise stops having drained it. A caller can therefore read off from
+the pool, before running the loop, whether it will collect `r` accepting values. -/
 
+/-- Every value that a run draws comes from the pool. -/
 theorem mem_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
       ∀ y ∈ d, y ∈ l := by
@@ -157,6 +218,7 @@ theorem mem_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
         · exact List.getElem_mem hi
         · exact List.mem_of_mem_eraseIdx (ih _ _ hlen rest hrest y hy)
 
+/-- A run on a pool without duplicates draws no value twice. -/
 theorem nodup_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → l.Nodup → ∀ d ∈ support (drawUntil accept r l),
       d.Nodup := by

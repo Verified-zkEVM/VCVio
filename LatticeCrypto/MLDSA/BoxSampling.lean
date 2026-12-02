@@ -66,6 +66,15 @@ theorem boxDecode_get (c : ℕ) {k w : ℕ} (a : BoxSample k w) (j : Fin k) (i :
   rw [boxDecode, Poly.get_vectorOfFn]
   exact Poly.get_ofPi _ i
 
+/-- Decoding reads each component of a raw sample on its own. -/
+theorem boxDecode_get_eq_of_get_eq (c : ℕ) {k w : ℕ} {a b : BoxSample k w} {j : Fin k}
+    (h : a.get j = b.get j) : (boxDecode c a).get j = (boxDecode c b).get j :=
+  Poly.ext_get_eq fun i => by rw [boxDecode_get, boxDecode_get, h]
+
+/-- There are `w ^ (256 k)` raw samples. -/
+theorem card_boxSample (k w : ℕ) : Fintype.card (BoxSample k w) = w ^ (ringDegree * k) := by
+  rw [Fintype.card_arrayVector, Fintype.card_arrayVector, Fintype.card_fin, ← pow_mul]
+
 /-- The centered representative of a decoded coefficient is `c - v` when `2c < q` and
 `w ≤ 2c + 1`. -/
 theorem centeredRepr_boxDecodeCoeff {c w : ℕ} (hq : 2 * c < modulus) (hw : w ≤ 2 * c + 1)
@@ -175,10 +184,6 @@ theorem prEvent_sampleMaskVec_polyVecNorm_lt (k : ℕ) {gamma1 b : ℕ} [NeZero 
       ((2 * b - 1 : ℕ) : ℝ≥0∞) ^ (ringDegree * k) /
         ((2 * gamma1 : ℕ) : ℝ≥0∞) ^ (ringDegree * k) := by
   classical
-  have hden : Fintype.card (BoxSample k (2 * gamma1)) = (2 * gamma1) ^ (ringDegree * k) := by
-    rw [Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun,
-      Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_fin, Fintype.card_fin, ← pow_mul]
   have hgate : ∀ v : RqVec k, polyVecNorm v < b ↔ ∀ (j : Fin k) (i : Fin ringDegree),
       -(b : ℤ) < centeredRepr ((v.get j).get i) ∧
         centeredRepr ((v.get j).get i) ≤ (b : ℤ) - 1 := fun v => by
@@ -201,7 +206,8 @@ theorem prEvent_sampleMaskVec_polyVecNorm_lt (k : ℕ) {gamma1 b : ℕ} [NeZero 
       (by omega) (by omega)]
     congr 1
     omega
-  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample, hnum, hden]
+  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample, hnum,
+    card_boxSample]
   push_cast
   rfl
 

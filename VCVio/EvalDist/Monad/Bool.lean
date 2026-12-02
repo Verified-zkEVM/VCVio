@@ -13,10 +13,25 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 /-!
 # Boolean guessing experiments under measure semantics
 
-A fair hidden bit and two lossless Boolean branches have a guessing bias equal to the branches'
-distinguishing distance. The monad is arbitrary; fairness and losslessness are semantic hypotheses.
-Two lossless Boolean computations, each at most as likely as the other to return either bit, have
-the same law.
+This file proves two laws about `Bool`-valued computations in any monad `m` with
+`EvalDistSemantics m` and `LawfulEvalDistSemantics m`. The hypotheses are stated on the measures
+`𝒟[·]`: a coin is fair when it returns `true` and `false` with probability `1 / 2` each, and a
+computation is lossless when its measure is a probability measure.
+
+In the guessing game, a fair `coin` picks a hidden bit `b`, the game runs `real` when `b` is
+`true` and `rand` otherwise, and the guess `z` wins when `b == z`. If `real` and `rand` are
+lossless, the bias of the game equals the distance between `real` and `rand`. Here
+`MeasureTheory.Measure.boolBias` of the game is `|Pr[b == z] - Pr[b != z]|`, twice the textbook
+advantage `|Pr[b == z] - 1/2|`, and `MeasureTheory.Measure.boolDist` is the absolute difference
+of the probabilities that `real` and `rand` return `true`.
+
+## Main statements
+
+* `evalDist_boolBias_bind_coin`: the bias of the guessing game equals the distance between its
+  two lossless branches.
+* `evalDist_eq_of_prEvent_le`: if a lossless `mx` is at most as likely as a lossless `my` to
+  return `true`, and also at most as likely to return `false`, then `mx` and `my` have the same
+  measure.
 -/
 
 public section
@@ -25,7 +40,9 @@ open MeasureTheory
 
 universe v
 
-/-- Fair hidden-bit guessing has the Boolean distance of its two lossless branches. -/
+/-- In the game that flips a fair `coin` to a bit `b`, runs `real` if `b` is `true` and `rand`
+otherwise, and outputs `b == z` for the result `z`, the bias `|Pr[true] - Pr[false]|` of the
+output equals `|Pr[real = true] - Pr[rand = true]|`. Both branches must be lossless. -/
 theorem evalDist_boolBias_bind_coin {m : Type → Type v} [Monad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     (coin real rand : m Bool) [IsProbabilityMeasure 𝒟[real]] [IsProbabilityMeasure 𝒟[rand]]
@@ -50,9 +67,9 @@ theorem evalDist_boolBias_bind_coin {m : Type → Type v} [Monad m]
   exact Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand]
     htrue hfalse (by simp) (by simp)
 
-/-- Two lossless Boolean computations, each at most as likely as the other to return `true` and to
-return `false`, have the same law: under a probability measure each bit's mass is one minus the
-other's, so the two inequalities are equalities. -/
+/-- If a lossless `mx` is at most as likely as a lossless `my` to return `true`, and also at most
+as likely to return `false`, then `𝒟[mx] = 𝒟[my]`. Under a probability measure the mass of each
+bit is one minus the mass of the other. The two inequalities are therefore equalities. -/
 theorem evalDist_eq_of_prEvent_le {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {mx my : m Bool}
     [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]]

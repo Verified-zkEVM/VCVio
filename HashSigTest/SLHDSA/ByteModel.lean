@@ -11,11 +11,13 @@ public import HashSig.SLHDSA.Concrete.Codec
 public import Lean.Data.Json.Parser
 
 /-!
-# SLH-DSA over a single SHAKE256 oracle, checked
+# SLH-DSA over a single SHAKE256 oracle and NIST ACVP records, checked
 
 `HashSig.SLHDSA.Security.ByteModel` states SLH-DSA over one random oracle on byte strings, and
 `HashSig.SLHDSA.Security.ByteConformance` identifies it, with the oracle answered by SHAKE256,
-with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets.
+with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets. Its
+executable also runs NIST ACVP internal-interface records against the approved SHAKE and SHA-2
+primitive bundles.
 
 * **Conformance at the shipped sets, both signing modes.** At SLH-DSA-SHAKE-128s with
   deterministic signing (`opt_rand = PK.seed`) and at SLH-DSA-SHAKE-256f with hedged signing
@@ -27,16 +29,17 @@ with FIPS 205's SHAKE internal algorithms. This file checks both at concrete par
   `shakePRFmsg` and `shakeHmsg` on concrete inputs; the same answer at a layout with `PK.seed` and
   `ADRS` swapped, or with `R` and `PK.root` swapped, does not (negative controls). Prefix
   consistency evaluates at the 256s widths `n = 32`, `m = 47`.
-* **The right-hand side of conformance against NIST vectors**, in the same executable. At
-  SLH-DSA-SHAKE-128f, `GeneralScheme.keygenInternal`, `signInternal` and `verifyInternal` at the
-  SHAKE bundle reproduce five NIST ACVP-Server SLH-DSA sample vectors (commit `975de31e`), stored
-  with their provenance in `ByteModelVectors/vectors.json`: keyGen test case 31 (public and secret
-  key), internal-interface sigGen test cases 137 (deterministic, `addrnd = PK.seed`) and 448
-  (hedged, `addrnd` the vector's additional randomness), and internal-interface sigVer test cases
-  223 (accepted) and 219 (rejected, a full-length signature that decodes). A perturbed `SK.seed`
-  is a negative control for key generation. The same checks also run five independent records
-  each at SHAKE-192f and SHAKE-256f: keyGen 71/111; deterministic sigGen 148/154;
-  hedged sigGen 461/462; and valid/invalid sigVer 232/225 and 239/241.
+* **Approved SHAKE and SHA-2 implementations against NIST vectors.** The same executable runs
+  five internal-interface ACVP records per set at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f
+  and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2 sets run the
+  FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys, exact
+  deterministic and hedged signature bytes, and one accepting and one rejecting verification of a
+  full-length signature. A perturbed `SK.seed` is a negative control for key generation. The
+  record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
+  concrete side of the single-oracle conformance theorem. A fixture must declare
+  `schema_version` 1, and each byte field must be an even number of hexadecimal digits: anything
+  else stops the executable with an error naming the file, record and field, and the executable
+  checks those rejections on malformed values.
 * **The oracle does not separate roles.** A tweakable-hash string and a `PRF_msg` string can be the
   same bytes, so the two queries are one oracle point (`encode_thash_eq_encode_prfMsg`): the model
   is a single function, as FIPS 205's SHAKE instantiation is, unlike the three-oracle model of
@@ -191,130 +194,212 @@ def checkMultiBlockPrefixes : IO Unit := do
       ((Keccak.shake128 input long).data.toList.take short ==
         (Keccak.shake128 input short).data.toList)
 
-/-! ## NIST ACVP vectors at SLH-DSA-SHAKE-128f -/
+/-! ## NIST ACVP internal-interface vectors -/
 
-/-- SLH-DSA-SHAKE-128f. -/
-abbrev vp128f : ValidatedParams := FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f
+/-- The value of a hexadecimal digit, or `none` for any other character. -/
+def hexDigit? (c : Char) : Option ℕ :=
+  if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c ∧ c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c ∧ c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
 
-/-- The value of a hexadecimal digit. -/
-def hexValue (c : Char) : ℕ :=
-  if '0' ≤ c ∧ c ≤ '9' then c.toNat - '0'.toNat
-  else if 'a' ≤ c ∧ c ≤ 'f' then c.toNat - 'a'.toNat + 10
-  else if 'A' ≤ c ∧ c ≤ 'F' then c.toNat - 'A'.toNat + 10
-  else 0
+/-- The bytes of a list of hexadecimal digit values, two digits per byte, high digit first. -/
+def bytesOfHexDigits : List ℕ → List Byte
+  | high :: low :: rest => (high * 16 + low).toUInt8 :: bytesOfHexDigits rest
+  | _ => []
 
-/-- The bytes of a hexadecimal string. -/
-def parseHex (hex : String) : List Byte :=
-  let cs := hex.toList.toArray
-  (List.range (cs.size / 2)).map fun i =>
-    (hexValue cs[2 * i]! * 16 + hexValue cs[2 * i + 1]!).toUInt8
+/-- The bytes of a hexadecimal string. A string with an odd number of characters, or with a
+character that is not a hexadecimal digit, is an error. -/
+def parseHex (hex : String) : Except String (List Byte) := do
+  let chars := hex.toList
+  unless chars.length % 2 == 0 do
+    throw s!"odd number of hexadecimal digits ({chars.length})"
+  let digits ← chars.mapM fun c => match hexDigit? c with
+    | some digit => pure digit
+    | none => throw s!"{c.quote} is not a hexadecimal digit"
+  pure (bytesOfHexDigits digits)
 
-/-- The field `key` of a fixture record. -/
-def field (α : Type) [Lean.FromJson α] (record : Lean.Json) (key : String) : IO α :=
-  match record.getObjValAs? α key with
-  | .ok value => pure value
-  | .error error => throw (IO.userError s!"ACVP fixture: field {key}: {error}")
+/-- The field `key` of the fixture record `label`. A missing field and a value of the wrong type
+are errors naming the record and field. -/
+def field (α : Type) [Lean.FromJson α] (label : String) (record : Lean.Json) (key : String) :
+    IO α :=
+  match record.getObjVal? key with
+  | .error _ => throw (IO.userError s!"ACVP fixture {label}: field {key} is missing")
+  | .ok json => match Lean.fromJson? json with
+    | .ok value => pure value
+    | .error error => throw (IO.userError s!"ACVP fixture {label}: field {key}: {error}")
 
-/-- The hexadecimal field `key` of a fixture record, as bytes. -/
-def hexField (record : Lean.Json) (key : String) : IO (List Byte) :=
-  parseHex <$> field String record key
+/-- The hexadecimal field `key` of the fixture record `label`, as bytes. -/
+def hexField (label : String) (record : Lean.Json) (key : String) : IO (List Byte) := do
+  match parseHex (← field String label record key) with
+  | .ok bytes => pure bytes
+  | .error error => throw (IO.userError s!"ACVP fixture {label}: field {key}: {error}")
+
+/-- Whether `action` throws exactly the error `message`. -/
+def throwsExactly {α : Type} (action : IO α) (message : String) : IO Bool := do
+  try
+    discard action
+    pure false
+  catch error =>
+    pure (toString error == message)
+
+/-- The hexadecimal decoder reads both letter cases, rejects an odd number of digits and any
+character that is not a hexadecimal digit, and `hexField` reports a malformed value with its
+record and field. -/
+def checkHexDecoder : IO Unit := do
+  ensure "hex decodes both letter cases"
+    ((parseHex "00ff7Fa0").toOption == some [0, 255, 127, 160])
+  ensure "hex decodes the empty string" ((parseHex "").toOption == some [])
+  for hex in ["0", "abc", "00ff7Fa0f", "0Z", "Z0", "ff00zz", "0x00", " 00", "00 ", "+1", "０0",
+      "g0"] do
+    ensure s!"hex rejects {hex.quote}" !(parseHex hex).isOk
+  let record := Lean.Json.mkObj [("tcId", 1), ("skSeed", "00f"), ("signature", "00Z0")]
+  ensure "hexField names the record and field of an odd-length value"
+    (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "skSeed")
+      "ACVP fixture vectors-test.json keyGen tcId 1: field skSeed: \
+        odd number of hexadecimal digits (3)")
+  ensure "hexField names the record and field of a non-hexadecimal value"
+    (← throwsExactly (hexField "vectors-test.json sigGen tcId 1" record "signature")
+      "ACVP fixture vectors-test.json sigGen tcId 1: field signature: \
+        'Z' is not a hexadecimal digit")
+  ensure "hexField names a missing field"
+    (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "pk")
+      "ACVP fixture vectors-test.json keyGen tcId 1: field pk is missing")
+  ensure "hexField rejects a number"
+    (← throwsExactly (hexField "vectors-test.json keyGen tcId 1" record "tcId")
+      "ACVP fixture vectors-test.json keyGen tcId 1: field tcId: String expected")
+
+/-- The fixture schema version the executable reads. -/
+def acvpSchemaVersion : ℕ := 1
+
+/-- The fixture `file` declares `schema_version` `acvpSchemaVersion`. -/
+def checkSchemaVersion (file : String) (root : Lean.Json) : IO Unit := do
+  let version ← field ℕ file root "schema_version"
+  unless version == acvpSchemaVersion do
+    throw (IO.userError
+      s!"ACVP fixture {file}: field schema_version: {version}, supported {acvpSchemaVersion}")
+
+/-- `checkSchemaVersion` accepts version 1 and rejects another number, a string, a boolean, a
+decimal fraction and a missing field, naming the fixture and field. -/
+def checkSchemaVersionRejections : IO Unit := do
+  let root (version : Lean.Json) := Lean.Json.mkObj [("schema_version", version)]
+  checkSchemaVersion "vectors-test.json" (root 1)
+  ensure "schema_version 2 is rejected"
+    (← throwsExactly (checkSchemaVersion "vectors-test.json" (root 2))
+      "ACVP fixture vectors-test.json: field schema_version: 2, supported 1")
+  let invalid : List Lean.Json :=
+    ["future-wire-format", true, .num { mantissa := 10, exponent := 1 }]
+  for version in invalid do
+    ensure s!"schema_version {version.compress} is rejected"
+      (← throwsExactly (checkSchemaVersion "vectors-test.json" (root version))
+        "ACVP fixture vectors-test.json: field schema_version: Natural number expected")
+  ensure "a missing schema_version is reported by name"
+    (← throwsExactly (checkSchemaVersion "vectors-test.json" (Lean.Json.mkObj []))
+      "ACVP fixture vectors-test.json: field schema_version is missing")
 
 /-- ACVP keyGen: `slh_keygen_internal` at the record's seeds gives its public and secret keys. -/
-def checkKeyGen (vp : ValidatedParams) (record : Lean.Json) : IO Unit := do
-  let n := vp.params.n
-  let tcId ← field ℕ record "tcId"
-  let skSeed ← hexField record "skSeed"
-  let skPrf ← hexField record "skPrf"
-  let pkSeed ← hexField record "pkSeed"
-  ensure s!"keyGen tcId {tcId}: seed widths"
+def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+  let n := set.params.n
+  let codec := approvedWireCodec set
+  let tcId ← field ℕ s!"{file} keyGen" record "tcId"
+  let label := s!"{file} keyGen tcId {tcId}"
+  let skSeed ← hexField label record "skSeed"
+  let skPrf ← hexField label record "skPrf"
+  let pkSeed ← hexField label record "pkSeed"
+  ensure s!"{label}: seed widths"
     (skSeed.length == n && skPrf.length == n && pkSeed.length == n)
-  let (pk, sk) := GeneralScheme.keygenInternal vp (shakePrimitives vp.params)
-    (bytesOfList n skSeed) (bytesOfList n skPrf) (bytesOfList n pkSeed)
-  ensure s!"keyGen tcId {tcId}: pk"
-    (encodePublicKey (shakeWireCodec vp.params) pk == (← hexField record "pk"))
-  ensure s!"keyGen tcId {tcId}: sk"
-    (encodeSecretKey (shakeWireCodec vp.params) sk == (← hexField record "sk"))
-  -- negative control: a different `SK.seed` gives a different `PK.root`
-  let (pk', _) := GeneralScheme.keygenInternal vp (shakePrimitives vp.params)
-    (bytesOfList n (skSeed.modifyHead (· ^^^ 1))) (bytesOfList n skPrf) (bytesOfList n pkSeed)
-  ensure s!"keyGen tcId {tcId}: perturbed SK.seed is rejected"
-    (encodePublicKey (shakeWireCodec vp.params) pk' != (← hexField record "pk"))
+  let keygen := fun seed =>
+    GeneralScheme.keygenInternal set.validatedParams (approvedPrimitives set)
+      (codec.skSeed.equiv.symm (bytesOfList n seed)) (codec.skPrf.equiv.symm (bytesOfList n skPrf))
+      (codec.pkSeed.equiv.symm (bytesOfList n pkSeed))
+  let (pk, sk) := keygen skSeed
+  let expectedPk ← hexField label record "pk"
+  ensure s!"{label}: pk" (encodeApprovedPublicKey set pk == expectedPk)
+  ensure s!"{label}: sk" (encodeApprovedSecretKey set sk == (← hexField label record "sk"))
+  let (pk', _) := keygen (skSeed.modifyHead (· ^^^ 1))
+  ensure s!"{label}: perturbed SK.seed is rejected"
+    (encodeApprovedPublicKey set pk' != expectedPk)
 
 /-- ACVP sigGen, internal interface: `slh_sign_internal` gives the record's signature, with
 `addrnd = PK.seed` for a deterministic record and the record's additional randomness otherwise. -/
-def checkSigGen (vp : ValidatedParams) (record : Lean.Json) : IO Unit := do
-  let tcId ← field ℕ record "tcId"
-  let sk ← match decodeSecretKey (shakeWireCodec vp.params) (← hexField record "sk") with
+def checkSigGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+  let tcId ← field ℕ s!"{file} sigGen" record "tcId"
+  let label := s!"{file} sigGen tcId {tcId}"
+  let sk ← match decodeApprovedSecretKey set (← hexField label record "sk") with
     | .ok sk => pure sk
-    | .error _ => throw (IO.userError s!"sigGen tcId {tcId}: secret key does not decode")
-  let addrnd ← if ← field Bool record "deterministic" then
-      pure (shakeRandomizerOfPkSeed vp.params sk.pkSeed)
+    | .error _ => throw (IO.userError s!"{label}: secret key does not decode")
+  let addrnd ← if ← field Bool label record "deterministic" then
+      pure (approvedRandomizerOfPkSeed set sk.pkSeed)
     else do
-      let bytes ← hexField record "additionalRandomness"
-      ensure s!"sigGen tcId {tcId}: randomness width" (bytes.length == vp.params.n)
-      pure (bytesOfList vp.params.n bytes)
-  let sig := GeneralScheme.signInternal vp (shakePrimitives vp.params)
-    (← hexField record "message") sk addrnd
-  ensure s!"sigGen tcId {tcId}: signature"
-    (encodeSignature vp (shakeWireCodec vp.params) sig == (← hexField record "signature"))
+      let bytes ← hexField label record "additionalRandomness"
+      ensure s!"{label}: randomness width" (bytes.length == set.params.n)
+      pure ((approvedWireCodec set).y.equiv.symm (bytesOfList set.params.n bytes))
+  let sig := GeneralScheme.signInternal set.validatedParams (approvedPrimitives set)
+    (← hexField label record "message") sk addrnd
+  ensure s!"{label}: signature"
+    (encodeApprovedSignature set sig == (← hexField label record "signature"))
 
 /-- ACVP sigVer, internal interface: `slh_verify_internal` returns the record's verdict. -/
-def checkSigVer (vp : ValidatedParams) (record : Lean.Json) : IO Unit := do
-  let tcId ← field ℕ record "tcId"
-  let pk ← match decodePublicKey (shakeWireCodec vp.params) (← hexField record "pk") with
+def checkSigVer (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+  let tcId ← field ℕ s!"{file} sigVer" record "tcId"
+  let label := s!"{file} sigVer tcId {tcId}"
+  let pk ← match decodeApprovedPublicKey set (← hexField label record "pk") with
     | .ok pk => pure pk
-    | .error _ => throw (IO.userError s!"sigVer tcId {tcId}: public key does not decode")
-  let sig ← match decodeSignature vp (shakeWireCodec vp.params)
-      (← hexField record "signature") with
+    | .error _ => throw (IO.userError s!"{label}: public key does not decode")
+  let sig ← match decodeApprovedSignature set (← hexField label record "signature") with
     | .ok sig => pure sig
-    | .error _ => throw (IO.userError s!"sigVer tcId {tcId}: signature does not decode")
-  ensure s!"sigVer tcId {tcId}: verdict"
-    (GeneralScheme.verifyInternal vp (shakePrimitives vp.params)
-      (← hexField record "message") sig pk == (← field Bool record "testPassed"))
+    | .error _ => throw (IO.userError s!"{label}: signature does not decode")
+  letI : DecidableEq (approvedPrimitives set).Y := (approvedWireCodec set).y.equiv.decidableEq
+  ensure s!"{label}: verdict"
+    (GeneralScheme.verifyInternal set.validatedParams (approvedPrimitives set)
+      (← hexField label record "message") sig pk == (← field Bool label record "testPassed"))
 
-/-- The pinned ACVP records of `ByteModelVectors/vectors.json`. -/
-def checkAcvp : IO Unit := do
-  let source ← IO.FS.readFile "HashSigTest/SLHDSA/ByteModelVectors/vectors.json"
+/-- The directory of the pinned ACVP fixtures, relative to the repository root. -/
+def acvpFixtureDir : System.FilePath := "HashSigTest/SLHDSA/ByteModelVectors"
+
+/-- The pinned ACVP fixtures: parameter set, file in `acvpFixtureDir`, and the key-generation,
+signing (deterministic, hedged) and verification (accepted, rejected) test-case IDs. -/
+def acvpFixtures : List (FipsParameterSet × String × Array ℕ × Array ℕ × Array ℕ) := [
+  (.SLHDSA_SHAKE_128f, "vectors.json", #[31], #[137, 448], #[223, 219]),
+  (.SLHDSA_SHAKE_192f, "vectors-192f.json", #[71], #[148, 461], #[232, 225]),
+  (.SLHDSA_SHAKE_256f, "vectors-256f.json", #[111], #[154, 462], #[239, 241]),
+  (.SLHDSA_SHA2_128f, "vectors-sha2-128f.json", #[21], #[115, 433], #[174, 169]),
+  (.SLHDSA_SHA2_192f, "vectors-sha2-192f.json", #[61], #[122, 437], #[183, 184])]
+
+/-- The `.json` files in `acvpFixtureDir`. -/
+def acvpFixtureFiles : IO (Array String) := do
+  let entries ← acvpFixtureDir.readDir
+  pure (entries.map (·.fileName) |>.filter (·.endsWith ".json"))
+
+/-- Checks the pinned ACVP records of one fixture at an approved parameter set and returns how
+many records it checked. -/
+def checkAcvp (set : FipsParameterSet) (filename : String)
+    (keyIds signIds verifyIds : Array ℕ) : IO ℕ := do
+  let source ← IO.FS.readFile (acvpFixtureDir / filename)
   let root ← match Lean.Json.parse source with
     | .ok root => pure root
-    | .error error => throw (IO.userError s!"ACVP fixture rejected: {error}")
-  ensure "ACVP fixture parameter set"
-    ((← field String root "parameterSet") == "SLH-DSA-SHAKE-128f")
-  let keyGen ← field (Array Lean.Json) root "keyGen"
-  let sigGen ← field (Array Lean.Json) root "sigGen"
-  let sigVer ← field (Array Lean.Json) root "sigVer"
-  ensure "ACVP fixture keyGen cases" ((← keyGen.mapM (field ℕ · "tcId")) == #[31])
-  ensure "ACVP fixture sigGen cases" ((← sigGen.mapM (field ℕ · "tcId")) == #[137, 448])
+    | .error error => throw (IO.userError s!"ACVP fixture {filename} rejected: {error}")
+  checkSchemaVersion filename root
+  ensure "ACVP fixture parameter set" ((← field String filename root "parameterSet") == set.name)
+  let keyGen ← field (Array Lean.Json) filename root "keyGen"
+  let sigGen ← field (Array Lean.Json) filename root "sigGen"
+  let sigVer ← field (Array Lean.Json) filename root "sigVer"
+  ensure "ACVP fixture keyGen cases"
+    ((← keyGen.mapM (field ℕ s!"{filename} keyGen" · "tcId")) == keyIds)
+  ensure "ACVP fixture sigGen cases"
+    ((← sigGen.mapM (field ℕ s!"{filename} sigGen" · "tcId")) == signIds)
   ensure "ACVP fixture sigGen modes"
-    ((← sigGen.mapM (field Bool · "deterministic")) == #[true, false])
-  ensure "ACVP fixture sigVer cases" ((← sigVer.mapM (field ℕ · "tcId")) == #[223, 219])
+    ((← sigGen.mapM (field Bool s!"{filename} sigGen" · "deterministic")) == #[true, false])
+  ensure "ACVP fixture sigVer cases"
+    ((← sigVer.mapM (field ℕ s!"{filename} sigVer" · "tcId")) == verifyIds)
   ensure "ACVP fixture sigVer verdicts"
-    ((← sigVer.mapM (field Bool · "testPassed")) == #[true, false])
-  keyGen.forM (checkKeyGen vp128f)
-  sigGen.forM (checkSigGen vp128f)
-  sigVer.forM (checkSigVer vp128f)
-
-/-- Independent key generation, both signing modes, and valid/invalid verification at a
-pinned wider SHAKE parameter set. -/
-def checkAcvpWide (set : FipsParameterSet) (width : Nat)
-    (keyIds signIds verifyIds : Array Nat) : IO Unit := do
-  let source ← IO.FS.readFile s!"HashSigTest/SLHDSA/ByteModelVectors/vectors-{width}f.json"
-  let root ← match Lean.Json.parse source with
-    | .ok root => pure root
-    | .error error => throw (IO.userError s!"ACVP fixture rejected: {error}")
-  ensure "ACVP wide parameter set"
-    ((← field String root "parameterSet") == s!"SLH-DSA-SHAKE-{width}f")
-  let keyGen ← field (Array Lean.Json) root "keyGen"
-  let sigGen ← field (Array Lean.Json) root "sigGen"
-  let sigVer ← field (Array Lean.Json) root "sigVer"
-  ensure "ACVP wide keyGen cases" ((← keyGen.mapM (field Nat · "tcId")) == keyIds)
-  ensure "ACVP wide sigGen cases" ((← sigGen.mapM (field Nat · "tcId")) == signIds)
-  ensure "ACVP wide sigGen modes" ((← sigGen.mapM (field Bool · "deterministic")) == #[true, false])
-  ensure "ACVP wide sigVer cases" ((← sigVer.mapM (field Nat · "tcId")) == verifyIds)
-  ensure "ACVP wide sigVer verdicts" ((← sigVer.mapM (field Bool · "testPassed")) == #[true, false])
-  keyGen.forM (checkKeyGen set.validatedParams)
-  sigGen.forM (checkSigGen set.validatedParams)
-  sigVer.forM (checkSigVer set.validatedParams)
+    ((← sigVer.mapM (field Bool s!"{filename} sigVer" · "testPassed")) == #[true, false])
+  keyGen.forM (checkKeyGen set filename)
+  sigGen.forM (checkSigGen set filename)
+  sigVer.forM (checkSigVer set filename)
+  let count := keyGen.size + sigGen.size + sigVer.size
+  IO.println s!"{set.name}: {count} ACVP records PASS"
+  pure count
 
 /-! ## The oracle does not separate roles -/
 
@@ -358,13 +443,18 @@ example (set : FipsParameterSet) (t : (hashSpec (shakeCore set.validatedParams))
 def main : IO Unit := do
   checkRoles
   checkMultiBlockPrefixes
-  checkAcvp
-  checkAcvpWide .SLHDSA_SHAKE_192f 192 #[71] #[148, 461] #[232, 225]
-  checkAcvpWide .SLHDSA_SHAKE_256f 256 #[111] #[154, 462] #[239, 241]
-  IO.println "SLH-DSA byte-model tests: PASS \
+  checkHexDecoder
+  checkSchemaVersionRejections
+  let files ← acvpFixtureFiles
+  ensure "every ACVP fixture file has exactly one entry in acvpFixtures"
+    (files.size == acvpFixtures.length &&
+      files.all fun file => (acvpFixtures.filter (·.2.1 == file)).length == 1)
+  let counts ← acvpFixtures.mapM fun (set, file, keyIds, signIds, verifyIds) =>
+    checkAcvp set file keyIds signIds verifyIds
+  IO.println s!"SLH-DSA byte-model tests: PASS \
     (SHAKE256 at the F, H_msg and PRF_msg layouts, PRF, prefix consistency, \
-    ACVP SHAKE-128f/192f/256f key generation, deterministic and hedged signing, \
-    valid and invalid verification)"
+    {counts.sum} ACVP records at SHAKE-128f/192f/256f and SHA2-128f/192f: key generation, \
+    deterministic and hedged signing, accepting and rejecting verification)"
 
 end SLHDSA.ByteModelTest
 
