@@ -14,10 +14,37 @@ public import VCVio.OracleComp.QueryTracking.CostModel
 /-!
 # Generating Random Seeds for Oracle Queries
 
-This file defines `generateSeed spec qc js`, which produces a random `QuerySeed` for
-oracle specification `spec`, seeding `qc j` values for each oracle `j ∈ js`.
+A `QuerySeed spec` stores, for each oracle `i` of `spec`, a list of pre-generated answers of type
+`spec.Range i`. This file defines `generateSeed spec qc js`, a `ProbComp` that draws such a seed
+at random: for each entry `j` of the list `js` it draws `qc j` independent answers from the
+uniform sampler `$ᵗ spec.Range j` and adds them to the seed at `j`. An oracle that occurs several
+times in `js` gets `qc j` answers per occurrence, and the seed at `i` has length
+`qc i * js.count i`. Every seed of these lengths is equally likely.
 
-The definition is recursive on the list `js`, making it easy to prove properties by induction.
+The definition is recursive on the list `js`, which makes properties easy to prove by induction.
+
+## Main definitions
+
+* `OracleComp.generateSeed spec qc js`: a uniform random seed with `qc i * js.count i` answers
+  at each oracle `i`.
+* `OracleComp.SeedListCovers qb js`: every oracle with positive budget `qb t` occurs in `js`.
+
+## Main statements
+
+* `OracleComp.support_generateSeed`: the possible seeds are those with `qc i * js.count i`
+  answers at each `i`.
+* `OracleComp.prEvent_generateSeed`: each possible seed has probability one over the number of
+  possible seeds.
+* `OracleComp.evalDistEq_generateSeed_of_countEq`: the seed distribution depends only on the
+  answer counts `qc i * js.count i`.
+* `OracleComp.evalDistEq_generateSeed_prependValues`: when the answer count at `t` is positive,
+  a generated seed is a uniform answer at `t` prepended to a generated seed with one answer
+  fewer at `t`.
+* `OracleComp.generateSeed_covers_queryBound`: under `SeedListCovers qb js`, every possible seed
+  has at least `qb t` answers at each oracle `t`.
+* `OracleComp.generateSeed_queryCostExactly`: `generateSeed` makes exactly
+  `(js.map fun j => qc j * sampleCost j).sum` queries to `unifSpec`, when one draw from
+  `$ᵗ spec.Range j` makes `sampleCost j` queries.
 -/
 
 @[expose] public section
@@ -26,8 +53,9 @@ open OracleSpec OracleComp
 
 namespace OracleComp
 
-/-- Generate a `QuerySeed` uniformly at random. For each oracle `j ∈ js`, generates `qc j`
-uniform random values of type `spec.Range j` using `SampleableType`. -/
+/-- Generate a `QuerySeed` uniformly at random. For each entry `j` of `js`, draw `qc j`
+independent answers from `$ᵗ spec.Range j` and prepend them to the seed at `j`. The seed at `i`
+then has `qc i * js.count i` answers (`support_generateSeed`). -/
 def generateSeed {ι} [DecidableEq ι] (spec : OracleSpec ι)
     [∀ t : spec.Domain, SampleableType (spec.Range t)]
     (qc : ι → ℕ) : List ι → ProbComp (OracleSpec.QuerySeed spec)
@@ -82,6 +110,8 @@ lemma generateSeed_zero :
     generateSeed spec 0 js = (return ∅ : ProbComp (OracleSpec.QuerySeed spec)) := by
   induction js <;> simp [generateSeed, *]
 
+/-- The possible outputs of `generateSeed spec qc js` are exactly the seeds with
+`qc i * js.count i` answers at each oracle `i`. -/
 @[simp] lemma support_generateSeed : support (generateSeed spec qc js) =
     {seed : QuerySeed spec | ∀ i, (seed i).length = qc i * js.count i} := by
   induction js with
@@ -358,8 +388,10 @@ variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι}
 /-- `SeedListCovers qb js` means that every oracle family with positive query budget appears in
 the seed-generation list `js`.
 
-When this holds, any seed sampled from `generateSeed spec qb js` supplies enough pre-generated
-answers to cover one full execution of a computation satisfying the structural bound `qb`. -/
+When this holds, any seed sampled from `generateSeed spec qb js` has at least `qb t` answers
+at each oracle `t` (`generateSeed_covers_queryBound`). That is enough answers for one run of a
+computation `oa` with `IsPerIndexQueryBound oa qb`, which makes at most `qb t` queries to each
+oracle `t`. -/
 def SeedListCovers (qb : ι → ℕ) (js : List ι) : Prop :=
   ∀ t, 0 < qb t → t ∈ js
 
@@ -429,8 +461,8 @@ theorem generateSeed_queryCostExactly
 
 open ENNReal in
 /-- The expected number of uniform-oracle calls made by `generateSeed spec qc js` equals
-`∑ j in js, qc j * sampleCost j`, i.e. each of the `qc j` samples at oracle `j` costs
-`sampleCost j`. -/
+`(js.map fun j => qc j * sampleCost j).sum`, the sum over the entries `j` of `js`, when each of
+the `qc j` samples at oracle `j` costs `sampleCost j`. -/
 theorem generateSeed_expectedQueryCount_eq
     (qc : ι → ℕ) (js : List ι) (sampleCost : ι → ℕ)
     (hSample :

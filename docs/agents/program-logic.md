@@ -580,42 +580,38 @@ measurable structure is needed on the state.
 
 ### eRHL (quantitative relational logic)
 
-```lean
--- ⦃f⦄ c₁ ≈ₑ c₂ ⦃g⦄
-VCVio.ProgramLogic.RelTriple pre oa ob post Lean.Order.bot Lean.Order.bot
--- definitionally unfolds to:
-pre ≤ eRelWP oa ob post
+With `open scoped OracleComp.ProgramLogic OracleComp.Rel.Quantitative`, the triple
+`⦃pre⦄ oa ≈ₑ ob ⦃post⦄` means `pre ≤ eRelWP oa ob post`. Think of `post a b` as a reward
+for pairing outputs `a` and `b`. To prove a lower bound, choose a coupling and compute its
+expected reward. For two fair Boolean draws, the identity pairing gives reward one for
+equality on every draw. Pairing each bit with its negation has the same marginals and gives
+reward zero. The supremum for equality is one. More generally, a bijection of a uniform
+answer space gives a coupling. When one side is `pure`, fixing its output reduces the bound
+to the unary expectation on the other side.
 
--- ⟪c₁ ≈[ε] c₂ | R⟫
-def ApproxRelTriple (ε : ℝ≥0∞) (oa ob : ...) (R : RelPost α β) : Prop :=
-  1 - ε ≤ eRelWP oa ob (RelPost.indicator R)
-```
+The bind rule gives a lower bound because coupling in stages can restrict how the final
+outputs are paired. Suppose the left program draws its fair bit before the bind and the
+right program draws its bit in the continuation. For each fixed left bit the right draw
+matches with probability one half. The two complete programs both return a fair bit, so
+their final outputs admit an identity coupling with agreement probability one.
 
-Uniform samples and queries coupled by a bijection `f` have coupled expectation at least the unary
-expectation `wp ($ᵗ α) (fun a => post a (f a))`; a `pure` side collapses `eRelWP` to the unary `wp`
-of the other side.
+For a relation `R`, the notation `⟪oa ≈[ε] ob | R⟫` requires the supremum for its
+indicator to be at least `1 - ε`. For each strictly smaller threshold, there is a coupling
+whose expected reward exceeds it.
+At zero error the supremum is one. Attainment at one is a separate claim.
+Use the qualitative triple `⟪oa ~ ob | R⟫` when the proof needs a coupling under which
+`R` holds almost surely. [pRHL](../../REFERENCES.md#prhl14)
 
-pRHL is the special case where `ε = 0` (exact coupling). On equality,
-`approxRelTriple_eqRel_iff_statEDist_le` identifies `ApproxRelTriple ε` with a statistical
-distance bound `ε` between the output measures, through the maximal coupling of
-`ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean`.
+For equality of outputs and finite oracle response types, a maximal coupling attains the
+supremum. In that case `approxRelTriple_eqRel_iff_statEDist_le` converts the approximate
+judgment in either direction to a statistical distance bound of `ε`. The output type
+itself can be infinite. [Maximal coupling construction](../../ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean)
 
-### Design target
-
-eRHL is the design target for relational program logic in this repo. When extending the
-logic, build the quantitative `ℝ≥0∞` foundation first, then recover pRHL and apRHL as
-special cases via indicator postconditions. Do not add a pRHL-only layer that bypasses
-the quantitative foundation.
-
-The current tactic UX is still pRHL-flavored because the interactive proof shell is
-`RelTriple`. That is intentional: exact coupling is the most ergonomic step-through mode
-today, even though the semantic design target remains eRHL-first.
-
-Before changing the eRHL / pRHL / apRHL design, consult
-*A Quantitative Probabilistic Relational Hoare Logic* ([ERHL25](../../REFERENCES.md#erhl25)).
-Treat the published paper as the authoritative source for the intended relational WP
-design. For the historical pRHL lineage behind exact coupling, see
-[PRHL14](../../REFERENCES.md#prhl14).
+When extending the rules, prove bounds for numeric postconditions first so that the
+indicator case can use the same proof. Check the direction when adapting results from
+the literature. Definition 4.1 of the eRHL paper uses the pre-expectation as an upper
+bound on the expected postcondition under a witnessing star-coupling. VCVio uses the
+precondition as a lower bound on the supremum over output couplings. [eRHL](../../REFERENCES.md#erhl25)
 
 ## Game-Hopping Proof Skeleton
 

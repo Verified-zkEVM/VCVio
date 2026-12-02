@@ -12,8 +12,37 @@ public import ToMathlib.Control.StateT
 /-!
 # Asymmetric Encryption Schemes: Generic IND-CPA Lifts
 
-This file contains the generic step-adversary extraction and the one-time-to-many-time IND-CPA
-lift.
+This file proves that one-time IND-CPA security implies multi-query IND-CPA security with a loss
+of a factor `q`, the bound on the adversary's left-or-right (LR) queries. It uses the hybrids
+`AsymmEncAlg.IND_CPA_LR_hybrid` of `AsymmEncAlg/INDCPA/Oracle.lean`: hybrid `i` encrypts the left
+message for the first `i` fresh pairs (pairs the LR oracle has not seen before) and the right
+message for the rest.
+
+For each `k`, the step adversary `AsymmEncAlg.IND_CPA_stepAdversary adversary k` is a one-time
+adversary that runs the multi-query adversary. It answers the first `k` fresh pairs by encrypting
+the left message, and repeated pairs from its cache. At the next fresh pair it stops and submits
+that pair as its one-time challenge. It answers that pair with the challenge ciphertext, answers
+all later fresh pairs by encrypting the right message, and outputs the adversary's guess. Its
+experiments at bits `true` and `false` have the distributions of hybrids `k + 1` and `k`. For an
+adversary with at most `q` LR queries, hybrids `q` and `0` have the distributions of the two
+fixed-bit experiments of the multi-query game. Summing the distances between adjacent hybrids over
+`k < q` gives the bound.
+
+## Main definitions
+
+* `AsymmEncAlg.IND_CPA_stepAdversary`: the one-time adversary that embeds its challenge at the
+  `(k + 1)`-th fresh LR pair.
+
+## Main statements
+
+* `AsymmEncAlg.IND_CPA_OneTime_Advantage_stepAdversary`: the one-time advantage of the step
+  adversary for `k` is the distance between hybrids `k + 1` and `k`.
+* `AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_stepAdversary`: for an adversary with at most
+  `q` LR queries, the multi-query advantage is at most the sum of the one-time advantages of the
+  step adversaries for `k < q`.
+* `AsymmEncAlg.IND_CPA_Advantage_le_mul_of_stepAdversary_bound`,
+  `AsymmEncAlg.IND_CPA_Advantage_le_mul_of_oneTime_bound`: the same bound as `q * ε` when each
+  one-time advantage is at most `ε`.
 -/
 
 @[expose] public section
@@ -31,17 +60,18 @@ section MultiQueryToOneTime
 variable [DecidableEq M]
 variable {encAlg' : AsymmEncAlg ProbComp M PK SK C}
 
-/-- Result of running the generic step-adversary prefix simulation. Either the oracle adversary
-has already terminated, or we have paused exactly at the target fresh LR query and captured the
-messages plus the continuation waiting for the challenge ciphertext. -/
+/-- Result of the prefix simulation `IND_CPA_stepPrefix`. Either the adversary finished with
+result `a` (`done a`), or the simulation stopped at the target fresh LR query (`paused mm cont`),
+with the queried pair `mm` and the continuation `cont` that waits for its ciphertext. -/
 inductive IND_CPA_StepResult (α : Type)
   | done (a : α) : IND_CPA_StepResult α
   | paused (mm : M × M) (cont : C → OracleComp encAlg'.IND_CPA_oracleSpec α) :
       IND_CPA_StepResult α
 
-/-- Prefix simulation for the generic step adversary. Starting from counter value `n ≤ k`, it
-answers the first `k - n` fresh LR queries with the left branch, stops at the next fresh LR
-query, and records the continuation. -/
+/-- Prefix simulation for the step adversary. Starting from a state whose counter reads `n ≤ k`,
+it answers uniform-sampling queries by sampling, repeated LR pairs from the cache, and the next
+`k - n` fresh LR pairs by encrypting the left message. It stops at the following fresh pair and
+returns that pair with the continuation. -/
 def IND_CPA_stepPrefix (pk : PK) (k : ℕ) {α : Type} :
     OracleComp encAlg'.IND_CPA_oracleSpec α →
       StateT encAlg'.IND_CPA_CountedState ProbComp (IND_CPA_StepResult (encAlg' := encAlg') α) :=
@@ -67,15 +97,22 @@ def IND_CPA_stepPrefix (pk : PK) (k : ℕ) {α : Type} :
                 else
                   pure (.paused mm oa))
 
-/-- State carried by the generic extracted one-time adversary for the `k`-th adjacent hybrid
-gap. If the original oracle adversary already terminated before issuing the target fresh query,
-we store its final guess. Otherwise we store the paused continuation and counted cache state. -/
+/-- State passed by the step adversary from its message choice to its guess. It is `done guess`
+when the multi-query adversary finished with `guess` before reaching the target fresh query.
+Otherwise it is `paused pk mm st cont`: the public key, the target pair, the cache and counter,
+and the continuation that waits for the challenge ciphertext. -/
 inductive IND_CPA_StepState
   | done (guess : Bool) : IND_CPA_StepState
   | paused (pk : PK) (mm : M × M) (st : encAlg'.IND_CPA_CountedState)
       (cont : C → OracleComp encAlg'.IND_CPA_oracleSpec Bool) : IND_CPA_StepState
 
-/-- Generic extraction of the one-time adversary for the `k`-th fresh LR query. -/
+/-- The one-time adversary that embeds its challenge at the `(k + 1)`-th fresh LR pair of the
+multi-query adversary. `chooseMessages pk` runs `IND_CPA_stepPrefix` on `adversary pk`: it
+encrypts the left message for the first `k` fresh pairs and outputs the next fresh pair as its
+challenge messages. `distinguish` caches the challenge ciphertext for that pair and continues with
+`IND_CPA_queryImpl_hybridLR_counted pk k`, which encrypts the right message for every later fresh
+pair. If the adversary finishes before a `(k + 1)`-th fresh pair, the step adversary outputs the
+pair `(default, default)` and then the adversary's guess. -/
 def IND_CPA_stepAdversary [Inhabited M] (adversary : encAlg'.IND_CPA_Adversary) (k : ℕ) :
     IND_CPA_OneTime_Adversary encAlg' where
   State := IND_CPA_StepState (encAlg' := encAlg')
@@ -242,9 +279,11 @@ private lemma IND_CPA_queryImpl_hybridLR_counted_run'_inr_some (pk : PK) (leftUn
   rw [StateT.run'_eq, hrun]
   simp [StateT.run'_eq]
 
-/-- Planned semantic bridge: resuming the paused prefix simulation with the chosen branch should
-match the corresponding counted LR hybrid on the same sample space. This is the core local
-decomposition lemma needed for the generic step-adversary proof. -/
+/-- From a state whose counter is at most `k`: running the prefix simulation, then answering the
+paused query by encrypting the left message (`branch = true`) or the right one
+(`branch = false`) and continuing with hybrid `k`, has the same distribution as hybrid `k + 1`
+(`branch = true`) or hybrid `k` (`branch = false`). This is
+the main step in the proof that the step adversary's experiments are adjacent hybrids. -/
 private lemma IND_CPA_stepPrefix_resume_eq_hybridLR (pk : PK) (k : ℕ) (branch : Bool) {α : Type}
     (oa : OracleComp encAlg'.IND_CPA_oracleSpec α)
     (st : encAlg'.IND_CPA_CountedState) (hst : st.2 ≤ k) :
@@ -339,9 +378,9 @@ theorem IND_CPA_OneTime_Advantage_stepAdversary [Inhabited M]
     evalDist_IND_CPA_OneTime_Experiment_stepAdversary]
   rfl
 
-/-- Generic one-time-to-many-time lift: the IND-CPA advantage of an oracle adversary making at
-most `q` fresh LR queries is at most the sum of the one-time advantages of the extracted step
-adversaries. -/
+/-- One-time to multi-query lift: the IND-CPA advantage of an adversary making at most `q` LR
+queries, repeated pairs included, is at most the sum over `k < q` of the one-time advantages of
+the step adversaries `IND_CPA_stepAdversary adversary k`. -/
 theorem IND_CPA_Advantage_le_sum_oneTime_stepAdversary [Inhabited M]
     (adversary : encAlg'.IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :
