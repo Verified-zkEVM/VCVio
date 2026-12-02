@@ -37,15 +37,6 @@ section Cached
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι}
 
-/-- Answer from the programming policy first, then from the original cache. -/
-@[expose] def overlay (program : ProgrammingPolicy spec) (state : spec.QueryCache) :
-    spec.QueryCache :=
-  .ofFn fun q => program q <|> state q
-
-@[simp]
-theorem overlay_apply (program : ProgrammingPolicy spec) (state : spec.QueryCache) (q : ι) :
-    overlay program state q = (program q <|> state q) := rfl
-
 variable [DecidableEq ι] [∀ q, SampleableType (spec.Range q)]
 
 open Classical in
@@ -58,7 +49,7 @@ Queries outside the policy keep their lazy-sampling behavior. -/
   Program := ProgrammingPolicy spec
   install program state :=
     if ∀ q u, program q = some u → state q = none ∨ state q = some u then
-      some (overlay program state)
+      some ((QueryCache.ofFn program).union state)
     else none
 
 /-- Installation succeeds exactly when every programmed answer agrees with the old cache at
@@ -66,7 +57,7 @@ that key or fills an empty entry. -/
 theorem cached_install_eq_some_iff (program : ProgrammingPolicy spec)
     (state updated : spec.QueryCache) :
     (cached spec).install program state = some updated ↔
-      overlay program state = updated ∧
+      (QueryCache.ofFn program).union state = updated ∧
         ∀ q u, program q = some u → state q = none ∨ state q = some u := by
   simp only [cached]
   split <;> simp_all
@@ -81,7 +72,8 @@ theorem cached_install_empty (state : spec.QueryCache) :
 /-- A policy that programs only fresh keys installs. -/
 theorem cached_install_of_fresh (state : spec.QueryCache) (program : ProgrammingPolicy spec)
     (h : ∀ q u, program q = some u → state q = none) :
-    (cached spec).install program state = some (overlay program state) := by
+    (cached spec).install program state =
+      some ((QueryCache.ofFn program).union state) := by
   rw [cached_install_eq_some_iff]
   exact ⟨rfl, fun q u hq => Or.inl (h q u hq)⟩
 
@@ -92,7 +84,8 @@ theorem cached_impl_programmed {state updated : spec.QueryCache}
     (hLookup : program q = some answer) :
     ((cached spec).impl q).run updated = (pure (answer, updated) : ProbComp _) := by
   obtain ⟨rfl, -⟩ := (cached_install_eq_some_iff _ _ _).mp hInstall
-  exact QueryImpl.withCaching_run_some _ (by simp [hLookup])
+  have hp : (QueryCache.ofFn program).toFn q = some answer := hLookup
+  exact QueryImpl.withCaching_run_some _ (by simp [hp])
 
 /-- At a key outside the policy, the oracle has the old query behavior with the policy still
 installed in the resulting cache. -/
@@ -101,13 +94,14 @@ theorem cached_impl_unprogrammed {state updated : spec.QueryCache}
     (hInstall : (cached spec).install program state = some updated)
     (hLookup : program q = none) :
     ((cached spec).impl q).run updated =
-      Prod.map id (overlay program) <$> ((cached spec).impl q).run state := by
+      Prod.map id (QueryCache.ofFn program).union <$> ((cached spec).impl q).run state := by
   obtain ⟨rfl, -⟩ := (cached_install_eq_some_iff _ _ _).mp hInstall
-  refine (QueryImpl.map_withCaching_run_of_commute _ (overlay program) (by simp [hLookup])
-    fun u => QueryCache.ext fun key => ?_).symm
+  have hp : (QueryCache.ofFn program).toFn q = none := hLookup
+  refine (QueryImpl.map_withCaching_run_of_commute _ (QueryCache.ofFn program).union
+    (by simp [hp]) fun u => QueryCache.ext fun key => ?_).symm
   by_cases he : key = q
   · subst key
-    simp [hLookup]
+    simp [hp]
   · simp [QueryCache.cacheQuery_of_ne _ _ he]
 
 end Cached

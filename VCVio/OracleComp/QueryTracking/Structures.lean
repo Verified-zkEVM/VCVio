@@ -201,6 +201,17 @@ lemma isSome_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) {t : spec.Do
     (ht : (c₁ t).isSome) : (c₂ t).isSome :=
   Option.isSome_iff_exists.mpr ((Option.isSome_iff_exists.mp ht).imp fun _ hu => h hu)
 
+/-! ### Left-biased union -/
+
+/-- The left-biased union of two caches: it answers `t` from `first` when `first` holds `t`, and
+from `second` otherwise. -/
+def union (first second : QueryCache spec) : QueryCache spec :=
+  ofFn fun t => (first t).or (second t)
+
+@[simp]
+lemma union_apply (first second : QueryCache spec) (t : spec.Domain) :
+    first.union second t = (first t).or (second t) := rfl
+
 /-! ### Conversion to a set of query-response pairs -/
 
 /-- The set of all `(query, response)` pairs stored in the cache. -/
