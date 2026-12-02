@@ -262,17 +262,22 @@ theorem IND_CPA_hybridQueryImpl_run'_eq_right (pk : PK) (leftUntil : ℕ) {α : 
     (oa : OracleComp encAlg.IND_CPA_oracleSpec α) (n : ℕ) (hn : leftUntil ≤ n) :
     (simulateQ (encAlg.IND_CPA_hybridQueryImpl pk leftUntil) oa).run' n =
       simulateQ (encAlg.IND_CPA_queryImpl pk false) oa := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure a => simp
-  | query_bind t oa ih =>
-      rw [StateT.run'_eq, run_simulateQ_query_bind, map_bind, simulateQ_query_bind]
-      simp only [OracleQuery.input_query, OracleQuery.cont_query, liftM, monadLift_self, id_eq]
-      rcases t with t | mm
-      · simp only [IND_CPA_hybridQueryImpl_run_inl, bind_map_left, IND_CPA_queryImpl_apply_inl]
-        exact bind_congr fun u => (StateT.run'_eq _ _).symm.trans (ih u n hn)
-      · simp only [IND_CPA_hybridQueryImpl_run_inr, bind_map_left, IND_CPA_queryImpl_apply_inr,
-          show ¬n < leftUntil by omega, ite_false, Bool.false_eq_true]
-        exact bind_congr fun c => (StateT.run'_eq _ _).symm.trans (ih c (n + 1) (by omega))
+  rw [run'_simulateQ_eq_of_query_map_eq_inv' (encAlg.IND_CPA_hybridQueryImpl pk leftUntil)
+    ((encAlg.IND_CPA_queryImpl pk false).liftTarget (StateT PUnit ProbComp))
+    (leftUntil ≤ ·) (fun _ => PUnit.unit) _ _ oa n hn]
+  · simp [StateT.run'_eq]
+  · rintro (t | mm) s hs z hz
+    · rw [IND_CPA_hybridQueryImpl_run_inl, support_map] at hz
+      obtain ⟨u, -, rfl⟩ := hz
+      exact hs
+    · rw [IND_CPA_hybridQueryImpl_run_inr, support_map] at hz
+      obtain ⟨c, -, rfl⟩ := hz
+      exact Nat.le_succ_of_le hs
+  · rintro (t | mm) s hs
+    · rw [IND_CPA_hybridQueryImpl_run_inl, Functor.map_map]
+      simp
+    · rw [IND_CPA_hybridQueryImpl_run_inr, Functor.map_map, ite_eq_right (by omega)]
+      simp
 
 /-- Running the hybrid oracle from counter `n` on a computation making at most `budget`
 challenge queries, with `n + budget ≤ leftUntil`, is the all-left oracle: every challenge query
@@ -283,21 +288,25 @@ theorem IND_CPA_hybridQueryImpl_run'_eq_left (pk : PK) (leftUntil : ℕ) {α : T
     (hn : n + budget ≤ leftUntil) :
     (simulateQ (encAlg.IND_CPA_hybridQueryImpl pk leftUntil) oa).run' n =
       simulateQ (encAlg.IND_CPA_queryImpl pk true) oa := by
-  induction oa using OracleComp.inductionOn generalizing budget n with
-  | pure a => simp
-  | query_bind t oa ih =>
-      rw [isQueryBoundP_query_bind_iff] at hbound
-      rw [StateT.run'_eq, run_simulateQ_query_bind, map_bind, simulateQ_query_bind]
-      simp only [OracleQuery.input_query, OracleQuery.cont_query, liftM, monadLift_self, id_eq]
-      rcases t with t | mm
-      · simp only [IND_CPA_hybridQueryImpl_run_inl, bind_map_left, IND_CPA_queryImpl_apply_inl]
-        exact bind_congr fun u => (StateT.run'_eq _ _).symm.trans
-          (ih u budget (by simpa using hbound.2 u) n hn)
-      · have hpos : 0 < budget := by simpa using hbound.1
-        simp only [IND_CPA_hybridQueryImpl_run_inr, bind_map_left, IND_CPA_queryImpl_apply_inr,
-          show n < leftUntil by omega, ite_true]
-        exact bind_congr fun c => (StateT.run'_eq _ _).symm.trans
-          (ih c (budget - 1) (by simpa using hbound.2 c) (n + 1) (by omega))
+  rw [IsQueryBound.run'_simulateQ_eq_of_query_map_eq hbound (fun s b => s + b ≤ leftUntil)
+    (impl₂ := (encAlg.IND_CPA_queryImpl pk true).liftTarget (StateT PUnit ProbComp))
+    (fun _ => PUnit.unit) _ _ n hn]
+  · simp [StateT.run'_eq]
+  · rintro (t | mm) b hb s hs z hz
+    · rw [IND_CPA_hybridQueryImpl_run_inl, support_map] at hz
+      obtain ⟨u, -, rfl⟩ := hz
+      simpa using hs
+    · rw [IND_CPA_hybridQueryImpl_run_inr, support_map] at hz
+      obtain ⟨c, -, rfl⟩ := hz
+      simp only [not_true_eq_false, false_or] at hb
+      simp only [ite_true]
+      omega
+  · rintro (t | mm) b hb s hs
+    · rw [IND_CPA_hybridQueryImpl_run_inl, Functor.map_map]
+      simp
+    · simp only [not_true_eq_false, false_or] at hb
+      rw [IND_CPA_hybridQueryImpl_run_inr, Functor.map_map, ite_eq_left (by omega)]
+      simp
 
 variable {encAlg}
 
