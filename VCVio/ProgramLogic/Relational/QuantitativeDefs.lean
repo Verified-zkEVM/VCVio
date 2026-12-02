@@ -9,11 +9,30 @@ module
 public import VCVio.ProgramLogic.Relational.Basic
 
 /-!
-# Core eRHL Definitions
+# Quantitative Relational Logic: Definitions
 
-This file contains the lightweight definitions for the quantitative relational logic layer.
-It is intentionally separated from the heavier coupling-development file so downstream users
-that only need the interfaces and notation do not import the full theorem stack.
+This file defines the quantitative relational logic for `OracleComp`, in the style of eRHL
+(quantitative probabilistic relational Hoare logic). Its postconditions take values in `ℝ≥0∞`
+instead of `Prop`. The relational weakest precondition `eRelWP oa ob g` is the supremum, over
+all couplings of the output distributions of `oa` and `ob`, of the expected value of `g`. With
+the indicator of a relation `R` as `g`, it is the best probability of `R` that a coupling
+achieves. This gives approximate relational triples, which allow `R` to fail with probability
+at most `ε`.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.Relational.eRelWP oa ob g`: the supremum over couplings of the
+  expected value of `g`.
+* `OracleComp.ProgramLogic.Relational.RelPost.indicator R`: the `0`/`1`-valued indicator of a
+  relation `R`.
+* `OracleComp.ProgramLogic.Relational.ApproxRelTriple ε oa ob R`: the bound
+  `1 - ε ≤ eRelWP oa ob (RelPost.indicator R)`.
+
+## Implementation notes
+
+This file holds only the definitions. The rules and theorems about them are in
+`VCVio.ProgramLogic.Relational.Quantitative`. Files that need only the definitions, such as the
+notation file `VCVio.ProgramLogic.NotationCore`, do not import those proofs.
 -/
 
 @[expose] public section
@@ -29,9 +48,10 @@ variable {spec₁ : OracleSpec.{u, 0} ι₁} {spec₂ : OracleSpec.{u, 0} ι₂}
 variable [AnswerMeasure spec₁] [AnswerMeasure spec₂]
 variable {α β : Type}
 
-/-- eRHL-style quantitative relational WP for `OracleComp`.
-`eRelWP oa ob g` is the supremum, over couplings of the two output measures observed in the
-discrete structure on each output type, of the coupled expectation of `g`. -/
+/-- The quantitative relational weakest precondition of eRHL for `OracleComp`.
+`eRelWP oa ob g` is the supremum, over couplings of the output distributions of `oa` and `ob`, of
+the expected value of `g a b` under the coupling. Both output types carry the discrete
+measurable structure. -/
 noncomputable def eRelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (g : α → β → ℝ≥0∞) : ℝ≥0∞ :=
   letI : MeasurableSpace α := ⊤
@@ -43,8 +63,10 @@ noncomputable def RelPost.indicator (R : RelPost α β) (a : α) (b : β) : ℝ�
   letI := Classical.dec (R a b)
   if R a b then 1 else 0
 
-/-- ε-approximate relational triple via quantitative relational WP:
-`R` holds except with probability at most `ε`. -/
+/-- The ε-approximate relational triple: `1 - ε ≤ eRelWP oa ob (RelPost.indicator R)`. The
+supremum over couplings of the output distributions of the probability of `R` is at least
+`1 - ε`; informally, `R` holds except with probability at most `ε`. With `R` equality it is a
+statistical distance bound (`approxRelTriple_eqRel_iff_statEDist_le`). -/
 def ApproxRelTriple (ε : ℝ≥0∞) (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (R : RelPost α β) : Prop :=
   1 - ε ≤ eRelWP oa ob (RelPost.indicator R)

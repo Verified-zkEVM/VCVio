@@ -13,12 +13,34 @@ public import VCVio.ProgramLogic.Unary.WP.Lower
 /-!
 # Quantitative relational weakest preconditions
 
-The local relational WP interface interprets pairs of oracle computations through `eRelWP`.
-It shares core's assertion lattices and exception-postcondition types. Its coupling
-semantics and asymmetric bind rules belong to VCVio's relational logic.
+This file interprets pairs of oracle computations in the generic relational weakest
+precondition interface `VCVio.ProgramLogic.RelWP`, with values in `ℝ≥0∞`. The relational weakest
+precondition of `oa` and `ob` for `post` is `eRelWP oa ob post`: the supremum, over couplings of
+the output distributions, of the expected value of `post`. The generic triple
+`VCVio.ProgramLogic.RelTriple` with precondition `pre` and both exception postconditions
+`Lean.Order.bot` then says `pre ≤ eRelWP oa ob post`. This file also
+restates the eRHL rules of `VCVio.ProgramLogic.Relational.Quantitative` for that triple.
 
-Enable the quantitative carrier with `open scoped OracleComp.Rel.Quantitative`.
-The qualitative and probability-bounded carriers have separate scopes.
+`VCVio.ProgramLogic.RelWP` reuses core's assertion lattices and exception postcondition types.
+The coupling semantics and the bind rule, which is an inequality in one direction only, are
+VCVio's own.
+
+The instance is scoped: `open scoped OracleComp.Rel.Quantitative` selects it. The qualitative
+instance (`OracleComp.Rel.Qualitative`) and the instance with values in `Prob`
+(`OracleComp.Rel.Probabilistic`) have their own scopes.
+
+## Main definitions
+
+* `OracleComp.Rel.Quantitative.instRelWP`: the `ℝ≥0∞`-valued relational weakest precondition
+  given by `eRelWP`.
+
+## Main statements
+
+* `OracleComp.Rel.Quantitative.rwp_eq_eRelWP`: `VCVio.ProgramLogic.rwp` is `eRelWP` by
+  definition.
+* `OracleComp.Rel.Quantitative.relTriple_iff_eRelWP_le`: the triple is the bound
+  `pre ≤ eRelWP oa ob post`.
+* `OracleComp.Rel.Quantitative.relTriple_bind`: the sequential composition rule for the triple.
 -/
 
 @[expose] public section
@@ -39,14 +61,10 @@ section measureSpec
 
 variable [OracleSpec.AnswerMeasure spec₁] [OracleSpec.AnswerMeasure spec₂]
 
-/-- Quantitative `VCVio.ProgramLogic.RelWP` interpretation of pairs of `OracleComp`
-programs valued in `ℝ≥0∞`.
-
-The `trans` is the existing `eRelWP` (the supremum over couplings
-of expected values); the two `EStack⟨⟩` arguments are ignored since
-neither side of an `OracleComp` pair has a first-class exception slot.
-The three `RelWP` axioms reduce to the existing `eRelWP_pure`,
-`eRelWP_bind_le`, `eRelWP_mono` lemmas. -/
+/-- The `ℝ≥0∞`-valued relational weakest precondition of two oracle computations: `eRelWP`, the
+supremum over couplings of the output distributions of the expected value of the postcondition.
+The two exception postconditions are ignored, since `OracleComp` has no exceptions. The three
+`RelWP` axioms follow from `eRelWP_pure_le`, `eRelWP_bind_le` and `eRelWP_mono`. -/
 noncomputable scoped instance instRelWP :
     VCVio.ProgramLogic.RelWP (OracleComp spec₁) (OracleComp spec₂) ℝ≥0∞
       EStack⟨⟩ EStack⟨⟩ where
@@ -67,17 +85,20 @@ noncomputable scoped instance instRelWP :
 
 /-! ## Definitional alignment with `eRelWP`
 
-The keystone lemma confirms `VCVio.ProgramLogic.rwp` agrees with `eRelWP` on the
-nose, so every existing eRHL theorem in
-`VCVio/ProgramLogic/Relational/Quantitative.lean` transports for free
-when the user rewrites `VCVio.ProgramLogic.rwp _ _ _ _ _ ↦ eRelWP _ _ _`. -/
+`VCVio.ProgramLogic.rwp` is `eRelWP` by definition. Rewriting
+`VCVio.ProgramLogic.rwp _ _ _ _ _` to `eRelWP _ _ _` makes every eRHL theorem in
+`VCVio/ProgramLogic/Relational/Quantitative.lean` apply. -/
 
+/-- Under the quantitative instance, the relational weakest precondition of `oa` and `ob` for
+`post`, with both exception postconditions `Lean.Order.bot`, is `eRelWP oa ob post`. The proof
+is `rfl`. -/
 theorem rwp_eq_eRelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → ℝ≥0∞) :
     VCVio.ProgramLogic.rwp oa ob post Lean.Order.bot Lean.Order.bot =
       OracleComp.ProgramLogic.Relational.eRelWP oa ob post := rfl
 
-/-- `VCVio.ProgramLogic.RelTriple` agrees with the raw quantitative lower-bound form. -/
+/-- Under the quantitative instance, `VCVio.ProgramLogic.RelTriple pre oa ob post` with both
+exception postconditions `Lean.Order.bot` is the lower bound `pre ≤ eRelWP oa ob post`. -/
 theorem relTriple_iff_eRelWP_le
     (pre : ℝ≥0∞) (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → ℝ≥0∞) :

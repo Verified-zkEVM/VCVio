@@ -16,34 +16,57 @@ import ToMathlib.MeasureTheory.Integral.Countable
 /-!
 # Quantitative Relational Program Logic (eRHL)
 
-This file develops the main theorem layer for the eRHL-style quantitative relational
-logic for `OracleComp`, building on the core interfaces in
-`VCVio.ProgramLogic.Relational.QuantitativeDefs`.
+This file proves the rules of the quantitative relational logic for `OracleComp`, whose
+definitions `eRelWP`, `RelPost.indicator` and `ApproxRelTriple` are in
+`VCVio.ProgramLogic.Relational.QuantitativeDefs`. A judgment `pre ≤ eRelWP oa ob post` says that
+`pre` is at most the supremum, over couplings of the output distributions of `oa` and `ob`, of
+the expected value of `post`.
 
-The core idea (from Avanzini-Barthe-Gregoire-Davoli, POPL 2025) is to make pre/postconditions
-`ℝ≥0∞`-valued instead of `Prop`-valued. This subsumes both pRHL (exact coupling, via indicator
-postconditions) and apRHL (ε-approximate coupling, via threshold preconditions).
+The idea, from eRHL [ERHL25], is to make pre- and postconditions `ℝ≥0∞`-valued instead of
+`Prop`-valued. This covers both pRHL (probabilistic relational Hoare logic, with exact
+couplings), through indicator postconditions, and apRHL (approximate pRHL, with ε-approximate
+couplings), through the precondition `1 - ε`. In this file:
 
-Output measures of oracle computations with finite response types concentrate on finite
-structural supports, so coupled expectations are finite sums; this supplies the exchange of the
-coupling supremum with the sum behind the bind rule.
+* `ApproxRelTriple ε oa ob R` is the judgment with precondition `1 - ε` and postcondition
+  `RelPost.indicator R`.
+* The statistical distance between the output distributions of `oa` and `ob` equals
+  `1 - eRelWP oa ob (RelPost.indicator (EqRel α))`.
 
-## Main results in this file
+## Main definitions
 
-- introduction, consequence, and bind rules for eRHL
-- the quantitative relational algebra and its anchoring to unary expectations
-- statistical distance as the complement of the best coupled probability of equal outputs
-- witness lower bounds for uniform samples and oracle queries under a bijection
+* `OracleComp.ProgramLogic.Relational.instMAlgRelOrdered_eRelWP`: the relational monad algebra
+  on `OracleComp` with values in `ℝ≥0∞` whose relational weakest precondition is `eRelWP`.
+* `OracleComp.ProgramLogic.Relational.instAnchored_eRelWP`: when one side is `pure`, `eRelWP`
+  equals the unary expected value `wp` of the other side.
 
-## Design
+## Main statements
 
-```
-                eRHL (ℝ≥0∞-valued pre/post)
-               /          |           \
-              /           |            \
-pRHL (exact)    apRHL (ε-approx)   stat-distance
-indicator R      1-ε, indicator R    1, indicator(=)
-```
+* `OracleComp.ProgramLogic.Relational.eRelWP_bind_rule`: the sequential composition rule.
+* `OracleComp.ProgramLogic.Relational.approxRelTriple_bind`: approximate triples compose through
+  bind, and their errors add.
+* `OracleComp.ProgramLogic.Relational.statEDist_eq_one_sub_eRelWP_eqRel`: the statistical distance
+  is one minus the best probability that a coupling gives to equal outputs.
+* `OracleComp.ProgramLogic.Relational.approxRelTriple_eqRel_iff_statEDist_le`: an approximate
+  triple for equality with error `ε` is the same as a statistical distance bound `ε`.
+* `OracleComp.ProgramLogic.Relational.eRelWP_pure_left`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_pure_right`: a `pure` side reduces `eRelWP` to the
+  unary expected value of the other side.
+* `OracleComp.ProgramLogic.Relational.eRelWP_uniformSample_bij`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_query_bij`: lower bounds for two uniform samples, or
+  two queries to the same oracle, coupled along a bijection.
+
+## Implementation notes
+
+The bind rules, the statistical distance results and the algebra instance assume finite answer
+types. Output distributions of such computations are concentrated on finite sets of possible
+outputs, and expected values under a coupling are then finite sums. This allows the exchange of
+the supremum over couplings with the sum in the proof of the bind rule.
+
+## References
+
+* [ERHL25] Martin Avanzini, Gilles Barthe, Davide Davoli and Benjamin Grégoire.
+  *A Quantitative Probabilistic Relational Hoare Logic*. POPL 2025.
+  (https://doi.org/10.1145/3704876)
 -/
 
 @[expose] public section
@@ -422,8 +445,8 @@ noncomputable example {σ : Type} :
 /-! ## Specialisations of the generic asynchronous and structural rules
 
 The following examples confirm that the generic rules in
-`ToMathlib/Control/Monad/RelationalAlgebra.lean` (asynchronous one-sided
-binds and structural pure rules) automatically apply to `eRelWP`. They are
+`PolyFun.Control.Monad.Algebra.Relational` (one-sided bind rules and structural rules)
+apply to `eRelWP` with no extra work. They are
 the quantitative counterparts of SSProve's `apply_left` / `apply_right` /
 `if_rule` style rules.
 -/
