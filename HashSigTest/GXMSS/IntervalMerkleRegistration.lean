@@ -8,7 +8,6 @@ module
 public import HashSig.GXMSS.Security.Interval.Reductions.MerkleCollision
 public import HashSigTest.GXMSS.MerkleWitnesses
 import all HashSig.GXMSS.Security.Interval.Reductions.MerkleGames
-public import HashSigTest.GXMSS.TargetRegistration
 
 /-!
 # Registering the tree with fillers
@@ -22,7 +21,10 @@ small.
 public section
 namespace GXMSS.MerkleRegistrationProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Unforgeability GXMSS.Reductions
-open GXMSS.MerkleWitnessProbe GXMSS.TargetRegistrationProbe OracleComp OracleSpec TweakableHash
+open GXMSS.MerkleWitnessProbe OracleComp OracleSpec TweakableHash
+
+/-- Epochs three and four of eight. -/
+@[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
 
 /-- A distinct endpoint for each epoch. -/
 @[expose] def ends (e : Fin 8) (_ : Fin 1) : ℕ := e.val + 1

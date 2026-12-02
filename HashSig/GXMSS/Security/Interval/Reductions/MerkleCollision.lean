@@ -52,8 +52,7 @@ private theorem leafTarget_mem_prunedTargetsAt
   | zero =>
       have ht' : t < 2 ^ h := by simpa using ht
       have hf : ¬ Subtree.IsInactiveFrontier I 0 t :=
-        Subtree.not_isInactiveFrontier_of_not_disjointFromInterval I hmeet
-          (by simpa using hlower) (by simpa using hupper)
+        fun hf => hmeet (hf.disjoint.of_contained (by simpa using hlower) (by simpa using hupper))
       have hep : ep = ⟨t, ht'⟩ := by
         apply Fin.ext
         change ep.val = t
@@ -73,8 +72,7 @@ private theorem leafTarget_mem_prunedTargetsAt
       have hlevel : z + 1 < h + 1 := by omega
       have hindex : t < 2 ^ h := (PerfectMerkleTree.subtree_legal hz ht).2
       have hf : ¬ Subtree.IsInactiveFrontier I (z + 1) t :=
-        Subtree.not_isInactiveFrontier_of_not_disjointFromInterval I hmeet
-          (by simpa using hlower) (by simpa using hupper)
+        fun hf => hmeet (hf.disjoint.of_contained (by simpa using hlower) (by simpa using hupper))
       rw [prunedTargetsAt_succ _ _ _ _ _ _ _ _ _ hf]
       simp only [List.mem_append, List.mem_singleton]
       by_cases hside : ep.val < (2 * t + 1) * 2 ^ z
@@ -120,7 +118,7 @@ private theorem nodeTarget_mem_prunedTargetsAt
       have htreeLevel : z + 1 < h + 1 := by omega
       have htreeIndex : t < 2 ^ h := (PerfectMerkleTree.subtree_legal hz ht).2
       have hf : ¬ Subtree.IsInactiveFrontier I (z + 1) t :=
-        Subtree.not_isInactiveFrontier_of_not_disjointFromInterval I hmeet hlower hupper
+        fun hf => hmeet (hf.disjoint.of_contained hlower hupper)
       rw [prunedTargetsAt_succ _ _ _ _ _ _ _ _ _ hf]
       simp only [List.mem_append, List.mem_singleton]
       by_cases htop : level.val = z + 1
@@ -285,7 +283,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
     (hob : merkleObstructionEvent P enc K I (keys P I pp starts fillers).2 out = true) :
     let endpoints := GXMSS.endpoints P pp starts
     let registered := endpointTargets P pp starts ++ prunedTargets P I pp endpoints fillers
-    SM_DT_TCR_IsCollision (merkleTCRProblem P) pp registered
+    SM_DT_TCR_IsCollision (merkleTcrProblem P) pp registered
       (intervalMerkleCandidate P enc I pp starts endpoints fillers out) = true := by
   obtain ⟨pk, ⟨e, msg, sig⟩, history⟩ := out
   obtain rfl : pk = (keys P I pp starts fillers).1 := hpk
@@ -321,7 +319,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
           P.thf.eval pp collision.1 collision.2.2 = P.thf.eval pp collision.1 collision.2.1) =
             true :=
         decide_eq_true ⟨Ne.symm hne', hhash.symm⟩
-      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTCRProblem,
+      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
         SM_DT_TCR_Problem.standalone, hw, he, ite_true, ys, hc,
         hlookup, registered, endpoints, keys, GXMSS.keys] using hwin
     · have hne : openingFrontierDigest P I pp e ys sig.path ≠ fillers (frontierOf I e he) := by
@@ -340,7 +338,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
           P.thf.eval pp (P.treeTweak (⟨_, hl⟩, ⟨_, hi⟩)) (P.pairInput second) =
             P.thf.eval pp (P.treeTweak (⟨_, hl⟩, ⟨_, hi⟩)) (P.pairInput _)) = true :=
         decide_eq_true ⟨fun hh => hneq (P.pairInput.injective hh).symm, hhash.symm⟩
-      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTCRProblem,
+      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
         SM_DT_TCR_Problem.standalone, hw, he, ite_false, ys, hc, hl,
         hi, dite_true, hlookup, registered, endpoints, keys, GXMSS.keys] using hwin
 
@@ -357,7 +355,7 @@ private noncomputable def coupledMerkleWin : ProbComp Bool := do
   let endpoints := GXMSS.endpoints P pp starts
   let registered := endpointTargets P pp starts ++ prunedTargets P I pp endpoints fillers
   let out ← viewFromKeys P enc K I A pp starts fillers
-  pure (SM_DT_TCR_IsCollision (merkleTCRProblem P) pp registered
+  pure (SM_DT_TCR_IsCollision (merkleTcrProblem P) pp registered
     (intervalMerkleCandidate P enc I pp starts endpoints fillers out))
 
 private theorem merkleExperiment_eq_coupledWin :

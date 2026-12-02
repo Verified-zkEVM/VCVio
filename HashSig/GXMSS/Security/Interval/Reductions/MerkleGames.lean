@@ -52,9 +52,9 @@ private def prunedRootProgram (P : HashInstance PP T X H h w v) (I : Interval h)
         pure (frontierValue I fillers (z + 1) t hf)
       else do
         let left ← prunedRootProgram P I endpoints fillers z (2 * t) (by omega)
-          (PerfectMerkleTree.subtree_left_legal ht)
+          (PerfectMerkleTree.left_child_fits ht)
         let right ← prunedRootProgram P I endpoints fillers z (2 * t + 1) (by omega)
-          (PerfectMerkleTree.subtree_right_legal ht)
+          (PerfectMerkleTree.right_child_fits ht)
         liftM (((T × X) →ₒ H).query
           (P.treeTweak (⟨z + 1, by omega⟩, ⟨t, (PerfectMerkleTree.subtree_legal hz ht).2⟩),
             P.pairInput (left, right)))
@@ -115,9 +115,9 @@ private theorem prunedTargetsAt_succ
     (hf : ¬ Subtree.IsInactiveFrontier I (z + 1) t) :
     prunedTargetsAt P I pp endpoints fillers (z + 1) t hz ht =
       prunedTargetsAt P I pp endpoints fillers z (2 * t) (by omega)
-          (PerfectMerkleTree.subtree_left_legal ht) ++
+          (PerfectMerkleTree.left_child_fits ht) ++
         prunedTargetsAt P I pp endpoints fillers z (2 * t + 1) (by omega)
-          (PerfectMerkleTree.subtree_right_legal ht) ++
+          (PerfectMerkleTree.right_child_fits ht) ++
         [(P.treeTweak (⟨z + 1, by omega⟩, ⟨t, (PerfectMerkleTree.subtree_legal hz ht).2⟩),
           P.pairInput (prunedRoot P I pp endpoints fillers z (2 * t),
             prunedRoot P I pp endpoints fillers z (2 * t + 1)))] := by
@@ -218,11 +218,11 @@ private structure IntervalTCRState (H : Type) (h v : ℕ) (I : Interval h) where
 private noncomputable def tcrIntervalSetup [SampleableType H]
     (P : HashInstance PP T X H h w v) (I : Interval h) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
-      collectionSpec (merkleTCRProblem P).thColl))
+      collectionSpec (merkleTcrProblem P).thColl))
       (IntervalTCRState H h v I) := do
   let starts ← OracleComp.liftComp (GXMSS.sampleStarts H h v) _
   let fillers ← OracleComp.liftComp (sampleFillers I H) _
-  let key ← SM_DT_TCR_registerProgram (merkleTCRProblem P) (keyProgram P I starts fillers)
+  let key ← SM_DT_TCR_registerProgram (merkleTcrProblem P) (keyProgram P I starts fillers)
   return ⟨starts, fillers, key⟩
 
 /-- Run against the game's oracles, the setup samples the starts and the fillers, obtains the
@@ -230,7 +230,7 @@ endpoints and the root of `GXMSS.Interval.keys`, and records the positive chain 
 the hash inputs of the tree with fillers. -/
 private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) :
-    (simulateQ (SM_DT_TCR_oracles (merkleTCRProblem P) pp) (tcrIntervalSetup P I)).run
+    (simulateQ (SM_DT_TCR_oracles (merkleTcrProblem P) pp) (tcrIntervalSetup P I)).run
         ([], []) = (do
       let starts ← GXMSS.sampleStarts H h v
       let fillers ← sampleFillers I H
@@ -257,9 +257,9 @@ private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
     (by simp [TweakFresh, TweakReserved])
     (by
       have := length_prunedTargets_le P I pp (GXMSS.endpoints P pp starts) fillers
-      simpa [merkleTCRProblem, SM_DT_TCR_Problem.standalone] using this)]
+      simpa [merkleTcrProblem, SM_DT_TCR_Problem.standalone] using this)]
   simp only [pure_bind, simulateQ_pure, StateT.run_pure, List.nil_append]
-  rw [show (merkleTCRProblem P).th = P.thf from rfl, evalWithAnswerFn_keyProgram]
+  rw [show (merkleTcrProblem P).th = P.thf from rfl, evalWithAnswerFn_keyProgram]
 
 /-- The target and colliding input that `merkleTargetCollisionAdversary` returns, from the key
 material and the result of the interaction: at an active epoch the collision of
@@ -312,7 +312,7 @@ noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableT
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
-      (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (merkleTCRProblem P) where
+      (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (merkleTcrProblem P) where
   State := IntervalTCRState H h v I
   choose := tcrIntervalSetup P I
   forge state pp :=
