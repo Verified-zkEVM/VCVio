@@ -128,6 +128,19 @@ theorem subtree_legal {h z t : ℕ} (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^
   · omega
   · nlinarith
 
+/-- The left child of a reachable subtree is reachable. -/
+theorem subtree_left_legal {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
+    (2 * t + 1) * 2 ^ z ≤ 2 ^ h := by
+  have hp : 0 < 2 ^ z := by positivity
+  rw [pow_succ] at ht
+  nlinarith
+
+/-- The right child of a reachable subtree is reachable. -/
+theorem subtree_right_legal {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
+    (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
+  rw [pow_succ] at ht
+  nlinarith
+
 /-- Every ancestor address lies in the finite height/index rectangle. -/
 theorem ancestor_legal {h : ℕ} (e : Fin (2 ^ h)) (z : ℕ) (hz : z ≤ h) :
     z < h + 1 ∧ (e : ℕ) / 2 ^ z < 2 ^ h := by

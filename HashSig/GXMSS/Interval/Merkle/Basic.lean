@@ -91,6 +91,19 @@ theorem Subtree.IsInactiveFrontier.height_le {I : Interval h} {subtreeHeight sub
     (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) : subtreeHeight ≤ h :=
   hf.height_lt.le
 
+/-- A subtree that contains a subtree meeting the active interval is not a frontier node. -/
+theorem Subtree.not_isInactiveFrontier_of_not_disjointFromInterval (I : Interval h)
+    {subtreeHeight subtreeIndex level index : ℕ}
+    (hmeet : ¬ Subtree.DisjointFromInterval I level index)
+    (hlower : subtreeIndex * 2 ^ subtreeHeight ≤ index * 2 ^ level)
+    (hupper : (index + 1) * 2 ^ level ≤ (subtreeIndex + 1) * 2 ^ subtreeHeight) :
+    ¬ Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex := by
+  intro hf
+  apply hmeet
+  rcases hf.disjoint with hd | hd
+  · exact Or.inl (hupper.trans hd)
+  · exact Or.inr (lt_of_lt_of_le hd hlower)
+
 /-- The strict frontier characterization agrees with the expanded legal-address formula,
 including its root alternative: a nonempty active interval rules out an inactive legal root. -/
 theorem Subtree.isInactiveFrontier_iff_expanded (I : Interval h)

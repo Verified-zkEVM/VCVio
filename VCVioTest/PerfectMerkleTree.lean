@@ -297,4 +297,16 @@ example :
           addressOnlyHash h (0 / 2 ^ h) c.1 c.2 :=
   findCollision_oriented_sound leaf addressOnlyHash 2 0 9 _ (by decide) (by decide) (by decide)
 
+/-! ## Children of a reachable subtree
+
+At height three the subtree of height one at index three covers the last two leaves, and its
+children are the leaves six and seven. The subtree at index four is past the tree, where the
+hypothesis fails and so does the conclusion. -/
+
+example : (2 * 3 + 1) * 2 ^ 0 ≤ 2 ^ 3 ∧ (2 * 3 + 1 + 1) * 2 ^ 0 ≤ 2 ^ 3 :=
+  ⟨subtree_left_legal (h := 3) (z := 0) (t := 3) (by decide),
+    subtree_right_legal (h := 3) (z := 0) (t := 3) (by decide)⟩
+
+example : ¬ (4 + 1) * 2 ^ (0 + 1) ≤ 2 ^ 3 ∧ ¬ (2 * 4 + 1) * 2 ^ 0 ≤ 2 ^ 3 := by decide
+
 end VCVioTest.PerfectMerkleTreeCanary
