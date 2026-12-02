@@ -133,8 +133,8 @@ theorem simulateQ_withImports_prod_reassocRight (side : StatefulOracle I spec)
   rintro ((q | q) | q)
   · apply StateT.ext
     rintro ⟨s, u⟩
-    simp [QueryImpl.reassocRight_apply, QueryImpl.parallelStateT_apply, Functor.map_map]
-  all_goals simp [QueryImpl.reassocRight_apply, QueryImpl.parallelStateT_apply]
+    simp [QueryImpl.parallelStateT_apply, Functor.map_map]
+  all_goals simp [QueryImpl.parallelStateT_apply]
 
 /-- Experiments agree when a program regroups the import, side and keyed slots. -/
 theorem experiment_reassocRight (side : StatefulOracle I spec)

@@ -7,6 +7,7 @@ module
 
 public import VCVio.OracleComp.Coercions.SubSpec
 public import VCVio.OracleComp.SimSemantics.Append.Core
+public import VCVio.OracleComp.MapLens
 
 /-!
 # Routing nested sum interfaces
@@ -102,12 +103,25 @@ universe u
 variable {ι κ ν : Type*} {a : OracleSpec.{_, u} ι} {b : OracleSpec.{_, u} κ}
   {c : OracleSpec.{_, u} ν}
 
-/-- Route `(a + b) + c` queries to `a + (b + c)`. -/
-@[expose, simps] def reassocRight : QueryImpl ((a + b) + c) (OracleComp (a + (b + c))) where
-  toFun
-  | .inl (.inl q) => query (spec := a + (b + c)) (.inl q)
-  | .inl (.inr q) => query (spec := a + (b + c)) (.inr (.inl q))
-  | .inr q => query (spec := a + (b + c)) (.inr (.inr q))
+/-- Route `(a + b) + c` queries to `a + (b + c)`: the identity handler pulled back along the
+associativity lens of the sum. -/
+@[expose] def reassocRight : QueryImpl ((a + b) + c) (OracleComp (a + (b + c))) :=
+  (QueryImpl.id' (a + (b + c))).comapLens
+    (PFunctor.Lens.Equiv.sumAssoc (P := a.toPFunctor) (Q := b.toPFunctor)
+      (R := c.toPFunctor)).toLens
+
+@[simp] lemma reassocRight_apply_inl_inl (q : ι) :
+    (reassocRight (b := b) (c := c)) (.inl (.inl q)) = query (spec := a + (b + c)) (.inl q) :=
+  rfl
+
+@[simp] lemma reassocRight_apply_inl_inr (q : κ) :
+    (reassocRight (a := a) (c := c)) (.inl (.inr q)) =
+      query (spec := a + (b + c)) (.inr (.inl q)) :=
+  rfl
+
+@[simp] lemma reassocRight_apply_inr (q : ν) :
+    (reassocRight (a := a) (b := b)) (.inr q) = query (spec := a + (b + c)) (.inr (.inr q)) :=
+  rfl
 
 end QueryImpl
 
@@ -124,13 +138,19 @@ its operations. No `SubSpec` instance gives this direction. The opposite directi
 @[expose] def reassocRight (p : OracleComp ((a + b) + c) α) : OracleComp (a + (b + c)) α :=
   simulateQ QueryImpl.reassocRight p
 
+/-- Regrouping is transport along the associativity lens of the sum. -/
+theorem reassocRight_eq_mapLens (p : OracleComp ((a + b) + c) α) :
+    p.reassocRight = p.mapLens (PFunctor.Lens.Equiv.sumAssoc (P := a.toPFunctor)
+      (Q := b.toPFunctor) (R := c.toPFunctor)).toLens :=
+  (mapLens_eq_simulateQ _ p).symm
+
 /-- Regrouping the handlers with the computation preserves its execution, including state. -/
 theorem simulateQ_reassocRight {m : Type u → Type*} [Monad m] [LawfulMonad m]
     (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
     (p : OracleComp ((a + b) + c) α) :
     simulateQ (ha + (hb + hc)) p.reassocRight = simulateQ ((ha + hb) + hc) p := by
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  intro q
-  rcases q with (q | q) | q <;> simp [QueryImpl.reassocRight_apply]
+  rw [reassocRight_eq_mapLens, OracleComp.simulateQ_mapLens]
+  congr 1
+  ext ((q | q) | q) : 1 <;> exact id_map _
 
 end OracleComp
