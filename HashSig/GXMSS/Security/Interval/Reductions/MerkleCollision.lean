@@ -314,14 +314,10 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         (P.findMerkleCollision_mem_queries pp e _ _ _ _ hc).1
       have hlookup : registered[registered.idxOf (collision.tweak, collision.first)]? = some _ :=
         List.getElem?_idxOf (List.mem_append_right _ hm)
-      obtain ⟨hne', hhash⟩ := P.findMerkleCollision_sound pp e _ _ _ _ hc
-      have hwin : decide (collision.second ≠ collision.first ∧
-          P.thf.eval pp collision.tweak collision.second =
-            P.thf.eval pp collision.tweak collision.first) = true :=
-        decide_eq_true ⟨Ne.symm hne', hhash.symm⟩
-      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
-        SM_DT_TCR_Problem.standalone, hw, he, ite_true, ys, hc,
-        hlookup, registered, endpoints, keys, GXMSS.keys] using hwin
+      have hwin := SM_DT_TCR_isCollision_of_isCollision (prob := merkleTcrProblem P) hlookup
+        (P.findMerkleCollision_sound pp e _ _ _ _ hc)
+      simpa only [intervalMerkleCandidate, hw, he, ite_true, ys, hc, registered, endpoints, keys,
+        GXMSS.keys] using hwin
     · have hne : openingFrontierDigest P I pp e ys sig.path ≠ fillers (frontierOf I e he) := by
         have hd := hsplit.2
         simp only [keys, GXMSS.keys, hw, he, dite_false] at hd

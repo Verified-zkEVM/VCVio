@@ -75,12 +75,16 @@ theorem findNonMaximum_sound {word : Codeword n radix} {i : Fin n}
     (hi : findNonMaximum word = some i) : (word i).val < radix - 1 :=
   of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
 
+/-- `findNonMaximum` finds a coordinate exactly when some digit is below the greatest. -/
+theorem isSome_findNonMaximum_iff {word : Codeword n radix} :
+    (findNonMaximum word).isSome ↔ ∃ i, (word i).val < radix - 1 := by
+  simp [findNonMaximum]
+
 /-- Under `NoMaximumOutput`, `findNonMaximum` finds a coordinate of every emitted word. -/
 theorem findNonMaximum_isSome (enc : IncomparableEncoding PP M R E n radix)
     (hnonmax : enc.NoMaximumOutput) {pp : PP} {msg : M} {randomizer : R} {ep : E}
     {word : Codeword n radix} (hword : enc.encode pp msg randomizer ep = some word) :
-    (findNonMaximum word).isSome := by
-  obtain ⟨i, hi⟩ := hnonmax pp msg randomizer ep word hword
-  exact Fin.isSome_find?_of_eq_true (i := i) (decide_eq_true hi)
+    (findNonMaximum word).isSome :=
+  isSome_findNonMaximum_iff.mpr (hnonmax pp msg randomizer ep word hword)
 
 end IncomparableEncoding

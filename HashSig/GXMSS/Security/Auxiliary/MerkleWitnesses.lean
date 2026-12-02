@@ -81,7 +81,7 @@ private theorem liftNodeCollision_sound (P : HashInstance PP T X H h w v) (pp : 
     (c : SkeletonInternalIndex (Skeleton.perfect h) × H × H × H × H)
     (hc : AddressedCollision (engineHash P pp) c) :
     P.thf.IsCollision pp (liftNodeCollision P c) :=
-  ⟨fun heq => hc.1 (P.pairInput.injective heq), hc.2⟩
+  P.thf.isCollision_of_embedding pp _ P.pairInput hc.1 hc.2
 
 /-- Search two openings of epoch `e`, each an endpoint vector with an authentication path, for a
 collision: the two endpoint vectors when they differ and have the same leaf digest, and otherwise
@@ -109,7 +109,7 @@ theorem findMerkleCollision_sound [DecidableEq H] (P : HashInstance PP T X H h w
   split at hc
   next hleaf =>
     cases Option.some.inj hc
-    exact ⟨fun heq => hleaf.1 (P.vectorInput.injective heq), hleaf.2⟩
+    exact P.thf.isCollision_of_embedding pp _ P.vectorInput hleaf.1 hleaf.2
   next =>
     obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.mp hc
     exact liftNodeCollision_sound P pp d
