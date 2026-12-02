@@ -269,10 +269,16 @@ class DownloadTests(unittest.TestCase):
         return urllib.error.HTTPError(self.URL, code, "status", {}, None)
 
     def test_client_error_fails_at_the_first_try(self):
-        with self.assertRaises(urllib.error.HTTPError) as raised:
+        with self.assertRaises(SystemExit) as raised:
             self.download(self.http_error(404), io.BytesIO(b"body"))
-        self.assertEqual(raised.exception.code, 404)
+        self.assertIn("404", str(raised.exception.code))
+        self.assertIn(self.URL, str(raised.exception.code))
         self.assertEqual((self.calls, self.sleeps), (1, 0))
+
+    def test_timeout_and_rate_limit_are_retried(self):
+        body = self.download(self.http_error(429), self.http_error(408), io.BytesIO(b"body"))
+        self.assertEqual(body, b"body")
+        self.assertEqual((self.calls, self.sleeps), (3, 2))
 
     def test_network_and_server_errors_are_retried(self):
         body = self.download(urllib.error.URLError("unreachable"), self.http_error(503),
