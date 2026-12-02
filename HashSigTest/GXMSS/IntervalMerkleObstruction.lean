@@ -8,9 +8,9 @@ module
 public import HashSig.GXMSS.Security.Interval.Reductions.MerkleCollision
 
 /-!
-# Ordinary public Merkle witness and obstruction applications
+# The Merkle obstruction bound through public imports
 
-This consumer uses the named adversary and its bound through public imports only.
+The bound and the collision search between openings, used through public imports only.
 -/
 
 public section

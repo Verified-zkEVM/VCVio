@@ -11,10 +11,12 @@ import all HashSig.GXMSS.Security.Interval.Reductions.MerkleGames
 public import HashSigTest.GXMSS.TargetRegistration
 
 /-!
-# Genuine interval target registration controls
+# Registering the tree with fillers
 
-A middle interval hashes seven surviving tree nodes. The natural-valued, noncommutative fixture
-pins the exact postorder inputs, the challenge histories and refusal at insufficient capacity.
+At the interval of epochs three and four of eight, the tree with fillers hashes seven nodes. The
+hash depends on its input and on the order of the two children, so the tests pin the hash inputs
+in order, the root, the challenge history after registration, and refusal when the cap is too
+small.
 -/
 
 public section
@@ -22,14 +24,15 @@ namespace GXMSS.MerkleRegistrationProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Unforgeability GXMSS.Reductions
 open GXMSS.MerkleWitnessProbe GXMSS.TargetRegistrationProbe OracleComp OracleSpec TweakableHash
 
-/-- Distinct raw endpoint labels, fixed before the public-seed stage. -/
+/-- A distinct endpoint for each epoch. -/
 @[expose] def ends (e : Fin 8) (_ : Fin 1) : ℕ := e.val + 1
 
-/-- Each retained frontier carries its own tagged value. -/
+/-- A distinct filler for each frontier node. -/
 @[expose] def fillers : Fillers middle ℕ := fun node =>
   500 + 1000 * node.val.1.val + 10 * node.val.2.val
 
-/-- Seven independently calculated surviving raw hash inputs, in accepted issue order. -/
+/-- The seven hash inputs of the tree with fillers, computed by hand, in the order of the program's
+queries. -/
 @[expose] def expectedTargets : List (Tweak × Input) :=
   [(.inr (0, 3), .inr (.inr (fun _ => 4))),
    (.inr (1, 1), .inr (.inl (520, 2))),
@@ -60,7 +63,7 @@ private theorem treeProgram_eval :
   exact exact_root
 
 /-- At a cap of seven the challenge oracle accepts all seven inputs. -/
-private theorem genuine_registration :
+private theorem registration_at_cap :
     (simulateQ (SM_DT_TCR_oracles
       (SM_DT_TCR_Problem.standalone (witnessInstance 3 1).thf 7) ())
       (SM_DT_TCR_registerProgram _ treeProgram)).run ([], []) =
@@ -77,24 +80,24 @@ private theorem zero_capacity_refuses :
       (SM_DT_TCR_Problem.standalone (witnessInstance 3 1).thf 0) ())
       (SM_DT_TCR_registerProgram _ treeProgram)).run ([], []) = pure (none, [], []) := by rfl
 
-/-- One missing slot refuses the final root query while keeping its six accepted predecessors. -/
+/-- At a cap of six the root query is refused, after the six inputs before it are recorded. -/
 private theorem final_query_refused :
     (simulateQ (SM_DT_TCR_oracles
       (SM_DT_TCR_Problem.standalone (witnessInstance 3 1).thf 6) ())
       (SM_DT_TCR_registerProgram _ treeProgram)).run ([], []) =
         pure (none, expectedTargets.take 6, []) := by rfl
 
-/-- Initial chain labels chosen so one positive paper step yields the fixed endpoint array. -/
+/-- Chain starts whose single chain step gives `ends`. -/
 @[expose] def starts (e : Fin 8) (_ : Fin 1) : ℕ := 2 * e.val
 
-/-- All eight epochs contribute their positive chain step before the seven pruned tree targets. -/
+/-- The chain step of each of the eight epochs, then the seven hash inputs of the tree. -/
 @[expose] def expectedAll : List (Tweak × Input) :=
   [(.inl (0, 0, 0), .inl 0), (.inl (1, 0, 0), .inl 2),
    (.inl (2, 0, 0), .inl 4), (.inl (3, 0, 0), .inl 6),
    (.inl (4, 0, 0), .inl 8), (.inl (5, 0, 0), .inl 10),
    (.inl (6, 0, 0), .inl 12), (.inl (7, 0, 0), .inl 14)] ++ expectedTargets
 
-/-- The actual one-step chain produces the independently labeled endpoint at every epoch. -/
+/-- The chains from `starts` end at `ends`. -/
 private theorem endpoints_eq : GXMSS.endpoints (witnessInstance 3 1) () starts = ends := by
   funext e i
   change (witnessInstance 3 1).chain () e i 0 (0 + 1) (starts e i) = ends e i
