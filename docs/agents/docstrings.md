@@ -34,6 +34,9 @@ A module docstring describes its own file. To mention a definition in another fi
 link to it in words ("`simulateQ`, defined in `VCVio/OracleComp/SimSemantics/SimulateQ.lean`");
 do not describe it as if it were here.
 
+For a law that PolyFun proves and VCVio uses, state the general law and its hypotheses at the
+PolyFun declaration, and give the concrete use in the VCVio docstring.
+
 ## Declaration docstrings
 
 Give every main definition a docstring of one to six lines. It says:
@@ -41,7 +44,10 @@ Give every main definition a docstring of one to six lines. It says:
 - what the definition computes or represents;
 - what state or data it carries, for a handler, a structure or a game;
 - how to run or use it;
-- what it is for in a proof, when that is not clear from the above.
+- what it is for in a proof, when that is not clear from the above;
+- why a caller would choose it over the obvious alternative, when there is a reason. For example,
+  a redirecting handler exists for a fixed-table game hop, and a sampler enumerates embeddings
+  itself because Mathlib's `Function.Embedding.fintype` is noncomputable.
 
 For a main theorem, state in words what the statement means, with its hypotheses. Do not
 restate the Lean term symbol by symbol.
@@ -74,11 +80,15 @@ prevent the common cases:
    in the same file.
 3. **Write only what the code shows.** State an attribute, a typeclass or an instance only if the
    code has it. If you are not sure that a sentence is true, check the code or leave the sentence
-   out.
+   out. When two readings of a sentence both sound plausible, write the smallest Lean example that
+   separates them, and state the result in one sentence. For example, in `WriterT ω Option` a
+   failing call discards the charges logged before it, while `OptionT (WriterT ω Id)` keeps them.
+   A name check does not catch errors of this kind.
 4. **Describe the library as it is.** Do not write history or plans in a docstring: "now",
    "new", "legacy", "previously", "currently", "replaces", "planned". Do not list the callers of
    a declaration ("used by", "downstream"): the list goes stale and a search finds the callers.
-   History belongs in commit messages and PR descriptions.
+   History belongs in commit messages and PR descriptions. The reason a caller would choose a
+   definition is not history: keep it when you remove the history around it.
 5. **Define project terms.** A word that a definition in the file introduces can appear after
    that definition. Replace any other project term with the plain statement it stands for.
 
