@@ -670,8 +670,13 @@ section IsPerIndexQueryBound
 
 variable [DecidableEq ι]
 
-/-- Per-index query bound: `qb t` gives the maximum number of queries to oracle `t`.
-Each query to `t` decrements `qb t` by one. Recovers the classical notion. -/
+/-- Per-index query bound: `qb t` gives the maximum number of queries at index `t`, and each
+query at `t` decrements `qb t` by one.
+
+The index of a query is its input. On a single function oracle `A →ₒ B` the index is the queried
+point `a : A`, so `qb a` bounds the queries at `a`, not the queries to the oracle as a whole. On a
+sum spec the index names the summand and the input within it. Use `IsQueryBoundP` or
+`IsTotalQueryBound` for a budget on all queries to one oracle. -/
 abbrev IsPerIndexQueryBound (oa : OracleComp spec α) (qb : ι → ℕ) : Prop :=
   IsQueryBound oa qb (fun t qb => 0 < qb t) (fun t qb => Function.update qb t (qb t - 1))
 

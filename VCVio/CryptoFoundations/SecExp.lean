@@ -28,18 +28,20 @@ universe u v w
 open MeasureTheory OracleComp OracleSpec ENNReal Polynomial Prod
 
 /-- An adversary with oracle access to `spec`, bundled with a bound on its queries. On every
-input `x`, `run x` queries each oracle `i` at most `qb i` times on every execution path
-(`OracleComp.IsPerIndexQueryBound`). The structure also lists the oracles with a nonzero bound
-in `activeOracles`, which lets a reduction enumerate them computably. -/
+input `x`, `run x` makes at most `qb i` queries at each index `i` on every execution path
+(`OracleComp.IsPerIndexQueryBound`). The index of a query is its input: on a single function
+oracle `A →ₒ B`, `qb a` bounds the queries at the point `a`, not all queries to the oracle. The
+structure also lists the indices with a nonzero bound in `activeOracles`, which lets a reduction
+enumerate them computably. -/
 structure BoundedAdversary {ι : Type u} [DecidableEq ι]
     (spec : OracleSpec ι) (α β : Type u) where
   /-- The adversary's computation on an input, with access to the oracles of `spec`. -/
   run : α → OracleComp spec β
-  /-- The per-oracle query bound: on every input, `run` queries oracle `i` at most `qb i`
-  times. -/
+  /-- The per-index query bound: on every input, `run` makes at most `qb i` queries at index
+  `i`. -/
   qb : ι → ℕ
   qb_isQueryBound (x : α) : IsPerIndexQueryBound (run x) (qb)
-  /-- The oracles the adversary may query, listed explicitly: exactly those with a nonzero query
+  /-- The indices the adversary may query, listed explicitly: exactly those with a nonzero query
   bound. -/
   activeOracles : List ι
   mem_activeOracles_iff (i : ι) : i ∈ activeOracles ↔ qb i ≠ 0
