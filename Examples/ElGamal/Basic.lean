@@ -302,7 +302,7 @@ theorem elGamal_oneTime_advantage_eq_two_mul_ddhAdvantage
 twice the sum of the DDH advantages of the `q` named hybrid reductions. A hybrid whose adversary
 stops before its `k`-th query submits the default message twice, so the bound holds for every
 default element of `G`. -/
-theorem elGamal_IND_CPA_le_sum_ddhAdvantage [DecidableEq G] [Inhabited G]
+theorem elGamal_IND_CPA_le_sum_ddhAdvantage [Inhabited G]
     (hg : Function.Bijective (· • gen : F → G))
     (adversary : (elGamalAsymmEnc F G gen).IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :

@@ -7,7 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
-public import VCVio.OracleComp.QueryTracking.WriterCost
+public import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 import PolyFun.Control.Monad.Hom.Writer
 
 /-!
@@ -30,30 +30,6 @@ universe v
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}
   {m : Type → Type v} [Monad m] [LawfulMonad m]
-
-/-- Interpreting a free program with its query charges agrees with charging the handler.
-The writer records each charge before calling that handler.
--/
-theorem simulateQ_withAddCost_runAdd_fusion (impl : QueryImpl spec m)
-    (w : spec.Domain → Nat) (body : OracleComp spec α) :
-    simulateQ impl (simulateQ ((QueryImpl.id' spec).withAddCost w) body).runAdd =
-      (simulateQ (impl.withAddCost w) body).runAdd := by
-  -- The monoid writer lifts the existing free-program interpreter without changing its log.
-  let F := WriterT.mapHom (ω := Multiplicative Nat) (simulateQ' impl)
-  have natural := PFunctor.FreeM.liftM_natural ((QueryImpl.id' spec).withAddCost w) F body
-  change F (simulateQ ((QueryImpl.id' spec).withAddCost w) body) =
-    simulateQ ⟨fun t => F (((QueryImpl.id' spec).withAddCost w) t)⟩ body at natural
-  have point : QueryImpl.mk (fun t => F (((QueryImpl.id' spec).withAddCost w) t)) =
-      impl.withAddCost w := by
-    ext t : 1
-    apply WriterT.ext
-    simp [F, withAddCost, withCost_apply, WriterT.run_bind, simulateQ_map]
-  rw [point] at natural
-  -- Read the same writer equality through the additive natural-number view.
-  have run := congrArg WriterT.run natural
-  simpa only [F, AddWriterT.runAdd, simulateQ_map, WriterT.run_mapHom,
-    simulateQ'_apply] using
-    congrArg (fun action => Prod.map id Multiplicative.toAdd <$> action) run
 
 /-- A successful partial interpretation also settles its program's accumulated query charge. -/
 theorem exists_cost_of_toPartialImpl (w : spec.Domain → Nat) (body : OracleComp spec α)

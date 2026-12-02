@@ -63,6 +63,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   secrets, is the ExpandS instance. The range predicate `maskBounded` is in `Arithmetic.lean`.
 - `LatticeCrypto/MLDSA/Scheme.lean`: proof-level identification scheme with aborts, and its variant
   with `t₀` in the statement (`identificationSchemeFull`).
+- `LatticeCrypto/MLDSA/CommitGuessing.lean`: the commitment of the identification scheme takes any
+  fixed value with probability at most `((2γ₂ + 1)/(2γ₁))^256` on keys whose matrix `ExpandA(ρ)` has
+  an entry with a unit inverse transform (`prEvent_commit_eq_le_ofReal`). It does not bound the
+  probability of such keys.
 - `LatticeCrypto/MLDSA/Signature.lean`: FIPS-style signing and verification layer built on the
   proof-level scheme.
 - `LatticeCrypto/MLDSA/Security.lean`: completeness and commitment recoverability of the IDS.

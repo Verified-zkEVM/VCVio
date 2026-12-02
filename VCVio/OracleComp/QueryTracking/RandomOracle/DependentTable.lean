@@ -13,14 +13,35 @@ public import VCVio.OracleComp.EvalDist.Measure
 /-!
 # Cached random oracles with dependent answer spaces
 
-For finite oracle domains, lazy cached sampling agrees with sampling a complete dependent table
-and then executing the actual oracle computation against that table. Coordinates may have
-different answer types. The cache-parametrized equality retains initially cached answers.
+For an oracle `OracleSpec.ofFn R` with a finite input type `D`, where the answer type `R d` may
+depend on the input `d`, this file proves that the lazy random oracle `OracleSpec.randomOracle`
+has the output distribution of eager sampling. The eager side samples a whole table
+`g : (d : D) → R d` uniformly with `$ᵗ ((d : D) → R d)` before the computation starts, and then
+answers each query `t` with `g t`. When the lazy oracle starts from a cache `c`, the eager side
+answers from `OracleComp.completeTable c g`, which keeps every cached answer of `c` and uses `g`
+elsewhere. From the empty cache this table is `g` itself (`OracleComp.completeTable_empty`).
 
-In the random oracle model with uniform forwarding, the same holds for computations that
-interleave hash queries with uniform queries: running from a cache has the output distribution of
-drawing a full answer table, completing the cache with it, and answering every hash query from
-the completed table (`OracleComp.evalDist_simulateQ_romImpl_run'_eq_completeTable`).
+The hypotheses are `[Finite D]`, `[DecidableEq D]`, and `SampleableType` instances, whose samplers
+are uniform, for each `R d` and for the table type `(d : D) → R d`. The statements compare output
+distributions only: the lazy run uses `StateT.run'`, which discards the final cache.
+
+The same holds in the random oracle model, for computations that interleave queries to the random
+oracle with uniform-sampling queries. Running under `OracleSpec.romImpl` from a cache `c` has the
+output distribution of sampling a full table `g` and running under `unifFwdAnswerImpl`, which
+answers every random-oracle query from `completeTable c g` and samples each uniform query when it
+is made.
+
+## Main definitions
+
+* `OracleComp.completeTable c g`: the table that answers from the cache `c` where it has an entry
+  and from `g` elsewhere.
+
+## Main statements
+
+* `OracleComp.evalDist_simulateQ_randomOracle_run'_eq_completeTable`: the lazy random oracle
+  started from `c` has the output distribution of the uniform table `g` completed by `c`.
+* `OracleComp.evalDist_simulateQ_romImpl_run'_eq_completeTable`: the same for `romImpl`, with
+  uniform-sampling queries sampled as they come.
 -/
 
 public section
@@ -100,7 +121,7 @@ variable [DecidableEq D] [Finite D]
 /-- Inductive `query`/`bind` step for `evalDist_simulateQ_randomOracle_run'_eq_completeTable`:
 given the eager-table identity for every continuation `k u`, it holds for `liftM (query t) >>= k`.
 On a cache miss the fresh uniform draw is absorbed into the table by
-`evalDist_uniformSample_bind_update_map`; on a cache hit the table already answers with `c t`. -/
+`evalDist_bind_bind_update_map_dependent`; on a cache hit the table already answers with `c t`. -/
 private lemma evalDist_simulateQ_randomOracle_run'_query_bind_eq_completeTable
     {α : Type} [MeasurableSpace α] (t : D)
     (k : R t → OracleComp (OracleSpec.ofFn R) α)
@@ -159,15 +180,14 @@ private lemma evalDist_simulateQ_randomOracle_run'_query_bind_eq_completeTable
     have h : ∀ g : (d : D) → R d, completeTable c g t = u := fun g => by simp [completeTable, hc]
     simp_rw [h]
 
-/-- **Lazy random oracle equals eager full-table sampling — cache-parametrized form.**
+/-- **Lazy random oracle equals eager full-table sampling, from any cache.**
 
-Running `oa` under the lazy random oracle starting from cache `c` yields the same output
-distribution as: sample a full table `g : (d : D) → R d` uniformly, then evaluate `oa`
-deterministically
-against the table that overlays `c` on `g`.
+Running `oa` under the lazy random oracle from the cache `c` and discarding the final cache gives
+the same output distribution as sampling a full table `g : (d : D) → R d` uniformly and evaluating
+`oa` deterministically against `completeTable c g`, the table that overlays `c` on `g`.
 
-This is the induction vehicle: the cache `c` is generalized so the `query`/`bind` step can recurse
-through `cacheQuery`. -/
+The statement holds for every cache `c` so that the proof can go by induction on `oa`: after a
+query at `t`, the continuation starts from the cache `c.cacheQuery t u`. -/
 theorem evalDist_simulateQ_randomOracle_run'_eq_completeTable
     {α : Type} [MeasurableSpace α] (oa : OracleComp (OracleSpec.ofFn R) α)
     (c : (OracleSpec.ofFn R).QueryCache) :
@@ -192,9 +212,10 @@ section Table
 variable {ι : Type} [DecidableEq ι] [Finite ι] {spec : OracleSpec.{0, 0} ι}
   [∀ t, SampleableType (spec.Range t)] [SampleableType ((t : ι) → spec.Range t)]
 
-/-- Running `oa` in the random oracle model from the cache `c` has the output distribution of
-sampling a full answer table `g` uniformly and answering every hash query from `g`, overlaid by
-`c`, while uniform queries are sampled as they come. -/
+/-- Running `oa` under `OracleSpec.romImpl` from the cache `c` and discarding the final cache has
+the output distribution of sampling a full answer table `g` uniformly and running `oa` under
+`unifFwdAnswerImpl`, which answers every random-oracle query from `completeTable c g` and samples
+each uniform-sampling query as it comes. -/
 theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [MeasurableSpace α]
     (oa : OracleComp (unifSpec + spec) α) (c : spec.QueryCache) :
     𝒟[(simulateQ spec.romImpl oa).run' c] =

@@ -28,6 +28,7 @@ public import ToMathlib.Data.ByteArray
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
+public import ToMathlib.Data.ENNReal.NatCast
 public import ToMathlib.Data.ENNReal.SumSquares
 public import ToMathlib.Data.ENNReal.TsumDistrib
 public import ToMathlib.Data.Fin.Basic

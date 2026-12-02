@@ -5,7 +5,7 @@ Authors: Kobi Gurkan
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.Interaction
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 public import Lean.Util.CollectAxioms
 
 /-! Single-group certified algebraic interaction tests. -/
@@ -134,6 +134,11 @@ example : ¬ IsAlgebraic (Reply := fun _ : Nat => Unit) (fun _ => [2])
     (pure (⟨⟨(), fun _ => [7]⟩, fun _ => [[1]]⟩ : Explained Nat Unit Group)) := by
   change ¬ (⟨⟨(), fun _ => [7]⟩, fun _ => [[1]]⟩ : Explained Nat Unit Group).Valid (fun _ => [2])
   simp [Explained.Valid, GroupModel.Interaction.evaluate]
+
+-- Inputs that are all zero evaluate to zero whatever the coefficients, including coefficients
+-- beyond the inputs; one nonzero input with a nonzero coefficient does not.
+example : evaluate [3, 5, 7] ([0, 0] : List Nat) = 0 := evaluate_eq_zero _ _ (by simp)
+example : evaluate [3, 5] ([0, 2] : List Nat) = 10 := by simp [evaluate]
 
 open Lean Meta Elab Command in
 run_cmd liftTermElabM do

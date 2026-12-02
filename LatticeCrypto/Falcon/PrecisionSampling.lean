@@ -233,14 +233,14 @@ a query to the ideal sampler, which answers with `D_{σ,μ}`. -/
 theorem simulateQ_idealSign_samplerZ (prims : Primitives p) (pk : PublicKey p) (sk : SecretKey p)
     (msg : List Byte) (maxAttempts : ℕ) :
     simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (idealSign p prims pk sk msg maxAttempts) = sign p prims pk sk msg maxAttempts := by
   have hsalt : simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (liftComp ($ᵗ (Bytes 40)) (unifSpec + idealSamplerSpec)) = $ᵗ (Bytes 40) := by
     rw [QueryImpl.simulateQ_add_liftComp_left, simulateQ_id']
   have htrap : (fun c => simulateQ (QueryImpl.id' unifSpec +
-        (show QueryImpl idealSamplerSpec ProbComp from fun q => prims.samplerZ q.1 q.2))
+        (show QueryImpl idealSamplerSpec ProbComp from ⟨fun q => prims.samplerZ q.1 q.2⟩))
       (trapdoorWith p prims sk idealSamplerQuery c)) = trapdoorWith p prims sk prims.samplerZ := by
     funext c
     simp only [trapdoorWith, simulateQ_bind, simulateQ_pure, simulateQ_ffSamplingWith,
@@ -306,7 +306,7 @@ sampler call carries the leaf and both centres, and its answer is used on both s
     QueryImpl (unifSpec + jointSamplerSpec) (OracleComp (unifSpec + idealSamplerSpec)) :=
   unifLift idealSamplerSpec +
     (show QueryImpl jointSamplerSpec (OracleComp (unifSpec + idealSamplerSpec)) from
-      fun q => idealSamplerQuery (centre q) q.sigma)
+      ⟨fun q => idealSamplerQuery (centre q) q.sigma⟩)
 
 /-- `jointAnswer centre` answers a coupled call at `centre q`. -/
 theorem jointAnswer_inr (centre : JointQuery → ℝ) (q : JointQuery) :

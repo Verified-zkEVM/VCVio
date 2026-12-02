@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -42,7 +42,7 @@ jobs:
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -72,6 +72,12 @@ jobs:
       - name: Test migration dry-run classifier
         run: uv run --no-project --python 3.12 python scripts/test-classify-migration-errors.py
 
+      # Malformed SLH-DSA byte-model fixtures: wrong JSON types, schema versions and hex bytes.
+      # The full provenance check against the NIST corpus is the SLH-DSA Vector Provenance
+      # workflow, which runs when the fixtures, their tables or the checker change.
+      - name: Test SLH-DSA vector checker
+        run: uv run --no-project --python 3.12 python scripts/test-slh-dsa-byte-vectors.py
+
       # A declaration written after the `-/` of the comment that documents it parses,
       # builds and runs, and is invisible to a reader scanning the left margin. Neither
       # pass that might be expected to catch it does, and they are distinct passes.
@@ -88,7 +94,7 @@ jobs:
       # their lakefiles list and do not gate on warnings, and scripts/ is built here but
       # imports no Mathlib, so the `weak.` option is dropped.
       - name: Check out PolyFun's scripts for the Lean comment scanner
-        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@7f64d8b21a0e52d5f84b1a9477e9e65e44edf429 # PolyFun's scripts action
+        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
 
       - name: Check comment fences
         run: |
@@ -116,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -144,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -174,7 +180,7 @@ jobs:
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -214,7 +220,7 @@ jobs:
       # consumer `lean_exe`, so the native targets must degrade gracefully.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -246,7 +252,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -352,7 +358,7 @@ jobs:
         with:
           submodules: recursive
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -433,7 +439,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -510,8 +516,10 @@ jobs:
         run: ./scripts/test-initsweep.sh
       - name: Init sweep
         run: lake exe initsweep --check
-      # The guides cite declarations by name; `lake exe docnames` resolves every cited name
-      # against the oleans the build above produced, and the fixtures show the gate can fail.
+      # The guides and the library docstrings cite declarations by name; `lake exe docnames`
+      # resolves every cited name against the oleans the build above produced, and the fixtures
+      # show the gate can fail. A docstring name listed in `scripts/doc_names_lean_baseline.txt`
+      # may stay unresolved.
       - name: Test the documentation name checker
         run: bash scripts/test-docnames.sh
       - name: Check documentation names
@@ -665,7 +673,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -694,7 +702,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false

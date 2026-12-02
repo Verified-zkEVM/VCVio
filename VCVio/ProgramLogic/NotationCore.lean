@@ -13,36 +13,67 @@ public import VCVio.ProgramLogic.Relational.QuantitativeDefs
 public import ToMathlib.Control.Monad.RelWP
 
 /-!
-# Ergonomic Notation and Convenience Layer for Program Logic
+# Program Logic Notation and Advantage Bounds
 
-This file provides the lightweight user-facing notation and convenience predicates for
-game-hopping proofs. It intentionally depends only on the core quantitative definitions,
-not on the full eRHL theorem development.
+This file defines the scoped notation for VCVio's unary and relational program logics, and the
+predicate `OracleComp.ProgramLogic.AdvBound` that bounds the advantage of a Boolean game. It
+also proves that a quantitative triple whose postcondition is the indicator of an event states
+a lower bound on the probability of the event, and transfers advantage bounds between games.
 
-The canonical proof mode lives in `VCVio/ProgramLogic/Tactics.lean`.
+The tactics for these logics are in `VCVio.ProgramLogic.Tactics`.
 
-## Notation (activate with `open scoped OracleComp.ProgramLogic`)
+## Notation
 
-### Prop indicator
-- `𝟙⟦P⟧` — inject `Prop` into `ℝ≥0∞` (1 if true, 0 if false)
+Activate the notation with `open scoped OracleComp.ProgramLogic`.
 
-### Unary (core WP)
+* `𝟙⟦P⟧`: `OracleComp.ProgramLogic.propInd P`, which is `1` if `P` holds and `0` otherwise.
+* `wp⟦c⟧ post`: `OracleComp.ProgramLogic.wp c post`, the expectation of `post` on the output of
+  `c`. On its own, `wp⟦c⟧` is `fun post => wp c post`.
+* `⦃P⦄ c ⦃Q⦄`: core's quantitative Hoare triple, `P ≤ wp c Q`. This notation also needs
+  `open scoped Std.WP OracleComp.Lower`.
+* `g₁ =ᵈ g₂`: `g₁` and `g₂` have the same output distribution (`EvalDistEq`, defined in
+  `VCVio.EvalDist.EvalDistEq`).
+* `rwp⟦c₁ ~ c₂ | post; e₁, e₂⟧`: `VCVio.ProgramLogic.rwp c₁ c₂ post e₁ e₂`, the relational
+  weakest precondition of `c₁` and `c₂` for the joint postcondition `post` and the exception
+  postconditions `e₁` and `e₂`.
+* `⟪c₁ ~ c₂ | R⟫`: the pRHL (probabilistic relational Hoare logic) triple
+  `OracleComp.ProgramLogic.Relational.RelTriple c₁ c₂ R`. Some coupling of the two output
+  distributions satisfies `R` with probability `1`.
+* `⟪c₁ ≈[ε] c₂ | R⟫`: the approximate coupling triple
+  `OracleComp.ProgramLogic.Relational.ApproxRelTriple ε c₁ c₂ R`: `R` holds except with
+  probability at most `ε`, that is `1 - ε ≤ eRelWP c₁ c₂ (RelPost.indicator R)`.
+* `⦃f⦄ c₁ ≈ₑ c₂ ⦃g⦄`: the eRHL triple `VCVio.ProgramLogic.RelTriple f c₁ c₂ g`, with
+  `ℝ≥0∞`-valued pre- and postconditions: `f ≤ rwp c₁ c₂ g`. For `OracleComp` with finite answer
+  types, `open scoped OracleComp.Rel.Quantitative` provides the instance
+  `OracleComp.Rel.Quantitative.instRelWP`, under which `rwp c₁ c₂ g` is
+  `OracleComp.ProgramLogic.Relational.eRelWP c₁ c₂ g`, the supremum over couplings of the two
+  output distributions of the expectation of `g`.
 
-Unary triples additionally require `open scoped Std.WP OracleComp.Lower`.
-- `wp⟦c⟧` — quantitative WP (partial application, use as `wp⟦c⟧ post`)
-- `⦃P⦄ c ⦃Q⦄` — quantitative Hoare triple (`P ≤ wp c Q`)
+## Main definitions
 
-### Game-level
-- `g₁ =ᵈ g₂` — equality in distribution, from `VCVio.EvalDist.EvalDistEq`
+* `OracleComp.ProgramLogic.AdvBound game ε`: the probability that `game` returns `true` is
+  within `ε` of `1 / 2`.
 
-### Relational (EasyCrypt-inspired)
-- `⟪c₁ ~ c₂ | R⟫` — pRHL coupling triple
-- `⟪c₁ ≈[ε] c₂ | R⟫` — approximate coupling triple
-- `⦃f⦄ c₁ ≈ₑ c₂ ⦃g⦄` — eRHL quantitative relational triple
+## Main statements
 
-## Convenience predicates
+* `OracleComp.ProgramLogic.triple_propInd_iff_le_prEvent`: `Triple r oa (fun x => 𝟙⟦p x⟧)`
+  holds exactly when `r ≤ Pr{let x ← oa}[p x]`.
+* `OracleComp.ProgramLogic.triple_propInd_iff_prEvent_eq_one`: the triple with precondition `1`
+  holds exactly when the event has probability `1`.
+* `OracleComp.ProgramLogic.triple_propInd_of_support`: an event that holds at every possible
+  output gives the triple with precondition `1`.
+* `OracleComp.ProgramLogic.markov_bound`: Markov's inequality. If `a ≤ f x` for every `x`
+  satisfying `p`, then `a * Pr{let x ← oa}[p x] ≤ wp oa f`.
+* `OracleComp.ProgramLogic.AdvBound.of_measureETVDist`: an advantage bound moves to a second
+  game at the cost of the total variation distance between the games.
+* `OracleComp.ProgramLogic.AdvBound.of_evalDistEq`: games with the same distribution have the
+  same advantage bounds.
 
-- `AdvBound game ε` — advantage of a game is at most `ε`
+## Implementation notes
+
+This file imports only the definitions of the quantitative relational logic
+(`VCVio.ProgramLogic.Relational.QuantitativeDefs`), not its theorems.
+`VCVio.ProgramLogic.Notation` adds the theorems of `VCVio.ProgramLogic.Relational.Quantitative`.
 -/
 
 @[expose] public section
@@ -60,8 +91,9 @@ variable {α β : Type}
 
 /-! ## Convenience predicates -/
 
-/-- Advantage of a Boolean game is at most `ε`, measured as the distance of its `true` mass from
-one half. -/
+/-- `AdvBound game ε` says that the advantage of the Boolean game `game` is at most `ε`:
+`|Pr[game = true] - 1 / 2| ≤ ε`, where the probability is the mass of `true` under the output
+distribution `𝒟[game]`. -/
 def AdvBound (game : OracleComp spec₁ Bool) (ε : ℝ≥0∞) : Prop :=
   ENNReal.absDiff (𝒟[game] {true}) (1 / 2) ≤ ε
 
@@ -109,7 +141,7 @@ macro_rules
   | `(⦃$f⦄ $c₁ ≈ₑ $c₂ ⦃$g⦄) =>
       `(VCVio.ProgramLogic.RelTriple $f $c₁ $c₂ $g Lean.Order.bot Lean.Order.bot)
 
-/-! ## Bridge lemmas: numeric indicators and existing API -/
+/-! ## Indicator postconditions and event probabilities -/
 
 /-- `RelPost.indicator` is pointwise `𝟙⟦_⟧`. -/
 lemma Relational.RelPost.indicator_eq_propInd {α β : Type}
@@ -163,7 +195,7 @@ theorem wp_propInd_or_le {ι : Type u} {spec : OracleSpec ι}
   intro x
   by_cases hp : p x <;> by_cases hq : q x <;> simp [propInd, hp, hq]
 
-/-- Markov inequality: if `a ≤ f x` whenever `p x`, then `a * Pr{let x ← oa}[p x] ≤ E[f | oa]`. -/
+/-- Markov inequality: if `a ≤ f x` whenever `p x`, then `a * Pr{let x ← oa}[p x] ≤ wp oa f`. -/
 theorem markov_bound {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
     (oa : OracleComp spec α) (f : α → ℝ≥0∞) (a : ℝ≥0∞) (p : α → Prop)
@@ -176,7 +208,8 @@ theorem markov_bound {ι : Type u} {spec : OracleSpec ι}
   · simpa using hf x hp
   · simp
 
-/-- `Triple` with precondition `1` and indicator postcondition when the event is almost sure. -/
+/-- If every possible output of `oa` satisfies `p`, then `oa` satisfies `p` with probability `1`:
+`Triple` holds with precondition `1` and the indicator of `p` as postcondition. -/
 theorem triple_propInd_of_support {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
     (oa : OracleComp spec α) (p : α → Prop) (h : ∀ x ∈ support oa, p x) :
@@ -189,7 +222,8 @@ theorem triple_propInd_of_support {ι : Type u} {spec : OracleSpec ι}
 
 /-! ## Bridge lemmas: advantage -/
 
-/-- Advantage bound via total variation distance. -/
+/-- If `game₁` has advantage at most `ε₁` and the total variation distance from `game₁` to
+`game₂` is at most `ε₂`, then `game₂` has advantage at most `ε₁ + ε₂`. -/
 theorem AdvBound.of_measureETVDist {game₁ game₂ : OracleComp spec₁ Bool} {ε₁ ε₂ : ℝ≥0∞}
     (hbound : AdvBound game₁ ε₁) (htv : measureETVDist game₁ game₂ ≤ ε₂) :
     AdvBound game₂ (ε₁ + ε₂) := by

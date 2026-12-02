@@ -13,19 +13,18 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 /-!
 # Bounding Queries Made by a Computation
 
-This file defines a predicate `IsQueryBound oa budget canQuery cost` parameterized by:
-- `B` — the budget type
-- `budget : B` — the initial budget
-- `canQuery : ι → B → Prop` — whether a query to oracle `t` is allowed under budget `b`
-- `cost : ι → B → B` — how the budget is updated after a query to oracle `t`
+This file gathers the query-bound API. It imports `QueryBound/Basic.lean`, which defines the
+bound predicates `OracleComp.IsQueryBound`, `OracleComp.IsQueryBoundP`,
+`OracleComp.IsPerIndexQueryBound`, `OracleComp.IsTotalQueryBound` and
+`OracleComp.AllQueriesSatisfy`, and `QueryBound/Simulation.lean`, which carries these bounds
+through `simulateQ`. It adds one theorem that connects the total query bound to the query
+complexity of CSLib.
 
-The definition is structural via `OracleComp.construct`: `pure` satisfies any bound, and
-`query t >>= mx` satisfies the bound when `canQuery t b` holds and each continuation
-satisfies the bound with the updated budget `cost t b`.
+## Main statements
 
-The classical per-index and total query bounds are recovered by `IsPerIndexQueryBound`
-and `IsTotalQueryBound`. `IsQueryBoundP` counts queries satisfying a predicate;
-`AllQueriesSatisfy` constrains the allowed indices without counting queries.
+* `OracleComp.queryUpperBound_of_isTotalQueryBound`: if each `family x` makes at most
+  `bound (size x)` queries on every path and `bound` is monotone, then
+  `Cslib.Query.UpperBound` holds for the family with the same `size` and `bound`.
 -/
 
 public section
@@ -34,8 +33,11 @@ universe u v
 
 namespace OracleComp
 
-/-- A structural query budget bounds the CSLib query count under each fixed deterministic oracle,
-uniformly over inputs up to a given size. -/
+/-- A total query bound gives a CSLib query-complexity upper bound. Suppose `bound` is monotone
+and each `family x` makes at most `bound (size x)` queries on every path, counting every query,
+repeated ones included. Then for every oracle that answers each query by a fixed function, and
+every input `x` with `size x ≤ n`, the CSLib program `(family x).toQueryProgram` makes at most
+`bound n` queries. -/
 theorem queryUpperBound_of_isTotalQueryBound {ι α : Type u} {X : Type v}
     {spec : OracleSpec.{u, u} ι} (family : X → OracleComp spec α) {size : X → ℕ}
     {bound : ℕ → ℕ} (hmono : Monotone bound)
