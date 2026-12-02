@@ -279,6 +279,12 @@ So "operational vs denotational" is not a primitive split for monad-valued inter
 explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.query t)) = impl t`
 (`@[grind =]`, not `@[simp]`) avoids the `id <$>` that `simulateQ_query` leaves.
 
+For a handler into `ExceptT ε m`, which can fail at a query, see
+[`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean). Its
+`OracleComp.simulateQ_withExcept` equates a program's `ExceptT` run with the run in `m`, under
+`QueryImpl.exceptAnswers impl`, of the program over `spec.withExcept ε` that stops at the first
+error answer.
+
 ### Results in large universes: `subst`
 
 Because `simulateQ impl` runs in one monad `r : Type v → Type w` that also answers the queries,
