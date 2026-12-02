@@ -179,8 +179,10 @@ section Run
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α β : Type u} {ω : Type u}
 
-/-- Oracle that tracks additive cost. Wraps `costOracle` with `Multiplicative`
-to get additive accumulation through the existing `WriterT` infrastructure. -/
+/-- `addCostOracle costFn` runs a computation against its own oracles and records the sum of its
+query charges in an `AddWriterT ω` layer. It is `(QueryImpl.id' spec).withAddCost costFn`: each
+query `t` adds `costFn t` to the cost and is then made unchanged. The charge depends only on the
+query input, not on the work done between queries. -/
 def addCostOracle [AddCommMonoid ω] (costFn : spec.Domain → ω) :
     QueryImpl spec (AddWriterT ω (OracleComp spec)) :=
   (QueryImpl.id' spec).withAddCost costFn
