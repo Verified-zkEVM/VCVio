@@ -18,11 +18,11 @@ distance exactly `(N % n) * (n - N % n) / (n * N)` from sampling `ZMod n` unifor
 is below `n / N`, so below `n / 2 ^ k` for `N = 2 ^ k`. The samplers of `Fin N` and `ZMod n` are
 arbitrary `SampleableType` instances.
 
-The exact value adapts `measureETVDist_sampleRandom64_liftChalTo64` in Google DeepMind's
+The exact value adapts measureETVDist_sampleRandom64_liftChalTo64 in Google DeepMind's
 code-verification repository (commit `808b4b7`,
 `Computational/Proofs/SignalPqxdh/XeddsaRom/ForkingReduction.lean`). That lemma compares the dual
 lift form, a uniform residue lifted to a uniform preimage, with uniform `Fin (2 ^ 512)`. There
-`n = l25519`, and its bound `deltaWide` is the same value. The measure form is
+`n = l25519`, and its bound deltaWide is the same value. The measure form is
 `MeasureTheory.Measure.statEDist_map_natCast_uniformOn_zmod`.
 -/
 

@@ -22,11 +22,11 @@ exactly when `n` divides `N`. With `R = N % n`, each of the residues below `R` h
 preimage than the others. The statistical distance to the uniform distribution on `ZMod n` is
 exactly `R * (n - R) / (n * N)`.
 
-The statement adapts `measureETVDist_sampleRandom64_liftChalTo64` in Google DeepMind's
+The statement adapts measureETVDist_sampleRandom64_liftChalTo64 in Google DeepMind's
 code-verification repository (commit `808b4b7`,
 `Computational/Proofs/SignalPqxdh/XeddsaRom/ForkingReduction.lean`). That lemma compares the dual
 lift form, a uniform residue lifted to a uniform preimage, with uniform `Fin (2 ^ 512)`. There
-`n = l25519`, and its bound `deltaWide` is the same value.
+`n = l25519`, and its bound deltaWide is the same value.
 -/
 
 public section
