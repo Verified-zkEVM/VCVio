@@ -277,6 +277,13 @@ noncomputable def advantage {B : ℕ} {E : Type} [Fintype E] [DecidableEq E]
     (adv : Adversary B E (SLHDSA.PublicKeyCore FIPS205.core)) : ℝ≥0∞ :=
   experiment FIPS205.scheme adv (fun z => if Game.Wins z.1 then 1 else 0)
 
+/-- The advantage observes the indicator of the winning event in the FIPS 205 experiment. -/
+theorem advantage_eq_experiment {B : ℕ} {E : Type} [Fintype E] [DecidableEq E]
+    (adv : Adversary B E (SLHDSA.PublicKeyCore FIPS205.core)) :
+    advantage adv = experiment FIPS205.scheme adv (fun z => if Game.Wins z.1 then 1 else 0) := by
+  unfold advantage
+  rfl
+
 /-- The classical strategy uses the ordinary basis-read interface throughout. The signer and
 final verifier use the shared raw table. -/
 noncomputable def ofClassical {B : ℕ} {PK : Type} (a : Game.Adversary FIPS205.Answer PK)

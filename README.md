@@ -71,6 +71,16 @@ build boundaries and the staged consolidation.
 - `HashSig/` contains the SLH-DSA algorithms, FIPS 205 component proofs, byte codecs and classical random-oracle security proofs. The library instantiates all twelve FIPS parameter sets. The construction guide maps Algorithms 1–25 to their Lean owners and tests. [SLH-DSA guide](docs/agents/slh-dsa.md)
   - For the six SHAKE parameter sets, use `SLHDSA.Security.ShakeProfile` for deterministic or hedged signing with separate hash and signing query caps. [General ROM bounds](docs/design/slh-dsa-classical-rom-bound.md)
   - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md)
+  - In the QROM, `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds strong-forgery advantage below
+    `2^-27` under syntactic caps of `2^48` direct hash queries and `2^64` classical signing requests.
+    The caps apply to every public key and program continuation. The theorem covers deterministic
+    pure-mode SHAKE-128s with per-request contexts, independent uniform key seeds, and one shared
+    30-byte oracle. The bound holds for every finite limit on the length of direct hash inputs.
+    Classical and coherent direct hash calls share one cap, and up to 3,929 verification calls
+    are accounted for separately. `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized
+    bound, and `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` gives a formula in the two caps.
+    [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
+    [QROM proof and scope](docs/design/slh-dsa-qrom-suf-cma.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.
 - `HashSigTest/` contains hash-signature test and validation modules.
 - `Examples/` contains compact framework proofs including OneTimePad, ElGamal, and Schnorr, and in

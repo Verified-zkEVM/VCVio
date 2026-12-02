@@ -311,6 +311,8 @@ jobs:
             echo 'public import CountingAPI'
             echo 'public import CacheAPI'
             echo 'public import FinalValidityAPI'
+            # Link the fixture's module and its production proof imports into the executable.
+            echo 'import APIQuantumStrongUnforgeability'
             echo ''
             echo '#check OracleComp'
             echo '#check PFunctor.AnswerMeasure'

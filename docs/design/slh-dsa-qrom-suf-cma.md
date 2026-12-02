@@ -1,81 +1,192 @@
-# The SHAKE-128s quantum signature game
+# Quantum strong unforgeability of SLH-DSA-SHAKE-128s
 
-The game models deterministic, pure-mode SLH-DSA-SHAKE-128s with uniform key seeds.
-The adversary makes classical signing requests and submits a classical forgery. It retains
-quantum memory across signing requests. Key generation, the adversary, the signer and the
-verifier all use one raw random oracle with 30-byte answers. Direct adversary queries fit a
-finite byte window. Honest calls may reach outside it, including calls on framed messages
-supplied by the adversary.
-[Game and classical embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean)
+Lean proves a strong-forgery probability below $2^{-27}$ for deterministic pure-mode
+SLH-DSA-SHAKE-128s in the quantum random-oracle model (QROM). The benchmark assumes
+syntactic caps of $2^{48}$ direct hash calls and $2^{64}$ classical signing requests.
+The bound is uniform in the finite limit on direct hash input length.
+[Public theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
+
+The Forest of Random Subsets (FORS) is a signature component. In SHAKE-128s it selects one
+leaf in each of fourteen trees. A digest is covered when signing has disclosed all the leaves
+it selects in its FORS instance.
+
+| Theorem in `SLHDSA.SHAKE128s` | Bound |
+|---|---|
+| `slhDsa_qrom_sufCma_27` | The strict $2^{-27}$ benchmark. |
+| `slhDsa_qrom_sufCma_le` | A bound for any direct cap and a signing cap of at most $2^{64}$. The expression uses the mean FORS coverage for the signing cap. |
+| `slhDsa_qrom_sufCma_le_closed` | A formula in the two caps. It bounds the FORS mean by the uniform moment estimate. |
+
+The numerical value of the closed formula at the benchmark is about $2^{-27.92}$.
+At the same signing cap, it stays below $1/2$ through about $2^{61.46}$ direct calls.
+For direct caps $q$ from about $2^{36}$ through that threshold,
+$17q^2/2^{128}$ closely approximates the formula. At small budgets the fixed $2^{-59}$ allowance
+for the FORS load guard dominates. With zero direct queries the formula evaluates to
+about $2^{-58.96}$.
+[Closed-form theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean#L100-L120)
+
+FIPS 205 lists SHAKE-128s in Category 1. The theorem measures work in oracle calls.
+Deriving that classification from the theorem would also require comparing concrete
+computational costs with AES-128 key search.
+[FIPS 205, §11 and Table 2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf#page=53)
 
 ## QROM review checklist
 
-- **Winning event.** Check that `QuantumGame.advantage` runs the stock FIPS 205 scheme and
-  observes `Game.Wins`. Strong freshness compares the full request, including its context,
-  and the exact signature bytes. A different valid signature on a previously signed request
-  can win.
-- **Signing interface.** Check that signing takes a classical request and returns the
-  classical reply while preserving the quantum workspace. Each request carries its own
-  context. Rejected requests, including contexts longer than 255 bytes, still consume
-  signing budget and are recorded.
-- **Shared oracle.** Check that both classical and coherent reads see the same raw table
-  used by all honest phases. A coherent query XORs all 30 answer bytes into the response
-  register, preserving superposition and spectator memory. The finite window applies to
-  direct reads.
-- **Initial state and trace.** Check that the initial substate is independent of the sampled
-  oracle, that the program may depend on the public key, and that lost trace counts as
-  failure.
-- **Budgets.** `Program.Within` imposes query caps on the program for each public key. It checks
-  every continuation, including branches for replies the signer never returns. Classical
-  blocks also require `Fits` on every possible direct hash input. Classical and coherent direct
-  hash calls share one cap, and every signing request uses the separate signing cap. The adversary
-  can apply arbitrary local operations to its finite workspace. The experiment records honest
-  hash work separately.
+The advantage is the probability of submitting a verifying request–signature pair
+that the signer never returned. The request includes the context. A different
+verifying signature on a previously signed request can win.
+[Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean)
 
-[Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean) ·
-[Budget theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/Budget.lean) ·
-[Basis-read regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean) ·
+- **Signing.** The scheme samples independent uniform key seeds. The adversary makes
+  classical signing requests and keeps its quantum workspace between replies. A
+  framed request encodes the message with its context in the FIPS 205 pure-mode
+  format. A rejected request consumes signing budget and appears in the log.
+- **Oracle.** One random oracle stands in for SHAKE256 across key generation, signing,
+  the adversary and verification. The message hash uses the full 30-byte answer. Each
+  16-byte function uses its first 16 bytes. A coherent query XORs all 30 bytes into
+  the response register.
+- **Input lengths.** Coherent addresses use the type of byte strings of length at most
+  the game parameter $B$. Each classical block has a `Fits` proof covering its direct
+  hash inputs at every possible reply. Honest key generation, signing and verification
+  can hash longer inputs.
+- **Budgets.** The theorem requires `Program.Within` for each public key's program.
+  The predicate checks every continuation, including those with zero probability.
+  The caps count classical and coherent direct hash calls together and signing
+  requests separately. For a classical block, the predicate reserves the block's
+  worst-case costs before checking every
+  continuation against the same remaining budgets. Subdividing the block can refine
+  that split. The experiment records the actual calls of each run.
+- **Local operations.** The adversary starts in an oracle-independent substate and
+  chooses its program after receiving the public key. It can apply arbitrary local
+  operations to its finite workspace. Lost probability mass contributes zero to
+  the winning event.
+
+[Game and caps](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) ·
+[Coherent gate equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/XorGate.lean) ·
+[Oracle prefixes](../../HashSig/SLHDSA/Security/ByteModel.lean#L218-L236) ·
+[Shared-table regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean) ·
 [Strong-freshness regressions](../../HashSigTest/SLHDSA/QuantumGameWins.lean)
 
-## Finite analysis domain
+## Proof route
 
-`analysisDomain` collects the coherent window and the raw addresses of all
-counted classical phases, including key generation and verification. It
-includes the continuations for every supported classical response and every
-local instrument outcome. The construction depends on the adversary and
-scheme before any oracle values are sampled.
+The proof starts with the original FIPS 205 experiment and represents the same oracle
+using a finite table. Lean identifiers use `stock` for the original scheme or its execution
+and `wire` for the byte-level request and signature interface.
 
-`experimentRestricted_eq_experiment` permits any finite superset of
-that domain. The restricted evaluator preserves every weighted
-observation of the recorded outcome and all five source counts. It
-carries the original quantum substate and the shared cache through
-signing. The regression uses a zero-byte direct window, two requests
-whose signer reads a two-byte address, a coherent call between them,
-and a local instrument with a trace-losing branch.
-[Finite-domain evaluator](../../HashSig/SLHDSA/SHAKE128s/Quantum/FiniteDomain.lean) ·
-[Finite-domain regression](../../HashSigTest/SLHDSA/QuantumFiniteDomain.lean)
+The source counts track direct hash calls and signing requests, plus hash calls by key
+generation, signing and verification. The proof compares the table containing all honest
+values with one that reveals those values as signing makes them available. The comparison
+leaves two forgery events to bound.
+[Quantum glossary](../quantum/reference/glossary.md)
 
-`experiment_eq_lintegral_fixed_table` then replaces the lazy cache by a
-single uniform table on the analysis domain. The proof expands each
-local instrument into an auxiliary uniform choice and weights its
-unnormalized post-state by the inverse choice probability. Taking the
-weighted expectation recovers the original sum over instrument outcomes,
-including an empty outcome type. The coherent gates still act on the
-full workspace matrix. The weighted evaluator reads all window cells as
-bookkeeping for a gate, while the recorded direct-query count increases
-by one. The fixed-table law preserves every observation of that record.
-[Weighted trace and fixed-table law](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean)
+| Step | Result | Lean entry points |
+|---|---|---|
+| Finite shared table | Restrict the table to a domain containing all addresses needed to evaluate the experiment. The fixed-table law preserves every weighted observation of the outcome and the five source counts. | [Finite domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/FiniteDomain.lean) · [Weighted evaluation](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean) · [Runtime observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/Runtime/Observer.lean) |
+| Canonical representation | Pre-sample the honest hash graph and its responses. The resulting table has the original oracle law. In particular, the weighted winning event preserves the byte-level forgery, signing log and verification decision. | [Canonical sampling](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Sampling.lean) · [Canonical experiment equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Comparison/GameLaw.lean) · [Winning-probability equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Comparison/WireObservation.lean) |
+| Oracle comparison | Hide canonical values until they become available. Give the signer independent randomizers, one for each distinct framed request. A single comparison accounts for both changes on the direct queries. | [Canonical table variants](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Overlay.lean) · [Joint comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/Memo/JointAdvantage.lean) |
+| Forgery classification | Assume the separation, signing-log and no-hit conditions below. A strongly fresh output of the reference run that the full-table verifier accepts either hits a structural target or has a fresh covered digest. | [Terminal classification](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/FreshForgery.lean) · [Averaged event bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/ForgeryEvents.lean) |
+| Structural target bound | Each address has at most one relevant short target. The proof charges its matching probability over the direct queries and the actual verifier trace. | [Addressed search](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/TargetSearch.lean) |
+| Adaptive FORS and final bound | An exact transport to a compressed oracle preserves the fresh covered-digest event. The stopped-run estimate bounds that event and supplies its contribution to the public theorem. | [Deferred signing](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Deferred/Wire.lean) · [FORS and advantage bounds](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean) · [FORS calculation](slh-dsa-quantum-fors-coverage.md) |
 
-`queryPerm_relabel_eq_oracleQuery` identifies the game's window gate with
-the additive oracle instrument on the same response register. The XOR
-group is supplied locally.
+The finite analysis domain is fixed before sampling the table. It includes all
+coherent addresses and the honest calls that can reach beyond the direct window.
+A larger domain accommodates graph addresses and all digest addresses of valid
+signing and forgery frames. The fixed-table probability law still holds on
+any such superset. The law counts a coherent call once, although its evaluator
+reads every cell in the window to supply the gate.
+[Finite forgery domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/ForgeryFrameDomain.lean) ·
+[Fixed-table law](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean)
 
-## Adversary programs
+## Canonical table and oracle comparison
 
-`Program` separates local quantum instruments from classical code that can keep
-byte strings of unrestricted length. A classical block draws coins and can issue
-adaptive signing requests. The shared oracle serves the honest calls inside a
-signing request even when they use inputs beyond the adversary's direct query
-window. The program syntax gives the evaluator those signing boundaries and
-identifies the direct calls for the separate budgets. The finite-table theorem
-relates this evaluator to fixed-table executions.
+A **canonical input** is an input obtained by computing an honest node of the
+sampled hash graph. The full table returns the pre-sampled response at each
+canonical input and the base random table elsewhere. A canonical response
+has a 128-bit node value and a tail that completes the 30-byte response.
+The graph includes the secret derivation seed and determines the public root.
+[Canonical setup](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Setup.lean) ·
+[Full-table sampler](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Sampling.lean)
+
+The **open table** returns a canonical response at a canonical input whose
+required graph values are available. It uses the base table at other inputs.
+The canonical graph and the list of digests disclosed by signing determine
+which values are available.
+The **randomizer table** stores one independently sampled nonce per framed request.
+Lean identifiers call this table a `memo`. Repeating a frame reuses its nonce.
+[Availability](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Availability.lean) ·
+[Open table](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/Overlay.lean) ·
+[Randomizer sampling](../../HashSig/SLHDSA/SHAKE128s/Quantum/Memo/JointStock.lean)
+
+**Public-prefix separation** excludes overlap between message-digest inputs
+and structural inputs for the chosen public key. The comparison also
+requires distinct public and randomizer seeds. The proof bounds the mass
+of setups that violate either condition by $2^{-165}+2^{-128}$.
+[Separation predicate](../../HashSig/SLHDSA/SHAKE128s/Proof/HashSeparation.lean) ·
+[Setup charges](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Tables/SetupCharge.lean)
+
+For each direct query the comparison charges guesses of hidden canonical values
+and of the randomizer seed. It uses the same reference state for both. The
+first guess lies in the public-seed prefix block. The second lies outside that
+block. These two parts share the state's total query weight. The resulting
+charge in the square root of the success probability is $2q/2^{64}$.
+At most $s$ signing requests and the terminal forgery can cause nonce aliases,
+where a nonce equals the randomizer seed. The bound adds $(s+1)/2^{128}$ for
+these cases, for signing cap $s$.
+[Direct-query comparison](../../HashSig/SLHDSA/SHAKE128s/Quantum/Memo/JointDisagreement.lean) ·
+[Alias charge](../../HashSig/SLHDSA/SHAKE128s/Quantum/Memo/JointStock.lean)
+
+## Forgery events and charges
+
+An **unopened match** occurs when a verifier input carries a correct guess
+of a canonical value that the signing history has yet to disclose. The proof
+charges up to $v/2^{128}$ for this event, where $v=3{,}929$ bounds the number
+of final verification calls. This charge also applies at zero direct calls.
+[Verifier trace and first hit](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Replay/HiddenVerifier.lean) ·
+[Terminal bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Comparison/Terminal.lean)
+
+The residual counts winning outputs in the open reference run under
+public-prefix separation. It applies full-table verification and excludes
+unopened matches. On each nonzero terminal branch, the signing log tracks
+the replies and the digests they disclosed. Under these conditions the
+classifier gives either event below. The probability bound adds their
+probabilities and permits overlap.
+[Terminal classifier and hypotheses](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/FreshForgery.lean) ·
+[Residual event bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/ForgeryEvents.lean)
+
+- **Structural target hit.** The verifier reads a deviating structural
+  input and gets its canonical 128-bit target. The bound is
+  $(2q+\sqrt v)^2/2^{128}$. The proof measures hits along the final verifier's
+  query log. [Structural target bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/TargetSearch.lean)
+- **Fresh covered digest.** The submitted signature names a digest address
+  absent from the signing log. The digest selects only previously disclosed
+  leaves in its FORS instance. The signing-log proof excludes reuse of a
+  logged address because its canonical signature bytes would be an exact replay.
+  [Signing-log freshness](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/SigningLog.lean) ·
+  [Adaptive FORS coverage](slh-dsa-quantum-fors-coverage.md)
+
+Let $F(q,s)$ be the FORS load-guard envelope. The parameterized bound on the
+original winning probability is
+
+$$
+  \left(
+    \sqrt{F(q,s) + (2q+\sqrt v)^2/2^{128} + v/2^{128} + (s+1)/2^{128}}
+      + 2q/2^{64}
+  \right)^2
+  + 2^{-128}+2^{-165}.
+$$
+
+Lean proves $F(q,s)<2^{-33}$ at the benchmark caps and uses
+exact inequalities to obtain the strict $2^{-27}$ result.
+[FORS load-guard envelope](slh-dsa-quantum-fors-coverage.md#load-guard-envelope) ·
+[Bound composition](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean) ·
+[Benchmark proof](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
+
+## Related results
+
+The classical SHAKE-128s theorem uses a separate work budget and experiment.
+[Classical theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean) ·
+[SLH-DSA guide](../agents/slh-dsa.md)
+
+Related component reductions use multi-target challenge interfaces. The QROM
+proof above classifies verifier inputs directly in the canonical table.
+[Repaired SPHINCS+ proof](https://eprint.iacr.org/2022/346) ·
+[EasyCrypt development](https://eprint.iacr.org/2024/910)
