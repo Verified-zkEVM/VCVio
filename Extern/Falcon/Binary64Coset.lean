@@ -25,7 +25,7 @@ fields computed by the executable binary64 code of `Extern.Falcon.FFT` on `FPR`:
   `fpolyFFT`;
 - `ifftRound` reads its real input through `Binary64.encode` (significand truncated to 53 bits,
   zero below `2^(-64)`), runs `fpolyIFFT`, and rounds the real value of each output to the
-  nearest integer with `round`, where the reference rounds with `fpr_rint`.
+  nearest integer with `round`, where the reference rounds with fpr_rint.
 
 The rest of `Primitives` stays exact: `toFFTTarget`'s products and `1/q`, `ffSampling`, and the
 products and sums of `fromFFTPreimage` are fixed real-valued definitions of `Primitives`, so this is
@@ -50,7 +50,7 @@ regime where `cosetDeviation` is below `1/2`. The corollaries
 `hpreimage_of_binary64FFTFields_of_sampledCoeffsLe`,
 `verify_sign_correct_of_binary64FFTFields_of_sampledCoeffsLe` and
 `verify_sign_correct_falcon512_of_binary64FFTFields_of_sampledCoeffsLe` therefore take the bound
-as a hypothesis, for any bundle with these fields. `LatticeCryptoTest.FalconBinary64Coset`
+as a hypothesis, for any bundle with these fields. LatticeCryptoTest.FalconBinary64Coset
 instantiates them with a sampler bounded independently of the centre and a key that satisfies the
 key relations; no valid Falcon key pair (`validKeyPair`) is constructed in Lean.
 
@@ -88,7 +88,7 @@ noncomputable def binary64FftTarget (p : Params) (c : Rq p.n) : RealFFTPoly p.ff
 /-- The binary64 `ifftRound`: each real input read by `Binary64.encode` (significand truncated to
 53 bits, zero below `2^(-64)`), `fpolyIFFT`, then the nearest integer (`round`) to the real value
 of each output. The reading and the final rounding are modelling choices, not IEEE
-round-to-nearest or `fpr_rint`. -/
+round-to-nearest or fpr_rint. -/
 noncomputable def binary64IfftRound (p : Params) (v : RealFFTPoly p.fftDepth) : IntPoly p.n :=
   Poly.ofPi fun i : Fin p.n => round (toReal ((fpolyIFFT p.logn
     (Array.ofFn fun j : Fin (2 * 2 ^ p.fftDepth) => encode (v.get j))).getD i.1 0))

@@ -14,7 +14,7 @@ import LatticeCrypto.Ring.NTTLoop
 /-!
 # The loops of `fpolyFFT` and `fpolyIFFT` as butterfly stages
 
-`fpolyFFT` and `fpolyIFFT` (ports of c-fn-dsa's `fpoly_FFT` / `fpoly_iFFT`) update an array of
+`fpolyFFT` and `fpolyIFFT` (ports of c-fn-dsa's fpoly_FFT / fpoly_iFFT) update an array of
 `2 · hn` values in place, `hn = 2^(logn - 1)`, reading slot `q` as the complex number with real
 part at `q` and imaginary part at `q + hn`. This file proves, for every `FloatLike` format, that
 their loops compute the butterfly stages `Falcon.FFTStages.bfStage` on those complex slots:
