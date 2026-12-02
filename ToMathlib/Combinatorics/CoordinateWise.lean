@@ -38,6 +38,7 @@ other two.
 ## Main definitions
 
 * `Function.DiffersOnlyAt j x y` — `x` and `y` differ in coordinate `j` and only there.
+* `Function.instDecidableDiffersOnlyAt` — decides this relation over finitely many coordinates.
 * `CoordinateWise.HasCoordNeighbours k X` — `X` has a centre with `k - 1` neighbours in every
   coordinate.
 * `CoordinateWise.IsCoordSpecialSound k X` — that, plus the cardinality: `X ∈ SS(S, ℓ, k)`.
@@ -95,6 +96,11 @@ variable {ι : Type*} {S : ι → Type*}
 ranges over its own type `S i`; vectors `ι → S` over one type are the case of a constant `S`. -/
 @[expose] def DiffersOnlyAt (j : ι) (x y : (i : ι) → S i) : Prop :=
   x j ≠ y j ∧ ∀ j', j' ≠ j → x j' = y j'
+
+/-- Decide whether two vectors differ exactly at `j` by checking each coordinate. -/
+instance instDecidableDiffersOnlyAt [Fintype ι] [DecidableEq ι] [∀ i, DecidableEq (S i)]
+    (j : ι) (x y : (i : ι) → S i) : Decidable (DiffersOnlyAt j x y) :=
+  inferInstanceAs (Decidable (x j ≠ y j ∧ ∀ j', j' ≠ j → x j' = y j'))
 
 namespace DiffersOnlyAt
 
