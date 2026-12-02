@@ -78,8 +78,9 @@ many unit charges can add up to the value of one. A nonnegative, canonically ord
 therefore not by itself a query counter. A cost bound counts operations only for counting
 arithmetic with a counting charge table, such as natural-number vectors with unit charges in the
 chosen coordinates. A nonnegative model may also leave work out or charge zero for a query, and
-each model must say what it does not charge. PolyFun's `docs/guides/cost.md` discusses these
-cases.
+each model must say what it does not charge. PolyFun's
+[cost guide](https://github.com/Verified-zkEVM/PolyFun/blob/main/docs/guides/cost.md) discusses
+these cases.
 
 `CostModel` and `WorstCaseCostBound` read only the query tree of a program and the charge along each
 completed path. Their query index, responses, results and cost type have independent universes.
