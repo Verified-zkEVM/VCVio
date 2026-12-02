@@ -10,16 +10,32 @@ public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
 /-!
 # Programs whose written cost is the weight of their queries
 
-A program in the cost writer over `OracleComp spec` both makes queries and writes costs.
-`IsMetered weight x` says the two agree: the cost `x` writes is the sum, in order, of
-`weight` over the queries it makes. The predicate does not mention a handler. It is closed under
-`pure`, `bind` and `map`, holds for a program whose queries are charged by
-`(QueryImpl.id' spec).withAddCost weight`, and passes through any fold whose handler is metered
-at each query (`IsMetered.simulateQ`).
+A program `x : AddWriterT C (OracleComp spec) α` both makes queries and writes costs to its
+writer log. `OracleComp.IsMetered weight x` says the two agree: the cost `x` writes is the sum, in
+order, of `weight` over the queries it makes. The predicate does not mention a handler. It is
+closed under `pure`, `bind` and `map`, holds for a program whose queries are charged by
+`(QueryImpl.id' spec).withAddCost weight`, and passes through any `simulateQ` whose handler is
+metered at each query (`OracleComp.IsMetered.simulateQ`).
 
-`IsMetered.run_extendState` is what the predicate is for: under any stateful handler, a counter
-kept in passive extra state and advanced by `weight` at each query ends at its start followed by
-the cost the program wrote.
+`OracleComp.IsMetered.run_extendState` is what the predicate is for. Run the program under a
+stateful handler `impl`, extended by `QueryImpl.extendState` with a counter that `impl` does not
+read and that advances by `weight t` at each query `t`. Then the counter ends at its start
+followed by the cost the program wrote.
+
+## Main definitions
+
+* `OracleComp.IsMetered weight x`: the cost `x` writes is the `weight` of the queries it makes.
+* `OracleComp.copyCost`: return the written cost a second time, in an outer cost writer.
+
+## Main statements
+
+* `OracleComp.isMetered_iff`: `x` is metered when charging the queries of `x.run` by `weight`
+  writes the cost that `x.run` returns.
+* `OracleComp.IsMetered.simulateQ`: a `simulateQ` whose handler is metered at each query is
+  metered.
+* `OracleComp.IsMetered.withAddCost`: a program whose queries are charged by `weight` is metered.
+* `OracleComp.IsMetered.run_extendState`: under any stateful handler, a counter advanced by
+  `weight` at each query of a metered program ends at its start plus the cost the program wrote.
 -/
 
 public section
