@@ -35,6 +35,41 @@ the same finiteness assumption. A maximal coupling puts as much mass as possible
 equal pair. The remaining mass is the statistical distance between the two output laws.
 Thus `approxRelTriple_eqRel_iff_statEDist_le` turns a budget of `ε` into precisely the
 bound that this distance is at most `ε`.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.Relational.instMAlgRelOrdered_eRelWP`: the relational monad algebra
+  on `OracleComp` with values in `ℝ≥0∞` whose relational weakest precondition is `eRelWP`.
+* `OracleComp.ProgramLogic.Relational.instAnchored_eRelWP`: when one side is `pure`, `eRelWP`
+  equals the unary expected value `wp` of the other side.
+
+## Main statements
+
+* `OracleComp.ProgramLogic.Relational.eRelWP_bind_rule`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_bind_le`: sequential composition.
+* `OracleComp.ProgramLogic.Relational.approxRelTriple_bind`: approximate triples compose through
+  bind, and their errors add.
+* `OracleComp.ProgramLogic.Relational.statEDist_eq_one_sub_eRelWP_eqRel`: the statistical distance
+  is one minus the best probability that a coupling gives to equal outputs.
+* `OracleComp.ProgramLogic.Relational.approxRelTriple_eqRel_iff_statEDist_le`: an approximate
+  triple for equality with error `ε` is the same as a statistical distance bound `ε`.
+* `OracleComp.ProgramLogic.Relational.eRelWP_pure_left`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_pure_right`: a `pure` side reduces `eRelWP` to the
+  unary expected value of the other side.
+* `OracleComp.ProgramLogic.Relational.eRelWP_uniformSample_bij`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_query_bij`: lower bounds for two uniform samples, or
+  two queries to the same oracle, coupled along a bijection.
+
+## Implementation notes
+
+The bind rules, the statistical distance results and the algebra instance assume finite answer
+types.
+
+## References
+
+* [ERHL25] Martin Avanzini, Gilles Barthe, Davide Davoli and Benjamin Grégoire.
+  *A Quantitative Probabilistic Relational Hoare Logic*. POPL 2025.
+  (https://doi.org/10.1145/3704876)
 -/
 
 @[expose] public section
@@ -412,8 +447,8 @@ noncomputable example {σ : Type} :
 /-! ## Specialisations of the generic asynchronous and structural rules
 
 The following examples confirm that the generic rules in
-`ToMathlib/Control/Monad/RelationalAlgebra.lean` (asynchronous one-sided
-binds and structural pure rules) automatically apply to `eRelWP`. They are
+`PolyFun.Control.Monad.Algebra.Relational` (one-sided bind rules and structural rules)
+apply to `eRelWP` with no extra work. They are
 the quantitative counterparts of SSProve's `apply_left` / `apply_right` /
 `if_rule` style rules.
 -/

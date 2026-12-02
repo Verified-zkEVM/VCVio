@@ -18,6 +18,20 @@ these choices. For a relation, `RelPost.indicator` rewards pairs satisfying it w
 
 These definitions apply to arbitrary oracle response types. Composition rules and the
 connection to statistical distance are in `VCVio.ProgramLogic.Relational.Quantitative`.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.Relational.eRelWP oa ob g`: the supremum over couplings of the
+  expected value of `g`.
+* `OracleComp.ProgramLogic.Relational.RelPost.indicator R`: the `0`/`1`-valued indicator of a
+  relation `R`.
+* `OracleComp.ProgramLogic.Relational.ApproxRelTriple ε oa ob R`: the bound
+  `1 - ε ≤ eRelWP oa ob (RelPost.indicator R)`.
+
+## Implementation notes
+
+This file holds only the definitions. Files that need only the definitions, such as the
+notation file `VCVio.ProgramLogic.NotationCore`, do not import the proofs.
 -/
 
 @[expose] public section
@@ -49,7 +63,7 @@ noncomputable def RelPost.indicator (R : RelPost α β) (a : α) (b : β) : ℝ�
 
 /-- The supremum of the coupled expectations of the indicator of `R` is at least `1 - ε`.
 A coupling reaching that threshold suffices. At `ε = 0` the required supremum is one.
-For `1 ≤ ε` the threshold is zero, so the judgment holds for every relation. -/
+For `1 ≤ ε` the threshold is zero and the judgment holds for every relation. -/
 def ApproxRelTriple (ε : ℝ≥0∞) (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (R : RelPost α β) : Prop :=
   1 - ε ≤ eRelWP oa ob (RelPost.indicator R)

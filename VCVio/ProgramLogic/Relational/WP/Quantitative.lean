@@ -17,6 +17,26 @@ Use `open scoped OracleComp.Rel.Quantitative` to interpret a relational triple w
 numeric precondition `pre` as the lower bound `pre ≤ eRelWP oa ob post`. This instance
 requires finite oracle response types on both sides for the bind rule. The scoped
 interpretation lets the same triple notation also serve other choices of postcondition.
+
+## Main definitions
+
+* `OracleComp.Rel.Quantitative.instRelWP`: the `ℝ≥0∞`-valued relational weakest precondition
+  given by `eRelWP`.
+
+## Main statements
+
+* `OracleComp.Rel.Quantitative.rwp_eq_eRelWP`: `VCVio.ProgramLogic.rwp` is `eRelWP` by
+  definition.
+* `OracleComp.Rel.Quantitative.relTriple_iff_eRelWP_le`: the triple is the bound
+  `pre ≤ eRelWP oa ob post`.
+* `OracleComp.Rel.Quantitative.relTriple_bind`: the sequential composition rule for the triple.
+
+## Implementation notes
+
+`VCVio.ProgramLogic.RelWP` reuses core's assertion lattices and exception postcondition types.
+The coupling semantics and the bind rule, which is an inequality in one direction only, are
+VCVio's own. The qualitative instance (`OracleComp.Rel.Qualitative`) and the instance with
+values in `Prob` (`OracleComp.Rel.Probabilistic`) have their own scopes.
 -/
 
 @[expose] public section
@@ -63,12 +83,16 @@ noncomputable scoped instance instRelWP :
 Use `rwp_eq_eRelWP` to rewrite the transformer and `relTriple_iff_eRelWP_le` to expose
 the inequality in a triple. Both hold by definition under the quantitative interpretation. -/
 
+/-- Under the quantitative instance, the relational weakest precondition of `oa` and `ob` for
+`post`, with both exception postconditions `Lean.Order.bot`, is `eRelWP oa ob post`. The proof
+is `rfl`. -/
 theorem rwp_eq_eRelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → ℝ≥0∞) :
     VCVio.ProgramLogic.rwp oa ob post Lean.Order.bot Lean.Order.bot =
       OracleComp.ProgramLogic.Relational.eRelWP oa ob post := rfl
 
-/-- `VCVio.ProgramLogic.RelTriple` agrees with the raw quantitative lower-bound form. -/
+/-- Under the quantitative instance, `VCVio.ProgramLogic.RelTriple pre oa ob post` with both
+exception postconditions `Lean.Order.bot` is the lower bound `pre ≤ eRelWP oa ob post`. -/
 theorem relTriple_iff_eRelWP_le
     (pre : ℝ≥0∞) (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → ℝ≥0∞) :
