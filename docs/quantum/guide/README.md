@@ -31,7 +31,8 @@ The layer is the subject of issue #706. Open questions and planned work are in
 * [4-programs-and-runtimes](4-programs-and-runtimes.md) — Adaptive programs, runtimes, parallel
   query budgets, sequentialization and combs.
 * [5-qrom](5-qrom.md) — Classical queries, Deutsch's algorithm and the QROM; parallel rounds,
-  private uniform coins, classical and compressed execution bridges.
+  private uniform coins, classical and compressed execution bridges, parallel reprogramming,
+  marked search, fixed-target preimage search.
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 
@@ -71,6 +72,11 @@ The QROM includes classical algorithms with private uniform coins, variable-widt
 sequentialization with a transfer of point bounds, and parallel compressed-runtime output-law
 equivalence. The instability calculus supplies the classical quantities used in query comparisons.
 
+The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
+search with adaptive round and point budgets.
+
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
+The exact square-root-sum bounds for deterministic width profiles and the CFHL
+compressed-oracle analysis remain open.
 [Design obligations](../../design/quantum-layer.md)
