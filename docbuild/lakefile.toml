@@ -5,7 +5,9 @@
 # directory:
 #   MATHLIB_NO_CACHE_ON_UPDATE=1 lake update VCVio
 #   DISABLE_EQUATIONS=1 lake build VCVio:docs ToMathlib:docs LatticeCrypto:docs HashSig:docs Extern:docs
-# The site is written to `.lake/build/doc`. `.github/workflows/docs.yml` builds and publishes it.
+# The site is written to `.lake/build/doc`. From the repository root,
+# `python3 scripts/trim-docs.py docbuild/.lake/build/doc` then redirects the dependency pages that
+# mathlib4_docs publishes. `.github/workflows/docs.yml` builds, trims and publishes the site.
 name = "docbuild"
 reservoir = false
 packagesDir = "../.lake/packages"
