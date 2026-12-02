@@ -206,13 +206,13 @@ theorem SM_DT_TCR_experiment_toSourceFinalValidity [DecidableEq Tweak] [Decidabl
       | some (t, mj) =>
           return gameState.valid && decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj))
     (fun st s => do
-      let (j, m) ← adv.forge st pk
-      match s.1[j]? with
-      | none => return false
-      | some (t, mj) => return decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj))
+      let out ← adv.forge st pk
+      return SM_DT_TCR_IsCollision prob pk s.1 out)
     ?_
   intro a st hvalid
-  simp [hvalid]
+  simp only [hvalid, Bool.true_and, SM_DT_TCR_IsCollision]
+  refine bind_congr fun out => ?_
+  cases st.challenges[out.1]? <;> rfl
 
 /-- The conversion is advantage-preserving, not merely advantage-bounding. -/
 theorem SM_DT_TCR_advantage_toSourceFinalValidity [DecidableEq Tweak] [DecidableEq M]
