@@ -40,6 +40,10 @@ class LineTests(unittest.TestCase):
                          [("instance", "instance [Foo α] : Bar α")])
         self.assert_line("scoped instance : Foo Nat := ⟨⟩", [("instance", "instance : Foo Nat")])
 
+    def test_universe_parameters(self):
+        self.assert_line("theorem Foo.bar.{u, v} : True", [("theorem", "Foo.bar")])
+        self.assert_line("instance instFoo.{u} : Foo := ⟨⟩", [("instance", "instFoo")])
+
     def test_aliases(self):
         self.assert_line("alias ⟨mp, mpr⟩ := foo_iff", [("alias", "mp"), ("alias", "mpr")])
         self.assert_line("alias ⟨_, of_bar⟩ := foo_iff", [("alias", "of_bar")])
@@ -77,7 +81,7 @@ diff --git a/C.lean b/C.lean
 
 class ClassifyTests(unittest.TestCase):
     def test_pairs_and_lists(self):
-        occurrences = declarations_diff.parse_diff(DIFF)
+        occurrences = declarations_diff.parse_diff(DIFF, lambda _sign, _path: "")
         # The removed comment `-- a/not-a-header.lean` must not be read as a file header.
         self.assertIn(declarations_diff.Occurrence("-", "A.lean", "theorem", "gone"), occurrences)
         self.assertIn(declarations_diff.Occurrence("+", "C.lean", "theorem", "moved"), occurrences)
@@ -153,6 +157,73 @@ class RepositoryTests(unittest.TestCase):
         result = self.run_script("no-such-revision")
         self.assertEqual(result.returncode, 2)
         self.assertIn("git diff failed", result.stderr)
+
+    def test_negative_row_limit_is_rejected(self):
+        result = self.run_script("HEAD~1", "--limit", "-1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--limit: expected a non-negative row limit", result.stderr)
+
+    def test_comment_lines_in_zero_context_hunks(self):
+        path = self.root / "Lib/Comments.lean"
+        source = '''\
+/-- Documentation for `documented`.
+lemma oldDocProse
+-/
+theorem documented : True := trivial
+
+/-! Module documentation.
+theorem oldModuleProse
+-/
+
+/- Outer block comment.
+/- Nested block comment.
+def oldNestedProse
+-/
+lemma oldOuterProse
+-/
+
+def delimiter := "/-"
+def quote := '"'
+def rawDelimiter := r#"a quote: " and a delimiter: /-"#
+-- /-
+theorem oldDeclaration : True := trivial
+'''
+        path.write_text(source)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "comments")
+        # Git omits the unchanged opening delimiters from the zero-context hunks.
+        path.write_text("\n" + source.replace("old", "new"))
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "edit comments and declaration")
+
+        result = self.run_script("HEAD~1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("**1** added, **1** removed, **0** edited or moved.", result.stdout)
+        self.assertIn("`theorem newDeclaration`", result.stdout)
+        self.assertIn("`theorem oldDeclaration`", result.stdout)
+        self.assertNotIn("Prose", result.stdout)
+
+    def test_adding_universe_parameters_counts_as_editing(self):
+        path = self.root / "Lib/Old.lean"
+        path.write_text(path.read_text().replace("theorem kept", "theorem kept.{u}"))
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "add universe parameters")
+
+        result = self.run_script("HEAD~1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("No declarations added or removed. 1 edited or moved.", result.stdout)
+
+    def test_paths_with_spaces_and_git_quoted_characters(self):
+        self.git("config", "diff.noprefix", "true")
+        (self.root / "Lib/With space.lean").write_text("def space : Nat := 0\n")
+        (self.root / "Lib/With\tλ.lean").write_text("def quoted : Nat := 0\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "add files with special characters in their paths")
+
+        result = self.run_script("HEAD~1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| `def space` | `Lib/With space.lean` |", result.stdout)
+        self.assertIn(r"| `def quoted` | `Lib/With\tλ.lean` |", result.stdout)
 
 
 if __name__ == "__main__":

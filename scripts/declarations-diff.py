@@ -1,17 +1,18 @@
 #!/usr/bin/env -S uv run --no-project --python 3.12 python
-"""List the Lean declarations that a change adds and removes, as a Markdown section.
+"""Estimate which Lean declarations a change adds and removes, as a Markdown section.
 
 The script reads `git diff BASE HEAD` over the tracked `.lean` files, outside `third_party/`. It
-keeps the added and removed lines that start a declaration at the beginning of the line, after
-any attributes and modifiers, and takes the declaration's name from that line:
+uses both revisions' source files to skip lines in block comments. It takes the name from an
+added or removed line that starts a declaration at the left margin, after attributes and modifiers:
 
     theorem lemma def abbrev instance structure class inductive coinductive
     axiom opaque alias irreducible_def
 
 A name added as often as it is removed counts as edited or moved, and the report does not list
 it. Other names are listed as added or removed, with their files. A name that is both added and
-removed, but a different number of times, is listed separately. Names are compared without
-their namespaces, so `map_zero` in two namespaces is one name. An instance without a name is
+removed, but a different number of times, is listed separately. The script matches names as
+written, omits universe parameters, and ignores surrounding `namespace` commands. For example,
+it treats `map_zero` in two namespaces as one name. An instance without a name is
 identified by the rest of its first line. The report cannot see a declaration whose name is
 not on the line of its keyword, or an edit below a declaration's first line.
 
@@ -25,8 +26,11 @@ base commit and the merge commit it checked out, so the report shows the pull re
 from __future__ import annotations
 
 import argparse
+import ast
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +44,19 @@ MODIFIERS = frozenset({
     "private", "protected", "public", "noncomputable", "nonrec", "partial", "unsafe", "meta",
     "scoped", "local",
 })
-WORD = re.compile(r"[^\s:(){}\[\]⦃⦄⟨⟩,]+")
+WORD = re.compile(r"(?:\.(?!\{)|[^.\s:(){}\[\]⦃⦄⟨⟩,])+")
+HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+SOURCE_TOKEN = re.compile(
+    r'''
+    /- | --[^\n]*
+    | (?<![\w'])r(?P<hashes>[#]*)"(?s:.*?)"(?P=hashes)
+    | "(?:\\[\s\S]|[^"\\])*"
+    | «[^»]*»
+    | '(?:\\.|[^'\\\n])'
+    ''',
+    re.VERBOSE,
+)
+BLOCK_DELIMITER = re.compile(r"/-|-/")
 DEFAULT_LIMIT = 100
 
 
@@ -122,28 +138,78 @@ def declarations(line: str) -> list[tuple[str, str]]:
     return [(kind, match.group())] if match else []
 
 
-def parse_diff(text: str) -> list[Occurrence]:
-    """Collect the declaration lines of a unified diff."""
+def block_comment_lines(source: str) -> set[int]:
+    """Find the one-based line numbers whose first characters are inside block comments."""
+    lines: set[int] = set()
+    position = 0
+    line_number = 1
+    while token := SOURCE_TOKEN.search(source, position):
+        line_number += source.count("\n", position, token.end())
+        position = token.end()
+        if token[0] != "/-":
+            continue
+        depth = 1
+        for delimiter in BLOCK_DELIMITER.finditer(source, position):
+            depth += 1 if delimiter[0] == "/-" else -1
+            if depth == 0:
+                end = delimiter.end()
+                break
+        else:
+            end = len(source)
+        closing_line = line_number + source.count("\n", position, end)
+        lines.update(range(line_number + 1, closing_line + 1))
+        line_number = closing_line
+        position = end
+    return lines
+
+
+def header_path(header: str, prefix: str) -> str:
+    """Decode a Git patch path and remove its side prefix."""
+    path = header.removesuffix("\t")
+    if path.startswith('"'):
+        path = os.fsdecode(ast.literal_eval("b" + path))
+    return "" if path == "/dev/null" else path.removeprefix(prefix)
+
+
+def parse_diff(text: str, read_source: Callable[[str, str], str]) -> list[Occurrence]:
+    """Collect declaration lines, reading each side's source by sign and path as needed."""
     occurrences: list[Occurrence] = []
-    old_path = new_path = ""
-    in_header = False
-    for line in text.splitlines():
+    paths: dict[str, str] = {}
+    line_numbers: dict[str, int] = {}
+    comments: dict[str, set[int]] = {}
+    for line in text.split("\n"):
         if line.startswith("diff --git "):
-            in_header, old_path, new_path = True, "", ""
+            paths.clear()
+            line_numbers.clear()
+            comments.clear()
             continue
-        if in_header:
+        if hunk := HUNK.match(line):
+            line_numbers = {"-": int(hunk[1]), "+": int(hunk[2])}
+            continue
+        if not line_numbers:
             if line.startswith("--- "):
-                old_path = "" if line == "--- /dev/null" else line[6:]
+                paths["-"] = header_path(line[4:], "a/")
             elif line.startswith("+++ "):
-                new_path = "" if line == "+++ /dev/null" else line[6:]
-            elif line.startswith("@@"):
-                in_header = False
+                paths["+"] = header_path(line[4:], "b/")
             continue
-        if line[:1] not in ("+", "-"):
+        sign = line[:1]
+        if sign == " ":
+            line_numbers["-"] += 1
+            line_numbers["+"] += 1
             continue
-        sign = line[0]
-        path = new_path if sign == "+" else old_path
-        for kind, key in declarations(line[1:]):
+        if sign not in line_numbers:
+            continue
+        number = line_numbers[sign]
+        line_numbers[sign] += 1
+        candidates = declarations(line[1:])
+        if not candidates:
+            continue
+        path = paths[sign]
+        if sign not in comments:
+            comments[sign] = block_comment_lines(read_source(sign, path))
+        if number in comments[sign]:
+            continue
+        for kind, key in candidates:
             occurrences.append(Occurrence(sign, path, kind, key))
     return occurrences
 
@@ -182,6 +248,7 @@ def classify(occurrences: list[Occurrence]) -> Report:
 
 def cell(text: str) -> str:
     """Code-format text for a Markdown table cell."""
+    text = text.replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n")
     return "`" + text.replace("`", "'").replace("|", "\\|") + "`"
 
 
@@ -202,11 +269,14 @@ def render(report: Report, limit: int = DEFAULT_LIMIT) -> str:
         moved = f" {report.matched} edited or moved." if report.matched else ""
         lines.append("No declarations added or removed." + moved)
         return "\n".join(lines) + "\n"
-    lines.append(
+    counts = (
         f"**{len(report.added)}** added, **{len(report.removed)}** removed, "
-        f"**{report.matched}** edited or moved. Names are matched without namespaces, from the "
-        "line that starts each declaration."
+        f"**{report.matched}** edited or moved."
     )
+    if report.uneven:
+        counts += f" **{len(report.uneven)}** with different added and removed counts."
+    lines += [counts, "", "This source-based estimate matches names as written on declaration "
+              "lines and ignores surrounding `namespace` commands."]
     for title, rows in (("Added", report.added), ("Removed", report.removed)):
         if rows:
             lines += ["", f"<details><summary>{title} ({len(rows)})</summary>", ""]
@@ -225,28 +295,40 @@ def render(report: Report, limit: int = DEFAULT_LIMIT) -> str:
     return "\n".join(lines) + "\n"
 
 
-def git_diff(base: str, head: str) -> str:
+def git_output(*args: str) -> str:
     result = subprocess.run(
-        ["git", "-c", "core.quotePath=false", "diff", "--unified=0", "--no-color",
-         "--no-ext-diff", base, head, "--", "*.lean", ":(exclude)third_party/**"],
-        check=True, text=True, encoding="utf-8", errors="replace", capture_output=True,
+        ["git", "-c", "core.quotePath=true", *args], check=True, capture_output=True,
     )
-    return result.stdout
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def row_limit(value: str) -> int:
+    limit = int(value)
+    if limit < 0:
+        raise argparse.ArgumentTypeError("expected a non-negative row limit")
+    return limit
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("base", help="The commit to compare against.")
     parser.add_argument("head", nargs="?", default="HEAD", help="The changed commit (HEAD).")
-    parser.add_argument("--limit", type=int, default=None,
+    parser.add_argument("--limit", type=row_limit, default=None,
                         help=f"Rows per list (CI uses {DEFAULT_LIMIT}; default: all).")
     args = parser.parse_args(argv)
+    revisions = {"-": args.base, "+": args.head}
     try:
-        diff = git_diff(args.base, args.head)
+        diff = git_output("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv",
+                          "--src-prefix=a/", "--dst-prefix=b/", args.base, args.head,
+                          "--", "*.lean", ":(exclude)third_party/**")
+        occurrences = parse_diff(
+            diff, lambda sign, path: git_output("show", f"{revisions[sign]}:{path}"),
+        )
     except subprocess.CalledProcessError as error:
-        print(f"declarations-diff.py: git diff failed: {error.stderr.strip()}", file=sys.stderr)
+        message = error.stderr.decode("utf-8", errors="replace").strip()
+        print(f"declarations-diff.py: git {error.cmd[3]} failed: {message}", file=sys.stderr)
         return 2
-    report = classify(parse_diff(diff))
+    report = classify(occurrences)
     limit = args.limit if args.limit is not None else sys.maxsize
     sys.stdout.write(render(report, limit))
     return 0

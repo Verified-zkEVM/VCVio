@@ -657,13 +657,22 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- vcvio-build-timing-report -->';
-            // GitHub rejects comments longer than 65536 characters; the job summary keeps the rest.
-            const limit = 60000;
-            const report = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
-            const body = report.length <= limit ? report
-              : report.slice(0, limit) + '\n\n…truncated. The job summary has the full report.\n';
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
+            const limit = 60000;
+            let body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
+            if (body.length > limit) {
+              const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+              const summary = `[job summary](${run})`;
+              const [, heading, counts] = body.split('\n\n', 3);
+              const declarations = heading === '## Declarations'
+                ? `${heading}\n\n${counts}\n\nThe ${summary} has the declaration lists.\n\n`
+                : '';
+              const start = `${marker}\n\n${declarations}`;
+              const timing = fs.readFileSync(process.env.BUILD_TIMING_REPORT, 'utf8');
+              body = start + (start.length + timing.length <= limit ? timing
+                : `## Build Timing Report\n\nThe ${summary} has the full timing report.\n`);
+            }
             const comments = await github.paginate(
               github.rest.issues.listComments,
               { owner, repo, issue_number, per_page: 100 }
