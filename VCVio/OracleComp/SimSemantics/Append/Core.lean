@@ -570,9 +570,9 @@ section passthrough_add_compose
 variable {ι κ ν : Type*} {I : OracleSpec.{_, u} ι} {a : OracleSpec.{_, u} κ}
   {b : OracleSpec.{_, u} ν}
 
-/-- Running a program whose right-hand queries are rewritten by `routing` (and whose `I` queries
-are kept) with the `I` queries passed through is running the original program against the
-composite handler, again with the `I` queries passed through. -/
+/-- The handler `(QueryImpl.id' I).addLift routing` keeps the `I` queries and rewrites the other
+queries by `routing`. Composing `I.passthrough + impl` with it gives
+`I.passthrough + (impl ∘ₛ routing)`. -/
 lemma passthrough_add_compose_addLift {m : Type u → Type v} [Monad m] [LawfulMonad m]
     [MonadLiftT (OracleComp I) m] [LawfulMonadLiftT (OracleComp I) m]
     (impl : QueryImpl b m) (routing : QueryImpl a (OracleComp b)) :
