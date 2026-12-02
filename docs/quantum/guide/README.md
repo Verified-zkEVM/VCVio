@@ -32,7 +32,7 @@ The layer is the subject of issue #706. Open questions and planned work are in
   query budgets, sequentialization and combs.
 * [5-qrom](5-qrom.md) — Classical queries, Deutsch's algorithm and the QROM; parallel rounds,
   private uniform coins, classical and compressed execution bridges, parallel reprogramming,
-  marked search, fixed-target preimage search.
+  marked search, fixed-target preimage search, idealized masked-chain endpoint recovery.
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
@@ -80,6 +80,8 @@ search with adaptive round and point budgets.
 
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
+
+The masked-chain analysis bounds idealized endpoint recovery with query-bounded preprocessing.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
