@@ -623,6 +623,34 @@ abbrev passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : QueryImpl.Passth
 
 end OracleSpec
 
+namespace QueryImpl
+
+section passthrough_add_compose
+
+variable {ι κ ν : Type*} {I : OracleSpec.{_, u} ι} {a : OracleSpec.{_, u} κ}
+  {b : OracleSpec.{_, u} ν}
+
+/-- The handler `(QueryImpl.id' I).addLift routing` keeps the `I` queries and rewrites the other
+queries by `routing`. Composing `I.passthrough + impl` with it gives
+`I.passthrough + (impl ∘ₛ routing)`. -/
+lemma passthrough_add_compose_addLift {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadLiftT (OracleComp I) m] [LawfulMonadLiftT (OracleComp I) m]
+    (impl : QueryImpl b m) (routing : QueryImpl a (OracleComp b)) :
+    (I.passthrough + impl) ∘ₛ (QueryImpl.id' I).addLift routing =
+      I.passthrough + (impl ∘ₛ routing) := by
+  ext (q | q) : 1
+  · simp only [apply_compose, addLift_def, passthrough_add, add_apply_inl,
+      liftTarget_apply, id'_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_left, simulateQ_liftTarget,
+      simulateQ_id']
+  · simp only [apply_compose, addLift_def, passthrough_add, add_apply_inr,
+      liftTarget_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_right]
+
+end passthrough_add_compose
+
+end QueryImpl
+
 namespace OracleComp
 
 variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}
@@ -662,5 +690,31 @@ theorem simulateQ_add_add_liftComp_left
   change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
   rw [simulateQ_spec_query]
   rfl
+
+end OracleComp
+
+namespace OracleComp
+
+variable {ι κ ν : Type*} {α : Type u} {a : OracleSpec.{_, u} ι} {b : OracleSpec.{_, u} κ}
+  {c : OracleSpec.{_, u} ν}
+
+/-- Lifting a computation from `a + (b + c)` into `(a + b) + c` regroups its queries, so the
+regrouped handlers run it as the original handlers do, including state. -/
+theorem simulateQ_add_add_liftComp_assoc {m : Type u → Type*} [Monad m] [LawfulMonad m]
+    (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
+    (p : OracleComp (a + (b + c)) α) :
+    simulateQ ((ha + hb) + hc) (liftComp p ((a + b) + c)) = simulateQ (ha + (hb + hc)) p := by
+  rw [liftComp_def]
+  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  rintro (q | q | q)
+  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
+    rw [simulateQ_spec_query]
+    rfl
+  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inr q)))) = _
+    rw [simulateQ_spec_query]
+    rfl
+  · change simulateQ _ (liftM (((a + b) + c).query (.inr q))) = _
+    rw [simulateQ_spec_query]
+    rfl
 
 end OracleComp

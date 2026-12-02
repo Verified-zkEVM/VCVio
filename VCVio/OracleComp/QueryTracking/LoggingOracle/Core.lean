@@ -581,7 +581,7 @@ namespace loggingOracle
 
 /-- Discarding the log of a run under the logging oracle gives back the computation. -/
 @[simp]
-lemma fst_map_run_simulateQ {spec : OracleSpec.{0, 0} ι} {α : Type}
+lemma fst_map_run_simulateQ {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
     (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa := by
   rw [loggingOracle, QueryImpl.fst_map_run_withLogging, simulateQ_id']
@@ -891,7 +891,7 @@ theorem map_pathLogResult_withPath
 
 /-- `withQueryLog` distributes over `bind`: the combined log is the
 concatenation of the prefix's log and the continuation's log. -/
-lemma withQueryLog_bind {ι : Type} {spec : OracleSpec.{0, 0} ι} {α β : Type}
+lemma withQueryLog_bind {ι : Type u} {spec : OracleSpec.{u, u} ι} {α β : Type u}
     (mx : OracleComp spec α) (my : α → OracleComp spec β) :
     (mx >>= my).withQueryLog =
       mx.withQueryLog >>= fun p => Prod.map id (p.2 ++ ·) <$> (my p.1).withQueryLog := by
@@ -900,14 +900,14 @@ lemma withQueryLog_bind {ι : Type} {spec : OracleSpec.{0, 0} ι} {α β : Type}
 /-- `withQueryLog` of `pure x` produces `(x, [])` — no oracle queries,
 empty log. -/
 @[simp, grind =]
-lemma withQueryLog_pure {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (x : α) :
+lemma withQueryLog_pure {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u} (x : α) :
     (pure x : OracleComp spec α).withQueryLog = pure (x, []) :=
   rfl
 
 /-- `withQueryLog` of a single `query t` produces `(u, [⟨t, u⟩])` where
 `u` is the oracle response: one query, one log entry. -/
 lemma withQueryLog_query
-    {ι : Type} {spec : OracleSpec.{0, 0} ι} (t : spec.Domain) :
+    {ι : Type u} {spec : OracleSpec.{u, u} ι} (t : spec.Domain) :
     (liftM (OracleSpec.query t) : OracleComp spec _).withQueryLog =
       liftM (OracleSpec.query t) >>= fun u => pure (u, [⟨t, u⟩]) := by
   simp [withQueryLog]
