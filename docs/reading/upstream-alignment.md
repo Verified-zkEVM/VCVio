@@ -979,6 +979,7 @@ guardrails (no native rebuilds on the PR path, no convention gating by script) b
 | `lean-action@v1` used five times as an elan installer only | v1.6.0 auto-config, `use-mathlib-cache: auto` | **adopt** where it removes hand-rolled steps; never a second full build |
 | Eight `lake exe mk_all --lib X --module --check` steps | one regenerate-and-diff script (PolyFun `check-imports.sh`) | **adopt** — bare `lake exe mk_all --check` is unusable here (it iterates `HashSigTest`, the fixtures lib, and non-module `Interop`) |
 | `scripts/check-warning-log.py` + 14 path prefixes | `lake build --wfail` | **keep** — the swept libraries carry 40 baseline `sorry` warnings and Lake replays cached warnings, so `--wfail` would need a trace-changing `-Dwarn.sorry=false` and a full local rebuild for every developer |
+| `scripts/declarations-diff.py`, above the build timing in the PR comment | the declarations diff in Mathlib's PR summary (mathlib-ci `scripts/pr_summary/declarations_diff.sh`) | **adopt** — read from `git diff` alone and matched by name without namespaces, as Mathlib does |
 | `scripts/build_timing_report.sh` + PR-comment automation | Mathlib `bench`/speed-center | **keep** (maintainer decision) |
 | `scripts/{pr-summary.py,review.py,requirements.txt}` | `lean4repo-utils@0.3` (`summary.yml`, `review.yml`) | **adopt** — dead, delete |
 | `scripts/noshake.json` | `lake shake --keep-implied --keep-prefix` | **track** — nothing runs shake; run manually, keep or delete the config on the evidence |
