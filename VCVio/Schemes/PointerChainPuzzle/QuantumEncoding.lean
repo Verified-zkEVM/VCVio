@@ -189,7 +189,8 @@ def truncateWindowRound {b n B : ℕ} (hB : hashInputBound b ≤ B) (ts : List (
 @[expose]
 def windowRoundImpl {b n B : ℕ} (hB : hashInputBound b ≤ B) :
     QueryImpl (unifSpec + (typedSpec b n).batch)
-      (OracleComp (unifSpec + (windowSpec B).batch))
+      (OracleComp (unifSpec + (windowSpec B).batch)) where
+  toFun
   | .inl k => liftM ((unifSpec + (windowSpec B).batch).query (.inl k))
   | .inr ts =>
       truncateWindowRound hB ts <$>
@@ -230,7 +231,8 @@ theorem windowImpl_compose_windowRoundImpl_of_agree {b n B : ℕ}
     (h : ByteArray → Bytes 32)
     (hH : ∀ t : TypedPoint b n, H (hashInputWindow hB t) = h (hashInput t)) :
     windowImpl H ∘ₛ windowRoundImpl (n := n) hB = impl h b n := by
-  funext t
+  apply QueryImpl.ext
+  intro t
   rcases t with k | ts
   · rw [QueryImpl.apply_compose, windowRoundImpl, simulateQ_spec_query]
     rfl
