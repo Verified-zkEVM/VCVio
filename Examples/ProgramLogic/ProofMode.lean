@@ -6,6 +6,9 @@ Authors: Quang Dao
 
 module
 
+import Cslib.Tactic.Membership
+import ToMathlib.MeasureTheory.Measure.Bool
+
 public import VCVio.ProgramLogic.Tactics
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Basic
@@ -55,17 +58,77 @@ def boundedCounter : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
       return false
 
 /-- `handler_step` reads the state of a handler step and exposes the branch on its guard. -/
-example (n : ℕ) (h : n < 3) : (boundedCounter ()).run n = pure (true, n + 1) := by
+private theorem countBelow (n : ℕ) (h : n < 3) :
+    (boundedCounter ()).run n = pure (true, n + 1) := by
   simp only [boundedCounter]
   handler_step
   rw [ite_eq_left h, pure_bind]
 
-example (n : ℕ) (h : ¬n < 3) : (boundedCounter ()).run n = pure (false, n) := by
+private theorem countFull (n : ℕ) (h : ¬n < 3) : (boundedCounter ()).run n = pure (false, n) := by
   simp only [boundedCounter]
   handler_step
   rw [ite_eq_right h]
 
+/-- Reset the counter and answer false. -/
+@[simps]
+def resetCounter : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
+  toFun _ := fun _ => pure (false, 0)
+
+example (n : ℕ) (h : n < 3) :
+    ((boundedCounter + resetCounter) (.inl ())).run n = pure (true, n + 1) := by
+  handler_step
+  exact countBelow n h
+
+example (n : ℕ) (h : ¬n < 3) :
+    ((boundedCounter + resetCounter) (.inl ())).run n = pure (false, n) := by
+  handler_step
+  exact countFull n h
+
+private theorem resetStep (n : ℕ) :
+    ((boundedCounter + resetCounter) (.inr ())).run n = pure (false, 0) := by
+  handler_step
+  rfl
+
+attribute [local membership =] mem_support_pure_iff in
+example (n : ℕ) (z : Bool × ℕ)
+    (hz : z ∈ support (do
+      let reply ← ((boundedCounter + resetCounter) (.inr ())).run n
+      ((boundedCounter + resetCounter) (.inl ())).run reply.2)) : z = (true, 1) := by
+  obtain ⟨middle, hm, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
+  rw [resetStep] at hm
+  obtain rfl := (mem_support_pure_iff _ _).1 hm
+  change z ∈ support (((boundedCounter + resetCounter) (.inl ())).run 0) at hz
+  rw [QueryImpl.add_apply_inl, countBelow 0 (by decide)] at hz
+  change z ∈ support (pure (true, 1) : ProbComp (Bool × ℕ)) at hz
+  membership
+
+/-- A program of count and reset queries cannot distinguish starting counts above the cap. -/
+example (oa : OracleComp ((Unit →ₒ Bool) + (Unit →ₒ Bool)) α) (s t : ℕ)
+    (hst : min s 3 = min t 3) :
+    RelTriple ((simulateQ (boundedCounter + resetCounter) oa).run' s)
+      ((simulateQ (boundedCounter + resetCounter) oa).run' t) (EqRel α) := by
+  apply relTriple_simulateQ_run' _ _ (fun i j => min i 3 = min j 3) oa _ s t hst
+  apply relTriple_add_apply_run
+  · intro () i j hij
+    by_cases hi : i < 3
+    · have hj : j < 3 := by omega
+      rw [countBelow i hi, countBelow j hj]
+      exact relTriple_pure_pure ⟨rfl, by dsimp; omega⟩
+    · have hj : ¬j < 3 := by omega
+      rw [countFull i hi, countFull j hj]
+      exact relTriple_pure_pure ⟨rfl, hij⟩
+  · intro () _ _ _
+    exact relTriple_pure_pure ⟨rfl, rfl⟩
+
 end HandlerNormalization
+
+/-! ## Real advantage from a Boolean game bound -/
+
+open MeasureTheory in
+example (μ ν : Measure Bool) [IsFiniteMeasure μ] [IsFiniteMeasure ν]
+    (bad : ℝ≥0∞) (hfinite : bad ≠ ⊤) (h : μ.boolDist ν ≤ bad) :
+    |(μ {true}).toReal - (ν {true}).toReal| ≤ bad.toReal := by
+  simpa only [Measure.toReal_boolDist] using ENNReal.toReal_mono hfinite h
 
 /-! ## `game_trans` -/
 
