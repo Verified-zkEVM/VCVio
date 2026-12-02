@@ -10,10 +10,20 @@ public import ToMathlib.Control.Monad.Fold
 public import Mathlib.Algebra.BigOperators.Fin
 
 /-!
-# Exact query counts for finite sequencing and folds
+# Exact query counts of finite sequences and folds
 
-Finite sequencing adds its per-index counts. A monadic list fold with a uniform step count
-charges every executed step, including repeated inputs, at independent item and state universes.
+Lemmas about `OracleComp.QueryBound.ExactQueryCount`, defined in
+`VCVio/OracleComp/QueryTracking/QueryBound/Exact.lean`, for two ways of running computations one
+after another: `Fin.mOfFn`, which runs a finite family in order and returns the tuple of results,
+and the monadic list fold `List.foldlM`.
+
+## Main statements
+
+* `OracleComp.QueryBound.ExactQueryCount.fin_mOfFn`: if each `f index` makes exactly `count index`
+  queries, `Fin.mOfFn size f` makes exactly `∑ index, count index` queries.
+* `OracleComp.QueryBound.ExactQueryCount.foldlM`: if every step makes exactly `count` queries, a
+  fold over `items` makes exactly `items.length * count` queries. An item that occurs twice in
+  `items` is counted twice. The item and state types may live in independent universes.
 -/
 
 public section
@@ -22,7 +32,8 @@ open OracleComp.QueryBound (ExactQueryCount)
 
 namespace OracleComp.QueryBound.ExactQueryCount
 
-/-- Sequencing a finite family adds its branch-uniform structural query counts. -/
+/-- If each `f index` makes exactly `count index` queries, then `Fin.mOfFn size f`, which runs
+`f 0`, ..., `f (size - 1)` in order, makes exactly `∑ index, count index` queries. -/
 theorem fin_mOfFn.{i, a, r} {ι : Type i} {spec : OracleSpec.{i, a} ι} {α : Type r} {size : Nat} :
     ∀ (f : Fin size → OracleComp spec α) (count : Fin size → Nat),
       (∀ index, ExactQueryCount (f index) (count index)) →
@@ -52,7 +63,9 @@ theorem fin_mOfFn.{i, a, r} {ι : Type i} {spec : OracleSpec.{i, a} ι} {α : Ty
             Pure.pure (Fin.cons first rest : Fin (size + 1) → α))
           (∑ index : Fin size, count index.succ) hmap
 
-/-- A uniform step count is charged once for each item of a monadic list fold. -/
+/-- If every step `f state item` makes exactly `count` queries, the fold
+`items.foldlM f initial` makes exactly `items.length * count` queries: each item of the list,
+repeated items included, is counted once per occurrence. -/
 theorem foldlM.{i, a, r, t} {ι : Type i} {spec : OracleSpec.{i, a} ι}
     {Item : Type t} {State : Type r} (items : List Item)
     (f : State → Item → OracleComp spec State) (count : Nat) :

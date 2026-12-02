@@ -352,6 +352,8 @@ public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.CostMap
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Encoding
+public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Meter
+public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel.RandomOracle
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Unforgeability
@@ -631,6 +633,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Relabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Relabel.Match
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Routing
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
+public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
@@ -656,8 +659,10 @@ public import VCVio.OracleComp.QueryTracking.WeightedCap.Handler
 public import VCVio.OracleComp.QueryTracking.WeightedCap.Resource
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.QueryTracking.WriterCost.Compose
+public import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 public import VCVio.OracleComp.QueryTracking.WriterCost.LawfulAttach
 public import VCVio.OracleComp.QueryTracking.WriterCost.Map
+public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
 public import VCVio.OracleComp.ReachableWhen
 public import VCVio.OracleComp.RunIO
@@ -665,6 +670,7 @@ public import VCVio.OracleComp.Runtime
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.Batch
+public import VCVio.OracleComp.SimSemantics.ExceptT.Answer
 public import VCVio.OracleComp.SimSemantics.Measure
 public import VCVio.OracleComp.SimSemantics.OptionT.Answer
 public import VCVio.OracleComp.SimSemantics.OptionT.Basic
@@ -868,6 +874,7 @@ public import VCVio.Schemes.KEMDEM
 public import VCVio.Schemes.KEMDEM.Measure
 public import VCVio.Schemes.MacFromPRF
 public import VCVio.Schemes.MerkleDamgard
+public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Adversary
 public import VCVio.Schemes.OOPS.AGM.Execution
 public import VCVio.Schemes.OOPS.AGM.Functional
@@ -875,7 +882,6 @@ public import VCVio.Schemes.OOPS.AGM.Game
 public import VCVio.Schemes.OOPS.AGM.Reductions
 public import VCVio.Schemes.OOPS.AGM.Security
 public import VCVio.Schemes.OOPS.AGM.Table
-public import VCVio.Schemes.OOPS.Admissibility
 public import VCVio.Schemes.OOPS.Basic
 public import VCVio.Schemes.OOPS.Unforgeability
 public import VCVio.Schemes.OOPS.Weights

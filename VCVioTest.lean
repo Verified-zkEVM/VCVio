@@ -35,6 +35,8 @@ public import VCVioTest.CryptoFoundations.SignatureAlg
 public import VCVioTest.CryptoFoundations.SignatureAlgBudget
 public import VCVioTest.CryptoFoundations.SignatureAlgRouted
 public import VCVioTest.CryptoFoundations.SigningViewCounted
+public import VCVioTest.CryptoFoundations.SigningViewCountedMeter
+public import VCVioTest.CryptoFoundations.SigningViewCountedRealization
 public import VCVioTest.CryptoFoundations.SigningViewEncoding
 public import VCVioTest.CryptoFoundations.SigningViewUnforgeability
 public import VCVioTest.CryptoFoundations.SigningViewUniverse
@@ -62,6 +64,7 @@ public import VCVioTest.EvalDist.TotalVariationMeasure
 public import VCVioTest.EvalDist.TotalVariationReal
 public import VCVioTest.EvalDist.Transformers
 public import VCVioTest.EvalDist.UniformTable
+public import VCVioTest.ExceptAnswer
 public import VCVioTest.ExpectedMarkedHit
 public import VCVioTest.FiatShamirAbort
 public import VCVioTest.FiatShamirKnowledgeExtraction

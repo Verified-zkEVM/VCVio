@@ -9,7 +9,7 @@ module
 public import VCVio.CryptoFoundations.FiatShamir.WithAbort.Security.NMAReduction
 
 /-!
-# EUF-CMA security of Fiat-Shamir with aborts
+# CMA-to-NMA reduction for Fiat-Shamir with aborts
 
 Statistical CMA-to-NMA reduction for the Fiat-Shamir-with-aborts transform,
 following Theorem 3 of Barbosa et al. (CRYPTO 2023, ePrint 2023/246).
