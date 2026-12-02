@@ -32,7 +32,7 @@ The layer is the subject of issue #706. Open questions and planned work are in
   query budgets, sequentialization and combs.
 * [5-qrom](5-qrom.md) — Classical queries, Deutsch's algorithm and the QROM; parallel rounds,
   private uniform coins, classical and compressed execution bridges, parallel reprogramming,
-  marked search, fixed-target preimage search.
+  marked search, fixed-target preimage search, secret-input inversion, security bits.
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 
@@ -74,6 +74,9 @@ equivalence. The instability calculus supplies the classical quantities used in 
 
 The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
 search with adaptive round and point budgets.
+
+The search layer also treats secret-input inversion and security-bit certificates under
+syntactic query caps.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
