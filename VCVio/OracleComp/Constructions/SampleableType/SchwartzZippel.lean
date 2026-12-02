@@ -8,20 +8,31 @@ module
 public import ToMathlib.Algebra.MvPolynomial.SchwartzZippel
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
-/-! ## Schwartz–Zippel probability bounds
+/-!
+# Schwartz–Zippel probability bounds
 
-Uniformly sampling a product of finite subsets of an integral domain makes a nonzero polynomial
-vanish with probability at most its total degree divided by the smallest factor cardinality.
-Sampling over a whole finite integral domain gives the total degree divided by its cardinality.
+This file states the Schwartz–Zippel lemma as a probability bound for the canonical uniform
+sampler `$ᵗ`. Uniformly sampling a point of a product of finite subsets of an integral domain
+makes a nonzero polynomial vanish with probability at most its total degree divided by the
+smallest factor cardinality. Sampling over a whole finite integral domain gives the total degree
+divided by its cardinality. The counting form `schwartz_zippel_counting` is in
+`ToMathlib/Algebra/MvPolynomial/SchwartzZippel.lean`.
+
+## Main statements
+
+* `prEvent_eval_eq_zero_le_div`: the bound `d / m` for a uniform point of `∏ i, S i`, where `d`
+  bounds the total degree and every `S i` has at least `m` elements.
+* `prEvent_eval_eq_zero_univ_le_div`: the bound `d / Fintype.card F` for a uniform point of
+  `ι → F`.
 -/
 
 public section
 
 open scoped ENNReal
 
-/-- Probability of a nonzero polynomial evaluating to zero over a uniform product distribution
-is at most `d / m`, where `d` bounds the total degree and `m` bounds below the cardinality
-of each factor. This bridges `schwartz_zippel_counting` with the probability formulation. -/
+/-- A nonzero polynomial vanishes at a uniform point of `∀ i, S i` with probability at most
+`d / m`, where `d` bounds the total degree and every `S i` has at least `m` elements. This is the
+probability form of the counting bound `schwartz_zippel_counting`. -/
 lemma prEvent_eval_eq_zero_le_div
     {F : Type} [CommRing F] [IsDomain F] {ι : Type} [Finite ι]
     {S : ι → Set F} [∀ i, Fintype ↥(S i)]

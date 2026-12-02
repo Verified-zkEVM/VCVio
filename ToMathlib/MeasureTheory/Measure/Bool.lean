@@ -176,7 +176,7 @@ lemma boolDist_le_of_apply_le (μ ν : Measure Bool) [IsProbabilityMeasure μ]
 /-- Two measures on `Bool` are within Boolean distance `ε` exactly when each mass on `true` is at
 most the other's plus `ε`. No finiteness or probability hypothesis is needed.
 
-The reverse implication adapts `boolDist_le_of_both_true_le` in Google DeepMind's
+The reverse implication adapts boolDist_le_of_both_true_le in Google DeepMind's
 code-verification repository at `808b4b7` (`Computational/Proofs/GameHop/Advantage.lean`). -/
 lemma boolDist_le_iff {μ ν : Measure Bool} {ε : ℝ≥0∞} :
     μ.boolDist ν ≤ ε ↔ μ {true} ≤ ν {true} + ε ∧ ν {true} ≤ μ {true} + ε :=

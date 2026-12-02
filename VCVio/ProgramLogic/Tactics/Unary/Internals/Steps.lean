@@ -352,10 +352,14 @@ private def runVCGenStepWithTheoremConseq
   return false
 
 /-- Apply a `@[vcspec]` unary rule to the current goal.
-Default `vcstep` first tries the cached rule directly. For folded unary
-`Triple` goals, a global declaration can also be applied under `triple_conseq`,
-which lets a registered concrete postcondition theorem feed a weaker goal
-postcondition. -/
+For a raw `wp` rule (kind `.unaryWP`), it first applies the theorem under consequence
+against the current target (`runVCSpecEntryRawUnaryConsequence`). If that step does not
+succeed, or for a `Triple` rule, it applies the entry's cached backward rule
+(`runVCSpecEntryCachedBackward`). That rule's proof already contains the consequence step:
+it asks that the goal's precondition be below the rule's and, when the rule's postcondition
+is concrete, that the rule's postcondition be below the goal's at every output. After each
+step it tries to close the side goals. With `requireClosed`, a step succeeds only if no
+goals remain. -/
 private def runUnaryVCSpecRule
     (entry : VCSpecEntry) (requireClosed : Bool := false) : TacticM Bool := do
   if entry.kind == .unaryWP then
@@ -1077,8 +1081,10 @@ def runProbEqNormalize : TacticM Bool := do
       return (← tryProbEqActions plan)
   return false
 
-/-- Try to handle a probability equality goal by swap, congr, or swap+congr.
-Also tries a fallback bridge from equal event probabilities into relational VCGen. -/
+/-- Reduce an equality of event probabilities `Pr{let a ← oa}[p a] = Pr{let b ← ob}[p b]`
+to the relational triple `RelTriple oa ob (EqRel α)` by applying
+`OracleComp.ProgramLogic.Relational.prEvent_eq_of_relTriple_eqRel`, first as stated and then
+after `symm`. -/
 def runProbOutputEqRelBridge : TacticM Bool := do
   let saved ← saveState
   let tryBridge (symmFirst : Bool) : TacticM Bool := do
