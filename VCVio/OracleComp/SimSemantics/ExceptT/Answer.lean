@@ -136,7 +136,7 @@ theorem simulateQ_withExcept_query_bind {ε : Type uε} {α : Type u}
       | .ok a => simulateQ backend (withExcept ε (tail a))) := by
   simp only [simulateQ]
   rw [withExcept_query_bind, OracleComp.liftM_def, ← PFunctor.FreeM.bind_eq_bind,
-    PFunctor.FreeM.liftObj_bind, PFunctor.FreeM.liftM.eq_2]
+    PFunctor.FreeM.liftObj_bind, PFunctor.FreeM.liftM]
   exact bind_congr fun reply => by cases reply <;> rfl
 
 end simulateQ
