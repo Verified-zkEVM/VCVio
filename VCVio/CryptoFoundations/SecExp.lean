@@ -21,8 +21,10 @@ universe u v w
 
 open MeasureTheory OracleComp OracleSpec ENNReal Polynomial Prod
 
-/-- A security adversary bundling a computation with a bound on the number of queries it makes,
-where the bound must be shown to satisfy `IsQueryBound`.
+/-- A security adversary bundling a computation with a per-index query bound `qb` that it
+satisfies on every input (`IsPerIndexQueryBound`). The index of a query is its input: on a single
+function oracle `A →ₒ B`, `qb a` bounds the queries at the point `a`, not all queries to the
+oracle.
 We also require an explicit list of all oracles used in the computation,
 which is necessary in order to make certain reductions computable. -/
 structure BoundedAdversary {ι : Type u} [DecidableEq ι]

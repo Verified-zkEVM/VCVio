@@ -283,16 +283,4 @@ theorem IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage [SampleableType 
     Measure.boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure, Measure.boolDist,
     evalDist_indDollarIdealExperiment_oneTimeINDCPAReduction_true]
 
-/-- If every IND$-CPA adversary making at most one encryption query has advantage at most `ε`,
-then every one-time IND-CPA adversary against the induced scheme has advantage at most `2 * ε`. -/
-theorem IND_CPA_OneTime_Advantage_le_of_indDollarAdvantage_le [SampleableType C]
-    (scheme : DetSymmEncAlg M K C) {ε : ℝ≥0∞}
-    (hsecure : ∀ adversary : INDDollarAdversary M C,
-      IsQueryBoundP adversary IsEncQuery 1 → scheme.indDollarAdvantage adversary ≤ ε)
-    (adv : scheme.toSymmEncAlg.IND_CPA_OneTime_Adversary) :
-    SymmEncAlg.IND_CPA_OneTime_Advantage adv ≤ 2 * ε := by
-  rw [IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage]
-  gcongr
-  exact hsecure _ (scheme.isQueryBoundP_oneTimeINDCPAReduction adv)
-
 end DetSymmEncAlg

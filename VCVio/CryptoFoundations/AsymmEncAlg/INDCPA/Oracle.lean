@@ -82,8 +82,9 @@ a final Boolean guess. -/
 def IND_CPA_Adversary (encAlg : AsymmEncAlg ProbComp M PK SK C) :=
   PK → OracleComp encAlg.IND_CPA_oracleSpec Bool
 
-/-- An IND-CPA adversary `MakesAtMostQueries q` when it issues at most `q` total fresh queries
-to the challenge oracle, regardless of public key. Uniform-sampling queries are unrestricted.
+/-- An IND-CPA adversary `MakesAtMostQueries q` when it issues at most `q` queries to the
+challenge oracle in total, repeated message pairs included, regardless of public key.
+Uniform-sampling queries are unrestricted.
 
 Defined as the generic predicate-targeted query bound `IsQueryBoundP` with the predicate
 selecting the right (challenge-oracle) component of the index sum. -/
