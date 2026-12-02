@@ -9,11 +9,32 @@ public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.Support
 
 /-!
-# Writer cost rules under lawful attachment
+# Writer cost rules under `LawfulMonadAttach`
 
-One-way support elimination suffices for bind, pure, tell and lift cost rules. These rules
-require lawful attachment and do not require support introduction or `ExactMonadAttach`.
-The payload and natural-number cost types are small; the runtime universe is independent.
+Rules for `pure`, bind, `AddWriterT.addTell` and lifts from the base monad, for the cost
+predicates `AddWriterT.QueryBoundedAboveBy`, `AddWriterT.QueryBoundedBelowBy` and
+`AddWriterT.QueryCostExactly`, defined in `VCVio/OracleComp/QueryTracking/WriterCost.lean`. For
+a computation in `AddWriterT ℕ m`, these say that the natural-number cost carried by every
+reachable result is at most, at least or exactly a given `n`. The cost of a result is the sum of
+the costs written along its run.
+
+The rules assume only `LawfulMonadAttach m`: every reachable result of a bind comes from a
+reachable result of the first computation and a reachable result of the continuation. They do
+not need the converse, which `ExactMonadAttach` adds, because each predicate here is a statement
+about all reachable results. The result types and the cost type `ℕ` are in `Type`, and the
+universe of the base monad `m` is arbitrary.
+
+## Main statements
+
+* `AddWriterT.LawfulAttach.mem_support_run_bind`: a reachable result of a bind comes from
+  reachable results of its two parts, with the costs added.
+* `AddWriterT.LawfulAttach.queryCostExactly_bind`: exact costs add across bind.
+  `AddWriterT.LawfulAttach.queryBoundedAboveBy_bind` and
+  `AddWriterT.LawfulAttach.queryBoundedBelowBy_bind` do the same for upper and lower bounds.
+* `AddWriterT.LawfulAttach.queryCostExactly_pure`,
+  `AddWriterT.LawfulAttach.queryCostExactly_addTell`,
+  `AddWriterT.LawfulAttach.queryCostExactly_monadLift`: `pure x` costs `0`, `addTell w` costs `w`,
+  and a computation lifted from `m` costs `0`.
 -/
 
 public section

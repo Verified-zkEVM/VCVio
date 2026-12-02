@@ -9,28 +9,68 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.EvalDist.Monad.Disagreement.Measure
 
-/-! # Persistent oracle runtimes
+/-! # Persistent Oracle Runtimes
 
-A runtime initializes its state once, then interprets surface computations sequentially.
-Run results keep each output together with its final state and ordered surface query log.
-The carrier does not certify provenance: `OracleRuntime.GeneratedBy` records membership in
-an actual runner's support. Import queries made by setup or handlers are not surface queries.
-This interface uses small types, as do the sequential query-logging laws.
+An `OracleRuntime Import Surface` implements the oracles of `Surface` using the oracles of
+`Import`, with a private state that persists across the phases of a run. `OracleRuntime.run`
+initializes the state once with `setup`, then answers the queries of a program with a stateful
+handler. `OracleRuntime.resume` runs a later phase from the state that the previous phase left.
+Each run returns a `RunResult`: the output, the final state, and the ordered log of the program's
+`Surface` queries and their answers. Queries that `setup` or the handler make to `Import` are not
+`Surface` queries and are not logged.
+
+The type `RunResult` does not record that a value came from a run of a given program.
+`OracleRuntime.GeneratedBy program result` is that statement: `result` is a possible result of
+`run program`.
+
+## Main definitions
+
+* `OracleRuntime Import Surface`: a state type, a computation `setup` in `OracleComp Import` that
+  produces the initial state, and a stateful handler for the queries of `Surface`.
+* `RunResult Γ α`: the output, final state and `Surface` query log of a run of `Γ`.
+* `OracleRuntime.runFrom`: run a program from a given state, without `setup`.
+* `OracleRuntime.run`: run `setup`, then the program.
+* `OracleRuntime.resume`: run the next phase from the final state of a previous result, appending
+  to its log.
+* `OracleRuntime.GeneratedBy program result`: `result` lies in the support of `run program`.
+
+## Main statements
+
+* `OracleRuntime.run_bind`: running `program >>= next` is running `program` and then resuming
+  with `next`. Setup runs once.
+* `OracleRuntime.mem_support_logged_of_generatedBy`: the output and log of a generated result are
+  a possible output of `program.withQueryLog`. The handler cannot produce a `Surface` execution
+  that the program alone could not.
+* `OracleRuntime.run_bind_success_le`: the success probability of a two-phase run is at most the
+  probability of an exceptional result of the first phase plus the integral of an error bound for
+  the second phase over the other results.
+
+## Implementation notes
+
+The definition of `OracleRuntime.GeneratedBy` is not exposed to other modules;
+`OracleRuntime.generatedBy_iff_mem_support` unfolds it. The structure and its lemmas use types in
+`Type`, as does `OracleComp.withQueryLog_bind`, the logging law for a sequential computation.
 -/
 
 public section
 
-/-- An explicitly initialized, persistent interpretation of a surface oracle. -/
+/-- A runtime that implements the oracles of `Surface` using the oracles of `Import`. It has a
+private state type `State`, a computation `setup` that produces the initial state, and a handler
+that answers each `Surface` query and updates the state. Run a program with `OracleRuntime.run`,
+and continue it in a later phase with `OracleRuntime.resume`. -/
 structure OracleRuntime {ι κ : Type} (Import : OracleSpec ι) (Surface : OracleSpec κ) where
-  /-- Private world state retained between completed execution phases. -/
+  /-- The private state, kept between the phases of a run. -/
   State : Type
-  /-- Initialization, performed once by `run` before interpreting the program. -/
+  /-- The computation that produces the initial state. `run` performs it once, before the
+  program. -/
   setup : OracleComp Import State
-  /-- Stateful implementation of surface queries using the import interface. -/
+  /-- The handler: it answers each `Surface` query with a computation in
+  `StateT State (OracleComp Import)`. -/
   handler : QueryImpl.Stateful Import Surface State
 
-/-- Paired runner output. Construction is controlled by the runtime API; sampling provenance
-is a separate support-membership obligation. -/
+/-- The result of a run of `Γ`: the output, the final state, and the log of `Surface` queries.
+Its constructor is private: only the functions in this file build values. That a value is a
+possible result of a run is the separate statement `OracleRuntime.GeneratedBy`. -/
 structure RunResult {ι κ : Type} {Import : OracleSpec ι} {Surface : OracleSpec κ}
     (Γ : OracleRuntime Import Surface) (α : Type) where
   private mk ::
@@ -41,7 +81,7 @@ structure RunResult {ι κ : Type} {Import : OracleSpec ι} {Surface : OracleSpe
   /-- Ordered surface queries and answers, accumulated across resumed phases. -/
   trace : OracleSpec.QueryLog Surface
 
-/-- Run results agree when all three paired observations agree. -/
+/-- Two run results are equal when their outputs, states and logs are equal. -/
 @[ext] theorem RunResult.ext {ι κ : Type} {Import : OracleSpec ι}
     {Surface : OracleSpec κ} {Γ : OracleRuntime Import Surface} {α : Type}
     {a b : RunResult Γ α} (output : a.output = b.output)
@@ -55,28 +95,35 @@ namespace OracleRuntime
 variable {ι κ : Type} {Import : OracleSpec ι} {Surface : OracleSpec κ}
     (Γ : OracleRuntime Import Surface) {α β : Type}
 
-/-- Run from a supplied state, recording only the surface query/answer sequence. -/
+/-- Run `program` from the state `s`, without `setup`, logging its `Surface` queries and their
+answers. Queries that the handler makes to `Import` are not logged. -/
 def runFrom (s : Γ.State) (program : OracleComp Surface α) :
     OracleComp Import (RunResult Γ α) :=
   (fun p => RunResult.mk p.1.1 p.2 p.1.2) <$>
     Γ.handler.runState s program.withQueryLog
 
-/-- Initialize once and retain the paired output, final state, and surface log. -/
+/-- Run `setup` once, then run `program` from the resulting state. The result keeps the output,
+the final state and the log of `Surface` queries. -/
 def run (program : OracleComp Surface α) :
     OracleComp Import (RunResult Γ α) :=
   Γ.setup >>= fun s => Γ.runFrom s program
 
-/-- Continue a completed phase from its final state, retaining the ordered accumulated log. -/
+/-- Run the next phase `next previous.output` from the final state of `previous`, without `setup`.
+The log of the result is the log of `previous` followed by the queries of the new phase. -/
 def resume (previous : RunResult Γ α) (next : α → OracleComp Surface β) :
     OracleComp Import (RunResult Γ β) :=
   (fun result => RunResult.mk result.output result.state
     (previous.trace ++ result.trace)) <$> Γ.runFrom previous.state (next previous.output)
 
-/-- Membership in structural runner support, not positive probability for arbitrary specs. -/
+/-- `result` is a possible result of `Γ.run program`: it lies in the support of the run, in which
+every answer of an `Import` oracle counts as possible. If the answer distribution of `Import` gives
+some answers probability zero, a generated result need not have positive probability. -/
 def GeneratedBy (program : OracleComp Surface α) (result : RunResult Γ α) : Prop :=
   result ∈ support (Γ.run program)
 
-/-- Public introduction and elimination rule for the otherwise opaque provenance predicate. -/
+/-- A result is generated by `program` exactly when it lies in the support of `Γ.run program`.
+Other modules use this lemma to unfold `OracleRuntime.GeneratedBy`, whose definition is not
+exposed to them. -/
 theorem generatedBy_iff_mem_support (program : OracleComp Surface α)
     (result : RunResult Γ α) :
     Γ.GeneratedBy program result ↔ result ∈ support (Γ.run program) :=
@@ -87,7 +134,8 @@ theorem run_eq (program : OracleComp Surface α) :
     Γ.run program = Γ.setup >>= fun s => Γ.runFrom s program := by
   simp [run]
 
-/-- All observations are extracted together from one logged stateful execution. -/
+/-- The output, state and log of `runFrom` all come from one run of the handler on the logged
+program `program.withQueryLog`. -/
 theorem runFrom_observe (s : Γ.State) (program : OracleComp Surface α) :
     (fun a => (a.output, a.state, a.trace)) <$> Γ.runFrom s program =
       (fun p => (p.1.1, p.2, p.1.2)) <$>
@@ -100,7 +148,7 @@ theorem runFrom_observe (s : Γ.State) (program : OracleComp Surface α) :
       pure (x, s, []) := by
   simp [runFrom]
 
-/-- Erasing the surface log retains the ordinary stateful execution. -/
+/-- Dropping the log from `runFrom` gives the plain stateful run of the handler. -/
 theorem runFrom_eraseTrace (s : Γ.State) (program : OracleComp Surface α) :
     (fun a => (a.output, a.state)) <$> Γ.runFrom s program =
       Γ.handler.runState s program := by
@@ -123,9 +171,10 @@ theorem run_bind (program : OracleComp Surface α)
       Γ.run program >>= fun a => Γ.resume a next := by
   simp only [run, runFrom_bind, bind_assoc]
 
-/-- A generated result's output and surface log belong to the original logged program's
-possible outputs. Stateful interpretation may restrict possible answers, but cannot invent a
-surface execution. No probability-spec assumption is required. -/
+/-- The output and `Surface` log of a generated result are a possible output of
+`program.withQueryLog`. The stateful handler may restrict the possible answers, but it cannot
+produce a `Surface` execution that the program alone could not. The statement assumes no answer
+distribution. -/
 theorem mem_support_logged_of_generatedBy (program : OracleComp Surface α)
     (result : RunResult Γ α) (generated : Γ.GeneratedBy program result) :
     (result.output, result.trace) ∈ support program.withQueryLog := by
@@ -153,10 +202,13 @@ open scoped ENNReal
 variable {X : Type} [EvalDistSemantics (OracleComp Import)]
   [LawfulEvalDistSemantics (OracleComp Import)]
 
-/-- Average actual resumed success over the joint prefix result. The fixed continuation
-receives only the returned value; the runtime retains state and history internally. Analytic
-exceptional and error predicates may inspect the full joint result. No independence or
-normalization is assumed. -/
+/-- **Success bound for a two-phase run.** Run `first`, then resume with `next`; the continuation
+receives only the output of `first`, and the runtime keeps the state and log. Suppose that,
+integrated over the results `b` of `first` outside the event `Exceptional`, the success
+probability of the resumed phase is at most the integral of `error b`. Then the success
+probability of `Γ.run (first >>= next)` is at most the probability of `Exceptional` plus that
+integral. `Exceptional` and `error` may inspect the full result of `first`, including its state
+and log. The bound assumes no independence and does not normalize by the mass of `first`. -/
 theorem run_bind_success_le (first : OracleComp Surface α) (next : α → OracleComp Surface X)
     (Exceptional : RunResult Γ α → Prop) (Success : X → Prop)
     (error : RunResult Γ α → ENNReal)
@@ -175,7 +227,9 @@ theorem run_bind_success_le (first : OracleComp Surface α) (next : α → Oracl
     (fun b => Pr{let result ← Γ.resume b next}[Success result.output])
     (Filter.Eventually.of_forall (fun _ _ => le_rfl))).trans (add_le_add le_rfl hsuffix)
 
-/-- A stronger pointwise almost-everywhere premise implies the joint average bound. -/
+/-- The bound of `OracleRuntime.run_bind_success_le`, from the stronger hypothesis that almost
+every result `b` of `first` outside `Exceptional` resumes to success with probability at most
+`error b`. -/
 theorem run_bind_success_le_ae (first : OracleComp Surface α) (next : α → OracleComp Surface X)
     (Exceptional : RunResult Γ α → Prop) (Success : X → Prop)
     (error : RunResult Γ α → ENNReal)
@@ -191,7 +245,10 @@ theorem run_bind_success_le_ae (first : OracleComp Surface α) (next : α → Or
   exact prEvent_bind_le_prEvent_add_lintegral_ae (Γ.run first)
     (fun b => Γ.resume b next) Exceptional (fun result => Success result.output) error hsuffix
 
-/-- A uniform actual-resume bound yields a uniform error term, even with missing mass. -/
+/-- The bound of `OracleRuntime.run_bind_success_le_ae` with a constant error: if almost every
+result of `first` outside `Exceptional` resumes to success with probability at most `error`, the
+success probability is at most the probability of `Exceptional` plus `error`. It holds even when
+`first` can fail. -/
 theorem run_bind_success_le_uniform (first : OracleComp Surface α)
     (next : α → OracleComp Surface X)
     (Exceptional : RunResult Γ α → Prop) (Success : X → Prop) (error : ENNReal)

@@ -8,10 +8,19 @@ module
 public import VCVio.OracleComp.QueryTracking.WriterCost.Map
 
 /-!
-# Joint composition of additive query observers
+# Charging queries with two costs at once
 
-Two additive observers retain the same returned value and query traffic as one paired policy.
-Each cost accumulates in its original chronological order; neither monoid needs commutativity.
+This lemma file is about the cost writer `(QueryImpl.id' spec).withAddCost w`, defined through
+`QueryImpl.withAddCost` in `VCVio/OracleComp/QueryTracking/WriterCost.lean`. For each query `t`
+it writes the cost `w t` to an `AddWriterT` log and then makes the same query `t` in
+`OracleComp spec`. The log of a run holds the sum of the costs of its queries, in the order the
+queries are made.
+
+`OracleComp.simulateQ_withAddCost_runAdd` says that charging the queries of a program by
+`leftCost`, and then charging the queries of that run by `rightCost`, is the same as charging
+each query once by the pair of the two costs. Each cost is summed in the order of the queries,
+and neither cost type needs commutative addition. The file therefore uses
+`(QueryImpl.id' spec).withAddCost w` and not `addCostOracle w`, which assumes `AddCommMonoid`.
 -/
 
 public section
@@ -20,7 +29,9 @@ open OracleSpec
 
 namespace OracleComp
 
-/-- Two identity-forwarding cost folds retain the complete result and both ordered costs. -/
+/-- Charging the queries of `body` by `leftCost`, and then charging the queries of that run by
+`rightCost`, gives the same output and the same two costs as charging each query `t` once by the
+pair `(leftCost t, rightCost t)`. -/
 theorem simulateQ_withAddCost_runAdd {ι : Type} (spec : OracleSpec ι)
     {α C D : Type} [AddMonoid C] [AddMonoid D]
     (leftCost : spec.Domain → C) (rightCost : spec.Domain → D) (body : OracleComp spec α) :
