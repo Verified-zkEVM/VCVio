@@ -12,8 +12,11 @@ public import ToMathlib.Data.List.Count
 /-!
 # Expectations of independently sampled lists
 
-Additive observations and predicate counts of a sampled list have expectations equal to the
-sums of the corresponding expectations of its entries.
+The computation `pool.mapM child` samples one entry `child c` for each element `c` of the list
+`pool`, independently, and returns the list of entries. Additive observations and predicate counts
+of that list have expectations equal to the sums of the corresponding expectations of its
+entries. Expectations are lower integrals `∫⁻` against the output measures `𝒟[·]` of `ProbComp`
+computations, whose queries are answered uniformly.
 -/
 
 public section
