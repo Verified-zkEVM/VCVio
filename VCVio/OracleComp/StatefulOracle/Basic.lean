@@ -45,7 +45,8 @@ universe u v w
 
 /-- An implementation of `E` with private state initialized by `init` and access to `I`.
 The bundle packages the state type of `QueryImpl.Stateful` so a game can accept any such
-implementation. Use `ofHandler h s₀` for a fixed start. -/
+implementation. Use `ofHandler h s₀` for a fixed start. `run` gives a logged run and `experiment`
+runs a program over `I + E`; `map_output_run_withImports` says their outputs agree. -/
 structure StatefulOracle {ι κ : Type*} (I : OracleSpec ι) (E : OracleSpec.{_, v} κ) where
   /-- Private state shared by successive queries. -/
   State : Type v
