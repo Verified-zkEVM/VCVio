@@ -724,3 +724,47 @@ jobs:
             args+=(--base-ref "$LINT_BASE_REF")
           fi
           lake lint -- "${args[@]}"
+      # Imports that contribute nothing, from `lake shake` over the default targets that the lint
+      # driver just built. The flags keep public imports, which importing modules may rely on, and
+      # imports that another import or a parent module already implies. Advisory: the job summary
+      # lists the unused imports, a pull request gets a warning on each one in a file it changes,
+      # and the job never fails here. Shake's `add` suggestions follow from removals elsewhere, so
+      # only removals are reported.
+      - name: Report unused imports (advisory)
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          flags=(--keep-implied --keep-prefix --keep-public)
+          status=0
+          lake shake --gh-style "${flags[@]}" > "$RUNNER_TEMP/shake.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/shake.log"
+          sed -n -e "s|^$GITHUB_WORKSPACE/||" -e '/: warning: unused import/p' \
+            "$RUNNER_TEMP/shake.log" > "$RUNNER_TEMP/unused-imports.txt"
+          count=$(wc -l < "$RUNNER_TEMP/unused-imports.txt")
+          failed=false
+          {
+            echo '### Unused imports (advisory)'
+            echo
+            if [ "$status" -gt 1 ] || { [ "$status" -eq 1 ] && ! grep -q ': warning: ' "$RUNNER_TEMP/shake.log"; }; then
+              echo "\`lake shake\` failed with status $status; the step log has its output."
+              failed=true
+            elif [ "$count" -eq 0 ]; then
+              echo 'No unused imports.'
+            else
+              echo "$count unused import(s). \`lake shake ${flags[*]} --fix\` applies shake's suggestions."
+              echo
+              echo '```text'
+              head -n 100 "$RUNNER_TEMP/unused-imports.txt" | while IFS=: read -r file line _; do
+                printf '%s:%s: %s\n' "$file" "$line" "$(sed -n "${line}p" "$file")"
+              done
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD -- '*.lean' > "$RUNNER_TEMP/changed.txt"
+            awk -F: 'NR == FNR { changed[$0] = 1; next } ($1 in changed) {
+                printf "::warning file=%s,line=%s,col=%s,title=Unused import::lake shake finds no use for this import.\n", $1, $2, $3
+              }' "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/unused-imports.txt"
+          fi
+          [ "$failed" = false ]

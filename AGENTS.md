@@ -274,6 +274,11 @@ proof oleans. Findings must exactly match `scripts/nolints.json`: obsolete entri
 findings fail. After fixing findings, `lake lint -- --prune-baseline` safely removes obsolete
 entries across all six checked libraries and refuses additions. PR CI also checks that the baseline
 only shrinks against the merge base.
+The `Lint` job then runs `lake shake --keep-implied --keep-prefix --keep-public` over the default
+targets and never fails on it. The job summary lists the imports that contribute nothing, and a
+pull request gets a warning on each one in a file it changes. The flags keep public imports, which
+importing modules may rely on, and imports that another import or a parent module implies. Mark an
+import that must stay with `-- shake: keep`.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
 executables to `--test`, and `--axioms` adds the axiom sweep. `--acvp` downloads the pinned NIST
