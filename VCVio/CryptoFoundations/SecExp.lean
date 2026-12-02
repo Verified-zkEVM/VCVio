@@ -11,8 +11,14 @@ public import VCVio.OracleComp.QueryTracking.QueryBound
 /-!
 # Security Experiments
 
-This file defines `BoundedAdversary α β`, an oracle computation bundled with a query bound, and
-re-exports the Boolean hidden-bit lemmas of `VCVio.CryptoFoundations.SecExp.Measure`.
+This file defines `BoundedAdversary spec α β`, an adversary with oracle access to `spec`
+bundled with a bound on the number of queries it makes to each oracle. It also re-exports the
+Boolean hidden-bit lemmas of `VCVio.CryptoFoundations.SecExp.Measure`.
+
+## Main definitions
+
+* `BoundedAdversary spec α β`: a computation `α → OracleComp spec β` with a per-oracle query
+  bound and the list of oracles it may query.
 -/
 
 @[expose] public section
@@ -21,10 +27,10 @@ universe u v w
 
 open MeasureTheory OracleComp OracleSpec ENNReal Polynomial Prod
 
-/-- A security adversary bundling a computation with a bound on the number of queries it makes,
-where the bound must be shown to satisfy `IsQueryBound`.
-We also require an explicit list of all oracles used in the computation,
-which is necessary in order to make certain reductions computable. -/
+/-- An adversary with oracle access to `spec`, bundled with a bound on its queries. On every
+input `x`, `run x` queries each oracle `i` at most `qb i` times on every execution path
+(`OracleComp.IsPerIndexQueryBound`). The structure also lists the oracles with a nonzero bound
+in `activeOracles`, which lets a reduction enumerate them computably. -/
 structure BoundedAdversary {ι : Type u} [DecidableEq ι]
     (spec : OracleSpec ι) (α β : Type u) where
   /-- The adversary's computation on an input, with access to the oracles of `spec`. -/

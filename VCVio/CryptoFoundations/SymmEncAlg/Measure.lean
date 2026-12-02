@@ -12,13 +12,32 @@ public import VCVio.EvalDist.MeasureSemantics
 /-!
 # Measure and kernel security for symmetric encryption
 
-This module interprets the probability-independent symmetric-encryption experiments through a
-`ProbabilitySemantics`. Correctness is equality with a Dirac measure. Perfect secrecy is equality of
-the ciphertext-channel rows for every pair of messages, packaged as a Mathlib Markov kernel when
-the row family is measurable.
+This file states correctness and perfect secrecy of a symmetric encryption scheme for an explicit
+lossless semantics `semantics : ProbabilitySemantics m`, which gives each computation a
+probability measure. Correctness (`SymmEncAlg.completeWith`) says that every round trip has the
+Dirac measure at `some msg`. Perfect secrecy (`SymmEncAlg.ciphertextRowsEqualWith`) says that
+every message gives the same ciphertext measure. When the map from a message to its measure is
+measurable, the round trip and the ciphertext rows form Mathlib Markov kernels, and both
+predicates restate as equalities of kernel values.
 
-The definitions do not assume that an arbitrary monad is efficient. They isolate the semantic
-claim that concrete complexity proofs can compose with separately.
+`VCVio.CryptoFoundations.SymmEncAlg` states the same two notions, `SymmEncAlg.Complete` and
+`SymmEncAlg.ciphertextRowsEqualAt`, for the `EvalDistSemantics m` instance with discrete
+measurable structures. The predicates here are statements about output measures only. They say
+nothing about running time, and a bound on the cost of a scheme is a separate statement.
+
+## Main definitions
+
+* `SymmEncAlg.completeWith`: every round trip has the Dirac measure at the input message.
+* `SymmEncAlg.ciphertextRowsEqualWith`: every message gives the same ciphertext measure.
+* `SymmEncAlg.completeKernel`, `SymmEncAlg.perfectSecrecyCipherKernel`: the round trip and the
+  ciphertext rows as Markov kernels from messages.
+
+## Main statements
+
+* `SymmEncAlg.completeWith_iff_completeKernel_eq_dirac`,
+  `SymmEncAlg.ciphertextRowsEqualWith_iff_kernel_rows_eq`: the two predicates in kernel form.
+* `SymmEncAlg.ciphertextRowsEqualWith_of_constant`: a ciphertext measure that does not depend on
+  the message gives perfect secrecy.
 -/
 
 @[expose] public section
@@ -33,7 +52,9 @@ variable {m : Type → Type v} [Monad m] {M K C : Type}
 
 /-! ## Correctness -/
 
-/-- The round-trip experiment as a kernel from messages to decrypted outputs. -/
+/-- The round-trip experiment as a Markov kernel from messages to decrypted outputs, given a proof
+that its measure depends measurably on the message. It lets Mathlib's kernel API be applied to
+correctness. -/
 noncomputable def completeKernel [MeasurableSpace M]
     (semantics : ProbabilitySemantics m) (encAlg : SymmEncAlg m M K C)
     (hMeasurable : Measurable fun msg ↦ semantics.denote (encAlg.completenessExperiment msg)) :
@@ -69,7 +90,8 @@ theorem completeWith_iff_completeKernel_eq_dirac [MeasurableSpace M]
 
 /-! ## Perfect secrecy -/
 
-/-- The fixed-message ciphertext experiment as a channel from messages to ciphertexts. -/
+/-- The ciphertext rows as a Markov kernel from messages to ciphertexts, given a proof that the
+row depends measurably on the message. Perfect secrecy says that this kernel is constant. -/
 noncomputable def perfectSecrecyCipherKernel [MeasurableSpace M] [MeasurableSpace C]
     (semantics : ProbabilitySemantics m) (encAlg : SymmEncAlg m M K C)
     (hMeasurable : Measurable fun msg ↦
