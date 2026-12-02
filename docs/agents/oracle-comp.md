@@ -281,8 +281,9 @@ explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.que
 
 For a handler into `ExceptT ε m`, which can fail at a query, see
 [`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean). Its
-`OracleComp.simulateQ_withExcept` equates a program's `ExceptT` run with the run in `m` of the
-program over `spec.withExcept ε` that stops at the first error answer.
+`OracleComp.simulateQ_withExcept` equates a program's `ExceptT` run with the run in `m`, under
+`QueryImpl.exceptAnswers impl`, of the program over `spec.withExcept ε` that stops at the first
+error answer.
 
 ### Results in large universes: `subst`
 
