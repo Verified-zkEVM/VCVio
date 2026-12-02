@@ -6,6 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
+public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.Collection
 public import VCVio.OracleComp.SimSemantics.Append
 
 /-!
@@ -53,13 +54,14 @@ structure Record (M R E : Type) (n radix : ℕ) where
 /-- An ordered list of eligible query records. -/
 abbrev Transcript (M R E : Type) (n radix : ℕ) := List (Record M R E n radix)
 
-/-- A consumed epoch cannot be queried again, including after a failed result. -/
-@[expose] def used [DecidableEq E] (s : Transcript M R E n radix) (ep : E) : Bool :=
-  s.any fun entry => decide (entry.epoch = ep)
+/-- A consumed epoch cannot be queried again, including after a failed result. The epoch is
+reserved by the transcript, read through `Record.epoch`, as in `TweakableHash.TweakReserved`. -/
+abbrev used (s : Transcript M R E n radix) (ep : E) : Prop :=
+  TweakableHash.TweakReserved Record.epoch s ep
 
 /-- Reject a repeated epoch or a query beyond the record cap. -/
 @[expose] def rejected [DecidableEq E] (p : ℕ) (s : Transcript M R E n radix) (ep : E) : Bool :=
-  decide (p ≤ s.length) || used s ep
+  decide (p ≤ s.length) || decide (used s ep)
 
 /-- Finish a query by appending exactly one record if eligible, including on exhaustion. -/
 @[expose] def finish [DecidableEq E] (p : ℕ) (s : Transcript M R E n radix)

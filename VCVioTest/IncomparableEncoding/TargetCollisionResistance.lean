@@ -59,8 +59,8 @@ theorem exhausted_retries :
 theorem exhaustion_consumes_epoch :
     (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 =
       [⟨false, false, none⟩] ∧
-    used (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 false = true :=
-  ⟨rfl, rfl⟩
+    used (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 false :=
+  ⟨rfl, by decide⟩
 
 /-- A second request cannot replace even the message of an exhausted first request. -/
 theorem duplicate_preserves_failure :

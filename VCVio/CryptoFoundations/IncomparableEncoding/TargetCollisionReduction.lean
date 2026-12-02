@@ -117,10 +117,9 @@ theorem targetHistory_getElem? (bridge : Bridge PP M R E Tweak Y n radix)
   simp [targetHistory]
 
 /-- Injective epoch mapping makes repeated-epoch rejection agree with reserved tweaks. -/
-theorem used_iff_tweakReserved [DecidableEq E]
-    (bridge : Bridge PP M R E Tweak Y n radix)
+theorem used_iff_tweakReserved (bridge : Bridge PP M R E Tweak Y n radix)
     (transcript : TargetCollisionResistance.Transcript M R E n radix) (ep : E) :
-    TargetCollisionResistance.used transcript ep = true ↔
+    TargetCollisionResistance.used transcript ep ↔
       TweakReserved Prod.fst (targetHistory bridge transcript) (bridge.epochToTweak ep) := by
   simp [TargetCollisionResistance.used, TweakReserved, targetHistory, targetRecord,
     bridge.epochToTweak_injective.eq_iff]
