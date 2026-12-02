@@ -63,7 +63,7 @@ noncomputable def RelPost.indicator (R : RelPost α β) (a : α) (b : β) : ℝ�
 
 /-- The supremum of the coupled expectations of the indicator of `R` is at least `1 - ε`.
 A coupling reaching that threshold suffices. At `ε = 0` the required supremum is one.
-For `1 ≤ ε` the threshold is zero, so the judgment holds for every relation. -/
+For `1 ≤ ε` the threshold is zero and the judgment holds for every relation. -/
 def ApproxRelTriple (ε : ℝ≥0∞) (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (R : RelPost α β) : Prop :=
   1 - ε ≤ eRelWP oa ob (RelPost.indicator R)

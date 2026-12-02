@@ -15,15 +15,22 @@ import Mathlib.Analysis.SpecificLimits.Normed
 /-!
 # Negligible Functions
 
-This file defines a simple wrapper around `SuperpolynomialDecay` for functions `ℕ → ℝ≥0∞`,
-as this is usually the situation for cryptographic reductions.
+A function `f : ℕ → ℝ≥0∞` of the security parameter is negligible if it decays faster than the
+inverse of every polynomial: `n ^ k * f n → 0` as `n → ∞`, for every `k : ℕ`. Advantages and
+error terms of cryptographic games take values in `ℝ≥0∞`. This file defines negligibility for
+such functions as Mathlib's `SuperpolynomialDecay` and proves the closure properties that
+security reductions need.
 
-## Main Results
+## Main definitions
+
+- `negligible f`: `f` has superpolynomial decay as `n → ∞`.
+
+## Main statements
 
 - `negligible_zero`, `negligible_of_zero`: The zero function is negligible;
   `negligible_const_iff`, `not_negligible_one`: no other constant is.
-- `negligible_of_le`, `negligible_of_eventuallyLE`: Monotonicity — (eventually) bounded by
-  negligible is negligible.
+- `negligible_of_le`, `negligible_of_eventuallyLE`: Monotonicity. A function that is (eventually)
+  bounded by a negligible function is negligible.
 - `negligible_add`, `negligible_sum`, `negligible_list_sum`: Finite sums of negligible functions
   are negligible; `negligible_ofReal_add`, `negligible_ofReal_sum` are the same through
   `ENNReal.ofReal`.
@@ -36,6 +43,10 @@ as this is usually the situation for cryptographic reductions.
   `negligible_iff_isLittleO_toReal` give the `O`/`o` characterizations.
 - `negligible_pow_of_lt_one`, `negligible_two_rpow_neg_mul`: Geometric decay, such as `2 ^ (-c n)`
   for `c > 0`, is negligible.
+- `negligible_coe_nnreal_iff`, `negligible_iff_eventually_ne_top_and_toNNReal`: The bridge to
+  CSLib's `Cslib.Crypto.Negligible` for `ℝ≥0`-valued functions, and
+  `negligible.polynomiallyBounded_mul`, which absorbs a factor bounded by
+  `Cslib.PolynomiallyBounded`.
 -/
 
 @[expose] public section
@@ -43,7 +54,8 @@ as this is usually the situation for cryptographic reductions.
 open ENNReal Asymptotics Filter
 open scoped NNReal
 
-/-- A function `f` is negligible if it decays faster than any polynomial function. -/
+/-- A function `f : ℕ → ℝ≥0∞` is negligible if it decays faster than the inverse of every
+polynomial: for every `k : ℕ`, `n ^ k * f n` tends to `0` as `n → ∞`. -/
 def negligible (f : ℕ → ℝ≥0∞) : Prop :=
   SuperpolynomialDecay atTop (fun x => ↑x) f
 

@@ -14,8 +14,8 @@ public import VCVio.ProgramLogic.Relational.Quantitative
 # Probability-bounded relational weakest preconditions
 
 `Prob` is the interval of `ℝ≥0∞` up to and including one. If each output pair earns a
-reward in this interval, each coupled expectation is at most one, so their supremum also
-belongs to `Prob`. A constant reward of one can attain the endpoint.
+reward in this interval, each coupled expectation is at most one. Their supremum is then
+at most one and belongs to `Prob`. A constant reward of one can attain the endpoint.
 
 Use `open scoped OracleComp.Rel.Probabilistic` for triples with `Prob`-valued assertions.
 The scoped instance requires finite response types for the bind rule. Computing the

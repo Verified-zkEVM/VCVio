@@ -605,13 +605,15 @@ Use the qualitative triple `⟪oa ~ ob | R⟫` when the proof needs a coupling u
 For equality of outputs and finite oracle response types, a maximal coupling attains the
 supremum. In that case `approxRelTriple_eqRel_iff_statEDist_le` converts the approximate
 judgment in either direction to a statistical distance bound of `ε`. The output type
-itself can be infinite. [Maximal coupling construction](../../ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean)
+itself can be infinite.
+[Maximal coupling construction](../../ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean)
 
 When extending the rules, prove bounds for numeric postconditions first so that the
 indicator case can use the same proof. Check the direction when adapting results from
 the literature. Definition 4.1 of the eRHL paper uses the pre-expectation as an upper
 bound on the expected postcondition under a witnessing star-coupling. VCVio uses the
-precondition as a lower bound on the supremum over output couplings. [eRHL](../../REFERENCES.md#erhl25)
+precondition as a lower bound on the supremum over output couplings.
+[eRHL](../../REFERENCES.md#erhl25)
 
 ## Game-Hopping Proof Skeleton
 

@@ -110,7 +110,7 @@ section Comap
 variable {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
 
 /-- A cache of `S`, read as a cache of `R`: the entry at `t` is the entry at `f t`, mapped by `g t`.
-With `f = id` this is `mapAnswers g`. -/
+With `f = id` this is `mapAnswers g` (`comap_id_eq_mapAnswers`). -/
 def comap (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache) : R.QueryCache :=
   QueryCache.ofFn fun t => (cache (f t)).map (g t)
 
@@ -122,6 +122,11 @@ def comap (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache) :
 @[simp] theorem comap_empty (f : ι → ι') (g : ∀ t, S (f t) → R t) :
     comap f g (∅ : S.QueryCache) = ∅ :=
   QueryCache.ext fun t => by simp [comap]
+
+/-- Reading a cache along the identity on inputs maps its answers. -/
+theorem comap_id_eq_mapAnswers {S : OracleSpec.{u, v} ι} (g : ∀ t, S t → R t)
+    (cache : S.QueryCache) : comap id g cache = mapAnswers g cache :=
+  rfl
 
 end Comap
 

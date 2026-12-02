@@ -26,7 +26,8 @@ law (`RandomOracleRouting.evalDistEq_run'_relabel`).
 
 `RandomOracleRouting.evalDist_route_lazy` states the same law for one answer type, identity
 answers, no uniform-sampling queries, finite types and the empty cache. Here the answer types may
-depend on the query, and the query types need not be finite.
+depend on the query, and the query types need not be finite. The results of
+`RandomOracleAnswerRelabel` without query logs are the case `f = id`.
 -/
 
 public section
