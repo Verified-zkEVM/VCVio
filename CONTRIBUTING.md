@@ -207,6 +207,28 @@ build boundaries and the staged consolidation.
   6. module docstring
   Keep exactly one blank line between these blocks.
 
+## Tests
+
+A test earns its place by a change that makes it fail, when neither the build nor a caller inside
+the library reports that change:
+
+- a definition that computes a wrong value while its theorems still hold;
+- a `simp` or `grind` set that loses a lemma, or an instance path that diverges or loops
+  (gotcha 12);
+- a law that ties universes together or gains a hypothesis;
+- an interface that stops elaborating through an ordinary import.
+
+An `example` closed by the lemma it restates, `rfl` against a definition's own body, a bare
+`inferInstance` or `#check`, and a claim about the test's own fixture fail only when a name or a
+statement changes. Keep such a test only where it guards a generality its file names. Give each
+bound and law a negative or boundary case, and put the evidence in the file where you can. The
+probability gates are the model: `fail_if_success grind` before `grind [L]`, and dated `gap(…)`
+guards, under the
+[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract).
+
+A test is not a consumer. A public declaration does not need a test to justify it, and a
+declaration that no test names is not unused.
+
 ## Writing
 
 The [writing guide](docs/agents/writing.md) offers advice for documentation, docstrings, comments,
@@ -317,9 +339,6 @@ those files rather than weakening a statement; repair the loop lemmas there.
   - All other terms of `Type`s (basically anything else) are in `lowerCamelCase`.
 - Respect the module layering documented in [`AGENTS.md`](AGENTS.md).
 - Use `/-! ## Title -/` doc-headers, not ASCII banners, for inline section breaks (see *Documentation Expectations* above).
-
-For probability tactic tests, follow the
-[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract).
 
 ### Section Variables
 
