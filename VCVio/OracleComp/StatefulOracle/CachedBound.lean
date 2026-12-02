@@ -15,13 +15,13 @@ import VCVio.OracleComp.MapLens
 /-!
 # Bad answers from a cached oracle
 
-The handler `inlineSide side` answers the side queries of a three-slot program with import
-queries and threads the side state, so `(inlineSide side).runState st program` is a program over
-the imports and the keyed oracle. Running it against `oracle.withImports.impl` is running the
-original program against `(side.prod oracle).withImports.impl`
-(`run_simulateQ_runState_inlineSide`). Inlining keeps a bound on the keyed queries
-(`isQueryBoundP_runState_inlineSide`) and a weighted bound in which side queries cost nothing
-(`worstCaseCostBound_runState_inlineSide`). So the random-oracle bounds for programs over
+The handler `QueryImpl.Stateful.inlineSide h` answers the side queries of a three-slot program
+with the side handler `h` and threads its state, so `(inlineSide h).runState st program` is a
+program over the imports and the keyed oracle. Running it against the keyed handler has the same
+joint law as running the original program against both handlers side by side
+(`QueryImpl.Stateful.run_simulateQ_runState_inlineSide`). Inlining keeps a bound on the keyed
+queries (`isQueryBoundP_runState_inlineSide`) and a weighted bound in which side queries cost
+nothing (`worstCaseCostBound_runState_inlineSide`). So the random-oracle bounds for programs over
 `unifSpec + keyed` apply to the key cache of a three-slot experiment:
 
 * `prEvent_cached_le_of_bad_queries` instantiates the weighted bad-query bound
@@ -41,31 +41,22 @@ open scoped ENNReal
 
 variable {ν ι D α : Type} {I : OracleSpec ν} {ambient : OracleSpec ι} {keyed : OracleSpec D}
 
-/-- Handle side queries with import queries and forward the original import and keyed queries.
-Its `runState` from a side state leaves a program over the imports and the keyed oracle. -/
-@[expose, simps -isSimp] def inlineSide (side : StatefulOracle I ambient) :
-    QueryImpl.Stateful (I + keyed) (I + (ambient + keyed)) side.State where
-  toFun
-    | .inl n => liftM (liftM ((I + keyed).query (.inl n)) :
-        OracleComp (I + keyed) _)
-    | .inr (.inl q) => fun st => liftComp ((side.impl q).run st) (I + keyed)
-    | .inr (.inr q) => liftM (liftM ((I + keyed).query (.inr q)) :
-        OracleComp (I + keyed) _)
+open QueryImpl.Stateful (inlineSide)
 
 /-- Inlining the side preserves a query bound that counts every keyed query. -/
-theorem isQueryBoundP_runState_inlineSide (side : StatefulOracle I ambient)
-    (program : OracleComp (I + (ambient + keyed)) α) (st : side.State)
+theorem isQueryBoundP_runState_inlineSide {σ : Type} (h : QueryImpl.Stateful I ambient σ)
+    (program : OracleComp (I + (ambient + keyed)) α) (st : σ)
     {counts : ν ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
     (hcounts : ∀ key, counts (.inr (.inr key))) {Q : ℕ}
     (hQ : IsQueryBoundP program counts Q) :
-    IsQueryBoundP ((inlineSide side).runState st program) (fun t => t.isRight = true) Q := by
-  apply hQ.simulateQ_run_StateT_of_step (impl := inlineSide side) _ st
+    IsQueryBoundP ((inlineSide h).runState st program) (fun t => t.isRight = true) Q := by
+  apply hQ.simulateQ_run_StateT_of_step (impl := inlineSide h) _ st
   rintro (n | w | key) state
   · change IsQueryBoundP
       ((fun u : I n => (u, state)) <$> liftM ((I + keyed).query (.inl n)))
       _ _
     simp
-  · change IsQueryBoundP (liftComp ((side.impl w).run state) (I + keyed)) _ _
+  · change IsQueryBoundP (liftComp ((h w).run state) (I + keyed)) _ _
     rw [liftComp_add_left_eq_mapLens, isQueryBoundP_mapLens_iff _ (fun _ => Function.surjective_id)]
     simp
   · change IsQueryBoundP
@@ -74,61 +65,27 @@ theorem isQueryBoundP_runState_inlineSide (side : StatefulOracle I ambient)
     simp [hcounts key]
 
 /-- Inlining the side keeps a weighted bound in which imports and side queries cost nothing. -/
-theorem worstCaseCostBound_runState_inlineSide (side : StatefulOracle unifSpec ambient)
+theorem worstCaseCostBound_runState_inlineSide {σ : Type}
+    (h : QueryImpl.Stateful unifSpec ambient σ)
     (program : OracleComp (unifSpec + (ambient + keyed)) α) (error : D → ℝ≥0∞)
-    (st : side.State) {B : ℝ≥0∞}
+    (st : σ) {B : ℝ≥0∞}
     (hbound : WorstCaseCostBound program
       ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B) :
-    WorstCaseCostBound ((inlineSide side).runState st program)
+    WorstCaseCostBound ((inlineSide h).runState st program)
       ⟨Sum.elim (fun _ => 0) error⟩ B := by
-  refine hbound.simulateQ_run (inlineSide side) (fun t state => ?_) st
+  refine hbound.simulateQ_run (inlineSide h) (fun t state => ?_) st
   rcases t with n | w | t
   · change WorstCaseCostBound
       ((fun u : Fin (n + 1) => (u, state)) <$> liftM ((unifSpec + keyed).query (.inl n)))
       ⟨Sum.elim (fun _ => 0) error⟩ 0
     exact (worstCaseCostBound_map_iff _ _ _ _).mpr
       (worstCaseCostBound_query (spec := unifSpec + keyed) (.inl n) _)
-  · exact worstCaseCostBound_liftComp_add_left _ (fun _ => rfl) ((side.impl w).run state)
+  · exact worstCaseCostBound_liftComp_add_left _ (fun _ => rfl) ((h w).run state)
   · change WorstCaseCostBound
       ((fun u : keyed t => (u, state)) <$> liftM ((unifSpec + keyed).query (.inr t)))
       ⟨Sum.elim (fun _ => 0) error⟩ (error t)
     exact (worstCaseCostBound_map_iff _ _ _ _).mpr
       (worstCaseCostBound_query (spec := unifSpec + keyed) (.inr t) _)
-
-/-- Running the remaining queries after inlining the side has the same joint law as running the
-product oracle. -/
-theorem run_simulateQ_runState_inlineSide (side : StatefulOracle I ambient)
-    (oracle : StatefulOracle I keyed)
-    (program : OracleComp (I + (ambient + keyed)) α) (st : side.State) (cache : oracle.State) :
-    (fun z : (α × side.State) × oracle.State => (z.1.1, z.1.2, z.2)) <$>
-      (simulateQ oracle.withImports.impl ((inlineSide side).runState st program)).run cache =
-      (simulateQ (side.prod oracle).withImports.impl program).run (st, cache) := by
-  have linked : QueryImpl.Stateful.link (inlineSide side) oracle.withImports.impl =
-      (side.prod oracle).withImports.impl := by
-    apply QueryImpl.ext
-    intro t
-    apply StateT.ext
-    rintro ⟨s, c⟩
-    rw [QueryImpl.Stateful.link_impl_apply_run]
-    rcases t with n | w | q
-    · change _ = (fun x : I n => (x, s, c)) <$> (liftM (I.query n) : OracleComp I _)
-      simp [inlineSide, StateT.run_map, Functor.map_map,
-        QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod]
-    · change _ <$> (simulateQ oracle.withImports.impl
-          (liftComp ((side.impl w).run s) (I + keyed))).run c =
-        (fun z => (z.1, z.2, c)) <$> (side.impl w).run s
-      rw [show oracle.withImports.impl = I.passthrough + oracle.impl from rfl,
-        QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
-        simulateQ_id', liftM_run_StateT]
-      simp only [bind_pure_comp, Functor.map_map]
-      rfl
-    · change _ = (fun z : keyed q × oracle.State => (z.1, s, z.2)) <$> (oracle.impl q).run c
-      simp [inlineSide, StateT.run_map, Functor.map_map,
-        QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod]
-  have h := QueryImpl.Stateful.simulateQ_link_run (inlineSide side) oracle.withImports.impl
-    program st cache
-  rw [linked] at h
-  exact h.symm
 
 variable [DecidableEq D]
 
@@ -184,9 +141,9 @@ theorem prEvent_cached_le_of_bad_queries (side : StatefulOracle unifSpec ambient
       (fun z : ((α × side.State) × QueryLog keyed) × oracle.State =>
         (z.1.1.1, z.1.1.2, z.2)) <$>
         (((simulateQ (unifSpec.passthrough + oracle.impl.withLogging)
-          ((inlineSide side).runState st program)).run).run cache) =
+          ((inlineSide side.impl).runState st program)).run).run cache) =
         (simulateQ (side.prod oracle).withImports.impl program).run (st, cache) := by
-    rw [← run_simulateQ_runState_inlineSide side oracle,
+    rw [← QueryImpl.Stateful.run_simulateQ_runState_inlineSide side.impl oracle.impl,
       ← map_run_simulateQ_passthrough_add_withLogging, Functor.map_map]
   change Pr{let z ← ((side.init >>= fun st => pure (st, (∅ : keyed.QueryCache))) >>=
     fun init => (simulateQ (side.prod (.cached keyed)).withImports.impl program).run' init)}[
@@ -194,14 +151,14 @@ theorem prEvent_cached_le_of_bad_queries (side : StatefulOracle unifSpec ambient
   simp only [bind_assoc, pure_bind]
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun st hst => ?_
   have hlaw := law (.cached keyed) st (∅ : keyed.QueryCache)
-  change _ <$> randomOracleLoggedRun ((inlineSide side).runState st program) = _ at hlaw
+  change _ <$> randomOracleLoggedRun ((inlineSide side.impl).runState st program) = _ at hlaw
   rw [StateT.run'_eq, ← hlaw, Functor.map_map, prEvent_map]
-  refine prEvent_randomOracle_le_of_worstCaseCostBound ((inlineSide side).runState st program)
+  refine prEvent_randomOracle_le_of_worstCaseCostBound ((inlineSide side.impl).runState st program)
     (event ∘ Prod.fst) bad error B
-    (worstCaseCostBound_runState_inlineSide side program error st hbound)
+    (worstCaseCostBound_runState_inlineSide side.impl program error st hbound)
     (fun g z hz he => ?_) hbad
   have hfix := law (.fixedTable keyed g) st (∅ : keyed.QueryCache)
-  change _ <$> fixedTableLoggedRun ((inlineSide side).runState st program) g ∅ = _ at hfix
+  change _ <$> fixedTableLoggedRun ((inlineSide side.impl).runState st program) g ∅ = _ at hfix
   have hz' : (z.1.1.1, z.1.1.2, z.2) ∈ support
       ((simulateQ (side.prod (.fixedTable keyed g)).withImports.impl program).run
         (st, (∅ : keyed.QueryCache))) := by
@@ -229,9 +186,9 @@ theorem prEvent_finalCache_hasBadAnswer_le (side : StatefulOracle unifSpec ambie
       z.2.2.HasBadAnswer bad] ≤ _
   simp only [bind_assoc, pure_bind]
   refine prEvent_bind_le_of_forall_le _ _ _ fun st => ?_
-  rw [← run_simulateQ_runState_inlineSide side (.cached keyed) program st
-    (∅ : keyed.QueryCache), prEvent_map]
-  exact prEvent_run_hasBadAnswer_le bad ε hbad ((inlineSide side).runState st program)
-    (isQueryBoundP_runState_inlineSide side program st hcounts hQ)
+  rw [← QueryImpl.Stateful.run_simulateQ_runState_inlineSide side.impl (cached keyed).impl
+    program st (∅ : keyed.QueryCache), prEvent_map]
+  exact prEvent_run_hasBadAnswer_le bad ε hbad ((inlineSide side.impl).runState st program)
+    (isQueryBoundP_runState_inlineSide side.impl program st hcounts hQ)
 
 end StatefulOracle

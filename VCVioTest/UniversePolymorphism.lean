@@ -239,4 +239,14 @@ example {σ : Type uQuery} {ω : Type uTarget} [AddCommMonoid ω] [Preorder ω]
     WorstCaseCostBound ((simulateQ impl program).run s) c₂ B :=
   h.simulateQ_run impl hstep s
 
+-- inlining a side handler has the joint law of running it beside the keyed handler
+example {σ τ : Type uQuery} (h : QueryImpl.Stateful spec₁ spec₂ σ)
+    (o : QueryImpl.Stateful spec₁ spec₃ τ) (program : OracleComp (spec₁ + (spec₂ + spec₃)) α)
+    (s : σ) (c : τ) :
+    (fun z : (α × σ) × τ => (z.1.1, z.1.2, z.2)) <$>
+      (simulateQ (spec₁.passthrough + o)
+        ((QueryImpl.Stateful.inlineSide h).runState s program)).run c =
+      (simulateQ (spec₁.passthrough + h.parallelStateT o) program).run (s, c) :=
+  QueryImpl.Stateful.run_simulateQ_runState_inlineSide h o program s c
+
 end VCVioTest.UniversePolymorphism
