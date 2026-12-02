@@ -24,11 +24,23 @@ does not identify their probability distributions. Bounds concern completed runs
 implementation with no completed run satisfies every such bound. Availability and termination
 therefore require separate hypotheses where those properties are needed.
 
-`WorstCaseCostBound.simulateQ` reads only completed paths, so the two query indices, the target
-responses and the cost carrier have independent universes. The source responses share the
+## Main statements
+
+* `WorstCaseCostBound.simulateQ`: if every completed path of `program` costs at most `budget`
+  under `sourceCost`, and every completed path of each handler program `route query` costs at
+  most `sourceCost.queryCost query` under `targetCost`, then every completed path of
+  `simulateQ route program` costs at most `budget` under `targetCost`.
+* `mem_support_costDist_simulateQ`: under the same hypothesis on `route`, every output and cost
+  that `costDist` records for `simulateQ route program` is matched by an output and cost recorded
+  for `program`, with the same output and at least that cost.
+
+## Implementation notes
+
+`WorstCaseCostBound.simulateQ` reads only completed paths. The two query index types, the target
+responses and the cost type therefore have independent universes. The source responses share the
 results' universe, because `simulateQ` folds into a monad over the response universe. The support
-lemmas run `costDist` on both sides, so there the responses, the results and the costs share one
-universe.
+lemmas run `costDist` on both sides, and there the responses, the results and the costs share
+one universe.
 -/
 
 public section
@@ -77,8 +89,11 @@ theorem mem_support_costDist_simulateQ [Preorder ω] [IsOrderedAddMonoid ω]
 
 end Support
 
-/-- A source weighted bound transfers through the same stateless handler programs whose costs
-are bounded. The charge of each complete handler call includes all its target queries. This is
+/-- A weighted cost bound transfers through a stateless handler. Suppose every completed path
+of `program` has a sum of query costs at most `budget` under `sourceCost`. Suppose every
+completed path of each handler program `route query` costs at most `sourceCost.queryCost query`
+under `targetCost`, counting all its target queries, repeated ones included. Then every
+completed path of `simulateQ route program` costs at most `budget` under `targetCost`. This is
 PolyFun's completed-path transfer `PFunctor.FreeM.Path.charge_liftM_le_of_forall`. -/
 theorem WorstCaseCostBound.simulateQ {ι : Type uι} {κ : Type uκ} {α : Type v} {ω : Type w}
     {source : OracleSpec.{uι, v} ι} {target : OracleSpec.{uκ, v'} κ}
