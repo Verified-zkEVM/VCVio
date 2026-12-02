@@ -19,30 +19,58 @@ import Mathlib.Logic.Equiv.Bool
 /-!
 # Measure laws for uniform sampling constructions
 
-Finite-range sampling and transport through an equivalence preserve the uniform output measure
-certified by `SampleableType`. Events of a uniform sample are counting statements: comparisons with
-fractions of the sample space reduce to comparisons of counts, probability one and zero are
-universal and empty events, and independent uniform draws combined by a bijection are a single
-uniform draw. Overwriting coordinates of a uniform table with independent uniform values leaves it
-uniform (`prEvent_uniformSample_prod_update`, `prEvent_uniformSample_prod_update_update`).
-`natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter` is the double-counting
-bound for uniform events: if every bad sample satisfies at least `k` of a finite family of
-events, then `k` times the bad probability is at most the sum of their probabilities.
-`natCast_card_mul_prEvent_uniformSample_bind` averages over a uniform first draw: the number of
-draws times an event's probability after the draw is the sum of its probabilities after each draw.
-Every uniform sampler of a type denotes the same measure, so statements about `$ᵗ α`
-do not depend on the chosen sampler.
+This file computes probabilities for the canonical uniform sampler `$ᵗ α` of a
+`SampleableType`, defined in `VCVio/OracleComp/Constructions/SampleableType/Basic.lean`. An event
+of a uniform sample has probability equal to the number of elements that satisfy it divided by
+the size of `α`. The lemmas turn comparisons of such probabilities with fractions into
+comparisons of counts, characterize probability one and zero, and transport uniform samples along
+bijections and equivalences. Finite-range sampling and transport through an equivalence keep the
+uniform output measure.
 
-There are two set-mass bounds for a uniform sample, and they differ in where the numerator comes
-from.  `evalDist_uniformSample_le_of_encard_le` takes a bound `k` fixed in advance, and
-`evalDist_uniformSample_le_encard_div` takes the set's own cardinality; a potential argument that
-charges a different set at every step has no single `k` to supply, so it needs the latter.  The
-latter's denominator is `Nat.card` rather than `Fintype.card` because `SampleableType` yields
-only `Finite` (`SampleableType.finite`).  `evalDist_uniformSample_eq_encard_div` is the exact
-form, which a tightness argument needs because an inequality in the wrong direction is useless
-there; it is stated at a `Fintype`, with a `Fintype.card` denominator, to match its consumer and
-not because exactness needs the extra hypothesis — the same equality holds at `Nat.card` under
-the `Finite` that `SampleableType` yields alone.
+The file also shows that overwriting coordinates of a uniform table with independent uniform
+values leaves it uniform, that every sampler of a type has the same output measure, and that
+answering queries with `uniformSampleImpl` keeps the output measure of a computation whose
+oracles have uniform answers.
+
+## Main statements
+
+* `SampleableType.prEvent_uniformSample`: a decidable event of `$ᵗ α` has probability
+  `(number of elements satisfying it) / Fintype.card α`.
+* `SampleableType.evalDist_uniformSample_eq_encard_div`,
+  `SampleableType.evalDist_uniformSample_le_encard_div`,
+  `SampleableType.evalDist_uniformSample_le_of_encard_le`: the mass of a set under `$ᵗ α`.
+* `SampleableType.natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter`: double counting. If
+  every bad sample satisfies at least `k` events of a finite family, then `k` times the bad
+  probability is at most the sum of the probabilities of the events.
+* `SampleableType.natCast_card_mul_prEvent_uniformSample_bind`: averaging over a uniform first
+  draw. The number of draws times the probability of an event after the draw is the sum of its
+  probabilities after each draw.
+* `SampleableType.evalDistEq_uniformSample_pair_of_bijective`: two independent uniform draws
+  combined by a bijection are one uniform draw.
+* `SampleableType.prEvent_uniformSample_prod_update`,
+  `SampleableType.prEvent_uniformSample_prod_update_update`: overwriting one or two coordinates of
+  the table in a uniform pair of a value and a table with independent uniform values leaves the
+  pair uniform.
+* `SampleableType.evalDist_uniformSample_inst_irrel`: every uniform sampler of a type has the same
+  output measure. Statements about `$ᵗ α` therefore do not depend on the chosen sampler.
+* `ProbComp.evalDist_decide_eq_uniformBool_half`: if the distribution of a guess does not depend
+  on a fair hidden bit, the guess is correct with probability one half.
+* `uniformSampleImpl.evalDist_simulateQ`: answering every query with `uniformSampleImpl` keeps the
+  output measure when the oracles of `spec` have uniform answers.
+
+## Implementation notes
+
+There are two bounds on the mass of a set under a uniform sample, and they differ in where the
+numerator comes from. `SampleableType.evalDist_uniformSample_le_of_encard_le` takes a bound `k`
+fixed in advance, and `SampleableType.evalDist_uniformSample_le_encard_div` takes the set's own
+cardinality. An argument that bounds the mass of a different set at every step has no single `k`
+to supply, and it needs the second. The second has denominator `Nat.card` rather than
+`Fintype.card` because `SampleableType` yields only `Finite` (`SampleableType.finite`).
+
+`SampleableType.evalDist_uniformSample_eq_encard_div` is the exact form, which a tightness
+argument needs because an inequality in the wrong direction is of no use there. It is stated for
+a `Fintype`, with a `Fintype.card` denominator. Exactness does not need that hypothesis: the same
+equality holds with `Nat.card` under the `Finite` that `SampleableType` yields alone.
 -/
 
 public section

@@ -76,14 +76,7 @@ theorem native_nonabort_winning_settled
     let cache := (E.merge secret split).fst
     terminal.2.2.2 = false → SigningView.Wins id terminal.1.2 →
     ¬G.Conflict filled → ¬(∃ cell, (split.1 (E.enc secret cell)).isSome) →
-    let typedLog : QueryLog
-        (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core) :=
-      terminal.1.2.rawLog.filterMap fun entry => do
-        let message ← (External.encodePureMessage entry.1.context entry.1.message).toOption
-        let wire ← entry.2
-        let signature ← (SLHDSA.decodeSignature FIPS205.params
-          (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption
-        pure ⟨message, signature⟩
+    let typedLog := Settlement.typedLog terminal.1.2.rawLog
     terminal.1.1.1.pkSeed = s ∧
       ∃ (message : List Byte)
         (signature : GeneralScheme.SignatureCore FIPS205.params FIPS205.core),
@@ -110,14 +103,7 @@ theorem native_nonabort_winning_settled
   dsimp only
   intro hnotAborted hwins hnoConflict hnoSecretHit
   let terminal := block.2
-  let typedLog : QueryLog
-      (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core) :=
-    terminal.1.2.rawLog.filterMap fun entry => do
-      let message ← (External.encodePureMessage entry.1.context entry.1.message).toOption
-      let wire ← entry.2
-      let signature ← (SLHDSA.decodeSignature FIPS205.params
-        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption
-      pure ⟨message, signature⟩
+  let typedLog := Settlement.typedLog terminal.1.2.rawLog
   let project := fun result : NativeTerminal =>
     ((((result.1, (PUnit.unit, result.2.2)), result.2.1.1.1), result.2.1.1.2.2),
       result.2.1.1.2.1)

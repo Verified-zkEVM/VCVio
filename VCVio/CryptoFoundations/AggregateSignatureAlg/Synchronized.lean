@@ -22,6 +22,8 @@ and means certified-key security only when that argument is the scheme's own der
 
 public section
 
+universe u
+
 open OracleComp OracleSpec
 open scoped ENNReal
 
@@ -33,14 +35,14 @@ abbrev Forgery (Period M SK S : Type) := (Period × M) × (List (SK × M) × Lis
 
 /-- No two signing occurrences use the same period, including identical repeated requests. -/
 @[expose] def OnePerPeriod {Period M : Type} (signed : List (Period × M)) : Prop :=
-  signed.Pairwise fun a b => a.1 ≠ b.1
+  (signed.map Prod.fst).Nodup
 
 /-- Period equality decides whether the complete signing log respects synchronization. -/
 instance {Period M : Type} [DecidableEq Period] (signed : List (Period × M)) :
-    Decidable (OnePerPeriod signed) := inferInstanceAs (Decidable (signed.Pairwise _))
+    Decidable (OnePerPeriod signed) := inferInstanceAs (Decidable (signed.map Prod.fst).Nodup)
 
 /-- A certified-key adversary with ambient oracle access and an honest signing oracle. -/
-structure UnforgeableAdversary {ι : Type} {spec : OracleSpec ι} {Period M PK SK S : Type}
+structure UnforgeableAdversary {ι : Type u} {spec : OracleSpec ι} {Period M PK SK S : Type}
     (_sigAlg : AggregateSignatureAlg (OracleComp spec) (Period × M) PK SK S) where
   /-- Return the target, the certified co-signers and the aggregate after receiving the honest
   public key. -/
@@ -67,7 +69,7 @@ The experiment means certified-key security only when `publicKeyOf` is the schem
 derivation, so that `publicKeyOf sk = pk` for every key pair `sigAlg.keygen` can return; with any
 other map the co-signers' keys are not the ones their secret keys certify. -/
 @[expose] noncomputable def unforgeableExperiment
-    {ι : Type} {spec : OracleSpec ι} {Period M PK SK S : Type}
+    {ι : Type u} {spec : OracleSpec ι} {Period M PK SK S : Type}
     {sigAlg : AggregateSignatureAlg (OracleComp spec) (Period × M) PK SK S}
     (publicKeyOf : SK → PK) (adv : UnforgeableAdversary sigAlg) : OracleComp spec Bool := do
   let (pk, sk) ← sigAlg.keygen
@@ -81,7 +83,7 @@ other map the co-signers' keys are not the ones their secret keys certify. -/
 /-- Success probability under a supplied runtime; a random-oracle runtime shares its cache
 across key generation, the adversary, signing, and final aggregate verification. -/
 @[expose] noncomputable def unforgeableAdvantage
-    {ι : Type} {spec : OracleSpec ι} {Period M PK SK S : Type}
+    {ι : Type u} {spec : OracleSpec ι} {Period M PK SK S : Type}
     {sigAlg : AggregateSignatureAlg (OracleComp spec) (Period × M) PK SK S}
     (runtime : ProbCompRuntime (OracleComp spec)) (publicKeyOf : SK → PK)
     (adv : UnforgeableAdversary sigAlg) : ℝ≥0∞ :=

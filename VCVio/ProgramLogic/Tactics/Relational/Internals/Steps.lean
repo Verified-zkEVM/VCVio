@@ -128,12 +128,11 @@ Tries, in order:
   a symmetric assumption for the value-level relation;
 * the same closers after `subst_vars` (resolves goals where the pure values are
   syntactically distinct but unified via local equality hypotheses);
-* `relTriple_true _ _` / `relTriple_post_const` only when the postcondition has first
-  been classified as vacuous.
+* `relTriple_post_const` only when the postcondition has first been classified as vacuous.
 
-The vacuous-postcondition rules are intentionally last and guarded. Applying them blindly to
-non-vacuous pure leaves can create expensive failed elaboration attempts and obscure the
-predictable pure/reflexive close path. -/
+The vacuous-postcondition rule is guarded and comes after the pure and reflexive closers.
+Applying it blindly to non-vacuous pure leaves can create expensive failed elaboration attempts
+and obscure the predictable pure/reflexive close path. -/
 def tryCloseRelGoalImmediate : TacticM Bool := do
   if ← tryEvalTacticSyntax (← `(tactic| assumption)) then
     return true
@@ -877,7 +876,10 @@ private def runRawRelWPBindRightRule : TacticM Bool := do
     refine Lean.Order.PartialOrder.rel_trans ?_
       (VCVio.ProgramLogic.RelWP.rwp_bind_right_le _ _ _ _ _ _)))
 
-/-- Try direct-hit registered `@[vcspec]` rules against a raw relational WP goal. -/
+/-- Apply the explicit theorem `thm` to a raw relational `rwp` goal under postcondition
+consequence (`VCVio.ProgramLogic.RelWP.rwp_consequence_rel`), then try to close the new side
+goals. It does not consult the `@[vcspec]` registry. With `requireClosed`, the step succeeds
+only if no goals remain. -/
 private def runRawRelWPTheoremConseq (thm : TSyntax `term)
     (requireClosed : Bool := false) : TacticM Bool := do
   unless isRawStdDoRelWPGoal (← instantiateMVars (← getMainTarget)) do

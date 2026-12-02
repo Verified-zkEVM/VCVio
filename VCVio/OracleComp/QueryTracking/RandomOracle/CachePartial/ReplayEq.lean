@@ -11,10 +11,34 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 /-!
 # Comparing computations from a known cache
 
-`Resolves cache p a` means that the entries already in `cache` suffice to run `p` and return `a`.
-`ReplayEq cache p q` compares the joint laws of the return value and final cache
-for every sampler and every initial cache extending `cache`.
-Thus a caller may use the returned value to choose its next query.
+This file defines two relations for computations run with a cache of known answers.
+`OracleSpec.QueryCache.Resolves cache p a` says that the answers in `cache` suffice to run `p`:
+every query that `p` makes, along the path fixed by those answers, is cached, and `p` returns `a`.
+`OracleSpec.QueryCache.ReplayEq cache p q` says that `p` and `q`, run with `sampler.withCaching`,
+have the same joint distribution of output and final cache, for every base handler `sampler` and
+every initial cache that extends `cache`.
+
+A proof uses them to replace a part of a computation that the known cache settles by its output
+(`OracleSpec.QueryCache.ReplayEq.bind_known`). The relation `ReplayEq` is preserved by bind with
+continuations that depend on the returned value (`OracleSpec.QueryCache.ReplayEq.bind`): the
+next query may be chosen from that value.
+
+## Main definitions
+
+* `OracleSpec.QueryCache.Resolves cache p a`: the cache settles `p`, which returns `a`.
+* `OracleSpec.QueryCache.ReplayEq cache p q`: cached runs of `p` and `q` from every extension of
+  `cache` have the same joint distribution of output and final cache.
+
+## Main statements
+
+* `OracleSpec.QueryCache.Resolves.query_bind_iff`: a cache settles `query t >>= k` exactly when
+  it stores an answer `u` at `t` and settles `k u`.
+* `OracleSpec.QueryCache.Resolves.allPathsSatisfy`: with the answers allowed by the cache
+  (`OracleSpec.QueryCache.consistentAnswers cache`), a settled computation asks only cached
+  queries and returns its settled output.
+* `OracleSpec.QueryCache.ReplayEq.bind`: `ReplayEq` is preserved by bind.
+* `OracleSpec.QueryCache.ReplayEq.bind_known`: a prefix that the cache settles at `a` can be
+  replaced by `a` in a bind.
 -/
 
 public section
@@ -25,7 +49,9 @@ namespace OracleSpec.QueryCache
 
 variable {ι α β : Type} {spec : OracleSpec ι} {cache : QueryCache spec}
 
-/-- The partial cache answers all queries on this execution path. -/
+/-- The answers in `cache` suffice to run `program`, which returns `answer`: reading `cache` as a
+partial handler with `toPartialImpl` gives `some answer`. Every query on the path fixed by the
+cached answers is cached. -/
 @[expose] def Resolves (cache : QueryCache spec) (program : OracleComp spec α)
     (answer : α) : Prop :=
   simulateQ cache.toPartialImpl program = some answer
@@ -68,12 +94,35 @@ theorem eval {p : OracleComp spec α} {x} (h : Resolves cache p x) (f : QueryImp
     (hf : cache.AgreesWithFn f) : evalWithAnswerFn f p = x :=
   evalWithAnswerFn_eq_of_agreesWithFn hf p h
 
+/-- A cache resolves a query followed by a continuation exactly when it holds the query's answer
+and resolves the continuation at that answer. -/
+theorem query_bind_iff (t : ι) (k : spec.Range t → OracleComp spec α) (y : α) :
+    Resolves cache (liftM (spec.query t) >>= k) y ↔
+      ∃ u, cache t = some u ∧ Resolves cache (k u) y := by
+  unfold Resolves
+  rw [simulateQ_bind, simulateQ_spec_query, toPartialImpl_apply]
+  exact Option.bind_eq_some_iff
+
+/-- A computation that a cache resolves to `y`, read with the answers that agree with the cache,
+asks only cached queries and returns `y`. -/
+theorem allPathsSatisfy {p : OracleComp spec α} {y : α} (h : Resolves cache p y) :
+    allPathsSatisfy (fun t => cache t ≠ none) (· = y) (consistentAnswers cache) p := by
+  induction p using OracleComp.inductionOn with
+  | pure x => simpa using pure_inv h
+  | query_bind t k ih =>
+    obtain ⟨u, hu, hk⟩ := (query_bind_iff t k y).1 h
+    refine (allPathsSatisfy_query_bind t k).2
+      ⟨by rw [hu]; exact Option.some_ne_none _, fun v hv => ?_⟩
+    rw [hv u hu]
+    exact ih u hk
+
 end Resolves
 
 variable [DecidableEq ι]
 
-/-- For every sampler and every extension of the initial cache, the two runs have the same
-joint distribution of the return value and final cache. -/
+/-- `left` and `right`, run with `sampler.withCaching`, have the same joint distribution of output
+and final cache, for every base handler `sampler : QueryImpl spec ProbComp` and every initial
+cache that extends `cache`. -/
 @[expose] def ReplayEq (cache : QueryCache spec) (left right : OracleComp spec α) : Prop :=
   ∀ (sampler : QueryImpl spec ProbComp) (c : QueryCache spec), cache ≤ c →
     (simulateQ sampler.withCaching left).run c =ᵈ (simulateQ sampler.withCaching right).run c
