@@ -1,0 +1,314 @@
+import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
+import HashSig.SLHDSA.SHAKE128s.Quantum.ForsLoad
+import HashSig.SLHDSA.SHAKE128s.Quantum.ForsOccupancy
+import HashSig.SLHDSA.SHAKE128s.Quantum.OffCanonicalTable
+import HashSig.SLHDSA.SHAKE128s.Quantum.RandomizerTable
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Combinatorics.Enumerative.Stirling
+import Mathlib.Tactic
+
+/-!
+# SLH-DSA QROM proof design probes
+
+These finite arithmetic, composition, and byte-encoding lemmas check the
+interfaces used in the design note. No theorem here asserts an execution
+or signature security bound.
+-/
+
+open scoped BigOperators
+
+/-- Replacement preserves every response outside the slice and uses the supplied full
+answer on the slice. A repeated read at the same address uses that same supplied value. -/
+example (tape : Bool → BitVec 240) (base : Bool × Bool → BitVec 240) (suffix : Bool) :
+    let address : Bool ↪ Bool × Bool := ⟨fun a => (true, a), fun _ _ h => congrArg Prod.snd h⟩
+    let table := OracleComp.replaceTableSlice address tape base
+    (table (true, suffix), table (true, suffix), table (false, suffix)) =
+      (tape suffix, tape suffix, base (false, suffix)) := by
+  dsimp only
+  congr 1
+  · exact OracleComp.replaceTableSlice_apply _ _ _ _
+  · congr 1
+    · exact OracleComp.replaceTableSlice_apply _ _ _ _
+    · exact OracleComp.replaceTableSlice_of_not_mem _ _ _ (by
+        rintro ⟨a, ha⟩
+        exact (by decide : true ≠ false) (congrArg Prod.fst ha))
+
+namespace SLHDSA.QROMProofDesignProbe
+
+open scoped BigOperators
+
+private def matchPrefix (addr : Bool) (answer : Bool × Bool) : Prop :=
+  answer.1 = addr
+
+private instance (addr : Bool) : DecidablePred (matchPrefix addr) :=
+  fun answer => inferInstanceAs (Decidable (answer.1 = addr))
+
+private def avoiding (addr : Bool) : {answer : Bool × Bool // ¬ matchPrefix addr answer} :=
+  ⟨(!addr, true), by cases addr <;> decide⟩
+
+/-- The same label matches only one row. Its trailing bit is used exactly on that row. -/
+example :
+    ProbabilityTheory.predicatePatch matchPrefix avoiding (fun _ => (false, false)) false =
+        (false, false) ∧
+      ProbabilityTheory.predicatePatch matchPrefix avoiding (fun _ => (false, false)) true =
+        (false, true) := ⟨rfl, rfl⟩
+
+theorem activation_le_continuation {old next charge weight : ℝ}
+    (hold : 0 ≤ old) (hc : 0 ≤ charge) (hw : 0 ≤ weight)
+    (h : Real.sqrt next ≤ Real.sqrt old + weight) :
+    Real.sqrt (next + charge) ≤ Real.sqrt (old + charge) + weight := by
+  by_cases hn : 0 ≤ next
+  · apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, ?_⟩
+    have hsq := pow_le_pow_left₀ (Real.sqrt_nonneg next) h 2
+    have hmono : Real.sqrt old ≤ Real.sqrt (old + charge) :=
+      Real.sqrt_le_sqrt (le_add_of_nonneg_right hc)
+    nlinarith [Real.sq_sqrt hn, Real.sq_sqrt hold, Real.sq_sqrt (add_nonneg hold hc),
+      mul_le_mul_of_nonneg_right hmono hw]
+  · exact (Real.sqrt_le_sqrt (by linarith : next + charge ≤ old + charge)).trans
+      (le_add_of_nonneg_right hw)
+
+theorem sum_envelope_le {ι : Type} (t : Finset ι) (p m : ι → ℝ)
+    (hp : ∀ i, 0 ≤ p i) (hm : ∀ i, 0 ≤ m i)
+    (b : ℝ) (hb : 0 ≤ b) :
+    (∑ i ∈ t, (Real.sqrt (p i) + b * Real.sqrt (m i))^2) ≤
+      (Real.sqrt (∑ i ∈ t, p i) + b * Real.sqrt (∑ i ∈ t, m i))^2 := by
+  have expand (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
+      (Real.sqrt x + b * Real.sqrt y)^2 =
+        x + b^2 * y + (2*b)*(Real.sqrt x * Real.sqrt y) := by
+    linear_combination Real.sq_sqrt hx + b^2 * Real.sq_sqrt hy
+  simp_rw [expand _ _ (hp _) (hm _)]
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib,
+    ← Finset.mul_sum, ← Finset.mul_sum,
+    expand _ _ (Finset.sum_nonneg fun i _ => hp i) (Finset.sum_nonneg fun i _ => hm i)]
+  gcongr
+  exact Real.sum_sqrt_mul_sqrt_le t hp hm
+
+open SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) :
+    meanCandidatePotential SLHDSA.SHAKE128s.MessageDigest.parse n (fun _ _ => ∅) ≤ 1 / 2 ^ 133 :=
+  meanCandidatePotential_empty_le (Equiv.refl _) n hn
+
+theorem concrete_coverage_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117)) ^ 2 ≤ 225 / 2 ^ 20 := by
+  have hinitial :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) ≤
+      3 / 256 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have hquery : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117) ≤ 3 / 1024 := by
+    have h12 : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    have ht : Real.sqrt (1 / 2 ^ 117 : ℝ) ≤ 3 / 2 ^ 60 := Real.sqrt_le_iff.mpr (by norm_num)
+    calc
+      _ ≤ ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (3 / 2 ^ 60) := by gcongr
+      _ ≤ _ := by norm_num
+  have hr :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 117) + 5 * (2 ^ 64 * (2 ^ 48 + 2)) / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 117) ≤ 15 / 1024 := by
+    linarith
+  exact (pow_le_pow_left₀ (by positivity) hr 2).trans_eq (by norm_num)
+
+theorem concrete_structural_envelope {v : ℕ} (hv : v ≤ 3929 + 259) :
+    (2 * 2 ^ 48 + Real.sqrt v) ^ 2 / 2 ^ 128 ≤ 1 / 2 ^ 29 := by
+  have hbound : (v : ℝ) ≤ 3929 + 259 := by exact_mod_cast hv
+  have h65 : Real.sqrt v ≤ 65 := Real.sqrt_le_iff.mpr
+    ⟨by norm_num, hbound.trans (by norm_num)⟩
+  calc
+    _ ≤ (2 * 2 ^ 48 + 65 : ℝ) ^ 2 / 2 ^ 128 := by gcongr
+    _ ≤ _ := by norm_num
+
+theorem concrete_assembly_envelope :
+    (Real.sqrt (225 / 2 ^ 20 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) +
+      1 / 2 ^ 15) ^ 2 < 1 / 2 ^ 12 := by
+  have h : Real.sqrt (225 / 2 ^ 20 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) ≤
+      31 / 2048 := Real.sqrt_le_iff.mpr (by norm_num)
+  calc
+    _ ≤ (31 / 2048 + 1 / 2 ^ 15 : ℝ) ^ 2 := by gcongr
+    _ < _ := by norm_num
+
+end SLHDSA.QROMProofDesignProbe
+
+namespace SLHDSA.SHAKE128s.ProofDesignProbe
+
+open HashSeparation OracleComp OracleSpec ENNReal
+
+abbrev SeedPrefix := BitVec 3 × BitVec 54
+
+def seedPrefixBytes (fields : SeedPrefix) : Bytes :=
+  bytesBE 4 (fields.1.setWidth 32) ++ bytesBE 12 (fields.2.setWidth 96)
+
+theorem overlap_has_seed_prefix {r seed : Digest} {pk : PublicKey} {m payload : Bytes}
+    {address : Address} (ha : WithinBounds address)
+    (h : Hashing.messageInput r pk m = Hashing.tweakableInput seed address payload) :
+    ∃ fields : SeedPrefix, bytesBE n pk.seed = seedPrefixBytes fields := by
+  obtain ⟨parts, hp⟩ := bounded_address_has_prefix address ha
+  have hbytes := (message_tweakable_overlap h).2.1.trans hp
+  refine ⟨(parts.1, parts.2.1), ?_⟩
+  have hsplit : prefixBytes parts = seedPrefixBytes (parts.1, parts.2.1) ++
+      (bytesBE 4 (parts.2.2.1.setWidth 32) ++ bytesBE 4 (parts.2.2.2.1.setWidth 32) ++
+       bytesBE 4 (parts.2.2.2.2.1.setWidth 32) ++ bytesBE 4 (parts.2.2.2.2.2.setWidth 32)) := by
+    simp only [prefixBytes, seedPrefixBytes, List.append_assoc]
+  rw [publicBytes, hsplit] at hbytes
+  exact (List.append_inj hbytes (by simp only [seedPrefixBytes, List.length_append, length_bytesBE]; decide)).1
+
+theorem card_seed_prefix_le :
+    (Finset.univ.image seedPrefixBytes).card ≤ 2 ^ 57 := by
+  classical
+  refine Finset.card_image_le.trans ?_
+  rw [Finset.card_univ, Fintype.card_prod, Fintype.card_bitVec, Fintype.card_bitVec]
+  norm_num
+
+theorem prob_seed_prefix_le :
+    Pr{let seed ← ($ᵗ Digest : ProbComp _)}[∃ fields : SeedPrefix,
+      bytesBE n seed = seedPrefixBytes fields] ≤ 1 / ((2 ^ 71 : Nat) : ℝ≥0∞) := by
+  classical
+  have hsingle (fields : SeedPrefix) :
+      Pr{let seed ← ($ᵗ Digest : ProbComp _)}[bytesBE n seed = seedPrefixBytes fields] ≤
+        1 / ((2 ^ 128 : Nat) : ℝ≥0∞) := by
+    refine (SampleableType.prEvent_uniformSample_apply_eq_le (bytesBE_injective n) _).trans ?_
+    have hcard : Fintype.card Digest = 2 ^ 128 := Fintype.card_bitVec _
+    rw [Nat.card_eq_fintype_card, hcard, one_div]
+  refine (prEvent_exists_le_card_mul _ _ hsingle).trans (le_of_eq ?_)
+  have hcard : Fintype.card SeedPrefix = 2 ^ 57 := by
+    norm_num [SeedPrefix, Fintype.card_prod, Fintype.card_bitVec]
+  rw [hcard]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  norm_num
+
+end SLHDSA.SHAKE128s.ProofDesignProbe
+
+namespace SLHDSA.QROMProofDesignProbe
+
+theorem amortized_direct_reserve {score nextScore occ nextOcc trace r rate amplitude : ℝ}
+    (hscore : 0 ≤ score) (hocc : 0 ≤ occ) (htrace : 0 ≤ trace) (hr : 0 ≤ r)
+    (hrate : 0 ≤ rate) (ha : 0 ≤ amplitude)
+    (hstep : Real.sqrt nextScore ≤ Real.sqrt score + amplitude)
+    (hmove : nextOcc ≤ occ + trace) :
+    Real.sqrt (nextScore + rate * (nextOcc + r * trace)) ≤
+      Real.sqrt (score + rate * (occ + (r + 1) * trace)) + amplitude := by
+  have hmul : rate * (nextOcc + r * trace) ≤ rate * (occ + (r + 1) * trace) := by
+    apply mul_le_mul_of_nonneg_left _ hrate
+    nlinarith
+  calc
+    _ ≤ Real.sqrt (nextScore + rate * (occ + (r + 1) * trace)) :=
+      Real.sqrt_le_sqrt (add_le_add_right hmul _)
+    _ ≤ _ := activation_le_continuation hscore (by positivity) ha hstep
+
+theorem amortized_signing_drop {score nextScore occ nextOcc drop rate : ℝ}
+    (hrate : 0 ≤ rate) (hstep : nextScore ≤ score + rate * drop)
+    (hmove : nextOcc ≤ occ - drop) :
+    nextScore + rate * nextOcc ≤ score + rate * occ := by
+  linarith [mul_le_mul_of_nonneg_left hmove hrate]
+
+theorem concrete_amortized_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116)) ^ 2 < 1 / 2 ^ 14 := by
+  have h₀ : Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) ≤ 17 / 4096 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have h₁ : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116) ≤ 14.5 / 4096 := by
+    have hbound : Real.sqrt (12 : ℝ) ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    have hroot : Real.sqrt (1 / 2 ^ 116 : ℝ) ≤ 1 / 2 ^ 58 := Real.sqrt_le_iff.mpr (by norm_num)
+    calc
+      _ ≤ ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (1 / 2 ^ 58) := by gcongr
+      _ ≤ _ := by norm_num
+  have h₂ :
+      Real.sqrt (2 * gamma / (1 / 2 ^ 116) + 5 * 2 ^ 48 / 2 ^ 128) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (1 / 2 ^ 116) < 1 / 128 := by
+    linarith
+  exact (pow_lt_pow_left₀ h₂ (by positivity) (by decide : 2 ≠ 0)).trans_eq (by norm_num)
+
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) (d : ForsCoverage.Disclosures)
+    (live : ∀ i j, (d i j).card ≤ 40) (v : ForsCoverage.View) :
+    meanCandidatePotential MessageDigest.parse n (disclose d v) ≤ 1 / 2 ^ 91 :=
+  meanCandidatePotential_disclose_le (Equiv.refl _) n hn d live v
+
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (n : ℕ) (hn : n ≤ 2 ^ 64) :
+    overflowProbability (Equiv.refl HashOutput) n (fun _ _ => ∅) < 1 / 2 ^ 60 :=
+  overflowProbability_empty_lt (Equiv.refl HashOutput) n hn
+
+open SLHDSA.SHAKE128s SLHDSA.SHAKE128s.AdaptiveFors in
+example (d : ForsCoverage.Disclosures) (v : ForsCoverage.View) (j : ForsCoverage.Tree)
+    (atLimit : (d v.1 j).card = 40) (fresh : v.2 j ∉ d v.1 j)
+    (n : ℕ) : overflowProbability (Equiv.refl HashOutput) n (disclose d v) = 1 := by
+  exact overflowProbability_of_overflow _ n _ (loadOverflow_disclose_of_fresh d v j atLimit fresh)
+
+/-- Spending a direct query preserves the two-budget continuation bound. -/
+theorem mean_budget_query_step {p m p' m' : ℝ} (r : ℕ)
+    (hm' : m' ≤ m)
+    (hp' : √p' ≤ √p + √12 * √m) :
+    (√p' + ((r : ℝ) * √12 + 1) * √m') ^ 2 ≤
+      (√p + (((r : ℝ) + 1) * √12 + 1) * √m) ^ 2 := by
+  apply pow_le_pow_left₀ (by positivity) _ 2
+  have h := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hm')
+    (show 0 ≤ (r : ℝ) * √12 + 1 by positivity)
+  calc
+    _ ≤ (√p + √12 * √m) + ((r : ℝ) * √12 + 1) * √m := add_le_add hp' h
+    _ = _ := by ring
+
+theorem concrete_load_guard_envelope (gamma : ℝ) (hg : gamma ≤ 1 / 2 ^ 133) :
+    (Real.sqrt (5 / 2 ^ 80) +
+      (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * gamma + 5 / 2 ^ 171)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) < 1 / 2 ^ 32 := by
+  have ho : Real.sqrt (5 / 2 ^ 80 : ℝ) ≤ 3 / 2 ^ 40 :=
+    Real.sqrt_le_iff.mpr (by norm_num)
+  have hmean : Real.sqrt (2 * gamma + 5 / 2 ^ 171) ≤ 17 / 2 ^ 70 := by
+    apply Real.sqrt_le_iff.mpr
+    constructor
+    · norm_num
+    · norm_num1 at hg ⊢
+      linarith
+  have hquery : (2 ^ 48 * Real.sqrt 12 + 1) * Real.sqrt (2 * gamma + 5 / 2 ^ 171) ≤
+      (2 ^ 48 * (7 / 2) + 1) * (17 / 2 ^ 70) := by
+    have h12 : Real.sqrt 12 ≤ 7 / 2 := Real.sqrt_le_iff.mpr (by norm_num)
+    gcongr
+  calc
+    (√(5 / 2 ^ 80) + (2 ^ 48 * √12 + 1) * √(2 * gamma + 5 / 2 ^ 171)) ^ 2 +
+          (2 / 2 ^ 60 + 5 / 2 ^ 80) ≤
+        ((3 : ℝ) / 2 ^ 40 + (2 ^ 48 * (7 / 2) + 1) * (17 / 2 ^ 70)) ^ 2 +
+        (2 / 2 ^ 60 + 5 / 2 ^ 80) :=
+      add_le_add (pow_le_pow_left₀ (by positivity) (add_le_add ho hquery) 2) le_rfl
+    _ < 1 / 2 ^ 32 := by norm_num
+
+theorem concrete_load_guard_assembly :
+    (Real.sqrt (1 / 2 ^ 32 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) +
+      1 / 2 ^ 15) ^ 2 < 1 / 2 ^ 26 := by
+  have h : Real.sqrt (1 / 2 ^ 32 + 2 / 2 ^ 29 + 1 / 2 ^ 71 + 1 / 2 ^ 63) ≤
+      5 / 2 ^ 16 := Real.sqrt_le_iff.mpr (by norm_num)
+  calc
+    _ ≤ (5 / 2 ^ 16 + 1 / 2 ^ 15 : ℝ) ^ 2 := by gcongr
+    _ < _ := by norm_num
+
+/-- The square-root query step admits a linear charge on each unnormalized branch. -/
+theorem linear_query_step {old next charge q : ℝ} (hold : 0 ≤ old) (hn : 0 ≤ next)
+    (hc : 0 ≤ charge) (hq : 0 < q) (step : √next ≤ √old + √charge) :
+    next ≤ (1 + 1 / q) * old + (1 + q) * charge := by
+  have h := pow_le_pow_left₀ (Real.sqrt_nonneg _) step 2
+  rw [Real.sq_sqrt hn] at h
+  field_simp [hq.ne']
+  nlinarith [mul_le_mul_of_nonneg_right h hq.le, sq_nonneg (√old - q * √charge),
+    Real.sq_sqrt hold, Real.sq_sqrt hc,
+    congrArg (q * ·) (Real.sq_sqrt hold), congrArg (q * ·) (Real.sq_sqrt hc),
+    congrArg (q ^ 2 * ·) (Real.sq_sqrt hc)]
+
+open SLHDSA.SHAKE128s.AdaptiveFors in
+/-- On two frames with two randomizers, a repeat leaves the occupancy mask unchanged.
+The other frame is still counted even at the signed nonce. The other nonce on the
+signed frame stays eligible for a forgery after erasing the exact signed address. -/
+example {X : Type} (addr : Bool × Bool ↪ X) [Fintype X] [DecidableEq X] :
+    unsignedFrameCells addr (insert false {false}) = unsignedFrameCells addr {false} ∧
+    addr (false, true) ∈ unsignedFrameCells addr {false} ∧
+    addr (true, false) ∉ unsignedFrameCells addr {false} ∧
+    addr (true, false) ∈ Finset.univ.erase (addr (false, false)) := by
+  simp [mem_unsignedFrameCells_iff, addr.injective.eq_iff]
+
+end SLHDSA.QROMProofDesignProbe

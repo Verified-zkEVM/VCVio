@@ -71,6 +71,16 @@ build boundaries and the staged consolidation.
 - `HashSig/` contains the SLH-DSA algorithms, FIPS 205 component proofs, byte codecs and classical random-oracle security proofs. The library instantiates all twelve FIPS parameter sets. The construction guide maps Algorithms 1–25 to their Lean owners and tests. [SLH-DSA guide](docs/agents/slh-dsa.md)
   - For the six SHAKE parameter sets, use `SLHDSA.Security.ShakeProfile` for deterministic or hedged signing with separate hash and signing query caps. [General ROM bounds](docs/design/slh-dsa-classical-rom-bound.md)
   - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md)
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds QROM strong-forgery advantage below `2^-27`
+  under syntactic caps of `2^48` direct hash queries and `2^64` classical signing requests.
+  It covers deterministic pure-mode SHAKE-128s with per-request contexts, independent uniform key
+  seeds, and one shared 30-byte oracle. The bound is uniform
+  in the finite direct-query window. The direct cap counts classical and coherent adversary
+  hash calls. The proof charges up to 3,929 final-verification calls separately.
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized bound.
+  `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` gives a formula in the two caps alone.
+  [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
+  [QROM proof and scope](docs/design/slh-dsa-qrom-proof-plan.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.
 - `HashSigTest/` contains hash-signature test and validation modules.
 - `Examples/` contains compact framework proofs including OneTimePad, ElGamal, and Schnorr, and in
