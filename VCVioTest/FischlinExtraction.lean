@@ -67,6 +67,28 @@ example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit))
     z.2 ≤ log.length := by
   simpa only [one_mul] using onlineExtractWithScanCount_le protocol 1 1 Unit () proof log hz
 
+-- At one unit per record and nothing for the Σ-extractor, a first-record match costs one.
+example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit)) :
+    onlineExtractTimed protocol 1 1 Unit (fun _ => 1) 0 () proof (⟨record, 0⟩ :: log) =
+      pure (some (), 1) := by
+  rw [onlineExtractTimed_eq_onlineExtractWithScanCount,
+    onlineExtractWithScanCount_cons_of_match protocol 1 Unit () proof ⟨record, 0⟩ log
+      rfl (by decide) rfl (by decide)]
+  simp [protocol]
+
+example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit)) :
+    Prod.fst <$> onlineExtractTimed protocol 1 1 Unit (fun _ => 3) 5 () proof log =
+      onlineExtract protocol 1 1 Unit () proof log :=
+  onlineExtractTimed_fst protocol 1 1 Unit _ 5 () proof log
+
+-- Three units per inspected record and five for the Σ-extractor.
+example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit))
+    (z : Option Unit × ℕ)
+    (hz : z ∈ support (onlineExtractTimed protocol 1 1 Unit (fun _ => 3) 5 () proof log)) :
+    z.2 ≤ log.length * 3 + 5 := by
+  simpa only [one_mul] using
+    onlineExtractTimed_le protocol 1 1 Unit (inspectPrice := 3) (fun _ => le_rfl) 5 () proof log hz
+
 example : onlineExtract protocol 1 1 Unit () proof [] = pure none := by
   rw [← onlineExtractWithScanCount_fst, onlineExtractWithScanCount_nil, map_pure]
 

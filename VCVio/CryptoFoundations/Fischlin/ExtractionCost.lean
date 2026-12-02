@@ -10,12 +10,15 @@ public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 import all VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 
 /-!
-# Record inspections in Fischlin's online extractor
+# Record inspections and running time of Fischlin's online extractor
 
-An instrumented `findSome?` counts log records inspected by the actual nested search.
-Erasing the counter recovers `onlineExtract` as a program equality. Each inspected record
-may compare an entire commitment vector and evaluate the Σ-verifier; a record inspection
-is not a constant-time machine instruction or a random-oracle query.
+An instrumented `findSome?` runs the actual nested search and charges a price for each log record
+it inspects. `onlineExtractWithScanCount` charges one per record, counting inspections;
+`onlineExtractTimed` charges a given price per record and a given price for the Σ-extractor, and
+`onlineExtractTimed_le` bounds its running time. Erasing the charges recovers `onlineExtract` as a
+program equality. Each inspected record may compare an entire commitment vector and evaluate the
+Σ-verifier, so a record inspection is not a constant-time machine instruction or a random-oracle
+query.
 -/
 
 public section
@@ -63,7 +66,11 @@ variable {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Boo
 variable [DecidableEq Stmt] [DecidableEq Commit] [DecidableEq Chal]
 variable (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel) (ρ b : ℕ) (M : Type)
 
-private def scanRecords (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+/-- The nested search of `fischlinFindWitness`, charging `price entry` for each record it
+inspects. -/
+private def scanRecordsPriced
+    (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
+    (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
     Option (Chal × Resp × Chal × Resp) × ℕ :=
   scanWithCost (fun i : Fin ρ =>
@@ -72,18 +79,20 @@ private def scanRecords (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
           entry.1.rep == i && σ.verify x (π i).1 entry.1.chal entry.1.resp &&
           decide (entry.1.chal ≠ (π i).2.1) then
         some ((π i).2.1, (π i).2.2, entry.1.chal, entry.1.resp)
-      else none, 1)) log) (List.finRange ρ)
+      else none, price entry)) log) (List.finRange ρ)
 
-private theorem scanRecords_fst (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+private theorem scanRecordsPriced_fst
+    (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
+    (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
-    (scanRecords σ ρ b M x π log).1 = fischlinFindWitness σ ρ b M x π log := by
-  simp [scanRecords, scanWithCost_fst, fischlinFindWitness]
+    (scanRecordsPriced σ ρ b M price x π log).1 = fischlinFindWitness σ ρ b M x π log := by
+  simp [scanRecordsPriced, scanWithCost_fst, fischlinFindWitness]
 
 /-- Counted record inspections, with the same optional witness as the actual online extractor. -/
 def onlineExtractWithScanCount (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
     ProbComp (Option Wit × ℕ) := do
-  let (result, cost) := scanRecords σ ρ b M x π log
+  let (result, cost) := scanRecordsPriced σ ρ b M (fun _ => 1) x π log
   let witness ← match result with
     | some (c₁, r₁, c₂, r₂) => some <$> σ.extract c₁ r₁ c₂ r₂
     | none => pure none
@@ -92,13 +101,15 @@ def onlineExtractWithScanCount (x : Stmt) (π : FischlinProof Commit Chal Resp �
 /-- An empty query log contains no records to inspect. -/
 theorem onlineExtractWithScanCount_nil (x : Stmt) (π : FischlinProof Commit Chal Resp ρ) :
     onlineExtractWithScanCount σ ρ b M x π [] = pure (none, 0) := by
-  simp only [onlineExtractWithScanCount, scanRecords, scanWithCost, scanWithCost_none, pure_bind]
+  simp only [onlineExtractWithScanCount, scanRecordsPriced, scanWithCost, scanWithCost_none,
+    pure_bind]
 
 /-- With no repetitions the extractor never inspects the log. -/
 theorem onlineExtractWithScanCount_zero (x : Stmt) (π : FischlinProof Commit Chal Resp 0)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp 0 b M)) :
     onlineExtractWithScanCount σ 0 b M x π log = pure (none, 0) := by
-  simp only [onlineExtractWithScanCount, scanRecords, List.finRange_zero, scanWithCost, pure_bind]
+  simp only [onlineExtractWithScanCount, scanRecordsPriced, List.finRange_zero, scanWithCost,
+    pure_bind]
 
 /-- A matching first record at the sole repetition stops the scan after one inspection. -/
 theorem onlineExtractWithScanCount_cons_of_match (x : Stmt)
@@ -111,8 +122,8 @@ theorem onlineExtractWithScanCount_cons_of_match (x : Stmt)
     onlineExtractWithScanCount σ 1 b M x π (e :: log) =
       (fun w => (some w, 1)) <$> σ.extract (π 0).2.1 (π 0).2.2 e.1.chal e.1.resp := by
   have hrep : e.1.rep = 0 := Subsingleton.elim _ _
-  simp [onlineExtractWithScanCount, scanRecords, show List.finRange 1 = [0] from rfl, scanWithCost,
-    hx, hcom, hv, hne, hrep, monad_norm]
+  simp [onlineExtractWithScanCount, scanRecordsPriced, show List.finRange 1 = [0] from rfl,
+    scanWithCost, hx, hcom, hv, hne, hrep, monad_norm]
 
 /-- Erasing the inspection count recovers the actual extractor, including its failure branch. -/
 theorem onlineExtractWithScanCount_fst (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
@@ -120,7 +131,7 @@ theorem onlineExtractWithScanCount_fst (x : Stmt) (π : FischlinProof Commit Cha
     Prod.fst <$> onlineExtractWithScanCount σ ρ b M x π log =
       onlineExtract σ ρ b M x π log := by
   simp only [onlineExtractWithScanCount]
-  rw [scanRecords_fst, onlineExtract_eq_match]
+  rw [scanRecordsPriced_fst, onlineExtract_eq_match]
   cases fischlinFindWitness σ ρ b M x π log with
   | none => simp
   | some result => rcases result with ⟨c₁, r₁, c₂, r₂⟩; simp [monad_norm]
@@ -131,12 +142,12 @@ theorem onlineExtractWithScanCount_le (x : Stmt) (π : FischlinProof Commit Chal
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M))
     {z : Option Wit × ℕ} (hz : z ∈ support (onlineExtractWithScanCount σ ρ b M x π log)) :
     z.2 ≤ ρ * log.length := by
-  have hs : (scanRecords σ ρ b M x π log).2 ≤ ρ * log.length := by
-    unfold scanRecords
+  have hs : (scanRecordsPriced σ ρ b M (fun _ => 1) x π log).2 ≤ ρ * log.length := by
+    unfold scanRecordsPriced
     simpa using scanWithCost_le _ (List.finRange ρ) log.length (by
       intro i _
       simpa using scanWithCost_le _ log 1 (by simp))
-  cases hscan : scanRecords σ ρ b M x π log with
+  cases hscan : scanRecordsPriced σ ρ b M (fun _ => 1) x π log with
   | mk result cost =>
     rw [hscan] at hs
     simp only [onlineExtractWithScanCount, hscan] at hz
@@ -150,5 +161,74 @@ theorem onlineExtractWithScanCount_le (x : Stmt) (π : FischlinProof Commit Chal
       simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
       obtain ⟨w, _, rfl⟩ := hz
       exact hs
+
+/-! ## Running time -/
+
+/-- The online extractor with a running time: each record it inspects is charged `price` of
+the record, and the Σ-extractor, run at most once, is charged `extractPrice`. -/
+def onlineExtractTimed
+    (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
+    (extractPrice : ℕ) (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+    (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
+    ProbComp (Option Wit × ℕ) :=
+  match scanRecordsPriced σ ρ b M price x π log with
+  | (some (c₁, r₁, c₂, r₂), cost) =>
+    (fun w => (some w, cost + extractPrice)) <$> σ.extract c₁ r₁ c₂ r₂
+  | (none, cost) => pure (none, cost)
+
+/-- Erasing the running time recovers the actual extractor. -/
+theorem onlineExtractTimed_fst
+    (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
+    (extractPrice : ℕ) (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+    (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
+    Prod.fst <$> onlineExtractTimed σ ρ b M price extractPrice x π log =
+      onlineExtract σ ρ b M x π log := by
+  rw [onlineExtract_eq_match, ← scanRecordsPriced_fst σ ρ b M price]
+  unfold onlineExtractTimed
+  rcases scanRecordsPriced σ ρ b M price x π log with ⟨_ | ⟨c₁, r₁, c₂, r₂⟩, cost⟩ <;>
+    simp [monad_norm]
+
+/-- At one unit per record and nothing for the Σ-extractor, the running time is the inspection
+count. -/
+theorem onlineExtractTimed_eq_onlineExtractWithScanCount (x : Stmt)
+    (π : FischlinProof Commit Chal Resp ρ)
+    (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
+    onlineExtractTimed σ ρ b M (fun _ => 1) 0 x π log =
+      onlineExtractWithScanCount σ ρ b M x π log := by
+  unfold onlineExtractTimed onlineExtractWithScanCount
+  rcases scanRecordsPriced σ ρ b M (fun _ => 1) x π log with
+    ⟨_ | ⟨c₁, r₁, c₂, r₂⟩, cost⟩ <;> simp [monad_norm]
+
+/-- **Running time of the online extractor.** If inspecting one record costs at most
+`inspectPrice`, the extractor runs within `ρ * log.length * inspectPrice + extractPrice`.
+
+An inspection compares the statement, the vector of `ρ` commitments, the repetition index and a
+challenge, and runs the Σ-verifier once. With a log of `Q` queries the bound therefore reads
+`ρ · Q · (t_stmt + ρ · t_commit + t_rep + t_verify + t_chal) + t_extract`: quadratic in `ρ`
+through the commitment comparison. -/
+theorem onlineExtractTimed_le
+    {price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ}
+    {inspectPrice : ℕ} (hprice : ∀ e, price e ≤ inspectPrice)
+    (extractPrice : ℕ) (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+    (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M))
+    {z : Option Wit × ℕ}
+    (hz : z ∈ support (onlineExtractTimed σ ρ b M price extractPrice x π log)) :
+    z.2 ≤ ρ * log.length * inspectPrice + extractPrice := by
+  have hs : (scanRecordsPriced σ ρ b M price x π log).2 ≤ ρ * (log.length * inspectPrice) := by
+    unfold scanRecordsPriced
+    simpa using scanWithCost_le _ (List.finRange ρ) (log.length * inspectPrice) (by
+      intro i _
+      exact scanWithCost_le _ log inspectPrice (fun e _ => hprice e))
+  unfold onlineExtractTimed at hz
+  rcases hscan : scanRecordsPriced σ ρ b M price x π log with ⟨_ | ⟨c₁, r₁, c₂, r₂⟩, cost⟩ <;>
+    rw [hscan] at hz hs
+  · simp only [mem_support_pure_iff] at hz
+    subst z
+    simp only at hs ⊢
+    nlinarith
+  · simp only [support_map, Set.mem_image] at hz
+    obtain ⟨w, _, rfl⟩ := hz
+    simp only at hs ⊢
+    nlinarith
 
 end Fischlin
