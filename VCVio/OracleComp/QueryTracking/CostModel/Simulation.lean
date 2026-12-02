@@ -54,7 +54,9 @@ section Support
 variable {ι : Type uι} {κ : Type uκ} {α ω : Type u} {source : OracleSpec.{uι, u} ι}
   {target : OracleSpec.{uκ, u} κ} [AddCommMonoid ω]
 
-/-- A chosen response extends any supported continuation with the query's designated charge. -/
+/-- If the cost run of `next response` can return `result`, then the cost run of
+`query >>= next` can return `result` with the query's cost `cm.queryCost query` added to its
+cost. -/
 theorem mem_support_costDist_query_bind (query : source.Domain)
     (next : source.Range query → OracleComp source α) (response : source.Range query)
     (cm : CostModel source ω) (result : α × Multiplicative ω)

@@ -317,8 +317,8 @@ theorem isQueryBoundP_iff_isChargeBound (oa : OracleComp spec α) (n : ℕ) :
     (fun t b => by by_cases ht : p t <;> simp [ht])
 
 /-- `IsQueryBoundP` rephrased with the `if … then 0 < b else True` validity check.
-This is the shape that arises naturally in `expectedSCost` hypotheses, where the
-gap between the two implementations is paid only on `p`-queries. -/
+A query `t` with `p t` needs a positive budget and uses one unit of it. Every other query is
+free. -/
 theorem isQueryBoundP_iff_isQueryBound_if (oa : OracleComp spec α) (n : ℕ) :
     IsQueryBoundP oa p n ↔
       IsQueryBound oa n
@@ -776,8 +776,9 @@ theorem IsPerIndexQueryBound.counting_bounded {oa : OracleComp spec α} {qb : ι
 /-! ### Uniform per-step transfer for `simulateQ`
 
 If each step `impl t` makes at most one query of the matching index `t` (and none of any
-other), the source's per-index bound transfers across `simulateQ`. Captures the
-`cachingOracle` / `seededOracle` shape, where each step delegates to a single `query t`. -/
+other), the source's per-index bound transfers across `simulateQ`. This is the shape of
+`OracleSpec.cachingOracle` and `OracleSpec.seededOracle`, where each step delegates to a single
+`query t`. -/
 
 /-- If `oa` satisfies the per-index bound `qb`, and from every state each handler step
 `(impl t).run s` makes at most one query, at the same index `t`, then
