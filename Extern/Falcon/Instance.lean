@@ -43,7 +43,7 @@ function for testing.
    coset condition there for `2 ≤ logn ≤ 9`, key coefficients in `[-127, 127]`, and sampled
    coefficients below an explicit bound, which is a hypothesis (`Falcon.SampledCoeffsLe`).
    Its `ifftRound` reads the input through `Binary64.encode` and rounds with `round`, not
-   `fpr_rint`, and nothing is proved about `fftTarget`. Relating the rest of the
+   fpr_rint, and nothing is proved about `fftTarget`. Relating the rest of the
    floating-point pipeline (its products, `ffSampling` and sampler) to the exact one remains
    open.
    `concretePrimitives` satisfies `Primitives.StructuralLaws` for `logn ≤ 11`
