@@ -23,14 +23,11 @@ open OracleComp.RandomOracleAnswerRelabel
 
 namespace SignatureAlg.SigningView
 
-/-- Explicit public sampler transport and the actual policy square preserve the full joint law. -/
+/-- Public answer relabelling and the actual policy square preserve the full joint law. -/
 theorem countedExperiment_world_transport {ι : Type} [DecidableEq ι]
     {R S : OracleSpec ι} [∀ input, SampleableType (R input)]
     [∀ input, SampleableType (S input)] {Request PK SK Sig Reply C : Type} [AddMonoid C]
     (e : ∀ input, R input ≃ S input)
-    (he : ∀ input,
-      e input <$> ($ᵗ R input : ProbComp (R input)) =ᵈ
-        ($ᵗ S input : ProbComp (S input)))
     (policyR : Event (unifSpec + R) Request → C)
     (policyS : Event (unifSpec + S) Request → C)
     (view : SigningView (OracleComp (unifSpec + R)) Request PK SK Sig Reply)
@@ -47,7 +44,7 @@ theorem countedExperiment_world_transport {ι : Type} [DecidableEq ι]
       (fun output => ((output.1.1, QueryLog.mapAnswers e output.1.2),
         QueryCache.mapAnswers (fun input => e input) output.2)) <$>
         (simulateQ HR (countedExperiment policyR view main)).run.run cache := by
-  have h := evalDist_logged_world_run e he (countedExperiment policyR view main) cache
+  have h := evalDist_logged_world_run e (countedExperiment policyR view main) cache
   rw [countedExperiment_relabel (worldAnswers e) policyR policyS view main diagram] at h
   exact h
 
