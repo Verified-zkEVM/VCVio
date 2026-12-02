@@ -23,11 +23,29 @@ interpreted adversary.
 
 The actions compose (`map_simulateQ'_map_simulateQ'`, `UnforgeableAdversary.mapOracles_mapOracles`)
 and the identity interpretation acts trivially (`map_simulateQ'_id'`,
-`UnforgeableAdversary.mapOracles_id'`), so the experiment can be re-read through any interpretation
-with a left inverse. `SignatureAlg.Tagged` uses this to re-read an experiment with every query
-tagged by the party that issued it.
+`UnforgeableAdversary.mapOracles_id'`). Interpreting an experiment through `G` and then through a
+left inverse of `G` therefore gives back the original experiment.
+`SignatureAlg.simulateQ_untag_unforgeableExperiment_tagWith` (in `SignatureAlg/Tagged.lean`) uses
+this to recover the experiment from one in which every query is tagged by the party that issued
+it.
 
-`UnforgeableAdversary` records only its program, not the scheme it indexes, so `mapOracles`
+## Main definitions
+
+* `SignatureAlg.UnforgeableAdversary.mapOracles`: the adversary whose ambient queries are answered
+  through an interpretation `G`.
+
+## Main statements
+
+* `SignatureAlg.simulateQ_unforgeableExperiment`: naturality of the unforgeability experiment.
+* `SignatureAlg.map_simulateQ'_map_simulateQ'`,
+  `SignatureAlg.UnforgeableAdversary.mapOracles_mapOracles`: the actions on schemes and on
+  adversaries respect composition of interpretations.
+* `SignatureAlg.map_simulateQ'_id'`, `SignatureAlg.UnforgeableAdversary.mapOracles_id'`: the
+  identity interpretation acts trivially.
+
+## Implementation notes
+
+`UnforgeableAdversary` records only its program, not the scheme it indexes. `mapOracles` therefore
 produces an adversary for any scheme over `spec'`, whatever its secret-key type; the target scheme
 is fixed by the context.
 -/

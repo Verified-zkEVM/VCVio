@@ -99,7 +99,7 @@ before generating the remaining subgoals.
 | `rvcgen?` | same | Runs `rvcgen` and emits the corresponding explicit script |
 | `rel_conseq` | `⟪oa ~ ob \| R'⟫` | Weakens/strengthens postcondition |
 | `rel_inline foo` | `⟪... ~ ... \| R⟫` | Unfolds definitions, simplifies |
-| `rel_dist` | `⟪oa ~ ob \| EqRel α⟫` | Exits relational mode back to `𝒟[oa] = 𝒟[ob]` in the discrete structure |
+| `rel_dist` | `⟪oa ~ ob \| EqRel α⟫` | Exits relational mode: reduces the goal to `oa =ᵈ ob` (every event has the same probability under both sides) |
 
 ### Optional arguments
 
@@ -135,7 +135,7 @@ to distinct tactics. [How `pvcgen` divides work with core
 | `pvcgen` | Exhaustively decomposes a `Triple` or probability goal with spec-aware stepping, loop invariant auto-detection, and support/indicator leaf closure |
 | `vcstep` | One step: probability lowering → bind → conditional → match → loop → leaf |
 | `vcstep?` | Performs one step and emits the corresponding explicit script, often surfacing `as ⟨...⟩`, `using cut`, `inv I`, or `with theorem` |
-| `pvcgen?` | Runs `pvcgen` and emits the planned step replay across each pass |
+| `pvcgen?` | Repeats the planner step of `vcstep?` across all goals, then runs the `pvcgen` finish and emits the step replay. It never calls core `vcgen`, and its steps can differ from those of `pvcgen` |
 | `pvcgen using cut` / `pvcgen inv I` | One explicit cut or loop-invariant step, then exhaustive decomposition |
 | `vcstep using cut` | Explicit intermediate postcondition for a bind step |
 | `vcstep with thm` | Force one explicit unary theorem/assumption step |
@@ -208,9 +208,11 @@ or `as ⟨...⟩` clause that you can paste back into the proof. On probability-
 planner may emit a grouped multi-step replay when the best explanation is an explicit rewrite chain.
 
 **Opt-in unary lookup**: mark a unary `Triple` or raw `wp` theorem with `@[vcspec]` to register it for
-bounded head-symbol lookup. This is intentionally narrow: after the built-in structural step and
-explicit hint opportunities, `vcstep` / `pvcgen` consult only `@[vcspec]` theorems whose
-computation head matches the current goal. Use `vcstep with myLemma` when you want to force
+bounded lookup. After the built-in structural step and explicit hint opportunities,
+`vcstep` / `pvcgen` first try up to 8 `@[vcspec]` theorems whose computation pattern matches
+the current goal's. If none applies, they try other `@[vcspec]` theorems of the same kind
+(`Triple` or raw `wp`) whatever their head: up to 8 whose computation has the same coarse
+shape as the goal's, then up to 8 of the rest. Use `vcstep with myLemma` when you want to force
 one specific theorem/assumption step manually. The built-in entries are VCVio's own `OracleComp`
 rules (`Tactics/Unary/Internals/Rules.lean`); the generic transformer rules for `StateT`,
 `ReaderT`, `WriterT`, `OptionT` and `ExceptT` stay in core's and PolyFun's `@[spec]` database,
@@ -244,8 +246,8 @@ PolyFun owns the generic `handler_nf` rules for `FreeM`,
 caching, and local WriterT compatibility equations. It also carries the two
 `StateT` equations for a handler that reads its state and then branches
 (`StateT.run_get_bind`, `StateT.run_ite`), which `handler_nf` lacks.
-Downstream code can use the two sets independently; `handler_step` composes
-them in generic-to-specific order.
+Downstream code can use the two sets independently. `handler_step` rewrites
+with both at once, in a single `simp only [handler_nf, handler_simp]` call.
 
 **Raw `wp` rewrites**: the inner `wp`-stepping driver (`runWpStepRules`) rewrites a raw `wp`
 goal with one equation of the fixed table `wpStepRules`
@@ -266,16 +268,20 @@ goals that simplify to pure-pure or refl close immediately.
 **Augmented leaf closure**: the relational leaf closer (`tryCloseRelGoalImmediate`, plus the
 cheap leaf finish at the end of `rvcgen`) tries, in order:
 1. `assumption`
-2. `relTriple_true _ _` (the postcondition is structurally `fun _ _ => True`, discharged via
-   the universal product coupling, since `OracleComp` has no failure mass);
-3. `relTriple_post_const ?_; intros; trivial` (the postcondition reduces to a trivially provable
-   proposition such as `() = ()` after introduction);
-4. `relTriple_refl` / `relTriple_eqRel_of_eq rfl` / `relTriple_pure_pure` /
+2. `relTriple_refl` / `relTriple_eqRel_of_eq rfl` / `relTriple_pure_pure` /
    quantitative `VCVio.ProgramLogic.RelTriple` pure (canonical reflexive and pure-pure leaves);
-5. a `subst_vars`-driven retry of the same closers (resolves syntactically-distinct pure
+3. a `subst_vars`-driven retry of the same closers (resolves syntactically-distinct pure
    values unified by local equality hypotheses);
-6. a symmetric `relTriple_pure_pure ∘ symm` step for postconditions written in the swapped
-   direction.
+4. a symmetric `relTriple_pure_pure ∘ symm` step for postconditions written in the swapped
+   direction;
+5. `relTriple_post_const` with `trivial`, only when the postcondition has been classified as
+   vacuous (it reduces to a trivially provable proposition such as `() = ()` after
+   introduction).
+
+The structural core of `rvcstep` / `rvcgen` (`runRVCGenCore`) also closes a goal with a
+vacuous postcondition, trying `relTriple_true _ _` (the postcondition is structurally
+`fun _ _ => True`, discharged via the universal product coupling, since `OracleComp` has no
+failure mass) and then `relTriple_post_const`.
 
 Consequence/search closing is opt-in through `rvcfinish` or `rvcgen!`; plain
 `rvcgen` keeps to structural steps plus cheap leaf closure so rule-order changes
@@ -580,42 +586,40 @@ measurable structure is needed on the state.
 
 ### eRHL (quantitative relational logic)
 
-```lean
--- ⦃f⦄ c₁ ≈ₑ c₂ ⦃g⦄
-VCVio.ProgramLogic.RelTriple pre oa ob post Lean.Order.bot Lean.Order.bot
--- definitionally unfolds to:
-pre ≤ eRelWP oa ob post
+With `open scoped OracleComp.ProgramLogic OracleComp.Rel.Quantitative`, the triple
+`⦃pre⦄ oa ≈ₑ ob ⦃post⦄` means `pre ≤ eRelWP oa ob post`. Think of `post a b` as a reward
+for pairing outputs `a` and `b`. To prove a lower bound, choose a coupling and compute its
+expected reward. For two fair Boolean draws, the identity pairing gives reward one for
+equality on every draw. Pairing each bit with its negation has the same marginals and gives
+reward zero. The supremum for equality is one. More generally, a bijection of a uniform
+answer space gives a coupling. When one side is `pure`, fixing its output reduces the bound
+to the unary expectation on the other side.
 
--- ⟪c₁ ≈[ε] c₂ | R⟫
-def ApproxRelTriple (ε : ℝ≥0∞) (oa ob : ...) (R : RelPost α β) : Prop :=
-  1 - ε ≤ eRelWP oa ob (RelPost.indicator R)
-```
+The bind rule gives a lower bound because coupling in stages can restrict how the final
+outputs are paired. Suppose the left program draws its fair bit before the bind and the
+right program draws its bit in the continuation. For each fixed left bit the right draw
+matches with probability one half. The two complete programs both return a fair bit, so
+their final outputs admit an identity coupling with agreement probability one.
 
-Uniform samples and queries coupled by a bijection `f` have coupled expectation at least the unary
-expectation `wp ($ᵗ α) (fun a => post a (f a))`; a `pure` side collapses `eRelWP` to the unary `wp`
-of the other side.
+For a relation `R`, the notation `⟪oa ≈[ε] ob | R⟫` requires the supremum for its
+indicator to be at least `1 - ε`. For each strictly smaller threshold, there is a coupling
+whose expected reward exceeds it.
+At zero error the supremum is one. Attainment at one is a separate claim.
+Use the qualitative triple `⟪oa ~ ob | R⟫` when the proof needs a coupling under which
+`R` holds almost surely. [pRHL](../../REFERENCES.md#prhl14)
 
-pRHL is the special case where `ε = 0` (exact coupling). On equality,
-`approxRelTriple_eqRel_iff_statEDist_le` identifies `ApproxRelTriple ε` with a statistical
-distance bound `ε` between the output measures, through the maximal coupling of
-`ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean`.
+For equality of outputs and finite oracle response types, a maximal coupling attains the
+supremum. In that case `approxRelTriple_eqRel_iff_statEDist_le` converts the approximate
+judgment in either direction to a statistical distance bound of `ε`. The output type
+itself can be infinite.
+[Maximal coupling construction](../../ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean)
 
-### Design target
-
-eRHL is the design target for relational program logic in this repo. When extending the
-logic, build the quantitative `ℝ≥0∞` foundation first, then recover pRHL and apRHL as
-special cases via indicator postconditions. Do not add a pRHL-only layer that bypasses
-the quantitative foundation.
-
-The current tactic UX is still pRHL-flavored because the interactive proof shell is
-`RelTriple`. That is intentional: exact coupling is the most ergonomic step-through mode
-today, even though the semantic design target remains eRHL-first.
-
-Before changing the eRHL / pRHL / apRHL design, consult
-*A Quantitative Probabilistic Relational Hoare Logic* ([ERHL25](../../REFERENCES.md#erhl25)).
-Treat the published paper as the authoritative source for the intended relational WP
-design. For the historical pRHL lineage behind exact coupling, see
-[PRHL14](../../REFERENCES.md#prhl14).
+When extending the rules, prove bounds for numeric postconditions first so that the
+indicator case can use the same proof. Check the direction when adapting results from
+the literature. Definition 4.1 of the eRHL paper uses the pre-expectation as an upper
+bound on the expected postcondition under a witnessing star-coupling. VCVio uses the
+precondition as a lower bound on the supremum over output couplings.
+[eRHL](../../REFERENCES.md#erhl25)
 
 ## Game-Hopping Proof Skeleton
 

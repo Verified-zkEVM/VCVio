@@ -12,7 +12,7 @@ public import VCVio.EvalDist.Monad.Measure
 public import VCVio.OracleComp.Constructions.WithoutReplacement.Basic
 
 /-!
-# The draw loop is exchangeable, and the per-element draw probabilities that follow
+# Exchangeability of drawing without replacement
 
 `VCVio.OracleComp.Constructions.WithoutReplacement.Basic` gives the loop and its expected number of
 draws. This module resolves that total into the individual values: how often the loop draws any one
@@ -29,15 +29,34 @@ accepting values share `min r (pool's supply)` draws between them
 (`evalDist_mem_drawUntil_mul_countP`) and the rejecting values share what is left
 (`evalDist_mem_drawUntil_mul_countP_not`).
 
-`sum_evalDist_mem_erase_le` is what a cost bound consumes. Summed over every accepting centre `v`,
-with the loop run on the pool `univ.erase v`, no single value is drawn more than `r` times in
-expectation. `sum_lintegral_sum_map_erase_le` is its weighted form, and is the shape the
-coordinate-wise fork's expected-lookup bound is assembled from.
+`sum_evalDist_mem_erase_le` bounds the draws across a family of pools in a finite type `S`. For
+each accepting value `v`, run the loop on the pool `Finset.univ.erase v`. Summed over all
+accepting `v`, the probability that a fixed value is drawn is at most `r`: no single value is
+drawn more than `r` times in expectation. `sum_lintegral_sum_map_erase_le` is its weighted form:
+summed over the same pools, the expected total weight of the values drawn is at most `r` times
+the total weight of `S`.
+
+## Main statements
+
+* `ProbComp.evalDist_drawUntil_apply`: on a pool without duplicates, every reachable outcome
+  with `k` draws has probability `1 / n.descFactorial k`, where `n` is the size of the pool.
+* `ProbComp.evalDist_drawUntil_congr`: for pools without duplicates, the law of the loop depends
+  only on the set of values in the pool.
+* `ProbComp.evalDist_mem_drawUntil_congr`: in a pool without duplicates, two values with the same
+  acceptance are drawn with the same probability.
+* `ProbComp.evalDist_mem_drawUntil_mul_countP`,
+  `ProbComp.evalDist_mem_drawUntil_mul_countP_not`: the probability that one accepting, or one
+  rejecting, value is drawn.
+* `ProbComp.sum_evalDist_mem_erase_le`, `ProbComp.sum_lintegral_sum_map_erase_le`: the bounds
+  across the pools `Finset.univ.erase v`.
+
+## Implementation notes
 
 Observing the drawn list itself, rather than a numeric summary of it, needs a σ-algebra on
 `List S`. The laws take a discrete one as a hypothesis (`[DiscreteMeasurableSpace (List S)]`)
-rather than fixing it globally, so a caller that only needs a numeric summary of a draw chooses it
-locally. The two laws that identify measures by their singletons also need `[Countable S]`.
+rather than fixing it globally. A caller that only needs a numeric summary of a draw chooses it
+locally. The two laws that identify measures by their singletons (`evalDist_drawUntil_congr`,
+`evalDist_drawUntil_map_perm`) and the results derived from them also need `[Countable S]`.
 -/
 
 public section
@@ -84,7 +103,7 @@ theorem isProbabilityMeasure_evalDist_drawUntil (accept : S → Bool) (n : ℕ) 
 /-! ## The loop is uniform over its outcomes
 
 Each draw is uniform over what is left, so any two runs that made the same number of draws are
-equally likely — whatever they drew, and whatever the pool's order was. `evalDist_drawUntil_apply`
+equally likely, whatever they drew and whatever the pool's order was. `evalDist_drawUntil_apply`
 records that: the weight of an outcome depends only on its length.
 
 This is what makes the loop's law a function of the pool's *set* of values rather than of the list
@@ -155,7 +174,7 @@ private theorem evalDist_uniformFin_bind_apply {α : Type} [MeasurableSpace α]
     lintegral_evalDist_uniformFin]
 
 /-- **Every outcome of a given length is equally likely.** Against a pool of `n` distinct values, a
-run that made `d.length` draws has weight the reciprocal of `n` falling `d.length` — the number of
+run that made `d.length` draws has weight `1 / n.descFactorial d.length`: one over the number of
 ordered choices those draws had. The weight does not depend on *what* was drawn, nor on the order
 the pool was presented in. -/
 theorem evalDist_drawUntil_apply (accept : S → Bool) (n : ℕ) :
@@ -306,12 +325,13 @@ theorem evalDist_drawUntil_congr [Countable S] (accept : S → Bool) (n : ℕ) (
 
 Relabelling the pool relabels the run: `drawUntil_map` is a program identity, since the index the
 loop samples does not depend on what the values are. Composed with `evalDist_drawUntil_congr` it
-gives `evalDist_mem_drawUntil_congr`, the fact the weighted analyses need — two values the pool
-treats alike are equally likely to be drawn. -/
+gives `evalDist_mem_drawUntil_congr`: two values of the pool that the acceptance test treats
+alike are equally likely to be drawn. -/
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Relabelling the pool relabels its runs. Stated between two pools because the sub-pool a run
-descends into is not itself closed under the relabelling — only the correspondence is. -/
+descends into is not itself closed under the relabelling; only the correspondence between the two
+pools is. -/
 theorem map_mem_support_drawUntil (accept : S → Bool) (σ : Equiv.Perm S) (n : ℕ) :
     ∀ (r : ℕ) (l l' : List S), l.length = n → l'.length = n → l.Nodup → l'.Nodup →
       (∀ y, y ∈ l ↔ σ y ∈ l') →
@@ -406,7 +426,7 @@ theorem evalDist_drawUntil_map_perm [Countable S] (accept : S → Bool) (σ : Eq
     have := (map_mem_support_drawUntil_iff accept σ hacc r l hnd hmem).mpr hmem'
     simpa [List.map_map, Function.comp_def] using this
 
-/-! ## Expected number of draws -/
+/-! ## Exchangeability -/
 
 /-- **Exchangeability.** Two values of the pool that the acceptance test cannot tell apart are
 equally likely to be drawn. -/
@@ -449,8 +469,8 @@ theorem evalDist_mem_drawUntil_congr [Countable S] (accept : S → Bool) (r : �
 
 Exchangeability pins the individual draw probabilities down completely, once the two aggregate
 totals are known: over the whole pool they sum to the expected number of draws, and over the
-pool's accepting values they sum to the number of accepting draws the loop makes — which is its
-budget or the pool's supply, whichever is smaller. -/
+pool's accepting values they sum to the number of accepting draws the loop makes. That number is
+its budget or the pool's supply, whichever is smaller. -/
 
 /-- A functional that agrees with another on every reachable output integrates the same. -/
 private theorem lintegral_evalDist_congr_of_support {α : Type} [MeasurableSpace α]
@@ -567,11 +587,10 @@ theorem evalDist_mem_drawUntil_mul_countP_not [Countable S] (accept : S → Bool
 
 /-! ## The column bound
 
-A *column* is a coordinate's worth of values: `Fintype.card S` of them, of which `countP` accept.
-A resampling loop centred on an accepting value `v` draws from the rest of the column, so across
-all the accepting centres a fixed value `x` can be drawn many times over.
-`sum_evalDist_mem_erase_le` says it is drawn at most `r` times in total — the same budget one loop
-has.
+Here a *column* is the finite type `S`, and an accepting value `v` of `S` is a *centre*. The loop
+centred on `v` draws from the rest of the column, the pool `Finset.univ.erase v`. A fixed value
+`x` can be drawn by the loops of many centres. `sum_evalDist_mem_erase_le` says that the
+expected number of centres whose loop draws `x` is at most `r`, the budget of a single loop.
 
 That is the counting step of a *weighted* cost bound: charge each drawn value a weight, and the
 column's total charge is at most `r` times the column's total weight, whatever the weights are. -/
@@ -581,12 +600,14 @@ section Column
 variable [DecidableEq S] [Fintype S]
 
 omit [DecidableEq S] [Fintype S] in
+/-- A value outside the pool is never drawn. -/
 theorem evalDist_mem_drawUntil_eq_zero (a : S → Bool) (r : ℕ) (l : List S) {x : S}
     (hx : x ∉ l) : 𝒟[drawUntil a r l] {d | x ∈ d} = 0 :=
   evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun d hd hxd =>
     hx (mem_of_mem_support_drawUntil a l.length r l rfl d hd x hxd)
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
+/-- Removing an accepting value `v` from `S` leaves one accepting value fewer. -/
 theorem countP_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     ((Finset.univ.erase v).toList).countP a = (Finset.univ.filter fun y => a y).card - 1 := by
   classical
@@ -601,11 +622,13 @@ theorem countP_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     Finset.card_erase_of_mem hmem]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
+/-- Removing one value from `S` leaves `Fintype.card S - 1` values. -/
 theorem length_toList_erase (v : S) :
     ((Finset.univ.erase v).toList).length = Fintype.card S - 1 := by
   rw [Finset.length_toList, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
+/-- Removing an accepting value `v` from `S` leaves all rejecting values of `S`. -/
 theorem countP_not_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     ((Finset.univ.erase v).toList).countP (fun y => !a y)
       = Fintype.card S - (Finset.univ.filter fun y => a y).card := by

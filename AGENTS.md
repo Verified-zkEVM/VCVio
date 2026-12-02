@@ -445,6 +445,8 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **All notation**: [`docs/agents/notation.md`](docs/agents/notation.md)
 - **Proof workflows (game-hopping, reductions)**: [`docs/agents/proof-workflows.md`](docs/agents/proof-workflows.md)
 - **Gotchas and troubleshooting**: [`docs/agents/gotchas.md`](docs/agents/gotchas.md)
+- **What module and declaration docstrings contain, and how to keep them true**:
+  [`docs/agents/docstrings.md`](docs/agents/docstrings.md)
 - **Writing documentation, docstrings and PR text (advice, not a gate)**:
   [`docs/agents/writing.md`](docs/agents/writing.md), with the
   [writing workflow](docs/agents/write-technical-prose.md) and the

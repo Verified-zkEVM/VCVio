@@ -16,9 +16,25 @@ public import Mathlib.Data.Fintype.Sets
 /-!
 # Conditional branches under measure semantics
 
-A proposition-valued observation selects between two computations. The resulting measure is
-the sum of the branch measures weighted by the selector's successful outcome masses. Discarded
-source values need no measurable space, and failure is kept separate from either branch.
+This file computes the measure of a computation that branches on a condition:
+`mx >>= fun x => if p x then yes else no`. Its measure is the mixture of `𝒟[yes]` and
+`𝒟[no]` weighted by `Pr{let x ← mx}[p x]` and `Pr{let x ← mx}[¬p x]`, the probabilities that
+`mx` succeeds with an output satisfying `p` or `¬p`. The mass that `mx` loses goes to neither
+branch, and the laws hold for computations that can fail. The measures come from
+`EvalDistSemantics m` with `LawfulEvalDistSemantics m`. The type of `mx`'s results needs no
+measurable space, because only the condition `p x` is observed.
+
+## Main statements
+
+* `evalDist_bind_prop`: branching on a `Prop`-valued computation mixes the two branch measures,
+  weighted by the masses it puts on `True` and `False`.
+* `evalDist_bind_ite`: branching on `p x` after `mx` mixes the branch measures, weighted by
+  the probabilities of `p x` and `¬p x`.
+* `prEvent_bind_ite`: the same mixture for the probability of an event.
+* `prEvent_add_prEvent_not`: the probabilities of `p x` and `¬p x` add up to the total mass of
+  `p <$> mx`, which is below one when `mx` can fail.
+* `evalDist.isProbabilityMeasure_bind_ite`: lossless branches after a lossless condition give a
+  lossless computation.
 -/
 
 public section
@@ -30,7 +46,9 @@ universe v
 variable {m : Type → Type v} [Monad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 
 open scoped Classical in
-/-- Binding a propositional selector gives the two branch measures with their actual masses. -/
+/-- Branching on the result of `selector : m Prop` gives the mixture of `𝒟[yes]` and `𝒟[no]`
+weighted by the masses `𝒟[selector]` puts on `True` and on `False`. Mass that `selector` loses
+goes to neither branch. -/
 theorem evalDist_bind_prop {β : Type} [MeasurableSpace β]
     (selector : m Prop) (yes no : m β) :
     𝒟[selector >>= fun p ↦ if p then yes else no] =
@@ -51,7 +69,8 @@ theorem prEvent_not_eq_apply_false {α : Type} (mx : m α) (p : α → Prop) :
     _ = 𝒟[p <$> mx] {b | ¬b} := prEvent_eq_evalDist_of_discrete _ _
     _ = _ := by congr 1; ext b; simp
 
-/-- An event and its negation partition the selector's successful mass, including lossy draws. -/
+/-- The probabilities of `p x` and `¬p x` after `mx` add up to the total mass of `p <$> mx`,
+which is below one when `mx` can fail. -/
 theorem prEvent_add_prEvent_not {α : Type} (mx : m α) (p : α → Prop) :
     Pr{let x ← mx}[p x] + Pr{let x ← mx}[¬p x] = 𝒟[p <$> mx] Set.univ := by
   rw [prEvent_eq_evalDist_map, prEvent_not_eq_apply_false]
@@ -62,8 +81,9 @@ theorem prEvent_add_prEvent_not {α : Type} (mx : m α) (p : α → Prop) :
   exact (Classical.em b).imp (fun hb ↦ propext (iff_true_intro hb))
     (fun hb ↦ propext (iff_false_intro hb))
 
-/-- A conditional continuation is a mixture weighted by the observed predicate, without a
-measurable space on discarded source values. -/
+/-- Branching on `p x` after `mx` gives the mixture of `𝒟[yes]` and `𝒟[no]` weighted by
+`Pr{let x ← mx}[p x]` and `Pr{let x ← mx}[¬p x]`. The result type of `mx` needs no measurable
+space. -/
 theorem evalDist_bind_ite {α β : Type} [MeasurableSpace β]
     (mx : m α) (p : α → Prop) [DecidablePred p] (yes no : m β) :
     𝒟[mx >>= fun x ↦ if p x then yes else no] =
@@ -98,9 +118,9 @@ theorem measurable_evalDist_bind_ite {ρ : Type*} {α β : Type}
     (((Measure.measurable_coe (measurableSet_singleton False)).comp hobs).mul
       ((Measure.measurable_coe hs).comp hno))
 
-/-- Lossless branches selected by a lossless observation give a lossless computation.
-The selected output space may be continuous, and the discarded source needs no measurable space.
--/
+/-- If `p <$> mx`, `yes` and `no` are lossless (have total mass one), then so is the
+computation that branches on `p x` after `mx`. The output type of the branches may carry any
+measurable space, and the result type of `mx` needs none. -/
 theorem evalDist.isProbabilityMeasure_bind_ite {α β : Type} [MeasurableSpace β]
     (mx : m α) (p : α → Prop) [DecidablePred p] [IsProbabilityMeasure 𝒟[p <$> mx]]
     (yes no : m β) [IsProbabilityMeasure 𝒟[yes]] [IsProbabilityMeasure 𝒟[no]] :
@@ -110,8 +130,9 @@ theorem evalDist.isProbabilityMeasure_bind_ite {α β : Type} [MeasurableSpace �
   simp only [add_apply, smul_apply, smul_eq_mul, measure_univ, mul_one]
   exact (prEvent_add_prEvent_not mx p).trans (measure_univ)
 
-/-- The event probability of a conditional continuation is the weighted sum of its two branch
-event probabilities. Each weight retains successful mass. -/
+/-- The probability of an event `q` after branching on `p x` is the probability of `q` after
+`yes` times the probability of `p x`, plus the probability of `q` after `no` times the
+probability of `¬p x`. The two weights need not sum to one. -/
 theorem prEvent_bind_ite {α β : Type} (mx : m α) (p : α → Prop) [DecidablePred p]
     (yes no : m β) (q : β → Prop) :
     Pr{let y ← mx >>= fun x ↦ if p x then yes else no}[q y] =

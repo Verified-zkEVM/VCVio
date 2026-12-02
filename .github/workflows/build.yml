@@ -516,8 +516,10 @@ jobs:
         run: ./scripts/test-initsweep.sh
       - name: Init sweep
         run: lake exe initsweep --check
-      # The guides cite declarations by name; `lake exe docnames` resolves every cited name
-      # against the oleans the build above produced, and the fixtures show the gate can fail.
+      # The guides and the library docstrings cite declarations by name; `lake exe docnames`
+      # resolves every cited name against the oleans the build above produced, and the fixtures
+      # show the gate can fail. A docstring name listed in `scripts/doc_names_lean_baseline.txt`
+      # may stay unresolved.
       - name: Test the documentation name checker
         run: bash scripts/test-docnames.sh
       - name: Check documentation names

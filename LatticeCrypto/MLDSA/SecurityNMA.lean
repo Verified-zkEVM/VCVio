@@ -169,15 +169,15 @@ seed `ρ`, the signing key `K`, and the short secrets `(s₁, s₂)` independent
 with `(s₁, s₂)` uniform on the `η`-bounded box `S_η^ℓ × S_η^k` — the
 distribution the Module-LWE assumption for ML-DSA is stated over. The key-swap
 hop is then an exact monad identity against `mldsaMLWEShort` (no statistical
-slack); the deterministic-XOF derivation is not part of this hop and is handled
-separately by a named XOF-replacement assumption. -/
+slack). The deterministic-XOF derivation is not part of this hop: relating `keygen0` to the
+idealized model needs an XOF-replacement assumption, which this library does not state. -/
 
 /-- **Idealized key generation (real `t`).** Sample the matrix seed `ρ`, the
 signing key `K`, and the short secrets `(s₁, s₂)` independently — `(s₁, s₂)`
 uniform on the `η`-bounded box — and form `t = ExpandA(ρ) · s₁ + s₂`. This is
 the honestly-sampled key distribution of the idealized proof-level ML-DSA
-model; the deterministic seed-expanded `keygen0` is related to it by a separate
-XOF-replacement assumption. -/
+model. Relating the deterministic seed-expanded `keygen0` to it needs an XOF-replacement
+assumption, which this library does not state. -/
 def keygenShort : ProbComp (PublicKey p prims × SecretKey p) := do
   let key ← $ᵗ (Bytes 32)
   let rho ← $ᵗ (Bytes 32)
