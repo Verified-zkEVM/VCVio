@@ -27,7 +27,7 @@ namespace GXMSS.HashInstance
 
 open BinaryTree AddressedMerkleTree
 
-variable {PP T X H M R : Type} {h w v : ℕ}
+variable {PP T X H : Type} {h w v : ℕ}
 
 private def openingProof (e : Fin (2 ^ h)) (p : Fin h → H) :
     List.Vector H (SkeletonLeafIndex.ofNat h e).depth :=
@@ -86,9 +86,10 @@ private theorem liftNodeCollision_sound (P : HashInstance PP T X H h w v) (pp : 
 
 /-- Search two openings of epoch `e`, each an endpoint vector with an authentication path, for a
 collision: the two endpoint vectors when they differ and have the same leaf digest, and otherwise
-the first node on the path, from the root down, where the two openings hash different pairs of
-child digests to the same digest. The result is the tweak with the input of the first opening and
-the input of the second. -/
+the highest node on the path where the two openings hash different pairs of child digests, if the
+two pairs have the same digest there, as they do when both openings recover the same root. The
+result is the tweak with the input of the first opening and the input of the second. The node
+search is `PerfectMerkleTree.findCollisionBetween` on the tree's addresses. -/
 def findMerkleCollision [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (xs ys : Fin v → H) (p q : Fin h → H) :
     Option (T × X × X) :=
@@ -149,7 +150,7 @@ theorem findMerkleCollision_isSome_of_honest [DecidableEq H]
     ((P.recoverRoot_authPath pp leaves e).trans hroot.symm)
 
 /-- The hash inputs of recovering the root from an opening: the endpoint vector under the leaf
-tweak, then the pair of child digests at each node of the path, from the leaf up. -/
+tweak, then the pair of child digests at each node of the path, from the root down. -/
 def merkleOpeningQueries (P : HashInstance PP T X H h w v) (pp : PP)
     (e : Fin (2 ^ h)) (xs : Fin v → H) (p : Fin h → H) : List (T × X) :=
   (P.treeTweak (0, e), P.vectorInput xs) ::

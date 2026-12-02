@@ -5,32 +5,24 @@ Authors: Matthias Meijers
 -/
 
 module
-public import HashSig.GXMSS.Interval.Merkle.Basic
 public import HashSig.GXMSS.Security.Reductions.TargetRegistration.Chains
 public import HashSig.GXMSS.Security.Reductions.TargetRegistration.Tweaks
+public import HashSigTest.GXMSS.Chain
 public import HashSigTest.GXMSS.MerkleWitnesses
 
 /-!
 # Hash inputs of key generation as targets
 
-The tree tweaks of a small tree in order, the chain steps of two epochs with three steps each as
-queries of `endpointsProgram`, the target cap of `merkleTCRProblem`, and a subtree that meets the
-active interval against one that does not.
+The tree tweaks of small trees in order, including subtrees past the last leaf and taller than the
+tree; the chain steps of two epochs as queries of `endpointsProgram`, with three steps per chain
+and with two chains per epoch; and the target cap of `merkleTcrProblem` against the lengths of the
+two lists.
 -/
 
 public section
 namespace GXMSS.TargetRegistrationProbe
-open GXMSS.IntervalMerkle GXMSS.Reductions GXMSS.MerkleWitnessProbe
+open GXMSS.Reductions GXMSS.MerkleWitnessProbe GXMSS.ChainProbe
 open OracleComp OracleSpec TweakableHash
-
-/-- Epochs three and four of eight. -/
-@[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
-
-/-- The pair over leaves two and three contains the active leaf three, so it is not a frontier
-node; the pair over leaves zero and one contains no active leaf and is one. -/
-example : ¬ Subtree.IsInactiveFrontier middle 1 1 ∧ Subtree.IsInactiveFrontier middle 1 0 :=
-  ⟨Subtree.not_isInactiveFrontier_of_not_disjointFromInterval middle (level := 0) (index := 3)
-    (by decide) (by decide) (by decide), by decide⟩
 
 /-- The tree tweaks of the complete tree of height two: the two leaves of each half before its
 node, the left half before the right, and the root last. -/
@@ -69,8 +61,16 @@ example :
   funext e i
   fin_cases e <;> fin_cases i <;> decide
 
-/-- The target cap at height three, with one chain per epoch and one step per chain: the eight
-chain steps and the fifteen nodes of the complete tree. -/
-example : (merkleTCRProblem (witnessInstance 3 1)).numTargets = 23 := rfl
+/-- Two chains per epoch: the chains of the first epoch, by label, before those of the second. -/
+example : (endpointTargets (traceInstance₂ 1 1) () fun _ _ => []).map Prod.fst =
+    [.inl (0, 0, 0), .inl (0, 1, 0), .inl (1, 0, 0), .inl (1, 1, 0)] := by
+  decide
+
+/-- The cap of `merkleTcrProblem` is the number of chain steps and tree tweaks of the complete tree:
+at height one with two chains of three steps per epoch, twelve and three. -/
+example : (endpointTargets (traceInstance₂ 1 2) () fun _ _ => []).length +
+    (merkleTweaks (traceInstance₂ 1 2) 1 0).length =
+      (merkleTcrProblem (traceInstance₂ 1 2)).numTargets := by
+  decide
 
 end GXMSS.TargetRegistrationProbe

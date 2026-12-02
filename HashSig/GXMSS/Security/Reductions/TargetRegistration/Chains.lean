@@ -10,16 +10,16 @@ public import HashSig.GXMSS.Scheme
 public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.SMDTTCR
 
 /-!
-# The chain endpoints as a program over the hash oracle
+# The chain steps of key generation as targets
 
-`merkleTCRProblem` is the target-collision problem that the Merkle reductions of generalized XMSS
+`merkleTcrProblem` is the target-collision problem that the Merkle reductions of generalized XMSS
 play, with a target for every hash evaluation of key generation.
 
 `chainProgram` and `endpointsProgram` compute a chain and the endpoints of every epoch through
 queries to the hash oracle. Run against the hash at a public seed they return `HashInstance.chain`
-and `GXMSS.endpoints`, and their queries are `chainTargets` and `endpointTargets`: the positive
-steps of each chain, by epoch and then by chain label. The tweaks of `endpointTargets` are
-distinct.
+and `GXMSS.endpoints`. From the start of a chain their queries are `chainTargets` and
+`endpointTargets`: the positive steps of each chain, by epoch and then by chain label. The tweaks
+of `endpointTargets` are distinct chain tweaks.
 -/
 
 public section
@@ -34,7 +34,7 @@ variable {PP T X H : Type} {h w v : ℕ}
 evaluation of the key generation of the complete tree: the `2 ^ w - 1` steps of each of the
 `2 ^ h * v` chains, and the `2 ^ (h + 1) - 1` nodes of the tree. A tree with fillers hashes no
 more, and as many only when every epoch is active. -/
-@[expose, reducible] def merkleTCRProblem (P : HashInstance PP T X H h w v) :
+@[expose, reducible] def merkleTcrProblem (P : HashInstance PP T X H h w v) :
     SM_DT_TCR_Problem Empty PP T X H :=
   .standalone P.thf (2 ^ h * v * (2 ^ w - 1) + (2 ^ (h + 1) - 1))
 
@@ -58,12 +58,12 @@ theorem evalWithAnswerFn_chainProgram (P : HashInstance PP T X H h w v) (pp : PP
     (e : Fin (2 ^ h)) (i : Fin v) (k s : ℕ) (x : H) :
     evalWithAnswerFn (P.thf.evalImpl pp) (chainProgram P e i k s x) = P.chain pp e i k s x := by
   induction s with
-  | zero => rfl
+  | zero => simp [chainProgram]
   | succ s ih =>
     rw [chainProgram, IndexedChain.chainM_succ, evalWithAnswerFn_bind, ← chainProgram, ih]
-    change _ = P.chainStep pp e i (k + s) (P.chain pp e i k s x)
-    rw [HashInstance.chainStep]
-    split <;> rfl
+    conv_rhs => rw [HashInstance.chain, IndexedChain.chain_succ, ← HashInstance.chain,
+      HashInstance.chainStep]
+    split <;> simp
 
 /-- Against the hash at a public seed, `endpointsProgram` computes the endpoints. -/
 theorem evalWithAnswerFn_endpointsProgram (P : HashInstance PP T X H h w v) (pp : PP)
@@ -84,7 +84,7 @@ input of the step at position `j`, which the paper numbers `j + 1`. -/
   List.ofFn fun j : Fin s =>
     (P.chainTweak (e, i, ⟨j.val, by omega⟩), P.digestInput (P.chain pp e i 0 j.val start))
 
-@[simp] theorem chainTargets_length (P : HashInstance PP T X H h w v) (pp : PP)
+@[simp] theorem length_chainTargets (P : HashInstance PP T X H h w v) (pp : PP)
     (e : Fin (2 ^ h)) (i : Fin v) (start : H) (s : ℕ) (hs : s ≤ 2 ^ w - 1) :
     (chainTargets P pp e i start s hs).length = s := by
   simp [chainTargets]
@@ -120,7 +120,7 @@ theorem runLog_chainProgram (P : HashInstance PP T X H h w v) (pp : PP)
     (List.ofFn fun i : Fin v =>
       chainTargets P pp e i (starts e i) (2 ^ w - 1) (by omega)).flatten).flatten
 
-@[simp] theorem endpointTargets_length (P : HashInstance PP T X H h w v) (pp : PP)
+@[simp] theorem length_endpointTargets (P : HashInstance PP T X H h w v) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) :
     (endpointTargets P pp starts).length = (2 ^ h) * v * (2 ^ w - 1) := by
   simp [endpointTargets, List.length_flatten, List.sum_ofFn, Nat.mul_assoc]
