@@ -30,11 +30,15 @@ public section
 
 open OracleSpec
 
-universe u v
+universe u v w
 
 namespace OracleComp
 
-variable {ι κ : Type u} {spec : OracleSpec.{u, u} ι} {α β : Type u}
+variable {ι : Type u}
+
+section Selector
+
+variable {κ : Type w} {spec : OracleSpec.{u, u} ι} {α β : Type u}
 
 /-- The program queries only keys in `available` and removes each key from the available set
 when it queries it, so every execution branch queries each key at most once. The selector `key`
@@ -101,10 +105,19 @@ theorem bind_right (h : FreshKeyQueries key available program)
     rw [bind_assoc]
     exact ⟨h.1, fun x => ih x (h.2 x)⟩
 
+end FreshKeyQueries
+
+end Selector
+
+variable {κ α : Type u}
+
+namespace FreshKeyQueries
+
 /-- Lifting a program from `a + (b + c)` into `(a + b) + c` keeps its key queries, so it
 preserves freshness for the regrouped selector. -/
-theorem liftComp_add_assoc {ν K : Type u} {a : OracleSpec.{u, u} ι} {b : OracleSpec.{u, u} κ}
-    {c : OracleSpec.{u, u} ν} {key : ι ⊕ (κ ⊕ ν) → Option K} {available : Set K}
+theorem liftComp_add_assoc {ν : Type u} {K : Type w}
+    {a : OracleSpec.{u, u} ι} {b : OracleSpec.{u, u} κ} {c : OracleSpec.{u, u} ν}
+    {key : ι ⊕ (κ ⊕ ν) → Option K} {available : Set K}
     {program : OracleComp (a + (b + c)) α} (h : FreshKeyQueries key available program) :
     FreshKeyQueries (key ∘ Equiv.sumAssoc ι κ ν) available (liftComp program ((a + b) + c)) := by
   induction program using OracleComp.inductionOn generalizing available with

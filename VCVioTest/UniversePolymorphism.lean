@@ -220,6 +220,46 @@ example {τ κ : Type uQuery} {other : OracleSpec.{uQuery, uQuery} τ}
       (simulateQ (side.addLift so : QueryImpl _ (StateT σ target)) program).run' state :=
   OracleComp.run'_simulateQ_parallelStateT_withCaching_eq side so program h state cache hc
 
+section Freshness
+
+open OracleComp
+
+variable {ι κ ν : Type uQuery} {spec : OracleSpec.{uQuery, uQuery} ι}
+  {K : Type (uTarget + 1)} {key : ι → Option K} {available : Set K}
+  {program : OracleComp spec α} {next : α → OracleComp spec α}
+
+example (x : α) : FreshKeyQueries key available (pure x : OracleComp spec α) :=
+  FreshKeyQueries.pure key available x
+
+example {q : ι} {k : spec q → OracleComp spec α} (hq : key q = none)
+    (hk : ∀ x, FreshKeyQueries key available (k x)) :
+    FreshKeyQueries key available (liftM (spec.query q) >>= k) :=
+  FreshKeyQueries.query_bind hq hk
+
+example {q : ι} {label : K} {k : spec q → OracleComp spec α} (hq : key q = some label)
+    (ha : label ∈ available) (hk : ∀ x, FreshKeyQueries key (available \ {label}) (k x)) :
+    FreshKeyQueries key available (liftM (spec.query q) >>= k) :=
+  FreshKeyQueries.key_bind hq ha hk
+
+example (h : AllQueriesSatisfy program (key · = none))
+    (hk : ∀ x, FreshKeyQueries key available (next x)) :
+    FreshKeyQueries key available (program >>= next) :=
+  FreshKeyQueries.bind_left h hk
+
+example (h : FreshKeyQueries key available program)
+    (hk : ∀ x, AllQueriesSatisfy (next x) (key · = none)) :
+    FreshKeyQueries key available (program >>= next) :=
+  FreshKeyQueries.bind_right h hk
+
+example {left : OracleSpec.{uQuery, uQuery} ι} {middle : OracleSpec.{uQuery, uQuery} κ}
+    {right : OracleSpec.{uQuery, uQuery} ν} {select : ι ⊕ (κ ⊕ ν) → Option K}
+    {p : OracleComp (left + (middle + right)) α} (h : FreshKeyQueries select available p) :
+    FreshKeyQueries (select ∘ Equiv.sumAssoc ι κ ν) available
+      (liftComp p ((left + middle) + right)) :=
+  FreshKeyQueries.liftComp_add_assoc h
+
+end Freshness
+
 -- every logged answer of a cached run is in the final cache
 example {κ : Type uQuery} {keyed : OracleSpec.{uQuery, uQuery} κ} [DecidableEq κ]
     [MonadAttach target] [ExactMonadAttach target] (so : QueryImpl keyed target)
