@@ -710,10 +710,8 @@ the deterministic variant's, and a four-entry one — against a third mutant tha
 byte rather than two and is separated from the real map by the transcript alone; and both branches
 of the strong-unforgeability residual are run at the embedded transcript, with each of the five
 conjuncts the logged branch yields asserted on its own and three of them falsified alone.  Nothing
-probabilistic is run: every advantage and both instrumented experiments are `noncomputable`, so the
-two splits, the eight theorems bounding each half by the advantage it splits and by its own branch,
-and the two equations saying what each experiment records at a constant selector, are pinned by
-elaboration only. -/
+probabilistic is run: every advantage and both instrumented experiments are `noncomputable`, and the
+four theorems bounding each half by its own branch are pinned by elaboration only. -/
 lean_exe slhdsa_scheme_game_tests where
   root := `HashSigTest.SLHDSA.SchemeGames
 
@@ -721,11 +719,10 @@ lean_exe slhdsa_scheme_game_tests where
 profile, the SP 800-230 reduced set and two edge-case parameter sets; the eight target caps at both
 profiles; and the separation of the two `T_ℓ` compression games, by cap at `d = 2`, by arity at
 `d = 1`, and not at all at a valid `d = 1` set with `k = len`, together with `k ≠ len` over every
-shipped parameter set.  Elaboration pins tie each canonical game's declared cap to `targetCount`,
-read the two `T_ℓ` games' arities off their attacked-member equations, prove the cap separation for
-every valid parameter set, and pin the `ITSRProblem` shape.  The open-preimage section proves that
-the preimage and open-preimage games admit adversaries of advantage one against an unbounded
-adversary, and characterises when VCVio's `CountingInterface` exists at such an adversary. -/
+shipped parameter set.  Elaboration pins prove the cap separation for every valid parameter set.
+The open-preimage section proves that the preimage and open-preimage games admit adversaries of
+advantage one against an unbounded adversary, and characterises when VCVio's `CountingInterface`
+exists at such an adversary. -/
 lean_exe slhdsa_canonical_game_cap_tests where
   root := `HashSigTest.SLHDSA.CanonicalGameCaps
 

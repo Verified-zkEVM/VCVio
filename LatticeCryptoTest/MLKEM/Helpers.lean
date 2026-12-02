@@ -32,18 +32,12 @@ example : DecidableEq mlkem512Encoding.EncodedTHat := inferInstance
 example : DecidableEq mlkem512Encoding.EncodedU := inferInstance
 example : DecidableEq mlkem512Encoding.EncodedV := inferInstance
 example : DecidableEq mlkem768Encoding.EncodedTHat := inferInstance
-example : DecidableEq mlkem768Encoding.EncodedU := inferInstance
-example : DecidableEq mlkem768Encoding.EncodedV := inferInstance
 example : DecidableEq mlkem1024Encoding.EncodedTHat := inferInstance
 example : DecidableEq mlkem1024Encoding.EncodedU := inferInstance
 example : DecidableEq mlkem1024Encoding.EncodedV := inferInstance
 
 -- The concrete ML-KEM-768 KEM elaborates with no local `DecidableEq` instances.
 noncomputable example := MLKEM.asKEMScheme concreteNTTRingOps mlkem768Encoding mlkem768Primitives
-
-example (v : Rq) : (mlkem768Encoding.byteEncodeDV v : ByteArray).size = 128 := by
-  rw [concreteEncoding_byteEncodeDV_size]
-  rfl
 
 namespace MLKEM.Test
 

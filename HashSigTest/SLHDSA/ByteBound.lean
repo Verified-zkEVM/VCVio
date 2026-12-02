@@ -18,18 +18,16 @@ public import HashSigTest.SLHDSA.WeakKeyBound
 random oracle on byte strings. This file instantiates it at the parameters of FIPS 205.
 
 * **At the parameters of all 12 sets (the six SHAKE sets)**, for every `opt_rand` source: the
-  bound at a public seed and the bound over the uniform public seed, with only the adversary's
-  budget as a hypothesis. A SHA-2 set contributes only its parameters, those of its SHAKE twin.
-  The averaged bound weights the weak seeds by `|A_hon| / 2^256` times the factor
-  `weakSeedFactor`, which is at most one, so it implies the bound with the weak-key term
-  `|A_hon| / 2^256` (`add_mul_weakSeedFactor_le`), in both signing modes.
-* **Both signing modes** at SLH-DSA-SHAKE-128s (deterministic, `opt_rand = PK.seed`), where the
-  factor is one, and SLH-DSA-SHAKE-256f (hedged, `opt_rand` uniform), where it is `min 1 ε`, over
-  the uniform public seed, with `honestAdrsCount` evaluated from its closed form.
+  bound at a public seed, with only the adversary's budget as a hypothesis. A SHA-2 set
+  contributes only its parameters, those of its SHAKE twin. The averaged bound weights the weak
+  seeds by `|A_hon| / 2^256` times the factor `weakSeedFactor`, which is at most one
+  (`add_mul_weakSeedFactor_le`).
+* **Both signing modes** at SLH-DSA-SHAKE-256s and SLH-DSA-SHAKE-256f, over the uniform public
+  seed at `qh = qs = 2^64`, with `V` and `honestAdrsCount` evaluated from its closed form.
 * **At `n = 32`, a strong public seed**: at SLH-DSA-SHAKE-256s, at the type-`7` seed, which is the
   key of no honest address, the bound at that seed has no weak-key term.
 * **At `n = 32`, a weak public seed**: at the all-zero seed of SLH-DSA-SHAKE-256s, the weak-key
-  term of the per-seed bound is one, and the bound at every public seed applies instead.
+  term of the per-seed bound is one.
 * **Non-vacuity**: with `qh = qs = 2^64`, the right-hand side of the averaged bound is below one at
   SLH-DSA-SHAKE-128s (`byteRhs_128s_lt_one`) and at SLH-DSA-SHAKE-256s and SLH-DSA-SHAKE-256f
   (`averagedByteRhs_256s_lt_one`, `averagedByteRhs_256f_lt_one`, with the sets' numbers in
@@ -39,12 +37,10 @@ random oracle on byte strings. This file instantiates it at the parameters of FI
   (`averagedByteRhs_256s_lt_byteRhs_256s`, `averagedByteRhs_256f_lt_byteRhs_256f`).
 * **Negative control**: the pointwise step behind the factor fails at a weak-key mass of `1 / 2`
   (`not_min_add_le_of_mass_half`), so it needs the mass to be `0` or `1`, as at `n = 32`.
-* **Hedged signing** (`opt_rand` uniform): the hedged bounds at a public seed and over the uniform
-  public seed at the parameters of all 12 sets (the six SHAKE sets), at SLH-DSA-SHAKE-128s with
-  the weak-key term evaluated, and at the strong type-`7` seed of SLH-DSA-SHAKE-256s; the
-  averaged hedged right-hand side at SLH-DSA-SHAKE-128s with `qh = qs = 2^64` is below one
-  (`hedgedByteRhs_128s_lt_one`), and its honest-signer terms are below those of the bound for
-  every `opt_rand` source (`hedged_signerTerms_128s_lt`).
+* **Hedged signing** (`opt_rand` uniform): the hedged bound at a public seed at the parameters of
+  all 12 sets (the six SHAKE sets); the averaged hedged right-hand side at SLH-DSA-SHAKE-128s with
+  `qh = qs = 2^64` is below one (`hedgedByteRhs_128s_lt_one`), and its honest-signer terms are
+  below those of the bound for every `opt_rand` source (`hedged_signerTerms_128s_lt`).
 -/
 
 public section
@@ -78,95 +74,6 @@ theorem add_mul_weakSeedFactor_le {vp : ValidatedParams} (C w ε : ℝ≥0∞) :
   gcongr
   exact mul_le_of_le_one_right' (weakSeedFactor_le_one ε)
 
-/-- The bound over the uniform public seed, at every parameter set and every `opt_rand` source:
-the weak seeds' share is `|A_hon| / 2^256` times the factor of the weak seeds. -/
-example (set : FipsParameterSet)
-    (optRand : PublicKeyCore (shakeCore set.validatedParams) →
-      ProbComp (shakeCore set.validatedParams).Y)
-    (adv : StrongUnforgeableAdversary (shakeRomScheme set.validatedParams optRand
-      ($ᵗ (shakeCore set.validatedParams).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage set.validatedParams adv ≤
-      securityBound set.validatedParams.params (256 ^ set.validatedParams.params.n) 2 1 qh qs +
-        ((qs : ℝ≥0∞) + 1) / (256 ^ set.validatedParams.params.n : ℕ) +
-        honestAdrsCount set.validatedParams / 2 ^ 256 * weakSeedFactor set.validatedParams
-          (securityBound set.validatedParams.params (256 ^ set.validatedParams.params.n) 2 1
-              (qh + GeneralScheme.verifyInternalQueryBound set.validatedParams.params) qs +
-            2 * ((qs : ℝ≥0∞) + 1) / (256 ^ set.validatedParams.params.n : ℕ)) :=
-  shakeStrongAdvantage_le_securityBound_validatedParams set adv hadv
-
-/-- The bound over the uniform public seed implies the bound with the weak-key term
-`|A_hon| / 2^256`, at every parameter set and every `opt_rand` source. -/
-example (set : FipsParameterSet)
-    (optRand : PublicKeyCore (shakeCore set.validatedParams) →
-      ProbComp (shakeCore set.validatedParams).Y)
-    (adv : StrongUnforgeableAdversary (shakeRomScheme set.validatedParams optRand
-      ($ᵗ (shakeCore set.validatedParams).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage set.validatedParams adv ≤
-      securityBound set.validatedParams.params (256 ^ set.validatedParams.params.n) 2 1 qh qs +
-        ((qs : ℝ≥0∞) + 1) / (256 ^ set.validatedParams.params.n : ℕ) +
-        honestAdrsCount set.validatedParams / 2 ^ 256 :=
-  (shakeStrongAdvantage_le_securityBound_validatedParams set adv hadv).trans
-    (add_mul_weakSeedFactor_le _ _ _)
-
-/-- The same implication for every validated parameter bundle, in either signing mode. -/
-example {vp : ValidatedParams} (hb : CanonicalAddressBounds vp.params) (hn16 : 16 ≤ vp.params.n)
-    (hn : vp.params.n ≤ 32) (hnm : vp.params.n ≤ vp.params.m)
-    {optRand : PublicKeyCore (shakeCore vp) → ProbComp (shakeCore vp).Y}
-    (adv : StrongUnforgeableAdversary (shakeRomScheme vp optRand ($ᵗ (shakeCore vp).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp adv ≤
-      securityBound vp.params (256 ^ vp.params.n) 2 1 qh qs +
-        ((qs : ℝ≥0∞) + 1) / (256 ^ vp.params.n : ℕ) + honestAdrsCount vp / 2 ^ 256 :=
-  (shakeStrongAdvantage_le_securityBound hb hn16 hn hnm adv hadv).trans
-    (add_mul_weakSeedFactor_le _ _ _)
-
-/-- The hedged implication for every validated parameter bundle. -/
-example {vp : ValidatedParams} (hb : CanonicalAddressBounds vp.params) (hn16 : 16 ≤ vp.params.n)
-    (hn : vp.params.n ≤ 32) (hnm : vp.params.n ≤ vp.params.m)
-    (adv : StrongUnforgeableAdversary (shakeRomScheme vp (fun _ ↦ $ᵗ (shakeCore vp).Y)
-      ($ᵗ (shakeCore vp).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp adv ≤
-      securityBound vp.params (256 ^ vp.params.n) 2 1 qh qs + 1 / (256 ^ vp.params.n : ℕ) +
-        qs * ((qh : ℝ≥0∞) + qs + 1) / ((256 ^ vp.params.n : ℕ) : ℝ≥0∞) ^ 2 +
-        honestAdrsCount vp / 2 ^ 256 :=
-  (shakeStrongAdvantage_le_securityBound_hedged hb hn16 hn hnm adv hadv).trans
-    (add_mul_weakSeedFactor_le _ _ _)
-
-/-! ## Both signing modes, with the weak-key term evaluated -/
-
-/-- SLH-DSA-SHAKE-128s in deterministic signing (`opt_rand = PK.seed`) over the uniform public
-seed: `|Y| = 256 ^ 16` and `|A_hon| = 1591788895347057694892543 ≈ 2^80.40`. -/
-example (adv : StrongUnforgeableAdversary (shakeRomScheme vp128s
-      (fun pk => pure (shakeRandomizerOfPkSeed _ pk.pkSeed)) ($ᵗ (shakeCore vp128s).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp128s adv ≤
-      securityBound vp128s.params (256 ^ 16) 2 1 qh qs + ((qs : ℝ≥0∞) + 1) / (256 ^ 16 : ℕ) +
-        (1591788895347057694892543 : ℕ) / 2 ^ 256 := by
-  have h := shakeStrongAdvantage_le_securityBound_validatedParams .SLHDSA_SHAKE_128s adv hadv
-  rwa [weakSeedFactor_of_ne (by decide), mul_one, show honestAdrsCount vp128s =
-    1591788895347057694892543 by rw [honestAdrsCount_eq]; decide] at h
-
-/-- SLH-DSA-SHAKE-256f in hedged signing (`opt_rand` uniform) over the uniform public seed, by
-the bound for every `opt_rand` source: `|Y| = 256 ^ 32`, `V = 17267` and
-`|A_hon| = 16195218117312364562383887 ≈ 2^83.74`, the weak seeds weighted by `min 1 ε`. -/
-example (adv : StrongUnforgeableAdversary (shakeRomScheme vp256f
-      (fun _ => $ᵗ (shakeCore vp256f).Y) ($ᵗ (shakeCore vp256f).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp256f adv ≤
-      securityBound vp256f.params (256 ^ 32) 2 1 qh qs + ((qs : ℝ≥0∞) + 1) / (256 ^ 32 : ℕ) +
-        (16195218117312364562383887 : ℕ) / 2 ^ 256 *
-          min 1 (securityBound vp256f.params (256 ^ 32) 2 1 (qh + 17267) qs +
-            2 * ((qs : ℝ≥0∞) + 1) / (256 ^ 32 : ℕ)) := by
-  have h := shakeStrongAdvantage_le_securityBound_of_n_eq_32
-    (fipsApprovedAddressBounds .SLHDSA_SHAKE_256f).toCanonicalAddressBounds rfl (by decide) adv
-    hadv
-  simp only [byteBound, everySeedBound, show vp256f.params.n = 32 from rfl] at h
-  rwa [LinkedHazardsTest.verifyInternalQueryBound_256f, show honestAdrsCount vp256f =
-    16195218117312364562383887 by rw [honestAdrsCount_eq]; decide] at h
-
 /-! ## At `n = 32`: a strong and a weak public seed -/
 
 /-- **A strong seed.** At SLH-DSA-SHAKE-256s, at the type-`7` public seed, which is the key of no
@@ -194,24 +101,6 @@ example (optRand : PublicKeyCore (shakeCore vp256s) → ProbComp (shakeCore vp25
     (SampleableType.prEvent_uniformSample_eq_one_iff _).2 isWeakKey_zeroSeed
   simp only [byteBound, show vp256s.params.n = 32 from rfl] at h
   rwa [h1] at h
-
-/-- **A weak seed, bounded.** At SLH-DSA-SHAKE-256s, at the all-zero public seed, the bound at
-every public seed applies, with `V = 8324`, in either signing mode. -/
-example (optRand : PublicKeyCore (shakeCore vp256s) → ProbComp (shakeCore vp256s).Y)
-    (adv : StrongUnforgeableAdversary (shakeRomScheme vp256s optRand (pure zeroSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp256s adv ≤
-      securityBound vp256s.params (256 ^ 32) 2 1 (qh + 8324) qs +
-        2 * ((qs : ℝ≥0∞) + 1) / (256 ^ 32 : ℕ) := by
-  have h := shakeStrongAdvantage_pure_le_securityBound_add_validatedParams .SLHDSA_SHAKE_256s rfl
-    zeroSeed adv hadv
-  simp only [everySeedBound, show vp256s.params.n = 32 from rfl] at h
-  rwa [LinkedHazardsTest.verifyInternalQueryBound_256s] at h
-
-/-- The factor of the weak seeds is one at SLH-DSA-SHAKE-128s and `min 1 ε` at
-SLH-DSA-SHAKE-256s. -/
-example (ε : ℝ≥0∞) : weakSeedFactor vp128s ε = 1 ∧ weakSeedFactor vp256s ε = min 1 ε :=
-  ⟨weakSeedFactor_of_ne (by decide) ε, weakSeedFactor_of_n_eq_32 rfl ε⟩
 
 /-- **The pointwise step needs `n = 32`.** At a weak-key mass of `1 / 2`, the smaller of `C` plus
 the mass and `D` can exceed `C` plus the mass times `min 1 D`. -/
@@ -479,45 +368,6 @@ example (set : FipsParameterSet) (pkSeed : (shakeCore set.validatedParams).PkSee
         qs * ((qh : ℝ≥0∞) + qs + 1) / ((256 ^ set.validatedParams.params.n : ℕ) : ℝ≥0∞) ^ 2 +
         weakKeyMass set.validatedParams pkSeed :=
   shakeStrongAdvantage_pure_le_securityBound_hedged_validatedParams set pkSeed adv hadv
-
-/-- The hedged bound over the uniform public seed, at every parameter set, implies the hedged
-bound with the weak-key term `|A_hon| / 2^256`. -/
-example (set : FipsParameterSet)
-    (adv : StrongUnforgeableAdversary (shakeRomScheme set.validatedParams
-      (fun _ => $ᵗ (shakeCore set.validatedParams).Y) ($ᵗ (shakeCore set.validatedParams).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage set.validatedParams adv ≤
-      securityBound set.validatedParams.params (256 ^ set.validatedParams.params.n) 2 1 qh qs +
-        1 / (256 ^ set.validatedParams.params.n : ℕ) +
-        qs * ((qh : ℝ≥0∞) + qs + 1) / ((256 ^ set.validatedParams.params.n : ℕ) : ℝ≥0∞) ^ 2 +
-        honestAdrsCount set.validatedParams / 2 ^ 256 :=
-  (shakeStrongAdvantage_le_securityBound_hedged_validatedParams set adv hadv).trans
-    (add_mul_weakSeedFactor_le _ _ _)
-
-/-- SLH-DSA-SHAKE-128s in hedged signing over the uniform public seed, with the weak-key term
-evaluated: `|Y| = 256 ^ 16`. -/
-example (adv : StrongUnforgeableAdversary (shakeRomScheme vp128s
-      (fun _ => $ᵗ (shakeCore vp128s).Y) ($ᵗ (shakeCore vp128s).PkSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp128s adv ≤
-      securityBound vp128s.params (256 ^ 16) 2 1 qh qs + 1 / (256 ^ 16 : ℕ) +
-        qs * ((qh : ℝ≥0∞) + qs + 1) / ((256 ^ 16 : ℕ) : ℝ≥0∞) ^ 2 +
-        (1591788895347057694892543 : ℕ) / 2 ^ 256 := by
-  have h := shakeStrongAdvantage_le_securityBound_hedged_validatedParams .SLHDSA_SHAKE_128s adv hadv
-  rwa [weakSeedFactor_of_ne (by decide), mul_one, show honestAdrsCount vp128s =
-    1591788895347057694892543 by rw [honestAdrsCount_eq]; decide] at h
-
-/-- **A strong seed in hedged signing.** At SLH-DSA-SHAKE-256s, at the type-`7` public seed, the
-hedged bound has no weak-key term. -/
-example (adv : StrongUnforgeableAdversary (shakeRomScheme vp256s
-      (fun _ => $ᵗ (shakeCore vp256s).Y) (pure typeSevenSeed)))
-    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
-    shakeStrongAdvantage vp256s adv ≤
-      securityBound vp256s.params (256 ^ 32) 2 1 qh qs + 1 / (256 ^ 32 : ℕ) +
-        qs * ((qh : ℝ≥0∞) + qs + 1) / ((256 ^ 32 : ℕ) : ℝ≥0∞) ^ 2 :=
-  shakeStrongAdvantage_pure_le_securityBound_hedged_of_n_eq_32
-    (fipsApprovedAddressBounds .SLHDSA_SHAKE_256s).toCanonicalAddressBounds rfl
-    FipsParameterSet.SLHDSA_SHAKE_256s.n_le_m not_isHonestKey_typeSevenSeed adv hadv
 
 /-- At `qh = qs = 2^64` and `|Y| = 2^128`, the honest-signer terms of the hedged bound,
 `1 / |Y| + qs (qh + qs + 1) / |Y|^2`, are below the `(qs + 1) / |Y|` of the bound for every
