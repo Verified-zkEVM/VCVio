@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 
 /-!
 # The query log of a run with fixed answers
@@ -19,6 +20,8 @@ the list of the queries on that path, oldest first, each with its answer. It is 
 * The log of a sequence concatenates the logs (`OracleComp.runLog_bind`), and a query logs itself
   (`OracleComp.runLog_query`). Logging a program makes the program's own queries
   (`OracleComp.runLog_withQueryLog`).
+* The log of a `Fin.mOfFn` family concatenates the logs of its members in index order
+  (`OracleComp.runLog_fin_mOfFn`); its run is `OracleComp.evalWithAnswerFn_fin_mOfFn`.
 * The log of a simulation concatenates the logs of the handler's programs at the queries of the
   simulated run (`OracleComp.runLog_simulateQ`).
 * Answer functions that agree at every logged query give the same run and the same log
@@ -93,6 +96,17 @@ theorem runLog_bind (ans : QueryImpl spec Id) (oa : OracleComp spec α)
   | query_bind t k ih =>
     simp only [withQueryLog] at ih ⊢
     simp [WriterT.run_tell, -QueryImpl.ofLift_eq_id', ih]
+
+/-! ## Families -/
+
+/-- The log of a finite family concatenates the logs of its members in index order. -/
+theorem runLog_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ} (f : Fin n → OracleComp spec α) :
+    runLog ans (Fin.mOfFn n f) = (List.ofFn fun i => runLog ans (f i)).flatten := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Fin.mOfFn_succ, runLog_bind, runLog_bind, ih, runLog_pure, List.append_nil,
+      List.ofFn_succ, List.flatten_cons]
 
 /-! ## Simulation -/
 
