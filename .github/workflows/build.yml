@@ -67,11 +67,12 @@ jobs:
       # The per-library delta also goes to the job summary when a count moved.
       - name: Report broad-expose boundary trend
         if: github.event_name == 'pull_request'
+        shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           bash scripts/check-expose-boundary.sh --report "origin/$BASE_REF" | tee "$RUNNER_TEMP/expose-trend.txt"
-          if grep -qE '\([+-][1-9]' "$RUNNER_TEMP/expose-trend.txt"; then
+          if grep -qE '^  [^[:space:]]+ +[0-9]+ -> +[0-9]+  \([+-][1-9][0-9]*\)$' "$RUNNER_TEMP/expose-trend.txt"; then
             {
               echo '### Broadly exposed files'
               echo
