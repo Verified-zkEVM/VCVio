@@ -13,10 +13,11 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable
 
 /-! # Running and routing games with shared oracle state
 
-An experiment runs its program against `oracle.withImports.impl`, a `QueryImpl.Stateful`
-handler, so the `simulateQ` and `QueryImpl.Stateful` laws apply to it directly; for example
-`QueryImpl.Stateful.runState_bind` splits a stage. This file states the laws that need the bundle:
-its initial state, its product and routing constructors, and the experiment built from them.
+An experiment runs its program against the handler of `StatefulOracle.withImports`. That
+handler is a `QueryImpl.Stateful`, so the `simulateQ` and `QueryImpl.Stateful` laws apply to it
+directly; for example, `QueryImpl.Stateful.runState_bind` splits a stage. This file states the
+laws that need the bundle: its initial state, its product and routing constructors, and the
+experiment built from them.
 
 The experiment of `cached spec` is the random-oracle-model run of `spec.romImpl` from the empty
 cache (`experiment_cached`). With finitely many keys it has the law of a run against a uniformly
