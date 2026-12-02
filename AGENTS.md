@@ -264,6 +264,9 @@ primitives) through ordinary `simp only`.
 lake exe cache get && lake build
 ```
 
+Scheduled and manually dispatched builds run `lake env leanchecker --fresh` on each of the six
+default roots after compilation. The workflow summary lists the result and elapsed time per root.
+
 `lake build` builds the six proof libraries (the default targets); `lake build VCVio` is
 the fast path for framework-only work. `./scripts/validate.sh` runs the fast per-PR CI checks
 locally in CI's order (build and warning budget, umbrella check, remaining boundary checks, style

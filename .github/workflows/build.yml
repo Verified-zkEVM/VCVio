@@ -462,6 +462,17 @@ jobs:
         run: |
           bash scripts/build_timing_report.sh run library_build "$BUILD_TIMING_RESULTS" -- \
             bash -eo pipefail -c "$BUILD_TIMING_BUILD_COMMAND"
+      - name: Replay the default libraries
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@852c54161cd89ae4ec44ba0a8d1e60e6a7c3c3b2
+        with:
+          roots: |
+            ToMathlib
+            VCVio
+            LatticeCrypto
+            Extern
+            HashSig
+            Examples
       # Lake stores each module's messages in its trace and replays them for modules it does not
       # rebuild, so the log carries every warning whether or not the module came from the cache.
       - name: Check warning budget
