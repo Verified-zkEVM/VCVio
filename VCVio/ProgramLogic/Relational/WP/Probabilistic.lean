@@ -13,11 +13,13 @@ public import VCVio.ProgramLogic.Relational.Quantitative
 /-!
 # Probability-bounded relational weakest preconditions
 
-`OracleComp.Rel.Probabilistic` supplies a scoped interpretation of `eRelWP` in
-`Prob`, Mathlib's interval `Set.Iic (1 : ℝ≥0∞)`. A coupling expectation of a
-probability-valued postcondition stays below one.
+`Prob` is the interval of `ℝ≥0∞` up to and including one. If each output pair earns a
+reward in this interval, each coupled expectation is at most one, so their supremum also
+belongs to `Prob`. A constant reward of one can attain the endpoint.
 
-Use `open scoped OracleComp.Rel.Probabilistic` to select this carrier.
+Use `open scoped OracleComp.Rel.Probabilistic` for triples with `Prob`-valued assertions.
+The scoped instance requires finite response types for the bind rule. Computing the
+underlying value with `rwpVal` needs only the two oracle answer measures.
 -/
 
 @[expose] public section
@@ -85,11 +87,10 @@ noncomputable scoped instance instRelWP_prob :
       (spec₁ := spec₁) (spec₂ := spec₂)
       (fun a b => (show (post a b).val ≤ (post' a b).val from hpost a b))
 
-/-! ## Definitional alignment with `eRelWP` (Prob)
+/-! ## Using quantitative bounds
 
-The keystone lemma confirms that the underlying `ℝ≥0∞` value of
-`VCVio.ProgramLogic.rwp` agrees with the quantitative `eRelWP` on the nose, so
-quantitative theorems still apply after coercing through `.val`. -/
+Use `rwp_val_eq_eRelWP` to apply a theorem about `eRelWP` to the underlying
+`ℝ≥0∞` value of a probability-bounded relational weakest precondition. -/
 
 theorem rwp_val_eq_eRelWP
     (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (post : α → β → Prob) :

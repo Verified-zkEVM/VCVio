@@ -39,6 +39,10 @@ class ValidationTests(unittest.TestCase):
             'print("comment fences: stub")\n')
         (scripts / "check-kernel-bypass.py").write_text(
             'print("kernel bypass: stub")\n')
+        # The NIST-corpus pass downloads, so it must run only on request.
+        for name in ("fetch-slh-dsa-acvp-corpus.py", "check-slh-dsa-byte-vectors.py"):
+            (scripts / name).write_text(
+                f'import sys\nprint("{name}", *sys.argv[1:])\n')
         frontier = self.root / "VCVioFrontier" / "scripts"
         frontier.mkdir(parents=True)
         (frontier / "check-pins.py").write_text(
@@ -124,6 +128,18 @@ exec {shlex.quote(sys.executable)} "$@"
         result = self.validate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("kernel bypass: stub", result.stdout)
+
+    def test_acvp_corpus_pass_runs_only_on_request(self):
+        result = self.validate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("slh-dsa-acvp", result.stdout)
+        result = self.validate("--acvp")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fetch = "fetch-slh-dsa-acvp-corpus.py .lake/slh-dsa-acvp"
+        check = "check-slh-dsa-byte-vectors.py .lake/slh-dsa-acvp"
+        self.assertIn(fetch, result.stdout)
+        self.assertIn(check, result.stdout)
+        self.assertLess(result.stdout.index(fetch), result.stdout.index(check))
 
     def test_frontier_isolation_runs_in_the_default_pass(self):
         result = self.validate()
