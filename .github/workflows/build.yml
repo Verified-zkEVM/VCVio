@@ -38,6 +38,9 @@ jobs:
           version: "0.13.6"
           enable-cache: false
 
+      - name: Test the declaration report
+        run: uv run --no-project --python 3.12 python scripts/test-declarations-diff.py
+
       - name: Check CI disk cleanup safeguards
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
@@ -375,6 +378,7 @@ jobs:
           echo "MODULE_TIMES_BASE=$RUNNER_TEMP/module-times-base.json" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_REPORT=$RUNNER_TEMP/build-timing.md" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_COMMENT=$RUNNER_TEMP/build-timing-comment.md" >> "$GITHUB_ENV"
+          echo "DECLARATIONS_REPORT=$RUNNER_TEMP/declarations.md" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_BUILD_COMMAND=lake build ToMathlib VCVio LatticeCrypto Extern HashSig Examples" >> "$GITHUB_ENV"
@@ -608,20 +612,42 @@ jobs:
           path: ${{ env.BUILD_TIMING_ARTIFACT_DIR }}
           if-no-files-found: warn
           retention-days: 30
-      # The per-module baseline is the module table restored with the build cache, so no other
-      # run's artifact is needed.
-      - name: Render build timing report
+      # The declarations a pull request adds and removes: the diff of the checked-out merge commit
+      # against its first parent, the base branch. The checkout is shallow, so the parent is read
+      # from the commit object and fetched. The report only informs: a failure here leaves it out
+      # and does not fail the job.
+      - name: Report declaration changes
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
+          uv run --no-project --python 3.12 python scripts/declarations-diff.py --limit 100 \
+            "$base" HEAD > "$DECLARATIONS_REPORT.tmp"
+          mv "$DECLARATIONS_REPORT.tmp" "$DECLARATIONS_REPORT"
+      # One report, in the job summary and, on pull requests from this repository, in a single PR
+      # comment edited in place: the declaration changes, then the build timing. The per-module
+      # baseline is the module table restored with the build cache, so no other run's artifact is
+      # needed.
+      - name: Render the CI report
         if: always()
         run: |
           BUILD_TIMING_LOG_DIR="$BUILD_TIMING_ARTIFACT_DIR" bash scripts/build_timing_report.sh \
             render "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl" > "$BUILD_TIMING_REPORT"
-          cat "$BUILD_TIMING_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          {
+            if [ -s "$DECLARATIONS_REPORT" ]; then
+              cat "$DECLARATIONS_REPORT"
+              echo
+            fi
+            cat "$BUILD_TIMING_REPORT"
+          } > "$RUNNER_TEMP/ci-report.md"
+          cat "$RUNNER_TEMP/ci-report.md" >> "$GITHUB_STEP_SUMMARY"
           {
             echo '<!-- vcvio-build-timing-report -->'
             echo
-            cat "$BUILD_TIMING_REPORT"
+            cat "$RUNNER_TEMP/ci-report.md"
           } > "$BUILD_TIMING_COMMENT"
-      - name: Upsert build timing PR comment
+      - name: Upsert the CI report comment
         if: >-
           always() &&
           github.event_name == 'pull_request' &&
@@ -631,9 +657,22 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- vcvio-build-timing-report -->';
-            const body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
+            const limit = 60000;
+            let body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
+            if (body.length > limit) {
+              const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+              const summary = `[job summary](${run})`;
+              const [, heading, counts] = body.split('\n\n', 3);
+              const declarations = heading === '## Declarations'
+                ? `${heading}\n\n${counts}\n\nThe ${summary} has the declaration lists.\n\n`
+                : '';
+              const start = `${marker}\n\n${declarations}`;
+              const timing = fs.readFileSync(process.env.BUILD_TIMING_REPORT, 'utf8');
+              body = start + (start.length + timing.length <= limit ? timing
+                : `## Build Timing Report\n\nThe ${summary} has the full timing report.\n`);
+            }
             const comments = await github.paginate(
               github.rest.issues.listComments,
               { owner, repo, issue_number, per_page: 100 }

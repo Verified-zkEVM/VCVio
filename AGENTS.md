@@ -303,6 +303,12 @@ every module in `.lake/build/vcvio-module-times.json`, which travels with the bu
 report lists the modules this run rebuilt against those times, and the table's sum before and after
 estimates clean-build compile time.
 
+On a pull request, `scripts/declarations-diff.py` lists the declarations that the change adds and
+removes. It reads the diff of the merge commit against the base branch and matches declarations by
+name, without namespaces; `scripts/test-declarations-diff.py` is its self-test. CI writes the list
+and the timing report to the job summary. For pull requests from this repository, it also writes
+them to one comment that it edits on each push. The list only informs: it never fails the build.
+
 After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every
 declaration in the non-test libraries, held at zero debt. Any declaration depending on
