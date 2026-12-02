@@ -46,7 +46,7 @@ The theorems here are about an **idealized Falcon model**, precisely:
   semantics.
 - `hReg` requires `domainSample` to match the ideal sampler's joint distribution exactly. The
   collision term is a hardness assumption only when `domainSample` needs no trapdoor. The only
-  `domainSample` in the repository, in `LatticeCryptoTest.Falcon.NonVacuity`, samples with the
+  `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity, samples with the
   basis. A discrete Gaussian does not meet the exact form either, since its image is only
   statistically close to uniform; regularity up to an additive statistical term is not
   formalized.
@@ -77,7 +77,7 @@ Falcon's parameters:
   reachable by taking Falcon's own attempt as the ideal one, which moves the precision question into
   `hReg` and the guessing bound.
 
-`LatticeCryptoTest.Falcon.NonVacuity` instantiates the hypotheses of `euf_cma_security` at an NTRU
+LatticeCryptoTest.Falcon.NonVacuity instantiates the hypotheses of `euf_cma_security` at an NTRU
 key with a sampler that can reject, and those of `euf_cma_collision_security_ntruSIS` at
 `εpp = 1`.
 
