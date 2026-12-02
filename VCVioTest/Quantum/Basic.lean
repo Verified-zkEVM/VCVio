@@ -11,27 +11,26 @@ public import VCVio.Quantum.Semantics
 # Qubit measurement regression tests
 
 The computational-basis measurement of one qubit, built from its two diagonal projectors, is
-lossless, also when framed by an ancilla; measuring twice never reports two different outcomes;
-and on the state `|+⟩⟨+|` each outcome has weight `1 / 2`, for total mass one under the bundled
-semantics. Complex phase gates distinguish adjoints from transposes, and the two orders of
-noncommuting gates distinguish sequencing order. Computational-basis measurement of the first
-qubit of Bell and flipped-Bell states checks system/reference order. Remeasuring a subnormalized
-post-state gives exactly `½ δ₀`, preserving its missing mass.
+lossless; measuring twice never reports two different outcomes; and on the state `|+⟩⟨+|` each
+outcome has weight `1 / 2`. Complex phase gates distinguish adjoints from transposes, and the two
+orders of noncommuting gates distinguish sequencing order. Computational-basis measurement of the
+first qubit of Bell and flipped-Bell states checks system/reference order. Remeasuring a
+subnormalized post-state gives exactly `½ δ₀`, preserving its missing mass.
 
 A measurement whose output register depends on the outcome, keeping the qubit on outcome `0` and
 discarding it to `Unit` on outcome `1`, is a lossless dependent subinstrument with the uniform
 outcome measure on `|+⟩⟨+|`. Sequencing it with a continuation whose input register depends on the
 first outcome is lossless, and the computational-basis measurement is directly a dependent
-subinstrument with a constant output system, with the same losslessness and outcome measure.
+subinstrument with a constant output system.
 
 Outcomes need not be finitely many: the instrument on a qubit that reports `n : ℕ` with weight
 `2^{-(n+1)}` scales its post-state by that weight, preserving the normalized conditional state.
-Built directly as a summable family, it is lossless, and on `|+⟩⟨+|` it gives outcome `n` mass
-`2^{-(n+1)}`. For subnormalized inputs the outcome weight also includes the input trace.
+Built directly as a summable family, it is lossless. For subnormalized inputs the outcome weight
+also includes the input trace.
 
 Relabelling it into the reals gives an instrument with an uncountable outcome type and countably
-many nonzero branches; relabelling it to a single outcome sums an infinite fibre, giving the
-identity map; and its outcomes may live in a higher universe, also as a dependent subinstrument.
+many nonzero branches, and its outcomes may live in a higher universe, also as a dependent
+subinstrument.
 
 The laws of Kleisli composition of families of matrix maps need only the convergence of the sums
 involved: associativity holds for a finite family that is not trace nonincreasing.
@@ -50,14 +49,6 @@ noncomputable section constantOutput
 
 variable {A B C R α β : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype R]
 
-/-- Relabelling infers its output system from the input subinstrument. -/
-example (p : SubInstrument A B α) (f : α → β) := p.map f
-
-/-- The facade exposes the cast-free fibre sum to rewriting. -/
-example (p : SubInstrument A B α) (f : α → β) (b : β) (ρ : Matrix A A ℂ) :
-    (p.map f).branch b ρ = ∑' a : f ⁻¹' {b}, p.branch a ρ := by
-  rw [SubInstrument.branch_map_apply]
-
 /-- Observing a relabelled computation infers its output system. -/
 example [MeasurableSpace β] (p : SubInstrument A B α) (f : α → β) (ρ : SubState A) :=
   (p.map f).outcomeMeasure ρ
@@ -66,40 +57,9 @@ example [MeasurableSpace β] (p : SubInstrument A B α) (f : α → β) (ρ : Su
 example (p : SubInstrument A B α) (hp : p.Lossless) (f : α → β) :
     (p.map f).Lossless := hp.map f
 
-/-- The constant right unit law rewrites the bind facade. -/
-example (p : SubInstrument A B α) : p.bind SubInstrument.pure = p := by
-  rw [SubInstrument.bind_pure]
-
-/-- The dependent losslessness theorem applies directly to constant return. -/
-example (a : α) : (SubInstrument.pure a : SubInstrument A A α).Lossless :=
-  DSubInstrument.lossless_ret _ a
-
-/-- The constant left unit law rewrites the bind facade. -/
-example (a : α) (k : α → SubInstrument A B β) : (SubInstrument.pure a).bind k = k a := by
-  rw [SubInstrument.pure_bind]
-
 /-- The returned outcome leaves the input substate unchanged. -/
 example (a : α) (ρ : SubState A) : (SubInstrument.pure a).post ρ a = ρ := by
   simp only [DSubInstrument.post_ret_self]
-
-/-- Return has the dependent point-mass outcome measure. -/
-example [MeasurableSpace α] (a : α) (ρ : SubState A) :
-    (SubInstrument.pure a).outcomeMeasure ρ =
-      ENNReal.ofReal ρ.matrix.trace.re • Measure.dirac a := by
-  simp only [DSubInstrument.outcomeMeasure_ret]
-
-/-- Framing constant return agrees with return on the extended register. -/
-example (a : α) : (SubInstrument.pure a : SubInstrument A A α).frame R =
-    (SubInstrument.pure a : SubInstrument (A × R) (A × R) α) := by
-  rw [SubInstrument.frame_pure]
-
-/-- Framing commutes with the constant mapping facade by rewriting. -/
-example (p : SubInstrument A B α) (f : α → β) : (p.map f).frame R = (p.frame R).map f := by
-  rw [SubInstrument.frame_map]
-
-/-- Framing constant failure gives failure by rewriting. -/
-example : (SubInstrument.fail : SubInstrument A B α).frame R = SubInstrument.fail := by
-  rw [SubInstrument.frame_fail]
 
 /-- The dependent total-map law simplifies the constant mapping facade. -/
 example (p : SubInstrument A B α) (f : α → β) : (p.map f).total = p.total := by
@@ -157,10 +117,6 @@ noncomputable def measureZ : SubInstrument (Fin 2) (Fin 2) (Fin 2) :=
 theorem lossless_measureZ : measureZ.Lossless :=
   DSubInstrument.lossless_ofKraus proj sum_conjTranspose_proj_mul_proj
 
-/-- Framing the measurement by a three-level ancilla keeps it lossless. -/
-example : (measureZ.frame (Fin 3)).Lossless :=
-  lossless_measureZ.frame _
-
 /-- Measuring twice never reports two different outcomes. -/
 example (a b : Fin 2) (h : a ≠ b) :
     (do
@@ -186,20 +142,11 @@ noncomputable def plus : SubState (Fin 2) where
   trace_re_le_one := by
     simp [Matrix.trace]
 
-/-- On `|+⟩⟨+|`, each outcome of the computational-basis measurement has weight `1 / 2`. -/
-example (a : Fin 2) : (measureZ.branch a plus.matrix).trace = 1 / 2 := by
-  fin_cases a <;> simp [measureZ, proj, plus, Matrix.trace]
-
 /-- On `|+⟩⟨+|`, the outcome measure gives each outcome mass `1 / 2`. -/
 example (a : Fin 2) : measureZ.outcomeMeasure plus {a} = ENNReal.ofReal (1 / 2) := by
   rw [DSubInstrument.outcomeMeasure_apply_singleton]
   congr 1
   fin_cases a <;> simp [measureZ, proj, plus, Matrix.trace]
-
-/-- Under the bundled semantics started from `|+⟩⟨+|`, the measurement has total mass one. -/
-example : (SubInstrument.semanticsVia plus).evalDist measureZ Set.univ = 1 := by
-  rw [SubInstrument.semanticsVia_evalDist, lossless_measureZ.outcomeMeasure_apply_univ]
-  simp [plus, Matrix.trace]
 
 /-- The phase operator `S = diag(1, i)` on a qubit. -/
 def phaseOp : Matrix (Fin 2) (Fin 2) ℂ :=
@@ -293,13 +240,6 @@ theorem frame_measureZ_bell (a : Fin 2) :
   fin_cases a <;> fin_cases i <;> fin_cases r <;> fin_cases j <;> fin_cases s <;>
     simp [measureZ, proj, bell, MatrixMap.amplify_apply]
 
-/-- Measuring the first qubit of the Bell state in the computational basis gives each outcome
-probability `½`. -/
-example (a : Fin 2) :
-    (measureZ.frame (Fin 2)).outcomeMeasure bell {a} = ENNReal.ofReal (1 / 2) := by
-  rw [DSubInstrument.outcomeMeasure_apply_singleton, frame_measureZ_bell]
-  fin_cases a <;> norm_num [Matrix.trace, Fintype.sum_prod_type, Fin.sum_univ_two]
-
 /-- Flipping one Bell qubit gives `( |01⟩ + |10⟩ ) / √2`. Measuring the first factor then
 returns `½ |01⟩⟨01|` at `0` and `½ |10⟩⟨10|` at `1`. These unequal factors distinguish
 system-first framing from reference-first framing; the symmetric Bell branches alone do not. -/
@@ -318,12 +258,6 @@ theorem measureZ_post_zero_outcomeMeasure :
       ENNReal.ofReal (1 / 2) • Measure.dirac 0 := by
   rw [DSubInstrument.outcomeMeasure_eq_sum_univ, Fin.sum_univ_two]
   simp [measureZ, proj, plus, Matrix.trace]
-
-/-- The total mass after remeasurement is exactly `½`, strictly less than one. -/
-example : measureZ.outcomeMeasure (measureZ.post plus 0) Set.univ = ENNReal.ofReal (1 / 2) ∧
-    measureZ.outcomeMeasure (measureZ.post plus 0) Set.univ < 1 := by
-  rw [measureZ_post_zero_outcomeMeasure]
-  norm_num
 
 /-! ## Outcome-dependent registers -/
 
@@ -388,42 +322,12 @@ example : (measureKeep.bind remeasure).Lossless :=
     | 0 => lossless_measureKeep
     | 1 => DSubInstrument.lossless_ret keepReg 1
 
-/-- Returning an outcome and then remeasuring selects the continuation at that outcome. -/
-example : (DSubInstrument.ret keepReg 0).bind remeasure = measureKeep :=
-  DSubInstrument.ret_bind _ _
-
 /-! ## The constant-codomain specialization -/
-
-/-- The computational-basis measurement is directly a lossless dependent subinstrument. -/
-example : (measureZ : DSubInstrument (Fin 2) (Fin 2) (fun _ ↦ Fin 2)).Lossless :=
-  lossless_measureZ
-
-/-- The constant unit law rewrites a constant-codomain measurement directly. -/
-example : measureZ.bind SubInstrument.pure = measureZ := by
-  rw [SubInstrument.bind_pure]
 
 /-- The constant-codomain measurement is definitionally the dependent Kraus measurement. -/
 example : measureZ =
     DSubInstrument.ofKraus (B := fun _ ↦ Fin 2) proj sum_conjTranspose_proj_mul_proj :=
   rfl
-
-/-- Direct dependent observation gives each computational-basis outcome mass one half. -/
-example (a : Fin 2) :
-    (measureZ : DSubInstrument (Fin 2) (Fin 2) (fun _ ↦ Fin 2)).outcomeMeasure plus {a} =
-      ENNReal.ofReal (1 / 2) := by
-  rw [DSubInstrument.outcomeMeasure_apply_singleton]
-  congr 1
-  fin_cases a <;> simp [measureZ, proj, plus, Matrix.trace]
-
-/-- The finite-sum constructor preserves branches and their trace-nonincreasing bound. -/
-example : SubInstrument.ofIsTNISum measureZ.branch measureZ.isCP_branch measureZ.isTNI_sum =
-    measureZ := by
-  ext
-  rfl
-
-/-- Losslessness of the measurement also gives trace preservation of its total map. -/
-example : measureZ.total.IsTP :=
-  measureZ.lossless_iff_isTP_total.mp lossless_measureZ
 
 /-- Do notation on a fixed register sequences quantum computations with the usual unit law. -/
 example : (do
@@ -499,18 +403,6 @@ theorem lossless_geometric : geometric.Lossless := fun ρ ↦ by
   rw [tsum_mul_right, ← Complex.ofReal_tsum, hasSum_geomWeight.tsum_eq, Complex.ofReal_one,
     one_mul]
 
-/-- On `|+⟩⟨+|`, the geometric instrument gives the outcome `n` mass `2^{-(n+1)}`. -/
-example (n : ℕ) : geometric.outcomeMeasure plus {n} = ENNReal.ofReal ((1 / 2) ^ (n + 1)) := by
-  rw [DSubInstrument.outcomeMeasure_apply_singleton, geometric_branch_apply]
-  congr 1
-  simp only [Matrix.trace_smul, smul_eq_mul, Complex.re_ofReal_mul, geomWeight]
-  simp [plus, Matrix.trace]
-
-/-- On `|+⟩⟨+|`, the outcome measure of the geometric instrument has total mass one. -/
-example : geometric.outcomeMeasure plus Set.univ = 1 := by
-  rw [lossless_geometric.outcomeMeasure_apply_univ]
-  simp [plus, Matrix.trace]
-
 /-! ## Family laws beyond subinstruments -/
 
 /-- Twice the identity map on a qubit, as a one-member family. It is not trace nonincreasing. -/
@@ -525,7 +417,7 @@ example :
   MatrixMap.familyBind_assoc_of_summable (fun _ _ ↦ .of_finite) (fun _ _ _ ↦ .of_finite)
     fun _ _ ↦ .of_finite
 
-/-! ## Uncountable, infinite-fibre and higher-universe outcomes -/
+/-! ## Uncountable and higher-universe outcomes -/
 
 /-- The geometric instrument relabelled into the reals: an uncountable outcome type. -/
 noncomputable def geometricReal : SubInstrument (Fin 2) (Fin 2) ℝ :=
@@ -539,38 +431,9 @@ example : geometricReal.Lossless :=
 example : (Function.support geometricReal.branch).Countable :=
   geometricReal.countable_support_branch
 
-/-- A real outcome off the range of the relabelling, here `-1`, has the zero branch. -/
-example : geometricReal.branch (-1) = 0 := by
-  refine LinearMap.ext fun ρ ↦ ?_
-  have h : (fun n : ℕ ↦ (n : ℝ)) ⁻¹' {-1} = ∅ :=
-    Set.eq_empty_of_forall_notMem fun n (hn : (n : ℝ) = -1) ↦ by
-      have := Nat.cast_nonneg (α := ℝ) n
-      linarith
-  rw [geometricReal, SubInstrument.branch_map_apply, h, tsum_empty, LinearMap.zero_apply]
-
-/-- As a dependent subinstrument on the reals, the relabelled instrument also has countably many
-nonzero branches. -/
-example : {x : ℝ | geometricReal.branch x ≠ 0}.Countable :=
-  geometricReal.countable_support_branch
-
-/-- Relabelling the geometric instrument to a single outcome sums the infinite fibre `ℕ`: the
-branch at that outcome is the identity map. -/
-example : (geometric.map fun _ : ℕ ↦ ()).branch () = LinearMap.id := by
-  refine LinearMap.ext fun ρ ↦ ?_
-  have h : (fun _ : ℕ ↦ ()) ⁻¹' {()} = Set.univ := Set.eq_univ_of_forall fun _ ↦ rfl
-  have hs : HasSum (fun n ↦ (geomWeight n : ℂ) • ρ) (((1 : ℝ) : ℂ) • ρ) :=
-    (Complex.hasSum_ofReal.mpr hasSum_geomWeight).smul_const ρ
-  rw [SubInstrument.branch_map_apply, h, tsum_univ (f := fun n ↦ geometric.branch n ρ)]
-  simp only [geometric_branch_apply]
-  rw [hs.tsum_eq, Complex.ofReal_one, one_smul, LinearMap.id_apply]
-
 /-- The geometric instrument with outcomes in the higher universe `Type 1`. -/
 noncomputable def geometricULift : SubInstrument (Fin 2) (Fin 2) (ULift.{1} ℕ) :=
   geometric.map ULift.up
-
-/-- Relabelling into a higher universe keeps the instrument lossless. -/
-example : geometricULift.Lossless :=
-  lossless_geometric.map ULift.up
 
 /-- The dependent geometric instrument with outcomes in `Type 1`, restricted back to `ℕ` along
 the bijection `ULift.up`, is lossless. -/

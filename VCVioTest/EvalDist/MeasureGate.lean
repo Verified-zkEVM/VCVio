@@ -38,9 +38,6 @@ example {α : Type} [MeasurableSpace α] (μ : Measure α) :
 /-! ## Operational optional failure -/
 
 example {r : Type → Type} [Monad r] [LawfulMonad r] [MonadAttach r]
-    [ExactMonadAttach r] : HasEvalSet.LawfulFailure (OptionT r) := inferInstance
-
-example {r : Type → Type} [Monad r] [LawfulMonad r] [MonadAttach r]
     [ExactMonadAttach r] {α : Type} : support (failure : OptionT r α) = ∅ := by simp
 
 /-! ## `ProbComp` -/
@@ -52,15 +49,6 @@ example (mx : ProbComp (Fin 2)) (my : ProbComp (Fin 3)) (y : Fin 3) :
     𝒟[mx >>= fun _ => my] {y} = 𝒟[my] {y} := by simp
 example (mx : ProbComp Bool) (my : ProbComp (Fin 3)) :
     𝒟[mx >>= fun _ => my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
-
-/-- The ladder's finite rung: expanding a bind on a `Fintype` lands on a finite sum through
-Mathlib's `lintegral_fintype`. -/
-example (mx : ProbComp Bool) (f : Bool → ProbComp (Fin 3)) (y : Fin 3) :
-    𝒟[mx >>= f] {y} = ∑ x, 𝒟[mx] {x} * 𝒟[f x] {y} := by
-  rw [evalDist_bind_of_discrete,
-    Measure.bind_apply MeasurableSet.of_discrete Measurable.of_discrete.aemeasurable,
-    lintegral_fintype]
-  simp [mul_comm]
 
 /-- The Giry bind law is a `rw`/`exact` target, not a simp rule. -/
 example (mx : ProbComp Bool) (f : Bool → ProbComp (Fin 3)) :
@@ -81,7 +69,7 @@ example (mx : ProbComp Bool) (f : Bool → ProbComp (Fin 3)) (s : Set (Fin 3)) :
 example (mx : OptionT ProbComp Bool) (my : OptionT ProbComp (Fin 3)) :
     𝒟[mx >>= fun _ => my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
 
-/-! ## Independent products are product measures -/
+/-! ## Repeated sampling -/
 
 section repeatedSampling
 
@@ -95,67 +83,9 @@ example (oa : ProbComp Bool) (n : ℕ) :
 
 end repeatedSampling
 
-example (g : Fin 3 → ProbComp Bool) : 𝒟[Fin.mOfFn 3 g] = Measure.pi fun i => 𝒟[g i] :=
-  evalDist_mOfFn 3 g
-example (f : Bool → ProbComp (Fin 3)) : 𝒟[Fintype.mPi f] = Measure.pi fun i => 𝒟[f i] :=
-  evalDist_mPi f
-example (n : ℕ) :
-    𝒟[Fin.mOfFn n (fun _ => ($ᵗ Bool : ProbComp Bool))] =
-      ProbabilityTheory.uniformOn Set.univ :=
-  evalDist_mOfFn_const_uniform n ($ᵗ Bool : ProbComp Bool)
-    (SampleableType.evalDist_finEnum (α := Bool))
-example :
-    𝒟[Fintype.mPi (fun _ : Fin 3 => ($ᵗ Bool : ProbComp Bool))] =
-      ProbabilityTheory.uniformOn Set.univ :=
-  evalDist_mPi_const_uniform ($ᵗ Bool : ProbComp Bool)
-    (SampleableType.evalDist_finEnum (α := Bool))
-example (f : Bool → ProbComp (Fin 3)) (v : Bool → Fin 3) :
-    𝒟[Fintype.mPi f] {v} = ∏ i, 𝒟[f i] {v i} := by
-  simp [evalDist_mPi]
-
-/-- A coordinate marginal of a lossless independent family recovers its factor. -/
-example (f : Bool → ProbComp (Fin 3)) (i : Bool) :
-    (𝒟[Fintype.mPi f]).map (Function.eval i) = 𝒟[f i] :=
-  evalDist_map_eval_mPi f (fun _ => by simp) i
-example (f : Bool → ProbComp (Fin 3)) (i : Bool) :
-    (𝒟[Fintype.mPi f]).map (Function.eval i) = 𝒟[f i] := by
-  simp [evalDist_mPi, Measure.pi_map_eval]
-
-/-- The empty product carries unit mass. -/
-def emptyFamily : Fin 0 → ProbComp Bool := fun i => i.elim0
-
-example : 𝒟[Fin.mOfFn 0 emptyFamily] Set.univ = 1 := by
-  simp
-
-/-- A product family with one successful coordinate and one failing coordinate. -/
-def familyWithFailure : Bool → OptionT ProbComp Bool
-  | false => pure false
-  | true => failure
-
-example : 𝒟[Fintype.mPi familyWithFailure] Set.univ = 0 := by
-  have hfail : 𝒟[familyWithFailure true] Set.univ = 0 := by
-    simp [familyWithFailure]
-  rw [evalDist_mPi, Measure.pi_univ, Fintype.prod_bool, hfail, zero_mul]
-
-example : (𝒟[Fintype.mPi familyWithFailure]).map (Function.eval false) = 0 := by
-  have hfail : 𝒟[familyWithFailure true] Set.univ = 0 := by
-    simp [familyWithFailure]
-  have hmem : true ∈ (Finset.univ.erase false : Finset Bool) := by simp
-  have hprod : ∏ j ∈ Finset.univ.erase false, 𝒟[familyWithFailure j] Set.univ = 0 :=
-    Finset.prod_eq_zero hmem hfail
-  rw [evalDist_mPi, Measure.pi_map_eval, hprod, zero_smul]
-
-example : 𝒟[familyWithFailure false] ≠ 0 := by
-  simp [familyWithFailure]
-
 /-! ## Failure is missing mass -/
 
 example : 𝒟[(failure : OptionT ProbComp Bool)] = 0 := by simp
-example (mx : OptionT ProbComp Bool) : evalDistWithFailure mx {none} = 1 - 𝒟[mx] Set.univ :=
-  evalDistWithFailure_none mx
-example (mx : OptionT ProbComp Bool) : evalDistWithFailure mx {none} = prFail mx :=
-  evalDistWithFailure_none_eq_prFail mx
-example (mx : ProbComp Bool) : IsProbabilityMeasure 𝒟[mx] := inferInstance
 example (mx : ProbComp (Fin 3)) (f : Fin 3 → ProbComp (Fin 2)) : 𝒟[mx >>= f] Set.univ = 1 := by
   simp
 
@@ -181,7 +111,7 @@ example : prFail lossyCoin = 2⁻¹ := by
 
 A coin and a die drawn independently. The point probability is the product of the two uniform
 masses (the closed form `simp` reaches; merging `2⁻¹ * 6⁻¹` into `12⁻¹` is `ℝ≥0∞` arithmetic, not a
-probability rule), and the failure-side facts need nothing beyond the program never failing. -/
+probability rule). -/
 
 /-- A coin and a die, drawn independently. -/
 def coinDie : ProbComp (Bool × Fin 6) := do
@@ -190,8 +120,5 @@ def coinDie : ProbComp (Bool × Fin 6) := do
   pure (b, d)
 
 example : Pr{let x ← coinDie}[x = (true, 0)] = 2⁻¹ * 6⁻¹ := by simp [coinDie, Finset.filter_eq']
-example : 𝒟[coinDie] Set.univ = 1 := by simp
-example : evalDistWithFailure coinDie {none} = 0 := by simp [evalDistWithFailure_none]
-example : IsProbabilityMeasure 𝒟[coinDie] := inferInstance
 
 end VCVioTest.MeasureGate

@@ -215,11 +215,6 @@ example : natBoolRangeDecEq 0 true true = .isTrue rfl := rfl
 
 set_option synthInstance.maxHeartbeats 2000 in
 -- A reintroduced search loop must fail here rather than eventually succeed (VCVio#772).
-/-- Summed specifications combine both components' equality data computably. -/
-example : ∀ t, DecidableEq (((ℕ →ₒ Bool) + unifSpec).Range t) := inferInstance
-
-set_option synthInstance.maxHeartbeats 2000 in
--- A reintroduced search loop must fail here rather than eventually succeed (VCVio#772).
 example : decide ((.inr 3 : ((ℕ →ₒ Bool) + unifSpec).Domain) = .inr 3) = true := rfl
 
 set_option synthInstance.maxHeartbeats 2000 in

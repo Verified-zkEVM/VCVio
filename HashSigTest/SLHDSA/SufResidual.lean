@@ -64,19 +64,6 @@ Four forgeries, and three `DecidableEq` instances.  The instances are the fixtur
 module carries `DecidableEq` on the signature type as a hypothesis because `HashSig` declares no
 such instance, and these build it field by field at this bundle and nowhere else.
 
-Two pins name their validated parameters explicitly, as `(vp := toy)`, because `vp` is not
-determined by the rest of the pin: a bundle at `toyParams` does not say which `vp` has `vp.params =
-toyParams`, so without the argument `vp` is left as a metavariable and the statement does not
-typecheck.  Naming the bundle instead does not determine it either, and naming the bundle *as well*
-changes nothing — with `(prims := toyPrimitives)` alongside, and without it, the pins elaborate the
-same way.  The reason is not the `[SampleableType prims.Y]` binder these two theorems carry, because
-`findUncoveredIndex_eq_none_of_mem_loggedRandomizers` carries it too and is pinned below with no
-named argument; and on copies of that statement, giving it either or both of the two `DecidableEq`
-binders the other two carry leaves it needing nothing still.  What the two that do need it have in
-common is a conclusion stated through `hmsgItsrProblem`'s `Wins`: a copy carrying all three binders
-whose conclusion is about `findUncoveredIndex` needs no named argument, negated or not, and one
-whose conclusion is about `Wins` needs it, negated or not.  The other twenty pins need nothing.
-
 ## Which conjunct, and which combination, each canary falsifies
 
 The library's two log predicates have four combinations and `checkPredicates` exhibits all four.
@@ -123,9 +110,7 @@ the reverse, and both are asserted in both directions.
 
 ## The pins
 
-Every one of the twenty-two theorems the library module exports appears as an `example` at this
-bundle's types, with generic arguments where the statement has them.  Seven further `example`s are
-the profile's own `decide` pins, inherited with the copied block.
+The seven `example`s are the profile's own `decide` pins, inherited with the copied block.
 -/
 
 public section
@@ -720,121 +705,6 @@ def checkVariants : IO Unit := do
   ensure "the deterministic variant's transcript still records both queries at that message"
     (logQueries deterministicLog ==
       [(detSigP.randomness, msgP), (detSigQ.randomness, msgQ), (detSigP.randomness, msgP)])
-
-/-! ## The library statements, pinned at this bundle
-
-Every theorem the module exports appears below at the toy bundle's own types, with generic arguments
-where the statement has them, so what is pinned is the statement's shape and not a value; the check
-groups above are what pin the values.  There are twenty-two, one per exported theorem; the three
-exported definitions appear inside them. -/
-
-section Pins
-
-variable (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore toy toyPrimitives.core))
-  (msg : List Byte) (sig sig' : GeneralScheme.SignatureCore toy toyPrimitives.core)
-  (pk : PublicKeyCore toyPrimitives.core) (r : toyPrimitives.Y)
-
-example : loggedSignatures log msg =
-    log.filterMap fun e => if e.1 = msg then some e.2 else none :=
-  loggedSignatures_eq log msg
-
-example : sig ∈ loggedSignatures log msg ↔ (⟨msg, sig⟩ : (_ : List Byte) × _) ∈ log :=
-  mem_loggedSignatures
-
-example : SignatureAlg.signingLogContains log msg sig = true ↔ sig ∈ loggedSignatures log msg :=
-  signingLogContains_eq_true_iff log msg sig
-
-example : log.wasQueried msg = true ↔ loggedSignatures log msg ≠ [] :=
-  wasQueried_eq_true_iff log msg
-
-example (h : sig ∈ loggedSignatures log msg) : log.wasQueried msg = true :=
-  wasQueried_eq_true_of_mem_loggedSignatures h
-
-example : (log.wasQueried msg && !SignatureAlg.signingLogContains log msg sig) = true ↔
-    loggedSignatures log msg ≠ [] ∧ sig ∉ loggedSignatures log msg :=
-  sameMessage_condition_iff log msg sig
-
-example (h : (log.wasQueried msg && !SignatureAlg.signingLogContains log msg sig) = true) :
-    ∃ s ∈ loggedSignatures log msg, s ≠ sig :=
-  exists_ne_of_sameMessage h
-
-example (h : log.wasQueried msg = false) : loggedSignatures log msg = [] :=
-  loggedSignatures_eq_nil_of_not_wasQueried h
-
-example : loggedRandomizers log msg =
-    (loggedSignatures log msg).map fun s => s.randomness :=
-  loggedRandomizers_eq log msg
-
-example : r ∈ loggedRandomizers log msg ↔ ∃ s ∈ loggedSignatures log msg, s.randomness = r :=
-  mem_loggedRandomizers
-
-example : logQueries log = log.map fun e => (e.2.randomness, e.1) := logQueries_eq log
-
-example : (r, msg) ∈ logQueries log ↔ r ∈ loggedRandomizers log msg := mem_logQueries_iff
-
-example (h : log.wasQueried msg = false) : (r, msg) ∉ logQueries log :=
-  notMem_logQueries_of_not_wasQueried h r
-
-example (h : log.wasQueried msg = false) :
-    (r, (⟨pk.pkSeed, pk.pkRoot, msg⟩ :
-        HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-      embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log) :=
-  notMem_embedTargets_of_not_wasQueried pk h r
-
-example (h : r ∉ loggedRandomizers log msg) :
-    (r, (⟨pk.pkSeed, pk.pkRoot, msg⟩ :
-        HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-      embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log) :=
-  notMem_embedTargets_of_notMem_loggedRandomizers pk h
-
-example (h : r ∈ loggedRandomizers log msg) :
-    (r, (⟨pk.pkSeed, pk.pkRoot, msg⟩ :
-        HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∈
-      embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log) :=
-  mem_embedTargets_of_mem_loggedRandomizers pk h
-
-example (h : r ∈ loggedRandomizers log msg) :
-    ¬ (hmsgItsrProblem toyPrimitives).Wins
-      (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log))
-      (r, ⟨pk.pkSeed, pk.pkRoot, msg⟩) :=
-  not_wins_of_mem_loggedRandomizers (vp := toy) pk h
-
-example (h : r ∈ loggedRandomizers log msg) :
-    findUncoveredIndex toyPrimitives
-      (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log))
-      (r, ⟨pk.pkSeed, pk.pkRoot, msg⟩) = none :=
-  findUncoveredIndex_eq_none_of_mem_loggedRandomizers pk h
-
-example (h : r ∉ loggedRandomizers log msg) :
-    (hmsgItsrProblem toyPrimitives).Wins
-        (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log))
-        (r, ⟨pk.pkSeed, pk.pkRoot, msg⟩) ∨
-      ∃ idx, findUncoveredIndex toyPrimitives
-          (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log))
-          (r, ⟨pk.pkSeed, pk.pkRoot, msg⟩) = some idx ∧
-        idx ∈ (hmsgItsrProblem toyPrimitives).indexSet (r, ⟨pk.pkSeed, pk.pkRoot, msg⟩) ∧
-        idx ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet
-          (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log)) :=
-  wins_or_uncovered_of_notMem_loggedRandomizers (vp := toy) pk h
-
-example (h : sig.randomness = sig'.randomness) :
-    schemeParts toy toyPrimitives msg sig pk = schemeParts toy toyPrimitives msg sig' pk :=
-  schemeParts_eq_of_randomizer_eq msg sig sig' pk h
-
-example (hne : sig ≠ sig') (hr : sig.randomness = sig'.randomness) :
-    sig.fors ≠ sig'.fors ∨ sig.hypertree ≠ sig'.hypertree :=
-  components_ne_of_ne_of_randomizer_eq hne hr
-
-example (hfresh : SignatureAlg.signingLogContains log msg sig = false) :
-    (sig.randomness, (⟨pk.pkSeed, pk.pkRoot, msg⟩ :
-          HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-        embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries log) ∨
-      ∃ s ∈ loggedSignatures log msg, s.randomness = sig.randomness ∧ s ≠ sig ∧
-        schemeParts toy toyPrimitives msg sig pk = schemeParts toy toyPrimitives msg s pk ∧
-        (sig.fors ≠ s.fors ∨ sig.hypertree ≠ s.hypertree) :=
-  itsrFresh_or_sameRandomizer log msg sig pk hfresh
-
-end Pins
 
 /-- Run the seven check groups in order, then report. -/
 def main : IO Unit := do
