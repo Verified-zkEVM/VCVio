@@ -15,15 +15,14 @@ import LatticeCrypto.Falcon.FFTStagesL2
 
 `trueTree sk` is exact ffLDL⋆ (Falcon specification Alg. 9; ePrint 2026/1531 Alg. 5) of the Gram
 matrix `B · B⋆` of `B = [[g, -f], [G, -F]]` (`gramFFT`), in the packed representation of this
-library, with leaves `σ / √D00`.
+library, whose leaves are the last LDL⋆ step `σ₀ = σ / √D00`, `σ₁ = σ / √D11`, `l01 = g10 / g00`.
 
 A linear functional of the deviation `t - z` written in slot form (`slotForm a b`) has, under an
-ffLDL⋆ tree of a positive Gram matrix (`PosGram`), variance proxy at most `ρ σ² 2^κ` times the
+ffLDL⋆ tree of a positive Gram matrix (`PosGram`), variance proxy at most `σ² 2^κ` times the
 quadratic form `gramQ` of the inverse Gram matrix (`devVar_ffLDL_le`): one level of ffLDL⋆ splits
 that form into the forms of the two children (`gramQ_node`, from the LDL⋆ identity
-`slotQ_eq_ldl` and the split identity `slotQ_split`), and at a leaf the isotropic `σ / √D00`
-costs the leaf ratio `ρ = (g00 + g11)/g00` (`norm_sq_add_le_slotQ`). Below the root every leaf
-Gram matrix comes from a split, so `ρ ≤ 2` (`trueTreeLeafRatio_le_two`). At the root the NTRU
+`slotQ_eq_ldl` and the split identity `slotQ_split`), and at a leaf the variance proxy is exactly
+`σ²` times the form (`devVar_leaf_slotForm`, `slotQ_eq_ldl`). At the root the NTRU
 equation gives `det = q²` at every slot (`ntru_coord`), and Parseval for the packed FFT
 (`Falcon.FFTStages.sum_norm_coord_ofCoeffs_sq`) turns the quadratic form of a coefficient
 functional into `(‖F‖² + ‖G‖²)/q²` or `(‖f‖² + ‖g‖²)/q²` (`devVar_trueTree_le`).
@@ -34,9 +33,6 @@ functional into `(‖F‖² + ‖G‖²)/q²` or `(‖f‖² + ‖g‖²)/q²` (
 
 ## What is not proved
 
-* The leaves of VCVio's `ffSampling` (`κ = 0`) sample the four coordinates of Falcon's `n = 2`
-  level with one `σ` and no `ℓ` step. The isotropic leaf doubles the variance proxy against
-  Falcon's exact leaf; the tail bounds carry its leaf ratio `2`.
 * Keys with coefficients in `[-127, 127]` that satisfy the NTRU equation, and trees equal to the
   true tree with leaves in `[σmin, σmax]`, are hypotheses: key generation is not covered.
 -/
@@ -73,30 +69,20 @@ end RealFFTPoly
 /-- **ffLDL⋆, exact**, of the self-adjoint Gram matrix `[[g00, g10⋆], [g10, g11]]`:
 `ℓ = g10 / g00`, `D00 = g00`, `D11 = g11 - g10 g10⋆ / g00`; the left subtree is ffLDL⋆ of the
 split of `D00` and the right one of the split of `D11`, each as `[[a, b⋆], [b, a]]` with
-`(a, b) = splitFFT D`; a leaf is `σ / √D00`. -/
+`(a, b) = splitFFT D`; a leaf is the last LDL⋆ step, `σ₀ = σ / √D00`, `σ₁ = σ / √D11` and
+`l01 = g10 / g00`. -/
 @[expose] noncomputable def ffLDL (σ : ℝ) : (κ : ℕ) → (g00 g10 g11 : RealFFTPoly κ) → FalconTree κ
-  | 0, g00, _, _ => .leaf (σ / √(RealFFTPoly.re g00 ⟨0, by omega⟩))
+  | 0, g00, g10, g11 =>
+    .leaf (σ / √(RealFFTPoly.re g00 ⟨0, by omega⟩))
+      (σ / √(RealFFTPoly.re g11 ⟨0, by omega⟩ -
+        ‖RealFFTPoly.coord g10 ⟨0, by omega⟩‖ ^ 2 / RealFFTPoly.re g00 ⟨0, by omega⟩))
+      (RealFFTPoly.coord g10 ⟨0, by omega⟩ / RealFFTPoly.coord g00 ⟨0, by omega⟩).re
+      (RealFFTPoly.coord g10 ⟨0, by omega⟩ / RealFFTPoly.coord g00 ⟨0, by omega⟩).im
   | k + 1, g00, g10, g11 =>
     .node (RealFFTPoly.divFFT g10 g00)
       (ffLDL σ k (Primitives.splitFFT g00).1
         (RealFFTPoly.adjFFT (Primitives.splitFFT g00).2) (Primitives.splitFFT g00).1)
       (ffLDL σ k (Primitives.splitFFT (g11 - Primitives.mulFFT g10
-          (RealFFTPoly.divFFT (RealFFTPoly.adjFFT g10) g00))).1
-        (RealFFTPoly.adjFFT (Primitives.splitFFT (g11 - Primitives.mulFFT g10
-          (RealFFTPoly.divFFT (RealFFTPoly.adjFFT g10) g00))).2)
-        (Primitives.splitFFT (g11 - Primitives.mulFFT g10
-          (RealFFTPoly.divFFT (RealFFTPoly.adjFFT g10) g00))).1)
-
-/-- The largest ratio `(g00 + g11) / g00` (trace over top-left entry) of the leaf Gram matrices of
-`ffLDL`: it bounds the largest eigenvalue of each leaf Gram matrix by `ρ · g00`. -/
-@[expose] noncomputable def ffLDLLeafRatio : (κ : ℕ) → (g00 g10 g11 : RealFFTPoly κ) → ℝ
-  | 0, g00, _, g11 =>
-    (RealFFTPoly.re g00 ⟨0, by omega⟩ + RealFFTPoly.re g11 ⟨0, by omega⟩) /
-      RealFFTPoly.re g00 ⟨0, by omega⟩
-  | k + 1, g00, g10, g11 =>
-    max (ffLDLLeafRatio k (Primitives.splitFFT g00).1
-        (RealFFTPoly.adjFFT (Primitives.splitFFT g00).2) (Primitives.splitFFT g00).1)
-      (ffLDLLeafRatio k (Primitives.splitFFT (g11 - Primitives.mulFFT g10
           (RealFFTPoly.divFFT (RealFFTPoly.adjFFT g10) g00))).1
         (RealFFTPoly.adjFFT (Primitives.splitFFT (g11 - Primitives.mulFFT g10
           (RealFFTPoly.divFFT (RealFFTPoly.adjFFT g10) g00))).2)
@@ -120,39 +106,6 @@ variable (p) in
 /-- **The true tree** of a key: exact ffLDL⋆ of its Gram matrix at the signature `σ`. -/
 @[expose] noncomputable def trueTree (sk : SecretKey p) : FalconTree p.fftDepth :=
   ffLDL p.sigma p.fftDepth (gramFFT p sk).1 (gramFFT p sk).2.1 (gramFFT p sk).2.2
-
-variable (p) in
-/-- The leaf ratio of the true tree. -/
-@[expose] noncomputable def trueTreeLeafRatio (sk : SecretKey p) : ℝ :=
-  ffLDLLeafRatio p.fftDepth (gramFFT p sk).1 (gramFFT p sk).2.1 (gramFFT p sk).2.2
-
-private theorem ffLDLLeafRatio_self_le_two :
-    ∀ (κ : ℕ) (a b : RealFFTPoly κ), ffLDLLeafRatio κ a b a ≤ 2
-  | 0, a, _ => by
-    rw [ffLDLLeafRatio]
-    rcases eq_or_ne (RealFFTPoly.re a ⟨0, by omega⟩) 0 with h | h
-    · rw [h]; norm_num
-    · rw [← two_mul, mul_div_assoc, div_self h, mul_one]
-  | k + 1, a, b => by
-    rw [ffLDLLeafRatio]
-    exact max_le (ffLDLLeafRatio_self_le_two k _ _) (ffLDLLeafRatio_self_le_two k _ _)
-
-/-- Below the root every leaf Gram matrix of `ffLDL` comes from a split, `[[a, b⋆], [b, a]]`, so
-the leaf ratio is at most `2`. -/
-theorem ffLDLLeafRatio_le_two (k : ℕ) (g00 g10 g11 : RealFFTPoly (k + 1)) :
-    ffLDLLeafRatio (k + 1) g00 g10 g11 ≤ 2 := by
-  rw [ffLDLLeafRatio]
-  exact max_le (ffLDLLeafRatio_self_le_two k _ _) (ffLDLLeafRatio_self_le_two k _ _)
-
-/-- The leaf ratio of the true tree is at most `2` when `1 ≤ fftDepth`. -/
-theorem trueTreeLeafRatio_le_two (hdepth : 1 ≤ p.fftDepth) (sk : SecretKey p) :
-    trueTreeLeafRatio p sk ≤ 2 := by
-  have h : ∀ (κ : ℕ), 1 ≤ κ → ∀ g00 g10 g11 : RealFFTPoly κ, ffLDLLeafRatio κ g00 g10 g11 ≤ 2 := by
-    intro κ hκ
-    cases κ with
-    | zero => omega
-    | succ k => exact ffLDLLeafRatio_le_two k
-  exact h _ hdepth _ _ _
 
 /-! ## The true tree -/
 
@@ -428,10 +381,11 @@ theorem gramQ_node {k : ℕ} {g00 g10 g11 : RealFFTPoly (k + 1)} (h : PosGram g0
   rw [slotQ_eq_ldl hx (by linarith) (a J) (b J), coord_d11 h J, Complex.ofReal_re,
     RealFFTPoly.coord_divFFT, ← e]
 
-/-- The leaf of `devVar` on a slot form: `σ² (‖a₀‖² + ‖b₀‖²)`. -/
-theorem devVar_leaf_slotForm (σ : ℝ) (a b : Fin (2 ^ 0) → ℂ) :
-    (FalconTree.leaf σ).devVar (slotForm a b) =
-      σ ^ 2 * (‖a ⟨0, by norm_num⟩‖ ^ 2 + ‖b ⟨0, by norm_num⟩‖ ^ 2) := by
+/-- The leaf of `devVar` on a slot form: `σ₀² ‖a₀‖² + σ₁² ‖b₀ - conj l01 · a₀‖²`. -/
+theorem devVar_leaf_slotForm (σ₀ σ₁ ℓRe ℓIm : ℝ) (a b : Fin (2 ^ 0) → ℂ) :
+    (FalconTree.leaf σ₀ σ₁ ℓRe ℓIm).devVar (slotForm a b) =
+      σ₀ ^ 2 * ‖a ⟨0, by norm_num⟩‖ ^ 2 +
+        σ₁ ^ 2 * ‖b ⟨0, by norm_num⟩ - conj ⟨ℓRe, ℓIm⟩ * a ⟨0, by norm_num⟩‖ ^ 2 := by
   have hs : ∀ x : FFTPair 0, slotForm a b x = (conj (a ⟨0, by norm_num⟩) *
       RealFFTPoly.coord x.1 ⟨0, by norm_num⟩ + conj (b ⟨0, by norm_num⟩) *
         RealFFTPoly.coord x.2 ⟨0, by norm_num⟩).re := fun x => by
@@ -444,32 +398,34 @@ theorem devVar_leaf_slotForm (σ : ℝ) (a b : Fin (2 ^ 0) → ℂ) :
       Complex.mul_re, Complex.conj_re, Complex.conj_im]
     ring
   rw [FalconTree.devVar, hw, hw, hw, hw, norm_sq_eq, norm_sq_eq]
+  simp only [Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im, Complex.conj_re,
+    Complex.conj_im]
   ring
 
 /-- **Variance proxies of ffLDL⋆ trees**: for a positive Gram matrix, the variance proxy of a slot
-form under its ffLDL⋆ tree is at most `ρ σ² 2^κ` times the quadratic form of the inverse Gram
-matrix, with `ρ` the leaf ratio. -/
+form under its ffLDL⋆ tree is at most `σ² 2^κ` times the quadratic form of the inverse Gram matrix,
+with equality at a leaf. -/
 theorem devVar_ffLDL_le (σ : ℝ) : ∀ (κ : ℕ) (g00 g10 g11 : RealFFTPoly κ),
     PosGram g00 g10 g11 → ∀ a b : Fin (2 ^ κ) → ℂ,
-      (ffLDL σ κ g00 g10 g11).devVar (slotForm a b) ≤
-        ffLDLLeafRatio κ g00 g10 g11 * σ ^ 2 * 2 ^ κ * gramQ g00 g10 g11 a b
+      (ffLDL σ κ g00 g10 g11).devVar (slotForm a b) ≤ σ ^ 2 * 2 ^ κ * gramQ g00 g10 g11 a b
   | 0, g00, g10, g11, h, a, b => by
-    obtain ⟨-, -, hx, hD⟩ := h ⟨0, by norm_num⟩
+    obtain ⟨h00, -, hx, hD⟩ := h ⟨0, by norm_num⟩
+    have hd := d11_pos h ⟨0, by norm_num⟩
     have hsum : gramQ g00 g10 g11 a b = slotQ (RealFFTPoly.coord g00 ⟨0, by norm_num⟩).re
         (RealFFTPoly.coord g11 ⟨0, by norm_num⟩).re (RealFFTPoly.coord g10 ⟨0, by norm_num⟩)
         (a ⟨0, by norm_num⟩) (b ⟨0, by norm_num⟩) := by
       rw [gramQ, Fintype.sum_eq_single ⟨0, by norm_num⟩ fun j hj => absurd (slot_zero j) hj]
-    have htr := norm_sq_add_le_slotQ (by linarith) (a ⟨0, by norm_num⟩) (b ⟨0, by norm_num⟩)
-      (x := (RealFFTPoly.coord g00 ⟨0, by norm_num⟩).re)
-      (y := (RealFFTPoly.coord g11 ⟨0, by norm_num⟩).re)
-      (z := RealFFTPoly.coord g10 ⟨0, by norm_num⟩)
-    rw [ffLDL, devVar_leaf_slotForm, ffLDLLeafRatio, hsum, div_pow,
-      show (2 : ℝ) ^ 0 = 1 from pow_zero 2, mul_one]
-    simp only [RealFFTPoly.coord_re] at htr hx ⊢
-    rw [Real.sq_sqrt hx.le]
-    calc σ ^ 2 / _ * (‖a ⟨0, by norm_num⟩‖ ^ 2 + ‖b ⟨0, by norm_num⟩‖ ^ 2) ≤
-        σ ^ 2 / _ * ((_ + _) * slotQ _ _ _ _ _) := by gcongr
-      _ = _ := by ring
+    have hℓ : (⟨(RealFFTPoly.coord g10 ⟨0, by norm_num⟩ /
+        RealFFTPoly.coord g00 ⟨0, by norm_num⟩).re, (RealFFTPoly.coord g10 ⟨0, by norm_num⟩ /
+          RealFFTPoly.coord g00 ⟨0, by norm_num⟩).im⟩ : ℂ) =
+        RealFFTPoly.coord g10 ⟨0, by norm_num⟩ /
+          ((RealFFTPoly.coord g00 ⟨0, by norm_num⟩).re : ℂ) := by
+      rw [Complex.eta, ← ofReal_re_of_im h00]
+    rw [ffLDL, devVar_leaf_slotForm, hℓ, hsum, slotQ_eq_ldl hx (by linarith),
+      show (2 : ℝ) ^ 0 = 1 from pow_zero 2, mul_one, div_pow, div_pow]
+    simp only [RealFFTPoly.coord_re] at hx hd ⊢
+    rw [Real.sq_sqrt hx.le, Real.sq_sqrt hd.le]
+    exact le_of_eq (by ring)
   | k + 1, g00, g10, g11, h, a, b => by
     have hg0 : ∀ J, (RealFFTPoly.coord g00 J).im = 0 ∧ 0 < (RealFFTPoly.coord g00 J).re :=
       fun J => ⟨(h J).1, (h J).2.2.1⟩
@@ -481,42 +437,13 @@ theorem devVar_ffLDL_le (σ : ℝ) : ∀ (κ : ℕ) (g00 g10 g11 : RealFFTPoly �
       exact ⟨rfl, d11_pos h J⟩
     have hL := posGram_split g00 hg0
     have hR := posGram_split _ hd
-    rw [ffLDL, FalconTree.devVar, slotForm_mergeFFT_zero, slotForm_mergeFFT_adjust,
-      ffLDLLeafRatio, gramQ_node h]
+    rw [ffLDL, FalconTree.devVar, slotForm_mergeFFT_zero, slotForm_mergeFFT_adjust, gramQ_node h]
     have ihL := devVar_ffLDL_le σ k _ _ _ hL (mergeAdjFst a) (mergeAdjSnd a)
     have ihR := devVar_ffLDL_le σ k _ _ _ hR
       (mergeAdjFst fun J => b J - conj (RealFFTPoly.coord (RealFFTPoly.divFFT g10 g00) J) * a J)
       (mergeAdjSnd fun J => b J - conj (RealFFTPoly.coord (RealFFTPoly.divFFT g10 g00) J) * a J)
-    have hQL := gramQ_nonneg hL (mergeAdjFst a) (mergeAdjSnd a)
-    have hQR := gramQ_nonneg hR
-      (mergeAdjFst fun J => b J - conj (RealFFTPoly.coord (RealFFTPoly.divFFT g10 g00) J) * a J)
-      (mergeAdjSnd fun J => b J - conj (RealFFTPoly.coord (RealFFTPoly.divFFT g10 g00) J) * a J)
-    refine (add_le_add ihL ihR).trans ?_
-    have hc : 0 ≤ σ ^ 2 * 2 ^ k := by positivity
-    calc _ ≤ max (ffLDLLeafRatio k _ _ _) (ffLDLLeafRatio k _ _ _) * σ ^ 2 * 2 ^ k *
-          gramQ _ _ _ (mergeAdjFst a) (mergeAdjSnd a) +
-        max (ffLDLLeafRatio k _ _ _) (ffLDLLeafRatio k _ _ _) * σ ^ 2 * 2 ^ k *
-          gramQ _ _ _ _ _ := by
-          gcongr
-          · exact le_max_left _ _
-          · exact le_max_right _ _
-      _ = _ := by ring
-
-theorem ffLDLLeafRatio_nonneg : ∀ (κ : ℕ) (g00 g10 g11 : RealFFTPoly κ),
-    PosGram g00 g10 g11 → 0 ≤ ffLDLLeafRatio κ g00 g10 g11
-  | 0, g00, g10, g11, h => by
-    obtain ⟨-, -, hx, hD⟩ := h ⟨0, by norm_num⟩
-    simp only [RealFFTPoly.coord_re] at hx hD
-    rw [ffLDLLeafRatio]
-    have hy : 0 < RealFFTPoly.re g11 ⟨0, by norm_num⟩ := by
-      by_contra hy
-      push Not at hy
-      nlinarith [sq_nonneg ‖RealFFTPoly.coord g10 ⟨0, by norm_num⟩‖]
-    positivity
-  | k + 1, g00, g10, g11, h => by
-    rw [ffLDLLeafRatio]
-    exact le_max_of_le_left (ffLDLLeafRatio_nonneg k _ _ _
-      (posGram_split g00 fun J => ⟨(h J).1, (h J).2.2.1⟩))
+    refine (add_le_add ihL ihR).trans (le_of_eq ?_)
+    ring
 
 /-- Coefficient `m` of a packed FFT polynomial is a slot form whose weights all have squared norm
 `1/4^k`. -/
@@ -624,14 +551,13 @@ private theorem coord_mul_adj_add {κ' : ℕ} (u v : RealFFTPoly κ') (j : Fin (
 
 /-- **Variance proxies under the true tree.** For a key satisfying the NTRU equation whose tree is
 the true tree, coefficient `i` of the first polynomial of `t - z` has variance proxy at most
-`ρ σ² (‖F‖² + ‖G‖²) / q²` and of the second at most `ρ σ² (‖f‖² + ‖g‖²) / q²`, with `ρ` the leaf
-ratio of the true tree. -/
+`σ² (‖F‖² + ‖G‖²) / q²` and of the second at most `σ² (‖f‖² + ‖g‖²) / q²`. -/
 theorem devVar_trueTree_le (hn : 2 * 2 ^ p.fftDepth = p.n) (sk : SecretKey p)
     (hntru : ntruEquation p sk.f sk.g sk.capF sk.capG) (htree : sk.tree = trueTree p sk)
     (i : Fin (2 * 2 ^ p.fftDepth)) :
-    sk.tree.devVar (coeffFst i) ≤ trueTreeLeafRatio p sk * p.sigma ^ 2 *
+    sk.tree.devVar (coeffFst i) ≤ p.sigma ^ 2 *
         (∑ j, ((sk.capF.get j : ℝ) ^ 2 + (sk.capG.get j : ℝ) ^ 2)) / (modulus : ℝ) ^ 2 ∧
-      sk.tree.devVar (coeffSnd i) ≤ trueTreeLeafRatio p sk * p.sigma ^ 2 *
+      sk.tree.devVar (coeffSnd i) ≤ p.sigma ^ 2 *
         (∑ j, ((sk.f.get j : ℝ) ^ 2 + (sk.g.get j : ℝ) ^ 2)) / (modulus : ℝ) ^ 2 := by
   set g := Primitives.exactFftInt p sk.g
   set f := Primitives.exactFftInt p sk.f
@@ -669,7 +595,6 @@ theorem devVar_trueTree_le (hn : 2 * 2 ^ p.fftDepth = p.n) (sk : SecretKey p)
     rcases hx0.lt_or_eq with h | h
     · exact h
     · rw [← h] at hDj; nlinarith [sq_nonneg ‖RealFFTPoly.coord (gramFFT p sk).2.1 j‖]
-  have hρ := ffLDLLeafRatio_nonneg p.fftDepth _ _ _ hpos
   have hpars : ∀ u : IntPoly p.n, ∑ j, ‖RealFFTPoly.coord (Primitives.exactFftInt p u) j‖ ^ 2 ≤
       2 ^ p.fftDepth * ∑ j, (u.get j : ℝ) ^ 2 := fun u => by
     rw [Primitives.exactFftInt_eq p hn, FFTStages.sum_norm_coord_ofCoeffs_sq]
@@ -707,19 +632,17 @@ theorem devVar_trueTree_le (hn : 2 * 2 ^ p.fftDepth = p.n) (sk : SecretKey p)
     exact add_le_add (hpars sk.g) (hpars sk.f)
   have h4 : (4 : ℝ) ^ p.fftDepth = 2 ^ p.fftDepth * 2 ^ p.fftDepth := by rw [← mul_pow]; norm_num
   rw [htree, hφ₁, hφ₂]
-  unfold trueTreeLeafRatio trueTree
-  set ρ := ffLDLLeafRatio p.fftDepth (gramFFT p sk).1 (gramFFT p sk).2.1 (gramFFT p sk).2.2
+  unfold trueTree
   have hfin : ∀ s S : ℝ, s ≤ 2 ^ p.fftDepth * S →
-      ρ * p.sigma ^ 2 * 2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth * s / q ^ 2) ≤
-        ρ * p.sigma ^ 2 * S / q ^ 2 := by
+      p.sigma ^ 2 * 2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth * s / q ^ 2) ≤
+        p.sigma ^ 2 * S / q ^ 2 := by
     intro s S hs
-    have e : ρ * p.sigma ^ 2 * 2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth * s / q ^ 2) =
-        ρ * p.sigma ^ 2 * (s / 2 ^ p.fftDepth) / q ^ 2 := by
+    have e : p.sigma ^ 2 * 2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth * s / q ^ 2) =
+        p.sigma ^ 2 * (s / 2 ^ p.fftDepth) / q ^ 2 := by
       rw [h4]; field_simp
     have hs' : s / 2 ^ p.fftDepth ≤ S := by rw [div_le_iff₀ (by positivity)]; linarith
     rw [e]
-    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hs' (mul_nonneg hρ (sq_nonneg _)))
-      (sq_nonneg q)
+    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hs' (sq_nonneg _)) (sq_nonneg q)
   exact ⟨(devVar_ffLDL_le p.sigma _ _ _ _ hpos α 0).trans (by rw [hQ₁]; exact hfin _ _ hsy),
     (devVar_ffLDL_le p.sigma _ _ _ _ hpos 0 α).trans (by rw [hQ₂]; exact hfin _ _ hsx)⟩
 
@@ -728,10 +651,10 @@ theorem devVar_trueTree_le (hn : 2 * 2 ^ p.fftDepth = p.n) (sk : SecretKey p)
 /-- The bound `n · 12288 · 127 / q` on the target coefficients at Falcon-512. -/
 @[expose] noncomputable def falcon512TailT : ℝ := 512 * 12288 * 127 / 12289
 
-/-- The variance proxy `2 σ² · n (127² + 127²) / q²` at Falcon-512: leaf ratio `2`, keys with
-coefficients in `[-127, 127]`. -/
+/-- The variance proxy `σ² · n (127² + 127²) / q²` at Falcon-512, keys with coefficients in
+`[-127, 127]`. -/
 @[expose] noncomputable def falcon512TailV : ℝ :=
-  2 * falcon512.sigma ^ 2 * (512 * (127 ^ 2 + 127 ^ 2)) / 12289 ^ 2
+  falcon512.sigma ^ 2 * (512 * (127 ^ 2 + 127 ^ 2)) / 12289 ^ 2
 
 private theorem sum_sq_le_of_abs_le {n : ℕ} (a b : Fin n → ℤ) (ha : ∀ j, |a j| ≤ 127)
     (hb : ∀ j, |b j| ≤ 127) : ∑ j, ((a j : ℝ) ^ 2 + (b j : ℝ) ^ 2) ≤ n * (127 ^ 2 + 127 ^ 2) := by
@@ -746,7 +669,7 @@ private theorem sum_sq_le_of_abs_le {n : ℕ} (a b : Fin n → ℤ) (ha : ∀ j,
 satisfying the NTRU equation, with coefficients in `[-127, 127]`, whose tree is the true tree with
 leaves in `[σmin, σmax]`, and the exact FFT fields,
 `preimageTailMass ≤ 1024 · 2 (1 + 2⁻³⁶)^1024 · exp(-(Z - T)² / (2V))` with
-`T = falcon512TailT ≈ 65018.71` and `V = falcon512TailV ≈ 6008.2`. -/
+`T = falcon512TailT ≈ 65018.71` and `V = falcon512TailV ≈ 3004.1`. -/
 theorem preimageTailMass_falcon512_le (prims : Primitives falcon512)
     (hfft : prims.fftInt = Primitives.exactFftInt falcon512)
     (htgt : prims.fftTarget = Primitives.exactFftTarget falcon512) (sk : SecretKey falcon512)
@@ -765,7 +688,6 @@ theorem preimageTailMass_falcon512_le (prims : Primitives falcon512)
     norm_num
   have hσ : falcon512.sigma = 1657366171829776 / 10000000000000 := rfl
   have hq : ((modulus : ℕ) : ℝ) = 12289 := by norm_num [modulus]
-  have hρ := trueTreeLeafRatio_le_two (by rw [hdepth]; norm_num) sk
   have hV0 : 0 < falcon512TailV := by rw [falcon512TailV]; positivity
   have hvar : ∀ i, sk.tree.devVar (coeffFst i) ≤ falcon512TailV ∧
       sk.tree.devVar (coeffSnd i) ≤ falcon512TailV := fun i => by
@@ -774,16 +696,11 @@ theorem preimageTailMass_falcon512_le (prims : Primitives falcon512)
     have hs2 := sum_sq_le_of_abs_le _ _ (fun j => (hkey j).1) (fun j => (hkey j).2.1)
     have hn512 : (falcon512.n : ℝ) = 512 := by norm_num [falcon512, ParameterSet.params]
     rw [hn512] at hs1 hs2
-    have hX : ∀ X : ℝ, 0 ≤ X → X ≤ 512 * (127 ^ 2 + 127 ^ 2) →
-        trueTreeLeafRatio falcon512 sk * falcon512.sigma ^ 2 * X / (modulus : ℝ) ^ 2 ≤
-          falcon512TailV := fun X hX0 hX => by
+    have hX : ∀ X : ℝ, X ≤ 512 * (127 ^ 2 + 127 ^ 2) →
+        falcon512.sigma ^ 2 * X / (modulus : ℝ) ^ 2 ≤ falcon512TailV := fun X hX => by
       rw [hq, falcon512TailV, div_le_div_iff_of_pos_right (by positivity)]
-      calc _ ≤ 2 * falcon512.sigma ^ 2 * X := by gcongr
-        _ ≤ _ := by gcongr
-    have hpos : ∀ (a b : Fin falcon512.n → ℤ), 0 ≤ ∑ j, ((a j : ℝ) ^ 2 + (b j : ℝ) ^ 2) :=
-      fun a b => Finset.sum_nonneg fun _ _ => by positivity
-    exact ⟨h1.trans (hX _ (hpos (fun j => sk.capF.get j) (fun j => sk.capG.get j)) hs1),
-      h2.trans (hX _ (hpos (fun j => sk.f.get j) (fun j => sk.g.get j)) hs2)⟩
+      exact mul_le_mul_of_nonneg_left hX (sq_nonneg _)
+    exact ⟨h1.trans (hX _ hs1), h2.trans (hX _ hs2)⟩
   have htarget : ∀ c i, |coeffFst i (toFFTTarget falcon512 prims c sk)| ≤ falcon512TailT ∧
       |coeffSnd i (toFFTTarget falcon512 prims c sk)| ≤ falcon512TailT := fun c i => by
     have h := abs_coeff_toFFTTarget_le hn prims hfft htgt sk (fun j => ⟨(hkey j).1,
@@ -811,7 +728,7 @@ private theorem exp_nat_ge_two_pow (m : ℕ) : (2 : ℝ) ^ m ≤ Real.exp m := b
 
 /-- **The Falcon-512 preimage tail at `Z = 2^33`**: at most `2⁻¹⁰⁰⁰` per signing attempt, for keys
 and trees as in `preimageTailMass_falcon512_le`. The bound proved there is about
-`2^(-8.9 · 10^15)`. -/
+`2^(-1.77 · 10^16)`. -/
 theorem preimageTailMass_falcon512_two_pow_33_le (prims : Primitives falcon512)
     (hfft : prims.fftInt = Primitives.exactFftInt falcon512)
     (htgt : prims.fftTarget = Primitives.exactFftTarget falcon512) (sk : SecretKey falcon512)
@@ -843,7 +760,7 @@ theorem preimageTailMass_falcon512_two_pow_33_le (prims : Primitives falcon512)
     _ = _ := one_mul _
 
 /-- **The Falcon-512 preimage tail at `Z = 80000`**: at most `2⁻¹⁰⁰⁰` per signing attempt, for keys
-and trees as in `preimageTailMass_falcon512_le`. The bound proved there is about `2^(-26935)`. -/
+and trees as in `preimageTailMass_falcon512_le`. The bound proved there is about `2^(-53881)`. -/
 theorem preimageTailMass_falcon512_80000_le (prims : Primitives falcon512)
     (hfft : prims.fftInt = Primitives.exactFftInt falcon512)
     (htgt : prims.fftTarget = Primitives.exactFftTarget falcon512) (sk : SecretKey falcon512)

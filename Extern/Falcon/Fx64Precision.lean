@@ -27,8 +27,8 @@ that pair:
 `idealExperiment_fx64_precision` is the transfer for `2 ≤ logn`, and
 `idealExperiment_fx64_precision_falcon512` its Falcon-512 instance at `λ = 128`, `Z = 2^33`, for
 keys satisfying the NTRU equation whose tree is the true tree with leaves in `[σmin, σmax]`, root
-factor slots at most `24.0001` and the other factor slots at most `0.9923`, when
-`K · maxAttempts ≤ 2^53` (`fx64_falcon512_budget`). Its additive term is
+factor slots at most `24.0001` and the other factor slots and leaf factors at most `0.9923`, when
+`K · maxAttempts ≤ 2^51` (`fx64_falcon512_budget`). Its additive term is
 `K · maxAttempts · 2⁻¹⁰⁰⁰`, from `preimageTailMass_falcon512_two_pow_33_le`.
 
 ## What is not proved
@@ -109,7 +109,7 @@ theorem fromFFTPreimage_fx64_eq (A : Arith64) (p : Params) (hn : p.n = 2 ^ p.log
 
 /-- **Rényi precision transfer at the fixed-point FFT primitives**, for `2 ≤ logn`, keys with
 coefficients in `[-127, 127]`, trees with leaves at least `σlo ≥ 1.277`, root factor slots at
-most `Lroot` and the other factor slots at most `Lin`, and `Z` with
+most `Lroot` and the other factor slots and leaf factors at most `Lin`, and `Z` with
 `fx64CosetDeviation (logn - 1) Z < 1/2`, under the budget
 `precisionRate λ σlo · K · maxAttempts · ffSamplingGrowth κ μroot μin · fx64TargetSqDeviation κ ≤
 log 2 / 2`, `κ = logn - 1`. -/
@@ -140,9 +140,9 @@ theorem idealExperiment_fx64_precision (A : Arith64) (p : Params) (hn : p.n = 2 
     maxAttempts K hbudget adv hK T hT hs hwin
 
 /-- The Falcon-512 budget at the fixed-point fields: at `λ = 128`, leaves at least `σmin`, growth
-constants `578.01` (root factor `24.0001`) and `2.6001` (inner factors `0.9923`), up to `2^53`
-signing attempts fit. -/
-theorem fx64_falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 53) :
+constants `578.01` (root factor `24.0001`) and `2.6001` (inner and leaf factors `0.9923`), up to
+`2^51` signing attempts fit. -/
+theorem fx64_falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 51) :
     precisionRate 128 falcon512.sigmaMin * (m * (ffSamplingGrowth 8 (57801 / 100)
       (26001 / 10000) * fx64TargetSqDeviation 8)) ≤ Real.log 2 / 2 := by
   have hσ : falcon512.sigmaMin = 12778336969128337 / 10000000000000000 := rfl
@@ -151,14 +151,14 @@ theorem fx64_falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 53) :
       ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) := by
     rw [hσ]; norm_num [precisionRate, ffSamplingGrowth]
   have hval : precisionRate 128 falcon512.sigmaMin *
-      ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * (2 ^ 53 * (1 / (4 * 10 ^ 21))) ≤
+      ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * (2 ^ 51 * (1 / (4 * 10 ^ 21))) ≤
         34 / 100 := by
     rw [hσ]; norm_num [precisionRate, ffSamplingGrowth]
-  have hm' : (m : ℝ) ≤ 2 ^ 53 := by exact_mod_cast hm
+  have hm' : (m : ℝ) ≤ 2 ^ 51 := by exact_mod_cast hm
   calc _ = precisionRate 128 falcon512.sigmaMin *
         ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * (m * fx64TargetSqDeviation 8) := by
         ring
-    _ ≤ _ * (2 ^ 53 * (1 / (4 * 10 ^ 21))) := mul_le_mul_of_nonneg_left
+    _ ≤ _ * (2 ^ 51 * (1 / (4 * 10 ^ 21))) := mul_le_mul_of_nonneg_left
         (mul_le_mul hm' fx64TargetSqDeviation_falcon512 hE0 (by positivity)) hP
     _ ≤ 34 / 100 := hval
     _ ≤ Real.log 2 / 2 := by linarith [Real.log_two_gt_d9]
@@ -166,9 +166,9 @@ theorem fx64_falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 53) :
 /-- **Rényi precision transfer at the fixed-point FFT primitives for Falcon-512**, at `λ = 128`
 and `Z = 2^33`, for keys satisfying the NTRU equation with coefficients in `[-127, 127]`, whose
 tree is the true tree with leaves in `[σmin, σmax]`, root factor slots at most `24.0001` and the
-other factor slots at most `0.9923`, and an experiment making at most `K` signing queries with
-`maxAttempts` attempts each and `K · maxAttempts ≤ 2^53`: an event of probability above
-`T · 2^{-127}` when the fixed-point bundle signs with the ideal sampler has probability above
+other factor slots and leaf factors at most `0.9923`, and an experiment making at most `K` signing
+queries with `maxAttempts` attempts each and `K · maxAttempts ≤ 2^51`: an event of probability
+above `T · 2^{-127}` when the fixed-point bundle signs with the ideal sampler has probability above
 `T · 2^{-128}` when the exact bundle does, up to `K · maxAttempts · 2⁻¹⁰⁰⁰`. The factor bounds are
 the root check `γroot = 24` of the modified NTRUGen of ePrint 2026/1531 (Alg. 2, l. 14-15) and its
 Lemma 8 at `γhybrid = 4`; neither is a check of Falcon round 3 or FIPS 206 key generation. -/
@@ -177,7 +177,7 @@ theorem idealExperiment_fx64_precision_falcon512 (A : Arith64) (pk : PublicKey f
     (htree : sk.tree = trueTree falcon512 sk) (hkey : KeyCoeffsLe127 sk)
     (hleaves : sk.tree.LeavesIn falcon512.sigmaMin falcon512.sigmaMax)
     (hfactors : sk.tree.FactorsLeRoot (240001 / 10000) (9923 / 10000)) (maxAttempts K : ℕ)
-    (hKM : K * maxAttempts ≤ 2 ^ 53)
+    (hKM : K * maxAttempts ≤ 2 ^ 51)
     {α : Type} [MeasurableSpace α] [Countable α] [MeasurableSingletonClass α]
     (adv : OracleComp (unifSpec + signOracleSpec) α) (hK : IsQueryBoundP adv IsSignQuery K)
     (T : ℝ≥0∞) (hT : 1 ≤ T) {s : Set α} (hs : MeasurableSet s)

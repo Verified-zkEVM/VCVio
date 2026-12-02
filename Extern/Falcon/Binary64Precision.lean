@@ -40,7 +40,7 @@ against the exact packed FFT. This file discharges the hypotheses of
 `idealExperiment_binary64_precision` is the transfer for `2 ≤ logn ≤ 9`, and
 `idealExperiment_binary64_precision_falcon512` its Falcon-512 instance at `λ = 128`, `Z = 80000`,
 for trees with leaves in `[σmin, σmax]`, root factor slots at most `24.0001` and the other factor
-slots at most `0.9923`, when `K · maxAttempts ≤ 2^18` (`falcon512_budget`).
+slots and leaf factors at most `0.9923`, when `K · maxAttempts ≤ 2^16` (`falcon512_budget`).
 
 ## What is not proved
 
@@ -397,7 +397,7 @@ theorem slotsSqDist_toFFTTarget_binary64 (p : Params) (hn : p.n = 2 ^ p.logn) (h
 
 /-- **Rényi precision transfer at the binary64 FFT primitives**, for `2 ≤ logn ≤ 9`, keys with
 coefficients in `[-127, 127]`, trees with leaves at least `σlo ≥ 1.277`, root factor slots at
-most `Lroot` and the other factor slots at most `Lin`, and `Z` with
+most `Lroot` and the other factor slots and leaf factors at most `Lin`, and `Z` with
 `cosetDeviation (logn - 1) Z < 1/2`, under the budget
 `precisionRate λ σlo · K · maxAttempts · ffSamplingGrowth κ μroot μin · targetSqDeviation κ ≤
 log 2 / 2`, `κ = logn - 1`. -/
@@ -427,8 +427,9 @@ theorem idealExperiment_binary64_precision (p : Params) (hn : p.n = 2 ^ p.logn)
     maxAttempts K hbudget A hK T hT hs hwin
 
 /-- The Falcon-512 budget: at `λ = 128`, leaves at least `σmin`, growth constants `578.01` (root
-factor `24.0001`) and `2.6001` (inner factors `0.9923`), up to `2^18` signing attempts fit. -/
-theorem falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 18) :
+factor `24.0001`) and `2.6001` (inner and leaf factors `0.9923`), up to `2^16` signing attempts
+fit. -/
+theorem falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 16) :
     precisionRate 128 falcon512.sigmaMin * (m * (ffSamplingGrowth 8 (57801 / 100)
       (26001 / 10000) * targetSqDeviation 8)) ≤ Real.log 2 / 2 := by
   have hσ : falcon512.sigmaMin = 12778336969128337 / 10000000000000000 := rfl
@@ -438,15 +439,15 @@ theorem falcon512_budget (m : ℕ) (hm : m ≤ 2 ^ 18) :
     norm_num [precisionRate, ffSamplingGrowth, targetSqDeviation, targetFftErrorL2, fftError,
       etaF, u]
   have hval : precisionRate 128 falcon512.sigmaMin *
-      (ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * targetSqDeviation 8) * 2 ^ 18 ≤
+      (ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * targetSqDeviation 8) * 2 ^ 16 ≤
         34 / 100 := by
     rw [hσ]
     norm_num [precisionRate, ffSamplingGrowth, targetSqDeviation, targetFftErrorL2, fftError,
       etaF, u]
-  have hm' : (m : ℝ) ≤ 2 ^ 18 := by exact_mod_cast hm
+  have hm' : (m : ℝ) ≤ 2 ^ 16 := by exact_mod_cast hm
   calc _ = precisionRate 128 falcon512.sigmaMin *
         (ffSamplingGrowth 8 (57801 / 100) (26001 / 10000) * targetSqDeviation 8) * m := by ring
-    _ ≤ _ * 2 ^ 18 := mul_le_mul_of_nonneg_left hm' hX
+    _ ≤ _ * 2 ^ 16 := mul_le_mul_of_nonneg_left hm' hX
     _ ≤ 34 / 100 := hval
     _ ≤ Real.log 2 / 2 := by linarith [Real.log_two_gt_d9]
 
@@ -456,9 +457,9 @@ theorem cosetDeviation_falcon512_80000 : cosetDeviation 8 80000 < 1 / 2 := by
 
 /-- **Rényi precision transfer at the binary64 FFT primitives for Falcon-512**, at `λ = 128` and
 `Z = 80000`, for keys with coefficients in `[-127, 127]`, trees with leaves in `[σmin, σmax]`,
-root factor slots at most `24.0001` and the other factor slots at most `0.9923`, and an
-experiment making at most `K` signing queries with `maxAttempts` attempts each and
-`K · maxAttempts ≤ 2^18`: an event of probability above `T · 2^{-127}` when the binary64 bundle
+root factor slots at most `24.0001` and the other factor slots and leaf factors at most `0.9923`,
+and an experiment making at most `K` signing queries with `maxAttempts` attempts each and
+`K · maxAttempts ≤ 2^16`: an event of probability above `T · 2^{-127}` when the binary64 bundle
 signs with the ideal sampler has probability above `T · 2^{-128}` when the exact bundle does, up
 to `K · maxAttempts · preimageTailMass`. The factor bounds are the root check `γroot = 24` of the
 modified NTRUGen of ePrint 2026/1531 (Alg. 2, l. 14-15) and its Lemma 8 at `γhybrid = 4`; neither
@@ -467,7 +468,7 @@ theorem idealExperiment_binary64_precision_falcon512 (pk : PublicKey falcon512)
     (sk : SecretKey falcon512) (hkey : KeyCoeffsLe127 sk)
     (hleaves : sk.tree.LeavesIn falcon512.sigmaMin falcon512.sigmaMax)
     (hfactors : sk.tree.FactorsLeRoot (240001 / 10000) (9923 / 10000)) (maxAttempts K : ℕ)
-    (hKM : K * maxAttempts ≤ 2 ^ 18)
+    (hKM : K * maxAttempts ≤ 2 ^ 16)
     {α : Type} [MeasurableSpace α] [Countable α] [MeasurableSingletonClass α]
     (A : OracleComp (unifSpec + signOracleSpec) α) (hK : IsQueryBoundP A IsSignQuery K)
     (T : ℝ≥0∞) (hT : 1 ≤ T) {s : Set α} (hs : MeasurableSet s)
