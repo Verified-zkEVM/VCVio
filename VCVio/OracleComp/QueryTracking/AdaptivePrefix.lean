@@ -12,28 +12,71 @@ public import VCVio.EvalDist.Monad.Measure
 import VCVio.OracleComp.QueryTracking.Birthday
 
 /-!
-# Adaptive-prefix bounds for shared random oracles
+# Adaptive-prefix bounds for a shared random oracle
 
-This module isolates the stopping-time argument used by transcript extractors. A computation has
-an adaptive prefix, whose completed query log determines a later suffix. Both phases run against
-one lazy random function. The proof inducts on the still-running prefix rather than conditioning on
-its realized query count.
+This file bounds the success probability of a two-phase computation that queries one lazily
+sampled random oracle `ι →ₒ Y`. The *prefix* `prefixComp` runs first and may decide adaptively
+when to stop. The *suffix* is chosen from the prefix's output and from the log of the prefix's
+queries, and runs against the same cache. `OracleComp.adaptivePrefixRunFrom` runs the prefix
+with `OracleSpec.cachingLoggingOracle`, which caches answers and logs every query (cache hits
+included), and then runs the suffix with `OracleSpec.cachingOracle` from the resulting cache.
 
-For `m` remaining prefix-plus-continuation queries, `k` populated cache keys, and `c` future
-prefix cache misses, the potential is
+The bound has two parts. The first part bounds the probability that a cache miss of the prefix
+creates a collision in the cache (two distinct inputs with equal answers,
+`OracleComp.CacheHasCollision`). In a cache without collisions and with at most `k` populated
+inputs, a fresh uniform answer creates a collision with probability at most `k / |Y|`, where
+`|Y|` is `Nat.card Y`. The second part is a hypothesis `hterminal`, which
+bounds the probability that the suffix wins once the prefix has stopped. It has the form
+`targetCount k' * (m' + overhead) / |Y|`, where `k'` bounds the populated inputs of the cache and
+`m'` bounds the remaining queries. It is typically a fresh-hit bound for a finite set of target
+values, such as `OracleComp.prEvent_cache_hits_targets_le_of_noCollision_homogeneous`, and
+`targetCount k'` can be the number of distinct values that an extractor can expose from a cache
+with `k'` populated inputs.
 
-`c * k + choose(c, 2) + targetCount (k + c) * (m - c + overhead)`.
+The numerator of the final bound is a *potential*, the maximum of an *energy* over the number of
+further cache misses. With `m` queries left (prefix and continuation together), `k` populated
+inputs, and `c` further cache misses of the prefix, the energy is
 
-The first two terms pay for collisions introduced by the adaptive prefix. The last term is supplied
-by a caller-specific terminal theorem, normally a finite-target fresh-hit bound for the suffix.
-`targetCount` can describe how many distinct values a transcript extractor can expose from a cache
-of a given size. This separation keeps Merkle-specific extraction invariants out of the generic
-random-oracle stopping argument.
+`c * k + choose c 2 + targetCount (k + c) * (m - c + overhead)`.
 
-The theorem currently lives in `Type` because the birthday-bound primitive
-`card_responses_creating_cacheCollision_le` is specialized to `OracleSpec.{0, 0}`. Lifting that
-infrastructure to independent universes is deferred; the restriction is inherited rather than
-mathematical.
+The first two terms add up the collision bounds `k, k + 1, …, k + c - 1` of the `c` misses, and
+the last term is the terminal bound after them. The potential is the maximum of the energy over
+`c ≤ m`. The main theorem says that the suffix wins with probability at most the potential
+divided by `|Y|`, however the prefix decides when to stop.
+
+Probabilities are taken with each query answered by an independent uniform sample from `Y`: an
+`EvalDistSemantics` with uniform queries for `OracleComp.measure_adaptivePrefixRunFrom_le`, and
+the answer distribution `OracleSpec.UniformAnswerMeasure` for
+`OracleComp.prEvent_adaptivePrefixRunFrom_le`. Both handlers answer a repeated query from the
+cache.
+
+## Main definitions
+
+* `OracleComp.adaptivePrefixEnergy`: the energy `c * k + choose c 2 + targetCount (k + c) *
+  (m - c + overhead)` after `c` further cache misses.
+* `OracleComp.adaptivePrefixPotential`: the maximum of the energy over `c ≤ m`.
+* `OracleComp.adaptivePrefixRunFrom`: run the prefix with caching and logging, then the suffix
+  with caching, from a given cache and log.
+
+## Main statements
+
+* `OracleComp.measure_adaptivePrefixRunFrom_le`: under any distribution semantics with uniform
+  queries, the suffix wins with probability at most `potential / |Y|`.
+* `OracleComp.prEvent_adaptivePrefixRunFrom_le`: the same bound with uniform answers.
+
+## Implementation notes
+
+The proof inducts on the prefix while it runs. It does not condition on the number of queries
+the prefix makes, which depends on the answers.
+
+The theorems never run `continuation`. It enters only through query bounds: `remaining` bounds
+the queries of `prefixComp >>= continuation`, and `hterminal` receives a query bound for
+`continuation x`. The target count is a parameter, which keeps facts about a particular
+extractor, such as a Merkle tree extractor, out of this file.
+
+The statements take `ι`, `Y` and the other types in `Type` because
+`OracleComp.card_responses_creating_cacheCollision_le`, which the proof uses, is stated for
+`OracleSpec.{0, 0}`. The restriction comes from that lemma, not from the mathematics.
 -/
 
 @[expose] public section
@@ -44,12 +87,19 @@ namespace OracleComp
 
 variable {ι Y X R C : Type}
 
-/-- Error energy after `prefixMisses` further fresh inputs in an adaptive prefix. -/
+/-- The energy after `prefixMisses` further cache misses of the prefix, with `remaining` queries
+left and `cached` populated inputs. The term `prefixMisses * cached + choose prefixMisses 2` is the
+sum over those misses of `cached + j`, the bound on the number of answers that make the `j`-th
+miss create a collision. The term
+`targetCount (cached + prefixMisses) * (remaining - prefixMisses + overhead)` is the terminal bound
+after them. -/
 def adaptivePrefixEnergy (targetCount : ℕ → ℕ) (overhead remaining cached prefixMisses : ℕ) : ℕ :=
   prefixMisses * cached + prefixMisses.choose 2 +
     targetCount (cached + prefixMisses) * (remaining - prefixMisses + overhead)
 
-/-- Maximum adaptive-prefix energy over every possible number of future cache misses. -/
+/-- The potential: the maximum of `adaptivePrefixEnergy` over every number
+`prefixMisses ≤ remaining` of further cache misses of the prefix. Divided by `|Y|`, it bounds the
+probability that the suffix wins in `OracleComp.measure_adaptivePrefixRunFrom_le`. -/
 def adaptivePrefixPotential (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) : ℕ :=
   (Finset.range (remaining + 1)).sup fun prefixMisses =>
     adaptivePrefixEnergy targetCount overhead remaining cached prefixMisses
@@ -120,8 +170,10 @@ private lemma adaptivePrefixPotential_miss_le
   simp only [Finset.mem_range] at hprefix ⊢
   omega
 
-/-- Execute a still-running adaptive prefix with a combined cache/log state, then run the
-caller-supplied suffix from the resulting state. -/
+/-- Run `prefixComp` with `cachingLoggingOracle` from the cache `cache` and the log `log`, which
+caches answers and appends every query to the log. Then run `suffix x finalLog`, where `x` is the
+prefix's output and `finalLog` its final log, with `cachingOracle` from the prefix's final cache.
+Returns the suffix's output and the final cache. -/
 def adaptivePrefixRunFrom
     [DecidableEq ι]
     (suffix : X → (ι →ₒ Y).QueryLog → OracleComp (ι →ₒ Y) R)
@@ -132,12 +184,19 @@ def adaptivePrefixRunFrom
   (simulateQ (ι →ₒ Y).cachingLoggingOracle prefixComp).run (cache, log) >>= fun z =>
     (simulateQ (ι →ₒ Y).cachingOracle (suffix z.1 z.2.2)).run z.2.1
 
-/-- **Adaptive-prefix shared-ROM bound.**
+/-- **Adaptive-prefix bound.** Let each query be answered by an independent uniform sample from
+`Y` (hypothesis `hquery`). Let `prefixComp >>= continuation` make at most `remaining` queries in
+total. Start from a cache without collisions whose populated inputs lie in a set of at most
+`cached` elements, and a log with the same input-answer pairs as the cache. Suppose `hterminal`:
+for every prefix output `x` and every cache and log that satisfy the same conditions with
+`terminalCached` in place of `cached`, if `continuation x` makes at most `terminalRemaining`
+queries, then the suffix wins with probability at most
+`targetCount terminalCached * (terminalRemaining + overhead) / |Y|`. Then the run
+`adaptivePrefixRunFrom suffix prefixComp cache log` wins with probability at most
+`adaptivePrefixPotential targetCount overhead remaining cached / |Y|`.
 
-The prefix and its abstract continuation have total query bound `remaining`. The terminal
-hypothesis supplies the caller-specific bound once the prefix stops, under the exact cache/log
-invariants maintained by `cachingLoggingOracle`. The conclusion is valid even when the prefix
-adaptively decides when to stop and repeats cached queries. -/
+The bound holds although the prefix decides adaptively when to stop and may repeat cached
+queries. -/
 theorem measure_adaptivePrefixRunFrom_le
     [DecidableEq ι] [Finite Y]
     [MeasurableSpace Y] [DiscreteMeasurableSpace Y]
@@ -286,7 +345,9 @@ theorem measure_adaptivePrefixRunFrom_le
             targetCount overhead remaining cached hremaining
         · exact zero_le
 
-/-- The adaptive-prefix bound for events under uniform oracle semantics. -/
+/-- The bound of `measure_adaptivePrefixRunFrom_le` for probabilities under the answer distribution
+`OracleSpec.UniformAnswerMeasure (ι →ₒ Y)`, which answers each query uniformly: the run wins with
+probability at most `adaptivePrefixPotential targetCount overhead remaining cached / Nat.card Y`. -/
 theorem prEvent_adaptivePrefixRunFrom_le
     [DecidableEq ι] [Finite Y] [UniformAnswerMeasure (ι →ₒ Y)]
     (suffix : X → (ι →ₒ Y).QueryLog → OracleComp (ι →ₒ Y) R)

@@ -109,6 +109,8 @@ universe.
 | File | Role |
 |------|------|
 | `VCVio/OracleComp/QueryTracking/WriterCost.lean` | `AddWriterT` cost facts and `QueryImpl` writer-cost instrumentation |
+| `VCVio/OracleComp/QueryTracking/WriterCost/Fusion.lean` | Interpreting a program whose queries are charged. Charging and then interpreting agrees with interpreting by the charged handler. A realization whose every run costs the query's charge moves the charge to the target interface |
+| `VCVio/OracleComp/QueryTracking/WriterCost/Meter.lean` | `IsMetered`: a cost-writer program whose written cost is the ordered weight of its queries, read by a passive counter in extra handler state (`IsMetered.run_extendState`) |
 | `VCVio/OracleComp/QueryTracking/QueryCost.lean` | Generic query-cost accounting for direct-style `HasQuery.Program` computations |
 | `VCVio/OracleComp/QueryTracking/CostModel.lean` | `OracleComp`-specific facade over the generic semantics |
 | `VCVio/OracleComp/QueryTracking/CostModel/Simulation.lean` | Weighted cost bounds for actual oracle-query substitution |
@@ -117,6 +119,7 @@ universe.
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
 | `VCVio/OracleComp/QueryTracking/AdaptivePrefix.lean` | Shared-ROM stopping-time bounds for an adaptive prefix followed by a transcript-dependent suffix |
+| `VCVio/CryptoFoundations/SignatureAlg/CountedExperiment/Meter.lean` | Passive query meters on counted signing experiments, under any stateful handler. When the policy is phase-independent and does not charge signing attempts, the meter adds the full recorded cost. Otherwise it adds the image of that cost under an additive projection that is phase-independent on ambient queries and zero on attempt charges. An `IsQueryBoundP` cap on the plain experiment bounds a projection to `ℕ`. That projection charges at most one for each query satisfying the cap's predicate and nothing for any other |
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
 | `ToMathlib/Probability/TailSums.lean` | Tail-sum integration for measurable Nat observables under arbitrary measures |
 

@@ -142,18 +142,7 @@ theorem phase_query_normalforms :
     have queryForward :
         (liftM (Native.query input) : OracleQuery Common (Native.Range input)) =
           Common.query (.inl input) := by
-      change (liftM (liftM (liftM (Native.query input) :
-        OracleQuery (unifSpec + (H + (Raw + O))) (Native.Range input)) :
-        OracleQuery (unifSpec + ((H + Raw) + O)) (Native.Range input)) :
-        OracleQuery Common (Native.Range input)) = _
-      rcases input with n | (typed | bytes)
-      · rw [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_right_add_right_add_query, OracleQuery.liftM_add_assoc_query]
-      · simp only [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_add_assoc_query, OracleQuery.liftM_add_right_query]
-      · simp only [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_add_left_query, OracleQuery.liftM_add_right_query,
-          OracleQuery.liftM_add_assoc_query]
+      rcases input with n | (typed | bytes) <;> rfl
     have forward :
         (liftM (Native.query input) : OracleComp Common (Native.Range input)) =
           (liftM (Common.query (.inl input)) : OracleComp Common (Native.Range input)) := by

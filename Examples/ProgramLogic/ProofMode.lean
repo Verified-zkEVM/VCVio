@@ -7,6 +7,8 @@ Authors: Quang Dao
 module
 
 public import VCVio.ProgramLogic.Tactics
+public import VCVio.OracleComp.ProbComp.Basic
+public import VCVio.OracleComp.SimSemantics.QueryImpl.Basic
 
 /-!
 # Proof-Mode Entry / Exit Tactic Examples
@@ -40,6 +42,28 @@ example {m : Type → Type} [Monad m] [LawfulMonad m]
     (query : (PFunctor.monomial Bool Nat).A) (state : Nat) :
     h.run (PFunctor.FreeM.lift query) state = (h query).run state := by
   handler_step
+
+/-- A counter that answers `true` and counts while it is below three, and `false` after. -/
+@[simps]
+def boundedCounter : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
+  toFun _ := do
+    let n ← get
+    if n < 3 then
+      set (n + 1)
+      return true
+    else
+      return false
+
+/-- `handler_step` reads the state of a handler step and exposes the branch on its guard. -/
+example (n : ℕ) (h : n < 3) : (boundedCounter ()).run n = pure (true, n + 1) := by
+  simp only [boundedCounter]
+  handler_step
+  rw [ite_eq_left h, pure_bind]
+
+example (n : ℕ) (h : ¬n < 3) : (boundedCounter ()).run n = pure (false, n) := by
+  simp only [boundedCounter]
+  handler_step
+  rw [ite_eq_right h]
 
 end HandlerNormalization
 

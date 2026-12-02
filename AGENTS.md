@@ -274,7 +274,8 @@ entries across all six checked libraries and refuses additions. PR CI also check
 only shrinks against the merge base.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
-executables to `--test`, and `--axioms` adds the axiom sweep. The eager-initialisation
+executables to `--test`, and `--axioms` adds the axiom sweep. `--acvp` downloads the pinned NIST
+ACVP-Server files and checks the SLH-DSA byte-model fixtures against them. The eager-initialisation
 ratchet runs in the default pass, after the boundary ratchets, since it reads the oleans
 the build just produced; `--test` runs it a second time over `VCVioTest` and
 `LatticeCryptoTest`, whose oleans `lake test` has just built.
@@ -304,16 +305,21 @@ After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every
 declaration in the non-test libraries, held at zero debt. Any declaration depending on
 `sorryAx` or on a non-standard axiom fails `--check`; that includes native trust
-(`native_decide`, which mints per-declaration `._native.` axioms). The committed baseline
-`scripts/axiom_baseline.json` must stay `{"sorry": [], "nonstandard": []}`: a nonempty one
-is a policy error rather than an allowlist, and `lake exe axiomsweep --update-baseline`
-refuses to write one. `Interop/` is excluded here: each sub-project's CI job sweeps the roots of
-its default libraries against the same baseline. The `VCVioAxiomSweepTestFixtures` library carries
+(`native_decide`, which mints per-declaration `._native.` axioms). There is no baseline or
+allowlist. `Interop/` is excluded here: each sub-project's CI job sweeps the roots of its
+default libraries with the same `--check`. The `VCVioAxiomSweepTestFixtures` library carries
 synthetic taint for the tool's own tests and is deliberately excluded from every
 aggregate. Pull-request and merge-queue runs skip the tool's self-test, and the init sweep's,
 unless `scripts/`, the toolchain, the manifest, the lakefile or the build workflow changed: their
 fixtures depend on nothing else, so the result is the one the last `main` run recorded. `main`,
 the nightly and manual runs always run them; the sweeps themselves run everywhere.
+
+The sweep cannot see a declaration added with `debug.skipKernelTC` set, or through
+`addDeclWithoutChecking` or `addDeclCore`: the kernel never checked it, and it depends on no
+axiom. `uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.py` runs PolyFun's
+checker, which rejects these routes in every Lean file the repository tracks, outside comments.
+Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
+builds the option name at run time.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
@@ -437,6 +443,8 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **All notation**: [`docs/agents/notation.md`](docs/agents/notation.md)
 - **Proof workflows (game-hopping, reductions)**: [`docs/agents/proof-workflows.md`](docs/agents/proof-workflows.md)
 - **Gotchas and troubleshooting**: [`docs/agents/gotchas.md`](docs/agents/gotchas.md)
+- **What module and declaration docstrings contain, and how to keep them true**:
+  [`docs/agents/docstrings.md`](docs/agents/docstrings.md)
 - **Writing documentation, docstrings and PR text (advice, not a gate)**:
   [`docs/agents/writing.md`](docs/agents/writing.md), with the
   [writing workflow](docs/agents/write-technical-prose.md) and the

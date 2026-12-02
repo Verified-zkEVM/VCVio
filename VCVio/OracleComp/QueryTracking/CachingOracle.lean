@@ -12,17 +12,56 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
-# Caching Queries Made by a Computation
+# Caching Oracle Queries
 
-This file defines a modifier `QueryImpl.withCaching` that modifies a query implementation to
-cache results to return to the same query in the future.
+This file defines the handler transformer `QueryImpl.withCaching` and the caching oracle
+`OracleSpec.cachingOracle`. Given a handler `so : QueryImpl spec m`, the handler `so.withCaching`
+keeps a cache of type `spec.QueryCache` in a `StateT` layer over `m`. On a query `t` it looks `t`
+up in the cache. On a hit it returns the cached answer without calling `so`. On a miss it calls
+`so t`, caches the answer, and returns it. Within one run, every query at the same input gets the
+same answer.
 
-We also define `cachingOracle`, which caches queries to the oracles in `spec`,
-querying fresh values from `spec` if no cached value exists.
+Applying the transformer to the forwarding handler `QueryImpl.id' spec`, which answers each
+query by making it, gives `OracleSpec.cachingOracle`: it runs a computation against its own
+oracles and answers repeated queries from the cache. Run it as
+`(simulateQ spec.cachingOracle oa).run ∅`. Applying the transformer to `uniformSampleImpl` gives
+the lazily sampled random oracle `OracleSpec.randomOracle = uniformSampleImpl.withCaching`
+(in `RandomOracle/Basic.lean`).
 
-A cached run of a program whose queries all satisfy a predicate `P` does not read the cache
-outside `P`: from two caches that agree on `P` it returns the same results
-(`QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy`).
+`QueryImpl.withCachingAux` caches like `withCaching` and also threads an auxiliary state that the
+caller updates on hits and misses. `QueryImpl.withCachingTraceAppend` (in
+`CachingLoggingOracle.lean`) is built from it.
+
+## Main definitions
+
+* `QueryImpl.withCaching`: the handler transformer that answers repeated queries from a
+  `spec.QueryCache` and forwards new queries to the base handler.
+* `QueryImpl.withCachingAux`: `withCaching` with an extra state component of type `Q`, updated
+  by caller-supplied functions `hit` and `miss`.
+* `OracleSpec.cachingOracle`: `(QueryImpl.id' spec).withCaching`, which caches the answers of a
+  computation's own oracles.
+* `OracleSpec.withCacheOverlay`: runs a computation against `cachingOracle` from a given cache
+  and discards the final cache.
+
+## Main statements
+
+* `QueryImpl.withCaching_run_some`, `QueryImpl.withCaching_run_none`: one step of
+  `so.withCaching` on a cache hit and on a cache miss.
+* `QueryImpl.withCaching_run_eq_cacheQuery`: every possible outcome of one step records its
+  answer at the queried input and leaves every other cache entry unchanged.
+* `OracleComp.simulateQ_cachingOracle_cache_le`: a run of `cachingOracle` only extends the cache.
+* `QueryImpl.withCachingAux_run_proj_eq`: if `miss` returns the same answers as `base`, dropping
+  the auxiliary state from a `withCachingAux` run gives the `base.withCaching` run.
+* `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy`: if every query of `oa`
+  satisfies `P`, a cached run of `oa` has the same output from any two caches that agree at every
+  input satisfying `P`. The run does not read the cache outside `P`.
+* `OracleComp.IsTotalQueryBound.simulateQ_run_withCaching`, with the variants for
+  `IsQueryBoundP` and `IsPerIndexQueryBound`: a query bound on `oa` also bounds
+  `(simulateQ so.withCaching oa).run cache` when each `so t` makes at most one query.
+* `cachingOracle.isTotalQueryBound_run_simulateQ`, with the variants
+  `cachingOracle.isQueryBoundP_run_simulateQ` and
+  `cachingOracle.isPerIndexQueryBound_run_simulateQ`: a query bound on `oa` also bounds
+  `(simulateQ spec.cachingOracle oa).run cache`.
 -/
 
 @[expose] public section
@@ -39,7 +78,13 @@ namespace QueryImpl
 
 variable {m : Type u → Type v} [Monad m]
 
-/-- Modify a query implementation to cache previous call and return that output in the future. -/
+/-- Add a query cache to the handler `so`. The handler `so.withCaching` keeps a cache of type
+`spec.QueryCache` in a `StateT` layer over `m`. On a query `t` whose answer is cached, it returns
+that answer without calling `so`. On a new query, it calls `so t`, caches the answer, and returns
+it. Run it as `(simulateQ so.withCaching oa).run cache`.
+
+Its main use is the lazily sampled random oracle
+`OracleSpec.randomOracle = uniformSampleImpl.withCaching`. -/
 def withCaching (so : QueryImpl spec m) : QueryImpl spec (StateT spec.QueryCache m) where
   toFun t := do match (← get) t with
     | Option.some u => return u
@@ -54,11 +99,15 @@ def withCaching (so : QueryImpl spec m) : QueryImpl spec (StateT spec.QueryCache
         let u ← so t
         modifyGet fun cache => (u, cache.cacheQuery t u)) := rfl
 
+/-- Cache hit: when `cache t = some u`, one step of `so.withCaching` returns `u` and leaves the
+cache unchanged, without calling `so`. -/
 lemma withCaching_run_some [LawfulMonad m] (so : QueryImpl spec m) {t : spec.Domain}
     {cache : spec.QueryCache} {u : spec.Range t} (hcache : cache t = some u) :
     (so.withCaching t).run cache = pure (u, cache) := by
   simp [hcache]
 
+/-- Cache miss: when `cache t = none`, one step of `so.withCaching` calls `so t` once and caches
+its answer at `t`. -/
 lemma withCaching_run_none [LawfulMonad m] (so : QueryImpl spec m) {t : spec.Domain}
     {cache : spec.QueryCache} (hcache : cache t = none) :
     (so.withCaching t).run cache =
@@ -71,11 +120,12 @@ section CachingAux
 
 variable {Q : Type w} {m' : Type (max u w) → Type v} [Monad m']
 
-/-- Cache responses while threading an auxiliary state component.
+/-- Cache answers like `withCaching` while threading an auxiliary state of type `Q`. The state is
+`spec.QueryCache × Q`. On a query `t` whose answer `u` is cached, the handler returns `u` and
+replaces the auxiliary state `q` by `hit t u cache q`. On a miss, `miss t cache q` computes the
+answer and the next auxiliary state, and the handler caches the answer.
 
-The cache is consulted first. On a hit, the cached response is returned and the auxiliary state is
-updated by `hit`. On a miss, `miss` produces both the response and the next auxiliary state; the
-response is then installed in the cache. -/
+`QueryImpl.withCachingTraceAppend` uses the auxiliary state for a trace of the queries. -/
 def withCachingAux
     (hit : (t : spec.Domain) → spec.Range t → spec.QueryCache → Q → Q)
     (miss : (t : spec.Domain) → spec.QueryCache → Q → m' (spec.Range t × Q)) :
@@ -393,6 +443,9 @@ namespace OracleComp
 variable {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}
   {ι' : Type u} {spec' : OracleSpec ι'} {α : Type u}
 
+/-- If `oa` makes at most `n` queries satisfying `p`, each `so t` with `p t` makes at most one
+query satisfying `q`, and each `so t` with `¬ p t` makes none, then
+`(simulateQ so.withCaching oa).run cache` makes at most `n` queries satisfying `q`. -/
 theorem IsQueryBoundP.simulateQ_run_withCaching
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     (so : QueryImpl spec (OracleComp spec'))
@@ -407,6 +460,8 @@ theorem IsQueryBoundP.simulateQ_run_withCaching
     (fun t hnp => QueryImpl.isQueryBoundP_run_withCaching so t (hstep_np t hnp))
     cache
 
+/-- If `oa` makes at most `n` queries and each `so t` makes at most one, then
+`(simulateQ so.withCaching oa).run cache` makes at most `n` queries. -/
 theorem IsTotalQueryBound.simulateQ_run_withCaching
     (so : QueryImpl spec (OracleComp spec'))
     {oa : OracleComp spec α} {n : ℕ}
@@ -418,6 +473,8 @@ theorem IsTotalQueryBound.simulateQ_run_withCaching
     (fun t => QueryImpl.isTotalQueryBound_run_withCaching so t (hstep t))
     cache
 
+/-- If `oa` satisfies the per-index query bound `qb` and each `so t` queries only `t`, at most
+once, then `(simulateQ so.withCaching oa).run cache` also satisfies `qb`. -/
 theorem IsPerIndexQueryBound.simulateQ_run_withCaching
     (so : QueryImpl spec (OracleComp spec))
     {oa : OracleComp spec α} {qb : ι → ℕ}
@@ -431,17 +488,21 @@ theorem IsPerIndexQueryBound.simulateQ_run_withCaching
 
 end OracleComp
 
-/-- Oracle for caching queries to the oracles in `spec`, querying fresh values if needed. -/
+/-- The caching oracle for `spec`: `(QueryImpl.id' spec).withCaching`. It keeps a cache of type
+`spec.QueryCache`. On a query `t` it returns the cached answer when `t` is cached, and otherwise
+makes the query `t` to `spec` and caches the answer. Running
+`(simulateQ spec.cachingOracle oa).run ∅` runs `oa` against its own oracles, answers each repeated
+query with its first answer, and returns the output with the final cache. -/
 @[inline, reducible] def OracleSpec.cachingOracle :
     QueryImpl spec (StateT spec.QueryCache (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCaching
+  (QueryImpl.id' spec).withCaching
 
 namespace cachingOracle
 
 /-- Definitional unfold of `cachingOracle` as caching wrapped around the lifting handler. -/
 lemma eq_withCaching :
     (spec.cachingOracle : QueryImpl spec (StateT spec.QueryCache (OracleComp spec))) =
-      (QueryImpl.ofLift spec (OracleComp spec)).withCaching := rfl
+      (QueryImpl.id' spec).withCaching := rfl
 
 lemma apply_eq (t : spec.Domain) : cachingOracle t =
     (do match (← get) t with
@@ -459,7 +520,7 @@ lemma run_some {t : spec.Domain} {cache : spec.QueryCache} {u : spec.Range t}
 lemma run_none {t : spec.Domain} {cache : spec.QueryCache} (h : cache t = none) :
     (cachingOracle t).run cache =
       (fun u => (u, cache.cacheQuery t u)) <$> (liftM (query t) : OracleComp spec _) := by
-  rw [eq_withCaching, QueryImpl.withCaching_run_none _ h, QueryImpl.ofLift_apply]
+  rw [eq_withCaching, QueryImpl.withCaching_run_none _ h, QueryImpl.id'_apply]
 
 lemma simulateQ_query (t : spec.Domain) :
     simulateQ cachingOracle (liftM (query t)) = cachingOracle t := by
@@ -471,14 +532,18 @@ On a miss, `cachingOracle` forwards exactly one query at the same index. Hence e
 bound also bounds the simulated computation. A single query whose answer is already cached
 illustrates why the converse fails. Its simulation issues zero queries. -/
 
+/-- If `oa` makes at most `n` queries, then `(simulateQ spec₀.cachingOracle oa).run cache` makes
+at most `n` queries. -/
 theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀} {α : Type}
     {oa : OracleComp spec₀ α} {n : ℕ}
     (h : OracleComp.IsTotalQueryBound oa n) (cache : spec₀.QueryCache) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.cachingOracle oa).run cache) n :=
-  OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.ofLift spec₀ _) h
+  OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.id' spec₀) h
     (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) cache
 
+/-- If `oa` makes at most `n` queries satisfying `p`, then
+`(simulateQ spec₀.cachingOracle oa).run cache` makes at most `n` queries satisfying `p`. -/
 theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀} {α : Type}
     {oa : OracleComp spec₀ α} {p : ι₀ → Prop} [DecidablePred p] {n : ℕ}
@@ -489,6 +554,8 @@ theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     (fun t hnp => (OracleComp.isQueryBoundP_query_iff p t 0).mpr (fun hpt => absurd hpt hnp))
     cache
 
+/-- If `oa` satisfies the per-index query bound `qb`, then
+`(simulateQ spec₀.cachingOracle oa).run cache` also satisfies `qb`. -/
 theorem isPerIndexQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀} {α : Type}
     {oa : OracleComp spec₀ α} {qb : ι₀ → ℕ}

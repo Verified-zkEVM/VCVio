@@ -5,7 +5,7 @@ Authors: Kobi Gurkan, Quang Dao
 -/
 
 module
-public import VCVio.Schemes.OOPS.Admissibility
+public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTraceExtraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.TraceExtraction
 

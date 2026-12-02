@@ -9,10 +9,30 @@ public import VCVio.OracleComp.Coercions.SubSpec
 public import VCVio.OracleComp.SimSemantics.Append.Core
 
 /-!
-# Routing nested sum interfaces
+# Reordering the oracles of nested sums
 
-Handlers and simulation laws that exchange, insert or merge oracle slots of nested sum
-interfaces.
+This file defines handlers that exchange, insert or merge oracles in nested sum specifications,
+and the computations obtained by running them. Each comes with a law: running the rerouted
+computation with the handlers in the reordered arrangement gives the same result, in any lawful
+monad, as running the original computation with them in the original arrangement. A proof can
+therefore change the order of the oracles of a computation without changing what it computes.
+
+## Main definitions
+
+* `OracleComp.swapRight`: a computation with oracles `(a + b) + c` as one with oracles
+  `(a + c) + b`.
+* `OracleComp.insertMiddle`: a computation with oracles `a + b` as one with oracles
+  `(a + c) + b` that never queries `c`.
+* `OracleComp.mergeRight`: a computation with oracles `((a + c) + b) + c` as one with oracles
+  `(a + b) + c`, sending both copies of `c` to the one `c`.
+* `QueryImpl.swapRight`, `QueryImpl.insertMiddle`, `QueryImpl.mergeRight`: the handlers that
+  define them, each answering a query with one query of the target.
+
+## Main statements
+
+* `OracleComp.simulateQ_swapRight`, `OracleComp.simulateQ_insertMiddle`,
+  `OracleComp.simulateQ_mergeRight`: running the rerouted computation with handlers `ha`, `hb`,
+  `hc` in the reordered arrangement equals running the original with them in the original one.
 -/
 
 public section
@@ -30,13 +50,14 @@ variable {ι κ ν : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSp
   | .inl (.inr q) => query (spec := (a + c) + b) (.inr q)
   | .inr q => query (spec := (a + c) + b) (.inl (.inr q))
 
-/-- Embed two oracle slots around an additional middle slot. -/
+/-- Route `a + b` queries to `(a + c) + b`, leaving the extra oracle `c` unused. -/
 @[expose, simps] def insertMiddle : QueryImpl (a + b) (OracleComp ((a + c) + b)) where
   toFun
   | .inl q => query (spec := (a + c) + b) (.inl (.inl q))
   | .inr q => query (spec := (a + c) + b) (.inr q)
 
-/-- Merge two copies of the right-hand oracle interface. -/
+/-- Route `((a + c) + b) + c` queries to `(a + b) + c`, sending both copies of `c` to the one
+`c`. -/
 @[expose, simps] def mergeRight : QueryImpl (((a + c) + b) + c)
     (OracleComp ((a + b) + c)) where
   toFun
@@ -55,7 +76,8 @@ variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : Oracl
 @[expose] def swapRight (p : OracleComp ((a + b) + c) α) : OracleComp ((a + c) + b) α :=
   simulateQ QueryImpl.swapRight p
 
-/-- Reordering the handlers with the computation preserves its execution, including state. -/
+/-- Running `p.swapRight` with `(ha + hc) + hb` equals running `p` with `(ha + hb) + hc`, in any
+lawful monad `m`, including the state of a stateful `m`. -/
 theorem simulateQ_swapRight {m : Type → Type} [Monad m] [LawfulMonad m]
     (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
     (p : OracleComp ((a + b) + c) α) :
@@ -69,7 +91,8 @@ theorem simulateQ_swapRight {m : Type → Type} [Monad m] [LawfulMonad m]
 @[expose] def insertMiddle (p : OracleComp (a + b) α) : OracleComp ((a + c) + b) α :=
   simulateQ QueryImpl.insertMiddle p
 
-/-- The unused slot does not affect the computation. -/
+/-- Running `p.insertMiddle` with `(ha + hc) + hb` equals running `p` with `ha + hb`: the handler
+`hc` of the inserted oracle is never called. -/
 theorem simulateQ_insertMiddle {m : Type → Type} [Monad m] [LawfulMonad m]
     (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
     (p : OracleComp (a + b) α) :
@@ -78,11 +101,12 @@ theorem simulateQ_insertMiddle {m : Type → Type} [Monad m] [LawfulMonad m]
   intro q
   cases q <;> simp [QueryImpl.insertMiddle_apply]
 
-/-- Route both copies of the right-hand interface to a single slot. -/
+/-- Run a computation with two copies of the oracle `c` as one with a single copy of `c`. -/
 @[expose] def mergeRight (p : OracleComp (((a + c) + b) + c) α) :
     OracleComp ((a + b) + c) α := simulateQ QueryImpl.mergeRight p
 
-/-- Merging identical oracle handlers preserves the interpreted computation, including state. -/
+/-- Running `p.mergeRight` with `(ha + hb) + hc` equals running `p` with `hc` answering both
+copies of `c`, in any lawful monad `m`, including the state of a stateful `m`. -/
 theorem simulateQ_mergeRight {m : Type → Type} [Monad m] [LawfulMonad m]
     (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
     (p : OracleComp (((a + c) + b) + c) α) :
