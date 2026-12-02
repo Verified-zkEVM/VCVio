@@ -12,56 +12,83 @@ public import VCVio.OracleComp.QueryTracking.QueryCost
 /-!
 # Cost Models for Oracle Computations
 
-This file defines a general cost model for oracle computations, parametric over any
-`AddCommMonoid` cost type. This supports natural numbers, extended non-negative reals,
-per-oracle cost vectors, signed weights, and custom multi-dimensional cost structures. An upper
-bound uses the declared cost order: signed refunds may cancel earlier charges, and reversing the
-order changes what an upper bound means. Idempotent addition (such as maximum) or saturating
-accumulation may record arbitrarily many unit charges as one; nonnegativity and canonical order
-alone do not make the model a counter. These weighted bounds are operation counts only with a
-separately justified counting arithmetic and charge table, such as ordinary natural-number vectors
-with unit charges in the designated coordinates. Even a nonnegative model may deliberately omit
-work or charge zero for an instruction; its accounting boundary must be stated.
+A cost model `cm : CostModel spec ω` charges `cm.queryCost t : ω` for each query `t` that a
+computation `oa : OracleComp spec α` makes, and the charges of successive queries add up in the
+commutative monoid `ω`. The charge depends only on the query input. It does not see the answer,
+it does not measure the work done between queries, and a repeated query is charged again. Typical
+cost types are `ℕ`, where `CostModel.unit` counts queries, `ℝ≥0∞`, and vectors `ι → ℕ` with one
+coordinate per oracle.
 
-Uses `AddWriterT` (defined in `ToMathlib.Control.WriterT`) for additive cost accumulation.
+The file gives two kinds of bound. `WorstCaseCostBound oa cm B` is a worst-case bound: along every
+completed path of `oa`, that is for every sequence of answers that leads to a result, the total
+charge is at most `B`. It needs no distribution on the answers. `expectedCost oa cm val` is an
+expectation: it values the total charge with `val : ω → ℝ≥0∞` and averages it over the answers,
+drawn from the answer distribution of the instance `OracleSpec.AnswerMeasure spec`.
+`ExpectedCostBound` bounds it. A worst-case bound gives an expected bound
+(`WorstCaseCostBound.toExpectedCostBound`).
 
-## Main Definitions
+To compute the expectation, `instrumentedRun oa cm` runs `oa` against its own oracles with the
+cost oracle `addCostOracle cm.queryCost`. Each query `t` first adds `cm.queryCost t` to a cost
+kept in an `AddWriterT ω` layer and is then made unchanged. `costDist oa cm` reads off the output
+together with the total charge.
 
-- `instrumentedRun oa cm`: `oa` interpreted in the canonical free runtime with additive cost
-  tracking.
-- `addCostOracle costFn`: the corresponding one-query instrumented oracle implementation, which is
-  PolyFun's charge writer `PFunctor.Handler.withChargeW` on the identity handler
-  (`addCostOracle_eq_withChargeW`).
-- `CostModel spec ω`: Assigns cost `queryCost t : ω` to each oracle query `t`.
-- `costDist oa cm`: Joint distribution of `(output, totalCost)`.
-- `expectedCost oa cm val`: Expected total cost `E[val(cost)]`, computed by Lebesgue integration.
-- `WorstCaseCostBound`, `ExpectedCostBound`: Cost bound predicates.
+## Main definitions
 
-## Key Results
+* `CostModel spec ω`: a charge `queryCost t : ω` for each query input `t`.
+* `CostModel.unit`: the charge `1` for every query. Its total cost is the number of queries.
+* `WorstCaseCostBound oa cm B`: every completed path of `oa` has total charge at most `B`.
+* `addCostOracle costFn`: the oracle that makes each query `t` of a computation unchanged after
+  adding `costFn t` to an `AddWriterT ω` cost.
+* `instrumentedRun oa cm`: the run `simulateQ (addCostOracle cm.queryCost) oa`, which records the
+  total charge of `oa`.
+* `costDist oa cm`: the output of `oa` together with its total charge, as an `OracleComp`.
+* `expectedCost oa cm val`: the expected value of `val` at the total charge, with answers drawn
+  from `AnswerMeasure spec`.
+* `ExpectedCostBound oa cm val B`: the inequality `expectedCost oa cm val ≤ B`.
 
-- `support_costDist_eq_range_path`: The reachable `(output, totalCost)` pairs are the outputs and
-  charges of the completed paths of `oa`.
-- `worstCaseCostBound_iff_forall_charge_le`: A worst-case bound is a bound on the charge of every
-  completed path; with signed weights this is weaker than a bound on every prefix.
-- `fst_map_costDist`: Cost instrumentation doesn't change the output distribution.
-- `costDist_pure`, `costDist_bind`, `costDist_query`, `costDist_map`: Instrumentation equations.
-- `worstCaseCostBound_map_iff`: Pure observations preserve and reflect query-cost bounds.
-- `expectedCost_pure`: Expected cost of a pure computation is `0`.
-- `prEvent_costDist_gt_le_expectedCost_div`: Markov's inequality for cost distributions.
+## Main statements
 
-## Universes
+* `support_costDist_eq_range_path`: the possible results of `costDist oa cm` are the outputs of
+  the completed paths of `oa`, each with the charge of its path.
+* `worstCaseCostBound_iff_support_bound`: a worst-case bound is a bound on the recorded charge of
+  every possible result of `costDist oa cm`.
+* `fst_map_costDist`: dropping the charge from `costDist oa cm` gives back `oa`.
+* `costDist_pure`, `costDist_bind`, `costDist_query`, `costDist_map`: the equations of `costDist`.
+* `WorstCaseCostBound.bind`: worst-case bounds add under sequencing.
+* `WorstCaseCostBound.toExpectedCostBound`: a worst-case bound `B` gives the expected bound
+  `val B` for a monotone measurable valuation `val`.
+* `prEvent_costDist_gt_le_expectedCost_div`: Markov's inequality for the total charge.
+* `WorstCaseCostBound.toIsTotalQueryBound_unit` and
+  `IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum`: the relation of unit-cost bounds to query
+  bounds.
+
+## Implementation notes
+
+`addCostOracle` is `(QueryImpl.id' spec).withAddCost`, and `QueryImpl.withAddCost` writes the
+charge of a query before it runs the handler. It is PolyFun's charge writer
+`PFunctor.Handler.withChargeW` on the identity handler (`addCostOracle_eq_withChargeW`), and
+`WorstCaseCostBound` is stated with PolyFun's path charge `PFunctor.FreeM.Path.charge`. PolyFun
+proves the general laws of both. A query whose answer type is empty has no completed path through
+it, and `WorstCaseCostBound` therefore says nothing about it.
+
+An upper bound uses the order on `ω`. With signed charges, a refund can cancel an earlier charge,
+and a bound on completed paths says nothing about their prefixes. Reversing the order turns an
+upper bound into a lower bound. With idempotent addition (such as `max`) or saturating addition,
+many unit charges can add up to the value of one. A nonnegative, canonically ordered cost type is
+therefore not by itself a query counter. A cost bound counts operations only for counting
+arithmetic with a counting charge table, such as natural-number vectors with unit charges in the
+chosen coordinates. A nonnegative model may also leave work out or charge zero for a query, and
+each model must say what it does not charge. PolyFun's `docs/guides/cost.md` discusses these
+cases.
 
 `CostModel` and `WorstCaseCostBound` read only the query tree of a program and the charge along each
-completed path. Their query index, responses, results and cost carrier have independent universes,
-and `WorstCaseCostBound` is stated with PolyFun's `PFunctor.FreeM.Path.charge`.
-
-The instrumented run `instrumentedRun`, and with it `costDist`, `expectedCost` and
-`ExpectedCostBound`, runs `simulateQ` into `AddWriterT ω (OracleComp spec)`. A writer layer is
-`OracleComp spec (α × Multiplicative ω)`, and `simulateQ` folds into a monad whose inputs are the
-response universe. So the responses, the results and the cost carrier share one universe there,
-and only the query index is independent. `worstCaseCostBound_iff_support_bound` and
+completed path. Their query index, responses, results and cost type have independent universes.
+`instrumentedRun`, and with it `costDist`, `expectedCost` and `ExpectedCostBound`, runs `simulateQ`
+into `AddWriterT ω (OracleComp spec)`, defined in `ToMathlib/Control/WriterT.lean`. A writer layer
+is `OracleComp spec (α × Multiplicative ω)`, and `simulateQ` folds into a monad whose inputs are in
+the response universe. The responses, the results and the cost type therefore share one universe
+there, and only the query index is independent. `worstCaseCostBound_iff_support_bound` and
 `worstCaseCostBound_iff_pathwiseCostAtMost` relate the two layers in that shared universe.
-
 Probability events (`Pr{…}[…]`, through PolyFun's `prEvent`, which evaluates a computation of
 `Prop`), natural-valued costs and the bridge to per-index query bounds are stated in `Type`.
 -/
@@ -78,8 +105,10 @@ section Paths
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, v} ι} {α β : Type uα} {ω : Type w}
 
-/-- A cost model assigns a cost in `ω` to each oracle query.
-The cost type `ω` can be `ℕ`, `ℝ≥0∞`, `ι → ℕ` (per-oracle), or any `AddCommMonoid`. -/
+/-- A cost model charges `queryCost t : ω` for each query on input `t`. The charge depends only
+on the input, every query is charged, including a repeated one, and the charges of a run add up.
+The cost type `ω` can be `ℕ`, `ℝ≥0∞`, `ι → ℕ` (one coordinate per oracle), or any
+`AddCommMonoid`. -/
 structure CostModel (spec : OracleSpec.{uι, v} ι) (ω : Type w) [AddCommMonoid ω] where
   /-- The cost charged for one query on input `t`; costs of successive queries add up. -/
   queryCost : spec.Domain → ω
@@ -90,15 +119,17 @@ namespace CostModel
 def zero [AddCommMonoid ω] : CostModel spec ω where
   queryCost _ := 0
 
-/-- Unit cost model: every oracle query costs 1.
-Total cost under this model equals total query count. -/
+/-- The unit cost model: every oracle query costs `1`. The total cost of a run is its number of
+queries. -/
 def unit : CostModel spec ℕ where
   queryCost _ := 1
 
 end CostModel
 
-/-- Every completed path of `oa` has total charge at most `bound` under `cm`. With signed weights
-this bounds completed paths only, not their prefixes. -/
+/-- The worst-case bound: along every completed path of `oa`, that is for every sequence of
+answers that leads to a result, the sum of the charges `cm.queryCost t` of the queries on the path
+is at most `bound`. No distribution on the answers is involved. With signed charges this bounds
+completed paths only, not their prefixes. -/
 def WorstCaseCostBound [AddCommMonoid ω] [Preorder ω]
     (oa : OracleComp spec α) (cm : CostModel spec ω) (bound : ω) : Prop :=
   ∀ p : PFunctor.FreeM.Path oa, PFunctor.FreeM.Path.charge cm.queryCost oa p ≤ bound
@@ -141,7 +172,7 @@ theorem worstCaseCostBound_bind_iff [AddCommMonoid ω] [Preorder ω]
     WorstCaseCostBound (pure a : OracleComp spec α) cm B ↔ 0 ≤ B :=
   ⟨fun h => h ⟨⟩, fun h _ => h⟩
 
-/-- A pure result observation preserves and reflects a complete-path query-cost bound. -/
+/-- Mapping a function over the output does not change which worst-case bounds hold. -/
 theorem worstCaseCostBound_map_iff [AddCommMonoid ω] [Preorder ω]
     (program : OracleComp spec α) (f : α → β) (cm : CostModel spec ω) (budget : ω) :
     WorstCaseCostBound (f <$> program) cm budget ↔ WorstCaseCostBound program cm budget := by
@@ -200,14 +231,18 @@ lemma fst_map_run_simulateQ_addCostOracle [AddCommMonoid ω] (costFn : spec.Doma
     Prod.fst <$> (simulateQ (addCostOracle costFn) oa).run = oa :=
   (QueryImpl.fst_map_run_simulateQ_withAddCost _ costFn oa).trans (simulateQ_id' oa)
 
-/-- Run `oa` in the canonical free `OracleComp` runtime instrumented by `cm`'s additive
-query-cost function. This is the semantic core of `CostModel`. -/
+/-- Run `oa` against its own oracles and record its total charge under `cm`. It is
+`simulateQ (addCostOracle cm.queryCost) oa`: each query `t` adds `cm.queryCost t` to an
+`AddWriterT ω` cost before it is made. `costDist`, `expectedCost` and `ExpectedCostBound` are
+defined from this run. -/
 abbrev instrumentedRun [AddCommMonoid ω] (oa : OracleComp spec α) (cm : CostModel spec ω) :
     AddWriterT ω (OracleComp spec) α :=
   simulateQ ((QueryImpl.id' spec).withAddCost cm.queryCost) oa
 
-/-- The joint distribution of `(output, totalCost)` obtained by running `oa` with
-additive cost tracking. Cost accumulates via `+` through `AddWriterT`.
+/-- The output of `oa` together with its total charge under `cm`, as the computation
+`(instrumentedRun oa cm).run`. Each completed path of `oa` contributes its output and the sum of
+its charges (`support_costDist_eq_range_path`). Its distribution under an `AnswerMeasure spec`
+instance is the joint distribution of the output and the total charge.
 
 Since `Multiplicative ω` and `ω` are definitionally equal, the second component
 of the product can be used directly as `ω`. -/
@@ -220,7 +255,8 @@ def costDist [AddCommMonoid ω] (oa : OracleComp spec α) (cm : CostModel spec �
     costDist (pure value) cm = pure (value, 1) := by
   simp only [costDist, instrumentedRun, simulateQ_pure, WriterT.run_pure]
 
-/-- Instrumented sequencing retains the two results' actual charges and adds them. -/
+/-- The charge of `first >>= next` is the charge of `first` plus the charge of `next` at the
+output of `first`. -/
 theorem costDist_bind [AddCommMonoid ω] (first : OracleComp spec α)
     (next : α → OracleComp spec β) (cm : CostModel spec ω) :
     costDist (first >>= next) cm = (do
@@ -240,7 +276,7 @@ theorem costDist_query [AddCommMonoid ω] (query : spec.Domain) (cm : CostModel 
       return (response, Multiplicative.ofAdd (cm.queryCost query))) := by
   simp [costDist, instrumentedRun, QueryImpl.withAddCost, WriterT.run_bind]
 
-/-- A pure result observation preserves all accumulated query charges. -/
+/-- Mapping a function over the output maps the output of `costDist` and keeps the charge. -/
 theorem costDist_map [AddCommMonoid ω] (program : OracleComp spec α) (f : α → β)
     (cm : CostModel spec ω) :
     costDist (f <$> program) cm =
@@ -278,7 +314,8 @@ theorem worstCaseCostBound_iff_pathwiseCostAtMost [AddCommMonoid ω] [Preorder �
       AddWriterT.PathwiseCostAtMost (instrumentedRun oa cm) bound :=
   worstCaseCostBound_iff_support_bound oa cm bound
 
-/-- The actual instrumented query charges its key before the continuation. -/
+/-- For `query t >>= k`, `costDist` makes the query, then adds `cm.queryCost t` to the charge
+of the continuation `k u` at the answer `u`. -/
 theorem costDist_query_bind [AddCommMonoid ω]
     (t : spec.Domain) (k : spec.Range t → OracleComp spec α) (cm : CostModel spec ω) :
     costDist ((spec.query t : OracleComp spec (spec.Range t)) >>= k) cm =
@@ -288,7 +325,8 @@ theorem costDist_query_bind [AddCommMonoid ω]
   simp [costDist, instrumentedRun, simulateQ_query,
     QueryImpl.withAddCost, WriterT.run_bind, bind_assoc]
 
-/-- A query budget bounds the key charge plus every supported continuation cost. -/
+/-- A bound `B` holds for `query t >>= k` exactly when, for every answer `u`, the charge
+`cm.queryCost t` plus every possible charge of `k u` is at most `B`. -/
 theorem worstCaseCostBound_query_bind_iff [AddCommMonoid ω] [Preorder ω]
     (t : spec.Domain) (k : spec.Range t → OracleComp spec α) (cm : CostModel spec ω) (B : ω) :
     WorstCaseCostBound ((spec.query t : OracleComp spec (spec.Range t)) >>= k) cm B ↔
@@ -311,8 +349,10 @@ section ExpectedCost
 variable [AddCommMonoid ω] [MeasurableSpace ω]
 variable [AnswerMeasure spec]
 
-/-- The expected total cost of `oa` under cost model `cm`, valued by `val : ω → ℝ≥0∞`.
-Computed as the Lebesgue integral `∫⁻ (x, c), val c ∂𝒟[costDist oa cm]`.
+/-- The expected value of `val` at the total charge of `oa` under `cm`. The answers to the
+queries of `oa` are drawn from the answer distribution of the instance `AnswerMeasure spec`, and
+the expectation is the Lebesgue integral `∫⁻ (x, c), val c ∂𝒟[costDist oa cm]`
+(`expectedCost_eq_lintegral_costDist`).
 
 The valuation `val` maps the abstract cost type to `ℝ≥0∞` for expectation computation.
 For `ω = ℕ`, use `(↑·)`. For `ω = ℝ≥0∞`, use `id`. For multi-dimensional cost,
@@ -321,8 +361,8 @@ noncomputable def expectedCost (oa : OracleComp spec α) (cm : CostModel spec ω
     (val : ω → ℝ≥0∞) : ℝ≥0∞ :=
   AddWriterT.expectedCost (instrumentedRun oa cm) val
 
-/-- The `CostModel.expectedCost` facade is the Lebesgue integral of the cost projection of the
-instrumented joint distribution. -/
+/-- `expectedCost oa cm val` is the Lebesgue integral of `val` at the charge component of
+`costDist oa cm`. -/
 theorem expectedCost_eq_lintegral_costDist [MeasurableSpace α]
     (oa : OracleComp spec α) (cm : CostModel spec ω)
     (val : ω → ℝ≥0∞) (hval : Measurable val) :
@@ -359,13 +399,15 @@ section CostBounds
 variable [AddCommMonoid ω] [MeasurableSpace ω]
 variable [AnswerMeasure spec]
 
-/-- The expected cost of `oa` under `cm` (valued by `val`) is at most `bound`. -/
+/-- The expected bound: `expectedCost oa cm val ≤ bound`, with the answers drawn from the
+instance `AnswerMeasure spec`. -/
 def ExpectedCostBound (oa : OracleComp spec α) (cm : CostModel spec ω)
     (val : ω → ℝ≥0∞) (bound : ℝ≥0∞) : Prop :=
   expectedCost oa cm val ≤ bound
 
-/-- A strict cost bound implies an expected cost bound, provided the valuation `val`
-is monotone with respect to `≤` on `ω`. -/
+/-- A worst-case bound `bound` implies the expected bound `val bound`, for any answer
+distribution, provided the valuation `val` is measurable and monotone with respect to `≤` on
+`ω`. -/
 theorem WorstCaseCostBound.toExpectedCostBound [Preorder ω]
     {oa : OracleComp spec α} {cm : CostModel spec ω} {bound : ω}
     (hstrict : WorstCaseCostBound oa cm bound)
@@ -388,7 +430,8 @@ section TypeZero
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, 0} ι} {α β : Type} {ω : Type}
 
-/-- Convenience: expected cost for `ℕ`-valued cost models. -/
+/-- The expected total charge of a cost model with costs in `ℕ`: `expectedCost` with the cast
+`ℕ → ℝ≥0∞` as valuation. -/
 noncomputable abbrev expectedCostNat [AnswerMeasure spec] (oa : OracleComp spec α)
     (cm : CostModel spec ℕ) : ℝ≥0∞ :=
   expectedCost oa cm (fun n => ↑n)
@@ -444,7 +487,8 @@ private lemma mem_support_costDist_unit_query_bind_of_mem_support
   · rw [support_map]
     exact ⟨z, hz, by simp [Nat.add_comm]⟩
 
-/-- A bound on the free unit-cost interpreter bounds the number of calls on every branch. -/
+/-- A worst-case bound `bound` under the unit cost model gives `IsTotalQueryBound oa bound`: no
+path of `oa` makes more than `bound` queries. Every answer type must be nonempty. -/
 theorem WorstCaseCostBound.toIsTotalQueryBound_unit
     [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {bound : ℕ}
@@ -469,9 +513,9 @@ theorem WorstCaseCostBound.toIsTotalQueryBound_unit
       have := tailBound u z hz
       omega
 
-/-- A strict bound under the unit cost model yields a uniform per-index query bound:
-if every execution uses at most `bound` total unit-cost steps, then each oracle index
-is queried at most `bound` times. -/
+/-- A worst-case bound under the unit cost model yields a uniform per-index query bound:
+if every completed path makes at most `bound` queries, then each oracle index is queried at most
+`bound` times on every path. Every answer type must be nonempty. -/
 theorem WorstCaseCostBound.toIsPerIndexQueryBound_unit
     [DecidableEq ι] [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {bound : ℕ}
@@ -495,7 +539,7 @@ private lemma sum_update_pred_eq
     ← Finset.add_sum_erase _ qb (Finset.mem_univ t)]
   omega
 
-/-- If `main` makes at most `qb i` queries to each oracle `i`, then its total query count
+/-- If `oa` makes at most `qb i` queries to each oracle `i`, then its total query count
 (under the unit cost model) is at most `∑ i, qb i` on every execution path. -/
 theorem IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum
     [DecidableEq ι] [Fintype ι]
@@ -532,8 +576,9 @@ theorem IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum
           omega
   exact (worstCaseCostBound_iff_pathwiseCostAtMost oa CostModel.unit _).2 (haux h)
 
-/-- Corollary: the expected total query count is also at most `∑ i, qb i`. Follows from the
-worst-case bound `toWorstCaseCostBound_unit_sum`. -/
+/-- If `oa` makes at most `qb i` queries to each oracle `i`, its expected number of queries,
+under any answer distribution `AnswerMeasure spec`, is at most `∑ i, qb i`. It follows from the
+worst-case bound `IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum`. -/
 theorem IsPerIndexQueryBound.toExpectedCostBound_unit_sum
     [DecidableEq ι] [Fintype ι]
     [AnswerMeasure spec]
