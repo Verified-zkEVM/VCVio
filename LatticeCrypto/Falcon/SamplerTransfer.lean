@@ -50,12 +50,14 @@ variable {p : Params}
 theorem allQueriesSatisfy_ffSamplingWith_leavesIn {σlo σhi : ℝ} :
     ∀ (κ : ℕ) (t : FFTPair κ) (tree : FalconTree κ), tree.LeavesIn σlo σhi →
       AllQueriesSatisfy (ffSamplingWith idealSamplerQuery κ t tree) (IdealLeafIn σlo σhi)
-  | 0, (t₀, t₁), .leaf σ, hleaf => by
-    have hq : ∀ μ : ℝ, AllQueriesSatisfy (idealSamplerQuery μ σ) (IdealLeafIn σlo σhi) :=
-      fun μ => (allQueriesSatisfy_query_iff _ _).2 hleaf
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im, hleaf => by
+    obtain ⟨h₀, h₁⟩ : (σlo ≤ σ₀ ∧ σ₀ ≤ σhi) ∧ (σlo ≤ σ₁ ∧ σ₁ ≤ σhi) := hleaf
+    have hq : ∀ μ σ : ℝ, σlo ≤ σ ∧ σ ≤ σhi →
+        AllQueriesSatisfy (idealSamplerQuery μ σ) (IdealLeafIn σlo σhi) :=
+      fun μ σ hσ => (allQueriesSatisfy_query_iff _ _).2 hσ
     simp only [ffSamplingWith]
-    exact allQueriesSatisfy_bind (hq _) fun _ => allQueriesSatisfy_bind (hq _) fun _ =>
-      allQueriesSatisfy_bind (hq _) fun _ => allQueriesSatisfy_bind (hq _) fun _ =>
+    exact allQueriesSatisfy_bind (hq _ _ h₁) fun _ => allQueriesSatisfy_bind (hq _ _ h₁) fun _ =>
+      allQueriesSatisfy_bind (hq _ _ h₀) fun _ => allQueriesSatisfy_bind (hq _ _ h₀) fun _ =>
         allQueriesSatisfy_pure _ _
   | k + 1, (t₀, t₁), .node ℓ left right, hleaf => by
     obtain ⟨hlo, hro⟩ : left.LeavesIn σlo σhi ∧ right.LeavesIn σlo σhi := hleaf
@@ -68,7 +70,7 @@ theorem allQueriesSatisfy_ffSamplingWith_leavesIn {σlo σhi : ℝ} :
 theorem pathSum_ffSamplingWith :
     ∀ (κ : ℕ) (t : FFTPair κ) (tree : FalconTree κ),
       PathSum samplerCallWeight (ffSamplingWith idealSamplerQuery κ t tree) (4 * 2 ^ κ)
-  | 0, (t₀, t₁), .leaf σ => by
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im => by
     simp only [ffSamplingWith]
     refine .query_bind (Sum.inr _) _ fun _ => .query_bind (Sum.inr _) _ fun _ =>
       .query_bind (Sum.inr _) _ fun _ => .query_bind (Sum.inr _) _ fun _ => .pure _ ?_
@@ -133,7 +135,7 @@ theorem prob_ffSampling_le_renyi (prims : Primitives p) {a : ℝ} {ε : ℝ≥0�
   let implQ : QueryImpl (unifSpec + idealSamplerSpec)
       (OracleComp (unifSpec + idealSamplerSpec)) := unifLift idealSamplerSpec +
     (show QueryImpl idealSamplerSpec (OracleComp (unifSpec + idealSamplerSpec)) from
-      fun q => liftComp (prims.samplerZ q.1 q.2) (unifSpec + idealSamplerSpec))
+      ⟨fun q => liftComp (prims.samplerZ q.1 q.2) (unifSpec + idealSamplerSpec)⟩)
   set oa := ffSamplingWith idealSamplerQuery κ t tree
   set ob : OracleComp (unifSpec + idealSamplerSpec) Bool := oa >>= fun z => pure (decide (A z))
   have hsimQ : simulateQ implQ oa =

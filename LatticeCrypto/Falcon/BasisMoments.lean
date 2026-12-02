@@ -16,8 +16,8 @@ import ToMathlib.Probability.SecondMoment
 Under the true tree and the ideal sampler, for the basis coordinates `ψ` of
 `LatticeCrypto.Falcon.BasisCoords`:
 
-* every coordinate of `ψ` has variance proxy at most `2σ²` (`devVar_trueTree_basisCoeff_le`), so
-  the far event `BasisFar` has mass at most `4 · 2^κ · 2K · exp(-((q + 1) / 2)² / (4σ²))` with
+* every coordinate of `ψ` has variance proxy at most `σ²` (`devVar_trueTree_basisCoeff_le`), so
+  the far event `BasisFar` has mass at most `4 · 2^κ · 2K · exp(-((q + 1) / 2)² / (2σ²))` with
   `K = (1 + 2⁻³⁶)^(4 · 2^κ)` (`prob_basisFar_ideal_le`);
 * the variance proxies of the `4 · 2^κ` coordinates sum to exactly `4 · 2^κ σ²`
   (`sum_devVar_trueTree_basisCoeff`), through the quadratic form `gramForm` of the Gram matrix,
@@ -112,29 +112,23 @@ private theorem toCoeffs_neg_add_mulFFT_eq_slotForm {k : ℕ} (u v : RealFFTPoly
   ring
 
 /-- **Variance proxy of a basis coordinate.** Under the true tree every coordinate of `ψ` has
-variance proxy at most `2σ²`: its inverse-Gram form is `2^(-κ)` (`det = q²` at every slot), and
-the leaf ratio below the root is at most `2`. -/
-theorem devVar_trueTree_basisCoeff_le (hn : 2 * 2 ^ p.fftDepth = p.n)
-    (hdepth : 1 ≤ p.fftDepth) (sk : SecretKey p)
+variance proxy at most `σ²`: its inverse-Gram form is `2^(-κ)` (`det = q²` at every slot). -/
+theorem devVar_trueTree_basisCoeff_le (hn : 2 * 2 ^ p.fftDepth = p.n) (sk : SecretKey p)
     (hntru : ntruEquation p sk.f sk.g sk.capF sk.capG) (i : Fin (2 * 2 ^ p.fftDepth)) :
-    (trueTree p sk).devVar (basisCoeffFst sk i) ≤ 2 * p.sigma ^ 2 ∧
-      (trueTree p sk).devVar (basisCoeffSnd sk i) ≤ 2 * p.sigma ^ 2 := by
+    (trueTree p sk).devVar (basisCoeffFst sk i) ≤ p.sigma ^ 2 ∧
+      (trueTree p sk).devVar (basisCoeffSnd sk i) ≤ p.sigma ^ 2 := by
   have hpos := posGram_gramFFT hn sk hntru
-  have hρ2 := trueTreeLeafRatio_le_two hdepth sk
   obtain ⟨α, hα, hrep⟩ := toCoeffs_eq_slotSum p.fftDepth i
   have h4 : (4 : ℝ) ^ p.fftDepth = 2 ^ p.fftDepth * 2 ^ p.fftDepth := by
     rw [← mul_pow]; norm_num
   have hfin : ∀ a b : Fin (2 ^ p.fftDepth) → ℂ,
       gramQ (gramFFT p sk).1 (gramFFT p sk).2.1 (gramFFT p sk).2.2 a b =
         2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth) →
-      (trueTree p sk).devVar (slotForm a b) ≤ 2 * p.sigma ^ 2 := by
+      (trueTree p sk).devVar (slotForm a b) ≤ p.sigma ^ 2 := by
     intro a b hab
-    refine (devVar_ffLDL_le p.sigma _ _ _ _ hpos a b).trans ?_
-    have e : ∀ ρ : ℝ, ρ * p.sigma ^ 2 * 2 ^ p.fftDepth *
-        (2 ^ p.fftDepth * (1 / 4 ^ p.fftDepth)) = ρ * p.sigma ^ 2 := fun ρ => by
-      rw [h4]; field_simp
-    rw [hab, e]
-    exact mul_le_mul_of_nonneg_right hρ2 (sq_nonneg _)
+    refine (devVar_ffLDL_le p.sigma _ _ _ _ hpos a b).trans (le_of_eq ?_)
+    rw [hab, h4]
+    field_simp
   refine ⟨?_, ?_⟩
   · rw [show basisCoeffFst sk i = _ from toCoeffs_add_mulFFT_eq_slotForm _ _ i α hrep]
     exact hfin _ _ (gramQ_basis_eq (Primitives.exactFftInt p sk.g)
@@ -147,18 +141,18 @@ theorem devVar_trueTree_basisCoeff_le (hn : 2 * 2 ^ p.fftDepth = p.n)
       (Primitives.exactFftInt p sk.capF) hpos α hα _ _
       (Or.inr fun j => ⟨rfl, rfl⟩))
 
-/-- `4 · 2^κ · 2 (1 + 2⁻³⁶)^(4 · 2^κ) · exp(-((q + 1) / 2)² / (4σ²))`: the ideal mass of the far
+/-- `4 · 2^κ · 2 (1 + 2⁻³⁶)^(4 · 2^κ) · exp(-((q + 1) / 2)² / (2σ²))`: the ideal mass of the far
 event. -/
 @[expose] noncomputable def idealFarBound (p : Params) : ℝ :=
   4 * 2 ^ p.fftDepth * (2 * (1 + 1 / 2 ^ 36) ^ (4 * 2 ^ p.fftDepth)) *
-    Real.exp (-(farRadius ^ 2 / (4 * p.sigma ^ 2)))
+    Real.exp (-(farRadius ^ 2 / (2 * p.sigma ^ 2)))
 
-/-- **The far event under the ideal sampler**, from `prob_abs_dev_ge_le` at `V = 2σ²` and a union
+/-- **The far event under the ideal sampler**, from `prob_abs_dev_ge_le` at `V = σ²` and a union
 bound over the `4 · 2^κ` coordinates. -/
-theorem prob_basisFar_ideal_le (hn : 2 * 2 ^ p.fftDepth = p.n) (hdepth : 1 ≤ p.fftDepth)
-    (hσ : 1277 / 1000 ≤ p.sigmaMin) (sk : SecretKey p)
-    (hntru : ntruEquation p sk.f sk.g sk.capF sk.capG) (htree : sk.tree = trueTree p sk)
-    (hleaves : sk.tree.LeavesIn p.sigmaMin p.sigmaMax) (t : FFTPair p.fftDepth) :
+theorem prob_basisFar_ideal_le (hn : 2 * 2 ^ p.fftDepth = p.n) (hσ : 1277 / 1000 ≤ p.sigmaMin)
+    (sk : SecretKey p) (hntru : ntruEquation p sk.f sk.g sk.capF sk.capG)
+    (htree : sk.tree = trueTree p sk) (hleaves : sk.tree.LeavesIn p.sigmaMin p.sigmaMax)
+    (t : FFTPair p.fftDepth) :
     Pr{let z ← ffSamplingWith idealSamplerQuery p.fftDepth t sk.tree}[BasisFar sk (t - z)] ≤
       ENNReal.ofReal (idealFarBound p) := by
   rw [htree] at hleaves ⊢
@@ -171,22 +165,21 @@ theorem prob_basisFar_ideal_le (hn : 2 * 2 ^ p.fftDepth = p.n) (hdepth : 1 ≤ p
     exact ENNReal.ofReal_le_ofReal (by nlinarith)
   let : MeasurableSpace (FFTPair p.fftDepth) := ⊤
   have : DiscreteMeasurableSpace (FFTPair p.fftDepth) := ⟨fun _ => trivial⟩
-  have hV0 : 0 < 2 * p.sigma ^ 2 := by linarith
   have hR : 0 ≤ farRadius := by unfold farRadius; positivity
   set oa := ffSamplingWith idealSamplerQuery p.fftDepth t (trueTree p sk)
   set B : ℝ := 2 * (1 + 1 / 2 ^ 36) ^ (4 * 2 ^ p.fftDepth) *
-    Real.exp (-(farRadius ^ 2 / (2 * (2 * p.sigma ^ 2))))
+    Real.exp (-(farRadius ^ 2 / (2 * p.sigma ^ 2)))
   have hev : ∀ i : Fin (2 * 2 ^ p.fftDepth),
       𝒟[oa] {z | farRadius ≤ |basisCoeffFst sk i (t - z)|} ≤ ENNReal.ofReal B ∧
         𝒟[oa] {z | farRadius ≤ |basisCoeffSnd sk i (t - z)|} ≤ ENNReal.ofReal B := fun i => by
-    have hv := devVar_trueTree_basisCoeff_le hn hdepth sk hntru i
+    have hv := devVar_trueTree_basisCoeff_le hn sk hntru i
     constructor
     · rw [← prEvent_eq_evalDist_of_discrete]
       exact prob_abs_dev_ge_le hσ p.fftDepth t _ hleaves _ (fftPairLinear_basisCoeffFst sk i)
-        hv.1 hV0 hR
+        hv.1 hσpos hR
     · rw [← prEvent_eq_evalDist_of_discrete]
       exact prob_abs_dev_ge_le hσ p.fftDepth t _ hleaves _ (fftPairLinear_basisCoeffSnd sk i)
-        hv.2 hV0 hR
+        hv.2 hσpos hR
   rw [prEvent_eq_evalDist_of_discrete]
   have hset : {z : FFTPair p.fftDepth | BasisFar sk (t - z)} =
       ⋃ i, ({z | farRadius ≤ |basisCoeffFst sk i (t - z)|} ∪
@@ -205,7 +198,6 @@ theorem prob_basisFar_ideal_le (hn : 2 * 2 ^ p.fftDepth = p.n) (hdepth : 1 ≤ p
           ← ENNReal.ofReal_mul (by positivity)]
         congr 1
         simp only [B, idealFarBound]
-        rw [show 2 * (2 * p.sigma ^ 2) = 4 * p.sigma ^ 2 by ring]
         push_cast
         ring
 
@@ -220,33 +212,38 @@ self-adjoint Gram matrix `[[g00, g10⋆], [g10, g11]]`. -/
       conj (RealFFTPoly.coord g10 j)).re)
 
 /-- The variance proxy of a quadratic form `Q` of the deviation `t - z`: `devVar` with `φ²`
-replaced by `Q`. -/
+replaced by `Q` for linear `φ`; a leaf reads `Q` at the four columns of its deviation
+`(e₀ - ℓ e₁, e₁)`. -/
 @[expose] noncomputable def FalconTree.devVarForm :
     {κ : ℕ} → FalconTree κ → (FFTPair κ → ℝ) → ℝ
-  | _, .leaf σ, Q => σ ^ 2 * (Q (leafPair 1 0 0 0) + Q (leafPair 0 1 0 0) +
-      Q (leafPair 0 0 1 0) + Q (leafPair 0 0 0 1))
+  | _, .leaf σ₀ σ₁ ℓRe ℓIm, Q => σ₀ ^ 2 * (Q (leafPair 1 0 0 0) + Q (leafPair 0 1 0 0)) +
+      σ₁ ^ 2 * (Q (leafPair (-ℓRe) (-ℓIm) 1 0) + Q (leafPair ℓIm (-ℓRe) 0 1))
   | _, .node ℓ left right, Q =>
       left.devVarForm (fun x => Q (Primitives.mergeFFT x.1 x.2, 0)) +
         right.devVarForm (fun y => Q (-Primitives.mulFFT ℓ (Primitives.mergeFFT y.1 y.2),
           Primitives.mergeFFT y.1 y.2))
 
-/-- The variance proxy of a sum of squares is the sum of the variance proxies. -/
+/-- The variance proxy of a sum of squares of linear functionals is the sum of their variance
+proxies. -/
 theorem FalconTree.devVarForm_sum_sq {ι : Type} [Fintype ι] :
-    ∀ {κ : ℕ} (tree : FalconTree κ) (φ : ι → FFTPair κ → ℝ),
+    ∀ {κ : ℕ} (tree : FalconTree κ) (φ : ι → FFTPair κ → ℝ), (∀ i, FFTPairLinear (φ i)) →
       tree.devVarForm (fun w => ∑ i, φ i w ^ 2) = ∑ i, tree.devVar (φ i)
-  | _, .leaf σ, φ => by
-    simp only [FalconTree.devVarForm, FalconTree.devVar, Finset.sum_add_distrib, Finset.mul_sum,
-      mul_add]
-  | _, .node ℓ left right, φ => by
+  | _, .leaf σ₀ σ₁ ℓRe ℓIm, φ, hφ => by
+    simp only [FalconTree.devVarForm, FalconTree.devVar, (hφ _).leafPair (-ℓRe),
+      (hφ _).leafPair ℓIm, Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    ring
+  | _, .node ℓ left right, φ, hφ => by
     simp only [FalconTree.devVarForm, FalconTree.devVar, Finset.sum_add_distrib]
-    exact congrArg₂ (· + ·) (FalconTree.devVarForm_sum_sq left _)
-      (FalconTree.devVarForm_sum_sq right _)
+    exact congrArg₂ (· + ·)
+      (FalconTree.devVarForm_sum_sq left _ fun i => (hφ i).comp_mergeFFT_left)
+      (FalconTree.devVarForm_sum_sq right _ fun i => (hφ i).comp_mergeFFT_right ℓ)
 
 /-- The variance proxy is homogeneous in the quadratic form. -/
 theorem FalconTree.devVarForm_const_mul (c : ℝ) :
     ∀ {κ : ℕ} (tree : FalconTree κ) (Q : FFTPair κ → ℝ),
       tree.devVarForm (fun w => c * Q w) = c * tree.devVarForm Q
-  | _, .leaf σ, Q => by
+  | _, .leaf σ₀ σ₁ ℓRe ℓIm, Q => by
     simp only [FalconTree.devVarForm]
     ring
   | _, .node ℓ left right, Q => by
@@ -419,21 +416,46 @@ private theorem devVarForm_ffLDL_self (σ : ℝ) :
     ∀ (k : ℕ) (a b : RealFFTPoly k), PosGram a b a →
       (ffLDL σ k a b a).devVarForm (gramForm a b a) = 4 * 4 ^ k * σ ^ 2
   | 0, a, b, h => by
-    obtain ⟨-, -, hx, -⟩ := h ⟨0, by norm_num⟩
-    have hs : ∀ w : FFTPair 0, gramForm a b a w =
-        (RealFFTPoly.coord a ⟨0, by norm_num⟩).re *
-            (‖RealFFTPoly.coord w.1 ⟨0, by norm_num⟩‖ ^ 2 +
-              ‖RealFFTPoly.coord w.2 ⟨0, by norm_num⟩‖ ^ 2) +
-          2 * (RealFFTPoly.coord w.1 ⟨0, by norm_num⟩ *
-            conj (RealFFTPoly.coord w.2 ⟨0, by norm_num⟩) *
-              conj (RealFFTPoly.coord b ⟨0, by norm_num⟩)).re := fun w => by
-      rw [gramForm, Fintype.sum_eq_single ⟨0, by norm_num⟩ fun j hj => absurd (slot_zero j) hj]
+    obtain ⟨him, -, hx, hD⟩ := h ⟨0, by norm_num⟩
+    rw [ffLDL, FalconTree.devVarForm]
+    simp only [Complex.sq_norm_eq_re_sq_add_im_sq, RealFFTPoly.coord_re,
+      RealFFTPoly.coord_im] at him hx hD ⊢
+    set x := RealFFTPoly.re a ⟨0, by norm_num⟩ with hxd
+    set c := RealFFTPoly.re b ⟨0, by norm_num⟩ with hcd
+    set s := RealFFTPoly.im b ⟨0, by norm_num⟩ with hsd
+    have hQ : ∀ p q r t : ℝ, gramForm a b a (leafPair p q r t) =
+        x * (p ^ 2 + q ^ 2 + r ^ 2 + t ^ 2) + 2 * ((p * r + q * t) * c + (q * r - p * t) * s) :=
+      fun p q r t => by
+        rw [gramForm, Fintype.sum_eq_single ⟨0, by norm_num⟩ fun j hj => absurd (slot_zero j) hj,
+          hxd, hcd, hsd]
+        simp only [leafPair, RealFFTPoly.coord_pack, Vector.get_ofFn,
+          Complex.sq_norm_eq_re_sq_add_im_sq, Complex.mul_re, Complex.mul_im, Complex.conj_re,
+          Complex.conj_im, RealFFTPoly.coord_re, RealFFTPoly.coord_im]
+        ring
+    have hℓ : RealFFTPoly.coord b ⟨0, by norm_num⟩ / RealFFTPoly.coord a ⟨0, by norm_num⟩ =
+        ⟨c / x, s / x⟩ := by
+      have ha : RealFFTPoly.coord a ⟨0, by norm_num⟩ = (x : ℂ) :=
+        Complex.ext (by simp [hxd]) (by rw [RealFFTPoly.coord_im, Complex.ofReal_im]; exact him)
+      rw [ha]
+      exact Complex.ext (by rw [Complex.div_ofReal_re, RealFFTPoly.coord_re])
+        (by rw [Complex.div_ofReal_im, RealFFTPoly.coord_im])
+    have hd : 0 < x - (c ^ 2 + s ^ 2) / x := by
+      rw [sub_pos, div_lt_iff₀ hx]
+      exact hD
+    have hx0 : x ≠ 0 := hx.ne'
+    have hu : gramForm a b a (leafPair 1 0 0 0) + gramForm a b a (leafPair 0 1 0 0) = 2 * x := by
+      rw [hQ, hQ]
       ring
-    rw [ffLDL, FalconTree.devVarForm, hs, hs, hs, hs]
-    simp only [RealFFTPoly.coord_re] at hx
-    simp only [leafPair, RealFFTPoly.coord_pack, Vector.get_ofFn,
-      Complex.sq_norm_eq_re_sq_add_im_sq, Complex.mul_re, Complex.mul_im, Complex.conj_re,
-      Complex.conj_im, RealFFTPoly.coord_re, div_pow, Real.sq_sqrt hx.le]
+    have hv : gramForm a b a (leafPair (-(c / x)) (-(s / x)) 1 0) +
+        gramForm a b a (leafPair (s / x) (-(c / x)) 0 1) = 2 * (x - (c ^ 2 + s ^ 2) / x) := by
+      rw [hQ, hQ]
+      field_simp
+      ring
+    rw [hℓ]
+    dsimp only
+    rw [hu, hv, div_pow, div_pow, Real.sq_sqrt hx.le, Real.sq_sqrt hd.le]
+    generalize x - (c ^ 2 + s ^ 2) / x = d at hd ⊢
+    have hd0 : d ≠ 0 := hd.ne'
     field_simp
     ring
   | k + 1, a, b, h => by
@@ -470,6 +492,7 @@ theorem sum_devVar_trueTree_basisCoeff (hn : 2 * 2 ^ p.fftDepth = p.n)
       (trueTree p sk).devVar (basisCoeffSnd sk i)) = 4 * 2 ^ p.fftDepth * p.sigma ^ 2 := by
   have h1 := FalconTree.devVarForm_sum_sq (trueTree p sk)
     (Sum.elim (basisCoeffFst sk) (basisCoeffSnd sk))
+    (Sum.rec (fftPairLinear_basisCoeffFst sk) (fftPairLinear_basisCoeffSnd sk))
   simp only [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr] at h1
   have h2 : (fun w => ∑ i, basisCoeffFst sk i w ^ 2 + ∑ i, basisCoeffSnd sk i w ^ 2) =
       fun w => 1 / 2 ^ p.fftDepth *

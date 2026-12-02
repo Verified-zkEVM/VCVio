@@ -47,7 +47,7 @@ bound the sum of its exact-match, salt and sampler terms below one.
 * `hReg` is not addressed. With `idealPSF := acceptCondPSF` its law depends on the secret basis
   through the tree, so an exact `hReg` witness exists only if all honest secret keys sharing a
   public key induce the same law. The only `domainSample` in the repository, in
-  `LatticeCryptoTest.Falcon.NonVacuity`, samples with the basis.
+  LatticeCryptoTest.Falcon.NonVacuity, samples with the basis.
 * Only exact FFT fields are covered; floating-point fields are not.
 
 ## References
@@ -78,7 +78,7 @@ structure HonestKey (pk : PublicKey p) (sk : SecretKey p) : Prop where
   unit : ∃ u : Rq p.n, negacyclicMul (IntPoly.toRq sk.f) u = 1
   /-- The tree is exact ffLDL⋆ of the basis. -/
   tree_eq : sk.tree = trueTree p sk
-  /-- Every leaf lies in `[σmin, σmax]`. -/
+  /-- Both standard deviations of every leaf lie in `[σmin, σmax]`. -/
   leavesIn : sk.tree.LeavesIn p.sigmaMin p.sigmaMax
 
 variable (p) in
@@ -238,7 +238,7 @@ theorem idealSamplerGuessBound_acceptCond (hn : 2 * 2 ^ p.fftDepth = p.n)
         (prims.samplerEnvelope_of_samplerQuality hq hσ') _ _ _ hkey.leavesIn z
     · refine (prob_ffSampling_le_renyi prims hq hε _ _ _ hkey.leavesIn
         (fun z => BasisFar sk (toFFTTarget p prims c sk - z))).trans ?_
-      exact ENNReal.rpow_le_rpow (mul_le_mul' le_rfl (prob_basisFar_ideal_le hn hdepth hσ sk hntru
+      exact ENNReal.rpow_le_rpow (mul_le_mul' le_rfl (prob_basisFar_ideal_le hn hσ sk hntru
         hkey.tree_eq hkey.leavesIn _)) hτ
   by_cases hacc : Pr{let o ← signAttempt p prims pk sk c}[o = none] < 1
   · obtain ⟨-, hform, -⟩ := ProbComp.acceptCond_spec _ hacc
@@ -376,7 +376,7 @@ private theorem guessBound_le_of {p : Params} {a : ℝ} {ε : ℝ≥0∞} {r c�
     (hr1 : r < 1) (h3 : 3 ≤ p.sigmaMin * Real.sqrt (2 * Real.pi))
     (hK : (1 + 1 / 2 ^ 36 : ℝ) ^ (4 * 2 ^ p.fftDepth) ≤ 1 + 1 / 2 ^ 24)
     (hM : ((4 * 2 ^ p.fftDepth : ℕ) : ℝ) * (1 / 2) ^ 20 ≤ 1)
-    (hexp : ((2 * m + j : ℕ) : ℝ) * 0.6931471808 ≤ farRadius ^ 2 / (4 * p.sigma ^ 2))
+    (hexp : ((2 * m + j : ℕ) : ℝ) * 0.6931471808 ≤ farRadius ^ 2 / (2 * p.sigma ^ 2))
     (hc₀ : 0 ≤ c₀) (hc₁ : (1 / 2) ^ m * c₀ ≤ 1)
     (hF : (1 + (((4 * 2 ^ p.fftDepth : ℕ) : ℝ) * (1 / 2) ^ 20 +
         (((4 * 2 ^ p.fftDepth : ℕ) : ℝ) * (1 / 2) ^ 20) ^ 2)) *
@@ -602,7 +602,7 @@ on paper; that is not machine-checked.
 of the ideal sampler exactly and does not see the secret key; the law of `acceptCondPSF` depends
 on the secret basis through the tree. When honest secret keys sharing a public key induce
 different laws, `hReg` has no witness and `euf_cma_collision_security` at `acceptCondPSF` is
-vacuous. The only `domainSample` in the repository, in `LatticeCryptoTest.Falcon.NonVacuity`,
+vacuous. The only `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity,
 samples with the basis, so the collision term is not a hardness assumption here. -/
 theorem falcon512_non_sis_terms_lt_one (prims : Primitives falcon512)
     (hex : prims.ExactFFT falcon512_two_mul_two_pow_fftDepth)
