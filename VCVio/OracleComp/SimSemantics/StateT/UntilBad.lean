@@ -25,8 +25,9 @@ through `f` and restricted to non-bad post-states, puts on every event at most t
 step of `impl₂` from the mapped state. When `impl₁` preserves `inv` and `bad`
 (`QueryImpl.PreservesInv`), a non-bad final state of its run witnesses a history that was non-bad
 throughout, so whole runs are dominated in the same way
-(`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`). Every other statement
-here follows from this one. Passing to complements, an event of the run of `impl₂` is at most
+(`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`). The other domination
+and agreement bounds and the intertwining bound below follow from this one. Passing to
+complements, an event of the run of `impl₂` is at most
 the same event, read through `f`, or `bad`, in the run of `impl₁`
 (`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`).
 
@@ -56,15 +57,25 @@ event, or `bad` of the final state, in the run of `impl`
 patched on the steps that raise `bad` and from bad states, where it follows `implB` through
 `fill`.
 
-## Main statements
+A separate theorem handles stopping instead of bad events. If two handlers agree on every state
+that is not stopped, and each keeps a stopped state stopped and an observation of it fixed, the
+final observation has the same distribution under both
+(`OracleComp.map_run_simulateQ_evalDistEq_of_eq_until_stopped`). It is proved directly, without
+the domination bound.
+
+## Main definitions
 
 - `QueryImpl.DominatedUntilBad`: domination of one handler by another through a state map, on
   non-bad post-states.
-- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`: the one-sided core.
+- `QueryImpl.AgreeUntilBad`: agreement of two handlers on non-bad post-states.
+
+## Main statements
+
+- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`: an event of the first
+  run, conjoined with a non-bad final state, has at most the mass of the event in the second run.
 - `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`: its complement form.
 - `QueryImpl.DominatedUntilBad.add` and `QueryImpl.dominatedUntilBad_add_iff`: domination of two
   sums of handlers, summand by summand.
-- `QueryImpl.AgreeUntilBad`: agreement of two handlers on non-bad post-states.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_and_not_bad_le`: the one-sided bound.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_and_not_bad_eq`: equal mass off the bad event.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bad_eq`: equal bad mass.
@@ -72,6 +83,8 @@ patched on the steps that raise `bad` and from bad states, where it follows `imp
   `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_le_add_bad_right`: an event of the first run
   exceeds the same event of the second by at most the bad mass of the first, respectively the
   second, run.
+- `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bind_le_or_bad`: the complement form of the
+  one-sided bound, after the same random continuation on both runs.
 - `QueryImpl.AgreeUntilBad.extendState`: agreement until `bad` under a shared passive extension.
 - `QueryImpl.AgreeUntilBad.add` and `QueryImpl.agreeUntilBad_add_iff`: agreement of two sums of
   handlers, summand by summand.
@@ -337,7 +350,10 @@ theorem prEvent_simulateQ_run_le_add_bad_right (h : AgreeUntilBad impl₁ impl�
     (h.symm.prEvent_simulateQ_run_and_not_bad_le h₂ oa s fun z ↦ ¬P z)
   rw [prEvent_true_eq_one, prEvent_true_eq_one]
 
-/-- A shared lossless terminal kernel preserves the event bound until a persistent bad state. -/
+/-- If two handlers agree until `bad` and `impl₁` preserves `bad`, run the same random
+continuation `kernel` on the output and final state of each run. An event of the result after the
+run of `impl₂` then has at most the probability of the same event, or `bad` of the final state,
+after the run of `impl₁`. -/
 theorem prEvent_simulateQ_run_bind_le_or_bad {β : Type}
     (agreement : AgreeUntilBad impl₁ impl₂ bad) (persistent : PreservesInv impl₁ bad)
     (program : OracleComp spec α) (initial : σ)

@@ -15,33 +15,49 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Relabel
 
 A lens `l : PFunctor.Lens spec.toPFunctor spec'.toPFunctor` sends each `spec`-query `t` to the
 `spec'`-query `l.toFunA t` and translates each answer back by `l.toFunB t`. This file defines
-the action of such a lens on oracle computations, `OracleComp.mapLens`, as PolyFun's
-`PFunctor.FreeM.mapLens`, and proves:
+the computation `OracleComp.mapLens l oa`, which runs `oa` with each query translated along
+`l`, and shows that it behaves like `oa` under simulation and under query bounds. Lifting along
+an inclusion `h : spec ⊂ₒ superSpec` is the case `l = h.toLens`, and the results apply to
+`OracleComp.liftComp` through `OracleComp.liftComp_eq_mapLens`.
 
-* the monad-morphism and functoriality laws `mapLens_pure`, `mapLens_bind`, `mapLens_map`,
-  `mapLens_id`, `mapLens_mapLens`, and the action `mapLens_liftM_query` on a single query;
-* `simulateQ_mapLens`: simulating a transported computation with `impl` is simulating the
-  original with the pulled-back handler `impl.comapLens l`, and `mapLens_eq_simulateQ`, which
-  expresses `mapLens` itself as a simulation;
-* `liftComp_eq_mapLens`: the lift along a sub-spec inclusion `h : spec ⊂ₒ superSpec` is
-  `mapLens h.toLens`, with the summand inclusions into `spec₁ + spec₂` as instances;
-* `OracleSpec.liftLens spec superSpec`, the lens read off any query-level lift, however typeclass
-  search assembled it. `liftComp_eq_mapLens_liftLens` and `liftM_eq_mapLens_liftLens` express a
-  lift as `mapLens` of this lens, `simulateQ_liftComp_eq_comapLens_liftLens` moves it into the
-  handler, `liftComp_congr_liftLens` compares two lifts by their lenses, and
-  `liftComp_liftComp_eq_mapLens` composes the lenses of a two-step lift;
-* `simulateQ_ofHandler_ofLens` and `QueryImpl.simulateQ_relabel`: simulating with the
-  one-operation handler of a lens, in particular `QueryImpl.relabel e`, is `mapLens`;
-* `IsQueryBound.mapLens`, `IsTotalQueryBound.mapLens`, `IsQueryBoundP.mapLens`,
-  `AllQueriesSatisfy.mapLens`: a query bound on a computation, read through the lens, bounds the
-  transported computation. These are PolyFun's `IsRollBound.mapLens` and `IsChargeBound.mapLens`
-  at the charges of VCVio's bounds. When every map `l.toFunB t` is surjective the bounds agree
-  (`isQueryBound_mapLens_iff`, `isTotalQueryBound_mapLens_iff`, `isQueryBoundP_mapLens_iff`,
-  `allQueriesSatisfy_mapLens_iff`);
-* `isPerIndexQueryBound_iff_forall_isQueryBoundP`: a per-index bound is a bound at each index
-  separately (PolyFun's `isChargeBound_pi_iff`), which gives `IsPerIndexQueryBound.mapLens` and,
-  along a lens injective on queries,
-  `IsPerIndexQueryBound.mapLens_of_injective`.
+## Main definitions
+
+* `OracleComp.mapLens l oa`: `oa` with each query translated along `l`. It is PolyFun's
+  `PFunctor.FreeM.mapLens`.
+* `QueryImpl.comapLens impl l`: the handler for `spec` that answers `t` with
+  `impl (l.toFunA t)`, mapped back by `l.toFunB t`.
+* `OracleSpec.liftLens spec superSpec`: the lens of a query-level lift, for whichever
+  `MonadLiftT` instance chain typeclass search built.
+
+## Main statements
+
+* `OracleComp.mapLens_pure`, `OracleComp.mapLens_bind`, `OracleComp.mapLens_map`,
+  `OracleComp.mapLens_id`, `OracleComp.mapLens_mapLens`: `mapLens l` is a monad morphism, and
+  translating along two lenses in turn is translating along their composite.
+  `OracleComp.mapLens_liftM_query` gives its action on a single query.
+* `OracleComp.simulateQ_mapLens`: simulating `oa.mapLens l` with `impl` is simulating `oa` with
+  `impl.comapLens l`. `OracleComp.mapLens_eq_simulateQ` writes `mapLens` itself as a
+  simulation.
+* `OracleComp.simulateQ_ofHandler_ofLens` and `QueryImpl.simulateQ_relabel`: simulating with the
+  one-operation handler of a lens, in particular `QueryImpl.relabel e`, is `mapLens`.
+* `OracleComp.liftComp_eq_mapLens`: the lift along an inclusion `h : spec ⊂ₒ superSpec` is
+  `mapLens h.toLens`. `OracleComp.liftComp_add_left_eq_mapLens` and
+  `OracleComp.liftComp_add_right_eq_mapLens` are the inclusions into `spec₁ + spec₂`.
+* `OracleComp.liftComp_eq_mapLens_liftLens` and `OracleComp.liftM_eq_mapLens_liftLens`: any
+  lift is `mapLens` of its `OracleSpec.liftLens`.
+  `OracleComp.simulateQ_liftComp_eq_comapLens_liftLens` moves the lens into the handler,
+  `OracleComp.liftComp_congr_liftLens` compares two lifts by their lenses, and
+  `OracleComp.liftComp_liftComp_eq_mapLens` composes the lenses of a two-step lift.
+* `OracleComp.IsQueryBound.mapLens`, `OracleComp.IsTotalQueryBound.mapLens`,
+  `OracleComp.IsQueryBoundP.mapLens`, `OracleComp.AllQueriesSatisfy.mapLens`: a query bound on
+  `oa`, read through the lens, holds for `oa.mapLens l`. These are PolyFun's
+  `IsRollBound.mapLens` and `IsChargeBound.mapLens` for VCVio's bounds. When every answer map
+  `l.toFunB t` is surjective, the two bounds are equivalent
+  (`OracleComp.isQueryBound_mapLens_iff` and the other `_mapLens_iff` lemmas).
+* `OracleComp.isPerIndexQueryBound_iff_forall_isQueryBoundP`: a per-index bound is a bound at
+  each index separately (PolyFun's `isChargeBound_pi_iff`). It gives
+  `OracleComp.IsPerIndexQueryBound.mapLens` and, along a lens injective on queries,
+  `OracleComp.IsPerIndexQueryBound.mapLens_of_injective`.
 
 ## Lift equalities in lens form
 
@@ -149,7 +165,8 @@ variable {ι : Type u} {ι' : Type u'} {spec : OracleSpec.{u, v} ι}
   {spec' : OracleSpec.{u', v} ι'} {m : Type v → Type w}
 
 /-- Pull a handler for `spec'` back along a lens into `spec'`: a `spec`-query `t` is answered by
-`impl (l.toFunA t)`, mapped by `l.toFunB t`. -/
+`impl (l.toFunA t)`, mapped by `l.toFunB t`. Running `oa` with this handler is running
+`oa.mapLens l` with `impl` (`OracleComp.simulateQ_mapLens`). -/
 @[expose]
 def comapLens [Functor m] (impl : QueryImpl spec' m) (l : Lens spec.toPFunctor spec'.toPFunctor) :
     QueryImpl spec m where
@@ -409,8 +426,9 @@ theorem IsQueryBound.mapLens (l : Lens spec.toPFunctor spec'.toPFunctor)
     (oa.mapLens l).IsQueryBound b canQuery cost :=
   PFunctor.FreeM.IsRollBound.mapLens l h
 
-/-- When every answer of `spec'` is reached by the lens, the query bound on `oa.mapLens l` is the
-query bound on `oa` read through the lens. This is PolyFun's `isRollBound_mapLens_iff`. -/
+/-- When each answer map `l.toFunB t` is surjective, the query bound on `oa.mapLens l` is
+equivalent to the query bound on `oa` read through the lens. This is PolyFun's
+`isRollBound_mapLens_iff`. -/
 theorem isQueryBound_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
     (hl : ∀ t, Function.Surjective (l.toFunB t)) {canQuery : ι' → B → Prop}
     {cost : ι' → B → B} {oa : OracleComp spec α} {b : B} :
@@ -425,7 +443,7 @@ theorem IsTotalQueryBound.mapLens (l : Lens spec.toPFunctor spec'.toPFunctor)
     (oa.mapLens l).IsTotalQueryBound n :=
   PFunctor.FreeM.isTotalRollBound_mapLens l oa h
 
-/-- When every answer of `spec'` is reached by the lens, the total query bounds of `oa` and
+/-- When each answer map `l.toFunB t` is surjective, the total query bounds of `oa` and
 `oa.mapLens l` agree. -/
 theorem isTotalQueryBound_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
     (hl : ∀ t, Function.Surjective (l.toFunB t)) {oa : OracleComp spec α} {n : ℕ} :
@@ -442,8 +460,8 @@ theorem IsQueryBoundP.mapLens (l : Lens spec.toPFunctor spec'.toPFunctor) {p : �
   (isQueryBoundP_iff_isChargeBound p _ n).2 <|
     PFunctor.FreeM.IsChargeBound.mapLens l <| (isQueryBoundP_iff_isChargeBound _ oa n).1 h
 
-/-- When every answer of `spec'` is reached by the lens, the bound on the queries of
-`oa.mapLens l` satisfying `p` is the bound on the queries of `oa` satisfying `p ∘ l.toFunA`. -/
+/-- When each answer map `l.toFunB t` is surjective, the bound on the queries of `oa.mapLens l`
+satisfying `p` is equivalent to the bound on the queries of `oa` satisfying `p ∘ l.toFunA`. -/
 theorem isQueryBoundP_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
     (hl : ∀ t, Function.Surjective (l.toFunB t)) {p : ι' → Prop} [DecidablePred p]
     {oa : OracleComp spec α} {n : ℕ} :
@@ -461,8 +479,8 @@ theorem AllQueriesSatisfy.mapLens (l : Lens spec.toPFunctor spec'.toPFunctor) {P
   exact (allQueriesSatisfy_iff_isChargeBound _ P).2 <|
     PFunctor.FreeM.IsChargeBound.mapLens l <| (allQueriesSatisfy_iff_isChargeBound oa _).1 h
 
-/-- When every answer of `spec'` is reached by the lens, `oa.mapLens l` satisfies `P` at every
-query exactly when `oa` satisfies `P ∘ l.toFunA`. -/
+/-- When each answer map `l.toFunB t` is surjective, `oa.mapLens l` satisfies `P` at every query
+exactly when `oa` satisfies `P ∘ l.toFunA`. -/
 theorem allQueriesSatisfy_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
     (hl : ∀ t, Function.Surjective (l.toFunB t)) {P : ι' → Prop} {oa : OracleComp spec α} :
     (oa.mapLens l).AllQueriesSatisfy P ↔ oa.AllQueriesSatisfy fun t => P (l.toFunA t) := by

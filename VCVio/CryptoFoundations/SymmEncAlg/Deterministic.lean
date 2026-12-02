@@ -36,13 +36,28 @@ query restriction as a hypothesis, for example a one-query bound
 The ideal oracle samples from the fixed type `C`. Schemes whose ciphertext length depends on the
 message are modelled by instantiating `C` per length.
 
-## Main results
+## Main definitions
+
+* `DetSymmEncAlg M K C`: probabilistic key generation and pure encryption and decryption.
+* `DetSymmEncAlg.toSymmEncAlg`: the same scheme as a `SymmEncAlg ProbComp M K C`.
+* `DetSymmEncAlg.PerfectlyCorrect`: under every key, decryption inverts encryption.
+* `DetSymmEncAlg.INDDollarAdversary`: an adversary with uniform sampling and an encryption oracle.
+* `DetSymmEncAlg.indDollarRealExperiment`, `DetSymmEncAlg.indDollarIdealExperiment`: the
+  adversary against encryption under a hidden key, and against uniform ciphertexts.
+* `DetSymmEncAlg.indDollarAdvantage`: `|Pr[real outputs true] - Pr[ideal outputs true]|`.
+* `DetSymmEncAlg.oneTimeINDCPAReduction`: the one-query IND$-CPA adversary built from a one-time
+  IND-CPA adversary.
+
+## Main statements
 
 * `DetSymmEncAlg.completeWith_toSymmEncAlg`: pointwise correctness gives measure-level
   completeness of the induced monadic scheme.
 * `DetSymmEncAlg.IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage`: the one-time
   IND-CPA advantage of the induced scheme is exactly twice the IND$-CPA advantage of the
   one-query reduction `DetSymmEncAlg.oneTimeINDCPAReduction`.
+* `DetSymmEncAlg.IND_CPA_OneTime_Advantage_le_of_indDollarAdvantage_le`: if every one-query
+  IND$-CPA adversary has advantage at most `ε`, every one-time IND-CPA adversary has advantage at
+  most `2 * ε`.
 
 ## References
 
@@ -161,7 +176,7 @@ def indDollarIdealExperiment [SampleableType C] (adversary : INDDollarAdversary 
   simulateQ (indDollarIdealQueryImpl (M := M) (C := C)) adversary
 
 /-- IND$-CPA advantage: the distinguishing advantage `Measure.boolDist` between the real and
-ideal experiments. -/
+ideal experiments, `|Pr[real experiment outputs true] - Pr[ideal experiment outputs true]|`. -/
 @[expose]
 noncomputable def indDollarAdvantage [SampleableType C] (scheme : DetSymmEncAlg M K C)
     (adversary : INDDollarAdversary M C) : ℝ≥0∞ :=
@@ -282,17 +297,5 @@ theorem IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage [SampleableType 
     indDollarRealExperiment_oneTimeINDCPAReduction,
     Measure.boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure, Measure.boolDist,
     evalDist_indDollarIdealExperiment_oneTimeINDCPAReduction_true]
-
-/-- If every IND$-CPA adversary making at most one encryption query has advantage at most `ε`,
-then every one-time IND-CPA adversary against the induced scheme has advantage at most `2 * ε`. -/
-theorem IND_CPA_OneTime_Advantage_le_of_indDollarAdvantage_le [SampleableType C]
-    (scheme : DetSymmEncAlg M K C) {ε : ℝ≥0∞}
-    (hsecure : ∀ adversary : INDDollarAdversary M C,
-      IsQueryBoundP adversary IsEncQuery 1 → scheme.indDollarAdvantage adversary ≤ ε)
-    (adv : scheme.toSymmEncAlg.IND_CPA_OneTime_Adversary) :
-    SymmEncAlg.IND_CPA_OneTime_Advantage adv ≤ 2 * ε := by
-  rw [IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage]
-  gcongr
-  exact hsecure _ (scheme.isQueryBoundP_oneTimeINDCPAReduction adv)
 
 end DetSymmEncAlg
