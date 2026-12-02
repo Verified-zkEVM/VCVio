@@ -183,7 +183,7 @@ variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α β : Type u} {ω : 
 to get additive accumulation through the existing `WriterT` infrastructure. -/
 def addCostOracle [AddCommMonoid ω] (costFn : spec.Domain → ω) :
     QueryImpl spec (AddWriterT ω (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withAddCost costFn
+  (QueryImpl.id' spec).withAddCost costFn
 
 /-- The additive cost oracle is PolyFun's charge writer on the identity handler: each query
 writes its charge and is then issued unchanged. -/
@@ -196,13 +196,13 @@ theorem addCostOracle_eq_withChargeW [AddCommMonoid ω] (costFn : spec.Domain �
 lemma fst_map_run_simulateQ_addCostOracle [AddCommMonoid ω] (costFn : spec.Domain → ω)
     (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ (addCostOracle costFn) oa).run = oa :=
-  (QueryImpl.fst_map_run_simulateQ_withAddCost _ costFn oa).trans (simulateQ_ofLift_eq_self oa)
+  (QueryImpl.fst_map_run_simulateQ_withAddCost _ costFn oa).trans (simulateQ_id' oa)
 
 /-- Run `oa` in the canonical free `OracleComp` runtime instrumented by `cm`'s additive
 query-cost function. This is the semantic core of `CostModel`. -/
 abbrev instrumentedRun [AddCommMonoid ω] (oa : OracleComp spec α) (cm : CostModel spec ω) :
     AddWriterT ω (OracleComp spec) α :=
-  simulateQ ((QueryImpl.ofLift spec (OracleComp spec)).withAddCost cm.queryCost) oa
+  simulateQ ((QueryImpl.id' spec).withAddCost cm.queryCost) oa
 
 /-- The joint distribution of `(output, totalCost)` obtained by running `oa` with
 additive cost tracking. Cost accumulates via `+` through `AddWriterT`.
@@ -523,7 +523,7 @@ theorem IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum
             (by simpa [instrumentedRun, CostModel.unit,
                   HasQuery.Program.withUnitCost, HasQuery.Program.withAddCost] using
               (HasQuery.queryBoundedAboveBy_withUnitCost_query
-                (QueryImpl.ofLift spec (OracleComp spec)) t))
+                (QueryImpl.id' spec) t))
             (fun u => ih u (hqb.2 u))
           simpa [instrumentedRun, simulateQ_bind] using hbind
         · have := sum_update_pred_eq qb t hqb.1

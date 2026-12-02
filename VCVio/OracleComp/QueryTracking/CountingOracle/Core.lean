@@ -103,7 +103,7 @@ end QueryImpl
 while preserving the original oracle behavior. Its additive form is `addCostOracle`. -/
 @[expose] def costOracle {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω) :
     QueryImpl spec (WriterT ω (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCost costFn
+  (QueryImpl.id' spec).withCost costFn
 
 /-- Pointwise behavior of the generic cost oracle. -/
 @[simp]
@@ -111,7 +111,7 @@ lemma costOracle_apply {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω)
     (t : spec.Domain) :
     costOracle costFn t =
       (do tell (costFn t); liftM (liftM (spec.query t) : OracleComp spec _)) := by
-  rw [costOracle, QueryImpl.withCost_apply, QueryImpl.ofLift_apply]
+  rw [costOracle, QueryImpl.withCost_apply, QueryImpl.id'_apply]
 
 namespace costOracle
 
@@ -120,7 +120,7 @@ variable {ω : Type u} [Monoid ω]
 @[simp]
 lemma fst_map_run_simulateQ (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ (costOracle costFn) oa).run = oa := by
-  rw [costOracle, QueryImpl.fst_map_run_withCost, simulateQ_ofLift_eq_self]
+  rw [costOracle, QueryImpl.fst_map_run_withCost, simulateQ_id']
 lemma support_run_simulateQ
     (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
     support (Prod.fst <$> (simulateQ (costOracle costFn) oa).run) = support oa := by
@@ -176,7 +176,7 @@ end QueryImpl
 function from oracle indices to counts, to give finer grained information about the count. -/
 @[expose] def OracleSpec.countingOracle [DecidableEq ι] :
     QueryImpl spec (AddWriterT (QueryCount ι) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCounting
+  (QueryImpl.id' spec).withCounting
 
 /-- Pointwise behavior of the per-index counting oracle. -/
 @[simp]
@@ -185,7 +185,7 @@ lemma OracleSpec.countingOracle_apply [DecidableEq ι] (t : spec.Domain) :
       (do
         AddWriterT.addTell (QueryCount.single t)
         liftM (liftM (spec.query t) : OracleComp spec _)) := by
-  rw [OracleSpec.countingOracle, QueryImpl.withCounting_apply, QueryImpl.ofLift_apply]
+  rw [OracleSpec.countingOracle, QueryImpl.withCounting_apply, QueryImpl.id'_apply]
 
 lemma countingOracle_eq_costOracle [DecidableEq ι] :
     spec.countingOracle = costOracle (fun t => Multiplicative.ofAdd (QueryCount.single t)) := rfl
@@ -197,7 +197,7 @@ variable [DecidableEq ι]
 @[simp]
 lemma fst_map_run_simulateQ (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ countingOracle oa).run = oa := by
-  rw [countingOracle, QueryImpl.fst_map_run_withCounting, simulateQ_ofLift_eq_self]
+  rw [countingOracle, QueryImpl.fst_map_run_withCounting, simulateQ_id']
 
 @[simp]
 lemma run_simulateQ_bind_fst (oa : OracleComp spec α) (ob : α → OracleComp spec β) :

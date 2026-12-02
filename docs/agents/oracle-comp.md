@@ -246,6 +246,21 @@ To simulate only some of a computation's oracles, `spec.passthrough + impl` hand
 must lift `OracleComp spec`. `spec.passthrough` is not itself a `QueryImpl`: rewrite with
 `QueryImpl.passthrough_add` before applying `QueryImpl.add_apply_*` or `simulateQ_add_*`.
 
+The handler that forwards each query unchanged has three spellings. Each has one job:
+
+- **In definitions a reader sees** (games, experiments, runners), write `spec.passthrough + impl`.
+  It names the forwarded oracles and leaves the target monad implicit.
+- **In proofs**, work with `(QueryImpl.id' spec).liftTarget m`. It is the `simp` normal form:
+  `QueryImpl.passthrough_add` rewrites `spec.passthrough + impl` to it, and
+  `QueryImpl.ofLift_eq_id'` rewrites `QueryImpl.ofLift spec (OracleComp spec)` to `QueryImpl.id' spec`.
+- **For another target monad**, use `QueryImpl.ofLift spec m`, for example
+  `(QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT σ ProbComp)` to forward coin queries
+  under a state. Do not write `QueryImpl.ofLift spec (OracleComp spec)`; write `QueryImpl.id' spec`.
+
+To run a computation over `spec + spec'` with `spec'` answered by a logged handler, use
+`OracleComp.runWithLoggedOracle` instead of writing out
+`(simulateQ (spec.passthrough + impl.withLogging) oa).run`.
+
 ### simulateQ
 
 Substitutes every `query t` in a computation with `impl t`:

@@ -286,7 +286,7 @@ theorem loggingOracle_triple (t : spec.Domain) (log₀ : QueryLog spec) :
       (loggingOracle t : WriterT (QueryLog spec) (OracleComp spec) (spec.Range t))
     ⦃ fun v log' => log' = log₀ ++ [⟨t, v⟩] ⦄ := by
   rw [loggingOracle]
-  vcgen [QueryImpl.withLogging_apply, QueryImpl.ofLift_apply] with finish
+  vcgen [QueryImpl.withLogging_apply, QueryImpl.id'_apply] with finish
 
 /-- Log monotonicity: the log only grows, as a list prefix. -/
 theorem loggingOracle_triple_prefix (t : spec.Domain) (log₀ : QueryLog spec) :

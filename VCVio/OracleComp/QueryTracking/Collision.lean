@@ -128,7 +128,7 @@ private lemma exists_cont_of_run_simulateQ_query_bind {α : Type u}
               <$> (simulateQ loggingOracle (mx u)).run)) :
           StateT (QueryCache spec) (OracleComp spec) _)
       from by simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, QueryImpl.withCaching_apply, QueryImpl.ofLift_apply, map_bind,
+        OracleQuery.cont_query, QueryImpl.withCaching_apply, QueryImpl.id'_apply, map_bind,
         id_map, simulateQ_map, bind_assoc]] at hmem
   rw [show (cachingOracle t >>= fun u =>
           simulateQ cachingOracle
@@ -175,7 +175,7 @@ private lemma exists_cont_of_run_simulateQ_query_bind {α : Type u}
       rw [← (Prod.mk.inj hw).2, QueryCache.cacheQuery_of_ne _ _ hne]
   exact ⟨u, cache_mid, zc,
     QueryImpl.withCaching_cache_le
-      (QueryImpl.ofLift spec (OracleComp spec)) t cache₀ (u, cache_mid) hu_mem,
+      (QueryImpl.id' spec) t cache₀ (u, cache_mid) hu_mem,
     cachingOracle_query_caches t cache₀ u cache_mid hu_mem, hne_eq, hmem_cont, heq.symm⟩
 
 /-- When running `loggingOracle` inside `cachingOracle`, every log entry ends up in the cache.

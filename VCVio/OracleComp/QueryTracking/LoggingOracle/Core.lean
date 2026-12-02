@@ -509,7 +509,7 @@ behavior of the oracle. Each query/response pair is appended to a single `Writer
 `QueryImpl.withLogging`, leaving the underlying `OracleComp` computation unchanged. -/
 @[expose] def OracleSpec.loggingOracle {ι : Type u} {spec : OracleSpec.{u, u} ι} :
     QueryImpl spec (WriterT (QueryLog spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withLogging
+  (QueryImpl.id' spec).withLogging
 
 namespace loggingOracle
 
@@ -517,7 +517,7 @@ namespace loggingOracle
 lemma fst_map_run_simulateQ {spec : OracleSpec.{0, 0} ι} {α : Type}
     (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa := by
-  rw [loggingOracle, QueryImpl.fst_map_run_withLogging, simulateQ_ofLift_eq_self]
+  rw [loggingOracle, QueryImpl.fst_map_run_withLogging, simulateQ_id']
 
 @[simp]
 lemma run_simulateQ_bind_fst {spec : OracleSpec.{0, 0} ι} {α β : Type}
@@ -694,7 +694,26 @@ end isQueryBound
 /-- Add a query log to a computation using a logging oracle. -/
 @[expose, reducible] def withQueryLog {α} (mx : OracleComp spec α) :
     OracleComp spec (α × QueryLog spec) :=
-  WriterT.run (simulateQ (QueryImpl.ofLift spec (OracleComp spec)).withLogging mx)
+  WriterT.run (simulateQ (QueryImpl.id' spec).withLogging mx)
+
+section runWithLoggedOracle
+
+variable {κ : Type u} {spec' : OracleSpec.{u, u} κ} {m : Type u → Type v} [Monad m]
+  [MonadLiftT (OracleComp spec) m]
+
+/-- Run `oa`, whose oracles are the ambient oracles `spec` and an added interface `spec'`.
+Queries to `spec` pass through unchanged, queries to `spec'` are answered by `impl`, and the
+result pairs the output of `oa` with the log of every `spec'` query and its answer. Chosen-message
+games are instances: `impl` is the scheme's signing or tagging algorithm under a fixed key. -/
+@[expose] def runWithLoggedOracle (impl : QueryImpl spec' m) (oa : OracleComp (spec + spec') α) :
+    m (α × QueryLog spec') :=
+  (simulateQ (spec.passthrough + impl.withLogging) oa).run
+
+lemma runWithLoggedOracle_def (impl : QueryImpl spec' m) (oa : OracleComp (spec + spec') α) :
+    runWithLoggedOracle impl oa = (simulateQ (spec.passthrough + impl.withLogging) oa).run :=
+  rfl
+
+end runWithLoggedOracle
 
 /-- Query logging is resource-transparent: it preserves the exact total query-bound predicate. -/
 theorem isTotalQueryBound_withQueryLog_iff {α : Type}
@@ -702,7 +721,7 @@ theorem isTotalQueryBound_withQueryLog_iff {α : Type}
     IsTotalQueryBound mx.withQueryLog n ↔ IsTotalQueryBound mx n := by
   simpa [withQueryLog] using
     (isTotalQueryBound_run_simulateQ_withLogging_iff
-      (QueryImpl.ofLift spec (OracleComp spec)) mx n)
+      (QueryImpl.id' spec) mx n)
 
 /-- Query logging preserves every predicate-targeted query bound. -/
 theorem isQueryBoundP_withQueryLog_iff {α : Type} (mx : OracleComp spec α) (p : ι → Prop)
@@ -710,7 +729,7 @@ theorem isQueryBoundP_withQueryLog_iff {α : Type} (mx : OracleComp spec α) (p 
     IsQueryBoundP mx.withQueryLog p n ↔ IsQueryBoundP mx p n := by
   simpa [withQueryLog] using
     (isQueryBoundP_run_simulateQ_withLogging_iff
-      (QueryImpl.ofLift spec (OracleComp spec)) mx p n)
+      (QueryImpl.id' spec) mx p n)
 
 /-- A logged program makes the queries of the program. -/
 theorem allQueriesSatisfy_withQueryLog_iff {α : Type} (mx : OracleComp spec α) (P : ι → Prop) :

@@ -220,7 +220,9 @@ end id
 
 section ofLift
 
-/-- Given that queries in `spec` lift to the monad `m` we get an implementation via lifting. -/
+/-- Given that queries in `spec` lift to the monad `m` we get an implementation via lifting.
+For `m = OracleComp spec` this is `QueryImpl.id' spec` (`ofLift_eq_id'`), which is the spelling to
+use there. -/
 def ofLift (spec : OracleSpec ι) (m : Type u → Type v)
     [MonadLiftT (OracleQuery spec) m] : QueryImpl spec m where
   toFun (t : spec.Domain) := liftM (query t)
