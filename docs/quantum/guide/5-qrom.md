@@ -95,9 +95,9 @@ staged for upstreaming to QuantumFoundations; runtime signatures and simulations
 receive answers from the same random oracle. Identifying the parallel oracle with an oracle for
 `xs ↦ H ∘ xs` is algebraic: sampling `H` induces a generally correlated law on these derived
 functions, rather than the uniform law on all functions between the product spaces.
-A width-zero call is the identity. Program-level translation into sequential queries,
-with exact point-budget transfer, is provided by `Comp/Sequentialize.lean` as described in
-[guide 4](4-programs-and-runtimes.md#sequentializing-batches).
+A width-zero call is the identity. `Comp/Sequentialize.lean` translates batch programs into
+sequential programs. A point bound on the batch program gives a query bound on its translation.
+[Sequentializing batches](4-programs-and-runtimes.md#sequentializing-batches)
 
 `Oracle/Sequentialize.lean` connects that translation to the QROM. For an arbitrary source
 local interpretation `I`, `qromEvalDist_sequentialize` states
