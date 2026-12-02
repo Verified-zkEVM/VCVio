@@ -281,6 +281,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SigningCore
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Acceptance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.FaultCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.ForsDispatch
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.FreshForgery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.Cells
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.CollisionToDeviating
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.ForsCharge
@@ -289,7 +290,9 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.MerkleCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.PathEntry
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.WotsCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Paths.WotsEntry
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.SigningLog
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.TargetTable
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.VerifierClassification
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.VerifierFORSQueries
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
