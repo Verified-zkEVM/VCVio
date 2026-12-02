@@ -30,38 +30,31 @@ when the output has no signature point. -/
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) : List F :=
   if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []
 
-/-- Run the algebraic program with explicitly supplied source generators and public key. -/
-@[expose] def program {F Slot G₁ G₂ : Type} {dimension : ℕ} [Zero F]
-    [AddMonoid G₁] [SMul F G₁] [AddMonoid G₂] [SMul F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g₁ : G₁) (g₂ pk : G₂) :
-    OracleComp (rawSpec F Slot G₁ dimension)
-      (Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :=
-  simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
-
 /-- The scalar-table program for the good reduction, before the shared cache is interpreted. -/
-@[expose] def goodProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
+@[expose] def goodProgram {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g X : G₁) (h Y : G₂) :
+    [AddCommGroup Gₜ] [Module F Gₜ]
+    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g : G₁} {h : G₂}
+    (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g h) (X : G₁) (Y : G₂) :
     OracleComp (unifSpec + (Index Slot dimension →ₒ F)) F := do
   let (out, basis, target) ← weightedExtractionProgram terms (fun out => out.value.data)
     (fun ρ : F => ρ • g) (fun ρ => ρ • X)
     (fun ρ => (ρ, (0 : F))) (fun ρ => ((0 : F), ρ)) [(1, 0)]
-    (program A g h Y)
+    (A.rawMain Y)
   let repr := evaluate (coefficients out) basis
   return repr.1 / (target - repr.2)
 
 /-- The affine-table program for the bad reduction, using an independently chosen signing key. -/
-@[expose] def badProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
+@[expose] def badProgram {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g X : G₁) (h : G₂) (κ : F) :
+    [AddCommGroup Gₜ] [Module F Gₜ]
+    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g : G₁} {h : G₂}
+    (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g h) (X : G₁) (κ : F) :
     OracleComp (unifSpec + (Index Slot dimension →ₒ (F × F))) F := do
   let point := fun r : F × F => r.1 • X + r.2 • g
   let (out, basis, target) ← weightedExtractionProgram terms (fun out => out.value.data)
     point (fun r => κ • point r) (fun _ => ((0 : F), (0 : F))) id [(0, 0)]
-    (program A g h (κ • h))
+    (A.rawMain (κ • h))
   let repr := evaluate (coefficients out) basis
   return (repr.2 - target.2) / (target.1 - repr.1)
 
@@ -79,7 +72,7 @@ first challenge point for signing. The second challenge point is the public key.
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) : DLog11.Adversary F G₁ G₂ :=
   fun g X h Y =>
     (simulateQ (Index Slot dimension →ₒ F).romImpl
-      (AGM.goodProgram A.toAdversary g X h Y)).run' ∅
+      (AGM.goodProgram (e := e) (g := g) (h := h) ⟨A.toAdversary⟩ X Y)).run' ∅
 
 /-- Choose a signing key and independently mask every base using the first challenge point;
 solve the zero-gap branch from the affine signing coefficients. -/
@@ -92,6 +85,6 @@ solve the zero-gap branch from the affine signing coefficients. -/
   fun g X h _ => do
     let κ ← $ᵗ F
     (simulateQ (Index Slot dimension →ₒ (F × F)).romImpl
-      (AGM.badProgram A.toAdversary g X h κ)).run' ∅
+      (AGM.badProgram (e := e) (g := g) (h := h) ⟨A.toAdversary⟩ X κ)).run' ∅
 
 end Proximity

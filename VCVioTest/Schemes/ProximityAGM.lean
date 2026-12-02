@@ -68,7 +68,7 @@ private theorem oneHash_raw (pk : K) :
 private theorem oneHash_good (X Y : K) :
     Proximity.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
   simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, weightedExtractionProgram,
-    smul_eq_mul, mul_one, Proximity.AGM.program, sourceOracle, add_apply_inl,
+    smul_eq_mul, mul_one, Proximity.AlgebraicAdversary.rawMain, sourceOracle, add_apply_inl,
     bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, Matrix.zero_empty,
     extend, evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk,
     Proximity.AGM.initialInput, sourceInputs, List.cons_append, List.nil_append,
