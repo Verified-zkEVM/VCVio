@@ -312,12 +312,12 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         (P.findMerkleCollision_isSome pp e _ _ _ _ hne hr)
       have hm := active_openingQueries_registered P I pp endpoints fillers e he _
         (P.findMerkleCollision_mem_queries pp e _ _ _ _ hc).1
-      have hlookup : registered[registered.idxOf (collision.1, collision.2.1)]? = some _ :=
+      have hlookup : registered[registered.idxOf (collision.tweak, collision.first)]? = some _ :=
         List.getElem?_idxOf (List.mem_append_right _ hm)
       obtain ⟨hne', hhash⟩ := P.findMerkleCollision_sound pp e _ _ _ _ hc
-      have hwin : decide (collision.2.2 ≠ collision.2.1 ∧
-          P.thf.eval pp collision.1 collision.2.2 = P.thf.eval pp collision.1 collision.2.1) =
-            true :=
+      have hwin : decide (collision.second ≠ collision.first ∧
+          P.thf.eval pp collision.tweak collision.second =
+            P.thf.eval pp collision.tweak collision.first) = true :=
         decide_eq_true ⟨Ne.symm hne', hhash.symm⟩
       simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
         SM_DT_TCR_Problem.standalone, hw, he, ite_true, ys, hc,
