@@ -249,6 +249,28 @@ example {σ τ : Type uQuery} (h : QueryImpl.Stateful spec₁ spec₂ σ)
       (simulateQ (spec₁.passthrough + h.parallelStateT o) program).run (s, c) :=
   QueryImpl.Stateful.run_simulateQ_runState_inlineSide h o program s c
 
+-- inlining preserves a count bound on the keyed summand
+example {ν ι D σ : Type uQuery}
+    {I : OracleSpec.{uQuery, uQuery} ν} {side : OracleSpec.{uQuery, uQuery} ι}
+    {keyed : OracleSpec.{uQuery, uQuery} D} (h : QueryImpl.Stateful I side σ)
+    (program : OracleComp (I + (side + keyed)) α) (s : σ)
+    {counts : ν ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
+    (hcounts : ∀ key, counts (.inr (.inr key))) {Q : ℕ}
+    (hQ : OracleComp.IsQueryBoundP program counts Q) :
+    OracleComp.IsQueryBoundP ((QueryImpl.Stateful.inlineSide h).runState s program)
+      (fun t => t.isRight = true) Q :=
+  OracleComp.isQueryBoundP_runState_inlineSide h program s hcounts hQ
+
+-- inlining preserves a weighted bound with arbitrary imports and cost carrier
+example {σ : Type uQuery} {ω : Type uTarget} [AddCommMonoid ω] [Preorder ω]
+    [IsOrderedAddMonoid ω] (h : QueryImpl.Stateful spec₁ spec₂ σ)
+    (program : OracleComp (spec₁ + (spec₂ + spec₃)) α) (weight : ι₃ → ω) (s : σ)
+    {B : ω} (hbound : WorstCaseCostBound program
+      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) weight)⟩ B) :
+    WorstCaseCostBound ((QueryImpl.Stateful.inlineSide h).runState s program)
+      ⟨Sum.elim (fun _ => 0) weight⟩ B :=
+  worstCaseCostBound_runState_inlineSide h program weight s hbound
+
 -- a lift into the left summand costs nothing, with costs in `ℕ` and responses in `uQuery`
 example (cost : CostModel (spec₁ + spec₂) ℕ) (hcost : ∀ q, cost.queryCost (.inl q) = 0)
     (program : OracleComp spec₁ α) :

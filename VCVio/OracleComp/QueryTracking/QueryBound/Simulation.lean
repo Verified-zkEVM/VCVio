@@ -13,6 +13,8 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
+public import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
+import VCVio.OracleComp.MapLens
 
 /-!
 # Query-bound transfer through oracle simulation
@@ -640,6 +642,30 @@ theorem IsQueryBoundP.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec �
     IsQueryBoundP ((simulateQ impl oa).run s) q n := by
   simpa only [Nat.mul_one] using
     IsQueryBoundP.simulateQ_run_of_step_le h hstep_p hstep_np s
+
+/-- Inlining the side preserves a query bound that counts every keyed query. -/
+theorem isQueryBoundP_runState_inlineSide {ν ι D α σ : Type u}
+    {I : OracleSpec.{u, u} ν} {ambient : OracleSpec.{u, u} ι} {keyed : OracleSpec.{u, u} D}
+    (h : QueryImpl.Stateful I ambient σ)
+    (program : OracleComp (I + (ambient + keyed)) α) (st : σ)
+    {counts : ν ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
+    (hcounts : ∀ key, counts (.inr (.inr key))) {Q : ℕ}
+    (hQ : IsQueryBoundP program counts Q) :
+    IsQueryBoundP ((QueryImpl.Stateful.inlineSide h).runState st program)
+      (fun t => t.isRight = true) Q := by
+  refine hQ.simulateQ_run_StateT_of_step (impl := QueryImpl.Stateful.inlineSide h) ?_ st
+  rintro (n | w | key) state
+  · change IsQueryBoundP
+      ((fun u : I n => (u, state)) <$> liftM ((I + keyed).query (.inl n)))
+      _ _
+    simp
+  · change IsQueryBoundP (liftComp ((h w).run state) (I + keyed)) _ _
+    rw [liftComp_add_left_eq_mapLens, isQueryBoundP_mapLens_iff _ (fun _ => Function.surjective_id)]
+    simp
+  · change IsQueryBoundP
+      ((fun u : keyed key => (u, state)) <$> liftM ((I + keyed).query (.inr key)))
+      _ _
+    simp [hcounts key]
 
 /-- Stateless analogue of `IsQueryBoundP.simulateQ_run_of_step`: when the simulation target
 monad is `OracleComp spec'` directly (no `StateT` layer), the per-step bounds apply without

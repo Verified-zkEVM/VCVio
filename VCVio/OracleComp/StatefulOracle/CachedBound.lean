@@ -10,7 +10,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfi
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
 public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
-import VCVio.OracleComp.MapLens
+import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
 # Bad answers from a cached oracle
@@ -19,9 +19,11 @@ The handler `QueryImpl.Stateful.inlineSide h` answers the side queries of a thre
 with the side handler `h` and threads its state, so `(inlineSide h).runState st program` is a
 program over the imports and the keyed oracle. Running it against the keyed handler has the same
 joint law as running the original program against both handlers side by side
-(`QueryImpl.Stateful.run_simulateQ_runState_inlineSide`). Inlining keeps a bound on the keyed
-queries (`isQueryBoundP_runState_inlineSide`) and a weighted bound in which side queries cost
-nothing (`worstCaseCostBound_runState_inlineSide`). So the random-oracle bounds for programs over
+(`QueryImpl.Stateful.run_simulateQ_runState_inlineSide`).
+The law `OracleComp.isQueryBoundP_runState_inlineSide` in `QueryBound.Simulation` preserves the
+bound on keyed queries. The law `worstCaseCostBound_runState_inlineSide` in `CostModel.Simulation`
+preserves the weighted bound when imports and side queries have zero weight.
+The random-oracle bounds for programs over
 `unifSpec + keyed` apply to the key cache of a three-slot experiment:
 
 * `prEvent_cached_le_of_bad_queries` instantiates the weighted bad-query bound
@@ -42,50 +44,6 @@ open scoped ENNReal
 variable {ν ι D α : Type} {I : OracleSpec ν} {ambient : OracleSpec ι} {keyed : OracleSpec D}
 
 open QueryImpl.Stateful (inlineSide)
-
-/-- Inlining the side preserves a query bound that counts every keyed query. -/
-theorem isQueryBoundP_runState_inlineSide {σ : Type} (h : QueryImpl.Stateful I ambient σ)
-    (program : OracleComp (I + (ambient + keyed)) α) (st : σ)
-    {counts : ν ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
-    (hcounts : ∀ key, counts (.inr (.inr key))) {Q : ℕ}
-    (hQ : IsQueryBoundP program counts Q) :
-    IsQueryBoundP ((inlineSide h).runState st program) (fun t => t.isRight = true) Q := by
-  apply hQ.simulateQ_run_StateT_of_step (impl := inlineSide h) _ st
-  rintro (n | w | key) state
-  · change IsQueryBoundP
-      ((fun u : I n => (u, state)) <$> liftM ((I + keyed).query (.inl n)))
-      _ _
-    simp
-  · change IsQueryBoundP (liftComp ((h w).run state) (I + keyed)) _ _
-    rw [liftComp_add_left_eq_mapLens, isQueryBoundP_mapLens_iff _ (fun _ => Function.surjective_id)]
-    simp
-  · change IsQueryBoundP
-      ((fun u : keyed key => (u, state)) <$> liftM ((I + keyed).query (.inr key)))
-      _ _
-    simp [hcounts key]
-
-/-- Inlining the side keeps a weighted bound in which imports and side queries cost nothing. -/
-theorem worstCaseCostBound_runState_inlineSide {σ : Type}
-    (h : QueryImpl.Stateful unifSpec ambient σ)
-    (program : OracleComp (unifSpec + (ambient + keyed)) α) (error : D → ℝ≥0∞)
-    (st : σ) {B : ℝ≥0∞}
-    (hbound : WorstCaseCostBound program
-      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B) :
-    WorstCaseCostBound ((inlineSide h).runState st program)
-      ⟨Sum.elim (fun _ => 0) error⟩ B := by
-  refine hbound.simulateQ_run (inlineSide h) (fun t state => ?_) st
-  rcases t with n | w | t
-  · change WorstCaseCostBound
-      ((fun u : Fin (n + 1) => (u, state)) <$> liftM ((unifSpec + keyed).query (.inl n)))
-      ⟨Sum.elim (fun _ => 0) error⟩ 0
-    exact (worstCaseCostBound_map_iff _ _ _ _).mpr
-      (worstCaseCostBound_query (spec := unifSpec + keyed) (.inl n) _)
-  · exact worstCaseCostBound_liftComp_add_left _ (fun _ => rfl) ((h w).run state)
-  · change WorstCaseCostBound
-      ((fun u : keyed t => (u, state)) <$> liftM ((unifSpec + keyed).query (.inr t)))
-      ⟨Sum.elim (fun _ => 0) error⟩ (error t)
-    exact (worstCaseCostBound_map_iff _ _ _ _).mpr
-      (worstCaseCostBound_query (spec := unifSpec + keyed) (.inr t) _)
 
 variable [DecidableEq D]
 
@@ -155,7 +113,7 @@ theorem prEvent_cached_le_of_bad_queries (side : StatefulOracle unifSpec ambient
   rw [StateT.run'_eq, ← hlaw, Functor.map_map, prEvent_map]
   refine prEvent_randomOracle_le_of_worstCaseCostBound ((inlineSide side.impl).runState st program)
     (event ∘ Prod.fst) bad error B
-    (worstCaseCostBound_runState_inlineSide side.impl program error st hbound)
+    (_root_.worstCaseCostBound_runState_inlineSide side.impl program error st hbound)
     (fun g z hz he => ?_) hbad
   have hfix := law (.fixedTable keyed g) st (∅ : keyed.QueryCache)
   change _ <$> fixedTableLoggedRun ((inlineSide side.impl).runState st program) g ∅ = _ at hfix
@@ -189,6 +147,6 @@ theorem prEvent_finalCache_hasBadAnswer_le (side : StatefulOracle unifSpec ambie
   rw [← QueryImpl.Stateful.run_simulateQ_runState_inlineSide side.impl (cached keyed).impl
     program st (∅ : keyed.QueryCache), prEvent_map]
   exact prEvent_run_hasBadAnswer_le bad ε hbad ((inlineSide side.impl).runState st program)
-    (isQueryBoundP_runState_inlineSide side.impl program st hcounts hQ)
+    (OracleComp.isQueryBoundP_runState_inlineSide side.impl program st hcounts hQ)
 
 end StatefulOracle

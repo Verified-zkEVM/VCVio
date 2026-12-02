@@ -8,9 +8,10 @@ module
 
 public import VCVio.OracleComp.QueryTracking.CostModel
 public import VCVio.OracleComp.Coercions.Add.Basic
+public import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
-# Weighted cost bounds through stateless oracle substitution
+# Weighted cost bounds through oracle substitution
 
 Each source query is implemented by an actual target-oracle program. When every completed run of
 that implementation fits the source query's charge, substitution preserves the source program's
@@ -37,7 +38,7 @@ public section
 
 open OracleSpec OracleComp
 
-universe uι uκ v v' w u
+universe uι uκ uν v v' w u
 
 section Support
 
@@ -135,3 +136,28 @@ theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α
     change cost.queryCost (.inl q) + 0 + _ ≤ 0
     rw [hcost, zero_add, zero_add]
     exact (worstCaseCostBound_iff_forall_charge_le _ _ _).1 (ih u) rest
+
+/-- Inlining the side preserves a weighted bound when imports and side queries have zero weight. -/
+theorem worstCaseCostBound_runState_inlineSide {ν : Type uν} {ι : Type uι} {D : Type uκ}
+    {I : OracleSpec.{uν, v} ν} {ambient : OracleSpec.{uι, v} ι} {keyed : OracleSpec.{uκ, v} D}
+    {σ α : Type v} {ω : Type w} [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMonoid ω]
+    (h : QueryImpl.Stateful I ambient σ)
+    (program : OracleComp (I + (ambient + keyed)) α) (error : D → ω)
+    (st : σ) {B : ω}
+    (hbound : WorstCaseCostBound program
+      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B) :
+    WorstCaseCostBound ((QueryImpl.Stateful.inlineSide h).runState st program)
+      ⟨Sum.elim (fun _ => 0) error⟩ B := by
+  refine hbound.simulateQ_run (QueryImpl.Stateful.inlineSide h) (fun t state => ?_) st
+  rcases t with n | w | t
+  · change WorstCaseCostBound
+      ((fun u : I n => (u, state)) <$> liftM ((I + keyed).query (.inl n)))
+      ⟨Sum.elim (fun _ => 0) error⟩ 0
+    exact (worstCaseCostBound_map_iff _ _ _ _).mpr
+      (worstCaseCostBound_query (spec := I + keyed) (.inl n) _)
+  · exact worstCaseCostBound_liftComp_add_left _ (fun _ => rfl) ((h w).run state)
+  · change WorstCaseCostBound
+      ((fun u : keyed t => (u, state)) <$> liftM ((I + keyed).query (.inr t)))
+      ⟨Sum.elim (fun _ => 0) error⟩ (error t)
+    exact (worstCaseCostBound_map_iff _ _ _ _).mpr
+      (worstCaseCostBound_query (spec := I + keyed) (.inr t) _)
