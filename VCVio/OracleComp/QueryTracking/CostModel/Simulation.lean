@@ -118,8 +118,8 @@ theorem WorstCaseCostBound.simulateQ_run {ι : Type uι} {κ : Type uκ} {σ α 
 
 /-- A program lifted into the left summand has cost at most zero when every left query costs
 nothing. -/
-theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α ω : Type v}
-    {left : OracleSpec.{uι, v} ι} {right : OracleSpec.{uκ, v} κ}
+theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α : Type v}
+    {ω : Type w} {left : OracleSpec.{uι, v} ι} {right : OracleSpec.{uκ, v} κ}
     [AddCommMonoid ω] [Preorder ω] (cost : CostModel (left + right) ω)
     (hcost : ∀ q, cost.queryCost (.inl q) = 0) (program : OracleComp left α) :
     WorstCaseCostBound (liftComp program (left + right)) cost 0 := by
@@ -130,7 +130,8 @@ theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α
     change WorstCaseCostBound
       (liftM ((left + right).query (.inl q)) >>= fun u =>
         liftComp (next u) (left + right)) cost 0
-    rw [worstCaseCostBound_query_bind_iff]
-    intro u z hz
-    rw [hcost, zero_add]
-    exact (worstCaseCostBound_iff_support_bound _ _ _).mp (ih u) _ hz
+    rw [worstCaseCostBound_bind_iff]
+    rintro ⟨u, ⟨⟩⟩ rest
+    change cost.queryCost (.inl q) + 0 + _ ≤ 0
+    rw [hcost, zero_add, zero_add]
+    exact (worstCaseCostBound_iff_forall_charge_le _ _ _).1 (ih u) rest

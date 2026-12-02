@@ -249,4 +249,10 @@ example {σ τ : Type uQuery} (h : QueryImpl.Stateful spec₁ spec₂ σ)
       (simulateQ (spec₁.passthrough + h.parallelStateT o) program).run (s, c) :=
   QueryImpl.Stateful.run_simulateQ_runState_inlineSide h o program s c
 
+-- a lift into the left summand costs nothing, with costs in `ℕ` and responses in `uQuery`
+example (cost : CostModel (spec₁ + spec₂) ℕ) (hcost : ∀ q, cost.queryCost (.inl q) = 0)
+    (program : OracleComp spec₁ α) :
+    WorstCaseCostBound (OracleComp.liftComp program (spec₁ + spec₂)) cost 0 :=
+  worstCaseCostBound_liftComp_add_left cost hcost program
+
 end VCVioTest.UniversePolymorphism
