@@ -13,8 +13,14 @@ public import ToMathlib.Data.ENNReal.Gauss
 /-!
 # Support of computations with `bind`
 
-The monad laws `grind` normalizes with, and the support of a bind whose continuation ignores its
-input.
+This file registers the monad laws `bind_pure`, `bind_assoc`, `map_pure` and `Functor.map_map`
+as `grind` rewrites. It also gives the support of a bind `mx >>= fun _ => my` whose continuation
+ignores its input: the support of `my` when `mx` has a possible output, and empty otherwise.
+
+Support and finite support are `support` and `finSupport` from
+`VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`. The lemmas assume
+`[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
 -/
 
 @[expose] public section
@@ -25,8 +31,8 @@ variable {α β γ : Type u} {m : Type u → Type v}
 
 /- The monad/functor laws are confluent (terminating) rewrites. Tagging them for `grind` lets it
 normalize a computation's structure (`mx >>= pure = mx`, reassociation, `f <$> pure a = pure (f a)`)
-*before* it expands events and measures — turning what would otherwise be a `grind` explosion on a
-structured-computation equality into a quick solve. `pure_bind` is not listed: core already ships
+*before* it expands events and measures. This turns what would otherwise be a `grind` explosion on
+a structured-computation equality into a quick solve. `pure_bind` is not listed: core already ships
 it in the default set (`attribute [grind <=] pure_bind` in `Init.Control.Lawful`), and re-tagging
 it would add a redundant E-match entry. (The analogous `bind_pure_comp`/`map_eq_bind` laws are
 deliberately omitted: their function argument sits under a binder that `grind`'s pattern compiler

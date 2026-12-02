@@ -14,30 +14,75 @@ public import VCVio.OracleComp.SimSemantics.Append
 /-!
 # Single-function, distinct-tweak, multi-target target-collision resistance (SM-DT-TCR)
 
-The adversary first selects up to `numTargets` targets through an oracle evaluating the tweakable
-hash at a public seed it does not know, then learns the seed and must collide with one of the images
-it received. It may evaluate the other members of the collection throughout, through
-`collectionOracle`.
+This file defines SM-DT-TCR for a tweakable hash `th`, in the presentation that rejects an invalid
+query when it arrives. The game runs in two phases.
 
-Shortened to `SM-TCR` in the prose below; the declaration names keep the full label.
+1. The experiment samples a public seed `pk ← th.seedGen` and withholds it. In the first phase,
+   `choose`, the adversary selects up to `numTargets` targets: it sends `(tweak, message)` pairs to
+   the challenge oracle, which answers with `th.eval pk tweak message` and records the pair. It may
+   also evaluate the other members of the collection through `TweakableHash.collectionOracle`, and
+   it has its own uniform randomness.
+2. In the second phase, `forge`, the adversary receives `pk` and its private state, has no oracle,
+   and outputs an index `j` and a message `m`.
 
-The seed is sampled by `SM_DT_TCR_Experiment` and passed only to `SM_DT_TCR_Adversary.forge`; it
-never reaches `SM_DT_TCR_Adversary.choose`. The two phases are separate fields at different types,
-`OracleComp (SM_DT_TCR_challengeSpec …)` against `ProbComp`, so "the oracle is removed once the seed
-is revealed" is a typing fact and not a runtime convention: `forge` has no oracle to query.
+The adversary wins when the challenge history has a `j`-th target `(t, mⱼ)`, `m ≠ mⱼ`, and
+`th.eval pk t m = th.eval pk t mⱼ`. The advantage `TweakableHash.SM_DT_TCR_Advantage` is the
+probability of winning. The challenge oracle answers `none`, and records nothing, when the target
+cap is reached, when the tweak already occurs in the challenge history, or when a collection query
+has used the tweak.
 
-`numTargets` bounds the accepted challenge queries and is the only query bound the game carries. See
-`TweakableHash.collectionOracle` for why the tweak restrictions are enforced in the oracles rather
-than in the winning condition.
+The prose below shortens the name to SM-TCR; the declaration names keep the full label.
+
+## Main definitions
+
+* `TweakableHash.SM_DT_TCR_Problem`: the attacked hash, the collection and the target cap.
+  `TweakableHash.SM_DT_TCR_Problem.standalone` is the problem at the empty collection.
+* `TweakableHash.SM_DT_TCR_Adversary`: the two phases `choose` and `forge`.
+* `TweakableHash.SM_DT_TCR_challengeOracle`: the challenge oracle at a public seed.
+* `TweakableHash.SM_DT_TCR_oracles`: private randomness, the challenge oracle and the collection
+  oracle over one shared state.
+* `TweakableHash.SM_DT_TCR_IsCollision`: the winning condition, on the challenge history and the
+  adversary's output.
+* `TweakableHash.SM_DT_TCR_Experiment`, `TweakableHash.SM_DT_TCR_Advantage`: the experiment and
+  the probability that it returns `true`.
+* `TweakableHash.SM_DT_TCR_registerTargets`: query the challenge oracle on a list of targets.
+* `TweakableHash.SM_DT_TCR_registerProgram`: run a program over the hash oracle with every query
+  sent to the challenge oracle.
+
+## Main statements
+
+* `TweakableHash.SM_DT_TCR_challengeOracle_run_of_fresh`: an accepted query is answered with its
+  hash and appended to the challenge history.
+* `TweakableHash.SM_DT_TCR_challengeOracle_run_of_reused`,
+  `TweakableHash.SM_DT_TCR_challengeOracle_run_of_full`,
+  `TweakableHash.SM_DT_TCR_challengeOracle_run_of_collection_clash`: the three causes of rejection.
+* `TweakableHash.SM_DT_TCR_registerTargets_run_of_fresh`: registering distinct fresh targets below
+  the cap succeeds and appends them in order.
+* `TweakableHash.SM_DT_TCR_registerProgram_run_of_fresh`: when the program's queries have
+  distinct fresh tweaks and fit under the cap, the registered program returns what the program
+  returns against the hash and appends its queries to the challenge history.
+* `TweakableHash.SM_DT_TCR_isCollision_eq_true_iff`: the winning condition in words.
+
+## Implementation notes
+
+`SM_DT_TCR_Experiment` samples the seed and passes it only to `SM_DT_TCR_Adversary.forge`; it never
+reaches `SM_DT_TCR_Adversary.choose`. The two phases are separate fields of different types,
+`OracleComp (unifSpec + (SM_DT_TCR_challengeSpec … + collectionSpec …))` and `ProbComp`. So the
+removal of the oracles once the seed is revealed is a fact about types, not a convention the
+experiment follows at run time: `forge` has no oracle to query.
+
+`numTargets` bounds the accepted challenge queries and is the only query bound in the game. The
+module docstring of `HardnessAssumptions/TweakableHash/Collection.lean` explains why the oracles,
+and not the winning condition, enforce the tweak discipline.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 2 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6.
-- Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum Ethereum*,
-  [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 3.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6.
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 3.
 -/
 
 @[expose] public section
@@ -128,9 +173,9 @@ def SM_DT_TCR_IsCollision [DecidableEq M] [DecidableEq Y]
   | none => false
   | some (t, mj) => decide (out.2 ≠ mj ∧ prob.th.eval pk t out.2 = prob.th.eval pk t mj)
 
-/-- The SM-TCR experiment. The public seed is sampled, the first phase runs against both oracles
-without it, the second phase runs with it and without them, and the adversary wins under
-`SM_DT_TCR_IsCollision`, on the challenge history of the first phase. -/
+/-- The SM-TCR experiment. It samples the public seed, runs `choose` against both oracles without
+the seed, then runs `forge` with the seed and without the oracles. The adversary wins when
+`SM_DT_TCR_IsCollision` holds on the challenge history that `choose` recorded. -/
 noncomputable def SM_DT_TCR_Experiment [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
     {prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y} (adv : SM_DT_TCR_Adversary prob) :
     ProbComp Bool := do
@@ -139,7 +184,8 @@ noncomputable def SM_DT_TCR_Experiment [DecidableEq Tweak] [DecidableEq M] [Deci
   let out ← adv.forge st pk
   return SM_DT_TCR_IsCollision prob pk qsChal out
 
-/-- The SM-TCR advantage of an adversary. -/
+/-- The SM-TCR advantage of an adversary: the probability that `SM_DT_TCR_Experiment adv` returns
+`true`, that is, that the adversary finds a collision with one of its targets. -/
 noncomputable def SM_DT_TCR_Advantage [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
     {prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y} (adv : SM_DT_TCR_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_TCR_Experiment adv] {true}

@@ -39,8 +39,10 @@ inductive VCSpecLookupKey where
   | relational (leftHead rightHead : Name)
   deriving Inhabited, BEq, Repr
 
-/-- Outer syntactic shape of a single oracle computation slot of a
-`@[vcspec]` rule. Used for coarse secondary filtering when the
+/-- Coarse syntactic shape of a single oracle computation slot of a
+`@[vcspec]` rule, computed by `classifyVCSpecCompForm`. The first four forms describe the
+head of the term; `replicate`, `listMapM`, `listFoldlM`, `simulateQ` and `query` record an
+occurrence anywhere inside it. Used for coarse secondary filtering when the
 discrimination tree returns multiple candidates. -/
 inductive VCSpecCompForm where
   | bind
@@ -71,12 +73,14 @@ structure NormalizedVCSpec where
   kind : VCSpecKind
   /-- The head names that route the rule to the unary or relational discrimination tree. -/
   lookupKey : VCSpecLookupKey
-  /-- The outer syntactic shape of the rule's computation slot or slots. -/
+  /-- The coarse syntactic shape (`VCSpecCompForm`) of the rule's computation slot or slots. -/
   compPattern : VCSpecCompPattern
   deriving Inhabited, BEq, Repr
 
-/-- Rough structural summary of the outer head of a computation slot,
-keyed on the standard monad operations (`>>=`, `pure`, `query`, `if`, …). -/
+/-- Rough structural summary of a computation slot. The tests run in order: `bind`
+(including `StateT.bind`), `pure`, `ite` / `dite` and `map` are tested at the head of
+the term; `OracleComp.replicate`, `List.mapM`, `List.foldlM`, `simulateQ` and `query`
+are found anywhere inside it. A term matching none of them is `.other`. -/
 def classifyVCSpecCompForm (comp : Expr) : VCSpecCompForm :=
   let comp := comp.consumeMData
   if isBindExpr comp then
