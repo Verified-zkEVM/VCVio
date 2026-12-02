@@ -84,13 +84,13 @@ oracle through. -/
 theorem withImports_route_impl (oracle : StatefulOracle I spec)
     (routing : QueryImpl other (OracleComp spec)) :
     (oracle.route routing).withImports.impl =
-      oracle.withImports.impl ∘ₛ routing.routeWithImports :=
-  (QueryImpl.passthrough_add_compose_routeWithImports (I := I) oracle.impl routing).symm
+      oracle.withImports.impl ∘ₛ (QueryImpl.id' I).addLift routing :=
+  (QueryImpl.passthrough_add_compose_addLift (I := I) oracle.impl routing).symm
 
 /-- Routing queries preserves the result and final state of the initialized experiment. -/
 theorem experimentWithState_simulateQ (oracle : StatefulOracle I spec)
     (routing : QueryImpl other (OracleComp spec)) (program : OracleComp (I + other) α) :
-    oracle.experimentWithState (simulateQ (routing.routeWithImports (I := I)) program) =
+    oracle.experimentWithState (simulateQ ((QueryImpl.id' I).addLift routing) program) =
       (oracle.route routing).experimentWithState program := by
   refine bind_congr fun state => congrArg (StateT.run · state) ?_
   exact (QueryImpl.simulateQ_compose _ _ program).symm.trans
