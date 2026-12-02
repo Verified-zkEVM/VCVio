@@ -290,7 +290,6 @@ public import VCVioTest.Rewinding
 public import VCVioTest.RewindingCost
 public import VCVioTest.RewindingExtraction
 public import VCVioTest.RoundByRound.OneRound
-public import VCVioTest.Runtime
 public import VCVioTest.SMDTDSPR
 public import VCVioTest.SMDTDSPRFinalValidity
 public import VCVioTest.SMDTOpenPREFinalValidity
@@ -324,6 +323,7 @@ public import VCVioTest.SigningKernel
 public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
+public import VCVioTest.StatefulOracle
 public import VCVioTest.SyncSignatureAlg
 public import VCVioTest.Tactic.Expectation
 public import VCVioTest.Tactic.Finiteness

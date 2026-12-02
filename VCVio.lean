@@ -596,6 +596,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedPotential
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
+public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshKeys
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed.CacheExtension
@@ -666,7 +667,6 @@ public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
 public import VCVio.OracleComp.ReachableWhen
 public import VCVio.OracleComp.RunIO
-public import VCVio.OracleComp.Runtime
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.Batch
@@ -700,6 +700,11 @@ public import VCVio.OracleComp.SimSemantics.Wiring
 public import VCVio.OracleComp.SimSemantics.WriterT.Core
 public import VCVio.OracleComp.SimSemantics.WriterT.Measure
 public import VCVio.OracleComp.SimSemantics.WriterT.PreservesInv
+public import VCVio.OracleComp.StatefulOracle.Basic
+public import VCVio.OracleComp.StatefulOracle.CachedBound
+public import VCVio.OracleComp.StatefulOracle.FreshKeys
+public import VCVio.OracleComp.StatefulOracle.Programmable
+public import VCVio.OracleComp.StatefulOracle.Stages
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.Traversal
 public import VCVio.Prelude.Core

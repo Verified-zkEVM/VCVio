@@ -12,6 +12,33 @@ public import PolyFun.PFunctor.Free.Basic
 /-!
 # Computations with Oracle Access
 
+This file defines `OracleComp spec α`, the type of computations that may query the oracles in
+`spec : OracleSpec ι` and return a value of type `α`. A computation is a tree: it either returns
+a value with `pure x`, or it queries an oracle on some input and continues with a computation
+that depends on the answer. The type is the free monad `PFunctor.FreeM spec.toPFunctor`.
+
+An `OracleComp` only describes which queries are made. A handler (`QueryImpl`, run with
+`simulateQ`) or an answer distribution (`OracleSpec.AnswerMeasure`) gives the queries a meaning.
+`ProbComp = OracleComp unifSpec` is the special case of probabilistic computations.
+
+## Main definitions
+
+* `OracleComp spec α`: computations with access to the oracles in `spec`, returning `α`.
+* `OracleComp.queryBind t k`: query the oracle on input `t`, then continue with `k` on the
+  answer. Together with `pure` it is the shape that `cases` and `induction` expose.
+* `OracleComp.ofFreeM`, `OracleComp.toFreeM`: conversions to and from the free monad.
+* `OracleComp.inductionOn`, `OracleComp.construct`: induction and recursion over a computation
+  in terms of `pure` and `query t >>= k`.
+* `OracleComp.coin`: one fair coin flip, as a query to `coinSpec`.
+* `OracleComp.isPure`: whether a computation is `pure x`.
+* `OracleComp.defaultResult`: the result when every query is answered with `default`.
+* `OracleComp.totalQueries`: the number of queries summed over all execution paths.
+
+## Main statements
+
+* `OracleComp.bind_eq_pure_iff`: `oa >>= ob = pure y` exactly when `oa = pure x` and
+  `ob x = pure y` for some `x`.
+* `OracleComp.pure_ne_query`: a `pure` computation is never a query.
 -/
 
 @[expose] public section
@@ -20,9 +47,11 @@ universe u v w
 
 open OracleSpec
 
-/-- `OracleComp spec α` represents computations with oracle access to oracles in `spec`,
-where the final return value has type `α`, represented as a free monad over the `PFunctor`
-corresponding to `spec.` -/
+/-- `OracleComp spec α` is the type of computations that may query the oracles in `spec` and
+return a value of type `α`. It is the free monad over the polynomial functor
+`spec.toPFunctor`: a computation is either `pure x` or a query followed by a continuation on
+the answer. Run it with a handler via `simulateQ`, or give it a distribution through
+`OracleSpec.AnswerMeasure`. -/
 @[reducible]
 def OracleComp {ι : Type u} (spec : OracleSpec.{u, v} ι) :
     Type w → Type (max u v w) :=
@@ -36,9 +65,8 @@ open scoped OracleSpec.PrimitiveQuery
 
 /-- Interpret a raw polynomial free program as an oracle computation.
 
-This is the explicit abstraction boundary for generic PolyFun constructions;
-downstream semantics should use this function instead of unfolding
-`OracleComp`. -/
+Generic PolyFun constructions enter `OracleComp` through this function. Semantics for
+`OracleComp` should use it instead of unfolding the definition of `OracleComp`. -/
 @[reducible]
 def ofFreeM {α : Type w} (oa : PFunctor.FreeM spec.toPFunctor α) : OracleComp spec α := oa
 
@@ -171,12 +199,12 @@ lemma ite_bind (p : Prop) [Decidable p] (oa oa' : OracleComp spec α)
     (ob : α → OracleComp spec β) : ite p oa oa' >>= ob = ite p (oa >>= ob) (oa' >>= ob) :=
   apply_ite (· >>= ob) p oa oa'
 
-/-- Nicer induction rule for `OracleComp` that uses monad notation.
-Allows inductive definitions on computations by considering the two cases:
-* `return x` / `pure x` for any `x`
-* `do let u ← query i t; oa u` (with inductive results for `oa u`)
-See `oracleComp_emptySpec_equiv` for an example of using this in a proof.
-If the final result needs to be a `Type` and not a `Prop`, see `OracleComp.construct`. -/
+/-- Induction on `OracleComp` stated with monad notation. A property holds for every
+computation if it holds for the two cases:
+* `pure x` for any `x`;
+* `query t >>= oa`, assuming it holds for `oa u` for every answer `u`.
+
+If the motive is a `Type` and not a `Prop`, use `OracleComp.construct`. -/
 @[elab_as_elim]
 protected theorem inductionOn {α} {C : OracleComp spec α → Prop}
     (pure : (a : α) → C (pure a))
@@ -222,9 +250,12 @@ protected theorem inductionOptional {α} {C : OptionT (OracleComp spec) α → P
 
 section construct
 
-/-- Version of `construct` with automatic induction on the `query` in when defining the
-`query_bind` case. Can be useful with decidable equality or finiteness of the answer types.
-`mapM`/`simulateQ` is usually preferable to this if the object being constructed is a monad. -/
+/-- Version of `OracleComp.inductionOn` whose motive is a `Type`: define data by recursion on a
+computation, with a case for `pure a` and a case for `query t >>= oa` that may use the values
+already built for each `oa u`. It suits answer types that are finite or have decidable
+equality: `OracleComp.totalQueries` sums over the answers. When the value to build is a
+computation in another monad,
+`simulateQ` is usually the better tool. -/
 @[elab_as_elim]
 protected def construct {α}
     {C : OracleComp spec α → Type*}
@@ -266,7 +297,7 @@ section noConfusion
 variable (x : α) (y : β) (t : spec.Domain) (u : spec.Range t)
   (oa : β → OracleComp spec α) (ou : spec.Range t → OracleComp spec α)
 
-/-- Returns `true` for computations that don't query any oracles or fail, else `false`. -/
+/-- Returns `true` when the computation is `pure x`, and `false` when it starts with a query. -/
 def isPure {α : Type _} : OracleComp spec α → Bool
   | .pure _ => true
   | .queryBind _ _ => false

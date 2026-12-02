@@ -47,6 +47,15 @@ chosen. Let `f` be such a projection to `ℕ` that charges at most one for each 
 for any other query. Then the cap bounds `f z.1.cost` by `q` for every supported endpoint `z`
 (`countedExperiment_cost_le_of_isQueryBoundP`). This holds under every handler into
 `StateT σ (OracleComp spec')` and from every initial state.
+
+## Main statements
+
+* `SignatureAlg.SigningView.countedExperiment_extendState_weight_run`: a meter on the counted
+  experiment ends at its start plus the recorded cost.
+* `SignatureAlg.SigningView.experiment_extendState_weight_run_map`: a meter on the plain
+  experiment reads the projection of the counted cost.
+* `SignatureAlg.SigningView.countedExperiment_cost_le_of_isQueryBoundP`: a bound on the
+  `p`-queries of the plain experiment bounds the projected counted cost.
 -/
 
 public section
@@ -99,10 +108,13 @@ theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight 
       exact IsMetered.addTell_zero.bind fun _ =>
         (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
 
-/-- A passive primitive-query meter records the observation's cost beside the same full state.
+/-- Run the counted experiment under `impl` extended with a counter that starts at `start` and
+adds `weight t` at each query `t`. If the policy charges each ambient query `weight input` in
+every phase and charges nothing for a signing attempt, the final counter is `start` plus the
+recorded cost, and the observation and the state of `impl` are those of the run under `impl`
+alone.
 
-Ambient weights are independent of phase, and signing attempts have no separate charge.
-The base monad needs no probability or completion assumption.
+The monad `m` only needs to be a lawful monad.
 -/
 theorem countedExperiment_extendState_weight_run
     (policy : Event spec Request → C) (weight : spec.Domain → C)
@@ -129,7 +141,9 @@ theorem countedExperiment_extendState_weight_run
     (metered.run_extendState impl initial start)
   simpa only [countedExperiment, simulateQ_map, StateT.run_map, Functor.map_map] using mapped
 
-/-- Complete supported endpoints retain the same observation, full base state and exact meter. -/
+/-- A triple of observation, final state and counter is a possible result of the metered run
+exactly when the observation and state are a possible result of the run under `impl` and the
+counter is `start` plus the recorded cost. -/
 theorem mem_support_countedExperiment_extendState_weight_run_iff
     [MonadAttach m] [ExactMonadAttach m]
     (policy : Event spec Request → C) (weight : spec.Domain → C)
@@ -154,9 +168,9 @@ theorem mem_support_countedExperiment_extendState_weight_run_iff
   · rintro ⟨h, rfl⟩
     exact ⟨(observation, final), h, rfl⟩
 
-/-- For a phase-independent ambient policy that does not charge signing attempts, a passive meter
-on the plain experiment returns the erased counted observation, the full handler state and the
-counted cost after the starting counter. -/
+/-- For a policy that charges each ambient query `weight input` in every phase and nothing for a
+signing attempt, a meter on the plain experiment gives the counted observation without its cost,
+the final state of the handler, and the counter `start` plus the counted cost. -/
 theorem experiment_extendState_weight_run
     (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)

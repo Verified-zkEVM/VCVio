@@ -12,26 +12,39 @@ public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 /-!
 # The query log of a run with fixed answers
 
-Answering every query of a free program with a fixed answer function `ans : QueryImpl spec Id`
-(`evalWithAnswerFn ans oa`) follows one path through the program. `OracleComp.runLog ans oa` is
-the list of the queries on that path, oldest first, each with its answer. It is the log that
-`withQueryLog` records when run with the same answers (`OracleComp.evalWithAnswerFn_withQueryLog`).
+Answering every query of a program with a fixed answer function `ans : QueryImpl spec Id`
+(`evalWithAnswerFn ans oa`) follows one path through the program.
+`OracleComp.runLog ans oa` is the list of the queries on that path, oldest first, each with its
+answer. It is the log of the logging handler `ans.withLogging` on that run, and the log that
+`OracleComp.withQueryLog` records when run with the same answers
+(`OracleComp.evalWithAnswerFn_withQueryLog`). Proofs use it to reason about the queries of a
+single run without a distribution, for example to show that two answer functions that agree on
+the logged queries give the same run.
 
-* The log of a sequence concatenates the logs (`OracleComp.runLog_bind`), and a query logs itself
-  (`OracleComp.runLog_query`). Logging a program makes the program's own queries
-  (`OracleComp.runLog_withQueryLog`).
-* The log of a `Fin.mOfFn` family concatenates the logs of its members in index order
-  (`OracleComp.runLog_fin_mOfFn`); its run is `OracleComp.evalWithAnswerFn_fin_mOfFn`.
-* The log of a simulation concatenates the logs of the handler's programs at the queries of the
-  simulated run (`OracleComp.runLog_simulateQ`).
-* Answer functions that agree at every logged query give the same run and the same log
-  (`OracleComp.evalWithAnswerFn_eq_of_forall_mem_runLog`,
-  `OracleComp.runLog_eq_of_forall_mem_runLog`).
-* A run makes only queries the program may make
-  (`OracleComp.forall_mem_runLog_of_allQueriesSatisfy`), so answer functions that agree on those
-  queries give the same log (`OracleComp.runLog_eq_of_allQueriesSatisfy`).
-* A program making at most `n` queries satisfying `p` logs at most `n` of them
-  (`OracleComp.length_filterMap_runLog_le`).
+## Main definitions
+
+* `OracleComp.runLog ans oa`: the queries of the run of `oa` with the answers `ans`, oldest first,
+  each with its answer.
+
+## Main statements
+
+* `OracleComp.run_simulateQ_withLogging_eq_runLog`: the logged run with fixed answers is the run
+  paired with `runLog`.
+* `OracleComp.runLog_bind`, `OracleComp.runLog_query`: the log of a sequence concatenates the
+  logs, and a query logs itself. `OracleComp.runLog_withQueryLog`: logging a program does not
+  change its queries.
+* `OracleComp.runLog_fin_mOfFn`: the log of a `Fin.mOfFn` family concatenates the logs of its
+  members in index order. Its run is `OracleComp.evalWithAnswerFn_fin_mOfFn`.
+* `OracleComp.runLog_simulateQ`: the log of a simulation concatenates the logs of the handler's
+  programs at the queries of the simulated run.
+* `OracleComp.evalWithAnswerFn_eq_of_forall_mem_runLog`,
+  `OracleComp.runLog_eq_of_forall_mem_runLog`: answer functions that agree at every logged query
+  give the same run and the same log.
+* `OracleComp.forall_mem_runLog_of_allQueriesSatisfy`: a run makes only queries the program may
+  make. `OracleComp.runLog_eq_of_allQueriesSatisfy`: answer functions that agree on those queries
+  give the same log.
+* `OracleComp.length_filterMap_runLog_le`: a program making at most `n` queries satisfying `p`
+  logs at most `n` of them.
 -/
 
 public section
@@ -44,7 +57,9 @@ namespace OracleComp
 
 variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α β : Type u}
 
-/-- The queries of the run of `oa` with the answers `ans`, oldest first, each with its answer. -/
+/-- The queries of the run of `oa` with the answers `ans`, oldest first, each with its answer. It
+is the log of `(simulateQ ans.withLogging oa).run`; the run itself is
+`evalWithAnswerFn ans oa` (`run_simulateQ_withLogging_eq_runLog`). -/
 def runLog (ans : QueryImpl spec Id) (oa : OracleComp spec α) : QueryLog spec :=
   ((simulateQ ans.withLogging oa).run).2
 
@@ -88,7 +103,8 @@ theorem runLog_bind (ans : QueryImpl spec Id) (oa : OracleComp spec α)
     simp only [withQueryLog] at ih ⊢
     simp [WriterT.run_tell, -QueryImpl.ofLift_eq_id', ih]
 
-/-- Logging a program makes the queries the program makes. -/
+/-- Logging a program does not change its queries: the run of `oa.withQueryLog` with `ans` makes
+the queries of the run of `oa`. -/
 @[simp] theorem runLog_withQueryLog (ans : QueryImpl spec Id) (oa : OracleComp spec α) :
     runLog ans oa.withQueryLog = runLog ans oa := by
   induction oa using OracleComp.inductionOn with
