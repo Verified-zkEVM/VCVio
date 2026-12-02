@@ -39,10 +39,9 @@ stateless collapses `PFunctor.DynSystem.stepWith_lift` / `iterateWith_lift`. The
 per-run-sampled oracle of a one-shot security game is exactly the constant-state case.
 Genuinely stateful challengers enter through `ProbResponder.ofQueryImpl` (from a
 `QueryImpl` into `StateT σ ProbComp`, read through its output measures): the lazy random
-oracle (`randomOracleResponder`) is the motivating instance, and cached LR encryption
-oracles fit the same constructor at the `CryptoFoundations` layer. The joint
-answer/state draw is essential for these — the cache entry a random oracle stores must
-be the very answer it returned.
+oracle (`randomOracleResponder`) is the motivating instance. The joint answer/state draw
+is essential for these: the cache entry a random oracle stores must be the very answer it
+returned.
 
 ## Categorical view (Spivak–Niu)
 
