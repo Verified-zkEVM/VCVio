@@ -8,6 +8,7 @@ module
 
 public import VCVio.OracleComp.Coercions.Add.Basic
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
+public import VCVio.OracleComp.SimSemantics.QueryImpl.Relabel
 
 /-!
 # Transporting oracle computations along polynomial lenses
@@ -25,18 +26,28 @@ an inclusion `h : spec ⊂ₒ superSpec` is the case `l = h.toLens`, and the res
   `PFunctor.FreeM.mapLens`.
 * `QueryImpl.comapLens impl l`: the handler for `spec` that answers `t` with
   `impl (l.toFunA t)`, mapped back by `l.toFunB t`.
+* `OracleSpec.liftLens spec superSpec`: the lens of a query-level lift, for whichever
+  `MonadLiftT` instance chain typeclass search built.
 
 ## Main statements
 
 * `OracleComp.mapLens_pure`, `OracleComp.mapLens_bind`, `OracleComp.mapLens_map`,
   `OracleComp.mapLens_id`, `OracleComp.mapLens_mapLens`: `mapLens l` is a monad morphism, and
   translating along two lenses in turn is translating along their composite.
+  `OracleComp.mapLens_liftM_query` gives its action on a single query.
 * `OracleComp.simulateQ_mapLens`: simulating `oa.mapLens l` with `impl` is simulating `oa` with
   `impl.comapLens l`. `OracleComp.mapLens_eq_simulateQ` writes `mapLens` itself as a
   simulation.
+* `OracleComp.simulateQ_ofHandler_ofLens` and `QueryImpl.simulateQ_relabel`: simulating with the
+  one-operation handler of a lens, in particular `QueryImpl.relabel e`, is `mapLens`.
 * `OracleComp.liftComp_eq_mapLens`: the lift along an inclusion `h : spec ⊂ₒ superSpec` is
   `mapLens h.toLens`. `OracleComp.liftComp_add_left_eq_mapLens` and
   `OracleComp.liftComp_add_right_eq_mapLens` are the inclusions into `spec₁ + spec₂`.
+* `OracleComp.liftComp_eq_mapLens_liftLens` and `OracleComp.liftM_eq_mapLens_liftLens`: any
+  lift is `mapLens` of its `OracleSpec.liftLens`.
+  `OracleComp.simulateQ_liftComp_eq_comapLens_liftLens` moves the lens into the handler,
+  `OracleComp.liftComp_congr_liftLens` compares two lifts by their lenses, and
+  `OracleComp.liftComp_liftComp_eq_mapLens` composes the lenses of a two-step lift.
 * `OracleComp.IsQueryBound.mapLens`, `OracleComp.IsTotalQueryBound.mapLens`,
   `OracleComp.IsQueryBoundP.mapLens`, `OracleComp.AllQueriesSatisfy.mapLens`: a query bound on
   `oa`, read through the lens, holds for `oa.mapLens l`. These are PolyFun's
@@ -47,6 +58,28 @@ an inclusion `h : spec ⊂ₒ superSpec` is the case `l = h.toLens`, and the res
   each index separately (PolyFun's `isChargeBound_pi_iff`). It gives
   `OracleComp.IsPerIndexQueryBound.mapLens` and, along a lens injective on queries,
   `OracleComp.IsPerIndexQueryBound.mapLens_of_injective`.
+
+## Lift equalities in lens form
+
+Write programs with `liftM` and let typeclass search choose the lift. Which instance chain it
+chooses for a multi-step lift depends on instance priorities and on how the specs are packaged,
+so a proof that unfolds one chain and closes the result with `rfl` breaks when the choice
+changes. State and prove lift equalities through lenses instead:
+
+1. Rewrite each lift to `mapLens` of its lens with `liftComp_eq_mapLens_liftLens` or
+   `liftM_eq_mapLens_liftLens`. A lift that passes through an intermediate `OracleComp` first
+   peels with `liftM_eq_liftComp_liftM` and then uses `liftComp_liftComp_eq_mapLens`. Under a
+   handler, `simulateQ_liftComp_eq_comapLens_liftLens` and
+   `simulateQ_liftM_eq_comapLens_liftLens` pull the handler back along the lens instead.
+2. Reduce to an equality of lenses (`congr 1`, `liftComp_congr_liftLens`) or of pulled-back
+   handlers (`congr 1` then `ext t : 1`).
+3. Prove that equality query by query. `liftLens_eq_liftLens` and `liftLens_eq_of_liftM_query`
+   compare lenses through the lifted queries. A concrete lifted query computes, so `rfl` after a
+   case split on the query closes such a goal for any instance chain;
+   `simp [liftLens_toFunA, liftLens_toFunB]` uses the query lemmas of the `SubSpec` instances
+   instead.
+
+Each step depends only on the lens of the lift, not on the instances that produced it.
 -/
 
 public section
@@ -152,7 +185,84 @@ lemma comapLens_id [Functor m] [LawfulFunctor m] (impl : QueryImpl spec m) :
   ext t : 1
   exact id_map (impl t)
 
+/-- Pulling a handler back along a composite lens pulls it back along each lens in turn. -/
+lemma comapLens_comp [Functor m] [LawfulFunctor m] {ι'' : Type*} {spec'' : OracleSpec.{_, v} ι''}
+    (impl : QueryImpl spec'' m) (l₂ : Lens spec'.toPFunctor spec''.toPFunctor)
+    (l₁ : Lens spec.toPFunctor spec'.toPFunctor) :
+    impl.comapLens (l₂ ∘ₗ l₁) = (impl.comapLens l₂).comapLens l₁ := by
+  ext t : 1
+  exact comp_map (l₂.toFunB (l₁.toFunA t)) (l₁.toFunB t) (impl (l₂.toFunA (l₁.toFunA t)))
+
 end QueryImpl
+
+namespace OracleSpec
+
+variable {ι : Type u} {τ : Type u'} {κ : Type u''}
+
+/-- The lens of a query-level lift: a query `t` goes to the input of the lifted query
+`liftM (spec.query t)`, and an answer comes back through its continuation. It is defined for any
+`MonadLiftT` instance, so it is the lens of whichever instance chain typeclass search built. -/
+@[expose]
+def liftLens (spec : OracleSpec.{u, w} ι) (superSpec : OracleSpec.{u', w} τ)
+    [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)] :
+    Lens spec.toPFunctor superSpec.toPFunctor where
+  toFunA t := (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)).input
+  toFunB t := (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)).cont
+
+variable {spec : OracleSpec.{u, w} ι} {superSpec : OracleSpec.{u', w} τ}
+  {spec₃ : OracleSpec.{u'', w} κ}
+
+/-- The forward map of `liftLens` reads the input of the lifted query. -/
+lemma liftLens_toFunA [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (t : spec.Domain) :
+    (liftLens spec superSpec).toFunA t =
+      (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)).input := rfl
+
+/-- The backward map of `liftLens` is the continuation of the lifted query. -/
+lemma liftLens_toFunB [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (t : spec.Domain) :
+    (liftLens spec superSpec).toFunB t =
+      (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)).cont := rfl
+
+/-- A lifted query is the query of `liftLens` at its input, answered through its backward map. -/
+lemma liftM_query_eq_liftLens [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (t : spec.Domain) :
+    (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) =
+      OracleQuery.mk ((liftLens spec superSpec).toFunA t) ((liftLens spec superSpec).toFunB t) :=
+  rfl
+
+/-- `liftLens` is the lens `l` when every lifted query is the query of `l`. -/
+lemma liftLens_eq_of_liftM_query [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (l : Lens spec.toPFunctor superSpec.toPFunctor)
+    (h : ∀ t, (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) =
+      OracleQuery.mk (l.toFunA t) (l.toFunB t)) :
+    liftLens spec superSpec = l :=
+  Lens.ext_mapObj _ _ h
+
+/-- Two query-level lifts have the same lens when they lift every query alike. -/
+lemma liftLens_eq_liftLens {i₁ i₂ : MonadLiftT (OracleQuery spec) (OracleQuery superSpec)}
+    (h : ∀ t, (@liftM _ _ i₁ _ (spec.query t) : OracleQuery superSpec (spec.Range t)) =
+      @liftM _ _ i₂ _ (spec.query t)) :
+    @liftLens _ _ spec superSpec i₁ = @liftLens _ _ spec superSpec i₂ :=
+  @liftLens_eq_of_liftM_query _ _ _ _ i₁ _ h
+
+/-- The lens of the reflexive lift is the identity lens. -/
+lemma liftLens_refl : liftLens spec spec = Lens.id spec.toPFunctor := rfl
+
+/-- The lens of the lift given by a `SubSpec` instance is its `toLens`. -/
+lemma SubSpec.liftLens_eq_toLens [h : spec ⊂ₒ superSpec] :
+    liftLens spec superSpec = h.toLens :=
+  liftLens_eq_of_liftM_query _ fun t => h.liftM_eq_lift (spec.query t)
+
+/-- The lens of a lift chain that ends in a `SubSpec` step is the composite of that step's lens
+with the lens of the rest of the chain. -/
+lemma liftLens_trans [h : superSpec ⊂ₒ spec₃]
+    [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)] :
+    liftLens spec spec₃ = h.toLens ∘ₗ liftLens spec superSpec :=
+  liftLens_eq_of_liftM_query _ fun t =>
+    h.liftM_eq_lift (liftM (spec.query t) : OracleQuery superSpec (spec.Range t))
+
+end OracleSpec
 
 namespace OracleComp
 
@@ -210,6 +320,98 @@ theorem liftComp_add_right_eq_mapLens (mx : OracleComp spec₂ α) :
   liftComp_eq_mapLens mx
 
 end liftComp
+
+section liftLens
+
+variable {ι : Type u} {τ : Type u'} {κ : Type u''}
+  {spec : OracleSpec.{u, w} ι} {superSpec : OracleSpec.{u', w} τ}
+  {spec₃ : OracleSpec.{u'', w} κ} {α : Type w}
+
+/-- Lifting a computation along any query-level lift is transport along the lens of that lift,
+whatever instance chain typeclass search built for it. -/
+theorem liftComp_eq_mapLens_liftLens [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (mx : OracleComp spec α) :
+    liftComp mx superSpec = mx.mapLens (liftLens spec superSpec) := by
+  rw [mapLens_eq_simulateQ, liftComp_def]
+  rfl
+
+/-- The one-step `liftM` of a computation along a query-level lift is transport along the lens of
+that lift. -/
+theorem liftM_eq_mapLens_liftLens [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
+    (mx : OracleComp spec α) :
+    (liftM mx : OracleComp superSpec α) = mx.mapLens (liftLens spec superSpec) :=
+  liftComp_eq_mapLens_liftLens mx
+
+/-- Two lifts of a computation agree when the lenses of their query-level lifts agree. The
+instances are implicit arguments, so this applies to whichever chains appear in the goal. -/
+theorem liftComp_congr_liftLens {i₁ i₂ : MonadLiftT (OracleQuery spec) (OracleQuery superSpec)}
+    (h : @liftLens _ _ spec superSpec i₁ = @liftLens _ _ spec superSpec i₂)
+    (mx : OracleComp spec α) :
+    liftComp mx superSpec (h := i₁) = liftComp mx superSpec (h := i₂) := by
+  rw [@liftComp_eq_mapLens_liftLens _ _ _ _ _ i₁, @liftComp_eq_mapLens_liftLens _ _ _ _ _ i₂, h]
+
+/-- Lifting in two steps is transport along the composite of the two lenses. -/
+theorem liftComp_liftComp_eq_mapLens
+    [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    [MonadLiftT (OracleQuery superSpec) (OracleQuery spec₃)] (mx : OracleComp spec α) :
+    liftComp (liftComp mx superSpec) spec₃ =
+      mx.mapLens (liftLens superSpec spec₃ ∘ₗ liftLens spec superSpec) := by
+  rw [liftComp_eq_mapLens_liftLens, liftComp_eq_mapLens_liftLens, mapLens_mapLens]
+
+end liftLens
+
+section simulateQ_lift
+
+variable {ι : Type u} {τ : Type u'}
+  {spec : OracleSpec.{u, w} ι} {superSpec : OracleSpec.{u', w} τ}
+  {m : Type w → Type v} [Monad m] [LawfulMonad m] {α : Type w}
+
+/-- Simulating a lifted computation is simulating the original with the handler pulled back along
+the lens of the lift. -/
+theorem simulateQ_liftComp_eq_comapLens_liftLens
+    [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+    (impl : QueryImpl superSpec m) (mx : OracleComp spec α) :
+    simulateQ impl (liftComp mx superSpec) =
+      simulateQ (impl.comapLens (liftLens spec superSpec)) mx := by
+  rw [liftComp_eq_mapLens_liftLens, simulateQ_mapLens]
+
+/-- `simulateQ_liftComp_eq_comapLens_liftLens` for the one-step `liftM`. -/
+theorem simulateQ_liftM_eq_comapLens_liftLens
+    [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
+    (impl : QueryImpl superSpec m) (mx : OracleComp spec α) :
+    simulateQ impl (liftM mx : OracleComp superSpec α) =
+      simulateQ (impl.comapLens (liftLens spec superSpec)) mx :=
+  simulateQ_liftComp_eq_comapLens_liftLens impl mx
+
+/-- Simulating a computation lifted along `h : spec ⊂ₒ superSpec` is simulating the original
+with the handler pulled back along `h.toLens`. -/
+theorem simulateQ_liftComp_eq_comapLens [h : spec ⊂ₒ superSpec]
+    (impl : QueryImpl superSpec m) (mx : OracleComp spec α) :
+    simulateQ impl (liftComp mx superSpec) = simulateQ (impl.comapLens h.toLens) mx := by
+  rw [liftComp_eq_mapLens, simulateQ_mapLens]
+
+/-- `simulateQ_liftComp_eq_comapLens` for the one-step `liftM`. -/
+theorem simulateQ_liftM_eq_comapLens [h : spec ⊂ₒ superSpec]
+    (impl : QueryImpl superSpec m) (mx : OracleComp spec α) :
+    simulateQ impl (liftM mx : OracleComp superSpec α) =
+      simulateQ (impl.comapLens h.toLens) mx :=
+  simulateQ_liftComp_eq_comapLens impl mx
+
+end simulateQ_lift
+
+section ofLens
+
+variable {ι : Type u} {ι' : Type u'} {spec : OracleSpec.{u, v} ι}
+  {spec' : OracleSpec.{u', v} ι'} {α : Type v}
+
+/-- Simulating with the one-operation handler of a lens is transport along the lens. -/
+theorem simulateQ_ofHandler_ofLens (l : Lens spec.toPFunctor spec'.toPFunctor)
+    (oa : OracleComp spec α) :
+    simulateQ (QueryImpl.ofHandler (Handler.ofLens l)) oa = oa.mapLens l := by
+  rw [simulateQ_ofHandler]
+  exact Handler.liftM_ofLens l oa
+
+end ofLens
 
 section queryBound
 
@@ -321,3 +523,44 @@ theorem IsPerIndexQueryBound.mapLens_of_injective [DecidableEq ι] [DecidableEq 
 end queryBound
 
 end OracleComp
+
+namespace QueryImpl
+
+variable {ι : Type u} {R S : OracleSpec.{u, v} ι} {α : Type v}
+
+/-- Simulating with `relabel e` is transport along `answerLens e`. -/
+theorem simulateQ_relabel (e : ∀ input, R input ≃ S input) (program : OracleComp R α) :
+    simulateQ (relabel e) program = program.mapLens (answerLens e) :=
+  OracleComp.simulateQ_ofHandler_ofLens _ program
+
+end QueryImpl
+
+/-! Regression examples for the lens form of lift equalities. Each proof names only lens lemmas,
+so it does not depend on which instance chain typeclass search builds for the lift. -/
+
+section tests
+
+open OracleComp
+
+variable {ι₁ ι₂ ι₃ : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+  {spec₃ : OracleSpec ι₃} {α : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+
+-- Two routes into a nested sum agree because their lenses agree.
+example (oa : OracleComp spec₂ α) :
+    liftComp (liftComp oa (spec₁ + (spec₂ + spec₃))) (spec₁ + spec₂ + spec₃) =
+      liftComp oa (spec₁ + spec₂ + spec₃) := by
+  rw [liftComp_liftComp_eq_mapLens, liftComp_eq_mapLens_liftLens]
+  congr 1
+
+-- A handler of the ambient sum, pulled back along the lens of a two-step lift.
+example (h₁ : QueryImpl spec₁ m) (h₂ : QueryImpl spec₂ m) (h₃ : QueryImpl spec₃ m)
+    (oa : OracleComp spec₂ α) :
+    simulateQ (h₁ + h₂ + h₃) (liftM oa : OracleComp (spec₁ + spec₂ + spec₃) α) =
+      simulateQ h₂ oa := by
+  rw [liftM_eq_liftComp_liftM, ← liftComp_eq_liftM, liftComp_liftComp_eq_mapLens,
+    OracleComp.simulateQ_mapLens, QueryImpl.comapLens_comp]
+  congr 1
+  ext t : 1
+  simp [liftLens_toFunA, liftLens_toFunB]
+
+end tests

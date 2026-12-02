@@ -8,6 +8,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
 import VCVio.OracleComp.Constructions.SampleableType.Measure
+import VCVio.OracleComp.MapLens
 import ToMathlib.Data.List.MapM
 
 /-!
@@ -546,11 +547,10 @@ theorem eagerImpl_apply_inr (t : (OracleSpec.labelOps X K R).Domain) :
 game as in the relabelled game: it makes no label operation. -/
 theorem simulateQ_eagerImpl_liftComp {α : Type} (oa : OracleComp (pub.withDerivations X R) α) :
     simulateQ G.eagerImpl (liftComp oa (pub.withLabels X K R)) = simulateQ G.relabelImpl oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-    simp only [liftComp_bind, liftComp_query, simulateQ_bind, ih]
-    congr 1
+  rw [simulateQ_liftComp_eq_comapLens_liftLens]
+  congr 1
+  ext t : 1
+  exact id_map (G.relabelImpl t)
 
 /-! ## Monotonicity of the relabelled game -/
 
