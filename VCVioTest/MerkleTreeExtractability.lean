@@ -455,6 +455,26 @@ example :
     distinctResponseLog_injective (fun _ => ()) 8 2 leftIndex leftProof
   exact ⟨tagged, 2, rfl, rfl, by simp [distinctResponseLog], rfl⟩
 
+/-- At one unit per inspected entry, finding the root's children reads both logged entries: the
+first has the wrong response. -/
+example :
+    (MerkleTreeExtractor.treeAtTimed queryView (fun _ => 1) skeleton (fun _ => ())
+      distinctResponseLog 8).2 = 2 := by
+  decide
+
+/-- With one internal vertex and two logged entries, the running-time bound is attained here. -/
+example :
+    (MerkleTreeExtractor.treeAtTimed queryView (fun _ => 1) skeleton (fun _ => ())
+      distinctResponseLog 8).2 ≤ (skeleton.leafCount - 1) * (distinctResponseLog.length * 1) :=
+  MerkleTreeExtractor.treeAtTimed_snd_le queryView (fun _ => le_rfl) skeleton (fun _ => ())
+    distinctResponseLog 8
+
+example :
+    (MerkleTreeExtractor.treeAtTimed queryView (fun _ => 1) skeleton (fun _ => ())
+      distinctResponseLog 8).1 =
+      MerkleTreeExtractor.treeAt queryView skeleton (fun _ => ()) distinctResponseLog 8 :=
+  MerkleTreeExtractor.treeAtTimed_fst queryView _ skeleton (fun _ => ()) distinctResponseLog 8
+
 end FullQueryInjectivityCanary
 
 /-! ## Online extractor evolution -/

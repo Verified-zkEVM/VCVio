@@ -22,6 +22,10 @@ The unaddressed extractor specializes `Address := Unit`; an addressed extractor 
 actual oracle address type. Consequently these are two views of one algorithm, not parallel
 implementations. A non-injective position-to-address map is allowed and faithfully models
 concrete address encodings that alias.
+
+`treeAtTimed` runs the same recurrence and charges a price for each logged entry a search
+inspects. `treeAtTimed_fst` erases the charges to `treeAt`, and `treeAtTimed_snd_le` bounds the
+running time by one search of the log per internal vertex reached.
 -/
 
 @[expose] public section
@@ -165,6 +169,63 @@ theorem targetsWith_length_le (resolve : Address → Y → Option (Y × Y)) (sub
           have hsr := Skeleton.leafCount_pos right
           simp only [Skeleton.leafCount_internal]
           omega
+
+/-! ## Priced resolution -/
+
+/-- `treeWith` with a priced resolver: the cost is the sum of the resolver's charges at the internal
+vertices the recursion visits. Building the output tree is not charged. -/
+def treeWithTimed (resolve : Address → Y → Option (Y × Y) × ℕ) : (subtree : Skeleton) →
+    (SkeletonInternalIndex subtree → Address) → Y → FullData (Option Y) subtree × ℕ
+  | .leaf, _, root => (.leaf (some root), 0)
+  | .internal left right, addressKey, root =>
+      match resolve (addressKey .ofInternal) root with
+      | (none, c) =>
+          (.internal (some root)
+            (populateDown left (fun _ : Option Y => (none, none)) none)
+            (populateDown right (fun _ : Option Y => (none, none)) none), c)
+      | (some (leftRoot, rightRoot), c) =>
+          (.internal (some root)
+            (treeWithTimed resolve left (fun address => addressKey (.ofLeft address)) leftRoot).1
+            (treeWithTimed resolve right (fun address => addressKey (.ofRight address))
+              rightRoot).1,
+            c + (treeWithTimed resolve left (fun address => addressKey (.ofLeft address))
+                  leftRoot).2 +
+              (treeWithTimed resolve right (fun address => addressKey (.ofRight address))
+                  rightRoot).2)
+
+/-- Erasing the charges recovers `treeWith` for the unpriced resolver. -/
+theorem treeWithTimed_fst (resolve : Address → Y → Option (Y × Y) × ℕ) (s : Skeleton)
+    (addressKey : SkeletonInternalIndex s → Address) (root : Y) :
+    (treeWithTimed resolve s addressKey root).1 =
+      treeWith (fun address y => (resolve address y).1) s addressKey root := by
+  induction s generalizing root with
+  | leaf => rfl
+  | internal left right ihLeft ihRight =>
+      rcases h : resolve (addressKey .ofInternal) root with ⟨_ | ⟨leftRoot, rightRoot⟩, c⟩ <;>
+        simp [treeWithTimed, treeWith, h, ihLeft, ihRight]
+
+/-- The recursion calls the resolver at most once per internal vertex. -/
+theorem treeWithTimed_snd_le {resolve : Address → Y → Option (Y × Y) × ℕ} {bound : ℕ}
+    (hresolve : ∀ address y, (resolve address y).2 ≤ bound) (s : Skeleton)
+    (addressKey : SkeletonInternalIndex s → Address) (root : Y) :
+    (treeWithTimed resolve s addressKey root).2 ≤ (s.leafCount - 1) * bound := by
+  induction s generalizing root with
+  | leaf => simp [treeWithTimed]
+  | internal left right ihLeft ihRight =>
+      have hc := hresolve (addressKey .ofInternal) root
+      obtain ⟨a, ha⟩ := Nat.exists_eq_add_one_of_ne_zero (Skeleton.leafCount_pos left).ne'
+      obtain ⟨b, hb⟩ := Nat.exists_eq_add_one_of_ne_zero (Skeleton.leafCount_pos right).ne'
+      have hl := ihLeft (fun address => addressKey (.ofLeft address))
+      have hr := ihRight (fun address => addressKey (.ofRight address))
+      rw [ha] at hl
+      rw [hb] at hr
+      simp only [Nat.add_sub_cancel] at hl hr
+      rw [Skeleton.leafCount_internal, ha, hb,
+        show a + 1 + (b + 1) - 1 = a + b + 1 by omega]
+      rcases h : resolve (addressKey .ofInternal) root with ⟨_ | ⟨leftRoot, rightRoot⟩, c⟩ <;>
+        rw [h] at hc <;> simp only [treeWithTimed, h]
+      · nlinarith
+      · nlinarith [hl leftRoot, hr rightRoot]
 
 variable [DecidableEq Address] [DecidableEq Y]
 
@@ -427,5 +488,75 @@ theorem opening_eq_of_chainInLogAt
             rw [← List.map_cons]
             exact congrArg (List.map some)
               (congrArg List.Vector.toList proof.cons_head_tail)
+
+/-! ## Priced extraction -/
+
+/-- The first-match search of `children`, charging `price entry` for each logged entry it
+inspects, the matching one included. -/
+def childrenTimed (view : QueryView Query Address Y) (price : ((_query : Query) × Y) → ℕ) :
+    QueryLog Query Y → Address → Y → Option (Y × Y) × ℕ
+  | [], _, _ => (none, 0)
+  | entry :: log, address, root =>
+    if view.address entry.1 == address && entry.2 == root then
+      (some (view.input entry.1), price entry)
+    else
+      ((childrenTimed view price log address root).1,
+        price entry + (childrenTimed view price log address root).2)
+
+/-- Erasing the charges recovers `children`. -/
+theorem childrenTimed_fst (view : QueryView Query Address Y)
+    (price : ((_query : Query) × Y) → ℕ) (log : QueryLog Query Y) (address : Address) (root : Y) :
+    (childrenTimed view price log address root).1 = children view log address root := by
+  induction log with
+  | nil => rfl
+  | cons entry log ih =>
+    unfold children at ih ⊢
+    cases h : (view.address entry.1 == address && entry.2 == root)
+    · simp only [childrenTimed, List.find?_cons, h, Bool.false_eq_true, ↓reduceIte]
+      exact ih
+    · simp only [childrenTimed, List.find?_cons, h, ↓reduceIte]
+
+/-- One search inspects each logged entry at most once. -/
+theorem childrenTimed_snd_le (view : QueryView Query Address Y)
+    {price : ((_query : Query) × Y) → ℕ} {inspectPrice : ℕ} (hprice : ∀ e, price e ≤ inspectPrice)
+    (log : QueryLog Query Y) (address : Address) (root : Y) :
+    (childrenTimed view price log address root).2 ≤ log.length * inspectPrice := by
+  induction log with
+  | nil => simp [childrenTimed]
+  | cons entry log ih =>
+    have he := hprice entry
+    simp only [childrenTimed, List.length_cons, Nat.succ_mul]
+    split <;> simp only <;> omega
+
+/-- The transcript extractor with a running time: each logged entry a search inspects is charged
+`price` of the entry.
+
+If inspecting one entry costs at most `inspectPrice`, the extractor runs within
+`(ℓ - 1) · |log| · inspectPrice` for a skeleton with `ℓ` leaves: one search of the log per internal
+vertex it reaches. An inspection compares one address and one label. Building the output tree,
+`2ℓ - 1` vertices with the unreached subtrees filled by `none`, is not charged. -/
+def treeAtTimed (view : QueryView Query Address Y) (price : ((_query : Query) × Y) → ℕ)
+    (subtree : Skeleton) (addressKey : SkeletonInternalIndex subtree → Address)
+    (log : QueryLog Query Y) (root : Y) : FullData (Option Y) subtree × ℕ :=
+  treeWithTimed (childrenTimed view price log) subtree addressKey root
+
+/-- Erasing the running time recovers `treeAt`. -/
+theorem treeAtTimed_fst (view : QueryView Query Address Y) (price : ((_query : Query) × Y) → ℕ)
+    (subtree : Skeleton) (addressKey : SkeletonInternalIndex subtree → Address)
+    (log : QueryLog Query Y) (root : Y) :
+    (treeAtTimed view price subtree addressKey log root).1 =
+      treeAt view subtree addressKey log root := by
+  simp only [treeAtTimed, treeAt, treeWithTimed_fst, childrenTimed_fst]
+
+/-- **Running time of the transcript extractor.** -/
+theorem treeAtTimed_snd_le (view : QueryView Query Address Y)
+    {price : ((_query : Query) × Y) → ℕ} {inspectPrice : ℕ} (hprice : ∀ e, price e ≤ inspectPrice)
+    (subtree : Skeleton) (addressKey : SkeletonInternalIndex subtree → Address)
+    (log : QueryLog Query Y) (root : Y) :
+    (treeAtTimed view price subtree addressKey log root).2 ≤
+      (subtree.leafCount - 1) * (log.length * inspectPrice) :=
+  treeWithTimed_snd_le (fun address y => childrenTimed_snd_le view hprice log address y)
+    subtree addressKey root
+
 
 end MerkleTreeExtractor
