@@ -16,21 +16,25 @@ import ToMathlib.MeasureTheory.Integral.Countable
 /-!
 # Quantitative Relational Program Logic (eRHL)
 
-This file proves the rules of the quantitative relational logic for `OracleComp`, whose
-definitions `eRelWP`, `RelPost.indicator` and `ApproxRelTriple` are in
-`VCVio.ProgramLogic.Relational.QuantitativeDefs`. A judgment `pre ≤ eRelWP oa ob post` says that
-`pre` is at most the supremum, over couplings of the output distributions of `oa` and `ob`, of
-the expected value of `post`.
+As in the eRHL of Avanzini, Barthe, Davoli, and Grégoire (POPL 2025), postconditions can
+assign a number to each pair of results. VCVio uses these numbers as rewards to maximize.
 
-The idea, from eRHL [ERHL25], is to make pre- and postconditions `ℝ≥0∞`-valued instead of
-`Prop`-valued. This covers both pRHL (probabilistic relational Hoare logic, with exact
-couplings), through indicator postconditions, and apRHL (approximate pRHL, with ε-approximate
-couplings), through the precondition `1 - ε`. In this file:
+To prove `pre ≤ eRelWP oa ob post`, it suffices to give a coupling whose expected
+`post` is at least `pre`. For example, pairing a uniform sample `a` with `f a` for a
+bijection `f` preserves both uniform marginals. The unary expectation of `post a (f a)`
+then gives a lower bound. When one side is `pure`, every coupling fixes its value, so
+`eRelWP_pure_left` and `eRelWP_pure_right` give the unary expectation exactly.
 
-* `ApproxRelTriple ε oa ob R` is the judgment with precondition `1 - ε` and postcondition
-  `RelPost.indicator R`.
-* The statistical distance between the output distributions of `oa` and `ob` equals
-  `1 - eRelWP oa ob (RelPost.indicator (EqRel α))`.
+With finite oracle response types, `eRelWP_bind_le` composes bounds through sequential
+computations. A coupling of the prefixes concentrates on a finite set of output pairs.
+For each such pair, a coupling of the continuations can be used to build a coupling of the
+two binds. The rule gives a lower bound because the final outputs may admit other couplings.
+
+For the equality relation, `statEDist_eq_one_sub_eRelWP_eqRel` computes the optimum under
+the same finiteness assumption. A maximal coupling puts as much mass as possible on each
+equal pair. The remaining mass is the statistical distance between the two output laws.
+Thus `approxRelTriple_eqRel_iff_statEDist_le` turns a budget of `ε` into precisely the
+bound that this distance is at most `ε`.
 
 ## Main definitions
 
@@ -41,7 +45,8 @@ couplings), through the precondition `1 - ε`. In this file:
 
 ## Main statements
 
-* `OracleComp.ProgramLogic.Relational.eRelWP_bind_rule`: the sequential composition rule.
+* `OracleComp.ProgramLogic.Relational.eRelWP_bind_rule`,
+  `OracleComp.ProgramLogic.Relational.eRelWP_bind_le`: sequential composition.
 * `OracleComp.ProgramLogic.Relational.approxRelTriple_bind`: approximate triples compose through
   bind, and their errors add.
 * `OracleComp.ProgramLogic.Relational.statEDist_eq_one_sub_eRelWP_eqRel`: the statistical distance
@@ -58,9 +63,7 @@ couplings), through the precondition `1 - ε`. In this file:
 ## Implementation notes
 
 The bind rules, the statistical distance results and the algebra instance assume finite answer
-types. Output distributions of such computations are concentrated on finite sets of possible
-outputs, and expected values under a coupling are then finite sums. This allows the exchange of
-the supremum over couplings with the sum in the proof of the bind rule.
+types.
 
 ## References
 
@@ -242,7 +245,8 @@ theorem eRelWP_bind_le
   rw [Measure.lintegral_bind hj hpost, lintegral_eq_tsum_of_ae_mem_countable hS hcS]
   exact tsum_congr fun z => by simp only [j, dite_eq_left z.2]
 
-/-- Bind/sequential composition rule for quantitative relational WP. -/
+/-- A quantitative cut for bind. The prefix must meet the lower bound for `cut`, and for
+each pair of prefix outputs the continuations must meet the bound specified by `cut`. -/
 theorem eRelWP_bind_rule
     {pre : ℝ≥0∞}
     {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
@@ -253,11 +257,9 @@ theorem eRelWP_bind_rule
     pre ≤ eRelWP (oa >>= fa) (ob >>= fb) post :=
   (eRelWP_conseq le_rfl hfg hxy).trans (eRelWP_bind_le oa ob fa fb post)
 
-/-- Approximate relational triples compose through bind with additive error: if `oa` and `ob`
-are related by `R` except with probability `ε`, and every `R`-related pair of continuations is
-related by `S` except with probability `ε'`, then the two binds are related by `S` except with
-probability `ε + ε'`. This is the sequential composition rule of apRHL, read off from
-`eRelWP_bind_rule` with the cut `(1 - ε') * RelPost.indicator R`. -/
+/-- Add the prefix error budget `ε` to the continuation budget `ε'`. The continuation
+bound is required for each pair of prefix outputs satisfying `R`. The cut rewards such
+pairs with `1 - ε'` and all other pairs with zero. -/
 theorem approxRelTriple_bind {ε ε' : ℝ≥0∞} {R : RelPost α β} {S : RelPost γ δ}
     {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     {fa : α → OracleComp spec₁ γ} {fb : β → OracleComp spec₂ δ}
@@ -326,8 +328,8 @@ theorem statEDist_eq_one_sub_eRelWP_eqRel (oa : OracleComp spec₁ α) (ob : Ora
       exact Finset.sum_le_sum fun a ha => Measure.min_le_maximalCoupling_apply_diag ha
   rw [hw, Measure.statEDist_eq_one_sub_sum_min hμ hν]
 
-/-- An approximate equality coupling with error `ε` is exactly a statistical distance bound `ε`
-between the two output measures. -/
+/-- With finite response types, the approximate equality judgment holds exactly when the
+statistical distance between the output laws is at most `ε`. The output type may be infinite. -/
 theorem approxRelTriple_eqRel_iff_statEDist_le {oa : OracleComp spec₁ α}
     {ob : OracleComp spec₂ α} {ε : ℝ≥0∞} :
     ApproxRelTriple ε oa ob (EqRel α) ↔
