@@ -478,13 +478,21 @@ private theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
       simp [sourceCoupledOracles, TargetCollisionResistance.oracles]
   | inr query =>
       rcases query with ⟨msg, ep⟩
-      by_cases h : TargetCollisionResistance.rejected p state.1 ep = true
-      · simp [sourceCoupledOracles, sourceCoupledChallenge,
-          TargetCollisionResistance.oracles, TargetCollisionResistance.challengeOracle,
-          encodingProblem, h]
-      · simp [sourceCoupledOracles, sourceCoupledChallenge,
-          TargetCollisionResistance.oracles, TargetCollisionResistance.challengeOracle,
-          encodingProblem, h, TargetCollisionResistance.finish]
+      change _ = (TargetCollisionResistance.challengeOracle (encodingProblem bridge p K) pp
+        (msg, ep)).run state.1
+      by_cases hlen : p ≤ state.1.length
+      · rw [TargetCollisionResistance.challengeOracle_run_of_full
+          (prob := encodingProblem bridge p K) hlen]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          hlen]
+      by_cases hused : TargetCollisionResistance.used state.1 ep
+      · rw [TargetCollisionResistance.challengeOracle_run_of_reused hused]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          hused]
+      · rw [TargetCollisionResistance.challengeOracle_run_of_fresh
+          (prob := encodingProblem bridge p K) (Nat.lt_of_not_le hlen) hused]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          encodingProblem, hlen, hused]
 
 /-- Source simulation is the first projection of the direct paired simulation. -/
 theorem sourceCoupled_run_proj [DecidableEq E] [SampleableType R]
