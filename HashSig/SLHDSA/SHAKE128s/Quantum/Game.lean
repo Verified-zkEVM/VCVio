@@ -98,8 +98,8 @@ theorem query_basis {B : ℕ} (H : Address B → FIPS205.Answer) (x : Address B)
   change SubState.basis (x, xorAnswer _ _) = _
   rw [h]
 
-/-- Only direct adversary hash reads are limited to the coherent window. Honest FIPS programs
-can hash the framed messages and contexts they receive. -/
+/-- Every direct hash input in the classical block fits the byte window, for every possible
+reply. Honest FIPS programs can hash inputs beyond that window. -/
 @[expose] def Fits {α : Type} (B : ℕ)
     (p : OracleComp (Game.World FIPS205.Answer + Game.SigningSpec) α) : Prop :=
   AllQueriesSatisfy p fun
@@ -120,9 +120,10 @@ theorem query_matrix {B : ℕ} {E : Type} [Fintype E]
   rw [SubInstrument.frame_relabel, DSubInstrument.matrix_post, SubInstrument.relabel_branch_apply]
   rfl
 
-/-- Classical blocks interact adaptively with the signer and basis-read oracle while a
-quantum register is retained. A coherent query returns no classical result. A local instrument
-can return a classical outcome and leave a correlated substate for the continuation. -/
+/-- The adversary program for the FIPS 205 SHAKE-128s game. A classical block uses
+`Game.World FIPS205.Answer + Game.SigningSpec` and retains the quantum workspace.
+A coherent query applies the window's XOR gate. A local instrument can return a classical
+outcome and leave a correlated substate for the continuation. -/
 inductive Program (B : ℕ) (E : Type) [Fintype E] : Type 1 where
   | finish (forgery : Game.Forgery)
   | block {α : Type} (calls : OracleComp (Game.World FIPS205.Answer + Game.SigningSpec) α)
@@ -131,9 +132,10 @@ inductive Program (B : ℕ) (E : Type) [Fintype E] : Type 1 where
   | act {n : ℕ} (op : SubInstrument (Workspace B E) (Workspace B E) (Fin n))
       (next : Fin n → Program B E)
 
-/-- Separate syntactic caps on direct hash calls and signing requests. Classical blocks split
-the two budgets between the block and its continuation. Splits may be refined by subdividing
-blocks; the game itself counts actual calls along each outcome. -/
+/-- The program makes at most `q` direct hash queries and `s` signing requests on every
+syntactic path. This includes every possible classical block result and local instrument outcome.
+For a classical block, reserve both of its query bounds before checking the continuations.
+Subdividing the block can refine that split. The experiment records the actual counts. -/
 @[expose] def Program.Within {B : ℕ} {E : Type} [Fintype E] : Program B E → ℕ → ℕ → Prop
   | .finish _, _, _ => True
   | .block calls _ k, q, s => ∃ q' ≤ q, ∃ s' ≤ s,
@@ -144,6 +146,21 @@ blocks; the game itself counts actual calls along each outcome. -/
     ∀ i, (k i).Within (q - q') (s - s')
   | .hash k, q, s => 0 < q ∧ k.Within (q - 1) s
   | .act _ k, q, s => ∀ i, (k i).Within q s
+
+/-- A program within both caps remains within any larger pair of caps. -/
+theorem Program.Within.mono {B : ℕ} {E : Type} [Fintype E] {p : Program B E}
+    {q s q' s' : ℕ} (bound : p.Within q s) (hashCap : q ≤ q') (signCap : s ≤ s') :
+    p.Within q' s' := by
+  induction p generalizing q s q' s' with
+  | finish => trivial
+  | block calls fits next ih =>
+    obtain ⟨hq, hqh, hs, hsh, hhash, hsign, hnext⟩ := bound
+    exact ⟨hq, hqh.trans hashCap, hs, hsh.trans signCap, hhash, hsign,
+      fun i => ih i (hnext i) (Nat.sub_le_sub_right hashCap _) (Nat.sub_le_sub_right signCap _)⟩
+  | hash next ih =>
+    exact ⟨bound.1.trans_le hashCap, ih bound.2 (Nat.sub_le_sub_right hashCap _) signCap⟩
+  | act op next ih =>
+    exact fun i => ih i (bound i) hashCap signCap
 
 /-- One classical signing request, with its answer available before the next quantum step. -/
 def Program.sign {B : ℕ} {E : Type} [Fintype E] (msg : Message)
@@ -337,7 +354,8 @@ theorem experiment_ofClassical {B : ℕ} {PK SK : Type}
   simp only [ofClassical, Program.eval, SubState.trace_basis, Complex.one_re, ENNReal.ofReal_one,
     one_mul, zero_add, countHashes_bind, countHashes_pure, observe_bind, observe_pure, add_zero]
 
-/-- In particular the classical FIPS adversary has the same strong-forgery probability. -/
+/-- The classical FIPS adversary has the same strong-forgery probability under the embedding
+when its direct hash inputs fit the byte window. -/
 theorem advantage_ofClassical {B : ℕ}
     (a : Game.Adversary FIPS205.Answer (SLHDSA.PublicKeyCore FIPS205.core))
     (fits : ∀ pk, Fits B (a.main pk)) :

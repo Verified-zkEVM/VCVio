@@ -1,4 +1,4 @@
-# Deterministic SHAKE-128s strong unforgeability in the QROM
+# The SHAKE-128s quantum signature game
 
 The game models deterministic, pure-mode SLH-DSA-SHAKE-128s with uniform key seeds.
 The adversary makes classical signing requests and submits a classical forgery. It retains
@@ -25,13 +25,17 @@ supplied by the adversary.
 - **Initial state and trace.** Check that the initial substate is independent of the sampled
   oracle, that the program may depend on the public key, and that lost trace counts as
   failure.
-- **Budgets.** Check that `Program.Within` imposes separate syntactic caps on every branch.
-  Both coherent and classical direct hash calls count against the hash cap. A signing
-  request counts against the signing cap. The experiment records honest hash work separately.
+- **Budgets.** `Program.Within` imposes query caps on the program for each public key. It checks
+  every continuation, including branches for replies the signer never returns. Classical
+  blocks also require `Fits` on every possible direct hash input. Classical and coherent direct
+  hash calls share one cap, and every signing request uses the separate signing cap. The adversary
+  can apply arbitrary local operations to its finite workspace. The experiment records honest
+  hash work separately.
 
 [Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean) ·
 [Budget theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/Budget.lean) ·
-[Basis-read regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean)
+[Basis-read regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean) ·
+[Strong-freshness regressions](../../HashSigTest/SLHDSA/QuantumGameWins.lean)
 
 ## Finite analysis domain
 
@@ -64,30 +68,14 @@ by one. The fixed-table law preserves every observation of that record.
 
 `queryPerm_relabel_eq_oracleQuery` identifies the game's window gate with
 the additive oracle instrument on the same response register. The XOR
-group is supplied locally. The wire-runtime slice uses the corresponding
-permutation equality to embed the gate in a shared-table `QuantumComp`
-program and preserve the syntactic query charges.
-[Coherent gate equality](../../HashSig/SLHDSA/SHAKE128s/Quantum/XorGate.lean) ·
-[Call embedding](../../VCVio/Quantum/Oracle/Emulated.lean)
+group is supplied locally.
 
-## Reading the headline proof
+## Adversary programs
 
-The end-to-end proof is machine-checked at `d378ad741`. This cut contains the game,
-the classical embedding and the finite-table laws. The subsequent slices carry the
-remaining proof layers.
-
-| Step | What Lean proves in the full proof |
-|---|---|
-| Wire runtime | The compiled shared-table `QuantumComp` program preserves the joint outcome and carries the syntactic query bounds. |
-| Canonical game and randomizers | Exact canonical sampling preserves the stock experiment. A joint hybrid charges guesses of unopened values and the randomizer key, and accounts for aliases when moving to an independent memo indexed by the framed request. |
-| Forgery classification and structural bound | A fresh accepted forgery in the comparison run without an unopened verifier hit yields a structural target hit or a fresh digest whose selected FORS leaves were all disclosed. The addressed search bound charges the structural event. |
-| Adaptive FORS coverage | Exact transport to a compressed oracle preserves the coverage event. A bound over the entire run accounts for coherent queries, first and repeated signing reads, the terminal read and the chance of crossing the load guard. |
-
-## Concrete bound
-
-In the full proof at `d378ad741`, `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds the
-stock strong-forgery advantage strictly below 2⁻²⁷ for every finite direct-query window
-when the adversary makes at most 2⁴⁸ direct hash calls and 2⁶⁴ classical signing requests.
-The final slice exports that theorem and the bounds for other budgets. The classical
-strong-unforgeability theorem uses its own game and work budget.
-[Classical theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/StrongUnforgeability.lean)
+`Program` separates local quantum instruments from classical code that can keep
+byte strings of unrestricted length. A classical block draws coins and can issue
+adaptive signing requests. The shared oracle serves the honest calls inside a
+signing request even when they use inputs beyond the adversary's direct query
+window. The program syntax gives the evaluator those signing boundaries and
+identifies the direct calls for the separate budgets. The finite-table theorem
+relates this evaluator to fixed-table executions.
