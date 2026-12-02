@@ -9,6 +9,7 @@ module
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.SimulateQ
+public import VCVio.OracleComp.SimSemantics.Append.Core
 public import ToMathlib.Control.StateT
 
 /-!
@@ -532,3 +533,114 @@ lemma run'_simulateQ_bind {ι σ α β : Type} {spec : OracleSpec.{0, 0} ι}
   rfl
 
 end OracleComp
+
+/-! ### Projecting the state of a run -/
+
+namespace OracleComp
+
+/-- If each query of `impl₁` from a state `s`, with `proj` applied to its final state, equals the
+same query of `impl₂` from `proj s`, then the run of any oracle computation under `impl₁`, with
+`proj` applied to its final state, equals its run under `impl₂` from the projected state. Use it
+to replace a handler by one that keeps less state. -/
+theorem map_run_simulateQ_eq_of_query_map_eq
+    {ι : Type*} {spec : OracleSpec ι}
+    {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    {σ₁ σ₂ : Type _}
+    (impl₁ : QueryImpl spec (StateT σ₁ m))
+    (impl₂ : QueryImpl spec (StateT σ₂ m))
+    (proj : σ₁ → σ₂)
+    (hproj : ∀ t s,
+      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
+    {α : Type u} (oa : OracleComp spec α) (s : σ₁) :
+    Prod.map id proj <$> (simulateQ impl₁ oa).run s =
+      (simulateQ impl₂ oa).run (proj s) := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure x =>
+      simp
+  | query_bind t oa ih =>
+      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
+      rw [← hproj t s, bind_map_left]
+      exact bind_congr fun x => by simpa using ih x.1 x.2
+
+/-- `run'` projection corollary of `map_run_simulateQ_eq_of_query_map_eq`. -/
+theorem run'_simulateQ_eq_of_query_map_eq
+    {ι : Type*} {spec : OracleSpec ι}
+    {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    {σ₁ σ₂ : Type _}
+    (impl₁ : QueryImpl spec (StateT σ₁ m))
+    (impl₂ : QueryImpl spec (StateT σ₂ m))
+    (proj : σ₁ → σ₂)
+    (hproj : ∀ t s,
+      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
+    {α : Type u} (oa : OracleComp spec α) (s : σ₁) :
+    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) := by
+  have hmap := congrArg (fun p => Prod.fst <$> p)
+    (map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂ proj hproj oa s)
+  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
+
+end OracleComp
+
+/-! ### Running two stateful handlers side by side -/
+
+namespace QueryImpl
+
+open OracleComp
+
+variable {ι₁ ι₂ : Type*} {spec₁ : OracleSpec.{_, u} ι₁} {spec₂ : OracleSpec.{_, u} ι₂}
+  {m : Type u → Type v} [Monad m] [LawfulMonad m] {σ₁ σ₂ : Type u} {α : Type u}
+
+/-- A computation lifted into the left summand runs under `parallelStateT` as under the left
+handler, and the right state does not change. -/
+theorem run_simulateQ_parallelStateT_liftComp_left (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp spec₁ α) (s₁ : σ₁) (s₂ : σ₂) :
+    (simulateQ (impl₁.parallelStateT impl₂) (liftComp oa (spec₁ + spec₂))).run (s₁, s₂) =
+      (fun z => (z.1, z.2, s₂)) <$> (simulateQ impl₁ oa).run s₁ := by
+  rw [simulateQ_liftComp_left_eq_of_apply _ ⟨fun t => impl₁.parallelStateT impl₂ (.inl t)⟩
+    fun _ => rfl]
+  exact (map_run_simulateQ_eq_of_query_map_eq _ _ (·, s₂) (fun _ _ => rfl) oa s₁).symm
+
+/-- A computation lifted into the right summand runs under `parallelStateT` as under the right
+handler, and the left state does not change. -/
+theorem run_simulateQ_parallelStateT_liftComp_right (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp spec₂ α) (s₁ : σ₁) (s₂ : σ₂) :
+    (simulateQ (impl₁.parallelStateT impl₂) (liftComp oa (spec₁ + spec₂))).run (s₁, s₂) =
+      (fun z => (z.1, s₁, z.2)) <$> (simulateQ impl₂ oa).run s₂ := by
+  rw [simulateQ_liftComp_right_eq_of_apply _ ⟨fun t => impl₁.parallelStateT impl₂ (.inr t)⟩
+    fun _ => rfl]
+  exact (map_run_simulateQ_eq_of_query_map_eq _ _ (s₁, ·) (fun _ _ => rfl) oa s₂).symm
+
+/-- If the right handler of `parallelStateT` ignores its state, the right state never changes
+and the left state evolves as under `impl₁.addLift impl₂`. -/
+theorem run_simulateQ_parallelStateT_liftTarget (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+    (impl₂ : QueryImpl spec₂ m) (oa : OracleComp (spec₁ + spec₂) α) (s₁ : σ₁) (s₂ : σ₂) :
+    (simulateQ (impl₁.parallelStateT (impl₂.liftTarget (StateT σ₂ m))) oa).run (s₁, s₂) =
+      (fun z => (z.1, z.2, s₂)) <$>
+        (simulateQ (impl₁.addLift impl₂ : QueryImpl _ (StateT σ₁ m)) oa).run s₁ := by
+  refine (map_run_simulateQ_eq_of_query_map_eq _ _ (·, s₂) (fun t s => ?_) oa s₁).symm
+  rcases t with t | t
+  · rfl
+  · simp [parallelStateT_apply, addLift_def, Functor.map_map]
+
+/-- A stateless handler `h₀` for `a` answers the same queries inside the left factor of
+`parallelStateT` as beside it. So a computation over `a + (spec₁ + spec₂)`, lifted into
+`(a + spec₁) + spec₂`, runs the same under both groupings. -/
+theorem simulateQ_parallelStateT_liftComp_assoc {ι : Type*} {a : OracleSpec.{_, u} ι}
+    (h₀ : QueryImpl a m) (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp (a + (spec₁ + spec₂)) α) :
+    simulateQ ((h₀.liftTarget (StateT σ₁ m) + impl₁).parallelStateT impl₂)
+        (liftComp oa ((a + spec₁) + spec₂)) =
+      simulateQ (h₀.liftTarget (StateT (σ₁ × σ₂) m) + impl₁.parallelStateT impl₂) oa := by
+  have regroup : (h₀.liftTarget (StateT σ₁ m) + impl₁).parallelStateT impl₂ =
+      (h₀.liftTarget (StateT (σ₁ × σ₂) m) +
+        (⟨fun t => impl₁.parallelStateT impl₂ (.inl t)⟩ : QueryImpl spec₁ _)) +
+        (⟨fun t => impl₁.parallelStateT impl₂ (.inr t)⟩ : QueryImpl spec₂ _) := by
+    ext ((q | q) | q) : 1
+    · apply StateT.ext
+      rintro ⟨s₁, s₂⟩
+      simp [parallelStateT_apply, Functor.map_map]
+    all_goals rfl
+  rw [regroup, simulateQ_add_add_liftComp_assoc]
+  congr 1
+
+end QueryImpl
