@@ -55,9 +55,6 @@ message are modelled by instantiating `C` per length.
 * `DetSymmEncAlg.IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage`: the one-time
   IND-CPA advantage of the induced scheme is exactly twice the IND$-CPA advantage of the
   one-query reduction `DetSymmEncAlg.oneTimeINDCPAReduction`.
-* `DetSymmEncAlg.IND_CPA_OneTime_Advantage_le_of_indDollarAdvantage_le`: if every one-query
-  IND$-CPA adversary has advantage at most `ε`, every one-time IND-CPA adversary has advantage at
-  most `2 * ε`.
 
 ## References
 

@@ -391,6 +391,7 @@ VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.GoalKin
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.solve
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean classifyGoalKind
 VCVio/ProgramLogic/Tactics/Unary/Internals/Steps.lean apply_wp
+VCVio/ProgramLogic/Unary/HoareTriple.lean Std.WP.wp
 VCVio/ProgramLogic/Unary/WP/Coherence.lean Std.WP.wp
 VCVio/Quantum/Comp/Lift.lean Oracle_Programs.thy
 VCVio/Quantum/Comp/Lift.lean lift_program
