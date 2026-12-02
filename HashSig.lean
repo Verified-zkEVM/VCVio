@@ -297,6 +297,16 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.VerifierFORSQuerie
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Arrival
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Calls
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.History
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Memo
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Repeat
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Sampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.QueryState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Load
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.MeanOccupancy

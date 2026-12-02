@@ -139,6 +139,31 @@ noncomputable def overlayCall (address : X → Z) (over : X → Option Y) :
     (QuantumComp₂.query (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
       (Equiv.refl _)).bind fun _ => QComp.act (decode address over)
 
+/-- An overlay call uses local operations before and after its one base query.
+The frame preserves the private register during these local operations. -/
+theorem exists_run₂_overlayCall_eq (R : QuantumRuntime (qromSpec Z Y))
+    (address : X → Z) (over : X → Option Y) :
+    ∃ (pre : SubInstrument (X × Y) ((Z × Y) × (X × Y)) Unit)
+      (post : SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit),
+      R.run₂ .instruments (overlayCall address over) =
+        (pre.frame R.D).bind (fun _ =>
+          (R.queryStep (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
+            (Equiv.refl _)).bind fun _ => post.frame R.D) := by
+  let pre := SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over)
+  let post := decode address over
+  refine ⟨pre, post, ?_⟩
+  unfold overlayCall
+  rw [QuantumRuntime.run₂_act_bind]
+  apply congrArg (fun k => (pre.frame R.D).bind k)
+  funext r
+  rw [QuantumRuntime.run₂_query_bind]
+  apply congrArg (fun k => (R.queryStep (A := QReg.of ((Z × Y) × (X × Y))) ()
+    (QReg.of (X × Y)) (Equiv.refl _)).bind k)
+  funext u
+  change R.run₂ .instruments (QComp.act (A := QReg.of ((Z × Y) × (X × Y)))
+    (B := QReg.of (X × Y)) post) = post.frame R.D
+  rw [QuantumRuntime.run₂_act, SubInstrument.bind_pure]
+
 /-- The compiled call has exactly the fixed-table instrument of the overlaid oracle.
 Instrument equality preserves off-diagonal entries and permits arbitrary spectators. -/
 theorem run₂_overlayCall (address : X → Z) (over : X → Option Y) (H : Z → Y) :
