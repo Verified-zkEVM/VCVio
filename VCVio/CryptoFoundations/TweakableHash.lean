@@ -80,6 +80,29 @@ def nodeHash (th : TweakableHash PkSeed Tweak (Y × Y) Y) (pk : PkSeed) (t : Twe
     (l r : Y) : Y :=
   th.eval pk t (l, r)
 
+/-- Two inputs hashed under one tweak: a candidate collision of a tweakable hash. -/
+structure Collision (Tweak M : Type) where
+  /-- The tweak of both evaluations. -/
+  tweak : Tweak
+  /-- The first input. -/
+  first : M
+  /-- The second input. -/
+  second : M
+
+/-- `c` is a collision of `th` at the public seed `pk`: its two inputs differ and have the same
+hash under its tweak. -/
+def IsCollision {M : Type} (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed)
+    (c : Collision Tweak M) : Prop :=
+  c.first ≠ c.second ∧ th.eval pk c.tweak c.first = th.eval pk c.tweak c.second
+
+/-- Two distinct values whose images under an injective map into the input type have the same
+hash give a collision. -/
+theorem isCollision_of_embedding {M A : Type} (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (t : Tweak) (embed : A ↪ M) {x y : A} (hne : x ≠ y)
+    (heq : th.eval pk t (embed x) = th.eval pk t (embed y)) :
+    th.IsCollision pk ⟨t, embed x, embed y⟩ :=
+  ⟨fun h => hne (embed.injective h), heq⟩
+
 end TweakableHash
 
 /-! ## Collections of tweakable hashes -/
