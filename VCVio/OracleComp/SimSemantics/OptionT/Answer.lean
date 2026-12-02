@@ -33,6 +33,24 @@ abbrev Spec (spec : OracleSpec ι) : OracleSpec ι := fun t => Option (spec.Rang
   (simulateQ (spec := spec) (r := OptionT (OracleComp (Spec spec)))
     ⟨fun t => OptionT.mk (liftM ((Spec spec).query t))⟩ p).run
 
+/-- A caller that returns at once is not stopped. -/
+@[simp] theorem program_pure (a : α) :
+    program (pure a : OracleComp spec α) = pure (some a) := by
+  simp [program]
+
+/-- A query followed by a continuation asks once, and continues on the reply unless it is a
+refusal. -/
+theorem program_query_bind (t : spec.Domain) (next : spec.Range t → OracleComp spec α) :
+    program (liftM (spec.query t) >>= next) =
+      liftM ((Spec spec).query t) >>= fun reply =>
+        match reply with
+        | none => pure none
+        | some u => program (next u) := by
+  simp only [program, simulateQ_bind, simulateQ_spec_query, OptionT.run_bind, Option.elimM,
+    OptionT.run_mk]
+  refine bind_congr fun reply => ?_
+  cases reply <;> rfl
+
 /-- Returning the optional reply through the ordinary handler gives the exact stopped run. -/
 theorem simulate_program {m : Type → Type} [Monad m] [LawfulMonad m]
     (impl : QueryImpl spec (OptionT m)) (p : OracleComp spec α) :

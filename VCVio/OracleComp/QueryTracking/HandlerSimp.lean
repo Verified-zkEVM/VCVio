@@ -16,7 +16,8 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 The `handler_simp` simp set extends PolyFun's generic `handler_nf` normal form
 with VCVio query simulation, instrumentation, caching, and local WriterT
-compatibility equations.
+compatibility equations. It also holds the `StateT` equations for a handler
+that reads the state and then branches on it.
 
 The goal is not to create a second proof mode; it is just the shared "open the
 handler one step" surface that proof scripts can use before handing control
@@ -55,3 +56,7 @@ attribute [handler_simp]
   WriterT.run_monadLift
   WriterT.run_monadLift'
   WriterT.run_pure'
+  StateT.run_ite
+
+-- A pre-rule, so that it applies before `StateT.run_bind` splits the read off.
+attribute [handler_simp↓] StateT.run_get_bind

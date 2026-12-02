@@ -74,7 +74,10 @@ lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
 /-- The handler that answers each query in `spec` by making the same query to the ambient
 oracles, written `spec.passthrough`. It carries no data: in `spec.passthrough + impl` the target
 monad is read off `impl`, and on its own it coerces to `(QueryImpl.id' spec).liftTarget m` for
-whichever `m` the context expects. -/
+whichever `m` the context expects.
+
+Definitions of games and experiments use this spelling. Proofs work with the `QueryImpl.id'` form
+that `QueryImpl.passthrough_add` rewrites it to. -/
 structure Passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : Type where
   mk ::
 

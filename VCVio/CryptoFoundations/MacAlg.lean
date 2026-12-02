@@ -77,6 +77,13 @@ lemma runWithTaggingOracle_def (macAlg : MacAlg (OracleComp spec) M K T) (k : K)
     macAlg.runWithTaggingOracle k oa =
       (simulateQ (spec.passthrough + macAlg.taggingOracle k) oa).run := rfl
 
+/-- The tagging-oracle run is the generic logged run with the tagging algorithm as the added
+oracle. -/
+lemma runWithTaggingOracle_eq_runWithLoggedOracle (macAlg : MacAlg (OracleComp spec) M K T)
+    (k : K) {α : Type} (oa : OracleComp (spec + (M →ₒ T)) α) :
+    macAlg.runWithTaggingOracle k oa = OracleComp.runWithLoggedOracle ⟨macAlg.tag k⟩ oa :=
+  rfl
+
 end runWithTaggingOracle
 
 section sound

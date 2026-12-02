@@ -451,14 +451,14 @@ end OracleComp
 /-- Oracle for caching queries to the oracles in `spec`, querying fresh values if needed. -/
 @[inline, reducible] def OracleSpec.cachingOracle :
     QueryImpl spec (StateT spec.QueryCache (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCaching
+  (QueryImpl.id' spec).withCaching
 
 namespace cachingOracle
 
 /-- Definitional unfold of `cachingOracle` as caching wrapped around the lifting handler. -/
 lemma eq_withCaching :
     (spec.cachingOracle : QueryImpl spec (StateT spec.QueryCache (OracleComp spec))) =
-      (QueryImpl.ofLift spec (OracleComp spec)).withCaching := rfl
+      (QueryImpl.id' spec).withCaching := rfl
 
 lemma apply_eq (t : spec.Domain) : cachingOracle t =
     (do match (← get) t with
@@ -476,7 +476,7 @@ lemma run_some {t : spec.Domain} {cache : spec.QueryCache} {u : spec.Range t}
 lemma run_none {t : spec.Domain} {cache : spec.QueryCache} (h : cache t = none) :
     (cachingOracle t).run cache =
       (fun u => (u, cache.cacheQuery t u)) <$> (liftM (query t) : OracleComp spec _) := by
-  rw [eq_withCaching, QueryImpl.withCaching_run_none _ h, QueryImpl.ofLift_apply]
+  rw [eq_withCaching, QueryImpl.withCaching_run_none _ h, QueryImpl.id'_apply]
 
 lemma simulateQ_query (t : spec.Domain) :
     simulateQ cachingOracle (liftM (query t)) = cachingOracle t := by
@@ -493,7 +493,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {oa : OracleComp spec₀ α} {n : ℕ}
     (h : OracleComp.IsTotalQueryBound oa n) (cache : spec₀.QueryCache) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.cachingOracle oa).run cache) n :=
-  OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.ofLift spec₀ _) h
+  OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.id' spec₀) h
     (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) cache
 
 theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
