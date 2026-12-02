@@ -66,6 +66,8 @@ satisfying `P`. The file ends with bounds that depend on the size of the input.
   most `n` over a run of a computation with at most `n` such queries.
 * `OracleComp.IsTotalQueryBound.of_perIndex`: a per-index bound `qb` gives the total bound
   `∑ i, qb i`.
+* `OracleComp.IsQueryBound.map_run_simulateQ_eq_of_query_map_eq`: within a query budget, a state
+  map that commutes with each allowed handler step commutes with the whole run.
 * `OracleComp.AllQueriesSatisfy.map_run_simulateQ_eq_of_query_map_eq`,
   `OracleComp.AllQueriesSatisfy.holds_of_mem_support_run_simulateQ`: if every query of `oa`
   satisfies `P`, and each handler step at a query satisfying `P` commutes with a state map or
@@ -1008,6 +1010,52 @@ theorem AllQueriesSatisfy.map_run_simulateQ_eq_of_query_map_eq
       simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
       rw [← hproj t h.1 s, bind_map_left]
       exact bind_congr fun x => ih x.1 (h.2 x.1) x.2
+
+/-- **State projection within a query budget.** Suppose `oa` satisfies the query bound
+`IsQueryBound oa budget canQuery cost`, and `inv s b` relates a state of `impl₁` to the budget
+left. If every step of `impl₁` at a query that `canQuery t b` allows preserves `inv` with the
+budget lowered to `cost t b`, and commutes there with the state map `proj`, then running `oa`
+under `impl₁` and mapping the final state is running it under `impl₂` from the mapped state.
+Outside the budget the two handlers may differ. This is the budget-gated form of
+`OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'`. -/
+theorem IsQueryBound.map_run_simulateQ_eq_of_query_map_eq
+    {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
+    {impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec'))}
+    {impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec'))}
+    {canQuery : ι → B → Prop} {cost : ι → B → B} {oa : OracleComp spec α} {budget : B}
+    (h : IsQueryBound oa budget canQuery cost) (inv : σ₁ → B → Prop) (proj : σ₁ → σ₂)
+    (hinv : ∀ t b, canQuery t b → ∀ s, inv s b →
+      ∀ z ∈ support ((impl₁ t).run s), inv z.2 (cost t b))
+    (hproj : ∀ t b, canQuery t b → ∀ s, inv s b →
+      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
+    (s : σ₁) (hs : inv s budget) :
+    Prod.map id proj <$> (simulateQ impl₁ oa).run s = (simulateQ impl₂ oa).run (proj s) := by
+  induction oa using OracleComp.inductionOn generalizing budget s with
+  | pure x => simp
+  | query_bind t k ih =>
+      rw [isQueryBound_query_bind_iff] at h
+      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
+      rw [← hproj t budget h.1 s hs, bind_map_left]
+      exact bind_congr_of_forall_mem_support _ fun x hx =>
+        ih x.1 (h.2 x.1) x.2 (hinv t budget h.1 s hs x hx)
+
+/-- The outputs of the two runs in `IsQueryBound.map_run_simulateQ_eq_of_query_map_eq` are
+equal. -/
+theorem IsQueryBound.run'_simulateQ_eq_of_query_map_eq
+    {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
+    {impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec'))}
+    {impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec'))}
+    {canQuery : ι → B → Prop} {cost : ι → B → B} {oa : OracleComp spec α} {budget : B}
+    (h : IsQueryBound oa budget canQuery cost) (inv : σ₁ → B → Prop) (proj : σ₁ → σ₂)
+    (hinv : ∀ t b, canQuery t b → ∀ s, inv s b →
+      ∀ z ∈ support ((impl₁ t).run s), inv z.2 (cost t b))
+    (hproj : ∀ t b, canQuery t b → ∀ s, inv s b →
+      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
+    (s : σ₁) (hs : inv s budget) :
+    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) := by
+  have hmap := congrArg (fun p => Prod.fst <$> p)
+    (h.map_run_simulateQ_eq_of_query_map_eq inv proj hinv hproj s hs)
+  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
 
 /-- **Invariants of a run with restricted queries.** If every query of `oa` satisfies `P`, and
 every step of `impl` at a query satisfying `P` preserves `Inv`, then a run of `oa` from a state
