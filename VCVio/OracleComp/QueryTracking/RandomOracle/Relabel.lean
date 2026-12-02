@@ -551,7 +551,6 @@ theorem simulateQ_eagerImpl_liftComp {α : Type} (oa : OracleComp (pub.withDeriv
   | query_bind t k ih =>
     simp only [liftComp_bind, liftComp_query, simulateQ_bind, ih]
     congr 1
-    rcases t with (n | t) | x <;> rfl
 
 /-! ## Monotonicity of the relabelled game -/
 

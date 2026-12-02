@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
 # Canonical uniform samplers: the `$ᵗ` notation class
@@ -243,6 +244,15 @@ instance instFintypeVector (α : Type u) (n : ℕ) [Fintype α] : Fintype (Vecto
 instance instFiniteVector (α : Type u) (n : ℕ) [Finite α] : Finite (Vector α n) :=
   Finite.of_equiv (Fin n → α) (arrayVectorEquivFin α n).symm
 
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Nat.card_arrayVector (α : Type u) (n : ℕ) : Nat.card (Vector α n) = Nat.card α ^ n := by
+  rw [Nat.card_congr (arrayVectorEquivFin α n), Nat.card_fun, Nat.card_fin]
+
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Fintype.card_arrayVector (α : Type u) (n : ℕ) [Fintype α] :
+    Fintype.card (Vector α n) = Fintype.card α ^ n := by
+  rw [Fintype.card_congr (arrayVectorEquivFin α n), Fintype.card_fun, Fintype.card_fin]
+
 /-- Sample a `Vector α n` by independently sampling `α` at each index. -/
 def SampleableType.vector (α : Type) [SampleableType α] : (n : ℕ) → ProbComp (Vector α n)
   | 0 => pure #v[]
@@ -384,10 +394,8 @@ variable [∀ i, SampleableType (spec.Range i)]
 /-- Interpreting queries by full-support samplers preserves operational reachability. -/
 @[simp]
 lemma support_simulateQ {α : Type} (oa : OracleComp spec α) :
-    support (simulateQ uniformSampleImpl oa) = support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t next ih => simp [ih]
+    support (simulateQ uniformSampleImpl oa) = support oa :=
+  support_simulateQ_of_support_eq_univ _ (fun t => by simp) oa
 
 /-- Full-support query sampling also preserves the finite support when answers are enumerable. -/
 @[simp]

@@ -13,6 +13,7 @@ public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
+public import VCVio.OracleComp.Traversal
 
 /-!
 # Structural query bounds
@@ -528,6 +529,24 @@ lemma allQueriesSatisfy_query_bind_iff (t : ι) (mx : spec t → OracleComp spec
     AllQueriesSatisfy (liftM (spec.query t) >>= mx) P ↔
       P t ∧ ∀ u, AllQueriesSatisfy (mx u) P :=
   Iff.rfl
+
+/-- Every query satisfies `P` exactly when, whatever the answers, every path asks only queries that
+satisfy `P`. -/
+theorem allQueriesSatisfy_iff_allPathsSatisfy (oa : OracleComp spec α) (P : ι → Prop) :
+    AllQueriesSatisfy oa P ↔ allPathsSatisfy P (fun _ => True) (fun _ => Set.univ) oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih =>
+    rw [allQueriesSatisfy_query_bind_iff, allPathsSatisfy_query_bind]
+    simp only [Set.mem_univ, forall_const, ih]
+
+/-- A computation whose queries all satisfy `P` asks only such queries on every path, for any sets
+of possible outputs. -/
+theorem AllQueriesSatisfy.allPathsSatisfy {oa : OracleComp spec α} {P : ι → Prop}
+    (h : AllQueriesSatisfy oa P) (possibleOutputs : (t : ι) → Set (spec.Range t)) :
+    OracleComp.allPathsSatisfy P (fun _ => True) possibleOutputs oa :=
+  allPathsSatisfy_mono (fun _ => id) (fun _ => id) (fun _ => Set.subset_univ _)
+    ((allQueriesSatisfy_iff_allPathsSatisfy oa P).1 h)
 
 /-- A predicate-only bound transfers along a pointwise implication of the predicates. -/
 theorem AllQueriesSatisfy.mono {oa : OracleComp spec α} {P Q : ι → Prop}

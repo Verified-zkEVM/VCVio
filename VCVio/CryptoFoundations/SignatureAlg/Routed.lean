@@ -107,8 +107,6 @@ theorem simulateQ_liftAmbientImpl {Î± : Type} (oa : OracleComp (unifSpec + hs) Î
     simulateQ (liftAmbientImpl (sig := sig)) oa = liftComp oa ((unifSpec + hs) + sig) := by
   rw [liftComp_def]
   congr 1
-  ext t : 1
-  rcases t with n | t <;> rfl
 
 /-- The router held by the program: a raw query `x` is answered by `R x` on the router's state,
 and every other query is passed on. The router's queries are lifted to `(unifSpec + hs) + sig`

@@ -105,6 +105,26 @@ theorem mapAnswers_symm_mapAnswers (e : ∀ input, R input ≃ S input)
 
 end AnswerMap
 
+section Comap
+
+variable {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
+
+/-- A cache of `S`, read as a cache of `R`: the entry at `t` is the entry at `f t`, mapped by `g t`.
+With `f = id` this is `mapAnswers g`. -/
+def comap (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache) : R.QueryCache :=
+  QueryCache.ofFn fun t => (cache (f t)).map (g t)
+
+/-- The read cache holds at `t` the entry at `f t`, mapped by `g t`. -/
+@[simp] theorem comap_apply (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache)
+    (t : ι) : comap f g cache t = (cache (f t)).map (g t) := rfl
+
+/-- The empty cache reads back as the empty cache. -/
+@[simp] theorem comap_empty (f : ι → ι') (g : ∀ t, S (f t) → R t) :
+    comap f g (∅ : S.QueryCache) = ∅ :=
+  QueryCache.ext fun t => by simp [comap]
+
+end Comap
+
 instance : Inhabited (QueryCache spec) := ⟨∅⟩
 
 instance [DecidableEq ((t : spec.Domain) → Option (spec.Range t))] :
@@ -133,6 +153,16 @@ lemma exists_agreesWithFn [∀ t, Nonempty (spec.Range t)] (cache : QueryCache s
   refine ⟨⟨fun t => (cache t).getD (Classical.arbitrary _)⟩, ?_⟩
   intro t r h
   simp [h]
+
+/-- The answers at `t` that agree with `cache`: only the cached answer if `t` is cached, and every
+answer otherwise. -/
+def consistentAnswers (cache : QueryCache spec) (t : spec.Domain) : Set (spec.Range t) :=
+  {u | ∀ v, cache t = some v → u = v}
+
+@[simp]
+lemma mem_consistentAnswers {cache : QueryCache spec} {t : spec.Domain} {u : spec.Range t} :
+    u ∈ cache.consistentAnswers t ↔ ∀ v, cache t = some v → u = v :=
+  Iff.rfl
 
 /-! ### Partial Order
 
