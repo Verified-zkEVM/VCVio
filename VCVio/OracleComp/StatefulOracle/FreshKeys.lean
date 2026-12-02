@@ -70,13 +70,17 @@ theorem run'_simulateQ_cached_eq_fresh (side : StatefulOracle unifSpec spec)
     (simulateQ (side.prod (.cached keyed)).withImports.impl program).run' (state, cache) =
       (simulateQ (side.prod (.fresh keyed)).withImports.impl program).run'
         (state, PUnit.unit) := by
-  rw [← simulateQ_withImports_prod_reassocLeft, ← simulateQ_withImports_prod_reassocLeft]
+  have regroup (right : StatefulOracle unifSpec keyed) :=
+    QueryImpl.simulateQ_parallelStateT_liftComp_assoc (QueryImpl.id' unifSpec) side.impl
+      right.impl program
+  refine (congrArg (StateT.run' · (state, cache)) (regroup (cached keyed))).symm.trans
+    (Eq.trans ?_ (congrArg (StateT.run' · (state, PUnit.unit)) (regroup (fresh keyed))))
   have hkey : (keySlot ∘ Equiv.sumAssoc ℕ ι κ : (ℕ ⊕ ι) ⊕ κ → Option κ) =
       Sum.elim (fun _ => none) some := by
     funext q
     rcases q with (q | q) | q <;> rfl
   refine (run'_simulateQ_parallelStateT_withCaching_eq side.withImports.impl uniformSampleImpl
-    _ (hkey ▸ h.reassocLeft) state cache hc).trans ?_
+    _ (hkey ▸ h.liftComp_add_assoc) state cache hc).trans ?_
   exact ((congrArg (Prod.fst <$> ·) (QueryImpl.run_simulateQ_parallelStateT_liftTarget _
     uniformSampleImpl _ state PUnit.unit)).trans (Functor.map_map _ _ _)).symm
 

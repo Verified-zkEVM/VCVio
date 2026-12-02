@@ -549,9 +549,9 @@ variable {ι₁ ι₂ : Type*} {spec₁ : OracleSpec.{_, u} ι₁} {spec₂ : Or
 
 /-- A computation lifted into the left summand runs under `parallelStateT` as under the left
 handler, and the right state does not change. -/
-theorem run_simulateQ_parallelStateT_liftLeft (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+theorem run_simulateQ_parallelStateT_liftComp_left (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
     (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp spec₁ α) (s₁ : σ₁) (s₂ : σ₂) :
-    (simulateQ (impl₁.parallelStateT impl₂) (oa.liftLeft spec₂)).run (s₁, s₂) =
+    (simulateQ (impl₁.parallelStateT impl₂) (liftComp oa (spec₁ + spec₂))).run (s₁, s₂) =
       (fun z => (z.1, z.2, s₂)) <$> (simulateQ impl₁ oa).run s₁ := by
   rw [simulateQ_liftComp_left_eq_of_apply _ ⟨fun t => impl₁.parallelStateT impl₂ (.inl t)⟩
     fun _ => rfl]
@@ -559,9 +559,9 @@ theorem run_simulateQ_parallelStateT_liftLeft (impl₁ : QueryImpl spec₁ (Stat
 
 /-- A computation lifted into the right summand runs under `parallelStateT` as under the right
 handler, and the left state does not change. -/
-theorem run_simulateQ_parallelStateT_liftRight (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+theorem run_simulateQ_parallelStateT_liftComp_right (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
     (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp spec₂ α) (s₁ : σ₁) (s₂ : σ₂) :
-    (simulateQ (impl₁.parallelStateT impl₂) (oa.liftRight spec₁)).run (s₁, s₂) =
+    (simulateQ (impl₁.parallelStateT impl₂) (liftComp oa (spec₁ + spec₂))).run (s₁, s₂) =
       (fun z => (z.1, s₁, z.2)) <$> (simulateQ impl₂ oa).run s₂ := by
   rw [simulateQ_liftComp_right_eq_of_apply _ ⟨fun t => impl₁.parallelStateT impl₂ (.inr t)⟩
     fun _ => rfl]
@@ -578,5 +578,26 @@ theorem run_simulateQ_parallelStateT_liftTarget (impl₁ : QueryImpl spec₁ (St
   rcases t with t | t
   · rfl
   · simp [parallelStateT_apply, addLift_def, Functor.map_map]
+
+/-- A stateless handler `h₀` for `a` answers the same queries inside the left factor of
+`parallelStateT` as beside it. So a computation over `a + (spec₁ + spec₂)`, lifted into
+`(a + spec₁) + spec₂`, runs the same under both groupings. -/
+theorem simulateQ_parallelStateT_liftComp_assoc {ι : Type*} {a : OracleSpec.{_, u} ι}
+    (h₀ : QueryImpl a m) (impl₁ : QueryImpl spec₁ (StateT σ₁ m))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ m)) (oa : OracleComp (a + (spec₁ + spec₂)) α) :
+    simulateQ ((h₀.liftTarget (StateT σ₁ m) + impl₁).parallelStateT impl₂)
+        (liftComp oa ((a + spec₁) + spec₂)) =
+      simulateQ (h₀.liftTarget (StateT (σ₁ × σ₂) m) + impl₁.parallelStateT impl₂) oa := by
+  have regroup : (h₀.liftTarget (StateT σ₁ m) + impl₁).parallelStateT impl₂ =
+      (h₀.liftTarget (StateT (σ₁ × σ₂) m) +
+        (⟨fun t => impl₁.parallelStateT impl₂ (.inl t)⟩ : QueryImpl spec₁ _)) +
+        (⟨fun t => impl₁.parallelStateT impl₂ (.inr t)⟩ : QueryImpl spec₂ _) := by
+    ext ((q | q) | q) : 1
+    · apply StateT.ext
+      rintro ⟨s₁, s₂⟩
+      simp [parallelStateT_apply, Functor.map_map]
+    all_goals rfl
+  rw [regroup, simulateQ_add_add_liftComp_assoc]
+  congr 1
 
 end QueryImpl

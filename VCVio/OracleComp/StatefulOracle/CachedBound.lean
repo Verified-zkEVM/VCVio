@@ -47,7 +47,7 @@ variable {ν ι D α : Type} {I : OracleSpec ν} {ambient : OracleSpec ι} {keye
   toFun
     | .inl n => liftM (liftM ((I + keyed).query (.inl n)) :
         OracleComp (I + keyed) _)
-    | .inr (.inl q) => fun st => ((side.impl q).run st).liftLeft keyed
+    | .inr (.inl q) => fun st => liftComp ((side.impl q).run st) (I + keyed)
     | .inr (.inr q) => liftM (liftM ((I + keyed).query (.inr q)) :
         OracleComp (I + keyed) _)
 
@@ -118,9 +118,11 @@ theorem run_inlineSide (side : StatefulOracle I ambient) (oracle : StatefulOracl
       simp [inlineSideImpl, StateT.run_map, Functor.map_map,
         QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod]
     · change _ <$> (simulateQ oracle.withImports.impl
-          (((side.impl w).run s).liftLeft keyed)).run c =
+          (liftComp ((side.impl w).run s) (I + keyed))).run c =
         (fun z => (z.1, z.2, c)) <$> (side.impl w).run s
-      rw [QueryImpl.simulateQ_passthrough_add_liftLeft, liftM_run_StateT]
+      rw [show oracle.withImports.impl = I.passthrough + oracle.impl from rfl,
+        QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
+        simulateQ_id', liftM_run_StateT]
       simp only [bind_pure_comp, Functor.map_map]
       rfl
     · change _ = (fun z : keyed q × oracle.State => (z.1, s, z.2)) <$> (oracle.impl q).run c

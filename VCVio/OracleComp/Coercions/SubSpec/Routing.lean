@@ -109,13 +109,6 @@ variable {ι κ ν : Type*} {a : OracleSpec.{_, u} ι} {b : OracleSpec.{_, u} κ
   | .inl (.inr q) => query (spec := a + (b + c)) (.inr (.inl q))
   | .inr q => query (spec := a + (b + c)) (.inr (.inr q))
 
-/-- Route `a + (b + c)` queries to `(a + b) + c`. -/
-@[expose, simps] def reassocLeft : QueryImpl (a + (b + c)) (OracleComp ((a + b) + c)) where
-  toFun
-  | .inl q => query (spec := (a + b) + c) (.inl (.inl q))
-  | .inr (.inl q) => query (spec := (a + b) + c) (.inl (.inr q))
-  | .inr (.inr q) => query (spec := (a + b) + c) (.inr q)
-
 end QueryImpl
 
 namespace OracleComp
@@ -126,7 +119,8 @@ variable {ι κ ν : Type*} {α : Type u} {a : OracleSpec.{_, u} ι} {b : Oracle
   {c : OracleSpec.{_, u} ν}
 
 /-- Regroup the oracle slots of a computation from `(a + b) + c` to `a + (b + c)` without changing
-its operations. -/
+its operations. No `SubSpec` instance gives this direction. The opposite direction is the lift
+`liftComp p ((a + b) + c)` through `OracleQuery.subSpec_add_assoc`. -/
 @[expose] def reassocRight (p : OracleComp ((a + b) + c) α) : OracleComp (a + (b + c)) α :=
   simulateQ QueryImpl.reassocRight p
 
@@ -138,19 +132,5 @@ theorem simulateQ_reassocRight {m : Type u → Type*} [Monad m] [LawfulMonad m]
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   intro q
   rcases q with (q | q) | q <;> simp [QueryImpl.reassocRight_apply]
-
-/-- Regroup the oracle slots of a computation from `a + (b + c)` to `(a + b) + c` without changing
-its operations. -/
-@[expose] def reassocLeft (p : OracleComp (a + (b + c)) α) : OracleComp ((a + b) + c) α :=
-  simulateQ QueryImpl.reassocLeft p
-
-/-- Regrouping the handlers with the computation preserves its execution, including state. -/
-theorem simulateQ_reassocLeft {m : Type u → Type*} [Monad m] [LawfulMonad m]
-    (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
-    (p : OracleComp (a + (b + c)) α) :
-    simulateQ ((ha + hb) + hc) p.reassocLeft = simulateQ (ha + (hb + hc)) p := by
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  intro q
-  rcases q with q | q | q <;> simp [QueryImpl.reassocLeft_apply]
 
 end OracleComp

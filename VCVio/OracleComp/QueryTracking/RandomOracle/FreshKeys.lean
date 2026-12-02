@@ -101,15 +101,16 @@ theorem bind_right (h : FreshKeyQueries key available program)
     rw [bind_assoc]
     exact ⟨h.1, fun x => ih x (h.2 x)⟩
 
-/-- Regrouping the oracle slots keeps the key queries, so it preserves freshness. -/
-theorem reassocLeft {ν K : Type u} {a : OracleSpec.{u, u} ι} {b : OracleSpec.{u, u} κ}
+/-- Lifting a program from `a + (b + c)` into `(a + b) + c` keeps its key queries, so it
+preserves freshness for the regrouped selector. -/
+theorem liftComp_add_assoc {ν K : Type u} {a : OracleSpec.{u, u} ι} {b : OracleSpec.{u, u} κ}
     {c : OracleSpec.{u, u} ν} {key : ι ⊕ (κ ⊕ ν) → Option K} {available : Set K}
     {program : OracleComp (a + (b + c)) α} (h : FreshKeyQueries key available program) :
-    FreshKeyQueries (key ∘ Equiv.sumAssoc ι κ ν) available program.reassocLeft := by
+    FreshKeyQueries (key ∘ Equiv.sumAssoc ι κ ν) available (liftComp program ((a + b) + c)) := by
   induction program using OracleComp.inductionOn generalizing available with
   | pure x => exact FreshKeyQueries.pure _ available x
   | query_bind q next ih =>
-    rw [OracleComp.reassocLeft, simulateQ_query_bind]
+    rw [liftComp_def, simulateQ_query_bind]
     rcases q with q | q | q <;>
       exact ⟨h.1, fun x => ih x (h.2 x)⟩
 

@@ -110,17 +110,16 @@ example (q : unifSpec.Domain) :
     ((StatefulOracle.fresh oneKey).withImports.impl (.inl q)).run PUnit.unit =
       (fun x => (x, PUnit.unit)) <$> (QueryImpl.id' unifSpec q) := rfl
 
-example : StatefulOracle.RunResult.output <$> counter.withImports.run (program.liftRight _) =
-    counter.experiment (program.liftRight _) :=
+example : StatefulOracle.RunResult.output <$> counter.withImports.run (liftComp program _) =
+    counter.experiment (liftComp program _) :=
   counter.map_output_run_withImports _
 
 /-- Both slots take the same query. The import answers true and the exposed oracle answers false. -/
 example :
     let exposed : StatefulOracle oneKey oneKey := .ofStateless ⟨fun _ => pure false⟩
-    let ask : OracleComp oneKey Bool := query (spec := oneKey) ()
     let stage := do
-      let imported ← ask.liftLeft oneKey
-      let handled ← ask.liftRight oneKey
+      let imported ← query (spec := oneKey + oneKey) (.inl ())
+      let handled ← query (spec := oneKey + oneKey) (.inr ())
       pure (imported, handled)
     simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
       (exposed.experiment stage) = (true, false) := by

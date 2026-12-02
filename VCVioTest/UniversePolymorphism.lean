@@ -167,16 +167,29 @@ example {PP M E : Type uι₁} {R : Type uQuery} {n radix : ℕ}
 
 /-! ## Stateful handlers, regrouping and fresh keys -/
 
--- a computation over the imports runs unchanged beside a handler of the right summand
-example (impl : QueryImpl spec₂ (OracleComp spec₁)) (oa : OracleComp spec₁ α) :
-    simulateQ (spec₁.passthrough + impl) (oa.liftLeft spec₂) = liftM oa :=
-  QueryImpl.simulateQ_passthrough_add_liftLeft impl oa
-
--- regrouping three slots commutes with the sum handlers
+-- regrouping three slots through the `subSpec_add_assoc` lift commutes with the sum handlers
 example (h₁ : QueryImpl spec₁ target) (h₂ : QueryImpl spec₂ target)
     (h₃ : QueryImpl spec₃ target) (p : OracleComp (spec₁ + (spec₂ + spec₃)) α) :
-    simulateQ ((h₁ + h₂) + h₃) p.reassocLeft = simulateQ (h₁ + (h₂ + h₃)) p :=
-  OracleComp.simulateQ_reassocLeft h₁ h₂ h₃ p
+    simulateQ ((h₁ + h₂) + h₃) (OracleComp.liftComp p ((spec₁ + spec₂) + spec₃)) =
+      simulateQ (h₁ + (h₂ + h₃)) p :=
+  OracleComp.simulateQ_add_add_liftComp_assoc h₁ h₂ h₃ p
+
+-- a stateless handler answers the same inside or beside the left factor of `parallelStateT`
+example {σ₁ σ₂ : Type uQuery} (h₁ : QueryImpl spec₁ target)
+    (impl₂ : QueryImpl spec₂ (StateT σ₁ target)) (impl₃ : QueryImpl spec₃ (StateT σ₂ target))
+    (p : OracleComp (spec₁ + (spec₂ + spec₃)) α) :
+    simulateQ ((h₁.liftTarget (StateT σ₁ target) + impl₂).parallelStateT impl₃)
+        (OracleComp.liftComp p ((spec₁ + spec₂) + spec₃)) =
+      simulateQ (h₁.liftTarget (StateT (σ₁ × σ₂) target) + impl₂.parallelStateT impl₃) p :=
+  QueryImpl.simulateQ_parallelStateT_liftComp_assoc h₁ impl₂ impl₃ p
+
+-- a computation lifted into the left factor of `parallelStateT` keeps the right state
+example {σ₁ σ₂ : Type uQuery} (impl₁ : QueryImpl spec₁ (StateT σ₁ target))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ target)) (oa : OracleComp spec₁ α) (s₁ : σ₁) (s₂ : σ₂) :
+    (simulateQ (impl₁.parallelStateT impl₂) (OracleComp.liftComp oa (spec₁ + spec₂))).run
+        (s₁, s₂) =
+      (fun z => (z.1, z.2, s₂)) <$> (simulateQ impl₁ oa).run s₁ :=
+  QueryImpl.run_simulateQ_parallelStateT_liftComp_left impl₁ impl₂ oa s₁ s₂
 
 example (h₁ : QueryImpl spec₁ target) (h₂ : QueryImpl spec₂ target)
     (h₃ : QueryImpl spec₃ target) (p : OracleComp ((spec₁ + spec₂) + spec₃) α) :

@@ -59,7 +59,8 @@ theorem experiment_bind (oracle : StatefulOracle I spec) (program : OracleComp (
 
 /-- An experiment runs a program in the right summand against the exposed handler. -/
 theorem experiment_liftComp (oracle : StatefulOracle I spec) (program : OracleComp spec α) :
-    oracle.experiment (program.liftRight I) = oracle.runGame (simulateQ oracle.impl program) :=
+    oracle.experiment (liftComp program (I + spec)) =
+      oracle.runGame (simulateQ oracle.impl program) :=
   congrArg oracle.runGame (QueryImpl.simulateQ_add_liftComp_right _ oracle.impl program)
 
 /-- Running a mapped program in the experiment maps the experiment's result. -/
@@ -98,7 +99,7 @@ theorem experimentWithState_simulateQ (oracle : StatefulOracle I spec)
 /-- A product with a stateless handler runs a lifted program in the first factor's state alone. -/
 theorem experiment_prod_ofStateless (side : StatefulOracle I spec)
     (answers : QueryImpl other (OracleComp I)) (program : OracleComp (spec + other) α) :
-    (side.prod (.ofStateless answers)).experiment (program.liftRight I) =
+    (side.prod (.ofStateless answers)).experiment (liftComp program (I + (spec + other))) =
       side.runGame (simulateQ (side.impl.addLift answers) program) := by
   rw [experiment_liftComp]
   simp only [runGame, prod, ofStateless, ofHandler, bind_assoc, pure_bind]
@@ -107,24 +108,25 @@ theorem experiment_prod_ofStateless (side : StatefulOracle I spec)
     answers program state PUnit.unit)).trans (Functor.map_map _ _ _)
 
 /-- A stage that only queries the left factor runs it alone and keeps the right state. -/
-theorem run_simulateQ_prod_liftLeft (left : StatefulOracle I spec)
+theorem run_simulateQ_prod_liftComp_left (left : StatefulOracle I spec)
     (right : StatefulOracle I other) (program : OracleComp spec α)
     (state : left.State × right.State) :
-    (simulateQ (left.prod right).withImports.impl ((program.liftLeft other).liftRight I)).run
-        state =
+    (simulateQ (left.prod right).withImports.impl
+        (liftComp (liftComp program (spec + other)) (I + (spec + other)))).run state =
       (fun z => (z.1, z.2, state.2)) <$> (simulateQ left.impl program).run state.1 := by
   have lift := QueryImpl.simulateQ_add_liftComp_right
     ((QueryImpl.id' I).liftTarget (StateT (left.State × right.State) (OracleComp I)))
-    (left.impl.parallelStateT right.impl) (program.liftLeft other)
+    (left.impl.parallelStateT right.impl) (liftComp program (spec + other))
   exact (congrArg (StateT.run · state) lift).trans
-    (QueryImpl.run_simulateQ_parallelStateT_liftLeft left.impl right.impl program state.1 state.2)
+    (QueryImpl.run_simulateQ_parallelStateT_liftComp_left left.impl right.impl program state.1
+      state.2)
 
 /-- Regrouping the import, side and keyed slots commutes with combining their handlers. -/
 theorem simulateQ_withImports_prod_reassocRight (side : StatefulOracle I spec)
     (answers : QueryImpl other (OracleComp I)) (program : OracleComp ((I + spec) + other) α) :
     simulateQ (side.prod (.ofStateless answers)).withImports.impl program.reassocRight =
       simulateQ (side.withImports.prod (.ofStateless answers)).withImports.impl
-        (program.liftRight I) := by
+        (liftComp program (I + ((I + spec) + other))) := by
   refine (QueryImpl.simulateQ_simulateQ_eq_of_apply
     (impl := (side.withImports.prod (.ofStateless answers)).impl) ?_ program).trans
     (QueryImpl.simulateQ_add_liftComp_right ((QueryImpl.id' I).liftTarget _) _ program).symm
@@ -134,24 +136,12 @@ theorem simulateQ_withImports_prod_reassocRight (side : StatefulOracle I spec)
     simp [QueryImpl.reassocRight_apply, QueryImpl.parallelStateT_apply, Functor.map_map]
   all_goals simp [QueryImpl.reassocRight_apply, QueryImpl.parallelStateT_apply]
 
-/-- Regrouping the import, side and right slots lets the right oracle run beside the side
-oracle with its imports passed through. -/
-theorem simulateQ_withImports_prod_reassocLeft (side : StatefulOracle I spec)
-    (right : StatefulOracle I other) (program : OracleComp (I + (spec + other)) α) :
-    simulateQ (side.withImports.impl.parallelStateT right.impl) program.reassocLeft =
-      simulateQ (side.prod right).withImports.impl program := by
-  refine QueryImpl.simulateQ_simulateQ_eq_of_apply ?_ program
-  rintro (q | q | q)
-  · apply StateT.ext
-    rintro ⟨s, t⟩
-    simp [QueryImpl.reassocLeft_apply, QueryImpl.parallelStateT_apply, Functor.map_map]
-  all_goals simp [QueryImpl.reassocLeft_apply, QueryImpl.parallelStateT_apply]
-
 /-- Experiments agree when a program regroups the import, side and keyed slots. -/
 theorem experiment_reassocRight (side : StatefulOracle I spec)
     (answers : QueryImpl other (OracleComp I)) (program : OracleComp ((I + spec) + other) α) :
     (side.prod (.ofStateless answers)).experiment program.reassocRight =
-      (side.withImports.prod (.ofStateless answers)).experiment (program.liftRight I) := by
+      (side.withImports.prod (.ofStateless answers)).experiment
+        (liftComp program (I + ((I + spec) + other))) := by
   rw [experiment, simulateQ_withImports_prod_reassocRight]
   rfl
 
@@ -173,7 +163,8 @@ theorem experiment_stateless_withImports {σ : Type v} (init : OracleComp I σ)
 /-- Two stateless handlers interpret a lifted sum program directly. -/
 theorem experiment_prod_ofStateless_ofStateless (left : QueryImpl spec (OracleComp I))
     (right : QueryImpl other (OracleComp I)) (program : OracleComp (spec + other) α) :
-    ((ofStateless left).prod (.ofStateless right)).experiment (program.liftRight I) =
+    ((ofStateless left).prod (.ofStateless right)).experiment
+        (liftComp program (I + (spec + other))) =
       simulateQ (left + right) program := by
   have handler : (QueryImpl.Stateful.ofStateless left).addLift right =
       (left + right).liftTarget (StateT PUnit (OracleComp I)) := by
