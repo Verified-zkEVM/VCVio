@@ -166,14 +166,14 @@ end OracleComp
 when the seed is exhausted. Seed consumption is tracked via `StateT`. -/
 def OracleSpec.seededOracle :
     QueryImpl spec (StateT (QuerySeed spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withPregen
+  (QueryImpl.id' spec).withPregen
 
 namespace seededOracle
 
 /-- Definitional unfold of `seededOracle` as the pregen handler over the lifting handler. -/
 lemma eq_withPregen :
     (spec.seededOracle : QueryImpl spec (StateT (QuerySeed spec) (OracleComp spec))) =
-      (QueryImpl.ofLift spec (OracleComp spec)).withPregen := rfl
+      (QueryImpl.id' spec).withPregen := rfl
 
 /-- Seed-hit: `seededOracle t` returns the head of the seed list with no underlying query. -/
 lemma run_cons {t : spec.Domain} {seed : QuerySeed spec} {u : spec.Range t}
@@ -184,7 +184,7 @@ lemma run_cons {t : spec.Domain} {seed : QuerySeed spec} {u : spec.Range t}
 /-- Seed-miss: `seededOracle t` falls back to a single underlying `query t`. -/
 lemma run_nil {t : spec.Domain} {seed : QuerySeed spec} (h : seed t = []) :
     (seededOracle t).run seed = (·, seed) <$> (liftM (query t) : OracleComp spec _) := by
-  rw [eq_withPregen, QueryImpl.withPregen_run_nil _ h, QueryImpl.ofLift_apply]
+  rw [eq_withPregen, QueryImpl.withPregen_run_nil _ h, QueryImpl.id'_apply]
 
 @[simp]
 lemma apply_eq (t : spec.Domain) :
@@ -639,7 +639,7 @@ theorem isPerIndexQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {s
   rw [eq_withPregen]
   refine OracleComp.IsPerIndexQueryBound.simulateQ_run_withPregen _ h ?_ seed
   intro t
-  rw [QueryImpl.ofLift_apply]
+  rw [QueryImpl.id'_apply]
   exact (OracleComp.isPerIndexQueryBound_query_iff t (Function.update 0 t 1)).mpr (by
     simp [Function.update_self])
 

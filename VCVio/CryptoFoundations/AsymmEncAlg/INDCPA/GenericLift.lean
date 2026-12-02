@@ -206,9 +206,9 @@ theorem IND_CPA_OneTime_Advantage_stepAdversary [Inhabited M]
     evalDist_IND_CPA_OneTime_Experiment_stepAdversary]
   rfl
 
-/-- Generic one-time-to-many-time lift: the IND-CPA advantage of an oracle adversary making at
-most `q` challenge queries is at most the sum of the one-time advantages of the extracted step
-adversaries. -/
+/-- One-time to multi-query lift: the IND-CPA advantage of an adversary making at most `q`
+challenge queries, repeated pairs included, is at most the sum over `k < q` of the one-time
+advantages of the step adversaries `IND_CPA_stepAdversary adversary k`. -/
 theorem IND_CPA_Advantage_le_sum_oneTime_stepAdversary [Inhabited M]
     (adversary : encAlg'.IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :

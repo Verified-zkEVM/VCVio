@@ -13,12 +13,10 @@ public import VCVio.ProgramLogic.Unary.WP.Lower
 /-!
 # Quantitative relational weakest preconditions
 
-The local relational WP interface interprets pairs of oracle computations through `eRelWP`.
-It shares core's assertion lattices and exception-postcondition types. Its coupling
-semantics and asymmetric bind rules belong to VCVio's relational logic.
-
-Enable the quantitative carrier with `open scoped OracleComp.Rel.Quantitative`.
-The qualitative and probability-bounded carriers have separate scopes.
+Use `open scoped OracleComp.Rel.Quantitative` to interpret a relational triple with
+numeric precondition `pre` as the lower bound `pre ≤ eRelWP oa ob post`. This instance
+requires finite oracle response types on both sides for the bind rule. The scoped
+interpretation lets the same triple notation also serve other choices of postcondition.
 -/
 
 @[expose] public section
@@ -39,14 +37,9 @@ section measureSpec
 
 variable [OracleSpec.AnswerMeasure spec₁] [OracleSpec.AnswerMeasure spec₂]
 
-/-- Quantitative `VCVio.ProgramLogic.RelWP` interpretation of pairs of `OracleComp`
-programs valued in `ℝ≥0∞`.
-
-The `trans` is the existing `eRelWP` (the supremum over couplings
-of expected values); the two `EStack⟨⟩` arguments are ignored since
-neither side of an `OracleComp` pair has a first-class exception slot.
-The three `RelWP` axioms reduce to the existing `eRelWP_pure`,
-`eRelWP_bind_le`, `eRelWP_mono` lemmas. -/
+/-- Interpret a quantitative relational postcondition by its supremum of coupled expectations.
+Both exception stacks are empty for `OracleComp`, so only the ordinary postcondition
+contributes to the bound. -/
 noncomputable scoped instance instRelWP :
     VCVio.ProgramLogic.RelWP (OracleComp spec₁) (OracleComp spec₂) ℝ≥0∞
       EStack⟨⟩ EStack⟨⟩ where
@@ -65,12 +58,10 @@ noncomputable scoped instance instRelWP :
     exact OracleComp.ProgramLogic.Relational.eRelWP_mono
       (spec₁ := spec₁) (spec₂ := spec₂) hpost
 
-/-! ## Definitional alignment with `eRelWP`
+/-! ## Reading a triple as a bound
 
-The keystone lemma confirms `VCVio.ProgramLogic.rwp` agrees with `eRelWP` on the
-nose, so every existing eRHL theorem in
-`VCVio/ProgramLogic/Relational/Quantitative.lean` transports for free
-when the user rewrites `VCVio.ProgramLogic.rwp _ _ _ _ _ ↦ eRelWP _ _ _`. -/
+Use `rwp_eq_eRelWP` to rewrite the transformer and `relTriple_iff_eRelWP_le` to expose
+the inequality in a triple. Both hold by definition under the quantitative interpretation. -/
 
 theorem rwp_eq_eRelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → ℝ≥0∞) :

@@ -25,8 +25,15 @@ This file defines the multi-query left-or-right IND-CPA game of a public-key enc
 the left-or-right notion of Bellare, Desai, Jokipii and Rogaway (FOCS 1997) stated for public
 keys. The adversary receives the public key, samples uniform randomness, and queries a challenge
 oracle that answers every message pair `(m₁, m₂)` with a fresh encryption of `m₁` when the hidden
-bit is `true` and of `m₂` when it is `false`. The oracle keeps no state, so a repeated pair is
+bit is `true` and of `m₂` when it is `false`. The oracle keeps no state, and a repeated pair is
 encrypted afresh.
+
+The advantage is the Boolean bias `|Pr[b' = b] - Pr[b' ≠ b]|` of the game. Because a `ProbComp`
+computation cannot fail, it equals `2 * |Pr[b' = b] - 1/2|`, twice the textbook advantage. It is
+also the distance between the experiments at `b = true` and `b = false`
+(`AsymmEncAlg.IND_CPA_Advantage_eq_boolDist_LR`). The query bound
+`AsymmEncAlg.IND_CPA_Adversary.MakesAtMostQueries q` counts every challenge query, repeated pairs
+included, on every execution path.
 
 The file also defines the left-or-right hybrid family that the generic one-time-to-many-time
 lift (`VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift`) walks through. Hybrid `k` counts
@@ -45,6 +52,8 @@ message of the rest.
   Boolean bias; `AsymmEncAlg.IND_CPA_LR_Experiment` runs the game at a fixed bit.
 * `AsymmEncAlg.IND_CPA_hybridChallengeOracle`, `AsymmEncAlg.IND_CPA_hybridQueryImpl`,
   `AsymmEncAlg.IND_CPA_LR_hybrid`: the counted hybrid oracle and the hybrid experiments.
+* `AsymmEncAlg.IND_CPA_swapLens`: the interface map that swaps the two messages of each challenge
+  query.
 
 ## Main statements
 
@@ -70,13 +79,15 @@ variable {M PK SK C : Type}
 
 section IND_CPA_Oracle
 
-/-- Oracle-based multi-query IND-CPA game. The adversary gets oracle access to an encryption
-oracle that encrypts one of two challenge messages depending on a hidden bit. -/
+/-- The oracles of a multi-query IND-CPA adversary: uniform sampling `unifSpec` and the
+left-or-right challenge oracle `M × M →ₒ C`, which takes two messages and returns a ciphertext. -/
 abbrev IND_CPA_oracleSpec (_encAlg : AsymmEncAlg ProbComp M PK SK C) :=
   unifSpec + (M × M →ₒ C)
 
-/-- The interface lens that swaps the two messages in a challenge query. Responses are
-unchanged. -/
+/-! ## Swapping the two challenge messages -/
+
+/-- The lens on the challenge oracle that swaps the two messages of a query and leaves the
+answer unchanged. -/
 def IND_CPA_swapChallengeLens :
     PFunctor.Lens (M × M →ₒ C).toPFunctor (M × M →ₒ C).toPFunctor where
   toFunA mm := (mm.2, mm.1)
@@ -95,10 +106,10 @@ def IND_CPA_swapLens (encAlg : AsymmEncAlg ProbComp M PK SK C) :
 @[simp] theorem IND_CPA_swapLens_query_right (encAlg : AsymmEncAlg ProbComp M PK SK C)
     (mm : M × M) : encAlg.IND_CPA_swapLens.toFunA (.inr mm) = .inr (mm.2, mm.1) := rfl
 
-/-- Wrapping an IND-CPA machine with message swapping is exactly executable responder
-pullback along the same PolyFun lens: a one-line specialization of the generic
-wrap/pullback adjunction
-`OracleMachine.runAgainst_wrap`, with no protocol-specific run induction. -/
+/-- Running an IND-CPA adversary machine whose challenge queries have their messages swapped,
+against a challenger `R`, equals running the original machine against the challenger that swaps
+the messages of each challenge query before answering it. This is
+`OracleComp.OracleMachine.runAgainst_wrap` for the lens `IND_CPA_swapLens`. -/
 theorem runAgainst_IND_CPA_swap (encAlg : AsymmEncAlg ProbComp M PK SK C)
     (machine : OracleMachine encAlg.IND_CPA_oracleSpec PK Bool)
     (R : ProbResponder encAlg.IND_CPA_oracleSpec) [R.IsExecutable]
@@ -108,16 +119,19 @@ theorem runAgainst_IND_CPA_swap (encAlg : AsymmEncAlg ProbComp M PK SK C)
       machine.runAgainst (R.pullback encAlg.IND_CPA_swapLens) k (r, s) :=
   OracleMachine.runAgainst_wrap encAlg.IND_CPA_swapLens machine R k r s
 
-/-- An oracle IND-CPA adversary chooses challenge messages by querying the LR oracle and returns
-a final Boolean guess. -/
+/-! ## Adversaries and the challenge oracle -/
+
+/-- A multi-query IND-CPA adversary: given the public key, an oracle computation that may sample
+uniformly and query the challenge oracle on any message pairs, and returns a guess of the hidden
+bit (`true` for the left messages). -/
 def IND_CPA_Adversary (encAlg : AsymmEncAlg ProbComp M PK SK C) :=
   PK → OracleComp encAlg.IND_CPA_oracleSpec Bool
 
-/-- An IND-CPA adversary `MakesAtMostQueries q` when it issues at most `q` queries to the
-challenge oracle, regardless of public key. Uniform-sampling queries are unrestricted.
+/-- An IND-CPA adversary `MakesAtMostQueries q` when, for every public key, it makes at most `q`
+queries to the challenge oracle on every execution path. Every query counts, repeated pairs
+included. Uniform-sampling queries are unrestricted.
 
-Defined as the generic predicate-targeted query bound `IsQueryBoundP` with the predicate
-selecting the right (challenge-oracle) component of the index sum. -/
+It is `OracleComp.IsQueryBoundP` with the predicate that selects the challenge-oracle queries. -/
 def IND_CPA_Adversary.MakesAtMostQueries {encAlg : AsymmEncAlg ProbComp M PK SK C}
     (adversary : encAlg.IND_CPA_Adversary) (q : ℕ) : Prop :=
   ∀ pk, (adversary pk).IsQueryBoundP (· matches .inr _) q
@@ -187,9 +201,9 @@ def IND_CPA_LR_Experiment {encAlg : AsymmEncAlg ProbComp M PK SK C}
   let (pk, _sk) ← encAlg.keygen
   simulateQ (encAlg.IND_CPA_queryImpl pk b) (adversary pk)
 
-/-- IND-CPA advantage of an oracle adversary: the Boolean bias `Measure.boolBias`
-`|Pr[b = b'] - Pr[b ≠ b']|` of the oracle IND-CPA game. An adversary that always guesses
-wrong has advantage `1`. -/
+/-- The multi-query IND-CPA advantage: the Boolean bias `|Pr[b' = b] - Pr[b' ≠ b]|` of
+`IND_CPA_Game` (`Measure.boolBias`). This is `2 * |Pr[b' = b] - 1/2|`, twice the textbook
+advantage. An adversary that always guesses wrong has advantage `1`. -/
 noncomputable def IND_CPA_Advantage {encAlg : AsymmEncAlg ProbComp M PK SK C}
     (adversary : encAlg.IND_CPA_Adversary) : ℝ≥0∞ :=
   𝒟[IND_CPA_Game adversary].boolBias
@@ -297,8 +311,8 @@ theorem IND_CPA_LR_hybrid_zero_evalDist_eq_right
   dsimp only
   rw [encAlg.IND_CPA_hybridQueryImpl_run'_eq_right pk 0 (adversary pk) 0 le_rfl]
 
-/-- If an adversary makes at most `q` challenge queries, then the `leftUntil = q` LR-hybrid is
-the all-left endpoint game. -/
+/-- If an adversary makes at most `q` challenge queries, repeated pairs included, then hybrid `q`
+has the same distribution as the experiment at `b = true`, which encrypts every left message. -/
 theorem IND_CPA_LR_hybrid_q_evalDist_eq_left_of_MakesAtMostQueries
     (adversary : encAlg.IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :

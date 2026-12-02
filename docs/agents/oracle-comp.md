@@ -181,6 +181,31 @@ When lifting `OracleComp spec α` to `OracleComp superSpec α` (e.g., a sub-comp
 | `liftComp_pure` | `liftComp (pure x) superSpec = pure x` |
 | `liftComp_bind` | `liftComp (mx >>= my) superSpec = liftComp mx superSpec >>= ...` |
 
+### Proving lift equalities through lenses
+
+Write programs with `liftM` and let typeclass search choose the lift. For a multi-step lift,
+such as `a + b` into `(a + b) + c`, the instance chain it picks depends on instance priorities
+and on how the specs are packaged. A proof that unfolds one chain and closes the rest with `rfl`
+breaks when that choice changes. State and prove lift equalities in lens form instead
+(`VCVio/OracleComp/MapLens.lean`):
+
+- `OracleSpec.liftLens spec superSpec` is the lens of any query-level lift, whatever chain
+  produced it. `liftComp_eq_mapLens_liftLens` and `liftM_eq_mapLens_liftLens` rewrite a lift to
+  `mapLens` of it, and `liftComp_liftComp_eq_mapLens` composes the lenses of a two-step lift
+  (peel an `OracleComp`-level chain with `liftM_eq_liftComp_liftM` first).
+- Under a handler, `simulateQ_liftComp_eq_comapLens_liftLens` (or
+  `simulateQ_liftComp_eq_comapLens` for a single `SubSpec`) moves the lift into the handler as
+  `impl.comapLens l`.
+- The goal is then an equality of lenses (`congr 1`, `liftComp_congr_liftLens`,
+  `liftLens_eq_liftLens`) or of handlers (`congr 1` then `ext t : 1`). Close it query by query,
+  for example with `rcases t <;> rfl` on the handler's own case split or with
+  `simp [liftLens_toFunA, liftLens_toFunB]`. These steps mention only the lens, so they survive a
+  change of instance chain.
+
+`QueryImpl.simulateQ_relabel` and `simulateQ_ofHandler_ofLens` put relabelling handlers in the
+same form. `simulateQ_liftTypedImpl` in `VCVio/CryptoFoundations/SignatureAlg/Routed.lean` is a
+worked example.
+
 ### Measure lemmas (`VCVio/OracleComp/Coercions/SubSpec/Measure.lean`)
 
 The uniform lemmas additionally require `[spec ˡ⊂ₒ superSpec]` and
@@ -245,6 +270,21 @@ To simulate only some of a computation's oracles, `spec.passthrough + impl` hand
 `impl` and answers each `spec` query by issuing the same query in `impl`'s target monad, which
 must lift `OracleComp spec`. `spec.passthrough` is not itself a `QueryImpl`: rewrite with
 `QueryImpl.passthrough_add` before applying `QueryImpl.add_apply_*` or `simulateQ_add_*`.
+
+The handler that forwards each query unchanged has three spellings. Each has one job:
+
+- **In definitions a reader sees** (games, experiments, runners), write `spec.passthrough + impl`.
+  It names the forwarded oracles and leaves the target monad implicit.
+- **In proofs**, work with `(QueryImpl.id' spec).liftTarget m`. It is the `simp` normal form:
+  `QueryImpl.passthrough_add` rewrites `spec.passthrough + impl` to it, and
+  `QueryImpl.ofLift_eq_id'` rewrites `QueryImpl.ofLift spec (OracleComp spec)` to `QueryImpl.id' spec`.
+- **For another target monad**, use `QueryImpl.ofLift spec m`, for example
+  `(QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT σ ProbComp)` to forward coin queries
+  under a state. Do not write `QueryImpl.ofLift spec (OracleComp spec)`; write `QueryImpl.id' spec`.
+
+To run a computation over `spec + spec'` with `spec'` answered by a logged handler, use
+`OracleComp.runWithLoggedOracle` instead of writing out
+`(simulateQ (spec.passthrough + impl.withLogging) oa).run`.
 
 ### simulateQ
 

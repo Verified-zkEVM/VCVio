@@ -13,8 +13,17 @@ public import VCVio.OracleComp.EvalDist.DiscreteTVDistBind
 /-!
 # Total variation of coordinatewise maps of uniform tables
 
-The total variation between a coordinatewise map of a uniform dependent table and the uniform
-target table is at most the sum of the coordinatewise losses.
+Let `I` be a finite type and `f i : B i → A i` for each `i : I`. Sample a uniform table
+`b : (i : I) → B i` with `$ᵗ` and apply `f i` to each entry `b i`. This file bounds the discrete
+total variation distance (`discreteTVDist`) between the resulting table and a uniform table on
+`(i : I) → A i` by the sum over `i` of the distance between `f i <$> $ᵗ (B i)` and `$ᵗ (A i)`.
+All distributions are output measures of `ProbComp` computations, whose queries are answered
+uniformly.
+
+## Main statements
+
+* `OracleComp.discreteTVDist_map_uniform_pi_le_sum`: the distance of the mapped table from a
+  uniform table is at most the sum of the distances at each coordinate.
 -/
 
 public section
@@ -105,8 +114,10 @@ private theorem discreteTVDist_map_uniform_fin_le_sum (k : ℕ) (A B : Fin k →
     rw [Fin.sum_univ_succ]
     exact add_le_add le_rfl (ih _ _ _)
 
-/-- Total variation between coordinatewise decoding of a uniform dependent product and the
-uniform target product is at most the sum of the coordinatewise losses. -/
+/-- Sample a uniform table `b : (i : I) → B i` and apply `f i` at each coordinate. If for each
+`i` the distribution `f i <$> $ᵗ (B i)` is at discrete total variation distance at most
+`error i` from the uniform distribution `$ᵗ (A i)`, then the resulting table is at distance at
+most `∑ i, error i` from a uniform table on `(i : I) → A i`. -/
 theorem discreteTVDist_map_uniform_pi_le_sum
     {I : Type} [Fintype I]
     (A B : I → Type)
