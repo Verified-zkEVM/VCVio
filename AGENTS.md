@@ -294,7 +294,9 @@ saves, so pull-request code never publishes a cache another run loads. The `Lint
 same caches and builds the changed modules itself, so it runs alongside `Build Project`. Lake
 rebuilds a module when the content hash of its source or imports
 changes, so a restored build only saves work; it never changes a verdict. Lake replays the stored
-messages of modules it does not rebuild, so the warning budgets still see every warning. The
+messages of modules it does not rebuild, so the warning budgets still see every warning. When a
+budget fails in CI, `scripts/check-warning-log.py --github` marks each warning on its file and line
+and lists them in the job summary. The
 nightly scheduled run, and a manual run with `clean_build`, skips the build cache.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
