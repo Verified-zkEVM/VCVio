@@ -274,7 +274,8 @@ entries across all six checked libraries and refuses additions. PR CI also check
 only shrinks against the merge base.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
-executables to `--test`, and `--axioms` adds the axiom sweep. The eager-initialisation
+executables to `--test`, and `--axioms` adds the axiom sweep. `--acvp` downloads the pinned NIST
+ACVP-Server files and checks the SLH-DSA byte-model fixtures against them. The eager-initialisation
 ratchet runs in the default pass, after the boundary ratchets, since it reads the oleans
 the build just produced; `--test` runs it a second time over `VCVioTest` and
 `LatticeCryptoTest`, whose oleans `lake test` has just built.
@@ -442,6 +443,8 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **All notation**: [`docs/agents/notation.md`](docs/agents/notation.md)
 - **Proof workflows (game-hopping, reductions)**: [`docs/agents/proof-workflows.md`](docs/agents/proof-workflows.md)
 - **Gotchas and troubleshooting**: [`docs/agents/gotchas.md`](docs/agents/gotchas.md)
+- **What module and declaration docstrings contain, and how to keep them true**:
+  [`docs/agents/docstrings.md`](docs/agents/docstrings.md)
 - **Writing documentation, docstrings and PR text (advice, not a gate)**:
   [`docs/agents/writing.md`](docs/agents/writing.md), with the
   [writing workflow](docs/agents/write-technical-prose.md) and the

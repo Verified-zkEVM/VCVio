@@ -352,9 +352,10 @@ already proved in `Codec.lean`; prehash-mode collision accounting remains open. 
 | The target at every SHAKE and FIPS SHA-2 bundle whose address fields fit their widths, and so at all twelve parameter sets | `securityTarget_shake`, `securityTarget_sha2` | `HashSigTest/SLHDSA/CoverageBound.lean` |
 
 The hypotheses are the byte laws, the key discipline (`CorePrimitives.KeyDiscipline`) and
-`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The adversary's budget counts
-its own hash queries `q_h` and signing queries `q_s`; key generation, signing and verification are
-not charged.
+`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The structural caps count the
+adversary's own hash queries `q_h` and signing requests `q_s`, and no hash of key generation, signing
+or verification. The bound separately includes `V`, an upper bound on the verifier's queries
+(`verifyInternalQueryBound`, 3,824 at SHAKE-128s), and the signer enters through `q_s`.
 
 #766 also states the byte-level model of the SHAKE parameter sets, identifies it with FIPS 205,
 and bounds the strong forging advantage in it:

@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Encoded
+import VCVio.OracleComp.MapLens
 import VCVio.OracleComp.QueryTracking.SubSpec
 
 /-!
@@ -115,19 +116,19 @@ left summand. -/
 along the inclusion of `unifSpec + hs` in `unifSpec + (hs + ext)`. -/
 theorem simulateQ_liftTypedImpl {α : Type} (oa : OracleComp (unifSpec + hs) α) :
     simulateQ (liftTypedImpl (ext := ext)) oa = liftComp oa (unifSpec + (hs + ext)) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t k ih =>
-    rcases t with n | t <;> simp [liftTypedImpl_apply, ih] <;> rfl
+  rw [liftComp_eq_mapLens_liftLens, mapLens_eq_simulateQ]
+  congr 1
+  ext t : 1
+  rcases t with n | t <;> rfl
 
 /-- Lifting the queries of a program over `unifSpec + ext` to the common interface is its lift
 along the inclusion of `unifSpec + ext` in `unifSpec + (hs + ext)`. -/
 theorem simulateQ_liftRawImpl {α : Type} (oa : OracleComp (unifSpec + ext) α) :
     simulateQ (liftRawImpl (hs := hs)) oa = liftComp oa (unifSpec + (hs + ext)) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t k ih =>
-    rcases t with n | t <;> simp [liftRawImpl_apply, ih] <;> rfl
+  rw [liftComp_eq_mapLens_liftLens, mapLens_eq_simulateQ]
+  congr 1
+  ext t : 1
+  rcases t with n | t <;> rfl
 
 /-- Lifting the queries of a program over `unifSpec + hs` along the left summand is its lift along
 the inclusion of `unifSpec + hs` in `(unifSpec + hs) + sig`. -/
