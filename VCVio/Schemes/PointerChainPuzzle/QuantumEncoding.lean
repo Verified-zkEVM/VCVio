@@ -186,7 +186,7 @@ def truncateWindowRound {b n B : ℕ} (hB : hashInputBound b ≤ B) (ts : List (
   fun j ↦ truncate ts[j] (us ⟨j, by simp⟩)
 
 /-- An exact typed hash-input round submitted within the complete finite raw window. -/
-@[expose]
+@[expose, simps]
 def windowRoundImpl {b n B : ℕ} (hB : hashInputBound b ≤ B) :
     QueryImpl (unifSpec + (typedSpec b n).batch)
       (OracleComp (unifSpec + (windowSpec B).batch)) where
