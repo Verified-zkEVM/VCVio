@@ -21,6 +21,22 @@ A handler into `ExceptT ε m` answers the queries of `spec.withExcept ε` in `m`
 (`QueryImpl.exceptAnswers`), and `OracleComp.simulateQ_withExcept` says that interpreting the
 stopped program with it is the `ExceptT` run of the original program. The effects the handler
 has in `m` before an error, such as charged cost or changed state, are those of that run.
+
+## Main definitions
+
+* `OracleSpec.withExcept spec ε`: the queries of `spec`, each answered by an error in `ε` or by an
+  answer of `spec`.
+* `QueryImpl.exceptAnswers impl`: a handler `impl` into `ExceptT ε m` as a handler of
+  `spec.withExcept ε` into `m`; its answer to the query `t` is `(impl t).run`.
+* `OracleComp.withExcept ε client`: the program over `spec.withExcept ε` that asks the queries of
+  `client`, stops at the first error answer and returns it.
+
+## Main statements
+
+* `OracleComp.simulateQ_withExcept`: running `withExcept ε client` with `impl.exceptAnswers` is
+  `(simulateQ impl client).run`.
+* `OracleComp.withExcept_bind`: in the stopped program of a bind, the tail runs only when the
+  prefix returns `.ok`.
 -/
 
 public section
