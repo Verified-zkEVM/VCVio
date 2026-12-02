@@ -22,9 +22,9 @@ security bits transfer from one to the other when the schemes agree up to that b
 * `relabel e` runs a program of the `A` world in the `B` world: uniform queries pass through and
   each hash answer is read back with `e.symm`; `unlabel e` is its inverse
   (`simulateQ_relabel_unlabel`, `simulateQ_unlabel_relabel`).
-* When `e` carries the uniform sampler of `A` to that of `B`, relabelling does not change the law
-  of a run in the random-oracle model (`run_simulateQ_relabel`): the two lazily sampled caches
-  stay related by `e` throughout (`run_simulateQ_relabel_from`).
+* Relabelling does not change the law of a run in the random-oracle model
+  (`run_simulateQ_relabel`): the two lazily sampled caches stay related by `e` throughout
+  (`run_simulateQ_relabel_from`).
 * Relabelling issues one hash query per hash query, so it commutes with hash counting
   (`simulateQ_relabel_countAllHashes`, `simulateQ_relabel_countQueries`).
 * A `SchemeBridge` records that signing and verification agree through `relabel e` and that the
@@ -109,35 +109,29 @@ section Uniform
 variable [SampleableType A] [SampleableType B]
 
 /-- One relabelled query, answered by `B`'s random oracle from the mapped cache, has the law of
-the query answered by `A`'s random oracle with its final cache mapped, provided `e` carries the
-uniform sampler of `A` to that of `B`. -/
-theorem relabel_step (e : A ≃ B) (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
-    (t : (Game.World A).Domain) (cache : Cache A) :
+the query answered by `A`'s random oracle with its final cache mapped. -/
+theorem relabel_step (e : A ≃ B) (t : (Game.World A).Domain) (cache : Cache A) :
     (simulateQ (RandomOracleModel.impl Bytes B) (relabel e t)).run (mapCache e cache) =ᵈ
       Prod.map id (mapCache e) <$> (RandomOracleModel.impl Bytes A t).run cache := by
   exact RandomOracleAnswerRelabel.world_step (R := Bytes →ₒ A) (S := Bytes →ₒ B)
-      (fun _ => e) (fun _ => he) t cache
+      (fun _ => e) t cache
 
 /-- A relabelled program run against `B`'s random oracle from a mapped cache has the law of the
 program run against `A`'s random oracle, with its final cache mapped. -/
-theorem run_simulateQ_relabel_from (e : A ≃ B)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
-    {α : Type} (P : OracleComp (Game.World A) α) (cache : Cache A) :
+theorem run_simulateQ_relabel_from (e : A ≃ B) {α : Type} (P : OracleComp (Game.World A) α)
+    (cache : Cache A) :
     (simulateQ (RandomOracleModel.impl Bytes B) (simulateQ (relabel e) P)).run
         (mapCache e cache) =ᵈ
       Prod.map id (mapCache e) <$>
         (simulateQ (RandomOracleModel.impl Bytes A) P).run cache := by
   exact RandomOracleAnswerRelabel.evalDist_world_run (R := Bytes →ₒ A) (S := Bytes →ₒ B)
-      (fun _ => e) (fun _ => he) P cache
+      (fun _ => e) P cache
 
-/-- **Relabelling preserves the random-oracle model.** If `e` carries the uniform sampler of `A`
-to that of `B`, a relabelled program has the same law in the random-oracle model as the
-original. -/
-theorem run_simulateQ_relabel (e : A ≃ B)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
-    {α : Type} (P : OracleComp (Game.World A) α) :
+/-- **Relabelling preserves the random-oracle model.** A relabelled program has the same law in the
+random-oracle model as the original. -/
+theorem run_simulateQ_relabel (e : A ≃ B) {α : Type} (P : OracleComp (Game.World A) α) :
     RandomOracleModel.run (simulateQ (relabel e) P) =ᵈ RandomOracleModel.run P := by
-  have h := (run_simulateQ_relabel_from e he P ∅).map Prod.fst
+  have h := (run_simulateQ_relabel_from e P ∅).map Prod.fst
   rw [mapCache_empty] at h
   simpa [RandomOracleModel.run, StateT.run'_eq, Functor.map_map] using h
 
@@ -168,7 +162,7 @@ private theorem countAllHashes_compat {Output α : Type}
       (fun result => (result.1, Multiplicative.toAdd result.2)) <$>
         (simulateQ (addCostOracle (spec := Game.World Output) Game.hashCost) body).run := by
   simp only [Game.countAllHashes, SignatureAlg.SigningView.costed, AddWriterT.runAdd,
-    addCostOracle, QueryImpl.ofLift_eq_id']
+    addCostOracle]
   rfl
 
 private theorem countQueries_compat {Output α : Type}
@@ -177,7 +171,7 @@ private theorem countQueries_compat {Output α : Type}
       (fun result => (result.1, Multiplicative.toAdd result.2)) <$>
         (simulateQ (addCostOracle (spec := Game.World Output) cost) body).run := by
   simp only [Game.countQueries, SignatureAlg.SigningView.costed, AddWriterT.runAdd,
-    addCostOracle, QueryImpl.ofLift_eq_id']
+    addCostOracle]
   rfl
 
 /-- Relabelling commutes with counting all hash calls. -/
@@ -432,7 +426,6 @@ variable [SampleableType A]
 /-- The run counted by source of an adversary against the `B` scheme has the law of the run of
 the adapted adversary against the `A` scheme. -/
 theorem runBySource_evalDistEq (b : SchemeBridge e SA SB)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
     (adversary : Game.Adversary B PKB) :
     Game.runBySource SB adversary =ᵈ Game.runBySource SA (adapt b adversary) := by
   calc Game.runBySource SB adversary
@@ -445,26 +438,23 @@ theorem runBySource_evalDistEq (b : SchemeBridge e SA SB)
     _ = RandomOracleModel.run
           (simulateQ (relabel e) (Game.experimentBySource SA (adapt b adversary))) := by
         rw [simulateQ_relabel_experimentBySource]
-    _ =ᵈ Game.runBySource SA (adapt b adversary) := run_simulateQ_relabel e he _
+    _ =ᵈ Game.runBySource SA (adapt b adversary) := run_simulateQ_relabel e _
 
 /-- The security experiment of an adversary against the `B` scheme has the law of that of the
 adapted adversary against the `A` scheme. -/
 theorem experiment_evalDistEq (b : SchemeBridge e SA SB)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
     (adversary : Game.Adversary B PKB) :
     (Game.securityGame SB).experiment () adversary =ᵈ
       (Game.securityGame SA).experiment () (adapt b adversary) :=
-  (runBySource_evalDistEq b he adversary).map _
+  (runBySource_evalDistEq b adversary).map _
 
-/-- **Security bits transfer along a bridge.** If `e` carries the uniform sampler of `A` to that
-of `B` and the two schemes are bridged along `e`, every security bit of the `A` scheme is one of
-the `B` scheme, in every counting mode. -/
+/-- **Security bits transfer along a bridge.** If the two schemes are bridged along `e`, every
+security bit of the `A` scheme is one of the `B` scheme, in every counting mode. -/
 theorem hasSecurityBits_of_bridge (b : SchemeBridge e SA SB)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
     {Z : Finset Unforgeability.QueryKind} {bits : ℕ}
     (h : Game.HasSecurityBits SA Z bits) : Game.HasSecurityBits SB Z bits := by
   intro q hq adversary hlimit hbound
-  have hE := experiment_evalDistEq b he adversary
+  have hE := experiment_evalDistEq b adversary
   have hadv : (Game.securityGame SB).advantage () adversary =
       (Game.securityGame SA).advantage () (adapt b adversary) := hE.prEvent_eq _
   rw [hadv]
@@ -473,15 +463,14 @@ theorem hasSecurityBits_of_bridge (b : SchemeBridge e SA SB)
   · exact (hE.prEvent_eq _).symm.trans hbound
 
 /-- The two representations have the same security bits in every counting mode when source public
-keys can be recovered and the answer equivalence preserves sampling. -/
+keys can be recovered. -/
 theorem hasSecurityBits_iff_of_leftInverse (b : SchemeBridge e SA SB) (recover : PKB → PKA)
     (hpk : Function.LeftInverse recover b.pk)
-    (he : (e <$> ($ᵗ A : ProbComp A)) =ᵈ ($ᵗ B : ProbComp B))
     {Z : Finset Unforgeability.QueryKind} {bits : ℕ} :
     Game.HasSecurityBits SB Z bits ↔ Game.HasSecurityBits SA Z bits := by
-  refine ⟨fun bound q positive adv lifetime budget => ?_, hasSecurityBits_of_bridge b he⟩
+  refine ⟨fun bound q positive adv lifetime budget => ?_, hasSecurityBits_of_bridge b⟩
   obtain ⟨wire, rfl⟩ := adapt_surjective_of_leftInverse b recover hpk adv
-  have same := experiment_evalDistEq b he wire
+  have same := experiment_evalDistEq b wire
   exact (same.prEvent_eq _).symm.trans_le
     (bound q positive wire ((same.prEvent_eq _).trans lifetime) ((same.prEvent_eq _).trans budget))
 

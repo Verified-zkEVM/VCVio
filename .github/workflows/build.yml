@@ -73,7 +73,8 @@ jobs:
         run: uv run --no-project --python 3.12 python scripts/test-classify-migration-errors.py
 
       # Malformed SLH-DSA byte-model fixtures: wrong JSON types, schema versions and hex bytes.
-      # The full provenance check needs the NIST corpus and runs by hand.
+      # The full provenance check against the NIST corpus is the SLH-DSA Vector Provenance
+      # workflow, which runs when the fixtures, their tables or the checker change.
       - name: Test SLH-DSA vector checker
         run: uv run --no-project --python 3.12 python scripts/test-slh-dsa-byte-vectors.py
 
