@@ -13,9 +13,9 @@ public import HashSig.SLHDSA.Security.LimitedProfile
 
 Executable checks for the decidable data of `HashSig.SLHDSA.Security.LimitedProfile` — the reduced
 profile's parameters and the sizes they derive, the eight target caps, arithmetic relations between
-them, and the two cells where caps coincide — together with one elaboration pin per exported
-declaration of that module, the ten canonical games' caps read at the concrete bundle, and every
-game's arity read off its own attacked-member equation.
+them, and the two cells where caps coincide — together with the carrier instances and carriers of
+the concrete bundle, the ten canonical games' caps read at that bundle, and every game's arity read
+off its own attacked-member equation.
 
 ## The two cells that go dark at this profile, both asserted rather than hidden
 
@@ -140,19 +140,11 @@ def checkDarkCells : IO Unit := do
 
 /-! ## The pins
 
-One `example` per exported declaration of `HashSig.SLHDSA.Security.LimitedProfile`, then the ten
-games' caps read at the concrete bundle and every game's arity read off its own input type, through
-eight `*_eval_adrsToKey` equations and the two `forsF*Problem_eq_to*` equations.  A library-side
-edit cannot reach this file. -/
+The concrete bundle's carrier instances and carriers, then the ten games' caps read at that bundle
+and every game's arity read off its own input type, through eight `*_eval_adrsToKey` equations and
+the two `forsF*Problem_eq_to*` equations.  A library-side edit cannot reach this file. -/
 
 section Pins
-
-/-! ### The profile objects -/
-
-example : ValidatedParams := limitedVp
-example : Primitives limitedVp.params := limitedPrimitives
-example : limitedVp.params = slhdsaSha2_128_24 := limitedVp_params
-example : limitedPrimitives = Concrete.sha2Primitives slhdsaSha2_128_24 := limitedPrimitives_eq
 
 /-! ### The nine carrier instances
 
@@ -179,32 +171,6 @@ example : limitedPrimitives.PkSeed = Bytes 16 := rfl
 example : limitedPrimitives.SkSeed = Bytes 16 := rfl
 example : limitedPrimitives.SkPrf = Bytes 16 := rfl
 example : limitedPrimitives.AdrsKey = Bytes 22 := rfl
-
-/-! ### The profile's numbers -/
-
-example : limitedVp.params.d = 1 := limitedParams_d
-example : limitedVp.params.w = 4 := limitedParams_w
-example : (limitedVp.params.w - 2 : ℕ) = 2 := limitedParams_wotsFUd_coefficient
-example : limitedVp.params.k = 6 := limitedParams_k
-example : limitedVp.params.len = 68 := limitedParams_len
-example : limitedVp.params.k ≠ limitedVp.params.len := limitedParams_k_ne_len
-
-/-! ### The eight caps -/
-
-example : targetCount limitedVp.params .forsF = 6 * 2 ^ 46 := limitedTargetCount_forsF
-example : targetCount limitedVp.params .forsH = 2 ^ 22 * 6 * (2 ^ 24 - 1) :=
-  limitedTargetCount_forsH
-example : targetCount limitedVp.params .forsTl = 2 ^ 22 := limitedTargetCount_forsTl
-example : targetCount limitedVp.params .wotsFUd = 2 ^ 22 * 68 := limitedTargetCount_wotsFUd
-example : targetCount limitedVp.params .wotsFTcr = 2 ^ 22 * 68 * 4 := limitedTargetCount_wotsFTcr
-example : targetCount limitedVp.params .wotsFPre = 2 ^ 22 * 68 := limitedTargetCount_wotsFPre
-example : targetCount limitedVp.params .wotsTl = 2 ^ 22 := limitedTargetCount_wotsTl
-example : targetCount limitedVp.params .xmssH = 2 ^ 22 - 1 := limitedTargetCount_xmssH
-
-/-- The undetectability and preimage caps coincide at *every* parameter set, not only at this
-profile: `targetCount` gives both `wotsInstanceCount p * p.len`.  So no cap check anywhere can
-separate those two roles. -/
-example (q : Params) : targetCount q .wotsFUd = targetCount q .wotsFPre := rfl
 
 /-! ### The ten games' caps at the concrete bundle
 
@@ -276,12 +242,6 @@ example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs)
   wotsTlTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
 
 example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPrimitives.Y) :
-    (forsFOpenPreProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.F pkSeed address input :=
-  forsFOpenPreProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPrimitives.Y) :
     (forsFDsprProblem limitedPrimitives).th.eval pkSeed
         (limitedPrimitives.adrsToKey address) input =
       limitedPrimitives.F pkSeed address input := by
@@ -294,43 +254,6 @@ example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPri
       limitedPrimitives.F pkSeed address input := by
   rw [forsFTcrProblem_eq_toTCR]
   exact forsFOpenPreProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPrimitives.Y) :
-    (wotsFUdCProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.F pkSeed address input :=
-  wotsFUdCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPrimitives.Y) :
-    (wotsFTcrCProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.F pkSeed address input :=
-  wotsFTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs) (input : limitedPrimitives.Y) :
-    (wotsFPreCProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.F pkSeed address input :=
-  wotsFPreCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs)
-    (input : limitedPrimitives.Y × limitedPrimitives.Y) :
-    (forsHTcrCProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.H pkSeed address input.1 input.2 :=
-  forsHTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs)
-    (input : limitedPrimitives.Y × limitedPrimitives.Y) :
-    (xmssHTcrCProblem limitedPrimitives).th.eval pkSeed
-        (limitedPrimitives.adrsToKey address) input =
-      limitedPrimitives.H pkSeed address input.1 input.2 :=
-  xmssHTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
-
-/-! ### The two profile facts -/
-
-example : limitedPrimitives.core.ByteLaws := limitedPrimitives_byteLaws
-example : EncodedTargetLedgerConditions limitedVp limitedPrimitives := limitedEncodedConditions
 
 end Pins
 

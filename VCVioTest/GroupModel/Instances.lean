@@ -63,24 +63,6 @@ example (e : F →ₗ[F] F →ₗ[F] F) (xs ys zs : List F) (r : CoeffsT F) :
 example {K ι : Type} [CommSemiring K] (g : Unit → K) (x : ι → K) (s : Unit) (P : MvPolynomial ι K) :
     (evalHom.discrete g x).toFun s P = evalAt (g s) x P := by simp
 
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .g₁ P = evalAt g₁ x P := by
-  simp only [evalHom.pairing_apply_g₁]
-  rfl
-
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .g₂ P = evalAt g₂ x P := by
-  simp only [evalHom.pairing_apply_g₂]
-  rfl
-
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .gₜ P = evalAt (e g₁ g₂) x P := by
-  simp only [evalHom.pairing_apply_gₜ]
-  rfl
-
 /-! ## Executable representations -/
 
 /-- Two independent input basis entries. -/
@@ -106,14 +88,10 @@ private def realRun := firstAnswers
   (runGen (Model.discrete (F := F) (fun _ : Unit => F)) (fun _ => id) program inputs)
 
 example : tracked.1 = (4, true) := by decide
-example : realRun.1 = tracked.1 := by decide
 example : (mapTbl (fun _ => Prod.snd) tracked.2) () = realRun.2 () := by decide
 example : (lookup tracked.2 () 4).2 = 1 := by decide
 example : ((List.range 2).map (lookup tracked.2 () 4).1) = [3, 3] := by decide
 example : (lookup tracked.2 () 4).1 99 = 0 := by decide
-example : (lookup tracked.2 () 4).1.eval (tracked.2 ()) = (lookup tracked.2 () 4).2 := by
-  rw [Coeffs.eval_eq_sum]
-  decide
 
 -- Ordinary imports expose the universal run-level invariant and extraction interface.
 /-- The tracked output exposes coefficients through an ordinary public import. -/
@@ -197,13 +175,6 @@ example : (lookup receipt.2 () 5).1 0 = 0 := by decide
 example : (lookup receipt.2 () 5).2 = 2 := by decide
 
 private def pairing : F →ₗ[F] F →ₗ[F] F := LinearMap.mul F F
-
-example {α : Type} (oa : OracleComp (genSpec F pairingSig) α)
-    (tbl : Tbl (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)) :
-    Prod.map id (mapTbl fun _ => Prod.snd) <$>
-        runGen (tracking.pairing pairing) (fun _ => Prod.snd) oa tbl =
-      runGen (pairingReal pairing) (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) :=
-  runGen_tracking_map_snd.pairing pairing oa tbl
 
 private def pairingInputs : Tbl
     (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)

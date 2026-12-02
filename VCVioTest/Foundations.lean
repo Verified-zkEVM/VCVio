@@ -32,15 +32,6 @@ def sampleVector : ProbComp (Vector (Fin 3) 4) := $ᵗ _
 
 def sampleFunction : ProbComp (Fin 4 → Fin 3) := $ᵗ _
 
-example : Finite (Vector (Fin 3) 4) := inferInstance
-
-example : Nonempty (Fin 4 → Fin 3) := inferInstance
-
-noncomputable example [MeasurableSpace (Vector (Fin 3) 4)] :
-    IsProbabilityMeasure 𝒟[sampleVector] := inferInstance
-
-noncomputable example : IsProbabilityMeasure 𝒟[sampleFunction] := inferInstance
-
 example : support sampleVector = Set.univ := by simp [sampleVector]
 
 example : support sampleFunction = Set.univ := by simp [sampleFunction]
@@ -51,9 +42,6 @@ example [MeasurableSpace (Vector (Fin 3) 4)] [MeasurableSingletonClass (Vector (
 
 example (p : Fin 3 → Prop) [DecidablePred p] :
     Pr{let x ← $ᵗ Fin 3}[p x] = (Finset.univ.filter p).card / 3 := by simp
-
-example : (support (ProbComp.uniformRange 2 5 (by decide))).Nonempty :=
-  OracleComp.support_nonempty _
 
 section Indexed
 

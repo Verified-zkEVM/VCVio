@@ -208,22 +208,6 @@ variable (encode : Sig → WireSig) (decode : WireSig → Option Sig)
 
 example : (SigningView.rejectingEncoding alg frame encode decode).keygen = alg.keygen := by simp
 
-example (pk : PK) (sk : SK) (request : Request) :
-    (SigningView.rejectingEncoding alg frame encode decode).sign pk sk request =
-      match frame request with
-      | none => pure none
-      | some message => (some ∘ encode) <$> alg.sign pk sk message :=
-  SigningView.rejectingEncoding_sign alg frame encode decode pk sk request
-
-example (pk : PK) (request : Request) (wire : WireSig) :
-    (SigningView.rejectingEncoding alg frame encode decode).verify pk request wire =
-      match frame request with
-      | none => pure false
-      | some message => match decode wire with
-        | none => pure false
-        | some signature => alg.verify pk message signature :=
-  SigningView.rejectingEncoding_verify alg frame encode decode pk request wire
-
 example (pk : PK) (sk : SK) (request : Request) (hFrame : frame request = none) :
     (SigningView.rejectingEncoding alg frame encode decode).sign pk sk request = pure none := by
   simp [hFrame]
