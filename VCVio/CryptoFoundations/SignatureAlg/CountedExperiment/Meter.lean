@@ -13,22 +13,34 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Counter
 /-!
 # Counted observations and passive query meters
 
-When the ambient policy of a counted signing experiment does not depend on the phase and signing
-attempts are not charged, the experiment is metered (`OracleComp.IsMetered`): the cost it records
-is the weight of the queries it makes. Under any stateful handler, a counter kept in passive
-extra state and advanced by that weight at each query then ends at its start followed by the
-recorded cost, with the observation and the handler's own state unchanged
+When the policy of a counted signing experiment charges each ambient query `weight input` in
+every phase and charges nothing for a signing attempt, the experiment is metered
+(`OracleComp.IsMetered`): the cost it records is the total weight of the queries it makes, in all
+phases. Under any stateful handler, add a counter as an extra state component that the handler
+does not read, and add `weight t` to it at each query `t`. The counter then ends at its start
+plus the recorded cost, and the observation and the handler's own state are unchanged
 (`countedExperiment_extendState_weight_run`).
 
-The meter sees only queries, so it reads the same counter on the plain experiment
-`view.experiment A`, which is the program a query cap inspects
+The meter sees only queries. It therefore reads the same counter on the plain experiment
+`view.experiment A`, which is the program that a query bound such as `IsQueryBoundP` constrains
 (`experiment_extendState_weight_run`). A policy that depends on the phase or charges signing
 attempts is read through an additive projection `f : C →+ D` that is phase-independent on
 ambient queries and sends every attempt charge to zero
 (`experiment_extendState_weight_run_map`). When such a projection to `ℕ` charges at most one
-for each `p`-query and nothing for any other query, an `IsQueryBoundP` bound on the plain
-experiment bounds the projection of every supported counted cost
-(`countedExperiment_cost_le_of_isQueryBoundP`).
+for each `p`-query and nothing for any other query, an `IsQueryBoundP` bound of `q` on the plain
+experiment bounds by `q` the projection of every possible counted cost
+(`countedExperiment_cost_le_of_isQueryBoundP`). That bound counts the `p`-queries of the whole
+experiment on every path, repeated queries included: key generation, the adversary's own
+queries, each signing call and the final verification.
+
+## Main statements
+
+* `SignatureAlg.SigningView.countedExperiment_extendState_weight_run`: a meter on the counted
+  experiment ends at its start plus the recorded cost.
+* `SignatureAlg.SigningView.experiment_extendState_weight_run_map`: a meter on the plain
+  experiment reads the projection of the counted cost.
+* `SignatureAlg.SigningView.countedExperiment_cost_le_of_isQueryBoundP`: a bound on the
+  `p`-queries of the plain experiment bounds the projected counted cost.
 -/
 
 public section
@@ -81,10 +93,13 @@ theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight 
       exact IsMetered.addTell_zero.bind fun _ =>
         (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
 
-/-- A passive primitive-query meter records the observation's cost beside the same full state.
+/-- Run the counted experiment under `impl` extended with a counter that starts at `start` and
+adds `weight t` at each query `t`. If the policy charges each ambient query `weight input` in
+every phase and charges nothing for a signing attempt, the final counter is `start` plus the
+recorded cost, and the observation and the state of `impl` are those of the run under `impl`
+alone.
 
-Ambient weights are independent of phase, and signing attempts have no separate charge.
-The base monad needs no probability or completion assumption.
+The monad `m` only needs to be a lawful monad.
 -/
 theorem countedExperiment_extendState_weight_run
     (policy : Event spec Request → C) (weight : spec.Domain → C)
@@ -111,7 +126,9 @@ theorem countedExperiment_extendState_weight_run
     (metered.run_extendState impl initial start)
   simpa only [countedExperiment, simulateQ_map, StateT.run_map, Functor.map_map] using mapped
 
-/-- Complete supported endpoints retain the same observation, full base state and exact meter. -/
+/-- A triple of observation, final state and counter is a possible result of the metered run
+exactly when the observation and state are a possible result of the run under `impl` and the
+counter is `start` plus the recorded cost. -/
 theorem mem_support_countedExperiment_extendState_weight_run_iff
     [MonadAttach m] [ExactMonadAttach m]
     (policy : Event spec Request → C) (weight : spec.Domain → C)
@@ -136,9 +153,9 @@ theorem mem_support_countedExperiment_extendState_weight_run_iff
   · rintro ⟨h, rfl⟩
     exact ⟨(observation, final), h, rfl⟩
 
-/-- For a phase-independent ambient policy that does not charge signing attempts, a passive meter
-on the plain experiment returns the erased counted observation, the full handler state and the
-counted cost after the starting counter. -/
+/-- For a policy that charges each ambient query `weight input` in every phase and nothing for a
+signing attempt, a meter on the plain experiment gives the counted observation without its cost,
+the final state of the handler, and the counter `start` plus the counted cost. -/
 theorem experiment_extendState_weight_run
     (policy : Event spec Request → C) (weight : spec.Domain → C)
     (ambient : ∀ phase input, policy (.ambient phase input) = weight input)
