@@ -11,6 +11,7 @@ public import Hax
 public import Interop.Aeneas.Hax.CenteredBinomial.Extraction.Specs
 public import Interop.Aeneas.Lift.RustM
 public import Interop.Aeneas.Lift.Run
+public import Interop.Aeneas.Lift.Runtime
 public import Interop.Aeneas.Lift.Triple
 public import VCVio.OracleComp.ProbComp
 public import VCVio.EvalDist.Monad.Basic
@@ -51,6 +52,10 @@ distribution with parameter `1`.
   four bit patterns that matter.
 * `Interop.Hax.Examples.CenteredBinomial.prob_sampleRandomCbd1_zero`, `_pos_one`, `_neg_one`: the
   distribution.
+* `Interop.Hax.Examples.CenteredBinomial.prFail_sampleRandomCbd1`,
+  `Interop.Hax.Examples.CenteredBinomial.prEvent_sampleRandomCbd1`: the sampler never fails, and
+  its distribution as a `RustOracleComp`, under the measure semantics that
+  `Interop.Rust.rustRuntime` observes.
 * `Interop.Hax.Examples.CenteredBinomial.triple_sampleRandomCbd1`: the possible values, by core's
   `vcgen` through the Rust step.
 -/
@@ -189,6 +194,24 @@ theorem prob_sampleRandomCbd1_neg_one :
     Pr{let r ← sampleRandomCbd1.run.run}[r = some (Except.ok (-1)#i32)] = 4⁻¹ := by
   rw [prob_sampleRandomCbd1, prob_uniformFin_four]
   simp (config := { decide := true })
+
+/-- The sampler never fails: it neither panics nor diverges. -/
+theorem prFail_sampleRandomCbd1 : prFail sampleRandomCbd1 = 0 := by
+  rw [RustOracleComp.prFail_eq, sampleRandomCbd1_run_run]
+  simp
+
+/-- Observed as a `RustOracleComp`, the sampler returns a value with the probability that the two
+bits produce it. -/
+theorem prEvent_sampleRandomCbd1 (a : I32) :
+    Pr{let r ← sampleRandomCbd1}[r = a] =
+      Pr{let n ← ($[0..3] : ProbComp (Fin 4))}[cbdOut n = a] := by
+  rw [RustOracleComp.prEvent_eq]
+  simp only [exists_eq_right]
+  exact prob_sampleRandomCbd1 a
+
+/-- Observed as a `RustOracleComp`, the sampler returns `0` with probability `1/2`. -/
+theorem prEvent_sampleRandomCbd1_zero : Pr{let r ← sampleRandomCbd1}[r = 0#i32] = 2⁻¹ := by
+  rw [prEvent_sampleRandomCbd1, ← prob_sampleRandomCbd1, prob_sampleRandomCbd1_zero]
 
 section Necessary
 
