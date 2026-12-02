@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.OracleComp.StatefulOracle.Basic
+public import VCVio.OracleComp.StatefulOracle.Stages
 public import PolyFun.Control.Monad.Measure.WithFailure
 public import VCVio.EvalDist.Defs.Measure.Core
 public import ToMathlib.MeasureTheory.Measure.GiryMonad
@@ -124,5 +124,50 @@ example :
     simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
       (exposed.experiment stage) = (true, false) := by
   rfl
+
+/-- With both slots `oneKey`, plain `liftComp` lifts into the exposed slot. Naming the left
+embedding lifts into the import slot. -/
+example :
+    let exposed : StatefulOracle oneKey oneKey := .ofStateless ⟨fun _ => pure false⟩
+    let ask : OracleComp oneKey Bool := query (spec := oneKey) ()
+    simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
+        (exposed.experiment (liftComp ask (oneKey + oneKey)
+          (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩))) = true ∧
+      simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
+        (exposed.experiment (liftComp ask (oneKey + oneKey))) = false :=
+  ⟨rfl, rfl⟩
+
+/-- Forward import queries into the import slot and route exposed queries into the exposed slot,
+naming both embeddings. -/
+private def importsThenRoute (routing : QueryImpl oneKey (OracleComp oneKey)) :
+    QueryImpl (oneKey + oneKey) (OracleComp (oneKey + oneKey)) :=
+  (⟨fun t => liftComp (QueryImpl.id' oneKey t) _
+      (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩)⟩ :
+      QueryImpl oneKey (OracleComp (oneKey + oneKey))) +
+    (⟨fun t => liftComp (routing t) _ (h := ⟨OracleQuery.subSpec_add_right.monadLift⟩)⟩ :
+      QueryImpl oneKey (OracleComp (oneKey + oneKey)))
+
+/-- At coinciding import and exposed specs, the routing law uses `importsThenRoute`. -/
+example (oracle : StatefulOracle oneKey oneKey) (routing : QueryImpl oneKey (OracleComp oneKey))
+    (stage : OracleComp (oneKey + oneKey) Bool) :
+    oracle.experimentWithState (simulateQ (importsThenRoute routing) stage) =
+      (oracle.route routing).experimentWithState stage :=
+  oracle.experimentWithState_simulateQ routing stage
+
+/-- `importsThenRoute` sends the import query to the import, which answers true. Writing
+`(QueryImpl.id' oneKey).addLift routing` here instead sends it to the exposed oracle. -/
+example :
+    let exposed : StatefulOracle oneKey oneKey := .ofStateless ⟨fun _ => pure false⟩
+    let routing : QueryImpl oneKey (OracleComp oneKey) := ⟨fun _ => query (spec := oneKey) ()⟩
+    let stage := do
+      let imported ← query (spec := oneKey + oneKey) (.inl ())
+      let handled ← query (spec := oneKey + oneKey) (.inr ())
+      pure (imported, handled)
+    simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
+        (exposed.experiment (simulateQ (importsThenRoute routing) stage)) = (true, false) ∧
+      simulateQ (⟨fun _ => pure true⟩ : QueryImpl oneKey Id)
+        (exposed.experiment (simulateQ ((QueryImpl.id' oneKey).addLift routing) stage)) =
+          (false, false) :=
+  ⟨rfl, rfl⟩
 
 end VCVioTest.StatefulOracle

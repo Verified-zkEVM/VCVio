@@ -31,6 +31,12 @@ There are two runners.
   one `StateT` computation and share the oracle state between them.
 
 The theorem `map_output_run_withImports` says the two runners return the same output.
+
+When `I` and `E` are the same interface, instance resolution lifts into the right summand of
+`I + I`, so `liftComp p (I + I)` and `(QueryImpl.id' I).addLift routing` send import queries to
+the exposed oracle. Name the embedding instead, as in
+`liftComp p (I + I) (h := ⟨OracleQuery.subSpec_add_left.monadLift⟩)`, and write a routing handler
+as the sum of two such lifts, one into each summand.
 -/
 
 public section
