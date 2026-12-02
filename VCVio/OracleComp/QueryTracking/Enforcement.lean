@@ -82,13 +82,13 @@ theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α
     {qb spent : ι → ℕ} (hspent : spent ≤ qb) :
     (simulateQ spec.enforceOracle oa).run (qb - spent) =
       Prod.map id (qb - ·) <$> (simulateQ (.ofHandler (PFunctor.Handler.withBudgetOr
-        (QueryImpl.ofLift spec (OracleComp spec)).toHandler (fun t => Pi.single t 1) qb
+        (QueryImpl.id' spec).toHandler (fun t => Pi.single t 1) qb
         (fun _ => default))) oa).run spent := by
   induction oa using OracleComp.inductionOn generalizing spent with
   | pure x => simp
   | query_bind t mx ih =>
     have hrun : (QueryImpl.ofHandler (PFunctor.Handler.withBudgetOr
-        (QueryImpl.ofLift spec (OracleComp spec)).toHandler (fun t => Pi.single t 1) qb
+        (QueryImpl.id' spec).toHandler (fun t => Pi.single t 1) qb
         (fun _ => default)) t).run spent =
       if spent + Pi.single t 1 ≤ qb then (·, spent + Pi.single t 1) <$> liftM (query t)
       else pure (default, spent) := rfl
@@ -128,7 +128,7 @@ theorem fst_map_run_simulateQ {oa : OracleComp spec α} {qb : ι → ℕ}
     PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound _ _ _
       ((isPerIndexQueryBound_iff_isChargeBound oa qb).1 h),
     PFunctor.Handler.fst_map_run_liftM_withCharge]
-  exact simulateQ_ofLift_eq_self oa
+  exact simulateQ_id' oa
 
 section Probability
 

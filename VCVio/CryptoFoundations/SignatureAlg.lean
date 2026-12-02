@@ -94,6 +94,15 @@ lemma runWithSigningOracle_def (sigAlg : SignatureAlg (OracleComp spec) M PK SK 
     sigAlg.runWithSigningOracle pk sk oa =
       (simulateQ (spec.passthrough + sigAlg.signingOracle pk sk) oa).run := rfl
 
+/-- The signing-oracle run is the generic logged run with the signing algorithm as the added
+oracle. -/
+lemma runWithSigningOracle_eq_runWithLoggedOracle
+    (sigAlg : SignatureAlg (OracleComp spec) M PK SK S) (pk : PK) (sk : SK) {α : Type}
+    (oa : OracleComp (spec + (M →ₒ S)) α) :
+    sigAlg.runWithSigningOracle pk sk oa =
+      OracleComp.runWithLoggedOracle ⟨sigAlg.sign pk sk⟩ oa :=
+  rfl
+
 end runWithSigningOracle
 
 section map

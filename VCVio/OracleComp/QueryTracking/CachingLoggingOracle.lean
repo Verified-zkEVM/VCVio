@@ -129,7 +129,7 @@ end QueryImpl
 /-- Canonical combined caching + logging oracle over `OracleComp spec`. -/
 def OracleSpec.cachingLoggingOracle [DecidableEq ι] :
     QueryImpl spec (StateT (QueryCache spec × QueryLog spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCachingLogging
+  (QueryImpl.id' spec).withCachingLogging
 
 namespace cachingLoggingOracle
 
@@ -201,7 +201,7 @@ theorem fst_map_run_simulateQ {α : Type u}
     Prod.map id Prod.fst <$> (simulateQ cachingLoggingOracle oa).run s =
       (simulateQ cachingOracle oa).run s.1 := by
   exact QueryImpl.withCachingTraceAppend_run_proj_eq
-    (QueryImpl.ofLift spec (OracleComp spec)) (fun t u => [⟨t, u⟩]) oa s
+    (QueryImpl.id' spec) (fun t u => [⟨t, u⟩]) oa s
 
 /-- Output-only projection corollary of `fst_map_run_simulateQ`. -/
 theorem run'_simulateQ_eq {α : Type u}

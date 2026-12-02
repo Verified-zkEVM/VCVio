@@ -168,7 +168,7 @@ private theorem countAllHashes_compat {Output α : Type}
       (fun result => (result.1, Multiplicative.toAdd result.2)) <$>
         (simulateQ (addCostOracle (spec := Game.World Output) Game.hashCost) body).run := by
   simp only [Game.countAllHashes, SignatureAlg.SigningView.costed, AddWriterT.runAdd,
-    addCostOracle, QueryImpl.ofLift_eq_id']
+    addCostOracle]
   rfl
 
 private theorem countQueries_compat {Output α : Type}
@@ -177,7 +177,7 @@ private theorem countQueries_compat {Output α : Type}
       (fun result => (result.1, Multiplicative.toAdd result.2)) <$>
         (simulateQ (addCostOracle (spec := Game.World Output) cost) body).run := by
   simp only [Game.countQueries, SignatureAlg.SigningView.costed, AddWriterT.runAdd,
-    addCostOracle, QueryImpl.ofLift_eq_id']
+    addCostOracle]
   rfl
 
 /-- Relabelling commutes with counting all hash calls. -/
