@@ -73,7 +73,7 @@ theorem badProgram_rom_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     (S : Finset (Index Slot dimension))
     (hS : WeightedInterfaceCovered S terms (fun out => out.value.data) (A.rawMain (κ • g₂))) :
     (simulateQ (Index Slot dimension →ₒ (F × F)).romImpl
-      (badProgram A (α • g₁) κ)).run' ∅ =ᵈ (do
+      (badProgram A.toAdversary g₁ (α • g₁) g₂ κ)).run' ∅ =ᵈ (do
       let table ← $ᵗ (S → F × F)
       let ab := extendTable S (0, 0) table
       let point := fun r : F × F => r.1 • (α • g₁) + r.2 • g₁
