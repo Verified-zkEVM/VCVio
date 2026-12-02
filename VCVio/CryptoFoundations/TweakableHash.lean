@@ -95,6 +95,10 @@ def IsCollision {M : Type} (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed)
     (c : Collision Tweak M) : Prop :=
   c.first ≠ c.second ∧ th.eval pk c.tweak c.first = th.eval pk c.tweak c.second
 
+instance {M : Type} [DecidableEq M] [DecidableEq Y] (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (c : Collision Tweak M) : Decidable (th.IsCollision pk c) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
 /-- Two distinct values whose images under an injective map into the input type have the same
 hash give a collision. -/
 theorem isCollision_of_embedding {M A : Type} (th : TweakableHash PkSeed Tweak M Y)

@@ -10,17 +10,30 @@ public import VCVio.Algorithms.IndexedChain.Witnesses
 public import VCVio.CryptoFoundations.IncomparableEncoding.Code
 
 /-!
-# GXMSS chain merge and cut adapters
+# Collisions and preimages on the chains of generalized XMSS
 
-The shared finite witnesses use one complete GXMSS link as their callback. Position j invokes
-paper step j+1, retaining every total-chain extension and the original first-witness order.
+The chain searches of `VCVio.Algorithms.IndexedChain` applied to the chains of a hash instance,
+whose step at position `j` hashes under the chain tweak of position `j`.
+
+* `HashInstance.findChainCollision` runs two chains from two starts and returns the first offset
+  at which their values differ and their next values agree. Its result gives a collision of the
+  hash under a chain tweak (`HashInstance.findChainCollision_hash_sound`), and two distinct starts
+  with the same endpoint always give a result (`HashInstance.findChainCollision_isSome`).
+* `HashInstance.findChainCut` compares a value at position `s` with a chain from an earlier
+  position `t`: either the chain reaches the value at `s`, and the search returns the chain's value
+  one step before, a preimage of the value under the hash at position `s`
+  (`HashInstance.findChainCut_preimage_sound`), or the two chains merge after `s`, which gives a
+  collision (`HashInstance.findChainCut_hash_sound`). Equal endpoints always give one of the two
+  (`HashInstance.findChainCut_isSome`).
 -/
 
 public section
+
 namespace GXMSS.HashInstance
+
 variable {PP T X H : Type} {h w v : ℕ}
 
-/-- Iterating complete links agrees with the admitted total chain operation. -/
+/-- The chain of a hash instance is the indexed chain of its single steps. -/
 private theorem indexedChain_eq (P : HashInstance PP T X H h w v) (pp : PP)
     (e : Fin (2 ^ h)) (i : Fin v) (k n : ℕ) (x : H) :
     VCVio.Algorithms.IndexedChain.chain (fun j y => P.chain pp e i j 1 y) k n x =
@@ -31,12 +44,14 @@ private theorem indexedChain_eq (P : HashInstance PP T X H h w v) (pp : PP)
     rw [VCVio.Algorithms.IndexedChain.chain_succ, ih,
       ← HashInstance.chain_add P pp e i k n 1 x]
 
-/-- Search predecessor offsets through the shared first-merging-pair witness. -/
+/-- The first offset `d < n` at which the chains of epoch `e` and label `i` from position `k`,
+started at `x` and at `y`, have different values and the same next value. -/
 @[expose] def findChainCollision [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (k n : ℕ) (x y : H) : Option (Fin n) :=
   VCVio.Algorithms.IndexedChain.findMerge (fun j z => P.chain pp e i j 1 z) k n x y
 
-/-- The actual returned offset has unequal predecessor values and equal next values. -/
+/-- At the offset returned by `findChainCollision` the two chains differ, and one step later they
+agree. -/
 theorem findChainCollision_sound [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (k n : ℕ) (x y : H) {d : Fin n}
     (hd : P.findChainCollision pp e i k n x y = some d) :
@@ -45,7 +60,7 @@ theorem findChainCollision_sound [DecidableEq H] (P : HashInstance PP T X H h w 
   simpa only [indexedChain_eq] using VCVio.Algorithms.IndexedChain.findMerge_sound
     (fun j z => P.chain pp e i j 1 z) k n x y hd
 
-/-- Unequal starts with equal endpoints force success of the shared finite search. -/
+/-- Two distinct starts whose chains agree after `n` steps give a result. -/
 theorem findChainCollision_isSome [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (k n : ℕ) (x y : H)
     (hne : x ≠ y) (heq : P.chain pp e i k n x = P.chain pp e i k n y) :
@@ -54,17 +69,9 @@ theorem findChainCollision_isSome [DecidableEq H] (P : HashInstance PP T X H h w
     (fun j z => P.chain pp e i j 1 z) k n x y hne
   simpa only [indexedChain_eq] using heq
 
-/-- The adapter keeps exactly the original increasing finite scan, including its first result. -/
-theorem findChainCollision_eq_find? [DecidableEq H]
-    (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h)) (i : Fin v)
-    (k n : ℕ) (x y : H) : P.findChainCollision pp e i k n x y =
-      (List.finRange n).find? (fun d : Fin n => decide
-        (P.chain pp e i k d x ≠ P.chain pp e i k d y ∧
-          P.chain pp e i k (d.val + 1) x = P.chain pp e i k (d.val + 1) y)) := by
-  simp only [findChainCollision, VCVio.Algorithms.IndexedChain.findMerge,
-    Fin.find?_eq_find?_finRange, indexedChain_eq]
-
-/-- A legal returned step transports to an oriented collision in the common hash domain. -/
+/-- When the chain stays within its positions, the offset returned by `findChainCollision` gives
+a collision of the hash under the chain tweak of position `k + d`: the two chain values there,
+as hash inputs. -/
 theorem findChainCollision_hash_sound [DecidableEq H]
     (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h)) (i : Fin v)
     (k n : ℕ) (x y : H) (hbound : k + n ≤ 2 ^ w - 1) {d : Fin n}
@@ -76,13 +83,17 @@ theorem findChainCollision_hash_sound [DecidableEq H]
   simpa only [P.chain_succ pp e i k d x (by omega),
     P.chain_succ pp e i k d y (by omega)] using heq
 
-/-- The shared cut witness returns the original predecessor or post-cut merging offset. -/
+/-- Compare `x`, a value at position `s`, with the chain from `y` at an earlier position `t`. If
+the chain reaches `x` at position `s`, return its value one step before; otherwise return the
+offset at which the chains from `x` at `s` and from the chain's value at `s` first merge, within
+`b - s` steps. -/
 @[expose] def findChainCut [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s b : ℕ) (x y : H) :
     Option (H ⊕ Fin (b - s)) :=
   VCVio.Algorithms.IndexedChain.findCut (fun j z => P.chain pp e i j 1 z) t s b x y
 
-/-- The cut adapter retains the exact original test, predecessor and oriented merge branch. -/
+/-- `findChainCut` unfolded: the preimage when the chain reaches `x`, and otherwise the result of
+`findChainCollision` from position `s`. -/
 theorem findChainCut_eq [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s b : ℕ) (x y : H) :
     P.findChainCut pp e i t s b x y =
@@ -93,7 +104,8 @@ theorem findChainCut_eq [DecidableEq H] (P : HashInstance PP T X H h w v)
   simp only [findChainCut, VCVio.Algorithms.IndexedChain.findCut, indexedChain_eq,
     findChainCollision]
 
-/-- A legal preimage branch hashes to the selected value at paper step s. -/
+/-- A value returned in the first branch of `findChainCut` is a preimage of `x` under the step into
+position `s`: the hash under the chain tweak of position `s - 1`. -/
 theorem findChainCut_preimage_sound [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s b : ℕ) (x y u : H)
     (hts : t < s) (hs : s ≤ 2 ^ w - 1)
@@ -107,7 +119,8 @@ theorem findChainCut_preimage_sound [DecidableEq H] (P : HashInstance PP T X H h
     HashInstance.chain_zero] at h
   simpa only [Nat.add_zero] using h
 
-/-- The merge branch retains the trajectory beginning at the selected cut as its first input. -/
+/-- An offset returned in the second branch of `findChainCut` is the result of
+`findChainCollision` from position `s`, with `x` as the first start. -/
 theorem findChainCut_collision_sound [DecidableEq H]
     (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h)) (i : Fin v)
     (t s b : ℕ) (x y : H) {d : Fin (b - s)}
@@ -117,7 +130,8 @@ theorem findChainCut_collision_sound [DecidableEq H]
     VCVio.Algorithms.IndexedChain.findCut_merge_sound
     (fun j z => P.chain pp e i j 1 z) t s b x y hd
 
-/-- Equal endpoints across a legal cut force one of the two shared witness branches. -/
+/-- If the chain from `x` at `s` and the chain from `y` at `t < s` reach the same value at `b`,
+`findChainCut` returns a result. -/
 theorem findChainCut_isSome [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s b : ℕ) (x y : H)
     (hts : t < s) (hsb : s ≤ b)
@@ -127,7 +141,8 @@ theorem findChainCut_isSome [DecidableEq H] (P : HashInstance PP T X H h w v)
     (fun j z => P.chain pp e i j 1 z) t s b x y hts hsb
   simpa only [indexedChain_eq] using heq
 
-/-- A cut collision is a legal same-tweak collision strictly above the designated cut. -/
+/-- An offset returned in the second branch of `findChainCut`, within the chain's positions, gives
+a collision of the hash under the chain tweak of position `s + d`. -/
 theorem findChainCut_hash_sound [DecidableEq H]
     (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h)) (i : Fin v)
     (t s b : ℕ) (x y : H) (hsb : s ≤ b) (hb : b ≤ 2 ^ w - 1)
@@ -138,20 +153,8 @@ theorem findChainCut_hash_sound [DecidableEq H]
   P.findChainCollision_hash_sound pp e i s (b - s) x _ (by omega)
     (P.findChainCut_collision_sound pp e i t s b x y hd)
 
-/-- A zero-span aligned collision premise with distinct starts is impossible. -/
-theorem chain_zero_ne (P : HashInstance PP T X H h w v) (pp : PP)
-    (e : Fin (2 ^ h)) (i : Fin v) (k : ℕ) {x y : H} (hne : x ≠ y) :
-    P.chain pp e i k 0 x ≠ P.chain pp e i k 0 y := by
-  simpa using hne
-
-/-- At an endpoint cut, a verifying earlier trajectory returns its predecessor at that cut. -/
-theorem findChainCut_endpoint [DecidableEq H] (P : HashInstance PP T X H h w v)
-    (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s : ℕ) (x y : H)
-    (heq : x = P.chain pp e i t (s - t) y) :
-    P.findChainCut pp e i t s s x y = some (.inl (P.chain pp e i t (s - t - 1) y)) := by
-  simp [findChainCut_eq, heq]
-
-/-- The paper endpoint is obtained without any hypothesis beyond the cut and endpoint equality. -/
+/-- If the chains from `x` at `s` and from `y` at `t < s` have the same endpoint, `findChainCut`
+up to the last position returns a result. -/
 theorem findChainCut_isSome_at_max [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (i : Fin v) (t s : ℕ) (x y : H)
     (hts : t < s) (hs : s ≤ 2 ^ w - 1)
@@ -160,17 +163,15 @@ theorem findChainCut_isSome_at_max [DecidableEq H] (P : HashInstance PP T X H h 
     (P.findChainCut pp e i t s (2 ^ w - 1) x y).isSome :=
   P.findChainCut_isSome pp e i t s (2 ^ w - 1) x y hts hs heq
 
-/-- The computed smaller codeword coordinate directly supplies the designated-cut witness.
-Global incomparability supplies finder success separately through successful encoding laws. -/
-theorem findChainCut_isSome_of_smallerCoordinate [DecidableEq H]
+/-- For two codewords `x` and `y` with `y i < x i`, chains from `u` at `x i` and from `z` at
+`y i` with the same endpoint make `findChainCut` return a result. -/
+theorem findChainCut_isSome_of_lt [DecidableEq H]
     (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h))
     (x y : IncomparableEncoding.Codeword v (2 ^ w)) {i : Fin v}
-    (hi : Fin.find? (fun j => decide ((y j).val < (x j).val)) = some i) (u z : H)
+    (hlt : (y i).val < (x i).val) (u z : H)
     (heq : P.chain pp e i (x i) (2 ^ w - 1 - (x i).val) u =
       P.chain pp e i (y i) (2 ^ w - 1 - (y i).val) z) :
     (P.findChainCut pp e i (y i) (x i) (2 ^ w - 1) u z).isSome := by
-  have hlt : (y i).val < (x i).val :=
-    of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
   apply P.findChainCut_isSome_at_max pp e i (y i) (x i) u z hlt _ heq
   have hb := (x i).isLt
   omega

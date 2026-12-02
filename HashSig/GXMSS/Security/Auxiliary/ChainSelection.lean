@@ -6,52 +6,26 @@ Authors: Matthias Meijers
 
 module
 public import Mathlib.Data.Fintype.Prod
-public import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
 
 /-!
-# GXMSS chain position selectors
+# The guesses of the chain reduction
 
-The finite selector retains positive chain positions and first-coordinate order. Conditional
-nonmaximality belongs to the generic encoding interface; two-codeword positivity is derived there.
+The chain reductions of generalized XMSS guess an epoch, a chain label and a positive position on
+the chain. `GXMSS.Reductions.Guess h w v` is the type of these guesses, with
+`2 ^ h * v * (2 ^ w - 1)` elements (`GXMSS.Reductions.guess_cardinality`), one for each hash
+evaluation of the chains of key generation.
 -/
 
 public section
-namespace GXMSS.Reductions
-open IncomparableEncoding
-variable {PP T X H M R : Type} {h w v : ℕ}
 
-/-- The independently sampled epoch, chain and paper position used by the chain reduction. -/
+namespace GXMSS.Reductions
+
+/-- An epoch, a chain label and a positive position on the chain, numbered from zero. -/
 abbrev Guess (h w v : ℕ) := Fin (2 ^ h) × Fin v × Fin (2 ^ w - 1)
 
-/-- The actual finite chain guess space has one positive chain position fewer than `2 ^ w`. -/
+/-- There is one guess for each positive step of each chain of each epoch. -/
 theorem guess_cardinality (h w v : ℕ) :
     Fintype.card (Guess h w v) = 2 ^ h * v * (2 ^ w - 1) := by
   simp [Guess, Fintype.card_prod, Nat.mul_assoc]
-
-/-- The paper's looser coefficient bounds the exact size of the chain guess space. -/
-theorem guess_cardinality_le_paper_coefficient (h w v : ℕ) :
-    Fintype.card (Guess h w v) ≤ 2 ^ h * v * 2 ^ w := by
-  rw [guess_cardinality]
-  exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-
-/-- Select the first emitted-word coordinate strictly below the maximum digit. -/
-@[expose] def findNonMaximumCoordinate (word : Codeword v (2 ^ w)) : Option (Fin v) :=
-  Fin.find? fun i => decide ((word i).val < 2 ^ w - 1)
-
-/-- The selected coordinate has a legal final chain step after its digit. -/
-theorem findNonMaximumCoordinate_sound (word : Codeword v (2 ^ w))
-    {i : Fin v} (hi : findNonMaximumCoordinate word = some i) :
-    (word i).val < 2 ^ w - 1 :=
-  of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
-
-/-- The admitted pointwise encoding premise supplies a coordinate for every returned word. -/
-theorem findNonMaximumCoordinate_isSome
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (hnonmax : enc.NoMaximumOutput) (pp : PP) (msg : M) (randomizer : R)
-    (ep : Fin (2 ^ h)) (word : Codeword v (2 ^ w))
-    (hword : enc.encode pp msg randomizer ep = some word) :
-    (findNonMaximumCoordinate word).isSome := by
-  obtain ⟨i, hi⟩ := hnonmax pp msg randomizer ep word hword
-  exact Fin.isSome_find?_of_eq_true (i := i) (decide_eq_true hi)
 
 end GXMSS.Reductions
