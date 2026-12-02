@@ -32,7 +32,8 @@ class ValidationTests(unittest.TestCase):
                      "test-lint.py", "check-agent-docs.py",
                      "extract-doc-fragments.py", "test-migrate-native-probability.py",
                      "test-classify-migration-errors.py", "test-slh-dsa-byte-vectors.py",
-                     "check-doc-names.py", "test-check-writing.py"):
+                     "check-doc-names.py", "test-check-writing.py",
+                     "test-module-docstrings.py", "check-module-docstrings.py"):
             (scripts / name).write_text("pass\n")
         # Not a no-op stub: the default pass has to be shown to reach it.
         (scripts / "check-comment-fences.py").write_text(
