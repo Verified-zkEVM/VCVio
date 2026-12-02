@@ -15,8 +15,11 @@ public import PolyFun.PFunctor.Free.Support
 This file gives the equations for `support` on `OracleComp spec`. The support of a computation
 is the set of outputs it can return when each query may be answered with any value of the
 answer type. It depends only on the shape of the computation: it assumes no distribution on the
-answers and no positivity of answer probabilities. When the answer types are finite, the
-instance `HasEvalFinset` gives the same set as a `Finset`, `finSupport`.
+answers and no positivity of answer probabilities.
+
+If every query has finitely many possible answers, each computation has finite support. Given a
+`Fintype` for each answer type and decidable equality on the result type, `finSupport` (the
+`HasEvalFinset` instance in this file) enumerates those outputs.
 
 ## Main statements
 
