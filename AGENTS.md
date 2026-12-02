@@ -265,7 +265,8 @@ lake exe cache get && lake build
 ```
 
 Scheduled and manually dispatched builds run `lake env leanchecker --fresh` on each of the six
-default roots after compilation. The workflow summary lists the result and elapsed time per root.
+default roots after compilation. Each root has its own job, summary and elapsed time. A failed
+root can be retried independently.
 
 `lake build` builds the six proof libraries (the default targets); `lake build VCVio` is
 the fast path for framework-only work. `./scripts/validate.sh` runs the fast per-PR CI checks

@@ -354,10 +354,12 @@ jobs:
     steps:
       # Shallow: nothing in this job reads history, and with `fetch-depth: 0` actions/checkout
       # also clones the full history of every `third_party/` submodule (~2.5 min).
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &library-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
-      - name: Set up uv
+      - &library-uv
+        name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
@@ -407,7 +409,8 @@ jobs:
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Tool self-tests run: $run"
-      - name: Free unused hosted-runner SDKs
+      - &library-disk
+        name: Free unused hosted-runner SDKs
         run: bash scripts/free-ci-disk-space.sh
       # Two caches with different lifetimes. Dependencies change only with the manifest; the VCVio
       # build changes with every commit, so it is saved per `main` run and restored from the newest
@@ -415,7 +418,8 @@ jobs:
       # so a restored build is only a starting point: whatever this checkout changed, and
       # everything importing it, is rebuilt. Lake regenerates the `*.setup.json` files per build
       # and never reads old ones.
-      - name: Restore dependency cache
+      - &library-deps
+        name: Restore dependency cache
         id: deps-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -438,7 +442,8 @@ jobs:
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
-      - name: Set up Lean environment
+      - &library-lean
+        name: Set up Lean environment
         uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -449,7 +454,8 @@ jobs:
           use-mathlib-cache: false
       # An exact dependency-cache hit restores the packages, Mathlib's oleans included, that
       # `main` saved after its own `lake exe cache get`, so there is nothing to fetch.
-      - name: Fetch Mathlib cache
+      - &library-mathlib
+        name: Fetch Mathlib cache
         if: steps.deps-cache.outputs.cache-hit != 'true'
         run: lake exe cache get
       # The module times recorded with the restored build are this run's per-module baseline.
@@ -462,17 +468,6 @@ jobs:
         run: |
           bash scripts/build_timing_report.sh run library_build "$BUILD_TIMING_RESULTS" -- \
             bash -eo pipefail -c "$BUILD_TIMING_BUILD_COMMAND"
-      - name: Replay the default libraries
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@852c54161cd89ae4ec44ba0a8d1e60e6a7c3c3b2
-        with:
-          roots: |
-            ToMathlib
-            VCVio
-            LatticeCrypto
-            Extern
-            HashSig
-            Examples
       # Lake stores each module's messages in its trace and replays them for modules it does not
       # rebuild, so the log carries every warning whether or not the module came from the cache.
       - name: Check warning budget
@@ -702,7 +697,8 @@ jobs:
           key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
           restore-keys: |
             lake-deps-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore build cache
+      - &library-build-cache
+        name: Restore build cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -735,3 +731,33 @@ jobs:
             args+=(--base-ref "$LINT_BASE_REF")
           fi
           lake lint -- "${args[@]}"
+
+  kernel_replay:
+    name: Kernel replay (${{ matrix.root }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [ToMathlib, VCVio, LatticeCrypto, Extern, HashSig, Examples]
+    steps:
+      - *library-checkout
+      - *library-uv
+      - *library-disk
+      - *library-deps
+      - *library-build-cache
+      - *library-lean
+      - *library-mathlib
+      # Scheduled main builds save their oleans before these jobs start. A manual run on
+      # a branch can restore an older main cache, so let Lake rebuild its root as needed.
+      - name: Build the replay root
+        env:
+          ROOT: ${{ matrix.root }}
+        run: lake build "+$ROOT"
+      - name: Replay the library
+        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@852c54161cd89ae4ec44ba0a8d1e60e6a7c3c3b2
+        with:
+          roots: ${{ matrix.root }}
