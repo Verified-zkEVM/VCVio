@@ -6,9 +6,9 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.Collection
+public import VCVio.Algorithms.FirstSuccess.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.SimSemantics.Append
-import Batteries.Tactic.Lint
 
 /-!
 # Single-function, distinct-tweak, multi-target target-collision resistance with random sampling
@@ -38,7 +38,7 @@ choose.
 
 ## Resampling, and the two kinds of rejection
 
-`SM_DT_RTCR_resample` is the paper's bounded loop, as structural recursion on the attempt budget:
+`SM_DT_RTCR_resample` is the paper's bounded loop through the shared first-success kernel:
 draw `ρ`, evaluate, and answer as soon as the digest satisfies `prop`. At `numRetries = 0` it draws
 nothing and answers `none`.
 
@@ -162,13 +162,10 @@ produced it as soon as that digest satisfies `prop`, giving up after `attempts` 
 At `attempts = 0` this draws nothing and answers `none`, so the loop is total at every budget. -/
 @[expose] noncomputable def SM_DT_RTCR_resample [SampleableType R]
     (prob : SM_DT_RTCR_Problem PkSeed Tweak M R Y) (pk : PkSeed) (t : Tweak) (m : M) :
-    ℕ → ProbComp (Option (Y × R))
-  | 0 => pure none
-  | attempts + 1 => do
-      let ρ ← $ᵗ R
-      let y := prob.th.eval pk t (m, ρ)
-      if prob.prop y then pure (some (y, ρ))
-      else SM_DT_RTCR_resample prob pk t m attempts
+    ℕ → ProbComp (Option (Y × R)) :=
+  VCVio.Algorithms.FirstSuccess.runWith ($ᵗ R) (fun ρ =>
+    let y := prob.th.eval pk t (m, ρ)
+    if prob.prop y then some (y, ρ) else none)
 
 /-- The challenge oracle at a public seed. A query is rejected with `none`, and leaves the history
 untouched, when the target cap is reached or when its tweak is already recorded. Otherwise the
@@ -180,11 +177,12 @@ a target by construction rather than by a separate branch.
 
 Accepted queries are appended, so the history is in issue order and its `j`-th entry is the `j`-th
 target. -/
-@[expose] noncomputable def SM_DT_RTCR_challengeOracle [DecidableEq Tweak] [SampleableType R]
+@[expose, simps]
+noncomputable def SM_DT_RTCR_challengeOracle [DecidableEq Tweak] [SampleableType R]
     (prob : SM_DT_RTCR_Problem PkSeed Tweak M R Y) (pk : PkSeed) :
     QueryImpl (SM_DT_RTCR_challengeSpec Tweak M R Y)
-      (StateT (SM_DT_RTCR_State Tweak M R) ProbComp) :=
-  fun tm => do
+      (StateT (SM_DT_RTCR_State Tweak M R) ProbComp) where
+  toFun tm := do
     let qsChal ← get
     if prob.numTargets ≤ qsChal.length ∨ TweakReserved Prod.fst qsChal tm.1 then
       return none
@@ -251,18 +249,31 @@ variable [SampleableType R] {prob : SM_DT_RTCR_Problem PkSeed Tweak M R Y} {pk :
 at `numRetries = 0` and answers every accepted query `none`. -/
 theorem SM_DT_RTCR_resample_zero : SM_DT_RTCR_resample prob pk t m 0 = pure none := rfl
 
+/-- A positive retry budget draws once; a rejected digest uses the remaining budget. -/
+theorem SM_DT_RTCR_resample_succ (attempts : ℕ) :
+    SM_DT_RTCR_resample prob pk t m (attempts + 1) = (do
+      let ρ ← $ᵗ R
+      let y := prob.th.eval pk t (m, ρ)
+      if prob.prop y then pure (some (y, ρ))
+      else SM_DT_RTCR_resample prob pk t m attempts) := by
+  rw [SM_DT_RTCR_resample, VCVio.Algorithms.FirstSuccess.runWith_succ]
+  congr 1
+  funext ρ
+  dsimp only
+  cases prob.prop (prob.th.eval pk t (m, ρ)) <;> rfl
+
 /-- With `prop` accepting everything, the first draw is answered, at every positive budget. -/
 theorem SM_DT_RTCR_resample_of_prop_true (hprop : ∀ y, prob.prop y = true) (attempts : ℕ) :
     SM_DT_RTCR_resample prob pk t m (attempts + 1) =
       (fun ρ => some (prob.th.eval pk t (m, ρ), ρ)) <$> ($ᵗ R) := by
-  simp [SM_DT_RTCR_resample, hprop]
+  simp [SM_DT_RTCR_resample_succ, hprop]
 
 /-- With `prop` rejecting everything, resampling is exhausted at every budget. -/
 theorem SM_DT_RTCR_resample_eq_none_of_prop_false (hprop : ∀ y, prob.prop y = false)
     (attempts : ℕ) : ∀ z ∈ support (SM_DT_RTCR_resample prob pk t m attempts), z = none := by
   induction attempts with
-  | zero => simp [SM_DT_RTCR_resample]
-  | succ attempts ih => simpa [SM_DT_RTCR_resample, hprop] using ih
+  | zero => simp [SM_DT_RTCR_resample_zero]
+  | succ attempts ih => simpa [SM_DT_RTCR_resample_succ, hprop] using ih
 
 end Resample
 
@@ -276,7 +287,7 @@ variable [DecidableEq Tweak] [SampleableType R] {prob : SM_DT_RTCR_Problem PkSee
 /-- A query at the target cap is rejected, the history is unchanged, and no randomness is drawn. -/
 theorem SM_DT_RTCR_challengeOracle_run_of_full (hlen : prob.numTargets ≤ qsChal.length) :
     (SM_DT_RTCR_challengeOracle prob pk (t, m)).run qsChal = pure (none, qsChal) := by
-  simp [SM_DT_RTCR_challengeOracle, hlen]
+  simp [SM_DT_RTCR_challengeOracle_apply, hlen]
 
 /-- A query reusing a tweak already in the history is rejected, the history is unchanged, and no
 randomness is drawn. The reused tweak is rejected whatever message accompanies it, and whether or
@@ -285,7 +296,7 @@ theorem SM_DT_RTCR_challengeOracle_run_of_reused (m' : M) (ρ' : Option R)
     (hmem : (t, m', ρ') ∈ qsChal) :
     (SM_DT_RTCR_challengeOracle prob pk (t, m)).run qsChal = pure (none, qsChal) := by
   have hres : TweakReserved Prod.fst qsChal t := ⟨(t, m', ρ'), hmem, rfl⟩
-  simp [SM_DT_RTCR_challengeOracle, hres]
+  simp [SM_DT_RTCR_challengeOracle_apply, hres]
 
 /-- A query below the cap with a fresh tweak, when `prop` accepts everything and the retry budget is
 positive, is answered on the first draw and records the randomness it used. -/
@@ -296,8 +307,8 @@ theorem SM_DT_RTCR_challengeOracle_run_of_fresh (hprop : ∀ y, prob.prop y = tr
       (fun ρ => (some (prob.th.eval pk t (m, ρ), ρ),
         qsChal ++ [(t, m, some ρ)])) <$> ($ᵗ R) := by
   obtain ⟨attempts, hattempts⟩ := Nat.exists_eq_succ_of_ne_zero hretries
-  simp [SM_DT_RTCR_challengeOracle, Nat.not_le.mpr hlen, hnew, hattempts, SM_DT_RTCR_resample,
-    hprop, Functor.map_map]
+  simp [SM_DT_RTCR_challengeOracle_apply, Nat.not_le.mpr hlen, hnew, hattempts,
+    SM_DT_RTCR_resample_of_prop_true hprop, Functor.map_map]
 
 /-- A query below the cap with a fresh tweak, when `prop` rejects everything, is answered `none` and
 still records a slot, with `none` in place of the randomness.
@@ -310,7 +321,7 @@ theorem SM_DT_RTCR_challengeOracle_run_of_exhausted (hprop : ∀ y, prob.prop y 
     ∀ z ∈ support ((SM_DT_RTCR_challengeOracle prob pk (t, m)).run qsChal),
       z = (none, qsChal ++ [(t, m, none)]) := by
   intro z hz
-  simp only [SM_DT_RTCR_challengeOracle, Nat.not_le.mpr hlen, hnew, or_self, ↓reduceIte,
+  simp only [SM_DT_RTCR_challengeOracle_apply, Nat.not_le.mpr hlen, hnew, or_self, ↓reduceIte,
     bind_pure_comp, StateT.run_bind, StateT.run_get, pure_bind, StateT.run_monadLift,
     monadLift_self, bind_map_left, support_bind, Set.mem_iUnion, exists_prop] at hz
   obtain ⟨res, hres, hz⟩ := hz

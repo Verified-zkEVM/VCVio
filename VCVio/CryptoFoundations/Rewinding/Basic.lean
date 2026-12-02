@@ -91,9 +91,9 @@ theorem ResetPolicy.faithful {init : ProbComp σ} {impl : QueryImpl spec (StateT
 abbrev rerunSpec (Q α : Type) : OracleSpec Q := Q →ₒ α
 
 /-- Answer from a fixed function and charge one complete run. -/
-@[expose] def counted {Q α : Type} (f : Q → α) :
-    QueryImpl (rerunSpec Q α) (StateT ℕ ProbComp) :=
-  fun q => do
+@[expose, simps] def counted {Q α : Type} (f : Q → α) :
+    QueryImpl (rerunSpec Q α) (StateT ℕ ProbComp) where
+  toFun q := do
     modify (· + 1)
     pure (f q)
 
@@ -101,10 +101,10 @@ variable {init : ProbComp σ} {impl : QueryImpl spec (StateT σ ProbComp)}
 
 /-- Execute one selected computation from the beginning, preserving the world and charging
 one complete run. The caller has no access to the computation's internal state or cursor. -/
-@[expose] def ResetPolicy.rerun (P : ResetPolicy init impl) {Q α : Type}
+@[expose, simps] def ResetPolicy.rerun (P : ResetPolicy init impl) {Q α : Type}
     (run : Q → OracleComp spec α) :
-    QueryImpl (rerunSpec Q α) (StateT (P.World × ℕ) ProbComp) :=
-  fun q => StateT.mk fun s =>
+    QueryImpl (rerunSpec Q α) (StateT (P.World × ℕ) ProbComp) where
+  toFun q := StateT.mk fun s =>
     (fun z => (z.1, (z.2.1, s.2 + 1))) <$>
       (simulateQ P.answer (run q)).run (s.1, P.begin)
 
@@ -116,7 +116,9 @@ complete runs. Each attempt starts with an empty world and a zero run count. -/
   (fun z => (z.1, z.2.2)) <$>
     (simulateQ (coins (S := P.World × ℕ) + P.rerun run) alg).run (P.empty, 0)
 
-/-- Expected complete-run count, using the additive writer's natural-valued expectation. -/
+/-- Expected value of the natural-valued counter of an output-and-counter law, using the additive
+writer's natural-valued expectation. For `Rewinding.ResetPolicy.attempt` and for a run answered
+by `Rewinding.counted`, the counter is the number of complete runs. -/
 @[expose] noncomputable def expectedCalls {β : Type} (mx : ProbComp (β × ℕ)) : ℝ≥0∞ :=
   AddWriterT.expectedCostNat (WriterT.mk ((fun z => (z.1, Multiplicative.ofAdd z.2)) <$> mx))
 

@@ -322,7 +322,15 @@ lemma isQueryBoundP_bind
     (h : IsQueryBoundP oa p n) (h' : ∀ x ∈ support oa, IsQueryBoundP (ob x) p m) :
     IsQueryBoundP (oa >>= ob) p (n + m) := by
   rw [isQueryBoundP_iff_isChargeBound] at h ⊢
-  exact h.bind_supp fun x hx => (isQueryBoundP_iff_isChargeBound p (ob x) m).1 (h' x hx)
+  exact h.bind_support fun x hx => (isQueryBoundP_iff_isChargeBound p (ob x) m).1 (h' x hx)
+
+/-- `oa >>= ob` is `p`-bounded by any `k ≥ n + m` when `oa` is `p`-bounded by `n` and every
+reachable continuation `ob x` is `p`-bounded by `m`. -/
+lemma isQueryBoundP_bind_le
+    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n m k : ℕ}
+    (h : IsQueryBoundP oa p n) (h' : ∀ x ∈ support oa, IsQueryBoundP (ob x) p m)
+    (hk : n + m ≤ k) : IsQueryBoundP (oa >>= ob) p k :=
+  (isQueryBoundP_bind h h').mono hk
 
 /-- `oa >>= ob` makes no `p`-query when `oa` and every continuation `ob x` make none. The
 continuations are taken at every value, so the bound composes as a predicate on programs that
@@ -331,6 +339,34 @@ lemma isQueryBoundP_bind_zero (oa : OracleComp spec α) (ob : α → OracleComp 
     (h : IsQueryBoundP oa p 0) (h' : ∀ x, IsQueryBoundP (ob x) p 0) :
     IsQueryBoundP (oa >>= ob) p 0 :=
   isQueryBoundP_bind h fun x _ => h' x
+
+/-- `oa >>= g` is `p`-bounded by `n` when `oa >>= f` is and, at every possible output `x` of
+`oa`, every `p`-budget of `f x` is a `p`-budget of `g x`. The comparison ranges over all budgets
+because a bound on the whole program leaves each continuation the budget its path through `oa` has
+not spent. -/
+theorem IsQueryBoundP.bind_mono_right {oa : OracleComp spec α} {f g : α → OracleComp spec β}
+    {n : ℕ} (h : IsQueryBoundP (oa >>= f) p n)
+    (hfg : ∀ x ∈ support oa, ∀ m, IsQueryBoundP (f x) p m → IsQueryBoundP (g x) p m) :
+    IsQueryBoundP (oa >>= g) p n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a =>
+    rw [pure_bind] at h ⊢
+    exact hfg a (by simp) n h
+  | query_bind t k ih =>
+    rw [bind_assoc, isQueryBoundP_query_bind_iff] at h ⊢
+    exact ⟨h.1, fun u ↦ ih u (h.2 u) fun x hx ↦
+      hfg x ((mem_support_bind_iff _ _ _).2 ⟨u, by simp, hx⟩)⟩
+
+/-- A probabilistic computation lifted to `unifSpec + hs` makes no query to `hs`. -/
+theorem isQueryBoundP_liftM_isRight {ι : Type} {hs : OracleSpec ι} {α : Type} (oa : ProbComp α) :
+    IsQueryBoundP (liftM oa : OracleComp (unifSpec + hs) α) (fun t => t.isRight) 0 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => trivial
+  | query_bind n k ih =>
+    simp only [liftM_bind]
+    exact isQueryBoundP_bind_zero _ _
+      ((isQueryBoundP_query_iff (spec := unifSpec + hs) _ (.inl n) 0).2 fun h => by
+        simp at h) ih
 
 /-- Transfer a predicate-targeted query bound through a `StateT` simulation
 whose handler step consumes at most one target-side predicate query exactly when
@@ -350,7 +386,7 @@ theorem IsQueryBoundP.simulateQ_run_StateT_of_step
     (s : σ) :
     IsQueryBoundP ((simulateQ impl oa).run s) q n := by
   rw [isQueryBoundP_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl
+  exact h.run_liftM impl.toHandler
     (fun t s => (isQueryBoundP_iff_isChargeBound q _ _).1 (hstep t s)) s
 
 /-- Predicate-extensionality: replacing `p` with an equivalent predicate does not change the
@@ -535,6 +571,23 @@ lemma allQueriesSatisfy_of_forall {P : ι → Prop} (hP : ∀ t, P t) (oa : Orac
   exact (PFunctor.FreeM.callsIn_iff_forall_mayCall (P := spec.toPFunctor) oa).2
     fun t _ => hP t
 
+@[simp]
+lemma allQueriesSatisfy_map_iff (oa : OracleComp spec α) (f : α → β) (P : ι → Prop) :
+    AllQueriesSatisfy (f <$> oa) P ↔ AllQueriesSatisfy oa P :=
+  isQueryBound_map_iff oa f () _ _
+
+/-- Answer functions that agree on every query satisfying `P` give the same run of a program
+whose queries all satisfy `P`. -/
+theorem evalWithAnswerFn_eq_of_allQueriesSatisfy {ans ans' : QueryImpl spec Id} {P : ι → Prop}
+    (hans : ∀ t, P t → ans t = ans' t) {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P) :
+    evalWithAnswerFn ans oa = evalWithAnswerFn ans' oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => rfl
+  | query_bind t k ih =>
+    rw [allQueriesSatisfy_query_bind_iff] at h
+    rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
+      evalWithAnswerFn_liftM_query, hans t h.1, ih (ans' t) (h.2 _)]
+
 end AllQueriesSatisfy
 
 section IsPerIndexQueryBound
@@ -663,8 +716,8 @@ theorem IsPerIndexQueryBound.simulateQ_run_of_uniform_step
     (s : σ) :
     IsPerIndexQueryBound ((simulateQ impl oa).run s) qb := by
   rw [isPerIndexQueryBound_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl (fun t s => by
-    simpa only [Pi.single, Function.update] using
+  exact h.run_liftM impl.toHandler (fun t s => by
+    simpa only [Pi.single, Function.update, QueryImpl.toHandler_apply] using
       (isPerIndexQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
 
 /-- Stateless analogue of `IsPerIndexQueryBound.simulateQ_run_of_uniform_step`: when the
@@ -746,7 +799,7 @@ theorem isTotalQueryBound_bind_of_mem_support
     (hsuffix : ∀ x ∈ support oa, IsTotalQueryBound (ob x) suffixBound) :
     IsTotalQueryBound (oa >>= ob) (prefixBound + suffixBound) := by
   rw [isTotalQueryBound_iff_isChargeBound] at hprefix ⊢
-  exact hprefix.bind_supp fun x hx =>
+  exact hprefix.bind_support fun x hx =>
     (isTotalQueryBound_iff_isChargeBound _ _).1 (hsuffix x hx)
 
 /-- If `oa >>= ob` has a total query bound `n`, then `oa` alone has total query bound `n`
@@ -809,6 +862,24 @@ lemma IsTotalQueryBound.of_bind_query_prefix [∀ t, Nonempty (spec.Range t)]
         absurd (hz ▸ h.2 (Classical.arbitrary _)) not_isTotalQueryBound_bind_query_prefix_zero
       exact ⟨hn, fun u => ih u (n := n - 1) (Nat.sub_add_cancel hn ▸ h.2 u)⟩
 
+/-- A total query bound implies a predicate-targeted bound for every predicate `p`. -/
+theorem IsTotalQueryBound.isQueryBoundP {p : ι → Prop} [DecidablePred p] {oa : OracleComp spec α}
+    {n : ℕ} (h : IsTotalQueryBound oa n) : IsQueryBoundP oa p n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure _ => trivial
+  | query_bind t mx ih =>
+      rw [isTotalQueryBound_query_bind_iff] at h
+      rw [isQueryBoundP_query_bind_iff]
+      refine ⟨Or.inr h.1, fun u => ?_⟩
+      split
+      · exact ih u (h.2 u)
+      · exact (ih u (h.2 u)).mono (Nat.sub_le _ _)
+
+/-- With the always-true predicate, `IsQueryBoundP` reduces to `IsTotalQueryBound`. -/
+lemma isQueryBoundP_true_iff (oa : OracleComp spec α) (n : ℕ) :
+    IsQueryBoundP oa (fun _ => True) n ↔ IsTotalQueryBound oa n := by
+  refine isQueryBound_congr (fun t b => ?_) (fun t b => ?_) <;> simp
+
 theorem IsTotalQueryBound.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec ι'}
      {σ : Type u}
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
@@ -818,7 +889,7 @@ theorem IsTotalQueryBound.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSp
     (s : σ) :
     IsTotalQueryBound ((simulateQ impl oa).run s) n := by
   rw [isTotalQueryBound_iff_isChargeBound] at h ⊢
-  exact h.run_liftM impl
+  exact h.run_liftM impl.toHandler
     (fun t s => (isTotalQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
 
 /-- Stateless analogue of `IsTotalQueryBound.simulateQ_run_of_step`: when the simulation

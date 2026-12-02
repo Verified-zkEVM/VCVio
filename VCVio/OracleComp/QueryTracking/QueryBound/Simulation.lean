@@ -13,10 +13,17 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 
 /-!
 # Query-bound transfer through oracle simulation
+
+A handler whose program at each query satisfying `p` makes at most `cost` queries satisfying `q`,
+and none at the other queries, multiplies a bound: a program making at most `n` queries satisfying
+`p` is simulated by one making at most `n * cost` queries satisfying `q`
+(`OracleComp.IsQueryBoundP.simulateQ_of_step_le`, with a `StateT` form
+`OracleComp.IsQueryBoundP.simulateQ_run_of_step_le`). A program whose queries all satisfy `P` only
+needs a stateful handler to behave well at the queries satisfying `P`
+(`OracleComp.AllQueriesSatisfy.map_run_simulateQ_eq_of_query_map_eq` and its siblings).
 -/
 
 public section
@@ -74,8 +81,33 @@ theorem isTotalQueryBound_simulateQ_postInsert
   exact isTotalQueryBound_bind (h_nx t u)
     (fun _ => show IsTotalQueryBound (pure u : OracleComp spec' _) 0 from trivial)
 
-/-- Predicated version of `simulateQ_of_step_le`: a total bound on the source plus a
-predicated step bound transfers to a predicated bound on the simulation. -/
+/-- A simulation uses at most `cost` target queries satisfying `q` per source query satisfying
+`p`, and none per other source query, so prefix bounds multiply: a source program making at most
+`n` queries satisfying `p` is simulated by a program making at most `n * cost` queries satisfying
+`q`. -/
+theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type u} {spec' : OracleSpec ι'}
+    {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
+    {impl : QueryImpl spec (OracleComp spec')} {oa : OracleComp spec α} {n cost : ℕ}
+    (h : IsQueryBoundP oa p n)
+    (hstep_p : ∀ t, p t → IsQueryBoundP (impl t) q cost)
+    (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
+    IsQueryBoundP (simulateQ impl oa) q (n * cost) := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure x => simp
+  | query_bind t mx ih =>
+      rw [isQueryBoundP_query_bind_iff] at h
+      rw [simulateQ_bind, simulateQ_spec_query]
+      by_cases hp : p t
+      · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero
+          (Nat.pos_iff_ne_zero.1 (h.1.resolve_left (not_not.2 hp)))
+        refine (isQueryBoundP_bind (hstep_p t hp)
+          fun u _ => ih u (by simpa [hp] using h.2 u)).mono ?_
+        rw [Nat.add_mul, one_mul, add_comm]
+      · simpa using isQueryBoundP_bind (hstep_np t hp)
+          fun u _ => ih u (by simpa [hp] using h.2 u)
+
+/-- Predicated version of `IsTotalQueryBound.simulateQ_of_step_le`: a total bound on the source
+plus a predicated step bound transfers to a predicated bound on the simulation. -/
 theorem IsQueryBoundP.simulateQ_of_step_le_total
     {ι' : Type u} {spec' : OracleSpec ι'}
     {q : ι' → Prop} [DecidablePred q]
@@ -83,18 +115,9 @@ theorem IsQueryBoundP.simulateQ_of_step_le_total
     {oa : OracleComp spec α} {n step : ℕ}
     (h : IsTotalQueryBound oa n)
     (hstep : ∀ t : spec.Domain, IsQueryBoundP (impl t) q step) :
-    IsQueryBoundP (simulateQ impl oa) q (n * step) := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isTotalQueryBound_query_bind_iff] at h
-      simp only [simulateQ_query_bind, OracleQuery.input_query, monadLift_self]
-      have hrest : ∀ u, IsQueryBoundP (simulateQ impl (mx u)) q ((n - 1) * step) :=
-        fun u => ih u (h.2 u)
-      have hbind := isQueryBoundP_bind (hstep t) (fun u _ => hrest u)
-      exact hbind.mono
-        (Nat.le_of_eq (by rw [Nat.sub_one_mul,
-          Nat.add_sub_cancel' (Nat.le_mul_of_pos_left step h.1)]))
+    IsQueryBoundP (simulateQ impl oa) q (n * step) :=
+  (h.isQueryBoundP (p := fun _ => True)).simulateQ_of_step_le (fun t _ => hstep t)
+    fun _ ht => (ht trivial).elim
 
 theorem isQueryBoundP_simulateQ_preInsert
     {ι' : Type u} {spec' : OracleSpec ι'} {β : Type u}
@@ -416,24 +439,6 @@ private lemma sum_single_filter_eq_zero [DecidableEq ι] [Fintype ι] {t : ι} (
     have hjt : j ≠ t := fun he => hpt (he ▸ (Finset.mem_filter.mp hj).2)
     by simp [QueryCount.single, hjt]
 
-/-- A total query bound implies a predicate-targeted bound for every predicate `p`. -/
-theorem IsTotalQueryBound.isQueryBoundP {oa : OracleComp spec α} {n : ℕ}
-    (h : IsTotalQueryBound oa n) : IsQueryBoundP oa p n := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure _ => trivial
-  | query_bind t mx ih =>
-      rw [isTotalQueryBound_query_bind_iff] at h
-      rw [isQueryBoundP_query_bind_iff]
-      refine ⟨Or.inr h.1, fun u => ?_⟩
-      split
-      · exact ih u (h.2 u)
-      · exact (ih u (h.2 u)).mono (Nat.sub_le _ _)
-
-/-- With the always-true predicate, `IsQueryBoundP` reduces to `IsTotalQueryBound`. -/
-lemma isQueryBoundP_true_iff (oa : OracleComp spec α) (n : ℕ) :
-    IsQueryBoundP oa (fun _ => True) n ↔ IsTotalQueryBound oa n := by
-  refine isQueryBound_congr (fun t b => ?_) (fun t b => ?_) <;> simp
-
 /-- The always-false predicate places no constraint. -/
 @[simp]
 lemma isQueryBoundP_false (oa : OracleComp spec α) (n : ℕ) :
@@ -586,6 +591,40 @@ theorem isQueryBoundP_iff_counting_filter_le
 
 end IsQueryBoundPRelations
 
+/-- A stateful simulation uses at most `cost` charged target queries per charged source
+query, and no charged target queries on uncharged source queries. Prefix bounds multiply. -/
+theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type u} {spec' : OracleSpec ι'}
+    {σ : Type u} {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
+    {oa : OracleComp spec α} {n cost : ℕ}
+    (h : IsQueryBoundP oa p n)
+    (hstep_p : ∀ t, p t → ∀ s, IsQueryBoundP ((impl t).run s) q cost)
+    (hstep_np : ∀ t, ¬ p t → ∀ s, IsQueryBoundP ((impl t).run s) q 0)
+    (s : σ) : IsQueryBoundP ((simulateQ impl oa).run s) q (n * cost) := by
+  induction oa using OracleComp.inductionOn generalizing n s with
+  | pure value => simp
+  | query_bind t next ih =>
+    rw [isQueryBoundP_query_bind_iff] at h
+    rw [simulateQ_query_bind, StateT.run_bind]
+    simp only [OracleQuery.input_query, OracleQuery.cont_query, monadLift_self, id_eq]
+    by_cases hp : p t
+    · have hn : 0 < n := h.1.resolve_left (not_not.mpr hp)
+      have hrest : ∀ output : spec.Range t × σ,
+          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q ((n - 1) * cost) :=
+        fun output => ih output.1 (n := n - 1)
+          (by simpa [hp] using h.2 output.1) output.2
+      have hbound := isQueryBoundP_bind (hstep_p t hp s) (fun output _ => hrest output)
+      have hcost : cost + (n - 1) * cost = n * cost := by
+        calc
+          cost + (n - 1) * cost = ((n - 1) + 1) * cost := by
+            simp [Nat.add_mul, Nat.add_comm]
+          _ = n * cost := by rw [Nat.sub_add_cancel hn]
+      simpa only [hcost] using hbound
+    · have hrest : ∀ output : spec.Range t × σ,
+          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q (n * cost) :=
+        fun output => ih output.1 (n := n) (by simpa [hp] using h.2 output.1) output.2
+      simpa using isQueryBoundP_bind (hstep_np t hp s) (fun output _ => hrest output)
+
 /-- Transfer a predicate-targeted query bound through `simulateQ` into a stateful target
 semantics, provided each simulated source query step is itself `q`-bounded (by `1` on
 `p`-indices, by `0` on `¬ p`-indices). -/
@@ -599,23 +638,8 @@ theorem IsQueryBoundP.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec �
     (hstep_np : ∀ t, ¬ p t → ∀ s, IsQueryBoundP ((impl t).run s) q 0)
     (s : σ) :
     IsQueryBoundP ((simulateQ impl oa).run s) q n := by
-  induction oa using OracleComp.inductionOn generalizing n s with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      rw [simulateQ_query_bind, StateT.run_bind]
-      have hlift :
-          IsQueryBoundP
-            ((liftM (impl t) : StateT σ (OracleComp spec') (spec.Range t)).run s) q
-            (if p t then 1 else 0) := by
-        by_cases hpt : p t
-        · simpa [OracleComp.liftM_run_StateT, MonadLift.monadLift, ite_eq_left hpt] using
-            hstep_p t hpt s
-        · simpa [OracleComp.liftM_run_StateT, MonadLift.monadLift, ite_eq_right hpt] using
-            hstep_np t hpt s
-      have hbound : (if p t then 1 else 0) + (if p t then n - 1 else n) = n := by grind
-      simpa [hbound] using isQueryBoundP_bind hlift
-        fun pu _ => ih pu.1 (h.2 pu.1) pu.2
+  simpa only [Nat.mul_one] using
+    IsQueryBoundP.simulateQ_run_of_step_le h hstep_p hstep_np s
 
 /-- Stateless analogue of `IsQueryBoundP.simulateQ_run_of_step`: when the simulation target
 monad is `OracleComp spec'` directly (no `StateT` layer), the per-step bounds apply without
@@ -629,17 +653,7 @@ theorem IsQueryBoundP.simulateQ_of_step {ι' : Type u} {spec' : OracleSpec ι'}
     (hstep_p : ∀ t, p t → IsQueryBoundP (impl t) q 1)
     (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
     IsQueryBoundP (simulateQ impl oa) q n := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      simp only [simulateQ_query_bind, OracleQuery.input_query, monadLift_self]
-      have hlift : IsQueryBoundP (impl t) q (if p t then 1 else 0) := by
-        by_cases hpt : p t
-        · simpa [ite_eq_left hpt] using hstep_p t hpt
-        · simpa [ite_eq_right hpt] using hstep_np t hpt
-      have hbound : (if p t then 1 else 0) + (if p t then n - 1 else n) = n := by grind
-      simpa [hbound] using isQueryBoundP_bind hlift fun u _ => ih u (h.2 u)
+  simpa only [Nat.mul_one] using h.simulateQ_of_step_le hstep_p hstep_np
 
 /-- A simulation whose every step makes no `q`-query makes no `q`-query, whatever the
 simulated computation. -/
@@ -911,6 +925,24 @@ theorem AllQueriesSatisfy.simulateQ_run'_bind
     bind_map_left, map_bind]
   rfl
 
+/-- A state map that commutes with every step of the handlers at the queries satisfying `P`
+commutes with the simulation of a program whose queries all satisfy `P`: running the program and
+mapping the final state is running it from the mapped state. -/
+theorem AllQueriesSatisfy.map_run_simulateQ_eq_of_query_map_eq
+    {m : Type u → Type v} [Monad m] [LawfulMonad m] {σ₁ σ₂ : Type u}
+    {impl₁ : QueryImpl spec (StateT σ₁ m)} {impl₂ : QueryImpl spec (StateT σ₂ m)}
+    {P : ι → Prop} {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P) (proj : σ₁ → σ₂)
+    (hproj : ∀ t, P t → ∀ s, Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
+    (s : σ₁) :
+    Prod.map id proj <$> (simulateQ impl₁ oa).run s = (simulateQ impl₂ oa).run (proj s) := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure x => simp
+  | query_bind t k ih =>
+      rw [allQueriesSatisfy_query_bind_iff] at h
+      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
+      rw [← hproj t h.1 s, bind_map_left]
+      exact bind_congr fun x => ih x.1 (h.2 x.1) x.2
+
 /-- **Invariants of a run with restricted queries.** If every query of `oa` satisfies `P`, and
 every step of `impl` at a query satisfying `P` preserves `Inv`, then a run of `oa` from a state
 satisfying `Inv` ends in a state satisfying `Inv`. -/
@@ -931,6 +963,24 @@ theorem AllQueriesSatisfy.holds_of_mem_support_run_simulateQ {ι : Type} {spec :
       simpa [simulateQ_bind, OracleComp.liftM_def] using hz
     obtain ⟨w, hw, hz⟩ := (mem_support_bind_iff _ _ _).1 hz'
     exact ih w.1 (h.2 w.1) (hstep t h.1 s hs w (by simpa [simulateQ_spec_query] using hw)) hz
+
+/-- Interpreters agree on every program whose queries satisfy their agreement predicate. -/
+theorem AllQueriesSatisfy.simulateQ_eq_of_query_eq
+    {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
+    {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    {program : OracleComp spec α} {P : ι → Prop}
+    {left right : QueryImpl spec m}
+    (allowed : AllQueriesSatisfy program P)
+    (step : ∀ input, P input → left input = right input) :
+    _root_.simulateQ left program = _root_.simulateQ right program := by
+  induction program using OracleComp.inductionOn with
+  | pure answer => simp
+  | query_bind input next ih =>
+      obtain ⟨hinput, hnext⟩ :=
+        (allQueriesSatisfy_query_bind_iff _ _ _).mp allowed
+      simp only [simulateQ_query_bind, OracleQuery.input_query, OracleQuery.cont_query,
+        monadLift_self, step input hinput]
+      exact bind_congr fun answer => ih answer (hnext answer)
 
 /-- A simulation of a program whose queries all satisfy `P`, through a handler whose programs at
 the queries satisfying `P` make only queries satisfying `Q`, makes only queries satisfying `Q`. -/

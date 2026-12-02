@@ -8,7 +8,10 @@ module
 
 public import Examples.PRFTagReader.Network.Kernel
 public import VCVio.EvalDist.Defs.Measure
-public import VCVio.EvalDist.WithFailure
+public import PolyFun.Control.Monad.Measure.WithFailure
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
+public import VCVio.EvalDist.ProbabilityNotation
 
 /-!
 # PRF reduction under joint-kernel replacement
@@ -26,8 +29,8 @@ open OracleComp OracleSpec MeasureTheory UnlinkReduction ENNReal
 
 @[expose] def noisy {S : Type}
     (impl : QueryImpl (UnlinkOracleSpec Bool Bool Bool) (StateT S ProbComp)) :
-    QueryImpl (UnlinkOracleSpec Bool Bool Bool) (StateT S ProbComp) :=
-  fun operation state => do
+    QueryImpl (UnlinkOracleSpec Bool Bool Bool) (StateT S ProbComp) where
+  toFun operation state := do
     let _ ← $ᵗ Bool
     (impl operation).run state
 

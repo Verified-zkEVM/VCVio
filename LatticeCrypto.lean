@@ -28,6 +28,7 @@ public import LatticeCrypto.Falcon.PrecisionSampling
 public import LatticeCrypto.Falcon.PrecisionTail
 public import LatticeCrypto.Falcon.PrecisionTrueTree
 public import LatticeCrypto.Falcon.Primitives
+public import LatticeCrypto.Falcon.SISBridge
 public import LatticeCrypto.Falcon.SamplerMinEntropy
 public import LatticeCrypto.Falcon.Scheme
 public import LatticeCrypto.Falcon.Security
@@ -44,6 +45,7 @@ public import LatticeCrypto.MLDSA.Params
 public import LatticeCrypto.MLDSA.Primitives
 public import LatticeCrypto.MLDSA.Scheme
 public import LatticeCrypto.MLDSA.Security
+public import LatticeCrypto.MLDSA.SecurityExpandARO
 public import LatticeCrypto.MLDSA.SecurityHVZK
 public import LatticeCrypto.MLDSA.SecurityNMA
 public import LatticeCrypto.MLDSA.Signature
