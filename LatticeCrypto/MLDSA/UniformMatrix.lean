@@ -13,7 +13,7 @@ public import ToMathlib.Data.ENNReal.NatCast
 /-!
 # Units among the entries of a uniform ML-DSA matrix
 
-The `ExpandA` random-oracle model answers each seed with a uniform matrix `Â` over `T_q`. Take the
+The ExpandA random-oracle model answers each seed with a uniform matrix `Â` over `T_q`. Take the
 FIPS 204 NTT `concreteNTTRingOps`. This file bounds the probability that no entry of `Â` has an
 inverse transform that is a unit of `R_q`.
 
@@ -25,7 +25,7 @@ inverse transform that is a unit of `R_q`.
   at ML-DSA-44, `2^-449` at ML-DSA-65 and `2^-839` at ML-DSA-87.
 
 These results concern a uniform matrix. They do not bound the probability for the deterministic
-`ExpandA` of FIPS 204, nor for any key generator.
+ExpandA of FIPS 204, nor for any key generator.
 -/
 
 public section
