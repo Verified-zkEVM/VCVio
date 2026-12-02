@@ -57,6 +57,15 @@ noncomputable def historyEventMass (accept : H × (Σ B, Z B) → Bool)
   (runWithHistory D localHistory queryHistory localStep queryStep x h).branchWeight
     (fun b => acceptedTrace (accept b)) ρ
 
+/-- An accepted leaf contributes its trace, and every other leaf contributes zero. -/
+theorem historyEventMass_eq_branchWeight (accept : H × (Σ B, Z B) → Bool)
+    (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) :
+    historyEventMass localHistory queryHistory D localStep queryStep accept x h ρ =
+      (runWithHistory D localHistory queryHistory localStep queryStep x h).branchWeight
+        (fun b ρ' => if accept b then ENNReal.ofReal ρ'.trace.re else 0) ρ := by
+  rw [historyEventMass]
+  congr 1
+
 open Classical in
 /-- For a measurable terminal event, the trace sum agrees with its outcome measure. -/
 theorem historyEventMass_eq_outcomeMeasure [MeasurableSpace (H × (Σ B, Z B))]
