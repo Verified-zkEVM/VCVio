@@ -94,4 +94,17 @@ example :
 example :
     frontierLevel interval24 (3 : Fin 8) = 0 := by decide
 
+/-! ## Subtrees inside a disjoint subtree -/
+
+/-- The pair over leaves zero and one is disjoint from `[3, 3]`, so leaf one inside it is too. -/
+example : Subtree.DisjointFromInterval singleton3 0 1 :=
+  (show Subtree.DisjointFromInterval singleton3 1 0 by decide).of_contained
+    (level := 0) (index := 1) (by decide) (by decide)
+
+/-- Leaf three lies past the pair over leaves zero and one, which is disjoint from `[3, 3]`, and it
+is not disjoint: the upper containment bound fails. -/
+example : Subtree.DisjointFromInterval singleton3 1 0 ∧
+    ¬ Subtree.DisjointFromInterval singleton3 0 3 ∧ ¬ (3 + 1) * 2 ^ 0 ≤ (0 + 1) * 2 ^ 1 := by
+  decide
+
 end GXMSS.IntervalGXMSSProbe
