@@ -7,8 +7,8 @@ public meta import Examples.Widgets.GameHop.Infer
 /-!
 # Diagram lookup
 
-The function the game-hop panel calls to find a module's diagram, an alias of
-`inferDiagramForModule?`.
+`diagramForModule?` is an alias of `inferDiagramForModule?`, which infers a module's game-hop
+diagram.
 -/
 
 public meta section

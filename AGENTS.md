@@ -20,7 +20,9 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for the repo's explicit attribution 
 
 - New Lean files should use the standard copyright / license / authors header and a module docstring.
 - For ordinary Lean source files, use the standard prologue layout: header, blank line, `module`, public imports, blank line, module docstring.
-- CI requires the module docstring in every library and test module (`scripts/check-module-docstrings.py`).
+- CI requires module docstrings in tracked Lean modules of the root package's six proof and
+  three test libraries listed in `scripts/check-module-docstrings.py`. The check excludes
+  generated umbrella modules at the repository root, `VCVioFrontier/`, and `Interop/`.
 - Docstrings must be intrinsic and descriptive. Cross-reference live sibling definitions when helpful, but do not mention removed or renamed declarations, change history, or use reactive wording such as "replaces" or "renamed from".
 - Preserve existing headers on routine edits.
 - Only rewrite attribution when a file is genuinely new or materially replaced.

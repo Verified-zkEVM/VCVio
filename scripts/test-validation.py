@@ -125,6 +125,11 @@ exec {shlex.quote(sys.executable)} "$@"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("comment fences: stub", result.stdout)
 
+    def test_module_docstring_failure_propagates_in_the_default_pass(self):
+        (self.root / "scripts" / "check-module-docstrings.py").write_text("raise SystemExit(23)\n")
+        result = self.validate()
+        self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+
     def test_kernel_bypass_check_runs_in_the_default_pass(self):
         result = self.validate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
