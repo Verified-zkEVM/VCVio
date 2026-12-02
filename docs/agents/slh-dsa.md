@@ -29,6 +29,13 @@ The names below are search terms in their linked source files. They identify def
 
 The shared native construction and forgery classification feed two quantitative arguments. The structural route charges events against separate caps. The actual-work route keeps the terminal result, cache, signing log and costs together and bounds events using the work paid on that execution. The paper's 240-bit presentation receives the native result by transport. These bounds concern pure-mode signatures and classical random-oracle queries. HashSLH-DSA prehash framing has correctness and test coverage. A forgery bound for the external prehash interface remains open. [Joint-work proof guide](../design/slh-dsa-shake128s-suf-cma.md) · [Paper interface](../../HashSig/SLHDSA/SHAKE128s/Proof/WorkFinal.lean)
 
+## SHAKE-128s quantum signature game
+
+`QuantumGame.advantage` gives the strong-forgery probability for the deterministic
+pure-mode game with coherent hash queries and classical signing requests.
+[Game definition](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) ·
+[Model and review checklist](../design/slh-dsa-qrom-suf-cma.md)
+
 ## SHA-2 parameter sets
 
 For all six FIPS 205 SHA-2 sets, `Concrete.approvedPrimitives` selects `Concrete.sha2Primitives`. F and PRF always use SHA-256. At the arities used by the scheme, H and T_ℓ use SHA-256 for 16-byte nodes and SHA-512 for 24- and 32-byte nodes. The same width-dependent choice applies to HMAC in PRF_msg and to the inner hash and MGF1 in H_msg. The generic correctness theorem `GeneralScheme.verifyInternal_signInternal` proves that honest signatures verify under generated keys for every choice of seeds, message and randomizer. [FIPS primitives](../../HashSig/SLHDSA/Concrete/FIPS.lean) · [Internal correctness](../../HashSig/SLHDSA/GeneralScheme.lean)
