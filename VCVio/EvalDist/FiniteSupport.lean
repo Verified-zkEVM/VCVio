@@ -16,12 +16,18 @@ public import VCVio.EvalDist.ProbabilityNotation
 # Finitely supported denotations and their singleton masses
 
 A computation whose support is finite denotes, under the discrete σ-algebra, a measure
-concentrated on a finite set. Its event masses are finite sums of singleton masses, so
-singleton comparisons `Pr{let y ← mx}[y = x]` determine measure comparisons.
+concentrated on a finite set. Its event masses are finite sums of singleton masses. Comparisons of
+singleton masses `Pr{let y ← mx}[y = x]` therefore determine comparisons of measures.
 
-The finiteness hypothesis is supplied by the monad. Oracle computations with finite answer types
-have finite support by `OracleComp.support_finite`, and `OptionT.support_finite_of_run` transfers
-finite support of the underlying run to an optional computation.
+Support here is `support` from `VCVio/EvalDist/Defs/Support.lean`, the set of values a
+computation can return under `MonadAttach m`. The measure lemmas assume
+`WeaklyLawfulMonadAttach m`, not `ExactMonadAttach m`. The measure `𝒟[mx]` is `evalDist mx` from
+`EvalDistSemantics m`.
+
+Finiteness is the hypothesis `(support mx).Finite`, not a `HasEvalFinset m` instance, and the
+monad supplies it. Oracle computations with finite answer types have finite support by
+`OracleComp.support_finite`, and `OptionT.support_finite_of_run` transfers finite support of the
+underlying run to an optional computation.
 -/
 
 public section

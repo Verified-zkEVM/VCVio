@@ -132,7 +132,7 @@ private lemma binding_win_implies_collision {t : ℕ}
       simp only [cachingOracle.simulateQ_query] at hmem₃; exact hmem₃
     unfold cachingOracle at hmem₃_co
     exact QueryImpl.withCaching_cache_le
-      (QueryImpl.ofLift (CMOracle M S C) (OracleComp (CMOracle M S C)))
+      (QueryImpl.id' (CMOracle M S C))
       (m₁, s₁) cache₂ (c₁, cache₃) hmem₃_co
   rw [cachingOracle.simulateQ_query] at hmem₃
   have hcache₃ : cache₃ (m₁, s₁) = some c₁ :=

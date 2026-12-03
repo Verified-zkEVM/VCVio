@@ -64,7 +64,8 @@ def wireAdversary : StrongUnforgeableAdversary (wireAlgorithm context) where
 
 /-- Log actual target queries and answer with recognizable values. -/
 def handler (answer : Option Bytes) :
-    QueryImpl (Game.World FIPS205.Answer + Game.SigningSpec) (StateM (List Event))
+    QueryImpl (Game.World FIPS205.Answer + Game.SigningSpec) (StateM (List Event)) where
+  toFun
   | .inl (.inl index) => do
       modify (· ++ [.sample index])
       return ⟨index, Nat.lt_succ_self index⟩
@@ -154,7 +155,7 @@ theorem executableRejectedSign_eq (sk : SecretKeyCore FIPS205.core)
     executableRejectedSign request long = FIPS205.scheme.sign sk request := by
   unfold executableRejectedSign
   split <;> rename_i framed
-  · simp only [FIPS205.scheme, framed]
+  · simp only [FIPS205.scheme, FIPS205.signingView_sign, framed]
   · rw [encodePureMessage_error request long] at framed
     cases framed
 
@@ -335,6 +336,3 @@ def check : IO Unit := do
   IO.println "SLH-DSA SHAKE-128s wire bridge: PASS (actual query translation; fixed context)"
 
 end SLHDSA.SHAKE128s.WireBridgeTest
-
-/-- Execute the fixed-context wire translation controls. -/
-def main : IO Unit := SLHDSA.SHAKE128s.WireBridgeTest.check

@@ -10,25 +10,87 @@ public import VCVio.OracleComp.QueryTracking.Tracing.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import PolyFun.PFunctor.Free.Path.Execution
 public import ToMathlib.Control.WriterT
+public import VCVio.OracleComp.SimSemantics.Subst
 
 /-!
-# Logged query execution
+# Logging oracle queries
 
-A writer records each query and its successful response. The output projection recovers the
-original computation, while reachability and structural query bounds describe its trace.
-An input-only state handler records the same sequence of query inputs.
-For a logged handler running inside an outer simulation, a predicate on the log and the outer
-state that the outer steps at the program's own queries preserve, and that every outer run of the
-logged handler preserves once its entry is appended, holds at the end of the run
-(`QueryImpl.holds_of_mem_support_run_add_withLogging`). When the outer simulation is
-state-monotone, each log entry is located between two intermediate outer states, and an outer
-counter charged at least one per logged query bounds the length of the log, by the invariant
-whose predicate is the counter's growth.
+This file defines handlers that record each query and its answer in a `QueryLog spec`, the list of
+query-answer pairs in execution order. Logging does not change the computation: discarding the log
+of a logged run gives back the unlogged run.
+
+The handler transformer `QueryImpl.withLogging so` answers each query like
+`so : QueryImpl spec m` and appends the query and its answer to a log in
+`WriterT (QueryLog spec) m`. The logging oracle `OracleSpec.loggingOracle` is `withLogging` applied
+to `QueryImpl.id' spec`, which answers each query by making it: it runs a computation against its
+own oracles and logs every query. `OracleComp.withQueryLog` is this logged run of a computation.
+`OracleComp.runWithLoggedOracle` answers the queries to an added interface with a given handler
+and logs only those queries; chosen-message games use it for their signing and tagging oracles.
+
+The rest of the file proves that a logged run keeps the output and the query bounds of the
+computation, and that the computation's query bounds limit the length and the entries of the log.
+It also compares the log with the input-only state handler `QueryImpl.appendInputLog`, proves
+invariants of a logged handler that runs inside an outer stateful simulation, and describes logs
+under substitution with `simulateQ` and along the execution paths of `PFunctor.FreeM`.
+
+## Main definitions
+
+* `QueryImpl.withLogging`: answers each query like the given handler and appends the query and its
+  answer to a `QueryLog` writer.
+* `OracleSpec.loggingOracle`: `(QueryImpl.id' spec).withLogging`, which makes each query to `spec`
+  and logs it.
+* `OracleComp.withQueryLog`: runs a computation and returns its output with the log of its queries.
+* `OracleComp.runWithLoggedOracle`: runs a computation over `spec + spec'`, passing `spec` queries
+  through and answering `spec'` queries with a handler, and returns the log of the `spec'` queries.
+* `QueryImpl.appendInputLog`: answers each query like the given handler and appends only the query
+  input to a `List` state.
+* `OracleComp.pathLogResult`: the output and query log of an execution path of a computation.
+
+## Main statements
+
+* `QueryImpl.fst_map_run_withLogging`: mapping `Prod.fst` over `(simulateQ so.withLogging mx).run`
+  gives `simulateQ so mx`.
+* `loggingOracle.fst_map_run_simulateQ`: `Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa`.
+* `OracleComp.isTotalQueryBound_run_simulateQ_loggingOracle_iff`: a logged run satisfies exactly
+  the total query bounds of the computation. Nearby lemmas give the `IsQueryBoundP` and
+  `IsPerIndexQueryBound` forms and the forms for `withLogging` and `withQueryLog`.
+* `OracleComp.log_length_le_of_mem_support_run_simulateQ`: if `oa` makes at most `n` queries, every
+  log of `(simulateQ loggingOracle oa).run` has length at most `n`.
+* `OracleComp.holds_of_mem_log_of_mem_support_run_simulateQ`: if every query of `oa` satisfies `P`,
+  every entry of every log of the logged run records an input satisfying `P`.
+* `QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog`: the inputs of the `withLogging` log
+  are the list that `appendInputLog` builds.
+* `QueryImpl.holds_of_mem_support_run_add_withLogging`: for a logged handler running inside an
+  outer simulation, a predicate on the log and the outer state that the outer steps at the
+  program's own queries preserve, and that every outer run of the logged handler preserves once
+  its entry is appended, holds at the end of the run.
+* `QueryImpl.exists_le_mem_support_run_of_mem_log_add_withLogging`: when the outer simulation is
+  state-monotone, each log entry comes from an outer run of the logged handler between two
+  intermediate outer states.
+* `QueryImpl.length_log_le_cnt_of_mem_support_run_add_withLogging`: an outer counter charged at
+  least one per run of the logged handler bounds the length of the log. The proof applies the
+  invariant above to the counter's growth.
+* `OracleComp.withQueryLog_simulateQ`: logging `simulateQ route program` is running `program` with
+  each query answered by the logged run of `route`.
+* `OracleComp.map_pathLogResult_withPath`: erasing each execution path of `mx` to its output and
+  log gives `mx.withQueryLog`.
+
+## Implementation notes
+
+`withLogging` is `QueryImpl.withTraceAppend` with the trace `fun t u => [⟨t, u⟩]`. The handler
+writes the entry after `so` returns its answer, and the writer joins logs by list append: the log of
+`mx >>= f` is the log of `mx` followed by the log of `f` (`OracleComp.withQueryLog_bind`).
+
+`OracleSpec.loggingOracle` and the added interface of `OracleComp.runWithLoggedOracle` need query
+inputs and answers in one universe, since the log is returned as a value of the run.
+
+`QueryImpl.writerTMapBase` moves an outer handler through the base monad of a writer handler; the
+invariant results use it to run the outer simulation inside the logged handler.
 -/
 
 public section
 
-universe u v w
+universe u v w u' v'
 
 open OracleSpec OracleComp
 
@@ -51,8 +113,9 @@ variable {ω : Type u}
 @[expose] def writerTMapBase
     (outer : QueryImpl spec₁ m₁)
     (inner : QueryImpl spec₀ (WriterT ω (OracleComp spec₁))) :
-    QueryImpl spec₀ (WriterT ω m₁) := fun t =>
-  WriterT.mk (simulateQ outer ((inner t).run))
+    QueryImpl spec₀ (WriterT ω m₁) where
+  toFun t :=
+    WriterT.mk (simulateQ outer ((inner t).run))
 
 @[simp]
 theorem writerTMapBase_apply
@@ -83,13 +146,15 @@ theorem simulateQ_writerTMapBase_run [LawfulMonad m₁]
 
 end writerTMapBase
 
-/-- Given that `so` implements the oracles in `spec` using the monad `m`,
-`withLogging so` gives the same implementation in the extension `WriterT (QueryLog spec) m`,
-by appending a single-entry log `[⟨t, u⟩]` *after* the handler returns response `u`.
+/-- `so.withLogging` answers each query like `so` and records it in a log of type
+`QueryLog spec`, the list of query-answer pairs in execution order, kept in the writer monad
+`WriterT (QueryLog spec) m`. On a query `t`, it runs `so t` to get an answer `u`, appends the entry
+`⟨t, u⟩` to the log and returns `u`. Run it with `(simulateQ so.withLogging mx).run`, which returns
+the output and the log in `m`; mapping `Prod.fst` over it gives `simulateQ so mx`
+(`fst_map_run_withLogging`). Proofs use it to record which queries an adversary made to an oracle,
+for example to a signing oracle.
 
-This is the response-dependent specialisation of `QueryImpl.withTraceAppend` with the
-trace function `fun t u => [⟨t, u⟩]` (a single-element list, the free-monoid
-generator of `QueryLog spec = List ((t : spec.Domain) × spec.Range t)`). -/
+It is `QueryImpl.withTraceAppend` with the trace `fun t u => [⟨t, u⟩]`. -/
 @[expose] def withLogging (so : QueryImpl spec m) : QueryImpl spec (WriterT (QueryLog spec) m) :=
   so.withTraceAppend (fun t u => [⟨t, u⟩])
 
@@ -103,6 +168,8 @@ lemma withLogging_apply (so : QueryImpl spec m) (t : spec.Domain) :
   exact withTraceAppend_apply so
     (fun (t : spec.Domain) u => ([⟨t, u⟩] : QueryLog spec)) t
 
+/-- Logging does not change the run: discarding the log of `simulateQ so.withLogging mx` gives
+`simulateQ so mx`. -/
 lemma fst_map_run_withLogging [LawfulMonad m] (so : QueryImpl spec m) (mx : OracleComp spec α) :
     Prod.fst <$> (simulateQ (so.withLogging) mx).run =
     simulateQ so mx :=
@@ -116,14 +183,13 @@ variable {ι₀ : Type} {spec₀ : OracleSpec.{0, 0} ι₀}
 variable {κ : Type} {loggedSpec : OracleSpec.{0, 0} κ}
 variable {m₀ : Type → Type v} [Monad m₀]
 
-/-- Run an implementation and append each queried input to a `StateT` list.
+/-- `appendInputLog so` answers each query like `so` and records only the query input, in a state
+of type `List loggedSpec.Domain`. On a query `t`, it appends `t` to the state and then returns the
+answer of `so t`. Use it instead of `withLogging` when a proof needs the sequence of inputs but not
+the answers; `map_run_withLogging_inputs_eq_run_appendInputLog` shows that the two record the same
+inputs.
 
-This is the state-transformer analogue of `withLogging` when only the query
-inputs are needed: responses are returned exactly as in the base
-implementation, while the state records the input sequence in order.
-
-Defined as the response-independent `preInsert` instrumentation that appends
-the queried input `t` to the state list before delegating to `so`. -/
+It is `so.preInsert (fun t => modify (· ++ [t]))`. -/
 @[expose] def appendInputLog (so : QueryImpl loggedSpec m₀) :
     QueryImpl loggedSpec (StateT (List loggedSpec.Domain) m₀) :=
   so.preInsert (fun t => modify (· ++ [t]))
@@ -315,6 +381,66 @@ theorem map_run_withLogging_inputs_eq_run_appendInputLog
 
 end inputLog
 
+/-! ## Invariants of stateful logged services -/
+
+/-- Local invariants on the actual service state and chronological log lift through a client.
+Ambient queries retain the log; every service reply contributes its full query-response entry. -/
+theorem holds_of_mem_support_run_add_stateful_withLogging
+    {ι κ World α : Type} {spec : OracleSpec ι} {loggedSpec : OracleSpec κ}
+    (ambient : QueryImpl spec (StateT World ProbComp))
+    (service : QueryImpl loggedSpec (StateT World ProbComp))
+    (Allowed : spec.Domain → Prop)
+    (Inv : QueryLog loggedSpec → World → Prop)
+    (ambient_step : ∀ (input : spec.Domain), Allowed input →
+      ∀ (entries : QueryLog loggedSpec) (before : World), Inv entries before →
+        ∀ (after : spec.Range input × World),
+          after ∈ support ((ambient input).run before) → Inv entries after.2)
+    (signing_step : ∀ (request : loggedSpec.Domain)
+      (entries : QueryLog loggedSpec) (before : World), Inv entries before →
+        ∀ (after : loggedSpec.Range request × World),
+          after ∈ support ((service request).run before) →
+            Inv (entries ++ [⟨request, after.1⟩]) after.2)
+    (program : OracleComp (spec + loggedSpec) α)
+    (allowed : AllQueriesSatisfy program (Sum.elim Allowed (fun _ => True)))
+    (entries : QueryLog loggedSpec) (before : World) (hinitial : Inv entries before)
+    (out : (α × QueryLog loggedSpec) × World)
+    (hout : out ∈ support
+      ((simulateQ (QueryImpl.add (ambient.liftTarget _) service.withLogging)
+        program).run.run before)) :
+    Inv (entries ++ out.1.2) out.2 := by
+  let mixed : QueryImpl (spec + loggedSpec)
+      (WriterT (QueryLog loggedSpec) (StateT World ProbComp)) :=
+    QueryImpl.add (ambient.liftTarget _) service.withLogging
+  let augmented := QueryImpl.mk fun input : (spec + loggedSpec).Domain =>
+    WriterT.appendToState (mixed input)
+  let JointInv : World × QueryLog loggedSpec → Prop :=
+    fun current => Inv current.2 current.1
+  have augmented_step (input : (spec + loggedSpec).Domain)
+      (hi : Sum.elim Allowed (fun _ => True) input)
+      (start : World × QueryLog loggedSpec) (hstart : JointInv start)
+      (finish : (spec + loggedSpec).Range input × (World × QueryLog loggedSpec))
+      (hfinish : finish ∈ support ((augmented input).run start)) : JointInv finish.2 := by
+    rcases input with native | request
+    · simp only [augmented, mixed, WriterT.appendToState, StateT.run_mk,
+        QueryImpl.add_eq_hAdd, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+        WriterT.run_liftM, StateT.run_map, Functor.map_map, support_map] at hfinish
+      obtain ⟨answer, hanswer, rfl⟩ := hfinish
+      simpa only [JointInv, List.empty_eq, List.append_nil] using
+        ambient_step native hi start.2 start.1 hstart answer hanswer
+    · simp only [augmented, mixed, WriterT.appendToState, StateT.run_mk,
+        QueryImpl.add_eq_hAdd, QueryImpl.add_apply_inr, QueryImpl.run_withLogging_apply,
+        StateT.run_bind, StateT.run_pure, map_bind, map_pure,
+        mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hfinish
+      obtain ⟨answer, hanswer, rfl⟩ := hfinish
+      exact signing_step request start.2 start.1 hstart answer hanswer
+  have accumulated : (out.1.1, (out.2, entries ++ out.1.2)) ∈ support
+      ((simulateQ augmented program).run (before, entries)) := by
+    rw [← writerToState_simulateQ]
+    simp only [WriterT.appendToState, StateT.run_mk, support_map]
+    exact ⟨out, hout, rfl⟩
+  exact allowed.holds_of_mem_support_run_simulateQ JointInv augmented_step
+    hinitial accumulated
+
 section logEntries
 
 variable {ι κ : Type} {spec : OracleSpec.{0, 0} ι} {sigSpec : OracleSpec.{0, 0} κ} {σ : Type}
@@ -387,34 +513,26 @@ theorem holds_of_mem_support_run_add_withLogging
       ((HasQuery.toQueryImpl (spec := spec) (m := OracleComp spec)).liftTarget
         (WriterT (QueryLog sigSpec) (OracleComp spec)) + sign.withLogging) oa).run)).run s₀)) :
     I (log₀ ++ z.1.2) z.2 := by
-  induction oa using OracleComp.inductionOn generalizing log₀ s₀ z with
-  | pure x => simp_all
-  | query_bind t k ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at hoa
-    rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind', simulateQ_bind, StateT.run_bind,
-      mem_support_bind_iff] at hz
-    obtain ⟨⟨⟨u, w₁⟩, s'⟩, h₁, h₂⟩ := hz
-    simp only [simulateQ_map, StateT.run_map, support_map, Set.mem_image] at h₂
-    obtain ⟨⟨⟨a, w₂⟩, s''⟩, h₂, rfl⟩ := h₂
-    dsimp only
-    cases t with
-    | inl t =>
-      simp only [QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply,
-        HasQuery.instOfMonadLift_query, WriterT.run_monadLift', simulateQ_map, StateT.run_map,
-        support_map, Set.mem_image, Prod.mk.injEq] at h₁
-      obtain ⟨⟨v, s₁'⟩, hv, ⟨⟨rfl, rfl⟩, rfl⟩⟩ := h₁
-      rw [simulateQ_spec_query] at hv
-      simpa only [Prod.map_snd, List.empty_eq, List.nil_append] using
-        ih _ (hoa.2 _) (hamb t hoa.1 log₀ s₀ h₀ _ hv) h₂
-    | inr t =>
-      rw [QueryImpl.add_apply_inr, QueryImpl.run_withLogging_apply, simulateQ_bind, StateT.run_bind,
-        mem_support_bind_iff] at h₁
-      obtain ⟨⟨v, s₁'⟩, hv, h₁⟩ := h₁
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at h₁
-      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h₁
-      simpa only [Prod.map_snd, List.append_assoc] using
-        ih _ (hoa.2 _) (hsign t log₀ s₀ h₀ _ hv) h₂
+  have mapped :
+      outer.writerTMapBase
+        (QueryImpl.add
+          ((HasQuery.toQueryImpl (spec := spec) (m := OracleComp spec)).liftTarget
+            (WriterT (QueryLog sigSpec) (OracleComp spec))) sign.withLogging) =
+        QueryImpl.add (outer.liftTarget _)
+          (QueryImpl.withLogging ⟨fun request => simulateQ outer (sign request)⟩) := by
+    ext input : 1
+    apply WriterT.ext
+    rcases input with native | request
+    · simp only [writerTMapBase_apply, QueryImpl.add_eq_hAdd, QueryImpl.add_apply_inl,
+        QueryImpl.liftTarget_apply, WriterT.run_monadLift', HasQuery.toQueryImpl_apply,
+        HasQuery.instOfMonadLift_query, simulateQ_map, simulateQ_spec_query]
+    · simp only [writerTMapBase_apply, QueryImpl.add_eq_hAdd, QueryImpl.add_apply_inr,
+        QueryImpl.run_withLogging_apply, simulateQ_bind, simulateQ_pure]
+  simp only [QueryImpl.add_eq_hAdd] at mapped
+  rw [simulateQ_writerTMapBase_run, mapped] at hz
+  exact holds_of_mem_support_run_add_stateful_withLogging outer
+    ⟨fun request => simulateQ outer (sign request)⟩ allowed I hamb hsign oa hoa
+    log₀ s₀ h₀ z hz
 
 omit [Preorder σ] in
 /-- **Logged queries are counted.**  For an outer state-monotone simulation carrying a counter
@@ -450,20 +568,23 @@ end logEntries
 
 end QueryImpl
 
-/-- Simulation oracle for tracking the queries in a `QueryLog`, without modifying the actual
-behavior of the oracle. Each query/response pair is appended to a single `WriterT` log via
-`QueryImpl.withLogging`, leaving the underlying `OracleComp` computation unchanged. -/
+/-- The logging oracle for `spec`: it answers each query by making the same query to `spec` and
+appends the query and its answer to a log of type `QueryLog spec`. It is
+`(QueryImpl.id' spec).withLogging`. Run `oa` with `(simulateQ spec.loggingOracle oa).run`, which
+returns the output of `oa` and the log of every query it made, in order; the output part is `oa`
+itself (`loggingOracle.fst_map_run_simulateQ`). -/
 @[expose] def OracleSpec.loggingOracle {ι : Type u} {spec : OracleSpec.{u, u} ι} :
     QueryImpl spec (WriterT (QueryLog spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withLogging
+  (QueryImpl.id' spec).withLogging
 
 namespace loggingOracle
 
+/-- Discarding the log of a run under the logging oracle gives back the computation. -/
 @[simp]
-lemma fst_map_run_simulateQ {spec : OracleSpec.{0, 0} ι} {α : Type}
+lemma fst_map_run_simulateQ {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
     (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa := by
-  rw [loggingOracle, QueryImpl.fst_map_run_withLogging, simulateQ_ofLift_eq_self]
+  rw [loggingOracle, QueryImpl.fst_map_run_withLogging, simulateQ_id']
 
 @[simp]
 lemma run_simulateQ_bind_fst {spec : OracleSpec.{0, 0} ι} {α β : Type}
@@ -509,6 +630,7 @@ lemma run_simulateQ_loggingOracle_query_bind
 
 section isQueryBound
 
+/-- A run under the logging oracle makes at most `n` queries exactly when the computation does. -/
 theorem isTotalQueryBound_run_simulateQ_loggingOracle_iff
     {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type}
     (oa : OracleComp spec α) (n : ℕ) :
@@ -571,7 +693,7 @@ theorem log_length_le_of_mem_support_run_simulateQ
   induction oa using OracleComp.inductionOn generalizing n z with
   | pure x =>
       simp only [simulateQ_pure] at hz
-      subst hz
+      obtain rfl := (mem_support_pure_iff _ _).mp hz
       simp
   | query_bind t mx ih =>
       rw [isTotalQueryBound_query_bind_iff] at hbound
@@ -622,7 +744,7 @@ theorem holds_of_mem_log_of_mem_support_run_simulateQ
   induction oa using OracleComp.inductionOn generalizing z with
   | pure x =>
       simp only [simulateQ_pure] at hz
-      subst hz
+      obtain rfl := (mem_support_pure_iff _ _).mp hz
       simp
   | query_bind t mx ih =>
       rw [allQueriesSatisfy_query_bind_iff] at hbound
@@ -637,10 +759,34 @@ theorem holds_of_mem_log_of_mem_support_run_simulateQ
 
 end isQueryBound
 
-/-- Add a query log to a computation using a logging oracle. -/
+/-- `mx.withQueryLog` runs `mx` against its own oracles and returns its output together with the
+log of every query it made and the answer it received, in order. It is
+`(simulateQ spec.loggingOracle mx).run`. The log of `mx >>= f` is the log of `mx` followed by the
+log of `f` (`withQueryLog_bind`). -/
 @[expose, reducible] def withQueryLog {α} (mx : OracleComp spec α) :
     OracleComp spec (α × QueryLog spec) :=
-  WriterT.run (simulateQ (QueryImpl.ofLift spec (OracleComp spec)).withLogging mx)
+  WriterT.run (simulateQ (QueryImpl.id' spec).withLogging mx)
+
+section runWithLoggedOracle
+
+variable {κ : Type u} {spec' : OracleSpec.{u, u} κ} {m : Type u → Type v} [Monad m]
+  [MonadLiftT (OracleComp spec) m]
+
+/-- Run `oa`, whose oracles are the ambient oracles `spec` and an added interface `spec'`, in a
+monad `m` that lifts `OracleComp spec`. Queries to `spec` pass through unchanged, `impl` answers
+queries to `spec'`, and the result pairs the output of `oa` with the log of every `spec'` query and
+its answer. Chosen-message games are instances: `impl` is the scheme's signing or tagging algorithm
+under a fixed key (`SignatureAlg.runWithSigningOracle_eq_runWithLoggedOracle`,
+`MacAlg.runWithTaggingOracle_eq_runWithLoggedOracle`). -/
+@[expose] def runWithLoggedOracle (impl : QueryImpl spec' m) (oa : OracleComp (spec + spec') α) :
+    m (α × QueryLog spec') :=
+  (simulateQ (spec.passthrough + impl.withLogging) oa).run
+
+lemma runWithLoggedOracle_def (impl : QueryImpl spec' m) (oa : OracleComp (spec + spec') α) :
+    runWithLoggedOracle impl oa = (simulateQ (spec.passthrough + impl.withLogging) oa).run :=
+  rfl
+
+end runWithLoggedOracle
 
 /-- Query logging is resource-transparent: it preserves the exact total query-bound predicate. -/
 theorem isTotalQueryBound_withQueryLog_iff {α : Type}
@@ -648,7 +794,21 @@ theorem isTotalQueryBound_withQueryLog_iff {α : Type}
     IsTotalQueryBound mx.withQueryLog n ↔ IsTotalQueryBound mx n := by
   simpa [withQueryLog] using
     (isTotalQueryBound_run_simulateQ_withLogging_iff
-      (QueryImpl.ofLift spec (OracleComp spec)) mx n)
+      (QueryImpl.id' spec) mx n)
+
+/-- Query logging preserves every predicate-targeted query bound. -/
+theorem isQueryBoundP_withQueryLog_iff {α : Type} (mx : OracleComp spec α) (p : ι → Prop)
+    [DecidablePred p] (n : ℕ) :
+    IsQueryBoundP mx.withQueryLog p n ↔ IsQueryBoundP mx p n := by
+  simpa [withQueryLog] using
+    (isQueryBoundP_run_simulateQ_withLogging_iff
+      (QueryImpl.id' spec) mx p n)
+
+/-- A logged program makes the queries of the program. -/
+theorem allQueriesSatisfy_withQueryLog_iff {α : Type} (mx : OracleComp spec α) (P : ι → Prop) :
+    AllQueriesSatisfy mx.withQueryLog P ↔ AllQueriesSatisfy mx P := by
+  rw [allQueriesSatisfy_def, allQueriesSatisfy_def]
+  exact isQueryBound_iff_of_map_eq (loggingOracle.fst_map_run_simulateQ mx) _ _
 
 /-- Logging after substitution records the target queries actually made by each handler program.
 One source query may make zero, one, or many target queries, in the handler's execution order.
@@ -662,11 +822,15 @@ theorem withQueryLog_simulateQ {ι κ : Type} {source : OracleSpec ι}
   unfold OracleComp.withQueryLog OracleSpec.loggingOracle
   rw [QueryImpl.simulateQ_compose]
 
-/-- Erase an intrinsic execution path to its output and query log. -/
-@[expose, reducible] def pathLogResult {i : Type} {oSpec : OracleSpec.{0, 0} i} {β : Type}
+/-- `pathLogResult mx path` is the output of `mx` along the execution path `path`, paired with
+the query log of that path. The query index, the answers and the output may lie in any universes.
+`PFunctor.FreeM.map (pathLogResult mx) (PFunctor.FreeM.withPath mx)` therefore logs a program even
+when its log lies in a larger universe than its answers. When the index, the answers and the output
+all lie in `Type`, it is `mx.withQueryLog` (`map_pathLogResult_withPath`). -/
+@[expose, reducible] def pathLogResult {i : Type u} {oSpec : OracleSpec.{u, v} i} {β : Type w}
     (mx : OracleComp oSpec β) (path : PFunctor.FreeM.Path mx) :
     β × QueryLog oSpec :=
-  (PFunctor.FreeM.output mx path, PFunctor.FreeM.Path.trace mx path)
+  (PFunctor.FreeM.output mx path, (PFunctor.FreeM.Path.trace mx path).toList)
 
 @[reducible] private def loggedPath
     {i : Type} {oSpec : OracleSpec.{0, 0} i} {β : Type}
@@ -727,7 +891,7 @@ theorem map_pathLogResult_withPath
 
 /-- `withQueryLog` distributes over `bind`: the combined log is the
 concatenation of the prefix's log and the continuation's log. -/
-lemma withQueryLog_bind {ι : Type} {spec : OracleSpec.{0, 0} ι} {α β : Type}
+lemma withQueryLog_bind {ι : Type u} {spec : OracleSpec.{u, u} ι} {α β : Type u}
     (mx : OracleComp spec α) (my : α → OracleComp spec β) :
     (mx >>= my).withQueryLog =
       mx.withQueryLog >>= fun p => Prod.map id (p.2 ++ ·) <$> (my p.1).withQueryLog := by
@@ -736,17 +900,43 @@ lemma withQueryLog_bind {ι : Type} {spec : OracleSpec.{0, 0} ι} {α β : Type}
 /-- `withQueryLog` of `pure x` produces `(x, [])` — no oracle queries,
 empty log. -/
 @[simp, grind =]
-lemma withQueryLog_pure {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (x : α) :
+lemma withQueryLog_pure {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u} (x : α) :
     (pure x : OracleComp spec α).withQueryLog = pure (x, []) :=
   rfl
 
 /-- `withQueryLog` of a single `query t` produces `(u, [⟨t, u⟩])` where
 `u` is the oracle response: one query, one log entry. -/
 lemma withQueryLog_query
-    {ι : Type} {spec : OracleSpec.{0, 0} ι} (t : spec.Domain) :
+    {ι : Type u} {spec : OracleSpec.{u, u} ι} (t : spec.Domain) :
     (liftM (OracleSpec.query t) : OracleComp spec _).withQueryLog =
       liftM (OracleSpec.query t) >>= fun u => pure (u, [⟨t, u⟩]) := by
   simp [withQueryLog]
+
+/-- Substituting into the logged path run and then forgetting the log is substituting into the
+program. The query index, the answers and the output may lie in any universes. -/
+theorem map_fst_subst_map_pathLogResult_withPath {i : Type u} {oSpec : OracleSpec.{u, v} i}
+    {κ : Type u'} {target : OracleSpec.{u', v'} κ} {β : Type w}
+    (impl : QueryImpl oSpec (OracleComp target)) (mx : OracleComp oSpec β) :
+    PFunctor.FreeM.map Prod.fst
+        (subst impl (PFunctor.FreeM.map (pathLogResult mx) (PFunctor.FreeM.withPath mx))) =
+      subst impl mx := by
+  rw [← subst_freeM_map, ← PFunctor.FreeM.comp_map]
+  exact congrArg (subst impl) (PFunctor.FreeM.map_output_withPath mx)
+
+/-- When the log lies in the answer universe, substituting into the logged path run is running
+the logging handler. -/
+theorem subst_map_pathLogResult_withPath {i : Type} {oSpec : OracleSpec.{0, 0} i}
+    {κ : Type u'} {target : OracleSpec.{u', 0} κ} {β : Type}
+    (impl : QueryImpl oSpec (OracleComp target)) (mx : OracleComp oSpec β) :
+    subst impl (PFunctor.FreeM.map (pathLogResult mx) (PFunctor.FreeM.withPath mx)) =
+      (simulateQ impl.withLogging mx).run := by
+  rw [subst_eq_simulateQ, map_pathLogResult_withPath]
+  induction mx using OracleComp.inductionOn with
+  | pure x => rfl
+  | query_bind t k ih =>
+    rw [withQueryLog_bind, withQueryLog_query]
+    simp [ih]
+    rfl
 
 /-- **Self-log fixed point.** The two log layers produced by
 `oa.withQueryLog.withQueryLog` agree on every support point: simulating the
@@ -862,9 +1052,9 @@ lemma withQueryLog_liftComp_left_of_query {ι₁ ι₂ : Type} {oSpec : OracleSp
       = (liftComp ((simulateQ loggingOracle X).run) (oSpec + spec₂) (h := i₁)) >>= fun p =>
           pure (p.1, QueryLog.inl p.2) := by
   let : MonadLiftT (OracleQuery oSpec) (OracleQuery (oSpec + spec₂)) := i₁
-  let impl : QueryImpl oSpec (OracleComp (oSpec + spec₂)) := fun t => liftM (oSpec.query t)
+  let impl : QueryImpl oSpec (OracleComp (oSpec + spec₂)) := ⟨fun t => liftM (oSpec.query t)⟩
   have hi (t : oSpec.Domain) : impl t = HasQuery.query (spec := oSpec + spec₂) (.inl t) := by
-    simpa only [liftComp_liftM_query] using hq t
+    simpa only [liftComp_liftM_query, impl, QueryImpl.mk_apply] using hq t
   have hquery (t : oSpec.Domain) :
       (simulateQ impl (liftM (oSpec.query t) : OracleComp oSpec _)).withQueryLog =
         (fun p => (p.1, p.2.map (fun e => ⟨.inl e.1, e.2⟩))) <$>

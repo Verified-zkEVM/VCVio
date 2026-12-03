@@ -154,20 +154,19 @@ Its nine rows, read off the emitted C rather than off their names:
   elements.
 * `instFinEnumBool_toMathlib` — `FinEnum Bool` built by `FinEnum.ofList [true, false]`, so
   the two-element list really is materialised at load.
-* `FinRatPMF.Demo.instFinEnumBool_vCVio`, `instFinEnumUSize_vCVio`,
-  `instFinEnumISize_vCVio` — hand-written `FinEnum.mk` instances, initialised at load but
-  materialising nothing: a numeral and two closures. The `USize` and `ISize` rows are the
-  ones worth re-reading if `FinEnum`'s constructors ever change, since their `card` is
-  `2 ^ System.Platform.numBits`.
+* `instFinEnumUSize_vCVio` and `instFinEnumISize_vCVio` — hand-written `FinEnum.mk`
+  instances. The module computes the cardinality `2 ^ System.Platform.numBits` once. Each
+  initialiser stores that shared value in a constructor with the equivalence to `Fin` and a
+  decidable-equality closure, without enumerating the type. They are the rows worth re-reading if
+  `FinEnum`'s constructors ever change.
 * `VCVioTest.Computability.toyForkProb` — a load-time value that applies a parameterised
   `FinEnum` instance for a two-element coin spec.
-* `SMDTOpenPREFinalValidityTest.instFintypeInput` (a one-element `Fintype`) and
-  `VCVioTest.PFunctorFacade.instFintypeTriPFunctor` (a `PFunctor.Fintype`, a different class,
-  whose `Fin 3` instance sits inside a lambda) — these two are **not** initialised at load at
-  all: the emitter lays each of them out as a static literal
-  (`LEAN_EXPORT const lean_object* … = (const lean_object*)&…___closed__0_value;`). They are
-  the price of the over-approximation `isCompiledValue` documents, and they are why that
-  docstring says what it costs.
+* `FinRatPMF.Demo.instFinEnumBool_vCVio` (a hand-written `FinEnum.mk` on `Bool`) and
+  `SMDTOpenPREFinalValidityTest.instFintypeInput` (a one-element `Fintype`) are **not**
+  initialised at load at all: the emitter lays each of them out as a static literal
+  (`LEAN_EXPORT const lean_object* … = (const lean_object*)&…___closed__N_value;`). They
+  are the price of the over-approximation `isCompiledValue` documents, and they are why
+  that docstring says what it costs.
 
 Known limits, measured or constructed rather than assumed. The first two are about *size*,
 which this gate cannot see at all; the next three about what it can and cannot name; the
@@ -362,8 +361,8 @@ that naming one of their *builders* in a load-time value means the collection is
   every instance carries one.
 * `FinEnum` qualifies through its constructors rather than its signature. Its fields are
   `card : ℕ` and `equiv : α ≃ Fin card`, which a hand-written instance can fill with a
-  numeral and two closures (`instance : FinEnum USize where card := 2 ^ …; equiv := ⟨…⟩`
-  materialises nothing) — but every Mathlib instance for a composite type is built by
+  number and two functions (`instance : FinEnum USize where card := 2 ^ …; equiv := ⟨…⟩`
+  builds no list of elements) — but every Mathlib instance for a composite type is built by
   `FinEnum.ofList xs h = ofNodupList xs.dedup …`, which takes a **materialised list of every
   element**, deduplicates it, sets `card := xs.length` and captures the list in both
   directions of the equivalence. `FinEnum.prod`, `sum`, `fin`, `Finset.finEnum`,
@@ -430,11 +429,11 @@ tool does and neither can be consulted from here. Measured over the seven swept 
 the other **293 are every one of them emitted as a static literal** —
 `LEAN_EXPORT const lean_object* X = (const lean_object*)&X___closed__N_value;`, checked by
 C symbol for all 293, and mostly notation constants. A literal cannot enumerate a type, so
-the surplus can only cost a false positive — and it costs exactly two, both in the test
-libraries: `SMDTOpenPREFinalValidityTest.instFintypeInput` and
-`VCVioTest.PFunctorFacade.instFintypeTriPFunctor` are baseline rows for constants the
-emitter proves are never evaluated at load. The LLVM backend has no such exemption at all,
-so there the mirror is exact and neither row is a false positive. -/
+the surplus can only cost a false positive. It costs exactly two, one in `VCVio` and one
+in the test libraries: `FinRatPMF.Demo.instFinEnumBool_vCVio` and
+`SMDTOpenPREFinalValidityTest.instFintypeInput` are baseline rows for constants the emitter
+proves are never evaluated at load. The LLVM backend has no such exemption at all, so there
+the mirror is exact and neither row is a false positive. -/
 def isCompiledValue (env : Environment) (n : Name) : Bool :=
   match Lean.IR.findEnvDecl env n with
   | some (.fdecl (xs := xs) ..) => xs.isEmpty
@@ -713,7 +712,7 @@ structure Accepted where
   deriving FromJson, ToJson, Inhabited
 
 /-- The committed baseline: the constants whose load-time enumeration has been reviewed and
-accepted, in the shape of `scripts/axiom_baseline.json`. -/
+accepted. -/
 structure Baseline where
   accepted : Array Accepted
   deriving FromJson, ToJson

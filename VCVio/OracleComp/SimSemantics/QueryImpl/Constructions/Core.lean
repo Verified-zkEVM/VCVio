@@ -11,14 +11,16 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 /-!
 # Composition and instrumentation of oracle handlers
 
-`preInsert` and `postInsert` are the building blocks for instrumented `QueryImpl` values. Both
-take a base `QueryImpl spec m` and a per-query side effect, and produce a `QueryImpl spec n` that
-wraps the base with that side effect:
+This file defines `QueryImpl.preInsert` and `QueryImpl.postInsert`, the building blocks for
+instrumented handlers: handlers that answer like a base handler and also record something, such as
+a trace, a cost or a log. Both take a base handler `so : QueryImpl spec m` and a per-query side
+effect in a monad `n` that `m` lifts into, and produce a handler `QueryImpl spec n` that wraps the
+base with that side effect:
 
 * `preInsert so nx` runs `nx t` *before* the handler `so t`. The side effect happens
   unconditionally, including when the handler later fails.
-* `postInsert so nx` runs `nx t u` *after* the handler returns response `u`, so the side
-  effect can depend on the response and is skipped when the handler fails.
+* `postInsert so nx` runs `nx t u` *after* the handler returns response `u`. The side effect
+  can depend on the response and is skipped when the handler fails.
 
 Their theory is parametric in a projection `proj : ∀ {γ}, n γ → m γ` that strips the
 instrumentation and preserves monadic composition. `proj_simulateQ_preInsert` identifies the
@@ -26,16 +28,32 @@ projected instrumented execution with the base execution, so every observation o
 (output measures, events, supports) transfers by rewriting with it.
 `support_proj_simulateQ_preInsert` and `finSupport_proj_simulateQ_preInsert` record the support
 forms, and `simulateQ_preInsert.induct` is the underlying induction principle; the `postInsert`
-analogues are parallel. Query-bound transfer through these wrappers lives in
-`QueryTracking/QueryBound.lean`.
+analogues are parallel. Query-bound transfer through these wrappers is in
+`QueryTracking/QueryBound/Simulation.lean`.
 
 Most of the wrappers in `QueryTracking/` (`withTraceBefore`, `withTrace`,
 `withTraceAppendBefore`, `withTraceAppend`, `withCost`, `withCounting`, `withAddCost`,
-`withUnitCost`, `withLogging`, `appendInputLog`) bottom out at these combinators. New
+`withUnitCost`, `withLogging`, `appendInputLog`) are built from these combinators. New
 instrumentation should follow the same pattern when its shape is "for each query, run a
-side effect and delegate". Wrappers whose control flow is conditional on external state
-or the would-be response (cache-on-hit, seed fallback, budget gating) need a custom
-`QueryImpl` and stay outside this hierarchy.
+side effect and delegate". Wrappers whose control flow depends on external state
+or on the answer the base handler would give (a cache hit, a seed fallback, a query budget)
+need a custom `QueryImpl` and stay outside this hierarchy.
+
+## Main definitions
+
+* `QueryImpl.preInsert so nx`: on each query `t`, runs `nx t` and then answers with `so t`.
+* `QueryImpl.postInsert so nx`: on each query `t`, answers with `so t` and then runs `nx t u` on
+  the answer `u`.
+
+## Main statements
+
+* `QueryImpl.proj_simulateQ_preInsert`, `QueryImpl.proj_simulateQ_postInsert`: a projection that
+  preserves `pure` and bind and removes the side effect of each query turns the instrumented run
+  back into `simulateQ so oa`.
+* `QueryImpl.simulateQ_preInsert.induct`, `QueryImpl.simulateQ_postInsert.induct`: induction on
+  `oa` for statements about the projected instrumented run.
+* `QueryImpl.simulateQ_preInsert_const_pure`, `QueryImpl.simulateQ_postInsert_const_pure`: a side
+  effect that is constantly `pure x` gives the lift of `simulateQ so oa`.
 -/
 
 public section
@@ -53,10 +71,17 @@ variable {m : Type u → Type v}
     {n : Type u → Type w} [Monad n] [MonadLiftT m n]
     {ι : Type*} {spec : OracleSpec ι} {α β γ : Type u}
 
-/-- Oracle-facing compatibility alias for `PFunctor.Handler.preInsert`. -/
-abbrev preInsert (so : QueryImpl spec m) (nx : spec.Domain → n α) :
+/-- The handler that on each query `t` first runs `nx t` in `n`, discards its result, and then
+answers with `so t` lifted into `n`. It is `PFunctor.Handler.preInsert` on the underlying
+handler. -/
+@[expose] def preInsert (so : QueryImpl spec m) (nx : spec.Domain → n α) :
     QueryImpl spec n :=
-  PFunctor.Handler.preInsert (P := spec.toPFunctor) so nx
+  ofHandler (so.toHandler.preInsert nx)
+
+@[simp]
+lemma preInsert_apply_seqRight (so : QueryImpl spec m) (nx : spec.Domain → n α)
+    (t : spec.Domain) : so.preInsert nx t = nx t *> liftM (so t) :=
+  PFunctor.Handler.preInsert_apply so.toHandler nx t
 
 @[grind =]
 lemma preInsert_apply [LawfulMonad n] (so : QueryImpl spec m) (nx : spec.Domain → n α)
@@ -130,9 +155,10 @@ lemma simulateQ_preInsert_const_pure [Monad m]
     (so : QueryImpl spec m) (x : α) (oa : OracleComp spec β) :
     simulateQ (so.preInsert (fun _ => (pure x : n α))) oa = liftM (simulateQ so oa) := by
   have h : so.preInsert (fun _ => (pure x : n α)) = so.liftTarget n := by
-    funext t; simp
+    ext t : 1; simp
   rw [h, simulateQ_liftTarget]
 
+/-- The projected `preInsert` run has the same support as `simulateQ so oa`. -/
 lemma support_proj_simulateQ_preInsert [Monad m]
     [LawfulMonad m] [LawfulMonad n] [MonadAttach m]
     (so : QueryImpl spec m) (nx : spec.Domain → n α)
@@ -145,6 +171,7 @@ lemma support_proj_simulateQ_preInsert [Monad m]
     support (proj (simulateQ (so.preInsert nx) oa)) = support (simulateQ so oa) := by
   rw [proj_simulateQ_preInsert so nx proj hproj_pure hproj_bind hproj_apply]
 
+/-- The projected `preInsert` run has the same `finSupport` as `simulateQ so oa`. -/
 lemma finSupport_proj_simulateQ_preInsert [Monad m]
     [LawfulMonad m] [LawfulMonad n] [MonadAttach m] [HasEvalFinset m] [DecidableEq β]
     (so : QueryImpl spec m) (nx : spec.Domain → n α)
@@ -164,19 +191,21 @@ section insertPost
 variable {m : Type u → Type v} {n : Type u → Type w} [Monad n] [MonadLiftT m n]
     {ι : Type*} {spec : OracleSpec ι}
 
-/-- Oracle-facing compatibility alias for `PFunctor.Handler.postInsert`. -/
-abbrev postInsert (so : QueryImpl spec m) {α}
+/-- The handler that on each query `t` answers with `so t` lifted into `n`, then runs `nx t u` on
+the answer `u`, discards its result, and returns `u`. It is `PFunctor.Handler.postInsert` on the
+underlying handler. -/
+@[expose] def postInsert (so : QueryImpl spec m) {α}
     (nx : (t : spec.Domain) → spec.Range t → n α) :
     QueryImpl spec n :=
-  PFunctor.Handler.postInsert (P := spec.toPFunctor) so nx
+  ofHandler (so.toHandler.postInsert nx)
 
 variable {α β : Type u}
 
-@[grind =]
+@[simp, grind =]
 lemma postInsert_apply (so : QueryImpl spec m)
     (nx : (t : spec.Domain) → spec.Range t → n α) (t : spec.Domain) :
     so.postInsert nx t = (do let u ← liftM (so t); let _ ← nx t u; return u) := by
-  exact PFunctor.Handler.postInsert_apply (P := spec.toPFunctor) so nx t
+  exact PFunctor.Handler.postInsert_apply so.toHandler nx t
 
 /-- One-step characterisation of `simulateQ (postInsert so nx)` on a single query. -/
 lemma simulateQ_postInsert_query [LawfulMonad n]
@@ -244,9 +273,10 @@ lemma simulateQ_postInsert_const_pure
     [LawfulMonad m] [LawfulMonad n] [LawfulMonadLiftT m n]
     (so : QueryImpl spec m) (x : α) (oa : OracleComp spec β) :
     simulateQ (so.postInsert (fun _ _ => (pure x : n α))) oa = liftM (simulateQ so oa) := by
-  have h : so.postInsert (fun _ _ => (pure x : n α)) = so.liftTarget n := by funext t; simp
+  have h : so.postInsert (fun _ _ => (pure x : n α)) = so.liftTarget n := by ext t : 1; simp
   rw [h, simulateQ_liftTarget]
 
+/-- The projected `postInsert` run has the same support as `simulateQ so oa`. -/
 lemma support_proj_simulateQ_postInsert
     [LawfulMonad m] [LawfulMonad n] [MonadAttach m]
     (so : QueryImpl spec m) (nx : (t : spec.Domain) → spec.Range t → n α)
@@ -259,6 +289,7 @@ lemma support_proj_simulateQ_postInsert
     support (proj (simulateQ (so.postInsert nx) oa)) = support (simulateQ so oa) := by
   rw [proj_simulateQ_postInsert so nx proj hproj_pure hproj_bind hproj_apply]
 
+/-- The projected `postInsert` run has the same `finSupport` as `simulateQ so oa`. -/
 lemma finSupport_proj_simulateQ_postInsert
     [LawfulMonad m] [LawfulMonad n] [MonadAttach m] [HasEvalFinset m] [DecidableEq β]
     (so : QueryImpl spec m) (nx : (t : spec.Domain) → spec.Range t → n α)

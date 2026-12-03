@@ -5,7 +5,11 @@ Authors: Devon Tuma, Quang Dao
 -/
 
 module
-public import VCVio.EvalDist.Defs.Measure.Deterministic
+public import PolyFun.Control.Monad.Measure.Deterministic
+public import VCVio.EvalDist.Defs.Measure.Core
+public import VCVio.EvalDist.ProbabilityNotation
+public import ToMathlib.Control.Except
+public import ToMathlib.Control.Option
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.ProbCompLift
 public import PolyFun.Control.Monad.Hom
@@ -13,7 +17,24 @@ public import PolyFun.Control.Monad.Hom
 /-!
 # Asymmetric Encryption Schemes
 
-Core definitions for asymmetric encryption schemes and correctness.
+This file defines `AsymmEncAlg m M PK SK C`, a public-key encryption scheme whose key generation,
+encryption and decryption are computations in a monad `m`. The structure holds only the
+algorithms. Probabilities come from a `ProbCompRuntime m`, which gives `m` an output measure and a
+way to run `ProbComp` sampling inside `m`. `AsymmEncAlg.PerfectlyCorrect` and the games for
+schemes in a general monad take the runtime as an argument; games stated for schemes in `ProbComp`
+use its output distribution directly.
+
+## Main definitions
+
+* `AsymmEncAlg m M PK SK C`: key generation, encryption and decryption, with decryption returning
+  `none` on rejection. `PKE_Alg` is another name for it.
+* `AsymmEncAlg.ExplicitCoins`: a scheme whose encryption is a function of the encryption coins,
+  given as an argument of type `R`.
+* `AsymmEncAlg.ExplicitCoins.toAsymmEncAlg`: the scheme that samples the coins uniformly.
+* `AsymmEncAlg.map`: the scheme obtained by applying a monad morphism to each algorithm.
+* `AsymmEncAlg.correctnessExperiment`: generate keys, encrypt a message, decrypt, and compare.
+* `AsymmEncAlg.PerfectlyCorrect`: the correctness experiment returns `true` with probability `1`
+  for every message.
 -/
 
 @[expose] public section
@@ -22,10 +43,10 @@ open OracleSpec OracleComp ENNReal
 
 universe u v w
 
-/-- An `AsymmEncAlg` with message space `M`, key spaces `PK` and `SK`, and ciphertexts in `C`.
-`m` is the monad used to execute key generation, encryption, and decryption. The scheme data stays
-purely algorithmic; probabilistic semantics and public-randomness injection are supplied
-separately when defining security experiments. -/
+/-- A public-key encryption scheme with messages `M`, public keys `PK`, secret keys `SK` and
+ciphertexts `C`, whose algorithms run in the monad `m`. The structure holds only the algorithms.
+Experiments over a general monad take a `ProbCompRuntime m` separately, which gives the
+probabilities and runs the experiment's own sampling in `m`. -/
 @[ext]
 structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
   /-- Sample a public/secret key pair. -/
@@ -37,9 +58,11 @@ structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
 
 /-- An explicit-coins asymmetric encryption scheme in the monad `m`.
 
-Key generation runs in `m`, while encryption and decryption become pure once the randomness type
-`R` is supplied explicitly. This is the natural refinement used by FO-style transforms, where the
-coins are sampled externally or derived from an oracle. -/
+Key generation runs in `m`. Encryption is a pure function of the public key, the message and coins
+of type `R`, and decryption is a pure function of the secret key and the ciphertext. This form is
+for constructions that choose the coins themselves, for example by deriving them from a hash of the
+message, as the Fujisaki–Okamoto T transform does. `AsymmEncAlg.ExplicitCoins.toAsymmEncAlg`
+recovers an ordinary scheme by sampling the coins uniformly. -/
 structure AsymmEncAlg.ExplicitCoins (m : Type → Type u) [Monad m] (M PK SK R C : Type) where
   /-- Sample a public/secret key pair. -/
   keygen : m (PK × SK)
@@ -85,10 +108,12 @@ section Correct
 
 variable [DecidableEq M]
 
-/-- Correctness experiment: returns `true` iff decrypting the ciphertext recovers the message.
+/-- Correctness experiment for the message `msg`: generate a key pair, encrypt `msg`, decrypt the
+ciphertext, and return `true` exactly when decryption gives `some msg`. `PerfectlyCorrect` asks
+that it return `true` with probability `1`.
 
-The game returns a `Bool` directly rather than using `guard`, so it does not require
-`AlternativeMonad`. -/
+The experiment returns a `Bool` instead of failing with `guard`, which keeps it usable in monads
+without an `AlternativeMonad` instance. -/
 def correctnessExperiment (msg : M) : m Bool := do
   let (pk, sk) ← encAlg.keygen
   let c ← encAlg.encrypt pk msg
@@ -106,8 +131,8 @@ namespace ExplicitCoins
 variable {m : Type → Type v} [Monad m] {M PK SK R C : Type}
   (encAlg : AsymmEncAlg.ExplicitCoins m M PK SK R C)
 
-/-- Forget the explicit-coins presentation by sampling the coins through the ambient runtime's
-public-randomness capability. -/
+/-- The ordinary scheme of an explicit-coins scheme: encryption samples coins uniformly from `R`,
+run in `m` through `runtime.liftProbComp`, and decryption returns the pure result. -/
 def toAsymmEncAlg [SampleableType R] (runtime : ProbCompRuntime m) : AsymmEncAlg m M PK SK C :=
   { keygen := encAlg.keygen
     encrypt pk msg := do

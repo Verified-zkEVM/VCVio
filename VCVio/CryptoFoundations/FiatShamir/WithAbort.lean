@@ -15,28 +15,53 @@ public import VCVio.OracleComp.HasQuery.Basic
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.ProbCompLift
-public import VCVio.EvalDist.Defs.Semantics.Core
+public import PolyFun.Control.Monad.Measure.SemanticsVia
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
 
 /-!
 # Fiat-Shamir-with-aborts transform
 
-Signing variant of Fiat-Shamir used by lattice schemes such as ML-DSA. On
-input `(pk, sk, msg)` the prover runs a commit-hash-respond loop up to
-`maxAttempts` times, returning the first non-aborting transcript or `none`
-if every attempt aborts.
+This file defines the Fiat-Shamir-with-aborts transform, the variant of Fiat-Shamir used by
+lattice signature schemes such as ML-DSA. It turns an identification scheme whose prover may
+abort (`IdenSchemeWithAbort`) into a signature scheme in the random-oracle model. To sign `msg`,
+the signer repeats up to `maxAttempts` times: commit to get `w'`, query the random oracle on
+`(msg, w')` for a challenge, and try to respond. It returns the first attempt that does not
+abort, or `none` if every attempt aborts. Verification rejects `none` and otherwise queries the
+random oracle on `(msg, w')` and runs the identification verifier.
 
-This file holds the scheme definition, the random-oracle runtime bundle, and
-the core cache invariant that drives the correctness proof. Cost-accounting
-lemmas, expected query costs, and the EUF-CMA security statement live in the
-`FiatShamir.WithAbort.Cost`, `FiatShamir.WithAbort.ExpectedCost`, and
-`FiatShamir.WithAbort.Security` submodules.
+Cost accounting, expected query costs and the EUF-CMA security theorem are in
+`VCVio.CryptoFoundations.FiatShamir.WithAbort.Cost`,
+`VCVio.CryptoFoundations.FiatShamir.WithAbort.ExpectedCost` and
+`VCVio.CryptoFoundations.FiatShamir.WithAbort.Security`.
+
+## Main definitions
+
+* `fsAbortSignAttempt`: one commit, hash and respond attempt, returning the commitment and an
+  optional response.
+* `fsAbortSignLoop`: up to `n` attempts, returning the first one that does not abort.
+* `FiatShamirWithAbort ids hr M maxAttempts`: the signature scheme, with signatures in
+  `Option (Commit × Resp)`.
+* `FiatShamirWithAbort.inROM`: the scheme in `OracleComp (unifSpec + (M × Commit →ₒ Chal))`.
+* `FiatShamirWithAbort.runtime M`: the random-oracle semantics, a lazily sampled random oracle
+  started from the empty cache.
+
+## Main statements
+
+* `FiatShamirWithAbort.fsAbortSignLoop_cache_invariant`: when the signing loop returns
+  `some (w, z)`, the random-oracle cache holds a challenge at `(msg, w)` under which `(w, z)`
+  verifies.
+* `FiatShamirWithAbort.correct`: if the identification scheme is complete and signing aborts
+  with probability at most `δ` for every valid key pair and message, the key generation, signing
+  and verification run accepts with probability at least `1 - δ`.
 
 ## References
 
 - Barbosa et al., *Fixing and Mechanizing the Security Proof of Fiat-Shamir
   with Aborts and Dilithium*, CRYPTO 2023 (ePrint 2023/246)
 - EasyCrypt `FSabort.eca`, `SimplifiedScheme.ec`
-- NIST FIPS 204, Algorithms 2 (ML-DSA.Sign) and 3 (ML-DSA.Verify)
+- NIST FIPS 204, Algorithms 2 (ML-DSA.Sign), 3 (ML-DSA.Verify) and 7 (ML-DSA.Sign_internal),
+  and Appendix C (Loop Bounds)
 -/
 
 @[expose] public section
@@ -51,7 +76,7 @@ variable {Stmt Wit Commit PrvState Chal Resp : Type}
 /-- One signing attempt for the Fiat-Shamir-with-aborts transform.
 
 This performs a single commit-hash-respond cycle and returns the public commitment together with
-either a response or an abort marker. Unlike [`fsAbortSignLoop`], it never retries internally. -/
+either a response or an abort marker. Unlike `fsAbortSignLoop`, it never retries. -/
 def fsAbortSignAttempt (ids : IdenSchemeWithAbort Stmt Wit Commit PrvState Chal Resp rel)
     {m : Type → Type v} [Monad m]
     (M : Type) [MonadLiftT ProbComp m] [HasQuery (M × Commit →ₒ Chal) m]
@@ -124,19 +149,21 @@ section runtime
 
 variable (M : Type) [DecidableEq M] [DecidableEq Commit] [SampleableType Chal]
 
-/-- Runtime bundle for the Fiat-Shamir-with-aborts random-oracle world. -/
+/-- The random-oracle semantics of the Fiat-Shamir-with-aborts scheme: uniform sampling, and a
+lazily sampled random oracle for the hash queries, started from the empty cache. -/
 noncomputable def runtime : ProbCompRuntime (OracleComp (unifSpec + (M × Commit →ₒ Chal))) :=
   ProbCompRuntime.rom (M × Commit →ₒ Chal)
 
-/-- The Fiat-Shamir-with-aborts runtime is the visible measure of the explicit lazy
-random-oracle simulation from the empty cache. -/
+/-- Under `runtime M`, the distribution of `oa` is the output distribution of the lazy
+random-oracle simulation of `oa` started from the empty cache. -/
 lemma runtime_evalDist_eq_simulateQ_run'
     {α : Type} [MeasurableSpace α]
     (oa : OracleComp (unifSpec + (M × Commit →ₒ Chal)) α) :
     (runtime M).evalDist oa = 𝒟[(simulateQ (M × Commit →ₒ Chal).romImpl oa).run' ∅] :=
   rfl
 
-/-- The runtime commutes with a lifted plain-probability prefix. -/
+/-- Under `runtime M`, a lifted `ProbComp` prefix `liftM oa >>= rest` has the distribution of
+`oa` followed by the distribution of `rest x` for each outcome `x`. -/
 lemma runtime_evalDist_bind_liftComp
     {α β : Type} [MeasurableSpace α] [DiscreteMeasurableSpace α] [MeasurableSpace β]
     (oa : ProbComp α)
@@ -274,8 +301,9 @@ The bound concerns the stateful random-oracle execution, including its persisten
 A one-attempt power formula for a stateless handler does not by itself establish this bound.
 
 Unlike the CRYPTO 2023 paper and EasyCrypt formalization (which use an unbounded signing loop
-and do not state a correctness theorem), this formulation uses a bounded loop with
-`maxAttempts` iterations, matching FIPS 204 Algorithm 7 (ML-DSA.Sign_internal). -/
+and do not state a correctness theorem), this formulation bounds the loop at `maxAttempts`
+iterations. FIPS 204 Algorithm 7 (ML-DSA.Sign_internal) also loops without a bound, and its
+Appendix C allows an implementation to bound the loop at no fewer than 814 iterations. -/
 theorem correct
     (hc : ids.Complete) (maxAttempts : ℕ) (δ : ENNReal)
     (h_abort : ∀ (pk : Stmt) (sk : Wit), rel pk sk = true →
