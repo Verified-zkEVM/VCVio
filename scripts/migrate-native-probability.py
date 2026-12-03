@@ -4,6 +4,8 @@
 Usage:
   uv run --no-project --python 3.12 python scripts/migrate-native-probability.py [--dry-run] PATH...
 
+Use --from-tag OLD --to-tag NEW to apply only the recorded upgrades in that interval.
+
 Each PATH is a Lean file or a directory searched recursively for `*.lean`. Files are rewritten
 in place unless `--dry-run` is given, in which case a unified diff is printed instead.
 
@@ -35,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import re
 import sys
 from pathlib import Path
@@ -1259,7 +1262,8 @@ IMPORT_LINE = re.compile(
 )
 
 
-def rewrite_imports(text: str) -> str:
+def rewrite_imports(text: str, modules: dict[str, list[str]] = MODULES,
+                    code_lines: set[int] | None = None) -> str:
     """Expand old imports in place, preserving visibility, meta imports and `import all`."""
     lines = text.split("\n")
     moves = []
@@ -1268,13 +1272,13 @@ def rewrite_imports(text: str) -> str:
     slots: dict[tuple[str, str], tuple[int, int]] = {}
     for i, line in enumerate(lines):
         match = IMPORT_LINE.fullmatch(line)
-        if not match:
+        if not match or (code_lines is not None and i not in code_lines):
             continue
         module = match["module"]
         kind = " ".join(match["kind"].split())
         public = bool(match["public"])
-        if module in MODULES:
-            moves.append((i, kind, public, MODULES[module]))
+        if module in modules:
+            moves.append((i, kind, public, modules[module]))
         elif public or (module, kind) not in slots:
             slots[module, kind] = (i, 0)
     if not moves:
@@ -1354,6 +1358,53 @@ def migrate(text: str, path: str, report: Report) -> str:
     return text
 
 
+def migrate_436_names(text: str, path: str, report: Report) -> str:
+    """Repair the finite-sum lemma and flag tactic or field syntax needing elaboration."""
+    old = "MeasureTheory.Measure.etvDist_eq_sum_tsub"
+    new = "MeasureTheory.Measure.statEDist_eq_sum_tsub"
+    edits = []
+    for token in token_matches(text):
+        start = token.start()
+        if start and text[start - 1] == "`" and text[max(0, start - 2):start] != "``":
+            continue
+        if token[0].removeprefix("_root_.") == old:
+            edits.append((start, token.end(), token[0].replace(old, new)))
+        elif token[0] == "vcgen":
+            report.add(path, text, start, "use pvcgen for the VCVio driver and vcgen for Lean's core tactic")
+        elif token[0] == "etvDist" and text[max(0, start - 2):start] == ").":
+            report.add(path, text, start, "if the receiver is a measure using VCVio's event distance, use .statEDist")
+    for start, end, replacement in reversed(edits):
+        text = text[:start] + replacement + text[end:]
+    report_stat_distance(text, report, path)
+    return text
+
+
+def migrate_tags(text: str, path: str, report: Report,
+                 steps: list[tuple[str, dict[str, list[str] | None]]]) -> str:
+    """Apply only migrations introduced between the two snapshots, in release order."""
+    for tag, rules in steps:
+        if tag == "v4.35.0":
+            text = rewrite_legacy_events(text, report, path)
+        if tag == "v4.36.0":
+            text = migrate_436_names(text, path, report)
+        if not rules:
+            continue
+        # Ignore import examples inside comments and multi-line string literals.
+        import_offsets = {m.start() for m in token_matches(text) if m[0] == "import"}
+        code_lines = set()
+        offset = 0
+        for i, line in enumerate(text.split("\n")):
+            match = IMPORT_LINE.fullmatch(line)
+            if match and offset + line.index("import") in import_offsets:
+                code_lines.add(i)
+                old = match["module"]
+                if old in rules and rules[old] is None:
+                    report.add(path, text, offset, f"{old} was removed in {tag}; see its upgrade notes")
+            offset += len(line) + 1
+        text = rewrite_imports(text, {k: v for k, v in rules.items() if v is not None}, code_lines)
+    return text
+
+
 def lean_files(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for p in map(Path, paths):
@@ -1368,12 +1419,25 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("paths", nargs="+")
     parser.add_argument("--dry-run", action="store_true", help="print a diff instead of writing")
+    parser.add_argument("--from-tag", help="toolchain tag used before the repin")
+    parser.add_argument("--to-tag", help="toolchain tag selected by the repin")
     args = parser.parse_args(argv)
+    steps = None
+    if args.from_tag is not None or args.to_tag is not None:
+        rules = json.loads(Path(__file__).with_name("toolchain-imports.json").read_text())
+        tags = list(rules)
+        if args.from_tag not in rules or args.to_tag not in rules:
+            parser.error("supply both --from-tag and --to-tag from: " + ", ".join(tags))
+        first, last = tags.index(args.from_tag), tags.index(args.to_tag)
+        if first > last:
+            parser.error("--to-tag precedes --from-tag")
+        steps = [(tag, rules[tag]) for tag in tags[first + 1:last + 1]]
     report = Report()
     changed = 0
     for path in lean_files(args.paths):
         old = path.read_text()
-        new = migrate(old, str(path), report)
+        new = (migrate(old, str(path), report) if steps is None else
+               migrate_tags(old, str(path), report, steps))
         if new == old:
             continue
         changed += 1
