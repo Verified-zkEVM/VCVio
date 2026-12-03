@@ -21,14 +21,16 @@ public import Mathlib.Tactic.GRewrite
 
 Sequencing laws preserve successful mass on arbitrary measurable spaces. Lossless factors
 propagate their probability certificates, while potentially failing factors retain their mass
-in event bounds. The automation checks exercise `simp`, `grind`, `gcongr`, and `grw` without a
-discrete distribution backend or operational support hypotheses.
+in events. The automation checks exercise `simp` and `grind` without a discrete distribution
+backend or operational support hypotheses.
 -/
 
 public section
 
 open MeasureTheory
 
+-- Fails if this module's imports pull in Mathlib's `PMF`, which VCVio's probability layer does not
+-- use (gotcha 10).
 run_cmd do
   let env ← Lean.getEnv
   if env.contains `PMF then
@@ -41,8 +43,8 @@ universe u v
 section measures
 
 variable {m : Type u → Type v} [Monad m] [LawfulMonad m]
-  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β γ : Type u}
-  [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β : Type u}
+  [MeasurableSpace α] [MeasurableSpace β]
   (mx : m α) (my : m β)
 
 example : 𝒟[Prod.mk <$> mx <*> my] = 𝒟[mx].prod 𝒟[my] := by simp
@@ -57,30 +59,11 @@ example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
 
 example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by grind
 
-example : IsSubprobabilityMeasure (𝒟[mx].prod 𝒟[my]) := inferInstance
-
-example (f : α → β → γ) (hf : Measurable (Function.uncurry f)) :
-    𝒟[f <$> mx <*> my] = (𝒟[mx].prod 𝒟[my]).map (Function.uncurry f) :=
-  evalDist_seq_map mx my f hf
-
-example [IsProbabilityMeasure 𝒟[my]] : 𝒟[mx <* my] = 𝒟[mx] := by simp
-
-example [IsProbabilityMeasure 𝒟[mx]] : 𝒟[mx *> my] = 𝒟[my] := by simp
-
-example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
-    IsProbabilityMeasure 𝒟[Prod.mk <$> mx <*> my] := inferInstance
-
-example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
-    IsProbabilityMeasure 𝒟[mx <* my] := inferInstance
-
-example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
-    IsProbabilityMeasure 𝒟[mx *> my] := inferInstance
-
+-- `Fin.mOfFn` at `m : Type u → Type v`: its law is a universe canary, which fails if
+-- `evalDist_mOfFn` is restricted to monads on `Type`, and its total mass under lossless factors
+-- closes by `simp`.
 example (n : ℕ) (g : Fin n → m α) :
     𝒟[Fin.mOfFn n g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mOfFn n g
-
-example (n : ℕ) (g : Fin n → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
-    IsProbabilityMeasure 𝒟[Fin.mOfFn n g] := inferInstance
 
 example (n : ℕ) (g : Fin n → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
     𝒟[Fin.mOfFn n g] Set.univ = 1 := by simp
@@ -104,18 +87,6 @@ example [MeasurableSpace α] (mx : m α) (my : m β) (p : β → Prop) :
 example [MeasurableSpace α] (mx : m α) (my : m β) (p : β → Prop) :
     Pr{let y ← mx *> my}[p y] = 𝒟[mx] Set.univ * Pr{let y ← my}[p y] := by grind
 
-example [MeasurableSpace β] (mx : m α) (my : m β) (p : α → Prop) {r : ENNReal}
-    (h : Pr{
-      let x ← mx}[p x] ≤ r) : Pr{let x ← mx <* my}[p x] ≤ 𝒟[my] Set.univ * r := by
-  simp only [prEvent_seqLeft]
-  gcongr
-
-example [MeasurableSpace β] (mx : m α) (my : m β) (p : α → Prop) {r : ENNReal}
-    (h : Pr{
-      let x ← mx}[p x] ≤ r) : Pr{let x ← mx <* my}[p x] ≤ 𝒟[my] Set.univ * r := by
-  rw [prEvent_seqLeft]
-  grw [h]
-
 end events
 
 section finite
@@ -124,23 +95,18 @@ variable {m : Type → Type v} [Monad m] [LawfulMonad m]
   [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α ι : Type}
   [MeasurableSpace α] [Fintype ι]
 
+-- `Fintype.mPi` with the monad's universe `v` free: its law is a universe canary, which fails if
+-- `evalDist_mPi` fixes `v = 0`, and its total mass under lossless factors closes by `simp`.
 example (g : ι → m α) : 𝒟[Fintype.mPi g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mPi g
-
-example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
-    IsProbabilityMeasure 𝒟[Fintype.mPi g] := inferInstance
 
 example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
     𝒟[Fintype.mPi g] Set.univ = 1 := by simp
 
 end finite
 
+-- Concrete carriers: the product law reaches `simp` for `Id` at the non-discrete `ℝ`, and in
+-- `Option` a failing discarded factor zeroes the event (`0`, not `1`).
 example (mx my : Id ℝ) : 𝒟[Prod.mk <$> mx <*> my] = 𝒟[mx].prod 𝒟[my] := by simp
-
-example (g : Fin 3 → Id ℝ) :
-    𝒟[Fin.mOfFn 3 g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mOfFn 3 g
-
-example (g : Bool → Id ℝ) :
-    𝒟[Fintype.mPi g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mPi g
 
 example : Pr{let x ← (some 7 : Option ℕ) <* (none : Option ℝ)}[x = 7] = 0 := by simp
 

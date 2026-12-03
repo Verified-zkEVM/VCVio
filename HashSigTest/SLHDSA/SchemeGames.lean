@@ -24,12 +24,13 @@ all four halves, both splits.  So the fifteen statements it makes about a probab
 generic union bounds, the two splits, the library's exact partition at the canonical runtime, the
 four-term bound, the four bounding each half by the advantage it splits, the four bounding each half
 by its own branch, and perfect completeness — have no runtime coverage at all and cannot be given
-any.  They are pinned by elaboration, in `Pins`; their content is pinned by the two pairs of
-`example`s the library module carries beside the halves, by those eight half-bounding theorems,
-which the `example`s cannot replace, and by the two selector equations, which neither the `example`s
-nor the eight can reach.  A reader of the lane's other fixtures will expect runtime coverage of the
-headline; there cannot be any, and every executable check below is therefore about the
-*deterministic* data the two splits are instrumented with.
+any.  The four bounding each half by its own branch, the two bounding each EUF half by the
+advantage it splits, and the two selector equations are restated in `Pins`; the content of all
+fifteen is pinned by the two pairs of `example`s the library module carries beside the halves, by
+those eight half-bounding theorems, which the `example`s cannot replace, and by the two selector
+equations, which neither the `example`s nor the eight can reach.  A reader of the lane's other
+fixtures will expect runtime coverage of the headline; there cannot be any, and every executable
+check below is therefore about the *deterministic* data the two splits are instrumented with.
 
 ## The profile is the SUF residual fixture's, with one deliberate change to its `H_msg`
 
@@ -168,18 +169,24 @@ refuse both of those shapes and every other recorded bit that is not that consta
 selector.  Two directions below those are refused by nothing in either module — which of a run's
 values the selector is applied to, and any combination of applications of the selector that agrees
 with it wherever the selector is constant — and the paragraphs that close the library module's own
-section beside the four halves record both rather than claiming them.  What this file adds to those
-eight is the selector argument: the four `Pins` entries restating the branch bounds name `forsArm`
-and `randomizerLogged`, so a library-side edit taking one split's two halves at another selector is
-refused by that split's two entries here, although it leaves the library module well-formed. Nothing
-here says that any honest value was recorded as a game target, that any execution produced any log
-below, or that either half is bounded by anything.
+section beside the four halves record both rather than claiming them.  What this file adds is a
+second statement of the theorems that a library edit would have to restate to move a half or the
+recorded bit while the library module stays well-formed.  The four `Pins` entries restating the
+branch bounds name `forsArm` and `randomizerLogged`, so an edit taking one split's two halves at
+another selector is refused by that split's two entries here.  The two EUF advantage entries refuse
+a paired weakening of the EUF halves, and the two selector-equation entries refuse a recorded bit
+that is the selector's negation or a constant.  Nothing here says that any honest value was
+recorded as a game target, that any execution produced any log below, or that either half is
+bounded by anything.
 
 ## The pins
 
-Every one of the fifty-four declarations the library module exports appears as an `example` at
-this bundle's types, with generic arguments where the statement has them.  Seven further `example`s
-are the profile's own `decide` pins, inherited with the copied block.
+`Pins` restates library theorems at this bundle's types: the four bounding each half by its own
+branch, at the two selectors `forsArm` and `randomizerLogged`; the two bounding each EUF half by the
+advantage it splits; and the two selector equations.  Two support checks there show that signing
+samples a fresh `addrnd` and that the fixture's key pair is one that key generation produces, with
+a mismatched secret key as the control.  Seven further `example`s are the profile's own `decide`
+pins, inherited with the copied block.
 -/
 
 public section
@@ -846,271 +853,61 @@ def checkBranches : IO Unit := do
 
 /-! ## The pins
 
-Every one of the fifty-four declarations the library module exports, as an `example` at this
-bundle's types, with generic arguments where the statement has them. -/
+Library theorems restated at this bundle, so that a library edit that moves a definition and
+restates its theorem to match is refused here: the two selector equations fix the recorded bit to
+the selector's own value, the two EUF advantage bounds keep each EUF half inside the success event,
+and the four branch bounds name the selectors `forsArm` and `randomizerLogged`.  Two support checks
+fail if signing stops sampling `addrnd` or key generation stops producing the fixture's key pair. -/
 
 section Pins
 
 open OracleComp ENNReal SignatureAlg
 
-variable (pk : PublicKeyCore toyPrimitives.core) (sk : SecretKeyCore toyPrimitives.core)
-  (msg : List Byte) (sig sig' : GeneralScheme.SignatureCore toy toyPrimitives.core)
-  (target : Fin toyParams.k)
-  (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore toy toyPrimitives.core))
-  (adv : UnforgeableAdversary (generalAlg (vp := toy) toyPrimitives))
+variable (adv : UnforgeableAdversary (generalAlg (vp := toy) toyPrimitives))
   (sadv : StrongUnforgeableAdversary (generalAlg (vp := toy) toyPrimitives))
-  (sel : PublicKeyCore toyPrimitives.core → SecretKeyCore toyPrimitives.core → List Byte →
-    GeneralScheme.SignatureCore toy toyPrimitives.core → Bool)
-  (lsel : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore toy toyPrimitives.core) →
-    List Byte → GeneralScheme.SignatureCore toy toyPrimitives.core → Bool)
-
-example : SignatureAlg ProbComp (List Byte) (PublicKeyCore toyPrimitives.core)
-    (SecretKeyCore toyPrimitives.core) (GeneralScheme.SignatureCore toy toyPrimitives.core) :=
-  generalAlg (vp := toy) toyPrimitives
-
-noncomputable example : ProbComp (Bool × Bool) :=
-  instrumentedEufExperiment adv sel
-
-noncomputable example : ProbComp (Bool × Bool) :=
-  instrumentedSameMessageExperiment sadv lsel
-
-example : 𝒟[unforgeableExperiment adv] = 𝒟[instrumentedEufExperiment adv sel].fst :=
-  instrumentedEufExperiment_fst ProbCompRuntime.probComp adv sel
 
 example (b : Bool) :
     𝒟[instrumentedEufExperiment adv (fun _ _ _ _ => b)] =
       𝒟[unforgeableExperiment adv].map (fun x => (x, b)) :=
   instrumentedEufExperiment_const ProbCompRuntime.probComp adv b
 
-example : unforgeableAdvantage ProbCompRuntime.probComp adv ≤
-    𝒟[instrumentedEufExperiment adv sel] {x | x.1 = true ∧ x.2 = true} +
-    𝒟[instrumentedEufExperiment adv sel] {x | x.1 = true ∧ x.2 = false} :=
-  advantage_le_arms ProbCompRuntime.probComp
-    adv sel
-
-example : 𝒟[sameMessageStrongUnforgeableExperiment sadv] =
-    𝒟[instrumentedSameMessageExperiment sadv lsel].fst :=
-  instrumentedSameMessageExperiment_fst ProbCompRuntime.probComp sadv lsel
-
 example (b : Bool) :
     𝒟[instrumentedSameMessageExperiment sadv (fun _ _ _ => b)] =
       𝒟[sameMessageStrongUnforgeableExperiment sadv].map (fun x => (x, b)) :=
   instrumentedSameMessageExperiment_const ProbCompRuntime.probComp sadv b
 
-example : sameMessageStrongUnforgeableAdvantage ProbCompRuntime.probComp sadv ≤
-    𝒟[instrumentedSameMessageExperiment sadv lsel] {x | x.1 = true ∧ x.2 = true} +
-    𝒟[instrumentedSameMessageExperiment sadv lsel]
-      {x | x.1 = true ∧ x.2 = false} :=
-  sameMessageAdvantage_le_arms ProbCompRuntime.probComp
-    sadv lsel
+/-- Signing samples its per-signature `addrnd`: both honest signatures on `msgP` are outputs of
+`generalAlg.sign`, and `checkFixture` asserts that they differ. -/
+example :
+    sigP1 ∈ support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) ∧
+      sigP2 ∈ support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) := by
+  have h := generalAlg_sign (vp := toy) (prims := toyPrimitives) honestPk secretKey msgP
+  have hmem (a : UInt8) :
+      GeneralScheme.signInternal toy toyPrimitives (emptyContextMessage msgP) secretKey (node a) ∈
+        support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) :=
+    (congrArg (fun c => _ ∈ support c) h).mpr <| MonadAttach.mem_support_bind.2
+      ⟨node a, mem_support_uniformSample _, MonadAttach.mem_support_pure.2 rfl⟩
+  exact ⟨hmem 0x41, hmem 0x42⟩
 
-example : (generalAlg (vp := toy) toyPrimitives).PerfectlyComplete ProbCompRuntime.probComp :=
-  generalAlg_perfectlyComplete
+/-- The fixture's key pair is one that key generation produces. -/
+example : (honestPk, secretKey) ∈ support ((generalAlg (vp := toy) toyPrimitives).keygen) := by
+  rw [generalAlg_keygen_eq (vp := toy) (prims := toyPrimitives)]
+  exact MonadAttach.mem_support_bind.2 ⟨skSeed, mem_support_uniformSample _,
+    MonadAttach.mem_support_bind.2 ⟨skPrf, mem_support_uniformSample _,
+      MonadAttach.mem_support_bind.2 ⟨pkSeed, mem_support_uniformSample _,
+        MonadAttach.mem_support_pure.2 rfl⟩⟩⟩
 
-example : (generalAlg (vp := toy) toyPrimitives).keygen = (do
-    let skSeed ← $ᵗ toyPrimitives.SkSeed
-    let skPrf ← $ᵗ toyPrimitives.SkPrf
-    let pkSeed ← $ᵗ toyPrimitives.PkSeed
-    pure (GeneralScheme.keygenInternal toy toyPrimitives skSeed skPrf pkSeed)) :=
-  generalAlg_keygen (vp := toy)
-
-example : (generalAlg (vp := toy) toyPrimitives).sign pk sk msg = (do
-    let addrnd ← $ᵗ toyPrimitives.Y
-    pure (GeneralScheme.signInternal toy toyPrimitives (emptyContextMessage msg) sk addrnd)) :=
-  generalAlg_sign (vp := toy) pk sk msg
-
-example : (generalAlg (vp := toy) toyPrimitives).verify pk msg sig =
-    pure (GeneralScheme.verifyInternal toy toyPrimitives (emptyContextMessage msg) sig pk) :=
-  generalAlg_verify (vp := toy) pk msg sig
-
-example : (generalAlg (vp := toy) toyPrimitives).keygen = (do
-    let skSeed ← $ᵗ toyPrimitives.SkSeed
-    let skPrf ← $ᵗ toyPrimitives.SkPrf
-    let pkSeed ← $ᵗ toyPrimitives.PkSeed
-    pure ((⟨pkSeed, GeneralHypertree.root toy toyPrimitives skSeed pkSeed⟩ :
-        PublicKeyCore toyPrimitives.core),
-      (⟨skSeed, skPrf, pkSeed, GeneralHypertree.root toy toyPrimitives skSeed pkSeed⟩ :
-        SecretKeyCore toyPrimitives.core))) :=
-  generalAlg_keygen_eq (vp := toy)
-
-example (h : (pk, sk) ∈ support ((generalAlg (vp := toy) toyPrimitives).keygen)) :
-    pk = ⟨sk.pkSeed, GeneralHypertree.root toy toyPrimitives sk.skSeed sk.pkSeed⟩ :=
-  honestKey_of_mem_support h
-
-example : Bool := forsArm (vp := toy) toyPrimitives pk sk msg sig
-
-example : forsArm (vp := toy) toyPrimitives pk sk msg sig = true ↔
-    forsPkFromSig toyPrimitives sig.fors
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).md.toList pk.pkSeed
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs =
-      forsPkGen toyPrimitives sk.skSeed pk.pkSeed
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs :=
-  forsArm_eq_true_iff pk sk msg sig
-
-example : forsArm (vp := toy) toyPrimitives pk sk msg sig = false ↔
-    forsPkFromSig toyPrimitives sig.fors
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).md.toList pk.pkSeed
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs ≠
-      forsPkGen toyPrimitives sk.skSeed pk.pkSeed
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs :=
-  forsArm_eq_false_iff pk sk msg sig
-
-example (h : forsArm (vp := toy) toyPrimitives pk sk msg sig = true) :
-    findWitness sk.skSeed pk (emptyContextMessage msg) sig target =
-      some (.fors (findForsWitness toyPrimitives sig.fors
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).md.toList sk.skSeed
-        pk.pkSeed
-        (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs target)) :=
-  findWitness_eq_fors_of_forsArm pk sk msg sig target h
-
-example (h : forsArm (vp := toy) toyPrimitives pk sk msg sig = false) :
-    findWitness sk.skSeed pk (emptyContextMessage msg) sig target =
-      (findHypertreeWitness toy toyPrimitives sk.skSeed pk.pkSeed
-        (LayerPosition.initial toy (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk))
-        toy.params.d (by simp)
-        (forsPkFromSig toyPrimitives sig.fors
-          (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).md.toList pk.pkSeed
-          (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs)
-        (forsPkGen toyPrimitives sk.skSeed pk.pkSeed
-          (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs)
-        sig.hypertree).map .hypertree :=
-  findWitness_eq_hypertree_of_forsArm pk sk msg sig target h
-
-example {w : Witness toy toyPrimitives} (h : forsArm (vp := toy) toyPrimitives pk sk msg sig = true)
-    (hw : findWitness sk.skSeed pk (emptyContextMessage msg) sig target = some w) :
-    w = .fors (findForsWitness toyPrimitives sig.fors
-      (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).md.toList sk.skSeed
-      pk.pkSeed
-      (schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk).forsAdrs target) :=
-  witness_eq_fors_of_forsArm pk sk msg sig target h hw
-
-example {w : Witness toy toyPrimitives}
-    (h : forsArm (vp := toy) toyPrimitives pk sk msg sig = false)
-    (hw : findWitness sk.skSeed pk (emptyContextMessage msg) sig target = some w) :
-    ∃ u : HypertreeWitness toy toyPrimitives toyParams.d, w = .hypertree u :=
-  exists_hypertree_witness_of_forsArm_eq_false pk sk msg sig target h hw
-
-example (hkey : (pk, sk) ∈ support ((generalAlg (vp := toy) toyPrimitives).keygen))
-    (hverify :
-      GeneralScheme.verifyInternal toy toyPrimitives (emptyContextMessage msg) sig pk = true) :
-    (findWitness sk.skSeed pk (emptyContextMessage msg) sig target).isSome :=
-  findWitness_isSome_of_mem_support toyByteLaws hkey msg sig hverify target
-
-example (hkey : (pk, sk) ∈ support ((generalAlg (vp := toy) toyPrimitives).keygen))
-    (hverify :
-      GeneralScheme.verifyInternal toy toyPrimitives (emptyContextMessage msg) sig pk = true) :
-    ∃ w : Witness toy toyPrimitives,
-      findWitness sk.skSeed pk (emptyContextMessage msg) sig target = some w ∧
-        w.Valid sk.skSeed pk (emptyContextMessage msg) sig :=
-  exists_witness_of_mem_support toyByteLaws hkey msg sig hverify target
-
-noncomputable example : ℝ≥0∞ := forsHalf adv
-
-noncomputable example : ℝ≥0∞ := hypertreeHalf adv
-
-example : unforgeableAdvantage ProbCompRuntime.probComp adv ≤ forsHalf adv + hypertreeHalf adv :=
-  advantage_le_forsHalf_add_hypertreeHalf adv
-
-example : Function.Injective emptyContextMessage := emptyContextMessage_injective
-
-example : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore toy toyPrimitives.core) :=
-  internalLog log
-
-example : internalLog log = log.map fun e => ⟨emptyContextMessage e.1, e.2⟩ := internalLog_eq log
-
-example : loggedSignatures (internalLog log) (emptyContextMessage msg) =
-    loggedSignatures log msg :=
-  loggedSignatures_internalLog log msg
-
-example : loggedRandomizers (internalLog log) (emptyContextMessage msg) =
-    loggedRandomizers log msg :=
-  loggedRandomizers_internalLog log msg
-
-example : logQueries (internalLog log) =
-    log.map fun e => (e.2.randomness, emptyContextMessage e.1) :=
-  logQueries_internalLog log
-
-example : SignatureAlg.signingLogContains (internalLog log) (emptyContextMessage msg) sig =
-    SignatureAlg.signingLogContains log msg sig :=
-  signingLogContains_internalLog log msg sig
-
-example : Bool := randomizerLogged log msg sig
-
-example : randomizerLogged log msg sig = true ↔ sig.randomness ∈ loggedRandomizers log msg :=
-  randomizerLogged_eq_true_iff log msg sig
-
-example : randomizerLogged log msg sig = false ↔ sig.randomness ∉ loggedRandomizers log msg :=
-  randomizerLogged_eq_false_iff log msg sig
-
-example (h : randomizerLogged log msg sig = false) :
-    (sig.randomness, (⟨pk.pkSeed, pk.pkRoot, emptyContextMessage msg⟩ :
-        HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-      embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries (internalLog log)) :=
-  freshRandomizer_notMem_embedTargets pk h
-
-example (h : randomizerLogged log msg sig = false) :
-    (hmsgItsrProblem toyPrimitives).Wins
-        (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries (internalLog log)))
-        (sig.randomness, ⟨pk.pkSeed, pk.pkRoot, emptyContextMessage msg⟩) ∨
-      ∃ idx, findUncoveredIndex toyPrimitives
-          (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries (internalLog log)))
-          (sig.randomness, ⟨pk.pkSeed, pk.pkRoot, emptyContextMessage msg⟩) = some idx ∧
-        idx ∈ (hmsgItsrProblem toyPrimitives).indexSet
-          (sig.randomness, ⟨pk.pkSeed, pk.pkRoot, emptyContextMessage msg⟩) ∧
-        idx ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet
-          (embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries (internalLog log))) :=
-  freshRandomizer_wins_or_uncovered (vp := toy) pk h
-
-example (hfresh : SignatureAlg.signingLogContains log msg sig = false)
-    (h : randomizerLogged log msg sig = true) :
-    ∃ s ∈ loggedSignatures log msg, s.randomness = sig.randomness ∧ s ≠ sig ∧
-      schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk =
-        schemeParts toy toyPrimitives (emptyContextMessage msg) s pk ∧
-      (sig.fors ≠ s.fors ∨ sig.hypertree ≠ s.hypertree) :=
-  sameRandomizer_of_randomizerLogged pk hfresh h
-
-example (hfresh : SignatureAlg.signingLogContains log msg sig = false) :
-    (sig.randomness, (⟨pk.pkSeed, pk.pkRoot, emptyContextMessage msg⟩ :
-          HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-        embedTargets toyPrimitives pk.pkSeed pk.pkRoot (logQueries (internalLog log)) ∨
-      ∃ s ∈ loggedSignatures log msg, s.randomness = sig.randomness ∧ s ≠ sig ∧
-        schemeParts toy toyPrimitives (emptyContextMessage msg) sig pk =
-          schemeParts toy toyPrimitives (emptyContextMessage msg) s pk ∧
-        (sig.fors ≠ s.fors ∨ sig.hypertree ≠ s.hypertree) :=
-  itsrFresh_or_sameRandomizer_external log msg sig pk hfresh
-
-noncomputable example : ℝ≥0∞ := sameRandomizerHalf sadv
-
-noncomputable example : ℝ≥0∞ := freshRandomizerHalf sadv
-
-example : sameMessageStrongUnforgeableAdvantage ProbCompRuntime.probComp sadv ≤
-    freshRandomizerHalf sadv + sameRandomizerHalf sadv :=
-  sameMessageAdvantage_le_freshRandomizer_add_sameRandomizer sadv
-
-example : strongUnforgeableAdvantage ProbCompRuntime.probComp sadv =
-    unforgeableAdvantage ProbCompRuntime.probComp sadv.toUnforgeableAdversary +
-      sameMessageStrongUnforgeableAdvantage ProbCompRuntime.probComp sadv :=
-  strongAdvantage_eq_advantage_add_sameMessage sadv
-
-example : strongUnforgeableAdvantage ProbCompRuntime.probComp sadv ≤
-    (forsHalf sadv.toUnforgeableAdversary + hypertreeHalf sadv.toUnforgeableAdversary) +
-      (freshRandomizerHalf sadv + sameRandomizerHalf sadv) :=
-  strongAdvantage_le_halves sadv
+/-- The control for the support check above: key generation never pairs the honest public key with
+`mismatchedSk`, whose public seed is not the public key's. -/
+example : (honestPk, mismatchedSk) ∉ support ((generalAlg (vp := toy) toyPrimitives).keygen) := by
+  intro h
+  exact absurd (congrArg PublicKeyCore.pkSeed (honestKey_of_mem_support h)) (by decide)
 
 example : forsHalf adv ≤ unforgeableAdvantage ProbCompRuntime.probComp adv :=
   forsHalf_le_advantage adv
 
 example : hypertreeHalf adv ≤ unforgeableAdvantage ProbCompRuntime.probComp adv :=
   hypertreeHalf_le_advantage adv
-
-example :
-    sameRandomizerHalf sadv ≤ sameMessageStrongUnforgeableAdvantage ProbCompRuntime.probComp sadv :=
-  sameRandomizerHalf_le_sameMessageAdvantage sadv
-
-example :
-    freshRandomizerHalf sadv ≤
-      sameMessageStrongUnforgeableAdvantage ProbCompRuntime.probComp sadv :=
-  freshRandomizerHalf_le_sameMessageAdvantage sadv
 
 example : forsHalf adv ≤
   𝒟[instrumentedEufExperiment adv (forsArm (vp := toy) toyPrimitives)]
