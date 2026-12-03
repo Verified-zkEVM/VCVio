@@ -7,14 +7,8 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
 import all HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
-import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
-import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
-import HashSig.GXMSS.Security.Auxiliary.ChainWitnesses
-import HashSig.GXMSS.Security.Reductions.TargetRegistration.Chains
 import all HashSig.GXMSS.Chain
-import HashSig.GXMSS.Merkle
-import HashSig.GXMSS.Interval.Merkle.Basic
-import VCVio.CryptoFoundations.SyncSignatureAlg.Unforgeability
+import all HashSig.GXMSS.Scheme
 import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 
 /-!
@@ -28,7 +22,7 @@ the actual encoding, complete signature history and honest-first native target o
 public section
 namespace GXMSS.ChainCollisionProbe
 open GXMSS.Reductions GXMSS.Interval.Reductions.Chain GXMSS.IntervalMerkle
-open IncomparableEncoding OracleComp OracleSpec SyncSignatureUnforgeability
+open IncomparableEncoding OracleComp OracleSpec SyncSignatureAlg TweakableHash
 
 /-- Identity at the first chain step and a constant hash at every later step. -/
 @[expose] def hash : HashInstance Unit ((Fin 1 × Fin 2 × Fin 3) ⊕ (Fin 1 × Fin 1))
@@ -49,7 +43,7 @@ private def honestWord : Codeword 2 4 := fun i => if i = 0 then 1 else 0
 
 private def forgedWord : Codeword 2 4 := fun i => if i = 0 then 0 else 1
 
-private def encoding : IncomparableEncoding Unit Bool Unit (Epoch 0) 2 4 where
+private def encoding {R : Type} : IncomparableEncoding Unit Bool R (Fin 1) 2 4 where
   code := {honestWord, forgedWord}
   incomparable := by
     intro x hx y hy hne
@@ -61,13 +55,15 @@ private def encoding : IncomparableEncoding Unit Bool Unit (Epoch 0) 2 4 where
     · rcases hy with rfl | rfl
       · exact ⟨⟨0, by decide⟩, ⟨1, by decide⟩⟩
       · exact (hne rfl).elim
-  encode := fun _ msg _ _ => if msg then some ⟨honestWord, by simp⟩
-    else some ⟨forgedWord, by simp⟩
+  encode := fun _ msg _ _ => if msg then some honestWord else some forgedWord
+  mem_code_of_encode_eq_some := by
+    intro _ msg _ _ word h
+    cases msg <;> simp_all [eq_comm]
 
 private def whole : Interval 0 := ⟨0, 0, by decide⟩
 
 /-- Two independently chosen start cells for the single epoch. -/
-@[expose] def starts (a b : Bool) (_ : Epoch 0) (i : Fin 2) : Bool :=
+@[expose] def starts (a b : Bool) (_ : Fin 1) (i : Fin 2) : Bool :=
   if i = 0 then a else b
 
 private def fillers : Fillers whole Bool := fun _ => false
@@ -79,81 +75,113 @@ private def honest (a b : Bool) : GXMSS.Signature Unit Bool 0 2 :=
 private def flip (sig : GXMSS.Signature Unit Bool 0 2) : GXMSS.Signature Unit Bool 0 2 :=
   { sig with ots := fun i => if i = 0 then !sig.ots 0 else sig.ots 1 }
 
-private def forged (a b : Bool) : GXMSS.Signature Unit Bool 0 2 := flip (honest a b)
-
-private def source (a b : Bool) : Result Unit Bool Bool Unit 0 2 :=
-  let (pk, sk) := GXMSS.Interval.keys hash whole () (starts a b) fillers
-  ⟨pk, sk.complete, (0, false, forged a b),
-    Function.update emptyHistory 0 (some (true, some (honest a b)))⟩
-
-private def state (a b : Bool) : TCRKeyState Unit
-    ((Fin 1 × Fin 2 × Fin 3) ⊕ (Fin 1 × Fin 1))
-    (Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) Bool 0 2 :=
-  ⟨starts a b, GXMSS.endpoints hash () (starts a b), false,
-    endpointTargets hash () (starts a b), false⟩
+private def source (a b msg changeOTS : Bool) :
+    ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 1) Bool (GXMSS.Signature Unit Bool 0 2) :=
+  let (pk, _) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+  (pk, (0, msg, if changeOTS then flip (honest a b) else honest a b),
+    Function.update emptyHistory 0 (some (true, some (honest a b))))
 
 /-- All six positive targets fit within the original eight-target chain capacity. -/
 theorem registered_capacity :
     (endpointTargets hash () (starts false false)).length = 6 ∧
       (chainTCRProblem hash).numTargets = 8 := by
-  rw [endpointTargets_length]
+  rw [length_endpointTargets]
   exact ⟨rfl, rfl⟩
-
-private def sameSource (a b : Bool) : Result Unit Bool Bool Unit 0 2 :=
-  { source a b with forgery := (0, true, forged a b) }
 
 /-- Equal message and randomizer retain the unequal OTS collision at target one. -/
 private theorem same_message_candidate (a b : Bool) :
-    firstChainCandidate hash encoding (state a b) () (sameSource a b) =
+    firstChainCandidate hash encoding (endpointTargets hash () (starts a b)) false ()
+      (source a b true true) =
       (1, Sum.inl (!a)) := by
   cases a <;> cases b <;> decide
 
 /-- The same-message witness also wins with its honest input registered first. -/
 private theorem same_message_wins (a b : Bool) :
-    firstChainCandidateWins hash () (endpointTargets hash () (starts a b))
-      (firstChainCandidate hash encoding (state a b) () (sameSource a b)) = true := by
+    SM_DT_TCR_IsCollision (chainTCRProblem hash) () (endpointTargets hash () (starts a b))
+      (firstChainCandidate hash encoding (endpointTargets hash () (starts a b)) false ()
+      (source a b true true)) = true := by
   cases a <;> cases b <;> decide
 
 /-- The designated cut is non-aligned, and the merge is at registered target one. -/
 private theorem cut_candidate (a b : Bool) :
-    secondChainCandidate hash encoding (state a b) () (source a b) =
+    secondChainCandidate hash encoding (endpointTargets hash () (starts a b)) false ()
+      (source a b false true) =
       (1, Sum.inl (!a)) := by
   cases a <;> cases b <;> decide
 
 /-- The exact registered honest-first target accepts the different forged input. -/
 private theorem cut_wins (a b : Bool) :
-    firstChainCandidateWins hash () (endpointTargets hash () (starts a b))
-      (secondChainCandidate hash encoding (state a b) () (source a b)) = true := by
+    SM_DT_TCR_IsCollision (chainTCRProblem hash) () (endpointTargets hash () (starts a b))
+      (secondChainCandidate hash encoding (endpointTargets hash () (starts a b)) false ()
+      (source a b false true)) = true := by
   cases a <;> cases b <;> decide
 
-/-- The first target's input is the honest value, rather than the extracted forged value. -/
+/-- At index one the registered input is the honest chain value. -/
 private theorem target_orientation (a b : Bool) :
     (endpointTargets hash () (starts a b))[1]? =
       some (hash.chainTweak (0, 0, ⟨1, by decide⟩), hash.digestInput a) := by
   cases a <;> cases b <;> decide
 
-private def adversary : SchemeAdversary Unit Bool Bool Unit 0 2 where
+private def adversary (msg changeOTS : Bool) :
+    UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 1) Bool
+    (GXMSS.Signature Unit Bool 0 2) where
   forge _ := do
-    let sig ← (unifSpec + signingSpec (Epoch 0) Bool (GXMSS.Signature Unit Bool 0 2)).query
+    let sig ← (unifSpec + signingSpec (Fin 1) Bool (GXMSS.Signature Unit Bool 0 2)).query
       (.inr (0, true))
-    pure (0, false, flip (sig.getD ⟨(), fun _ => false, fun _ => false⟩))
+    let answer := sig.getD ⟨(), fun _ => false, fun _ => false⟩
+    pure (0, msg, if changeOTS then flip answer else answer)
 
 /-- The constructed full collision witness is the actual one-request signing view. -/
-private theorem actual_source (a b : Bool) :
-    GXMSS.Interval.viewFromKeys hash encoding 1 whole adversary () (starts a b) fillers =
+private theorem actual_source (a b msg changeOTS : Bool) :
+    GXMSS.Interval.viewFromKeys hash encoding 1 whole (adversary msg changeOTS) ()
+        (starts a b) fillers =
       (do
         let _ ← ($ᵗ Unit : ProbComp Unit)
-        let out := source a b
-        pure (out.pk, out.forgery, out.history)) := by
+        pure (source a b msg changeOTS)) := by
   cases a <;> cases b <;>
-    dsimp only [GXMSS.Interval.viewFromKeys, GXMSS.Interval.viewWithKeys, adversary,
+    dsimp only [GXMSS.Interval.viewFromKeys, SyncSignatureAlg.interactionWithKeys, adversary,
       Forgery, ExperimentResult] <;>
-    simp only [runWithSigningOracle, runWithSigningKernel, oraclesWithSigningKernel,
-      run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure, QueryImpl.add_apply_inr] <;>
+    simp only [runWithSigningOracle, runWithSigningKernel,
+      run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
     simp [GXMSS.Interval.scheme, GXMSS.Interval.sign, IncomparableEncoding.retry_one,
-      IncomparableEncoding.attempt, encoding, IncomparableEncoding.value, emptyHistory,
-      record, Epoch.IsActive, whole, source, forged, honest, flip,
-      GXMSS.Interval.keys, GXMSS.keys, map_eq_bind_pure_comp, bind_assoc]
+      IncomparableEncoding.attempt, encoding, emptyHistory,
+      record, Epoch.IsActive, whole, source, honest, flip,
+      GXMSS.Interval.keys, GXMSS.keys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
+
+/-- Altering the signed OTS vector triggers the same-payload branch on the signed message
+and the cut branch on the other message. Exact replay triggers neither. -/
+private theorem collision_branches (a b msg changeOTS : Bool) :
+    let sk := (GXMSS.Interval.keys hash whole () (starts a b) fillers).2
+    (fun out => (sameMessageRandomizerChainCollisionEvent hash encoding 1 whole sk out,
+      chainCutCollisionEvent hash encoding 1 whole sk out)) <$>
+        GXMSS.Interval.viewFromKeys hash encoding 1 whole (adversary msg changeOTS) ()
+          (starts a b) fillers = (do
+      let _ ← ($ᵗ Unit : ProbComp Unit)
+      pure (msg && changeOTS, !msg && changeOTS)) := by
+  dsimp only
+  rw [actual_source, map_bind]
+  apply bind_congr
+  intro _
+  rw [map_pure]
+  apply congrArg pure
+  cases a <;> cases b <;> cases msg <;> cases changeOTS <;> decide
+
+/-- Equal codewords for one message with two different randomizers trigger the encoding
+collision even when the forged OTS vector differs from the signed vector. -/
+private theorem changed_randomizer (a b : Bool) :
+    let (pk, sk) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+    let signed := GXMSS.Interval.signatureOfWord hash whole sk 0 (honestWord, false)
+    let altered := { signed with
+      randomizer := true
+      ots := fun i => if i = 0 then Bool.not (signed.ots 0) else signed.ots 1 }
+    let out : ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 1) Bool
+        (GXMSS.Signature Bool Bool 0 2) :=
+      (pk, (0, true, altered), Function.update emptyHistory 0 (some (true, some signed)))
+    GXMSS.Interval.Unforgeability.activeMatchingEvent hash encoding 1 whole sk out = true ∧
+      GXMSS.Interval.Reductions.intervalEncodingCollision (w := 2) encoding whole out = true ∧
+      sameMessageRandomizerChainCollisionEvent hash encoding 1 whole sk out = false ∧
+      chainCutCollisionEvent hash encoding 1 whole sk out = false := by
+  cases a <;> cases b <;> decide
 
 end GXMSS.ChainCollisionProbe
