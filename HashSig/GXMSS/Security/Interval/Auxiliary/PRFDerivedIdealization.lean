@@ -515,8 +515,9 @@ private theorem oracleSign_ideal_preserves [SampleableType Response]
   rw [snd_apply_eq_of_mem_support_run_romImpl _ havoid hresult]
   exact hfresh other (by simpa [Function.update, hne] using hunused) message attempt
 
-/-- Fixed-material adaptive ideal signing preserves the entire returned value and first-request
-history, including failed and repeated requests. The initial freshness condition is explicit. -/
+/-- For fixed key material, the ideal and direct handlers give the same joint law of the result
+and first-request history. A failed first request is recorded. Repeat requests return `none`
+and leave the history unchanged. -/
 theorem ideal_fixed_interaction_correspondence {A : Type}
     [SampleableType H] [SampleableType R] [SampleableType Response] [DecidableEq H]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
