@@ -242,4 +242,21 @@ example {ι σ α : Type} {spec : OracleSpec ι} {p : ι → Prop} [DecidablePre
     ∀ z ∈ support ((simulateQ impl oa).run s), f z.2 ≤ 2 * q := by
   simpa [zero] using h.cost_le_mul_of_mem_support_run_simulateQ f 2 up flat s
 
+/-- A cost that grows by `mode + 1` per query, with a mode that never changes. -/
+def modeCost : QueryImpl (Unit →ₒ Unit) (StateT (ℕ × ℕ) ProbComp) where
+  toFun _ := StateT.mk fun s => pure ((), (s.1 + s.2 + 1, s.2))
+
+/-- From a mode of at most one, the cost grows by at most two per query; from a larger mode, which
+the run never reaches, a query costs more. -/
+example {α : Type} {oa : OracleComp (Unit →ₒ Unit) α} {q : ℕ}
+    (h : IsQueryBoundP oa (fun _ => True) q) (m : ℕ) (hm : m ≤ 1) :
+    ∀ z ∈ support ((simulateQ modeCost oa).run (0, m)), z.2.1 ≤ 2 * q := by
+  have bound := h.cost_le_mul_of_mem_support_run_simulateQ_of_inv (impl := modeCost)
+    (fun s => s.2 ≤ 1) (fun s => s.1) 2
+    (fun t s hs z hz => by simp_all [modeCost])
+    (fun t _ s hs z hz => by simp only [modeCost, StateT.run_mk, support_pure,
+      Set.mem_singleton_iff] at hz; subst hz; simp only; omega)
+    (fun t ht => absurd trivial ht) (0, m) hm
+  simpa using bound
+
 end VCVioTest.HashTreeGenericLemmas
