@@ -2,8 +2,11 @@ Import `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels` for 
 weighted execution. In `GroupModel.LinearFunctional`, use `weightedLabelOracle`,
 `weightedLabelTargetProgram`, `weightedValue`, and their table and linearity lemmas in place
 of the corresponding Proximity-specific definitions. The reply log has type `List (I ⊕ M)`.
-Use `weightedInterfaceSpec I M G` for the public interface. In Proximity, the two labels are
-`Index Slot dimension` and `Proximity.Message F Slot dimension`.
+Use `Proximity.AGM.rawSpec F Slot G₁ dimension` in Proximity programs. In a scheme-independent
+lemma, use `weightedInterfaceSpec I M G`. The cover and scalar-table lemmas for the public
+handler and final target are now named after `weightedLabelOracle` and
+`weightedLabelTargetProgram` in `GroupModel.LinearFunctional`. Its
+`indexedWeightedExtractionProgram_evalDistEq_labelTable` gives the joint extraction law.
 
 For a representation that ignores the label, use `indexedWeightedExtractionProgram` with
 `fun _ => sign`, `fun _ => hashRep`, and `fun _ => signRep`. The indexed oracle, table and

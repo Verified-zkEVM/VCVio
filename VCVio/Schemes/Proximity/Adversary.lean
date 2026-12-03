@@ -38,6 +38,10 @@ abbrev Query (F Slot : Type) (dimension : ℕ) :=
 /-- Randomness is ordinary reply data; hash and signature replies carry group points. -/
 abbrev Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type := SourceReply
 
+/-- The ordinary Proximity oracles for randomness, indexed base hashes and signed messages. -/
+abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
+  weightedInterfaceSpec (Index Slot dimension) (Proximity.Message F Slot dimension) G₁
+
 /-- Both generators and the second-source public key are explicit received inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ pk : G₂) :
     GroupModel.Interaction.Message Unit (Group G₁ G₂) :=
@@ -46,16 +50,14 @@ abbrev Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type
 /-- Forward ordinary requests, delivering hash and signature values as received group points. -/
 abbrev oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
     QueryImpl (plainSpec (Group G₁ G₂) (Query F Slot dimension) Reply)
-      (OracleComp (weightedInterfaceSpec (Index Slot dimension)
-        (Proximity.Message F Slot dimension) G₁)) := sourceOracle
+      (OracleComp (rawSpec F Slot G₁ dimension)) := sourceOracle
 
 /-- Run the algebraic program with explicitly supplied source generators and public key. -/
 @[expose] def program {F Slot G₁ G₂ : Type} {dimension : ℕ} [Zero F]
     [AddMonoid G₁] [SMul F G₁] [AddMonoid G₂] [SMul F G₂]
     (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
       (Proximity.Message F Slot dimension)) (g₁ : G₁) (g₂ pk : G₂) :
-    OracleComp (weightedInterfaceSpec (Index Slot dimension)
-        (Proximity.Message F Slot dimension) G₁)
+    OracleComp (rawSpec F Slot G₁ dimension)
       (Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :=
   simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
 
@@ -95,8 +97,7 @@ structure AlgebraicAdversary (F Slot G₁ G₂ : Type) (dimension : ℕ) {Gₜ :
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (pk : G₂) :
-    OracleComp (weightedInterfaceSpec (Index Slot dimension)
-        (Proximity.Message F Slot dimension) G₁)
+    OracleComp (AGM.rawSpec F Slot G₁ dimension)
       (Explained F (Message F Slot dimension) (AGM.Group G₁ G₂)) :=
   AGM.program A.toAdversary g₁ g₂ pk
 

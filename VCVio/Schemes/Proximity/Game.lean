@@ -28,8 +28,7 @@ theorem runWithSigningOracle_eq {F Slot G₁ G₂ Gₜ α : Type} {dimension : �
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ pk : G₂) (κ : F)
-    (oa : OracleComp (weightedInterfaceSpec (Index Slot dimension)
-        (Proximity.Message F Slot dimension) G₁) α) :
+    (oa : OracleComp (AGM.rawSpec F Slot G₁ dimension) α) :
     (fun z => (z.1, z.2.map (fun entry => entry.1))) <$>
       (scheme e g₂).runWithSigningOracle pk κ oa =
     (fun z => (z.1, weightedSignedMessages z.2)) <$>
@@ -37,8 +36,7 @@ theorem runWithSigningOracle_eq {F Slot G₁ G₂ Gₜ α : Type} {dimension : �
   let spec := unifSpec + (Index Slot dimension →ₒ G₁)
   let sign : QueryImpl (Message F Slot dimension →ₒ G₁) (OracleComp spec) :=
     ⟨(scheme e g₂).sign pk κ⟩
-  let impl : QueryImpl (weightedInterfaceSpec (Index Slot dimension)
-        (Proximity.Message F Slot dimension) G₁)
+  let impl : QueryImpl (AGM.rawSpec F Slot G₁ dimension)
       (StateT (List (Message F Slot dimension)) (OracleComp spec)) :=
     spec.passthrough + QueryImpl.appendInputLog sign
   have hr := QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog

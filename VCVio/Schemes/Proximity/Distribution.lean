@@ -18,84 +18,6 @@ public section
 
 open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
-namespace Proximity.Weighted
-
-/-- A covered chronological execution has the uniform scalar-table law. -/
-theorem oracle_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
-    [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq I]
-    (terms : M → List (I × F)) (target : α → M) (g : G)
-    (hg : Function.Bijective (· • g : F → G)) (κ : F)
-    (oa : OracleComp (weightedInterfaceSpec I M G) α) (S : Finset I)
-    (hS : WeightedInterfaceCovered S terms target oa) :
-    (simulateQ (I →ₒ G).romImpl
-      ((simulateQ (weightedLabelOracle terms id (fun r : G => κ • r)) oa).run [])).run' ∅ =ᵈ (do
-      let ρ ← $ᵗ (S → F)
-      weightedFixedRun (fun i => extendTable S 0 ρ i • g)
-        (fun m => weightedValue (extendTable S 0 ρ) (terms m) • (κ • g)) oa) := by
-  have h := simulateQ_romImpl_evalDistEq_finite_table S _
-    (oracle_covered terms S target id (fun r : G => κ • r) oa hS) (0 : G)
-  simp only [weightedLabelOracle_table] at h
-  refine h.trans ?_
-  have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (Function.Bijective.piMap (fun _ : S => hg))
-  have ht := hu.bind_left (fun table : S → G =>
-    weightedFixedRun (extendTable S 0 table)
-      (fun m => κ • weightedValue (extendTable S 0 table) (terms m)) oa)
-  simp only [bind_map_left] at ht
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro ρ
-  have he : GroupModel.LinearFunctional.extendTable S (0 : G)
-      (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
-      fun i => GroupModel.LinearFunctional.extendTable S 0 ρ i • g := by
-    exact funext (extendTable_smul S ρ g)
-  rw [he]
-  have hv (ts : List (I × F)) : weightedValue (fun i => extendTable S 0 ρ i • g) ts =
-      weightedValue (extendTable S 0 ρ) ts • g :=
-    weightedValue_map ((LinearMap.id : F →ₗ[F] F).smulRight g) _ _
-  simp only [hv, smul_smul, mul_comm]
-  exact _root_.EvalDistEq.refl _
-
-/-- The scalar-table law holds jointly with the final verification target. -/
-theorem targetProgram_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
-    [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq I]
-    (terms : M → List (I × F)) (target : α → M) (g : G)
-    (hg : Function.Bijective (· • g : F → G)) (κ : F)
-    (oa : OracleComp (weightedInterfaceSpec I M G) α) (S : Finset I)
-    (hS : WeightedInterfaceCovered S terms target oa) :
-    (simulateQ (I →ₒ G).romImpl
-      (weightedLabelTargetProgram terms target id (fun r : G => κ • r) oa)).run' ∅ =ᵈ (do
-      let ρ ← $ᵗ (S → F)
-      let z ← weightedFixedRun (fun i => extendTable S 0 ρ i • g)
-        (fun m => weightedValue (extendTable S 0 ρ) (terms m) • (κ • g)) oa
-      return (z.1, z.2, weightedValue (extendTable S 0 ρ) (terms (target z.1)) • g)) := by
-  have h := simulateQ_romImpl_evalDistEq_finite_table S _
-    (targetProgram_covered terms S target id (fun r : G => κ • r) oa hS) (0 : G)
-  simp only [weightedLabelTargetProgram_table] at h
-  refine h.trans ?_
-  have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (Function.Bijective.piMap (fun _ : S => hg))
-  have ht := hu.bind_left (fun table : S → G => do
-    let z ← weightedFixedRun (extendTable S 0 table)
-      (fun m => κ • weightedValue (extendTable S 0 table) (terms m)) oa
-    return (z.1, z.2, weightedValue (extendTable S 0 table) (terms (target z.1))))
-  simp only [bind_map_left, bind_pure_comp] at ht
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro ρ
-  have he : GroupModel.LinearFunctional.extendTable S (0 : G)
-      (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
-      fun i => GroupModel.LinearFunctional.extendTable S 0 ρ i • g := by
-    exact funext (extendTable_smul S ρ g)
-  rw [he]
-  have hv (ts : List (I × F)) : weightedValue (fun i => extendTable S 0 ρ i • g) ts =
-      weightedValue (extendTable S 0 ρ) ts • g :=
-    weightedValue_map ((LinearMap.id : F →ₗ[F] F).smulRight g) _ _
-  simp only [hv, smul_smul, mul_comm, bind_pure_comp]
-  exact _root_.EvalDistEq.refl _
-
-end Proximity.Weighted
-
 namespace Proximity.AGM
 
 /-- The success probability of a winning-test experiment is the probability of its final test in
@@ -141,7 +63,7 @@ theorem winExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   apply MeasureTheory.lintegral_congr
   intro κ
   simpa only [StateT.run'_eq, prEvent_norm] using
-    (Weighted.targetProgram_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
+    (weightedLabelTargetProgram_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
       (A.rawMain (κ • g₂)) S (hS κ)).prEvent_eq
       (fun z => win z.1.value.data (weightedSignedMessages z.2.1)
         (decide (e (forgery z.1).2 g₂ = e z.2.2 (κ • g₂))) = true)
@@ -227,7 +149,7 @@ theorem eventExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ
   apply MeasureTheory.lintegral_congr
   intro κ
   simpa only [StateT.run'_eq, prEvent_norm] using
-    (Weighted.oracle_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
+    (weightedLabelOracle_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
     (A.rawMain (κ • g₂)) S (hS κ)).prEvent_eq (fun z => P z.1 z.2)
 
 end Proximity.AGM

@@ -59,8 +59,7 @@ private def oneHash :
 
 private theorem oneHash_raw (pk : K) :
     oneHash.toUnforgeableAdversary.main pk = (do
-      let h ← (weightedInterfaceSpec (Proximity.Index Bool 0) (Proximity.Message K Bool 0) K).query
-        (.inl (.inr (none, false)))
+      let h ← (Proximity.AGM.rawSpec K Bool K 0).query (.inl (.inr (none, false)))
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle,
@@ -138,8 +137,7 @@ theorem one_hash_adversary_exists :
     ∃ A : Proximity.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101) 0
       (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1,
       (∀ pk, A.toUnforgeableAdversary.main pk = (do
-        let h ← (weightedInterfaceSpec (Proximity.Index Bool 0)
-          (Proximity.Message (ZMod 101) Bool 0) (ZMod 101)).query
+        let h ← (Proximity.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query
           (.inl (.inr (none, false)))
         pure ((0, false), h))) ∧
       (∀ X Y, Proximity.goodReduction A 1 X 1 Y =
@@ -244,10 +242,8 @@ theorem hashCoefficient_not_affine :
 
 private theorem twoSign_raw (pk : K) :
     twoSign.toUnforgeableAdversary.main pk = (do
-      let σ₀ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1)
-        (Proximity.Message K Bool 1) K).query (.inr (![0], false))
-      let σ₁ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1)
-        (Proximity.Message K Bool 1) K).query (.inr (![1], false))
+      let σ₀ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![0], false))
+      let σ₁ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![1], false))
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, twoSign, sourceOracle,
