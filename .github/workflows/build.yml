@@ -757,6 +757,17 @@ jobs:
         env:
           ROOT: ${{ matrix.root }}
         run: lake build "+$ROOT"
+      # HashSig and Examples import the large SHAKE-128s proofs. Keep the full
+      # fresh check on the standard hosted runner and use its disk for extra swap.
+      - name: Add swap for the SHAKE-128s import closures
+        if: matrix.root == 'HashSig' || matrix.root == 'Examples'
+        run: |
+          swap_file="$RUNNER_TEMP/kernel-replay.swap"
+          sudo install -m 600 /dev/null "$swap_file"
+          sudo fallocate -l 48G "$swap_file"
+          sudo mkswap "$swap_file"
+          sudo swapon "$swap_file"
+          free -h
       - name: Replay the library
         uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@852c54161cd89ae4ec44ba0a8d1e60e6a7c3c3b2
         with:
