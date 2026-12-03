@@ -20,9 +20,10 @@ parts of the response at the same input, the second call reuses the cached respo
 come from the same random value, as they would under a real PRF. A cache that stored only one
 projected part could not answer the second call consistently.
 
-The lemmas give the query count of `responseQueries` (`responseQueries_bound`), its result under a
-real key (`responseQueries_real`), its distribution at distinct inputs that are not yet cached
-(`responseQueries_ideal_fresh`), and the inputs it never queries (`responseQueries_avoids`).
+The lemmas give the query count of `responseQueries` (`isTotalQueryBound_responseQueries`), its
+result under a real key (`simulateQ_prfRealQueryImpl_responseQueries`), its distribution at distinct
+inputs that are not yet cached (`run'_simulateQ_prfIdealQueryImpl_responseQueries_of_fresh`), and
+the inputs it never queries (`allQueriesSatisfy_responseQueries`).
 
 ## References
 
@@ -31,8 +32,8 @@ real key (`responseQueries_real`), its distribution at distinct inputs that are 
 -/
 
 public section
-namespace PRFScheme.ResponseQueries
-open OracleComp OracleSpec PRFScheme.QuerySimulation
+namespace PRFScheme
+open OracleComp OracleSpec
 
 /-- Query the function at `input 0, …, input (n - 1)` and project each response with `project`. -/
 @[expose] def responseQueries {D S R : Type} (project : S → R) (n : ℕ) (input : Fin n → D) :
@@ -41,17 +42,17 @@ open OracleComp OracleSpec PRFScheme.QuerySimulation
 
 /-- `responseQueries` makes at most `n` oracle queries. The bound counts one query per input,
 including inputs whose responses a caller later ignores. -/
-theorem responseQueries_bound {D S R : Type} (project : S → R)
+theorem isTotalQueryBound_responseQueries {D S R : Type} (project : S → R)
     (n : ℕ) (input : Fin n → D) :
     IsTotalQueryBound (responseQueries project n input) n := by
   unfold responseQueries
   apply (isQueryBound_map_iff _ _ _ _ _).mpr
   simpa only [Nat.mul_one, IsTotalQueryBound] using
     OracleComp.isTotalQueryBound_fin_mOfFn (fun i => project <$> PRFScheme.functionQuery (input i))
-      (fun i => (isQueryBound_map_iff _ _ _ _ _).mpr (functionQuery_bound (input i)))
+      (fun i => (isQueryBound_map_iff _ _ _ _ _).mpr (isTotalQueryBound_functionQuery (input i)))
 
 /-- Under a real key, `responseQueries` returns the projected PRF values in input order. -/
-theorem responseQueries_real {D S R Key : Type}
+theorem simulateQ_prfRealQueryImpl_responseQueries {D S R Key : Type}
     (prf : PRFScheme Key D S) (project : S → R) (n : ℕ)
     (input : Fin n → D) (key : Key) :
     simulateQ (prf.prfRealQueryImpl key) (responseQueries project n input) =
@@ -64,7 +65,7 @@ theorem responseQueries_real {D S R Key : Type}
 
 /-- At distinct inputs that are not yet cached, the ideal handler returns `n` independent
 projections of uniform responses. -/
-theorem responseQueries_ideal_fresh {D S R : Type} [DecidableEq D]
+theorem run'_simulateQ_prfIdealQueryImpl_responseQueries_of_fresh {D S R : Type} [DecidableEq D]
     [SampleableType S] (project : S → R) (n : ℕ) (input : Fin n → D)
     (hinj : Function.Injective input) (cache : (D →ₒ S).QueryCache)
     (hfresh : ∀ i, cache (input i) = none) :
@@ -74,12 +75,12 @@ theorem responseQueries_ideal_fresh {D S R : Type} [DecidableEq D]
   unfold responseQueries
   simp only [← Fin.mOfFn_map]
   rw [simulateQ_map, simulateQ_map, StateT.run'_map', StateT.run'_map',
-    ideal_fin_queries_fresh n input hinj cache hfresh]
+    run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh n input hinj cache hfresh]
 
 /-- If no input equals `target`, then `responseQueries` never queries the function at `target`.
 The predicate is the one `OracleComp.snd_apply_eq_of_mem_support_run_romImpl` takes, so under the
 ideal handler a run leaves the cache entry at `target` unchanged. -/
-theorem responseQueries_avoids {D S R : Type} (project : S → R)
+theorem allQueriesSatisfy_responseQueries {D S R : Type} (project : S → R)
     (n : ℕ) (input : Fin n → D) (target : D) (hneq : ∀ i, input i ≠ target) :
     AllQueriesSatisfy (responseQueries project n input)
       (Sum.elim (fun _ => True) (· ≠ target)) := by
@@ -96,4 +97,4 @@ theorem responseQueries_avoids {D S R : Type} (project : S → R)
   rw [allQueriesSatisfy_query_iff]
   exact hneq i
 
-end PRFScheme.ResponseQueries
+end PRFScheme
