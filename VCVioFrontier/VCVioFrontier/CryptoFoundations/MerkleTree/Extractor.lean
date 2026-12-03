@@ -29,11 +29,13 @@ of one output vertex.
 
 `MerkleTreeExtractor.treeAtProg_isPPTOn` states that `treeAtProg`, simulated by any implementation
 that answers each kind of step in strict PPT, is computed by one probabilistic polynomial-time
-machine. `MerkleTreeExtractor.treeAt_isPPTOn` is its instance at the implementation that answers
-inspections by the actual comparisons, under which the program returns `treeAt`. The skeleton, its
-keys, the log and the root are all part of the input, so one machine serves every tree shape and
-every assignment of keys. `MerkleTreeExtractor.treeAtProg_erasure_runningTime_and_isPPTOn` states
-the erasure, the charge bound and the machine for the same program together.
+machine. It needs the address and the children of a query to be read in polynomial time.
+`MerkleTreeExtractor.treeAt_isPPTOn` is its instance at the implementation that answers inspections
+by the actual comparisons, under which the program returns `treeAt`; it needs the same condition.
+The skeleton, its keys, the log and the root are all part of the input, so one machine serves every
+tree shape and every assignment of keys.
+`MerkleTreeExtractor.treeAtProg_erasure_runningTime_and_isPPTOn` states the erasure, the charge
+bound and the machine for the same program together.
 
 The skeleton with its keys is encoded by `BinaryTree.encKeyedSkeleton` as the preorder stream of
 its vertices (`BinaryTree.BinTree.preorder`), each vertex one framed token. Its length is the
@@ -44,9 +46,9 @@ The machine scans the input stream once, one vertex per step (`treeAtStepProg`).
 stack of the labels of the subtrees still to be visited and the output vertices visited so far.
 Each step builds its vertex. A leaf of the skeleton emits a leaf with the label on top of the stack.
 An internal vertex emits a vertex with that label and pushes the labels of its children
-(`pushChildren`); when its label is known, it searches the log for them with one inspection per
-entry. The scan makes the requests of `treeAtProg` in the same order and emits the output tree in
-preorder (`foldlM_treeAtStepProg_eq`).
+(`pushChildren`). When its label is known, it searches the log for them, with at most one
+inspection per entry, stopping at the first match. The scan makes the requests of `treeAtProg` in
+the same order and emits the output tree in preorder (`foldlM_treeAtStepProg_eq`).
 
 The certificate is a derivation from the realizability rules, with no machine built by hand. A
 presentation of the interface by its two kinds of request carries the certificates of the
@@ -428,9 +430,11 @@ private inductive TreeAtKind
   | inspect
   | node
 
-private instance : Finite TreeAtKind :=
-  Finite.of_injective (β := Bool) (fun | .inspect => true | .node => false) <| by
-    rintro (_ | _) (_ | _) h <;> first | rfl | cases h
+-- `deriving Fintype` fails at this package's Mathlib pin, so finiteness comes from `Bool`.
+private instance instFiniteTreeAtKind : Finite TreeAtKind :=
+  Finite.of_surjective (fun b : Bool => if b then TreeAtKind.inspect else .node) fun
+    | .inspect => ⟨true, rfl⟩
+    | .node => ⟨false, rfl⟩
 
 /-- The payload of each kind: the two addresses and the two labels that an inspection compares,
 and nothing to build a vertex. -/
@@ -544,7 +548,8 @@ private def searchStep (view : QueryView Query Address Y) (d : SearchInput Query
     _root_.OracleComp (treeAtSpec Address Y) (ScanState Y) :=
   d.2.1.findSomeM? (inspectEntry view d) >>= fun found => pure (pushChildren found d.2.2)
 
-/-- The search of the log is a list search with one inspection per entry. -/
+/-- The search of the log is a list search with at most one inspection per entry, stopping at the
+first match. -/
 private theorem childrenProg_eq_findSomeM? (view : QueryView Query Address Y)
     (log : QueryLog Query Y) (d : SearchInput Query Address Y) :
     childrenProg view log d.1.1 d.1.2 = log.findSomeM? (inspectEntry view d) := by
@@ -608,7 +613,8 @@ theorem treeAtProg_isPPTOn (view : QueryView Query Address Y)
     IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY)) fun x =>
       (fun tree => ⟨x.1.1, tree⟩) <$>
         simulateQ impl (treeAtProg view x.1.1 x.1.2 x.2.1 x.2.2) := by
-  -- The realizability rules decide equality of requests; the statement does not need it.
+  -- The realizability rules take decidable equality of requests, supplied classically here, so
+  -- the statement needs none.
   classical
   have access := treeAtAccess (eA := eA) (eY := eY) impl hinspect hnode
   -- Generic: cslib-frontier reads the index of a dependent pair (`sigmaFst`) but has no rule for
@@ -617,7 +623,7 @@ theorem treeAtProg_isPPTOn (view : QueryView Query Address Y)
       (encSigma eQ fun _ => eY) eY :=
     (ComputableInPolyTime.snd eQ eY).comp
       (ComputableInPolyTime.of_eq (f := fun e : (_ : Query) × Y => (e.1, e.2)) fun _ => rfl)
-  -- The search of the log at an internal vertex: one inspection per entry.
+  -- The search of the log at an internal vertex: at most one inspection per entry.
   let search := (treeAtBoundary eQ eA eY (encPair eY eY)).withInput (encSearchInput eQ eA eY)
   have hpayload : ComputableInPolyTime
       (fun p : SearchInput Query Address Y × ((_ : Query) × Y) =>
