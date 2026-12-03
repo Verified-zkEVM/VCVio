@@ -26,7 +26,11 @@ namespace GroupModelTest
 /-- The field used by the executable examples. -/
 abbrev F := ZMod 7
 
-/-! ## Public model and morphism equations -/
+/-! ## Public model and morphism equations
+
+The models and morphisms are opaque to importers, so each example closes only through its public
+equation, by `simp` or by `simp only` then `rfl` across `PFam`. Each fails if its equation loses
+`@[simp]` or `PFam` stops reducing at a sort for importers. -/
 
 example {S ι : Type} (σ : Sig S) (o : σ.Lin) (P : MvPolynomial ι F) :
     (symbolic F σ ι).lin o P = P := by simp
@@ -87,6 +91,9 @@ private def tracked := firstAnswers
 private def realRun := firstAnswers
   (runGen (Model.discrete (F := F) (fun _ : Unit => F)) (fun _ => id) program inputs)
 
+-- Known answers for `program` under tracking: output `(4, true)`, then at handle 4 the value 1 with
+-- coefficients `[3, 3]` and coefficient zero on the invalid handle 99. They fail if allocation,
+-- `add`, `smul`, invalid-handle lookup or coefficient tracking changes.
 example : tracked.1 = (4, true) := by decide
 example : (mapTbl (fun _ => Prod.snd) tracked.2) () = realRun.2 () := by decide
 example : (lookup tracked.2 () 4).2 = 1 := by decide
@@ -167,6 +174,9 @@ example : ¬ Explains (F := F) (fun _ : Unit => [0, 1]) circular := by
   revert this
   decide
 
+-- `pushGiven` on the tracked table allocates handle 5 with its own basis vector, no coefficient on
+-- an older handle, and the given value 2. The checks fail if allocation or the recorded
+-- representation changes.
 private def receipt := (pushGiven (F := F) () (2 : F) : StateT _ Id Handle).run tracked.2
 
 example : receipt.1 = 5 := by decide
@@ -174,6 +184,10 @@ example : (lookup receipt.2 () 5).1 5 = 1 := by decide
 example : (lookup receipt.2 () 5).1 0 = 0 := by decide
 example : (lookup receipt.2 () 5).2 = 2 := by decide
 
+-- Pairing: the opaque tracking and real models are rewritten to executable copies through public
+-- equations only, then run on `2·(2·3)` in `ZMod 7`. The checks fail if pairing or target scaling
+-- uses the wrong sort or handle, or changes the value 5, the bilinear coefficient 2 at `(0, 0)`, or
+-- the linear part 0.
 private def pairing : F →ₗ[F] F →ₗ[F] F := LinearMap.mul F F
 
 private def pairingInputs : Tbl

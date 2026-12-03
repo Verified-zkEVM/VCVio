@@ -21,29 +21,11 @@ namespace SLHDSA.PositionTest
 
 open FipsParameterSet
 
-/-! ## Total trajectories at small boundary depths -/
+/-! ## Digest splits and layer transitions on small profiles
 
-/-- A minimal valid one-layer profile, with no tree-index bits in its digest. -/
-def oneLayerParams : Params :=
-  { n := 1, h := 4, d := 1, hp := 4, a := 8, k := 1, lgw := 1 }
-
-def oneLayerValidated : ValidatedParams := ⟨oneLayerParams, by decide⟩
-
-def oneLayerDigest : Bytes oneLayerParams.m :=
-  Vector.ofFn fun i => ([0xa5, 0xfe] : List Byte).getD i.val 0
-
-def oneLayerPosition : LayerPosition oneLayerValidated :=
-  LayerPosition.atLayer oneLayerValidated (splitDigest oneLayerParams oneLayerDigest)
-    ⟨0, by decide⟩
-
-/-- A two-layer boundary profile, where the only transition must reach the final tree. -/
-def twoLayerParams : Params :=
-  { n := 1, h := 8, d := 2, hp := 4, a := 8, k := 1, lgw := 1 }
-
-def twoLayerValidated : ValidatedParams := ⟨twoLayerParams, by decide⟩
-
-def twoLayerDigest : Bytes twoLayerParams.m :=
-  Vector.ofFn fun i => ([0xa5, 0xab, 0xfe] : List Byte).getD i.val 0
+Hand-computed parses and positions: a three-layer profile on `a5 || ab || fe`, and the twelve FIPS
+205 sets on increasing bytes. Each check fails if `splitDigest`, `next` or `toAdrs` reads the wrong
+bytes, swaps tree and leaf, or keeps the wrong bits. -/
 
 /-- A small valid three-layer profile with one digest byte for each parsed component. -/
 def threeLayerParams : Params :=
@@ -114,6 +96,8 @@ theorem position1Leaf : position1.leaf.val = 11 := by
   rw [position0Tree]
   norm_num [threeLayerValidated, threeLayerParams]
 
+/-- The first transition's address carries layer 1 and tree 10, with every type word zero. It fails
+if `toAdrs` swaps layer and tree or sets a type word. -/
 example : position1.toAdrs =
     { layer := 1, tree := 10, type := 0, word1 := 0, word2 := 0, word3 := 0 } := by
   unfold LayerPosition.toAdrs
@@ -137,6 +121,22 @@ theorem position2Leaf : position2.leaf.val = 10 := by
   change position1.tree.val % 2 ^ threeLayerValidated.params.hp = 10
   rw [position1Tree]
   norm_num [threeLayerValidated, threeLayerParams]
+
+/-- `atLayer` evaluates by `rfl` through an ordinary import at layer 2, past its base case. The
+check fails if `atWithLayer` stops reducing, for example under well-founded recursion or
+`@[irreducible]`, or if `atLayer` is not exposed. The control after it shows the irreducible case.
+The value itself follows from `atLayer_zero_eq_initial` and `atLayer_succ_eq_next`. -/
+example : LayerPosition.atLayer threeLayerValidated
+    (splitDigest threeLayerParams threeLayerDigest) ⟨2, by decide⟩ = position2 := by
+  rfl
+
+attribute [local irreducible] LayerPosition.atWithLayer in
+example : True := by
+  fail_if_success
+    have : LayerPosition.atLayer threeLayerValidated
+        (splitDigest threeLayerParams threeLayerDigest) ⟨2, by decide⟩ = position2 := by
+      rfl
+  trivial
 
 /-- Increasing digest bytes make every slice boundary and big-endian conversion observable. -/
 def increasingDigest (p : Params) : Bytes p.m :=
@@ -288,10 +288,24 @@ def truncationBoundaryCorrect (ps : FipsParameterSet) : Bool :=
 
 example : all.all truncationBoundaryCorrect = true := by decide
 
-/-- The one-layer limited profile has an empty tree-index slice and therefore tree zero. -/
+/-- A two-layer profile with `h - hp = 1`, so its tree index has two possible values. -/
+def oneBitTreeParams : Params :=
+  { n := 1, h := 2, d := 2, hp := 1, a := 8, k := 1, lgw := 1 }
+
+/-- On `a5 || fe || 01` the tree index is the low bit of `fe` and the leaf index the low bit of
+`01`. Swapping the two slices, keeping high bits, or reading the tree bit from the FORS byte `a5`
+each gives another pair. -/
 example :
-    let digest : Bytes slhdsaSha2_128_24.m := Vector.replicate slhdsaSha2_128_24.m 0xff
-    (splitDigest slhdsaSha2_128_24 digest).idxTree.val = 0 := by
+    let digest : Bytes oneBitTreeParams.m :=
+      Vector.ofFn fun i => ([0xa5, 0xfe, 0x01] : List Byte).getD i.val 0
+    ((splitDigest oneBitTreeParams digest).idxTree.val,
+      (splitDigest oneBitTreeParams digest).idxLeaf.val) = (0, 1) := by
+  decide
+
+-- Control: swapped slices and kept high bits both read `(1, 0)`, and the FORS byte reads `1`.
+example : (toInt [(0x01 : Byte)] % 2, toInt [(0xfe : Byte)] % 2) = (1, 0) ∧
+    (toInt [(0xfe : Byte)] / 2 ^ 7, toInt [(0x01 : Byte)] / 2 ^ 7) = (1, 0) ∧
+    toInt [(0xa5 : Byte)] % 2 = 1 := by
   decide
 
 end SLHDSA.PositionTest

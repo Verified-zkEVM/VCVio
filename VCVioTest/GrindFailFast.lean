@@ -153,7 +153,12 @@ end structural
 
 end VCVioTest.GrindFailFast
 
-/-! ## Shared construction interface simplification gates -/
+/-! ## Shared construction interface simplification gates
+
+Each example is a shape that bare `simp` (or `grind`) closes with the named construction's tagged
+equation, so it fails if that lemma loses `@[simp]` (or `grind =`) or stops matching the shape.
+Where the equation holds by `rfl`, `simp` can close the shape without the tag, so those examples
+check less. -/
 
 open OracleComp OracleSpec SignatureAlg
 universe reuseU reuseV reuseW reuseIdx

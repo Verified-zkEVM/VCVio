@@ -136,7 +136,10 @@ def familyRankedPPTCertificate : RankedPPTCertificate zeroBackend familyBoundary
     subst model
     simpa only [ResourcePolynomial.eval_const] using familyResourcePotential
 
-/-- Positive producer canary for the uniform packed-family public predicate. -/
+/-- The ranked certificate's `isOraclePPTBy` proves the family predicate through an ordinary
+import, here and in the scratch consumer that copies this file. It fails if
+`SecurityFamily.IsOraclePPTBy` stops unfolding to the packed program, or if the ranked facade
+stops producing `IsOraclePPTBy`. -/
 theorem family_isOraclePPTBy :
     OracleComp.Complexity.SecurityFamily.IsOraclePPTBy zeroBackend familyBoundary
       familyContract familyProgram :=

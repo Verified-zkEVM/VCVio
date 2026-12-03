@@ -8,10 +8,12 @@ module
 public import VCVio.Quantum.VC.Merkle.Online
 
 /-!
-# Public-import checks for recording grades and online constants
+# Online-extraction constants, read defects and read mass
 
 The declarations are consumed through an ordinary import. The numerical examples check the
-zero errors at budgets zero and one, the odd-weight sum, the coefficient 24, and the cap.
+zero errors at budgets zero and one, the odd-weight sum, the coefficient 24, and the cap. The
+read-defect examples give a nonzero commutator on an empty read and zero on empty records. The
+read-mass examples charge each read's input once per execution, as the mixed recording weight does.
 -/
 
 public section
@@ -83,6 +85,10 @@ section ReadMass
 
 open Matrix
 
+-- Read mass over the classical read signature: one read charges its input trace once, a program
+-- without calls charges nothing in any runtime, and an adaptive program charges reads per
+-- execution world (2 against 1). The checks fail if `totalWeight` miscounts reads or ignores the
+-- runtime's answers.
 private abbrev readSpec := classicalReadSpec Unit Bool
 private noncomputable abbrev workReg := QReg.of (Unit × Unit)
 
@@ -147,6 +153,8 @@ theorem VCOnlineTest.readPermutationDefect_empty_record
     readPermutationDefect (RecReg.swapEquiv ME) M ((s, r), a) (s', RecReg.const bot) = 0 := by
   simp [readPermutationDefect, RecReg.swapEquiv, RecReg.swap_const]
 
+/-- An infinite mass budget behaves as budget `t`. This fails if the cap `min w t` in
+`merkleOnlineError` changes. -/
 example (N t : ℕ) : merkleOnlineError N t ⊤ = merkleOnlineError N t t := by
   simp [merkleOnlineError]
 
