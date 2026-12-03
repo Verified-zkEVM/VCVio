@@ -20,6 +20,8 @@ public import HashSig.GXMSS.PRFDerived.Retry
 public import HashSig.GXMSS.PRFDerived.SamplingLaws
 public import HashSig.GXMSS.PRFDerivedScheme
 public import HashSig.GXMSS.Scheme
+public import HashSig.GXMSS.Security.Auxiliary.ChainSelection
+public import HashSig.GXMSS.Security.Auxiliary.ChainWitnesses
 public import HashSig.GXMSS.Security.Auxiliary.MerkleWitnesses
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
