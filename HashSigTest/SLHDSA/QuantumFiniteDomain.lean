@@ -144,7 +144,7 @@ private def countedWin (z : Result) : ℝ≥0∞ :=
       z.2 .keygen = 0 ∧ z.2 .verifier = 0 then 1 else 0
 
 -- Half the mass wins with the expected counts. This also detects a lost or biased branch.
-example : experiment testScheme testAdversary countedWin = 1 / 2 := by
+private theorem experiment_countedWin : experiment testScheme testAdversary countedWin = 1 / 2 := by
   classical
   let x : Address 0 := ⟨0, fun i => i.elim0⟩
   let read : OracleComp (Game.World FIPS205.Answer) FIPS205.Answer :=
@@ -186,5 +186,19 @@ example : experiment testScheme testAdversary countedWin = 1 / 2 := by
   simp only [lose, zero_mul, Finset.sum_const_zero, zero_add, gate, half]
   norm_num [countedWin, Game.Wins, Game.Fresh, Game.sourceCounts, Game.Counts.single,
     Pi.single_apply, observe_const]
+
+example :
+    experimentRestricted testScheme testAdversary (analysisDomain testScheme testAdversary)
+        Finset.Subset.rfl countedWin = 1 / 2 :=
+  (experimentRestricted_eq_experiment _ _ _ _ _).trans experiment_countedWin
+
+example :
+    letI : MeasurableSpace WeightedResult := ⊤
+    let domain := analysisDomain testScheme testAdversary
+    ∫⁻ z, z.score countedWin ∂𝒟[do
+        let table ← $ᵗ (domain → FIPS205.Answer)
+        weightedExperimentAt testScheme testAdversary domain Finset.Subset.rfl table] = 1 / 2 :=
+  (experiment_eq_lintegral_fixed_table testScheme testAdversary countedWin _
+    Finset.Subset.rfl).symm.trans experiment_countedWin
 
 end SLHDSA.SHAKE128s.QuantumGame
