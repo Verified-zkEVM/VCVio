@@ -50,10 +50,12 @@ product of the observed factors and needs a measurable space only on the observe
 `evalDist_mOfFn` is proved by induction on `n` from the pair law `evalDist_pair` and the
 measurable equivalence between a function on `Fin (n + 1)` and its head and tail
 (`MeasurableEquiv.piFinSuccAbove`). Reindexing along any enumeration `Fin n ≃ ι`
-(`evalDist_map_arrowCongr_mOfFn`) gives `FinEnum.evalDist_mPi`. The laws of this file are proved
-for `FinEnum.mPi`, and those for `Fintype.mPi` are their instances at `Fintype.finEnum`. Statements
-whose products range over the indices take `[Fintype ι]` beside `[FinEnum ι]`, so that the products
-are over the caller's `Fintype` instance; the `FinEnum` instance only orders the sequencing.
+(`evalDist_map_arrowCongr_mOfFn`) gives `FinEnum.evalDist_mPi`. The product laws of this file are
+proved for `FinEnum.mPi`, and those for `Fintype.mPi` are their instances at `Fintype.finEnum`; the
+enumeration laws `Fin.mOfFn_evalDistEq_map_mPi` and `List.mapM_evalDistEq_map_mPi` are stated for
+`Fintype.mPi` only. Statements whose products range over the indices take `[Fintype ι]` beside
+`[FinEnum ι]`, so that the products are over the caller's `Fintype` instance; the `FinEnum`
+instance only orders the sequencing.
 The coordinate laws use `MeasureTheory.Measure.pi_map_eval`. The measurability laws assemble
 the product from kernel products of `evalDistKernel`.
 -/

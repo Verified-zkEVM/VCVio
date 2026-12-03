@@ -523,11 +523,13 @@ Independent products denote product measures: `evalDist_mOfFn` and `FinEnum.eval
 `Measure.pi fun i => 𝒟[f i]` directly from `LawfulEvalDistSemantics` and Mathlib's
 `measurePreserving_piFinSuccAbove`/`pi_map_piCongrLeft`; `FinEnum.evalDist_mPi` is the reindexing
 law `evalDist_map_arrowCongr_mOfFn`, which holds along any enumeration `Fin n ≃ ι`, at the order of
-the `FinEnum` instance. The index traversal itself lives in
-`ToMathlib.Control.Monad.Fold`: `FinEnum.mPi` sequences a family in the order its `FinEnum`
-instance stores and is computable, and `Fintype.mPi` is `FinEnum.mPi` under the noncomputable
-order `Fintype.equivFin` chooses (`Fintype.finEnum`). Every law is proved for `FinEnum.mPi`; the
-`Fintype.mPi` forms (`evalDist_mPi`, `mem_support_mPi`, …) are its instances at that order. Two
+the `FinEnum` instance. The index traversal itself lives in `ToMathlib.Control.Monad.Fold`:
+`FinEnum.mPi` sequences a family in the order its `FinEnum` instance stores and is computable, and
+`Fintype.mPi` is `FinEnum.mPi` under the noncomputable order `Fintype.equivFin` chooses
+(`Fintype.finEnum`). Every product, support and sampling law is proved for `FinEnum.mPi`; the
+`Fintype.mPi` forms (`evalDist_mPi`, `mem_support_mPi`, …) are its instances at that order. The
+enumeration laws `Fin.mOfFn_evalDistEq_map_mPi` and `List.mapM_evalDistEq_map_mPi`, which compare a
+run along a list or an enumeration with `Fintype.mPi`, are stated for `Fintype.mPi` only. Two
 `FinEnum` instances run a family in different orders, so a program equality between two sequenced
 runs needs the same instance on both sides.
 `evalDist_map_eval_mOfFn_eq_smul` and `evalDist_map_eval_mPi_eq_smul` use
