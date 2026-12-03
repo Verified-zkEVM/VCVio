@@ -221,7 +221,9 @@ of an adversary with two-phase query bound `qb` has at most `qb` entries
 (`Adversary.commit_log_length_le`), and `extractability_runningTime_and_rom_bound` pairs the
 running time `(ℓ - 1) · qb · t_inspect + (2ℓ - 1) · t_node` with `extractability_rom_bound`.
 `VCVioTest/MerkleTreeExtractability.lean` checks that the running-time bound is attained on a
-four-leaf skeleton.
+four-leaf skeleton. The nested VCVioFrontier package gives one strict PPT machine for `treeAt`
+that takes the skeleton, its keys, the log and the root as input
+([`MerkleTree/Extractor.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean)).
 
 ## Merkle Checkpoint Observation
 

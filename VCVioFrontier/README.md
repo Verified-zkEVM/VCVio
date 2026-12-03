@@ -124,9 +124,24 @@ step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lea
 [Unguarded security theorem](VCVioFrontierExamples/ElGamal/Bound.lean) ·
 [Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
 
+## Run an extractor as one machine
+
+The Merkle transcript extractor `treeAt` rebuilds a partial tree from a claimed root, the
+random-oracle log and a skeleton whose internal vertices carry the oracle keys to look up.
+`MerkleTreeExtractor.treeAt_isPPTOn` gives one strict PPT machine for it whenever the key and the
+two child labels of a query are read in polynomial time. The skeleton, its keys, the log and the
+root are all input, so the same machine serves every tree shape. The skeleton travels as the
+preorder stream of its vertices (`encKeyedSkeleton`), and the machine scans that stream once
+with a stack of labels (`treeAtStep`); `treeAtScan_eq` identifies the scan's result with
+`treeAt`. The certificate comes from PolyFun's loop and map rules, with no machine built by hand.
+[Encodings, scan and certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean) ·
+[Leaf, empty-log, swapped-children and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
+[Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
+
 ## Build
 
-Import `VCVioFrontier` for the probability, machine and security bridges.
+Import `VCVioFrontier` for the probability, machine and security bridges and the extractor
+certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
