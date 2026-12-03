@@ -157,7 +157,7 @@ private theorem goodOutput_simulateQ_eq_filtered
 /-- Kill a transcript as soon as a successful selected-epoch signing word lies before the
 designated forged cut. Such a transcript cannot satisfy the enlarged selected event. The kill
 state is absorbing, so the filtered interpreter retains exact returned winning mass. -/
-private def contextFilteredSplicedSigningOracle [SampleableType R]
+@[simps] private def contextFilteredSplicedSigningOracle [SampleableType R]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
