@@ -597,6 +597,8 @@ output measures. Applying `ENNReal.toReal_mono` needs a finite upper bound, as i
 [checked Boolean game example](../../Examples/ProgramLogic/ProofMode.lean). For one finite measure, `Measure.toReal_boolBias` gives the absolute
 difference of the two outcome masses. When their sum is one, the bias is twice the distance
 of the success probability from one half, as in `AKE.UAKE.boolBiasAdvantage_eq_two_mul_advantage`.
+The checked example takes that total-mass equation explicitly and turns a finite bias bound
+into half as large a bound on the real distance from one half.
 
 ### Identical Until Bad
 

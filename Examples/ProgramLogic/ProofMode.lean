@@ -130,6 +130,17 @@ example (μ ν : Measure Bool) [IsFiniteMeasure μ] [IsFiniteMeasure ν]
     |(μ {true}).toReal - (ν {true}).toReal| ≤ bad.toReal := by
   simpa only [Measure.toReal_boolDist] using ENNReal.toReal_mono hfinite h
 
+open MeasureTheory in
+example (μ : Measure Bool) (htotal : μ {true} + μ {false} = 1)
+    (bad : ℝ≥0∞) (hfinite : bad ≠ ⊤) (h : μ.boolBias ≤ bad) :
+    |(μ {true}).toReal - 1 / 2| ≤ bad.toReal / 2 := by
+  have htrue : μ {true} ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (htotal ▸ le_self_add)
+  have hb := ENNReal.toReal_mono hfinite h
+  rw [Measure.boolBias_eq_two_mul_absDiff_half μ htotal, ENNReal.toReal_mul,
+    ENNReal.absDiff_toReal htrue (by simp)] at hb
+  apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2)).2
+  simpa only [ENNReal.toReal_ofNat, ENNReal.toReal_div, ENNReal.toReal_one, mul_comm] using hb
+
 /-! ## `game_trans` -/
 
 example {g₁ g₂ g₃ : OracleComp spec α}
