@@ -206,7 +206,10 @@ at most `Q` random-oracle queries leaves at most `Q` records (`loggedProverRun_l
 `onlineExtract_runningTime_and_success` states, at a fixed statement and message, the erasure, the
 running time `ρ · Q · (…) + t_extract` on every such run, and the acceptance-minus-error recovery
 bound. `VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports and checks
-that the running-time bound is attained at `ρ = 2`.
+that the running-time bound is attained at `ρ = 2`. The nested VCVioFrontier package gives one
+strict PPT machine for `onlineExtract` that takes `ρ`, `b`, the statement, the proof and the log as
+input, when the Σ-verifier runs in polynomial time and the Σ-extractor is strict PPT
+([`Fischlin/Extraction.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean)).
 
 ## Merkle transcript extractor running time
 

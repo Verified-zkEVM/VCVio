@@ -138,6 +138,18 @@ with a stack of labels (`treeAtStep`); `treeAtScan_eq` identifies the scan's res
 [Leaf, empty-log, swapped-children and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
 
+Fischlin's online extractor `onlineExtract` searches the random-oracle log for a second accepting
+transcript of one repetition and runs the Σ-extractor on the pair it finds.
+`Fischlin.onlineExtract_isPPTOn` gives one strict PPT machine for it when the Σ-verifier runs in
+polynomial time and the Σ-extractor is strict PPT. The number of repetitions and the hash length
+are input beside the statement, the proof and the log, so the same machine serves every choice of
+them. At fixed parameters the input is a flat record (`flatView`), and the search on it,
+`flatFindWitness`, is the extractor's own (`flatFindWitness_flatView`). The certificate nests two
+list-search rules and makes one call of the Σ-extractor.
+[Encodings, search and certificate](VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean) ·
+[No-repetition, empty-log, wrong-repetition and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
+[Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)
+
 ## Build
 
 Import `VCVioFrontier` for the probability, machine and security bridges and the extractor
