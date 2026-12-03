@@ -85,4 +85,31 @@ example :
     (by intro x pc c p₁ p₂ hv₁ hv₂; exact Subsingleton.elim _ _)
     prover 0 (by decide) (by intro x msg; trivial) () ()
 
+/-! ### Running time of the priced extractor
+
+At `ρ = 2` with one logged record, the bound of `onlineExtractProg_isChargeBound`,
+`2 · 1 · (1 + 2 · 2 + 4 + 8 + 16) + 32 = 98`, is attained: the program does not fit in `97`. The
+test fails if the extractor compares only the first commitment of each logged list, which would
+make the commitment term linear in `ρ`. -/
+
+/-- A two-repetition proof with fixed challenges. -/
+@[expose]
+def proof₂ : FischlinProof Bool Bool Unit 2 := fun _ => (false, false, ())
+
+/-- A logged record whose commitment list has the proof's length. -/
+@[expose]
+def record₂ : FischlinROInput Unit Bool Bool Unit 2 Unit :=
+  ⟨(), (), [false, false], 0, true, ()⟩
+
+/-- Distinct prices, so that every operation's count is visible in the total. -/
+@[expose]
+def prices : OnlineExtractPrices := ⟨1, 2, 4, 8, 16, 32⟩
+
+example : ¬ PFunctor.FreeM.IsChargeBound
+    (onlineExtractProg (Wit := Unit) 1 Unit () proof₂ [⟨record₂, 0⟩]) prices.charge 97 := by
+  rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_nat, ← isQueryBound_iff_isRollBound]
+  simp [onlineExtractProg, inspectRecordProg, commitListEqProg, proof₂, record₂, prices,
+    OnlineExtractPrices.charge, List.findSomeM?_cons, show List.finRange 2 = [0, 1] from rfl,
+    bind_assoc, isQueryBound_query_bind_iff]
+
 end FischlinExtractionTest
