@@ -32,11 +32,11 @@ the same topic. -/
 
 /-- Multi-topic Vandermonde non-degeneracy.  The transcript may contain arbitrary signing queries
 on other topics and repeated queries on the target topic.  The sole degree condition is the
-degree rule `admissible`: at most `d` distinct scalar messages are queried on the eventual forgery
-topic. -/
+degree rule `OOPS.Admissible`: at most `d` distinct scalar messages are queried on the eventual
+forgery topic. -/
 theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
     {Q : ℕ} (v : Fin Q → F × T) (mstar : F × T)
-    (xi : Fin Q → F) (hcard : admissible d mstar (List.ofFn v))
+    (xi : Fin Q → F) (hcard : OOPS.Admissible d mstar (List.ofFn v))
     (hfresh : ∀ q, mstar ≠ v q) :
     ∃ j : Fin (d + 1),
       gapCoeff (weight (F := F) d) mstar v xi (mstar.2, j) ≠ 0 := by

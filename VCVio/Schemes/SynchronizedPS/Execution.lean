@@ -37,7 +37,7 @@ private theorem weightedFixedRun_valid {F T G₁ G₂ Gₜ : Type} [Field F]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) (pk : G₂ × G₂)
     (hash : T → G₁) (sign : T × F → G₁)
-    (z : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (AGM.ForgeryData F T) (Group G₁ G₂) ×
       List (T ⊕ (T × F)))
     (hz : z ∈ support (weightedFixedRun hash sign (rawMain A pk))) :
     z.1.Valid (sourceReceived (initialInput g₁ g₂ pk).groups hash sign z.2) :=
@@ -64,7 +64,7 @@ theorem fixedView_sound {F T G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) (ρ : T → F) (x y : F)
-    (z : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (AGM.ForgeryData F T) (Group G₁ G₂) ×
       List (T ⊕ (T × F))) (hz : z ∈ support (fixedView A ρ x y)) :
     let r := representation ((z.1.coefficients false).headD []) z.2 ρ
     (forgery z.1).2.2 = (r.1 + r.2.1 * x + r.2.2 * y) • g₁ := by
@@ -124,12 +124,12 @@ private theorem reductionRun_eq_table {F T G₁ G₂ Gₜ R V : Type} [Field F]
           (Sum.elim (fun i => hashRep (H i)) (fun m => signRep m (H m.1))),
           H z.1.value.data.1.1)) := by
   have hc := indexedWeightedExtractionProgram_covered S (terms (F := F) (T := T))
-    (fun out => out.value.data.1) hash sign hashRep signRep initial (rawMain A pk) hS
+    (fun out => out.value.data.1) hash sign (fun _ => hashRep) signRep initial (rawMain A pk) hS
   have h := indexedWeightedExtractionProgram_evalDistEq_finite_table (F := F) (I := T)
     (M := T × F) (R := R) (G := G₁) (V := V)
-    (α := Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂))
-    (terms (F := F) (T := T)) (fun out => out.value.data.1) hash sign hashRep signRep initial
-    (rawMain A pk) S fallback hc
+    (α := Explained F (AGM.ForgeryData F T) (Group G₁ G₂))
+    (terms (F := F) (T := T)) (fun out => out.value.data.1) hash sign
+    (fun _ => hashRep) signRep initial (rawMain A pk) S fallback hc
   simpa only [SynchronizedPS.reductionRun, rawMain, indexedWeightedTableOracle_run_eq,
     Functor.map_map, bind_pure_comp, Function.comp_def, terms, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, add_zero, one_smul] using h

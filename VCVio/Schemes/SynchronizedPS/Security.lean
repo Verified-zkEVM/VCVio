@@ -24,7 +24,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace SynchronizedPS
 
 private abbrev Trace (F T G₁ G₂ : Type) :=
-  Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) × List (T ⊕ (T × F))
+  Explained F (AGM.ForgeryData F T) (AGM.Group G₁ G₂) × List (T ⊕ (T × F))
 
 /-- Certified-key synchronized PS unforgeability against an algebraic adversary is bounded by
 three named (1,1)-DLog reductions and one over the field size, when scalar multiplication by `g₁`

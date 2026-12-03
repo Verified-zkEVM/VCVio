@@ -7,7 +7,7 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.Schemes.Proximity.Adversary
 public import VCVio.CryptoFoundations.HardnessAssumptions.DLog11
-public import VCVio.Schemes.Proximity.Weighted
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
 
 /-! # Proximity's two discrete-logarithm reductions
 
@@ -35,26 +35,28 @@ when the output has no signature point. -/
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
       (Proximity.Message F Slot dimension)) (g X : G₁) (h Y : G₂) :
-    OracleComp (unifSpec + (Index Slot dimension →ₒ F)) F := do
-  let (out, basis, target) ← weightedExtractionProgram terms (fun out => out.value.data)
-    (fun ρ : F => ρ • g) (fun ρ => ρ • X)
-    (fun ρ => (ρ, (0 : F))) (fun ρ => ((0 : F), ρ)) [(1, 0)]
+    OracleComp (unifSpec + (Index Slot dimension →ₒ F)) F :=
+  (fun z =>
+    let repr := evaluate (coefficients z.1) z.2.1
+    repr.1 / (z.2.2 - repr.2)) <$>
+  indexedWeightedExtractionProgram terms (fun out => out.value.data)
+    (fun ρ : F => ρ • g) (fun _ ρ => ρ • X)
+    (fun _ ρ => (ρ, (0 : F))) (fun _ ρ => ((0 : F), ρ)) [(1, 0)]
     (program A g h Y)
-  let repr := evaluate (coefficients out) basis
-  return repr.1 / (target - repr.2)
 
 /-- The affine-table program for the bad reduction, using an independently chosen signing key. -/
 @[expose] def badProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
       (Proximity.Message F Slot dimension)) (g X : G₁) (h : G₂) (κ : F) :
-    OracleComp (unifSpec + (Index Slot dimension →ₒ (F × F))) F := do
+    OracleComp (unifSpec + (Index Slot dimension →ₒ (F × F))) F :=
   let point := fun r : F × F => r.1 • X + r.2 • g
-  let (out, basis, target) ← weightedExtractionProgram terms (fun out => out.value.data)
-    point (fun r => κ • point r) (fun _ => ((0 : F), (0 : F))) id [(0, 0)]
+  (fun z =>
+    let repr := evaluate (coefficients z.1) z.2.1
+    (repr.2 - z.2.2.2) / (z.2.2.1 - repr.1)) <$>
+  indexedWeightedExtractionProgram terms (fun out => out.value.data)
+    point (fun _ r => κ • point r) (fun _ _ => ((0 : F), (0 : F))) (fun _ => id) [(0, 0)]
     (program A g h (κ • h))
-  let repr := evaluate (coefficients out) basis
-  return (repr.2 - target.2) / (target.1 - repr.1)
 
 end Proximity.AGM
 

@@ -19,7 +19,8 @@ Multiplication supplies the pairing and both generators are one. The tests check
 - target-topic counting, and the degree rule on actual runs;
 - that a degree-zero forgery wins the plain experiment and loses the OOPS one;
 - the nonzero polynomial gap and the exact outputs of both reductions;
-- the bounds, for an adversary that obeys the degree rule and for one that does not.
+- the bounds, for an adversary that obeys the degree rule and for one that does not, and the
+  OOPS bound for an adversary at degree one.
 
 Uniform field sampling uses `Fin 101` without a load-time enumeration of the field.
 -/
@@ -37,7 +38,7 @@ local instance prime101 : Fact (Nat.Prime 101) := ⟨by decide⟩
 local instance sampleField : SampleableType (ZMod 101) :=
   inferInstanceAs (SampleableType (Fin 101))
 
-private abbrev Groups := SourceGroup (ZMod 101) (ZMod 101)
+private abbrev Groups := OOPS.AGM.Group (ZMod 101) (ZMod 101)
 
 /-- Both paths to the additive monoid of a source sort are the same instance. -/
 example {G₁ G₂ : Type} [AddCommMonoid G₁] [AddCommMonoid G₂] (s : Bool) :
@@ -77,19 +78,20 @@ theorem generatorForgery_admissible : generatorForgery.Admissible := by
     WriterT.run_pure, pure_bind, simulateQ_bind, support_bind, Set.mem_iUnion,
     support_pure, Set.mem_singleton_iff] at hH
   obtain ⟨b, _, rfl⟩ := hH
-  simp [OOPS.admissible]
+  simp [OOPS.Admissible]
 
-/-- The algebraic query program for signing zero and returning its signature on scalar `m`. -/
-@[expose] def signOnceMain (m : ZMod 101)
+/-- The algebraic query program, at any degree, for signing zero and returning its signature on
+scalar `m`. -/
+@[expose] def signOnceMain {degree : ℕ} (m : ZMod 101)
     (input : Message Unit (SourceGroup (ZMod 101) (ZMod 101))) :
     OracleComp (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
-      (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply)
+      (OOPS.AGM.Query (ZMod 101) Bool degree) OOPS.AGM.Reply)
       (Explained (ZMod 101) (ZMod 101 × Bool) (SourceGroup (ZMod 101) (ZMod 101))) := do
   let q := Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
     input.groups
-    (Sum.inr (0, false) : OOPS.AGM.Query (ZMod 101) Bool 0) (fun _ => [])
+    (Sum.inr (0, false) : OOPS.AGM.Query (ZMod 101) Bool degree) (fun _ => [])
   let reply ← (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
-    (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply).query q
+    (OOPS.AGM.Query (ZMod 101) Bool degree) OOPS.AGM.Reply).query q
   return Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
     (extend input.groups reply.groups) (m, false)
     (fun s => match s with
@@ -125,7 +127,7 @@ private theorem signOnce_checked_table (m x : ZMod 101)
       return (w, accepted)) =
       pure ((((m, false), x * H (false, 0)), [⟨(0, false), x * H (false, 0)⟩]), true) := by
   simp [signOnce_raw, SignatureAlg.runWithSigningOracle, SignatureAlg.signingOracle,
-    QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash, simulateQ_unifFwd_weightedQuery,
+    QueryImpl.withLogging_apply, OOPS.scheme, OOPS.polynomialHash, simulateQ_unifFwd_weightedQuery,
     OOPS.terms, mul_comm]
 
 /-- The algebraic program that hashes base `(true, 0)` and returns the reply as its signature on
@@ -233,7 +235,7 @@ theorem signOnce_fresh_not_admissible : ¬ (signOnce 1).Admissible := by
   have hadm := hA 1 w (by
     rw [StateT.run'_eq, support_map]
     exact ⟨(w, cache), hc, rfl⟩) (by decide) rfl
-  norm_num [w, OOPS.admissible] at hadm
+  norm_num [w, OOPS.Admissible] at hadm
 
 /-- Degree-two OOPS is perfectly complete over the concrete field in the actual lazy ROM. -/
 theorem perfectlyComplete :
@@ -249,7 +251,7 @@ theorem honest_signature :
         (fun p : Bool × Fin 3 => (10 * (p.2 : ZMod 101) + if p.1 then 1 else 2))))
       ((OOPS.scheme (T := Bool) (LinearMap.mul (ZMod 101) (ZMod 101)) 1 2).sign 5 5 (3, false)) =
       pure (69 : (ZMod 101)) := by
-  simp only [OOPS.scheme, simulateQ_bind, OOPS.hash, simulateQ_unifFwd_weightedQuery,
+  simp only [OOPS.scheme, simulateQ_bind, OOPS.polynomialHash, simulateQ_unifFwd_weightedQuery,
     pure_bind, simulateQ_pure]
   congr 1
 
@@ -265,18 +267,18 @@ theorem honest_verification :
       ((OOPS.scheme (T := Bool) (LinearMap.mul (ZMod 101) (ZMod 101)) 1 2).verify 5 (3, false) 51) =
       pure false := by
   constructor <;>
-  · simp only [OOPS.scheme, simulateQ_bind, OOPS.hash, simulateQ_unifFwd_weightedQuery,
+  · simp only [OOPS.scheme, simulateQ_bind, OOPS.polynomialHash, simulateQ_unifFwd_weightedQuery,
       pure_bind, simulateQ_pure]
     congr 1
 
 /-- Duplicate messages and other topics do not increase the forged topic's distinct count. -/
 theorem admissible_repeated_and_other_topic :
-    OOPS.admissible 1 ((2 : (ZMod 101)), false) [(1, false), (1, false), (2, true), (3, true)] := by
+    OOPS.Admissible 1 ((2 : (ZMod 101)), false) [(1, false), (1, false), (2, true), (3, true)] := by
   decide
 
 /-- Two distinct messages on the forged topic violate a degree-one allowance. -/
 theorem not_admissible_two_messages :
-    ¬ OOPS.admissible 1 ((3 : (ZMod 101)), false) [(1, false), (2, false)] := by decide
+    ¬ OOPS.Admissible 1 ((3 : (ZMod 101)), false) [(1, false), (2, false)] := by decide
 
 /-- The polynomial gap theorem applies to an arbitrary coefficient on one signed message. -/
 theorem nonzero_gap (ξ : Fin 1 → (ZMod 101)) :
@@ -294,7 +296,7 @@ whatever the challenge. -/
 theorem generatorForgery_good (X Y : (ZMod 101)) :
     OOPS.goodReduction generatorForgery 1 X 1 Y =
       (fun ρ : (ZMod 101) => 1 / ρ) <$> ($ᵗ (ZMod 101)) := by
-  simp [OOPS.goodReduction, OOPS.reductionRun, weightedExtractionProgram,
+  simp [OOPS.goodReduction, OOPS.reductionRun, indexedWeightedExtractionProgram,
     generatorForgery, Explained.ofVectors, OOPS.AGM.initialInput, sourceInputs,
     OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
     QueryImpl.simulateQ_add_liftM_right]
@@ -307,7 +309,7 @@ theorem generatorForgery_bad (X Y : (ZMod 101)) :
         let _ ← $ᵗ (ZMod 101)
         let r ← $ᵗ (ZMod 101 × ZMod 101)
         return -r.2 / r.1) := by
-  simp [OOPS.badReduction, OOPS.reductionRun, weightedExtractionProgram,
+  simp [OOPS.badReduction, OOPS.reductionRun, indexedWeightedExtractionProgram,
     generatorForgery, Explained.ofVectors, OOPS.AGM.initialInput, sourceInputs,
     OOPS.coefficients, evaluate, OOPS.terms, weightedQuery,
     QueryImpl.simulateQ_add_liftM_right]
@@ -332,7 +334,7 @@ theorem signOnce_wins_plain (H : Bool × Fin 1 → ZMod 101) :
         (SignatureAlg.unforgeableExperiment (signOnce 1).toUnforgeableAdversary) =
       (fun _ => true) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
   simp [SignatureAlg.unforgeableExperiment, signOnce_raw, SignatureAlg.runWithSigningOracle,
-    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash,
+    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.polynomialHash,
     simulateQ_unifFwd_weightedQuery, OOPS.terms, simulateQ_unifFwdAnswerImpl_liftM,
     QueryLog.wasQueried, mul_comm]
 
@@ -344,9 +346,9 @@ theorem signOnce_loses_oops (H : Bool × Fin 1 → ZMod 101) :
         (OOPS.unforgeableExperiment (signOnce 1).toUnforgeableAdversary) =
       (fun _ => false) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
   simp [OOPS.unforgeableExperiment, signOnce_raw, SignatureAlg.runWithSigningOracle,
-    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.hash,
+    SignatureAlg.signingOracle, QueryImpl.withLogging_apply, OOPS.scheme, OOPS.polynomialHash,
     simulateQ_unifFwd_weightedQuery, OOPS.terms, simulateQ_unifFwdAnswerImpl_liftM,
-    OOPS.admissible]
+    OOPS.Admissible]
 
 /-- The OOPS bound holds for `signOnce 1`, which `OOPS.AlgebraicAdversary.Admissible` excludes. -/
 theorem signOnce_oops_bound :
@@ -356,6 +358,26 @@ theorem signOnce_oops_bound :
       Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction (signOnce 1))}[b = true] +
       (1 / 101 : ℝ≥0∞) := by
   simpa using OOPS.unforgeableAdvantage_le_of_algebraic (signOnce 1)
+    (fun a => ⟨a, by simp⟩) (by simp)
+
+/-- Sign scalar zero on topic `false` at degree one, then return that signature as a forgery on
+scalar one of the same topic. -/
+@[expose] def signOnceDegreeOne :
+    OOPS.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101)
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 1 where
+  main := signOnceMain 1
+  algebraic input := by
+    apply (isAlgebraic_query _ _ _).mpr
+    exact ⟨Explained.valid_ofVectors _ _ _, fun _ => Explained.valid_ofVectors _ _ _⟩
+
+/-- The OOPS bound holds at degree one, with two bases per topic, for `signOnceDegreeOne`. -/
+theorem signOnceDegreeOne_oops_bound :
+    OOPS.unforgeableAdvantage (ProbCompRuntime.rom ((Bool × Fin 2) →ₒ ZMod 101))
+        signOnceDegreeOne.toUnforgeableAdversary ≤
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.goodReduction signOnceDegreeOne)}[b = true] +
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction signOnceDegreeOne)}[b = true] +
+      (1 / 101 : ℝ≥0∞) := by
+  simpa using OOPS.unforgeableAdvantage_le_of_algebraic signOnceDegreeOne
     (fun a => ⟨a, by simp⟩) (by simp)
 
 end OOPSAGMTest

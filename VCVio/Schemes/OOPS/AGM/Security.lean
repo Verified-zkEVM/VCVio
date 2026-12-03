@@ -22,7 +22,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace OOPS
 
 private abbrev Trace (F T G₁ G₂ : Type) (degree : ℕ) :=
-  Explained F (F × T) (SourceGroup G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
+  Explained F (F × T) (AGM.Group G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
 
 /-- Every algebraic OOPS adversary has advantage in `OOPS.unforgeableExperiment`, whose win
 includes the degree rule, at most the successes of the two named (1,1)-DLog reductions plus one
@@ -70,10 +70,10 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     AGM.verificationGap degree ((z.1.coefficients false).headD []) z.2 z.1.value.data i.val
   let valid := fun z : F × Trace F T G₁ G₂ degree =>
     z.2.1.value.data ∉ weightedSignedMessages z.2.2 ∧
-      admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
+      OOPS.Admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
   let win := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>
     z.2.2.1.value.data ∉ weightedSignedMessages z.2.2.2 ∧
-      admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
+      OOPS.Admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
       e (AGM.forgery z.2.2.1).2 g₂ =
         e (AGM.scalarHash degree (extendTable S 0 z.1) z.2.2.1.value.data • g₁) (z.2.1 • g₂)
   let good := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>
