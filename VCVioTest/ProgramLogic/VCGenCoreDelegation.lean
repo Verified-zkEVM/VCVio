@@ -60,7 +60,8 @@ example {oa : OracleComp spec ι} {f : ι → OracleComp spec Bool}
     (hoa : Triple pre oa cut) (hob : ∀ x, Triple (cut x) (f x) post) :
     Triple pre (oa >>= f) post := by
   vcstep
-  exact hob
+  vcstep with hoa
+  vcstep with hob
 
 section
 
