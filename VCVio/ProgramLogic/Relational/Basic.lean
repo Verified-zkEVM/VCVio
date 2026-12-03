@@ -7,24 +7,79 @@ Authors: Quang Dao
 module
 
 public import ToMathlib.Control.Monad.RelationalAlgebra
-public import VCVio.ProgramLogic.Relational.Measure.Bind
+public import PolyFun.Control.Monad.Measure.Relational.Bind
+public import PolyFun.Control.Monad.Measure.Relational.Algebra
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
+public import ToMathlib.MeasureTheory.Measure.Monotone
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
 
 /-!
-# Relational program-logic baseline
+# Relational Triples for Oracle Computations
 
-This file defines `RelTriple` via the generic two-monad algebra interface `MAlgRelOrdered`,
-instantiated for `OracleComp` with measure coupling semantics: `CouplingPost oa ob R` asks for a
-coupling of the two output measures, each observed in the discrete structure on its output type,
-under which `R` holds almost everywhere.
+This file defines the relational program logic for `OracleComp`, which compares two computations,
+for example two games in a game-hopping proof. The judgment `RelTriple oa ob R` holds when some
+coupling of the output distributions of `oa` and `ob` gives probability 1 to the pairs `(a, b)`
+with `R a b`. A coupling is a distribution on `α × β` whose two marginals are the output
+distributions `𝒟[oa]` and `𝒟[ob]`. The two computations may query different oracles and return
+values of different types. Their output distributions depend on the answer distributions given by
+the `AnswerMeasure` instances of the two oracle specifications.
 
-Finite oracle response types make every output measure concentrate on the finite structural
-support, which supplies the countable choice behind the sequential rule. The anchoring and
-bijection rules additionally need uniform response measures, under which every structurally
-reachable output has positive mass.
+With `R` equality, a relational triple says that `oa` and `ob` have the same output distribution.
+With a general `R`, it bounds the probability of an event of `oa` by the probability of a related
+event of `ob`. This is the coupling judgment of pRHL (probabilistic relational Hoare logic) with
+no precondition.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.Relational.RelPost α β`: relations `α → β → Prop`, used as
+  postconditions.
+* `OracleComp.ProgramLogic.Relational.EqRel α`: equality on `α` as a postcondition.
+* `OracleComp.ProgramLogic.Relational.CouplingPost oa ob R`: some coupling of the output
+  distributions of `oa` and `ob` gives probability 1 to `R`.
+* `OracleComp.ProgramLogic.Relational.instMAlgRelOrdered`: the relational monad algebra on
+  `OracleComp` whose relational weakest precondition is `CouplingPost`.
+* `OracleComp.ProgramLogic.Relational.RelWP`, `OracleComp.ProgramLogic.Relational.RelTriple`:
+  the relational weakest precondition and the relational triple of that algebra. Both are
+  equivalent to `CouplingPost`.
+* `OracleComp.ProgramLogic.Relational.instAnchored`: when one side is `pure a`, the relational
+  weakest precondition holds exactly when every possible output of the other side is related
+  to `a`.
+
+## Main statements
+
+* `OracleComp.ProgramLogic.Relational.relTriple_bind`: relate the first steps by `R`, then relate
+  the continuations on every pair satisfying `R`.
+* `OracleComp.ProgramLogic.Relational.relTriple_refl`: a computation is related to itself by
+  equality.
+* `OracleComp.ProgramLogic.Relational.relTriple_post_mono`: a triple holds for every weaker
+  postcondition.
+* `OracleComp.ProgramLogic.Relational.relTriple_prod`: if every possible output of `oa` satisfies
+  `P` and every possible output of `ob` satisfies `Q`, the triple holds for `P a ∧ Q b`.
+* `OracleComp.ProgramLogic.Relational.relTriple_eqRel_of_evalDistEq`,
+  `OracleComp.ProgramLogic.Relational.evalDistEq_of_relTriple_eqRel`: a triple with equality as
+  postcondition is the same as equality of the output distributions.
+* `OracleComp.ProgramLogic.Relational.prEvent_le_of_relTriple`: if `R a b` and `p a` imply `q b`,
+  then the probability of `p` under `oa` is at most the probability of `q` under `ob`.
+* `OracleComp.ProgramLogic.Relational.relTriple_query_bij`,
+  `OracleComp.ProgramLogic.Relational.relTriple_uniformSample_bij`: two uniform queries to the
+  same oracle, or two uniform samples, are coupled along any bijection `f`, which relates `a`
+  to `f a`. This is the `rnd` rule of EasyCrypt.
+
+## Implementation notes
+
+`CouplingPost` gives the output types the discrete measurable structure, in which every set is
+measurable. `CouplingPost` needs only the `AnswerMeasure` instances. `instMAlgRelOrdered`, and
+with it `RelWP`, `RelTriple` and the rules about them, also need countable answer types. Then
+every output distribution is concentrated on the countable set of possible outputs, which
+supplies the countable choice of couplings behind the bind rule.
+
+The anchoring instance `instAnchored` and the query bijection rules need uniform answer
+measures (`UniformAnswerMeasure`), under which every possible output has positive probability.
+`instAnchored` also needs finite answer types.
 -/
 
 @[expose] public section
@@ -38,7 +93,8 @@ namespace OracleComp.ProgramLogic.Relational
 
 open OracleSpec ExpectationWP
 
-/-- Relational postconditions over two output spaces. -/
+/-- A relational postcondition: a relation between an output of type `α` of the first
+computation and an output of type `β` of the second. -/
 abbrev RelPost (α : Sort w) (β : Sort x) := α → β → Prop
 
 /-- Equality relation helper for same-type outputs. -/
@@ -51,7 +107,7 @@ theorem ae_map_of_ae_mem_countable {X Y : Type*} [MeasurableSpace X] [Measurable
     {s : Set X} (hs : s.Countable) {p : Y → Prop} (h : ∀ᵐ x ∂μ, x ∈ s ∧ p (f x)) :
     ∀ᵐ y ∂μ.map f, p y := by
   have hT : MeasurableSet (f '' {x | x ∈ s ∧ p (f x)}) :=
-    ((hs.mono fun _ hx ↦ hx.1).image f).measurableSet
+    (hs.mono (Set.sep_subset s (fun x ↦ p (f x)))).image f |>.measurableSet
   filter_upwards [(ae_map_iff hf.aemeasurable hT).2 (h.mono fun x hx ↦ ⟨x, hx, rfl⟩)] with y hy
   obtain ⟨x, hx, rfl⟩ := hy
   exact hx.2
@@ -64,9 +120,10 @@ section measureSpec
 
 variable [AnswerMeasure spec₁] [AnswerMeasure spec₂]
 
-/-- Coupling-based semantic relational WP for `OracleComp`: some coupling of the two output
-measures, each observed in the discrete structure on its output type, satisfies `R` almost
-everywhere. -/
+/-- `CouplingPost oa ob R` holds when some coupling of the output distributions `𝒟[oa]` and
+`𝒟[ob]` gives probability 1 to the pairs `(a, b)` with `R a b`. A coupling is a distribution on
+`α × β` whose two marginals are `𝒟[oa]` and `𝒟[ob]`. Both output types carry the discrete
+measurable structure, in which every set is measurable. -/
 def CouplingPost (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   letI : MeasurableSpace α := ⊤
   letI : MeasurableSpace β := ⊤
@@ -104,48 +161,39 @@ theorem ae_mem_support_prod {oa : OracleComp spec₁ α} {ob : OracleComp spec�
   exact c.isCoupling.ae_mem_prod MeasurableSet.of_discrete MeasurableSet.of_discrete
     (ae_mem_support oa) (ae_mem_support ob)
 
-section finite
+section countable
 
-variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
+variable [∀ t, Countable (spec₁.Range t)] [∀ t, Countable (spec₂.Range t)]
 
-/-- Sequential composition of couplings. Finite response types discharge the countable choice
+/-- Sequential composition of couplings. Countable response types discharge the countable choice
 and concentration obligations of the measure-level rule; no positivity of response masses is
 required. -/
 theorem CouplingPost.bind {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     {fa : α → OracleComp spec₁ γ} {fb : β → OracleComp spec₂ δ} {post : RelPost γ δ}
     (h : CouplingPost oa ob fun a b ↦ CouplingPost (fa a) (fb b) post) :
-    CouplingPost (oa >>= fa) (ob >>= fb) post := by
-  let : MeasurableSpace α := ⊤
-  let : MeasurableSpace β := ⊤
-  let : MeasurableSpace γ := ⊤
-  let : MeasurableSpace δ := ⊤
-  rw [CouplingPost, RelWP, evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-  rw [CouplingPost, RelWP] at h
-  exact h.bind_of_countable_of_ae_mem
-    (PFunctor.FreeM.support_finite oa).countable
-    (PFunctor.FreeM.support_finite ob).countable
-    (PFunctor.FreeM.support_finite (oa >>= fa)).countable
-    (PFunctor.FreeM.support_finite (ob >>= fb)).countable
-    (ae_mem_support oa) (ae_mem_support ob) .of_discrete .of_discrete
-    (fun a ha ↦ evalDist.ae_of_forall_mem_support (fa a) _ MeasurableSet.of_discrete
-      fun x hx ↦ MonadAttach.mem_support_bind.mpr ⟨a, ha, hx⟩)
-    (fun b hb ↦ evalDist.ae_of_forall_mem_support (fb b) _ MeasurableSet.of_discrete
-      fun y hy ↦ MonadAttach.mem_support_bind.mpr ⟨b, hb, hy⟩)
-    (fun _ _ _ _ h ↦ by simpa only [CouplingPost, RelWP] using h)
+    CouplingPost (oa >>= fa) (ob >>= fb) post :=
+  (ExpectationWP.couplingAlgebra (OracleComp spec₁) (OracleComp spec₂)).rwp_bind_le
+    oa ob fa fb post h
 
-/-- Relational algebra instance for `OracleComp`, based on measure coupling semantics. -/
+/-- The relational monad algebra on `OracleComp spec₁` and `OracleComp spec₂` with values in
+`Prop`, given by PolyFun's coupling algebra `ExpectationWP.couplingAlgebra`. Its relational
+weakest precondition is `CouplingPost`. The coupling algebra needs every output distribution to
+be concentrated on a countable set (`CountableEvalDist`), which countable answer types give. -/
 noncomputable instance instMAlgRelOrdered :
-    MAlgRelOrdered (OracleComp spec₁) (OracleComp spec₂) Prop where
-  rwp := CouplingPost
-  rwp_pure a b R := propext (couplingPost_pure_pure_iff a b R)
-  rwp_mono hpost h := h.mono hpost
-  rwp_bind_le _ _ _ _ _ h := CouplingPost.bind h
+    MAlgRelOrdered (OracleComp spec₁) (OracleComp spec₂) Prop :=
+  ExpectationWP.couplingAlgebra _ _
 
-/-- Relational weakest precondition induced by `MAlgRelOrdered` for `OracleComp`. -/
+/-- The relational weakest precondition of `instMAlgRelOrdered`. It is the proposition
+`CouplingPost oa ob R` (`relWP_iff_couplingPost`): some coupling of the output distributions
+of `oa` and `ob` gives probability 1 to `R`. -/
 abbrev RelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   MAlgRelOrdered.RelWP (m₁ := OracleComp spec₁) (m₂ := OracleComp spec₂) (l := Prop) oa ob R
 
-/-- Relational Hoare-style triple with implicit precondition `True`. -/
+/-- `RelTriple oa ob R` holds when some coupling of the output distributions of `oa` and `ob`
+gives probability 1 to the pairs `(a, b)` with `R a b`. It is the triple of
+`instMAlgRelOrdered` with precondition `True`; `relTriple_iff_relWP` and
+`relWP_iff_couplingPost` unfold it to `CouplingPost oa ob R`. With `R = EqRel α` it says that
+`oa` and `ob` have the same output distribution (`evalDistEq_of_relTriple_eqRel`). -/
 abbrev RelTriple (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   MAlgRelOrdered.Triple (m₁ := OracleComp spec₁) (m₂ := OracleComp spec₂) (l := Prop) True oa ob R
 
@@ -171,7 +219,7 @@ lemma relTriple_refl_of_mem_support (oa : OracleComp spec₁ α) {R : RelPost α
   refine relTriple_iff_relWP.2 ⟨Measure.Coupling.refl 𝒟[oa], ?_⟩
   rw [Measure.Coupling.refl_joint]
   exact ae_map_of_ae_mem_countable (measurable_id.prodMk measurable_id)
-    (PFunctor.FreeM.support_finite oa).countable
+    (PFunctor.FreeM.support_countable oa)
     ((ae_mem_support oa).mono fun a ha ↦ ⟨ha, hR a ha⟩)
 
 /-- Every computation is coupled with itself on equality of outputs. -/
@@ -188,7 +236,7 @@ lemma relTriple_refl (oa : OracleComp spec₁ α) :
 lemma relTriple_post_mono {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β} {R R' : RelPost α β}
     (h : RelTriple oa ob R) (hpost : ∀ ⦃x y⦄, R x y → R' x y) :
     RelTriple oa ob R' :=
-  relTriple_iff_relWP.2 ((relTriple_iff_relWP.1 h).mono fun _ _ hR => hpost hR)
+  relTriple_iff_relWP.2 (CouplingPost.mono (relTriple_iff_relWP.1 h) fun _ _ hR => hpost hR)
 
 /-- Two computations whose outputs satisfy independent support-wide postconditions are related
 by their conjunction, through the independent product coupling. -/
@@ -204,9 +252,9 @@ theorem relTriple_prod {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     ⟨hP z.1 hz.1, hQ z.2 hz.2⟩⟩
 
 /-- The independent product coupling relates any two computations by the constantly true
-postcondition. This discharges any `RelTriple` goal whose postcondition is structurally
-`fun _ _ => True` and is the foundation of the trivial-leaf closer in
-`tryCloseRelGoalImmediate`. -/
+postcondition. This discharges any `RelTriple` goal whose postcondition is
+`fun _ _ => True`, and `relTriple_post_const` extends it to every postcondition that always
+holds. -/
 lemma relTriple_true (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) :
     RelTriple oa ob (fun _ _ => True) :=
   relTriple_post_mono (relTriple_prod (P := fun _ ↦ True) (Q := fun _ ↦ True)
@@ -233,7 +281,7 @@ lemma relTriple_symm {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β} {
 lemma relTriple_of_evalDistEq_left
     {ι₃ : Type w} {spec₃ : OracleSpec.{w, 0} ι₃}
     [AnswerMeasure spec₃]
-    [∀ t, Finite (spec₃.Range t)]
+    [∀ t, Countable (spec₃.Range t)]
     {oa : OracleComp spec₁ α} {oa' : OracleComp spec₂ α}
     {ob : OracleComp spec₃ β} {R : RelPost α β}
     (heq : oa =ᵈ oa') (h : RelTriple oa' ob R) :
@@ -249,7 +297,7 @@ lemma relTriple_of_evalDistEq_left
 lemma relTriple_of_evalDistEq_right
     {ι₃ : Type w} {spec₃ : OracleSpec.{w, 0} ι₃}
     [AnswerMeasure spec₃]
-    [∀ t, Finite (spec₃.Range t)]
+    [∀ t, Countable (spec₃.Range t)]
     {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     {ob' : OracleComp spec₃ β} {R : RelPost α β}
     (heq : ob =ᵈ ob') (h : RelTriple oa ob R) :
@@ -340,7 +388,7 @@ lemma prEvent_le_of_relTriple {oa : OracleComp spec₁ α} {ob : OracleComp spec
 lemma relTriple_trans_eqRel_left
     {ι₃ : Type w} {spec₃ : OracleSpec.{w, 0} ι₃}
     [AnswerMeasure spec₃]
-    [∀ t, Finite (spec₃.Range t)]
+    [∀ t, Countable (spec₃.Range t)]
     {oa : OracleComp spec₁ α} {mid : OracleComp spec₂ α}
     {ob : OracleComp spec₃ β} {R : RelPost α β}
     (hleft : RelTriple oa mid (EqRel α)) (hright : RelTriple mid ob R) :
@@ -351,7 +399,7 @@ lemma relTriple_trans_eqRel_left
 lemma relTriple_trans_eqRel_right
     {ι₃ : Type w} {spec₃ : OracleSpec.{w, 0} ι₃}
     [AnswerMeasure spec₃]
-    [∀ t, Finite (spec₃.Range t)]
+    [∀ t, Countable (spec₃.Range t)]
     {oa : OracleComp spec₁ α} {mid : OracleComp spec₂ β}
     {ob : OracleComp spec₃ β} {R : RelPost α β}
     (hleft : RelTriple oa mid R) (hright : RelTriple mid ob (EqRel β)) :
@@ -362,7 +410,7 @@ lemma relTriple_trans_eqRel_right
 lemma relTriple_trans_eqRel
     {ι₃ : Type w} {spec₃ : OracleSpec.{w, 0} ι₃}
     [AnswerMeasure spec₃]
-    [∀ t, Finite (spec₃.Range t)]
+    [∀ t, Countable (spec₃.Range t)]
     {oa : OracleComp spec₁ α} {mid : OracleComp spec₂ α} {ob : OracleComp spec₃ α}
     (hleft : RelTriple oa mid (EqRel α)) (hright : RelTriple mid ob (EqRel α)) :
     RelTriple oa ob (EqRel α) :=
@@ -395,6 +443,24 @@ lemma evalDistEq_map_of_relTriple {σ : Type} {f : α → σ} {g : β → σ}
     (h : RelTriple oa ob (fun a b => f a = g b)) :
     f <$> oa =ᵈ g <$> ob :=
   evalDistEq_of_relTriple_eqRel (relTriple_map h)
+
+/-- Equality of the projected output law and a support invariant give a coupling preserving
+both the visible output and the chosen relation between full and projected states. -/
+lemma relTriple_of_projected_eq {A S T : Type}
+    (source : OracleComp spec₁ (A × S)) (target : OracleComp spec₂ (A × T))
+    (proj : S → T) (relation : S → T → Prop)
+    (heq : Prod.map id proj <$> source =ᵈ target)
+    (hsource : ∀ result ∈ support source, relation result.2 (proj result.2)) :
+    RelTriple source target (fun left right => left.1 = right.1 ∧ relation left.2 right.2) := by
+  have hself : RelTriple source source
+      (fun left right => left.1 = right.1 ∧ relation left.2 (proj right.2)) := by
+    apply relTriple_refl_of_mem_support
+    intro result hresult
+    exact ⟨rfl, hsource result hresult⟩
+  have hmap : RelTriple (id <$> source) (Prod.map id proj <$> source)
+      (fun left right => left.1 = right.1 ∧ relation left.2 right.2) :=
+    relTriple_map (f := id) (g := Prod.map id proj) hself
+  simpa only [id_map] using relTriple_of_evalDistEq_right heq hmap
 
 private lemma list_eq_of_forall₂_eqRel {xs ys : List α}
     (hxy : List.Forall₂ (EqRel α) xs ys) : xs = ys := by
@@ -505,6 +571,21 @@ lemma relTriple_if {c : Prop} [Decidable c]
   · exact htrue h
   · exact hfalse h
 
+/-- Conditional on two guards: if the two sides branch on equivalent conditions, the relational
+triple holds if it holds on both branches. In the step of two stateful handlers, the guards
+`c₁ s₁` and `c₂ s₂` are equivalent when they agree on related states. -/
+lemma relTriple_if_of_iff {c₁ c₂ : Prop} [Decidable c₁] [Decidable c₂]
+    {oa₁ oa₂ : OracleComp spec₁ α} {ob₁ ob₂ : OracleComp spec₂ β}
+    {R : RelPost α β} (hc : c₁ ↔ c₂)
+    (htrue : c₁ → RelTriple oa₁ ob₁ R)
+    (hfalse : ¬c₁ → RelTriple oa₂ ob₂ R) :
+    RelTriple (if c₁ then oa₁ else oa₂) (if c₂ then ob₁ else ob₂) R := by
+  by_cases h : c₁
+  · rw [ite_eq_left h, ite_eq_left (hc.1 h)]
+    exact htrue h
+  · rw [ite_eq_right h, ite_eq_right (mt hc.2 h)]
+    exact hfalse h
+
 /-- Pure-left rule: the left side is a pure value, applied via bind decomposition. -/
 lemma relTriple_pure_left {a : α} {ob : OracleComp spec₂ β}
     {R : RelPost α β}
@@ -521,7 +602,7 @@ lemma relTriple_pure_right {oa : OracleComp spec₁ α} {b : β}
     RelTriple oa (pure b : OracleComp spec₂ β) R :=
   relTriple_post_mono h (fun _ _ ⟨_, hr⟩ => hr)
 
-end finite
+end countable
 
 end measureSpec
 
@@ -578,9 +659,10 @@ variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
 
 /-- Anchoring instance for the qualitative `Prop`-valued relational logic on `OracleComp`.
 
-When one of the two computations is `pure`, the relational coupling logic collapses to the
-unary support-based logic of the other side. Every reachable output has positive mass under
-uniform response measures, so an almost-sure relation holds at every possible output.
+When one of the two computations is `pure a`, the relational weakest precondition holds exactly
+when every possible output of the other side is related to `a`. The instance assumes uniform
+answer measures and finite answer types. Every possible output then has positive probability.
+A relation that holds with probability 1 therefore holds at every possible output.
 
 The unary sides are the qualitative support readings (`MonadAttach.toWPMonadDemonic`,
 `VCVio/ProgramLogic/Unary/HoarePropTriple.lean`); `open scoped OracleComp.Necessary` installs

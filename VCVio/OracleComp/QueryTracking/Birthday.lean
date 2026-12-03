@@ -10,11 +10,55 @@ public import ToMathlib.Data.ENNReal.Gauss
 public import VCVio.OracleComp.EvalDist.Measure
 
 /-!
-# ROM Birthday Bound
+# Birthday bounds for random-oracle collisions
 
-Per-pair collision bounds and union bound birthday argument for random oracle
-collision probability under uniform measure semantics. Covers both log-based and cache-based
-collision bounds, with per-index corollaries.
+This file bounds the probability that a computation making at most `n` oracle queries finds a
+collision: two distinct inputs with equal answers (`OracleComp.LogHasCollision`,
+`OracleComp.CacheHasCollision`). Probabilities use the answer distribution
+`OracleSpec.UniformAnswerMeasure spec`, which answers every query made by the computation with an
+independent uniform sample from its answer type. The query bound `n` counts every query,
+including repeated ones (`OracleComp.IsTotalQueryBound`).
+
+The bounds come in two forms.
+
+* **Log collisions.** Run `oa` with `OracleSpec.loggingOracle` and look for a collision in the log.
+  Each query, even one at an input queried before, gets a fresh uniform answer. A collision needs
+  two distinct inputs, and a repeated query never counts.
+* **Cache collisions.** Run `oa` with `OracleSpec.cachingOracle` from the empty cache and look for
+  a collision in the final cache. A repeated query returns the cached answer, which makes this run
+  a lazily sampled random oracle. Only cache misses add entries, and only they can create a
+  collision.
+
+When the oracles have answer types of different sizes, the bounds use the smallest one. The
+hypothesis `hrange` says that `spec.Range default` is the smallest answer type, and the bounds
+divide by its cardinality `Fintype.card (spec.Range default)`, written `|Range default|` below.
+
+## Main statements
+
+* `OracleComp.prEvent_pair_collision_le`: two fixed positions of the log have distinct inputs and
+  equal answers with probability at most `1 / |Range default|`.
+* `OracleComp.prEvent_logCollision_le_birthday_total_tight`: the log has a collision with
+  probability at most `choose n 2 / |Range default|`, the number of pairs of positions divided by
+  the size of the answer type.
+* `OracleComp.prEvent_logCollision_le_birthday_total`: the same with the bound
+  `n ^ 2 / (2 * |Range default|)`.
+* `OracleComp.card_responses_creating_cacheCollision_le`: in a cache without collisions, caching
+  an answer at one input creates a collision for at most `S.card` answers, where the finite set
+  `S` contains every populated input.
+* `OracleComp.prEvent_cacheCollision_le_birthday_total_tight`: the final cache has a collision with
+  probability at most `n * (n - 1) / (2 * |Range default|)`.
+* `OracleComp.prEvent_cacheCollision_le_birthday_total`: the same with the bound
+  `n ^ 2 / (2 * |Range default|)`.
+* `OracleComp.prEvent_cacheCollision_le_birthday`: with at most `t` queries at each of the
+  `Fintype.card ι` inputs, the bound `(Fintype.card ι * t) ^ 2 / (2 * |Range default|)`.
+
+## Implementation notes
+
+The proofs follow the textbook birthday argument. A per-pair bound says that two fixed queries
+with distinct inputs have equal answers with probability at most `1 / |Range default|`, and a
+union bound over the pairs gives the total. The cache bound is proved by induction on the
+computation: the `j`-th cache miss creates a collision with probability at most
+`j / |Range default|`, and the sum over `j < n` is `n * (n - 1) / (2 * |Range default|)`.
 -/
 
 @[expose] public section
@@ -31,10 +75,10 @@ section logCollision
 
 variable [UniformAnswerMeasure spec] [∀ t, Fintype (spec.Range t)]
 
-/-! ## Per-Pair Collision Bound (Textbook Step 3)
+/-! ## Per-pair collision bound
 
-For each pair (i,j) of positions in the log with distinct inputs,
-Pr[outputs equal] ≤ 1/|C|, because each query returns an independent uniform sample. -/
+For two positions of the log with distinct inputs, the answers are equal with probability at most
+`1 / |Range default|`, because each query gets an independent uniform answer. -/
 
 /-- A single uniform query hits a fixed sigma-typed entry with probability at most the inverse
 cardinality of that entry's response type. -/
@@ -54,9 +98,9 @@ private lemma prEvent_query_mk_eq_le (t : spec.Domain)
   · exact le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun u h =>
       ht (congrArg Sigma.fst h)) bot_le
 
-/-- **ROM uniformity at a log position**: For any `loggingOracle` trace, the
-probability that the k-th log entry matches a fixed sigma-typed value `⟨t, v⟩`
-is at most `1/|Range t|`. Each query response is an independent uniform draw. -/
+/-- Under uniform answers, the `k`-th entry of the log of `oa` is a fixed input-answer pair
+`⟨t, v⟩` with probability at most `1 / Fintype.card (spec.Range t)`, because the answer at that
+position is an independent uniform sample. -/
 theorem prEvent_log_entry_eq_le {α : Type}
     (oa : OracleComp spec α)
     (k : ℕ) (entry : (t : spec.Domain) × spec.Range t) :
@@ -83,12 +127,12 @@ theorem prEvent_log_entry_eq_le {α : Type}
       rw [prEvent_map]
       simpa only [List.getElem?_cons_succ] using ih u k'
 
-/-- **Uniformized log entry bound**: the probability that position `k` of a `loggingOracle`
-trace equals a fixed sigma-typed entry is at most `1/|Range default|`, assuming `|Range default|`
-is minimal across all oracle indices.
+/-- Under uniform answers, the `k`-th entry of the log of `oa` is a fixed input-answer pair with
+probability at most `1 / |Range default|`, when `spec.Range default` is the smallest answer type.
+The statement is the same event as `prEvent_log_entry_eq_le`.
 
-This is a corollary of `prEvent_log_entry_eq_le` (which gives `1/|Range entry.1|`) combined
-with the `hrange` monotonicity hypothesis. -/
+It follows from `prEvent_log_entry_eq_le`, which gives `1 / |Range entry.1|`, and the hypothesis
+`hrange`. -/
 theorem prEvent_log_output_heq_le {α : Type}
     [Inhabited ι]
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
@@ -99,9 +143,10 @@ theorem prEvent_log_output_heq_le {α : Type}
   (prEvent_log_entry_eq_le oa k entry).trans
     (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hrange entry.1)))
 
-/-- Probability that the k-th log entry's output is HEq to a fixed value `u₀ : spec.Range t₀`.
-Unlike `prEvent_log_entry_eq_le` which matches the full sigma entry, this only constrains
-the output component. The bound uses `hrange` to get `1/|Range default|`. -/
+/-- Under uniform answers, the answer in the `k`-th entry of the log of `oa` equals a fixed value
+`u₀ : spec.Range t₀` (compared with `HEq`) with probability at most `1 / |Range default|`, when
+`spec.Range default` is the smallest answer type. Unlike `prEvent_log_entry_eq_le`, the event
+does not constrain the input of the entry. -/
 theorem prEvent_log_output_match_le {α : Type}
     [Inhabited ι]
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
@@ -143,12 +188,10 @@ theorem prEvent_log_output_match_le {α : Type}
       rw [prEvent_map]
       simpa only [List.getElem?_cons_succ] using ih u k'
 
-/-- **Per-pair collision bound**: For any two positions in a `loggingOracle` trace
-with distinct inputs, the probability that their outputs are HEq-equal is ≤ 1/|C|.
-
-This is the core ROM property: distinct oracle inputs yield independent uniform outputs.
-The `hrange` hypothesis ensures `|Range default|` is minimal across all oracle indices,
-so the bound holds uniformly with `|C| = |Range default|`. -/
+/-- **Per-pair collision bound.** Under uniform answers, for two distinct positions `i` and `j`
+below `n`, the event that the log of `oa` has entries at both positions, with distinct inputs and
+equal answers (compared with `HEq`), has probability at most `1 / |Range default|`. The
+hypothesis `hrange` says that `spec.Range default` is the smallest answer type. -/
 theorem prEvent_pair_collision_le {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -213,13 +256,17 @@ theorem prEvent_pair_collision_le {α : Type}
     | i' + 1, j' + 1, hij =>
       simpa only [List.getElem?_cons_succ] using ih u i' j' (by lia)
 
-/-! ## Union Bound Birthday (Textbook Steps 4-5)
+/-! ## Birthday bound for the log
 
-Collision = ∃ pair with collision. Union bound over C(n,2) pairs gives n²/(2|C|). -/
+A log collision is a collision at some pair of positions. A union bound over the `choose n 2`
+pairs of positions gives `choose n 2 / |Range default|`, which is at most
+`n ^ 2 / (2 * |Range default|)`. -/
 
-/-- **Tight birthday bound for `loggingOracle`** (total query bound):
-The probability of a collision in the query log is ≤ `C(n,2)/|C|`, where `C(n,2)`
-is the exact number of unordered pairs of query positions. -/
+/-- **Birthday bound for the log.** Let `oa` make at most `n` queries in total, and let
+`spec.Range default` be the smallest answer type. Under uniform answers, the log of `oa` has a
+collision (two distinct inputs with equal answers) with probability at most
+`choose n 2 / |Range default|`, the number of unordered pairs of query positions divided by the
+size of the answer type. -/
 theorem prEvent_logCollision_le_birthday_total_tight {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -259,10 +306,9 @@ theorem prEvent_logCollision_le_birthday_total_tight {α : Type}
         rw [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv, Fintype.card_product_filter_lt,
           Fintype.card_fin]
 
-/-- **Birthday bound for `loggingOracle`** (total query bound):
-The probability of a collision in the query log is ≤ n²/(2|C|).
-
-A loose corollary of `prEvent_logCollision_le_birthday_total_tight`. -/
+/-- Let `oa` make at most `n` queries in total. Under uniform answers, the log of `oa` has a
+collision with probability at most `n ^ 2 / (2 * |Range default|)`. This is a weaker form of
+`prEvent_logCollision_le_birthday_total_tight`. -/
 theorem prEvent_logCollision_le_birthday_total {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -291,12 +337,12 @@ section cacheCollision
 variable [DecidableEq ι]
 
 open Classical in
-/-- At a fresh query, the number of responses that would create a cache collision is at most
-the number of keys known to be populated in the current collision-free cache.
+/-- Let `cache₀` have no collision, and let the finite set `S` contain every input that `cache₀`
+populates. Then at most `S.card` answers `u` make `cache₀.cacheQuery t u` have a collision: a
+collision created by the update must pair `u` with an answer already cached at another input.
 
-The finite set `S` need only cover the populated keys; it may be a convenient external bound
-rather than the cache's exact support. This form is intended for adaptive birthday arguments,
-where `S` grows by one after each cache miss. -/
+The set `S` need only contain the populated inputs; it need not be exactly the set of them. An
+adaptive birthday argument can then add one input to `S` after each cache miss. -/
 theorem card_responses_creating_cacheCollision_le [∀ t, Fintype (spec.Range t)]
     {cache₀ : QueryCache spec} {t : spec.Domain}
     {S : Finset spec.Domain} (hnocoll : ¬CacheHasCollision cache₀)
@@ -366,16 +412,16 @@ private lemma run_simulateQ_cachingOracle_query_bind_of_miss {α : Type} {t : sp
 
 variable [UniformAnswerMeasure spec] [∀ t, Fintype (spec.Range t)]
 
-/-- **Cache-collision induction core**: running any computation `ob` (bounded by `m` queries)
-through `cachingOracle` starting from a collision-free cache `cache₀` whose populated keys fit
-in a set of size at most `k` produces a collision with probability at most
+/-- Run `ob`, which makes at most `m` queries, with `cachingOracle` from a cache `cache₀` that has
+no collision and whose populated inputs lie in a set of at most `k` elements. Under uniform
+answers, the final cache has a collision with probability at most
 `∑ j ∈ range m, (k + j) / |Range default|`.
 
-Generalizing over the starting cache and its key budget `k` lets the bound thread through each
-fresh query: a cache miss enlarges the support set by one and shifts the per-step factor from
-`k` to `k + 1`. The `hrange` hypothesis ensures `|Range default|` is minimal across oracle
-indices, so the uniform per-query bound `1/|Range t|` is dominated by `1/|Range default|`.
-This is the inductive engine behind `prEvent_cacheCollision_le_birthday_total_tight`. -/
+The induction generalizes over the starting cache and over `k`. A cache miss adds one input to
+the set, which raises `k` to `k + 1` for the rest of the run. The hypothesis `hrange` says that
+`spec.Range default` is the smallest answer type, which gives
+`1 / |Range t| ≤ 1 / |Range default|` at every input `t`. The theorem
+`prEvent_cacheCollision_le_birthday_total_tight` is the case `k = 0`. -/
 private lemma prEvent_cacheCollision_run_le_sum_aux [Inhabited ι]
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
     {β : Type} (ob : OracleComp spec β) (m k : ℕ)
@@ -454,8 +500,11 @@ private lemma prEvent_cacheCollision_run_le_sum_aux [Inhabited ι]
             rw [add_comm, Finset.sum_congr rfl fun j _ => by
               rw [show k + 1 + j = k + (j + 1) from by lia]]
 
-/-- **Tight birthday bound for `cachingOracle`** (total query bound):
-The probability of a collision in the cache is ≤ n*(n-1)/(2|C|). -/
+/-- **Birthday bound for the cache.** Let `oa` make at most `n` queries in total, counting
+repeated ones, and let `spec.Range default` be the smallest answer type. Run `oa` with
+`cachingOracle` from the empty cache, with uniform answers. The final cache has a collision (two
+distinct inputs with equal answers) with probability at most `n * (n - 1) / (2 * |Range default|)`.
+-/
 theorem prEvent_cacheCollision_le_birthday_total_tight {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -473,10 +522,10 @@ theorem prEvent_cacheCollision_le_birthday_total_tight {α : Type}
     _ = ∑ j ∈ range n, (j : ℝ≥0∞) * C⁻¹ := by simp
     _ = ((n * (n - 1) : ℕ) : ℝ≥0∞) / (2 * C) := ENNReal.gauss_sum_inv_eq n C
 
-/-- **Loose birthday bound for `cachingOracle`** (total query bound):
-The probability of a collision in the cache is ≤ n²/(2|C|).
-
-A loose corollary of `prEvent_cacheCollision_le_birthday_total_tight`. -/
+/-- Let `oa` make at most `n` queries in total. Run with `cachingOracle` from the empty cache and
+uniform answers, the final cache has a collision with probability at most
+`n ^ 2 / (2 * |Range default|)`. This is a weaker form of
+`prEvent_cacheCollision_le_birthday_total_tight`. -/
 theorem prEvent_cacheCollision_le_birthday_total {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -491,9 +540,13 @@ theorem prEvent_cacheCollision_le_birthday_total {α : Type}
     _ ≤ (n ^ 2 : ℝ≥0∞) / (2 * Fintype.card (spec.Range default)) := by
         gcongr; exact_mod_cast (show n * (n - 1) ≤ n ^ 2 by rw [pow_two]; gcongr; lia)
 
-/-! ## Per-Index Bound Versions -/
+/-! ## Bounds from a per-input query bound -/
 
-/-- Birthday bound for `cachingOracle` with per-index query bound. -/
+/-- Let `oa` make at most `t` queries at each input, for a finite input type `ι`. Run with
+`cachingOracle` from the empty cache and uniform answers, the final cache has a collision with
+probability at most `(Fintype.card ι * t) ^ 2 / (2 * |Range default|)`. The proof bounds the
+total number of queries by `Fintype.card ι * t` and applies
+`prEvent_cacheCollision_le_birthday_total`. -/
 theorem prEvent_cacheCollision_le_birthday {α : Type} {t : ℕ}
     [Inhabited ι] [Fintype ι]
     (oa : OracleComp spec α)

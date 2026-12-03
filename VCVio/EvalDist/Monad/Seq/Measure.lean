@@ -10,9 +10,24 @@ public import VCVio.EvalDist.ProbabilityNotation
 /-!
 # Measure semantics for applicative sequencing
 
-Independent applicative pairs denote Mathlib product measures on arbitrary measurable spaces.
-Discarding either output retains the successful mass of its computation as a scaling factor.
-No operational support, discrete evaluator, or measurable structure on a function space is needed.
+This file computes `𝒟[·]` (`evalDist`) of the applicative operations `<*>`, `<*` and `*>` in a
+monad `m` with `EvalDistSemantics m` and `LawfulEvalDistSemantics m` (defined in PolyFun's
+`PolyFun.Control.Monad.Measure`). In `Prod.mk <$> mx <*> my` the computation `my` does not read
+the result of `mx`, and the pair has Mathlib's product measure `𝒟[mx].prod 𝒟[my]`. When one of
+the two results is discarded, the other measure is scaled by the total mass of the discarded
+computation, which is below one when that computation can fail.
+
+The laws hold on arbitrary measurable spaces and do not assume that any computation is lossless
+(has total mass one). They need no `MonadAttach` support, no discrete measurable space and no
+measurable space on a function type.
+
+## Main statements
+
+* `evalDist_seq_map_prod_mk`: `Prod.mk <$> mx <*> my` has the product measure.
+* `evalDist_seq_map`: `f <$> mx <*> my` has the pushforward of the product measure along
+  `Function.uncurry f`.
+* `evalDist_seqLeft`, `evalDist_seqRight`: `mx <* my` and `mx *> my` have the kept measure
+  scaled by the total mass of the discarded computation.
 -/
 
 public section
@@ -92,21 +107,21 @@ end
 section
 variable [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]
 
-/-- An independent applicative pair inherits losslessness from its factors. -/
+/-- If `mx` and `my` are lossless, then `Prod.mk <$> mx <*> my` is lossless. -/
 instance evalDist.instIsProbabilityMeasureSeqMapProdMk (mx : m α) (my : m β)
     [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
     IsProbabilityMeasure 𝒟[Prod.mk <$> mx <*> my] := by
   rw [evalDist_seq_map_prod_mk]
   infer_instance
 
-/-- Keeping the first of two lossless computations preserves its probability certificate. -/
+/-- If `mx` and `my` are lossless, then `mx <* my` is lossless. -/
 instance evalDist.instIsProbabilityMeasureSeqLeft (mx : m α) (my : m β)
     [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
     IsProbabilityMeasure 𝒟[mx <* my] := by
   rw [evalDist_seqLeft, measure_univ, one_smul]
   infer_instance
 
-/-- Keeping the second of two lossless computations preserves its probability certificate. -/
+/-- If `mx` and `my` are lossless, then `mx *> my` is lossless. -/
 instance evalDist.instIsProbabilityMeasureSeqRight (mx : m α) (my : m β)
     [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
     IsProbabilityMeasure 𝒟[mx *> my] := by
@@ -129,7 +144,7 @@ theorem prEvent_seqLeft [MeasurableSpace β] (mx : m α) (my : m β) (p : α →
     Pr{let x ← mx <* my}[p x] = 𝒟[my] Set.univ * Pr{let x ← mx}[p x] := by
   have h : p <$> (mx <* my) = (p <$> mx) <* my := by
     simp [seqLeft_eq_bind]
-  rw [prEvent_def, h, evalDist_seqLeft, Measure.smul_apply, smul_eq_mul]
+  rw [prEvent_def, h, evalDist_seqLeft, smul_apply, smul_eq_mul]
   rfl
 
 /-- A final event about the second result retains the first computation's successful mass.
@@ -137,7 +152,7 @@ The retained result type needs no measurable-space argument. -/
 @[simp, grind norm]
 theorem prEvent_seqRight [MeasurableSpace α] (mx : m α) (my : m β) (p : β → Prop) :
     Pr{let y ← mx *> my}[p y] = 𝒟[mx] Set.univ * Pr{let y ← my}[p y] := by
-  rw [prEvent_def, seqRight_eq_bind, map_bind, evalDist_bind_const, Measure.smul_apply,
+  rw [prEvent_def, seqRight_eq_bind, map_bind, evalDist_bind_const, smul_apply,
     smul_eq_mul]
   rfl
 

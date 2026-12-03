@@ -36,18 +36,16 @@ Modes (run after `lake build`):
 ```
 lake exe axiomsweep                     # summary only
 lake exe axiomsweep --out report.json   # also write the full per-declaration report
-lake exe axiomsweep --check             # gate against scripts/axiom_baseline.json
-lake exe axiomsweep --update-baseline   # reset the baseline after all taint is removed
+lake exe axiomsweep --check             # fail on any sorry or non-standard axiom
 ```
 
-The committed baseline (`scripts/axiom_baseline.json`) states the zero-debt policy PolyFun
-also follows: both of its arrays must stay empty. `--check` fails on every declaration that
+`--check` is a zero-debt gate, as in PolyFun and ArkLib: it fails on every declaration that
 depends on `sorryAx` or on a non-standard axiom (anything beyond `propext`,
 `Classical.choice`, `Quot.sound`). Native trust surfaces as a non-standard axiom:
 `native_decide`-style tactics mint per-declaration
 `…._native.<tactic>.ax_<number>_<number>` axioms, reported under their owning declaration.
-A nonempty baseline is a policy error, not an allowlist, and `--update-baseline` refuses to
-write one, so no baseline edit can pre-authorize taint. Exit codes are a contract with CI —
+There is no baseline or allowlist, so no committed file can pre-authorize taint. Exit codes
+are a contract with CI —
 `1` is a taint verdict, anything else an infrastructure failure — which is why `main` traps
 uncaught exceptions into `2`.
 
@@ -61,9 +59,10 @@ namespace AxiomSweep
 
 /-- Root modules swept when no `--root` is given.
 
-`Interop` is deliberately excluded: it is the declared TCB (bounded by the import
-isolation gate), sits outside the certified surface this sweep accounts for, and is not
-built by the main CI build job. Sweep it explicitly with `--root Interop` if needed. -/
+`Interop` is deliberately excluded: its sub-projects are separate Lake packages, outside the
+certified surface this sweep accounts for and not built by the main CI build job. Each
+sub-project's CI job runs this tool from its own directory with an explicit `--root` per root of
+its default libraries (`scripts/interop-subprojects.py roots`). -/
 def defaultRoots : Array Name :=
   #[`VCVio, `ToMathlib, `Extern, `LatticeCrypto, `HashSig, `Examples]
 
@@ -145,11 +144,10 @@ structure NonstandardEntry where
   axioms : Array String
   deriving FromJson, ToJson
 
-/-- The committed baseline, which the zero-debt policy requires to be empty. -/
-structure Baseline where
+/-- The tainted declarations of a sweep, which the zero-debt policy requires to be empty. -/
+structure Taint where
   «sorry» : Array String
   nonstandard : Array NonstandardEntry
-  deriving FromJson, ToJson
 
 /-- Whether `s` is a nonempty string of ASCII decimal digits. -/
 def isDecimal (s : String) : Bool :=
@@ -240,35 +238,17 @@ def sorryAxName : String := "sorryAx"
 def nonstandardOf (e : Entry) : Array String :=
   e.axioms.filter fun a => !isStandard a && a != sorryAxName
 
-/-- Project the current build's taint sets into baseline form (deterministically
-sorted, since `entries` is sorted by name). -/
-def currentBaseline (entries : Array Entry) : Baseline where
+/-- The current build's taint sets (deterministically sorted, since `entries` is sorted
+by name). -/
+def taintOf (entries : Array Entry) : Taint where
   «sorry» := (entries.filter (·.axioms.contains sorryAxName)).map (·.name)
   nonstandard := entries.filterMap fun e =>
     let bad := nonstandardOf e
     if bad.isEmpty then none else some { name := e.name, axioms := bad }
 
-/-- Read and validate the committed zero-debt baseline. A nonempty baseline is a policy
-error rather than an allowlist: VCVio carries no accepted axiom or `sorry` debt. -/
-def readZeroBaseline (basePath : String) : IO (Except UInt32 Baseline) := do
-  if !(← System.FilePath.pathExists basePath) then
-    IO.eprintln s!"axiomsweep: baseline {basePath} not found"
-    return .error 2
-  let base ← match Json.parse (← IO.FS.readFile basePath) >>= fromJson? (α := Baseline) with
-    | .ok b => pure b
-    | .error e =>
-      IO.eprintln s!"axiomsweep: cannot parse baseline {basePath}: {e}"
-      return .error 2
-  if !base.«sorry».isEmpty || !base.nonstandard.isEmpty then
-    IO.eprintln s!"axiomsweep: baseline {basePath} is nonempty; the zero-debt policy \
-      forbids allowlisting axiom or sorry taint"
-    return .error 2
-  return .ok base
-
 /-- Check the current taint sets against the zero-debt policy. Returns exit code `1` for a
-taint finding and `2` for a missing, malformed, or nonempty baseline. -/
-def runCheck (cur : Baseline) (basePath : String) : IO UInt32 := do
-  if let .error code ← readZeroBaseline basePath then return code
+taint finding. -/
+def runCheck (cur : Taint) : IO UInt32 := do
   if !cur.«sorry».isEmpty then
     IO.eprintln s!"axiomsweep: {cur.«sorry».size} declaration(s) depend on sorryAx:"
     for n in cur.«sorry» do IO.eprintln s!"  {n}"
@@ -282,33 +262,19 @@ def runCheck (cur : Baseline) (basePath : String) : IO UInt32 := do
   IO.println "axiomsweep: check passed (zero axiom/sorry taint)."
   return 0
 
-/-- Write the canonical empty baseline, but only after the current sweep is clean. -/
-def runUpdate (cur : Baseline) (basePath : String) : IO UInt32 := do
-  if !cur.«sorry».isEmpty || !cur.nonstandard.isEmpty then
-    IO.eprintln "axiomsweep: refusing to update the baseline while axiom or sorry taint exists"
-    return 1
-  IO.FS.writeFile basePath ((toJson cur).pretty ++ "\n")
-  IO.println s!"axiomsweep: wrote zero-debt baseline to {basePath}"
-  return 0
-
 structure Config where
   roots : Array Name := #[]
   out? : Option String := none
   check : Bool := false
-  update : Bool := false
-  baseline : String := "scripts/axiom_baseline.json"
 
 def parseArgs : List String → Config → Except String Config
   | [], cfg => .ok cfg
   | "--check" :: rest, cfg => parseArgs rest { cfg with check := true }
-  | "--update-baseline" :: rest, cfg => parseArgs rest { cfg with update := true }
   | "--out" :: path :: rest, cfg => parseArgs rest { cfg with out? := some path }
-  | "--baseline" :: path :: rest, cfg => parseArgs rest { cfg with baseline := path }
   | "--root" :: mod :: rest, cfg =>
     parseArgs rest { cfg with roots := cfg.roots.push mod.toName }
   | arg :: _, _ => .error s!"axiomsweep: unknown or incomplete argument: {arg}\n\
-      usage: lake exe axiomsweep [--out FILE] [--check] [--update-baseline] \
-      [--baseline FILE] [--root MOD]*\n      (--check and --update-baseline are mutually exclusive)"
+      usage: lake exe axiomsweep [--out FILE] [--check] [--root MOD]*"
 
 end AxiomSweep
 
@@ -320,9 +286,6 @@ unsafe def run (args : List String) : IO UInt32 := do
   let cfg ← match parseArgs args {} with
     | .ok cfg => pure cfg
     | .error e => IO.eprintln e; return 2
-  if cfg.check && cfg.update then
-    IO.eprintln "axiomsweep: --check and --update-baseline are mutually exclusive"
-    return 2
   let roots := if cfg.roots.isEmpty then defaultRoots else cfg.roots
   initSearchPath (← findSysroot)
   enableInitializersExecution
@@ -336,7 +299,7 @@ unsafe def run (args : List String) : IO UInt32 := do
       return (2 : UInt32)
   let ((entries, moduleCount), _) ← (buildEntries roots).toIO
     { fileName := "<axiomsweep>", fileMap := default } { env }
-  let cur := currentBaseline entries
+  let cur := taintOf entries
   let distinctNonstd := cur.nonstandard.foldl (init := (#[] : Array String)) fun acc e =>
     e.axioms.foldl (init := acc) fun acc a => if acc.contains a then acc else acc.push a
   IO.println s!"axiomsweep: {entries.size} declarations across {moduleCount} modules \
@@ -351,10 +314,8 @@ unsafe def run (args : List String) : IO UInt32 := do
       ("declarations", toJson entries)]
     IO.FS.writeFile out (report.pretty ++ "\n")
     IO.println s!"axiomsweep: wrote report to {out}"
-  if cfg.update then
-    return (← runUpdate cur cfg.baseline)
   if cfg.check then
-    return (← runCheck cur cfg.baseline)
+    return (← runCheck cur)
   return 0
 
 open AxiomSweep in

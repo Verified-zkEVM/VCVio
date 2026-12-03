@@ -10,13 +10,23 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.EvalDist.AnswerMeasure
 public import VCVio.EvalDist.ProbabilityNotation
 public import ToMathlib.MeasureTheory.Measure.Bounds
-public import ToMathlib.Probability.UniformOn
+public import ToCslib.Probability.UniformOn
 
 /-!
 # Measure semantics for finite-range sampling
 
-The finite-range oracle is interpreted by a uniform measure. Its event law is stated with
-`Pr{…}` events and exposes exact finite cardinality only when the event predicate is decidable.
+`ProbComp.uniformFin n`, written `$[0..n]`, is the single query `n` to `unifSpec`. The uniform
+answer measure `OracleSpec.UniformAnswerMeasure.unifSpec` answers it with a uniform element of
+`Fin (n + 1)`, and this file computes the resulting output measure, integrals and event
+probabilities. The event law is stated with `Pr{…}` and gives the exact count of outcomes only
+for a decidable event predicate.
+
+## Main statements
+
+* `ProbComp.evalDist_uniformFin`: `$[0..n]` has the uniform measure on `Fin (n + 1)`.
+* `ProbComp.lintegral_evalDist_uniformFin`: the integral against `$[0..n]` is the average of the
+  `n + 1` values.
+* `ProbComp.prEvent_uniformFin`: a decidable event has probability `(its count) / (n + 1)`.
 -/
 
 public section

@@ -236,18 +236,41 @@ def coeffMatTransposeVecMul {rows cols : Nat}
     (ops.unhatVec v).get i = ops.fromHat (v.get i) :=
   Vector.get_map v ops.fromHat i
 
+/-- A sum written as a left fold over a vector is the sum of its components. -/
+private theorem foldl_add_eq_sum {M : Type*} [AddCommMonoid M] {k : ℕ} (v : Vector M k) :
+    v.foldl (· + ·) 0 = ∑ j, v.get j := by
+  rw [← Vector.foldl_toList, ← List.sum_eq_foldl, ← List.sum_ofFn]
+  congr 1
+  exact List.ext_get (by simp) fun n h₁ h₂ => by simp [Vector.get_eq_getElem]
+
+/-- The transform-domain dot product is the sum of the componentwise products. -/
+theorem dot_eq_sum {k : Nat} (u v : PolyVec Hat k) :
+    ops.dot u v = ∑ j, ops.mulHat (u.get j) (v.get j) := by
+  rw [dot, foldl_add_eq_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Vector.get_eq_getElem, Vector.getElem_zipWith]
+
+/-- Row `i` of the coefficient-domain product `A · v` is the inverse transform of
+`Σ_j A_{i j} · toHat v_j`. -/
+theorem coeffMatVecMul_get {rows cols : Nat} (A : PolyMatrix Hat rows cols)
+    (v : PolyVec ring.Poly cols) (i : Fin rows) :
+    (ops.coeffMatVecMul A v).get i =
+      ops.fromHat (∑ j, ops.mulHat ((A.get i).get j) (ops.toHat (v.get j))) := by
+  rw [coeffMatVecMul, unhatVec_get, matVecMul, Vector.get_map, dot_eq_sum]
+  simp only [hatVec_get]
+
 /-! ### Notation Instances -/
 
 /-- Coefficient-domain scalar-vector multiplication as `HSMul`, enabling `c • v` syntax.
 
-Requires a `TransformOps` instance in scope (e.g., `[nttOps : NTTRingOps]`). -/
+Uses the `TransformOps` backend in scope. -/
 scoped instance instHSMulCoeffScalar [inst : TransformOps ring Hat] {k : Nat} :
     HSMul ring.Poly (PolyVec ring.Poly k) (PolyVec ring.Poly k) where
   hSMul := inst.coeffScalarVecMul
 
 /-- Coefficient-domain matrix-vector multiplication as `HMul`, enabling `A * v` syntax.
 
-Requires a `TransformOps` instance in scope (e.g., `[nttOps : NTTRingOps]`). -/
+Uses the `TransformOps` backend in scope. -/
 scoped instance instHMulCoeffMatVec [inst : TransformOps ring Hat] {rows cols : Nat} :
     HMul (PolyMatrix Hat rows cols) (PolyVec ring.Poly cols) (PolyVec ring.Poly rows) where
   hMul := inst.coeffMatVecMul
@@ -398,6 +421,35 @@ theorem coeffScalarVecMul_get {k} (c : ring.Poly) (v : PolyVec ring.Poly k) (j :
     (ops.coeffScalarVecMul c v).get j = c * (v.get j) := by
   simp only [coeffScalarVecMul, unhatVec_get, scalarVecMul, hatVec_get, Vector.get_map]
   rw [← laws.toHat_mul, laws.fromHat_toHat]
+
+/-- Suppose the inverse transform of the entry `A_{i j₀}` is left-regular in the coefficient ring,
+as a unit is. Then row `i` of `A · y` determines `y_{j₀}` once the other components of `y` are
+fixed, since `(A · y)_i = Σ_j A_{i j} · y_j`. -/
+theorem get_eq_of_coeffMatVecMul_get_eq {rows cols : Nat} (A : PolyMatrix Hat rows cols)
+    (i : Fin rows) (j₀ : Fin cols) (hA : IsLeftRegular (ops.fromHat ((A.get i).get j₀)))
+    {y y' : PolyVec ring.Poly cols} (hy : ∀ j, j ≠ j₀ → y.get j = y'.get j)
+    (h : (ops.coeffMatVecMul A y).get i = (ops.coeffMatVecMul A y').get i) :
+    y.get j₀ = y'.get j₀ := by
+  have hmul : ∀ u : ring.Poly, ops.mulHat ((A.get i).get j₀) (ops.toHat u) =
+      ops.toHat (ops.fromHat ((A.get i).get j₀) * u) := fun u => by
+    rw [laws.toHat_mul, laws.toHat_fromHat]
+  have hfrom : Function.Injective ops.fromHat :=
+    Function.LeftInverse.injective laws.toHat_fromHat
+  have hto : Function.Injective ops.toHat :=
+    Function.LeftInverse.injective laws.fromHat_toHat
+  rw [coeffMatVecMul_get, coeffMatVecMul_get] at h
+  have hsum := hfrom h
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)] at hsum
+  have hrest : ∑ j ∈ Finset.univ.erase j₀,
+      ops.mulHat ((A.get i).get j) (ops.toHat (y.get j)) =
+      ∑ j ∈ Finset.univ.erase j₀, ops.mulHat ((A.get i).get j) (ops.toHat (y'.get j)) :=
+    Finset.sum_congr rfl fun j hj => by
+      rw [hy j (Finset.ne_of_mem_erase hj)]
+  rw [hrest] at hsum
+  have hj₀ := add_right_cancel hsum
+  rw [hmul, hmul] at hj₀
+  exact hA (hto hj₀)
 
 theorem dot_scalar_right {k} (cHat : Hat)
     (row v : PolyVec Hat k) :

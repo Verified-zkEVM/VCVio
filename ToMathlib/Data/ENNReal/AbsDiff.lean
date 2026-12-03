@@ -13,8 +13,8 @@ public import Mathlib.Topology.EMetricSpace.Weak
 
 This file defines `ENNReal.absDiff`, a symmetric absolute difference on extended non-negative
 reals using truncating subtraction, and proves supporting lemmas about `tsum` and `absDiff`
-interactions. `absDiff` is the event discrepancy in the measure-level total variation distance
-`MeasureTheory.Measure.etvDist`.
+interactions. `absDiff` is the event discrepancy in the measure-level statistical distance
+`MeasureTheory.Measure.statEDist`.
 
 ## Main definitions
 
@@ -25,6 +25,7 @@ interactions. `absDiff` is the event discrepancy in the measure-level total vari
 - `ENNReal.absDiff_eq_edist` — `absDiff` is Mathlib's `edist` on `ℝ≥0∞` (the weak extended metric)
 - `ENNReal.absDiff_toReal` — connection to real-valued absolute difference
 - `ENNReal.absDiff_triangle` — triangle inequality
+- `ENNReal.absDiff_add_add_le` — subadditivity along sums
 - `ENNReal.absDiff_tsum_le` — subadditivity of `absDiff` over infinite sums
 - `ENNReal.absDiff_mul_right_le` — `|ac - bc| ≤ |a - b| · c`
 - `ENNReal.tsum_fiber` — fiber decomposition for `ℝ≥0∞`-valued sums
@@ -88,6 +89,14 @@ lemma absDiff_triangle (a b c : ℝ≥0∞) :
   simp only [absDiff_eq_edist]
   exact WeakPseudoEMetricSpace.edist_triangle a b c
 
+/-- `absDiff` is subadditive along sums, the `ℝ≥0∞` form of `edist_add_add_le`. -/
+lemma absDiff_add_add_le (a b c d : ℝ≥0∞) :
+    ENNReal.absDiff (a + b) (c + d) ≤ ENNReal.absDiff a c + ENNReal.absDiff b d := by
+  obtain ⟨hac, hca⟩ := absDiff_le_iff.1 (le_refl (ENNReal.absDiff a c))
+  obtain ⟨hbd, hdb⟩ := absDiff_le_iff.1 (le_refl (ENNReal.absDiff b d))
+  exact absDiff_le_iff.2 ⟨(add_le_add hac hbd).trans_eq (add_add_add_comm _ _ _ _),
+    (add_le_add hca hdb).trans_eq (add_add_add_comm _ _ _ _)⟩
+
 /-- `|a - b| + 2·min a b = a + b`, the truncated-subtraction form of the identity that splits a
 total mass into its overlap and its discrepancy. -/
 lemma absDiff_add_two_mul_min (a b : ℝ≥0∞) :
@@ -137,8 +146,8 @@ lemma tsum_tsub_le_tsum_tsub {α : Type*} (a b : α → ℝ≥0∞) :
     ∑' x, a x - ∑' x, b x ≤ ∑' x, (a x - b x) := by
   rw [tsub_le_iff_right]
   calc ∑' x, a x ≤ ∑' x, ((a x - b x) + b x) :=
-        ENNReal.tsum_le_tsum fun x => le_tsub_add
-    _ = ∑' x, (a x - b x) + ∑' x, b x := ENNReal.tsum_add
+        tsum_le_tsum fun x => le_tsub_add
+    _ = ∑' x, (a x - b x) + ∑' x, b x := tsum_add
 
 lemma absDiff_tsum_le {α : Type*} (a b : α → ℝ≥0∞) :
     ENNReal.absDiff (∑' x, a x) (∑' x, b x) ≤ ∑' x, ENNReal.absDiff (a x) (b x) := by
@@ -146,7 +155,7 @@ lemma absDiff_tsum_le {α : Type*} (a b : α → ℝ≥0∞) :
   calc (∑' x, a x - ∑' x, b x) + (∑' x, b x - ∑' x, a x)
       ≤ ∑' x, (a x - b x) + ∑' x, (b x - a x) :=
         add_le_add (tsum_tsub_le_tsum_tsub a b) (tsum_tsub_le_tsum_tsub b a)
-    _ = ∑' x, ((a x - b x) + (b x - a x)) := ENNReal.tsum_add.symm
+    _ = ∑' x, ((a x - b x) + (b x - a x)) := tsum_add.symm
 
 /-! ### Multiplication inequality -/
 
@@ -167,7 +176,7 @@ lemma absDiff_mul_right_le (a b c : ℝ≥0∞) :
 
 lemma tsum_fiber {α β : Type*} [DecidableEq β] (f : α → β) (g : α → ℝ≥0∞) :
     ∑' y, ∑' x, (if f x = y then g x else 0) = ∑' x, g x := by
-  rw [ENNReal.tsum_comm]
+  rw [tsum_comm]
   congr 1; ext x
   simp only [eq_comm (a := f x)]
   exact tsum_ite_eq (f x) (fun _ => g x)
