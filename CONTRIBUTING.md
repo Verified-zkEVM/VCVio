@@ -213,18 +213,26 @@ A test earns its place by a change that makes it fail, when neither the build no
 the library reports that change:
 
 - a definition that computes a wrong value while its theorems still hold;
-- a `simp` or `grind` set that loses a lemma, or an instance path that diverges or loops
-  (gotcha 12);
+- a definition that a tactic stops handling: a `simp` or `grind` set that loses a lemma, or
+  `decide` and `rfl` that stop computing after a switch to well-founded recursion or
+  `@[irreducible]`;
+- an instance path that diverges or loops (gotcha 12);
 - a law that ties universes together or gains a hypothesis;
 - an interface that stops elaborating through an ordinary import.
 
 An `example` closed by the lemma it restates, `rfl` against a definition's own body, a bare
 `inferInstance` or `#check`, and a claim about the test's own fixture fail only when a name or a
-statement changes. Keep such a test only where it guards a generality its file names. Give each
-bound and law a negative or boundary case, and put the evidence in the file where you can. The
-probability gates are the model: `fail_if_success grind` before `grind [L]`, and dated `gap(…)`
-guards, under the
-[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract).
+statement changes. Keep such a test only where it guards a generality its file names. A test that
+is one tactic call is different: `by decide` or `rfl` on a concrete input, or `by simp` on a goal a
+user would write, checks that the tactic still works with the definition. Keep one for each
+definition and tactic that users rely on, unless a library proof already runs that tactic on it.
+
+Give each bound and law a negative or boundary case, and put the evidence in the file where you
+can. The probability gates are the model: `fail_if_success grind` before `grind [L]`, and dated
+`gap(…)` guards, under the
+[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract). Start
+each group of tests with a comment or docstring that says what the tests check and which change
+they fail under, so a reader can see why they exist. One per section or group is enough.
 
 A test is not a consumer. A public declaration does not need a test to justify it, and a
 declaration that no test names is not unused.
