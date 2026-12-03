@@ -116,8 +116,8 @@ private theorem oneHash_bad (X Y : K) :
       (fun r : K × K => (r.1 * X + r.2, [(0, 0), (0, 0)])) <$>
         ((Proximity.Index Bool 0 →ₒ (K × K)).query (none, false) :
           OracleComp (unifSpec + (Proximity.Index Bool 0 →ₒ (K × K))) (K × K)) := rfl
-  simp [Proximity.badReduction, Proximity.AGM.badProgram, weightedExtractionProgram,
-    Proximity.AlgebraicAdversary.rawMain, sourceOracle, oneHash, output, Explained.ofVectors,
+  simp [Proximity.badReduction, Proximity.AGM.badProgram, Proximity.AGM.program,
+    weightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
     extend, evaluate, Proximity.AGM.initialInput, sourceInputs, Proximity.terms, weightedQuery,
     Proximity.AGM.coefficients, QueryImpl.simulateQ_add_liftM_right, hstep]
 
@@ -154,7 +154,7 @@ theorem queryBound_satisfiable :
     ∃ A : Proximity.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101) 0
       (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1, A.QueryBound 1 0 := by
   refine ⟨oneHash, fun pk => ?_⟩
-  simp [Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle, output,
+  simp [Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle, output,
     Explained.ofVectors, Proximity.AGM.initialInput, sourceInputs, extend, evaluate,
     Proximity.AGM.isHash, Proximity.AGM.isSign, OracleComp.isQueryBoundP_map_iff]
 
