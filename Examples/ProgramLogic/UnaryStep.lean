@@ -346,7 +346,7 @@ example (impl : QueryImpl spec (OracleComp spec))
       impl t =ᵈ (liftM (OracleSpec.query t) : OracleComp spec (spec.Range t)))
     (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp⟦simulateQ impl oa⟧ post = wp⟦oa⟧ post := by
-  simpa using OracleComp.ProgramLogic.wp_simulateQ_eq impl hImpl oa post
+  simpa using OracleComp.ProgramLogic.wp_simulateQ_eq impl hImpl oa post _
 
 /-! ## Registered `@[vcspec]` theorems -/
 
@@ -444,6 +444,6 @@ variable [h : spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec]
 example (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp⟦liftComp oa superSpec⟧ post = wp⟦oa⟧ post := by
   simpa using OracleComp.ProgramLogic.wp_liftComp
-    (spec := spec) (superSpec := superSpec) oa post
+    (spec := spec) (superSpec := superSpec) oa post _
 
 end LiftComp

@@ -86,7 +86,7 @@ theorem Spec.monadLift_query (t : spec.Domain) (post : spec.Range t → ℝ≥0�
       (MonadLift.monadLift (liftM (OracleSpec.query t) : OracleQuery spec (spec.Range t)) :
         OracleComp spec (spec.Range t))
     ⦃ post; epost ⦄ :=
-  ⟨(wp_liftM_query t post).ge⟩
+  ⟨(wp_liftM_query t post epost).ge⟩
 
 /-- A query integrates the postcondition against its answer measure. -/
 @[spec]
@@ -94,13 +94,12 @@ theorem Spec.query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) {epost
     ⦃ ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t ⦄
       (HasQuery.query t : OracleComp spec (spec.Range t))
     ⦃ post; epost ⦄ :=
-  ⟨(wp_HasQuery_query t post).ge⟩
+  ⟨(wp_HasQuery_query t post epost).ge⟩
 
 /-- The expectation of a uniform draw is the average of the postcondition. -/
 theorem wp_uniformSample_eq_tsum (β : Type) [SampleableType β] (post : β → ℝ≥0∞)
-    (epost : EStack⟨⟩ := Lean.Order.bot) :
+    (epost : EStack⟨⟩) :
     Std.WP.wp ($ᵗ β) post epost = (∑' x, post x) / Nat.card β := by
-  change OracleComp.ProgramLogic.wp ($ᵗ β) post = _
   let : MeasurableSpace β := ⊤
   rw [wp_eq_lintegral _ _ Measurable.of_discrete, SampleableType.evalDist_uniformSample,
     ProbabilityTheory.uniformOn, ProbabilityTheory.cond, Measure.restrict_univ,
@@ -129,7 +128,7 @@ is the expectation of the lifted program, so `vcgen` continues into it. -/
 @[spec]
 theorem Spec.liftComp (oa : OracleComp spec α) (post : α → ℝ≥0∞) {epost : EStack⟨⟩} :
     ⦃ wp oa post epost ⦄ liftComp oa superSpec ⦃ post; epost ⦄ :=
-  ⟨(wp_liftComp (superSpec := superSpec) oa post).ge⟩
+  ⟨(wp_liftComp (superSpec := superSpec) oa post epost).ge⟩
 
 /-- `Spec.liftComp` for the lift written as `liftM oa`. -/
 @[spec]
@@ -147,7 +146,7 @@ variable {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec] {�
 /-- A lower bound at every output bounds the expectation. -/
 theorem iInf_le_wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     ⨅ x, post x ≤ OracleComp.ProgramLogic.wp oa post :=
-  (wp_const oa _).symm.trans_le (wp_mono oa fun x => iInf_le post x)
+  (wp_const oa _ _).symm.trans_le (wp_mono oa fun x => iInf_le post x)
 
 /-- A lower bound at every answer of a lifted primitive query bounds its expectation. -/
 theorem Spec.monadLift_query_iInf (t : spec.Domain) (post : spec.Range t → ℝ≥0∞)
@@ -178,7 +177,7 @@ Pass `vcgen [Spec.ofSupport oa]` to introduce the output and its support hypothe
 theorem Spec.ofSupport (oa : OracleComp spec α) (post : α → ℝ≥0∞) {epost : EStack⟨⟩} :
     ⦃ Lean.Order.iInf fun a => Lean.Order.iInf fun _ : a ∈ support oa => post a ⦄
       oa ⦃ post; epost ⦄ := by
-  refine ⟨(wp_const oa _).symm.trans_le (wp_mono_of_support oa fun x hx => ?_)⟩
+  refine ⟨(wp_const oa _ _).symm.trans_le (wp_mono_of_support oa fun x hx => ?_)⟩
   let bound (a : α) := Lean.Order.iInf fun _ : a ∈ support oa => post a
   exact le_trans (Lean.Order.iInf_le bound x)
     (Lean.Order.iInf_le (fun _ : x ∈ support oa => post x) hx)

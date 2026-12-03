@@ -504,7 +504,7 @@ lemma wp_querySaltIndicator_prepend_eq_one
       (fun z : (α × QueryLog (CMOracle M S C)) × QueryCache (CMOracle M S C) =>
         OracleComp.ProgramLogic.propInd
           (0 < QueryLog.countQ z.1.2 (fun t' : (CMOracle M S C).Domain => t'.2 = s))) = 1
-  rw [OracleComp.ProgramLogic.wp_map]
+  simp only [OracleComp.ProgramLogic.wp_map]
   have hpost :
       ((fun z : (α × QueryLog (CMOracle M S C)) × QueryCache (CMOracle M S C) =>
         OracleComp.ProgramLogic.propInd
@@ -524,7 +524,7 @@ lemma wp_querySaltIndicator_prepend_eq_one
       omega
     exact OracleComp.ProgramLogic.propInd_eq_one_iff.mpr hpos
   rw [hpost]
-  exact OracleComp.ProgramLogic.wp_const _ _
+  exact OracleComp.ProgramLogic.wp_const _ _ _
 
 lemma wp_querySaltIndicator_prepend_eq_of_ne
     {α : Type}
@@ -560,7 +560,7 @@ lemma wp_querySaltIndicator_prepend_eq_of_ne
       (fun z : (α × QueryLog (CMOracle M S C)) × QueryCache (CMOracle M S C) =>
         OracleComp.ProgramLogic.propInd
           (0 < QueryLog.countQ z.1.2 (fun t' : (CMOracle M S C).Domain => t'.2 = s)))
-  rw [OracleComp.ProgramLogic.wp_map]
+  simp only [OracleComp.ProgramLogic.wp_map]
   have hpost :
       ((fun z : (α × QueryLog (CMOracle M S C)) × QueryCache (CMOracle M S C) =>
         OracleComp.ProgramLogic.propInd
@@ -601,7 +601,7 @@ lemma wp_querySaltIndicator_cached_logging_cacheQuery_eq_of_no_other_salt_entrie
   | query_bind t mx ih =>
       rw [OracleComp.run_simulateQ_loggingOracle_query_bind]
       simp only [simulateQ_query_bind, OracleQuery.input_query, StateT.run_bind]
-      rw [OracleComp.ProgramLogic.wp_bind, OracleComp.ProgramLogic.wp_bind]
+      simp only [OracleComp.ProgramLogic.wp_bind]
       by_cases hsalt : t.2 = s
       · have hpost :
             (fun qu : C × QueryCache (CMOracle M S C) =>
@@ -868,7 +868,7 @@ lemma sum_wp_freshDistinguishIncrement_le_queryResidual_of_choose_support [Finty
       = ∑ s : S, ∑ cm : C, (Fintype.card C : ℝ≥0∞)⁻¹ * G s cm := by
           refine Finset.sum_congr rfl ?_
           intro s hs
-          exact OracleComp.ProgramLogic.wp_query_uniform _ _
+          exact OracleComp.ProgramLogic.wp_query_uniform _ _ _
     _ = ∑ cm : C, ∑ s : S, (Fintype.card C : ℝ≥0∞)⁻¹ * G s cm := by
           simpa using (Finset.sum_comm :
             (∑ s : S, ∑ cm : C, (Fintype.card C : ℝ≥0∞)⁻¹ * G s cm) =

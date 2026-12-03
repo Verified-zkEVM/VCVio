@@ -131,7 +131,8 @@ theorem wp_ite_flag_eq_tsum [∀ t, Finite (spec'.Range t)]
     (mx : OracleComp spec' (γ × σ × Bool)) (F : γ × σ × Bool → ℝ≥0∞) :
     (wp mx fun z => if z.2.2 then 0 else F z) =
       ∑' z : γ × σ, Pr{let x ← mx}[x = (z.1, z.2, false)] * F (z.1, z.2, false) := by
-  rw [wp_eq_tsum, ← (Equiv.prodAssoc γ σ Bool).tsum_eq, tsum_prod']
+  refine (wp_eq_tsum _ _ _).trans ?_
+  rw [← (Equiv.prodAssoc γ σ Bool).tsum_eq, tsum_prod']
   refine tsum_congr fun z => ?_
   rw [tsum_bool]
   simp

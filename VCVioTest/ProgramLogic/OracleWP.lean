@@ -42,23 +42,23 @@ theorem fixed_toMeasure (t : Unit) : OracleSpec.AnswerMeasure.toMeasure (spec :=
 
 example (post : Bool → ENNReal) :
     wp (fixedSpec.query () : OracleComp fixedSpec Bool) post = post true := by
-  rw [wp_query]
+  simp only [wp_query]
   simp
 
 example (post : ℝ → ENNReal) :
     wp ((fun b ↦ if b then (-3 : ℝ) else 1) <$>
       (fixedSpec.query () : OracleComp fixedSpec Bool)) post =
       post (-3) := by
-  rw [wp_map, wp_query]
+  simp only [wp_map, wp_query]
   simp
 
 example (mx : OracleComp fixedSpec ℝ) (post : ℝ → ENNReal) (hpost : Measurable post) :
-    wp mx post = ∫⁻ x, post x ∂𝒟[mx] := wp_eq_lintegral mx post hpost
+    wp mx post = ∫⁻ x, post x ∂𝒟[mx] := wp_eq_lintegral mx post hpost _
 
 /-- Finite answer partitions leave arbitrary hidden output types unmeasured. -/
 example (mx : OracleComp fixedSpec (ℕ → ℕ)) (post : (ℕ → ℕ) → ENNReal) :
     wp mx post = ∑' x, Pr{let y ← mx}[y = x] * post x :=
-  wp_eq_tsum mx post
+  wp_eq_tsum mx post _
 
 /-- A handler that increments an unobserved function state at each query. -/
 @[expose]
