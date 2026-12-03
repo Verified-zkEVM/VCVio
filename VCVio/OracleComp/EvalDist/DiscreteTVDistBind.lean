@@ -12,10 +12,30 @@ public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.ProbComp
 
 /-!
-# Sequential laws for `discreteTVDist`
+# Bind laws for `discreteTVDist`
 
-Event-level congruence, conditional majorants after a common prefix, and the independent-pair
-bound for `discreteTVDist`.
+These lemmas bound the discrete total variation distance `discreteTVDist mx my`, defined in
+`VCVio/EvalDist/DiscreteTVDist.lean`, for computations built with bind. It is the total variation
+between the output measures `𝒟[mx]` and `𝒟[my]` under the discrete σ-algebra, in which every set
+of outputs is an event. A bound `discreteTVDist mx my ≤ ε` implies that each event has
+probabilities under `mx` and `my` that differ by at most `ε`.
+
+The first two lemmas hold in any monad with lawful measure semantics. The bound for independent
+pairs is about `OracleComp spec` with answer measures `OracleSpec.AnswerMeasure spec` and
+countable answer types. The last two are about `ProbComp`, whose queries are answered uniformly.
+
+## Main statements
+
+* `discreteTVDist.congr_evalDistEq`: the distance depends only on the output distributions.
+* `discreteTVDist.bind_bind_le_of_forall_le`: after a common prefix, continuations that are
+  pairwise at distance at most `ε` give distance at most `ε`.
+* `discreteTVDist.pair_le`: pairs of independent computations are at distance at most the sum of
+  the distances of their components.
+* `discreteTVDist.bind_bind_le_of_support`: for `ProbComp`, the bound on the continuations needs
+  to hold only on the possible outputs of the prefix.
+* `discreteTVDist.ofReal_bind_bind_le_prEvent`: for `ProbComp`, a bound on the continuations by
+  the probability of a bad event gives a bound by the probability of that event after the
+  prefix.
 -/
 
 public section
@@ -31,7 +51,8 @@ section Generic
 
 variable {m : Type → Type v} [EvalDistSemantics m] {α β : Type}
 
-/-- The distance only depends on the laws of the two computations. -/
+/-- The distance depends only on the output distributions: each computation can be replaced by
+one equal to it in distribution (`=ᵈ`). -/
 theorem congr_evalDistEq [Monad m] [LawfulMonad m] [LawfulEvalDistSemantics m]
     {mx mx' my my' : m α} (hx : mx =ᵈ mx') (hy : my =ᵈ my') :
     discreteTVDist mx my = discreteTVDist mx' my' := by
@@ -39,7 +60,8 @@ theorem congr_evalDistEq [Monad m] [LawfulMonad m] [LawfulEvalDistSemantics m]
   unfold discreteTVDist measureTVDist
   rw [hx.evalDist_eq, hy.evalDist_eq]
 
-/-- A uniform bound on the continuations bounds the distance after a common prefix. -/
+/-- If `f a` and `g a` are at distance at most `ε` for every `a`, then `mx >>= f` and
+`mx >>= g` are at distance at most `ε`. -/
 theorem bind_bind_le_of_forall_le [Monad m] [LawfulEvalDistSemantics m]
     (mx : m α) (f g : α → m β) {ε : ℝ} (hε : 0 ≤ ε)
     (h : ∀ a, discreteTVDist (f a) (g a) ≤ ε) :
@@ -48,7 +70,7 @@ theorem bind_bind_le_of_forall_le [Monad m] [LawfulEvalDistSemantics m]
   let : MeasurableSpace β := ⊤
   have hle : ∀ a, measureETVDist (f a) (g a) ≤ ENNReal.ofReal ε := fun a => by
     have hne : measureETVDist (f a) (g a) ≠ ⊤ :=
-      Measure.etvDist_ne_top _ _ (evalDist_apply_univ_le_one _) (evalDist_apply_univ_le_one _)
+      Measure.statEDist_ne_top _ _ (evalDist_apply_univ_le_one _) (evalDist_apply_univ_le_one _)
     rw [← ENNReal.ofReal_toReal hne]
     exact ENNReal.ofReal_le_ofReal (h a)
   have hfinite : (∫⁻ _, ENNReal.ofReal ε ∂𝒟[mx]) ≠ ⊤ := by
@@ -71,7 +93,11 @@ section OracleComp
 variable {ι : Type} {spec : OracleSpec ι}
   [∀ t, Countable (spec.Range t)] [OracleSpec.AnswerMeasure spec] {α β : Type}
 
-/-- Independent pairs are at distance at most the sum of the coordinate distances. -/
+/-- Pairs of independent computations are at distance at most the sum of the distances of their
+components: the pair `(a, b)` sampled from `ma` and `mb` is at distance at most
+`discreteTVDist ma na + discreteTVDist mb nb` from the pair sampled from `na` and `nb`. The
+output measures come from the answer measures `OracleSpec.AnswerMeasure spec`, and the answer
+types must be countable. -/
 theorem pair_le (ma na : OracleComp spec α) (mb nb : OracleComp spec β) :
     discreteTVDist
         (do let a ← ma; let b ← mb; pure (a, b))
@@ -94,8 +120,8 @@ variable {A B : Type}
 
 open OracleComp
 
-/-- A uniform pointwise TV bound on the outer support bounds the entire mixture of total
-kernels. No finite-support assumption is used. -/
+/-- If `f a` and `g a` are at distance at most `ε` for every possible output `a` of `d`, then
+`d >>= f` and `d >>= g` are at distance at most `ε`. -/
 theorem bind_bind_le_of_support (d : ProbComp A) (f g : A → ProbComp B) (ε : ℝ)
     (h : ∀ a ∈ support d, discreteTVDist (f a) (g a) ≤ ε) :
     discreteTVDist (d >>= f) (d >>= g) ≤ ε := by
@@ -104,8 +130,12 @@ theorem bind_bind_le_of_support (d : ProbComp A) (f g : A → ProbComp B) (ε : 
   rw [bind_eq_attach_bind d f, bind_eq_attach_bind d g]
   exact bind_bind_le_of_forall_le _ _ _ hε (fun a => h a.1 a.2)
 
-/-- Conditional event bounds on continuation distances integrate under the same actual
-prefix distribution, without a pointwise worst-case replacement of its bad probability. -/
+/-- Suppose that for every `a`, the distance between `left a` and `right a` is at most the
+probability that `failure a` returns an output satisfying `bad`. Then the distance between
+`worlds >>= left` and `worlds >>= right` is at most the probability of `bad` under
+`worlds >>= failure`. The bound averages the per-output bounds over the distribution of
+`worlds` instead of taking their worst case. The distance enters `ℝ≥0∞` through
+`ENNReal.ofReal`. -/
 lemma ofReal_bind_bind_le_prEvent {A B C : Type} (worlds : ProbComp A)
     (left right : A → ProbComp B) (failure : A → ProbComp C) (bad : C → Prop)
     (bound : ∀ a, ENNReal.ofReal (discreteTVDist (left a) (right a)) ≤

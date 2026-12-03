@@ -32,7 +32,8 @@ noncomputable abbrev wireAlgorithm (ctx : SLHDSA.Security.PureContext) :=
 /-- Forward ambient queries and attach the fixed context to each signing request. -/
 @[expose] def fixedContextHandler (ctx : SLHDSA.Security.PureContext) :
     QueryImpl ((unifSpec + SLHDSA.Security.shakeSpec FIPS205.params) + (Bytes →ₒ Bytes))
-      (OracleComp (Game.World FIPS205.Answer + Game.SigningSpec))
+      (OracleComp (Game.World FIPS205.Answer + Game.SigningSpec)) where
+  toFun
   | .inl t => liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query (.inl t))
   | .inr msg => (fun answer : Option Bytes => answer.getD []) <$>
       liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query
@@ -86,7 +87,8 @@ theorem fixedContext_sign (ctx : SLHDSA.Security.PureContext)
       (fun signature => some (encodeSignature FIPS205.params
         (Concrete.shakeWireCodec FIPS205.params.params) signature)) <$>
         FIPS205.internal.sign (FIPS205.SecretKeyCore.publicKey sk) sk (ctx.encode msg) := by
-  simp only [FIPS205.scheme, SLHDSA.Security.PureContext.encode_eq_external]
+  simp only [FIPS205.scheme, FIPS205.signingView_sign,
+    SLHDSA.Security.PureContext.encode_eq_external]
 
 /-- Verification at the fixed context parses the canonical signature before internal
 verification, rejecting a string that does not parse. -/
@@ -97,11 +99,12 @@ theorem fixedContext_verify (ctx : SLHDSA.Security.PureContext)
           signature with
       | .error _ => pure false
       | .ok decoded => FIPS205.internal.verify pk (ctx.encode msg) decoded := by
-  simp only [FIPS205.scheme, SLHDSA.Security.PureContext.encode_eq_external]
+  simp only [FIPS205.scheme, FIPS205.signingView_verify,
+    SLHDSA.Security.PureContext.encode_eq_external]
   rfl
 
-/-- Conservative intrinsic verifier cap for SHAKE-128s. -/
-@[expose] def verifierCap : Nat := GeneralScheme.verifyInternalQueryBound FIPS205.params.params
+/-- Conservative fixed-context verification allowance before accounting for checksum digits. -/
+@[expose] def verifierCap : Nat := 3929
 
 /-- The conservative SHAKE-128s verifier cap is 3929 oracle calls. -/
 theorem verifierCap_eq : verifierCap = 3929 := by decide

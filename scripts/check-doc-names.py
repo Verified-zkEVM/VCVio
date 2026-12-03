@@ -3,7 +3,7 @@
 
 Retired-name checks cover all first-party Markdown and comments in active Lean libraries.
 Declaration resolution covers the agent guides (`docs/agents/*.md`, `AGENTS.md`,
-`CONTRIBUTING.md`, `README.md`).
+`CONTRIBUTING.md`, `README.md`) and the docstrings and comments of the proof libraries.
 
 1. Retired names (needs no build). A name the downstream codemod renames or removes
    (`scripts/migrate-native-probability.py`: `RENAMES`, `MODULES`, `LEGACY_HINTS`,
@@ -26,10 +26,26 @@ Declaration resolution covers the agent guides (`docs/agents/*.md`, `AGENTS.md`,
    table column but the ones whose header says replacement, current or fix, and a name followed
    by `→`) and a retired name on a line that says it is retired; the interop guide, whose library is not a default build target;
    name fragments (`_of_support`, `prEvent_`) and tokens of fewer than three characters.
+3. Lean prose (`--resolve`). The code spans of the docstrings and comments of the proof
+   libraries (`LEAN_LIBRARY_ROOTS`) resolve the same way, outside fenced blocks. Spans that name
+   local things are skipped: a name without a dot that occurs as an identifier in the code of
+   any Lean source (a binder, a local definition, a field), a subscripted variable (`x_i`,
+   `C_t`), a hypothesis name (`hMinEntropy`), an all-capitals name from a paper or standard
+   (`EUF_CMA`), and an EasyCrypt file (`.eca`, `.ec`). A span whose first component is a single
+   letter (`R.State`, `σ.commit`) is a field access on a variable and resolves by its last
+   component.
 
 `scripts/doc_names_allowlist.txt` lists the tokens that may stay unresolved, one per line with
 an optional `# reason`; an entry that resolves, or is no longer cited, is obsolete and fails the
 check, so the list only shrinks. `--emit FILE` writes the tokens for the resolver and exits.
+
+`scripts/doc_names_lean_baseline.txt` lists the Lean prose spans that did not resolve when the
+Lean check was added, one `path token` pair per line. A span in that list passes; any other
+unresolved span fails, so a new or edited docstring must cite names that exist. An entry that
+resolves, or is no longer cited, does not fail the check, because the documentation pull
+requests that fix these names would otherwise conflict on the list; the check counts such
+entries, and `--prune-lean-baseline` deletes them. Add an entry by hand only for a name that
+cannot resolve, such as notation from a paper, and prefer writing it without backticks.
 """
 
 from __future__ import annotations
@@ -57,7 +73,7 @@ TOKEN_RE = re.compile(rf"^\.?{IDENT}(?:\.{IDENT})*$")
 CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 FILE_SUFFIXES = (".lean", ".md", ".py", ".sh", ".json", ".toml", ".yml", ".yaml", ".tsv", ".txt",
-                 ".csv", ".c", ".h")
+                 ".csv", ".c", ".h", ".eca", ".ec")
 SORTS = {"Prop", "Type", "Sort"}
 LAKEFILE = REPO_ROOT / "lakefile.lean"
 LAKE_DSL = {"lean_lib", "lean_exe", "extern_lib", "input_file", "input_dir", "leanOptions"}
@@ -76,6 +92,15 @@ RETIRED_LABEL_RE = re.compile(
     r"(?:reachable|possible)\b", re.I)
 LEAN_ROOTS = ("ToMathlib/", "VCVio/", "LatticeCrypto/", "HashSig/", "Examples/",
               "Extern/", "VCVioTest/", "LatticeCryptoTest/", "HashSigTest/")
+# The libraries whose docstrings resolve against the default roots of `lake exe docnames`.
+LEAN_LIBRARY_ROOTS = ("ToMathlib/", "VCVio/", "LatticeCrypto/", "HashSig/", "Examples/",
+                      "Extern/")
+LEAN_BASELINE = REPO_ROOT / "scripts" / "doc_names_lean_baseline.txt"
+IDENT_RE = re.compile(IDENT)
+SUBSCRIPT_RE = re.compile(r"^[^\W_][^\W_]?'*_[^\W_]+'*$")
+HYPOTHESIS_RE = re.compile(r"^h[A-Z]")
+CAPITALS_RE = re.compile(r"^[A-Z0-9_]+$")
+VARIABLE_HEAD_RE = re.compile(r"^[^\W\d_][0-9'₀-₉]*\.")
 
 
 def default_docs() -> tuple[list[Path], list[Path]]:
@@ -128,6 +153,72 @@ def lean_prose(text: str):
                 j += 1
         if prose:
             yield number, "".join(prose)
+
+
+def lean_code_identifiers(paths: list[Path]) -> set[str]:
+    """The identifiers that occur in the code (outside docstrings and comments) of the sources."""
+    identifiers: set[str] = set()
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        prose = dict(lean_prose(text))
+        for number, line in enumerate(text.splitlines(), 1):
+            comment = prose.get(number)
+            identifiers.update(IDENT_RE.findall(line.replace(comment, " ") if comment else line))
+    return identifiers
+
+
+def lean_query(token: str, code_identifiers: set[str]) -> str | None:
+    """The name to resolve for a code span of Lean prose, or `None` when the span names a local
+    thing (see item 3 of the module docstring)."""
+    if not declaration_like(token):
+        return None
+    if "." not in token and token in code_identifiers:
+        return None
+    if SUBSCRIPT_RE.match(token) or HYPOTHESIS_RE.match(token) or CAPITALS_RE.match(token):
+        return None
+    if VARIABLE_HEAD_RE.match(token):
+        return "." + token.rsplit(".", 1)[-1]
+    return token
+
+
+def lean_spans(paths: list[Path], code_identifiers: set[str]):
+    """Sites by span, and the name each span resolves by, for the prose of Lean sources."""
+    sites: dict[str, list[tuple[Path, int]]] = defaultdict(list)
+    queries: dict[str, str] = {}
+    for path in paths:
+        fence = False
+        for number, prose in lean_prose(path.read_text(encoding="utf-8")):
+            if FENCE_RE.match(prose.lstrip("-!/ ")):
+                fence = not fence
+                continue
+            if fence:
+                continue
+            for span in CODE_SPAN_RE.findall(prose):
+                span = span.strip()
+                query = queries.get(span) or lean_query(span, code_identifiers)
+                if query is not None:
+                    queries[span] = query
+                    sites[span].append((path, number))
+    return sites, queries
+
+
+def read_lean_baseline(path: Path) -> set[tuple[str, str]]:
+    entries: set[tuple[str, str]] = set()
+    if not path.is_file():
+        return entries
+    for line in path.read_text(encoding="utf-8").splitlines():
+        body = line.split("#", 1)[0].split()
+        if len(body) == 2:
+            file = Path(body[0])
+            entries.add((rel(file.resolve()) if file.is_absolute() else body[0], body[1]))
+    return entries
+
+
+def write_lean_baseline(path: Path, entries: set[tuple[str, str]]) -> None:
+    header = [line for line in path.read_text(encoding="utf-8").splitlines()
+              if line.startswith("#")] if path.is_file() else []
+    body = [f"{file} {token}" for file, token in sorted(entries)]
+    path.write_text("\n".join(header + body) + "\n", encoding="utf-8")
 
 
 def declaration_like(token: str) -> bool:
@@ -235,13 +326,15 @@ def codemod_targets(sites: dict[str, list[tuple[Path, int]]]) -> None:
     spec.loader.exec_module(codemod)
     lines = CODEMOD.read_text(encoding="utf-8").splitlines()
 
-    def add(name: str) -> None:
+    def add(name: str, spelling: str | None = None) -> None:
         if declaration_like(name):
-            number = next((k for k, text in enumerate(lines, 1) if name in text), 0)
+            number = next((k for k, text in enumerate(lines, 1) if (spelling or name) in text), 0)
             sites[name].append((CODEMOD, number))
 
     for name in codemod.RENAMES.values():
         add(name)
+    for name in set(codemod.STAT_DISTANCE_RENAMES.values()):
+        add(name, f'"{name.rsplit(".", 1)[-1]}"')
     for modules in codemod.MODULES.values():
         for module in modules:
             add(module)
@@ -260,7 +353,7 @@ def retired_patterns() -> list[tuple[re.Pattern[str], str]]:
         names |= set(re.findall(r"\b(Is[A-Za-z]*Spec)\b", regex.pattern))
     for name in sorted(names):
         patterns.append((re.compile(r"(?<![\w'.])" + re.escape(name) + r"(?![\w'.])"), name))
-    for pattern, _ in codemod.LEGACY_TOKENS:
+    for pattern, _ in codemod.LEGACY_TOKENS + codemod.LEGACY_DISTANCE_TOKENS:
         if "\\s" not in pattern and "\\(" not in pattern:  # identifier-level patterns only
             patterns.append((re.compile(pattern), pattern))
     return patterns
@@ -352,18 +445,31 @@ def main() -> int:
                         help="write the tokens as the resolver's input and exit")
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST,
                         help="tokens that may stay unresolved")
+    parser.add_argument("--lean-baseline", type=Path, default=LEAN_BASELINE,
+                        help="Lean prose spans that may stay unresolved")
+    parser.add_argument("--prune-lean-baseline", action="store_true",
+                        help="with --resolve, delete the baseline entries that resolve or are no "
+                             "longer cited")
     args = parser.parse_args()
+    sources = lean_sources()
     if args.files:
         retired_docs = [doc.resolve() for doc in args.files]
         resolve_docs = [doc for doc in retired_docs if doc.suffix != ".lean"]
+        lean_docs = [doc for doc in retired_docs if doc.suffix == ".lean"]
     else:
         retired_docs, resolve_docs = default_docs()
-        retired_docs = retired_docs + lean_sources()
+        retired_docs = retired_docs + sources
+        lean_docs = [doc for doc in sources if rel(doc).startswith(LEAN_LIBRARY_ROOTS)]
     patterns = retired_patterns()
     sites = collect_tokens(resolve_docs, patterns)
     if not args.files:
         codemod_targets(sites)
-    tokens = sorted(sites)
+    lean_sites: dict[str, list[tuple[Path, int]]] = {}
+    queries: dict[str, str] = {}
+    if args.resolve or args.emit:
+        code = sorted(set(sources) | set(lean_docs))
+        lean_sites, queries = lean_spans(lean_docs, lean_code_identifiers(code))
+    tokens = sorted(set(sites) | set(queries.values()))
     if args.emit:
         args.emit.write_text(json.dumps({"names": tokens}, ensure_ascii=False, indent=1) + "\n",
                              encoding="utf-8")
@@ -377,19 +483,44 @@ def main() -> int:
             print(f"Documentation names: the resolver failed with status {status}")
             return 2
         allowlist = read_allowlist(args.allowlist)
-        for token in sorted(set(unresolved) - set(allowlist)):
+        guide_unresolved = {token: hints for token, hints in unresolved.items() if token in sites}
+        for token in sorted(set(guide_unresolved) - set(allowlist)):
             hint = f" (constants named like it: {unresolved[token]})" if unresolved[token] else ""
             for doc, number in sites[token]:
                 failures.append(f"{rel(doc)}:{number}: `{token}` does not resolve to a "
                                 f"declaration, namespace, module, option, simp set, attribute "
                                 f"or parser token{hint}")
-        for token in sorted(set(allowlist) - set(unresolved)):
+        for token in sorted(set(allowlist) - set(guide_unresolved)):
             failures.append(f"{rel(args.allowlist)}: obsolete allowlist entry `{token}` "
                             f"({'resolves' if token in sites else 'no longer cited'})")
+        baseline = read_lean_baseline(args.lean_baseline)
+        lean_unresolved: set[tuple[str, str]] = set()
+        for span, places in sorted(lean_sites.items()):
+            if queries[span] not in unresolved:
+                continue
+            hints = unresolved[queries[span]]
+            hint = f" (constants named like it: {hints})" if hints else ""
+            for doc, number in places:
+                lean_unresolved.add((rel(doc), span))
+                if (rel(doc), span) not in baseline:
+                    failures.append(f"{rel(doc)}:{number}: `{span}` does not resolve to a "
+                                    f"declaration, namespace, module, option, simp set, "
+                                    f"attribute or parser token{hint}")
+        checked = {rel(doc) for doc in lean_docs}
+        stale = {entry for entry in baseline if entry[0] in checked} - lean_unresolved
+        if args.prune_lean_baseline:
+            write_lean_baseline(args.lean_baseline, baseline - stale)
+            print(f"Documentation names: pruned {len(stale)} entries from "
+                  f"{rel(args.lean_baseline)}")
+        elif stale:
+            print(f"Documentation names: {len(stale)} entries of {rel(args.lean_baseline)} "
+                  f"resolve or are no longer cited; `--resolve --prune-lean-baseline` deletes them")
         resolved_count = len(tokens) - len(unresolved)
     for failure in failures:
         print(failure)
     scope = f"{len(tokens)} tokens in {len(resolve_docs)} documents"
+    if lean_docs and (args.resolve or args.emit):
+        scope += f" and {len(lean_docs)} Lean sources"
     if failures:
         print(f"Documentation names: {len(failures)} problems ({scope})")
         return 1

@@ -14,13 +14,23 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 /-!
 # Handler Normalization for Query Handlers
 
-The `handler_simp` simp set extends PolyFun's generic `handler_nf` normal form
-with VCVio query simulation, instrumentation, caching, and local WriterT
-compatibility equations.
+This file fills the simp set `handler_simp` (declared in `VCVio/Prelude/Core.lean`) with the
+equations that unfold one step of a VCVio handler. It extends PolyFun's `handler_nf` set, which
+unfolds `PFunctor.FreeM.liftM`, stateful PolyFun handlers and the `StateT` and `WriterT` run
+operations. The added equations are:
 
-The goal is not to create a second proof mode; it is just the shared "open the
-handler one step" surface that proof scripts can use before handing control
-back to `pvcgen`, `vcstep`, `rvcstep`, or ordinary support reasoning.
+* `simulateQ` of `pure`, of a bind and of a query;
+* the one-query equations of the handler transformers for traces, caching, logging,
+  costs, counting, seeds, bad flags and extended state, and of the oracles
+  `OracleSpec.cachingOracle`, `OracleSpec.seededOracle` and `OracleSpec.cachingLoggingOracle`;
+* the `WriterT` run equations for bind, lift and `pure` from `ToMathlib/Control/WriterT.lean`;
+* `StateT.run_ite` and `StateT.run_get_bind`, for a handler that reads its state and then
+  branches on it.
+
+Call it as `simp only [handler_nf, handler_simp]`, or with the tactic `handler_step` (in
+`VCVio/ProgramLogic/Tactics/Handler.lean`), which runs that call. It exposes the next step of a
+handler as a plain computation. The proof then continues with `pvcgen`, `vcstep`, `rvcstep` or
+ordinary support reasoning.
 -/
 
 @[expose] public section
@@ -55,3 +65,7 @@ attribute [handler_simp]
   WriterT.run_monadLift
   WriterT.run_monadLift'
   WriterT.run_pure'
+  StateT.run_ite
+
+-- A pre-rule, so that it applies before `StateT.run_bind` splits the read off.
+attribute [handler_simp↓] StateT.run_get_bind

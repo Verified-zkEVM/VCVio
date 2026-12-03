@@ -51,7 +51,7 @@ passive: projecting it away recovers `embedTrapIdxImpl … j y` exactly
         ProbComp) :=
   let State := (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M
   let roImpl : QueryImpl (Salt × M →ₒ Range) (StateT State ProbComp) :=
-    fun t => do
+    ⟨fun t => do
       let st ← get
       match st.1.1.1 t with
       | some v => pure v
@@ -64,11 +64,11 @@ passive: projecting it away recovers `embedTrapIdxImpl … j y` exactly
           else
             set (((((st.1.1.1.cacheQuery t v, st.1.1.2 + 1),
               fun t' => if t' = t then some st.1.1.2 else st.1.2 t'), st.2)) : State)
-            pure v
+            pure v⟩
   let unifImpl : QueryImpl unifSpec (StateT State ProbComp) :=
-    fun t => (unifSpec.query t : ProbComp _)
+    ⟨fun t => (unifSpec.query t : ProbComp _)⟩
   let signImpl : QueryImpl (M →ₒ (Salt × Domain)) (StateT State ProbComp) :=
-    fun msg => do
+    ⟨fun msg => do
       let r ← ($ᵗ Salt : ProbComp Salt)
       let c ← ($ᵗ Range : ProbComp Range)
       let x ← (psf.trapdoorSample pk sk c : ProbComp Domain)
@@ -76,7 +76,7 @@ passive: projecting it away recovers `embedTrapIdxImpl … j y` exactly
       set (((((st.1.1.1.cacheQuery (r, msg) c, st.1.1.2 + 1),
         fun t' => if t' = (r, msg) then some st.1.1.2 else st.1.2 t'),
         insert msg st.2)) : State)
-      pure (r, x)
+      pure (r, x)⟩
   (unifImpl + roImpl) + signImpl
 
 omit [DecidableEq Range] [Fintype Salt] in
@@ -196,7 +196,7 @@ so it is distributionally passive: projecting it away recovers `embedTrapFreshId
         ProbComp) :=
   let State := (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M
   let roImpl : QueryImpl (Salt × M →ₒ Range) (StateT State ProbComp) :=
-    fun t => do
+    ⟨fun t => do
       let st ← get
       match st.1.1.1 t with
       | some v => pure v
@@ -204,11 +204,11 @@ so it is distributionally passive: projecting it away recovers `embedTrapFreshId
           let v ← ($ᵗ Range : ProbComp Range)
           set (((((st.1.1.1.cacheQuery t v, st.1.1.2 + 1),
             fun t' => if t' = t then some st.1.1.2 else st.1.2 t'), st.2)) : State)
-          pure v
+          pure v⟩
   let unifImpl : QueryImpl unifSpec (StateT State ProbComp) :=
-    fun t => (unifSpec.query t : ProbComp _)
+    ⟨fun t => (unifSpec.query t : ProbComp _)⟩
   let signImpl : QueryImpl (M →ₒ (Salt × Domain)) (StateT State ProbComp) :=
-    fun msg => do
+    ⟨fun msg => do
       let r ← ($ᵗ Salt : ProbComp Salt)
       let c ← ($ᵗ Range : ProbComp Range)
       let x ← (psf.trapdoorSample pk sk c : ProbComp Domain)
@@ -216,7 +216,7 @@ so it is distributionally passive: projecting it away recovers `embedTrapFreshId
       set (((((st.1.1.1.cacheQuery (r, msg) c, st.1.1.2 + 1),
         fun t' => if t' = (r, msg) then some st.1.1.2 else st.1.2 t'),
         insert msg st.2)) : State)
-      pure (r, x)
+      pure (r, x)⟩
   (unifImpl + roImpl) + signImpl
 
 omit [DecidableEq Range] [Fintype Salt] in
@@ -354,7 +354,7 @@ lemma embedTrapIdxSigImpl_run_step_count_le (pk : PK) (sk : SK) (j : ℕ) (y : R
           rw [embedTrapIdxSigImpl_run_inl_inl, map_eq_bind_pure_comp] at hz
           obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
           simp only [Function.comp_apply] at hh
-          subst hh
+          obtain rfl := eq_of_mem_support_pure hh
           rfl
       | inr q =>
           rw [embedTrapIdxSigImpl_run_inl_inr] at hz
@@ -374,7 +374,7 @@ lemma embedTrapIdxSigImpl_run_step_count_le (pk : PK) (sk : SK) (j : ℕ) (y : R
       rw [map_eq_bind_pure_comp] at hz
       obtain ⟨x, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
       simp only [Function.comp_apply] at hh
-      subst hh; simp
+      obtain rfl := eq_of_mem_support_pure hh; simp
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Post-winner coincidence (signed-set-augmented).** Once the running counter has passed the
@@ -539,7 +539,7 @@ lemma embedTrapIdxSigImpl_fresh_idx_cache_eq_general (pk : PK) (sk : SK) (j : �
       · rw [embedTrapIdxSigImpl_run_inl_inl, map_eq_bind_pure_comp] at hps
         obtain ⟨x, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hps
         simp only [Function.comp_apply] at hh
-        have hps' : pst = s := (Prod.ext_iff.mp hh).2
+        have hps' : pst = s := (Prod.ext_iff.mp (eq_of_mem_support_pure hh)).2
         refine ih pv pst ?_ z hz2
         rw [hps']; exact hs
       · rw [embedTrapIdxSigImpl_run_inl_inr] at hps
@@ -557,7 +557,7 @@ lemma embedTrapIdxSigImpl_fresh_idx_cache_eq_general (pk : PK) (sk : SK) (j : �
             have hps' : pst = (((if s.1.1.2 = j then s.1.1.1.cacheQuery mc y
                   else s.1.1.1.cacheQuery mc v, s.1.1.2 + 1),
                 fun t' => if t' = mc then some s.1.1.2 else s.1.2 t'), s.2) := by
-              have h2 := (Prod.ext_iff.mp hh).2
+              have h2 := (Prod.ext_iff.mp (eq_of_mem_support_pure hh)).2
               by_cases hb : s.1.1.2 = j <;> simp only [hb, ite_true, ite_false] at h2 ⊢ <;>
                 exact h2
             refine ih pv pst ?_ z hz2
@@ -584,7 +584,8 @@ lemma embedTrapIdxSigImpl_fresh_idx_cache_eq_general (pk : PK) (sk : SK) (j : �
         simp only [Function.comp_apply] at hh
         have hps' : pst = (((s.1.1.1.cacheQuery (r, msg) c, s.1.1.2 + 1),
             fun t' => if t' = (r, msg) then some s.1.1.2 else s.1.2 t'),
-            insert msg s.2) := (Prod.ext_iff.mp hh).2
+            insert msg s.2) :=
+          (Prod.ext_iff.mp (eq_of_mem_support_pure hh)).2
         refine ih pv pst ?_ z hz2
         intro k hidx hfresh
         subst hps'

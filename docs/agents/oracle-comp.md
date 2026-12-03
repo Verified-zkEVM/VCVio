@@ -154,13 +154,17 @@ The fields *are* a lens. We extend `MonadLift` for two pragmatic reasons:
 
 ### LawfulSubSpec ↔ cartesian lens
 
-`LawfulSubSpec spec superSpec` (notation `spec ˡ⊂ₒ superSpec`) is a `Prop`-valued class over an instance `[spec ⊂ₒ superSpec]` requiring that **every backward fiber `onResponse t` is a bijection** (`onResponse_bijective`). This is *exactly* the `PFunctor.Lens.IsCartesian` predicate from `PolyFun.PFunctor.Lens.Cartesian`:
+For a given `[h : SubSpec spec superSpec]`, `LawfulSubSpec spec superSpec`
+(`spec ˡ⊂ₒ superSpec`) says that every backward map `h.onResponse t` is bijective.
+The instance `LawfulSubSpec.toLens_isCartesian` gives the corresponding PolyFun
+property of `h.toLens` by typeclass inference.
 
 ```lean
-def Lens.IsCartesian (l : Lens P Q) : Prop := ∀ a, Function.Bijective (l.toFunB a)
-```
+open OracleSpec
 
-The bridge lemma `LawfulSubSpec.toLens_isCartesian` is the one-line statement that the underlying lens of a `LawfulSubSpec` is cartesian.
+example {ι τ : Type} {s : OracleSpec ι} {t : OracleSpec τ}
+    [h : SubSpec s t] [LawfulSubSpec s t] : h.toLens.IsCartesian := inferInstance
+```
 
 A *cartesian* lens is a fiberwise isomorphism over an arbitrary forward map on positions. This is **strictly weaker** than `PFunctor.Lens.Equiv` (an isomorphism in the lens category), which would *also* require `onQuery` to be a bijection. We intentionally only require fiberwise bijectivity because the basic `SubSpec` instances embed a small spec into a larger one (e.g. `spec₁ ⊂ₒ (spec₁ + spec₂)` with `onQuery = Sum.inl`); these embeddings are essential and would be ruled out by `Equiv`.
 
@@ -176,6 +180,31 @@ When lifting `OracleComp spec α` to `OracleComp superSpec α` (e.g., a sub-comp
 |-------|-----------|
 | `liftComp_pure` | `liftComp (pure x) superSpec = pure x` |
 | `liftComp_bind` | `liftComp (mx >>= my) superSpec = liftComp mx superSpec >>= ...` |
+
+### Proving lift equalities through lenses
+
+Write programs with `liftM` and let typeclass search choose the lift. For a multi-step lift,
+such as `a + b` into `(a + b) + c`, the instance chain it picks depends on instance priorities
+and on how the specs are packaged. A proof that unfolds one chain and closes the rest with `rfl`
+breaks when that choice changes. State and prove lift equalities in lens form instead
+(`VCVio/OracleComp/MapLens.lean`):
+
+- `OracleSpec.liftLens spec superSpec` is the lens of any query-level lift, whatever chain
+  produced it. `liftComp_eq_mapLens_liftLens` and `liftM_eq_mapLens_liftLens` rewrite a lift to
+  `mapLens` of it, and `liftComp_liftComp_eq_mapLens` composes the lenses of a two-step lift
+  (peel an `OracleComp`-level chain with `liftM_eq_liftComp_liftM` first).
+- Under a handler, `simulateQ_liftComp_eq_comapLens_liftLens` (or
+  `simulateQ_liftComp_eq_comapLens` for a single `SubSpec`) moves the lift into the handler as
+  `impl.comapLens l`.
+- The goal is then an equality of lenses (`congr 1`, `liftComp_congr_liftLens`,
+  `liftLens_eq_liftLens`) or of handlers (`congr 1` then `ext t : 1`). Close it query by query,
+  for example with `rcases t <;> rfl` on the handler's own case split or with
+  `simp [liftLens_toFunA, liftLens_toFunB]`. These steps mention only the lens, so they survive a
+  change of instance chain.
+
+`QueryImpl.simulateQ_relabel` and `simulateQ_ofHandler_ofLens` put relabelling handlers in the
+same form. `simulateQ_liftTypedImpl` in `VCVio/CryptoFoundations/SignatureAlg/Routed.lean` is a
+worked example.
 
 ### Measure lemmas (`VCVio/OracleComp/Coercions/SubSpec/Measure.lean`)
 
@@ -195,16 +224,36 @@ The uniform lemmas additionally require `[spec ˡ⊂ₒ superSpec]` and
 `QueryImpl` maps each oracle input to a monadic response:
 
 ```lean
-@[reducible] def QueryImpl (spec : OracleSpec ι) (m : Type u → Type v) :=
-  (x : spec.Domain) → m (spec.Range x)
+structure QueryImpl (spec : OracleSpec ι) (m : Type u → Type v) where
+  toFun : (x : spec.Domain) → m (spec.Range x)
 ```
 
-This is definitionally `PFunctor.Handler m spec.toPFunctor`, recorded by
-`QueryImpl.eq_handler`. The source definition retains the oracle-shaped
-dependent function because it gives Lean better expected-type information for
-polymorphic query code; the PolyFun theorem makes clear that the same object
-can interpret any free program over the interface, not only oracle-specific
-syntax.
+It is a one-field structure that applies like a function: `impl x` is `impl.toFun x`, and `impl` is
+accepted where a raw answer function is expected. There is no coercion in the other direction, so
+a handler is built with `where toFun …`, `⟨fun x => …⟩`, or a combinator. `⟨…⟩` needs an expected type. Where
+there is none, as for a summand of `impl + …` or a `let` without a type, write
+`QueryImpl.mk fun (x : X) => (… : m R)`: with the binder and the answer typed, Lean infers the
+interface from the function. `simulateQ_simulateQ_eq_of_apply` cannot infer a handler from its
+applications, so a rewrite that composes two handlers into an anonymous one uses
+`simulateQ_simulateQ_eq_mk_of_apply (fun _ => rfl)`, which takes the answer function instead. `impl.toHandler` and
+`QueryImpl.ofHandler` convert to and from PolyFun's `PFunctor.Handler m spec.toPFunctor`, which is a
+structure too. The oracle-shaped field gives Lean better expected-type information for polymorphic
+query code than the handler of `spec.toPFunctor`.
+
+State a handler through the equation for its application, as Mathlib does for bundled morphisms:
+
+```lean
+@[simps]
+def constImpl (f : (x : spec.Domain) → spec.Range x) : QueryImpl spec Id where
+  toFun x := f x
+-- generates the equation `constImpl f x = f x`
+```
+
+`simp` then uses the generated equation; it does not unfold the handler. Use `@[simps -isSimp]` when the
+equation competes with a preferred lemma or leaves a `match` on a variable, and name it in the
+proof. A handler must not be `@[reducible]` or an `abbrev`. The environment linters
+`queryImplApply` and `handlerApply` report a handler with no application lemma. Prove handlers
+equal with `ext` or `QueryImpl.ext`, not `funext`; `ext t : 1` stops at the answers.
 
 Constructors:
 
@@ -221,6 +270,21 @@ To simulate only some of a computation's oracles, `spec.passthrough + impl` hand
 `impl` and answers each `spec` query by issuing the same query in `impl`'s target monad, which
 must lift `OracleComp spec`. `spec.passthrough` is not itself a `QueryImpl`: rewrite with
 `QueryImpl.passthrough_add` before applying `QueryImpl.add_apply_*` or `simulateQ_add_*`.
+
+The handler that forwards each query unchanged has three spellings. Each has one job:
+
+- **In definitions a reader sees** (games, experiments, runners), write `spec.passthrough + impl`.
+  It names the forwarded oracles and leaves the target monad implicit.
+- **In proofs**, work with `(QueryImpl.id' spec).liftTarget m`. It is the `simp` normal form:
+  `QueryImpl.passthrough_add` rewrites `spec.passthrough + impl` to it, and
+  `QueryImpl.ofLift_eq_id'` rewrites `QueryImpl.ofLift spec (OracleComp spec)` to `QueryImpl.id' spec`.
+- **For another target monad**, use `QueryImpl.ofLift spec m`, for example
+  `(QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT σ ProbComp)` to forward coin queries
+  under a state. Do not write `QueryImpl.ofLift spec (OracleComp spec)`; write `QueryImpl.id' spec`.
+
+To run a computation over `spec + spec'` with `spec'` answered by a logged handler, use
+`OracleComp.runWithLoggedOracle` instead of writing out
+`(simulateQ (spec.passthrough + impl.withLogging) oa).run`.
 
 ### simulateQ
 
@@ -254,6 +318,30 @@ So "operational vs denotational" is not a primitive split for monad-valued inter
 `simulateQ_seq`, `simulateQ_seqLeft` and `simulateQ_seqRight` are `@[simp]` as well. For an
 explicit `spec.query t`, `simulateQ_spec_query : simulateQ impl (liftM (spec.query t)) = impl t`
 (`@[grind =]`, not `@[simp]`) avoids the `id <$>` that `simulateQ_query` leaves.
+
+For a handler into `ExceptT ε m`, which can fail at a query, see
+[`ExceptT/Answer.lean`](../../VCVio/OracleComp/SimSemantics/ExceptT/Answer.lean). Its
+`OracleComp.simulateQ_withExcept` equates a program's `ExceptT` run with the run in `m`, under
+`QueryImpl.exceptAnswers impl`, of the program over `spec.withExcept ε` that stops at the first
+error answer.
+
+### Results in large universes: `subst`
+
+Because `simulateQ impl` runs in one monad `r : Type v → Type w` that also answers the queries,
+its result type lies in the answer universe `v`. The same holds for every `WriterT` or `StateT`
+handler, including `QueryImpl.withLogging`, whose log `QueryLog spec` must then lie in the answer
+universe too. For a target `OracleComp target`, `OracleComp.subst impl oa` replaces each query
+with `impl t` and returns a result in any universe, because the free monad's bind changes
+universes. `subst_eq_simulateQ` identifies it with `simulateQ` when the result lies in the answer
+universe; `subst_freeM_bind` and `subst_freeM_map` are its laws across universes.
+
+To return a query log over an index larger than the answers, log through the path run:
+`subst impl (PFunctor.FreeM.map (pathLogResult oa) (PFunctor.FreeM.withPath oa))`.
+`map_fst_subst_map_pathLogResult_withPath` forgets the log at every universe, and
+`subst_map_pathLogResult_withPath` identifies the run with `(simulateQ impl.withLogging oa).run`
+at small universes. `ProbComp : Type u → Type u` returns values in every universe as well; a
+small sampler moves to a large output type with `PFunctor.FreeM.map`, since `<$>` keeps one
+universe.
 
 ### QueryImpl composition
 
@@ -339,7 +427,8 @@ target `OracleComp unifSpec`):
 
 ```lean
 def uniformSampleImpl [∀ i, SampleableType (spec.Range i)] :
-    QueryImpl spec ProbComp := fun t => $ᵗ spec.Range t
+    QueryImpl spec ProbComp where
+  toFun t := $ᵗ spec.Range t
 ```
 
 Preservation of the output measure through `uniformSampleImpl` is a **lemma**, not definitional:
@@ -374,11 +463,28 @@ Requires `[DecidableEq ι]` and `[∀ t, Inhabited (spec.Range t)]` (for `defaul
 For stateful oracle simulations, use `StateT`:
 
 ```lean
-def myImpl : QueryImpl spec (StateT MyState ProbComp) := fun t => do
-  let st ← get
-  -- process query using state
-  set newState
-  return response
+@[simps]
+def myImpl : QueryImpl spec (StateT MyState ProbComp) where
+  toFun t := do
+    let st ← get
+    -- process query using state
+    set newState
+    return response
 ```
 
 Then run with `(simulateQ myImpl computation).run initialState`.
+
+### Adding or fixing a component of handler state
+
+Use `QueryImpl.extendState` to record information that the base handler never reads.
+For example, `SignatureAlg.forgerCountingRomImpl` increments a counter for each hash query
+from the adversary, including cache hits. `OracleComp.extendState_run_proj_eq` lets the proof
+drop the final counter and keep both the experiment result and the final cache.
+[Counted random-oracle experiment](../../VCVio/CryptoFoundations/SignatureAlg/RomQueryCount.lean)
+
+Use `QueryImpl.fixSndStateT impl q₀` when a `ProbComp` handler reads a parameter from its
+second state component. Each query receives `q₀` afresh. To recover the full run, prove that
+every supported step starting with `q₀` leaves it in place, then apply
+`OracleComp.simulateQ_run_eq_of_snd_invariant`. The pointer-chain puzzle uses this to run with
+a fixed key table while still threading the cache and encryption counter.
+[Key-table projection](../../VCVio/Schemes/PointerChainPuzzle/HidingNonce.lean)

@@ -9,6 +9,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Proof.DigestTape
 public import HashSig.SLHDSA.SHAKE128s.Proof.SplitPrefix
 public import HashSig.SLHDSA.SHAKE128s.Proof.RecorderView
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 
 /-!
 # The recording, read off a tape drawn in advance
@@ -44,32 +45,40 @@ open scoped Classical in
 /-- **The recording oracle with its class answers read off a tape.** A fresh query whose input
 passes `keep` takes the head of the tape as its answer; everything else draws as before, and so
 does a class query made after the tape is spent. -/
-@[expose] noncomputable def tapeRecorder (keep : Bytes → Prop) :
-    QueryImpl OracleWorld (StateT TapeState ProbComp) :=
-  fun queried state =>
+@[expose, simps] noncomputable def tapeRecorder (keep : Bytes → Prop) :
+    QueryImpl OracleWorld (StateT TapeState ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        if keep input ∧ state.1 input = none then
-          match state.2.1 with
-          | head :: rest =>
-              (pure (head, (state.1.cacheQuery input head, rest,
-                state.2.2 ++ [(input, head)])) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (state.1.cacheQuery input value, ([] : List HashOutput),
-                state.2.2 ++ [(input, value)]))
-        else do
-          let step ← (randomOracle input).run state.1
-          pure (step.1, (step.2, state.2.1, state.2.2))
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          if keep input ∧ state.1 input = none then
+            match state.2.1 with
+            | head :: rest =>
+                (pure (head, (state.1.cacheQuery input head, rest,
+                  state.2.2 ++ [(input, head)])) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (state.1.cacheQuery input value, ([] : List HashOutput),
+                  state.2.2 ++ [(input, value)]))
+          else do
+            let step ← (randomOracle input).run state.1
+            pure (step.1, (step.2, state.2.1, state.2.2))
 
 /-! ## Normalising a block at the head of a bind
 
 Both factorisations read their blocks head-first, so the two shapes a block takes under a bind
 are worth having as rewrites that go under a binder: a spent block disappears, and a block with
 one more answer splits into that answer and the rest. -/
+
+/-- Uniform hash draws form exactly the recursive FIPS hash-answer block. -/
+theorem iidTapeList_uniform_eq_padding (length : Nat) :
+    AnswerTape.iidTapeList ($ᵗ HashOutput : ProbComp HashOutput) length =
+      DigestTape.padding length := by
+  induction length with
+  | zero => rw [AnswerTape.iidTapeList_zero, DigestTape.padding]
+  | succ length ih => rw [AnswerTape.iidTapeList_succ, DigestTape.padding, ih]
 
 /-- A spent block disappears from the head of a bind. -/
 theorem padding_zero_bind {γ : Type} (continuation : List HashOutput → ProbComp γ) :
@@ -148,36 +157,36 @@ open scoped Classical in
 is tried first, so one answer is never read off both blocks. -/
 @[expose] noncomputable def splitTapeRecorder
     (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (SplitTapeState σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (SplitTapeState σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        if RecorderView.CacheView.cacheOf state.1 input = none ∧ leftKeep input state.1 then
-          match state.2.1.1 with
-          | head :: rest =>
-              (pure (head, (RecorderView.CacheView.update state.1 input head, (rest, state.2.1.2),
-                (state.2.2.1 ++ [(input, head)], state.2.2.2))) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (RecorderView.CacheView.update state.1 input value,
-                (([] : List HashOutput), state.2.1.2),
-                (state.2.2.1 ++ [(input, value)], state.2.2.2)))
-        else if RecorderView.CacheView.cacheOf state.1 input = none ∧ rightKeep input state.1 then
-          match state.2.1.2 with
-          | head :: rest =>
-              (pure (head, (RecorderView.CacheView.update state.1 input head, (state.2.1.1, rest),
-                (state.2.2.1, state.2.2.2 ++ [(input, head)]))) : ProbComp _)
-          | [] => do
-              let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-              pure (value, (RecorderView.CacheView.update state.1 input value,
-                (state.2.1.1, ([] : List HashOutput)),
-                (state.2.2.1, state.2.2.2 ++ [(input, value)])))
-        else do
-          let step ← plainStep input state.1
-          pure (step.1, (step.2, state.2.1, state.2.2))
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          if RecorderView.CacheView.cacheOf state.1 input = none ∧ leftKeep input state.1 then
+            match state.2.1.1 with
+            | head :: rest =>
+                (pure (head, (RecorderView.CacheView.update state.1 input head, (rest, state.2.1.2),
+                  (state.2.2.1 ++ [(input, head)], state.2.2.2))) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (RecorderView.CacheView.update state.1 input value,
+                  (([] : List HashOutput), state.2.1.2),
+                  (state.2.2.1 ++ [(input, value)], state.2.2.2)))
+          else if RecorderView.CacheView.cacheOf state.1 input = none ∧ rightKeep input state.1 then
+            match state.2.1.2 with
+            | head :: rest =>
+                (pure (head, (RecorderView.CacheView.update state.1 input head, (state.2.1.1, rest),
+                  (state.2.2.1, state.2.2.2 ++ [(input, head)]))) : ProbComp _)
+            | [] => do
+                let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+                pure (value, (RecorderView.CacheView.update state.1 input value,
+                  (state.2.1.1, ([] : List HashOutput)),
+                  (state.2.2.1, state.2.2.2 ++ [(input, value)])))
+          else do
+            let step ← plainStep input state.1
+            pure (step.1, (step.2, state.2.1, state.2.2))
 
 /-! ### The step shapes -/
 
@@ -473,21 +482,10 @@ theorem evalDist_padding_set {γ : Type} :
           (padding length >>= fun tape =>
               ($ᵗ HashOutput : ProbComp HashOutput) >>= fun value =>
                 continuation (tape.set index value)) := by
-  intro length
-  induction length with
-  | zero => intro index hindex; exact absurd hindex (by omega)
-  | succ remaining ih =>
-    intro index hindex continuation
-    cases index with
-    | zero =>
-      simp only [padding_succ_bind, List.set_cons_zero]
-      refine (OracleComp.EvalDistEq.bind_bind_swap _ (padding remaining)
-        fun value rest => continuation (value :: rest)).trans ?_
-      exact (OracleComp.EvalDistEq.bind_const ($ᵗ HashOutput : ProbComp HashOutput) _).symm
-    | succ smaller =>
-      simp only [padding_succ_bind, List.set_cons_succ]
-      refine EvalDistEq.bind_right _ fun head => ?_
-      exact ih smaller (by omega) fun rest => continuation (head :: rest)
+  intro length index hindex continuation
+  simpa only [iidTapeList_uniform_eq_padding] using
+    (AnswerTape.evalDist_iidTapeList_set ($ᵗ HashOutput : ProbComp HashOutput)
+      length index hindex continuation)
 
 /-- A cell read back after it was overwritten is the value it was overwritten with. -/
 theorem eq_of_getElem?_set (tape : List HashOutput) (index : Nat) (value other : HashOutput)
@@ -529,7 +527,7 @@ theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
   refine Finset.induction_on indices ?_ ?_
   · simp
   · intro head rest hhead ih
-    rw [Finset.sum_insert hhead, ih, ← ENNReal.tsum_add]
+    rw [Finset.sum_insert hhead, ih, ← tsum_add]
     refine tsum_congr fun result => ?_
     rw [Finset.sum_insert hhead]
 

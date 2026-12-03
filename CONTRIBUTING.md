@@ -21,6 +21,24 @@ Before sending work for review:
 - Keep repo-wide Lean options in `lakefile.lean`. Do not restate `autoImplicit = false` with per-file `set_option` lines.
 - Do not disable linters locally or globally to make warnings disappear. Fix the underlying issue instead of adding `set_option linter.* false`, `set_option weak.linter.* false`, or repo-level linter suppressions.
 
+## Check For Overlap
+
+Before you start a formalization, search the open pull requests (PRs) and issues for the same
+target:
+
+```bash
+gh pr list -R Verified-zkEVM/VCVio --state open --search "<topic or declaration>"
+gh issue list -R Verified-zkEVM/VCVio --state open --search "<topic or declaration>"
+```
+
+These commands show at most 30 results by default. If a search may match more, raise `--limit` or
+narrow the query.
+
+If an open PR covers the same declarations, ask its author whether the work is active. If you open
+a PR for the same target, link the earlier PR and explain how your work relates to it. If the
+earlier work appears abandoned, you may ask a maintainer whether to proceed. A maintainer may waive
+the author-contact step. The waiver has no waiting period, and no maintainer is obliged to give one.
+
 ## Python tooling
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for all repository Python
@@ -35,8 +53,86 @@ The Agent Docs workflow runs these commands:
 uv run --no-project --python 3.12 python scripts/test-agent-docs.py
 uv run --no-project --python 3.12 python scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python scripts/extract-doc-fragments.py --check
+uv run --no-project --python 3.12 python scripts/test-module-docstrings.py
+uv run --no-project --python 3.12 python scripts/check-module-docstrings.py
 uv run --no-project --python 3.12 python scripts/check-doc-names.py
 ```
+
+## Pull Requests
+
+### Title
+
+Use this format for the PR title:
+
+```text
+<type>(<optional scope>): <subject>
+```
+
+Use one of these types:
+
+- `feat`: a definition, a formalized result, or a feature
+- `fix`: a correction of a defect
+- `docs`: documentation
+- `refactor`: a change to the organization or the interfaces
+- `perf`: a performance improvement
+- `test`: tests, test vectors, and examples that act as tests
+- `chore`: maintenance
+- `ci`: CI workflows and checks
+
+Write a short subject that names the change. Use an imperative phrase, such as "add the CMA-to-NMA
+reduction". A noun phrase for the result, such as "the hiding theorem for commitments", is also
+correct. Do not write "added" or "adds".
+
+Keep ordinary words lowercase, and keep the capitalization of names such as ML-KEM. Do not end the
+subject with a period. Use the scope when it identifies the affected component, such as a library,
+a namespace, or a scheme. Without a scope, omit the parentheses. For a breaking change, put `!`
+before the colon. For example:
+
+```text
+feat(FiatShamir): add the CMA-to-NMA reduction for signatures with aborts
+docs(design): describe the generic and algebraic group models
+refactor(OracleComp)!: rename the query constructors
+docs: clarify contribution rules
+```
+
+### Description
+
+Complete the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Keep the description proportional to
+the change, and omit a section that does not apply rather than invent claims for it. Give reviewers
+what they need to assess the contribution:
+
+- State the problem, the change, and its purpose.
+- Identify the headline declarations. For a security theorem, give the notion, the model, the
+  assumptions, and the bound.
+- Compare each headline statement with its source, and explain the differences in hypotheses,
+  conclusions, and scope.
+- Give the validation commands, their results, and the commit that they cover.
+- List renamed or removed declarations and the callers that the PR updates.
+- Link related issues, the base of a stack, and overlapping work.
+
+Keep the claims in the title and the description consistent with the code and the evidence. A
+successful build does not show that a statement matches its source.
+
+### Size And Stacking
+
+Give each PR one topic. Separate mechanical changes from mathematical changes when a reviewer can
+check each one independently.
+
+Use a stack of PRs when a contribution needs several dependent changes. Each PR in the stack must
+build and pass its validation against its base, and its description names that base. To merge a
+PR that GitHub marks as stacked, use the asynchronous merge API that the next section describes.
+
+### Tool-Assisted Contributions
+
+You are responsible for content that an AI agent or another tool produces for your contribution:
+
+- Read the headline statements and the full description before you request review.
+- Keep temporary plans, handoff notes, and session logs out of the contribution.
+- Replace planning codes that a reader cannot find with the maintained source or an
+  explanation.
+- Describe the current library in reference documentation. Explain the change in the commit or PR
+  description.
+- Coordinate concurrent tool runs so that they do not open competing PRs for the same target.
 
 ## Pull Request Checks And Merge Queue
 
@@ -59,6 +155,10 @@ and `merge_action` set to `merge_queue`. Omit custom merge-method and commit-mes
 the queue controls them. The ordinary CLI auto-merge path and GraphQL enqueue operation reject
 these stacked PRs. Check the returned request UUID and queue entry, then wait for the queue's
 checks and actual merge result before reporting a merge.
+
+An asynchronous merge request for a stacked PR also enqueues the open PRs below it in the stack.
+Before you send the request, inspect the checks of every PR that it enqueues, as the first
+paragraph of this section describes.
 
 ## Attribution And File Headers
 
@@ -99,6 +199,7 @@ build boundaries and the staged consolidation.
 - Declaration docstrings should describe what a definition is or what a theorem states, not how it evolved.
 - Docstrings must be intrinsic and descriptive. Cross-reference live definitions when helpful, but do not mention removed or renamed declarations, change history, or reactive phrases such as "replaces" or "renamed from".
 - If a file cites papers, include a references section in the module docstring or cite the source clearly in the surrounding docs.
+- The [docstring guide](docs/agents/docstrings.md) gives the layout of module docstrings and what a declaration docstring says.
 - For ordinary Lean source files, use this prologue layout:
   1. copyright / license / authors header
   2. one blank line
@@ -107,6 +208,23 @@ build boundaries and the staged consolidation.
   5. one blank line
   6. module docstring
   Keep exactly one blank line between these blocks.
+
+## Writing
+
+The [writing guide](docs/agents/writing.md) offers advice for documentation, docstrings, comments,
+commit messages, PR and issue text, and review comments. Use it to improve clarity and precision.
+Leave clear, correct text alone, even if it does not follow a rule or the checker reports it.
+The requirements elsewhere in this document keep their force.
+
+The [writing workflow](docs/agents/write-technical-prose.md) describes how to draft and revise
+that text. During a style edit, keep claims, hypotheses, uncertainty and requirement strength
+unchanged. The [vocabulary](docs/agents/writing-vocabulary.md) records technical meanings. It
+does not prohibit other meanings when the context makes them clear.
+
+`scripts/check-writing.py` offers optional wording suggestions. It runs PolyFun's writing checker
+at the pinned PolyFun revision. It does not establish clarity, accuracy or STE conformance. The Writing workflow runs it on the changed prose and the description
+of a pull request, and reports its suggestions as warnings only. GitHub does not run the workflow
+while the pull request has merge conflicts.
 
 ## Module Scopes
 

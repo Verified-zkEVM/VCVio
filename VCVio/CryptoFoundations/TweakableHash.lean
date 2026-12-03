@@ -31,22 +31,31 @@ existing `KeyedHashFamily` surface.
 ## Collections
 
 `TweakableHashCollection` is a family of tweakable hashes sharing one public seed and one tweak
-space, differing only in their message types — SLH-DSA's `F`, `H` and `T_ℓ` under one `PK.seed` and
-one `ADRS` space. It carries no `seedGen` of its own: a game samples one seed, from the attacked
-member's `TweakableHash.seedGen`, and hands it to every member.
+space, differing only in their message types. SLH-DSA's `F`, `H` and `T_ℓ` under one `PK.seed` and
+one `ADRS` space form such a collection. It carries no `seedGen` of its own: a game samples one
+seed, from the attacked member's `TweakableHash.seedGen`, and hands it to every member.
 
-Indexing is by an explicit `ι`. HK22 and BDHMS both key a collection member by the *length* of the
+Indexing is by an explicit `ι`. HK22 and BDHMS24 both key a collection member by the *length* of the
 queried message, which cannot name two members of equal message length; `ι` can.
 
 The security notions under `HardnessAssumptions/TweakableHash/` take the attacked member and the
-collection as separate parameters, as BDHMS's `Game^{SM-DT-TCR-C}_{A,THF,THF_C,t}` does, so whether
-the attacked member is itself in the collection is fixed at instantiation:
+collection as separate parameters, as BDHMS24's `Game^{SM-DT-TCR-C}_{A,THF,THF_C,t}` does. Whether
+the attacked member is itself in the collection is therefore fixed at instantiation:
 
-- `empty` gives the stand-alone notion, where the collection oracle is unqueryable. This is DKKW
+- `empty` gives the stand-alone notion, where the collection oracle is unqueryable. This is DKKW25
   Def. 3, whose adversary has the challenge oracle and nothing else.
 - `cons th thColl` puts the attacked member in its own collection at index `none`, which is HK22's
   `Th_m ∈ Th_λ`. HK22 motivates it explicitly: a challenge query may depend on the output of
   another member of the collection, "or even the same function but with different tweaks".
+
+## References
+
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+  [ePrint 2022/346](https://eprint.iacr.org/2022/346).
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910).
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055).
 -/
 
 @[expose] public section
@@ -79,8 +88,8 @@ end TweakableHash
 one digest space, and differing only in their message types. This is the shape of SLH-DSA's `F`, `H`
 and `T_ℓ` under a single `PK.seed` and a single `ADRS` space.
 
-There is deliberately no `seedGen` field. A security game samples exactly one seed — from the
-`TweakableHash.seedGen` of the member under attack — and evaluates every member at it. A collection
+There is deliberately no `seedGen` field. A security game samples exactly one seed, from the
+`TweakableHash.seedGen` of the member under attack, and evaluates every member at it. A collection
 carrying its own sampler would let a game measure the attacked member and the simulated members at
 two independent seeds. -/
 structure TweakableHashCollection (ι PkSeed Tweak Y : Type) where
@@ -103,8 +112,8 @@ def empty (PkSeed Tweak Y : Type) : TweakableHashCollection Empty PkSeed Tweak Y
 This is how a game instantiation places its *attacked* member inside its own collection, which is
 what HK22's `Th_m ∈ Th_λ` asks for. The point is not bookkeeping: with the seed withheld during
 target selection, the challenge oracle evaluates the attacked member only at target tweaks and
-under the target cap, so without this the attacked member cannot be evaluated at a tweak that is
-not a target — and a reduction may need to do exactly that.
+under the target cap. Without `cons`, the attacked member cannot be evaluated at a tweak that is
+not a target, and a reduction may need to do exactly that.
 
 Membership is definitional rather than a hypothesis: `cons_eval_none` is `rfl`. -/
 def cons {ι PkSeed Tweak M Y : Type} (th : TweakableHash PkSeed Tweak M Y)
