@@ -171,6 +171,7 @@ public import VCVioTest.OracleComp.SupportKernel
 public import VCVioTest.OracleComp.SupportMeasure
 public import VCVioTest.OracleComp.SupportRefinement
 public import VCVioTest.OracleComp.UniformAnswerMeasure
+public import VCVioTest.OracleComp.UniformSplit
 public import VCVioTest.OracleNetwork
 public import VCVioTest.PFunctorFacade
 public import VCVioTest.PRFCacheRepresentation
