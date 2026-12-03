@@ -135,7 +135,7 @@ preorder stream of its vertices (`encKeyedSkeleton`), and the machine scans that
 with a stack of labels (`treeAtStep`); `treeAtScan_eq` identifies the scan's result with
 `treeAt`. The certificate comes from PolyFun's loop and map rules, with no machine built by hand.
 [Encodings, scan and certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean) ·
-[Leaf, empty-log, swapped-children and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
+[Leaf, empty-log, input-size and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
 
 Fischlin's online extractor `onlineExtract` searches the random-oracle log for a second accepting
