@@ -83,7 +83,10 @@ open OracleComp OracleSpec IncomparableEncoding GXMSS.Reductions GXMSS.IntervalM
     SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private noncomputable def intervalChainRemainderObservation
+/-- The active matching opening satisfies its designated chain cut, with no encoding
+collision. When the recorded message and randomizer equal the forgery's, their OTS vectors
+must agree. -/
+noncomputable def intervalChainRemainderObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
