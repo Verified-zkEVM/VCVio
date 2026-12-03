@@ -705,9 +705,11 @@ theorem treeAt_isPPTOn (view : QueryView Query Address Y)
       (encPair eA (encPair eA (encPair eY eY))) encBool :=
     ComputableInPolyTime.bool_and' (.beq (by fun_prop) (by fun_prop))
       (.beq (by fun_prop) (by fun_prop))
-  refine (treeAtProg_isPPTOn view haddress hinput treeAtImpl.pureHandler hcompare.isPPTOn
-    (ComputableInPolyTime.const ()).isPPTOn).congr fun x => ?_
-  rw [QueryImpl.simulateQ_pureHandler, evalWithAnswerFn_treeAtImpl_treeAtProg, map_pure]
+  refine (treeAtProg_isPPTOn view haddress hinput ⟨fun t => pure (treeAtImpl t)⟩
+    (hcompare.isPPTOn.congr fun _ => by simp only [treeAtImpl_apply])
+    ((ComputableInPolyTime.const ()).isPPTOn.congr fun _ => by simp only [treeAtImpl_apply])).congr
+      fun x => ?_
+  rw [simulateQ_pure_eq_evalWithAnswerFn, evalWithAnswerFn_treeAtImpl_treeAtProg, map_pure]
 
 /-- **One program, read two ways.** For the priced program `treeAtProg` of the transcript
 extractor:
