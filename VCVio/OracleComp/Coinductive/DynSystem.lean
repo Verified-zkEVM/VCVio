@@ -16,33 +16,68 @@ public import PolyFun.PFunctor.Dynamical.Run
 public import PolyFun.PFunctor.Free.Path
 
 /-!
-# Oracle strategies: the coalgebra dual of `OracleComp`
+# Oracle strategies and their runs against handlers
 
-`OracleComp spec` is the *inductive* free monad on `spec.toPFunctor`: a program that **asks**
-queries and halts. This file develops the *coalgebraic* dual, following Niu–Spivak
-(*Polynomial Functors*, Ch. 4): a stateful, adaptive querier is a **`spec.toPFunctor`-dynamical
-system**, and a deterministic oracle is a **section** of the same polynomial functor.
+An oracle strategy `A : OracleStrategy S spec` is a querier that keeps a state `s : S`, such as
+an adversary. At each state it asks one query, `A.expose s`, and on the answer `u` it moves to
+the state `A.update s u`. A strategy never returns a result: a run of it is the sequence of
+states it passes through, and statements are about its first `n` steps. A deterministic oracle
+`OracleHandler spec` answers each query with a fixed answer, and a `ProbHandler spec` answers
+each query with a `ProbComp`. Running a strategy against a deterministic handler for `n` steps
+gives its state after `n` steps and the transcript of the `n` queries and answers. Against a
+`ProbHandler` it gives the distributions of these.
 
-```
-OracleComp  (algebra / answer side, inductive)  ⟷  OracleStrategy  (coalgebra / ask side, stateful)
-                          glued by a handler  (=  Section spec.toPFunctor  =  QueryImpl spec Id)
-```
+The file also reads an `OracleComp` program as a state machine whose state is the rest of the
+program, where one step answers the first query with a handler (`OracleComp.advance`). Taking
+steps until the program is `pure` computes the value that `simulateQ` computes
+(`OracleComp.iterate_advance_eq_simulate`). The queries and answers on the way are the log that
+`QueryImpl.withLogging` records (`OracleComp.run_simulateQ_ofFn_withLogging`), and a query bound
+on the program bounds this transcript. The embedding of `OracleComp` into interaction trees,
+`OracleComp.toITree`, is in `VCVio.OracleComp.Coinductive.Bridge`.
 
-* `OracleStrategy S spec := PFunctor.DynSystem S spec.toPFunctor` — states `S` with
-  `expose : S → ι` (the next query to ask) and `update : S → spec.Range _ → S`
-  (digest the answer, advance) — literally a lens `selfMonomial S ⟹ spec.toPFunctor`.
-  This is exactly an adaptive querying strategy / adversary.
-* `OracleHandler spec := PFunctor.Section spec.toPFunctor` — a deterministic oracle as a section
-  (a lens `spec.toPFunctor ⟹ X`); build with `ofFn`, apply via `DFunLike` (`h t`), and coerce to the
-  underlying `QueryImpl spec Id` with `toQueryImpl`.
-* `OracleStrategy.runAgainst h A : PFunctor.Closed S` — close the strategy off with a handler
-  (PolyFun's `close`); its `Closed.iterate` is the state trajectory and `transcript` the run log.
-* `OracleStrategy.reduce` / `pair` / `juxtapose` — install a strategy along a reduction
-  (`⊂ₒ` lens), against a product oracle (`*`), or in parallel (`⊗`).
+In terms of polynomial functors (Niu–Spivak, Chapter 4), a strategy is a dynamical system
+`PFunctor.DynSystem S spec.toPFunctor`, which is a lens `selfMonomial S ⟹ spec.toPFunctor`. A
+deterministic handler is a section `PFunctor.Section spec.toPFunctor`, a lens
+`spec.toPFunctor ⟹ y`. PolyFun's lens and dynamical-system combinators therefore apply to both.
 
-The probabilistic Kleisli lift, the headline `iterate = simulateQ` correspondence, and the bridge
-to `OracleComp.withQueryLog` live further down this file. The inductive-to-coinductive embedding
-`toITree` is in `VCVio.OracleComp.Coinductive.Bridge`.
+## Main definitions
+
+* `OracleStrategy S spec`: a querier with states `S` that asks `A.expose s` and moves to
+  `A.update s u` on the answer `u`.
+* `OracleHandler spec`: a deterministic oracle, built from an answer function with
+  `OracleHandler.ofFn`.
+* `ProbHandler spec`: a randomized oracle, `QueryImpl spec ProbComp`.
+  `OracleSpec.uniformHandler` answers each query uniformly.
+* `OracleStrategy.runAgainst`, `OracleStrategy.stateAfter`, `OracleStrategy.transcript`: the run
+  of a strategy against a deterministic handler, its state after `n` steps, and its first `n`
+  queries and answers.
+* `OracleStrategy.kleisliIterate`, `OracleStrategy.transcriptDist`: the distribution of the state,
+  and of the transcript, after `n` steps against a `ProbHandler`.
+* `OracleStrategy.reduce`, `OracleStrategy.pair`, `OracleStrategy.juxtapose`: a strategy moved
+  along an inclusion `spec ⊂ₒ superSpec`, two strategies on one state against `spec₁ * spec₂`,
+  and two strategies run side by side.
+* `OracleComp.advance`, `OracleComp.stepsToHalt`: one step of a program against a deterministic
+  handler, and the number of steps until the program is `pure`.
+* `OracleComp.transcript`: the queries and answers of a program run against a deterministic
+  handler.
+
+## Main statements
+
+* `OracleComp.iterate_advance_eq_simulate`: after `stepsToHalt h oa` steps, `advance h` reaches
+  `pure (evalWithAnswerFn (QueryImpl.ofFn h) oa)`.
+* `OracleComp.simulateQ_eq_advanceK_bind`: running a program against a `ProbHandler` is one
+  random step `OracleComp.advanceK` followed by running the rest.
+* `OracleStrategy.transcriptDist_ofHandler`: against a deterministic handler read as a
+  `ProbHandler`, the transcript distribution is the point mass on `OracleStrategy.transcript`.
+* `OracleComp.transcript_length_le_of_isTotalQueryBound`: a program that makes at most `n`
+  queries has a transcript of length at most `n`.
+* `OracleComp.run_simulateQ_ofFn_withLogging`: running a program with `QueryImpl.withLogging`
+  around a deterministic handler returns the simulated value and `OracleComp.transcript`.
+
+## References
+
+* Nelson Niu and David I. Spivak, *Polynomial Functors: A Mathematical Theory of Interaction*,
+  Chapter 4.
 -/
 
 @[expose] public section
@@ -54,20 +89,20 @@ open scoped PFunctor
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι}
 
-/-- A stateful, adaptive querier against `spec` with states `S` (an adversary / environment): a
-PolyFun dynamical system whose interface is the oracle's polynomial functor `spec.toPFunctor` —
-literally a lens `selfMonomial S ⟹ spec.toPFunctor`. Its `expose` chooses the next query from the
-current state; `update` digests an oracle answer into the next state. The whole
-`PFunctor.DynSystem` / `PFunctor.Lens` combinator library applies directly. -/
+/-- A querier against `spec` that keeps a state in `S`, such as an adversary or an environment.
+`expose` chooses the next query from the current state, and `update` takes the oracle's answer
+to the next state. The strategy never returns a result. It is a PolyFun dynamical system with
+interface `spec.toPFunctor`, which is a lens `selfMonomial S ⟹ spec.toPFunctor`, and the
+`PFunctor.DynSystem` and `PFunctor.Lens` combinators apply directly. -/
 abbrev OracleStrategy (S : Type w) (spec : OracleSpec ι) : Type _ :=
   PFunctor.DynSystem S spec.toPFunctor
 
-/-- A deterministic, total oracle for `spec`, as a PolyFun **section** — a lens
-`spec.toPFunctor ⟹ X` choosing a direction (answer) at every position (query). Build one from an
-answer function with `OracleHandler.ofFn`, apply it as a function through the `DFunLike` coercion
+/-- A deterministic oracle for `spec` that answers every query, as a PolyFun section: a lens
+`spec.toPFunctor ⟹ y` that chooses an answer for every query. Build one from an answer function
+with `OracleHandler.ofFn`, apply it as a function through the `DFunLike` coercion
 (`h t : spec.Range t`), and recover the underlying `QueryImpl spec Id` with
-`OracleHandler.toQueryImpl`. Being a lens, it is exactly what `PFunctor.DynSystem.wrap` closes a
-strategy with (`OracleStrategy.runAgainst`), and the whole `PFunctor.Lens` algebra applies. -/
+`OracleHandler.toQueryImpl`. Since it is a lens, `PFunctor.DynSystem.wrap` closes a strategy with
+it (`OracleStrategy.runAgainst`). -/
 abbrev OracleHandler (spec : OracleSpec.{u, v} ι) : Type _ :=
   PFunctor.Section spec.toPFunctor
 
@@ -95,8 +130,8 @@ instance instDFunLike : DFunLike (OracleHandler spec) spec.Domain (fun t => spec
 @[simp] theorem ofFn_apply (f : (t : spec.Domain) → spec.Range t) (t : spec.Domain) :
     ofFn f t = f t := rfl
 
-/-- A handler is a deterministic `QueryImpl spec Id` — its answer function. -/
-def toQueryImpl (h : OracleHandler spec) : QueryImpl spec Id := ⇑h
+/-- A handler as a deterministic `QueryImpl spec Id`: its answer function. -/
+def toQueryImpl (h : OracleHandler spec) : QueryImpl spec Id := ⟨⇑h⟩
 
 @[simp] theorem toQueryImpl_apply (h : OracleHandler spec) (t : spec.Domain) :
     h.toQueryImpl t = h t := rfl
@@ -105,10 +140,10 @@ instance : Coe (OracleHandler spec) (QueryImpl spec Id) := ⟨toQueryImpl⟩
 
 end OracleHandler
 
-/-- A **randomized** oracle for `spec`: a `QueryImpl` valued in `ProbComp`, each query answered by
-a probabilistic program whose distribution is read through `𝒟`. This is the Kleisli-category
-section that closes a strategy into a Markov chain on its states (`OracleStrategy.kleisliStep`).
-It lives in `Type` because the measure semantics of `ProbComp` does. -/
+/-- A randomized oracle for `spec`: a `QueryImpl` into `ProbComp`, which answers each query with a
+probabilistic program whose distribution is read through `𝒟`. Running a strategy against it
+gives a Markov chain on the strategy's states (`OracleStrategy.kleisliStep`). It lives in `Type`
+because the measure semantics of `ProbComp` does. -/
 abbrev ProbHandler {ι : Type} (spec : OracleSpec.{0, 0} ι) : Type := QueryImpl spec ProbComp
 
 namespace OracleSpec
@@ -137,9 +172,9 @@ variable {S : Type w}
 
 /-! ## Deterministic run and transcript -/
 
-/-- Closing a strategy with a deterministic handler gives an autonomous (`Closed`) system whose
-pure state transition is "ask the exposed query, feed the handler's answer back". Since the handler
-*is* the section lens `spec.toPFunctor ⟹ X`, this is just `wrap` along it. -/
+/-- The run of a strategy against a deterministic handler, as a closed system (`PFunctor.Closed`)
+with no queries left: one step asks the exposed query and moves on the handler's answer. The
+handler is the section lens `spec.toPFunctor ⟹ y`, and the run is `wrap` along it. -/
 def runAgainst (h : OracleHandler spec) (A : OracleStrategy S spec) : PFunctor.Closed S :=
   PFunctor.DynSystem.wrap h A
 
@@ -239,7 +274,7 @@ def pair {ι₁ : Type u} {spec₁ : OracleSpec.{u, v} ι₁} {ι₂ : Type u} {
 /-- Parallel product of two independent-state strategies. This lands in the Dirichlet tensor
 `spec₁.toPFunctor ⊗ spec₂.toPFunctor`, a *synchronous joint oracle* (answers both at once) whose
 directions are a `Prod`. Note `⊗ ≠ *`: this interface has no standard `OracleSpec` preimage, unlike
-`pair`. Kept for modeling genuinely parallel adversaries. -/
+`pair`. It models adversaries whose two parts run in parallel. -/
 def juxtapose {ι₁ : Type u} {spec₁ : OracleSpec.{u, v} ι₁} {ι₂ : Type u}
     {spec₂ : OracleSpec.{u, v} ι₂} {S₁ S₂ : Type w} (A : OracleStrategy S₁ spec₁)
     (B : OracleStrategy S₂ spec₂) :
@@ -285,12 +320,13 @@ noncomputable def transcriptDist (H : ProbHandler spec) (A : OracleStrategy S sp
   Prod.fst <$> kleisliTranscript H A s n
 
 /-- A deterministic handler as a Dirac `ProbHandler`. -/
-noncomputable def _root_.ProbHandler.ofHandler (h : OracleHandler spec) : ProbHandler spec :=
-  fun t => (pure (h t) : ProbComp (spec.Range t))
+@[simps] noncomputable def _root_.ProbHandler.ofHandler (h : OracleHandler spec) :
+    ProbHandler spec where
+  toFun t := (pure (h t) : ProbComp (spec.Range t))
 
 @[simp] theorem kleisliStep_ofHandler (h : OracleHandler spec) (A : OracleStrategy S spec)
     (s : S) : kleisliStep (ProbHandler.ofHandler h) A s = pure (advanceOnce h A s) := by
-  simp [kleisliStep, ProbHandler.ofHandler, advanceOnce]
+  simp [kleisliStep, ProbHandler.ofHandler_apply, advanceOnce]
 
 @[simp] theorem kleisliIterate_ofHandler (h : OracleHandler spec) (A : OracleStrategy S spec)
     (n : ℕ) (s : S) :
@@ -305,11 +341,12 @@ noncomputable def _root_.ProbHandler.ofHandler (h : OracleHandler spec) : ProbHa
   induction n generalizing s with
   | zero => rfl
   | succ n ih =>
-      rw [kleisliTranscript, ProbHandler.ofHandler]
+      rw [kleisliTranscript, ProbHandler.ofHandler_apply]
       simp only [pure_bind, ih, transcript_succ, advanceOnce, stateAfter_succ]
 
-/-- **Dirac bridge.** The randomized transcript distribution of a deterministic handler is the Dirac
-mass on the deterministic transcript: parts 1 and 3 agree. -/
+/-- Against a deterministic handler read as a `ProbHandler`, the transcript distribution is the
+point mass on the deterministic transcript: the randomized transcript and the deterministic
+transcript agree. -/
 @[simp] theorem transcriptDist_ofHandler (h : OracleHandler spec) (A : OracleStrategy S spec)
     (s : S) (n : ℕ) :
     transcriptDist (ProbHandler.ofHandler h) A s n = pure (transcript h A s n) := by
@@ -372,7 +409,7 @@ theorem iterate_advance_eq_simulate (h : OracleHandler spec) (oa : OracleComp sp
         evalWithAnswerFn_queryBind, QueryImpl.ofFn_apply]
 
 /-- The program as a closed dynamical system: the state is the remaining computation, the interface
-is the unit `X`, and one step answers the head query via `h`. The system reaches a fixed point
+is the unit `y`, and one step answers the head query via `h`. The system reaches a fixed point
 exactly at `pure`; iterating it is `iterate_advance_eq_simulate`. -/
 def evalSystem (h : OracleHandler spec) (α : Type v) :
     PFunctor.Closed.{max u v, u, v} (OracleComp spec α) :=
@@ -432,8 +469,8 @@ noncomputable def advanceK (H : ProbHandler spec) (oa : OracleComp spec α) :
 theorem advanceK_queryBind (H : ProbHandler spec) (t : spec.Domain)
     (k : spec.Range t → OracleComp spec α) : advanceK H (queryBind t k) = k <$> H t := rfl
 
-/-- **Probabilistic headline.** Running a program against a randomized oracle is one randomized
-coalgebra step followed by the run of the continuation — `simulateQ` unfolds coalgebraically.
+/-- **Probabilistic headline.** Running a program against a randomized oracle is one random step
+`advanceK` followed by the run of the continuation that step reaches.
 With the Dirac bridge (`transcriptDist_ofHandler`) this specializes to the deterministic
 correspondence. -/
 theorem simulateQ_eq_advanceK_bind (H : ProbHandler spec) (oa : OracleComp spec α) :
@@ -452,9 +489,10 @@ end Probabilistic
 
 /-! ## Subsumption: the program transcript *is* the logging-oracle output
 
-The coalgebraic transcript is not a new notion: running a program against a deterministic handler
-with the existing `QueryImpl.withLogging` instrumentation produces exactly `(simulated value,
-transcript)`. So the new layer reuses — rather than duplicates — VCVio's `QueryLog` machinery. -/
+The transcript of a program is the log of the logging oracle: running a program against a
+deterministic handler wrapped in `QueryImpl.withLogging` produces exactly
+`(simulated value, transcript)`. The transcript is a `QueryLog`, and VCVio's `QueryLog` lemmas
+apply to it. -/
 
 variable {α : Type v}
 
@@ -473,7 +511,7 @@ theorem transcript_queryBind (h : OracleHandler spec) (t : spec.Domain)
 /-! ### Denotational query bounds
 
 Because `transcript` lands in `QueryLog spec`, its length is the number of handler-answered steps
-(`stepsToHalt`), and the existing `IsTotalQueryBound` becomes a *denotational* bound on the run:
+(`stepsToHalt`), and `IsTotalQueryBound` becomes a bound on the length of the run:
 a program that makes at most `n` queries has a transcript of length at most `n`. -/
 
 /-- The transcript length is exactly the number of handler-answered query steps. -/
@@ -498,10 +536,10 @@ theorem transcript_countQ_queryBind (h : OracleHandler spec) (p : ι → Prop) [
 /-! ### Typed transcripts via `PFunctor.FreeM.Path`
 
 `OracleComp spec` *is* `PFunctor.FreeM spec.toPFunctor`, and a `PFunctor.FreeM.Path` is a typed
-root-to-leaf branch choice — i.e. a sequence of typed oracle answers. A deterministic handler picks
-the canonical such path (`handlerPath`): its leaf is the simulated value (`output_handlerPath`) and
-its erasure is the flat `QueryLog` transcript (`logOfPath_handlerPath`). So the flat transcript is
-the answer-erasure of the program's typed interaction path. -/
+root-to-leaf branch choice, that is, a sequence of typed oracle answers. A deterministic handler
+picks the canonical such path (`handlerPath`): its leaf is the simulated value
+(`output_handlerPath`) and its erasure is the flat `QueryLog` transcript (`logOfPath_handlerPath`).
+The flat transcript is therefore the answer-erasure of the program's typed interaction path. -/
 
 /-- The typed root-to-leaf path through a program induced by a deterministic handler: at each query
 node, choose the handler's answer. This is the program's *typed* transcript. -/
@@ -539,8 +577,8 @@ theorem logOfPath_handlerPath (h : OracleHandler spec) (oa : OracleComp spec α)
 
 `reduce` rewrites a strategy *forward* along a `⊂ₒ` lens; dually, a program can be *run* along that
 lens, its queries answered by a super-spec handler. The runtime path it traces
-(`PFunctor.FreeM.PathAlong`) has the same leaf as running directly with the pulled-back handler —
-the denotational content of "a reduction is a lens". -/
+(`PFunctor.FreeM.PathAlong`) has the same leaf as running directly with the pulled-back handler.
+This is what "a reduction is a lens" means for the values that programs compute. -/
 
 section Reduction
 
@@ -651,9 +689,9 @@ section Subsumption
 
 variable {spec : OracleSpec.{u, u} ι} {α : Type u}
 
-/-- **Subsumption bridge.** Running a program against the deterministic handler `ofFn h` through the
-existing `QueryImpl.withLogging` instrumentation yields exactly the simulated value paired with the
-coalgebraic `transcript`. The new transcript is the established logging-oracle output. -/
+/-- Running a program against the deterministic handler `ofFn h` wrapped in
+`QueryImpl.withLogging` returns the simulated value paired with `OracleComp.transcript h oa`: the
+transcript is the log that the logging oracle records. -/
 theorem run_simulateQ_ofFn_withLogging (h : OracleHandler spec) (oa : OracleComp spec α) :
     (simulateQ ((QueryImpl.ofFn h).withLogging) oa).run =
       (evalWithAnswerFn (QueryImpl.ofFn h) oa, transcript h oa) := by

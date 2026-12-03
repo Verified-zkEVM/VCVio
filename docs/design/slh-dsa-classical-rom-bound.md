@@ -1,11 +1,6 @@
 # SLH-DSA in the classical random-oracle model: the target bound and leanVM's 127-bit proof
 
-Status: design record, established 2026-10-05. It fixes how the classical random-oracle bound for
-FIPS 205 SLH-DSA is accounted, records the levels that accounting reaches, and compares the result
-with the 127-bit proof for a SPHINCS variant in
-[`leanEthereum/leanVM`](https://github.com/leanEthereum/leanVM) (`formal/sphincs`), whose argument
-this work draws on. The development is in pull request #766; the implementation status of `main`
-is in [`slh-dsa-status-and-roadmap.md`](slh-dsa-status-and-roadmap.md).
+This guide follows the structural reduction for the FIPS 205 SHAKE profiles, its concrete coefficients and its relationship to the leanVM proof for a SPHINCS variant. For deterministic SHAKE-128s under a cap on actual work, use the companion proof guide. [Structural reduction](https://github.com/Verified-zkEVM/VCVio/pull/766) · [leanVM](https://github.com/leanEthereum/leanVM) · [Actual-work theorem](slh-dsa-shake128s-suf-cma.md) · [FIPS 205 source guide](../agents/slh-dsa.md)
 
 **What is proved.** Every bound below is a bound on the strong forging advantage (SUF-CMA): the
 forger wins with a valid pair of message and signature that the signing oracle never returned, so
@@ -168,12 +163,13 @@ traffic. `GeneralSchemeQueryBound.lean` alone does not discharge them because it
 SLH-DSA-specific honest derivation counts, randomness caps, input-length-weighted deployment
 costs, and time or cycle guarantees remain open.
 
-Independent NIST ACVP evidence now includes key generation, deterministic/hedged signing, and
-valid/invalid verification at SHAKE-128f, 192f, and 256f. The additional fixtures preserve the
-pinned `975de31e` source revision and hashes. `scripts/check-slh-dsa-byte-vectors.py` verifies
-record projections against a local copy of that corpus. Wire regressions cover short and appended
-signatures, exact replay, and a distinct signature on the same signed message. Multi-block SHAKE
-prefix tests include zero output, exact rate boundaries, and extended requests.
+NIST ACVP evidence covers key generation, deterministic and hedged signing, and accepting and
+rejecting verification at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f: 25
+internal-interface records pinned to ACVP-Server revision `975de31e`.
+`scripts/check-slh-dsa-byte-vectors.py` checks each fixture against a local copy of that corpus.
+Wire regressions cover short and appended signatures, exact replay, and a distinct signature on
+the same signed message. Multi-block SHAKE prefix tests include zero output, exact rate
+boundaries, and extended requests.
 
 The reuse concern is also valid. The current
 [leanSPHINCS specification](https://raw.githubusercontent.com/leanEthereum/leanVM/main/doc/lean_sphincs/main.tex)
@@ -256,6 +252,14 @@ Beside the forger's `2·q_h / 2^{8n}`, the bound has two terms:
   `2^{−ak}·E[Bin(q_s, 2^{−h})^k]` and is at most the weighted term at every weight
   (`targetCoverBound_le_weightedTargetCoverBound`);
 - the verifier's own queries, `(r + 1) · verifyInternalQueryBound` at `r = 1`, two hazards each.
+
+The WOTS+ payload and checksum digits have a positive sum divisible by `w − 1`.
+Across one recovered XMSS root this reduces the chain allowance by at least `w − 1`,
+saving 15 calls per hypertree layer for each FIPS parameter set. The resulting verifier
+caps are 3824 (128s), 11541 (128f), 5577 (192s), 16887 (192f), 8324 (256s), and
+17267 (256f). They apply to each verification outcome and enter both the structured
+bound and the deterministic and hedged single-SHAKE bounds.
+
 
 The three-oracle bound (`securityBound` in `Target.lean`) has no term linear in `q_s`, in either
 signing mode: signing queries enter only through the coverage term. The byte-level statement adds
@@ -502,10 +506,10 @@ implementation does depend on are:
   place every `thash` query of honest key generation, signing and verification at such an address.
   The SHA-2 known-answer test runs the compatibility bundle, whose unchecked `ADRSc` key agrees
   with the FIPS SHA-2 key on the checked domain but which never evaluates the latter; the FIPS
-  SHA-2 bundle is exercised at runtime by the primitive vectors, the SHA2-128f round trips and the
-  trace-target tests. An implementation is covered when its encoding agrees with the
-  specification's, which these tests check on fixed inputs and a refinement proof would check for
-  all.
+  SHA-2 bundle is exercised at runtime by the primitive vectors, the NIST ACVP records at
+  SHA2-128f and SHA2-192f, the SHA2-128f round trips and the trace-target tests. An
+  implementation is covered when its encoding agrees with the specification's, which these tests
+  check on fixed inputs and a refinement proof would check for all.
 - **Interface.** The pure wire theorem fixes context and mode and reuses the strict codecs.
   Prehash collision accounting and external entropy-failure contracts require separate proofs.
 - **Hash functions.** SHAKE256 and SHA-2 are idealized as random oracles. The SHA-2 instantiation,

@@ -11,19 +11,75 @@ public import PolyFun.PFunctor.Trace
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 
 /-!
-# Structures For Tracking a Computation's Oracle Queries
+# Data types for tracking oracle queries
 
-This file defines types like `QueryLog` and `QueryCache` for use with
-simulation oracles and implementation transformers defined in the same directory.
+This file defines the data that the query-tracking handlers in `QueryTracking/` keep as state or
+write to a log, together with their basic operations:
+
+* `OracleSpec.QueryCache spec` records at most one answer per query. It is the state of
+  `QueryImpl.withCaching`, and so of `OracleSpec.cachingOracle` and of the lazily sampled random
+  oracle `OracleSpec.randomOracle`. `QueryImpl.withCachingLogging` and
+  `QueryImpl.withProgramming` keep it as the first component of their state.
+* `OracleSpec.QueryLog spec` records every query and its answer, in execution order. It is the
+  writer of `QueryImpl.withLogging`, `OracleSpec.loggingOracle` and `OracleComp.withQueryLog`, and
+  the second state component of `QueryImpl.withCachingLogging`.
+* `OracleSpec.QueryCount ι` records how many queries were made at each index. It is the writer of
+  `QueryImpl.withCounting` and `OracleSpec.countingOracle`.
+* `OracleSpec.QuerySeed spec` holds pre-generated answers for each query, used in order. It is
+  the state of `QueryImpl.withPregen` and `OracleSpec.seededOracle`. `OracleComp.generateSeed`
+  samples one.
+
+Each type also has projections and embeddings along a sum `spec₁ + spec₂` of oracle specs.
+
+## Main definitions
+
+* `OracleSpec.QueryCache`: a partial table of answers, ordered by extension (`c₁ ≤ c₂` when `c₂`
+  holds every entry of `c₁`), with `∅` as the bottom element.
+* `OracleSpec.QueryCache.cacheQuery`: store an answer at a query.
+* `OracleSpec.QueryCache.toSet`, `OracleSpec.QueryCache.enncard`: the stored query-answer pairs
+  and their number, in `ℝ≥0∞`.
+* `OracleSpec.QueryCache.addEquiv`: a cache for `spec₁ + spec₂` is a pair of caches.
+* `OracleSpec.QueryLog`: the list of queries and answers in execution order.
+* `OracleSpec.QueryLog.countQ`, `OracleSpec.QueryLog.getQueryValue?`,
+  `OracleSpec.QueryLog.wasQueried`: count the queries satisfying a predicate, find the `n`-th
+  answer at a query, and test whether a query was made.
+* `OracleSpec.QueryCount`, `OracleSpec.QueryCount.single`: per-index query counts, and the count
+  of one query.
+* `OracleSpec.QuerySeed`: lists of pre-generated answers, one list per query.
+* `OracleSpec.QuerySeed.pop`, `OracleSpec.QuerySeed.prependValues`,
+  `OracleSpec.QuerySeed.addValues`: take the next answer at a query, or add answers at the front
+  or the back of its list.
+
+## Main statements
+
+* `OracleSpec.QueryCache.le_cacheQuery`: storing an answer at an uncached query extends the
+  cache.
+* `OracleSpec.QueryCache.enncard_cacheQuery`: storing an answer at an uncached query adds one
+  entry; `OracleSpec.QueryCache.enncard_cacheQuery_le` bounds the growth by one in general.
+* `OracleSpec.QueryCache.exists_agreesWithFn`: when every answer type is nonempty, some total
+  answer function agrees with a given cache.
+* `OracleSpec.QueryLog.countQ_eq_occurrences`, `OracleSpec.QueryLog.getQueryValue?_eq_getAt?`:
+  counting and lookup in a log agree with PolyFun's operations on the corresponding trace.
+* `OracleSpec.QueryLog.getQueryValue?_append_self_at_countQ`: in `before ++ ⟨t, u⟩ :: after`,
+  the answer to `t` at position `before.countQ (· = t)` among the `t` entries is `u`.
+* `OracleSpec.QuerySeed.pop_prependValues_singleton`,
+  `OracleSpec.QuerySeed.eq_prependValues_of_pop_eq_some`: taking the next answer undoes adding
+  one answer at the front, and conversely.
+
+## Implementation notes
+
+`QueryCache` is a structure around its lookup function and carries its own partial order.
+`QueryLog`, `QueryCount` and `QuerySeed` are reducible definitions: they use the instances of
+`List`, of `ι → ℕ` (pointwise addition and order) and of dependent functions. The counting
+writer `AddWriterT (QueryCount ι)` stores a count as `Multiplicative (QueryCount ι)`.
 -/
 
 @[expose] public section
 
 open ENNReal OracleSpec OracleComp
 
-/- Query logs are definitionally PolyFun traces for an oracle specification. These reducers
-must remain available at implicit transparency when specializing that generic API. -/
-attribute [local implicit_reducible] PFunctor.Idx FreeMonoid
+/- Oracle query/answer pairs inhabit the index type of the corresponding polynomial functor. -/
+attribute [local implicit_reducible] PFunctor.Idx
 
 universe u v w
 
@@ -31,7 +87,11 @@ namespace OracleSpec
 
 variable {ι : Type u} {spec : OracleSpec ι}
 
-/-- A partial dependent answer table, ordered by extension of cached responses. -/
+/-- A partial table of oracle answers: `cache t = some u` records the answer `u` to query `t`,
+and `cache t = none` records that `t` has no stored answer. It is the state of
+`QueryImpl.withCaching`, which returns the stored answer to a repeated query, and so of
+`OracleSpec.cachingOracle` and the lazily sampled random oracle `OracleSpec.randomOracle`.
+Caches are ordered by extension: `c₁ ≤ c₂` when `c₂` holds every entry of `c₁`. -/
 structure QueryCache (spec : OracleSpec.{u, v} ι) : Type (max u v) where
   /-- Look up the response stored at an oracle index. -/
   toFn : (t : spec.Domain) → Option (spec.Range t)
@@ -77,6 +137,60 @@ def equivFn : QueryCache spec ≃ ((t : spec.Domain) → Option (spec.Range t)) 
   left_inv := ofFn_toFn
   right_inv := toFn_ofFn
 
+section AnswerMap
+
+variable {R S : OracleSpec.{u, v} ι}
+
+/-- Map every stored answer at its original input. -/
+def mapAnswers (f : ∀ input, R input → S input) (cache : R.QueryCache) :
+    S.QueryCache :=
+  QueryCache.ofFn fun input => (cache input).map (f input)
+
+/-- Mapping a cache maps the optional lookup at the same input. -/
+@[simp] theorem mapAnswers_apply (f : ∀ input, R input → S input)
+    (cache : R.QueryCache) (input : ι) :
+    mapAnswers f cache input = (cache input).map (f input) := rfl
+
+/-- Mapping an empty table leaves it empty. -/
+theorem mapAnswers_empty (f : ∀ input, R input → S input) :
+    mapAnswers f (∅ : R.QueryCache) = ∅ :=
+  QueryCache.ext fun input => by simp [mapAnswers]
+
+/-- Inverse answer maps recover every optional cache entry. -/
+theorem mapAnswers_symm_mapAnswers (e : ∀ input, R input ≃ S input)
+    (cache : R.QueryCache) :
+    mapAnswers (fun input => (e input).symm) (mapAnswers (fun input => e input) cache) =
+      cache := by
+  refine QueryCache.ext fun input => ?_
+  cases h : cache input <;> simp [mapAnswers, h]
+
+end AnswerMap
+
+section Comap
+
+variable {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
+
+/-- A cache of `S`, read as a cache of `R`: the entry at `t` is the entry at `f t`, mapped by `g t`.
+With `f = id` this is `mapAnswers g` (`comap_id_eq_mapAnswers`). -/
+def comap (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache) : R.QueryCache :=
+  QueryCache.ofFn fun t => (cache (f t)).map (g t)
+
+/-- The read cache holds at `t` the entry at `f t`, mapped by `g t`. -/
+@[simp] theorem comap_apply (f : ι → ι') (g : ∀ t, S (f t) → R t) (cache : S.QueryCache)
+    (t : ι) : comap f g cache t = (cache (f t)).map (g t) := rfl
+
+/-- The empty cache reads back as the empty cache. -/
+@[simp] theorem comap_empty (f : ι → ι') (g : ∀ t, S (f t) → R t) :
+    comap f g (∅ : S.QueryCache) = ∅ :=
+  QueryCache.ext fun t => by simp [comap]
+
+/-- Reading a cache along the identity on inputs maps its answers. -/
+theorem comap_id_eq_mapAnswers {S : OracleSpec.{u, v} ι} (g : ∀ t, S t → R t)
+    (cache : S.QueryCache) : comap id g cache = mapAnswers g cache :=
+  rfl
+
+end Comap
+
 instance : Inhabited (QueryCache spec) := ⟨∅⟩
 
 instance [DecidableEq ((t : spec.Domain) → Option (spec.Range t))] :
@@ -102,9 +216,19 @@ def AgreesWithFn (f : QueryImpl spec Id) (cache : QueryCache spec) : Prop :=
 /-- Every cache is extended by some total answer function. -/
 lemma exists_agreesWithFn [∀ t, Nonempty (spec.Range t)] (cache : QueryCache spec) :
     ∃ f : QueryImpl spec Id, cache.AgreesWithFn f := by
-  refine ⟨fun t => (cache t).getD (Classical.arbitrary _), ?_⟩
+  refine ⟨⟨fun t => (cache t).getD (Classical.arbitrary _)⟩, ?_⟩
   intro t r h
   simp [h]
+
+/-- The answers at `t` that agree with `cache`: only the cached answer if `t` is cached, and every
+answer otherwise. -/
+def consistentAnswers (cache : QueryCache spec) (t : spec.Domain) : Set (spec.Range t) :=
+  {u | ∀ v, cache t = some v → u = v}
+
+@[simp]
+lemma mem_consistentAnswers {cache : QueryCache spec} {t : spec.Domain} {u : spec.Range t} :
+    u ∈ cache.consistentAnswers t ↔ ∀ v, cache t = some v → u = v :=
+  Iff.rfl
 
 /-! ### Partial Order
 
@@ -143,11 +267,22 @@ lemma isSome_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) {t : spec.Do
     (ht : (c₁ t).isSome) : (c₂ t).isSome :=
   Option.isSome_iff_exists.mpr ((Option.isSome_iff_exists.mp ht).imp fun _ hu => h hu)
 
+/-! ### Left-biased union -/
+
+/-- The left-biased union of two caches: it answers `t` from `first` when `first` holds `t`, and
+from `second` otherwise. -/
+def union (first second : QueryCache spec) : QueryCache spec :=
+  ofFn fun t => (first t).or (second t)
+
+@[simp]
+lemma union_apply (first second : QueryCache spec) (t : spec.Domain) :
+    first.union second t = (first t).or (second t) := rfl
+
 /-! ### Conversion to a set of query-response pairs -/
 
 /-- The set of all `(query, response)` pairs stored in the cache. -/
 def toSet (cache : QueryCache spec) : Set ((t : spec.Domain) × spec.Range t) :=
-  fun ⟨t, r⟩ => cache t = some r
+  {entry | cache entry.1 = some entry.2}
 
 @[simp]
 lemma mem_toSet {cache : QueryCache spec} {t : spec.Domain} {r : spec.Range t} :
@@ -212,8 +347,8 @@ lemma functionUpdate_of_ne {t' t : spec.Domain} (u : spec.Range t) (h : t' ≠ t
     Function.update cache t (some u) t' = cache t' :=
   Function.update_of_ne h (some u) cache
 
-/-- Add an index + input pair to the cache by updating the function
-(wrapper around `Function.update`). -/
+/-- The cache with the answer `u` stored at query `t`, replacing any earlier answer at `t`.
+`QueryImpl.withCaching` stores each new answer with it. -/
 def cacheQuery (t : spec.Domain) (u : spec.Range t) : QueryCache spec :=
   ofFn (Function.update cache t (some u))
 
@@ -226,6 +361,18 @@ lemma cacheQuery_self (t : spec.Domain) (u : spec.Range t) :
 lemma cacheQuery_of_ne {t' t : spec.Domain} (u : spec.Range t) (h : t' ≠ t) :
     (cache.cacheQuery t u) t' = cache t' := by
   simp [cacheQuery, h]
+
+/-- Mapping and overwriting one dependent entry commute. -/
+theorem mapAnswers_cacheQuery {R S : OracleSpec.{u, v} ι} (f : ∀ input, R input → S input)
+    (cache : R.QueryCache) (input : ι) (answer : R input) :
+    mapAnswers f (cache.cacheQuery input answer) =
+      (mapAnswers f cache).cacheQuery input (f input answer) := by
+  refine QueryCache.ext fun other => ?_
+  by_cases h : other = input
+  · subst other
+    simp [mapAnswers]
+  · simp [mapAnswers, QueryCache.cacheQuery, h]
+
 
 /-- After caching an answer at `t`, the cache answers `t'` exactly when `t'` is `t` or the cache
 already answered `t'`. -/
@@ -533,9 +680,11 @@ end sum
 
 end QueryCache
 
-/-- Per-index natural counts with the ordinary pointwise additive algebra.
-Additive writer instrumentation uses `Multiplicative (QueryCount ι)` as its
-monoidal payload; query counts themselves retain the standard function instances. -/
+/-- Per-index query counts: `qc i` is the number of queries made at index `i`. It is the writer
+of `QueryImpl.withCounting` and `OracleSpec.countingOracle`, which add `QueryCount.single t` for
+each query `t`; `(simulateQ spec.countingOracle oa).runAdd` returns the result with its count.
+A count uses the pointwise addition and order of `ι → ℕ`. Additive writer instrumentation
+stores it as `Multiplicative (QueryCount ι)`. -/
 @[reducible] def QueryCount (ι : Type*) := ι → ℕ
 
 namespace QueryCount
@@ -550,33 +699,56 @@ lemma single_le_iff_pos [DecidableEq ι] (i : ι) (qc : QueryCount ι) :
 
 end QueryCount
 
-/-- Log of queries represented by a list of dependent product's tagging the oracle's index.
-`(t : spec.Domain) × (spec.Range t)` is slightly more restricted as it doesn't
-keep track of query ordering between different oracles.
-
-A `QueryLog spec` is morally a free monoid on `Idx spec.toPFunctor`, with
-identity `[]` and product `(++)`. By Mathlib reducibility this is exactly
-`FreeMonoid (Idx spec.toPFunctor) = TraceList spec.toPFunctor`, so a
-trace-valued boundary description such as `BoundaryAction.emit` (in
-`PolyFun/Interaction/Open/OpenProcess.lean`) and a per-call `QueryLog`-valued
-writer share the same underlying free-monoid carrier.
-
-We do *not* declare a global `Monoid (QueryLog spec)` instance: doing so
-would conflict with the `[EmptyCollection ω] [Append ω] → Monad (WriterT ω M)`
-instance Mathlib already provides for `WriterT (QueryLog spec) M`, which the append-based reading
-`WriterT.AppendWP` relies on. The
-`QueryImpl.withTrace`/`withLogging` API instead uses the Append-based
-`Monad (WriterT _ _)` directly via `QueryImpl.withTraceAppend`. -/
+/-- The list of queries and their answers in execution order: an entry `⟨t, u⟩` records that
+query `t` received the answer `u`, and a query made twice appears twice. It is the writer of
+`QueryImpl.withLogging`, `OracleSpec.loggingOracle` and `OracleComp.withQueryLog`, and the second
+state component of `QueryImpl.withCachingLogging`. For a PolyFun trace of `spec.toPFunctor`,
+`FreeMonoid.toList` returns its query log and `FreeMonoid.ofList` reconstructs the trace.
+Logging uses the list's append operation through `QueryImpl.withTraceAppend` and the scoped
+instances in the namespace `WriterT.AppendWP`. -/
 @[reducible] def QueryLog (spec : OracleSpec.{u, v} ι) : Type (max u v) :=
   List ((t : spec.Domain) × spec.Range t)
 
 namespace QueryLog
 
+section AnswerMap
+
+/-- The existing chart forwards each input and its represented answer. -/
+def answerChart {ι : Type u} {R S : OracleSpec.{u, v} ι}
+    (e : ∀ input, R input ≃ S input) : PFunctor.Chart R.toPFunctor S.toPFunctor where
+  toFunA := id
+  toFunB input := e input
+
+/-- The existing chronological trace map viewed as one query-answer list. -/
+def mapAnswers {ι : Type u} {R S : OracleSpec.{u, v} ι}
+    (e : ∀ input, R input ≃ S input) (log : QueryLog R) : QueryLog S :=
+  (PFunctor.Trace.mapChart (answerChart e) (fun _ : Unit => FreeMonoid.ofList log) ()).toList
+
+variable {ι : Type u} {R S : OracleSpec.{u, v} ι} (e : ∀ input, R input ≃ S input)
+
+/-- Mapping an empty public log emits no event. -/
+@[simp] theorem mapAnswers_empty : mapAnswers e ([] : QueryLog R) = [] := rfl
+
+/-- Mapping retains chronological order, including repeated inputs. -/
+theorem mapAnswers_append (first second : QueryLog R) :
+    mapAnswers e (first ++ second) = mapAnswers e first ++ mapAnswers e second := by
+  let entryMap : ((input : ι) × R input) → Option ((input : ι) × S input) :=
+    fun entry => some ⟨entry.1, (e entry.1) entry.2⟩
+  change (first ++ second).filterMap entryMap =
+    first.filterMap entryMap ++ second.filterMap entryMap
+  exact List.filterMap_append
+
+/-- A singleton answer is converted at its original input. -/
+@[simp] theorem mapAnswers_singleton (input : ι) (answer : R input) :
+    mapAnswers e [⟨input, answer⟩] = [⟨input, (e input) answer⟩] := by
+  rfl
+
+end AnswerMap
+
 /-- Query log with a single entry. -/
 def singleton (t : spec.Domain) (u : spec.Range t) : QueryLog spec := [⟨t, u⟩]
 
-/-- Update a query log by adding a new element to the appropriate list.
-Note that this requires decidable equality on the indexing set. -/
+/-- Append the entry `⟨t, u⟩` to the end of `log`. -/
 def logQuery (log : QueryLog spec) (t : spec.Domain) (u : spec.Range t) : QueryLog spec :=
   log ++ singleton t u
 
@@ -585,7 +757,7 @@ instance [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)] : DecidableEq (Que
 
 section getQ
 
-/-- Get all the queries with inputs satisfying `p` -/
+/-- The entries of `log` whose query satisfies `p`, in log order. -/
 def getQ (log : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
     List ((t : spec.Domain) × spec.Range t) :=
   List.foldr (fun ⟨t, u⟩ xs => if p t then ⟨t, u⟩ :: xs else xs) [] log
@@ -616,7 +788,7 @@ end getQ
 
 section countQ
 
-/-- Count the number of queries with inputs satisfying `p`. -/
+/-- The number of entries of `log` whose query satisfies `p`. -/
 def countQ (log : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] : ℕ :=
   (log.getQ p).length
 
@@ -718,7 +890,7 @@ lemma getQueryValue?_append_self_at_countQ [DecidableEq ι]
 generic occurrence count on erased polynomial traces. -/
 lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
     log.countQ (· = t) = PFunctor.TraceList.occurrences (P := spec.toPFunctor) t
-      (show PFunctor.TraceList spec.toPFunctor from log) := by
+      (FreeMonoid.ofList log) := by
   change log.countQ (· = t) = log.countP (fun event => decide (event.1 = t))
   induction log with
   | nil => rfl
@@ -739,11 +911,12 @@ on PolyFun traces. -/
 lemma getQueryValue?_eq_getAt? [DecidableEq ι]
     (log : QueryLog spec) (t : ι) (n : Nat) :
     getQueryValue? log t n =
-      PFunctor.TraceList.getAt?
-        (show PFunctor.TraceList spec.toPFunctor from log) t n := by
+      PFunctor.TraceList.getAt? (P := spec.toPFunctor)
+        (FreeMonoid.ofList log) t n := by
   induction log generalizing n with
   | nil => rfl
   | cons entry log ih =>
+      rw [FreeMonoid.ofList_cons]
       rcases entry with ⟨t', u⟩
       by_cases h : t' = t
       · subst t'
@@ -759,8 +932,7 @@ lemma getQueryValue?_eq_getAt? [DecidableEq ι]
           PFunctor.TraceList.getAt?_cons_of_ne h]
         exact ih n
 
-/-- Check if an element was ever queried in a log of queries.
-Relies on decidable equality of the domain types of oracles. -/
+/-- Whether `log` has an entry for the query `t`. -/
 def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :=
   log.getQ (· = t) ≠ []
 
@@ -857,8 +1029,12 @@ end prod
 
 end QueryLog
 
-/-- A store of pre-generated seed values for oracle queries, indexed by oracle.
-Maps each oracle index `i` to a list of outputs `List (spec.Range i)`. -/
+/-- Pre-generated oracle answers: `seed i` is the list of answers still available for query
+`i`, used from the front. It is the state of `QueryImpl.withPregen` and
+`OracleSpec.seededOracle`: a query with a nonempty list returns the head and keeps the tail, and a
+query with an empty list falls back to the underlying handler. `OracleComp.generateSeed` samples
+a seed of uniform answers, and the forking lemma `OracleComp.seededFork` reruns an adversary
+against a seed changed at the fork point. -/
 @[reducible] def QuerySeed (spec : OracleSpec.{u, v} ι) : Type (max u v) :=
   (i : ι) → List (spec.Range i)
 

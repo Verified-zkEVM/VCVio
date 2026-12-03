@@ -5,16 +5,49 @@ Authors: Devon Tuma
 -/
 
 module
-public import VCVio.EvalDist.PFunctorKernelTransport
-public import VCVio.ProgramLogic.Relational.Measure.Bind
+public import PolyFun.PFunctor.Free.Measure.Kernel.Transport
+public import PolyFun.Control.Monad.Measure.Relational.Bind
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
+public import ToMathlib.MeasureTheory.Measure.Monotone
 
 /-!
-# Local coupling contracts for polynomial kernel handlers
+# Coupling contracts for kernel handlers
 
-A contract supplies a measurable joint handler with a common answer and two private states.
-Its projections implement the two marginal handlers on a measurable state relation. The free
-extension yields a coupling for every adaptive program, including when its initial private
-states have arbitrary coupled laws. Shared services keep their state across repeated calls.
+A kernel handler `PFunctor.KernelHandler P S` answers each operation `a` of the interface `P`
+from a state of type `S`: it is a kernel that samples the answer and the new state jointly. The
+state may be continuous. `PFunctor.FreeM.runKernel` runs a whole program `FreeM P α` with such a
+handler, as a kernel from the starting state to the result and the final state.
+
+This file proves that two kernel handlers `left` (on states `S`) and `right` (on states `T`) give
+runs of every program that can be coupled with equal results and related final states, once a
+single operation can be coupled in this way. The data for one operation is a
+`PFunctor.KernelHandler.CouplingContract left right R`: a joint handler on `S × T` that gives
+both handlers the same answer, has `left` and `right` as its two projections on `R`-related
+states, and keeps the states `R`-related almost surely. The coupling of whole runs holds for
+every program, including programs that choose later operations based on earlier answers, and
+for random starting states drawn from any two laws that are coupled on `R`. Each handler keeps
+its single state across all operations of the program.
+
+## Main definitions
+
+* `PFunctor.KernelHandler.CouplingContract left right R`: a coupling of one operation of `left`
+  and `right` from `R`-related states, with equal answers and `R`-related new states.
+* `PFunctor.KernelHandler.CouplingContract.runJoint`: the joint kernel that runs a program with
+  the joint handler and returns the result with each final state.
+* `PFunctor.KernelHandler.CouplingContract.freeHandler`: the contract for the handlers that
+  answer each operation of another interface `Q` by running a program over `P`.
+
+## Main statements
+
+* `PFunctor.KernelHandler.CouplingContract.runJoint_isCoupling`: from `R`-related states,
+  `runJoint` is a coupling of the runs of the program under `left` and under `right`.
+* `PFunctor.KernelHandler.CouplingContract.runJoint_ae`: from `R`-related states, `runJoint`
+  satisfies almost surely every measurable postcondition that holds for equal results and
+  `R`-related final states.
+* `PFunctor.KernelHandler.CouplingContract.bind_state_laws`: if the starting laws `μ` and `ν` are
+  coupled on `R`, then the runs of any program from `μ` and from `ν` are coupled on every
+  measurable postcondition that holds for equal results and `R`-related states.
 -/
 
 public section
@@ -28,7 +61,11 @@ namespace PFunctor
 variable {P : PFunctor.{uA, uB}} {S : Type uS} {T : Type uT}
   [∀ a, MeasurableSpace (P.B a)] [MeasurableSpace S] [MeasurableSpace T]
 
-/-- A measurable, common-answer coupling of two local handlers on related private states. -/
+/-- A coupling of one operation of the kernel handlers `left` (on states `S`) and `right` (on
+states `T`) from `R`-related states. It is a joint handler on `S × T` that gives both sides the
+same answer, whose projections on `R`-related states are `left` and `right`, and which keeps the
+states `R`-related almost surely. `CouplingContract.bind_state_laws` extends it to whole runs of
+any program. -/
 structure KernelHandler.CouplingContract (left : KernelHandler P S)
     (right : KernelHandler P T) (R : S → T → Prop) where
   /-- Joint operation kernels, retaining both private states. -/
@@ -51,7 +88,8 @@ variable [∀ a, Countable (P.B a)] [∀ a, MeasurableSingletonClass (P.B a)]
   (contract : CouplingContract left right R)
   {α : Type uR} [MeasurableSpace α]
 
-/-- The joint result-and-state kernel induced by the local contract. -/
+/-- Run `program` with the joint handler of the contract and return the result paired with
+each final state: a kernel from `S × T` to `(α × S) × (α × T)`. -/
 noncomputable def runJoint (program : FreeM P α) : Kernel (S × T) ((α × S) × (α × T)) :=
   (FreeM.runKernel contract.joint program).map fun out =>
     ((out.1, out.2.1), (out.1, out.2.2))
@@ -61,7 +99,8 @@ private theorem measurable_split :
   (measurable_fst.prodMk measurable_snd.fst).prodMk
     (measurable_fst.prodMk measurable_snd.snd)
 
-/-- The induced joint kernel has the required whole-program marginals. -/
+/-- From `R`-related states, `runJoint` is a coupling of the run of `program` under `left` and
+the run under `right`. -/
 theorem runJoint_isCoupling (program : FreeM P α) {state : S × T}
     (hstate : R state.1 state.2) :
     Measure.IsCoupling (contract.runJoint program state)
@@ -75,8 +114,8 @@ theorem runJoint_isCoupling (program : FreeM P α) {state : S × T}
     exact FreeM.map_runKernel_state contract.joint right Prod.snd measurable_snd
       contract.map_right contract.invariant program hstate
 
-/-- Lifting local contracts preserves every measurable postcondition that holds for a common
-result and related final states. -/
+/-- From `R`-related states, `runJoint` satisfies almost surely every measurable postcondition
+`post` that holds for equal results and `R`-related final states. -/
 theorem runJoint_ae (program : FreeM P α) {state : S × T} (hstate : R state.1 state.2)
     {post : (α × S) → (α × T) → Prop}
     (hpost : MeasurableSet {out : (α × S) × (α × T) | post out.1 out.2})
@@ -88,7 +127,9 @@ theorem runJoint_ae (program : FreeM P α) {state : S × T} (hstate : R state.1 
     contract.invariant program hstate).mono fun out hout => hresult out.1 out.2.1 out.2.2 hout
 
 include contract in
-/-- Initial coupled state laws compose with every adaptive program using only local contracts. -/
+/-- If the starting laws `μ` on `S` and `ν` on `T` are coupled on `R`, then the runs of any
+program under `left` from `μ` and under `right` from `ν` are coupled on every measurable
+postcondition that holds for equal results and `R`-related final states. -/
 theorem bind_state_laws {μ : Measure S} {ν : Measure T}
     (hinit : ExpectationWP.CouplingPost μ ν R) (program : FreeM P α)
     {post : (α × S) → (α × T) → Prop}
@@ -110,8 +151,10 @@ variable [∀ a, Countable (P.B a)] [∀ a, MeasurableSingletonClass (P.B a)]
   (contract : CouplingContract left right R)
   {Q : PFunctor.{uA, uB}} [∀ a, MeasurableSpace (Q.B a)]
 
-/-- A local coupling contract extends to any free handler. The resulting contract can itself
-be supplied at the next layer of a polynomial wiring. -/
+/-- A contract for `left` and `right` gives a contract for the handlers of another interface
+`Q` that answer each operation `a` by running the program `implementation a` over `P` under
+`left` or `right`. The new contract can be used again one layer up, as in
+`PFunctor.Wiring.couplingContract`. -/
 noncomputable def freeHandler (implementation : (a : Q.A) → FreeM P (Q.B a)) :
     CouplingContract (fun a => FreeM.runKernel left (implementation a))
       (fun a => FreeM.runKernel right (implementation a)) R where

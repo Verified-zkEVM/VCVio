@@ -5,16 +5,31 @@ Authors: Devon Tuma
 -/
 
 module
-public import VCVio.EvalDist.WiringKernel
+public import PolyFun.PFunctor.Wiring.Measure
 public import VCVio.ProgramLogic.Relational.KernelHandler
 
 /-!
-# Coupling contracts through recursive polynomial wiring
+# Coupling contracts through a wiring
 
-The same recursive wiring may be supplied with two families of external services. Local
-coupling contracts for those services induce a contract for the complete wired handler and a
-relational judgment over arbitrary initial private-state laws. A service referenced by several
-ports retains its common state throughout evaluation.
+A `PFunctor.Wiring` builds a handler from boxes: each box implements its interface by a program
+over the interfaces of its ports, and the ports are wired to other boxes or to external
+interfaces. The external interfaces are answered by one kernel handler on states `S`, the
+external services. This file runs the same wiring with two kernel handlers `left` and `right` for
+the external services and shows that a coupling contract for the services gives a coupling
+contract for the whole wired handler. The wired handlers then have coupled runs from any coupled
+starting laws. The services keep one state, shared by every port that reaches them, across the
+whole evaluation.
+
+## Main definitions
+
+* `PFunctor.Wiring.couplingContract`: the coupling contract for the wired handlers, built from a
+  contract for the external services.
+
+## Main statements
+
+* `PFunctor.Wiring.bind_state_laws`: if the starting laws `μ` and `ν` are coupled on `R`, one
+  call of the wired handler from `μ` and from `ν` gives runs coupled on every measurable
+  postcondition that holds for equal results and `R`-related final states.
 -/
 
 public section
@@ -35,10 +50,11 @@ variable {Boxes Inputs : Type} {Arity : Boxes → Type}
   {left : KernelHandler (PFunctor.sigma inputInterface) S}
   {right : KernelHandler (PFunctor.sigma inputInterface) T} {R : S → T → Prop}
 
-/-- Local service contracts compose through the actual recursive wiring syntax. -/
+/-- A coupling contract for the external services `left` and `right` gives a coupling contract
+for the wired handlers that run `wiring` against `left` and against `right`. It is
+`PFunctor.KernelHandler.CouplingContract.freeHandler` applied to `PFunctor.Wiring.eval`. -/
 noncomputable def couplingContract
-    (implementation : (b : Boxes) →
-      (a : (Cod b).A) → FreeM (PFunctor.sigma (Dom b)) ((Cod b).B a))
+    (implementation : (b : Boxes) → PFunctor.Handler (FreeM (PFunctor.sigma (Dom b))) (Cod b))
     (contract : KernelHandler.CouplingContract left right R)
     {output : PFunctor.{uB, uB}} [∀ a, MeasurableSpace (output.B a)]
     (wiring : Wiring Boxes Arity Dom Cod Inputs inputInterface output) :
@@ -46,10 +62,12 @@ noncomputable def couplingContract
       (fun a => runKernel implementation right wiring a) R := by
   simpa only [runKernel_eq] using contract.freeHandler (eval implementation wiring)
 
-/-- A whole wired invocation relates random initial states using only local service contracts. -/
+/-- One call `a` of the wired handler, from service states drawn from laws `μ` and `ν` that are
+coupled on `R`, gives runs under `left` and `right` coupled on every measurable postcondition that
+holds for equal results and `R`-related final states. Only a contract for the services is
+needed. -/
 theorem bind_state_laws
-    (implementation : (b : Boxes) →
-      (a : (Cod b).A) → FreeM (PFunctor.sigma (Dom b)) ((Cod b).B a))
+    (implementation : (b : Boxes) → PFunctor.Handler (FreeM (PFunctor.sigma (Dom b))) (Cod b))
     (contract : KernelHandler.CouplingContract left right R)
     {output : PFunctor.{uB, uB}}
     (wiring : Wiring Boxes Arity Dom Cod Inputs inputInterface output)

@@ -119,9 +119,9 @@ abbrev withDerivations : OracleSpec ((ℕ ⊕ ι) ⊕ X) := unifSpec + pub + (X 
 
 /-- The handler forwarding each sampling and public query unchanged into
 `pub.withDerivations X R`. -/
-@[expose] def withDerivationsLift :
-    QueryImpl (unifSpec + pub) (OracleComp (pub.withDerivations X R)) :=
-  fun t => (pub.withDerivations X R).query (.inl t)
+@[expose, simps] def withDerivationsLift :
+    QueryImpl (unifSpec + pub) (OracleComp (pub.withDerivations X R)) where
+  toFun t := (pub.withDerivations X R).query (.inl t)
 
 end OracleSpec
 
@@ -229,6 +229,28 @@ theorem encodedQuery_eq_true_iff (s : S) (t : (pub.withDerivations X R).Domain) 
   · simp only [encodedQuery, decide_eq_true_eq, Sum.inl.injEq, Sum.inr.injEq]
   · simp only [encodedQuery, Bool.false_eq_true, reduceCtorEq, exists_false]
 
+/-- Answer a derivation query `x` by the public query at `E.enc s x`. -/
+@[expose, simps] def deriveImpl (s : S) :
+    QueryImpl (pub.withDerivations X R) (OracleComp (unifSpec + pub)) where
+  toFun
+  | .inl t => (unifSpec + pub).query t
+  | .inr x => cast (E.range_eq s x) <$> (unifSpec + pub).query (.inr (E.enc s x))
+
+/-- Lifting sampling and public queries into the derivation world and then answering through
+`E.deriveImpl s` is the identity handler: a lifted program makes no derivation query. -/
+theorem deriveImpl_comp_withDerivationsLift (s : S) :
+    E.deriveImpl s ∘ₛ pub.withDerivationsLift X R = QueryImpl.id' (unifSpec + pub) := by
+  ext t : 1
+  rcases t with n | t <;> rfl
+
+/-- Answering a lifted probabilistic computation through `E.deriveImpl s` gives the same
+computation, lifted into sampling and public queries. -/
+theorem simulateQ_deriveImpl_liftM (s : S) {α : Type} (oa : ProbComp α) :
+    simulateQ (E.deriveImpl s) (liftM oa : OracleComp (pub.withDerivations X R) α) =
+      (liftM oa : OracleComp (unifSpec + pub) α) := by
+  rw [QueryImpl.simulateQ_liftM_eq_of_query _ ⟨fun t => liftM (unifSpec.query t)⟩ fun _ => rfl]
+  rfl
+
 variable [DecidableEq ι]
 
 /-- Filling the table at `x` fills the merged cache at `E.enc s x`. -/
@@ -267,29 +289,6 @@ theorem merge_cacheQuery_public (s : S) (st : SplitCache pub X R) {t : ι}
 
 variable [∀ t, SampleableType (pub.Range t)]
 
-/-- Answer a derivation query `x` by the public query at `E.enc s x`. -/
-@[expose] def deriveImpl (s : S) :
-    QueryImpl (pub.withDerivations X R) (OracleComp (unifSpec + pub)) := fun
-  | .inl t => (unifSpec + pub).query t
-  | .inr x => cast (E.range_eq s x) <$> (unifSpec + pub).query (.inr (E.enc s x))
-
-omit [DecidableEq ι] [∀ t, SampleableType (pub.Range t)] in
-/-- Lifting sampling and public queries into the derivation world and then answering through
-`E.deriveImpl s` is the identity handler: a lifted program makes no derivation query. -/
-theorem deriveImpl_comp_withDerivationsLift (s : S) :
-    E.deriveImpl s ∘ₛ pub.withDerivationsLift X R = QueryImpl.id' (unifSpec + pub) := by
-  funext t
-  rcases t with n | t <;> rfl
-
-omit [DecidableEq ι] [∀ t, SampleableType (pub.Range t)] in
-/-- Answering a lifted probabilistic computation through `E.deriveImpl s` gives the same
-computation, lifted into sampling and public queries. -/
-theorem simulateQ_deriveImpl_liftM (s : S) {α : Type} (oa : ProbComp α) :
-    simulateQ (E.deriveImpl s) (liftM oa : OracleComp (pub.withDerivations X R) α) =
-      (liftM oa : OracleComp (unifSpec + pub) α) := by
-  rw [QueryImpl.simulateQ_liftM_eq_of_query _ (fun t => liftM (unifSpec.query t)) fun _ => rfl]
-  rfl
-
 /-- The real game: derivations and public queries share one lazily sampled public cache. -/
 @[expose] noncomputable def realImpl (s : S) :
     QueryImpl (pub.withDerivations X R) (StateT pub.QueryCache ProbComp) :=
@@ -301,19 +300,20 @@ theorem simulateQ_deriveImpl_liftM (s : S) {α : Type} (oa : ProbComp α) :
 theorem realImpl_run_unif (s : S) (n : ℕ) (C : pub.QueryCache) :
     (E.realImpl s (.inl (.inl n))).run C =
       (fun u => (u, C)) <$> (unifSpec.query n : ProbComp _) := by
-  simp [realImpl, deriveImpl, unifFwdImpl, bind_pure_comp]
+  simp [realImpl, deriveImpl_apply, unifFwdImpl, bind_pure_comp]
 
 /-- The real game answers a public query from its random oracle. -/
 theorem realImpl_run_pub (s : S) (t : ι) (C : pub.QueryCache) :
     (E.realImpl s (.inl (.inr t))).run C = (pub.randomOracle t).run C := by
-  simp only [realImpl, deriveImpl, QueryImpl.apply_compose, simulateQ_spec_query]
+  simp only [realImpl, deriveImpl_apply, QueryImpl.apply_compose, simulateQ_spec_query]
   rfl
 
 /-- The real game answers a derivation `x` by the random oracle at `E.enc s x`. -/
 theorem realImpl_run_derive (s : S) (x : X) (C : pub.QueryCache) :
     (E.realImpl s (.inr x)).run C =
       Prod.map (cast (E.range_eq s x)) id <$> (pub.randomOracle (E.enc s x)).run C := by
-  simp only [realImpl, deriveImpl, QueryImpl.apply_compose, simulateQ_map, simulateQ_spec_query,
+  simp only [realImpl, deriveImpl_apply, QueryImpl.apply_compose, simulateQ_map,
+    simulateQ_spec_query,
     StateT.run_map]
   rfl
 
@@ -336,7 +336,8 @@ open Classical in
 other public answers in the public cache; a public query at an encoded point raises the flag.
 Its samplers are those of the real game. -/
 noncomputable def coupledImpl (s : S) :
-    QueryImpl (pub.withDerivations X R) (StateT (SplitCache pub X R × Bool) ProbComp) := fun
+    QueryImpl (pub.withDerivations X R) (StateT (SplitCache pub X R × Bool) ProbComp) where
+  toFun
   | .inl (.inl n) => StateT.mk fun st => (fun u => (u, st)) <$> (unifSpec.query n : ProbComp _)
   | .inl (.inr t) => StateT.mk fun st =>
       if h : ∃ x, E.enc s x = t then E.encodedStep s h.choose h.choose_spec st
@@ -422,8 +423,9 @@ variable [SampleableType R]
 variable (pub X R) in
 /-- The ideal game: public queries read the public cache and derivations an independent table,
 both lazily sampled; no secret enters it. -/
-@[expose] noncomputable def idealImpl :
-    QueryImpl (pub.withDerivations X R) (StateT (SplitCache pub X R) ProbComp) := fun
+@[expose, simps] noncomputable def idealImpl :
+    QueryImpl (pub.withDerivations X R) (StateT (SplitCache pub X R) ProbComp) where
+  toFun
   | .inl (.inl n) => StateT.mk fun st => (fun u => (u, st)) <$> (unifSpec.query n : ProbComp _)
   | .inl (.inr t) => StateT.mk fun st =>
       (fun z => (z.1, (z.2, st.2))) <$> (pub.randomOracle t).run st.1
@@ -433,24 +435,24 @@ both lazily sampled; no secret enters it. -/
 /-- The ideal game reads a drawn derivation from its table. -/
 theorem idealImpl_run_derive_some {x : X} {st : SplitCache pub X R} {v : R}
     (h : st.2 x = some v) : (idealImpl pub X R (.inr x)).run st = pure (v, st) := by
-  simp [idealImpl, h]
+  simp [idealImpl_apply, h]
 
 /-- The ideal game draws an undrawn derivation uniformly and stores it in its table. -/
 theorem idealImpl_run_derive_none {x : X} {st : SplitCache pub X R} (h : st.2 x = none) :
     (idealImpl pub X R (.inr x)).run st =
       (fun u ↦ (u, (st.1, st.2.cacheQuery x u))) <$> ($ᵗ R) := by
-  simp [idealImpl, h]
+  simp [idealImpl_apply, h]
 
 /-- The ideal game reads a cached public answer from its public cache. -/
 theorem idealImpl_run_pub_some {t : ι} {st : SplitCache pub X R} {v : pub.Range t}
     (h : st.1 t = some v) : (idealImpl pub X R (.inl (.inr t))).run st = pure (v, st) := by
-  simp [idealImpl, h]
+  simp [idealImpl_apply, h]
 
 /-- The ideal game draws an uncached public answer uniformly and caches it. -/
 theorem idealImpl_run_pub_none {t : ι} {st : SplitCache pub X R} (h : st.1 t = none) :
     (idealImpl pub X R (.inl (.inr t))).run st =
       (fun u ↦ (u, (st.1.cacheQuery t u, st.2))) <$> ($ᵗ pub.Range t) := by
-  simp [idealImpl, h]
+  simp [idealImpl_apply, h]
 
 /-- The ideal game with a flag, raised by every public query at a point encoded under `s`. -/
 @[expose] noncomputable def flaggedIdealImpl (s : S) :
@@ -561,13 +563,13 @@ theorem isSome_fst_apply_iff_of_mem_support_idealImpl {t : (pub.withDerivations 
     (hw : w ∈ support ((idealImpl pub X R t).run st)) (t' : ι) :
     (w.2.1 t').isSome ↔ (st.1 t').isSome ∨ .inl (.inr t') = t := by
   rcases t with (n | t) | x
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨u, -, rfl⟩ := hw
     simp only [Sum.inl.injEq, reduceCtorEq, or_false]
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨y, hy, rfl⟩ := hw
     rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, Sum.inl.injEq, Sum.inr.injEq]
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨y, -, rfl⟩ := hw
     simp only [reduceCtorEq, or_false]
 
@@ -578,13 +580,13 @@ theorem isSome_snd_apply_iff_of_mem_support_idealImpl {t : (pub.withDerivations 
     (hw : w ∈ support ((idealImpl pub X R t).run st)) (x' : X) :
     (w.2.2 x').isSome ↔ (st.2 x').isSome ∨ .inr x' = t := by
   rcases t with (n | t) | x
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨u, -, rfl⟩ := hw
     simp only [reduceCtorEq, or_false]
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨y, -, rfl⟩ := hw
     simp only [reduceCtorEq, or_false]
-  · simp only [idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
+  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
     obtain ⟨y, hy, rfl⟩ := hw
     rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, Sum.inr.injEq]
 

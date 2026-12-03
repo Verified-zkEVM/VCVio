@@ -13,47 +13,54 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 # The tweak-discipline bridge, over an abstract challenge oracle
 
 The rejection-on-arrival games and the source-final-validity games differ only in how they enforce
-the tweak discipline: the first refuses a violating query, the second answers it and poisons a
-sticky bit that the winning condition conjoins. Relating them is the same argument every time, and
-this file states it once.
+the tweak discipline. The first refuse a violating query. The second answer it and clear a sticky
+validity bit that the winning condition conjoins. Relating the two is the same argument for every
+game, and this file states it once. The prefix `roa` in the names below stands for
+rejection-on-arrival.
 
 A challenge oracle of either presentation is determined by what it draws (`draw`), what it records
 (`entry`), what it answers (`resp`), and how the discipline reads a tweak off a query
-(`tweakOfQuery`) and off a recorded entry (`tweakOfHist`). The two presentations then differ only in
-what they do when the discipline is violated: `roaChallengeOracle` refuses, `monitorChallengeOracle`
-answers and records. Everything else — the collection halves, the wrapper that converts an
-adversary, the coupling invariant, and the run-level agreement — is shared.
+(`tweakOfQuery`) and off a recorded entry (`tweakOfHist`). The two presentations then differ only
+in what they do when a query breaks the discipline: `roaChallengeOracle` refuses it, and
+`monitorChallengeOracle` answers and records it. Everything else is shared: the collection oracles,
+the wrapper that converts an adversary, the coupling invariant, and the agreement of whole runs.
 
 The parameters are the *data* of a challenge oracle, not an opaque handler with equational
-hypotheses. Both oracles are defined here, so a game relates itself to this file by an equation
-between two definitions rather than by re-deriving the argument.
+hypotheses. Because this file defines both oracles, a game relates itself to this file by an
+equation between two definitions, without repeating the argument.
 
 ## Main definitions
 
-- `roaChallengeOracle`, `roaOracles` — the rejection-on-arrival presentation
-- `monitorChallengeOracle`, `monitorOracles` — the source-final-validity presentation
-- `toMonitorOracles` — the wrapper: run the rejection test against a replica of the two tweak
-  histories and decline to forward a query that would poison the monitor
-- `Coupled` — the replica mirrors both monitor histories and the monitor is unpoisoned
+* `TweakableHash.ToFinalValidity.roaChallengeOracle`, `TweakableHash.ToFinalValidity.roaOracles`:
+  the rejection-on-arrival presentation.
+* `TweakableHash.ToFinalValidity.monitorChallengeOracle`,
+  `TweakableHash.ToFinalValidity.monitorOracles`: the source-final-validity presentation.
+* `TweakableHash.ToFinalValidity.toMonitorOracles`: the wrapper. It runs the rejection test against
+  its own copy of the two tweak histories and does not forward a query that would clear the
+  validity bit.
+* `TweakableHash.ToFinalValidity.Coupled`: the copy matches both histories of the monitor, and the
+  validity bit is set.
 
 ## Main statements
 
-- `fused_project_step`, `fused_preserves_coupled` — the two per-query facts the coupling rests on
-- `run_toMonitor_bind_eq` — a whole selection phase run against the wrapper, followed by any
-  continuation that ignores a valid monitor, equals the rejection-on-arrival run followed by the
-  corresponding continuation
+* `TweakableHash.ToFinalValidity.fused_project_step`,
+  `TweakableHash.ToFinalValidity.fused_preserves_coupled`: the two facts about one query on which
+  the coupling rests.
+* `TweakableHash.ToFinalValidity.run_toMonitor_bind_eq`: a whole selection phase run against the
+  wrapper, followed by any continuation that ignores a valid monitor, equals the
+  rejection-on-arrival run followed by the corresponding continuation.
 
-`run_toMonitor_bind_eq` is stated for arbitrary continuations, so a game obtains its
-experiment-level bridge by supplying its two winning conditions and the fact that they agree once
+`run_toMonitor_bind_eq` holds for arbitrary continuations. A game obtains its experiment-level
+equality by supplying its two winning conditions and the fact that they agree whenever
 `SourceFinalValidity.State.valid` holds.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 2, Def. 3 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for the `VQS_t`
-  presentation the source-final-validity games render.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for
+  the `VQS_t` presentation that the source-final-validity games follow.
 -/
 
 public section
@@ -106,9 +113,9 @@ instance [DecidableEq Tweak] (s : List Qh × List Tweak) (q : Qq) :
 
 /-- The rejection-on-arrival challenge oracle. A refused query draws nothing and leaves the state
 untouched, so refusal consumes no randomness. -/
-@[expose] def roaChallengeOracle [DecidableEq Tweak] :
-    QueryImpl (roaChallengeSpec Qq Y) (StateT (List Qh × List Tweak) ProbComp) :=
-  fun q => do
+@[expose, simps] def roaChallengeOracle [DecidableEq Tweak] :
+    QueryImpl (roaChallengeSpec Qq Y) (StateT (List Qh × List Tweak) ProbComp) where
+  toFun q := do
     let s ← get
     if Refuses tweakOfQuery tweakOfHist numTargets s q then
       return none
@@ -119,10 +126,10 @@ untouched, so refusal consumes no randomness. -/
 
 /-- The source-final-validity challenge oracle. Every query draws, is answered, and is recorded; a
 violation poisons the monitor without suppressing either the draw or the response. -/
-@[expose] def monitorChallengeOracle [DecidableEq Tweak] :
+@[expose, simps] def monitorChallengeOracle [DecidableEq Tweak] :
     QueryImpl (monitorChallengeSpec Qq Y)
-      (StateT (SourceFinalValidity.State Qh Tweak) ProbComp) :=
-  fun q => do
+      (StateT (SourceFinalValidity.State Qh Tweak) ProbComp) where
+  toFun q := do
     let v ← (draw q : StateT (SourceFinalValidity.State Qh Tweak) ProbComp V)
     let st ← get
     set (st.recordTarget numTargets tweakOfHist (entry q v))
@@ -169,10 +176,11 @@ abbrev Wrapped (Qq Y : Type) (thColl : TweakableHashCollection ι PkSeed Tweak Y
 /-- The challenge half of the wrapper: a query over the target cap, or at a tweak the replica
 already records on either oracle, is answered `none` and not forwarded. The test is
 `roaChallengeOracle`'s, read through the replica. -/
+@[expose, simps]
 def toMonitorChallengeOracle [DecidableEq Tweak] :
     QueryImpl (roaChallengeSpec Qq Y)
-      (StateT (List Tweak × List Tweak) (Wrapped Qq Y thColl)) :=
-  fun q => StateT.mk fun s =>
+      (StateT (List Tweak × List Tweak) (Wrapped Qq Y thColl)) where
+  toFun q := StateT.mk fun s =>
     if Refuses tweakOfQuery id numTargets s q then
       pure (none, s)
     else
@@ -184,10 +192,11 @@ answered `none` and not forwarded; otherwise it is forwarded and its tweak recor
 
 `Qq` is explicit because it occurs only in the target monad, where it is not determined by the
 arguments. -/
+@[expose, simps]
 def toMonitorCollectionOracle [DecidableEq Tweak] (Qq : Type) :
     QueryImpl (TweakableHash.collectionSpec thColl)
-      (StateT (List Tweak × List Tweak) (Wrapped Qq Y thColl)) :=
-  fun q => StateT.mk fun s =>
+      (StateT (List Tweak × List Tweak) (Wrapped Qq Y thColl)) where
+  toFun q := StateT.mk fun s =>
     if TweakReserved id s.1 q.2.1 then
       pure (none, s)
     else

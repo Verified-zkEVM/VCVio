@@ -9,7 +9,7 @@ module
 public import VCVio.CryptoFoundations.FiatShamir.WithAbort.Security.NMAReduction
 
 /-!
-# EUF-CMA security of Fiat-Shamir with aborts
+# CMA-to-NMA reduction for Fiat-Shamir with aborts
 
 Statistical CMA-to-NMA reduction for the Fiat-Shamir-with-aborts transform,
 following Theorem 3 of Barbosa et al. (CRYPTO 2023, ePrint 2023/246).
@@ -256,12 +256,12 @@ theorem euf_cma_to_nma_of_good_hvzk
               (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
             Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) +
             Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0)) :=
-          ENNReal.tsum_le_tsum hpt
+          tsum_le_tsum hpt
       _ = (∑' x, Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
               (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true]) +
             (∑' x, Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk)) +
             (∑' x, Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0)) := by
-          rw [ENNReal.tsum_add, ENNReal.tsum_add]
+          rw [tsum_add, tsum_add]
       _ ≤ (∑' x, Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
               (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true]) +
             ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) + ENNReal.ofReal δ := by
@@ -384,22 +384,22 @@ lemma simulatedNmaAdv_nmaHashQueryBound
   let fwd : QueryImpl spec (StateT spec.QueryCache (OracleComp spec)) :=
     (HasQuery.toQueryImpl (spec := spec) (m := OracleComp spec)).liftTarget _
   let unifSim : QueryImpl unifSpec (StateT spec.QueryCache (OracleComp spec)) :=
-    fun n => fwd (.inl n)
+    ⟨fun n => fwd (.inl n)⟩
   let roSim : QueryImpl (M × Commit →ₒ Chal)
-      (StateT spec.QueryCache (OracleComp spec)) := fun mc => do
+      (StateT spec.QueryCache (OracleComp spec)) := ⟨fun mc => do
     let cache ← get
     match cache (.inr mc) with
     | some v => pure v
     | none => do
         let v ← fwd (.inr mc)
-        modifyGet fun cache => (v, cache.cacheQuery (.inr mc) v)
+        modifyGet fun cache => (v, cache.cacheQuery (.inr mc) v)⟩
   let sigSim : QueryImpl (M →ₒ Option (Commit × Resp))
-      (StateT spec.QueryCache (OracleComp spec)) := fun msg => do
+      (StateT spec.QueryCache (OracleComp spec)) := ⟨fun msg => do
     let r ← simulateQ unifSim (firstSome (sim pk) maxAttempts)
     match r with
     | some (w, c, z) =>
         modifyGet fun cache => (some (w, z), cache.cacheQuery (.inr (msg, w)) c)
-    | none => pure none
+    | none => pure none⟩
   -- Step bound for `fwd`: 0 live hash queries on `.inl`, exactly 1 on `.inr`.
   have hfwd :
       ∀ (t : spec.Domain) (s : spec.QueryCache),

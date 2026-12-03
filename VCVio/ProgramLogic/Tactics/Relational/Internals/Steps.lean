@@ -115,6 +115,35 @@ private def relPostIsVacuous (post : Expr) : TacticM Bool := do
         return true
       propClosesByTrivial prop
 
+/-- The closers of `tryCloseRelGoalImmediate` that are retried once `subst_vars` has replaced the
+main goal. `subst_vars` reintroduces the hypotheses that depend on a substituted variable as new
+free variables, so these run in the new goal's local context. -/
+private def tryCloseRelGoalAfterSubst : TacticM Bool := withMainContext do
+  let some shape ← currentRelGoalShape? | return false
+  if !shape.isStdDo && (← relCompsDefEq shape.oa shape.ob) then
+    if ← tryEvalTacticSyntax (← `(tactic|
+        exact OracleComp.ProgramLogic.Relational.relTriple_refl _)) then
+      return true
+    if ← tryEvalTacticSyntax (← `(tactic|
+        exact OracleComp.ProgramLogic.Relational.relTriple_eqRel_of_eq rfl)) then
+      return true
+  if !shape.isStdDo && isPureExpr shape.oa && isPureExpr shape.ob then
+    if ← tryEvalTacticSyntax (← `(tactic|
+        exact OracleComp.ProgramLogic.Relational.relTriple_pure_pure rfl)) then
+      return true
+    if ← tryEvalTacticSyntax (← `(tactic|
+        apply OracleComp.ProgramLogic.Relational.relTriple_pure_pure <;> assumption)) then
+      return true
+    if ← tryEvalTacticSyntax (← `(tactic|
+        refine OracleComp.ProgramLogic.Relational.relTriple_pure_pure ?_ <;>
+          first | rfl | assumption | symm; assumption)) then
+      return true
+  if shape.isStdDo && isPureExpr shape.oa && isPureExpr shape.ob then
+    if ← tryEvalTacticSyntax (← `(tactic|
+        exact OracleComp.Rel.Quantitative.relTriple_pure _ _ _)) then
+      return true
+  return false
+
 /-- Attempt to close the current relational/eRHL leaf goal with the canonical fast paths.
 
 Tries, in order:
@@ -128,13 +157,15 @@ Tries, in order:
   a symmetric assumption for the value-level relation;
 * the same closers after `subst_vars` (resolves goals where the pure values are
   syntactically distinct but unified via local equality hypotheses);
-* `relTriple_true _ _` / `relTriple_post_const` only when the postcondition has first
-  been classified as vacuous.
+* `relTriple_post_const` only when the postcondition has first been classified as vacuous.
 
-The vacuous-postcondition rules are intentionally last and guarded. Applying them blindly to
-non-vacuous pure leaves can create expensive failed elaboration attempts and obscure the
-predictable pure/reflexive close path. -/
-def tryCloseRelGoalImmediate : TacticM Bool := do
+The vacuous-postcondition rule is guarded and comes after the pure and reflexive closers.
+Applying it blindly to non-vacuous pure leaves can create expensive failed elaboration attempts
+and obscure the predictable pure/reflexive close path.
+
+The checks run in the main goal's local context, which holds the variables that earlier steps
+introduced. -/
+def tryCloseRelGoalImmediate : TacticM Bool := withMainContext do
   if ← tryEvalTacticSyntax (← `(tactic| assumption)) then
     return true
   let target ← instantiateMVars (← getMainTarget)
@@ -182,29 +213,8 @@ def tryCloseRelGoalImmediate : TacticM Bool := do
         return true
   let saved ← saveState
   if ← tryEvalTacticSyntax (← `(tactic| subst_vars)) then
-    let some shape ← currentRelGoalShape? | saved.restore; return false
-    if !shape.isStdDo && (← relCompsDefEq shape.oa shape.ob) then
-      if ← tryEvalTacticSyntax (← `(tactic|
-          exact OracleComp.ProgramLogic.Relational.relTriple_refl _)) then
-        return true
-      if ← tryEvalTacticSyntax (← `(tactic|
-          exact OracleComp.ProgramLogic.Relational.relTriple_eqRel_of_eq rfl)) then
-        return true
-    if !shape.isStdDo && isPureExpr shape.oa && isPureExpr shape.ob then
-      if ← tryEvalTacticSyntax (← `(tactic|
-          exact OracleComp.ProgramLogic.Relational.relTriple_pure_pure rfl)) then
-        return true
-      if ← tryEvalTacticSyntax (← `(tactic|
-          apply OracleComp.ProgramLogic.Relational.relTriple_pure_pure <;> assumption)) then
-        return true
-      if ← tryEvalTacticSyntax (← `(tactic|
-          refine OracleComp.ProgramLogic.Relational.relTriple_pure_pure ?_ <;>
-            first | rfl | assumption | symm; assumption)) then
-        return true
-    if shape.isStdDo && isPureExpr shape.oa && isPureExpr shape.ob then
-      if ← tryEvalTacticSyntax (← `(tactic|
-          exact OracleComp.Rel.Quantitative.relTriple_pure _ _ _)) then
-        return true
+    if ← tryCloseRelGoalAfterSubst then
+      return true
     saved.restore
   return false
 
@@ -752,7 +762,7 @@ private def rawRelWPGoalParts? (target : Expr) : Option (Expr × Expr × Expr) :
       some (target.getArg! 3)
     else
       none
-  let app ← findAppWithHead? ``VCVio.ProgramLogic.rwp rhs
+  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.rwp rhs
   let args ← trailingArgs? app 5
   let #[oa, ob, post, _epost₁, _epost₂] := args | none
   some (oa, ob, post)
@@ -771,7 +781,7 @@ private def rawRelWPGoalFullParts? (target : Expr) :
     else
       none
   let rhs := target.getArg! 3
-  let app ← findAppWithHead? ``VCVio.ProgramLogic.rwp rhs
+  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.rwp rhs
   let args ← trailingArgs? app 5
   let #[oa, ob, post, epost₁, epost₂] := args | none
   some (pre, oa, ob, post, epost₁, epost₂)
@@ -877,7 +887,10 @@ private def runRawRelWPBindRightRule : TacticM Bool := do
     refine Lean.Order.PartialOrder.rel_trans ?_
       (VCVio.ProgramLogic.RelWP.rwp_bind_right_le _ _ _ _ _ _)))
 
-/-- Try direct-hit registered `@[vcspec]` rules against a raw relational WP goal. -/
+/-- Apply the explicit theorem `thm` to a raw relational `rwp` goal under postcondition
+consequence (`VCVio.ProgramLogic.RelWP.rwp_consequence_rel`), then try to close the new side
+goals. It does not consult the `@[vcspec]` registry. With `requireClosed`, the step succeeds
+only if no goals remain. -/
 private def runRawRelWPTheoremConseq (thm : TSyntax `term)
     (requireClosed : Bool := false) : TacticM Bool := do
   unless isRawStdDoRelWPGoal (← instantiateMVars (← getMainTarget)) do

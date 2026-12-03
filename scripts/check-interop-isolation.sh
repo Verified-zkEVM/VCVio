@@ -6,4 +6,4 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "Usage: scripts/check-interop-isolation.sh"
   exit 0
 fi
-exec lean --run scripts/CheckImports.lean
+exec uv run --no-project --python 3.12 python scripts/interop-subprojects.py check-imports
