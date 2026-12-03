@@ -12,8 +12,9 @@ public import VCVioFrontier.CryptoFoundations.MerkleTree.Extractor
 # The scan behind the transcript extractor
 
 Queries are a key and two child labels, with the key as address and the labels as children. The
-scan of a leaf skeleton emits its root, the scan with an empty log leaves every child unknown, and a
-logged query fills in the children of its vertex in order.
+scan runs with inspections answered by the actual comparisons (`treeAtImpl`). The scan of a leaf
+skeleton emits its root, the scan with an empty log leaves every child unknown, and a logged query
+fills in the children of its vertex in order.
 
 The encoded input of the extractor is linear in the vertices of the skeleton and in the bits of its
 keys, of the log and of the root. The polynomial of `MerkleTreeExtractor.treeAt_isPPTOn` is
@@ -40,23 +41,28 @@ abbrev oneQuery : QueryLog (Bool × Bool × Bool) Bool := [⟨(true, false, true
 
 -- A leaf skeleton emits the claimed root and empties the stack.
 example (log : QueryLog (Bool × Bool × Bool) Bool) (root : Bool) :
-    (SkeletonInternalIndex.sigmaFunEquivBinTree Bool ⟨.leaf, fun i => nomatch i⟩).preorder.foldl
-      (treeAtStep keyedView log) ([some root], []) = ([], [.inl (some root)]) := rfl
+    evalWithAnswerFn treeAtImpl
+      (List.foldlM (treeAtStepProg keyedView log) ([some root], [])
+        (SkeletonInternalIndex.sigmaFunEquivBinTree Bool
+          ⟨.leaf, fun i => nomatch i⟩).preorder) =
+      ([], [.inl (some root)]) := rfl
 
 example (log : QueryLog (Bool × Bool × Bool) Bool) (root : Bool) :
     (treeAt keyedView .leaf (fun i => nomatch i) log root).toBinTree = .leaf (some root) := rfl
 
 -- With an empty log, both children of the root are unknown.
-example : (SkeletonInternalIndex.sigmaFunEquivBinTree Bool oneVertex).preorder.foldl
-    (treeAtStep keyedView []) ([some true], []) =
+example : evalWithAnswerFn treeAtImpl
+    ((SkeletonInternalIndex.sigmaFunEquivBinTree Bool oneVertex).preorder.foldlM
+      (treeAtStepProg keyedView []) ([some true], [])) =
       ([], [.inl none, .inl none, .inr (some true)]) := by decide
 
 example : (treeAt keyedView oneVertex.1 oneVertex.2 [] true).toBinTree =
     .node (some true) (.leaf none) (.leaf none) := rfl
 
 -- A logged query fills in the children in order; the scan emits them in preorder.
-example : (SkeletonInternalIndex.sigmaFunEquivBinTree Bool oneVertex).preorder.foldl
-    (treeAtStep keyedView oneQuery) ([some true], []) =
+example : evalWithAnswerFn treeAtImpl
+    ((SkeletonInternalIndex.sigmaFunEquivBinTree Bool oneVertex).preorder.foldlM
+      (treeAtStepProg keyedView oneQuery) ([some true], [])) =
       ([], [.inl (some true), .inl (some false), .inr (some true)]) := by decide
 
 example : (treeAt keyedView oneVertex.1 oneVertex.2 oneQuery true).toBinTree =

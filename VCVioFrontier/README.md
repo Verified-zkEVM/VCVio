@@ -127,13 +127,20 @@ step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lea
 ## Run an extractor as one machine
 
 The Merkle transcript extractor `treeAt` rebuilds a partial tree from a claimed root, the
-random-oracle log and a skeleton whose internal vertices carry the oracle keys to look up.
-`MerkleTreeExtractor.treeAt_isPPTOn` gives one strict PPT machine for it whenever the key and the
-two child labels of a query are read in polynomial time. The skeleton, its keys, the log and the
-root are all input, so the same machine serves every tree shape. The skeleton travels as the
-preorder stream of its vertices (`encKeyedSkeleton`), and the machine scans that stream once
-with a stack of labels (`treeAtStep`); `treeAtScan_eq` identifies the scan's result with
-`treeAt`. The certificate comes from PolyFun's loop and map rules, with no machine built by hand.
+random-oracle log and a skeleton whose internal vertices carry the oracle keys to look up. The
+root package writes it as the priced program `treeAtProg`, whose requests are inspections of
+logged entries and builds of output vertices. `MerkleTreeExtractor.treeAtProg_isPPTOn` gives one
+strict PPT machine for `treeAtProg` simulated by any implementation that answers both kinds of
+request in strict PPT, whenever the key and the two child labels of a query are read in
+polynomial time. `MerkleTreeExtractor.treeAt_isPPTOn` is its instance at the implementation that
+answers inspections by the actual comparisons (`treeAtImpl`), under which the program returns
+`treeAt`. `treeAtProg_erasure_runningTime_and_isPPTOn` states that erasure, the running-time bound
+and the machine together. The skeleton, its keys, the log and the root are all input, so the same
+machine serves every tree shape. The skeleton travels as the preorder stream of its vertices
+(`encKeyedSkeleton`), and the machine scans that stream once with a stack of labels
+(`treeAtStepProg`), making the requests of `treeAtProg` in the same order
+(`foldlM_treeAtStepProg_eq`). The certificate comes from PolyFun's rules for handled calls, list
+search and loops, with no machine built by hand.
 [Encodings, scan and certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean) ·
 [Leaf, empty-log, input-size and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
@@ -145,7 +152,10 @@ polynomial time and the Σ-extractor is strict PPT. The number of repetitions an
 are input beside the statement, the proof and the log, so the same machine serves every choice of
 them. At fixed parameters the input is a flat record (`flatView`), and the search on it,
 `flatFindWitness`, is the extractor's own (`flatFindWitness_flatView`). The certificate nests two
-list-search rules and makes one call of the Σ-extractor.
+list-search rules and makes one call of the Σ-extractor. It certifies the extractor as a
+function. A machine for the priced program `onlineExtractProg` under any implementation, as for
+the Merkle extractor, is out of scope. Its interface of requests (`OnlineExtractOp`) compares
+repetition indices in `Fin ρ`, so it depends on `ρ`, which the machine takes as input.
 [Encodings, search and certificate](VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean) ·
 [Search and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)

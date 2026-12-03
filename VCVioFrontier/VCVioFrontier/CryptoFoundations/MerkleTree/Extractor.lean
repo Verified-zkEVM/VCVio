@@ -13,38 +13,51 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 public import PolyFunFrontier.Realizability.Adequacy.Derivation
 public import ToMathlib.Data.IndexedBinaryTree.BinTree
-public import VCVio.CryptoFoundations.MerkleTree.Extractor
+public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import PolyFunFrontier.Realizability.Adequacy.Sigma
+import VCVioFrontier.OracleComp.Realization
 
 /-!
 # The Merkle transcript extractor as one polynomial-time machine
 
 `MerkleTreeExtractor.treeAt` reconstructs a partial Merkle tree from a claimed root, a log of
 random-oracle queries and a skeleton whose internal vertices carry oracle keys. The children of a
-vertex come from a logged query at its key that its label answers.
-`MerkleTreeExtractor.treeAt_isPPTOn` states that one probabilistic polynomial-time machine computes
-`treeAt`. The skeleton, its keys, the log and the root are all part of the input, so one machine
-serves every tree shape and every assignment of keys.
+vertex come from a logged query at its key that its label answers. `treeAtProg` is the same
+extractor as a program whose requests are its steps: an inspection of one logged entry and the build
+of one output vertex.
+
+`MerkleTreeExtractor.treeAtProg_isPPTOn` states that `treeAtProg`, simulated by any implementation
+that answers each kind of step in strict PPT, is computed by one probabilistic polynomial-time
+machine. `MerkleTreeExtractor.treeAt_isPPTOn` is its instance at the implementation that answers
+inspections by the actual comparisons, under which the program returns `treeAt`. The skeleton, its
+keys, the log and the root are all part of the input, so one machine serves every tree shape and
+every assignment of keys. `MerkleTreeExtractor.treeAtProg_erasure_runningTime_and_isPPTOn` states
+the erasure, the charge bound and the machine for the same program together.
 
 The skeleton with its keys is encoded by `BinaryTree.encKeyedSkeleton` as the preorder stream of
 its vertices (`BinaryTree.BinTree.preorder`), each vertex one framed token. Its length is the
 total length of the tokens, whatever the depth. The output tree is encoded the same way by
 `BinaryTree.encLabelledSkeleton`.
 
-The machine scans the input stream once (`treeAtStep`). Its state is a stack of the labels of the
-subtrees still to be visited and the output vertices visited so far. A leaf of the skeleton emits
-a leaf with the label on top of the stack. An internal vertex emits a vertex with that label and
-pushes the labels of its children, which `childLabels` reads from the log. The scan visits the
-output tree in preorder (`foldl_treeAtStep`), and `treeAtScan_eq` identifies its result with
-`treeAt`.
+The machine scans the input stream once, one vertex per step (`treeAtStepProg`). Its state is a
+stack of the labels of the subtrees still to be visited and the output vertices visited so far.
+Each step builds its vertex. A leaf of the skeleton emits a leaf with the label on top of the stack.
+An internal vertex emits a vertex with that label and pushes the labels of its children
+(`pushChildren`); when its label is known, it searches the log for them with one inspection per
+entry. The scan makes the requests of `treeAtProg` in the same order and emits the output tree in
+preorder (`foldlM_treeAtStepProg_eq`).
 
-The certificate is a derivation from the realizability rules, with no machine built by hand.
-`IsPolyRealizableWithSilent.foldlM_multiTapePolyTime` covers the scan. Its state stays polynomial
-because every label is the root or a child label in the log, and the stack grows by at most one per
-step. `IsPolyRealizableWithSilent.mapResult` reads the tree off the visited vertices, and
-`IsPolyRealizableWithSilent.isPPTOn` gives the machine. The program makes no calls, so it runs
-against the interface with no requests.
+The certificate is a derivation from the realizability rules, with no machine built by hand. A
+presentation of the interface by its two kinds of request carries the certificates of the
+implementation to the calls (`SigmaAccess.of_isPPTOn`, `SigmaAccess.of_equiv`). Each request is
+`isPolyRealizableWithSilent_handledCall`, the search of the log is
+`IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime`, the choice between searching and not is
+`IsPolyRealizableWithSilent.branch`, and the scan is
+`IsPolyRealizableWithSilent.foldlM_multiTapePolyTime`. The scan state stays polynomial because every
+label is the root or a child label in the log, whatever the inspections answer, and the stack grows
+by at most one per step. `IsPolyRealizableWithSilent.mapResult` reads the tree off the visited
+vertices.
 -/
 
 public section
@@ -106,69 +119,75 @@ abbrev ExtractorInput (Query Address Y : Type) :=
 the output vertices visited so far, the last one first. -/
 abbrev ScanState (Y : Type) := List (Option Y) × List (Option Y ⊕ Option Y)
 
+/-! ## The scan -/
+
 section Scan
 
-variable [DecidableEq Address] [DecidableEq Y]
+/-- The state after an internal vertex: its label emitted, and in its place on the stack the labels
+of its children, read from the logged query found for it, or unknown when none was found. -/
+@[expose] def pushChildren (found : Option (Y × Y)) (state : ScanState Y) : ScanState Y :=
+  (found.map Prod.fst :: found.map Prod.snd :: state.1.tail, .inr (state.1.headD none) :: state.2)
 
-/-- The labels of the children of a vertex at `address` with label `label`: those of the first
-logged query at that address answered by the label, or unknown when the label is unknown or no
-such query is logged. -/
-@[expose] def childLabels (view : QueryView Query Address Y) (log : QueryLog Query Y)
-    (address : Address) (label : Option Y) : Option Y × Option Y :=
-  match label.bind (children view log address) with
-  | none => (none, none)
-  | some (left, right) => (some left, some right)
+/-- One vertex of the scan, as a program over the steps of the extractor. It builds the vertex. A
+leaf of the skeleton emits a leaf with the label on top of the stack. An internal vertex emits a
+vertex with that label and replaces it by the labels of its children, which it searches the log for
+with `childrenProg` when the label is known. -/
+@[expose] def treeAtStepProg (view : QueryView Query Address Y) (log : QueryLog Query Y)
+    (state : ScanState Y) : Unit ⊕ Address → OracleComp (treeAtSpec Address Y) (ScanState Y)
+  | .inl () => do
+    let _ ← (treeAtSpec Address Y).query .node
+    pure (state.1.tail, .inl (state.1.headD none) :: state.2)
+  | .inr address => do
+    let _ ← (treeAtSpec Address Y).query .node
+    let found ← (state.1.headD none).elim (pure none) (childrenProg view log address)
+    pure (pushChildren found state)
 
-/-- One vertex of the scan. A leaf of the skeleton emits a leaf with the label on top of the stack.
-An internal vertex emits a vertex with that label and replaces it by the labels of its children. -/
-@[expose] def treeAtStep (view : QueryView Query Address Y) (log : QueryLog Query Y)
-    (state : ScanState Y) : Unit ⊕ Address → ScanState Y
-  | .inl () => (state.1.tail, .inl (state.1.headD none) :: state.2)
-  | .inr address =>
-    let next := childLabels view log address (state.1.headD none)
-    (next.1 :: next.2 :: state.1.tail, .inr (state.1.headD none) :: state.2)
+/-- The partial tree under a vertex as a program: `treeAtProg` when its label is known, and
+`unknownTreeProg` when it is not. -/
+private def subtreeProg (view : QueryView Query Address Y) (log : QueryLog Query Y)
+    (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address) :
+    Option Y → OracleComp (treeAtSpec Address Y) (FullData (Option Y) s)
+  | some root => treeAtProg view s addressKey log root
+  | none => unknownTreeProg s
 
-/-- The partial tree under a vertex: reconstructed from the log when its label is known, and
-unknown everywhere when it is not. -/
-@[expose] def subtreeAt (view : QueryView Query Address Y) (log : QueryLog Query Y) (s : Skeleton)
-    (addressKey : SkeletonInternalIndex s → Address) : Option Y → FullData (Option Y) s
-  | some root => treeAt view s addressKey log root
-  | none => populateDown s (fun _ => (none, none)) none
-
-/-- Scanning the vertices of a keyed subtree with its label on top of the stack emits the vertices
-of the partial tree under it in preorder and removes the label. -/
-theorem foldl_treeAtStep (view : QueryView Query Address Y) (log : QueryLog Query Y)
+/-- Scanning the vertices of a keyed subtree with its label on top of the stack makes the requests
+of the partial tree under it in the same order, then emits its vertices in preorder and removes the
+label. -/
+private theorem foldlM_treeAtStepProg (view : QueryView Query Address Y) (log : QueryLog Query Y)
     (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address) (label : Option Y)
     (stack : List (Option Y)) (out : List (Option Y ⊕ Option Y))
     (rest : List (Unit ⊕ Address)) :
-    ((SkeletonInternalIndex.sigmaFunEquivBinTree Address ⟨s, addressKey⟩).preorder ++
-        rest).foldl (treeAtStep view log) (label :: stack, out) =
-      rest.foldl (treeAtStep view log)
-        (stack, (subtreeAt view log s addressKey label).toBinTree.preorder.reverse ++ out) := by
+    List.foldlM (treeAtStepProg view log) (label :: stack, out)
+        ((SkeletonInternalIndex.sigmaFunEquivBinTree Address ⟨s, addressKey⟩).preorder ++
+          rest) =
+      subtreeProg view log s addressKey label >>= fun tree =>
+        rest.foldlM (treeAtStepProg view log) (stack, tree.toBinTree.preorder.reverse ++ out) := by
   induction s generalizing label stack out rest with
   | leaf =>
-    cases label <;> rfl
+    cases label <;>
+      simp [subtreeProg, treeAtProg, treeWithProg, unknownTreeProg, treeAtStepProg]
   | internal left right ihl ihr =>
     rw [SkeletonInternalIndex.sigmaFunEquivBinTree_internal, BinTree.preorder_node,
-      List.cons_append, List.foldl_cons, List.append_assoc]
-    simp only [treeAtStep, List.headD_cons, List.tail_cons]
-    rw [ihl, ihr]
-    congr 2
+      List.cons_append, List.foldlM_cons, List.append_assoc]
+    simp only [treeAtStepProg, List.headD_cons, List.tail_cons, pushChildren, bind_assoc,
+      pure_bind, ihl, ihr]
     rcases label with _ | root
-    · simp [childLabels, subtreeAt, populateDown_internal_def]
-    · simp only [childLabels, Option.bind_some, subtreeAt, treeAt, treeWith]
-      rcases children view log (addressKey .ofInternal) root with _ | ⟨leftRoot, rightRoot⟩
-      · simp
-      · simp
+    · simp [subtreeProg, unknownTreeProg]
+    · simp only [subtreeProg, treeAtProg, treeWithProg, Option.elim_some, bind_assoc]
+      refine bind_congr fun _ => bind_congr fun found => ?_
+      rcases found with _ | ⟨leftRoot, rightRoot⟩ <;> simp
 
-/-- The scan from the claimed root ends with an empty stack, having emitted the vertices of
-`treeAt` in preorder. -/
-theorem treeAtScan_eq (view : QueryView Query Address Y) (s : Skeleton)
+/-- **The extractor read as a scan.** Scanning the vertex stream of the keyed skeleton from the
+claimed root runs `treeAtProg`, with the same requests in the same order, and ends with an empty
+stack, having emitted the vertices of its tree in preorder. -/
+theorem foldlM_treeAtStepProg_eq (view : QueryView Query Address Y) (s : Skeleton)
     (addressKey : SkeletonInternalIndex s → Address) (log : QueryLog Query Y) (root : Y) :
-    (SkeletonInternalIndex.sigmaFunEquivBinTree Address ⟨s, addressKey⟩).preorder.foldl
-        (treeAtStep view log) ([some root], []) =
-      ([], (treeAt view s addressKey log root).toBinTree.preorder.reverse) := by
-  simpa [subtreeAt] using foldl_treeAtStep view log s addressKey (some root) [] [] []
+    (SkeletonInternalIndex.sigmaFunEquivBinTree Address ⟨s, addressKey⟩).preorder.foldlM
+        (treeAtStepProg view log) ([some root], []) =
+      (fun tree => ([], tree.toBinTree.preorder.reverse)) <$>
+        treeAtProg view s addressKey log root := by
+  simpa [subtreeProg, map_eq_bind_pure_comp] using
+    foldlM_treeAtStepProg view log s addressKey (some root) [] [] []
 
 end Scan
 
@@ -217,6 +236,13 @@ private theorem computableInPolyTime_readTree :
         ((ComputableInPolyTime.listReverse _).comp (ComputableInPolyTime.snd _ _)))
       (.const _))
 
+/-- The vertices visited by a scan that emitted a tree in preorder read back as that tree. -/
+private theorem readTree_preorder {s : Skeleton} (tree : FullData (Option Y) s) :
+    readTree eY ([], tree.toBinTree.preorder.reverse) = ⟨s, tree⟩ := by
+  rw [readTree, List.reverse_reverse, ← encBinTree_tokens_eq_preorder (Option Y) (Option Y)
+    (encOption eY) (encOption eY), encBinTree_decodeTokens_tokens, Option.getD_some]
+  exact (FullData.sigmaEquivBinTree (Option Y)).symm_apply_apply ⟨s, _⟩
+
 /-! ### The size of the scan state -/
 
 /-- A label of the scan is unknown, the claimed root, or a child label of a logged query. -/
@@ -257,183 +283,90 @@ private theorem length_preorder_le (x : ExtractorInput Query Address Y) :
   rw [← encBinTree_tokens_eq_preorder Unit Address encUnit eA]
   exact SizedListEncoding.length_le (encA := encToken eA) (encL := encList _) _
 
-/-! ### The derivation -/
-
-/-- The interface with no requests, for a program that makes no calls: the indexed sum over no
-kinds. -/
--- Generic: belongs in PolyFunFrontier, beside `SigmaAccess.of_isPPTOn`, as the access of a
--- program with no calls.
-private abbrev NoRequest : PFunctor.{0, 0} := PFunctor.sigma fun _ : Empty => monomial Empty Empty
-
-/-- The extractor's input, the scan state, and the requests and answered requests of the interface
-with no requests. -/
-private noncomputable abbrev scanBoundary (eQ : Query ↪ List Bool) (eA : Address ↪ List Bool)
-    (eY : Y ↪ List Bool) :
-    Boundary StepClass.multiTapePolyTime NoRequest (ExtractorInput Query Address Y) (ScanState Y) :=
-  ⟨encExtractorInput eQ eA eY, encScanState eY, encSigma (encFinite Empty) fun t => t.elim,
-    encSigmaIdx (encSigma (encFinite Empty) fun t => t.elim) fun t => t.elim⟩
-
-variable [DecidableEq Address] [DecidableEq Y]
-
-private theorem children_eq_map (view : QueryView Query Address Y) (log : QueryLog Query Y)
-    (address : Address) (root : Y) : children view log address root =
-      (log.find? fun e => view.address e.1 == address && e.2 == root).map
-        fun e => view.input e.1 := by
-  unfold children
-  cases log.find? fun e => view.address e.1 == address && e.2 == root <;> rfl
-
-private theorem childLabels_eq_elim (view : QueryView Query Address Y) (log : QueryLog Query Y)
-    (address : Address) (label : Option Y) : childLabels view log address label =
-      (label.bind (children view log address)).elim (none, none)
-        fun c => (some c.1, some c.2) := by
-  unfold childLabels
-  rcases label.bind (children view log address) with _ | ⟨l, r⟩ <;> rfl
-
-private theorem treeAtStep_eq_elim (view : QueryView Query Address Y) (log : QueryLog Query Y)
-    (state : ScanState Y) (token : Unit ⊕ Address) : treeAtStep view log state token =
-      token.elim (fun _ => (state.1.tail, .inl (state.1.headD none) :: state.2)) fun address =>
-        ((childLabels view log address (state.1.headD none)).1 ::
-          (childLabels view log address (state.1.headD none)).2 :: state.1.tail,
-          .inr (state.1.headD none) :: state.2) := by
-  rcases token with ⟨⟩ | _ <;> rfl
-
-/-- The labels of the children are read from the log in polynomial time. -/
-private theorem computableInPolyTime_childLabels (view : QueryView Query Address Y)
-    (haddress : ComputableInPolyTime view.address eQ eA)
-    (hinput : ComputableInPolyTime view.input eQ (encPair eY eY)) :
-    ComputableInPolyTime (fun p : (Address × Option Y) × QueryLog Query Y =>
-      childLabels view p.2 p.1.1 p.1.2)
-      (encPair (encPair eA (encOption eY)) (encQueryLog eQ eY))
-      (encPair (encOption eY) (encOption eY)) := by
-  -- Generic: cslib-frontier reads the index of a dependent pair (`sigmaFst`) but has no rule for
-  -- the second component under a constant family; it belongs beside `sigmaView` there.
-  have hsnd : ComputableInPolyTime (fun e : (_ : Query) × Y => e.2)
-      (encSigma eQ fun _ => eY) eY :=
-    (ComputableInPolyTime.snd eQ eY).comp
-      (ComputableInPolyTime.of_eq (f := fun e : (_ : Query) × Y => (e.1, e.2)) fun _ => rfl)
-  have hchildren : ComputableInPolyTime
-      (fun q : ((Address × Option Y) × QueryLog Query Y) × Y => children view q.1.2 q.1.1.1 q.2)
-      (encPair (encPair (encPair eA (encOption eY)) (encQueryLog eQ eY)) eY)
-      (encOption (encPair eY eY)) := by
-    simp only [children_eq_map]
-    unfold encQueryLog
-    fun_prop
-  have hbind : ComputableInPolyTime (fun p : (Address × Option Y) × QueryLog Query Y =>
-      p.1.2.bind (children view p.2 p.1.1))
-      (encPair (encPair eA (encOption eY)) (encQueryLog eQ eY)) (encOption (encPair eY eY)) := by
-    refine (ComputableInPolyTime.optionElimWithInput (value := fun p => p.1.2)
-      (fallback := fun _ => none) (body := fun p r => children view p.2 p.1.1 r) (by fun_prop)
-      (.const none) hchildren).of_enc_eq fun p => ?_
-    cases p.1.2 <;> rfl
-  exact (ComputableInPolyTime.optionElimWithInput
-    (value := fun p => p.1.2.bind (children view p.2 p.1.1)) (fallback := fun _ => (none, none))
-    (body := fun _ c => (some c.1, some c.2)) hbind (.const _) (by fun_prop)).of_enc_eq
-      fun p => by rw [childLabels_eq_elim]
-
-/-- One step of the scan runs in polynomial time, reading the log from the input. -/
-private theorem computableInPolyTime_treeAtStep (view : QueryView Query Address Y)
-    (haddress : ComputableInPolyTime view.address eQ eA)
-    (hinput : ComputableInPolyTime view.input eQ (encPair eY eY)) :
-    ComputableInPolyTime
-      (fun p : ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address) =>
-        treeAtStep view p.1.2.1 p.2.1 p.2.2)
-      (encPair (encExtractorInput eQ eA eY) (encPair (encScanState eY) (encToken eA)))
-      (encScanState eY) := by
-  have hlabels := computableInPolyTime_childLabels view haddress hinput
-  unfold encExtractorInput
-  have harg : ComputableInPolyTime
-      (fun r : (ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address)) × Address =>
-        ((r.2, r.1.2.1.1.headD none), r.1.1.2.1))
-      (encPair (encPair (encPair (encKeyedSkeleton eA) (encPair (encQueryLog eQ eY) eY))
-        (encPair (encScanState eY) (encToken eA))) eA)
-      (encPair (encPair eA (encOption eY)) (encQueryLog eQ eY)) := by
-    fun_prop
-  have hnext : ComputableInPolyTime
-      (fun r : (ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address)) × Address =>
-        childLabels view r.1.1.2.1 r.2 (r.1.2.1.1.headD none))
-      (encPair (encPair (encPair (encKeyedSkeleton eA) (encPair (encQueryLog eQ eY) eY))
-        (encPair (encScanState eY) (encToken eA))) eA)
-      (encPair (encOption eY) (encOption eY)) :=
-    hlabels.comp harg
-  simp only [treeAtStep_eq_elim]
-  refine ComputableInPolyTime.sumElimWithInput (by fun_prop) ?_ ?_
-  · fun_prop
-  · have htail : ComputableInPolyTime
-        (fun r : (ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address)) × Address =>
-          r.1.2.1.1.tail)
-        (encPair (encPair (encPair (encKeyedSkeleton eA) (encPair (encQueryLog eQ eY) eY))
-          (encPair (encScanState eY) (encToken eA))) eA) (encList (encOption eY)) := by
-      fun_prop
-    exact ((ComputableInPolyTime.cons _).comp (hnext.fst'.prod ((ComputableInPolyTime.cons _).comp
-      (hnext.snd'.prod htail)))).prod (by fun_prop)
-
-/-- The scan from the claimed root reads back as `treeAt`. -/
-private theorem readTree_foldl_treeAtStep (view : QueryView Query Address Y) (s : Skeleton)
-    (addressKey : SkeletonInternalIndex s → Address) (log : QueryLog Query Y) (root : Y) :
-    readTree eY
-        ((SkeletonInternalIndex.sigmaFunEquivBinTree Address ⟨s, addressKey⟩).preorder.foldl
-          (treeAtStep view log) ([some root], [])) =
-      ⟨s, treeAt view s addressKey log root⟩ := by
-  rw [treeAtScan_eq, readTree, List.reverse_reverse, ← encBinTree_tokens_eq_preorder (Option Y)
-    (Option Y) (encOption eY) (encOption eY), encBinTree_decodeTokens_tokens, Option.getD_some]
-  exact (FullData.sigmaEquivBinTree (Option Y)).symm_apply_apply ⟨s, _⟩
-
-private theorem labelFrom_childLabels {view : QueryView Query Address Y}
-    {x : ExtractorInput Query Address Y} (address : Address) (label : Option Y) :
-    LabelFrom view x (childLabels view x.2.1 address label).1 ∧
-      LabelFrom view x (childLabels view x.2.1 address label).2 := by
-  rw [childLabels_eq_elim]
-  rcases hbind : label.bind (children view x.2.1 address) with _ | ⟨l, r⟩
-  · exact ⟨fun _ hy => by simp at hy, fun _ hy => by simp at hy⟩
-  · obtain ⟨root, -, hroot⟩ := Option.bind_eq_some_iff.mp hbind
-    rw [children_eq_map, Option.map_eq_some_iff] at hroot
-    obtain ⟨e, he, hinput⟩ := hroot
-    have hmem := List.mem_of_find?_eq_some he
-    refine ⟨fun y hy => .inr ⟨e, hmem, .inl ?_⟩, fun y hy => .inr ⟨e, hmem, .inr ?_⟩⟩
-    · rw [hinput]; exact (Option.mem_some_iff.mp hy).symm
-    · rw [hinput]; exact (Option.mem_some_iff.mp hy).symm
-
-private theorem scanInvariant_step (view : QueryView Query Address Y)
-    (x : ExtractorInput Query Address Y) (state : ScanState Y) (head : Unit ⊕ Address)
-    (tail : List (Unit ⊕ Address)) (h : ScanInvariant view x state (head :: tail)) :
-    ScanInvariant view x (treeAtStep view x.2.1 state head) tail := by
+/-- After an internal vertex whose children were found in the log, the invariant holds with one
+vertex fewer to scan. -/
+private theorem scanInvariant_pushChildren {view : QueryView Query Address Y}
+    {x : ExtractorInput Query Address Y} {state : ScanState Y} {address : Address}
+    {tail : List (Unit ⊕ Address)} {found : Option (Y × Y)}
+    (h : ScanInvariant view x state (.inr address :: tail))
+    (hfound : ∀ c ∈ found, ∃ e ∈ x.2.1, c = view.input e.1) :
+    ScanInvariant view x (pushChildren found state) tail := by
   obtain ⟨hstack, hout, hlength⟩ := h
-  have hhead := labelFrom_headD hstack
   have htail : ∀ label ∈ state.1.tail, LabelFrom view x label :=
     fun label hl => hstack label (List.mem_of_mem_tail hl)
   have hlen : state.1.tail.length ≤ state.1.length := by rw [List.length_tail]; omega
   simp only [List.length_cons] at hlength
-  rcases head with ⟨⟩ | address
-  · refine ⟨htail, ?_, ?_⟩
-    · simp only [treeAtStep, List.mem_cons, forall_eq_or_imp]
-      exact ⟨hhead, hout⟩
-    · simp only [treeAtStep, List.length_cons]
-      omega
-  · obtain ⟨hl, hr⟩ :=
-      labelFrom_childLabels (view := view) (x := x) address (state.1.headD none)
-    refine ⟨?_, ?_, ?_⟩
-    · simp only [treeAtStep, List.mem_cons, forall_eq_or_imp]
-      exact ⟨hl, hr, htail⟩
-    · simp only [treeAtStep, List.mem_cons, forall_eq_or_imp]
-      exact ⟨hhead, hout⟩
-    · simp only [treeAtStep, List.length_cons]
-      omega
+  have hchild (f : Y × Y → Y) (hf : ∀ c, f c = c.1 ∨ f c = c.2) :
+      LabelFrom view x (found.map f) := by
+    rcases found with _ | c
+    · intro y hy
+      cases hy
+    · intro y hy
+      rw [Option.map_some, Option.mem_some_iff] at hy
+      obtain ⟨e, he, rfl⟩ := hfound c rfl
+      exact .inr ⟨e, he, hy ▸ hf _⟩
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [pushChildren, List.mem_cons, forall_eq_or_imp]
+    exact ⟨hchild Prod.fst fun _ => .inl rfl, hchild Prod.snd fun _ => .inr rfl, htail⟩
+  · simp only [pushChildren, List.mem_cons, forall_eq_or_imp]
+    exact ⟨labelFrom_headD hstack, hout⟩
+  · simp only [pushChildren, List.length_cons]
+    omega
 
-/-- **The transcript extractor is one PPT machine.** When the address and the children of a query
-are read in polynomial time, one probabilistic polynomial-time machine maps the encoded skeleton
-with the oracle key of each internal vertex, the query log and the claimed root to the encoded
-partial tree that `treeAt` reconstructs. The skeleton and its keys are part of the input, so the
-same machine serves every tree shape and every assignment of keys. -/
-theorem treeAt_isPPTOn (view : QueryView Query Address Y)
-    (haddress : ComputableInPolyTime view.address eQ eA)
+/-- Whatever the inspections answer, the search of the log returns the children of a logged query
+or none. -/
+private theorem wpFold_childrenProg
+    (allows : ∀ position, (treeAtSpec Address Y).toPFunctor.B position → Prop)
+    (view : QueryView Query Address Y) (log : QueryLog Query Y) (address : Address) (root : Y)
+    {post : Option (Y × Y) → Prop}
+    (h : ∀ found, (∀ c ∈ found, ∃ e ∈ log, c = view.input e.1) → post found) :
+    FreeM.wpFold (OpSpec.demonicUnder allows) (childrenProg view log address root) post := by
+  induction log generalizing post with
+  | nil => exact h none fun _ hc => by cases hc
+  | cons entry log ih =>
+    intro hit _
+    cases hit
+    · exact ih fun found hfound => h found fun c hc => by
+        obtain ⟨e, he, rfl⟩ := hfound c hc
+        exact ⟨e, List.mem_cons_of_mem _ he, rfl⟩
+    · exact h _ fun c hc => ⟨entry, List.mem_cons_self .., (Option.mem_some_iff.mp hc).symm⟩
+
+/-- Whatever the inspections answer, one step of the scan keeps the invariant. -/
+private theorem scanInvariant_treeAtStepProg
+    (allows : ∀ position, (treeAtSpec Address Y).toPFunctor.B position → Prop)
+    (view : QueryView Query Address Y) (x : ExtractorInput Query Address Y) (state : ScanState Y)
+    (head : Unit ⊕ Address) (tail : List (Unit ⊕ Address))
+    (h : ScanInvariant view x state (head :: tail)) :
+    FreeM.wpFold (OpSpec.demonicUnder allows) (treeAtStepProg view x.2.1 state head)
+      fun state' => ScanInvariant view x state' tail := by
+  rcases head with ⟨⟩ | address
+  · intro _ _
+    obtain ⟨hstack, hout, hlength⟩ := h
+    refine ⟨fun label hl => hstack label (List.mem_of_mem_tail hl), ?_, ?_⟩
+    · simp only [List.mem_cons, forall_eq_or_imp]
+      exact ⟨labelFrom_headD hstack, hout⟩
+    · have hlen : state.1.tail.length ≤ state.1.length := by rw [List.length_tail]; omega
+      simp only [List.length_cons] at hlength ⊢
+      omega
+  · intro _ _
+    change FreeM.wpFold _
+      ((state.1.headD none).elim (pure none) (childrenProg view x.2.1 address) >>= fun found =>
+        pure (pushChildren found state)) _
+    rw [FreeM.wpFold_bind]
+    rcases state.1.headD none with _ | root
+    · exact scanInvariant_pushChildren h fun _ hc => by cases hc
+    · exact wpFold_childrenProg allows view x.2.1 address root fun found hfound =>
+        scanInvariant_pushChildren h hfound
+
+/-- Under the invariant, the scan state is polynomial in the input: every label is the root or a
+child label in the log, and there are linearly many of them. -/
+private theorem exists_scanState_length_le (view : QueryView Query Address Y)
     (hinput : ComputableInPolyTime view.input eQ (encPair eY eY)) :
-    IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY))
-      fun x => pure ⟨x.1.1, treeAt view x.1.1 x.1.2 x.2.1 x.2.2⟩ := by
-  have access := SigmaAccess.of_isPPTOn (Kind := Empty) (Payload := fun _ => Empty)
-    (Answer := fun _ => Empty) (encFinite Empty) (encPayload := fun t => t.elim)
-    (encAnswer := fun t => t.elim) (procedure := fun t => t.elim) fun t => t.elim
-  let allows : ∀ position, NoRequest.B position → Prop := fun position answer =>
-    answer ∈ (ProbComp.eval ((Handler.sigma fun t : Empty => t.elim) position)).support
+    ∃ bound : ExtractorInput Query Address Y → ℕ,
+      StepClass.IsPolyBounded (C := StepClass.multiTapePolyTime) (encExtractorInput eQ eA eY)
+        bound ∧
+      ∀ x state rest, ScanInvariant view x state rest →
+        (encScanState eY state).length ≤ bound x := by
   -- The labels of the log are polynomial in the queries that carry them.
   obtain ⟨c, d, hchild⟩ := StepClass.Hom.isPolyBounded_size
     (C := StepClass.multiTapePolyTime) hinput
@@ -463,59 +396,345 @@ theorem treeAt_isPPTOn (view : QueryView Query Address Y)
         rw [← hy] at this
         simp only [labelBound]
         omega
+  refine ⟨fun x => (3 * size x + 6 * labelBound x + 6) ^ 2, ?_, fun x state rest h => ?_⟩
+  · have hsize : StepClass.IsPolyBounded (C := StepClass.multiTapePolyTime)
+        (encExtractorInput eQ eA eY) size :=
+      StepClass.isPolyBounded_size _
+    have hbound : StepClass.IsPolyBounded (C := StepClass.multiTapePolyTime)
+        (encExtractorInput eQ eA eY) labelBound :=
+      ((StepClass.isPolyBounded_const _ 1).add hsize).add (hsize.mul_succ_pow c d)
+    refine (((hsize.mul_succ_pow 3 1).add ((hbound.mul_succ_pow 6 1).add
+      (StepClass.isPolyBounded_const _ 6))).mul_succ_pow 1 2).mono fun x => ?_
+    simp only [pow_one, one_mul]
+    exact Nat.pow_le_pow_left (by omega) 2
+  · obtain ⟨hstack, hout, hlength⟩ := h
+    have hT := length_preorder_le (eQ := eQ) (eA := eA) (eY := eY) x
+    have hs := length_encList_le (encOption eY) state.1 fun label hl =>
+      hlabel x label (hstack label hl)
+    have ho := length_encList_le (encSum (encOption eY) (encOption eY)) state.2
+      (b := labelBound x + 1) fun vertex hv => by
+        rw [length_encSum]
+        rcases vertex with label | label
+        · exact Nat.add_le_add_right (hlabel x label (hout _ hv)) 1
+        · exact Nat.add_le_add_right (hlabel x label (hout _ hv)) 1
+    rw [length_encPair]
+    simp only [size] at hT ⊢
+    nlinarith
+
+/-! ### The interface by kinds of request -/
+
+/-- The two kinds of step of the extractor. -/
+private inductive TreeAtKind
+  | inspect
+  | node
+
+private instance : Finite TreeAtKind :=
+  Finite.of_injective (β := Bool) (fun | .inspect => true | .node => false) <| by
+    rintro (_ | _) (_ | _) h <;> first | rfl | cases h
+
+/-- The payload of each kind: the two addresses and the two labels that an inspection compares,
+and nothing to build a vertex. -/
+private abbrev TreeAtPayload (Address Y : Type) : TreeAtKind → Type
+  | .inspect => Address × Address × Y × Y
+  | .node => Unit
+
+/-- The answer of each kind: whether both comparisons succeed, and nothing. -/
+private abbrev TreeAtAnswer : TreeAtKind → Type
+  | .inspect => Bool
+  | .node => Unit
+
+/-- The steps of the extractor presented by their kind and payload, with the same answers. -/
+private def treeAtPresentation (Address Y : Type) :
+    PFunctor.sigma (fun t => monomial (TreeAtPayload Address Y t) (TreeAtAnswer t)) ≃ₚ
+      (treeAtSpec Address Y).toPFunctor where
+  equivA :=
+    { toFun := fun
+        | ⟨.inspect, q⟩ => .inspect q.1 q.2.1 q.2.2.1 q.2.2.2
+        | ⟨.node, _⟩ => .node
+      invFun := fun
+        | .inspect address address' label label' =>
+          ⟨.inspect, (address, address', label, label')⟩
+        | .node => ⟨.node, ()⟩
+      left_inv := by rintro ⟨_ | _, _⟩ <;> rfl
+      right_inv := by rintro (_ | _) <;> rfl }
+  equivB
+    | ⟨.inspect, _⟩ | ⟨.node, _⟩ => Equiv.refl _
+
+/-- A payload in the encoding of its kind. -/
+private def encTreeAtPayload (eA : Address ↪ List Bool) (eY : Y ↪ List Bool) :
+    ∀ t, TreeAtPayload Address Y t ↪ List Bool
+  | .inspect => encPair eA (encPair eA (encPair eY eY))
+  | .node => encUnit
+
+/-- An answer in the encoding of its kind. -/
+private def encTreeAtAnswer : ∀ t, TreeAtAnswer t ↪ List Bool
+  | .inspect => encBool
+  | .node => encUnit
+
+/-- A request of the extractor as its kind followed by its payload. -/
+private noncomputable abbrev encTreeAtPos (eA : Address ↪ List Bool) (eY : Y ↪ List Bool) :
+    (treeAtSpec Address Y).toPFunctor.A ↪ List Bool :=
+  encOfEquiv (treeAtPresentation Address Y).equivA.symm
+    (encSigma (encFinite TreeAtKind) (encTreeAtPayload eA eY))
+
+/-- An answered request of the extractor as the request followed by the answer. -/
+private noncomputable abbrev encTreeAtIdx (eA : Address ↪ List Bool) (eY : Y ↪ List Bool) :
+    (treeAtSpec Address Y).toPFunctor.Idx ↪ List Bool :=
+  encOfEquiv (treeAtPresentation Address Y).idxEquiv.symm
+    (encSigmaIdx (encSigma (encFinite TreeAtKind) (encTreeAtPayload eA eY)) encTreeAtAnswer)
+
+/-- The extractor's input, the results `out`, and the requests and answered requests by kind. -/
+private noncomputable abbrev treeAtBoundary {β : Type} (eQ : Query ↪ List Bool)
+    (eA : Address ↪ List Bool) (eY : Y ↪ List Bool) (out : β ↪ List Bool) :
+    Boundary StepClass.multiTapePolyTime (treeAtSpec Address Y).toPFunctor
+      (ExtractorInput Query Address Y) β :=
+  ⟨encExtractorInput eQ eA eY, out, encTreeAtPos eA eY, encTreeAtIdx eA eY⟩
+
+/-- The answers of an implementation to each kind of request. -/
+private def treeAtProcedure (impl : QueryImpl (treeAtSpec Address Y) _root_.ProbComp) :
+    ∀ t, Handler Cslib.ProbComp (monomial (TreeAtPayload Address Y t) (TreeAtAnswer t))
+  | .inspect => ⟨fun q => impl (.inspect q.1 q.2.1 q.2.2.1 q.2.2.2)⟩
+  | .node => ⟨fun _ => impl .node⟩
+
+/-- What the calls of the extractor need, when an implementation answers each kind of request in
+strict PPT. -/
+private theorem treeAtAccess (impl : QueryImpl (treeAtSpec Address Y) _root_.ProbComp)
+    (hinspect : IsPPTOn (encPair eA (encPair eA (encPair eY eY))) encBool fun q =>
+      impl (.inspect q.1 q.2.1 q.2.2.1 q.2.2.2))
+    (hnode : IsPPTOn encUnit encUnit fun _ => impl .node) :
+    SigmaAccess (treeAtPresentation Address Y) (encTreeAtPayload eA eY) encTreeAtAnswer
+      impl.toHandler (encTreeAtPos eA eY) (encTreeAtIdx eA eY) :=
+  (SigmaAccess.of_isPPTOn (procedure := treeAtProcedure impl) (encFinite TreeAtKind) fun
+    | .inspect => hinspect
+    | .node => hnode).of_equiv _ _ fun
+    | ⟨.inspect, _⟩ | ⟨.node, _⟩ =>
+      congrArg Cslib.ProbComp.eval (LawfulFunctor.id_map _).symm
+
+/-! ### The derivation -/
+
+/-- What the search of the log at an internal vertex reads: the vertex's address and label, the
+log and the scan state. -/
+private abbrev SearchInput (Query Address Y : Type) :=
+  (Address × Y) × QueryLog Query Y × ScanState Y
+
+/-- The address and label, then the log, then the scan state. -/
+private abbrev encSearchInput (eQ : Query ↪ List Bool) (eA : Address ↪ List Bool)
+    (eY : Y ↪ List Bool) : SearchInput Query Address Y ↪ List Bool :=
+  encPair (encPair eA eY) (encPair (encQueryLog eQ eY) (encScanState eY))
+
+/-- The rest of a step of the scan once its vertex is built. At a leaf, or at an internal vertex
+with an unknown label, it is the next state. At an internal vertex with a known label, it is what
+the search of the log reads. -/
+private def stepCase (log : QueryLog Query Y) (state : ScanState Y) (token : Unit ⊕ Address) :
+    ScanState Y ⊕ SearchInput Query Address Y :=
+  token.elim (fun _ => .inl (state.1.tail, .inl (state.1.headD none) :: state.2)) fun address =>
+    (state.1.headD none).elim (.inl (pushChildren none state)) fun root =>
+      .inr ((address, root), log, state)
+
+/-- One inspection of the search: a logged entry's address and label against the vertex's, with
+the entry's children kept on a match. -/
+private def inspectEntry (view : QueryView Query Address Y) (d : SearchInput Query Address Y)
+    (entry : (_ : Query) × Y) : _root_.OracleComp (treeAtSpec Address Y) (Option (Y × Y)) :=
+  FreeM.lift (P := (treeAtSpec Address Y).toPFunctor)
+      (.inspect (view.address entry.1) d.1.1 entry.2 d.1.2) >>= fun hit =>
+    pure (if hit then some (view.input entry.1) else none)
+
+/-- The search of the log at an internal vertex with a known label, then the children pushed. -/
+private def searchStep (view : QueryView Query Address Y) (d : SearchInput Query Address Y) :
+    _root_.OracleComp (treeAtSpec Address Y) (ScanState Y) :=
+  d.2.1.findSomeM? (inspectEntry view d) >>= fun found => pure (pushChildren found d.2.2)
+
+/-- The search of the log is a list search with one inspection per entry. -/
+private theorem childrenProg_eq_findSomeM? (view : QueryView Query Address Y)
+    (log : QueryLog Query Y) (d : SearchInput Query Address Y) :
+    childrenProg view log d.1.1 d.1.2 = log.findSomeM? (inspectEntry view d) := by
+  induction log with
+  | nil => simp only [childrenProg, List.findSomeM?_nil]
+  | cons entry log ih =>
+    simp only [childrenProg, List.findSomeM?_cons, inspectEntry, bind_assoc, pure_bind]
+    refine bind_congr fun hit => ?_
+    cases hit
+    · exact ih
+    · rfl
+
+/-- A step of the scan builds its vertex, then continues by `stepCase`. -/
+private theorem treeAtStepProg_eq_elim (view : QueryView Query Address Y)
+    (log : QueryLog Query Y) (state : ScanState Y) (token : Unit ⊕ Address) :
+    treeAtStepProg view log state token =
+      (FreeM.lift (P := (treeAtSpec Address Y).toPFunctor) TreeAtOp.node >>= fun _ => pure ()) >>=
+        fun _ => Sum.elim (fun state => pure (id state)) (searchStep view)
+          (stepCase log state token) := by
+  rcases token with ⟨⟩ | address
+  · simp only [bind_assoc, pure_bind]
+    rfl
+  · simp only [treeAtStepProg, stepCase, Sum.elim_inr, bind_assoc, pure_bind]
+    refine bind_congr fun _ => ?_
+    rcases state.1.headD none with _ | root
+    · simp
+    · simp only [Option.elim_some, Sum.elim_inr, searchStep, ← childrenProg_eq_findSomeM?]
+
+/-- The rest of a step runs in polynomial time. -/
+private theorem computableInPolyTime_stepCase :
+    ComputableInPolyTime
+      (fun z : Unit × ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address) =>
+        stepCase z.2.1.2.1 z.2.2.1 z.2.2.2)
+      (encPair encUnit (encPair (encExtractorInput eQ eA eY)
+        (encPair (encScanState eY) (encToken eA))))
+      (encSum (encScanState eY) (encSearchInput eQ eA eY)) := by
+  unfold stepCase pushChildren encExtractorInput
+  fun_prop
+
+/-- Pushing the children found runs in polynomial time. -/
+private theorem computableInPolyTime_pushChildren :
+    ComputableInPolyTime
+      (fun p : Option (Y × Y) × SearchInput Query Address Y => pushChildren p.1 p.2.2.2)
+      (encPair (encOption (encPair eY eY)) (encSearchInput eQ eA eY)) (encScanState eY) := by
+  unfold pushChildren
+  fun_prop
+
+/-- **The priced extractor is one PPT machine under any PPT implementation.** Let the address and
+the children of a query be read in polynomial time, and let an implementation answer inspections
+and vertex builds in strict PPT. Then one probabilistic polynomial-time machine maps the encoded
+skeleton with the oracle key of each internal vertex, the query log and the claimed root to the
+encoded result of `treeAtProg` simulated by the implementation. The skeleton and its keys are part
+of the input, so the same machine serves every tree shape and every assignment of keys. -/
+theorem treeAtProg_isPPTOn (view : QueryView Query Address Y)
+    (haddress : ComputableInPolyTime view.address eQ eA)
+    (hinput : ComputableInPolyTime view.input eQ (encPair eY eY))
+    (impl : QueryImpl (treeAtSpec Address Y) _root_.ProbComp)
+    (hinspect : IsPPTOn (encPair eA (encPair eA (encPair eY eY))) encBool fun q =>
+      impl (.inspect q.1 q.2.1 q.2.2.1 q.2.2.2))
+    (hnode : IsPPTOn encUnit encUnit fun _ => impl .node) :
+    IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY)) fun x =>
+      (fun tree => ⟨x.1.1, tree⟩) <$>
+        simulateQ impl (treeAtProg view x.1.1 x.1.2 x.2.1 x.2.2) := by
+  -- The realizability rules decide equality of requests; the statement does not need it.
+  classical
+  have access := treeAtAccess (eA := eA) (eY := eY) impl hinspect hnode
+  -- Generic: cslib-frontier reads the index of a dependent pair (`sigmaFst`) but has no rule for
+  -- the second component under a constant family; it belongs beside `sigmaView` there.
+  have hsnd : ComputableInPolyTime (fun e : (_ : Query) × Y => e.2)
+      (encSigma eQ fun _ => eY) eY :=
+    (ComputableInPolyTime.snd eQ eY).comp
+      (ComputableInPolyTime.of_eq (f := fun e : (_ : Query) × Y => (e.1, e.2)) fun _ => rfl)
+  -- The search of the log at an internal vertex: one inspection per entry.
+  let search := (treeAtBoundary eQ eA eY (encPair eY eY)).withInput (encSearchInput eQ eA eY)
+  have hpayload : ComputableInPolyTime
+      (fun p : SearchInput Query Address Y × ((_ : Query) × Y) =>
+        (view.address p.2.1, p.1.1.1, p.2.2, p.1.1.2))
+      (encPair (encSearchInput eQ eA eY) (encSigma eQ fun _ => eY))
+      (encPair eA (encPair eA (encPair eY eY))) := by
+    fun_prop
+  have hkeep : ComputableInPolyTime
+      (fun r : (SearchInput Query Address Y × ((_ : Query) × Y)) × Bool =>
+        if r.2 then some (view.input r.1.2.1) else none)
+      (encPair (encPair (encSearchInput eQ eA eY) (encSigma eQ fun _ => eY)) encBool)
+      (encOption (encPair eY eY)) :=
+    ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (.const none)
+  have hinspectCall := isPolyRealizableWithSilent_handledCall
+    (bd := (search.withInput (encPair search.input (encSigma eQ fun _ => eY))).withOut
+      (encOption search.out)) access .inspect hpayload hkeep
+  have hfind := IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime (bd := search)
+    access.position (elemEnc := encSigma eQ fun _ => eY) (step := inspectEntry view)
+    hinspectCall (list := fun d => d.2.1)
+    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
+  have hsearch := hfind.bindWith (outRep := encScanState eY)
+    (next := fun d found => pure (pushChildren found d.2.2))
+    (isPolyRealizableWithSilent_ofFn computableInPolyTime_pushChildren)
+  -- Build the vertex, then the rest of the step: the next state, or the search.
+  let scan := treeAtBoundary eQ eA eY (encScanState eY)
+  have hrest : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
+      (((scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withOut
+        encUnit).withSilent.strongMid (encScanState eY))
+      (fun position answer => answer ∈ (Cslib.ProbComp.eval (impl.toHandler position)).support)
+      fun pair => Sum.elim (fun state => pure (id state)) (searchStep view)
+        (stepCase pair.2.1.2.1 pair.2.2.1 pair.2.2.2) :=
+    (isPolyRealizableWithSilent_ofFn (bd := (scan.withInput (encScanState eY)).withSilent)
+      (f := id) ComputableInPolyTime.id').branch hsearch computableInPolyTime_stepCase
+  have hnodeCall := isPolyRealizableWithSilent_handledCall
+    (bd := (scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withOut encUnit)
+    access .node (payload := fun _ => ()) (g := fun _ => ()) (.const ()) (.const ())
+  have hbuild := hnodeCall.bindWith (outRep := encScanState eY)
+    (next := fun (z : ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address)) _ =>
+      Sum.elim (fun state => pure (id state)) (searchStep view) (stepCase z.1.2.1 z.2.1 z.2.2))
+    hrest
   have hstep : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
-      (((scanBoundary eQ eA eY).withInput (encPair (scanBoundary eQ eA eY).input
-        (encPair (scanBoundary eQ eA eY).out (encToken eA)))).withSilent) allows
-      fun x => pure (treeAtStep view x.1.2.1 x.2.1 x.2.2) :=
-    isPolyRealizableWithSilent_ofFn (computableInPolyTime_treeAtStep view haddress hinput)
+      (scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withSilent
+      (fun position answer => answer ∈ (Cslib.ProbComp.eval (impl.toHandler position)).support)
+      fun z => treeAtStepProg view z.1.2.1 z.2.1 z.2.2 :=
+    hbuild.congr fun z => (treeAtStepProg_eq_elim view z.1.2.1 z.2.1 z.2.2).symm
   have hinit : ComputableInPolyTime (fun x : ExtractorInput Query Address Y => ([some x.2.2], []))
       (encExtractorInput eQ eA eY) (encScanState eY) := by
     unfold encExtractorInput
     fun_prop
-  have hscan : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
-      (scanBoundary eQ eA eY).withSilent allows
-      fun x => (SkeletonInternalIndex.sigmaFunEquivBinTree Address x.1).preorder.foldlM
-        (fun state token => pure (treeAtStep view x.2.1 state token)) ([some x.2.2], []) := by
-    refine IsPolyRealizableWithSilent.foldlM_multiTapePolyTime (bd := scanBoundary eQ eA eY)
-      access.position (elemEnc := encToken eA)
-      (step := fun x state token => pure (treeAtStep view x.2.1 state token))
-      hstep hinit computableInPolyTime_preorder (ScanInvariant view)
-      (fun x => ⟨fun label hl y hy => by
-          obtain rfl := List.mem_singleton.mp hl
-          exact .inl (Option.mem_some_iff.mp hy).symm,
-        by simp, by simp only [List.length_singleton, List.length_nil]; omega⟩)
-      (fun x state head tail _ h => by
-        rw [FreeM.wpFold_pure]
-        exact scanInvariant_step view x state head tail h) ?_
-    refine ⟨fun x => (3 * size x + 6 * labelBound x + 6) ^ 2, ?_, fun x state rest _ h => ?_⟩
-    · have hsize : StepClass.IsPolyBounded (scanBoundary eQ eA eY).input size :=
-        StepClass.isPolyBounded_size _
-      have hbound : StepClass.IsPolyBounded (scanBoundary eQ eA eY).input labelBound :=
-        ((StepClass.isPolyBounded_const _ 1).add hsize).add (hsize.mul_succ_pow c d)
-      refine (((hsize.mul_succ_pow 3 1).add ((hbound.mul_succ_pow 6 1).add
-        (StepClass.isPolyBounded_const _ 6))).mul_succ_pow 1 2).mono fun x => ?_
-      simp only [pow_one, one_mul]
-      exact Nat.pow_le_pow_left (by omega) 2
-    · obtain ⟨hstack, hout, hlength⟩ := h
-      have hT := length_preorder_le (eQ := eQ) (eA := eA) (eY := eY) x
-      have hs := length_encList_le (encOption eY) state.1 fun label hl =>
-        hlabel x label (hstack label hl)
-      have ho := length_encList_le (encSum (encOption eY) (encOption eY)) state.2
-        (b := labelBound x + 1) fun vertex hv => by
-          rw [length_encSum]
-          rcases vertex with label | label
-          · exact Nat.add_le_add_right (hlabel x label (hout _ hv)) 1
-          · exact Nat.add_le_add_right (hlabel x label (hout _ hv)) 1
-      change (encScanState eY state).length ≤ _
-      rw [length_encPair]
-      simp only [size] at hT ⊢
-      nlinarith
-  refine (IsPolyRealizableWithSilent.isPPTOn
-    (bd := (scanBoundary eQ eA eY).withOut (encLabelledSkeleton (encOption eY))) _ access.isPPTOn
+  obtain ⟨bound, hbound, hle⟩ := exists_scanState_length_le (eA := eA) view hinput
+  have hscan := IsPolyRealizableWithSilent.foldlM_multiTapePolyTime (bd := scan)
+    access.position (elemEnc := encToken eA)
+    (step := fun x state token => treeAtStepProg view x.2.1 state token)
+    hstep hinit computableInPolyTime_preorder (ScanInvariant view)
+    (fun x => ⟨fun label hl y hy => by
+        obtain rfl := List.mem_singleton.mp hl
+        exact .inl (Option.mem_some_iff.mp hy).symm,
+      by simp, by simp only [List.length_singleton, List.length_nil]; omega⟩)
+    (fun x state head tail _ h => scanInvariant_treeAtStepProg _ view x state head tail h)
+    ⟨bound, hbound, fun x state rest _ h => hle x state rest h⟩
+  refine (IsPolyRealizableWithSilent.isPPTOn_simulateQ
+    (bd := treeAtBoundary eQ eA eY (encLabelledSkeleton (encOption eY))) impl access.isPPTOn
     (hscan.mapResult computableInPolyTime_readTree)).congr fun x => ?_
   obtain ⟨⟨s, addressKey⟩, log, root⟩ := x
-  simp only [List.foldlM_pure, map_pure, PFunctor.FreeM.liftM_pure]
-  exact congrArg _ (congrArg pure (readTree_foldl_treeAtStep view s addressKey log root))
+  refine congrArg Cslib.ProbComp.eval ?_
+  dsimp only
+  rw [foldlM_treeAtStepProg_eq, Functor.map_map, simulateQ_map]
+  exact congrArg (· <$> _) (funext readTree_preorder)
+
+variable [DecidableEq Address] [DecidableEq Y]
+
+/-- **The transcript extractor is one PPT machine.** When the address and the children of a query
+are read in polynomial time, one probabilistic polynomial-time machine maps the encoded skeleton
+with the oracle key of each internal vertex, the query log and the claimed root to the encoded
+partial tree that `treeAt` reconstructs. The skeleton and its keys are part of the input, so the
+same machine serves every tree shape and every assignment of keys. It is `treeAtProg_isPPTOn` at
+the implementation that answers inspections by the actual comparisons (`treeAtImpl`). -/
+theorem treeAt_isPPTOn (view : QueryView Query Address Y)
+    (haddress : ComputableInPolyTime view.address eQ eA)
+    (hinput : ComputableInPolyTime view.input eQ (encPair eY eY)) :
+    IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY))
+      fun x => pure ⟨x.1.1, treeAt view x.1.1 x.1.2 x.2.1 x.2.2⟩ := by
+  have hcompare : ComputableInPolyTime
+      (fun q : Address × Address × Y × Y => q.1 == q.2.1 && q.2.2.1 == q.2.2.2)
+      (encPair eA (encPair eA (encPair eY eY))) encBool :=
+    ComputableInPolyTime.bool_and' (.beq (by fun_prop) (by fun_prop))
+      (.beq (by fun_prop) (by fun_prop))
+  refine (treeAtProg_isPPTOn view haddress hinput treeAtImpl.pureHandler hcompare.isPPTOn
+    (ComputableInPolyTime.const ()).isPPTOn).congr fun x => ?_
+  rw [QueryImpl.simulateQ_pureHandler, evalWithAnswerFn_treeAtImpl_treeAtProg, map_pure]
+
+/-- **One program, read two ways.** For the priced program `treeAtProg` of the transcript
+extractor:
+
+* answering its inspections by the actual comparisons gives back `treeAt`;
+* under a price list `p`, on a skeleton with `ℓ` leaves it costs at most
+  `(ℓ - 1) · |log| · p.inspect + (2ℓ - 1) · p.node`;
+* simulated by any implementation that answers inspections and vertex builds in strict PPT, it is
+  one probabilistic polynomial-time machine on the encoded skeleton, keys, log and root. This
+  needs the address and the children of a query to be read in polynomial time. -/
+theorem treeAtProg_erasure_runningTime_and_isPPTOn (view : QueryView Query Address Y)
+    (haddress : ComputableInPolyTime view.address eQ eA)
+    (hinput : ComputableInPolyTime view.input eQ (encPair eY eY))
+    (impl : QueryImpl (treeAtSpec Address Y) _root_.ProbComp)
+    (hinspect : IsPPTOn (encPair eA (encPair eA (encPair eY eY))) encBool fun q =>
+      impl (.inspect q.1 q.2.1 q.2.2.1 q.2.2.2))
+    (hnode : IsPPTOn encUnit encUnit fun _ => impl .node) (p : TreeAtPrices) :
+    (∀ s addressKey log root,
+      evalWithAnswerFn treeAtImpl (treeAtProg view s addressKey log root) =
+        treeAt view s addressKey log root) ∧
+    (∀ s addressKey log root, FreeM.IsChargeBound (treeAtProg view s addressKey log root) p.charge
+      ((s.leafCount - 1) * log.length * p.inspect + (2 * s.leafCount - 1) * p.node)) ∧
+    IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY)) fun x =>
+      (fun tree => ⟨x.1.1, tree⟩) <$>
+        simulateQ impl (treeAtProg view x.1.1 x.1.2 x.2.1 x.2.2) :=
+  ⟨evalWithAnswerFn_treeAtImpl_treeAtProg view, treeAtProg_isChargeBound p view,
+    treeAtProg_isPPTOn view haddress hinput impl hinspect hnode⟩
 
 end Certificate
 
