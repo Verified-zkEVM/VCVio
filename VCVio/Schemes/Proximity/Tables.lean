@@ -58,7 +58,7 @@ theorem goodReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     (A.rawMain (κ • g₂)) hS 0).map (fun z =>
       (evaluate (coefficients z.1) z.2.1).1 /
         (z.2.2 - (evaluate (coefficients z.1) z.2.1).2))
-  simpa only [goodReduction, goodProgram, program, AlgebraicAdversary.rawMain,
+  simpa only [goodReduction, goodProgram, AlgebraicAdversary.rawMain,
     bind_pure_comp, simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map,
     map_bind, map_pure, Function.comp_def] using h
 
@@ -89,7 +89,7 @@ theorem badProgram_rom_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     (fun _ => ((0 : F), (0 : F))) id [(0, 0)] (A.rawMain (κ • g₂)) hS (0, 0)).map
       (fun z => ((evaluate (coefficients z.1) z.2.1).2 - z.2.2.2) /
         (z.2.2.1 - (evaluate (coefficients z.1) z.2.1).1))
-  simpa only [badProgram, program, AlgebraicAdversary.rawMain,
+  simpa only [badProgram, AlgebraicAdversary.rawMain,
     bind_pure_comp, simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map,
     map_bind, map_pure, Function.comp_def, id_eq] using h
 

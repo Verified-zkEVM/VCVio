@@ -49,6 +49,16 @@ abbrev oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
       (OracleComp (weightedInterfaceSpec (Index Slot dimension)
         (Proximity.Message F Slot dimension) G₁)) := sourceOracle
 
+/-- Run the algebraic program with explicitly supplied source generators and public key. -/
+@[expose] def program {F Slot G₁ G₂ : Type} {dimension : ℕ} [Zero F]
+    [AddMonoid G₁] [SMul F G₁] [AddMonoid G₂] [SMul F G₂]
+    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
+      (Proximity.Message F Slot dimension)) (g₁ : G₁) (g₂ pk : G₂) :
+    OracleComp (weightedInterfaceSpec (Index Slot dimension)
+        (Proximity.Message F Slot dimension) G₁)
+      (Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :=
+  simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
+
 /-- Decode the forged message and the first signature point. -/
 @[expose] def forgery {F Slot G₁ G₂ : Type} [Zero G₁] {dimension : ℕ}
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :
@@ -88,7 +98,7 @@ structure AlgebraicAdversary (F Slot G₁ G₂ : Type) (dimension : ℕ) {Gₜ :
     OracleComp (weightedInterfaceSpec (Index Slot dimension)
         (Proximity.Message F Slot dimension) G₁)
       (Explained F (Message F Slot dimension) (AGM.Group G₁ G₂)) :=
-  simulateQ (forgetExplanations AGM.oracle) (A.main (AGM.initialInput g₁ g₂ pk))
+  AGM.program A.toAdversary g₁ g₂ pk
 
 /-- Forget explanations by forwarding the original requests and returning the decoded forgery. -/
 @[expose] def AlgebraicAdversary.toUnforgeableAdversary {F Slot G₁ G₂ Gₜ : Type}
