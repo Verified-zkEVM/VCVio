@@ -726,6 +726,7 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 public import VCVio.ProgramLogic.Relational.SimulateQ.Resource
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
+public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBadCoupling
 public import VCVio.ProgramLogic.Relational.WP.Probabilistic
 public import VCVio.ProgramLogic.Relational.WP.Qualitative
 public import VCVio.ProgramLogic.Relational.WP.Quantitative
