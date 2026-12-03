@@ -20,7 +20,7 @@ public section
 namespace GXMSS.Interval.Reductions
 
 open IncomparableEncoding GXMSS.Reductions GXMSS.IntervalMerkle
-open OracleComp TweakableHash ENNReal
+open OracleComp OracleSpec SyncSignatureAlg TweakableHash ENNReal
 
 variable {PP T X H M R Y : Type} {h w v : ℕ}
 
@@ -49,7 +49,9 @@ private theorem advantage_eq_transport
     (hash : HashInstance PP T X H h w v)
     (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) T Y v (2 ^ w))
     (hseed : hash.thf.seedGen = bridge.th.seedGen) (qs K : ℕ) (I : Interval h)
-    (adv : SchemeAdversary PP H M R h v) :=
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    SM_DT_RTCR_Adversary (TargetCollisionReduction.hashProblem bridge qs K) :=
   TargetCollisionReduction.reduction bridge qs K
     ((encoding_problem_eq hash bridge qs K hseed) ▸
       encodingTargetCollisionReduction hash bridge.enc qs K I adv)
@@ -62,7 +64,8 @@ theorem encodingTargetCollisionAdvantage_le_hash
     (hash : HashInstance PP T X H h w v)
     (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) T Y v (2 ^ w))
     (hseed : hash.thf.seedGen = bridge.th.seedGen) (qs K : ℕ) (I : Interval h)
-    (adv : SchemeAdversary PP H M R h v) :
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     TargetCollisionResistance.advantage
         (encodingTargetCollisionReduction hash bridge.enc qs K I adv) ≤
       SM_DT_RTCR_Advantage (encodingHashTargetCollisionReduction hash bridge hseed qs K I adv) := by
