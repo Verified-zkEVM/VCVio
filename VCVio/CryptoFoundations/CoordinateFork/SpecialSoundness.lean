@@ -31,9 +31,9 @@ Two shape decisions, both following existing practice in
 two-transcript `SpeciallySoundAt` for any extractor that in fact extracts from a pair of its input
 transcripts (`coordSpeciallySoundAt_two_of_speciallySoundAt`).
 
-`TranscriptsSpeciallySoundAt` is `k`-special soundness for an extractor reading a list of
-transcripts with pairwise distinct challenges; a `k`-special-sound extractor on finite sets gives
-one (`transcriptsSpeciallySoundAt_of_kSpeciallySoundAt`).
+A `k`-special-sound extractor on finite sets of transcripts is `k`-special sound on lists of
+transcripts with pairwise distinct challenges (`SigmaProtocol.TranscriptsSpeciallySoundAt`,
+`transcriptsSpeciallySoundAt_of_kSpeciallySoundAt`).
 
 ## Consuming this from a lattice commitment
 
@@ -180,16 +180,6 @@ end SigmaProtocol
 namespace SigmaProtocol
 
 variable {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
-
-/-- `k`-special soundness at a statement for a `k`-ary extractor reading a list of transcripts:
-every witness it can return from `k` accepting transcripts with a common commitment and pairwise
-distinct challenges is valid. -/
-@[expose] def TranscriptsSpeciallySoundAt
-    (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel) (k : ℕ)
-    (ext : Stmt → Commit → List (Chal × Resp) → ProbComp Wit) (x : Stmt) : Prop :=
-  ∀ (pc : Commit) (T : List (Chal × Resp)),
-    (∀ p ∈ T, σ.verify x pc p.1 p.2 = true) → (T.map Prod.fst).Nodup → T.length = k →
-    ∀ w ∈ support (ext x pc T), rel x w = true
 
 /-- An extractor that is `k`-special sound on finite sets of transcripts is `k`-special sound on
 lists of transcripts with distinct challenges. -/

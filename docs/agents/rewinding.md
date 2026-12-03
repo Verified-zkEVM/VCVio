@@ -31,7 +31,9 @@ frozen across the reruns. It has three layers:
 | Lazy subextractor | `Rewinding.lazySubextractorTree`, `Rewinding.lazySubextractorTree_success`, `Rewinding.lazySubextractorTree_sound_trunk` | [`SubextractorOracle.lean`](../../VCVio/CryptoFoundations/Rewinding/SubextractorOracle.lean) |
 
 `Rewinding.lazySubextractorTree` reads the runs it collects and returns a tree of them; it is not
-a `Rewinding.IsFinder`, which sees only verdicts.
+a `Rewinding.IsFinder`, which sees only verdicts. Reprogramming one random-oracle answer between
+reruns (`Rewinding.TapeOracle.reprogram`) happens outside `Rewinding.ResetPolicy`;
+`FiatShamir.reprogramTranscripts` uses it.
 
 ## Reset policies
 
