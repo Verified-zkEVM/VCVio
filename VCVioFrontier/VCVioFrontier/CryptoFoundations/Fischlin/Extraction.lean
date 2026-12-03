@@ -267,6 +267,9 @@ theorem onlineExtract_isPPTOn
     IsPPTOn (encExtractorInput eS eC eCh eR eM) (encOption eW)
       fun z => onlineExtract σ z.1.1 z.1.2 M z.2.1 z.2.2.1 z.2.2.2 := by
   -- The realizability rules decide equality of requests; the statement does not need it.
+  -- Generic: PolyFunFrontier's derivation rules (`Realizability/Adequacy/Derivation.lean`, the
+  -- section variable `[DecidableEq p.A]`) could decide request equality classically, since their
+  -- conclusions are propositions.
   let _ : DecidableEq Resp := Classical.decEq Resp
   -- The Σ-extractor answers the one kind of request.
   let procedure : Unit → Handler Cslib.ProbComp (monomial (Chal × Resp × Chal × Resp) Wit) :=
