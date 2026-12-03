@@ -25,7 +25,7 @@ hypotheses of the step that replaces the PRF by a random function.
 public section
 namespace GXMSS.Interval.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
-open ProbabilityTheory MeasureTheory PRFScheme.QuerySimulation PRFScheme.ResponseQueries
+open ProbabilityTheory MeasureTheory PRFScheme
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- Setup queries one seed, each active chain start and each inactive frontier root. -/
@@ -109,7 +109,7 @@ theorem publicSeedQuery_bound
     IsTotalQueryBound (publicSeedQuery (M := M) (h := h) (v := v) projection) 1 := by
   unfold publicSeedQuery
   exact (isQueryBound_map_iff _ _ _ _ _).mpr
-    (functionQuery_bound (S := Response)
+    (isTotalQueryBound_functionQuery (S := Response)
       (GXMSS.Interval.PRFDerived.Query.publicSeed :
         GXMSS.Interval.PRFDerived.Query PP M h v))
 
@@ -120,7 +120,7 @@ theorem startQuery_bound
     IsTotalQueryBound (startQuery (M := M) projection pp epoch chain) 1 := by
   unfold startQuery
   exact (isQueryBound_map_iff _ _ _ _ _).mpr
-    (functionQuery_bound (S := Response)
+    (isTotalQueryBound_functionQuery (S := Response)
       (GXMSS.Interval.PRFDerived.Query.start pp epoch chain :
         GXMSS.Interval.PRFDerived.Query PP M h v))
 
@@ -146,7 +146,7 @@ theorem fillerQueries_bound (I : Interval h)
     (fun i => fillerQuery (M := M) (v := v) p pp
       ((Fintype.equivFin (Subtree.FrontierNode I)).symm i))
     (fun i => (isQueryBound_map_iff _ _ _ _ _).mpr
-      (functionQuery_bound (S := Response)
+      (isTotalQueryBound_functionQuery (S := Response)
         (GXMSS.Interval.PRFDerived.Query.filler pp
           ((Fintype.equivFin (Subtree.FrontierNode I)).symm i).val.1
           ((Fintype.equivFin (Subtree.FrontierNode I)).symm i).val.2)))
@@ -209,7 +209,7 @@ theorem retryQueries_bound
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
     IsTotalQueryBound (retryQueries (v := v) projection budget pp epoch message) budget := by
-  exact responseQueries_bound projection.retryRandomizer budget
+  exact isTotalQueryBound_responseQueries projection.retryRandomizer budget
     (fun attempt => GXMSS.Interval.PRFDerived.Query.retry pp epoch message attempt.val)
 
 /-- Independent projected responses for one eligible signing call's finite retry budget. -/
@@ -262,7 +262,7 @@ theorem retryQueries_real
       projection
       key pp epoch message) := by
   unfold retryQueries
-  rw [responseQueries_real]
+  rw [simulateQ_prfRealQueryImpl_responseQueries]
   rfl
 
 /-- With the function queries answered by the real PRF at `key`, the setup queries return the
