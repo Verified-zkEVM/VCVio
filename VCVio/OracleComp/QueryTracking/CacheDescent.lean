@@ -16,7 +16,7 @@ Some inputs of a cache sit in *slots* (`slot : ι → Option K`). Each slot `k` 
 `out x u = target k`. The provenance hypothesis says that a cached input in a slot that matches
 the slot's target is the honest input of the slot, unless a flag holds.
 
-A path is a list of inputs with their slots, all cached. Along the path, the honest input of each
+A path is a list of inputs with their slots. Along the path, the honest input of each
 next slot pins the previous answer: if the next input is honest, the previous cached answer
 matches its slot. If the last answer matches its slot, then the flag holds or every input on the
 path is honest (`OracleSpec.QueryCache.flag_or_forall_honest_of_chain`). The proof descends the
