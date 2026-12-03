@@ -9,18 +9,53 @@ public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.Collecti
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 /-!
-# Source-final-validity monitoring for multi-target tweakable-hash games
+# The final-validity monitor for the multi-target tweakable-hash games
 
-The source-final-validity games answer and record every target and collection query, then require
-at the end that the target cap, distinct-target-tweak condition, and target/collection disjointness
-all hold. This file packages an equivalent sticky poison-bit monitor: every query remains answered
-and recorded, while the first validity violation changes `State.valid` permanently to `false`.
+The *source-final-validity* games of this directory present each security notion as its sources
+do: they answer and record every challenge and collection query, and only the final winning
+condition checks the three validity conditions. These are: at most `numTargets` targets, pairwise
+distinct target tweaks, and no target tweak used in a collection query. This file provides the
+state that those games share and the oracle that answers collection queries. The state records the
+challenge history, the collection tweaks and a validity bit. The first query that breaks a
+condition sets the bit to `false`, and no later query sets it back (the bit is *sticky*). Every
+query is still answered and recorded. A game conjoins the bit into its winning condition, and the
+invariant `TweakableHash.SourceFinalValidity.Invariant` makes the bit equal to the final predicate
+`TweakableHash.SourceFinalValidity.Valid` on every reachable state.
 
-The monitor is intentionally separate from `TweakableHash.collectionOracle`, whose
-rejection-on-arrival semantics define a different adaptive experiment.
-`TweakableHash.ToFinalValidity` relates the two, one conversion per game: each sends a
-rejection-on-arrival adversary to an adversary for the corresponding monitor game at exactly the
-same advantage, so a bound proved against either presentation is usable against the other.
+The monitor is separate from `TweakableHash.collectionOracle`, which rejects an invalid query when
+it arrives and so defines a different adaptive experiment.
+`HardnessAssumptions/TweakableHash/ToFinalValidity.lean` relates the two presentations, one
+conversion per game: each sends an adversary against a rejection-on-arrival game to an adversary
+against the matching source-final-validity game with exactly the same advantage. A bound on the
+source-final-validity advantage of every adversary therefore also bounds the rejection-on-arrival
+advantage.
+
+## Main definitions
+
+* `TweakableHash.SourceFinalValidity.State`: the challenge history, the collection tweaks and the
+  validity bit. `TweakableHash.SourceFinalValidity.State.initial` is the empty, valid state.
+* `TweakableHash.SourceFinalValidity.Valid`: the final predicate, the three validity conditions.
+* `TweakableHash.SourceFinalValidity.validBool`: the Boolean decision procedure for `Valid`.
+* `TweakableHash.SourceFinalValidity.State.recordTarget`,
+  `TweakableHash.SourceFinalValidity.State.recordCollection`: record a challenge query or a
+  collection tweak, and clear the bit if the query breaks a condition.
+* `TweakableHash.SourceFinalValidity.Invariant`: the bit equals `validBool` of the state.
+* `TweakableHash.SourceFinalValidity.collectionSpec`,
+  `TweakableHash.SourceFinalValidity.collectionOracle`: the collection oracle that answers every
+  query with the member's hash and records its tweak.
+
+## Main statements
+
+* `TweakableHash.SourceFinalValidity.validBool_eq_true_iff`: `validBool` decides `Valid`.
+* `TweakableHash.SourceFinalValidity.invariant_initial`,
+  `TweakableHash.SourceFinalValidity.Invariant.recordTarget`,
+  `TweakableHash.SourceFinalValidity.Invariant.recordCollection`: the invariant holds initially and
+  after each recording step.
+* `TweakableHash.SourceFinalValidity.Invariant.eq_decide`: under the invariant, the bit is
+  `decide (Valid …)`.
+* `TweakableHash.SourceFinalValidity.preservesInv_privateRandomness`,
+  `TweakableHash.SourceFinalValidity.preservesInv_collectionOracle`: the private-randomness and
+  collection parts of a game's oracles preserve the invariant.
 -/
 
 @[expose] public section
@@ -31,7 +66,8 @@ open OracleComp OracleSpec
 
 variable {ι PkSeed Tweak Y Q : Type}
 
-/-- Histories and sticky validity bit shared by a target oracle and a collection oracle. -/
+/-- The state shared by the challenge oracle and the collection oracle of a source-final-validity
+game: both histories and the sticky validity bit. -/
 structure State (Q Tweak : Type) where
   /-- Every target query, including queries issued after the game became invalid. -/
   challenges : List Q
@@ -189,10 +225,11 @@ abbrev collectionSpec (thColl : TweakableHashCollection ι PkSeed Tweak Y) :
   _ →ₒ Y
 
 /-- The always-answering collection oracle for source-final-validity games. -/
+@[simps]
 def collectionOracle [DecidableEq Tweak] (tweakOf : Q → Tweak)
     (thColl : TweakableHashCollection ι PkSeed Tweak Y) (pk : PkSeed) :
-    QueryImpl (collectionSpec thColl) (StateT (State Q Tweak) ProbComp) :=
-  fun q => do
+    QueryImpl (collectionSpec thColl) (StateT (State Q Tweak) ProbComp) where
+  toFun q := do
     let st ← get
     set (st.recordCollection tweakOf q.2.1)
     return thColl.eval q.1 pk q.2.1 q.2.2
@@ -204,11 +241,11 @@ theorem collectionOracle_run [DecidableEq Tweak] (tweakOf : Q → Tweak)
     (q : (i : ι) × Tweak × thColl.Msg i) (st : State Q Tweak) :
     (collectionOracle tweakOf thColl pk q).run st =
       pure (thColl.eval q.1 pk q.2.1 q.2.2, st.recordCollection tweakOf q.2.1) := by
-  simp [collectionOracle]
+  simp [collectionOracle_apply]
 
 /-- At the empty collection (`ι := Empty`) the oracle's query type is uninhabited, so a game
-instantiated there cannot issue a collection query at all. This is what makes the stand-alone notion
-recovered rather than merely approximated, so it is pinned rather than asserted. -/
+instantiated there cannot issue a collection query at all. The game at the empty collection is
+therefore exactly the stand-alone notion, not an approximation of it. -/
 theorem isEmpty_domain_collectionSpec_empty :
     IsEmpty (collectionSpec (TweakableHashCollection.empty PkSeed Tweak Y)).Domain :=
   ⟨fun q => q.1.elim⟩

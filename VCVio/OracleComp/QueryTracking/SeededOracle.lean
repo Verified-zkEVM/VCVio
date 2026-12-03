@@ -13,15 +13,57 @@ public import VCVio.OracleComp.QueryTracking.Structures
 import VCVio.OracleComp.Coercions.SubSpec.Measure
 
 /-!
-# Pre-computing Results of Oracle Queries
+# Answering Oracle Queries from Pre-generated Seeds
 
-This file defines a function `QueryImpl.withPregen` that modifies a query implementation
-to take in a list of pre-chosen outputs to use when answering queries.
-Uses `StateT` so that consumed seed values are threaded to subsequent queries.
+This file defines the handler transformer `QueryImpl.withPregen` and the seeded oracle
+`OracleSpec.seededOracle`. Given a handler `so : QueryImpl spec m`, the handler `so.withPregen`
+keeps a seed of type `QuerySeed spec`, a list of pre-generated answers for each oracle index, in
+a `StateT` layer over `m`. On a query `t` whose seed list is `u :: us`, it returns `u` without
+calling `so` and leaves `us` at `t`. On a query whose seed list is empty, it calls `so t` and
+leaves the seed unchanged.
 
-Note that ordering is subtle, for example `so.withCaching.withPregen` will first check for seeds
-and not cache the result if one is found, while `so.withPregen.withCaching` checks the cache first,
-and include seed values into the cache after returning them.
+`OracleSpec.seededOracle` applies the transformer to the forwarding handler `QueryImpl.id' spec`,
+which answers each query by making it: it answers from the seed while the seed lasts and makes
+the query otherwise. Run it as `(simulateQ spec.seededOracle oa).run' seed`. The seed-based
+forking lemma `OracleComp.seededFork` (in `CryptoFoundations/SeededFork.lean`) samples a seed
+with `OracleComp.generateSeed`, runs the adversary against `seededOracle`, and runs it again on
+the seed cut after the fork point and extended with a fresh answer.
+
+## Main definitions
+
+* `QueryImpl.withPregen`: the handler transformer that answers each query from a
+  `QuerySeed spec` while the seed has an answer at that index, and from the base handler
+  otherwise.
+* `OracleSpec.seededOracle`: `(QueryImpl.id' spec).withPregen`, which answers a computation's
+  queries from a seed and makes the query when the seed has run out at that index.
+
+## Main statements
+
+* `QueryImpl.withPregen_run_cons`, `QueryImpl.withPregen_run_nil`: one step of `so.withPregen`
+  when the seed list at the query is nonempty and when it is empty.
+* `seededOracle.run'_bind_query_eq_pop`: a query followed by a continuation either consumes the
+  answer popped by `QuerySeed.pop` or makes a fresh query.
+* `seededOracle.evalDist_liftComp_generateSeed_bind_simulateQ_run'`: running `oa` against
+  `seededOracle` on a seed sampled by `generateSeed` has the same output distribution as `oa`.
+* `seededOracle.evalDist_liftComp_uniformSample_bind_simulateQ_run'_addValue`: appending a
+  uniformly sampled answer at one index to the seed does not change the output distribution.
+* `seededOracle.evalDistEq_liftComp_generateSeed_takeAtIndex_run'`: cutting a generated seed
+  after the first `k` answers at index `i₀` does not change the joint distribution of the cut
+  seed and the output.
+* `seededOracle.isPerIndexQueryBound_run'_of_seedCoverage`: if `oa` satisfies the per-index
+  query bound `qb` and the seed holds at least `qb t - residual t` answers at each `t`, the
+  seeded run makes at most `residual t` live queries at each `t`.
+* `seededOracle.isPerIndexQueryBound_run'_takeAtIndex`: running from a seed cut after `k`
+  answers at index `i` makes live queries only at `i`, at most `qb i - k` of them.
+* `OracleComp.IsTotalQueryBound.simulateQ_run_withPregen`, with the variants for
+  `IsQueryBoundP` and `IsPerIndexQueryBound`: a query bound on `oa` also bounds
+  `(simulateQ so.withPregen oa).run seed` when each `so t` makes at most one query.
+
+## Implementation notes
+
+The order of transformers matters. In `so.withCaching.withPregen` the seed is checked first,
+and an answer taken from the seed is not cached. In `so.withPregen.withCaching` the cache is
+checked first, and on a miss the answer, whether it comes from the seed or from `so`, is cached.
 -/
 
 @[expose] public section
@@ -38,12 +80,13 @@ namespace QueryImpl
 
 variable {m : Type u → Type v} [Monad m]
 
-/-- Modify a `QueryImpl` to check for pregenerated responses for oracle queries first.
-If a seed value is available for the query, it is used and the seed is consumed (the tail
-replaces the head). When no seed remains, falls back to the underlying implementation. -/
+/-- Answer queries from a seed of pre-generated answers before calling `so`. The handler
+`so.withPregen` keeps a seed of type `QuerySeed spec` in a `StateT` layer over `m`. On a query `t`
+whose seed list is `u :: us`, it returns `u` without calling `so` and leaves `us` at `t`. On a
+query whose seed list is empty, it calls `so t` and leaves the seed unchanged. -/
 def withPregen (so : QueryImpl spec m) :
-    QueryImpl spec (StateT (QuerySeed spec) m) :=
-  fun t => StateT.mk fun seed =>
+    QueryImpl spec (StateT (QuerySeed spec) m) where
+  toFun t := StateT.mk fun seed =>
     match seed t with
     | u :: us => pure (u, seed.update t us)
     | [] => (·, seed) <$> so t
@@ -124,6 +167,9 @@ namespace OracleComp
 
 variable {ι' : Type u} {spec' : OracleSpec ι'} {α : Type u}
 
+/-- If `oa` makes at most `n` queries satisfying `p`, each `so t` with `p t` makes at most one
+query satisfying `q`, and each `so t` with `¬ p t` makes none, then
+`(simulateQ so.withPregen oa).run seed` makes at most `n` queries satisfying `q`. -/
 theorem IsQueryBoundP.simulateQ_run_withPregen
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     (so : QueryImpl spec (OracleComp spec'))
@@ -138,6 +184,8 @@ theorem IsQueryBoundP.simulateQ_run_withPregen
     (fun t hnp s' => QueryImpl.isQueryBoundP_run_withPregen so t (hstep_np t hnp) s')
     seed
 
+/-- If `oa` makes at most `n` queries and each `so t` makes at most one, then
+`(simulateQ so.withPregen oa).run seed` makes at most `n` queries. -/
 theorem IsTotalQueryBound.simulateQ_run_withPregen
     (so : QueryImpl spec (OracleComp spec))
     {oa : OracleComp spec α} {n : ℕ}
@@ -149,6 +197,8 @@ theorem IsTotalQueryBound.simulateQ_run_withPregen
     (fun t s' => QueryImpl.isTotalQueryBound_run_withPregen so t (hstep t) s')
     seed
 
+/-- If `oa` satisfies the per-index query bound `qb` and each `so t` queries only `t`, at most
+once, then `(simulateQ so.withPregen oa).run seed` also satisfies `qb`. -/
 theorem IsPerIndexQueryBound.simulateQ_run_withPregen
     (so : QueryImpl spec (OracleComp spec))
     {oa : OracleComp spec α} {qb : ι → ℕ}
@@ -162,18 +212,21 @@ theorem IsPerIndexQueryBound.simulateQ_run_withPregen
 
 end OracleComp
 
-/-- Use pregenerated oracle responses for queries, falling back to the real oracle
-when the seed is exhausted. Seed consumption is tracked via `StateT`. -/
+/-- The seeded oracle for `spec`: `(QueryImpl.id' spec).withPregen`. It keeps a seed of type
+`QuerySeed spec`. On a query `t` it returns and removes the next pre-generated answer at `t`, and
+makes the query `t` to `spec` when the seed has no answer left at `t`. Run it as
+`(simulateQ spec.seededOracle oa).run' seed`. The seeded forking lemma `OracleComp.seededFork`
+runs an adversary against it on a seed sampled by `OracleComp.generateSeed`. -/
 def OracleSpec.seededOracle :
     QueryImpl spec (StateT (QuerySeed spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withPregen
+  (QueryImpl.id' spec).withPregen
 
 namespace seededOracle
 
 /-- Definitional unfold of `seededOracle` as the pregen handler over the lifting handler. -/
 lemma eq_withPregen :
     (spec.seededOracle : QueryImpl spec (StateT (QuerySeed spec) (OracleComp spec))) =
-      (QueryImpl.ofLift spec (OracleComp spec)).withPregen := rfl
+      (QueryImpl.id' spec).withPregen := rfl
 
 /-- Seed-hit: `seededOracle t` returns the head of the seed list with no underlying query. -/
 lemma run_cons {t : spec.Domain} {seed : QuerySeed spec} {u : spec.Range t}
@@ -184,7 +237,7 @@ lemma run_cons {t : spec.Domain} {seed : QuerySeed spec} {u : spec.Range t}
 /-- Seed-miss: `seededOracle t` falls back to a single underlying `query t`. -/
 lemma run_nil {t : spec.Domain} {seed : QuerySeed spec} (h : seed t = []) :
     (seededOracle t).run seed = (·, seed) <$> (liftM (query t) : OracleComp spec _) := by
-  rw [eq_withPregen, QueryImpl.withPregen_run_nil _ h, QueryImpl.ofLift_apply]
+  rw [eq_withPregen, QueryImpl.withPregen_run_nil _ h, QueryImpl.id'_apply]
 
 @[simp]
 lemma apply_eq (t : spec.Domain) :
@@ -618,7 +671,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {spec
     (h : OracleComp.IsTotalQueryBound oa n) (seed : QuerySeed spec₀) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.seededOracle oa).run seed) n := by
   rw [eq_withPregen]
-  exact OracleComp.IsTotalQueryBound.simulateQ_run_withPregen _ h
+  exact OracleComp.IsTotalQueryBound.simulateQ_run_withPregen (QueryImpl.ofLift spec₀ _) h
     (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) seed
 
 theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {spec₀ : OracleSpec ι₀}
@@ -639,7 +692,7 @@ theorem isPerIndexQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {s
   rw [eq_withPregen]
   refine OracleComp.IsPerIndexQueryBound.simulateQ_run_withPregen _ h ?_ seed
   intro t
-  rw [QueryImpl.ofLift_apply]
+  rw [QueryImpl.id'_apply]
   exact (OracleComp.isPerIndexQueryBound_query_iff t (Function.update 0 t 1)).mpr (by
     simp [Function.update_self])
 

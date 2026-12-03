@@ -12,10 +12,50 @@ public import PolyFun.PFunctor.Lens.Cartesian
 public import PolyFun.PFunctor.Free.WP
 
 /-!
-# Oracle-signature inclusions
+# Inclusions of oracle specifications
 
-Polynomial lenses implement oracle-signature inclusions. Cartesian response translations preserve
-operational possibilities; semantic preservation is expressed separately by the chosen measures.
+An inclusion `spec ⊂ₒ superSpec` (the class `OracleSpec.SubSpec`) says how to answer each query
+of `spec` with one query of `superSpec`: the query `t` becomes the query `onQuery t`, and an
+answer `u` to that query is translated back to the answer `onResponse t u` to `t`. With an
+inclusion, a computation `oa : OracleComp spec α` can run where the oracles of `superSpec` are
+available: the coercion `(oa : OracleComp superSpec α)` is `OracleComp.liftComp oa superSpec`.
+The two translation maps form a lens of polynomial functors, `OracleSpec.SubSpec.toLens`.
+
+An inclusion may reach only some answers of `spec`. A lawful inclusion
+(`OracleSpec.LawfulSubSpec`) translates the answers to each query bijectively. Lifting along it
+keeps the support of a computation (`OracleComp.support_liftComp`). The output distributions of
+lifted computations are in `VCVio.OracleComp.Coercions.SubSpec.Measure`.
+
+## Main definitions
+
+* `OracleSpec.SubSpec spec superSpec`, written `spec ⊂ₒ superSpec`: the translation of queries
+  of `spec` into queries of `superSpec` and of their answers back.
+* `OracleSpec.SubSpec.toLens`: the translation as a lens
+  `PFunctor.Lens spec.toPFunctor superSpec.toPFunctor`.
+* `OracleSpec.SubSpec.trans`: the composite of two inclusions.
+* `OracleSpec.LawfulSubSpec`, written `spec ˡ⊂ₒ superSpec`: each answer translation
+  `onResponse t` is a bijection.
+* `OracleSpec.DisjointSubSpec`, written `spec₁ ⊥ₒ[superSpec] spec₂`: two inclusions into
+  `superSpec` send queries to disjoint sets.
+* `OracleComp.liftComp oa superSpec`: `oa` with each query replaced by its lift into
+  `superSpec`. It is also the `MonadLift (OracleComp spec) (OracleComp superSpec)` instance, and
+  there are lifts for `OptionT` and `StateT` over `OracleComp`.
+
+## Main statements
+
+* `OracleComp.liftComp_bind`, `OracleComp.liftComp_eq_liftM`: lifting commutes with `bind`,
+  and `liftComp` is the coercion `liftM`.
+* `OracleComp.support_liftComp`: lifting along a lawful inclusion does not change the support.
+* `OracleComp.mem_support_of_mem_support_liftComp`: along any query lift, the support of the
+  lifted computation is contained in the support of the original.
+* `OracleComp.liftComp_liftComp`, `OracleComp.liftComp_inst_irrel`: two routes of lifts that
+  agree on single queries give the same lifted computation.
+
+## Implementation notes
+
+The lift `MonadLift (OracleComp spec) (OracleComp superSpec)` has low priority. The docstring of
+the instance explains how this makes a self-lift the identity by definition and keeps the lift
+of a single query from going through `OracleComp.liftComp`.
 -/
 
 public section
@@ -31,20 +71,16 @@ variable {ι : Type u} {τ : Type v}
 
 namespace OracleSpec
 
-/-- Inclusion of one set of oracles into another, packaged as a polynomial-functor
-lens between the underlying `OracleSpec`s. Carries the forward translation
-`onQuery` on query inputs and the fiberwise backward translation `onResponse`
-on query responses, plus the resulting `MonadLift` action.
+/-- An inclusion of the oracles of `spec` into those of `superSpec`, written
+`spec ⊂ₒ superSpec`. It says how to answer a query of `spec` with one query of `superSpec`:
+`onQuery` translates the query, and `onResponse t` translates an answer to `onQuery t` back to
+an answer to `t`. The class extends `MonadLift (OracleQuery spec) (OracleQuery superSpec)`, and
+`liftM_eq_lift` states that this lift applies the two translations. Together they form a lens
+(`OracleSpec.SubSpec.toLens`). `OracleSpec.SubSpec.liftQuery q` is the translation of a query
+`q`.
 
-The `MonadLift` action and the lens data are related by the public coherence equation
-`liftM_eq_lift`. Concrete inclusions supply their query action alongside the query and response
-translations. `SubSpec.liftQuery` and `SubSpec.toLens` expose those constructions independently of
-any measure interpretation.
-
-Informally, `spec ⊂ₒ superSpec` says that any query to an oracle of `spec`
-can be perfectly simulated by a query to an oracle of `superSpec`. We avoid
-the built-in `Subset` notation because we care about the actual data of the
-mapping (it is needed when defining type coercions), not just its existence. -/
+`⊂ₒ` is a separate notation from `⊂` because the coercions need the translation maps
+themselves, not only the fact that an inclusion exists. -/
 class SubSpec (spec : OracleSpec.{u, w} ι) (superSpec : OracleSpec.{v, w} τ)
     extends MonadLift (OracleQuery spec) (OracleQuery superSpec) where
   /-- Forward translation on query inputs (oracle indices). -/
@@ -71,9 +107,9 @@ backward fiber on the continuation. Used as the canonical reduced form of
     OracleQuery superSpec α :=
   ⟨h.onQuery q.input, q.cont ∘ h.onResponse q.input⟩
 
-/-- The polynomial-functor lens between the underlying `PFunctor`s carried by
-a `SubSpec` instance. This is the lens-level view of the data; concrete
-properties (like cartesianness via `LawfulSubSpec`) are stated on this lens.
+/-- The lens `PFunctor.Lens spec.toPFunctor superSpec.toPFunctor` of an inclusion: `onQuery` on
+queries and `onResponse` on answers. Properties of the inclusion, such as cartesianness under
+`LawfulSubSpec`, are stated on this lens.
 
 The other half of the data, `monadLift`, is fixed by `liftM_eq_lift` to be
 the standard action of this lens on `OracleQuery`. -/
@@ -89,7 +125,8 @@ def toLens (h : SubSpec spec superSpec) :
 @[simp] lemma toLens_toFunB (h : SubSpec spec superSpec) :
     h.toLens.toFunB = h.onResponse := rfl
 
-/-- Transitivity of `SubSpec`: lens composition. -/
+/-- The composite of two inclusions: translate a query along `h₁` and then `h₂`, and translate
+the answer back along `h₂` and then `h₁`. Its lens is the composite lens (`trans_toLens`). -/
 @[expose, reducible] def trans (h₁ : spec ⊂ₒ superSpec) (h₂ : superSpec ⊂ₒ spec₃) :
     spec ⊂ₒ spec₃ where
   monadLift q :=
@@ -116,9 +153,11 @@ bijectivity because the canonical `SubSpec` instances embed a small spec
 into a larger one (e.g. `spec₁ ⊂ₒ (spec₁ + spec₂)` with `onQuery = Sum.inl`),
 and these embeddings are essential to the API.
 
-Cartesianness preserves operational possibilities and permits transport of uniform measures.
-Preservation of arbitrary weighted measures is a separate semantic contract. The public
-`LawfulSubSpec.toLens_isCartesian` equation exposes the polynomial lens certificate. -/
+Along a lawful inclusion, a lifted computation has the same support as the original
+(`OracleComp.support_liftComp`) and, when both specifications answer uniformly, the same
+distribution (`OracleComp.evalDistEq_liftComp_uniform`). For other answer distributions the
+lift needs a hypothesis on single queries (`OracleComp.evalDist_liftComp_of_evalDistEq`). The
+instance `LawfulSubSpec.toLens_isCartesian` states that the lens is cartesian. -/
 class LawfulSubSpec (spec : OracleSpec.{u, w} ι) (superSpec : OracleSpec.{v, w} τ)
     [h : SubSpec spec superSpec] : Prop where
   /-- The backward translation is bijective on every fiber. -/
@@ -134,20 +173,16 @@ namespace LawfulSubSpec
 variable {ι : Type u} {τ : Type v} {spec : OracleSpec ι} {superSpec : OracleSpec τ}
     [h : spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec]
 
-/-- The lens-level statement of `LawfulSubSpec`: the underlying
-`PFunctor.Lens` is cartesian. This makes the dictionary between the
-oracle-spec layer and the polynomial-functor lens layer explicit. -/
-lemma toLens_isCartesian : h.toLens.IsCartesian := fun t =>
-  onResponse_bijective (h := h) t
+/-- The lens of a lawful sub-spec embedding is cartesian at each query. -/
+instance toLens_isCartesian : h.toLens.IsCartesian where
+  bijective t := onResponse_bijective (h := h) t
 
 
 end LawfulSubSpec
 
-/-- Two oracle-spec inclusions into the same ambient spec have disjoint query
-images.
-
-Lawfulness concerns bijective response translations, while disjointness says the two lifted
-query namespaces do not overlap inside the ambient interface. -/
+/-- Two inclusions of `spec₁` and `spec₂` into the same `superSpec` send queries to disjoint
+sets: no query of `spec₁` and query of `spec₂` become the same query of `superSpec`. This is
+independent of lawfulness, which is about the translation of answers. -/
 class DisjointSubSpec
     {ι₁ : Type u} {ι₂ : Type v} {τ : Type w'}
     (spec₁ : OracleSpec.{u, w} ι₁) (spec₂ : OracleSpec.{v, w} ι₂)
@@ -157,7 +192,8 @@ class DisjointSubSpec
   disjoint_onQuery (t₁ : spec₁.Domain) (t₂ : spec₂.Domain) :
     h₁.onQuery t₁ ≠ h₂.onQuery t₂
 
-/-- Oracle-spec inclusions with disjoint query images in an ambient interface. -/
+/-- `spec₁ ⊥ₒ[superSpec] spec₂`: the inclusions of `spec₁` and `spec₂` into `superSpec` send
+queries to disjoint sets. -/
 macro:50 lhs:term " ⊥ₒ[" ambient:term "] " rhs:term : term =>
   `(DisjointSubSpec $lhs $rhs $ambient)
 
@@ -166,8 +202,8 @@ end OracleSpec
 
 namespace OracleComp
 
-/-- Lifting a primitive query through a signature inclusion first translates the query and
-then inserts it into the target free program. -/
+/-- Lifting a single query into `OracleComp superSpec` first lifts it to a query of `superSpec`
+and then makes that query. -/
 lemma liftM_eq_liftM_liftM [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
     (q : OracleQuery spec α) :
     (liftM q : OracleComp superSpec α) =
@@ -175,20 +211,22 @@ lemma liftM_eq_liftM_liftM [MonadLiftT (OracleQuery spec) (OracleQuery superSpec
 
 section liftComp
 
-/-- Lift a computation from `spec` to `superSpec` using a `SubSpec` instance on queries.
-Usually `liftM` should be preferred but this can allow more explicit annotation. -/
+/-- Lift a computation from `spec` to `superSpec`: replace each query `t` by the lift of
+`query t` along the query-level lift `MonadLiftT (OracleQuery spec) (OracleQuery superSpec)`.
+An `OracleSpec.SubSpec` instance provides such a lift. The coercion `liftM` is usually enough;
+`liftComp` names the target specification explicitly. -/
 @[expose]
 def liftComp (mx : OracleComp spec α) (superSpec : OracleSpec τ)
     [h : MonadLiftT (OracleQuery spec) (OracleQuery superSpec)] :
     OracleComp superSpec α :=
-    simulateQ (fun t => liftM (spec.query t)) mx
+    simulateQ (r := OracleComp superSpec) ⟨fun t => liftM (spec.query t)⟩ mx
 
 variable (superSpec : OracleSpec τ)
     [h : MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
 
 @[grind =, aesop unsafe norm]
 lemma liftComp_def (mx : OracleComp spec α) : liftComp mx superSpec =
-    simulateQ (fun t => liftM (spec.query t)) mx := rfl
+    simulateQ (r := OracleComp superSpec) ⟨fun t => liftM (spec.query t)⟩ mx := rfl
 
 @[simp]
 lemma liftComp_pure (x : α) : liftComp (pure x : OracleComp spec α) superSpec = pure x := rfl
@@ -276,9 +314,8 @@ variable {ι : Type u} {τ : Type v}
   {spec : OracleSpec ι} {superSpec : OracleSpec τ} {α : Type w}
   [h : spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec]
 
-/-- Support is preserved by `liftComp`: lifting a computation to a larger oracle spec
-does not change which outputs are reachable. This is the support analogue of
-the uniform-measure lifting law. -/
+/-- Lifting along a lawful inclusion does not change which outputs are reachable. This is the
+support counterpart of `OracleComp.evalDistEq_liftComp_uniform`. -/
 lemma support_liftComp (mx : OracleComp spec α) :
     support (liftComp mx superSpec) = support mx := by
   simp only [liftComp]
@@ -306,7 +343,7 @@ end liftComp_support
 
 Registered as a low-priority `MonadLift` (not `MonadLiftT`) so that:
 
-* For `spec = superSpec`, Lean's built-in `MonadLiftT.refl` (which is
+* For `spec = superSpec`, Lean's built-in `instMonadLiftT` (which is
   definitionally `id`) wins typeclass resolution. This is what
   `Std.WP.Spec.UnfoldLift.monadLift_refl` (a `rfl`-based lemma) needs in
   order to peel off spurious self-lifts inside terms `vcgen` walks.
@@ -322,7 +359,7 @@ Registered as a low-priority `MonadLift` (not `MonadLiftT`) so that:
   `spec ≠ superSpec`, the high-priority built-in fails (no
   `MonadLiftT (OracleComp _) (OracleQuery _)`), Lean backtracks to this
   low-priority instance, and the recursive subgoal collapses via
-  `MonadLiftT.refl`. The result is a single `liftComp mx superSpec`. -/
+  `instMonadLiftT`. The result is a single `liftComp mx superSpec`. -/
 instance (priority := low) [MonadLift (OracleQuery spec) (OracleQuery superSpec)] :
     MonadLift (OracleComp spec) (OracleComp superSpec) where
   monadLift mx := liftComp mx superSpec
@@ -331,6 +368,16 @@ instance (priority := low) [MonadLift (OracleQuery spec) (OracleQuery superSpec)
 @[simp, aesop safe norm]
 lemma liftComp_eq_liftM [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
     (mx : OracleComp spec α) : liftComp mx superSpec = (liftM mx : OracleComp superSpec α) := rfl
+
+/-- `liftComp_query` in the `liftM` normal form. `liftComp_eq_liftM` rewrites a `liftComp` to
+`liftM` before `liftComp_query` can fire, so pass this lemma to `simp` when a lifted query remains.
+It is not `@[simp]`, because it would fire before root lemmas such as
+`QueryImpl.simulateQ_add_liftM_right`. -/
+lemma liftM_liftM_query [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
+    (q : OracleQuery spec α) :
+    (liftM (liftM q : OracleComp spec α) : OracleComp superSpec α) =
+      q.cont <$> (liftM (spec.query q.input) : OracleComp superSpec _) :=
+  liftComp_query superSpec q
 
 /-- Peel the outermost step off a *chained* `OracleComp`-level lift: a `liftM` whose
 `MonadLiftT (OracleComp spec) (OracleComp spec₃)` instance is the transitive composition of
@@ -342,7 +389,7 @@ remaining lift. Typeclass resolution builds exactly this shape (via
 `spec + spec₂`. None of the single-step lemmas (`liftComp_eq_liftM`, `liftComp_query`, …)
 can engage such a chain directly, since their statements bake in the one-step instance.
 
-Not `@[simp]`: with `spec = superSpec` the remaining chain can be `MonadLiftT.refl`, and the
+Not `@[simp]`: with `spec = superSpec` the remaining chain can be `instMonadLiftT`, and the
 right-hand side would then re-match the left-hand side. Use via explicit `rw`, then rewrite
 the inner lift with `← liftComp_eq_liftM` and proceed with the `liftComp` API. -/
 lemma liftM_eq_liftComp_liftM {κ : Type*} {spec₃ : OracleSpec κ}
@@ -358,19 +405,16 @@ instance [MonadLift (OracleQuery spec) (OracleQuery superSpec)] :
   monadLift_bind mx my := liftComp_bind superSpec mx my
 
 /-- Self-lift on `OracleComp` is definitionally `id`, supplied by Lean's
-built-in `MonadLiftT.refl` thanks to the low-priority `MonadLift` instance
+built-in `instMonadLiftT` thanks to the low-priority `MonadLift` instance
 above (which causes the parametric path to lose typeclass resolution to
-`MonadLiftT.refl` when `spec = superSpec`). -/
+`instMonadLiftT` when `spec = superSpec`). -/
 @[simp]
 lemma monadLift_eq_self {α} (mx : OracleComp spec α) :
     (monadLift mx : OracleComp spec α) = mx := rfl
 
-/-! Regression smoke-tests for the instance-priority invariants above. The
-`rfl` proofs are the load-bearing signal: if priority drifts so that the
-parametric `MonadLift` beats `MonadLiftT.refl`, the self-lift stops being
-definitionally `id` and the `rfl` below breaks. Similarly, the
-`MonadLiftT` synthesis check guards against future refactors that would
-remove the transitive lift chain. -/
+/-! The examples below check the instance priorities above. If the parametric `MonadLift`
+won over `instMonadLiftT`, the self-lift would no longer be `id` by definition and the `rfl`
+proof would fail. The `MonadLiftT` examples check that the transitive lift is found. -/
 
 example (mx : OracleComp spec Nat) :
     (monadLift mx : OracleComp spec Nat) = mx := rfl
@@ -390,12 +434,13 @@ section OptionT
 
 instance [MonadLift (OracleQuery spec) (OracleQuery superSpec)] :
     MonadLift (OptionT (OracleComp spec)) (OptionT (OracleComp superSpec)) where
-  monadLift mx := OptionT.mk (simulateQ (fun t => liftM (query t)) (OptionT.run mx))
+  monadLift mx := OptionT.mk
+    (simulateQ (r := OracleComp superSpec) ⟨fun t => liftM (spec.query t)⟩ (OptionT.run mx))
 
 @[simp]
 lemma liftM_OptionT_eq [MonadLift (OracleQuery spec) (OracleQuery superSpec)]
     (mx : OptionT (OracleComp spec) α) : (liftM mx : OptionT (OracleComp superSpec) α) =
-      let impl : QueryImpl spec (OracleComp superSpec) := fun t => liftM (query t)
+      let impl : QueryImpl spec (OracleComp superSpec) := ⟨fun t => liftM (spec.query t)⟩
       simulateQ impl mx := rfl
 
 lemma liftM_failure [MonadLift (OracleQuery spec) (OracleQuery superSpec)] :

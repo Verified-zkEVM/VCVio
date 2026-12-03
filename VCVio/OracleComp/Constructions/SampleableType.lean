@@ -16,7 +16,7 @@ public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.EvalDist.AnswerMeasure
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.EvalDist.Monad.UniformTable
-public import ToMathlib.Probability.UniformOn
+public import ToCslib.Probability.UniformOn
 public import ToMathlib.Data.FinEnum
 public import Init.Data.UInt.Lemmas
 public import Mathlib.Data.FinEnum
@@ -25,12 +25,23 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 
 /-!
-# Uniform Selection Over a Type
+# Patching uniform function tables
 
-This file defines a typeclass `SampleableType β` for types `β` with a canonical uniform selection
-operation, using the `ProbComp` monad.
+This file proves two facts about the canonical uniform sampler `$ᵗ β` of a `SampleableType`,
+which is defined in `VCVio/OracleComp/Constructions/SampleableType/Basic.lean`. Its finite support
+is all of `β` (`finSupport_uniformSample`). And a uniform function table `$ᵗ (D → R)` stays
+uniform when some of its entries are overwritten with fresh uniform values: `patchTable l g`
+overwrites the table `g` at every point of the list `l`.
 
-Unlike `HasUniformSelect`, the class certifies full support and the uniform output measure.
+## Main definitions
+
+* `patchTable l g`: overwrite `g` at each point of `l` with a fresh draw from `$ᵗ R`.
+
+## Main statements
+
+* `finSupport_uniformSample`: the finite support of `$ᵗ α` is `Finset.univ`.
+* `evalDist_uniformSample_patchList`: a uniform table patched at the points of any list has the
+  output measure of `$ᵗ (D → R)`.
 -/
 
 @[expose] public section
@@ -47,12 +58,12 @@ lemma finSupport_uniformSample [Fintype α] [DecidableEq α] :
 
 section Marginalization
 
-/-- Patch a uniform function table at every point of a list `l`, drawing one fresh uniform value
-per list entry. With `l = []` the table is returned unchanged; with `l = d :: ds` the tail is
-patched first and the head point `d` is then overwritten with a fresh uniform draw.
+/-- Overwrite the function table `g` at every point of the list `l`, with one fresh draw from
+`$ᵗ R` per list entry. With `l = []` the table is returned unchanged; with `l = d :: ds` the tail
+is patched first and the head point `d` is then overwritten with a fresh uniform draw.
 
-This is the iterated form of `Function.update` used by `evalDist_uniformSample_patchList`: the
-outermost update is at the head, so the list is consumed head-first. -/
+This iterates `Function.update`, with the outermost update at the head of the list. A point that
+occurs several times in `l` keeps the value drawn for its first occurrence. -/
 def patchTable {D R : Type} [DecidableEq D] [SampleableType R] :
     List D → (D → R) → ProbComp (D → R)
   | [], g => pure g
@@ -69,8 +80,8 @@ lemma patchTable_cons {D R : Type} [DecidableEq D] [SampleableType R]
     patchTable (d :: ds) g =
       (do let g' ← patchTable ds g; let u ← $ᵗ R; pure (Function.update g' d u)) := rfl
 
-/-- Patching a uniform table at a finite list of coordinates with independent uniform
-draws preserves its output measure. Repeated coordinates are allowed. -/
+/-- Drawing a uniform table and patching it at the points of a list with independent uniform
+draws gives the output measure of `$ᵗ (D → R)`. Repeated points are allowed. -/
 theorem evalDist_uniformSample_patchList
     {D R : Type} [Finite D] [DecidableEq D] [Finite R] [Nonempty R]
     [MeasurableSpace R] [MeasurableSingletonClass R]

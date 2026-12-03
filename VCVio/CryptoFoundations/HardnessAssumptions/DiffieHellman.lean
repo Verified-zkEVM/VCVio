@@ -15,18 +15,51 @@ public import VCVio.OracleComp.Constructions.UniformFinMeasure
 /-!
 # Discrete Logarithm Assumptions (DLog / CDH / DDH)
 
-Standard hardness assumptions for cryptographic groups, formalized using Mathlib's
-`Module F G` for scalar multiplication.
+This file defines the discrete logarithm (DLog), computational Diffie–Hellman (CDH) and
+decisional Diffie–Hellman (DDH) problems in a group `G` with scalars in a field `F`, and the
+standard reductions between them. Each problem is a `ProbComp Bool` experiment that samples
+uniform scalars, gives the adversary multiples of a fixed generator `g`, and returns whether the
+adversary wins. A hardness assumption is a bound on the success probability or the advantage of
+every adversary in a chosen class; the file states no such bound itself.
 
-## Mathematical setup
+- **DLog**: given `(g, x • g)`, find `x`.
+- **CDH**: given `(g, a • g, b • g)`, find `(a * b) • g`.
+- **DDH**: distinguish `(g, a • g, b • g, (a * b) • g)` from `(g, a • g, b • g, c • g)`.
 
-We model a cyclic group as:
-- `F` : the scalar field (exponents), e.g. `ZMod p` for a prime-order group
-- `G` : the group of elements (e.g. elliptic curve points), with `[AddCommGroup G]`
-- `Module F G` : scalar multiplication `a • g` (corresponds to `g^a` in multiplicative notation)
-- `g : G` : a fixed generator (public system parameter)
+The reductions turn a DLog solver into a CDH solver and a CDH solver into a DDH distinguisher.
+The theorems bound the loss of each step. The step from CDH to DDH assumes that `a ↦ a • g` is a
+bijection from `F` onto `G`.
 
-## Notation correspondence
+The generic-group bounds for these problems are `GroupModel.dlogExperiment_ofGeneric_le`,
+`GroupModel.cdhExperiment_ofGeneric_le` and `GroupModel.ddhAdvantage_ofGeneric_le`.
+
+## Main definitions
+
+* `DiffieHellman.dlogExperiment`: the DLog experiment.
+* `DiffieHellman.cdhExperiment`: the CDH experiment.
+* `DiffieHellman.ddhRealExperiment`, `DiffieHellman.ddhRandomExperiment`: the DDH experiments on a
+  real Diffie–Hellman tuple and on a tuple with an independent fourth element.
+* `DiffieHellman.ddhAdvantage`: `|Pr[real = true] - Pr[random = true]|` for these experiments.
+* `DiffieHellman.ddhGame`: the single DDH game with a hidden bit.
+* `DiffieHellman.cdhToDDHReduction`, `DiffieHellman.dlogToCDHReduction`,
+  `DiffieHellman.dlogToDDHReduction`: the adversary maps of the standard reductions.
+* `DiffieHellman.dlogGenerable`: the discrete-log relation `sk • g = pk` as a
+  `GenerableRelation`.
+* `DiffieHellman.NondegenerateGenerator g`: `g` generates the finite group `G`.
+
+## Main statements
+
+* `DiffieHellman.boolBias_evalDist_ddhGame`: the Boolean bias of `ddhGame` is `ddhAdvantage`.
+* `DiffieHellman.cdhSuccess_le_uniform_add_ddhAdvantage`: CDH success is at most
+  `1 / |F|` plus the DDH advantage of `cdhToDDHReduction`.
+* `DiffieHellman.dlogSuccess_sq_le_cdhSuccess_dlogToCDHReduction`: the square of DLog success is
+  at most the CDH success of `dlogToCDHReduction`.
+* `DiffieHellman.dlogSuccess_sq_le_uniform_add_ddhAdvantage`: the square of DLog success is at
+  most `1 / |F|` plus the DDH advantage of `dlogToDDHReduction`.
+
+## Notation
+
+The file writes the group additively, as for elliptic curves:
 
 | Textbook (multiplicative) | This file (additive / EC-style) |
 |---|---|
@@ -34,11 +67,16 @@ We model a cyclic group as:
 | `g^a · g^b = g^{a+b}`    | `a • g + b • g = (a + b) • g`  |
 | `(g^a)^b = g^{ab}`       | `b • (a • g) = (b * a) • g`    |
 
-## Assumptions
+## Implementation notes
 
-- **DLog**: given `(g, x • g)`, find `x`
-- **CDH**: given `(g, a • g, b • g)`, find `(a * b) • g`
-- **DDH**: distinguish `(g, a • g, b • g, (a * b) • g)` from `(g, a • g, b • g, c • g)`
+A cyclic group is modelled by:
+- `F`: the scalar field (exponents), e.g. `ZMod p` for a prime-order group;
+- `G`: the group of elements (e.g. elliptic curve points), with `[AddCommGroup G]`;
+- `Module F G`: scalar multiplication `a • g` (`g^a` in multiplicative notation);
+- `g : G`: a fixed generator (a public system parameter).
+
+The experiments sample only scalars in `F`, never elements of `G`. They are therefore defined
+for any `Module F G`, whether or not `g` generates `G`.
 -/
 
 @[expose] public section
@@ -61,8 +99,9 @@ section DLog
 
 variable [DecidableEq F] [SampleableType F]
 
-/-- DLog experiment: sample a random scalar `x`, give the adversary `(g, x • g)`,
-and check whether the adversary's guess equals `x`. -/
+/-- The DLog experiment. It samples a uniform scalar `x : F`, gives the adversary
+`(g, x • g)`, and returns `true` when the adversary's output `x'` equals `x`. The DLog success
+probability of the adversary is `Pr[dlogExperiment g adversary = true]`. -/
 def dlogExperiment (g : G) (adversary : DLogAdversary F G) : ProbComp Bool := do
   let x ← $ᵗ F
   let x' ← adversary g (x • g)
@@ -81,8 +120,9 @@ section CDH
 
 variable [SampleableType F] [DecidableEq G]
 
-/-- CDH experiment: sample random scalars `a, b`, give the adversary `(g, a • g, b • g)`,
-and check whether the adversary's output equals `(a * b) • g`. -/
+/-- The CDH experiment. It samples independent uniform scalars `a, b : F`, gives the adversary
+`(g, a • g, b • g)`, and returns `true` when the adversary's output `h : G` equals
+`(a * b) • g`. The CDH success probability is `Pr[cdhExperiment g adversary = true]`. -/
 def cdhExperiment (g : G) (adversary : CDHAdversary F G) : ProbComp Bool := do
   let a ← $ᵗ F; let b ← $ᵗ F
   let h ← adversary g (a • g) (b • g)
@@ -102,13 +142,15 @@ section DDH
 
 variable [SampleableType F]
 
-/-- DDH game: sample random scalars `a, b` and a bit. If the bit is `true`, set
-`c = a * b` (the real DH scalar); otherwise sample `c ← $ᵗ F` independently. The adversary
-receives `(g, a • g, b • g, c • g)` and wins by guessing the bit. Its Boolean bias is
+/-- The DDH game with a hidden bit. It samples uniform scalars `a, b : F` and a uniform bit. If
+the bit is `true`, it sets `c = a * b` (the real DH scalar); otherwise it samples `c ← $ᵗ F`
+independently. The adversary receives `(g, a • g, b • g, c • g)` and outputs a guess `b'`, and
+the game returns `true` when `b'` equals the bit. Its Boolean bias
+`|Pr[b' = bit] - Pr[b' ≠ bit]|`, twice the textbook `|Pr[b' = bit] - 1/2|`, equals
 `ddhAdvantage` (`boolBias_evalDist_ddhGame`).
 
-All sampling is from the scalar field `F`, so the game is well-defined for any
-`Module F G` without requiring that `g` generates all of `G`. -/
+The game samples only from the scalar field `F`. It is therefore defined for any `Module F G`,
+whether or not `g` generates all of `G`. -/
 def ddhGame (g : G) (adversary : DDHAdversary F G) : ProbComp Bool := do
   let a ← $ᵗ F; let b ← $ᵗ F
   let bit ← $ᵗ Bool
@@ -118,19 +160,22 @@ def ddhGame (g : G) (adversary : DDHAdversary F G) : ProbComp Bool := do
 
 /-! ## DDH: real and random experiments -/
 
-/-- DDH real experiment: the adversary receives a genuine DH triple
-`(g, a • g, b • g, (a * b) • g)`. -/
+/-- The real DDH experiment. It samples independent uniform scalars `a, b : F`, gives the
+adversary the Diffie–Hellman tuple `(g, a • g, b • g, (a * b) • g)`, and returns the
+adversary's output bit. -/
 def ddhRealExperiment (g : G) (adversary : DDHAdversary F G) : ProbComp Bool := do
   let a ← $ᵗ F; let b ← $ᵗ F
   adversary g (a • g) (b • g) ((a * b) • g)
 
-/-- DDH random experiment: the adversary receives `(g, a • g, b • g, c • g)` with independent
-`c ← $ᵗ F`. -/
+/-- The random DDH experiment. It samples independent uniform scalars `a, b, c : F`, gives the
+adversary `(g, a • g, b • g, c • g)`, and returns the adversary's output bit. -/
 def ddhRandomExperiment (g : G) (adversary : DDHAdversary F G) : ProbComp Bool := do
   let a ← $ᵗ F; let b ← $ᵗ F; let c ← $ᵗ F
   adversary g (a • g) (b • g) (c • g)
 
-/-- DDH advantage: the Boolean distance between the real and random DDH experiments. -/
+/-- The DDH advantage: the Boolean distance
+`|Pr[ddhRealExperiment g adversary = true] - Pr[ddhRandomExperiment g adversary = true]|`
+between the real and random DDH experiments. -/
 noncomputable def ddhAdvantage (g : G) (adversary : DDHAdversary F G) : ℝ≥0∞ :=
   𝒟[ddhRealExperiment g adversary].boolDist 𝒟[ddhRandomExperiment g adversary]
 
@@ -199,9 +244,10 @@ theorem ddhRealExperiment_cdhToDDHReduction_eq_cdhExperiment (g : G)
     ddhRealExperiment g (cdhToDDHReduction (F := F) adversary) = cdhExperiment g adversary :=
   rfl
 
-/-- In the random DDH experiment, the CDH-to-DDH reduction only matches the target with the uniform
-baseline probability. The bijectivity assumption identifies scalar samples with uniformly sampled
-group elements in the subgroup generated by `g`. -/
+/-- In the random DDH experiment, the CDH-to-DDH reduction outputs `true` with probability
+exactly `1 / |F|`. The CDH adversary's output does not depend on `c`, and since `a ↦ a • g` is a
+bijection from `F` onto all of `G`, the uniform element `c • g` equals that output with
+probability `1 / |F|`. -/
 theorem evalDist_ddhRandomExperiment_cdhToDDHReduction_true
     [Fintype F] (g : G) (hg : Function.Bijective (· • g : F → G))
     (adversary : CDHAdversary F G) :
@@ -219,8 +265,9 @@ theorem evalDist_ddhRandomExperiment_cdhToDDHReduction_true
   rw [prEvent_congr _ _ (· = c₀) fun c => ⟨fun h => (hg.injective h).symm, fun h => h ▸ rfl⟩]
   exact SampleableType.prEvent_uniformSample_eq_singleton c₀
 
-/-- Concrete form of the hardness implication `DDH ⇒ CDH`: a CDH solver can only beat the uniform
-DH-target baseline `1 / |F|` by the DDH advantage of the associated adversary-map reduction. -/
+/-- Concrete form of the hardness implication `DDH ⇒ CDH`: when `a ↦ a • g` is a bijection from
+`F` onto `G`, a CDH solver succeeds with probability at most `1 / |F|` plus the DDH advantage of
+`cdhToDDHReduction adversary`. -/
 theorem cdhSuccess_le_uniform_add_ddhAdvantage
     [Fintype F] (g : G) (hg : Function.Bijective (· • g : F → G))
     (adversary : CDHAdversary F G) :
@@ -273,8 +320,9 @@ theorem dlogSuccess_sq_le_cdhSuccess_dlogToCDHReduction
         prEvent_mono _ _ _ fun w ⟨h₁, h₂⟩ => by rw [h₁, h₂]
     _ = _ := hcdh
 
-/-- Concrete form of the hardness implication `DDH ⇒ DLog`, obtained by composing the previous two
-adversary-map reductions. -/
+/-- Concrete form of the hardness implication `DDH ⇒ DLog`: when `a ↦ a • g` is a bijection from
+`F` onto `G`, the square of a DLog solver's success probability is at most `1 / |F|` plus the DDH
+advantage of `dlogToDDHReduction adversary`. It composes the two previous bounds. -/
 theorem dlogSuccess_sq_le_uniform_add_ddhAdvantage
     [Fintype F] (g : G) (hg : Function.Bijective (· • g : F → G))
     (adversary : DLogAdversary F G) :
@@ -294,8 +342,8 @@ variable {G : Type} [AddCommGroup G] [Module F G] [Fintype G] [SampleableType G]
 variable (g : G)
 
 variable (F) in
-/-- The discrete log relation is generable by sampling `sk ← $ᵗ F` and returning
-`(sk • g, sk)`. -/
+/-- The discrete-log relation `sk • g = pk` as a `GenerableRelation`: the generator samples
+`sk ← $ᵗ F` and returns the public element `sk • g` with its witness `sk`. -/
 def dlogGenerable :
     GenerableRelation G F (fun pk sk => decide (sk • g = pk)) where
   gen := do let sk ← $ᵗ F; return (sk • g, sk)
@@ -309,8 +357,9 @@ section CyclicInstantiation
 
 variable {G : Type} [AddCommGroup G] [Fintype G]
 
-/-- A generator `g` is nondegenerate if `fun a => a.val • g` surjects onto `G`,
-ruling out the trivial case. Uses additive notation consistent with `Module F G`. -/
+/-- `g` generates the finite group `G`: every element of `G` is `a • g` for some natural number
+`a < |G|`. Here `a • g` is the natural-number multiple, written additively like the scalar
+multiples of `Module F G`. -/
 def NondegenerateGenerator (g : G) : Prop :=
   Function.Surjective fun a : Fin (Fintype.card G) => a.val • g
 

@@ -11,22 +11,41 @@ public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.Coercions.Add.Basic
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
-public import VCVio.EvalDist.Defs.Semantics.Core
+public import PolyFun.Control.Monad.Measure.SemanticsVia
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
 public import ToMathlib.Control.StateT
 
 /-!
-# Bundled Measure Semantics for Oracle Simulations
+# Measure semantics for computations with a stateful oracle
 
-This file builds bundled measure semantics for the common oracle-simulation pattern used
-throughout the crypto constructions in this repo:
+This file gives a measure semantics to computations in `OracleComp (unifSpec + hashSpec)` whose
+`unifSpec` queries are public randomness and whose `hashSpec` queries are answered by a stateful
+handler `hashImpl : QueryImpl hashSpec (StateT σ ProbComp)`, for example a hash oracle whose state
+is a cache. The semantics does three things:
 
-1. a surface `OracleComp` program runs in a public-randomness world
-2. selected oracle families are implemented by a `StateT`-based simulator over `ProbComp`
-3. the final semantics is obtained by running the hidden state from a fixed initial cache and then
-   observing the resulting `ProbComp` as a successful-output measure
+1. it simulates the computation in `StateT σ ProbComp`, answering `unifSpec` queries by uniform
+   sampling and `hashSpec` queries with `hashImpl`;
+2. it runs the result from a fixed initial state `s` and discards the final state;
+3. it takes the output measure `𝒟[·]` of the resulting `ProbComp`.
 
-`ProbCompRuntime.withStateOracle` bundles these semantics with the lift of plain `ProbComp`
-sampling into the uniform summand, giving the runtime of such a world.
+`ProbCompRuntime.withStateOracle` bundles this semantics with the lift of plain `ProbComp`
+sampling into the `unifSpec` summand. It is the runtime of an experiment in which some oracles
+keep hidden state.
+
+## Main definitions
+
+* `SemanticsVia.withStateOracle hashImpl s`: the measure semantics described above.
+* `ProbCompRuntime.withStateOracle hashImpl s`: the same semantics together with the lift of
+  `ProbComp` computations.
+
+## Main statements
+
+* `SemanticsVia.withStateOracle_evalDist`, `ProbCompRuntime.withStateOracle_evalDist`: the
+  measure of `mx` is the output measure of the simulated run of `mx` from `s`, with the final
+  state discarded.
+* `SemanticsVia.withStateOracle_evalDist_map`: mapping a measurable function over a computation
+  maps its measure.
 -/
 
 @[expose] public section
@@ -35,11 +54,10 @@ open OracleComp OracleSpec
 
 namespace SemanticsVia
 
-/-- Measure semantics for an oracle world consisting of public randomness plus a hidden stateful
-oracle implementation.
-
-The surface computation is interpreted in `StateT σ ProbComp`; running it from `s` and discarding
-the final state produces the visible successful-output measure directly. -/
+/-- Measure semantics for computations with public randomness (`unifSpec`) and a stateful oracle
+`hashImpl` for `hashSpec`. A computation is simulated in `StateT σ ProbComp`, with `unifSpec`
+queries answered by uniform sampling and `hashSpec` queries by `hashImpl`. Its measure is the
+output measure of that simulation run from `s` with the final state discarded. -/
 noncomputable def withStateOracle
     {ι : Type} {hashSpec : OracleSpec ι} {σ : Type}
     (hashImpl : QueryImpl hashSpec (StateT σ ProbComp)) (s : σ) :

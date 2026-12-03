@@ -28,7 +28,28 @@ reading to the stateful handlers. The writer handlers read their log as accumula
 `WriterT.MonoidWP` for the monoid logs of `countingOracle` and `costOracle`, and
 `WriterT.AppendWP` for the list log of `loggingOracle`.
 
-## Proof style
+## Main statements
+
+* `OracleComp.ProgramLogic.triple_stateT_iff_forall_support`: a triple for a `StateT`
+  computation holds exactly when every value-state pair that its run can reach from a state
+  satisfying the precondition satisfies the postcondition.
+* `OracleComp.ProgramLogic.simulateQ_triple_preserves_invariant`: if every query of a `StateT`
+  handler preserves an invariant on its state, then so does `simulateQ handler oa` for every
+  `oa`. `OracleComp.ProgramLogic.simulateQ_writerT_triple_preserves_invariant` is the
+  `WriterT` version.
+* Per-query specifications for the handlers `OracleSpec.cachingOracle`,
+  `OracleSpec.seededOracle`, `OracleSpec.loggingOracle`, `OracleSpec.countingOracle`,
+  `costOracle` and `OracleSpec.cachingLoggingOracle`:
+  `OracleComp.ProgramLogic.cachingOracle_triple`, `OracleComp.ProgramLogic.seededOracle_triple`,
+  `OracleComp.ProgramLogic.loggingOracle_triple`, `OracleComp.ProgramLogic.countingOracle_triple`,
+  `OracleComp.ProgramLogic.costOracle_triple` and
+  `OracleComp.ProgramLogic.cachingLoggingOracle_triple`.
+* `OracleComp.ProgramLogic.simulateQ_cachingOracle_preserves_cache_le`: simulating any
+  computation with `OracleSpec.cachingOracle` never shrinks the cache.
+
+## Implementation notes
+
+### Proof style
 
 * *Per-query specifications* are proved by core's `vcgen`, which walks each handler body
   (`get`, `match`, the underlying query, `modifyGet`, `tell`) with the query rules of
@@ -45,7 +66,7 @@ reading to the stateful handlers. The writer handlers read their log as accumula
   about the support of the run, the form consumed by the relational lifts in
   `VCVio.ProgramLogic.Relational.HandlerFromUnary`.
 
-## Ghost parameters
+### Ghost parameters
 
 Most specifications fix the incoming state through an equational precondition
 (`seed = seed₀`, `log = log₀`), and `vcgen` instantiates the ghost value by unification when it
@@ -53,16 +74,14 @@ composes calls. `cachingOracle_triple` and `cachingLoggingOracle_triple` bound t
 cache from below (`cache₀ ≤ cache`), which leaves `cache₀` undetermined at a call site, so
 compositions instantiate it explicitly, as in `vcgen [cachingOracle_triple _ cache₀]`.
 
-## Stacked handlers
+### Stacked handlers
 
 `cachingLoggingOracle` keeps a cache and a log in a single
 `StateT (QueryCache spec × QueryLog spec)` layer. Its per-query specification is the
 conjunction of the cache invariant and the log invariant, and
 `simulateQ_triple_preserves_invariant` lifts each component invariant to whole simulations.
-The product-state representation matches the Fiat-Shamir and forking proofs in
-`VCVio/CryptoFoundations`.
 
-## Limitations
+### Limitations
 
 * `seededOracle_triple_of_cons` and `seededOracle_triple_of_nil` are not `@[spec]`-tagged.
   `vcgen` applies the highest-priority registered rule that fits a program, and these rules
@@ -285,7 +304,8 @@ theorem loggingOracle_triple (t : spec.Domain) (log₀ : QueryLog spec) :
     ⦃ fun log => log = log₀ ⦄
       (loggingOracle t : WriterT (QueryLog spec) (OracleComp spec) (spec.Range t))
     ⦃ fun v log' => log' = log₀ ++ [⟨t, v⟩] ⦄ := by
-  vcgen [loggingOracle, QueryImpl.withLogging_apply, QueryImpl.ofLift_apply] with finish
+  rw [loggingOracle]
+  vcgen [QueryImpl.withLogging_apply, QueryImpl.id'_apply] with finish
 
 /-- Log monotonicity: the log only grows, as a list prefix. -/
 theorem loggingOracle_triple_prefix (t : spec.Domain) (log₀ : QueryLog spec) :
@@ -402,7 +422,7 @@ section stackedHandlers
 variable [DecidableEq ι]
 
 /-- Per-call specification for `cachingLoggingOracle t`: the log is extended by exactly one
-entry `⟨t, v⟩`, the cache only grows, and the returned value is now cached at `t`. -/
+entry `⟨t, v⟩`, the cache only grows, and the returned value is cached at `t` afterwards. -/
 @[spec]
 theorem cachingLoggingOracle_triple
     (t : spec.Domain) (cache₀ : QueryCache spec) (log₀ : QueryLog spec) :

@@ -13,11 +13,25 @@ public import VCVio.ProgramLogic.Relational.Quantitative
 /-!
 # Probability-bounded relational weakest preconditions
 
-`OracleComp.Rel.Probabilistic` supplies a scoped interpretation of `eRelWP` in
-`Prob`, Mathlib's interval `Set.Iic (1 : ℝ≥0∞)`. A coupling expectation of a
-probability-valued postcondition stays below one.
+`Prob` is the interval of `ℝ≥0∞` up to and including one. If each output pair earns a
+reward in this interval, each coupled expectation is at most one. Their supremum is then
+at most one and belongs to `Prob`. A constant reward of one can attain the endpoint.
 
-Use `open scoped OracleComp.Rel.Probabilistic` to select this carrier.
+Use `open scoped OracleComp.Rel.Probabilistic` for triples with `Prob`-valued assertions.
+The scoped instance requires finite response types for the bind rule. Computing the
+underlying value with `rwpVal` needs only the two oracle answer measures.
+
+## Main definitions
+
+* `OracleComp.Rel.Probabilistic.rwpVal`: `eRelWP` applied to the `ℝ≥0∞` values of a
+  `Prob`-valued postcondition.
+* `OracleComp.Rel.Probabilistic.instRelWP_prob`: the `Prob`-valued relational weakest
+  precondition given by `rwpVal`.
+
+## Main statements
+
+* `OracleComp.Rel.Probabilistic.rwp_val_eq_eRelWP`: the value of `VCVio.ProgramLogic.rwp` is
+  `eRelWP` of the values of the postcondition, by definition.
 -/
 
 @[expose] public section
@@ -34,11 +48,10 @@ variable {spec₁ : OracleSpec.{u, 0} ι₁} {spec₂ : OracleSpec.{u, 0} ι₂}
 variable [OracleSpec.AnswerMeasure spec₁] [OracleSpec.AnswerMeasure spec₂]
 variable {α β γ δ : Type}
 
-/-! ## Bound: `eRelWP` on a `Prob`-valued post is always `≤ 1`
+/-! ## Bound: `eRelWP` on a `Prob`-valued postcondition is at most `1`
 
-The relational expectation of a `Prob`-valued postcondition is bounded
-by `1`: any coupling has total mass `≤ 1`, and pointwise the
-postcondition is `≤ 1`. -/
+The relational expectation of a `Prob`-valued postcondition is at most `1`: every coupling has
+total mass at most `1`, and the postcondition is at most `1` at every point. -/
 
 private lemma eRelWP_le_one_of_post_le_one
     (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
@@ -46,8 +59,9 @@ private lemma eRelWP_le_one_of_post_le_one
     OracleComp.ProgramLogic.Relational.eRelWP oa ob post ≤ 1 :=
   OracleComp.ProgramLogic.Relational.eRelWP_le oa ob post 1 hpost
 
-/-- The underlying `ℝ≥0∞`-valued relational WP, packaged for use inside
-the `Prob` constructor. -/
+/-- `rwpVal oa ob post` is `eRelWP oa ob` applied to the `ℝ≥0∞` values of the `Prob`-valued
+postcondition `post`. It is at most one, and `instRelWP_prob` uses it as the value of its
+relational weakest precondition. -/
 noncomputable def rwpVal
     (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → Prob) : ℝ≥0∞ :=
@@ -59,18 +73,20 @@ private theorem rwpVal_le_one (oa : OracleComp spec₁ α) (ob : OracleComp spec
 
 variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
 
-/-- Relational coupling expectations restricted to probability-valued assertions.
-Enable with `open scoped OracleComp.Rel.Probabilistic`. -/
+/-- The `Prob`-valued relational weakest precondition of two oracle computations: `rwpVal`, the
+supremum over couplings of the output distributions of the expected value of the postcondition.
+The two exception postconditions are ignored. It assumes finite answer types, which the bind
+rule `eRelWP_bind_le` needs. Enable with `open scoped OracleComp.Rel.Probabilistic`. -/
 noncomputable scoped instance instRelWP_prob :
     VCVio.ProgramLogic.RelWP (OracleComp spec₁) (OracleComp spec₂) Prob
       EStack⟨⟩ EStack⟨⟩ where
-  rwpTrans oa ob post _epost₁ _epost₂ :=
+  trans oa ob post _epost₁ _epost₂ :=
     ⟨rwpVal oa ob post, by exact rwpVal_le_one oa ob post⟩
-  rwp_trans_pure a b := by
+  trans_pure a b := by
     intro post _epost₁ _epost₂
     change (post a b).val ≤ rwpVal (pure a : OracleComp spec₁ _) (pure b : OracleComp spec₂ _) post
     rw [rwpVal, OracleComp.ProgramLogic.Relational.eRelWP_pure]
-  rwp_trans_bind_le {α β γ δ} oa ob f g := by
+  trans_bind_le {α β γ δ} oa ob f g := by
     intro post _epost₁ _epost₂
     change OracleComp.ProgramLogic.Relational.eRelWP oa ob (fun a b =>
       OracleComp.ProgramLogic.Relational.eRelWP (f a) (g b) (fun x y => (post x y).val)) ≤
@@ -78,19 +94,21 @@ noncomputable scoped instance instRelWP_prob :
           (fun x y => (post x y).val)
     exact OracleComp.ProgramLogic.Relational.eRelWP_bind_le
       (spec₁ := spec₁) (spec₂ := spec₂) oa ob f g (fun x y => (post x y).val)
-  rwp_trans_monotone {α β} oa ob post post' _epost₁ _epost₁' _epost₂ _epost₂' := by
+  trans_monotone {α β} oa ob post post' _epost₁ _epost₁' _epost₂ _epost₂' := by
     intro _h₁ _h₂ hpost
     change rwpVal oa ob post ≤ rwpVal oa ob post'
     exact OracleComp.ProgramLogic.Relational.eRelWP_mono
       (spec₁ := spec₁) (spec₂ := spec₂)
       (fun a b => (show (post a b).val ≤ (post' a b).val from hpost a b))
 
-/-! ## Definitional alignment with `eRelWP` (Prob)
+/-! ## Using quantitative bounds
 
-The keystone lemma confirms that the underlying `ℝ≥0∞` value of
-`VCVio.ProgramLogic.rwp` agrees with the quantitative `eRelWP` on the nose, so
-quantitative theorems still apply after coercing through `.val`. -/
+Use `rwp_val_eq_eRelWP` to apply a theorem about `eRelWP` to the underlying
+`ℝ≥0∞` value of a probability-bounded relational weakest precondition. -/
 
+/-- Under the `Prob`-valued instance, the `ℝ≥0∞` value of the relational weakest precondition of
+`oa` and `ob` for `post`, with both exception postconditions `Lean.Order.bot`, is `eRelWP` of the
+values of `post`. The proof is `rfl`. -/
 theorem rwp_val_eq_eRelWP
     (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (post : α → β → Prob) :
     (VCVio.ProgramLogic.rwp oa ob post Lean.Order.bot Lean.Order.bot).val =
