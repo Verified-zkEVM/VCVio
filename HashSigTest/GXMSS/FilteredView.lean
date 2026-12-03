@@ -23,7 +23,7 @@ The good adaptive view preserves both retry draws and the complete returned resu
 public section
 namespace GXMSS.FilteredViewProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Reductions GXMSS.Reductions GXMSS.SplicedViewProbe
-open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
+open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
 
 /-- Successful true messages emit a word strictly below the selected positive cut. -/
 @[expose] def lowEncoding : IncomparableEncoding Unit Bool Unit (Fin 8) 1 2 where
@@ -32,7 +32,10 @@ open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
     intro x hx y hy hne
     exact (hne ((Set.mem_singleton_iff.mp hx).trans
       (Set.mem_singleton_iff.mp hy).symm)).elim
-  encode := fun _ msg _ _ => if msg then some ⟨fun _ => 0, Set.mem_singleton _⟩ else none
+  encode := fun _ msg _ _ => if msg then some (fun _ => 0) else none
+  mem_code_of_encode_eq_some := by
+    intro _ msg _ _ x h
+    cases msg <;> simp_all [eq_comm]
 
 /-- Returned inactive failure consumes the original request while keeping a live history. -/
 private theorem inactive_is_returned :
@@ -62,9 +65,19 @@ theorem killed_adaptive_program (response : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure,
       contextFilteredSplicedSigningOracle, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, lowEncoding,
-      IncomparableEncoding.value, emptyHistory, Function.update, Epoch.IsActive,
-      middle, guess, guessedEpoch, guessedChain, guessedPosition,
+      emptyHistory, Function.update, Epoch.IsActive,
+      middle, guess, Guess.epoch, Guess.chain, Guess.position,
       map_eq_bind_pure_comp, bind_assoc]
+
+/-- A kill returns `none` with full probability. Observing the same run through
+`OptionT` gives zero successful mass. -/
+example (response : Bool) :
+    let run := filteredChainSpliceView hash lowEncoding 1 middle adversary () guess guess
+      response starts fillers
+    Pr{let x ← run}[x.isNone] = 1 ∧ Pr{let _ ← OptionT.mk run}[True] = 0 := by
+  dsimp only
+  rw [killed_adaptive_program]
+  constructor <;> simp [OptionT.prEvent_mk]
 
 /-- A good selected word preserves both draws, complete output and first-message history. -/
 theorem good_adaptive_program (response : Bool) :
@@ -81,10 +94,10 @@ theorem good_adaptive_program (response : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure,
       contextFilteredSplicedSigningOracle, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
-      IncomparableEncoding.value, emptyHistory, Function.update, Epoch.IsActive,
+      emptyHistory, Function.update, Epoch.IsActive,
       middle, guess, signature, intervalSplicedSignatureOfWord,
-      contextSplicedSignatureOfWord, splicedChainValue, guessedEpoch, guessedChain,
-      guessedPosition, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>
+      contextSplicedSignatureOfWord, splicedChainValue, Guess.epoch, Guess.chain,
+      Guess.position, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>
     rfl
 
 end GXMSS.FilteredViewProbe

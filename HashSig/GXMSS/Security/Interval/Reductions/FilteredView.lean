@@ -15,21 +15,22 @@ import VCVio.OracleComp.EvalDist.Sum
 # Absorbing filters for adaptive interval splices
 
 The option-state observation distinguishes a killed run from every returned first-request history.
-Only good returned outputs are compared; no bad-output or missing-mass equality is asserted.
+The filter preserves the probability of each good returned output. A killed run returns
+`none` in `ProbComp`.
 -/
 
 public section
 namespace GXMSS.Reductions
-open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- The common callback handler has the original first-request operational equation. -/
 private theorem contextSplicedSigningOracle_apply [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
-    (guess : Guess h w v) (answer : H) (starts endpoints : Epoch h → Fin v → H)
-    (q : Epoch h × M) (history : History (Epoch h) M (GXMSS.Signature R H h v)) :
+    (guess : Guess h w v) (answer : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
+    (q : Fin (2 ^ h) × M) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     contextSplicedSigningOracle hash enc K ctx pp guess answer starts endpoints q history =
       match history q.1 with
       | some _ => pure (none, history)
@@ -50,29 +51,29 @@ private theorem contextSplicedSigningOracle_apply [SampleableType R]
 /-- Whether the retained first request at the selected epoch has a successful word below the
 selected forged cut. The history remembers enough to decide this even after later queries. -/
 private def badSelectedHistory
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (pp : PP)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (pp : PP)
     (selector : Guess h w v)
-    (history : SyncSignatureUnforgeability.History (Epoch h) M
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : Bool :=
-  match history (guessedEpoch selector) with
+  match history (selector.epoch) with
   | some (msg, some sig) =>
-    match enc.value pp msg sig.randomizer (guessedEpoch selector) with
-    | some word => decide ((word (guessedChain selector)).val <
-        (guessedPosition selector).val + 1)
+    match enc.encode pp msg sig.randomizer (selector.epoch) with
+    | some word => decide ((word (selector.chain)).val <
+        (selector.position).val + 1)
     | none => false
   | _ => false
 
 private def selectedHistoryProjection
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (pp : PP)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (pp : PP)
     (selector : Guess h w v)
-    (history : SyncSignatureUnforgeability.History (Epoch h) M
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
-    Option (SyncSignatureUnforgeability.History (Epoch h) M
+    Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :=
   if badSelectedHistory enc pp selector history then none else some history
 
-/-- State projection through an absorbing filter preserves each good returned output, even when
-bad paths later lose mass. This deliberately asserts no equality for bad or missing outputs. -/
+/-- State projection through an absorbing filter preserves the probability of each good returned
+output. This deliberately asserts no equality for bad or missing outputs. -/
 private theorem goodOutput_simulateQ_eq_filtered
     {ι : Type} {spec : OracleSpec ι} {σ α : Type}
     [MeasurableSpace σ] [MeasurableSpace α]
@@ -158,60 +159,63 @@ designated forged cut. Such a transcript cannot satisfy the enlarged selected ev
 state is absorbing, so the filtered interpreter retains exact returned winning mass. -/
 private def contextFilteredSplicedSigningOracle [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
-    (selector splice : Guess h w v) (answer : H) (starts : Epoch h → Fin v → H)
-    (endpoints : Epoch h → Fin v → H) :
-    QueryImpl (SyncSignatureUnforgeability.signingSpec (Epoch h) M
+    (selector splice : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (endpoints : Fin (2 ^ h) → Fin v → H) :
+    QueryImpl (SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
-        (GXMSS.Signature R H h v))) ProbComp) := fun q state =>
-  match state with
-  | none => pure (none, none)
-  | some history =>
-    match history q.1 with
-    | some _ => pure (none, some history)
-    | none =>
-      if ctx.activity q.1 then do
-        let wr ← enc.retry ($ᵗ R) pp q.2 q.1 K
-        match wr with
-        | none => pure (none, some (Function.update history q.1 (some (q.2, none))))
-        | some value =>
-          if q.1 = guessedEpoch selector ∧
-              (value.1 (guessedChain selector)).val < (guessedPosition selector).val + 1 then
-            pure (none, none)
-          else
-            let signature := contextSplicedSignatureOfWord hash ctx pp splice answer starts
-              endpoints q.1 value
-            pure (some signature, some (Function.update history q.1
-              (some (q.2, some signature))))
-      else pure (none, some (Function.update history q.1 (some (q.2, none))))
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
+        (GXMSS.Signature R H h v))) ProbComp) where
+  toFun q state :=
+    match state with
+    | none => pure (none, none)
+    | some history =>
+      match history q.1 with
+      | some _ => pure (none, some history)
+      | none =>
+        if ctx.activity q.1 then do
+          let wr ← enc.retry ($ᵗ R) pp q.2 q.1 K
+          match wr with
+          | none => pure (none, some (Function.update history q.1 (some (q.2, none))))
+          | some value =>
+            if q.1 = selector.epoch ∧
+                (value.1 (selector.chain)).val < (selector.position).val + 1 then
+              pure (none, none)
+            else
+              let signature := contextSplicedSignatureOfWord hash ctx pp splice answer starts
+                endpoints q.1 value
+              pure (some signature, some (Function.update history q.1
+                (some (q.2, some signature))))
+        else pure (none, some (Function.update history q.1 (some (q.2, none))))
 
 private theorem contextFilteredSplicedSigningOracle_advance
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (selector guess₁ guess₂ : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H)
-    (hepoch : guessedEpoch guess₁ = guessedEpoch guess₂)
-    (hchain : guessedChain guess₁ = guessedChain guess₂)
-    (hnext : (guessedPosition guess₂).val = (guessedPosition guess₁).val + 1)
-    (hselectEpoch : guessedEpoch selector = guessedEpoch guess₁)
-    (hselectChain : guessedChain selector = guessedChain guess₁)
-    (hselectPosition : (guessedPosition guess₂).val ≤ (guessedPosition selector).val) :
+    (starts : Fin (2 ^ h) → Fin v → H)
+    (hepoch : guess₁.epoch = guess₂.epoch)
+    (hchain : guess₁.chain = guess₂.chain)
+    (hnext : (guess₂.position).val = (guess₁.position).val + 1)
+    (hselectEpoch : selector.epoch = guess₁.epoch)
+    (hselectChain : selector.chain = guess₁.chain)
+    (hselectPosition : (guess₂.position).val ≤ (selector.position).val) :
     contextFilteredSplicedSigningOracle hash enc K ctx pp selector guess₁ answer starts
       (splicedEndpoints hash pp guess₁ answer starts) =
     contextFilteredSplicedSigningOracle hash enc K ctx pp selector guess₂
-      (hash.chain pp (guessedEpoch guess₁) (guessedChain guess₁)
-        ((guessedPosition guess₁).val + 1) 1 answer) starts
+      (hash.chain pp (guess₁.epoch) (guess₁.chain)
+        ((guess₁.position).val + 1) 1 answer) starts
       (splicedEndpoints hash pp guess₂
-        (hash.chain pp (guessedEpoch guess₁) (guessedChain guess₁)
-          ((guessedPosition guess₁).val + 1) 1 answer) starts) := by
+        (hash.chain pp (guess₁.epoch) (guess₁.chain)
+          ((guess₁.position).val + 1) 1 answer) starts) := by
   have hend := splicedEndpoints_advance hash pp guess₁ guess₂ answer starts
     hepoch hchain hnext
   rw [← hend]
-  funext q state
+  apply QueryImpl.ext
+  intro q
+  funext state
   cases state with
   | none => rfl
   | some history =>
@@ -224,22 +228,22 @@ private theorem contextFilteredSplicedSigningOracle_advance
         cases wr with
         | none => rfl
         | some value =>
-          by_cases hbad : ep = guessedEpoch selector ∧
-              (value.1 (guessedChain selector)).val < (guessedPosition selector).val + 1
+          by_cases hbad : ep = selector.epoch ∧
+              (value.1 (selector.chain)).val < (selector.position).val + 1
           · simp [hbad]
-          · have hword : ep = guessedEpoch guess₁ →
-                (guessedPosition guess₂).val + 1 ≤
-                  (value.1 (guessedChain guess₁)).val := by
+          · have hword : ep = guess₁.epoch →
+                (guess₂.position).val + 1 ≤
+                  (value.1 (guess₁.chain)).val := by
               intro hep
-              have hepsel : ep = guessedEpoch selector := by
+              have hepsel : ep = selector.epoch := by
                 simpa only [hselectEpoch] using hep
-              have hnot : ¬(value.1 (guessedChain selector)).val <
-                  (guessedPosition selector).val + 1 := by
+              have hnot : ¬(value.1 (selector.chain)).val <
+                  (selector.position).val + 1 := by
                 intro hlt
                 exact hbad ⟨hepsel, hlt⟩
               simpa only [hselectChain] using
-                (show (guessedPosition guess₂).val + 1 ≤
-                  (value.1 (guessedChain selector)).val by omega)
+                (show (guess₂.position).val + 1 ≤
+                  (value.1 (selector.chain)).val by omega)
             have hsig := contextSplicedSignatureOfWord_advance hash ctx pp guess₁ guess₂ answer
               starts ep value hepoch hchain hnext hword
             have hsig' := hsig
@@ -255,16 +259,16 @@ private theorem contextFilteredSplicedSigningOracle_advance
 private theorem badSelectedHistory_contextSplicedSigningOracle_mono
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
-    (selector splice : Guess h w v) (answer : H) (starts : Epoch h → Fin v → H)
-    (endpoints : Epoch h → Fin v → H)
-    (q : Epoch h × M)
-    (history : SyncSignatureUnforgeability.History (Epoch h) M
+    (selector splice : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (endpoints : Fin (2 ^ h) → Fin v → H)
+    (q : Fin (2 ^ h) × M)
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (hbad : badSelectedHistory enc pp selector history = true)
     (z : Option (GXMSS.Signature R H h v) ×
-      SyncSignatureUnforgeability.History (Epoch h) M
+      SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
     (hz : z ∈ support ((contextSplicedSigningOracle hash enc K ctx pp splice answer starts
       endpoints q).run history)) :
@@ -273,11 +277,11 @@ private theorem badSelectedHistory_contextSplicedSigningOracle_mono
   rcases q with ⟨ep, msg⟩
   change z ∈ support (contextSplicedSigningOracle hash enc K ctx pp splice answer starts
     endpoints (ep, msg) history) at hz
-  have hselected : history (guessedEpoch selector) ≠ none := by
+  have hselected : history (selector.epoch) ≠ none := by
     intro hn
     simp [badSelectedHistory, hn] at hbad
   by_cases hused : history ep = none
-  · have heq : ep ≠ guessedEpoch selector := by
+  · have heq : ep ≠ selector.epoch := by
       intro he
       exact hselected (he ▸ hused)
     by_cases hactive : ctx.activity ep = true
@@ -286,11 +290,11 @@ private theorem badSelectedHistory_contextSplicedSigningOracle_mono
       obtain ⟨wr, _, hz⟩ := hz
       simp only [support_pure, Set.mem_singleton_iff] at hz
       subst z
-      have heq' : guessedEpoch selector ≠ ep := Ne.symm heq
+      have heq' : selector.epoch ≠ ep := Ne.symm heq
       simpa [badSelectedHistory, Function.update, heq'] using hbad
     · simp [contextSplicedSigningOracle_apply, hused, hactive] at hz
       subst z
-      have heq' : guessedEpoch selector ≠ ep := Ne.symm heq
+      have heq' : selector.epoch ≠ ep := Ne.symm heq
       simpa [badSelectedHistory, Function.update, heq'] using hbad
   · cases hrecord : history ep with
     | none => exact False.elim (hused hrecord)
@@ -303,12 +307,12 @@ private theorem badSelectedHistory_contextSplicedSigningOracle_mono
 private theorem selectedHistoryProjection_contextSpliced_step_good
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
-    (selector splice : Guess h w v) (answer : H) (starts : Epoch h → Fin v → H)
-    (endpoints : Epoch h → Fin v → H)
-    (q : Epoch h × M)
-    (history : SyncSignatureUnforgeability.History (Epoch h) M
+    (selector splice : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (endpoints : Fin (2 ^ h) → Fin v → H)
+    (q : Fin (2 ^ h) × M)
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (hgood : badSelectedHistory enc pp selector history = false) :
     (fun z => (if badSelectedHistory enc pp selector z.2 then none else z.1,
@@ -335,18 +339,18 @@ private theorem selectedHistoryProjection_contextSpliced_step_good
       | none =>
         have hnew : badSelectedHistory enc pp selector
             (Function.update history ep (some (msg, none))) = false := by
-          by_cases heq : ep = guessedEpoch selector
+          by_cases heq : ep = selector.epoch
           · subst ep; simp [badSelectedHistory, Function.update]
-          · have heq' : guessedEpoch selector ≠ ep := Ne.symm heq
+          · have heq' : selector.epoch ≠ ep := Ne.symm heq
             simpa [badSelectedHistory, Function.update, heq'] using hgood
         simp [selectedHistoryProjection, hnew]
       | some value =>
-        have hvalue : enc.value pp msg value.2 ep = some value.1 :=
-          IncomparableEncoding.Retry.value_eq_some_of_mem_retry enc
+        have hvalue : enc.encode pp msg value.2 ep = some value.1 :=
+          IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
             ($ᵗ R) pp msg ep K value.1 value.2 hwr
-        by_cases hkill : ep = guessedEpoch selector ∧
-            (value.1 (guessedChain selector)).val <
-              (guessedPosition selector).val + 1
+        by_cases hkill : ep = selector.epoch ∧
+            (value.1 (selector.chain)).val <
+              (selector.position).val + 1
         · have hnew : badSelectedHistory enc pp selector
               (Function.update history ep (some (msg, some
                 (contextSplicedSignatureOfWord hash ctx pp splice answer starts
@@ -362,26 +366,26 @@ private theorem selectedHistoryProjection_contextSpliced_step_good
                 (contextSplicedSignatureOfWord hash ctx pp splice answer starts
                   endpoints ep value)))) =
                 false := by
-            by_cases heq : ep = guessedEpoch selector
+            by_cases heq : ep = selector.epoch
             · subst ep
-              have hnot : ¬ (value.1 (guessedChain selector)).val <
-                  (guessedPosition selector).val + 1 := by
+              have hnot : ¬ (value.1 (selector.chain)).val <
+                  (selector.position).val + 1 := by
                 intro hlt; exact hkill ⟨rfl, hlt⟩
               simp [badSelectedHistory, Function.update,
                 contextSplicedSignatureOfWord, hvalue, hnot]
-            · have heq' : guessedEpoch selector ≠ ep := Ne.symm heq
+            · have heq' : selector.epoch ≠ ep := Ne.symm heq
               simpa [badSelectedHistory, Function.update, heq'] using hgood
-          have hguard : ¬(ep = guessedEpoch selector ∧
-              (value.1 (guessedChain selector)).val ≤
-                (guessedPosition selector).val) := by
+          have hguard : ¬(ep = selector.epoch ∧
+              (value.1 (selector.chain)).val ≤
+                (selector.position).val) := by
             intro h
             exact hkill ⟨h.1, by omega⟩
           simp [hguard, selectedHistoryProjection, hnew]
     · have hnew : badSelectedHistory enc pp selector
           (Function.update history ep (some (msg, none))) = false := by
-        by_cases heq : ep = guessedEpoch selector
+        by_cases heq : ep = selector.epoch
         · subst ep; simp [badSelectedHistory, Function.update]
-        · have heq' : guessedEpoch selector ≠ ep := Ne.symm heq
+        · have heq' : selector.epoch ≠ ep := Ne.symm heq
           simpa [badSelectedHistory, Function.update, heq'] using hgood
       simp [contextSplicedSigningOracle_apply, contextFilteredSplicedSigningOracle,
         hused, hactive, selectedHistoryProjection, hnew]
@@ -393,26 +397,27 @@ private theorem selectedHistoryProjection_contextSpliced_step_good
 
 private def runContextFilteredSpliced [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector splice : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) : ProbComp (Option (Result PP H M R h v)) := do
+    (starts : Fin (2 ^ h) → Fin v → H) : ProbComp (Option (ChainSpliceResult PP H M R h v)) := do
   let endpoints := splicedEndpoints hash pp splice answer starts
   let pk : GXMSS.PublicKey PP H := ⟨ctx.root pp endpoints, pp⟩
   let sk : GXMSS.SecretKey PP H h v := ⟨pp, starts, endpoints⟩
   let impl : QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) :=
     (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) +
       contextFilteredSplicedSigningOracle hash enc K ctx pp selector splice answer starts endpoints
   let (forgery, state) ←
     (simulateQ impl (adv.forge pk)).run
-      (some SyncSignatureUnforgeability.emptyHistory)
+      (some SyncSignatureAlg.emptyHistory)
   match state with
   | none => return none
   | some history => return some ⟨pk, sk, forgery, history⟩
@@ -420,21 +425,22 @@ private def runContextFilteredSpliced [SampleableType R]
 private theorem runContextFilteredSpliced_advance
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector guess₁ guess₂ : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H)
-    (hepoch : guessedEpoch guess₁ = guessedEpoch guess₂)
-    (hchain : guessedChain guess₁ = guessedChain guess₂)
-    (hnext : (guessedPosition guess₂).val = (guessedPosition guess₁).val + 1)
-    (hselectEpoch : guessedEpoch selector = guessedEpoch guess₁)
-    (hselectChain : guessedChain selector = guessedChain guess₁)
-    (hselectPosition : (guessedPosition guess₂).val ≤ (guessedPosition selector).val) :
+    (starts : Fin (2 ^ h) → Fin v → H)
+    (hepoch : guess₁.epoch = guess₂.epoch)
+    (hchain : guess₁.chain = guess₂.chain)
+    (hnext : (guess₂.position).val = (guess₁.position).val + 1)
+    (hselectEpoch : selector.epoch = guess₁.epoch)
+    (hselectChain : selector.chain = guess₁.chain)
+    (hselectPosition : (guess₂.position).val ≤ (selector.position).val) :
     runContextFilteredSpliced hash enc K ctx adv pp selector guess₁ answer starts =
       runContextFilteredSpliced hash enc K ctx adv pp selector guess₂
-        (hash.chain pp (guessedEpoch guess₁) (guessedChain guess₁)
-          ((guessedPosition guess₁).val + 1) 1 answer) starts := by
+        (hash.chain pp (guess₁.epoch) (guess₁.chain)
+          ((guess₁.position).val + 1) 1 answer) starts := by
   unfold runContextFilteredSpliced
   have hend := splicedEndpoints_advance hash pp guess₁ guess₂ answer starts
     hepoch hchain hnext
@@ -448,79 +454,80 @@ private theorem runContextFilteredSpliced_advance
 to each good returned forgery/history pair. -/
 private theorem contextSplicedFiltered_good_raw_output
     [SampleableType R]
-    [MeasurableSpace (SyncSignatureUnforgeability.Forgery (Epoch h) M
+    [MeasurableSpace (SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))]
-    [MeasurableSpace (SyncSignatureUnforgeability.History (Epoch h) M
+    [MeasurableSpace (SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))]
-    [MeasurableSingletonClass (SyncSignatureUnforgeability.Forgery (Epoch h) M
+    [MeasurableSingletonClass (SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))]
-    [MeasurableSingletonClass (SyncSignatureUnforgeability.History (Epoch h) M
+    [MeasurableSingletonClass (SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector splice : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H)
-    (forgery : SyncSignatureUnforgeability.Forgery (Epoch h) M
+    (starts : Fin (2 ^ h) → Fin v → H)
+    (forgery : SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
-    (history : SyncSignatureUnforgeability.History (Epoch h) M
+    (history : SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (hgood : badSelectedHistory enc pp selector history = false) :
     let endpoints := splicedEndpoints hash pp splice answer starts
     let pk : GXMSS.PublicKey PP H := ⟨ctx.root pp endpoints, pp⟩
     let original : QueryImpl
-        (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+        (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v))
-        (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+        (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v)) ProbComp) :=
       (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-        (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+        (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v)) ProbComp) +
         contextSplicedSigningOracle hash enc K ctx pp splice answer starts endpoints
     let filtered : QueryImpl
-        (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+        (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v))
-        (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+        (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v))) ProbComp) :=
       (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-        (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+        (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v))) ProbComp) +
         contextFilteredSplicedSigningOracle hash enc K ctx pp selector splice answer starts
           endpoints
     𝒟[(simulateQ original (adv.forge pk)).run
-      SyncSignatureUnforgeability.emptyHistory] {(forgery, history)} =
+      SyncSignatureAlg.emptyHistory] {(forgery, history)} =
     𝒟[(simulateQ filtered (adv.forge pk)).run
-      (some SyncSignatureUnforgeability.emptyHistory)] {(forgery, some history)} := by
+      (some SyncSignatureAlg.emptyHistory)] {(forgery, some history)} := by
   classical
   let endpoints := splicedEndpoints hash pp splice answer starts
   let pk : GXMSS.PublicKey PP H := ⟨ctx.root pp endpoints, pp⟩
   let original : QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
-      (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)) ProbComp) :=
     (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-      (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)) ProbComp) +
       contextSplicedSigningOracle hash enc K ctx pp splice answer starts endpoints
   let filtered : QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) :=
     (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) +
       contextFilteredSplicedSigningOracle hash enc K ctx pp selector splice answer starts endpoints
   let bad := badSelectedHistory (H := H) enc pp selector
-  let transform : (t : (unifSpec + SyncSignatureUnforgeability.signingSpec
-      (Epoch h) M (GXMSS.Signature R H h v)).Domain) →
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+  let transform : (t : (unifSpec + SyncSignatureAlg.signingSpec
+      (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain) →
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)).Range t ×
-        SyncSignatureUnforgeability.History (Epoch h) M
+        SyncSignatureAlg.History (Fin (2 ^ h)) M
           (GXMSS.Signature R H h v) →
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)).Range t :=
     fun t z => match t with
       | .inl _ => z.1
@@ -585,11 +592,11 @@ private theorem contextSplicedFiltered_good_raw_output
       exact
         selectedHistoryProjection_contextSpliced_step_good hash enc K ctx pp selector
           splice answer starts endpoints signing s hs
-  have hinit : bad SyncSignatureUnforgeability.emptyHistory = false := by
-    simp [bad, badSelectedHistory, SyncSignatureUnforgeability.emptyHistory]
+  have hinit : bad SyncSignatureAlg.emptyHistory = false := by
+    simp [bad, badSelectedHistory, SyncSignatureAlg.emptyHistory]
   simpa [endpoints, pk, original, filtered, bad, hinit] using
     goodOutput_simulateQ_eq_filtered original filtered bad transform htransform
-      hmono habsorb hstep (adv.forge pk) SyncSignatureUnforgeability.emptyHistory
+      hmono habsorb hstep (adv.forge pk) SyncSignatureAlg.emptyHistory
       forgery history hgood
 
 private theorem goodEvent_eq_filtered
@@ -619,12 +626,12 @@ private theorem goodEvent_eq_filtered
     ← prEvent_eq_evalDist_of_discrete filtered (fun z => filteredEvent z = true)]
   rw [OracleComp.prEvent_eq_tsum_ite, OracleComp.prEvent_eq_tsum_ite]
   conv_rhs =>
-    rw [ENNReal.tsum_prod']
+    rw [tsum_prod']
   conv_lhs =>
-    rw [ENNReal.tsum_prod']
+    rw [tsum_prod']
   apply tsum_congr
   intro a
-  rw [tsum_option _ ENNReal.summable]
+  rw [tsum_option _ CompleteLattice.summable]
   simp only [filteredEvent, Option.elim_none,
     Option.elim_some, Bool.false_eq_true, ite_false, zero_add]
   exact tsum_congr fun s => by
@@ -637,7 +644,7 @@ private theorem goodEvent_eq_filtered
 end GXMSS.Reductions
 
 namespace GXMSS.Interval.Reductions
-open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureAlg
     GXMSS.Reductions GXMSS.IntervalMerkle
 variable {PP T X H M R : Type} {h w v : ℕ}
 
@@ -645,15 +652,16 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 selected cut kills the run; fresh inactive requests return failure and consume their epoch. -/
 noncomputable def filteredChainSpliceView [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (pp : PP) (selector splice : Guess h w v) (response : H)
-    (starts : Epoch h → Fin v → H) (fillers : Fillers I H) :
-    ProbComp (Option (ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M
+    (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
+    ProbComp (Option (ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))) :=
-  (fun result => result.map (fun out : Result PP H M R h v =>
+  (fun result => result.map (fun out : ChainSpliceResult PP H M R h v =>
     ((out.pk, out.forgery, out.history) : ExperimentResult
-      (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v)))) <$>
+      (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)))) <$>
     runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp
       selector splice response starts
 
@@ -661,11 +669,12 @@ noncomputable def filteredChainSpliceView [SampleableType R]
 public roots, adaptive replies, inactive failures, consumed history and the absorbing kill state. -/
 theorem filteredChainSpliceView_advance [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
-    (pp : PP) (epoch : Epoch h) (chain : Fin v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
+    (pp : PP) (epoch : Fin (2 ^ h)) (chain : Fin v)
     (selectedPosition firstPosition secondPosition : Fin (2 ^ w - 1)) (response : H)
-    (starts : Epoch h → Fin v → H) (fillers : Fillers I H)
+    (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hnext : secondPosition.val = firstPosition.val + 1)
     (hselectPosition : secondPosition.val ≤ selectedPosition.val) :
     filteredChainSpliceView P enc K I A pp (epoch, chain, selectedPosition)
@@ -677,6 +686,5 @@ theorem filteredChainSpliceView_advance [SampleableType R]
   rw [runContextFilteredSpliced_advance P enc K (intervalChainContext P I fillers) A pp
     (epoch, chain, selectedPosition) (epoch, chain, firstPosition) (epoch, chain, secondPosition)
     response starts rfl rfl hnext rfl rfl hselectPosition]
-  rfl
 
 end GXMSS.Interval.Reductions
