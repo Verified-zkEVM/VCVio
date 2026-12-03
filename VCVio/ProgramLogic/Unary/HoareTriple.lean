@@ -656,6 +656,30 @@ lemma wp_congr_evalDist [MeasurableSpace α] {oa ob : OracleComp spec α}
     wp oa post = wp ob post := by
   rw [wp_eq_lintegral oa post hpost, wp_eq_lintegral ob post hpost, h]
 
+/-! ## Uniform samples along a bijection -/
+
+/-- Precomposing the postcondition of a uniform sample with a bijection gives the same
+expectation as the uniform sample of the codomain.
+
+This adapts `wp_uniformSample_equiv` in Google DeepMind's code-verification repository at
+`808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`), stated there for an equivalence. -/
+theorem wp_uniformSample_comp_of_bijective [SampleableType α] [SampleableType β] {f : α → β}
+    (hf : Function.Bijective f) (post : β → ℝ≥0∞) :
+    wp ($ᵗ α) (fun x => post (f x)) = wp ($ᵗ β) post := by
+  let : MeasurableSpace α := ⊤
+  let : MeasurableSpace β := ⊤
+  refine (wp_map f ($ᵗ α) post).symm.trans (wp_congr_evalDist ?_ post Measurable.of_discrete)
+  rw [evalDist_map_of_discrete, SampleableType.evalDist_uniformSample,
+    SampleableType.evalDist_uniformSample]
+  exact ProbabilityTheory.map_uniformOn_univ_of_bijective Measurable.of_discrete hf
+
+/-- Precomposing the postcondition of a uniform sample with an equivalence gives the same
+expectation as the uniform sample of the codomain. This is the equivalence case of
+`wp_uniformSample_comp_of_bijective`. -/
+theorem wp_uniformSample_equiv [SampleableType α] [SampleableType β] (e : α ≃ β)
+    (post : β → ℝ≥0∞) : wp ($ᵗ α) (fun x => post (e x)) = wp ($ᵗ β) post :=
+  wp_uniformSample_comp_of_bijective e.bijective post
+
 end answerMeasure
 
 end OracleComp.ProgramLogic
