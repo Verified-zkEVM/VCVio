@@ -213,6 +213,13 @@ public import VCVioTest.ProgramLogic.GCongr
 public import VCVioTest.ProgramLogic.MeasureOracleRelWP
 public import VCVioTest.ProgramLogic.MeasureRelWP
 public import VCVioTest.ProgramLogic.MeasureWP
+public import VCVioTest.ProgramLogic.NorthStar
+public import VCVioTest.ProgramLogic.NorthStar.Calculation
+public import VCVioTest.ProgramLogic.NorthStar.Expectation
+public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
+public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
