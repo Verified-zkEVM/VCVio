@@ -32,23 +32,20 @@ A step falls into one of three kinds.
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
 | Structure (`NorthStar/Structure.lean`) | 13 | 2 | 0 |
-| One sample (`NorthStar/OneSample.lean`) | 9 | 0 | 2 |
+| One sample (`NorthStar/OneSample.lean`) | 11 | 0 | 0 |
 | Expectation (`NorthStar/Expectation.lean`) | 11 | 0 | 0 |
 | Calculation (`NorthStar/Calculation.lean`) | 1 | 0 | 4 |
 | Stateful oracle (`NorthStar/StatefulOracle.lean`) | 3 | 0 | 4 |
-| Game hop (`NorthStar/GameHop.lean`) | 2 | 0 | 2 |
-| Total | 39 | 2 | 12 |
+| Game hop (`NorthStar/GameHop.lean`) | 4 | 0 | 0 |
+| Total | 43 | 2 | 8 |
 
 The two hints are the parity facts in the step conditions of two loops, whose invariants are
 given in core's form. The gaps come from a few causes, each described in the tier where it
 appears. Each is a checklist item in Phase A of #1155.
 
-* An event of a uniform draw transported along a bijection, such as `k ↦ m ^^^ k` in a one-time
-  pad, leaves two averages over the draw that differ by a reindexing (`OneSample`, `GameHop`).
 * A bound over an opaque prefix by a bound on every continuation, a library `Pr` bound whose
   hypotheses are in context, and recursions that a reader proves by induction (`Calculation`).
 * Facts about a stateful handler for every program: a case split on a cache lookup, the
   whole-run equations of logging and of lazy against eager sampling, and query bounds, which are
   not a goal form of the program logic (`StatefulOracle`).
-* Identical until bad (`GameHop`).
 -/

@@ -9,6 +9,7 @@ module
 public import VCVio.ProgramLogic.NotationCore
 public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 public import VCVio.ProgramLogic.Unary.WP.Run
+public import ToMathlib.Tactic.Simproc.ReindexSum
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
 
@@ -35,14 +36,19 @@ Each goal takes the first of these routes that closes it:
 * **`compute`.** Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
   equations evaluate (`ExactWPMonad.wp_bind` and its siblings), together with the equations of
   the oracle primitives, loops and simulations. A comparison of two expectations of one program
-  becomes a comparison of their postconditions on its support (`wp_mono_of_support`).
+  becomes a comparison of their postconditions on its support (`wp_mono_of_support`). A bound
+  `Pr{…}[p] ≤ Pr{…}[q] + ε` up to bad takes the complement of the premise of a hypothesis
+  `∀ x, A x → …` as the bad event (`prEvent_le_prEvent_add_prEvent_of_imp`), and evaluates its
+  probability.
 * **`programs`.** Queries and simulations in their normal form, for the default simp set.
 
 Before routing, an equality in distribution becomes an equality of every expectation
 (`evalDistEq_iff_forall_wp_eq`). In the event routes, the run of a `StateT` or `ReaderT` program
 is handed back to the transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so that core
 `vcgen` steps the transformer program with its own rules. A finishing `simp` closes the
-arithmetic that remains, and uses `wp_bind_bind_swap` for independent draws.
+arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, and reindexes a sum along
+a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)`
+over a uniform `k` is the average of `post k`.
 -/
 
 public meta section
@@ -158,18 +164,19 @@ def programs : TacticM (TSyntax `tactic) := `(tactic| (
 
 /-- The arithmetic left by any route: order notation, independent draws, indicators and finite
 sums, first without the hypotheses and then with them, and last the quotients of a number by
-itself. -/
+itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
+the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. -/
 def finish : TacticM (TSyntax `tactic) := `(tactic| (
   all_goals try simp only [Lean.Order.rel_eq_le] at *
   all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
   all_goals try (classical
     simp [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
       Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
-      one_div, Fin.is_le, add_comm]; done)
+      one_div, Fin.is_le, add_comm, ↓reindexSum, ↓reindexTsum]; done)
   all_goals try (classical
     simp_all [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
       Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
-      one_div, Fin.is_le])
+      one_div, Fin.is_le, ↓reindexSum, ↓reindexTsum])
   all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
 
 /-- The tactic of a route that must close the goal, with the loop invariant `inv?`. -/
@@ -194,6 +201,35 @@ def routeTactic (r : Route) (inv? : Option Term) : TacticM (TSyntax `tactic) := 
         | ($ev:tactic; $fin:tactic; done)
         | ($ev:tactic; $cmp:tactic; $cs:tactic; done))
   | .programs => `(tactic| ($(← programs):tactic; simp; done))
+
+/-- Candidate bad events for a bound `Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε`: the
+complement `fun x => ¬ A x` of the premise of each hypothesis `∀ x, A x → …`. Where the
+hypothesis makes `p` imply `q` off the bad event, `p` exceeds `q` by at most its probability
+(`prEvent_le_prEvent_add_prEvent_of_imp`). -/
+def badEvents : TacticM (Array Term) := withMainContext do
+  let target ← instantiateMVars (← getMainTarget)
+  unless target.isAppOfArity ``LE.le 4 && (target.getArg! 3).isAppOfArity ``HAdd.hAdd 6 do
+    return #[]
+  let mut bads := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let bad? ← forallBoundedTelescope (← instantiateMVars decl.type) (some 2) fun xs _ => do
+      let #[x, h] := xs | return none
+      let premise ← inferType h
+      unless (← isProp premise) && premise.containsFVar x.fvarId! do return none
+      return some (← mkLambdaFVars #[x] (mkNot premise))
+    if let some bad := bad? then
+      bads := bads.push (← Term.exprToSyntax bad)
+  return bads
+
+/-- A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` up to the bad event `bad`: `p` implies `q` off `bad`, by
+the hypotheses, and the `compute` route bounds the probability of `bad` by `ε`. -/
+def upToBad (bad : Term) : TacticM (TSyntax `tactic) := do
+  `(tactic| (
+    refine (prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
+      (add_le_add le_rfl ?_)
+    · intro _ _ _; simp_all
+    · $(← routeTactic .compute none):tactic))
 
 /-- What `pvcgen` does when no route closes the goal: it evaluates the goal as far as the exact
 equations take it, or, with a loop invariant, leaves the verification conditions of core
@@ -263,8 +299,8 @@ def closes (tac : TSyntax `tactic) : TacticM Bool := do
       return false
 
 /-- Try one route on the main goal. Without an invariant, the `triple` route also tries the
-candidate invariants of a `List.foldlM` loop. Returns the replay text of the route that closed
-the goal. -/
+candidate invariants of a `List.foldlM` loop, and the `compute` route the candidate bad events of
+a bound up to bad. Returns the replay text of the route that closed the goal. -/
 def tryRoute (r : Route) (inv? : Option Term) : TacticM (Option String) := do
   if inv?.isSome && !r.takesInvariant then return none
   if ← closes (← routeTactic r inv?) then
@@ -273,6 +309,10 @@ def tryRoute (r : Route) (inv? : Option Term) : TacticM (Option String) := do
     for (t, text) in ← foldlMInvariants do
       if ← closes (← routeTactic r (some t)) then
         return some s!"pvcgen triple inv {text}"
+  if r == .compute && inv?.isNone then
+    for bad in ← badEvents do
+      if ← closes (← upToBad bad) then
+        return some "pvcgen compute"
   return none
 
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
@@ -339,10 +379,13 @@ these routes that closes it:
   stepped with the pointwise rules of the lower reading.
 * `lower`: a lower bound on an event as a core triple, stepped with the exact rules.
 * `compute`: events as expectations, evaluated by the exact `wp` equations; a comparison of two
-  expectations of one program is compared pointwise on its support.
+  expectations of one program is compared pointwise on its support. A bound
+  `Pr{…}[p] ≤ Pr{…}[q] + ε` tries the complement of the premise of each hypothesis
+  `∀ x, A x → …` as a bad event off which `p` implies `q`.
 * `programs`: queries and simulations put in normal form for `simp`.
 
-A finishing `simp` closes the arithmetic that each route leaves. If no route closes the goal,
+A finishing `simp` closes the arithmetic that each route leaves, and reindexes a sum along a
+bijection that it finds in the body, such as `k ↦ m ^^^ k`. If no route closes the goal,
 `pvcgen` leaves it as far as evaluation takes it. `pvcgen` acts on every goal.
 
 Variants:

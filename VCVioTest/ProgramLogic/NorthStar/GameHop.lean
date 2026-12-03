@@ -7,7 +7,6 @@ Authors: Devon Tuma
 module
 
 public import VCVio.ProgramLogic.Tactics
-public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
 # North star, tier 6: game hops
@@ -18,15 +17,15 @@ through a bijection, and one step of a hybrid argument.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Game hop | 2 | 0 | 2 |
+| Game hop | 4 | 0 | 0 |
 
 A hypothesis `oa =ᵈ oa'` is an equality of every expectation of `oa` and `oa'`
 (`evalDistEq_iff_forall_wp_eq`), so replacing a subcomputation, and each step of a hybrid,
-closes by rewriting the expectations of the two sides. The gaps relate the two sides in other
-ways. A re-randomization leaves the two averages over the key, which differ by a reindexing along
-the bijection `k ↦ m ^^^ k`, and identical until bad leaves two counts that the bad event
-relates. Missing: a transport step along a bijection, and the up-to-bad event bounds
-(`prEvent_le_prEvent_add_prEvent_of_imp`) as rules.
+closes by rewriting the expectations of the two sides. A re-randomization leaves the two averages
+over the key, which the finish reindexes along the bijection `k ↦ m ^^^ k`
+(`reindexTsum`). For identical until bad, `pvcgen` takes the complement of the premise
+of the hypothesis `∀ x, x ≠ x₀ → f x = g x` as the bad event, bounds the first event by the
+second plus the bad one (`prEvent_le_prEvent_add_prEvent_of_imp`), and evaluates the bad event.
 -/
 
 public section
@@ -37,16 +36,12 @@ open scoped OracleComp.ProgramLogic
 namespace VCVioTest.ProgramLogic.NorthStar.GameHop
 
 /-- Identical until bad: two games on the same draw that differ only at `x₀` differ by at most
-the probability of drawing `x₀`. gap(pvcgen, 2026-12-03): `pvcgen` leaves the two counts
-`#{x | f x} / card α ≤ #{x | g x} / card α + (card α)⁻¹`. -/
+the probability of drawing `x₀`. -/
 example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → Bool)
     (h : ∀ x, x ≠ x₀ → f x = g x) :
     Pr{let x ← $ᵗ α}[f x = true] ≤
       Pr{let x ← $ᵗ α}[g x = true] + (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  rw [← SampleableType.prEvent_uniformSample_eq_singleton x₀]
-  exact prEvent_le_prEvent_add_prEvent_of_imp ($ᵗ α) (p := fun x => f x = true)
-    (q := fun x => g x = true) fun x hf hx => by rwa [← h x hx]
+  pvcgen
 
 /-- A subcomputation equal in distribution may replace another. -/
 example {α β : Type} (oa oa' : ProbComp α) (f : α → ProbComp β) (q : β → Prop)
@@ -54,16 +49,11 @@ example {α β : Type} (oa oa' : ProbComp α) (f : α → ProbComp β) (q : β �
     Pr{let x ← oa; let y ← f x}[q y] = Pr{let x ← oa'; let y ← f x}[q y] := by
   pvcgen
 
-/-- Re-randomizing a uniform key through `k ↦ m ^^^ k` changes no event. gap(pvcgen, 2026-12-03):
-`pvcgen` stops at `(∑ k, wp (f (m ^^^ k)) post) / 2 ^ n = (∑ k, wp (f k) post) / 2 ^ n`. -/
+/-- Re-randomizing a uniform key through `k ↦ m ^^^ k` changes no event. -/
 example {β : Type} (n : ℕ) (m : BitVec n) (f : BitVec n → ProbComp β) (q : β → Prop) :
     Pr{let k ← $ᵗ BitVec n; let y ← f (m ^^^ k)}[q y] =
       Pr{let k ← $ᵗ BitVec n; let y ← f k}[q y] := by
-  fail_if_success (pvcgen; done)
-  have h : ((m ^^^ ·) <$> ($ᵗ BitVec n : ProbComp _)) =ᵈ ($ᵗ BitVec n : ProbComp _) :=
-    SampleableType.map_uniformSample_evalDistEq_of_bijective
-      ⟨fun a b h => by simpa using h, fun b => ⟨m ^^^ b, by simp⟩⟩
-  simpa only [map_bind, bind_map_left] using (h.bind_left f).prEvent_eq q
+  pvcgen
 
 /-- One hybrid step at a time: replacing two independent components by ones equal in
 distribution, through the hybrid that has replaced only the first. -/
