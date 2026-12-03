@@ -15,16 +15,43 @@ public import Mathlib.Probability.UniformOn
 /-!
 # Independent products denote product measures
 
-`Fin.mOfFn` and `Fintype.mPi` run a finite family of computations independently and collect
-their results as a function. Their denotation is Mathlib's product measure `Measure.pi`.
-The finite-index proof uses the monadic product law `evalDist_pair` and Mathlib's measurable
-equivalence between a successor-indexed function and its head/tail pair. Reindexing gives the
-arbitrary finite-index form, along any enumeration of the index type; in distribution, a family
-run along a list that enumerates its index type is the whole family read off along the list
-(`List.mapM_evalDistEq_map_mPi`). Coordinate marginals use `Measure.pi_map_eval` and retain the
-other factors’ success masses. Coordinate observations measure only their chosen output
-space, and measurable factor families assemble into measurable product families using
-Mathlib kernel products.
+`Fin.mOfFn n g` runs the computations `g 0, …, g (n - 1)` in order and collects their results as
+a function `Fin n → α`. `Fintype.mPi f` does the same for a family `f : ι → m α` over a finite
+type `ι`, in the order of the enumeration `Fintype.equivFin ι`. The family is fixed before the
+run, and no computation reads the result of another. In this sense the factors are independent.
+This file proves that the measure `𝒟[·]` of such a product is Mathlib's product measure
+`MeasureTheory.Measure.pi` of the measures of the factors.
+
+The measures come from `EvalDistSemantics m` with `LawfulEvalDistSemantics m`. The product laws
+allow every factor to lose mass. The total mass of the product is the product of the
+factors' total masses, and the measure of one coordinate is the measure of its factor scaled by
+the total masses of all other factors. The coordinate equals its factor's measure when every
+factor is lossless (has total mass one). Observing each coordinate through a function gives the
+product of the observed factors and needs a measurable space only on the observed type
+(`evalDist_map_coord_mPi`).
+
+## Main statements
+
+* `evalDist_mOfFn`, `evalDist_mPi`: the measure of an independent product is the product of the
+  factors' measures.
+* `evalDist_mPi_uniformOn_pi`: if each factor is uniform on a set, the product is uniform on
+  the product set.
+* `evalDist_map_eval_mPi_eq_smul`: the measure of coordinate `i` is the measure of `f i` scaled
+  by the total masses of the other factors.
+* `evalDist.instIsProbabilityMeasureMPi`: a product of lossless factors is lossless.
+* `List.mapM_evalDistEq_map_mPi`: running a family along a list that lists every index exactly
+  once has the same distribution as running `Fintype.mPi` and reading the results off along the
+  list.
+* `measurable_evalDist_mPi`: a measurable family of factors gives a measurable family of products.
+
+## Implementation notes
+
+`evalDist_mOfFn` is proved by induction on `n` from the pair law `evalDist_pair` and the
+measurable equivalence between a function on `Fin (n + 1)` and its head and tail
+(`MeasurableEquiv.piFinSuccAbove`). Reindexing along any enumeration `Fin n ≃ ι`
+(`evalDist_map_arrowCongr_mOfFn`) gives `evalDist_mPi`.
+The coordinate laws use `MeasureTheory.Measure.pi_map_eval`. The measurability laws assemble
+the product from kernel products of `evalDistKernel`.
 -/
 
 public section
@@ -40,8 +67,8 @@ variable {α : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
   [EvalDistSemantics m] [LawfulEvalDistSemantics m]
   [MeasurableSpace α]
 
-/-- The independent product of `n` computations denotes the product measure of their
-denotations. -/
+/-- The measure of `Fin.mOfFn n g`, which runs `g 0, …, g (n - 1)` in order, is the product
+measure of the measures `𝒟[g i]`. The factors may lose mass. -/
 theorem evalDist_mOfFn (n : ℕ) (g : Fin n → m α) :
     𝒟[Fin.mOfFn n g] = Measure.pi fun i ↦ 𝒟[g i] := by
   induction n with
@@ -137,8 +164,8 @@ theorem evalDist_map_arrowCongr_mOfFn {n : ℕ} (e : Fin n ≃ ι) (f : ι → m
     evalDist_mOfFn]
   exact Measure.pi_map_piCongrLeft e (fun i ↦ 𝒟[f i])
 
-/-- The independent product of a finitely indexed family of computations denotes the product
-measure of their denotations. -/
+/-- The measure of `Fintype.mPi f`, which runs the family `f` over the finite type `ι`, is the
+product measure of the measures `𝒟[f i]`. The factors may lose mass. -/
 theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] :=
   evalDist_map_arrowCongr_mOfFn (Fintype.equivFin ι).symm f
 
@@ -164,13 +191,14 @@ theorem evalDist_mPi_apply_univ (f : ι → m α) :
     𝒟[Fintype.mPi f] Set.univ = ∏ i, 𝒟[f i] Set.univ := by
   rw [evalDist_mPi, Measure.pi_univ]
 
-/-- A finite independent family inherits probability certificates from its factors. -/
+/-- If every factor `f i` is lossless, then `Fintype.mPi f` is lossless. -/
 instance evalDist.instIsProbabilityMeasureMPi (f : ι → m α)
     [∀ i, IsProbabilityMeasure 𝒟[f i]] : IsProbabilityMeasure 𝒟[Fintype.mPi f] := by
   rw [evalDist_mPi]
   infer_instance
 
-/-- A finite family's coordinate marginal retains every other factor's total mass. -/
+/-- The measure of coordinate `i` of `Fintype.mPi f` is `𝒟[f i]` scaled by the product of the
+total masses of the other factors. -/
 theorem evalDist_map_eval_mPi_eq_smul [DecidableEq ι] (f : ι → m α) (i : ι) :
     (𝒟[Fintype.mPi f]).map (Function.eval i) =
       (∏ j ∈ Finset.univ.erase i, 𝒟[f j] Set.univ) • 𝒟[f i] := by
@@ -320,7 +348,8 @@ theorem measurable_evalDist_mOfFn {α : Type u} {ρ : Type w} {m : Type u → Ty
       exact ((κ ×ₖ η).map (fun z : α × (Fin n → α) ↦
         (Fin.cons z.1 z.2 : Fin (n + 1) → α))).measurable
 
-/-- Measurable factors give a measurable finite independent family. -/
+/-- If each factor `g r i` has a measure that is measurable in the parameter `r`, then the
+measure of `Fintype.mPi (g r)` is measurable in `r`. -/
 @[fun_prop]
 theorem measurable_evalDist_mPi {α : Type} {ρ : Type w} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]

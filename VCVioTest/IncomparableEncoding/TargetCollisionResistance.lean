@@ -59,8 +59,8 @@ theorem exhausted_retries :
 theorem exhaustion_consumes_epoch :
     (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 =
       [⟨false, false, none⟩] ∧
-    used (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 false = true :=
-  ⟨rfl, rfl⟩
+    used (finish 1 ([] : Transcript Bool (Fin 3) Bool 1 2) false false none).2 false :=
+  ⟨rfl, by decide⟩
 
 /-- A second request cannot replace even the message of an exhausted first request. -/
 theorem duplicate_preserves_failure :
@@ -131,6 +131,23 @@ theorem handler_exhaustion_records :
 theorem handler_duplicate_preserves_failure :
     (challengeOracle problem false (true, false)).run [⟨false, false, none⟩] =
       pure (none, [⟨false, false, none⟩]) := rfl
+
+/-- Each randomizer is one uniform draw from three values, so a draw shows in the computation. -/
+@[expose] def uniformProblem : Problem Bool Bool (Fin 3) Bool 1 2 :=
+  { problem with randomGen := $[0..2], numRecords := 2 }
+
+/-- With a randomizer that draws, a full transcript and a reused epoch are rejected by `pure`,
+so with no draw, and a fresh query below the cap runs the retry loop and records its result. -/
+theorem uniform_rejects_before_sampling :
+    (challengeOracle { uniformProblem with numRecords := 1 } false (true, true)).run
+        [⟨false, false, none⟩] = pure (none, [⟨false, false, none⟩]) ∧
+    (challengeOracle uniformProblem false (true, false)).run [⟨false, false, none⟩] =
+      pure (none, [⟨false, false, none⟩]) ∧
+    (challengeOracle uniformProblem false (true, true)).run [⟨false, false, none⟩] =
+      (fun answer => (answer, [⟨false, false, none⟩, ⟨true, true, answer⟩])) <$>
+        enc.retry $[0..2] false true true 1 :=
+  ⟨challengeOracle_run_of_full (by decide), challengeOracle_run_of_reused (by decide),
+    challengeOracle_run_of_fresh (by decide) (by decide)⟩
 
 /-- Returned failure lets the adversary continue with a different message at the same epoch. -/
 @[expose] def afterFailure : Adversary zeroRetryProblem where

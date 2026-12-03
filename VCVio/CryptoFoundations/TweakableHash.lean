@@ -19,10 +19,11 @@ abstraction that the SLH-DSA / SPHINCS+ functions `F`, `H`, and `T_ℓ` instanti
 being the canonical encoded `ADRS` key), and against which their multi-target security notions
 (`TweakableHash.SM_DT_TCR_Advantage`, `TweakableHash.SM_DT_PRE_Advantage`) are stated.
 
-This file provides the data abstraction only; the security games live under
-`HardnessAssumptions/TweakableHash/`. They take a `TweakableHash` whole rather than a
-partially-applied function, because `seedGen` is what samples the public parameter that the game
-must withhold from the adversary during target selection.
+This file provides the data abstraction and the collision predicate (`TweakableHash.Collision`,
+`TweakableHash.IsCollision`), which reductions use for the collisions they extract. The security
+games live under `HardnessAssumptions/TweakableHash/`. They take a `TweakableHash` whole rather
+than a partially-applied function, because `seedGen` is what samples the public parameter that
+the game must withhold from the adversary during target selection.
 
 With `Tweak := Unit` this is definitionally a keyed hash family
 (`seedGen : ProbComp PkSeed`, `eval : PkSeed → M → Y`), so nothing is lost relative to the
@@ -31,22 +32,31 @@ existing `KeyedHashFamily` surface.
 ## Collections
 
 `TweakableHashCollection` is a family of tweakable hashes sharing one public seed and one tweak
-space, differing only in their message types — SLH-DSA's `F`, `H` and `T_ℓ` under one `PK.seed` and
-one `ADRS` space. It carries no `seedGen` of its own: a game samples one seed, from the attacked
-member's `TweakableHash.seedGen`, and hands it to every member.
+space, differing only in their message types. SLH-DSA's `F`, `H` and `T_ℓ` under one `PK.seed` and
+one `ADRS` space form such a collection. It carries no `seedGen` of its own: a game samples one
+seed, from the attacked member's `TweakableHash.seedGen`, and hands it to every member.
 
-Indexing is by an explicit `ι`. HK22 and BDHMS both key a collection member by the *length* of the
+Indexing is by an explicit `ι`. HK22 and BDHMS24 both key a collection member by the *length* of the
 queried message, which cannot name two members of equal message length; `ι` can.
 
 The security notions under `HardnessAssumptions/TweakableHash/` take the attacked member and the
-collection as separate parameters, as BDHMS's `Game^{SM-DT-TCR-C}_{A,THF,THF_C,t}` does, so whether
-the attacked member is itself in the collection is fixed at instantiation:
+collection as separate parameters, as BDHMS24's `Game^{SM-DT-TCR-C}_{A,THF,THF_C,t}` does. Whether
+the attacked member is itself in the collection is therefore fixed at instantiation:
 
-- `empty` gives the stand-alone notion, where the collection oracle is unqueryable. This is DKKW
+- `empty` gives the stand-alone notion, where the collection oracle is unqueryable. This is DKKW25
   Def. 3, whose adversary has the challenge oracle and nothing else.
 - `cons th thColl` puts the attacked member in its own collection at index `none`, which is HK22's
   `Th_m ∈ Th_λ`. HK22 motivates it explicitly: a challenge query may depend on the output of
   another member of the collection, "or even the same function but with different tweaks".
+
+## References
+
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+  [ePrint 2022/346](https://eprint.iacr.org/2022/346).
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910).
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055).
 -/
 
 @[expose] public section
@@ -71,6 +81,39 @@ def nodeHash (th : TweakableHash PkSeed Tweak (Y × Y) Y) (pk : PkSeed) (t : Twe
     (l r : Y) : Y :=
   th.eval pk t (l, r)
 
+/-- Two inputs hashed under one tweak: a candidate collision of a tweakable hash. -/
+structure Collision (Tweak M : Type) where
+  /-- The tweak of both evaluations. -/
+  tweak : Tweak
+  /-- The first input. -/
+  first : M
+  /-- The second input. -/
+  second : M
+
+/-- `c` is a collision of `th` at the public seed `pk`: its two inputs differ and have the same
+hash under its tweak. -/
+def IsCollision {M : Type} (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed)
+    (c : Collision Tweak M) : Prop :=
+  c.first ≠ c.second ∧ th.eval pk c.tweak c.first = th.eval pk c.tweak c.second
+
+instance {M : Type} [DecidableEq M] [DecidableEq Y] (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (c : Collision Tweak M) : Decidable (th.IsCollision pk c) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- A collision with its two inputs swapped is a collision. -/
+theorem IsCollision.symm {M : Type} {th : TweakableHash PkSeed Tweak M Y} {pk : PkSeed}
+    {c : Collision Tweak M} (hc : th.IsCollision pk c) :
+    th.IsCollision pk ⟨c.tweak, c.second, c.first⟩ :=
+  ⟨hc.1.symm, hc.2.symm⟩
+
+/-- Two distinct values whose images under an injective map into the input type have the same
+hash give a collision. -/
+theorem isCollision_of_embedding {M A : Type} (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (t : Tweak) (embed : A ↪ M) {x y : A} (hne : x ≠ y)
+    (heq : th.eval pk t (embed x) = th.eval pk t (embed y)) :
+    th.IsCollision pk ⟨t, embed x, embed y⟩ :=
+  ⟨fun h => hne (embed.injective h), heq⟩
+
 end TweakableHash
 
 /-! ## Collections of tweakable hashes -/
@@ -79,8 +122,8 @@ end TweakableHash
 one digest space, and differing only in their message types. This is the shape of SLH-DSA's `F`, `H`
 and `T_ℓ` under a single `PK.seed` and a single `ADRS` space.
 
-There is deliberately no `seedGen` field. A security game samples exactly one seed — from the
-`TweakableHash.seedGen` of the member under attack — and evaluates every member at it. A collection
+There is deliberately no `seedGen` field. A security game samples exactly one seed, from the
+`TweakableHash.seedGen` of the member under attack, and evaluates every member at it. A collection
 carrying its own sampler would let a game measure the attacked member and the simulated members at
 two independent seeds. -/
 structure TweakableHashCollection (ι PkSeed Tweak Y : Type) where
@@ -103,8 +146,8 @@ def empty (PkSeed Tweak Y : Type) : TweakableHashCollection Empty PkSeed Tweak Y
 This is how a game instantiation places its *attacked* member inside its own collection, which is
 what HK22's `Th_m ∈ Th_λ` asks for. The point is not bookkeeping: with the seed withheld during
 target selection, the challenge oracle evaluates the attacked member only at target tweaks and
-under the target cap, so without this the attacked member cannot be evaluated at a tweak that is
-not a target — and a reduction may need to do exactly that.
+under the target cap. Without `cons`, the attacked member cannot be evaluated at a tweak that is
+not a target, and a reduction may need to do exactly that.
 
 Membership is definitional rather than a hypothesis: `cons_eval_none` is `rfl`. -/
 def cons {ι PkSeed Tweak M Y : Type} (th : TweakableHash PkSeed Tweak M Y)

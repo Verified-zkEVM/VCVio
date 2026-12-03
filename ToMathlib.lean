@@ -27,6 +27,7 @@ public import ToMathlib.Data.ByteArray
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
+public import ToMathlib.Data.ENNReal.NatCast
 public import ToMathlib.Data.ENNReal.SumSquares
 public import ToMathlib.Data.ENNReal.TsumDistrib
 public import ToMathlib.Data.Fin.Basic
@@ -66,7 +67,10 @@ public import ToMathlib.MeasureTheory.Measure.TotalVariation
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Bind
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Fintype
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Variation
+public import ToMathlib.MeasureTheory.Measure.TotalVariation.ZMod
 public import ToMathlib.MeasureTheory.Measure.UniformTable
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Adaptive
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
 public import ToMathlib.Order.RelClasses
 public import ToMathlib.OrderEnrichedCategory
 public import ToMathlib.Probability.Divergence.Renyi

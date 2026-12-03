@@ -4,7 +4,9 @@
 # `lake exe docnames`): a document whose names all resolve (a declaration, a namespace, a module,
 # an option, a simp set, a suffix, a field, a tactic keyword and a sort), one citing a
 # retired name, one citing a dead declaration, the allowlist accepting that dead name, and an
-# obsolete allowlist entry. Needs the proof libraries' oleans (run after `lake build`).
+# obsolete allowlist entry; a Lean source whose docstring cites a dead declaration next to
+# local names the check skips, the Lean baseline accepting it, and the pruning of a stale
+# baseline entry. Needs the proof libraries' oleans (run after `lake build`).
 
 set -euo pipefail
 
@@ -119,5 +121,48 @@ expect_status 1 stale "${CHECK[@]}" --resolve --allowlist "$FIXTURE_TMP/stale.tx
   "$FIXTURE_TMP/dead.md" "$FIXTURE_TMP/good.md"
 expect_line stale 'obsolete allowlist entry `OracleComp.prEvent_bind_eq_tsum` (resolves)'
 expect_line stale 'obsolete allowlist entry `OracleComp.gone` (no longer cited)'
+
+cat > "$FIXTURE_TMP/Names.lean" <<'DOC'
+/-- `OracleComp.prEvent_bind_eq_tsum` resolves, `fixtureLocal` occurs in the code, `x_i` is a
+subscripted variable, `hBound` a hypothesis, `EUF_CMA` a paper's name, `R.State` a variable's
+field and `Game.eca` an EasyCrypt file. -/
+def fixtureLocal : Nat := 1
+
+/-- `OracleComp.noSuchLemma` is not a declaration.
+```lean
+`OracleComp.insideFence` is not checked.
+```
+-/
+def fixtureDead : Nat := 2
+DOC
+
+EMPTY_BASELINE="$FIXTURE_TMP/empty-baseline.txt"
+: > "$EMPTY_BASELINE"
+expect_status 1 lean-dead "${CHECK[@]}" --resolve --allowlist "$EMPTY_ALLOWLIST" \
+  --lean-baseline "$EMPTY_BASELINE" "$FIXTURE_TMP/Names.lean"
+expect_line lean-dead 'Names.lean:6: `OracleComp.noSuchLemma` does not resolve'
+if grep -q 'Names.lean:[1-38]:' "$FIXTURE_TMP/lean-dead.log"; then
+  echo "ERROR: lean-dead flagged a local name or a span inside a fence" >&2
+  exit 1
+fi
+printf '%s OracleComp.noSuchLemma\n' "$FIXTURE_TMP/Names.lean" > "$FIXTURE_TMP/baseline.txt"
+expect_status 0 lean-baselined "${CHECK[@]}" --resolve --allowlist "$EMPTY_ALLOWLIST" \
+  --lean-baseline "$FIXTURE_TMP/baseline.txt" "$FIXTURE_TMP/Names.lean"
+printf '%s OracleComp.noSuchLemma\n%s OracleComp.gone\n' "$FIXTURE_TMP/Names.lean" \
+  "$FIXTURE_TMP/Names.lean" > "$FIXTURE_TMP/stale-baseline.txt"
+expect_status 0 lean-stale "${CHECK[@]}" --resolve --allowlist "$EMPTY_ALLOWLIST" \
+  --lean-baseline "$FIXTURE_TMP/stale-baseline.txt" "$FIXTURE_TMP/Names.lean"
+expect_line lean-stale '1 entries of .*stale-baseline.txt resolve or are no longer cited'
+expect_status 0 lean-prune "${CHECK[@]}" --resolve --allowlist "$EMPTY_ALLOWLIST" \
+  --lean-baseline "$FIXTURE_TMP/stale-baseline.txt" --prune-lean-baseline \
+  "$FIXTURE_TMP/Names.lean"
+if grep -q 'OracleComp.gone' "$FIXTURE_TMP/stale-baseline.txt"; then
+  echo "ERROR: lean-prune kept a stale baseline entry" >&2
+  exit 1
+fi
+grep -q 'OracleComp.noSuchLemma' "$FIXTURE_TMP/stale-baseline.txt" || {
+  echo "ERROR: lean-prune deleted a live baseline entry" >&2
+  exit 1
+}
 
 echo "docnames fixtures: OK"

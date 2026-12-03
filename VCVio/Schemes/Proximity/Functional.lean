@@ -44,24 +44,16 @@ abbrev Trace (F Slot G₁ G₂ : Type) (dimension : ℕ) :=
     (S : Finset (Index Slot dimension)) (z : Trace F Slot G₁ G₂ dimension) : S → F :=
   weights S z.1.value.data - functional S z
 
-/-- The scalar linear map interpreting a finite coefficient vector. -/
-@[expose] def tableEval {F ι : Type} [CommSemiring F] [Fintype ι]
-    (ρ : ι → F) : (ι → F) →ₗ[F] F := ∑ i, ρ i • LinearMap.proj i
-
-/-- A finite coefficient vector is interpreted by its scalar dot product. -/
-theorem tableEval_apply {F ι : Type} [CommSemiring F] [Fintype ι]
-    (ρ v : ι → F) : tableEval ρ v = ∑ i, v i * ρ i := by
-  simp [tableEval, mul_comm]
-
 /-- The message weights interpret to the weighted scalar hash, using zero outside the cover. -/
-theorem tableEval_weights {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
+theorem linearCombination_weights {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
     {dimension : ℕ} (S : Finset (Index Slot dimension)) (ρ : S → F)
     (m : Proximity.Message F Slot dimension) :
-    tableEval ρ (weights S m) = Weighted.value (extendTable S 0 ρ) (terms m) := by
+    Fintype.linearCombination F ρ (weights S m) =
+      Weighted.value (extendTable S 0 ρ) (terms m) := by
   rw [weights, ← Weighted.value_map]
   congr 1
   funext i
-  simpa only [tableEval_apply] using sum_labelWeight_mul S i ρ
+  simpa only [Fintype.linearCombination_apply, smul_eq_mul] using sum_labelWeight_mul S i ρ
 
 /-- Applying a linear map to the signing functional preserves every chronological position. -/
 theorem functional_map {F Slot G₁ G₂ V : Type} [Semiring F] [DecidableEq Slot]
@@ -82,7 +74,8 @@ theorem functional_map {F Slot G₁ G₂ V : Type} [Semiring F] [DecidableEq Slo
 theorem functional_good {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq Slot]
     {dimension : ℕ} (S : Finset (Index Slot dimension)) (ρ : S → F)
     (z : Trace F Slot G₁ G₂ dimension) :
-    (goodRepresentation (extendTable S 0 ρ) z.1 z.2).lin = tableEval ρ (functional S z) := by
+    (goodRepresentation (extendTable S 0 ρ) z.1 z.2).lin =
+      Fintype.linearCombination F ρ (functional S z) := by
   rw [functional_map]
   unfold goodRepresentation
   have h := evaluate_map (LinearMap.snd F F F) (coefficients z.1)
@@ -97,7 +90,7 @@ theorem functional_good {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq 
   congr 1
   apply List.map_congr_left
   intro q _
-  cases q <;> simp [tableEval_weights]
+  cases q <;> simp [linearCombination_weights]
 
 /-- The good verification gap is the finite linear functional of the scalar table. -/
 theorem gap_eq {F Slot G₁ G₂ : Type} [CommRing F] [DecidableEq Slot] {dimension : ℕ}
@@ -105,7 +98,7 @@ theorem gap_eq {F Slot G₁ G₂ : Type} [CommRing F] [DecidableEq Slot] {dimens
     Weighted.value (extendTable S 0 ρ) (terms z.1.value.data) -
         (goodRepresentation (extendTable S 0 ρ) z.1 z.2).lin =
       ∑ i, gap S z i * ρ i := by
-  rw [functional_good, ← tableEval_weights, ← map_sub, tableEval_apply]
+  rw [functional_good, ← linearCombination_weights, ← map_sub, Fintype.linearCombination_apply]
   rfl
 
 /-- Each covered base has exactly the direct scheme's coordinate weight. -/
@@ -123,10 +116,11 @@ theorem weights_coordinate {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
     {dimension : ℕ} (S : Finset (Index Slot dimension))
     (m : Proximity.Message F Slot dimension) (h : ∀ p ∈ terms m, p.1 ∈ S)
     (k : Fin dimension) :
-    tableEval (fun i : S => if i.val.1 = some k then 1 else 0) (weights S m) = m.1 k := by
+    Fintype.linearCombination F (fun i : S => if i.val.1 = some k then 1 else 0) (weights S m) =
+      m.1 k := by
   classical
   have hm : (some k, m.2) ∈ S := h ((some k, m.2), m.1 k) (by simp [terms])
-  rw [tableEval_apply, Finset.sum_eq_single (⟨(some k, m.2), hm⟩ : S)]
+  rw [Fintype.linearCombination_apply, Finset.sum_eq_single (⟨(some k, m.2), hm⟩ : S)]
   · simp [weights_apply, coordinateWeight]
   · intro i _ hi
     by_cases hk : i.val.1 = some k
@@ -141,7 +135,7 @@ theorem weights_coordinate {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
 /-- Projection of covered base weights to their vector coordinates. -/
 @[expose] def vectorMap {F Slot : Type} [CommSemiring F] {dimension : ℕ}
     (S : Finset (Index Slot dimension)) : (S → F) →ₗ[F] (Fin dimension → F) :=
-  LinearMap.pi fun k => tableEval (fun i : S => if i.val.1 = some k then 1 else 0)
+  LinearMap.pi fun k => Fintype.linearCombination F (fun i : S => if i.val.1 = some k then 1 else 0)
 
 /-- The covered weights of a message project to its actual vector. -/
 theorem vectorMap_weights {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
@@ -178,13 +172,6 @@ theorem functional_apply {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq
   intro q _
   cases q <;> simp [weights_apply]
 
-private theorem evaluate_eq_zero_of_forall {F : Type} [Semiring F] (coeff : List F)
-    (inputs : List F) (h : ∀ x ∈ inputs, x = 0) : evaluate coeff inputs = 0 := by
-  simp only [evaluate, List.mapIdx_eq_ofFn, List.sum_ofFn]
-  apply Finset.sum_eq_zero
-  intro i _
-  rw [h _ (List.get_mem inputs i), smul_zero]
-
 /-- A base whose slot is neither the message's slot nor covered has weight zero in it. -/
 private theorem coordinateWeight_eq_zero_of_not_mem {F Slot : Type} [Semiring F]
     [DecidableEq Slot] {dimension : ℕ} (S : Finset (Index Slot dimension))
@@ -218,7 +205,7 @@ theorem gap_ne_zero_of_not_freshAffineCollision {F Slot G₁ G₂ : Type} [CommR
     apply hi
     rw [coordinateWeight_eq_zero_of_not_mem S _ htarget i hS, signingWeight]
     symm
-    apply evaluate_eq_zero_of_forall
+    apply evaluate_eq_zero
     intro x hx
     simp only [List.singleton_append, List.mem_cons, List.mem_map] at hx
     rcases hx with rfl | ⟨q, hq, rfl⟩
@@ -285,7 +272,7 @@ private theorem evaluate_slot {F Slot : Type} [Semiring F] [DecidableEq Slot] {d
         simp [List.length_eq_zero_iff.mp h'] at this
       refine Or.inr ⟨cs.headD 0, m, List.mem_cons_self .., hm, fun i hi => ?_⟩
       rw [List.map_cons, evaluate_cons,
-        evaluate_eq_zero_of_forall cs.tail _ (fun x hx => by
+        evaluate_eq_zero cs.tail _ (fun x hx => by
           obtain ⟨m', hm', rfl⟩ := List.mem_map.mp hx
           exact hoff m' (hrest m' hm') i hi),
         add_zero, smul_eq_mul]
@@ -344,8 +331,11 @@ theorem functional_bad {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq S
       (Sum.elim (fun _ => ((0 : F), (0 : F)))
         (fun m => (Weighted.value (extendTable S 0 a) (terms m),
           Weighted.value (extendTable S 0 b) (terms m))))) =
-      (tableEval a (functional S z), tableEval b (functional S z)) := by
-  have h := functional_map S z ((tableEval a).prod (tableEval b))
-  simpa only [LinearMap.prod_apply, Function.prod, Prod.zero_eq_mk, tableEval_weights] using h.symm
+      (Fintype.linearCombination F a (functional S z),
+        Fintype.linearCombination F b (functional S z)) := by
+  have h := functional_map S z
+    ((Fintype.linearCombination F a).prod (Fintype.linearCombination F b))
+  simpa only [LinearMap.prod_apply, Function.prod, Prod.zero_eq_mk, linearCombination_weights]
+    using h.symm
 
 end Proximity.AGM
