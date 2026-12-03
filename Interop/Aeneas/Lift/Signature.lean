@@ -69,7 +69,7 @@ An Aeneas computation `x : RustM α` is a Rust program without oracle queries, `
 * `RustProg.interpAeneas_toRustProg`: `interpAeneas` undoes `toRustProg`.
 -/
 
-@[expose] public section
+public section
 
 namespace Interop.Rust
 
@@ -77,7 +77,7 @@ open PFunctor
 
 /-- The signature of Rust's effects: the failure operations `C Error`, one at each error and
 with no answer, and the divergence operation `1 = C PUnit`, with no answer. -/
-@[reducible]
+@[expose, reducible]
 def rustSig : PFunctor.{0, 0} := PFunctor.C Error + 1
 
 /-- Rust programs with access to the oracles of `spec`: PolyFun's free monad over the sum of
@@ -143,7 +143,9 @@ def interpHom : (RustProg spec) →ᵐ (RustOracleComp spec) :=
   FreeM.liftMHom handler
 
 @[simp]
-theorem interpHom_apply (p : RustProg spec α) : interpHom p = interp p := rfl
+theorem interpHom_apply (p : RustProg spec α) : interpHom p = interp p := by
+  unfold interpHom interp
+  rfl
 
 /-- The interpretation preserves `pure`. -/
 @[simp]
@@ -244,7 +246,9 @@ def toOptionT : (RustOracleComp spec) →ᵐ (OptionT (OracleComp spec)) where
     cases r <;> simp
 
 @[simp]
-theorem toOptionT_apply (x : RustOracleComp spec α) : toOptionT x = toOptionTFun x := rfl
+theorem toOptionT_apply (x : RustOracleComp spec α) : toOptionT x = toOptionTFun x := by
+  unfold toOptionT
+  rfl
 
 /-- In run form, `toOptionT` maps a panic outcome to `none`. -/
 theorem run_toOptionT (x : RustOracleComp spec α) :
@@ -307,7 +311,8 @@ interpreted continuation. -/
 theorem interpFail_query_bind (t : ι) (k : spec t → RustProg spec β) :
     interpFail (query t >>= k) =
       liftM (OracleComp.ofFreeM (FreeM.lift (P := spec.toPFunctor) t)) >>= fun a =>
-        interpFail (k a) :=
+        interpFail (k a) := by
+  unfold interpFail query failHandler
   rfl
 
 /-- An embedded oracle computation is interpreted as its lift. -/
@@ -335,7 +340,7 @@ end RustProg
 /-! ### Aeneas's errors -/
 
 /-- The retraction of `errorOfAeneas`: `undef` to `undef` and every other error to `panic`. -/
-def aeneasOfError : Error → Aeneas.Std.Error
+@[expose] def aeneasOfError : Error → Aeneas.Std.Error
   | .undef => .undef
   | _ => .panic
 
