@@ -79,6 +79,16 @@ example (response : Bool) :
   rw [killed_adaptive_program]
   constructor <;> simp [OptionT.prEvent_mk]
 
+/-- The successful low word at splice epoch three survives a filter selecting epoch four.
+The first request at epoch four exhausts its retry and leaves the history live. -/
+example :
+    Option.isSome <$> filteredChainSpliceView hash lowEncoding 1 middle adversary ()
+      (4, 0, ⟨0, by decide⟩) guess false starts fillers = (do
+        let _ ← ($ᵗ Unit : ProbComp Unit)
+        let _ ← ($ᵗ Unit : ProbComp Unit)
+        pure true) := by
+  rfl
+
 /-- A good selected word preserves both draws, complete output and first-message history. -/
 theorem good_adaptive_program (response : Bool) :
     filteredChainSpliceView hash enc 1 middle adversary () guess guess response starts fillers =
