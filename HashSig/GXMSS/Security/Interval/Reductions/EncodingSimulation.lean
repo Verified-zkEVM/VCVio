@@ -633,9 +633,9 @@ private theorem intervalEncodingSourceProgram_proj
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
-    Prod.fst <$> intervalEncodingSourceProgram P enc K I A = (do
-      let (pk, sk) ← GXMSS.Interval.keygen P I
-      (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk) := by
+    Prod.fst <$> intervalEncodingSourceProgram P enc K I A = (scheme P enc K I).interaction A := by
+  rw [interaction_eq_keygen_bind]
+  change _ = (GXMSS.Interval.keygen P I >>= _)
   simp only [intervalEncodingSourceProgram, GXMSS.Interval.keygen, map_bind, map_pure,
     bind_assoc, pure_bind]
   congr 1
@@ -732,7 +732,9 @@ private theorem intervalEncodingTargetExperiment_eq_coupled
   simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
   rfl
 
-private noncomputable def intervalEncodingCollision [DecidableEq M] [DecidableEq R]
+/-- The forgery at an active epoch uses a different message/randomizer pair from the successful
+first signature at that epoch, and both pairs encode to the same word under the public seed. -/
+@[expose] def intervalEncodingCollision [DecidableEq M] [DecidableEq R]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Bool :=
@@ -849,33 +851,21 @@ private theorem intervalEncodingSourceProgram_collision_tail
   simpa only [intervalEncodingTargetTail, keys, GXMSS.Interval.keys, GXMSS.keys]
     using congrArg pure hvalid
 
-/-- Native returned encoding-collision mass is bounded by the advantage of
-`encodingTargetCollisionReduction`, using its accepted transcript and the all-request query
-bound. -/
-private theorem intervalEncodingCollisionMass_le_advantage
+/-- The probability of an encoding collision in the signing interaction is at most the advantage
+of the encoding target-collision reduction with capacity for `qs` signing requests. -/
+theorem intervalEncodingCollisionMass_le_advantage
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (hbound : SigningQueryBound qs A) :
-    evalDist (do
-      let (pk, sk) ← GXMSS.Interval.keygen P I
-      let out ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
-      pure (intervalEncodingCollision enc I out)) {true} ≤
+    Pr{let out ← (scheme P enc K I).interaction A}[intervalEncodingCollision enc I out = true] ≤
       TargetCollisionResistance.advantage (encodingTargetCollisionReduction P enc qs K I A) := by
-  have hprogram : (do
-      let (pk, sk) ← GXMSS.Interval.keygen P I
-      let out ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
-      pure (intervalEncodingCollision enc I out)) =
-      (fun z => intervalEncodingCollision enc I z.1) <$>
-        intervalEncodingSourceProgram P enc K I A := by
-    have hproj := congrArg (fun c => intervalEncodingCollision enc I <$> c)
-      (intervalEncodingSourceProgram_proj P enc K I A)
-    simpa only [map_bind, map_pure, Functor.map_map, Function.comp_def,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind] using hproj.symm
-  unfold TargetCollisionResistance.advantage
-  rw [hprogram, intervalEncodingTargetExperiment_eq_coupled P enc qs K I A hbound]
+  rw [← prEvent_map _ _ (· = true), prEvent_eq_evalDist_singleton,
+    ← intervalEncodingSourceProgram_proj P enc K I A, Functor.map_map,
+    TargetCollisionResistance.advantage,
+    intervalEncodingTargetExperiment_eq_coupled P enc qs K I A hbound]
   simp only [map_eq_bind_pure_comp, Function.comp_def]
   apply OracleComp.evalDist_bind_apply_mono_of_support
     (intervalEncodingSourceProgram P enc K I A)
