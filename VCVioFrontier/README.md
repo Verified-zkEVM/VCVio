@@ -142,7 +142,7 @@ machine serves every tree shape. The skeleton travels as the preorder stream of 
 (`foldlM_treeAtStepProg_eq`). The certificate comes from PolyFun's rules for handled calls, list
 search and loops, with no machine built by hand.
 [Encodings, scan and certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean) ·
-[Leaf, empty-log, input-size and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
+[Input-size and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
 
 Fischlin's online extractor `onlineExtract` searches the random-oracle log for a second accepting
