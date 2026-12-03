@@ -11,25 +11,51 @@ public import VCVio.OracleComp.EvalDist.AnswerMeasure
 public import VCVio.EvalDist.Monad.Option
 public import VCVio.EvalDist.EvalDistEq
 import VCVio.EvalDist.FiniteSupport
-import ToMathlib.Probability.UniformOn
+import ToCslib.Probability.UniformOn
 import ToMathlib.MeasureTheory.Measure.Bounds
 
 /-!
-# Measure reasoning from possible outputs
+# Output measures and possible outputs of oracle computations
 
-Continuations that denote the same measure on all syntactically reachable outputs may
-be interchanged. The proof inducts on the free program, so no probability/support bridge
-or positivity assumption on query answers is necessary. Likewise, computations with equal
-measures under every measurable structure on their outputs may be interchanged before a common
-continuation.
+This file relates the output measure `𝒟[mx]` of an oracle computation, given by answer measures
+`OracleSpec.AnswerMeasure spec` (see `VCVio/OracleComp/EvalDist/AnswerMeasure.lean`), to its
+possible outputs `support mx`. The support is the set of outputs that `mx` returns for some
+answers to its queries. It does not depend on the answer measures.
 
-If every query answer has positive singleton mass, a second induction identifies the possible
-outputs with positive output mass. Uniform oracle specifications satisfy that condition, so their
-events of probability one, zero, or positive probability are exactly the events holding on all,
-none, or some possible outputs, and computations equal in distribution have the same possible
-outputs; wrapped optional computations are observed through their present values. In particular
-a union of events indexed by an arbitrary set, each of probability at most `ε`, has probability
-at most `ε` times the cardinality of the set.
+A comparison of two continuations needs to hold only on the possible outputs of a common prefix:
+if `f a` and `g a` have the same output measure for every `a ∈ support mx`, then so do
+`mx >>= f` and `mx >>= g`, and the same holds for bounds on events and integrals. These lemmas
+hold for any answer measures, also ones that give some answers probability zero: the proofs go
+by induction on the computation. Likewise, computations with equal output measures under every
+measurable structure on their outputs can be interchanged before a common continuation.
+
+When every answer has positive probability under its answer measure, the possible outputs are
+exactly the outputs of positive probability. Uniform answer measures
+(`OracleSpec.UniformAnswerMeasure`) satisfy this condition. Under them, an event has probability
+one, zero or positive exactly when it holds on all, none or some possible outputs, and
+computations equal in distribution have the same possible outputs. The lemmas
+`OracleComp.OptionT.prEvent_mk_eq_one_iff` and its variants state the same for `OptionT.mk mx`,
+whose events concern only the outputs `some x`. A union of events indexed by any set `T`, each
+of probability at most `ε`, has probability at most `ε * T.encard`.
+
+The file also shows that two independent oracle computations can be run in either order, that
+oracle computations never fail, and that the probability of an event does not depend on the
+measurable structure on the output type in which it is measurable.
+
+## Main statements
+
+* `OracleComp.evalDist_bind_congr_of_support`: continuations with equal output measures on the
+  possible outputs of the prefix give equal output measures after the bind.
+* `OracleComp.evalDist_bind_bind_swap`: independent oracle computations can be run in either
+  order, for countable answer types.
+* `OracleComp.mem_support_iff_evalDist_singleton_pos`: under uniform answer measures, `x` is a
+  possible output exactly when it has positive probability.
+* `OracleComp.prEvent_eq_one_iff`: under uniform answer measures, an event has probability one
+  exactly when it holds on every possible output.
+* `OracleComp.prEvent_exists_mem_le_encard_mul`: the union bound over a set of indices.
+* `OracleComp.prFail_eq_zero`: under answer measures, oracle computations never fail.
+* `OracleComp.evalDist_apply_eq_top_apply`: the probability of an event is the same under any
+  measurable structure in which it is measurable.
 -/
 
 public section
@@ -87,9 +113,10 @@ private theorem evalDist_query_bind_bind_swap
           (fun a v ↦ l v >>= fun b ↦ f a b) Measurable.of_discrete
       _ = _ := evalDist_bind_congr_of_support (query s) _ _ fun v _ ↦ ih v
 
-/-- Independent oracle computations commute before any measurably observed continuation.
-Only the actual query answers must be countable; the two unobserved output types require
-neither countability nor measurable-space instances. -/
+/-- Independent oracle computations can be run in either order: running `mx` and then `my`
+gives the same output measure as running `my` and then `mx`, for any continuation `f` of both
+results. The answer types must be countable. The result types of `mx` and `my` need neither
+countability nor measurable-space instances. -/
 theorem evalDist_bind_bind_swap
     {ι : Type u} {α β γ : Type} {spec : OracleSpec.{u, 0} ι}
     [∀ t, Countable (spec.Range t)]
@@ -106,8 +133,8 @@ theorem evalDist_bind_bind_swap
         evalDist_bind_congr_of_support (query t) _ _ fun v _ ↦ ih v
       _ = _ := evalDist_query_bind_bind_swap t my (fun v b ↦ k v >>= fun a ↦ f a b)
 
-/-- Independent oracle computations commute under a uniform oracle specification; the
-countability of the response types follows from uniformity. -/
+/-- Independent oracle computations can be run in either order under uniform answer measures.
+Uniformity implies that the answer types are finite, hence countable. -/
 theorem evalDist_bind_bind_swap_of_uniform
     {ι : Type u} {α β γ : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.UniformAnswerMeasure spec]
@@ -120,8 +147,8 @@ theorem evalDist_bind_bind_swap_of_uniform
     Finite.to_countable
   evalDist_bind_bind_swap mx my f
 
-/-- Independent oracle computations commute in distribution under a uniform oracle
-specification. -/
+/-- Independent oracle computations can be run in either order under uniform answer measures,
+as an equality in distribution. -/
 theorem EvalDistEq.bind_bind_swap
     {ι : Type u} {α β γ : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.UniformAnswerMeasure spec]
@@ -163,8 +190,9 @@ theorem prEvent_bind_bind_swap_of_uniform
       prEvent (my >>= fun b ↦ mx >>= fun a ↦ f a b) := by
   rw [prEvent_def, prEvent_def, evalDist_bind_bind_swap_of_uniform]
 
-/-- Compare measurable valuations of continuation outputs at every possible output. The common
-computation's unobserved intermediate result needs no measurable-space instance. -/
+/-- If the expected value of `v` under `f a` is at most the expected value of `w` under `g a` for
+every possible output `a` of `mx`, the same holds for `mx >>= f` and `mx >>= g`. The result type
+of `mx` needs no measurable-space instance. -/
 theorem lintegral_evalDist_bind_mono_of_support
     {ι : Type u} {α β γ : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -182,9 +210,10 @@ theorem lintegral_evalDist_bind_mono_of_support
     exact lintegral_mono fun u ↦ ih u fun a ha ↦
       hfg a (MonadAttach.mem_support_bind.mpr ⟨u, by simp, ha⟩)
 
-/-- Compare event masses after a common oracle computation when the continuation bound only
-needs to hold on possible outputs. This is the operational specialization of
-`evalDist_bind_apply_mono`: structural reachability supplies its almost-everywhere premise. -/
+/-- If an event has probability under `f a` at most its probability under `g a` for every
+possible output `a` of `mx`, the same holds after binding with `mx`. It specializes
+`evalDist_bind_apply_mono`, whose hypothesis must hold almost surely; here the hypothesis on
+`support mx` suffices. -/
 theorem evalDist_bind_apply_mono_of_support
     {ι : Type u} {α β : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -203,8 +232,9 @@ theorem evalDist_bind_apply_mono_of_support
     exact lintegral_mono fun u ↦ ih u fun a ha ↦
       hfg a (MonadAttach.mem_support_bind.mpr ⟨u, by simp, ha⟩)
 
-/-- Additive continuation bounds on reachable outputs lift through a common oracle computation.
-No measurable space is required on the hidden common result type. -/
+/-- A bound `𝒟[f a] event ≤ 𝒟[g a] event + 𝒟[h a] event` at every possible output `a` of `mx`
+gives the same bound after binding with `mx`. The result type of `mx` needs no measurable-space
+instance. -/
 theorem evalDist_bind_apply_le_add_of_support
     {ι : Type u} {α β : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -225,8 +255,36 @@ theorem evalDist_bind_apply_le_add_of_support
           hfg a (MonadAttach.mem_support_bind.mpr ⟨x, by simp, ha⟩)
       _ = _ := lintegral_add_left Measurable.of_discrete _
 
-/-- A uniform lower bound on reachable continuation events bounds their composed event.
-The common computation need not carry a measurable-space instance on its output type. -/
+/-- **Up to a bad event, for a test followed by a check.** After a common computation `mx`, if the
+test `win a` implies the test `win' a` at every reachable `a` where `bad a` is false, then the
+probability that `win a` holds and the check `check a` succeeds is at most the same probability for
+`win'` plus the probability of `bad`. -/
+theorem evalDist_bind_and_le_add_of_not_bad
+    {ι : Type u} {α : Type} {spec : OracleSpec.{u, 0} ι} [OracleSpec.AnswerMeasure spec]
+    (mx : OracleComp spec α) (check : α → OracleComp spec Bool) (bad win win' : α → Bool)
+    (hwin : ∀ a ∈ support mx, bad a = false → win a = true → win' a = true) :
+    𝒟[mx >>= fun a => do
+        let v ← check a
+        return (win a && v)] {true} ≤
+      𝒟[mx >>= fun a => do
+          let v ← check a
+          return (win' a && v)] {true} +
+        𝒟[mx >>= fun a => pure (bad a)] {true} := by
+  refine evalDist_bind_apply_le_add_of_support _ _ _ _ (measurableSet_singleton true)
+    fun a ha => ?_
+  cases hc : bad a
+  · rw [evalDist_pure, show Measure.dirac false {true} = 0 by simp, add_zero]
+    refine evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+      fun v _ => ?_
+    cases hw : win a
+    · cases v <;> cases win' a <;> simp
+    · simp [hwin a ha hc hw]
+  · rw [evalDist_pure, Measure.dirac_apply_of_mem (Set.mem_singleton _)]
+    exact prob_le_one.trans le_add_self
+
+/-- A lower bound `r` on the probability of an event under `f a`, for every possible output `a`
+of `mx`, is a lower bound after binding with `mx`. The result type of `mx` needs no
+measurable-space instance. -/
 theorem le_evalDist_bind_apply_of_support
     {ι : Type u} {α β : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -247,8 +305,9 @@ theorem le_evalDist_bind_apply_of_support
       _ ≤ _ := lintegral_mono fun u ↦ ih u fun a ha ↦
         h a (MonadAttach.mem_support_bind.mpr ⟨u, by simp, ha⟩)
 
-/-- Continuations whose event masses agree on possible outputs give equal composed
-event masses. No measurable space is needed on the hidden common result type. -/
+/-- Continuations that give an event the same probability at every possible output of `mx` give
+it the same probability after binding with `mx`. The result type of `mx` needs no
+measurable-space instance. -/
 theorem evalDist_bind_apply_congr_of_support
     {ι : Type u} {α β : Type} {spec : OracleSpec.{u, 0} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -306,9 +365,9 @@ theorem evalDist_bind_apply_eq_one_of_ae
     Measure.bind_apply hevent Measurable.of_discrete.aemeasurable,
     lintegral_congr_ae h, lintegral_const, evalDist_apply_univ_eq_one, one_mul]
 
-/-- The possible outputs are exactly those of positive singleton mass when every oracle response has
-positive singleton mass. The full-support hypothesis belongs to the chosen measure interpretation;
-finiteness alone does not determine it. -/
+/-- When every answer has positive probability under its answer measure, the possible outputs of
+`mx` are exactly the outputs of positive probability. The hypothesis is about the answer measures;
+it does not follow from finiteness of the answer types. -/
 theorem mem_support_iff_evalDist_singleton_pos_of_fullSupport
     {ι : Type u} {spec : OracleSpec.{u, v} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -319,6 +378,7 @@ theorem mem_support_iff_evalDist_singleton_pos_of_fullSupport
     x ∈ support mx ↔ 0 < 𝒟[mx] {x} := by
   induction mx using OracleComp.inductionOn with
   | pure a =>
+      rw [mem_support_pure_iff]
       change x = a ↔ 0 < (Measure.dirac a) {x}
       constructor
       · intro h
@@ -358,8 +418,8 @@ theorem mem_support_iff_evalDist_singleton_pos_of_fullSupport
         obtain ⟨u, hu⟩ := hs
         exact ⟨u, mem_support_query t u, (ih u).2 (pos_iff_ne_zero.mpr hu)⟩
 
-/-- An event has probability one exactly when it contains every possible output,
-provided every oracle response has positive singleton mass. -/
+/-- When every answer has positive probability under its answer measure, an event has
+probability one exactly when it contains every possible output. -/
 theorem evalDist_apply_setOf_eq_one_iff_forall_mem_support_of_fullSupport
     {ι : Type u} {α : Type v} {spec : OracleSpec.{u, v} ι}
     [OracleSpec.AnswerMeasure spec]
@@ -381,7 +441,8 @@ theorem evalDist_apply_setOf_eq_one_iff_forall_mem_support_of_fullSupport
       ((mem_support_iff_evalDist_singleton_pos_of_fullSupport hfull mx x).mp hx)) hxzero
   · exact evalDist.ae_of_forall_mem_support mx p MeasurableSet.of_discrete
 
-/-- Under uniform oracle semantics, structural reachability is positive singleton mass. -/
+/-- Under uniform answer measures, `x` is a possible output of `mx` exactly when it has positive
+probability. -/
 theorem mem_support_iff_evalDist_singleton_pos
     {ι : Type u} {spec : OracleSpec.{u, v} ι}
     [OracleSpec.UniformAnswerMeasure spec]
@@ -391,7 +452,7 @@ theorem mem_support_iff_evalDist_singleton_pos
   mem_support_iff_evalDist_singleton_pos_of_fullSupport
     (fun t u => OracleSpec.UniformAnswerMeasure.toMeasure_singleton_pos t u) mx x
 
-/-- Under uniform oracle semantics, an event has probability one exactly when it contains every
+/-- Under uniform answer measures, an event has probability one exactly when it contains every
 possible output. It is not a default `grind` rule: its unbounded support quantifier
 saturates `grind`. -/
 theorem evalDist_apply_setOf_eq_one_iff_forall_mem_support
@@ -410,8 +471,8 @@ section measureSpec
 variable {ι : Type u} {spec : OracleSpec.{u, 0} ι}
   [OracleSpec.AnswerMeasure spec] {α : Type}
 
-/-- Oracle computations with a measure interpretation are lossless. The law takes precedence
-over the event laws of particular computations, such as the uniform counting law. -/
+/-- Under answer measures, an oracle computation returns with probability one. The law takes
+precedence over the event laws of particular computations, such as the uniform counting law. -/
 @[simp↓ high + 1, grind =]
 theorem prEvent_true_eq_one (mx : OracleComp spec α) : Pr{let _ ← mx}[True] = 1 := by
   let : MeasurableSpace α := ⊤
@@ -425,24 +486,25 @@ theorem prEvent_not_eq_one_sub (mx : OracleComp spec α) (p : α → Prop) :
   rw [prEvent_true_eq_one] at h
   exact ENNReal.eq_sub_of_add_eq (prEvent_ne_top _) (by rw [add_comm]; exact h)
 
-/-- Oracle computations with a measure interpretation never fail. -/
+/-- Under answer measures, oracle computations never fail. -/
 @[simp, grind =]
 theorem prFail_eq_zero (mx : OracleComp spec α) : prFail mx = 0 := by
   simp [prFail_def]
 
-/-- A lossless prefix whose result is unused leaves the event unchanged. -/
+/-- Running `mx` and discarding its result leaves the probability of the event unchanged. -/
 theorem prEvent_bind_const (mx : OracleComp spec α) (my : OracleComp spec Prop) :
     prEvent (mx >>= fun _ ↦ my) = prEvent my := by
   rw [prEvent_def, prEvent_def, evalDist_bind_const]
 
-/-- A lossless prefix whose result is unused is equal in distribution to its continuation. -/
+/-- Running `mx` and discarding its result gives a computation equal in distribution to the
+continuation `my`. -/
 theorem EvalDistEq.bind_const {β : Type} (mx : OracleComp spec α) (my : OracleComp spec β) :
     (mx >>= fun _ ↦ my) =ᵈ my :=
   _root_.EvalDistEq.of_forall_prEvent_eq fun p ↦ by
     rw [map_bind]
     exact prEvent_bind_const mx (p <$> my)
 
-/-- Discarding the result of a lossless computation leaves the constant. -/
+/-- Mapping an oracle computation to the constant `c` is equal in distribution to `pure c`. -/
 theorem EvalDistEq.map_const {β : Type} (mx : OracleComp spec α) (c : β) :
     (fun _ ↦ c) <$> mx =ᵈ (pure c : OracleComp spec β) := by
   rw [map_eq_bind_pure_comp]
@@ -485,16 +547,17 @@ theorem prEvent_bind_eq_mul_of_unique {β : Type} (mx : OracleComp spec α)
         lintegral_indicator_const (measurableSet_singleton x) _
     _ = _ := by rw [← prEvent_eq_evalDist_singleton mx x, mul_comm]
 
-/-- Over finite oracle responses, computations with equal point masses are equal in distribution:
-both have finite support, so `evalDist_eq_of_prEvent_eq_eq` applies. -/
+/-- When all answer types are finite, computations that give each output the same probability
+are equal in distribution. Both computations have finite support, which
+`evalDist_eq_of_prEvent_eq_eq` requires. -/
 theorem evalDistEq_of_forall_prEvent_eq_output [∀ t, Finite (spec.Range t)]
     {mx my : OracleComp spec α} (h : ∀ x, Pr{let y ← mx}[y = x] = Pr{let y ← my}[y = x]) :
     mx =ᵈ my :=
   evalDistEq_iff_evalDist_eq.mpr
     (evalDist_eq_of_prEvent_eq_eq mx my (support_finite mx) (support_finite my) h)
 
-/-- When query `t` is uniform, an event of the lifted query has the proportion of satisfying
-responses as its probability. -/
+/-- When the answer measure of `t` is uniform (`OracleSpec.AnswerMeasure.IsUniformAt`), an event
+of the lifted query has probability the fraction of answers that satisfy it. -/
 theorem prEvent_liftM_query_eq_card_div (t : spec.Domain)
     [OracleSpec.AnswerMeasure.IsUniformAt spec t] [Fintype (spec.Range t)]
     (p : spec.Range t → Prop) [DecidablePred p] :
@@ -504,8 +567,8 @@ theorem prEvent_liftM_query_eq_card_div (t : spec.Domain)
   rw [prEvent_eq_evalDist_of_discrete, evalDist_liftM_query_apply t MeasurableSet.of_discrete,
     OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_eq_uniformOn, uniformOn_univ_apply_setOf]
 
-/-- When query `t` is uniform, an event of the query has the proportion of satisfying responses
-as its probability. -/
+/-- When the answer measure of `t` is uniform (`OracleSpec.AnswerMeasure.IsUniformAt`), an event
+of `query t` has probability the fraction of answers that satisfy it. -/
 theorem prEvent_query_eq_card_div (t : spec.Domain)
     [OracleSpec.AnswerMeasure.IsUniformAt spec t] [Fintype (spec.Range t)]
     (p : spec.Range t → Prop) [DecidablePred p] :
@@ -516,12 +579,53 @@ theorem prEvent_query_eq_card_div (t : spec.Domain)
 
 end measureSpec
 
+open Classical in
+/-- Suppose that the probability of `fire` plus `rate` times the probability of `¬ reach` is at
+most `rate`, with probabilities under `𝒟[program]`. Then the probability of `fire` is at most
+`rate` times the probability of `reach`. The hypothesis `hcredit` states the premise as the
+expected value of `1` on outcomes where `fire` holds plus `rate` on outcomes where `reach`
+fails. The rate must be finite. The conclusion follows because the probabilities of `reach` and
+`¬ reach` sum to one: oracle computations never fail. -/
+theorem prEvent_le_mul_prEvent_of_unreached_credit
+    {ι : Type u} {spec : OracleSpec.{u, 0} ι}
+    [OracleSpec.AnswerMeasure spec] {α : Type}
+    (program : OracleComp spec α) (reach fire : α → Prop)
+    (rate : ℝ≥0∞) (hfinite : rate ≠ ⊤)
+    (hcredit : ∫⁻ value, value ∂𝒟[(fun outcome =>
+      (if fire outcome then (1 : ℝ≥0∞) else 0) +
+        (if ¬reach outcome then rate else 0)) <$> program] ≤ rate) :
+    Pr{let outcome ← program}[fire outcome] ≤
+      rate * Pr{let outcome ← program}[reach outcome] := by
+  let _ : MeasurableSpace α := ⊤
+  have eventIntegral (P : α → Prop) [DecidablePred P] (value : ℝ≥0∞) :
+      ∫⁻ outcome, (if P outcome then value else 0) ∂𝒟[program] =
+        value * Pr{let outcome ← program}[P outcome] := by
+    have indicator_eq : (fun outcome => if P outcome then value else 0) =
+        ({outcome | P outcome} : Set α).indicator (fun _ => value) := by
+      funext outcome
+      by_cases h : P outcome <;> simp [h]
+    rw [indicator_eq, lintegral_indicator_const MeasurableSet.of_discrete,
+      prEvent_eq_evalDist_of_discrete]
+  rw [lintegral_id_evalDist_map,
+    lintegral_add_left Measurable.of_discrete, eventIntegral fire 1] at hcredit
+  have complementIntegral :
+      (∫⁻ outcome, (if ¬reach outcome then rate else 0) ∂𝒟[program]) =
+        rate * Pr{let outcome ← program}[¬reach outcome] := by
+    simpa only using eventIntegral (fun outcome => ¬reach outcome) rate
+  rw [complementIntegral, one_mul] at hcredit
+  have partition : rate * Pr{let outcome ← program}[reach outcome] +
+      rate * Pr{let outcome ← program}[¬reach outcome] = rate := by
+    rw [← mul_add, prEvent_add_prEvent_not_eq_prEvent_true, prEvent_true_eq_one, mul_one]
+  exact (ENNReal.add_le_add_iff_right
+    (ENNReal.mul_ne_top hfinite (prEvent_ne_top _))).mp
+      (hcredit.trans_eq partition.symm)
+
 section uniformAnswerMeasure
 
 variable {ι : Type u} {spec : OracleSpec.{u, 0} ι}
   [OracleSpec.UniformAnswerMeasure spec] {α : Type}
 
-/-- Under uniform oracle semantics, an event has probability one exactly when it holds on every
+/-- Under uniform answer measures, an event has probability one exactly when it holds on every
 possible output. -/
 theorem prEvent_eq_one_iff (mx : OracleComp spec α) (p : α → Prop) :
     Pr{let x ← mx}[p x] = 1 ↔ ∀ x ∈ support mx, p x := by
@@ -529,7 +633,7 @@ theorem prEvent_eq_one_iff (mx : OracleComp spec α) (p : α → Prop) :
   rw [prEvent_eq_evalDist_of_discrete]
   exact evalDist_apply_setOf_eq_one_iff_forall_mem_support mx p
 
-/-- Under uniform oracle semantics, an event has probability zero exactly when it fails on every
+/-- Under uniform answer measures, an event has probability zero exactly when it fails on every
 possible output. -/
 theorem prEvent_eq_zero_iff (mx : OracleComp spec α) (p : α → Prop) :
     Pr{let x ← mx}[p x] = 0 ↔ ∀ x ∈ support mx, ¬ p x := by
@@ -542,27 +646,28 @@ theorem prEvent_eq_zero_iff (mx : OracleComp spec α) (p : α → Prop) :
   rw [h] at hle
   exact absurd (le_antisymm hle bot_le) (ne_of_gt hpos)
 
-/-- Under uniform oracle semantics, an event has positive probability exactly when some structurally
-reachable output satisfies it. -/
+/-- Under uniform answer measures, an event has positive probability exactly when some possible
+output satisfies it. -/
 theorem prEvent_pos_iff (mx : OracleComp spec α) (p : α → Prop) :
     0 < Pr{let x ← mx}[p x] ↔ ∃ x ∈ support mx, p x := by
   rw [pos_iff_ne_zero, ne_eq, prEvent_eq_zero_iff]
   push Not
   rfl
 
-/-- Under uniform oracle semantics, an output is possible exactly when it has nonzero
-mass. -/
+/-- Under uniform answer measures, an output is possible exactly when it has nonzero
+probability. -/
 theorem mem_support_iff_prEvent_ne_zero (mx : OracleComp spec α) (x : α) :
     x ∈ support mx ↔ Pr{let y ← mx}[y = x] ≠ 0 := by
   rw [ne_eq, prEvent_eq_zero_iff]
   simp
 
-/-- Under uniform oracle semantics, a possible output has nonzero mass. -/
+/-- Under uniform answer measures, a possible output has nonzero probability. -/
 theorem prEvent_ne_zero_of_mem_support {mx : OracleComp spec α} {x : α} (hx : x ∈ support mx) :
     Pr{let y ← mx}[y = x] ≠ 0 :=
   (mem_support_iff_prEvent_ne_zero mx x).1 hx
 
-/-- Under uniform oracle semantics, computations equal in distribution reach the same outputs. -/
+/-- Under uniform answer measures, computations equal in distribution have the same possible
+outputs. -/
 theorem support_eq_of_evalDistEq {mx my : OracleComp spec α} (h : mx =ᵈ my) :
     support mx = support my := by
   let : MeasurableSpace α := ⊤
@@ -570,7 +675,7 @@ theorem support_eq_of_evalDistEq {mx my : OracleComp spec α} (h : mx =ᵈ my) :
   rw [mem_support_iff_evalDist_singleton_pos, mem_support_iff_evalDist_singleton_pos,
     h.evalDist_eq]
 
-/-- **Union bound over a set of indices.** Under uniform oracle semantics, a uniform bound `ε` on
+/-- **Union bound over a set of indices.** Under uniform answer measures, a uniform bound `ε` on
 each event indexed by `T` bounds their union by `ε` times the cardinality of `T`, with no
 finiteness hypothesis: an infinite `T` makes the bound trivial unless `ε = 0`, and then no
 possible output satisfies any of the events. -/
@@ -636,9 +741,10 @@ theorem OptionT.isProbabilityMeasure_mk_iff (mx : OracleComp spec (Option α))
     rintro rfl
     exact h ho
 
-/-- A uniform draw of an answer, in any lawful measure semantics, followed by a continuation has
-the output measure of the matching query followed by a continuation with the same per-answer
-output measures. -/
+/-- Let `sample` be a computation in a monad `m` with lawful measure semantics whose output
+measure is uniform on `spec.Range t`. If `g u` and `f u` have the same output measure for every
+answer `u`, then `sample >>= g` has the same output measure as `query t >>= f`, where the query
+is answered uniformly by `OracleSpec.UniformAnswerMeasure spec`. -/
 theorem evalDist_bind_eq_query_bind_of_uniform {m : Type → Type v} [Monad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {β : Type} [MeasurableSpace β]
     (t : spec.Domain) {_ : MeasurableSpace (spec.Range t)} [DiscreteMeasurableSpace (spec.Range t)]

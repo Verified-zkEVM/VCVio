@@ -7,7 +7,11 @@ Authors: Devon Tuma
 module
 
 public import VCVio.EvalDist.IndepProduct
-public import VCVio.EvalDist.Defs.Measure.Deterministic
+public import PolyFun.Control.Monad.Measure.Deterministic
+public import VCVio.EvalDist.Defs.Measure.Core
+public import VCVio.EvalDist.ProbabilityNotation
+public import ToMathlib.Control.Except
+public import ToMathlib.Control.Option
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
 
 /-!
@@ -101,5 +105,61 @@ example (mx : Option ℝ) (p : ℝ → Prop) :
       Pr{let x ← mx}[p x] := by
   rw [prEvent_coord_mPi_eq_mul]
   simp [Finset.erase_insert_of_ne]
+
+section enumeration
+
+variable {m : Type → Type v} [Monad m] [LawfulMonad m]
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m]
+
+/-- `List.mapM` runs the function at the entries of the list, in the order of the list. -/
+example (f : ℕ → Option ℕ) :
+    [3, 5].mapM f = List.ofFn <$> Fin.mOfFn 2 fun i ↦ f [3, 5][i] :=
+  List.mapM_eq_ofFn_mOfFn f [3, 5]
+
+/-- A family over `Bool` run along the enumeration `finTwoEquiv` of `Bool`, which lists `false`
+first, denotes the product measure. -/
+example (f : Bool → m ℝ) :
+    𝒟[Equiv.arrowCongr finTwoEquiv (Equiv.refl ℝ) <$> Fin.mOfFn 2 fun k ↦ f (finTwoEquiv k)] =
+      Measure.pi fun i ↦ 𝒟[f i] :=
+  evalDist_map_arrowCongr_mOfFn finTwoEquiv f
+
+example (f : Bool → m ℕ) :
+    Fin.mOfFn 2 (fun k ↦ f (finTwoEquiv k)) =ᵈ
+      (fun g k ↦ g (finTwoEquiv k)) <$> Fintype.mPi f :=
+  Fin.mOfFn_evalDistEq_map_mPi finTwoEquiv f
+
+/-- Running a family over `Bool` along the enumeration `[true, false]`. -/
+example (f : Bool → m ℕ) :
+    [true, false].mapM f =ᵈ (fun g ↦ [g true, g false]) <$> Fintype.mPi f :=
+  List.mapM_evalDistEq_map_mPi f [true, false] (by decide) (by decide)
+
+/-- The order of the enumeration does not change the joint distribution of the results. -/
+example (f : Bool → m ℕ) :
+    (fun ys ↦ (ys[0]?, ys[1]?)) <$> [true, false].mapM f =ᵈ
+      (fun ys ↦ (ys[1]?, ys[0]?)) <$> [false, true].mapM f := by
+  have h₁ := (List.mapM_evalDistEq_map_mPi f [true, false] (by decide) (by decide)).map
+    fun ys ↦ (ys[0]?, ys[1]?)
+  have h₂ := (List.mapM_evalDistEq_map_mPi f [false, true] (by decide) (by decide)).map
+    fun ys ↦ (ys[1]?, ys[0]?)
+  rw [Functor.map_map] at h₁ h₂
+  exact h₁.trans h₂.symm
+
+/-- Over an empty index type nothing is run. -/
+example (f : Empty → m ℕ) : ([] : List Empty).mapM f =ᵈ (fun _ ↦ []) <$> Fintype.mPi f :=
+  List.mapM_evalDistEq_map_mPi f [] List.nodup_nil (fun i ↦ i.elim)
+
+/-- A list that misses an element does not qualify: the table also runs the family at the
+missing element, which here fails. -/
+example : ¬ ([true].mapM (fun i ↦ if i then some 0 else (none : Option ℕ)) =ᵈ
+    (fun g : Bool → ℕ ↦ [true].map g) <$>
+      Fintype.mPi fun i ↦ if i then some 0 else (none : Option ℕ)) := by
+  intro h
+  have hp := h.prEvent_eq fun _ ↦ True
+  have h0 := prEvent_coord_mPi_eq_mul (fun i ↦ if i then some 0 else (none : Option ℕ)) true
+    fun _ ↦ True
+  rw [prEvent_map, h0] at hp
+  simp at hp
+
+end enumeration
 
 end VCVioTest.IndepProductMeasure

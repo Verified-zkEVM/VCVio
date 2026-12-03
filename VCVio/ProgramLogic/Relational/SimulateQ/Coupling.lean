@@ -12,12 +12,50 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
-# Relational `simulateQ` rules
+# Couplings of two `simulateQ` runs
 
-Couplings of oracle simulations: two stateful or writer-transformed implementations whose
-per-query runs are coupled preserve the coupling through the simulation of any computation.
-Stochastic dominance of a bad-state event transports through a simulation from a marginal or
-distribution-level per-query step.
+This file proves that two oracle handlers that can be coupled on each query give runs of any
+computation that can be coupled as a whole. The handlers `impl₁` and `impl₂` answer the queries
+of the same `spec`, each with its own state. Suppose that from any two states related by
+`R_state`, one query to each handler can be coupled so that the answers are equal and the new
+states are again related. Then for every computation `oa`, the runs
+`(simulateQ impl₁ oa).run s₁` and `(simulateQ impl₂ oa).run s₂` from related states can be
+coupled so that the outputs are equal and the final states are related. A coupling here is a
+`RelTriple`: some coupling of the two output distributions satisfies the relation with
+probability one.
+
+The file also proves the `WriterT` version, special cases for handlers that agree exactly or in
+distribution, and two rules that bound the probability of a bad state at the end of one run by
+the same probability for the other run without asking for equal answers.
+
+All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`.
+
+## Main statements
+
+* `relTriple_simulateQ_run`: per-query couplings with equal answers that preserve `R_state`
+  give a coupling of the two runs with equal outputs and `R_state`-related final states.
+* `relTriple_simulateQ_run'`: under the same hypotheses, the two runs have equal outputs once
+  the final states are dropped.
+* `relTriple_add_apply_run`: the per-query coupling for two sums of handlers follows from the
+  couplings of the summands.
+* `relTriple_simulateQ_run_mono`: a version for handlers that may return different answers. It
+  asks for a coupling of the two runs of every continuation and relates only the final states.
+* `prEvent_le_of_relTriple_simulateQ_run`: the coupling of `relTriple_simulateQ_run` bounds the
+  probability of an event in one run by the probability of a related event in the other.
+* `relTriple_simulateQ_run'_of_impl_evalDistEq`: handlers on a shared state type whose one-step
+  runs have equal distributions give runs with equal output distributions.
+* `relTriple_simulateQ_run'_of_query_map_eq`: the same conclusion when the second handler is the
+  first one read through a map `proj` on states.
+* `relTriple_simulateQ_run_eqRel_of_impl_eq_preservesInv`: handlers that are equal on the states
+  satisfying an invariant, which the second handler preserves, give identical runs.
+  `evalDistEq_simulateQ_run_of_impl_eq_queryBound` needs equality only on the queries that a
+  query bound on `oa` allows.
+* `relTriple_simulateQ_run_writerT`: the `WriterT` version, for a relation `R_writer` on the
+  written logs that holds at `1` and is preserved by multiplication.
+* `prEvent_marginal_simulateQ_mono`, `prEvent_dist_simulateQ_mono`: the first run ends in a
+  `bad₁` state with probability at most that of the second run ending in a `bad₂` state, from a
+  per-query inequality of these probabilities. The first lemma relates the two states, the
+  second relates the two run distributions.
 -/
 
 public section
@@ -49,13 +87,13 @@ their outputs agree and their final states remain `R_state`-related.
 an equivalence on a shared one, so the two simulations may carry entirely different bookkeeping
 (a cache on one side against a lazily sampled table on the other, say).
 
-Applying it: all the probabilistic content sits in `himpl`, a per-query coupling that has to be
-re-established from `R_state s₁ s₂` alone; `oa` is universally quantified, so no hypothesis about
-the simulated program is needed. The postcondition constrains the full `(output, state)` pair,
-which is what `prEvent_le_of_relTriple_simulateQ_run` consumes to transport an event bound.
+All the probabilistic work is in `himpl`: a coupling of one query to each handler from any two
+`R_state`-related states. The rule makes no assumption about `oa`. The postcondition constrains
+the full `(output, state)` pairs, and `prEvent_le_of_relTriple_simulateQ_run` uses it to compare
+the probabilities of events.
 
-`relTriple_simulateQ_run_mono` weakens `himpl` to let the two handlers return *different* answers,
-paying for it with a self-referential recoupling hypothesis on the continuation.
+`relTriple_simulateQ_run_mono` lets the two handlers return different answers, in exchange for a
+hypothesis that couples the runs of every continuation.
 `relTriple_simulateQ_run'` is this rule with the state component projected away, keeping only
 output equality, and `relTriple_simulateQ_run'_of_impl_evalDistEq` specializes that to a shared
 state space with `Eq` as the invariant. -/
@@ -82,17 +120,45 @@ theorem relTriple_simulateQ_run
       id_map, StateT.run_bind]
     exact relTriple_bind (himpl t s₁ s₂ hs) fun ⟨u₁, s₁'⟩ ⟨u₂, s₂'⟩ ⟨rfl, hs'⟩ => ih _ s₁' s₂' hs'
 
-/-- **Monotone relational `simulateQ`.** A generalization of `relTriple_simulateQ_run` that
-does *not* require equal per-query outputs. Instead, each per-query coupling must (a) preserve
-the state invariant and (b) supply, for the *same* free-monad continuation applied to the two
-(possibly different) coupled outputs, a recoupling of the two continued simulations preserving
-the invariant. This is the right shape when the two handlers genuinely diverge on the answer
-returned to the caller (e.g. an eager vs. deferred-sampling random-oracle read), so output
-equality cannot be maintained and the coupling must be rebuilt across the branch point.
+/-- The per-query coupling `himpl` of `relTriple_simulateQ_run` for two sums of handlers follows
+from the couplings of the summands. A query to `implA₁ + implB₁` is a query to `implA₁` or to
+`implB₁`. For a game with one handler per oracle, applying it again to summands that are sums
+gives one coupling per oracle. -/
+theorem relTriple_add_apply_run
+    {ιA ιB : Type u} {specA : OracleSpec ιA} {specB : OracleSpec ιB} {σ₁ σ₂ : Type}
+    {implA₁ : QueryImpl specA (StateT σ₁ (OracleComp spec₁))}
+    {implB₁ : QueryImpl specB (StateT σ₁ (OracleComp spec₁))}
+    {implA₂ : QueryImpl specA (StateT σ₂ (OracleComp spec₂))}
+    {implB₂ : QueryImpl specB (StateT σ₂ (OracleComp spec₂))}
+    {R_state : σ₁ → σ₂ → Prop}
+    (hA : ∀ (t : specA.Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple ((implA₁ t).run s₁) ((implA₂ t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2))
+    (hB : ∀ (t : specB.Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple ((implB₁ t).run s₁) ((implB₂ t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2)) :
+    ∀ (t : (specA + specB).Domain) (s₁ : σ₁) (s₂ : σ₂), R_state s₁ s₂ →
+      RelTriple (((implA₁ + implB₁) t).run s₁) (((implA₂ + implB₂) t).run s₂)
+        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2)
+  | .inl t, s₁, s₂, hs => by
+    rw [QueryImpl.add_apply_inl, QueryImpl.add_apply_inl]
+    exact hA t s₁ s₂ hs
+  | .inr t, s₁, s₂, hs => by
+    rw [QueryImpl.add_apply_inr, QueryImpl.add_apply_inr]
+    exact hB t s₁ s₂ hs
 
-The continuation hypothesis is self-referential by design: discharging it is exactly the
-construction of the divergent-branch coupling, which is the hard probabilistic content this
-lemma isolates from the free-monad bookkeeping. -/
+/-- **Relational `simulateQ` without equal answers.** A version of `relTriple_simulateQ_run`
+for handlers whose answers may differ. From `R_state`-related states, the per-query coupling
+`himpl` must (a) give `R_state`-related new states and (b) for every continuation `ob`, couple
+the runs of `ob` on the two coupled answers, which may differ, with `R_state`-related final
+states. The conclusion relates the final states of the two runs of `oa`, not their
+outputs.
+
+Use it when the two handlers return different answers, for example an eager and a lazily
+sampled random oracle. Then the outputs cannot be kept equal, and the coupling must be
+rebuilt after the step where the answers differ. Hypothesis (b) mentions `simulateQ` itself:
+proving it is the coupling argument for the diverging step, which this lemma separates from the
+induction over `oa`. -/
 theorem relTriple_simulateQ_run_mono
     {σ₁ σ₂ : Type}
     (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec₁)))
@@ -120,17 +186,16 @@ theorem relTriple_simulateQ_run_mono
     -- the induction hypothesis is unused: `himpl`'s continuation clause recouples directly
     exact relTriple_bind (himpl t s₁ s₂ hs) fun _ _ h => h.2 ob
 
-/-- **Output-projected relational `simulateQ`.** Under the per-query coupling of
-`relTriple_simulateQ_run` — equal answers while the state invariant `R_state` is preserved — the
-two simulations of `oa` produce equal outputs, the final states being discarded by `run'`.
+/-- **Relational `simulateQ` on outputs.** Under the per-query coupling of
+`relTriple_simulateQ_run`, with equal answers and the invariant `R_state` preserved, the two runs
+of `oa` have equal outputs once `run'` drops the final states.
 
-The hypotheses are exactly those of `relTriple_simulateQ_run`, so all the probabilistic content
-still sits in `himpl`; only the conclusion changes shape, from a relation on `(output, state)`
-pairs to an `EqRel` between two plain computations. That is the form the transport lemmas
-`prEvent_eq_of_relTriple_eqRel` and `evalDistEq_of_relTriple_eqRel` consume, so reach for it
-whenever the residual states are bookkeeping the statement should not mention; keep
-`relTriple_simulateQ_run` when the conclusion must still constrain them, since the projection
-cannot be undone. `rvcgen` applies this rule on its own, first specializing `R_state` to `Eq`.
+The hypotheses are those of `relTriple_simulateQ_run`. Only the conclusion changes, from a
+relation on `(output, state)` pairs to `EqRel` between the two output computations. The lemmas
+`prEvent_eq_of_relTriple_eqRel` and `evalDistEq_of_relTriple_eqRel` turn that conclusion into
+equal probabilities and equal distributions. Use this rule when the statement should not mention
+the final states, and `relTriple_simulateQ_run` when a later step still needs them.
+`rvcgen` applies this rule on its own, first with `R_state := Eq`.
 
 `relTriple_simulateQ_run'_of_impl_evalDistEq` specializes it to a shared state space with `Eq`
 as the invariant, trading `himpl` for a per-query equality in distribution. -/
@@ -201,8 +266,8 @@ fixed by unification against the conclusion, and `hs` is `rfl` whenever both run
 same state. `rvcgen` reaches for this rule on its own once both sides of an `EqRel` goal are `run'`
 simulations.
 
-The neighbouring rules tie the two state spaces together differently — `relTriple_simulateQ_run'`
-through an arbitrary state invariant plus a per-query relational triple, and
+The neighbouring rules relate the two state spaces differently: `relTriple_simulateQ_run'`
+through an arbitrary state invariant and a per-query relational triple, and
 `relTriple_simulateQ_run'_of_query_map_eq` through a projection of the first state space onto the
 second. Reach for this one when both simulations share a state space and per-query agreement is an
 equality of distributions rather than of computations.
@@ -238,8 +303,8 @@ requirement for whole-program accumulation.
 
 Applying it: `himpl` carries all of the probabilistic content, so discharge it first; `hR_one`
 and `hR_mul` are pure monoid bookkeeping. `hR_mul` is quantified over *all* pairs of logs, not
-only the reachable ones, so a relation that merely happens to hold along reachable runs will not
-serve — pick `R_writer` as weak as the downstream consumer tolerates.
+only the reachable ones. A relation that holds only along reachable runs does not work. Choose
+`R_writer` as weak as the later steps of the proof allow.
 
 `relTriple_simulateQ_run_writerT_of_impl_eq` is the collapsed case where a single writer space is
 shared and the two handlers agree pointwise on `.run`, so the congruence degenerates to equality
@@ -300,9 +365,9 @@ hypotheses couple the two `WriterT` simulations, but the conclusion retains only
 returned values, discarding the accumulated logs entirely.
 
 Applying it: the hypotheses are exactly those of `relTriple_simulateQ_run_writerT`, so `R_writer`
-must still be a monoid congruence even though it no longer appears in the conclusion — it is what
+must still be a monoid congruence even though it no longer appears in the conclusion, because it
 carries the coupling across each bind. Reach for this form when the accumulator is bookkeeping
-(a query counter, a transcript) whose value is irrelevant downstream, and keep the unprojected
+(a query counter, a transcript) whose value no later step uses, and keep the unprojected
 rule when a later step still needs the log relation.
 
 Unlike `relTriple_simulateQ_run_writerT_of_impl_eq`, the two handlers here may differ, may run
@@ -392,8 +457,8 @@ Registered as a `@[vcspec]` rule, so `rvcgen` / `rvcstep` can close an output-eq
 two `StateT` simulations and leave `hproj` as the only side goal: the state spaces and `proj` are
 already determined by unification against the goal.
 
-The neighbouring rules tie the two state spaces together more loosely — `relTriple_simulateQ_run'`
-through an arbitrary state invariant plus a per-query relational triple, and
+The neighbouring rules relate the two state spaces more loosely: `relTriple_simulateQ_run'`
+through an arbitrary state invariant and a per-query relational triple, and
 `relTriple_simulateQ_run'_of_impl_evalDistEq` through per-query equality in distribution on a shared
 state space. Reach for this one when the second implementation is the first one read through a
 state projection, so that `hproj` is an equality of computations rather than of distributions. -/
@@ -448,34 +513,29 @@ theorem evalDistEq_simulateQ_run_of_impl_eq_queryBound
 
 /-! ## Stochastic dominance through `simulateQ` -/
 
-/-- **Marginal stochastic dominance through `simulateQ` (self-referential / Fubini form).**
+/-- **Bad-event dominance through `simulateQ`, with a relation on states.** The probability that
+the first run ends in a `bad₁` state is at most the probability that the second run ends in a
+`bad₂` state, for every computation `oa` and `R`-related starting states, provided the same
+inequality holds one query at a time.
 
-The marginal counterpart of `relTriple_simulateQ_run_mono`. Where the latter demands a
-*pointwise* per-step coupling whose support respects an output-and-state relation, this lemma
-demands only a *marginal* per-step inequality: at every query and every pair of `R`-related
-states, the one-step run of `impl₁` followed by *any* left tail `k₁` has bad-marginal at most
-the one-step run of `impl₂` followed by *any* right tail `k₂`, provided the two tails are
-themselves marginally bad-dominated from every pair of `R`-related successor states.
+The per-query hypothesis `h_step` is an inequality of probabilities, not a coupling. Take a query
+`t`, `R`-related states, and two continuations `k₁` and `k₂` whose `bad` probabilities are
+ordered from every answer `u` and every pair of `R`-related states. Then one step of `impl₁`
+followed by `k₁` must have `bad₁` probability at most that of one step of `impl₂` followed by
+`k₂`. This is the counterpart of `relTriple_simulateQ_run_mono` that compares probabilities
+instead of asking for a coupling of each step. The base hypothesis `h_base` covers a computation
+that makes no further query: there the probability is the indicator of `bad` at the current
+state. `R`-related states must therefore already satisfy `bad₁ s₁ → bad₂ s₂`.
 
-This is the right shape when the two handlers genuinely diverge on the answer distribution at a
-single step (e.g. an eager deterministic ghost read vs. a deferred-sampling read), so no
-pointwise coupling can dominate the bad flag at that step, yet the *marginal* bad mass — the
-`tsum` over the deferred draw, taken before the divergent continuation is applied — is still
-ordered (Fubini / tsum-swap). The per-step premise is self-referential by design: discharging
-it at the divergent step is exactly the marginal draw-commutation, the hard content this lemma
-isolates from the free-monad bookkeeping.
-
-The base hypothesis `h_base` (`R s₁ s₂ → bad₁ s₁ → bad₂ s₂`) discharges the `pure` leaf, where no
-further step can repair the bad flag: there the bad marginal is exactly the indicator of the
-current state, so `R` must already carry the bad implication.
-
-Applying it: `h_step` carries the entire probabilistic obligation, and it is quantified over
-*arbitrary* tails, so it may be discharged query-by-query — trivially wherever the two handlers
-agree, and by the marginal draw-commutation at the one query where they diverge. Reach instead
-for the sibling `prEvent_dist_simulateQ_mono` when no pointwise state relation exists at all:
-that version uses a relation on the two *run distributions*, which applies when the successor
-states are related only through a coupling over a deferred draw, at the price of also having to
-seed the relation at every `pure` leaf. -/
+Use it when the two handlers have different answer distributions at one step, for example an
+eager handler that reads a value sampled earlier and a handler that samples the value at the
+read. No coupling of that step orders the bad events, but the `bad` probabilities, summed over
+the deferred sample before the continuation runs, are ordered. Because `h_step` quantifies over
+arbitrary continuations, it can be proved query by query: directly where the two handlers agree,
+and by exchanging the order of summation at the query where they differ.
+`prEvent_dist_simulateQ_mono` swaps `R` for a relation on run distributions, for states that are
+related only through a coupling over a deferred sample. That lemma then needs its base case
+`h_pure` at every pair of states. -/
 theorem prEvent_marginal_simulateQ_mono
     {σ₁ σ₂ : Type}
     (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec₁)))
@@ -507,32 +567,27 @@ theorem prEvent_marginal_simulateQ_mono
       id_map, StateT.run_bind]
     exact h_step t s₁ s₂ hR _ _ ih
 
-/-- **Distribution-level stochastic dominance through `simulateQ`.**
+/-- **Bad-event dominance through `simulateQ`, with a relation on run distributions.** The
+version of `prEvent_marginal_simulateQ_mono` whose relation `Rrun` relates two computations
+`OracleComp spec₁ (γ × σ₁)` and `OracleComp spec₂ (γ × σ₂)`, for every output type `γ`, instead of
+two states. Use it when no relation between single states holds after a step, but the two run
+distributions are related by a coupling over a deferred sample. An example is an eager handler
+that has stored sampled keys in its state, against a deferred-sampling handler that stores only
+how many keys are pending.
 
-The *distribution-level* sibling of `prEvent_marginal_simulateQ_mono`. Where the latter carries
-a **pointwise** state relation `R : σ₁ → σ₂ → Prop` and discharges the per-query step at every pair
-of `R`-related *states*, this lemma carries a relation `Rrun` directly on the two run
-**distributions** (the whole `OracleComp spec₁ (γ × σ₁)` / `OracleComp spec₂ (γ × σ₂)`
-computations), generic over the output type `γ`. This is the shape needed when the per-step
-recoupling is inherently *joint-law* — e.g. an eager handler that has already committed sampled
-keys into its state versus a deferred-sampling handler that only carries a pending *count*, so that
-no pointwise state predicate relates the two successor states yet the two run distributions are
-related by a coupling over the deferred draw.
+The hypotheses hold all the probabilistic work:
 
-The entire probabilistic content is isolated into the three premises:
+* `h_pure`: `Rrun` relates the point masses `pure (a, s₁)` and `pure (a, s₂)` for every `a`, `s₁`
+  and `s₂`;
+* `h_bind`: for a query `t` and continuations `k₁` and `k₂` whose results are `Rrun`-related for
+  every answer and every pair of states, `Rrun` relates one step of `impl₁` followed by `k₁` and
+  one step of `impl₂` followed by `k₂`. At a step where the handlers differ, proving it means
+  exchanging the order of summation over the deferred sample;
+* `h_bad`: `Rrun`-related computations have ordered `bad` probabilities.
 
-* `h_pure` seeds the relation at the `pure` leaves (the run distributions are the two point masses
-  `pure (a, s₁)` / `pure (a, s₂)`);
-* `h_bind` is the distribution-level bind congruence: given a query `t` and any two tails `k₁ k₂`
-  whose per-output continuations are already `Rrun`-related, the one-step runs followed by those
-  tails are again `Rrun`-related. Discharging `h_bind` at a divergent step *is* the marginal
-  draw-commutation, the hard content this lemma isolates;
-* `h_bad` reads the ordered bad marginals off any `Rrun`-related pair of run distributions.
-
-Applying it: nothing relates the initial states `s₁ s₂`, because `h_pure` is quantified over *all*
-leaves and so already seeds `Rrun` wherever the induction reaches one. That is the trade against
-`prEvent_marginal_simulateQ_mono`, which seeds only from its `R`-related base but must then
-exhibit a pointwise `R` relating the successor states at every step. -/
+No hypothesis relates the starting states `s₁` and `s₂`, since `h_pure` holds for all states.
+`prEvent_marginal_simulateQ_mono` needs its base case only for `R`-related states, but must then
+relate the new states by `R` at every step. -/
 theorem prEvent_dist_simulateQ_mono
     {σ₁ σ₂ : Type}
     (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec₁)))

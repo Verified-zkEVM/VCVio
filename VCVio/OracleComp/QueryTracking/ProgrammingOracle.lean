@@ -11,43 +11,63 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 /-!
 # Programmable Oracles
 
-This file defines combinators for **programming** an oracle: forcing chosen query points to
-return chosen pre-decided values, with a bookkeeping flag tracking whether the programming has
-been used (the canonical "bad event" of the identical-until-bad pattern).
+This file defines handler transformers that **program** an oracle: they answer chosen inputs with
+chosen values instead of asking the underlying handler. A programming policy
+`policy : OracleSpec.ProgrammingPolicy spec` gives an optional answer for each input. The handler
+`so.withProgramming policy` caches answers like `so.withCaching` and keeps a flag that records
+whether a programmed answer was ever used. In an identical-until-bad argument this flag is the
+bad event: the programmed run and the cached run behave the same until it is set.
+
+`so.withProgramming policy` acts on any handler `so : QueryImpl spec m` and threads the state
+`(cache, bad) : spec.QueryCache × Bool` in a `StateT` layer over `m`. On a query `t` it returns the
+cached answer if `t` is cached. On a miss with `policy t = some v` it caches `v`, sets the flag
+and returns `v`. On a miss with `policy t = none` it calls `so t`, caches the answer and returns
+it. Run it as `(simulateQ (so.withProgramming policy) oa).run (∅, false)`.
 
 ## Main definitions
 
-- `OracleSpec.ProgrammingPolicy spec` — partial function `t ↦ Option (programmed answer)`.
-- `OracleSpec.ProgrammingPolicy.empty` — the all-`none` policy (no programming).
-- `QueryImpl.withRedirect so redirect` — replace every query with a user-supplied callback.
-- `QueryImpl.withProgramming so policy` — wrap `so` in `StateT (QueryCache × Bool)` so that
-  policy hits override the underlying impl, set the bad flag, and are cached for consistency.
+* `OracleSpec.ProgrammingPolicy spec`: an optional programmed answer for each input.
+* `OracleSpec.ProgrammingPolicy.empty`: the policy that programs no input.
+* `QueryImpl.withRedirect so redirect`: the handler `redirect`, written so that a game hop names
+  both the original handler `so` and its substitute.
+* `QueryImpl.withProgramming so policy`: caches answers, answers a new query from `policy` when it
+  programs that input and from `so` otherwise, and sets a flag when it uses `policy`.
+* `QueryImpl.withCachingTrackingPolicy so policy`: `so.withCaching` with the same flag, set when a
+  new query hits a programmed input, but answered by `so` as if unprogrammed.
 
-## Design notes
+## Main statements
 
-The state of `withProgramming` is `(QueryCache × Bool)`:
+* `QueryImpl.withProgramming_bad_monotone`: once the flag is set, every query keeps it set.
+* `OracleComp.ProgramLogic.Relational.withProgramming_empty_run_proj_eq`: with the empty policy,
+  discarding the flag from a `withProgramming` run gives the `withCaching` run.
+* `OracleComp.ProgramLogic.Relational.withCachingTrackingPolicy_run_proj_eq'`: for every policy,
+  discarding the flag from a `withCachingTrackingPolicy` run gives the `withCaching` run.
+* `OracleComp.ProgramLogic.Relational.isTotalQueryBound_run_simulateQ_withProgramming`, with the
+  `IsQueryBoundP` and `IsPerIndexQueryBound` versions and the versions for
+  `withCachingTrackingPolicy`: a query bound on `oa` carries over to the run when each `so t` makes
+  at most one query, with the matching conditions on `so` for the other two kinds of bound.
 
-* The `QueryCache` ensures *consistent answering*: re-querying a programmed point returns the
-  same value (so the adversary cannot detect programming via repeat queries).
-* The `Bool` flag is set the **first time** the policy fires on an uncached query — i.e. when
-  the programming would be observable relative to standard caching semantics. This is the
-  canonical bad event for the identical-until-bad bound coming in a follow-up PR.
+## Implementation notes
 
-The flag is monotone (`bad_monotone`): once set, it stays set throughout execution. With the
-empty policy, the flag stays `false` and the impl is structurally an `extendState`-lift of
-`withCaching` (`withProgramming_empty_run_proj_eq`).
+The cache in the state of `withProgramming` makes answers consistent: a repeated query of a
+programmed input returns the same value. An adversary therefore cannot detect programming by
+repeating queries. Only a cache miss at a programmed input sets the flag.
 
-## Auxiliary tracker
-
-`QueryImpl.withCachingTrackingPolicy so policy` is `withCaching so` lifted to
-`StateT (QueryCache × Bool) m`, with the bad flag set on the same cache-miss-and-policy-fire
-condition as `withProgramming` but **without actually programming**: the oracle is queried
-normally and the (fresh) value is cached. Its purpose is to be the relational bridge between
-`withCaching` (cache-side projection) and `withProgramming` (the "identical-until-bad" partner
-of `withProgramming`); see `OracleComp.ProgramLogic.Relational.ProgrammingOracle` for the
-actual total variation bound
-(`measureETVDist_simulateQ_withCaching_withProgramming_le_prEvent_bad`)
-and its `programming_collision_bound{,_qP_qH_β}` repackagings.
+`withCachingTrackingPolicy` sets the flag under the same condition as `withProgramming` but does
+not program: it calls `so t` and caches the answer. At each step from a state whose flag is unset,
+the two handlers either give the same distribution of answer, cache and flag (a cache hit, or a
+miss at an unprogrammed input), or both set the flag, possibly with different answers and caches.
+This is the step condition of the identical-until-bad bound
+`measureETVDist_withProgramming_withCachingTrackingPolicy_run_le_prEvent_bad` in
+`VCVio/ProgramLogic/Relational/ProgrammingOracle.lean`. Since discarding its flag gives the
+`withCaching` run, the theorem `measureETVDist_simulateQ_withCaching_withProgramming_le_prEvent_bad`
+in the same file bounds the total variation distance between the output distributions of
+`withCaching` and `withProgramming policy` by the probability that the programmed run, started
+from the same cache with the flag unset, ends with the flag set. The theorems
+`OracleComp.ProgramLogic.Relational.programming_collision_bound` and
+`OracleComp.ProgramLogic.Relational.programming_collision_bound_qP_qH_β` take a bound on this
+probability as a hypothesis. These theorems, and the theorems about runs in this file, are in the
+namespace `OracleComp.ProgramLogic.Relational`.
 -/
 
 @[expose] public section
@@ -60,10 +80,10 @@ variable {ι : Type u} {spec : OracleSpec ι}
 
 namespace OracleSpec
 
-/-- A programming policy: a partial assignment of programmed answers to oracle inputs.
+/-- A programming policy: an optional programmed answer for each oracle input.
 
-`policy t = some v` means "force the oracle to return `v` when queried at `t`".
-`policy t = none` means "leave the oracle unchanged at `t`". -/
+On a cache miss at `t`, `withProgramming` returns `v` if `policy t = some v` and
+queries the underlying handler if `policy t = none`. -/
 def ProgrammingPolicy (spec : OracleSpec ι) : Type _ :=
   (t : spec.Domain) → Option (spec.Range t)
 
@@ -71,8 +91,8 @@ namespace ProgrammingPolicy
 
 instance : Inhabited (ProgrammingPolicy spec) := ⟨fun _ => none⟩
 
-/-- The empty programming policy: no point is programmed. Specializing `withProgramming` to
-this policy recovers `withCaching` (modulo the auxiliary `Bool` flag). -/
+/-- The empty programming policy: no input is programmed. With this policy, discarding the flag
+of a `withProgramming` run gives the `withCaching` run (`withProgramming_empty_run_proj_eq`). -/
 @[reducible] def empty : ProgrammingPolicy spec := fun _ => none
 
 @[simp] lemma empty_apply (t : spec.Domain) :
@@ -88,16 +108,15 @@ variable {m : Type u → Type v}
 
 /-! ## Redirect -/
 
-/-- Redirect every oracle query to a user-supplied callback. The base impl `so` is **discarded**
-on every query, and `redirect t : m (spec.Range t)` is consulted instead.
-
-`withRedirect so redirect = redirect` definitionally; the named wrapper exists to expose intent
-at call sites and to compose with `withProgramming` (which uses `withRedirect` internally for the
-"programmed branch" of each query). -/
+/-- Replace the oracle that answers an adversary's queries in a game hop. For example, changing
+`simulateQ so adv` to `simulateQ (so.withRedirect (fun t => pure (table t))) adv` runs the same
+adversary against a fixed table. Writing the hop this way names both the original oracle and its
+replacement. Since `so.withRedirect redirect` is definitionally `redirect`, the callback must
+call `so t` explicitly to forward a query `t` to the original oracle. -/
 def withRedirect (_so : QueryImpl spec m)
     (redirect : (t : spec.Domain) → m (spec.Range t)) :
     QueryImpl spec m :=
-  redirect
+  ⟨redirect⟩
 
 @[simp] lemma withRedirect_apply (so : QueryImpl spec m)
     (redirect : (t : spec.Domain) → m (spec.Range t)) (t : spec.Domain) :
@@ -107,18 +126,17 @@ variable [DecidableEq ι] [Monad m]
 
 /-! ## Programming -/
 
-/-- Wrap a query implementation `so` to honor a programming `policy`.
+/-- Program the handler `so` with `policy`. The handler keeps a cache and a flag, in the state
+`StateT (spec.QueryCache × Bool) m`. On a query `t`:
 
-State: `StateT (spec.QueryCache × Bool) m`.
+* if `t` is cached, it returns the cached answer (repeated queries get the same answer);
+* if `t` is not cached and `policy t = some v`, it caches `v`, sets the flag and returns `v`;
+* if `t` is not cached and `policy t = none`, it calls `so t`, caches the answer and returns it,
+  leaving the flag unchanged.
 
-* The `QueryCache` is consulted first; cache hits return the cached value (consistent answers
-  on repeated queries).
-* On a cache miss:
-  * `policy t = some v` → return `v`, cache it, **set the bad flag**.
-  * `policy t = none` → fall through to `so t`, cache the result, leave the flag untouched.
-
-Specialising to `policy = ProgrammingPolicy.empty` recovers `withCaching` lifted via
-`extendState`; see `withProgramming_empty_run_proj_eq`. -/
+Run it as `(simulateQ (so.withProgramming policy) oa).run (∅, false)`. The flag is the bad event
+of an identical-until-bad argument. For `ProgrammingPolicy.empty`, discarding the flag gives the
+output and final cache of `withCaching` (`withProgramming_empty_run_proj_eq`). -/
 def withProgramming
     (so : QueryImpl spec m) (policy : ProgrammingPolicy spec) :
     QueryImpl spec (StateT (spec.QueryCache × Bool) m) :=
@@ -142,18 +160,15 @@ def withProgramming
 
 /-! ## Tracker partner of `withProgramming` -/
 
-/-- `withCaching` lifted to `StateT (QueryCache × Bool) m` with the bad flag set on
-exactly the same cache-miss-and-policy-fire condition as `withProgramming`, but **without
-actually programming**: the underlying oracle is queried normally and the fresh value `u` is
-cached.
+/-- `so.withCaching` with the flag of `withProgramming` added: the state is
+`StateT (spec.QueryCache × Bool) m`, and a cache miss at an input `t` with `policy t ≠ none` sets
+the flag, as in `withProgramming`. The handler does not program: on every miss it calls `so t` and
+caches the answer.
 
-This is the "identical-until-bad" partner of `withProgramming`: at every step they either
-* produce the same `(value, cache, bad)` distribution (cache hit, or cache miss with no policy
-  hit), or
-* both produce a step whose output flags `bad := true`, with possibly different `value`/`cache`
-  components on the bad branch.
-
-That is the exact shape needed to apply the output-bad version of "identical until bad". -/
+It is the identical-until-bad partner of `withProgramming`. At each step the two handlers either
+give the same distribution of answer, cache and flag (a cache hit, or a miss at an unprogrammed
+input), or both set the flag, possibly with different answers and caches. This is the step
+condition of `measureETVDist_withProgramming_withCachingTrackingPolicy_run_le_prEvent_bad`. -/
 def withCachingTrackingPolicy
     (so : QueryImpl spec m) (policy : ProgrammingPolicy spec) :
     QueryImpl spec (StateT (spec.QueryCache × Bool) m) :=
@@ -249,11 +264,9 @@ namespace OracleComp.ProgramLogic.Relational
 
 variable {α : Type}
 
-/-- Cache-side projection: running `withProgramming so empty` and projecting away the bad flag
-gives the same distribution as running `so.withCaching` directly.
-
-This is the "specializes to caching" sanity check for `withProgramming`, witnessing that the
-empty policy adds no observable behavior beyond `withCaching` plus a trivial bookkeeping flag. -/
+/-- With the empty policy, `withProgramming` is `withCaching` with an unused flag: discarding the
+flag from the run of `so.withProgramming ProgrammingPolicy.empty` from `(cache, bad)` gives the
+run of `so.withCaching` from `cache`. The two computations are equal. -/
 theorem withProgramming_empty_run_proj_eq
     {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} (so : QueryImpl spec ProbComp)
     (oa : OracleComp spec α) (cache : spec.QueryCache) (bad : Bool) :
@@ -281,9 +294,9 @@ theorem withProgramming_empty_run'_eq
 
 /-! ## `withCachingTrackingPolicy` ≡ `withCaching` (cache-side projection) -/
 
-/-- Cache-side projection (general spec'): running `so.withCachingTrackingPolicy policy` and
-projecting away the bad flag gives the same distribution as running `so.withCaching` directly,
-irrespective of the initial bad value or the policy used to compute the (discarded) tracking. -/
+/-- Discarding the flag from the run of `so.withCachingTrackingPolicy policy` from `(cache, bad)`
+gives the run of `so.withCaching` from `cache`, for every policy and every initial flag. The two
+computations are equal. The handler `so` answers in any `OracleComp spec'`. -/
 theorem withCachingTrackingPolicy_run_proj_eq'
     {ι ι' : Type} [DecidableEq ι] {spec : OracleSpec ι} {spec' : OracleSpec ι'}
     (so : QueryImpl spec (OracleComp spec')) (policy : ProgrammingPolicy spec)
@@ -332,8 +345,10 @@ theorem withCachingTrackingPolicy_run'_eq
 
 /-! ### Forward query bounds for `withCachingTrackingPolicy`
 
-The bad-flag overlay projects away to `withCaching` (via `withCachingTrackingPolicy_run_proj_eq'`)
-and makes no underlying queries, so the `withCaching` bounds transfer directly. -/
+Tracking the bad flag adds no queries. Every cache miss still runs `so t`, including misses at
+programmed indices. Projecting away the flag recovers the cached computation
+(`withCachingTrackingPolicy_run_proj_eq'`). The same per-handler hypotheses therefore suffice for
+its total, predicate, and per-index bounds. -/
 
 theorem isTotalQueryBound_run_simulateQ_withCachingTrackingPolicy
     {ι ι' : Type} [DecidableEq ι] {spec : OracleSpec ι} {spec' : OracleSpec ι'}
@@ -379,10 +394,10 @@ theorem isPerIndexQueryBound_run_simulateQ_withCachingTrackingPolicy
 
 /-! ### Forward query bounds for `withProgramming`
 
-A wrapped step makes ≤ 1 underlying query (zero on a cache hit or programmed value, one on
-a true miss). Unlike `withCachingTrackingPolicy`, the policy can short-circuit on cache
-miss, so the proof case-splits on cache × policy rather than reusing the `withCaching`
-projection. -/
+A cache hit or a value supplied by the policy answers the query locally. If both lookups miss,
+the step runs `so t` once, including every target query it issues. For example, transferring
+a total bound from the source computation requires a bound of one on each `so t`. The predicate
+and per-index theorems impose the corresponding bounds on the queries each handler may issue. -/
 
 section WithProgrammingBounds
 

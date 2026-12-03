@@ -10,24 +10,28 @@ public import VCVio.ProgramLogic.Relational.Basic
 public import VCVio.ProgramLogic.Unary.WP.Necessary
 
 /-!
-# Lifting unary necessary triples to relational couplings
+# Relational triples from unary triples
 
-Two `OracleComp` computations that are independently correct, each satisfying a core `Std.WP`
-triple under the necessary reading (`open scoped OracleComp.Necessary`), can always be paired via
-the product coupling, since every `OracleComp` output measure is a probability measure.
+This file turns two unary facts into a relational one. Under the necessary reading of
+`OracleComp` (`open scoped OracleComp.Necessary`), a core `Std.WP` triple `⦃ True ⦄ oa ⦃ P ⦄`
+says that every possible output of `oa` satisfies `P`. If `oa` satisfies `P` and `ob` satisfies
+`Q` in this sense, the product coupling of their output distributions gives the relational
+triple `RelTriple oa ob (fun a b => P a ∧ Q b)`. The product coupling exists because the output
+measure of every `OracleComp` is a probability measure.
 
-This file provides the "unary → relational" bridge:
+The lemmas specialize `relTriple_prod`, which takes its hypotheses as statements about
+`support`. Facts proved with core `vcgen` under the necessary reading can then be used in
+relational proofs, such as game hops, without proving them again.
+`VCVio.ProgramLogic.Relational.HandlerFromUnary` does the same for stateful handlers.
 
-* `relTriple_prod_of_wp` — two necessary weakest preconditions give a relational triple on the
-  product postcondition.
-* `relTriple_prod_of_triple` — same statement, phrased with core triples whose precondition is
-  `True`.
-* `relTriple_of_triple_of_implies` — weakens the product postcondition to any implied relation.
+## Main statements
 
-All three specialize `relTriple_prod`, which takes `support`-style postconditions. Proofs
-established with core `vcgen` under the necessary reading compose into relational arguments
-(e.g. game-hopping reductions) without redoing the underlying analysis;
-`VCVio.ProgramLogic.Relational.HandlerFromUnary` lifts the same pattern to stateful handlers.
+* `OracleComp.ProgramLogic.Relational.relTriple_prod_of_wp`: two necessary weakest
+  preconditions give a relational triple on the conjunction of the two postconditions.
+* `OracleComp.ProgramLogic.Relational.relTriple_prod_of_triple`: the same from two core triples
+  with precondition `True`.
+* `OracleComp.ProgramLogic.Relational.relTriple_of_triple_of_implies`: the same with the
+  conjunction weakened to any relation it implies.
 -/
 
 @[expose] public section
@@ -42,10 +46,12 @@ namespace OracleComp.ProgramLogic.Relational
 variable {ι₁ : Type u} {ι₂ : Type u}
 variable {spec₁ : OracleSpec.{u, 0} ι₁} {spec₂ : OracleSpec.{u, 0} ι₂}
 variable [OracleSpec.AnswerMeasure spec₁] [OracleSpec.AnswerMeasure spec₂]
-  [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
+  [∀ t, Countable (spec₁.Range t)] [∀ t, Countable (spec₂.Range t)]
 variable {α β : Type}
 
-/-- Necessary-weakest-precondition version of the product lift. -/
+/-- If every possible output of `oa` satisfies `P` and every possible output of `ob` satisfies
+`Q`, stated as necessary weakest preconditions, then the product coupling relates `oa` and `ob`
+by `fun a b => P a ∧ Q b`. -/
 theorem relTriple_prod_of_wp {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     {P : α → Prop} {Q : β → Prop} (hP : Std.WP.wp oa P Lean.Order.bot)
     (hQ : Std.WP.wp ob Q Lean.Order.bot) :
