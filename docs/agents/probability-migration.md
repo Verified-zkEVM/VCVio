@@ -25,7 +25,7 @@ record is `docs/reading/denotational-probability-semantics.md`.
 3. Build. Work through the reported sites and the remaining errors with the *Symptoms* table.
 4. Check that definitions fix their σ-algebras (see *Semantic contract*).
 
-The codemod leaves statistical-distance names for manual review. For recognized qualified
+In the unversioned invocation the codemod leaves statistical-distance names for manual review. For recognized qualified
 spellings, including `Measure` and `Kernel` forms, it suggests the corresponding VCVio
 declaration. Check which declaration the proof uses, especially for unqualified names, dot
 notation, and references inside string interpolations. VCVio’s `Measure.statEDist` takes the supremum over measurable events. Mathlib’s
@@ -39,6 +39,45 @@ Maintainers converting an open pull request: `scripts/migration-dry-run.sh --wor
 PR...` merges each pull request onto the current commit in a built worktree, runs the codemod over
 its Lean files and builds their modules; `uv run --no-project --python 3.12 python scripts/classify-migration-errors.py OUT` sorts the
 remaining build errors by kind, file scope and whether the codemod knows the name.
+
+## Tagged upgrades
+
+Use a VCVio tooling checkout containing both release entries. From the dependent's root, run
+the following after updating its Lean, VCVio and direct toolchain-dependent pins.
+
+```sh
+python3 "$VCVIO_TOOLS/scripts/migrate-native-probability.py" \
+  --from-tag v4.35.0 --to-tag v4.36.0 --dry-run SecureMessaging ToVCVio
+```
+
+Remove `--dry-run` to apply the diff. The interval starts after the old tag and includes the
+destination. Entries cover known import moves, report retired modules with no mechanical
+replacement, and apply notation and declaration changes at the release that introduced them.
+For v4.36.0 the qualified finite-sum lemma for VCVio's statistical distance has a known
+replacement. Review projected distance names and uses of `vcgen` in their proof context.
+When adding a tag, append its import map to `scripts/toolchain-imports.json` and test the
+boundary with the previous tag.
+
+### On-demand downstream build
+
+At a toolchain bump, use an isolated checkout of a real dependent. Build a proof module at its
+original lockfile, repin, refresh the lockfile, preview and apply the migration, and preview
+again. Build the same module and then the dependent’s normal library targets. Record the
+two VCVio commits, the dependent commit, the targets, and the first remaining errors in the
+bump PR. For the v4.35.0 → v4.36.0 trial the dependent is secure-messaging at `ce61ea08`. Its
+Verso Blueprint dependency also needs the matching toolchain revision.
+[Downstream source](https://github.com/Beneficial-AI-Foundation/secure-messaging/tree/ce61ea080e331ac4712d645e331b491e6bed828c)
+
+```sh
+lake build ToVCVio.EvalDist.Monad.Basic
+lake build SecureMessaging ToVCVio
+```
+
+The proof target built on both pins. The tag-scoped run repaired the finite-sum lemma in
+`ToVCVio.EvalDist.UniformInjection` and reported eight distance expressions for review.
+A second preview produced an empty diff. After the rewrite, the package build still needed
+measure-distance edits in `SecureMessaging.RKEM.Defs` and `ToVCVio.EvalDist.TVDist`, and
+a Lean port of the finite-index arithmetic in `ToVCVio.LatticeCrypto.FrodoKEM.Bits`.
 
 ## Notation and definitions
 

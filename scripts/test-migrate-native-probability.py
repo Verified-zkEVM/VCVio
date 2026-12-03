@@ -482,6 +482,32 @@ class CommandLineTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), *extra, str(self.root)],
                               text=True, capture_output=True, timeout=60)
 
+    def test_tag_boundaries(self):
+        args = ("--from-tag", "v4.35.0", "--to-tag", "v4.36.0")
+        original = ("/-\nimport ToMathlib.MeasureTheory.DiscreteInstances\n-/\n"
+                    "public import ToMathlib.MeasureTheory.DiscreteInstances\n"
+                    "#check MeasureTheory.Measure.etvDist_eq_sum_tsub\n"
+                    "example := (runtime.evalDist x).etvDist y\n")
+        self.file.write_text(original)
+        result = self.run_codemod(*args, "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ToCslib.MeasureTheory.MeasurableSpace.Instances", result.stdout)
+        self.assertIn(".statEDist_eq_sum_tsub", result.stdout)
+        self.assertIn("receiver is a measure", result.stderr)
+        self.assertEqual(self.file.read_text(), original)
+        self.assertEqual(self.run_codemod("--from-tag", "v4.34.0", "--to-tag", "v4.35.0").returncode, 0)
+        self.assertEqual(self.file.read_text(), original)
+        self.assertEqual(self.run_codemod(*args).returncode, 0)
+        self.assertIn("/-\nimport ToMathlib.MeasureTheory.DiscreteInstances\n-/", self.file.read_text())
+        self.assertEqual(self.run_codemod(*args, "--dry-run").stdout, "")
+
+    def test_invalid_tags_leave_sources_untouched(self):
+        original = self.file.read_text()
+        for args in [("--from-tag", "v4.35.0"), ("--from-tag", "main", "--to-tag", "v4.36.0"),
+                     ("--from-tag", "v4.36.0", "--to-tag", "v4.35.0")]:
+            self.assertNotEqual(self.run_codemod(*args).returncode, 0)
+        self.assertEqual(self.file.read_text(), original)
+
     def test_dry_run_prints_a_diff(self):
         result = self.run_codemod("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
