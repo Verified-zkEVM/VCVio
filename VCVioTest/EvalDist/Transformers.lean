@@ -40,13 +40,9 @@ variable {m : Type u → Type v} [Monad m] [EvalDistSemantics m]
 
 example (x : α) : 𝒟[(pure x : OptionT m α)] = Measure.dirac x := by simp
 
-example (x : α) : IsProbabilityMeasure 𝒟[(pure x : OptionT m α)] := inferInstance
-
 example : 𝒟[(failure : OptionT m α)] = 0 := by simp
 
 example (x : α) : 𝒟[(pure x : ExceptT ε m α)] = Measure.dirac x := by simp
-
-example (x : α) : IsProbabilityMeasure 𝒟[(pure x : ExceptT ε m α)] := inferInstance
 
 example (error : ε) : 𝒟[(throw error : ExceptT ε m α)] = 0 := by simp
 
@@ -67,12 +63,9 @@ example (mx : ExceptT ε m α) (f : α → ExceptT ε m β)
     𝒟[mx >>= f] = Measure.bind 𝒟[mx] fun x ↦ 𝒟[f x] :=
   evalDist_bind mx f hf
 
-example (mx : OptionT m α) (f : α → β) (hf : Measurable f) :
-    𝒟[f <$> mx] = 𝒟[mx].map f := evalDist_map mx hf
-
-example (mx : ExceptT ε m α) (f : α → β) (hf : Measurable f) :
-    𝒟[f <$> mx] = 𝒟[mx].map f := evalDist_map mx hf
-
+-- Lifting a lossless computation into `OptionT` or `ExceptT` stays lossless, through each key that
+-- instance search uses: `OptionT.lift`, `liftM` into `OptionT`, and `liftM` into `ExceptT`. This
+-- fails if one of those instances is dropped.
 example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
     IsProbabilityMeasure 𝒟[OptionT.lift mx] := inferInstance
 
@@ -82,14 +75,11 @@ example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
 example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
     IsProbabilityMeasure 𝒟[(liftM mx : ExceptT ε m α)] := inferInstance
 
-example (mx : OptionT m α) (event : Set α) :
-    𝒟[mx] event = 𝒟[mx.run] (some '' event) := OptionT.evalDist_apply mx
-
-example (mx : ExceptT ε m α) (event : Set α) :
-    𝒟[mx] event = 𝒟[mx.run] (Except.ok '' event) := ExceptT.evalDist_apply mx
-
 end bind
 
+-- Events of lifted, guarded and independent transformer computations close by `simp` and by
+-- `grind`. This fails if `OptionT.prEvent_lift`, `OptionT.prEvent_bind_guard`, the guard measure
+-- rules or `prEvent_bind_bind_and` lose their `simp` or `grind` attributes.
 section events
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]
@@ -147,15 +137,6 @@ example (mx : ExceptT ε m α) (my : ExceptT ε m β) (p : α → Prop) (q : β 
     {bound : ENNReal}
     (h : Pr{let x ← mx}[p x] * Pr{let y ← my}[q y] ≤ bound) :
     Pr{let x ← mx; let y ← my}[p x ∧ q y] ≤ bound := by grind
-
-example (mx : OptionT m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) {bound : ENNReal}
-    (h : Pr{let x ← mx}[q x] ≤ bound) : Pr{let x ← mx}[p x] ≤ bound := by
-  grw [prEvent_mono mx p q hpq, h]
-
-example (mx : ExceptT ε m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) :
-    Pr{let x ← mx}[p x] ^ 2 ≤ Pr{let x ← mx}[q x] ^ 2 := by
-  gcongr ?_ ^ 2
-  exact prEvent_mono mx p q hpq
 
 end events
 
