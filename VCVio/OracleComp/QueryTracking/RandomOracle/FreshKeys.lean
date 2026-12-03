@@ -17,6 +17,11 @@ A program makes *fresh key queries* when every execution branch queries each key
 (`OracleComp.FreshKeyQueries`). The keys are read off the query index by a selector
 `key : ι → Option κ`, so the predicate covers any layout of keyed and unkeyed slots.
 
+Freshness is equivalent to a query bound of one at each available key, together with the absence
+of queries at other keys (`OracleComp.freshKeyQueries_iff_isQueryBoundP`, and
+`OracleComp.freshKeyQueries_some_iff` when the query index is its own key). This is the way to
+prove freshness from per-key query budgets.
+
 For such a program, a cache in front of the key handler never returns a stored answer. So running
 the program against `side.parallelStateT so.withCaching` from a cache that is empty on the
 available keys is the same computation as running it against `side.addLift so`
@@ -109,7 +114,7 @@ end FreshKeyQueries
 
 /-- A program makes fresh key queries exactly when, on every path, it queries each available key
 at most once and queries no key outside `available`. -/
-theorem freshKeyQueries_iff [DecidableEq κ] (key : ι → Option κ) (available : Set κ)
+theorem freshKeyQueries_iff_isQueryBoundP [DecidableEq κ] (key : ι → Option κ) (available : Set κ)
     (program : OracleComp spec α) :
     FreshKeyQueries key available program ↔
       (∀ c ∈ available, IsQueryBoundP program (fun q => key q = some c) 1) ∧
@@ -147,6 +152,17 @@ theorem freshKeyQueries_iff [DecidableEq κ] (key : ι → Option κ) (available
         · have h0 := (zero x).1 (by simpa using hk c₀ hc₀ x)
           exact ((hall x).and h0).mono fun q h c hq =>
             ⟨h.1 c hq, fun e => h.2 (e ▸ hq)⟩
+
+/-- With the query index as its own key, a program makes fresh key queries exactly when it makes
+each available query at most once and makes no query outside `available`. -/
+theorem freshKeyQueries_some_iff [DecidableEq ι] (available : Set ι)
+    (program : OracleComp spec α) :
+    FreshKeyQueries some available program ↔
+      (∀ c ∈ available, IsQueryBoundP program (· = c) 1) ∧
+        AllQueriesSatisfy program (· ∈ available) := by
+  rw [freshKeyQueries_iff_isQueryBoundP]
+  refine and_congr (forall₂_congr fun c _ => isQueryBoundP_congr_pred fun q => Option.some_inj) ?_
+  simp only [Option.some_inj, forall_eq']
 
 end Selector
 
