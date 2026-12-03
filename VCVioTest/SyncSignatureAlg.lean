@@ -35,9 +35,9 @@ namespace VCVioTest.SyncSignatureProbe
 open ENNReal OracleComp SyncSignatureAlg
 
 /-- A failed callback at a fresh epoch consumes that epoch even for a different next message. -/
-example : ¬ AggregateSignatureAlg.Synchronized.AllEpochsFresh emptyHistory
+example : ¬ AllEpochsFresh emptyHistory
     [((false, false), (none : Option Unit)), ((false, true), some ())] := by
-  rw [AggregateSignatureAlg.Synchronized.allEpochsFresh_emptyHistory_iff]
+  rw [AggregateSignatureAlg.Synchronized.allEpochsFresh_emptyHistory_iff_onePerPeriod]
   decide
 
 /-- One-epoch honest signing always returns the accepted unit signature. -/

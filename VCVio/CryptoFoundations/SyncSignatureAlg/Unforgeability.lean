@@ -78,6 +78,15 @@ theorem record_other [DecidableEq E] (history : History E M S)
   · simp [record, hu, h, Function.update]
   · simp [record, hu]
 
+/-- Every request in a chronological signing trace enters the unused-epoch branch of
+`signingKernelOracle`. The trace includes the callback's optional answer. -/
+@[expose] def AllEpochsFresh [DecidableEq E]
+    (history : History E M S) :
+    List ((E × M) × Option S) → Prop
+  | [] => True
+  | ((ep, msg), answer) :: rest =>
+    history ep = none ∧ AllEpochsFresh (record history ep msg answer) rest
+
 /-- Strong freshness: the forgery differs from the exact pair returned at its epoch. -/
 @[expose] def strongFresh [DecidableEq M] [DecidableEq S]
     (history : History E M S) (forgery : Forgery E M S) : Bool :=
