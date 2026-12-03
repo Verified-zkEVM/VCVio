@@ -70,7 +70,7 @@ structure AdversaryRealization (adv : TypedAdversary F desc) where
 
 variable {F desc} {adv : TypedAdversary F desc}
 
-/-- The machine and clock chosen from the polynomial-run certificate `ddhReduction_isPPT`. -/
+/-- The machine and clock chosen from the strict PPT certificate `ddhReduction_isPPT`. -/
 noncomputable def AdversaryRealization.machine (R : AdversaryRealization F desc adv) :
     MachineRealization (runRequest R.words) F.encDDHInput encBool (reductionSource F) :=
   PFunctor.FreeM.MachineRealization.ofIsPPTOn (ddhReduction_isPPT F R.efficient)
