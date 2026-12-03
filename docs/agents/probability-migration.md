@@ -74,10 +74,10 @@ lake build SecureMessaging ToVCVio
 ```
 
 The proof target built on both pins. The tag-scoped run repaired the finite-sum lemma in
-`ToVCVio.EvalDist.UniformInjection` and reported eight distance expressions for review.
+[ToVCVio.EvalDist.UniformInjection](https://github.com/Beneficial-AI-Foundation/secure-messaging/blob/ce61ea080e331ac4712d645e331b491e6bed828c/ToVCVio/EvalDist/UniformInjection.lean) and reported eight distance expressions for review.
 A second preview produced an empty diff. After the rewrite, the package build still needed
-measure-distance edits in `SecureMessaging.RKEM.Defs` and `ToVCVio.EvalDist.TVDist`, and
-a Lean port of the finite-index arithmetic in `ToVCVio.LatticeCrypto.FrodoKEM.Bits`.
+measure-distance edits in [SecureMessaging.RKEM.Defs](https://github.com/Beneficial-AI-Foundation/secure-messaging/blob/ce61ea080e331ac4712d645e331b491e6bed828c/SecureMessaging/RKEM/Defs.lean) and [ToVCVio.EvalDist.TVDist](https://github.com/Beneficial-AI-Foundation/secure-messaging/blob/ce61ea080e331ac4712d645e331b491e6bed828c/ToVCVio/EvalDist/TVDist.lean), and
+a Lean port of the finite-index arithmetic in [ToVCVio.LatticeCrypto.FrodoKEM.Bits](https://github.com/Beneficial-AI-Foundation/secure-messaging/blob/ce61ea080e331ac4712d645e331b491e6bed828c/ToVCVio/LatticeCrypto/FrodoKEM/Bits.lean).
 
 ## Notation and definitions
 
