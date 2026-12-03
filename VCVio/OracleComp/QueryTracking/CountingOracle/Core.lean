@@ -9,23 +9,84 @@ public import VCVio.OracleComp.QueryTracking.Structures
 public import VCVio.OracleComp.QueryTracking.Tracing.Core
 
 /-!
-# Query counting and cost instrumentation
+# Query counting and query cost
 
-Response-independent writer traces accumulate per-query costs and per-index query counts.
-Their output projections and operational support equations preserve the original program.
-Counting uses an additive writer backed by `Multiplicative (QueryCount ι)`; an abort in the
-underlying monad can discard the whole writer result.
+This file defines handlers that charge a cost for each oracle query and accumulate the charges in
+a writer monad. The charge for a query `t` is `costFn t`, a function of the query input alone.
+These handlers count or weigh oracle queries; they do not measure the time a computation spends
+between queries or the time a handler takes to answer one.
+
+The handler transformer `QueryImpl.withCost so costFn` answers each query `t` like `so` and first
+writes `costFn t` into a `WriterT ω` layer over the base monad, for any monoid `ω`.
+`QueryImpl.withCounting` is the special case that adds one query at `t` to a count
+`OracleSpec.QueryCount ι` in an additive writer. Applying a transformer to the forwarding handler
+`QueryImpl.id' spec` gives an oracle that runs a computation against its own oracles and records
+its cost: `costOracle costFn` and `OracleSpec.countingOracle`. Mapping `Prod.fst` over an
+instrumented run recovers the run with the original handler. Security proofs use the counting
+oracle to bound how many queries a computation, such as an adversary, makes at each index on every
+execution.
+
+## Main definitions
+
+* `QueryImpl.withCost`: answers each query `t` like the given handler and first writes the charge
+  `costFn t` into a `WriterT ω` layer.
+* `costOracle`: `(QueryImpl.id' spec).withCost costFn`; runs a computation against its own oracles
+  and records the product of its query charges.
+* `QueryImpl.withCounting`: answers each query `t` like the given handler and first adds one query
+  at `t` to an `AddWriterT (OracleSpec.QueryCount ι)` count.
+* `OracleSpec.countingOracle`: `(QueryImpl.id' spec).withCounting`; runs a computation against its
+  own oracles and records how many times it queried each index.
+* `countingOracle.simulate`: runs a computation under `OracleSpec.countingOracle` and adds a
+  starting count to the recorded count.
+
+## Main statements
+
+* `QueryImpl.fst_map_run_withCost`: dropping the cost from `simulateQ (so.withCost costFn) mx`
+  recovers `simulateQ so mx`.
+* `QueryImpl.run_simulateQ_withCost_const_one`: when every charge is `1`, the cost is always `1`.
+* `QueryImpl.fst_map_runAdd_withCounting`: dropping the count recovers `simulateQ so mx`.
+* `costOracle.fst_map_run_simulateQ`, `countingOracle.fst_map_run_simulateQ`: dropping the cost
+  or the count from a run under `costOracle costFn` or `OracleSpec.countingOracle` recovers `oa`.
+* `countingOracle.mem_support_simulate_iff`: the reachable results from a starting count `qc` are
+  the reachable results from `0` with `qc` added to the count.
+* `countingOracle.mem_support_simulate_queryBind_iff`: `z` is a reachable result of
+  `query t >>= oa` exactly when its count at `t` is nonzero and, with one query at `t` removed, it
+  is a reachable result of `oa u` for some answer `u`.
+* `countingOracle.exists_mem_support_of_mem_support`: every possible output of `oa` occurs, with
+  some count, among the results of the counting run.
+
+## Implementation notes
+
+`QueryImpl.withCost` is `QueryImpl.withTraceBefore costFn`: it writes the charge before it runs
+the handler, and the writer multiplies the charges in execution order. An abort in the base monad
+can discard the whole writer result, including the charges written before the abort.
+
+`QueryImpl.withCounting` writes into `AddWriterT (OracleSpec.QueryCount ι) m`, which is
+`WriterT (Multiplicative (OracleSpec.QueryCount ι)) m`. Use `AddWriterT.runAdd` to read the count
+as an ordinary `OracleSpec.QueryCount ι` with pointwise addition.
+
+A cost trace reads only the query input. `QueryImpl.withCost` and `costOracle` therefore let the
+index universe differ from the response universe. A query count is a value in the writer, which
+shares the universe of the results. `QueryImpl.withCounting` and `OracleSpec.countingOracle` take
+the index type in the response universe.
 -/
 
 public section
 
 open OracleSpec OracleComp
 
-universe u v w
+universe uι u v w
 
 open scoped OracleSpec.PrimitiveQuery
 
-variable {ι : Type u} {spec : OracleSpec ι} {α β γ : Type u}
+/-! ## Cost traces
+
+A cost trace reads only the query input, so the index universe `uι` is independent of the
+response universe `u`, which the writer shares with the results. -/
+
+section CostTrace
+
+variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α β γ : Type u}
 
 namespace QueryImpl
 
@@ -35,27 +96,20 @@ section withCost
 
 variable {ω : Type u} [Monoid ω]
 
-/-- Wrap an oracle implementation to accumulate cost in a `WriterT ω` layer.
-The cost function `costFn` assigns a cost value to each oracle query.
-Cost is accumulated *before* the implementation runs, so failed queries are still costed.
+/-- `so.withCost costFn` answers each query `t` like `so` and first writes the charge `costFn t`
+into a `WriterT ω` layer. The charge depends only on the query input `t`: it does not see the
+answer, and it does not measure the work the program does between queries. Run it with
+`(simulateQ (so.withCost costFn) oa).run : m (α × ω)`; the writer output is the product of the
+charges in execution order. The definition is `so.withTraceBefore costFn`.
 
-This is the response-independent specialisation of `QueryImpl.withTraceBefore`:
-the trace value depends only on the query, not on the response.
+With `WriterT ω Option`, a failing call returns `none` and discards the accumulated log.
+With the transformers in the other order,
+`OptionT (WriterT ω Id)` can return `(none, w)` with the charges accumulated before failure.
 
-**Side-channel trace instrumentation.**
-`withCost` doubles as automatic side-channel instrumentation: given any
-`OracleComp spec α` and a cost function `costFn : spec.Domain → ω`,
-`(simulateQ (base.withCost costFn) oa).run` produces `m (α × ω)` without
-modifying the computation's source code. The cost function encodes the
-observation model:
-
-* `fun _ => ()` (constant-time): every query looks identical to the observer.
-* `fun t => queryLabel t` (typed): the observer sees which oracle was queried
-  but not the arguments or results.
-
-This is the preferred approach when the observation model is "every oracle
-query is visible." For observations at non-query points (e.g. pure-computation
-timing), use the explicit `observe` / `runObs` API from `ObservationOracle`.
+The same run collects a side-channel trace at query boundaries. For example, emitting one label per
+query in a free monoid records the sequence of labels. A `Unit`-valued trace is always `()`
+when returned, even for a program that makes no queries. To record an observation elsewhere
+in the program, emit an event with `observe` and collect it with `runObs`.
 
 The trace lives in an arbitrary monoid. For additive charges over a lawful monad,
 `QueryImpl.withAddCost` records them in `Multiplicative ω`, where the instrumentation is
@@ -73,6 +127,7 @@ lemma withCost_apply (so : QueryImpl spec m) (costFn : spec.Domain → ω)
     so.withCost costFn t = (do tell (costFn t); so t) := by
   exact withTraceBefore_apply so costFn t
 
+/-- Dropping the accumulated cost recovers the simulation with `so` in the base monad. -/
 lemma fst_map_run_withCost [LawfulMonad m]
     (so : QueryImpl spec m) (costFn : spec.Domain → ω) (mx : OracleComp spec α) :
     Prod.fst <$> (simulateQ (so.withCost costFn) mx).run = simulateQ so mx :=
@@ -87,11 +142,8 @@ lemma run_simulateQ_withCost_const_one [LawfulMonad m]
       (·, 1) <$> simulateQ so mx :=
   run_simulateQ_withTraceBefore_const_one so mx
 
-/-! ### EvalDist Bridge for `withCost`
-
-These lemmas connect the result-marginal distribution of a `withCost`-instrumented
-computation to the distribution of the uninstrumented computation, enabling direct
-probability-level reasoning about traced computations. -/
+/-- The simulation has the same possible return values after dropping the cost. This follows
+by applying `support` to `fst_map_run_withCost`. -/
 lemma support_fst_run_withCost [LawfulMonad m] [MonadAttach m]
     (so : QueryImpl spec m) (costFn : spec.Domain → ω) (mx : OracleComp spec α) :
     support (Prod.fst <$> (simulateQ (so.withCost costFn) mx).run) =
@@ -100,10 +152,61 @@ lemma support_fst_run_withCost [LawfulMonad m] [MonadAttach m]
 
 end withCost
 
-/-- Wrap an oracle implementation to count queries in an additive writer.
-Counting happens before the implementation runs; failure in the base monad can discard
-the writer result. Use `AddWriterT.runAdd` to observe ordinary pointwise counts.
-The underlying `withCost` uses `Multiplicative.ofAdd ∘ QueryCount.single`. -/
+end QueryImpl
+
+/-- `costOracle costFn` runs a computation against its own oracles and records the product of its
+query charges in a `WriterT ω` layer. It is `(QueryImpl.id' spec).withCost costFn`: each query `t`
+writes `costFn t` and is then made unchanged. Run it with
+`(simulateQ (costOracle costFn) oa).run : OracleComp spec (α × ω)`; dropping the cost gives back
+`oa` (`costOracle.fst_map_run_simulateQ`). Its additive form is `addCostOracle`. -/
+@[expose] def costOracle {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω) :
+    QueryImpl spec (WriterT ω (OracleComp spec)) :=
+  (QueryImpl.id' spec).withCost costFn
+
+/-- Pointwise behavior of the generic cost oracle. -/
+@[simp]
+lemma costOracle_apply {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω)
+    (t : spec.Domain) :
+    costOracle costFn t =
+      (do tell (costFn t); liftM (liftM (spec.query t) : OracleComp spec _)) := by
+  rw [costOracle, QueryImpl.withCost_apply, QueryImpl.id'_apply]
+
+namespace costOracle
+
+variable {ω : Type u} [Monoid ω]
+
+/-- Dropping the cost from a run under `costOracle costFn` recovers `oa`. -/
+@[simp]
+lemma fst_map_run_simulateQ (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
+    Prod.fst <$> (simulateQ (costOracle costFn) oa).run = oa := by
+  rw [costOracle, QueryImpl.fst_map_run_withCost, simulateQ_id']
+lemma support_run_simulateQ
+    (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
+    support (Prod.fst <$> (simulateQ (costOracle costFn) oa).run) = support oa := by
+  rw [fst_map_run_simulateQ]
+
+end costOracle
+
+end CostTrace
+
+/-! ## Per-index query counting
+
+A query count `QueryCount ι` is written into a writer over the response universe, so here the
+index shares that universe. -/
+
+section Counting
+
+variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α β γ : Type u}
+
+namespace QueryImpl
+
+variable {m : Type u → Type v} [Monad m]
+
+/-- `so.withCounting` answers each query `t` like `so` and first adds one query at `t` to a count
+`QueryCount ι`, which maps each index to a natural number. It is `so.withCost` with the charge
+`Multiplicative.ofAdd (QueryCount.single t)`, written into `AddWriterT (QueryCount ι) m`. Read the
+count with `(simulateQ so.withCounting oa).runAdd : m (α × QueryCount ι)`. Counting happens before
+the implementation runs; failure in the base monad can discard the writer result. -/
 @[expose] def withCounting [DecidableEq ι] (so : QueryImpl spec m) :
     QueryImpl spec (AddWriterT (QueryCount ι) m) :=
   so.withCost (fun t => Multiplicative.ofAdd (QueryCount.single t))
@@ -129,25 +232,15 @@ lemma fst_map_runAdd_withCounting [DecidableEq ι] [LawfulMonad m]
 
 end QueryImpl
 
-/-- Oracle with arbitrary cost tracking. The cost is accumulated in a `WriterT ω` layer
-while preserving the original oracle behavior. Its additive form is `addCostOracle`. -/
-@[expose] def costOracle {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω) :
-    QueryImpl spec (WriterT ω (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCost costFn
-
-/-- Oracle for counting the number of queries made by a computation. The count is stored as a
-function from oracle indices to counts, to give finer grained information about the count. -/
+/-- `spec.countingOracle` runs a computation against its own oracles and records how many times
+it queried each index. It is `(QueryImpl.id' spec).withCounting`: each query `t` adds one at `t`
+to a count `QueryCount ι` and is then made unchanged. Run it with
+`(simulateQ spec.countingOracle oa).runAdd : OracleComp spec (α × QueryCount ι)`; dropping the
+count gives back `oa` (`countingOracle.fst_map_run_simulateQ`). The count is a function from
+indices to counts, which is finer than a single total. -/
 @[expose] def OracleSpec.countingOracle [DecidableEq ι] :
     QueryImpl spec (AddWriterT (QueryCount ι) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCounting
-
-/-- Pointwise behavior of the generic cost oracle. -/
-@[simp]
-lemma costOracle_apply {ω : Type u} [Monoid ω] (costFn : spec.Domain → ω)
-    (t : spec.Domain) :
-    costOracle costFn t =
-      (do tell (costFn t); liftM (liftM (spec.query t) : OracleComp spec _)) := by
-  rw [costOracle, QueryImpl.withCost_apply, QueryImpl.ofLift_apply]
+  (QueryImpl.id' spec).withCounting
 
 /-- Pointwise behavior of the per-index counting oracle. -/
 @[simp]
@@ -156,34 +249,20 @@ lemma OracleSpec.countingOracle_apply [DecidableEq ι] (t : spec.Domain) :
       (do
         AddWriterT.addTell (QueryCount.single t)
         liftM (liftM (spec.query t) : OracleComp spec _)) := by
-  rw [OracleSpec.countingOracle, QueryImpl.withCounting_apply, QueryImpl.ofLift_apply]
+  rw [OracleSpec.countingOracle, QueryImpl.withCounting_apply, QueryImpl.id'_apply]
 
 lemma countingOracle_eq_costOracle [DecidableEq ι] :
     spec.countingOracle = costOracle (fun t => Multiplicative.ofAdd (QueryCount.single t)) := rfl
-
-namespace costOracle
-
-variable {ω : Type u} [Monoid ω]
-
-@[simp]
-lemma fst_map_run_simulateQ (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
-    Prod.fst <$> (simulateQ (costOracle costFn) oa).run = oa := by
-  rw [costOracle, QueryImpl.fst_map_run_withCost, simulateQ_ofLift_eq_self]
-lemma support_run_simulateQ
-    (costFn : spec.Domain → ω) (oa : OracleComp spec α) :
-    support (Prod.fst <$> (simulateQ (costOracle costFn) oa).run) = support oa := by
-  rw [fst_map_run_simulateQ]
-
-end costOracle
 
 namespace countingOracle
 
 variable [DecidableEq ι]
 
+/-- Dropping the count from a run under `OracleSpec.countingOracle` recovers `oa`. -/
 @[simp]
 lemma fst_map_run_simulateQ (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ countingOracle oa).run = oa := by
-  rw [countingOracle, QueryImpl.fst_map_run_withCounting, simulateQ_ofLift_eq_self]
+  rw [countingOracle, QueryImpl.fst_map_run_withCounting, simulateQ_id']
 
 @[simp]
 lemma run_simulateQ_bind_fst (oa : OracleComp spec α) (ob : α → OracleComp spec β) :
@@ -197,7 +276,8 @@ lemma support_fst_map_run_simulateQ {ι₀ : Type} {spec₀ : OracleSpec.{0, 0} 
 
 section support
 
-/-- Run the counting interpretation with initial accumulated count `qc`. -/
+/-- `simulate oa qc` runs `oa` under `OracleSpec.countingOracle` and returns each result with
+the recorded count plus the starting count `qc`. -/
 @[expose] def simulate (oa : OracleComp spec α) (qc : QueryCount ι) :
     OracleComp spec (α × QueryCount ι) :=
   Prod.map id (qc + ·) <$> (simulateQ countingOracle oa).runAdd
@@ -355,6 +435,9 @@ lemma exists_mem_support_of_mem_support_simulate_queryBind {t : spec.Domain}
           Function.update_of_ne hj] at hq0j ⊢
     omega
 
+/-- A result `z` is reachable for `query t >>= oa` from starting count `qc` exactly when its count
+at `t` is nonzero and, with that count lowered by one, `z` is reachable for `oa u` from `qc` for
+some answer `u`. -/
 lemma mem_support_simulate_queryBind_iff (t : spec.Domain)
     (oa : spec.Range t → OracleComp spec α) (qc : QueryCount ι) (z : α × QueryCount ι) :
     z ∈ support (simulate ((query t : OracleComp spec _) >>= oa) qc) ↔
@@ -395,6 +478,8 @@ lemma mem_support_simulate_queryBind_iff (t : spec.Domain)
     exact (mem_support_simulate_iff (oa := ((query t : OracleComp spec _) >>= oa))
       qc z).2 ⟨q0, hq0mem, hqsum⟩
 
+/-- Every possible output `x` of `oa` occurs, with some count, among the results of
+`simulate oa qc`. -/
 lemma exists_mem_support_of_mem_support {oa : OracleComp spec α} {x : α} (hx : x ∈ support oa)
     (qc : QueryCount ι) : ∃ qc', (x, qc') ∈ support (simulate oa qc) := by
   have hx' : x ∈ support (Prod.fst <$> (simulateQ countingOracle oa).runAdd) := by
@@ -409,3 +494,5 @@ lemma exists_mem_support_of_mem_support {oa : OracleComp spec α} {x : α} (hx :
 end support
 
 end countingOracle
+
+end Counting

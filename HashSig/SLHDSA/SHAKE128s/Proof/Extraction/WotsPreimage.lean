@@ -27,7 +27,7 @@ open OracleComp OracleSpec
 
 namespace SLHDSA.SHAKE128s.Extraction.WotsPreimage
 
-variable [HasQuery HashSpec Id]
+variable {hash : HasQuery HashSpec Id}
 
 /-- The chain-step address of chain `i` for this WOTS key. -/
 @[expose] def chainAddress (address : Address) (i : Fin chains) : Address :=
@@ -42,6 +42,6 @@ theorem sign_eq_chain (message secretSeed publicSeed : Digest) (address : Addres
         0 (Checksum.encode message i).val
         (Hashing.derive (m := Id) publicSeed secretSeed
           (SLHDSA.SHAKE128s.Wots.secretAddress address i)) := by
-  simp only [SLHDSA.SHAKE128s.Wots.sign, Correctness.sequenceFin_id, bind, chainAddress]
+  simp only [SLHDSA.SHAKE128s.Wots.sign_eq, Correctness.sequenceFin_id, bind, chainAddress]
 
 end SLHDSA.SHAKE128s.Extraction.WotsPreimage

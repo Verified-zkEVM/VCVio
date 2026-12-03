@@ -7,19 +7,48 @@ Authors: Devon Tuma
 module
 public import VCVio.EvalDist.Defs.Measure.Core
 public import PolyFun.Control.Monad.Algebra.WP
+public import PolyFun.Control.Monad.Measure.Expectation
 
 /-!
-# Weakest preconditions from successful-output measures
+# Expectation weakest preconditions for measure semantics
 
-The ordered expectation algebra integrates the identity against a computation's
-successful-output measure. Its construction only needs lawful measure semantics;
-neither uniform sampling nor losslessness is required.
+This file defines the expectation reading of a monad `m` with a lawful measure semantics
+(`EvalDistSemantics m` and `LawfulEvalDistSemantics m`). In this reading, `wp mx post` is the
+integral of the postcondition `post : α → ℝ≥0∞` against the output measure `𝒟[mx]`. The measure
+`𝒟[mx]` has total mass at most one, and the missing mass is the probability that `mx` fails or
+does not terminate. Failure contributes zero, and the integral is not divided by the success mass:
+a constant postcondition `c` has weakest precondition `c * 𝒟[mx] Set.univ`
+(`ExpectationWP.Lower.wp_const`). A core triple `⦃ r ⦄ mx ⦃ post ⦄` states `r ≤ wp mx post`. Enable
+the reading with `open scoped ExpectationWP.Lower`. It needs neither uniform sampling nor
+losslessness. For oracle computations it is `OracleComp.Lower.instWP`.
 
-Enable the quantitative interpretation with `open scoped ExpectationWP.Lower`.
-The integral characterization uses the chosen output space and explicit measurability of
-postconditions. Unobserved outputs can instead be mapped into the assertion carrier.
-Continuous effects require their own measurable program interface
-rather than a blanket lawful interpretation of arbitrary bind continuations.
+The reading comes from PolyFun's expectation algebra `ExpectationWP.algebra` (in
+`PolyFun.Control.Monad.Measure.Expectation`), which sends `mx : m ℝ≥0∞` to `∫⁻ x, x ∂𝒟[mx]`.
+
+## Main definitions
+
+* `ExpectationWP.Lower.instMAlgOrdered`: the expectation algebra, as a scoped instance.
+* `ExpectationWP.Lower.instWP`: the expectation reading, as a scoped `Std.WP.WPMonad` instance.
+* `ExpectationWP.Lower.wpInst`: the same reading as a `WP (m α)` instance, which takes priority
+  over core's direct instances for concrete monads while the scope is open.
+
+## Main statements
+
+* `ExpectationWP.Lower.wp_eq_lintegral`: for measurable `post`, `wp mx post` is
+  `∫⁻ x, post x ∂𝒟[mx]`.
+* `ExpectationWP.Lower.wp_eq_lintegral_map`: with no measurable space on `α`, `wp mx post` is the
+  integral of the identity against the output measure of `post <$> mx`.
+* `ExpectationWP.Lower.wp_const`: a constant `c` has weakest precondition `c * 𝒟[mx] Set.univ`.
+* `ExpectationWP.Lower.wp_iSup`: monotone convergence for weakest preconditions.
+* `ExpectationWP.Lower.wp_le_const`: a postcondition bounded by `c` almost everywhere has weakest
+  precondition at most `c`.
+
+## Implementation notes
+
+`ExpectationWP.Lower.wp_eq_lintegral` uses the measurable space chosen on the output type and needs
+a measurable postcondition. `ExpectationWP.Lower.wp_eq_lintegral_map` avoids both by mapping the
+outputs to their values in `ℝ≥0∞` first. Continuous effects require their own measurable program
+interface rather than a blanket lawful interpretation of arbitrary bind continuations.
 -/
 
 public section
@@ -33,48 +62,38 @@ namespace ExpectationWP
 
 variable (m : Type → Type v) [Monad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 
-/-- The ordered algebra of nonnegative expectations under successful-output measures. -/
-@[expose, instance_reducible]
-noncomputable def algebra : MAlgOrdered m ENNReal where
-  μ mx := ∫⁻ x, x ∂𝒟[mx]
-  μ_pure x := by simp
-  μ_bind_mono {α} f g hfg mx := by
-    let obs : α → Measure ENNReal × Measure ENNReal := fun a ↦ (𝒟[f a], 𝒟[g a])
-    let : MeasurableSpace α := MeasurableSpace.comap obs inferInstance
-    have hobs : Measurable obs := comap_measurable obs
-    rw [lintegral_evalDist_bind mx f (measurable_fst.comp hobs)
-      (g := fun x ↦ x) measurable_id,
-      lintegral_evalDist_bind mx g (measurable_snd.comp hobs)
-        (g := fun x ↦ x) measurable_id]
-    exact lintegral_mono hfg
-
 namespace Lower
 
-/-- Select the ordered expectation algebra of successful-output measures. -/
+/-- The expectation algebra as a scoped instance: it sends `mx : m ℝ≥0∞` to
+`∫⁻ x, x ∂𝒟[mx]`. -/
 noncomputable scoped instance (priority := 1100) instMAlgOrdered : MAlgOrdered m ENNReal :=
   algebra m
 
-/-- Core WP with nonnegative expectations and an empty exception postcondition.
+/-- The expectation reading of `m`: `wp mx post` is the integral of `post : α → ℝ≥0∞` against
+the output measure `𝒟[mx]`, and a triple `⦃ r ⦄ mx ⦃ post ⦄` states `r ≤ wp mx post`. There is no
+exception postcondition (`EStack⟨⟩`).
 
-Opening this scope selects the quantitative carrier before core instances
-whose carrier is `Prop`. -/
+Opening this scope selects this reading, with values in `ℝ≥0∞`, over core instances whose values
+are `Prop`. -/
 noncomputable scoped instance (priority := 1100) instWP [LawfulMonad m] :
     Std.WP.WPMonad m ENNReal EStack⟨⟩ :=
   MAlgOrdered.toWPMonad
 
-/-- Select the expectation interpretation before core's direct concrete-monad instances. -/
+/-- The expectation reading as a `WP (m α)` instance. While the scope is open, it takes priority
+over core's direct `WP` instances for concrete monads. -/
 noncomputable scoped instance (priority := 1100) wpInst {α : Type} :
     WP (m α) α ENNReal EStack⟨⟩ :=
   MAlgOrdered.toWP α
 
 variable {m} {α : Type}
 
-/-- The quantitative algebra integrates its actual nonnegative output. -/
+/-- The expectation algebra sends `mx : m ℝ≥0∞` to the integral of its output value. -/
 @[simp]
 theorem μ_eq_lintegral (mx : m ENNReal) :
     MAlgOrdered.μ mx = ∫⁻ x, x ∂𝒟[mx] := rfl
 
-/-- An ordered expectation WP integrates its assertion-valued observation. -/
+/-- The weakest precondition of `post` is the integral of the identity against the output measure
+of `post <$> mx`. This form needs no measurable space on `α`. -/
 theorem wp_eq_lintegral_map [LawfulMonad m] (mx : m α) (post : α → ENNReal) :
     wp mx post Lean.Order.bot = ∫⁻ y, y ∂𝒟[post <$> mx] := by
   change MAlgOrdered.μ (mx >>= fun a => pure (post a)) = _
@@ -88,7 +107,8 @@ theorem wp_mono (mx : m α) {f g : α → ENNReal} (hfg : ∀ x, f x ≤ g x) :
 
 variable [MeasurableSpace α]
 
-/-- An ordered expectation WP is the integral of a measurable postcondition. -/
+/-- The weakest precondition of a measurable postcondition is its integral against the output
+measure. -/
 theorem wp_eq_lintegral (mx : m α) (post : α → ENNReal) (hpost : Measurable post) :
     wp mx post Lean.Order.bot = ∫⁻ x, post x ∂𝒟[mx] := by
   have hf : Measurable (fun x ↦ 𝒟[(pure (post x) : m ENNReal)]) := by
@@ -98,10 +118,11 @@ theorem wp_eq_lintegral (mx : m α) (post : α → ENNReal) (hpost : Measurable 
     lintegral_evalDist_bind mx (fun x ↦ pure (post x)) hf (g := fun y ↦ y) measurable_id]
   simp
 
-/-- Constant postconditions retain the successful-output mass. -/
+/-- A constant postcondition `c` has weakest precondition `c` times the success mass of `mx`. -/
 @[simp]
-theorem wp_const (mx : m α) (c : ENNReal) :
-    wp mx (fun _ ↦ c) Lean.Order.bot = c * 𝒟[mx] Set.univ := by
+theorem wp_const (mx : m α) (c : ENNReal) (epost : EStack⟨⟩ := Lean.Order.bot) :
+    wp mx (fun _ ↦ c) epost = c * 𝒟[mx] Set.univ := by
+  change wp mx (fun _ ↦ c) Lean.Order.bot = _
   rw [wp_eq_lintegral mx _ measurable_const, lintegral_const]
 
 /-- Expectation is additive in measurable postconditions. -/
@@ -150,7 +171,9 @@ theorem wp_le_const (mx : m α) {post : α → ENNReal} {c : ENNReal}
   (wp_le_mul_mass mx hmeas hpost).trans <| by
     exact (mul_le_mul' le_rfl (evalDist_apply_univ_le_one mx)).trans_eq (mul_one c)
 
-/-- An additive AE comparison retains the missing-mass factor for a lossy computation. -/
+/-- An almost-everywhere bound `f ≤ c + g` gives `wp mx f ≤ c * 𝒟[mx] Set.univ + wp mx g`. The
+constant is scaled by the success mass, which is below one when `mx` fails with positive
+probability. -/
 theorem wp_le_const_mul_mass_add (mx : m α) {f g : α → ENNReal} {c : ENNReal}
     (hf : Measurable f) (hg : Measurable g) (hfg : ∀ᵐ x ∂𝒟[mx], f x ≤ c + g x) :
     wp mx f Lean.Order.bot ≤ c * 𝒟[mx] Set.univ + wp mx g Lean.Order.bot := by

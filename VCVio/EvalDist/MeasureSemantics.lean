@@ -5,30 +5,57 @@ Authors: Devon Tuma
 -/
 module
 
-public import ToMathlib.MeasureTheory.MeasurableSpace.Except
-public import ToMathlib.MeasureTheory.Measure.Option
+public import ToCslib.MeasureTheory.MeasurableSpace.Except
+public import ToCslib.MeasureTheory.Measure.Option
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
 public import VCVio.EvalDist.Kernel
-public import VCVio.EvalDist.PFunctorMeasure.Core
+public import PolyFun.PFunctor.Free.Measure.EvalDist
+public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
+public import Mathlib.MeasureTheory.Measure.Prod
+public import Mathlib.Probability.UniformOn
+public import VCVio.EvalDist.Defs.Measure.Core
 public import Mathlib.Control.Monad.Writer
 
 /-!
 # Measure semantics for monads and transformer stacks
 
-`ProbabilitySemantics m` is the small lossless denotational interface used at VCVio's boundary with
-Mathlib. It interprets `m α` as an ordinary `Measure α` and records that the measure has total mass
-one. It intentionally does not pretend that `Measure` is a universe-polymorphic Lean monad:
-measurable spaces and measurable continuations remain visible where Mathlib requires them.
+`ProbabilitySemantics m` is a measure semantics for `m` in which no computation fails or
+diverges: it interprets each `mx : m α` as a Mathlib `Measure α` of total mass one. It extends
+`EvalDistSemantics m` with that proof, and it is a structure passed as an argument, not a global
+instance. Mathlib's `Measure` is not a Lean `Monad`: it needs a measurable space on each type,
+and its bind needs a measurable continuation. This file keeps those measurable spaces and
+measurability proofs as hypotheses where Mathlib requires them.
 
-The transformer operations retain effects in the denoted output:
+Over a `ProbabilitySemantics` of the base monad `m`, the transformer operations keep each effect
+in the output type of the measure:
 
-* `OptionT` denotes a measure on `Option α`, rather than immediately discarding failure;
-* `ExceptT` denotes a measure on `Except ε α`;
-* `WriterT` denotes a measure on `α × ω`;
-* `ReaderT` and `StateT` denote Mathlib kernels, with the required measurability proof explicit.
+* an `OptionT` computation denotes a measure on `Option α`, which keeps the mass of `none`;
+* an `ExceptT ε` computation denotes a measure on `Except ε α`;
+* a `WriterT ω` computation denotes a measure on `α × ω`, the result together with the log;
+* `ReaderT` and `StateT` computations denote Mathlib kernels, given a proof that the measure is
+  measurable in the environment or initial state.
 
-Observers such as `Measure.dropNone`, `Measure.map Prod.fst`, and measurable event evaluation can
-then be selected by the proof that needs them. This keeps distinct effects observable and avoids
-global transformer instances that silently choose an environment, initial state, or failure policy.
+A proof then chooses how to read the measure it needs, for example `Measure.dropNone` to keep
+only the successful outputs, `Measure.map Prod.fst` to drop a log or a final state, or the
+measure of a measurable event.
+
+## Main definitions
+
+* `ProbabilitySemantics m`: a measure semantics for `m` with total mass one.
+* `ProbabilitySemantics.freeM`: the semantics of `PFunctor.FreeM P` that answers each query with
+  the distribution given by `P.AnswerMeasure`, for discrete answer types.
+* `ProbabilitySemantics.optionT`, `ProbabilitySemantics.exceptT`, `ProbabilitySemantics.writerT`:
+  the measures of `OptionT`, `ExceptT` and `WriterT` computations, with the effect kept in the
+  output.
+* `ProbabilitySemantics.readerTKernel`, `ProbabilitySemantics.stateTKernel`: the kernels of
+  `ReaderT` and `StateT` computations. `ReaderT.evalDistKernel` and `StateT.evalDistKernel` in
+  `VCVio.EvalDist.Kernel` build the same kernels from an `EvalDistSemantics` instance.
+
+## Implementation notes
+
+The transformer denotations in this file are definitions, not instances. A global instance
+would silently choose an environment, an initial state or a way to treat failure. As definitions,
+they keep each effect visible in the denotation until a proof chooses how to read it.
 -/
 
 @[expose] public section
@@ -37,10 +64,12 @@ open MeasureTheory ProbabilityTheory
 
 universe u v uA
 
-/-- A lossless measure-valued denotation for a type constructor.
+/-- A measure semantics for `m` in which every computation denotes a probability measure: no
+computation fails or diverges. It extends `EvalDistSemantics m` with the proof of total mass one.
 
-The output's `MeasurableSpace` is an explicit typeclass argument because it is semantic data, not
-structure carried by the Lean type itself. -/
+The measurable space on the output type is an instance argument `[MeasurableSpace α]` of
+`denote`, chosen at each use, because it is semantic data and not structure carried by the Lean
+type itself. -/
 structure ProbabilitySemantics (m : Type u → Type v) extends EvalDistSemantics m where
   /-- The denotation of a total computation has mass one. -/
   isProbabilityMeasure : ∀ {α : Type u} [MeasurableSpace α] (computation : m α),
@@ -50,7 +79,9 @@ namespace ProbabilitySemantics
 
 variable {m : Type u → Type v} {α ε ω ρ σ : Type u}
 
-/-- The discrete `FreeM` measure denotation packaged as a reusable semantics. -/
+/-- The semantics of `PFunctor.FreeM P` that answers each query with the distribution given by
+`P.AnswerMeasure`, as computed by `PFunctor.FreeM.denote`. The answer types must be discrete,
+which makes every denotation a probability measure. -/
 noncomputable def freeM {P : PFunctor.{uA, u}} [∀ a, MeasurableSpace (P.B a)]
     [P.AnswerMeasure] [∀ a, DiscreteMeasurableSpace (P.B a)] :
     ProbabilitySemantics (PFunctor.FreeM P) where
@@ -60,7 +91,7 @@ noncomputable def freeM {P : PFunctor.{uA, u}} [∀ a, MeasurableSpace (P.B a)]
 
 variable (semantics : ProbabilitySemantics m)
 
-/-- A lossless semantics bundle exposes the probability certificate for each denotation. -/
+/-- Under a `ProbabilitySemantics`, every denotation is a probability measure. -/
 instance isProbabilityMeasure_denote [MeasurableSpace α] (computation : m α) :
     IsProbabilityMeasure (semantics.denote computation) :=
   semantics.isProbabilityMeasure computation

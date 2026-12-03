@@ -82,7 +82,7 @@ queries of `unifSpec` are free: the adversary may use arbitrarily many private c
 
 ## Labels
 
-Thirteen declarations.
+Fourteen public declarations.
 
 *The potential engine*:
 
@@ -91,7 +91,8 @@ Thirteen declarations.
   `OracleComp.evalDist_bind_apply_setOf_and_le_of_potential`,
   `OracleComp.evalDist_apply_setOf_and_le_of_potential`,
   `OracleComp.prEvent_and_le_of_potential`, `OracleComp.prEvent_bind_and_le_of_potential`,
-  `OracleComp.prEvent_bind_draw_and_le_of_potential`.
+  `OracleComp.prEvent_bind_draw_and_le_of_potential`,
+  `OracleComp.prEvent_run_add_initial_potential_le_expected_final`.
 
 *Step shapes of the shared lazy oracle*:
 
@@ -105,6 +106,11 @@ Thirteen declarations.
 
 * `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle`,
   `OracleComp.prEvent_run_le_of_fresh_bound_of_isQueryBoundP`.
+
+*A bad cached answer*: `QueryCache.HasBadAnswer bad` says that some cached answer is bad at its
+key. A run with at most `q` keyed queries ends with a bad cached answer with probability at most
+`q * ⨆ t, ε t` when `ε t` bounds the probability of a bad uniform answer at `t`
+(`OracleComp.prEvent_run_hasBadAnswer_le`).
 -/
 
 public section
@@ -315,8 +321,9 @@ theorem evalDist_apply_setOf_and_le_of_potential (so : QueryImpl spec (StateT σ
   · rw [support_pure, Set.mem_singleton_iff] at hy
     rw [hy]
   · rw [evalDist_pure, Measure.dirac_apply' _ MeasurableSet.of_discrete,
-      Set.indicator_of_notMem (fun h => hz h.1)]
-    exact zero_le
+      Set.indicator_of_notMem]
+    · exact zero_le
+    · exact fun h => hz h.1
 
 /-- **The potential-charged first-fire bound, as an event probability.**  `P` is a predicate on
 the state and `Φ` a potential that never decreases along a step.  If every step out of a state
@@ -344,6 +351,41 @@ theorem prEvent_and_le_of_potential (so : QueryImpl spec (StateT σ ProbComp))
   · simp [hz]
 
 end Potential
+
+/-! ## Bad cached answers -/
+
+section BadAnswer
+
+variable {ι : Type*} {spec : OracleSpec ι}
+
+/-- Some cached answer is bad at its key. -/
+@[expose] def _root_.OracleSpec.QueryCache.HasBadAnswer (cache : spec.QueryCache)
+    (bad : (t : ι) → spec.Range t → Prop) : Prop :=
+  ∃ t u, cache t = some u ∧ bad t u
+
+@[simp]
+theorem _root_.OracleSpec.QueryCache.not_hasBadAnswer_empty
+    (bad : (t : ι) → spec.Range t → Prop) : ¬ (∅ : spec.QueryCache).HasBadAnswer bad := by
+  simp [QueryCache.HasBadAnswer]
+
+/-- Caching an answer at a key makes a cache without bad answers bad exactly when that answer is
+bad. -/
+theorem _root_.OracleSpec.QueryCache.hasBadAnswer_cacheQuery_iff [DecidableEq ι]
+    {bad : (t : ι) → spec.Range t → Prop} {cache : spec.QueryCache}
+    (hgood : ¬ cache.HasBadAnswer bad) (t : ι) (u : spec.Range t) :
+    (cache.cacheQuery t u).HasBadAnswer bad ↔ bad t u := by
+  constructor
+  · rintro ⟨t', u', hget, hbad⟩
+    by_cases ht : t' = t
+    · subst t'
+      rw [QueryCache.cacheQuery_self] at hget
+      cases hget
+      exact hbad
+    · rw [QueryCache.cacheQuery_of_ne _ _ ht] at hget
+      exact False.elim (hgood ⟨t', u', hget, hbad⟩)
+  · exact fun h => ⟨t, u, QueryCache.cacheQuery_self _ _ _, h⟩
+
+end BadAnswer
 
 /-! ## Step shapes of the shared lazy oracle -/
 
@@ -474,6 +516,135 @@ theorem prEvent_run_le_of_fresh_bound_of_isQueryBoundP (P : spec.QueryCache → 
       ⟨hPz, enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle h hz⟩)
     (prEvent_run_le_of_fresh_bound P hP ε hε hfresh oa q)
 
+/-- A run of the shared lazy oracle from the empty cache, of a computation making at most `q`
+public-hash queries, ends with a bad cached answer with probability at most `q * ⨆ t, ε t`. Here
+`ε t` bounds the probability that a uniform answer at `t` is bad. -/
+theorem prEvent_run_hasBadAnswer_le (bad : (t : ι) → spec.Range t → Prop) (ε : ι → ℝ≥0∞)
+    (hbad : ∀ t, Pr{let u ← ($ᵗ spec.Range t : ProbComp (spec.Range t))}[bad t u] ≤ ε t)
+    {α : Type} (oa : OracleComp (unifSpec + spec) α) {q : ℕ}
+    (h : IsQueryBoundP oa (fun t => t.isRight = true) q) :
+    Pr{let z ← (simulateQ (unifFwdImpl spec + spec.randomOracle) oa).run ∅}[
+      z.2.HasBadAnswer bad] ≤ (q : ℝ≥0∞) * ⨆ t, ε t := by
+  have hcap : min (⨆ t, ε t) 1 ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top (min_le_right _ _)
+  refine (prEvent_run_le_of_fresh_bound_of_isQueryBoundP (·.HasBadAnswer bad)
+    (QueryCache.not_hasBadAnswer_empty bad) _ hcap
+    (fun t c hgood _ => le_min ?_ (prEvent_le_one _)) oa h).trans
+    (mul_le_mul_right (min_le_left _ _) _)
+  exact (prEvent_mono_of_support _ _ _ fun x _ hx =>
+    (QueryCache.hasBadAnswer_cacheQuery_iff hgood t x).mp hx).trans ((hbad t).trans (le_iSup ε t))
+
 end Steps
+
+end OracleComp
+
+namespace OracleComp
+
+/-- A pathwise monotone potential has expectation at least its starting value. -/
+private theorem initial_le_expected_monotone_potential
+    {ι σ α : Type} {spec : OracleSpec ι}
+    (handler : QueryImpl spec (StateT σ ProbComp)) (potential : σ → ℝ≥0∞)
+    (monotone : ∀ (t : spec.Domain) (s : σ),
+      ∀ z ∈ support ((handler t).run s), potential s ≤ potential z.2)
+    (program : OracleComp spec α) (state : σ) :
+    potential state ≤
+      ∫⁻ r, r ∂𝒟[(fun z => potential z.2) <$> (simulateQ handler program).run state] := by
+  let _ : MeasurableSpace (α × σ) := ⊤
+  rw [lintegral_id_evalDist_map]
+  calc
+    potential state = ∫⁻ _z : α × σ, potential state
+        ∂𝒟[(simulateQ handler program).run state] := by
+      rw [lintegral_const, measure_univ, mul_one]
+    _ ≤ _ := lintegral_mono_ae
+      (evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
+        (fun _ hz =>
+          le_of_mem_support_run_simulateQ_of_step handler potential monotone program state hz))
+
+/-- A funded first-fire hazard costs at most the expected increase of its potential. -/
+theorem prEvent_run_add_initial_potential_le_expected_final
+    {ι σ α : Type} {spec : OracleSpec ι}
+    (handler : QueryImpl spec (StateT σ ProbComp))
+    (bad : σ → Prop) (potential : σ → ℝ≥0∞)
+    (charged : IsPotentialStep handler bad potential)
+    (program : OracleComp spec α) (state : σ) (initiallyGood : ¬bad state) :
+    Pr{let z ← (simulateQ handler program).run state}[bad z.2] + potential state ≤
+      ∫⁻ r, r ∂𝒟[(fun z => potential z.2) <$> (simulateQ handler program).run state] :=
+ by
+  classical
+  induction program using OracleComp.inductionOn generalizing state with
+  | pure value =>
+    simp [initiallyGood]
+  | query_bind queried next ih =>
+    rcases charged.step queried state initiallyGood with
+      ⟨answer, post, step, postGood⟩ | ⟨sampler, update, weight, step, fireBound, funding⟩
+    · rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, step, pure_bind]
+      have grows : potential state ≤ potential post :=
+        charged.mono queried state (answer, post)
+          (by rw [step, support_pure]; exact Set.mem_singleton _)
+      exact (add_le_add le_rfl grows).trans (ih answer post postGood)
+    · rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, step, bind_map_left]
+      let _ : MeasurableSpace (spec.Range queried) := ⊤
+      let continuation (answer : spec.Range queried) :=
+        (simulateQ handler (next answer)).run (update answer)
+      let futureBad (answer : spec.Range queried) : ℝ≥0∞ :=
+        Pr{let z ← continuation answer}[bad z.2]
+      let finalPotential (answer : spec.Range queried) : ℝ≥0∞ :=
+        ∫⁻ r, r ∂𝒟[(fun z => potential z.2) <$> continuation answer]
+      let goodFuture (answer : spec.Range queried) : ℝ≥0∞ :=
+        if bad (update answer) then 0 else futureBad answer
+      have indicatorIntegral :
+          (∫⁻ answer, (if bad (update answer) then (1 : ℝ≥0∞) else 0) ∂𝒟[sampler]) =
+            Pr{let answer ← sampler}[bad (update answer)] := by
+        change (∫⁻ answer, ({answer | bad (update answer)} : Set _).indicator
+          (fun _ => (1 : ℝ≥0∞)) answer ∂𝒟[sampler]) = _
+        rw [lintegral_indicator_const MeasurableSet.of_discrete, one_mul,
+          prEvent_eq_evalDist_of_discrete]
+      have badUpper : (∫⁻ answer, futureBad answer ∂𝒟[sampler]) ≤
+          weight + ∫⁻ answer, goodFuture answer ∂𝒟[sampler] := by
+        calc
+          _ ≤ ∫⁻ answer, (if bad (update answer) then (1 : ℝ≥0∞) else 0) +
+              goodFuture answer ∂𝒟[sampler] := by
+            apply lintegral_mono
+            intro answer
+            by_cases postBad : bad (update answer)
+            · simpa only [goodFuture, postBad, ↓reduceIte, add_zero] using
+                (prEvent_le_one ((fun z => bad z.2) <$> continuation answer))
+            · simp only [goodFuture, postBad, ↓reduceIte, zero_add, le_refl]
+          _ = Pr{let answer ← sampler}[bad (update answer)] +
+              ∫⁻ answer, goodFuture answer ∂𝒟[sampler] := by
+            rw [lintegral_add_left Measurable.of_discrete, indicatorIntegral]
+          _ ≤ _ := add_le_add fireBound le_rfl
+      have chargeLower : potential state + weight +
+          (∫⁻ answer, goodFuture answer ∂𝒟[sampler]) ≤
+            ∫⁻ answer, finalPotential answer ∂𝒟[sampler] := by
+        calc
+          _ = ∫⁻ answer, (potential state + weight) + goodFuture answer ∂𝒟[sampler] := by
+            rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one]
+          _ ≤ _ := by
+            apply lintegral_mono
+            intro answer
+            by_cases postBad : bad (update answer)
+            · calc
+                _ = weight + potential state := by simp [goodFuture, postBad, add_comm]
+                _ ≤ potential (update answer) := funding answer
+                _ ≤ _ := initial_le_expected_monotone_potential handler potential
+                    charged.mono (next answer) (update answer)
+            · calc
+                _ = futureBad answer + (weight + potential state) := by
+                  simp only [goodFuture, postBad, ↓reduceIte]
+                  ac_rfl
+                _ ≤ futureBad answer + potential (update answer) :=
+                  add_le_add le_rfl (funding answer)
+                _ ≤ _ := ih answer (update answer) postBad
+      rw [prEvent_bind_eq_lintegral_of_discrete, lintegral_id_evalDist_map_bind,
+        lintegral_id_evalDist_map]
+      change (∫⁻ answer, futureBad answer ∂𝒟[sampler]) + potential state ≤
+        ∫⁻ answer, finalPotential answer ∂𝒟[sampler]
+      calc
+        _ ≤ (weight + ∫⁻ answer, goodFuture answer ∂𝒟[sampler]) + potential state :=
+          add_le_add badUpper le_rfl
+        _ = potential state + weight + ∫⁻ answer, goodFuture answer ∂𝒟[sampler] := by
+          ac_rfl
+        _ ≤ _ := chargeLower
 
 end OracleComp

@@ -33,16 +33,22 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
 
+      - name: Test the declaration report
+        run: uv run --no-project --python 3.12 python scripts/test-declarations-diff.py
+
       - name: Check CI disk cleanup safeguards
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
+      - name: Test the warning budget checker
+        run: uv run --no-project --python 3.12 python scripts/test-check-warning-log.py
+
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -61,9 +67,23 @@ jobs:
           bash scripts/test-expose-boundary.sh
           bash scripts/check-expose-boundary.sh
 
+      # The per-library delta also goes to the job summary when a count moved.
       - name: Report broad-expose boundary trend
         if: github.event_name == 'pull_request'
-        run: bash scripts/check-expose-boundary.sh --report "origin/${{ github.base_ref }}"
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          bash scripts/check-expose-boundary.sh --report "origin/$BASE_REF" | tee "$RUNNER_TEMP/expose-trend.txt"
+          if grep -qE '^  [^[:space:]]+ +[0-9]+ -> +[0-9]+  \([+-][1-9][0-9]*\)$' "$RUNNER_TEMP/expose-trend.txt"; then
+            {
+              echo '### Broadly exposed files'
+              echo
+              echo '```text'
+              cat "$RUNNER_TEMP/expose-trend.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Test downstream probability codemod
         run: uv run --no-project --python 3.12 python scripts/test-migrate-native-probability.py
@@ -71,6 +91,12 @@ jobs:
       # The classifier of a migration dry run (`scripts/migration-dry-run.sh`).
       - name: Test migration dry-run classifier
         run: uv run --no-project --python 3.12 python scripts/test-classify-migration-errors.py
+
+      # Malformed SLH-DSA byte-model fixtures: wrong JSON types, schema versions and hex bytes.
+      # The full provenance check against the NIST corpus is the SLH-DSA Vector Provenance
+      # workflow, which runs when the fixtures, their tables or the checker change.
+      - name: Test SLH-DSA vector checker
+        run: uv run --no-project --python 3.12 python scripts/test-slh-dsa-byte-vectors.py
 
       # A declaration written after the `-/` of the comment that documents it parses,
       # builds and runs, and is invisible to a reader scanning the left margin. Neither
@@ -84,13 +110,22 @@ jobs:
       # at column 0. This check is text only, so it belongs in this job rather than behind
       # a build, and for lakefile.lean, Interop/ and scripts/ it is the only check of any
       # kind that reads them for this: Lake elaborates the lakefile from `import Lake` with
-      # no Mathlib linter registered, the interop job builds only Interop/'s listed bridges
-      # and does not gate on warnings, and scripts/ is built here but imports no Mathlib, so
-      # the `weak.` option is dropped.
+      # no Mathlib linter registered, the Interop sub-project jobs build only the modules
+      # their lakefiles list and do not gate on warnings, and scripts/ is built here but
+      # imports no Mathlib, so the `weak.` option is dropped.
+      - name: Check out PolyFun's scripts for the Lean comment scanner
+        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
+
       - name: Check comment fences
         run: |
           bash scripts/test-comment-fences.sh
           uv run --no-project --python 3.12 python scripts/check-comment-fences.py
+
+      # A declaration added with `debug.skipKernelTC` set, or through the kernel's unchecked
+      # entry points, depends on no axiom, so the axiom sweep reports it as clean even when it
+      # proves `False`. PolyFun's checker rejects those routes in every tracked Lean file.
+      - name: Reject kernel-check bypasses
+        run: uv run --no-project --python 3.12 python scripts/check-kernel-bypass.py
 
       # Regenerates every umbrella with scripts/update-lib.sh and fails if any of them changes.
       - name: Check generated umbrella modules
@@ -99,34 +134,63 @@ jobs:
           uv run --no-project --python 3.12 python scripts/test-validation.py
           bash scripts/check-imports.sh
 
-  interop:
-    name: Interop Bridges
+  interop_subprojects:
+    name: List Interop Sub-projects
     runs-on: ubuntu-latest
+    outputs:
+      subprojects: ${{ steps.list.outputs.subprojects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      # Every directory `Interop/<Sub>/` with a `lakefile.toml` is a sub-project of its own.
+      - name: List the sub-projects
+        id: list
+        run: |
+          uv run --no-project --python 3.12 python scripts/test-interop-subprojects.py
+          subprojects="$(uv run --no-project --python 3.12 python scripts/interop-subprojects.py list)"
+          echo "subprojects=$subprojects" >> "$GITHUB_OUTPUT"
+
+  interop:
+    name: Interop ${{ matrix.subproject }}
+    needs: interop_subprojects
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        subproject: ${{ fromJSON(needs.interop_subprojects.outputs.subprojects) }}
+    defaults:
+      run:
+        working-directory: Interop/${{ matrix.subproject }}
     env:
       CLEAN_BUILD: ${{ github.event_name == 'schedule' || inputs.clean_build == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
       - name: Free unused hosted-runner SDKs
-        run: bash scripts/free-ci-disk-space.sh
-      # The same caches as `Build Project`. `Interop/lakefile.toml` shares the root's dependency
-      # cache (`packagesDir = "../.lake/packages"`) and requires VCVio by path, whose build lands in
-      # the root's `.lake/build`, so both restore as they are.
+        run: bash "$GITHUB_WORKSPACE/scripts/free-ci-disk-space.sh"
+      - name: Check compatibility with root caches
+        id: cache-mode
+        run: |
+          shared="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py shared-cache .)"
+          echo "shared=$shared" >> "$GITHUB_OUTPUT"
       - name: Restore dependency cache
+        if: steps.cache-mode.outputs.shared == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .lake/packages
             !.lake/packages/**/*.setup.json
           key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
-          restore-keys: |
-            lake-deps-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore build cache
-        if: env.CLEAN_BUILD != 'true'
+        if: steps.cache-mode.outputs.shared == 'true' && env.CLEAN_BUILD != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -135,9 +199,8 @@ jobs:
           key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -145,21 +208,25 @@ jobs:
           lint: false
           use-github-cache: false
           use-mathlib-cache: false
-      - name: Build the Interop package (hax, Aeneas and the bridges)
-        working-directory: Interop
+          lake-package-directory: Interop/${{ matrix.subproject }}
+      - name: Build the sub-project
         run: |
           lake exe cache get
           lake build
-      # The modules are `InteropRust`'s roots in `Interop/lakefile.toml`.
-      - name: Enforce zero axiom and sorry debt in the bridges
-        working-directory: Interop
-        run: >-
-          lake exe axiomsweep --root Interop.Aeneas.ITree --root Interop.Aeneas.WP
-          --root Interop.Rust.Common --root Interop.Rust.Run --root Interop.Rust.RustM
-          --root Interop.Rust.Triple --root Interop.Hax.Adc --root Interop.Hax.Barrett
-          --root Interop.Hax.CenteredBinomial --root Interop.Hax.Computation
-          --root Interop.Hax.Division --root Interop.Hax.Examples
-          --baseline ../scripts/axiom_baseline.json --check
+      - name: Run the sub-project's tests
+        run: |
+          if lake check-test; then
+            lake test
+          else
+            echo "No test driver in Interop/${{ matrix.subproject }}."
+          fi
+      # The roots are those of the default libraries in the sub-project's `lakefile.toml`.
+      - name: Enforce zero axiom and sorry debt
+        run: |
+          roots="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py roots .)"
+          args=()
+          while read -r root; do args+=(--root "$root"); done <<< "$roots"
+          lake exe axiomsweep "${args[@]}" --check
 
   downstream_stub_link:
     name: Downstream Consumer Build (no submodules)
@@ -173,7 +240,7 @@ jobs:
       # consumer `lean_exe`, so the native targets must degrade gracefully.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -205,7 +272,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -259,7 +326,7 @@ jobs:
             echo '-- `public import`: the universe example below is a `public` declaration, so'
             echo '-- the names in its type must be publicly imported, not just privately visible.'
             echo 'public import VCVio'
-            echo 'public import VCVio.EvalDist.PFunctorMeasure.Core'
+            echo 'public import PolyFun.PFunctor.Free.Measure.EvalDist'
             echo 'public import SchemeAPI'
             echo 'public import CountingAPI'
             echo 'public import CacheAPI'
@@ -311,7 +378,7 @@ jobs:
         with:
           submodules: recursive
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -328,6 +395,7 @@ jobs:
           echo "MODULE_TIMES_BASE=$RUNNER_TEMP/module-times-base.json" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_REPORT=$RUNNER_TEMP/build-timing.md" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_COMMENT=$RUNNER_TEMP/build-timing-comment.md" >> "$GITHUB_ENV"
+          echo "DECLARATIONS_REPORT=$RUNNER_TEMP/declarations.md" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_BUILD_COMMAND=lake build ToMathlib VCVio LatticeCrypto Extern HashSig Examples" >> "$GITHUB_ENV"
@@ -338,6 +406,28 @@ jobs:
             git log -1 --format=%s
             echo "EOF"
           } >> "$GITHUB_ENV"
+      # The axiom-sweep and init-sweep self-tests show that those gates can still fail. Their
+      # fixtures import only Mathlib and themselves, so the result depends on nothing but the
+      # tools and fixtures under `scripts/`, the toolchain, the manifest, the lakefile and this
+      # workflow. Pull-request and merge-queue runs skip them unless one of those changed; `main`,
+      # the nightly and manual runs always run them. (The documentation name checker's self-test
+      # cites library declarations, so it always runs.)
+      - name: Decide whether the tool self-tests run
+        id: tool-tests
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+        run: |
+          run=true
+          if { [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; } && [ -n "$BASE_SHA" ] \
+              && git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+            if ! git diff --name-only "$BASE_SHA" HEAD \
+                | grep -qE '^(scripts/|lean-toolchain$|lake-manifest\.json$|lakefile\.lean$|\.github/workflows/build\.yml$)'; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Tool self-tests run: $run"
       - name: Free unused hosted-runner SDKs
         run: bash scripts/free-ci-disk-space.sh
       # Two caches with different lifetimes. Dependencies change only with the manifest; the VCVio
@@ -370,7 +460,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false
@@ -378,7 +468,10 @@ jobs:
           lint: false
           use-github-cache: false
           use-mathlib-cache: false
+      # An exact dependency-cache hit restores the packages, Mathlib's oleans included, that
+      # `main` saved after its own `lake exe cache get`, so there is nothing to fetch.
       - name: Fetch Mathlib cache
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         run: lake exe cache get
       # The module times recorded with the restored build are this run's per-module baseline.
       - name: Keep cached module times as the baseline
@@ -408,22 +501,23 @@ jobs:
             --path-prefix HashSig.lean \
             --path-prefix Examples.lean \
             --exclude-substring 'declaration uses `sorry`' \
-            --label 'repository non-sorry warnings'
+            --label 'repository non-sorry warnings' \
+            --github
       - name: Time test module
         run: |
           bash scripts/build_timing_report.sh run test_path "$BUILD_TIMING_RESULTS" -- \
             bash -eo pipefail -c 'lake env lean VCVioTest/Smoke.lean'
       # Zero debt: any taint (exit 1: `sorryAx` or a non-standard axiom) fails the build, as
-      # do infrastructure failures (exit 2: missing, unparsable or nonempty baseline, tool
+      # do infrastructure failures (exit 2: bad arguments, unimportable roots, tool
       # breakage) — a broken tool must never read as a clean verdict.
-      # Sweeps the non-test libraries; Interop (the declared TCB) is bounded by
-      # its import-isolation gate instead.
+      # Sweeps the non-test libraries; each Interop sub-project's job sweeps its own roots.
       # Exercise the sweep against its own fixtures before trusting its verdict on the
       # library: the fixtures carry synthetic taint of each shape the tool reasons about
       # (direct and transitive `sorryAx`, an axiom occurring only in a type, a mutual
       # family whose taint crosses the cycle, generated `._native.` name shapes), plus
       # the exit-code matrix CI depends on.
       - name: Test the axiom sweep tool
+        if: steps.tool-tests.outputs.run == 'true'
         run: ./scripts/test-axiomsweep.sh
       - name: Axiom sweep
         run: lake exe axiomsweep --check
@@ -440,11 +534,14 @@ jobs:
       # narrow / widen / re-scope / preserve behaviour, so the committed baseline is
       # falsifiable rather than merely true.
       - name: Test the init sweep tool
+        if: steps.tool-tests.outputs.run == 'true'
         run: ./scripts/test-initsweep.sh
       - name: Init sweep
         run: lake exe initsweep --check
-      # The guides cite declarations by name; `lake exe docnames` resolves every cited name
-      # against the oleans the build above produced, and the fixtures show the gate can fail.
+      # The guides and the library docstrings cite declarations by name; `lake exe docnames`
+      # resolves every cited name against the oleans the build above produced, and the fixtures
+      # show the gate can fail. A docstring name listed in `scripts/doc_names_lean_baseline.txt`
+      # may stay unresolved.
       - name: Test the documentation name checker
         run: bash scripts/test-docnames.sh
       - name: Check documentation names
@@ -471,7 +568,8 @@ jobs:
             --path-prefix LatticeCryptoTest/ \
             --path-prefix LatticeCryptoTest.lean \
             --path-prefix HashSigTest/ \
-            --label 'test-library warnings'
+            --label 'test-library warnings' \
+            --github
       # The same ratchet over the test libraries, which only exist as oleans once `lake
       # test` has built them — the incident this gate exists for would have been just as
       # expensive written in a test library. `VCVioTest` and `LatticeCryptoTest` have
@@ -533,20 +631,42 @@ jobs:
           path: ${{ env.BUILD_TIMING_ARTIFACT_DIR }}
           if-no-files-found: warn
           retention-days: 30
-      # The per-module baseline is the module table restored with the build cache, so no other
-      # run's artifact is needed.
-      - name: Render build timing report
+      # The declarations a pull request adds and removes: the diff of the checked-out merge commit
+      # against its first parent, the base branch. The checkout is shallow, so the parent is read
+      # from the commit object and fetched. The report only informs: a failure here leaves it out
+      # and does not fail the job.
+      - name: Report declaration changes
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
+          uv run --no-project --python 3.12 python scripts/declarations-diff.py --limit 100 \
+            "$base" HEAD > "$DECLARATIONS_REPORT.tmp"
+          mv "$DECLARATIONS_REPORT.tmp" "$DECLARATIONS_REPORT"
+      # One report, in the job summary and, on pull requests from this repository, in a single PR
+      # comment edited in place: the declaration changes, then the build timing. The per-module
+      # baseline is the module table restored with the build cache, so no other run's artifact is
+      # needed.
+      - name: Render the CI report
         if: always()
         run: |
           BUILD_TIMING_LOG_DIR="$BUILD_TIMING_ARTIFACT_DIR" bash scripts/build_timing_report.sh \
             render "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl" > "$BUILD_TIMING_REPORT"
-          cat "$BUILD_TIMING_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          {
+            if [ -s "$DECLARATIONS_REPORT" ]; then
+              cat "$DECLARATIONS_REPORT"
+              echo
+            fi
+            cat "$BUILD_TIMING_REPORT"
+          } > "$RUNNER_TEMP/ci-report.md"
+          cat "$RUNNER_TEMP/ci-report.md" >> "$GITHUB_STEP_SUMMARY"
           {
             echo '<!-- vcvio-build-timing-report -->'
             echo
-            cat "$BUILD_TIMING_REPORT"
+            cat "$RUNNER_TEMP/ci-report.md"
           } > "$BUILD_TIMING_COMMENT"
-      - name: Upsert build timing PR comment
+      - name: Upsert the CI report comment
         if: >-
           always() &&
           github.event_name == 'pull_request' &&
@@ -556,9 +676,22 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- vcvio-build-timing-report -->';
-            const body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
+            const limit = 60000;
+            let body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
+            if (body.length > limit) {
+              const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+              const summary = `[job summary](${run})`;
+              const [, heading, counts] = body.split('\n\n', 3);
+              const declarations = heading === '## Declarations'
+                ? `${heading}\n\n${counts}\n\nThe ${summary} has the declaration lists.\n\n`
+                : '';
+              const start = `${marker}\n\n${declarations}`;
+              const timing = fs.readFileSync(process.env.BUILD_TIMING_REPORT, 'utf8');
+              body = start + (start.length + timing.length <= limit ? timing
+                : `## Build Timing Report\n\nThe ${summary} has the full timing report.\n`);
+            }
             const comments = await github.paginate(
               github.rest.issues.listComments,
               { owner, repo, issue_number, per_page: 100 }
@@ -598,7 +731,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -627,7 +760,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           build: false

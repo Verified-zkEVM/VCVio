@@ -12,8 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The fragment check finds generated sections with PolyFun's writing checker, and the
+      # module-docstring check uses PolyFun's test for a docstring after the imports.
+      - uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
@@ -23,5 +26,9 @@ jobs:
           uv run --no-project --python 3.12 python scripts/check-agent-docs.py
       - name: Check auto-generated doc fragments
         run: uv run --no-project --python 3.12 python scripts/extract-doc-fragments.py --check
+      - name: Check module docstrings
+        run: |
+          uv run --no-project --python 3.12 python scripts/test-module-docstrings.py
+          uv run --no-project --python 3.12 python scripts/check-module-docstrings.py
       - name: Check documentation names for retired declarations
         run: uv run --no-project --python 3.12 python scripts/check-doc-names.py

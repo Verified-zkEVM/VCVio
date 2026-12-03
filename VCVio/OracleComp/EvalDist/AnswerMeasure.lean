@@ -6,18 +6,58 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.EvalDist.PFunctorMeasure.Core
+public import PolyFun.PFunctor.Free.Measure.EvalDist
+public import PolyFun.PFunctor.Free.Measure.Support
+public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
+public import Mathlib.MeasureTheory.Measure.Prod
+public import Mathlib.Probability.UniformOn
+public import VCVio.EvalDist.Defs.Measure.Core
 public import VCVio.OracleComp.OracleComp
-import ToMathlib.Probability.UniformOn
+import ToCslib.Probability.UniformOn
 
 /-!
-# Measure-valued oracle specifications
+# Answer measures for oracle specifications
 
-An oracle specification assigns a probability measure to each query's response type.
-A uniform specification chooses the uniform measure on each response type; finiteness and
-inhabitedness of the response types follow from those measures being probability measures,
-rather than being carried separately. These choices are explicit: finiteness alone does not
-select a probabilistic interpretation.
+An oracle computation `oa : OracleComp spec α` only says which queries it makes. This file gives
+it a distribution. An instance `OracleSpec.AnswerMeasure spec` assigns to each oracle input `t` a
+probability measure on the answers `spec.Range t`, the answer measure of `t`. The output measure
+`𝒟[oa]` is the distribution of the result of `oa` when each query `t` is answered by a fresh
+draw from the answer measure of `t`, even when `t` was queried before. Every output measure has
+total mass one: `OracleComp` cannot fail, and every answer measure is a probability measure.
+
+`OracleSpec.UniformAnswerMeasure spec` is the case in which every answer measure is uniform.
+Uniformity forces each answer type to be finite and nonempty, and the class carries no separate
+finiteness data. Answer measures are chosen explicitly for each specification: finiteness of the
+answer types alone does not provide them. `unifSpec` and `coinSpec` have uniform instances, and
+the one for `unifSpec` gives the output measures of `ProbComp = OracleComp unifSpec`.
+
+## Main definitions
+
+* `OracleSpec.AnswerMeasure spec`: a probability measure on the answers of each oracle input.
+* `OracleSpec.AnswerMeasure.toMeasure t`: the answer measure of the input `t`.
+* `OracleSpec.UniformAnswerMeasure spec`: answer measures that are all uniform.
+* `OracleSpec.AnswerMeasure.IsUniformAt spec t`: the answer measure of the one input `t` is
+  uniform.
+* `OracleSpec.UniformAnswerMeasure.ofFiniteNonempty spec`: the uniform answer measures of a
+  specification whose answer types are finite and nonempty.
+* `OracleComp.instEvalDistSemantics`: the output measure `𝒟[oa]` of an oracle computation under
+  the answer measures.
+
+## Main statements
+
+* `OracleComp.evalDist_query`: the output measure of `query t` is the answer measure of `t`.
+* `OracleComp.evalDist_query_uniform`: under uniform answer measures, `query t` is uniform on
+  `spec.Range t`.
+* `OracleSpec.UniformAnswerMeasure.toMeasure_singleton`: under uniform answer measures, each
+  answer to `t` has probability `1 / Fintype.card (spec.Range t)`.
+* `OracleComp.evalDist_apply_univ_eq_one`: every output measure has total mass one.
+
+## Implementation notes
+
+Answer types carry the discrete σ-algebra `⊤`. An answer measure is then determined by the
+probabilities of single answers, and statements need no measurable-space argument on answer
+types. The lemmas about `query t` hold for any measurable structure on `spec.Range t`: they
+restrict (`Measure.trim`) the answer measure to that structure.
 -/
 
 public section
@@ -31,7 +71,9 @@ namespace OracleSpec
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι}
 
-/-- A probability measure on the answers to each query of an oracle specification.
+/-- A probability measure on the answers to each query of an oracle specification. With an
+instance in scope, `𝒟[oa]` is the output distribution of `oa : OracleComp spec α` when each
+query `t` is answered by a draw from `AnswerMeasure.toMeasure t`.
 
 Oracle answers carry the discrete measurable structure, so a chosen measure is determined by the
 mass of single answers and no measurable-space arguments appear on answer types. Answer types
@@ -55,7 +97,8 @@ instance isProbabilityMeasure_toMeasure [AnswerMeasure spec] (t : spec.Domain) :
 
 end AnswerMeasure
 
-/-- Combining specifications combines their answer measures. -/
+/-- Answer measures for `spec` and `spec'` give answer measures for `spec + spec'`: a query to
+either side is answered by the answer measure of that side. -/
 @[reducible]
 noncomputable instance AnswerMeasure.add {ι' : Type*} (spec' : OracleSpec.{_, v} ι')
     [AnswerMeasure spec] [AnswerMeasure spec'] : AnswerMeasure (spec + spec') :=
@@ -67,14 +110,15 @@ noncomputable instance AnswerMeasure.add {ι' : Type*} (spec' : OracleSpec.{_, v
       | .inl t => AnswerMeasure.isProbabilityMeasure_toMeasure t
       | .inr t => AnswerMeasure.isProbabilityMeasure_toMeasure t)
 
-/-- A chosen measure interpretation that samples uniformly from each answer type.
+/-- Answer measures that are all uniform: the answer to each query `t` is a uniform draw from
+`spec.Range t`.
 
-It extends the choice of answer measures with the law that each one is the uniform measure on
-its answer type, and carries no finiteness or inhabitedness data. `uniformOn Set.univ` is a
-probability measure exactly on a finite, nonempty type, which
-`AnswerMeasure.isProbabilityMeasure` records, so `UniformAnswerMeasure.finite_range` and
-`UniformAnswerMeasure.nonempty_range` recover both facts. Statements about cardinalities take
-`[Fintype (spec.Range t)]` for the queries they mention. -/
+It adds to `AnswerMeasure spec` the law that each answer measure is the uniform measure on its
+answer type, and carries no finiteness or inhabitedness data. `uniformOn Set.univ` is a
+probability measure exactly on a finite, nonempty type, and each answer measure is a probability
+measure (`OracleSpec.AnswerMeasure.isProbabilityMeasure_toMeasure`). From these,
+`UniformAnswerMeasure.finite_range` and `UniformAnswerMeasure.nonempty_range` recover both facts.
+Statements about cardinalities take `[Fintype (spec.Range t)]` for the queries they mention. -/
 class UniformAnswerMeasure (spec : OracleSpec.{u, v} ι) extends AnswerMeasure spec where
   /-- Each query uses the uniform probability measure on its answer type. -/
   toMeasure_eq_uniform : ∀ t, toMeasure t = @uniformOn (spec.Range t) ⊤ Set.univ
@@ -99,8 +143,9 @@ instance UniformAnswerMeasure.isUniformAt [UniformAnswerMeasure spec] (t : spec.
     AnswerMeasure.IsUniformAt spec t :=
   ⟨AnswerMeasure.toMeasure_eq_uniformOn t⟩
 
-/-- Select uniform measure semantics for an oracle specification whose answer types are finite
-and nonempty. -/
+/-- The uniform answer measures of an oracle specification whose answer types are finite and
+nonempty. It is a `def`, not an instance: answer measures are chosen explicitly for each
+specification, not inferred from finiteness. -/
 @[expose, reducible]
 noncomputable def UniformAnswerMeasure.ofFiniteNonempty (spec : OracleSpec.{u, v} ι)
     [∀ t, Finite (spec.Range t)] [∀ t, Nonempty (spec.Range t)] : UniformAnswerMeasure spec where
@@ -110,12 +155,13 @@ noncomputable def UniformAnswerMeasure.ofFiniteNonempty (spec : OracleSpec.{u, v
     inferInstance
   toMeasure_eq_uniform _ := rfl
 
-/-- Uniform measure semantics for the finite-range selection oracle. -/
+/-- The uniform answer measures of `unifSpec`: the query `n` returns a uniform element of
+`Fin (n + 1)`. This instance gives the output measures of `ProbComp` computations. -/
 @[reducible]
 noncomputable def UniformAnswerMeasure.unifSpec : UniformAnswerMeasure _root_.unifSpec :=
   ofFiniteNonempty _
 
-/-- Uniform measure semantics for the fair-coin oracle. -/
+/-- The uniform answer measure of `coinSpec`: each query is a fair coin flip. -/
 @[reducible]
 noncomputable def UniformAnswerMeasure.coinSpec : UniformAnswerMeasure _root_.coinSpec :=
   ofFiniteNonempty _
@@ -162,8 +208,8 @@ theorem toMeasure_singleton (t : spec.Domain) [Fintype (spec.Range t)] (u : spec
   have := nonempty_range t
   rw [AnswerMeasure.toMeasure_eq_uniformOn t, uniformOn_univ_apply_singleton]
 
-/-- A uniform answer measure observed in any measurable structure on the answers is the uniform
-measure of that structure. -/
+/-- A uniform answer measure, restricted to any measurable structure on the answers, is the
+uniform measure of that structure. -/
 theorem trim_toMeasure (t : spec.Domain) {m : MeasurableSpace (spec.Range t)} :
     (AnswerMeasure.toMeasure (spec := spec) t).trim le_top =
       @uniformOn (spec.Range t) m Set.univ := by
@@ -176,7 +222,8 @@ theorem trim_toMeasure (t : spec.Domain) {m : MeasurableSpace (spec.Range t)} :
 
 end UniformAnswerMeasure
 
-/-- Combining uniform specifications preserves each configured answer measure. -/
+/-- Uniform answer measures for `spec` and `spec'` give uniform answer measures for
+`spec + spec'`. -/
 @[reducible]
 noncomputable instance UniformAnswerMeasure.add {ι' : Type*} (spec' : OracleSpec.{_, v} ι')
     [UniformAnswerMeasure spec] [UniformAnswerMeasure spec'] :
@@ -192,36 +239,52 @@ namespace OracleComp
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι}
 
-/-- Oracle computations denote the measure fold of their chosen answer measures. -/
+/-- The output measure `𝒟[oa]` of an oracle computation: answer each query `t` of `oa` with a
+draw from `AnswerMeasure.toMeasure t` and take the distribution of the result. The instance
+places results in the universe of the answers, as `OracleComp.{u, v, v}`: PolyFun's instance on
+free programs holds at every result universe, and without the pin a statement about
+`OracleComp spec α` would leave the answer universe of `spec` free. -/
 noncomputable instance (priority := 30) instEvalDistSemantics [OracleSpec.AnswerMeasure spec] :
-    EvalDistSemantics (OracleComp spec) :=
+    EvalDistSemantics (OracleComp.{u, v, v} spec) :=
   letI : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ ⊤
   PFunctor.FreeM.instEvalDistSemanticsFreeM
 
 /-- Oracle computations denote `pure` as a Dirac measure. -/
 noncomputable instance (priority := 30) instLawfulPureEvalDistSemantics
-    [OracleSpec.AnswerMeasure spec] : LawfulPureEvalDistSemantics (OracleComp spec) :=
+    [OracleSpec.AnswerMeasure spec] : LawfulPureEvalDistSemantics (OracleComp.{u, v, v} spec) :=
   letI : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ ⊤
   PFunctor.FreeM.instLawfulPureEvalDistSemanticsFreeM
 
 /-- Over discrete oracle answers, the measure semantics satisfies the Giry monad laws. -/
 noncomputable instance (priority := 30) instLawfulEvalDistSemantics
-    [OracleSpec.AnswerMeasure spec] : LawfulEvalDistSemantics (OracleComp spec) :=
+    [OracleSpec.AnswerMeasure spec] : LawfulEvalDistSemantics (OracleComp.{u, v, v} spec) :=
   letI : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ ⊤
   letI : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ inferInstanceAs
     (@DiscreteMeasurableSpace _ ⊤)
   PFunctor.FreeM.instLawfulEvalDistSemanticsFreeM
 
-/-- Lifting a primitive query denotes its configured answer measure, trimmed to the measurable
-structure observing the answer. -/
+/-- Over countable oracle answers, every output measure concentrates on the countable set of
+possible outputs. -/
+instance (priority := 30) instCountableEvalDist [OracleSpec.AnswerMeasure spec]
+    [∀ t, Countable (spec.Range t)] : CountableEvalDist (OracleComp.{u, v, v} spec) :=
+  letI : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ ⊤
+  letI : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ inferInstanceAs
+    (@DiscreteMeasurableSpace _ ⊤)
+  letI : ∀ a, Countable (spec.toPFunctor.B a) := fun a ↦
+    inferInstanceAs (Countable (spec.Range a))
+  PFunctor.FreeM.instCountableEvalDistFreeM
+
+/-- The output measure of a lifted primitive query is the answer measure of `t`, restricted to
+the measurable structure on the answers. -/
 theorem evalDist_liftM_query [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(liftM (OracleSpec.query t) : OracleComp spec (spec.Range t))] =
       @Measure.trim _ _ ⊤ (OracleSpec.AnswerMeasure.toMeasure t) le_top := by
   exact @PFunctor.FreeM.evalDist_lift_of_le spec.toPFunctor (fun _ ↦ ⊤) _ t _ le_top
 
-/-- A single oracle query denotes its configured answer measure, trimmed to the measurable
-structure observing the answer. -/
+/-- The output measure of `query t` is the answer measure of `t`. The answer measure lives on
+the discrete σ-algebra `⊤`; the lemma holds for any measurable structure on `spec.Range t` and
+restricts (`Measure.trim`) the answer measure to it. -/
 theorem evalDist_query [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(query t : OracleComp spec (spec.Range t))] =
@@ -229,7 +292,7 @@ theorem evalDist_query [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
   rw [HasQuery.instOfMonadLift_query]
   exact evalDist_liftM_query t
 
-/-- A measurable event of a lifted query has its configured answer probability. -/
+/-- A measurable event of a lifted query has its probability under the answer measure. -/
 @[simp]
 theorem evalDist_liftM_query_apply [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} {s : Set (spec.Range t)} (hs : MeasurableSet s) :
@@ -237,16 +300,16 @@ theorem evalDist_liftM_query_apply [OracleSpec.AnswerMeasure spec] (t : spec.Dom
       OracleSpec.AnswerMeasure.toMeasure t s := by
   rw [evalDist_liftM_query, trim_measurableSet_eq _ hs]
 
-/-- A lifted query in a uniform measure specification has the uniform answer measure in every
-measurable structure on its answers. -/
+/-- Under uniform answer measures, a lifted query is uniform on its answers, in every measurable
+structure on them. -/
 theorem evalDist_liftM_query_uniform [OracleSpec.UniformAnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(liftM (OracleSpec.query t) : OracleComp spec (spec.Range t))] = uniformOn Set.univ := by
   rw [evalDist_liftM_query]
   exact OracleSpec.UniformAnswerMeasure.trim_toMeasure t
 
-/-- A query in a uniform measure specification has the uniform answer measure in every measurable
-structure on its answers. -/
+/-- Under uniform answer measures, `query t` is uniform on `spec.Range t`, in every measurable
+structure on the answers. -/
 theorem evalDist_query_uniform [OracleSpec.UniformAnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(query t : OracleComp spec (spec.Range t))] = uniformOn Set.univ := by
@@ -268,7 +331,8 @@ theorem evalDist_liftM_coinSpec_query {_ : MeasurableSpace Bool} :
       uniformOn Set.univ :=
   evalDist_liftM_query_uniform ()
 
-/-- A program over discrete, lossless oracle responses has total output mass one. -/
+/-- Every oracle computation has total output mass one under answer measures: `OracleComp`
+cannot fail, and each answer is drawn from a probability measure. -/
 theorem evalDist_apply_univ_eq_one
     [OracleSpec.AnswerMeasure spec] {α : Type v} [MeasurableSpace α]
     (mx : OracleComp spec α) : 𝒟[mx] Set.univ = 1 := by
@@ -276,8 +340,8 @@ theorem evalDist_apply_univ_eq_one
   change (PFunctor.FreeM.denote mx) Set.univ = 1
   exact (PFunctor.FreeM.isProbabilityMeasure_denote mx).measure_univ
 
-/-- Discarding the result of a lossless oracle computation leaves the continuation's output
-measure unchanged. The discarded result type needs no ambient measurable-space instance. -/
+/-- Running `mx` and discarding its result leaves the output measure of `my` unchanged, since
+`mx` has total mass one. The discarded result type needs no measurable-space instance. -/
 @[simp]
 theorem evalDist_bind_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
@@ -291,8 +355,9 @@ theorem evalDist_bind_const
     simp_rw [ih]
     rw [Measure.bind_const, evalDist_apply_univ_eq_one, one_smul]
 
-/-- A constant output map on a lossless oracle program is a Dirac measure.
-No measurable-space instance on the discarded result type is needed. -/
+/-- Mapping an oracle computation to the constant `b` gives the Dirac measure at `b`, since
+the computation has total mass one. The discarded result type needs no measurable-space
+instance. -/
 @[simp]
 theorem evalDist_map_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]

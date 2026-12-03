@@ -34,8 +34,8 @@ open OracleComp OracleSpec
 namespace SLHDSA.SHAKE128s.CacheReplay
 
 /-- A finished cache, read as a total hash function. -/
-@[expose] def replay (cache : QueryCache HashSpec) : QueryImpl HashSpec Id :=
-  fun input => ((cache input).getD default : Id HashOutput)
+@[expose, simps] def replay (cache : QueryCache HashSpec) : QueryImpl HashSpec Id where
+  toFun input := ((cache input).getD default : Id HashOutput)
 
 /-- The oracle step either returns a cached value and leaves the cache alone, or samples and
 installs one. -/
@@ -152,10 +152,9 @@ theorem run_eq_replay {α : Type} (computation : OracleComp HashSpec α)
 
 /-! ## Reading the extraction chain's `Id`-level hashes out of the cache
 
-The extraction chain states its collisions with `Hashing.tweakable (m := Id)`, under the
-`[HasQuery HashSpec Id]` the development carries as a variable. `replayQuery` is the instance
-that answers from a finished cache, and the two lemmas below say what that answers with: a
-hash call is the cache's value, and a tweakable call is its truncation.
+The extraction chain states its collisions with `Hashing.tweakable (m := Id)` for a handler
+`hash : HasQuery HashSpec Id`. The handler `replayQuery` answers a hash call with its cached
+value and a tweakable call with its truncation.
 
 With these, every `Id`-level equation the extraction produces becomes a statement about cache
 entries, which is what the structural charge quantifies over — so an accepted forgery's
@@ -163,7 +162,7 @@ collisions can be read off the cache the game itself left behind. -/
 
 /-- The `HasQuery` instance that answers from a finished cache. -/
 @[expose, reducible] def replayQuery (cache : QueryCache HashSpec) : HasQuery HashSpec Id :=
-  ⟨fun input => ((cache input).getD default : Id HashOutput)⟩
+  (replay cache).toHasQuery
 
 /-- A hash call reads the cached answer at its input. -/
 theorem hash_replayQuery (cache : QueryCache HashSpec) (input : Bytes) (output : HashOutput)
@@ -490,7 +489,7 @@ theorem simulateQ_replay_congr {α : Type} (computation : OracleComp HashSpec α
     have hhead : left input = right input :=
       hagree input (QueriesUnder.head (cache := left) input next)
     have hanswer : replay left input = replay right input := by
-      rw [replay, replay, hhead]
+      rw [replay_apply, replay_apply, hhead]
     change (simulateQ (replay left) (next (replay left input)) : Id α) =
       (simulateQ (replay right) (next (replay right input)) : Id α)
     rw [← hanswer]
