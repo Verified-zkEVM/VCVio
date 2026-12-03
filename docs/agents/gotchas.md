@@ -178,9 +178,9 @@ index universes, one shared response universe, and `α` in that response univers
 leaves the index universes free, and `simulateQ` forces `α` into the target monad's source
 universe.
 
-When adding such a law, add a nonzero-universe consumer alongside it. `VCVioTest/UniversePolymorphism.lean`
-is the in-repo canary, and the downstream scratch-consumer CI job builds one from outside
-the package.
+When adding such a law, add a canary that uses it at nonzero universes to
+`VCVioTest/UniversePolymorphism.lean`; one canary covers the laws that share a binder. The
+downstream scratch-consumer CI job builds one from outside the package.
 
 ## Proof Patterns
 
