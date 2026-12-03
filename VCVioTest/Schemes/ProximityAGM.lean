@@ -58,7 +58,8 @@ private def oneHash :
 
 private theorem oneHash_raw (pk : K) :
     oneHash.toUnforgeableAdversary.main pk = (do
-      let h ← (Proximity.AGM.rawSpec K Bool K 0).query (.inl (.inr (none, false)))
+      let h ← (weightedInterfaceSpec (Proximity.Index Bool 0) (Proximity.Message K Bool 0) K).query
+        (.inl (.inr (none, false)))
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle,
@@ -67,7 +68,7 @@ private theorem oneHash_raw (pk : K) :
 
 private theorem oneHash_good (X Y : K) :
     Proximity.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
-  simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, weightedExtractionProgram,
+  simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, indexedWeightedExtractionProgram,
     smul_eq_mul, mul_one, Proximity.AGM.program, sourceOracle, add_apply_inl,
     bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, Matrix.zero_empty,
     extend, evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk,
@@ -116,7 +117,8 @@ theorem one_hash_adversary_exists :
     ∃ A : Proximity.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101) 0
       (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1,
       (∀ pk, A.toUnforgeableAdversary.main pk = (do
-        let h ← (Proximity.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query
+        let h ← (weightedInterfaceSpec (Proximity.Index Bool 0)
+          (Proximity.Message (ZMod 101) Bool 0) (ZMod 101)).query
           (.inl (.inr (none, false)))
         pure ((0, false), h))) ∧
       (∀ X Y, Proximity.goodReduction A 1 X 1 Y =
@@ -155,8 +157,7 @@ theorem freshCollision_not_affine_dimension_zero :
     let out : Explained (ZMod 101) (Proximity.Message (ZMod 101) Bool 0)
         (Proximity.AGM.Group (ZMod 101) (ZMod 101)) :=
       ⟨⟨(![], false), sourceInputs [0] []⟩, fun s => if s then [] else [[0, 1]]⟩
-    let tr : Proximity.Weighted.Transcript (Proximity.Index Bool 0)
-        (Proximity.Message (ZMod 101) Bool 0) :=
+    let tr : List (Proximity.Index Bool 0 ⊕ Proximity.Message (ZMod 101) Bool 0) :=
       [.inr (![], true)]
     Proximity.AGM.FreshCollision out tr ∧ ¬ Proximity.AGM.FreshAffineCollision out tr := by
   refine ⟨⟨by decide, funext fun k => k.elim0⟩, fun h => ?_⟩
@@ -171,8 +172,7 @@ theorem hashCoefficient_not_affine :
     let out : Explained (ZMod 101) (Proximity.Message (ZMod 101) Bool 1)
         (Proximity.AGM.Group (ZMod 101) (ZMod 101)) :=
       ⟨⟨(![0], false), sourceInputs [0] []⟩, fun s => if s then [] else [[0, 1]]⟩
-    let tr : Proximity.Weighted.Transcript (Proximity.Index Bool 1)
-        (Proximity.Message (ZMod 101) Bool 1) :=
+    let tr : List (Proximity.Index Bool 1 ⊕ Proximity.Message (ZMod 101) Bool 1) :=
       [.inl (none, false)]
     Proximity.AGM.FreshCollision out tr ∧ ¬ Proximity.AGM.FreshAffineCollision out tr := by
   refine ⟨⟨by simp [weightedSignedMessages], ?_⟩, fun h => ?_⟩
@@ -209,8 +209,10 @@ theorem hashCoefficient_not_affine :
 
 private theorem twoSign_raw (pk : K) :
     twoSign.toUnforgeableAdversary.main pk = (do
-      let σ₀ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![0], false))
-      let σ₁ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![1], false))
+      let σ₀ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1) (Proximity.Message K Bool 1) K).query
+        (.inr (![0], false))
+      let σ₁ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1) (Proximity.Message K Bool 1) K).query
+        (.inr (![1], false))
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, twoSign, sourceOracle,
@@ -251,7 +253,7 @@ theorem twoSign_loses_manySlot (H : Proximity.Index Bool 1 → ZMod 101) :
       (fun _ => false) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
   simp [Proximity.unforgeableExperiment, twoSign_raw, SignatureAlg.runWithSigningOracle,
     SignatureAlg.signingOracle, QueryImpl.withLogging_apply, Proximity.scheme,
-    Proximity.hash_table, simulateQ_unifFwdAnswerImpl_liftM, Proximity.admissible]
+    Proximity.hash_table, simulateQ_unifFwdAnswerImpl_liftM, Proximity.Admissible]
 
 /-- The headline instantiates over the field of order 101 with natural-number slots, for every
 dimension and every algebraic adversary. -/

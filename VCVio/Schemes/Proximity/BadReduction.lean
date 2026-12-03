@@ -19,23 +19,6 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace Proximity.AGM
 
-/-- Weighted evaluation of a pair table is componentwise. -/
-theorem value_pair {F I : Type} [CommSemiring F] (a b : I → F) (ts : List (I × F)) :
-    Weighted.value (fun i => (a i, b i)) ts = (Weighted.value a ts, Weighted.value b ts) := by
-  apply Prod.ext
-  · exact (Weighted.value_map (LinearMap.fst F F F) (fun i => (a i, b i)) ts).symm
-  · exact (Weighted.value_map (LinearMap.snd F F F) (fun i => (a i, b i)) ts).symm
-
-/-- Weighted evaluation commutes with affine masking of scalar tables. -/
-theorem value_affine {F I : Type} [CommSemiring F]
-    (a b : I → F) (α : F) (ts : List (I × F)) :
-    Weighted.value (fun i => a i * α + b i) ts =
-      Weighted.value a ts * α + Weighted.value b ts := by
-  have h := Weighted.value_map
-    ((LinearMap.fst F F F).smulRight α + LinearMap.snd F F F) (fun i => (a i, b i)) ts
-  simpa only [value_pair, LinearMap.add_apply, LinearMap.smulRight_apply,
-    LinearMap.fst_apply, LinearMap.snd_apply, smul_eq_mul] using h
-
 /-- The named bad reduction extracts the affine gap from two independent finite tables. -/
 theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     [Field F] [SampleableType F] [DecidableEq Slot]
@@ -51,7 +34,7 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
       let a ← $ᵗ (S → F); let b ← $ᵗ (S → F)
       let ρ := extendTable S 0 (fun i => a i * α + b i)
       let z ← weightedFixedRun (fun i => ρ i • g₁)
-        (fun m => Weighted.value ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
+        (fun m => weightedValue ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
       return (0 - ∑ i, gap S z i * b i) / (∑ i, gap S z i * a i)) := by
   unfold badReduction
   apply _root_.EvalDistEq.bind_right
@@ -62,10 +45,10 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     let table := extendTable S (0, 0) ab
     let point := fun r : F × F => r.1 • (α • g₁) + r.2 • g₁
     let z ← weightedFixedRun (point ∘ table)
-      (fun m => κ • point (Weighted.value table (terms m))) (A.rawMain (κ • g₂))
+      (fun m => κ • point (weightedValue table (terms m))) (A.rawMain (κ • g₂))
     let repr := evaluate (coefficients z.1) ([(0, 0)] ++ z.2.map
-      (Sum.elim (fun _ => ((0 : F), (0 : F))) (fun m => Weighted.value table (terms m))))
-    let target := Weighted.value table (terms z.1.value.data)
+      (Sum.elim (fun _ => ((0 : F), (0 : F))) (fun m => weightedValue table (terms m))))
+    let target := weightedValue table (terms z.1.value.data)
     return (repr.2 - target.2) / (target.1 - repr.1))
   simp only [bind_assoc, pure_bind] at ht
   refine ht.symm.trans ?_
@@ -82,12 +65,12 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     funext i
     exact extendTable_mul_add S a b α i
   rw [hp, ha]
-  simp only [value_pair, value_affine, Function.comp_def]
+  simp only [weightedValue_pair, weightedValue_affine, Function.comp_def]
   have hs (m : Proximity.Message F Slot dimension) :
-      κ • (Weighted.value (extendTable S 0 a) (terms m) • α • g₁ +
-        Weighted.value (extendTable S 0 b) (terms m) • g₁) =
-      (Weighted.value (extendTable S 0 a) (terms m) * α +
-        Weighted.value (extendTable S 0 b) (terms m)) • κ • g₁ := by
+      κ • (weightedValue (extendTable S 0 a) (terms m) • α • g₁ +
+        weightedValue (extendTable S 0 b) (terms m) • g₁) =
+      (weightedValue (extendTable S 0 a) (terms m) * α +
+        weightedValue (extendTable S 0 b) (terms m)) • κ • g₁ := by
     simp only [smul_smul, ← add_smul]
     congr 1
     ring

@@ -38,10 +38,6 @@ abbrev Query (F Slot : Type) (dimension : ℕ) :=
 /-- Randomness is ordinary reply data; hash and signature replies carry group points. -/
 abbrev Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type := SourceReply
 
-/-- The direct scheme's ambient and signing oracles. -/
-abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
-  weightedInterfaceSpec (Index Slot dimension) (Proximity.Message F Slot dimension) G₁
-
 /-- Both generators and the second-source public key are explicit received inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ pk : G₂) :
     GroupModel.Interaction.Message Unit (Group G₁ G₂) :=
@@ -50,7 +46,8 @@ abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
 /-- Forward ordinary requests, delivering hash and signature values as received group points. -/
 abbrev oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
     QueryImpl (plainSpec (Group G₁ G₂) (Query F Slot dimension) Reply)
-      (OracleComp (rawSpec F Slot G₁ dimension)) := sourceOracle
+      (OracleComp (weightedInterfaceSpec (Index Slot dimension)
+        (Proximity.Message F Slot dimension) G₁)) := sourceOracle
 
 /-- Decode the forged message and the first signature point. -/
 @[expose] def forgery {F Slot G₁ G₂ : Type} [Zero G₁] {dimension : ℕ}
@@ -88,7 +85,8 @@ structure AlgebraicAdversary (F Slot G₁ G₂ : Type) (dimension : ℕ) {Gₜ :
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (pk : G₂) :
-    OracleComp (AGM.rawSpec F Slot G₁ dimension)
+    OracleComp (weightedInterfaceSpec (Index Slot dimension)
+        (Proximity.Message F Slot dimension) G₁)
       (Explained F (Message F Slot dimension) (AGM.Group G₁ G₂)) :=
   simulateQ (forgetExplanations AGM.oracle) (A.main (AGM.initialInput g₁ g₂ pk))
 

@@ -63,20 +63,6 @@ theorem indexedWeightedTableOracle_run_eq {F I M R G V α : Type}
   simpa only [weightedFixedRun, decode, List.map_nil, List.append_nil, Prod.map_def,
     id_eq, value] using h.symm
 
-/-- The representations recorded at reply arrival agree with the corresponding chronological
-labels, preserving the initial basis and every repeated query occurrence. -/
-theorem weightedTableOracle_run_eq {F I M R G V α : Type}
-    [AddMonoid R] [SMul F R] (terms : M → List (I × F)) (table : I → R)
-    (hash sign : R → G) (hashRep signRep : R → V) (initial : List V)
-    (oa : OracleComp (weightedInterfaceSpec I M G) α) :
-    (simulateQ (weightedTableOracle terms table hash sign hashRep signRep) oa).run initial =
-      (fun z => (z.1, initial ++ z.2.map (Sum.elim (fun i => hashRep (table i))
-        (fun m => signRep (((terms m).map fun p => p.2 • table p.1).sum))))) <$>
-      weightedFixedRun (fun i => hash (table i))
-        (fun m => sign (((terms m).map fun p => p.2 • table p.1).sum)) oa :=
-  indexedWeightedTableOracle_run_eq terms table hash (fun _ => sign)
-    (fun _ => hashRep) (fun _ => signRep) initial oa
-
 /-- Every supported fixed execution returns a covered target and records covered requests. -/
 theorem weightedFixedRun_mem_cover {F I M G α : Type}
     (S : Finset I) (terms : M → List (I × F)) (target : α → M)

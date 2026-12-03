@@ -47,11 +47,11 @@ theorem goodReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
       let table ← $ᵗ (S → F)
       let ρ := extendTable S 0 table
       let z ← weightedFixedRun (fun i => ρ i • g₁)
-        (fun m => Weighted.value ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
+        (fun m => weightedValue ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
       let repr := evaluate (coefficients z.1) ([(1, 0)] ++ z.2.map
         (Sum.elim (fun i => (ρ i, (0 : F)))
-          (fun m => ((0 : F), Weighted.value ρ (terms m)))))
-      return repr.1 / (Weighted.value ρ (terms z.1.value.data) - repr.2)) := by
+          (fun m => ((0 : F), weightedValue ρ (terms m)))))
+      return repr.1 / (weightedValue ρ (terms z.1.value.data) - repr.2)) := by
   have h := (Weighted.extractionProgram_evalDistEq_finite_table terms S
     (fun out => out.value.data) (fun ρ : F => ρ • g₁) (fun ρ => ρ • (κ • g₁))
     (fun ρ => (ρ, (0 : F))) (fun ρ => ((0 : F), ρ)) [(1, 0)]
@@ -78,10 +78,10 @@ theorem badProgram_rom_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
       let ab := extendTable S (0, 0) table
       let point := fun r : F × F => r.1 • (α • g₁) + r.2 • g₁
       let z ← weightedFixedRun (point ∘ ab)
-        (fun m => κ • point (Weighted.value ab (terms m))) (A.rawMain (κ • g₂))
+        (fun m => κ • point (weightedValue ab (terms m))) (A.rawMain (κ • g₂))
       let repr := evaluate (coefficients z.1) ([(0, 0)] ++ z.2.map
-        (Sum.elim (fun _ => ((0 : F), (0 : F))) (fun m => Weighted.value ab (terms m))))
-      let target := Weighted.value ab (terms z.1.value.data)
+        (Sum.elim (fun _ => ((0 : F), (0 : F))) (fun m => weightedValue ab (terms m))))
+      let target := weightedValue ab (terms z.1.value.data)
       return (repr.2 - target.2) / (target.1 - repr.1)) := by
   have h := (Weighted.extractionProgram_evalDistEq_finite_table terms S
     (fun out => out.value.data) (fun r : F × F => r.1 • (α • g₁) + r.2 • g₁)

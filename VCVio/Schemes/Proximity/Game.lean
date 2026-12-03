@@ -28,21 +28,23 @@ theorem runWithSigningOracle_eq {F Slot G₁ G₂ Gₜ α : Type} {dimension : �
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ pk : G₂) (κ : F)
-    (oa : OracleComp (AGM.rawSpec F Slot G₁ dimension) α) :
+    (oa : OracleComp (weightedInterfaceSpec (Index Slot dimension)
+        (Proximity.Message F Slot dimension) G₁) α) :
     (fun z => (z.1, z.2.map (fun entry => entry.1))) <$>
       (scheme e g₂).runWithSigningOracle pk κ oa =
     (fun z => (z.1, weightedSignedMessages z.2)) <$>
-      (simulateQ (Weighted.oracle terms id (fun r : G₁ => κ • r)) oa).run [] := by
+      (simulateQ (weightedLabelOracle terms id (fun r : G₁ => κ • r)) oa).run [] := by
   let spec := unifSpec + (Index Slot dimension →ₒ G₁)
   let sign : QueryImpl (Message F Slot dimension →ₒ G₁) (OracleComp spec) :=
     ⟨(scheme e g₂).sign pk κ⟩
-  let impl : QueryImpl (AGM.rawSpec F Slot G₁ dimension)
+  let impl : QueryImpl (weightedInterfaceSpec (Index Slot dimension)
+        (Proximity.Message F Slot dimension) G₁)
       (StateT (List (Message F Slot dimension)) (OracleComp spec)) :=
     spec.passthrough + QueryImpl.appendInputLog sign
   have hr := QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog
     (spec₀ := spec) sign oa []
   have hs : ∀ q tr, Prod.map id weightedSignedMessages <$>
-      (Weighted.oracle terms id (fun r : G₁ => κ • r) q).run tr =
+      (weightedLabelOracle terms id (fun r : G₁ => κ • r) q).run tr =
       (impl q).run (weightedSignedMessages tr) := by
     intro q tr
     rcases q with ((n | i) | m)
@@ -110,7 +112,7 @@ theorem proximityExperiment_eq_winExperiment {F Slot G₁ G₂ Gₜ : Type} {dim
     (adv : SignatureAlg.UnforgeableAdversary
       (scheme (Slot := Slot) (dimension := dimension) e g₂)) :
     Proximity.unforgeableExperiment adv = winExperiment e g₂
-      (fun m signed v => !decide (m ∈ signed) && decide (admissible m signed) && v) adv :=
+      (fun m signed v => !decide (m ∈ signed) && decide (Admissible m signed) && v) adv :=
   rfl
 
 /-- A winning-test experiment run by the certified adversary equals its chronological
@@ -124,7 +126,7 @@ theorem winExperiment_eq {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) :
     winExperiment e g₂ win A.toUnforgeableAdversary = (do
       let κ ← (liftM ($ᵗ F) : OracleComp (unifSpec + (Index Slot dimension →ₒ G₁)) F)
-      let (out, tr) ← (simulateQ (Weighted.oracle terms id (fun r : G₁ => κ • r))
+      let (out, tr) ← (simulateQ (weightedLabelOracle terms id (fun r : G₁ => κ • r))
         (A.rawMain (κ • g₂))).run []
       let h ← hash out.value.data
       return win out.value.data (weightedSignedMessages tr)

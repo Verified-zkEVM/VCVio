@@ -31,7 +31,7 @@ private def view {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Field F]
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂)
     (ρ : Index Slot dimension → F) (κ : F) : ProbComp (Trace F Slot G₁ G₂ dimension) :=
   weightedFixedRun (fun i => ρ i • g₁)
-    (fun m => Weighted.value ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
+    (fun m => weightedValue ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
 
 end Proximity.AGM
 
@@ -50,7 +50,7 @@ private noncomputable def tableRun {F Slot G₁ G₂ Gₜ : Type} {dimension : �
   let κ ← ($ᵗ F : ProbComp F)
   let ρ ← $ᵗ (S → F)
   let z ← weightedFixedRun (fun i => extendTable S 0 ρ i • g₁)
-    (fun m => Weighted.value (extendTable S 0 ρ) (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
+    (fun m => weightedValue (extendTable S 0 ρ) (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
   return (κ, ρ, z)
 
 /-- In the joint scalar-table execution, fresh verifying forgeries outside the affine-collision
@@ -66,11 +66,11 @@ private theorem prEvent_fresh_verify_le {F Slot G₁ G₂ Gₜ : Type} {dimensio
       (A.rawMain (κ • g₂))) :
     Pr{let κ ← ($ᵗ F : ProbComp F); let ρ ← $ᵗ (S → F)
        let z ← weightedFixedRun (fun i => extendTable S 0 ρ i • g₁)
-         (fun m => Weighted.value (extendTable S 0 ρ) (terms m) • (κ • g₁))
+         (fun m => weightedValue (extendTable S 0 ρ) (terms m) • (κ • g₁))
          (A.rawMain (κ • g₂))}[
       z.1.value.data ∉ weightedSignedMessages z.2 ∧
       e (AGM.forgery z.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 ρ) (terms z.1.value.data) • g₁) (κ • g₂) ∧
+        e (weightedValue (extendTable S 0 ρ) (terms z.1.value.data) • g₁) (κ • g₂) ∧
       ¬ AGM.FreshAffineCollision z.1 z.2] ≤
       Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (badReduction A)}[b = true] +
@@ -88,11 +88,11 @@ private theorem prEvent_fresh_verify_le {F Slot G₁ G₂ Gₜ : Type} {dimensio
   let win := fun z : (S → F) × F × AGM.Trace F Slot G₁ G₂ dimension =>
     z.2.2.1.value.data ∉ weightedSignedMessages z.2.2.2 ∧
       e (AGM.forgery z.2.2.1).2 g₂ =
-        e (Weighted.value (table z.1) (terms z.2.2.1.value.data) • g₁) (z.2.1 • g₂) ∧
+        e (weightedValue (table z.1) (terms z.2.2.1.value.data) • g₁) (z.2.1 • g₂) ∧
       ¬ AGM.FreshAffineCollision z.2.2.1 z.2.2.2
   let good := fun z : (S → F) × F × AGM.Trace F Slot G₁ G₂ dimension =>
     (AGM.goodRepresentation (table z.1) z.2.2.1 z.2.2.2).const /
-      (Weighted.value (table z.1) (terms z.2.2.1.value.data) -
+      (weightedValue (table z.1) (terms z.2.2.1.value.data) -
         (AGM.goodRepresentation (table z.1) z.2.2.1 z.2.2.2).lin) = z.2.1
   let valid := fun z : F × AGM.Trace F Slot G₁ G₂ dimension =>
     z.2.1.value.data ∉ weightedSignedMessages z.2.2 ∧ ¬ AGM.FreshAffineCollision z.2.1 z.2.2
@@ -127,7 +127,7 @@ private theorem prEvent_fresh_verify_le {F Slot G₁ G₂ Gₜ : Type} {dimensio
       simpa only [pub, support_bind, Set.mem_iUnion, support_pure,
         Set.mem_singleton_iff] using hv
     by_cases hg : (AGM.goodRepresentation (table ρ) t.1 t.2).lin =
-        Weighted.value (table ρ) (terms t.1.value.data)
+        weightedValue (table ρ) (terms t.1.value.data)
     · apply Or.inr
       refine ⟨⟨hw.1, hw.2.2⟩, ?_⟩
       rw [← AGM.gap_eq S ρ t]
@@ -203,12 +203,12 @@ theorem unforgeableAdvantage_le_of_algebraic {F Slot G₁ G₂ Gₜ : Type} {dim
   rw [AGM.unforgeableAdvantage_eq_table A hbij S hS]
   have h := prEvent_mono_of_support (tableRun A S)
     (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
-      admissible w.2.2.1.value.data (weightedSignedMessages w.2.2.2) ∧
+      Admissible w.2.2.1.value.data (weightedSignedMessages w.2.2.2) ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
+        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
     (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
+        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
       ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
     (fun w _ h => ⟨h.1, h.2.2, AGM.not_freshAffineCollision_of_admissible w.2.2.1 w.2.2.2 h.2.1⟩)
   simp only [tableRun, prEvent_norm] at h
@@ -240,10 +240,10 @@ theorem signatureAlg_unforgeableAdvantage_le_add_affineCollision
   have h₁ := prEvent_mono_of_support (tableRun A S)
     (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
+        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
     (fun w => (w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
+        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
       ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2) ∨ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
     (fun w _ h => by
       by_cases hc : AGM.FreshAffineCollision w.2.2.1 w.2.2.2
@@ -252,7 +252,7 @@ theorem signatureAlg_unforgeableAdvantage_le_add_affineCollision
   have h₂ := prEvent_or_le (tableRun A S)
     (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
-        e (Weighted.value (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
+        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
       ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
     (fun w => AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
   simp only [tableRun, prEvent_norm] at h₁ h₂
@@ -275,8 +275,7 @@ theorem signatureAlg_unforgeableAdvantage_le_add_affineCollision_of_queryBound
       Pr{let b ← DLog11.experiment g₁ g₂ (goodReduction A)}[b = true] +
       Pr{let b ← DLog11.experiment g₁ g₂ (badReduction A)}[b = true] +
       1 / Fintype.card F + affineCollisionProbability A qh qs := by
-  rw [affineCollisionProbability_eq A qh qs hqueries
-    ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩]
+  rw [affineCollisionProbability_eq A qh qs hqueries]
   exact signatureAlg_unforgeableAdvantage_le_add_affineCollision A hg₁ he
 
 /-- The source's form: the plain EUF-CMA bound with the probability of a fresh collision of
