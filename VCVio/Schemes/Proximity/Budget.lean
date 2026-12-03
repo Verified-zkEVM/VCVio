@@ -59,7 +59,6 @@ theorem affineCollisionProbability_eq {F Slot G₁ G₂ Gₜ : Type} {dimension 
   rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
   apply MeasureTheory.lintegral_congr
   intro κ
-  simp only [prEvent_norm]
   apply prEvent_congr_of_support
   intro z hz
   have hh : IsQueryBoundP (A.rawMain (κ • g₂)) (weightedReplyPredicate Sum.isLeft) qh := by
@@ -70,9 +69,13 @@ theorem affineCollisionProbability_eq {F Slot G₁ G₂ Gₜ : Type} {dimension 
     convert (hqueries (κ • g₂)).2 using 1
     funext q
     rcases q with ((n | i) | m) <;> simp [weightedReplyPredicate, AGM.isSign]
-  have hrun := support_simulateQ_run'_subset _ _ _ hz
-  have hb₁ := weightedLabelRun_count_le _ _ _ _ Sum.isLeft qh hh z hrun
-  have hb₂ := weightedLabelRun_count_le _ _ _ _ Sum.isRight qs hs z hrun
+  have hrun := support_simulateQ_run'_subset (Index Slot dimension →ₒ G₁).romImpl
+    ((simulateQ (weightedLabelOracle terms id (fun r => κ • r)) (A.rawMain (κ • g₂))).run [])
+    ∅ (by
+      rw [StateT.run'_eq, support_map]
+      exact ⟨z, hz, rfl⟩)
+  have hb₁ := weightedLabelRun_count_le _ _ _ _ Sum.isLeft qh hh z.1 hrun
+  have hb₂ := weightedLabelRun_count_le _ _ _ _ Sum.isRight qs hs z.1 hrun
   simp only [hb₁, hb₂, and_true]
 
 end Proximity

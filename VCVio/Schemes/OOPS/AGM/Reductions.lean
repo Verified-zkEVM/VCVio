@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.OOPS.AGM.Adversary
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution
 public import VCVio.CryptoFoundations.HardnessAssumptions.DLog11
 import Mathlib.Algebra.Module.Prod
 

@@ -88,8 +88,8 @@ private theorem oneHash_good (X Y : K) :
     simulateQ_bind,
     StateT.run'_eq, StateT.run_bind]
   have hstep :
-      (weightedOracle (Proximity.terms (F := K) (dimension := 0)) (fun ρ : K => ρ) (fun ρ => ρ * X)
-        (fun ρ => (ρ, (0 : K))) (fun ρ => ((0 : K), ρ))
+      (indexedWeightedOracle (Proximity.terms (F := K) (dimension := 0)) (fun ρ : K => ρ)
+        (fun _ ρ => ρ * X) (fun _ ρ => (ρ, (0 : K))) (fun _ ρ => ((0 : K), ρ))
         (.inl (.inr (none, false)))).run [(1, 0)] =
       (fun ρ : K => (ρ, [(1, 0), (ρ, 0)])) <$>
         ((Proximity.Index Bool 0 →ₒ K).query (none, false) :
@@ -112,13 +112,13 @@ private theorem oneHash_bad (X Y : K) :
   have hstep (κ : K) :
       (indexedWeightedOracle (Proximity.terms (F := K) (Slot := Bool) (dimension := 0))
         (fun r : K × K => r.1 * X + r.2)
-        (fun _ r => κ * (r.1 * X + r.2)) (fun _ => ((0 : K), (0 : K))) (fun _ => id)
+        (fun _ r => κ * (r.1 * X + r.2)) (fun _ _ => ((0 : K), (0 : K))) (fun _ => id)
         (.inl (.inr (none, false)))).run [(0, 0)] =
       (fun r : K × K => (r.1 * X + r.2, [(0, 0), (0, 0)])) <$>
         ((Proximity.Index Bool 0 →ₒ (K × K)).query (none, false) :
           OracleComp (unifSpec + (Proximity.Index Bool 0 →ₒ (K × K))) (K × K)) := rfl
   simp [Proximity.badReduction, Proximity.AGM.badProgram, Proximity.AGM.program,
-    weightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
+    indexedWeightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
     extend, evaluate, Proximity.AGM.initialInput, sourceInputs, Proximity.terms, weightedQuery,
     Proximity.AGM.coefficients, QueryImpl.simulateQ_add_liftM_right, hstep]
 
@@ -244,10 +244,10 @@ theorem hashCoefficient_not_affine :
 
 private theorem twoSign_raw (pk : K) :
     twoSign.toUnforgeableAdversary.main pk = (do
-      let σ₀ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1) (Proximity.Message K Bool 1) K).query
-        (.inr (![0], false))
-      let σ₁ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1) (Proximity.Message K Bool 1) K).query
-        (.inr (![1], false))
+      let σ₀ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1)
+        (Proximity.Message K Bool 1) K).query (.inr (![0], false))
+      let σ₁ : K ← (weightedInterfaceSpec (Proximity.Index Bool 1)
+        (Proximity.Message K Bool 1) K).query (.inr (![1], false))
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, twoSign, sourceOracle,
