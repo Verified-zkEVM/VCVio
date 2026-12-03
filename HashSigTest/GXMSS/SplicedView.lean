@@ -11,22 +11,24 @@ import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 import all HashSig.GXMSS.Chain
 
 /-!
-# Full adaptive interval splice controls
+# The spliced interaction on a small tree
 
-The two concrete replacement responses change the successful OTS value and an adaptive request.
-The exact program retains two retry draws, returned failures, repetitions and first messages.
-Private imports expose only the implementation kernels used in these concrete controls.
+A constant hash on a tree of height three with one chain of one step per epoch, at the interval
+of epochs three and four, spliced at epoch three. The adversary asks for signatures at an inactive
+epoch, at an active epoch where encoding succeeds and at one where it fails, each twice, and then
+once more at an epoch chosen by the chain value it received. The tests pin the whole interaction
+for both answers, and check that the honest answer gives the ordinary interaction.
 -/
 
 public section
 namespace GXMSS.SplicedViewProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Reductions GXMSS.Reductions
-open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
+open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
 
-/-- Two interior active epochs leave both adaptive extra requests inactive. -/
+/-- Epochs three and four of eight. -/
 @[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
 
-/-- Tagged raw domains with a constant hash expose the replacement response directly. -/
+/-- A constant hash on tagged inputs, so the spliced answer appears in the signature unchanged. -/
 @[expose] def hash : HashInstance Unit ((Fin 8 × Fin 1 × Fin 1) ⊕ (Fin 4 × Fin 8))
     (Bool ⊕ ((Bool × Bool) ⊕ (Fin 1 → Bool))) Bool 3 1 1 where
   thf := ⟨pure (), fun _ _ _ => false⟩
@@ -39,25 +41,28 @@ open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
   treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
   chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
 
-/-- A true message returns the maximum singleton word; a false message exhausts. -/
+/-- A true message encodes to the word of the greatest digit; a false message fails. -/
 @[expose] def enc : IncomparableEncoding Unit Bool Unit (Fin 8) 1 2 where
   code := {fun _ => 1}
   incomparable := by
     intro x hx y hy hne
     exact (hne ((Set.mem_singleton_iff.mp hx).trans
       (Set.mem_singleton_iff.mp hy).symm)).elim
-  encode := fun _ msg _ _ => if msg then some ⟨fun _ => 1, Set.mem_singleton _⟩ else none
+  encode := fun _ msg _ _ => if msg then some (fun _ => 1) else none
+  mem_code_of_encode_eq_some := by
+    intro _ msg _ _ x h
+    cases msg <;> simp_all [eq_comm]
 
-/-- Every original chain starts with false. -/
+/-- Every chain starts at `false`. -/
 @[expose] def starts : Fin 8 → Fin 1 → Bool := fun _ _ => false
 
-/-- Retained inactive frontier values are false. -/
+/-- Every filler is `false`. -/
 @[expose] def fillers : Fillers middle Bool := fun _ => false
 
-/-- The only positive position of the selected epoch's only chain. -/
+/-- The step at position zero of the chain of epoch three. -/
 @[expose] def guess : Guess 3 1 1 := (3, 0, ⟨0, by decide⟩)
 
-/-- The complete successful payload has the supplied response and its actual mixed-tree path. -/
+/-- The signature at epoch three, spliced with `response`. -/
 def signature (response : Bool) : GXMSS.Signature Unit Bool 3 1 :=
   intervalSplicedSignatureOfWord hash middle () guess response starts
     (splicedEndpoints hash () guess response starts) fillers 3 ((fun _ => 1), ())
@@ -67,8 +72,10 @@ private def signingQuery (ep : Fin 8) (msg : Bool) :
       (Option (GXMSS.Signature Unit Bool 3 1)) :=
   (unifSpec + signingSpec (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1)).query (.inr (ep, msg))
 
-/-- The final extra request depends on the actual returned OTS response. -/
-def adversary : SchemeAdversary Unit Bool Bool Unit 3 1 where
+/-- Requests at epochs two, three and four, each repeated, then a request at epoch one or six,
+chosen by the chain value received at epoch three. -/
+def adversary : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
+    (GXMSS.Signature Unit Bool 3 1) where
   forge _ := do
     let inactive ← signingQuery 2 false
     let inactiveRepeat ← signingQuery 2 true
@@ -82,7 +89,7 @@ def adversary : SchemeAdversary Unit Bool Bool Unit 3 1 where
       successRepeat.isNone && exhausted.isNone && exhaustedRepeat.isNone && extra.isNone
     pure (3, checks && response, success.getD (signature false))
 
-/-- First-request history preserves the original inactive, successful and exhausted messages. -/
+/-- The first request at each epoch, with the signature at epoch three. -/
 @[expose] def expectedHistory (response : Bool) :
     History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
   let h₁ := Function.update emptyHistory 2 (some (false, none))
@@ -90,14 +97,14 @@ def adversary : SchemeAdversary Unit Bool Bool Unit 3 1 where
   let h₃ := Function.update h₂ 4 (some (false, none))
   Function.update h₃ (if response then 1 else 6) (some (true, none))
 
-/-- The complete returned observation includes the actual mixed-tree public root. -/
+/-- The public key from the spliced endpoints, the forgery and `expectedHistory`. -/
 def expected (response : Bool) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
       (GXMSS.Signature Unit Bool 3 1) :=
   (⟨root hash middle () (splicedEndpoints hash () guess response starts) fillers, ()⟩,
     (3, response, signature response), expectedHistory response)
 
-/-- Exactly the two fresh active requests draw retry randomness. -/
+/-- Only the first requests at the active epochs three and four sample a randomizer. -/
 theorem whole_adaptive_program (response : Bool) :
     chainSpliceView hash enc 1 middle adversary () guess response starts fillers = (do
       let _ ← ($ᵗ Unit : ProbComp Unit)
@@ -105,22 +112,53 @@ theorem whole_adaptive_program (response : Bool) :
       pure (expected response)) := by
   cases response <;>
     dsimp only [chainSpliceView, adversary, signingQuery, Forgery, ExperimentResult,
-      runWithSigningKernel, oraclesWithSigningKernel] <;>
-    simp only [run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure,
-      QueryImpl.add_apply_inr] <;>
+      runWithSigningKernel] <;>
+    simp only [run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle,
       intervalSplicedSign, contextSplicedSign, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
-      IncomparableEncoding.value, record, emptyHistory, Function.update,
+      record, emptyHistory, Function.update,
       Epoch.IsActive, middle, guess, signature, intervalSplicedSignatureOfWord,
-      contextSplicedSignatureOfWord, splicedChainValue, guessedEpoch, guessedChain,
-      guessedPosition, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>
+      contextSplicedSignatureOfWord, splicedChainValue, Guess.epoch, Guess.chain,
+      Guess.position, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>
     rfl
 
-/-- Honest responses recover the actual ordinary interval view for every adversary. -/
-theorem honest_view (A : SchemeAdversary Unit Bool Bool Unit 3 1) :
+/-- With the honest answer, the spliced interaction is the ordinary one, for every adversary. -/
+theorem honest_view (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
+    (GXMSS.Signature Unit Bool 3 1)) :
     chainSpliceView hash enc 1 middle A () guess false starts fillers =
       GXMSS.Interval.viewFromKeys hash enc 1 middle A () starts fillers :=
   chainSpliceView_honest hash enc 1 middle A () guess starts fillers
+
+private def treeHash : HashInstance Unit ((Fin 8 × Fin 1 × Fin 1) ⊕ (Fin 4 × Fin 8))
+    (Bool ⊕ ((Bool × Bool) ⊕ (Fin 1 → Bool))) Bool 3 1 1 :=
+  { hash with thf := ⟨pure (), fun _ _ x => match x with
+      | .inl d => d
+      | .inr (.inl (l, r)) => xor l r
+      | .inr (.inr word) => word 0⟩ }
+
+/-- Read the public root and the top sibling in the signature at epoch four. -/
+private def pathAdversary : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool)
+    (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) where
+  forge pk := do
+    let sig ← signingQuery 4 true
+    pure (4, pk.root, sig.getD ⟨(), fun _ => false, fun _ => false⟩)
+
+/-- Splicing epoch three changes both the public root and epoch four's top sibling. -/
+theorem root_and_returned_path (response : Bool) :
+    (fun out => (out.2.1.2.1, out.2.1.2.2.path 2)) <$>
+      chainSpliceView treeHash enc 1 middle pathAdversary () guess response starts fillers =
+      (do
+        let _ ← ($ᵗ Unit : ProbComp Unit)
+        pure (response, response)) := by
+  cases response <;>
+    dsimp only [chainSpliceView, pathAdversary, signingQuery, Forgery, ExperimentResult,
+      runWithSigningKernel] <;>
+    simp only [map_bind, map_pure, run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
+    dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle,
+      intervalSplicedSign, contextSplicedSign, intervalChainContext] <;>
+    simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
+      record, emptyHistory, Epoch.IsActive, middle,
+      map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 end GXMSS.SplicedViewProbe
