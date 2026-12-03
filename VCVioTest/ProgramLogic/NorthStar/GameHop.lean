@@ -23,17 +23,15 @@ through a bijection, and one step of a hybrid argument.
 A game hop compares two events, and `pvcgen` lowers each side on its own, leaving an equation or
 inequality between two expectations. Nothing relates the two sides: no rule uses a hypothesis
 `oa =ᵈ oa'` to replace one program by another, and no rule splits an event on a bad event. On a
-re-randomization `pvcgen` reaches the relational goal `⟪f (m ^^^ k) ~ f k | EqRel β⟫` and then
-throws `unknown free variable`, as it does for the smallest case `f (!b)` against `f b` with
-`b ← $ᵗ Bool`. Missing: lowering an equality of two events with a common structure to a relational
-goal (`EvalDistEq` congruence, the coupling rules of `rvcgen`) without the error, and the up-to-bad
+re-randomization `pvcgen` steps through the shared draw and stops at the relational goal
+`⟪f (m ^^^ k) ~ f k | EqRel β⟫` for each `k`. That step is sound but drops the bijection
+`k ↦ m ^^^ k`, without which the goal left does not hold for every `f`. Missing: a coupling of the
+two draws along the bijection in place of that step, a rule that uses `oa =ᵈ oa'`, and the up-to-bad
 event bounds (`prEvent_le_prEvent_add_prEvent_of_imp`) as rules.
 
-The relational tactics are no substitute here yet: `rvcgen` on `(oa >>= f) =ᵈ (oa' >>= f)` with
-`h : oa =ᵈ oa'` stops with `unexpected bound variable` at the continuation goal
-`∀ a b, EqRel α a b → ⟪f a ~ f b | EqRel β⟫` for an opaque `f`, and on the re-randomization above
-it panics with a loose bound variable at the same kind of goal. Those goals are not in this file,
-since a panic is not caught by `fail_if_success`.
+The relational tactics go further with a hint: `rvcgen` on `(oa >>= f) =ᵈ (oa' >>= f)` leaves
+`⟪oa ~ oa' | EqRel α⟫`, which `Relational.relTriple_eqRel_of_evalDistEq h` closes for
+`h : oa =ᵈ oa'` (`Examples/ProgramLogic/RelationalStep.lean`).
 -/
 
 public section
@@ -63,13 +61,12 @@ example {α β : Type} (oa oa' : ProbComp α) (f : α → ProbComp β) (q : β �
   fail_if_success (pvcgen; done)
   simpa only [map_bind] using (h.bind_left f).prEvent_eq q
 
-/-- Re-randomizing a uniform key through `k ↦ m ^^^ k` changes no event. gap(pvcgen, 2026-12-02):
-`pvcgen` throws `unknown free variable` (see the module docstring), so the check is that it fails
-at all. -/
+/-- Re-randomizing a uniform key through `k ↦ m ^^^ k` changes no event. gap(pvcgen, 2026-12-03):
+`pvcgen` stops at `⟪f (m ^^^ k) ~ f k | EqRel β⟫` for each `k` (see the module docstring). -/
 example {β : Type} (n : ℕ) (m : BitVec n) (f : BitVec n → ProbComp β) (q : β → Prop) :
     Pr{let k ← $ᵗ BitVec n; let y ← f (m ^^^ k)}[q y] =
       Pr{let k ← $ᵗ BitVec n; let y ← f k}[q y] := by
-  fail_if_success pvcgen
+  fail_if_success (pvcgen; done)
   have h : ((m ^^^ ·) <$> ($ᵗ BitVec n : ProbComp _)) =ᵈ ($ᵗ BitVec n : ProbComp _) :=
     SampleableType.map_uniformSample_evalDistEq_of_bijective
       ⟨fun a b h => by simpa using h, fun b => ⟨m ^^^ b, by simp⟩⟩

@@ -26,9 +26,8 @@ A step falls into one of three kinds.
   `sorry`, and carries a comment `gap(pvcgen, <date>)` naming what is missing: a spec, a library
   lemma used as a rule, a lattice operation, or a core feature. Its first line
   `fail_if_success (pvcgen; done)` fails once `pvcgen` closes the step, so the test then asks for
-  the example to move to the first kind. Where `pvcgen` throws instead of leaving a goal, the
-  check is `fail_if_success pvcgen`. The convention follows the dated `fail_if_success` guards of
-  `VCVioTest/ProbabilityTactics.lean`.
+  the example to move to the first kind. The convention follows the dated `fail_if_success`
+  guards of `VCVioTest/ProbabilityTactics.lean`.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
@@ -55,6 +54,6 @@ and tracked in Verified-zkEVM/PolyFun#619.
   separately (`Expectation`, `GameHop`).
 * The finish does not use hypotheses, does not unfold recursive definitions, and applies no library
   `Pr` bound (`Structure`, `Calculation`, `StatefulOracle`).
-* `pvcgen` throws `unknown free variable` on an equality of two events that differ by a
-  re-randomized draw (`GameHop`).
+* On an equality of two events that differ by a re-randomized draw, `pvcgen` steps through the
+  shared draw to a relational goal that has lost the bijection (`GameHop`).
 -/
