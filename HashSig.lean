@@ -2,6 +2,7 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
+public import HashSig.GXMSS.EncodingCompleteness
 public import HashSig.GXMSS.HashInstance
 public import HashSig.GXMSS.Interval.Completeness
 public import HashSig.GXMSS.Interval.Filler.Basic
