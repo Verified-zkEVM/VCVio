@@ -169,8 +169,9 @@ theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
   have fors := CanonicalOverlay.loadGuardEnvelope_le_moment q hs
   gcongr
 
-/-- The strong-forgery probability is below `2⁻²⁷` for single-key, deterministic pure-mode SHAKE-128s
-in the quantum random-oracle model. One ideal SHAKE256 table returns 30 bytes per input.
+/-- The single-key strong-forgery probability is below `2⁻²⁷` for deterministic pure-mode
+SHAKE-128s in the quantum random-oracle model. The ideal SHAKE256 table returns 30 bytes
+per input.
 Shorter outputs are prefixes of that answer.
 The syntactic cap `2⁴⁸` counts classical and coherent direct hash calls within any finite
 window. The cap `2⁶⁴` counts classical signing attempts, including rejected requests.
