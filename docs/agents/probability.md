@@ -521,7 +521,9 @@ which `evalDist_bind_of_discrete` and `evalDist_map_of_discrete` discharge on a 
 Independent products denote product measures: `evalDist_mOfFn` and `FinEnum.evalDist_mPi`
 (`VCVio/EvalDist/IndepProductMeasure.lean`) identify `𝒟[FinEnum.mPi f]` with
 `Measure.pi fun i => 𝒟[f i]` directly from `LawfulEvalDistSemantics` and Mathlib's
-`measurePreserving_piFinSuccAbove`/`pi_map_piCongrLeft`. The index traversal itself lives in
+`measurePreserving_piFinSuccAbove`/`pi_map_piCongrLeft`; `FinEnum.evalDist_mPi` is the reindexing
+law `evalDist_map_arrowCongr_mOfFn`, which holds along any enumeration `Fin n ≃ ι`, at the order of
+the `FinEnum` instance. The index traversal itself lives in
 `ToMathlib.Control.Monad.Fold`: `FinEnum.mPi` sequences a family in the order its `FinEnum`
 instance stores and is computable, and `Fintype.mPi` is `FinEnum.mPi` under the noncomputable
 order `Fintype.equivFin` chooses (`Fintype.finEnum`). Every law is proved for `FinEnum.mPi`; the
