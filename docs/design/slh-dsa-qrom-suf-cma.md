@@ -30,7 +30,10 @@ supplied by the adversary.
   blocks also require `Fits` on every possible direct hash input. Classical and coherent direct
   hash calls share one cap, and every signing request uses the separate signing cap. The adversary
   can apply arbitrary local operations to its finite workspace. The experiment records honest
-  hash work separately.
+  hash work separately. A single block could flip a coin and spend one hash on heads,
+  with the tails continuation spending one hash instead. Its worst-case reservation
+  can fail a cap of one. Splitting the coin toss from the classical hash preserves
+  the one-call cap.
 
 [Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean) ·
 [Budget theorem](../../HashSig/SLHDSA/SHAKE128s/Quantum/Budget.lean) ·
@@ -79,3 +82,22 @@ signing request even when they use inputs beyond the adversary's direct query
 window. The program syntax gives the evaluator those signing boundaries and
 identifies the direct calls for the separate budgets. The finite-table theorem
 relates this evaluator to fixed-table executions.
+
+## Classical embedding and the direct-query window
+
+[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a classical adversary's winning probability with that of its
+embedding when its direct hash inputs satisfy `Fits` for every public key. The downstream
+2⁻²⁷ theorem requires this finite-window condition in addition to the two query caps.
+
+For example, a classical program can request one signature, hash the reply on success, and
+finish. Its caps are one signing attempt and one direct hash query. For any proposed byte limit
+`B`, the type `Option Bytes` also allows a successful reply of length `B + 1`. The continuation
+hashes that reply, so the program fails `Fits B`.
+
+An honest successful SHAKE-128s reply has 7,856 bytes. A guarded version preserves the rejection
+continuation and hashes a successful reply only after checking its length. It terminates on
+other replies, which the honest signer never returns. This preserves the honest execution and
+gives a 7,856-byte window for this example. If the program concatenates the reply with other
+data before hashing, the length condition applies to the complete hash input.
+
+[Budget and length-guard regressions](../../HashSigTest/SLHDSA/QuantumGameAPI.lean)
