@@ -70,9 +70,15 @@ verifying signature on a previously signed request can win.
 
 ## Classical embedding and the direct-query window
 
-[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a classical adversary's winning probability with that of its
-embedding when its direct hash inputs satisfy `Fits` for every public key. The downstream
-2⁻²⁷ theorem requires this finite-window condition in addition to the two query caps.
+[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a
+classical adversary's winning probability with that of its embedding when its direct hash
+inputs satisfy `Fits` for every public key. The 2⁻²⁷ quantum theorem requires this finite
+window in addition to the two query caps. The same bound applies for every choice of `B`.
+
+For a classical adversary, Lean constructs a bounded embedding that preserves the
+probability of winning. The corollary takes only the two syntactic query caps and gives the
+same benchmark bound in the classical experiment. See the
+[classical corollary](slh-dsa-qrom-proof.md#classical-adversaries-with-syntactic-caps).
 
 For example, a classical program can request one signature, hash the reply on success, and
 finish. Its caps are one signing attempt and one direct hash query. For any proposed byte limit
