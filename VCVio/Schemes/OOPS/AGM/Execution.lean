@@ -37,7 +37,7 @@ private theorem weightedFixedRun_valid {F T G₁ G₂ Gₜ : Type} [Field F]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (pk : G₂)
     (hash : T × Fin (degree + 1) → G₁) (sign : F × T → G₁)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (weightedFixedRun hash sign (rawMain A pk))) :
     z.1.Valid (sourceReceived (initialInput g₁ g₂ pk).groups hash sign z.2) :=
@@ -51,7 +51,7 @@ theorem fixedRun_good_sound {F T G₁ G₂ Gₜ : Type} [Field F]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (κ : F)
     (ρ : T × Fin (degree + 1) → F)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (weightedFixedRun (fun i => ρ i • g₁)
       (fun m => κ • ((((terms degree m).map fun p => p.2 * ρ p.1).sum) • g₁))

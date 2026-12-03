@@ -37,7 +37,7 @@ local instance prime101 : Fact (Nat.Prime 101) := ⟨by decide⟩
 local instance sampleField : SampleableType (ZMod 101) :=
   inferInstanceAs (SampleableType (Fin 101))
 
-private abbrev Groups := SourceGroup (ZMod 101) (ZMod 101)
+private abbrev Groups := OOPS.AGM.Group (ZMod 101) (ZMod 101)
 
 /-- Both paths to the additive monoid of a source sort are the same instance. -/
 example {G₁ G₂ : Type} [AddCommMonoid G₁] [AddCommMonoid G₂] (s : Bool) :

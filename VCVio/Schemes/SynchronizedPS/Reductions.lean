@@ -33,12 +33,12 @@ namespace SynchronizedPS
 private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddMonoid R] [SMul F R] [DecidableEq T] [SampleableType R]
-    (A : GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
+    (A : GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit
       (AGM.Query F T) AGM.Reply (AGM.ForgeryData F T))
     (g₁ : G₁) (g₂ : G₂) (pk : G₂ × G₂)
     (hash : R → G₁) (sign : (T × F) → R → G₁)
     (hashRep : R → V) (signRep : (T × F) → R → V) (initial : List V) :
-    ProbComp (Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
+    ProbComp (Explained F (AGM.ForgeryData F T) (AGM.Group G₁ G₂) ×
       List V × R) :=
   (simulateQ (T →ₒ R).romImpl
     (indexedWeightedExtractionProgram terms (fun out => out.value.data.1)
@@ -47,7 +47,7 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F T G₁ G₂ : Type}
-    (out : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂)) : List F :=
+    (out : Explained F (AGM.ForgeryData F T) (AGM.Group G₁ G₂)) : List F :=
   (out.coefficients false).headD []
 
 /-- Embed the challenge in the first key and solve `x*D + y*D' = K` for `x`.

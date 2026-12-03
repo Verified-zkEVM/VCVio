@@ -97,7 +97,7 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (hA : A.Admissible)
     (x : F) (H : T × Fin (degree + 1) → G₁)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (weightedFixedRun H
       (fun m => x • ((terms degree m).map fun p => p.2 • H p.1).sum)
@@ -225,7 +225,7 @@ theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (hA : A.Admissible)
     (x : F) (ρ : T × Fin (degree + 1) → F)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (fixedView A ρ x))
     (hfresh : z.1.value.data ∉ weightedSignedMessages z.2)

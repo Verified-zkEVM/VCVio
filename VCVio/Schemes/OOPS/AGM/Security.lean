@@ -22,7 +22,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace OOPS
 
 private abbrev Trace (F T G₁ G₂ : Type) (degree : ℕ) :=
-  Explained F (F × T) (SourceGroup G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
+  Explained F (F × T) (AGM.Group G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
 
 /-- Every algebraic OOPS adversary has advantage in `OOPS.unforgeableExperiment`, whose win
 includes the degree rule, at most the successes of the two named (1,1)-DLog reductions plus one

@@ -32,11 +32,11 @@ namespace OOPS
 private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddMonoid R] [SMul F R] [DecidableEq T] [SampleableType R] {degree : ℕ}
-    (A : GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
+    (A : GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit
       (AGM.Query F T degree) AGM.Reply (F × T))
     (g₁ : G₁) (g₂ pk : G₂) (hash sign : R → G₁)
     (hashRep signRep : R → V) (initial : List V) :
-    ProbComp (Explained F (F × T) (SourceGroup G₁ G₂) × List V × R) :=
+    ProbComp (Explained F (F × T) (AGM.Group G₁ G₂) × List V × R) :=
   (simulateQ ((T × Fin (degree + 1)) →ₒ R).romImpl
     (indexedWeightedExtractionProgram (terms degree) (fun out => out.value.data)
       hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep) initial
@@ -44,7 +44,7 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F T G₁ G₂ : Type}
-    (out : Explained F (F × T) (SourceGroup G₁ G₂)) : List F :=
+    (out : Explained F (F × T) (AGM.Group G₁ G₂)) : List F :=
   (out.coefficients false).headD []
 
 /-- Program bases as `ρ • g₁`, sign their polynomial combinations using `X₁`, and extract
