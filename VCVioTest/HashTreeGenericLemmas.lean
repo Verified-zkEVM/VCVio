@@ -17,8 +17,10 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 # Generic lemmas for hash-tree proofs on toy instances
 
 Each section applies one generic lemma in the shape a hash-based signature proof uses:
-annotated reads of a lazy oracle, the Wald identities, retry loops, cache provenance for a step
-that writes two entries, descent along a path of slots, and a cost growing by two per query.
+annotated reads of a lazy oracle, the Wald identities, and retry loops. Cache provenance is
+applied to a step that writes two entries, and to a handler that sets a target during the run
+and keeps its own flag. The last two sections cover descent along a path of slots and a cost
+growing by two per query.
 -/
 
 public section
@@ -99,6 +101,122 @@ example {α : Type} (oa : OracleComp (Unit →ₒ Unit) α)
     (k : Fin 2) (hk : z.2.1 k = some true) : z.2.2.2 = true :=
   CacheProvenance.flag_of_mem_support keepsEntries_readBoth.provenanceStep_extendState oa
     (∅, fun _ => none, false) trivial (fun _ => rfl) z hz hk rfl rfl rfl
+
+/-! ## Cache provenance with a target set during the run and the handler's own flag
+
+The state holds the cache, a selected bit and the handler's flag. A signing query writes key `0`
+with a fresh bit `b` and selects it; from then on key `1` has the target "the answer is `b`". A
+hash query reads key `1` and sets the flag if a fresh answer equals the selected bit. The
+selection is overwritten only while key `0` is uncached, so targets stay fixed on the states
+where a selection implies that key `0` is cached. -/
+
+/-- The cache, the selected bit and the handler's flag. -/
+abbrev St := H.QueryCache × Option Bool × Bool
+
+/-- `true` signs, `false` reads key `1`. -/
+noncomputable def signer : QueryImpl (Bool →ₒ Unit) (StateT St ProbComp) where
+  toFun
+    | true => StateT.mk fun s => match s.1 0 with
+      | some _ => pure ((), s)
+      | none => (fun b : Bool => ((), (s.1.cacheQuery 0 b, some b, s.2.2))) <$> ($ᵗ Bool)
+    | false => StateT.mk fun s => match s.1 1 with
+      | some _ => pure ((), s)
+      | none =>
+        (fun u : Bool => ((), (s.1.cacheQuery 1 u, s.2.1, (s.2.2 || (s.2.1 == some u))))) <$>
+          ($ᵗ Bool)
+
+/-- Key `1` has the target "the answer is the selected bit" once a bit is selected. -/
+def selTarget (s : St) : (k : Fin 2) → Option (H.Range k → Bool) :=
+  fun k => if k = 1 then s.2.1.map fun b u => u == b else none
+
+/-- A selected bit implies that key `0` is cached. -/
+def Selected (s : St) : Prop := s.2.1.isSome → (s.1 0).isSome
+
+/-- The outcomes of one step: nothing changes, or a signing writes and selects key `0`, or a
+read writes key `1` and updates the flag. -/
+theorem mem_support_signer (t : Bool) (s : St) (z : Unit × St)
+    (hz : z ∈ support ((signer t).run s)) :
+    z.2 = s ∨ (s.1 0 = none ∧ ∃ b, z.2 = (s.1.cacheQuery 0 b, some b, s.2.2)) ∨
+      (s.1 1 = none ∧ ∃ u, z.2 = (s.1.cacheQuery 1 u, s.2.1, (s.2.2 || (s.2.1 == some u)))) := by
+  rcases t with _ | _
+  · cases h : s.1 1 with
+    | some w =>
+      simp only [signer, h, StateT.run_mk, support_pure, Set.mem_singleton_iff] at hz
+      exact .inl (by rw [hz])
+    | none =>
+      simp only [signer, h, StateT.run_mk, support_map, Set.mem_image] at hz
+      obtain ⟨u, -, rfl⟩ := hz
+      exact .inr (.inr ⟨rfl, u, rfl⟩)
+  · cases h : s.1 0 with
+    | some w =>
+      simp only [signer, h, StateT.run_mk, support_pure, Set.mem_singleton_iff] at hz
+      exact .inl (by rw [hz])
+    | none =>
+      simp only [signer, h, StateT.run_mk, support_map, Set.mem_image] at hz
+      obtain ⟨b, -, rfl⟩ := hz
+      exact .inr (.inl ⟨rfl, b, rfl⟩)
+
+theorem keepsEntries_signer :
+    CacheProvenance.KeepsEntries signer Selected (fun s => s.1) selTarget := by
+  refine ⟨fun t s hs z hz => ?_, fun t s _ z hz k v hk => ?_, fun t s hs z hz k P hP => ?_⟩
+  · rcases mem_support_signer t s z hz with e | ⟨h, b, e⟩ | ⟨h, u, e⟩ <;> rw [e]
+    · exact hs
+    · simp [Selected, QueryCache.cacheQuery_self]
+    · simpa [Selected, QueryCache.cacheQuery_of_ne _ _ (by decide : (0 : Fin 2) ≠ 1)] using hs
+  · rcases mem_support_signer t s z hz with e | ⟨h, b, e⟩ | ⟨h, u, e⟩ <;> rw [e]
+    · exact hk
+    · have : k ≠ 0 := by rintro rfl; simp [h] at hk
+      simpa [QueryCache.cacheQuery_of_ne _ _ this] using hk
+    · have : k ≠ 1 := by rintro rfl; simp [h] at hk
+      simpa [QueryCache.cacheQuery_of_ne _ _ this] using hk
+  · rcases mem_support_signer t s z hz with e | ⟨h, b, e⟩ | ⟨h, u, e⟩ <;> rw [e]
+    · exact hP
+    · have : s.2.1 = none := by simpa [Selected, h] using hs
+      simp [selTarget, this] at hP
+    · simpa [selTarget] using hP
+
+/-- The signer with per-key tags added, keeping its own flag. -/
+noncomputable def tagged :
+    QueryImpl (Bool →ₒ Unit) (StateT (St × (Fin 2 → Option Bool)) ProbComp) :=
+  signer.extendState fun _ s _ s' tags =>
+    CacheProvenance.tagUpdate (fun s => s.1) selTarget s s' tags
+
+theorem provenanceStep_tagged :
+    CacheProvenance.ProvenanceStep tagged (fun s => Selected s.1) (fun s => s.1.1)
+      (fun s => selTarget s.1) (fun s => s.2) (fun s => s.1.2.2) := by
+  refine keepsEntries_signer.provenanceStep_extendState_of_tag _ id (fun s => s.1.2.2)
+    (fun _ _ _ _ _ => rfl) (fun t s _ z hz h => ?_) (fun t s _ z hz k v P cold hv hP ok => ?_)
+  · obtain ⟨hz, -⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+    rcases mem_support_signer t s.1 _ hz with e | ⟨-, b, e⟩ | ⟨-, u, e⟩ <;>
+      simp only at e <;> simp [e, h]
+  · obtain ⟨hz, -⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+    rcases mem_support_signer t s.1 _ hz with e | ⟨-, b, e⟩ | ⟨-, u, e⟩ <;> simp only at e
+    · simp [e, cold] at hv
+    · obtain rfl : k = 0 := by
+        by_contra hk
+        simp [e, QueryCache.cacheQuery_of_ne _ _ hk, cold] at hv
+      simp [selTarget] at hP
+    · obtain rfl : k = 1 := by
+        by_contra hk
+        simp [e, QueryCache.cacheQuery_of_ne _ _ hk, cold] at hv
+      cases hsel : s.1.2.1 with
+      | none => simp [selTarget, hsel] at hP
+      | some c =>
+        simp only [selTarget, hsel, ↓reduceIte, Option.map_some, Option.some.injEq] at hP
+        subst hP
+        simp only [e, QueryCache.cacheQuery_self, Option.some.injEq] at hv
+        subst hv
+        simp_all
+
+/-- A key written while it had a target, whose value satisfies that target, has set the
+signer's own flag. Here the target of key `1` is set by a signing query during the run. -/
+example {α : Type} (oa : OracleComp (Bool →ₒ Unit) α) (z : α × St × (Fin 2 → Option Bool))
+    (hz : z ∈ support ((simulateQ tagged oa).run ((∅, none, false), fun _ => none)))
+    (k : Fin 2) (v : Bool) (P : H.Range k → Bool) (htag : z.2.2 k = some true)
+    (hv : z.2.1.1 k = some v) (hP : selTarget z.2.1 k = some P) (ok : P v = true) :
+    z.2.1.2.2 = true :=
+  (CacheProvenance.provenance_of_mem_support provenanceStep_tagged oa _ (by simp [Selected])
+    (fun _ => rfl) z hz).flagged k v P htag hv hP ok
 
 /-! ## Descent along a path of slots -/
 
