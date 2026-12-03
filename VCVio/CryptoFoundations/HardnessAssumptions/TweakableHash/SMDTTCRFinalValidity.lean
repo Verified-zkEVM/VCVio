@@ -13,24 +13,52 @@ public import VCVio.OracleComp.EvalDist.AnswerMeasure
 /-!
 # Source-final-validity SM-DT-TCR
 
-This module defines the single-function, distinct-tweak, multi-target target-collision-resistance
-experiment with the source final-predicate semantics used by the EasyCrypt/BDHMS development.
-Every challenge and collection query is answered and recorded. The target cap, distinct target
-tweaks, and target/collection disjointness are checked by a sticky final-validity monitor and enter
-the final winning condition.
+This file defines single-function, distinct-tweak, multi-target target-collision resistance
+(SM-DT-TCR) with the final-predicate semantics of the EasyCrypt development of BDHMS24. The
+experiment samples a public seed and withholds it while the adversary selects targets: the
+adversary sends `(tweak, message)` pairs to the challenge oracle, which answers every query with its
+hash, and it may evaluate the other members of the collection. Every challenge and collection
+query is answered and recorded in a `TweakableHash.SourceFinalValidity.State`, whose validity bit is
+cleared by a query over the target cap, a repeated target tweak, or a target tweak also used in a
+collection query. After the seed is revealed, the adversary outputs an index `j` and a message `m`.
 
-`TweakableHash.SM_DT_TCR_Experiment` is the live rejection-on-arrival experiment. The declarations
-in `TweakableHash.SM_DT_TCR_SourceFinalValidity` name a distinct adaptive game and do not alter that
-experiment's oracle result types or winning condition, with a proved bridge between the two views:
-`TweakableHash.SM_DT_TCR_advantage_toSourceFinalValidity` converts an adversary against that
-experiment into one against this game at the same advantage.
+The adversary wins `TweakableHash.SM_DT_TCR_SourceFinalValidity.experiment` when the validity bit is
+still set, the challenge history has a `j`-th target `(t, mⱼ)`, `m ≠ mⱼ`, and
+`th.eval pk t m = th.eval pk t mⱼ`. The advantage
+`TweakableHash.SM_DT_TCR_SourceFinalValidity.advantage` is the probability of winning.
+
+`TweakableHash.SM_DT_TCR_Experiment` in `SMDTTCR.lean` is the rejection-on-arrival experiment. The
+declarations here, in the namespace `TweakableHash.SM_DT_TCR_SourceFinalValidity`, define a
+different adaptive game and leave that experiment's answer types and winning condition unchanged.
+`TweakableHash.SM_DT_TCR_advantage_toSourceFinalValidity`, in `ToFinalValidity.lean`, converts an
+adversary against that experiment into one against this game with the same advantage.
+
+## Main definitions
+
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.Problem`: the attacked hash, the collection and the
+  target cap. `TweakableHash.SM_DT_TCR_SourceFinalValidity.Problem.standalone` is the problem at
+  the empty collection.
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.Adversary`: the phases `choose` and `forge`.
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.challengeOracle`,
+  `TweakableHash.SM_DT_TCR_SourceFinalValidity.oracles`: the challenge oracle that answers every
+  query, and the three oracles over one monitor state.
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.experiment`,
+  `TweakableHash.SM_DT_TCR_SourceFinalValidity.advantage`: the experiment and the probability that
+  it returns `true`.
+
+## Main statements
+
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.challengeOracle_run`: every challenge query is
+  answered and recorded.
+* `TweakableHash.SM_DT_TCR_SourceFinalValidity.valid_eq_decide_valid_of_reachable`: on every state
+  that target selection can reach, the validity bit is `decide` of the final predicate.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 2 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6.
 -/
 
 @[expose] public section
@@ -62,7 +90,7 @@ def Problem.standalone (th : TweakableHash PkSeed Tweak M Y) (numTargets : ℕ) 
 abbrev challengeSpec (Tweak M Y : Type) : OracleSpec (Tweak × M) :=
   (Tweak × M) →ₒ Y
 
-/-- Challenge/collection histories and sticky source-final-validity bit. -/
+/-- The challenge history, the collection tweaks and the sticky validity bit. -/
 abbrev State (Tweak M : Type) : Type := SourceFinalValidity.State (Tweak × M) Tweak
 
 /-- An adversary for source-final-validity SM-DT-TCR. The seed is unavailable to `choose`; `forge`
@@ -78,9 +106,10 @@ structure Adversary (prob : Problem ι PkSeed Tweak M Y) where
 
 /-- The always-answering target oracle. Every query is appended in issue order; a cap, duplicate
 target tweak, or collection clash poisons final validity without changing the returned digest. -/
+@[simps]
 def challengeOracle [DecidableEq Tweak] (prob : Problem ι PkSeed Tweak M Y) (pk : PkSeed) :
-    QueryImpl (challengeSpec Tweak M Y) (StateT (State Tweak M) ProbComp) :=
-  fun tm => do
+    QueryImpl (challengeSpec Tweak M Y) (StateT (State Tweak M) ProbComp) where
+  toFun tm := do
     let st ← get
     set (st.recordTarget prob.numTargets Prod.fst tm)
     return prob.th.eval pk tm.1 tm.2
@@ -106,7 +135,8 @@ noncomputable def experiment [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
   | some (t, mj) =>
       return gameState.valid && decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj)
 
-/-- The source-final-validity SM-DT-TCR advantage. -/
+/-- The source-final-validity SM-DT-TCR advantage: the probability that `experiment adv` returns
+`true`. -/
 noncomputable def advantage [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
     {prob : Problem ι PkSeed Tweak M Y} (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment adv] {true}
@@ -118,7 +148,7 @@ variable [DecidableEq Tweak] {prob : Problem ι PkSeed Tweak M Y} {pk : PkSeed}
 theorem challengeOracle_run :
     (challengeOracle prob pk (t, m)).run st =
       pure (prob.th.eval pk t m, st.recordTarget prob.numTargets Prod.fst (t, m)) := by
-  simp [challengeOracle]
+  simp [challengeOracle_apply]
 
 /-! ## Run-level final-validity correspondence -/
 

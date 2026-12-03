@@ -22,8 +22,38 @@ basis element as `x i • g + y i • Z` gives a reduction to discrete logarithm
 `1 / |F|`. The index type carries an enumeration (`FinEnum`), so the experiment and the
 reduction sample their bases executably.
 
-Reference: Joseph Jaeger and Stefano Tessaro, *Expected-Time Cryptography: Generic Techniques
-and Applications to Concrete Soundness*, https://eprint.iacr.org/2020/1213, Lemma 3.
+The adversary is an `OracleComp spec` computation, and the experiment runs it with a handler
+`impl : QueryImpl spec (StateT σ ProbComp)` from an initial state `s`. The handler and state do
+not depend on the basis. The adversary may therefore share oracles, such as a random-oracle
+cache, with a surrounding computation. `plainExperiment` is the case of an adversary that only
+samples uniform values. Its generic-group bound is
+`DiscreteLogRelation.plainExperiment_ofGeneric_le`.
+
+## Main definitions
+
+* `DiscreteLogRelation.Adversary F G ι spec`: given a basis `ι → G`, compute coefficients
+  `ι → F` with access to the oracles in `spec`.
+* `DiscreteLogRelation.experiment`: the relation-finding experiment.
+* `DiscreteLogRelation.reduction`: the discrete-logarithm solver built from a relation finder.
+* `DiscreteLogRelation.plainExperiment`, `DiscreteLogRelation.plainReduction`: the experiment and
+  reduction for an adversary in `ProbComp`.
+
+## Main statements
+
+* `DiscreteLogRelation.experiment_le`: relation-finding success is at most the DLog success of
+  `reduction` plus `1 / |F|`.
+* `DiscreteLogRelation.prEvent_sum_mul_eq_zero_le`: a fixed nonzero coefficient vector has zero
+  scalar product with a uniform vector with probability at most `1 / |F|`.
+* `DiscreteLogRelation.queryBasis_empty_evalDistEq_scalar`: querying a fresh random oracle at
+  distinct labels gives the basis distribution of `experiment` when `a ↦ a • g` is a bijection
+  from `F` onto `G`.
+
+## References
+
+* J. Jaeger, S. Tessaro, *Expected-Time Cryptography: Generic Techniques and Applications to
+  Concrete Soundness*, TCC 2020, https://eprint.iacr.org/2020/1213, Lemma 3.
+* `DiscreteLogRelation.experiment_le` is the oracle-computation form of ironwood
+  `Zcash/Common/RelationProbabilityCoins.lean`.
 -/
 
 public section
@@ -35,11 +65,15 @@ namespace DiscreteLogRelation
 
 variable {F G ι κ σ : Type} {spec : OracleSpec κ}
 
-/-- A relation adversary returns coefficients for a supplied vector of group elements. -/
+/-- A relation adversary receives a basis `ι → G` and computes, with access to the oracles in
+`spec`, a coefficient vector `ι → F` for it. -/
 abbrev Adversary (F G ι : Type) (spec : OracleSpec κ) :=
   (ι → G) → OracleComp spec (ι → F)
 
-/-- Sample a uniform basis and accept a nonzero coefficient vector with vanishing group sum. -/
+/-- The discrete-log relation experiment. It samples a uniform `x : ι → F`, gives the adversary
+the basis `fun i => x i • g`, and runs it with the handler `impl` from state `s`. It returns
+`true` when the adversary's coefficients `a` are nonzero and `∑ i, a i • (x i • g) = 0`. The
+success probability is `Pr[experiment impl s g A = true]`. -/
 @[expose] def experiment [FinEnum ι]
     [Semiring F] [DecidableEq F] [SampleableType F]
     [AddCommMonoid G] [Module F G] [DecidableEq G]
@@ -49,8 +83,12 @@ abbrev Adversary (F G ι : Type) (spec : OracleSpec κ) :=
   let a ← (simulateQ impl (A (fun i => x i • g))).run' s
   return decide (a ≠ 0 ∧ ∑ i, a i • (x i • g) = 0)
 
-/-- Program the basis with the discrete-log challenge and extract by dividing its coefficient
-into the negated generator coefficient, returning zero when that denominator vanishes. -/
+/-- The discrete-logarithm solver built from a relation adversary. On input `(g, Z)` it samples
+uniform `x, y : ι → F`, runs the adversary on the basis `fun i => x i • g + y i • Z`, and receives
+coefficients `a`. It returns `-(∑ i, a i * x i) / (∑ i, a i * y i)` when the denominator is
+nonzero, and `0` otherwise. If `Z = z • g` with `g ≠ 0` and `a` is a relation on this basis,
+then `(∑ i, a i * x i) + z * (∑ i, a i * y i) = 0`, and the returned quotient is `z` whenever its
+denominator is nonzero. -/
 @[expose] def reduction [FinEnum ι]
     [Field F] [DecidableEq F] [SampleableType F]
     [AddCommMonoid G] [Module F G]
@@ -61,10 +99,11 @@ into the negated generator coefficient, returning zero when that denominator van
   let a ← (simulateQ impl (A (fun i => x i • g + y i • Z))).run' s
   return if ∑ i, a i * y i ≠ 0 then -(∑ i, a i * x i) / (∑ i, a i * y i) else 0
 
-/-- The empty auxiliary specification, with intrinsic private sampling passed through unchanged. -/
+/-- The handler for an adversary with private coins and no other oracles. It answers each
+`unifSpec` query by the same uniform sampling in `ProbComp`, keeps the trivial state `Unit`, and
+has no queries to answer for `emptySpec`. -/
 abbrev plainImpl : QueryImpl (unifSpec + emptySpec) (StateT Unit ProbComp) :=
-  QueryImpl.ofLift unifSpec (StateT Unit ProbComp) +
-    (fun t => PEmpty.elim t : QueryImpl emptySpec (StateT Unit ProbComp))
+  QueryImpl.ofLift unifSpec (StateT Unit ProbComp) + QueryImpl.empty (m := StateT Unit ProbComp)
 
 /-- Regard a probabilistic finder as a finder with private coins and no auxiliary oracles. -/
 @[expose] def plainAdversary (A : Adversary F G ι unifSpec) :
@@ -188,12 +227,12 @@ private theorem programmed_eq [Field F] [SampleableType (ι → F)]
           ($ᵗ (ι → F)) (A (fun i => t i • g))
           (fun y a => pure ((fun i => t i - y i * z), y, a))))))
 
-/-- Relation finding reduces to discrete logarithm with additive loss `1 / |F|`, including
-an empty input vector, for any nonzero generator. The implementation and initial state are fixed
-independently of the basis, so the finder can share an oracle cache with the computation from
-which it is extracted. This is the oracle-computation form of ironwood
-`Zcash/Common/RelationProbabilityCoins.lean`. The hidden mask is sampled independently after the
-adversary's output. -/
+/-- Relation finding reduces to discrete logarithm with additive loss `1 / |F|`: for any nonzero
+generator `g`, the probability that `experiment impl s g A` returns `true` is at most the DLog
+success probability of `reduction impl s A` plus `1 / |F|`. The bound includes an empty index
+type `ι`. Since the handler and initial state are fixed independently of the basis, the finder
+can share an oracle cache with the computation from which it is extracted. In the proof, the hidden
+mask `y` is sampled independently after the adversary's output. -/
 theorem experiment_le [FinEnum ι]
     [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G] [Module F G] [DecidableEq G]

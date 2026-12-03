@@ -1,0 +1,113 @@
+name: Writing
+
+# Advisory prose check. The checker reports suggestions as warning annotations and exits with
+# status 0 when it runs, even when it has suggestions. Checker errors and failures of its tests
+# fail the job. The same jobs warn about a title that does not follow CONTRIBUTING.md and note
+# changes under ToMathlib/, also without failing.
+#
+# The pull request title and body come from its author. Pass them to the scripts through
+# environment variables, and never interpolate them into a shell command.
+#
+# Both jobs run on every event, so a check on the current head is never skipped or cancelled.
+# They take about a minute, so the workflow has no concurrency group. An `edited` event can
+# change the base branch, which changes the prose to check, as well as the description.
+
+on:
+  # Pull requests, including a stacked one whose base is another pull request's branch.
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  prose:
+    name: Check Changed Prose (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      # Check out the pull request head, not the merge commit, so that annotation lines match
+      # the lines on the Files changed tab.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The writing checker and the Lean comment scanner come from the pinned PolyFun revision.
+      - uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+
+      - name: Test the writing checker
+        run: uv run --no-project --python 3.12 python scripts/test-check-writing.py
+
+      # The event's base commit can be missing from the branch histories if the base branch
+      # was rewritten after the event. A failed fetch fails the job.
+      - name: Fetch the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags origin "${BASE_SHA}"
+
+      # ToMathlib/ holds Mathlib-facing lemmas, so a change there may also belong upstream.
+      - name: Note changes under ToMathlib/
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! changed_files=$(git diff --name-only "${BASE_SHA}...HEAD" -- ToMathlib/); then
+            echo "::warning title=ToMathlib::The ToMathlib check could not run."
+            exit 0
+          fi
+          if [ -n "$changed_files" ]; then
+            count=$(printf '%s\n' "$changed_files" | wc -l)
+            echo "::notice title=ToMathlib::This pull request changes ${count} file(s) under ToMathlib/. Consider whether a corresponding Mathlib PR is needed."
+          fi
+
+      - name: Check the changed prose (warnings only)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --no-project --python 3.12 python scripts/check-writing.py --base "${BASE_SHA}" --github
+
+  description:
+    name: Check PR Description (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      # The format is the Title section of CONTRIBUTING.md. The warning does not repeat the title,
+      # so author text never reaches a workflow command.
+      - name: Check the pull request title (warnings only)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|refactor|perf|test|chore|ci)(\([^()]*[^()[:space:]][^()]*\))?!?: [^[:space:]]'
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo "::warning title=PR title::Write the title as <type>(<optional scope>): <subject>, with a type from the Title section of CONTRIBUTING.md."
+          fi
+
+      # Only the checker's command, its settings and vocabulary, and the PolyFun pin are needed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            lake-manifest.json
+            scripts/check-writing.py
+            scripts/check-writing.toml
+            scripts/polyfun.py
+            docs/agents/writing-vocabulary.md
+          sparse-checkout-cone-mode: false
+
+      # The writing checker and the Lean comment scanner come from the pinned PolyFun revision.
+      - uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+
+      - name: Check the pull request description (warnings only)
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n' "$PR_BODY" | uv run --no-project --python 3.12 python scripts/check-writing.py --stdin description --github

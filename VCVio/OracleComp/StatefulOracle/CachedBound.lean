@@ -1,0 +1,152 @@
+/-
+Copyright (c) 2026 ArkLib Contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: ArkLib Contributors
+-/
+
+module
+public import VCVio.OracleComp.StatefulOracle.Stages
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfinite
+public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
+public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
+public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
+import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
+
+/-!
+# Bad answers from a cached oracle
+
+The handler `QueryImpl.Stateful.inlineSide h` answers the side queries of a three-slot program
+with the side handler `h` and threads its state, so `(inlineSide h).runState st program` is a
+program over the imports and the keyed oracle. Running it against the keyed handler has the same
+joint law as running the original program against both handlers side by side
+(`QueryImpl.Stateful.run_simulateQ_runState_inlineSide`).
+The law `OracleComp.isQueryBoundP_runState_inlineSide` in `QueryBound.Simulation` preserves the
+bound on keyed queries. The law `worstCaseCostBound_runState_inlineSide` in `CostModel.Simulation`
+preserves the weighted bound when imports and side queries have zero weight.
+The random-oracle bounds for programs over
+`unifSpec + keyed` apply to the key cache of a three-slot experiment:
+
+* `prEvent_cached_le_of_bad_queries` instantiates the weighted bad-query bound
+  `OracleComp.prEvent_randomOracle_le_of_worstCaseCostBound`;
+* `prEvent_finalCache_hasBadAnswer_le` instantiates the bad-answer bound
+  `OracleComp.prEvent_run_hasBadAnswer_le`.
+
+A fixed-table run keeps its cache in agreement with the table (`fixedTable_agrees`).
+-/
+
+public section
+
+namespace StatefulOracle
+
+open OracleComp OracleSpec MeasureTheory
+open scoped ENNReal
+
+variable {ν ι D α : Type} {I : OracleSpec ν} {ambient : OracleSpec ι} {keyed : OracleSpec D}
+
+open QueryImpl.Stateful (inlineSide)
+
+variable [DecidableEq D]
+
+/-- A fixed-table run keeps the key cache in agreement with the table. -/
+theorem fixedTable_agrees (side : StatefulOracle I ambient) (g : ∀ t, keyed t)
+    (program : OracleComp (I + (ambient + keyed)) α) (state : side.State × keyed.QueryCache)
+    (hstate : state.2.AgreesWithFn (QueryImpl.ofFn g)) {z : α × (side.State × keyed.QueryCache)}
+    (hz : z ∈ support
+      ((simulateQ (side.prod (.fixedTable keyed g)).withImports.impl program).run state)) :
+    z.2.2.AgreesWithFn (QueryImpl.ofFn g) := by
+  refine simulateQ_run_preservesInv _ (fun s => s.2.AgreesWithFn (QueryImpl.ofFn g)) ?_
+    program state hstate z hz
+  rintro (n | w | t) st hst y hy
+  · simp only [add_apply_inl, QueryImpl.passthrough_add, QueryImpl.add_apply_inl,
+      QueryImpl.liftTarget_apply, QueryImpl.id'_apply, StateT.run_monadLift, monadLift_self,
+      bind_pure_comp, MonadAttach.support_map, support_liftM, OracleQuery.input_query,
+      OracleQuery.cont_query, Set.range_id, Set.image_univ, Set.mem_range] at hy
+    obtain ⟨_, rfl⟩ := hy
+    exact hst
+  · simp only [add_apply_inr, add_apply_inl, QueryImpl.passthrough_add, QueryImpl.add_apply_inr,
+      QueryImpl.parallelStateT_apply, StateT.run_mk, MonadAttach.support_map, Set.mem_image,
+      MonadAttach.mem_support, Prod.exists, Prod.map_apply, id_eq] at hy
+    obtain ⟨a, b, -, rfl⟩ := hy
+    exact hst
+  · simp only [add_apply_inr, QueryImpl.passthrough_add, QueryImpl.add_apply_inr,
+      QueryImpl.parallelStateT_apply, StateT.run_mk, MonadAttach.support_map, Set.mem_image,
+      Prod.exists, Prod.map_apply, id_eq] at hy
+    obtain ⟨a, b, hab, rfl⟩ := hy
+    refine QueryImpl.PreservesInv.withCaching_agreesWithFn _ (QueryImpl.ofFn g)
+      (fun t u hu => ?_) t st.2 hst (a, b) hab
+    change u ∈ support (pure (g t) : OracleComp I _) at hu
+    simpa using hu
+
+variable [∀ t, SampleableType (keyed t)]
+
+/-- Bound a cached experiment by the total weight of its keyed queries. For each fixed table,
+each execution from a possible initial side state that satisfies the event must exhibit a bad key
+in the final cache. The bound is
+`OracleComp.prEvent_randomOracle_le_of_worstCaseCostBound` for the program with its side inlined.
+Coin and side queries carry no weight. -/
+theorem prEvent_cached_le_of_bad_queries (side : StatefulOracle unifSpec ambient)
+    (program : OracleComp (unifSpec + (ambient + keyed)) α) (error : D → ℝ≥0∞)
+    (B : ℝ≥0∞)
+    (hbound : WorstCaseCostBound program
+      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B)
+    (event : α → Prop) (bad : D → (∀ q, keyed q) → Prop)
+    (hbad : ∀ t g, Pr{let u ← $ᵗ (keyed t)}[bad t (Function.update g t u)] ≤ error t)
+    (htrace : ∀ st ∈ support side.init, ∀ g (z : α × side.State × keyed.QueryCache),
+      z ∈ support ((simulateQ (side.prod (.fixedTable keyed g)).withImports.impl program).run
+        (st, (∅ : keyed.QueryCache))) → event z.1 → ∃ t, z.2.2 t ≠ none ∧ bad t g) :
+    Pr{let z ← (side.prod (.cached keyed)).experiment program}[event z] ≤ B := by
+  have law (oracle : StatefulOracle unifSpec keyed) (st : side.State) (cache : oracle.State) :
+      (fun z : ((α × side.State) × QueryLog keyed) × oracle.State =>
+        (z.1.1.1, z.1.1.2, z.2)) <$>
+        (((simulateQ (unifSpec.passthrough + oracle.impl.withLogging)
+          ((inlineSide side.impl).runState st program)).run).run cache) =
+        (simulateQ (side.prod oracle).withImports.impl program).run (st, cache) := by
+    rw [← QueryImpl.Stateful.run_simulateQ_runState_inlineSide side.impl oracle.impl,
+      ← map_run_simulateQ_passthrough_add_withLogging, Functor.map_map]
+  change Pr{let z ← ((side.init >>= fun st => pure (st, (∅ : keyed.QueryCache))) >>=
+    fun init => (simulateQ (side.prod (.cached keyed)).withImports.impl program).run' init)}[
+      event z] ≤ B
+  simp only [bind_assoc, pure_bind]
+  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun st hst => ?_
+  have hlaw := law (.cached keyed) st (∅ : keyed.QueryCache)
+  change _ <$> randomOracleLoggedRun ((inlineSide side.impl).runState st program) = _ at hlaw
+  rw [StateT.run'_eq, ← hlaw, Functor.map_map, prEvent_map]
+  refine prEvent_randomOracle_le_of_worstCaseCostBound ((inlineSide side.impl).runState st program)
+    (event ∘ Prod.fst) bad error B
+    (_root_.worstCaseCostBound_runState_inlineSide side.impl program error st hbound)
+    (fun g z hz he => ?_) hbad
+  have hfix := law (.fixedTable keyed g) st (∅ : keyed.QueryCache)
+  change _ <$> fixedTableLoggedRun ((inlineSide side.impl).runState st program) g ∅ = _ at hfix
+  have hz' : (z.1.1.1, z.1.1.2, z.2) ∈ support
+      ((simulateQ (side.prod (.fixedTable keyed g)).withImports.impl program).run
+        (st, (∅ : keyed.QueryCache))) := by
+    rw [← hfix, support_map]
+    exact Set.mem_image_of_mem _ hz
+  obtain ⟨t, ht, hb⟩ := htrace st hst g _ hz' he
+  exact ⟨t, (cache_ne_none_or_mem_freshKeysOfLog_of_mem_support_fixedTableLoggedRun g _ ∅ hz t
+    ht).resolve_left (by simp), hb⟩
+
+/-- Bound the probability that the final key cache contains a bad answer by `Q * ⨆ t, ε t`. The
+program makes at most `Q` keyed queries, and `ε t` bounds the probability of a bad uniform answer
+at `t`. The bound is `OracleComp.prEvent_run_hasBadAnswer_le` for the program with its side
+inlined. -/
+theorem prEvent_finalCache_hasBadAnswer_le (side : StatefulOracle unifSpec ambient)
+    (bad : (t : D) → keyed t → Prop) (ε : D → ℝ≥0∞)
+    (hbad : ∀ t, Pr{let u ← ($ᵗ keyed t : ProbComp (keyed t))}[bad t u] ≤ ε t)
+    {counts : ℕ ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
+    (hcounts : ∀ t, counts (.inr (.inr t)))
+    (program : OracleComp (unifSpec + (ambient + keyed)) α) (Q : ℕ)
+    (hQ : IsQueryBoundP program counts Q) :
+    Pr{let z ← (side.prod (.cached keyed)).experimentWithState program}[
+      z.2.2.HasBadAnswer bad] ≤ Q * ⨆ t, ε t := by
+  change Pr{let z ← ((side.init >>= fun st => pure (st, (∅ : keyed.QueryCache))) >>=
+    fun init => (simulateQ (side.prod (.cached keyed)).withImports.impl program).run init)}[
+      z.2.2.HasBadAnswer bad] ≤ _
+  simp only [bind_assoc, pure_bind]
+  refine prEvent_bind_le_of_forall_le _ _ _ fun st => ?_
+  rw [← QueryImpl.Stateful.run_simulateQ_runState_inlineSide side.impl (cached keyed).impl
+    program st (∅ : keyed.QueryCache), prEvent_map]
+  exact prEvent_run_hasBadAnswer_le bad ε hbad ((inlineSide side.impl).runState st program)
+    (OracleComp.isQueryBoundP_runState_inlineSide side.impl program st hcounts hQ)
+
+end StatefulOracle

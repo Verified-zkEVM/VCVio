@@ -5,18 +5,47 @@ Authors: Devon Tuma
 -/
 module
 
-public import VCVio.EvalDist.Defs.Semantics.Core
-public import ToMathlib.Probability.Kernel.Subprobability
+public import PolyFun.Control.Monad.Measure.SemanticsVia
+public import VCVio.EvalDist.Defs.Measure.Core
+public import ToMathlib.MeasureTheory.Measure.GiryMonad
+public import ToCslib.Probability.Kernel.Subprobability
 
 /-!
 # Kernel-valued evaluation semantics
 
-This module bundles a measurably parameterized family of computations as a Mathlib kernel. Closed
-computations denote measures; a family `f : ρ → m α` denotes a kernel precisely when the family
-of output measures is measurable in `ρ`.
+A single computation `mx : m α` denotes a measure `𝒟[mx]`. This file treats a family of
+computations `f : ρ → m α`, indexed by an input `r : ρ`, as a Mathlib kernel from `ρ` to `α`:
+the kernel sends `r` to `𝒟[f r]`. A kernel must be measurable in its input: the family defines
+a kernel exactly when `fun r => 𝒟[f r]` is measurable. On a discrete input type every
+family is measurable.
 
-The resulting kernel is automatically subprobabilistic. If the family is lossless, it is a Markov
-kernel. Monad bind is composition of the input measure with the continuation kernel.
+The kernel is a subprobability kernel, since each `𝒟[f r]` has total mass at most one. When each
+`𝒟[f r]` is a probability measure, the kernel is a Markov kernel. Monad bind becomes kernel
+composition: `𝒟[mx >>= f]` is `𝒟[mx]` bound with the kernel of `f`, and the kernel of
+`fun r => f r >>= g` is the kernel of `g` composed with the kernel of `f`. These forms let a proof
+use Mathlib's kernel API for sequential composition.
+
+## Main definitions
+
+* `evalDistKernel f hf`: the kernel `r ↦ 𝒟[f r]`, given a proof `hf` that it is measurable.
+* `evalDistKernelOfDiscrete f`: the same kernel on a discrete input type, with no measurability
+  proof.
+* `SemanticsVia.evalDistKernel`: the kernel of a family under a bundled semantics `SemanticsVia m`
+  in place of the `EvalDistSemantics` instance.
+* `ReaderT.evalDistKernel`: a reader computation as a kernel from environments to outputs.
+* `StateT.evalDistKernel`: a state computation as a kernel from the initial state to pairs of a
+  result and a final state.
+
+## Main statements
+
+* `evalDist_bind_eq_comp`: `𝒟[mx >>= f]` is `Measure.bind 𝒟[mx] (evalDistKernel f hf)`.
+* `evalDistKernel_bind`: the kernel of `fun r => f r >>= g` is
+  `evalDistKernel g hg ∘ₖ evalDistKernel f hf`.
+* `isMarkovKernel_evalDistKernel`: the kernel of a family of probability measures is Markov.
+* `StateT.evalDistKernel_bind`: the kernel of a stateful bind is the composition of the two
+  kernels, where the continuation receives the result and the final state of the first step.
+* `StateT.evalDist_run'`: discarding the final state takes the first marginal of the output
+  measure.
 -/
 
 @[expose] public section
@@ -32,13 +61,17 @@ section
 
 variable {ρ : Type w}
 
-/-- The kernel denoted by a measurably parameterized family of computations. -/
+/-- The kernel `r ↦ 𝒟[f r]` of a family of computations `f : ρ → m α`. The proof `hf` that
+this map is measurable is what makes it a kernel. Use it to state bind as kernel composition
+(`evalDist_bind_eq_comp`, `evalDistKernel_bind`) and to apply Mathlib's kernel lemmas to
+families of computations. -/
 noncomputable def evalDistKernel [EvalDistSemantics m]
     [MeasurableSpace ρ] [MeasurableSpace α] (f : ρ → m α)
     (hf : Measurable fun r => 𝒟[f r]) : Kernel ρ α :=
   ⟨fun r => 𝒟[f r], hf⟩
 
-/-- On a discrete input space, every computation-valued family defines a kernel. -/
+/-- The kernel `r ↦ 𝒟[f r]` on a discrete input type `ρ`, where every family of computations is
+measurable and no proof is needed. -/
 noncomputable def evalDistKernelOfDiscrete [EvalDistSemantics m]
     [MeasurableSpace ρ] [DiscreteMeasurableSpace ρ] [MeasurableSpace α]
     (f : ρ → m α) : Kernel ρ α :=
@@ -125,7 +158,8 @@ namespace SemanticsVia
 
 variable [Monad m]
 
-/-- A local bundled semantics turns a measurable family of surface computations into a kernel. -/
+/-- The kernel `r ↦ sem.evalDist (f r)` of a family of computations under the bundled semantics
+`sem : SemanticsVia m`, given a proof `hf` that this map is measurable. -/
 noncomputable def evalDistKernel (sem : SemanticsVia m)
     [MeasurableSpace ρ] [MeasurableSpace α] (f : ρ → m α)
     (hf : Measurable fun r => sem.evalDist (f r)) : Kernel ρ α :=

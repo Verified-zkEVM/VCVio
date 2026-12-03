@@ -16,46 +16,83 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 /-!
 # Source-final-validity SM-DT-UD
 
-SM-DT-UD asks an adversary to distinguish sampled images of one tweakable hash from samples of
-an explicit output distribution. The public seed is sampled by the experiment and withheld while
-the adversary selects target tweaks through the challenge oracle and evaluates the shared hash
-collection. The seed is revealed only after those oracles have been removed.
+This file defines single-function, distinct-tweak, multi-target undetectability (SM-DT-UD) with the
+final-validity semantics of its source games. SM-DT-UD asks an adversary to distinguish sampled
+images of one tweakable hash from samples of an explicit output distribution. The experiment
+samples a public seed and withholds it while the adversary, in the phase `pick`, selects target
+tweaks through the challenge oracle and evaluates the shared hash collection. The experiment
+reveals the seed only after it has removed those oracles, and the adversary, in the phase
+`distinguish`, outputs a bit.
 
 In the real world, a challenge at `t` samples `x ← inputGen` from the subspace `M'` and returns
-`th.eval pk t (emb x)`. In the ideal world it returns `y ← outputGen`. Both worlds answer and
-record every query. The sticky final-validity monitor checks the target cap, distinct target
-tweaks, and target/collection disjointness only in the experiment's final conjunction; repeated
-collection-only tweaks remain valid. These declarations live in
-`TweakableHash.SM_DT_UD_SourceFinalValidity` so that the winning semantics are visible at every
-public use site.
+`th.eval pk t (emb x)`. In the ideal world it returns `y ← outputGen`. Both worlds answer and record
+every query in a `TweakableHash.SourceFinalValidity.State`. Its sticky validity bit checks the
+target cap, distinct target tweaks, and the disjointness of target and collection tweaks, and only
+the final conjunction of the experiment reads it; repeated collection-only tweaks remain valid.
+The experiment `TweakableHash.SM_DT_UD_SourceFinalValidity.experiment world adv` outputs the
+adversary's bit conjoined with the validity bit. The advantage
+`TweakableHash.SM_DT_UD_SourceFinalValidity.advantage` is the distinguishing advantage
+`|Pr[real = true] - Pr[ideal = true]|` of the two worlds, computed as
+`MeasureTheory.Measure.boolDist`. Every declaration is in the namespace
+`TweakableHash.SM_DT_UD_SourceFinalValidity`, which marks the presentation in its name.
 
-The subspace the hidden input is drawn from is carried as its own type `M'` together with an
-injective `emb : M' → M`, matching `TweakableHash.SM_DT_PRE_Problem`. A subspace carved out of `M`
-by a predicate is the case `M' := Subtype p`, `emb := Subtype.val` (`Subtype.val_injective`); the
-unrestricted notion is recovered exactly at `M' := M`, `emb := id` (`Function.injective_id`), so
-the parameterization costs no generality. It buys the ability to state bounds in `|M'|` rather than
-`|M|`. `Problem.HasUniformInputs` and `Problem.HasUniformOutputs` identify the distributional
-instance in which the hidden input is uniform on the subspace and the ideal response is uniform on
-the output space. A strict subspace is the case a reduction meets when the challenge must be
-distributed as the value it replaces — a digest, for a hash chain.
+The distributional predicates `Problem.HasUniformInputs` and `Problem.HasUniformOutputs` do not
+identify this presentation with the rejection-on-arrival game `TweakableHash.SM_DT_UD_Experiment`,
+in which an invalid challenge query gets no answer. The game conversion
+`TweakableHash.SM_DT_UD_advantage_toSourceFinalValidity`, in `ToFinalValidity.lean`, relates the
+two: it sends an adversary against the rejection-on-arrival game to one against this game with the
+same advantage.
 
-These distributional predicates do not identify the final-validity presentation with the
-rejection-on-arrival presentation in which an invalid challenge query returns no answer. Relating
-the two presentations for SM-DT-UD requires a separate game conversion.
+## Main definitions
 
-The source security quantity `advantage` is the distinguishing advantage
-`|Pr[real = true] - Pr[ideal = true]|` of the two worlds.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.World`: the real and the ideal world.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.Problem`: the attacked hash, the subspace embedding,
+  the input and output distributions, the collection and the target cap.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.Problem.HasUniformInputs`,
+  `TweakableHash.SM_DT_UD_SourceFinalValidity.Problem.HasUniformOutputs`: the input distribution is
+  uniform on `M'`, and the output distribution is uniform on `Y`.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.Adversary`: the phases `pick` and `distinguish`.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.response`: one challenge response in a given world.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.challengeOracle`,
+  `TweakableHash.SM_DT_UD_SourceFinalValidity.oracles`: the challenge oracle that answers every
+  query, and the three oracles over one monitor state.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.experiment`: the experiment in one world.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.RealSuccess`,
+  `TweakableHash.SM_DT_UD_SourceFinalValidity.IdealSuccess`,
+  `TweakableHash.SM_DT_UD_SourceFinalValidity.advantage`: the probabilities that the experiment
+  returns `true` in each world, and the distance between them.
+
+## Main statements
+
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.challengeOracle_run`: every challenge query is
+  answered and recorded.
+* `TweakableHash.SM_DT_UD_SourceFinalValidity.valid_eq_decide_valid_of_reachable`: on every state
+  that `pick` can reach, the validity bit is `decide` of the final predicate.
+
+## Implementation notes
+
+The subspace of the hidden input is a type `M'` of its own together with an injective
+`emb : M' → M`, as in `TweakableHash.SM_DT_PRE_Problem`. A subspace of `M` cut out by a predicate is
+the case `M' := Subtype p`, `emb := Subtype.val` (`Subtype.val_injective`); the unrestricted notion
+is exactly the case `M' := M`, `emb := id` (`Function.injective_id`). The parameter therefore
+loses no generality. It lets bounds be stated in `|M'|` rather than `|M|`.
+`Problem.HasUniformInputs` and `Problem.HasUniformOutputs` pick out the instance in which the hidden
+input is uniform on the subspace and the ideal response is uniform on the output space. A
+reduction meets a strict subspace when the challenge must have the distribution of the value that
+the reduction substitutes it for, such as a digest in a hash chain.
 
 ## References
 
-- Barbosa, Dupressoir, Grégoire, Hülsing, Meijers and Strub, *Machine-Checked Security for XMSS as
-  in RFC 8391 and SPHINCS+*, [ePrint 2023/408](https://eprint.iacr.org/2023/408), Figs. 5, 6 and 9,
-  and `TweakableHashFunctions.Collection.SMDTUDC` in the accompanying EasyCrypt development.
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [BDGHMS23] Barbosa, Dupressoir, Grégoire, Hülsing, Meijers and Strub, *Machine-Checked Security
+  for XMSS as in RFC 8391 and SPHINCS+*, [ePrint 2023/408](https://eprint.iacr.org/2023/408),
+  Figs. 5, 6 and 9, and `TweakableHashFunctions.Collection.SMDTUDC` in the accompanying EasyCrypt
+  development.
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 4 and Def. 7.
-- Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum Ethereum*,
-  [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 5 for the subspace-indexed uniform
-  distributions. Its invalid-query behavior is rejection-on-arrival rather than final validity.
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 5 for the
+  subspace-indexed uniform distributions. Its invalid-query behavior is rejection-on-arrival rather
+  than final validity.
 -/
 
 @[expose] public section
@@ -161,11 +198,12 @@ def response (world : World)
 
 /-- The always-answering challenge oracle. Every query is appended to the target history; a cap,
 duplicate-target, or collection clash poisons final validity without changing the response. -/
+@[simps]
 def challengeOracle [DecidableEq Tweak] (world : World)
     (prob : Problem ι PkSeed Tweak M M' Y) (pk : PkSeed) :
     QueryImpl (challengeSpec Tweak Y)
-      (StateT (State Tweak) ProbComp) :=
-  fun t => do
+      (StateT (State Tweak) ProbComp) where
+  toFun t := do
     let y ← (response world prob pk t :
       StateT (State Tweak) ProbComp Y)
     let st ← get
@@ -194,18 +232,21 @@ noncomputable def experiment [DecidableEq Tweak]
   let b ← adv.distinguish privateState pk
   return gameState.valid && b
 
-/-- Success probability when challenges are sampled hash images. -/
+/-- The probability that the experiment returns `true` when challenges are sampled hash
+images. -/
 noncomputable def RealSuccess [DecidableEq Tweak]
     {prob : Problem ι PkSeed Tweak M M' Y} (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment .real adv] {true}
 
-/-- Success probability when challenges are sampled directly from `outputGen`. -/
+/-- The probability that the experiment returns `true` when challenges are sampled directly from
+`outputGen`. -/
 noncomputable def IdealSuccess [DecidableEq Tweak]
     {prob : Problem ι PkSeed Tweak M M' Y} (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment .ideal adv] {true}
 
-/-- Source SM-DT-UD advantage: the distinguishing advantage `Measure.boolDist` between the real
-and ideal worlds. -/
+/-- The source-final-validity SM-DT-UD advantage: the distinguishing advantage
+`|Pr[real = true] - Pr[ideal = true]|`, computed as `MeasureTheory.Measure.boolDist` of the output
+distributions of `experiment .real adv` and `experiment .ideal adv`. -/
 noncomputable def advantage [DecidableEq Tweak]
     {prob : Problem ι PkSeed Tweak M M' Y} (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment .real adv].boolDist 𝒟[experiment .ideal adv]
@@ -221,7 +262,7 @@ theorem challengeOracle_run :
     (challengeOracle world prob pk t).run st =
       (fun y => (y, st.recordTarget prob.numTargets id t)) <$>
         response world prob pk t := by
-  simp [challengeOracle, Functor.map_map]
+  simp [challengeOracle_apply, Functor.map_map]
 
 /-! ## Run-level final-validity correspondence -/
 

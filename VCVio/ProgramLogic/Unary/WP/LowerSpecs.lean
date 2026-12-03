@@ -16,34 +16,50 @@ Under the lower reading (`open scoped OracleComp.Lower`), a triple `⦃ r ⦄ oa
 lower bound `r ≤ wp oa post` on the expectation of `post`. These `@[spec]` rules let core's
 `vcgen` step through the primitives of oracle computations in that reading.
 
-## Exact rules
+## Main statements
 
-The registered rules are exact: their precondition is the expectation of the postcondition.
+* `OracleComp.Lower.Spec.query`, `OracleComp.Lower.Spec.monadLift_query`: a query integrates the
+  postcondition against its answer measure.
+* `OracleComp.Lower.Spec.uniformSample`: a uniform draw averages the postcondition,
+  `(∑' x, post x) / Nat.card β` (`OracleComp.Lower.wp_uniformSample_eq_tsum`); `$[0..n]` reaches
+  the query rule through the unfolding of `ProbComp.uniformFin`.
+* `OracleComp.Lower.Spec.liftComp`, `OracleComp.Lower.Spec.monadLift_liftComp`: lifting along an
+  inclusion of uniform specifications keeps the expectation, and `vcgen` continues into the
+  lifted program.
+* `OracleComp.Lower.Spec.query_iInf`, `OracleComp.Lower.Spec.monadLift_query_iInf`,
+  `OracleComp.Lower.Spec.uniformSample_iInf`: a lower bound at every answer of a query or value
+  of a uniform draw bounds its expectation.
+* `OracleComp.Lower.Spec.replicate_iInf`: the expectation of `oa.replicate n` is at least the
+  smallest value of the postcondition on a list of `n` possible outputs of `oa`.
+* `OracleComp.Lower.Spec.ofSupport`: a lower bound at every possible output of a program bounds
+  its expectation.
 
-* `Spec.query`, `Spec.monadLift_query`: a query integrates the postcondition against its answer
-  measure.
-* `Spec.uniformSample`: a uniform draw averages the postcondition, `(∑' x, post x) / Nat.card β`
-  (`wp_uniformSample_eq_tsum`); `$[0..n]` reaches the query rule through the unfolding of
-  `ProbComp.uniformFin`.
-* `Spec.liftComp`, `Spec.monadLift_liftComp`: lifting along an inclusion of uniform specifications
-  keeps the expectation, and `vcgen` continues into the lifted program.
+## Implementation notes
+
+### Exact rules
+
+The rules registered by default are exact: their precondition is the expectation of the
+postcondition. They are `Spec.query`, `Spec.monadLift_query`, `Spec.uniformSample`,
+`Spec.liftComp` and `Spec.monadLift_liftComp`.
 
 An exact rule keeps the value of a fractional event, but `vcgen` does not descend under the
 integral or sum it produces: a draw followed by more program leaves the verification condition
 `r ≤ ∫⁻ u, wp (rest u) post ∂μ`, whose inner expectations the `wp` equations of
 `VCVio.ProgramLogic.Unary.HoareTriple` compute.
 
-## Pointwise rules
+### Pointwise rules
 
 A lower bound that holds at every answer holds in expectation, because answer measures are
-probability measures. The pointwise rules state that with core's indexed infimum
-`Lean.Order.iInf`, which `vcgen` splits into one verification condition per answer, so it descends
-through every draw; they lose the averaging of a fractional event and serve for bounds that hold
-on every path, such as events of probability one. They are registered, above the exact rules, in
-the scope `OracleComp.Lower.Pointwise`: `open scoped OracleComp.Lower.Pointwise in vcgen`.
+probability measures. The pointwise rules (the rules named `*_iInf` and `Spec.ofSupport`) state
+that with core's indexed infimum `Lean.Order.iInf`, which `vcgen` splits into one verification
+condition per answer. With them `vcgen` descends through every draw. They lose the averaging of a
+fractional event and serve for bounds that hold on every path, such as events of probability
+one. The `*_iInf` rules are registered, above the exact rules, in the scope
+`OracleComp.Lower.Pointwise`: `open scoped OracleComp.Lower.Pointwise in vcgen`.
 
-`Spec.ofSupport` bounds an opaque sub-program on its support. It fits every program, so it is
-not registered; `vcgen [Spec.ofSupport keygen]` splits the infimum over the support of `keygen`.
+`Spec.ofSupport` bounds an opaque sub-program on its support. Since the rule fits every
+program, it is not registered. Pass it explicitly as `vcgen [Spec.ofSupport keygen]` to
+introduce an output and its support hypothesis.
 -/
 
 public section
@@ -81,8 +97,10 @@ theorem Spec.query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) {epost
   ⟨(wp_HasQuery_query t post).ge⟩
 
 /-- The expectation of a uniform draw is the average of the postcondition. -/
-theorem wp_uniformSample_eq_tsum (β : Type) [SampleableType β] (post : β → ℝ≥0∞) :
-    OracleComp.ProgramLogic.wp ($ᵗ β) post = (∑' x, post x) / Nat.card β := by
+theorem wp_uniformSample_eq_tsum (β : Type) [SampleableType β] (post : β → ℝ≥0∞)
+    (epost : EStack⟨⟩ := Lean.Order.bot) :
+    Std.WP.wp ($ᵗ β) post epost = (∑' x, post x) / Nat.card β := by
+  change OracleComp.ProgramLogic.wp ($ᵗ β) post = _
   let : MeasurableSpace β := ⊤
   rw [wp_eq_lintegral _ _ Measurable.of_discrete, SampleableType.evalDist_uniformSample,
     ProbabilityTheory.uniformOn, ProbabilityTheory.cond, Measure.restrict_univ,
@@ -95,7 +113,7 @@ theorem wp_uniformSample_eq_tsum (β : Type) [SampleableType β] (post : β → 
 theorem Spec.uniformSample (β : Type) [SampleableType β] (post : β → ℝ≥0∞)
     {epost : EStack⟨⟩} :
     ⦃ (∑' x, post x) / Nat.card β ⦄ ($ᵗ β) ⦃ post; epost ⦄ :=
-  ⟨(wp_uniformSample_eq_tsum β post).ge⟩
+  ⟨(wp_uniformSample_eq_tsum β post epost).ge⟩
 
 end exact
 
@@ -138,42 +156,43 @@ theorem Spec.monadLift_query_iInf (t : spec.Domain) (post : spec.Range t → ℝ
       (MonadLift.monadLift (liftM (OracleSpec.query t) : OracleQuery spec (spec.Range t)) :
         OracleComp spec (spec.Range t))
     ⦃ post; epost ⦄ := by
-  rw [MAlgOrdered.iInf_eq_iInf]
+  rw [LeanOrder.iInf_eq_iInf]
   exact ⟨iInf_le_wp _ post⟩
 
 /-- A lower bound at every answer of a query bounds its expectation. -/
 theorem Spec.query_iInf (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) {epost : EStack⟨⟩} :
     ⦃ Lean.Order.iInf post ⦄ (HasQuery.query t : OracleComp spec (spec.Range t))
     ⦃ post; epost ⦄ := by
-  rw [MAlgOrdered.iInf_eq_iInf]
+  rw [LeanOrder.iInf_eq_iInf]
   exact ⟨iInf_le_wp _ post⟩
 
 /-- A lower bound at every value of a uniform draw bounds its expectation. -/
 theorem Spec.uniformSample_iInf (β : Type) [SampleableType β] (post : β → ℝ≥0∞)
     {epost : EStack⟨⟩} :
     ⦃ Lean.Order.iInf post ⦄ ($ᵗ β) ⦃ post; epost ⦄ := by
-  rw [MAlgOrdered.iInf_eq_iInf]
+  rw [LeanOrder.iInf_eq_iInf]
   exact ⟨iInf_le_wp _ post⟩
+
+/-- A lower bound at every possible output bounds the expectation.
+Pass `vcgen [Spec.ofSupport oa]` to introduce the output and its support hypothesis. -/
+theorem Spec.ofSupport (oa : OracleComp spec α) (post : α → ℝ≥0∞) {epost : EStack⟨⟩} :
+    ⦃ Lean.Order.iInf fun a => Lean.Order.iInf fun _ : a ∈ support oa => post a ⦄
+      oa ⦃ post; epost ⦄ := by
+  refine ⟨(wp_const oa _).symm.trans_le (wp_mono_of_support oa fun x hx => ?_)⟩
+  let bound (a : α) := Lean.Order.iInf fun _ : a ∈ support oa => post a
+  exact le_trans (Lean.Order.iInf_le bound x)
+    (Lean.Order.iInf_le (fun _ : x ∈ support oa => post x) hx)
 
 /-- The expectation of `oa.replicate n` is at least its smallest value on a list of `n` possible
 outputs of `oa`. -/
 theorem Spec.replicate_iInf (n : ℕ) (oa : OracleComp spec α) (post : List α → ℝ≥0∞)
     {epost : EStack⟨⟩} :
-    ⦃ Lean.Order.iInf fun xs : {xs : List α // xs.length = n ∧ ∀ x ∈ xs, x ∈ support oa} =>
-        post xs.1 ⦄ oa.replicate n ⦃ post; epost ⦄ := by
-  rw [MAlgOrdered.iInf_eq_iInf]
-  refine ⟨(wp_const (oa.replicate n) _).symm.trans_le
-    (wp_mono_of_support (oa.replicate n) fun xs hxs => ?_)⟩
-  exact iInf_le (fun xs : {xs : List α // xs.length = n ∧ ∀ x ∈ xs, x ∈ support oa} =>
-    post xs.1) ⟨xs, by rwa [support_replicate] at hxs⟩
-
-/-- A lower bound at every possible output bounds the expectation. Not registered, since it fits
-every program; `vcgen [Spec.ofSupport oa]` splits the infimum over the support of `oa`. -/
-theorem Spec.ofSupport (oa : OracleComp spec α) (post : α → ℝ≥0∞) {epost : EStack⟨⟩} :
-    ⦃ Lean.Order.iInf fun a : {a // a ∈ support oa} => post a.1 ⦄ oa ⦃ post; epost ⦄ := by
-  rw [MAlgOrdered.iInf_eq_iInf]
-  exact ⟨(wp_const oa _).symm.trans_le (wp_mono_of_support oa fun x hx =>
-    iInf_le (fun a : {a // a ∈ support oa} => post a.1) ⟨x, hx⟩)⟩
+    ⦃ Lean.Order.iInf fun xs : List α =>
+        Lean.Order.iInf fun _ : xs.length = n ∧ ∀ x ∈ xs, x ∈ support oa => post xs ⦄
+      oa.replicate n ⦃ post; epost ⦄ := by
+  have h := Spec.ofSupport (oa.replicate n) post (epost := epost)
+  rw [support_replicate] at h
+  exact h
 
 end pointwise
 

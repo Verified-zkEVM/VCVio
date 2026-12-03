@@ -87,6 +87,10 @@ private def tryCloseRelGoalAtCoreGateway : TacticM Bool := do
           | exact OracleComp.ProgramLogic.Relational.relTriple_true _ _
           | exact OracleComp.ProgramLogic.Relational.relTriple_post_const
               (fun _ _ => by trivial)))
+  -- The fallback below needs the goal to fix the postcondition: on any other goal, such as one
+  -- that still starts with a binder, `trivial` meets the postcondition as a metavariable and
+  -- keeps applying `And.intro` to it.
+  | .unknown => return false
   | _ =>
       if goalKind.canTryImmediateClose then
         tryCloseRelGoalImmediate
@@ -452,7 +456,7 @@ private def runRelationalVCSpecRule
 
 /-- Try deterministic relational structural rules via cached `@[vcspec]`
 before the bespoke structural dispatcher. -/
-private def runDeterministicRelVCSpecRule : TacticM Bool := do
+private def runDeterministicRelVCSpecRule : TacticM Bool := withMainContext do
   withVCGenRegisteredTiming do
     let target ← instantiateMVars (← getMainTarget)
     let some (oa, ob, _) := relationalGoalParts? target | return false
@@ -466,7 +470,7 @@ private def runDeterministicRelVCSpecRule : TacticM Bool := do
 /-- Try direct discrimination-tree hits for the current pair of computations.
 This is a default-safe registered-rule tier because it does not scan unrelated
 fallback theorems or choose among broad search candidates. -/
-private def runDirectRelVCSpecRule : TacticM Bool := do
+private def runDirectRelVCSpecRule : TacticM Bool := withMainContext do
   withVCGenRegisteredTiming do
     let target ← instantiateMVars (← getMainTarget)
     let some kind :=
@@ -559,7 +563,8 @@ def findRegisteredRVCGenRuleCandidates : TacticM (Array VCSpecEntry) := do
         return found
     return #[]
 
-private def relHintCandidateSteps (hintName : Name) : TacticM (Array PlannedStep) := do
+private def relHintCandidateSteps (hintName : Name) :
+    TacticM (Array PlannedStep) := withMainContext do
   let genericStep :=
     mkRVCGenPlannedStep
       "rvcgen explicit hint"

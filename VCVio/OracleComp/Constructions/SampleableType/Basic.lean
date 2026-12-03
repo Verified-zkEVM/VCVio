@@ -17,27 +17,62 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
 # Canonical uniform samplers: the `$ᵗ` notation class
 
-`SampleableType β` gives the notation `$ᵗ β` its meaning: an executable `ProbComp β` together
-with the one law that makes it a *uniform* sampler, `𝒟[$ᵗ β] = uniformOn Set.univ` for every
-measurable structure with measurable singletons. The law is part of the contract because no
-consumer wants a canonical sampler that is not uniform; it is the only field besides the
-program, and every construction below discharges it once.
+`SampleableType β` gives a type `β` a canonical uniform sampler `$ᵗ β : ProbComp β`. An instance
+promises two things: a program `SampleableType.selectElem` that makes only `unifSpec` queries,
+and a proof that its output measure `𝒟[$ᵗ β]` is `uniformOn Set.univ` for every measurable
+structure on `β` with measurable singletons. Here `𝒟` is the output measure under which each
+`unifSpec` query `n` has a uniform answer in `Fin (n + 1)`
+(`OracleSpec.UniformAnswerMeasure.unifSpec`). Unlike
+`ProbComp.HasUniformSelect`, the class certifies full support and the uniform output measure.
 
-Nonemptiness of `β` follows from having a sampler at all (`SampleableType.nonempty`), and
-finiteness and full operational support follow from the law (`SampleableType.finite`,
-`support_uniformSample`). The two `Prop`-valued facts are instances so that a hypothesis
-`[SampleableType β]` supplies them wherever Mathlib asks, but at low priority: ordinary
-instances such as `Finite.of_fintype` and `instNonemptyOfInhabited` are tried first, so a fact
-about `Fin 3` never routes through sampler code and the sampler instances only answer for types
-whose finiteness is known through nothing else (typically `spec.Range t` under
-`[∀ t, SampleableType (spec.Range t)]`). Since the classes are propositions, which instance
-answers is invisible to definitional equality (`docs/agents/gotchas.md` §8b).
+An instance also makes `β` nonempty (`SampleableType.nonempty`) and finite
+(`SampleableType.finite`), and the sampler can output every element (`support_uniformSample`).
+Products, vectors, functions from a `FinEnum` type, matrices, and transport along an equivalence
+build samplers together with their uniformity proofs. A nonempty `FinEnum` type gets an executable
+sampler from its enumeration. `SampleableType.ofFintype` gives a noncomputable sampler for any
+nonempty `Fintype`.
 
-Products, vectors, and equivalences transport the sampler together with its law.
+## Main definitions
+
+* `SampleableType β`: a uniform sampler for `β` with a proof of uniformity.
+* `uniformSample β`, written `$ᵗ β`: the sampler of the `SampleableType β` instance.
+* `SampleableType.Fin n`: the sampler `$[0..n]` of `Fin (n + 1)`, one `unifSpec` query.
+* `SampleableType.ofEquiv e`: the sampler of `α` mapped along `e : α ≃ β`.
+* `FinEnum.SampleableType α`: draw a uniform index and return the element of `α` at that index.
+* `SampleableType.ofFintype α`: a noncomputable sampler through `Fintype.equivFin`.
+* `SampleableType.vector α n`: `n` independent draws from `$ᵗ α`, collected in a `Vector α n`.
+* `uniformSampleImpl`: the handler that answers each query `t` of `spec` with
+  `$ᵗ spec.Range t`.
+
+## Main statements
+
+* `SampleableType.evalDist_uniformSample`: `$ᵗ β` has the uniform output measure.
+* `support_uniformSample`: every element of `β` is a possible output of `$ᵗ β`.
+* `SampleableType.uniformSample_prod_eq_bind`: a uniform pair is a uniform first coordinate
+  followed by an independent uniform second coordinate.
+* `SampleableType.evalDist_vector`: independent uniform entries give a uniform vector.
+* `uniformSampleImpl.support_simulateQ`: answering queries with `uniformSampleImpl` keeps the
+  set of possible outputs.
+
+## Implementation notes
+
+`SampleableType.nonempty` and `SampleableType.finite` are instances: a hypothesis
+`[SampleableType β]` supplies `Nonempty β` and `Finite β` wherever Mathlib asks for them. They
+have low priority: ordinary instances such as `Finite.of_fintype` and `instNonemptyOfInhabited`
+are tried first, and a fact about `Fin 3` never goes through sampler code. The sampler instances
+only answer for types whose finiteness is known through nothing else, typically `spec.Range t`
+under `[∀ t, SampleableType (spec.Range t)]`. Since the two classes are propositions, which
+instance answers is invisible to definitional equality (`docs/agents/gotchas.md` §8b).
+
+The noncomputable samplers `SampleableType.piOfFintype` and `SampleableType.subtype` are
+definitions rather than instances. This keeps them from competing with executable samplers built
+from `FinEnum`. The noncomputable instance `instSampleableTypePiFintype` has low priority for the
+same reason.
 -/
 
 public section
@@ -46,8 +81,10 @@ universe u v w
 
 open ENNReal MeasureTheory ProbabilityTheory
 
-/-- A canonical uniform sampler for `β`, written `$ᵗ β`: an executable program whose output
-measure is uniform for every measurable structure with measurable singletons. -/
+/-- A uniform sampler for `β`, written `$ᵗ β`: a `ProbComp β` program, which makes only
+`unifSpec` queries, together with a proof that its output measure is `uniformOn Set.univ` for
+every measurable structure on `β` with measurable singletons. An instance forces `β` to be
+nonempty and finite. -/
 class SampleableType (β : Type) where
   /-- The canonical sampler of `β`, written `$ᵗ β`. -/
   selectElem : ProbComp β
@@ -56,7 +93,9 @@ class SampleableType (β : Type) where
     ∀ [MeasurableSpace β] [MeasurableSingletonClass β],
       𝒟[selectElem] = uniformOn Set.univ
 
-/-- Select uniformly from the type `β` using a type-class provided definition. -/
+/-- The canonical uniform sampler of `β`, written `$ᵗ β`: the program `selectElem` of the
+`SampleableType β` instance. `SampleableType.evalDist_uniformSample` states that its output
+measure is uniform. -/
 @[expose]
 def uniformSample (β : Type) [h : SampleableType β] : ProbComp β := h.selectElem
 
@@ -108,7 +147,8 @@ lemma support_uniformSample_nonempty : (support ($ᵗ α)).Nonempty :=
 
 section instances
 
-/-- The uniform sampler of `Fin (n + 1)`. -/
+/-- The uniform sampler of `Fin (n + 1)`: the program `$[0..n]`, which is the single query `n`
+to `unifSpec`. -/
 @[expose, reducible] def SampleableType.Fin (n : ℕ) : SampleableType (Fin (n + 1)) where
   selectElem := $[0..n]
   evalDist_selectElem_eq_uniform := by
@@ -162,7 +202,8 @@ lemma uniformSample_prod (α β : Type) [SampleableType α] [SampleableType β] 
     $ᵗ (α × β) = (·, ·) <$> ($ᵗ α) <*> ($ᵗ β) :=
   rfl
 
-/-- Transport a uniform sampler along an equivalence. -/
+/-- Transport a uniform sampler along an equivalence: sample `α` and apply `e : α ≃ β`. The
+result is uniform on `β` because `e` is a bijection. -/
 @[expose, reducible] def SampleableType.ofEquiv {α β : Type} [SampleableType α] (e : α ≃ β) :
     SampleableType β where
   selectElem := e <$> ($ᵗ α)
@@ -175,15 +216,17 @@ lemma uniformSample_prod (α β : Type) [SampleableType α] [SampleableType β] 
     rw [evalDist_map_of_discrete, SampleableType.evalDist_uniformSample]
     exact map_uniformOn_univ_of_bijective Measurable.of_discrete e.bijective
 
-/-- Any finitely enumerable type can be sampled uniformly using the underlying equivalence. -/
+/-- Sample a nonempty `FinEnum` type by drawing a uniform index in `Fin (FinEnum.card α)` (one
+`unifSpec` query) and returning the element at that index. The sampler is executable because
+the enumeration is computable. -/
 instance FinEnum.SampleableType (α : Type) [h : FinEnum α] [Nonempty α] : SampleableType α :=
   haveI : NeZero (FinEnum.card α) := NeZero.mk FinEnum.card_ne_zero
   SampleableType.ofEquiv h.equiv.symm
 
-/-- Noncomputable bridge from a nonempty `Fintype` with decidable equality to `SampleableType`,
-via `Fintype.equivFin`. Used by downstream instances (e.g. `Sym α n`, `Equiv.Perm α`, `β ↪ α`)
-whose Mathlib `Fintype` instances are not paired with a `FinEnum`. Provided as a `def` rather
-than an `instance` to avoid overlap with `FinEnum.SampleableType`. -/
+/-- Build a uniform sampler from `[Fintype α]` and `[Nonempty α]` by transporting the sampler
+of `Fin (Fintype.card α)` along `Fintype.equivFin`. It is noncomputable because
+`Fintype.equivFin` is. A proof can install it with `letI := SampleableType.ofFintype α` when it
+needs uniform sampling and has no chosen enumeration. -/
 @[reducible] noncomputable def SampleableType.ofFintype (α : Type)
     [Fintype α] [Nonempty α] : SampleableType α :=
   haveI : NeZero (Fintype.card α) := ⟨Fintype.card_ne_zero⟩
@@ -243,7 +286,17 @@ instance instFintypeVector (α : Type u) (n : ℕ) [Fintype α] : Fintype (Vecto
 instance instFiniteVector (α : Type u) (n : ℕ) [Finite α] : Finite (Vector α n) :=
   Finite.of_equiv (Fin n → α) (arrayVectorEquivFin α n).symm
 
-/-- Sample a `Vector α n` by independently sampling `α` at each index. -/
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Nat.card_arrayVector (α : Type u) (n : ℕ) : Nat.card (Vector α n) = Nat.card α ^ n := by
+  rw [Nat.card_congr (arrayVectorEquivFin α n), Nat.card_fun, Nat.card_fin]
+
+/-- The array-backed `Vector α n` has `|α| ^ n` elements. -/
+theorem Fintype.card_arrayVector (α : Type u) (n : ℕ) [Fintype α] :
+    Fintype.card (Vector α n) = Fintype.card α ^ n := by
+  rw [Fintype.card_congr (arrayVectorEquivFin α n), Fintype.card_fun, Fintype.card_fin]
+
+/-- Sample a `Vector α n` by `n` independent draws from `$ᵗ α`, pushed in order. Its output
+measure is uniform (`SampleableType.evalDist_vector`). -/
 def SampleableType.vector (α : Type) [SampleableType α] : (n : ℕ) → ProbComp (Vector α n)
   | 0 => pure #v[]
   | m + 1 => Vector.push <$> SampleableType.vector α m <*> ($ᵗ α)
@@ -299,29 +352,22 @@ instance instSampleableTypeMatrix {α ι κ : Type} [FinEnum ι] [FinEnum κ] [S
     SampleableType (Matrix ι κ α) :=
   inferInstanceAs (SampleableType (ι → κ → α))
 
-/-- Discoverability wrapper: `SampleableType (α ⊕ β)` follows from `FinEnum` on each side
-plus nonemptiness of the sum, via Mathlib's `FinEnum.sum` instance and
-`FinEnum.SampleableType`. Listed explicitly so users can see it in the instance set rather
-than relying on a multi-step search. -/
+/-- `SampleableType (α ⊕ β)` from `FinEnum` on each side and nonemptiness of the sum, through
+Mathlib's `FinEnum.sum` instance and `FinEnum.SampleableType`. Instance search finds it without
+this declaration; it is stated so that a reader can see it in the instance list. -/
 instance instSampleableTypeSum {α β : Type} [FinEnum α] [FinEnum β]
     [Nonempty (α ⊕ β)] : SampleableType (α ⊕ β) :=
   inferInstance
 
-/-- Discoverability wrapper: `SampleableType (Finset α)` for `FinEnum α`. Uniform sampling
-draws every subset of `α` with the same probability (`2^|α|` outcomes). `Finset α` is always
-inhabited by `∅`, so no `Nonempty` hypothesis is needed. -/
+/-- `SampleableType (Finset α)` for `FinEnum α`, stated so that a reader can see it in the
+instance list. Uniform sampling draws every subset of `α` with the same probability (`2^|α|`
+outcomes). `Finset α` is always inhabited by `∅`, and no `Nonempty` hypothesis is needed. -/
 instance instSampleableTypeFinset {α : Type} [FinEnum α] : SampleableType (Finset α) :=
   inferInstance
 
-/-- Uniform sampling of size-`n` multisets over a `FinEnum` type. `Sym α n` is the correct finite
-analogue of `Multiset α`: a plain `Multiset α` is unbounded in multiplicity and thus not finite,
-while `Sym α n` is finite whenever `α` is. We obtain a *computable* uniform sampler from the
-canonical enumeration `Sym.finEnum`; for a base type with only a `Fintype` instance use
-`SampleableType.ofFintype` instead.
-
-Note this is genuinely uniform on multisets: mapping a uniform `List.Vector α n` through
-`Sym.ofVector` is *not* (it weights each multiset by its number of orderings), so we enumerate
-`Sym α n` canonically rather than pushing forward from vectors. -/
+/-- Sample a size-`n` multiset uniformly using `Sym.finEnum n`. Each multiset occurs once in
+the enumeration. Sampling a uniform vector and forgetting its order would weight each
+multiset by the number of vectors that represent it. -/
 instance instSampleableTypeSym {α : Type} {n : ℕ} [FinEnum α] [Nonempty α] :
     SampleableType (Sym α n) :=
   letI : FinEnum (Sym α n) := Sym.finEnum n
@@ -329,8 +375,8 @@ instance instSampleableTypeSym {α : Type} {n : ℕ} [FinEnum α] [Nonempty α] 
   FinEnum.SampleableType _
 
 /-- Uniform sampling of permutations of a `FinEnum` type. `Equiv.Perm α` has `n!` elements when
-`Fintype.card α = n`. We obtain a *computable* uniform sampler from the canonical enumeration
-`Equiv.Perm.finEnum`. Useful for shuffle-based protocols and oblivious-permutation games. -/
+`Fintype.card α = n`. The sampler draws a uniform index in `Equiv.Perm.finEnum`, for example
+to choose a shuffle in a protocol. -/
 instance instSampleableTypePerm {α : Type} [FinEnum α] :
     SampleableType (Equiv.Perm α) :=
   letI : FinEnum (Equiv.Perm α) := Equiv.Perm.finEnum
@@ -339,8 +385,9 @@ instance instSampleableTypePerm {α : Type} [FinEnum α] :
 
 /-- Uniform sampling of injections `β ↪ α` for `FinEnum` types. The number of such embeddings is
 `α.card! / (α.card - β.card)!` when `β.card ≤ α.card`, else `0`; the `Nonempty (β ↪ α)`
-hypothesis rules out the latter case. We obtain a *computable* uniform sampler from the canonical
-enumeration `Function.Embedding.finEnum` (itself computable, unlike Mathlib's `Fintype (β ↪ α)`). -/
+hypothesis rules out the latter case. The sampler draws a uniform index in the computable
+enumeration `Function.Embedding.finEnum`; Mathlib's `Function.Embedding.fintype` is
+noncomputable. -/
 instance instSampleableTypeEmbedding {β α : Type}
     [FinEnum β] [FinEnum α] [Nonempty (β ↪ α)] :
     SampleableType (β ↪ α) :=
@@ -371,10 +418,13 @@ open OracleSpec OracleComp
 
 variable {ι : Type*} {spec : OracleSpec ι}
 
-/-- Given that the output type of all oracles has a `SampleableType` instance, replace all queries
-with uniformly random responses by calling the corresponding `uniformSample` at each query. -/
+/-- The handler that answers each query `t` of `spec` with a fresh uniform sample
+`$ᵗ spec.Range t`. Running `simulateQ uniformSampleImpl oa` turns an `OracleComp spec`
+computation into a `ProbComp`; `uniformSampleImpl.evalDist_simulateQ` shows that the output
+measure is unchanged when `spec` has uniform answers. -/
 @[expose] def uniformSampleImpl [∀ i, SampleableType (spec.Range i)] :
-    QueryImpl spec ProbComp := fun t => $ᵗ spec.Range t
+    QueryImpl spec ProbComp where
+  toFun t := $ᵗ spec.Range t
 
 /-- A uniformly sampled implementation answers each query with the uniform sampler for
 that query's response type. -/
@@ -389,10 +439,8 @@ variable [∀ i, SampleableType (spec.Range i)]
 /-- Interpreting queries by full-support samplers preserves operational reachability. -/
 @[simp]
 lemma support_simulateQ {α : Type} (oa : OracleComp spec α) :
-    support (simulateQ uniformSampleImpl oa) = support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t next ih => simp [ih]
+    support (simulateQ uniformSampleImpl oa) = support oa :=
+  support_simulateQ_of_support_eq_univ _ (fun t => by simp) oa
 
 /-- Full-support query sampling also preserves the finite support when answers are enumerable. -/
 @[simp]

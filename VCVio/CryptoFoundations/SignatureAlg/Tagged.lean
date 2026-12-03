@@ -15,39 +15,42 @@ import VCVio.OracleComp.QueryTracking.SubSpec
 
 A budget on an unforgeability adversary, `IsQueryBoundP (adv.main pk) p n`, counts the queries
 of the adversary's own program. The experiment around it also queries the ambient oracles, to
-generate keys, answer signing queries and verify the forgery, so the budget is not a bound on the
-queries of the experiment. Tagging separates the two: the *tagged experiment* runs the scheme
-with every query tagged `k₀` and the adversary with every ambient query tagged `k₁`, over
-`spec.tagged K`.
-
-* `simulateQ_untag_unforgeableExperiment_tagWith`: forgetting the tags of the tagged experiment
-  gives the unforgeability experiment, so any statement about a run of the experiment under a
-  handler `so` is a statement about a run of the tagged experiment under `so ∘ₛ untag`.
-* `isQueryBoundP_unforgeableExperiment_tagWith`: the adversary's budget `n` for `p` is a budget
-  `n` of the whole tagged experiment for any predicate `q` that no `k₀`-tagged query satisfies
-  and whose `k₁`-tagged queries are `p`-queries.
-
-With `IsQueryBoundP.cnt_le_of_mem_support_run_extendState`, the two give a pathwise count of the
+generate keys, answer signing queries and verify the forgery. The budget is therefore not a bound
+on the queries of the experiment. Tagging separates the two: the *tagged experiment* runs the
+scheme with every query tagged `k₀` and the adversary with every ambient query tagged `k₁`, over
+`spec.tagged K`. The two tagged-experiment results below, together with
+`OracleComp.IsQueryBoundP.cnt_le_of_mem_support_run_extendState`, give a pathwise count of the
 adversary's queries on every run of the experiment under any stateful handler.
 
-The budget transport rests on `isQueryBoundP_runWithSigningOracle_simulateQ_addLift`: running a
-program through an interpretation of its ambient oracles and a signing oracle, where each
-`p`-query of the program, ambient or signing, costs at most one `q`-query and every other query
-costs none, a `p`-budget of the program becomes a `q`-budget of the run. When key generation makes
-no `q`-query and verification up to `V`, an adversary's budget `n` gives the budget `n + V` of the
-experiment (`isQueryBoundP_unforgeableExperiment_mapOracles_add`) and of its transcript
-(`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_add`). Two instances are named:
+The budget bounds rest on `isQueryBoundP_runWithSigningOracle_simulateQ_addLift`. Run a program
+through an interpretation `G` of its ambient oracles and a signing oracle, where each `p`-query of
+the program, ambient or signing, costs at most one `q`-query and every other query costs none.
+Then a `p`-budget of the program is a `q`-budget of the run.
 
-* key generation, signing and verification make no `q`-query, and the budget is a budget of the
-  experiment (`isQueryBoundP_unforgeableExperiment_mapOracles`) and of its transcript
-  (`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles`); the tagged experiment is the case
-  in which `G` tags;
-* the budget counts signing queries, each signature makes at most one `q`-query and nothing else
-  makes any, and the number of signing queries bounds the `q`-queries of the transcript experiment
-  (`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_sign`).
+## Main statements
 
-The interpreted adversary makes only ambient queries of a predicate that every interpretation
-`G t` respects (`allQueriesSatisfy_mapOracles`).
+* `SignatureAlg.simulateQ_untag_unforgeableExperiment_tagWith`: forgetting the tags of the tagged
+  experiment gives the unforgeability experiment. Any statement about a run of the experiment
+  under a handler `so` is therefore a statement about a run of the tagged experiment under
+  `so ∘ₛ untag`.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_tagWith`: the adversary's budget `n` for `p`
+  is a budget `n` of the whole tagged experiment for any predicate `q` that no `k₀`-tagged query
+  satisfies and whose `k₁`-tagged queries are `p`-queries.
+* `SignatureAlg.isQueryBoundP_runWithSigningOracle_simulateQ_addLift`: the budget bound for the
+  run with the signing oracle described above.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_mapOracles_add`,
+  `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_add`: when key generation
+  makes no `q`-query and verification up to `V`, an adversary's budget `n` gives the budget
+  `n + V` of the experiment and of its transcript.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_mapOracles`,
+  `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles`: when key generation,
+  signing and verification make no `q`-query, the budget is a budget of the experiment and of its
+  transcript. The tagged experiment is the case in which `G` tags.
+* `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_sign`: when the budget
+  counts signing queries, each signature makes at most one `q`-query and nothing else makes any,
+  the number of signing queries bounds the `q`-queries of the transcript experiment.
+* `SignatureAlg.allQueriesSatisfy_mapOracles`: the interpreted adversary makes only ambient
+  queries of a predicate that every interpretation `G t` respects.
 -/
 
 public section
