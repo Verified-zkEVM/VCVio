@@ -14,43 +14,54 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 # Provenance of cache entries
 
 A stateful handler `so : QueryImpl spec (StateT σ ProbComp)` keeps a cache `cache s` of a hash
-oracle `C` inside its state. Each step either leaves the cache unchanged or writes one new entry
-at a key that was not cached (`OracleComp.CacheProvenance.WritesOnce`). The function `written`
-names the entry a step writes. The state also carries *targets*: a key may have a target
-predicate `tgt s k` on its answers. A target may be set by any step, but once set it never
-changes.
+oracle `C` inside its state. The state also carries *targets*: a key `k` may have a target
+predicate `tgt s k` on its answers. Suppose that from every state satisfying an invariant `I`,
+each step only adds cache entries and keeps every target that is set
+(`OracleComp.CacheProvenance.KeepsEntries`). A step may write any number of entries, and it may
+set new targets.
 
-`OracleComp.CacheProvenance.update` extends the state with a ghost write log and a flag. Each
-write appends its key and value to the log, tagged with whether the key had a target before the
-step. The write sets the flag if that target holds of the value. Then on every reachable state
-(`OracleComp.CacheProvenance.provenance_of_mem_support`):
+The provenance of an entry is recorded per key, in two more parts of the state that the handler
+maintains (`OracleComp.CacheProvenance.ProvenanceStep`):
 
-* the cache is the initial cache together with the log, and the log writes each key once, never
-  at an initially cached key;
-* every tagged entry still has a target, and if that target holds of the entry's value, the flag
-  is set.
+* a tag `tag s k`: `none` while `k` has not been written during the run, and `some b` once it
+  has, where `b` says whether `k` had a target just before the step that wrote it;
+* a flag `flag s`, which stays set once set, and is set by every step that writes a key whose
+  target, before the step, holds of the value written.
 
-Entries written before their key had a target are untagged and carry no claim. A step that both
-sets a target and writes its key therefore does not set the flag.
+On every reachable state (`OracleComp.CacheProvenance.provenance_of_mem_support`) the cache
+extends the initial cache, a key is tagged exactly when it was written during the run, and every
+entry written while its key had a target has set the flag if that target holds. In particular, a
+key whose target is set from the start and whose value written during the run satisfies it has
+set the flag (`OracleComp.CacheProvenance.flag_of_mem_support`). Entries written before their key
+had a target, including those written by the step that sets the target, are tagged `some false`
+and carry no claim.
 
-`QueryImpl.withCaching` writes once, with a cache as its whole state
-(`OracleComp.CacheProvenance.writesOnce_withCaching`); its targets can depend only on the cache.
-Targets set by other parts of the state need a handler whose state holds them, as in a signing
-oracle that fixes the targets of the positions it signs.
+The tag and the flag are read through lenses, so a handler can keep them in its own state and
+prove `ProvenanceStep` for it. In particular the flag lens may be a ghost flag the handler already
+keeps: `flag_mono` and `flag_hit` are then the two facts to check about it, and the conclusions
+apply to that flag directly. Alternatively, `extendState` with
+`OracleComp.CacheProvenance.ghostUpdate` adds them to any handler that keeps its entries
+(`OracleComp.CacheProvenance.KeepsEntries.provenanceStep_extendState`). `QueryImpl.withCaching`
+keeps its entries (`OracleComp.CacheProvenance.keepsEntries_withCaching`).
 
 ## Main definitions
 
-* `OracleComp.CacheProvenance.WritesOnce so cache tgt written`: every step writes at most the one
-  fresh entry `written` names, and keeps every target that is set.
-* `OracleComp.CacheProvenance.update tgt written`: append each write to the log and test it
-  against its key's target.
-* `OracleComp.CacheProvenance.Provenance cache tgt c₀`: the invariant on the extended state.
+* `OracleComp.CacheProvenance.KeepsEntries so I cache tgt`: on `I`-states, every step keeps every
+  cache entry and every target that is set, and preserves `I`.
+* `OracleComp.CacheProvenance.ProvenanceStep so I cache tgt tag flag`: moreover, every step tags
+  the keys it writes and sets the flag when a write hits its target.
+* `OracleComp.CacheProvenance.Provenance`: the invariant on a state.
+* `OracleComp.CacheProvenance.ghostUpdate cache tgt`: the tag and flag updates, for `extendState`.
 
 ## Main statements
 
-* `OracleComp.CacheProvenance.provenance_of_mem_support`: every reachable state of the extended
-  handler satisfies `Provenance`.
-* `OracleComp.CacheProvenance.writesOnce_withCaching`: a cached handler writes once.
+* `OracleComp.CacheProvenance.provenance_of_mem_support`: every reachable state satisfies
+  `Provenance`.
+* `OracleComp.CacheProvenance.flag_of_mem_support`: a key written during the run, whose initial
+  target holds of its value, has set the flag.
+* `OracleComp.CacheProvenance.KeepsEntries.provenanceStep_extendState`: `ghostUpdate` makes a
+  handler that keeps its entries satisfy `ProvenanceStep`.
+* `OracleComp.CacheProvenance.keepsEntries_withCaching`: a cached handler keeps its entries.
 -/
 
 public section
@@ -61,185 +72,202 @@ namespace OracleComp.CacheProvenance
 
 variable {ι κ σ : Type} {spec : OracleSpec ι} {C : OracleSpec κ}
 
-/-- A log entry: the key, the value written, and whether the key had a target when written. -/
-abbrev Entry (C : OracleSpec κ) := (k : κ) × (C.Range k × Bool)
-
-/-- Whether the target `P`, if there is one, holds of `v`. -/
-@[expose] def hit {k : κ} : Option (C.Range k → Bool) → C.Range k → Bool
-  | some P, v => P v
-  | none, _ => false
-
-/-- Every step of `so` either leaves the cache unchanged or writes the value `v` at a key `k` that
-was not cached, as `written` names; and every target that is set stays the same. -/
-structure WritesOnce [DecidableEq κ] (so : QueryImpl spec (StateT σ ProbComp))
-    (cache : σ → C.QueryCache)
-    (tgt : σ → (k : κ) → Option (C.Range k → Bool))
-    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)) : Prop where
-  /-- A step that writes nothing leaves the cache unchanged. -/
-  cache_eq_of_none : ∀ t s z, z ∈ support ((so t).run s) → written t s z.1 z.2 = none →
-    cache z.2 = cache s
-  /-- A step that writes `v` at `k` writes it at an uncached key, and nothing else. -/
-  cache_eq_of_some : ∀ t s z, z ∈ support ((so t).run s) → ∀ k v,
-    written t s z.1 z.2 = some ⟨k, v⟩ → cache s k = none ∧ cache z.2 = (cache s).cacheQuery k v
+/-- From every state satisfying `I`, every step of `so` preserves `I`, keeps every cache entry,
+and keeps every target that is set. A step may add any number of entries and set new targets. -/
+structure KeepsEntries (so : QueryImpl spec (StateT σ ProbComp)) (I : σ → Prop)
+    (cache : σ → C.QueryCache) (tgt : σ → (k : κ) → Option (C.Range k → Bool)) : Prop where
+  /-- Every step preserves `I`. -/
+  preserves : so.PreservesInv I
+  /-- A cached entry stays. -/
+  cache_mono : ∀ t s, I s → ∀ z ∈ support ((so t).run s), ∀ k v, cache s k = some v →
+    cache z.2 k = some v
   /-- A target that is set stays the same. -/
-  frozen : ∀ t s z, z ∈ support ((so t).run s) → ∀ k P, tgt s k = some P → tgt z.2 k = some P
+  frozen : ∀ t s, I s → ∀ z ∈ support ((so t).run s), ∀ k P, tgt s k = some P →
+    tgt z.2 k = some P
 
-/-- Append each write to the log, tagged with whether its key had a target before the step, and
-set the flag if that target holds of the value written. -/
-@[expose] def update (tgt : σ → (k : κ) → Option (C.Range k → Bool))
-    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k))
-    (t : ι) (s : σ) (u : spec.Range t) (s' : σ) (q : List (Entry C) × Bool) :
-    List (Entry C) × Bool :=
-  match written t s u s' with
-  | none => q
-  | some ⟨k, v⟩ => (q.1 ++ [⟨k, (v, (tgt s k).isSome)⟩], q.2 || hit (tgt s k) v)
+/-- A handler that keeps its entries and moreover maintains the tag `tag` and the flag `flag`:
+every step tags each key it writes with whether the key had a target before the step, leaves
+the other tags alone, keeps the flag once set, and sets it when a write hits the key's target. -/
+structure ProvenanceStep (so : QueryImpl spec (StateT σ ProbComp)) (I : σ → Prop)
+    (cache : σ → C.QueryCache) (tgt : σ → (k : κ) → Option (C.Range k → Bool))
+    (tag : σ → κ → Option Bool) (flag : σ → Bool) : Prop
+    extends KeepsEntries so I cache tgt where
+  /-- A key written by the step is tagged with whether it had a target before the step. -/
+  tag_write : ∀ t s, I s → ∀ z ∈ support ((so t).run s), ∀ k v, cache s k = none →
+    cache z.2 k = some v → tag z.2 k = some (tgt s k).isSome
+  /-- A key the step does not write keeps its tag. -/
+  tag_keep : ∀ t s, I s → ∀ z ∈ support ((so t).run s), ∀ k,
+    (cache s k).isNone = (cache z.2 k).isNone → tag z.2 k = tag s k
+  /-- The flag stays set. -/
+  flag_mono : ∀ t s, I s → ∀ z ∈ support ((so t).run s), flag s = true → flag z.2 = true
+  /-- A write that satisfies its key's target, as it was before the step, sets the flag. -/
+  flag_hit : ∀ t s, I s → ∀ z ∈ support ((so t).run s), ∀ k v P, cache s k = none →
+    cache z.2 k = some v → tgt s k = some P → P v = true → flag z.2 = true
 
-/-- The provenance invariant on a state `s` with log `log` and flag `flag`, from the initial cache
-`c₀`. -/
-structure Provenance [DecidableEq κ] (cache : σ → C.QueryCache)
-    (tgt : σ → (k : κ) → Option (C.Range k → Bool)) (c₀ : C.QueryCache)
-    (st : σ × List (Entry C) × Bool) : Prop where
-  /-- The cache holds the initial entries and the logged ones. -/
-  cache_eq_some_iff : ∀ k v, cache st.1 k = some v ↔
-    c₀ k = some v ∨ ∃ b, (⟨k, (v, b)⟩ : Entry C) ∈ st.2.1
-  /-- The log writes each key once. -/
-  nodup : (st.2.1.map Sigma.fst).Nodup
-  /-- The log writes only keys that were not initially cached. -/
-  fresh : ∀ e ∈ st.2.1, c₀ e.1 = none
-  /-- A tagged entry still has a target. -/
-  tagged : ∀ e ∈ st.2.1, e.2.2 = true → (tgt st.1 e.1).isSome
-  /-- A tagged entry whose target holds of its value has set the flag. -/
-  flagged : ∀ e ∈ st.2.1, e.2.2 = true → ∀ P, tgt st.1 e.1 = some P → P e.2.1 = true →
-    st.2.2 = true
+/-- The provenance invariant on a state `s`, relative to the cache `c₀` and the targets `tgt₀` at
+the start of the run. -/
+structure Provenance (I : σ → Prop) (cache : σ → C.QueryCache)
+    (tgt : σ → (k : κ) → Option (C.Range k → Bool)) (tag : σ → κ → Option Bool)
+    (flag : σ → Bool) (c₀ : C.QueryCache) (tgt₀ : (k : κ) → Option (C.Range k → Bool))
+    (s : σ) : Prop where
+  /-- The handler's invariant holds. -/
+  inv : I s
+  /-- The initial entries stay. -/
+  init_mono : ∀ k v, c₀ k = some v → cache s k = some v
+  /-- A key is tagged exactly when it was written during the run. -/
+  isSome_tag : ∀ k, (tag s k).isSome ↔ c₀ k = none ∧ (cache s k).isSome
+  /-- The initial targets stay. -/
+  kept : ∀ k P, tgt₀ k = some P → tgt s k = some P
+  /-- A key tagged `true` has a target. -/
+  tagged : ∀ k, tag s k = some true → (tgt s k).isSome
+  /-- A key tagged `false` had no target at the start. -/
+  untagged : ∀ k, tag s k = some false → tgt₀ k = none
+  /-- A key tagged `true` whose value satisfies its target has set the flag. -/
+  flagged : ∀ k v P, tag s k = some true → cache s k = some v → tgt s k = some P →
+    P v = true → flag s = true
 
-variable [DecidableEq κ] {so : QueryImpl spec (StateT σ ProbComp)} {cache : σ → C.QueryCache}
-  {tgt : σ → (k : κ) → Option (C.Range k → Bool)}
-  {written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)}
+variable {so : QueryImpl spec (StateT σ ProbComp)} {I : σ → Prop} {cache : σ → C.QueryCache}
+  {tgt : σ → (k : κ) → Option (C.Range k → Bool)} {tag : σ → κ → Option Bool} {flag : σ → Bool}
 
-/-- One step of the extended handler preserves the provenance invariant. -/
-theorem WritesOnce.preservesInv (law : WritesOnce so cache tgt written) (c₀ : C.QueryCache) :
-    (so.extendState (update tgt written)).PreservesInv (Provenance cache tgt c₀) := by
-  rintro t ⟨s, log, flag⟩ inv z hz
-  obtain ⟨base, hq⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
-  clear hz
-  obtain ⟨u, s', log', flag'⟩ := z
-  simp only at base hq ⊢
-  have keep (k : κ) (P) (h : tgt s k = some P) : tgt s' k = some P :=
-    law.frozen t s (u, s') base k P h
-  have targets (e : Entry C) (he : e ∈ log) (tag : e.2.2 = true) :
-      ∃ P, tgt s e.1 = some P ∧ tgt s' e.1 = some P := by
-    obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp (inv.tagged e he tag)
-    exact ⟨P, hP, keep _ P hP⟩
-  cases hw : written t s u s' with
-  | none =>
-    simp only [update, hw, Prod.mk.injEq] at hq
-    obtain ⟨rfl, rfl⟩ := hq
-    have same : cache s' = cache s := law.cache_eq_of_none t s (u, s') base hw
-    refine ⟨fun k v => by dsimp only; rw [same]; exact inv.cache_eq_some_iff k v, inv.nodup,
-      inv.fresh, fun e he tag => ?_, fun e he tag P hP ok => ?_⟩
-    · obtain ⟨P, -, hP⟩ := targets e he tag
-      simp [hP]
-    · obtain ⟨P', h, h'⟩ := targets e he tag
-      obtain rfl : P' = P := Option.some_inj.mp (h'.symm.trans hP)
-      exact inv.flagged e he tag P' h ok
-  | some kv =>
-    obtain ⟨k, v⟩ := kv
-    obtain ⟨cold, hcache⟩ := law.cache_eq_of_some t s (u, s') base k v hw
-    replace hcache : cache s' = (cache s).cacheQuery k v := hcache
-    simp only [update, hw, Prod.mk.injEq] at hq
-    obtain ⟨rfl, rfl⟩ := hq
-    have notInit : c₀ k = none := by
-      cases h : c₀ k with
+/-- One step of a handler that maintains provenance preserves the provenance invariant. -/
+theorem ProvenanceStep.preservesInv (law : ProvenanceStep so I cache tgt tag flag)
+    (c₀ : C.QueryCache) (tgt₀ : (k : κ) → Option (C.Range k → Bool)) :
+    so.PreservesInv (Provenance I cache tgt tag flag c₀ tgt₀) := by
+  intro t s inv z hz
+  have mono := law.cache_mono t s inv.inv z hz
+  have keep := law.frozen t s inv.inv z hz
+  have cases (k : κ) : (cache s k = none ∧ (cache z.2 k).isSome) ∨
+      (cache s k).isNone = (cache z.2 k).isNone := by
+    cases h : cache s k with
+    | some v => simp [mono k v h]
+    | none => cases cache z.2 k <;> simp
+  refine ⟨law.preserves t s inv.inv z hz, fun k v h => mono k v (inv.init_mono k v h),
+    fun k => ?_, fun k P h => keep k P (inv.kept k P h), fun k h => ?_, fun k h => ?_,
+    fun k v P h hv hP ok => ?_⟩
+  · rcases cases k with ⟨cold, hot⟩ | same
+    · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hot
+      have : c₀ k = none := by
+        cases h : c₀ k with
+        | none => rfl
+        | some w => simp [inv.init_mono k w h] at cold
+      simp [law.tag_write t s inv.inv z hz k v cold hv, this, hv]
+    · rw [law.tag_keep t s inv.inv z hz k same, inv.isSome_tag]
+      cases h1 : cache s k <;> cases h2 : cache z.2 k <;> simp_all
+  · rcases cases k with ⟨cold, hot⟩ | same
+    · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hot
+      rw [law.tag_write t s inv.inv z hz k v cold hv, Option.some_inj] at h
+      obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp h
+      simp [keep k P hP]
+    · rw [law.tag_keep t s inv.inv z hz k same] at h
+      obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp (inv.tagged k h)
+      simp [keep k P hP]
+  · rcases cases k with ⟨cold, hot⟩ | same
+    · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hot
+      rw [law.tag_write t s inv.inv z hz k v cold hv, Option.some_inj] at h
+      cases h0 : tgt₀ k with
       | none => rfl
-      | some w => simp [(inv.cache_eq_some_iff k w).2 (.inl h)] at cold
-    have notLogged : ∀ e ∈ log, e.1 ≠ k := by
-      rintro ⟨k', v', b⟩ he rfl
-      simp [(inv.cache_eq_some_iff k' v').2 (.inr ⟨b, he⟩)] at cold
-    refine ⟨fun k' v' => ?_, ?_, ?_, ?_, ?_⟩
-    · dsimp only
-      rw [hcache]
-      by_cases e : k' = k
-      · subst e
-        simp only [QueryCache.cacheQuery_self, notInit, reduceCtorEq, false_or, List.mem_append,
-          List.mem_singleton, Sigma.mk.injEq, heq_eq_eq, Prod.mk.injEq, true_and]
-        constructor
-        · rintro ⟨⟩
-          exact ⟨_, .inr ⟨rfl, rfl⟩⟩
-        · rintro ⟨b, he | ⟨rfl, -⟩⟩
-          · exact (notLogged _ he rfl).elim
-          · rfl
-      · rw [QueryCache.cacheQuery_of_ne _ _ e, inv.cache_eq_some_iff]
-        simp only [List.mem_append, List.mem_singleton, Sigma.mk.injEq, e, false_and, or_false]
-    · rw [List.map_append, List.map_singleton]
-      refine inv.nodup.append (List.nodup_singleton _) (List.disjoint_singleton.mpr fun h => ?_)
-      obtain ⟨e, he, hk⟩ := List.mem_map.mp h
-      exact notLogged e he hk
-    · intro e he
-      rcases List.mem_append.mp he with he | he
-      · exact inv.fresh e he
-      · obtain rfl := List.mem_singleton.mp he
-        exact notInit
-    · intro e he tag
-      rcases List.mem_append.mp he with he | he
-      · obtain ⟨P, -, hP⟩ := targets e he tag
-        simp [hP]
-      · obtain rfl := List.mem_singleton.mp he
-        obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp tag
-        simp [keep k P hP]
-    · intro e he tag P hP ok
-      rcases List.mem_append.mp he with he | he
-      · obtain ⟨P', h, h'⟩ := targets e he tag
-        obtain rfl : P' = P := Option.some_inj.mp (h'.symm.trans hP)
-        have old : flag = true := inv.flagged e he tag P' h ok
-        change (flag || _) = true
-        rw [old, Bool.true_or]
-      · obtain rfl := List.mem_singleton.mp he
-        obtain ⟨P', h⟩ := Option.isSome_iff_exists.mp tag
-        obtain rfl : P' = P := Option.some_inj.mp ((keep k P' h).symm.trans hP)
-        simp [hit, h, ok]
+      | some P => simp [inv.kept k P h0] at h
+    · rw [law.tag_keep t s inv.inv z hz k same] at h
+      exact inv.untagged k h
+  · rcases cases k with ⟨cold, -⟩ | same
+    · rw [law.tag_write t s inv.inv z hz k v cold hv, Option.some_inj] at h
+      obtain ⟨P', hP'⟩ := Option.isSome_iff_exists.mp h
+      obtain rfl : P' = P := Option.some_inj.mp ((keep k P' hP').symm.trans hP)
+      exact law.flag_hit t s inv.inv z hz k v P' cold hv hP' ok
+    · rw [law.tag_keep t s inv.inv z hz k same] at h
+      obtain ⟨v', hv'⟩ := Option.isSome_iff_exists.mp ((inv.isSome_tag k).mp (by simp [h])).2
+      obtain rfl : v' = v := Option.some_inj.mp ((mono k v' hv').symm.trans hv)
+      obtain ⟨P', hP'⟩ := Option.isSome_iff_exists.mp (inv.tagged k h)
+      obtain rfl : P' = P := Option.some_inj.mp ((keep k P' hP').symm.trans hP)
+      exact law.flag_mono t s inv.inv z hz (inv.flagged k v' P' h hv' hP' ok)
 
-/-- **Cache provenance.** Run `oa` with `so` extended by `update tgt written`, from a state `s₀`
-with an empty log and a clear flag. Every reachable final state satisfies `Provenance` from the
-initial cache `cache s₀`. -/
-theorem provenance_of_mem_support {α : Type} (law : WritesOnce so cache tgt written)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    ∀ z ∈ support ((simulateQ (so.extendState (update tgt written)) oa).run (s₀, [], false)),
-      Provenance cache tgt (cache s₀) z.2 :=
-  simulateQ_run_preservesInv _ _ (law.preservesInv (cache s₀)) oa (s₀, [], false)
-    ⟨fun _ _ => by simp, by simp, by simp, by simp, by simp⟩
+/-- **Cache provenance.** Run `oa` with a handler that maintains provenance, from a state `s₀`
+satisfying `I` in which no key is tagged. Every reachable final state satisfies `Provenance`
+relative to the initial cache and the initial targets. -/
+theorem provenance_of_mem_support {α : Type} (law : ProvenanceStep so I cache tgt tag flag)
+    (oa : OracleComp spec α) (s₀ : σ) (start : I s₀) (untouched : ∀ k, tag s₀ k = none) :
+    ∀ z ∈ support ((simulateQ so oa).run s₀),
+      Provenance I cache tgt tag flag (cache s₀) (tgt s₀) z.2 :=
+  simulateQ_run_preservesInv _ _ (law.preservesInv (cache s₀) (tgt s₀)) oa s₀
+    ⟨start, fun _ _ h => h, fun k => by simp [untouched k], fun _ _ h => h,
+      fun k h => by simp [untouched k] at h, fun k h => by simp [untouched k] at h,
+      fun k _ _ h => by simp [untouched k] at h⟩
 
-/-- A cached handler writes each missed query to its cache and nothing else. Its targets are
-functions of the cache that stay the same once set. -/
-theorem writesOnce_withCaching [DecidableEq ι] (so : QueryImpl spec ProbComp)
+/-- **A hit on a target set from the start.** Run `oa` with a handler that maintains provenance,
+from a state `s₀` satisfying `I` in which no key is tagged. If a key that was not cached at the
+start ends with a value that satisfies its initial target, the flag is set. -/
+theorem flag_of_mem_support {α : Type} (law : ProvenanceStep so I cache tgt tag flag)
+    (oa : OracleComp spec α) (s₀ : σ) (start : I s₀) (untouched : ∀ k, tag s₀ k = none)
+    (z : α × σ) (hz : z ∈ support ((simulateQ so oa).run s₀)) {k : κ} {v : C.Range k}
+    {P : C.Range k → Bool} (hv : cache z.2 k = some v) (fresh : cache s₀ k = none)
+    (hP : tgt s₀ k = some P) (ok : P v = true) : flag z.2 = true := by
+  have inv := provenance_of_mem_support law oa s₀ start untouched z hz
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((inv.isSome_tag k).mpr ⟨fresh, by simp [hv]⟩)
+  cases b with
+  | false => simp [inv.untagged k hb] at hP
+  | true => exact inv.flagged k v P hb hv (inv.kept k P hP) ok
+
+open scoped Classical in
+/-- The tag and flag updates of one step from `s` to `s'`: every key written by the step is tagged
+with whether it had a target in `s`, and the flag is set if a written value satisfies its key's
+target in `s`. -/
+@[expose] noncomputable def ghostUpdate (cache : σ → C.QueryCache)
+    (tgt : σ → (k : κ) → Option (C.Range k → Bool)) (t : ι) (s : σ) (_ : spec.Range t) (s' : σ)
+    (q : (κ → Option Bool) × Bool) : (κ → Option Bool) × Bool :=
+  (fun k => if cache s k = none ∧ (cache s' k).isSome then some (tgt s k).isSome else q.1 k,
+    q.2 || decide (∃ k v P, cache s k = none ∧ cache s' k = some v ∧ tgt s k = some P ∧
+      P v = true))
+
+/-- A handler that keeps its entries maintains provenance once `ghostUpdate` adds the tag and the
+flag to its state. -/
+theorem KeepsEntries.provenanceStep_extendState (law : KeepsEntries so I cache tgt) :
+    ProvenanceStep (so.extendState (ghostUpdate cache tgt)) (fun s => I s.1)
+      (fun s => cache s.1) (fun s => tgt s.1) (fun s => s.2.1) (fun s => s.2.2) := by
+  have base (t) (s : σ × (κ → Option Bool) × Bool) (z) (hz : z ∈ support
+      ((so.extendState (ghostUpdate cache tgt) t).run s)) :
+      (z.1, z.2.1) ∈ support ((so t).run s.1) ∧
+        z.2.2 = ghostUpdate cache tgt t s.1 z.1 z.2.1 s.2 :=
+    (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+  refine ⟨⟨fun t s hs z hz => law.preserves t s.1 hs _ (base t s z hz).1,
+    fun t s hs z hz => law.cache_mono t s.1 hs _ (base t s z hz).1,
+    fun t s hs z hz => law.frozen t s.1 hs _ (base t s z hz).1⟩, ?_, ?_, ?_, ?_⟩
+  · intro t s hs z hz k v cold hv
+    simp [(base t s z hz).2, ghostUpdate, cold, hv]
+  · intro t s hs z hz k same
+    have : ¬ (cache s.1 k = none ∧ (cache z.2.1 k).isSome) := by
+      rintro ⟨cold, hot⟩
+      simp [cold, ← Option.not_isSome, hot] at same
+    simp [(base t s z hz).2, ghostUpdate, this]
+  · intro t s hs z hz h
+    simp [(base t s z hz).2, ghostUpdate, h]
+  · intro t s hs z hz k v P cold hv hP ok
+    simp only [(base t s z hz).2, ghostUpdate, Bool.or_eq_true, decide_eq_true_eq]
+    exact .inr ⟨k, v, P, cold, hv, hP, ok⟩
+
+/-- A cached handler keeps its entries, for targets that depend only on the cache and stay the
+same once set. -/
+theorem keepsEntries_withCaching [DecidableEq ι] (so : QueryImpl spec ProbComp)
     (tgt : spec.QueryCache → (t : ι) → Option (spec.Range t → Bool))
     (frozen : ∀ c t u k P, c t = none → tgt c k = some P → tgt (c.cacheQuery t u) k = some P) :
-    WritesOnce so.withCaching id tgt
-      (fun t c u _ => if (c t).isNone then some ⟨t, u⟩ else none) where
-  cache_eq_of_none t c z hz hw := by
+    KeepsEntries so.withCaching (fun _ => True) id tgt where
+  preserves _ _ _ _ _ := trivial
+  cache_mono t c _ z hz k v hk := by
     cases h : c t with
-    | none => simp [h] at hw
     | some w =>
       rw [QueryImpl.withCaching_run_some so h] at hz
       simp_all
-  cache_eq_of_some t c z hz k v hw := by
-    cases h : c t with
-    | some w => simp [h] at hw
     | none =>
-      simp only [h, Option.isNone_none, ite_true, Option.some.injEq] at hw
-      obtain ⟨rfl, hv⟩ := Sigma.mk.inj_iff.mp hw
-      obtain rfl := eq_of_heq hv
-      rw [QueryImpl.withCaching_run_none so h] at hz
-      rw [support_map] at hz
+      rw [QueryImpl.withCaching_run_none so h, support_map] at hz
       obtain ⟨u, -, rfl⟩ := hz
-      exact ⟨h, rfl⟩
-  frozen t c z hz k P hP := by
+      have : k ≠ t := by rintro rfl; simp [h] at hk
+      simpa [QueryCache.cacheQuery_of_ne _ _ this] using hk
+  frozen t c _ z hz k P hP := by
     cases h : c t with
     | some w =>
       rw [QueryImpl.withCaching_run_some so h] at hz
       simp_all
     | none =>
-      rw [QueryImpl.withCaching_run_none so h] at hz
-      rw [support_map] at hz
+      rw [QueryImpl.withCaching_run_none so h, support_map] at hz
       obtain ⟨u, -, rfl⟩ := hz
       exact frozen c t u k P h hP
 
