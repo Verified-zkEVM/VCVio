@@ -22,9 +22,10 @@ earlier position passes. A position passes with probability one if its cached an
 rejected, zero if it is accepted, and the rejection rate if it is not cached
 (`OracleComp.AcceptedScan.passFactor`). Summed over all starts `r`, the probability of stopping at
 `x` is the selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)`
-(`OracleComp.AcceptedScan.selectionWeight`). With `cyclic_selection_mass_le`, the weights of a
-set of cached accepted positions are bounded by its size and the number of occupied positions,
-for one line and summed over a family of lines.
+(`OracleComp.AcceptedScan.selectionWeight`). With
+`OracleComp.AcceptedScan.cyclic_selection_mass_le`, proved in `AcceptedScan/CyclicMass.lean`, the
+weights of a set of cached accepted positions are bounded by its size and the number of occupied
+positions, for one line and summed over a family of lines.
 
 ## Main definitions
 
@@ -83,7 +84,7 @@ is not cached. -/
 /-- The selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)` of `x`: summed over
 `d < n`, the probability that a scan passes the `d` positions before `x`. For a cached accepted
 `x` this is the probability of selecting `x`, summed over all starts
-(`sum_prEvent_scan_eq_selectionWeight`). -/
+(`OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight`). -/
 @[expose] noncomputable def selectionWeight (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X) (n : ℕ) (cache : (A →ₒ Y).QueryCache) (x : X) : ℝ≥0∞ :=
   ∑ d ∈ Finset.range n, ∏ k ∈ Finset.Icc 1 d, passFactor accepted encode cache ((⇑step.symm)^[k] x)
@@ -162,8 +163,9 @@ theorem sum_prEvent_scan_eq_selectionWeight [Fintype X] (accepted : Finset Y) (e
     ⟨fun h => h ▸ (step.left_inv.iterate d r).symm, fun h => h ▸ step.right_inv.iterate d x⟩
   simp only [reach, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
 
-/-- `sum_prEvent_scan_eq_selectionWeight` for the scan that also returns the answer: summed over
-all starts, the scan selects the cached accepted `x` with its selection weight. -/
+/-- `OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight` for the scan that also returns
+the answer: summed over all starts, the scan selects the cached accepted `x` with its selection
+weight. -/
 theorem sum_prEvent_scanWithAnswer_eq_selectionWeight [Fintype X] (accepted : Finset Y)
     (encode : X → A) (step : Equiv.Perm X) (n : ℕ)
     (distinct : ∀ r, ((orbit step n r).map encode).Nodup) (cache : (A →ₒ Y).QueryCache) {x : X}
@@ -204,9 +206,9 @@ theorem mul_sum_selectionWeight_le [Fintype X] (accepted : Finset Y) (encode : X
   obtain ⟨w, cached, ok⟩ := good x hx
   exact (sum_prEvent_scan_eq_selectionWeight accepted encode step n distinct cache cached ok).symm
 
-/-- **Weights of a family of lines.** The bound of `mul_sum_selectionWeight_le`, summed over a
-finite family of lines, each with its own encoding and its own set of cached accepted
-positions. -/
+/-- **Weights of a family of lines.** The bound of
+`OracleComp.AcceptedScan.mul_sum_selectionWeight_le`, summed over a finite family of lines, each
+with its own encoding and its own set of cached accepted positions. -/
 theorem mul_sum_sum_selectionWeight_le [Fintype X] {L : Type} (lines : Finset L)
     (accepted : Finset Y) (encode : L → X → A) (cache : (A →ₒ Y).QueryCache) (s : L → Finset X)
     (good : ∀ l ∈ lines, ∀ x ∈ s l, ∃ w, cache (encode l x) = some w ∧ w ∈ accepted)

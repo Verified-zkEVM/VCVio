@@ -17,12 +17,13 @@ Let `impl` be a stateful handler whose steps may query uniform sampling and a ra
 continuation `post` on the result and the final state, all in the random oracle model from a cache
 `c`. This run has the output distribution of the following experiment. Sample a full table
 `g : (d : D) → R d` uniformly. Answer every random-oracle query of `impl` and of `post` from
-`completeTable c g`, which keeps the cached answers of `c` and uses `g` elsewhere. Sample the
-uniform queries as they come. From the empty cache the table is `g` itself.
+`OracleComp.completeTable c g`, which keeps the cached answers of `c` and uses `g` elsewhere.
+Sample the uniform queries as they come. From the empty cache the table is `g` itself.
 
 The handler with the table substituted is `fixed.mapStateTBase impl`, where `fixed` is
-`unifFwdAnswerImpl` of the table. It is a handler in `StateT σ ProbComp`. Lemmas about handlers
-over `ProbComp` therefore apply to it for each fixed table, and their bounds average over `g`.
+`OracleComp.unifFwdAnswerImpl` of the table. It is a handler in `StateT σ ProbComp`. Lemmas about
+handlers over `ProbComp` therefore apply to it for each fixed table, and their bounds average over
+`g`.
 
 ## Main statements
 
