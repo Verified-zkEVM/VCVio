@@ -62,7 +62,8 @@ private theorem oneHash_raw (pk : K) :
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle,
-    output, Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
+    output, Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
+    Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
 private theorem oneHash_good (X Y : K) :
@@ -214,7 +215,8 @@ private theorem twoSign_raw (pk : K) :
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, twoSign, sourceOracle,
-    Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
+    Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
+    Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
 /-- `twoSign` wins the plain EUF-CMA experiment on every key and table: its message is fresh and

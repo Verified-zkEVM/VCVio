@@ -27,7 +27,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.AGM
 
-private abbrev Trace (F M G₁ G₂ : Type) := Explained F M (Group G₁ G₂) × Transcript M
+private abbrev Trace (F M G₁ G₂ : Type) := Explained F M (SourceGroup G₁ G₂) × Transcript M
 
 private def table {F M : Type} [Zero F] [DecidableEq M]
     (S : Finset M) (ρ : S → F) : M → F := GroupModel.LinearFunctional.extendTable S 0 ρ
@@ -190,7 +190,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F M G₁ G₂ Gₜ : Type}
     return (ρ, z)
   let win := fun z : (S → F) × F × AGM.Trace F M G₁ G₂ =>
     z.2.2.1.value.data ∉ AGM.signedMessages z.2.2.2 ∧
-      (AGM.forgery z.2.2.1).2 = z.2.1 • (AGM.table S z.1 z.2.2.1.value.data • g₁)
+      (sourceForgery z.2.2.1).2 = z.2.1 • (AGM.table S z.1 z.2.2.1.value.data • g₁)
   let good := fun z : (S → F) × F × AGM.Trace F M G₁ G₂ =>
     (AGM.goodRep (AGM.table S z.1) z.2.2).1 /
       (AGM.table S z.1 z.2.2.1.value.data - (AGM.goodRep (AGM.table S z.1) z.2.2).2) = z.2.1
@@ -231,7 +231,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F M G₁ G₂ Gₜ : Type}
         Set.mem_singleton_iff] using hv
     change _ ∧ _ at hw
     have hs := AGM.fixedRun_good_sound A κ (AGM.table S ρ) t ht
-    change (AGM.forgery t.1).2 =
+    change (sourceForgery t.1).2 =
       ((AGM.goodRep (AGM.table S ρ) t).1 + (AGM.goodRep (AGM.table S ρ) t).2 * κ) • g₁ at hs
     have hverify := hw.2
     simp only [smul_smul] at hverify

@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.Interaction
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
 public import VCVio.Schemes.BLS.Basic
 
 /-! # Algebraic BLS adversaries
@@ -19,62 +19,13 @@ the output, so no restriction on the shape of requests or outputs is needed.
 
 public section
 
-open OracleComp OracleSpec GroupModel.Interaction
+open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.AGM
 
-/-- The two source groups, indexed separately even when their carrier types coincide. -/
-abbrev Group (G₁ G₂ : Type) : Bool → Type
-  | false => G₁
-  | true => G₂
-
-/-- Each source sort inherits its own additive operations. -/
-instance {G₁ G₂ : Type} [AddMonoid G₁] [AddMonoid G₂] (s : Bool) :
-    AddMonoid (Group G₁ G₂ s) := by cases s <;> dsimp [Group] <;> infer_instance
-
-/-- Scalar actions are inherited separately at each source sort. -/
-instance {F G₁ G₂ : Type} [SMul F G₁] [SMul F G₂] (s : Bool) :
-    SMul F (Group G₁ G₂ s) := by cases s <;> dsimp [Group] <;> infer_instance
-
-/-- Lists of received points in the two source groups. -/
-@[expose] def groupInputs {G₁ G₂ : Type} (xs : List G₁) (ys : List G₂) :
-    Groups (Group G₁ G₂)
-  | false => xs
-  | true => ys
-
-/-- Uniform sampling, hashing, and signing are selected by ordinary query data. -/
-abbrev Query (M : Type) := (ℕ ⊕ M) ⊕ M
-
-/-- Uniform samples are ordinary reply data; hash and signature points are group inputs. -/
-@[expose] def Reply {M : Type} : Query M → Type
-  | .inl (.inl n) => Fin (n + 1)
-  | _ => Unit
-
-/-- The scheme's ordinary oracle family, including the signing oracle. -/
-abbrev rawSpec (M G₁ : Type) := (unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)
-
 /-- Supply both generators and the public key as explicit received group inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ : G₂) (pk : G₁ × G₂) :
-    Message Unit (Group G₁ G₂) := ⟨(), groupInputs [g₁, pk.1] [g₂, pk.2]⟩
-
-/-- Translate ordinary BLS replies into received group inputs. Requests use only plain data. -/
-@[expose, simps -isSimp] def oracle {M G₁ G₂ : Type} :
-    QueryImpl (plainSpec (Group G₁ G₂) (Query M) Reply) (OracleComp (rawSpec M G₁)) where
-  toFun
-  | ⟨.inl (.inl n), _⟩ => do
-      let r ← (rawSpec M G₁).query (.inl (.inl n))
-      return ⟨r, groupInputs [] []⟩
-  | ⟨.inl (.inr m), _⟩ => do
-      let h ← (rawSpec M G₁).query (.inl (.inr m))
-      return ⟨(), groupInputs [h] []⟩
-  | ⟨.inr m, _⟩ => do
-      let s ← (rawSpec M G₁).query (.inr m)
-      return ⟨(), groupInputs [s] []⟩
-
-/-- Decode the message and first signature point; an empty signature list denotes zero. -/
-@[expose] def forgery {F M G₁ G₂ : Type} [Zero G₁]
-    (out : Explained F M (Group G₁ G₂)) : M × G₁ :=
-  (out.value.data, (out.value.groups false).headD 0)
+    Message Unit (SourceGroup G₁ G₂) := ⟨(), sourceInputs [g₁, pk.1] [g₂, pk.2]⟩
 
 end BLS.AGM
 
@@ -87,7 +38,7 @@ structure AlgebraicAdversary (F M G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) extends
-    GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit (AGM.Query M) AGM.Reply M
+    GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit (SourceQuery M M) SourceReply M
 
 /-- Forget the explanations and certificates, forwarding randomness, hashes, and signing
 requests to the original scheme oracles and returning the raw decoded forgery. -/
@@ -97,7 +48,7 @@ requests to the original scheme oracles and returning the raw decoded forgery. -
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) :
     SignatureAlg.UnforgeableAdversary (scheme (M := M) e g₁ g₂) where
-  main pk := AGM.forgery <$> simulateQ (forgetExplanations AGM.oracle)
+  main pk := sourceForgery <$> simulateQ (forgetExplanations sourceOracle)
     (A.main (AGM.initialInput g₁ g₂ pk))
 
 end BLS

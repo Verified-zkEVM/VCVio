@@ -22,7 +22,7 @@ certified algebraic reductions, with one shared scalar random oracle.
 
 public section
 
-open OracleComp OracleSpec GroupModel GroupModel.Interaction
+open OracleComp OracleSpec GroupModel GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.Generic
 
@@ -39,22 +39,22 @@ theorem goodReduction_toAlgebraic [Field F] [DecidableEq F] [SampleableType F] [
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ X : G₁) (g₂ Y : G₂) :
     BLS.goodReduction (A.toAlgebraic e g₁ g₂) g₁ X g₂ Y =
       DLog11.Adversary.ofGeneric e (goodProgram A) g₁ X g₂ Y := by
-  let g : (b : Bool) → AGM.Group G₁ G₂ b := fun | false => g₁ | true => g₂
-  let x : (b : Bool) → AGM.Group G₁ G₂ b := fun | false => X | true => Y
+  let g : (b : Bool) → SourceGroup G₁ G₂ b := fun | false => g₁ | true => g₂
+  let x : (b : Bool) → SourceGroup G₁ G₂ b := fun | false => X | true => Y
   let root := sourceChallengeTable (T := Gₜ) g x
   let tbl := fun s => root s ++ [0]
-  have hhash := realizesPoint_smul (G := AGM.Group G₁ G₂) e root 0
+  have hhash := realizesPoint_smul (G := SourceGroup G₁ G₂) e root 0
     (by simp [root, sourceChallengeTable]) (id : F → F)
-  have hsign := realizesPoint_smul (G := AGM.Group G₁ G₂) e root 1
+  have hsign := realizesPoint_smul (G := SourceGroup G₁ G₂) e root 1
     (by simp [root, sourceChallengeTable]) (id : F → F)
-  have hhash' : RealizesPoint (F := F) (G := AGM.Group G₁ G₂) e root
+  have hhash' : RealizesPoint (F := F) (G := SourceGroup G₁ G₂) e root
       (fun r => (genSpec F pairingSig).query (.inl (.smul .g₁ r 0))) (fun r : F => r • g₁) := by
     convert hhash using 1 <;> rfl
-  have hsign' : RealizesPoint (F := F) (G := AGM.Group G₁ G₂) e root
+  have hsign' : RealizesPoint (F := F) (G := SourceGroup G₁ G₂) e root
       (fun r => (genSpec F pairingSig).query (.inl (.smul .g₁ r 1))) (fun r : F => r • X) := by
     convert hsign using 1 <;> rfl
-  have hz := runGen_reductionZeros (G := AGM.Group G₁ G₂) e g x
-  have hex := run'_reductionExtract (G := AGM.Group G₁ G₂) e A sourceZeroHandles 1 1
+  have hz := runGen_reductionZeros (G := SourceGroup G₁ G₂) e g x
+  have hex := run'_reductionExtract (G := SourceGroup G₁ G₂) e A sourceZeroHandles 1 1
     _ _ (fun r : F => r • g₁) (fun r => r • X)
     (fun r => (r, 0)) (fun r => (0, r)) [(1, 0), (0, 1)]
     root tbl (initialRealReductionState g x) hhash' hsign' (reductionRelated_good g x)
@@ -81,18 +81,18 @@ theorem badReduction_toAlgebraic [Field F] [DecidableEq F] [SampleableType F] [D
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ X : G₁) (g₂ Y : G₂) :
     BLS.badReduction (A.toAlgebraic e g₁ g₂) g₁ X g₂ Y =
       DLog11.Adversary.ofGeneric e (badProgram A) g₁ X g₂ Y := by
-  let g : (b : Bool) → AGM.Group G₁ G₂ b := fun | false => g₁ | true => g₂
-  let x : (b : Bool) → AGM.Group G₁ G₂ b := fun | false => X | true => Y
+  let g : (b : Bool) → SourceGroup G₁ G₂ b := fun | false => g₁ | true => g₂
+  let x : (b : Bool) → SourceGroup G₁ G₂ b := fun | false => X | true => Y
   let root := sourceChallengeTable (T := Gₜ) g x
   let tbl : F → Tbl (PFam G₁ G₂ Gₜ) := fun κ =>
     fun | .g₁ => [g₁, X, 0, κ • g₁] | .g₂ => [g₂, Y, 0, κ • g₂] | .gₜ => [0]
-  have hhash := realizesPoint_maskedPoint (G := AGM.Group G₁ G₂) e root
+  have hhash := realizesPoint_maskedPoint (G := SourceGroup G₁ G₂) e root
     (by simp [root, sourceChallengeTable])
-  have hhash' : RealizesPoint (F := F) (G := AGM.Group G₁ G₂) e root maskedPoint
+  have hhash' : RealizesPoint (F := F) (G := SourceGroup G₁ G₂) e root maskedPoint
       (fun r : F × F => r.1 • X + r.2 • g₁) := by
     convert hhash using 1
     rfl
-  have hz := runGen_reductionZeros (G := AGM.Group G₁ G₂) e g x
+  have hz := runGen_reductionZeros (G := SourceGroup G₁ G₂) e g x
   rw [DLog11.Adversary.ofGeneric_apply]
   change _ = Prod.fst <$> runGen (pairingReal e) (fun _ => id) (badProgram A) root
   rw [badProgram, run_closeReduction]
@@ -103,7 +103,7 @@ theorem badReduction_toAlgebraic [Field F] [DecidableEq F] [SampleableType F] [D
     openImpl_reductionLift, root, hz, liftM_pure, pure_bind, map_pure]
   apply bind_congr
   intro κ
-  have hex := run'_reductionExtract (G := AGM.Group G₁ G₂) e A sourceZeroHandles 3 3
+  have hex := run'_reductionExtract (G := SourceGroup G₁ G₂) e A sourceZeroHandles 3 3
     _ _ (fun r : F × F => r.1 • X + r.2 • g₁) (fun r => κ • (r.1 • X + r.2 • g₁))
     (fun _ => (0, 0)) id [(0, 0), (0, 1)]
     root (tbl κ) (initialRealReductionState g (fun b => κ • g b))
@@ -113,7 +113,7 @@ theorem badReduction_toAlgebraic [Field F] [DecidableEq F] [SampleableType F] [D
     (fun _ => (0, 0)) id [(0, 0), (0, 1)]
   have hpk : (fun b => κ • g b) =
       (fun b : Bool => (match b with | false => κ • g₁ | true => κ • g₂) :
-        (b : Bool) → AGM.Group G₁ G₂ b) := by
+        (b : Bool) → SourceGroup G₁ G₂ b) := by
     funext b
     cases b <;> rfl
   rw [hpk] at hex
