@@ -61,7 +61,7 @@ private theorem oneHash_raw (pk : K) :
       let h ← (Proximity.AGM.rawSpec K Bool K 0).query (.inl (.inr (none, false)))
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
-    Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle,
+    Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle,
     output, Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
     Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
@@ -214,7 +214,7 @@ private theorem twoSign_raw (pk : K) :
       let σ₁ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![1], false))
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
-    Proximity.AlgebraicAdversary.rawMain, twoSign, sourceOracle,
+    Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, twoSign, sourceOracle,
     Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
     Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
