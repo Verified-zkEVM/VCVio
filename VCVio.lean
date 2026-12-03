@@ -553,6 +553,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.QueryBound.Hazard
 public import VCVio.OracleComp.QueryTracking.QueryBound.Partition
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
+public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
 public import VCVio.OracleComp.QueryTracking.QueryBound.Truncate
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
