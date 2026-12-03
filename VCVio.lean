@@ -564,6 +564,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.ForeignKe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.NewPartner
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Occupied
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.OccupiedMass
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Orbit
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerDrift
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerProbe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerSet
