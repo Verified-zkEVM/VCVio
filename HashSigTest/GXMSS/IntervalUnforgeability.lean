@@ -7,24 +7,27 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Unforgeability
 public import HashSigTest.GXMSS.ActiveSecurity
+import all HashSigTest.GXMSS.ChainPrograms
+import all HashSigTest.GXMSS.ChainHybrid
 
 /-!
 # Interval endpoint and exact coefficient controls
 
 The singleton nonmaximum encoding reaches the complete interval endpoint through the actual
 all-request adversary. Full-range height-three coefficients are 48/144 and relax to 64/256.
-An interior inclusive interval checks that selector loss follows active length.
+On an interior two-epoch interval the power-of-two bound exceeds the exact bound by two.
 -/
 
 public section
 namespace GXMSS.IntervalUnforgeabilityProbe
 open ENNReal GXMSS.IntervalMerkle GXMSS.Interval.Unforgeability
-open SyncSignatureUnforgeability
+open SyncSignatureAlg
 
 /-- The interval theorem applies to a singleton code with no two-codeword witness. -/
 theorem singleton_endpoint :
-    strongAdvantage (GXMSS.Interval.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
-      1 ActiveSecurityProbe.whole) ProbCompRuntime.probComp ActiveSecurityProbe.adversary ≤
+    strongUnforgeableAdvantage (GXMSS.Interval.scheme ActiveSecurityProbe.hash
+      ActiveSecurityProbe.encoding 1 ActiveSecurityProbe.whole)
+      ProbCompRuntime.probComp ActiveSecurityProbe.adversary ≤
       strongUnforgeabilityBound ActiveSecurityProbe.hash ActiveSecurityProbe.encoding 1 1
         ActiveSecurityProbe.whole (by decide) (by decide) ActiveSecurityProbe.adversary := by
   exact strong_unforgeability_reduction_bound _ _ 1 1 _ (by decide) (by decide)
@@ -47,5 +50,71 @@ theorem endpoint_coefficients :
       interior.length * 2 * 2 ^ 2 = 32 ∧
       interior.length * 2 * (2 ^ 2) ^ 2 = 128 ∧
       GXMSS.Interval.activeChainPositionCount (Interval.full 0) 2 2 = 6 := by decide
+
+open OracleComp OracleSpec TweakableHash
+open GXMSS.Interval.Reductions.Chain GXMSS.SplicedViewProbe GXMSS.FilteredViewProbe
+
+/-- On four active epochs at width two the PRE coefficient rises from 24 to 32 and the
+UD coefficient rises from 72 to 128. All eight other advantages cancel from the comparison. -/
+private theorem interior_bound_gap {PP T X H M R : Type}
+    [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X]
+    [DecidableEq H] [DecidableEq M] [DecidableEq R] [DecidableEq (GXMSS.Signature R H 3 2)]
+    (P : HashInstance PP T X H 3 2 2) (enc : IncomparableEncoding PP M R (Fin 8) 2 4)
+    (K qs : ℕ) (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin 8) M
+      (GXMSS.Signature R H 3 2)) :
+    powerOfTwoStrongUnforgeabilityBound P enc K qs interior (by decide) (by decide) A =
+      strongUnforgeabilityBound P enc K qs interior (by decide) (by decide) A +
+        8 * SM_DT_PRE_Advantage
+          (chainPreimageReduction P enc K interior (by decide) (by decide) A) +
+        56 * SM_DT_UD_Advantage
+          (chainUndetectabilityReduction P enc K interior (by decide) (by decide) A) := by
+  unfold powerOfTwoStrongUnforgeabilityBound strongUnforgeabilityBound
+  norm_num [GXMSS.Interval.activeChainPositionCount, Interval.length, interior]
+  ring
+
+private theorem one_step_ud :
+    SM_DT_UD_Advantage (chainUndetectabilityReduction hash lowEncoding 1 middle
+      (by decide) (by decide) adversary) = 0 := by
+  let ud := chainUndetectabilityReduction hash lowEncoding 1 middle
+    (by decide) (by decide) adversary
+  have h (world : SM_DT_UD_World) : 𝒟[SM_DT_UD_Experiment world ud] =
+      𝒟[(pure false : ProbComp Bool)] := by
+    unfold SM_DT_UD_Experiment
+    change 𝒟[(pure () : ProbComp Unit) >>= _] = _
+    rw [pure_bind]
+    let setup := (simulateQ (SM_DT_UD_oracles world (GXMSS.Reductions.chainUDProblem
+      SplicedViewProbe.hash) ()) ud.pick).run ([], [])
+    trans 𝒟[setup >>= fun _ => (pure false : ProbComp Bool)]
+    · apply congrArg (fun p : ProbComp Bool => 𝒟[p])
+      apply bind_congr
+      intro st
+      exact ChainProgramProbe.one_position_ud st.1
+    · exact OracleComp.evalDist_bind_const _ _
+  exact (congrArg₂ MeasureTheory.Measure.boolDist (h .real) (h .ideal)).trans
+    (MeasureTheory.Measure.boolDist_self _)
+
+private theorem two_unit_gap :
+    powerOfTwoStrongUnforgeabilityBound hash lowEncoding 1 4 middle
+        (by decide) (by decide) adversary =
+      strongUnforgeabilityBound hash lowEncoding 1 4 middle
+        (by decide) (by decide) adversary + 2 := by
+  unfold powerOfTwoStrongUnforgeabilityBound strongUnforgeabilityBound
+  rw [ChainHybridProbe.fixed_native_win, one_step_ud]
+  norm_num [GXMSS.Interval.activeChainPositionCount, IntervalMerkle.Interval.length, middle]
+  ring
+
+private theorem relaxed_bound_strict :
+    strongUnforgeabilityBound hash lowEncoding 1 4 middle
+        (by decide) (by decide) adversary <
+      powerOfTwoStrongUnforgeabilityBound hash lowEncoding 1 4 middle
+        (by decide) (by decide) adversary := by
+  rw [two_unit_gap]
+  have hf : strongUnforgeabilityBound hash lowEncoding 1 4 middle
+      (by decide) (by decide) adversary ≠ ⊤ := by
+    unfold strongUnforgeabilityBound SM_DT_TCR_Advantage
+      IncomparableEncoding.TargetCollisionResistance.advantage SM_DT_PRE_Advantage
+      SM_DT_UD_Advantage
+    simp [MeasureTheory.Measure.boolDist_ne_top, ENNReal.mul_ne_top]
+  exact ENNReal.lt_add_right hf (by norm_num)
 
 end GXMSS.IntervalUnforgeabilityProbe
