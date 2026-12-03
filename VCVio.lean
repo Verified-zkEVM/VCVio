@@ -513,8 +513,6 @@ public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking
 public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
 public import VCVio.OracleComp.QueryTracking.Birthday
-public import VCVio.OracleComp.QueryTracking.CacheDescent
-public import VCVio.OracleComp.QueryTracking.CacheProvenance
 public import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 public import VCVio.OracleComp.QueryTracking.CachingOracle
 public import VCVio.OracleComp.QueryTracking.Collision
