@@ -21,20 +21,26 @@ table whose own index is not `i` is not run: it is charged `γ` and counts as a 
 abort of the subextractor of AFK, Fig. 4. The step returns the outputs of the successful runs
 once it has `k` of them, and the total cost of its runs.
 
-For a uniform table, if the index depends only on at most `Q` entries of the table:
+For a uniform table, `1 ≤ k` and an index that depends only on at most `Q` entries of the table:
 * `Pr[child succeeds] ≤ (Q + 1)·(k − 1)/N + (1 − (k − 1)/N)·Pr[step succeeds]`
   (`Rewinding.subextractorStep_success`);
 * the step's expected cost is at most `k` times the child's plus `(k − 1)·Q·γ`
   (`Rewinding.subextractorStep_expectedCalls_le`).
 
 `Rewinding.subextractor` nests the steps over `n` rounds (AFK, Fig. 4), with the bounds of
-Proposition 2 (`Rewinding.subextractor_success`, `Rewinding.subextractor_expectedCalls_le`).
+Proposition 2 (`Rewinding.subextractor_success`, `Rewinding.subextractor_expectedCalls_le`). It
+charges an early abort `γ = 1`, AFK's unit of one run of the prover, so its cost bound counts runs
+when `base` charges one per run.
 With one run of an acceptance test per table as its base (`Rewinding.acceptRun`):
 * every success on a table `j` is a tree of accepted tables with root `j` in which the children
   of each node differ from it only at its index, have distinct entries there, and have its index
   (`Rewinding.subextractor_sound`, the table-level part of AFK, Proposition 1). AFK, Lemma 7 holds
   by construction: the index of round `i` is a function `idx i` of the table, read by every run on
-  that table.
+  that table. Such a tree constrains the children of each node for that node's round only; if the
+  index of every round is determined by the index of every later round (AFK's prefix property),
+  it also has the indices of the common trunk of Proposition 1
+  (`Rewinding.TableTree.Accepting.trunk`, `Rewinding.subextractor_sound_trunk`). The trunk of
+  Proposition 1 also fixes the earlier challenges; that part is not stated here.
 
 ## Implementation notes
 
@@ -184,38 +190,6 @@ end
 
 /-! ### The step under a change of tables -/
 
-/-- Mapping the successful children's outputs maps the collected list. -/
-private theorem collectChildren_map_output {m : Type → Type} [Monad m] [LawfulMonad m]
-    {X W W' : Type} (sample : (n : ℕ) → m (Fin (n + 1))) (child : X → m (Option W'))
-    (f : W' → W) (N : ℕ) : ∀ (r : ℕ) (pool : List X), pool.length = N →
-      collectChildren sample (fun c => Option.map f <$> child c) r pool =
-        List.map f <$> collectChildren sample child r pool := by
-  induction N with
-  | zero =>
-      intro r pool hp
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp
-  | succ N ih =>
-      intro r pool hp
-      cases r with
-      | zero => simp
-      | succ r =>
-          cases pool with
-          | nil => simp
-          | cons c cs =>
-              have hlen : ∀ i : Fin (cs.length + 1), ((c :: cs).eraseIdx i).length = N := by
-                intro i
-                rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-                simp only [List.length_cons] at hp ⊢
-                omega
-              rw [collectChildren_cons_elim, collectChildren_cons_elim, map_bind]
-              refine bind_congr fun i => ?_
-              rw [bind_map_left, map_bind]
-              refine bind_congr fun w => ?_
-              cases w with
-              | none => simp [Option.elim, ih _ _ (hlen i)]
-              | some w => simp [Option.elim, ih _ _ (hlen i), Functor.map_map]
-
 section
 
 variable {R' W' : Type} [DecidableEq R] [DecidableEq R'] [DecidableEq C] [SampleableType C]
@@ -308,7 +282,7 @@ private theorem prEvent_tableStep (child : (R → C) → ProbComp (Option W × �
     (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) {Φ : (R → C) × R → Option W × ℕ}
     (hΦ : Φ ∈ support (Fintype.mPi fun p : (R → C) × R => stepChild child idx γ p.1 p.2)) :
     Pr{let j ← $ᵗ (R → C); let z ← tableStep idx k Φ j}[z.1.isSome] =
-      Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1 = k] := by
+      Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1.length = k] := by
   let : MeasurableSpace (R → C) := ⊤
   rw [samplingGame_eq_drawUntil, map_bind, prEvent_bind_of_discrete, prEvent_bind_of_discrete]
   refine lintegral_congr fun j => ?_
@@ -368,7 +342,7 @@ private theorem step_success_of_countable [Countable W]
           refine lintegral_congr fun Φ => ?_
           simp only [bind_pure_comp]
   have hB : Pr{let j ← $ᵗ (R → C); let z ← subextractorStep child idx γ k j}[z.1.isSome] =
-      ∫⁻ Φ, Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1 = k] ∂μ := by
+      ∫⁻ Φ, Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1.length = k] ∂μ := by
     have hstep : ($ᵗ (R → C) >>= fun j =>
         (fun z : Option (List W) × ℕ => z.1.isSome = true) <$> subextractorStep child idx γ k j) =ᵈ
         (Fintype.mPi g >>= fun Φ => $ᵗ (R → C) >>= fun j =>
@@ -387,11 +361,11 @@ private theorem step_success_of_countable [Countable W]
           exact prEvent_tableStep child idx γ hk hΦ
   rw [hA, hB]
   calc ∫⁻ Φ, Pr{let j ← $ᵗ (R → C)}[(verdictOf idx Φ j).1 = true] ∂μ
-      ≤ ∫⁻ Φ, ((Q + 1) * κ + (1 - κ) * Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1 = k])
+      ≤ ∫⁻ Φ, ((Q + 1) * κ + (1 - κ) * Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1.length = k])
           ∂μ :=
         lintegral_mono fun Φ =>
           samplingGame_success_of_local (verdictOf idx Φ) hk Q S hS fun j j' h => hidx j j' h
-    _ = (Q + 1) * κ + (1 - κ) * ∫⁻ Φ, Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1 = k]
+    _ = (Q + 1) * κ + (1 - κ) * ∫⁻ Φ, Pr{let z ← samplingGame (verdictOf idx Φ) k}[z.1.length = k]
           ∂μ := by
         rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
           lintegral_const_mul _ Measurable.of_discrete]
@@ -429,12 +403,6 @@ private theorem cost_tableStep (child : (R → C) → ProbComp (Option W × ℕ)
       simp only [Nat.cast_add, Nat.cast_list_sum, List.map_map]
       congr 2
       exact List.map_congr_left fun c _ => hentry c
-
-/-- The expected counter as the expectation of the counter observed in `ℝ≥0∞`. -/
-private theorem expectedCalls_eq_lintegral_id {β : Type} (mx : ProbComp (β × ℕ)) :
-    expectedCalls mx = ∫⁻ r, r ∂𝒟[(fun z : β × ℕ => (z.2 : ℝ≥0∞)) <$> mx] := by
-  rw [expectedCalls_eq_lintegral_counter,
-    ← lintegral_id_evalDist_map (Prod.snd <$> mx) (fun n : ℕ => (n : ℝ≥0∞)), Functor.map_map]
 
 end
 
@@ -493,7 +461,9 @@ section
 
 variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C]
 
-/-- **One subextractor step, success.** -/
+/-- **One subextractor step, success** (AFK, Lemmas 2 and 3). For `1 ≤ k` and an index that
+depends only on the entries in `S j`, at most `Q` of them, the child succeeds on a uniform table
+with probability at most `(Q + 1)·(k − 1)/N + (1 − (k − 1)/N)·Pr[the step succeeds]`. -/
 theorem subextractorStep_success [Fintype C] (child : (R → C) → ProbComp (Option W × ℕ))
     (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
     (hS : ∀ j, (S j).card ≤ Q)
@@ -506,7 +476,9 @@ theorem subextractorStep_success [Fintype C] (child : (R → C) → ProbComp (Op
   simpa only [forget, step_forget, Functor.map_map, Function.comp_def, Option.isSome_map]
     using h
 
-/-- **One subextractor step, cost.** -/
+/-- **One subextractor step, cost** (AFK, Lemmas 5 and 6). For `1 ≤ k` and an index that depends
+only on the entries in `S j`, at most `Q` of them, the step's expected cost on a uniform table is
+at most `k` times the child's plus `(k − 1)·Q·γ`. -/
 theorem subextractorStep_expectedCalls_le (child : (R → C) → ProbComp (Option W × ℕ))
     (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
     (hS : ∀ j, (S j).card ≤ Q)
@@ -536,8 +508,8 @@ variable [DecidableEq R] [DecidableEq C] [SampleableType C]
 
 /-- The subextractor for the rounds `Fin n` (AFK, Fig. 4). Round `0` is the outermost step, with
 index `idx 0` and threshold `k 0`; its runs are subextractors for the remaining rounds, and an
-early abort is charged one run. With no rounds it is `base`. The outputs found on the table `j`
-are combined by `node j`. -/
+early abort is charged `γ = 1`, one run of the prover in AFK's Proposition 2. With no rounds it is
+`base`. The outputs found on the table `j` are combined by `node j`. -/
 @[expose] def subextractor (base : (R → C) → ProbComp (Option W × ℕ))
     (node : (R → C) → List W → W) :
     (n : ℕ) → (Fin n → (R → C) → R) → (Fin n → ℕ) → (R → C) → ProbComp (Option W × ℕ)
@@ -583,18 +555,6 @@ theorem subextractor_map (e : (R' → C) → R → C) (ρ : R' → R) (hρ : Fun
 
 end
 
-/-- Composing two affine error bounds with a factor `c` on the errors. -/
-private theorem affine_error_compose_mul {a b p ε c : ℝ≥0∞} (ha : a ≤ 1) (hb : b ≤ 1)
-    (h : ε ≤ c * b + (1 - b) * (c * a + (1 - a) * p)) :
-    ε ≤ c * (a + (1 - a) * b) + (1 - (a + (1 - a) * b)) * p := by
-  apply h.trans_eq
-  rw [ENNReal.one_sub_add_one_sub_mul ha hb]
-  have hab : b + (1 - b) * a = a + (1 - a) * b := by
-    rw [← ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul hb ha, mul_comm,
-      ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul ha hb]
-  rw [← hab]
-  ring
-
 section
 
 variable [Fintype R] [DecidableEq R] [Fintype C] [DecidableEq C] [SampleableType C]
@@ -633,7 +593,8 @@ end
 
 /-- **Proposition 2, cost** (AFK). If every index depends only on at most `Q` entries of the
 table and every threshold is positive, the subextractor's expected cost is at most `K` times the
-base's plus `Q·(K − 1)`, for `K = ∏ᵢ k i`. -/
+base's plus `Q·(K − 1)`, for `K = ∏ᵢ k i`. An early abort costs one, so this counts runs of the
+prover when `base` charges one per run (as `Rewinding.acceptRun` does). -/
 theorem subextractor_expectedCalls_le [Fintype R] [DecidableEq R] [DecidableEq C]
     [SampleableType C] (base : (R → C) → ProbComp (Option W × ℕ))
     (node : (R → C) → List W → W) {n : ℕ} (idx : Fin n → (R → C) → R) (k : Fin n → ℕ)
@@ -713,6 +674,28 @@ theorem TableTree.root_map {T U : Type} (f : T → U) (t : TableTree T) :
     (t.map f).root = f t.root := by
   cases t <;> simp [TableTree.root]
 
+/-- The children of a node; a leaf has none. -/
+@[expose] def TableTree.children {T : Type} : TableTree T → List (TableTree T)
+  | .leaf _ => []
+  | .node _ ws => ws
+
+/-- Every entry of a tree, the root first. -/
+@[expose] def TableTree.entries {T : Type} : TableTree T → List T
+  | .leaf t => [t]
+  | .node t ws => t :: ws.attach.flatMap fun w => w.1.entries
+  termination_by t => sizeOf t
+  decreasing_by
+    have := List.sizeOf_lt_of_mem w.2
+    simp_wf
+    omega
+
+/-- The entries of a node: its own, then those of its children. -/
+theorem TableTree.mem_entries_node {T : Type} (t s : T) (ws : List (TableTree T)) :
+    s ∈ (TableTree.node t ws).entries ↔ s = t ∨ ∃ w ∈ ws, s ∈ w.entries := by
+  rw [TableTree.entries]
+  simp only [List.mem_cons, List.mem_flatMap, List.mem_attach, true_and, Subtype.exists,
+    exists_prop]
+
 /-- One run of a deterministic acceptance test `acc` on the table `j`, of cost `1`: it returns the
 leaf `j` if `j` is accepted. -/
 @[expose] def acceptRun (acc : (R → C) → Bool) (j : R → C) :
@@ -726,7 +709,9 @@ variable [DecidableEq R]
 /-- A `(k 0, …, k (n - 1))`-tree of accepted tables (AFK, Section 6.1): with no rounds, a leaf on
 an accepted table; otherwise a node on a table `j` with `k 0` children whose tables differ from
 `j` only at `idx 0 j`, have distinct entries there, have index `idx 0 j` themselves, and are
-trees for the remaining rounds. -/
+trees for the remaining rounds. It constrains the children of each node for that node's round
+only: below a child, the indices of earlier rounds may change. Under a prefix hypothesis on the
+indices it gives the indices of the common trunk (`Rewinding.TableTree.Accepting.trunk`). -/
 @[expose] def TableTree.Accepting (acc : (R → C) → Bool) :
     (n : ℕ) → (Fin n → (R → C) → R) → (Fin n → ℕ) → TableTree (R → C) → Prop
   | 0, _, _, t => ∃ j, t = .leaf j ∧ acc j = true
@@ -816,6 +801,62 @@ theorem subextractor_sound (acc : (R → C) → Bool) {n : ℕ} (idx : Fin n →
         (fun t => ih (fun i => idx i.succ) (fun i => k i.succ) (fun i => hk i.succ) t) j z' hz'
         ws hws
       exact ⟨rfl, by rw [TableTree.Accepting]; exact ⟨j, ws, rfl, hlen, hnd, hmem⟩⟩
+
+/-- The indices of the common trunk of AFK, Proposition 1: every table of the tree has the root's
+index of round `0`, and the subtree of every child has them for the remaining rounds. So every
+table below a node has the node's indices of its own round and of all earlier rounds. The trunk of
+Proposition 1 also fixes the earlier challenges; that part is not stated here. -/
+@[expose] def TableTree.Trunk : (n : ℕ) → (Fin n → (R → C) → R) → TableTree (R → C) → Prop
+  | 0, _, _ => True
+  | n + 1, idx, t => (∀ s ∈ t.entries, idx 0 s = idx 0 t.root) ∧
+      ∀ w ∈ t.children, Trunk n (fun i => idx i.succ) w
+
+omit [DecidableEq C] [SampleableType C] in
+/-- **The indices of the common trunk of AFK, Proposition 1.** If the index of every round is
+determined by the index of every later round (as Fiat–Shamir indices `(a₁, …, aₘ)` are prefixes of
+one another), a `(k 0, …, k (n - 1))`-tree of accepted tables has the indices of the common trunk
+(`TableTree.Trunk`). -/
+theorem TableTree.Accepting.trunk (acc : (R → C) → Bool) {n : ℕ} (idx : Fin n → (R → C) → R)
+    (k : Fin n → ℕ)
+    (hprefix : ∀ i m : Fin n, i < m → ∀ t t' : R → C, idx m t = idx m t' → idx i t = idx i t')
+    (t : TableTree (R → C)) (h : TableTree.Accepting acc n idx k t) : TableTree.Trunk n idx t := by
+  induction n generalizing t with
+  | zero => trivial
+  | succ n ih =>
+      rw [TableTree.Accepting] at h
+      obtain ⟨j, ws, rfl, -, -, hws⟩ := h
+      have hsub : ∀ w ∈ ws, TableTree.Trunk n (fun i => idx i.succ) w := fun w hw =>
+        ih (fun i => idx i.succ) (fun i => k i.succ)
+          (fun i m him t t' h => hprefix i.succ m.succ (Fin.succ_lt_succ_iff.2 him) t t' h) w
+          (hws w hw).2.2
+      refine ⟨fun s hs => ?_, fun w hw => hsub w hw⟩
+      rcases (TableTree.mem_entries_node j s ws).1 hs with rfl | ⟨w, hw, hs⟩
+      · rfl
+      · obtain ⟨-, hidx, hacc⟩ := hws w hw
+        change idx 0 s = idx 0 j
+        rw [← hidx]
+        cases n with
+        | zero =>
+            rw [TableTree.Accepting] at hacc
+            obtain ⟨j', rfl, -⟩ := hacc
+            simp only [TableTree.entries, List.mem_singleton] at hs
+            rw [hs]
+            rfl
+        | succ n =>
+            exact hprefix 0 1 Fin.zero_lt_one s w.root ((hsub w hw).1 s hs)
+
+/-- **AFK, Proposition 1, for the indices.** Under the prefix hypothesis on the indices, every
+success of the subextractor on `j` is a `(k 0, …, k (n - 1))`-tree of accepted tables with root
+`j` and the indices of the common trunk (`TableTree.Trunk`). -/
+theorem subextractor_sound_trunk (acc : (R → C) → Bool) {n : ℕ} (idx : Fin n → (R → C) → R)
+    (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i)
+    (hprefix : ∀ i m : Fin n, i < m → ∀ t t' : R → C, idx m t = idx m t' → idx i t = idx i t')
+    (j : R → C) :
+    ∀ z ∈ support (subextractor (acceptRun acc) TableTree.node n idx k j), ∀ t, z.1 = some t →
+      t.root = j ∧ TableTree.Accepting acc n idx k t ∧ TableTree.Trunk n idx t := by
+  intro z hz t ht
+  obtain ⟨hroot, hacc⟩ := subextractor_sound acc idx k hk j z hz t ht
+  exact ⟨hroot, hacc, TableTree.Accepting.trunk acc idx k hprefix t hacc⟩
 
 end
 

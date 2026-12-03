@@ -34,6 +34,13 @@ the game still returns its first table, and the success bounds fail. If the inde
 at most `Q` entries of the table, then `P ≤ Q + 1` (`Rewinding.hitMass_le`): an index `i` other
 than the table's own with `aᵢ > 0` lies among those entries (`Rewinding.mem_of_columnHits_pos`).
 
+Charging the first table `Γ` of it, and every further entry evaluated `Γ` of it if its index is
+the first table's and `γ` otherwise (`Rewinding.samplingGameCost`), the expected cost is at most
+`k·E[Γ(J)] + (k − 1)·T·γ` for `1 ≤ k`, with `T = ∑ᵢ Pr[idx(J) ≠ i ∧ aᵢ(J) > 0]`
+(`Rewinding.samplingGameCost_le`). If the index depends only on at most `Q` entries of the table,
+then `T ≤ Q` (`Rewinding.missMass_le`) and the cost is at most `k·E[Γ(J)] + (k − 1)·Q·γ`
+(`Rewinding.samplingGameCost_le_of_local`; AFK, Lemmas 5 and 6).
+
 The game draws a whole table and enumerates the column through `Rewinding.challengePool`; it is the
 object of the analysis, not an algorithm to run at cryptographic sizes. Its bounds count
 evaluations of `M`.
@@ -41,7 +48,7 @@ evaluations of `M`.
 ## References
 
 * T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive Proofs*,
-  TCC 2022, ePrint 2021/1377, Section 3.
+  TCC 2022, ePrint 2021/1377, Sections 3 and 5.
 -/
 
 public section
@@ -611,15 +618,8 @@ first table's index and a constant `γ` otherwise (`Rewinding.samplingGameCost`;
 is the game's number of evaluations, `Rewinding.samplingGameCost_one`). With
 `T = ∑ᵢ Pr[idx(J) ≠ i ∧ aᵢ(J) > 0]` (`Rewinding.missMass`), the expected cost is at most
 `k·E[Γ(J)] + (k − 1)·T·γ` for `1 ≤ k` (`Rewinding.samplingGameCost_le`), and `T ≤ Q` if the
-index depends only on at most `Q` entries of the table (`Rewinding.missMass_le`). -/
-
-/-- A uniform sample integrates a function to its average. -/
-private theorem lintegral_uniformSample [Fintype C] [SampleableType C] [MeasurableSpace C]
-    [DiscreteMeasurableSpace C] (f : C → ℝ≥0∞) :
-    ∫⁻ u, f u ∂𝒟[$ᵗ C] = (∑ u, f u) / Fintype.card C := by
-  rw [lintegral_fintype]
-  simp_rw [SampleableType.evalDist_uniformSample_singleton]
-  rw [← Finset.sum_mul, div_eq_mul_inv]
+index depends only on at most `Q` entries of the table (`Rewinding.missMass_le`), which gives
+`Rewinding.samplingGameCost_le_of_local`. -/
 
 section
 
@@ -635,7 +635,7 @@ end
 
 section
 
-variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C]
+variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C] [SampleableType (R → C)]
 
 /-- The total cost of one play of `samplingGame M k`: `Γ` of the first table, and `entryCost` of
 every further entry evaluated in its column. -/
@@ -648,6 +648,7 @@ every further entry evaluated in its column. -/
         (k - 1) ((challengePool C).erase (j (M j).2))
   else pure (Γ j)
 
+omit [Fintype R] in
 /-- With unit costs, the cost of a play is the number of entries the game evaluates. -/
 theorem samplingGameCost_one (M : (R → C) → Bool × R) (k : ℕ) :
     samplingGameCost M (fun _ => 1) 1 k = (fun z => (z.2 : ℝ≥0∞)) <$> samplingGame M k := by
@@ -668,13 +669,14 @@ end
 
 section
 
-variable [Fintype R] [DecidableEq R] [Fintype C] [SampleableType C]
+variable [Fintype R] [DecidableEq R] [Fintype C] [SampleableType C] [SampleableType (R → C)]
 
 /-- The sum over indices `i` of the probability that a uniform table has an index other than `i`
 and an entry with verdict `true` and index `i` in its column at `i`. -/
 @[expose] noncomputable def missMass (M : (R → C) → Bool × R) : ℝ≥0∞ :=
   ∑ i, Pr{let j ← $ᵗ (R → C)}[(M j).2 ≠ i ∧ 0 < columnHits M j i]
 
+omit [SampleableType C] in
 /-- If the index of every table depends only on at most `Q` of its entries, the mass `T` is at
 most `Q`. -/
 theorem missMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → Finset R)
@@ -689,15 +691,7 @@ theorem missMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → F
     have hsub : (Finset.univ.filter fun i => (M j).2 ≠ i ∧ 0 < columnHits M j i) ⊆ S j := by
       intro i hi
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-      obtain ⟨hne, hpos⟩ := hi
-      have hi' : ∃ c, M (Function.update j i c) = (true, i) := by
-        simpa [columnHits, Finset.card_pos, Finset.filter_nonempty_iff] using hpos
-      obtain ⟨c, hc⟩ := hi'
-      by_contra hiS
-      have h := hidx j (Function.update j i c) fun r hr =>
-        Function.update_of_ne (fun h => hiS (by rwa [h] at hr)) _ _
-      rw [hc] at h
-      exact hne h.symm
+      exact mem_of_columnHits_pos M S hidx hi.2 hi.1
     calc (∑ i, if (M j).2 ≠ i ∧ 0 < columnHits M j i then (1 : ℝ≥0∞) else 0)
         = ((Finset.univ.filter fun i => (M j).2 ≠ i ∧ 0 < columnHits M j i).card : ℝ≥0∞) := by
           rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
@@ -711,7 +705,8 @@ theorem missMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → F
     _ ≤ ∫⁻ _, (Q : ℝ≥0∞) ∂𝒟[$ᵗ (R → C)] := lintegral_mono hpt
     _ = Q := by rw [lintegral_const, measure_univ, mul_one]
 
-/-- The expected cost of the game. -/
+/-- The expected cost of the game is at most `k·E[Γ] + (k − 1)·missMass M·γ`, for `E[Γ]` the
+expected cost of a uniform table. -/
 theorem samplingGameCost_le [DecidableEq C] (M : (R → C) → Bool × R) (Γ : (R → C) → ℝ≥0∞)
     (γ : ℝ≥0∞) {k : ℕ} (hk : 1 ≤ k) :
     (∫⁻ x, x ∂𝒟[samplingGameCost M Γ γ k]) ≤
@@ -766,7 +761,8 @@ theorem samplingGameCost_le [DecidableEq C] (M : (R → C) → Bool × R) (Γ : 
         (ProbComp.length_toList_erase u) ((nodup_challengePool C).erase u)
         (Finset.nodup_toList _)
         (fun y => by simp [(nodup_challengePool C).mem_erase_iff, mem_challengePool])]
-    rw [lintegral_uniformSample, lintegral_uniformSample, lintegral_uniformSample]
+    rw [SampleableType.lintegral_uniformSample, SampleableType.lintegral_uniformSample,
+      SampleableType.lintegral_uniformSample]
     by_cases h0 : columnHits M j i = 0
     · have hno : ∀ u, M (Function.update j i u) ≠ (true, i) := by
         intro u hu
@@ -818,6 +814,21 @@ theorem samplingGameCost_le [DecidableEq C] (M : (R → C) → Bool × R) (Γ : 
     _ = _ := by
         simp only [mul_add, Finset.sum_add_distrib, ← Finset.mul_sum, hX]
         ring
+
+omit [Fintype R] [Fintype C] in
+/-- The expected cost of the game when the index depends on at most `Q` entries of the table:
+`k·E[Γ(J)] + (k − 1)·Q·γ` for `1 ≤ k`. -/
+theorem samplingGameCost_le_of_local [Finite R] [DecidableEq C] (M : (R → C) → Bool × R)
+    (Γ : (R → C) → ℝ≥0∞) (γ : ℝ≥0∞) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
+    (hS : ∀ j, (S j).card ≤ Q)
+    (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → (M j').2 = (M j).2) :
+    (∫⁻ x, x ∂𝒟[samplingGameCost M Γ γ k]) ≤
+      k * (∫⁻ x, x ∂𝒟[Γ <$> ($ᵗ (R → C))]) + ((k - 1 : ℕ) : ℝ≥0∞) * Q * γ := by
+  let : Fintype R := Fintype.ofFinite R
+  let : Fintype C := Fintype.ofFinite C
+  refine (samplingGameCost_le M Γ γ hk).trans ?_
+  gcongr
+  exact missMass_le M Q S hS hidx
 
 end
 

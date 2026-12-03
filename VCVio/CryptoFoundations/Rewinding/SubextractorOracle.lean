@@ -13,33 +13,40 @@ import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 /-!
 # The Attema–Fehr–Klooß subextractor against a lazy random oracle
 
-`Rewinding.afkRun prover index verdict` is AFK's algorithm `A`: it runs `prover`, which has a
-private uniform tape and a random oracle `D →ₒ C`, queries the oracle at the index
+`Rewinding.proverWithVerdict prover index verdict` is AFK's algorithm `A`: it runs `prover`, which
+has a private uniform tape and a random oracle `D →ₒ C`, queries the oracle at the index
 `index p r` of each round `r : Fin μ` of the prover's output `p`, and applies the verdict to the
-answers. `Rewinding.lazyExtractor prover index verdict n ix k` is the subextractor of AFK, Fig. 4,
-with round `i : Fin n` reprogramming the oracle at the index of round `ix i`. All runs of `A`
-share the frozen private tape and the lazy oracle (`Rewinding.TapeOracle.policy`). A child of a
-step sets the entry at the step's index to its challenge (`Rewinding.TapeOracle.reprogram`) and
-reruns `A`; it aborts unless the rerun has the same index. After the step, the entry is set back
-to the challenge of the step's first run, the value that run read there.
+answers. `Rewinding.lazySubextractorTree prover index verdict n ix k` is a variant of the
+subextractor of AFK, Fig. 4, with round `i : Fin n` reprogramming the oracle at the index of round
+`ix i`; it returns the tree of runs of `A` it finds and the number of runs. All runs of `A` share
+the frozen private tape and the lazy oracle (`Rewinding.TapeOracle.policy`). A child of a step sets
+the entry at the step's index to its challenge (`Rewinding.TapeOracle.reprogram`) and reruns `A`;
+it aborts unless the rerun has the same index. After the step, the entry is set back to the
+challenge of the step's first run, the value that run read there.
 
-For a finite key set `KR` containing every oracle key `A` can query, the lazy extractor has the
+For a finite key set `KR` containing every oracle key `A` can query, `lazySubextractorTree` has the
 law of: draw a uniform private tape `T`, then run `Rewinding.subextractor` with `A`'s acceptance
 test against `T` on a uniform oracle table over `KR`, with each table mapped to the run of `A`
-against `T` and it (`Rewinding.lazyExtractor_eqd`). Hence:
+against `T` and it (`Rewinding.lazySubextractorTree_eqd`). Hence:
 * every success is a tree of runs of `A` whose oracle tables form a tree of accepted tables as in
-  the table-level part of AFK, Proposition 1 (`Rewinding.lazyExtractor_sound`);
+  the table-level part of AFK, Proposition 1 (`Rewinding.lazySubextractorTree_sound`), and, if the
+  index of every round is determined by the index of every later round, a tree with the indices
+  of the common trunk (`Rewinding.lazySubextractorTree_sound_trunk`);
 * for a prover making at most `Q` oracle queries and `1 ≤ k i ≤ N`, the acceptance probability
   `ε` of `A` satisfies `ε ≤ (Q + 1)·κ + (1 − κ)·Pr[success]` with `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`
-  (`Rewinding.lazyExtractor_success`), and the expected number of runs of `A` is at most
-  `K + Q·(K − 1)` for `K = ∏ᵢ k i` (`Rewinding.lazyExtractor_expectedCalls_le`), as in AFK,
-  Proposition 2.
+  (`Rewinding.lazySubextractorTree_success`), and the expected number of runs of `A` is at most
+  `K + Q·(K − 1)` for `K = ∏ᵢ k i` (`Rewinding.lazySubextractorTree_expectedCalls_le`), as in AFK,
+  Proposition 2. The success bound says nothing when `(Q + 1)·κ ≥ 1`.
 
 Oracle entries first sampled inside a child's own repeat loop stay in the shared cache, so later
 siblings see them. In AFK's `E` (Fig. 4, Remark 6), each invocation of `E_{m+1}` answers its
-loop's new queries from its own randomness, which later invocations do not see. So the extractor
-here does not in general have the law of AFK's `E`. The statements bound success probability and
-the expected number of runs of `A`, not running time.
+loop's new queries from its own randomness, which later invocations do not see. So
+`lazySubextractorTree` does not in general have the law of AFK's `E`.
+
+The statements bound success probability and the expected number of runs of `A`, not running
+time. A step draws the challenges of its children from `Rewinding.challengePool C`, which
+enumerates `C`, so the procedure runs only for small challenge sets, while the bounds say something
+only for large `N`.
 
 ## Implementation notes
 
@@ -63,70 +70,6 @@ open scoped ENNReal
 
 namespace Rewinding
 
-/-! ### The counter of charged children -/
-
-private theorem collectChildren_run_add_aux {X W : Type} (child : X → ProbComp (Option W × ℕ))
-    (N : ℕ) : ∀ (r : ℕ) (pool : List X), pool.length = N → ∀ a b : ℕ,
-      (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
-          pool).run (a + b) =
-        (fun z => (z.1, a + z.2)) <$>
-          (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
-            pool).run b := by
-  induction N with
-  | zero =>
-      intro r pool hp a b
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp
-  | succ N ih =>
-      intro r pool hp a b
-      cases r with
-      | zero => simp
-      | succ r =>
-          cases pool with
-          | nil => simp
-          | cons c cs =>
-              have hlen : ∀ i : Fin (cs.length + 1), ((c :: cs).eraseIdx i).length = N := by
-                intro i
-                rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-                simp only [List.length_cons] at hp ⊢
-                omega
-              simp only [collectChildren_cons_elim, StateT.run_bind, StateT.run_lift, bind_assoc,
-                pure_bind, map_bind, chargedChild, StateT.run_mk, bind_map_left]
-              refine bind_congr fun i => bind_congr fun z => ?_
-              rcases z with ⟨_ | w, s⟩
-              · simp only [Option.elim]
-                rw [Nat.add_assoc, ih _ _ (hlen i)]
-              · simp only [Option.elim, StateT.run_map]
-                rw [Nat.add_assoc, ih _ _ (hlen i), Functor.map_map, Functor.map_map]
-
-/-- With charged children, an initial counter offset is added to the final counter. -/
-private theorem collectChildren_run_add {X W : Type} (child : X → ProbComp (Option W × ℕ))
-    (r : ℕ) (pool : List X) (a b : ℕ) :
-    (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
-        pool).run (a + b) =
-      (fun z => (z.1, a + z.2)) <$>
-        (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
-          pool).run b :=
-  collectChildren_run_add_aux child _ r pool rfl a b
-
-/-! ### Reprogramming the lazy oracle -/
-
-namespace TapeOracle
-
-variable {D C : Type} [DecidableEq D] [SampleableType C]
-
-/-- Set the attempt's oracle answer at `t` to `u`, leaving the private tape and the run count
-unchanged. -/
-@[expose] def reprogram (t : D) (u : C) : StateT ((policy D C).World × ℕ) ProbComp Unit :=
-  modify fun s => (mkWorld (worldTape s.1) ((worldRO s.1).cacheQuery t u), s.2)
-
-/-- Reprogramming changes only the oracle cache, at `t`. -/
-theorem reprogram_run (t : D) (u : C) (s : (policy D C).World × ℕ) :
-    (reprogram t u).run s =
-      pure ((), mkWorld (worldTape s.1) ((worldRO s.1).cacheQuery t u), s.2) := rfl
-
-end TapeOracle
-
 /-! ### AFK's algorithm `A` -/
 
 open TapeOracle
@@ -138,7 +81,8 @@ variable {D C α : Type} {μ : ℕ}
 /-- AFK's `A`: run the prover, query the random oracle at the index of each round of its output,
 and apply the verdict to the answers. It returns the prover's output, the answers and the
 verdict. -/
-@[expose] def afkRun (prover : OracleComp (unifSpec + (D →ₒ C)) α) (index : α → Fin μ → D)
+@[expose] def proverWithVerdict (prover : OracleComp (unifSpec + (D →ₒ C)) α)
+    (index : α → Fin μ → D)
     (verdict : α → (Fin μ → C) → Bool) :
     OracleComp (unifSpec + (D →ₒ C)) (α × (Fin μ → C) × Bool) := do
   let p ← prover
@@ -170,13 +114,14 @@ private theorem tableImpl_run_mOfFn (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (G
 
 /-- A run of `A` against complete tables reads the table at the indices of the prover's
 output. -/
-theorem evalOn_afkRun (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : D → C)
+theorem evalOn_proverWithVerdict (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : D → C)
     (prover : OracleComp (unifSpec + (D →ₒ C)) α) (index : α → Fin μ → D)
     (verdict : α → (Fin μ → C) → Bool) (c : FixedTape.Cursor) :
-    evalOn Tf Gf (afkRun prover index verdict) c =
+    evalOn Tf Gf (proverWithVerdict prover index verdict) c =
       (evalOn Tf Gf prover c, (fun r => Gf (index (evalOn Tf Gf prover c) r)),
         verdict (evalOn Tf Gf prover c) fun r => Gf (index (evalOn Tf Gf prover c) r)) := by
-  simp only [evalOn, afkRun, simulateQ_bind, simulateQ_pure, StateT.run'_eq, StateT.run_bind,
+  simp only [evalOn, proverWithVerdict, simulateQ_bind, simulateQ_pure, StateT.run'_eq,
+    StateT.run_bind,
     tableImpl_run_mOfFn]
   rfl
 
@@ -186,34 +131,11 @@ section Keys
 
 variable {D C α β : Type} {μ : ℕ}
 
-/-- A computation has the law of itself after unused draws of the tables. -/
-private theorem eqd_bind_tables {γ : Type} (B : ℕ) (KR : Finset D)
-    [SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1))] [SampleableType (KR → C)]
-    (y : ProbComp γ) : y =ᵈ (do
-      let _ ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
-      let _ ← $ᵗ (KR → C)
-      y) :=
-  ((EvalDistEq.bind_right _ fun _ => OracleComp.EvalDistEq.bind_const _ _).trans
-    (OracleComp.EvalDistEq.bind_const _ _)).symm
-
-/-- A program over a finite answer space has a bound on its queries and its uniform-query sizes,
-and a finite set containing every oracle key it can query. -/
-theorem exists_box_keys [Finite C] (oa : OracleComp (unifSpec + (D →ₒ C)) β) :
-    ∃ (B : ℕ) (KR : Finset D), IsTotalQueryBound oa B ∧
-      AllQueriesSatisfy oa (Sum.elim (· ≤ B) (· ∈ KR)) := by
-  classical
-  obtain ⟨B, hB, hB'⟩ := exists_box oa
-  refine ⟨B, possibleRandomOracleKeys oa, hB,
-    (hB'.and (allQueriesSatisfy_possibleRandomOracleKeys _)).mono fun t ht => ?_⟩
-  rcases t with q | x
-  · exact ht.1
-  · exact ht.2
-
 /-- The index keys of a run of `A` against complete tables lie in every key set containing the
 oracle keys `A` can query. -/
 private theorem mem_keys [SampleableType C] (prover : OracleComp (unifSpec + (D →ₒ C)) α)
     (index : α → Fin μ → D) (verdict : α → (Fin μ → C) → Bool) (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : D → C) (c : FixedTape.Cursor) (r : Fin μ) :
     index (evalOn Tf Gf prover c) r ∈ KR := by
   have : ∀ t, Nonempty ((unifSpec + (D →ₒ C)).Range t) := fun t => by
@@ -223,30 +145,6 @@ private theorem mem_keys [SampleableType C] (prover : OracleComp (unifSpec + (D 
   have h := AllQueriesSatisfy.of_bind_left
     (AllQueriesSatisfy.of_bind_right hq _ (evalOn_mem_support Tf Gf prover c))
   simpa using (allQueriesSatisfy_fin_mOfFn_iff.1 h) r
-
-/-- A run against complete tables logs at most as many oracle keys as its oracle-query bound. -/
-private theorem length_queriedKeys (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : D → C)
-    (oa : OracleComp (unifSpec + (D →ₒ C)) β) :
-    ∀ c l n, IsQueryBoundP oa (· matches .inr _) n →
-      (queriedKeys Tf Gf oa c l).length ≤ l.length + n := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro c l n _
-      change l.length ≤ l.length + n
-      omega
-  | query_bind t k ih =>
-      intro c l n hn
-      rw [isQueryBoundP_query_bind_iff] at hn
-      simp only [queriedKeys, simulateQ_bind, simulateQ_spec_query]
-      rcases t with q | x
-      · rw [keyLogImpl_inl_bind_run]
-        exact ih _ (FixedTape.advance c q) l n (by simpa using hn.2 (Tf (q, c q)))
-      · rw [keyLogImpl_inr_bind_run]
-        have h0 : 0 < n := by simpa using hn.1
-        have := ih (Gf x) c (x :: l) (n - 1) (by simpa using hn.2 (Gf x))
-        simp only [List.length_cons] at this
-        change (queriedKeys Tf Gf (k (Gf x)) c (x :: l)).length ≤ l.length + n
-        omega
 
 end Keys
 
@@ -260,129 +158,129 @@ variable {D C α : Type} {μ : ℕ} [DecidableEq D] [SampleableType C]
 
 /-- The run of `A` against the private tape `T` on the box and the oracle table `g` on the key
 set `KR`, both starting empty. -/
-@[expose] noncomputable def tapeOut (B : ℕ) (KR : Finset D)
+@[expose] noncomputable def runOnTables (B : ℕ) (KR : Finset D)
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (g : KR → C) : α × (Fin μ → C) × Bool :=
-  evalOn (tapeTable B ∅ T) (roTable KR ∅ g) (afkRun prover index verdict) (fun _ => 0)
+  evalOn (tapeTable B ∅ T) (roTable KR ∅ g) (proverWithVerdict prover index verdict) (fun _ => 0)
 
 /-- The verdict of `A` against the private tape `T` and the oracle table `g`. -/
-@[expose] noncomputable def accOf (B : ℕ) (KR : Finset D)
+@[expose] noncomputable def verdictOnTables (B : ℕ) (KR : Finset D)
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (g : KR → C) : Bool :=
-  (tapeOut prover index verdict B KR T g).2.2
+  (runOnTables prover index verdict B KR T g).2.2
 
 /-- The index of round `ix i` of `A` against the private tape `T` and the oracle table `g`, as a
 key of `KR` (`d` if it is not in `KR`, which does not happen when `KR` contains every key `A`
 can query). -/
-@[expose] noncomputable def idxOf (B : ℕ) (KR : Finset D) (d : KR) {n : ℕ} (ix : Fin n → Fin μ)
+@[expose] noncomputable def indexOnTables (B : ℕ) (KR : Finset D) (d : KR) {n : ℕ}
+    (ix : Fin n → Fin μ)
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (i : Fin n) (g : KR → C) : KR :=
-  if h : index (tapeOut prover index verdict B KR T g).1 (ix i) ∈ KR then ⟨_, h⟩ else d
+  if h : index (runOnTables prover index verdict B KR T g).1 (ix i) ∈ KR then ⟨_, h⟩ else d
 
 private theorem rerun_run (s : (policy D C).World × ℕ) :
-    ((policy D C).rerun (fun _ : Unit => afkRun prover index verdict) ()).run s =
+    ((policy D C).rerun (fun _ : Unit => proverWithVerdict prover index verdict) ()).run s =
       (fun z => (z.1, (z.2.1, s.2 + 1))) <$>
-        (simulateQ (policy D C).answer (afkRun prover index verdict)).run
+        (simulateQ (policy D C).answer (proverWithVerdict prover index verdict)).run
           (s.1, cursorOf fun _ => 0) := rfl
 
-private theorem tapeOut_fst (B : ℕ) (KR : Finset D) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
+private theorem runOnTables_fst (B : ℕ) (KR : Finset D) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
     (g : KR → C) :
-    (tapeOut prover index verdict B KR T g).1 =
+    (runOnTables prover index verdict B KR T g).1 =
       evalOn (tapeTable B ∅ T) (roTable KR ∅ g) prover (fun _ => 0) := by
-  simp only [tapeOut, evalOn_afkRun]
+  simp only [runOnTables, evalOn_proverWithVerdict]
 
-private theorem mem_tapeOut (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+/-- The index of every round of the run of `A` against the tape `T` and the table `g` lies in
+every key set containing the oracle keys `A` can query. -/
+theorem mem_runOnTables (B : ℕ) (KR : Finset D)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (g : KR → C) (r : Fin μ) :
-    index (tapeOut prover index verdict B KR T g).1 r ∈ KR := by
-  rw [tapeOut_fst]
+    index (runOnTables prover index verdict B KR T g).1 r ∈ KR := by
+  rw [runOnTables_fst]
   exact mem_keys prover index verdict B KR hq _ _ _ r
 
-/-- When `KR` contains every oracle key `A` can query, `idxOf` is the index of round `ix i` of the
-run of `A` against the private tape `T` and the oracle table `g`. -/
-theorem val_idxOf (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+/-- The run of `A` against the tape `T` and the table `g` reads the answer of round `r` from `g`
+at the round's index. -/
+theorem runOnTables_answer (B : ℕ) (KR : Finset D)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (g : KR → C) (r : Fin μ) :
+    (runOnTables prover index verdict B KR T g).2.1 r =
+      g ⟨_, mem_runOnTables prover index verdict B KR hq T g r⟩ := by
+  have hm := mem_runOnTables prover index verdict B KR hq T g r
+  simp only [runOnTables, evalOn_proverWithVerdict] at hm ⊢
+  simp [roTable, tableExtending, keyTable, hm]
+
+/-- The verdict of the run of `A` is the verdict on its output and its answers. -/
+theorem runOnTables_verdict (B : ℕ) (KR : Finset D) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
+    (g : KR → C) :
+    (runOnTables prover index verdict B KR T g).2.2 =
+      verdict (runOnTables prover index verdict B KR T g).1
+        (runOnTables prover index verdict B KR T g).2.1 := by
+  simp only [runOnTables, evalOn_proverWithVerdict]
+
+/-- When `KR` contains every oracle key `A` can query, `indexOnTables` is the index of round `ix i`
+of the run of `A` against the private tape `T` and the oracle table `g`. -/
+theorem val_indexOnTables (B : ℕ) (KR : Finset D)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (d : KR) {n : ℕ} (ix : Fin n → Fin μ) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (i : Fin n)
     (g : KR → C) :
-    (idxOf prover index verdict B KR d ix T i g : D) =
-      index (tapeOut prover index verdict B KR T g).1 (ix i) := by
-  simp only [idxOf, mem_tapeOut prover index verdict B KR hq T g (ix i), ↓reduceDIte]
+    (indexOnTables prover index verdict B KR d ix T i g : D) =
+      index (runOnTables prover index verdict B KR T g).1 (ix i) := by
+  simp only [indexOnTables, mem_runOnTables prover index verdict B KR hq T g (ix i), ↓reduceDIte]
 
 /-- The index of round `ix i` as a key of `KR`, when `KR` contains every key `A` can query. -/
 private noncomputable def idxK (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     {n : ℕ} (ix : Fin n → Fin μ) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (i : Fin n)
     (g : KR → C) : KR :=
-  ⟨_, mem_tapeOut prover index verdict B KR hq T g (ix i)⟩
+  ⟨_, mem_runOnTables prover index verdict B KR hq T g (ix i)⟩
 
 /-- One acceptance test of `A` against the tape `T` and the table `g`, with no output. -/
 private noncomputable def baseU (B : ℕ) (KR : Finset D) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
     (g : KR → C) : ProbComp (Option Unit × ℕ) :=
-  pure (if accOf prover index verdict B KR T g then some () else none, 1)
+  pure (if verdictOnTables prover index verdict B KR T g then some () else none, 1)
 
 /-- The keys of `KR` the prover queries against the tape `T` and the table `g`. -/
 private noncomputable def keysOf (B : ℕ) (KR : Finset D) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
     (g : KR → C) : Finset KR :=
-  (queriedKeys (tapeTable B ∅ T) (roTable KR ∅ g) prover (fun _ => 0) []).toFinset.subtype
-    (· ∈ KR)
+  queriedKeysIn KR (tapeTable B ∅ T) (roTable KR ∅ g) prover (fun _ => 0)
 
 private theorem card_keysOf (B : ℕ) (KR : Finset D) (Q : ℕ)
     (hQ : IsQueryBoundP prover (· matches .inr _) Q) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
-    (g : KR → C) : (keysOf prover B KR T g).card ≤ Q := by
-  rw [keysOf, Finset.card_subtype]
-  refine (Finset.card_filter_le _ _).trans ((List.toFinset_card_le _).trans ?_)
-  simpa using length_queriedKeys (tapeTable B ∅ T) (roTable KR ∅ g) prover _ [] Q hQ
+    (g : KR → C) : (keysOf prover B KR T g).card ≤ Q :=
+  card_queriedKeysIn_le KR _ _ prover _ hQ
 
 /-- The prover's output depends only on the table entries at the keys it queries. -/
-private theorem tapeOut_fst_congr (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+private theorem runOnTables_fst_congr (B : ℕ) (KR : Finset D)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (g g' : KR → C)
     (h : ∀ r ∈ keysOf prover B KR T g, g' r = g r) :
-    (tapeOut prover index verdict B KR T g').1 = (tapeOut prover index verdict B KR T g).1 := by
-  have hqP : AllQueriesSatisfy prover (Sum.elim (· ≤ B) (· ∈ KR)) :=
-    AllQueriesSatisfy.of_bind_left hq
-  rw [tapeOut_fst, tapeOut_fst]
-  refine evalOn_congr_queriedKeys _ _ _ _ _ [] fun t ht => ?_
-  rcases mem_queriedKeys _ _ KR B _ hqP _ [] t ht with h' | h'
-  · simp at h'
-  · have hm : (⟨t, h'⟩ : KR) ∈ keysOf prover B KR T g := by
-      simpa [keysOf, Finset.mem_subtype] using ht
-    simp [roTable, tableExtending, keyTable, h', h _ hm]
+    (runOnTables prover index verdict B KR T g').1 =
+      (runOnTables prover index verdict B KR T g).1 := by
+  rw [runOnTables_fst, runOnTables_fst]
+  exact evalOn_roTable_congr KR _ prover ((AllQueriesSatisfy.of_bind_left hq).mono fun t ht => by
+    rcases t with q | x
+    · trivial
+    · exact ht) _ g g' h
 
 private theorem idxK_local (B : ℕ) (KR : Finset D)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     {n : ℕ} (ix : Fin n → Fin μ) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (i : Fin n)
     (g g' : KR → C) (h : ∀ r ∈ keysOf prover B KR T g, g' r = g r) :
     idxK prover index verdict B KR hq ix T i g' = idxK prover index verdict B KR hq ix T i g :=
   Subtype.ext (congrArg (fun p => index p (ix i))
-    (tapeOut_fst_congr prover index verdict B KR hq T g g' h))
+    (runOnTables_fst_congr prover index verdict B KR hq T g g' h))
 
 /-- The acceptance probability of `A` under the honest semantics is the average verdict of one
 run against uniform tables. -/
 private theorem acceptance_eager (B : ℕ) (KR : Finset D)
-    [SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1))] [SampleableType (KR → C)]
-    (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR))) :
+    [SampleableType (KR → C)]
+    (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR))) :
     Pr{let z ← (simulateQ (QueryImpl.parallelStateT (coins (S := Unit)) (D →ₒ C).randomOracle)
-        (afkRun prover index verdict)).run' ((), ∅)}[z.2.2 = true] =
+        (proverWithVerdict prover index verdict)).run' ((), ∅)}[z.2.2 = true] =
       prEvent (do
         let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
         let g ← $ᵗ (KR → C)
-        pure (accOf prover index verdict B KR T g = true)) := by
-  have hfirst := run_eager B KR (fun y _ _ => (pure (y.2.2 = true) : ProbComp Prop))
-    (fun y _ => pure (y.2.2 = true)) (fun _ _ => eqd_bind_tables B KR _)
-    (afkRun prover index verdict) B hB hq (fun _ => 0) (fun _ => by omega) (policy D C).empty
-  have hfaith := (policy D C).faithful (afkRun prover index verdict)
-  simp only [pure_bind] at hfaith
-  have e1 : Pr{let z ← (simulateQ (QueryImpl.parallelStateT (coins (S := Unit))
-      (D →ₒ C).randomOracle) (afkRun prover index verdict)).run' ((), ∅)}[z.2.2 = true] =
-      prEvent ((simulateQ (policy D C).answer (afkRun prover index verdict)).run
-        ((policy D C).empty, cursorOf fun _ => 0) >>= fun z =>
-          (pure (z.1.2.2 = true) : ProbComp Prop)) := by
-    rw [← hfaith.prEvent_eq, StateT.run'_eq, Functor.map_map, map_eq_bind_pure_comp]
-    rfl
-  have h2 := hfirst.prEvent_eq id
-  simp only [id_map] at h2
-  rw [e1, h2]
-  simp only [worldTape_empty, worldRO_empty]
-  rfl
+        pure (verdictOnTables prover index verdict B KR T g = true)) :=
+  prEvent_run_eq_tables B KR _ hB hq (fun z => z.2.2 = true)
 
 variable [DecidableEq C]
 
@@ -395,7 +293,7 @@ otherwise. -/
     (r : Fin μ) (i : D) (c : C) :
     StateT ((policy D C).World × ℕ) ProbComp (Option (TableTree (α × (Fin μ → C) × Bool))) := do
   reprogram i c
-  let y ← (policy D C).rerun (fun _ : Unit => afkRun prover index verdict) ()
+  let y ← (policy D C).rerun (fun _ : Unit => proverWithVerdict prover index verdict) ()
   if index y.1 r = i then inner y else pure none
 
 /-- A subextractor step at round `r` with threshold `k` after its first run `y` and the first
@@ -430,12 +328,12 @@ the oracle at the index of round `ix i` with threshold `k i`; round `0` is the o
 Fig. 4): one run of `A`, then `Rewinding.lazyNode`. -/
 @[expose] def lazySubextractor (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ) :
     StateT ((policy D C).World × ℕ) ProbComp (Option (TableTree (α × (Fin μ → C) × Bool))) :=
-  (policy D C).rerun (fun _ : Unit => afkRun prover index verdict) () >>=
+  (policy D C).rerun (fun _ : Unit => proverWithVerdict prover index verdict) () >>=
     lazyNode prover index verdict n ix k
 
 /-- The lazy subextractor from an empty tape and oracle. It returns the tree of runs of `A` found
 and the number of runs of `A`. -/
-@[expose] def lazyExtractor (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ) :
+@[expose] def lazySubextractorTree (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ) :
     ProbComp (Option (TableTree (α × (Fin μ → C) × Bool)) × ℕ) :=
   (fun z => (z.1, z.2.2)) <$>
     (lazySubextractor prover index verdict n ix k).run ((policy D C).empty, 0)
@@ -444,7 +342,7 @@ and the number of runs of `A`. -/
 
 /-- The run of `A` against complete tables, from the start of the tape. -/
 private def outD (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : D → C) : α × (Fin μ → C) × Bool :=
-  evalOn Tf Gf (afkRun prover index verdict) (fun _ => 0)
+  evalOn Tf Gf (proverWithVerdict prover index verdict) (fun _ => 0)
 
 /-- The subextractor over complete oracle tables with the private tape `Tf`. -/
 private def subD (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (n : ℕ) (ix : Fin n → Fin μ)
@@ -460,7 +358,7 @@ subextractor for the rounds `Fin n` whose first run is continued only if it pass
 by a continuation with the law `F` against complete tables, has the law of the subextractor over
 complete tables followed by `F`. -/
 private def NodeEager (B : ℕ) (KR : Finset D)
-    [SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1))] [SampleableType (KR → C)]
+    [SampleableType (KR → C)]
     (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ) : Prop :=
   ∀ (γ : Type) (G : α × (Fin μ → C) × Bool → Bool)
     (K : α × (Fin μ → C) × Bool → Option (TableTree (α × (Fin μ → C) × Bool)) →
@@ -471,7 +369,7 @@ private def NodeEager (B : ℕ) (KR : Finset D)
       let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
       let g ← $ᵗ (KR → C)
       F y z (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g) m)) →
-    ∀ w m, ((((policy D C).rerun (fun _ : Unit => afkRun prover index verdict) ()).run
+    ∀ w m, ((((policy D C).rerun (fun _ : Unit => proverWithVerdict prover index verdict) ()).run
         (w, m)) >>= fun p =>
           (if G p.1 then lazyNode prover index verdict n ix k p.1 else pure none).run p.2 >>=
             fun q => K p.1 q.1 q.2) =ᵈ (do
@@ -488,10 +386,10 @@ private def NodeEager (B : ℕ) (KR : Finset D)
 section Eager
 
 variable (B : ℕ) (KR : Finset D)
-  [SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1))] [SampleableType (KR → C)]
+  [SampleableType (KR → C)]
 
-private theorem nodeEager_zero (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+private theorem nodeEager_zero (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (ix : Fin 0 → Fin μ) (k : Fin 0 → ℕ) :
     NodeEager prover index verdict B KR 0 ix k := by
   intro γ G K F hK w m
@@ -627,8 +525,8 @@ private theorem collect_eager {n : ℕ} {ix : Fin n → Fin μ} {k : Fin n → �
                       (fun l => hKc (x :: l)) (fun l => hFc (x :: l)) w' m'
               · cases o <;> simp only [Option.elim, Function.update_idem, hFc]
 
-private theorem nodeEager (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR))) :
+private theorem nodeEager (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR))) :
     ∀ (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ),
     NodeEager prover index verdict B KR n ix k := by
   intro n
@@ -677,11 +575,12 @@ private theorem nodeEager (hB : IsTotalQueryBound (afkRun prover index verdict) 
               (mkWorld (worldTape w'') ((worldRO w'').cacheQuery (index y.1 (ix 0))
                 (y.2.1 (ix 0)))) m''
             simpa only [worldTape_mkWorld, worldRO_mkWorld, roTable_cacheQuery] using this
-      have e1 : ((((policy D C).rerun (fun _ : Unit => afkRun prover index verdict) ()).run
+      have e1 : ((((policy D C).rerun
+          (fun _ : Unit => proverWithVerdict prover index verdict) ()).run
           (w, m)) >>= fun p =>
             (if G p.1 then lazyNode prover index verdict (n + 1) ix k p.1 else pure none).run
               p.2 >>= fun q => K p.1 q.1 q.2) =
-          ((((policy D C).rerun (fun _ : Unit => afkRun prover index verdict) ()).run
+          ((((policy D C).rerun (fun _ : Unit => proverWithVerdict prover index verdict) ()).run
             (w, m)) >>= fun p =>
             (if G p.1 then lazyNode prover index verdict n (fun i => ix i.succ)
               (fun i => k i.succ) p.1 else pure none).run p.2 >>= fun q => K1 p.1 q.1 q.2) := by
@@ -697,7 +596,7 @@ private theorem nodeEager (hB : IsTotalQueryBound (afkRun prover index verdict) 
       set Gf := roTable KR (worldRO w) g
       have hy : (outD prover index verdict Tf Gf).2.1 (ix 0) =
           Gf (index (outD prover index verdict Tf Gf).1 (ix 0)) := by
-        simp only [outD, evalOn_afkRun]
+        simp only [outD, evalOn_proverWithVerdict]
       by_cases hG : G (outD prover index verdict Tf Gf) = true
       · simp only [hG, ↓reduceIte]
         have key : (subD prover index verdict Tf n (fun i => ix i.succ) (fun i => k i.succ) Gf >>=
@@ -720,14 +619,14 @@ private theorem nodeEager (hB : IsTotalQueryBound (afkRun prover index verdict) 
         simp only [pure_bind, F1, Option.elim]
         exact EvalDistEq.refl _
 
-/-- The lazy extractor, followed by any continuation, has the law of the subextractor over
+/-- The lazy subextractor, followed by any continuation, has the law of the subextractor over
 uniform tables extending the empty caches. -/
-private theorem lazyExtractor_eager_full
-    (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+private theorem lazySubextractorTree_eager_full
+    (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (n : ℕ) (ix : Fin n → Fin μ) (k : Fin n → ℕ) {γ : Type}
     (K0 : Option (TableTree (α × (Fin μ → C) × Bool)) × ℕ → ProbComp γ) :
-    (lazyExtractor prover index verdict n ix k >>= K0) =ᵈ (do
+    (lazySubextractorTree prover index verdict n ix k >>= K0) =ᵈ (do
       let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
       let g ← $ᵗ (KR → C)
       subD prover index verdict (tapeTable B ∅ T) n ix k (roTable KR ∅ g) >>= K0) := by
@@ -735,7 +634,7 @@ private theorem lazyExtractor_eager_full
     (fun _ z s => K0 (z, s.2)) (fun _ z _ _ m => K0 (z, m))
     (fun _ _ _ _ => eqd_bind_tables B KR _) (policy D C).empty 0
   simp only [worldTape_empty, worldRO_empty, ↓reduceIte, zero_add] at h
-  simp only [lazyExtractor, lazySubextractor, bind_map_left, StateT.run_bind, bind_assoc]
+  simp only [lazySubextractorTree, lazySubextractor, bind_map_left, StateT.run_bind, bind_assoc]
   exact h
 
 end Eager
@@ -748,17 +647,18 @@ variable (B : ℕ) (KR : Finset D)
 over tables on the key set, with the tables mapped to runs of `A`. -/
 private theorem subD_eq {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
     (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (idx : Fin n → (KR → C) → KR)
-    (hidx : ∀ i g, (idx i g : D) = index (tapeOut prover index verdict B KR T g).1 (ix i))
+    (hidx : ∀ i g, (idx i g : D) = index (runOnTables prover index verdict B KR T g).1 (ix i))
     (g : KR → C) :
     subD prover index verdict (tapeTable B ∅ T) n ix k (roTable KR ∅ g) =
-      (fun z => (z.1.map (TableTree.map (tapeOut prover index verdict B KR T)), z.2)) <$>
-        subextractor (acceptRun (accOf prover index verdict B KR T)) TableTree.node n idx k g := by
+      (fun z => (z.1.map (TableTree.map (runOnTables prover index verdict B KR T)), z.2)) <$>
+        subextractor (acceptRun (verdictOnTables prover index verdict B KR T)) TableTree.node n
+          idx k g := by
   unfold subD
   exact subextractor_map (roTable KR ∅) Subtype.val Subtype.val_injective
-    (TableTree.map (tapeOut prover index verdict B KR T)) _ _ _ _
+    (TableTree.map (runOnTables prover index verdict B KR T)) _ _ _ _
     (fun g => by
-      simp only [acceptRun, accOf, tapeOut, outD, map_pure]
-      split_ifs with h <;> simp [h, tapeOut])
+      simp only [acceptRun, verdictOnTables, runOnTables, outD, map_pure]
+      split_ifs with h <;> simp [h, runOnTables])
     (fun g ws => by simp only [TableTree.map_node]; rfl)
     (fun g r c => roTable_update_key KR g r.1 r.2 c)
     (fun g r => by
@@ -770,7 +670,7 @@ private theorem subD_eq {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
 /-- The subextractor over complete oracle tables has the success and cost of the subextractor
 over tables on the key set with one acceptance test per table. -/
 private theorem subD_isSome
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ) (T : (p : boxKeys B) → Fin (p.1.1 + 1))
     (g : KR → C) :
     (fun z => (z.1.isSome, z.2)) <$>
@@ -780,7 +680,7 @@ private theorem subD_isSome
   have hU : subextractor (baseU prover index verdict B KR T) (fun _ _ => ()) n
       (idxK prover index verdict B KR hq ix T) k g =
       (fun z => (z.1.map fun _ => (), z.2)) <$> subextractor
-        (acceptRun (accOf prover index verdict B KR T)) TableTree.node n
+        (acceptRun (verdictOnTables prover index verdict B KR T)) TableTree.node n
         (idxK prover index verdict B KR hq ix T) k g :=
     subextractor_map id id Function.injective_id (fun _ => ()) _ _ _ _
       (fun g => by
@@ -793,83 +693,111 @@ private theorem subD_isSome
 
 end Tables
 
-/-- **The lazy extractor against uniform tables.** If every query of `A` stays in the box `B` of
-tape positions and the key set `KR`, the lazy extractor has the law of the subextractor over a
+/-- **The lazy subextractor against uniform tables.** If every query of `A` stays in the box `B` of
+tape positions and the key set `KR`, the lazy subextractor has the law of the subextractor over a
 uniform oracle table on `KR` with one acceptance test per table, for a uniform private tape, with
 each table mapped to the run of `A` against it. -/
-theorem lazyExtractor_eqd (B : ℕ) (KR : Finset D)
-    [SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1))]
-    (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+theorem lazySubextractorTree_eqd (B : ℕ) (KR : Finset D)
+    (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (d : KR) {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ) :
-    lazyExtractor prover index verdict n ix k =ᵈ (do
+    lazySubextractorTree prover index verdict n ix k =ᵈ (do
       let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
       let g ← $ᵗ (KR → C)
       (fun z : Option (TableTree (KR → C)) × ℕ =>
-          (z.1.map (TableTree.map (tapeOut prover index verdict B KR T)), z.2)) <$>
-        subextractor (acceptRun (accOf prover index verdict B KR T)) TableTree.node n
-          (idxOf prover index verdict B KR d ix T) k g) := by
-  have h := lazyExtractor_eager_full prover index verdict B KR hB hq n ix k pure
+          (z.1.map (TableTree.map (runOnTables prover index verdict B KR T)), z.2)) <$>
+        subextractor (acceptRun (verdictOnTables prover index verdict B KR T)) TableTree.node n
+          (indexOnTables prover index verdict B KR d ix T) k g) := by
+  have h := lazySubextractorTree_eager_full prover index verdict B KR hB hq n ix k pure
   simp only [bind_pure] at h
   refine h.trans (EvalDistEq.bind_right _ fun T => EvalDistEq.bind_right _ fun g => ?_)
-  rw [subD_eq prover index verdict B KR ix k T (idxOf prover index verdict B KR d ix T)
-    (val_idxOf prover index verdict B KR hq d ix T) g]
+  rw [subD_eq prover index verdict B KR ix k T (indexOnTables prover index verdict B KR d ix T)
+    (val_indexOnTables prover index verdict B KR hq d ix T) g]
 
-/-- **The table-level part of AFK, Proposition 1**, for the lazy extractor. Every success is a tree
-of runs of `A` against a private tape `T` whose oracle tables on `KR` form a
+/-- **The table-level part of AFK, Proposition 1**, for the lazy subextractor. Every success is a
+tree of runs of `A` against a private tape `T` whose oracle tables on `KR` form a
 `(k 0, …, k (n - 1))`-tree of accepted tables. -/
-theorem lazyExtractor_sound (B : ℕ) (KR : Finset D)
-    (hB : IsTotalQueryBound (afkRun prover index verdict) B)
-    (hq : AllQueriesSatisfy (afkRun prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+theorem lazySubextractorTree_sound (B : ℕ) (KR : Finset D)
+    (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
     (d : KR) {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i)
     (z : Option (TableTree (α × (Fin μ → C) × Bool)) × ℕ)
-    (hz : z ∈ support (lazyExtractor prover index verdict n ix k))
+    (hz : z ∈ support (lazySubextractorTree prover index verdict n ix k))
     (t : TableTree (α × (Fin μ → C) × Bool)) (ht : z.1 = some t) :
     ∃ (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (t' : TableTree (KR → C)),
-      t = t'.map (tapeOut prover index verdict B KR T) ∧
-        TableTree.Accepting (accOf prover index verdict B KR T) n
-          (idxOf prover index verdict B KR d ix T) k t' := by
-  let : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) := SampleableType.piOfFintype _
-  rw [support_eq_of_evalDistEq (lazyExtractor_eqd prover index verdict B KR hB hq d ix k)] at hz
+      t = t'.map (runOnTables prover index verdict B KR T) ∧
+        TableTree.Accepting (verdictOnTables prover index verdict B KR T) n
+          (indexOnTables prover index verdict B KR d ix T) k t' := by
+  rw [support_eq_of_evalDistEq
+    (lazySubextractorTree_eqd prover index verdict B KR hB hq d ix k)] at hz
   simp only [mem_support_bind_iff, support_map, Set.mem_image] at hz
   obtain ⟨T, -, g, -, z', hz', rfl⟩ := hz
   obtain ⟨t', ht', rfl⟩ := Option.map_eq_some_iff.1 ht
   exact ⟨T, t', rfl, (subextractor_sound _ _ k hk g z' hz' t' ht').2⟩
 
-/-- **Proposition 2, success** (AFK), for the lazy extractor. For a prover making at most `Q`
+/-- **AFK, Proposition 1, for the indices**, for the lazy subextractor. If the index of every
+round `ix i` is determined by the index of every later round `ix m` (as Fiat–Shamir keys
+`(a₁, …, aₘ)` are prefixes of one another), the tree of oracle tables of every success also has
+the indices of the common trunk (`TableTree.Trunk`). -/
+theorem lazySubextractorTree_sound_trunk (B : ℕ) (KR : Finset D)
+    (hB : IsTotalQueryBound (proverWithVerdict prover index verdict) B)
+    (hq : AllQueriesSatisfy (proverWithVerdict prover index verdict) (Sum.elim (· ≤ B) (· ∈ KR)))
+    (d : KR) {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i)
+    (hprefix : ∀ i m : Fin n, i < m → ∀ p p' : α,
+      index p (ix m) = index p' (ix m) → index p (ix i) = index p' (ix i))
+    (z : Option (TableTree (α × (Fin μ → C) × Bool)) × ℕ)
+    (hz : z ∈ support (lazySubextractorTree prover index verdict n ix k))
+    (t : TableTree (α × (Fin μ → C) × Bool)) (ht : z.1 = some t) :
+    ∃ (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (t' : TableTree (KR → C)),
+      t = t'.map (runOnTables prover index verdict B KR T) ∧
+        TableTree.Accepting (verdictOnTables prover index verdict B KR T) n
+          (indexOnTables prover index verdict B KR d ix T) k t' ∧
+        TableTree.Trunk n (indexOnTables prover index verdict B KR d ix T) t' := by
+  obtain ⟨T, t', rfl, hacc⟩ :=
+    lazySubextractorTree_sound prover index verdict B KR hB hq d ix k hk z hz t ht
+  refine ⟨T, t', rfl, hacc, TableTree.Accepting.trunk _ _ k (fun i m him g g' h => ?_) t' hacc⟩
+  have hv := congrArg Subtype.val h
+  rw [val_indexOnTables prover index verdict B KR hq,
+    val_indexOnTables prover index verdict B KR hq] at hv
+  apply Subtype.ext
+  rw [val_indexOnTables prover index verdict B KR hq,
+    val_indexOnTables prover index verdict B KR hq]
+  exact hprefix i m him _ _ hv
+
+/-- **Proposition 2, success** (AFK), for the lazy subextractor. For a prover making at most `Q`
 random-oracle queries and thresholds `1 ≤ k i ≤ N`, the acceptance probability of `A` under the
 honest semantics (a lazily sampled random oracle and fresh private coins) is at most
-`(Q + 1)·κ + (1 − κ)·Pr[the lazy extractor succeeds]`, for `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`. -/
-theorem lazyExtractor_success [Fintype C] {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
+`(Q + 1)·κ + (1 − κ)·Pr[the lazy subextractor succeeds]`, for `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`. -/
+theorem lazySubextractorTree_success [Fintype C] {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
     (hk : ∀ i, 1 ≤ k i ∧ k i ≤ Fintype.card C) (Q : ℕ)
     (hQ : IsQueryBoundP prover (· matches .inr _) Q) :
     Pr{let z ← (simulateQ (QueryImpl.parallelStateT (coins (S := Unit)) (D →ₒ C).randomOracle)
-        (afkRun prover index verdict)).run' ((), ∅)}[z.2.2 = true] ≤
+        (proverWithVerdict prover index verdict)).run' ((), ∅)}[z.2.2 = true] ≤
       (Q + 1) * thresholdError (fun _ : Fin n => C) k +
         (1 - thresholdError (fun _ : Fin n => C) k) *
-          Pr{let z ← lazyExtractor prover index verdict n ix k}[z.1.isSome] := by
-  obtain ⟨B, KR, hB, hq⟩ := exists_box_keys (afkRun prover index verdict)
-  let : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) := SampleableType.piOfFintype _
+          Pr{let z ← lazySubextractorTree prover index verdict n ix k}[z.1.isSome] := by
+  obtain ⟨B, KR, hB, hq⟩ := exists_box_keys (proverWithVerdict prover index verdict)
   let : MeasurableSpace ((p : boxKeys B) → Fin (p.1.1 + 1)) := ⊤
   set κ := thresholdError (fun _ : Fin n => C) k
-  have hfind := lazyExtractor_eager_full prover index verdict B KR hB hq n ix k
+  have hfind := lazySubextractorTree_eager_full prover index verdict B KR hB hq n ix k
     (fun z => (pure (z.1.isSome, z.2) : ProbComp (Bool × ℕ)))
   have hA : ∀ T, prEvent ($ᵗ (KR → C) >>= fun g =>
-      (pure (accOf prover index verdict B KR T g = true) : ProbComp Prop)) =
+      (pure (verdictOnTables prover index verdict B KR T g = true) : ProbComp Prop)) =
       Pr{let j ← $ᵗ (KR → C); let z ← baseU prover index verdict B KR T j}[z.1.isSome] := by
     intro T
     congr 1
     refine bind_congr fun g => ?_
     simp only [baseU, map_pure]
-    cases accOf prover index verdict B KR T g <;> simp
-  have hPr : Pr{let z ← lazyExtractor prover index verdict n ix k}[z.1.isSome] =
+    cases verdictOnTables prover index verdict B KR T g <;> simp
+  have hPr : Pr{let z ← lazySubextractorTree prover index verdict n ix k}[z.1.isSome] =
       ∫⁻ T, Pr{let j ← $ᵗ (KR → C); let z ← (subextractor (baseU prover index verdict B KR T)
         (fun _ _ => ()) n (idxK prover index verdict B KR hq ix T) k j)}[z.1.isSome]
         ∂𝒟[$ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))] := by
     have hf := hfind.prEvent_eq (fun z : Bool × ℕ => z.1 = true)
     rw [prEvent_bind_eq_lintegral_of_discrete ($ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1)))] at hf
-    have e1 : Pr{let z ← lazyExtractor prover index verdict n ix k}[z.1.isSome] =
-        prEvent ((fun z : Bool × ℕ => z.1 = true) <$> (lazyExtractor prover index verdict n ix k >>=
+    have e1 : Pr{let z ← lazySubextractorTree prover index verdict n ix k}[z.1.isSome] =
+        prEvent ((fun z : Bool × ℕ => z.1 = true) <$>
+          (lazySubextractorTree prover index verdict n ix k >>=
           fun z => (pure (z.1.isSome, z.2) : ProbComp (Bool × ℕ)))) := by
       simp
     rw [e1, hf]
@@ -889,24 +817,23 @@ theorem lazyExtractor_success [Fintype C] {n : ℕ} (ix : Fin n → Fin μ) (k :
   rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
     lintegral_const_mul _ Measurable.of_discrete]
 
-/-- **Proposition 2, cost** (AFK), for the lazy extractor. For a prover making at most `Q`
+/-- **Proposition 2, cost** (AFK), for the lazy subextractor. For a prover making at most `Q`
 random-oracle queries and positive thresholds, the expected number of runs of `A` is at most
 `K + Q·(K − 1)` for `K = ∏ᵢ k i`. -/
-theorem lazyExtractor_expectedCalls_le {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
+theorem lazySubextractorTree_expectedCalls_le {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
     (hk : ∀ i, 1 ≤ k i) (Q : ℕ) (hQ : IsQueryBoundP prover (· matches .inr _) Q) :
-    expectedCalls (lazyExtractor prover index verdict n ix k) ≤
+    expectedCalls (lazySubextractorTree prover index verdict n ix k) ≤
       ((∏ i, k i : ℕ) : ℝ≥0∞) + Q * ((∏ i, k i) - 1 : ℕ) := by
-  obtain ⟨B, KR, hB, hq⟩ := exists_box_keys (afkRun prover index verdict)
-  let : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) := SampleableType.piOfFintype _
+  obtain ⟨B, KR, hB, hq⟩ := exists_box_keys (proverWithVerdict prover index verdict)
   let : MeasurableSpace ((p : boxKeys B) → Fin (p.1.1 + 1)) := ⊤
   let : MeasurableSpace (KR → C) := ⊤
-  have hfind := lazyExtractor_eager_full prover index verdict B KR hB hq n ix k
+  have hfind := lazySubextractorTree_eager_full prover index verdict B KR hB hq n ix k
     (fun z => (pure z.2 : ProbComp ℕ))
   have hbase : ∀ T, expectedCalls ($ᵗ (KR → C) >>= baseU prover index verdict B KR T) = 1 := by
     intro T
     rw [expectedCalls_bind]
     simp only [baseU, expectedCalls_pure, Nat.cast_one, lintegral_const, measure_univ, mul_one]
-  calc expectedCalls (lazyExtractor prover index verdict n ix k)
+  calc expectedCalls (lazySubextractorTree prover index verdict n ix k)
       = expectedCalls (do
           let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
           let g ← $ᵗ (KR → C)

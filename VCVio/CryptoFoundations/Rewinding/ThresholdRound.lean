@@ -156,6 +156,15 @@ theorem collectChildren_hom [LawfulMonad m] {n : Type → Type} [Monad n] [Lawfu
   intro r pool hp
   simpa using collectChildren_hom_map φ hpure hbind id sample child k r pool hp
 
+/-- Mapping the successful children's outputs maps the collected list. -/
+theorem collectChildren_map_output [LawfulMonad m] {X W' : Type}
+    (sample : (n : ℕ) → m (Fin (n + 1))) (child : X → m (Option W'))
+    (f : W' → W) (N : ℕ) : ∀ (r : ℕ) (pool : List X), pool.length = N →
+      collectChildren sample (fun c => Option.map f <$> child c) r pool =
+        List.map f <$> collectChildren sample child r pool := fun r pool hp =>
+  (collectChildren_hom_map (n := m) (fun x => x) (fun _ => rfl) (fun _ _ => rfl) f sample child N
+    r pool hp).symm
+
 section Support
 
 variable {ι : Type} {spec : OracleSpec ι}
