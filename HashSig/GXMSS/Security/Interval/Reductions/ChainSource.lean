@@ -7,8 +7,8 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
 import all HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
-import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
-import HashSig.GXMSS.Security.Interval.Reductions.FilteredView
+import all HashSig.GXMSS.Security.Interval.Reductions.SplicedView
+import all HashSig.GXMSS.Security.Interval.Reductions.FilteredView
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 import VCVio.CryptoFoundations.SyncSignatureAlg
@@ -18,26 +18,29 @@ import VCVio.OracleComp.EvalDist.Sum
 /-!
 # Selected interval source mass and finite adaptive telescopes
 
-Uniform coordinate resampling and absorbing history filters preserve the returned selected event.
-The source experiment samples the actual public seed and retains one filler table and all history
-sources. No conditional normalization or missing-mass equality is assumed.
+Games 5 and 6 in the proof of Theorem 1 of DKKW25 select a chain position and replace its
+predecessor by a uniform digest. Here the selector ranges over the active interval.
+Refreshing one uniform chain start preserves the joint distribution of the table. For a fixed
+selector, the telescope sums the filtered true probabilities at the earlier chain positions.
+The source experiment samples a public seed, an active selector and a single filler table.
 -/
 
 public section
 namespace GXMSS.Reductions
-open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Filtering preserves exactly the selected true mass of a fixed spliced adaptive run. -/
 private theorem runContextSpliced_selectedMass_eq_filtered
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector splice : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H)
-    (observe : Result PP H M R h v → Bool)
+    (starts : Fin (2 ^ h) → Fin v → H)
+    (observe : ChainSpliceResult PP H M R h v → Bool)
     (hobserve : ∀ out, observe out = true →
       badSelectedHistory enc out.pk.seed selector out.history = false) :
     𝒟[(fun out => observe out) <$>
@@ -50,49 +53,49 @@ private theorem runContextSpliced_selectedMass_eq_filtered
   let pk : GXMSS.PublicKey PP H := ⟨ctx.root pp endpoints, pp⟩
   let sk : GXMSS.SecretKey PP H h v := ⟨pp, starts, endpoints⟩
   let original : QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
-      (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)) ProbComp) :=
     (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-      (StateT (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v)) ProbComp) +
       contextSplicedSigningOracle hash enc K ctx pp splice answer starts endpoints
   let filtered : QueryImpl
-      (unifSpec + SyncSignatureUnforgeability.signingSpec (Epoch h) M
+      (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) :=
     (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-      (StateT (Option (SyncSignatureUnforgeability.History (Epoch h) M
+      (StateT (Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v))) ProbComp) +
       contextFilteredSplicedSigningOracle hash enc K ctx pp selector splice answer starts endpoints
   let raw := (simulateQ original (adv.forge pk)).run
-    SyncSignatureUnforgeability.emptyHistory
+    SyncSignatureAlg.emptyHistory
   let rawFiltered := (simulateQ filtered (adv.forge pk)).run
-    (some SyncSignatureUnforgeability.emptyHistory)
-  let event : SyncSignatureUnforgeability.Forgery (Epoch h) M
+    (some SyncSignatureAlg.emptyHistory)
+  let event : SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) ×
-      SyncSignatureUnforgeability.History (Epoch h) M
+      SyncSignatureAlg.History (Fin (2 ^ h)) M
         (GXMSS.Signature R H h v) → Bool :=
     fun z => observe ⟨pk, sk, z.1, z.2⟩
   let bad := badSelectedHistory (H := H) enc pp selector
-  let : MeasurableSpace (SyncSignatureUnforgeability.Forgery (Epoch h) M
+  let : MeasurableSpace (SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v)) := ⊤
-  let : MeasurableSpace (SyncSignatureUnforgeability.History (Epoch h) M
+  let : MeasurableSpace (SyncSignatureAlg.History (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v)) := ⊤
-  let : MeasurableSpace (SyncSignatureUnforgeability.Forgery (Epoch h) M
+  let : MeasurableSpace (SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v) ×
-    SyncSignatureUnforgeability.History (Epoch h) M
+    SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) := ⊤
-  let : MeasurableSpace (SyncSignatureUnforgeability.Forgery (Epoch h) M
+  let : MeasurableSpace (SyncSignatureAlg.Forgery (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v) ×
-    Option (SyncSignatureUnforgeability.History (Epoch h) M
+    Option (SyncSignatureAlg.History (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))) := ⊤
   have hgood : ∀ z, event z = true → bad z.2 = false := by
     intro z hz
     have h := hobserve
-      (⟨pk, sk, z.1, z.2⟩ : Result PP H M R h v) hz
+      (⟨pk, sk, z.1, z.2⟩ : ChainSpliceResult PP H M R h v) hz
     simpa [bad, pk] using h
   have hpoint : ∀ z, bad z.2 = false →
       𝒟[raw] {z} = 𝒟[rawFiltered] {(z.1, some z.2)} := by
@@ -103,9 +106,10 @@ private theorem runContextSpliced_selectedMass_eq_filtered
         starts z.1 z.2 hz
   have heq := goodEvent_eq_filtered raw rawFiltered bad event hgood hpoint
   convert heq using 1
-  · simp only [runContextSpliced, runWithSigningKernel, oraclesWithSigningKernel,
+  · simp only [runContextSpliced, runWithSigningKernel,
       contextSplicedSigningOracle, raw, event, original, endpoints, pk, sk,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+    rfl
   · simp only [runContextFilteredSpliced, rawFiltered, event, filtered, endpoints,
       pk, sk, map_eq_bind_pure_comp, bind_assoc, Function.comp_def]
     apply congrArg (fun mx : ProbComp Bool => 𝒟[mx] {true})
@@ -113,94 +117,11 @@ private theorem runContextSpliced_selectedMass_eq_filtered
     intro x
     cases x.2 <;> rfl
 
-/-- The nested finite start sampler has the uniform product measure on complete arrays. -/
-private theorem sampleStarts_uniform_measure [SampleableType H]
-    [MeasurableSpace H] [MeasurableSingletonClass H] :
-    𝒟[GXMSS.sampleStarts H h v] = ProbabilityTheory.uniformOn Set.univ := by
-  classical
-  unfold GXMSS.sampleStarts
-  exact evalDist_mOfFn_const_uniform (2 ^ h)
-    (Fin.mOfFn v (fun _ => ($ᵗ H : ProbComp H)))
-    (evalDist_mOfFn_const_uniform v ($ᵗ H)
-      SampleableType.evalDist_uniformSample)
-
-/-- Refreshing one independent start coordinate preserves the complete start-array measure. -/
-private theorem sampleStarts_coordinate_resampling [SampleableType H]
-    (ep : Epoch h) (i : Fin v) :
-    let : MeasurableSpace H := ⊤
-    𝒟[do
-      let x ← ($ᵗ H : ProbComp H)
-      let starts ← GXMSS.sampleStarts H h v
-      return Function.update starts ep (Function.update (starts ep) i x)] =
-      𝒟[GXMSS.sampleStarts H h v] := by
-  classical
-  let : MeasurableSpace H := ⊤
-  let Flat := Epoch h × Fin v → H
-  let Nested := Epoch h → Fin v → H
-  let e : Flat ≃ Nested := Equiv.curry (Epoch h) (Fin v) H
-  have hvalue : 𝒟[($ᵗ H : ProbComp H)] = ProbabilityTheory.uniformOn Set.univ :=
-    SampleableType.evalDist_uniformSample
-  have hflat : 𝒟[($ᵗ Flat : ProbComp Flat)] =
-      ProbabilityTheory.uniformOn Set.univ :=
-    SampleableType.evalDist_uniformSample
-  have hnested : 𝒟[GXMSS.sampleStarts H h v] =
-      ProbabilityTheory.uniformOn Set.univ := sampleStarts_uniform_measure
-  have hmap : 𝒟[e <$> ($ᵗ Flat : ProbComp Flat)] =
-      𝒟[GXMSS.sampleStarts H h v] := by
-    rw [evalDist_map_of_discrete, hflat,
-      ProbabilityTheory.uniformOn_univ_map_equiv e, hnested]
-  have hupdate : ∀ (g : Flat) (x : H),
-      e (Function.update g (ep, i) x) =
-        Function.update (e g) ep (Function.update (e g ep) i x) := by
-    intro g x
-    funext ep' i'
-    change Function.update g (ep, i) x (ep', i') =
-      Function.update (e g) ep (Function.update (e g ep) i x) ep' i'
-    by_cases hep : ep' = ep
-    · subst ep'
-      by_cases hi : i' = i
-      · subst i'; simp [Function.update]
-      · simp [Function.update, hi]
-        rfl
-    · simp [Function.update, hep]
-      rfl
-  have hflatUpdate := evalDist_bind_bind_update
-    ($ᵗ H : ProbComp H) ($ᵗ Flat : ProbComp Flat)
-    hvalue hflat (ep, i) (fun g => pure (e g))
-  have hinner (x : H) :
-      𝒟[GXMSS.sampleStarts H h v >>= fun starts =>
-        pure (Function.update starts ep (Function.update (starts ep) i x))] =
-      𝒟[($ᵗ Flat : ProbComp Flat) >>= fun g =>
-        pure (e (Function.update g (ep, i) x))] := by
-    have hcross := evalDist_bind_bijective_uniform_cross
-      ($ᵗ Flat : ProbComp Flat) (GXMSS.sampleStarts H h v)
-      hflat hnested e e.bijective
-      (fun starts => pure
-        (Function.update starts ep (Function.update (starts ep) i x)))
-    simp_rw [← hupdate] at hcross
-    exact hcross.symm
-  calc
-    𝒟[do
-      let x ← ($ᵗ H : ProbComp H)
-      let starts ← GXMSS.sampleStarts H h v
-      return Function.update starts ep (Function.update (starts ep) i x)]
-        = 𝒟[do
-          let x ← ($ᵗ H : ProbComp H)
-          let g ← ($ᵗ Flat : ProbComp Flat)
-          return e (Function.update g (ep, i) x)] := by
-            rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-            simp_rw [hinner]
-    _ = 𝒟[($ᵗ Flat : ProbComp Flat) >>= fun g => pure (e g)] := hflatUpdate
-    _ = 𝒟[GXMSS.sampleStarts H h v] := by
-      rw [map_eq_bind_pure_comp] at hmap
-      exact hmap
-
-/-- The refreshed start law remains equal under any returned continuation, including loss. -/
+/-- Refreshing one start preserves the distribution of any continuation on the whole table. -/
 private theorem sampleStarts_coordinate_resampling_bind [SampleableType H]
     {α : Type} [MeasurableSpace α]
-    (ep : Epoch h) (i : Fin v)
-    (f : (Epoch h → Fin v → H) → ProbComp α) :
-    let : MeasurableSpace H := ⊤
+    (ep : Fin (2 ^ h)) (i : Fin v)
+    (f : (Fin (2 ^ h) → Fin v → H) → ProbComp α) :
     𝒟[do
       let x ← ($ᵗ H : ProbComp H)
       let starts ← GXMSS.sampleStarts H h v
@@ -208,43 +129,49 @@ private theorem sampleStarts_coordinate_resampling_bind [SampleableType H]
     𝒟[GXMSS.sampleStarts H h v >>= f] := by
   classical
   let : MeasurableSpace H := ⊤
-  have hrefresh := sampleStarts_coordinate_resampling (H := H) ep i
-  have hprogram :
-      (do
-        let x ← ($ᵗ H : ProbComp H)
-        let starts ← GXMSS.sampleStarts H h v
-        f (Function.update starts ep (Function.update (starts ep) i x))) =
-      (do
-        let x ← ($ᵗ H : ProbComp H)
-        let starts ← GXMSS.sampleStarts H h v
-        pure (Function.update starts ep (Function.update (starts ep) i x))) >>= f := by
-    simp only [bind_assoc, pure_bind]
-  rw [hprogram, evalDist_bind_of_discrete, hrefresh,
-    ← evalDist_bind_of_discrete]
+  let flat : ProbComp (Fin (2 ^ h) × Fin v → H) := $ᵗ _
+  have transport (k : (Fin (2 ^ h) → Fin v → H) → ProbComp α) :
+      𝒟[flat >>= fun g => k (Function.curry g)] = 𝒟[sampleStarts H h v >>= k] :=
+    evalDist_bind_bijective_uniform_cross flat (sampleStarts H h v)
+      SampleableType.evalDist_uniformSample (evalDist_sampleStarts H h v)
+      Function.curry (Equiv.curry _ _ _).bijective k
+  trans 𝒟[do
+    let x ← ($ᵗ H : ProbComp H)
+    let g ← flat
+    f (Function.curry (Function.update g (ep, i) x))]
+  · rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
+    apply MeasureTheory.Measure.bind_congr_right
+    apply Filter.Eventually.of_forall
+    intro x
+    simpa only [Function.curry_update] using
+      (transport (fun t => f (Function.update t ep (Function.update (t ep) i x)))).symm
+  · exact (evalDist_bind_bind_update ($ᵗ H : ProbComp H) flat
+        SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample (ep, i)
+        (fun g => f (Function.curry g))).trans (transport f)
 
 /-- A position-zero splice never reads its old selected start at any positive chain position. -/
 private theorem splicedChainValue_zero_start_update
     (hash : HashInstance PP T X H h w v) (pp : PP)
     (guess : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) (x : H)
-    (ep : Epoch h) (i : Fin v) (position : ℕ)
-    (hzero : (guessedPosition guess).val = 0) (hpos : 0 < position) :
+    (starts : Fin (2 ^ h) → Fin v → H) (x : H)
+    (ep : Fin (2 ^ h)) (i : Fin v) (position : ℕ)
+    (hzero : guess.position.val = 0) (hpos : 0 < position) :
     splicedChainValue hash pp guess answer
-      (Function.update starts (guessedEpoch guess)
-        (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))
+      (Function.update starts guess.epoch
+        (Function.update (starts guess.epoch) guess.chain x))
       ep i position =
     splicedChainValue hash pp guess answer starts ep i position := by
   unfold splicedChainValue
-  by_cases htarget : ep = guessedEpoch guess ∧ i = guessedChain guess
-  · have hnot : ¬position < (guessedPosition guess).val + 1 := by omega
+  by_cases htarget : ep = guess.epoch ∧ i = guess.chain
+  · have hnot : ¬position < guess.position.val + 1 := by omega
     simp [htarget, hnot]
   · have hstart :
-        Function.update starts (guessedEpoch guess)
-          (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x)
+        Function.update starts guess.epoch
+          (Function.update (starts guess.epoch) guess.chain x)
           ep i = starts ep i := by
-      by_cases he : ep = guessedEpoch guess
+      by_cases he : ep = guess.epoch
       · subst ep
-        have hi : i ≠ guessedChain guess := by
+        have hi : i ≠ guess.chain := by
           intro hi; exact htarget ⟨rfl, hi⟩
         simp [Function.update, hi]
       · simp [Function.update, he]
@@ -254,11 +181,11 @@ private theorem splicedChainValue_zero_start_update
 private theorem splicedEndpoints_zero_start_update
     (hash : HashInstance PP T X H h w v) (pp : PP)
     (guess : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) (x : H)
-    (hzero : (guessedPosition guess).val = 0) (hn : 0 < 2 ^ w - 1) :
+    (starts : Fin (2 ^ h) → Fin v → H) (x : H)
+    (hzero : guess.position.val = 0) (hn : 0 < 2 ^ w - 1) :
     splicedEndpoints hash pp guess answer
-      (Function.update starts (guessedEpoch guess)
-        (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x)) =
+      (Function.update starts guess.epoch
+        (Function.update (starts guess.epoch) guess.chain x)) =
       splicedEndpoints hash pp guess answer starts := by
   funext ep i
   exact splicedChainValue_zero_start_update hash pp guess answer starts x ep i
@@ -268,37 +195,37 @@ private theorem splicedEndpoints_zero_start_update
 private theorem contextSplicedSignatureOfWord_zero_start_update
     (hash : HashInstance PP T X H h w v) (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (guess : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) (x : H)
-    (ep : Epoch h) (wr : Codeword v (2 ^ w) × R)
-    (hzero : (guessedPosition guess).val = 0) (hn : 0 < 2 ^ w - 1)
-    (hword : ep = guessedEpoch guess →
-      0 < (wr.1 (guessedChain guess)).val) :
+    (starts : Fin (2 ^ h) → Fin v → H) (x : H)
+    (ep : Fin (2 ^ h)) (wr : Codeword v (2 ^ w) × R)
+    (hzero : guess.position.val = 0) (hn : 0 < 2 ^ w - 1)
+    (hword : ep = guess.epoch →
+      0 < (wr.1 guess.chain).val) :
     contextSplicedSignatureOfWord hash ctx pp guess answer
-      (Function.update starts (guessedEpoch guess)
-        (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))
+      (Function.update starts guess.epoch
+        (Function.update (starts guess.epoch) guess.chain x))
       (splicedEndpoints hash pp guess answer
-        (Function.update starts (guessedEpoch guess)
-          (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))) ep wr =
+        (Function.update starts guess.epoch
+          (Function.update (starts guess.epoch) guess.chain x))) ep wr =
     contextSplicedSignatureOfWord hash ctx pp guess answer starts
       (splicedEndpoints hash pp guess answer starts) ep wr := by
   rw [splicedEndpoints_zero_start_update hash pp guess answer starts x hzero hn]
   have hots : (fun i => splicedChainValue hash pp guess answer
-      (Function.update starts (guessedEpoch guess)
-        (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))
+      (Function.update starts guess.epoch
+        (Function.update (starts guess.epoch) guess.chain x))
       ep i (wr.1 i)) =
       (fun i => splicedChainValue hash pp guess answer starts ep i (wr.1 i)) := by
     funext i
-    by_cases ht : ep = guessedEpoch guess ∧ i = guessedChain guess
+    by_cases ht : ep = guess.epoch ∧ i = guess.chain
     · exact splicedChainValue_zero_start_update hash pp guess answer starts x ep i
         (wr.1 i) hzero (by simpa only [ht.2] using hword ht.1)
     · unfold splicedChainValue
       have hstart :
-          Function.update starts (guessedEpoch guess)
-            (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x)
+          Function.update starts guess.epoch
+            (Function.update (starts guess.epoch) guess.chain x)
             ep i = starts ep i := by
-        by_cases he : ep = guessedEpoch guess
+        by_cases he : ep = guess.epoch
         · subst ep
-          have hi : i ≠ guessedChain guess := by
+          have hi : i ≠ guess.chain := by
             intro hi; exact ht ⟨rfl, hi⟩
           simp [Function.update, hi]
         · simp [Function.update, he]
@@ -309,23 +236,25 @@ private theorem contextSplicedSignatureOfWord_zero_start_update
 private theorem contextFilteredSplicedSigningOracle_zero_start_update
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
     (pp : PP) (selector guess : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) (x : H)
-    (hzero : (guessedPosition guess).val = 0) (hn : 0 < 2 ^ w - 1)
-    (hepoch : guessedEpoch selector = guessedEpoch guess)
-    (hchain : guessedChain selector = guessedChain guess) :
+    (starts : Fin (2 ^ h) → Fin v → H) (x : H)
+    (hzero : guess.position.val = 0) (hn : 0 < 2 ^ w - 1)
+    (hepoch : selector.epoch = guess.epoch)
+    (hchain : selector.chain = guess.chain) :
     contextFilteredSplicedSigningOracle hash enc K ctx pp selector guess answer
-      (Function.update starts (guessedEpoch guess)
-        (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))
+      (Function.update starts guess.epoch
+        (Function.update (starts guess.epoch) guess.chain x))
       (splicedEndpoints hash pp guess answer
-        (Function.update starts (guessedEpoch guess)
-          (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))) =
+        (Function.update starts guess.epoch
+          (Function.update (starts guess.epoch) guess.chain x))) =
     contextFilteredSplicedSigningOracle hash enc K ctx pp selector guess answer starts
       (splicedEndpoints hash pp guess answer starts) := by
   rw [splicedEndpoints_zero_start_update hash pp guess answer starts x hzero hn]
-  funext q state
+  apply QueryImpl.ext
+  intro q
+  funext state
   cases state with
   | none => rfl
   | some history =>
@@ -338,14 +267,14 @@ private theorem contextFilteredSplicedSigningOracle_zero_start_update
         cases wr with
         | none => rfl
         | some value =>
-          by_cases hbad : ep = guessedEpoch selector ∧
-              (value.1 (guessedChain selector)).val < (guessedPosition selector).val + 1
+          by_cases hbad : ep = selector.epoch ∧
+              (value.1 selector.chain).val < selector.position.val + 1
           · simp [hbad]
-          · have hword : ep = guessedEpoch guess →
-                0 < (value.1 (guessedChain guess)).val := by
+          · have hword : ep = guess.epoch →
+                0 < (value.1 guess.chain).val := by
               intro hep
-              have hnot : ¬(value.1 (guessedChain selector)).val <
-                  (guessedPosition selector).val + 1 := by
+              have hnot : ¬(value.1 selector.chain).val <
+                  selector.position.val + 1 := by
                 intro hlt; exact hbad ⟨by simpa only [hepoch] using hep, hlt⟩
               rw [hchain] at hnot
               omega
@@ -363,23 +292,24 @@ private theorem contextFilteredSplicedSigningOracle_zero_start_update
 private theorem runContextFilteredSpliced_zero_start_update_mass
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector guess : Guess h w v) (answer : H)
-    (starts : Epoch h → Fin v → H) (x : H)
-    (observe : GXMSS.PublicKey PP H → (Epoch h → Fin v → H) →
-      SyncSignatureUnforgeability.Forgery (Epoch h) M (GXMSS.Signature R H h v) →
-      SyncSignatureUnforgeability.History (Epoch h) M (GXMSS.Signature R H h v) → Bool)
-    (hzero : (guessedPosition guess).val = 0) (hn : 0 < 2 ^ w - 1)
-    (hepoch : guessedEpoch selector = guessedEpoch guess)
-    (hchain : guessedChain selector = guessedChain guess) :
+    (starts : Fin (2 ^ h) → Fin v → H) (x : H)
+    (observe : GXMSS.PublicKey PP H → (Fin (2 ^ h) → Fin v → H) →
+      SyncSignatureAlg.Forgery (Fin (2 ^ h)) M (GXMSS.Signature R H h v) →
+      SyncSignatureAlg.History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) → Bool)
+    (hzero : guess.position.val = 0) (hn : 0 < 2 ^ w - 1)
+    (hepoch : selector.epoch = guess.epoch)
+    (hchain : selector.chain = guess.chain) :
     𝒟[(fun out => out.elim false
       (fun result =>
           observe result.pk result.sk.endpoints result.forgery result.history)) <$>
       runContextFilteredSpliced hash enc K ctx adv pp selector guess answer
-        (Function.update starts (guessedEpoch guess)
-          (Function.update (starts (guessedEpoch guess)) (guessedChain guess) x))]
+        (Function.update starts guess.epoch
+          (Function.update (starts guess.epoch) guess.chain x))]
       {true} =
     𝒟[(fun out => out.elim false
       (fun result =>
@@ -405,20 +335,21 @@ the otherwise unused old selected start, without changing returned selected winn
 private theorem context_filteredZero_real_source_mass
     [SampleableType H] [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
     (selector splice : Guess h w v)
-    (observe : GXMSS.PublicKey PP H → (Epoch h → Fin v → H) →
-      SyncSignatureUnforgeability.Forgery (Epoch h) M (GXMSS.Signature R H h v) →
-      SyncSignatureUnforgeability.History (Epoch h) M (GXMSS.Signature R H h v) → Bool)
-    (hzero : (guessedPosition splice).val = 0) (hn : 0 < 2 ^ w - 1)
-    (hepoch : guessedEpoch selector = guessedEpoch splice)
-    (hchain : guessedChain selector = guessedChain splice) :
+    (observe : GXMSS.PublicKey PP H → (Fin (2 ^ h) → Fin v → H) →
+      SyncSignatureAlg.Forgery (Fin (2 ^ h)) M (GXMSS.Signature R H h v) →
+      SyncSignatureAlg.History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) → Bool)
+    (hzero : splice.position.val = 0) (hn : 0 < 2 ^ w - 1)
+    (hepoch : selector.epoch = splice.epoch)
+    (hchain : selector.chain = splice.chain) :
     𝒟[do
       let starts ← GXMSS.sampleStarts H h v
-      let answer := hash.chain pp (guessedEpoch splice) (guessedChain splice)
-        0 1 (starts (guessedEpoch splice) (guessedChain splice))
+      let answer := hash.chain pp splice.epoch splice.chain
+        0 1 (starts splice.epoch splice.chain)
       let out ← runContextFilteredSpliced hash enc K ctx adv pp selector splice answer starts
       return out.elim false
         (fun result =>
@@ -426,67 +357,67 @@ private theorem context_filteredZero_real_source_mass
     𝒟[do
       let x ← ($ᵗ H : ProbComp H)
       let starts ← GXMSS.sampleStarts H h v
-      let answer := hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x
+      let answer := hash.chain pp splice.epoch splice.chain 0 1 x
       let out ← runContextFilteredSpliced hash enc K ctx adv pp selector splice answer starts
       return out.elim false
         (fun result =>
           observe result.pk result.sk.endpoints result.forgery result.history)] {true} := by
   classical
   let : MeasurableSpace H := ⊤
-  let F : H → (Epoch h → Fin v → H) → ProbComp Bool := fun answer starts =>
+  let F : H → (Fin (2 ^ h) → Fin v → H) → ProbComp Bool := fun answer starts =>
     (fun out => out.elim false
       (fun result =>
           observe result.pk result.sk.endpoints result.forgery result.history)) <$>
       runContextFilteredSpliced hash enc K ctx adv pp selector splice answer starts
-  have hpoint (x : H) (starts : Epoch h → Fin v → H) :
-      𝒟[F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-        ((Function.update starts (guessedEpoch splice)
-          (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))
-          (guessedEpoch splice) (guessedChain splice)))
-        (Function.update starts (guessedEpoch splice)
-          (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))]
+  have hpoint (x : H) (starts : Fin (2 ^ h) → Fin v → H) :
+      𝒟[F (hash.chain pp splice.epoch splice.chain 0 1
+        ((Function.update starts splice.epoch
+          (Function.update (starts splice.epoch) splice.chain x))
+          splice.epoch splice.chain))
+        (Function.update starts splice.epoch
+          (Function.update (starts splice.epoch) splice.chain x))]
         {true} =
-      𝒟[F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x) starts]
+      𝒟[F (hash.chain pp splice.epoch splice.chain 0 1 x) starts]
         {true} := by
     simp only [Function.update_self]
     exact runContextFilteredSpliced_zero_start_update_mass hash enc K ctx adv pp selector splice
-      (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x)
+      (hash.chain pp splice.epoch splice.chain 0 1 x)
       starts x observe hzero hn hepoch hchain
   have hresample := sampleStarts_coordinate_resampling_bind
-    (H := H) (α := Bool) (guessedEpoch splice) (guessedChain splice)
-    (fun starts => F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-      (starts (guessedEpoch splice) (guessedChain splice))) starts)
+    (H := H) (α := Bool) splice.epoch splice.chain
+    (fun starts => F (hash.chain pp splice.epoch splice.chain 0 1
+      (starts splice.epoch splice.chain)) starts)
   change 𝒟[($ᵗ H : ProbComp H) >>= fun x =>
     GXMSS.sampleStarts H h v >>= fun starts =>
-      F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-        ((Function.update starts (guessedEpoch splice)
-          (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))
-          (guessedEpoch splice) (guessedChain splice)))
-        (Function.update starts (guessedEpoch splice)
-          (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))] =
+      F (hash.chain pp splice.epoch splice.chain 0 1
+        ((Function.update starts splice.epoch
+          (Function.update (starts splice.epoch) splice.chain x))
+          splice.epoch splice.chain))
+        (Function.update starts splice.epoch
+          (Function.update (starts splice.epoch) splice.chain x))] =
     𝒟[GXMSS.sampleStarts H h v >>= fun starts =>
-      F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-        (starts (guessedEpoch splice) (guessedChain splice))) starts] at hresample
+      F (hash.chain pp splice.epoch splice.chain 0 1
+        (starts splice.epoch splice.chain)) starts] at hresample
   have hcouple : 𝒟[GXMSS.sampleStarts H h v >>= fun starts =>
-      F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-        (starts (guessedEpoch splice) (guessedChain splice))) starts] {true} =
+      F (hash.chain pp splice.epoch splice.chain 0 1
+        (starts splice.epoch splice.chain)) starts] {true} =
     𝒟[($ᵗ H : ProbComp H) >>= fun x =>
       GXMSS.sampleStarts H h v >>= fun starts =>
-        F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x) starts]
+        F (hash.chain pp splice.epoch splice.chain 0 1 x) starts]
       {true} := by
    calc
     _ = 𝒟[($ᵗ H : ProbComp H) >>= fun x =>
       GXMSS.sampleStarts H h v >>= fun starts =>
-        F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-          ((Function.update starts (guessedEpoch splice)
-            (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))
-            (guessedEpoch splice) (guessedChain splice)))
-          (Function.update starts (guessedEpoch splice)
-            (Function.update (starts (guessedEpoch splice)) (guessedChain splice) x))]
+        F (hash.chain pp splice.epoch splice.chain 0 1
+          ((Function.update starts splice.epoch
+            (Function.update (starts splice.epoch) splice.chain x))
+            splice.epoch splice.chain))
+          (Function.update starts splice.epoch
+            (Function.update (starts splice.epoch) splice.chain x))]
         {true} := congrArg (· {true}) hresample.symm
     _ = 𝒟[($ᵗ H : ProbComp H) >>= fun x =>
       GXMSS.sampleStarts H h v >>= fun starts =>
-        F (hash.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x) starts]
+        F (hash.chain pp splice.epoch splice.chain 0 1 x) starts]
         {true} := by
       apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
       intro x _
@@ -501,25 +432,26 @@ preserves the full adaptive filtered computation, including its absorbing killed
 private theorem runContextFilteredSpliced_honest_from_zero
     [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP)
-    (selector : Guess h w v) (starts : Epoch h → Fin v → H)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP)
+    (selector : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H)
     (hn : 0 < 2 ^ w - 1) :
     runContextFilteredSpliced hash enc K ctx adv pp selector
-      (guessedEpoch selector, guessedChain selector, ⟨0, hn⟩)
-      (hash.chain pp (guessedEpoch selector) (guessedChain selector) 0 1
-        (starts (guessedEpoch selector) (guessedChain selector))) starts =
+      (selector.epoch, selector.chain, ⟨0, hn⟩)
+      (hash.chain pp selector.epoch selector.chain 0 1
+        (starts selector.epoch selector.chain)) starts =
     runContextFilteredSpliced hash enc K ctx adv pp selector selector
-      (hash.chain pp (guessedEpoch selector) (guessedChain selector) 0
-        ((guessedPosition selector).val + 1)
-        (starts (guessedEpoch selector) (guessedChain selector))) starts := by
-  let g := (guessedPosition selector).val
-  let ep := guessedEpoch selector
-  let i := guessedChain selector
+      (hash.chain pp selector.epoch selector.chain 0
+        (selector.position.val + 1)
+        (starts selector.epoch selector.chain)) starts := by
+  let g := selector.position.val
+  let ep := selector.epoch
+  let i := selector.chain
   let start := starts ep i
   let splice (j : ℕ) (hj : j ≤ g) : Guess h w v :=
-    (ep, i, ⟨j, lt_of_le_of_lt hj (guessedPosition selector).isLt⟩)
+    (ep, i, ⟨j, lt_of_le_of_lt hj selector.position.isLt⟩)
   have hiter : ∀ j (hj : j ≤ g),
       runContextFilteredSpliced hash enc K ctx adv pp selector (splice 0 (by omega))
         (hash.chain pp ep i 0 1 start) starts =
@@ -537,14 +469,14 @@ private theorem runContextFilteredSpliced_honest_from_zero
         (splice j hjprev) (splice (j + 1) hj)
         (hash.chain pp ep i 0 (j + 1) start) starts
         (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)
-        (by change (⟨j + 1, _⟩ : Fin (2 ^ w - 1)) ≤ guessedPosition selector
+        (by change (⟨j + 1, _⟩ : Fin (2 ^ w - 1)) ≤ selector.position
             exact Fin.le_iff_val_le_val.mpr hj)
       have hchain : hash.chain pp ep i (j + 1) 1
           (hash.chain pp ep i 0 (j + 1) start) =
           hash.chain pp ep i 0 (j + 1 + 1) start := by
         simpa only [Nat.zero_add] using
           (hash.chain_add pp ep i 0 (j + 1) 1 start).symm
-      simp only [splice, guessedEpoch, guessedChain, guessedPosition] at hnext
+      simp only [splice, Guess.epoch, Guess.chain] at hnext
       rw [hchain] at hnext
       simpa only [Nat.succ_eq_add_one] using (ih hjprev).trans hnext
   have hzero : splice 0 (by omega) =
@@ -553,7 +485,7 @@ private theorem runContextFilteredSpliced_honest_from_zero
     · rfl
     · apply Prod.ext <;> rfl
   have hfinal : splice g (Nat.le_refl g) = selector := by
-    rcases selector with ⟨⟨ep', i'⟩, pos⟩
+    rcases selector with ⟨ep', i', pos⟩
     apply Prod.ext
     · rfl
     · apply Prod.ext
@@ -568,15 +500,16 @@ private theorem context_fixed_selector_filtered_hybrid_telescope
     [SampleableType H] [SampleableType R]
     [NeZero (2 ^ w - 1)]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP) (selector : Guess h w v)
-    (observe : Result PP H M R h v → Bool) :
-    let ep := guessedEpoch selector
-    let i := guessedChain selector
-    let g := (guessedPosition selector).val
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (selector : Guess h w v)
+    (observe : ChainSpliceResult PP H M R h v → Bool) :
+    let ep := selector.epoch
+    let i := selector.chain
+    let g := selector.position.val
     let cut : ℕ → Guess h w v := fun j => (ep, i, Fin.ofNat (2 ^ w - 1) j)
-    let event : Option (Result PP H M R h v) → Bool := fun out => out.elim false
+    let event : Option (ChainSpliceResult PP H M R h v) → Bool := fun out => out.elim false
       (fun result => observe result)
     let real : ℕ → ℝ≥0∞ := fun j => 𝒟[do
       let starts ← GXMSS.sampleStarts H h v
@@ -591,11 +524,11 @@ private theorem context_fixed_selector_filtered_hybrid_telescope
       return event out] {true}
     real 0 + ∑ j ∈ Finset.range g, ideal j =
       real g + ∑ j ∈ Finset.range g, real j := by
-  let ep := guessedEpoch selector
-  let i := guessedChain selector
-  let g := (guessedPosition selector).val
+  let ep := selector.epoch
+  let i := selector.chain
+  let g := selector.position.val
   let cut : ℕ → Guess h w v := fun j => (ep, i, Fin.ofNat (2 ^ w - 1) j)
-  let event : Option (Result PP H M R h v) → Bool := fun out => out.elim false
+  let event : Option (ChainSpliceResult PP H M R h v) → Bool := fun out => out.elim false
     (fun result => observe result)
   let real : ℕ → ℝ≥0∞ := fun j => 𝒟[do
     let starts ← GXMSS.sampleStarts H h v
@@ -612,16 +545,16 @@ private theorem context_fixed_selector_filtered_hybrid_telescope
     real g + ∑ j ∈ Finset.range g, real j
   have hnext (j : ℕ) (hj : j < g) : ideal j = real (j + 1) := by
     have hjlt : j < 2 ^ w - 1 := by
-      have := (guessedPosition selector).isLt
+      have := selector.position.isLt
       omega
     have hj1lt : j + 1 < 2 ^ w - 1 := by
-      have := (guessedPosition selector).isLt
+      have := selector.position.isLt
       omega
-    have hcutj : (guessedPosition (cut j)).val = j := by
-      simp [cut, guessedPosition, Nat.mod_eq_of_lt hjlt]
-    have hcutj1 : (guessedPosition (cut (j + 1))).val = j + 1 := by
-      simp [cut, guessedPosition, Nat.mod_eq_of_lt hj1lt]
-    have hstep (starts : Epoch h → Fin v → H) (x : H) :
+    have hcutj : (Guess.position (cut j)).val = j := by
+      simp [cut, Guess.position, Nat.mod_eq_of_lt hjlt]
+    have hcutj1 : (Guess.position (cut (j + 1))).val = j + 1 := by
+      simp [cut, Guess.position, Nat.mod_eq_of_lt hj1lt]
+    have hstep (starts : Fin (2 ^ h) → Fin v → H) (x : H) :
         runContextFilteredSpliced hash enc K ctx adv pp selector (cut j) x starts =
         runContextFilteredSpliced hash enc K ctx adv pp selector (cut (j + 1))
           (hash.chain pp ep i (j + 1) 1 x) starts := by
@@ -629,7 +562,7 @@ private theorem context_fixed_selector_filtered_hybrid_telescope
         (cut j) (cut (j + 1)) x starts
         (by rfl) (by rfl) (by omega) (by rfl) (by rfl)
         (by apply Fin.le_iff_val_le_val.mpr; simpa only [hcutj1, g] using Nat.succ_le_iff.mpr hj)
-      simpa only [cut, guessedEpoch, guessedChain, hcutj] using h
+      simpa only [cut, Guess.epoch, Guess.chain, hcutj] using h
     apply congrArg (fun mx : ProbComp Bool => 𝒟[mx] {true})
     apply bind_congr
     intro starts
@@ -651,11 +584,12 @@ private theorem context_fixed_selector_filtered_hybrid_telescope
 /-- A returned spliced execution retains the supplied seed and all spliced endpoints. -/
 private theorem runContextSpliced_support_keys [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP) (guess : Guess h w v)
-    (answer : H) (starts : Epoch h → Fin v → H)
-    (out : Result PP H M R h v)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
+    (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (out : ChainSpliceResult PP H M R h v)
     (hout : out ∈ support (runContextSpliced hash enc K ctx adv pp guess answer starts)) :
     out.pk.seed = pp ∧ out.sk.endpoints =
       splicedEndpoints hash pp guess answer starts := by
@@ -665,20 +599,23 @@ private theorem runContextSpliced_support_keys [SampleableType R]
   subst out
   exact ⟨rfl, rfl⟩
 
+/-- For a fixed selector, sampling the hybrid position uniformly gives a factor of `2^w - 1`.
+Only positions strictly before the cut contribute to the real and ideal probabilities. -/
 private theorem context_fixed_selector_returned_measure_telescope
     [SampleableType H] [SampleableType R]
     [NeZero (2 ^ w - 1)]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
-    (adv : SchemeAdversary PP H M R h v) (pp : PP) (guess : Guess h w v)
-    (observe : Result PP H M R h v → Bool) :
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
+    (observe : ChainSpliceResult PP H M R h v → Bool) :
     let n := 2 ^ w - 1
-    let ep := guessedEpoch guess
-    let i := guessedChain guess
-    let g := (guessedPosition guess).val
+    let ep := guess.epoch
+    let i := guess.chain
+    let g := guess.position.val
     let cut : ℕ → Guess h w v := fun j => (ep, i, Fin.ofNat n j)
-    let event : Option (Result PP H M R h v) → Bool := fun out => out.elim false
+    let event : Option (ChainSpliceResult PP H M R h v) → Bool := fun out => out.elim false
       (fun result => observe result)
     let source : ProbComp Bool := do
       let starts ← GXMSS.sampleStarts H h v
@@ -706,11 +643,11 @@ private theorem context_fixed_selector_returned_measure_telescope
     𝒟[source] {true} + (n : ℝ≥0∞) * 𝒟[selected .ideal] {true} =
       𝒟[terminal] {true} + (n : ℝ≥0∞) * 𝒟[selected .real] {true} := by
   let n := 2 ^ w - 1
-  let ep := guessedEpoch guess
-  let i := guessedChain guess
-  let g := (guessedPosition guess).val
+  let ep := guess.epoch
+  let i := guess.chain
+  let g := guess.position.val
   let cut : ℕ → Guess h w v := fun j => (ep, i, Fin.ofNat n j)
-  let event : Option (Result PP H M R h v) → Bool := fun out => out.elim false
+  let event : Option (ChainSpliceResult PP H M R h v) → Bool := fun out => out.elim false
     (fun result => observe result)
   let real : ℕ → ℝ≥0∞ := fun j => 𝒟[do
     let starts ← GXMSS.sampleStarts H h v
@@ -728,7 +665,7 @@ private theorem context_fixed_selector_returned_measure_telescope
     simpa only [real, ideal, n, ep, i, g, cut, event] using
       context_fixed_selector_filtered_hybrid_telescope hash enc K ctx adv pp guess observe
   have hg : g ≤ n := by
-    have := (guessedPosition guess).isLt
+    have := guess.position.isLt
     omega
   have hcutg : cut g = guess := by
     rcases guess with ⟨epoch, chain, position⟩
@@ -806,7 +743,7 @@ private theorem context_fixed_selector_returned_measure_telescope
 end GXMSS.Reductions
 
 namespace GXMSS.Interval.Reductions
-open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureAlg
   GXMSS.Reductions GXMSS.IntervalMerkle
 variable {PP T X H M R : Type} {h w v : ℕ}
 
@@ -815,9 +752,10 @@ private theorem intervalSelectedSplice_mass_eq_filtered
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (fillers : Fillers I H)
-    (selector splice : Guess h w v) (response : H) (starts : Epoch h → Fin v → H) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
+    (selector splice : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H) :
     𝒟[intervalSelectedChainObservation P enc K I fillers selector <$>
       runContextSpliced P enc K (intervalChainContext P I fillers) A pp splice response starts]
         {true} =
@@ -834,16 +772,17 @@ private theorem intervalSelectedSplice_zero_real_resampling
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (fillers : Fillers I H)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
     (selector splice : Guess h w v)
-    (hzero : (guessedPosition splice).val = 0) (hn : 0 < 2 ^ w - 1)
-    (hepoch : guessedEpoch selector = guessedEpoch splice)
-    (hchain : guessedChain selector = guessedChain splice) :
+    (hzero : splice.position.val = 0) (hn : 0 < 2 ^ w - 1)
+    (hepoch : selector.epoch = splice.epoch)
+    (hchain : selector.chain = splice.chain) :
     𝒟[do
       let starts ← GXMSS.sampleStarts H h v
-      let response := P.chain pp (guessedEpoch splice) (guessedChain splice) 0 1
-        (starts (guessedEpoch splice) (guessedChain splice))
+      let response := P.chain pp splice.epoch splice.chain 0 1
+        (starts splice.epoch splice.chain)
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp
         selector splice response starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers selector))]
@@ -851,7 +790,7 @@ private theorem intervalSelectedSplice_zero_real_resampling
     𝒟[do
       let x ← ($ᵗ H : ProbComp H)
       let starts ← GXMSS.sampleStarts H h v
-      let response := P.chain pp (guessedEpoch splice) (guessedChain splice) 0 1 x
+      let response := P.chain pp splice.epoch splice.chain 0 1 x
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp
         selector splice response starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers selector))]
@@ -865,17 +804,18 @@ private theorem intervalSelectedSplice_zero_real_resampling
 private theorem runContextSpliced_honest_interval
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (guess : Guess h w v)
-    (starts : Epoch h → Fin v → H) (fillers : Fillers I H) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
+    (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     runContextSpliced P enc K (intervalChainContext P I fillers) A pp guess
-      (P.chain pp (guessedEpoch guess) (guessedChain guess) 0
-        ((guessedPosition guess).val + 1) (starts (guessedEpoch guess) (guessedChain guess)))
+      (P.chain pp guess.epoch guess.chain 0
+        (guess.position.val + 1) (starts guess.epoch guess.chain))
       starts = (do
         let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-        let view ← GXMSS.Interval.viewWithKeys P enc K I A pk sk
+        let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
         let (publicKey, forgery, history) := view
-        pure (⟨publicKey, sk.complete, forgery, history⟩ : Result PP H M R h v)) := by
+        pure (⟨publicKey, sk.complete, forgery, history⟩ : ChainSpliceResult PP H M R h v)) := by
   have hend := splicedEndpoints_honest P pp guess starts
   have hkernel := intervalSplicedSign_honest P enc K I pp guess starts fillers
   dsimp only [intervalSplicedSign] at hkernel
@@ -884,13 +824,13 @@ private theorem runContextSpliced_honest_interval
   dsimp only
   rw [hkernel]
   simp only [intervalChainContext, GXMSS.Interval.keys, GXMSS.keys,
-    GXMSS.Interval.viewWithKeys, bind_assoc]
+    SyncSignatureAlg.interactionWithKeys, bind_assoc]
   rfl
 
 end GXMSS.Interval.Reductions
 
 namespace GXMSS.Interval.Reductions.Chain
-open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignatureAlg
   GXMSS.Reductions GXMSS.IntervalMerkle
 variable {PP T X H M R : Type} {h w v : ℕ}
 
@@ -911,12 +851,13 @@ private noncomputable def fixedSelectedSourceProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (guess : Guess h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (fillers : Fillers I H) : ProbComp Bool := do
   let starts ← GXMSS.sampleStarts H h v
   let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-  let view ← GXMSS.Interval.viewWithKeys P enc K I A pk sk
+  let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
   let (publicKey, forgery, history) := view
   pure (intervalSelectedChainObservation P enc K I fillers guess
     ⟨publicKey, sk.complete, forgery, history⟩)
@@ -928,8 +869,10 @@ noncomputable def selectedSourceExperiment
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
   letI : NeZero (2 ^ w - 1) := ⟨by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0)
