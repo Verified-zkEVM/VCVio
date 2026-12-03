@@ -10,13 +10,32 @@ public import VCVio.EvalDist.MeasureTVDist.Basic
 public import VCVio.EvalDist.ProbabilityBounds
 
 /-!
-# Total variation from agreement off a bad event
+# Total variation, events and bad events
 
-Two computations that give every event the same probability away from a bad event are within the
-bad event's probability in total variation, after any post-processing of their outputs. Events
-are read through `Pr{…}`, so no measurable structure is needed on the outputs themselves.
-Measurable post-processing never increases total variation, and total variation bounds how much
-more likely a measurable event can be under one computation than under the other.
+This file relates the total variation distance `measureETVDist` (in `ℝ≥0∞`) and its real value
+`measureTVDist`, defined in `VCVio/EvalDist/MeasureTVDist/Basic.lean`, to event probabilities
+`Pr{…}[…]`. The probability of a measurable event under one computation is at most its
+probability under the other plus the distance. Applying the same measurable function to the
+outputs of both computations does not increase the distance.
+
+The file also bounds the distance by the probability of a bad event. Suppose every event has the
+same probability under `mx` and `my` when restricted to outputs that are not bad, and the bad
+event is no more likely under `my` than under `mx`. Then the distance between `f <$> mx` and
+`f <$> my` is at most the probability of the bad event under `mx`, for every `f`. This statement
+reads events through `Pr{…}[…]`: it needs no measurable space on the output type of `mx`, only on
+the type of `f`'s results.
+
+## Main statements
+
+* `prEvent_le_prEvent_add_measureETVDist`: a measurable event is at most as likely under `mx` as
+  under `my` plus `measureETVDist mx my`.
+* `abs_prEvent_toReal_sub_le_measureTVDist`: the same bound for the real absolute difference.
+* `measureETVDist_map_le`: post-processing by a measurable function does not increase the
+  distance.
+* `measureETVDist_map_le_prEvent_of_agree`: computations that agree off a bad event are within
+  its probability, after any post-processing.
+* `measureETVDist_map_le_map_add_prEvent_bad`: post-processing with two different functions that
+  agree through a public view, outside a bad event.
 -/
 
 public section
@@ -29,8 +48,8 @@ universe v
 variable {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
   [LawfulEvalDistSemantics m] {α β : Type}
 
-/-- An event is at most as likely as under another computation plus their extended total
-variation. -/
+/-- The probability of a measurable event `p` under `mx` is at most its probability under `my`
+plus the total variation distance `measureETVDist mx my`. -/
 theorem prEvent_le_prEvent_add_measureETVDist [MeasurableSpace α] (mx my : m α) (p : α → Prop)
     (hp : Measurable p) :
     Pr{let x ← mx}[p x] ≤ Pr{let y ← my}[p y] + measureETVDist mx my := by
@@ -38,11 +57,12 @@ theorem prEvent_le_prEvent_add_measureETVDist [MeasurableSpace α] (mx my : m α
   exact (ENNReal.absDiff_le_iff.1
     (measure_absDiff_apply_le_measureETVDist mx my (measurableSet_setOfPred.2 hp))).1
 
-/-- Measurable post-processing of both computations cannot increase total variation. -/
+/-- Applying the same measurable function `f` to the outputs of `mx` and `my` does not increase
+their total variation distance. -/
 theorem measureETVDist_map_le [MeasurableSpace α] [MeasurableSpace β] (mx my : m α) (f : α → β)
     (hf : Measurable f) : measureETVDist (f <$> mx) (f <$> my) ≤ measureETVDist mx my := by
   simp only [measureETVDist, evalDist_map mx hf, evalDist_map my hf]
-  exact Measure.etvDist_map_le _ _ f hf
+  exact Measure.statEDist_map_le _ _ f hf
 
 /-- Measurable post-processing of both computations cannot increase real total variation. -/
 theorem measureTVDist_map_le [MeasurableSpace α] [MeasurableSpace β] (mx my : m α) (f : α → β)
@@ -64,8 +84,10 @@ theorem abs_prEvent_toReal_sub_le_measureTVDist [MeasurableSpace α] (mx my : m 
   rw [measureTVDist_eq_toReal_measureETVDist, abs_sub_le_iff]
   exact ⟨by linarith, by linarith⟩
 
-/-- Computations that agree on every event away from a bad event are, after any post-processing,
-within the bad event's probability in total variation. -/
+/-- **Agreement off a bad event.** Suppose that for every event `p`, the probability of
+`p x ∧ ¬bad x` is the same under `mx` and `my`, and that `bad` is at most as likely under `my` as
+under `mx`. Then for every `f`, the distance between `f <$> mx` and `f <$> my` is at most the
+probability of `bad` under `mx`. The type `α` of outputs needs no measurable space. -/
 theorem measureETVDist_map_le_prEvent_of_agree [MeasurableSpace β] (mx my : m α) (f : α → β)
     (bad : α → Prop)
     (hagree : ∀ p : α → Prop,
@@ -89,11 +111,11 @@ theorem measureETVDist_map_le_prEvent_of_agree [MeasurableSpace β] (mx my : m �
   · calc _ ≤ Pr{let x ← mx}[bad x] + Pr{let y ← my}[f y ∈ A.1 ∧ ¬bad y] := add_le_add h₂ le_rfl
       _ ≤ _ := by rw [add_comm]; exact add_le_add le_add_self le_rfl
 
-/-- **Post-processing through a public view.** Suppose the first computation's outputs are read
-through a public view `pub`, and the two post-processings agree whenever that view is a good
-output of the second computation: `fa a = fb b` when `pub a = b` and `b` is not bad. The
-post-processed runs are then within the total variation of the public views plus the second
-computation's bad mass. -/
+/-- **Post-processing through a public view.** Let `pub : α → β` map each output of `oa` to a
+value of the output type of `ob`, and suppose `fa a = fb (pub a)` whenever `pub a` is not bad.
+Then the distance between `fa <$> oa` and `fb <$> ob` is at most the distance between
+`pub <$> oa` and `ob` plus the probability of `bad` under `ob`. The types `α` and `β` carry
+discrete measurable spaces. -/
 theorem measureETVDist_map_le_map_add_prEvent_bad {γ : Type}
     [MeasurableSpace α] [DiscreteMeasurableSpace α] [MeasurableSpace β] [DiscreteMeasurableSpace β]
     [MeasurableSpace γ]

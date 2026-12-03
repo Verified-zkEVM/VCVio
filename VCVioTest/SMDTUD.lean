@@ -535,4 +535,14 @@ example : IsEmpty (collectionSpec
       (pure false) (pure true) 1).thColl).Domain :=
   isEmpty_domain_collectionSpec_empty
 
+/-- Registering one fresh tweak from the empty history: the query is accepted, answered by
+`SM_DT_UD_response`, and recorded. -/
+example (world : SM_DT_UD_World) (pk : Seed) :
+    (simulateQ (SM_DT_UD_oracles world problem pk)
+      (SM_DT_UD_registerTargets problem [false])).run ([], []) =
+      (fun ys => (some ys, ([false], []))) <$>
+        [false].mapM (SM_DT_UD_response world problem pk) :=
+  SM_DT_UD_registerTargets_run_of_fresh (prob := problem) _ (by decide)
+    (by simp [TweakFresh, TweakReserved]) (by decide)
+
 end SMDTUDTest

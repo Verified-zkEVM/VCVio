@@ -27,7 +27,11 @@ PolyFun owns domain-independent structure:
 - reusable handler transformations such as target lifting, before/after
   instrumentation, and writer tracing;
 - interaction trees, observations, fairness predicates, processes, and UC
-  structural laws; and
+  structural laws;
+- measure interpretations of those constructions: the measure semantics of
+  monads and of free programs, kernel handlers, path measures, couplings,
+  uniform measures and expectation algebras, with the Mathlib-facing lemmas
+  staged in its `ToCslib` library; and
 - public equations needed to reason about those abstractions without opening
   private definitions.
 
@@ -35,19 +39,43 @@ VCVio owns cryptographic specialization:
 
 - `OracleSpec`, `OracleQuery`, `OracleComp`, `QueryImpl`, and established
   oracle notation;
-- measure and support semantics, probability lemmas, uniform-oracle policy,
-  query accounting, and program logic;
+- the probability notation (`𝒟[·]`, `Pr{…}[…]`, `=ᵈ`), uniform sampling
+  (`$ᵗ`, `SampleableType`), oracle answer measures and the measure semantics
+  of `OracleComp`;
+- support semantics, probability lemmas about oracle computations,
+  uniform-oracle policy, query accounting, and program logic;
 - cryptographic games, reductions, and examples; and
 - compatibility names that keep existing oracle-facing developments stable.
 
 Generic code should accept `PFunctor`, `PFunctor.Handler`, or
 `PFunctor.FreeM` directly. Oracle- and cryptography-facing code should use the
 VCVio names. `OracleComp spec` remains definitionally the free monad on
-`spec.toPFunctor`, and `QueryImpl` compatibility operations are thin aliases
-of the generic handler operations.
+`spec.toPFunctor`. `QueryImpl` is a one-field structure of its own that
+converts to the generic handlers with `toHandler` and `ofHandler`.
 
-Probability semantics are PFunctor-parametric but remain in VCVio: PolyFun is
-domain-independent and should not acquire VCVio's measure policy. The
+The generic measure semantics lives in PolyFun, in `Measure` companions
+beside the constructions it interprets, under the names VCVio uses:
+
+- `PolyFun.Control.Monad.Measure` and `PolyFun/Control/Monad/Measure/` hold
+  the measure semantics of monads: `EvalDistSemantics`, `evalDist`, `prEvent`,
+  `prFail`, `EvalDistEq`, the deterministic, lossless, failure, `OptionT`,
+  `ExceptT` and `SemanticsVia` readings, couplings and the relational program
+  logic over them, uniform measures, and the expectation algebra;
+- `PolyFun.PFunctor.Measure`, `PolyFun.PFunctor.Free.Measure` and
+  `PolyFun/PFunctor/Free/Measure/` hold `PFunctor.AnswerMeasure`,
+  `PFunctor.FreeM.denote`, kernel handlers, path measures and the
+  `EvalDistSemantics` instances of free programs, and
+  `PolyFun.PFunctor.Wiring.Measure` interprets polynomial wiring by kernels;
+- `ToCslib/MeasureTheory/` and `ToCslib/Probability/` stage the lemmas about
+  Mathlib's and core's types: subprobability measures and kernels, the
+  measurable structures of `Option`, `Except` and `Prop`, couplings, and
+  `uniformOn`.
+
+Import the PolyFun and ToCslib modules directly. For VCVio's notation, import
+`VCVio.EvalDist.Defs.Measure.Core` for `𝒟[…]`, `VCVio.EvalDist.ProbabilityNotation`
+for event probabilities, and `VCVio.EvalDist.EvalDistEq` for equality in distribution.
+Oracle conventions,
+sampling, the notation and everything security-facing stay in VCVio. The
 `OracleSpec.AnswerMeasure` name is a definitional abbreviation of
 `PFunctor.AnswerMeasure` on `spec.toPFunctor` with the discrete σ-algebra on
 answers. `OracleSpec.UniformAnswerMeasure` extends it with the law that each chosen
@@ -63,10 +91,11 @@ are not.
 
 ## Import policy
 
-Never use `import all PolyFun.…` in this repository. If VCVio needs a PolyFun
-implementation detail, add an intrinsic public law or a deliberately exposed
-definition to PolyFun, then use a plain or public import. The script
-`scripts/check-polyfun-boundary.sh` enforces this package boundary.
+Never use `import all PolyFun.…` or `import all ToCslib.…` in this repository.
+`ToCslib` is PolyFun's staging library, measure-theoretic lemmas included. If
+VCVio needs a PolyFun implementation detail, add an intrinsic public law or a
+deliberately exposed definition to PolyFun, then use a plain or public import.
+The script `scripts/check-polyfun-boundary.sh` enforces this package boundary.
 
 Within one package, `import all` is still available for a proof module that
 proves a public API theorem about a private implementation in a sibling
@@ -155,6 +184,28 @@ Broader reducibility is not automatically better. In particular, definitions
 that determine typeclass discrimination keys must not be made locally
 reducible after their instances have been indexed. Prefer the narrowest stable
 normal form that makes the intended dependent types well-formed.
+
+### Choosing between an abbreviation and a structure
+
+| The type and its representation | Form |
+| --- | --- |
+| Same instances, notation and coercions, and code may see through it | `abbrev` |
+| Different instances, notation or coercions | One-field structure with `toFun`-style projection, `ext` and application lemmas |
+| Recursively defined predicate | `inductive` |
+| Value whose body is not part of the contract | Unexposed `def` with stated equations; never for an instance |
+
+An `abbrev` over a function type lends its instances to that function type, because
+instance search unfolds it: `HAdd` on handlers was found for ordinary functions.
+Mathlib has converted `Set`
+([#41506](https://github.com/leanprover-community/mathlib4/pull/41506)), `FreeMonoid`
+([#45212](https://github.com/leanprover-community/mathlib4/pull/45212)) and other synonyms with
+their own instances to one-field structures, places the structure at the lowest layer with
+abbreviations above it
+([#45407](https://github.com/leanprover-community/mathlib4/pull/45407),
+[#45508](https://github.com/leanprover-community/mathlib4/pull/45508)), and replaces
+`irreducible_def` by `no_expose` definitions with public lemmas
+([#45063](https://github.com/leanprover-community/mathlib4/pull/45063)). `QueryImpl` and PolyFun's
+`Handler` follow the second row.
 
 ### Implicit transparency in Lean 4.33
 
@@ -267,12 +318,10 @@ the PolyFun coproduct has a small intrinsic normal form that works with the
 check enabled. `MathlibTest/TacticCheckInstances*.lean` exercises the same
 linter used by the canaries here.
 
-`PFunctor.Handler.liftTarget` is one deliberate transparent exception. Its
-pointwise reduction changes only the target monad, and dependent handler
-result types need that reduction during elaboration; an application theorem
-alone leaves casts that Lean's rewriting tactics cannot always normalize.
-The effectful `preInsert` / `postInsert` and tracing combinators remain opaque
-and are consumed through their public application and factorization laws.
+Handlers are consumed through application lemmas. `QueryImpl.liftTarget` has the
+simp lemma `liftTarget_apply`, and the effectful `preInsert` / `postInsert` and
+tracing combinators are used through their public application and factorization
+laws.
 
 The compatibility migration uses broad `@[expose] public section`s so current
 downstream proofs continue to elaborate. New code should expose individual
@@ -299,7 +348,7 @@ Unary carrier interpretations live in `VCVio/ProgramLogic/Unary/WP/` and consume
 live in `VCVio/ProgramLogic/Relational/WP/` and use VCVio's coupling interface. Carrier
 instances are scoped, so importing either layer does not choose a global semantics.
 
-The `Std.Do` handler bridge and the lattice-generic core WP API coexist.
+The program logic uses core's lattice-generic `Std.WP` API and has no `Std.Do` bridge.
 See [program-logic.md](program-logic.md#core-wp-and-the-symbolic-rewriter-boundary) for
 selection, tactic boundaries, and the v4.35 tracking links.
 
@@ -341,7 +390,7 @@ The boundary has three canaries and one ratchet:
   that open a broad `@[expose] public section` at or below
   `scripts/expose_boundary_baseline.tsv` (fixtures in
   `scripts/test-expose-boundary.sh`; `--report` prints the delta against the
-  PR base). The lexical counter handles whitespace and section modifiers,
+  PR base, which CI also writes to the job summary when a count changes). The lexical counter handles whitespace and section modifiers,
   ignores comments and literals, and counts each file once. It does not
   elaborate macros. Run `scripts/check-expose-boundary.sh --update-baseline`
   in the PR that converts a file so the ceiling follows the decrease; raise

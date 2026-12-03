@@ -3,6 +3,14 @@ module
 public meta import Lean
 public meta import Examples.Widgets.GameHop.Model
 
+/-!
+# Hints for game-hop diagrams
+
+The attributes `game_hop_hide`, `game_hop_focus`, `game_hop_title` and `game_hop_kind` record how
+an inferred diagram should treat a declaration, in a scoped environment extension. Diagram
+inference does not apply these hints yet.
+-/
+
 public meta section
 
 namespace VCVioWidgets

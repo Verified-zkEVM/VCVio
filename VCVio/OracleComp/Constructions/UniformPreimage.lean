@@ -12,12 +12,33 @@ public import VCVio.OracleComp.EvalDist.DiscreteTVDistFintype
 /-!
 # Uniform sampling from finite preimages
 
-Sampling a fresh uniform preimage after observing a deterministic image preserves the original
-uniform law, for any map: only fibers over image points are sampled. For a surjection, the same
-fiber decomposition identifies the total-variation loss when the target is drawn uniformly
-instead of from the image distribution.
+This file defines `sampleUniformPreimage ψ a`, which draws a uniform element of the fiber of a
+map `ψ : B → A` over `a`. Drawing `b` uniformly from `B`, computing `ψ b`, and then drawing a
+fresh uniform preimage of `ψ b` gives again the uniform measure on `B`, for any map `ψ`: only
+fibers over image points are sampled. For a surjection `ψ`, the same grouping by fibers computes
+the total-variation loss when the point of `A` is drawn uniformly instead of as `ψ` of a uniform
+point of `B`.
 
 Samplers are `ProbComp`s; laws are output measures `𝒟[·]`, and distances are `discreteTVDist`.
+
+## Main definitions
+
+The declarations of this file are in the namespace `OracleComp.UniformPreimage`.
+
+* `Preimage ψ a`: the fiber `{b // ψ b = a}`.
+* `sampleUniformPreimage ψ a ha`: a uniform element of the nonempty fiber of `ψ` over `a`.
+
+## Main statements
+
+* `sampleUniformPreimage_apply`: each point of the fiber has probability one over the fiber size,
+  and every other point has probability zero.
+* `bind_sampleUniformPreimage_eq_uniform`: resampling a uniform preimage of the image of a
+  uniform point gives the uniform measure on `B`.
+* `discreteTVDist_bind_sampleUniformPreimage_uniform_eq_discreteTVDist_map`: for a surjection
+  `ψ`, a uniform preimage of a uniform point of `A` is as far from uniform on `B` as `ψ` of a
+  uniform point of `B` is from uniform on `A`.
+* `bind_uniform_fiber_observe`: resampling the preimage keeps the joint law of the image and the
+  preimage.
 
 ## References
 
@@ -54,15 +75,16 @@ variable [DecidableEq A] [Fintype B]
 
 /-- Sample a uniformly random preimage of `a` under `ψ`, given that the fiber over `a` is
 nonempty: `preimage_apply_nonempty` at an image point, `preimage_nonempty` at any point of a
-surjection. The fiber is sampled by enumeration (`SampleableType.ofFintype`). -/
+surjection. The fiber is sampled by enumeration (`SampleableType.ofFintype`), which makes this
+definition noncomputable. -/
 @[expose] noncomputable def sampleUniformPreimage (ψ : B → A) (a : A)
     (ha : Nonempty (Preimage ψ a)) : ProbComp B :=
   letI := ha
   letI : SampleableType (Preimage ψ a) := SampleableType.ofFintype _
   Subtype.val <$> ($ᵗ (Preimage ψ a))
 
-/-- Pointwise description of `sampleUniformPreimage`.
-Probability of sampling `b` from the fiber of `a` = `1/|fiber_{a}|` or `0` -/
+/-- Pointwise description of `sampleUniformPreimage`: a point `b` with `ψ b = a` has
+probability one over the size of the fiber over `a`, and any other point has probability zero. -/
 theorem sampleUniformPreimage_apply [MeasurableSpace B] [MeasurableSingletonClass B]
     (ψ : B → A) (a : A) (ha : Nonempty (Preimage ψ a)) (b : B) :
     𝒟[sampleUniformPreimage ψ a ha] {b} =
@@ -190,9 +212,8 @@ theorem discreteTVDist_bind_sampleUniformPreimage_uniform_eq_discreteTVDist_map
   have hc_pos : (0 : ℝ) < (Fintype.card (Preimage ψ a) : ℝ) := by
     have : Nonempty (Preimage ψ a) := preimage_nonempty ψ hψ a
     exact_mod_cast Fintype.card_pos
-  rw [← abs_of_pos hc_pos, ← abs_mul, mul_sub, abs_of_pos hc_pos]
-  rw [mul_left_comm _ (Fintype.card A : ℝ)⁻¹,
-    mul_inv_cancel₀ (ne_of_gt hc_pos), mul_one, abs_sub_comm]
+  rw [← abs_of_pos hc_pos, ← abs_mul, mul_sub, abs_of_pos hc_pos,
+    mul_left_comm _ (Fintype.card A : ℝ)⁻¹, mul_inv_cancel₀ hc_pos.ne', mul_one, abs_sub_comm]
 
 end FiberGrouping
 

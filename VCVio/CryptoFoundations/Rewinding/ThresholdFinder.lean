@@ -48,7 +48,7 @@ theorem expectedCalls_thresholdFinderWithPools (n : ℕ) (C : Fin n → Type)
   induction n with
   | zero =>
       simp [runFinder, simulateQ_counted_thresholdFinderWithPools, thresholdProgram,
-        counted, StateT.run_modify, expectedCalls, AddWriterT.expectedCostNat,
+        counted_apply, StateT.run_modify, expectedCalls, AddWriterT.expectedCostNat,
         AddWriterT.expectedCost, AddWriterT.costs_def]
   | succ n ih =>
       rw [runFinder_thresholdFinderWithPools_succ]
@@ -110,8 +110,7 @@ private theorem average_affine {C : Type} [Fintype C] [Nonempty C]
   simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul, ← Finset.mul_sum, div_eq_mul_inv, add_mul]
   rw [mul_comm (Fintype.card C : ℝ≥0∞) b, mul_assoc b,
-    ENNReal.mul_inv_cancel hN (by finiteness), mul_one]
-  rw [mul_assoc]
+    ENNReal.mul_inv_cancel hN (by finiteness), mul_one, mul_assoc]
 
 /-- The affine success estimate for the explicit recursive threshold finder: the acceptance rate
 is at most `κ + (1 − κ) p` for the threshold error `κ` and success probability `p`, the sharper
@@ -128,7 +127,7 @@ theorem thresholdFinder_success_scaled {n : ℕ} (C : Fin n → Type)
         pure (if f (fun i => Fin.elim0 i) then some (VecTree.empty C k) else none, 1) := by
       rw [thresholdFinder, runFinder, simulateQ_counted_thresholdFinderWithPools,
         thresholdProgram]
-      simp [counted]
+      simp [counted_apply]
     rw [hrun]
     have he : (default : (i : Fin 0) → C i) = (fun i => Fin.elim0 i) := Subsingleton.elim _ _
     cases hf : f (fun i => Fin.elim0 i) with

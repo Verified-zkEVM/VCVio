@@ -13,19 +13,51 @@ public import ToMathlib.Control.OptionT
 /-!
 # Simulation Semantics for Oracles in a Computation
 
-`simulateQ impl` runs an oracle computation in the monad `r`, answering each query with `impl`.
-It is the free-monad fold `PFunctor.FreeM.liftM impl`, as a semireducible definition: `simp`
-normal forms stay `simulateQ`-headed, so `rw` with the `simulateQ_*` lemmas, or with hypotheses
-about `simulateQ`, still matches after a `simp` step. The structural equations `simulateQ_pure`,
-`simulateQ_bind`, `simulateQ_map`, `simulateQ_seq`, `simulateQ_seqLeft`, `simulateQ_seqRight` and
-`simulateQ_query` are `@[simp]`.
+Given a handler `impl : QueryImpl spec r`, `simulateQ impl oa : r α` runs the computation
+`oa : OracleComp spec α` in the monad `r` and answers each query `t` with the computation
+`impl t`. It replaces every query `t` of `oa` with `impl t` and keeps `pure` and bind. With a
+handler in `ProbComp` the result is a probabilistic computation. With a handler in `StateT σ m`,
+`(simulateQ impl oa).run s` starts from the state `s` and returns the output together with the
+final state. Security proofs state games, reductions and oracle replacements in this form.
+
+`simulateQ impl` is the free-monad fold `PFunctor.FreeM.liftM impl`, as a semireducible
+definition. Its `simp` normal forms stay `simulateQ`-headed, and `rw` with the `simulateQ_*`
+lemmas, or with hypotheses about `simulateQ`, still matches after a `simp` step. The structural
+equations `simulateQ_pure`, `simulateQ_bind`, `simulateQ_map`, `simulateQ_seq`,
+`simulateQ_seqLeft`, `simulateQ_seqRight` and `simulateQ_query` are `@[simp]`.
 
 `simulateQ_def` states the fold as `PFunctor.FreeM.liftMHom impl`, for transporting a
 `PFunctor.FreeM.liftM` fact of CSLib or PolyFun. The fold laws used most often have
 `simulateQ`-headed forms here and in sibling files: naturality along a monad morphism is
 `simulateQ_natural`, relabelling along a lens is `simulateQ_mapLens`, composition of
-implementations is `QueryImpl.simulateQ_compose`, and lifting the target monad is
+handlers is `QueryImpl.simulateQ_compose`, and lifting the target monad is
 `simulateQ_liftTarget`.
+
+`evalWithAnswerFn f` answers every query with the fixed answer function `f`; answering every
+query with `pure (f t)` in any lawful monad is `pure` of it (`simulateQ_pure_eq_evalWithAnswerFn`).
+
+## Main definitions
+
+* `simulateQ impl oa`: runs `oa` in the target monad of `impl`, answering each query with `impl`.
+* `simulateQ' impl`: `simulateQ impl` bundled as a monad morphism `OracleComp spec →ᵐ r`.
+* `evalWithAnswerFn f oa`: the output of `oa` when each query `t` is answered with `f t`.
+* `OracleSpec.queryAll spec ts`: the computation that queries each index of `ts` in turn.
+
+## Main statements
+
+* `simulateQ_pure`, `simulateQ_bind`: simulation preserves `pure` and bind.
+* `simulateQ_query`, `simulateQ_spec_query`: a single query is answered by the handler, and
+  `simulateQ impl (liftM (spec.query t)) = impl t`.
+* `simulateQ_id'`: simulating with the forwarding handler `QueryImpl.id' spec` changes nothing.
+* `simulateQ_liftTarget`: simulating with `impl.liftTarget n` is the lift of simulating with
+  `impl`.
+* `simulateQ_natural`: a monad morphism applied after simulation is simulation with the morphism
+  applied to each answer computation.
+* `simulateQ_mapLens`: simulating a computation relabelled along a lens.
+* `simulateQ_pure_eq_evalWithAnswerFn`: answering with `pure (f t)` is `pure` of
+  `evalWithAnswerFn f`.
+* `simulateQ_StateT_compose`: a reduction with state, run under a handler, equals a game handler
+  run directly, when the two agree on each query.
 -/
 
 @[expose] public section
@@ -38,8 +70,9 @@ variable {α β γ : Type u}
 
 section simulateQ
 
-/-- Given an implementation of `spec` in the monad `r`, convert an `OracleComp spec α` to a
-implementation in `r α` by substituting `impl t` for `query t` throughout. -/
+/-- Run `mx : OracleComp spec α` in the monad `r`, answering each query `t` with the computation
+`impl t`. The result `simulateQ impl mx : r α` replaces every `query t` in `mx` with `impl t` and
+keeps `pure` and bind. -/
 def simulateQ {ι} {spec : OracleSpec ι} {r : Type u → Type _} [Monad r]
     (impl : QueryImpl spec r) {α : Type u} (mx : OracleComp spec α) : r α :=
   PFunctor.FreeM.liftM impl mx
@@ -47,16 +80,18 @@ def simulateQ {ι} {spec : OracleSpec ι} {r : Type u → Type _} [Monad r]
 variable {ι} {spec : OracleSpec ι} {r m n : Type u → Type*}
     [Monad r] (impl : QueryImpl spec r)
 
+/-- Simulation of `pure x` is `pure x`: a computation without queries needs no answers. -/
 @[simp, grind =, game_rule]
 lemma simulateQ_pure (x : α) :
     simulateQ impl (pure x : OracleComp spec α) = pure x := rfl
 
+/-- Simulation of `mx >>= my` simulates `mx` and then the continuation on its output. -/
 @[simp, grind =, game_rule]
 lemma simulateQ_bind [LawfulMonad r] (mx : OracleComp spec α) (my : α → OracleComp spec β) :
     simulateQ impl (mx >>= my) = simulateQ impl mx >>= fun x => simulateQ impl (my x) := by
   unfold simulateQ; exact PFunctor.FreeM.liftM_bind impl mx my
 
-/-- Version of `simulateQ` that bundles into a monad hom. -/
+/-- `simulateQ impl` bundled as a monad morphism `OracleComp spec →ᵐ r`. -/
 @[reducible]
 def simulateQ' [LawfulMonad r] (impl : QueryImpl spec r) : OracleComp spec →ᵐ r where
   toFun {_α} mx := simulateQ impl mx
@@ -72,14 +107,16 @@ theorem simulateQ_isMonadHom [LawfulMonad r] (impl : QueryImpl spec r) :
 lemma simulateQ'_apply [LawfulMonad r] (impl : QueryImpl spec r) (mx : OracleComp spec α) :
     simulateQ' impl mx = simulateQ impl mx := rfl
 
+/-- Simulation of a single query `q` answers its input with `impl` and applies its continuation
+to the answer. -/
 @[simp, grind =, game_rule]
 lemma simulateQ_query [LawfulMonad r] (q : OracleQuery spec α) :
     simulateQ impl (liftM q) = q.cont <$> (impl q.input) := by
   simp [simulateQ, OracleComp.liftM_def, OracleQuery.cont,
     PFunctor.Obj.snd, PFunctor.Obj.fst]
 
-/-- Specialized form of `simulateQ_query` for the canonical `spec.query t`
-constructor: `simulateQ impl (liftM (spec.query t)) = impl t`.
+/-- Simulation of the query `spec.query t` is the handler's answer `impl t`. This is the
+specialized form of `simulateQ_query` for the canonical `spec.query t` constructor.
 
 The general `simulateQ_query` rewrite leaves an `id <$>` artifact when applied
 to `spec.query t` (because `(spec.query t).cont = id`). That artifact is
@@ -103,13 +140,13 @@ lemma simulateQ_HasQuery_query [LawfulMonad r] (t : spec.Domain) :
       impl t := by
   rw [HasQuery.instOfMonadLift_query, simulateQ_spec_query]
 
-/-- Companion to `simulateQ_query` for a query entering the computation through a
-*query-level lift chain*: simulating a query lifted from a sub-spec `spec'` applies the
-implementation to the lifted query.
+/-- Simulation of a query lifted from a sub-specification `spec'` applies the handler to the
+lifted query: `simulateQ impl (liftM q) = impl.mapQuery (liftM q)`. It is the companion of
+`simulateQ_query` for a query that enters the computation through a chain of query-level lifts.
 
 The `(liftM q : OracleComp spec α)` on the left elaborates through the canonical
 `MonadLift (OracleQuery spec) (OracleComp spec)` composed (via `instMonadLiftTOfMonadLift`)
-with the given `MonadLiftT (OracleQuery spec') (OracleQuery spec)` — e.g. a `SubSpec`
+with the given `MonadLiftT (OracleQuery spec') (OracleQuery spec)`, for example a `SubSpec`
 embedding chain such as `spec₂ ⊂ₒ spec₁ + spec₂ ⊂ₒ spec + (spec₁ + spec₂)`. This is the
 term shape produced by lifting a query helper (`liftM (liftM (spec'.query t))`) into a
 larger interface, as `OracleSpec.SubSpec`-based protocol verifiers do. `simulateQ_query`
@@ -124,7 +161,7 @@ place (everything in the `SubSpec` lift chain is definitional) and landed on the
 implementation with `mapQuery_mk`.
 
 Not `@[simp]`: for the common sum-spec layouts the specialized routing lemmas
-(`QueryImpl.simulateQ_add_add_liftM_query_left` and friends in `SimSemantics/Append.lean`)
+(`QueryImpl.simulateQ_add_add_liftM_query_left` and friends in `SimSemantics/Append/Core.lean`)
 resolve the routed query in one step; this general form would preempt them and strand the
 goal at an un-normalized `mapQuery (liftM q)`. Use it manually for bespoke lift chains. -/
 lemma simulateQ_liftM_query [LawfulMonad r] {ι' : Type*} {spec' : OracleSpec ι'}
@@ -168,7 +205,7 @@ theorem evalWithAnswerFn_simulateQ {ι' : Type u} {spec' : OracleSpec ι'}
     (f : QueryImpl spec' Id) (impl : QueryImpl spec (OracleComp spec'))
     (oa : OracleComp spec α) :
     evalWithAnswerFn f (simulateQ impl oa) =
-      evalWithAnswerFn (fun t => evalWithAnswerFn f (impl t)) oa := by
+      evalWithAnswerFn ⟨fun t => evalWithAnswerFn f (impl t)⟩ oa := by
   induction oa using OracleComp.inductionOn with
   | pure a => simp
   | query_bind t k ih =>
@@ -233,6 +270,8 @@ lemma simulateQ_dite (p : Prop) [Decidable p]
       dite p (fun h => simulateQ impl (mx h)) (fun h => simulateQ impl (mx' h)) := by
   split <;> rfl
 
+/-- Simulating with the lifted handler `impl.liftTarget n` is simulating with `impl` and lifting
+the result into `n`. -/
 @[simp]
 lemma simulateQ_liftTarget {m : Type u → Type v} {n : Type u → Type w}
     [Monad m] [LawfulMonad m] [Monad n] [LawfulMonad n]
@@ -246,8 +285,15 @@ lemma simulateQ_liftTarget {m : Type u → Type v} {n : Type u → Type w}
 /-- Naturality of `simulateQ` along a monad morphism: applying `F` to the simulation by `impl` is
 the simulation by the post-composed implementation `fun t => F (impl t)`. -/
 lemma simulateQ_natural [Monad n] (F : r →ᵐ n) (mx : OracleComp spec α) :
-    F (simulateQ impl mx) = simulateQ (fun t => F (impl t)) mx :=
+    F (simulateQ impl mx) = simulateQ ⟨fun t => F (impl t)⟩ mx :=
   PFunctor.FreeM.liftM_natural (P := spec.toPFunctor) (m := r) impl F mx
+
+/-- Answering every query with `pure` of the answer `f t`, in any lawful monad, is `pure` of the
+run with the answers `f`: `pure` is a monad morphism out of `Id`, so it commutes with the fold. -/
+theorem simulateQ_pure_eq_evalWithAnswerFn [Monad m] [LawfulMonad m] (f : QueryImpl spec Id)
+    (mx : OracleComp spec α) :
+    simulateQ ⟨fun t => (pure (f t) : m (spec.Range t))⟩ mx = pure (evalWithAnswerFn f mx) :=
+  (simulateQ_natural f (MonadHom.pure m) mx).symm
 
 /-- Simulating a computation relabelled along a lens `l` answers each query `t` with the answer
 to `l.toFunA t`, translated back by `l.toFunB t`. -/
@@ -255,7 +301,7 @@ lemma simulateQ_mapLens [LawfulMonad r] {ι' : Type*} {spec' : OracleSpec ι'}
     (l : PFunctor.Lens spec.toPFunctor spec'.toPFunctor) (impl' : QueryImpl spec' r)
     (mx : OracleComp spec α) :
     simulateQ impl' (mx.mapLens l) =
-      simulateQ (fun t => l.toFunB t <$> impl' (l.toFunA t)) mx :=
+      simulateQ ⟨fun t => l.toFunB t <$> impl' (l.toFunA t)⟩ mx :=
   PFunctor.FreeM.liftM_mapLens l impl' mx
 
 end simulateQ
@@ -263,8 +309,15 @@ end simulateQ
 variable {ι} {spec : OracleSpec ι} {n : Type u → Type v}
   [Monad n] [LawfulMonad n] (impl : QueryImpl spec n)
 
+/-- `simulateQ impl` is PolyFun's bundled free-monad fold `PFunctor.FreeM.liftMHom impl`. -/
 lemma simulateQ_def (impl : QueryImpl spec n) (mx : OracleComp spec α) :
     simulateQ impl mx = PFunctor.FreeM.liftMHom impl mx := rfl
+
+/-- Simulating through a handler of the specification's interface is PolyFun's interpretation
+through that handler. -/
+lemma simulateQ_ofHandler {m : Type u → Type v} [Monad m]
+    (h : PFunctor.Handler m spec.toPFunctor) (mx : OracleComp spec α) :
+    simulateQ (QueryImpl.ofHandler h) mx = PFunctor.FreeM.liftM h mx := rfl
 
 /-- `QueryImpl.id'` is an identity for `simulateQ` with implementation in `OracleComp spec`. -/
 @[simp, grind =]
@@ -374,7 +427,8 @@ variable {ι₁ ι₂ : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpe
 /-- Two-stage simulation: if a "reduction" `red : QueryImpl spec₁ (StateT σ (OracleComp spec₂))`
 followed by an inner `impl : QueryImpl spec₂ n` agrees per-query with a "combined" handler
 `game : QueryImpl spec₁ (StateT σ n)`, then the agreement extends to every outer computation by
-structural induction. This packages the boilerplate induction reused across PRF-style reductions. -/
+structural induction. It saves that induction in a reduction proof, for example a PRF-style
+reduction. -/
 theorem simulateQ_StateT_compose
     {σ : Type u'} {n : Type u' → Type v'} [Monad n] [LawfulMonad n]
     (red : QueryImpl spec₁ (StateT σ (OracleComp spec₂)))
@@ -394,8 +448,8 @@ theorem simulateQ_StateT_compose
 (OracleComp spec₂))` followed by an inner cached `impl : QueryImpl spec₂ (StateT τ n)` agrees
 per-query with a single "combined" handler `combined : QueryImpl spec₁ (StateT (σ × τ) n)` up to
 the natural reassociation `α × σ × τ ≃ (α × σ) × τ`, then the agreement extends to every outer
-computation. This packages the boilerplate induction used by lazy-random-oracle / cached-PRF
-collapses. -/
+computation. It saves that induction in a proof that collapses three layers, for example a
+lazily sampled random oracle or a cached PRF. -/
 theorem simulateQ_StateT_StateT_compose
     {σ τ : Type u'} {n : Type u' → Type v'} [Monad n] [LawfulMonad n]
     (red : QueryImpl spec₁ (StateT σ (OracleComp spec₂)))

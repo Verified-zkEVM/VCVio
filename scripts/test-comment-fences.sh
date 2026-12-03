@@ -20,6 +20,11 @@ trap 'rm -rf "$FIXTURE_REPO"' EXIT
 
 mkdir -p "$FIXTURE_REPO/scripts" "$FIXTURE_REPO/Lib" "$FIXTURE_REPO/third_party/vendor"
 cp "$CHECKER_SRC" "$FIXTURE_REPO/scripts/check-comment-fences.py"
+# The checker loads PolyFun's `lean_lexer.py` from the pinned PolyFun checkout.
+cp "$REPO_ROOT/scripts/polyfun.py" "$FIXTURE_REPO/scripts/polyfun.py"
+cp "$REPO_ROOT/lake-manifest.json" "$FIXTURE_REPO/lake-manifest.json"
+mkdir -p "$FIXTURE_REPO/.lake/packages"
+ln -s "$REPO_ROOT/.lake/packages/PolyFun" "$FIXTURE_REPO/.lake/packages/PolyFun"
 CHECKER="$FIXTURE_REPO/scripts/check-comment-fences.py"
 
 cd "$FIXTURE_REPO"
@@ -296,7 +301,8 @@ rm Lib/ColumnZero.lean
 # everywhere, including the libraries that elaborate: `linter.style.whitespace` measures the command
 # from its doc comment, which is at column 0, so it draws no warning either. The other four the
 # linter does report, so they fail CI in the six proof and three test libraries — but not in
-# `lakefile.lean` or `Interop/`, which nothing elaborates; and not in `scripts/`, which per-PR CI
+# `lakefile.lean`, which nothing elaborates, or in `Interop/`, whose jobs do not gate on warnings;
+# and not in `scripts/`, which per-PR CI
 # builds but whose sources import no Mathlib, so the `weak.` option is dropped and the linter is
 # never registered.
 cat > Lib/Uncovered.lean <<'LEAN'

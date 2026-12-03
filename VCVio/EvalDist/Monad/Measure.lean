@@ -10,18 +10,51 @@ public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.EvalDist.Monad.Support
 public import ToMathlib.MeasureTheory.Measure.IndependentDraws
 public import ToMathlib.MeasureTheory.Measure.Bounds
-import ToMathlib.Probability.UniformOn
+import ToCslib.Probability.UniformOn
 
 /-!
-# Measure-valued computation laws
+# Measure laws for bind
 
-The Giry composition laws transport measure-level independence to computation syntax.
-The general interchange theorem requires joint measurability; the three-draw law
-specializes to discrete intermediate results and leaves the final result space arbitrary.
-Inside an event, a draw with countable outputs commutes with any other draw.
-Uniform finite draws can be reindexed by a bijection before an arbitrary continuation.
-A bound on a scalar observation over the support bounds its expectation, and an observation
-that is at least `1` on an event bounds the event's probability.
+This file proves laws about `𝒟[mx]` (`evalDist mx`), the measure of successful outputs of a
+computation `mx : m α`, for an arbitrary monad `m` with `EvalDistSemantics m` and
+`LawfulEvalDistSemantics m`. Both classes are defined in PolyFun's
+`PolyFun.Control.Monad.Measure`. The lawful class says that `pure x` denotes the Dirac measure
+at `x` and that `mx >>= f` denotes the Giry bind of `𝒟[mx]` and `fun x => 𝒟[f x]` when that
+family of measures is measurable. `𝒟[mx]` is a subprobability measure, and the mass it is missing
+is the probability that `mx` fails or does not terminate. A computation is lossless when its
+measure has total mass one.
+
+The laws cover exchanging two computations that do not read each other's results, reindexing a
+uniform draw by a bijection, comparing two continuations after a common first computation, and
+bounding an expectation or an event by the possible outputs. The general exchange law needs the
+continuation's measure to be jointly measurable in both results. The three-draw law
+`evalDist_bind_bind_bind_rotate` assumes discrete intermediate result types and allows any
+final result type. Inside an event, `prEvent_bind_bind_swap_of_countable_left` exchanges a
+computation with a countable result type with any other computation. A bound on an
+`ENNReal`-valued observation at every possible output bounds its expectation, and an
+observation that is at least `1` on an event bounds the event's probability (Markov's
+inequality).
+
+Only `le_evalDist_bind_apply` assumes a lossless computation, and only the reindexing laws
+assume a uniform one. No law requires a continuation to be lossless.
+
+## Main statements
+
+* `evalDist_bind_bind_swap`: two computations that do not read each other's results can run in
+  either order, when the continuation's measure is jointly measurable in both results.
+* `evalDist_bind_bind_swap_of_countable`: the same exchange for countable result types, where
+  joint measurability is automatic.
+* `evalDist_bind_bijective_of_uniform`: composing a uniform draw with a bijection before the
+  continuation does not change the measure.
+* `evalDist_bind_apply_le_add_of_bad`: an event after `mx >>= f` has probability at most the
+  mass of a bad set of intermediate results plus a bound that holds outside it.
+* `evalDist_bind_apply_le_add_of_disagree`: if, outside a bad set, an event is at most `ε` more
+  likely after `f` than after `g`, then after `mx >>= f` it is at most the bad mass plus `ε` more
+  likely than after `mx >>= g`.
+* `evalDist.ae_of_forall_mem_support`: a measurable property of every possible output holds
+  almost everywhere under `𝒟[mx]`.
+* `prEvent_le_lintegral_id_evalDist_map`: Markov's inequality for an `ENNReal`-valued
+  observation.
 -/
 
 public section
@@ -34,10 +67,12 @@ variable {m : Type u → Type v} [Monad m] [EvalDistSemantics m]
   [LawfulEvalDistSemantics m] {α β γ δ : Type u}
   [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ] [MeasurableSpace δ]
 
-/-- Reindexing a uniform draw by a bijection does not change the measure of any subsequent
-computation. -/
+/-- If `𝒟[mx]` is uniform on `α`, applying a bijection `e : α → α` to the drawn value before the
+continuation `f` does not change the measure: `mx >>= f ∘ e` and `mx >>= f` have the same
+measure. `evalDist_bind_uniform_equiv` in `VCVio/EvalDist/Monad/UniformTable.lean` states the
+same law for an equivalence on a finite type. -/
 theorem evalDist_bind_bijective_of_uniform [LawfulMonad m]
-    [DiscreteMeasurableSpace α] [MeasurableSingletonClass α] [Finite α] [Nonempty α]
+    [DiscreteMeasurableSpace α] [MeasurableSingletonClass α]
     (mx : m α) (huniform : 𝒟[mx] = uniformOn Set.univ)
     (e : α → α) (he : Function.Bijective e) (f : α → m β) :
     𝒟[mx >>= fun x => f (e x)] = 𝒟[mx >>= f] := by
@@ -54,7 +89,6 @@ before an arbitrary continuation. -/
 theorem evalDist_bind_bijective_uniform_cross [LawfulMonad m]
     [DiscreteMeasurableSpace α] [DiscreteMeasurableSpace β]
     [MeasurableSingletonClass α] [MeasurableSingletonClass β]
-    [Finite α] [Finite β] [Nonempty α] [Nonempty β]
     (mx : m α) (my : m β)
     (hα : 𝒟[mx] = uniformOn Set.univ) (hβ : 𝒟[my] = uniformOn Set.univ)
     (e : α → β) (he : Function.Bijective e) (f : β → m γ) :
@@ -67,7 +101,9 @@ theorem evalDist_bind_bijective_uniform_cross [LawfulMonad m]
   rw [hprogram, evalDist_bind_of_discrete, hmap]
   exact (evalDist_bind_of_discrete my f).symm
 
-/-- Independent computations commute under a jointly measurable denoted continuation. -/
+/-- Two computations `mx` and `my` that do not read each other's results can be run in either
+order before a continuation `f a b`. The hypothesis is that the measure of `f a b` is jointly
+measurable in `(a, b)`; the computations may lose mass. -/
 theorem evalDist_bind_bind_swap (mx : m α) (my : m β) (f : α → β → m γ)
     (hf : Measurable fun p : α × β => 𝒟[f p.1 p.2]) :
     𝒟[mx >>= fun a => my >>= fun b => f a b] =
@@ -143,7 +179,9 @@ theorem evalDist_bind_le_of_le {α : Type u} {mx my : m α} {f g : α → m β}
     Measure.bind_apply hT Measurable.of_discrete.aemeasurable]
   exact (lintegral_mono fun a => Measure.le_iff'.mp (hfg a) T).trans (lintegral_mono' hxy le_rfl)
 
-/-- Charge a bad intermediate event separately from uniformly bounded good continuations. -/
+/-- Bound an event after `mx >>= f` by splitting on a bad set of intermediate results: the
+probability is at most `ε₁ + ε₂` when `mx` lands in `bad` with probability at most `ε₁` and every
+continuation from outside `bad` reaches the event with probability at most `ε₂`. -/
 theorem evalDist_bind_apply_le_add_of_bad (mx : m α) (f : α → m β)
     (hf : Measurable fun a => 𝒟[f a]) {bad : Set α} (hbad : MeasurableSet bad)
     {event : Set β} (hevent : MeasurableSet event) {ε₁ ε₂ : ENNReal}
@@ -161,7 +199,10 @@ theorem evalDist_bind_apply_le_add_lintegral_of_bad (mx : m α) (f : α → m β
   rw [evalDist_bind mx f hf]
   exact Measure.bind_apply_le_add_lintegral_of_bad _ _ hf hbad hevent hgood
 
-/-- Compare two denoted continuations outside a measurable disagreement set. -/
+/-- Compare two continuations that agree outside a bad set. If, for almost every intermediate
+result `a` outside `bad`, the event is at most `ε` more likely after `f a` than after `g a`, then
+the event after `mx >>= f` is at most the event after `mx >>= g` plus the mass of `bad` under
+`𝒟[mx]` plus `ε`. -/
 theorem evalDist_bind_apply_le_add_of_disagree (mx : m α) (f g : α → m β)
     (hf : Measurable fun a => 𝒟[f a]) (hg : Measurable fun a => 𝒟[g a])
     {bad : Set α} (hbad : MeasurableSet bad)
@@ -177,9 +218,11 @@ namespace evalDist
 
 variable [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m]
 
-/-- A measurable predicate holding on every possible output holds almost everywhere under the
-successful-output measure. Core attachment supplies a subtype of possible outputs, and its
-measurable projection recovers the original computation. -/
+/-- A measurable predicate that holds on every possible output holds almost everywhere under
+`𝒟[mx]`. The possible outputs are `support mx`, given by `MonadAttach`. Weak lawfulness lets
+`support mx` contain values that `mx` never returns, and the predicate must hold on those too.
+
+The proof writes `mx` as the map of `MonadAttach.attach mx` along `Subtype.val`. -/
 theorem ae_of_forall_mem_support (mx : m α) (p : α → Prop)
     (hp : MeasurableSet {x | p x}) (h : ∀ x ∈ support mx, p x) :
     ∀ᵐ x ∂𝒟[mx], p x := by
