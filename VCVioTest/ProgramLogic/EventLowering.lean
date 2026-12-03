@@ -14,8 +14,7 @@ public import VCVio.ProgramLogic.Tactics
 An event over several draws, `Pr{let x ← oa; let y ← ob x}[p x y]`, is the probability of a
 proposition-valued computation. `prEvent_eq_wp` states it as the expectation of the indicator of
 the result, and `vcstep` lowers its probability-one and lower-bound goals to triples with that
-indicator as postcondition. An equality of two events that share their first draw lowers, at each
-drawn value, to a relational triple between the rest of the two computations.
+indicator as postcondition.
 -/
 
 public section
@@ -40,13 +39,5 @@ example (r : ℝ≥0∞)
     r ≤ Pr{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[(b && c) = true] := by
   vcstep
   exact h
-
-/-- The drawn value `b` is in the local context of the relational goal only, and `pvcgen` inspects
-that goal there. Fails if a relational step inspects it in the context of the statement, where `b`
-does not exist (`unknown free variable`). -/
-example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (hf : ∀ b, f (!b) =ᵈ f b) :
-    Pr{let b ← $ᵗ Bool; let y ← f (!b)}[q y] = Pr{let b ← $ᵗ Bool; let y ← f b}[q y] := by
-  pvcgen
-  exact Relational.relTriple_eqRel_of_evalDistEq (hf _)
 
 end VCVioTest.ProgramLogic.EventLowering

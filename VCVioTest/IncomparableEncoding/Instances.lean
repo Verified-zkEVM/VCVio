@@ -12,8 +12,9 @@ public import VCVio.CryptoFoundations.IncomparableEncoding.TargetSum
 # Concrete encoding instances
 
 Small words check the checksum carry and low-first digit order, incomparability of two checksum
-words, target-sum acceptance and rejection, the exact failure probability of a toy target-sum
-encoding under a uniform randomizer, and the counts and coefficients of small targets.
+words, the checksum words at digit width zero, target-sum acceptance and rejection, the exact
+failure probability of a toy target-sum encoding under a uniform randomizer, and the counts and
+coefficients of small targets.
 -/
 
 public section
@@ -59,14 +60,28 @@ theorem distinct_checksum_words :
 /-- Both words belong to the all-payload checksum-word range and are incomparable. -/
 theorem distinct_checksum_words_incomparable :
     IncomparableWords (Winternitz.word (w := 2) oneOne) (Winternitz.word (w := 2) oneTwo) :=
-  Winternitz.checksumWordCode_incomparable 2 2 (by decide)
+  Winternitz.checksumWordCode_incomparable 2 2
     ⟨oneOne, rfl⟩ ⟨oneTwo, rfl⟩ distinct_checksum_words
+
+/-- Payload length two and digit width two give two distinct checksum words. -/
+theorem two_checksum_codewords :
+    ∃ x y : Codeword (2 + Winternitz.checksumWidth 2 2) (2 ^ 2),
+      x ∈ Winternitz.checksumWordCode 2 2 ∧ y ∈ Winternitz.checksumWordCode 2 2 ∧ x ≠ y :=
+  Winternitz.two_codewords (by decide) (by decide)
+
+/-- At digit width zero every digit is `0`, so all checksum words are equal. -/
+theorem zero_width_checksum_words_eq (xs ys : Codeword 2 (2 ^ 0)) :
+    Winternitz.word xs = Winternitz.word ys := by
+  decide +revert
+
+/-- The checksum words at digit width zero form an incomparable code. -/
+theorem zero_width_checksumWordCode_incomparable :
+    IncomparableCode (Winternitz.checksumWordCode 2 0) :=
+  Winternitz.checksumWordCode_incomparable 2 0
 
 /-- A checksum instance with a biased public seed and a two-word message-hash range. -/
 @[expose] def toyWinternitzParameters :
     Winternitz.Parameters Bool PUnit Bool PUnit PUnit 2 2 where
-  payloadLengthPositive := by decide
-  digitWidthPositive := by decide
   thf := {
     seedGen := do
       let r ← $ᵗ (Fin 3)

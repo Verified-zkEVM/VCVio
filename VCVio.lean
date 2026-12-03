@@ -753,6 +753,7 @@ public import VCVio.ProgramLogic.Tactics.Unary.Internals
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Driver
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Rules
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Steps
+public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 public import VCVio.ProgramLogic.Unary.Examples
 public import VCVio.ProgramLogic.Unary.HandlerSpecs
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
@@ -767,6 +768,7 @@ public import VCVio.ProgramLogic.Unary.WP.NecessarySpecs
 public import VCVio.ProgramLogic.Unary.WP.OracleMeasure
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
+public import VCVio.ProgramLogic.Unary.WP.Run
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.Combinators
 public import VCVio.Quantum.Comp.GradedRuntime
