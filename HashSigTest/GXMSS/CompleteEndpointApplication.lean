@@ -17,7 +17,7 @@ public section
 
 open GXMSS IncomparableEncoding GXMSS.Unforgeability GXMSS.IntervalMerkle
 open GXMSS.Interval.Unforgeability GXMSS.Interval.Reductions.Chain
-open SyncSignatureUnforgeability
+open SyncSignatureAlg
 open OracleComp OracleSpec TweakableHash ENNReal
 
 /-- The expanded complete bound names the actual full-range interval strategies. -/
@@ -29,12 +29,12 @@ theorem expanded {PP T X H M R : Type} {h w v : ℕ}
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec (GXMSS.PublicKey PP H)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
     (hqueries : SigningQueryBound qs adv) :
-    SyncSignatureUnforgeability.strongAdvantage
+    strongUnforgeableAdvantage
         (GXMSS.scheme hash enc K) ProbCompRuntime.probComp adv ≤
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) hv adv) +
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
             hash enc qs K (Interval.full h) adv) +

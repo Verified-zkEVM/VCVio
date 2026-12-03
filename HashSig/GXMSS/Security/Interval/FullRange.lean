@@ -19,7 +19,7 @@ public section
 namespace GXMSS.Interval.Unforgeability
 open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash
   GXMSS.Reductions GXMSS.Interval.Reductions GXMSS.Interval.Reductions.Chain
-  GXMSS.IntervalMerkle SyncSignatureUnforgeability
+  GXMSS.IntervalMerkle SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Empty-frontier advantages vanish and the actual six interval strategies remain. -/
@@ -28,10 +28,12 @@ theorem strongUnforgeabilityBound_full
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K qs : ℕ)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     strongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) hv A) +
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
           P enc qs K (Interval.full h) A) +
@@ -54,10 +56,12 @@ theorem powerOfTwoStrongUnforgeabilityBound_full
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K qs : ℕ)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     powerOfTwoStrongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) hv A) +
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
           P enc qs K (Interval.full h) A) +
