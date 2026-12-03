@@ -6,7 +6,6 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
-import all HashSig.GXMSS.Security.Interval.Reductions.SplicedView
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 import VCVio.OracleComp.EvalDist.Sum
@@ -23,30 +22,6 @@ public section
 namespace GXMSS.Reductions
 open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
-
-/-- The common callback handler has the original first-request operational equation. -/
-private theorem contextSplicedSigningOracle_apply [SampleableType R]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (ctx : ChainSimulationContext PP H h v) (pp : PP)
-    (guess : Guess h w v) (answer : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
-    (q : Fin (2 ^ h) × M) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    contextSplicedSigningOracle hash enc K ctx pp guess answer starts endpoints q history =
-      match history q.1 with
-      | some _ => pure (none, history)
-      | none =>
-        if ctx.activity q.1 then do
-          let wr ← enc.retry ($ᵗ R) pp q.2 q.1 K
-          let signature := wr.map
-            (contextSplicedSignatureOfWord hash ctx pp guess answer starts endpoints q.1)
-          pure (signature, Function.update history q.1 (some (q.2, signature)))
-        else pure (none, Function.update history q.1 (some (q.2, none))) := by
-  cases hused : history q.1 with
-  | none =>
-    cases hactive : ctx.activity q.1 <;>
-      simp [contextSplicedSigningOracle, signingKernelOracle, contextSplicedSign,
-        record, hused, hactive, map_eq_bind_pure_comp, bind_assoc]
-  | some entry => simp [contextSplicedSigningOracle, signingKernelOracle, hused]
 
 /-- Whether the retained first request at the selected epoch has a successful word below the
 selected forged cut. The history remembers enough to decide this even after later queries. -/
