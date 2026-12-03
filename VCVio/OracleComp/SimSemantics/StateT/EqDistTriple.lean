@@ -27,17 +27,15 @@ supports, so exchanging the two programs gives a triple with the same pre- and p
 
 Triples compose by `OracleComp.EqDistTriple.bind`: the continuations need to agree only on the
 outcomes of the first right-hand program, so two programs built by one monadic combinator from
-callbacks related by triples are related by a triple. This file records the rules and the case
-of `Vector.ofFnM`; the effectful Merkle traversals are treated in
-`VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.EqDistTriple`. Along the trivial
-preorder `⊤`, with `P` and `Q` trivial, a triple is equality of measures from every state
-(`OracleComp.EqDistTriple.of_evalDist_run_eq`).
+callbacks related by triples are related by a triple. This file proves the rules and the case
+of `Vector.ofFnM`. Along the trivial preorder `⊤`, with `P` and `Q` trivial, a triple is equality
+of measures from every state (`OracleComp.EqDistTriple.of_evalDist_run_eq`).
 
-A triple is the diagonal-coupling case of `OracleComp.MeasureRelational.wp`: the two runs are
-coupled on equal outcomes, with the postcondition on one side. It is stated as an equality of
-measures under every measurable structure on the outcomes. Its support half generalises
-`StateT.PreservesInv` with outputs, a growth relation and a postcondition:
-`EqDistTriple ⊤ Inv mx mx fun _ ↦ Inv` holds exactly when `StateT.PreservesInv mx Inv` does.
+In relational terms, a triple couples the two runs on equal outcomes, with the postcondition
+checked on one side. It is stated as an equality of measures under every measurable structure on
+the outcomes. Its support condition extends `StateT.PreservesInv` with outputs, a growth relation
+and a postcondition: `EqDistTriple ⊤ Inv mx mx fun _ ↦ Inv` holds exactly when
+`StateT.PreservesInv mx Inv` does.
 
 A triple between the signing algorithms of two signature schemes, with precondition `I` and
 postcondition `fun _ ↦ I`, gives the signing-stage hypotheses of
@@ -49,6 +47,23 @@ algorithm of the first scheme by the support condition with that scheme on the r
 For programs over an oracle specification run under one stateful interpretation `so`,
 `QueryImpl.EqDistTriple so` is, by definition, the triple of their simulations under `so`
 (`VCVio.OracleComp.SimSemantics.StateT.EqDistTriple.Simulate`).
+
+## Main definitions
+
+* `OracleComp.EqDistTriple r P mx my Q`: from every state satisfying `P`, the programs `mx` and
+  `my` have equal joint measures of output and final state, and every outcome of `my` moves the
+  state along `r` and satisfies `Q`.
+
+## Main statements
+
+* `OracleComp.EqDistTriple.bind`: triples compose in sequence; the continuations need to be
+  related only on the outcomes of the first right-hand program.
+* `OracleComp.EqDistTriple.symm`: the two programs of a triple may be exchanged.
+* `OracleComp.EqDistTriple.frame`: a fact about the state that `r` preserves holds after both
+  programs when it holds before.
+* `OracleComp.EqDistTriple.evalDist_run_eq`: the two programs have equal measures from every state
+  satisfying the precondition.
+* `Vector.ofFnM_eqDistTriple`: componentwise triples give a triple for `Vector.ofFnM`.
 -/
 
 public section

@@ -591,14 +591,11 @@ theorem findForsTreeCollision_sound (prims : Primitives p) [DecidableEq prims.Y]
     obtain ⟨u, hu, rfl⟩ := hw
     have hlen : (sig[i.val]).auth.toList.length = p.a := by simp
     have hclimb := forsRecoveredRoot_climb prims sig md sk pk adrs i hroot
-    obtain ⟨z, c, hor⟩ := PerfectMerkleTree.findCollision_oriented
+    obtain ⟨z, c, hor, hzpos, hzle, hne, hcoll⟩ := PerfectMerkleTree.findCollision_oriented_sound
       (forsLeaf prims sk pk adrs) (forsNodeHash prims pk adrs) p.a
       (forsSigLeafIndex p md i.val) _ _ hlen hclimb hleaf
     rw [hor, Option.some.injEq] at hu
     subst hu
-    obtain ⟨hzpos, hzle, hne, hcoll⟩ := PerfectMerkleTree.findCollision_sound
-      (forsLeaf prims sk pk adrs) (forsNodeHash prims pk adrs) p.a
-      (forsSigLeafIndex p md i.val) _ _ hlen z _ c hor
     refine ⟨hzpos, hzle, ?_, ?_⟩
     · rw [forsHonestChildren_eq]; exact hne
     · rw [forsHonestChildren_eq]

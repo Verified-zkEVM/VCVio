@@ -6,18 +6,23 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.MerkleTree.LabelledPath
-public import VCVio.CryptoFoundations.VectorCommitment
+public import VCVio.CryptoFoundations.VectorCommitment.Completeness
+public import VCVio.CryptoFoundations.VectorCommitment.NonadaptiveCheck
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import Mathlib.Data.List.Rotate
 
 /-!
 # Salted Merkle commitments
 
-The commitment of Chiesa, Di, Hu and Zheng, ePrint 2025/2166, Definition 8.2 uses perfect binary
-trees and a common oracle for leaf payloads and node labels. Openings carry salts, path labels,
-and siblings. The verifier checks a fixed query log of prescribed checks, deduplicated
+The commitment of Chiesa, Di, Hu and Zheng, ePrint 2025/2166, Definition 8.2 (pp. 52–53) uses
+perfect binary trees and a common oracle for leaf payloads and node labels. Openings carry salts,
+path labels, and siblings. The verifier checks a fixed query log of prescribed checks, deduplicated
 across paths. One path contains `d + 1` checks, including its leaf; openings from one trapdoor
 contain at most `2 * 2 ^ d - 1` distinct checks.
+
+`SaltedMerkle.scheme` is the paper's `MT[σ, Σ, ℓ, ν]` with `ℓ = 2 ^ d`.
+`SaltedMerkle.perfectlyComplete` and `SaltedMerkle.perfectlyComplete_toVectorCommitment` give its
+perfect completeness in the sense of the paper's Definition 3.7 (p. 27); see also §8.3 (p. 54).
 -/
 
 public section
@@ -294,7 +299,7 @@ def commitTree (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ)
 theorem simulateQ_commitTree {m : Type uY → Type*} [Monad m] [LawfulMonad m]
     (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ) (H : X → Y)
     (msg : Fin (2 ^ d) → Msg) (γ : Fin (2 ^ d) → Salt) :
-    simulateQ (fun x => (pure (H x) : m Y)) (commitTree enc d msg γ) =
+    simulateQ ⟨fun x => (pure (H x) : m Y)⟩ (commitTree enc d msg γ) =
       pure (honestTree enc d H msg γ) := by
   simp only [commitTree, simulateQ_bind, simulateQ_pure]
   rw [AddressedMerkleTree.simulateQ_buildMerkleTreeAddressedM_with]
@@ -313,7 +318,7 @@ section Scheme
 
 variable {X : Type uX} {Y Salt : Type} {Msg : Type uM}
 
-/-- The salted Merkle commitment `MT[σ, Σ, ℓ = 2 ^ d, ν]` (Def 8.2, pp. 52–53). `Commit` samples
+/-- The salted Merkle commitment `MT[σ, Σ, ℓ = 2 ^ d, ν]`. `Commit` samples
 the salts uniformly with `unifSpec` and hashes bottom-up, `Open` reads the paths from the
 trapdoor, and `Check` rechecks the prescribed query log.
 `Open` is deterministic and `Check` is coin-free, so the scheme is a `DetVectorCommitment`. -/
@@ -345,7 +350,7 @@ theorem nonadaptiveCheck_checkOn [DecidableEq X] [DecidableEq Y] [SampleableType
   rfl
 
 /-- **Perfect completeness** of the salted Merkle commitment against every fixed oracle function
-(Def 3.7, p. 27; §8.3, p. 55). -/
+(`DetVectorCommitment.PerfectlyComplete`). -/
 theorem perfectlyComplete [DecidableEq X] [DecidableEq Y] [SampleableType Salt]
     (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ) :
     (scheme (Msg := Msg) enc d).PerfectlyComplete := by
@@ -355,7 +360,7 @@ theorem perfectlyComplete [DecidableEq X] [DecidableEq Y] [SampleableType Salt]
   rw [mem_support_bind_iff] at hz
   obtain ⟨γ, -, hz⟩ := hz
   rw [QueryImpl.simulateQ_add_liftComp_right (QueryImpl.id' unifSpec)
-    (fun x ↦ (pure (H x) : ProbComp Y)) (commitTree enc d msg γ)] at hz
+    ⟨fun x ↦ (pure (H x) : ProbComp Y)⟩ (commitTree enc d msg γ)] at hz
   rw [simulateQ_commitTree] at hz
   rw [support_pure, Set.mem_singleton_iff] at hz
   subst hz
@@ -367,9 +372,9 @@ theorem perfectlyComplete [DecidableEq X] [DecidableEq Y] [SampleableType Salt]
   intro p hp
   simp [hG p hp]
 
-/-- **Perfect completeness relative to every oracle distribution** (Def 3.7, p. 27): the salted
-Merkle commitment, as a general vector commitment, is perfectly complete for every distribution `D`
-on oracle functions. -/
+/-- **Perfect completeness relative to every oracle distribution**: the salted Merkle commitment,
+as a general vector commitment, is perfectly complete (`VectorCommitment.PerfectlyComplete`) for
+every distribution `D` on oracle functions. It follows from `perfectlyComplete`. -/
 theorem perfectlyComplete_toVectorCommitment [DecidableEq X] [DecidableEq Y] [SampleableType Salt]
     [MeasurableSpace (X → Y)] (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ)
     (D : MeasureTheory.Measure (X → Y)) [MeasureTheory.IsProbabilityMeasure D] :

@@ -10,8 +10,17 @@ public import VCVio.OracleComp.SimSemantics.Append
 /-!
 # Bundled Oracle Specs and Implementations
 
-This file defines a type `OracleContext ι m` that provides an ambient set of oracles,
-along with an implementation of those oracles in the monad `m`.
+This file defines `OracleContext ι m`, which bundles a specification of oracles with input type
+`ι` together with a handler that implements those oracles in the monad `m`. It lets a
+definition carry its oracles and their implementation as one argument.
+
+## Main definitions
+
+* `OracleContext ι m`: an `OracleSpec ι` together with a `QueryImpl` of it in `m`.
+* `OracleSpec.defaultContext spec`: the context whose handler `QueryImpl.id' spec` answers each
+  query by making the same query in `OracleComp spec`.
+* `OracleContext.ofImpl impl`: the context of a given handler.
+* `O + O'`: the context with the oracles of both `O` and `O'`, each answered by its own handler.
 -/
 
 @[expose] public section
@@ -39,7 +48,7 @@ def OracleSpec.defaultContext {ι : Type u} (spec : OracleSpec ι) :
 namespace OracleContext
 
 instance {ι} {m : Type u → Type v} [Pure m] : Inhabited (OracleContext ι m) :=
-  ⟨{ spec := ι →ₒ PUnit, impl _ := pure PUnit.unit }⟩
+  ⟨{ spec := ι →ₒ PUnit, impl := ⟨fun _ => pure PUnit.unit⟩ }⟩
 
 variable {ι ι'} {spec : OracleSpec ι} {m : Type u → Type v}
 

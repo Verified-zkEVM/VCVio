@@ -16,11 +16,11 @@ Generic protocol theory lives in PolyFun:
   environment actions, and leakage scaffolding: `PolyFun.Interaction.Open.*`
 - Reactive processes, networks, and their execution: `PolyFun.Interaction.Execution.*`
 
-For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/ef4c157b3c6775fb55864303d96f9b400428d5f0/docs/guides/interaction.md) and the module docstrings in
+For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/7f64d8b21a0e52d5f84b1a9477e9e65e44edf429/docs/guides/interaction.md) and the module docstrings in
 the PolyFun dependency. VCVio should only document how those generic APIs are instantiated with
 probabilistic semantics, oracle computations, and crypto examples.
 
-The manifest pins PolyFun main at `ef4c157b3c6775fb55864303d96f9b400428d5f0`, which includes
+The manifest pins PolyFun main at `7f64d8b21a0e52d5f84b1a9477e9e65e44edf429`, which includes
 the #314–#328 naming stack. Repin the dependency and this guide link together.
 
 ## VCV-Specific Layers
@@ -108,8 +108,8 @@ Important definitions:
 - `Semantics T` bundles a result type and measurable space, a surface monad, its
   `SemanticsVia`, and a closed-system runner.
 - `Semantics.evalDist` evaluates a closed system to a `Measure sem.Result`.
-- `Semantics.distAdvantage` is the `ℝ≥0∞`-valued total variation `Measure.etvDist` between the
-  measure denotations of two closed systems.
+- `Semantics.distAdvantage` is the `ℝ≥0∞`-valued statistical distance `Measure.statEDist` between
+  the measure denotations of two closed systems.
 - `ObservedCompEmulates sem ε real ideal` states fixed-advantage computational emulation, with
   `ε : ℝ≥0∞`.
 - `AsympObservedCompEmulates` requires the advantage sequence itself to be `negligible`.
@@ -148,7 +148,7 @@ The raw relay canary and untransported-schedule counterexample live in PolyFun's
 
 `HandledAssembly` also carries each local polynomial-operation interpreter. `ReactiveSecurity`
 specializes it to total `ProbComp` sampling and proves additive statistical composition from
-actual token execution. Its `advantage` is the `Measure.etvDist` of the two observation laws, so
+actual token execution. Its `advantage` is the `Measure.statEDist` of the two observation laws, so
 error bounds are `ℝ≥0∞`. The fixed observation retains returned Booleans, explicit aborts, and
 unfinished prefixes; `law_univ` proves unit observation mass. `ContextualWithin` requires
 explicit admission of each constructed residual context. `ReactiveWorld` wires separate honest,

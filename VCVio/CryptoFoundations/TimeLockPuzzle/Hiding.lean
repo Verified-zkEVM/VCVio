@@ -54,6 +54,8 @@ sampled cache.
   lazily sampled random oracle.
 * `TimeLockPuzzle.HidingSecure`: hiding against adversaries within preprocessing, online and
   encryption budgets.
+* `TimeLockPuzzle.HidingSecureAgainst`: the same against a class of adversaries, the place for a
+  restriction on local computation.
 * `TimeLockPuzzle.cappedHidingExperiment`, `TimeLockPuzzle.cappedHidingAdvantage`: the hiding
   experiment and advantage with a capped challenger, which answers `none` after `qEnc` accepted
   requests, against adversaries with no encryption budget.
@@ -179,13 +181,56 @@ theorem hidingAdvantage_eq (tlp : TimeLockPuzzle spec Puzzle Key)
 /-- Hiding: every adversary with at most `Q` preprocessing queries, an online budget of `b.1`
 rounds and `b.2` points, and at most `qEnc` challenge queries has hiding advantage at most `ε`.
 For a puzzle whose honest solver derives the key in round `T`, the meaningful budgets are
-`b = (T - 1, q)`. -/
+`b = (T - 1, q)`.
+
+The budgets count oracle queries only; local computation is free. The predicate is therefore a
+meaningful bound only when the DEM is computed through the oracle. For a DEM computed outside it,
+such as one keyed by HMAC, an adversary within every budget can recover the key by exhaustive
+search, and `HidingSecure` holds only at large `ε`. Such schemes are hiding against a class of
+adversaries that restricts local computation, `HidingSecureAgainst` (see
+`docs/design/computational-complexity.md`, *Query-count substitution*). -/
 @[expose]
 def HidingSecure (tlp : TimeLockPuzzle spec Puzzle Key)
     (dem : DEMScheme (OracleComp (unifSpec + spec)) (Puzzle × Key) M C) (leak : M → Λ) (Q : ℕ)
     (b : ℕ × ℕ) (qEnc : ℕ) (ε : ℝ≥0∞) : Prop :=
   ∀ adv : HidingAdversary spec Puzzle M C,
     adv.IsQueryBound Q b → adv.MakesAtMostQueries qEnc → hidingAdvantage tlp dem leak adv ≤ ε
+
+/-- Hiding against a class of adversaries: every adversary in `Admissible` within the
+preprocessing, online and encryption budgets of `HidingSecure` has hiding advantage at most `ε`.
+
+`Admissible` is where a restriction on local computation enters, since the budgets count oracle
+queries only. It must be a concrete resource bound at this parameter, such as running in at most
+`t` steps. An asymptotic class such as probabilistic polynomial time restricts nothing at one
+fixed parameter: a uniform polynomial-time family may run exhaustive search at any single
+parameter, its cost absorbed into the polynomial's constant. Asymptotic hiding is a statement
+about adversary families across parameters. Over the class of all adversaries this predicate is
+`HidingSecure` (`hidingSecureAgainst_true_iff`). -/
+@[expose]
+def HidingSecureAgainst (Admissible : HidingAdversary spec Puzzle M C → Prop)
+    (tlp : TimeLockPuzzle spec Puzzle Key)
+    (dem : DEMScheme (OracleComp (unifSpec + spec)) (Puzzle × Key) M C) (leak : M → Λ) (Q : ℕ)
+    (b : ℕ × ℕ) (qEnc : ℕ) (ε : ℝ≥0∞) : Prop :=
+  ∀ adv : HidingAdversary spec Puzzle M C, Admissible adv →
+    adv.IsQueryBound Q b → adv.MakesAtMostQueries qEnc → hidingAdvantage tlp dem leak adv ≤ ε
+
+/-- Hiding against the class of all adversaries is `HidingSecure`. -/
+theorem hidingSecureAgainst_true_iff (tlp : TimeLockPuzzle spec Puzzle Key)
+    (dem : DEMScheme (OracleComp (unifSpec + spec)) (Puzzle × Key) M C) (leak : M → Λ) (Q : ℕ)
+    (b : ℕ × ℕ) (qEnc : ℕ) (ε : ℝ≥0∞) :
+    HidingSecureAgainst (fun _ => True) tlp dem leak Q b qEnc ε ↔
+      HidingSecure tlp dem leak Q b qEnc ε :=
+  ⟨fun h adv => h adv trivial, fun h adv _ => h adv⟩
+
+/-- Hiding against a class is inherited by every subclass. -/
+theorem HidingSecureAgainst.mono {Admissible Admissible' : HidingAdversary spec Puzzle M C → Prop}
+    {tlp : TimeLockPuzzle spec Puzzle Key}
+    {dem : DEMScheme (OracleComp (unifSpec + spec)) (Puzzle × Key) M C} {leak : M → Λ} {Q : ℕ}
+    {b : ℕ × ℕ} {qEnc : ℕ} {ε : ℝ≥0∞}
+    (h : HidingSecureAgainst Admissible tlp dem leak Q b qEnc ε)
+    (hsub : ∀ adv, Admissible' adv → Admissible adv) :
+    HidingSecureAgainst Admissible' tlp dem leak Q b qEnc ε :=
+  fun adv hadv => h adv (hsub adv hadv)
 
 end advantage
 
@@ -284,14 +329,15 @@ namespace HidingAdversary
 requests as state. A pair with equal leakage, asked while fewer than `qEnc` pairs have been
 forwarded, is forwarded to the challenge oracle and advances the counter; every other challenge
 request is answered locally with `none`. Local coins and rounds are forwarded unchanged. -/
-@[expose]
+@[expose, simps -isSimp]
 def capChallengesImpl (leak : M → Λ) (qEnc : ℕ) :
     QueryImpl ((unifSpec + LeftOrRight.spec M C) + spec.batch)
-      (StateT ℕ (OracleComp ((unifSpec + LeftOrRight.spec M C) + spec.batch)))
+      (StateT ℕ (OracleComp ((unifSpec + LeftOrRight.spec M C) + spec.batch))) where
+  toFun
   | .inl (.inl n) =>
       monadLift (((unifSpec + LeftOrRight.spec M C) + spec.batch).query (.inl (.inl n)))
   | .inl (.inr mm) => LeftOrRight.cap leak qEnc
-      (fun mm => liftM (((unifSpec + LeftOrRight.spec M C) + spec.batch).query (.inl (.inr mm))))
+      ⟨fun mm => liftM (((unifSpec + LeftOrRight.spec M C) + spec.batch).query (.inl (.inr mm)))⟩
       mm
   | .inr ts => monadLift (((unifSpec + LeftOrRight.spec M C) + spec.batch).query (.inr ts))
 
@@ -330,12 +376,12 @@ theorem makesAtMostQueries_capChallenges (adv : HidingAdversary spec Puzzle M C)
   | query_bind t mx ih =>
     intro j
     rcases t with (n | ⟨m₀, m₁⟩) | ts
-    · simpa [capChallengesImpl] using fun u => ih u j
+    · simpa [capChallengesImpl_apply] using fun u => ih u j
     · by_cases h : leak m₀ = leak m₁ ∧ j < qEnc
-      · simpa [capChallengesImpl, LeftOrRight.run_cap_apply, h, Nat.sub_sub] using
+      · simpa [capChallengesImpl_apply, LeftOrRight.run_cap_apply, h, Nat.sub_sub] using
           fun u => ih u (j + 1)
-      · simpa [capChallengesImpl, LeftOrRight.run_cap_apply, h] using ih none j
-    · simpa [capChallengesImpl] using fun u => ih u j
+      · simpa [capChallengesImpl_apply, LeftOrRight.run_cap_apply, h] using ih none j
+    · simpa [capChallengesImpl_apply] using fun u => ih u j
 
 /-- The adapted adversary keeps the preprocessing budget and the online budget of `adv`:
 challenge requests, forwarded or answered locally, cost no round and no point, and rounds are
@@ -350,10 +396,10 @@ theorem isQueryBound_capChallenges {adv : HidingAdversary spec Puzzle M C} {Q : 
     (fun t b s _ => ?_) (fun t b ht => ?_) 0
   · simpa [capChallenges, StateT.run'_eq, IsOnlineQueryBound, isQueryBound_map_iff] using key
   · rcases t with (n | ⟨m₀, m₁⟩) | ts
-    · simp [capChallengesImpl, isQueryBound_map_iff]
+    · simp [capChallengesImpl_apply, isQueryBound_map_iff]
     · rw [capChallengesImpl, LeftOrRight.run_cap_apply]
       split_ifs <;> simp [isQueryBound_map_iff]
-    · simp [capChallengesImpl, isQueryBound_map_iff]
+    · simp [capChallengesImpl_apply, isQueryBound_map_iff]
   · rcases t with n | ts
     · simp
     · simp only [onlineCanQuery_inr] at ht
@@ -379,20 +425,19 @@ theorem hidingExperiment_capChallenges (tlp : TimeLockPuzzle spec Puzzle Key)
     StateT.run'_eq, StateT.run'_eq, simulateQ_map, simulateQ_StateT_compose _ _ _ ?_]
   intro q s
   rcases q with (n | ⟨m₀, m₁⟩) | ts
-  · simp only [add_apply_inl, QueryImpl.passthrough_add, QueryImpl.batch'_add, capChallengesImpl,
+  · simp only [add_apply_inl, QueryImpl.passthrough_add, QueryImpl.batch'_add,
+    capChallengesImpl_apply,
       StateT.run_monadLift, bind_pure_comp, simulateQ_map, simulateQ_query,
       OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inl,
-      PFunctor.Handler.liftTarget_apply, ofPFunctor_toPFunctor, QueryImpl.id'_apply, id_map,
-      QueryImpl.batch'_apply_inl]
+      QueryImpl.liftTarget_apply, QueryImpl.id'_apply, id_map]
     rw [map_eq_bind_pure_comp]
     rfl
   · rw [capChallengesImpl, LeftOrRight.run_cap_apply]
     simp [LeftOrRight.cappedOracle, LeftOrRight.run_cap_apply]
-  · simp only [add_apply_inr, QueryImpl.passthrough_add, QueryImpl.batch'_add, capChallengesImpl,
+  · simp only [add_apply_inr, QueryImpl.passthrough_add, QueryImpl.batch'_add,
+    capChallengesImpl_apply,
       StateT.run_monadLift, bind_pure_comp, simulateQ_map, simulateQ_query,
-      OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inr, id_map,
-      QueryImpl.batch'_apply_inr, PFunctor.Handler.liftTarget_apply, ofPFunctor_toPFunctor,
-      QueryImpl.id'_apply]
+      OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inr, id_map]
     exact (QueryImpl.run_batch_liftTarget _ ts s).symm
 
 /-- **Branchwise bridge in the random oracle model.** At each hidden bit, the hiding experiment of

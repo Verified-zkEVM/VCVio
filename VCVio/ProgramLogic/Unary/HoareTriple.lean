@@ -16,13 +16,44 @@ public import ToMathlib.MeasureTheory.Measure.Bounds
 /-!
 # Quantitative Hoare triples
 
-`wp` and `Triple` expose the expectation interpretation of core's lattice-generic
-weakest-precondition API for `OracleComp`. Their equations follow from the ordered
-expectation algebra in `Unary/WP/Lower.lean`.
+This file defines the expectation `wp oa post` of a postcondition `post : α → ℝ≥0∞` on the output
+of a computation `oa : OracleComp spec α`, and the quantitative Hoare triple `Triple pre oa post`,
+which says that this expectation is at least `pre`. Each query is answered according to the
+answer measures of `OracleSpec.AnswerMeasure spec`. With the indicator of an event as
+postcondition, `wp` is the probability of the event and a triple is a lower bound on that
+probability. The `wp` equations below let a proof compute an expectation step by step through
+`pure`, `bind`, queries, conditionals and loops.
 
-Core's `⦃ pre ⦄ program ⦃ post ⦄` notation is available through
-`open scoped Std.WP OracleComp.Lower`. VCVio's quantitative facade
-keeps the carrier explicit in its definitions.
+`wp` and `Triple` are core's weakest precondition and triple from `Std.WP`, specialized to the
+`ℝ≥0∞`-valued interpretation of `OracleComp`. Their equations follow from the expectation algebra
+in `VCVio.ProgramLogic.Unary.WP.Lower`. Core's `⦃ pre ⦄ program ⦃ post ⦄` notation is available
+through `open scoped Std.WP OracleComp.Lower`. The definitions `wp` and `Triple` fix the
+`ℝ≥0∞` interpretation themselves and need no open scope.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.propInd P`: `1` if `P` holds and `0` otherwise, as a value in `ℝ≥0∞`.
+* `OracleComp.ProgramLogic.wp oa post`: the expected value of `post` on the output of `oa`.
+* `OracleComp.ProgramLogic.Triple pre oa post`: the expected value of `post` on the output of
+  `oa` is at least `pre`.
+
+## Main statements
+
+* `OracleComp.ProgramLogic.triple_iff_le_wp`: `Triple pre oa post ↔ pre ≤ wp oa post`.
+* `OracleComp.ProgramLogic.wp_eq_lintegral`: for a measurable `post`, `wp oa post` is the
+  integral of `post` against the output distribution `𝒟[oa]`.
+* `OracleComp.ProgramLogic.wp_bind`, `OracleComp.ProgramLogic.wp_query`: the expectation over
+  `oa >>= ob` is the expectation over `oa` of the expectation over `ob x`, and a query integrates
+  the postcondition against its answer measure.
+* `OracleComp.ProgramLogic.prEvent_eq_wp_propInd`: the probability of an event is the
+  expectation of its indicator.
+* `OracleComp.ProgramLogic.wp_eq_sum_finSupport`: with finite answer types, `wp oa post` is the
+  sum over the possible outputs `x` of the probability that `oa` returns `x` times `post x`.
+* `OracleComp.ProgramLogic.triple_bind`, `OracleComp.ProgramLogic.triple_conseq`: sequential
+  composition and the rule of consequence.
+* `OracleComp.ProgramLogic.triple_replicate_inv`, `OracleComp.ProgramLogic.triple_list_mapM_inv`,
+  `OracleComp.ProgramLogic.triple_list_foldlM_inv`: loop invariants for `replicate`,
+  `List.mapM` and `List.foldlM`.
 -/
 
 @[expose] public section
@@ -40,8 +71,9 @@ namespace OracleComp.ProgramLogic
 /-! ## Prop-to-ℝ≥0∞ indicator -/
 
 open scoped Classical in
-/-- Indicator embedding: lifts `P : Prop` into `ℝ≥0∞` as `1` (true) or `0` (false).
-It takes values in the expectation carrier `ℝ≥0∞`. -/
+/-- `propInd P` is `1` if `P` holds and `0` otherwise, as a value in `ℝ≥0∞`. The expectation of
+`fun x => propInd (p x)` is the probability of the event `p` (`prEvent_eq_wp_propInd`).
+`VCVio.ProgramLogic.NotationCore` writes it `𝟙⟦P⟧`. -/
 noncomputable def propInd (P : Prop) : ℝ≥0∞ := if P then 1 else 0
 
 @[simp] lemma propInd_true : propInd True = 1 := ite_eq_left trivial
@@ -83,44 +115,61 @@ section answerMeasure
 
 variable [OracleSpec.AnswerMeasure spec]
 
-/-! ## API contract
+/-! ## Expectations and triples
 
-This interface uses the configured measure interpretation, with assertions in `ℝ≥0∞`.
-The abbreviations fix the empty exception postcondition
-while retaining core's WP and triple representations.
+`wp` and `Triple` answer each query according to the answer measures of
+`OracleSpec.AnswerMeasure spec`, and their assertions take values in `ℝ≥0∞`. They are
+abbreviations of core's `Std.WP.wp` and `Std.WP.Triple`. `OracleComp` raises no exceptions, and
+the abbreviations fix the exception postcondition to `Lean.Order.bot`.
 -/
 
-/-- Quantitative weakest-precondition for `OracleComp spec`, fixing the
-exception postcondition to `Lean.Order.bot`. Definitionally equal to
-`Std.WP.wp oa post Lean.Order.bot`; see the API contract for details. -/
+/-- The expected value of `post` on the output of `oa`, with each query answered according to the
+answer measures of `OracleSpec.AnswerMeasure spec`. It equals `∫⁻ x, post x ∂𝒟[oa]`
+(`wp_eq_lintegral`), and for the indicator of an event it is the probability of the event
+(`prEvent_eq_wp_propInd`). It is the weakest precondition: the largest `pre` with
+`Triple pre oa post`. By definition it is `Std.WP.wp oa post Lean.Order.bot`, core's weakest
+precondition with the exception postcondition fixed to `Lean.Order.bot`. -/
 noncomputable abbrev wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) : ℝ≥0∞ :=
   Std.WP.wp oa post Lean.Order.bot
 
-/-- Quantitative Hoare triple for `OracleComp spec`, fixing the exception
-postcondition to `Lean.Order.bot`. Definitionally equal to
-`Std.WP.Triple oa pre post Lean.Order.bot`; see the API contract for
-details. -/
+/-- A quantitative weakest precondition integrates the postcondition one oracle call at a time. -/
+theorem wp_eq_wpFold (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    wp oa post = PFunctor.FreeM.wpFold
+      (@PFunctor.OpSpec.lintegral spec.toPFunctor (fun _ => ⊤) OracleSpec.AnswerMeasure.toMeasure)
+      oa post := by
+  change ((Lower.instWP (spec := spec)).toWP α).wp oa post Lean.Order.bot = _
+  rw [Lower.instWP_eq_expectationWPMonad]
+  exact @PFunctor.FreeM.expectationWPMonad_wp spec.toPFunctor (fun _ => ⊤)
+    OracleSpec.AnswerMeasure.toMeasure _ oa post Lean.Order.bot
+
+/-- `Triple pre oa post` says that the expected value of `post` on the output of `oa` is at least
+`pre`, that is `pre ≤ wp oa post` (`triple_iff_le_wp`). For the postcondition
+`fun x => propInd (p x)`, it says that `oa` returns an output satisfying `p` with probability at
+least `pre`. By definition it is `Std.WP.Triple oa pre post Lean.Order.bot`, core's triple with
+the exception postcondition fixed to `Lean.Order.bot`. -/
 noncomputable abbrev Triple (pre : ℝ≥0∞) (oa : OracleComp spec α)
     (post : α → ℝ≥0∞) : Prop :=
   Std.WP.Triple oa pre post Lean.Order.bot
 
-/-- Quantitative WP integrates a measurable assertion in the chosen output space. -/
+/-- For a measurable `post`, `wp oa post` is the integral of `post` against the output
+distribution `𝒟[oa]`. -/
 theorem wp_eq_lintegral [MeasurableSpace α] (oa : OracleComp spec α)
     (post : α → ℝ≥0∞) (hpost : Measurable post) :
     wp oa post = ∫⁻ x, post x ∂𝒟[oa] :=
   ExpectationWP.Lower.wp_eq_lintegral oa post hpost
 
-/-- Quantitative WP integrates the assertion-valued observation, without an output space. -/
+/-- `wp oa post` is the integral of the identity against the distribution of `post` applied to
+the output of `oa`. Unlike `wp_eq_lintegral`, this needs no measurable structure on `α`. -/
 theorem wp_eq_lintegral_map (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp oa post = ∫⁻ y, y ∂𝒟[post <$> oa] :=
   ExpectationWP.Lower.wp_eq_lintegral_map oa post
 
-/-- A quantitative core triple is the corresponding inequality of expectations. -/
+/-- `Triple pre oa post` holds exactly when `pre ≤ wp oa post`. -/
 theorem triple_iff_le_wp
     (pre : ℝ≥0∞) (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     Triple pre oa post ↔
       pre ≤ wp oa post :=
-  Std.WP.Triple.iff (epost := Lean.Order.bot)
+  Std.WP.Triple.iff (eposts := Lean.Order.bot)
 
 /-- Construct a quantitative triple from an expectation inequality. -/
 theorem triple_ofLE
@@ -371,8 +420,9 @@ lemma wp_congr_of_support (oa : OracleComp spec α) {f g : α → ℝ≥0∞}
     (wp_mono_of_support oa fun x hx ↦ (hfg x hx).ge)
 
 open scoped Classical in
-/-- Finite-response computations integrate assertions by a finite partition of reachable outputs.
-The output labels need no measurable-space instance. -/
+/-- When every answer type is finite, `wp oa post` is the finite sum over the possible outputs
+`x ∈ finSupport oa` of the probability that `oa` returns `x` times `post x`. The output type needs
+no measurable-space instance. -/
 theorem wp_eq_sum_finSupport [∀ t, Fintype (spec.Range t)] [DecidableEq α] (oa : OracleComp spec α)
     (post : α → ℝ≥0∞) :
     wp oa post = ∑ x ∈ finSupport oa, Pr{let y ← oa}[y = x] * post x := by
@@ -393,7 +443,8 @@ theorem wp_eq_sum_finSupport [∀ t, Fintype (spec.Range t)] [DecidableEq α] (o
       split_ifs <;> simp
 
 open scoped Classical in
-/-- The finite reachable-output partition extends to an event-weighted sum. -/
+/-- When every answer type is finite, `wp oa post` is the sum over all outputs `x` of the
+probability that `oa` returns `x` times `post x`. -/
 theorem wp_eq_tsum [∀ t, Finite (spec.Range t)] (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp oa post = ∑' x, Pr{let y ← oa}[y = x] * post x := by
   let : DecidableEq α := Classical.decEq α
@@ -416,15 +467,14 @@ theorem wp_eq_tsum [∀ t, Finite (spec.Range t)] (oa : OracleComp spec α) (pos
 @[game_rule] theorem wp_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
     wp (query t : OracleComp spec (spec.Range t)) post =
       ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t := by
-  let : MeasurableSpace (spec.Range t) := ⊤
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete, evalDist_liftM_query, trim_eq_self]
+  rw [wp_eq_wpFold]
+  exact PFunctor.FreeM.wpFold_lift (P := spec.toPFunctor) _ t post
 
 /-- Lifting a primitive query has the same expectation rule. -/
 theorem wp_liftM_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
     wp (liftM (query t) : OracleComp spec (spec.Range t)) post =
-      ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t := by
-  let : MeasurableSpace (spec.Range t) := ⊤
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete, evalDist_liftM_query, trim_eq_self]
+      ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t :=
+  wp_query t post
 
 /-- The ergonomic query interface integrates the configured answer measure. -/
 @[game_rule] theorem wp_HasQuery_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
@@ -455,7 +505,8 @@ section answerMeasure
 
 variable [OracleSpec.AnswerMeasure spec]
 
-/-- Uniform sampling integrates its chosen measure. -/
+/-- The expected value of `post` on a uniform sample `$ᵗ α` is the integral of the identity
+against the distribution of `post` applied to the sample. -/
 @[game_rule] theorem wp_uniformSample [SampleableType α] (post : α → ℝ≥0∞) :
     wp ($ᵗ α) post = ∫⁻ y, y ∂𝒟[post <$> ($ᵗ α : ProbComp α)] :=
   wp_eq_lintegral_map _ _
@@ -486,7 +537,9 @@ theorem triple_prEvent_eq_one (oa : OracleComp spec α) (p : α → Prop)
   have := triple_prEvent_indicator (oa := oa) p
   rwa [h] at this
 
-/-- Support membership is a useful default cut function for support-sensitive bind proofs. -/
+/-- `oa` returns an element of `support oa` with probability `1`. The indicator of the support
+serves as the intermediate postcondition `cut` of `triple_bind` when the proof for the
+continuation needs its input to be a possible output of `oa`. -/
 theorem triple_support (oa : OracleComp spec α) [DecidablePred fun x => x ∈ support oa] :
     Triple (1 : ℝ≥0∞) oa
       (fun x => if x ∈ support oa then 1 else 0) := by
@@ -583,23 +636,49 @@ theorem triple_list_mapM {I : ℝ≥0∞}
     Triple pre (l.mapM f) post :=
   triple_conseq hpre hpost (triple_list_mapM_inv hstep)
 
-/-! ## Congruence of observations -/
+/-! ## Congruence under equal distributions -/
 
-/-- The expectation algebra evaluates the identity assertion. -/
+/-- `μ oa`, the expected value of a computation with outputs in `ℝ≥0∞`, is `wp oa id`. -/
 lemma μ_eq_wp (oa : OracleComp spec ℝ≥0∞) : μ oa = wp oa (fun x ↦ x) := by
   change MAlgOrdered.μ oa = MAlgOrdered.μ (oa >>= fun x ↦ pure x)
   rw [bind_pure]
 
-/-- Equal assertion-valued observations have equal quantitative WP. -/
+/-- If `post` applied to the outputs of `oa` and of `ob` has the same distribution, then `oa`
+and `ob` have the same expectation of `post`. -/
 lemma wp_congr_evalDist_map {oa ob : OracleComp spec α} (post : α → ℝ≥0∞)
     (h : 𝒟[post <$> oa] = 𝒟[post <$> ob]) : wp oa post = wp ob post := by
   rw [wp_eq_lintegral_map, wp_eq_lintegral_map, h]
 
-/-- Equal chosen output measures give equal expectations of measurable assertions. -/
+/-- Computations with the same output distribution have the same expectation of every
+measurable `post`. -/
 lemma wp_congr_evalDist [MeasurableSpace α] {oa ob : OracleComp spec α}
     (h : 𝒟[oa] = 𝒟[ob]) (post : α → ℝ≥0∞) (hpost : Measurable post) :
     wp oa post = wp ob post := by
   rw [wp_eq_lintegral oa post hpost, wp_eq_lintegral ob post hpost, h]
+
+/-! ## Uniform samples along a bijection -/
+
+/-- Precomposing the postcondition of a uniform sample with a bijection gives the same
+expectation as the uniform sample of the codomain.
+
+This adapts `wp_uniformSample_equiv` in Google DeepMind's code-verification repository at
+`808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`), stated there for an equivalence. -/
+theorem wp_uniformSample_comp_of_bijective [SampleableType α] [SampleableType β] {f : α → β}
+    (hf : Function.Bijective f) (post : β → ℝ≥0∞) :
+    wp ($ᵗ α) (fun x => post (f x)) = wp ($ᵗ β) post := by
+  let : MeasurableSpace α := ⊤
+  let : MeasurableSpace β := ⊤
+  refine (wp_map f ($ᵗ α) post).symm.trans (wp_congr_evalDist ?_ post Measurable.of_discrete)
+  rw [evalDist_map_of_discrete, SampleableType.evalDist_uniformSample,
+    SampleableType.evalDist_uniformSample]
+  exact ProbabilityTheory.map_uniformOn_univ_of_bijective Measurable.of_discrete hf
+
+/-- Precomposing the postcondition of a uniform sample with an equivalence gives the same
+expectation as the uniform sample of the codomain. This is the equivalence case of
+`wp_uniformSample_comp_of_bijective`. -/
+theorem wp_uniformSample_equiv [SampleableType α] [SampleableType β] (e : α ≃ β)
+    (post : β → ℝ≥0∞) : wp ($ᵗ α) (fun x => post (e x)) = wp ($ᵗ β) post :=
+  wp_uniformSample_comp_of_bijective e.bijective post
 
 end answerMeasure
 

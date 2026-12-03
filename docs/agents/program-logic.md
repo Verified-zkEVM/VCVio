@@ -9,13 +9,15 @@
   the tactic surface.
 - Prefer the step-through tactics from `Tactics` for new proofs.
 
-For continuous or otherwise non-discrete denotations, import
-`VCVio.ProgramLogic.Relational.Measure`. Its `ExpectationWP.RelWP` uses an almost-everywhere
+For continuous or otherwise non-discrete denotations, import PolyFun's
+`PolyFun.Control.Monad.Measure.Relational`. Its `ExpectationWP.RelWP` uses an almost-everywhere
 postcondition under a Mathlib `Measure.Coupling`, and `eRelWP` integrates quantitative
 post-expectations with `lintegral`. The `OracleComp` relational logic (`RelTriple`, `CouplingPost`,
-`eRelWP`) specializes these to the output measures observed in the discrete structure on each
-output type; its sequential rules need finite response types, and its anchoring and bijection
-rules for queries need uniform response measures.
+`eRelWP`) specializes these to the output measures in the discrete structure on each output
+type. Countable oracle response types suffice for the qualitative bind rule
+`OracleComp.ProgramLogic.Relational.relTriple_bind`. The quantitative bind rule
+`OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
+Anchoring and the query-bijection rules use uniform response measures.
 
 ## In-Tree Walkthroughs
 
@@ -35,6 +37,15 @@ lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, a
 `ExactWPMonad` supplies its exact pure, bind and map equations.
 `wp_eq_lintegral` integrates a measurable assertion in the chosen result space;
 `wp_eq_lintegral_map` observes an arbitrary assertion without requiring a space on hidden results.
+
+Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the
+same expectation one call at a time, integrating each continuation under the configured answer
+measure. It applies to an arbitrary postcondition and needs no measurable space on results.
+The uniform-draw and constant-postcondition equations accept any empty exception postcondition,
+including the unit value that core normalization leaves in verification conditions.
+`OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
+PolyFun's free-program expectation reading. The default query rule integrates the exact
+postcondition, while `OracleComp.Lower.Pointwise` lets `vcgen` descend through each answer.
 
 Use `finiteness` for `wp oa post ≠ ⊤` when the result type is finite and the postcondition is
 pointwise finite. An arbitrary quantitative postcondition may still take the value `⊤`.
@@ -88,7 +99,7 @@ before generating the remaining subgoals.
 | `rvcgen?` | same | Runs `rvcgen` and emits the corresponding explicit script |
 | `rel_conseq` | `⟪oa ~ ob \| R'⟫` | Weakens/strengthens postcondition |
 | `rel_inline foo` | `⟪... ~ ... \| R⟫` | Unfolds definitions, simplifies |
-| `rel_dist` | `⟪oa ~ ob \| EqRel α⟫` | Exits relational mode back to `𝒟[oa] = 𝒟[ob]` in the discrete structure |
+| `rel_dist` | `⟪oa ~ ob \| EqRel α⟫` | Exits relational mode: reduces the goal to `oa =ᵈ ob` (every event has the same probability under both sides) |
 
 ### Optional arguments
 
@@ -116,14 +127,15 @@ binds, conditionals, matchers and transformer layers with the `@[spec]` rules in
 triples in the local context, but it does not lower probability goals or close a precondition
 stated as the expectation of an opaque oracle computation. Use core `vcgen` when its rules close
 the goal and `pvcgen` otherwise; `VCVioTest/VCGenAmbiguity.lean` pins that the two names parse
-to distinct tactics.
+to distinct tactics. [How `pvcgen` divides work with core
+`vcgen`](#how-pvcgen-divides-work-with-core-vcgen) lists what stays VCVio's.
 
 | Tactic | What it does |
 |--------|--------------|
 | `pvcgen` | Exhaustively decomposes a `Triple` or probability goal with spec-aware stepping, loop invariant auto-detection, and support/indicator leaf closure |
 | `vcstep` | One step: probability lowering → bind → conditional → match → loop → leaf |
 | `vcstep?` | Performs one step and emits the corresponding explicit script, often surfacing `as ⟨...⟩`, `using cut`, `inv I`, or `with theorem` |
-| `pvcgen?` | Runs `pvcgen` and emits the planned step replay across each pass |
+| `pvcgen?` | Repeats the planner step of `vcstep?` across all goals, then runs the `pvcgen` finish and emits the step replay. It never calls core `vcgen`, and its steps can differ from those of `pvcgen` |
 | `pvcgen using cut` / `pvcgen inv I` | One explicit cut or loop-invariant step, then exhaustive decomposition |
 | `vcstep using cut` | Explicit intermediate postcondition for a bind step |
 | `vcstep with thm` | Force one explicit unary theorem/assumption step |
@@ -169,9 +181,11 @@ classes of probability goals:
 **Core `vcgen` steps**: in each exhaustive `pvcgen` pass, a quantitative `Triple` goal first goes
 to core `vcgen` (`tryCoreVCGen`) with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`. Core
 steps through binds, conditionals, matchers and transformer layers and uses the triples in the
-local context as rules. A triple with precondition `1` takes the pointwise rules
-(`OracleComp.Lower.Pointwise`) and descends through every draw; any other takes the exact rules,
-and the expectations of the rest of the program are computed under the averages of the draws.
+local context as rules. Core takes the WP interpretation from the triple itself, so callers can
+use a quantitative triple while another reading is in scope. A precondition of `1` takes the
+pointwise rules (`OracleComp.Lower.Pointwise`) and descends through every draw. Other
+preconditions take the exact rules, which compute the expectations of the rest of the program
+under the averages of the draws.
 Core's verification conditions are read back to `≤`, and those `simp` closes are closed. The step
 is skipped when core makes no progress or leaves a loop to an invariant, so the loop steps below
 and VCVio's own structural steps continue. `vcstep` and the `?` replays do not take it;
@@ -194,9 +208,11 @@ or `as ⟨...⟩` clause that you can paste back into the proof. On probability-
 planner may emit a grouped multi-step replay when the best explanation is an explicit rewrite chain.
 
 **Opt-in unary lookup**: mark a unary `Triple` or raw `wp` theorem with `@[vcspec]` to register it for
-bounded head-symbol lookup. This is intentionally narrow: after the built-in structural step and
-explicit hint opportunities, `vcstep` / `pvcgen` consult only `@[vcspec]` theorems whose
-computation head matches the current goal. Use `vcstep with myLemma` when you want to force
+bounded lookup. After the built-in structural step and explicit hint opportunities,
+`vcstep` / `pvcgen` first try up to 8 `@[vcspec]` theorems whose computation pattern matches
+the current goal's. If none applies, they try other `@[vcspec]` theorems of the same kind
+(`Triple` or raw `wp`) whatever their head: up to 8 whose computation has the same coarse
+shape as the goal's, then up to 8 of the rest. Use `vcstep with myLemma` when you want to force
 one specific theorem/assumption step manually. The built-in entries are VCVio's own `OracleComp`
 rules (`Tactics/Unary/Internals/Rules.lean`); the generic transformer rules for `StateT`,
 `ReaderT`, `WriterT`, `OptionT` and `ExceptT` stay in core's and PolyFun's `@[spec]` database,
@@ -226,10 +242,12 @@ handlers, or state-transformer maps; then continue with `vcstep`, `rvcstep`,
 
 PolyFun owns the generic `handler_nf` rules for `FreeM`,
 `PFunctor.Handler.Stateful`, `StateT`, and standard `WriterT`. VCVio's
-`handler_simp` set adds only oracle simulation, query instrumentation,
-caching, and local WriterT compatibility equations. Downstream code can use
-the two sets independently; `handler_step` composes them in generic-to-specific
-order.
+`handler_simp` set adds oracle simulation, query instrumentation,
+caching, and local WriterT compatibility equations. It also carries the two
+`StateT` equations for a handler that reads its state and then branches
+(`StateT.run_get_bind`, `StateT.run_ite`), which `handler_nf` lacks.
+Downstream code can use the two sets independently. `handler_step` rewrites
+with both at once, in a single `simp only [handler_nf, handler_simp]` call.
 
 **Raw `wp` rewrites**: the inner `wp`-stepping driver (`runWpStepRules`) rewrites a raw `wp`
 goal with one equation of the fixed table `wpStepRules`
@@ -250,16 +268,20 @@ goals that simplify to pure-pure or refl close immediately.
 **Augmented leaf closure**: the relational leaf closer (`tryCloseRelGoalImmediate`, plus the
 cheap leaf finish at the end of `rvcgen`) tries, in order:
 1. `assumption`
-2. `relTriple_true _ _` (the postcondition is structurally `fun _ _ => True`, discharged via
-   the universal product coupling, since `OracleComp` has no failure mass);
-3. `relTriple_post_const ?_; intros; trivial` (the postcondition reduces to a trivially provable
-   proposition such as `() = ()` after introduction);
-4. `relTriple_refl` / `relTriple_eqRel_of_eq rfl` / `relTriple_pure_pure` /
+2. `relTriple_refl` / `relTriple_eqRel_of_eq rfl` / `relTriple_pure_pure` /
    quantitative `VCVio.ProgramLogic.RelTriple` pure (canonical reflexive and pure-pure leaves);
-5. a `subst_vars`-driven retry of the same closers (resolves syntactically-distinct pure
+3. a `subst_vars`-driven retry of the same closers (resolves syntactically-distinct pure
    values unified by local equality hypotheses);
-6. a symmetric `relTriple_pure_pure ∘ symm` step for postconditions written in the swapped
-   direction.
+4. a symmetric `relTriple_pure_pure ∘ symm` step for postconditions written in the swapped
+   direction;
+5. `relTriple_post_const` with `trivial`, only when the postcondition has been classified as
+   vacuous (it reduces to a trivially provable proposition such as `() = ()` after
+   introduction).
+
+The structural core of `rvcstep` / `rvcgen` (`runRVCGenCore`) also closes a goal with a
+vacuous postcondition, trying `relTriple_true _ _` (the postcondition is structurally
+`fun _ _ => True`, discharged via the universal product coupling, since `OracleComp` has no
+failure mass) and then `relTriple_post_const`.
 
 Consequence/search closing is opt-in through `rvcfinish` or `rvcgen!`; plain
 `rvcgen` keeps to structural steps plus cheap leaf closure so rule-order changes
@@ -414,6 +436,21 @@ Key rules:
 | `prEvent_eq_of_relTriple_eqRel` | Equal event probabilities from `EqRel` triple |
 | `prEvent_le_of_relTriple` | Event inequality from an implication along the coupling |
 
+### Comparing observable traces
+
+Choose what the observer sees and put it in the second component of each computation's output.
+For two runs with the same public inputs, use `OracleComp.Leakage.TraceNoninterference` when
+you can couple the runs so that their traces agree almost surely. Use
+`OracleComp.Leakage.ProbLeakFree` to compare the two trace laws directly, or
+`OracleComp.Leakage.LeakageBound` to bound the probability gap for every trace event.
+If the observer sees a ciphertext as well as a side channel, use the pair as the trace.
+See the [leakage judgments and composition rules](../../VCVio/ProgramLogic/Relational/Leakage.lean).
+
+The [one-time-pad trace proof](../../Examples/OneTimePad/LeakageFree.lean) uses a `Unit` cost.
+Even an empty sequence of queries gives the same trace as a nonempty one.
+For an exact count, the [explicit fair-bit key sampler](../../Examples/OneTimePad/ComputationalComplexity.lean)
+makes one coin query per bit on every complete path.
+
 ### Relational simulateQ
 
 For oracle simulation with state invariants:
@@ -445,16 +482,18 @@ The `WriterT`-based handlers come in both `Append`-parameterized
 `costOracle`) flavors. Their core interpretations are `WriterT.AppendWP` and
 `WriterT.MonoidWP`.
 
-### Whole-program invariant preservation (`SimSemantics/PreservesInv.lean`)
+### Whole-program invariant preservation
 
-Support-based invariant-preservation over `simulateQ`, for both the
-state-transformer and writer-transformer models:
+The support-based rules lift a property preserved by each query through `simulateQ`.
+The [state rules](../../VCVio/OracleComp/SimSemantics/StateT/PreservesInv.lean) track the
+state passed to each handler call. The [writer rules](../../VCVio/OracleComp/SimSemantics/WriterT/PreservesInv.lean)
+track the product of the increments the calls emit.
 
 | Definition | Shape | Meaning |
 |------------|-------|---------|
 | `QueryImpl.PreservesInv` | `σ → Prop` | every `(impl t).run σ₀` keeps the state invariant |
-| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | every `(impl t).run` step keeps `s₀ * w` satisfying `Inv` |
-| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | canonical builder: `Q` closed under `*` and holding on per-query increments yields `WriterPreservesInv` |
+| `QueryImpl.WriterPreservesInv` | `ω → Prop` under `[Monoid ω]` | for every prefix `s₀` satisfying `Inv` and every supported query increment `w`, the product `s₀ * w` satisfies `Inv` |
+| `QueryImpl.WriterPreservesInv.of_mul_closed` | — | if `Inv` is closed under multiplication, it suffices to prove it for each supported increment |
 | `OracleComp.simulateQ_run_preservesInv` | — | lift per-query `PreservesInv` to whole simulation |
 | `OracleComp.simulateQ_run_writerPreservesInv` | — | writer analogue |
 
@@ -468,10 +507,12 @@ state-transformer and writer-transformer models:
 Both instantiate PolyFun's `PFunctor.FreeM.triple_liftM_invariant`, which lifts a per-call
 invariant through `PFunctor.FreeM.liftM` into any `Std.WP.WPMonad`.
 
-`WriterPreservesInv` is the canonical invariant-preservation API for
-writer-based handlers like `countingOracle`/`costOracle`. Typical use:
-pick `Inv s := s ≤ B` (cost-budget) or `Inv s := s ∈ Submonoid.S` (stays
-in a submonoid).
+For `countingOracle`, adding a query preserves a lower bound on the accumulated count.
+For `costOracle`, if each charge belongs to a submonoid, every run starting in that
+submonoid stays in it. A fixed upper bound asks a different question. A natural-number
+counter at `B` satisfies `s ≤ B`, but a query that costs one takes it to `B + 1`.
+To bound the total charge on every completed path of a particular program, use
+[`WorstCaseCostBound`](../../VCVio/OracleComp/QueryTracking/CostModel.lean).
 
 Worked examples in `HandlerSpecs.lean`:
 
@@ -545,42 +586,40 @@ measurable structure is needed on the state.
 
 ### eRHL (quantitative relational logic)
 
-```lean
--- ⦃f⦄ c₁ ≈ₑ c₂ ⦃g⦄
-VCVio.ProgramLogic.RelTriple pre oa ob post Lean.Order.bot Lean.Order.bot
--- definitionally unfolds to:
-pre ≤ eRelWP oa ob post
+With `open scoped OracleComp.ProgramLogic OracleComp.Rel.Quantitative`, the triple
+`⦃pre⦄ oa ≈ₑ ob ⦃post⦄` means `pre ≤ eRelWP oa ob post`. Think of `post a b` as a reward
+for pairing outputs `a` and `b`. To prove a lower bound, choose a coupling and compute its
+expected reward. For two fair Boolean draws, the identity pairing gives reward one for
+equality on every draw. Pairing each bit with its negation has the same marginals and gives
+reward zero. The supremum for equality is one. More generally, a bijection of a uniform
+answer space gives a coupling. When one side is `pure`, fixing its output reduces the bound
+to the unary expectation on the other side.
 
--- ⟪c₁ ≈[ε] c₂ | R⟫
-def ApproxRelTriple (ε : ℝ≥0∞) (oa ob : ...) (R : RelPost α β) : Prop :=
-  1 - ε ≤ eRelWP oa ob (RelPost.indicator R)
-```
+The bind rule gives a lower bound because coupling in stages can restrict how the final
+outputs are paired. Suppose the left program draws its fair bit before the bind and the
+right program draws its bit in the continuation. For each fixed left bit the right draw
+matches with probability one half. The two complete programs both return a fair bit, so
+their final outputs admit an identity coupling with agreement probability one.
 
-Uniform samples and queries coupled by a bijection `f` have coupled expectation at least the unary
-expectation `wp ($ᵗ α) (fun a => post a (f a))`; a `pure` side collapses `eRelWP` to the unary `wp`
-of the other side.
+For a relation `R`, the notation `⟪oa ≈[ε] ob | R⟫` requires the supremum for its
+indicator to be at least `1 - ε`. For each strictly smaller threshold, there is a coupling
+whose expected reward exceeds it.
+At zero error the supremum is one. Attainment at one is a separate claim.
+Use the qualitative triple `⟪oa ~ ob | R⟫` when the proof needs a coupling under which
+`R` holds almost surely. [pRHL](../../REFERENCES.md#prhl14)
 
-pRHL is the special case where `ε = 0` (exact coupling). On equality,
-`approxRelTriple_eqRel_iff_etvDist_le` identifies `ApproxRelTriple ε` with a total variation bound
-`ε` between the output measures, through the maximal coupling of
-`ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean`.
+For equality of outputs and finite oracle response types, a maximal coupling attains the
+supremum. In that case `approxRelTriple_eqRel_iff_statEDist_le` converts the approximate
+judgment in either direction to a statistical distance bound of `ε`. The output type
+itself can be infinite.
+[Maximal coupling construction](../../ToMathlib/MeasureTheory/Measure/Coupling/Maximal.lean)
 
-### Design target
-
-eRHL is the design target for relational program logic in this repo. When extending the
-logic, build the quantitative `ℝ≥0∞` foundation first, then recover pRHL and apRHL as
-special cases via indicator postconditions. Do not add a pRHL-only layer that bypasses
-the quantitative foundation.
-
-The current tactic UX is still pRHL-flavored because the interactive proof shell is
-`RelTriple`. That is intentional: exact coupling is the most ergonomic step-through mode
-today, even though the semantic design target remains eRHL-first.
-
-Before changing the eRHL / pRHL / apRHL design, consult
-*A Quantitative Probabilistic Relational Hoare Logic* ([ERHL25](../../REFERENCES.md#erhl25)).
-Treat the published paper as the authoritative source for the intended relational WP
-design. For the historical pRHL lineage behind exact coupling, see
-[PRHL14](../../REFERENCES.md#prhl14).
+When extending the rules, prove bounds for numeric postconditions first so that the
+indicator case can use the same proof. Check the direction when adapting results from
+the literature. Definition 4.1 of the eRHL paper uses the pre-expectation as an upper
+bound on the expected postcondition under a witnessing star-coupling. VCVio uses the
+precondition as a lower bound on the supremum over output couplings.
+[eRHL](../../REFERENCES.md#erhl25)
 
 ## Game-Hopping Proof Skeleton
 
@@ -655,7 +694,7 @@ rewrite works).
 | `VCVio/ProgramLogic/Tactics/Common/Registry.lean` | `@[vcspec]` | Unary and relational `Triple` / `RelTriple` / `RelWP` / quantitative `VCVio.ProgramLogic.RelTriple` rules, indexed by a `Sym.Pattern` on the computation slot (`oa` for unary, `oa` with a secondary `rightHead?` filter for relational) |
 
 Each entry carries a `SpecProof` (reusing the core-Lean type from
-`Lean.Elab.Tactic.Do.SpecAttr`) so origins can be distinguished between a
+`Lean.Elab.Tactic.VCGen.SpecAttr`) so origins can be distinguished between a
 global declaration, a local hypothesis, or a raw term. Priorities are parsed
 from the attribute's optional priority argument (`@[vcspec (prio := 200)]`).
 
@@ -699,9 +738,7 @@ entries are tried first within the same candidate pool.
 `Lean.Meta.Sym.*` is still under active development in core Lean. The APIs
 we depend on today (`Sym.Pattern`, `Sym.DiscrTree`, `Sym.insertPattern`,
 `Sym.getMatch`, `Sym.mkPatternFromDeclWithKey`, and `SpecProof` in
-`Lean.Elab.Tactic.Do.SpecAttr`) are all used by core's `mvcgen` and `vcgen`
-too, so their direction is broadly stable, but none of them carry a
-compat-preservation promise yet. Expect the following classes of churn each
+`Lean.Elab.Tactic.VCGen.SpecAttr`) are also used by core’s `vcgen`. Their interfaces can change between Lean releases. Expect the following classes of churn each
 time we bump the toolchain:
 
 - **Signature changes on `Sym.mkPatternFromDeclWithKey`**. If the selector
@@ -730,7 +767,7 @@ stage degrade gracefully.
 
 ### Core WP and the symbolic rewriter boundary
 
-Lean v4.35 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
+Lean v4.36 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
 instances, and `vcgen`. The unary carriers in `Unary/WP/` consume these directly:
 
 - `open scoped OracleComp.Lower` selects expectation in `ℝ≥0∞` for `OracleComp spec`
@@ -749,8 +786,17 @@ expectation does not provide a general structural reachability certificate. The
 probability-one coherence theorems state their additional uniformity assumptions.
 
 The coupling interface `VCVio.ProgramLogic.RelWP` is local to VCVio and shares core's
-assertion lattices. Its three carriers in `Relational/WP/` also use explicit scopes
-(`OracleComp.Rel.Quantitative`, `.Qualitative`, `.Probabilistic`).
+assertion lattices. Instances provide `trans`, `trans_monotone`, `trans_pure` and
+`trans_bind_le`. The last law allows sequential composition to give a lower bound on the
+optimal coupling. Its three carriers in `Relational/WP/` also use explicit scopes
+(`OracleComp.Rel.Quantitative`, `.Qualitative`, `.Probabilistic`). The qualitative reading
+and the product coupling built by `relTriple_prod_of_wp` require countable oracle answer
+types on each side. The output types can be arbitrary.
+
+When migrating a `RelWP` instance declaration or record update, change the field labels
+`rwpTrans` to `trans`, `rwp_trans_monotone` to `trans_monotone`, `rwp_trans_pure` to
+`trans_pure`, and `rwp_trans_bind_le` to `trans_bind_le`. References to the old projections
+in expressions still elaborate through deprecated aliases.
 
 VCVio's probability/coupling tactics continue to consume `@[vcspec]` and the `wpStepRules` table.
 Core `vcgen` consumes the core `@[spec]` catalogue. Generic transformer WP comes from
@@ -759,8 +805,33 @@ existing transformer equality lemmas. The scoped `WriterT.MonoidWP` interpretati
 uses multiplication; `WriterT.AppendWP` handles append-based logs.
 
 The handler catalogue uses core lattice-generic triples under the necessary interpretation
-and core `vcgen`; it does not require Loom. The small `Std.Do` adapter remains for its legacy
-SPred consumers.
+and core `vcgen`.
+
+#### How `pvcgen` divides work with core `vcgen`
+
+Core `Std.WP` is the only unary program logic: VCVio defines readings of `OracleComp` on top of
+it and no parallel WP class. `Pr{…}[…]` denotes `prEvent` of the output measure, not a weakest
+precondition, and the tactics reach triples from probability goals through the bridge lemmas
+`prEvent_eq_wp`, `triple_propInd_self_iff_prEvent_eq_one` and
+`triple_propInd_self_iff_le_prEvent`. Generic rules for transformers, lists and loops are core's
+or PolyFun's `@[spec]` rules; `@[vcspec]` holds only rules specific to VCVio, and no rule is
+registered in both.
+
+`pvcgen` is meant to hand core every goal that core can step, and to keep only what core cannot
+do:
+
+- probability lowering and the probability-equality planner, since core rejects those goals;
+- exact `ℝ≥0∞` expectations: core's lattice splits are a fixed table, so `vcgen` stops at
+  `∫⁻`, `∑'`, `+` and `*`, and the `ExactWPMonad` equations compute the inner expectations;
+- support leaves, cut and invariant search, and the `?` replays;
+- the `simulateQ` and `liftComp` transport rules, with the query and handler specifications;
+- the relational logic (`RelTriple`, eRHL, `rvcgen`), which has no counterpart in core.
+
+`pvcgen` calls core from `tryCoreVCGen` in `Tactics/Unary/Internals/Driver.lean`, in exhaustive
+passes, for triples whose precondition is in `ℝ≥0∞`; the shape of the precondition selects the
+pointwise or the exact rules of the lower reading. `vcstep` and the `?` replays do not call core.
+The rest of the unary stepping (binds, conditionals, matchers, loops, the transformer
+normalization set `vcspec_simp` and the `wpStepRules` table) is VCVio's own.
 
 #### Core `vcgen` rules for oracle computations
 
@@ -779,7 +850,9 @@ readings; `VCVioTest/ProgramLogic/CoreVCGen.lean` exercises them.
 - `open scoped OracleComp.Lower.Pointwise` registers the pointwise rules above the exact ones:
   a bound at every answer, as core's indexed infimum, which `vcgen` splits per answer. They serve
   for bounds that hold on every path, such as events of probability one.
-- `Spec.ofSupport` (in both readings) is passed explicitly for an opaque sub-program.
+- Pass `Spec.ofSupport` explicitly for an opaque sub-program in either reading. The condition
+  introduces the output and its support hypothesis. The pointwise replication rule also supplies
+  the length of the returned list and the support of each entry.
 
 The v4.35 port adopts the public `Std.WP` namespace and exception stacks (`EStack⟨⟩`,
 `EStack⟨ε → L⟩`). An optional failure postcondition is a function from `Unit`; core's

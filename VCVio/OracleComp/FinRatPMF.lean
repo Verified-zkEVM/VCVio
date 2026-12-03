@@ -12,11 +12,28 @@ public import VCVio.OracleComp.EvalDist.AnswerMeasure
 public import VCVio.EvalDist.ProbabilityNotation
 
 /-!
-# Executable `FinRatPMF` Semantics for `OracleComp`
+# Exact Evaluation of `OracleComp` with Rational Weights
 
-The computable oracle evaluator uses `FinRatPMF.Raw`. Its output measure agrees with uniform
-oracle semantics, and its positive-weight outputs are exactly the oracle program's structurally
-reachable outputs.
+This file defines `FinRatPMF.finRatImpl`, a computable handler that answers each query with the
+uniform distribution on its answers in `FinRatPMF.Raw`, the monad of finite distributions with
+rational weights. It applies when every answer type is inhabited and has a `FinEnum` instance.
+Running a computation `oa` as `simulateQ finRatImpl oa` computes its output distribution exactly,
+as an array of outcomes with rational weights. The output measure of this evaluation agrees with
+the uniform answer semantics of `oa`, and its outcomes of positive weight are exactly the possible
+outputs `support oa`. The `FinRatPMF.Demo` namespace has small examples.
+
+## Main definitions
+
+* `FinRatPMF.finRatImpl`: the handler that answers a query `t` with the uniform distribution
+  `FinRatPMF.Raw.uniform` on `spec.Range t`.
+
+## Main statements
+
+* `FinRatPMF.finRatImpl.evalDist_simulateQ`: under `UniformAnswerMeasure spec`, the measure of
+  `simulateQ finRatImpl oa` is `𝒟[oa]`.
+* `FinRatPMF.finRatImpl.prEvent_simulateQ`: the same for the probability of an event.
+* `FinRatPMF.finRatImpl.support_simulateQ`, `FinRatPMF.finRatImpl.finSupport_simulateQ`: the
+  outcomes of positive weight of `simulateQ finRatImpl oa` are the possible outputs of `oa`.
 -/
 
 @[expose] public section
@@ -29,10 +46,13 @@ namespace FinRatPMF
 
 variable {ι : Type u} {spec : OracleSpec ι}
 
-/-- Computable query implementation using the executable `FinRatPMF.Raw` monad. -/
+/-- The computable handler that answers each query `t` with `FinRatPMF.Raw.uniform`, the uniform
+distribution on `spec.Range t` with rational weights. Run a computation as
+`simulateQ finRatImpl oa` to compute its output distribution exactly. -/
+@[simps -isSimp]
 def finRatImpl [∀ t, Inhabited (spec.Range t)] [∀ t : spec.Domain, FinEnum (spec.Range t)] :
-    QueryImpl spec Raw :=
-  fun t => Raw.uniform (α := spec.Range t)
+    QueryImpl spec Raw where
+  toFun t := Raw.uniform (α := spec.Range t)
 
 namespace finRatImpl
 
@@ -40,7 +60,7 @@ variable [∀ t, Inhabited (spec.Range t)] [∀ t : spec.Domain, FinEnum (spec.R
 
 section Measure
 
-/-- Executable query sampling has the uniform response measure. -/
+/-- One query to `finRatImpl` has the uniform measure on `spec.Range t`. -/
 @[simp]
 lemma evalDist_apply (t : spec.Domain) [MeasurableSpace (spec.Range t)]
     [MeasurableSingletonClass (spec.Range t)] :
@@ -49,7 +69,8 @@ lemma evalDist_apply (t : spec.Domain) [MeasurableSpace (spec.Range t)]
 
 variable [UniformAnswerMeasure spec]
 
-/-- The executable evaluator preserves the uniform oracle measure. -/
+/-- Under `UniformAnswerMeasure spec`, exact evaluation with `finRatImpl` gives the measure of
+`oa`: `𝒟[simulateQ finRatImpl oa] = 𝒟[oa]`. -/
 @[simp]
 lemma evalDist_simulateQ {α : Type v} [MeasurableSpace α] (oa : OracleComp spec α) :
     𝒟[simulateQ (finRatImpl (spec := spec)) oa] = 𝒟[oa] := by
@@ -64,15 +85,17 @@ lemma evalDist_simulateQ {α : Type v} [MeasurableSpace α] (oa : OracleComp spe
 
 end Measure
 
+/-- The outcomes of positive weight of `simulateQ finRatImpl oa` are the possible outputs of
+`oa`. -/
 @[simp] lemma support_simulateQ {α : Type v} [DecidableEq α] (oa : OracleComp spec α) :
     (simulateQ (finRatImpl (spec := spec)) oa).support = support oa := by
   induction oa using OracleComp.inductionOn with
   | pure x => simp
   | query_bind t mx ih =>
-      have hsupport : (finRatImpl (spec := spec) t).support = Finset.univ :=
-        Raw.support_uniform
-      simp [Raw.support_bind, hsupport, ih]
+      simp [Raw.support_bind, finRatImpl_apply, ih]
 
+/-- The outcomes of positive weight of `simulateQ finRatImpl oa`, as a `Finset`, are
+`finSupport oa`. -/
 lemma finSupport_simulateQ {α : Type v} [DecidableEq α]
     (oa : OracleComp spec α) :
     (simulateQ (finRatImpl (spec := spec)) oa).support = finSupport oa := by
@@ -83,7 +106,8 @@ end finRatImpl
 
 namespace finRatImpl
 
-/-- Final event checks have the same probability under executable and oracle evaluation. -/
+/-- An event on the output has the same probability under exact evaluation with `finRatImpl`
+as under the uniform answer semantics of `oa`. -/
 lemma prEvent_simulateQ {ι : Type u} {spec : OracleSpec.{u, 0} ι}
     [UniformAnswerMeasure spec] [∀ t, Inhabited (spec.Range t)]
     [∀ t : spec.Domain, FinEnum (spec.Range t)]

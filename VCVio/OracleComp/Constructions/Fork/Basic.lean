@@ -6,18 +6,58 @@ Authors: Devon Tuma, Quang Dao
 
 module
 public import PolyFun.PFunctor.Free.Cursor.Fork
-public import ToMathlib.Probability.UniformOn
+public import ToCslib.Probability.UniformOn
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.EvalDist.AnswerMeasure
 
 /-!
-# Measure bounds for typed occurrence forks
+# Forking lemma for oracle computations
 
-Two independent completions of a selected occurrence bound the squared event probability of
-one execution. The argument applies to arbitrary discrete response measures, and observations
-need no measurable-space arguments on intermediate values. Completing an occurrence and
-observing its answer recovers the query's configured measure. A located fork's second answer
-has the same marginal, so its collision probability is the mass of the fixed first answer.
+This file proves the probabilistic core of the forking lemma for a computation
+`main : OracleComp spec α` whose oracle answers follow an answer distribution
+`[OracleSpec.AnswerMeasure spec]`.
+
+The fork `OracleComp.observedForkPair main i n observe` runs `main` once. If that run makes at
+least `n + 1` queries with input `i`, the fork keeps the run up to its `n`-th such query
+(counting from `0`), makes that query again and runs the rest of `main` a second time. The two
+runs share the prefix: every query and answer before the forked query. They differ from the
+forked query on: each run has its own answer to it and its own answers to all later queries.
+The fork returns the outputs of both runs, each passed through `observe`, or `none` when the
+first run makes at most `n` queries with input `i`.
+
+`OracleComp.prEvent_sq_le_observedForkPair` is the forking-lemma inequality for the fixed index
+`n`. Let `acc` be the probability that `observe` maps the output of `main` to `some value`. If
+every run with that outcome makes the `n`-th query with input `i`, then both runs of the fork
+have that outcome with probability at least `acc ^ 2`. A second group of results bounds the
+probability that the two runs receive the same answer at the forked query: given the first run,
+it is the probability of the first run's answer under the answer distribution of `i`, which is
+`1 / |spec.Range i|` when that distribution is uniform.
+
+## Main definitions
+
+* `OracleComp.observedForkPair main i n observe`: run `main`, fork it at its `n`-th query with
+  input `i`, and return the two observed outputs.
+* `OracleComp.OutputSelectsOccurrence main i n observe value`: every run whose output `observe`
+  maps to `some value` makes the `n`-th query with input `i`.
+* `OracleComp.Cursor.withPath`, `OracleComp.Cursor.splitAtValid`, `OracleComp.Cursor.complete`,
+  `OracleComp.Cursor.completeFork`, `OracleComp.Cursor.completeOccurrence`: the PolyFun
+  operations of the same names on the query tree, stated for `OracleComp`.
+
+## Main statements
+
+* `OracleComp.prEvent_sq_le_observedForkPair`: `acc ^ 2` is at most the probability that both
+  runs of the fork map to `some value`.
+* `OracleComp.evalDist_map_answer_completeOccurrence`: when a run is completed from a prefix,
+  the answer at the selected query is distributed as a fresh answer to `query i`.
+* `OracleComp.prEvent_focusCollision_fork`: given the first run, the second run repeats its
+  answer at the forked query with the probability of that answer.
+* `OracleComp.prEvent_focusCollision_fork_le_of_uniform`: for uniform answers, this collision
+  probability is at most `1 / |spec.Range i|`.
+
+## Implementation notes
+
+The answer distributions need not be uniform. Events are stated with `Pr{...}[...]` and need no
+measurable-space instance on intermediate values such as paths and fork views.
 -/
 
 public section
@@ -31,7 +71,9 @@ variable {ι : Type} {spec : OracleSpec ι} {α β : Type}
 
 namespace Cursor
 
-/-- Execute an intrinsic path through the `OracleComp` abstraction boundary. -/
+/-- Run `main` and return the path through its query tree that the run took. The output of `main`
+can be read off the path with `PFunctor.FreeM.output`. This is `PFunctor.FreeM.withPath` as an
+`OracleComp`. -/
 @[expose, reducible]
 def withPath (main : OracleComp spec α) : OracleComp spec (PFunctor.FreeM.Path main) :=
   ofFreeM (PFunctor.FreeM.withPath (toFreeM main))
@@ -40,26 +82,37 @@ def withPath (main : OracleComp spec α) : OracleComp spec (PFunctor.FreeM.Path 
     (PFunctor.FreeM.output main <$> withPath main : OracleComp spec α) = main :=
   PFunctor.FreeM.map_output_withPath main
 
-/-- Split at an occurrence through the `OracleComp` abstraction boundary. -/
+/-- Run `main` up to, but not including, its `n`-th query with input `i` (counting from `0`).
+The result is `found` with the prefix when the run makes that query, and `missing` with the
+whole path otherwise. The attached proof of `PFunctor.FreeM.Cursor.Split.Valid` says that a
+`missing` path makes at most `n` queries with input `i`. This is
+`PFunctor.FreeM.Cursor.splitAtValid` as an `OracleComp`. -/
 @[expose, reducible]
 def splitAtValid [DecidableEq ι] (main : OracleComp spec α) (i : ι) (n : Nat) :
     OracleComp spec {split : PFunctor.FreeM.Cursor.Split i main n // split.Valid} :=
   ofFreeM (PFunctor.FreeM.Cursor.splitAtValid i (toFreeM main) n)
 
-/-- Complete one occurrence split through the `OracleComp` abstraction boundary. -/
+/-- Finish a split run and return the whole path. A `found` split makes the selected query and
+runs the rest of `main`; a `missing` split returns its path. This is
+`PFunctor.FreeM.Cursor.Split.complete` as an `OracleComp`. -/
 @[expose, reducible]
 def complete {main : OracleComp spec α} {i : ι} {n : Nat}
     (split : PFunctor.FreeM.Cursor.Split i main n) : OracleComp spec (PFunctor.FreeM.Path main) :=
   ofFreeM split.complete
 
-/-- Complete a fork through the `OracleComp` abstraction boundary. -/
+/-- Finish a `found` split twice: each completion makes the selected query and runs the rest of
+`main` with its own answers. The two completions share the prefix and are returned as a
+`PFunctor.FreeM.Cursor.ForkView`. A `missing` split returns `none`. This is
+`PFunctor.FreeM.Cursor.Split.completeFork` as an `OracleComp`. -/
 @[expose, reducible]
 def completeFork {main : OracleComp spec α} {i : ι} {n : Nat}
     (split : PFunctor.FreeM.Cursor.Split i main n) :
     OracleComp spec (Option (PFunctor.FreeM.Cursor.ForkView i main n)) :=
   ofFreeM split.completeFork
 
-/-- Complete an occurrence through the `OracleComp` abstraction boundary. -/
+/-- From a prefix that stops before a selected query, make that query and run the rest of
+`main` once. The result records the answer and the path of the rest. This is
+`PFunctor.FreeM.Cursor.Occurrence.complete` as an `OracleComp`. -/
 @[expose, reducible]
 def completeOccurrence {main : OracleComp spec α} {i : ι} {n : Nat}
     (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) :
@@ -72,8 +125,8 @@ section answer
 
 variable [AnswerMeasure spec]
 
-/-- The answer marginal of an occurrence completion is its configured query measure, trimmed to the
-measurable structure observing the answer. -/
+/-- The answer in a completion of an occurrence is distributed as a fresh answer to `query i`:
+its law is `AnswerMeasure.toMeasure i`, trimmed to the given σ-algebra on `spec.Range i`. -/
 @[simp↓ high, grind norm↓]
 theorem evalDist_map_answer_completeOccurrence {main : OracleComp spec α} {i : ι} {n : Nat}
     (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) {_ : MeasurableSpace (spec.Range i)} :
@@ -90,7 +143,8 @@ theorem evalDist_map_answer_completeOccurrence {main : OracleComp spec α} {i : 
     _ = _ := by
       simpa only [bind_pure] using evalDist_liftM_query (spec := spec) i
 
-/-- Events on the answer of an occurrence completion are events of a fresh query. -/
+/-- An event on the answer of an occurrence completion has the probability it has for the
+answer to a fresh `query i`. -/
 @[simp↓ high, grind norm↓]
 theorem prEvent_answer_completeOccurrence {main : OracleComp spec α} {i : ι} {n : Nat}
     (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) (p : spec.Range i → Prop) :
@@ -101,7 +155,8 @@ theorem prEvent_answer_completeOccurrence {main : OracleComp spec α} {i : ι} {
     prEvent_eq_evalDist_of_discrete, evalDist_map_answer_completeOccurrence,
     prEvent_eq_evalDist_of_discrete, evalDist_query]
 
-/-- The second answer of a located fork has its configured query measure. -/
+/-- For a fork of a fixed first run, the second run's answer at the forked query is distributed
+as a fresh answer to `query i`. -/
 @[simp↓ high, grind norm↓]
 theorem evalDist_map_secondAnswer_fork {main : OracleComp spec α} {i : ι} {n : Nat}
     {path : PFunctor.FreeM.Path main}
@@ -112,7 +167,9 @@ theorem evalDist_map_secondAnswer_fork {main : OracleComp spec α} {i : ι} {n :
   simpa only [Function.comp_def, PFunctor.FreeM.Cursor.ForkView.secondAnswer_mk,
     Cursor.completeOccurrence] using evalDist_map_answer_completeOccurrence located.occurrence
 
-/-- A located fork collides exactly with the measure of its fixed first answer. -/
+/-- For a fork of a fixed first run, the probability that the second run receives the same
+answer at the forked query is the probability `AnswerMeasure.toMeasure i {a}` of the first run's
+answer `a`. -/
 @[simp↓ high, grind norm↓]
 theorem prEvent_focusCollision_fork {main : OracleComp spec α} {i : ι} {n : Nat}
     {path : PFunctor.FreeM.Path main}
@@ -129,7 +186,8 @@ theorem prEvent_focusCollision_fork {main : OracleComp spec α} {i : ι} {n : Na
   ext answer
   simp [eq_comm]
 
-/-- Adding a guard to a located fork's collision event only decreases its probability. -/
+/-- Adding a condition `accept` on the first run's output to the collision event of
+`prEvent_focusCollision_fork` can only lower its probability. -/
 theorem prEvent_focusCollision_fork_le {main : OracleComp spec α} {i : ι} {n : Nat}
     {path : PFunctor.FreeM.Path main}
     (located : PFunctor.FreeM.Cursor.Located i main path n) (accept : α → Prop) :
@@ -138,7 +196,9 @@ theorem prEvent_focusCollision_fork_le {main : OracleComp spec α} {i : ι} {n :
       AnswerMeasure.toMeasure (spec := spec) i {located.completion.answer} :=
   (prEvent_mono _ _ _ fun _ h ↦ h.1).trans_eq (prEvent_focusCollision_fork located)
 
-/-- When query `i` is uniform, a guarded collision is bounded by inverse cardinality. -/
+/-- When the answers to `query i` are uniform on a finite type, the probability that the two runs
+of a fork receive the same answer at the forked query (and the first output satisfies
+`accept`) is at most `1 / |spec.Range i|`. -/
 theorem prEvent_focusCollision_fork_le_of_uniform {main : OracleComp spec α} {i : ι}
     [AnswerMeasure.IsUniformAt spec i] [Fintype (spec.Range i)]
     {n : Nat} {path : PFunctor.FreeM.Path main}
@@ -154,7 +214,10 @@ theorem prEvent_focusCollision_fork_le_of_uniform {main : OracleComp spec α} {i
 
 end answer
 
-/-- Observe the outputs of both completions of a fixed typed occurrence. -/
+/-- Run `main`, fork it at its `n`-th query with input `i` (counting from `0`), and return the
+outputs of both runs passed through `observe`. The second run shares every query and answer
+before the forked query, then makes the forked query and all later queries again. The result
+is `none` when the first run makes at most `n` queries with input `i`. -/
 @[expose] def observedForkPair [DecidableEq ι]
     (main : OracleComp spec α) (i : ι) (n : Nat)
     (observe : α → β) : OracleComp spec (Option (β × β)) :=
@@ -163,8 +226,10 @@ end answer
       observe (PFunctor.FreeM.output main view.secondPath))) <$>
         PFunctor.FreeM.Cursor.locateAndForkAt (P := spec.toPFunctor) i main n
 
-/-- An observed output selects an occurrence only if that occurrence exists on
-the corresponding intrinsic execution path. -/
+/-- Every execution path of `main` whose output `observe` maps to `some value` contains the
+`n`-th query with input `i`: `PFunctor.FreeM.Cursor.locateAt?` finds it on the path. By
+`PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences`, this means the path makes more than
+`n` queries with input `i`. It is the hypothesis of `prEvent_sq_le_observedForkPair`. -/
 @[expose] def OutputSelectsOccurrence [DecidableEq ι]
     (main : OracleComp spec α) (i : ι) (n : Nat)
     (observe : α → Option β) (value : β) : Prop :=
@@ -194,7 +259,8 @@ private theorem map_completeFork_found_oracleComp {main : OracleComp spec α} {i
           Cursor.completeOccurrence occurrence) :=
   PFunctor.FreeM.Cursor.Split.map_completeFork_found occurrence observe
 
-/-- A certified missing split cannot produce an output selecting its nominal occurrence. -/
+/-- Under `OutputSelectsOccurrence`, a valid `missing` split (a run that makes at most `n`
+queries with input `i`) has an output that `observe` does not map to `some value`. -/
 lemma ne_some_of_valid_missing [DecidableEq ι]
     {main : OracleComp spec α} {i : ι} {n : Nat}
     {observe : α → Option β} {value : β}
@@ -207,8 +273,12 @@ lemma ne_some_of_valid_missing [DecidableEq ι]
     ((PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences _ _ _ _).mp
       (hselect path hvalue))
 
-/-- Fixed-index observed success squares under two independent completions of the selected
-occurrence context. Answer measures need not be uniform. -/
+/-- **Forking lemma** at a fixed index. Let `acc` be the probability that `observe` maps the
+output of `main` to `some value`. If every such run makes the `n`-th query with input `i`
+(`OutputSelectsOccurrence`), then both runs of `observedForkPair main i n observe` map to
+`some value` with probability at least `acc ^ 2`. The answer distributions need not be uniform.
+The proof splits `main` at the forked query and applies `prEvent_bind_sq_le_bind_pair` to the
+two independent runs after the common prefix. -/
 theorem prEvent_sq_le_observedForkPair [DecidableEq ι]
     [AnswerMeasure spec]
     (main : OracleComp spec α) (i : ι) (n : Nat) (observe : α → Option β) (value : β)

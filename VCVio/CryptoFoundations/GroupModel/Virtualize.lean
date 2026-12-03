@@ -31,9 +31,10 @@ namespace GroupModel
 variable {F S : Type} {σ : Sig S} {V : S → Type}
 
 /-- Translate group handles, recording each fresh handle privately, and forward private coins. -/
-@[expose] def virtualizeImpl [DecidableEq S] (z : S → Handle) :
+@[expose, simps] def virtualizeImpl [DecidableEq S] (z : S → Handle) :
     QueryImpl (genSpec F σ) (StateT (Tbl (fun _ : S => Handle))
-      (OracleComp (genSpec F σ)))
+      (OracleComp (genSpec F σ))) where
+  toFun
   | .inl (.add s a b) => fun τ => do
       let h ← (genSpec F σ).query (.inl (.add s ((τ s).getD a (z s)) ((τ s).getD b (z s))))
       pure ((τ s).length, append τ s h)
@@ -145,6 +146,15 @@ private theorem runGen_virtualize_bind [DecidableEq S] [CommSemiring F]
         runGen M obs ((virtualize z (k r.1.1)).run r.1.2) r.2) := by
   simp only [runGen, run, virtualize, simulateQ_bind, StateT.run_bind]
 
+/-- A virtualized group query is deterministic after real group interpretation. -/
+theorem exists_runGen_virtualize_group [DecidableEq S] [CommSemiring F]
+    [∀ s, AddCommMonoid (V s)] [∀ s, Module F (V s)]
+    {U : S → Type} [∀ s, DecidableEq (U s)]
+    (M : Model F σ V) (obs : (s : S) → V s → U s) (z : S → Handle)
+    (q : Query F σ) (τ : Tbl (fun _ : S => Handle)) (T : Tbl V) :
+    ∃ r, runGen M obs ((virtualizeImpl z (.inl q)).run τ) T = pure r := by
+  cases q <;> exact ⟨_, rfl⟩
+
 /-- One translated query preserves `WellFormed` in every outcome of its run. -/
 theorem virtualize_step_wellFormed [DecidableEq S] [CommSemiring F]
     [∀ s, AddCommMonoid (V s)] [∀ s, Module F (V s)]
@@ -161,7 +171,7 @@ theorem virtualize_step_wellFormed [DecidableEq S] [CommSemiring F]
       rw [mem_support_pure_iff] at hr <;>
       subst r
     all_goals first | exact wellFormed_append hw _ _ | exact hw
-  · simp only [virtualizeImpl, StateT.run] at hr
+  · simp only [virtualizeImpl_apply, StateT.run] at hr
     simp only [runGen, run, simulateQ_bind, simulateQ_pure, simulateQ_spec_query,
       StateT.run_bind, StateT.run_pure, QueryImpl.add_apply_inr] at hr
     change r ∈ support ((do
@@ -172,7 +182,8 @@ theorem virtualize_step_wellFormed [DecidableEq S] [CommSemiring F]
     subst r
     exact hw
 
-private theorem virtualize_step_readBack [DecidableEq S] [CommSemiring F]
+/-- Reading back one virtualized query agrees with the corresponding direct real query. -/
+theorem virtualize_step_readBack [DecidableEq S] [CommSemiring F]
     [∀ s, AddCommMonoid (V s)] [∀ s, Module F (V s)]
     {U : S → Type} [∀ s, DecidableEq (U s)]
     (M : Model F σ V) (obs : (s : S) → V s → U s)
@@ -229,7 +240,7 @@ private theorem virtualize_step_readBack [DecidableEq S] [CommSemiring F]
             pure ((decide (obs s (lookup T s ((τ s).getD a (z s))) =
               obs s (lookup T s ((τ s).getD b (z s)))), τ), T)
       simp only [map_pure, lookup_readBack _ (hw _).2.2]
-  · simp only [virtualizeImpl, StateT.run]
+  · simp only [virtualizeImpl_apply, StateT.run]
     simp only [runGen, run, simulateQ_bind, simulateQ_pure, simulateQ_spec_query,
       StateT.run_bind, StateT.run_pure, QueryImpl.add_apply_inr]
     change (do let b ← (liftM (unifSpec.query n) : ProbComp _)
@@ -289,10 +300,10 @@ theorem isQueryBoundP_virtualize [DecidableEq S] (z : S → Handle)
     IsQueryBoundP ((virtualize z A).run τ) (fun i => isGroupOp i = true) q := by
   apply h.simulateQ_run_of_step (impl := virtualizeImpl z) ?_ ?_ τ
   · rintro (t | n) ht τ
-    · cases t <;> simp_all [virtualizeImpl, StateT.run, isGroupOp, Query.isOp]
+    · cases t <;> simp_all [virtualizeImpl_apply, StateT.run, isGroupOp, Query.isOp]
     · simp [isGroupOp] at ht
   · rintro (t | n) ht τ
-    · cases t <;> simp_all [virtualizeImpl, StateT.run, isGroupOp, Query.isOp]
-    · simp [virtualizeImpl, StateT.run, isGroupOp]
+    · cases t <;> simp_all [virtualizeImpl_apply, StateT.run, isGroupOp, Query.isOp]
+    · simp [virtualizeImpl_apply, StateT.run, isGroupOp]
 
 end GroupModel
