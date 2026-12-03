@@ -333,7 +333,7 @@ private theorem selectedHistoryProjection_contextSpliced_step_good
                 true := by
             rcases hkill with ⟨rfl, hlt⟩
             simp [badSelectedHistory, Function.update,
-              contextSplicedSignatureOfWord, hvalue, hlt]
+              hvalue, hlt]
           rcases hkill with ⟨rfl, hlt⟩
           simp [selectedHistoryProjection, hnew, hlt]
         · have hnew : badSelectedHistory enc pp selector
@@ -347,7 +347,7 @@ private theorem selectedHistoryProjection_contextSpliced_step_good
                   (selector.position).val + 1 := by
                 intro hlt; exact hkill ⟨rfl, hlt⟩
               simp [badSelectedHistory, Function.update,
-                contextSplicedSignatureOfWord, hvalue, hnot]
+                hvalue, hnot]
             · have heq' : selector.epoch ≠ ep := Ne.symm heq
               simpa [badSelectedHistory, Function.update, heq'] using hgood
           have hguard : ¬(ep = selector.epoch ∧
