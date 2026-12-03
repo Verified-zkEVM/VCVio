@@ -154,13 +154,22 @@ structure ChainSimulationContext (PP H : Type) (h v : ℕ) where
 
 /-- The signature at epoch `ep` for the codeword and randomizer `wr`: the spliced chain values at
 the codeword's digits, and the context's authentication path for `endpoints`. -/
-@[simps randomizer] def contextSplicedSignatureOfWord (hash : HashInstance PP T X H h w v)
+def contextSplicedSignatureOfWord (hash : HashInstance PP T X H h w v)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (guess : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
     (endpoints : Fin (2 ^ h) → Fin v → H) (ep : Fin (2 ^ h)) (wr : Codeword v (2 ^ w) × R) :
     GXMSS.Signature R H h v :=
   ⟨wr.2, fun i => splicedChainValue hash pp guess answer starts ep i (wr.1 i),
     ctx.path pp endpoints ep⟩
+
+/-- The spliced signature retains the encoding's randomizer. -/
+@[simp] theorem contextSplicedSignatureOfWord_randomizer
+    (hash : HashInstance PP T X H h w v) (ctx : ChainSimulationContext PP H h v) (pp : PP)
+    (guess : Guess h w v) (answer : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
+    (ep : Fin (2 ^ h)) (wr : Codeword v (2 ^ w) × R) :
+    (contextSplicedSignatureOfWord hash ctx pp guess answer starts endpoints ep wr).randomizer =
+      wr.2 := by
+  simp [contextSplicedSignatureOfWord]
 
 /-- The same for a signature, at a codeword whose digit on the guessed chain lies past the next
 step. -/
