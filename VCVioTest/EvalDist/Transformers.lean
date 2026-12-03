@@ -63,6 +63,9 @@ example (mx : ExceptT ε m α) (f : α → ExceptT ε m β)
     𝒟[mx >>= f] = Measure.bind 𝒟[mx] fun x ↦ 𝒟[f x] :=
   evalDist_bind mx f hf
 
+-- Lifting a lossless computation into `OptionT` or `ExceptT` stays lossless, through each key that
+-- instance search uses: `OptionT.lift`, `liftM` into `OptionT`, and `liftM` into `ExceptT`. This
+-- fails if one of those instances is dropped.
 example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
     IsProbabilityMeasure 𝒟[OptionT.lift mx] := inferInstance
 
@@ -74,6 +77,9 @@ example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
 
 end bind
 
+-- Events of lifted, guarded and independent transformer computations close by `simp` and by
+-- `grind`. This fails if `OptionT.prEvent_lift`, `OptionT.prEvent_bind_guard`, the guard measure
+-- rules or `prEvent_bind_bind_and` lose their `simp` or `grind` attributes.
 section events
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]

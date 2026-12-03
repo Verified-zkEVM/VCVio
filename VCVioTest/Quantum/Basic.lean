@@ -12,10 +12,12 @@ public import VCVio.Quantum.Semantics
 
 The computational-basis measurement of one qubit, built from its two diagonal projectors, is
 lossless; measuring twice never reports two different outcomes; and on the state `|+⟩⟨+|` each
-outcome has weight `1 / 2`. Complex phase gates distinguish adjoints from transposes, and the two
-orders of noncommuting gates distinguish sequencing order. Computational-basis measurement of the
-first qubit of Bell and flipped-Bell states checks system/reference order. Remeasuring a
-subnormalized post-state gives exactly `½ δ₀`, preserving its missing mass.
+outcome has weight `1 / 2`. Under the bundled semantics, observed from the subnormalized
+post-state `½ |0⟩⟨0|`, the measurement has total mass `½`. Complex phase gates distinguish
+adjoints from transposes, and the two orders of noncommuting gates distinguish sequencing order.
+Computational-basis measurement of the first qubit of Bell and flipped-Bell states checks
+system/reference order. Remeasuring a subnormalized post-state gives exactly `½ δ₀`, preserving its
+missing mass.
 
 A measurement whose output register depends on the outcome, keeping the qubit on outcome `0` and
 discarding it to `Unit` on outcome `1`, is a lossless dependent subinstrument with the uniform
@@ -43,7 +45,12 @@ open scoped ComplexOrder
 
 namespace VCVioTest.QuantumBasic
 
-/-! ## Constant-output API through ordinary imports -/
+/-! ## Constant-output API through ordinary imports
+
+The constant-output facade `SubInstrument` as an importer writes it: output systems inferred
+through `map`, `bind` and `frame`, dot paths through to `DSubInstrument`, and `simp only` and `rw`
+with dependent lemmas through the reducible facade. These fail if a facade definition loses
+`@[expose, reducible]` or a dot path stops resolving. -/
 
 noncomputable section constantOutput
 
@@ -147,6 +154,16 @@ example (a : Fin 2) : measureZ.outcomeMeasure plus {a} = ENNReal.ofReal (1 / 2) 
   rw [DSubInstrument.outcomeMeasure_apply_singleton]
   congr 1
   fin_cases a <;> simp [measureZ, proj, plus, Matrix.trace]
+
+/-- Under the bundled semantics observed from the subnormalized post-state `measureZ.post plus 0`,
+the measurement has total mass `½`, so the observation keeps the missing mass of its starting state.
+This fails if `semanticsVia` renormalizes its starting state or observes from another one. -/
+example :
+    (SubInstrument.semanticsVia (measureZ.post plus 0)).evalDist measureZ Set.univ =
+      ENNReal.ofReal (1 / 2) := by
+  rw [SubInstrument.semanticsVia_evalDist, lossless_measureZ.outcomeMeasure_apply_univ]
+  congr 1
+  simp [measureZ, proj, plus, Matrix.trace]
 
 /-- The phase operator `S = diag(1, i)` on a qubit. -/
 def phaseOp : Matrix (Fin 2) (Fin 2) ℂ :=

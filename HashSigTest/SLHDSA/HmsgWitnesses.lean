@@ -124,7 +124,11 @@ coverage.
 
 ## The pins
 
-The seven `example`s are the profile's own `decide` pins, inherited with the copied block.
+The seven `decide` examples, inherited with the copied block, pin the toy profile's derived widths
+(`w`, `len`, `m`, the three digest split widths and `t`), which the run-time checks rely on. They
+fail if a `Params` width formula changes at this size. One further `example` states that the narrow
+and the wide ITSR problems sample the key from one distribution, which fails if either key
+distribution changes alone.
 -/
 
 public section
@@ -749,6 +753,18 @@ def checkUncoveredCoordinate : IO Unit := do
         (splitDigest toyParams (digestOf q.1 q.2)).forsAdrs == covered.forsAdrs &&
           forsSigLeafIndex toyParams (splitDigest toyParams (digestOf q.1 q.2)).md.toList i.val ==
             covered.globalLeaf)
+
+/-! ## The key distribution
+
+No check samples a key, so the one statement about key distributions is checked by elaboration:
+the narrow and the wide ITSR problems sample the key the same way, as the game-level hop between
+them needs. This fails if either key distribution changes alone. -/
+
+example {p : Params} (prims : Primitives p) [SampleableType prims.Y] (pkSeed : prims.PkSeed)
+    (pkRoot : prims.Y) :
+    (hmsgNarrowItsrProblem prims pkSeed pkRoot).khf.keygen =
+      (hmsgItsrProblem prims).khf.keygen := by
+  rw [hmsgNarrowItsrProblem_keygen, hmsgItsrProblem_keygen]
 
 def main : IO Unit := do
   checkFixture

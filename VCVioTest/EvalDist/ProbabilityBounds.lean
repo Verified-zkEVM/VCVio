@@ -11,7 +11,8 @@ public import ToMathlib.Probability.Kernel.Quadratic
 /-!
 # Event probability bounds
 
-These checks run without a discrete probability backend. They check that event maps and
+These checks run without a discrete probability backend. At an abstract monad in any universe
+they check the conditional-square and selector-partition bounds, and that event maps and
 independent conjunctions normalize with `simp` and `grind`. Occurrence answer marginals and
 collision bounds infer their mass properties and need no measurable structures on completion
 records or main outputs.
@@ -26,8 +27,11 @@ run_cmd do
   if env.contains `PMF then
     throwError "probability bounds unexpectedly import PMF"
 
+-- The `Pr{…}[…]` notation prints its delimiter on the first line (`Pr{let `), keeps a multiline
+-- event's line break and the doubled-brace form, and parses across lines. This fails if its
+-- pretty-printer or parser changes.
 run_cmd do
-  let one ← `(Pr{let x ← (pure 1 : Option Nat)}[x = 1])
+  let one ←`(Pr{let x ← (pure 1 : Option Nat)}[x = 1])
   let many ← `(Pr{let x ← (pure 1 : Option Nat); let y ← pure (x + 1)}[y = 2])
   let spaced ← `(Pr{ let x ← (pure 1 : Option Nat)}[x = 1])
   for stx in #[one, many, spaced] do
@@ -49,10 +53,14 @@ namespace VCVioTest.ProbabilityBounds
 
 universe v
 
+-- At any `m : Type → Type v`, event maps and independent conjunctions close by `simp` and `grind`,
+-- which fails if the map rule or `prEvent_bind_bind_and` leaves those sets. The conditional-square
+-- and selector-partition bounds hold at a free universe, which fails if either signature collapses
+-- to `Type → Type`.
 section monad
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]
-  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β : Type}
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β γ : Type}
 
 example (mx : m α) (f : α → β) (p : β → Prop) :
     Pr{let y ← f <$> mx}[p y] = Pr{let x ← mx}[p (f x)] := by simp
@@ -65,8 +73,21 @@ example (mx : m α) (my : m β) (p : α → Prop) (q : β → Prop) {bound : ENN
     (h : Pr{let x ← mx}[p x] * Pr{let y ← my}[q y] ≤ bound) :
     Pr{let x ← mx; let y ← my}[p x ∧ q y] ≤ bound := by grind
 
+example (source : m α) (f : α → m β) (p : β → Prop) :
+    Pr{let y ← source >>= f}[p y] ^ 2 ≤
+      Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=
+  prEvent_bind_sq_le_bind_pair source f p
+
+example [Fintype γ] (mx : m (Option α)) (select : α → Option γ) :
+    ∑ k : γ, Pr{let r ← mx}[r.map select = some (some k)] ≤ Pr{let r ← mx}[r.isSome] :=
+  sum_prEvent_option_map_eq_some_le_isSome mx select
+
 end monad
 
+-- At any spec with an `AnswerMeasure`, `simp` and `grind` identify the answer marginal of a
+-- completed occurrence or of a fork with the query's answer measure, and the marginal's
+-- probability mass is inferred. This fails if those `simp ↓` or `grind norm` rules, or that
+-- instance, are lost.
 section fork
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}

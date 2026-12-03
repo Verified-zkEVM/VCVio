@@ -30,17 +30,28 @@ open scoped ENNReal
 
 namespace VCVioTest.MeasureGate
 
-/-! ## Successful-output measure normalization -/
+/-! ## Successful-output measure normalization
+
+`simp` takes the successful-output part of a measure pushed through `some` back to the measure. This
+fails if `Measure.dropNone_map_some` leaves the simp set. -/
 
 example {α : Type} [MeasurableSpace α] (μ : Measure α) :
     (μ.map some).dropNone = μ := by simp
 
-/-! ## Operational optional failure -/
+/-! ## Operational optional failure
+
+`simp` empties the support of `failure` in `OptionT r` over any exactly attached monad. This fails
+if `support_failure` leaves the simp set or `OptionT r` loses its `HasEvalSet.LawfulFailure`
+instance. -/
 
 example {r : Type → Type} [Monad r] [LawfulMonad r] [MonadAttach r]
     [ExactMonadAttach r] {α : Type} : support (failure : OptionT r α) = ∅ := by simp
 
-/-! ## `ProbComp` -/
+/-! ## `ProbComp`
+
+`simp` reaches the closed forms of `pure` and of a bind whose continuation ignores its input, and
+leaves a dependent bind and its integral form alone. These fail if `evalDist_pure` or
+`evalDist_bind_const` leaves the simp set, or if a Giry bind rule joins it. -/
 
 example (x : Bool) : 𝒟[(pure x : ProbComp Bool)] = Measure.dirac x := by simp
 example (x : Bool) : 𝒟[(pure x : ProbComp Bool)] {x} = 1 := by simp
@@ -69,7 +80,10 @@ example (mx : ProbComp Bool) (f : Bool → ProbComp (Fin 3)) (s : Set (Fin 3)) :
 example (mx : OptionT ProbComp Bool) (my : OptionT ProbComp (Fin 3)) :
     𝒟[mx >>= fun _ => my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
 
-/-! ## Repeated sampling -/
+/-! ## Repeated sampling
+
+The total mass of `oa.replicate n` is the `n`-th power of the mass of `oa`, by both `simp` and
+`grind`. This fails if `evalDist_replicate_apply_univ_of_discrete` loses `@[simp]` or `grind =`. -/
 
 section repeatedSampling
 

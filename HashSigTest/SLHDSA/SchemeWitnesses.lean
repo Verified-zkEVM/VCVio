@@ -111,15 +111,19 @@ key-generation one once, the two verification ones at every signature the fixtur
 the secret key the first of them does not state.  `checkHonestPartner` pins that the honest
 layer-zero partner depends on the digest's *position* and not on its FORS message, which is what
 makes the hypertree arm's honest starting message well defined for a message the signer never
-signed.  `checkFabricated` is the tally: four hand-built witnesses accepted and eleven rejected, the
-rejected ones covering both sites, both layer relabellings, both FORS height bounds, a wrong
-preimage value, a `T_k` "second preimage" of the honest root vector itself, and a root vector that
-does differ from the honest one but does not compress to it.  There is no out-of-range layer
-fabrication, and there cannot be one: `HypertreeWitness.layer` is a `Fin toyParams.d`, so a label at
-or beyond `d` does not elaborate.
+signed.  `checkUnverifiedForsArm` puts `sigA`'s FORS half under `sigB`'s hypertree half: the result
+does not verify, yet it takes the FORS arm and its witness holds at site A, so extraction does not
+rest on verification.  `checkFabricated` is the tally: four hand-built witnesses accepted and
+eleven rejected, the rejected ones covering both sites, both layer relabellings, both FORS height
+bounds, a wrong preimage value, a `T_k` "second preimage" of the honest root vector itself, and a
+root vector that does differ from the honest one but does not compress to it.  There is no
+out-of-range layer fabrication, and there cannot be one: `HypertreeWitness.layer` is a
+`Fin toyParams.d`, so a label at or beyond `d` does not elaborate.
 
-Besides the profile's own `decide` pins and one labelled control, the `example`s pin two ledger
-memberships the hypertree arm needs no bridge for, and all seven of the lane's `_eval` bridges
+Besides the profile's `decide` pins of its derived widths and two labelled controls, the `example`s
+state the dispatch and extractor soundness at an arbitrary public key with no verification
+hypothesis, apply the three encoded-distinctness lemmas at every approved profile, pin two ledger
+memberships the hypertree arm needs no bridge for, and pin all seven of the lane's `_eval` bridges
 reached through the composite predicate.
 -/
 
@@ -825,6 +829,26 @@ def checkCollidedForgery : IO Unit := do
   for target in [tree0, tree1] do
     checkForsArm s!"T tree {target.val}" msgB sigT target "fors.tlCollision" holdsB holdsA
 
+/-- Extraction does not rest on verification.  `sigA`'s FORS half under `sigB`'s hypertree half
+does not verify at `msgA`, yet the FORS public key it recovers at site A is the honest one, so the
+extractor takes the FORS arm, and the witness it returns holds at site A and fails at site B.  This
+fails if `findWitness` comes to test verification, or if the FORS arm stops yielding a valid witness
+without it. -/
+def checkUnverifiedForsArm : IO Unit := do
+  let sig : GeneralScheme.SignatureCore toy toyPrimitives.core :=
+    ⟨sigA.randomness, sigA.fors, sigB.hypertree⟩
+  let parts := schemeParts toy toyPrimitives msgA sig honestPk
+  ensure "U: does not verify" (!GeneralScheme.verifyInternal toy toyPrimitives msgA sig honestPk)
+  ensure "U: recovers the honest FORS public key"
+    (forsPkFromSig toyPrimitives sig.fors parts.md.toList pkSeed parts.forsAdrs ==
+      forsPkGen toyPrimitives skSeed pkSeed parts.forsAdrs)
+  match findWitness skSeed honestPk msgA sig tree0 with
+  | none => throw (IO.userError "Scheme witness check failed: U: no witness")
+  | some w => do
+      ensure "U: reports fors.fPreimage tree=0" (describe w == "fors.fPreimage tree=0")
+      ensure "U: holds at its own site" (holdsA w)
+      ensure "U: fails at the other site" (!holdsB w)
+
 /-! ## The hypertree arm -/
 
 /-- One hypertree-arm canary, for the case where the extractor returns a WOTS+ `F`-preimage.
@@ -1049,10 +1073,48 @@ def checkFabricated : IO Unit := do
 
 /-! ## Statement pins
 
-The `example`s below compose library statements at this bundle in ways the library itself does not
-state. -/
+The `example`s below state two lemmas at an arbitrary public key, apply three lemmas that have no
+caller at every approved profile, and compose library statements at this bundle in ways the library
+itself does not state.  Each subsection names the change it fails under. -/
 
-/-! ### Ledger pins -/
+/-! ### Stated without a hypothesis
+
+`verifyInternal_cases` at any secret seed and public key, and `findWitness_sound` with no
+verification hypothesis at any public key, as their docstrings promise.  These fail if either lemma
+gains a verification, root or honest-key hypothesis. -/
+
+/-- **The dispatch.**  A verifying signature either recovers the honest FORS public key at the
+position its own digest names, or supplies a hypertree signature reaching the published root from
+the value it did recover.  Neither the secret seed nor the public key is constrained. -/
+example (sk : toyPrimitives.SkSeed) (msg : List Byte)
+    (sig : GeneralScheme.SignatureCore toy toyPrimitives.core)
+    (pk : PublicKeyCore toyPrimitives.core)
+    (hverify : GeneralScheme.verifyInternal toy toyPrimitives msg sig pk = true) :
+    (forsPkFromSig toyPrimitives sig.fors (schemeParts toy toyPrimitives msg sig pk).md.toList
+        pk.pkSeed (schemeParts toy toyPrimitives msg sig pk).forsAdrs =
+      forsPkGen toyPrimitives sk pk.pkSeed (schemeParts toy toyPrimitives msg sig pk).forsAdrs) ∨
+    (forsPkFromSig toyPrimitives sig.fors (schemeParts toy toyPrimitives msg sig pk).md.toList
+        pk.pkSeed (schemeParts toy toyPrimitives msg sig pk).forsAdrs ≠
+      forsPkGen toyPrimitives sk pk.pkSeed (schemeParts toy toyPrimitives msg sig pk).forsAdrs ∧
+     GeneralHypertree.pkFromSig toy toyPrimitives
+        (forsPkFromSig toyPrimitives sig.fors (schemeParts toy toyPrimitives msg sig pk).md.toList
+          pk.pkSeed (schemeParts toy toyPrimitives msg sig pk).forsAdrs)
+        sig.hypertree pk.pkSeed (schemeParts toy toyPrimitives msg sig pk) = pk.pkRoot) :=
+  verifyInternal_cases (vp := toy) (prims := toyPrimitives) sk msg sig pk hverify
+
+/-- Extractor soundness at this bundle, with no verification hypothesis and an arbitrary public
+key. -/
+example (sk : toyPrimitives.SkSeed) (pk : PublicKeyCore toyPrimitives.core) (msg : List Byte)
+    (sig : GeneralScheme.SignatureCore toy toyPrimitives.core) (target : Fin toyParams.k)
+    {w : Witness toy toyPrimitives} (hw : findWitness sk pk msg sig target = some w) :
+    w.Valid sk pk msg sig :=
+  findWitness_sound (vp := toy) (prims := toyPrimitives) sk pk msg sig target hw
+
+/-! ### Ledger pins
+
+The hypertree arm's WOTS+ public-key and chain-step addresses at an advanced position reach their
+ledgers through `wotsLeafAdrs_eq_wotsInstanceAdrs`, as the library docstring says they do without a
+bridge.  These fail if that rewrite or a ledger stops matching the arm's addresses. -/
 
 /-- The WOTS+ public-key address the hypertree arm names at an advanced position is a listed target,
 through `wotsLeafAdrs_eq_wotsInstanceAdrs`. -/
@@ -1074,6 +1136,54 @@ example (parts : DigestParts toy.params) (j : ℕ)
       wotsStepAddresses toy := by
   rw [wotsLeafAdrs_eq_wotsInstanceAdrs]
   exact mem_wotsStepAddresses_of_lt ((LayerPosition.initial toy parts).advance j hj) i ht
+
+/-! ### Encoded distinctness at approved profiles
+
+The three encoded-distinctness lemmas have no caller, so each is applied here to
+`approvedEncodedTargetLedgerConditions`, the route their docstring names, at every approved FIPS 205
+set: the SHA-2 sets, with their compressed-address key fallback, and the SHAKE sets alike.  These
+fail if the conditions those lemmas take drift so that an approved profile no longer discharges
+them. -/
+
+-- Control: the approved sets include both hash families, so both routes inside
+-- `approvedEncodedTargetLedgerConditions` are instances of the three examples below.
+example : FipsParameterSet.SLHDSA_SHA2_128s.hashFamily = .sha2 ∧
+    FipsParameterSet.SLHDSA_SHAKE_128s.hashFamily = .shake := ⟨rfl, rfl⟩
+
+/-- Two FORS leaf targets named by two digests carry equal encoded tweaks only when the two digests
+agree on both indices and the two FORS coordinates agree. -/
+example (ps : FipsParameterSet) {parts parts' : DigestParts ps.validatedParams.params}
+    {md md' : List Byte} {i i' : Fin ps.validatedParams.params.k}
+    (hkey : (approvedPrimitives ps).adrsToKey
+        (forsNodeAdrs parts.forsAdrs 0 (forsSigLeafIndex ps.validatedParams.params md i.val)) =
+      (approvedPrimitives ps).adrsToKey
+        (forsNodeAdrs parts'.forsAdrs 0
+          (forsSigLeafIndex ps.validatedParams.params md' i'.val))) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf ∧ i = i' ∧
+      forsIdx ps.validatedParams.params md i.val = forsIdx ps.validatedParams.params md' i'.val :=
+  forsLeafAdrsKey_injective_of_parts (approvedEncodedTargetLedgerConditions ps) hkey
+
+/-- The same for FORS internal nodes. -/
+example (ps : FipsParameterSet) {parts parts' : DigestParts ps.validatedParams.params}
+    {md md' : List Byte} {i i' : Fin ps.validatedParams.params.k} {z z' : ℕ} (hz : 0 < z)
+    (hza : z ≤ ps.validatedParams.params.a) (hz' : 0 < z') (hza' : z' ≤ ps.validatedParams.params.a)
+    (hkey : (approvedPrimitives ps).adrsToKey
+        (forsNodeAdrs parts.forsAdrs z
+          (forsSigLeafIndex ps.validatedParams.params md i.val / 2 ^ z)) =
+      (approvedPrimitives ps).adrsToKey
+        (forsNodeAdrs parts'.forsAdrs z'
+          (forsSigLeafIndex ps.validatedParams.params md' i'.val / 2 ^ z'))) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf ∧ i = i' ∧ z = z' ∧
+      forsIdx ps.validatedParams.params md i.val / 2 ^ z =
+        forsIdx ps.validatedParams.params md' i'.val / 2 ^ z' :=
+  forsTreeAdrsKey_injective_of_parts (approvedEncodedTargetLedgerConditions ps) hz hza hz' hza' hkey
+
+/-- And for FORS root compressions. -/
+example (ps : FipsParameterSet) {parts parts' : DigestParts ps.validatedParams.params}
+    (hkey : (approvedPrimitives ps).adrsToKey (forsPkAdrs parts.forsAdrs) =
+      (approvedPrimitives ps).adrsToKey (forsPkAdrs parts'.forsAdrs)) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf :=
+  forsRootAdrsKey_injective_of_parts (approvedEncodedTargetLedgerConditions ps) hkey
 
 /-! ### Game-shape pins
 
@@ -1293,6 +1403,7 @@ def main : IO Unit := do
   checkHonestForgery
   checkCollapsedForgery
   checkCollidedForgery
+  checkUnverifiedForsArm
   checkHypertreeArm "B" sigB 0 2 0 forgedForsPk
   checkHypertreeArm "C" sigC 1 2 0 divergedRoot
   checkHypertreeCollision "E" sigE 1 1 sigERecoveredRoot0

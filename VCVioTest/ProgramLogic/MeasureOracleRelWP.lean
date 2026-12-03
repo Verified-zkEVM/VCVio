@@ -23,6 +23,8 @@ public section
 open OracleSpec OracleComp
 open OracleComp.ProgramLogic.Relational
 
+-- This fails if a module this file imports starts importing Mathlib's `PMF`. The `usesPMF` linter
+-- sees uses of `PMF`, not imports (gotcha 10).
 run_cmd do
   let env ← Lean.getEnv
   if env.contains `PMF then
@@ -30,6 +32,10 @@ run_cmd do
 
 namespace VCVioTest.ProgramLogic.MeasureOracleRelWP
 
+-- On real-valued `ProbComp` outputs, `simp` decides the relational WP of two pures and closes the
+-- diagonal coupling. This fails if `MAlgRelOrdered.relWP_pure`, `relWP_iff_couplingPost` or
+-- `couplingPost_refl` loses `@[simp]`, or if the relational instance comes to need countable
+-- outputs.
 example (a b : ℝ) (R : ℝ → ℝ → Prop) :
     MAlgRelOrdered.RelWP (pure a : ProbComp ℝ) (pure b : ProbComp ℝ) R ↔ R a b := by
   simp
@@ -55,6 +61,10 @@ example (mx my : ProbComp ℝ) :
       1 - eRelWP mx my (RelPost.indicator (EqRel ℝ)) :=
   statEDist_eq_one_sub_eRelWP_eqRel mx my
 
+-- A weighted oracle whose reachable answer `true` has mass zero. Couplings ignore that answer,
+-- pure-side anchoring gives it no weight, and the relational instance and its `simp` rules need no
+-- uniform answers. This fails if a rule here reads supports instead of measures or comes to need
+-- `UniformAnswerMeasure`.
 /-- A finite oracle whose true branch is operationally possible but has zero mass. -/
 abbrev weightedSpec : OracleSpec (Fin 1) := Fin 1 →ₒ Bool
 
@@ -76,6 +86,16 @@ example : RelTriple (pure false : OracleComp weightedSpec Bool)
     exact ExpectationWP.couplingPost_refl (MeasureTheory.Measure.dirac false)
   exact relTriple_iff_relWP.1 (relTriple_post_mono (relTriple_symm (relTriple_iff_relWP.2 h))
     fun _ _ h ↦ h.symm)
+
+/-- A pure side anchors the coupled expectation to the unary expectation and gives the reachable
+answer `true`, which has mass zero, no weight: against `pure false` the coupled expectation is
+`post false false`. This fails if anchoring reads the support or ignores the chosen
+`AnswerMeasure`. -/
+example (post : Bool → Bool → ENNReal) :
+    eRelWP (pure false : OracleComp weightedSpec Bool)
+        (weightedSpec.query 0 : OracleComp weightedSpec Bool) post = post false false := by
+  rw [eRelWP_pure_left, OracleComp.ProgramLogic.wp_liftM_query]
+  simp [AnswerMeasure.toMeasure, PFunctor.AnswerMeasure.toMeasure]
 
 example (a b : ℝ) (R : ℝ → ℝ → Prop) :
     MAlgRelOrdered.RelWP (pure a : OracleComp weightedSpec ℝ)

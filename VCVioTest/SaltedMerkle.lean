@@ -18,7 +18,7 @@ messages and salts and tagged oracle inputs:
 * depth `d = 0`, where an opening lists at most one distinct pair;
 * an honest commitment for an explicit hash function, opened and checked by evaluation;
 * `MTExtract` evaluated on a small explicit database;
-* concrete P2, sharp P3, and the seven-cell extraction bound.
+* the P2 error bound at two output sizes, sharp P3, and the seven-cell extraction bound.
 -/
 
 public section
@@ -54,7 +54,11 @@ example (rt : Bool) (ans : PartialVec 4 Bool) (td : Td Bool Bool 2) (log : Query
     (h : pairs enc 2 rt ans (opening 2 ans.dom td) = some log) : log.length ≤ 7 :=
   length_pairs_opening_le enc rt ans _ td log h
 
-/-! ## Concrete P2 -/
+/-! ## The P2 error bound
+
+`comErrorBound` with no prior calls, at three and at ninety-seven hash outputs, where the universal
+cap and the constant-24 estimate are active. These fail if its formula changes. The encoding `enc3`
+defined here also serves the P3 section. -/
 
 /-- A tagged encoding with three possible hash outputs. -/
 def enc3 :
@@ -167,7 +171,12 @@ and the leaves swap. -/
 example : (extract enc 1 true (Function.update D (.inl (false, true)) (some true))).1 =
     ![some false, some true] := by decide
 
-/-! ## Typed perfect trees and prescribed checks -/
+/-! ## Typed perfect trees and prescribed checks
+
+Layouts and orders, by evaluation: where trapdoors store labels, which bit `perfectEquiv` reads
+first, the order in which `pairs` and `leafLog` list queries, and the checks that reject an absent
+salt, a swapped sibling or an out-of-domain entry. Each fails if that layout, order or rejection
+changes. -/
 
 /-- The depth-zero trapdoor stores its only leaf at the root. -/
 example : (honestTree enc 0 H (fun _ => true) (fun _ => false)).2.2 =
@@ -234,7 +243,12 @@ example : (extract enc 0 true Database.empty).2.2.getRootValue = some true ∧
 /-- With an empty answer domain, the empty opening has no checks. -/
 example : pairs enc 0 true (fun _ => none) (opening 0 ∅ tdBot) = some [] := by decide
 
-/-! ## Overlapping oracle roles and ordered collisions -/
+/-! ## Overlapping oracle roles and ordered collisions
+
+Each role reaches the oracle through its own encoding. When the leaf and node encodings coincide,
+both roles read the same database cell, and on a table with a collision the extractor takes the
+least candidate in either role. These fail if `queryImpl` routes a role or orders the children
+differently, or if the extractor's resolution or ordering changes. -/
 
 /-- Leaf and node encodings have identical ranges. -/
 def overlapEnc : QueryEncoding (Bool × Bool) Unit Unit (Bool × Bool) Bool where
@@ -242,6 +256,14 @@ def overlapEnc : QueryEncoding (Bool × Bool) Unit Unit (Bool × Bool) Bool wher
   node _ := id
   leaf_injective _ := Function.injective_id
   node_injective _ := Function.injective_id
+
+/-- Each role queries the oracle at its own encoding, with node children in order: under the tagged
+encoding a leaf query is `.inr` of its payload and a node query is `.inl` of its two children. This
+fails if `QueryEncoding.encodeQuery` swaps the children or routes a role through the other
+encoding. -/
+example : enc.queryImpl (.leaf () (true, false)) = (X →ₒ Bool).query (.inr (true, false)) ∧
+    enc.queryImpl (.node () true false) = (X →ₒ Bool).query (.inl (true, false)) :=
+  ⟨rfl, rfl⟩
 
 /-- A single supported input serves both roles. -/
 def overlapD : Database (Bool × Bool) Bool
@@ -276,7 +298,13 @@ example : (extract overlapEnc 0 true collisionD).1 = ![some false] ∧
 example : collisionD (false, true) = some true ∧ collisionD (true, false) = some true ∧
     (false, true) ≠ (true, false) := by decide
 
-/-! ## Randomized algorithms in the general interface -/
+/-! ## Randomized algorithms in the general interface
+
+Commitments whose algorithms sample coins fit the general interface, and its completeness
+experiment passes the opened proof to `Check`. `coinVC`, whose check ignores its coin on honest
+proofs, is perfectly complete against every oracle function, and a variant that always tosses its
+coin is not. These fail if the interface stops admitting randomized algorithms, or if
+`completenessExp` changes what `Check` receives or how its coins enter. -/
 
 /-- A toy commitment whose `Open` appends a fresh, ignored coin and whose `Check` tosses a coin on
 a malformed proof. Neither algorithm is deterministic, and the general interface holds it. -/
@@ -286,6 +314,29 @@ def coinVC : VectorCommitment Bool Bool Bool Unit Unit (Bool × Bool) 1 where
     let b ← $ᵗ Bool
     pure (true, b)
   check _ _ pf := if pf.1 then pure true else OracleComp.liftComp ($ᵗ Bool) _
+
+/-- The toy commitment is perfectly complete against every oracle function, hence for every oracle
+distribution. -/
+theorem coinVC_perfectlyCompleteForAll : coinVC.PerfectlyCompleteForAll := by
+  intro H m Q b hb
+  revert hb
+  simp [VectorCommitment.completenessExp, coinVC]
+
+/-- The same commitment with a `Check` that tosses its coin on every proof. -/
+def coinTossVC : VectorCommitment Bool Bool Bool Unit Unit (Bool × Bool) 1 where
+  commit _ := pure ((), ())
+  opening _ _ := do
+    let b ← $ᵗ Bool
+    pure (true, b)
+  check _ _ _ := OracleComp.liftComp ($ᵗ Bool) _
+
+/-- A check that tosses its coin on an honest proof can reject it, so `coinTossVC` is not perfectly
+complete: against the oracle that always answers `true`, the experiment can return `false`. -/
+theorem not_coinTossVC_perfectlyCompleteForAll : ¬ coinTossVC.PerfectlyCompleteForAll := by
+  intro h
+  exact Bool.false_ne_true (h (fun _ ↦ true) (fun _ ↦ true) ∅ false
+    (by simp [VectorCommitment.completenessExp, coinTossVC, VectorCommitment.fixedOracleImpl,
+      QueryImpl.simulateQ_add_liftM_left, simulateQ_id']))
 
 /-! ## Universe canaries -/
 

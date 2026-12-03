@@ -25,7 +25,10 @@ namespace MLDSA.Test
 
 /-! ## Concrete parameter-set interfaces -/
 
--- All parameter sets expose their byte encodings and arithmetic carrier types to importers.
+-- Each parameter set's encoding and primitive bundle unfolds for importers. One field per bundle
+-- checks its `@[expose]`, and the fields that the bundles share through `concreteEncoding` and
+-- `concretePrimitives` are checked once: ML-DSA-65's carriers here, its encodings by the
+-- serializers below. This fails if a bundle loses `@[expose]` or a carrier stops unfolding.
 example (bytes : ByteArray) : mldsa44Encoding.EncodedPK := bytes
 example (value : High) : mldsa44Primitives.High := value
 

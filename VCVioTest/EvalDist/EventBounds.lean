@@ -14,9 +14,10 @@ public import VCVio.OracleComp.SimSemantics.OptionT.Basic
 # Event bounds, support characterizations, and uniform counting
 
 These checks exercise the `Pr{…}[…]` forms of support characterizations of probability-one
-events, support-indexed comparison and conditional lower bounds when the computation can fail,
-wrapped optional games simulated from a sampled state, and the boundary and negative cases of
-counting statements about uniform samples. Nothing here imports a discrete probability backend.
+events, conditional bounds on reachable draws when attachment is only weakly lawful,
+support-indexed comparison and conditional lower bounds when the computation can fail, wrapped
+optional games simulated from a sampled state, and the boundary and negative cases of counting
+statements about uniform samples. Nothing here imports a discrete probability backend.
 The game shapes follow interactive-protocol security definitions: a stateful oracle
 implementation, an initial state sampled once, and an `OptionT`-wrapped execution whose failures
 are excluded from the observed event.
@@ -36,12 +37,37 @@ namespace VCVioTest.EventBounds
 
 universe v
 
+/-! ## An abstract lawful monad
+
+At any `m : Type → Type v`, `simp` bounds an event by one, and the conditional bound on reachable
+draws needs only `WeaklyLawfulMonadAttach`. These fail if `prEvent_le_one` leaves the simp set, or
+if the attach section of `VCVio/EvalDist/ProbabilityBounds.lean` comes to need
+`LawfulMonadAttach`. -/
+
 section monad
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]
-  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α : Type}
+  [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β : Type}
 
 example (mx : m α) (p : α → Prop) : Pr{let x ← mx}[p x] ≤ 1 := by simp
+
+/-- The conditional bound only needs to hold on reachable draws. -/
+example [MonadAttach m] [WeaklyLawfulMonadAttach m]
+    (mx : m α) (f : α → m β) (q : β → Prop) {ε : ℝ≥0∞}
+    (h : ∀ a ∈ support mx, Pr{let y ← f a}[q y] ≤ ε) :
+    Pr{let y ← mx >>= f}[q y] ≤ ε :=
+  prEvent_bind_le_of_forall_le_of_support mx f q h
+
+-- Control: a weakly lawful attachment does not give a lawful one, so the bound above would stop
+-- applying if it came to need `LawfulMonadAttach`.
+/--
+error: failed to synthesize instance of type class
+  LawfulMonadAttach m
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+-/
+#guard_msgs in
+example [MonadAttach m] [WeaklyLawfulMonadAttach m] : LawfulMonadAttach m := inferInstance
 
 end monad
 
@@ -105,7 +131,11 @@ example {α β : Type} (mx : OptionT ProbComp α) (f : α → OptionT ProbComp �
 
 end game
 
-/-! ## Universe-polymorphic oracle measures -/
+/-! ## Universe-polymorphic oracle measures
+
+The AE sequencing rule and the support characterization at oracle answers and results in
+`Type (w + 1)`. They fail if either ties the index universe to the answer universe or pins answers
+to `Type 0`. -/
 
 section oracleUniverse
 

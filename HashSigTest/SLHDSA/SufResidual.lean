@@ -110,7 +110,9 @@ the reverse, and both are asserted in both directions.
 
 ## The pins
 
-The seven `example`s are the profile's own `decide` pins, inherited with the copied block.
+The seven `decide` examples, inherited with the copied block, pin the toy profile's derived widths
+(`w`, `len`, `m`, the three digest split widths and `t`), which the run-time checks rely on. They
+fail if a `Params` width formula changes at this size.
 -/
 
 public section
