@@ -95,7 +95,9 @@ private def realRun := firstAnswers
 -- coefficients `[3, 3]` and coefficient zero on the invalid handle 99. They fail if allocation,
 -- `add`, `smul`, invalid-handle lookup or coefficient tracking changes.
 example : tracked.1 = (4, true) := by decide
-example : (mapTbl (fun _ => Prod.snd) tracked.2) () = realRun.2 () := by decide
+/-- The real model's table of the discrete program, pinned to its values: the tracking model's
+agreement with it is `runGen_tracking_map_snd`, so only a literal can catch a wrong value. -/
+example : realRun.2 () = [2, 3, 5, 1, 1] := by decide
 example : (lookup tracked.2 () 4).2 = 1 := by decide
 example : ((List.range 2).map (lookup tracked.2 () 4).1) = [3, 3] := by decide
 example : (lookup tracked.2 () 4).1 99 = 0 := by decide
@@ -271,10 +273,31 @@ example : (lookup pairingTracked.2 .gₜ 1).1.2 0 0 = 2 := by
   unfold pairingTracked
   rw [pairing_model_eq]
   decide
-example : (mapTbl (fun _ => Prod.snd) pairingTracked.2) .gₜ = pairingRealRun.2 .gₜ := by
-  unfold pairingTracked pairingRealRun
-  rw [pairing_model_eq, pairing_real_eq]
+
+/-- The real model's target table of the pairing program, pinned to its values. The literal is
+built at the table's element type `PFam F F F .gₜ`, so `decide` finds its instance through
+`instDecidableEqPFam`. -/
+example : pairingRealRun.2 .gₜ = ([(6 : F), (5 : F)] : List (PFam F F F .gₜ)) := by
+  unfold pairingRealRun
+  rw [pairing_real_eq]
   decide
+
+-- Without `instDecidableEqPFam`, `decide` finds no instance for the pinned table.
+attribute [-instance] GroupModel.instDecidableEqPFam in
+example : True := by
+  fail_if_success
+    have : pairingRealRun.2 .gₜ = ([(6 : F), (5 : F)] : List (PFam F F F .gₜ)) := by
+      unfold pairingRealRun
+      rw [pairing_real_eq]
+      decide
+  trivial
+
+/-- `decide` separates the order of the entries: the swapped table is refuted. -/
+example : pairingRealRun.2 .gₜ ≠ ([(5 : F), (6 : F)] : List (PFam F F F .gₜ)) := by
+  unfold pairingRealRun
+  rw [pairing_real_eq]
+  decide
+
 example : evReprT pairing [2] [3] [] (lookup pairingTracked.2 .gₜ 1).1 = 5 := by
   unfold pairingTracked
   rw [pairing_model_eq]

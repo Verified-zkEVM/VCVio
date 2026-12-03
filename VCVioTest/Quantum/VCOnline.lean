@@ -96,7 +96,11 @@ private noncomputable def readOnce :
     QuantumComp LocalSig.instruments readSpec (fun _ ↦ Unit) workReg :=
   .queryBind () (QReg.of Unit) (Equiv.refl _) (fun _ ↦ .pure ())
 
+/-- The read makes exactly one call: budget one suffices and budget zero does not. -/
 example : readOnce.IsTotalQueryBound 1 := by
+  simp [readOnce, QuantumComp.isTotalQueryBound_queryBind_iff]
+
+example : ¬ readOnce.IsTotalQueryBound 0 := by
   simp [readOnce, QuantumComp.isTotalQueryBound_queryBind_iff]
 
 /-- A read-only wrapper charges its input trace once, independently of its outcome law. -/

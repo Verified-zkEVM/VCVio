@@ -187,8 +187,8 @@ example (oa : AddWriterT ℝ≥0∞ ProbComp ℝ)
 
 example (oa : ℝ → AddWriterT ℝ≥0∞ ProbComp α)
     (h : Measurable fun r ↦ 𝒟[(oa r).costs]) :
-    Measurable fun r ↦ (oa r).expectedCost id :=
-  AddWriterT.measurable_expectedCost oa h measurable_id
+    Measurable fun r ↦ (oa r).expectedCost id := by
+  fun_prop
 
 example (oa : AddWriterT ℝ≥0∞ ProbComp α) (t : ℝ≥0∞) :
     Pr{let c ← oa.costs}[t < c] * t ≤ oa.expectedCost id :=
