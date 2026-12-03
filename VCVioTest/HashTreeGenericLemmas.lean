@@ -14,9 +14,8 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 /-!
 # Generic lemmas for hash-tree proofs on toy instances
 
-Each section applies one generic lemma in the shape a hash-based signature proof uses:
-annotated reads of a lazy oracle, the Wald identities, retry loops, and a cost growing by two
-per query, with and without an invariant.
+The examples exercise annotated oracle reads, Wald bounds and a retry loop. Two cost examples
+allow a charge of two per counted query. The second uses an invariant on the handler state.
 -/
 
 public section

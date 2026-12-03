@@ -21,11 +21,12 @@ success count by one with probability `p` and otherwise leaves it unchanged. Unl
 For every computation run with such a handler from any state, the two Wald identities hold as
 inequalities, with expectations over the final state of the run:
 
-* `E[v] + p * n₀ ≤ v₀ + p * E[n]`;
-* `E[(v / p - n) ^ 2] + ((1 - p) / p) * n₀ ≤ (v₀ / p - n₀) ^ 2 + ((1 - p) / p) * E[n]`,
+* `E[v] + p * n₀ ≤ v₀ + p * E[n]`. Here the coefficient is `ENNReal.ofReal p`.
+* For `p > 0`,
+  `E[(v / p - n) ^ 2] + ((1 - p) / p) * n₀ ≤ (v₀ / p - n₀) ^ 2 + ((1 - p) / p) * E[n]`.
 
-where `n` and `v` are the final trial and success counts and `n₀` and `v₀` the initial ones. The
-computation may choose its queries and when to stop based on earlier answers. Both follow from
+Here `n` counts trials and `v` counts successes in the final state. Their initial values are
+`n₀` and `v₀`. Earlier answers may determine the next query and when to stop. Both bounds follow from
 `QueryImpl.run_compensated`, since a trial raises the left side and the right side of each
 identity by the same expected amount.
 
@@ -54,9 +55,9 @@ namespace OracleComp.BernoulliMoment
 variable {ι σ γ : Type} {spec : OracleSpec ι}
 
 /-- `CountsTrialsUncapped so trials successes p` says that each query `t` of `so`, from each state
-`s`, does one of two things. Either every reachable result leaves `trials` and `successes`
-unchanged, or the query is a trial: every reachable result has `trials` one higher and
-`successes` one higher or unchanged, and `successes` rises with probability exactly `p`. -/
+`s`, does one of two things. A nontrial leaves both counts unchanged on every supported
+outcome. A trial increments `trials` by one and increments `successes` by either zero or one. The probability of an increment
+in `successes` is `ENNReal.ofReal p`. -/
 @[expose] def CountsTrialsUncapped (so : QueryImpl spec (StateT σ ProbComp))
     (trials successes : σ → ℕ) (p : ℝ) : Prop :=
   ∀ t s,
