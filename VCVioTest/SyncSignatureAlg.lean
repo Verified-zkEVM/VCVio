@@ -6,6 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.CryptoFoundations.SyncSignatureAlg
+public import VCVio.CryptoFoundations.AggregateSignatureAlg.Synchronized
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.EvalDist.Instances.OptionT
 
@@ -32,6 +33,12 @@ public section
 namespace VCVioTest.SyncSignatureProbe
 
 open ENNReal OracleComp SyncSignatureAlg
+
+/-- A failed callback at a fresh epoch consumes that epoch even for a different next message. -/
+example : ¬ AggregateSignatureAlg.Synchronized.AllEpochsFresh emptyHistory
+    [((false, false), (none : Option Unit)), ((false, true), some ())] := by
+  rw [AggregateSignatureAlg.Synchronized.allEpochsFresh_emptyHistory_iff]
+  decide
 
 /-- One-epoch honest signing always returns the accepted unit signature. -/
 @[expose] def honest : SyncSignatureAlg ProbComp Unit Unit Unit Unit (Fin 1) where

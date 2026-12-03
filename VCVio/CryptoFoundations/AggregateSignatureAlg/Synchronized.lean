@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.AggregateSignatureAlg
+public import VCVio.CryptoFoundations.SyncSignatureAlg.Unforgeability
 
 /-! # Synchronized aggregate signatures in the certified-key model
 
@@ -40,6 +41,46 @@ abbrev Forgery (Period M SK S : Type) := (Period × M) × (List (SK × M) × Lis
 /-- Period equality decides whether the complete signing log respects synchronization. -/
 instance {Period M : Type} [DecidableEq Period] (signed : List (Period × M)) :
     Decidable (OnePerPeriod signed) := inferInstanceAs (Decidable (signed.map Prod.fst).Nodup)
+
+/-- Every request in a chronological signing trace enters the unused-epoch branch of
+`SyncSignatureAlg.signingKernelOracle`. The trace includes the callback's optional answer. -/
+@[expose] def AllEpochsFresh {E M S : Type} [DecidableEq E]
+    (history : SyncSignatureAlg.History E M S) :
+    List ((E × M) × Option S) → Prop
+  | [] => True
+  | ((ep, msg), answer) :: rest =>
+    history ep = none ∧ AllEpochsFresh (SyncSignatureAlg.record history ep msg answer) rest
+
+/-- The guarded signer accepts each request exactly when its period occurs once in the trace
+and was unused in the initial history. A callback returning `none` still occupies its period. -/
+theorem allEpochsFresh_iff {E M S : Type} [DecidableEq E]
+    (history : SyncSignatureAlg.History E M S) (log : List ((E × M) × Option S)) :
+    AllEpochsFresh history log ↔ OnePerPeriod (log.map Prod.fst) ∧
+      ∀ entry ∈ log, history entry.1.1 = none := by
+  induction log generalizing history with
+  | nil => simp [AllEpochsFresh, OnePerPeriod]
+  | cons entry rest ih =>
+    obtain ⟨⟨ep, msg⟩, answer⟩ := entry
+    by_cases h : history ep = none
+    · have hnext (e : E) : SyncSignatureAlg.record history ep msg answer e = none ↔
+          e ≠ ep ∧ history e = none := by
+        by_cases he : e = ep
+        · subst e
+          simp [SyncSignatureAlg.record_unused history ep msg answer h]
+        · rw [SyncSignatureAlg.record_other history ep e msg answer he]
+          simp [he]
+      simp only [AllEpochsFresh, h, true_and, ih, OnePerPeriod, List.map_cons, List.nodup_cons,
+        List.forall_mem_cons, hnext]
+      simp only [List.mem_map, not_exists, not_and, Prod.exists] at *
+      grind
+    · simp [AllEpochsFresh, h]
+
+/-- Starting with empty history, the signing-oracle guard on the whole trace is exactly the
+aggregate experiment's once-per-period condition on the requests. -/
+theorem allEpochsFresh_emptyHistory_iff {E M S : Type} [DecidableEq E]
+    (log : List ((E × M) × Option S)) :
+    AllEpochsFresh SyncSignatureAlg.emptyHistory log ↔ OnePerPeriod (log.map Prod.fst) := by
+  simp [allEpochsFresh_iff, SyncSignatureAlg.emptyHistory]
 
 /-- A certified-key adversary with ambient oracle access and an honest signing oracle. -/
 structure UnforgeableAdversary {ι : Type u} {spec : OracleSpec ι} {Period M PK SK S : Type}
