@@ -47,6 +47,8 @@ final trial and success counts. With `α = 0` and `β = 1` it says
   balance.
 * `OracleComp.BernoulliMoment.run_reserve`: from zero counts, the expected final reserve equals
   `price p α β` times the expected final trial count.
+* `OracleComp.BernoulliMoment.tsum_prEvent_mul_eq_of_ite`: the expectation of a function with one
+  value on an event and another off it.
 
 ## Implementation notes
 
@@ -101,7 +103,9 @@ theorem step_balance {p α β : ℝ} (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α
   simp only [balance, price, Nat.cast_add, Nat.cast_one, left]
   linear_combination step hp.ne' α β v n
 
-private theorem mean_two {γ : Type} (m : ProbComp γ) (f : γ → ℝ≥0∞) (hit : γ → Prop)
+/-- If `f` equals `yes` on the outcomes of `m` that satisfy `hit` and `no` on its other outcomes,
+then its expectation under `m` is `Pr[hit] * yes + Pr[¬ hit] * no`. -/
+theorem tsum_prEvent_mul_eq_of_ite {γ : Type} (m : ProbComp γ) (f : γ → ℝ≥0∞) (hit : γ → Prop)
     [DecidablePred hit] (yes no : ℝ≥0∞)
     (two : ∀ z ∈ support m, f z = if hit z then yes else no) :
     (∑' z, Pr{let u ← m}[u = z] * f z) =
@@ -162,7 +166,7 @@ theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes
     simp_rw [ih]
     rcases localLaw t s with idle | ⟨room, rate, counts⟩
     · let b := ENNReal.ofReal (balance p α β q (successes s) (trials s))
-      have h := mean_two ((so t).run s)
+      have h := tsum_prEvent_mul_eq_of_ite ((so t).run s)
           (fun z => ENNReal.ofReal (balance p α β q (successes z.2) (trials z.2)))
           (fun _ => True) b b (fun z hz => by
         simp only [ite_self, b, (idle z hz).1, (idle z hz).2])
@@ -172,7 +176,7 @@ theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes
         rw [prEvent_not_eq_one_sub, show Pr{let z ← (so t).run s}[hit z] = _ from rate,
           ENNReal.ofReal_sub _ hp.le]
         simp
-      rw [mean_two ((so t).run s) _ hit
+      rw [tsum_prEvent_mul_eq_of_ite ((so t).run s) _ hit
         (ENNReal.ofReal (balance p α β q (successes s + 1) (trials s + 1)))
         (ENNReal.ofReal (balance p α β q (successes s) (trials s + 1))) (fun z hz => by
         obtain ⟨n, cases⟩ := counts z hz

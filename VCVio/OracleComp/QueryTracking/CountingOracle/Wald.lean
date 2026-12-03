@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.CountingOracle.AdaptiveMoment
 public import VCVio.OracleComp.SimSemantics.StateT.Compensated
-import all VCVio.OracleComp.QueryTracking.CountingOracle.AdaptiveMoment
 
 /-!
 # Wald identities for Bernoulli trials without a cap
@@ -92,7 +91,7 @@ theorem CountsTrialsUncapped.mean_step {so : QueryImpl spec (StateT σ ProbComp)
       tsum_prEvent_mul_of_const_on_support m fun z hz => by rw [(idle z hz).1]]
   let hit (z : spec.Range t × σ) := successes z.2 = successes s + 1
   have rate : Pr{let z ← m}[hit z] = ENNReal.ofReal p := rate
-  rw [mean_two m _ hit (value (successes s + 1) (trials s + 1))
+  rw [tsum_prEvent_mul_eq_of_ite m _ hit (value (successes s + 1) (trials s + 1))
       (value (successes s) (trials s + 1)) (fun z hz => by
         obtain ⟨n, cases⟩ := counts z hz
         by_cases h : hit z
