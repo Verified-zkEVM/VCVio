@@ -65,7 +65,7 @@ justifies using the byte-level program with the later runtime's oracle ports.
 
 Lean proves domain restriction in `experimentRestricted_eq_experiment`,
 the fixed-table identity in `experiment_eq_lintegral_fixed_table`, and
-the runtime identity in the observation module.
+the runtime identity in `experiment_eq_runtime_of_subset`.
 [Finite domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/FiniteDomain.lean) ·
 [Weighted evaluation](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean) ·
 [Runtime observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/Runtime/Observer.lean)
@@ -99,6 +99,16 @@ The canonical representation retains the byte-level request and signature
 law. The fixed-table evaluator and the compiled program therefore give
 the same winning mass, including exact log entries for rejected signing
 attempts.
+
+To see the inverse explicitly, let $x_i$ be the next node's address,
+$T$ the current table, and $Y_i$ the proposed response. Exchange
+$(T,Y_i)$ for $(T[x_i\gets Y_i],T(x_i))$. Holding the already sampled
+children fixed makes this a transposition of two coordinates. The
+reverse sweep recovers those children after undoing all later exchanges.
+The distinct node types and positions keep the installed responses in
+distinct cells. Induction over the same order shows that evaluating the
+honest graph on the resulting table gives the assigned children at each
+step. This includes the children used to compute the public root.
 
 Lean uses `uniformSample_full_with_seed` and
 `advantage_eq_mean_fullWireWinMass_of_subset`.
@@ -170,6 +180,28 @@ The charge is $v/N$. Outside that event its decision agrees under
 the two tables.
 
 The direct-rank estimate is `joint_rankKrausWeight_average_le`.
+
+For the root comparison, keep the oracle samples and branch labels in
+orthogonal registers with their square-root weights. Let $\psi$ and $\phi$
+denote the executions with the full and reference tables, and let $\Pi$
+select the winning outcomes. Write $w_i$ for the average query weight in
+the disagreement subspace at direct-query rank $i$. Adjacent hybrids
+have a common suffix after the changed call. That suffix is a
+contraction. Applying the triangle inequality and the two-block
+estimate gives
+
+$$
+ \|\Pi\psi\|
+ \le \|\Pi\phi\|+2\sum_{i=1}^q\sqrt{w_i}
+ \le \|\Pi\phi\|+2q/\sqrt N .
+$$
+
+The reference arrival weights in the two disjoint prefix blocks sum to
+at most one. Each block contributes its weight times $1/N$, so this
+estimate spends one $1/N$ per rank. The good-event mass is measured in
+the original sampling law. Exceptional setups contribute their
+probability after squaring.
+
 The full combination is `advantage_le_jointFullVerifierNoHitWinMass`.
 The trace comparison uses `wire_verify_log_eq_map` and
 `wire_verify_log_length_le`.
@@ -214,6 +246,15 @@ signature encoding gives the exact submitted bytes in that reply. This
 contradicts strong freshness. A different nonce on the same request
 can still yield a fresh digest address.
 
+The log invariant asserts that each entry is the result of executing the
+signer on its exact request, with the nonce assigned to that frame.
+An equal digest address gives equal nonces and frames by injectivity of
+the digest input. Injectivity of successful framing then gives the
+same request, including its context. The canonical signature at that
+address is determined by the same key, nonce and digest. Its encoding
+is therefore the same byte string as the successful reply in the log.
+Lean proves this contradiction in `not_loggedDigestAddress_of_canonical`.
+
 Take the two event indicators and add them, which permits overlap.
 This gives $P_0$ at most the sum of the structural-hit mass and the
 fresh covered-digest mass. Lean proves the split in
@@ -251,6 +292,20 @@ of all canonical nodes never multiplies the per-input target probability.
 Lean proves this for the actual verifier-log event in
 `sum_uniformVerifierTargetHit_le` and averages over separated setups in
 `meanPrefixSeparatedVerifierTargetHitMass_le`.
+
+For an eligible input, let $p=1/N$ be the uniform mark probability.
+A specific matching answer appears in the patched table with probability
+$2^{-240}$. A specific nonmatching answer appears with probability
+$(1-p)/((1-p)2^{240})$, also $2^{-240}$. Ineligible positions always
+keep uniform baseline answers. The construction uses independent
+labels and baseline cells at each address.
+
+Conditional on the baseline and the forgery from that run, the ordered
+verifier log is fixed. Its eligible addresses each have probability
+$1/N$ of a mark. The first marked address in the log is also the first
+mark reached under the patched verifier, because the answers agree
+before that address. This is why the proof can use the fixed log to
+bound the actual patched verification event.
 [Structural search](../../HashSig/SLHDSA/SHAKE128s/Quantum/Structural/TargetSearch.lean)
 
 ## 6. Bound fresh FORS coverage with adaptive signing
@@ -295,6 +350,30 @@ query estimate controls the change in $\sqrt{\Phi}$ by a term of size
 $\sqrt{12Mt}$. The proof uses the compressed update on a single cell and
 bounds the cross terms of its empty and occupied components.
 
+For the signing estimate, fix the surrounding database entries. Let
+$w(y)$ be a successor completion probability for answer $y$, and let
+$\mu$ and $\sigma^2$ be its mean and variance under a uniform answer.
+With $g(x)=2x-x^2$, the mean of $g(w)$ is $g(\mu)-\sigma^2$. Since $g$
+is 2-Lipschitz on $[0,1]$, the variance of the scored answers is at most
+$4\sigma^2$. Let $t_0$ and $W$ be the empty and occupied masses at the
+read cell, with $t=t_0+W$. The empty component gives a uniform read.
+Cauchy–Schwarz bounds its interference with the occupied component.
+The weighted read therefore has mass at most
+
+$$
+ (g(\mu)-\sigma^2)t + 4\sqrt{\sigma^2t_0 W}+W
+ \le g(\mu)t+5W .
+$$
+
+Use $4\sqrt{x y}\le x+4y$ with $x=\sigma^2t_0$ and $y=W$ for the
+inequality. The drop by the variance pays the interference term that
+depends on the empty component. Apply the same argument to $w/C$
+when the successor means lie in $[0,C]$. Multiplication by $C$ gives
+the scaled score $2M-M^2/C$ and a charge $5CW$.
+The corresponding lemmas are `coverageScore_read_le` and
+`scaledCoverageScore_read_le`.
+[One-cell read proof](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Scores/Potential.lean)
+
 Let $U$ be the expected occupancy in the address families of unsigned
 frames. At a first signing request, the nonce is uniform over that frame's
 $N$ possible cells. If the selected cell has mean occupied weight $W$,
@@ -314,6 +393,21 @@ actual first crossing with the independent estimate, allowing the
 occupancy reserve for reads at populated cells. The crossing charge is
 $2/2^{60}+\alpha q$.
 
+In the independent estimate, a crossing at instance $i$ requires at
+least 41 arrivals at that instance. If $T_i$ counts the arrivals, the
+crossing indicator is bounded by $\binom{T_i}{41}$. The sum of these
+expectations is $2^{63}\binom{s}{41}2^{-63\cdot41}\le 2^{104}/41!$.
+The arrival event already covers a crossing in any tree of that instance.
+
+In the actual run, let $p$ be the backward probability of crossing under
+the remaining independent draws. Use the budget
+$g(p)t+\alpha(U+rt)$. The fresh-read inequality and family reserve bound
+the summed budget after a signing step. A direct call keeps the ledger
+fixed and spends one unit of $r$. At a crossing, $p=1$, so the budget
+pays the trace of the stopped branch. At initialization, $g(p)\le 2p$
+and $U=0$. This proves the crossing estimate.
+[Guard induction](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/GuardBudget.lean)
+
 On live branches with $r$ remaining direct queries, the two budgets are
 $$
  P=\Phi+\alpha(U+rt),\qquad A=(2M-M^2/C)t+\alpha C(U+rt).
@@ -328,6 +422,19 @@ $(\sqrt P+(r\sqrt{12}+1)\sqrt A)^2$, with the last unit covering the
 terminal digest read. The database starts empty. Insert the initial
 budgets $P\le\alpha q$ and $A\le 2\Gamma(s)+\alpha Cq$ and add the crossing
 charge to obtain $F(q,s)$.
+
+Write $c_r=r\sqrt{12}+1$. For a step that branches into budgets
+$(P_i,A_i)$, Cauchy–Schwarz bounds the sum of the cross terms
+$\sum_i\sqrt{P_iA_i}$ by $\sqrt{\sum_iP_i\,\sum_iA_i}$. It follows that
+the sum of the descendant envelopes is at most
+$(\sqrt{\sum_iP_i}+c_r\sqrt{\sum_iA_i})^2$, which is bounded by the
+incoming envelope when the summed budgets contract. For a direct call
+with successor pair $(P',A')$, use
+$\sqrt{P'}\le\sqrt P+\sqrt{12A}$ and $A'\le A$. The difference
+$c_r-c_{r-1}=\sqrt{12}$ pays for this increase. At a terminal output,
+the final read uses the remaining $\sqrt A$ to test the digest address
+of the submitted signature.
+[Terminal-read lemma](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/TerminalBudget.lean)
 
 The transport is `meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred`.
 The live induction is `stoppedDeferredMemoRun_le_of_budget`. The final
@@ -348,6 +455,24 @@ $2^{-15}$ and $\sqrt v$ by 63. The inner square root in the resulting estimate
 is at most $(3/2)2^{-15}$, giving a total below $2^{-27}$ after the two
 exceptional-setup charges. The exact-type test imports `HashSig` and checks
 the three exported theorems. The numerical script evaluates the closed form.
+
+The FORS benchmark uses rational upper estimates for each square root.
+At the two maximum caps, $\sqrt{\alpha q}\le 3/2^{40}$ and
+$\sqrt{2\Gamma(s)+\alpha Cq}\le 25/2^{71}$. For the second inequality,
+use the moment bound of Section 6 and square the proposed upper estimate.
+With $\sqrt{12}\le 7/2$, the FORS estimate reduces to
+
+$$
+ F(q,s)\le 2^{-59}+5/2^{80}
+ + \left(3/2^{40} + (2^{48}\cdot 7/2+1)\,25/2^{71}\right)^2
+ < 2^{-33}.
+$$
+
+In the final combination, add $2^{-15}$ to the bound
+$(3/2)2^{-15}$ on the inner square root and square the result. This gives
+$(25/4)2^{-30}$. Its gap to $2^{-27}$ is $(7/4)2^{-30}$, which exceeds
+the sum of the two setup charges.
+[FORS benchmark inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean)
 
 The proof works with the one shared oracle throughout. The structural
 argument bounds verifier target hits directly. The FORS argument handles
