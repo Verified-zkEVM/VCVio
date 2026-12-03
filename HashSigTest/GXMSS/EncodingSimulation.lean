@@ -22,7 +22,7 @@ first-message history and the native encoding collision observation are retained
 public section
 namespace GXMSS.EncodingSimulationProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Reductions GXMSS.Reductions GXMSS.SplicedViewProbe
-open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
+open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
 
 /-- Epoch four exhausts; every message at every other epoch shares one incomparable word. -/
 @[expose] def encoding : IncomparableEncoding Unit Bool Unit (Fin 8) 1 2 where
@@ -32,7 +32,10 @@ open SyncSignatureUnforgeability IncomparableEncoding OracleComp OracleSpec
     exact (hne ((Set.mem_singleton_iff.mp hx).trans
       (Set.mem_singleton_iff.mp hy).symm)).elim
   encode := fun _ _ _ ep =>
-    if ep = 4 then none else some ⟨fun _ => 1, Set.mem_singleton _⟩
+    if ep = 4 then none else some (fun _ => 1)
+  mem_code_of_encode_eq_some := by
+    intro _ _ _ ep x hx
+    split at hx <;> simp_all [eq_comm]
 
 /-- Every issued request counts, including three repeats and two fresh inactive epochs. -/
 theorem seven_requests : SigningQueryBound 7 adversary := by
@@ -43,8 +46,8 @@ theorem seven_requests : SigningQueryBound 7 adversary := by
           (c.map fun sig => sig.ots 0).getD false,
         c.getD (signature false)) :
         OracleComp
-          (unifSpec + signingSpec (GXMSS.Reductions.Epoch 3) Bool (GXMSS.Signature Unit Bool 3 1))
-          (Forgery (GXMSS.Reductions.Epoch 3) Bool (GXMSS.Signature Unit Bool 3 1)))
+          (unifSpec + signingSpec (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1))
+          (Forgery (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1)))
         (fun q => q.isRight = true) 0 by
     simpa [adversary, signingQuery] using this
   intro a b c d e f g
@@ -95,7 +98,7 @@ private theorem source_program :
   simp only [run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure]
   dsimp only [StateT.run, StateT.bind, StateT.pure, intervalEncodingSourceImpl]
   simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding,
-    IncomparableEncoding.value, emptyHistory, Function.update, Epoch.IsActive, middle,
+    emptyHistory, Function.update, Epoch.IsActive, middle,
     successSignature, sourceHistory, expectedRecords, GXMSS.Interval.keys, GXMSS.keys,
     GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, hots,
     map_eq_bind_pure_comp, bind_assoc]
@@ -104,12 +107,37 @@ private theorem source_program :
 private theorem source_collision :
     intervalEncodingCollision (w := 1) encoding middle sourceOutput = true := by
   simp [intervalEncodingCollision, sourceOutput, sourceHistory, successSignature,
-    encoding, IncomparableEncoding.value, Epoch.IsActive, middle, Function.update,
+    encoding, Epoch.IsActive, middle, Function.update,
     GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, GXMSS.Interval.keys, GXMSS.keys]
 
 /-- The native target predicate accepts the successful first record and exact pair freshness. -/
 theorem target_collision :
     TargetCollisionResistance.valid encoding () expectedRecords (false, (), 3) = true := by
-  simp [TargetCollisionResistance.valid, expectedRecords, encoding, IncomparableEncoding.value]
+  simp [TargetCollisionResistance.valid, TargetCollisionResistance.witnesses,
+    expectedRecords, encoding]
+
+/-- Both randomizers give the same word for the same message. -/
+private def pairEncoding : IncomparableEncoding Unit Unit Bool (Fin 8) 1 2 where
+  code := {fun _ => 1}
+  incomparable := by
+    intro x hx y hy hne
+    exact (hne ((Set.mem_singleton_iff.mp hx).trans (Set.mem_singleton_iff.mp hy).symm)).elim
+  encode := fun _ _ _ _ => some (fun _ => 1)
+  mem_code_of_encode_eq_some := by
+    intro _ _ _ _ x hx
+    simpa using hx.symm
+
+/-- Change either the encoded input's randomizer or the one-time signature at epoch three. -/
+private noncomputable def collisionAtThree (randomizer ots : Bool) : Bool :=
+  let signed : GXMSS.Signature Bool Bool 3 1 := ⟨false, fun _ => false, fun _ => false⟩
+  let candidate := {signed with randomizer := randomizer, ots := fun _ => ots}
+  let history := Function.update emptyHistory (3 : Fin 8) (some ((), some signed))
+  intervalEncodingCollision (w := 1) pairEncoding middle (⟨false, ()⟩, (3, (), candidate), history)
+
+/-- Changing only the randomizer hits the signed word at the same epoch. -/
+example : collisionAtThree true false = true := by decide
+
+/-- Replaying the recorded pair loses, even with a different one-time signature. -/
+example : collisionAtThree false false = false ∧ collisionAtThree false true = false := by decide
 
 end GXMSS.EncodingSimulationProbe

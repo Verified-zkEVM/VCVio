@@ -5,7 +5,6 @@ Authors: Matthias Meijers
 -/
 
 module
-public import HashSig.GXMSS.Security.Auxiliary.Adversary
 public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
 import VCVio.OracleComp.SimSemantics.StateT.StateProjection
@@ -14,8 +13,11 @@ import VCVio.OracleComp.EvalDist.Sum
 /-!
 # Native interval encoding target collision simulation
 
-The named encoding adversary uses the actual source seed and retries. Its finite transcript
-capacity is bounded by every issued signing request, including failures and repeated epochs.
+The reduction implements the encoding collision step in the proof of Theorem 1, Game 2,
+of Drake, Khovratovich, Kudinov and Wagner, [ePrint 2025/055](https://eprint.iacr.org/2025/055),
+for an interval of signing epochs. The challenger samples the public seed and supplies the word
+and randomizer for each successful first request at an active epoch. Exhaustion consumes an
+encoding record. Every signing request counts toward the bound on the number of records.
 -/
 
 public section
@@ -25,25 +27,25 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Encoding target-collision problem with the all-request record and retry budgets. -/
 @[expose] def encodingTCRProblem [SampleableType R] (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) :=
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) :=
   IncomparableEncoding.TargetCollisionResistance.Problem.mk enc
     (HashInstance.thf hash).seedGen ($ᵗ R) qs K
 
 end GXMSS.Reductions
 
 namespace GXMSS.Interval.Reductions
-open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureUnforgeability
+open IncomparableEncoding ENNReal OracleComp OracleSpec SyncSignatureAlg
     GXMSS.Reductions GXMSS.IntervalMerkle
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 private def intervalEncodingSign
     (P : HashInstance PP T X H h w v) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Epoch h) (msg : M) :
-    OracleComp (unifSpec + TargetCollisionResistance.challengeSpec M R (Epoch h) v (2 ^ w))
+    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M) :
+    OracleComp (unifSpec + TargetCollisionResistance.challengeSpec M R (Fin (2 ^ h)) v (2 ^ w))
       (Option (GXMSS.Signature R H h v)) :=
   if Epoch.IsActive I ep then
     Option.map (GXMSS.Interval.signatureOfWord P I sk ep) <$>
-      (unifSpec + TargetCollisionResistance.challengeSpec M R (Epoch h) v (2 ^ w)).query
+      (unifSpec + TargetCollisionResistance.challengeSpec M R (Fin (2 ^ h)) v (2 ^ w)).query
         (.inr (msg, ep))
   else pure none
 
@@ -55,8 +57,8 @@ private def intervalEncodingSigningOracle
 private theorem intervalEncodingSigningOracle_used
     (P : HashInstance PP T X H h w v) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (history : History (Epoch h) M (GXMSS.Signature R H h v))
-    (ep : Epoch h) (msg first : M) (answer : Option (GXMSS.Signature R H h v))
+    (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+    (ep : Fin (2 ^ h)) (msg first : M) (answer : Option (GXMSS.Signature R H h v))
     (hused : history ep = some (first, answer)) :
     (intervalEncodingSigningOracle P I sk (ep, msg)).run history = pure (none, history) := by
   change intervalEncodingSigningOracle P I sk (ep, msg) history = _
@@ -65,8 +67,8 @@ private theorem intervalEncodingSigningOracle_used
 private theorem intervalEncodingSigningOracle_inactive
     (P : HashInstance PP T X H h w v) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (history : History (Epoch h) M (GXMSS.Signature R H h v))
-    (ep : Epoch h) (msg : M) (hfresh : history ep = none) (hinactive : ¬ Epoch.IsActive I ep) :
+    (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hinactive : ¬ Epoch.IsActive I ep) :
     (intervalEncodingSigningOracle P I sk (ep, msg)).run history =
       pure (none, Function.update history ep (some (msg, none))) := by
   change intervalEncodingSigningOracle P I sk (ep, msg) history = _
@@ -78,11 +80,11 @@ private theorem intervalEncodingSigningOracle_inactive
 private theorem intervalEncodingSigningOracle_active
     (P : HashInstance PP T X H h w v) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (history : History (Epoch h) M (GXMSS.Signature R H h v))
-    (ep : Epoch h) (msg : M) (hfresh : history ep = none) (hactive : Epoch.IsActive I ep) :
+    (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hactive : Epoch.IsActive I ep) :
     (intervalEncodingSigningOracle P I sk (ep, msg)).run history = (do
       let answer ← ((unifSpec + TargetCollisionResistance.challengeSpec
-        M R (Epoch h) v (2 ^ w)).query (.inr (msg, ep)))
+        M R (Fin (2 ^ h)) v (2 ^ w)).query (.inr (msg, ep)))
       let signature := answer.map (GXMSS.Interval.signatureOfWord P I sk ep)
       pure (signature, Function.update history ep (some (msg, signature)))) := by
   change intervalEncodingSigningOracle P I sk (ep, msg) history = _
@@ -93,22 +95,23 @@ private theorem intervalEncodingSigningOracle_active
 private def intervalEncodingInnerImpl
     (P : HashInstance PP T X H h w v) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
-    QueryImpl (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v))
-      (StateT (History (Epoch h) M (GXMSS.Signature R H h v))
+    QueryImpl (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+      (StateT (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
         (OracleComp (unifSpec + TargetCollisionResistance.challengeSpec
-          M R (Epoch h) v (2 ^ w)))) :=
+          M R (Fin (2 ^ h)) v (2 ^ w)))) :=
   (QueryImpl.ofLift unifSpec (OracleComp (unifSpec +
-    TargetCollisionResistance.challengeSpec M R (Epoch h) v (2 ^ w)))).liftTarget
-      (StateT (History (Epoch h) M (GXMSS.Signature R H h v))
+    TargetCollisionResistance.challengeSpec M R (Fin (2 ^ h)) v (2 ^ w)))).liftTarget
+      (StateT (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
         (OracleComp (unifSpec + TargetCollisionResistance.challengeSpec
-          M R (Epoch h) v (2 ^ w)))) + intervalEncodingSigningOracle (M := M) (R := R) P I sk
+          M R (Fin (2 ^ h)) v (2 ^ w)))) + intervalEncodingSigningOracle (M := M) (R := R) P I sk
 
 /-- The actual encoding target-collision adversary uses interval paths and makes no encoding
 query for an inactive first request. Its total program preserves the original retry budget. -/
 noncomputable def encodingTargetCollisionReduction [SampleableType H] [SampleableType R]
      (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v)) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     TargetCollisionResistance.Adversary (encodingTCRProblem P enc qs K) where
   find pp := do
     let starts ← OracleComp.liftComp (GXMSS.sampleStarts H h v) _
@@ -121,14 +124,14 @@ noncomputable def encodingTargetCollisionReduction [SampleableType H] [Sampleabl
 
 private def intervalEncodingSourceImpl [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
-    QueryImpl (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v))
-      (StateT (History (Epoch h) M (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) ProbComp) :=
+    QueryImpl (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+      (StateT (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) ProbComp) :=
   let completeKey := sk.complete
   let pp := completeKey.seed
-  fun q state =>
+  ⟨fun q state =>
     match q with
     | .inl uniform => do
       let answer ← liftM ((unifSpec.query uniform) : ProbComp _)
@@ -142,25 +145,23 @@ private def intervalEncodingSourceImpl [SampleableType R]
           let signature := answer.map (GXMSS.Interval.signatureOfWord P I sk ep)
           let history := Function.update state.1 ep (some (msg, signature))
           return (signature, (history, state.2 ++ [⟨ep, msg, answer⟩]))
-        else pure (none, (Function.update state.1 ep (some (msg, none)), state.2))
+        else pure (none, (Function.update state.1 ep (some (msg, none)), state.2))⟩
 
 private noncomputable def intervalSourceImpl [SampleableType H] [SampleableType R]
     [DecidableEq H] (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
-    QueryImpl (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v))
-      (StateT (History (Epoch h) M (GXMSS.Signature R H h v)) ProbComp) :=
-  (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)).liftTarget
-    (StateT (History (Epoch h) M (GXMSS.Signature R H h v)) ProbComp) +
-      signingOracle (GXMSS.Interval.scheme P enc K I) sk
+    QueryImpl (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+      (StateT (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) ProbComp) :=
+  unifSpec.passthrough + signingOracle (GXMSS.Interval.scheme P enc K I) sk
 
 private theorem intervalEncodingSourceImpl_proj [SampleableType H] [SampleableType R]
     [DecidableEq H] (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (q : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Domain)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) :
+    (q : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain)
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) :
     Prod.map id Prod.fst <$> (intervalEncodingSourceImpl P enc K I sk q).run state =
       (intervalSourceImpl P enc K I sk q).run state.1 := by
   cases q with
@@ -189,9 +190,10 @@ private theorem intervalEncodingSourceImpl_proj [SampleableType H] [SampleableTy
 
 private theorem intervalEncodingSource_run_proj [SampleableType H] [SampleableType R]
     [DecidableEq H] (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (pk : GXMSS.PublicKey PP H) :
     Prod.map id Prod.fst <$>
       (simulateQ (intervalEncodingSourceImpl P enc K I sk) (A.forge pk)).run
@@ -205,28 +207,28 @@ private theorem intervalEncodingSource_run_proj [SampleableType H] [SampleableTy
 /-- This invariant concerns the auxiliary source transcript. Equality with the authoritative
 encoding transcript requires accepted-query capacity and is established separately. -/
 private def intervalEncodingHistoryMatches (I : Interval h)
-    (history : History (Epoch h) M (GXMSS.Signature R H h v))
-    (transcript : TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) : Prop :=
-  ∀ ep, TargetCollisionResistance.used transcript ep = true ↔
+    (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+    (transcript : TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) : Prop :=
+  ∀ ep, TargetCollisionResistance.used transcript ep ↔
     Epoch.IsActive I ep ∧ history ep ≠ none
 
 private theorem intervalEncodingHistoryMatches_empty (I : Interval h) :
     intervalEncodingHistoryMatches (H := H) (M := M) (R := R) (w := w) (v := v)
       I emptyHistory [] := by
   intro ep
-  simp [TargetCollisionResistance.used, emptyHistory]
+  simp [TweakableHash.TweakReserved, emptyHistory]
 
 private theorem intervalEncodingSourceImpl_preserves_match [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (q : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Domain)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+    (q : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain)
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hmatch : intervalEncodingHistoryMatches I state.1 state.2)
-    (out : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Range q ×
-      (History (Epoch h) M (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)))
+    (out : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Range q ×
+      (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)))
     (hout : out ∈ support ((intervalEncodingSourceImpl P enc K I sk q).run state)) :
     let (_, history, transcript) := out
     intervalEncodingHistoryMatches I history transcript := by
@@ -259,10 +261,10 @@ private theorem intervalEncodingSourceImpl_preserves_match [SampleableType R]
         intro other
         by_cases heq : other = ep
         · subst other
-          simp [TargetCollisionResistance.used, hactive, Function.update]
+          simp [TweakableHash.TweakReserved, hactive, Function.update, or_and_right, exists_or]
         · have hprev := hmatch other
-          simpa [Function.update, heq, Ne.symm heq, TargetCollisionResistance.used,
-            List.any_append] using hprev
+          simpa [Function.update, heq, Ne.symm heq, TweakableHash.TweakReserved,
+            or_and_right, exists_or] using hprev
       · simp only [hactive, ite_false] at hout
         have heq := (mem_support_pure_iff _ _).mp hout
         subst out
@@ -276,11 +278,11 @@ private theorem intervalEncodingSourceImpl_preserves_match [SampleableType R]
 
 private def intervalEncodingGameImpl [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
-    QueryImpl (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v))
-      (StateT (History (Epoch h) M (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) ProbComp) :=
+    QueryImpl (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+      (StateT (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) ProbComp) :=
   let completeKey := sk.complete
   let pp := completeKey.seed
   let outer := TargetCollisionResistance.oracles (encodingTCRProblem P enc qs K) pp
@@ -288,11 +290,11 @@ private def intervalEncodingGameImpl [SampleableType R]
 
 private theorem intervalEncodingGameImpl_eq_source_of_capacity [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (q : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Domain)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+    (q : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain)
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hmatch : intervalEncodingHistoryMatches I state.1 state.2)
     (hspace : let transcript := state.2
       q.isRight = true → transcript.length < qs) :
@@ -313,7 +315,7 @@ private theorem intervalEncodingGameImpl_eq_source_of_capacity [SampleableType R
       intervalEncodingSourceImpl P enc K I sk (.inr (ep, msg)) state
     cases hentry : state.1 ep with
     | some entry =>
-      simp only [add_apply_inr, InductiveMerkleTree.range_def,
+      simp only [add_apply_inr,
         intervalEncodingGameImpl, QueryImpl.flattenStateT, QueryImpl.mapStateTBase,
         TargetCollisionResistance.oracles, QueryImpl.ofLift_eq_id',
         intervalEncodingInnerImpl, QueryImpl.add_apply_inr, StateT.run_mk,
@@ -323,15 +325,13 @@ private theorem intervalEncodingGameImpl_eq_source_of_capacity [SampleableType R
       simp
     | none =>
       by_cases hactive : Epoch.IsActive I ep
-      · have hfresh : TargetCollisionResistance.used state.2 ep = false :=
-          Bool.eq_false_iff.mpr (fun hused => ((hmatch ep).mp hused).2 hentry)
-        let transcript := state.2
-        have hlen : transcript.length < qs := hspace (by simp)
-        have hcap : TargetCollisionResistance.rejected qs state.2 ep = false := by
-          rw [TargetCollisionResistance.rejected, hfresh, Bool.or_false,
-            decide_eq_false_iff_not]
-          exact Nat.not_le.mpr hlen
-        simp only [add_apply_inr, InductiveMerkleTree.range_def,
+      · have hfresh : ¬TargetCollisionResistance.used state.2 ep :=
+          fun hused => ((hmatch ep).mp hused).2 hentry
+        have hlen : state.2.length < qs := hspace (by simp)
+        have hrun := TargetCollisionResistance.challengeOracle_run_of_fresh
+          (prob := encodingTCRProblem P enc qs K) (pp := sk.complete.seed) (msg := msg)
+          hlen hfresh
+        simp only [add_apply_inr,
           intervalEncodingGameImpl, QueryImpl.flattenStateT, QueryImpl.mapStateTBase,
           TargetCollisionResistance.oracles, QueryImpl.ofLift_eq_id', encodingTCRProblem,
           intervalEncodingInnerImpl, QueryImpl.add_apply_inr, StateT.run_mk,
@@ -339,10 +339,9 @@ private theorem intervalEncodingGameImpl_eq_source_of_capacity [SampleableType R
           bind_pure_comp]
         dsimp [StateT.mk]
         rw [intervalEncodingSigningOracle_active P I sk state.1 ep msg hentry hactive]
-        simp [simulateQ_query, TargetCollisionResistance.challengeOracle,
-          hcap, TargetCollisionResistance.finish,
-          map_eq_bind_pure_comp, bind_assoc]
-      · simp only [add_apply_inr, InductiveMerkleTree.range_def,
+        simp [simulateQ_query, encodingTCRProblem] at hrun ⊢
+        simp [hrun, map_eq_bind_pure_comp, bind_assoc]
+      · simp only [add_apply_inr,
           intervalEncodingGameImpl, QueryImpl.flattenStateT, QueryImpl.mapStateTBase,
           TargetCollisionResistance.oracles, QueryImpl.ofLift_eq_id',
           intervalEncodingInnerImpl, QueryImpl.add_apply_inr, StateT.run_mk,
@@ -353,14 +352,14 @@ private theorem intervalEncodingGameImpl_eq_source_of_capacity [SampleableType R
 
 private theorem intervalEncodingSourceImpl_length [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (q : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Domain)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
-    (out : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Range q ×
-      (History (Epoch h) M (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)))
+    (q : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain)
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
+    (out : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Range q ×
+      (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)))
     (hout : out ∈ support ((intervalEncodingSourceImpl P enc K I sk q).run state)) :
     let initialTranscript := state.2
     let (_, _, transcript) := out
@@ -399,12 +398,12 @@ private theorem intervalEncodingSourceImpl_length [SampleableType R]
 
 private theorem intervalEncodingGame_run_eq_source_of_bound {α : Type} [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (oa : OracleComp (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)) α)
+    (oa : OracleComp (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) α)
     (budget : ℕ) (hbound : oa.IsQueryBoundP (fun q => q.isRight = true) budget)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hmatch : intervalEncodingHistoryMatches I state.1 state.2)
     (hlen : let transcript := state.2
       transcript.length + budget ≤ qs) :
@@ -449,21 +448,21 @@ private theorem intervalEncodingGame_run_eq_source_of_bound {α : Type} [Samplea
 
 private def intervalEncodingFirstRecordsMatch
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) : Prop :=
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) : Prop :=
   ∀ ep msg signature, state.1 ep = some (msg, signature) → Epoch.IsActive I ep →
     ∃ answer, (⟨ep, msg, answer⟩ : TargetCollisionResistance.Record M R
-      (Epoch h) v (2 ^ w)) ∈ state.2 ∧
+      (Fin (2 ^ h)) v (2 ^ w)) ∈ state.2 ∧
       signature = answer.map (GXMSS.Interval.signatureOfWord P I sk ep) ∧
       ∀ wr, answer = some wr →
       let completeKey := sk.complete
-      enc.value completeKey.seed msg wr.2 ep = some wr.1
+      enc.encode completeKey.seed msg wr.2 ep = some wr.1
 
 private theorem intervalEncodingFirstRecordsMatch_empty
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
     intervalEncodingFirstRecordsMatch P enc I sk (emptyHistory, []) := by
   intro ep msg signature hrecord
@@ -471,15 +470,15 @@ private theorem intervalEncodingFirstRecordsMatch_empty
 
 private theorem intervalEncodingSourceImpl_preserves_firstRecords [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (q : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Domain)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+    (q : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Domain)
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hinv : intervalEncodingFirstRecordsMatch P enc I sk state)
-    (out : (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)).Range q ×
-      (History (Epoch h) M (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)))
+    (out : (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)).Range q ×
+      (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)))
     (hout : out ∈ support ((intervalEncodingSourceImpl P enc K I sk q).run state)) :
     intervalEncodingFirstRecordsMatch P enc I sk out.2 := by
   cases q with
@@ -520,7 +519,7 @@ private theorem intervalEncodingSourceImpl_preserves_firstRecords [SampleableTyp
           · intro wr hwr
             subst answer
             let completeKey := sk.complete
-            simpa [hfirst] using IncomparableEncoding.Retry.value_eq_some_of_mem_retry
+            simpa [hfirst] using IncomparableEncoding.Retry.encode_eq_some_of_mem_retry
               enc ($ᵗ R) completeKey.seed msg ep K wr.1 wr.2 hanswer
         · have hold : state.1 other = some (first, signature) := by
             simpa [Function.update, heq] using hrecord
@@ -537,14 +536,14 @@ private theorem intervalEncodingSourceImpl_preserves_firstRecords [SampleableTyp
 
 private theorem intervalEncodingSource_run_length {α : Type} [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (oa : OracleComp (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)) α)
+    (oa : OracleComp (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) α)
     (budget : ℕ) (hbound : oa.IsQueryBoundP (fun q => q.isRight = true) budget)
-    (state : History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
-    (out : α × (History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)))
+    (state : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
+    (out : α × (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)))
     (hout : out ∈ support
       ((simulateQ (intervalEncodingSourceImpl P enc K I sk) oa).run state)) :
     let initialTranscript := state.2
@@ -582,12 +581,12 @@ private theorem intervalEncodingSource_run_length {α : Type} [SampleableType R]
 bound on every signing request, including inactive, failed and repeated requests. -/
 private theorem intervalEncodingGame_run_records {α : Type} [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (oa : OracleComp (unifSpec + signingSpec (Epoch h) M (GXMSS.Signature R H h v)) α)
+    (oa : OracleComp (unifSpec + signingSpec (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) α)
     (hbound : oa.IsQueryBoundP (fun q => q.isRight = true) qs)
-    (out : α × (History (Epoch h) M (GXMSS.Signature R H h v) ×
-      TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)))
+    (out : α × (History (Fin (2 ^ h)) M (GXMSS.Signature R H h v) ×
+      TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)))
     (hout : out ∈ support
       ((simulateQ (intervalEncodingGameImpl P enc qs K I sk) oa).run (emptyHistory, []))) :
     let (_, history, transcript) := out
@@ -613,11 +612,12 @@ private theorem intervalEncodingGame_run_records {α : Type} [SampleableType R]
 private noncomputable def intervalEncodingSourceProgram
     [SampleableType H] [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v)) :
-    ProbComp (ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    ProbComp (ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) := do
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) := do
   let thf := P.thf
   let pp ← thf.seedGen
   let starts ← GXMSS.sampleStarts H h v
@@ -630,11 +630,12 @@ private noncomputable def intervalEncodingSourceProgram
 private theorem intervalEncodingSourceProgram_proj
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v)) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     Prod.fst <$> intervalEncodingSourceProgram P enc K I A = (do
       let (pk, sk) ← GXMSS.Interval.keygen P I
-      GXMSS.Interval.viewWithKeys P enc K I A pk sk) := by
+      (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk) := by
   simp only [intervalEncodingSourceProgram, GXMSS.Interval.keygen, map_bind, map_pure,
     bind_assoc, pure_bind]
   congr 1
@@ -646,35 +647,36 @@ private theorem intervalEncodingSourceProgram_proj
   let keys := GXMSS.Interval.keys P I pp starts fillers
   have hproj := congrArg
     (fun c => (fun z => ((keys.1, z.1, z.2) :
-      ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))) <$> c)
+      ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v))) <$> c)
     (intervalEncodingSource_run_proj P enc K I keys.2 A keys.1)
-  simpa only [keys, ExperimentResult, intervalSourceImpl, GXMSS.Interval.viewWithKeys,
-    runWithSigningOracle, runWithSigningKernel, oraclesWithSigningKernel, signingOracle,
+  simpa only [keys, ExperimentResult, intervalSourceImpl, interactionWithKeys,
+    runWithSigningOracle, runWithSigningKernel, signingOracle,
     Functor.map_map,
     map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind, Prod.map, id_eq] using hproj
 
 private theorem intervalEncodingOuter_lift {α : Type} [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ)
     (pp : PP) (c : ProbComp α)
-    (transcript : TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) :
+    (transcript : TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) :
     (simulateQ (TargetCollisionResistance.oracles (encodingTCRProblem P enc qs K) pp)
       (OracleComp.liftComp c (unifSpec + TargetCollisionResistance.challengeSpec
-        M R (Epoch h) v (2 ^ w)))).run transcript =
+        M R (Fin (2 ^ h)) v (2 ^ w)))).run transcript =
       (fun x => (x, transcript)) <$> c := by
   simp [TargetCollisionResistance.oracles, QueryImpl.simulateQ_add_liftM_left,
     simulateQ_liftTarget]
 
 private theorem intervalEncodingNested_run_eq_source [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (hbound : SigningQueryBound qs A)
-    (pp : PP) (starts : Epoch h → Fin v → H) (fillers : Fillers I H) :
+    (pp : PP) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     let keys := GXMSS.Interval.keys P I pp starts fillers
     (simulateQ (TargetCollisionResistance.oracles (encodingTCRProblem P enc qs K) pp)
       ((simulateQ (intervalEncodingInnerImpl P I keys.2) (A.forge keys.1)).run
-        emptyHistory)).run ([] : TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) =
+        emptyHistory)).run ([] : TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) =
       (fun (value, history, transcript) => ((value, history), transcript)) <$>
         (simulateQ (intervalEncodingSourceImpl P enc K I keys.2) (A.forge keys.1)).run
           (emptyHistory, []) := by
@@ -693,10 +695,10 @@ private theorem intervalEncodingNested_run_eq_source [SampleableType R]
       (intervalEncodingHistoryMatches_empty I) (by simp))
 
 private noncomputable def intervalEncodingTargetTail [DecidableEq M] [DecidableEq R]
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w))
-    (out : ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+    (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w)) : ProbComp Bool :=
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w)) : ProbComp Bool :=
   let ((pk, (epoch, message, signature), _history), transcript) := out
   pure (TargetCollisionResistance.valid enc pk.seed transcript
     (message, signature.randomizer, epoch))
@@ -706,8 +708,9 @@ accepted target transcript. Missing mass and all returned candidate outputs are 
 private theorem intervalEncodingTargetExperiment_eq_coupled
     [SampleableType H] [SampleableType R] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (hbound : SigningQueryBound qs A) :
     TargetCollisionResistance.experiment (encodingTargetCollisionReduction P enc qs K I A) =
       intervalEncodingSourceProgram P enc K I A >>= intervalEncodingTargetTail enc := by
@@ -719,7 +722,7 @@ private theorem intervalEncodingTargetExperiment_eq_coupled
   let thf := P.thf
   apply congrArg (fun (f : PP → ProbComp Bool) => thf.seedGen >>= f)
   funext pp
-  apply congrArg (fun (f : (Epoch h → Fin v → H) → ProbComp Bool) =>
+  apply congrArg (fun (f : (Fin (2 ^ h) → Fin v → H) → ProbComp Bool) =>
     GXMSS.sampleStarts H h v >>= f)
   funext starts
   apply congrArg (fun (f : Fillers I H → ProbComp Bool) =>
@@ -730,15 +733,15 @@ private theorem intervalEncodingTargetExperiment_eq_coupled
   rfl
 
 private noncomputable def intervalEncodingCollision [DecidableEq M] [DecidableEq R]
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (I : Interval h)
-    (out : ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v)) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
+    (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Bool :=
   let (pk, (epoch, message, signature), history) := out
   if Epoch.IsActive I epoch then
     match history epoch with
     | some (first, some honestSignature) =>
-      match enc.value pk.seed first honestSignature.randomizer epoch,
-        enc.value pk.seed message signature.randomizer epoch with
+      match enc.encode pk.seed first honestSignature.randomizer epoch,
+        enc.encode pk.seed message signature.randomizer epoch with
       | some honestWord, some candidateWord =>
         decide (honestWord = candidateWord ∧
           (first, honestSignature.randomizer) ≠ (message, signature.randomizer))
@@ -749,10 +752,10 @@ private noncomputable def intervalEncodingCollision [DecidableEq M] [DecidableEq
 private theorem intervalEncodingCollision_valid
     [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I)
-    (out : ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
-    (transcript : TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+    (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+    (transcript : TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hseed : let (pk, _, _) := out
       let complete := sk.complete
       pk.seed = complete.seed)
@@ -777,10 +780,10 @@ private theorem intervalEncodingCollision_valid
       | none => simp [hentry] at hcollision
       | some honestSignature =>
         simp only [hentry] at hcollision
-        cases hhonest : enc.value pk.seed first honestSignature.randomizer epoch with
+        cases hhonest : enc.encode pk.seed first honestSignature.randomizer epoch with
         | none => simp [hhonest] at hcollision
         | some honestWord =>
-          cases hforged : enc.value pk.seed message signature.randomizer epoch with
+          cases hforged : enc.encode pk.seed message signature.randomizer epoch with
           | none => simp [hhonest, hforged] at hcollision
           | some candidateWord =>
             have hpair : honestWord = candidateWord ∧
@@ -798,27 +801,28 @@ private theorem intervalEncodingCollision_valid
                 have hresult := hvalue wr rfl
                 rw [show pk.seed = pp from hseed, hr, hresult] at hhonest
                 exact (Option.some.inj hhonest).symm
-              have hv : enc.value pp message signature.randomizer epoch = some wr.1 := by
+              have hv : enc.encode pp message signature.randomizer epoch = some wr.1 := by
                 simpa only [show pk.seed = pp from hseed,
                   ← hpair.1, hword] using hforged
               have hn : (first, wr.2) ≠ (message, signature.randomizer) := by
                 simpa only [hr] using hpair.2
               change TargetCollisionResistance.valid enc pp transcript
                 (message, signature.randomizer, epoch) = true
-              simp only [TargetCollisionResistance.valid, hv]
+              simp only [TargetCollisionResistance.valid]
               apply List.any_eq_true.mpr
               refine ⟨⟨epoch, first, some (wr.1, wr.2)⟩, hmem, ?_⟩
-              simp [hn]
+              simp [TargetCollisionResistance.witnesses, hv, hn]
   · simp [hactive] at hcollision
 
 private theorem intervalEncodingSourceProgram_collision_tail
     [SampleableType H] [SampleableType R] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
-    (out : ExperimentResult (GXMSS.PublicKey PP H) (Epoch h) M
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
+    (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) ×
-        TargetCollisionResistance.Transcript M R (Epoch h) v (2 ^ w))
+        TargetCollisionResistance.Transcript M R (Fin (2 ^ h)) v (2 ^ w))
     (hout : out ∈ support (intervalEncodingSourceProgram P enc K I A))
     (hcollision : intervalEncodingCollision enc I out.1 = true) :
     intervalEncodingTargetTail enc out = pure true := by
@@ -851,17 +855,18 @@ bound. -/
 private theorem intervalEncodingCollisionMass_le_advantage
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
-    (A : Adversary unifSpec (GXMSS.PublicKey PP H) (Epoch h) M (GXMSS.Signature R H h v))
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (hbound : SigningQueryBound qs A) :
-    ProbCompRuntime.probComp.evalDist (do
+    evalDist (do
       let (pk, sk) ← GXMSS.Interval.keygen P I
-      let out ← GXMSS.Interval.viewWithKeys P enc K I A pk sk
+      let out ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
       pure (intervalEncodingCollision enc I out)) {true} ≤
       TargetCollisionResistance.advantage (encodingTargetCollisionReduction P enc qs K I A) := by
   have hprogram : (do
       let (pk, sk) ← GXMSS.Interval.keygen P I
-      let out ← GXMSS.Interval.viewWithKeys P enc K I A pk sk
+      let out ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
       pure (intervalEncodingCollision enc I out)) =
       (fun z => intervalEncodingCollision enc I z.1) <$>
         intervalEncodingSourceProgram P enc K I A := by
@@ -869,9 +874,9 @@ private theorem intervalEncodingCollisionMass_le_advantage
       (intervalEncodingSourceProgram_proj P enc K I A)
     simpa only [map_bind, map_pure, Functor.map_map, Function.comp_def,
       map_eq_bind_pure_comp, bind_assoc, pure_bind] using hproj.symm
-  unfold TargetCollisionResistance.advantage TargetCollisionResistance.outputMeasure
+  unfold TargetCollisionResistance.advantage
   rw [hprogram, intervalEncodingTargetExperiment_eq_coupled P enc qs K I A hbound]
-  simp only [map_eq_bind_pure_comp, Function.comp_def, ProbCompRuntime.probComp_evalDist]
+  simp only [map_eq_bind_pure_comp, Function.comp_def]
   apply OracleComp.evalDist_bind_apply_mono_of_support
     (intervalEncodingSourceProgram P enc K I A)
     (fun z => pure (intervalEncodingCollision enc I z.1))
