@@ -15,11 +15,30 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Sub
 /-!
 # Probability bounds for computation observations
 
-Union bounds, event splitting, and conditioning on a common draw are stated for events observed
-in `Prop`, so intermediate types need no measurable-space arguments in the public statements. The
-common draw may lose mass; lower bounds ask for its losslessness as the trivially true event.
-Bounds that only need to hold on possible outputs go through core attachment.
-Conditional independent draws bound the squared probability of a single event.
+This file proves bounds on event probabilities `Pr{let x ← mx}[p x]` for computations in any
+monad with lawful measure semantics: union bounds, splitting an event along a second predicate,
+up-to-bad bounds, and bounds after a common draw `mx >>= f` from bounds on each continuation
+`f a`. Events are predicates `α → Prop`, and the statements need no measurable space on `α`.
+
+The common draw may fail. Lower bounds such as `le_prEvent_bind_of_forall_le` assume that the
+draw is lossless, stated as `Pr{let _ ← mx}[True] = 1`. The last section states bounds of the
+same kinds with hypotheses only on the possible outputs `support mx`. Its proofs use
+`MonadAttach.attach`, which pairs each output with a proof that it is in the support.
+
+## Main statements
+
+* `prEvent_exists_finset_le`, `prEvent_exists_le`: the union bound over a finite set of events.
+* `prEvent_le_prEvent_add_of_prEvent_and_not_le`: an up-to-bad bound. If the part of an event of
+  `mx` outside the flag `bad` is at most an event of `my`, then the event of `mx` is at most that
+  of `my` plus the probability of `bad` under `mx`.
+* `prEvent_bind_le_prEvent_add`: after a common draw, an event is at most the probability of a
+  predicate `p` of the draw plus a bound `ε` that holds for every draw outside `p`.
+* `le_prEvent_bind_of_forall_le`: a lower bound on every continuation holds after a lossless draw.
+* `prEvent_mono_of_support`: an implication between events on `support mx` bounds their
+  probabilities.
+* `prEvent_bind_sq_le_bind_pair`: the square of an event's probability after a common draw is at
+  most the probability that two independent runs of the continuation, on the same draw, both
+  satisfy it.
 -/
 
 public section
@@ -29,7 +48,8 @@ open scoped ENNReal
 
 universe v
 
-/-- Two independent executions after a common draw bound the squared single-execution event. -/
+/-- The square of the probability of `p` after `source >>= f` is at most the probability that two
+independent runs of `f x`, on the same draw `x`, both satisfy `p`. The draw may fail. -/
 theorem prEvent_bind_sq_le_bind_pair
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -141,8 +161,8 @@ theorem prEvent_exists_finset_le_card_mul {ι : Type} (s : Finset ι) (mx : m α
   (prEvent_exists_finset_le s mx p).trans (by simpa using Finset.sum_le_card_nsmul s _ ε h)
 
 /-- If at most one index satisfies `p`, and each index satisfying `p` has its event with
-probability at most `ε`, then some index satisfying `p` has its event with probability at most
-`ε`. The predicate `p` does not depend on the drawn value. -/
+probability at most `ε`, then the probability that the event of some index satisfying `p` occurs
+is at most `ε`. The predicate `p` does not depend on the drawn value. -/
 theorem prEvent_exists_and_le_of_subsingleton {ι : Type} (mx : m α) (p : ι → Prop)
     (event : ι → α → Prop) {ε : ℝ≥0∞} (hε : ∀ i, p i → Pr{let x ← mx}[event i x] ≤ ε)
     (hp : {i | p i}.Subsingleton) :
@@ -355,10 +375,11 @@ theorem mul_le_prEvent_bind_of_forall (mx : m α) (f : α → m β)
     _ = Pr{let y ← mx >>= f}[q y] := (prEvent_bind_eq_lintegral_of_discrete mx f q).symm
     _ ≤ _ := by rfl
 
-/-- Conditioning on a predicate of the common draw: the continuation event is bounded by the
-predicate's probability plus the conditional bound weighted by the predicate's complement.
-The weighting is the honest subprobability form; for a lossless draw the complement's probability
-is `1 - Pr{let a ← mx}[p a]` by `prEvent_add_prEvent_not`. -/
+/-- Conditioning on a predicate `p` of the common draw: if the continuation event has probability
+at most `ε` for every draw outside `p`, then after the draw it has probability at most the
+probability of `p` plus `ε` times the probability of `¬p`. The factor is the probability of `¬p`,
+not one minus the probability of `p`, and the bound does not assume a lossless draw. For a
+lossless draw the two agree by `prEvent_add_prEvent_not`. -/
 theorem prEvent_bind_le_prEvent_add_mul_prEvent_not (mx : m α) (f : α → m β)
     (p : α → Prop) (q : β → Prop) {ε : ℝ≥0∞}
     (h : ∀ a, ¬ p a → Pr{let y ← f a}[q y] ≤ ε) :
@@ -428,10 +449,11 @@ theorem prEvent_bind_and_eq_mul (mx : m α) (my : α → m β)
 
 end conditioning
 
-/-! ## Reachable continuations through core attachment
+/-! ## Hypotheses on the possible outputs
 
-Bounds that only hold on possible outputs of the common draw factor the bind
-through `MonadAttach.attach`, whose outputs carry their reachability proof. -/
+The bounds in this section assume their hypotheses only for the outputs in `support mx`. The
+proofs factor the bind through `MonadAttach.attach`, which pairs each output with a proof that it
+is in the support. -/
 
 section attach
 
@@ -502,7 +524,8 @@ theorem prEvent_eq_zero_of_not_mem_support (mx : m α) {x : α} (hx : x ∉ supp
     Pr{let y ← mx}[y = x] = 0 :=
   prEvent_eq_zero_of_forall_mem_support mx _ fun _ hy h ↦ hx (h ▸ hy)
 
-/-- A bound on the event of every reachable continuation bounds the event after the draw. -/
+/-- A bound on the event of the continuation `f a` for every `a ∈ support mx` bounds the event
+after the draw. -/
 theorem prEvent_bind_le_of_forall_le_of_support (mx : m α) (f : α → m β) (q : β → Prop)
     {ε : ℝ≥0∞} (h : ∀ a ∈ support mx, Pr{let y ← f a}[q y] ≤ ε) :
     Pr{let y ← mx >>= f}[q y] ≤ ε := by
@@ -528,9 +551,9 @@ theorem prEvent_bind_le_add_of_forall_le_of_support {γ δ : Type} (mx : m α) (
   rw [bind_eq_attach_bind mx f, bind_eq_attach_bind mx g, bind_eq_attach_bind mx k]
   exact prEvent_bind_le_add_of_forall_le _ _ _ _ p q r fun a ↦ h a.1 a.2
 
-/-- **An event of a draw bounds an event after its continuation.** An event `p` of `mx`, each of
-whose reachable occurrences leads almost surely to the event `q` of the continuation, has
-probability at most that of `q` after the bind. -/
+/-- **An event of a draw bounds an event after its continuation.** If `q` has probability one
+under `f a` for every `a ∈ support mx` satisfying `p`, then the probability of `p` under `mx` is
+at most the probability of `q` after `mx >>= f`. -/
 theorem prEvent_le_prEvent_bind_of_support (mx : m α) (f : α → m β) (p : α → Prop)
     (q : β → Prop) (h : ∀ a ∈ support mx, p a → Pr{let y ← f a}[q y] = 1) :
     Pr{let a ← mx}[p a] ≤ Pr{let y ← mx >>= f}[q y] := by
@@ -542,8 +565,8 @@ theorem prEvent_le_prEvent_bind_of_support (mx : m α) (f : α → m β) (p : α
   · exact (h a ha hp).ge
   · exact zero_le
 
-/-- A lower bound on the event of every reachable continuation bounds the event after a lossless
-draw. -/
+/-- A lower bound on the event of the continuation `f a` for every `a ∈ support mx` bounds the
+event after a lossless draw. -/
 theorem le_prEvent_bind_of_forall_le_of_support (mx : m α) (hmx : Pr{let _ ← mx}[True] = 1)
     (f : α → m β) (q : β → Prop) {ε : ℝ≥0∞}
     (h : ∀ a ∈ support mx, ε ≤ Pr{let y ← f a}[q y]) :
@@ -551,7 +574,10 @@ theorem le_prEvent_bind_of_forall_le_of_support (mx : m α) (hmx : Pr{let _ ← 
   rw [bind_eq_attach_bind mx f]
   exact le_prEvent_bind_of_forall_le _ (by rwa [prEvent_true_attach]) _ q fun a ↦ h a.1 a.2
 
-/-- Conditioning on a predicate of the reachable common draw. -/
+/-- The form of `prEvent_bind_le_prEvent_add_mul_prEvent_not` with its hypothesis only on
+`support mx`: if the continuation event has probability at most `ε` for every `a ∈ support mx`
+outside `p`, then after the draw it has probability at most the probability of `p` plus `ε`
+times the probability of `¬p`. -/
 theorem prEvent_bind_le_prEvent_add_mul_prEvent_not_of_support (mx : m α) (f : α → m β)
     (p : α → Prop) (q : β → Prop) {ε : ℝ≥0∞}
     (h : ∀ a ∈ support mx, ¬ p a → Pr{let y ← f a}[q y] ≤ ε) :
@@ -563,8 +589,8 @@ theorem prEvent_bind_le_prEvent_add_mul_prEvent_not_of_support (mx : m α) (f : 
   conv_rhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [prEvent_map, prEvent_map]
 
-/-- A continuation event vanishing outside a predicate of the reachable draw is bounded by the
-predicate's probability. -/
+/-- A continuation event with probability zero for every `a ∈ support mx` outside `p` has, after
+the draw, probability at most that of `p`. -/
 theorem prEvent_bind_le_prEvent_of_support (mx : m α) (f : α → m β)
     (p : α → Prop) (q : β → Prop)
     (h : ∀ a ∈ support mx, ¬ p a → Pr{let y ← f a}[q y] = 0) :
@@ -572,7 +598,9 @@ theorem prEvent_bind_le_prEvent_of_support (mx : m α) (f : α → m β)
   simpa using prEvent_bind_le_prEvent_add_mul_prEvent_not_of_support mx f p q (ε := 0)
     fun a ha hp ↦ (h a ha hp).le
 
-/-- A continuation event bounded outside a predicate of the reachable draw. -/
+/-- The form of `prEvent_bind_le_prEvent_add` with its hypothesis only on `support mx`: if the
+continuation event has probability at most `ε` for every `a ∈ support mx` outside `p`, then after
+the draw it has probability at most the probability of `p` plus `ε`. -/
 theorem prEvent_bind_le_prEvent_add_of_support (mx : m α) (f : α → m β)
     (p : α → Prop) (q : β → Prop) {ε : ℝ≥0∞}
     (h : ∀ a ∈ support mx, ¬ p a → Pr{let y ← f a}[q y] ≤ ε) :

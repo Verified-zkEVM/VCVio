@@ -130,4 +130,27 @@ theorem impossible_sum_code : sumSlice 2 4 7 = ∅ := by
   have hone := (x 1).isLt
   omega
 
+/-! ## The first strictly smaller coordinate -/
+
+/-- The first coordinate at which the first word is below the second is returned. -/
+example : IncomparableEncoding.findLt (n := 3) (radix := 4) ![2, 0, 1] ![1, 3, 2] = some 1 := by
+  decide
+
+/-- A word that is nowhere below the other gives no coordinate. -/
+example : IncomparableEncoding.findLt (n := 2) (radix := 4) ![2, 3] ![2, 1] = none := by decide
+
+/-- At the returned coordinate the first word is below the second. -/
+example : (![2, 0, 1] : IncomparableEncoding.Codeword 3 4) 1 < ![1, 3, 2] 1 :=
+  IncomparableEncoding.findLt_sound (x := ![2, 0, 1]) (y := ![1, 3, 2]) (by decide)
+
+/-- In the incomparable code `{![0, 1], ![1, 0]}`, each word is below the other somewhere. -/
+example : (IncomparableEncoding.findLt (n := 2) (radix := 2) ![0, 1] ![1, 0]).isSome :=
+  IncomparableEncoding.IncomparableCode.isSome_findLt (C := {![0, 1], ![1, 0]})
+    (by
+      intro x hx y hy hne
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx hy
+      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl <;>
+        first | exact absurd rfl hne | decide)
+    (by simp) (by simp) (by decide)
+
 end VCVioTest.IncomparableCode

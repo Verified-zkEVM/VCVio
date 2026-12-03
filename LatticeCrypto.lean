@@ -24,6 +24,7 @@ public import LatticeCrypto.HardnessAssumptions.LearningWithErrors
 public import LatticeCrypto.HardnessAssumptions.ShortIntegerSolution
 public import LatticeCrypto.MLDSA.Arithmetic
 public import LatticeCrypto.MLDSA.BoxSampling
+public import LatticeCrypto.MLDSA.CommitGuessing
 public import LatticeCrypto.MLDSA.Concrete.Encoding
 public import LatticeCrypto.MLDSA.Concrete.LawBounds
 public import LatticeCrypto.MLDSA.Concrete.NTT
@@ -37,6 +38,7 @@ public import LatticeCrypto.MLDSA.SecurityExpandARO
 public import LatticeCrypto.MLDSA.SecurityHVZK
 public import LatticeCrypto.MLDSA.SecurityNMA
 public import LatticeCrypto.MLDSA.Signature
+public import LatticeCrypto.MLDSA.UniformMatrix
 public import LatticeCrypto.MLKEM.Arithmetic
 public import LatticeCrypto.MLKEM.Concrete.CBD
 public import LatticeCrypto.MLKEM.Concrete.Encoding

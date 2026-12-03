@@ -390,7 +390,7 @@ The boundary has three canaries and one ratchet:
   that open a broad `@[expose] public section` at or below
   `scripts/expose_boundary_baseline.tsv` (fixtures in
   `scripts/test-expose-boundary.sh`; `--report` prints the delta against the
-  PR base). The lexical counter handles whitespace and section modifiers,
+  PR base, which CI also writes to the job summary when a count changes). The lexical counter handles whitespace and section modifiers,
   ignores comments and literals, and counts each file once. It does not
   elaborate macros. Run `scripts/check-expose-boundary.sh --update-baseline`
   in the PR that converts a file so the ceiling follows the decrease; raise

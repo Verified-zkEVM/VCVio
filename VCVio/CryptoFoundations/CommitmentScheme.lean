@@ -20,21 +20,30 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 /-!
 # Commitment Schemes
 
-This file defines non-interactive commitment schemes and their standard security
-properties: correctness, hiding, and binding.
+This file defines non-interactive commitment schemes and their standard properties:
+correctness, hiding, binding and trapdoor extraction. A scheme samples public parameters, commits
+to a message by producing a commitment and an opening, and checks an opening deterministically.
+Hiding says that the commitment reveals nothing about the message. Binding says that no adversary
+can open one commitment to two different messages. All algorithms and adversaries are `ProbComp`
+computations.
 
-## Main Definitions
+## Main definitions
 
-- `CommitmentScheme PP M C D` — a commitment scheme with public parameters `PP`,
-  message space `M`, commitment space `C`, and opening (decommitment) space `D`.
-- `CommitmentScheme.PerfectlyCorrect` — honestly generated parameters and commitments always
-  verify.
-- `CommitmentScheme.PerfectlyHiding` — under honestly generated parameters, commitment
-  distribution is independent of the message.
-- `CommitmentScheme.hidingGame` — computational hiding experiment (IND-style).
-- `CommitmentScheme.bindingExperiment` — computational binding experiment.
-- `TrapdoorExtractor PP TD C M` — trapdoor-based message extraction algorithm.
-- `CommitmentScheme.extractExperiment` — extraction experiment (game-based, allows error).
+* `CommitmentScheme PP M C D`: a commitment scheme with public parameters `PP`, messages `M`,
+  commitments `C` and openings `D`.
+* `CommitmentScheme.PerfectlyCorrect`: every honest commitment and opening verifies.
+* `CommitmentScheme.PerfectlyHiding`: for honest parameters, the distribution of the commitment
+  does not depend on the message.
+* `CommitmentScheme.hidingGame`, `CommitmentScheme.hidingAdvantage`: the computational hiding
+  game and the adversary's advantage `|Pr[b = b'] - Pr[b ≠ b']|` in it.
+* `CommitmentScheme.bindingExperiment`, `CommitmentScheme.bindingAdvantage`: the computational
+  binding experiment and the probability that the adversary wins it.
+* `CommitmentScheme.TrapdoorExtractor PP TD C M`: a setup that also outputs a trapdoor, and an
+  algorithm that recovers the message from a commitment with the trapdoor.
+* `CommitmentScheme.TrapdoorExtractor.SetupConsistent`: the trapdoor setup gives the same
+  distribution of public parameters as the honest setup.
+* `CommitmentScheme.extractExperiment`: the experiment in which the extractor tries to recover
+  an honestly committed message.
 -/
 
 @[expose] public section
@@ -42,7 +51,9 @@ properties: correctness, hiding, and binding.
 open OracleComp OracleSpec ENNReal
 
 /-- A non-interactive commitment scheme with public parameters `PP`, message space `M`,
-commitment space `C`, and opening (decommitment) space `D`. -/
+commitment space `C`, and opening (decommitment) space `D`. `setup` samples the public
+parameters, `commit pp m` returns a commitment with its opening, and `verify pp m c d` checks
+that `d` opens `c` to `m`. -/
 structure CommitmentScheme (PP M C D : Type) where
   /-- Generate public parameters (e.g. a common reference string). -/
   setup : ProbComp PP
@@ -55,15 +66,16 @@ namespace CommitmentScheme
 
 variable {PP M C D : Type}
 
-/-- A commitment scheme is perfectly correct if every honestly generated public
-parameter and commitment-opening pair passes verification. -/
+/-- A commitment scheme is perfectly correct if, for every possible output `pp` of `setup`,
+every message `m` and every possible output `(c, d)` of `commit pp m`, `verify pp m c d` is
+`true`. -/
 def PerfectlyCorrect (cs : CommitmentScheme PP M C D) : Prop :=
   ∀ pp, pp ∈ support cs.setup →
     ∀ m cd, cd ∈ support (cs.commit pp m) → cs.verify pp m cd.1 cd.2 = true
 
-/-- A commitment scheme is perfectly hiding if, for every honestly generated
-public parameter, the commitment (first component) has the same distribution
-regardless of the committed message. The commitments carry the discrete measurable structure,
+/-- A commitment scheme is perfectly hiding if, for every possible output `pp` of `setup` and
+all messages `m₁`, `m₂`, the commitment (first component) of `commit pp m₁` has the same
+distribution as that of `commit pp m₂`. The commitments carry the discrete measurable structure,
 so the distributions agree on every event. -/
 def PerfectlyHiding (cs : CommitmentScheme PP M C D) : Prop :=
   letI : MeasurableSpace C := ⊤
@@ -83,8 +95,10 @@ structure HidingAdversary (PP M C : Type) where
   /-- Given the state and the commitment, guess which message was committed. -/
   distinguish : State → C → ProbComp Bool
 
-/-- Hiding experiment: the adversary chooses two messages, the challenger commits
-to one at random, and the adversary tries to guess which. -/
+/-- Hiding experiment. The challenger samples `pp`, and the adversary chooses two messages
+`m₁`, `m₂`. The challenger draws a uniform bit `b` and commits to `m₁` if `b = true` and to `m₂`
+otherwise. The adversary sees the commitment and outputs a guess `b'`. The experiment returns
+`b == b'`, which is `true` when the adversary guessed the bit. -/
 def hidingGame (cs : CommitmentScheme PP M C D) (adversary : HidingAdversary PP M C) :
     ProbComp Bool := do
   let pp ← cs.setup
@@ -94,8 +108,9 @@ def hidingGame (cs : CommitmentScheme PP M C D) (adversary : HidingAdversary PP 
   let b' ← adversary.distinguish st c
   return (b == b')
 
-/-- The hiding advantage of an adversary: the Boolean bias `Measure.boolBias`
-`|Pr[b = b'] - Pr[b ≠ b']|` of `hidingGame`. -/
+/-- The hiding advantage of an adversary: the Boolean bias `Measure.boolBias` of
+`hidingGame`, that is `|Pr[b = b'] - Pr[b ≠ b']|`. This is twice the textbook advantage
+`|Pr[b = b'] - 1/2|`. -/
 noncomputable def hidingAdvantage (cs : CommitmentScheme PP M C D)
     (adversary : HidingAdversary PP M C) : ℝ≥0∞ :=
   𝒟[cs.hidingGame adversary].boolBias
@@ -105,29 +120,29 @@ noncomputable def hidingAdvantage (cs : CommitmentScheme PP M C D)
 /-- A binding adversary outputs a commitment with two openings to different messages. -/
 def BindingAdversary (PP M C D : Type) := PP → ProbComp (C × M × D × M × D)
 
-/-- Binding experiment: the adversary tries to open a single commitment to two
-distinct messages. Succeeds iff both openings verify and the messages differ. -/
+/-- Binding experiment: the challenger samples `pp`, and the adversary outputs a commitment `c`
+with two message-opening pairs `(m₁, d₁)` and `(m₂, d₂)`. The experiment returns `true` iff
+`m₁ ≠ m₂` and both openings verify for `c`. -/
 def bindingExperiment [DecidableEq M] (cs : CommitmentScheme PP M C D)
     (adversary : BindingAdversary PP M C D) : ProbComp Bool := do
   let pp ← cs.setup
   let (c, m₁, d₁, m₂, d₂) ← adversary pp
   return (decide (m₁ ≠ m₂) && cs.verify pp m₁ c d₁ && cs.verify pp m₂ c d₂)
 
-/-- The binding advantage of an adversary: its probability of winning `bindingExperiment` by
-opening a single commitment to two distinct messages. -/
+/-- The binding advantage of an adversary: the probability `Pr[bindingExperiment = true]` that
+it opens a single commitment to two distinct messages. -/
 noncomputable def bindingAdvantage [DecidableEq M] (cs : CommitmentScheme PP M C D)
     (adversary : BindingAdversary PP M C D) : ℝ≥0∞ :=
   𝒟[cs.bindingExperiment adversary] {true}
 
 /-! ### Trapdoor extractability -/
 
-/-- A trapdoor extractor for a commitment scheme: bundles an alternative setup
-that produces a trapdoor alongside the public parameters, and a (potentially
-probabilistic) extraction algorithm that recovers the committed message from
-the commitment using the trapdoor.
+/-- A trapdoor extractor for a commitment scheme: an alternative setup that outputs a trapdoor
+together with the public parameters, and a possibly probabilistic algorithm that recovers the
+committed message from a commitment using the trapdoor.
 
-Named `TrapdoorExtractor` specifically to leave room for other extraction
-paradigms (e.g. rewinding-based extraction). -/
+The name says "trapdoor" to leave room for other kinds of extraction, such as extraction by
+rewinding. -/
 structure TrapdoorExtractor (PP TD C M : Type) where
   /-- Generate public parameters together with an extraction trapdoor. -/
   setupExtract : ProbComp (PP × TD)
@@ -142,10 +157,10 @@ def TrapdoorExtractor.SetupConsistent {TD : Type} (extractor : TrapdoorExtractor
   letI : MeasurableSpace PP := ⊤
   𝒟[Prod.fst <$> extractor.setupExtract] = 𝒟[cs.setup]
 
-/-- Extraction experiment: generate parameters with trapdoor, honestly commit
-to message `m`, then check whether the extractor recovers `m` from the commitment.
+/-- Extraction experiment: generate parameters with a trapdoor, honestly commit to the message
+`m`, and return `true` iff the extractor recovers `m` from the commitment.
 
-Downstream code decides how much error to tolerate:
+The definition fixes no error tolerance. Two common requirements are:
 - Perfect extraction: `∀ m, 𝒟[extractExperiment cs ext m] {true} = 1`
 - Computational: bound `1 - 𝒟[extractExperiment cs ext m] {true}` -/
 def extractExperiment [DecidableEq M] (cs : CommitmentScheme PP M C D) {TD : Type}

@@ -19,7 +19,15 @@ that type. This module states that identity and the sum forms of the bind, `pure
 variation laws, for arguments that are clearest as weighted sums over outputs.
 
 The integral forms (`∫⁻ x, f x ∂𝒟[oa]`, `lintegral_evalDist_bind`, `wp`) remain the primary API;
-these sums are equal to them.
+these sums are equal to them. The probabilities are those of the output measure `𝒟[oa]` under
+answer measures `OracleSpec.AnswerMeasure spec`, which need not be uniform.
+
+The distance lemmas use `measureETVDist` and `measureTVDist`, the extended and real total
+variation between output measures for a given measurable structure on the output type (see
+`VCVio/EvalDist/MeasureTVDist/Basic.lean`). After a common prefix `oa`, the distance between
+`oa >>= f` and `oa >>= g` is at most the average, over the outputs `x` of `oa`, of the distance
+between `f x` and `g x`. When `f x` and `g x` are equal in distribution unless `x` satisfies a
+bad event, the distance is at most the probability of that event under `oa`.
 -/
 
 public section
@@ -208,8 +216,8 @@ theorem measureTVDist_bind_left_le_of_forall_le [MeasurableSpace β] (oa : Oracl
   ENNReal.toReal_le_of_le_ofReal hδ <| measureETVDist_bind_left_le_of_forall_le oa f g fun a ↦
     (ENNReal.le_ofReal_iff_toReal_le (measureETVDist_ne_top _ _) hδ).2 (h a)
 
-/-- Continuations that agree in distribution off a bad event of the common prefix are at total
-variation at most the probability of that event. -/
+/-- Continuations that agree in distribution off a bad event of the common prefix are at extended
+total variation at most the probability of that event. -/
 theorem measureETVDist_bind_left_le_prEvent_of_evalDistEq [MeasurableSpace β]
     (oa : OracleComp spec α) (f g : α → OracleComp spec β) (bad : α → Prop)
     (h : ∀ a, ¬ bad a → f a =ᵈ g a) :

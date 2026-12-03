@@ -11,11 +11,30 @@ public import VCVio.CryptoFoundations.SigmaProtocol
 /-!
 # Restricting the challenge space of a Σ-protocol
 
-A challenge map changes the verifier's challenge policy while keeping the commitment and
-response algorithms. Completeness and unique responses survive any map; special soundness
-requires injectivity, since the original extractor needs distinct original challenges.
-Full-transcript simulation requires a separate argument for the new challenge distribution.
-The restriction and its preservation laws hold in any participants' monad `m`.
+Given a map `encode : C → Chal`, the restricted protocol draws its challenge from `C` and runs
+the original protocol on the encoded challenge. The commitment algorithm is unchanged.
+
+Perfect completeness and unique responses carry over for every `encode`. Special soundness
+carries over when `encode` is injective, since the original extractor needs distinct original
+challenges. The file states nothing about HVZK: the restricted protocol draws its challenge
+from a different distribution, and a transcript simulator for it needs a separate argument. The
+restriction and the preservation theorems hold in any participants' monad `m`.
+
+## Main definitions
+
+* `ChallengeVerifyProtocol.restrictChallenges σ encode`: the protocol with challenges in `C`,
+  answered and verified at `encode c`.
+* `SigmaProtocol.restrictChallenges σ encode`: the same for a Σ-protocol, with the extractor
+  applied to the encoded challenges.
+
+## Main statements
+
+* `ChallengeVerifyProtocol.PerfectlyComplete.restrictChallenges`: restriction preserves perfect
+  completeness.
+* `ChallengeVerifyProtocol.UniqueResponses.restrictChallenges`: restriction preserves unique
+  responses.
+* `SigmaProtocol.SpeciallySound.restrictChallenges`: restriction along an injective `encode`
+  preserves special soundness.
 -/
 
 public section
@@ -29,7 +48,9 @@ variable {m : Type → Type u} {Stmt Wit Commit PrvState Chal Resp C D : Type}
 
 namespace ChallengeVerifyProtocol
 
-/-- Interpret challenges through `encode`, retaining the original commitment algorithm. -/
+/-- Restrict the challenge space along `encode : C → Chal`. The new protocol's challenge
+ranges over `C`. It keeps the commitment algorithm of `σ`, and it responds to and verifies a
+challenge `c` as `σ` does at `encode c`. -/
 @[expose]
 def restrictChallenges
     (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel) (encode : C → Chal) :
@@ -81,8 +102,10 @@ end ChallengeVerifyProtocol
 
 namespace SigmaProtocol
 
-/-- Restrict the interaction and feed encoded challenges to the same named extractor.
-The commitment-only `sim` field is retained; this does not assert full-transcript HVZK. -/
+/-- Restrict the challenge space of a Σ-protocol along `encode : C → Chal`. The interaction is
+`ChallengeVerifyProtocol.restrictChallenges`, the extractor of `σ` is applied to the encoded
+challenges, and the commitment simulator `sim` is unchanged. Keeping `sim` makes no claim about
+HVZK of the restricted protocol. -/
 @[expose]
 def restrictChallenges
     (σ : SigmaProtocol m Stmt Wit Commit PrvState Chal Resp rel) (encode : C → Chal) :
