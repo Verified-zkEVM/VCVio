@@ -18,16 +18,13 @@ uniform draw pushed through a bijection (a one-time pad).
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| One sample | 2 | 0 | 9 |
+| One sample | 9 | 0 | 2 |
 
-The fractional equalities and upper bounds share one gap. `pvcgen` rewrites
-`Pr{let x ← $ᵗ α}[p x] = c` to raw `wp` and applies the `wpStepRules` entry for `$ᵗ`, which gives
-`∫⁻ y, y ∂𝒟[(fun x => 𝟙⟦p x⟧) <$> $ᵗ α] = c`; neither the finish nor `simp` evaluates that
-integral. A lower bound `c ≤ Pr{…}[…]` goes to core `vcgen` instead, whose exact rule gives the
-average `(∑' x, 𝟙⟦p x⟧) / Nat.card α`, and closes when the arithmetic does. Missing: the averaged
-form for `=` and `≤` goals too (`OracleComp.Lower.wp_uniformSample_eq_tsum`, or the closed forms
-`SampleableType.prEvent_uniformSample` and `ProbComp.prEvent_uniformFin` before lowering), and
-counting of singleton and bijective-image filters in the finish.
+An event of one draw is an expectation, which `pvcgen` evaluates as the finite average of the
+draw (`wp_query_uniform`, `wp_uniformFin`, `OracleComp.Lower.wp_uniformSample_eq_tsum`), and the
+finish counts the singleton filters. The gaps are the one-time pad: the average over `k` of an
+event of `m ^^^ k` is the average over `k` of the same event of `k`, a reindexing along the
+bijection `k ↦ m ^^^ k` that nothing in the finish performs.
 -/
 
 public section
@@ -45,55 +42,41 @@ example {α : Type} [SampleableType α] : Pr{let _ ← $ᵗ α}[True] = 1 := by
 example : (2⁻¹ : ℝ≥0∞) ≤ Pr{let b ← $ᵗ Bool}[b = true] := by
   pvcgen
 
-/- gap(pvcgen, 2026-12-02): an opaque computation is left as `Triple 1 oa fun _ => 1`. The
-constant rule `ExpectationWP.Lower.wp_const_of_oracle` is a `simp` lemma, but the finish does not
-reach it through the triple. Missing: closing a triple whose postcondition is the constant
-precondition. -/
 example {α : Type} (oa : ProbComp α) : Pr{let _ ← oa}[True] = 1 := by
-  fail_if_success (pvcgen; done)
-  exact prEvent_true_eq_one oa
+  pvcgen
 
-/-! ## The mass of one outcome
-
-gap(pvcgen, 2026-12-02), for the section: the integral form of the module docstring. -/
+/-! ## The mass of one outcome -/
 
 example {α : Type} [SampleableType α] [Fintype α] (a : α) :
     Pr{let x ← $ᵗ α}[x = a] = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  exact SampleableType.prEvent_uniformSample_eq_singleton a
+  pvcgen
 
 example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by
-  fail_if_success (pvcgen; done)
-  simp [Finset.filter_eq']
+  pvcgen
 
 example : Pr{let b ← $ᵗ Bool}[b = true] ≤ 2⁻¹ := by
-  fail_if_success (pvcgen; done)
-  simp [Finset.filter_eq']
+  pvcgen
 
 example (n : ℕ) (j : Fin (n + 1)) : Pr{let i ← $[0..n]}[i = j] = ((n + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  rw [ProbComp.prEvent_uniformFin]
-  simp [Finset.filter_eq']
+  pvcgen
 
 example {ι : Type} {spec : OracleSpec ι} [spec.UniformAnswerMeasure] (t : ι)
     [Fintype (spec t)] [DecidableEq (spec t)] (u : spec t) :
     Pr{let v ← (query t : OracleComp spec _)}[v = u] = (Fintype.card (spec t) : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  rw [prEvent_query_eq_card_div]
-  simp [Finset.filter_eq']
+  pvcgen
 
 example {α : Type} [SampleableType α] [Fintype α] [DecidableEq α] (a : α) :
     Pr{let x ← $ᵗ α}[x ≠ a] = 1 - (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  rw [prEvent_not_eq_one_sub, SampleableType.prEvent_uniformSample_eq_singleton]
+  pvcgen
 
 /-! ## A one-time pad
 
 `m ^^^ k` is uniform when `k` is, because `k ↦ m ^^^ k` is a bijection. -/
 
-/- gap(pvcgen, 2026-12-02): the integral form of the module docstring; the reader's hint is the
-bijection, which `SampleableType.prEvent_uniformSample_comp_of_bijective` takes. Missing: a
-transport step for an event of a uniform draw along a bijection. -/
+/- gap(pvcgen, 2026-12-03): `pvcgen` stops at `↑{x | m ^^^ x = c}.card / 2 ^ n = (2 ^ n)⁻¹`. The
+reader's hint is the bijection, which `SampleableType.prEvent_uniformSample_comp_of_bijective`
+takes. Missing: a transport step for an event of a uniform draw along a bijection
+(`wp_uniformSample_comp_of_bijective`). -/
 example (n : ℕ) (m c : BitVec n) :
     Pr{let k ← $ᵗ BitVec n}[m ^^^ k = c] = (2 ^ n : ℝ≥0∞)⁻¹ := by
   fail_if_success (pvcgen; done)
@@ -101,12 +84,16 @@ example (n : ℕ) (m c : BitVec n) :
     ⟨fun a b h => by simpa using h, fun b => ⟨m ^^^ b, by simp⟩⟩ (· = c)]
   simp [Finset.filter_eq']
 
-/- gap(rvcgen, 2026-12-02): `pvcgen` takes no `=ᵈ` goal, and `rvcgen using (m ^^^ ·)` stops at
+/- gap(pvcgen, 2026-12-03): `pvcgen` turns the equality in distribution into an equality of
+every expectation and stops at `(∑ a, post (m ^^^ a)) / 2 ^ n = (∑ x, post x) / 2 ^ n`, the same
+reindexing. gap(rvcgen, 2026-12-02): `rvcgen using (m ^^^ ·)` stops at
 `⟪(m ^^^ ·) <$> $ᵗ BitVec n ~ $ᵗ BitVec n | EqRel _⟫`: the bijection coupling
 `relTriple_uniformSample_bij` needs a draw on each side, and the `map` on the left is not moved
-into the postcondition first. Missing: a relational rule for `f <$> oa` against `ob`. -/
+into the postcondition first. Missing: a transport step along a bijection, or a relational rule
+for `f <$> oa` against `ob`. -/
 example (n : ℕ) (m : BitVec n) :
     ((m ^^^ ·) <$> ($ᵗ BitVec n : ProbComp _)) =ᵈ ($ᵗ BitVec n : ProbComp _) := by
+  fail_if_success (pvcgen; done)
   fail_if_success (rvcgen using (m ^^^ ·); done)
   exact SampleableType.map_uniformSample_evalDistEq_of_bijective
     ⟨fun a b h => by simpa using h, fun b => ⟨m ^^^ b, by simp⟩⟩

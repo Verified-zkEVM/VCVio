@@ -11,6 +11,7 @@ public import VCVio.ProgramLogic.Unary.WP.Lower
 public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
+public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import ToMathlib.MeasureTheory.Measure.Bounds
 
 /-!
@@ -481,6 +482,15 @@ theorem wp_liftM_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
     wp (spec := spec) (HasQuery.query t : OracleComp spec (spec.Range t)) post =
       ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t := wp_query t post
 
+/-- A query lifted into its computation integrates against its answer measure. The equation holds
+for every exception postcondition, so that it applies whatever form the exception postcondition
+has taken after simplification. -/
+theorem wp_monadLift_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp (MonadLift.monadLift (OracleSpec.query t) : OracleComp spec (spec.Range t)) post
+      epost = ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t := by
+  cases epost
+  exact wp_liftM_query t post
+
 end answerMeasure
 
 section Uniform
@@ -499,7 +509,26 @@ theorem wp_query_uniform [OracleSpec.UniformAnswerMeasure spec]
   congr 1
   simp [ProbabilityTheory.uniformOn_univ]
 
+/-- A uniform query, written through `HasQuery`, has its finite average as expectation, for every
+exception postcondition. -/
+theorem wp_HasQuery_query_uniform [OracleSpec.UniformAnswerMeasure spec]
+    (t : spec.Domain) [Fintype (spec.Range t)] (post : spec.Range t → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp (HasQuery.query t : OracleComp spec (spec.Range t)) post epost =
+      ∑ u, (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ * post u := by
+  cases epost
+  exact wp_query_uniform t post
+
 end Uniform
+
+/-- A draw from `$[0..n]` has the average of the postcondition over `Fin (n + 1)` as expectation,
+for every exception postcondition. The size is the cast of `n + 1`, which `simp` evaluates when `n`
+is a numeral. -/
+theorem wp_uniformFin (n : ℕ) (post : Fin (n + 1) → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp ($[0..n] : ProbComp (Fin (n + 1))) post epost =
+      (∑ i, post i) / ((n + 1 : ℕ) : ℝ≥0∞) := by
+  cases epost
+  rw [Nat.cast_add_one, ← ProbComp.lintegral_evalDist_uniformFin,
+    ← wp_eq_lintegral _ _ (measurable_of_countable _)]
 
 section answerMeasure
 
@@ -655,6 +684,32 @@ lemma wp_congr_evalDist [MeasurableSpace α] {oa ob : OracleComp spec α}
     (h : 𝒟[oa] = 𝒟[ob]) (post : α → ℝ≥0∞) (hpost : Measurable post) :
     wp oa post = wp ob post := by
   rw [wp_eq_lintegral oa post hpost, wp_eq_lintegral ob post hpost, h]
+
+/-- Two computations are equal in distribution exactly when they have the same expectation of
+every postcondition. -/
+theorem evalDistEq_iff_forall_wp_eq {oa ob : OracleComp spec α} :
+    oa =ᵈ ob ↔ ∀ post, wp oa post = wp ob post := by
+  refine ⟨fun h post => ?_, fun h => EvalDistEq.of_forall_prEvent_eq fun p => ?_⟩
+  · rw [wp_eq_lintegral_map, wp_eq_lintegral_map, (h.map_congr post).evalDist_eq]
+  · rw [prEvent_eq_wp, prEvent_eq_wp, wp_map, wp_map, h]
+
+/-- Independent computations commute under an expectation: drawing from `mx` and then `my`
+gives every postcondition of both outputs the same expectation as drawing in the other order.
+The equation holds for every exception postcondition. -/
+theorem wp_bind_bind_swap [∀ t, Countable (spec.Range t)]
+    (mx : OracleComp spec α) (my : OracleComp spec β) (f : α → β → ℝ≥0∞)
+    (e₁ e₂ e₃ e₄ : EStack⟨⟩) :
+    Std.WP.wp mx (fun a => Std.WP.wp my (fun b => f a b) e₁) e₂ =
+      Std.WP.wp my (fun b => Std.WP.wp mx (fun a => f a b) e₃) e₄ := by
+  cases e₁; cases e₂; cases e₃; cases e₄
+  have h : ∀ oc : OracleComp spec ℝ≥0∞, wp oc id = ∫⁻ y, y ∂𝒟[oc] := fun oc => by
+    rw [wp_eq_lintegral_map, id_map]
+  calc wp mx (fun a => wp my (fun b => f a b))
+      = wp (mx >>= fun a => my >>= fun b => pure (f a b)) id := by
+        simp only [wp_bind, wp_pure, id]
+    _ = wp (my >>= fun b => mx >>= fun a => pure (f a b)) id := by
+        rw [h, h, OracleComp.evalDist_bind_bind_swap]
+    _ = _ := by simp only [wp_bind, wp_pure, id]
 
 /-! ## Uniform samples along a bijection -/
 
