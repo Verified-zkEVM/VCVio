@@ -62,8 +62,8 @@ results of every coordinate. -/
     (z : W × (ι → List W)) : List W :=
   z.1 :: (FinEnum.toList ι).flatMap z.2
 
-/-- The coordinates in the order of a `FinEnum` instance are a permutation of
-`Finset.univ.toList`. -/
+/-- The coordinates in the order of a `FinEnum` instance are a permutation of the `Finset.toList`
+of `Finset.univ`. -/
 private theorem perm_toList_univ (ι : Type) [Fintype ι] [FinEnum ι] :
     (FinEnum.toList ι).Perm (Finset.univ : Finset ι).toList :=
   (List.perm_ext_iff_of_nodup FinEnum.nodup_toList (Finset.nodup_toList _)).mpr fun x => by
