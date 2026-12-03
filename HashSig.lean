@@ -27,6 +27,7 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
 public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
+public import HashSig.GXMSS.Security.Interval.Reductions.ActiveSecurity
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainHybrid
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
