@@ -92,7 +92,7 @@ import VCVioFrontierExamples.ElGamal.Bound
    Frontier’s two fixed-bit distinguishers after scoring their guesses.
    [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
    [Fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
-   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal.lean#L606)
+   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal.lean#L559)
 3. **Install the exponent handler in the honest algorithms.** Fixed exponents recover every
    encoded group-element message for every secret and nonce. A stateful tape handler feeds these
    exponents to key generation and encryption. Decryption draws nothing from the remaining tape. Installing Frontier’s bounded fair-coin
@@ -102,7 +102,7 @@ import VCVioFrontierExamples.ElGamal.Bound
    [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
    [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
-   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
+   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
 4. **Read the bound at a single parameter.** With exact exponents, `R.advantage_eq` gives
    exactly twice the DDH advantage of this adversary’s named distinguisher. Each bounded
    fixed-bit game incurs error at most `2 / 2^n`. Together these give
@@ -120,7 +120,7 @@ polynomial-time guard accepts only group-element encodings. For the unguarded gr
 game, `implemented_secureAgainst` covers word adversaries realizing a typed adversary as in
 step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lean) ·
 [Unguarded security theorem](VCVioFrontierExamples/ElGamal/Bound.lean) ·
-[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
+[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
 
 ## Build
 
