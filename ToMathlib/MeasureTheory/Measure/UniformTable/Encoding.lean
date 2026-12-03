@@ -105,12 +105,13 @@ namespace ProbabilityTheory
 
 /-- Reindexing a finite uniform average preserves any measure-valued continuation, including
 one that observes the sampled parameter jointly with its output. -/
-theorem uniformOn_univ_bind_equiv {α β γ : Type*} [Finite α] [Finite β]
+theorem uniformOn_univ_bind_equiv {α β γ : Type*} [Finite β]
     [MeasurableSpace α] [MeasurableSingletonClass α]
     [MeasurableSpace β] [MeasurableSingletonClass β] [MeasurableSpace γ]
     (e : α ≃ β) (f : β → Measure γ) :
     (uniformOn Set.univ : Measure β).bind f =
       (uniformOn Set.univ : Measure α).bind (fun a ↦ f (e a)) := by
+  have : Finite α := Finite.of_equiv β e.symm
   let : Fintype α := Fintype.ofFinite α
   let : Fintype β := Fintype.ofFinite β
   ext s hs
@@ -130,10 +131,7 @@ theorem uniformOn_univ_map_tableSplit {D I M : Type*} {A Tail : I → Type*}
     [MeasurableSingletonClass (((∀ i, A i) × (∀ i, Tail i)) ×
       ({x : D // x ∉ Set.range encode} → M))] :
     (uniformOn Set.univ : Measure (D → M)).map (Equiv.tableSplit encode hinj split) =
-      uniformOn Set.univ := by
-  have : Finite (((∀ i, A i) × (∀ i, Tail i)) ×
-      ({x : D // x ∉ Set.range encode} → M)) :=
-    Finite.of_equiv (D → M) (Equiv.tableSplit encode hinj split)
-  exact uniformOn_univ_map_equiv (Equiv.tableSplit encode hinj split)
+      uniformOn Set.univ :=
+  uniformOn_univ_map_equiv (Equiv.tableSplit encode hinj split)
 
 end ProbabilityTheory

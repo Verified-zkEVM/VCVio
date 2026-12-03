@@ -36,6 +36,10 @@ abbrev Address (B : ℕ) := (n : Fin (B + 1)) × (Fin n.val → UInt8)
 /-- The exact bytes used as a key in the classical SHAKE table. -/
 def Address.bytes {B : ℕ} (x : Address B) : Bytes := List.ofFn x.2
 
+/-- The encoded address has the length stored in the query register. -/
+theorem Address.bytes_length {B : ℕ} (x : Address B) : x.bytes.length = x.1.val := by
+  simp [Address.bytes]
+
 /-- Every in-window byte string occurs verbatim in the coherent address register. -/
 theorem Address.exists_bytes {B : ℕ} (s : Bytes) (h : s.length ≤ B) :
     ∃ x : Address B, x.bytes = s :=
@@ -132,8 +136,9 @@ inductive Program (B : ℕ) (E : Type) [Fintype E] : Type 1 where
   | act {n : ℕ} (op : SubInstrument (Workspace B E) (Workspace B E) (Fin n))
       (next : Fin n → Program B E)
 
-/-- The program makes at most `q` direct hash queries and `s` signing requests on every
-syntactic path. This includes every possible classical block result and local instrument outcome.
+/-- The program makes at most `q` direct hash queries and `s` signing attempts on every
+syntactic path. Rejected requests consume the signing cap. The predicate checks every possible
+classical block result and local instrument outcome.
 For a classical block, reserve both of its query bounds before checking the continuations.
 Subdividing the block can refine that split. The experiment records the actual counts. -/
 @[expose] def Program.Within {B : ℕ} {E : Type} [Fintype E] : Program B E → ℕ → ℕ → Prop
@@ -167,6 +172,20 @@ def Program.sign {B : ℕ} {E : Type} [Fintype E] (msg : Message)
     (next : Option Bytes → Program B E) : Program B E :=
   .block (liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query (.inr msg)))
     (by apply (allQueriesSatisfy_query_iff ..).2; trivial) next
+
+/-- Signing consumes one signing attempt and preserves the direct hash budget. The remaining
+budget applies to every reply, including rejection. -/
+theorem Program.within_sign_iff {B : ℕ} {E : Type} [Fintype E]
+    (msg : Message) (next : Option Bytes → Program B E) (q s : ℕ) :
+    (Program.sign msg next).Within q s ↔ 0 < s ∧ ∀ reply, (next reply).Within q (s - 1) := by
+  simp only [Program.sign, Program.Within, isQueryBoundP_query_iff,
+    SignatureAlg.IsHashQuery, SignatureAlg.IsSignQuery, false_implies, true_implies, true_and]
+  constructor
+  · rintro ⟨q', _, s', hs', hpos, hnext⟩
+    exact ⟨hpos.trans_le hs', fun reply =>
+      (hnext reply).mono (Nat.sub_le _ _) (Nat.sub_le_sub_left hpos s)⟩
+  · rintro ⟨hs, hnext⟩
+    exact ⟨0, Nat.zero_le q, 1, hs, Nat.zero_lt_one, by simpa only [Nat.sub_zero]⟩
 
 /-- The public-key-dependent program starts in an oracle-independent quantum state. -/
 structure Adversary (B : ℕ) (E PK : Type) [Fintype E] where
@@ -272,10 +291,18 @@ theorem experiment_le_one {B : ℕ} {E PK SK : Type} [Fintype E] [DecidableEq E]
   exact ((a.main z.1.2).eval_le_trace scheme z.1 z.2 f hf c [] 0 0 a.initial).trans
     ((ENNReal.ofReal_le_ofReal a.initial.trace_re_le_one).trans_eq ENNReal.ofReal_one)
 
-/-- The FIPS strong-forgery event, including a fresh signature on an already signed request. -/
+/-- The unconditional probability that the submitted forgery wins the FIPS 205 game.
+A fresh signature on a previously signed request can win. -/
 noncomputable def advantage {B : ℕ} {E : Type} [Fintype E] [DecidableEq E]
     (adv : Adversary B E (SLHDSA.PublicKeyCore FIPS205.core)) : ℝ≥0∞ :=
   experiment FIPS205.scheme adv (fun z => if Game.Wins z.1 then 1 else 0)
+
+/-- The advantage observes the indicator of the winning event in the FIPS 205 experiment. -/
+theorem advantage_eq_experiment {B : ℕ} {E : Type} [Fintype E] [DecidableEq E]
+    (adv : Adversary B E (SLHDSA.PublicKeyCore FIPS205.core)) :
+    advantage adv = experiment FIPS205.scheme adv (fun z => if Game.Wins z.1 then 1 else 0) := by
+  unfold advantage
+  rfl
 
 /-- The classical strategy uses the ordinary basis-read interface throughout. The signer and
 final verifier use the shared raw table. -/
