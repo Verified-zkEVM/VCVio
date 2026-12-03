@@ -87,11 +87,23 @@ theorem expectedCalls_eq_lintegral {β : Type} [MeasurableSpace β]
   simp only [WriterT.run_mk, Functor.map_map]
   exact lintegral_evalDist_map mx measurable_snd Measurable.of_discrete
 
+/-- The expected counter as the expectation of the counter observed in `ℝ≥0∞`. -/
+theorem expectedCalls_eq_lintegral_id {β : Type} (mx : ProbComp (β × ℕ)) :
+    expectedCalls mx = ∫⁻ r, r ∂𝒟[(fun z : β × ℕ => (z.2 : ℝ≥0∞)) <$> mx] := by
+  rw [expectedCalls_eq_lintegral_counter,
+    ← lintegral_id_evalDist_map (Prod.snd <$> mx) (fun n : ℕ => (n : ℝ≥0∞)), Functor.map_map]
+
 /-- Equal joint output and counter laws have equal expected complete-run counts. -/
 theorem expectedCalls_eq_of_evalDistEq {β : Type} {mx my : ProbComp (β × ℕ)}
     (h : mx =ᵈ my) : expectedCalls mx = expectedCalls my := by
   let : MeasurableSpace β := ⊤
   rw [expectedCalls_eq_lintegral, expectedCalls_eq_lintegral, h.evalDist_eq]
+
+/-- Expected counters agree when the counters have the same law. -/
+theorem expectedCalls_congr_snd {β γ : Type} {mx : ProbComp (β × ℕ)} {my : ProbComp (γ × ℕ)}
+    (h : Prod.snd <$> mx =ᵈ Prod.snd <$> my) :
+    expectedCalls mx = expectedCalls my := by
+  rw [expectedCalls_eq_lintegral_counter, expectedCalls_eq_lintegral_counter, h.evalDist_eq]
 
 /-- The expected counter after a random choice is the average of its conditional expectations. -/
 theorem expectedCalls_bind {α β : Type} [MeasurableSpace α] [DiscreteMeasurableSpace α]

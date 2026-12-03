@@ -11,6 +11,7 @@ public import VCVio.Schemes.Schnorr.Signature
 public import VCVio.Schemes.Schnorr.BoundedChallenges
 public import Mathlib.Algebra.Field.ZMod
 public import VCVio.CryptoFoundations.Fischlin.ExtractionCost
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 
 /-!
 # Bounded Schnorr consumers of Fiat–Shamir and Fischlin guarantees
@@ -149,5 +150,20 @@ example : Fischlin.onlineExtractWithScanCount toySigma 1 1 Unit 3 toyProof
   rw [Fischlin.onlineExtractWithScanCount_cons_of_match toySigma 1 Unit 3 toyProof
     ⟨toyInput, 0⟩ [] rfl (by decide) (by decide) (by decide)]
   simp only [toyProof, toyInput, toy_extract, map_pure]
+
+/-- The reprogramming extractor with two transcripts and the Schnorr extractor. -/
+@[expose]
+def toyReprogram : ProbComp (Option (ZMod 7) × ℕ) :=
+  FiatShamir.reprogramExtractor toySigma Unit 2 (toySigma.pairExtract (pure 0)) prover 3 ()
+
+/-- Schnorr meets the hypothesis of the reprogramming extractor through special soundness and
+`SigmaProtocol.pairExtract`: with two transcripts, the knowledge error is `(Q + 1)/3`. -/
+example (Q : ℕ) (hQ : FiatShamir.nmaHashQueryBound (M := Unit) (oa := prover 3 ()) Q) :
+    FiatShamir.knowledgeAcceptance toySigma (DiffieHellman.dlogGenerable (ZMod 7) 1) Unit prover 3
+        () ≤
+      (Q + 1 : ℝ≥0∞) * (1 / Fintype.card (Fin 3)) + (1 - 1 / Fintype.card (Fin 3)) *
+        Pr{let z ← toyReprogram}[z.1.any (fun w => decide (w • (1 : ZMod 7) = 3)) = true] :=
+  FiatShamir.reprogramExtractor_success_two toySigma _ Unit (pure 0)
+    (Schnorr.restrictedSigma_speciallySound (ZMod 7) (ZMod 7) 1 _ toy_embedding) prover 3 () Q hQ
 
 end SchnorrTransformsTest
