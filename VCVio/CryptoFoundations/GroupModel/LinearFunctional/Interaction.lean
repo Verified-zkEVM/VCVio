@@ -42,6 +42,16 @@ theorem evaluate_cons {F V : Type} [Zero F] [AddMonoid V] [SMul F V]
     evaluate coeff (v :: inputs) = coeff.headD 0 • v + evaluate coeff.tail inputs := by
   cases coeff <;> simp [evaluate, List.mapIdx_cons]
 
+/-- Evaluation against inputs that are all zero is zero, whatever the coefficients. -/
+theorem evaluate_eq_zero {F V : Type} [Zero F] [AddMonoid V] [SMulZeroClass F V]
+    (coeff : List F) (inputs : List V) (h : ∀ v ∈ inputs, v = 0) :
+    evaluate coeff inputs = 0 := by
+  induction inputs generalizing coeff with
+  | nil => simp [evaluate]
+  | cons v inputs ih =>
+    rw [evaluate_cons, h v List.mem_cons_self, smul_zero, zero_add]
+    exact ih _ fun w hw => h w (List.mem_cons_of_mem _ hw)
+
 /-- Evaluation of mapped inputs as a finite sum over their original chronological indices. -/
 theorem evaluate_map_eq_sum {F V X : Type} [Semiring F] [AddCommMonoid V] [Module F V]
     (coeff : List F) (inputs : List X) (f : X → V) :

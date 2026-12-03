@@ -12,20 +12,34 @@ public import VCVio.CryptoFoundations.Asymptotics.Negligible
 /-!
 # Asymptotic Security Games
 
-This file defines asymptotic security games whose advantage function is abstract — not tied to
-any specific experiment. The same meta-theorems (reductions, game-hopping, hybrid arguments)
-therefore apply to success, bias and distinguishing advantages alike.
+This file defines asymptotic security: a game is secure against a class of adversaries if
+every adversary in the class has an advantage that is negligible in the security parameter. A
+`SecurityGame` stores only the advantage function and is not tied to a specific experiment.
+The same theorems (reductions, game hops, hybrid arguments) therefore apply to success, bias and
+distinguishing advantages alike.
 
-## Main Definitions
+## Main definitions
 
-- `SecurityGame Adv`: An advantage function `Adv → ℕ → ℝ≥0∞` with quantified security.
+- `SecurityGame Adv`: an advantage function `Adv → ℕ → ℝ≥0∞`, from an adversary and a security
+  parameter to the adversary's advantage.
+- `SecurityGame.secureAgainst g isPPT`: every adversary `A` with `isPPT A` has a negligible
+  advantage `fun n => g.advantage A n`.
 
-## Main Results
+## Main statements
 
-- `SecurityGame.secureAgainst_of_reduction`: Basic security reduction (tight).
-- `SecurityGame.secureAgainst_of_poly_reduction`: Polynomial-loss security reduction.
-- `SecurityGame.secureAgainst_of_close`: Game-hopping step.
-- `SecurityGame.secureAgainst_of_hybrid`: Hybrid argument over a chain of games.
+- `SecurityGame.secureAgainst_of_reduction`: a tight reduction transfers security.
+- `SecurityGame.secureAgainst_of_poly_reduction`: a reduction with a polynomial loss factor
+  transfers security.
+- `SecurityGame.secureAgainst_of_close`: a game hop with a negligible additive loss preserves
+  security.
+- `SecurityGame.secureAgainst_of_close_reduction`: a reduction combined with such a game hop.
+- `SecurityGame.secureAgainst_of_hybrid`: a hybrid argument over a fixed number of game hops.
+
+## Implementation notes
+
+The class of adversaries is an arbitrary predicate `isPPT : Adv → Prop`. The name suggests
+probabilistic polynomial-time adversaries, but this file fixes no efficiency notion. A user
+supplies one, for example a polynomial query bound such as `OracleComp.PolyQueries`.
 -/
 
 @[expose] public section
@@ -37,8 +51,8 @@ open OracleComp OracleSpec ENNReal Filter
 A security game is parameterized by an adversary type. The advantage function maps
 each adversary and security parameter to a non-negative extended real.
 
-The predicate `isPPT` is left abstract; users specialize it to `PolyQueries` or other
-efficiency notions as appropriate. -/
+The predicate `isPPT` is left abstract. A user specializes it to `OracleComp.PolyQueries` or
+another efficiency notion. -/
 
 /-- An asymptotic security game: maps each adversary and security parameter to an
 advantage value. It stores the advantage rather than an experiment, so the same meta-theorems
@@ -51,8 +65,9 @@ namespace SecurityGame
 
 variable {Adv : Type*}
 
-/-- A game is **secure against a class of adversaries** (specified by `isPPT`)
-if every adversary in that class has negligible advantage. -/
+/-- A game is **secure against the class of adversaries** `isPPT` if every adversary `A` with
+`isPPT A` has negligible advantage: `fun n => g.advantage A n` is `negligible`. The predicate
+`isPPT` is arbitrary and need not be an efficiency notion. -/
 def secureAgainst (g : SecurityGame Adv) (isPPT : Adv → Prop) : Prop :=
   ∀ A, isPPT A → negligible (g.advantage A)
 
@@ -87,9 +102,9 @@ theorem secureAgainst_of_close
     g₁.secureAgainst isPPT := fun A hA =>
   negligible_of_le (hclose A hA) (negligible_add (hsecure A hA) hε)
 
-/-- Game-hopping step with a reduction: if the advantage of `g₁` with adversary `A` is at most
-the advantage of `g₂` with reduced adversary plus `ε`, then security of `g₂` (against the
-target class) implies security of `g₁`. Combines reduction and game hop. -/
+/-- Game-hopping step with a reduction: if `reduce` maps the class `isPPT` into `isPPT'`, the
+advantage of `g₁` with adversary `A` is at most the advantage of `g₂` with `reduce A` plus a
+negligible `ε`, and `g₂` is secure against `isPPT'`, then `g₁` is secure against `isPPT`. -/
 theorem secureAgainst_of_close_reduction {Adv' : Type*}
     {g₁ : SecurityGame Adv} {g₂ : SecurityGame Adv'}
     {isPPT : Adv → Prop} {isPPT' : Adv' → Prop}
@@ -140,9 +155,10 @@ theorem secureAgainst_of_close_poly_reduction {Adv' : Type*}
 
 /-! ### Hybrid argument -/
 
-/-- **Hybrid argument**: given `k + 1` games indexed by `0, 1, ..., k`, if consecutive
-games differ by at most `ε(n)` in advantage and the final game is secure, then the
-first game is also secure.
+/-- **Hybrid argument**: given `k + 1` games indexed by `0, 1, ..., k`, if the advantage in
+each game `j < k` is at most the advantage in game `j + 1` plus a negligible `ε(n)`, and the
+final game is secure, then the first game is also secure. The hypothesis is one-sided: it
+bounds `games j` by `games (j + 1)`, not the difference in both directions.
 
 The total advantage loss is at most `k · ε(n)`, which is negligible since `ε` is
 negligible and `k` is constant. -/

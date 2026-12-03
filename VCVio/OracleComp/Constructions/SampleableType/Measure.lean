@@ -19,30 +19,62 @@ import Mathlib.Logic.Equiv.Bool
 /-!
 # Measure laws for uniform sampling constructions
 
-Finite-range sampling and transport through an equivalence preserve the uniform output measure
-certified by `SampleableType`. Events of a uniform sample are counting statements: comparisons with
-fractions of the sample space reduce to comparisons of counts, probability one and zero are
-universal and empty events, and independent uniform draws combined by a bijection are a single
-uniform draw. Overwriting coordinates of a uniform table with independent uniform values leaves it
-uniform (`prEvent_uniformSample_prod_update`, `prEvent_uniformSample_prod_update_update`).
-`natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter` is the double-counting
-bound for uniform events: if every bad sample satisfies at least `k` of a finite family of
-events, then `k` times the bad probability is at most the sum of their probabilities.
-`natCast_card_mul_prEvent_uniformSample_bind` averages over a uniform first draw: the number of
-draws times an event's probability after the draw is the sum of its probabilities after each draw.
-Every uniform sampler of a type denotes the same measure, so statements about `$ᵗ α`
-do not depend on the chosen sampler.
+This file computes probabilities for the canonical uniform sampler `$ᵗ α` of a
+`SampleableType`, defined in `VCVio/OracleComp/Constructions/SampleableType/Basic.lean`. An event
+of a uniform sample has probability equal to the number of elements that satisfy it divided by
+the size of `α`. The lemmas turn comparisons of such probabilities with fractions into
+comparisons of counts, characterize probability one and zero, and transport uniform samples along
+bijections and equivalences. Finite-range sampling and transport through an equivalence keep the
+uniform output measure.
 
-There are two set-mass bounds for a uniform sample, and they differ in where the numerator comes
-from.  `evalDist_uniformSample_le_of_encard_le` takes a bound `k` fixed in advance, and
-`evalDist_uniformSample_le_encard_div` takes the set's own cardinality; a potential argument that
-charges a different set at every step has no single `k` to supply, so it needs the latter.  The
-latter's denominator is `Nat.card` rather than `Fintype.card` because `SampleableType` yields
-only `Finite` (`SampleableType.finite`).  `evalDist_uniformSample_eq_encard_div` is the exact
-form, which a tightness argument needs because an inequality in the wrong direction is useless
-there; it is stated at a `Fintype`, with a `Fintype.card` denominator, to match its consumer and
-not because exactness needs the extra hypothesis — the same equality holds at `Nat.card` under
-the `Finite` that `SampleableType` yields alone.
+The file also shows that overwriting coordinates of a uniform table with independent uniform
+values leaves it uniform, that every sampler of a type has the same output measure, and that
+answering queries with `uniformSampleImpl` keeps the output measure of a computation whose
+oracles have uniform answers.
+
+## Main statements
+
+* `SampleableType.prEvent_uniformSample`: a decidable event of `$ᵗ α` has probability
+  `(number of elements satisfying it) / Fintype.card α`.
+* `SampleableType.evalDist_uniformSample_eq_encard_div`,
+  `SampleableType.evalDist_uniformSample_le_encard_div`,
+  `SampleableType.evalDist_uniformSample_le_of_encard_le`: the mass of a set under `$ᵗ α`.
+* `SampleableType.natCast_mul_prEvent_le_sum_prEvent_of_le_card_filter`: double counting. If
+  every bad sample satisfies at least `k` events of a finite family, then `k` times the bad
+  probability is at most the sum of the probabilities of the events.
+* `SampleableType.natCast_card_mul_prEvent_uniformSample_bind`: averaging over a uniform first
+  draw. The number of draws times the probability of an event after the draw is the sum of its
+  probabilities after each draw.
+* `SampleableType.evalDistEq_uniformSample_pair_of_bijective`: two independent uniform draws
+  combined by a bijection are one uniform draw.
+* `SampleableType.evalDistEq_uniformSample_vector_append`,
+  `SampleableType.evalDistEq_uniformSample_bitVec_append`: a uniform `List.Vector` of length
+  `m + n`, or `BitVec` of width `m + n`, is the append of independent uniform parts of sizes `m`
+  and `n`.
+* `SampleableType.prEvent_uniformSample_prod_update`,
+  `SampleableType.prEvent_uniformSample_prod_update_update`: overwriting one or two coordinates of
+  the table in a uniform pair of a value and a table with independent uniform values leaves the
+  pair uniform.
+* `SampleableType.evalDist_uniformSample_inst_irrel`: every uniform sampler of a type has the same
+  output measure. Statements about `$ᵗ α` therefore do not depend on the chosen sampler.
+* `ProbComp.evalDist_decide_eq_uniformBool_half`: if the distribution of a guess does not depend
+  on a fair hidden bit, the guess is correct with probability one half.
+* `uniformSampleImpl.evalDist_simulateQ`: answering every query with `uniformSampleImpl` keeps the
+  output measure when the oracles of `spec` have uniform answers.
+
+## Implementation notes
+
+There are two bounds on the mass of a set under a uniform sample, and they differ in where the
+numerator comes from. `SampleableType.evalDist_uniformSample_le_of_encard_le` takes a bound `k`
+fixed in advance, and `SampleableType.evalDist_uniformSample_le_encard_div` takes the set's own
+cardinality. An argument that bounds the mass of a different set at every step has no single `k`
+to supply, and it needs the second. The second has denominator `Nat.card` rather than
+`Fintype.card` because `SampleableType` yields only `Finite` (`SampleableType.finite`).
+
+`SampleableType.evalDist_uniformSample_eq_encard_div` is the exact form, which a tightness
+argument needs because an inequality in the wrong direction is of no use there. It is stated for
+a `Fintype`, with a `Fintype.card` denominator. Exactness does not need that hypothesis: the same
+equality holds with `Nat.card` under the `Finite` that `SampleableType` yields alone.
 -/
 
 public section
@@ -58,6 +90,14 @@ theorem evalDist_uniformSample_singleton {α : Type} [SampleableType α] [_root_
     [MeasurableSpace α] [MeasurableSingletonClass α] (x : α) :
     𝒟[($ᵗ α : ProbComp α)] {x} = (Fintype.card α : ENNReal)⁻¹ := by
   rw [evalDist_uniformSample, uniformOn_univ_apply_singleton]
+
+/-- A uniform finite sample integrates a function to its average. -/
+theorem lintegral_uniformSample {α : Type} [SampleableType α] [_root_.Fintype α]
+    [MeasurableSpace α] [DiscreteMeasurableSpace α] (f : α → ENNReal) :
+    ∫⁻ x, f x ∂𝒟[($ᵗ α : ProbComp α)] = (∑ x, f x) / Fintype.card α := by
+  rw [lintegral_fintype]
+  simp_rw [evalDist_uniformSample_singleton]
+  rw [← Finset.sum_mul, div_eq_mul_inv]
 
 /-- A uniform finite sample lands in a set of at most `k` elements with probability at most
 `k / |α|`. -/
@@ -502,6 +542,52 @@ theorem evalDist_uniformSample_bind_equiv_symm [SampleableType γ] {δ : Type} [
 
 end transport
 
+/-! ## Splitting a uniform vector or bit vector -/
+
+section split
+
+/-- A uniform vector of length `m + n` is a uniform vector of length `m` followed by an independent
+uniform vector of length `n`.
+
+This adapts evalDistEq_uniformSample_vector_split in Google DeepMind's code-verification
+repository at `808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`). That lemma states the split
+direction, through an equivalence `List.Vector α (m + n) ≃ List.Vector α m × List.Vector α n`. -/
+theorem evalDistEq_uniformSample_vector_append {α : Type} (m n : ℕ)
+    [SampleableType (List.Vector α m)] [SampleableType (List.Vector α n)]
+    [SampleableType (List.Vector α (m + n))] :
+    ($ᵗ (List.Vector α (m + n)) : ProbComp _) =ᵈ
+      (do let v ← $ᵗ (List.Vector α m); let w ← $ᵗ (List.Vector α n); pure (v ++ w)) := by
+  refine (evalDistEq_uniformSample_pair_of_bijective (f := fun v w => v ++ w) ⟨?_, ?_⟩).symm
+  · rintro ⟨v, w⟩ ⟨v', w'⟩ h
+    have h' := congrArg List.Vector.toList h
+    simp only [Function.uncurry_apply_pair, List.Vector.toList_append] at h'
+    obtain ⟨hv, hw⟩ := List.append_inj h' (by simp)
+    exact Prod.ext (List.Vector.eq _ _ hv) (List.Vector.eq _ _ hw)
+  · intro u
+    refine ⟨(⟨u.toList.take m, by simp⟩, ⟨u.toList.drop m, by simp⟩), List.Vector.eq _ _ ?_⟩
+    exact (List.Vector.toList_append _ _).trans (List.take_append_drop m u.toList)
+
+/-- A uniform bit vector of width `m + n` is a uniform high part of width `m` appended to an
+independent uniform low part of width `n`.
+
+This adapts evalDistEq_uniformSample_bitVec_split in Google DeepMind's code-verification
+repository at `808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`). That lemma states the split
+direction, through an equivalence `BitVec (m + n) ≃ BitVec m × BitVec n`. -/
+theorem evalDistEq_uniformSample_bitVec_append (m n : ℕ)
+    [SampleableType (BitVec m)] [SampleableType (BitVec n)] [SampleableType (BitVec (m + n))] :
+    ($ᵗ BitVec (m + n) : ProbComp _) =ᵈ
+      (do let x ← $ᵗ BitVec m; let y ← $ᵗ BitVec n; pure (x ++ y)) := by
+  refine (evalDistEq_uniformSample_pair_of_bijective (f := fun x y => x ++ y) ⟨?_, ?_⟩).symm
+  · rintro ⟨x, y⟩ ⟨x', y'⟩ h
+    have hx := congrArg (BitVec.extractLsb' n m) h
+    have hy := congrArg (BitVec.extractLsb' 0 n) h
+    simp only [Function.uncurry_apply_pair, BitVec.extractLsb'_append_eq_left,
+      BitVec.extractLsb'_append_eq_right] at hx hy
+    exact Prod.ext hx hy
+  · exact fun u => ⟨(u.extractLsb' n m, u.extractLsb' 0 n), BitVec.extractLsb'_append_extractLsb'⟩
+
+end split
+
 /-! ## Overwriting coordinates of a uniform table
 
 A uniform draw of a dependent table `∀ d, R d` over a finite index type is unchanged in
@@ -723,6 +809,20 @@ theorem evalDist_bind_not_uniformBool {α : Type} [MeasurableSpace α]
     𝒟[do let b ← ($ᵗ Bool); f (!b)] = 𝒟[do let b ← ($ᵗ Bool); f b] :=
   evalDist_bind_bijective_of_uniform ($ᵗ Bool : ProbComp Bool)
     SampleableType.evalDist_uniformSample Bool.not Bool.not_bijective f
+
+/-- Branching on a fair bit between `x` and `y` gives every measurable event the average of its
+masses under `x` and `y`.
+
+This adapts evalDist_uniformBool_ite_true in Google DeepMind's code-verification repository at
+`808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`), stated there for the event `{true}` of
+`Bool`-valued branches. -/
+theorem evalDist_uniformBool_ite_apply {α : Type} [MeasurableSpace α]
+    (x y : ProbComp α) {s : Set α} (hs : MeasurableSet s) :
+    𝒟[do let b ← ($ᵗ Bool); if b then x else y] s = (𝒟[x] s + 𝒟[y] s) / 2 := by
+  rw [evalDist_bind_of_discrete, Measure.bind_apply hs Measurable.of_discrete.aemeasurable,
+    lintegral_fintype, Fintype.sum_bool, SampleableType.evalDist_uniformSample,
+    uniformOn_univ_apply_singleton, uniformOn_univ_apply_singleton, Fintype.card_bool]
+  simp [div_eq_mul_inv, add_mul]
 
 /-- A fair hidden bit is guessed with probability one half when the guess distribution does not
 depend on that bit. -/

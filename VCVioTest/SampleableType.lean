@@ -27,6 +27,11 @@ example : SampleableType (Fin 3) := inferInstance
 example : SampleableType (List.Vector Bool 3) := inferInstance
 example : SampleableType (Vector Bool 3) := inferInstance
 
+-- The array-backed vector type has `|α| ^ n` elements, also for an infinite `α` and at `n = 0`.
+example : Fintype.card (Vector Bool 3) = 8 := by simp [Fintype.card_arrayVector]
+example : Nat.card (Vector ℕ 0) = 1 := by simp [Nat.card_arrayVector]
+example : Nat.card (Vector ℕ 2) = 0 := by simp [Nat.card_arrayVector]
+
 -- BitVec sampling and finite enumeration share Mathlib's canonical FinEnum-derived Fintype.
 example (n : ℕ) : (inferInstance : Fintype (BitVec n)) = FinEnum.instFintype := rfl
 

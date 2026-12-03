@@ -54,6 +54,50 @@ theorem collectChildren_run_step {C W : Type}
     (c : C) : StateT ℕ ProbComp (Option W) :=
   StateT.mk fun n => (fun z => (z.1, n + z.2)) <$> child c
 
+private theorem collectChildren_run_add_aux {X W : Type} (child : X → ProbComp (Option W × ℕ))
+    (N : ℕ) : ∀ (r : ℕ) (pool : List X), pool.length = N → ∀ a b : ℕ,
+      (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
+          pool).run (a + b) =
+        (fun z => (z.1, a + z.2)) <$>
+          (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
+            pool).run b := by
+  induction N with
+  | zero =>
+      intro r pool hp a b
+      obtain rfl := List.length_eq_zero_iff.mp hp
+      simp
+  | succ N ih =>
+      intro r pool hp a b
+      cases r with
+      | zero => simp
+      | succ r =>
+          cases pool with
+          | nil => simp
+          | cons c cs =>
+              have hlen : ∀ i : Fin (cs.length + 1), ((c :: cs).eraseIdx i).length = N := by
+                intro i
+                rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
+                simp only [List.length_cons] at hp ⊢
+                omega
+              simp only [collectChildren_cons_elim, StateT.run_bind, StateT.run_lift, bind_assoc,
+                pure_bind, map_bind, chargedChild, StateT.run_mk, bind_map_left]
+              refine bind_congr fun i => bind_congr fun z => ?_
+              rcases z with ⟨_ | w, s⟩
+              · simp only [Option.elim]
+                rw [Nat.add_assoc, ih _ _ (hlen i)]
+              · simp only [Option.elim, StateT.run_map]
+                rw [Nat.add_assoc, ih _ _ (hlen i), Functor.map_map, Functor.map_map]
+
+/-- With charged children, an initial counter offset is added to the final counter. -/
+theorem collectChildren_run_add {X W : Type} (child : X → ProbComp (Option W × ℕ))
+    (r : ℕ) (pool : List X) (a b : ℕ) :
+    (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
+        pool).run (a + b) =
+      (fun z => (z.1, a + z.2)) <$>
+        (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
+          pool).run b :=
+  collectChildren_run_add_aux child _ r pool rfl a b
+
 /-- Read a previously sampled child result and charge its stored cost. -/
 @[expose] def tableChild {W : Type} (z : Option W × ℕ) : StateT ℕ ProbComp (Option W) :=
   StateT.mk fun n => pure (z.1, n + z.2)
@@ -283,38 +327,9 @@ theorem collectChildren_table {W : Type} (n : ℕ) :
     ∀ (r : ℕ) (pool : List (Option W × ℕ)), pool.length = n → ∀ count : ℕ,
     (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) tableChild r pool).run count =
       (fun d => (d.filterMap Prod.fst, count + (d.map Prod.snd).sum)) <$>
-        ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome) r pool := by
-  induction n with
-  | zero =>
-      intro r pool hp count
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp
-  | succ n ih =>
-      intro r pool hp count
-      cases r with
-      | zero => simp
-      | succ r =>
-          cases pool with
-          | nil => simp
-          | cons z zs =>
-              rw [collectChildren_run_step _ tableChild r (z :: zs) zs.length rfl count,
-                ProbComp.drawUntil_cons]
-              simp only [tableChild, StateT.run_mk, pure_bind, map_bind]
-              congr 1
-              funext i
-              have hi : (i : ℕ) < (z :: zs).length := by simpa using i.isLt
-              have hlen : ((z :: zs).eraseIdx i).length = n := by
-                rw [List.length_eraseIdx_of_lt hi]
-                omega
-              cases hacc : ((z :: zs)[(i : ℕ)]).1 with
-              | none =>
-                  simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
-                  rw [ih _ _ hlen]
-                  simp [Functor.map_map, hacc, Nat.add_assoc]
-              | some w =>
-                  simp only [Option.isSome_some, ite_true]
-                  rw [ih _ _ hlen]
-                  simp [Functor.map_map, hacc, Nat.add_assoc]
+        ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome) r pool :=
+  collectChildren_run_eq_drawUntil _ (fun _ _ => rfl) tableChild Prod.fst Prod.snd
+    (fun _ _ => rfl) n
 
 /-- The positive-threshold attempt on a deterministic table charges the first draw and then,
 only if it succeeded, the without-replacement draws needed for the remaining successful children. -/

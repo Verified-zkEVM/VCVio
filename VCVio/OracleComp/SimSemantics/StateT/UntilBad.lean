@@ -25,8 +25,9 @@ through `f` and restricted to non-bad post-states, puts on every event at most t
 step of `impl₂` from the mapped state. When `impl₁` preserves `inv` and `bad`
 (`QueryImpl.PreservesInv`), a non-bad final state of its run witnesses a history that was non-bad
 throughout, so whole runs are dominated in the same way
-(`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`). Every other statement
-here follows from this one. Passing to complements, an event of the run of `impl₂` is at most
+(`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`). The other domination
+and agreement bounds and the intertwining bound below follow from this one. Passing to
+complements, an event of the run of `impl₂` is at most
 the same event, read through `f`, or `bad`, in the run of `impl₁`
 (`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`).
 
@@ -56,13 +57,25 @@ event, or `bad` of the final state, in the run of `impl`
 patched on the steps that raise `bad` and from bad states, where it follows `implB` through
 `fill`.
 
-## Main statements
+A separate theorem handles stopping instead of bad events. If two handlers agree on every state
+that is not stopped, and each keeps a stopped state stopped and an observation of it fixed, the
+final observation has the same distribution under both
+(`OracleComp.map_run_simulateQ_evalDistEq_of_eq_until_stopped`). It is proved directly, without
+the domination bound.
+
+## Main definitions
 
 - `QueryImpl.DominatedUntilBad`: domination of one handler by another through a state map, on
   non-bad post-states.
-- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`: the one-sided core.
-- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`: its complement form.
 - `QueryImpl.AgreeUntilBad`: agreement of two handlers on non-bad post-states.
+
+## Main statements
+
+- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`: an event of the first
+  run, conjoined with a non-bad final state, has at most the mass of the event in the second run.
+- `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`: its complement form.
+- `QueryImpl.DominatedUntilBad.add` and `QueryImpl.dominatedUntilBad_add_iff`: domination of two
+  sums of handlers, summand by summand.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_and_not_bad_le`: the one-sided bound.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_and_not_bad_eq`: equal mass off the bad event.
 - `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bad_eq`: equal bad mass.
@@ -70,7 +83,11 @@ patched on the steps that raise `bad` and from bad states, where it follows `imp
   `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_le_add_bad_right`: an event of the first run
   exceeds the same event of the second by at most the bad mass of the first, respectively the
   second, run.
+- `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bind_le_or_bad`: the complement form of the
+  one-sided bound, after the same random continuation on both runs.
 - `QueryImpl.AgreeUntilBad.extendState`: agreement until `bad` under a shared passive extension.
+- `QueryImpl.AgreeUntilBad.add` and `QueryImpl.agreeUntilBad_add_iff`: agreement of two sums of
+  handlers, summand by summand.
 - `QueryImpl.IntertwinesOn.prEvent_simulateQ_run_le_or_bad`: an intertwining followed by
   agreement until `bad` bounds an event of the intertwined run by the event or `bad`.
 - `OracleComp.map_run_simulateQ_evalDistEq_of_eq_until_stopped`: two handlers that agree until
@@ -107,6 +124,19 @@ namespace DominatedUntilBad
 
 variable {impl₁ : QueryImpl spec (StateT σ₁ ProbComp)}
   {impl₂ : QueryImpl spec (StateT σ₂ ProbComp)} {f : σ₁ → σ₂} {inv bad : σ₁ → Prop}
+
+/-- Two sums of handlers are dominated until `bad` when their summands are: a query to
+`implA₁ + implB₁` is a query to `implA₁` or to `implB₁`. -/
+theorem add {ιA ιB : Type} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
+    {implA₁ : QueryImpl specA (StateT σ₁ ProbComp)}
+    {implB₁ : QueryImpl specB (StateT σ₁ ProbComp)}
+    {implA₂ : QueryImpl specA (StateT σ₂ ProbComp)}
+    {implB₂ : QueryImpl specB (StateT σ₂ ProbComp)}
+    (hA : DominatedUntilBad implA₁ implA₂ f inv bad)
+    (hB : DominatedUntilBad implB₁ implB₂ f inv bad) :
+    DominatedUntilBad (implA₁ + implB₁) (implA₂ + implB₂) f inv bad
+  | .inl t => by rw [add_apply_inl, add_apply_inl]; exact hA t
+  | .inr t => by rw [add_apply_inr, add_apply_inr]; exact hB t
 
 /-- **Domination until bad.** If `impl₁` is dominated by `impl₂` until `bad` through `f` and
 preserves `inv` and `bad`, then from a state satisfying `inv`, an event of the run of `impl₁`,
@@ -184,6 +214,17 @@ theorem prEvent_simulateQ_run_le_map_or_bad (h : DominatedUntilBad impl₁ impl�
 
 end DominatedUntilBad
 
+/-- Two sums of handlers are dominated until `bad` exactly when their summands are. -/
+theorem dominatedUntilBad_add_iff {ιA ιB : Type} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
+    (implA₁ : QueryImpl specA (StateT σ₁ ProbComp)) (implA₂ : QueryImpl specA (StateT σ₂ ProbComp))
+    (implB₁ : QueryImpl specB (StateT σ₁ ProbComp)) (implB₂ : QueryImpl specB (StateT σ₂ ProbComp))
+    (f : σ₁ → σ₂) (inv bad : σ₁ → Prop) :
+    DominatedUntilBad (implA₁ + implB₁) (implA₂ + implB₂) f inv bad ↔
+      DominatedUntilBad implA₁ implA₂ f inv bad ∧ DominatedUntilBad implB₁ implB₂ f inv bad :=
+  ⟨fun h => ⟨fun t => by have h := h (.inl t); rw [add_apply_inl, add_apply_inl] at h; exact h,
+    fun t => by have h := h (.inr t); rw [add_apply_inr, add_apply_inr] at h; exact h⟩,
+    fun h => h.1.add h.2⟩
+
 end Dominated
 
 /-! ## Agreement until bad -/
@@ -227,6 +268,16 @@ theorem extendState {Q : Type} (h : AgreeUntilBad impl₁ impl₂ bad)
   intro t st hst P
   simp only [QueryImpl.extendState_apply, prEvent_norm]
   exact h t st.1 hst fun z ↦ P (z.1, (z.2, aux t st.1 z.1 z.2 st.2))
+
+/-- Two sums of handlers agree until `bad` when their summands do: a query to `implA₁ + implB₁`
+is a query to `implA₁` or to `implB₁`. -/
+theorem add {ιA ιB : Type} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
+    {implA₁ implA₂ : QueryImpl specA (StateT σ ProbComp)}
+    {implB₁ implB₂ : QueryImpl specB (StateT σ ProbComp)}
+    (hA : AgreeUntilBad implA₁ implA₂ bad) (hB : AgreeUntilBad implB₁ implB₂ bad) :
+    AgreeUntilBad (implA₁ + implB₁) (implA₂ + implB₂) bad
+  | .inl t => by rw [add_apply_inl, add_apply_inl]; exact hA t
+  | .inr t => by rw [add_apply_inr, add_apply_inr]; exact hB t
 
 /-- If two handlers agree until `bad`, the first is dominated by the second until `bad`, through
 the identity and under the trivial invariant. -/
@@ -299,7 +350,10 @@ theorem prEvent_simulateQ_run_le_add_bad_right (h : AgreeUntilBad impl₁ impl�
     (h.symm.prEvent_simulateQ_run_and_not_bad_le h₂ oa s fun z ↦ ¬P z)
   rw [prEvent_true_eq_one, prEvent_true_eq_one]
 
-/-- A shared lossless terminal kernel preserves the event bound until a persistent bad state. -/
+/-- If two handlers agree until `bad` and `impl₁` preserves `bad`, run the same random
+continuation `kernel` on the output and final state of each run. An event of the result after the
+run of `impl₂` then has at most the probability of the same event, or `bad` of the final state,
+after the run of `impl₁`. -/
 theorem prEvent_simulateQ_run_bind_le_or_bad {β : Type}
     (agreement : AgreeUntilBad impl₁ impl₂ bad) (persistent : PreservesInv impl₁ bad)
     (program : OracleComp spec α) (initial : σ)
@@ -355,6 +409,16 @@ theorem prEvent_simulateQ_run_bind_le_or_bad {β : Type}
   simpa only [left, right, complete, prEvent_norm] using bound
 
 end AgreeUntilBad
+
+/-- Two sums of handlers agree until `bad` exactly when their summands do. -/
+theorem agreeUntilBad_add_iff {ιA ιB : Type} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
+    (implA₁ implA₂ : QueryImpl specA (StateT σ ProbComp))
+    (implB₁ implB₂ : QueryImpl specB (StateT σ ProbComp)) (bad : σ → Prop) :
+    AgreeUntilBad (implA₁ + implB₁) (implA₂ + implB₂) bad ↔
+      AgreeUntilBad implA₁ implA₂ bad ∧ AgreeUntilBad implB₁ implB₂ bad :=
+  ⟨fun h => ⟨fun t => by have h := h (.inl t); rw [add_apply_inl, add_apply_inl] at h; exact h,
+    fun t => by have h := h (.inr t); rw [add_apply_inr, add_apply_inr] at h; exact h⟩,
+    fun h => h.1.add h.2⟩
 
 /-! ## Intertwining, then agreement until bad -/
 

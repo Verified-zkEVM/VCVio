@@ -118,6 +118,7 @@ public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
 public import VCVioTest.IncomparableEncoding.Instances
+public import VCVioTest.IncomparableEncoding.NonMaximum
 public import VCVioTest.IncomparableEncoding.Retry
 public import VCVioTest.IncomparableEncoding.TargetCollisionReduction
 public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
@@ -152,6 +153,7 @@ public import VCVioTest.OracleComp.EqDistTriple
 public import VCVioTest.OracleComp.LargeResultUniverse
 public import VCVioTest.OracleComp.LoggedHistory
 public import VCVioTest.OracleComp.MeasuredProgram
+public import VCVioTest.OracleComp.ModReduction
 public import VCVioTest.OracleComp.PreservesInv
 public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
@@ -169,6 +171,7 @@ public import VCVioTest.OracleComp.SupportKernel
 public import VCVioTest.OracleComp.SupportMeasure
 public import VCVioTest.OracleComp.SupportRefinement
 public import VCVioTest.OracleComp.UniformAnswerMeasure
+public import VCVioTest.OracleComp.UniformSplit
 public import VCVioTest.OracleNetwork
 public import VCVioTest.PFunctorFacade
 public import VCVioTest.PRFCacheRepresentation
@@ -211,6 +214,7 @@ public import VCVioTest.ProgramLogic.MeasureWP
 public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
+public import VCVioTest.ProgramLogic.UntilBadCoupling
 public import VCVioTest.ProgramLogic.VCGenCoreDelegation
 public import VCVioTest.Quantum.Basic
 public import VCVioTest.Quantum.CheckedRead
@@ -290,7 +294,6 @@ public import VCVioTest.Rewinding
 public import VCVioTest.RewindingCost
 public import VCVioTest.RewindingExtraction
 public import VCVioTest.RoundByRound.OneRound
-public import VCVioTest.Runtime
 public import VCVioTest.SMDTDSPR
 public import VCVioTest.SMDTDSPRFinalValidity
 public import VCVioTest.SMDTOpenPREFinalValidity
@@ -304,6 +307,7 @@ public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
 public import VCVioTest.SampleableTypeUpdate
+public import VCVioTest.SamplingGame
 public import VCVioTest.Schemes.BLS
 public import VCVioTest.Schemes.BLSAGM
 public import VCVioTest.Schemes.BLSAggregate
@@ -324,6 +328,8 @@ public import VCVioTest.SigningKernel
 public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
+public import VCVioTest.StatefulOracle
+public import VCVioTest.Subextractor
 public import VCVioTest.SyncSignatureAlg
 public import VCVioTest.Tactic.Expectation
 public import VCVioTest.Tactic.Finiteness
@@ -342,6 +348,7 @@ public import VCVioTest.TimeLockPuzzle.Truncate
 public import VCVioTest.ToFinalValidity
 public import VCVioTest.ToMathlib.AbsDiff
 public import VCVioTest.ToMathlib.NatLog
+public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn
 public import VCVioTest.UniversePolymorphism
 public import VCVioTest.Unpredictability

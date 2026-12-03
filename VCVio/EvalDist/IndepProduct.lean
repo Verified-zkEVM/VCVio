@@ -13,11 +13,33 @@ public import VCVio.EvalDist.Defs.Support
 /-!
 # Events and reachability of independent products
 
-Finite families of independent computations denote Mathlib product measures. Joint events
-factor into their coordinate events. A coordinate marginal retains the successful mass of
-all other factors; it recovers its own event probability when those factors are lossless.
-Event observations need no measurable space on discarded payloads, and coordinate
-reachability uses core lawful attachment independently of the probability interpretation.
+This file proves event and support laws for the independent products `Fin.mOfFn n g` and
+`Fintype.mPi f`. Each runs a fixed finite family of computations in order and collects the
+results as a function. No computation in the family reads the result of another, and in this
+sense the factors are independent. `VCVio/EvalDist/IndepProductMeasure.lean` proves that the
+product has the product measure.
+
+The event laws use the measures of `EvalDistSemantics m` with `LawfulEvalDistSemantics m`. The
+probability that every coordinate `i` satisfies its own event `p i` is the product of the
+factors' event probabilities. The probability of an event about one coordinate `i` is the
+factor's event probability times the success probabilities of all other factors. It equals the
+factor's event probability when every other factor is lossless (succeeds with probability one),
+and it is never larger. The events are stated with `Pr{…}[…]` and need no measurable space on
+the result type.
+
+The support laws need `LawfulMonadAttach m` and no probability semantics: each coordinate
+of a possible output of the product is a possible output of its factor.
+
+## Main statements
+
+* `prEvent_forall_coord_mOfFn`, `prEvent_forall_coord_mPi`: the probability that every
+  coordinate satisfies its event is the product of the factors' event probabilities.
+* `prEvent_coord_mPi_eq_mul`: the probability of an event about coordinate `i` is the factor's
+  event probability times the success probabilities of the other factors.
+* `prEvent_coord_mPi`: with lossless other factors, an event about coordinate `i` has the
+  factor's event probability.
+* `mem_support_mOfFn`, `mem_support_mPi`: each coordinate of a possible output is a possible
+  output of its factor.
 -/
 
 public section

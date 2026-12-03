@@ -14,16 +14,31 @@ public meta import Lean.PrettyPrinter.Delaborator.Basic
 /-!
 # Event-probability notation
 
-`prEvent mx`, the mass that the successful-output measure of `mx : m Prop` puts on `True`, and
-`prFail mx`, the mass that measure is missing, live in PolyFun's
-`PolyFun.Control.Monad.Measure.Event` together with their laws.
+`Pr{let x ← mx}[p x]` is the probability that the computation `mx` succeeds and returns a value
+`x` with `p x`. The braces hold an ordinary Lean `do` sequence, such as `let x ← mx; let y ← my x`,
+laid out as in a `do` block, and the brackets hold the event, which may mention every bound
+variable. For example, `Pr{let x ← mx}[x = a]` is the probability that `mx` returns `a`. Runs
+that fail or do not terminate do not count toward the event.
 
-`Pr{…}[…]` is VCVio's notation for `prEvent`. The braces hold an ordinary Lean `do` sequence, such
-as `let x ← mx; let y ← my x`, laid out as in a `do` block, and the brackets the event over its
-bindings; `Pr{let x ← mx}[x = a]` is the probability that `mx` returns `a`. The notation elaborates
-to the form `simp` maintains: the final draw becomes a map,
-`Pr{let x ← mx}[p x] = prEvent (p <$> mx)`, so event laws keyed on `prEvent` apply to derived
-programs.
+The notation stands for `prEvent`, defined in PolyFun's `PolyFun.Control.Monad.Measure.Event`
+together with its laws. For `mx : m Prop`, `prEvent mx` is the probability that `mx` succeeds and
+returns a true proposition: the mass that the output distribution `𝒟[mx]` puts on `True`. The
+same file defines `prFail mx`, the probability that `mx` fails or does not terminate.
+
+The notation elaborates to the form that `simp` keeps, in which the final draw becomes a map:
+`Pr{let x ← mx}[p x] = prEvent (p <$> mx)`. Event laws stated about `prEvent` therefore apply to
+the terms that the notation produces. The delaborator prints `prEvent` back in the notation.
+
+## Main definitions
+
+* `Pr{…}[…]` (syntax `prEventStx`): the probability of an event after a `do` sequence. It
+  elaborates to `prEvent`, and `prEvent` terms print in this notation.
+
+## Main statements
+
+* `prEvent_bind_congr_of_forall`: if, for each `x`, two events after `f x` and `g x` have the
+  same probability, the events after `let x ← mx` followed by `f x` or `g x` have the same
+  probability.
 -/
 
 public section
@@ -246,8 +261,9 @@ end Delaboration
 
 universe v
 
-/-- Rewrite the event of a two-step computation pointwise in its first draw: if every inner
-event has the same probability, so has the whole event. -/
+/-- Rewrite the event of a two-step computation pointwise in its first draw. If, for every
+first output `x`, the event `p x` after `f x` and the event `q x` after `g x` have the same
+probability, then the two events after drawing `x ← mx` first have the same probability. -/
 theorem prEvent_bind_congr_of_forall
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
