@@ -1,0 +1,68 @@
+name: VCVioFoxglove
+
+on:
+  push:
+    branches: [main]
+    paths: &foxglove-paths
+      - 'VCVioFoxglove/**'
+      - 'VCVio/**'
+      - 'ToMathlib/**'
+      - 'lakefile.lean'
+      - 'lake-manifest.json'
+      - 'lean-toolchain'
+      - 'scripts/AxiomSweep.lean'
+      - 'scripts/free-ci-disk-space.sh'
+      - '.github/workflows/foxglove.yml'
+  pull_request:
+    paths: *foxglove-paths
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  foxglove:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: VCVioFoxglove
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: bash ../scripts/free-ci-disk-space.sh
+      - name: Restore pinned dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: deps
+        with:
+          path: |
+            VCVioFoxglove/.lake/packages
+            !VCVioFoxglove/.lake/packages/**/*.setup.json
+          key: foxglove-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('VCVioFoxglove/lean-toolchain', 'VCVioFoxglove/lake-manifest.json') }}
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          lake-package-directory: VCVioFoxglove
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: false
+      - run: lake exe cache get
+      - run: lake build VCVioFoxglove VCVioFoxgloveExamples
+      - run: lake exe mk_all --lib VCVioFoxglove --module --check
+      - run: lake exe mk_all --lib VCVioFoxgloveExamples --module --check
+      - name: Check axioms and sorry debt
+        run: >-
+          lake exe axiomsweep --root VCVioFoxglove --root VCVioFoxgloveExamples --check
+      - name: Save pinned dependencies
+        if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            VCVioFoxglove/.lake/packages
+            !VCVioFoxglove/.lake/packages/**/*.setup.json
+          key: foxglove-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('VCVioFoxglove/lean-toolchain', 'VCVioFoxglove/lake-manifest.json') }}
