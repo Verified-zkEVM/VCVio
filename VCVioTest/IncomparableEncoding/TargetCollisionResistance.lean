@@ -16,9 +16,9 @@ rejection. The adaptive adversaries choose their collision after seeing the orac
 
 public section
 
-namespace IncomparableEncoding.TargetCollisionProbe
+namespace VCVioTest.TargetCollisionProbe
 
-open TargetCollisionResistance OracleComp OracleSpec
+open IncomparableEncoding TargetCollisionResistance OracleComp OracleSpec
 
 /-- The only codeword is the one-digit zero word. -/
 @[expose] def word : Codeword 1 2 := fun _ => 0
@@ -159,4 +159,4 @@ theorem uniform_rejects_before_sampling :
 /-- Both failed and duplicate replies are data; the completed experiment returns a losing bit. -/
 theorem adaptive_failure_continues : experiment afterFailure = pure false := rfl
 
-end IncomparableEncoding.TargetCollisionProbe
+end VCVioTest.TargetCollisionProbe
