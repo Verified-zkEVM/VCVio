@@ -697,7 +697,7 @@ private noncomputable def intervalResultFromView {I : Interval h}
   ⟨out.1, sk.complete, out.2.1, out.2.2⟩
 
 /-- Observe the chain remainder on the interval signing interaction with its secret key. -/
-noncomputable def activeRemainderExperiment
+@[expose] noncomputable def activeRemainderExperiment
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
@@ -706,7 +706,7 @@ noncomputable def activeRemainderExperiment
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool :=
   (fun p => intervalChainRemainderObservation P enc K I p.1.fillers
-    (intervalResultFromView p.1 p.2)) <$> (scheme P enc K I).interactionWithSecretKey A
+    ⟨p.2.1, p.1.complete, p.2.2.1, p.2.2.2⟩) <$> (scheme P enc K I).interactionWithSecretKey A
 
 private theorem activeMatching_partition_at_keys
     [SampleableType H] [SampleableType R]
@@ -872,7 +872,7 @@ theorem activeMatchingMass_le_collision_masses_add_remainder
           activeMatching_partition_at_keys P enc K I A pp starts fillers out hout ha)
   rw [encodingCollisionExperiment, ← snd_map_interactionWithSecretKey, Functor.map_map]
   simpa [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
-    activeRemainderExperiment, ← prEvent_eq_evalDist_singleton, prEvent_map, Function.comp_apply,
-    Fin.sum_univ_four, add_assoc] using bound
+    activeRemainderExperiment, intervalResultFromView, ← prEvent_eq_evalDist_singleton, prEvent_map,
+    Function.comp_apply, Fin.sum_univ_four, add_assoc] using bound
 
 end GXMSS.Interval.Unforgeability
