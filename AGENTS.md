@@ -312,8 +312,14 @@ estimates clean-build compile time.
 On a pull request, `scripts/declarations-diff.py` lists the declarations that the change adds and
 removes. It reads the diff of the merge commit against the base branch and matches declarations by
 name, without namespaces; `scripts/test-declarations-diff.py` is its self-test. CI writes the list
-and the timing report to the job summary. For pull requests from this repository, it also writes
-them to one comment that it edits on each push. The list only informs: it never fails the build.
+and the timing report to the job summary and to one comment that it edits on each push. It also
+uploads them as the run's `ci-report` artifact, which `gh run download <run> -n ci-report` reads.
+`scripts/ci-report-comment.js` builds and posts that comment, with
+`scripts/test-ci-report-comment.js` as its self-test. A pull request from a fork runs CI with a
+read-only token, so `Build Project` cannot comment on it. `.github/workflows/ci-report-comment.yml`
+runs from `main` once the CI workflow finishes and posts the comment from the artifact. It runs no
+code from the pull request, and it posts only to an open pull request whose head is the commit
+the run built. The list only informs: it never fails the build.
 
 After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every
