@@ -44,6 +44,9 @@ jobs:
       - name: Check CI disk cleanup safeguards
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
+      - name: Test the warning budget checker
+        run: uv run --no-project --python 3.12 python scripts/test-check-warning-log.py
+
       - name: Set up Lean environment
         uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
@@ -64,9 +67,23 @@ jobs:
           bash scripts/test-expose-boundary.sh
           bash scripts/check-expose-boundary.sh
 
+      # The per-library delta also goes to the job summary when a count moved.
       - name: Report broad-expose boundary trend
         if: github.event_name == 'pull_request'
-        run: bash scripts/check-expose-boundary.sh --report "origin/${{ github.base_ref }}"
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          bash scripts/check-expose-boundary.sh --report "origin/$BASE_REF" | tee "$RUNNER_TEMP/expose-trend.txt"
+          if grep -qE '^  [^[:space:]]+ +[0-9]+ -> +[0-9]+  \([+-][1-9][0-9]*\)$' "$RUNNER_TEMP/expose-trend.txt"; then
+            {
+              echo '### Broadly exposed files'
+              echo
+              echo '```text'
+              cat "$RUNNER_TEMP/expose-trend.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Test downstream probability codemod
         run: uv run --no-project --python 3.12 python scripts/test-migrate-native-probability.py
@@ -484,7 +501,8 @@ jobs:
             --path-prefix HashSig.lean \
             --path-prefix Examples.lean \
             --exclude-substring 'declaration uses `sorry`' \
-            --label 'repository non-sorry warnings'
+            --label 'repository non-sorry warnings' \
+            --github
       - name: Time test module
         run: |
           bash scripts/build_timing_report.sh run test_path "$BUILD_TIMING_RESULTS" -- \
@@ -550,7 +568,8 @@ jobs:
             --path-prefix LatticeCryptoTest/ \
             --path-prefix LatticeCryptoTest.lean \
             --path-prefix HashSigTest/ \
-            --label 'test-library warnings'
+            --label 'test-library warnings' \
+            --github
       # The same ratchet over the test libraries, which only exist as oleans once `lake
       # test` has built them — the incident this gate exists for would have been just as
       # expensive written in a test library. `VCVioTest` and `LatticeCryptoTest` have
