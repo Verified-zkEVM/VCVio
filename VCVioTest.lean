@@ -307,6 +307,7 @@ public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
 public import VCVioTest.SampleableTypeUpdate
+public import VCVioTest.SamplingGame
 public import VCVioTest.Schemes.BLS
 public import VCVioTest.Schemes.BLSAGM
 public import VCVioTest.Schemes.BLSAggregate
@@ -328,6 +329,7 @@ public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
 public import VCVioTest.StatefulOracle
+public import VCVioTest.Subextractor
 public import VCVioTest.SyncSignatureAlg
 public import VCVioTest.Tactic.Expectation
 public import VCVioTest.Tactic.Finiteness

@@ -332,6 +332,10 @@ public import VCVio.CryptoFoundations.Rewinding.FixedTape
 public import VCVio.CryptoFoundations.Rewinding.Instances
 public import VCVio.CryptoFoundations.Rewinding.Laws
 public import VCVio.CryptoFoundations.Rewinding.QueriedPoints
+public import VCVio.CryptoFoundations.Rewinding.SamplingGame
+public import VCVio.CryptoFoundations.Rewinding.Subextractor
+public import VCVio.CryptoFoundations.Rewinding.SubextractorOracle
+public import VCVio.CryptoFoundations.Rewinding.TapeOracle
 public import VCVio.CryptoFoundations.Rewinding.Threshold
 public import VCVio.CryptoFoundations.Rewinding.ThresholdAnalysis
 public import VCVio.CryptoFoundations.Rewinding.ThresholdBounds
