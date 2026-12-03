@@ -286,7 +286,7 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
           (GXMSS.IntervalMerkle.authPath P I pp endpoints fillers e) sig.path with
       | none => unused
       | some collision =>
-          (registered.idxOf (collision.1, collision.2.1), collision.2.2)
+          (registered.idxOf (collision.tweak, collision.first), collision.second)
     else
       match GXMSS.Interval.MerkleWitnesses.findAboveFrontier P I pp endpoints
           fillers e recovered sig.path with
