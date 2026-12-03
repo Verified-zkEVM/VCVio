@@ -20,7 +20,7 @@ adversary's workspace consists of the hash query registers and a finite private
 register `E`. The bound is uniform in both parameters.
 
 The cap `q` counts classical and coherent direct hash calls. The cap `s`
-counts classical signing requests, including those the signer rejects.
+counts classical signing attempts, including rejected requests.
 `QuantumGame.Program.Within` checks both caps over all continuations for
 every public key. The bound separately accounts for up to 3929 calls by
 the final verifier.
@@ -41,14 +41,13 @@ the final verifier.
 * `Game.Wins` requires verification and `Game.Fresh`. Freshness means the signing
   log has no entry with the same request and signature bytes. The winning event
   ignores the query counters.
-* `CanonicalOverlay.loadGuardEnvelope` bounds the probability of FORS coverage
-  at a fresh digest address. `CanonicalOverlay.loadGuardEnvelope_eq` gives the
-  formula in terms of the signing-dependent mean.
+* `forsCoverageBound` bounds the probability of FORS coverage at a fresh
+  digest address. `CanonicalOverlay.loadGuardEnvelope_eq` gives its formula
+  in terms of the signing-dependent mean.
 
-Use `slhDsa_qrom_sufCma_27` for the concrete benchmark. Use
-`slhDsa_qrom_sufCma_le_closed` for numerical bounds at other caps. It uses a
-uniform moment bound for the FORS mean. The parameterized theorem
-`slhDsa_qrom_sufCma_le` retains the signing-dependent estimate.
+The main bound, `slhDsa_qrom_sufCma_le`, retains the signing-dependent estimate.
+Use `slhDsa_qrom_sufCma_le_closed` to evaluate the bound using a uniform moment
+estimate for the FORS mean. The theorem `slhDsa_qrom_sufCma_27` gives the benchmark.
 -/
 
 public section
@@ -118,16 +117,26 @@ end SLHDSA.SHAKE128s.CanonicalOverlay
 
 namespace SLHDSA.SHAKE128s
 
-/-- Parameterized strong-forgery bound for deterministic pure-mode SHAKE-128s
-in the QROM. The direct cap is arbitrary and the signing cap is at most `2⁶⁴`.
-The bound uses `CanonicalOverlay.loadGuardEnvelope` for FORS coverage and
-includes the charges for structural search and the joint oracle comparison.
-See `slhDsa_qrom_sufCma_le_closed` for a formula in the two caps. -/
+/-- The fresh covered-digest probability bound for the FORS part of the SHAKE-128s
+quantum forgery proof. It uses the direct hash cap `q` and the signing-attempt cap `s`.
+The signing-dependent mean and the charge for exceeding the FORS load guard both
+enter this bound. -/
+noncomputable abbrev forsCoverageBound (q s : ℕ) : ℝ :=
+  CanonicalOverlay.loadGuardEnvelope q s
+
+/-- Parameterized strong-forgery bound for single-key, deterministic pure-mode SHAKE-128s
+in the quantum random-oracle model. One ideal SHAKE256 table returns 30 bytes per input.
+Shorter outputs are prefixes of that answer.
+The syntactic cap `q` counts classical and coherent direct hash calls within the finite window.
+The cap `s ≤ 2⁶⁴` counts classical signing attempts, including rejected requests.
+The bound uses `forsCoverageBound` for coverage at a fresh FORS digest address.
+The right-hand side can exceed one at large direct-query caps.
+See `slhDsa_qrom_sufCma_le_closed` for its numerical form. -/
 theorem slhDsa_qrom_sufCma_le {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
     QuantumGame.advantage a ≤
-      ((ENNReal.ofReal (CanonicalOverlay.loadGuardEnvelope q s) +
+      ((ENNReal.ofReal (forsCoverageBound q s) +
           (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
             2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
           3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
@@ -135,11 +144,13 @@ theorem slhDsa_qrom_sufCma_le {B : ℕ} {E : QReg}
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
   CanonicalOverlay.advantage_le_loadGuardEnvelope a cap hs
 
-/-- Closed-form strong-forgery bound for deterministic pure-mode SHAKE-128s
-in the QROM. The FORS mean is bounded by `20732504062 / 2 ^ 168` over the
-entire signing range. The resulting formula uses only the two query caps.
-The fixed load-guard charge keeps this upper bound at or above `2⁻⁵⁹`
-even at small budgets. -/
+/-- Closed-form strong-forgery bound for single-key, deterministic pure-mode SHAKE-128s
+in the quantum random-oracle model. One ideal SHAKE256 table returns 30 bytes per input.
+Shorter outputs are prefixes of that answer.
+The syntactic cap `q` counts classical and coherent direct hash calls within the finite window.
+The cap `s ≤ 2⁶⁴` counts classical signing attempts, including rejected requests.
+The formula uses the FORS mean bound `20732504062 / 2 ^ 168`. The load-guard charge
+keeps it at or above `2⁻⁵⁹`. The formula can exceed one at large direct-query caps. -/
 theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
@@ -158,9 +169,11 @@ theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
   have fors := CanonicalOverlay.loadGuardEnvelope_le_moment q hs
   gcongr
 
-/-- The SHAKE-128s strong-forgery advantage in the QROM is below `2⁻²⁷`
-under syntactic caps of `2⁴⁸` direct hash calls and `2⁶⁴` classical signing requests.
-The bound holds for any finite limit on the byte length of direct hash inputs.
+/-- The strong-forgery probability is below `2⁻²⁷` for single-key, deterministic pure-mode SHAKE-128s
+in the quantum random-oracle model. One ideal SHAKE256 table returns 30 bytes per input.
+Shorter outputs are prefixes of that answer.
+The syntactic cap `2⁴⁸` counts classical and coherent direct hash calls within any finite
+window. The cap `2⁶⁴` counts classical signing attempts, including rejected requests.
 See `slhDsa_qrom_sufCma_le_closed` for a formula at other budgets. -/
 theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}

@@ -12,9 +12,9 @@ it selects in its FORS instance.
 
 | Theorem in `SLHDSA.SHAKE128s` | Bound |
 |---|---|
+| `slhDsa_qrom_sufCma_le` | The main bound for any direct cap and a signing cap of at most $2^{64}$. Its `forsCoverageBound` term uses the mean coverage for the signing cap. |
+| `slhDsa_qrom_sufCma_le_closed` | The numerical form. It bounds the FORS mean by the uniform moment estimate. |
 | `slhDsa_qrom_sufCma_27` | The strict $2^{-27}$ benchmark. |
-| `slhDsa_qrom_sufCma_le` | A bound for any direct cap and a signing cap of at most $2^{64}$. The expression uses the mean FORS coverage for the signing cap. |
-| `slhDsa_qrom_sufCma_le_closed` | A formula in the two caps. It bounds the FORS mean by the uniform moment estimate. |
 
 The numerical value of the closed formula at the benchmark is about $2^{-27.92}$.
 At the same signing cap, it stays below $1/2$ through about $2^{61.46}$ direct calls.
@@ -22,7 +22,7 @@ For direct caps $q$ from about $2^{36}$ through that threshold,
 $17q^2/2^{128}$ closely approximates the formula. At small budgets the fixed $2^{-59}$ allowance
 for the FORS load guard dominates. With zero direct queries the formula evaluates to
 about $2^{-58.96}$.
-[Closed-form theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean#L100-L120)
+[Closed-form theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean)
 
 FIPS 205 lists SHAKE-128s in Category 1. The theorem measures work in oracle calls.
 Deriving that classification from the theorem would also require comparing concrete
@@ -53,8 +53,10 @@ verifying signature on a previously signed request can win.
   The caps count classical and coherent direct hash calls together and signing
   requests separately. For a classical block, the predicate reserves the block's
   worst-case costs before checking every
-  continuation against the same remaining budgets. Subdividing the block can refine
-  that split. The experiment records the actual calls of each run.
+  continuation against the same remaining budgets. For example, a coin flip can
+  select a classical hash on one branch and a coherent hash in the other branch's
+  continuation. One block reserves one hash before either continuation. Splitting
+  off the coin flip permits a cap of one. The experiment records actual calls.
 - **Local operations.** The adversary starts in an oracle-independent substate and
   chooses its program after receiving the public key. It can apply arbitrary local
   operations to its finite workspace. Lost probability mass contributes zero to
@@ -66,7 +68,27 @@ verifying signature on a previously signed request can win.
 [Shared-table regression](../../HashSigTest/SLHDSA/QuantumBasisRead.lean) ·
 [Strong-freshness regressions](../../HashSigTest/SLHDSA/QuantumGameWins.lean)
 
+## Classical embedding and the direct-query window
+
+[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a classical adversary's winning probability with that of its
+embedding when its direct hash inputs satisfy `Fits` for every public key. The downstream
+2⁻²⁷ theorem requires this finite-window condition in addition to the two query caps.
+
+For example, a classical program can request one signature, hash the reply on success, and
+finish. Its caps are one signing attempt and one direct hash query. For any proposed byte limit
+`B`, the type `Option Bytes` also allows a successful reply of length `B + 1`. The continuation
+hashes that reply, so the program fails `Fits B`.
+
+An honest successful SHAKE-128s reply has 7,856 bytes. A guarded version preserves the rejection
+continuation and hashes a successful reply only after checking its length. It terminates on
+other replies, which the honest signer never returns. This preserves the honest execution and
+gives a 7,856-byte window for this example. If the program concatenates the reply with other
+data before hashing, the length condition applies to the complete hash input.
+
 ## Proof route
+
+The proof write-up gives the argument and bound for each game transition.
+[Proof of the bound](slh-dsa-qrom-proof.md)
 
 The proof starts with the original FIPS 205 experiment and represents the same oracle
 using a finite table. Lean identifiers use `stock` for the original scheme or its execution
