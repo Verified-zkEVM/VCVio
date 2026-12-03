@@ -525,5 +525,5 @@ leading identifiers are not reserved). Write any other identifier-shaped atom as
 matches the word without reserving it. An atom that follows a `term` cannot be written that way,
 because the term parser reads the word as an application argument: use a word that core Lean
 already reserves (`using`, `with`, `at`, `in`) or put the clause before the term, as in
-`vcstep as ⟨x, hx⟩ using cut`. `VCVioTest/ReservedIdentifiers.lean` fails if a module of `VCVio`
+`rvcstep as ⟨a, b, h⟩ using t`. `VCVioTest/ReservedIdentifiers.lean` fails if a module of `VCVio`
 or `ToMathlib` adds such a token.
