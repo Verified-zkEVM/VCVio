@@ -63,9 +63,9 @@ private def tcrEval (hash : HashInstance PP T X H h w v) (targets : ℕ)
       set (registered ++ [(tweak, input)])
       return value
 
-private def registerStep (P : HashInstance PP T X H h w v) (cap : ℕ) (fallback : H) :
-    QueryImpl ((T × X) →ₒ H) (TCRSetupM P cap) :=
-  ⟨fun (t, x) => tcrEval P cap t x fallback⟩
+@[simps] private def registerStep (P : HashInstance PP T X H h w v) (cap : ℕ) (fallback : H) :
+    QueryImpl ((T × X) →ₒ H) (TCRSetupM P cap) where
+  toFun q := tcrEval P cap q.1 q.2 fallback
 
 /-- If the native game accepts every query, the adversary and the game record the same targets. -/
 private theorem register_eq_of_accepted {α : Type} [DecidableEq T]
@@ -97,9 +97,7 @@ private theorem register_eq_of_accepted {α : Type} [DecidableEq T]
           (simulateQ (SM_DT_TCR_oracles (.standalone P.thf cap) pp)
             (((registerStep P cap fallback) (t, m)).run qs)).run (qs, tw) =
             pure ((P.thf.eval pp t m, qs ++ [(t, m)]), qs ++ [(t, m)], tw) := by
-        change (simulateQ (SM_DT_TCR_oracles (.standalone P.thf cap) pp)
-          ((tcrEval P cap t m fallback).run qs)).run (qs, tw) = _
-        simp only [tcrEval, StateT.run_bind, StateT.run_monadLift, bind_assoc,
+        simp only [registerStep_apply, tcrEval, StateT.run_bind, StateT.run_monadLift, bind_assoc,
           simulateQ_bind, pure_bind]
         rw [SM_DT_TCR_oracles_run_challenge, hg, pure_bind]
         simp
