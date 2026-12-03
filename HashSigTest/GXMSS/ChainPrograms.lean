@@ -9,7 +9,7 @@ public import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
 public import HashSigTest.GXMSS.SplicedView
 public import HashSigTest.GXMSS.FilteredView
 import all HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
-import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
+import all HashSig.GXMSS.Security.Interval.Reductions.SplicedView
 import HashSig.GXMSS.Security.Interval.Reductions.FilteredView
 import HashSig.GXMSS.Security.Interval.Reductions.SourcePartition
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
@@ -28,7 +28,7 @@ public section
 namespace GXMSS.ChainProgramProbe
 open GXMSS.IntervalMerkle GXMSS.Interval.Reductions GXMSS.Interval.Reductions.Chain
 open GXMSS.Reductions GXMSS.SplicedViewProbe GXMSS.FilteredViewProbe
-open OracleComp OracleSpec SyncSignatureUnforgeability
+open OracleComp OracleSpec SyncSignatureAlg
 
 /-- The first active offset is the interval's first epoch, with unchanged chain and cut. -/
 private theorem first_selector :
@@ -51,7 +51,7 @@ private theorem one_position_ud (state : ChainUDState Bool 3 1 1 middle) :
       (by decide) (by decide) adversary).distinguish state () = pure false := by
   simp [chainUndetectabilityReduction]
 
-private def candidate (ep : Fin 8) : Result Unit Bool Bool Unit 3 1 :=
+private def candidate (ep : Fin 8) : ChainSpliceResult Unit Bool Bool Unit 3 1 :=
   let (pk, sk) := GXMSS.Interval.keys hash middle () starts fillers
   let sig := GXMSS.Interval.signatureOfWord hash middle sk ep ((fun _ => 0), ())
   ⟨pk, sk.complete, (ep, true, sig), emptyHistory⟩
@@ -68,8 +68,15 @@ private theorem unused_predecessor :
       false := by
   decide
 
-/-- The actual primitive configurations keep one target on the original digest input domain. -/
+/-- The preimage challenge has one target. -/
 theorem original_domain :
     (chainPREProblem hash).numTargets = 1 := rfl
+
+/-- Both challenges register digest inputs. Each UD world uses a uniform Boolean sampler. -/
+example (x : Bool) :
+    (chainPREProblem hash).emb x = Sum.inl x ∧ (chainUDProblem hash).emb x = Sum.inl x ∧
+    (chainUDProblem hash).numTargets = 1 ∧ (chainUDProblem hash).inputGen = ($ᵗ Bool) ∧
+    (chainUDProblem hash).outputGen = ($ᵗ Bool) := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end GXMSS.ChainProgramProbe
