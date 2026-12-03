@@ -65,19 +65,20 @@ theorem selected_native_win :
         adversary) = 1 :=
   constant_hash_win adversary
 
-/-- The actual native fixed-fallback experiment retains the same incidental winning mass. -/
-private theorem fixed_native_win :
+/-- Every candidate wins the fixed-fallback preimage game for the constant hash. -/
+private theorem fixed_native_win (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool)
+    (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1)) :
     SM_DT_PRE_Advantage
       (chainPreimageReduction hash lowEncoding 1 middle (by decide) (by decide)
-        adversary) = 1 := by
+        A) = 1 := by
   let : NeZero (2 ^ 1 - 1) := ⟨by decide⟩
   unfold SM_DT_PRE_Advantage
   rw [fixedFallbackPREExperiment_eq_explicit hash lowEncoding 1 middle
-    (by decide) (by decide) adversary]
+    (by decide) (by decide) A]
   rw [← prEvent_eq_evalDist_singleton]
   apply OracleComp.prEvent_eq_one_of_forall_mem_support
   intro b hb
-  simp only [fixedFallbackPREExplicitProgram, mem_support_bind_iff] at hb
+  simp only [chainPREExplicitProgram, mem_support_bind_iff] at hb
   rcases hb with ⟨pp, _, selector, _, starts, _, fillers, _, hidden, _, out, _, hb⟩
   simpa [GXMSS.SplicedViewProbe.hash, eq_comm] using hb
 
@@ -91,8 +92,10 @@ private theorem unencoded_fallback :
     𝒟[selectedPreimageExperiment hash lowEncoding 1 middle (by decide) (by decide)
       unencodedForgery] {true} = 0 ∧
     SM_DT_PRE_Advantage (selectedChainPreimageReduction hash lowEncoding 1 middle
+      (by decide) (by decide) unencodedForgery) = 1 ∧
+    SM_DT_PRE_Advantage (chainPreimageReduction hash lowEncoding 1 middle
       (by decide) (by decide) unencodedForgery) = 1 := by
-  refine ⟨?_, constant_hash_win unencodedForgery⟩
+  refine ⟨?_, constant_hash_win unencodedForgery, fixed_native_win unencodedForgery⟩
   rw [← prEvent_eq_evalDist_singleton]
   apply prEvent_eq_zero_of_forall_mem_support
   rintro _ hb rfl

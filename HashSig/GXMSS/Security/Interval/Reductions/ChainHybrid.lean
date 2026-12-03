@@ -472,25 +472,6 @@ private theorem extractChainPreimageWithFallback_sound
             simp only [hi, hfind]
             exact heval'
 
-private theorem extractChainPreimage_sound
-    [SampleableType H] [SampleableType R]
-    [DecidableEq H] [DecidableEq M] [DecidableEq R]
-    [DecidableEq (GXMSS.Signature R H h v)]
-    (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
-      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
-    (guess : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H)
-    (out : ChainSpliceResult PP H M R h v)
-    (hout : out ∈ support (runContextSpliced P enc K (intervalChainContext P I fillers)
-      A pp guess response starts))
-    (hwin : intervalSelectedChainObservation P enc K I fillers guess out = true) :
-    TweakableHash.eval P.thf pp (P.chainTweak
-      (guess.epoch, guess.chain, guess.position))
-      (P.digestInput (extractChainPreimage P enc K I fillers guess starts out)) = response := by
-  exact extractChainPreimageWithFallback_sound P enc K I A pp fillers guess response starts
-    (starts guess.epoch guess.chain) out hout hwin
-
 private noncomputable def chainPRESelectedProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
@@ -567,7 +548,8 @@ private noncomputable def chainPREExplicitProgram
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
-      (GXMSS.Signature R H h v)) : ProbComp Bool := by
+      (GXMSS.Signature R H h v))
+    (fallback : Guess h w v → (Fin (2 ^ h) → Fin v → H) → H) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -581,7 +563,8 @@ private noncomputable def chainPREExplicitProgram
     let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
     let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts
-    let preimage := extractChainPreimage P enc K I fillers guess starts out
+    let preimage :=
+      extractChainPreimageWithFallback P enc K I fillers guess (fallback guess starts) out
     pure (decide (TweakableHash.eval P.thf pp tweak
       (P.digestInput preimage) = response))
 
@@ -618,7 +601,7 @@ private theorem chainPREExperiment_eq_explicit
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     SM_DT_PRE_Experiment (selectedChainPreimageReduction P enc K I hv hw A) =
-      chainPREExplicitProgram P enc K I A := by
+      chainPREExplicitProgram P enc K I A (fun g starts => starts g.epoch g.chain) := by
   unfold SM_DT_PRE_Experiment selectedChainPreimageReduction chainPREExplicitProgram chainPREPick
   simp only [simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure,
     pure_bind, bind_assoc]
@@ -645,6 +628,44 @@ noncomputable def selectedPreimageExperiment
     omega⟩
   exact chainPRESelectedProgram P enc K I A
 
+private theorem chainPRESelectedMass_le_explicit
+    [SampleableType H] [SampleableType R]
+    [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
+    (fallback : Guess h w v → (Fin (2 ^ h) → Fin v → H) → H) :
+    𝒟[chainPRESelectedProgram P enc K I A] {true} ≤
+      𝒟[chainPREExplicitProgram P enc K I A fallback] {true} := by
+  unfold chainPRESelectedProgram chainPREExplicitProgram
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro pp _
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro selector _
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro starts _
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro fillers _
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro hidden _
+  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+  intro out hout
+  let guess := activeGuess I selector
+  by_cases hselected : intervalSelectedChainObservation P enc K I fillers guess out = true
+  · have heval := extractChainPreimageWithFallback_sound P enc K I A pp fillers guess
+      (TweakableHash.eval P.thf pp
+        (P.chainTweak (guess.epoch, guess.chain, guess.position))
+          (P.digestInput hidden))
+      starts (fallback guess starts) out hout hselected
+    simp only [show activeGuess I selector = guess from rfl, hselected, heval,
+      decide_true, evalDist_pure,
+      MeasureTheory.Measure.dirac_apply' _ (measurableSet_singleton true)]
+    simp
+  · have hfalse := Bool.eq_false_iff.mpr hselected
+    simp [show activeGuess I selector = guess from rfl, hfalse]
+
 /-- The terminal selected mass is charged to the actual original-domain one-target PRE adversary.
 The witness proof uses only chain recurrence, the concrete designated cut and native history. -/
 theorem selectedPreimageMass_le_advantage
@@ -665,33 +686,7 @@ theorem selectedPreimageMass_le_advantage
   change 𝒟[chainPRESelectedProgram P enc K I A] {true} ≤ _
   unfold SM_DT_PRE_Advantage
   rw [chainPREExperiment_eq_explicit P enc K I hv hw A]
-  unfold chainPRESelectedProgram chainPREExplicitProgram
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro pp _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro selector _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro starts _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro fillers _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro hidden _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro out hout
-  let guess := activeGuess I selector
-  by_cases hselected : intervalSelectedChainObservation P enc K I fillers guess out = true
-  · have heval := extractChainPreimage_sound P enc K I A pp fillers guess
-      (TweakableHash.eval P.thf pp
-        (P.chainTweak (guess.epoch, guess.chain, guess.position))
-          (P.digestInput hidden))
-      starts out hout hselected
-    have hwin := heval
-    simp only [show activeGuess I selector = guess from rfl, hselected, hwin,
-      decide_true, evalDist_pure,
-      MeasureTheory.Measure.dirac_apply' _ (measurableSet_singleton true)]
-    simp
-  · have hfalse := Bool.eq_false_iff.mpr hselected
-    simp [show activeGuess I selector = guess from rfl, hfalse]
+  exact chainPRESelectedMass_le_explicit P enc K I A _
 
 private noncomputable def jointZeroRealProgram
     [SampleableType H] [SampleableType R]
@@ -1150,33 +1145,6 @@ noncomputable def chainPreimageReduction
         let preimage := extractChainPreimageWithFallback P enc K I state.fillers guess fallback out
         return (0, preimage) }
 
-private noncomputable def fixedFallbackPREExplicitProgram
-    [SampleableType H] [SampleableType R]
-    [DecidableEq H] [DecidableEq M] [DecidableEq R]
-    [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
-      (GXMSS.Signature R H h v)) : ProbComp Bool := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
-  exact do
-    let thf := P.thf
-    let pp ← thf.seedGen
-    let selector ← ($ᵗ (ActiveSelector I w v) : ProbComp (ActiveSelector I w v))
-    let starts ← GXMSS.sampleStarts H h v
-    let fillers ← sampleFillers I H
-    let hidden ← ($ᵗ H : ProbComp H)
-    let guess := activeGuess I selector
-    let tweak := P.chainTweak (guess.epoch, guess.chain, guess.position)
-    let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
-    let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
-      A pp guess response starts
-    let fallback := starts 0 0
-    let preimage :=
-      extractChainPreimageWithFallback P enc K I fillers guess fallback out
-    pure (decide (TweakableHash.eval P.thf pp tweak
-      (P.digestInput preimage) = response))
-
 private theorem fixedFallbackPREExperiment_eq_explicit
     [SampleableType H] [SampleableType R] [DecidableEq T]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
@@ -1187,9 +1155,9 @@ private theorem fixedFallbackPREExperiment_eq_explicit
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     SM_DT_PRE_Experiment (chainPreimageReduction P enc K I hv hw A) =
-      fixedFallbackPREExplicitProgram P enc K I A := by
+      chainPREExplicitProgram P enc K I A (fun _ starts => starts 0 0) := by
   unfold SM_DT_PRE_Experiment chainPreimageReduction
-    fixedFallbackPREExplicitProgram chainPREPick
+    chainPREExplicitProgram chainPREPick
   simp only [simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure,
     pure_bind, bind_assoc]
   simp only [chainPREOracles_liftComp, map_eq_bind_pure_comp, Function.comp_def,
@@ -1199,3 +1167,32 @@ private theorem fixedFallbackPREExperiment_eq_explicit
   rfl
 
 end GXMSS.Interval.Reductions.Chain
+
+namespace GXMSS.Interval.Unforgeability
+open OracleComp OracleSpec SyncSignatureAlg TweakableHash
+  GXMSS.IntervalMerkle GXMSS.Interval.Reductions.Chain
+variable {PP T X H M R : Type} {h w v : ℕ}
+
+/-- The one-target preimage adversary with fallback `starts 0 0` wins on every selected
+terminal outcome. A fallback preimage can also win outside that event. -/
+theorem selectedPreimageMass_le_fixedFallbackAdvantage
+    [SampleableType H] [SampleableType R] [DecidableEq T]
+    [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    𝒟[selectedPreimageExperiment P enc K I hv hw A] {true} ≤
+      SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) := by
+  let : NeZero v := ⟨Nat.ne_of_gt hv⟩
+  let : NeZero (2 ^ w - 1) := ⟨by
+    have := Nat.one_lt_two_pow (by omega : w ≠ 0)
+    omega⟩
+  change 𝒟[chainPRESelectedProgram P enc K I A] {true} ≤ _
+  unfold SM_DT_PRE_Advantage
+  rw [fixedFallbackPREExperiment_eq_explicit P enc K I hv hw A]
+  exact chainPRESelectedMass_le_explicit P enc K I A _
+
+end GXMSS.Interval.Unforgeability
