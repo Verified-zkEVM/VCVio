@@ -157,9 +157,9 @@ variable [DecidableEq D]
 
 /-- The typed oracles answered through the single random oracle: a typed point is the query at
 its encoding, truncated. -/
-@[expose] noncomputable def truncatedImpl :
-    QueryImpl spec (StateT (D →ₒ M).QueryCache ProbComp) :=
-  fun t ↦ E.trunc t <$> (D →ₒ M).randomOracle (E.encode t)
+@[expose, simps] noncomputable def truncatedImpl :
+    QueryImpl spec (StateT (D →ₒ M).QueryCache ProbComp) where
+  toFun t := E.trunc t <$> (D →ₒ M).randomOracle (E.encode t)
 
 /-- The typed oracles and the raw inputs answered by the single random oracle. -/
 @[expose] noncomputable def singleHashImpl :
@@ -175,8 +175,9 @@ answered by the single random oracle. -/
 /-- The encoding as a program translation: a uniform query and a raw input are the same query of
 `unifSpec + (D →ₒ M)`, and a typed point is the query of the single oracle at its encoding,
 truncated. -/
-@[expose] def encodeImpl :
-    QueryImpl (unifSpec + (spec + (D →ₒ M))) (OracleComp (unifSpec + (D →ₒ M)))
+@[expose, simps] def encodeImpl :
+    QueryImpl (unifSpec + (spec + (D →ₒ M))) (OracleComp (unifSpec + (D →ₒ M))) where
+  toFun
   | .inl n => (query (spec := unifSpec + (D →ₒ M)) (.inl n) : OracleComp _ (Fin (n + 1)))
   | .inr (.inl t) => E.trunc t <$> (query (spec := unifSpec + (D →ₒ M)) (.inr (E.encode t)) :
       OracleComp _ M)
@@ -188,7 +189,7 @@ variable {E}
 theorem singleHashImpl_inl_run (t : ι) (b : (D →ₒ M).QueryCache) :
     (E.singleHashImpl (.inl t)).run b =
       (fun z ↦ (E.trunc t z.1, z.2)) <$> ((D →ₒ M).randomOracle (E.encode t)).run b := by
-  simp only [singleHashImpl, QueryImpl.add_apply_inl, truncatedImpl, StateT.run_map]
+  simp only [singleHashImpl, QueryImpl.add_apply_inl, truncatedImpl_apply, StateT.run_map]
 
 /-- A raw input of the single-oracle world is the query of the single oracle. -/
 theorem singleHashImpl_inr_run (x : D) (b : (D →ₒ M).QueryCache) :
@@ -198,11 +199,11 @@ theorem singleHashImpl_inr_run (x : D) (b : (D →ₒ M).QueryCache) :
 /-- The single-oracle world is the random oracle model of the single oracle after the
 encoding. -/
 theorem romImpl_compose_encodeImpl : (D →ₒ M).romImpl ∘ₛ E.encodeImpl = E.singleImpl := by
-  funext u
+  ext u : 1
   rcases u with n | t | x
   · rfl
   · rfl
-  · simp [encodeImpl, singleImpl, singleHashImpl]
+  · simp [encodeImpl_apply, singleImpl, singleHashImpl]
 
 /-- Running the encoding of a computation in the random oracle model of the single oracle is
 running the computation in the single-oracle world. -/
@@ -227,9 +228,9 @@ inputs, on the pair of their caches. -/
 
 /-- The router: a raw input `x` draws its private value `p`; if `x` is read as a typed point `q`,
 the answer is the typed answer at `q` completed from `p`, and otherwise it is `p`. -/
-@[expose] noncomputable def routerImpl :
-    QueryImpl (D →ₒ M) (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp) :=
-  fun x ↦ do
+@[expose, simps] noncomputable def routerImpl :
+    QueryImpl (D →ₒ M) (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp) where
+  toFun x := do
     let p ← (pairImpl (spec := spec) (D := D) (M := M) (.inr x) :
       StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp M)
     match E.route x with
@@ -241,7 +242,8 @@ the answer is the typed answer at `q` completed from `p`, and otherwise it is `p
 router. -/
 @[expose] noncomputable def typedHashImpl :
     QueryImpl (spec + (D →ₒ M)) (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp) :=
-  (fun t ↦ pairImpl (spec := spec) (D := D) (M := M) (.inl t)) + E.routerImpl
+  (⟨fun t ↦ pairImpl (spec := spec) (D := D) (M := M) (.inl t)⟩ :
+    QueryImpl spec (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp)) + E.routerImpl
 
 /-- The typed world: uniform sampling passes through, typed points are answered by independent
 lazy random oracles and raw inputs by the router. -/
@@ -268,7 +270,7 @@ theorem typedHashImpl_inr_run (x : D) (s : spec.QueryCache × (D →ₒ M).Query
             (spec.randomOracle q).run s.1
         | none => pure (z.1, (s.1, z.2)) := by
   obtain ⟨c, pv⟩ := s
-  simp only [typedHashImpl, QueryImpl.add_apply_inr, routerImpl, StateT.run_bind]
+  simp only [typedHashImpl, QueryImpl.add_apply_inr, routerImpl_apply, StateT.run_bind]
   change ((fun z ↦ (z.1, (c, z.2))) <$> ((D →ₒ M).randomOracle x).run pv) >>= _ = _
   simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind]
   refine bind_congr fun z ↦ ?_
@@ -534,6 +536,43 @@ theorem isSome_apply_encode_of_mem_support_queryAll {c : spec.QueryCache}
   ((QueryImpl.withCaching_queryAll_le_and_isSome_iff _ hw).2 _).2
     (.inr ((mem_map_encode_toList_iff hf _).2 ⟨q, rfl, hq⟩))
 
+/-- A supported fill preserves cached typed responses and completes them from the same cached
+auxiliary words.
+Its raw domain is the old auxiliary domain together with the encodings of cached typed points.
+-/
+theorem mem_support_fill_coordinates (E : RandomOracleEncoding spec D M)
+    {c : spec.QueryCache} {aux completed : (D →ₒ M).QueryCache}
+    (hf : {q | (c q).isSome}.Finite) (hc : ¬E.Clash c)
+    (hb : completed ∈ support (E.fill (c, aux))) :
+    (∀ q r, c q = some r → (completed (E.encode q)).map (E.trunc q) = some r) ∧
+    (∀ q r p, c q = some r → aux (E.encode q) = some p →
+      completed (E.encode q) = some (E.complete q r p)) ∧
+    (∀ x, (completed x).isSome ↔ (aux x).isSome ∨ E.Covered c x) := by
+  classical
+  -- The existing fill queries only encodings of the finite occupied typed domain.
+  rw [E.fill_of_not_clash hc hf, support_map] at hb
+  obtain ⟨w, hw, rfl⟩ := hb
+  obtain ⟨hle, hdomain⟩ := QueryImpl.withCaching_queryAll_le_and_isSome_iff _ hw
+  refine ⟨?_, ?_, ?_⟩
+  · intro q r hq
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1
+      (E.isSome_apply_encode_of_mem_support_queryAll hf hw (q := q) (by simp [hq]))
+    rw [E.singleView_apply_encode hc hq, hp]
+    simp [E.trunc_complete]
+  · intro q r p hq hp
+    -- Cache extension keeps the exact old full word, including the part truncation ignores.
+    rw [E.singleView_apply_encode hc hq, hle hp]
+    rfl
+  · intro x
+    have hview : (E.singleView c w.2 x).isSome ↔ (w.2 x).isSome := by
+      by_cases hx : E.Covered c x
+      · obtain ⟨q, rfl, hq⟩ := hx
+        obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 hq
+        rw [E.singleView_apply_encode hc hr]
+        simp
+      · rw [E.singleView_apply_of_not_covered hx]
+    rw [hview, hdomain, E.mem_map_encode_toList_iff hf]
+
 end fill
 
 /-! ## The patched typed world and the intertwining -/
@@ -547,9 +586,10 @@ open Classical in
 create a clash and from states with a clash: such a step fills the single-oracle cache, takes the
 step of the single-oracle world there, keeps the filled cache as its table and records the queried
 typed point. -/
+@[expose, simps]
 noncomputable def patchedHashImpl :
-    QueryImpl (spec + (D →ₒ M)) (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp) :=
-  fun u ↦ StateT.mk fun s ↦
+    QueryImpl (spec + (D →ₒ M)) (StateT (spec.QueryCache × (D →ₒ M).QueryCache) ProbComp) where
+  toFun u := StateT.mk fun s ↦
     if E.Clash s.1 ∨ E.Collides s.1 u then do
       let b ← E.fill s
       let z ← (E.singleHashImpl u).run b
@@ -871,17 +911,62 @@ theorem agreeUntilBad_typedImpl_patchedImpl :
         exact clash_mark (.inr hcol) _
     · exact .inl (by simp [hs, hcol])
 
+/-- From empty caches, an event of the output and physical cache of the single oracle is
+bounded by the same event after filling the typed state, or a clash of its pre-fill typed cache. -/
+theorem prEvent_simulateQ_singleImpl_run_le_fill_or_clash {α : Type}
+    (oa : OracleComp (unifSpec + (spec + (D →ₒ M))) α)
+    (P : (α × (D →ₒ M).QueryCache) → Prop) :
+    let typedFilled : ProbComp
+        ((α × (D →ₒ M).QueryCache) ×
+          (spec.QueryCache × (D →ₒ M).QueryCache)) := do
+      let result ← (simulateQ E.typedImpl oa).run (∅, ∅)
+      let physicalCache ← E.fill result.2
+      return ((result.1, physicalCache), result.2)
+    Pr{let result ← (simulateQ E.singleImpl oa).run ∅}[P result] ≤
+      Pr{let result ← typedFilled}[P result.1 ∨ E.Clash result.2.1] := by
+  classical
+  let kernel := fun z : α × (spec.QueryCache × (D →ₒ M).QueryCache) =>
+    (fun physicalCache => (z.1, physicalCache)) <$> E.fill z.2
+  have intertwining := E.intertwinesOn_fill_patchedImpl_singleImpl.evalDist_simulateQ_run
+    E.preservesInv_patchedImpl_stateInv oa (∅, ∅)
+    ⟨by simp, fun _ x hx => by simp at hx⟩ (γ := Bool)
+    (fun value cache => (pure (decide (P (value, cache))) : ProbComp Bool))
+  rw [RandomOracleEncoding.fill_empty, pure_bind] at intertwining
+  have same : Pr{let result ← (simulateQ E.singleImpl oa).run ∅}[P result] =
+      Pr{let observation ← (simulateQ E.patchedImpl oa).run (∅, ∅) >>= kernel}[
+        P observation] := by
+    rw [prEvent_eq_evalDist_decide, prEvent_eq_evalDist_decide]
+    simpa only [kernel, prEvent_norm] using
+      congrFun (congrArg DFunLike.coe intertwining.symm) {true}
+  rw [same]
+  simpa only [kernel, prEvent_norm] using
+    QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bind_le_or_bad
+    E.agreeUntilBad_typedImpl_patchedImpl E.preservesInv_typedImpl_clash
+    oa (∅, ∅) kernel P
+
 /-- **An encoded random oracle until a clash.** Run from empty caches, an event of the output of
 a computation against the single random oracle is at most the same event, or a clash of the final
 typed cache, against independent typed random oracles with raw inputs routed. -/
 theorem prEvent_simulateQ_singleImpl_run_le {α : Type}
     (oa : OracleComp (unifSpec + (spec + (D →ₒ M))) α) (P : α → Prop) :
     Pr{let z ← (simulateQ E.singleImpl oa).run ∅}[P z.1] ≤
-      Pr{let z ← (simulateQ E.typedImpl oa).run (∅, ∅)}[P z.1 ∨ E.Clash z.2.1] :=
-  (E.intertwinesOn_fill_patchedImpl_singleImpl).prEvent_simulateQ_run_le_or_bad
-    E.preservesInv_patchedImpl_stateInv E.agreeUntilBad_typedImpl_patchedImpl
-    E.preservesInv_typedImpl_clash oa (∅, ∅)
-    ⟨by simp, fun _ x hx ↦ by simp at hx⟩ ∅ fill_empty P
+      Pr{let z ← (simulateQ E.typedImpl oa).run (∅, ∅)}[P z.1 ∨ E.Clash z.2.1] := by
+  classical
+  let typed := (simulateQ E.typedImpl oa).run (∅, ∅)
+  let completed := do
+    let result ← typed
+    let physicalCache ← E.fill result.2
+    return ((result.1, physicalCache), result.2)
+  have erase : Pr{let z ← completed}[P z.1.1 ∨ E.Clash z.2.1] =
+      Pr{let z ← typed}[P z.1 ∨ E.Clash z.2.1] := by
+    rw [prEvent_eq_evalDist_decide, prEvent_eq_evalDist_decide]
+    have distribution : 𝒟[typed >>= fun z ↦ E.fill z.2 >>= fun _ ↦
+        (pure (decide (P z.1 ∨ E.Clash z.2.1)) : ProbComp Bool)] =
+        𝒟[typed >>= fun z ↦ (pure (decide (P z.1 ∨ E.Clash z.2.1)) : ProbComp Bool)] :=
+      evalDist_bind_congr_of_support _ _ _ fun z _ ↦ OracleComp.evalDist_bind_const _ _
+    simpa only [completed, prEvent_norm] using
+      congrFun (congrArg DFunLike.coe distribution) {true}
+  exact (E.prEvent_simulateQ_singleImpl_run_le_fill_or_clash oa (fun z ↦ P z.1)).trans_eq erase
 
 /-- **An encoded random oracle until a clash, in the random oracle model.** Run from empty
 caches, an event of the output of the encoding of a computation in the random oracle model of the
@@ -915,11 +1000,10 @@ theorem singleImpl_run_evalDistEq_typedImpl_fill_of_injective
       (E.clash_mark (Or.inr collision) answer)
   -- With no possible clash, the existing patched handler is the typed handler.
   have patched : E.patchedImpl = E.typedImpl := by
-    funext operation state
+    ext operation state : 2
     rcases operation with draw | operation
     · rfl
     · simp [patchedImpl, typedImpl, patchedHashImpl, noClash, noCollides]
-      rfl
   have initial : E.StateInv (∅, ∅) :=
     ⟨by simp, fun _ input present => by simp at present⟩
   let : MeasurableSpace (α × (D →ₒ M).QueryCache) := ⊤

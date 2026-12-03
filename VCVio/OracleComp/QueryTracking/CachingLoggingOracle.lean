@@ -9,18 +9,52 @@ public import VCVio.OracleComp.QueryTracking.CachingOracle
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 
 /-!
-# Combined Caching + Logging Handlers
+# Caching and Logging Handlers
 
-This file packages the concrete "cache plus append-log" handlers that are
-useful in proof developments but should live below `ProgramLogic`.
+This file defines handlers that cache answers like `QueryImpl.withCaching` and also log every
+query. Given a handler `so : QueryImpl spec m` and a trace function `traceFn`, the handler
+`so.withCachingTraceAppend traceFn` keeps a state of type `QueryCache spec × ω` in a `StateT`
+layer over `m`. On a query `t` it returns the cached answer `u` when there is one, and otherwise
+calls `so t` and caches its answer `u`. In both cases it appends `traceFn t u` to the trace.
+Cache hits are therefore logged too, although they do not call `so`.
 
-`QueryImpl.withCachingTraceAppend` is the generic transformer: it threads a
-`QueryCache spec × ω` state, reuses cached answers on hits, falls back to the
-underlying implementation on misses, and appends a response-dependent trace to
-the second state component after every query.
+`QueryImpl.withCachingLogging` takes the trace to be the query log `QueryLog spec`, and
+`OracleSpec.cachingLoggingOracle` applies it to the forwarding handler `QueryImpl.id' spec`,
+which answers each query by making it. Run it as
+`(simulateQ spec.cachingLoggingOracle oa).run (∅, [])`. Dropping the log from the result gives the
+run of `OracleSpec.cachingOracle`.
 
-`QueryImpl.withCachingLogging` and `OracleSpec.cachingLoggingOracle` are the
-canonical specializations to `QueryLog spec`.
+## Main definitions
+
+* `QueryImpl.withCachingTraceAppend`: the handler transformer that caches answers and appends a
+  trace entry `traceFn t u` for every query, hit or miss.
+* `QueryImpl.withCachingLogging`: `withCachingTraceAppend` with the trace `QueryLog spec`, which
+  records each query with its answer.
+* `OracleSpec.cachingLoggingOracle`: `(QueryImpl.id' spec).withCachingLogging`, which caches and
+  logs the queries of a computation to its own oracles.
+
+## Main statements
+
+* `cachingLoggingOracle.run_some`, `cachingLoggingOracle.run_none`: one step on a cache hit and
+  on a cache miss. Both append the query and its answer to the log.
+* `cachingLoggingOracle.run_simulateQ_eq_map_run_simulateQ_withQueryLog`: running `oa` against
+  `cachingLoggingOracle` is running `oa.withQueryLog` against `cachingOracle`, with the state
+  rearranged and the new log appended to the initial one.
+* `cachingLoggingOracle.fst_map_run_simulateQ`: dropping the log from a run of
+  `cachingLoggingOracle` gives the run of `cachingOracle`.
+* `QueryImpl.isTotalQueryBound_run_simulateQ_withCachingTraceAppend` and
+  `QueryImpl.isQueryBoundP_run_simulateQ_withCachingTraceAppend`: the query bounds for
+  `withCaching` carry over to `withCachingTraceAppend`.
+* `cachingLoggingOracle.isTotalQueryBound_run_simulateQ`, with the variants
+  `cachingLoggingOracle.isQueryBoundP_run_simulateQ` and
+  `cachingLoggingOracle.isPerIndexQueryBound_run_simulateQ`: a query bound on `oa` also bounds
+  its run against `cachingLoggingOracle`.
+* `OracleSpec.QueryCache.log_consistent_append`,
+  `OracleSpec.QueryCache.log_consistent_cacheQuery_append`,
+  `OracleSpec.QueryCache.cache_covered_append`,
+  `OracleSpec.QueryCache.cache_covered_cacheQuery_append`: for a spec `ι →ₒ Y`, a cache hit
+  step and a cache miss step each preserve the invariants "every log entry is in the cache" and
+  "every cache entry is in the log".
 -/
 
 @[expose] public section
@@ -39,13 +73,12 @@ section handlers
 
 variable [Monad m]
 
-/-- Cache responses in the first state component and append a response-dependent
-trace to the second state component after every query.
+/-- Cache answers like `withCaching` and append `traceFn t u` to a trace for every query `t` and
+answer `u`. The state is `QueryCache spec × ω`. On a cache hit, the handler returns the cached
+answer without calling `so` and still appends to the trace. On a cache miss, it calls `so t`,
+caches the answer, and appends to the trace.
 
-On a cache hit, the underlying handler is not consulted; the cached answer is
-returned directly and the trace still records the observed `(query, response)`
-pair. On a cache miss, the underlying handler supplies the answer, which is then
-installed in the cache before the trace is appended. -/
+It is `withCachingAux` with the trace as the auxiliary state. -/
 def withCachingTraceAppend (so : QueryImpl spec m)
     (traceFn : (t : spec.Domain) → spec.Range t → ω) :
     QueryImpl spec (StateT (QueryCache spec × ω) m) :=
@@ -62,8 +95,10 @@ lemma withCachingTraceAppend_apply (so : QueryImpl spec m)
       | none => (fun p : spec.Range t × ω => (p.1, (s.1.cacheQuery t p.1, p.2))) <$>
           ((fun u => (u, s.2 ++ traceFn t u)) <$> so t) := rfl
 
-/-- Specialization of `withCachingTraceAppend` to the canonical query log
-`QueryLog spec`. -/
+/-- Cache answers like `withCaching` and log every query with its answer in a `QueryLog spec`.
+The state is `QueryCache spec × QueryLog spec`. On a query `t` with answer `u`, from the cache or
+from `so t`, the handler appends `⟨t, u⟩` to the log. Cache hits are logged too.
+It is `so.withCachingTraceAppend (fun t u => [⟨t, u⟩])`. -/
 def withCachingLogging (so : QueryImpl spec m) :
     QueryImpl spec (StateT (QueryCache spec × QueryLog spec) m) :=
   so.withCachingTraceAppend (fun t u => [⟨t, u⟩])
@@ -96,6 +131,8 @@ private lemma _root_.QueryImpl.withCachingTraceAppend_run_proj_eq
   QueryImpl.withCachingAux_run_proj_eq so _ _
     (fun _ _ _ => by simp [Functor.map_map]) oa s.1 s.2
 
+/-- If `oa` makes at most `n` queries and each `so t` makes at most one, then
+`(simulateQ (so.withCachingTraceAppend traceFn) oa).run s` makes at most `n` queries. -/
 theorem isTotalQueryBound_run_simulateQ_withCachingTraceAppend
     (so : QueryImpl spec (OracleComp spec))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -109,6 +146,10 @@ theorem isTotalQueryBound_run_simulateQ_withCachingTraceAppend
       (QueryImpl.withCachingTraceAppend_run_proj_eq so traceFn oa s) _ _).mpr
     (OracleComp.IsTotalQueryBound.simulateQ_run_withCaching so h hstep s.1)
 
+/-- If `oa` makes at most `n` queries satisfying `p`, each `so t` with `p t` makes at most one
+query satisfying `q`, and each `so t` with `¬ p t` makes none, then
+`(simulateQ (so.withCachingTraceAppend traceFn) oa).run s` makes at most `n` queries
+satisfying `q`. -/
 theorem isQueryBoundP_run_simulateQ_withCachingTraceAppend
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -126,10 +167,14 @@ theorem isQueryBoundP_run_simulateQ_withCachingTraceAppend
 
 end QueryImpl
 
-/-- Canonical combined caching + logging oracle over `OracleComp spec`. -/
+/-- The caching and logging oracle for `spec`: `(QueryImpl.id' spec).withCachingLogging`. It
+keeps a cache and a query log. On a query `t` it returns the cached answer when `t` is cached,
+and otherwise makes the query `t` to `spec` and caches the answer. In both cases it appends the
+query and its answer to the log. Run it as `(simulateQ spec.cachingLoggingOracle oa).run (∅, [])`.
+-/
 def OracleSpec.cachingLoggingOracle [DecidableEq ι] :
     QueryImpl spec (StateT (QueryCache spec × QueryLog spec) (OracleComp spec)) :=
-  (QueryImpl.ofLift spec (OracleComp spec)).withCachingLogging
+  (QueryImpl.id' spec).withCachingLogging
 
 namespace cachingLoggingOracle
 
@@ -201,7 +246,7 @@ theorem fst_map_run_simulateQ {α : Type u}
     Prod.map id Prod.fst <$> (simulateQ cachingLoggingOracle oa).run s =
       (simulateQ cachingOracle oa).run s.1 := by
   exact QueryImpl.withCachingTraceAppend_run_proj_eq
-    (QueryImpl.ofLift spec (OracleComp spec)) (fun t u => [⟨t, u⟩]) oa s
+    (QueryImpl.id' spec) (fun t u => [⟨t, u⟩]) oa s
 
 /-- Output-only projection corollary of `fst_map_run_simulateQ`. -/
 theorem run'_simulateQ_eq {α : Type u}
@@ -219,6 +264,8 @@ theorem run'_simulateQ_eq {α : Type u}
 The log overlay does not change the underlying query count, so the `cachingOracle` bounds
 transfer through `fst_map_run_simulateQ` via `isQueryBound_iff_of_map_eq`. -/
 
+/-- If `oa` makes at most `n` queries, then `(simulateQ spec₀.cachingLoggingOracle oa).run s`
+makes at most `n` queries. -/
 theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀}
     {α : Type} {oa : OracleComp spec₀ α} {n : ℕ}
@@ -228,6 +275,8 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
   (OracleComp.isQueryBound_iff_of_map_eq (fst_map_run_simulateQ oa s) _ _).mpr
     (cachingOracle.isTotalQueryBound_run_simulateQ h s.1)
 
+/-- If `oa` makes at most `n` queries satisfying `p`, then
+`(simulateQ spec₀.cachingLoggingOracle oa).run s` makes at most `n` queries satisfying `p`. -/
 theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀}
     {α : Type} {oa : OracleComp spec₀ α} {p : ι₀ → Prop} [DecidablePred p] {n : ℕ}
@@ -237,6 +286,8 @@ theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
   (OracleComp.isQueryBoundP_iff_of_map_eq (fst_map_run_simulateQ oa s)).mpr
     (cachingOracle.isQueryBoundP_run_simulateQ h s.1)
 
+/-- If `oa` satisfies the per-index query bound `qb`, then
+`(simulateQ spec₀.cachingLoggingOracle oa).run s` also satisfies `qb`. -/
 theorem isPerIndexQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     {spec₀ : OracleSpec.{0, 0} ι₀}
     {α : Type} {oa : OracleComp spec₀ α} {qb : ι₀ → ℕ}
@@ -313,3 +364,57 @@ theorem domain_bound_cacheQuery [DecidableEq ι] (cache : (ι →ₒ Y).QueryCac
   · rw [cacheQuery_of_ne cache value hi] at hinput
     exact Finset.mem_insert_of_mem (hmem input hinput)
 end OracleSpec.QueryCache
+
+/-! ### Records of a logged run -/
+
+namespace OracleComp
+
+variable {m : Type u → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+  {σ α : Type u}
+
+/-- **Every logged query is recorded in the final state.** Suppose each step of `impl` from a
+state satisfying `Inv` ends in a state that satisfies `Inv`, records the step's query and answer
+(`Rec`), and keeps every record of the start state. Then a logged run from a state satisfying
+`Inv` ends in a state that satisfies `Inv`, keeps every record of the start state and records
+every entry of the log. -/
+theorem forall_mem_log_of_mem_support_run_simulateQ_withQueryLog
+    (impl : QueryImpl spec (StateT σ m)) (Inv : σ → Prop)
+    (Rec : ((t : spec.Domain) × spec.Range t) → σ → Prop)
+    (hstep : ∀ t s, Inv s → ∀ z ∈ support ((impl t).run s),
+      Inv z.2 ∧ Rec ⟨t, z.1⟩ z.2 ∧ ∀ e, Rec e s → Rec e z.2)
+    (program : OracleComp spec α) {s : σ} (hs : Inv s) {z : (α × QueryLog spec) × σ}
+    (hz : z ∈ support ((simulateQ impl program.withQueryLog).run s)) :
+    Inv z.2 ∧ (∀ e, Rec e s → Rec e z.2) ∧ ∀ e ∈ z.1.2, Rec e z.2 := by
+  induction program using OracleComp.inductionOn generalizing s z with
+  | pure x =>
+    rw [withQueryLog_pure, simulateQ_pure, StateT.run_pure, support_pure,
+      Set.mem_singleton_iff] at hz
+    subst hz
+    exact ⟨hs, fun _ h => h, by simp⟩
+  | query_bind t next ih =>
+    rw [withQueryLog_bind, withQueryLog_query, bind_assoc] at hz
+    simp only [pure_bind, simulateQ_bind, simulateQ_map, simulateQ_spec_query, StateT.run_bind,
+      StateT.run_map, mem_support_bind_iff, support_map, Set.mem_image] at hz
+    obtain ⟨step, hstep', tail, htail, rfl⟩ := hz
+    obtain ⟨hinv, hrec, hkeep⟩ := hstep t s hs step hstep'
+    obtain ⟨hinv', hkeep', hrec'⟩ := ih step.1 hinv htail
+    refine ⟨hinv', fun e he => hkeep' e (hkeep e he), fun e he => ?_⟩
+    rcases List.mem_append.mp he with he | he
+    · rw [List.mem_singleton.mp he]
+      exact hkeep' _ hrec
+    · exact hrec' e he
+
+/-- A cached run with a query log keeps every entry of the initial cache, and the final cache
+holds every logged answer. -/
+theorem le_and_cache_eq_some_of_mem_support_run_simulateQ_withCaching_withQueryLog
+    [DecidableEq ι] (so : QueryImpl spec m) (program : OracleComp spec α) (cache : spec.QueryCache)
+    {z : (α × QueryLog spec) × spec.QueryCache}
+    (hz : z ∈ support ((simulateQ so.withCaching program.withQueryLog).run cache)) :
+    cache ≤ z.2 ∧ ∀ e ∈ z.1.2, z.2 e.1 = some e.2 := by
+  obtain ⟨-, hkeep, hlog⟩ := forall_mem_log_of_mem_support_run_simulateQ_withQueryLog
+    so.withCaching (fun _ => True) (fun e c => c e.1 = some e.2)
+    (fun t c _ y hy => ⟨trivial, QueryImpl.withCaching_run_caches so t c y hy,
+      fun _ he => QueryImpl.withCaching_cache_le so t c y hy he⟩) program trivial hz
+  exact ⟨fun _ _ he => hkeep ⟨_, _⟩ he, hlog⟩
+
+end OracleComp

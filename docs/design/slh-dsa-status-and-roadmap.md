@@ -1,23 +1,29 @@
 # SLH-DSA formalization: status and roadmap
 
-Status: implementation-status report and forward roadmap, established 2026-09-06. It complements
-the plan in [`slh-dsa-fips205-generalization.md`](slh-dsa-fips205-generalization.md), which fixes
-the target architecture, milestone definitions, acceptance gates, and merge protocol established
-on 2026-08-30. This document records what has merged since, what is open, where the plan's snapshot
-statements are now stale, and the ordered slices that remain. For the `main` snapshot identified in
-the milestone ledger below, use this document rather than the plan's older status statements. The
-accounting of the classical random-oracle bound, and its relation to the 127-bit proof in
-`leanEthereum/leanVM`, are recorded in
-[`slh-dsa-classical-rom-bound.md`](slh-dsa-classical-rom-bound.md).
+For the implementation of FIPS 205 Algorithms 1–25, conformance proofs and executable tests,
+start with the [SLH-DSA guide](../agents/slh-dsa.md). The [general ROM bounds](slh-dsa-classical-rom-bound.md)
+and [SHAKE-128s proof guide](slh-dsa-shake128s-suf-cma.md) give the public security statements
+and their resource assumptions. This roadmap records the development against the original
+[FIPS 205 generalization plan](slh-dsa-fips205-generalization.md).
 
 A capability is listed as DONE only when its source and validation are on `main`. Open pull
-requests are named as such. Conditional EUF-CMA composition, the SUF residual bound and the
-SP 800-230 profile corollary are on `main`. They leave the scheme-to-game reductions as
-hypotheses and do not prove a small concrete bound or bound the same-message SUF residual. PR #766 adds an unconditional SUF-CMA bound, and with it EUF-CMA at the same bound, in the
+requests are named as such. The standard-model composition, which bounds EUF-CMA by the
+advantages of component hash-function adversaries, is not on `main`. Its component adversaries are
+supplied by the caller rather than constructed from the forger, so a certificate with a bound of at
+least one exists for every forger, and it is kept as research work on the branch
+`slhdsa/standard-model`. A useful standard-model bound requires explicit reductions from the forger
+to the component games and bounds on the resulting adversaries' advantages. `main` keeps the scheme
+experiments, the exact forgery-game partitions, the witness translations, the canonical games and
+the SP 800-230 profile data that composition is built on. [Archived certificate](https://github.com/Verified-zkEVM/VCVio/blob/779c38122cf85b638983eb1c5b6770a5d42c512a/HashSig/SLHDSA/Security/Composition.lean#L423) · [Certificate with bound at least one](https://github.com/Verified-zkEVM/VCVio/blob/779c38122cf85b638983eb1c5b6770a5d42c512a/HashSigTest/SLHDSA/Composition.lean#L1045)
+
+PR #766 adds an unconditional SUF-CMA bound, and with it EUF-CMA at the same bound, in the
 classical random-oracle model
 ([below](#classical-random-oracle-bound-merged-766)). It merged as
-`55c29f083ccde8850b4a0dc5a7d5d13ff5cc1dc8` on 2026-10-24. The specialized #912 development
-is an additive integration candidate until its own merge and exact-head validation are recorded.
+`55c29f083ccde8850b4a0dc5a7d5d13ff5cc1dc8` on 2026-10-24. The specialized SHAKE-128s
+development merged the next day in `9b4e1a0307414994c5fe7b136d4c52cdd39333fa`.
+On 2026-11-27, #1009 merged the native FIPS byte-game proof and its transport to the paper
+transcription at `040dbc64`. [Specialized integration #912](https://github.com/Verified-zkEVM/VCVio/pull/912)
+· [Consolidated proof #1009](https://github.com/Verified-zkEVM/VCVio/pull/1009)
 
 ## Where the work lives
 
@@ -28,13 +34,13 @@ is an additive integration candidate until its own merge and exact-head validati
 | General hypertree and scheme | `HypertreeGeneral.lean` (+ `QueryBound.lean`), `GeneralScheme.lean`, `GeneralSchemeQueryBound.lean`, `DepthOneCompatibility.lean` | `slhdsa_hypertree_tests`, `HashSigTest/SLHDSA/HypertreeGeneral.lean`, `GeneralScheme.lean` |
 | Depth-one compatibility scheme | `Hypertree.lean`, `Scheme.lean`, `RandomOracle.lean`, `Oracle.lean` | `HashSigTest/SLHDSA/Hypertree.lean`, `Oracle.lean`, `Scheme.lean` |
 | Wire codecs | `Codec.lean`, `Concrete/Codec.lean` | `slhdsa_data_codec_tests` |
-| Concrete primitives (12 FIPS sets) | `VCVio/Algorithms/Sha2.lean`, `VCVio/Algorithms/Keccak.lean`, `Concrete/FIPS.lean`, `Concrete/Instance.lean`, `Concrete/Prehash.lean` | `algorithm_tests` (+ `VCVioTest/Algorithms/HashVectors/`), `slhdsa_primitive_tests` (+ `PrimitiveVectors/`), `slhdsa_kat` |
+| Concrete primitives (12 FIPS sets) | `VCVio/Algorithms/Sha2.lean`, `VCVio/Algorithms/Keccak.lean`, `Concrete/FIPS.lean`, `Concrete/Instance.lean`, `Concrete/Prehash.lean` | `algorithm_tests` (+ `VCVioTest/Algorithms/HashVectors/`), `slhdsa_primitive_tests` (+ `PrimitiveVectors/`). The separate `slhdsa_kat` exercises the reduced SHA2-128-24 instance. |
 | C13 variant (WOTS+C/FORS+C, keccak256, `d = 2`) | `C13/{Params,Primitives,WotsC,ForsC,Xmss,Hypertree,Scheme,Concrete}.lean` | `slhdsa_c13_kat` |
 | External interfaces (Alg. 21–25) | `External.lean` | `slhdsa_external_tests` |
 | Security packaging | `Security.lean` (primitive families as `TweakableHash`/`PRFScheme`), `MerkleExtractor.lean` | — |
 | Security lane, slices 1–5 (on `main`) | `Security/TargetCounts.lean`, `Security/ReachableTargets.lean` (#630); `Security/EncodedTargets.lean` (#631); `WotsInjectivity.lean` (#665); `Security/TraceTargets.lean` (#666); the consolidated second-round review fixes for those four, including `VCVio/OracleComp/QueryTracking/{QueryBound,LoggingOracle}.lean`'s `AllQueriesSatisfy` (#680, `0a1ff722`); `Security/ComponentTraces.lean` (#682, `630301f3`) | `slhdsa_target_ledger_tests`, `slhdsa_encoded_ledger_tests`, `slhdsa_trace_target_tests`, `slhdsa_component_trace_tests` |
 | Security lane, slice 6 (on `main`) | `Security/CanonicalGames.lean` (#683) | `slhdsa_canonical_game_tests` |
-| Security lane, slices 7–8 | `Security/{WotsWitnesses,ForsWitnesses,XmssWitnesses,HypertreeWitnesses,SchemeWitnesses,HmsgWitnesses,SufResidual,SchemeGames,Composition,SufBound}.lean` (#685–#718, on `main`); `Security/LimitedProfile.lean` (#723) | Owning witness, residual, scheme-game, composition, SUF-bound and profile executables in `lake test` |
+| Security lane, slices 7–8 | `Security/{WotsWitnesses,ForsWitnesses,XmssWitnesses,HypertreeWitnesses,SchemeWitnesses,HmsgWitnesses,SufResidual,SchemeGames,SufPartition}.lean` (#685–#718, on `main`); `Security/LimitedProfile.lean` (#723, profile data) | Owning witness, residual, scheme-game, SUF-partition, canonical-game-cap and profile executables in `lake test` |
 | Byte-level SHAKE model and bound (#766) | `Security/RomConformance.lean`, `Security/ByteModel.lean`, `Security/ByteConformance.lean`, `Security/ByteRouter.lean`, `Security/RunProvenance.lean`, `Security/ByteClash.lean`, `Security/PrfKeyBound.lean`, `Security/HedgedKeyBound.lean`, `Security/WeakKeyBound.lean`, `Security/ByteRedirect.lean`, `Security/ByteLinkedRun.lean`, `Security/ByteLinkedView.lean`, `Security/HonestTransfer.lean`, `Security/ByteLinkedBound.lean`, `Security/LinkedHazards.lean`, `Security/ByteBound.lean` | `slhdsa_byte_model_tests` (+ `ByteModelVectors/`), `HashSigTest/SLHDSA/{ByteRouter,ByteClash,PrfKeyBound,HedgedKeyBound,WeakKeyBound,ByteRedirect,ByteLinkedRun,ByteLinkedView,ByteLinkedBound,LinkedHazards,ByteBound}.lean` |
 | Generic hash games consumed | `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/*.lean`, `KeyedHash/ITSR.lean`, `VCVio/CryptoFoundations/SignatureAlg.lean` | `VCVioTest/SMDT*.lean` |
 
@@ -52,10 +58,185 @@ the coverage limitation recorded in issue #629 item 4. In `build.yml`'s
 of them changes, in place of the former per-library `lake exe mk_all --check` steps, and
 `scripts/check-expose-boundary.sh` caps the number of broadly exposed files per library (new
 modules use a plain `public section` with per-declaration `@[expose]`); in the build job,
-`lake exe axiomsweep --check` holds the axiom and `sorry` footprint at zero (the committed
-`scripts/axiom_baseline.json` must stay empty). `scripts/validate.sh` runs that per-PR gate
+`lake exe axiomsweep --check` holds the axiom and `sorry` footprint at zero, with no
+baseline or allowlist. `scripts/validate.sh` runs that per-PR gate
 locally in CI's order, with `--lint`, `--test`, `--ffi`, and `--axioms` selecting the slower
 passes.
+
+## Reusing SLH-DSA components and security results
+
+For an approved parameter set or signing mode, begin with
+[Security.Profile](../../HashSig/SLHDSA/Security/Profile.lean) and its original ROM budget. For the specialized deterministic SHAKE-128s shared-work certificate, begin with
+`SharedExperiment.Certificates` and its joint budget. For a changed construction, request policy
+or observation, use the corresponding row below and discharge the transport obligations before
+selecting a numerical theorem.
+
+| Customization | API and ordinary example | Conditions to retain |
+|---|---|---|
+| Requests, replies and wire framing | `SignatureAlg.SigningView`, `readback`, `returnedPairs`, `Fresh`; `SLHDSA.SigningView.fromInternalPure`; [ContextRejection](../../Examples/SLHDSA/ContextRejection.lean) | Supply actual keygen/sign/verify programs, a reply decoder and a partial request encoding with the relevant validity/injectivity laws. Candidate signatures and raw replies retain separate types. |
+| Additive execution observations | `SigningView.Event`, `countedExperiment`, `Observation`; [CountedExperiment.CostMap](../../VCVio/CryptoFoundations/SignatureAlg/CountedExperiment/CostMap.lean), `countedExperiment_mapCost` | An event-to-cost function into an additive monoid; a cost homomorphism maps the complete observation. Reweighting alone supplies no numerical budget transport. |
+| Context or full-answer adapters | [SharedExperiment.Wire](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/Wire.lean), [AnswerRepresentation](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/AnswerRepresentation.lean); [ContextObservation](../../Examples/SLHDSA/ContextObservation.lean) | Wire context attachment uses a valid fixed `PureContext` and the existing generated-key FIPS algorithms. Answer conversion uses the same programs/adversary, a per-input answer equivalence, sampler pushforward and pointwise policy pullback. |
+| A scalar policy with existing shared-work bounds | [SharedExperiment.ScalarPolicy](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/ScalarPolicy.lean), `cap_transport`, `success_probability`; [WeightedPolicy](../../Examples/SLHDSA/WeightedPolicy.lean) | Supply `policy : Event Output → Nat`. For inequalities/cap/security transport prove `∀ event, selectedWork (sourcePolicy event) ≤ policy event`. Joint projection, continuation and success equalities need no domination premise. |
+| Approved parameters and signing mode | `SLHDSA.Security.ShakeProfile`, `.algorithm`, `.boundEvaluator`, `.strongUnforgeableAdvantage_le_boundEvaluator`; [Profiles](../../Examples/SLHDSA/Profiles.lean) | An approved SHAKE set (the examples use 128s/192f), deterministic or hedged mode, valid fixed context and original `RomQueryBound qh qs`. Use the matching mode's evaluator with its seed/randomizer terms. |
+| Effectful FORS secret providers | `SecretProvider.Observation`, `Security.ProviderObservation`; [ForsProvider](../../Examples/SLHDSA/ForsProvider.lean) | Interpret the actual `oracleSecret` and `PublicHash` callbacks with a common handler. Signature, provider-inclusive ordered cost and final cache remain joint; a different provider's security assumptions need justification. |
+| Deterministic graph programming or sampling | `Security.GraphProgramming.signing_program`; `Security.ForsGraphSampling.signing_from`, `.shake128s`, `.shake192f`; [ForsGraph](../../Examples/SLHDSA/ForsGraph.lean) | Canonical deterministic schedules discharge dependency obligations without widths/freshness. Sampling requires `Widths` and `FreshFor` for the actual cache; approved empty-cache clients discharge them. |
+
+`ContextRejection` keeps a rejected attempt's actual `none` reply and charge, then continues on
+`none` with chronological log/cost concatenation. Its invalid final frame returns `false` with
+zero internal verifier work. These statements use a supplied internal algorithm and canonical
+codec; compiling the examples does not execute a full signer or keygen.
+
+Use `countedExperiment_wire_eq_externalView` and its `run_bind` companion for the fixed-context
+adapter. The shared security game itself retains each request's message/context and rejects
+oversized contexts; it has no fixed-context premise. The answer adapter's
+`answerRepresentation_joint` and `answerRepresentation_sourceJoint` retain candidate, chronological
+raw replies, verifier result, ordered additive cost, chronological public query-answer log and
+mapped final warm cache together. Generic `countedExperiment_relabel` and
+`countedExperiment_world_transport` live in `CountedExperiment.Relabel` and its `.RandomOracle`
+child. Supply the policy square `policyR event = policyS (relabelEvent event)` and the actual
+sampler pushforward; the specialized full 30-byte SHAKE-128s equivalence supplies its sampler law.
+These are same-program laws, not keygen replacement, private-draw reordering or private-seed trace
+equivalences, and do not establish a padding/truncation equivalence.
+
+Provider/graph costs are component observations, not an automatic adversary security budget.
+Generic traversal programming requires input dependency congruence, `ReadBeforeWrite`,
+`AgreesOutside` and target-consistent writes; canonical FORS schedules discharge them and preserve
+unscheduled cells. Programming retains cache writes in order, including repeated keys. Sampling
+needs freshness of the scheduled inputs in the supplied cache and canonical duplicate freedom.
+Both retain full `m`-byte cache answers while cells use `n`-byte prefixes; prefix uniformity is a
+separate claim. The 192f Profile/provider/graph examples use their own parameter-dependent oracle
+carriers, not the specialized 128s full-30-byte representation or its 127-bit certificate.
+
+Choose the strongest eligible **existing** certificate after matching its success event, model,
+seed/randomizer regime and budget. Import numerical leaves explicitly:
+[SharedExperiment.Certificates](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/Certificates.lean)
+and [SharedCertificates](../../Examples/SLHDSA/SharedCertificates.lean) show the original shared
+selected-work `q` statements. For `q < 569`, use the matching `advantage_eq_zero_model` or
+`advantage_eq_zero_fips`: advantage is zero, with no positive-q or signing-lifetime premise.
+For every natural `q`, `SharedExperiment.advantage_le_jointWorkBound` gives the piecewise
+bound at an almost-sure joint work cap `q` and an almost-sure lifetime of at most `2^64`
+signing attempts. Its `advantage_le_127` corollary gives `advantage ≤ q / 2^127` for
+`1 ≤ q`. These certificates use deterministic SHAKE-128s, independent
+uniform seeds, the shared full 30-byte ROM and the original empty cache. Operational laws with
+arbitrary warm caches do not extend certificate scopes.
+
+Selected work counts signing attempts, direct adversary hashes and verifier hashes jointly on
+the actual execution. Within that experiment, keygen/signer hashes and private draws **execute**,
+but are excluded from that selected sum. `ScalarPolicy.cap_transport` uses eventwise domination to transport an
+almost-sure scalar cap to this original cap at the **same `q`** on the same joint execution.
+An expectation cap or unrelated marginal bound is insufficient. Import
+[ScalarPolicy.Certificates](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/ScalarPolicy/Certificates.lean)
+for `ScalarPolicy.advantage_le_jointWorkBound` and its zero-success and 127-bit
+corollaries, with the corresponding lifetime and budget hypotheses.
+
+`WeightedPolicy` charges every signing attempt 1, including rejection, and direct adversary/
+verifier public hashes `1 + rawInput.length`. Repeats, cache hits and losing verification are
+charged; keygen/signer hashes and private draws cost zero in this example. Its explicit
+[certificate child](../../Examples/SLHDSA/WeightedPolicy/Certificates.lean) discharges domination
+internally for its concrete certificates.
+`zero_policy_not_dominate` demonstrates why arbitrary weights need that proof.
+
+Profile's original `(qh, qs)` metric and mode-specific evaluator remain separate from joint
+selected-work `q`. For the existing deterministic SHAKE-128s wire game at a valid fixed context,
+with independent uniform seeds and the shared 30-byte ROM, use
+`SLHDSA.SHAKE128s.wireStrongAdvantage_le_jointWorkBound`. It takes `adv.RomQueryBound qh qs`
+and `qs ≤ signingLimit` (`2^64`) and gives the minimum of the general SHAKE bound, including
+its weak-seed term, and `jointWorkBound (qh + qs + 3824)`. The `wireStrongAdvantage_le`
+corollary uses the linear term `(qh + qs + 3824) / 2^127`. [Wire bounds](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/WireStrongUnforgeability.lean)
+
+The WOTS+ checksum reduces the universal allowance for chain calls
+from 525 to 510 per layer across seven hypertree layers.
+For a changed policy or model, supply a transport matching the success event, model and budget
+meaning before combining numerical bounds; an arbitrary new policy has no automatic minimum.
+Per-seed/distributed-seed, randomizer, hedged and refined weak-seed results retain their own
+hypotheses rather than acquiring a global signing-lifetime restriction. These examples assert
+no tighter numerical bound or new 192f exponent. For ordinary versus strong freshness, use
+`CountedExperiment.Unforgeability`'s `ofTotal_countedUnforgeableAdvantage` and
+`ofTotal_countedStrongUnforgeableAdvantage`, with the existing
+`SignatureAlg.unforgeableAdvantage_le_strongUnforgeableAdvantage`; proof-recovery test declarations
+are not downstream API entrypoints.
+
+For nested finite families, PolyFun supplies the proved compiler rule `Fin.cases_eq_casesDirect`
+and its `Fin.cons` and `Matrix.vecCons` specializations in `ToCslib.Data.Fin.Cases`.
+The same declarations are available through VCVio's compatibility import. The SHAKE-128s
+scheme uses that import when compiling `sequenceFin`. The registered compiler test executes
+the 32-entry nested case and checks its sum of 1024. [Compatibility module](../../ToMathlib/Compiler/FinCases.lean)
+
+### Canonical codecs and API migration
+
+For a parameter-dependent wire representation, use
+[SLHDSA.Codec](../../HashSig/SLHDSA/Codec.lean): `encodeSignature`, `decodeSignature`,
+`decodeSignature_encode`, `decodeSignature_eq_ok_iff` and `encodeSignature_injective`.
+Decoding consumes one complete signature and rejects short, long or trailing input. The paper's
+[Encoding](../../HashSig/SLHDSA/SHAKE128s/Encoding.lean) supplies the complete
+`SLHDSA.SHAKE128s.Bridge.signatureEquiv` between the native and paper structured signatures;
+its `Signature.toBytes` and `Signature.fromBytes?` use that canonical codec.
+[Proof.Signature](../../HashSig/SLHDSA/SHAKE128s/Proof/Signature.lean) provides
+`Signature.toBytes_length` and `Signature.fromBytes_toBytes`;
+[Proof.SignatureCanonical](../../HashSig/SLHDSA/SHAKE128s/Proof/SignatureCanonical.lean)
+provides the all-raw `Signature.toBytes_fromBytes` fact.
+
+In `SLHDSA.SHAKE128s.Signature`, `card`, `encodeFixed`, `encodeFixed_injective` and
+`encodeFixed_bijective` are retired. Their callers need to select the canonical codec facts above;
+there are no compatibility aliases or identical-type replacements for every helper. The three
+`Finite` signature instances remain. Callers of the separate paper byte parser, component
+serializers or offset lemmas should likewise use complete-signature encoding/decoding and the
+representation equivalence. These API changes preserve the original final security bounds and
+their semantic domains.
+
+`SLHDSA.SHAKE128s.SigningFaithful.sign_eq_map` needs `Monad` and `HasQuery HashSpec`, with its
+signing equation unchanged. Its unused `LawfulMonad` argument is removed. Fully explicit
+`@SigningFaithful.sign_eq_map` applications may need to remove that instance argument.
+
+For data and representation facts, import the narrow leaves
+[Statement.Requests](../../HashSig/SLHDSA/SHAKE128s/Statement/Requests.lean),
+[Statement.Types](../../HashSig/SLHDSA/SHAKE128s/Statement/Types.lean),
+[FIPS205.Params](../../HashSig/SLHDSA/SHAKE128s/FIPS205/Params.lean) or
+[Representation](../../HashSig/SLHDSA/SHAKE128s/Representation.lean). They avoid the paper
+algorithms and compiler override. The full `Encoding` module imports the native codec's
+algorithm dependencies. For request framing alone,
+`SignatureAlg.SigningView.Encoding.sign` and `.verify` accept the component functions directly,
+independently of key generation.
+
+### Counted-game API migration
+
+[Statement.Game.Data](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean) owns the `Game`
+carriers, external schemes, adversaries, raw logs and outcomes without selecting an experiment.
+[Statement.Game.Counted](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Counted.lean) owns execution.
+`Game.runPhase` keeps its qualified name, program/key arguments and arbitrary initial raw log.
+The ten source-policy/observation names exported by `Bridge.SharedExperiment.Defs` likewise
+remain usable through that bridge namespace.
+
+The separate `Game.CountedRun`, `Game.signingOracle` and `Game.phaseHandler` plumbing is retired.
+For a complete client phase, use `Game.runPhase scheme sk program signed`. For a signer callback,
+use `SignatureAlg.SigningView.countedSigningOracleUsing` with the actual `scheme.sign sk` and
+policy; `countedHandlerUsing` also handles ambient client queries. Their callback/handler
+computations use `LoggedCostM`, a chronological log writer over additive cost, rather than the
+former additive cost writer over signing-log state. For a callback/handler computation in that
+form, `Game.Counted.legacyRun` adapts it back to
+`AddWriterT Counts (StateT SigningLog (OracleComp (World Output)))` at cost carrier `Counts`;
+its run law retains the supplied prefix. The adapter and its representation-only run laws no
+longer require an unused cost-monoid argument; fully explicit applications may need to omit that
+instance. These are explicit adaptations, not drop-in aliases.
+`countedPhaseUsing` returns `CostM spec C (α × QueryLog (Request →ₒ Reply))`, with the log already
+paired with the client result inside the cost writer. Use `Game.runPhase` for the former complete
+phase interface; do not apply `legacyRun` directly to `countedPhaseUsing`.
+The concrete paper `Security.CountedRun` and `Security.signingOracle` remain specialized APIs.
+
+Existing generic `countedSigningOracle`, `countedHandler`, `countedPhase` and `countedExperiment`
+keep their view/key/policy interfaces. The new callback forms accept the signer directly;
+`countedAfterKeygen` runs the client and final verifier at supplied keys. Whole-experiment
+execution continues to include key generation.
+
+Proofs that unfolded the former phase machinery can use `Game.runPhase_bind`,
+`Game.runPhase_query_world`, `Game.runPhase_query_sign` and `Game.afterKeygen_eq_runPhase` from
+[Statement.Game.QueryBudget](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/QueryBudget.lean).
+`Bridge.simulateQ_relabel_adversaryPhase` now states the phase equation using additive `Counts`;
+its former explicit writer-run result used `Multiplicative Counts`. Callers retaining that
+presentation must adapt the cost conversion. Import
+[SharedExperiment.Recorded](../../HashSig/SLHDSA/SHAKE128s/Bridge/SharedExperiment/Recorded.lean)
+for `Game.experimentBySource_eq_countAllHashes` or `recordedProgram`: `Observation` now imports
+`Defs` directly and no longer supplies those declarations transitively.
 
 ## Milestone status ledger
 
@@ -104,15 +285,15 @@ pushed, so a quoted one goes stale without notice.
 | G6 exact wire codecs | DONE | #619 | `WireCodec`, `signatureCodec`, `WireLayout.*` slice theorems, `Concrete.approvedWireCodec`, legacy-decoder reconciliation | same-length tamper test at 128f only (issue #629 item 3) |
 | G7 SHA2 and SHAKE suites | DONE | #626 | `sha2Primitives`, `shakePrimitives`, `approvedPrimitives`, `Sha2Address`, `sha2AdrsKey_injective_of_domain`, `compressSha2_injective_of_fits` | several primitives, among them SHA-384, SHA-512/224, SHA-512/256, and both MGF1 variants, are regression-pinned rather than covered by independent NIST vectors (`VCVioTest/Algorithms/HashVectors/NOTICE.md`); abstract `F`/`T₁` identification at arity 1 (#629 item 1) |
 | FORS and hypertree conformance ports | DONE | #627, #628 | `ForsConformance.lean`, `HypertreeConformance.lean`, typed trajectory traces, concrete address bounds | none |
-| G8 external interfaces and prehash | DONE | #611 | `External.lean` (`requireContext`, `signPure*`, `verifyPure*`, prehash variants), `Concrete/Prehash.lean` (12 ACVP names, OIDs), pinned `opt_rand = PK.seed` | "ACVP uses supplied randomness exactly when requested" is untestable until G10 |
+| G8 external interfaces and prehash | DONE | #611 | `External.lean` (`requireContext`, `signPure*`, `verifyPure*`, prehash variants), `Concrete/Prehash.lean` (12 ACVP names, OIDs), pinned `opt_rand = PK.seed` | The byte-model ACVP cases exercise internal signing. Full-corpus external-interface testing belongs to G10. |
 | G9 efficient refinement-linked execution | NOT MERGED | frozen branch `feat/slhdsa-g9-efficient-execution-20260831`, tip `0529cefa` (still hosted) | branch-only `HashSig/SLHDSA/Execution.lean` with the full `*_eq_spec` refinement chain | the frozen branch carries stale pre-merge copies of the G4–G8 files; re-slice it instead of rebasing the whole branch (see below) |
-| G10 ACVP and KAT coverage | NOT MERGED | frozen branch `feat/slhdsa-g10-acvp-kat-20260831`, tip `f14a9a5e` (still hosted) | branch-only ACVP schema, strict JSON parser, lossless corpus pinned to ACVP-Server `975de31e`, provenance scripts | the branch parses vectors but executes none; on `main` the only whole-scheme KATs are `Sha2KAT.lean` (one SHA2-128-24 vector) and `C13KAT.lean` |
+| G10 ACVP and KAT coverage | Partial | `slhdsa_byte_model_tests`, `slhdsa_primitive_tests`, `slhdsa_external_tests`, `slhdsa_data_codec_tests`, `Sha2KAT.lean`, `C13KAT.lean` | The driver runs 25 NIST ACVP internal-interface records, five each at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f: one key generation, one deterministic and one hedged signing, and one accepted and one rejected full-length signature. The SHA-2 records run through `approvedPrimitives`. SHA2-128f uses SHA-256 throughout; SHA2-192f uses SHA-256 for F and PRF and SHA-512 for H, T_ℓ, PRF_msg and H_msg. `scripts/check-slh-dsa-byte-vectors.py` checks every fixture against the pinned corpus. All six approved SHA-2 sets have primitive fingerprints, and SHA2-128f has pure, prehash and wire-format round trips. Separate KATs cover reduced SHA2-128-24 and C13. [SHA-2 test scope](../agents/slh-dsa.md#sha-2-parameter-sets) · [Cases and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) | The pinned corpus's internal-interface records for SHA2-256f and the six slow sets, and its external pure and prehash records for all twelve sets, remain open. |
 | CF1 final-validity games | DONE | #594, #622, #624 | `TweakableHash/FinalValidity.lean`, `SMDTTCRFinalValidity`, `SMDTPREFinalValidity`, `ToFinalValidity.lean` | none |
 | CF2 DSPR, OpenPRE, UD, ITSR | DONE | #596, #623, #625 | `SMDTDSPRFinalValidity`, `SMDTOpenPREFinalValidity`, `SMDTUDFinalValidity` (message-subspace parameter), `KeyedHash/ITSR.lean`, `OpenPREFromTCRDSPR.lean` (`toTCR`, `toDSPR`, `CountingInterface`) | the OpenPRE probability coupling remains an explicit interface, as the plan allows |
 | CF3 generic SUF surface | DONE | #601 | `SignatureAlg.StrongUnforgeableAdversary`, `sameMessageStrongUnforgeableAdvantage`, `strongUnforgeableAdvantage_eq_euf_add_sameMessage` | SLH-DSA must use the per-adversary partition, not `SameMessageBinding` (#629 item 2b) |
 | D1A target and address ledger | DONE: slices 1–6 | #630, #631, #665, #666, #680, #682 and #683 | Target/address ledgers, trace contracts and canonical game instances | `Params.IsD1` is deliberately not added; checked address domains remain required |
 | D1B witness translations | DONE: deterministic translations | #685, #689, #692, #697, #699, #700 and #701 | Slice 7 below, on the intrinsic general scheme | The same-randomizer branch has no witness extractor; these translations do not construct game reductions |
-| Rewritten #585 (conditional quantitative theorem) | DONE: conditional interfaces and profile | #708, #715, #718, #723 | Actual scheme experiments and partitions, composition certificate, EUF expression and SUF residual bound | Certificate hypotheses are not supplied by a scheme-to-game reduction; fixture certificates can be vacuous. Neither same-message arm is bounded |
+| Rewritten #585 (conditional quantitative theorem) | PARTIAL: experiments and partitions on `main` | #708, #715, #718, #723 | Actual scheme experiments and partitions, the SUF residual partition and the SP 800-230 profile data; the certificate-parameterised composition is on branch `slhdsa/standard-model` | The composition's component adversaries are caller-supplied, so a certificate with bound at least one exists for every forger; a standard-model result needs reductions constructed from the forger. Each same-message arm is at most the strong advantage. A quantitative standard-model bound from the component games remains open. |
 | Merkle integration, general-`d` security | NOT STARTED | Merkle PRs #574, #575, #577–#579, #586–#591 merged | `MerkleExtractor.lean` is a log projection only; nothing under `HashSig/` imports `MultiExtractability` | all five integration bullets of the plan are absent |
 
 ### Gate status
@@ -120,23 +301,23 @@ pushed, so a quoted one goes stale without notice.
 - **General formalization gate (G1–G5): met.** Arbitrary validated `d`, intrinsic shapes, complete
   digest and layer recurrence, composing oracle-parametric and deterministic interpretations,
   general-`d` perfect completeness (`GeneralScheme.verifyInternal_signInternal`), explicit
-  depth-one specialization. The random-oracle `PerfectlyComplete` packaging exists only for
-  `d = 1` (`SLHDSA.slhdsaAlg_perfectlyComplete` in `RandomOracle.lean`); no general-`d`
-  `SignatureAlg` packaging exists.
-- **FIPS conformance gate (G6–G10): not met.** Twelve sets instantiated, formulas executable,
-  codecs strict, interfaces match Algorithms 18–25, and 128f runs end to end through the
-  specification path. Missing: the pinned ACVP corpus is not executed anywhere, no
-  refinement-linked optimized path is on `main`, and no benchmark record exists for the six
-  numerical shapes.
-- **`d = 1` security gate: not met, in progress.** Slices 1–7 and the scheme experiments,
-  composition certificate, SUF residual bound and SHA2-128-24 profile corollary are on `main`.
-  The conditional inequalities retain the missing PRF hops,
-  branch reductions, undetectability hybrid and OpenPRE counting coupling. No efficient
-  reduction adversaries, approved query-domain proofs, resource/query bounds or small
-  concrete advantages follow. Fixtures construct certificates with bounds at least one.
-  Neither same-message SUF residual arm is bounded. The profile fixes parameters and
-  coefficients; it does not discharge these obligations or enforce the signing limit.
-- **General-`d` security gate: not started**, and correctly claimed nowhere.
+  depth-one specialization. `SLHDSA.Security.generalAlg_perfectlyComplete` packages
+  arbitrary validated depth for the concrete primitive bundle in `ProbCompRuntime.probComp`.
+  `SLHDSA.slhdsaAlg_perfectlyComplete` supplies the depth-one random-oracle result.
+  [General scheme and completeness](../../HashSig/SLHDSA/Security/SchemeGames.lean)
+- **FIPS conformance gate (G6–G10): partial.** All twelve sets are instantiated.
+  The byte-model runner executes key generation, deterministic and hedged signing, and valid
+  and invalid verification on selected NIST internal-interface records at SHAKE-128f, 192f and
+  256f. The full-corpus external runner, refinement-linked optimized path and benchmarks for
+  the six numerical shapes remain open. [Executable cases](../../HashSigTest/SLHDSA/ByteModel.lean)
+- **`d = 1` standard-model security gate: not met.** Slices 1–7, the scheme experiments, the
+  SUF residual partition and the SHA2-128-24 profile data are on `main`. The standard-model
+  composition is research work on branch `slhdsa/standard-model`; it needs the PRF hops, branch
+  reductions, undetectability hybrid and OpenPRE counting coupling, with reduction adversaries
+  constructed from the forger, approved query-domain proofs and resource/query bounds. Each same-message SUF residual arm is at most the strong advantage.
+  A bound for each arm in terms of the component assumptions remains open.
+- **General-`d` reduction to primitive assumptions:** research work on branch
+  `slhdsa/standard-model`.
 - **Classical random-oracle SUF-CMA bound: merged in #766**, at general `d`, in the three-oracle
   model, and for the SHAKE parameter sets over a single SHAKE256 random oracle on byte strings.
   This closes the classical-ROM milestone, while the broader construction and deployment work
@@ -171,9 +352,10 @@ already proved in `Codec.lean`; prehash-mode collision accounting remains open. 
 | The target at every SHAKE and FIPS SHA-2 bundle whose address fields fit their widths, and so at all twelve parameter sets | `securityTarget_shake`, `securityTarget_sha2` | `HashSigTest/SLHDSA/CoverageBound.lean` |
 
 The hypotheses are the byte laws, the key discipline (`CorePrimitives.KeyDiscipline`) and
-`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The adversary's budget counts
-its own hash queries `q_h` and signing queries `q_s`; key generation, signing and verification are
-not charged.
+`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The structural caps count the
+adversary's own hash queries `q_h` and signing requests `q_s`, and no hash of key generation, signing
+or verification. The bound separately includes `V`, an upper bound on the verifier's queries
+(`verifyInternalQueryBound`, 3,824 at SHAKE-128s), and the signer enters through `q_s`.
 
 #766 also states the byte-level model of the SHAKE parameter sets, identifies it with FIPS 205,
 and bounds the strong forging advantage in it:
@@ -182,7 +364,7 @@ and bounds the strong forging advantage in it:
 |---|---|---|
 | SLH-DSA over one SHAKE256 random oracle on byte strings with `m`-byte answers, every hash a query at its FIPS 205 §11.1 layout; the advantage, and its averaging over the public seed | `shakeRomScheme`, `shakeStrongAdvantage`, `shakeStrongAdvantage_le_lintegral` | `Security/ByteModel.lean` |
 | Answering that oracle with SHAKE256 gives the library's FIPS 205 SHAKE internal algorithms, in both signing modes and for every public-seed distribution | `shakeRomScheme_map_shakeAnswer`, `shakeRomScheme_map_shakeAnswer_validatedParams` | `Security/ByteConformance.lean` |
-| Those internal algorithms reproduce NIST ACVP-Server vectors (commit `975de31e`) at SLH-DSA-SHAKE-128f: keyGen test case 31, internal-interface sigGen test cases 137 (deterministic) and 448 (hedged), sigVer test cases 223 and 219 | `slhdsa_byte_model_tests` | `HashSigTest/SLHDSA/ByteModel.lean`, `ByteModelVectors/vectors.json` |
+| The SHAKE internal algorithms reproduce 15 NIST ACVP-Server records (commit `975de31e`) at SHAKE-128f, SHAKE-192f and SHAKE-256f. Each set exercises key generation, deterministic and hedged signing, and one accepting and one rejecting verification. The same driver also runs 10 SHA-2 internal-interface records, listed under G10. | `slhdsa_byte_model_tests` | [Runner](../../HashSigTest/SLHDSA/ByteModel.lean), [cases and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) |
 | The strong forging advantage over one SHAKE256 oracle, per public seed, for `16 ≤ n ≤ 32`, `n ≤ m` and address fields within their FIPS 205 widths (`CanonicalAddressBounds`): at most `securityBound p 2^{8n} 2 1 q_h q_s + (q_s + 1) / 2^{8n} + weakKeyMass vp PK.seed`, in both signing modes | `shakeStrongAdvantage_pure_le_securityBound` | `Security/ByteBound.lean` |
 | Per public seed of weak-key mass zero, and at `n = 32` per public seed outside the weak set, without the weak-key term | `shakeStrongAdvantage_pure_le_securityBound_of_weakKeyMass_eq_zero`, `shakeStrongAdvantage_pure_le_securityBound_of_n_eq_32` | `Security/ByteBound.lean` |
 | At `n = 32`, at every public seed, weak seeds included: at most `securityBound p 2^256 2 1 (q_h + V) q_s + 2 (q_s + 1) / 2^256`, `V` the verifier's query bound, through the verification redirected at the linked points; per seed, the smaller of this and the per-seed bound | `shakeStrongAdvantage_pure_le_securityBound_add_of_n_eq_32`, `shakeStrongAdvantage_pure_le_min_of_n_eq_32` | `Security/LinkedHazards.lean`, `Security/ByteBound.lean` |
@@ -222,10 +404,11 @@ security profiles, and remaining construction/deployment obligations.
 
 ## Specialized SHAKE-128s strong-unforgeability proof (#912)
 
-The specialized development under `HashSig/SLHDSA/SHAKE128s/` contains a transcription, its
-probability proof and a program/distribution bridge to the library's deterministic pure-mode
-SHAKE-128s scheme. `SLHDSA.SHAKE128s.slhDsa_sufCma_127` bounds strong forging probability by
-`q / 2^127` for `q ≥ 1`, under probability-one work and lifetime caps. The original game permits
+PR #912 proved the joint-work bound on the paper transcription and transported it to the
+deterministic pure-mode FIPS byte game. This consolidation proves the bound on the FIPS game
+and transports it to the transcription. The theorem `SLHDSA.SHAKE128s.slhDsa_sufCma_127`
+bounds strong forging probability by `q / 2^127` for `q ≥ 1`, under probability-one work
+and lifetime caps. The original game permits
 variable contexts in signing requests and uses byte-string signatures. It shares one random
 oracle with fixed 30-byte answers across key generation, signing, the adversary and verification;
 shorter hash roles read the first 16 bytes. Key seeds are independent and uniform.
@@ -233,15 +416,18 @@ shorter hash roles read the first 16 bytes. Key seeds are independent and unifor
 Work is the sum of signing requests, direct adversary hash calls and final-verification hash
 calls, including repeated oracle inputs. At most `2^64` signing requests are allowed. The model
 records key-generation and signer hashes separately and excludes them from this work bound.
-The original public-key interface is structured. The additive candidate's
+The original public-key interface is structured. The bridge theorem
 `Bridge.strongUnforgeableAdvantage_eq_fixedContext` identifies its fixed-context adaptation with
 that actual byte-public-key wire game. `Bridge.withinSigningLimit_fixedContext` and
-`Bridge.hasQueryBound_fixedContext` derive the actual probability-one caps from a wire
+`Bridge.fixedContextAdversary_hasQueryBound` derive the actual probability-one caps from a wire
 adversary's `RomQueryBound q_h q_s`. The work transport needs no lifetime premise; the signing
 limit and both security corollaries additionally use `q_s ≤ 2^64`. The external verifier has a
-proved universal cap of 3929 calls, without an acceptance premise.
-`wireStrongAdvantage_le_workBound` gives `(q_h + q_s + 3929) / 2^127`;
-`wireStrongAdvantage_le_min_bound` combines it with the existing general SHAKE bound. These
+proved universal cap of 3824 calls, including rejected signatures and invalid contexts.
+`wireStrongAdvantage_le_jointWorkBound` takes the minimum of the general SHAKE bound and
+`jointWorkBound (q_h + q_s + 3824)`. The sharper actual-work term is strictly below
+`(q_h + q_s + 3824) / 2^127` whenever the total is below `2^127`.
+`wireStrongAdvantage_le` gives the minimum with that linear term. The two 3929-cap
+corollaries follow by weakening the verifier allowance. These
 wire corollaries share deterministic signing, one fixed valid context, independent uniform seeds,
 and the fixed 30-byte oracle. The original variable-context theorem remains unchanged.
 
@@ -259,11 +445,11 @@ The later canonical build checkpoint K at `e32b95e2` passed the strict recorded-
 the actual `ecac686f` dependency lock. It covers C5 plus merged #886/#911. The exact C4/C6
 canonical union was independently reviewed and committed as K2, `611ddbe3`; its targeted
 source-candidate build, five public axiom audits, 11 preserved headline comparisons and four direct
-runtime checks passed on that lock. These targeted checks do not replace the final combined
-candidate's clean recorded-head full gate or remote CI, which remain pending. A historical
-ancestor's pass does not certify a later or rebased commit.
-The named `slhdsa_shake128s_compiler_tests` imports the enlarged `HashSig` umbrella;
-`slhdsa_shake128s_game_tests` checks actual source counts and cache-hit charging, and
+runtime checks passed on that lock. These results describe the additive integration at K2.
+The consolidation has its own validation record in [PR #1009](https://github.com/Verified-zkEVM/VCVio/pull/1009).
+The executable `slhdsa_shake128s_compiler_tests` checks direct and nested `Fin.cases` on a
+client that imports `ToMathlib.Compiler.FinCases` and the SHAKE-128s `Statement.Scheme` module.
+The executable `slhdsa_shake128s_game_tests` checks actual source counts and cache-hit charging, and
 `slhdsa_shake128s_wire_bridge_tests` executes actual adapter translation/freshness and rejected-input
 controls. All are explicit `lake test` steps whose assertions must actually execute in the final
 validation log; test-library compilation alone is insufficient. Variable-length-XOF game transport, concrete-SHAKE
@@ -288,34 +474,34 @@ and taken out of draft only when a review round reports nothing to fix.
 |---|---|---|---|---|
 | 1 | Target roles, counts, structural ledgers | `TargetRole` (8), `targetCount`, `xmssTreeCount`, `wotsInstanceCount`; executable `List Adrs` ledgers per role with exact `length` (or honest upper bound for the WOTS+ TCR and PRE roles), `Nodup`, `mem_*` completeness, pairwise disjointness; `EncodedTargetLedgerConditions` | merged 2026-09-07 (#630, `a19548d2`) | clone parameters `t_smdtud = t_smdtpre = c·len`, `t_smdttcr = c·len·w` (`WOTS_TW_ES.ec`), `d·k·t`, `d·k·(t−1)`, `d` (`FORS_ES.ec`, with `d = 2^h` under the `SPHINCS_PLUS.ec` instantiation), the two hypertree sums (`FL_SL_XMSS_MT_ES.ec`); `c = wotsInstanceCount` |
 | 2 | Encoded ledgers | SHA-2 compressed-address domain (`CanonicalAddressBounds`, `ApprovedAddressBounds`, `Sha2Domain`), per-ledger membership, `approvedEncodedTargetLedgerConditions` for all twelve sets and both encoders, `limitedEncodedTargetLedgerConditions`; counterexample profile pinned as `deep_sha2_conditions_false` | merged 2026-09-07 (#631, `b7d06dff`); was stacked on #630 | type-tag distinctness side conditions (`dist_adrstypes`, `get_typeidx … <> chtype` preconditions) |
-| 3 | WOTS message-encoding injectivity | `Function.Injective` of the full-width `wotsMsgDigitsCore` under `p.Valid` (which supplies `lgw ∣ 8n`) and `core.ByteLaws`, from `WotsChecksum.fromBaseW_digitsOfBaseW_of_lt`; lifts `wots_fullDigits_incomparable` to `core.Y` | merged 2026-09-07 (#665, `81a75e90`); independent of the stack | axiom `two_encodings` (`WOTS_TW_ES.ec`), the only encoding fact the source assumes |
+| 3 | WOTS message-encoding injectivity | `Function.Injective` of the full-width `wotsMsgDigitsCore` under `p.Valid` (which supplies `lgw ∣ 8n`) and `core.ByteLaws`, from `VCVio.Algorithms.RadixEncoding.fromBaseW_digitsOfBaseW_of_lt`; lifts `wots_fullDigits_incomparable` to `core.Y` | merged 2026-09-07 (#665, `81a75e90`); independent of the stack | axiom `two_encodings` (`WOTS_TW_ES.ec`), the only encoding fact the source assumes |
 | 4 | Trace provenance (WOTS+) | `constructionAddresses` union ledger with `Nodup`, `QueriesWithinConstructionTargets` pathwise `IsQueryBound` over `publicHashSpec`, theorems for `chainM`, `wotsPkGenM`, `wotsSignM`, `wotsPkFromSigM`, the logged-execution bridge for any `QueryImpl (publicHashSpec core) Id` | merged 2026-09-08 (#666, `67b3a6d9`); was stacked on #631; port of the archived donor with the enumeration-completeness section replaced by slice 1's `mem_*` lemmas; the public membership and encoding equations its consumers need, and the restatement of the wrapper as VCVio's `AllQueriesSatisfy`, are in #680, merged 2026-09-12 | the `hoare` address-discipline lemmas on the WOTS-TW oracles |
 | 5 | Trace provenance (FORS, XMSS, hypertree, scheme) | predicate-tracking Merkle lemmas added to VCVio (`PerfectMerkleTree.merkleRootM_pred_of_subtree`, `intrinsicAuthPathM_pred_of_siblings`, `intrinsicAuthPathM_pred_of_tree`, `climbM_pred_of_ancestors`, `AddressedMerkleTree.getPutativeRootAddressedM_pred_of_ancestors`), instantiated as `QueriesWithinConstructionTargets.merkleRootM/intrinsicAuthPathM/climbM`; twenty-two `*_queriesWithinConstructionTargets` theorems, covering `forsRootM`, `forsPkGenM`, `forsSignM`, and `forsPkFromSigM` (the last three also at the address Algorithm 19 derives from a digest), `xmssLeafM`, `xmssNodeM`, `xmssRootM`, `xmssSignM`, `xmssPkFromSigM`, the typed hypertree loops `signFromPositionM` and `recoverFromPositionM`, their entry points `GeneralHypertree.signM/pkFromSigM/verifyM/rootM` (named `hypertreeSignM_…` and so on), and `GeneralScheme.keygenInternalM/signInternalM/verifyInternalM`; twelve `*_traceContract` theorems pairing FORS public-key generation, signing and recovery, the four XMSS programs, hypertree signing and recovery, and the three internal scheme programs with an `IsTotalQueryBound`, closed-form at the FORS and XMSS levels and the `HypertreeGeneral.QueryBound`/`GeneralSchemeQueryBound` bounds — upper bounds, not exact counts — at the hypertree and scheme levels | merged 2026-09-12 (#682, `630301f3`); was stacked on #680 (`Security/ComponentTraces.lean`, `HashSigTest/SLHDSA/ComponentTraces.lean`, `slhdsa_component_trace_tests`); derived, no donor | the corresponding FORS/XMSS/hypertree oracle lemmas |
 | 6 | Canonical game instances | source-final-validity `Problem`s over the tweak space `Primitives.AdrsKey`, split standalone versus collection as the source is: three standalone FORS-`F` games with no collection oracle (`Problem.standalone` at collection index `Empty`) — OpenPRE, DSPR, and TCR — the latter two shown equal to `.toDSPR`/`.toTCR` of the OpenPRE problem (`forsFDsprProblem_eq_toDSPR`, `forsFTcrProblem_eq_toTCR`), and seven collection games sharing `Primitives.thashCollection`: TCR for FORS `H`, FORS `T_k`, WOTS+ `F`, WOTS+ `T_len`, and XMSS `H`, and UD and PRE for WOTS+ `F` with the whole node type as the subspace and the identity embedding. The seven collection records are `@[expose]`d so a downstream collection query type-checks; the standalone ones and the `H_msg` family stay opaque behind exported equations. ITSR for `H_msg`, keyed by the message randomizer and indexed by `hmsgIndices` (`splitDigest` locates the FORS instance, `forsIdx` reads each tree's leaf, `k` indices per digest); `numTargets := targetCount p role` bridges; no reductions and no inequalities | merged as #683; see exact merge ledger above. CanonicalGames owner and executable; archived donor port to the final-validity game modules of #623–#625 | `FP_DSPR`, `FP_TCR`, `TRHC_TCR`, `TRCOC_TCR`, `FC_UD`, `FC_PRE`, `FC_TCR`, `PKCOC_TCR`, `MCO_ITSR` clones; two recorded deviations from `MCO_ITSR`: the source's `MCO` hashes the message alone while this input carries `PK.seed` and `PK.root` as FIPS 205 Algorithm 19 does, so at any fixed `PK.seed` and `PK.root` the instantiated assumption implies the source's, and the source's flat instance index is split into the `(idxTree, idxLeaf)` pair `splitDigest` produces |
 | 7 | D1B witness translations | deterministic forgery-to-witness translations over `GeneralScheme` and the intrinsic vectors, every statement labeled deterministic inclusion or transcript transport: `Security/WotsWitnesses.lean` (chain forgeries), `Security/ForsWitnesses.lean`, `Security/XmssWitnesses.lean`, `Security/HypertreeWitnesses.lean` (the layer walk), `Security/SchemeWitnesses.lean` (the pure `keygenInternal`/`verifyInternal` equations, the two-way split on the recovered FORS public key, and the `Witness` dispatch with its computable extractor), `Security/HmsgWitnesses.lean` (the `H_msg` index-to-FORS-coordinate maps, the widening of the hashed input stated in both directions, the first-uncovered-index extractor and the win-or-uncovered dichotomy), and `Security/SufResidual.lean` (the deterministic strong-unforgeability residual: a signing log read at one message, and the partition of a strong forgery by whether its randomizer occurs there). No probability, adversary, advantage or game hop anywhere | merged bottom-up as #685 → #689 → #692 → #697 → #699 → #700 → #701; exact commits above. #585 was the idea source only | the `valid_TCRTRH` and chain-consistency case analyses; the FORS case split is a reordering of `FORS_ES.ec`'s, not a restriction; and the residual has no counterpart at all, the source having no strong-unforgeability game |
-| 8 | Composition and conditional theorem | the two instrumented experiment splits and the named halves they define — the EUF dispatch split at the recovered FORS public key and the same-message split at whether a forgery's randomizer was logged (`Security/SchemeGames.lean`); the composition certificate, the exact conditional EUF-CMA expression (twelve summands with the `3·` and `(w−2)·` coefficients), the OpenPRE-to-`DSPR + 3·TCR` coupling that is the one step of its proof which is not arithmetic, and the two transports onto slice 6's standalone FORS-`F` games (`Security/Composition.lean`); the strong-unforgeability residual bound, with the two equivalences saying that the residual written on the right is the residual already inside the left (`Security/SufBound.lean`); and the SP 800-230 profile corollary, with the nine carrier instances, the eight caps as numerals and the undetectability coefficient as `2` (`Security/LimitedProfile.lean`). The certificate is free — a closed one is constructible from an address key and a public seed at every validated parameter set and every bundle carrying the nine carrier instances it asks for, which the composition, strong-unforgeability and profile fixtures each build and ship as a canary — so what is proved is the shape of the source's expression and not yet a statement about SLH-DSA's security. The program-equivalence hops and the OpenPRE counting interface are named hypotheses; the same-randomizer half of the residual has no bound and no source counterpart | merged bottom-up as #708 → #715 → #718 → #723; exact commits above. Replaces the archived #585 donor | `EUFCMA_SPHINCS_PLUS` (`SPHINCS_PLUS.ec`); no counterpart for the SUF residual, whose absence slice 7 records |
+| 8 | Experiments and partitions | on `main`: the two instrumented experiment splits and the named halves they define — the EUF dispatch split at the recovered FORS public key and the same-message split at whether a forgery's randomizer was logged (`Security/SchemeGames.lean`); the two equivalences saying that the residual written on the right of a strong-unforgeability bound is the residual already inside the left, and the bounds on its two halves (`Security/SufPartition.lean`); and the SP 800-230 profile data, with the nine carrier instances and the eight caps as numerals (`Security/LimitedProfile.lean`). On branch `slhdsa/standard-model`: the certificate-parameterised EUF-CMA expression (twelve summands with the `3·` and `(w−2)·` coefficients) and its SUF and profile forms. A certificate there is constructible from an address key and a public seed at every validated parameter set, so that expression is not a statement about SLH-DSA's security until its component adversaries are constructed from the forger. The same-randomizer half is at most the strong advantage. A bound for that half in terms of component assumptions remains open, and the EasyCrypt EUF game has no corresponding half. | merged bottom-up as #708 → #715 → #718 → #723; exact commits above. Replaces the archived #585 donor | `EUFCMA_SPHINCS_PLUS` (`SPHINCS_PLUS.ec`); no counterpart for the SUF residual, whose absence slice 7 records |
 
-Obligations that remain for a substantive security result, including the certificate
-hypotheses and resource/domain conditions not encoded by the current theorem:
+Obligations that remain for a standard-model security result, including resource and domain
+conditions:
 
 - the two PRF hops (`SKG`, `MKG`) against `skPrfScheme`/`msgPrfScheme`, with no NPRF scheme
   variant yet on `main`;
 - the FORS public-key recomputation-versus-recovery program equivalence over `signInternalM`
   (`SLHDSA.forsPkFromSig_forsSign` supplies the deterministic identity over `Primitives`; the
   monadic lift over `signInternalM` is the hypothesis);
-- the `(w − 2)` UD hybrid, for which VCV-io has no hybrid-argument machinery, so slice 8 carries
-  the coefficient as a literal rather than deriving it;
+- the WOTS+ game hops that derive the `(w − 2)` undetectability coefficient. The archived
+  composition specifies this coefficient in its bound.
 - the OpenPRE-from-TCR/DSPR probability coupling
   (`SM_DT_OpenPRE_SourceFinalValidity.CountingInterface`) — specifically its two mass equations
   and its strata inequality, which VCV-io's own docstring calls the substantive probabilistic
   coupling still to be constructed;
 - *not* uniform full-digest distribution for the FORS inputs (`Problem.HasUniformInputs`): as a
   `Problem` field it is discharged by slice 6 — `forsFOpenPreProblem_hasUniformInputs` proves it
-  by `rfl` — and slice 8 uses it to fill the counting interface's `uniformInputs` field, the one
-  field of that interface which is not an obligation. What does remain a hypothesis is the
+  by `rfl` — and it fills the counting interface's `uniformInputs` field, the one field of that
+  interface which is not an obligation. What does remain a hypothesis is the
   modelling fact that honest FORS leaf preimages are uniform, and that lives inside the two PRF
   hops rather than beside them;
-- structural adversary query bounds. Slice 8 adds one that the plan did not foresee: the
+- structural adversary query bounds, including one that the plan did not foresee: the
   `MCO_ITSR` summand carries no target cap at all, because `KeyedHash.ITSRProblem` has two fields
   and neither bounds the transcript, so the Lean advantage is the supplied adversary's success
   probability with no transcript bound, where the source's term is bounded through its reduction;
@@ -363,17 +549,10 @@ These are maintainer-owned lanes; the security lane does not depend on them.
 
 ## Disposition of PR #585
 
-#585 stays open as a draft on the merged base `repair/multitarget-collection-20260828` with the
-pre-G3 depth-one scheme. Nothing in the live security lane reuses its branch. Its
-`Security/ReductionBound.lean`, `Concrete/Security.lean`, and witness lemmas in `Security.lean`
-are idea sources for slices 7 and 8, which are separate pull requests. The plan's statement that
-#585 "retains its number" should be read as: the rewritten theorem replaces it, and #585 is closed
-with a cross-reference to the replacements.
-
-All four replacements — #708, #715, #718 and #723 — are on `main`. Closing #585 is a separate
-maintainer action and is outstanding. Its closing cross-reference should name the four
-replacements and record that the new bounds are conditional interfaces with unconstructed
-reductions and potentially vacuous certificate instantiations.
+The depth-one draft closed on 2026-09-16 after #708, #715, #718 and #723 merged. The
+arbitrary-depth games, strong-unforgeability partition and profile data are on `main`; the
+certificate-parameterised composition is on branch `slhdsa/standard-model`, where its reduction
+adversaries remain to be constructed from the forger. [Closure and replacement mapping](https://github.com/Verified-zkEVM/VCVio/pull/585#issuecomment-5701247016)
 
 ## Corrections to the plan document
 
@@ -395,7 +574,7 @@ longer true on `main`:
   are corollaries.
 - `Params.IsD1` is named as a D1A deliverable but does not exist, and is not added; `main`
   threads `p.d = 1` hypotheses directly (`DepthOneCompatibility` and
-  `Security.xmssTreeCount_of_d_eq_one`, both on `main`). Slice 8 states its headline for
+  `Security.xmssTreeCount_of_d_eq_one`, both on `main`). Slice 8 states its experiments for
   arbitrary `d` over `GeneralScheme`, and the only depth-one object in it is the SP 800-230
   profile, where `d = 1` is a checked fact of the parameter set (`Security.limitedParams_d`)
   rather than a threaded hypothesis, so the predicate would be threaded by nothing. The plan's

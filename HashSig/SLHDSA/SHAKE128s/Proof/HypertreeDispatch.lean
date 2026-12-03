@@ -37,7 +37,7 @@ open Extraction.HypertreeChain
 
 section Accepted
 
-variable [HasQuery HashSpec Id]
+variable {hash : HasQuery HashSpec Id}
 
 /-! ## The top of the structural chain
 
@@ -58,12 +58,12 @@ theorem cases_of_accepted_signed (secretSeed publicSeed : Digest) (pk : PublicKe
     (tree : SLHDSA.SHAKE128s.Hypertree.TreeIndex) (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex)
     (forsKey honestForsKey : Digest) (signature : HypertreeSignature)
     (hseed : pk.seed = publicSeed)
-    (hroot : pk.root = honestNode secretSeed publicSeed (layers - 1) 0)
+    (hroot : pk.root = honestNode hash secretSeed publicSeed (layers - 1) 0)
     (haccept : SLHDSA.SHAKE128s.Hypertree.verify (m := Id) forsKey signature pk tree leaf = true) :
     (forsKey = honestForsKey ∧
         signature = SLHDSA.SHAKE128s.Hypertree.signLayers (m := Id) secretSeed publicSeed layers 0
           tree.toNat leaf honestForsKey) ∨
-      HypertreeFault secretSeed publicSeed layers signature 0 tree.toNat leaf forsKey
+      HypertreeFault hash secretSeed publicSeed layers signature 0 tree.toNat leaf forsKey
         honestForsKey :=
   verify_fault_or_fors_signed secretSeed publicSeed pk tree leaf forsKey honestForsKey
     signature hseed hroot haccept
@@ -73,10 +73,10 @@ theorem cases_of_accepted (secretSeed publicSeed : Digest) (pk : PublicKey)
     (tree : SLHDSA.SHAKE128s.Hypertree.TreeIndex) (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex)
     (forsKey honestForsKey : Digest) (signature : HypertreeSignature)
     (hseed : pk.seed = publicSeed)
-    (hroot : pk.root = honestNode secretSeed publicSeed (layers - 1) 0)
+    (hroot : pk.root = honestNode hash secretSeed publicSeed (layers - 1) 0)
     (haccept : SLHDSA.SHAKE128s.Hypertree.verify (m := Id) forsKey signature pk tree leaf = true) :
     forsKey = honestForsKey ∨
-      HypertreeFault secretSeed publicSeed layers signature 0 tree.toNat leaf forsKey
+      HypertreeFault hash secretSeed publicSeed layers signature 0 tree.toNat leaf forsKey
         honestForsKey :=
   verify_fault_or_fors_canonical secretSeed publicSeed pk tree leaf forsKey honestForsKey
     signature hseed hroot haccept
@@ -104,8 +104,9 @@ theorem queriesUnder_rootFromSignature_head (cache : QueryCache HashSpec) (publi
         (signatures 0) message publicSeed (SLHDSA.SHAKE128s.Hypertree.address layer tree)) probe) :
     QueriesUnder cache
       (SLHDSA.SHAKE128s.Hypertree.rootFromSignature (m := OracleComp HashSpec) publicSeed
-        (remaining + 1) signatures layer tree leaf message) probe :=
-  queriesUnder_bind cache _ _ probe hquery
+        (remaining + 1) signatures layer tree leaf message) probe := by
+  rw [SLHDSA.SHAKE128s.Hypertree.rootFromSignature_succ]
+  exact queriesUnder_bind cache _ _ probe hquery
 
 open CacheReplay in
 /-- Step over this layer to the next, advancing the message to this layer's replayed root. -/
@@ -122,7 +123,8 @@ theorem queriesUnder_rootFromSignature_tail (cache : QueryCache HashSpec) (publi
             (SLHDSA.SHAKE128s.Hypertree.address layer tree)))) probe) :
     QueriesUnder cache
       (SLHDSA.SHAKE128s.Hypertree.rootFromSignature (m := OracleComp HashSpec) publicSeed
-        (remaining + 1) signatures layer tree leaf message) probe :=
-  queriesUnder_bind_right cache _ _ probe hquery
+        (remaining + 1) signatures layer tree leaf message) probe := by
+  rw [SLHDSA.SHAKE128s.Hypertree.rootFromSignature_succ]
+  exact queriesUnder_bind_right cache _ _ probe hquery
 
 end SLHDSA.SHAKE128s.HypertreeDispatch

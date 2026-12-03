@@ -11,36 +11,45 @@ public import VCVio.OracleComp.HasQuery.Basic
 public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 
 /-!
-# Observation Oracle for Side-Channel Leakage Modeling
+# Recording side-channel observations
 
-This file defines an observation oracle that emits side-channel events during computation,
-enabling formal reasoning about leakage properties such as constant-time execution and
-distributional trace independence.
+An observation is a query to the oracle `ObsSpec Ev`: its input is an event `e : Ev` and its answer
+is `PUnit`. A program emits events by making such queries. A handler then either records the
+events in a trace or discards them, and the same program runs either way.
 
-The API has two layers:
+Use `observe e` to emit `e` in a monad that lifts `OracleQuery (ObsSpec Ev)`. Code written for any
+monad with `HasQuery (ObsSpec Ev) m` emits `e` with `HasQuery.query e`. For such code, use
+`HasQuery.obsDiscard` locally to ignore every event, or `HasQuery.obsAccumulate encode` to write
+`encode e` to a `WriterT` trace. They do not affect `observe`, which lifts the primitive query and
+does not go through `HasQuery`.
 
-**Layer 1 (generic, `HasQuery`-based):** observation as a monad capability. Any monad `m` with
-`HasQuery (ObsSpec Ev) m` can emit observation events. Two canonical `HasQuery` instances are
-provided: `obsDiscard` (silently drops events) and `obsAccumulate` (accumulates events in a
-`WriterT ω m` layer).
+For a program `oa` over `spec + ObsSpec Ev`, both `eraseObs base oa` and `runObs base encode oa`
+answer the queries to `spec` with the handler `base : QueryImpl spec m`, in any monad `m`.
+`eraseObs` discards events. `runObs` returns the output paired with the product of the encoded
+events, multiplied in execution order (earlier events on the left). In a lawful base monad,
+discarding the trace of `runObs` gives `eraseObs` (`fst_map_runObs`). Two programs can return the
+same value and emit different events. For oracle computations, `OracleComp.Leakage.ProbLeakFree`
+compares the distributions of their encoded traces.
 
-**Layer 2 (`simulateQ`-based):** for reinterpreting concrete `OracleComp (spec + ObsSpec Ev) α`
-values. The definitions `eraseObs` and `runObs` are parameterized by a base oracle implementation
-`base : QueryImpl spec m`, so they work for any target monad, not just `OracleComp spec`.
+## Main definitions
 
-## Main Definitions
+* `ObsSpec Ev`: the observation oracle, with events `Ev` as inputs and `PUnit` answers.
+* `observe e`: emit the event `e`.
+* `HasQuery.obsDiscard`, `HasQuery.obsAccumulate encode`: `HasQuery` implementations that discard
+  each event or write its encoding to a `WriterT` trace.
+* `eraseObsImpl base`: turns a handler `base` for `spec` into a handler for `spec + ObsSpec Ev`
+  that answers `spec` queries with `base` and discards events.
+* `eraseObs base oa`: run `oa` with `eraseObsImpl base`.
+* `runObs base encode oa`: run `oa` with `base` and return the output with the product of the
+  encoded events.
 
-* `ObsSpec Ev`: oracle spec where each event type `Ev` maps to a `PUnit` response.
-* `observe`: emit an observation event, generic over any `[HasQuery (ObsSpec Ev) m]`.
-* `HasQuery.obsDiscard`: `HasQuery (ObsSpec Ev) m` instance that discards events.
-* `HasQuery.obsAccumulate`: `HasQuery (ObsSpec Ev) (WriterT ω m)` instance that accumulates.
-* `eraseObs`: strip observation queries via `simulateQ`, parameterized by base implementation.
-* `runObs`: execute observed computation with trace accumulation, parameterized by base.
+## Main statements
 
-## Main Results
-
-* `fst_map_runObs`: erasure theorem — projecting away the trace recovers `eraseObs`, so every
-  observation of the result (output measures, events, supports) transfers by rewriting.
+* `fst_map_runObs`: discarding the trace of `runObs base encode oa` gives `eraseObs base oa`.
+* `support_fst_runObs`: the same for the possible outputs.
+* `runObs_bind`, `runObs_observe`, `runObs_liftComp`: `runObs` multiplies the traces of a bind,
+  `observe e` has trace `encode e`, and a computation over `spec` lifted to `spec + ObsSpec Ev`
+  has trace `1`.
 -/
 
 @[expose] public section
@@ -53,31 +62,28 @@ variable {ι : Type u} {spec : OracleSpec ι} {Ev : Type u} {ω : Type u} {α β
 
 /-! ### Observation Spec -/
 
-/-- Oracle spec for observation events: each event maps to a `PUnit` response.
-Observation queries carry no computational payload and exist purely for
-side-channel instrumentation. -/
+/-- An observation query carries an event as its input. Its `PUnit` response lets the program
+continue whether the handler records or discards the event. -/
 abbrev ObsSpec (Ev : Type u) : OracleSpec.{u, u} Ev := fun _ => PUnit.{u + 1}
 
-/-! ### Layer 1: Generic HasQuery-Based Observation -/
+/-! ### Emitting and handling events -/
 
 section HasQueryObs
 
 variable {m : Type u → Type*} [Monad m]
 
-/-- Emit an observation event into any monad with observation query capability. -/
+/-- Emit the event `e`: the observation query on input `e`, lifted into the monad `m`. -/
 def observe [MonadLiftT (OracleQuery (ObsSpec Ev)) m] (e : Ev) : m PUnit :=
   (ObsSpec Ev).query e
 
 namespace HasQuery
 
-/-- `HasQuery` instance that silently discards all observation events.
-Use this to erase observations without changing the computation's behavior. -/
+/-- A `HasQuery` implementation that answers every observation query with `pure PUnit.unit`. -/
 @[reducible]
 def obsDiscard : HasQuery (ObsSpec Ev) m where
   query _ := pure PUnit.unit
 
-/-- `HasQuery` instance that accumulates observation events in a `WriterT ω m` layer.
-Each event `e` is encoded as `encode e` and accumulated via `tell`. -/
+/-- A `HasQuery` implementation that writes `encode e` to the `WriterT` trace for each event. -/
 @[reducible]
 def obsAccumulate (encode : Ev → ω) : HasQuery (ObsSpec Ev) (WriterT ω m) where
   query e := tell (encode e)
@@ -86,16 +92,19 @@ end HasQuery
 
 end HasQueryObs
 
-/-! ### Layer 2: SimulateQ-Based Erasure and Trace Collection -/
+/-! ### Erasing events and collecting traces -/
 
 section SimulateQ
 
 variable {m : Type u → Type*} [Monad m]
 
-/-- Oracle implementation that handles `spec + ObsSpec Ev` by forwarding base queries to
-`base` and discarding observation events. Parameterized by the base implementation so it
-works for any target monad, not just `OracleComp spec`. -/
-def eraseObsImpl (base : QueryImpl spec m) : QueryImpl (spec + ObsSpec Ev) m
+/-- The handler for `spec + ObsSpec Ev` that answers each query to `spec` with the handler
+`base : QueryImpl spec m` and answers each observation with `pure PUnit.unit`, discarding the
+event. The handler runs in the monad `m` of `base`: it works in any monad, not only in
+`OracleComp spec`. -/
+@[simps -isSimp]
+def eraseObsImpl (base : QueryImpl spec m) : QueryImpl (spec + ObsSpec Ev) m where
+  toFun
   | .inl t => base t
   | .inr _ => pure PUnit.unit
 
@@ -107,8 +116,8 @@ lemma eraseObsImpl_inl (base : QueryImpl spec m) (t : ι) :
 lemma eraseObsImpl_inr (base : QueryImpl spec m) (e : Ev) :
     eraseObsImpl base (.inr e) = (pure PUnit.unit : m PUnit) := rfl
 
-/-- Strip observation queries from a computation, retaining only the base oracle queries.
-All `observe` calls become no-ops; the functional behavior of the computation is preserved. -/
+/-- Run `oa` with `eraseObsImpl base`: `base` answers the queries to `spec`, and every
+observation is discarded. Each `observe e` does nothing. -/
 def eraseObs (base : QueryImpl spec m) (oa : OracleComp (spec + ObsSpec Ev) α) : m α :=
   simulateQ (eraseObsImpl base) oa
 
@@ -128,15 +137,16 @@ section runObs
 
 variable [Monoid ω]
 
-/-- Cost function for observation: base queries cost `1` (the monoid identity, so no trace
-contribution), observation events cost `encode e`. -/
+/-- Cost function for observation: base queries cost `1`, the monoid identity, and add nothing to
+the trace; observation events cost `encode e`. -/
 def obsCostFn (encode : Ev → ω) : (spec + ObsSpec Ev).Domain → ω
   | .inl _ => 1
   | .inr e => encode e
 
-/-- Execute an observed computation, producing the result paired with the accumulated
-observation trace. Parameterized by a base oracle implementation `base : QueryImpl spec m`,
-so this works for any target monad. -/
+/-- Run `oa` with `base` answering the queries to `spec`, and return the output paired with the
+trace: the product, in execution order, of `encode e` over the events `e` that `oa` emits. Queries
+to `spec` contribute `1`. It is the run of `(eraseObsImpl base).withCost (obsCostFn encode)`,
+in the monad `m` of `base`. -/
 def runObs (base : QueryImpl spec m) (encode : Ev → ω)
     (oa : OracleComp (spec + ObsSpec Ev) α) : m (α × ω) :=
   (simulateQ ((eraseObsImpl base).withCost (obsCostFn encode)) oa).run
@@ -145,18 +155,15 @@ def runObs (base : QueryImpl spec m) (encode : Ev → ω)
 lemma runObs_pure (base : QueryImpl spec m) (encode : Ev → ω) (x : α) :
     runObs base encode (pure x) = pure (x, 1) := rfl
 
-/-- Erasure theorem: projecting away the observation trace recovers the erased computation. -/
+/-- Discarding the trace of `runObs base encode oa` gives `eraseObs base oa`. -/
 theorem fst_map_runObs [LawfulMonad m] (base : QueryImpl spec m) (encode : Ev → ω)
     (oa : OracleComp (spec + ObsSpec Ev) α) :
     (fun z : α × ω => z.1) <$> runObs base encode oa = eraseObs base oa :=
   QueryImpl.fst_map_run_withCost (eraseObsImpl base) (obsCostFn encode) oa
 
-/-! ### EvalDist Bridge for `runObs`
-
-These lemmas connect the result-marginal distribution of `runObs` to the distribution
-of `eraseObs`, enabling direct probability-level reasoning about traces without needing
-to manually simplify the traced computation into its concrete form. -/
-
+/-- With `MonadAttach m`, the possible return values after dropping the trace are those of
+`eraseObs base oa`. Apply `fst_map_runObs` directly to rewrite the projected computation under
+an observation such as `evalDist` when the base monad has that interpretation. -/
 lemma support_fst_runObs [LawfulMonad m] [MonadAttach m]
     (base : QueryImpl spec m) (encode : Ev → ω) (oa : OracleComp (spec + ObsSpec Ev) α) :
     support ((fun z : α × ω => z.1) <$> runObs base encode oa) = support (eraseObs base oa) := by

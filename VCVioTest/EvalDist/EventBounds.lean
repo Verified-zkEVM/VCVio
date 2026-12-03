@@ -89,8 +89,9 @@ section game
 @[expose, reducible] def counterSpec : OracleSpec Unit := fun _ ↦ Nat
 
 /-- A stateful implementation answering with the current counter and incrementing it. -/
-@[expose] def counterImpl : QueryImpl counterSpec (StateT Nat ProbComp) := fun _ ↦
-  StateT.mk fun n ↦ pure (n, n + 1)
+@[expose] def counterImpl : QueryImpl counterSpec (StateT Nat ProbComp) where
+  toFun _ :=
+    StateT.mk fun n ↦ pure (n, n + 1)
 
 /-- A program that queries twice and returns the first answer with the sum of both after a
 check that every answer passes. -/
@@ -239,6 +240,47 @@ are empty. -/
 noncomputable example : SampleableType (∀ _i : Fin 0, Empty) := by
   letI : ∀ _i : Fin 0, Nonempty Empty := fun i => Fin.elim0 i
   exact SampleableType.piOfFintype _
+
+/-- Avoiding `3` in `Fin 4` is being one of the other three values. -/
+private theorem ne_three_iff (a : Fin 4) :
+    a ≠ 3 ↔ ∃ i ∈ ({0, 1, 2} : Finset (Fin 4)), a = i := by
+  revert a
+  decide
+
+/-- A partition into disjoint events: a uniform draw from `Fin 4` avoids `3` with the total
+probability of the other three values. -/
+example :
+    Pr{let x ← $ᵗ Fin 4}[x ≠ 3] = ∑ i ∈ ({0, 1, 2} : Finset (Fin 4)), Pr{let x ← $ᵗ Fin 4}[x = i] :=
+  prEvent_eq_sum_of_support _ _ _ (fun i x ↦ x = i) (fun a _ ↦ ne_three_iff a)
+    fun _ _ _ _ _ _ hi hj ↦ hi.symm.trans hj
+
+/-- The same partition evaluated: three values of four. -/
+example : Pr{let x ← $ᵗ Fin 4}[x ≠ 3] = 3 * 4⁻¹ := by
+  rw [prEvent_eq_sum_of_support ({0, 1, 2} : Finset (Fin 4)) _ _ (fun i x ↦ x = i)
+    (fun a _ ↦ ne_three_iff a) fun _ _ _ _ _ _ hi hj ↦ hi.symm.trans hj]
+  simp only [SampleableType.prEvent_uniformSample_eq_singleton]
+  simp
+
+/-- Disjointness is needed: counting the event `x = 0` under two indices gives twice its
+probability. -/
+example :
+    Pr{let x ← $ᵗ Fin 4}[x = 0] ≠ ∑ _i : Bool, Pr{let x ← $ᵗ Fin 4}[x = 0] := by
+  simp only [SampleableType.prEvent_uniformSample_eq_singleton]
+  intro h
+  have h' : (1 : ℝ≥0∞) * (4 : ℝ≥0∞)⁻¹ = 2 * (4 : ℝ≥0∞)⁻¹ := by simpa [← two_mul] using h
+  have := (ENNReal.mul_left_inj (by simp) (by simp)).mp h'
+  norm_num at this
+
+/-- Without disjointness the sum is still an upper bound. -/
+example :
+    Pr{let x ← $ᵗ Fin 4}[x = 0] ≤ ∑ _i : Bool, Pr{let x ← $ᵗ Fin 4}[x = 0] :=
+  prEvent_le_sum_of_support Finset.univ _ _ (fun _ x ↦ x = 0) fun _ _ h ↦ ⟨true, by simp, h⟩
+
+/-- Disjoint events indexed by a finite set, with no reference to possible outputs. -/
+example (f : Fin 4 → Bool) :
+    Pr{let x ← $ᵗ Fin 4}[∃ b ∈ (Finset.univ : Finset Bool), f x = b] =
+      ∑ b, Pr{let x ← $ᵗ Fin 4}[f x = b] :=
+  prEvent_exists_finset_eq_sum _ _ (fun b x ↦ f x = b) fun _ _ _ _ _ hi hj ↦ hi.symm.trans hj
 
 end uniform
 

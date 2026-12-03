@@ -12,51 +12,70 @@ public import VCVio.OracleComp.ProbComp.Basic
 import VCVio.EvalDist.Monad.Measure
 
 /-!
-# Events on a tuple of independent uniform draws
+# Events on a Tuple of Independent Uniform Draws
 
-`answerTape α q` draws `q` independent uniform values of `α` and collects them as a tuple, so
-its denotation is the `q`-fold product of the uniform measure (`evalDist_answerTape`). This file
-bounds the events a product measure makes cheap.
+`AnswerTape.answerTape α q` draws `q` independent uniform values of `α` and collects them as a
+tuple `Fin q → α`. Its measure is the `q`-fold product of the uniform measure. This file bounds
+the probability of events whose shape the product structure makes easy to bound.
 
-The basic shape is a *coordinatewise* event: an event constraining the coordinates
-`p 0, …, p (k - 1)` by one condition each. `evalDist_answerTape_setOf_forall_mem_le_prod_image`
-bounds it by a product over the coordinates `p` uses of the mass of the conjunction of the
-conditions placed there, with no constraint on `p`. When `p` is injective each coordinate
-carries one condition and the bound becomes the product `∏ ε i` of the individual masses
-(`evalDist_answerTape_setOf_forall_mem_le_prod`); when it is not, the conditions sharing a
-coordinate are charged jointly. An event that is a union over a finite set of coordinate
-choices — the shape an adversary that picks where to place its conditions produces — is
-bounded by the sum of the per-choice bounds
-(`evalDist_answerTape_le_sum_of_subset_biUnion`).
+The basic shape is a *coordinatewise* event: for each `i < k`, coordinate `p i` of the tuple
+satisfies the condition `S i`. When `p` is injective, each coordinate carries one condition and
+the probability is at most the product `∏ ε i` of the uniform masses of the conditions. When it
+is not, the conditions that share a coordinate are charged jointly. An adversary that picks where
+to place its conditions produces a union of coordinatewise events over a finite set of choices,
+and a union bound sums the per-choice bounds. The *adapted* form lets the condition on
+coordinate `i` depend on the coordinates before `i`.
 
-`evalDist_answerTape_append` identifies two independently drawn tapes, concatenated with
-`Fin.append`, with one tape over the summed index. An event constraining two separately drawn
-blocks of answers is therefore an event of a single tape, and the bounds above apply to it with
-the two blocks picked out by `Fin.castAdd` and `Fin.natAdd`.
+## Main definitions
 
-`evalDist_answerTape_setOf_forall_mem_le_prod_adapted` is the *adapted* form: the condition on
-coordinate `i` may depend on the coordinates strictly before `i`. That is what a retroactive
-event needs — one of the shape "the answer at position `i` lies in the list of inputs assembled
-at some position `j < i`", which constrains a fresh answer by data only the earlier answers
-determine, and which no predicate on the answer cache alone expresses. The strict inequality is
-load-bearing: a condition allowed to read coordinate `i` itself is not bounded by its own
-uniform mass. The adapted form is proved by induction on the tuple length rather than through
-`Measure.pi`, using `evalDist_bind_apply_le_mul_of_forall` and
-`evalDist_bind_apply_le_of_forall_notMem_eq_zero`, two of the bind bounds that localize the
-mass of a bind to a set of draws for its first stage. A caller whose hypothesis holds only of
-the draws that actually occur wants the support-restricted
-`evalDist_bind_apply_le_of_forall_mem_support_notMem_eq_zero` instead, of which
-`evalDist_bind_apply_le_of_forall_notMem_eq_zero` is a corollary.
+* `AnswerTape.answerTape α q`: `q` independent uniform draws from `α`, as a tuple.
+* `AnswerTape.piOfAssign p S`: the condition on coordinate `j`, the conjunction of the
+  conditions `S i` with `p i = j`.
 
-The union form of the adapted bound is in
-`VCVio.OracleComp.ProbComp.IndepProductEvents.AdaptedUnion`. Suppose the target sets at each
+## Main statements
+
+* `AnswerTape.evalDist_answerTape`: the measure of the tape is the product of uniform measures.
+* `AnswerTape.evalDist_answerTape_setOf_forall_mem_le_prod_image`: a coordinatewise event has
+  probability at most the product, over the coordinates that `p` uses, of the mass of the
+  conjunction of the conditions placed there. It needs no assumption on `p`.
+* `AnswerTape.evalDist_answerTape_setOf_forall_mem_le_prod`: for injective `p`, the bound is the
+  product `∏ ε i` of the masses of the individual conditions.
+* `AnswerTape.evalDist_answerTape_le_sum_of_subset_biUnion`: an event covered by a union over a
+  finite set of choices has probability at most the sum of the per-choice bounds.
+* `AnswerTape.evalDist_answerTape_append`: two independent tapes concatenated with `Fin.append`
+  have the law of one tape over the summed index. An event on two separately drawn blocks of
+  answers is then an event on one tape, and the bounds above apply to it with the two blocks
+  picked out by `Fin.castAdd` and `Fin.natAdd`.
+* `AnswerTape.evalDist_answerTape_setOf_forall_mem_le_prod_adapted`: the adapted product bound,
+  where the condition on coordinate `i` may depend on the coordinates strictly before `i`.
+* `evalDist_bind_apply_le_of_forall_mem_support_notMem_eq_zero`: if the continuation of a bind
+  reaches `E` only from draws in `G` among the possible outputs of the first stage, the bind
+  reaches `E` with probability at most the mass of `G`.
+
+## Implementation notes
+
+The adapted form is what a retroactive event needs: an event of the shape "the answer at position
+`i` lies in the list of inputs assembled at some position `j < i`". Such an event constrains a
+fresh answer by data that only the earlier answers determine, and no predicate on the answer
+cache alone expresses it. The inequality must be strict: a condition allowed to read coordinate
+`i` itself is not bounded by its own uniform mass. The adapted form is proved by induction on the
+tuple length, not through `Measure.pi`. The proof uses `evalDist_bind_apply_le_mul_of_forall` and
+`evalDist_bind_apply_le_of_forall_notMem_eq_zero`, two bounds that localize the mass of a bind to
+a set of draws of its first stage. A caller whose hypothesis holds only for the draws that can
+occur needs the support-restricted `evalDist_bind_apply_le_of_forall_mem_support_notMem_eq_zero`
+instead, of which `evalDist_bind_apply_le_of_forall_notMem_eq_zero` is a corollary.
+
+The union form of the adapted bound,
+`AnswerTape.prEvent_answerTape_exists_project_mem_le_tickets`, is in
+`VCVio/OracleComp/ProbComp/IndepProductEvents/AdaptedUnion.lean`. Suppose the target sets at each
 coordinate depend only on the coordinates strictly before it, each projection of a uniform draw
 takes any one value with probability at most `ε`, and the target sets of every tape have at most
 `B` elements in total. Then some coordinate's projection lands in its target set with probability
-at most `B * ε` (`prEvent_answerTape_exists_project_mem_le_tickets`).
+at most `B * ε`.
 
-Every statement here is `ProbComp`-valued, which is why this file sits at the `ProbComp` layer;
-the index-free product denotation it rests on is `VCVio.EvalDist.IndepProductMeasure`.
+Every statement here is about `ProbComp`, which is why this file is at the `ProbComp` layer. The
+product law it rests on, `evalDist_mOfFn`, is stated for a general monad in
+`VCVio/EvalDist/IndepProductMeasure.lean`.
 -/
 
 public section
@@ -110,6 +129,41 @@ theorem evalDist_bind_apply_le_of_forall_notMem_eq_zero {α β : Type} [Measurab
 
 namespace AnswerTape
 
+/-! ## Coordinatewise conditions of an assignment -/
+
+section Assign
+
+variable {α : Type} {q : ℕ}
+
+/-- The coordinatewise conditions of an assignment `p`: coordinate `j` must satisfy every
+condition whose role `p` places at `j`. -/
+def piOfAssign {k : ℕ} (p : Fin k → Fin q) (S : Fin k → Set α) : Fin q → Set α :=
+  fun j => ⋂ i ∈ ({i | p i = j} : Set (Fin k)), S i
+
+/-- The event that every role's coordinate satisfies that role's condition is the
+coordinatewise event of `piOfAssign`. -/
+theorem setOf_forall_mem_eq_univPi {k : ℕ} (p : Fin k → Fin q) (S : Fin k → Set α) :
+    {v : Fin q → α | ∀ i, v (p i) ∈ S i} = Set.univ.pi (piOfAssign p S) := by
+  ext v
+  simp only [Set.mem_ofPred_eq, Set.mem_univ_pi, piOfAssign, Set.mem_iInter]
+  exact ⟨fun h j i hi => hi ▸ h i, fun h i => h (p i) i rfl⟩
+
+/-- A coordinate satisfies its coordinatewise condition exactly when it satisfies every
+condition the assignment places there. -/
+theorem mem_piOfAssign {k : ℕ} {p : Fin k → Fin q} {S : Fin k → Set α} {j : Fin q} {x : α} :
+    x ∈ piOfAssign p S j ↔ ∀ i, p i = j → x ∈ S i := by
+  simp [piOfAssign]
+
+/-- At a coordinate that an injective assignment uses, the coordinatewise condition is exactly
+the condition of the single role placed there. -/
+theorem piOfAssign_apply_of_injective {k : ℕ} {p : Fin k → Fin q} (hp : Function.Injective p)
+    (S : Fin k → Set α) (i : Fin k) : piOfAssign p S (p i) = S i := by
+  have h : ({i' | p i' = p i} : Set (Fin k)) = {i} := by
+    ext i'; exact ⟨fun h => hp h, fun h => by simp_all⟩
+  rw [piOfAssign, h, Set.biInter_singleton]
+
+end Assign
+
 /-! ## The tape draw -/
 
 /-- `q` independent uniform draws from `α`, collected as a tuple. -/
@@ -118,6 +172,7 @@ noncomputable def answerTape (α : Type) [SampleableType α] (q : ℕ) : ProbCom
 
 variable {α : Type} [SampleableType α] {q : ℕ}
 
+/-- A tape of zero draws is the empty tuple. -/
 @[simp] theorem answerTape_zero : answerTape α 0 = pure Fin.elim0 := by
   simp [answerTape, Fin.mOfFn]
 
@@ -142,36 +197,6 @@ theorem evalDist_answerTape :
 theorem evalDist_answerTape_univPi (S : Fin q → Set α) :
     𝒟[answerTape α q] (Set.univ.pi S) = ∏ i, 𝒟[($ᵗ α : ProbComp α)] (S i) := by
   rw [evalDist_answerTape, Measure.pi_pi]
-
-/-- The coordinatewise conditions of an assignment `p`: coordinate `j` must satisfy every
-condition whose role `p` places at `j`. -/
-def piOfAssign {k : ℕ} (p : Fin k → Fin q) (S : Fin k → Set α) : Fin q → Set α :=
-  fun j => ⋂ i ∈ ({i | p i = j} : Set (Fin k)), S i
-
-omit [SampleableType α] [MeasurableSpace α] in
-/-- The event that every role's coordinate satisfies that role's condition is the
-coordinatewise event of `piOfAssign`. -/
-theorem setOf_forall_mem_eq_univPi {k : ℕ} (p : Fin k → Fin q) (S : Fin k → Set α) :
-    {v : Fin q → α | ∀ i, v (p i) ∈ S i} = Set.univ.pi (piOfAssign p S) := by
-  ext v
-  simp only [Set.mem_ofPred_eq, Set.mem_univ_pi, piOfAssign, Set.mem_iInter]
-  exact ⟨fun h j i hi => hi ▸ h i, fun h i => h (p i) i rfl⟩
-
-omit [SampleableType α] [MeasurableSpace α] in
-/-- A coordinate satisfies its coordinatewise condition exactly when it satisfies every
-condition the assignment places there. -/
-theorem mem_piOfAssign {k : ℕ} {p : Fin k → Fin q} {S : Fin k → Set α} {j : Fin q} {x : α} :
-    x ∈ piOfAssign p S j ↔ ∀ i, p i = j → x ∈ S i := by
-  simp [piOfAssign]
-
-omit [SampleableType α] [MeasurableSpace α] in
-/-- At a coordinate that an injective assignment uses, the coordinatewise condition is exactly
-the condition of the single role placed there. -/
-theorem piOfAssign_apply_of_injective {k : ℕ} {p : Fin k → Fin q} (hp : Function.Injective p)
-    (S : Fin k → Set α) (i : Fin k) : piOfAssign p S (p i) = S i := by
-  have h : ({i' | p i' = p i} : Set (Fin k)) = {i} := by
-    ext i'; exact ⟨fun h => hp h, fun h => by simp_all⟩
-  rw [piOfAssign, h, Set.biInter_singleton]
 
 /-- **The product bound at an arbitrary assignment.** The bound is a product over the
 coordinates the assignment uses, of the mass of the *conjunction* of the conditions placed

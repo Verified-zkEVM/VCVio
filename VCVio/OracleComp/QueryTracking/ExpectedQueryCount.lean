@@ -15,48 +15,60 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 /-!
 # Expected charged-query count of a simulated computation
 
-`expectedSimulatedQueryCount so charged oa s` is the expected number of queries of `oa` whose
-index satisfies `charged` when `oa` is interpreted by a stateful implementation
+`OracleComp.expectedSimulatedQueryCount so charged oa s` is the expected number of queries of `oa`
+whose index satisfies `charged` when `oa` is interpreted by a stateful implementation
 `so : QueryImpl spec (StateT σ m)` started from state `s`, for any monad `m` with a lawful
-successful-output measure semantics. It is defined by structural recursion on `oa`: each
-interpreted step contributes the indicator of its index plus the expectation, under the step's
-successful-output measure, of the count of the continuation. The implementation need not be
-lossless; a run that fails contributes the charged queries made up to and including the failing
-step. Expectations are written `∫⁻ r, r ∂𝒟[f <$> mx]`, so no statement places a measurable-space
-instance on the state type, the output type or the query ranges.
+successful-output measure semantics. Each charged query counts `1` when its step is interpreted,
+whatever `so` does to answer it, for example from a cache; an uncharged query counts `0`. The
+expectation is taken under the successful-output measure `𝒟` of `m` applied to each step
+`(so t).run s'`: the randomness is that of the implementation.
 
-## Main results
+The count is defined by structural recursion on `oa`: each interpreted step contributes the
+indicator of its index plus the expectation, under the step's successful-output measure, of the
+count of the continuation. The implementation need not be lossless; a run that fails contributes
+the charged queries made up to and including the failing step. Expectations are written
+`∫⁻ r, r ∂𝒟[f <$> mx]`. No statement therefore places a measurable-space instance on the state
+type, the output type or the query ranges.
 
-* `expectedSimulatedQueryCount_le_of_isQueryBoundP`: a pathwise bound `IsQueryBoundP oa charged q`
-  bounds the expected count by `q` under every implementation and from every initial state;
-  `mul_expectedSimulatedQueryCount_le_of_isQueryBoundP` is its form for a loss `ε` per query.
-* `expectedSimulatedQueryCount_bind`: the expected count of a bind is the count of its head plus
-  the expected count of its continuation over the head's interpreted run.
-* `lintegral_resource_le_add_expectedSimulatedQueryCount`: a resource on the state that grows by
-  at most one on each charged step and not at all on an uncharged one has expected final value at
-  most its initial value plus the expected count.
-* `expectedSimulatedQueryCount_extendState`: extending the implementation by a passive auxiliary
-  state (`QueryImpl.extendState`) does not change the expected count, so a count of the extended
-  implementation is the count of the base one.
-* `expectedSimulatedQueryCount_mono` and `expectedSimulatedQueryCount_or_of_disjoint`:
-  monotonicity in the charged predicate, and additivity over disjoint charged predicates.
-* `lintegral_run_le_of_isQueryBoundP`: a potential `Φ n` on the state, indexed by a remaining
-  budget `n` of charged queries, whose expectation a charged step raises by at most one budget
-  level and an uncharged step not at all, has expected final `Φ 0` at most `Φ n` of the initial
-  state when the computation makes at most `n` charged queries.
-  `prEvent_run_le_of_isQueryBoundP` is its Markov form, for an event on which `Φ 0` is at least
-  `1`. A potential that does not depend on `n` gives the plain supermartingale bound, and
+## Main definitions
+
+* `OracleComp.expectedSimulatedQueryCount`: the expected number of charged queries of a run of
+  `oa` under a stateful implementation.
+
+## Main statements
+
+* `OracleComp.expectedSimulatedQueryCount_le_of_isQueryBoundP`: a worst-case bound
+  `IsQueryBoundP oa charged q` bounds the expected count by `q` under every implementation and
+  from every initial state; `OracleComp.mul_expectedSimulatedQueryCount_le_of_isQueryBoundP` is
+  its form for a loss `ε` per query.
+* `OracleComp.expectedSimulatedQueryCount_bind`: the expected count of a bind is the count of its
+  head plus the expected count of its continuation over the head's interpreted run.
+* `OracleComp.lintegral_resource_le_add_expectedSimulatedQueryCount`: a resource on the state that
+  grows by at most one on each charged step and not at all on an uncharged one has expected final
+  value at most its initial value plus the expected count.
+* `OracleComp.expectedSimulatedQueryCount_extendState`: extending the implementation by a passive
+  auxiliary state (`QueryImpl.extendState`) does not change the expected count: a count of the
+  extended implementation is the count of the base one.
+* `OracleComp.expectedSimulatedQueryCount_mono` and
+  `OracleComp.expectedSimulatedQueryCount_or_of_disjoint`: monotonicity in the charged predicate,
+  and additivity over disjoint charged predicates.
+* `OracleComp.lintegral_run_le_of_isQueryBoundP`: a potential `Φ n` on the state, indexed by a
+  remaining budget `n` of charged queries, whose expectation a charged step raises by at most one
+  budget level and an uncharged step not at all, has expected final `Φ 0` at most `Φ n` of the
+  initial state when the computation makes at most `n` charged queries.
+  `OracleComp.prEvent_run_le_of_isQueryBoundP` is its Markov form, for an event on which `Φ 0` is
+  at least `1`. A potential that does not depend on `n` gives the plain supermartingale bound, and
   `Φ n s = resource s + n` gives the expected-resource bound that
-  `lintegral_resource_le_add_expectedSimulatedQueryCount` and
-  `expectedSimulatedQueryCount_le_of_isQueryBoundP` combine to. It bounds products of per-query
-  lotteries,
-  such as the probability that `u` designated values are all hit by at most `n` fresh uniform
-  draws from `Y`: the potential is `n ^ u / |Y| ^ u` with `u` the number of values still
-  pending, and its step inequality `n ^ u + u * n ^ (u - 1) ≤ (n + 1) ^ u` is
+  `OracleComp.lintegral_resource_le_add_expectedSimulatedQueryCount` and
+  `OracleComp.expectedSimulatedQueryCount_le_of_isQueryBoundP` combine to. It bounds products of
+  per-query lotteries, such as the probability that `u` designated values are all hit by at most
+  `n` fresh uniform draws from `Y`: the potential is `n ^ u / |Y| ^ u` with `u` the number of
+  values still pending, and its step inequality `n ^ u + u * n ^ (u - 1) ≤ (n + 1) ^ u` is
   `pow_add_mul_le_add_pow`.
 
-## Related notions
+## Implementation notes
 
+Related notions elsewhere in VCVio:
 `HasQuery.expectedQueryCost` is the expected weighted query cost of a computation run in a
 runtime monad with `[EvalDistSemantics m]`, which `StateT σ m` is not.
 `OracleComp.ProgramLogic.Relational.expectedQuerySlack` accumulates a state-dependent charge over
@@ -65,8 +77,10 @@ runtime monad with `[EvalDistSemantics m]`, which `StateT σ m` is not.
 grows along every path, against a budget on that potential rather than on the number of queries;
 it bounds sums of per-step firing masses, not products.
 
-The construction follows `formal/xmss/XmssSecurity/Proof/ExpectedQueryCount.lean` in
-`github.com/leanEthereum/leanVM`.
+## References
+
+* The construction follows `formal/xmss/XmssSecurity/Proof/ExpectedQueryCount.lean` in
+  `github.com/leanEthereum/leanVM`.
 -/
 
 public section
@@ -158,6 +172,7 @@ theorem mul_expectedSimulatedQueryCount_le_of_isQueryBoundP {oa : OracleComp spe
   exact expectedSimulatedQueryCount_le_of_isQueryBoundP so charged oa s q hq
 
 /-- The expected charged-query count is monotone in the charged predicate. -/
+@[gcongr]
 theorem expectedSimulatedQueryCount_mono {left right : spec.Domain → Prop} [DecidablePred left]
     [DecidablePred right] (hsub : ∀ t, left t → right t) (oa : OracleComp spec α) (s : σ) :
     expectedSimulatedQueryCount so left oa s ≤ expectedSimulatedQueryCount so right oa s := by
