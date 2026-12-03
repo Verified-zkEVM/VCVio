@@ -147,7 +147,7 @@ them. At fixed parameters the input is a flat record (`flatView`), and the searc
 `flatFindWitness`, is the extractor's own (`flatFindWitness_flatView`). The certificate nests two
 list-search rules and makes one call of the Σ-extractor.
 [Encodings, search and certificate](VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean) ·
-[No-repetition, empty-log, wrong-repetition and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
+[Search and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)
 
 ## Build
