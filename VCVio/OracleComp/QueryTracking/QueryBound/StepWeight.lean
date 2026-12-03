@@ -11,14 +11,15 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 /-!
 # A cost that grows by a fixed weight per counted query
 
-Let a handler change a cost `f` on its state by at most `w` at each query satisfying `p`, and not
-at all at other queries. If a computation makes at most `n` queries satisfying `p`, then `f` grows
-by at most `w * n` over a run (`OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`).
-With `w = 1` this is `OracleComp.IsQueryBoundP.cost_le_of_mem_support_run_simulateQ`, proved in
-`QueryBound/Simulation.lean`. The bound holds on every possible run and involves no distribution.
+A query satisfying `p` can increase the cost `f` by at most `w`. Every other query can only
+preserve or decrease the cost. If at most `n` queries satisfy `p`, then the final cost on each
+supported run is at most the initial cost plus `w * n`
+(`OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`).
+At `w = 1` this gives `OracleComp.IsQueryBoundP.cost_le_of_mem_support_run_simulateQ`, proved in
+`QueryBound/Simulation.lean`.
 
-The step bounds need only hold from states satisfying an invariant `I` that every step from an
-`I`-state preserves, when the run starts in `I`
+The invariant version requires the step bounds only in states satisfying `I`. The initial
+state must satisfy `I`, and every supported step must preserve it
 (`OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv`).
 
 ## Main statements

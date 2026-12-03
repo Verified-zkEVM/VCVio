@@ -24,9 +24,9 @@ return the same answer.
 
 `OracleComp.AnnotatedRead.annImpl R other side` runs such a program: queries to the other oracles
 `other` go to `side`, which does not touch the cache, and the annotated reads go to the lazy
-oracle. Beside the cache, the state keeps a flag and a payment. The first read of `d` (a *cold*
-read) sets the flag if its answer lies in its annotation `Y`, and pays `|Y| / |R d|`. Later reads
-of `d` change neither.
+oracle. Beside the cache, the state keeps a flag and a payment. A read is *cold* when the cache
+has no entry for `d`. A cold read sets the flag if its answer lies in `Y` and pays `|Y| / |R d|`.
+Reads of cached entries leave both unchanged.
 
 ## Main definitions
 

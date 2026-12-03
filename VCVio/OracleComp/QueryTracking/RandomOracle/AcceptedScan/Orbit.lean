@@ -16,10 +16,10 @@ otherwise moves to the next position along a permutation `step`
 (`OracleComp.AcceptedScan.retryLoop`). It is the first-accepted scan of the orbit of its start
 (`OracleComp.AcceptedScan.retryLoop_eq_scanWithAnswer`).
 
-Run against the lazy random oracle from a cache `c`, the scan of the orbit of `r` stops at a
-position `x` whose cached answer is accepted when it reaches `x` after `d` steps and every
-earlier position passes. A position passes with probability one if its cached answer is
-rejected, zero if it is accepted, and the rejection rate if it is not cached
+Suppose the encoded positions on each scanned orbit are distinct. Fix a position `x` with an
+accepted answer in the initial cache. A scan from `r` selects `x` if it reaches `x` within its
+budget and passes every earlier position. A cached rejection passes with probability one. A cached
+acceptance stops the scan. An uncached position passes with the rejection probability
 (`OracleComp.AcceptedScan.passFactor`). Summed over all starts `r`, the probability of stopping at
 `x` is the selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)`
 (`OracleComp.AcceptedScan.selectionWeight`). With
@@ -62,7 +62,7 @@ variable {A X Y : Type} [DecidableEq Y]
     let y ← liftM ((A →ₒ Y).query (encode x))
     if y ∈ accepted then pure (some (x, y)) else retryLoop accepted encode step n (step x)
 
-/-- A retry loop of `n` queries from `x` is the first-accepted scan of the orbit of `x`. -/
+/-- A retry loop of at most `n` queries from `x` is the first-accepted scan of the orbit of `x`. -/
 theorem retryLoop_eq_scanWithAnswer (accepted : Finset Y) (encode : X → A) (step : Equiv.Perm X)
     (n : ℕ) (x : X) :
     retryLoop accepted encode step n x = scanWithAnswer accepted encode (orbit step n x) := by
@@ -81,9 +81,9 @@ is not cached. -/
   | some w => if w ∈ accepted then 0 else 1
   | none => Pr{let y ← $ᵗ Y}[y ∉ accepted]
 
-/-- The selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)` of `x`: summed over
-`d < n`, the probability that a scan passes the `d` positions before `x`. For a cached accepted
-`x` this is the probability of selecting `x`, summed over all starts
+/-- Sum the products of the pass factors for the `d` positions before `x`, over all `d < n`.
+Suppose `x` has a cached accepted answer and the encoded positions on each scanned orbit are
+distinct. Then this weight equals the sum over all starts of the probability of selecting `x`
 (`OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight`). -/
 @[expose] noncomputable def selectionWeight (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X) (n : ℕ) (cache : (A →ₒ Y).QueryCache) (x : X) : ℝ≥0∞ :=
