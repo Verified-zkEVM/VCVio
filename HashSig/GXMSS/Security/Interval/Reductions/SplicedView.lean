@@ -14,11 +14,10 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 The chain reductions of interval generalized XMSS embed a challenge in the key: on the guessed
 chain, the value after the guessed step is the challenge's answer, and the chain continues from it
 (`GXMSS.Reductions.splicedChainValue`). The public root and paths are computed from the spliced
-endpoints. `GXMSS.Interval.Reductions.chainSpliceView` is the adversary's interaction with that key, with
-signing queries answered from the spliced chains; with the honest answer it is the ordinary
-interaction (`GXMSS.Interval.Reductions.chainSpliceView_honest`). Every successful signing record holds a
-signature of a codeword that the encoding emits for its message
-(`GXMSS.Reductions.runContextSpliced_successful_record_signature`).
+endpoints. In `GXMSS.Interval.Reductions.chainSpliceView` the adversary receives this public key
+and its signing queries use the spliced chains. With the honest answer the interaction agrees
+with the ordinary one (`GXMSS.Interval.Reductions.chainSpliceView_honest`). Every successful
+signing record holds a signature of a codeword that the encoding emits for its message.
 -/
 
 public section

@@ -145,7 +145,7 @@ private def pathAdversary : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit 
     pure (4, pk.root, sig.getD ⟨(), fun _ => false, fun _ => false⟩)
 
 /-- Splicing epoch three changes both the public root and epoch four's top sibling. -/
-theorem root_and_returned_path (response : Bool) :
+private theorem root_and_returned_path (response : Bool) :
     (fun out => (out.2.1.2.1, out.2.1.2.2.path 2)) <$>
       chainSpliceView treeHash enc 1 middle pathAdversary () guess response starts fillers =
       (do
