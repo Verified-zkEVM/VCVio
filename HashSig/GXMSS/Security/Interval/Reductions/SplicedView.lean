@@ -94,7 +94,7 @@ private theorem splicedChainValue_advance
     simp [htarget, htarget₂]
 
 /-- The endpoints of the spliced chains. -/
-private def splicedEndpoints (hash : HashInstance PP T X H h w v) (pp : PP)
+def splicedEndpoints (hash : HashInstance PP T X H h w v) (pp : PP)
     (guess : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H) :
     Fin (2 ^ h) → Fin v → H := fun ep i =>
   splicedChainValue hash pp guess answer starts ep i (2 ^ w - 1)
@@ -114,7 +114,7 @@ private theorem splicedEndpoints_honest
 
 /-- Splicing with `answer` at a step gives the same endpoints as splicing with the hash of `answer`
 at the next step of the same chain. -/
-private theorem splicedEndpoints_advance
+theorem splicedEndpoints_advance
     (hash : HashInstance PP T X H h w v) (pp : PP)
     (guess₁ guess₂ : Guess h w v) (answer : H)
     (starts : Fin (2 ^ h) → Fin v → H)
@@ -144,7 +144,7 @@ private theorem splicedEndpoints_guess_final
 
 /-- What a chain splice needs from a scheme besides its chains: the epochs at which it signs,
 and its root and authentication paths as functions of the endpoints. -/
-private structure ChainSimulationContext (PP H : Type) (h v : ℕ) where
+structure ChainSimulationContext (PP H : Type) (h v : ℕ) where
   /-- Whether the scheme signs at an epoch. -/
   activity : Fin (2 ^ h) → Bool
   /-- The root of the tree with the given endpoints. -/
@@ -154,7 +154,7 @@ private structure ChainSimulationContext (PP H : Type) (h v : ℕ) where
 
 /-- The signature at epoch `ep` for the codeword and randomizer `wr`: the spliced chain values at
 the codeword's digits, and the context's authentication path for `endpoints`. -/
-private def contextSplicedSignatureOfWord (hash : HashInstance PP T X H h w v)
+@[simps randomizer] def contextSplicedSignatureOfWord (hash : HashInstance PP T X H h w v)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (guess : Guess h w v) (answer : H) (starts : Fin (2 ^ h) → Fin v → H)
     (endpoints : Fin (2 ^ h) → Fin v → H) (ep : Fin (2 ^ h)) (wr : Codeword v (2 ^ w) × R) :
@@ -164,7 +164,7 @@ private def contextSplicedSignatureOfWord (hash : HashInstance PP T X H h w v)
 
 /-- The same for a signature, at a codeword whose digit on the guessed chain lies past the next
 step. -/
-private theorem contextSplicedSignatureOfWord_advance
+theorem contextSplicedSignatureOfWord_advance
     (hash : HashInstance PP T X H h w v) (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (guess₁ guess₂ : Guess h w v) (answer : H)
     (starts : Fin (2 ^ h) → Fin v → H) (ep : Fin (2 ^ h))
@@ -217,7 +217,7 @@ private theorem contextSplicedSignatureOfWord_guess_succ
 
 /-- The outcome of a spliced run: the public key and the secret material it was built from, the
 forgery and the signing history. -/
-private structure ChainSpliceResult (PP H M R : Type) (h v : ℕ) where
+structure ChainSpliceResult (PP H M R : Type) (h v : ℕ) where
   /-- Public key given to the source adversary. -/
   pk : GXMSS.PublicKey PP H
   /-- Generated secret material retained only for internal game reasoning. -/
@@ -253,12 +253,37 @@ private def contextSplicedSign [SampleableType R]
   else pure none
 
 /-- The signing oracle of a spliced run: `signingKernelOracle` with `contextSplicedSign`. -/
-private def contextSplicedSigningOracle [SampleableType R]
+def contextSplicedSigningOracle [SampleableType R]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v) (pp : PP)
     (guess : Guess h w v) (answer : H) (starts endpoints : Fin (2 ^ h) → Fin v → H) :=
   signingKernelOracle (contextSplicedSign hash enc K ctx pp guess answer starts endpoints)
+
+/-- A repeat leaves the first record intact. A fresh request records its message and answer;
+at an active epoch it first draws the encoding randomizers. -/
+theorem contextSplicedSigningOracle_apply [SampleableType R]
+    (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (ctx : ChainSimulationContext PP H h v) (pp : PP)
+    (guess : Guess h w v) (answer : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
+    (q : Fin (2 ^ h) × M) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
+    contextSplicedSigningOracle hash enc K ctx pp guess answer starts endpoints q history =
+      match history q.1 with
+      | some _ => pure (none, history)
+      | none =>
+        if ctx.activity q.1 then do
+          let wr ← enc.retry ($ᵗ R) pp q.2 q.1 K
+          let signature := wr.map
+            (contextSplicedSignatureOfWord hash ctx pp guess answer starts endpoints q.1)
+          pure (signature, Function.update history q.1 (some (q.2, signature)))
+        else pure (none, Function.update history q.1 (some (q.2, none))) := by
+  cases hused : history q.1 with
+  | none =>
+    cases hactive : ctx.activity q.1 <;>
+      simp [contextSplicedSigningOracle, signingKernelOracle, contextSplicedSign,
+        record, hused, hactive, map_eq_bind_pure_comp, bind_assoc]
+  | some entry => simp [contextSplicedSigningOracle, signingKernelOracle, hused]
 
 private theorem contextSplicedSign_full [SampleableType R]
     (hash : HashInstance PP T X H h w v)
@@ -302,7 +327,7 @@ private theorem contextSplicedSigningOracle_preserves_successfulHistoryEncodes
 
 /-- Run the adversary against the spliced key: its public key has the context's root of the
 spliced endpoints, and signing queries are answered by `contextSplicedSign`. -/
-private def runContextSpliced [SampleableType R]
+def runContextSpliced [SampleableType R]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (ctx : ChainSimulationContext PP H h v)
@@ -351,7 +376,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- The context of interval generalized XMSS with fillers `fillers`: it signs at the active epochs,
 and its root and paths are those of the tree with fillers. -/
-private def intervalChainContext (P : HashInstance PP T X H h w v) (I : Interval h)
+def intervalChainContext (P : HashInstance PP T X H h w v) (I : Interval h)
     (fillers : Fillers I H) : ChainSimulationContext PP H h v :=
   ⟨fun ep => decide (Epoch.IsActive I ep),
     fun pp endpoints => GXMSS.IntervalMerkle.root P I pp endpoints fillers,
