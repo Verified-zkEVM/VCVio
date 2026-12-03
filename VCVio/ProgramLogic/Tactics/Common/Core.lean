@@ -25,18 +25,15 @@ with `set_option` around a proof.
 
 ## Options
 
-* `vcvio.vcgen.maxPasses` (default `64`): the number of passes that one run of `pvcgen`,
-  `pvcgen?`, `rvcgen`, `rvcgen?` or a finishing pass may take. A run that could still make
-  progress after this many passes fails with an error.
-* `vcvio.vcgen.traceSteps` (default `false`): log each step that `vcstep?`, `pvcgen?`,
-  `rvcstep?` and `rvcgen?` choose, with its replay text and the goal counts before and after
-  it. Where the planner compared several candidates, it also logs the others that succeeded.
-* `vcvio.vcgen.core` (default `true`): let each pass of `pvcgen`, `pvcgen using cut` and
-  `pvcgen inv I` hand a quantitative triple to core `vcgen` before VCVio's own steps. Set it to
-  `false` to use only VCVio's steps.
-* `vcvio.vcgen.time` (default `false`): after each run of `pvcgen`, `rvcgen`, their variants or
-  `rvcfinish`, report the time spent in each phase and the hits and misses of the cache of
-  backward rules built from `@[vcspec]` entries.
+* `vcvio.vcgen.maxPasses` (default `64`): the number of passes that one run of `rvcgen`,
+  `rvcgen?` or a finishing pass may take. A run that could still make progress after this many
+  passes fails with an error.
+* `vcvio.vcgen.traceSteps` (default `false`): log each step that `vcstep?`, `rvcstep?` and
+  `rvcgen?` choose, with its replay text and the goal counts before and after it. Where the
+  planner compared several candidates, it also logs the others that succeeded.
+* `vcvio.vcgen.time` (default `false`): after each run of `rvcgen`, its variants or `rvcfinish`,
+  report the time spent in each phase and the hits and misses of the cache of backward rules
+  built from `@[vcspec]` entries.
 * `vcvio.vcgen.traceCachedRules` (default `false`): log each hit and miss in that cache.
 -/
 
@@ -50,27 +47,20 @@ namespace OracleComp.ProgramLogic
 an error that suggests raising the limit or stepping manually. -/
 register_option vcvio.vcgen.maxPasses : Nat := {
   defValue := 64
-  descr := "Maximum number of exhaustive pvcgen/rvcgen passes before requiring manual stepping."
+  descr := "Maximum number of exhaustive rvcgen passes before requiring manual stepping."
 }
 
 /-- Log the steps that the planner-backed `?` tactics choose, with goal counts and the other
 candidates that succeeded. -/
 register_option vcvio.vcgen.traceSteps : Bool := {
   defValue := false
-  descr := "Emit opt-in trace messages for chosen pvcgen/rvcgen planned steps."
-}
-
-/-- Hand quantitative triples to core `vcgen` in exhaustive `pvcgen`. -/
-register_option vcvio.vcgen.core : Bool := {
-  defValue := true
-  descr := "Let exhaustive `pvcgen` step quantitative triples with core `vcgen` and the `@[spec]` \
-    rules of the lower reading before VCVio's own structural steps."
+  descr := "Emit opt-in trace messages for chosen vcstep?/rvcgen planned steps."
 }
 
 /-- Collect and report elapsed time for VCGen planner phases. -/
 register_option vcvio.vcgen.time : Bool := {
   defValue := false
-  descr := "Emit cumulative timing for internal pvcgen/rvcgen planner phases."
+  descr := "Emit cumulative timing for internal rvcgen planner phases."
 }
 
 /-- Trace hits and misses in the registered backward-rule cache. -/

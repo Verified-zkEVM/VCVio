@@ -21,15 +21,14 @@ handler.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Stateful oracle | 2 | 0 | 5 |
+| Stateful oracle | 3 | 0 | 4 |
 
-`pvcgen` does not step a run `(simulateQ impl oa).run s` of a stateful handler: the event lowers
-to `wp` of a `StateT` or `WriterT` program applied to its initial state (the transformer gap of
-`NorthStar/Structure.lean`). Its finishing `simp` closes the cases whose unfolding is closed
-arithmetic, and nothing else. Missing: `@[spec]` rules for `simulateQ` under the standard handlers
-(`randomOracle`, `cachingOracle`, `loggingOracle`) stated as triples on the run, with the cache
-lookup as a precondition; the library equations about whole runs
-(`loggingOracle.fst_map_run_simulateQ`,
+A run `(simulateQ impl oa).run s` of a concrete program under a standard handler unfolds into
+closed arithmetic, and `pvcgen` closes it when that arithmetic needs no case split. The gaps are
+facts about the handler for every program, or for a program whose cache lookups depend on its
+inputs. Missing: `@[spec]` rules for `simulateQ` under the standard handlers (`randomOracle`,
+`cachingOracle`, `loggingOracle`) stated as triples on the run, with the cache lookup as a
+precondition; the library equations about whole runs (`loggingOracle.fst_map_run_simulateQ`,
 `evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable`) as rewrite or relational steps; and
 a goal form for query bounds, which no program-logic tactic takes.
 -/
@@ -51,9 +50,9 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) :
           pure (u, v))).run' ∅}[z.1 = z.2] = 1 := by
   pvcgen
 
-/- gap(pvcgen, 2026-12-02): with a query at `d'` in between, the finishing `simp` needs the case
-split on `d' = d` that decides the second cache lookup. Missing: the random-oracle step rules of the
-module docstring, which split on the cache lookup. -/
+/- gap(pvcgen, 2026-12-03): with a query at `d'` in between, `pvcgen` stops at nested `match`es
+on the cache lookups, which need the case split on `d' = d`. Missing: the random-oracle step
+rules of the module docstring, which split on the cache lookup. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :
     Pr{let z ← (simulateQ (D →ₒ R).randomOracle
       (do let u ← query (spec := D →ₒ R) d; let _ ← query (spec := D →ₒ R) d'
@@ -64,18 +63,15 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :
   · simp [StateT.run'_eq, StateT.run_bind, QueryCache.cacheQuery, Function.update_of_ne h,
       Function.update_of_ne h.symm]
 
-/- gap(pvcgen, 2026-12-02): a query at an input the cache already holds returns the cached answer;
-the finish does not use the hypothesis `hc` about the cache. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) (u : R)
     (c : (D →ₒ R).QueryCache) (hc : c d = some u) :
     Pr{let v ← (simulateQ (D →ₒ R).randomOracle (query (spec := D →ₒ R) d)).run' c}[v = u] =
       1 := by
-  fail_if_success (pvcgen; done)
-  simp [StateT.run'_eq, hc]
+  pvcgen
 
 /-! ## Logging and caching -/
 
-/- gap(pvcgen, 2026-12-02): logging leaves every event of the output unchanged. `pvcgen` stops at
+/- gap(pvcgen, 2026-12-03): logging leaves every event of the output unchanged. `pvcgen` stops at
 `wp (simulateQ loggingOracle oa).run (fun z => 𝟙⟦p z.1⟧) = wp oa (fun x => 𝟙⟦p x⟧)`. Missing:
 `loggingOracle.fst_map_run_simulateQ` as a step. -/
 example {ι : Type} {spec : OracleSpec ι} [spec.AnswerMeasure] {α : Type}
@@ -95,8 +91,8 @@ example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} [spec.AnswerMeasure]
 /-! ## Lazy and eager sampling
 
 A lazily sampled random oracle and a table sampled up front give every event of the output the
-same probability. gap(pvcgen, 2026-12-02): `pvcgen` stops at the lowered `wp` of the lazy run on
-the left and the integral form on the right. Missing: the library equation
+same probability. gap(pvcgen, 2026-12-03): `pvcgen` stops at the `wp` of the lazy run on the left
+and the average over the tables on the right. Missing: the library equation
 `evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable` as a step. -/
 
 example {D R : Type} [DecidableEq D] [Finite D] [SampleableType R] [SampleableType (D → R)]
@@ -110,7 +106,7 @@ example {D R : Type} [DecidableEq D] [Finite D] [SampleableType R] [SampleableTy
 
 /-! ## A query bound through a handler
 
-gap(pvcgen, 2026-12-02): a computation making at most `n` queries still makes at most `n` under
+gap(pvcgen, 2026-12-03): a computation making at most `n` queries still makes at most `n` under
 the caching oracle. `pvcgen` leaves an `IsTotalQueryBound` goal unchanged. Missing: query bounds
 as a goal form of the program logic, with the handler lemmas
 (`cachingOracle.isTotalQueryBound_run_simulateQ`) as its rules. -/
