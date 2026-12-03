@@ -66,7 +66,7 @@ abbrev annSpec : OracleSpec ((d : D) × Finset (R d)) := fun x => R x.1
 
 /-- Drop the annotations: forward each query to `other` unchanged and answer each annotated read
 `⟨d, Y⟩` with the plain read `d` of `ofFn R`. -/
-@[expose] def forget : QueryImpl (other + annSpec R) (OracleComp (other + ofFn R)) where
+@[expose, simps] def forget : QueryImpl (other + annSpec R) (OracleComp (other + ofFn R)) where
   toFun
     | .inl t => liftM ((other + ofFn R).query (.inl t))
     | .inr x => liftM ((other + ofFn R).query (.inr x.1))
