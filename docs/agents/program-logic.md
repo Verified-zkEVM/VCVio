@@ -198,8 +198,21 @@ the first route that closes it, and a finishing `simp` closes the arithmetic eac
    equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
    `Unary/SimulateQ.lean`, uniform draws as finite averages. A comparison of two expectations of
    one program becomes a comparison of their postconditions on its support
-   (`wp_mono_of_support`), by cases on each indicator.
+   (`wp_mono_of_support`), by cases on each indicator. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` on one
+   program is proved up to bad: each hypothesis `∀ x, A x → …` offers the complement of `A` as
+   the bad event, off which `p` must imply `q` (`prEvent_le_prEvent_add_prEvent_of_imp`), and
+   the route evaluates the probability of the bad event against `ε`.
 5. `programs`: queries and simulations in normal form for the default simp set.
+
+The finishing `simp` reindexes a sum along a bijection in its body with the simprocs
+`reindexSum` and `reindexTsum` (`ToMathlib/Tactic/Simproc/ReindexSum.lean`): when every
+occurrence of `x` in `F x` lies inside a subterm `g x` of the index type, and `g` is bijective,
+`∑ x, F x` becomes `∑ y, G y` with `F x = G (g x)`. The bijection comes from a hypothesis
+`Function.Bijective g`, an equivalence, a group translation (`a + x`, `x + a`, `x - a`, `a * x`,
+`x * a`) or an involution that `simp` checks (`m ^^^ x`, `-x`, `c - x`). So an event of `m ^^^ k`
+for a uniform `k`, as in a one-time pad, has the probability of the same event of `k`, and a
+uniform draw re-randomized through `k ↦ m ^^^ k` changes no expectation. Outside `pvcgen`, pass
+them to `simp` as `simp [↓reindexSum, ↓reindexTsum]`, before other lemmas rewrite the body.
 
 In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
 transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's
