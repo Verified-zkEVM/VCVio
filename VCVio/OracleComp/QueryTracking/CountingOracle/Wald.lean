@@ -26,8 +26,8 @@ inequalities, with expectations over the final state of the run:
   `E[(v / p - n) ^ 2] + ((1 - p) / p) * n₀ ≤ (v₀ / p - n₀) ^ 2 + ((1 - p) / p) * E[n]`.
 
 Here `n` counts trials and `v` counts successes in the final state. Their initial values are
-`n₀` and `v₀`. Earlier answers may determine the next query and when to stop. Both bounds follow from
-`QueryImpl.run_compensated`, since a trial raises the left side and the right side of each
+`n₀` and `v₀`. Earlier answers may determine the next query and when to stop. Both bounds follow
+from `QueryImpl.run_compensated`, since a trial raises the left side and the right side of each
 identity by the same expected amount.
 
 ## Main definitions
@@ -56,8 +56,8 @@ variable {ι σ γ : Type} {spec : OracleSpec ι}
 
 /-- `CountsTrialsUncapped so trials successes p` says that each query `t` of `so`, from each state
 `s`, does one of two things. A nontrial leaves both counts unchanged on every supported
-outcome. A trial increments `trials` by one and increments `successes` by either zero or one. The probability of an increment
-in `successes` is `ENNReal.ofReal p`. -/
+outcome. A trial increments `trials` by one and increments `successes` by either zero or one.
+The probability of an increment in `successes` is `ENNReal.ofReal p`. -/
 @[expose] def CountsTrialsUncapped (so : QueryImpl spec (StateT σ ProbComp))
     (trials successes : σ → ℕ) (p : ℝ) : Prop :=
   ∀ t s,
