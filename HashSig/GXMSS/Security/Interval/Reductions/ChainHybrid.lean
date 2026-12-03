@@ -7,29 +7,29 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainSource
 import all HashSig.GXMSS.Security.Interval.Reductions.ChainSource
-import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
-import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
-import HashSig.GXMSS.Security.Interval.Reductions.FilteredView
+import all HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
+import all HashSig.GXMSS.Security.Interval.Reductions.SplicedView
+import all HashSig.GXMSS.Security.Interval.Reductions.FilteredView
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 import VCVio.OracleComp.EvalDist.Sum
 
 /-!
 # Native selected interval chain hybrids
 
-The named original-domain reductions retain actual public-seed and challenge sampling. A single
-source resampling and filtered finite telescope relates returned source mass to the terminal PRE
-event and the two UD worlds without normalizing failed or missing outcomes.
+The selected source and preimage experiments use the hash’s public-seed sampler. Their success
+probabilities satisfy an additive identity with the real and ideal one-target undetectability
+games. The preimage reduction also accounts for successful guesses made by its fallback.
 -/
 
 public section
 namespace GXMSS.Interval.Reductions.Chain
 open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash
-  GXMSS.Reductions GXMSS.Interval.Reductions GXMSS.IntervalMerkle SyncSignatureUnforgeability
+  GXMSS.Reductions GXMSS.Interval.Reductions GXMSS.IntervalMerkle SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Final-chain predecessor algebra, independent of roots, paths, encodings and histories. -/
 private theorem chainFinalPredecessor_sound
-    (hash : HashInstance PP T X H h w v) (pp : PP) (epoch : Epoch h) (chain : Fin v)
+    (hash : HashInstance PP T X H h w v) (pp : PP) (epoch : Fin (2 ^ h)) (chain : Fin v)
     (digit : Fin (2 ^ w)) (position : Fin (2 ^ w - 1)) (ots answer : H)
     (hsmall : digit.val < 2 ^ w - 1) (hfinal : position.val + 1 = 2 ^ w - 1)
     (hendpoint : hash.chain pp epoch chain digit (2 ^ w - 1 - digit.val) ots = answer) :
@@ -51,7 +51,7 @@ private theorem chainFinalPredecessor_sound
 /-- A strict earlier digit supplies the predecessor at a designated honest cut, using only
 chain recurrence and the concrete cut equality. -/
 private theorem chainCutPredecessor_sound [DecidableEq H]
-    (hash : HashInstance PP T X H h w v) (pp : PP) (epoch : Epoch h) (chain : Fin v)
+    (hash : HashInstance PP T X H h w v) (pp : PP) (epoch : Fin (2 ^ h)) (chain : Fin v)
     (forgedDigit honestDigit : Fin (2 ^ w)) (position : Fin (2 ^ w - 1))
     (honestOTS forgedOTS : H) (hsmaller : forgedDigit.val < honestDigit.val)
     (hposition : position.val + 1 = honestDigit.val)
@@ -89,8 +89,9 @@ private noncomputable def chainUDExplicitProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -101,9 +102,9 @@ private noncomputable def chainUDExplicitProgram
     let fillers ← sampleFillers I H
     let guess := activeGuess I selector
     let response ← SM_DT_UD_response world (chainUDProblem P) pp
-      (P.chainTweak (guessedEpoch guess, guessedChain guess, hybrid))
-    if hybrid.val < (guessedPosition guess).val then
-      let splice : Guess h w v := (guessedEpoch guess, guessedChain guess, hybrid)
+      (P.chainTweak (guess.epoch, guess.chain, hybrid))
+    if hybrid.val < guess.position.val then
+      let splice : Guess h w v := (guess.epoch, guess.chain, hybrid)
       let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
         A pp splice response starts
       pure (intervalSelectedChainObservation P enc K I fillers guess out)
@@ -114,8 +115,9 @@ private noncomputable def chainUDFilteredProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -126,9 +128,9 @@ private noncomputable def chainUDFilteredProgram
     let fillers ← sampleFillers I H
     let guess := activeGuess I selector
     let response ← SM_DT_UD_response world (chainUDProblem P) pp
-      (P.chainTweak (guessedEpoch guess, guessedChain guess, hybrid))
-    if hybrid.val < (guessedPosition guess).val then
-      let splice : Guess h w v := (guessedEpoch guess, guessedChain guess, hybrid)
+      (P.chainTweak (guess.epoch, guess.chain, hybrid))
+    if hybrid.val < guess.position.val then
+      let splice : Guess h w v := (guess.epoch, guess.chain, hybrid)
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
         A pp guess splice response starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
@@ -139,8 +141,9 @@ private noncomputable def chainUDChainCutProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -152,10 +155,10 @@ private noncomputable def chainUDChainCutProgram
     let guess := activeGuess I selector
     let x ← ($ᵗ H : ProbComp H)
     let response := match world with
-      | .real => P.chain pp (guessedEpoch guess) (guessedChain guess) hybrid.val 1 x
+      | .real => P.chain pp guess.epoch guess.chain hybrid.val 1 x
       | .ideal => x
-    if hybrid.val < (guessedPosition guess).val then
-      let splice : Guess h w v := (guessedEpoch guess, guessedChain guess, hybrid)
+    if hybrid.val < guess.position.val then
+      let splice : Guess h w v := (guess.epoch, guess.chain, hybrid)
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
         A pp guess splice response starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
@@ -193,8 +196,10 @@ private theorem chainUDExperiment_eq_explicit
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (world : SM_DT_UD_World) :
     SM_DT_UD_Experiment world (chainUndetectabilityReduction P enc K I hv hw A) =
       (letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
@@ -216,13 +221,14 @@ private theorem chainUDExplicit_mass_eq_filtered
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) :
     𝒟[chainUDExplicitProgram P enc K I A world] {true} =
       𝒟[chainUDFilteredProgram P enc K I A world] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainUDExplicitProgram chainUDFilteredProgram
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
@@ -238,11 +244,11 @@ private theorem chainUDExplicit_mass_eq_filtered
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
   intro response _
   let guess := activeGuess I selector
-  by_cases hj : hybrid.val < (guessedPosition guess).val
+  by_cases hj : hybrid.val < guess.position.val
   · simp only [show activeGuess I selector = guess from rfl, hj, ↓reduceIte]
     simpa only [map_eq_bind_pure_comp, Function.comp_def] using
       intervalSelectedSplice_mass_eq_filtered P enc K I A pp fillers guess
-        (guessedEpoch guess, guessedChain guess, hybrid) response starts
+        (guess.epoch, guess.chain, hybrid) response starts
   · simp only [show activeGuess I selector = guess from rfl, hj, ↓reduceIte]
 
 private theorem chainUDFiltered_mass_eq_chainCut
@@ -250,13 +256,14 @@ private theorem chainUDFiltered_mass_eq_chainCut
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) :
     𝒟[chainUDFilteredProgram P enc K I A world] {true} =
       𝒟[chainUDChainCutProgram P enc K I A world] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainUDFilteredProgram chainUDChainCutProgram
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
@@ -271,15 +278,15 @@ private theorem chainUDFiltered_mass_eq_chainCut
   intro fillers _
   let guess := activeGuess I selector
   let continuation : H → ProbComp Bool := fun response =>
-    if hybrid.val < (guessedPosition guess).val then do
+    if hybrid.val < guess.position.val then do
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
-        A pp guess (guessedEpoch guess, guessedChain guess, hybrid) response starts
+        A pp guess (guess.epoch, guess.chain, hybrid) response starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
     else pure false
   cases world with
   | real =>
     exact congrArg (fun d : MeasureTheory.Measure Bool => d {true})
-      (chainUD_real_response_bind_chain P pp (guessedEpoch guess) (guessedChain guess)
+      (chainUD_real_response_bind_chain P pp guess.epoch guess.chain
         hybrid continuation)
   | ideal => rfl
 
@@ -288,8 +295,10 @@ private theorem chainUDExperiment_true_eq_chainCut
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v))
     (world : SM_DT_UD_World) :
     𝒟[SM_DT_UD_Experiment world (chainUndetectabilityReduction P enc K I hv hw A)] {true} =
       𝒟[chainUDChainCutProgram P enc K I A world] {true} := by
@@ -302,29 +311,30 @@ private theorem intervalFinalPreimage_sound
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (fillers : Fillers I H)
-    (guess : Guess h w v) (response : H) (starts : Epoch h → Fin v → H)
-    (out : Result PP H M R h v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
+    (guess : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (out : ChainSpliceResult PP H M R h v)
     (hout : out ∈ support (runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts))
     (hwin : intervalSelectedChainObservation P enc K I fillers guess out = true)
     (word : Codeword v (2 ^ w)) (i : Fin v)
     (hword : let pk := out.pk
       let (epoch, message, signature) := out.forgery
-      enc.value pk.seed message signature.randomizer epoch = some word)
-    (hi : findNonMaximumCoordinate word = some i)
-    (hepoch : let (epoch, _, _) := out.forgery; guessedEpoch guess = epoch)
-    (hchain : guessedChain guess = i)
-    (hfinal : (guessedPosition guess).val + 1 = 2 ^ w - 1) :
+      enc.encode pk.seed message signature.randomizer epoch = some word)
+    (hi : findNonMaximum word = some i)
+    (hepoch : let (epoch, _, _) := out.forgery; guess.epoch = epoch)
+    (hchain : guess.chain = i)
+    (hfinal : guess.position.val + 1 = 2 ^ w - 1) :
     let (epoch, _, signature) := out.forgery
     TweakableHash.eval P.thf pp (P.chainTweak
-      (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+      (guess.epoch, guess.chain, guess.position))
       (P.digestInput (P.chain pp epoch i (word i)
         (2 ^ w - 2 - (word i).val) (signature.ots i))) = response := by
   rcases out with ⟨pk, sk, ⟨epoch, message, signature⟩, history⟩
   dsimp only at hepoch
-  let out : Result PP H M R h v := ⟨pk, sk, (epoch, message, signature), history⟩
+  let out : ChainSpliceResult PP H M R h v := ⟨pk, sk, (epoch, message, signature), history⟩
   obtain ⟨hseed, hendpoints⟩ := runContextSpliced_support_keys P enc K
     (intervalChainContext P I fillers) A pp guess response starts out hout
   have hrem := hwin
@@ -337,9 +347,9 @@ private theorem intervalFinalPreimage_sound
     rw [hendpoints, ← hepoch, ← hchain]
     exact splicedEndpoints_guess_final P pp guess response starts hfinal
   rw [hselected] at hendpoint
-  have hsmall := findNonMaximumCoordinate_sound word hi
+  have hsmall := findNonMaximum_sound hi
   have heval := chainFinalPredecessor_sound P pp epoch i (word i)
-    (guessedPosition guess) (signature.ots i) response hsmall hfinal hendpoint.symm
+    guess.position (signature.ots i) response hsmall hfinal hendpoint.symm
   simpa only [hepoch, hchain] using heval
 
 private theorem extractChainPreimageWithFallback_sound
@@ -347,15 +357,16 @@ private theorem extractChainPreimageWithFallback_sound
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (fillers : Fillers I H)
-    (guess : Guess h w v) (response : H) (starts : Epoch h → Fin v → H) (fallback : H)
-    (out : Result PP H M R h v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
+    (guess : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H) (fallback : H)
+    (out : ChainSpliceResult PP H M R h v)
     (hout : out ∈ support (runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts))
     (hwin : intervalSelectedChainObservation P enc K I fillers guess out = true) :
     TweakableHash.eval P.thf pp (P.chainTweak
-      (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+      (guess.epoch, guess.chain, guess.position))
       (P.digestInput (
         extractChainPreimageWithFallback P enc K I fillers guess fallback out)) = response := by
   obtain ⟨hseed, _⟩ := runContextSpliced_support_keys P enc K (intervalChainContext P I fillers)
@@ -369,18 +380,19 @@ private theorem extractChainPreimageWithFallback_sound
   rw [hseed] at hsel
   cases hentry : history epoch with
   | none =>
-      cases hword : enc.value pp message signature.randomizer epoch with
+      cases hword : enc.encode pp message signature.randomizer epoch with
       | none => simp [hentry, hword] at hsel
       | some word =>
-        cases hi : findNonMaximumCoordinate word with
+        cases hi : findNonMaximum word with
         | none => simp [hentry, hword, hi] at hsel
         | some i =>
-          have hs : guessedEpoch guess = epoch ∧ guessedChain guess = i ∧
-              (guessedPosition guess).val + 1 = 2 ^ w - 1 := by
+          have hs : guess.epoch = epoch ∧ guess.chain = i ∧
+              guess.position.val + 1 = 2 ^ w - 1 := by
             simpa [hentry, hword, hi] using hsel
           rcases hs with ⟨hepoch, hchain, hfinal⟩
           have heval := intervalFinalPreimage_sound P enc K I A pp fillers guess response starts
-            (⟨pk, sk, (epoch, message, signature), history⟩ : Result PP H M R h v) hout hwin
+            (⟨pk, sk, (epoch, message, signature), history⟩ : ChainSpliceResult PP H M R h v)
+            hout hwin
             word i (by dsimp only; rw [hseed]; exact hword) hi hepoch hchain hfinal
           simp only [extractChainPreimageWithFallback, hwin, Bool.true_eq_false,
             ite_false, hentry]
@@ -391,18 +403,19 @@ private theorem extractChainPreimageWithFallback_sound
     rcases entry with ⟨first, answer⟩
     cases answer with
     | none =>
-        cases hword : enc.value pp message signature.randomizer epoch with
+        cases hword : enc.encode pp message signature.randomizer epoch with
         | none => simp [hentry, hword] at hsel
         | some word =>
-          cases hi : findNonMaximumCoordinate word with
+          cases hi : findNonMaximum word with
           | none => simp [hentry, hword, hi] at hsel
           | some i =>
-            have hs : guessedEpoch guess = epoch ∧ guessedChain guess = i ∧
-                (guessedPosition guess).val + 1 = 2 ^ w - 1 := by
+            have hs : guess.epoch = epoch ∧ guess.chain = i ∧
+                guess.position.val + 1 = 2 ^ w - 1 := by
               simpa [hentry, hword, hi] using hsel
             rcases hs with ⟨hepoch, hchain, hfinal⟩
             have heval := intervalFinalPreimage_sound P enc K I A pp fillers guess response starts
-              (⟨pk, sk, (epoch, message, signature), history⟩ : Result PP H M R h v) hout hwin
+              (⟨pk, sk, (epoch, message, signature), history⟩ : ChainSpliceResult PP H M R h v)
+              hout hwin
               word i (by dsimp only; rw [hseed]; exact hword) hi hepoch hchain hfinal
             simp only [extractChainPreimageWithFallback, hwin, Bool.true_eq_false,
             ite_false, hentry]
@@ -410,22 +423,22 @@ private theorem extractChainPreimageWithFallback_sound
             simp only [hi]
             exact heval
     | some honest =>
-      cases hhonest : enc.value pp first honest.randomizer epoch with
+      cases hhonest : enc.encode pp first honest.randomizer epoch with
       | none => simp [hentry, hhonest] at hsel
       | some honestWord =>
-        cases hforged : enc.value pp message signature.randomizer epoch with
+        cases hforged : enc.encode pp message signature.randomizer epoch with
         | none => simp [hentry, hhonest, hforged] at hsel
         | some forgedWord =>
-          cases hi : (Fin.find? fun j => decide (forgedWord j < honestWord j)) with
+          cases hi : findLt forgedWord honestWord with
           | none => simp [hentry, hhonest, hforged, hi] at hsel
           | some i =>
-            have hs : guessedEpoch guess = epoch ∧ guessedChain guess = i ∧
-                (guessedPosition guess).val + 1 = (honestWord i).val := by
+            have hs : guess.epoch = epoch ∧ guess.chain = i ∧
+                guess.position.val + 1 = (honestWord i).val := by
               simpa [hentry, hhonest, hforged, hi] using hsel
             rcases hs with ⟨hepoch, hchain, hposition⟩
             obtain ⟨wr, hsig, hwr⟩ := runContextSpliced_successful_record_signature P enc K
               (intervalChainContext P I fillers) A pp guess response starts
-              (⟨pk, sk, (epoch, message, signature), history⟩ : Result PP H M R h v)
+              (⟨pk, sk, (epoch, message, signature), history⟩ : ChainSpliceResult PP H M R h v)
               hout epoch first honest hentry
             have hr : honest.randomizer = wr.2 := by rw [hsig]; rfl
             have hwordEq : wr.1 = honestWord := by
@@ -445,12 +458,12 @@ private theorem extractChainPreimageWithFallback_sound
             rw [hseed] at hcut
             simp only [hhonest, hforged, hi] at hcut
             have hcutEq := of_decide_eq_true hcut
-            have hsmaller := of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
+            have hsmaller := findLt_sound hi
             obtain ⟨preimage, hfind, heval⟩ := chainCutPredecessor_sound P pp epoch i
-              (forgedWord i) (honestWord i) (guessedPosition guess) (honest.ots i) (signature.ots i)
+              (forgedWord i) (honestWord i) guess.position (honest.ots i) (signature.ots i)
               hsmaller hposition hcutEq
             have heval' : TweakableHash.eval P.thf pp (P.chainTweak
-                (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+                (guess.epoch, guess.chain, guess.position))
                 (P.digestInput preimage) = response := by
               simpa only [hepoch, hchain, hsigAnswer] using heval
             simp only [extractChainPreimageWithFallback, hwin, Bool.true_eq_false,
@@ -464,26 +477,28 @@ private theorem extractChainPreimage_sound
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (fillers : Fillers I H)
-    (guess : Guess h w v) (response : H) (starts : Epoch h → Fin v → H)
-    (out : Result PP H M R h v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
+    (guess : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H)
+    (out : ChainSpliceResult PP H M R h v)
     (hout : out ∈ support (runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts))
     (hwin : intervalSelectedChainObservation P enc K I fillers guess out = true) :
     TweakableHash.eval P.thf pp (P.chainTweak
-      (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+      (guess.epoch, guess.chain, guess.position))
       (P.digestInput (extractChainPreimage P enc K I fillers guess starts out)) = response := by
   exact extractChainPreimageWithFallback_sound P enc K I A pp fillers guess response starts
-    (starts (guessedEpoch guess) (guessedChain guess)) out hout hwin
+    (starts guess.epoch guess.chain) out hout hwin
 
 private noncomputable def chainPRESelectedProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -493,7 +508,7 @@ private noncomputable def chainPRESelectedProgram
     let fillers ← sampleFillers I H
     let hidden ← ($ᵗ H : ProbComp H)
     let guess := activeGuess I selector
-    let tweak := P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess)
+    let tweak := P.chainTweak (guess.epoch, guess.chain, guess.position)
     let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
     let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts
@@ -504,8 +519,9 @@ private noncomputable def chainPREFilteredProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -515,7 +531,7 @@ private noncomputable def chainPREFilteredProgram
     let fillers ← sampleFillers I H
     let hidden ← ($ᵗ H : ProbComp H)
     let guess := activeGuess I selector
-    let tweak := P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess)
+    let tweak := P.chainTweak (guess.epoch, guess.chain, guess.position)
     let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
     let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
       A pp guess guess response starts
@@ -526,8 +542,9 @@ private noncomputable def chainTerminalBackProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -537,8 +554,8 @@ private noncomputable def chainTerminalBackProgram
     let fillers ← sampleFillers I H
     let hidden ← ($ᵗ H : ProbComp H)
     let guess := activeGuess I selector
-    let response := P.chain pp (guessedEpoch guess) (guessedChain guess)
-      (guessedPosition guess).val 1 hidden
+    let response := P.chain pp guess.epoch guess.chain
+      guess.position.val 1 hidden
     let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
       A pp guess guess response starts
     pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
@@ -548,8 +565,9 @@ private noncomputable def chainPREExplicitProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -559,7 +577,7 @@ private noncomputable def chainPREExplicitProgram
     let fillers ← sampleFillers I H
     let hidden ← ($ᵗ H : ProbComp H)
     let guess := activeGuess I selector
-    let tweak := P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess)
+    let tweak := P.chainTweak (guess.epoch, guess.chain, guess.position)
     let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
     let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts
@@ -595,8 +613,10 @@ private theorem chainPREExperiment_eq_explicit
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     SM_DT_PRE_Experiment (selectedChainPreimageReduction P enc K I hv hw A) =
       chainPREExplicitProgram P enc K I A := by
   unfold SM_DT_PRE_Experiment selectedChainPreimageReduction chainPREExplicitProgram chainPREPick
@@ -615,8 +635,10 @@ noncomputable def selectedPreimageExperiment
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
   letI : NeZero (2 ^ w - 1) := ⟨by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0)
@@ -630,8 +652,10 @@ theorem selectedPreimageMass_le_advantage
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[selectedPreimageExperiment P enc K I hv hw A] {true} ≤
       SM_DT_PRE_Advantage (selectedChainPreimageReduction P enc K I hv hw A) := by
   let : NeZero v := ⟨Nat.ne_of_gt hv⟩
@@ -658,7 +682,7 @@ theorem selectedPreimageMass_le_advantage
   by_cases hselected : intervalSelectedChainObservation P enc K I fillers guess out = true
   · have heval := extractChainPreimage_sound P enc K I A pp fillers guess
       (TweakableHash.eval P.thf pp
-        (P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+        (P.chainTweak (guess.epoch, guess.chain, guess.position))
           (P.digestInput hidden))
       starts out hout hselected
     have hwin := heval
@@ -674,14 +698,15 @@ private noncomputable def jointZeroRealProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := do
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := do
   let (pp, guess, fillers) ← jointOuterDraw P I
   let starts ← GXMSS.sampleStarts H h v
   let x ← ($ᵗ H : ProbComp H)
-  let zero : Guess h w v := (guessedEpoch guess, guessedChain guess, Fin.ofNat (2 ^ w - 1) 0)
+  let zero : Guess h w v := (guess.epoch, guess.chain, Fin.ofNat (2 ^ w - 1) 0)
   let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp guess
-    zero (P.chain pp (guessedEpoch guess) (guessedChain guess) 0 1 x) starts
+    zero (P.chain pp guess.epoch guess.chain 0 1 x) starts
   pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
 
 private noncomputable def jointTerminalProgram
@@ -689,13 +714,14 @@ private noncomputable def jointTerminalProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := do
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := do
   let (pp, guess, fillers) ← jointOuterDraw P I
   let starts ← GXMSS.sampleStarts H h v
   let x ← ($ᵗ H : ProbComp H)
-  let response := P.chain pp (guessedEpoch guess) (guessedChain guess)
-    (guessedPosition guess).val 1 x
+  let response := P.chain pp guess.epoch guess.chain
+    guess.position.val 1 x
   let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
     A pp guess guess response starts
   pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
@@ -705,18 +731,19 @@ private noncomputable def jointUDFrontProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) : ProbComp Bool := do
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) : ProbComp Bool := do
   let (pp, guess, fillers) ← jointOuterDraw P I
   let hybrid ← ($ᵗ (Fin (2 ^ w - 1)) : ProbComp (Fin (2 ^ w - 1)))
   let starts ← GXMSS.sampleStarts H h v
   let x ← ($ᵗ H : ProbComp H)
   let response := match world with
-    | .real => P.chain pp (guessedEpoch guess) (guessedChain guess) hybrid.val 1 x
+    | .real => P.chain pp guess.epoch guess.chain hybrid.val 1 x
     | .ideal => x
-  if hybrid.val < (guessedPosition guess).val then
+  if hybrid.val < guess.position.val then
     let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp guess
-      (guessedEpoch guess, guessedChain guess, Fin.ofNat (2 ^ w - 1) hybrid.val) response starts
+      (guess.epoch, guess.chain, Fin.ofNat (2 ^ w - 1) hybrid.val) response starts
     pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
   else pure false
 
@@ -725,8 +752,9 @@ private theorem joint_native_returned_mass_telescope
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[jointZeroRealProgram P enc K I A] {true} +
         ((2 ^ w - 1 : ℕ) : ℝ≥0∞) * 𝒟[jointUDFrontProgram P enc K I A .ideal] {true} =
       𝒟[jointTerminalProgram P enc K I A] {true} +
@@ -768,13 +796,14 @@ private theorem chainUDChainCut_mass_eq_front
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (world : SM_DT_UD_World) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (world : SM_DT_UD_World) :
     𝒟[chainUDChainCutProgram P enc K I A world] {true} =
       𝒟[jointUDFrontProgram P enc K I A world] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainUDChainCutProgram jointUDFrontProgram jointOuterDraw
   simp only [bind_assoc, pure_bind]
@@ -783,15 +812,15 @@ private theorem chainUDChainCut_mass_eq_front
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
   intro selector _
   let guess := activeGuess I selector
-  let F : Fin (2 ^ w - 1) → (Epoch h → Fin v → H) → Fillers I H → ProbComp Bool :=
+  let F : Fin (2 ^ w - 1) → (Fin (2 ^ h) → Fin v → H) → Fillers I H → ProbComp Bool :=
     fun hybrid starts fillers => do
       let x ← ($ᵗ H : ProbComp H)
       let response := match world with
-        | .real => P.chain pp (guessedEpoch guess) (guessedChain guess) hybrid.val 1 x
+        | .real => P.chain pp guess.epoch guess.chain hybrid.val 1 x
         | .ideal => x
-      if hybrid.val < (guessedPosition guess).val then
+      if hybrid.val < guess.position.val then
         let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
-          A pp guess (guessedEpoch guess, guessedChain guess, hybrid) response starts
+          A pp guess (guess.epoch, guess.chain, hybrid) response starts
         pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
       else pure false
   have hswap : 𝒟[do
@@ -825,13 +854,14 @@ private theorem chainPRESelected_mass_eq_filtered
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[chainPRESelectedProgram P enc K I A] {true} =
       𝒟[chainPREFilteredProgram P enc K I A] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainPRESelectedProgram chainPREFilteredProgram
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
@@ -848,7 +878,7 @@ private theorem chainPRESelected_mass_eq_filtered
   simpa only [map_eq_bind_pure_comp, Function.comp_def] using
     intervalSelectedSplice_mass_eq_filtered P enc K I A pp fillers guess guess
       (TweakableHash.eval P.thf pp
-        (P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess))
+        (P.chainTweak (guess.epoch, guess.chain, guess.position))
           (P.digestInput hidden))
         starts
 
@@ -857,13 +887,14 @@ private theorem chainPREFiltered_mass_eq_terminalBack
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[chainPREFilteredProgram P enc K I A] {true} =
       𝒟[chainTerminalBackProgram P enc K I A] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainPREFilteredProgram chainTerminalBackProgram
   apply evalDist_bind_apply_congr_of_support _ _ _ (measurableSet_singleton true)
@@ -879,8 +910,8 @@ private theorem chainPREFiltered_mass_eq_terminalBack
     let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
       A pp guess guess response starts
     pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
-  have hprojection := chainUD_real_response_bind_chain P pp (guessedEpoch guess)
-    (guessedChain guess) (guessedPosition guess) continuation
+  have hprojection := chainUD_real_response_bind_chain P pp guess.epoch
+    guess.chain guess.position continuation
   simpa only [SM_DT_UD_response, chainUDProblem, SM_DT_UD_Problem.standalone,
     id_eq, continuation, guess, bind_assoc, pure_bind] using
     congrArg (fun d : MeasureTheory.Measure Bool => d {true}) hprojection
@@ -890,13 +921,14 @@ private theorem chainTerminalBack_mass_eq_front
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[chainTerminalBackProgram P enc K I A] {true} =
       𝒟[jointTerminalProgram P enc K I A] {true} := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   let : MeasurableSpace (Fillers I H) := ⊤
   unfold chainTerminalBackProgram jointTerminalProgram jointOuterDraw
   simp only [bind_assoc, pure_bind]
@@ -914,8 +946,10 @@ private noncomputable def zeroRealFilteredExperiment
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
   letI : NeZero (2 ^ w - 1) := ⟨by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0)
@@ -930,8 +964,10 @@ private theorem selectedChain_native_telescope
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[zeroRealFilteredExperiment P enc K I hv hw A] {true} +
         ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
           𝒟[SM_DT_UD_Experiment .ideal (chainUndetectabilityReduction P enc K I hv hw A)] {true} =
@@ -956,26 +992,27 @@ private theorem fixedSelectedSource_mass_eq_zeroReal
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) (pp : PP) (guess : Guess h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (fillers : Fillers I H) :
     𝒟[fixedSelectedSourceProgram P enc K I A pp guess fillers] {true} =
       𝒟[do
         let starts ← GXMSS.sampleStarts H h v
         let x ← ($ᵗ H : ProbComp H)
         let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers) A pp guess
-          (guessedEpoch guess, guessedChain guess, Fin.ofNat (2 ^ w - 1) 0)
-          (P.chain pp (guessedEpoch guess) (guessedChain guess) 0 1 x) starts
+          (guess.epoch, guess.chain, Fin.ofNat (2 ^ w - 1) 0)
+          (P.chain pp guess.epoch guess.chain 0 1 x) starts
         pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))]
         {true} := by
   let : MeasurableSpace H := ⊤
-  let : MeasurableSpace (Epoch h → Fin v → H) := ⊤
+  let : MeasurableSpace (Fin (2 ^ h) → Fin v → H) := ⊤
   have hn : 0 < 2 ^ w - 1 := Nat.pos_of_ne_zero (NeZero.ne _)
-  let zero : Guess h w v := (guessedEpoch guess, guessedChain guess, ⟨0, hn⟩)
+  let zero : Guess h w v := (guess.epoch, guess.chain, ⟨0, hn⟩)
   let source : ProbComp Bool := do
     let starts ← GXMSS.sampleStarts H h v
-    let response := P.chain pp (guessedEpoch guess) (guessedChain guess) 0
-      ((guessedPosition guess).val + 1) (starts (guessedEpoch guess) (guessedChain guess))
+    let response := P.chain pp guess.epoch guess.chain 0
+      (guess.position.val + 1) (starts guess.epoch guess.chain)
     let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts
     pure (intervalSelectedChainObservation P enc K I fillers guess out)
@@ -989,35 +1026,35 @@ private theorem fixedSelectedSource_mass_eq_zeroReal
     apply bind_congr
     rintro ⟨publicKey, forgery, history⟩
     rfl
-  have hpoint (starts : Epoch h → Fin v → H) :
+  have hpoint (starts : Fin (2 ^ h) → Fin v → H) :
       𝒟[do
-        let response := P.chain pp (guessedEpoch guess) (guessedChain guess) 0
-          ((guessedPosition guess).val + 1) (starts (guessedEpoch guess) (guessedChain guess))
+        let response := P.chain pp guess.epoch guess.chain 0
+          (guess.position.val + 1) (starts guess.epoch guess.chain)
         let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
           A pp guess response starts
         pure (intervalSelectedChainObservation P enc K I fillers guess out)] {true} =
       𝒟[do
-        let response := P.chain pp (guessedEpoch guess) (guessedChain guess) 0 1
-          (starts (guessedEpoch guess) (guessedChain guess))
+        let response := P.chain pp guess.epoch guess.chain 0 1
+          (starts guess.epoch guess.chain)
         let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
           A pp guess zero response starts
         pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))]
         {true} := by
     have hfilter := intervalSelectedSplice_mass_eq_filtered P enc K I A pp fillers guess guess
-      (P.chain pp (guessedEpoch guess) (guessedChain guess) 0
-        ((guessedPosition guess).val + 1) (starts (guessedEpoch guess) (guessedChain guess))) starts
+      (P.chain pp guess.epoch guess.chain 0
+        (guess.position.val + 1) (starts guess.epoch guess.chain)) starts
     have hcut := runContextFilteredSpliced_honest_from_zero P enc K
       (intervalChainContext P I fillers) A pp guess starts hn
     rw [← hcut] at hfilter
     simpa only [zero, map_eq_bind_pure_comp, Function.comp_def] using hfilter
-  have hzero : (guessedPosition zero).val = 0 := rfl
+  have hzero : zero.position.val = 0 := rfl
   have hresample := intervalSelectedSplice_zero_real_resampling P enc K I A pp fillers
     guess zero hzero hn rfl rfl
   have hmass : 𝒟[source] {true} =
       𝒟[do
         let starts ← GXMSS.sampleStarts H h v
-        let response := P.chain pp (guessedEpoch guess) (guessedChain guess) 0 1
-          (starts (guessedEpoch guess) (guessedChain guess))
+        let response := P.chain pp guess.epoch guess.chain 0 1
+          (starts guess.epoch guess.chain)
         let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
           A pp guess zero response starts
         pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))]
@@ -1030,13 +1067,13 @@ private theorem fixedSelectedSource_mass_eq_zeroReal
   have hswap := OracleComp.evalDist_bind_bind_swap ($ᵗ H : ProbComp H) (GXMSS.sampleStarts H h v)
     (fun x starts => do
       let out ← runContextFilteredSpliced P enc K (intervalChainContext P I fillers)
-        A pp guess zero (P.chain pp (guessedEpoch guess) (guessedChain guess) 0 1 x) starts
+        A pp guess zero (P.chain pp guess.epoch guess.chain 0 1 x) starts
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess)))
   have hzeroFin : (⟨0, hn⟩ : Fin (2 ^ w - 1)) = Fin.ofNat (2 ^ w - 1) 0 := by
     apply Fin.ext
     simp
   exact hresample.trans (by
-    simpa only [zero, guessedEpoch, guessedChain, hzeroFin] using
+    simpa only [zero, Guess.epoch, Guess.chain, hzeroFin] using
       congrArg (fun d : MeasureTheory.Measure Bool => d {true}) hswap)
 
 private theorem selectedSource_mass_eq_zeroReal
@@ -1044,8 +1081,10 @@ private theorem selectedSource_mass_eq_zeroReal
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[selectedSourceExperiment P enc K I hv hw A] {true} =
       𝒟[zeroRealFilteredExperiment P enc K I hv hw A] {true} := by
   let : NeZero v := ⟨Nat.ne_of_gt hv⟩
@@ -1066,8 +1105,10 @@ theorem selectedSource_native_telescope
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     𝒟[selectedSourceExperiment P enc K I hv hw A] {true} +
         ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
           𝒟[SM_DT_UD_Experiment .ideal (chainUndetectabilityReduction P enc K I hv hw A)] {true} =
@@ -1085,8 +1126,10 @@ noncomputable def chainPreimageReduction
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     SM_DT_PRE_Adversary (chainPREProblem P) := by
   letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
   letI : NeZero (2 ^ w - 1) := ⟨by
@@ -1112,8 +1155,9 @@ private noncomputable def fixedFallbackPREExplicitProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (A : SchemeAdversary PP H M R h v) : ProbComp Bool := by
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ProbComp Bool := by
   letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
@@ -1123,7 +1167,7 @@ private noncomputable def fixedFallbackPREExplicitProgram
     let fillers ← sampleFillers I H
     let hidden ← ($ᵗ H : ProbComp H)
     let guess := activeGuess I selector
-    let tweak := P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess)
+    let tweak := P.chainTweak (guess.epoch, guess.chain, guess.position)
     let response := TweakableHash.eval P.thf pp tweak (P.digestInput hidden)
     let out ← runContextSpliced P enc K (intervalChainContext P I fillers)
       A pp guess response starts
@@ -1138,8 +1182,10 @@ private theorem fixedFallbackPREExperiment_eq_explicit
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
     SM_DT_PRE_Experiment (chainPreimageReduction P enc K I hv hw A) =
       fixedFallbackPREExplicitProgram P enc K I A := by
   unfold SM_DT_PRE_Experiment chainPreimageReduction
