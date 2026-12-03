@@ -1,0 +1,25 @@
+name = "VCVioFoxglove"
+defaultTargets = ["VCVioFoxglove", "VCVioFoxgloveExamples"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "VCVio"
+path = ".."
+
+# Lake resolves direct dependencies in reverse order: Foxglove's Mathlib pin is VCVio's.
+[[require]]
+name = "foxglove"
+git = "https://github.com/NethermindEth/Foxglove"
+rev = "6093a8e7219bdb3c92990e70fff7749093a7b9ba"
+
+[[lean_lib]]
+name = "VCVioFoxglove"
+leanOptions = {warningAsError = true}
+
+[[lean_lib]]
+name = "VCVioFoxgloveExamples"
+leanOptions = {warningAsError = true}
