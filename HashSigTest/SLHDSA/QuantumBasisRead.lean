@@ -52,7 +52,11 @@ private theorem eval_measureAnswer (scheme : Game.ExternalScheme FIPS205.Answer 
 
 private def directRead (x : Address B) (next : FIPS205.Answer → Program B E) : Program B E :=
   .block (liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query (.inl (.inr x.bytes))))
-    (by apply (allQueriesSatisfy_query_iff ..).2; simpa [Address.bytes] using x.1.isLt) next
+    (by
+      apply (allQueriesSatisfy_query_iff ..).2
+      change x.bytes.length ≤ B
+      rw [x.bytes_length]
+      exact Nat.le_of_lt_succ x.1.isLt) next
 
 /-- Query a basis address, sign, reread that address and measure the saved answer.
 The continuation receives the signing response, the classical answer and the measured answer. -/

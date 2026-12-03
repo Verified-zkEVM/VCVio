@@ -212,3 +212,5 @@ Related component reductions use multi-target challenge interfaces. The QROM
 proof above classifies verifier inputs directly in the canonical table.
 [Repaired SPHINCS+ proof](https://eprint.iacr.org/2022/346) ·
 [EasyCrypt development](https://eprint.iacr.org/2024/910)
+
+[Public game API regressions](../../HashSigTest/SLHDSA/QuantumGameAPI.lean)
