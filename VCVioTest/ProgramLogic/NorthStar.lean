@@ -31,29 +31,24 @@ A step falls into one of three kinds.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Structure (`NorthStar/Structure.lean`) | 8 | 1 | 6 |
-| One sample (`NorthStar/OneSample.lean`) | 2 | 0 | 9 |
-| Expectation (`NorthStar/Expectation.lean`) | 3 | 0 | 8 |
-| Calculation (`NorthStar/Calculation.lean`) | 0 | 0 | 5 |
-| Stateful oracle (`NorthStar/StatefulOracle.lean`) | 2 | 0 | 5 |
-| Game hop (`NorthStar/GameHop.lean`) | 0 | 0 | 4 |
-| Total | 15 | 1 | 37 |
+| Structure (`NorthStar/Structure.lean`) | 13 | 2 | 0 |
+| One sample (`NorthStar/OneSample.lean`) | 9 | 0 | 2 |
+| Expectation (`NorthStar/Expectation.lean`) | 11 | 0 | 0 |
+| Calculation (`NorthStar/Calculation.lean`) | 1 | 0 | 4 |
+| Stateful oracle (`NorthStar/StatefulOracle.lean`) | 3 | 0 | 4 |
+| Game hop (`NorthStar/GameHop.lean`) | 2 | 0 | 2 |
+| Total | 39 | 2 | 12 |
 
-The gaps come from a few causes, each described in the tier where it first appears. Each cause
-is a checklist item in Phase A of #1155, except the event algebra of the third, which is generic
-and tracked in Verified-zkEVM/PolyFun#619.
+The two hints are the parity facts in the step conditions of two loops, whose invariants are
+given in core's form. The gaps come from a few causes, each described in the tier where it
+appears. Each is a checklist item in Phase A of #1155.
 
-* An event over `x.run s` for a `StateT`, `ReaderT` or `WriterT` program, including the run of a
-  stateful handler, lowers to `wp` of an `OracleComp` program applied to a state, and no rule
-  turns it back into a transformer triple (`Structure`, `StatefulOracle`).
-* An equality or upper bound on the event of a uniform draw lowers to an unevaluated integral
-  `∫⁻ y, y ∂𝒟[…]`; only lower bounds reach the averaged form `(∑' x, …) / Nat.card α`
-  (`OneSample`, `Calculation`).
-* An event over a sequence of draws, `Pr{let x ← oa; let y ← ob}[r x y]`, is matched by neither the
-  swap planner nor the laws of the event algebra, and a comparison of two events lowers each side
-  separately (`Expectation`, `GameHop`).
-* The finish does not use hypotheses, does not unfold recursive definitions, and applies no library
-  `Pr` bound (`Structure`, `Calculation`, `StatefulOracle`).
-* On an equality of two events that differ by a re-randomized draw, `pvcgen` steps through the
-  shared draw to a relational goal that has lost the bijection (`GameHop`).
+* An event of a uniform draw transported along a bijection, such as `k ↦ m ^^^ k` in a one-time
+  pad, leaves two averages over the draw that differ by a reindexing (`OneSample`, `GameHop`).
+* A bound over an opaque prefix by a bound on every continuation, a library `Pr` bound whose
+  hypotheses are in context, and recursions that a reader proves by induction (`Calculation`).
+* Facts about a stateful handler for every program: a case split on a cache lookup, the
+  whole-run equations of logging and of lazy against eager sampling, and query bounds, which are
+  not a goal form of the program logic (`StatefulOracle`).
+* Identical until bad (`GameHop`).
 -/

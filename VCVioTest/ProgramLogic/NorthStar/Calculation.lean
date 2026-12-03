@@ -19,15 +19,15 @@ of a retry loop and its expected number of trials.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Calculation | 0 | 0 | 5 |
+| Calculation | 1 | 0 | 4 |
 
-Each of these combines the gaps of the earlier tiers. A two-draw event lowers to nested
-integrals (the integral form of `NorthStar/OneSample.lean`) that no rule evaluates, and an
-adversary's draw before the secret's is not averaged out (the averaging gap of
-`NorthStar/Expectation.lean`). The birthday bound is a library theorem about a logged run, and
-`pvcgen` applies no `Pr` bound from the library. A recursive retry loop needs induction, which a
-reader supplies; `pvcgen` then has to unfold one iteration, which it does not do for a recursive
-definition, and use the induction hypothesis, which its finish does not.
+The collision of two uniform draws closes as an average of averages. The rest need a step
+beyond evaluation. Guessing a secret drawn after an opaque adversary bounds an expectation over
+the adversary's output by a bound on every continuation, and then applies the union bound. The
+birthday bound is a library theorem about a logged run, and `pvcgen` applies no `Pr` bound from
+the library. A recursive retry loop needs induction, which a reader supplies; `pvcgen` then has to
+unfold one iteration, which it does not do for a recursive definition, and use the induction
+hypothesis.
 -/
 
 public section
@@ -39,22 +39,15 @@ namespace VCVioTest.ProgramLogic.NorthStar.Calculation
 
 /-! ## Collisions and guessing -/
 
-/- gap(pvcgen, 2026-12-02): `pvcgen` stops at
-`∫⁻ y, y ∂𝒟[(fun a => ∫⁻ y, y ∂𝒟[(𝟙⟦a = ·⟧) <$> $ᵗ α]) <$> $ᵗ α] = (card α)⁻¹`. Missing: the
-averaged form for a uniform draw (`OracleComp.Lower.wp_uniformSample_eq_tsum`), and evaluation of
-the inner singleton event before the outer average. -/
 example {α : Type} [SampleableType α] [Fintype α] :
     Pr{let x ← $ᵗ α; let y ← $ᵗ α}[x = y] = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  fail_if_success (pvcgen; done)
-  simpa only [map_bind, id_map] using prEvent_bind_eq_of_forall_eq ($ᵗ α) (by simp)
-    (fun a => (a = ·) <$> ($ᵗ α : ProbComp α)) id
-    fun a => by simpa using SampleableType.prEvent_uniformSample_eq_singleton' a
+  pvcgen
 
-/- gap(pvcgen, 2026-12-02): an adversary that outputs `q` guesses before the secret is drawn
+/- gap(pvcgen, 2026-12-03): an adversary that outputs `q` guesses before the secret is drawn
 finds it with probability at most `q / |α|`. `pvcgen` stops at
-`Std.WP.wp adv (fun g => ∫⁻ y, y ∂𝒟[…]) ⊥ ≤ q / card α`. Missing: bounding an expectation over an
-opaque prefix by a bound on every continuation (`prEvent_bind_le_of_forall_le`), and the union
-bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le`). -/
+`wp adv (fun g => ↑(image g univ).card / card α) ≤ q / card α`. Missing: bounding an expectation
+over an opaque prefix by a bound on every continuation (`prEvent_bind_le_of_forall_le`), and the
+union bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le`). -/
 example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :
     Pr{let g ← adv; let s ← $ᵗ α}[∃ i, g i = s] ≤ q / Fintype.card α := by
   fail_if_success (pvcgen; done)
@@ -78,11 +71,10 @@ example {ι : Type} [Inhabited ι] {spec : OracleSpec.{0, 0} ι} [spec.UniformAn
 /-! ## A retry loop
 
 `retry n` flips a coin up to `n` times and stops at the first `true`; `trials n` counts the flips.
-A reader proves both facts by induction on `n`. gap(pvcgen, 2026-12-02), for the section: after
+A reader proves both facts by induction on `n`. gap(pvcgen, 2026-12-03), for the section: after
 `induction n`, `pvcgen` does not unfold one iteration of the recursive definition, and after
-`simp only [retry]` it leaves `(if True then 1 else 0) = 2⁻¹ ^ 0` in the base case and the integral
-form in the step. Missing: unfolding equations of recursive definitions, `ite` and `pow_zero`
-in the finish, the averaged form for the coin, and use of the induction hypothesis. -/
+`simp only [retry]` it does not use the induction hypothesis in the step. Missing: unfolding
+equations of recursive definitions, and use of the induction hypothesis. -/
 
 /-- Flip a coin up to `n` times, stopping at the first `true`. -/
 def retry : ℕ → ProbComp Bool

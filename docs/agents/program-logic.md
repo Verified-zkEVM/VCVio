@@ -120,23 +120,25 @@ before generating the remaining subgoals.
 
 ### Quantitative VCGen (`pvcgen`)
 
-`pvcgen` is the primary unary tactic for new proofs. It accepts both `Triple` goals and
-probability goals, automatically lowering `Pr{...}[...]` events into the quantitative engine.
+`pvcgen` is the primary unary tactic for new proofs. It accepts `Triple` goals, raw `wp` bounds
+and probability goals, and puts each into a form that core `Std.WP` handles: a triple for core
+`vcgen`, or an expectation for the exact `wp` equations. It keeps no rules or stepper of its own.
 A bare `vcgen` is core Lean's generic verification-condition generator over `Std.WP`: it steps
 binds, conditionals, matchers and transformer layers with the `@[spec]` rules in scope and the
-triples in the local context, but it does not lower probability goals or close a precondition
-stated as the expectation of an opaque oracle computation. Use core `vcgen` when its rules close
-the goal and `pvcgen` otherwise; `VCVioTest/VCGenAmbiguity.lean` pins that the two names parse
+triples in the local context, but it does not lower probability goals or evaluate an
+expectation. Use core `vcgen` when its rules close the goal and `pvcgen` otherwise; `VCVioTest/VCGenAmbiguity.lean` pins that the two names parse
 to distinct tactics. [How `pvcgen` divides work with core
 `vcgen`](#how-pvcgen-divides-work-with-core-vcgen) lists what stays VCVio's.
 
 | Tactic | What it does |
 |--------|--------------|
-| `pvcgen` | Exhaustively decomposes a `Triple` or probability goal with spec-aware stepping, loop invariant auto-detection, and support/indicator leaf closure |
+| `pvcgen` | Closes a `Triple`, `wp` or probability goal by the first of its routes that succeeds: core `vcgen` on the triple, an event as a triple under the pointwise or the exact rules, or evaluation with the exact `wp` equations |
 | `vcstep` | One step: probability lowering → bind → conditional → match → loop → leaf |
 | `vcstep?` | Performs one step and emits the corresponding explicit script, often surfacing `as ⟨...⟩`, `using cut`, `inv I`, or `with theorem` |
-| `pvcgen?` | Repeats the planner step of `vcstep?` across all goals, then runs the `pvcgen` finish and emits the step replay. It never calls core `vcgen`, and its steps can differ from those of `pvcgen` |
-| `pvcgen using cut` / `pvcgen inv I` | One explicit cut or loop-invariant step, then exhaustive decomposition |
+| `pvcgen?` | Runs `pvcgen` and suggests `pvcgen r` for the route `r` that closed each goal, which skips the routes that fail; when the invariant of a `List.foldlM` loop came from the context, it suggests `pvcgen triple inv (fun _ _ s => …)` |
+| `pvcgen r` | Tries only the route `r` (`triple`, `pointwise`, `lower`, `compute` or `programs`), which must close the goal |
+| `pvcgen inv I` | Passes the loop invariant `I` to core `vcgen`, in core's form (`fun pref suff s => …` for `List.foldlM`), and leaves the verification conditions it cannot close |
+| `pvcgen using cut` | Splits the bind of a triple with the intermediate postcondition `cut`, then runs `pvcgen` on both goals |
 | `vcstep using cut` | Explicit intermediate postcondition for a bind step |
 | `vcstep with thm` | Force one explicit unary theorem/assumption step |
 | `vcstep as ⟨x, hx⟩` | Explicit names for binders introduced by the current step |
@@ -148,8 +150,7 @@ to distinct tactics. [How `pvcgen` divides work with core
 | `vcstep rw congr'` | Expose one or more shared binds without support hypotheses |
 | `exp_norm` | Normalize indicator (`propInd`) and expectation (`wp`) arithmetic |
 
-**Probability-goal handling**: `pvcgen` and `vcstep` automatically handle four
-classes of probability goals:
+**Probability-goal handling in `vcstep`**: `vcstep` handles four classes of probability goals:
 
 1. **`Pr{...}[...] = 1` lowering** → rewrites into `Triple` form for structural decomposition:
    - `Pr{let x ← oa}[p x] = 1` → `Triple 1 oa (fun x => 𝟙⟦p x⟧)`; a singleton output
@@ -175,31 +176,40 @@ classes of probability goals:
      leaving the continuations at the possible outputs of the shared prefix
 
 4. **Other general `Pr{...}[...]` goals** → rewrite to raw `wp` form and keep stepping structurally
-   when a `wp` rule applies. On an already-lowered raw-`wp` goal, `vcstep?` / `pvcgen?`
-   will explicitly note that they are continuing in raw `wp` mode.
+   when a `wp` rule applies. On an already-lowered raw-`wp` goal, `vcstep?` notes that it is
+   continuing in raw `wp` mode.
 
-**Core `vcgen` steps**: in each exhaustive `pvcgen` pass, a quantitative `Triple` goal first goes
-to core `vcgen` (`tryCoreVCGen`) with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`. Core
-steps through binds, conditionals, matchers and transformer layers and uses the triples in the
-local context as rules. Core takes the WP interpretation from the triple itself, so callers can
-use a quantitative triple while another reading is in scope. A precondition of `1` takes the
-pointwise rules (`OracleComp.Lower.Pointwise`) and descends through every draw. Other
-preconditions take the exact rules, which compute the expectations of the rest of the program
-under the averages of the draws.
-Core's verification conditions are read back to `≤`, and those `simp` closes are closed. The step
-is skipped when core makes no progress or leaves a loop to an invariant, so the loop steps below
-and VCVio's own structural steps continue. `vcstep` and the `?` replays do not take it;
-`set_option vcvio.vcgen.core false` switches it off.
-`VCVioTest/ProgramLogic/VCGenCoreDelegation.lean` exercises it.
+**The routes of `pvcgen`** (`Tactics/Unary/Pvcgen.lean`). Before routing, `1 = Pr{…}[…]` is
+turned around, a complement becomes a difference (`prEvent_not_eq_one_sub`), and `oa =ᵈ ob`
+becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`). Each goal then takes
+the first route that closes it, and a finishing `simp` closes the arithmetic each route leaves:
 
+1. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
+   stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
+   in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's
+   postcondition, and the postcondition of each hypothesis about the loop body, as the invariant
+   `fun _ _ s => I s`.
+2. `pointwise`: `Pr{…}[…] = 1` or `r ≤ Pr{…}[…]` as a triple
+   (`triple_propInd_self_iff_prEvent_eq_one`, `triple_propInd_self_iff_le_prEvent`), stepped with
+   the pointwise rules (`OracleComp.Lower.Pointwise`), which descend through every draw.
+3. `lower`: `r ≤ Pr{…}[…]` as a triple, stepped with the exact rules, which keep the value of a
+   fractional event.
+4. `compute`: every event as an expectation (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
+   equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
+   `Unary/SimulateQ.lean`, uniform draws as finite averages. A comparison of two expectations of
+   one program becomes a comparison of their postconditions on its support
+   (`wp_mono_of_support`), by cases on each indicator.
+5. `programs`: queries and simulations in normal form for the default simp set.
 
-**Loop invariants**: `pvcgen` auto-detects `replicate`, `List.foldlM`, and `List.mapM`
-in `Triple` goals and applies matching invariant hypotheses from context.
-Use `vcstep inv I` to provide an explicit invariant.
+In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
+transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's
+transformer rules and loop invariants apply. If no route closes the goal, `pvcgen` leaves it as
+far as evaluation takes it. `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean` and the north-star
+suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
 
-**Support-sensitive leaf closure**: `pvcgen` final pass tries `triple_support`,
-`triple_propInd_of_support` and `triple_prEvent_eq_one`
-in addition to the standard `triple_pure`, `triple_zero`, and consequence search.
+**Loop invariants in `vcstep`**: `vcstep` detects `replicate`, `List.foldlM` and `List.mapM` in
+`Triple` goals and applies matching invariant hypotheses from context. Use `vcstep inv I` to
+provide an explicit invariant in that rule's form.
 
 **Naming and suggestions**: plain `vcstep` / `rvcstep` keep the stable execution path.
 The `?` variants run a planner-backed version of the same next move and emit a concrete
@@ -209,7 +219,7 @@ planner may emit a grouped multi-step replay when the best explanation is an exp
 
 **Opt-in unary lookup**: mark a unary `Triple` or raw `wp` theorem with `@[vcspec]` to register it for
 bounded lookup. After the built-in structural step and explicit hint opportunities,
-`vcstep` / `pvcgen` first try up to 8 `@[vcspec]` theorems whose computation pattern matches
+`vcstep` first tries up to 8 `@[vcspec]` theorems whose computation pattern matches
 the current goal's. If none applies, they try other `@[vcspec]` theorems of the same kind
 (`Triple` or raw `wp`) whatever their head: up to 8 whose computation has the same coarse
 shape as the goal's, then up to 8 of the rest. Use `vcstep with myLemma` when you want to force
@@ -299,8 +309,8 @@ variants immediately take the next aligned bind step with cut relation `R`.
 Do not emulate stronger coupling transitivity with broad theorem search until
 the full semantic gluing lemma and goal shape are added.
 
-**Pass budget**: exhaustive `pvcgen` / `rvcgen` runs are bounded by
-`set_option vcvio.vcgen.maxPasses <n>` (the `vcvio.vcgen` option prefix is shared by both). The default is conservative so large proofs stay
+**Pass budget**: exhaustive `rvcgen` runs are bounded by
+`set_option vcvio.vcgen.maxPasses <n>`. The default is conservative so large proofs stay
 predictable; if you intentionally want a longer exhaustive run, raise the option locally around
 that proof.
 
@@ -309,8 +319,8 @@ goal delta, and any planner alternatives that were previewed while debugging tac
 
 ### Raw WP Tactics
 
-Raw `wp` goals (`_ ≤ wp _ _`) now use the same unary entrypoints rather than a separate tactic
-family. `vcstep` performs one decomposition step and `pvcgen` keeps stepping exhaustively.
+Raw `wp` goals (`_ ≤ wp _ _`) use the same unary entrypoints rather than a separate tactic
+family. `vcstep` performs one decomposition step, and `pvcgen` treats the goal as a triple.
 
 
 ### Probability Equality Control
@@ -817,21 +827,20 @@ precondition, and the tactics reach triples from probability goals through the b
 or PolyFun's `@[spec]` rules; `@[vcspec]` holds only rules specific to VCVio, and no rule is
 registered in both.
 
-`pvcgen` is meant to hand core every goal that core can step, and to keep only what core cannot
-do:
+`pvcgen` hands core every goal that core can step, and keeps only what core cannot do:
 
-- probability lowering and the probability-equality planner, since core rejects those goals;
+- turning probability goals into triples or expectations, since core rejects those goals;
 - exact `ℝ≥0∞` expectations: core's lattice splits are a fixed table, so `vcgen` stops at
-  `∫⁻`, `∑'`, `+` and `*`, and the `ExactWPMonad` equations compute the inner expectations;
-- support leaves, cut and invariant search, and the `?` replays;
-- the `simulateQ` and `liftComp` transport rules, with the query and handler specifications;
+  `∫⁻`, `∑'`, `+` and `*`, and the `ExactWPMonad` equations and the oracle equations compute
+  them;
+- the run bridges of `Unary/WP/Run.lean`, and candidate `List.foldlM` invariants;
 - the relational logic (`RelTriple`, eRHL, `rvcgen`), which has no counterpart in core.
 
-`pvcgen` calls core from `tryCoreVCGen` in `Tactics/Unary/Internals/Driver.lean`, in exhaustive
-passes, for triples whose precondition is in `ℝ≥0∞`; the shape of the precondition selects the
-pointwise or the exact rules of the lower reading. `vcstep` and the `?` replays do not call core.
-The rest of the unary stepping (binds, conditionals, matchers, loops, the transformer
-normalization set `vcspec_simp` and the `wpStepRules` table) is VCVio's own.
+The oracle equations that `pvcgen` evaluates with hold for every exception postcondition
+(`Std.WP.wp oa post epost`), because `simp` turns `Lean.Order.bot : EStack⟨⟩` into `PUnit.unit`,
+after which an equation stated through the `wp` abbreviation no longer rewrites. `vcstep` and its
+`?` replay keep VCVio's own stepping (binds, conditionals, matchers, loops, the transformer
+normalization set `vcspec_simp`, the `@[vcspec]` registry and the `wpStepRules` table).
 
 #### Core `vcgen` rules for oracle computations
 
