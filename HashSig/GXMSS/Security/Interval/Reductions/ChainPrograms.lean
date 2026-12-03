@@ -12,7 +12,6 @@ public import HashSig.GXMSS.Security.Auxiliary.ChainWitnesses
 public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.SMDTPRE
 public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.SMDTUD
 import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
-import all HashSig.GXMSS.Security.Interval.Reductions.EncodingSimulation
 import all HashSig.GXMSS.Security.Interval.Reductions.FilteredView
 import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
