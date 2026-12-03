@@ -7,7 +7,6 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainHybrid
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
-import all HashSig.GXMSS.Security.Interval.Reductions.ChainHybrid
 import all HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
 import HashSig.GXMSS.Security.Interval.Reductions.ChainSource
 import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
@@ -547,53 +546,6 @@ theorem activeMatchingMass_le_advantages
         (sameMessageRandomizerChainCollisionMass_le_advantage P enc K I A))
         (chainCutCollisionMass_le_advantage P enc K I A)) hchain
       simpa only [ProbCompRuntime.probComp_evalDist, mul_add, mul_assoc, add_assoc] using htotal
-
-/-- The actual selected terminal mass is bounded by fixed-fallback chain PRE, independently of
-accidental fallback wins outside the selected event. No equality with the selected-coordinate
-fallback PRE advantage is assumed. -/
-theorem selectedPreimageMass_le_fixedFallbackAdvantage
-    [SampleableType H] [SampleableType R] [DecidableEq T]
-    [DecidableEq H] [DecidableEq M] [DecidableEq R]
-    [DecidableEq (GXMSS.Signature R H h v)]
-    (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Epoch h) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (hv : 0 < v) (hw : 0 < w) (A : SchemeAdversary PP H M R h v) :
-    𝒟[selectedPreimageExperiment P enc K I hv hw A] {true} ≤
-      SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) := by
-  let : NeZero v := ⟨Nat.ne_of_gt hv⟩
-  let : NeZero (2 ^ w - 1) := ⟨by
-    have := Nat.one_lt_two_pow (by omega : w ≠ 0)
-    omega⟩
-  change 𝒟[chainPRESelectedProgram P enc K I A] {true} ≤ _
-  unfold SM_DT_PRE_Advantage
-  rw [fixedFallbackPREExperiment_eq_explicit P enc K I hv hw A]
-  unfold chainPRESelectedProgram fixedFallbackPREExplicitProgram
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro pp _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro selector _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro starts _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro fillers _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro hidden _
-  apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
-  intro out hout
-  let guess := activeGuess I selector
-  by_cases hselected : intervalSelectedChainObservation P enc K I fillers guess out = true
-  · have heval := extractChainPreimageWithFallback_sound P enc K I A pp fillers guess
-      (TweakableHash.eval P.thf pp
-        (P.chainTweak (guessedEpoch guess, guessedChain guess, guessedPosition guess))
-          (P.digestInput hidden))
-      starts (starts 0 0) out hout hselected
-    have hwin := heval
-    simp only [show activeGuess I selector = guess from rfl, hselected, hwin,
-      decide_true, evalDist_pure,
-      MeasureTheory.Measure.dirac_apply' _ (measurableSet_singleton true)]
-    simp
-  · have hfalse := Bool.eq_false_iff.mpr hselected
-    simp [show activeGuess I selector = guess from rfl, hfalse]
 
 /-- The active matching branch is bounded by its three actual original collision reductions,
 the actual fixed-fallback chain PRE advantage and the signed real-minus-ideal chain UD contribution.
