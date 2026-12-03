@@ -203,11 +203,11 @@ theorem tableLabelProgram_filter_apply_of_avoids
       · simpa only [Function.update_of_ne hd] using hi
 
 /-- At distinct written cells, programming rejoins each fixed label with that cell's original
-response tail. -/
-theorem tableLabelProgram_apply_of_injective
+response tail. Only the scheduled labels need distinct cells. -/
+theorem tableLabelProgram_apply_of_injOn
     (input : V → (∀ w, A w) → D) (split : ∀ v, M ≃ A v × Tail v)
     (vs : List V) (H : D → M) (l : ∀ w, A w) (hnodup : vs.Nodup)
-    (hinj : Function.Injective (fun v ↦ input v l)) {v : V} (hv : v ∈ vs) :
+    (hinj : Set.InjOn (fun v ↦ input v l) {w | w ∈ vs}) {v : V} (hv : v ∈ vs) :
     tableLabelProgram input split vs H l (input v l) =
       (split v).symm (l v, (split v (H (input v l))).2) := by
   classical
@@ -219,9 +219,20 @@ theorem tableLabelProgram_apply_of_injective
     · subst v
       rw [tableLabelProgram, Function.update_self]
       rw [tableLabelProgram_apply_of_avoids input split vs H l (input w l)
-        (fun u hu he ↦ hn.1 (hinj he ▸ hu))]
-    · rw [tableLabelProgram, Function.update_of_ne (fun he ↦ hvw (hinj he))]
-      exact ih hn.2 ((List.mem_cons.mp hv).resolve_left hvw)
+        (fun u hu he ↦ hn.1 (hinj (List.mem_cons_of_mem _ hu) List.mem_cons_self he ▸ hu))]
+    · rw [tableLabelProgram, Function.update_of_ne (fun he ↦ hvw (hinj hv List.mem_cons_self he))]
+      exact ih hn.2 (hinj.mono fun u hu ↦ List.mem_cons_of_mem _ hu)
+        ((List.mem_cons.mp hv).resolve_left hvw)
+
+/-- At distinct written cells, programming rejoins each fixed label with that cell's original
+response tail. -/
+theorem tableLabelProgram_apply_of_injective
+    (input : V → (∀ w, A w) → D) (split : ∀ v, M ≃ A v × Tail v)
+    (vs : List V) (H : D → M) (l : ∀ w, A w) (hnodup : vs.Nodup)
+    (hinj : Function.Injective (fun v ↦ input v l)) {v : V} (hv : v ∈ vs) :
+    tableLabelProgram input split vs H l (input v l) =
+      (split v).symm (l v, (split v (H (input v l))).2) :=
+  tableLabelProgram_apply_of_injOn input split vs H l hnodup hinj.injOn hv
 
 /-- In a causal list of distinct labels, the inverse exchange table writes the supplied labels
 in reverse order. No distinctness assumption is imposed on the addressed table cells. -/
