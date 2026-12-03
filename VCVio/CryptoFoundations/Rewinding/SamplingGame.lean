@@ -16,17 +16,27 @@ import VCVio.EvalDist.Monad.DependentTable
 
 A table `j : R → C` is drawn uniformly, and `M j` gives a verdict and an index `i : R`. If the
 verdict holds, the game resamples the entry at `i` without replacement, keeping the rest of `j`,
-until it has found `k` entries in that column with verdict `true` and index `i`, or the column is
-exhausted (`Rewinding.samplingGame`). The column search is the threshold step's
-`Rewinding.collectChildren`; it is sampling without replacement (`ProbComp.drawUntil`) in the
-column (`Rewinding.samplingGame_eq_drawUntil`).
+until it has found `k` tables with verdict `true` and index `i`, or the column is exhausted
+(`Rewinding.samplingGame`). It returns the tables found, the first included, and the number of
+entries evaluated. The column search is the threshold step's `Rewinding.collectChildren`; it is
+sampling without replacement (`ProbComp.drawUntil`) in the column
+(`Rewinding.samplingGame_eq_drawUntil`). The tables found are pairwise distinct, have one index
+and agree off it (`Rewinding.samplingGame_sound`).
 
 With `aᵢ(j)` the number of entries in the column of `j` at `i` with verdict `true` and index `i`
-(`Rewinding.columnHits`) and `P = ∑ᵢ Pr[aᵢ(J) > 0]` (`Rewinding.hitMass`), the game evaluates at
-most `1 + (k − 1)·P` entries in expectation (`Rewinding.samplingGame_expectedCalls_le`), and
-`Pr[verdict] ≤ P·(k − 1)/N + (1 − (k − 1)/N)·Pr[k entries found]` for `N = |C|`
-(`Rewinding.samplingGame_success`). If the index depends only on at most `Q` entries of the
-table, then `P ≤ Q + 1` (`Rewinding.hitMass_le`).
+(`Rewinding.columnHits`), `P = ∑ᵢ Pr[aᵢ(J) > 0]` (`Rewinding.hitMass`), `N = |C|` and
+`κ = (k − 1)/N`, the game evaluates at most `1 + (k − 1)·P` entries in expectation
+(`Rewinding.samplingGame_expectedCalls_le`), and for `1 ≤ k`
+`Pr[verdict] ≤ Pr[k tables found] + κ·∑ᵢ Pr[0 < aᵢ(J) < k]`
+(`Rewinding.samplingGame_success_le`), hence the affine form
+`Pr[verdict] ≤ P·κ + (1 − κ)·Pr[k tables found]` (`Rewinding.samplingGame_success`). At `k = 0`
+the game still returns its first table, and the success bounds fail. If the index depends only on
+at most `Q` entries of the table, then `P ≤ Q + 1` (`Rewinding.hitMass_le`): an index `i` other
+than the table's own with `aᵢ > 0` lies among those entries (`Rewinding.mem_of_columnHits_pos`).
+
+The game draws a whole table and enumerates the column through `Rewinding.challengePool`; it is the
+object of the analysis, not an algorithm to run at cryptographic sizes. Its bounds count
+evaluations of `M`.
 
 ## References
 
@@ -46,6 +56,7 @@ variable {R C : Type}
 section
 
 variable [Fintype R] [DecidableEq R] [Fintype C] [DecidableEq C] [SampleableType C]
+  [SampleableType (R → C)]
 
 /-- The number of entries in the column of `j` at `i` with verdict `true` and index `i`. -/
 @[expose] def columnHits (M : (R → C) → Bool × R) (j : R → C) (i : R) : ℕ :=
@@ -63,23 +74,25 @@ keep `c` if that entry has verdict `true` and index `i`. -/
   modify (· + 1)
   pure (if M (Function.update j i c) = (true, i) then some c else none)
 
-/-- The abstract sampling game. It returns the number of entries found with verdict `true` and
-the first entry's index, the first entry included, and the number of entries evaluated. -/
-@[expose] noncomputable def samplingGame (M : (R → C) → Bool × R) (k : ℕ) : ProbComp (ℕ × ℕ) := do
+/-- The abstract sampling game. It returns the tables found with verdict `true` and the first
+table's index (the first table, then the tables updated at that index with the entries found),
+and the number of entries evaluated. -/
+@[expose] def samplingGame (M : (R → C) → Bool × R) (k : ℕ) :
+    ProbComp (List (R → C) × ℕ) := do
   let j ← $ᵗ (R → C)
   match M j with
   | (true, i) => do
       let z ← (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n))
         (columnEntry M j i) (k - 1) ((challengePool C).erase (j i))).run 1
-      pure (z.1.length + 1, z.2)
-  | (false, _) => pure (0, 1)
+      pure (j :: z.1.map (Function.update j i), z.2)
+  | (false, _) => pure ([], 1)
 
 end
 
 /-! ### Proofs of the game's bounds -/
 
 /-- An event of a uniform table is the integral of its indicator. -/
-private theorem prEvent_eq_lintegral [Fintype R] [SampleableType C]
+private theorem prEvent_eq_lintegral [SampleableType (R → C)]
     [MeasurableSpace (R → C)] [DiscreteMeasurableSpace (R → C)] (E : (R → C) → Prop)
     [DecidablePred E] :
     Pr{let j ← $ᵗ (R → C)}[E j] = ∫⁻ j, (if E j then 1 else 0) ∂𝒟[$ᵗ (R → C)] := by
@@ -117,6 +130,21 @@ private theorem columnHits_update (M : (R → C) → Bool × R) (j : R → C) (i
 private theorem columnHits_le_card (M : (R → C) → Bool × R) (j : R → C) (i : R) :
     columnHits M j i ≤ Fintype.card C :=
   (Finset.card_filter_le _ _).trans_eq Finset.card_univ
+
+/-- If the index of every table depends only on the entries in `S j`, an index `i` other than the
+index of `j` whose column has an entry with verdict `true` and index `i` lies in `S j`. -/
+theorem mem_of_columnHits_pos (M : (R → C) → Bool × R) (S : (R → C) → Finset R)
+    (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → (M j').2 = (M j).2) {j : R → C} {i : R}
+    (hpos : 0 < columnHits M j i) (hne : (M j).2 ≠ i) : i ∈ S j := by
+  classical
+  have hi' : ∃ c, M (Function.update j i c) = (true, i) := by
+    simpa [columnHits, Finset.card_pos, Finset.filter_nonempty_iff] using hpos
+  obtain ⟨c, hc⟩ := hi'
+  by_contra hiS
+  have h := hidx j (Function.update j i c) fun r hr =>
+    Function.update_of_ne (fun h => hiS (by rwa [h] at hr)) _ _
+  rw [hc] at h
+  exact hne h.symm
 
 section
 
@@ -156,10 +184,10 @@ end
 
 section
 
-variable [Fintype R] [DecidableEq R] [SampleableType C]
+variable [DecidableEq R] [SampleableType C] [SampleableType (R → C)]
 
 /-- Resampling one coordinate of a uniform table preserves its law. -/
-private theorem uniformSample_update (i : R) :
+private theorem uniformSample_update [Finite R] (i : R) :
     (do let u ← $ᵗ C; let j ← $ᵗ (R → C); pure (Function.update j i u)) =ᵈ ($ᵗ (R → C)) := by
   let : MeasurableSpace C := ⊤
   refine EvalDistEq.of_evalDist_eq (α := R → C) ?_
@@ -167,7 +195,8 @@ private theorem uniformSample_update (i : R) :
     SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample id
 
 /-- Resampling one coordinate of a uniform table preserves every integral over the table. -/
-private theorem lintegral_update [MeasurableSpace (R → C)] [DiscreteMeasurableSpace (R → C)]
+private theorem lintegral_update [Finite R] [MeasurableSpace (R → C)]
+    [DiscreteMeasurableSpace (R → C)]
     [MeasurableSpace C] [DiscreteMeasurableSpace C] (i : R) (ψ : (R → C) → ℝ≥0∞) :
     ∫⁻ j, ψ j ∂𝒟[$ᵗ (R → C)] =
       ∫⁻ j, ∫⁻ u, ψ (Function.update j i u) ∂𝒟[$ᵗ C] ∂𝒟[$ᵗ (R → C)] := by
@@ -184,43 +213,107 @@ section
 
 variable [DecidableEq C]
 
+omit [SampleableType C] [SampleableType (R → C)] [DecidableEq C] in
+private theorem filterMap_colHit (M : (R → C) → Bool × R) (j : R → C) (i : R) (d : List C) :
+    d.filterMap (fun c => if colHit M j i c then some c else none) = d.filter (colHit M j i) := by
+  induction d with
+  | nil => rfl
+  | cons c d ih => cases h : colHit M j i c <;> simp [h, ih]
+
 /-- The game after the uniform table, as sampling without replacement in the table's column. -/
 private theorem samplingGame_eq (M : (R → C) → Bool × R) (k : ℕ) :
     samplingGame M k = $ᵗ (R → C) >>= fun j =>
       if (M j).1 then
-        (fun d => ((d.filter (colHit M j (M j).2)).length + 1, 1 + d.length)) <$>
+        (fun d => (j :: (d.filter (colHit M j (M j).2)).map (Function.update j (M j).2),
+            1 + d.length)) <$>
           ProbComp.drawUntil (colHit M j (M j).2) (k - 1)
             ((challengePool C).erase (j (M j).2))
-      else pure (0, 1) := by
+      else pure ([], 1) := by
   unfold samplingGame
   refine bind_congr fun j => ?_
   rcases hM : M j with ⟨_ | _, i⟩
   · simp
   · simp only [ite_true]
-    rw [collectChildren_run_eq_drawUntil (colHit M j i) id (columnEntry M j i)
-      (columnEntry_run M j i) _ _ _ rfl]
-    simp [Nat.add_comm]
+    have hpred : (fun c => (if colHit M j i c then some c else none).isSome) = colHit M j i := by
+      funext c
+      cases colHit M j i c <;> rfl
+    rw [collectChildren_run_eq_drawUntil (fun n => StateT.lift (ProbComp.uniformFin n))
+      (fun _ _ => rfl) (columnEntry M j i) (fun c => if colHit M j i c then some c else none)
+      (fun _ => 1) (fun c n => by rw [columnEntry_run]; rfl) _ _ _ rfl, hpred]
+    simp [filterMap_colHit, Nat.add_comm]
 
 /-- The game after the uniform table: the column search is sampling without replacement. -/
 theorem samplingGame_eq_drawUntil (M : (R → C) → Bool × R) (k : ℕ) :
     samplingGame M k = $ᵗ (R → C) >>= fun j =>
       if (M j).1 then
-        (fun d => ((d.filter fun c => decide (M (Function.update j (M j).2 c) = (true, (M j).2))
-            ).length + 1, 1 + d.length)) <$>
+        (fun d => (j :: (d.filter fun c => decide (M (Function.update j (M j).2 c) =
+              (true, (M j).2))).map (Function.update j (M j).2), 1 + d.length)) <$>
           ProbComp.drawUntil (fun c => decide (M (Function.update j (M j).2 c) = (true, (M j).2)))
             (k - 1) ((challengePool C).erase (j (M j).2))
-      else pure (0, 1) :=
+      else pure ([], 1) :=
   samplingGame_eq M k
+
+/-- Every play of the game returns pairwise distinct tables that each have verdict `true` and
+one common index `i`, and agree with each other off `i`: the first table and entries of its
+column at `i`. It returns at most `max k 1` tables. -/
+theorem samplingGame_sound (M : (R → C) → Bool × R) (k : ℕ) (z : List (R → C) × ℕ)
+    (hz : z ∈ support (samplingGame M k)) :
+    z.1.Nodup ∧ z.1.length ≤ max k 1 ∧
+      ∀ t ∈ z.1, ∀ t' ∈ z.1, M t = (true, (M t').2) ∧ ∀ r, r ≠ (M t').2 → t r = t' r := by
+  rw [samplingGame_eq, mem_support_bind_iff] at hz
+  obtain ⟨j, -, hz⟩ := hz
+  split at hz
+  next hM =>
+    rw [support_map] at hz
+    obtain ⟨d, hd, rfl⟩ := hz
+    have hpool := (nodup_challengePool C).erase (j (M j).2)
+    have hdn := ProbComp.nodup_of_mem_support_drawUntil _ _ _ _ rfl hpool d hd
+    have hdm := ProbComp.mem_of_mem_support_drawUntil _ _ _ _ rfl d hd
+    have hcnt := ProbComp.countP_of_mem_support_drawUntil _ _ _ _ rfl d hd
+    have hne : ∀ c ∈ d, c ≠ j (M j).2 := fun c hc => ((nodup_challengePool C).mem_erase_iff.mp
+      (hdm c hc)).1
+    have hj : M j = (true, (M j).2) := Prod.ext hM rfl
+    -- every returned table: the first table, or an entry of its column at `(M j).2` with a hit
+    have hmem : ∀ t ∈ j :: (d.filter (colHit M j (M j).2)).map (Function.update j (M j).2),
+        M t = (true, (M j).2) ∧ ∀ r, r ≠ (M j).2 → t r = j r := by
+      intro t ht
+      rcases List.mem_cons.mp ht with rfl | ht
+      · exact ⟨hj, fun _ _ => rfl⟩
+      · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ht
+        rw [List.mem_filter] at hc
+        refine ⟨by simpa [colHit] using hc.2, fun r hr => Function.update_of_ne hr _ _⟩
+    refine ⟨?_, ?_, fun t ht t' ht' => ?_⟩
+    · refine List.nodup_cons.mpr ⟨fun h => ?_, ?_⟩
+      · obtain ⟨c, hc, he⟩ := List.mem_map.mp h
+        exact hne c (List.mem_of_mem_filter hc) (by simpa using congrFun he (M j).2)
+      · refine (hdn.filter _).map_on fun c _ c' _ h => ?_
+        simpa using congrFun h (M j).2
+    · have hlen : (d.filter (colHit M j (M j).2)).length ≤ k - 1 := by
+        rw [← List.countP_eq_length_filter, hcnt]
+        exact min_le_left _ _
+      simp only [List.length_cons, List.length_map]
+      omega
+    · obtain ⟨hMt, ht⟩ := hmem t ht
+      obtain ⟨hMt', ht'⟩ := hmem t' ht'
+      refine ⟨by rw [hMt, hMt'], fun r hr => ?_⟩
+      have hr' : r ≠ (M j).2 := by simpa [hMt'] using hr
+      rw [ht r hr', ht' r hr']
+  next =>
+    simp only [support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    simp
 
 end
 
 section
 
-variable [Fintype C]
+variable [Fintype R] [Fintype C]
 
+omit [Fintype R] in
 /-- Resampling column `i`: the mass of tables with verdict `true` and index `i`, weighted by a
 function of `aᵢ`, is the average of `aᵢ / N` times that function. -/
-private theorem lintegral_hit [MeasurableSpace (R → C)] [DiscreteMeasurableSpace (R → C)]
+private theorem lintegral_hit [Finite R] [MeasurableSpace (R → C)]
+    [DiscreteMeasurableSpace (R → C)]
     (M : (R → C) → Bool × R) (i : R) (g : ℕ → ℝ≥0∞) :
     ∫⁻ j, (if M j = (true, i) then g (columnHits M j i) else 0) ∂𝒟[$ᵗ (R → C)] =
       ∫⁻ j, (columnHits M j i : ℝ≥0∞) / Fintype.card C * g (columnHits M j i)
@@ -243,6 +336,7 @@ private theorem lintegral_hit [MeasurableSpace (R → C)] [DiscreteMeasurableSpa
         rw [lintegral_const_mul _ Measurable.of_discrete, ← h, mul_comm]
         rfl
 
+omit [SampleableType C] in
 /-- If the index of every table depends only on at most `Q` of its entries, the hit mass is at
 most `Q + 1`. -/
 theorem hitMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → Finset R)
@@ -255,17 +349,10 @@ theorem hitMass_le (M : (R → C) → Bool × R) (Q : ℕ) (S : (R → C) → Fi
     intro j
     have hsub : (Finset.univ.filter fun i => 0 < columnHits M j i) ⊆ insert (M j).2 (S j) := by
       intro i hi
-      have hi' : ∃ c, M (Function.update j i c) = (true, i) := by
-        simpa [columnHits, Finset.card_pos, Finset.filter_nonempty_iff] using hi
-      obtain ⟨c, hc⟩ := hi'
       rw [Finset.mem_insert]
-      by_cases hiS : i ∈ S j
-      · exact Or.inr hiS
-      · left
-        have h := hidx j (Function.update j i c) fun r hr =>
-          Function.update_of_ne (fun h => hiS (by rwa [h] at hr)) _ _
-        rw [hc] at h
-        exact h
+      by_cases hne : (M j).2 = i
+      · exact Or.inl hne.symm
+      · exact Or.inr (mem_of_columnHits_pos M S hidx (by simpa using hi) hne)
     calc (∑ i, if 0 < columnHits M j i then (1 : ℝ≥0∞) else 0)
         = ((Finset.univ.filter fun i => 0 < columnHits M j i).card : ℝ≥0∞) := by
           rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
@@ -282,17 +369,20 @@ section
 
 variable [DecidableEq C]
 
-/-- The expected number of entries the game evaluates. -/
-theorem samplingGame_expectedCalls_le (M : (R → C) → Bool × R) (k : ℕ) :
-    expectedCalls (samplingGame M k) ≤ 1 + ((k - 1 : ℕ) : ℝ≥0∞) * hitMass M := by
+/-- The expected number of entries the game evaluates: one for the first table, and for a table
+with verdict `true` and index `i` the expected number of draws without replacement from the other
+`N − 1` entries of its column, `aᵢ − 1` of them hits, until `k − 1` hits. -/
+theorem samplingGame_expectedCalls_eq [MeasurableSpace (R → C)] [DiscreteMeasurableSpace (R → C)]
+    (M : (R → C) → Bool × R) (k : ℕ) :
+    expectedCalls (samplingGame M k) = 1 + ∑ i, ∫⁻ j, (if M j = (true, i) then
+      NegHypergeom.expectedDraws (Fintype.card C - 1) (columnHits M j i - 1) (k - 1) else 0)
+        ∂𝒟[$ᵗ (R → C)] := by
   classical
-  let : MeasurableSpace (R → C) := ⊤
-  have hN : (Fintype.card C : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
-  -- the expected cost of the column search after a table
   have hround : ∀ j, expectedCalls (if (M j).1 then
-      (fun d => ((d.filter (colHit M j (M j).2)).length + 1, 1 + d.length)) <$>
+      (fun d => (j :: (d.filter (colHit M j (M j).2)).map (Function.update j (M j).2),
+          1 + d.length)) <$>
         ProbComp.drawUntil (colHit M j (M j).2) (k - 1) ((challengePool C).erase (j (M j).2))
-      else pure (0, 1)) =
+      else pure ([], 1)) =
       1 + ∑ i, if M j = (true, i) then NegHypergeom.expectedDraws (Fintype.card C - 1)
         (columnHits M j i - 1) (k - 1) else 0 := by
     intro j
@@ -302,6 +392,18 @@ theorem samplingGame_expectedCalls_le (M : (R → C) → Bool × R) (k : ℕ) :
       obtain ⟨hlen, hcnt, -⟩ := erase_facts M j hM
       rw [expectedCalls_drawUntil, hlen, hcnt, add_comm]
     next => simp
+  rw [samplingGame_eq, expectedCalls_bind]
+  simp_rw [hround]
+  rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
+    lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+
+/-- The expected number of entries the game evaluates is at most `1 + (k − 1)·P`, for
+`P = hitMass M`. -/
+theorem samplingGame_expectedCalls_le (M : (R → C) → Bool × R) (k : ℕ) :
+    expectedCalls (samplingGame M k) ≤ 1 + ((k - 1 : ℕ) : ℝ≥0∞) * hitMass M := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  have hN : (Fintype.card C : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
   -- the per-column bound `aᵢ / N · h(aᵢ) ≤ (k - 1)·[aᵢ > 0]`
   have hcol : ∀ a : ℕ, a ≤ Fintype.card C → (a : ℝ≥0∞) / Fintype.card C *
       NegHypergeom.expectedDraws (Fintype.card C - 1) (a - 1) (k - 1) ≤
@@ -323,10 +425,7 @@ theorem samplingGame_expectedCalls_le (M : (R → C) → Bool × R) (k : ℕ) :
           rw [ENNReal.mul_inv_cancel ha' (by finiteness),
             ENNReal.mul_inv_cancel hN (by finiteness)]
           simp [ha0]
-  rw [samplingGame_eq, expectedCalls_bind]
-  simp_rw [hround]
-  rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
-    lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+  rw [samplingGame_expectedCalls_eq]
   gcongr
   rw [hitMass, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
@@ -334,20 +433,32 @@ theorem samplingGame_expectedCalls_le (M : (R → C) → Bool × R) (k : ℕ) :
     prEvent_eq_lintegral, ← lintegral_const_mul _ Measurable.of_discrete]
   exact lintegral_mono fun j => hcol _ (columnHits_le_card M j i)
 
-/-- The game's success probability, in affine form. -/
-theorem samplingGame_success (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k) :
-    Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] ≤
-      hitMass M * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) +
-        (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) *
-          Pr{let z ← samplingGame M k}[z.1 = k] := by
+/-- The verdict, the success event and the hit mass as sums over columns, and the per-column
+split of the verdict into columns with at least `k` hits and columns with fewer. -/
+private theorem success_split (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k)
+    [MeasurableSpace (R → C)] [DiscreteMeasurableSpace (R → C)] :
+    Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] =
+        ∑ i, ∫⁻ j, (if M j = (true, i) then 1 else 0) ∂𝒟[$ᵗ (R → C)] ∧
+      Pr{let z ← samplingGame M k}[z.1.length = k] =
+        ∑ i, ∫⁻ j, (if M j = (true, i) then (if k ≤ columnHits M j i then 1 else 0) else 0)
+          ∂𝒟[$ᵗ (R → C)] ∧
+      hitMass M = ∑ i, (∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1
+          else 0) ∂𝒟[$ᵗ (R → C)] +
+        ∫⁻ j, (if k ≤ columnHits M j i then 1 else 0) ∂𝒟[$ᵗ (R → C)]) ∧
+      ∀ i, ∫⁻ j, (if M j = (true, i) then 1 else 0) ∂𝒟[$ᵗ (R → C)] ≤
+        ∫⁻ j, (if M j = (true, i) then (if k ≤ columnHits M j i then 1 else 0) else 0)
+            ∂𝒟[$ᵗ (R → C)] +
+          ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C *
+            ∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1 else 0)
+              ∂𝒟[$ᵗ (R → C)] := by
   classical
-  let : MeasurableSpace (R → C) := ⊤
   let μ := 𝒟[$ᵗ (R → C)]
   let κ : ℝ≥0∞ := ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C
-  -- the success event is determined by the table
-  have hX : Pr{let z ← samplingGame M k}[z.1 = k] =
-      ∑ i, ∫⁻ j, (if M j = (true, i) then (if k ≤ columnHits M j i then 1 else 0) else 0) ∂μ := by
-    rw [samplingGame_eq, prEvent_bind_eq_lintegral_of_discrete,
+  refine ⟨?_, ?_, ?_, fun i => ?_⟩
+  · rw [prEvent_eq_lintegral, ← lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+    refine lintegral_congr fun j => ?_
+    rw [sum_ite_eq_true]
+  · rw [samplingGame_eq, prEvent_bind_eq_lintegral_of_discrete,
       ← lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
     refine lintegral_congr fun j => ?_
     rw [sum_ite_eq_true]
@@ -356,48 +467,35 @@ theorem samplingGame_success (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤
       obtain ⟨-, hcnt, hpos⟩ := erase_facts M j hM
       rw [prEvent_map]
       rw [prEvent_congr _ _ (fun d => (d.filter (colHit M j (M j).2)).length = k - 1)
-        fun d => by omega, prEvent_drawUntil_enough, hcnt]
+        fun d => by simp only [List.length_cons, List.length_map]; omega,
+        prEvent_drawUntil_enough, hcnt]
       congr 1
       exact propext (by omega)
     next =>
       rw [prEvent_pure, ite_eq_right_iff]
       exact fun h => absurd (show (0 : ℕ) = k from h) (by omega)
-  have hV : Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] =
-      ∑ i, ∫⁻ j, (if M j = (true, i) then 1 else 0) ∂μ := by
-    rw [prEvent_eq_lintegral, ← lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
-    refine lintegral_congr fun j => ?_
-    rw [sum_ite_eq_true]
-  have hP : hitMass M = ∑ i, (∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1
-      else 0) ∂μ + ∫⁻ j, (if k ≤ columnHits M j i then 1 else 0) ∂μ) := by
-    rw [hitMass]
+  · rw [hitMass]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [prEvent_eq_lintegral, ← lintegral_add_left Measurable.of_discrete]
     refine lintegral_congr fun j => ?_
     by_cases h1 : k ≤ columnHits M j i
     · simp [h1, show 0 < columnHits M j i by omega, show ¬ columnHits M j i < k by omega]
     · simp [h1, show columnHits M j i < k by omega]
-  let A : R → ℝ≥0∞ := fun i =>
-    ∫⁻ j, (if M j = (true, i) then (if k ≤ columnHits M j i then 1 else 0) else 0) ∂μ
-  let B : R → ℝ≥0∞ := fun i =>
-    ∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1 else 0) ∂μ
-  let D : R → ℝ≥0∞ := fun i => ∫⁻ j, (if k ≤ columnHits M j i then 1 else 0) ∂μ
-  -- a hit column with fewer than `k` hits has mass at most `κ` times its probability
-  have hsmall : ∀ i, ∫⁻ j, (if M j = (true, i) then
-      (if columnHits M j i < k then 1 else 0) else 0) ∂μ ≤ κ * B i := by
-    intro i
-    rw [lintegral_hit M i (fun n => if n < k then 1 else 0),
-      ← lintegral_const_mul _ Measurable.of_discrete]
-    refine lintegral_mono fun j => ?_
-    by_cases h0 : columnHits M j i = 0
-    · simp [h0]
-    by_cases hlt : columnHits M j i < k
-    · simp only [hlt, ite_true, mul_one, Nat.pos_of_ne_zero h0, true_and]
-      exact ENNReal.div_le_div_right
-        (by exact_mod_cast (by omega : columnHits M j i ≤ k - 1)) _
-    · simp [hlt]
-  have hsplit : ∀ i, ∫⁻ j, (if M j = (true, i) then 1 else 0) ∂μ ≤ A i + κ * B i := by
-    intro i
-    refine le_trans (le_of_eq ?_) (add_le_add le_rfl (hsmall i))
+  · -- a hit column with fewer than `k` hits has mass at most `κ` times its probability
+    have hsmall : ∫⁻ j, (if M j = (true, i) then
+        (if columnHits M j i < k then 1 else 0) else 0) ∂μ ≤
+          κ * ∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1 else 0) ∂μ := by
+      rw [lintegral_hit M i (fun n => if n < k then 1 else 0),
+        ← lintegral_const_mul _ Measurable.of_discrete]
+      refine lintegral_mono fun j => ?_
+      by_cases h0 : columnHits M j i = 0
+      · simp [h0]
+      by_cases hlt : columnHits M j i < k
+      · simp only [hlt, ite_true, mul_one, Nat.pos_of_ne_zero h0, true_and]
+        exact ENNReal.div_le_div_right
+          (by exact_mod_cast (by omega : columnHits M j i ≤ k - 1)) _
+      · simp [hlt]
+    refine le_trans (le_of_eq ?_) (add_le_add le_rfl hsmall)
     rw [← lintegral_add_left Measurable.of_discrete]
     refine lintegral_congr fun j => ?_
     split
@@ -405,6 +503,54 @@ theorem samplingGame_success (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤
       · simp [hka, show ¬ columnHits M j i < k by omega]
       · simp [hka, show columnHits M j i < k by omega]
     · simp
+
+/-- For `1 ≤ k`, the game finds `k` tables exactly when the first table has verdict `true` and
+its column at its index has at least `k` hits. -/
+theorem prEvent_samplingGame_found (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k) :
+    Pr{let z ← samplingGame M k}[z.1.length = k] =
+      ∑ i, Pr{let j ← $ᵗ (R → C)}[M j = (true, i) ∧ k ≤ columnHits M j i] := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  rw [(success_split M hk).2.1]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [prEvent_eq_lintegral]
+  refine lintegral_congr fun j => ?_
+  by_cases h1 : M j = (true, i) <;> by_cases h2 : k ≤ columnHits M j i <;> simp [h1, h2]
+
+/-- The game's success probability, against the mass of columns with fewer than `k` hits:
+`Pr[verdict] ≤ Pr[k tables found] + (k − 1)/N · ∑ᵢ Pr[0 < aᵢ < k]`. -/
+theorem samplingGame_success_le (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k) :
+    Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] ≤
+      Pr{let z ← samplingGame M k}[z.1.length = k] +
+        ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C *
+          ∑ i, Pr{let j ← $ᵗ (R → C)}[0 < columnHits M j i ∧ columnHits M j i < k] := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  have h := success_split M hk
+  rw [h.1, h.2.1]
+  refine (Finset.sum_le_sum fun i _ => h.2.2.2 i).trans (le_of_eq ?_)
+  rw [Finset.sum_add_distrib, Finset.mul_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [prEvent_eq_lintegral]
+
+/-- The game's success probability, in affine form: with `P = hitMass M` and `κ = (k − 1)/N`,
+`Pr[verdict] ≤ P·κ + (1 − κ)·Pr[k tables found]`. -/
+theorem samplingGame_success (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k) :
+    Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] ≤
+      hitMass M * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) +
+        (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) *
+          Pr{let z ← samplingGame M k}[z.1.length = k] := by
+  classical
+  let : MeasurableSpace (R → C) := ⊤
+  let μ := 𝒟[$ᵗ (R → C)]
+  let κ : ℝ≥0∞ := ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C
+  obtain ⟨hV, hX, hP, hsplit⟩ := success_split M hk
+  let A : R → ℝ≥0∞ := fun i =>
+    ∫⁻ j, (if M j = (true, i) then (if k ≤ columnHits M j i then 1 else 0) else 0) ∂μ
+  let B : R → ℝ≥0∞ := fun i =>
+    ∫⁻ j, (if 0 < columnHits M j i ∧ columnHits M j i < k then 1 else 0) ∂μ
+  let D : R → ℝ≥0∞ := fun i => ∫⁻ j, (if k ≤ columnHits M j i then 1 else 0) ∂μ
   have hAD : ∀ i, A i ≤ D i := fun i =>
     lintegral_mono fun j => by split <;> simp
   rw [hV, hX, hP]
@@ -423,14 +569,18 @@ theorem samplingGame_success (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤
         rw [Finset.sum_add_distrib]
         ring
 
-/-- The game's success probability when the index depends on at most `Q` entries. -/
-theorem samplingGame_success_of_local (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ)
+omit [Fintype R] in
+/-- The game's success probability when the index depends on at most `Q` entries: with
+`κ = (k − 1)/N`, `Pr[verdict] ≤ (Q + 1)·κ + (1 − κ)·Pr[k tables found]`. -/
+theorem samplingGame_success_of_local [Finite R] (M : (R → C) → Bool × R) {k : ℕ} (hk : 1 ≤ k)
+    (Q : ℕ)
     (S : (R → C) → Finset R) (hS : ∀ j, (S j).card ≤ Q)
     (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → (M j').2 = (M j).2) :
     Pr{let j ← $ᵗ (R → C)}[(M j).1 = true] ≤
       (Q + 1) * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) +
         (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) *
-          Pr{let z ← samplingGame M k}[z.1 = k] := by
+          Pr{let z ← samplingGame M k}[z.1.length = k] := by
+  let : Fintype R := Fintype.ofFinite R
   refine (samplingGame_success M hk).trans ?_
   gcongr
   exact hitMass_le M Q S hS hidx
@@ -439,11 +589,14 @@ end
 
 end
 
-/-- The expected cost of the game when the index depends on at most `Q` entries. -/
-theorem samplingGame_expectedCalls_le_of_local [DecidableEq C] (M : (R → C) → Bool × R) (k Q : ℕ)
+/-- The expected number of entries the game evaluates is at most `1 + (k − 1)·(Q + 1)` when the
+index depends on at most `Q` entries. -/
+theorem samplingGame_expectedCalls_le_of_local [Finite R] [DecidableEq C] (M : (R → C) → Bool × R)
+    (k Q : ℕ)
     (S : (R → C) → Finset R) (hS : ∀ j, (S j).card ≤ Q)
     (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → (M j').2 = (M j).2) :
     expectedCalls (samplingGame M k) ≤ 1 + ((k - 1 : ℕ) : ℝ≥0∞) * (Q + 1) := by
+  let : Fintype R := Fintype.ofFinite R
   let : Fintype C := Fintype.ofFinite C
   refine (samplingGame_expectedCalls_le M k).trans ?_
   gcongr

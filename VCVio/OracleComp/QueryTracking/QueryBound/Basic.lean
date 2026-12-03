@@ -664,39 +664,6 @@ theorem evalWithAnswerFn_eq_of_allQueriesSatisfy {ans ans' : QueryImpl spec Id} 
     rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
       evalWithAnswerFn_liftM_query, hans t h.1, ih (ans' t) (h.2 _)]
 
-/-- Query predicates of a sequenced program hold for the continuation at every possible output
-of the first part. -/
-theorem AllQueriesSatisfy.of_bind_right
-    {oa : OracleComp spec α}
-    {f : α → OracleComp spec β}
-    {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
-    ∀ x ∈ support oa, AllQueriesSatisfy (f x) P := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro x hx
-      rw [support_pure, Set.mem_singleton_iff] at hx
-      subst hx
-      simpa using h
-  | query_bind t k ih =>
-      intro x hx
-      rw [bind_assoc, allQueriesSatisfy_query_bind_iff] at h
-      rw [mem_support_bind_iff] at hx
-      obtain ⟨u, -, hx⟩ := hx
-      exact ih u (h.2 u) x hx
-
-/-- Query predicates of a sequenced program hold for its first part. -/
-theorem AllQueriesSatisfy.of_bind_left
-    {oa : OracleComp spec α}
-    {f : α → OracleComp spec β}
-    {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
-    AllQueriesSatisfy oa P := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => exact allQueriesSatisfy_pure _ _
-  | query_bind t k ih =>
-      rw [bind_assoc, allQueriesSatisfy_query_bind_iff] at h
-      rw [allQueriesSatisfy_query_bind_iff]
-      exact ⟨h.1, fun u => ih u (h.2 u)⟩
-
 end AllQueriesSatisfy
 
 section IsPerIndexQueryBound
