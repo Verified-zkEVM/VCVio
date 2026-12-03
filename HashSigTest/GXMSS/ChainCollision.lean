@@ -184,4 +184,80 @@ private theorem changed_randomizer (a b : Bool) :
       chainCutCollisionEvent hash encoding 1 whole sk out = false := by
   cases a <;> cases b <;> decide
 
+private def constantHash :=
+  { hash with thf := ⟨pure (), fun _ _ _ => false⟩ }
+
+private def noQueries : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 1) Bool
+    (GXMSS.Signature Unit Bool 0 2) where
+  forge _ := pure (0, true, ⟨(), fun _ => false, fun _ => false⟩)
+
+private noncomputable def fallbackProgram : ProbComp Bool := do
+  let fallback ← ($ᵗ Bool)
+  let starts ← GXMSS.sampleStarts Bool 0 2
+  let _ ← sampleFillers whole Bool
+  pure (decide (fallback ≠ starts 0 0))
+
+private theorem noQueries_run (pk : GXMSS.PublicKey Unit Bool)
+    (sk : GXMSS.Interval.SecretKey Unit Bool 0 2 whole) :
+      (GXMSS.Interval.scheme constantHash encoding 1 whole).interactionWithKeys noQueries pk sk =
+        pure (pk, (0, true, ⟨(), fun _ => false, fun _ => false⟩), emptyHistory) := by
+  simp only [interactionWithKeys, noQueries, Forgery, ExperimentResult, runWithSigningOracle,
+    runWithSigningKernel, simulateQ_pure, StateT.run_pure, pure_bind]
+
+/-- Both registered games return whether the fallback differs from the first start. -/
+private theorem fallback_games :
+    SM_DT_TCR_Experiment
+        (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = fallbackProgram ∧
+    SM_DT_TCR_Experiment (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = fallbackProgram := by
+  constructor <;>
+    unfold SM_DT_TCR_Experiment fallbackProgram <;>
+    simp only [sameMessageRandomizerChainTargetCollisionReduction, chainCutTargetCollisionReduction,
+      chainCollisionReduction, chainSetup_run, bind_assoc, pure_bind] <;>
+    rw [show (chainTCRProblem constantHash).th.seedGen = pure () from rfl, pure_bind] <;>
+    apply bind_congr <;> intro fallback <;> apply bind_congr <;> intro starts <;>
+    apply bind_congr <;> intro fs <;>
+    erw [noQueries_run, pure_bind] <;>
+    apply congrArg pure <;>
+    change decide (Sum.inl fallback ≠ (Sum.inl (starts 0 0) :
+      Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) ∧ false = false) = _ <;>
+    simp
+
+private theorem fallback_mass : 𝒟[fallbackProgram] {true} = 1 / 2 := by
+  let other : ProbComp Bool := do
+    let starts ← GXMSS.sampleStarts Bool 0 2
+    let _ ← sampleFillers whole Bool
+    pure (!(starts 0 0))
+  have h := ProbComp.evalDist_decide_eq_uniformBool_half (fun _ => other) rfl
+  have bit (a b : Bool) : decide (a ≠ b) = decide (a = !b) := by
+    cases a <;> cases b <;> rfl
+  simpa only [other, fallbackProgram, bind_assoc, pure_bind, bit] using h
+
+/-- Empty signing history makes both source collision branches impossible. The independent
+fallback differs from the first registered input with probability one half. -/
+private theorem empty_history_fallback :
+    𝒟[sameMessageRandomizerChainCollisionExperiment constantHash encoding 1 whole noQueries]
+        {true} = 0 ∧
+    𝒟[chainCutCollisionExperiment constantHash encoding 1 whole noQueries] {true} = 0 ∧
+    SM_DT_TCR_Advantage
+        (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = 1 / 2 ∧
+    SM_DT_TCR_Advantage (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = 1 / 2 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  case refine_3 => rw [SM_DT_TCR_Advantage, fallback_games.1, fallback_mass]
+  case refine_4 => rw [SM_DT_TCR_Advantage, fallback_games.2, fallback_mass]
+  all_goals
+    simp only [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
+      ← prEvent_eq_evalDist_singleton, prEvent_map]
+    apply prEvent_eq_zero_of_forall_mem_support
+    intro p hp
+    rw [GXMSS.Interval.interactionWithSecretKey_eq_viewFromKeys] at hp
+    simp only [mem_support_bind_iff, GXMSS.Interval.viewFromKeys, noQueries_run] at hp
+    obtain ⟨pp, _, starts, _, fs, _, hp⟩ := hp
+    erw [pure_bind, mem_support_pure_iff] at hp
+    subst p
+    simp [sameMessageRandomizerChainCollisionEvent, chainCutCollisionEvent, emptyHistory]
+
 end GXMSS.ChainCollisionProbe
