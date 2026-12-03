@@ -18,8 +18,9 @@ public import VCVio.EvalDist.MeasureSemantics
 Local semantics bundles expose their mass certificates to the simplifier: a bundle's mass bound,
 the unit mass of a lossless computation under the bundle built from the global semantics, and the
 zero mass of an optional failure close by `simp`. A bundle's kernel over an environment in its own
-universe is Markov when every output measure is a probability measure. The import surface contains
-no `PMF` backend.
+universe is Markov when every output measure is a probability measure. Under a total semantics,
+the `OptionT`, `ExceptT` and `WriterT` denotations have total mass one by `simp`. The import surface
+contains no `PMF` backend.
 -/
 
 public section
@@ -62,5 +63,26 @@ example : (SemanticsVia.optionT m).evalDist (failure : OptionT m α) = 0 := by
   simp
 
 end global
+
+section total
+
+variable {m : Type u → Type v} {α ε ω : Type u}
+  [MeasurableSpace α] [MeasurableSpace ε] [MeasurableSpace ω] (sem : ProbabilitySemantics m)
+
+-- A total semantics keeps `none`, errors and logs in its outcome space: each of `optionT`,
+-- `exceptT` and `writerT` denotes a probability measure that `simp` sees. This fails if one of the
+-- three instances in `VCVio/EvalDist/MeasureSemantics.lean` stops being an instance.
+example (mx : OptionT m α) (my : ExceptT ε m α) (mz : WriterT ω m α) :
+    sem.optionT mx Set.univ = 1 ∧ sem.exceptT my Set.univ = 1 ∧ sem.writerT mz Set.univ = 1 := by
+  simp
+
+-- The control for the example above: without the `optionT` instance, `simp` cannot close the
+-- `optionT` goal.
+attribute [-instance] ProbabilitySemantics.isProbabilityMeasure_optionT in
+example (mx : OptionT m α) : sem.optionT mx Set.univ = 1 := by
+  fail_if_success simp
+  exact measure_univ (μ := sem.denote mx.run)
+
+end total
 
 end VCVioTest.BundledSemantics

@@ -29,7 +29,12 @@ open MeasureTheory ProbabilityTheory OracleSpec
 
 namespace VCVioTest.KernelSemantics
 
-/-! ## `StateT` marginals and a continuous reader environment -/
+/-! ## `StateT` marginals and a continuous reader environment
+
+`simp` and `grind` reach `StateT.evalDist_run'` and the first marginal of the state kernel; they
+fail if either law leaves its set. The reader kernel at a real-valued environment fails if the
+measurability premise of `ReaderT.evalDistKernel` can no longer be discharged off a discrete
+space. -/
 
 example (mx : StateT Bool ProbComp ℝ) (state : Bool) :
     𝒟[mx.run' state] = (𝒟[mx state]).fst := by simp
@@ -64,7 +69,12 @@ example : lossyKernel true = Measure.dirac true := by
 example : lossyKernel false = 0 := by
   simp [lossyKernel, lossyFamily]
 
-/-! ## Executable responders -/
+/-! ## Executable responders
+
+A toggling responder runs against an echoing strategy, read through
+`iterateAgainstKernel_eq_evalDist` at one and two steps. These fail if a step swaps the responder
+and strategy states, updates the strategy with anything but the answer, or applies the wrong
+number of steps. -/
 
 @[expose, reducible] def boolAnswerSpec : OracleSpec PUnit := fun _ => Bool
 
@@ -111,7 +121,10 @@ example (p : Bool × Bool) :
 
 end DiscreteWiredCanaries
 
-/-! ## A kernel-native continuous-state responder -/
+/-! ## A kernel-native continuous-state responder
+
+`realEchoResponder` is the test: a `ProbResponder` whose state space is `ℝ`. It fails to elaborate
+if `ProbResponder` comes to require a discrete or countable state. -/
 
 @[expose, reducible] def realAnswerSpec : OracleSpec PUnit := fun _ => ℝ
 

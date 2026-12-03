@@ -39,6 +39,25 @@ example : DecidableEq mlkem1024Encoding.EncodedV := inferInstance
 -- The concrete ML-KEM-768 KEM elaborates with no local `DecidableEq` instances.
 noncomputable example := MLKEM.asKEMScheme concreteNTTRingOps mlkem768Encoding mlkem768Primitives
 
+-- FIPS 203 Table 2 gives each approved set's `k`, `η₁`, `η₂`, `d_u` and `d_v`, and Table 3 the
+-- byte lengths of its encapsulation key, decapsulation key and ciphertext. These fail if a
+-- parameter of an approved set is mis-set.
+example :
+    (mlkem512.k, mlkem512.eta1, mlkem512.eta2, mlkem512.du, mlkem512.dv) = (2, 3, 2, 10, 4) ∧
+      (mlkem768.k, mlkem768.eta1, mlkem768.eta2, mlkem768.du, mlkem768.dv) = (3, 2, 2, 10, 4) ∧
+      (mlkem1024.k, mlkem1024.eta1, mlkem1024.eta2, mlkem1024.du, mlkem1024.dv) =
+        (4, 2, 2, 11, 5) := by
+  decide
+
+example :
+    (mlkem512.publicKeyBytes, mlkem512.secretKeyBytes, mlkem512.ciphertextBytes) =
+        (800, 1632, 768) ∧
+      (mlkem768.publicKeyBytes, mlkem768.secretKeyBytes, mlkem768.ciphertextBytes) =
+        (1184, 2400, 1088) ∧
+      (mlkem1024.publicKeyBytes, mlkem1024.secretKeyBytes, mlkem1024.ciphertextBytes) =
+        (1568, 3168, 1568) := by
+  decide
+
 namespace MLKEM.Test
 
 /-! ## Test harness -/

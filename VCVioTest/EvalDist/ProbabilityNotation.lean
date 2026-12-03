@@ -32,6 +32,12 @@ open scoped ENNReal
 
 namespace VCVioTest.ProbabilityNotation
 
+/-! On finite computations `simp` and `grind` close the uniform event, a constant map's mass and
+the expectation shift of a natural-valued map with no measurable space on the payload, and
+`FinRatPMF` events reduce to `prob`. These fail if `prEvent_uniformSample`, `evalDist_map_const`
+or `lintegral_evalDist_map_add_nat` leaves those sets. The fair coin's masses are computed from
+its definition, so a biased coin fails. -/
+
 example {α : Type} [SampleableType α] [Fintype α]
     (p : α → Prop) [DecidablePred p] :
     Pr{let x ← $ᵗ α}[p x] = (Finset.univ.filter p).card / (Fintype.card α : ENNReal) := by
@@ -57,6 +63,18 @@ example (mx : FinRatPMF.Raw Bool) :
     Pr{let b ← mx}[b] = ((mx.prob true : NNReal) : ENNReal) := by
   rw [prEvent_eq_evalDist_of_discrete]
   simp
+
+example : FinRatPMF.Raw.coin.prob true = 1 / 2 ∧ FinRatPMF.Raw.coin.prob false = 1 / 2 := by
+  decide +kernel
+
+-- The control for the coin: the same evaluation tells a biased coin's mass from one half.
+example : (FinRatPMF.Raw.bernoulli 0 zero_le_one).prob true ≠ 1 / 2 := by
+  decide +kernel
+
+/-! At the continuous Gaussian oracle, optional failure has output measure zero, an event computes
+through the measure denotation to the Gaussian's mass, and the marginalized Jensen forking bound
+applies to a real-valued output. These fail if failure gains mass, if `Pr{…}` stops reaching
+`FreeM.denote`, or if the bound comes to need a discrete output. -/
 
 open VCVioTest.MeasureSemantics in
 example : 𝒟[(failure : OptionT (FreeM gaussSpec) ℝ)] = 0 := by simp

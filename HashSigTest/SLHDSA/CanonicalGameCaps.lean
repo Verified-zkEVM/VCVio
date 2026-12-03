@@ -317,7 +317,11 @@ example (p : Params) (h : p.Valid) : targetCount p .xmssH < targetCount p .forsH
 example (prims : Primitives collideParams) [SampleableType prims.PkSeed] :
     forsTlTcrCProblem prims = wotsTlTcrCProblem prims := rfl
 
-/-! ### The profile pins -/
+/-! ### `k ≠ len` at every named parameter set
+
+`decide` runs over every FIPS 205 constructor and every limited-use constructor. These fail if a
+shipped set gets `k = len`, where the two `T_ℓ` games would coincide by arity as they do at
+`collideParams`. -/
 
 example (ps : FipsParameterSet) : ps.params.k ≠ ps.params.len := by cases ps <;> decide
 example (ps : LimitedParameterSet) : ps.params.k ≠ ps.params.len := by cases ps; decide

@@ -34,7 +34,10 @@ open MeasureTheory ProbabilityTheory PFunctor OracleSpec OracleComp ENNReal
 
 namespace VCVioTest.MeasureSemantics
 
-/-! ## Optional measure kernels -/
+/-! ## Optional measure kernels
+
+`fun_prop` proves that eliminating an `Option` into `0` or a Dirac measure after a measurable map
+is measurable. It fails if `fun_prop` loses its rule for `Option.elim` into measures. -/
 
 example {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
     (f : β → Option α) (hf : Measurable f) :
@@ -86,7 +89,11 @@ theorem isProbabilityMeasure_denote_shiftedGaussian :
 
 noncomputable instance : coinSpec.AnswerMeasure := AnswerMeasure.uniformOfFiniteNonempty _
 
-/-! ## Product measures -/
+/-! ## Product measures
+
+The product law is applied to a `do` block, the spelling that users write. It fails if `do`
+notation stops elaborating to the `FreeM.bind` that `denote_bind_bind_prod_mk_eq_prod` is stated
+with (gotcha 13). -/
 
 /-- Two answer-independent executions denote the Mathlib product measure. -/
 example (first second : FreeM coinSpec Bool) :
@@ -96,7 +103,11 @@ example (first second : FreeM coinSpec Bool) :
       pure (x, y)) = (FreeM.denote first).prod (FreeM.denote second) :=
   FreeM.denote_bind_bind_prod_mk_eq_prod first second
 
-/-! ## Transformer stacks retain their effects -/
+/-! ## Transformer stacks retain their effects
+
+The reader kernel passes its environment to the computation, and the state kernel runs the
+computation from its input state; `rfl` checks both at concrete inputs. They fail if either kernel
+drops or reorders its input. -/
 
 /-- The reusable total semantics for the discrete coin interface. -/
 noncomputable def coinMeasureSemantics : ProbabilitySemantics (FreeM coinSpec) :=
@@ -123,11 +134,26 @@ noncomputable def rememberStateKernel : Kernel Bool (Bool × Bool) :=
 example (state : Bool) :
     rememberStateKernel state = Measure.dirac (state, !state) := rfl
 
-/-! ## Finite observations of possible nontermination -/
+/-! ## Finite observations of possible nontermination
+
+A resumption that returns after one query has no output mass at fuel `0`, which `simp` closes
+alone, returns `true` at fuel `1`, and has returned mass one. These fail on an off-by-one fuel
+count, on cutoff mass counted as output, or if `outputMeasure_query_zero` leaves the simp set. -/
 
 /-- A resumption that needs one visible query before returning. -/
 @[expose] def delayedTrue : Resumption coinSpec Bool :=
   Resumption.query PUnit.unit fun _ => pure true
+
+/-- At zero fuel the computation has no returned-output mass. -/
+example : Resumption.outputMeasure 0 delayedTrue = 0 := by
+  simp [delayedTrue]
+
+-- The control for the zero-fuel example: without `outputMeasure_query_zero` in the simp set,
+-- `simp` leaves the goal open, so that example checks the lemma's simp attribute.
+attribute [-simp] Resumption.outputMeasure_query_zero in
+example : Resumption.outputMeasure 0 delayedTrue = 0 := by
+  fail_if_success (simp [delayedTrue]; done)
+  rw [delayedTrue, Resumption.outputMeasure_query_zero (P := coinSpec)]
 
 /-- At one unit of fuel it has returned `true`; the cutoff marker has not been conflated with a
 failure result. -/

@@ -35,8 +35,9 @@ example (n : ℕ) (x : BitVec n) : Pr{let y ← $ᵗ (BitVec n)}[y = x] = (2 ^ n
 computable function samplers. -/
 example : SampleableType (Fin 3 → Bool) := inferInstance
 
-/-- The general `FinEnum`-indexed function instance: any `FinEnum`-indexed function space
-into a `SampleableType` is `SampleableType`. -/
+/-- Compiled at a `Fin` domain, where search finds `instSampleableTypeFinFunc`, not the general
+`FinEnum`-domain instance `instSampleableTypeFunc`; it fails if the `Fin`-domain sampler becomes
+noncomputable or is outranked by `instSampleableTypePiFintype`. -/
 example : SampleableType (Fin 4 → Fin 2) := inferInstance
 
 /-- Size-`n` multisets over a nonempty `FinEnum` type, sampled uniformly and *computably*. -/

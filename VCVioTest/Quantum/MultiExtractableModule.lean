@@ -14,9 +14,10 @@ A consumer that begins with `module` and imports `VCVio.Quantum.VC.MultiExtracta
 ordinary `import` (no `import all`) can construct and eliminate each security predicate of
 Def 7.3 of ePrint 2025/2166 through its definition:
 
-* `Quantum.Simulates`, `Quantum.ComBound`, `Quantum.ExtractionCorrect`,
-  `Quantum.OfflineExtractable` and `Quantum.OnlineIndistinguishable` are eliminated by
-  application;
+* `Quantum.Simulates` and `Quantum.OnlineIndistinguishable` are introduced at error `⊤`, and both
+  of their bounds are eliminated by application;
+* `Quantum.ComBound`, `Quantum.ExtractionCorrect` and `Quantum.OfflineExtractable` are eliminated
+  by application, which states every conjunct;
 * `Quantum.OraclesCommute` is proved from its defining equation;
 * `Quantum.MEErrors.Monotone` is built from its four monotonicity facts;
 * `Quantum.IsMultiExtractable` is built from its witness.
@@ -57,9 +58,18 @@ variable {k : ℕ} {X Y Msg Cm Z : Type} [Fintype X] [DecidableEq X] [Fintype Y]
   {VC : ∀ i, VectorCommitment X Y Msg Cm (Td i) (Pf i) (ℓ i)} {E : VCOracle k X Y}
   {ME : MultiExtractor k Cm (DmOf ℓ Msg Td) E.S} {code : TpDCode k (DmOf ℓ Msg Td) Z}
 
-/-! ## P1 -/
+/-! ## P1
 
-/-- P1 is eliminated by application. -/
+`Simulates` is introduced at error `⊤`, and each of its two bounds is eliminated by application.
+These fail if the predicate stops unfolding for an ordinary importer, if a bound changes shape or
+loses `κ`, or if the adversary loses its universe generality. -/
+
+/-- P1 is introduced against its quantifiers: every model simulates with the error `⊤`. -/
+example {Ω : Type*} (p : Convexity.StdSimplex ℝ Ω)
+    (Ref : Ω → QuantumRuntime (mixedOracleSpec k X Y)) : Simulates.{v, w} p Ref E ⊤ :=
+  fun _ _ _ _ _ _ _ ↦ ⟨by simp, by simp⟩
+
+/-- The first bound of P1 is eliminated by application. -/
 example {Ω : Type*} {p : Convexity.StdSimplex ℝ Ω}
     {Ref : Ω → QuantumRuntime (mixedOracleSpec k X Y)}
     {κ : ℕ → ℝ≥0∞} (h : Simulates.{v, w} p Ref E κ) {A : QReg} {W : QReg → Type w}
@@ -69,6 +79,17 @@ example {Ω : Type*} {p : Convexity.StdSimplex ℝ Ω}
     E.mixedRuntime.evalDistMap .instruments x ρ f {true} ≤
       mixedLawWith p Ref .instruments x ρ (fun _ ↦ f) {true} + κ 0 :=
   (h 0 x f ρ hx).1
+
+/-- The second bound of P1 is eliminated by application. -/
+example {Ω : Type*} {p : Convexity.StdSimplex ℝ Ω}
+    {Ref : Ω → QuantumRuntime (mixedOracleSpec k X Y)}
+    {κ : ℕ → ℝ≥0∞} (h : Simulates.{v, w} p Ref E κ) {A : QReg} {W : QReg → Type w}
+    (x : QuantumComp LocalSig.instruments.{v} (mixedOracleSpec k X Y) W A)
+    (f : (Σ u, W u) → Bool)
+    (ρ : SubState A) (hx : x.IsTotalQueryBound 0) :
+    mixedLawWith p Ref .instruments x ρ (fun _ ↦ f) {true} ≤
+      E.mixedRuntime.evalDistMap .instruments x ρ f {true} + κ 0 :=
+  (h 0 x f ρ hx).2
 
 /-! ## P2 -/
 
@@ -121,9 +142,19 @@ example {κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℕ → ℝ≥0∞}
         Sigma.snd {true} ≤ κ 0 ⊤ ⊤ 0 :=
   h hk 0 0 ⊤ ⊤ x claim ρ hx le_top le_top
 
-/-! ## P5 -/
+/-! ## P5
 
-/-- P5 is eliminated by application. -/
+`OnlineIndistinguishable` is introduced at error `⊤`, and both of its bounds are eliminated by
+application. These fail if a bound changes shape or loses its `κ` term, or if the predicate stops
+unfolding for an ordinary importer. The two read-wrapper examples pin the program class and the
+trace charge. -/
+
+/-- P5 is introduced against its quantifiers. -/
+example : OnlineIndistinguishable.{v, w} E ME code ⊤ := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  simp
+
+/-- The first bound of P5 is eliminated by application. -/
 example {κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞}
     (h : OnlineIndistinguishable.{v, w} E ME code κ)
     (U : Matrix (Unit × Unit) (Unit × Unit) ℂ) (hU : U ∈ unitaryGroup (Unit × Unit) ℂ)
@@ -135,6 +166,19 @@ example {κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞}
       (E.mixedRecordMERuntime ME code () U hU).evalDistMap .instruments x ρ f
         {true} ^ (2⁻¹ : ℝ) + κ 0 ⊤ ⊤ ⊤ ^ (2⁻¹ : ℝ) :=
   (h Unit Unit () U hU 0 ⊤ ⊤ ⊤ x f ρ hx le_top le_top le_top).1
+
+/-- The second bound of P5 is eliminated by application. -/
+example {κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞}
+    (h : OnlineIndistinguishable.{v, w} E ME code κ)
+    (U : Matrix (Unit × Unit) (Unit × Unit) ℂ) (hU : U ∈ unitaryGroup (Unit × Unit) ℂ)
+    {A : QReg} {W : QReg → Type w}
+    (x : QuantumComp LocalSig.instruments.{v} (mixedRecSpec k X Y Cm Z Unit) W A)
+    (f : (Σ u, W u) → Bool) (ρ : SubState A) (hx : x.IsTotalQueryBound 0) :
+    (E.mixedRecordMERuntime ME code () U hU).evalDistMap .instruments x ρ f
+        {true} ^ (2⁻¹ : ℝ) ≤
+      (E.mixedRecordRuntime ME code () U hU).evalDistMap .instruments x ρ f
+        {true} ^ (2⁻¹ : ℝ) + κ 0 ⊤ ⊤ ⊤ ^ (2⁻¹ : ℝ) :=
+  (h Unit Unit () U hU 0 ⊤ ⊤ ⊤ x f ρ hx le_top le_top le_top).2
 
 /-- A trusted wrapper with a real read port is in the quantified P5 program class. -/
 example {κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞ → ℝ≥0∞}

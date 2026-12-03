@@ -24,7 +24,8 @@ all four halves, both splits.  So the fifteen statements it makes about a probab
 generic union bounds, the two splits, the library's exact partition at the canonical runtime, the
 four-term bound, the four bounding each half by the advantage it splits, the four bounding each half
 by its own branch, and perfect completeness — have no runtime coverage at all and cannot be given
-any.  The four bounding each half by its own branch are stated in `Pins`; the content of all
+any.  The four bounding each half by its own branch, the two bounding each EUF half by the
+advantage it splits, and the two selector equations are restated in `Pins`; the content of all
 fifteen is pinned by the two pairs of `example`s the library module carries beside the halves, by
 those eight half-bounding theorems, which the `example`s cannot replace, and by the two selector
 equations, which neither the `example`s nor the eight can reach.  A reader of the lane's other
@@ -168,18 +169,24 @@ refuse both of those shapes and every other recorded bit that is not that consta
 selector.  Two directions below those are refused by nothing in either module — which of a run's
 values the selector is applied to, and any combination of applications of the selector that agrees
 with it wherever the selector is constant — and the paragraphs that close the library module's own
-section beside the four halves record both rather than claiming them.  What this file adds to those
-eight is the selector argument: the four `Pins` entries restating the branch bounds name `forsArm`
-and `randomizerLogged`, so a library-side edit taking one split's two halves at another selector is
-refused by that split's two entries here, although it leaves the library module well-formed. Nothing
-here says that any honest value was recorded as a game target, that any execution produced any log
-below, or that either half is bounded by anything.
+section beside the four halves record both rather than claiming them.  What this file adds is a
+second statement of the theorems that a library edit would have to restate to move a half or the
+recorded bit while the library module stays well-formed.  The four `Pins` entries restating the
+branch bounds name `forsArm` and `randomizerLogged`, so an edit taking one split's two halves at
+another selector is refused by that split's two entries here.  The two EUF advantage entries refuse
+a paired weakening of the EUF halves, and the two selector-equation entries refuse a recorded bit
+that is the selector's negation or a constant.  Nothing here says that any honest value was
+recorded as a game target, that any execution produced any log below, or that either half is
+bounded by anything.
 
 ## The pins
 
-The four theorems bounding each half by its own branch appear as `example`s at this bundle's types,
-at the two selectors `forsArm` and `randomizerLogged`.  Seven further `example`s are the profile's
-own `decide` pins, inherited with the copied block.
+`Pins` restates library theorems at this bundle's types: the four bounding each half by its own
+branch, at the two selectors `forsArm` and `randomizerLogged`; the two bounding each EUF half by the
+advantage it splits; and the two selector equations.  Two support checks there show that signing
+samples a fresh `addrnd` and that the fixture's key pair is one that key generation produces, with
+a mismatched secret key as the control.  Seven further `example`s are the profile's own `decide`
+pins, inherited with the copied block.
 -/
 
 public section
@@ -846,7 +853,11 @@ def checkBranches : IO Unit := do
 
 /-! ## The pins
 
-The four theorems bounding each half by its own branch, as `example`s at this bundle's types. -/
+Library theorems restated at this bundle, so that a library edit that moves a definition and
+restates its theorem to match is refused here: the two selector equations fix the recorded bit to
+the selector's own value, the two EUF advantage bounds keep each EUF half inside the success event,
+and the four branch bounds name the selectors `forsArm` and `randomizerLogged`.  Two support checks
+fail if signing stops sampling `addrnd` or key generation stops producing the fixture's key pair. -/
 
 section Pins
 
@@ -854,6 +865,49 @@ open OracleComp ENNReal SignatureAlg
 
 variable (adv : UnforgeableAdversary (generalAlg (vp := toy) toyPrimitives))
   (sadv : StrongUnforgeableAdversary (generalAlg (vp := toy) toyPrimitives))
+
+example (b : Bool) :
+    𝒟[instrumentedEufExperiment adv (fun _ _ _ _ => b)] =
+      𝒟[unforgeableExperiment adv].map (fun x => (x, b)) :=
+  instrumentedEufExperiment_const ProbCompRuntime.probComp adv b
+
+example (b : Bool) :
+    𝒟[instrumentedSameMessageExperiment sadv (fun _ _ _ => b)] =
+      𝒟[sameMessageStrongUnforgeableExperiment sadv].map (fun x => (x, b)) :=
+  instrumentedSameMessageExperiment_const ProbCompRuntime.probComp sadv b
+
+/-- Signing samples its per-signature `addrnd`: both honest signatures on `msgP` are outputs of
+`generalAlg.sign`, and `checkFixture` asserts that they differ. -/
+example :
+    sigP1 ∈ support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) ∧
+      sigP2 ∈ support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) := by
+  have h := generalAlg_sign (vp := toy) (prims := toyPrimitives) honestPk secretKey msgP
+  have hmem (a : UInt8) :
+      GeneralScheme.signInternal toy toyPrimitives (emptyContextMessage msgP) secretKey (node a) ∈
+        support ((generalAlg (vp := toy) toyPrimitives).sign honestPk secretKey msgP) :=
+    (congrArg (fun c => _ ∈ support c) h).mpr <| MonadAttach.mem_support_bind.2
+      ⟨node a, mem_support_uniformSample _, MonadAttach.mem_support_pure.2 rfl⟩
+  exact ⟨hmem 0x41, hmem 0x42⟩
+
+/-- The fixture's key pair is one that key generation produces. -/
+example : (honestPk, secretKey) ∈ support ((generalAlg (vp := toy) toyPrimitives).keygen) := by
+  rw [generalAlg_keygen_eq (vp := toy) (prims := toyPrimitives)]
+  exact MonadAttach.mem_support_bind.2 ⟨skSeed, mem_support_uniformSample _,
+    MonadAttach.mem_support_bind.2 ⟨skPrf, mem_support_uniformSample _,
+      MonadAttach.mem_support_bind.2 ⟨pkSeed, mem_support_uniformSample _,
+        MonadAttach.mem_support_pure.2 rfl⟩⟩⟩
+
+/-- The control for the support check above: key generation never pairs the honest public key with
+`mismatchedSk`, whose public seed is not the public key's. -/
+example : (honestPk, mismatchedSk) ∉ support ((generalAlg (vp := toy) toyPrimitives).keygen) := by
+  intro h
+  exact absurd (congrArg PublicKeyCore.pkSeed (honestKey_of_mem_support h)) (by decide)
+
+example : forsHalf adv ≤ unforgeableAdvantage ProbCompRuntime.probComp adv :=
+  forsHalf_le_advantage adv
+
+example : hypertreeHalf adv ≤ unforgeableAdvantage ProbCompRuntime.probComp adv :=
+  hypertreeHalf_le_advantage adv
 
 example : forsHalf adv ≤
   𝒟[instrumentedEufExperiment adv (forsArm (vp := toy) toyPrimitives)]

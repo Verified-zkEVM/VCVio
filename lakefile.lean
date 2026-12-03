@@ -710,8 +710,10 @@ the deterministic variant's, and a four-entry one — against a third mutant tha
 byte rather than two and is separated from the real map by the transcript alone; and both branches
 of the strong-unforgeability residual are run at the embedded transcript, with each of the five
 conjuncts the logged branch yields asserted on its own and three of them falsified alone.  Nothing
-probabilistic is run: every advantage and both instrumented experiments are `noncomputable`, and the
-four theorems bounding each half by its own branch are pinned by elaboration only. -/
+probabilistic is run: every advantage and both instrumented experiments are `noncomputable`, so the
+four theorems bounding each half by its own branch, the two bounding each EUF half by the
+advantage it splits, and the two selector equations are pinned by elaboration only, beside support
+checks that signing samples `addrnd` and that key generation produces the fixture's key pair. -/
 lean_exe slhdsa_scheme_game_tests where
   root := `HashSigTest.SLHDSA.SchemeGames
 

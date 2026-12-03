@@ -113,6 +113,12 @@ theorem not_min_add_le_of_mass_half :
     simpa [ENNReal.div_eq_inv_mul] using ENNReal.half_lt_self (a := 2⁻¹) (by simp) (by simp)
   exact absurd this (not_le.2 h4)
 
+/-! ## Both signing modes at `n = 32`, over the uniform public seed
+
+The averaged bound at SLH-DSA-SHAKE-256s and SLH-DSA-SHAKE-256f at `qh = qs = 2 ^ 64`, for every
+`opt_rand` source, with `V` and `|A_hon|` evaluated. These fail if `honestAdrsCount` or
+`verifyInternalQueryBound` changes at either set. -/
+
 /-- **The averaged bound at SLH-DSA-SHAKE-256s**, at `qh = qs = 2 ^ 64`, with `V = 8324` and
 `|A_hon| = 19966778066156452796772607 ≈ 2^84.05`, in either signing mode. -/
 theorem shakeStrongAdvantage_le_256s

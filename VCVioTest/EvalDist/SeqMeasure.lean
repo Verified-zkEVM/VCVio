@@ -29,6 +29,8 @@ public section
 
 open MeasureTheory
 
+-- Fails if this module's imports pull in Mathlib's `PMF`, which VCVio's probability layer does not
+-- use (gotcha 10).
 run_cmd do
   let env ← Lean.getEnv
   if env.contains `PMF then
@@ -57,6 +59,9 @@ example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
 
 example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by grind
 
+-- `Fin.mOfFn` at `m : Type u → Type v`: its law is a universe canary, which fails if
+-- `evalDist_mOfFn` is restricted to monads on `Type`, and its total mass under lossless factors
+-- closes by `simp`.
 example (n : ℕ) (g : Fin n → m α) :
     𝒟[Fin.mOfFn n g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mOfFn n g
 
@@ -90,6 +95,8 @@ variable {m : Type → Type v} [Monad m] [LawfulMonad m]
   [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α ι : Type}
   [MeasurableSpace α] [Fintype ι]
 
+-- `Fintype.mPi` with the monad's universe `v` free: its law is a universe canary, which fails if
+-- `evalDist_mPi` fixes `v = 0`, and its total mass under lossless factors closes by `simp`.
 example (g : ι → m α) : 𝒟[Fintype.mPi g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mPi g
 
 example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
@@ -97,6 +104,8 @@ example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
 
 end finite
 
+-- Concrete carriers: the product law reaches `simp` for `Id` at the non-discrete `ℝ`, and in
+-- `Option` a failing discarded factor zeroes the event (`0`, not `1`).
 example (mx my : Id ℝ) : 𝒟[Prod.mk <$> mx <*> my] = 𝒟[mx].prod 𝒟[my] := by simp
 
 example : Pr{let x ← (some 7 : Option ℕ) <* (none : Option ℝ)}[x = 7] = 0 := by simp
