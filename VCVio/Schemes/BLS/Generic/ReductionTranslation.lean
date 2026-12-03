@@ -38,16 +38,16 @@ theorem explainProgram_transcript_view [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (hash sign : R → G₁)
     (program : OracleComp (adversarySpec F M) (Message M (fun _ : PSort => Handle)))
-    (st : Pairing.Tracked F (SourceGroup G₁ G₂) Gₜ) (tr : LinearFunctional.Transcript M) :
+    (st : Pairing.Tracked F (AGM.Group G₁ G₂) Gₜ) (tr : LinearFunctional.Transcript M) :
     (fun a => (a.1.value.data,
       (if (a.1.value.groups false).isEmpty then []
         else (a.1.coefficients false).headD []), a.2)) <$>
       (simulateQ (LinearFunctional.transcriptOracle hash sign)
         (simulateQ (forgetExplanations LinearFunctional.sourceOracle)
           (simulateQ relabel
-            (Pairing.explainProgram (G := SourceGroup G₁ G₂) e program st)))).run tr =
+            (Pairing.explainProgram (G := AGM.Group G₁ G₂) e program st)))).run tr =
     (fun a => realReductionView a.1 a.2) <$>
-      (simulateQ (realReductionHandler (G := SourceGroup G₁ G₂) e hash sign) program).run
+      (simulateQ (realReductionHandler (G := AGM.Group G₁ G₂) e hash sign) program).run
         (st, tr) := by
   have hgroups (v : G₁) : sourceInputs [v] ([] : List G₂) =
       fun | false => [v] | true => [] := by

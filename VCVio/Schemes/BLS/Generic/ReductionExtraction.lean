@@ -86,7 +86,7 @@ theorem extractionProgram_toAlgebraic {G₁ G₂ Gₜ : Type} [Field F]
         (simulateQ (forgetExplanations LinearFunctional.sourceOracle)
           ((A.toAlgebraic e g₁ g₂).main (AGM.initialInput g₁ g₂ pk))) =
     ((fun a => realReductionView a.1 a.2) <$>
-      (simulateQ (realReductionHandler (G := SourceGroup G₁ G₂) e hash sign)
+      (simulateQ (realReductionHandler (G := AGM.Group G₁ G₂) e hash sign)
         (A reductionInput)).run (initialRealReductionState
           (fun | false => g₁ | true => g₂) (fun | false => pk.1 | true => pk.2))) >>=
       scalarExtract hashRep signRep initial := by

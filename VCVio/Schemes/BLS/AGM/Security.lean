@@ -27,7 +27,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.AGM
 
-private abbrev Trace (F M G₁ G₂ : Type) := Explained F M (SourceGroup G₁ G₂) × Transcript M
+private abbrev Trace (F M G₁ G₂ : Type) := Explained F M (Group G₁ G₂) × Transcript M
 
 private def table {F M : Type} [Zero F] [DecidableEq M]
     (S : Finset M) (ρ : S → F) : M → F := GroupModel.LinearFunctional.extendTable S 0 ρ

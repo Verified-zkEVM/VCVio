@@ -34,9 +34,9 @@ local instance sampleField : SampleableType (ZMod 101) :=
 /-- The test field. -/
 abbrev K := ZMod 101
 /-- The two source groups, both the test field. -/
-abbrev Groups := SourceGroup K K
+abbrev Groups := BLS.AGM.Group K K
 /-- The algebraic adversary's oracle family. -/
-abbrev Spec := explainedSpec K Groups (SourceQuery Bool Bool) SourceReply
+abbrev Spec := explainedSpec K Groups (BLS.AGM.Query Bool) BLS.AGM.Reply
 
 /-- Output the hash reply itself as the signature on `false`. -/
 def output (inputs : GroupModel.Interaction.Groups Groups)

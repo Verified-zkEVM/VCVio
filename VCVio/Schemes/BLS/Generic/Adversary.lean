@@ -28,7 +28,7 @@ variable {F M G₁ G₂ : Type}
 
 /-- Source equality is decided using the corresponding real group. -/
 instance sourceDecidableEq [DecidableEq G₁] [DecidableEq G₂] :
-    ∀ b, DecidableEq (SourceGroup G₁ G₂ b)
+    ∀ b, DecidableEq (AGM.Group G₁ G₂ b)
   | false => inferInstanceAs (DecidableEq G₁)
   | true => inferInstanceAs (DecidableEq G₂)
 

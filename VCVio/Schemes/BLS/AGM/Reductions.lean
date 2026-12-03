@@ -35,11 +35,11 @@ namespace BLS
 private def reductionRun {F M G₁ G₂ R V : Type} [Zero F]
     [AddMonoid G₁] [SMul F G₁] [AddMonoid G₂] [SMul F G₂]
     [DecidableEq M] [SampleableType R]
-    (A : GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
-      (SourceQuery M M) SourceReply M)
+    (A : GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit
+      (AGM.Query M) AGM.Reply M)
     (g₁ : G₁) (g₂ : G₂) (pk : G₁ × G₂) (hash sign : R → G₁)
     (hashRep signRep : R → V) (basis : List V) :
-    ProbComp (Explained F M (SourceGroup G₁ G₂) × List V × R) :=
+    ProbComp (Explained F M (AGM.Group G₁ G₂) × List V × R) :=
   (simulateQ (M →ₒ R).romImpl
     (GroupModel.LinearFunctional.extractionProgram (fun out => out.value.data)
       hash sign hashRep signRep basis
@@ -47,7 +47,7 @@ private def reductionRun {F M G₁ G₂ R V : Type} [Zero F]
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F M G₁ G₂ : Type}
-    (out : Explained F M (SourceGroup G₁ G₂)) : List F :=
+    (out : Explained F M (AGM.Group G₁ G₂)) : List F :=
   if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []
 
 /-- Program every hash as `ρ • g₁`, sign with `ρ • X₁`, and divide the represented constant
@@ -93,19 +93,19 @@ private def rawMain {F M G₁ G₂ Gₜ : Type} [Field F]
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) (pk : G₁ × G₂) :=
   simulateQ (forgetExplanations sourceOracle) (A.main (initialInput g₁ g₂ pk))
 
-private def received {M G₁ G₂ : Type} (initial : Groups (SourceGroup G₁ G₂))
-    (hash sign : M → G₁) (tr : Transcript M) : Groups (SourceGroup G₁ G₂) :=
+private def received {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
+    (hash sign : M → G₁) (tr : Transcript M) : Groups (Group G₁ G₂) :=
   sourceInputs (initial false ++ tr.map (fun q => if q.1 then sign q.2 else hash q.2))
     (initial true)
 
 @[simps -isSimp] private def fixedPlainOracle {M G₁ G₂ : Type} (hash sign : M → G₁) :
-    QueryImpl (plainSpec (SourceGroup G₁ G₂) (SourceQuery M M) SourceReply) ProbComp where
+    QueryImpl (plainSpec (Group G₁ G₂) (Query M) Reply) ProbComp where
   toFun
   | ⟨.inl (.inl n), _⟩ => (fun r => ⟨r, sourceInputs [] []⟩) <$> (unifSpec.query n : ProbComp _)
   | ⟨.inl (.inr m), _⟩ => pure ⟨(), sourceInputs [hash m] []⟩
   | ⟨.inr m, _⟩ => pure ⟨(), sourceInputs [sign m] []⟩
 
-private theorem received_empty {M G₁ G₂ : Type} (initial : Groups (SourceGroup G₁ G₂))
+private theorem received_empty {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
     (hash sign : M → G₁) : received initial hash sign [] = initial := by
   funext s
   cases s <;> simp [received, sourceInputs]
@@ -121,10 +121,10 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
       A.toAdversary.run (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk) := by
   let input := initialInput g₁ g₂ pk
   let impl₁ := (fixedOracle hash sign) ∘ₛ (forgetExplanations sourceOracle
-    : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery M M) SourceReply)
+    : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
         (OracleComp (weightedInterfaceSpec M M G₁)))
-  let impl₂ : QueryImpl (explainedSpec F (SourceGroup G₁ G₂) (SourceQuery M M) SourceReply)
-      (StateT (Groups (SourceGroup G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
+  let impl₂ : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
+      (StateT (Groups (Group G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
     let reply ← fixedPlainOracle hash sign q.value
     return (reply, extend basis reply.groups)⟩
   have hstep : ∀ q tr, Prod.map id (received input.groups hash sign) <$>
@@ -136,10 +136,10 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
         StateT.run_mk, bind_pure_comp, Functor.map_map]
     · rw [fixedOracle_run_random]
       change (fun r : Fin (n + 1) =>
-          ((⟨r, sourceInputs [] []⟩ : Message _ (SourceGroup G₁ G₂)),
+          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
             received input.groups hash sign tr)) <$> (unifSpec.query n : ProbComp _) =
         (fun r : Fin (n + 1) =>
-          ((⟨r, sourceInputs [] []⟩ : Message _ (SourceGroup G₁ G₂)),
+          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
             extend (received input.groups hash sign tr) (sourceInputs [] []))) <$>
           (unifSpec.query n : ProbComp _)
       congr 1
@@ -173,7 +173,7 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) (pk : G₁ × G₂)
-    (hash sign : M → G₁) (z : Explained F M (SourceGroup G₁ G₂) × Transcript M)
+    (hash sign : M → G₁) (z : Explained F M (Group G₁ G₂) × Transcript M)
     (hz : z ∈ support (fixedRun hash sign (rawMain A pk))) :
     z.1.Valid (received (initialInput g₁ g₂ pk).groups hash sign z.2) := by
   apply A.toAdversary.run_valid (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk)
@@ -184,7 +184,7 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
 
 private theorem valid_head {F M G₁ G₂ : Type} [Semiring F]
     [AddCommMonoid G₁] [Module F G₁] [AddCommMonoid G₂] [Module F G₂]
-    (out : Explained F M (SourceGroup G₁ G₂)) (inputs : Groups (SourceGroup G₁ G₂))
+    (out : Explained F M (Group G₁ G₂)) (inputs : Groups (Group G₁ G₂))
     (h : out.Valid inputs) :
     evaluate (BLS.coefficients out) (inputs false) = (sourceForgery out).2 := by
   have hv := h false
@@ -203,7 +203,7 @@ private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) (κ : F) (ρ : M → F)
-    (z : Explained F M (SourceGroup G₁ G₂) × Transcript M)
+    (z : Explained F M (Group G₁ G₂) × Transcript M)
     (hz : z ∈ support (fixedRun (fun m => ρ m • g₁) (fun m => κ • (ρ m • g₁))
       (rawMain A (κ • g₁, κ • g₂)))) :
     let repr := evaluate (BLS.coefficients z.1) ([(1, 0), (0, 1)] ++
