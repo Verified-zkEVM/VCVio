@@ -15,7 +15,8 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 With an adversary window of zero bytes, two signing requests read the same two-byte key
 around an intervening coherent query. The subsequent local branch can discard its state.
 The analysis domain contains the signing key, and localization preserves every observation
-of the forgery, signing transcript and source counts.
+of the forgery, signing transcript and source counts. The surviving branch wins with
+probability one half and has the expected counts from each source.
 -/
 
 public section
@@ -100,5 +101,60 @@ example (event : Result → ℝ≥0∞) :
         let table ← $ᵗ (domain → FIPS205.Answer)
         weightedExperimentAt testScheme testAdversary domain Finset.Subset.rfl table] :=
   experiment_eq_lintegral_fixed_table testScheme testAdversary event _ Finset.Subset.rfl
+
+
+private theorem observe_const {α : Type} (cache : Cache)
+    (program : OracleComp (Game.World FIPS205.Answer) α) (value : ℝ≥0∞) :
+    observe cache program (fun _ _ => value) = value := by
+  unfold observe
+  rw [ENNReal.tsum_mul_right, tsum_prEvent_eq_one, one_mul]
+
+private def countedWin (z : Result) : ℝ≥0∞ :=
+  if Game.Wins z.1 ∧ z.2 .sign = 2 ∧ z.2 .signer = 2 ∧ z.2 .hash = 1 ∧
+      z.2 .keygen = 0 ∧ z.2 .verifier = 0 then 1 else 0
+
+-- Half the mass wins with the expected counts. This also detects a lost or biased branch.
+example : experiment testScheme testAdversary countedWin = 1 / 2 := by
+  classical
+  let x : Address 0 := ⟨0, fun i => i.elim0⟩
+  let read : OracleComp (Game.World FIPS205.Answer) FIPS205.Answer :=
+    liftM ((Game.World FIPS205.Answer).query (.inr [17, 42]))
+  have read_count : Game.countAllHashes read = read >>= fun y => pure (y, 1) := by
+    exact countHashes_read [17, 42]
+  have verify_count :
+      Game.countQueries (fun i => Game.Counts.single .verification (Game.hashCost i))
+        (pure true : OracleComp (Game.World FIPS205.Answer) Bool) = pure (true, 0) := by
+    simp [Game.countQueries]
+  have gate (H : Address 0 → FIPS205.Answer) :
+      ((SubInstrument.relabel (queryPerm H)).frame Unit).post
+          (SubState.basis ((x, Vector.replicate _ 0), ())) () =
+        SubState.basis ((x, H x), ()) := by
+    rw [SubInstrument.frame_relabel, SubInstrument.post_relabel_basis]
+    have hx : xorAnswer (Vector.replicate _ 0) (H x) = H x := by
+      ext i hi
+      simp [xorAnswer]
+    change SubState.basis ((x, xorAnswer _ _), ()) = _
+    rw [hx]
+  have lose (ρ : SubState (Workspace 0 Unit)) (i : Fin 1) :
+      ENNReal.ofReal
+        ((SubInstrument.fail (B := Workspace 0 Unit) (α := Fin 1)).post ρ i).matrix.trace.re =
+        0 := by
+    rw [DSubInstrument.matrix_post, DSubInstrument.branch_fail]
+    simp
+  have half (w : Workspace 0 Unit) (i : Fin 2) :
+      ENNReal.ofReal ((SubInstrument.uniform (Fin 2) _).post (SubState.basis w) i).matrix.trace.re =
+        1 / 2 := by
+    rw [DSubInstrument.matrix_post, SubInstrument.branch_uniform_apply]
+    norm_num [Matrix.trace_smul, SubState.trace_basis, ENNReal.ofReal_div_of_pos]
+  dsimp only [read] at read_count
+  dsimp only [x] at gate
+  simp only [experiment, testAdversary, testScheme, countHashes_pure, observe_pure,
+    Program.eval_sign, countHashes_bind, add_zero, observe_bind, Program.eval.eq_3,
+    Program.eval.eq_4, Fin.sum_univ_two, Fin.isValue, ↓reduceIte,
+    show (1 : Fin 2) ≠ 0 from by decide, Program.eval.eq_1, verify_count]
+  simp only [read_count, observe_bind, observe_pure]
+  simp only [lose, zero_mul, Finset.sum_const_zero, zero_add, gate, half]
+  norm_num [countedWin, Game.Wins, Game.Fresh, Game.sourceCounts, Game.Counts.single,
+    Pi.single_apply, observe_const]
 
 end SLHDSA.SHAKE128s.QuantumGame
