@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = {
     "APIHeap": "VCVioTest/ModuleAPI/Heap.lean",
+    "APIQueryImpl": "VCVioTest/ModuleAPI/QueryImpl.lean",
     "APIVector": "LatticeCryptoTest/Ring/VectorAPI.lean",
     "APIFacade": "VCVioTest/PFunctorFacade.lean",
     "APIMeasureWP": "VCVioTest/ProgramLogic/MeasureWP.lean",
@@ -20,7 +21,7 @@ FIXTURES = {
     "APIComplexityAdapters": "VCVioTest/CryptoFoundations/ComplexityAdapters.lean",
     "APIReactive": "VCVioTest/ReactiveKernel.lean",
     "APIReactiveAdversarial": "VCVioTest/ReactiveNetworkAdversarial.lean",
-    "APIRuntime": "VCVioTest/Runtime.lean",
+    "APIStatefulOracle": "VCVioTest/StatefulOracle.lean",
 }
 
 

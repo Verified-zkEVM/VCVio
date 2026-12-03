@@ -104,6 +104,13 @@ abbrev plainSpec (G : Tag → Type) (Query : Type) (Reply : Query → Type) : Or
 abbrev explainedSpec (F : Type) (G : Tag → Type) (Query : Type) (Reply : Query → Type) :
     OracleSpec (Explained F Query G) := fun q => Message (Reply q.value.data) G
 
+/-- Answer each explained request as `oracle` answers its message, forgetting the explanation. -/
+@[expose, simps]
+def forgetExplanations {F Query : Type} {G : Tag → Type} {Reply : Query → Type}
+    {m : Type → Type*} (oracle : QueryImpl (plainSpec G Query Reply) m) :
+    QueryImpl (explainedSpec F G Query Reply) m where
+  toFun q := oracle q.value
+
 variable {F Query Result : Type} {G : Tag → Type} {Reply : Query → Type}
 
 section Algebraicity
@@ -143,9 +150,9 @@ structure Adversary (F : Type) (G : Tag → Type) (Input Query : Type) (Reply : 
     (A : Adversary F G Input Query Reply Result)
     (impl : QueryImpl (plainSpec G Query Reply) N) (input : Message Input G) :
     N (Explained F Result G × Groups G) :=
-  (simulateQ (fun q => StateT.mk fun basis => do
+  (simulateQ (spec := explainedSpec F G Query Reply) ⟨fun q => StateT.mk fun basis => do
     let reply ← impl q.value
-    pure (reply, extend basis reply.groups)) (A.main input)).run input.groups
+    pure (reply, extend basis reply.groups)⟩ (A.main input)).run input.groups
 
 /-- Certified execution produces valid final explanations over the actual received inputs. -/
 theorem Adversary.run_valid {Input I : Type} {ambient : OracleSpec I}
@@ -159,6 +166,7 @@ theorem Adversary.run_valid {Input I : Type} {ambient : OracleSpec I}
   generalize input.groups = basis at h hz
   induction program using OracleComp.inductionOn generalizing basis z with
   | pure out =>
+      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
       simpa only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff]
         using hz ▸ h
   | query_bind q next ih =>

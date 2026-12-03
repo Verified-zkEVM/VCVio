@@ -12,34 +12,66 @@ public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 /-!
-# Joint measure laws for stateful oracle interpretation
+# Distributional laws for stateful simulation
 
-Local equality in distribution of the joint response and retained state preserves the
-distribution of the complete result and state of every adaptive oracle computation, possibly
-across two base monads. This interface retains service state in its premise because later adaptive
-calls may reveal changes hidden from the immediate response. Local discrete domination of the joint
-laws is preserved by adaptive execution (`OracleComp.evalDist_simulateQ_run_le_of_discrete`), and
-local laws agreeing on transitions into a monotone good state set give run laws agreeing on good
-final states (`OracleComp.evalDist_simulateQ_run_restrict_eq_of_good`). No local law is assumed to
-be a probability measure, so handlers may discard mass.
+This file proves that facts about the distributions of single queries of stateful handlers carry
+over to the runs of every oracle computation. A proof can use them to replace one stateful
+handler by another with the same query distributions, to compare two handlers only on good
+states, or to merge two nested handlers into one. Each law is stated for the joint distribution
+of answer and final state, not for the answer alone: a later query may read a change to the state
+that the current answer does not show. No law assumes that a query loses no mass: handlers may
+fail with some probability.
 
-Running a computation through a stateful handler into a second interface and then through a
-stateful handler of that interface is equal in distribution to running it through one handler on
-the pair of states, if this holds query by query
-(`OracleComp.simulateQ_run_simulateQ_run_evalDistEq`).
+* Equality. If two handlers give every query, from every state, the same joint distribution of
+  answer and final state, their runs give the same joint distribution of output and final state,
+  even when the two handlers use different base monads.
+* Domination. If every query measure of one handler is at most the corresponding query measure of
+  another, the same holds for the run measures.
+* Agreement on good states. If the query measures of two handlers agree on transitions into good
+  states, and the second handler never moves from a bad state to a good one, the run measures
+  agree on good final states.
+* Nested handlers. Running a computation through a stateful handler into a second interface and
+  then through a stateful handler of that interface has the distribution of a run with one
+  handler on the pair of states, if this holds query by query.
+* Intertwining. A probabilistic state map `fill : σ₁ → m σ₂` intertwines `impl₁` with `impl₂`
+  when a query of `impl₁` followed by `fill` of the final state has the distribution of `fill`
+  followed by the query of `impl₂`. Intertwining of every query gives intertwining of the runs.
+  The condition may be restricted to states satisfying an invariant that `impl₁` preserves. A
+  state map that is meaningful only on reachable states, such as one drawing a value for each of
+  finitely many cached points, then still intertwines whole runs. A joint law of answer and mapped
+  state at each query suffices.
 
-A probabilistic state map that intertwines two handlers step by step, `QueryImpl.Intertwines`,
-intertwines their runs of every oracle computation
-(`QueryImpl.Intertwines.evalDist_simulateQ_run`). The step condition may be restricted to the
-states satisfying an invariant that the first handler preserves (`QueryImpl.IntertwinesOn` and
-`QueryImpl.IntertwinesOn.evalDist_simulateQ_run`), so a state map that is only meaningful on
-reachable states, such as one drawing a value for each of finitely many cached points, still
-intertwines whole runs. A joint law of answer and mapped state at each step suffices
-(`QueryImpl.IntertwinesOn.of_evalDistEq`, `OracleComp.simulateQ_intertwine_of_invariant`).
+A stateful simulation from a sampled initial state satisfies an event with probability one
+whenever every possible output of the original computation satisfies it. This needs no property
+of the handler, because the possible outputs of the simulation are among those of the original
+computation.
 
-Stateful simulation from a sampled initial state satisfies an event with probability one
-whenever every possible output of the original computation does: simulation only
-shrinks operational support, so no property of the handler is needed.
+## Main definitions
+
+* `QueryImpl.Intertwines fill impl₁ impl₂`: `fill` intertwines every query of `impl₁` with the
+  same query of `impl₂`, from every state.
+* `QueryImpl.IntertwinesOn inv fill impl₁ impl₂`: the same from the states satisfying `inv`.
+
+## Main statements
+
+* `OracleComp.evalDistEq_simulateQ_run`: handlers with equally distributed queries have equally
+  distributed runs.
+* `OracleComp.evalDist_simulateQ_run_le_of_discrete`: domination of query measures gives
+  domination of run measures.
+* `OracleComp.evalDist_simulateQ_run_restrict_eq_of_good`: agreement of query measures on good
+  states gives agreement of run measures on good final states.
+* `OracleComp.simulateQ_run_simulateQ_run_evalDistEq`: two nested handlers have the distribution
+  of one handler on the pair of states if they do so query by query.
+* `OracleComp.evalDist_simulateQ_run'_eq_of_forall`: a handler whose answers, from every state,
+  have the answer distribution of the oracle preserves the output distribution of every
+  computation.
+* `QueryImpl.IntertwinesOn.evalDist_simulateQ_run`, `QueryImpl.Intertwines.evalDist_simulateQ_run`:
+  intertwining of queries gives intertwining of runs.
+* `QueryImpl.IntertwinesOn.of_evalDistEq`, `OracleComp.simulateQ_intertwine_of_invariant`:
+  intertwining from a joint law of answer and mapped state at each query.
+* `OracleComp.evalDistEq_simulateQ_run_map`: a deterministic state map that relates the query
+  distributions of two handlers relates their run distributions.
+* `OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support`: the probability-one statement above.
 -/
 
 public section
@@ -50,9 +82,10 @@ namespace OracleComp
 
 open OracleSpec MeasureTheory
 
-/-- Implementations whose local steps, from every state, are equal in distribution give equal
-distributions of the complete result and retained state, possibly over two different base monads.
-Neither the service state nor the response needs a measurable structure. -/
+/-- If every query of `left` and of `right`, from every state, has the same joint distribution of
+answer and final state, then the run of every oracle computation under `left` and under `right`
+has the same joint distribution of output and final state. The two handlers may use different
+base monads, and the state and answer types need no measurable structure. -/
 theorem evalDistEq_simulateQ_run
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -72,9 +105,9 @@ theorem evalDistEq_simulateQ_run
       OracleQuery.input_query, StateT.run_bind]
     exact (h operation state).bind fun output ↦ ih output.1 output.2
 
-/-- Implementations whose local steps, from every state, are equal in distribution give equal
-measures of the complete result and retained state, possibly over two different base monads, in
-any measurable space of final outputs. -/
+/-- The measure form of `OracleComp.evalDistEq_simulateQ_run`: handlers whose queries have equal
+joint distributions of answer and final state give equal measures of output and final state, for
+any measurable structure on `α × S`. -/
 theorem evalDist_simulateQ_run_congr
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -87,8 +120,10 @@ theorem evalDist_simulateQ_run_congr
     𝒟[(simulateQ left program).run state] = 𝒟[(simulateQ right program).run state] :=
   (evalDistEq_simulateQ_run left right h program state).evalDist_eq
 
-/-- Local discrete domination of joint answer/state measures is preserved by adaptive
-execution, in any measurable space of final outputs. -/
+/-- **Domination.** If, from every state, the joint measure of answer and final state of each
+query of `left` is at most that of `right` (for the discrete measurable structure), then the
+joint measure of output and final state of every run under `left` is at most that under
+`right`, for any measurable structure on `β × σ`. -/
 theorem evalDist_simulateQ_run_le_of_discrete
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -110,10 +145,12 @@ theorem evalDist_simulateQ_run_le_of_discrete
     exact (lintegral_mono fun z => Measure.le_iff'.mp (ih z.1 z.2) T).trans
       (lintegral_mono' (hstep q s) le_rfl)
 
-/-- Local joint measures agreeing on transitions into a good state give run measures
-agreeing on good final states. Monotonicity is assumed only of the right handler. Agreement is
-required at every state, so from a bad state the left handler also puts no mass on good states;
-its behaviour among bad states is unconstrained. Either handler may discard mass. -/
+/-- **Agreement on good states.** Suppose that, from every state, the query measures of `left`
+and `right` agree on outcomes whose final state is good, and that `right` never moves from a
+state that is not good to a good one. Then the run measures of every computation agree on
+outcomes whose final state is good. Only `right` needs to keep bad states bad. Agreement is
+required at every state. In particular, from a bad state `left` also puts no mass on good
+states; its behaviour among bad states is unconstrained. Either handler may lose mass. -/
 theorem evalDist_simulateQ_run_restrict_eq_of_good
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] [MonadAttach m] [LawfulMonadAttach m]
@@ -179,11 +216,12 @@ theorem simulateQ_run_simulateQ_run_evalDistEq {ι₀ ι₁ σ τ α : Type}
     simp only [bind_map_left]
     exact EvalDistEq.bind_right _ fun z => ih z.1 z.2.2 z.2.1
 
-/-- A stateful implementation that, from every state, denotes each query's configured answer
-measure preserves the output measure of every simulated computation once the final state is
-discarded. Only the answer marginal is constrained: the service state may evolve arbitrarily and
-needs no measurable space. A caching oracle, whose answer from a warm cache is a Dirac measure,
-does not satisfy the hypothesis. -/
+/-- If, from every state, the answer of each query of `impl` (with the final state discarded) has
+the distribution that `OracleSpec.AnswerMeasure spec` gives the query, then the output of the run
+of every computation, with the final state discarded, has the distribution of the computation
+itself. Only the distribution of the answer is constrained: the state may change arbitrarily and
+needs no measurable structure. A caching oracle does not satisfy the hypothesis, since from a
+state that already caches the query its answer is a point mass. -/
 theorem evalDist_simulateQ_run'_eq_of_forall
     {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -297,10 +335,11 @@ end QueryImpl
 
 namespace OracleComp
 
-/-- A completion kernel intertwines two stateful handlers: if running a `source` step and then
-`kernel` has the discrete joint law of running `kernel` and then a `target` step, at every state
-of an invariant closed under supported `source` transitions, then the same law holds for whole
-simulated runs. -/
+/-- A probabilistic state map `kernel : S → m T` intertwines two stateful handlers. Suppose that,
+from every state satisfying `invariant`, a query of `source` followed by `kernel` of its final
+state has the joint distribution of answer and new state of `kernel` followed by the query of
+`target`, and that every query of `source` preserves `invariant`. Then the same holds for the run
+of every oracle computation from a state satisfying `invariant`. -/
 theorem simulateQ_intertwine_of_invariant
     {ι : Type u} {S T A : Type} {spec : OracleSpec.{u, 0} ι}
     {m : Type → Type v} [Monad m] [LawfulMonad m]
@@ -346,3 +385,41 @@ theorem OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support
   exact fun o ho ↦ h o (support_simulateQ_run'_subset impl oa s ho)
 
 end simulateQ
+
+namespace OracleComp
+
+open OracleSpec
+
+/-- If, for every query and every state `state`, the query of `left` from `project state` has the
+distribution of the query of `right` from `state` with `project` applied to the final state,
+then the same holds for the run of every oracle computation. -/
+theorem evalDistEq_simulateQ_run_map :
+  ∀ {ι : Type} {spec : OracleSpec ι} {σ τ α : Type}
+    (left : QueryImpl spec (StateT τ ProbComp))
+    (right : QueryImpl spec (StateT σ ProbComp)) (project : σ → τ),
+    (∀ input state,
+      (left input).run (project state) =ᵈ
+        Prod.map id project <$> (right input).run state) →
+    ∀ (program : OracleComp spec α) (state : σ),
+      (simulateQ left program).run (project state) =ᵈ
+        Prod.map id project <$> (simulateQ right program).run state := by
+  intro ι spec σ τ α left right project hstep program state
+  have hfill : QueryImpl.Intertwines (fun s => pure (project s)) right left := by
+    intro input current γ _ continuation
+    have h := ((hstep input current).symm.bind_left
+      (fun output => continuation output.1 output.2)).evalDist_eq
+    simpa only [pure_bind, bind_map_left, Function.comp_def, Prod.map, id_eq] using h
+  let : MeasurableSpace (α × τ) := ⊤
+  apply EvalDistEq.of_evalDist_eq
+  have h := hfill.evalDist_simulateQ_run program state
+    (fun value finalState => pure (value, finalState))
+  have hmap : (Prod.map id project : α × σ → α × τ) =
+      (fun output => (output.1, project output.2)) := by
+    funext output
+    cases output
+    rfl
+  rw [hmap]
+  simpa only [pure_bind, map_pure, bind_pure, bind_pure_comp, Prod.mk.eta, id_map,
+    Function.comp_def, Prod.map, id_eq] using h.symm
+
+end OracleComp

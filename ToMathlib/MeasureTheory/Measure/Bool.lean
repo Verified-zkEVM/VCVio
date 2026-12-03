@@ -5,7 +5,7 @@ Authors: Devon Tuma, Quang Dao
 -/
 
 module
-public import ToMathlib.MeasureTheory.Measure.Subprobability
+public import ToCslib.MeasureTheory.Measure.Subprobability
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 public import Mathlib.MeasureTheory.Measure.Prod
 public import ToMathlib.Data.ENNReal.AbsDiff
@@ -84,7 +84,7 @@ lemma fst_apply_eq_add {α : Type*} [MeasurableSpace α] (μ : Measure (α × Bo
     cases b <;> simp
   conv_lhs => rw [← μ.restrict_add_restrict_compl
     (MeasurableSet.univ.prod (measurableSet_singleton true))]
-  rw [hc, fst_add, hbranch true, hbranch false, Measure.add_apply,
+  rw [hc, fst_add, hbranch true, hbranch false, add_apply,
     (measurableEmbedding_prod_mk_right true).comap_apply,
     (measurableEmbedding_prod_mk_right false).comap_apply]
   congr 2 <;> ext ⟨a, b⟩ <;> simp
@@ -172,6 +172,30 @@ lemma boolDist_le_of_apply_le (μ ν : Measure Bool) [IsProbabilityMeasure μ]
     _ = μ {true} + ε + μ {false} := by
       rw [← add_assoc, apply_true_add_apply_false_eq_one, add_right_comm,
         apply_true_add_apply_false_eq_one]
+
+/-- Two measures on `Bool` are within Boolean distance `ε` exactly when each mass on `true` is at
+most the other's plus `ε`. No finiteness or probability hypothesis is needed.
+
+The reverse implication adapts boolDist_le_of_both_true_le in Google DeepMind's
+code-verification repository at `808b4b7` (`Computational/Proofs/GameHop/Advantage.lean`). -/
+lemma boolDist_le_iff {μ ν : Measure Bool} {ε : ℝ≥0∞} :
+    μ.boolDist ν ≤ ε ↔ μ {true} ≤ ν {true} + ε ∧ ν {true} ≤ μ {true} + ε :=
+  absDiff_le_iff
+
+/-- The Boolean bias of a probability measure is at most that of another plus twice their
+Boolean distance.
+
+This adapts `boolBias_le_add_two_mul_boolDist` in Google DeepMind's code-verification repository
+at `808b4b7` (`Computational/Proofs/GameHop/Advantage.lean`). -/
+lemma boolBias_le_add_two_mul_boolDist (μ ν : Measure Bool) [IsProbabilityMeasure μ]
+    [IsProbabilityMeasure ν] : μ.boolBias ≤ ν.boolBias + 2 * μ.boolDist ν :=
+  calc μ.boolBias = 2 * ENNReal.absDiff (μ {true}) (1 / 2) :=
+        boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure μ
+    _ ≤ 2 * (μ.boolDist ν + ENNReal.absDiff (ν {true}) (1 / 2)) := by
+        gcongr
+        exact absDiff_triangle _ _ _
+    _ = ν.boolBias + 2 * μ.boolDist ν := by
+        rw [boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure ν, mul_add, add_comm]
 
 /-- A fair hidden-bit guessing experiment has the event distance of its two total branches. -/
 lemma boolBias_bind_coin (coin μ ν : Measure Bool)

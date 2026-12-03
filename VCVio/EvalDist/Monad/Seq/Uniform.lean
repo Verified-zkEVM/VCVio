@@ -6,13 +6,16 @@ Authors: Devon Tuma
 
 module
 public import VCVio.EvalDist.Monad.Seq.Measure
-public import ToMathlib.Probability.UniformOn
+public import ToCslib.Probability.UniformOn
 
 /-!
 # Combining independent uniform draws
 
-A bijective binary operation transports two independent uniform draws to a uniform draw.
-The operation's codomain can carry its own measurable structure.
+If `mx` and `my` have uniform measures on finite nonempty types and `my` does not read the result of
+`mx`, then `f <$> mx <*> my` is uniform whenever `Function.uncurry f` is a measurable bijection.
+The measures come from `EvalDistSemantics m` with `LawfulEvalDistSemantics m`, and the draws can
+be any computations whose `𝒟[·]` is `uniformOn Set.univ`. The codomain of `f` can carry any
+measurable structure with measurable singletons.
 -/
 
 public section
@@ -21,7 +24,8 @@ open MeasureTheory ProbabilityTheory
 
 universe u v
 
-/-- A measurable bijective combination of independent finite uniform draws is uniform. -/
+/-- If `𝒟[mx]` and `𝒟[my]` are uniform on finite nonempty types and `Function.uncurry f` is a
+measurable bijection, then `𝒟[f <$> mx <*> my]` is uniform. -/
 theorem evalDist_seq_map_eq_uniformOn {m : Type u → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β γ : Type u}
     [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]

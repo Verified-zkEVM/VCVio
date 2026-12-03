@@ -73,7 +73,7 @@ theorem verify_liftM (pk : PublicKey) (request : Message) (signature : Bytes) :
       liftM (Scheme.verify (m := OracleComp HashSpec) pk request signature) := by
   rw [← OracleComp.liftComp_eq_liftM, OracleComp.liftComp_def]
   exact (VerifierNaturality.verify_simulate (m := OracleComp OracleWorld)
-    (fun t => liftM (HashSpec.query t)) (fun _ => rfl) pk request signature).symm
+    ⟨fun t => liftM (HashSpec.query t)⟩ (fun _ => rfl) pk request signature).symm
 
 /-- The game's key generation is the hash-only key generation, lifted. -/
 theorem keygenInternal_liftM (secretSeed prfSeed publicSeed : Digest) :
@@ -82,7 +82,7 @@ theorem keygenInternal_liftM (secretSeed prfSeed publicSeed : Digest) :
       liftM (Scheme.keygenInternal (m := OracleComp HashSpec) secretSeed prfSeed publicSeed) := by
   rw [← OracleComp.liftComp_eq_liftM, OracleComp.liftComp_def]
   exact (Correctness.Naturality.keygenInternal_simulate (m := OracleComp OracleWorld)
-    (fun t => liftM (HashSpec.query t)) (fun _ => rfl) secretSeed prfSeed publicSeed).symm
+    ⟨fun t => liftM (HashSpec.query t)⟩ (fun _ => rfl) secretSeed prfSeed publicSeed).symm
 
 /-! ## Replaying against a later cache
 
@@ -149,9 +149,8 @@ theorem countQueries_query_bind {α : Type} (cost : OracleWorld.Domain → Count
       liftM (OracleWorld.query queried) >>= fun answer =>
         (fun result => (result.1, cost queried + result.2)) <$>
           countQueries cost (next answer) := by
-  simp only [countQueries, simulateQ_bind, simulateQ_spec_query, addCostOracle,
-    QueryImpl.withAddCost, QueryImpl.withCost]
-  simp [Functor.map_map, map_bind, bind_map_left]
+  simp only [VerificationBudget.countQueries_bind, VerificationBudget.countQueries_query]
+  simp [bind_assoc, map_eq_bind_pure_comp]
 
 /-- Instrumentation adds bookkeeping to the value and nothing to the oracle: a counted run's
 value and final cache are those of the underlying run. -/
@@ -315,7 +314,7 @@ theorem cases_of_win (adversary : Adversary)
                     parsed.randomizer
                     (@Scheme.keygenInternal Id Id.instMonad (CacheReplay.replayQuery result.2)
                       walk.1.1.1 walk.1.1.2.1 walk.1.1.2.2).2 message)) = honestForsKey ∨
-              @Extraction.HypertreeChain.HypertreeFault (CacheReplay.replayQuery result.2)
+              Extraction.HypertreeChain.HypertreeFault (CacheReplay.replayQuery result.2)
                 walk.1.1.1 walk.1.1.2.2 layers parsed.hypertree 0
                 (MessageDigest.treeIndex
                   (@Hashing.messageDigest Id (CacheReplay.replayQuery result.2)

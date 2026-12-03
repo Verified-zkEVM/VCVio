@@ -11,10 +11,20 @@ public import VCVio.EvalDist.Monad.Seq
 /-!
 # Support of computations with lists and vectors
 
-The support of `cons <$> mx <*> my` for lists and vectors, the length of lists sampled by
-`List.mapM`, and index extraction from the support of `Vector.mapM`. The lemmas are generic
-over any monad `m` with
-`[MonadAttach m] [ExactMonadAttach m]`.
+The support of `cons <$> mx <*> my` for lists and vectors, the length of the lists that
+`List.mapM` can return, and the entries of the vectors that `Vector.mapM` can return. The lemmas
+hold in any monad `m` with `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
+
+Support and finite support are `support` and `finSupport` from
+`VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`.
+
+## Main statements
+
+* `List.length_of_mem_support_mapM`: every list that `l.mapM f` can return has the length of
+  `l`.
+* `Vector.support_mapM_index`: entry `i` of a vector that `xs.mapM f` can return is a possible
+  output of `f xs[i]`.
 -/
 
 @[expose] public section
@@ -53,7 +63,7 @@ lemma support_seq_map_vector_cons {n : ℕ} (mx : m α) (my : m (List.Vector α 
 
 end support
 
-/-- Every list produced by monadic sampling has the length of its input list. -/
+/-- Every list in the support of `l.mapM f` has the length of `l`. -/
 theorem List.length_of_mem_support_mapM [LawfulMonad m]
     [MonadAttach m] [ExactMonadAttach m] (f : α → m β)
     (l : List α) (xs : List β) (hx : xs ∈ support (l.mapM f)) :
@@ -69,8 +79,8 @@ theorem List.length_of_mem_support_mapM [LawfulMonad m]
 
 section VectorMapM
 
-/-- Index-extraction for `Vector.mapM`: any component of a vector in the support of
-the sequenced computation lies in the support of the corresponding component computation. -/
+/-- If `v` is in the support of `xs.mapM f`, then each entry `v[i]` is in the support of
+`f xs[i]`. -/
 lemma Vector.support_mapM_index
     {m : Type u → Type v} [Monad m] [LawfulMonad m]
     [MonadAttach m] [ExactMonadAttach m]

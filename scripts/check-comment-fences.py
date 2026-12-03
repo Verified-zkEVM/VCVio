@@ -34,9 +34,10 @@ So the shape divides by what a warning *does*, not by whether a linter exists:
 
   - `lakefile.lean`: Lake elaborates it from `import Lake`, with no Mathlib linter
     registered.
-  - `Interop/`: its own package (`Interop/lakefile.toml`) sets `weak.linter.mathlibStandardSet`, and
-    the `interop` job builds its listed bridges on every pull request, so the linter runs and warns
-    there, but that job does not gate on warnings, and modules not yet listed are not elaborated.
+  - `Interop/`: each sub-project's own package (`Interop/<Sub>/lakefile.toml`) sets
+    `weak.linter.mathlibStandardSet`, and its `interop` job builds the modules it lists on every
+    pull request, so the linter runs and warns there, but that job does not gate on warnings, and
+    modules not yet listed are not elaborated.
   - `scripts/`: per-PR CI *does* build it (`lake build VCVioAxiomSweepTestFixtures`, then
     `lake exe axiomsweep --check`), but no source there has Mathlib in its import closure —
     `AxiomSweep.lean` imports `Lean`, the axiom-sweep fixture modules import nothing outside
@@ -130,6 +131,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from polyfun import ROOT, polyfun_scripts
+
+# PolyFun keeps `lean_lexer.py`, the Lean comment scanner that the writing checker also uses.
+try:
+    polyfun_scripts.check_pin(ROOT)
+except (ValueError, OSError) as error:
+    sys.exit(f"check-comment-fences.py: {error}")
+from lean_lexer import comments, is_identifier_tail, skip_character_literal, skip_string  # noqa: E402
+
 EXCLUDED_TOP_LEVEL = {"third_party"}
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 
@@ -137,206 +147,18 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 def block_comments(source: str) -> list[tuple[int, int, int, str]]:
     """Recognized block comments, as `(open line, open column, close line, text after `-/`)`.
 
-    Line and column numbers are 1- and 0-based. Lean's block comments nest and ignore
-    string syntax inside themselves, so only `/-` and `-/` are tracked once one is open;
-    outside them, literal string chunks, raw strings and character literals are skipped so their
-    contents cannot be read as delimiters. Recognized interpolated strings resume code scanning
-    inside each unescaped brace pair, including nested strings. A comment left unterminated at end
-    of file is reported as closing there, which is what Lean would report too.
+    Line and column numbers are 1- and 0-based. `lean_lexer.comments` finds the comments.
+    A comment left unterminated at end of file is reported as closing there, which is what
+    Lean would report too.
     """
     result: list[tuple[int, int, int, str]] = []
-    index, size, line = 0, len(source), 1
-    line_start = 0
-    interpolations: list[int] = []
-    in_literal = False
-    last_token = ""
-    while index < size:
-        character = source[index]
-        if character == "\n":
-            line += 1
-            index += 1
-            line_start = index
+    for comment in comments(source):
+        if comment.kind != "block":
             continue
-        if in_literal:
-            if character == "\\":
-                if index + 1 < size and source[index + 1] == "\n":
-                    line += 1
-                    line_start = index + 2
-                index += 2
-                continue
-            if character == '"':
-                interpolations.pop()
-                in_literal = False
-                last_token = "<string>"
-            elif character == "{":
-                interpolations[-1] = 1
-                in_literal = False
-                last_token = "{"
-            index += 1
-            continue
-        if source.startswith("--", index):
-            newline = source.find("\n", index)
-            index = size if newline < 0 else newline
-            continue
-        if source.startswith("/-", index):
-            open_line, open_column = line, index - line_start
-            depth, cursor = 0, index
-            while cursor < size:
-                if source.startswith("/-", cursor):
-                    depth += 1
-                    cursor += 2
-                elif source.startswith("-/", cursor):
-                    depth -= 1
-                    cursor += 2
-                    if depth == 0:
-                        break
-                else:
-                    if source[cursor] == "\n":
-                        line += 1
-                        line_start = cursor + 1
-                    cursor += 1
-            newline = source.find("\n", cursor)
-            trailing = source[cursor:size if newline < 0 else newline]
-            result.append((open_line, open_column, line, trailing))
-            index = cursor
-            continue
-        if character == "r" and source.startswith('"', index + 1):
-            index, line, line_start = skip_raw_string(source, index + 1, 0, line, line_start)
-            last_token = "<string>"
-            continue
-        if character == "r" and source.startswith("#", index + 1):
-            hashes = 0
-            while source.startswith("#", index + 1 + hashes):
-                hashes += 1
-            if source.startswith('"', index + 1 + hashes):
-                index, line, line_start = skip_raw_string(source, index + 1 + hashes, hashes,
-                                                          line, line_start)
-                last_token = "<string>"
-                continue
-        if character == '"':
-            if is_interpolated_string(source, index, last_token):
-                interpolations.append(0)
-                in_literal = True
-                index += 1
-            else:
-                index, line, line_start = skip_string(source, index, line, line_start)
-            last_token = "<string>"
-            continue
-        if character == "'" and not is_identifier_tail(source, index - 1):
-            skipped = skip_character_literal(source, index)
-            if skipped is not None:
-                index = skipped
-                last_token = "<character>"
-                continue
-        if character == "«":
-            closing = source.find("»", index)
-            end = size if closing < 0 else closing + 1
-            for offset in range(index, end):
-                if source[offset] == "\n":
-                    line += 1
-                    line_start = offset + 1
-            index = end
-            last_token = "<identifier>"
-            continue
-        if character.isalpha() or character == "_":
-            end = index + 1
-            while end < size and (is_identifier_tail(source, end) or source[end] == "."):
-                end += 1
-            last_token = source[index:end]
-            index = end
-            continue
-        if interpolations:
-            if character == "{":
-                interpolations[-1] += 1
-            elif character == "}":
-                interpolations[-1] -= 1
-                if interpolations[-1] == 0:
-                    in_literal = True
-        if not character.isspace():
-            last_token = character
-        index += 1
+        newline = source.find("\n", comment.end)
+        trailing = source[comment.end:len(source) if newline < 0 else newline]
+        result.append((comment.open_line, comment.open_column, comment.close_line, trailing))
     return result
-
-
-
-INTERPOLATED_PREFIXES = {"s!", "m!", "f!", "println!", "dbg_trace", "throwError"}
-
-
-def is_interpolated_string(source: str, index: int, last_token: str) -> bool:
-    """Recognize core prefix forms and the trace macros' bracketed name.
-
-    This is lexical recognition, not Lean's extensible parser. Argument-bearing message
-    helpers and user-defined interpolation syntax need explicit recognition before their
-    brace contents can be checked.
-    """
-    if last_token in INTERPOLATED_PREFIXES:
-        return True
-    return re.search(r"(?:^|[^\w.])(?:trace|Macro\.trace)\[[^\]\n]*\]\s*$",
-                     source[:index]) is not None
-
-
-def is_identifier_tail(source: str, index: int) -> bool:
-    """Whether `source[index]` can continue a Lean identifier, so a following `'` is a
-    prime rather than the opening of a character literal."""
-    if index < 0:
-        return False
-    return source[index].isalnum() or source[index] in "_'!?"
-
-
-def skip_character_literal(source: str, index: int) -> int | None:
-    """The index just past the character literal starting at `index`, or `None` if what is
-    there is not one (a stray `'` is then ordinary text)."""
-    cursor = index + 1
-    if cursor >= len(source):
-        return None
-    if source[cursor] == "\\":
-        cursor += 1
-        while cursor < len(source) and source[cursor] != "'":
-            cursor += 1
-        return cursor + 1 if cursor < len(source) else None
-    if source.startswith("'", cursor + 1):
-        return cursor + 2
-    return None
-
-
-def skip_string(source: str, index: int, line: int, line_start: int) -> tuple[int, int, int]:
-    """The index just past the string literal starting at `index`, with the line counter
-    advanced. A backslash escapes the next character, including the newline of a gap
-    escape — not counting that newline is how a naive scanner drifts off by a line."""
-    cursor = index + 1
-    while cursor < len(source):
-        if source[cursor] == "\\":
-            if cursor + 1 < len(source) and source[cursor + 1] == "\n":
-                line += 1
-                line_start = cursor + 2
-            cursor += 2
-            continue
-        if source[cursor] == '"':
-            return cursor + 1, line, line_start
-        if source[cursor] == "\n":
-            line += 1
-            line_start = cursor + 1
-        cursor += 1
-    return cursor, line, line_start
-
-
-def skip_raw_string(source: str, index: int, hashes: int, line: int,
-                    line_start: int) -> tuple[int, int, int]:
-    """The index just past the raw string literal whose opening quote is at `index`, with
-    the line counter advanced.
-
-    Raw strings honour no escapes, so only the closing quote and its hashes end them. Every
-    newline inside one still has to be counted: a comment opened after an uncounted one
-    would be reported on the wrong line, naming innocent code, for the rest of the file.
-    """
-    terminator = '"' + "#" * hashes
-    closing = source.find(terminator, index + 1)
-    end = len(source) if closing < 0 else closing + len(terminator)
-    for offset in range(index, end):
-        if source[offset] == "\n":
-            line += 1
-            line_start = offset + 1
-    return end, line, line_start
 
 
 def hidden_code(trailing: str) -> str:
