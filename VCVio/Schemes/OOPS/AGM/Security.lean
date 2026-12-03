@@ -70,10 +70,10 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     AGM.verificationGap degree ((z.1.coefficients false).headD []) z.2 z.1.value.data i.val
   let valid := fun z : F × Trace F T G₁ G₂ degree =>
     z.2.1.value.data ∉ weightedSignedMessages z.2.2 ∧
-      admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
+      OOPS.Admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
   let win := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>
     z.2.2.1.value.data ∉ weightedSignedMessages z.2.2.2 ∧
-      admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
+      OOPS.Admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
       e (AGM.forgery z.2.2.1).2 g₂ =
         e (AGM.scalarHash degree (extendTable S 0 z.1) z.2.2.1.value.data • g₁) (z.2.1 • g₂)
   let good := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>

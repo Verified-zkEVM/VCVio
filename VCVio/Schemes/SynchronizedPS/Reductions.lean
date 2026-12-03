@@ -42,7 +42,7 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
       List V × R) :=
   (simulateQ (T →ₒ R).romImpl
     (indexedWeightedExtractionProgram terms (fun out => out.value.data.1)
-      hash sign hashRep signRep initial
+      hash sign (fun _ => hashRep) signRep initial
       (simulateQ (forgetExplanations AGM.oracle)
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 

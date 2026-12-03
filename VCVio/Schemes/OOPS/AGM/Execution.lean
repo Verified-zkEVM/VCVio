@@ -107,11 +107,12 @@ private theorem reductionRun_eq_table {F T G₁ G₂ Gₜ R V : Type} [Field F]
         return (z.1, initial ++ z.2.map
           (Sum.elim (fun i => hashRep (H i)) (fun m => signRep (value m))),
           value z.1.value.data)) := by
-  have h := weightedExtractionProgram_evalDistEq_finite_table (terms degree)
-    (fun out => out.value.data) hash sign hashRep signRep initial (rawMain A pk) S fallback
-    (weightedExtractionProgram_covered S (terms degree) (fun out => out.value.data)
-      hash sign hashRep signRep initial (rawMain A pk) hS)
-  simpa only [OOPS.reductionRun, rawMain, weightedTableOracle_run_eq,
+  have h := indexedWeightedExtractionProgram_evalDistEq_finite_table (terms degree)
+    (fun out => out.value.data) hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep)
+    initial (rawMain A pk) S fallback
+    (indexedWeightedExtractionProgram_covered S (terms degree) (fun out => out.value.data)
+      hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep) initial (rawMain A pk) hS)
+  simpa only [OOPS.reductionRun, rawMain, indexedWeightedTableOracle_run_eq,
     Functor.map_map, bind_pure_comp, Function.comp_def] using h
 
 end OOPS.AGM

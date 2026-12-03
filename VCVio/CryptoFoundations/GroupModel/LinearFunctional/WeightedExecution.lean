@@ -32,7 +32,7 @@ The specialization is reducible so rewriting also matches the message-dependent 
     (terms : M → List (I × F)) (hash sign : R → G) (hashRep signRep : R → V) :
     QueryImpl (weightedInterfaceSpec I M G)
       (StateT (List V) (OracleComp (unifSpec + (I →ₒ R)))) :=
-  indexedWeightedOracle terms hash (fun _ => sign) hashRep (fun _ => signRep)
+  indexedWeightedOracle terms hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep)
 
 /-- Run the public interaction and query the final weighted target using the same private
 oracle. The final target is excluded from the adversary's received-input basis. -/
@@ -42,14 +42,14 @@ oracle. The final target is excluded from the adversary's received-input basis. 
     (oa : OracleComp (weightedInterfaceSpec I M G) α) :
     OracleComp (unifSpec + (I →ₒ R)) (α × List V × R) :=
   indexedWeightedExtractionProgram terms target hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa
+    (fun _ => hashRep) (fun _ => signRep) initial oa
 
 /-- The fixed-table counterpart of weighted execution, retaining the same representation basis. -/
 @[expose] def weightedTableOracle {F I M R G V : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (table : I → R)
     (hash sign : R → G) (hashRep signRep : R → V) :
     QueryImpl (weightedInterfaceSpec I M G) (StateT (List V) ProbComp) :=
-  indexedWeightedTableOracle terms table hash (fun _ => sign) hashRep (fun _ => signRep)
+  indexedWeightedTableOracle terms table hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep)
 
 /-- A fixed table interprets both the interaction and its final polynomial target. -/
 theorem weightedExtractionProgram_table {F I M R G V α : Type}
@@ -61,7 +61,7 @@ theorem weightedExtractionProgram_table {F I M R G V α : Type}
       (fun z => (z.1, z.2, ((terms (target z.1)).map fun p => p.2 • table p.1).sum)) <$>
         (simulateQ (weightedTableOracle terms table hash sign hashRep signRep) oa).run initial :=
   indexedWeightedExtractionProgram_table terms table target hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa
+    (fun _ => hashRep) (fun _ => signRep) initial oa
 
 /-- A finite proof cover gives a uniform-table interpretation of weighted lazy extraction.
 The base label type itself may be infinite; only the covered labels are sampled in the proof. -/
@@ -82,6 +82,6 @@ theorem weightedExtractionProgram_evalDistEq_finite_table {F I M R G V α : Type
           (z.1, z.2, ((terms (target z.1)).map fun p : I × F => p.2 • H p.1).sum)) <$>
           (simulateQ (weightedTableOracle terms H hash sign hashRep signRep) oa).run initial) :=
   indexedWeightedExtractionProgram_evalDistEq_finite_table terms target hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa S fallback h
+    (fun _ => hashRep) (fun _ => signRep) initial oa S fallback h
 
 end GroupModel.LinearFunctional

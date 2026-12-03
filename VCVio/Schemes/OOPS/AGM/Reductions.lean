@@ -38,8 +38,8 @@ private def reductionRun {F T G₁ G₂ R V : Type} [Field F]
     (hashRep signRep : R → V) (initial : List V) :
     ProbComp (Explained F (F × T) (SourceGroup G₁ G₂) × List V × R) :=
   (simulateQ ((T × Fin (degree + 1)) →ₒ R).romImpl
-    (weightedExtractionProgram (terms degree) (fun out => out.value.data)
-      hash sign hashRep signRep initial
+    (indexedWeightedExtractionProgram (terms degree) (fun out => out.value.data)
+      hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep) initial
       (simulateQ (forgetExplanations AGM.oracle)
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 

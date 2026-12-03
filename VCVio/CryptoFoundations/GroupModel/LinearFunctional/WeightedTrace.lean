@@ -42,16 +42,16 @@ labels, preserving the initial basis and every repeated query occurrence. -/
 theorem indexedWeightedTableOracle_run_eq {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] (terms : M → List (I × F)) (table : I → R)
     (hash : R → G) (sign : M → R → G)
-    (hashRep : R → V) (signRep : M → R → V) (initial : List V)
+    (hashRep : I → R → V) (signRep : M → R → V) (initial : List V)
     (oa : OracleComp (weightedInterfaceSpec I M G) α) :
     (simulateQ (indexedWeightedTableOracle terms table hash sign hashRep signRep) oa).run initial =
-      (fun z => (z.1, initial ++ z.2.map (Sum.elim (fun i => hashRep (table i))
+      (fun z => (z.1, initial ++ z.2.map (Sum.elim (fun i => hashRep i (table i))
         (fun m => signRep m (((terms m).map fun p => p.2 • table p.1).sum))))) <$>
       weightedFixedRun (fun i => hash (table i))
         (fun m => sign m (((terms m).map fun p => p.2 • table p.1).sum)) oa := by
   let value := fun m => ((terms m).map fun p => p.2 • table p.1).sum
   let decode := fun tr : List (I ⊕ M) =>
-    initial ++ tr.map (Sum.elim (fun i => hashRep (table i)) (fun m => signRep m (value m)))
+    initial ++ tr.map (Sum.elim (fun i => hashRep i (table i)) (fun m => signRep m (value m)))
   have hstep : ∀ q tr, Prod.map id decode <$>
       ((weightedFixedOracle (fun i => hash (table i)) (fun m => sign m (value m))) q).run tr =
       (indexedWeightedTableOracle terms table hash sign hashRep signRep q).run (decode tr) := by
@@ -75,7 +75,7 @@ theorem weightedTableOracle_run_eq {F I M R G V α : Type}
       weightedFixedRun (fun i => hash (table i))
         (fun m => sign (((terms m).map fun p => p.2 • table p.1).sum)) oa :=
   indexedWeightedTableOracle_run_eq terms table hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa
+    (fun _ => hashRep) (fun _ => signRep) initial oa
 
 /-- Every supported fixed execution returns a covered target and records covered requests. -/
 theorem weightedFixedRun_mem_cover {F I M G α : Type}

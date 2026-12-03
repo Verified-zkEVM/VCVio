@@ -89,7 +89,7 @@ theorem weightedQuery_covered {F I R : Type} [AddMonoid R] [SMul F R]
 private theorem indexedWeighted_bind_covered {F I M R G V α β : Type}
     [AddMonoid R] [SMul F R] (S : Finset I) (terms : M → List (I × F))
     (target : α → M) (hash : R → G) (sign : M → R → G)
-    (hashRep : R → V) (signRep : M → R → V)
+    (hashRep : I → R → V) (signRep : M → R → V)
     (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) (basis : List V)
     (k : α × List V → OracleComp (unifSpec + (I →ₒ R)) β)
@@ -120,7 +120,7 @@ final verification target and the internal bases of each signing request. -/
 theorem indexedWeightedExtractionProgram_covered {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] (S : Finset I) (terms : M → List (I × F))
     (target : α → M) (hash : R → G) (sign : M → R → G)
-    (hashRep : R → V) (signRep : M → R → V)
+    (hashRep : I → R → V) (signRep : M → R → V)
     (initial : List V) (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) :
     QueriesCovered S
@@ -142,6 +142,6 @@ theorem weightedExtractionProgram_covered {F I M R G V α : Type}
     QueriesCovered S
       (weightedExtractionProgram terms target hash sign hashRep signRep initial oa) :=
   indexedWeightedExtractionProgram_covered S terms target hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa h
+    (fun _ => hashRep) (fun _ => signRep) initial oa h
 
 end GroupModel.LinearFunctional
