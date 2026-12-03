@@ -12,7 +12,7 @@ public import Mathlib.Data.Fin.Basic
 # Bounded codewords and equal-sum incomparability
 
 The global code law requires distinct codewords to have strict coordinates in both directions.
-Equal natural-valued coordinate sums suffice for this property at any length and radix.
+Equal digit sums (`Codeword.digitSum`) suffice for this property at any length and radix.
 `findLt x y` returns the first coordinate at which `x` is strictly below `y`, and finds one for
 any two distinct members of an incomparable code.
 -/
@@ -24,6 +24,10 @@ namespace IncomparableEncoding
 /-- A word of length `n` whose digits are natural numbers strictly below `radix`. -/
 abbrev Codeword (n radix : ℕ) := Fin n → Fin radix
 
+/-- The sum of the digits of a word, as natural numbers. -/
+@[expose] def Codeword.digitSum {n radix : ℕ} (x : Codeword n radix) : ℕ :=
+  ∑ i, (x i).val
+
 /-- Two words have a strictly smaller coordinate in each direction. -/
 @[expose] def IncomparableWords {n radix : ℕ} (x y : Codeword n radix) : Prop :=
   (∃ i, x i < y i) ∧ (∃ j, y j < x j)
@@ -33,21 +37,21 @@ abbrev Codeword (n radix : ℕ) := Fin n → Fin radix
   ∀ ⦃x⦄, x ∈ C → ∀ ⦃y⦄, y ∈ C → x ≠ y →
     (∃ i, x i < y i) ∧ (∃ j, y j < x j)
 
-/-- Comparable words with equal natural-valued coordinate sums are equal. -/
+/-- Comparable words with equal digit sums are equal. -/
 private theorem eq_of_sum_eq_of_le {n radix : ℕ} {x y : Codeword n radix}
-    (hsum : ∑ i, (x i).val = ∑ i, (y i).val)
+    (hsum : x.digitSum = y.digitSum)
     (hle : ∀ i, x i ≤ y i) : x = y := by
   have hcoords : ∀ i ∈ Finset.univ, (x i).val = (y i).val :=
     (Finset.sum_eq_sum_iff_of_le fun i _ ↦ show (x i).val ≤ (y i).val from hle i).mp hsum
   funext i
   exact Fin.ext (hcoords i (Finset.mem_univ i))
 
-/-- Distinct words with equal natural-valued digit sums are incomparable. -/
+/-- Distinct words with equal digit sums are incomparable. -/
 theorem incomparableWords_of_sum_eq {n radix : ℕ} {x y : Codeword n radix}
-    (hne : x ≠ y) (hsum : ∑ i, (x i).val = ∑ i, (y i).val) :
+    (hne : x ≠ y) (hsum : x.digitSum = y.digitSum) :
     IncomparableWords x y := by
   have strict_coordinate : ∀ {a b : Codeword n radix},
-      a ≠ b → (∑ i, (a i).val) = (∑ i, (b i).val) → ∃ i, a i < b i := by
+      a ≠ b → a.digitSum = b.digitSum → ∃ i, a i < b i := by
     intro a b hab hsum'
     by_contra h
     have hle : ∀ i, b i ≤ a i := by

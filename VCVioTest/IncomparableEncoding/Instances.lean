@@ -101,19 +101,19 @@ theorem checksum_encoding_returns_word :
 /-- A sum-three word belongs to the target-sum code. -/
 theorem target_sum_accepts :
     oneTwo ∈ TargetSum.code 2 2 3 := by
-  change TargetSum.digitSum oneTwo = 3
+  change Codeword.digitSum oneTwo = 3
   decide
 
 /-- A sum-zero word is rejected when the target is three. -/
 theorem target_sum_rejects :
     zeroZero ∉ TargetSum.code 2 2 3 := by
-  change TargetSum.digitSum zeroZero ≠ 3
+  change Codeword.digitSum zeroZero ≠ 3
   decide
 
 /-- The sum-three words `(1,2)` and `(2,1)` are incomparable as members of the target-sum code. -/
 theorem target_sum_words_incomparable : IncomparableWords oneTwo twoOne :=
   TargetSum.incomparableCode_code 2 2 3 target_sum_accepts
-    (show TargetSum.digitSum twoOne = 3 by decide) (by decide)
+    (show Codeword.digitSum twoOne = 3 by decide) (by decide)
 
 /-- Radix four, length two and target three meet the small-target condition, so the target-sum
 code has two distinct words. -/
@@ -265,5 +265,9 @@ theorem identity_errorAtMost :
       ($ᵗ (Codeword 2 (2 ^ 2))) (0 + TargetSum.uniformRejectionMass 2 2 3) :=
   TargetSum.errorAtMost identityTargetParameters ProbCompRuntime.probComp _ 0
     (by simp [LosslessSampler]) identity_epsilonUniform_zero
+
+/-- There are nine words of length two over radix three. -/
+theorem card_output_two_three : Fintype.card (Codeword 2 3) = 9 :=
+  (TargetSum.card_output 2 3).trans (by norm_num)
 
 end VCVioTest.InstanceProbe
