@@ -21,7 +21,9 @@ cache unchanged. A failed signature still uses up its epoch: a later request the
 even when it would have succeeded.
 
 `ideal_matches_direct` applies `idealHandler_run_evalDistEq` to that signer and the direct signer
-that samples the response itself.
+that samples the response itself. `signingHandler_matches_direct` applies
+`simulateQ_prfIdeal_signingHandler_run'_evalDistEq` to the same pair, from any history and cache
+in which no unused epoch is cached.
 -/
 
 public section
@@ -139,37 +141,66 @@ theorem failure_uses_epoch :
     (cache : (Bool →ₒ (Bool × Bool)).QueryCache) : Prop :=
   ∀ ep, history ep = none → cache ep = none
 
+/-- At an unused epoch whose response is not cached, `scheme` under the ideal PRF has the
+distribution of `directScheme`. -/
+private theorem scheme_sign_ideal (ep msg : Bool) (history : History Bool Bool Bool)
+    (cache : (Bool →ₒ (Bool × Bool)).QueryCache) (hfresh : unusedUncached history cache)
+    (hunused : history ep = none) :
+    (simulateQ PRFScheme.prfIdealQueryImpl (scheme.sign () ep msg)).run' cache =ᵈ
+      directScheme.sign () ep msg := by
+  have h : (simulateQ PRFScheme.prfIdealQueryImpl (scheme.sign () ep msg)).run' cache =
+      directScheme.sign () ep msg := by
+    cases msg
+    · simp [scheme, directScheme, PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery,
+        hfresh ep hunused]
+    · simp [scheme, directScheme]
+  rw [h]
+
+/-- A signing call of `scheme` at an unused epoch keeps `unusedUncached`. -/
+private theorem scheme_preserves (ep msg : Bool) (history : History Bool Bool Bool)
+    (cache : (Bool →ₒ (Bool × Bool)).QueryCache) (hfresh : unusedUncached history cache)
+    (hunused : history ep = none)
+    (result : Option Bool × (Bool →ₒ (Bool × Bool)).QueryCache)
+    (hresult : result ∈ support
+      ((simulateQ PRFScheme.prfIdealQueryImpl (scheme.sign () ep msg)).run cache)) :
+    unusedUncached (Function.update history ep (some (msg, result.1))) result.2 := by
+  intro ep' hep'
+  have hne : ep' ≠ ep := by
+    rintro rfl
+    exact Option.some_ne_none _ ((Function.update_self ep' _ history).symm.trans hep')
+  have hold : cache ep' = none :=
+    hfresh ep' ((Function.update_of_ne hne _ history).symm.trans hep')
+  cases msg
+  · have hdrawn : ∃ r : Bool × Bool, result = (some r.1, cache.cacheQuery ep r) := by
+      simpa [scheme, PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery, hfresh ep hunused,
+        eq_comm] using hresult
+    obtain ⟨r, rfl⟩ := hdrawn
+    exact (QueryCache.cacheQuery_of_ne cache r hne).trans hold
+  · have hfailed : result = (none, cache) := by simpa [scheme] using hresult
+    rw [hfailed]
+    exact hold
+
 /-- The hypotheses of `idealHandler_run_evalDistEq` hold for `scheme` and `directScheme` with the
 invariant `unusedUncached`, so every program sees the same distribution from both signers. -/
 theorem ideal_matches_direct {A : Type}
     (program : OracleComp (unifSpec + signingSpec Bool Bool Bool) A) :
     Prod.map id Prod.fst <$>
       (simulateQ (idealHandler scheme ()) program).run (emptyHistory, ∅) =ᵈ
-      directScheme.runWithSigningOracle () program emptyHistory := by
-  refine idealHandler_run_evalDistEq scheme directScheme () () unusedUncached ?_ ?_ program _ _
-    (fun _ _ => rfl)
-  · intro ep msg history cache hfresh hunused
-    have h : (simulateQ PRFScheme.prfIdealQueryImpl (scheme.sign () ep msg)).run' cache =
-        directScheme.sign () ep msg := by
-      cases msg
-      · simp [scheme, directScheme, PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery,
-          hfresh ep hunused]
-      · simp [scheme, directScheme]
-    rw [h]
-  · intro ep msg history cache hfresh hunused result hresult ep' hep'
-    have hne : ep' ≠ ep := by
-      rintro rfl
-      exact Option.some_ne_none _ ((Function.update_self ep' _ history).symm.trans hep')
-    have hold : cache ep' = none :=
-      hfresh ep' ((Function.update_of_ne hne _ history).symm.trans hep')
-    cases msg
-    · have hdrawn : ∃ r : Bool × Bool, result = (some r.1, cache.cacheQuery ep r) := by
-        simpa [scheme, PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery, hfresh ep hunused,
-          eq_comm] using hresult
-      obtain ⟨r, rfl⟩ := hdrawn
-      exact (QueryCache.cacheQuery_of_ne cache r hne).trans hold
-    · have hfailed : result = (none, cache) := by simpa [scheme] using hresult
-      rw [hfailed]
-      exact hold
+      directScheme.runWithSigningOracle () program emptyHistory :=
+  idealHandler_run_evalDistEq scheme directScheme () () unusedUncached scheme_sign_ideal
+    scheme_preserves program _ _ (fun _ _ => rfl)
+
+/-- Running a program with `signingHandler` for `scheme` and then answering its PRF queries with
+the ideal handler, from a history and cache in which no unused epoch is cached, has the
+distribution of running it against `directScheme`. -/
+theorem signingHandler_matches_direct {A : Type}
+    (program : OracleComp (unifSpec + signingSpec Bool Bool Bool) A)
+    (history : History Bool Bool Bool) (cache : (Bool →ₒ (Bool × Bool)).QueryCache)
+    (hfresh : unusedUncached history cache) :
+    (simulateQ PRFScheme.prfIdealQueryImpl
+      ((simulateQ (signingHandler scheme ()) program).run history)).run' cache =ᵈ
+      directScheme.runWithSigningOracle () program history :=
+  simulateQ_prfIdeal_signingHandler_run'_evalDistEq scheme directScheme () () unusedUncached
+    scheme_sign_ideal scheme_preserves program history cache hfresh
 
 end VCVioTest.PRFResponseCache
