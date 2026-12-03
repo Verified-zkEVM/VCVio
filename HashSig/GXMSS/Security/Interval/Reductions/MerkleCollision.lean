@@ -312,16 +312,12 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         (P.findMerkleCollision_isSome pp e _ _ _ _ hne hr)
       have hm := active_openingQueries_registered P I pp endpoints fillers e he _
         (P.findMerkleCollision_mem_queries pp e _ _ _ _ hc).1
-      have hlookup : registered[registered.idxOf (collision.1, collision.2.1)]? = some _ :=
+      have hlookup : registered[registered.idxOf (collision.tweak, collision.first)]? = some _ :=
         List.getElem?_idxOf (List.mem_append_right _ hm)
-      obtain ⟨hne', hhash⟩ := P.findMerkleCollision_sound pp e _ _ _ _ hc
-      have hwin : decide (collision.2.2 ≠ collision.2.1 ∧
-          P.thf.eval pp collision.1 collision.2.2 = P.thf.eval pp collision.1 collision.2.1) =
-            true :=
-        decide_eq_true ⟨Ne.symm hne', hhash.symm⟩
-      simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
-        SM_DT_TCR_Problem.standalone, hw, he, ite_true, ys, hc,
-        hlookup, registered, endpoints, keys, GXMSS.keys] using hwin
+      have hwin := SM_DT_TCR_isCollision_of_isCollision (prob := merkleTcrProblem P) hlookup
+        (P.findMerkleCollision_sound pp e _ _ _ _ hc)
+      simpa only [intervalMerkleCandidate, hw, he, ite_true, ys, hc, registered, endpoints, keys,
+        GXMSS.keys] using hwin
     · have hne : openingFrontierDigest P I pp e ys sig.path ≠ fillers (frontierOf I e he) := by
         have hd := hsplit.2
         simp only [keys, GXMSS.keys, hw, he, dite_false] at hd

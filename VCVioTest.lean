@@ -118,6 +118,7 @@ public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
 public import VCVioTest.IncomparableEncoding.Instances
+public import VCVioTest.IncomparableEncoding.NonMaximum
 public import VCVioTest.IncomparableEncoding.Retry
 public import VCVioTest.IncomparableEncoding.TargetCollisionReduction
 public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
@@ -344,6 +345,7 @@ public import VCVioTest.TimeLockPuzzle.Truncate
 public import VCVioTest.ToFinalValidity
 public import VCVioTest.ToMathlib.AbsDiff
 public import VCVioTest.ToMathlib.NatLog
+public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn
 public import VCVioTest.UniversePolymorphism
 public import VCVioTest.Unpredictability
