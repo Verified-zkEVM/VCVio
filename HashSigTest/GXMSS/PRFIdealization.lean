@@ -7,12 +7,14 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.PRFDerivedUnforgeability
 public import HashSigTest.GXMSS.ActiveSecurity
+import HashSigTest.GXMSS.SplicedView
 
 /-!
 # Empty-frontier projection controls
 
-The filler projection is deliberately nonuniform. Full-range interval idealization uses only the
-three queried complete projections; native transport to a three-family PRF domain is separate.
+A constant filler projection satisfies the full-range theorem because the frontier is empty.
+On the interval of epochs three and four, it fails the law at the leaf for epoch two. Projecting
+the full Boolean response instead gives the direct signing interaction on this proper interval.
 -/
 
 public section
@@ -61,7 +63,7 @@ theorem used_filler : UsedFillerSamplingLaw (Interval.full 0) projection :=
   usedFillerSamplingLaw_full projection
 
 /-- Actual full-interaction idealization applies despite the false global filler premise. -/
-theorem native_interaction [DecidableEq (GXMSS.Interval.PRFDerived.Query Unit Unit 0 1)] :
+theorem native_interaction :
     IdealInteractionCorrespondence ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
       projection 1 (Interval.full 0) ActiveSecurityProbe.adversary := by
   exact ideal_interaction_correspondence_of_used_frontier ActiveSecurityProbe.hash
@@ -69,14 +71,33 @@ theorem native_interaction [DecidableEq (GXMSS.Interval.PRFDerived.Query Unit Un
     seed_law start_law retry_law used_filler
 
 /-- The whole returned strong-game measure also needs no global filler law at full range. -/
-theorem native_strong_measure [DecidableEq (GXMSS.Interval.PRFDerived.Query Unit Unit 0 1)] :
-    𝒟[PRFScheme.prfIdealExperiment (randgenPRFReduction ActiveSecurityProbe.hash
+theorem native_strong_measure :
+    𝒟[PRFScheme.prfIdealExperiment (prfReduction ActiveSecurityProbe.hash
       ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary)] =
-      SyncSignatureUnforgeability.strongUnforgeableExp
-        (GXMSS.Interval.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
-          1 (Interval.full 0)) ProbCompRuntime.probComp ActiveSecurityProbe.adversary := by
+      𝒟[(GXMSS.Interval.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
+        1 (Interval.full 0)).strongUnforgeableExperiment ActiveSecurityProbe.adversary] := by
   exact ideal_adaptive_strong_correspondence_of_used_frontier ActiveSecurityProbe.hash
     ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary
     seed_law start_law retry_law used_filler
+
+/-- Epoch two is an inactive boundary leaf of the interval from three to four. -/
+private theorem biased_filler_rejected :
+    ¬UsedFillerSamplingLaw SplicedViewProbe.middle projection :=
+  fun h => no_global_filler (h ⟨(0, 2), by decide⟩)
+
+/-- Both the chain-start and the filler projections return the full uniform Boolean response. -/
+private def uniformFillers : GXMSS.Interval.PRFDerived.Interpretation Unit Bool Unit Bool :=
+  { projection with fillerDigest := id }
+
+/-- A nonempty frontier requires the filler law even though the signing queries remain adaptive. -/
+private theorem interior_interaction :
+    IdealInteractionCorrespondence SplicedViewProbe.hash SplicedViewProbe.enc uniformFillers
+      1 SplicedViewProbe.middle SplicedViewProbe.adversary := by
+  apply ideal_interaction_correspondence_of_used_frontier
+  · exact seed_law
+  · exact start_law
+  · exact retry_law
+  · intro _
+    simp [FillerSamplingLaw, uniformFillers]
 
 end GXMSS.PRFIdealizationProbe
