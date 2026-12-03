@@ -35,8 +35,9 @@ for one line and summed over a family of lines.
 ## Main statements
 
 * `OracleComp.AcceptedScan.retryLoop_eq_scanWithAnswer`: a retry loop is an orbit scan.
-* `OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight`: summed over all starts, a
-  cached accepted position is selected with its selection weight.
+* `OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight`,
+  `OracleComp.AcceptedScan.sum_prEvent_scanWithAnswer_eq_selectionWeight`: summed over all
+  starts, a cached accepted position is selected with its selection weight.
 * `OracleComp.AcceptedScan.mul_sum_selectionWeight_le`,
   `OracleComp.AcceptedScan.mul_sum_sum_selectionWeight_le`: the selection weights of cached
   accepted positions, for one line and summed over lines.
@@ -79,8 +80,10 @@ is not cached. -/
   | some w => if w ∈ accepted then 0 else 1
   | none => Pr{let y ← $ᵗ Y}[y ∉ accepted]
 
-/-- The selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)` of `x`: the chance, summed
-over all starts, that a scan of `n` steps passes the `d` positions before `x`. -/
+/-- The selection weight `∑ d < n, ∏ k ∈ [1, d], passFactor (step⁻ᵏ x)` of `x`: summed over
+`d < n`, the probability that a scan passes the `d` positions before `x`. For a cached accepted
+`x` this is the probability of selecting `x`, summed over all starts
+(`sum_prEvent_scan_eq_selectionWeight`). -/
 @[expose] noncomputable def selectionWeight (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X) (n : ℕ) (cache : (A →ₒ Y).QueryCache) (x : X) : ℝ≥0∞ :=
   ∑ d ∈ Finset.range n, ∏ k ∈ Finset.Icc 1 d, passFactor accepted encode cache ((⇑step.symm)^[k] x)
@@ -158,6 +161,19 @@ theorem sum_prEvent_scan_eq_selectionWeight [Fintype X] (accepted : Finset Y) (e
   have reach (r : X) : (⇑step)^[d] r = x ↔ r = (⇑step.symm)^[d] x :=
     ⟨fun h => h ▸ (step.left_inv.iterate d r).symm, fun h => h ▸ step.right_inv.iterate d x⟩
   simp only [reach, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+
+/-- `sum_prEvent_scan_eq_selectionWeight` for the scan that also returns the answer: summed over
+all starts, the scan selects the cached accepted `x` with its selection weight. -/
+theorem sum_prEvent_scanWithAnswer_eq_selectionWeight [Fintype X] (accepted : Finset Y)
+    (encode : X → A) (step : Equiv.Perm X) (n : ℕ)
+    (distinct : ∀ r, ((orbit step n r).map encode).Nodup) (cache : (A →ₒ Y).QueryCache) {x : X}
+    {w : Y} (cached : cache (encode x) = some w) (ok : w ∈ accepted) :
+    ∑ r, Pr{let z ← (simulateQ randomOracle
+        (scanWithAnswer accepted encode (orbit step n r))).run cache}[
+        z.1.map Prod.fst = some x] =
+      selectionWeight accepted encode step n cache x := by
+  rw [← sum_prEvent_scan_eq_selectionWeight accepted encode step n distinct cache cached ok]
+  simp [scan, simulateQ_map, StateT.run_map, prEvent_norm]
 
 end Weight
 
