@@ -27,6 +27,8 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
 public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import HashSig.GXMSS.Security.Interval.Auxiliary.MerkleWitnesses
+public import HashSig.GXMSS.Security.Interval.Auxiliary.PRFDerivedIdealization
+public import HashSig.GXMSS.Security.Interval.PRFDerivedUnforgeability
 public import HashSig.GXMSS.Security.Interval.Reductions.ActiveSecurity
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainHybrid
@@ -40,6 +42,7 @@ public import HashSig.GXMSS.Security.Interval.Reductions.MerkleGames
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
 public import HashSig.GXMSS.Security.Interval.Reductions.SourcePartition
 public import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
+public import HashSig.GXMSS.Security.Interval.Unforgeability
 public import HashSig.GXMSS.Security.Reductions.TargetRegistration.Chains
 public import HashSig.GXMSS.Security.Reductions.TargetRegistration.Tweaks
 public import HashSig.SLHDSA.Address
