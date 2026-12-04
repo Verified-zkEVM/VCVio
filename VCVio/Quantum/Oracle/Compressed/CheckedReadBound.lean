@@ -82,6 +82,11 @@ noncomputable def checkedReadPhaseCell (χ : AddChar Y ℂ) (ε : ℂ) :
     Matrix (Option Y) (Option Y) ℂ :=
   ε • phaseCell Y χ + (1 - ε) • checkedReadEmptyCell
 
+/-- With positive sign, the checked read has the ordinary character block. -/
+theorem checkedReadPhaseCell_one (χ : AddChar Y ℂ) :
+    checkedReadPhaseCell χ 1 = phaseCell Y χ := by
+  simp [checkedReadPhaseCell]
+
 /-- The signed block is the compression of the diagonal phases `1, ε χ(y)`. -/
 theorem checkedReadPhaseCell_eq (χ : AddChar Y ℂ) (ε : ℂ) :
     checkedReadPhaseCell χ ε = cellCompress Y *
