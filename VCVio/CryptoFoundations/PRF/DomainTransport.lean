@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
 # PRF input-domain transport
@@ -24,9 +25,10 @@ variable {K D E S A : Type}
 /-- Rename function inputs and forward private uniform queries unchanged. -/
 @[expose] def inputMap (f : D → E) :
     QueryImpl (PRFScheme.PRFOracleSpec D S)
-      (OracleComp (PRFScheme.PRFOracleSpec E S))
-  | .inl n => (PRFScheme.PRFOracleSpec E S).query (.inl n)
-  | .inr d => PRFScheme.functionQuery (f d)
+      (OracleComp (PRFScheme.PRFOracleSpec E S)) where
+  toFun
+    | .inl n => (PRFScheme.PRFOracleSpec E S).query (.inl n)
+    | .inr d => PRFScheme.functionQuery (f d)
 
 /-- Restrict an evaluator to the selected inputs, preserving its actual key sampler. -/
 @[expose] def pullback (prf : PRFScheme K E S) (f : D → E) : PRFScheme K D S where
@@ -126,19 +128,6 @@ theorem advantage [DecidableEq D] [DecidableEq E] [SampleableType S]
   unfold PRFScheme.prfAdvantage
   rw [real_experiment, ideal_experiment f hf]
 
-private theorem simulateQ_congr_on_queries {ι : Type} {spec : OracleSpec ι}
-    {m : Type → Type} [Monad m] [LawfulMonad m]
-    (left right : QueryImpl spec m) (oa : OracleComp spec A) (P : ι → Prop)
-    (h : AllQueriesSatisfy oa P) (hstep : ∀ t, P t → left t = right t) :
-    simulateQ left oa = simulateQ right oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t next ih =>
-      rw [allQueriesSatisfy_query_bind_iff] at h
-      simp only [simulateQ_bind, simulateQ_spec_query]
-      rw [hstep t h.1]
-      exact bind_congr fun response => ih response (h.2 response)
-
 /-- A retraction preserves an entire program when it fixes every function input used there. -/
 theorem inputMap_roundtrip (f : D → E) (g : E → D)
     (oa : OracleComp (PRFScheme.PRFOracleSpec E S) A)
@@ -147,7 +136,7 @@ theorem inputMap_roundtrip (f : D → E) (g : E → D)
   rw [← QueryImpl.simulateQ_compose]
   calc
     _ = simulateQ (QueryImpl.id' (PRFScheme.PRFOracleSpec E S)) oa := by
-      apply simulateQ_congr_on_queries _ _ oa _ h
+      apply h.simulateQ_eq_of_query_eq
       rintro (n | d) hquery
       · simp [inputMap]
       · calc
@@ -166,8 +155,12 @@ theorem functionQuery_bound_iff (f : D → E)
   induction oa using OracleComp.inductionOn generalizing budget with
   | pure x => simp
   | query_bind query next ih =>
-      cases query <;>
-        simp [inputMap, PRFScheme.functionQuery,
-          isQueryBoundP_query_bind_iff, ih]
+      cases query with
+      | inl n =>
+          simpa [inputMap, isQueryBoundP_query_bind_iff] using
+            (forall_congr' fun u => ih u budget)
+      | inr d =>
+          simpa [inputMap, PRFScheme.functionQuery, isQueryBoundP_query_bind_iff] using
+            (and_congr_right fun (_ : 0 < budget) => forall_congr' fun u => ih u (budget - 1))
 
 end PRFScheme.DomainTransport

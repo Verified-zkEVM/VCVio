@@ -17,9 +17,9 @@ public section
 
 namespace GXMSS.CompletePRFEndpointApplicationTest
 
-open GXMSS IncomparableEncoding GXMSS.Unforgeability GXMSS.IntervalMerkle
+open GXMSS IncomparableEncoding GXMSS.IntervalMerkle
 open GXMSS.Interval.Unforgeability GXMSS.Interval.Reductions.Chain
-open SyncSignatureUnforgeability
+open SyncSignatureAlg
 open OracleComp OracleSpec TweakableHash ENNReal
 
 /-- The expanded PRF bound keeps three response laws and the actual full-range strategies. -/
@@ -34,16 +34,16 @@ theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (K qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec (GXMSS.PublicKey PP H)
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
     (hqueries : SigningQueryBound qs adv)
     (hseed : GXMSS.PRFDerived.Unforgeability.PublicSeedSamplingLaw hash p)
     (hstart : GXMSS.PRFDerived.Unforgeability.ChainStartSamplingLaw p)
     (hretry : GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw p) :
-    SyncSignatureUnforgeability.strongAdvantage
-        (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval p K) ProbCompRuntime.probComp adv ≤
+    SyncSignatureAlg.strongUnforgeableAdvantage
+        (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
       prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
-      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) hv adv) +
+      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
             hash enc qs K (Interval.full h) adv) +

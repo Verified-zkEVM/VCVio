@@ -4,8 +4,9 @@
 security bounds of Drake, Khovratovich, Kudinov and Wagner,
 [*Hash-Based Multi-Signatures for Post-Quantum Ethereum*](https://eprint.iacr.org/2025/055).
 The security development uses the interval scheme first. Complete-tree bounds
-specialize it to the full range. PRF-derived schemes separately account for
-deriving secret values from one shared key.
+specialize it to the full range. The PRF variant derives the public seed, chain
+starts and retry randomizers from one key. The interval variant also derives
+a digest for each maximal inactive subtree.
 
 ## Construction and correctness
 
@@ -38,8 +39,9 @@ The shared synchronized interface distinguishes correctness observations:
 
 [`Completeness.lean`](../../HashSig/GXMSS/Completeness.lean) proves both complete
 forms from the pointwise canonical encoding bound `CanonicalErrorAtMost δ`.
-The correctness error is at most `δ^K` for retry budget `K`. The separate
-`complete_of_uniform` corollary consumes the uniform encoding-error law.
+The correctness error is at most `δ^K` for retry budget `K`. For finite randomizer types,
+`uniformErrorAtMost_uniformSample_iff` rewrites the uniform encoding-error law
+as this canonical bound.
 Keygen losslessness needs no additional public-seed premise.
 [`Interval/Completeness.lean`](../../HashSig/GXMSS/Interval/Completeness.lean)
 proves `completePerKey_isActive` and `complete_isActive`. Inactive signing has
@@ -47,8 +49,9 @@ zero success mass; the full range gives correctness at every epoch.
 
 Returned signing failure, retry exhaustion, returned `false`, and unreturned
 mass are distinct. A first signing request consumes its epoch even when it
-fails. `SigningQueryBound qs A` counts all requests along supported executions,
-including repeated, failed and inactive requests. Strong freshness excludes
+fails. `SigningQueryBound qs A` bounds the number of signing requests for
+every public key and every sequence of possible oracle answers. Repeated,
+failed and inactive requests all count. Strong freshness excludes
 the exact previously returned message/signature pair at the forged epoch.
 A different valid signature for the same message can remain strongly fresh.
 
@@ -71,8 +74,9 @@ MerkleTCR + EncodingTCR + SameMessageRandomizerChainTCR + ChainCutTCR
 + VectorUD + VectorPRE + PairUD + PairPRE.
 ```
 
-Every term names an actual native reduction. Merkle TCR has capacity
-`2*N*v*D`, each chain TCR has capacity `N*v*D`, and the encoding game retains
+The Merkle game has `N*v*(D-1) + 2*N-1` target slots. With positive chain
+count, this fits the paper’s cap of `2*N*v*D`. Each chain TCR game has
+capacity `N*v*D`, and the encoding game retains
 `qs` records with retry budget `K`. Failed eligible encoding queries retain
 their consumed slots. Chain PRE/UD use one selected challenge in the original
 digest domain. Filler challenges retain endpoint-vector and ordered-pair
@@ -88,8 +92,8 @@ names the six full-range interval reductions. Its sharp `reductionBound` and
 relaxed `powerOfTwoReductionBound` have respective chain contributions
 `N*v*(D-1)*PRE + N*v*(D-1)²*UD` and `N*v*D*(D*UD + PRE)`.
 These numerical identities are separate from whole interaction and
-strong-experiment transport. Encoding-specific hash-bridge corollaries live in
-[`Security/EncodingInstances.lean`](../../HashSig/GXMSS/Security/EncodingInstances.lean).
+strong-experiment transport. The generic reduction from encoding collisions to message-hash collisions is in
+[`TargetCollisionReduction.lean`](../../VCVio/CryptoFoundations/IncomparableEncoding/TargetCollisionReduction.lean).
 
 ## Shared-response PRF derivation
 
@@ -115,8 +119,8 @@ full-range interaction never queries a filler coordinate. This supports the
 three-law idealization and function-query cap `1 + N*v + qs*K` without a filler
 law or a security assumption about an arbitrary extended PRF.
 [`PRF/DomainTransport.lean`](../../VCVio/CryptoFoundations/PRF/DomainTransport.lean)
-preserves the actual key sampler, whole ideal cache and query budget under
-injective input transport.
+preserves the actual key sampler and the query budget. At every input in the
+image of the injection, the ideal cache contains the same complete response.
 [`Security/Interval/PRFDerivedFullRange.lean`](../../HashSig/GXMSS/Security/Interval/PRFDerivedFullRange.lean)
 contains `fullRangeRealCorrespondence`, `fullRangeIdealCorrespondence`,
 `fullRangeStrongExperiment`, `fullRangeDisplayedBound` and
@@ -129,7 +133,7 @@ The ordinary public-import tests
 [`CompleteEndpointApplication.lean`](../../HashSigTest/GXMSS/CompleteEndpointApplication.lean)
 and
 [`CompletePRFEndpointApplication.lean`](../../HashSigTest/GXMSS/CompletePRFEndpointApplication.lean)
-apply expanded six-term bounds. The
+expand the six direct terms and the additional PRF advantage in the derived scheme. The
 [`PRFProductResponse.lean`](../../HashSigTest/GXMSS/PRFProductResponse.lean)
 fixture proves the projection laws, proves its captured key distribution is
 nonuniform, and applies interior, complete and full-range interval endpoints.

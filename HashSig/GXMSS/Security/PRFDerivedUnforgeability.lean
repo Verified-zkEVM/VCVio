@@ -27,22 +27,22 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 /-- The original three-family native ideal strong game equals the direct complete game. -/
 theorem ideal_adaptive_strong_correspondence [SampleableType H] [SampleableType R]
     [SampleableType Response] [DecidableEq H] [DecidableEq M]
-    [DecidableEq (Signature R H h v)] [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [DecidableEq (Signature R H h v)]
+    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
     𝒟[PRFScheme.prfIdealExperiment (randgenPRFReduction hash enc p budget adv)] =
-      SyncSignatureUnforgeability.strongUnforgeableExp
-        (GXMSS.scheme hash enc budget) ProbCompRuntime.probComp adv := by
+      𝒟[(GXMSS.scheme hash enc budget).strongUnforgeableExperiment adv] := by
   classical
-  rw [randgenPRFReduction_ideal_fullRange]
-  exact (ideal_adaptive_strong_correspondence_of_used_frontier hash enc
-    (intervalProjection p) budget (Interval.full h) adv hseed hstart hretry
-    (usedFillerSamplingLaw_full _)).trans (GXMSS.Interval.strongUnforgeableExp_full _ _ _ _ _)
+  rw [randgenPRFReduction_ideal_fullRange,
+    ← GXMSS.Interval.strongUnforgeableExperiment_full hash enc budget adv]
+  exact ideal_adaptive_strong_correspondence_of_used_frontier hash enc (intervalProjection p)
+    budget _ adv hseed hstart hretry (usedFillerSamplingLaw_full _)
 
 /-- The actual-keygen complete game is bounded by its native PRF hop and the direct game. -/
 theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
@@ -52,38 +52,22 @@ theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval p budget)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme hash enc prf p budget)
       ProbCompRuntime.probComp adv ≤
     prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
-      SyncSignatureUnforgeability.strongAdvantage
+      SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.scheme hash enc budget) ProbCompRuntime.probComp adv := by
-  let source := SyncSignatureUnforgeability.strongUnforgeableExp
-    (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval p budget)
-    ProbCompRuntime.probComp adv
-  let ideal := 𝒟[PRFScheme.prfIdealExperiment (randgenPRFReduction hash enc p budget adv)]
-  have hhop : source.boolDist ideal =
-      prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) := by
-    unfold source SyncSignatureUnforgeability.strongUnforgeableExp
-      SyncSignatureUnforgeability.outputMeasure
-    rw [← randgenPRFReduction_real_strong]
-    rfl
   have hcorr := ideal_adaptive_strong_correspondence hash enc p budget adv hseed hstart hretry
-  change source {true} ≤ _
-  calc
-    source {true} ≤ ideal {true} + source.boolDist ideal :=
-      Measure.apply_true_le_add_boolDist source ideal
-    _ = prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
-        SyncSignatureUnforgeability.strongAdvantage
-          (GXMSS.scheme hash enc budget) ProbCompRuntime.probComp adv := by
-      rw [hhop]
-      dsimp [ideal]
-      rw [hcorr]
-      exact add_comm _ _
+  have h := Measure.apply_true_le_add_boolDist
+    𝒟[prf.prfRealExperiment (randgenPRFReduction hash enc p budget adv)]
+    𝒟[PRFScheme.prfIdealExperiment (randgenPRFReduction hash enc p budget adv)]
+  rw [← PRFScheme.prfAdvantage, randgenPRFReduction_real_strong, hcorr, add_comm] at h
+  exact h
 
 /-- The native original-domain PRF advantage plus the sharp full-range direct bound. -/
 @[expose] noncomputable def strongUnforgeabilityBound
@@ -95,7 +79,7 @@ theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
   prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound
@@ -111,7 +95,7 @@ theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
   prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
     GXMSS.Interval.Unforgeability.powerOfTwoStrongUnforgeabilityBound
@@ -127,23 +111,23 @@ theorem strong_unforgeability_reduction_bound
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w) (hnonmax : enc.NoMaximumOutput)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hqueries : SyncSignatureUnforgeability.SigningQueryBound qs adv)
+    (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval p budget)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme hash enc prf p budget)
       ProbCompRuntime.probComp adv ≤
       strongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
   have hbase := GXMSS.Interval.Unforgeability.strong_unforgeability_reduction_bound
     hash enc budget qs (Interval.full h) hv hw hnonmax adv hqueries
-  have hcomplete : SyncSignatureUnforgeability.strongAdvantage (GXMSS.scheme hash enc budget)
+  have hcomplete : SyncSignatureAlg.strongUnforgeableAdvantage (GXMSS.scheme hash enc budget)
       ProbCompRuntime.probComp adv ≤
       GXMSS.Interval.Unforgeability.strongUnforgeabilityBound
         hash enc budget qs (Interval.full h) hv hw adv := by
-    simpa only [SyncSignatureUnforgeability.strongAdvantage,
-      GXMSS.Interval.strongUnforgeableExp_full] using hbase
+    simpa only [SyncSignatureAlg.strongUnforgeableAdvantage,
+      GXMSS.Interval.strongUnforgeableExperiment_full] using hbase
   exact (adaptive_strong_additive_bound hash enc prf p budget adv hseed hstart hretry).trans
     (add_le_add_right hcomplete _)
 
@@ -157,23 +141,23 @@ theorem strong_unforgeability_power_of_two_reduction_bound
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w) (hnonmax : enc.NoMaximumOutput)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hqueries : SyncSignatureUnforgeability.SigningQueryBound qs adv)
+    (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval p budget)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme hash enc prf p budget)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoStrongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
   have hbase := GXMSS.Interval.Unforgeability.strong_unforgeability_power_of_two_reduction_bound
     hash enc budget qs (Interval.full h) hv hw hnonmax adv hqueries
-  have hcomplete : SyncSignatureUnforgeability.strongAdvantage (GXMSS.scheme hash enc budget)
+  have hcomplete : SyncSignatureAlg.strongUnforgeableAdvantage (GXMSS.scheme hash enc budget)
       ProbCompRuntime.probComp adv ≤
       GXMSS.Interval.Unforgeability.powerOfTwoStrongUnforgeabilityBound
         hash enc budget qs (Interval.full h) hv hw adv := by
-    simpa only [SyncSignatureUnforgeability.strongAdvantage,
-      GXMSS.Interval.strongUnforgeableExp_full] using hbase
+    simpa only [SyncSignatureAlg.strongUnforgeableAdvantage,
+      GXMSS.Interval.strongUnforgeableExperiment_full] using hbase
   exact (adaptive_strong_additive_bound hash enc prf p budget adv hseed hstart hretry).trans
     (add_le_add_right hcomplete _)
 
@@ -189,9 +173,9 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response)
     (budget qs : ℕ)
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hqueries : SyncSignatureUnforgeability.SigningQueryBound qs adv)
+    (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
     (hretry : RetrySamplingLaw projection) :
     let hv : 0 < v := by
@@ -202,8 +186,8 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
       have hw0 : w = 0 := by omega
       have hr := enc.two_le_radix_of_two_codewords htwo
       simp [hw0] at hr
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval projection budget)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme hash enc prf projection budget)
       ProbCompRuntime.probComp adv ≤
       strongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
   have hv : 0 < v := by
@@ -229,9 +213,9 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response)
     (budget qs : ℕ)
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hqueries : SyncSignatureUnforgeability.SigningQueryBound qs adv)
+    (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
     (hretry : RetrySamplingLaw projection) :
     let hv : 0 < v := by
@@ -242,8 +226,8 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
       have hw0 : w = 0 := by omega
       have hr := enc.two_le_radix_of_two_codewords htwo
       simp [hw0] at hr
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen hash enc prf.eval projection budget)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme hash enc prf projection budget)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoStrongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
   have hv : 0 < v := by

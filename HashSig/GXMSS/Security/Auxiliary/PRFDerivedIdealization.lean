@@ -31,13 +31,13 @@ variable {PP T X H M R Response : Type} {h w v : ℕ}
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : Prop :=
-  let : MeasurableSpace (SyncSignatureUnforgeability.ExperimentResult
+  let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
     (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) := ⊤
   𝒟[(simulateQ PRFScheme.prfIdealQueryImpl
     (adaptiveInteraction hash enc p budget adv)).run' ∅] =
-    𝒟[SyncSignatureUnforgeability.interaction (GXMSS.scheme hash enc budget) adv]
+    𝒟[SyncSignatureAlg.interaction (GXMSS.scheme hash enc budget) adv]
 
 /-- Three sampling laws suffice on the original domain; the filler premise is vacuous. -/
 theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
@@ -46,16 +46,16 @@ theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (adv : SyncSignatureUnforgeability.Adversary unifSpec
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
     IdealInteractionCorrespondence hash enc p budget adv := by
   classical
-  let : MeasurableSpace (SyncSignatureUnforgeability.ExperimentResult
+  let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
     (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) := ⊤
-  have htransport := ideal_run' GXMSS.Interval.PRFDerived.Query.ofComplete
-    GXMSS.Interval.PRFDerived.Query.ofComplete_injective
+  have htransport := ideal_run' GXMSS.Interval.PRFDerived.Query.complete
+    GXMSS.Interval.PRFDerived.Query.complete_injective
     (adaptiveInteraction hash enc p budget adv) ∅
   rw [adaptiveInteraction_fullRange, pullbackCache_empty] at htransport
   have hcorr := ideal_interaction_correspondence_of_used_frontier hash enc (intervalProjection p)

@@ -10,8 +10,8 @@ public import VCVio.CryptoFoundations.PRF.DomainTransport
 /-!
 # Native PRF input transport controls
 
-Two projections at a repeated input use one complete pair response. An unrelated preprogrammed
-cache entry lies outside the embedding; the whole native run projects back to the small cache.
+Two reads at the same input use one cached pair. An unrelated preprogrammed
+cache entry lies outside the embedding. The native run projects back to the small cache.
 -/
 
 public section
@@ -21,9 +21,19 @@ open OracleComp OracleSpec PRFScheme.DomainTransport
 /-- Correlated observations of the same cached response, with private sampling between calls. -/
 @[expose] def program : OracleComp (PRFScheme.PRFOracleSpec Bool (Bool × Bool)) (Bool × Bool) := do
   let first ← PRFScheme.functionQuery false
-  let _ ← (PRFScheme.PRFOracleSpec Bool (Bool × Bool)).query (.inl 0)
+  let _ ← (PRFScheme.PRFOracleSpec Bool (Bool × Bool)).query (.inl 1)
   let second ← PRFScheme.functionQuery false
-  pure (first.1, !second.2)
+  pure (first.1, !second.1)
+
+/-- The repeated read observes the same first bit after the intervening uniform query. -/
+private theorem repeated_read {x y : Bool}
+    (h : (x, y) ∈ support ((simulateQ PRFScheme.prfIdealQueryImpl program).run' ∅)) :
+    y = !x := by
+  simp only [program, StateT.run'_eq, simulateQ_bind, simulateQ_pure,
+    PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery, simulateQ_spec_query,
+    StateT.run_bind, StateT.run_pure, randomOracle.run_eq, QueryCache.empty_apply] at h
+  simp [PRFScheme.prfIdealQueryImpl, OracleSpec.romImpl, unifFwdImpl] at h
+  aesop
 
 /-- A fixed complete response programmed at a coordinate outside the embedding. -/
 @[expose] def cache : ((Bool ⊕ Unit) →ₒ (Bool × Bool)).QueryCache :=
@@ -55,5 +65,13 @@ theorem not_one_function_call :
       (fun query => query.isRight = true) 1 := by
   rw [functionQuery_bound_iff]
   simp [program, PRFScheme.functionQuery, isQueryBoundP_query_bind_iff]
+
+/-- An input map that identifies two distinct coordinates breaks the cache update identity. -/
+private theorem noninjective_cache_update :
+    pullbackCache (fun _ : Bool => ()) (((∅ : (Unit →ₒ Bool).QueryCache).cacheQuery () true)) ≠
+      ((∅ : (Bool →ₒ Bool).QueryCache).cacheQuery false true) := by
+  intro heq
+  have different := congrArg (fun c : (Bool →ₒ Bool).QueryCache => c true) heq
+  simp [pullbackCache] at different
 
 end PRFDomainTransportProbe

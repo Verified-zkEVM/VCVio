@@ -115,8 +115,10 @@ theorem projection_laws :
     intro x hx y hy hne
     rcases hx with rfl | rfl <;> rcases hy with rfl | rfl <;>
       exact incomparableWords_of_sum_eq hne (by decide)
-  encode := fun _ _ r _ =>
-    some ⟨(if r then ![0, 1] else ![1, 0]), by cases r <;> simp⟩
+  encode := fun _ _ r _ => some (if r then ![0, 1] else ![1, 0])
+  mem_code_of_encode_eq_some := by
+    intro _ _ r _ word hw
+    cases r <;> simp_all [eq_comm]
 
 /-- The explicit two-word code is exactly the length-two binary fixed-sum code. -/
 theorem code_iff_sum (word : Codeword 2 2) :
@@ -141,18 +143,18 @@ private theorem two_codewords : ∃ x y : Codeword 2 2,
   eval key _ := ((), key, key, key)
 
 /-- Request an active signature and alter its returned randomizer before forging. -/
-@[expose] def adversary : SyncSignatureUnforgeability.Adversary unifSpec
+@[expose] def adversary : SyncSignatureAlg.UnforgeableAdversary unifSpec
     (PublicKey Unit Bool) (Fin 8) Unit (Signature Bool Bool 3 2) where
   forge _ := do
-    let answer ← (unifSpec + SyncSignatureUnforgeability.signingSpec (Fin 8) Unit
+    let answer ← (unifSpec + SyncSignatureAlg.signingSpec (Fin 8) Unit
       (Signature Bool Bool 3 2)).query (.inr (3, ()))
     let sig := answer.getD ⟨false, fun _ => false, fun _ => false⟩
     return (3, (), {sig with randomizer := !sig.randomizer})
 
 private theorem one_signing_request :
-    SyncSignatureUnforgeability.SigningQueryBound 1 adversary := by
+    SyncSignatureAlg.SigningQueryBound 1 adversary := by
   intro pk
-  dsimp [adversary, SyncSignatureUnforgeability.Forgery]
+  dsimp [adversary, SyncSignatureAlg.Forgery]
   rw [isQueryBoundP_query_bind_iff]
   constructor
   · simp
@@ -210,8 +212,8 @@ theorem bad_filler_law :
 /-- The interior interval still uses all four product projection laws. -/
 theorem interval_security :
     let I : Interval 3 := ⟨3, 4, by decide⟩
-    SyncSignatureUnforgeability.strongAdvantage
-      (Interval.PRFDerived.scheme prf.keygen hash enc prf.eval projection 1 I)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (Interval.PRFDerived.scheme hash enc prf projection 1 I)
       ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.strongUnforgeabilityBound hash enc prf projection 1 1 I
         (by decide) (by decide) adversary := by
@@ -223,23 +225,23 @@ theorem interval_security :
 
 /-- A complete public endpoint applies with precisely the three complete projection laws. -/
 theorem complete_security :
-    let complete := PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.ofComplete
-    SyncSignatureUnforgeability.strongAdvantage
-      (PRFDerived.scheme complete.keygen hash enc complete.eval projection.toComplete 1)
+    let complete := PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (PRFDerived.scheme hash enc complete projection.toComplete 1)
       ProbCompRuntime.probComp adversary ≤
       PRFDerived.Unforgeability.strongUnforgeabilityBound hash enc complete projection.toComplete
         1 1 (by decide) (by decide) adversary := by
   obtain ⟨hseed, hstart, hretry, _⟩ := projection_laws
   exact PRFDerived.Unforgeability.strong_unforgeability_reduction_bound hash enc
-    (PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.ofComplete)
+    (PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete)
     projection.toComplete 1 1 (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
     hseed hstart hretry
 
 /-- Full-range security applies even though its global filler premise is false. -/
 theorem full_range_bad_filler_security :
-    SyncSignatureUnforgeability.strongAdvantage
-      (Interval.PRFDerived.scheme prf.keygen hash enc prf.eval badFillerProjection 1
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (Interval.PRFDerived.scheme hash enc prf badFillerProjection 1
         (Interval.full 3)) ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.fullRangeStrongUnforgeabilityBound hash enc prf
         badFillerProjection 1 1 (by decide) (by decide) adversary := by
@@ -249,16 +251,16 @@ theorem full_range_bad_filler_security :
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
     hseed hstart hretry
 
-/-- Native original-domain and full-range distinguishers have the same eighteen-call count. -/
+/-- The original-domain and full-range distinguishers each make at most eighteen function calls. -/
 theorem full_range_query_bounds :
-    IsQueryBoundP (Interval.PRFDerived.Unforgeability.randgenPRFReduction hash enc
+    IsQueryBoundP (Interval.PRFDerived.Unforgeability.prfReduction hash enc
       badFillerProjection 1 (Interval.full 3) adversary) (fun query => query.isRight = true) 18 ∧
     IsQueryBoundP (PRFDerived.Unforgeability.randgenPRFReduction hash enc
       projection.toComplete 1 adversary) (fun query => query.isRight = true) 18 := by
   constructor
   · simpa [Interval.PRFDerived.Unforgeability.functionQueryCount,
       Interval.PRFDerived.Unforgeability.keyMaterialQueryCount] using
-      Interval.PRFDerived.Unforgeability.randgenPRFReduction_functionQuery_bound hash enc
+      Interval.PRFDerived.Unforgeability.prfReduction_functionQuery_bound hash enc
         badFillerProjection 1 1 (Interval.full 3) adversary one_signing_request
   · exact PRFDerived.Unforgeability.randgenPRFReduction_functionQuery_bound hash enc
       projection.toComplete 1 1 adversary one_signing_request

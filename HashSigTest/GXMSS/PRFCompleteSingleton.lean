@@ -34,9 +34,9 @@ theorem interaction [DecidableEq (GXMSS.PRFDerived.Query Unit Unit 0 1)] :
 
 /-- The sharp native endpoint applies although the paper two-codeword premise is false. -/
 theorem singleton_core_bound [DecidableEq (GXMSS.PRFDerived.Query Unit Unit 0 1)] :
-    SyncSignatureUnforgeability.strongAdvantage
-      (GXMSS.PRFDerived.scheme prf.keygen ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
-        prf.eval PRFIdealizationProbe.projection.toComplete 1)
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.PRFDerived.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding prf
+        PRFIdealizationProbe.projection.toComplete 1)
       ProbCompRuntime.probComp ActiveSecurityProbe.adversary ≤
       strongUnforgeabilityBound ActiveSecurityProbe.hash ActiveSecurityProbe.encoding prf
         PRFIdealizationProbe.projection.toComplete 1 1 (by decide) (by decide)
