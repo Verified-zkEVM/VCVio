@@ -483,3 +483,24 @@ conjectures of the component-reduction approach concern separate games.
 [Exact-type checks](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean) ·
 [Numerical evaluator](../../scripts/slh-dsa/quantum-coverage.py) ·
 [Repaired SPHINCS+ analysis](https://eprint.iacr.org/2022/346)
+
+## Classical adversaries with syntactic caps
+
+A separate corollary transfers the bound to the classical game. Given a
+classical program, terminate on a signing reply with an invalid signature
+length. The signer returns either a rejection or exactly 7,856 bytes, so
+this restriction preserves the entire counted execution with the honest signer.
+It also preserves the syntactic caps. Each replaced continuation stops
+immediately.
+
+The remaining replies to a signing call form a finite set. All uniform
+draws and hash replies also have finite carriers. Induction over the program
+then bounds the lengths of its direct inputs by a finite maximum. A second
+maximum over the fixed-size public keys gives a common window. This includes
+programs that combine a signature with other data before hashing.
+
+Lean proves the embedding in `exists_boundedClassicalEmbedding`.
+The corollary `slhDsa_qrom_sufCma_classical_27` inherits the benchmark
+from the quantum theorem with no caller-supplied byte window.
+[Finite-window embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/ClassicalWindow.lean) ·
+[Classical corollary](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumClassicalTransfer.lean)
