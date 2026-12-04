@@ -253,6 +253,15 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.WriterState
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssAuthentication
 public import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Availability
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.HiddenRelease
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Sampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Setup
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SetupCharge
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SignatureReads
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Signer
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SigningCore
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
