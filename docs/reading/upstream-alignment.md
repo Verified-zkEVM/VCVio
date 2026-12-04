@@ -197,10 +197,9 @@ The handler catalogue consumes core `@[spec]` rules and `vcgen`, and
 `Unary/WP/{NecessarySpecs,LowerSpecs}.lean` register the oracle primitives (queries, uniform
 draws, `replicate`, `liftComp`) for core `vcgen` in both readings, exact by default and pointwise
 under `OracleComp.Lower.Pointwise`.
-VCVio's probability/coupling frontend still owns `@[vcspec]` and raw-`wp` dispatch, and its
-exhaustive `pvcgen` hands quantitative triples to core `vcgen` (`tryCoreVCGen`): core takes the
-structural steps, VCVio the probability lowering, cuts, averages, loops with invariants in
-context, and relational steps. `Pr{…}[…]` keeps its meaning; events reach triples through the
+VCVio's `vcstep` and relational frontend still own `@[vcspec]` and raw-`wp` dispatch. `pvcgen`
+keeps no rules of its own: it hands a triple to core `vcgen`, or turns an event into a triple or
+an expectation that core `vcgen` or the `ExactWPMonad` equations handle. `Pr{…}[…]` keeps its meaning; events reach triples through the
 bridge lemmas `prEvent_eq_wp` and `triple_propInd_self_iff_*`.
 
 The upgrade uses published Mathlib v4.35.0 and pins PolyFun to main at

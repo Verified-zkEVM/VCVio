@@ -87,4 +87,5 @@ public import ToMathlib.Probability.TailSums
 public import ToMathlib.ProbabilityTheory.FinRatPMF
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Basic
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Measure
+public import ToMathlib.Tactic.Simproc.ReindexSum
 public import ToMathlib.Topology.Algebra.InfiniteSum.Option

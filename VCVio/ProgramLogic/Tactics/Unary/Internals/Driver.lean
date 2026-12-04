@@ -329,65 +329,6 @@ def runVCGenPlannedStep? : TacticM (Option PlannedStep) := do
     return some step
   return none
 
-/-- Whether `e` is the numeral `1` or the indicator of `True`. -/
-private def isProbabilityOne (e : Expr) : MetaM Bool := do
-  let e ← instantiateMVars e
-  if e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 1).rawNatLit? == some 1 then
-    return true
-  return e.isAppOfArity ``OracleComp.ProgramLogic.propInd 1 && (e.getArg! 0).isConstOf ``True
-
-/-- Hand a quantitative triple to core `vcgen` with the `@[spec]` rules of
-`VCVio.ProgramLogic.Unary.WP.LowerSpecs`. Core steps through the program structure (binds,
-conditionals, matchers, transformer layers) and leaves its verification conditions, which are
-read back from core's order to `≤`. A triple with precondition `1` uses the pointwise rules,
-which descend through every draw; other triples use the exact rules, whose verification
-conditions keep the averages of the draws for VCVio's `wp` steps. Fails, restoring the state,
-when core makes no progress: when the computation of the triple is still in the goal. -/
-def tryCoreVCGen : TacticM Bool := withMainContext do
-  unless vcvio.vcgen.core.get (← getOptions) do return false
-  let target ← instantiateMVars (← getMainTarget)
-  let some (pre, comp, _) := tripleGoalParts? target | return false
-  unless (← instantiateMVars (← inferType pre)).isConstOf ``ENNReal do return false
-  -- Core reads the WP instance from the goal. Only the pointwise spec catalogue is scoped.
-  let stx ← if ← isProbabilityOne pre then
-      `(tactic| open scoped OracleComp.Lower.Pointwise in
-          vcgen (errorOnMissingSpec := false))
-    else
-      `(tactic| vcgen (errorOnMissingSpec := false))
-  let saved ← saveState
-  try
-    withOptions (fun o => o.setBool `experimental.vcgen true) (evalTactic stx)
-  catch _ =>
-    saved.restore
-    return false
-  let goals ← getGoals
-  for g in goals do
-    let ty ← instantiateMVars (← g.getType)
-    -- No progress, or a loop left to an invariant that VCVio's loop steps find in context.
-    if (ty.find? (· == comp)).isSome || ty.isAppOf ``Std.WP.Invariant then
-      saved.restore
-      return false
-  let mut readBack := #[]
-  for g in goals do
-    setGoals [g]
-    discard <| tryEvalTacticSyntax (← `(tactic| simp only [Lean.Order.rel_eq_le, binderNameHint]))
-    -- The exact rules leave the expectations of the rest of the program under the averages of
-    -- the draws; their `wp` equations compute them.
-    discard <| tryEvalTacticSyntax (← `(tactic|
-      simp only [OracleComp.ProgramLogic.wp_bind, OracleComp.ProgramLogic.wp_pure,
-        OracleComp.ProgramLogic.wp_map, OracleComp.ProgramLogic.wp_ite,
-        OracleComp.ProgramLogic.wp_HasQuery_query, OracleComp.ProgramLogic.wp_query,
-        OracleComp.Lower.wp_uniformSample_eq_tsum, Function.comp_apply]))
-    -- A verification condition that `simp` closes is closed; any other is left as it was.
-    let vc ← getMainGoal
-    let s ← saveState
-    unless ← tryEvalTacticSyntax (← `(tactic| (simp; done))) do
-      s.restore
-      setGoals [vc]
-    readBack := readBack ++ (← getGoals)
-  setGoals readBack.toList
-  return true
-
 /-- One step of VCGen on a `Triple` goal. Returns `true` if any progress was made. -/
 def runVCGenStep : TacticM Bool := do
   if (← getGoals).isEmpty then
@@ -417,46 +358,6 @@ def runVCGenStep : TacticM Bool := do
     if ← runUnaryVCSpecRule entry then
       return true
   tryCloseSpecGoal
-
-/-- Run one VCGen pass across all current goals and record the chosen steps. -/
-def runVCGenPassPlanned : TacticM (Array PlannedStep) := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return #[]
-  let mut newGoals : Array MVarId := #[]
-  let mut steps := #[]
-  for goal in goals do
-    setGoals [goal]
-    if let some step ← runVCGenPlannedStep? then
-      steps := steps.push step
-      for newGoal in ← getGoals do
-        newGoals := newGoals.push newGoal
-    else
-      newGoals := newGoals.push goal
-  setGoals newGoals.toList
-  return steps
-
-/-- Run one VCGen pass across all current goals. Exhaustive `pvcgen` passes first hand a
-quantitative triple to core `vcgen` (`tryCoreVCGen`); single steps (`vcstep`) do not. -/
-def runVCGenPass : TacticM Bool := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return false
-  let mut progress := false
-  let mut newGoals : Array MVarId := #[]
-  for goal in goals do
-    setGoals [goal]
-    let saved ← saveState
-    if ← tryCoreVCGen <||> runVCGenStep then
-      progress := true
-      for newGoal in ← getGoals do
-        newGoals := newGoals.push newGoal
-    else
-      -- Normalization may assign the original goal to a new obligation before the step declines.
-      saved.restore
-      newGoals := newGoals.push goal
-  setGoals newGoals.toList
-  return progress
 
 end Unary
 end TacticInternals
