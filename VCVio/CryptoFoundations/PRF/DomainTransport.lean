@@ -23,7 +23,7 @@ open OracleComp OracleSpec
 variable {K D E S A : Type}
 
 /-- Rename function inputs and forward private uniform queries unchanged. -/
-@[expose] def inputMap (f : D → E) :
+@[expose, simps -isSimp] def inputMap (f : D → E) :
     QueryImpl (PRFScheme.PRFOracleSpec D S)
       (OracleComp (PRFScheme.PRFOracleSpec E S)) where
   toFun
