@@ -36,6 +36,11 @@ noncomputable def branchWeight (p : DSubInstrument A B S)
     (w : ∀ b, Matrix (S b) (S b) ℂ → ℝ≥0∞) (ρ : Matrix A A ℂ) : ℝ≥0∞ :=
   ∑' b, w b (p.branch b ρ)
 
+/-- The weight is the sum of the weights at each instrument output. -/
+theorem branchWeight_eq_tsum (p : DSubInstrument A B S)
+    (w : ∀ b, Matrix (S b) (S b) ℂ → ℝ≥0∞) (ρ : Matrix A A ℂ) :
+    p.branchWeight w ρ = ∑' b, w b (p.branch b ρ) := by rw [branchWeight]
+
 /-- Only the returned branch contributes when the weight vanishes at zero. -/
 theorem branchWeight_ret (b : B)
     (w : ∀ b, Matrix (S b) (S b) ℂ → ℝ≥0∞) (zero : ∀ b, w b 0 = 0)
@@ -102,11 +107,27 @@ noncomputable def runWithRuntimeHistory
     (fun o _ => (I o).frame D)
     (fun i E e h => (QuantumRuntime.mk D σ (s h)).queryStep i E e) x h
 
+/-- The runtime uses the step selected by the current history at each query. -/
+theorem runWithRuntimeHistory_eq
+    (s : ∀ (_ : H) i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i))
+    (x : QuantumComp L spec Z A) (h : H) :
+    runWithRuntimeHistory I localHistory queryHistory σ s x h =
+      QuantumComp.runWithHistory D localHistory queryHistory (fun o _ => (I o).frame D)
+        (fun i E e h => (QuantumRuntime.mk D σ (s h)).queryStep i E e) x h := by
+  rw [runWithRuntimeHistory]
+
 /-- Kraus difference weight on the complete incoming matrix of one arrival. -/
 noncomputable def arrivalKrausWeight
     (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
     (a : QueryArrival spec H) (ρ : Matrix (a.input × D) (a.input × D) ℂ) : ℝ≥0∞ :=
   krausWeight (F a.history) a.port (callInput a.expose D ρ)
+
+/-- The arrival weight evaluates the Kraus operators at the arrival's history and port. -/
+theorem arrivalKrausWeight_eq
+    (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
+    (a : QueryArrival spec H) (ρ : Matrix (a.input × D) (a.input × D) ℂ) :
+    arrivalKrausWeight F a ρ = krausWeight (F a.history) a.port (callInput a.expose D ρ) := by
+  rw [arrivalKrausWeight]
 
 private theorem arrivalKrausWeight_additive
     (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
@@ -126,6 +147,16 @@ noncomputable def rankKrausWeight
   (QuantumComp.rankPrefix D select localHistory queryHistory
     (fun o _ => (I o).frame D) (fun i E e h => (runtimeAt σ s₀ h).queryStep i E e) x h n
     ).branchWeight (arrivalKrausWeight F) ρ
+
+/-- The weight at a rank sums the Kraus weights over the arrivals at that rank. -/
+theorem rankKrausWeight_eq
+    (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
+    (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) (n : ℕ) :
+    rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀) F x h ρ n =
+      (QuantumComp.rankPrefix D select localHistory queryHistory (fun o _ => (I o).frame D)
+        (fun i E e h => (QuantumRuntime.mk D σ (s₀ h)).queryStep i E e) x h n
+      ).branchWeight (arrivalKrausWeight F) ρ := by
+  rw [rankKrausWeight]
 
 /-- A syntactic budget on the sole selected port cuts off every later rank. -/
 theorem rankKrausWeight_eq_zero_of_queryBoundAt
