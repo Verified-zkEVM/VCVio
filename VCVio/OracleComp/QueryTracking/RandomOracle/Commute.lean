@@ -12,17 +12,20 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 # Commuting queries to the lazy random oracle
 
 Queries to the lazy random oracle `OracleSpec.randomOracle` commute: running a query before or
-after another query, or before or after a whole computation run against the same oracle, gives
-the same joint distribution of answers, outputs and final cache. A repeated index is answered from
-the cache, so the cache must be threaded through both orders; the statements quantify over every
-continuation of the answers and the final cache. Queries at distinct points none of which is
-cached are answered with independent uniform values and change the cache only at those points.
+after another query or a whole computation run against the same oracle, or two whole computations
+in either order, gives the same joint distribution of answers, outputs and final cache. A
+repeated index is answered from the cache, so the cache must be threaded through both orders; the
+statements quantify over every continuation of the answers and the final cache. Queries at
+distinct points none of which is cached are answered with independent uniform values and change
+the cache only at those points.
 
 ## Main statements
 
 - `randomOracle.evalDist_run_bind_run_swap`: two lazy random-oracle queries commute.
 - `randomOracle.evalDist_run_bind_simulateQ_run_swap`: a lazy random-oracle query commutes with
   every computation run against the same oracle.
+- `randomOracle.evalDist_simulateQ_run_bind_simulateQ_run_swap`: two computations run against the
+  same lazy random oracle commute.
 - `randomOracle.evalDist_simulateQ_queryAll_run_bind_of_perm`: querying the lazy random oracle at
   the indices of a list depends, through the final cache, only on the list up to permutation.
 - `randomOracle.fst_map_run_list_mapM_of_fresh`: querying the lazy random function oracle at
@@ -100,6 +103,23 @@ theorem evalDist_run_bind_simulateQ_run_swap {α γ : Type} [MeasurableSpace γ]
     rw [evalDist_run_bind_run_swap t t' cache fun u u' c ↦
       (simulateQ spec₀.randomOracle (k u')).run c >>= fun w ↦ f u w.1 w.2]
     exact evalDist_bind_congr_of_support _ _ _ fun y _ ↦ ih y.1 y.2
+
+/-- Two computations run against the same lazy random oracle commute: their outputs and the
+final cache have the same joint distribution in either order. -/
+theorem evalDist_simulateQ_run_bind_simulateQ_run_swap {α β γ : Type} [MeasurableSpace γ]
+    (oa : OracleComp spec₀ α) (ob : OracleComp spec₀ β) (cache : spec₀.QueryCache)
+    (f : α → β → spec₀.QueryCache → ProbComp γ) :
+    𝒟[(simulateQ spec₀.randomOracle oa).run cache >>= fun w ↦
+        (simulateQ spec₀.randomOracle ob).run w.2 >>= fun v ↦ f w.1 v.1 v.2] =
+      𝒟[(simulateQ spec₀.randomOracle ob).run cache >>= fun v ↦
+        (simulateQ spec₀.randomOracle oa).run v.2 >>= fun w ↦ f w.1 v.1 w.2] := by
+  induction oa using OracleComp.inductionOn generalizing cache with
+  | pure a => simp only [simulateQ_pure, StateT.run_pure, pure_bind]
+  | query_bind t k ih =>
+    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
+    rw [← evalDist_run_bind_simulateQ_run_swap t ob cache fun u b c ↦
+      (simulateQ spec₀.randomOracle (k u)).run c >>= fun w ↦ f w.1 b w.2]
+    exact evalDist_bind_congr_of_support _ _ _ fun z _ ↦ ih z.1 z.2
 
 /-- Querying the lazy random oracle at the indices of a list leaves a final cache whose
 distribution is unchanged when the list is permuted. -/

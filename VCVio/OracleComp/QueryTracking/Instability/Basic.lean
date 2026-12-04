@@ -18,11 +18,53 @@ the answer measure `μₓ`, giving `D[x ↦ u]`. This file defines the worst-cas
 an extension moves a database from one property into another, and proves the rules for combining
 these bounds. Nothing in this file is quantum.
 
-## Why these quantities
+## Main definitions
 
-In the finite bitstring random-oracle model, sample a uniformly random function `H` once.
-A quantum algorithm queries it through `|x,y⟩ ↦ |x,y ⊕ H(x)⟩`, where `⊕` is bitwise XOR;
-linearity specifies the action on superpositions.
+* `OracleSpec.QueryCache.updateProb D x T`: the probability `μₓ {u | D[x ↦ u] ∈ T}`.
+* `OracleSpec.QueryCache.flip S T t`: the supremum of `updateProb D x T` over databases `D ∈ S`
+  with fewer than `t` entries and fresh inputs `x`; `0` when there is no such pair.
+* `OracleSpec.QueryCache.instability P t`: the larger of `flip Pᶜ P t` and `flip P Pᶜ t`.
+* `OracleSpec.QueryCache.condFlip P Q t` and `OracleSpec.QueryCache.condInstability P Q t`: the
+  same two quantities with source and target both restricted to `Q`.
+* `OracleSpec.QueryCache.partitionInstability P t`: for an indexed family `P`, the supremum over
+  `i` of the flip probability from `P i` to the union of the other members.
+
+## Main statements
+
+* `OracleSpec.QueryCache.updateProb_eq_prEvent`: for `Type` answers, the update measure equals
+  the event probability of one classical oracle query.
+* `OracleSpec.QueryCache.flip_mono`, `OracleSpec.QueryCache.flip_union_left`,
+  `OracleSpec.QueryCache.flip_iUnion_left`, `OracleSpec.QueryCache.flip_union_right_le`,
+  `OracleSpec.QueryCache.flip_empty_left`: the closure rules of the flip probability.
+* `OracleSpec.QueryCache.condInstability_le_instability` and
+  `OracleSpec.QueryCache.instability_union_le`: restricting to `Q` lowers instability, and
+  `instability (P ∪ Q) t ≤ condInstability P Qᶜ t + instability Q t`.
+* `OracleSpec.QueryCache.partitionInstability_eq_iSup_flip_compl` and
+  `OracleSpec.QueryCache.partitionInstability_cond`: on a partition the target of each flip is
+  the complement of its source, and the two-class partition `{P, Pᶜ}` has partition instability
+  `instability P t`.
+
+## Implementation notes
+
+* A cache is a dependent partial function `x ↦ Option (spec.Range x)`, without the chronology or
+  multiplicity of a log. Its size `D.toSet.encard` counts graph entries, equivalently populated
+  keys. A cache may be infinite; then it fails every finite bound `D.toSet.encard < t`.
+  The strict bound follows Chiesa–Manohar–Spooner, Definition 5.4. The bound `t` is on the number
+  of database entries; it is not by itself a bound on an adversary's number of oracle calls.
+* The answer at the fresh input is drawn from `[AnswerMeasure spec]`. The cited papers take
+  uniform answers, which is `[UniformAnswerMeasure spec]`, and `updateProb_eq_card_div` gives the
+  counting form in that case. Answer measures are normalized probability measures on the discrete
+  sigma algebra; they may be nonuniform and query-dependent. No measurable space on caches is
+  required. A cached oracle call at an occupied input reuses its answer; `updateProb` resamples it.
+* Index and answer types may live in any universes.
+* `partitionInstability` accepts any indexed family. A statement that reads it as the instability
+  of a partition must assume that the members are pairwise disjoint and cover all databases, as
+  `partitionInstability_eq_iSup_flip_compl` does.
+
+The quantities come from security proofs in the quantum random-oracle model, as follows. In the
+finite bitstring random-oracle model, sample a uniformly random function `H` once. A quantum
+algorithm queries it through `|x,y⟩ ↦ |x,y ⊕ H(x)⟩`, where `⊕` is bitwise XOR; linearity
+specifies the action on superpositions.
 The compressed standard oracle of Zhandry (ePrint 2018/276, Section 3, "Oracle Variations")
 represents `H` by a private quantum register with database basis states `|D⟩`, in which a query
 adds, changes or removes one entry. This register is not a record of queries obtained by measuring
@@ -45,46 +87,6 @@ with `C_t`, as required in that theorem.
 These are paper statements motivating the API. This file proves the classical calculus for
 arbitrary chosen answer probability measures. It does not construct the compressed oracle,
 prove either quantum norm bound, or iterate them over an adversary.
-
-## Main definitions
-
-* `OracleSpec.QueryCache.updateProb D x T`: the probability `μₓ {u | D[x ↦ u] ∈ T}`.
-* `OracleSpec.QueryCache.flip S T t`: the supremum of `updateProb D x T` over databases `D ∈ S`
-  with fewer than `t` entries and fresh inputs `x`; `0` when there is no such pair.
-* `OracleSpec.QueryCache.instability P t`: the larger of `flip Pᶜ P t` and `flip P Pᶜ t`.
-* `OracleSpec.QueryCache.condFlip P Q t` and `OracleSpec.QueryCache.condInstability P Q t`: the
-  same two quantities with source and target both restricted to `Q`.
-* `OracleSpec.QueryCache.partitionInstability P t`: for an indexed family `P`, the supremum over
-  `i` of the flip probability from `P i` to the union of the other members.
-
-## Main statements
-
-* `updateProb_eq_prEvent`: for `Type` answers, the update measure equals the event probability of
-  one classical oracle query.
-* `flip_mono`, `flip_union_left`, `flip_iUnion_left`, `flip_union_right_le`, `flip_empty_left`:
-  the closure rules of the flip probability.
-* `condInstability_le_instability` and `instability_union_le`: restricting to `Q` lowers
-  instability, and `instability (P ∪ Q) t ≤ condInstability P Qᶜ t + instability Q t`.
-* `partitionInstability_eq_iSup_flip_compl` and `partitionInstability_cond`: on a partition the
-  target of each flip is the complement of its source, and the two-class partition `{P, Pᶜ}`
-  has partition instability `instability P t`.
-
-## Conventions
-
-* A cache is a dependent partial function `x ↦ Option (spec.Range x)`, without the chronology or
-  multiplicity of a log. Its size `D.toSet.encard` counts graph entries, equivalently populated
-  keys. A cache may be infinite; then it fails every finite bound `D.toSet.encard < t`.
-  The strict bound follows Chiesa–Manohar–Spooner, Definition 5.4; `t` does not itself certify an
-  adversary's number of oracle calls.
-* The answer at the fresh input is drawn from `[AnswerMeasure spec]`. The cited papers take
-  uniform answers, which is `[UniformAnswerMeasure spec]`, and `updateProb_eq_card_div` gives the
-  counting form in that case. Answer measures are normalized probability measures on the discrete
-  sigma algebra; they may be nonuniform and query-dependent. No measurable space on caches is
-  required. A cached oracle call at an occupied input reuses its answer; `updateProb` resamples it.
-* Index and answer types may live in any universes.
-* `partitionInstability` accepts any indexed family. A statement that reads it as the instability
-  of a partition must assume that the members are pairwise disjoint and cover all databases, as
-  `partitionInstability_eq_iSup_flip_compl` does.
 
 ## References
 
@@ -154,7 +156,8 @@ lemma updateProb_mono (D : QueryCache spec) (x : spec.Domain) (h : T ⊆ T') :
 /-- Union bound for the update probability. -/
 lemma updateProb_union_le (D : QueryCache spec) (x : spec.Domain) (T T' : Set (QueryCache spec)) :
     D.updateProb x (T ∪ T') ≤ D.updateProb x T + D.updateProb x T' :=
-  MeasureTheory.measure_union_le _ _
+  MeasureTheory.measure_union_le (μ := AnswerMeasure.toMeasure x)
+    (D.cacheQuery x ⁻¹' T) (D.cacheQuery x ⁻¹' T')
 
 /-- Updating a database lands in the empty property with probability zero. -/
 @[simp]

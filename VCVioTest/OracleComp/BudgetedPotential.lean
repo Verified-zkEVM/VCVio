@@ -36,12 +36,22 @@ open scoped ENNReal
 
 namespace BudgetedPotentialTest
 
+/-- Generalized rewriting carries an inclusion of charge predicates through an additive bound. -/
+example {ι σ α : Type} {spec : OracleSpec ι} {m : Type → Type} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] (so : QueryImpl spec (StateT σ m))
+    {p q : spec.Domain → Prop} [DecidablePred p] [DecidablePred q] (hpq : ∀ t, p t → q t)
+    (oa : OracleComp spec α) (s : σ) (c : ENNReal) :
+    c + expectedSimulatedQueryCount so p oa s ≤ c + expectedSimulatedQueryCount so q oa s := by
+  apply_rw [hpq]
+
+
 /-! ## A lottery -/
 
 /-- A coin oracle: each query draws a uniform `Bool`, returns it, and sets the flag if it is
 `true`. -/
-def coinImpl : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) := fun _ =>
-  StateT.mk fun s => (fun b => (b, s || b)) <$> ($ᵗ Bool)
+def coinImpl : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
+  toFun _ :=
+    StateT.mk fun s => (fun b => (b, s || b)) <$> ($ᵗ Bool)
 
 /-- The lottery potential at remaining budget `n`: `1` once the flag is set, `n / 2` before. -/
 noncomputable def coinPotential (n : ℕ) (s : Bool) : ℝ≥0∞ :=
@@ -121,30 +131,11 @@ theorem lintegral_resource_le_add_of_expectedCount (so : QueryImpl spec (StateT 
 
 section Hit
 
-variable {Y : Type} [Fintype Y] [DecidableEq Y] [SampleableType Y] [Inhabited Y]
+variable {Y : Type} [Fintype Y]
 
 /-- The hit state: `none` once two consumed values coincide, otherwise `some (k, P)` with `k`
 designated slots not yet consumed and `P` the consumed values not yet hit. -/
 abbrev HitState (Y : Type) := Option (ℕ × Finset Y)
-
-/-- Consumption of the next designated slot with the value `y`. -/
-def consume (y : Y) : HitState Y → HitState Y
-  | none => none
-  | some (k, P) => if k = 0 then some (k, P) else if y ∈ P then none else some (k - 1, insert y P)
-
-/-- The hit oracle: `none` is a fresh draw, which hits the consumed value it equals; `some none`
-is a cached derivation, which draws nothing; `some (some y)` consumes a slot with the value `y`.
--/
-def hitImpl : QueryImpl (Option (Option Y) →ₒ Y) (StateT (HitState Y) ProbComp)
-  | none => StateT.mk fun s => (fun y => (y, s.map fun p => (p.1, p.2.erase y))) <$> ($ᵗ Y)
-  | some none => StateT.mk fun s => pure (default, s)
-  | some (some y) => StateT.mk fun s => pure (y, consume y s)
-
-/-- Fresh draws and cached derivations are charged; consumption is not. -/
-def hitCharged : Option (Option Y) → Prop := fun t => t = none ∨ t = some none
-
-instance : DecidablePred (hitCharged (Y := Y)) := fun t =>
-  inferInstanceAs (Decidable (t = none ∨ t = some none))
 
 /-- The hit potential at remaining budget `n`: `(n / |Y|) ^ (k + |P|)`, and `0` once two
 consumed values coincide. -/
@@ -152,7 +143,6 @@ noncomputable def hitPot (n : ℕ) : HitState Y → ℝ≥0∞
   | none => 0
   | some (k, P) => ((n : ℝ≥0∞) * (Fintype.card Y : ℝ≥0∞)⁻¹) ^ (k + P.card)
 
-omit [DecidableEq Y] [SampleableType Y] [Inhabited Y] in
 theorem hitPot_mono (s : HitState Y) : Monotone fun n => hitPot n s := by
   intro a b hab
   rcases s with _ | ⟨k, P⟩
@@ -160,7 +150,13 @@ theorem hitPot_mono (s : HitState Y) : Monotone fun n => hitPot n s := by
   · simp only [hitPot]
     gcongr
 
-omit [SampleableType Y] [Inhabited Y] in
+variable [DecidableEq Y]
+
+/-- Consumption of the next designated slot with the value `y`. -/
+def consume (y : Y) : HitState Y → HitState Y
+  | none => none
+  | some (k, P) => if k = 0 then some (k, P) else if y ∈ P then none else some (k - 1, insert y P)
+
 theorem hitPot_consume (n : ℕ) (y : Y) (s : HitState Y) :
     hitPot n (consume y s) ≤ hitPot n s := by
   rcases s with _ | ⟨k, P⟩
@@ -174,6 +170,23 @@ theorem hitPot_consume (n : ℕ) (y : Y) (s : HitState Y) :
       apply le_of_eq
       congr 1
       omega
+
+variable [SampleableType Y] [Inhabited Y]
+
+/-- The hit oracle: `none` is a fresh draw, which hits the consumed value it equals; `some none`
+is a cached derivation, which draws nothing; `some (some y)` consumes a slot with the value `y`.
+-/
+def hitImpl : QueryImpl (Option (Option Y) →ₒ Y) (StateT (HitState Y) ProbComp) where
+  toFun
+  | none => StateT.mk fun s => (fun y => (y, s.map fun p => (p.1, p.2.erase y))) <$> ($ᵗ Y)
+  | some none => StateT.mk fun s => pure (default, s)
+  | some (some y) => StateT.mk fun s => pure (y, consume y s)
+
+/-- Fresh draws and cached derivations are charged; consumption is not. -/
+def hitCharged : Option (Option Y) → Prop := fun t => t = none ∨ t = some none
+
+instance : DecidablePred (hitCharged (Y := Y)) := fun t =>
+  inferInstanceAs (Decidable (t = none ∨ t = some none))
 
 theorem hitPot_step (t : Option (Option Y)) (s : HitState Y) (n : ℕ) :
     ∫⁻ r, r ∂𝒟[(fun z => hitPot n z.2) <$> (hitImpl t).run s] ≤

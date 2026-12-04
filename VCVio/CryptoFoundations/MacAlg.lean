@@ -6,7 +6,11 @@ Authors: Quang Dao
 
 module
 
-public import VCVio.EvalDist.Defs.Measure.Deterministic
+public import PolyFun.Control.Monad.Measure.Deterministic
+public import VCVio.EvalDist.Defs.Measure.Core
+public import VCVio.EvalDist.ProbabilityNotation
+public import ToMathlib.Control.Except
+public import ToMathlib.Control.Option
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -16,9 +20,37 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Basic
 /-!
 # Message Authentication Codes
 
-This file defines keyed message-authentication-code algorithms together with their standard
-UF-CMA security experiment `unforgeableExperiment` (message freshness) and the SUF-CMA security
-experiment `strongUnforgeableExperiment` (pair freshness).
+This file defines `MacAlg m M K T`, a message authentication code (MAC) whose algorithms run in
+the monad `m`, with messages `M`, secret keys `K` and tags `T`, together with its two
+chosen-message security notions.
+
+In both games a key `k` is sampled and kept secret from the adversary. The adversary keeps access
+to the ambient oracles `spec` and also gets a tagging oracle that tags each queried message under
+`k` and logs the message with the returned tag. It outputs a candidate forgery `(msg, τ)`, which
+must verify under `k`. UF-CMA (`MacAlg.unforgeableExperiment`) also requires that `msg` was never
+queried to the tagging oracle. SUF-CMA (`MacAlg.strongUnforgeableExperiment`) requires only that
+the tagging oracle never returned the exact pair `(msg, τ)`. An advantage is the probability that
+the experiment returns `true`, under a `ProbCompRuntime` that fixes how the ambient oracles
+answer.
+
+## Main definitions
+
+* `MacAlg`: a MAC as a `keygen`/`tag`/`verify` triple in a monad `m`.
+* `MacAlg.taggingOracle`: the handler that tags each queried message and logs the
+  `(message, tag)` pair.
+* `MacAlg.runWithTaggingOracle`: runs an adversary with its ambient oracles forwarded and a logged
+  tagging oracle.
+* `MacAlg.PerfectlyComplete`: honestly generated tags always verify.
+* `MacAlg.UnforgeableAdversary`: a chosen-message forger, shared by both games.
+* `MacAlg.unforgeableExperiment`, `MacAlg.unforgeableAdvantage`: UF-CMA, unforgeability under
+  chosen-message attack.
+* `MacAlg.strongUnforgeableExperiment`, `MacAlg.strongUnforgeableAdvantage`: SUF-CMA, strong
+  unforgeability under chosen-message attack.
+
+## Main statements
+
+* `MacAlg.unforgeableAdvantage_le_strongUnforgeableAdvantage`: every UF-CMA forgery is a SUF-CMA
+  forgery, and the UF-CMA advantage is at most the SUF-CMA advantage.
 
 ## References
 
@@ -49,10 +81,13 @@ section taggingOracle
 
 variable {m : Type → Type v} [Monad m] {M K T : Type}
 
-/-- Oracle exposing chosen-message tagging queries while logging every queried message. -/
+/-- The tagging oracle for `macAlg` under the key `k`: the `QueryImpl` that answers each queried
+message by running `macAlg.tag k` on it. Every response is recorded as its `(message, tag)` pair
+in a `WriterT (QueryLog (M →ₒ T))` log. UF-CMA checks whether the forged message occurs in this
+log; SUF-CMA checks whether the exact forged pair occurs in it. -/
 def taggingOracle (macAlg : MacAlg m M K T) (k : K) :
     QueryImpl (M →ₒ T) (WriterT (QueryLog (M →ₒ T)) m) :=
-  QueryImpl.withLogging (fun msg => macAlg.tag k msg)
+  QueryImpl.withLogging ⟨macAlg.tag k⟩
 
 end taggingOracle
 
@@ -72,6 +107,13 @@ lemma runWithTaggingOracle_def (macAlg : MacAlg (OracleComp spec) M K T) (k : K)
     (oa : OracleComp (spec + (M →ₒ T)) α) :
     macAlg.runWithTaggingOracle k oa =
       (simulateQ (spec.passthrough + macAlg.taggingOracle k) oa).run := rfl
+
+/-- The tagging-oracle run is the generic logged run with the tagging algorithm as the added
+oracle. -/
+lemma runWithTaggingOracle_eq_runWithLoggedOracle (macAlg : MacAlg (OracleComp spec) M K T)
+    (k : K) {α : Type} (oa : OracleComp (spec + (M →ₒ T)) α) :
+    macAlg.runWithTaggingOracle k oa = OracleComp.runWithLoggedOracle ⟨macAlg.tag k⟩ oa :=
+  rfl
 
 end runWithTaggingOracle
 
@@ -99,8 +141,11 @@ structure UnforgeableAdversary (_macAlg : MacAlg (OracleComp spec) M K T) where
   /-- Run against `spec` and the tagging oracle, returning the candidate forgery. -/
   main : OracleComp (spec + (M →ₒ T)) (M × T)
 
-/-- UF-CMA experiment for a MAC: the adversary succeeds iff it outputs a valid tag on a message
-it never submitted to the tagging oracle. -/
+/-- The UF-CMA experiment for a MAC (unforgeability under chosen-message attack). It samples a
+secret key `k` with `macAlg.keygen`, which the adversary never sees, and runs the adversary with
+its ambient queries forwarded unchanged and the logged tagging oracle under `k`. The adversary
+outputs `(msg, τ)`. It wins, and the experiment returns `true`, when `macAlg.verify k msg τ`
+accepts and `msg` was never queried to the tagging oracle. -/
 noncomputable def unforgeableExperiment {macAlg : MacAlg (OracleComp spec) M K T}
     (adversary : macAlg.UnforgeableAdversary) : OracleComp spec Bool := do
   let k ← macAlg.keygen
@@ -108,8 +153,8 @@ noncomputable def unforgeableExperiment {macAlg : MacAlg (OracleComp spec) M K T
   let verified ← macAlg.verify k msg τ
   return !log.wasQueried msg && verified
 
-/-- UF-CMA advantage for a MAC: the probability of producing a valid forgery on a fresh
-message. -/
+/-- The UF-CMA advantage of `adversary`: the probability that `unforgeableExperiment adversary`
+returns `true`, with the ambient oracles answered as `runtime` specifies. -/
 noncomputable def unforgeableAdvantage
     {macAlg : MacAlg (OracleComp spec) M K T}
     (runtime : ProbCompRuntime (OracleComp spec))
@@ -142,9 +187,10 @@ lemma wasQueried_eq_true_of_taggingLogContains_eq_true
   exact List.mem_map.mpr ⟨⟨msg, τ⟩, h, rfl⟩
 
 /-- SUF-CMA (strong unforgeability under chosen-message attack) experiment for a MAC
-(Bellare-Namprempre 2000; Boneh-Shoup, Attack Game 6.1). The adversary is as in
-`unforgeableExperiment`, but succeeds iff it outputs a valid pair `(msg, τ)` that the tagging oracle
-never returned: a new tag on a previously queried message counts as a forgery. -/
+(Bellare-Namprempre 2000; Boneh-Shoup, Attack Game 6.1). The secret key, the adversary and the
+logged tagging oracle are as in `unforgeableExperiment`. The adversary wins, and the experiment
+returns `true`, when its pair `(msg, τ)` verifies under the key and the tagging oracle never
+returned that exact pair: a new tag on a previously queried message counts as a forgery. -/
 noncomputable def strongUnforgeableExperiment {macAlg : MacAlg (OracleComp spec) M K T}
     (adversary : macAlg.UnforgeableAdversary) : OracleComp spec Bool := do
   let k ← macAlg.keygen
@@ -152,8 +198,10 @@ noncomputable def strongUnforgeableExperiment {macAlg : MacAlg (OracleComp spec)
   let verified ← macAlg.verify k msg τ
   return !taggingLogContains log msg τ && verified
 
-/-- SUF-CMA advantage for a MAC: the probability of producing a valid message-tag pair not
-previously returned by the tagging oracle. -/
+/-- The SUF-CMA advantage of `adversary`: the probability that
+`strongUnforgeableExperiment adversary` returns `true`, that is, that it produces a valid
+message-tag pair not previously returned by the tagging oracle, with the ambient oracles answered
+as `runtime` specifies. -/
 noncomputable def strongUnforgeableAdvantage
     {macAlg : MacAlg (OracleComp spec) M K T}
     (runtime : ProbCompRuntime (OracleComp spec))

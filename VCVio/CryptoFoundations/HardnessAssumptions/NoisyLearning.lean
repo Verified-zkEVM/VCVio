@@ -16,30 +16,50 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 /-!
 # Noisy learning problems
 
-This file defines `NoisyLearning.Problem`, the common shape of decision and search
-assumptions of the "noisy linear learning" family: the adversary must distinguish
-`(A, f(s, A) + e)` from `(A, u)` (decision) or recover `s` (search), where the
-challenge `A`, the secret `s`, the error `e`, and the uniform reference `u` are
-drawn from problem-specific distributions and `f` is the noiseless map.
+This file defines `NoisyLearning.Problem`, the common shape of the decision and search
+assumptions in the noisy linear learning family. A problem fixes samplers for a public challenge
+`A`, a secret `s`, an error `e` and a reference value `u`, and a noiseless map `f`. In the
+decision problem the adversary must distinguish `(A, f(s, A) + e)` from `(A, u)`. In the search
+problem it receives `(A, f(s, A) + e)` and must output `s`.
 
-Choosing the distributions specializes the single definition to the standard
-assumptions:
+Choosing the samplers gives the standard assumptions:
 
-- **LWE** over `ZMod q`: uniform matrix challenge, uniform secret, discrete
-  Gaussian (or bounded) error — `zmodMatrixProblem`.
-- **module- and ring-LWE**: the same matrix shape over a polynomial-ring carrier —
-  `moduleMatrixProblem`, `ringProblem`.
-- **LPN**: `ZMod 2` carrier with Bernoulli error — `lpnProblem`.
-- **short-secret variants** (as used by ML-DSA's MLWE assumption): the secret
-  and error samplers draw from an `η`-bounded box rather than the full carrier;
-  these are obtained by supplying the appropriate samplers and live with the
-  scheme that uses them.
+- **LWE** over `ZMod q`: uniform matrix challenge, uniform secret, and error drawn coordinatewise
+  from a supplied sampler, for example a discrete Gaussian or a bounded distribution
+  (`NoisyLearning.zmodMatrixProblem`).
+- **Module- and ring-LWE**: the same matrix shape over a polynomial-ring coefficient type
+  (`NoisyLearning.moduleMatrixProblem`, `NoisyLearning.ringProblem`).
+- **LPN**: coefficients in `ZMod 2` with Bernoulli error (`NoisyLearning.lpnProblem`).
+- **Short-secret variants**, such as the MLWE assumption of ML-DSA: the secret and error samplers
+  draw from an `η`-bounded box instead of the whole coefficient type. They are obtained by
+  supplying those samplers; this file does not define them.
 
-The experiments (`experiment`, `advantage`, `searchExperiment`,
-`searchAdvantage`) are stated once, generically. Lattice-specific
-instantiations live downstream (e.g. `LatticeCrypto.HardnessAssumptions`,
-which re-exports this namespace under its historical `LearningWithErrors`
-name).
+The experiments (`NoisyLearning.game`, `NoisyLearning.realExperiment`,
+`NoisyLearning.randomExperiment`, `NoisyLearning.searchExperiment`) and the advantages
+(`NoisyLearning.advantage`, `NoisyLearning.searchAdvantage`) are stated once for every problem.
+The module `LatticeCrypto.HardnessAssumptions.LearningWithErrors` re-exports these definitions in
+the namespace `LearningWithErrors`.
+
+## Main definitions
+
+* `NoisyLearning.Problem Sample Secret Output`: the samplers and the noiseless map of a problem.
+* `NoisyLearning.game problem adv`: flip a uniform bit `b`, give the adversary a real sample
+  `(A, f(s, A) + e)` if `b = true` and a reference sample `(A, u)` otherwise, and return whether
+  its guess `b'` equals `b`.
+* `NoisyLearning.advantage problem adv`: the Boolean bias of `game`,
+  `|Pr[b' = b] - Pr[b' ≠ b]|`. This is twice the textbook `|Pr[b' = b] - 1/2|`.
+* `NoisyLearning.realExperiment`, `NoisyLearning.randomExperiment`: the adversary's output on a
+  real sample and on a reference sample.
+* `NoisyLearning.searchExperiment problem adv`: give the adversary a real sample and return
+  whether its output equals the secret `s`.
+* `NoisyLearning.searchAdvantage problem adv`: `Pr[searchExperiment problem adv = true]`.
+* `NoisyLearning.matrixProblem`, `NoisyLearning.ringProblem`, `NoisyLearning.lpnProblem`: the
+  matrix, ring and LPN instances.
+
+## Main statements
+
+* `NoisyLearning.advantage_eq_boolDist`: the decision advantage equals
+  `|Pr[realExperiment = true] - Pr[randomExperiment = true]|`.
 -/
 
 @[expose] public section
@@ -64,8 +84,9 @@ structure Problem (Sample Secret Output : Type) where
   sampleError : ProbComp Output
   /-- The noiseless map, e.g. `fun s A => vecMul s A`. -/
   noiseless : Secret → Sample → Output
-  /-- The uniform reference distribution the decision adversary must
-  distinguish from. -/
+  /-- The sampler for the reference value `u`, which stands in for `f(s, A) + e` in the random
+  world of the decision game. It is uniform in the instances of this file, but nothing in the
+  experiments requires it to be uniform. -/
   sampleUniform : ProbComp Output
 
 section Generic
@@ -91,9 +112,8 @@ def uniformDistr (problem : Problem Sample Secret Output) :
 abbrev Adversary (_problem : Problem Sample Secret Output) :=
   Sample × Output → ProbComp Bool
 
-/-- The decision game: flip `b`, give the adversary either the real
-distribution or the matching reference one, then check whether the guess
-matches `b`. -/
+/-- The decision game: flip a uniform bit `b`, give the adversary a sample from `distr` if
+`b = true` and from `uniformDistr` otherwise, and return whether its guess `b'` equals `b`. -/
 def game [Add Output] (problem : Problem Sample Secret Output)
     (adv : Adversary problem) : ProbComp Bool := do
   let b ← $ᵗ Bool
@@ -101,7 +121,9 @@ def game [Add Output] (problem : Problem Sample Secret Output)
   let b' ← adv sample
   return (b == b')
 
-/-- Distinguishing advantage for the decision game: its Boolean bias. -/
+/-- Distinguishing advantage for the decision game: its Boolean bias
+`|Pr[b' = b] - Pr[b' ≠ b]|`, which is twice the textbook `|Pr[b' = b] - 1/2|`. By
+`advantage_eq_boolDist` it equals `|Pr[realExperiment = true] - Pr[randomExperiment = true]|`. -/
 noncomputable def advantage [Add Output] (problem : Problem Sample Secret Output)
     (adv : Adversary problem) : ℝ≥0∞ :=
   𝒟[game problem adv].boolBias
@@ -118,7 +140,7 @@ def randomExperiment (problem : Problem Sample Secret Output)
   adv (← uniformDistr problem)
 
 /-- The decision advantage is the Boolean distance between `realExperiment` and
-`randomExperiment`. -/
+`randomExperiment`: `|Pr[realExperiment = true] - Pr[randomExperiment = true]|`. -/
 theorem advantage_eq_boolDist [Add Output] (problem : Problem Sample Secret Output)
     (adv : Adversary problem) :
     advantage problem adv =
@@ -139,7 +161,8 @@ def searchRun [Add Output] (problem : Problem Sample Secret Output)
   let secret' ← adv (challenge, problem.noiseless secret challenge + error)
   return ((challenge, secret), secret')
 
-/-- The search experiment: the adversary must recover the sampled secret. -/
+/-- The search experiment: sample `A`, `s` and `e`, give the adversary `(A, f(s, A) + e)`, and
+return whether its output equals `s`. -/
 def searchExperiment [Add Output] [DecidableEq Secret]
     (problem : Problem Sample Secret Output) (adv : SearchAdversary problem) :
     ProbComp Bool := do
@@ -147,7 +170,9 @@ def searchExperiment [Add Output] [DecidableEq Secret]
   return decide (secret' = secret)
 
 open scoped Classical in
-/-- Search advantage for the noisy-learning experiment. -/
+/-- Search advantage: the probability that `searchExperiment` returns `true`. The definition uses
+classical equality on secrets; `searchAdvantage_eq_evalDist_searchExperiment` restates it with
+any `DecidableEq Secret` instance. -/
 noncomputable def searchAdvantage [Add Output]
     (problem : Problem Sample Secret Output) (adv : SearchAdversary problem) : ℝ≥0∞ :=
   𝒟[searchExperiment problem adv] {true}
