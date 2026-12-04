@@ -12,8 +12,8 @@ public import VCVio.OracleComp.Constructions.Replicate.Basic
 /-!
 # Unary Triple / VCGen Examples
 
-This file validates unary `Triple` stepping, structural decomposition by core `vcgen`, and
-VCVio's exhaustive `pvcgen` driver.
+This file validates unary `Triple` stepping with `vcstep`, one step of core `vcgen` at a time,
+structural decomposition by core `vcgen`, and VCVio's exhaustive `pvcgen` driver.
 -/
 
 @[expose] public section
@@ -29,7 +29,9 @@ variable {ι : Type u} {spec : OracleSpec ι}
 variable [OracleSpec.AnswerMeasure spec]
 variable {α β γ : Type}
 
-/-! ## `vcstep` on `Triple` goals -/
+/-! ## `vcstep` on `Triple` goals
+
+Each `vcstep` applies one rule: the bind rule, then the given specification of each part. -/
 
 example {oa : OracleComp spec α} {f : α → OracleComp spec β}
     {pre : ℝ≥0∞} {cut : α → ℝ≥0∞} {post : β → ℝ≥0∞}
@@ -37,15 +39,8 @@ example {oa : OracleComp spec α} {f : α → OracleComp spec β}
     (hob : ∀ x, ⦃ cut x ⦄ f x ⦃ post ⦄) :
     ⦃ pre ⦄ (oa >>= f) ⦃ post ⦄ := by
   vcstep
-  exact hob
-
-example {oa : OracleComp spec α} {f : α → OracleComp spec β}
-    {pre : ℝ≥0∞} {cut : α → ℝ≥0∞} {post : β → ℝ≥0∞}
-    (hoa : ⦃ pre ⦄ oa ⦃ cut ⦄)
-    (hob : ∀ x, ⦃ cut x ⦄ f x ⦃ post ⦄) :
-    ⦃ pre ⦄ (oa >>= f) ⦃ post ⦄ := by
-  vcstep as ⟨x⟩
-  exact hob x
+  vcstep with hoa
+  vcstep with hob
 
 example (oa : OracleComp spec α) (f : α → OracleComp spec Bool)
     (h : ∀ x ∈ support oa, Pr{let y ← f x}[y = true] = 1) :
@@ -108,15 +103,16 @@ example (x : α) (post : α → ℝ≥0∞) :
     ⦃ post x ⦄ (pure x : OracleComp spec α) ⦃ post ⦄ := by
   vcgen
 
-example {oa : OracleComp spec α} {I : ℝ≥0∞} {n : ℕ}
-    {pre : ℝ≥0∞} {post : List α → ℝ≥0∞}
-    (hpre : pre ≤ I) (hpost : ∀ xs, I ≤ post xs)
-    (hstep : ⦃ I ⦄ oa ⦃ fun _ => I ⦄) :
-    ⦃ pre ⦄ oa.replicate n ⦃ post ⦄ := by
-  vcstep inv I
+example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ}
+    {I : σ → ℝ≥0∞} {pre : ℝ≥0∞} {post : σ → ℝ≥0∞}
+    (hpre : pre ≤ I s₀) (hpost : ∀ s, I s ≤ post s)
+    (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
+    ⦃ pre ⦄ l.foldlM f s₀ ⦃ post ⦄ := by
+  vcstep inv (fun _ _ s => I s)
   · exact hpre
-  · intro xs; exact hpost xs
-  · exact hstep
+  · exact hpost
+  · intro pref cur suff hl s
+    exact hstep s cur (by simp [hl])
 
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {oc : β → OracleComp spec γ}
@@ -147,8 +143,8 @@ example (n : ℕ) {oa : n > 0 → OracleComp spec α} {ob : ¬(n > 0) → Oracle
     (ht : ∀ h, ⦃ pre ⦄ oa h ⦃ post ⦄) (hf : ∀ h, ⦃ pre ⦄ ob h ⦃ post ⦄) :
     ⦃ pre ⦄ (dite (n > 0) oa ob) ⦃ post ⦄ := by
   vcstep
-  · exact ht _
-  · exact hf _
+  · vcstep with ht
+  · vcstep with hf
 
 example {f : α → OracleComp spec β} {g : OracleComp spec β}
     (x : Option α) {pre : ℝ≥0∞} {post : β → ℝ≥0∞}
