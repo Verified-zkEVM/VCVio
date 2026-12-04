@@ -94,26 +94,21 @@ private noncomputable def projectedFillers [SampleableType Response] (I : Interv
       (fun _ => p.fillerDigest <$> ($ᵗ Response))
 
 private theorem startInput_injective (I : Interval h) (pp : PP) : Function.Injective
-    (fun i : Fin ((I.length) * v) =>
+    (fun index : Fin I.length × Fin v =>
       (GXMSS.Interval.PRFDerived.Query.start pp
-        (GXMSS.Interval.PRFDerived.activeEpoch I i.divNat) i.modNat :
+        (GXMSS.Interval.PRFDerived.activeEpoch I index.1) index.2 :
           GXMSS.Interval.PRFDerived.Query PP M h v)) := by
   intro i j hij
   obtain ⟨_, hepoch, hchain⟩ := GXMSS.PRFDerived.Query.start.inj
       (GXMSS.Interval.PRFDerived.Query.complete.inj hij)
-  have hi := GXMSS.Interval.PRFDerived.activeEpoch_injective I hepoch
-  exact (finProdFinEquiv (m := I.length) (n := v)).symm.injective
-    (Prod.ext hi hchain)
+  exact Prod.ext (GXMSS.Interval.PRFDerived.activeEpoch_injective I hepoch) hchain
 
 private theorem fillerInput_injective (I : Interval h) (pp : PP) : Function.Injective
-    (fun i : Fin (Fintype.card (Subtree.FrontierNode I)) =>
-      let node := (Fintype.equivFin (Subtree.FrontierNode I)).symm i
-      let (level, index) := node.val
-      (GXMSS.Interval.PRFDerived.Query.filler pp level index :
+    (fun node : Subtree.FrontierNode I =>
+      (GXMSS.Interval.PRFDerived.Query.filler pp node.val.1 node.val.2 :
         GXMSS.Interval.PRFDerived.Query PP M h v)) := by
   intro i j hij
   obtain ⟨_, hlevel, hindex⟩ := GXMSS.Interval.PRFDerived.Query.filler.inj hij
-  apply (Fintype.equivFin (Subtree.FrontierNode I)).symm.injective
   exact Subtype.ext (Prod.ext hlevel hindex)
 
 private theorem startQueries_ideal_fresh [SampleableType Response]
@@ -126,10 +121,12 @@ private theorem startQueries_ideal_fresh [SampleableType Response]
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (startQueries I p pp)).run' cache = projectedActiveStarts I p := by
   unfold startQueries projectedActiveStarts
-  simp only [startQuery, ← Fin.mOfFn_map]
-  rw [simulateQ_map, simulateQ_map, StateT.run'_map', StateT.run'_map']
-  rw [run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh _ _
-    (startInput_injective I pp) cache hfresh]
+  rw [simulateQ_map, StateT.run'_map',
+    run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
+      (startInput_injective I pp) cache
+      (fun index => by
+        rw [← finProdFinEquiv.symm_apply_apply index]
+        exact hfresh (finProdFinEquiv index)), Functor.map_map]
   rfl
 
 private theorem fillerQueries_ideal_fresh [SampleableType Response]
@@ -144,10 +141,11 @@ private theorem fillerQueries_ideal_fresh [SampleableType Response]
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (fillerQueries I p pp)).run' cache = projectedFillers I p := by
   unfold fillerQueries projectedFillers
-  simp only [fillerQuery, ← Fin.mOfFn_map]
-  rw [simulateQ_map, simulateQ_map, StateT.run'_map', StateT.run'_map']
-  rw [run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh _ _
-    (fillerInput_injective I pp) cache hfresh]
+  exact run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
+    (fillerInput_injective I pp) cache
+    (fun node => by
+      rw [← (Fintype.equivFin (Subtree.FrontierNode I)).symm_apply_apply node]
+      exact hfresh (Fintype.equivFin (Subtree.FrontierNode I) node))
 
 private theorem startQueries_avoids_filler (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp seed : PP)
@@ -156,13 +154,7 @@ private theorem startQueries_avoids_filler (I : Interval h)
       (Sum.elim (fun _ => True) (· ≠ GXMSS.Interval.PRFDerived.Query.filler seed level index)) := by
   unfold startQueries
   apply (allQueriesSatisfy_map_iff _ _ _).mpr
-  apply allQueriesSatisfy_fin_mOfFn
-  intro i
-  unfold startQuery
-  apply (allQueriesSatisfy_map_iff _ _ _).mpr
-  rw [PRFScheme.functionQuery, allQueriesSatisfy_query_iff]
-  intro heq
-  cases heq
+  exact allQueriesSatisfy_responseQueriesOfEquiv _ _ _ _ (fun _ heq => by cases heq)
 
 private theorem projectedActiveStarts_sampling [SampleableType H] [SampleableType Response]
     (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -350,20 +342,11 @@ private theorem keyMaterial_avoids_retry (I : Interval h)
     apply allQueriesSatisfy_bind
     · unfold startQueries
       apply (allQueriesSatisfy_map_iff _ _ _).mpr
-      apply allQueriesSatisfy_fin_mOfFn
-      intro i
-      unfold startQuery
-      apply (allQueriesSatisfy_map_iff _ _ _).mpr
-      exact functionQuery_avoids _ _ (by intro heq; cases heq)
+      exact allQueriesSatisfy_responseQueriesOfEquiv _ _ _ _ (fun _ heq => by cases heq)
     · intro starts
       apply allQueriesSatisfy_bind
       · unfold fillerQueries
-        apply (allQueriesSatisfy_map_iff _ _ _).mpr
-        apply allQueriesSatisfy_fin_mOfFn
-        intro i
-        unfold fillerQuery
-        apply (allQueriesSatisfy_map_iff _ _ _).mpr
-        exact functionQuery_avoids _ _ (by intro heq; cases heq)
+        exact allQueriesSatisfy_responseQueriesOfEquiv _ _ _ _ (fun _ heq => by cases heq)
       · intro fillers
         exact allQueriesSatisfy_pure _ _
 
