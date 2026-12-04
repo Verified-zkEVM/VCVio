@@ -59,20 +59,16 @@ structure Parameters (PP M R E Tweak : Type) (v w target : ℕ) where
 
 variable {PP M R E Tweak : Type} {v w target : ℕ}
 
-/-- The sum of the digits of a word. -/
-@[expose] def digitSum {v radix : ℕ} (x : Codeword v radix) : ℕ :=
-  ∑ i : Fin v, (x i).val
-
 /-- The target-sum test as a Boolean: the digit sum of `x` equals `target`. -/
 @[expose] def accepts (target : ℕ) {v radix : ℕ} (x : Codeword v radix) : Bool :=
-  decide (digitSum x = target)
+  decide (x.digitSum = target)
 
 /-- The code of all words with digit sum `target`. -/
 @[expose] def code (v w target : ℕ) : Set (Codeword v (2 ^ w)) :=
-  {x | digitSum x = target}
+  {x | x.digitSum = target}
 
 /-- Words with the same digit sum are incomparable. -/
-theorem code_incomparable (v w target : ℕ) :
+theorem incomparableCode_code (v w target : ℕ) :
     IncomparableCode (code v w target) := by
   intro x hx y hy hne
   exact incomparableWords_of_sum_eq hne (hx.trans hy.symm)
@@ -82,9 +78,9 @@ otherwise. -/
 @[expose] def encoding (p : Parameters PP M R E Tweak v w target) :
     IncomparableEncoding PP M R E v (2 ^ w) where
   code := code v w target
-  incomparable := code_incomparable v w target
+  incomparable := incomparableCode_code v w target
   encode pp msg r ep :=
-    if digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) = target then
+    if Codeword.digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) = target then
       some (p.thf.eval pp (p.epochToTweak ep) (msg, r))
     else none
   mem_code_of_encode_eq_some := by
@@ -98,7 +94,7 @@ otherwise. -/
 theorem encode_eq_some_iff (p : Parameters PP M R E Tweak v w target)
     (pp : PP) (msg : M) (r : R) (ep : E) (x : Codeword v (2 ^ w)) :
     (encoding p).encode pp msg r ep = some x ↔
-      p.thf.eval pp (p.epochToTweak ep) (msg, r) = x ∧ digitSum x = target := by
+      p.thf.eval pp (p.epochToTweak ep) (msg, r) = x ∧ x.digitSum = target := by
   simp only [encoding]
   split
   · constructor
@@ -114,7 +110,7 @@ theorem encode_eq_some_iff (p : Parameters PP M R E Tweak v w target)
 theorem encode_eq_none_iff (p : Parameters PP M R E Tweak v w target)
     (pp : PP) (msg : M) (r : R) (ep : E) :
     (encoding p).encode pp msg r ep = none ↔
-      digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) ≠ target := by
+      Codeword.digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) ≠ target := by
   simp [encoding]
 
 end IncomparableEncoding.TargetSum
@@ -124,7 +120,7 @@ end IncomparableEncoding.TargetSum
 `acceptedCount v w target` counts the words with digit sum `target`.
 `coefficient_eq_acceptedCount` shows that it equals the coefficient `η_T` of `X^target` in
 `(1 + X + ⋯ + X^(2^w-1))^v`, the quantity in Lemma 7 of DKKW25. Under the uniform distribution on
-words, `uniformRejected_eq_uniformRejectionMass` gives the rejection probability
+words, `uniformEventMass_rejectedWords` gives the rejection probability
 `1 - η_T / 2^(wv)`. `acceptedCount_two_le_of_small_target` gives a simple condition for the code
 to have at least two words.
 
@@ -150,14 +146,14 @@ open ENNReal
 
 /-- The finite set of all target-sum words. -/
 @[expose] def acceptedWords (v w target : ℕ) : Finset (Codeword v (2 ^ w)) :=
-  Finset.univ.filter fun x => digitSum x = target
+  Finset.univ.filter fun x => Codeword.digitSum x = target
 
 /-- The exact finite acceptance count, including empty and impossible codes. -/
 @[expose] def acceptedCount (v w target : ℕ) : ℕ :=
   (acceptedWords v w target).card
 
 /-- A parameter-only acceptance count of at least two supplies the generic code premise. -/
-theorem two_codewords_of_acceptedCount (v w target : ℕ)
+theorem exists_two_mem_code_of_two_le_acceptedCount (v w target : ℕ)
     (hcount : 2 ≤ acceptedCount v w target) :
     ∃ x y : Codeword v (2 ^ w),
       x ∈ code v w target ∧ y ∈ code v w target ∧ x ≠ y := by
@@ -170,7 +166,7 @@ theorem two_codewords_of_acceptedCount (v w target : ℕ)
 
 /-- Two positions can hold a positive target digit in different coordinates. This gives a
 simple arithmetic sufficient condition independent of hash-output surjectivity. -/
-theorem two_codewords_of_small_target (v w target : ℕ)
+theorem exists_two_mem_code_of_small_target (v w target : ℕ)
     (hv : 2 ≤ v) (htarget : 0 < target) (hfit : target < 2 ^ w) :
     ∃ x y : Codeword v (2 ^ w),
       x ∈ code v w target ∧ y ∈ code v w target ∧ x ≠ y := by
@@ -207,7 +203,7 @@ theorem acceptedCount_two_le_of_small_target (v w target : ℕ)
     (hv : 2 ≤ v) (htarget : 0 < target) (hfit : target < 2 ^ w) :
     2 ≤ acceptedCount v w target := by
   obtain ⟨x, y, hx, hy, hne⟩ :=
-    two_codewords_of_small_target v w target hv htarget hfit
+    exists_two_mem_code_of_small_target v w target hv htarget hfit
   have hcard : 1 < (acceptedWords v w target).card :=
     Finset.one_lt_card_iff.mpr ⟨x, y,
       by simpa [acceptedWords, code] using hx,
@@ -217,37 +213,19 @@ theorem acceptedCount_two_le_of_small_target (v w target : ℕ)
 
 /-- The generating polynomial obtained by enumerating all bounded words. -/
 private noncomputable def wordPolynomial (v w : ℕ) : Polynomial ℕ :=
-  ∑ x : Codeword v (2 ^ w), Polynomial.X ^ (∑ i : Fin v, (x i).val)
+  ∑ x : Codeword v (2 ^ w), Polynomial.X ^ x.digitSum
 
 /-- A generating-function monomial records the natural digit sum of a word. -/
 private theorem coeff_wordPolynomial (v w target : ℕ) :
     (wordPolynomial v w).coeff target = acceptedCount v w target := by
-  simp [wordPolynomial, acceptedCount, acceptedWords, digitSum, Polynomial.coeff_X_pow, eq_comm]
+  simp [wordPolynomial, acceptedCount, acceptedWords, Polynomial.coeff_X_pow, eq_comm]
 
 /-- Enumerating all length-`v` words multiplies the digit polynomial `v` times. -/
 private theorem wordPolynomial_eq_pow (v w : ℕ) :
     wordPolynomial v w = digitPolynomial w ^ v := by
-  induction v with
-  | zero =>
-      simp [wordPolynomial]
-  | succ v ih =>
-      have hreindex :
-          wordPolynomial (v + 1) w =
-            ∑ pair : Fin (2 ^ w) × Codeword v (2 ^ w),
-              Polynomial.X ^
-                (∑ i : Fin (v + 1),
-                  ((Fin.cons pair.1 pair.2 : Codeword (v + 1) (2 ^ w)) i).val) := by
-        unfold wordPolynomial
-        exact (Equiv.sum_comp (Fin.consEquiv fun _ : Fin (v + 1) => Fin (2 ^ w))
-          (fun x : Codeword (v + 1) (2 ^ w) =>
-            Polynomial.X ^ (∑ i : Fin (v + 1), (x i).val))).symm
-      rw [hreindex, Fintype.sum_prod_type]
-      simp_rw [Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, pow_add]
-      simp_rw [← Finset.mul_sum]
-      rw [← Finset.sum_mul]
-      change digitPolynomial w * wordPolynomial v w = digitPolynomial w ^ v * digitPolynomial w ^ 1
-      rw [ih, pow_one]
-      exact mul_comm _ _
+  rw [digitPolynomial, Fintype.sum_pow]
+  simp only [Finset.prod_pow_eq_pow_sum]
+  rfl
 
 /-- The generating polynomial coefficient is exactly the cardinality of target-sum words. -/
 theorem coefficient_eq_acceptedCount (v w target : ℕ) :
@@ -257,17 +235,17 @@ theorem coefficient_eq_acceptedCount (v w target : ℕ) :
 
 /-- The finite complement of the accepted target-sum words. -/
 @[expose] def rejectedWords (v w target : ℕ) : Finset (Codeword v (2 ^ w)) :=
-  Finset.univ.filter fun x => digitSum x ≠ target
+  Finset.univ.filter fun x => Codeword.digitSum x ≠ target
 
 /-- Accepted and rejected words partition the full finite output alphabet. -/
-theorem rejected_add_accepted_count (v w target : ℕ) :
+theorem card_rejectedWords_add_acceptedCount (v w target : ℕ) :
     (rejectedWords v w target).card + acceptedCount v w target =
       Fintype.card (Codeword v (2 ^ w)) := by
   classical
   simpa [rejectedWords, acceptedWords, acceptedCount, eq_comm, add_comm] using
     (Finset.card_filter_add_card_filter_not
       (s := (Finset.univ : Finset (Codeword v (2 ^ w))))
-      (p := fun x => digitSum x ≠ target))
+      (p := fun x => Codeword.digitSum x ≠ target))
 
 /-- Uniform mass of a finite output event. -/
 @[expose] noncomputable def uniformEventMass (v w : ℕ)
@@ -278,16 +256,16 @@ theorem rejected_add_accepted_count (v w target : ℕ) :
 @[expose] noncomputable def uniformRejectionMass (v w target : ℕ) : ℝ≥0∞ :=
   1 - (coefficient v w target : ℝ≥0∞) * (((2 ^ (w * v) : ℕ) : ℝ≥0∞))⁻¹
 
-/-- The full output alphabet has cardinality `2^(wv)`. -/
-theorem card_output (v w : ℕ) :
-    Fintype.card (Codeword v (2 ^ w)) = 2 ^ (w * v) := by
-  simp [Codeword, pow_mul]
+/-- There are `r ^ v` words of length `v` in radix `r`. -/
+theorem card_output (v r : ℕ) :
+    Fintype.card (Codeword v r) = r ^ v := by
+  simp [Codeword]
 
 /-- A uniform word is rejected with probability `1 - η_T / 2^(wv)`, as in Lemma 7 of DKKW25. -/
-theorem uniformRejected_eq_uniformRejectionMass (v w target : ℕ) :
+theorem uniformEventMass_rejectedWords (v w target : ℕ) :
     uniformEventMass v w (rejectedWords v w target) =
       uniformRejectionMass v w target := by
-  have hcount := rejected_add_accepted_count v w target
+  have hcount := card_rejectedWords_add_acceptedCount v w target
   have htotal : (Fintype.card (Codeword v (2 ^ w)) : ℝ≥0∞) ≠ 0 := by
     rw [card_output]
     simp
@@ -303,8 +281,8 @@ theorem uniformRejected_eq_uniformRejectionMass (v w target : ℕ) :
   have hcoef : (acceptedWords v w target).card = coefficient v w target := by
     simpa [acceptedCount] using (coefficient_eq_acceptedCount v w target).symm
   unfold uniformEventMass at hsub
-  rw [hcoef, card_output] at hsub
-  simpa only [uniformEventMass, uniformRejectionMass, card_output] using hsub
+  rw [hcoef, card_output, ← pow_mul] at hsub
+  simpa only [uniformEventMass, uniformRejectionMass, card_output, ← pow_mul] using hsub
 
 end IncomparableEncoding.TargetSum
 
@@ -375,7 +353,7 @@ theorem failureMass_eq_rejectedEventMass
   have hobs : (fun r => ((encoding p).encode pp msg r ep).isNone) =
       fun r => decide (p.thf.eval pp (p.epochToTweak ep) (msg, r) ∈ rejectedWords v w target) := by
     funext r
-    by_cases h : digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) = target <;>
+    by_cases h : Codeword.digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) = target <;>
       simp [encoding, rejectedWords, h]
   rw [hobs]
   rfl
@@ -392,7 +370,7 @@ theorem failureMass_le
     (runtime.evalDist ((fun r => p.thf.eval pp (p.epochToTweak ep) (msg, r)) <$> sample))
     (ProbabilityTheory.uniformOn Set.univ) (rejectedWords v w target).measurableSet).trans
     (hε pp (p.epochToTweak ep) msg)
-  rw [uniformOn_univ_apply_eq_uniformEventMass, uniformRejected_eq_uniformRejectionMass] at hdist
+  rw [uniformOn_univ_apply_eq_uniformEventMass, uniformEventMass_rejectedWords] at hdist
   rw [failureMass_eq_rejectedEventMass, outputEventMass_eq_evalDist_apply, add_comm]
   exact (ENNReal.absDiff_le_iff.mp hdist).1
 
