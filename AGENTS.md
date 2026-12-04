@@ -20,6 +20,9 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for the repo's explicit attribution 
 
 - New Lean files should use the standard copyright / license / authors header and a module docstring.
 - For ordinary Lean source files, use the standard prologue layout: header, blank line, `module`, public imports, blank line, module docstring.
+- CI requires module docstrings in tracked Lean modules of the root package's six proof and
+  three test libraries listed in `scripts/check-module-docstrings.py`. The check excludes
+  generated umbrella modules at the repository root, `VCVioFrontier/`, and `Interop/`.
 - Docstrings must be intrinsic and descriptive. Cross-reference live sibling definitions when helpful, but do not mention removed or renamed declarations, change history, or use reactive wording such as "replaces" or "renamed from".
 - Preserve existing headers on routine edits.
 - Only rewrite attribution when a file is genuinely new or materially replaced.
@@ -299,7 +302,10 @@ saves, so pull-request code never publishes a cache another run loads. The `Lint
 same caches and builds the changed modules itself, so it runs alongside `Build Project`. Lake
 rebuilds a module when the content hash of its source or imports
 changes, so a restored build only saves work; it never changes a verdict. Lake replays the stored
-messages of modules it does not rebuild, so the warning budgets still see every warning. The
+messages of modules it does not rebuild, so the warning budgets still see every warning. When a
+budget fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each
+warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
+any omitted lines. The
 nightly scheduled run, and a manual run with `clean_build`, skips the build cache.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
@@ -307,6 +313,12 @@ compares modules instead: `scripts/module_times.py` keeps the latest `Built <mod
 every module in `.lake/build/vcvio-module-times.json`, which travels with the build cache. The
 report lists the modules this run rebuilt against those times, and the table's sum before and after
 estimates clean-build compile time.
+
+On a pull request, `scripts/declarations-diff.py` lists the declarations that the change adds and
+removes. It reads the diff of the merge commit against the base branch and matches declarations by
+name, without namespaces; `scripts/test-declarations-diff.py` is its self-test. CI writes the list
+and the timing report to the job summary. For pull requests from this repository, it also writes
+them to one comment that it edits on each push. The list only informs: it never fails the build.
 
 After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every

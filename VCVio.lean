@@ -478,8 +478,10 @@ public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
 public import VCVio.OracleComp.Constructions.SampleableType
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
+public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.SchwartzZippel
+public import VCVio.OracleComp.Constructions.SampleableType.ZMod
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.OracleComp.Constructions.UniformPreimage
 public import VCVio.OracleComp.Constructions.UniformSelectMeasure
@@ -534,6 +536,7 @@ public import VCVio.OracleComp.QueryTracking.Instability.Collision
 public import VCVio.OracleComp.QueryTracking.Iter
 public import VCVio.OracleComp.QueryTracking.ListCache
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+public import VCVio.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.History
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Relabel
 public import VCVio.OracleComp.QueryTracking.MeasuredProgram
@@ -725,6 +728,7 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 public import VCVio.ProgramLogic.Relational.SimulateQ.Resource
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
+public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBadCoupling
 public import VCVio.ProgramLogic.Relational.WP.Probabilistic
 public import VCVio.ProgramLogic.Relational.WP.Qualitative
 public import VCVio.ProgramLogic.Relational.WP.Quantitative
@@ -749,6 +753,7 @@ public import VCVio.ProgramLogic.Tactics.Unary.Internals
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Driver
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Rules
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Steps
+public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 public import VCVio.ProgramLogic.Unary.Examples
 public import VCVio.ProgramLogic.Unary.HandlerSpecs
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
@@ -763,6 +768,7 @@ public import VCVio.ProgramLogic.Unary.WP.NecessarySpecs
 public import VCVio.ProgramLogic.Unary.WP.OracleMeasure
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
+public import VCVio.ProgramLogic.Unary.WP.Run
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.Combinators
 public import VCVio.Quantum.Comp.GradedRuntime
