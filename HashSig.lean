@@ -255,6 +255,9 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Budget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Observer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
 public import HashSig.SLHDSA.SHAKE128s.Quantum.XorGate
 public import HashSig.SLHDSA.SHAKE128s.Representation
