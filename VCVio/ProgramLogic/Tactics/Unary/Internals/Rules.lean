@@ -34,40 +34,40 @@ backward-rule path before falling back to the `wpStepRules` rewrites. -/
 theorem wp_pure_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type} (x : α)
     (post : α → ENNReal) :
-    post x ≤ wp (pure x : OracleComp spec α) post := by
-  rw [OracleComp.ProgramLogic.wp_pure]
+    post x ≤ wp (pure x : OracleComp spec α) post :=
+  (OracleComp.ProgramLogic.wp_pure x post _).ge
 
 /-- Cached raw-`wp` structural leaf for functorial map. -/
 theorem wp_map_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec]
     {α β : Type}
     (f : α → β) (oa : OracleComp spec α) (post : β → ENNReal) :
-    wp oa (post ∘ f) ≤ wp (f <$> oa) post := by
-  rw [OracleComp.ProgramLogic.wp_map]
+    wp oa (post ∘ f) ≤ wp (f <$> oa) post :=
+  (OracleComp.ProgramLogic.wp_map f oa post _).ge
 
 /-- Cached raw-`wp` structural leaf for conditionals. -/
 theorem wp_ite_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec]
     {α : Type} (c : Prop) [Decidable c]
     (oa ob : OracleComp spec α) (post : α → ENNReal) :
-    (if c then wp oa post else wp ob post) ≤ wp (if c then oa else ob) post := by
-  rw [OracleComp.ProgramLogic.wp_ite]
+    (if c then wp oa post else wp ob post) ≤ wp (if c then oa else ob) post :=
+  (OracleComp.ProgramLogic.wp_ite c oa ob post _).ge
 
 /-- Cached raw-`wp` structural leaf for dependent conditionals. -/
 theorem wp_dite_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec]
     {α : Type} (c : Prop) [Decidable c]
     (oa : c → OracleComp spec α) (ob : ¬c → OracleComp spec α) (post : α → ENNReal) :
-    (if h : c then wp (oa h) post else wp (ob h) post) ≤ wp (dite c oa ob) post := by
-  rw [OracleComp.ProgramLogic.wp_dite]
+    (if h : c then wp (oa h) post else wp (ob h) post) ≤ wp (dite c oa ob) post :=
+  (OracleComp.ProgramLogic.wp_dite c oa ob post _).ge
 
 /-- Cached raw-`wp` structural leaf for `replicate (n + 1)`. -/
 theorem wp_replicate_succ_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
     (oa : OracleComp spec α) (n : Nat) (post : List α → ENNReal) :
     wp oa (fun x => wp (oa.replicate n) (fun xs => post (x :: xs))) ≤
-      wp (oa.replicate (n + 1)) post := by
-  rw [OracleComp.ProgramLogic.wp_replicate_succ]
+      wp (oa.replicate (n + 1)) post :=
+  (OracleComp.ProgramLogic.wp_replicate_succ oa n post _).ge
 
 /-- Cached raw-`wp` structural leaf for `List.mapM` on `x :: xs`. -/
 theorem wp_list_mapM_cons_le_vcspec {ι : Type u} {spec : OracleSpec ι}
@@ -75,8 +75,8 @@ theorem wp_list_mapM_cons_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     {α β : Type}
     (x : α) (xs : List α) (f : α → OracleComp spec β) (post : List β → ENNReal) :
     wp (f x) (fun y => wp (xs.mapM f) (fun ys => post (y :: ys))) ≤
-      wp ((x :: xs).mapM f) post := by
-  rw [OracleComp.ProgramLogic.wp_list_mapM_cons]
+      wp ((x :: xs).mapM f) post :=
+  (OracleComp.ProgramLogic.wp_list_mapM_cons x xs f post _).ge
 
 /-- Cached raw-`wp` structural leaf for `List.foldlM` on `x :: xs`. -/
 theorem wp_list_foldlM_cons_le_vcspec {ι : Type u} {spec : OracleSpec ι}
@@ -84,8 +84,8 @@ theorem wp_list_foldlM_cons_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     (x : α) (xs : List α) (f : σ → α → OracleComp spec σ)
     (init : σ) (post : σ → ENNReal) :
     wp (f init x) (fun s => wp (xs.foldlM f s) post) ≤
-      wp ((x :: xs).foldlM f init) post := by
-  rw [OracleComp.ProgramLogic.wp_list_foldlM_cons]
+      wp ((x :: xs).foldlM f init) post :=
+  (OracleComp.ProgramLogic.wp_list_foldlM_cons x xs f init post _).ge
 
 /-- Cached raw-`wp` structural leaf for oracle queries. -/
 theorem wp_query_le_vcspec {ι : Type u} {spec : OracleSpec ι}
@@ -93,7 +93,8 @@ theorem wp_query_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     (t : spec.Domain) (post : spec.Range t → ENNReal) :
     (∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t) ≤
       wp (query t : OracleComp spec (spec.Range t)) post := by
-  simpa using le_of_eq (OracleComp.ProgramLogic.wp_HasQuery_query (spec := spec) t post).symm
+  simpa using
+    le_of_eq (OracleComp.ProgramLogic.wp_HasQuery_query (spec := spec) t post Lean.Order.bot).symm
 
 /-- Cached raw-`wp` structural leaf for `HasQuery.query`. -/
 theorem wp_HasQuery_query_le_vcspec {ι : Type u} {spec : OracleSpec ι}
@@ -101,13 +102,14 @@ theorem wp_HasQuery_query_le_vcspec {ι : Type u} {spec : OracleSpec ι}
     (t : spec.Domain) (post : spec.Range t → ENNReal) :
     (∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t) ≤
       wp (spec := spec) (HasQuery.query t : OracleComp spec (spec.Range t)) post := by
-  simpa using le_of_eq (OracleComp.ProgramLogic.wp_HasQuery_query (spec := spec) t post).symm
+  simpa using
+    le_of_eq (OracleComp.ProgramLogic.wp_HasQuery_query (spec := spec) t post Lean.Order.bot).symm
 
 /-- Cached raw-`wp` structural leaf for uniform sampling. -/
 theorem wp_uniformSample_le_vcspec {α : Type} [SampleableType α] (post : α → ENNReal) :
     (∫⁻ y, y ∂𝒟[post <$> ($ᵗ α : ProbComp α)]) ≤
-      wp ($ᵗ α : ProbComp α) post := by
-  rw [OracleComp.ProgramLogic.wp_uniformSample]
+      wp ($ᵗ α : ProbComp α) post :=
+  (OracleComp.ProgramLogic.wp_uniformSample post _).ge
 
 /-- Generic core triple bind step with the intermediate postcondition fixed to
 the weakest precondition of the continuation. This is the `Std.WP.Triple`
@@ -259,7 +261,7 @@ theorem wp_OptionT_run_StateT_get {ι : Type u} {spec : OracleSpec ι}
       (Lean.Order.pushOption (fun p : σ × σ => post p.1 p.2) epost.fst) = post s s := by
   change OracleComp.ProgramLogic.wp (pure (some (s, s)) : OracleComp spec (Option (σ × σ)))
       (Lean.Order.pushOption (fun p : σ × σ => post p.1 p.2) epost.fst) = post s s
-  rw [OracleComp.ProgramLogic.wp_pure, Lean.Order.pushOption_some]
+  simp only [OracleComp.ProgramLogic.wp_pure, Lean.Order.pushOption_some]
 
 theorem wp_OptionT_run_StateT_set {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec]
@@ -274,7 +276,7 @@ theorem wp_OptionT_run_StateT_set {ι : Type u} {spec : OracleSpec ι}
       (pure (some (PUnit.unit, s')) : OracleComp spec (Option (PUnit × σ)))
       (Lean.Order.pushOption (fun p : PUnit × σ => post p.1 p.2) epost.fst) =
         post PUnit.unit s'
-  rw [OracleComp.ProgramLogic.wp_pure, Lean.Order.pushOption_some]
+  simp only [OracleComp.ProgramLogic.wp_pure, Lean.Order.pushOption_some]
 
 theorem wp_OptionT_run_lift {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
@@ -286,10 +288,8 @@ theorem wp_OptionT_run_lift {ι : Type u} {spec : OracleSpec ι}
   change (OracleComp.ProgramLogic.wp ((oa >>= fun a => pure (some a) : OracleComp spec (Option α))))
       (Lean.Order.pushOption post epost.fst) =
     (OracleComp.ProgramLogic.wp (oa)) post
-  rw [OracleComp.ProgramLogic.wp_bind]
-  refine congrArg (OracleComp.ProgramLogic.wp oa) ?_
-  funext a
-  rw [OracleComp.ProgramLogic.wp_pure, Lean.Order.pushOption_some]
+  simp only [OracleComp.ProgramLogic.wp_bind, OracleComp.ProgramLogic.wp_pure,
+    Lean.Order.pushOption_some]
 
 theorem wp_OptionT_run_StateT_monadLift_lift {ι : Type u}
     {spec : OracleSpec ι}

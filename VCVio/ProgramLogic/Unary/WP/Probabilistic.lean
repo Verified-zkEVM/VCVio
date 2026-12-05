@@ -55,7 +55,7 @@ variable {ι : Type u} {spec : OracleSpec ι} {α : Type}
 /-- Oracle expectation preserves the probability bound. -/
 theorem wp_one_le (oa : OracleComp spec α) :
     MAlgOrdered.μ (oa >>= fun _ => pure (1 : ℝ≥0∞)) ≤ 1 :=
-  (OracleComp.ProgramLogic.wp_const oa 1).le
+  (OracleComp.ProgramLogic.wp_const oa 1 Lean.Order.bot).le
 
 /-- The expectation algebra restricted to probability-valued assertions. -/
 noncomputable scoped instance instMAlgOrdered : MAlgOrdered (OracleComp spec) Prob :=
