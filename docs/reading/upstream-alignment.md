@@ -981,7 +981,7 @@ guardrails (no native rebuilds on the PR path, no convention gating by script) b
 | `scripts/declarations-diff.py`, above the build timing in the PR comment | the declarations diff in Mathlib's PR summary (mathlib-ci `scripts/pr_summary/declarations_diff.sh`) | **adopt** — read from `git diff` alone and matched by name without namespaces, as Mathlib does |
 | `scripts/build_timing_report.sh` + PR-comment automation | Mathlib `bench`/speed-center | **keep** (maintainer decision) |
 | Removed the AI-generated PR summary and `/review` workflows | Mathlib and PhysLib post one deterministic summary comment | **adopt**. CI reports deterministic findings. `writing.yml` reports PR title format issues and `ToMathlib/` changes through advisory annotations. |
-| `scripts/noshake.json` | `lake shake --keep-implied --keep-prefix` | **track** — nothing runs shake; run manually, keep or delete the config on the evidence |
+| Shake in the `Lint` job, advisory | `lake shake` | **adopt**. The summary and pull-request warnings report proposed import removals and paired replacements. A failing gate needs a clean tree first. |
 | Tag-pinned actions | SHA pins + dependabot (PolyFun) | **adopt**; no actionlint/shellcheck/pr-title jobs (no new gating without need) |
 | `leanOptions`: `modulesUpperCamelCase`, `style.whitespace` | already implied (`TextBased.lean:560` default; member of `mathlibStandardSet`, `Mathlib/Init.lean:84`) | **adopt** — drop |
 | No `moreServerOptions`, no per-library options, no Reservoir metadata | PolyFun, cslib, importGraph | **adopt** — small |
