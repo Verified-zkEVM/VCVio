@@ -477,6 +477,7 @@ public import VCVio.OracleComp.Constructions.RandomPermutation.Conditioning
 public import VCVio.OracleComp.Constructions.Replicate
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
+public import VCVio.OracleComp.Constructions.RetryLoop
 public import VCVio.OracleComp.Constructions.SampleableType
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
@@ -684,6 +685,7 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Constructions.Core
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Relabel
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Tagged
 public import VCVio.OracleComp.SimSemantics.ReaderT.Basic
+public import VCVio.OracleComp.SimSemantics.Renyi
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 public import VCVio.OracleComp.SimSemantics.SimulateQ.Option
