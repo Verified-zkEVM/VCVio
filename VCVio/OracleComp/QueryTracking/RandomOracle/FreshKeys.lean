@@ -17,6 +17,11 @@ A program makes *fresh key queries* when every execution branch queries each key
 (`OracleComp.FreshKeyQueries`). The keys are read off the query index by a selector
 `key : ι → Option κ`, so the predicate covers any layout of keyed and unkeyed slots.
 
+Freshness is equivalent to a query bound of one at each available key, together with the absence
+of queries at other keys (`OracleComp.freshKeyQueries_iff_isQueryBoundP`, and
+`OracleComp.freshKeyQueries_some_iff` when the query index is its own key). This is the way to
+prove freshness from per-key query budgets.
+
 For such a program, a cache in front of the key handler never returns a stored answer. So running
 the program against `side.parallelStateT so.withCaching` from a cache that is empty on the
 available keys is the same computation as running it against `side.addLift so`
@@ -106,6 +111,58 @@ theorem bind_right (h : FreshKeyQueries key available program)
     exact ⟨h.1, fun x => ih x (h.2 x)⟩
 
 end FreshKeyQueries
+
+/-- A program makes fresh key queries exactly when, on every path, it queries each available key
+at most once and queries no key outside `available`. -/
+theorem freshKeyQueries_iff_isQueryBoundP [DecidableEq κ] (key : ι → Option κ) (available : Set κ)
+    (program : OracleComp spec α) :
+    FreshKeyQueries key available program ↔
+      (∀ c ∈ available, IsQueryBoundP program (fun q => key q = some c) 1) ∧
+        AllQueriesSatisfy program (fun q => ∀ c, key q = some c → c ∈ available) := by
+  induction program using OracleComp.inductionOn generalizing available with
+  | pure x => simp [FreshKeyQueries.pure]
+  | query_bind q next ih =>
+    have fresh : FreshKeyQueries key available (liftM (spec.query q) >>= next) ↔
+        (∀ c ∈ key q, c ∈ available) ∧ ∀ x, FreshKeyQueries key
+          (match key q with | some c => available \ {c} | none => available) (next x) := Iff.rfl
+    rw [fresh, allQueriesSatisfy_query_bind_iff]
+    simp only [isQueryBoundP_query_bind_iff, ih]
+    cases hq : key q with
+    | none =>
+      simp only [Option.mem_def, reduceCtorEq, IsEmpty.forall_iff, implies_true,
+        true_and, not_false_eq_true, true_or, ite_false, forall_and]
+      exact and_congr_left fun _ => ⟨fun h c hc u => h u c hc, fun h u c hc => h c hc u⟩
+    | some c₀ =>
+      simp only [Option.mem_def, Option.some.injEq, forall_eq', zero_lt_one, or_true, true_and]
+      have zero (x) : IsQueryBoundP (next x) (fun q => key q = some c₀) 0 ↔
+          AllQueriesSatisfy (next x) (fun q => ¬ key q = some c₀) := by
+        rw [← isQueryBoundP_zero_iff]
+        simp only [not_not]
+      constructor
+      · rintro ⟨hc₀, hk⟩
+        refine ⟨fun c hc x => ?_, hc₀, fun x => (hk x).2.mono fun q h c hq => (h c hq).1⟩
+        by_cases e : c₀ = c
+        · subst e
+          simp only [↓reduceIte, Nat.sub_self, zero]
+          exact (hk x).2.mono fun q h hq => (h c₀ hq).2 rfl
+        · simpa [e] using (hk x).1 c ⟨hc, Ne.symm e⟩
+      · rintro ⟨hk, hc₀, hall⟩
+        refine ⟨hc₀, fun x => ⟨fun c hc => ?_, ?_⟩⟩
+        · simpa [Ne.symm hc.2] using hk c hc.1 x
+        · have h0 := (zero x).1 (by simpa using hk c₀ hc₀ x)
+          exact ((hall x).and h0).mono fun q h c hq =>
+            ⟨h.1 c hq, fun e => h.2 (e ▸ hq)⟩
+
+/-- With the query index as its own key, a program makes fresh key queries exactly when it makes
+each available query at most once and makes no query outside `available`. -/
+theorem freshKeyQueries_some_iff [DecidableEq ι] (available : Set ι)
+    (program : OracleComp spec α) :
+    FreshKeyQueries some available program ↔
+      (∀ c ∈ available, IsQueryBoundP program (· = c) 1) ∧
+        AllQueriesSatisfy program (· ∈ available) := by
+  rw [freshKeyQueries_iff_isQueryBoundP]
+  refine and_congr (forall₂_congr fun c _ => isQueryBoundP_congr_pred fun q => Option.some_inj) ?_
+  simp only [Option.some_inj, forall_eq']
 
 end Selector
 
