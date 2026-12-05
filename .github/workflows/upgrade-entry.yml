@@ -1,0 +1,19 @@
+name: Check downstream upgrade entry
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  upgrade-entry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 scripts/test-check-upgrade-entry.py
+      - name: Check breaking-change title and entry
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 scripts/check-upgrade-entry.py HEAD^1 HEAD "$PR_TITLE"
