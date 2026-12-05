@@ -8,7 +8,7 @@ These results bound strong unforgeability of deterministic pure-mode signatures.
 
 | Statement | Budget and guarantee |
 | --- | --- |
-| `slhDsa_sufCma_le` | Each request carries its own context. With probability one there are at most 2⁶⁴ signing attempts and at most *q* units of work. Work counts every attempt, direct adversary hash and actual final-verifier hash. Forgery has probability zero below 569, at most (32*q* − 1)/(16 · 2¹²⁸) + 34 · Aₕₒₙ/2²⁵⁶ up to *q* < 2¹²⁷, and at most one thereafter. Aₕₒₙ counts honest addresses. |
+| `slhDsa_sufCma_le` | Each request carries its own context. With probability one there are at most 2⁶⁴ signing attempts and at most *q* units of work. Work counts every attempt, direct adversary hash and actual final-verifier hash. Forgery has probability zero when *q* < 569, since an accepting verification alone costs 569 hashes; it is at most (32*q* − 1)/(16 · 2¹²⁸) + 34 · Aₕₒₙ/2²⁵⁶ up to *q* < 2¹²⁷, and at most one thereafter. Aₕₒₙ counts honest addresses. |
 | `slhDsa_sufCma_127` | In the same game, every positive budget gives forgery probability at most *q*/2¹²⁷ under the signing lifetime. |
 | `wireStrongAdvantage_le_jointWorkBound` | At a fixed valid context, structural hash and signing caps *qh*, *qs* hold on every adversary path, with *qs* ≤ 2⁶⁴. Take the minimum of the general byte bound with its weak-seed correction and `jointWorkBound` at *qh* + *qs* + 3824. |
 | `wireStrongAdvantage_le_workBound` | Under the same fixed-context hypotheses, the conservative linear estimate is (*qh* + *qs* + 3929)/2¹²⁷. |
@@ -33,7 +33,7 @@ The leanSeal hiding game compares two equal-length messages and leaks their leng
 | --- | --- |
 | `hidingAdvantage_sealScheme_le` | Generic bound for one budgeted adversary. |
 | `hidingAdvantage_sealScheme_le_paper` | Paper-size bound for one budgeted adversary. |
-| `hidingSecureAgainst_sealScheme` | Generic bound uniformly over an admissible class if the reduction preserves admissibility and PRF advantage in the target class is bounded by ε. |
+| `hidingSecureAgainst_sealScheme` | Generic bound uniformly over an admissible class if the reduction preserves admissibility and PRF advantage in the target class is bounded by ε. Both classes are parameters: ε must bound every distinguisher in the target class, so the bound says something only for a resource-bounded class. |
 | `cappedHidingAdvantage_sealScheme_le_paper` | Paper-size bound with the distinguisher run on the challenge-capped adversary. |
 
 **Byte encoding.** SHA-256 is modeled as one random oracle on byte strings. HMAC-SHA256 is the multi-key PRF computed outside it. The byte encoding requires *b* ≤ 32, 0 < *n* < 2³². The bound uses the paper-size terms above with `byteHidingDistinguisher`. [Byte theorem and idealization](../../VCVio/Schemes/PointerChainPuzzle/LeanSealHiding.lean) · [Exact statements and concrete client](../../VCVioTest/PointerChainPuzzle/LeanSealHiding.lean)
@@ -42,12 +42,12 @@ The leanSeal hiding game compares two equal-length messages and leaks their leng
 | --- | --- |
 | `hidingAdvantage_byteScheme_eq` | The adapted typed adversary has exactly the byte adversary's hiding advantage, before imposing any query budget. |
 | `hidingAdvantage_byteScheme_le`, `hidingAdvantage_byteScheme_le_of_valid` | Ordinary byte hiding under both query and challenge caps. The second takes a valid leanSeal profile. |
-| `hidingSecureAgainst_byteScheme`, `hidingSecureAgainst_byteScheme_of_valid` | The same bound with ε in the PRF term, assuming reduction closure and a uniform PRF bound on the target class. |
+| `hidingSecureAgainst_byteScheme`, `hidingSecureAgainst_byteScheme_of_valid` | The same bound with ε in the PRF term, assuming reduction closure and a uniform PRF bound on the target class, with the same caveat on the class as `hidingSecureAgainst_sealScheme`. |
 | `cappedHidingAdvantage_byteScheme_le`, `cappedHidingAdvantage_byteScheme_le_of_valid` | The byte challenger enforces the challenge cap. The distinguisher receives the capped adversary. |
 
 The concrete client fixes (*b*, *n*, *m*) = (24, 3, 2), which gives 12 online rounds, *P* = 16 and 192-bit links. It writes out the resulting inequality and reduction.
 
-**Asymptotic families.** Both results lift the typed game with parameter-dependent carriers and budgets. They assume uniform PRF keys, injective context encodings, closure under `hidingReduction`, and multi-key PRF security against the indicated target class. The conclusion is negligible hiding advantage throughout the budgeted source class. [Asymptotic theorems](../../VCVio/Schemes/PointerChainPuzzle/AsymptoticHiding.lean) · [Exact statements and satisfiable parameter family](../../VCVioTest/PointerChainPuzzle/AsymptoticHiding.lean)
+**Asymptotic families.** Both results lift the typed game with parameter-dependent carriers and budgets. They assume uniform PRF keys, injective context encodings, closure under `hidingReduction`, and multi-key PRF security against the indicated target class. The source and target classes are parameters; PRF security against a class without a resource bound is false, so the conclusion is meaningful only for a resource-bounded target class. The conclusion is negligible hiding advantage throughout the budgeted source class. [Asymptotic theorems](../../VCVio/Schemes/PointerChainPuzzle/AsymptoticHiding.lean) · [Exact statements and satisfiable parameter family](../../VCVioTest/PointerChainPuzzle/AsymptoticHiding.lean)
 
 | Statement | Additional hypotheses |
 | --- | --- |
