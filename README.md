@@ -36,6 +36,9 @@ a nightly run builds from scratch. The build timing report compares each rebuilt
 test-library modules that `lake test` rebuilt, against its last recorded time (see `AGENTS.md`).
 Test libraries and test executables are outside the timed build; CI
 only times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
+On a pull request, CI also lists the declarations the change adds and removes. That list and
+the timing report go to the job summary and, except for pull requests from forks, to a single
+comment edited on each push.
 
 VCVio can also be used as a dependency in another Lake project via a
 `[[require]]` on this repository, and that works out of the box. The native C

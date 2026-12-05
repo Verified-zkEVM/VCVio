@@ -215,6 +215,13 @@ theorem SM_DT_TCR_isCollision_of_collision (hj : qsChal[j]? = some (t, mj)) (hne
     SM_DT_TCR_IsCollision prob pk qsChal (j, m) = true := by
   simp [SM_DT_TCR_IsCollision, hj, hne, hcol]
 
+/-- A collision of the hash whose first input is the target recorded at slot `j` wins with its
+second input. -/
+theorem SM_DT_TCR_isCollision_of_isCollision {c : TweakableHash.Collision Tweak M}
+    (hj : qsChal[j]? = some (c.tweak, c.first)) (hc : prob.th.IsCollision pk c) :
+    SM_DT_TCR_IsCollision prob pk qsChal (j, c.second) = true :=
+  SM_DT_TCR_isCollision_of_collision hj hc.1.symm hc.2.symm
+
 /-- The winning condition holds exactly when the named slot is recorded, the message differs from
 the recorded one and the two have the same hash under the recorded tweak. -/
 theorem SM_DT_TCR_isCollision_eq_true_iff :

@@ -53,6 +53,8 @@ The Agent Docs workflow runs these commands:
 uv run --no-project --python 3.12 python scripts/test-agent-docs.py
 uv run --no-project --python 3.12 python scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python scripts/extract-doc-fragments.py --check
+uv run --no-project --python 3.12 python scripts/test-module-docstrings.py
+uv run --no-project --python 3.12 python scripts/check-module-docstrings.py
 uv run --no-project --python 3.12 python scripts/check-doc-names.py
 ```
 

@@ -38,6 +38,7 @@ public import LatticeCrypto.MLDSA.SecurityExpandARO
 public import LatticeCrypto.MLDSA.SecurityHVZK
 public import LatticeCrypto.MLDSA.SecurityNMA
 public import LatticeCrypto.MLDSA.Signature
+public import LatticeCrypto.MLDSA.UniformMatrix
 public import LatticeCrypto.MLKEM.Arithmetic
 public import LatticeCrypto.MLKEM.Concrete.CBD
 public import LatticeCrypto.MLKEM.Concrete.Encoding

@@ -54,7 +54,7 @@ the leaf tweak with the first vector, then the second. -/
 theorem leaf_compression :
     ((witnessInstance 3 3).findMerkleCollision () 5 (fun _ => 2) (fun _ => 3)
       ![4, 6, 8] ![4, 6, 8]) =
-      some (.inr (0, 5), .inr (.inr fun _ => 2), .inr (.inr fun _ => 3)) := by rfl
+      some ⟨.inr (0, 5), .inr (.inr fun _ => 2), .inr (.inr fun _ => 3)⟩ := by rfl
 
 /-- Vectors with values two and four have different leaf digests, so the leaf is no collision,
 and the digests above it differ up to the root, where they do not collide either. -/
@@ -67,26 +67,26 @@ Index five places the sibling on the left and the current digest on the right. -
 theorem path_only_low :
     ((witnessInstance 3 3).findMerkleCollision () 5 (fun _ => 2) (fun _ => 2)
       ![4, 6, 8] ![5, 6, 8]) =
-      some (.inr (1, 2), .inr (.inl (4, 1)), .inr (.inl (5, 1))) := by rfl
+      some ⟨.inr (1, 2), .inr (.inl (4, 1)), .inr (.inl (5, 1))⟩ := by rfl
 
 /-- The next level places the computed 104 on the left and path sibling six on the right. -/
 theorem path_only_middle :
     ((witnessInstance 3 3).findMerkleCollision () 5 (fun _ => 2) (fun _ => 2)
       ![4, 6, 8] ![4, 7, 8]) =
-      some (.inr (2, 1), .inr (.inl (104, 6)), .inr (.inl (104, 7))) := by rfl
+      some ⟨.inr (2, 1), .inr (.inl (104, 6)), .inr (.inl (104, 7))⟩ := by rfl
 
 /-- The root places path sibling eight on the left and computed 283 on the right. -/
 theorem path_only_root :
     ((witnessInstance 3 3).findMerkleCollision () 5 (fun _ => 2) (fun _ => 2)
       ![4, 6, 8] ![4, 6, 9]) =
-      some (.inr (3, 0), .inr (.inl (8, 283)), .inr (.inl (9, 283))) := by rfl
+      some ⟨.inr (3, 0), .inr (.inl (8, 283)), .inr (.inl (9, 283))⟩ := by rfl
 
 /-- Paths changed at the two lowest levels, which collide at both: the search returns the higher
 node, (2,1). -/
 theorem path_two_levels :
     ((witnessInstance 3 3).findMerkleCollision () 5 (fun _ => 2) (fun _ => 2)
       ![4, 6, 8] ![5, 7, 8]) =
-      some (.inr (2, 1), .inr (.inl (104, 6)), .inr (.inl (104, 7))) := by rfl
+      some ⟨.inr (2, 1), .inr (.inl (104, 6)), .inr (.inl (104, 7))⟩ := by rfl
 
 /-- Paths changed at the lowest level and at the root: the pairs at (1,2) collide, but the search
 stops at the root, where the pairs differ and do not collide. -/
@@ -115,6 +115,6 @@ example : ((witnessInstance 3 3).findMerkleCollision () 5 (honestLeaves 5) (fun 
 /-- Height zero still returns the distinct raw vectors' leaf collision. -/
 theorem height_zero :
     ((witnessInstance 0 0).findMerkleCollision () 0 (fun _ => 2) (fun _ => 3)
-      Fin.elim0 Fin.elim0).map (fun c => c.1) = some (.inr (0, 0)) := by decide
+      Fin.elim0 Fin.elim0).map (·.tweak) = some (.inr (0, 0)) := by decide
 
 end GXMSS.MerkleWitnessProbe
