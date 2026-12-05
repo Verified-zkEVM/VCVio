@@ -580,7 +580,7 @@ private def relHintCandidateSteps (hintName : Name) :
   let namedHintStep :=
     mkRVCGenPlannedStep
       "rvcgen explicit hint with names"
-      s!"rvcstep using {hintName}{renderAsClause names}"
+      s!"rvcstep{renderAsClause names} using {hintName}"
       (runRVCGenStepUsingWithNames (mkIdent hintName) names)
   return #[namedHintStep, genericStep]
 
