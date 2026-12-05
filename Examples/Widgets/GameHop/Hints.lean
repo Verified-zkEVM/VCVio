@@ -69,7 +69,7 @@ syntax (name := gameHopFocusAttr) "game_hop_focus" : attr
 /-- Set the title used to display a declaration in a game diagram. -/
 syntax (name := gameHopTitleAttr) "game_hop_title" str : attr
 /-- Set the node kind used to display a declaration in a game diagram. -/
-syntax (name := gameHopKindAttr) "game_hop_kind" ("game" <|> "hybrid" <|> "endpoint" <|> "result") : attr
+syntax (name := gameHopKindAttr) "game_hop_kind" (&"game" <|> &"hybrid" <|> &"endpoint" <|> &"result") : attr
 
 private def addHintUpdate (update : GameHopHintUpdate) (kind : AttributeKind) :
     AttrM Unit := do

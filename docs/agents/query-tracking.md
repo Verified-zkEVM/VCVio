@@ -294,7 +294,7 @@ It exposes the public API:
   `Queries[ oa in runtime ] ≤ n`
   `Queries[ oa in runtime ] ≥ n`
 - expected weighted cost:
-  `ExpectedQueryCost[ oa in runtime by costFn via val ]`
+  `ExpectedQueryCost[ oa in runtime by costFn using val ]`
 - expected unit-cost query count:
   `ExpectedQueries[ oa in runtime ]`
 
@@ -511,7 +511,7 @@ These are just the weighted statements specialized to `fun _ ↦ 1`.
 ### Expected weighted cost
 
 ```lean
-ExpectedQueryCost[ oa in runtime by costFn via val ]
+ExpectedQueryCost[ oa in runtime by costFn using val ]
 ```
 
 The `val` parameter interprets the weighted cost in `ENNReal`. For unit-count expectations, use:
