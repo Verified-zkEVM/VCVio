@@ -20,7 +20,7 @@ open GXMSS.Interval.Unforgeability GXMSS.Interval.Reductions.Chain
 open SyncSignatureAlg
 open OracleComp OracleSpec TweakableHash ENNReal
 
-/-- The expanded complete bound names the actual full-range interval strategies. -/
+/-- The expanded complete bound runs the Merkle reduction at the paper's allowance. -/
 theorem expanded {PP T X H M R : Type} {h w v : ℕ}
     [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
@@ -34,7 +34,8 @@ theorem expanded {PP T X H M R : Type} {h w v : ℕ}
     (hqueries : SigningQueryBound qs adv) :
     strongUnforgeableAdvantage
         (GXMSS.scheme hash enc K) ProbCompRuntime.probComp adv ≤
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv) +
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+          adv (2 * 2 ^ h * v * 2 ^ w)) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
             hash enc qs K (Interval.full h) adv) +
@@ -46,5 +47,5 @@ theorem expanded {PP T X H M R : Type} {h w v : ℕ}
         (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
           SM_DT_UD_Advantage
             (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv) :=
-  (GXMSS.Unforgeability.strong_unforgeability_reduction_bound
+  (GXMSS.Unforgeability.strong_unforgeability_reduction_bound_paper_cap
     hash enc K qs hv hw hnonmax adv) hqueries
