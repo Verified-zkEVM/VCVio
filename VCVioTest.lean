@@ -147,6 +147,7 @@ public import VCVioTest.MonadProbability
 public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
 public import VCVioTest.OracleComp.BudgetedPotential
+public import VCVioTest.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVioTest.OracleComp.CostSimulation
 public import VCVioTest.OracleComp.CostedCacheReplay
 public import VCVioTest.OracleComp.EqDistTriple
@@ -158,6 +159,7 @@ public import VCVioTest.OracleComp.PreservesInv
 public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
+public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.QueryLog
 public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
@@ -211,7 +213,15 @@ public import VCVioTest.ProgramLogic.GCongr
 public import VCVioTest.ProgramLogic.MeasureOracleRelWP
 public import VCVioTest.ProgramLogic.MeasureRelWP
 public import VCVioTest.ProgramLogic.MeasureWP
+public import VCVioTest.ProgramLogic.NorthStar
+public import VCVioTest.ProgramLogic.NorthStar.Calculation
+public import VCVioTest.ProgramLogic.NorthStar.Expectation
+public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
+public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
+public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
@@ -345,6 +355,8 @@ public import VCVioTest.TimeLockPuzzle.LogSide
 public import VCVioTest.TimeLockPuzzle.Truncate
 public import VCVioTest.ToFinalValidity
 public import VCVioTest.ToMathlib.AbsDiff
+public import VCVioTest.ToMathlib.Data.List.GetD
+public import VCVioTest.ToMathlib.Data.Nat.Max
 public import VCVioTest.ToMathlib.NatLog
 public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn
