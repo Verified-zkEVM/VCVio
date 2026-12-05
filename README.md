@@ -18,6 +18,13 @@ proof-level abstractions and executable concrete implementations. `HashSig` cove
 (SPHINCS+, FIPS 205), and the interaction layer supports computational interpretations of
 interactive and UC-style systems.
 
+## Downstream versions
+
+Pin VCVio to the latest stable Lean toolchain tag and use that toolchain in the consuming
+project. Development and fixes land on `main`. Older tags and exact commits reproduce earlier
+snapshots. Public names and module paths can change between tags through a full cutover.
+The upgrade notes list import moves, declaration changes and proof migrations. [Upgrade notes](docs/upgrades/README.md)
+
 Assuming Lean and Lake are already installed, the project can be built by just running:
 
 ```
