@@ -65,7 +65,8 @@ whatever the public key. -/
 theorem generatorForgery_raw (pk : (ZMod 101)) :
     generatorForgery.toUnforgeableAdversary.main pk = pure ((0, false), 1) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, generatorForgery,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs, evaluate]
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs, evaluate]
 
 /-- The generator fixture obeys the degree-zero rule on every actual ROM execution. -/
 theorem generatorForgery_admissible : generatorForgery.Admissible := by
@@ -113,7 +114,8 @@ private theorem signOnce_raw (m pk : ZMod 101) :
       let σ ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inr (0, false))
       return ((m, false), σ)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 private theorem signOnce_checked_table (m x : ZMod 101)
@@ -164,7 +166,8 @@ theorem hashOnce_forget (pk : ZMod 101) :
       let h ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inr (true, 0)))
       return ((5, true), h)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, hashOnce, hashOnceMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 /-- The algebraic program that draws a coin and chooses its topic from it, outputting no group
@@ -197,7 +200,8 @@ theorem coinTopic_forget (pk : ZMod 101) :
       let r ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inl 1))
       return ((0, decide ((show Fin 2 from r) = 1)), 0)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, coinTopic, coinTopicMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 /-- Signing and replaying the same message is admissible even though its degree-zero target
