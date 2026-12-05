@@ -16,6 +16,7 @@ public import VCVioFrontier.OracleComp.Measure
 A machine realization implements one family of source programs closed by a probabilistic
 handler. The same machine and polynomial clock give the encoded output law on each input and
 bound the halting time on every input word. The law also holds in VCVio's measure semantics.
+`ofIsPPTOn` chooses a machine and clock from a strict PPT certificate of the handled programs.
 -/
 
 public section
@@ -26,6 +27,16 @@ open MeasureTheory VCVioFrontier
 
 variable {P : PFunctor} {α β : Type} {H : Handler _root_.ProbComp P}
   {input : α ↪ List Bool} {encoding : β ↪ List Bool} {program : α → P.FreeM β}
+
+-- PolyFun#633 adds this definition to PolyFunFrontier; at a pin that has it, remove this copy and
+-- point the README's "Machines from certificates" link at PolyFunFrontier's.
+/-- Choose the uniform machine and clock that an `IsPPTOn` proof of
+`fun a => (program a).liftM H` supplies. -/
+noncomputable def ofIsPPTOn (h : Cslib.Probability.IsPPTOn input encoding
+    fun a => (program a).liftM H) : MachineRealization H input encoding program := by
+  apply Classical.choice
+  obtain ⟨k, σ, hσ, m, c, d, law, halt⟩ := h.exists_halting_machine
+  exact ⟨⟨k, σ, m, c, d, fun a => (law a).symm, halt⟩⟩
 
 /-- The measured output agrees with VCVio's evaluation of the encoded, handled source.
 The word space can carry any measurable structure. -/
