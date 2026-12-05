@@ -1,0 +1,7 @@
+module  -- shake: keep-all --deprecated_module: ignore
+
+public import VCVioFoxglove.OracleComp.Interp
+public import VCVioFoxglove.OracleComp.ROM
+public import VCVioFoxglove.OracleComp.ROMProb
+public import VCVioFoxglove.OracleComp.ROMRules
+public import VCVioFoxglove.OracleComp.UnifSpec
