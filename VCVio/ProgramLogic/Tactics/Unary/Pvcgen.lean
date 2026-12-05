@@ -55,6 +55,12 @@ public meta section
 
 open Lean Elab Tactic Meta
 
+/- The tactics below are built without hygiene, and every constant in them is written from
+`_root_`. A hygienic identifier in a `simp` or `rw` argument list costs two to three times as much
+to elaborate as a plain one, and `pvcgen` elaborates these lists on every route it tries. Written
+from `_root_`, a name refers to the same constant at every call site. -/
+set_option hygiene false
+
 namespace OracleComp.ProgramLogic.Pvcgen
 
 /-- The routes of `pvcgen`, in the order in which it tries them. -/
@@ -85,9 +91,9 @@ def Route.takesInvariant : Route → Bool
 /-- Laws of events used before routing: `1 = Pr{…}[…]` is `Pr{…}[…] = 1`, complements are
 differences, and an equality in distribution is an equality of every expectation. -/
 def events : TacticM (TSyntax `tactic) := `(tactic| (
-  try rw [@eq_comm ENNReal 1]
-  try simp only [OracleComp.prEvent_not_eq_one_sub,
-    OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq] at *
+  try rw [@_root_.eq_comm _root_.ENNReal 1]
+  try simp only [_root_.OracleComp.prEvent_not_eq_one_sub,
+    _root_.OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq] at *
   try intro _))
 
 /-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, and
@@ -106,16 +112,16 @@ def core (pointwise : Bool) (inv? : Option Term) : TacticM (TSyntax `tactic) := 
 transformer program at its initial state. -/
 def bridge : TacticM (TSyntax `tactic) := `(tactic| (
   open scoped OracleComp.Lower in
-  try (simp only [OracleComp.ProgramLogic.Triple, Std.WP.Triple.iff, ExactWPMonad.wp_map]
-       first | rw [StateT.wp_run_eq] | rw [ReaderT.wp_run_eq])))
+  try (simp only [_root_.OracleComp.ProgramLogic.Triple, _root_.Std.WP.Triple.iff, _root_.ExactWPMonad.wp_map]
+       first | rw [_root_.StateT.wp_run_eq] | rw [_root_.ReaderT.wp_run_eq])))
 
 /-- An event of probability one as a core triple. -/
 def oneTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one])
+  `(tactic| rw [← _root_.OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one])
 
 /-- A lower bound on an event as a core triple. -/
 def lowerTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])
+  `(tactic| rw [← _root_.OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])
 
 /-- An event of probability one, or a lower bound on an event, as a core triple. -/
 def eventTriple : TacticM (TSyntax `tactic) := do
@@ -125,59 +131,59 @@ def eventTriple : TacticM (TSyntax `tactic) := do
 The structural equations run first, so that the finite averages of uniform draws apply before the
 integral forms. -/
 def compute : TacticM (TSyntax `tactic) := `(tactic| (
-  try simp only [OracleComp.ProgramLogic.Triple, Std.WP.Triple.iff, Lean.Order.rel_eq_le] at *
-  try simp only [OracleComp.ProgramLogic.prEvent_eq_wp, ExactWPMonad.wp_pure,
-    ExactWPMonad.wp_bind, ExactWPMonad.wp_map, Function.comp_def] at *
-  try simp only [OracleComp.ProgramLogic.wp_query_uniform,
-    OracleComp.ProgramLogic.wp_HasQuery_query_uniform, OracleComp.ProgramLogic.wp_uniformFin] at *
-  try simp only [OracleComp.ProgramLogic.prEvent_eq_wp, ExactWPMonad.wp_pure,
-    ExactWPMonad.wp_bind, ExactWPMonad.wp_map, ExactWPMonad.wp_ite, ExactWPMonad.wp_dite,
-    OracleComp.ProgramLogic.wp_replicate_zero, OracleComp.ProgramLogic.wp_replicate_succ,
-    OracleComp.ProgramLogic.wp_list_mapM_nil, OracleComp.ProgramLogic.wp_list_mapM_cons,
-    OracleComp.ProgramLogic.wp_list_foldlM_nil, OracleComp.ProgramLogic.wp_list_foldlM_cons,
-    OracleComp.Lower.wp_uniformSample_eq_tsum, OracleComp.ProgramLogic.wp_query,
-    OracleComp.ProgramLogic.wp_HasQuery_query, OracleComp.ProgramLogic.wp_liftM_query,
-    OracleComp.ProgramLogic.wp_monadLift_query, OracleComp.ProgramLogic.wp_simulateQ_eq,
-    OracleComp.ProgramLogic.wp_simulateQ_run'_eq, OracleComp.ProgramLogic.wp_liftComp,
-    Function.comp_def, OracleComp.ProgramLogic.propInd_and, OracleComp.ProgramLogic.wp_add,
-    OracleComp.ProgramLogic.wp_mul_const, OracleComp.ProgramLogic.wp_const_mul,
-    OracleComp.ProgramLogic.wp_const] at *))
+  try simp only [_root_.OracleComp.ProgramLogic.Triple, _root_.Std.WP.Triple.iff, _root_.Lean.Order.rel_eq_le] at *
+  try simp only [_root_.OracleComp.ProgramLogic.prEvent_eq_wp, _root_.ExactWPMonad.wp_pure,
+    _root_.ExactWPMonad.wp_bind, _root_.ExactWPMonad.wp_map, _root_.Function.comp_def] at *
+  try simp only [_root_.OracleComp.ProgramLogic.wp_query_uniform,
+    _root_.OracleComp.ProgramLogic.wp_HasQuery_query_uniform, _root_.OracleComp.ProgramLogic.wp_uniformFin] at *
+  try simp only [_root_.OracleComp.ProgramLogic.prEvent_eq_wp, _root_.ExactWPMonad.wp_pure,
+    _root_.ExactWPMonad.wp_bind, _root_.ExactWPMonad.wp_map, _root_.ExactWPMonad.wp_ite, _root_.ExactWPMonad.wp_dite,
+    _root_.OracleComp.ProgramLogic.wp_replicate_zero, _root_.OracleComp.ProgramLogic.wp_replicate_succ,
+    _root_.OracleComp.ProgramLogic.wp_list_mapM_nil, _root_.OracleComp.ProgramLogic.wp_list_mapM_cons,
+    _root_.OracleComp.ProgramLogic.wp_list_foldlM_nil, _root_.OracleComp.ProgramLogic.wp_list_foldlM_cons,
+    _root_.OracleComp.Lower.wp_uniformSample_eq_tsum, _root_.OracleComp.ProgramLogic.wp_query,
+    _root_.OracleComp.ProgramLogic.wp_HasQuery_query, _root_.OracleComp.ProgramLogic.wp_liftM_query,
+    _root_.OracleComp.ProgramLogic.wp_monadLift_query, _root_.OracleComp.ProgramLogic.wp_simulateQ_eq,
+    _root_.OracleComp.ProgramLogic.wp_simulateQ_run'_eq, _root_.OracleComp.ProgramLogic.wp_liftComp,
+    _root_.Function.comp_def, _root_.OracleComp.ProgramLogic.propInd_and, _root_.OracleComp.ProgramLogic.wp_add,
+    _root_.OracleComp.ProgramLogic.wp_mul_const, _root_.OracleComp.ProgramLogic.wp_const_mul,
+    _root_.OracleComp.ProgramLogic.wp_const] at *))
 
 /-- A comparison of expectations of one program as a comparison of postconditions on its
 support; a sum of expectations of one program is first one expectation. -/
 def compare : TacticM (TSyntax `tactic) := `(tactic| (
-  try simp only [← OracleComp.ProgramLogic.wp_add]
+  try simp only [← _root_.OracleComp.ProgramLogic.wp_add]
   first
-  | (apply OracleComp.ProgramLogic.wp_mono_of_support; intro _ _)
-  | (apply OracleComp.ProgramLogic.wp_le_const_of_support; intro _ _)))
+  | (apply _root_.OracleComp.ProgramLogic.wp_mono_of_support; intro _ _)
+  | (apply _root_.OracleComp.ProgramLogic.wp_le_const_of_support; intro _ _)))
 
 /-- Indicators compared pointwise, by cases on each event. -/
 def cases : TacticM (TSyntax `tactic) := `(tactic| (
   classical
-  simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
+  simp only [_root_.OracleComp.ProgramLogic.propInd_eq_ite] at *
   first | (split_ifs <;> simp_all) | simp_all))
 
 /-- Queries and simulations in their normal form, for the default simp set. -/
 def programs : TacticM (TSyntax `tactic) := `(tactic| (
-  simp only [StateT.run'_eq, HasQuery.instOfMonadLift_query, simulateQ_query,
-    OracleQuery.input_query, OracleQuery.cont_query, id_map] at *))
+  simp only [_root_.StateT.run'_eq, _root_.HasQuery.instOfMonadLift_query, _root_.simulateQ_query,
+    _root_.OracleQuery.input_query, _root_.OracleQuery.cont_query, _root_.LawfulFunctor.id_map] at *))
 
 /-- The arithmetic left by any route: order notation, independent draws, indicators and finite
 sums, first without the hypotheses and then with them, and last the quotients of a number by
 itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
 the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. -/
 def finish : TacticM (TSyntax `tactic) := `(tactic| (
-  all_goals try simp only [Lean.Order.rel_eq_le] at *
-  all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
+  all_goals try simp only [_root_.Lean.Order.rel_eq_le] at *
+  all_goals try (rw [_root_.OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
   all_goals try (classical
-    simp [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
-      Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
-      one_div, Fin.is_le, add_comm, ↓reindexSum, ↓reindexTsum]; done)
+    simp [_root_.OracleComp.ProgramLogic.propInd_eq_ite, _root_.tsum_bool, _root_.Nat.card_eq_fintype_card,
+      _root_.Finset.filter_eq', _root_.tsum_fintype, _root_.Finset.sum_ite_eq, _root_.Finset.sum_ite_eq', _root_.pow_succ,
+      _root_.one_div, _root_.Fin.is_le, _root_.add_comm, ↓_root_.reindexSum, ↓_root_.reindexTsum]; done)
   all_goals try (classical
-    simp_all [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
-      Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
-      one_div, Fin.is_le, ↓reindexSum, ↓reindexTsum])
-  all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
+    simp_all [_root_.OracleComp.ProgramLogic.propInd_eq_ite, _root_.tsum_bool, _root_.Nat.card_eq_fintype_card,
+      _root_.Finset.filter_eq', _root_.tsum_fintype, _root_.Finset.sum_ite_eq, _root_.Finset.sum_ite_eq', _root_.pow_succ,
+      _root_.one_div, _root_.Fin.is_le, ↓_root_.reindexSum, ↓_root_.reindexTsum])
+  all_goals try (simp_all [_root_.ENNReal.div_self, _root_.ENNReal.mul_inv_cancel]; done)))
 
 /-- The tactic of a route that must close the goal, with the loop invariant `inv?`. -/
 def routeTactic (r : Route) (inv? : Option Term) : TacticM (TSyntax `tactic) := do
@@ -226,8 +232,8 @@ def badEvents : TacticM (Array Term) := withMainContext do
 the hypotheses, and the `compute` route bounds the probability of `bad` by `ε`. -/
 def upToBad (bad : Term) : TacticM (TSyntax `tactic) := do
   `(tactic| (
-    refine (prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
-      (add_le_add le_rfl ?_)
+    refine (_root_.prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
+      (_root_.add_le_add _root_.le_rfl ?_)
     · intro _ _ _; simp_all
     · $(← routeTactic .compute none):tactic))
 
@@ -422,7 +428,7 @@ namespace OracleComp.ProgramLogic.Pvcgen
   evalTactic (← events)
   let ev ← eventTriple
   evalTactic (← `(tactic|
-    ((try $ev:tactic); refine OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
+    ((try $ev:tactic); refine _root_.OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
   discard <| run none none
 
 /-- Elaborate `pvcgen?`. -/
