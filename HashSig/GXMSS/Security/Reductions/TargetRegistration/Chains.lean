@@ -38,6 +38,25 @@ more, and as many only when every epoch is active. -/
     SM_DT_TCR_Problem Empty PP T X H :=
   .standalone P.thf (2 ^ h * v * (2 ^ w - 1) + (2 ^ (h + 1) - 1))
 
+/-- For at least one chain, the full-tree target count fits the Merkle budget in
+DKKW25, Theorem 1. -/
+theorem merkleTcrProblem_numTargets_le
+    (P : HashInstance PP T X H h w v) (hv : 0 < v) :
+    (merkleTcrProblem P).numTargets ≤ 2 * (2 ^ h) * v * (2 ^ w) := by
+  let N := 2 ^ h
+  let D := 2 ^ w
+  change N * v * (D - 1) + (2 ^ (h + 1) - 1) ≤ 2 * N * v * D
+  have hv' : 1 ≤ v := hv
+  have hd : D - 1 + 1 = D := Nat.sub_add_cancel (Nat.one_le_two_pow)
+  have hnodes : 2 ^ (h + 1) - 1 ≤ 2 * (N * v) := by
+    calc
+      _ ≤ 2 * N := by simp [N, pow_succ, Nat.mul_comm]
+      _ ≤ _ := by gcongr; simpa using Nat.mul_le_mul_left N hv'
+  calc
+    _ ≤ 2 * (N * v * (D - 1)) + 2 * (N * v) := by omega
+    _ = 2 * N * v * (D - 1 + 1) := by ring
+    _ = _ := by rw [hd]
+
 /-- `s` steps of the chain of epoch `e` and label `i` from position `k`, each step a query to the
 hash oracle. Past the last position a step is the identity, as for `HashInstance.chainStep`. -/
 def chainProgram (P : HashInstance PP T X H h w v) (e : Fin (2 ^ h)) (i : Fin v) (k s : ℕ)

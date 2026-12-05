@@ -27,7 +27,8 @@ a postcondition, and chain game hops.
   Variants: `rvcstep using t` (cut relation, bijection, traversal input relation or simulation
   state relation), `rvcstep with thm`, `rvcstep left`, `rvcstep right`, `rvcstep sym`,
   `rvcstep upto R`, `rvcstep trans mid`, `rvcstep swap left` and `rvcstep swap right` (each
-  optionally followed by `using R`), and `as ⟨…⟩` after `rvcstep`, `using t` and `with thm`.
+  optionally followed by `using R`), and `as ⟨…⟩` after `rvcstep`, also before `using t` or
+  `with thm`.
 * `rvcstep?`: one step chosen by the planner, with a suggested call that replays it.
 * `rvcgen`: steps every goal, pass after pass, then closes the leaves it can. Variants:
   `rvcgen using t` and `rvcgen with thm` take the first step explicitly; `rvcgen using [t₁, …]`
@@ -118,8 +119,9 @@ Variants:
 - `rvcstep swap left` and `rvcstep swap right` swap two adjacent independent binds on one side,
   by transitivity through an `EqRel` coupling. With `using R` they then split the aligned bind
   with the cut relation `R`.
-- `as ⟨a, b, h⟩`, after `rvcstep`, `rvcstep using t` or `rvcstep with thm`, names the variables
-  and hypotheses that the step introduces.
+- `as ⟨a, b, h⟩` names the variables and hypotheses that the step introduces. It follows
+  `rvcstep` and comes before a term argument: `rvcstep as ⟨a, b, h⟩ using t`,
+  `rvcstep as ⟨a, b, h⟩ with thm`.
 - `rvcstep?` chooses one step with the planner, which compares the structural step, local
   `using` hints, registered rules and postcondition weakening. It runs the step and suggests the
   call that replays it. -/
@@ -133,23 +135,23 @@ syntax "rvcstep" &"swap" &"left" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
 syntax "rvcstep" &"swap" &"right" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "left" : tactic
+syntax "rvcstep" &"left" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "right" : tactic
+syntax "rvcstep" &"right" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "sym" : tactic
+syntax "rvcstep" &"sym" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "upto" term : tactic
+syntax "rvcstep" &"upto" term : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "trans" term : tactic
+syntax "rvcstep" &"trans" term : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
 syntax "rvcstep" "with" term : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "rvcstep" &"as" "⟨" binderIdent,* "⟩" : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "using" term "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "rvcstep" &"as" "⟨" binderIdent,* "⟩" "using" term : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
-syntax "rvcstep" "with" term "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "rvcstep" &"as" "⟨" binderIdent,* "⟩" "with" term : tactic
 @[inherit_doc tacticRvcstepUsing_, tactic_alt tacticRvcstepUsing_]
 syntax "rvcstep?" : tactic
 
@@ -159,12 +161,12 @@ elab_rules : tactic
       if ← runRVCGenStepWithNames names then
         return
       TacticInternals.Relational.throwRVCGenStepError
-  | `(tactic| rvcstep using $hint as ⟨ $ids,* ⟩) => do
+  | `(tactic| rvcstep as ⟨ $ids,* ⟩ using $hint) => do
       let names := binderIdentsToNames ids
       if ← TacticInternals.Relational.runRVCGenStepUsingWithNames hint names then
         return
       TacticInternals.Relational.throwRVCGenStepUsingError hint
-  | `(tactic| rvcstep with $thm as ⟨ $ids,* ⟩) => do
+  | `(tactic| rvcstep as ⟨ $ids,* ⟩ with $thm) => do
       let names := binderIdentsToNames ids
       if ← runRVCGenStepWithTheoremNames thm names then
         return
