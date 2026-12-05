@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
@@ -37,23 +38,16 @@ variable {K D E S A : Type}
 
 /-- Pull back complete cached responses along an input map. -/
 @[expose] def pullbackCache (f : D → E) (cache : (E →ₒ S).QueryCache) :
-    (D →ₒ S).QueryCache := QueryCache.ofFn fun d => cache (f d)
+    (D →ₒ S).QueryCache := cache.comap f (fun _ => id)
+
+/-- A pulled-back lookup reads the complete response at the corresponding target input. -/
+@[simp] theorem pullbackCache_apply (f : D → E) (cache : (E →ₒ S).QueryCache) (d : D) :
+    pullbackCache f cache d = cache (f d) := by
+  simp [pullbackCache]
 
 /-- Pulling back an empty full-response cache leaves it empty. -/
 @[simp] theorem pullbackCache_empty (f : D → E) :
-    pullbackCache (S := S) f ∅ = ∅ := rfl
-
-private theorem pullbackCache_cacheQuery [DecidableEq D] [DecidableEq E]
-    (f : D → E) (hf : Function.Injective f) (cache : (E →ₒ S).QueryCache)
-    (d : D) (response : S) :
-    pullbackCache f (cache.cacheQuery (f d) response) =
-      (pullbackCache f cache).cacheQuery d response := by
-  ext d'
-  by_cases hd : d' = d
-  · subst d'
-    simp [pullbackCache]
-  · have hfd : f d' ≠ f d := fun h => hd (hf h)
-    simp [pullbackCache, QueryCache.cacheQuery_of_ne, hd, hfd]
+    pullbackCache (S := S) f ∅ = ∅ := QueryCache.comap_empty _ _
 
 private theorem ideal_step [DecidableEq D] [DecidableEq E] [SampleableType S]
     (f : D → E) (hf : Function.Injective f)
@@ -69,7 +63,7 @@ private theorem ideal_step [DecidableEq D] [DecidableEq E] [SampleableType S]
       simp only [QueryImpl.apply_compose, inputMap,
         PRFScheme.simulateQ_prfIdealQueryImpl_functionQuery,
         PRFScheme.prfIdealQueryImpl_apply_inr, randomOracle.run_eq]
-      rw [show (pullbackCache f cache) d = cache (f d) from rfl]
+      rw [pullbackCache_apply]
       cases hc : cache (f d) with
       | some response => simp
       | none =>
@@ -77,7 +71,7 @@ private theorem ideal_step [DecidableEq D] [DecidableEq E] [SampleableType S]
           apply bind_congr
           intro response
           congr 1
-          exact Prod.ext rfl (pullbackCache_cacheQuery f hf cache d response)
+          exact Prod.ext rfl (QueryCache.comap_cacheQuery f hf (fun _ => id) cache d response)
 
 /-- Injective renaming preserves the whole native ideal run and its complete pulled-back cache. -/
 theorem ideal_run [DecidableEq D] [DecidableEq E] [SampleableType S]
@@ -147,20 +141,23 @@ theorem inputMap_roundtrip (f : D → E) (g : E → D)
           _ = _ := rfl
     _ = oa := by simp
 
+/-- Input transport is the random-oracle relabelling lens with identity response maps. -/
+theorem simulateQ_inputMap (f : D → E) (oa : OracleComp (PRFScheme.PRFOracleSpec D S) A) :
+    simulateQ (inputMap f) oa = oa.mapLens
+      (RandomOracleRouting.relabelLens (hs := (D →ₒ S)) (hs' := (E →ₒ S)) f
+        (fun _ => Equiv.refl S)) := by
+  rw [mapLens_eq_simulateQ]
+  congr 1
+  ext query : 1
+  cases query <;> rfl
+
 /-- Function-query budgets are unchanged by renaming inputs, including repeated inputs. -/
 theorem functionQuery_bound_iff (f : D → E)
     (oa : OracleComp (PRFScheme.PRFOracleSpec D S) A) (budget : ℕ) :
     IsQueryBoundP (simulateQ (inputMap f) oa) (fun q => q.isRight = true) budget ↔
       IsQueryBoundP oa (fun q => q.isRight = true) budget := by
-  induction oa using OracleComp.inductionOn generalizing budget with
-  | pure x => simp
-  | query_bind query next ih =>
-      cases query with
-      | inl n =>
-          simpa [inputMap, isQueryBoundP_query_bind_iff] using
-            (forall_congr' fun u => ih u budget)
-      | inr d =>
-          simpa [inputMap, PRFScheme.functionQuery, isQueryBoundP_query_bind_iff] using
-            (and_congr_right fun (_ : 0 < budget) => forall_congr' fun u => ih u (budget - 1))
+  rw [simulateQ_inputMap, isQueryBoundP_mapLens_iff _ (by
+    rintro (n | d) <;> exact Function.surjective_id)]
+  exact isQueryBoundP_congr_pred fun query => by cases query <;> rfl
 
 end PRFScheme.DomainTransport

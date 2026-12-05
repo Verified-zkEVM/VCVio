@@ -60,16 +60,7 @@ private theorem comap_intertwinesOn (f : ι → ι') (hf : Function.Injective f)
   · simp only [QueryImpl.comapLens_apply, relabelLens, PFunctor.Lens.sumMap, Sum.map_inl,
       OracleSpec.romImpl, roSim.run_apply_inl, pure_bind, bind_pure_comp]
     exact EvalDistEq.rfl
-  · -- Caching an answer at `f t` reads as caching its image at `t`, since `f` is injective.
-    have hread : ∀ u, (c.cacheQuery (f t) u).comap f (g ·) =
-        (c.comap f (g ·)).cacheQuery t (g t u) := by
-      intro u
-      ext t'
-      by_cases ht : t' = t
-      · subst ht
-        simp
-      · simp [ht, hf.ne ht]
-    simp only [QueryImpl.comapLens_apply, relabelLens, PFunctor.Lens.sumMap, Sum.map_inr,
+  · simp only [QueryImpl.comapLens_apply, relabelLens, PFunctor.Lens.sumMap, Sum.map_inr,
       OracleSpec.romImpl, StateT.run_map, pure_bind, bind_pure_comp, QueryImpl.add_apply_inr,
       randomOracle.run_eq]
     have hrc : (c.comap f (g ·)).toFn t = (c.toFn (f t)).map (g t) := rfl
@@ -81,7 +72,7 @@ private theorem comap_intertwinesOn (f : ι → ι') (hf : Function.Injective f)
     | none =>
       -- A fresh answer is uniform, and so is its image under the bijection `g t`.
       have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective (g t).bijective
-      simpa [hread, Functor.map_map] using
+      simpa [QueryCache.comap_cacheQuery f hf, Functor.map_map] using
         hu.map_congr fun a => (a, (c.comap f (g ·)).cacheQuery t a)
 
 /-- **Random oracles read through an injection and bijections are random oracles.**
