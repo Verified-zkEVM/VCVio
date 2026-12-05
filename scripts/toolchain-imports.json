@@ -1,0 +1,477 @@
+{
+  "v4.18.0": {},
+  "v4.18.0-update-04-24-25": {
+    "VCVio.OracleComp.NoFailure": null
+  },
+  "v4.19.0": {},
+  "v4.20.0": {},
+  "v4.21.0-rc3": {},
+  "v4.22.0-rc2": {},
+  "v4.22.0": {
+    "ToMathlib.PFunctor.Chart": null,
+    "ToMathlib.PFunctor.Lens": null
+  },
+  "v4.23.0": {
+    "ToMathlib.Control.FreeMonad": [
+      "ToMathlib.Control.Monad.Free"
+    ],
+    "ToMathlib.Control.MonadAlgebra": [
+      "ToMathlib.Control.Monad.Algebra"
+    ],
+    "ToMathlib.Control.MonadHom": null,
+    "ToMathlib.Control.MonadRelation": [
+      "ToMathlib.Control.Monad.Relation"
+    ],
+    "ToMathlib.Control.MonadTransformer": [
+      "ToMathlib.Control.Monad.Transformer"
+    ],
+    "ToMathlib.Control.OrderedMonad": [
+      "ToMathlib.Control.Monad.Ordered"
+    ],
+    "ToMathlib.Control.RelativeMonad": [
+      "ToMathlib.Control.Monad.Relative"
+    ],
+    "VCVio.ProgramLogic.Unary.DijkstraMonad": [
+      "ToMathlib.Control.Monad.Dijkstra"
+    ]
+  },
+  "v4.24.0-rc1": {},
+  "v4.26.0": {
+    "VCVio.EvalDist.Basic": null,
+    "VCVio.OracleComp.Coercions.Append": null,
+    "VCVio.OracleComp.Constructions.UniformSelect": null,
+    "VCVio.OracleComp.DistSemantics.ActiveOracles": null,
+    "VCVio.OracleComp.DistSemantics.Alternative": null,
+    "VCVio.OracleComp.DistSemantics.BitVec": null,
+    "VCVio.OracleComp.DistSemantics.EvalDist": null,
+    "VCVio.OracleComp.DistSemantics.HEq": null,
+    "VCVio.OracleComp.DistSemantics.List": null,
+    "VCVio.OracleComp.DistSemantics.Monad": null,
+    "VCVio.OracleComp.DistSemantics.Prod": null,
+    "VCVio.OracleComp.DistSemantics.Seq": null,
+    "VCVio.OracleComp.DistSemantics.Simulate": null,
+    "VCVio.OracleComp.QueryBound": null,
+    "VCVio.OracleComp.Support": null
+  },
+  "v4.27.0": {},
+  "v4.28.0": {},
+  "v4.29.0": {
+    "Examples.HHS_Elgamal": null,
+    "Examples.HHS_Sigma": null,
+    "Examples.HHS_Signature": null,
+    "LibSodium.MyAddTest": null,
+    "VCVio.CryptoFoundations.AsymmEncAlg": null,
+    "VCVio.CryptoFoundations.Asymptotics.PolyTimeOC": null,
+    "VCVio.CryptoFoundations.HardnessAssumptions.HardHomogeneousSpace": null,
+    "VCVio.CryptoFoundations.HardnessAssumptions.LWE": null,
+    "VCVio.CryptoFoundations.SigmaAlg": null,
+    "VCVio.EvalDist.Defs.SPMF": null,
+    "VCVio.EvalDist.Monad.Alternative": null,
+    "VCVio.OracleComp.Coercions.SimOracle": null,
+    "VCVio.OracleComp.ExecutionMethod": null
+  },
+  "v4.30.0": {
+    "Examples.OneTimePad": null,
+    "Examples.RF_RP_Switching_alt": null,
+    "Examples.Schnorr": null,
+    "Examples.Signature": null,
+    "ToMathlib.Control.Comonad.Basic": null,
+    "ToMathlib.Control.Comonad.Cofree": null,
+    "ToMathlib.Control.Comonad.Instances": null,
+    "ToMathlib.Control.Monad.Algebra": null,
+    "ToMathlib.Control.Monad.Equiv": null,
+    "ToMathlib.Control.Monad.Free": null,
+    "ToMathlib.Control.Monad.FreeCont": null,
+    "ToMathlib.Control.Monad.Hom": null,
+    "ToMathlib.PFunctor.Basic": null,
+    "ToMathlib.PFunctor.Category": null,
+    "ToMathlib.PFunctor.Chart.Basic": null,
+    "ToMathlib.PFunctor.Cofree": null,
+    "ToMathlib.PFunctor.Equiv.Basic": null,
+    "ToMathlib.PFunctor.Free": null,
+    "ToMathlib.PFunctor.Lens.Basic": null,
+    "VCVio.CryptoFoundations.FiatShamir": null,
+    "VCVio.CryptoFoundations.FiatShamirWithAbort": null,
+    "VCVio.CryptoFoundations.Fork": null,
+    "VCVio.CryptoFoundations.InductiveMerkleTree": null,
+    "VCVio.CryptoFoundations.MerkleTree": null,
+    "VCVio.OracleComp.HasQuery": null,
+    "VCVio.OracleComp.QueryTracking.QueryRuntime": null,
+    "VCVio.OracleComp.QueryTracking.RandomOracle": null,
+    "VCVio.OracleComp.SimSemantics.BundledSemantics": null,
+    "VCVio.OracleComp.SimSemantics.Constructions": null,
+    "VCVio.OracleComp.SimSemantics.PreservesInv": null,
+    "VCVio.OracleComp.SimSemantics.QueryImpl": null,
+    "VCVio.OracleComp.SimSemantics.ReaderT": null,
+    "VCVio.OracleComp.SimSemantics.StateT": null,
+    "VCVio.OracleComp.SimSemantics.WriterT": null,
+    "VCVio.ProgramLogic.Fork": null,
+    "VCVio.ProgramLogic.Tactics.Common.CompiledRules": null
+  },
+  "v4.31.0": {},
+  "v4.32.0": {
+    "VCVio.CryptoFoundations.ReplayForkStdDo": null
+  },
+  "v4.32.2": {
+    "LatticeCrypto.Falcon.Concrete.ApproxArith": [
+      "Extern.Falcon.ApproxArith"
+    ],
+    "LatticeCrypto.Falcon.Concrete.FFI": [
+      "Extern.Falcon.FFI"
+    ],
+    "LatticeCrypto.Falcon.Concrete.FFT": [
+      "Extern.Falcon.FFT"
+    ],
+    "LatticeCrypto.Falcon.Concrete.FPRBridge": [
+      "Extern.Falcon.FPRBridge"
+    ],
+    "LatticeCrypto.Falcon.Concrete.Instance": [
+      "Extern.Falcon.Instance"
+    ],
+    "LatticeCrypto.Falcon.Concrete.KeyGen": [
+      "Extern.Falcon.KeyGen"
+    ],
+    "LatticeCrypto.Falcon.Concrete.SamplerZ": [
+      "Extern.Falcon.SamplerZ"
+    ],
+    "LatticeCrypto.Falcon.Concrete.Sampling": [
+      "Extern.Falcon.Sampling"
+    ],
+    "LatticeCrypto.Falcon.Concrete.Sign": [
+      "Extern.Falcon.Sign"
+    ],
+    "LatticeCrypto.MLDSA.Concrete.FFI": [
+      "Extern.MLDSA.FFI"
+    ],
+    "LatticeCrypto.MLDSA.Concrete.Instance": [
+      "Extern.MLDSA.Instance"
+    ],
+    "LatticeCrypto.MLDSA.Concrete.Sampling": null,
+    "LatticeCrypto.MLKEM.Concrete.FFI": [
+      "Extern.MLKEM.FFI"
+    ],
+    "LatticeCrypto.MLKEM.Concrete.Instance": null
+  },
+  "v4.33.0": {},
+  "v4.33.1": {},
+  "v4.34.0": {
+    "Examples.FrankingProtocol": null,
+    "Examples.Regev": null,
+    "LibSodium.SHA2": null,
+    "ToMathlib.Combinatorics.FinPairs": null,
+    "ToMathlib.Control.Lawful.MonadReader": null,
+    "ToMathlib.Control.Monad.Commutative": null,
+    "ToMathlib.Control.Monad.Indexed": null,
+    "ToMathlib.General": null,
+    "VCVio.CryptoFoundations.Fischlin": null,
+    "VCVio.CryptoFoundations.HardnessAssumptions.MultiTarget": null,
+    "VCVio.CryptoFoundations.MerkleTree.Vector.Completeness": null,
+    "VCVio.CryptoFoundations.MerkleTree.Vector.Defs": null,
+    "VCVio.ProgramLogic.Relational.Loom.Coherence": null,
+    "VCVio.ProgramLogic.Relational.Loom.Probabilistic": null,
+    "VCVio.ProgramLogic.Relational.Loom.Qualitative": null,
+    "VCVio.ProgramLogic.Relational.Loom.Quantitative": null,
+    "VCVio.ProgramLogic.Unary.Loom.Coherence": null,
+    "VCVio.ProgramLogic.Unary.Loom.Probabilistic": null,
+    "VCVio.ProgramLogic.Unary.Loom.Qualitative": null,
+    "VCVio.ProgramLogic.Unary.Loom.Quantitative": null
+  },
+  "v4.35.0": {
+    "Examples.EvalDistCompatible.Basic": null,
+    "HashSig.SLHDSA.Concrete.Keccak": null,
+    "HashSig.SLHDSA.Concrete.Sha2": null,
+    "ToMathlib.Lint.LegacyProbability": null,
+    "ToMathlib.Probability.Divergence.RenyiDiscrete": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.Lemmas": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.Measure": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.RadonNikodym": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.RenyiDivergence": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.TailSums": null,
+    "ToMathlib.Probability.ProbabilityMassFunction.TotalVariation": null,
+    "ToMathlib.ProbabilityTheory.Coupling": null,
+    "ToMathlib.ProbabilityTheory.FinRatPMF.PMF": null,
+    "ToMathlib.ProbabilityTheory.OptimalCoupling": null,
+    "ToMathlib.ProbabilityTheory.SPMF": null,
+    "VCVio.CryptoFoundations.ForkMeasure": null,
+    "VCVio.CryptoFoundations.SymmEncAlg.MeasureCompatibility": null,
+    "VCVio.EvalDist.BitVec": null,
+    "VCVio.EvalDist.Bool": null,
+    "VCVio.EvalDist.Defs.AlternativeMonad": null,
+    "VCVio.EvalDist.Defs.Basic": null,
+    "VCVio.EvalDist.Defs.NeverFails": null,
+    "VCVio.EvalDist.Defs.Semantics": null,
+    "VCVio.EvalDist.Expectation": null,
+    "VCVio.EvalDist.ExpectationMeasure": null,
+    "VCVio.EvalDist.FailureMeasure": null,
+    "VCVio.EvalDist.Fintype": null,
+    "VCVio.EvalDist.Instances.FinRatPMF": null,
+    "VCVio.EvalDist.Instances.ReaderT": null,
+    "VCVio.EvalDist.MeasureTVDist": null,
+    "VCVio.EvalDist.Monad.Disagreement": null,
+    "VCVio.EvalDist.Option": null,
+    "VCVio.EvalDist.PFunctor": null,
+    "VCVio.EvalDist.PFunctorMeasure": null,
+    "VCVio.EvalDist.RenyiDivergence": null,
+    "VCVio.EvalDist.TVDist": null,
+    "VCVio.EvalDist.TVDist.Positivity": null,
+    "VCVio.OracleComp.Coercions.Add": [
+      "VCVio.OracleComp.Coercions.Add.Basic"
+    ],
+    "VCVio.OracleComp.Constructions.Fork": null,
+    "VCVio.OracleComp.Constructions.SampleableType.MeasureCompatibility": null,
+    "VCVio.OracleComp.Constructions.SampleableType.NativeMeasure": null,
+    "VCVio.OracleComp.EvalDist.MeasureSpec": null,
+    "VCVio.OracleComp.EvalDist.UniformCompatibility": null,
+    "VCVio.OracleComp.QueryTracking.CountingOracle": null,
+    "VCVio.OracleComp.QueryTracking.LoggingOracle": null,
+    "VCVio.OracleComp.QueryTracking.Tracing": null,
+    "VCVio.OracleComp.SimSemantics.QueryImpl.Constructions": null,
+    "VCVio.OracleComp.SimSemantics.WriterT.Basic": null,
+    "VCVio.Prelude": null,
+    "VCVio.ProgramLogic.Relational.SimulateQ.Basic": null,
+    "VCVio.ProgramLogic.Relational.SimulateQ.Epsilon": null,
+    "VCVio.ProgramLogic.Relational.WP.Coherence": null,
+    "VCVio.ProgramLogic.Unary.WP.Qualitative": null,
+    "VCVio.ProgramLogic.Unary.WP.Quantitative": null,
+    "VCVio.StateSeparating.Advantage": null
+  },
+  "v4.36.0": {
+    "Examples.Schnorr.BoundedChallenges": [
+      "VCVio.Schemes.Schnorr.BoundedChallenges"
+    ],
+    "Examples.Schnorr.ChallengeRestriction": [
+      "VCVio.Schemes.Schnorr.ChallengeRestriction"
+    ],
+    "Examples.Schnorr.SigmaProtocol": [
+      "VCVio.Schemes.Schnorr.SigmaProtocol"
+    ],
+    "Examples.Schnorr.Signature": [
+      "VCVio.Schemes.Schnorr.Signature"
+    ],
+    "Examples.Schnorr.Transforms": [
+      "VCVio.Schemes.Schnorr.Transforms"
+    ],
+    "ToMathlib.Algebra.BigOperators.List": null,
+    "ToMathlib.Analysis.Matrix.PosSemidef": null,
+    "ToMathlib.Analysis.Normed.Ring.Commutator": null,
+    "ToMathlib.Control.AlternativeMonad": null,
+    "ToMathlib.Control.Lawful.MonadControl": null,
+    "ToMathlib.Control.Lawful.MonadFunctor": null,
+    "ToMathlib.Control.Lawful.MonadState": null,
+    "ToMathlib.Control.Monad.Dijkstra": null,
+    "ToMathlib.Control.Monad.Graded": null,
+    "ToMathlib.Control.Monad.Ordered": null,
+    "ToMathlib.Control.Monad.Relation": null,
+    "ToMathlib.Control.Monad.Relative": null,
+    "ToMathlib.Control.WriterT.WP": null,
+    "ToMathlib.MeasureTheory.DiscreteInstances": [
+      "ToCslib.MeasureTheory.MeasurableSpace.Instances"
+    ],
+    "ToMathlib.MeasureTheory.Function.AEMeasurable": [
+      "ToCslib.MeasureTheory.Function.AEMeasurable"
+    ],
+    "ToMathlib.MeasureTheory.MeasurableSpace.Except": [
+      "ToCslib.MeasureTheory.MeasurableSpace.Except"
+    ],
+    "ToMathlib.MeasureTheory.MeasurableSpace.Option": [
+      "ToCslib.MeasureTheory.MeasurableSpace.Option"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Coupling": [
+      "ToCslib.MeasureTheory.Measure.Coupling"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Coupling.Bind": [
+      "ToCslib.MeasureTheory.Measure.Coupling.Bind",
+      "ToCslib.MeasureTheory.Function.AEMeasurable",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "ToMathlib.MeasureTheory.Measure.Monotone"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Except": [
+      "ToCslib.MeasureTheory.Measure.Except",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Option": [
+      "ToCslib.MeasureTheory.Measure.Option",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Prop": [
+      "ToCslib.MeasureTheory.Measure.Prop"
+    ],
+    "ToMathlib.MeasureTheory.Measure.Subprobability": [
+      "ToCslib.MeasureTheory.Measure.Subprobability"
+    ],
+    "ToMathlib.Probability.Kernel.Subprobability": [
+      "ToCslib.Probability.Kernel.Subprobability"
+    ],
+    "ToMathlib.Probability.UniformOn": [
+      "ToCslib.Probability.UniformOn"
+    ],
+    "VCVio.CryptoFoundations.KEMDEM": [
+      "VCVio.Schemes.KEMDEM"
+    ],
+    "VCVio.CryptoFoundations.KEMDEM.Measure": [
+      "VCVio.Schemes.KEMDEM.Measure"
+    ],
+    "VCVio.CryptoFoundations.MacFromPRF": [
+      "VCVio.Schemes.MacFromPRF"
+    ],
+    "VCVio.EvalDist.Defs.Measure.Deterministic": [
+      "PolyFun.Control.Monad.Measure.Deterministic",
+      "ToMathlib.Control.Except",
+      "ToMathlib.Control.Option",
+      "VCVio.EvalDist.ProbabilityNotation"
+    ],
+    "VCVio.EvalDist.Defs.Measure.ExceptT": [
+      "PolyFun.Control.Monad.Measure.ExceptT",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.Defs.Measure.Failure": [
+      "PolyFun.Control.Monad.Measure.Failure",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.Defs.Measure.OptionT": [
+      "PolyFun.Control.Monad.Measure.OptionT",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.Defs.Semantics.Core": [
+      "PolyFun.Control.Monad.Measure.SemanticsVia",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.Lossless": [
+      "PolyFun.Control.Monad.Measure.Lossless",
+      "Mathlib.MeasureTheory.Measure.ProbabilityMeasure",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.Monad.Failure": [
+      "PolyFun.Control.Monad.Measure.Failure",
+      "VCVio.EvalDist.ProbabilityNotation"
+    ],
+    "VCVio.EvalDist.PFunctorKernel": [
+      "PolyFun.PFunctor.Free.Measure.Kernel",
+      "ToCslib.MeasureTheory.Function.AEMeasurable",
+      "ToCslib.MeasureTheory.Measure.Coupling.Bind",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "ToMathlib.MeasureTheory.Measure.Monotone"
+    ],
+    "VCVio.EvalDist.PFunctorKernelTransport": [
+      "PolyFun.PFunctor.Free.Measure.Kernel.Transport",
+      "ToCslib.MeasureTheory.Function.AEMeasurable",
+      "ToCslib.MeasureTheory.Measure.Coupling.Bind",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "ToMathlib.MeasureTheory.Measure.Monotone"
+    ],
+    "VCVio.EvalDist.PFunctorMeasure.Core": [
+      "PolyFun.PFunctor.Free.Measure.EvalDist",
+      "Mathlib.MeasureTheory.Measure.ProbabilityMeasure",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.PFunctorPath": [
+      "PolyFun.PFunctor.Free.Measure.Path",
+      "Mathlib.MeasureTheory.Measure.ProbabilityMeasure",
+      "PolyFun.PFunctor.Free.Measure.EvalDist",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.EvalDist.WiringKernel": [
+      "PolyFun.PFunctor.Wiring.Measure",
+      "ToCslib.MeasureTheory.Function.AEMeasurable",
+      "ToCslib.MeasureTheory.Measure.Coupling.Bind",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "ToMathlib.MeasureTheory.Measure.Monotone"
+    ],
+    "VCVio.EvalDist.WithFailure": [
+      "PolyFun.Control.Monad.Measure.WithFailure",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "VCVio.EvalDist.ProbabilityNotation"
+    ],
+    "VCVio.Interaction.UC.StdDoBridge": null,
+    "VCVio.ProgramLogic.Relational.Measure": [
+      "PolyFun.Control.Monad.Measure.Relational",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.ProgramLogic.Relational.Measure.Bind": [
+      "PolyFun.Control.Monad.Measure.Relational.Bind",
+      "ToMathlib.MeasureTheory.Measure.GiryMonad",
+      "ToMathlib.MeasureTheory.Measure.Monotone",
+      "VCVio.EvalDist.Defs.Measure.Core"
+    ],
+    "VCVio.ProgramLogic.Relational.Measure.Deterministic": [
+      "PolyFun.Control.Monad.Measure.Relational.Deterministic",
+      "ToMathlib.Control.Except",
+      "ToMathlib.Control.Option",
+      "VCVio.EvalDist.ProbabilityNotation"
+    ],
+    "VCVio.ProgramLogic.Tactics.Common.WpStepRegistry": null,
+    "VCVio.ProgramLogic.Unary.StdDoBridge": null,
+    "VCVio.ProgramLogic.Unary.StdDoExamples": null,
+    "VCVio.ProgramLogic.Unary.WriterTBridge": null,
+    "VCVio.Quantum.Comp.Subsystem": null,
+    "VCVio.Quantum.DSubInstrument": null,
+    "VCVio.Quantum.MatrixMap": null,
+    "VCVio.Quantum.MatrixMap.Family": null,
+    "VCVio.Quantum.MatrixMap.Kraus": null,
+    "VCVio.Quantum.Observe": null,
+    "VCVio.Quantum.Oracle.Basis": null,
+    "VCVio.Quantum.Oracle.Unitary": null,
+    "VCVio.Quantum.Pure.Instrument": null,
+    "VCVio.Quantum.Pure.Norm": null,
+    "VCVio.Quantum.Pure.State": null,
+    "VCVio.Quantum.Pure.Tensor": null,
+    "VCVio.Quantum.Pure.Vector": null,
+    "VCVio.Quantum.Register": null,
+    "VCVio.Quantum.SubInstrument": null,
+    "VCVioComplexity.VCVioComplexity": null,
+    "VCVioComplexity.VCVioComplexity.Asymptotics.PolyBound": null,
+    "VCVioComplexity.VCVioComplexity.Backend.Copy": null,
+    "VCVioComplexity.VCVioComplexity.Backend.OutputBounds": null,
+    "VCVioComplexity.VCVioComplexity.Backend.Polynomial": null,
+    "VCVioComplexity.VCVioComplexity.Backend.TuringMachine": null,
+    "VCVioComplexity.VCVioComplexityTest": null,
+    "VCVioComplexity.VCVioComplexityTest.Backend.HandlerCanary": null,
+    "VCVioComplexity.VCVioComplexityTest.Backend.OracleCanary": null,
+    "VCVioComplexity.VCVioComplexityTest.Backend.PureCanary": null,
+    "VCVioComplexity.VCVioComplexityTest.Compatibility": null,
+    "VCVioComplexity.VCVioComplexityTest.SecondOrderModulus": null,
+    "VCVioComplexity.VCVioComplexityTest.Trust": null,
+    "VCVioComplexity.lakefile": null,
+    "VCVioCslib.NonuniformPPoly": null,
+    "VCVioWidgets.Component.RevealLocation": [
+      "Examples.Widgets.Component.RevealLocation"
+    ],
+    "VCVioWidgets.GameHop.Anchor": [
+      "Examples.Widgets.GameHop.Anchor"
+    ],
+    "VCVioWidgets.GameHop.Extract": [
+      "Examples.Widgets.GameHop.Extract"
+    ],
+    "VCVioWidgets.GameHop.Hints": [
+      "Examples.Widgets.GameHop.Hints"
+    ],
+    "VCVioWidgets.GameHop.Infer": [
+      "Examples.Widgets.GameHop.Infer"
+    ],
+    "VCVioWidgets.GameHop.Lookup": null,
+    "VCVioWidgets.GameHop.Model": [
+      "Examples.Widgets.GameHop.Model"
+    ],
+    "VCVioWidgets.GameHop.Panel": [
+      "Examples.Widgets.GameHop.Panel"
+    ],
+    "VCVioWidgets.GameHop.Registry": [
+      "Examples.Widgets.GameHop.Registry"
+    ],
+    "VCVioWidgets.GameHop.Render": [
+      "Examples.Widgets.GameHop.Render"
+    ],
+    "VCVioWidgets.OpenSyntax.Panel": [
+      "Examples.Widgets.OpenSyntax.Panel"
+    ],
+    "VCVioWidgets.OpenSyntax.Render": [
+      "Examples.Widgets.OpenSyntax.Render"
+    ],
+    "VCVioWidgets.OpenSyntax.TreePanel": [
+      "Examples.Widgets.OpenSyntax.TreePanel"
+    ]
+  }
+}
