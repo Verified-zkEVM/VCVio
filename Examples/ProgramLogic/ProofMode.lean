@@ -97,9 +97,7 @@ example (n : ℕ) (z : Bool × ℕ)
   obtain ⟨middle, hm, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
   rw [resetStep] at hm
   obtain rfl := (mem_support_pure_iff _ _).1 hm
-  change z ∈ support (((boundedCounter + resetCounter) (.inl ())).run 0) at hz
   rw [QueryImpl.add_apply_inl, countBelow 0 (by decide)] at hz
-  change z ∈ support (pure (true, 1) : ProbComp (Bool × ℕ)) at hz
   membership
 
 /-- A program of count and reset queries cannot distinguish starting counts above the cap. -/
