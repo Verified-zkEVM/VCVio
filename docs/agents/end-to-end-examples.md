@@ -206,7 +206,10 @@ at most `Q` random-oracle queries leaves at most `Q` records (`loggedProverRun_l
 `onlineExtract_runningTime_and_success` states, at a fixed statement and message, the erasure, the
 running time `ρ · Q · (…) + t_extract` on every such run, and the acceptance-minus-error recovery
 bound. `VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports and checks
-that the running-time bound is attained at `ρ = 2`.
+that the running-time bound is attained at `ρ = 2`. The nested VCVioFrontier package gives one
+strict PPT machine for `onlineExtract` that takes `ρ`, `b`, the statement, the proof and the log as
+input, when the Σ-verifier runs in polynomial time and the Σ-extractor is strict PPT
+([`Fischlin/Extraction.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean)).
 
 ## Merkle transcript extractor running time
 
@@ -221,7 +224,12 @@ of an adversary with two-phase query bound `qb` has at most `qb` entries
 (`Adversary.commit_log_length_le`), and `extractability_runningTime_and_rom_bound` pairs the
 running time `(ℓ - 1) · qb · t_inspect + (2ℓ - 1) · t_node` with `extractability_rom_bound`.
 `VCVioTest/MerkleTreeExtractability.lean` checks that the running-time bound is attained on a
-four-leaf skeleton.
+four-leaf skeleton. The nested VCVioFrontier package gives, for each implementation that answers
+inspections and vertex builds in strict PPT, one strict PPT machine for `treeAtProg` simulated by
+it. The machine takes the skeleton, its keys, the log and the root as input, and needs the
+address and the children of a query to be read in polynomial time. At `treeAtImpl` it is a
+machine for `treeAt`
+([`MerkleTree/Extractor.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean)).
 
 ## Merkle Checkpoint Observation
 
