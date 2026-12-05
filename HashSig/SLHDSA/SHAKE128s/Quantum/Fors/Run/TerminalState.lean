@@ -142,16 +142,17 @@ private theorem terminalWeight_outer (s : Finset Y) (x : X) (v : W × Database X
   intro y _
   by_cases hy : y ∈ s <;> simp [hy]
 
-private theorem terminalWeight_outer_le (parse : Y → View) (τ : ℝ) (n : ℕ)
+private theorem terminalWeight_outer_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View)
+    (τ : ℝ) (n : ℕ)
     (d : Disclosures) (eligible : Finset X) (x : X) (fresh : x ∈ eligible)
     (v : W × Database X Y → ℂ)
     (valid : ∀ e t, validReadCell (fibre (Function.curry v) e x t)) :
     √(terminalWeight (Finset.univ.filter fun y => Covered d (parse y)) x (outer v)) ≤
-      √(databaseWeight (databaseScore parse τ n d eligible) (outer v)) +
+      √(databaseWeight (kappaDatabaseScore κ parse τ n d eligible) (outer v)) +
         √(meanCandidatePotential parse n d * (outer v).trace.re) := by
   classical
   let s := Finset.univ.filter fun y => Covered d (parse y)
-  let score := databaseScore parse τ n d eligible
+  let score := kappaDatabaseScore κ parse τ n d eligible
   let mean := meanCandidatePotential parse n d
   let p (e : W × Rest (Y := Y) x) :=
     readMass 0 s (fibre (Function.curry v) e.1 x e.2)
@@ -161,12 +162,11 @@ private theorem terminalWeight_outer_le (parse : Y → View) (τ : ℝ) (n : ℕ
     mean * ‖fibre (Function.curry v) e.1 x e.2 none‖ ^ 2
   have hmean : 0 ≤ mean := Finset.expect_nonneg
     (fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1)
-  have hscore (db : Database X Y) : 0 ≤ score db :=
-    (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
+  have hscore (db : Database X Y) : 0 ≤ score db := (kappaDatabaseScore_mem_Icc hκ ..).1
   have cell (e : W × Rest (Y := Y) x) : √(p e) ≤ √(q e) + √(charge e) := by
-    have h := unionScore_terminal_read_mean_le parse τ n d eligible (restoreAt x e.2 none) x
-      fresh 0 _ (valid e.1 e.2)
-    simpa only [p, q, charge, mean, score, s, databaseScore, restoreAt_update] using h
+    have h := unionKappaScore_terminal_read_mean_le hκ parse τ n d eligible
+      (restoreAt x e.2 none) x fresh 0 _ (valid e.1 e.2)
+    simpa only [p, q, charge, mean, score, s, kappaDatabaseScore, restoreAt_update] using h
   have root := sqrt_sum_le p q charge
     (fun _ => Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
     (fun _ => Finset.sum_nonneg fun _ _ => mul_nonneg (hscore _) (sq_nonneg _))
@@ -199,14 +199,15 @@ private theorem ofReal_rpow_half (r : ℝ) (hr : 0 ≤ r) :
   rw [ENNReal.ofReal_rpow_of_nonneg hr (by norm_num), Real.sqrt_eq_rpow, one_div]
 
 /-- A terminal read of an eligible address charges the root of the mixed joint
-candidate score plus the root of the backward mean times incoming trace. -/
-theorem rpow_inv_two_terminalWeight_le (parse : Y → View) (τ : ℝ) (n : ℕ)
+candidate `κ`-score plus the root of the backward mean times incoming trace. -/
+theorem rpow_inv_two_kappaTerminalWeight_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View)
+    (τ : ℝ) (n : ℕ)
     (d : Disclosures) (eligible : Finset X) (x : X) (fresh : x ∈ eligible)
     {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ}
     (positive : ρ.PosSemidef) (total : CompressedTotalTable ρ) :
     (ENNReal.ofReal (terminalWeight (W := W) (Finset.univ.filter fun y => Covered d (parse y))
       x ρ)) ^ (2⁻¹ : ℝ) ≤
-      (ENNReal.ofReal (databaseWeight (W := W) (databaseScore parse τ n d eligible)
+      (ENNReal.ofReal (databaseWeight (W := W) (kappaDatabaseScore κ parse τ n d eligible)
         ρ)) ^ (2⁻¹ : ℝ) +
       (ENNReal.ofReal (meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
   classical
@@ -218,12 +219,11 @@ theorem rpow_inv_two_terminalWeight_le (parse : Y → View) (τ : ℝ) (n : ℕ)
     simp [outer, ket, Matrix.mul_apply, Matrix.star_eq_conjTranspose, vecMulVec_apply,
       Pi.star_apply]
   let s := Finset.univ.filter fun y => Covered d (parse y)
-  let score := databaseScore parse τ n d eligible
+  let score := kappaDatabaseScore κ parse τ n d eligible
   let mean := meanCandidatePotential parse n d
   have hmean : 0 ≤ mean := Finset.expect_nonneg
     (fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1)
-  have hscore (db : Database X Y) : 0 ≤ score db :=
-    (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
+  have hscore (db : Database X Y) : 0 ≤ score db := (kappaDatabaseScore_mem_Icc hκ ..).1
   have pos (i : W × Database X Y) : (outer (ket i)).PosSemidef :=
     Matrix.posSemidef_vecMulVec_self_star _
   have hread : ENNReal.ofReal (terminalWeight s x ρ) =
@@ -245,13 +245,29 @@ theorem rpow_inv_two_terminalWeight_le (parse : Y → View) (τ : ℝ) (n : ℕ)
   rw [hread, hprior, hcharge]
   apply rpow_inv_two_tsum_le_of_le_add
   intro i
-  have h := terminalWeight_outer_le parse τ n d eligible x fresh (ket i)
+  have h := terminalWeight_outer_le hκ parse τ n d eligible x fresh (ket i)
     (decomposed_valid x ket decompose total i)
   rw [ofReal_rpow_half _ (terminalWeight_nonneg s x (pos i)),
     ofReal_rpow_half _ (databaseWeight_nonneg score hscore (pos i)),
     ofReal_rpow_half _ (mul_nonneg hmean (pos i).trace_re_nonneg),
     ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
   exact ENNReal.ofReal_le_ofReal h
+
+/-- A terminal read of an eligible address charges the root of the mixed joint
+candidate score plus the root of the backward mean times incoming trace. -/
+theorem rpow_inv_two_terminalWeight_le (parse : Y → View) (τ : ℝ) (n : ℕ)
+    (d : Disclosures) (eligible : Finset X) (x : X) (fresh : x ∈ eligible)
+    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ}
+    (positive : ρ.PosSemidef) (total : CompressedTotalTable ρ) :
+    (ENNReal.ofReal (terminalWeight (W := W) (Finset.univ.filter fun y => Covered d (parse y))
+      x ρ)) ^ (2⁻¹ : ℝ) ≤
+      (ENNReal.ofReal (databaseWeight (W := W) (databaseScore parse τ n d eligible)
+        ρ)) ^ (2⁻¹ : ℝ) +
+      (ENNReal.ofReal (meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
+  have h := rpow_inv_two_kappaTerminalWeight_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible x
+    fresh positive total
+  simp only [kappaDatabaseScore_one] at h
+  exact h
 
 end SLHDSA.SHAKE128s.AdaptiveFors
 
@@ -287,8 +303,8 @@ private theorem coverageRead_outcomeMeasure_true (x : D) (test : HashOutput → 
       Matrix.trace_zero, Complex.zero_re, ite_eq_right hit, zero_mul]
 
 /-- The actual terminal call at a valid, parsed signature charges the mixed candidate
-score and backward mean. A logged digest address has zero terminal payoff. -/
-theorem rpow_inv_two_terminalCoverageCall_le (setup : Setup)
+`κ`-score and backward mean. A logged digest address has zero terminal payoff. -/
+theorem rpow_inv_two_kappaTerminalCoverageCall_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (setup : Setup)
     (memo : Bytes → Digest) (served : List HashOutput) (forge : Game.Forgery)
     (log : Game.SigningLog) (eligible : Finset D) (τ : ℝ) (n : ℕ)
     (ρ : SubState (W × Database D DigestBits)) (total : CompressedTotalTable ρ.matrix)
@@ -303,7 +319,7 @@ theorem rpow_inv_two_terminalCoverageCall_le (setup : Setup)
       (terminalCoverageCall D W setup memo served forge log)).outcomeMeasure ρ {true}) ^
       (2⁻¹ : ℝ) ≤
       (ENNReal.ofReal (databaseWeight (W := W)
-        (databaseScore (MessageDigest.parse ∘ bitsEquiv.symm) τ n
+        (kappaDatabaseScore κ (MessageDigest.parse ∘ bitsEquiv.symm) τ n
           (servedDisclosures served) eligible) ρ.matrix)) ^ (2⁻¹ : ℝ) +
       (ENNReal.ofReal (meanCandidatePotential (MessageDigest.parse ∘ bitsEquiv.symm) n
         (servedDisclosures served) * ρ.matrix.trace.re)) ^ (2⁻¹ : ℝ) := by
@@ -347,7 +363,33 @@ theorem rpow_inv_two_terminalCoverageCall_le (setup : Setup)
             exact h.2
           · exact fun h => ⟨f, sig, hf, hs, old, h⟩
         rw [accepted]
-        exact rpow_inv_two_terminalWeight_le (MessageDigest.parse ∘ bitsEquiv.symm) τ n
+        exact rpow_inv_two_kappaTerminalWeight_le hκ (MessageDigest.parse ∘ bitsEquiv.symm) τ n
           (servedDisclosures served) eligible x (fresh f sig hf hs old) ρ.posSemidef total
+
+/-- The actual terminal call at a valid, parsed signature charges the mixed candidate
+score and backward mean. A logged digest address has zero terminal payoff. -/
+theorem rpow_inv_two_terminalCoverageCall_le (setup : Setup)
+    (memo : Bytes → Digest) (served : List HashOutput) (forge : Game.Forgery)
+    (log : Game.SigningLog) (eligible : Finset D) (τ : ℝ) (n : ℕ)
+    (ρ : SubState (W × Database D DigestBits)) (total : CompressedTotalTable ρ.matrix)
+    (inside : ∀ f sig, forge.message.frame = some f →
+      Signature.fromBytes? forge.signature = some sig →
+      Hashing.messageInput sig.randomizer setup.pk f ∈ D)
+    (fresh : ∀ f sig (hf : forge.message.frame = some f)
+      (hs : Signature.fromBytes? forge.signature = some sig),
+      ¬ LoggedDigestAddress setup.pk memo log (Hashing.messageInput sig.randomizer setup.pk f) →
+      (⟨_, inside f sig hf hs⟩ : D) ∈ eligible) :
+    (((compressedRuntime D DigestBits).run₂ .instruments
+      (terminalCoverageCall D W setup memo served forge log)).outcomeMeasure ρ {true}) ^
+      (2⁻¹ : ℝ) ≤
+      (ENNReal.ofReal (databaseWeight (W := W)
+        (databaseScore (MessageDigest.parse ∘ bitsEquiv.symm) τ n
+          (servedDisclosures served) eligible) ρ.matrix)) ^ (2⁻¹ : ℝ) +
+      (ENNReal.ofReal (meanCandidatePotential (MessageDigest.parse ∘ bitsEquiv.symm) n
+        (servedDisclosures served) * ρ.matrix.trace.re)) ^ (2⁻¹ : ℝ) := by
+  have h := rpow_inv_two_kappaTerminalCoverageCall_le ⟨zero_le_one, le_rfl⟩ setup memo served
+    forge log eligible τ n ρ total inside fresh
+  simp only [kappaDatabaseScore_one] at h
+  exact h
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

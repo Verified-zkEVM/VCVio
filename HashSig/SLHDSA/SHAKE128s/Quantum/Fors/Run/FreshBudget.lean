@@ -51,38 +51,40 @@ private theorem weight_with_reserve {A : QReg} (mask : Finset D) (r : ℕ)
   unfold reserve occupancyFactor
   rw [mul_add, ← mul_assoc, add_assoc]
 
-private theorem livePrimary_eq {A : QReg} {pk : PublicKey}
+private theorem livePrimary_eq {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {A : QReg} {pk : PublicKey}
     (scope : SigningScope D pk S) (r n : ℕ) (c : NonceCache) (h : List HashOutput)
     (ρ : SubState (A × Database D DigestBits)) :
-    (liveBudget scope r n c h ρ).primary =
+    (kappaLiveBudget κ scope r n c h ρ).primary =
       ENNReal.ofReal (databaseWeight (fun db =>
-        databaseScore liveParse 2 n (servedDisclosures h) (cacheEligible D pk c) db +
-          guardRate * occupiedCount (scope.unsigned c) db) ρ.matrix) +
-        ENNReal.ofReal guardRate * r * traceMass ρ := by
-  unfold liveBudget liveFactor databaseScoreFactor
-  rw [← ofReal_databaseWeight_eq_potential _ (liveScore_nonneg (cacheEligible D pk c) n h)]
-  exact weight_with_reserve _ _ _ (liveScore_nonneg (cacheEligible D pk c) n h) _
-    guardRate_nonneg ρ
+        kappaDatabaseScore κ liveParse 2 n (servedDisclosures h) (cacheEligible D pk c) db +
+          kappaGuardRate κ * occupiedCount (scope.unsigned c) db) ρ.matrix) +
+        ENNReal.ofReal (kappaGuardRate κ) * r * traceMass ρ := by
+  unfold kappaLiveBudget kappaLiveFactor kappaDatabaseScoreFactor
+  rw [← ofReal_databaseWeight_eq_potential _
+    (kappaLiveScore_nonneg hκ (cacheEligible D pk c) n h)]
+  exact weight_with_reserve _ _ _ (kappaLiveScore_nonneg hκ (cacheEligible D pk c) n h) _
+    (kappaGuardRate_nonneg hκ.1) ρ
 
-private theorem liveAuxiliary_eq {A : QReg} {pk : PublicKey}
+private theorem liveAuxiliary_eq {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {A : QReg} {pk : PublicKey}
     (scope : SigningScope D pk S) (r n : ℕ) (c : NonceCache) (h : List HashOutput)
     (ρ : SubState (A × Database D DigestBits))
-    (nonneg : 0 ≤ scaledCoverageScore liveScale (liveMean n h)) :
-    (liveBudget scope r n c h ρ).auxiliary =
+    (nonneg : 0 ≤ scaledKappaScore κ liveScale (liveMean n h)) :
+    (kappaLiveBudget κ scope r n c h ρ).auxiliary =
       ENNReal.ofReal (databaseWeight (fun db =>
-        scaledCoverageScore liveScale (liveMean n h) +
-          guardRate * liveScale * occupiedCount (scope.unsigned c) db) ρ.matrix) +
-        ENNReal.ofReal (guardRate * liveScale) * r * traceMass ρ := by
-  unfold liveBudget traceMass
+        scaledKappaScore κ liveScale (liveMean n h) +
+          kappaGuardRate κ * liveScale * occupiedCount (scope.unsigned c) db) ρ.matrix) +
+        ENNReal.ofReal (kappaGuardRate κ * liveScale) * r * traceMass ρ := by
+  unfold kappaLiveBudget traceMass
   rw [← ENNReal.ofReal_mul nonneg, ← databaseWeight_const]
   exact weight_with_reserve _ _ _ (fun _ => nonneg) _
-    (mul_nonneg guardRate_nonneg (by norm_num [liveScale])) ρ
+    (mul_nonneg (kappaGuardRate_nonneg hκ.1) (by norm_num [liveScale])) ρ
 
-private theorem liveScore_nonneg_of_mean (n : ℕ) (h : List HashOutput)
-    (cap : liveMean n h ≤ liveScale) :
-    0 ≤ scaledCoverageScore liveScale (liveMean n h) := by
+private theorem liveScore_nonneg_of_mean {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (n : ℕ)
+    (h : List HashOutput) (cap : liveMean n h ≤ liveScale) :
+    0 ≤ scaledKappaScore κ liveScale (liveMean n h) := by
   have hn : 0 ≤ liveMean n h := meanCandidatePotential_nonneg _ _ _
-  exact hn.trans ((scaledCoverageScore_bounds _ _ (by norm_num [liveScale]) ⟨hn, cap⟩).1)
+  exact hn.trans
+    ((scaledKappaScore_bounds hκ.1.le _ _ (by norm_num [liveScale]) ⟨hn, cap⟩).1)
 
 variable (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
     (setup : Setup) (scope : SigningScope D setup.pk S) {A : QReg}
@@ -122,16 +124,16 @@ private theorem withSigningNonce_fresh_aggregate_le
     mul_le_mul_of_nonneg_left (tsum_post_trace_le (step c') ρ) zero_le)).trans ?_)
   exact le_of_eq (withSigningNonce_const _ _ _ _)
 
-private theorem liveBudget_fresh_aggregates
+private theorem kappaLiveBudget_fresh_aggregates {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
     (valid : m.frame = some f.val) (absent : c f.val = none)
     (cap : n + 1 ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
     let value := fun (c' : NonceCache) (z : SigningResult) =>
-      liveBudget scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
+      kappaLiveBudget κ scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
         (deferredPortPost inside setup (.inr m) W e c' h ρ z)
     (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult, (value c' z).primary) ≤
-        (liveBudget scope r (n + 1) c h ρ).primary ∧
+        (kappaLiveBudget κ scope r (n + 1) c h ρ).primary ∧
       (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult, (value c' z).auxiliary) ≤
-        (liveBudget scope r (n + 1) c h ρ).auxiliary := by
+        (kappaLiveBudget κ scope r (n + 1) c h ρ).auxiliary := by
   classical
   intro value
   let addr := signingFamily setup.pk f.val (scope.raw f.val f.property)
@@ -140,24 +142,26 @@ private theorem liveBudget_fresh_aggregates
   let eligible := cacheEligible D setup.pk c
   let d := servedDisclosures h
   let primary (nonce : Digest) (y : DigestBits) (db : Database D DigestBits) :=
-    databaseScore liveParse 2 n (disclose d (liveParse y)) (eligible.erase (addr nonce)) db +
-      guardRate * occupiedCount retired db
+    kappaDatabaseScore κ liveParse 2 n (disclose d (liveParse y)) (eligible.erase (addr nonce))
+      db + kappaGuardRate κ * occupiedCount retired db
   let auxiliary (_ : Digest) (y : DigestBits) (db : Database D DigestBits) :=
-    scaledCoverageScore liveScale (meanCandidatePotential liveParse n (disclose d (liveParse y))) +
-      (guardRate * liveScale) * occupiedCount retired db
-  have auxNonneg : 0 ≤ scaledCoverageScore liveScale (liveMean (n + 1) h) :=
-    liveScore_nonneg_of_mean _ _ (liveMean_mem_Icc (n + 1) h cap live).2
+    scaledKappaScore κ liveScale
+      (meanCandidatePotential liveParse n (disclose d (liveParse y))) +
+      (kappaGuardRate κ * liveScale) * occupiedCount retired db
+  have auxNonneg : 0 ≤ scaledKappaScore κ liveScale (liveMean (n + 1) h) :=
+    liveScore_nonneg_of_mean hκ _ _ (liveMean_mem_Icc (n + 1) h cap live).2
   have postAuxNonneg (z : SigningResult) :
-      0 ≤ scaledCoverageScore liveScale
+      0 ≤ scaledKappaScore κ liveScale
         (liveMean n (referenceLedger (QuantumGame.Address B) (.inr m) z h)) :=
-    liveScore_nonneg_of_mean _ _
+    liveScore_nonneg_of_mean hκ _ _
       (meanCandidatePotential_referenceLedger_le_of_live bitsEquiv.symm n (by omega) h live
         (.inr m : (referenceSpec (QuantumGame.Address B)).Port) z)
-  have signing := signingPortWeight_fresh_bounds inside setup m W e c h valid
-    (scope.raw f.val f.property) eligible mask (scope.signingFamily_mem_unsigned c f absent)
+  have signing := signingPortWeight_fresh_kappa_bounds inside setup m W e c h valid
+    (scope.raw f.val f.property) hκ eligible mask (scope.signingFamily_mem_unsigned c f absent)
     S (scope.tape f.property) absent n (by omega) live 2 ρ
-  have rate : 5 * liveScale / (Fintype.card Digest : ℝ) = guardRate * liveScale := by
-    unfold guardRate
+  have rate : kappaReserve κ * liveScale / (Fintype.card Digest : ℝ) =
+      kappaGuardRate κ * liveScale := by
+    unfold kappaGuardRate
     ring
   have reply (nonce : Digest) (z : SigningResult)
       (nonzero : (deferredPortPost inside setup (.inr m) W e
@@ -178,12 +182,13 @@ private theorem liveBudget_fresh_aggregates
     rw [liveParse, Equiv.symm_apply_apply]
     exact servedDisclosures_append h word
   constructor
-  · rw [livePrimary_eq]
-    refine withSigningNonce_fresh_aggregate_le inside setup scope m W e r c h ρ f absent guardRate
+  · rw [livePrimary_eq hκ]
+    refine withSigningNonce_fresh_aggregate_le inside setup scope m W e r c h ρ f absent
+      (kappaGuardRate κ)
       _ (signingDigestScore primary) _ ?_ ?_
     · intro nonce z
       dsimp only
-      rw [show (value _ _).primary = _ from livePrimary_eq _ _ _ _ _ _]
+      rw [show (value _ _).primary = _ from livePrimary_eq hκ _ _ _ _ _ _]
       rw [scope.unsigned_update c f nonce, cacheEligible_update _ _ _ _ absent
         (scope.raw f.val f.property nonce)]
       by_cases zero : (deferredPortPost inside setup (.inr m) W e
@@ -197,13 +202,13 @@ private theorem liveBudget_fresh_aggregates
         rw [installed]
         rfl
     · exact signing.1
-  · rw [liveAuxiliary_eq _ _ _ _ _ _ auxNonneg]
+  · rw [liveAuxiliary_eq hκ _ _ _ _ _ _ auxNonneg]
     refine withSigningNonce_fresh_aggregate_le inside setup scope m W e r c h ρ
-      f absent (guardRate * liveScale) _ (signingDigestScore auxiliary) _ ?_ ?_
+      f absent (kappaGuardRate κ * liveScale) _ (signingDigestScore auxiliary) _ ?_ ?_
     · intro nonce z
       dsimp only
       rw [show (value _ _).auxiliary = _ from
-        liveAuxiliary_eq _ _ _ _ _ _ (postAuxNonneg z)]
+        liveAuxiliary_eq hκ _ _ _ _ _ _ (postAuxNonneg z)]
       rw [scope.unsigned_update c f nonce]
       by_cases zero : (deferredPortPost inside setup (.inr m) W e
         (Function.update c f.val (some nonce)) h ρ z).matrix = 0
@@ -213,35 +218,36 @@ private theorem liveBudget_fresh_aggregates
         unfold liveMean
         rw [shape]
         rfl
-    · have bound := signing.2.1
+    · have bound := signing.2
       dsimp only at bound
-      have eq : 5 * (1 / 2 ^ 91 : ℝ) / (Fintype.card Digest : ℝ) =
-          guardRate * liveScale := rate
+      have eq : kappaReserve κ * (1 / 2 ^ 91 : ℝ) / (Fintype.card Digest : ℝ) =
+          kappaGuardRate κ * liveScale := rate
       rw [eq] at bound
       exact bound
 
-/-- A fresh signing request preserves the live continuation bound after
+/-- A fresh signing request preserves the live `κ`-continuation bound after
 averaging over its nonce and the actual instrument replies. -/
-theorem liveValue_fresh_le
+theorem kappaLiveValue_fresh_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
     (valid : m.frame = some f.val) (absent : c f.val = none)
     (cap : n + 1 ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
     (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult,
-      ((liveBudget scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
-        (deferredPortPost inside setup (.inr m) W e c' h ρ z)).bound liveRate r) ^ (2 : ℝ)) ≤
-      ((liveBudget scope r (n + 1) c h ρ).bound liveRate r) ^ (2 : ℝ) := by
+      ((kappaLiveBudget κ scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
+        (deferredPortPost inside setup (.inr m) W e c' h ρ z)).bound (kappaLiveRate κ) r) ^
+          (2 : ℝ)) ≤
+      ((kappaLiveBudget κ scope r (n + 1) c h ρ).bound (kappaLiveRate κ) r) ^ (2 : ℝ) := by
   classical
   let value := fun (nonce : Digest) (z : SigningResult) =>
     let c' := Function.update c f.val (some nonce)
-    liveBudget scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
+    kappaLiveBudget κ scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
       (deferredPortPost inside setup (.inr m) W e c' h ρ z)
   let p (nonce : Digest) := Pr{let y ← ($ᵗ Digest : ProbComp _)}[y = nonce]
   let next : Digest × SigningResult → ContinuationBudget := fun x =>
     { primary := p x.1 * (value x.1 x.2).primary
       auxiliary := p x.1 * (value x.1 x.2).auxiliary }
-  obtain ⟨hp, ha⟩ := liveBudget_fresh_aggregates inside setup scope m W e r n c h ρ f
-    valid absent cap live
+  obtain ⟨hp, ha⟩ := kappaLiveBudget_fresh_aggregates inside setup scope m W e r n c h ρ f
+    hκ valid absent cap live
   have pairStep :
-      (liveBudget scope r (n + 1) c h ρ).Step next liveRate 0 := by
+      (kappaLiveBudget κ scope r (n + 1) c h ρ).Step next (kappaLiveRate κ) 0 := by
     apply ContinuationBudget.step_zero
     · rw [withSigningNonce_fresh (scope.tape f.property) absent] at hp
       simpa only [next, tsum_prod', ENNReal.tsum_mul_left] using hp
@@ -252,5 +258,18 @@ theorem liveValue_fresh_le
   simp only [next, Nat.sub_zero, scaled_bound] at bound
   rw [tsum_prod'] at bound
   simpa only [ENNReal.tsum_mul_left, p, value] using bound
+
+/-- A fresh signing request preserves the live continuation bound after
+averaging over its nonce and the actual instrument replies. -/
+theorem liveValue_fresh_le
+    (valid : m.frame = some f.val) (absent : c f.val = none)
+    (cap : n + 1 ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
+    (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult,
+      ((liveBudget scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
+        (deferredPortPost inside setup (.inr m) W e c' h ρ z)).bound liveRate r) ^ (2 : ℝ)) ≤
+      ((liveBudget scope r (n + 1) c h ρ).bound liveRate r) ^ (2 : ℝ) := by
+  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
+    kappaLiveValue_fresh_le inside setup scope m W e r n c h ρ f ⟨one_pos, le_rfl⟩ valid absent
+      cap live
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

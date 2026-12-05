@@ -231,88 +231,197 @@ theorem coverageScore_le_two_mul (u : ℝ) : coverageScore u ≤ 2 * u := by
   dsimp [coverageScore]
   nlinarith [sq_nonneg u]
 
+/-- The `κ`-concave coverage score `(1 + κ) u - κ u²`. For `κ ∈ [0, 1]` it maps the unit
+interval to itself, dominates the probability, is at most `1 + κ` times it, and agrees with the
+coverage indicator at both endpoints. Concavity `κ` trades the marginal factor `1 + κ` against
+the occupied-mass reserve `kappaReserve κ` of an honest read. -/
+def kappaScore (κ u : ℝ) : ℝ := (1 + κ) * u - κ * u ^ 2
+
+/-- At `κ = 1` the family reproduces `coverageScore`. -/
+theorem kappaScore_one_left (u : ℝ) : kappaScore 1 u = coverageScore u := by
+  unfold kappaScore coverageScore
+  ring
+
+/-- Every score in the family takes the value one at certainty. -/
+theorem kappaScore_one_right (κ : ℝ) : kappaScore κ 1 = 1 := by
+  unfold kappaScore
+  ring
+
+/-- The difference of two scores factors through the difference of the probabilities. -/
+theorem kappaScore_sub (κ a b : ℝ) :
+    kappaScore κ a - kappaScore κ b = (a - b) * (1 + κ - κ * (a + b)) := by
+  unfold kappaScore
+  ring
+
+/-- For `κ ∈ [0, 1]` the score stays in the unit interval. -/
+theorem kappaScore_mem_Icc {κ u : ℝ} (hκ : κ ∈ Set.Icc 0 1) (hu : u ∈ Set.Icc 0 1) :
+    kappaScore κ u ∈ Set.Icc 0 1 := by
+  unfold kappaScore
+  constructor
+  · nlinarith [mul_nonneg hκ.1 (mul_nonneg hu.1 (sub_nonneg.mpr hu.2)), hu.1]
+  · have hκu : κ * u ≤ 1 := (mul_le_of_le_one_left hu.1 hκ.2).trans hu.2
+    nlinarith [mul_nonneg (sub_nonneg.mpr hu.2) (sub_nonneg.mpr hκu)]
+
+/-- For `κ ≥ 0` the score is at most `1 + κ` times the probability. -/
+theorem kappaScore_le_mul {κ : ℝ} (hκ : 0 ≤ κ) (u : ℝ) : kappaScore κ u ≤ (1 + κ) * u := by
+  unfold kappaScore
+  nlinarith [mul_nonneg hκ (sq_nonneg u)]
+
+/-- For `κ ≥ 0` the score dominates a probability. -/
+theorem le_kappaScore {κ u : ℝ} (hκ : 0 ≤ κ) (hu : u ∈ Set.Icc 0 1) : u ≤ kappaScore κ u := by
+  unfold kappaScore
+  nlinarith [mul_nonneg hκ (mul_nonneg hu.1 (sub_nonneg.mpr hu.2))]
+
+/-- Occupied-mass coefficient of an honest read under the `κ`-concave score. -/
+noncomputable def kappaReserve (κ : ℝ) : ℝ := 1 + (1 + κ) ^ 2 / κ
+
+/-- At `κ = 1` the reserve is five. -/
+theorem kappaReserve_one : kappaReserve 1 = 5 := by
+  norm_num [kappaReserve]
+
+/-- The reserve is nonnegative for a positive concavity. -/
+theorem kappaReserve_nonneg {κ : ℝ} (hκ : 0 < κ) : 0 ≤ kappaReserve κ := by
+  unfold kappaReserve
+  positivity
+
 /-- Concavity absorbs the interference in a classical read into a linear occupied-mass charge.
-For uniform output scores `w`, the mean of `coverageScore ∘ w` is its value at the mean of
-`w` minus the variance of `w`. This drop pays for interference between the two input sectors. -/
-theorem coverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
-    (hw : ∀ y, w y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) :
-    ∑ y, coverageScore (w y) * readMass fallback {y} ψ ≤
-      coverageScore (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+For uniform output scores `w`, the mean of `kappaScore κ ∘ w` is its value at the mean of
+`w` minus `κ` times the variance of `w`. This drop pays for interference between the two input
+sectors, at the cost of the reserve `kappaReserve κ`, which grows like `1 / κ`. -/
+theorem kappaScore_read_le [DecidableEq Y] {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (fallback : Y)
+    (w : Y → ℝ) (hw : ∀ y, w y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) :
+    ∑ y, kappaScore κ (w y) * readMass fallback {y} ψ ≤
+      kappaScore κ (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) +
+        kappaReserve κ * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  have hκ' : κ ∈ Set.Icc 0 1 := ⟨hκ.1.le, hκ.2⟩
   let μ := 𝔼 y, w y
   let v := 𝔼 y, (w y - μ) ^ 2
-  let score := coverageScore ∘ w
+  let score := kappaScore κ ∘ w
   let occupied := ∑ y, ‖ψ (some y)‖ ^ 2
+  let c := (1 + κ) ^ 2 / κ
   have hv : 0 ≤ v := Finset.expect_nonneg fun y _ => sq_nonneg _
   have ho : 0 ≤ occupied := Finset.sum_nonneg fun y _ => sq_nonneg _
   have hμ : μ ∈ Set.Icc 0 1 :=
     ⟨Finset.expect_nonneg (fun y _ => (hw y).1),
       Finset.expect_le Finset.univ_nonempty (fun y _ => (hw y).2)⟩
-  have hs (y : Y) : score y ∈ Set.Icc 0 1 := coverageScore_mem_Icc (hw y)
-  have hmean : (𝔼 y, score y) = coverageScore μ - v := by
-    have expand (y : Y) : score y = coverageScore μ + (2 - 2 * μ) * (w y - μ) -
-        (w y - μ) ^ 2 := by dsimp [score, coverageScore]; ring
+  have hs (y : Y) : score y ∈ Set.Icc 0 1 := kappaScore_mem_Icc hκ' (hw y)
+  have hmean : (𝔼 y, score y) = kappaScore κ μ - κ * v := by
+    have expand (y : Y) : score y = kappaScore κ μ + (1 + κ - 2 * κ * μ) * (w y - μ) -
+        κ * (w y - μ) ^ 2 := by dsimp [score, kappaScore]; ring
     have centered : (𝔼 y, (w y - μ)) = 0 := by
       rw [Finset.expect_sub_distrib, Fintype.expect_const, sub_self]
     simp_rw [expand, Finset.expect_sub_distrib, Finset.expect_add_distrib,
       Fintype.expect_const, ← Finset.mul_expect, centered, mul_zero, add_zero]
     rfl
-  have hvar : (𝔼 y, (score y - (𝔼 z, score z)) ^ 2) ≤ 4 * v := by
-    refine (expect_centered_sq_le score (coverageScore μ)).trans ?_
-    rw [show 4 * v = 𝔼 y, 4 * (w y - μ) ^ 2 from Finset.mul_expect ..]
+  have hvar : (𝔼 y, (score y - (𝔼 z, score z)) ^ 2) ≤ (1 + κ) ^ 2 * v := by
+    refine (expect_centered_sq_le score (kappaScore κ μ)).trans ?_
+    rw [show (1 + κ) ^ 2 * v = 𝔼 y, (1 + κ) ^ 2 * (w y - μ) ^ 2 from Finset.mul_expect ..]
     apply Finset.expect_le_expect
     intro y _
-    rw [show score y - coverageScore μ = (2 - w y - μ) * (w y - μ) by
-      dsimp [score, coverageScore]; ring, mul_pow]
-    gcongr
-    exact (pow_le_pow_left₀ (by linarith [(hw y).2, hμ.2])
-      (show 2 - w y - μ ≤ 2 by linarith [(hw y).1, hμ.1]) 2).trans_eq (by norm_num)
+    rw [show score y - kappaScore κ μ = (1 + κ - κ * (w y + μ)) * (w y - μ) by
+      dsimp [score]; rw [kappaScore_sub]; ring, mul_pow]
+    apply mul_le_mul_of_nonneg_right _ (sq_nonneg _)
+    have hsum : w y + μ ≤ 2 := by linarith [(hw y).2, hμ.2]
+    have h0 : 0 ≤ 1 + κ - κ * (w y + μ) := by
+      nlinarith [mul_le_mul_of_nonneg_left hsum hκ'.1, hκ'.2]
+    have h1 : 1 + κ - κ * (w y + μ) ≤ 1 + κ := by
+      nlinarith [mul_nonneg hκ'.1 (add_nonneg (hw y).1 hμ.1)]
+    exact pow_le_pow_left₀ h0 h1 2
   have hdrift := weighted_read_drift fallback score hs ψ
   dsimp only at hdrift
   nth_rw 1 [hmean] at hdrift
   have hroot : √((𝔼 y, (score y - (𝔼 z, score z)) ^ 2) * ‖ψ none‖ ^ 2) ≤
-      2 * √(v * ‖ψ none‖ ^ 2) := by
+      (1 + κ) * √(v * ‖ψ none‖ ^ 2) := by
     refine (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right hvar (sq_nonneg _))).trans_eq ?_
-    rw [mul_assoc, Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4)]
-    have hfour : √(4 : ℝ) = 2 := by
-      rw [← show (2 : ℝ) ^ 2 = 4 by norm_num, Real.sqrt_sq (by norm_num)]
-    rw [hfour]
+    rw [mul_assoc, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by linarith [hκ.1])]
+  have hamgm (a b : ℝ) : 2 * ((1 + κ) * a) * b ≤ κ * a ^ 2 + c * b ^ 2 := by
+    have key : κ * a ^ 2 + (1 + κ) ^ 2 / κ * b ^ 2 - 2 * ((1 + κ) * a) * b =
+        (κ * a - (1 + κ) * b) ^ 2 / κ := by
+      have hκ0 : κ ≠ 0 := hκ.1.ne'
+      field_simp
+      ring
+    nlinarith [div_nonneg (sq_nonneg (κ * a - (1 + κ) * b)) hκ.1.le]
   have hcross :
       2 * √((𝔼 y, (score y - (𝔼 z, score z)) ^ 2) * ‖ψ none‖ ^ 2) * √occupied ≤
-        v * ‖ψ none‖ ^ 2 + 4 * occupied := by
+        κ * (v * ‖ψ none‖ ^ 2) + c * occupied := by
     have h := mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_left hroot (by norm_num : (0 : ℝ) ≤ 2)) (Real.sqrt_nonneg occupied)
-    linarith [sq_nonneg (√(v * ‖ψ none‖ ^ 2) - 2 * √occupied),
-      Real.sq_sqrt ho, Real.sq_sqrt (mul_nonneg hv (sq_nonneg ‖ψ none‖))]
-  have hdrop : v * ‖ψ none‖ ^ 2 ≤ v * ∑ u, ‖ψ u‖ ^ 2 := by
+    have h' := hamgm √(v * ‖ψ none‖ ^ 2) √occupied
+    rw [Real.sq_sqrt ho, Real.sq_sqrt (mul_nonneg hv (sq_nonneg ‖ψ none‖))] at h'
+    linarith
+  have hdrop : κ * (v * ‖ψ none‖ ^ 2) ≤ κ * (v * ∑ u, ‖ψ u‖ ^ 2) := by
     rw [Fintype.sum_option]
-    exact mul_le_mul_of_nonneg_left (le_add_of_nonneg_right ho) hv
+    exact mul_le_mul_of_nonneg_left
+      (mul_le_mul_of_nonneg_left (le_add_of_nonneg_right ho) hv) hκ.1.le
   change (∑ y, score y * readMass fallback {y} ψ) ≤
-    coverageScore μ * (∑ u, ‖ψ u‖ ^ 2) + 5 * occupied
+    kappaScore κ μ * (∑ u, ‖ψ u‖ ^ 2) + (1 + c) * occupied
   have h := add_le_add_right hcross occupied
   exact hdrift.trans (by linarith only [h, hdrop])
+
+/-- Concavity absorbs the interference in a classical read into a linear occupied-mass charge.
+This is `kappaScore_read_le` at `κ = 1`, where the reserve is five. -/
+theorem coverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
+    (hw : ∀ y, w y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) :
+    ∑ y, coverageScore (w y) * readMass fallback {y} ψ ≤
+      coverageScore (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  simpa only [kappaScore_one_left, kappaReserve_one] using
+    kappaScore_read_le ⟨one_pos, le_rfl⟩ fallback w hw ψ
 
 /-- Concave score on a probability interval of length `bound`. -/
 noncomputable def scaledCoverageScore (bound value : ℝ) : ℝ :=
   bound * coverageScore (value / bound)
 
-/-- The scaled score dominates the original value and is at most twice that value. -/
-theorem scaledCoverageScore_bounds (bound value : ℝ) (hb : 0 < bound)
+/-- `κ`-concave score on a probability interval of length `bound`. -/
+noncomputable def scaledKappaScore (κ bound value : ℝ) : ℝ :=
+  bound * kappaScore κ (value / bound)
+
+/-- At `κ = 1` the scaled family reproduces `scaledCoverageScore`. -/
+theorem scaledKappaScore_one_left (bound value : ℝ) :
+    scaledKappaScore 1 bound value = scaledCoverageScore bound value := by
+  rw [scaledKappaScore, scaledCoverageScore, kappaScore_one_left]
+
+/-- The scaled `κ`-score dominates the original value and is at most `1 + κ` times that value. -/
+theorem scaledKappaScore_bounds {κ : ℝ} (hκ : 0 ≤ κ) (bound value : ℝ) (hb : 0 < bound)
     (hv : value ∈ Set.Icc 0 bound) :
-    value ≤ scaledCoverageScore bound value ∧ scaledCoverageScore bound value ≤ 2 * value := by
+    value ≤ scaledKappaScore κ bound value ∧
+      scaledKappaScore κ bound value ≤ (1 + κ) * value := by
   have hratio : value / bound ∈ Set.Icc 0 1 :=
     ⟨div_nonneg hv.1 hb.le, (div_le_iff₀ hb).mpr (by simpa using hv.2)⟩
   have hidentity : bound * (value / bound) = value := by field_simp
   constructor
   · calc
       value = bound * (value / bound) := hidentity.symm
-      _ ≤ scaledCoverageScore bound value :=
-        mul_le_mul_of_nonneg_left (by
-          unfold coverageScore
-          nlinarith [mul_nonneg hratio.1 (sub_nonneg.mpr hratio.2)]) hb.le
+      _ ≤ scaledKappaScore κ bound value :=
+        mul_le_mul_of_nonneg_left (le_kappaScore hκ hratio) hb.le
   · calc
-      scaledCoverageScore bound value ≤ bound * (2 * (value / bound)) :=
-        mul_le_mul_of_nonneg_left (coverageScore_le_two_mul _) hb.le
-      _ = 2 * value := by rw [mul_left_comm, hidentity]
+      scaledKappaScore κ bound value ≤ bound * ((1 + κ) * (value / bound)) :=
+        mul_le_mul_of_nonneg_left (kappaScore_le_mul hκ _) hb.le
+      _ = (1 + κ) * value := by rw [mul_left_comm, hidentity]
+
+/-- The scaled score dominates the original value and is at most twice that value. -/
+theorem scaledCoverageScore_bounds (bound value : ℝ) (hb : 0 < bound)
+    (hv : value ∈ Set.Icc 0 bound) :
+    value ≤ scaledCoverageScore bound value ∧ scaledCoverageScore bound value ≤ 2 * value := by
+  simpa only [scaledKappaScore_one_left, one_add_one_eq_two] using
+    scaledKappaScore_bounds zero_le_one bound value hb hv
+
+/-- Upper-bounding every possible successor value by `bound` scales the occupied-mass
+charge of an honest read by the same factor. The incoming `κ`-score is evaluated at the
+ideal uniform mean of the successor values. -/
+theorem scaledKappaScore_read_le [DecidableEq Y] {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (fallback : Y)
+    (w : Y → ℝ) (bound : ℝ) (hb : 0 < bound) (hw : ∀ y, w y ∈ Set.Icc 0 bound)
+    (ψ : Option Y → ℂ) :
+    ∑ y, scaledKappaScore κ bound (w y) * readMass fallback {y} ψ ≤
+      scaledKappaScore κ bound (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) +
+        (kappaReserve κ * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  have hratio (y : Y) : w y / bound ∈ Set.Icc 0 1 :=
+    ⟨div_nonneg (hw y).1 hb.le, (div_le_iff₀ hb).mpr (by simpa using (hw y).2)⟩
+  have h := mul_le_mul_of_nonneg_left
+    (kappaScore_read_le hκ fallback (fun y => w y / bound) hratio ψ) hb.le
+  have hmean : (𝔼 y, w y / bound) = (𝔼 y, w y) / bound := by
+    simp only [div_eq_mul_inv, Finset.expect_mul]
+  rw [hmean, Finset.mul_sum, mul_add] at h
+  simpa only [scaledKappaScore, ← mul_assoc, mul_comm bound (kappaReserve κ)] using h
 
 /-- Upper-bounding every possible successor value by `bound` scales the occupied-mass
 charge of an honest read by the same factor. The incoming score is evaluated at the
@@ -322,14 +431,8 @@ theorem scaledCoverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → �
     ∑ y, scaledCoverageScore bound (w y) * readMass fallback {y} ψ ≤
       scaledCoverageScore bound (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) +
         (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
-  have hratio (y : Y) : w y / bound ∈ Set.Icc 0 1 :=
-    ⟨div_nonneg (hw y).1 hb.le, (div_le_iff₀ hb).mpr (by simpa using (hw y).2)⟩
-  have h := mul_le_mul_of_nonneg_left
-    (coverageScore_read_le fallback (fun y => w y / bound) hratio ψ) hb.le
-  have hmean : (𝔼 y, w y / bound) = (𝔼 y, w y) / bound := by
-    simp only [div_eq_mul_inv, Finset.expect_mul]
-  rw [hmean, Finset.mul_sum, mul_add] at h
-  simpa only [scaledCoverageScore, ← mul_assoc, mul_comm bound 5] using h
+  simpa only [scaledKappaScore_one_left, kappaReserve_one] using
+    scaledKappaScore_read_le ⟨one_pos, le_rfl⟩ fallback w bound hb hw ψ
 
 /-- An honest signing read charges at most five times the occupied mass when the backward
 coverage probability is scored by `coverageScore`. -/
@@ -409,6 +512,22 @@ theorem meanCandidatePotential_scaled_read_le [DecidableEq Y] (parse : Y → Vie
         (∑ u, ‖ψ u‖ ^ 2) + (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
   rw [meanCandidatePotential_succ]
   exact scaledCoverageScore_read_le fallback _ bound hb
+    (fun y => ⟨meanCandidatePotential_nonneg parse n _, hcap y⟩) ψ
+
+/-- An honest signing read controls the scaled `κ`-mean backward coverage whenever all
+successor ledgers, including those that trigger a stopping rule, satisfy the supplied mean
+bound. -/
+theorem meanCandidatePotential_scaledKappa_read_le [DecidableEq Y] {κ : ℝ}
+    (hκ : κ ∈ Set.Ioc 0 1) (parse : Y → View) (n : ℕ)
+    (d : Disclosures) (bound : ℝ) (hb : 0 < bound)
+    (hcap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ bound)
+    (fallback : Y) (ψ : Option Y → ℂ) :
+    ∑ y, scaledKappaScore κ bound (meanCandidatePotential parse n (disclose d (parse y))) *
+        readMass fallback {y} ψ ≤
+      scaledKappaScore κ bound (meanCandidatePotential parse (n + 1) d) *
+        (∑ u, ‖ψ u‖ ^ 2) + (kappaReserve κ * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  rw [meanCandidatePotential_succ]
+  exact scaledKappaScore_read_le hκ fallback _ bound hb
     (fun y => ⟨meanCandidatePotential_nonneg parse n _, hcap y⟩) ψ
 
 /-- The ideal probability of crossing the ledger threshold, multiplied by the threshold, is

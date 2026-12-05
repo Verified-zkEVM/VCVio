@@ -94,13 +94,14 @@ private theorem covered_value (parse : Y → View) (v : View) (n : ℕ) (d : Dis
 
 open Classical in
 /-- On a valid fibre, reading an eligible forgery address costs at most the square root
-of the backward mean times the empty-cell amplitude beyond the joint score. -/
-theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
+of the backward mean times the empty-cell amplitude beyond the joint `κ`-score. -/
+theorem unionKappaScore_terminal_read_mean_le {X : Type} [DecidableEq X] {κ : ℝ}
+    (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View) (τ : ℝ)
     (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
     (fresh : a ∈ eligible) (fallback : Y)
     (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
     √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
-      √(∑ u, coverageScore (unionProbability parse τ
+      √(∑ u, kappaScore κ (unionProbability parse τ
         (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
         √(meanCandidatePotential parse n d * ‖ψ none‖ ^ 2) := by
   classical
@@ -115,13 +116,15 @@ theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y �
         simp [s]
       _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun y _ _ =>
         (completionPotential_mem_Icc ..).1
-  let f (u : Option Y) := coverageScore (unionProbability parse τ
+  let f (u : Option Y) := kappaScore κ (unionProbability parse τ
     (eligibleViews parse eligible (Function.update D a u)) n d)
   have marked (y : Y) (hy : y ∈ s) : f (some y) = 1 := by
-    refine unionScore_of_covered parse τ _ ?_ n d (Finset.mem_filter.mp hy).2
+    dsimp only [f]
+    rw [unionProbability_of_covered parse τ _ ?_ n d (Finset.mem_filter.mp hy).2,
+      kappaScore_one_right]
     rw [eligibleViews_update]
     simp [fresh]
-  have hn u : 0 ≤ f u := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
+  have hn u : 0 ≤ f u := (kappaScore_mem_Icc hκ (unionProbability_mem_Icc ..)).1
   apply (sqrt_readMass_le fallback s ψ valid).trans
   apply add_le_add (Real.sqrt_le_sqrt ?_)
     (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right dens (sq_nonneg _)))
@@ -133,6 +136,20 @@ theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y �
       Finset.sum_congr rfl fun y hy => by rw [marked y hy, one_mul]
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
       mul_nonneg (hn _) (sq_nonneg _)
+
+open Classical in
+/-- On a valid fibre, reading an eligible forgery address costs at most the square root
+of the backward mean times the empty-cell amplitude beyond the joint score. -/
+theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
+    (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
+    (fresh : a ∈ eligible) (fallback : Y)
+    (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
+    √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
+      √(∑ u, coverageScore (unionProbability parse τ
+        (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
+        √(meanCandidatePotential parse n d * ‖ψ none‖ ^ 2) := by
+  simpa only [kappaScore_one_left] using unionKappaScore_terminal_read_mean_le
+    ⟨zero_le_one, le_rfl⟩ parse τ n d eligible D a fresh fallback ψ valid
 
 open Classical in
 /-- Below the ledger threshold, the threshold bounds the empty-cell contribution to

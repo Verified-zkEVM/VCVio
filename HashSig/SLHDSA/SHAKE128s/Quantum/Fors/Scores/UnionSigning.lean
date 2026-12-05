@@ -39,18 +39,19 @@ private theorem restore_update (a : X) (t : Rest (Y := Y) a) (u : Option Y) :
   by_cases h : i = a <;> simp [restore, Equiv.funSplitAt_symm_apply, h]
 
 omit [Fintype X] in
-private theorem fibre_score_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+private theorem fibre_score_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (parse : Y → View) (τ : ℝ)
+    (n : ℕ) (d : Disclosures)
     (eligible : Finset X) (a : X) (t : Rest (Y := Y) a) (fallback : Y) (φ : Option Y → ℂ) :
-    (∑ y, ∑ u, coverageScore (unionProbability parse τ
+    (∑ y, ∑ u, kappaScore κ (unionProbability parse τ
         (eligibleViews parse (eligible.erase a) (restore a t u)) n (disclose d (parse y))) *
         ‖readBranch fallback y φ u‖ ^ 2) ≤
-      (∑ u, coverageScore (unionProbability parse τ (eligibleViews parse eligible (restore a t u))
-        (n + 1) d) * ‖φ u‖ ^ 2) + 5 * ∑ y, ‖φ (some y)‖ ^ 2 := by
+      (∑ u, kappaScore κ (unionProbability parse τ (eligibleViews parse eligible (restore a t u))
+        (n + 1) d) * ‖φ u‖ ^ 2) + kappaReserve κ * ∑ y, ‖φ (some y)‖ ^ 2 := by
   have same (u) := eligibleViews_erase_update parse eligible (restore a t none) a u
   simp only [restore_update] at same
   simp_rw [same, ← Finset.mul_sum]
   simpa only [restore_update, readMass, Finset.sum_singleton] using
-    unionScore_sign_read_le parse τ n d eligible (restore a t none) a fallback φ
+    unionKappaScore_sign_read_le hκ parse τ n d eligible (restore a t none) a fallback φ
 
 /-- Incoming mass on the occupied cell of a uniformly selected signing address. -/
 noncomputable def signingOccupiedMass (addr : E → R → X) (ψ : E → Database X Y → ℂ) : ℝ :=

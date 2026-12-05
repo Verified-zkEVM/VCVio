@@ -281,6 +281,22 @@ theorem freshReadWeight_add_occupancy_le (addr : R ↪ X) (mask : Finset X)
   rw [hk]
   linarith
 
+/-- The live joint `κ`-score and its occupancy reserve contract on a fresh signing read.
+Only the actual digest address is removed from forgery eligibility. -/
+theorem freshReadWeight_kappaCoverage_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (parse : Y → View)
+    (τ : ℝ) (n : ℕ)
+    (d : Disclosures) (eligible mask : Finset X) (addr : R ↪ X) (counted : ∀ r, addr r ∈ mask)
+    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ} (positive : ρ.PosSemidef) :
+    let rate := kappaReserve κ / (Fintype.card R : ℝ)
+    freshReadWeight addr (fun r y db =>
+      kappaDatabaseScore κ parse τ n (disclose d (parse y)) (eligible.erase (addr r)) db +
+        rate * occupiedCount (mask \ Finset.univ.map addr) db) ρ ≤
+      databaseWeight (fun db => kappaDatabaseScore κ parse τ (n + 1) d eligible db +
+        rate * occupiedCount mask db) ρ := by
+  apply freshReadWeight_add_occupancy_le addr mask counted _ _ (kappaReserve κ) _ positive
+  intro r t v
+  exact fibre_score_le hκ parse τ n d eligible (addr r) t 0 v
+
 /-- The live candidate score and its occupancy reserve contract on a fresh signing
 read. Only the actual digest address is removed from forgery eligibility. -/
 theorem freshReadWeight_coverage_le (parse : Y → View) (τ : ℝ) (n : ℕ)
@@ -292,9 +308,29 @@ theorem freshReadWeight_coverage_le (parse : Y → View) (τ : ℝ) (n : ℕ)
         rate * occupiedCount (mask \ Finset.univ.map addr) db) ρ ≤
       databaseWeight (fun db => databaseScore parse τ (n + 1) d eligible db +
         rate * occupiedCount mask db) ρ := by
-  apply freshReadWeight_add_occupancy_le addr mask counted _ _ 5 _ positive
-  intro r t v
-  exact fibre_score_le parse τ n d eligible (addr r) t 0 v
+  simpa only [kappaDatabaseScore_one_apply, kappaReserve_one] using
+    freshReadWeight_kappaCoverage_le ⟨one_pos, le_rfl⟩ parse τ n d eligible mask addr counted
+      positive
+
+/-- Under a ceiling on every successor mean, scoring the actual fresh signing
+posts contracts the scaled `κ`-mean together with the retired occupancy reserve. -/
+theorem freshReadWeight_kappaMean_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (parse : Y → View) (n : ℕ)
+    (d : Disclosures) (bound : ℝ)
+    (hb : 0 < bound) (cap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ bound)
+    (mask : Finset X) (addr : R ↪ X) (counted : ∀ r, addr r ∈ mask)
+    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ} (positive : ρ.PosSemidef) :
+    let rate := kappaReserve κ * bound / Fintype.card R
+    freshReadWeight addr (fun _ y db =>
+      scaledKappaScore κ bound (meanCandidatePotential parse n (disclose d (parse y))) +
+        rate * occupiedCount (mask \ Finset.univ.map addr) db) ρ ≤
+      databaseWeight (fun db =>
+        scaledKappaScore κ bound (meanCandidatePotential parse (n + 1) d) +
+          rate * occupiedCount mask db) ρ := by
+  apply freshReadWeight_add_occupancy_le addr mask counted _ _ (kappaReserve κ * bound) _
+    positive
+  intro _ _ v
+  simpa only [readMass, Finset.sum_singleton, Finset.mul_sum] using
+    meanCandidatePotential_scaledKappa_read_le hκ parse n d bound hb cap 0 v
 
 /-- Under a ceiling on every successor mean, scoring the actual fresh signing
 posts contracts the scaled mean together with the retired occupancy reserve. -/
@@ -308,10 +344,9 @@ theorem freshReadWeight_mean_le (parse : Y → View) (n : ℕ) (d : Disclosures)
         rate * occupiedCount (mask \ Finset.univ.map addr) db) ρ ≤
       databaseWeight (fun db => scaledCoverageScore bound (meanCandidatePotential parse (n + 1) d) +
         rate * occupiedCount mask db) ρ := by
-  apply freshReadWeight_add_occupancy_le addr mask counted _ _ (5 * bound) _ positive
-  intro _ _ v
-  simpa only [readMass, Finset.sum_singleton, Finset.mul_sum] using
-    meanCandidatePotential_scaled_read_le parse n d bound hb cap 0 v
+  simpa only [scaledKappaScore_one_left, kappaReserve_one] using
+    freshReadWeight_kappaMean_le ⟨one_pos, le_rfl⟩ parse n d bound hb cap mask addr counted
+      positive
 
 /-- The backward overflow score and the unsigned occupancy reserve contract
 across the full fresh signing instrument, including guard-crossing answers. -/
