@@ -357,10 +357,12 @@ private noncomputable def coupledMerkleWin : ProbComp Bool := do
 private theorem merkleExperiment_eq_coupledWin :
     SM_DT_TCR_Experiment (merkleTargetCollisionAdversary P enc K I A) =
       coupledMerkleWin P enc K I A := by
+  change SM_DT_TCR_Experiment
+    (merkleTargetCollisionAdversaryAtCapacity P enc K I A (merkleTcrProblem P).numTargets) = _
   unfold SM_DT_TCR_Experiment coupledMerkleWin
-  simp only [merkleTargetCollisionAdversary]
+  simp only [merkleTargetCollisionAdversaryAtCapacity]
   refine bind_congr fun pp => ?_
-  rw [tcrIntervalSetup_run P I pp]
+  rw [tcrIntervalSetup_run P I pp _ le_rfl]
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun starts => ?_
   refine bind_congr fun fillers => ?_
