@@ -147,6 +147,15 @@ theorem fillerQueries_bound (I : Interval h)
     p.fillerDigest (fun node : Subtree.FrontierNode I =>
       (.filler pp node.val.1 node.val.2 : GXMSS.Interval.PRFDerived.Query PP M h v))
 
+/-- The full interval has no frontier nodes, so the filler sampler makes no queries. -/
+theorem fillerQueries_full (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (pp : PP) :
+    fillerQueries (M := M) (v := v) (Interval.full h) p pp = pure isEmptyElim := by
+  have hzero := fillerQueries_bound (M := M) (v := v) (Interval.full h) p pp
+  rw [Fintype.card_of_isEmpty] at hzero
+  obtain ⟨fillers, hfillers⟩ := isTotalQueryBound_zero_iff.mp hzero
+  exact hfillers.trans (congrArg pure (Subsingleton.elim fillers _))
+
 /-- With the real PRF at `key`, the start queries return the starts the scheme derives from
 `key`. -/
 theorem startQueries_real

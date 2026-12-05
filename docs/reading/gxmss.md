@@ -4,8 +4,9 @@
 security bounds of Drake, Khovratovich, Kudinov and Wagner,
 [*Hash-Based Multi-Signatures for Post-Quantum Ethereum*](https://eprint.iacr.org/2025/055).
 The security development uses the interval scheme first. Complete-tree bounds
-specialize it to the full range. The PRF variant derives the public seed, chain
-starts and retry randomizers from one key. The interval variant also derives
+specialize it to the full range. Remark 7 of the paper proposes deriving the secret
+key with a PRF. The Lean variant also derives the public seed and retry randomizers
+from the same key as the chain starts. The interval variant also derives
 a digest for each maximal inactive subtree.
 
 ## Construction and correctness
@@ -108,9 +109,10 @@ that response. Projections of the same response need not be independent.
 The scheme samples its actual `prf.keygen`.
 
 [`Security/Interval/PRFDerivedUnforgeability.lean`](../../HashSig/GXMSS/Security/Interval/PRFDerivedUnforgeability.lean)
-adds one native PRF advantage to the interval bound. The endpoint uses four
-projection laws: the actual public-seed distribution, uniform chain starts,
-uniform retry randomizers, and uniform filler digests. Its function-query cap
+adds one native PRF advantage to the interval bound. Its used-frontier theorem requires
+the actual public-seed distribution, uniform chain starts and uniform retry randomizers.
+It requires uniform filler digests when the interval has a frontier node.
+The four-law corollary applies a global filler law to any interval. The function-query cap
 is `1 + L*v + F + qs*K`, where `F` is the frontier cardinality. Eager retry
 suffixes are charged even after an earlier success. This counts function calls,
 including repeats, rather than distinct cache misses or running time.
@@ -137,11 +139,13 @@ and
 [`CompletePRFEndpointApplication.lean`](../../HashSigTest/GXMSS/CompletePRFEndpointApplication.lean)
 expand the six direct terms and the additional PRF advantage in the derived scheme. The
 [`PRFProductResponse.lean`](../../HashSigTest/GXMSS/PRFProductResponse.lean)
-fixture proves the projection laws, proves its captured key distribution is
-nonuniform, and applies interior, complete and full-range interval endpoints.
+fixture applies the interior, complete and full-range interval bounds. A start query
+returns true with probability one third in its real game and one half in its ideal game.
+A signature from the real signer carries the one-third law in its randomizer.
 Its full-range filler projection fails the global filler law, while the
-three-law theorem still applies. Separate singleton-code tests exercise the
-`NoMaximumOutput` core without assuming two codewords.
+three-law theorem still applies. The
+[singleton-code test](../../HashSigTest/GXMSS/PRFCompleteSingleton.lean) also records
+the seed, chain start and both retry inputs in order when the first retry succeeds.
 
 Generic encodings, retry, chains, checksums, Merkle adapters and oracle
 simulation belong below `HashSig` in VCVio or ToMathlib. GXMSS construction and

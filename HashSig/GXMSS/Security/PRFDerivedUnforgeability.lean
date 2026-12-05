@@ -20,8 +20,8 @@ public section
 namespace GXMSS.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
 open MeasureTheory
-open GXMSS.Interval.PRFDerived.Unforgeability
-  (ideal_adaptive_strong_correspondence_of_used_frontier usedFillerSamplingLaw_full)
+open GXMSS.Interval.Unforgeability
+  (strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound)
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- The original three-family native ideal strong game equals the direct complete game. -/
@@ -38,11 +38,16 @@ theorem ideal_adaptive_strong_correspondence [SampleableType H] [SampleableType 
     (hretry : RetrySamplingLaw p) :
     𝒟[PRFScheme.prfIdealExperiment (randgenPRFReduction hash enc p budget adv)] =
       𝒟[(GXMSS.scheme hash enc budget).strongUnforgeableExperiment adv] := by
-  classical
-  rw [randgenPRFReduction_ideal_fullRange,
-    ← GXMSS.Interval.strongUnforgeableExperiment_full hash enc budget adv]
-  exact ideal_adaptive_strong_correspondence_of_used_frontier hash enc (intervalProjection p)
-    budget _ adv hseed hstart hretry (usedFillerSamplingLaw_full _)
+  let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
+    (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) := ⊤
+  have h := ideal_interaction_correspondence hash enc p budget adv hseed hstart hretry
+  unfold IdealInteractionCorrespondence at h
+  have hobserve := (EvalDistEq.of_evalDist_eq h).map (SyncSignatureAlg.strongValid
+    (GXMSS.scheme hash enc budget))
+  unfold randgenPRFReduction PRFScheme.prfIdealExperiment
+    SyncSignatureAlg.strongUnforgeableExperiment
+  rw [simulateQ_map, StateT.run'_map']
+  exact hobserve.evalDist_eq
 
 /-- The actual-keygen complete game is bounded by its native PRF hop and the direct game. -/
 theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
@@ -150,16 +155,11 @@ theorem strong_unforgeability_power_of_two_reduction_bound
       (GXMSS.PRFDerived.scheme hash enc prf p budget)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoStrongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
-  have hbase := GXMSS.Interval.Unforgeability.strong_unforgeability_power_of_two_reduction_bound
-    hash enc budget qs (Interval.full h) hv hw hnonmax adv hqueries
-  have hcomplete : SyncSignatureAlg.strongUnforgeableAdvantage (GXMSS.scheme hash enc budget)
-      ProbCompRuntime.probComp adv ≤
-      GXMSS.Interval.Unforgeability.powerOfTwoStrongUnforgeabilityBound
-        hash enc budget qs (Interval.full h) hv hw adv := by
-    simpa only [SyncSignatureAlg.strongUnforgeableAdvantage,
-      GXMSS.Interval.strongUnforgeableExperiment_full] using hbase
-  exact (adaptive_strong_additive_bound hash enc prf p budget adv hseed hstart hretry).trans
-    (add_le_add_right hcomplete _)
+  have hsharp := strong_unforgeability_reduction_bound hash enc prf p budget qs hv hw hnonmax adv
+    hqueries hseed hstart hretry
+  have hle := strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound
+    hash enc budget qs (Interval.full h) hv hw adv
+  exact hsharp.trans (add_le_add_right hle _)
 
 /-- Two distinct global codewords derive all complete sharp-bound encoding premises. -/
 theorem strong_unforgeability_reduction_bound_of_two_codewords
@@ -178,26 +178,14 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
     (hretry : RetrySamplingLaw projection) :
-    let hv : 0 < v := by
-      have := enc.two_le_length_of_two_codewords htwo
-      omega
-    let hw : 0 < w := by
-      by_contra hz
-      have hw0 : w = 0 := by omega
-      have hr := enc.two_le_radix_of_two_codewords htwo
-      simp [hw0] at hr
+    let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
+    let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
+      simpa [hz] using enc.two_le_radix_of_two_codewords htwo
     SyncSignatureAlg.strongUnforgeableAdvantage
       (GXMSS.PRFDerived.scheme hash enc prf projection budget)
       ProbCompRuntime.probComp adv ≤
       strongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
-  have hv : 0 < v := by
-    have := enc.two_le_length_of_two_codewords htwo
-    omega
-  have hw : 0 < w := by
-    by_contra hz
-    have hw0 : w = 0 := by omega
-    have hr := enc.two_le_radix_of_two_codewords htwo
-    simp [hw0] at hr
+  intro hv hw
   exact strong_unforgeability_reduction_bound hash enc prf projection budget qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries hseed hstart hretry
 
@@ -218,26 +206,14 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
     (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
     (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
     (hretry : RetrySamplingLaw projection) :
-    let hv : 0 < v := by
-      have := enc.two_le_length_of_two_codewords htwo
-      omega
-    let hw : 0 < w := by
-      by_contra hz
-      have hw0 : w = 0 := by omega
-      have hr := enc.two_le_radix_of_two_codewords htwo
-      simp [hw0] at hr
+    let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
+    let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
+      simpa [hz] using enc.two_le_radix_of_two_codewords htwo
     SyncSignatureAlg.strongUnforgeableAdvantage
       (GXMSS.PRFDerived.scheme hash enc prf projection budget)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoStrongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
-  have hv : 0 < v := by
-    have := enc.two_le_length_of_two_codewords htwo
-    omega
-  have hw : 0 < w := by
-    by_contra hz
-    have hw0 : w = 0 := by omega
-    have hr := enc.two_le_radix_of_two_codewords htwo
-    simp [hw0] at hr
+  intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound hash enc prf projection budget qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries hseed hstart hretry
 

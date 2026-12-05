@@ -52,18 +52,6 @@ private theorem startQueries_complete (p : GXMSS.PRFDerived.Interpretation PP H 
   rw [allQueriesSatisfy_map_iff, allQueriesSatisfy_query_iff]
   trivial
 
-private theorem fillerQueries_complete
-    (p : GXMSS.PRFDerived.Interpretation PP H R Response) (pp : PP) :
-    AllQueriesSatisfy
-      (GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries (M := M) (v := v)
-        (Interval.full h) (intervalProjection p) pp) completeQuery := by
-  have hz := GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_bound
-    (M := M) (v := v) (Interval.full h) (intervalProjection p) pp
-  simp only [Fintype.card_of_isEmpty] at hz
-  obtain ⟨fillers, hfillers⟩ := isTotalQueryBound_zero_iff.mp hz
-  rw [hfillers]
-  exact allQueriesSatisfy_pure _ _
-
 private theorem oracleSign_complete (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
@@ -153,7 +141,8 @@ theorem fullRange_interaction_complete [DecidableEq H]
     intro pp
     apply allQueriesSatisfy_bind (startQueries_complete p pp)
     intro starts
-    exact allQueriesSatisfy_bind (fillerQueries_complete p pp) (fun _ => allQueriesSatisfy_pure _ _)
+    simp only [GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_full, pure_bind]
+    exact allQueriesSatisfy_pure _ _
   intro keys
   apply allQueriesSatisfy_bind _ (fun _ => allQueriesSatisfy_pure _ _)
   apply (allQueriesSatisfy_of_forall (fun _ => True.intro) _).simulateQ_run
@@ -318,7 +307,8 @@ theorem functionQueryCount_fullRange (h v qs budget : ℕ) :
         (Interval.full h) v qs budget = functionQueryCount h v qs budget := by
   exact GXMSS.Interval.PRFDerived.Unforgeability.functionQueryCount_full h v qs budget
 
-/-- The complete distinguisher charges every signing request and every eager retry coordinate. -/
+/-- The cap counts setup once and allows a full retry budget per signing request.
+Repeated requests at an already used epoch issue no retry queries. -/
 theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
@@ -333,24 +323,6 @@ theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
   rw [← functionQueryCount_fullRange]
   exact GXMSS.Interval.PRFDerived.Unforgeability.prfReduction_functionQuery_bound
     hash enc (intervalProjection p) qs budget (Interval.full h) adv hbound
-
-private theorem fillerQueries_full_congr
-    (p q : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
-    GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries (M := M) (v := v)
-        (Interval.full h) p pp =
-      GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries
-        (Interval.full h) q pp := by
-  have hp := GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_bound
-    (M := M) (v := v) (Interval.full h) p pp
-  have hq := GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_bound
-    (M := M) (v := v) (Interval.full h) q pp
-  simp only [Fintype.card_of_isEmpty] at hp hq
-  obtain ⟨left, hleft⟩ := isTotalQueryBound_zero_iff.mp hp
-  obtain ⟨right, hright⟩ := isTotalQueryBound_zero_iff.mp hq
-  rw [hleft, hright]
-  congr 1
-  funext node
-  exact isEmptyElim node
 
 /-- The whole full-range interaction is independent of its unused filler projection. -/
 theorem adaptiveInteraction_fullRange_projection [DecidableEq H]
@@ -371,7 +343,7 @@ theorem adaptiveInteraction_fullRange_projection [DecidableEq H]
   intro pp
   apply bind_congr
   intro starts
-  rw [fillerQueries_full_congr p (intervalProjection p.toComplete)]
+  simp only [GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_full, pure_bind]
   rfl
 
 /-- The actual interval distinguisher at full range is the embedded three-family program. -/
