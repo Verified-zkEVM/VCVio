@@ -26,9 +26,9 @@ one family of machine certificates. The program returns whether the adversary gu
 `presentation` presents the requests by three kinds, each with its own payload and answer
 encodings. `SigmaAccess.of_isPPTOn` gives the certificate of the indexed sum from those of the
 adversary stages and the fair coin, and `SigmaAccess.of_equiv` carries it to `runRequest`. The
-derivation makes one `IsPolyRealizableBy.bindWith` per bind and one
-`isPolyRealizableBy_handledCall` per request, each with a polynomial-time payload map, and
-`isPolyRealizableBy_ofFn` scores the guess. `AdversaryRealization.machine` chooses its machine and
+derivation makes one `IsPolyRealizableOn.bindWith` per bind and one
+`isPolyRealizableOn_handledCall` per request, each with a polynomial-time payload map, and
+`isPolyRealizableOn_ofFn` scores the guess. `AdversaryRealization.machine` chooses its machine and
 clock from the certificate.
 -/
 
@@ -194,23 +194,23 @@ theorem ddhReduction_isPPT {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
       | .coin => isPPTOn_uniform_bool encUnit
       | .guess => hA.guess).of_equiv presentation (runRequest adv) fun
     | ⟨.choose, _⟩ | ⟨.coin, _⟩ | ⟨.guess, _⟩ => congrArg Cslib.ProbComp.eval (id_map _).symm
-  refine IsPolyRealizableBy.isPPTOn (bd := boundary F encBool) (program := reductionSource F) _
+  refine IsPolyRealizableOn.isPPTOn (bd := boundary F encBool) (program := reductionSource F) _
     access.isPPTOn ?_
   -- Choose on the parameter and the public key.
-  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+  refine IsPolyRealizableOn.bindWith (isPolyRealizableOn_handledCall
     (bd := boundary F (Encryption.encChoiceOut encBits)) access Kind.choose
     (payload := fun x => (x.secParam, publicKey F x)) (by unfold publicKey; fun_prop)
     (ComputableInPolyTime.snd _ _)) ?_
   -- Flip the coin, beside the choice and the DDH input.
-  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+  refine IsPolyRealizableOn.bindWith (isPolyRealizableOn_handledCall
     (bd := (boundary F (Encryption.encChoiceOut encBits)).strongMid encBool) access Kind.coin
     (.const ()) (ComputableInPolyTime.snd _ _)) ?_
   -- Guess on the saved state and the challenge ciphertext, beside the coin.
-  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+  refine IsPolyRealizableOn.bindWith (isPolyRealizableOn_handledCall
     (bd := ((boundary F (Encryption.encChoiceOut encBits)).strongMid encBool).strongMid encBool)
     access Kind.guess (payload := fun p => (p.2.2.secParam, p.2.1.2, challenge F p.2.2 p.2.1 p.1))
     (by unfold challenge oneTimeChoice; fun_prop) (ComputableInPolyTime.snd _ _)) ?_
   -- Compare the guess with the coin.
-  exact isPolyRealizableBy_ofFn (show ComputableInPolyTime _ _ _ by fun_prop)
+  exact isPolyRealizableOn_ofFn (show ComputableInPolyTime _ _ _ by fun_prop)
 
 end VCVioFrontier.ElGamal

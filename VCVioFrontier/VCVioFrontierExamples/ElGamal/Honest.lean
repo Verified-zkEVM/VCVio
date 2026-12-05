@@ -55,15 +55,20 @@ theorem wordScheme_decrypt (n : ℕ) (sk ct : List Bool) :
   Honest.liftM_decrypt F desc n sk ct
 
 /-- All three installed algorithms run in uniform probabilistic polynomial time, including
-the option-valued result of decryption. -/
+the option-valued result of decryption. Each is the derivation of its honest program against the
+sampler's certificate. -/
 theorem wordScheme_efficient (hd : ComputableInPolyTime desc encUnary F.encDesc) :
     IsPPTOn encUnary (encPair encBits encBits) (fun n => (wordScheme F desc n).keygen) ∧
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => (wordScheme F desc n).encrypt pk m) ∧
     IsPPTOn (encKeyedInput encBits) (encOption encBits)
-      (fun ⟨n, sk, ct⟩ => (wordScheme F desc n).decrypt sk ct) :=
-  ⟨(Honest.keygen_realized F hd).isPPTOn, (Honest.encrypt_realized F hd).isPPTOn,
-    (Honest.decrypt_realized F hd).isPPTOn⟩
+      (fun ⟨n, sk, ct⟩ => (wordScheme F desc n).decrypt sk ct) := by
+  -- The derivation rules decide equality of requests, supplied classically here, so the
+  -- statement needs none.
+  classical
+  -- Each derivation fixes its boundary before the sampler's certificate is checked against it.
+  refine ⟨(Honest.keygen_realized F hd).isPPTOn _ ?_, (Honest.encrypt_realized F hd).isPPTOn _ ?_,
+    (Honest.decrypt_realized F hd).isPPTOn _ ?_⟩ <;> exact (Honest.sample_access F).isPPTOn
 
 /-- Every supported honest key and encryption of a group element decrypts to the original word. -/
 theorem wordScheme_decrypt_encrypt (n : ℕ) (m : F.Carrier (desc n))

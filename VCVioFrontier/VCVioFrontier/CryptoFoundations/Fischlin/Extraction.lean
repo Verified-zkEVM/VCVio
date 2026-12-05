@@ -35,11 +35,12 @@ On the flat input, `flatFindWitness` is the search of `fischlinFindWitness`
 (`flatFindWitness_flatView`). It goes over the proof's entries numbered by repetition, then over
 the log's records, and returns the first record that `inspect` accepts.
 
-The certificate is a derivation from the realizability rules, with no machine built by hand. Two
-nested `IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime` cover the search, whose steps are
-pure. `IsPolyRealizableWithSilent.bindWith` and `IsPolyRealizableWithSilent.branch` act on its
-result, with `isPolyRealizableWithSilent_handledCall` for the one call of the Σ-extractor. The
-machine reads the flat input off the encoded input through `ComputableInPolyTime.sigmaView`.
+The certificate is a derivation from the realizability rules on every input, with no machine
+built by hand. Two nested `IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime` cover the
+search, whose steps are pure. `IsPolyRealizableWithSilentOn.bindWith` and
+`IsPolyRealizableWithSilentOn.branch` act on its result, with
+`isPolyRealizableWithSilentOn_handledCall` for the one call of the Σ-extractor. The machine reads
+the flat input off the encoded input through `ComputableInPolyTime.sigmaView`.
 -/
 
 public section
@@ -282,32 +283,33 @@ theorem onlineExtract_isPPTOn
     fun position answer =>
       answer ∈ (Cslib.ProbComp.eval ((Handler.sigma procedure) position)).support
   -- The records of the log against one proof entry.
-  have hinner := IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime
+  have hinner := IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime
     (bd := (searchBoundary eS eC eCh eR eM eW (encTranscripts eCh eR)).withInput
       (encPair (encFlatExtractorInput eS eC eCh eR eM) (encEntry eC eCh eR)))
-    access.position (elemEnc := encRecord eS eC eCh eR eM) (allows := allows)
+    access.position (elemEnc := encRecord eS eC eCh eR eM) (allows := allows) (s := Set.univ)
     (step := fun p record => pure (inspect σ p.1.1 (p.1.2.1.map Prod.fst) p.2 record))
-    (isPolyRealizableWithSilent_ofFn (computableInPolyTime_inspect σ hverify))
+    (isPolyRealizableWithSilentOn_ofFn (s := Set.univ) (computableInPolyTime_inspect σ hverify))
     (list := fun p => p.1.2.2) (by unfold encFlatExtractorInput; fun_prop)
+    fun _ _ _ _ => Set.mem_univ _
   -- The proof's entries numbered by repetition.
   have hentries : ComputableInPolyTime
       (fun z : FlatExtractorInput Stmt Commit Chal Resp M => z.2.1.zipIdx)
       (encFlatExtractorInput eS eC eCh eR eM) (encList (encEntry eC eCh eR)) := by
     unfold encFlatExtractorInput
     fun_prop
-  have hsearch := IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime
+  have hsearch := IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime
     (bd := searchBoundary eS eC eCh eR eM eW (encTranscripts eCh eR)) access.position
-    (elemEnc := encEntry eC eCh eR) (allows := allows)
+    (elemEnc := encEntry eC eCh eR) (allows := allows) (s := Set.univ)
     (step := fun z entry =>
       z.2.2.findSomeM? fun record => pure (inspect σ z.1 (z.2.1.map Prod.fst) entry record))
-    hinner hentries
+    hinner hentries fun _ _ _ _ => Set.mem_univ _
   -- The call of the Σ-extractor on the transcripts found, or no witness.
-  have hcall := isPolyRealizableWithSilent_handledCall
+  have hcall := isPolyRealizableWithSilentOn_handledCall
     (bd := (searchBoundary eS eC eCh eR eM eW (encOption eW)).withInput (encTranscripts eCh eR))
     access () (payload := id) (g := fun p : (Chal × Resp × Chal × Resp) × Wit => some p.2)
-    ComputableInPolyTime.id' ((ComputableInPolyTime.optionSome _).comp
+    (s := Set.univ) ComputableInPolyTime.id' ((ComputableInPolyTime.optionSome _).comp
       (ComputableInPolyTime.snd _ _))
-  have hnone := isPolyRealizableWithSilent_ofFn (allows := allows)
+  have hnone := isPolyRealizableWithSilentOn_ofFn (allows := allows) (s := Set.univ)
     (bd := (((searchBoundary eS eC eCh eR eM eW (encOption eW)).withInput
       (encTranscripts eCh eR)).withSilent).withInput encUnit)
     (f := fun _ : Unit => (none : Option Wit)) (.const none)
@@ -319,26 +321,27 @@ theorem onlineExtract_isPPTOn
       (encSum (encTranscripts eCh eR) encUnit) :=
     ComputableInPolyTime.optionElimWithInput (by fun_prop) (.const _)
       ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _))
-  have hbranch : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
+  -- Either side of the test runs on every input.
+  have hbranch : IsPolyRealizableWithSilentOn StepClass.multiTapePolyTime
       (((searchBoundary eS eC eCh eR eM eW (encTranscripts eCh eR)).withOut
         (encOption (encTranscripts eCh eR))).withSilent.strongMid (encOption eW))
-      allows fun pair => Sum.elim
+      allows Set.univ fun pair => Sum.elim
         (fun q => FreeM.lift (P := ExtractCall Chal Resp Wit) (sigma.mk () q) >>= fun w =>
           pure (some w))
         (fun _ => pure none) (pair.1.elim (Sum.inr ()) Sum.inl) :=
-    hcall.branch hnone htest
+    (hcall.branch hnone htest).mono fun _ _ => by simp
   have hprog := hsearch.bindWith (outRep := encOption eW)
     (next := fun _ (found : Option (Chal × Resp × Chal × Resp)) => Sum.elim
       (fun q => FreeM.lift (P := ExtractCall Chal Resp Wit) (sigma.mk () q) >>= fun w =>
         pure (some w))
       (fun _ => pure none) (found.elim (Sum.inr ()) Sum.inl))
-    hbranch
+    (hbranch.mono fun _ _ => Set.mem_univ _)
   have hview : ComputableInPolyTime (fun z : ExtractorInput Stmt Commit Chal Resp M =>
       flatView z.1 z.2) (encExtractorInput eS eC eCh eR eM)
       (encFlatExtractorInput eS eC eCh eR eM) :=
     (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.sigmaView (encPair encUnary encUnary)
       (encFlatExtractorInput eS eC eCh eR eM) flatView fun _ _ => rfl)
-  refine ((IsPolyRealizableWithSilent.isPPTOn
+  refine ((IsPolyRealizableWithSilentOn.isPPTOn
     (bd := searchBoundary eS eC eCh eR eM eW (encOption eW)) (Handler.sigma procedure)
     access.isPPTOn hprog).preprocess hview).congr fun z => congrArg Cslib.ProbComp.eval ?_
   obtain ⟨⟨ρ, b⟩, x, π, log⟩ := z

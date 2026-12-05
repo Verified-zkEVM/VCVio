@@ -50,16 +50,16 @@ An internal vertex emits a vertex with that label and pushes the labels of its c
 inspection per entry, stopping at the first match. The scan makes the requests of `treeAtProg` in
 the same order and emits the output tree in preorder (`foldlM_treeAtStepProg_eq`).
 
-The certificate is a derivation from the realizability rules, with no machine built by hand. A
-presentation of the interface by its two kinds of request carries the certificates of the
-implementation to the calls (`SigmaAccess.of_isPPTOn`, `SigmaAccess.of_equiv`). Each request is
-`isPolyRealizableWithSilent_handledCall`, the search of the log is
-`IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime`, the choice between searching and not is
-`IsPolyRealizableWithSilent.branch`, and the scan is
-`IsPolyRealizableWithSilent.foldlM_multiTapePolyTime`. The scan state stays polynomial because every
-label is the root or a child label in the log, whatever the inspections answer, and the stack grows
-by at most one per step. `IsPolyRealizableWithSilent.mapResult` reads the tree off the visited
-vertices.
+The certificate is a derivation from the realizability rules on every input, with no machine
+built by hand. A presentation of the interface by its two kinds of request carries the certificates
+of the implementation to the calls (`SigmaAccess.of_isPPTOn`, `SigmaAccess.of_equiv`). Each request
+is `isPolyRealizableWithSilentOn_handledCall`, the search of the log is
+`IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime`, the choice between searching and not
+is `IsPolyRealizableWithSilentOn.branch`, and the scan is
+`IsPolyRealizableWithSilentOn.foldlM_multiTapePolyTime`. The scan state stays polynomial because
+every label is the root or a child label in the log, whatever the inspections answer, and the stack
+grows by at most one per step. `IsPolyRealizableWithSilentOn.mapResult` reads the tree off the
+visited vertices.
 -/
 
 public section
@@ -637,54 +637,58 @@ theorem treeAtProg_isPPTOn (view : QueryView Query Address Y)
       (encPair (encPair (encSearchInput eQ eA eY) (encSigma eQ fun _ => eY)) encBool)
       (encOption (encPair eY eY)) :=
     ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (.const none)
-  have hinspectCall := isPolyRealizableWithSilent_handledCall
+  have hinspectCall := isPolyRealizableWithSilentOn_handledCall
     (bd := (search.withInput (encPair search.input (encSigma eQ fun _ => eY))).withOut
-      (encOption search.out)) access .inspect hpayload hkeep
-  have hfind := IsPolyRealizableWithSilent.findSomeM?_multiTapePolyTime (bd := search)
+      (encOption search.out)) access .inspect (s := Set.univ) hpayload hkeep
+  have hfind := IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime (bd := search)
     access.position (elemEnc := encSigma eQ fun _ => eY) (step := inspectEntry view)
-    hinspectCall (list := fun d => d.2.1)
+    (s := Set.univ) hinspectCall (list := fun d => d.2.1)
     ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
+    fun _ _ _ _ => Set.mem_univ _
   have hsearch := hfind.bindWith (outRep := encScanState eY)
     (next := fun d found => pure (pushChildren found d.2.2))
-    (isPolyRealizableWithSilent_ofFn computableInPolyTime_pushChildren)
+    (isPolyRealizableWithSilentOn_ofFn computableInPolyTime_pushChildren)
   -- Build the vertex, then the rest of the step: the next state, or the search.
   let scan := treeAtBoundary eQ eA eY (encScanState eY)
-  have hrest : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
+  -- Either side of the test runs on every input.
+  have hrest : IsPolyRealizableWithSilentOn StepClass.multiTapePolyTime
       (((scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withOut
         encUnit).withSilent.strongMid (encScanState eY))
       (fun position answer => answer ∈ (Cslib.ProbComp.eval (impl.toHandler position)).support)
-      fun pair => Sum.elim (fun state => pure (id state)) (searchStep view)
+      Set.univ fun pair => Sum.elim (fun state => pure (id state)) (searchStep view)
         (stepCase pair.2.1.2.1 pair.2.2.1 pair.2.2.2) :=
-    (isPolyRealizableWithSilent_ofFn (bd := (scan.withInput (encScanState eY)).withSilent)
-      (f := id) ComputableInPolyTime.id').branch hsearch computableInPolyTime_stepCase
-  have hnodeCall := isPolyRealizableWithSilent_handledCall
+    ((isPolyRealizableWithSilentOn_ofFn (bd := (scan.withInput (encScanState eY)).withSilent)
+      (s := Set.univ) (f := id) ComputableInPolyTime.id').branch hsearch
+        computableInPolyTime_stepCase).mono fun _ _ => by simp
+  have hnodeCall := isPolyRealizableWithSilentOn_handledCall
     (bd := (scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withOut encUnit)
-    access .node (payload := fun _ => ()) (g := fun _ => ()) (.const ()) (.const ())
+    access .node (payload := fun _ => ()) (g := fun _ => ()) (s := Set.univ) (.const ()) (.const ())
   have hbuild := hnodeCall.bindWith (outRep := encScanState eY)
     (next := fun (z : ExtractorInput Query Address Y × ScanState Y × (Unit ⊕ Address)) _ =>
       Sum.elim (fun state => pure (id state)) (searchStep view) (stepCase z.1.2.1 z.2.1 z.2.2))
-    hrest
-  have hstep : IsPolyRealizableWithSilent StepClass.multiTapePolyTime
+    (hrest.mono fun _ _ => Set.mem_univ _)
+  have hstep : IsPolyRealizableWithSilentOn StepClass.multiTapePolyTime
       (scan.withInput (encPair scan.input (encPair scan.out (encToken eA)))).withSilent
       (fun position answer => answer ∈ (Cslib.ProbComp.eval (impl.toHandler position)).support)
-      fun z => treeAtStepProg view z.1.2.1 z.2.1 z.2.2 :=
+      Set.univ fun z => treeAtStepProg view z.1.2.1 z.2.1 z.2.2 :=
     hbuild.congr fun z => (treeAtStepProg_eq_elim view z.1.2.1 z.2.1 z.2.2).symm
   have hinit : ComputableInPolyTime (fun x : ExtractorInput Query Address Y => ([some x.2.2], []))
       (encExtractorInput eQ eA eY) (encScanState eY) := by
     unfold encExtractorInput
     fun_prop
   obtain ⟨bound, hbound, hle⟩ := exists_scanState_length_le (eA := eA) view hinput
-  have hscan := IsPolyRealizableWithSilent.foldlM_multiTapePolyTime (bd := scan)
-    access.position (elemEnc := encToken eA)
+  have hscan := IsPolyRealizableWithSilentOn.foldlM_multiTapePolyTime (bd := scan)
+    access.position (elemEnc := encToken eA) (s := Set.univ)
     (step := fun x state token => treeAtStepProg view x.2.1 state token)
     hstep hinit computableInPolyTime_preorder (ScanInvariant view)
-    (fun x => ⟨fun label hl y hy => by
+    (fun x _ => ⟨fun label hl y hy => by
         obtain rfl := List.mem_singleton.mp hl
         exact .inl (Option.mem_some_iff.mp hy).symm,
       by simp, by simp only [List.length_singleton, List.length_nil]; omega⟩)
-    (fun x state head tail _ h => scanInvariant_treeAtStepProg _ view x state head tail h)
-    ⟨bound, hbound, fun x state rest _ h => hle x state rest h⟩
-  refine (IsPolyRealizableWithSilent.isPPTOn_simulateQ
+    (fun _ _ _ _ _ _ _ => Set.mem_univ _)
+    (fun x _ state head tail _ h => scanInvariant_treeAtStepProg _ view x state head tail h)
+    ⟨bound, hbound, fun x _ state rest _ h => hle x state rest h⟩
+  refine (IsPolyRealizableWithSilentOn.isPPTOn_simulateQ
     (bd := treeAtBoundary eQ eA eY (encLabelledSkeleton (encOption eY))) impl access.isPPTOn
     (hscan.mapResult computableInPolyTime_readTree)).congr fun x => ?_
   obtain ⟨⟨s, addressKey⟩, log, root⟩ := x
