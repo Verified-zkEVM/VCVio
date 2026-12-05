@@ -34,24 +34,25 @@ private def answer (position : Nat) : HashOutput :=
     (8 * (messageDigestBytes - n))
 
 private def handler (failAt : Option Nat) :
-    QueryImpl HashSpec (OptionT (StateM Observation)) := fun input =>
-  show StateM Observation (Option HashOutput) from do
-  let state ← get
-  let calls := state.calls ++ [input]
-  if failAt == some state.calls.length then
-    set { state with calls }
-    return none
-  else
-    match state.cache.find? (fun entry => entry.1 == input) with
-    | some entry =>
-        set { state with calls }
-        return some entry.2
-    | none =>
-        let value := answer state.calls.length
-        let next : Observation :=
-          { calls, cache := state.cache ++ [(input, value)], draws := state.draws + 1 }
-        set next
-        return some value
+    QueryImpl HashSpec (OptionT (StateM Observation)) where
+  toFun input :=
+    show StateM Observation (Option HashOutput) from do
+    let state ← get
+    let calls := state.calls ++ [input]
+    if failAt == some state.calls.length then
+      set { state with calls }
+      return none
+    else
+      match state.cache.find? (fun entry => entry.1 == input) with
+      | some entry =>
+          set { state with calls }
+          return some entry.2
+      | none =>
+          let value := answer state.calls.length
+          let next : Observation :=
+            { calls, cache := state.cache ++ [(input, value)], draws := state.draws + 1 }
+          set next
+          return some value
 
 private def observe {α : Type} (program : OracleComp HashSpec α)
     (initial : Observation := {}) (failAt : Option Nat := none) : Option α × Observation :=

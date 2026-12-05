@@ -42,9 +42,9 @@ theorem deferred_full_readback (b : L) (s : DeferredState L H X K) {z}
     (later : RelabelState (PairedSpec L H) X K H) (extendsState : z.2.1 ≤ later)
     (clean : ¬G.Conflict later) :
     RandomOraclePairedValue.joinCache e (G.merge later) b = some z.1 := by
-  simp only [RandomOraclePairedValue.readHalves, simulateQ_bind, simulateQ_pure,
-    simulateQ_spec_query, liftPublic, simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure,
-    mem_support_bind_iff, mem_support_pure_iff] at read
+  simp only [RandomOraclePairedValue.readHalves_apply, simulateQ_bind, simulateQ_pure,
+    simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query, StateT.run_bind,
+    StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at read
   obtain ⟨lo, hlo, hi, hhi, rfl⟩ := read
   apply (RandomOraclePairedValue.joinCache_eq_some_iff e _ _ _).2
   simp only [Equiv.apply_symm_apply]

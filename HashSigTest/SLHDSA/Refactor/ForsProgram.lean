@@ -160,10 +160,11 @@ theorem nonfinite_program : actual = graph :=
 
 /-- Every actual label is retained, and its response depends on the payload and previous state. -/
 @[expose] def handler : QueryImpl ((Adrs × List Nat) →ₒ Nat)
-    (StateT (Nat × List (Adrs × List Nat)) Id) := fun label => do
-  let state ← get
-  set (state.1 + 1, state.2 ++ [label])
-  return label.1.word3 + label.2.sum + state.1 + 1
+    (StateT (Nat × List (Adrs × List Nat)) Id) where
+  toFun label := do
+    let state ← get
+    set (state.1 + 1, state.2 ++ [label])
+    return label.1.word3 + label.2.sum + state.1 + 1
 
 /-- The same interpreted theorem retains the entire signature and nonconstant handler state. -/
 theorem nonfinite_observation :

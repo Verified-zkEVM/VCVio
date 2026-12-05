@@ -41,8 +41,9 @@ private noncomputable def labelProgram (core : CorePrimitives vp.params) (seed :
     (fun address => query (spec := (Adrs × List core.Y) →ₒ core.Y) (address, [seed])) md key.address
 
 private noncomputable def base (pk : Bytes vp.params.n) :
-    QueryImpl (NativeSpec vp) (OracleComp (World vp)) := fun input =>
-  prefixBytes vp.params.n <$> (query (spec := shakeSpec vp)
+    QueryImpl (NativeSpec vp) (OracleComp (World vp)) where
+  toFun input :=
+    prefixBytes vp.params.n <$> (query (spec := shakeSpec vp)
     (encode vp (.inl (.thash pk ((shakeCore vp).adrsToKey input.1) input.2))) :
       OracleComp (World vp) (Bytes vp.params.m))
 

@@ -9,13 +9,53 @@ public import VCVio.CryptoFoundations.SignatureAlg
 import VCVio.OracleComp.SimSemantics.WriterT.Core
 
 /-!
-# Signing replies and candidate signatures
+# Signing views: signers with a separate reply type
 
-`SignatureAlg.SigningView` separates the response of the signing oracle from the signature
-in a candidate forgery. A readback projects the successful request/signature pairs from the
-raw reply log. The signing service retains every returned reply, including a rejected request
-represented by an optional response. All algorithms execute over the same ambient oracle
-specification; interpreting that specification is a separate outer operation.
+`SignatureAlg.SigningView m Request PK SK Sig Reply` is a signature scheme whose signing
+algorithm returns a reply of type `Reply`, which can differ from the type `Sig` of the signatures
+that verification checks. The function `readback : Reply → Option Sig` extracts the signature
+from a reply, or returns `none` when the reply carries no signature. This models a signing
+service that may reject a request: with `Reply = Option Sig`, the reply `none` records a
+rejection. `SignatureAlg.SigningView.ofTotal alg` is an ordinary `SignatureAlg` seen as a view
+with `Reply = Sig` and `readback = some`.
+
+A client is a computation with the ambient oracles `spec` and a signing oracle. The signing
+oracle logs every reply it returns, rejections included. The experiment
+`SignatureAlg.SigningView.experiment` samples keys, runs the adversary as a client and verifies
+its candidate `(request, sig)`. The candidate wins when it verifies and is fresh: no logged reply
+for the same request reads back to the same signature. For `ofTotal alg` this is the SUF-CMA
+experiment `SignatureAlg.strongUnforgeableExperiment`.
+
+All algorithms of a view run over the same ambient oracles `spec`. A handler for these oracles is
+applied afterwards to the whole run, with `simulateQ`.
+
+## Main definitions
+
+* `SignatureAlg.SigningView`: key generation, a signer that returns replies, verification of
+  candidate signatures, and `readback`.
+* `SignatureAlg.SigningView.map`: the view with each algorithm mapped along a monad morphism.
+* `SignatureAlg.SigningView.ofTotal`: an ordinary signature scheme as a view.
+* `SignatureAlg.SigningView.returnedPairs`, `SignatureAlg.SigningView.Fresh`: the
+  request/signature pairs read back from a reply log, and freshness of a candidate.
+* `SignatureAlg.SigningView.Outcome`, `SignatureAlg.SigningView.Wins`: the result of a run of
+  the experiment and its win condition.
+* `SignatureAlg.SigningView.signingOracle`, `SignatureAlg.SigningView.runWithSigningOracle`: the
+  logged signing oracle and the run of a client with it.
+* `SignatureAlg.SigningView.mapClient`: translate the ambient queries of a client by a handler.
+* `SignatureAlg.SigningView.experiment`, `SignatureAlg.SigningView.winningProgram`: the
+  unforgeability experiment and its win bit.
+
+## Main statements
+
+* `SignatureAlg.SigningView.ofTotal_winningProgram`: for an ordinary scheme, the win bit is the
+  SUF-CMA experiment `SignatureAlg.strongUnforgeableExperiment`.
+* `SignatureAlg.SigningView.total_fresh_iff`: for `readback = some`, freshness is the SUF-CMA
+  freshness check.
+* `SignatureAlg.SigningView.simulateQ_runWithSigningOracle_mapClient`,
+  `SignatureAlg.SigningView.simulateQ_runWithSigningOracle`: a handler of the ambient oracles
+  commutes with the logged signing oracle.
+* `SignatureAlg.SigningView.runWithSigningOracle_rejectedQuery_bind`: a rejected request stays in
+  the log, and the client continues with `none`.
 -/
 
 public section
@@ -26,7 +66,10 @@ namespace SignatureAlg
 
 universe v r idx
 
-/-- A signature interface with independent signing-reply and candidate-signature types. -/
+/-- A signature scheme whose signer returns a reply of type `Reply`, read back as a signature of
+type `Sig` by `readback`. Separate reply and signature types let the signer reject a request:
+with `Reply = Option Sig`, the reply `none` is a rejection. `SigningView.ofTotal` turns an
+ordinary `SignatureAlg` into a view. -/
 structure SigningView (m : Type → Type v) [Monad m] (Request PK SK Sig Reply : Type) where
   /-- Generate the public and secret keys. -/
   keygen : m (PK × SK)
@@ -41,7 +84,8 @@ namespace SigningView
 
 universe w
 
-/-- Interpret each algorithm of a signing view through a monad morphism. -/
+/-- The view with key generation, signing and verification mapped along the monad morphism
+`f`. The readback is unchanged. -/
 @[expose] def map {m : Type → Type v} {n : Type → Type w} [Monad m] [Monad n]
     {Request PK SK Sig Reply : Type}
     (view : SigningView m Request PK SK Sig Reply) (f : m →ᵐ n) :
@@ -51,41 +95,45 @@ universe w
   verify pk request signature := f (view.verify pk request signature)
   readback := view.readback
 
-/-- Ambient interpretation preserves the public and secret key carriers. -/
+/-- The key generation of `view.map f` is `f` applied to that of `view`. -/
 @[simp] theorem map_keygen {m : Type → Type v} {n : Type → Type w} [Monad m] [Monad n]
     {Request PK SK Sig Reply : Type} (view : SigningView m Request PK SK Sig Reply)
     (f : m →ᵐ n) : (view.map f).keygen = f view.keygen := rfl
 
-/-- Ambient interpretation retains the actual signing-service reply type. -/
+/-- The signer of `view.map f` is `f` applied to that of `view`. -/
 @[simp] theorem map_sign {m : Type → Type v} {n : Type → Type w} [Monad m] [Monad n]
     {Request PK SK Sig Reply : Type} (view : SigningView m Request PK SK Sig Reply)
     (f : m →ᵐ n) (pk : PK) (sk : SK) (request : Request) :
     (view.map f).sign pk sk request = f (view.sign pk sk request) := rfl
 
-/-- Ambient interpretation retains the raw forged-signature type. -/
+/-- The verifier of `view.map f` is `f` applied to that of `view`. -/
 @[simp] theorem map_verify {m : Type → Type v} {n : Type → Type w} [Monad m] [Monad n]
     {Request PK SK Sig Reply : Type} (view : SigningView m Request PK SK Sig Reply)
     (f : m →ᵐ n) (pk : PK) (request : Request) (signature : Sig) :
     (view.map f).verify pk request signature = f (view.verify pk request signature) := rfl
 
-/-- Ambient interpretation preserves reply readback exactly. -/
+/-- The readback of `view.map f` is that of `view`. -/
 @[simp] theorem map_readback {m : Type → Type v} {n : Type → Type w} [Monad m] [Monad n]
     {Request PK SK Sig Reply : Type} (view : SigningView m Request PK SK Sig Reply)
     (f : m →ᵐ n) : (view.map f).readback = view.readback := rfl
 
 variable {Request PK SK Sig Reply : Type}
 
-/-- The request/signature pairs returned by the successful readbacks of a raw reply log. -/
+/-- The request/signature pairs of a reply log, in log order: each entry whose reply reads back
+to a signature gives one pair, and a reply that reads back to `none` gives none. -/
 @[expose] def returnedPairs (readback : Reply → Option Sig)
     (log : QueryLog (Request →ₒ Reply)) : List (Request × Sig) :=
   log.filterMap fun entry => (readback entry.2).map fun sig => (entry.1, sig)
 
-/-- A forgery is fresh when no signing reply returned its exact request/signature pair. -/
+/-- A candidate `(request, sig)` is fresh with respect to a reply log when no logged reply for
+`request` reads back to `sig`. For `readback = some` this is SUF-CMA freshness: the signing oracle
+never returned the exact pair. -/
 @[expose] def Fresh (readback : Reply → Option Sig) (log : QueryLog (Request →ₒ Reply))
     (candidate : Request × Sig) : Prop :=
   candidate ∉ returnedPairs readback log
 
-/-- Returned-pair membership needs no equality decision on the raw reply type. -/
+/-- A pair is in `returnedPairs` exactly when some log entry has its request and a reply that
+reads back to its signature. The statement needs no decidable equality on `Reply`. -/
 theorem mem_returnedPairs_iff (readback : Reply → Option Sig)
     (log : QueryLog (Request →ₒ Reply)) (request : Request) (sig : Sig) :
     (request, sig) ∈ returnedPairs readback log ↔
@@ -93,27 +141,29 @@ theorem mem_returnedPairs_iff (readback : Reply → Option Sig)
   simp only [returnedPairs, List.mem_filterMap, Option.map_eq_some_iff, Prod.mk.injEq]
   aesop
 
-/-- Readback preserves the chronological concatenation of raw reply logs. -/
+/-- The returned pairs of two concatenated logs are the concatenation of their returned pairs. -/
 @[simp] theorem returnedPairs_append (readback : Reply → Option Sig)
     (left right : QueryLog (Request →ₒ Reply)) :
     returnedPairs readback (left ++ right) =
       returnedPairs readback left ++ returnedPairs readback right := by
   simp [returnedPairs]
 
-/-- There are no more returned signatures than raw responses. -/
+/-- A log has no more returned pairs than entries. -/
 theorem returnedPairs_length_le (readback : Reply → Option Sig)
     (log : QueryLog (Request →ₒ Reply)) :
     (returnedPairs readback log).length ≤ log.length :=
   List.length_filterMap_le _ _
 
-/-- Optional replies retain exactly the successful-pair freshness predicate. -/
+/-- With replies of type `Option Sig` and `readback = id`, a candidate is fresh when no log entry
+for its request has the reply `some sig`. -/
 theorem optional_fresh_iff (log : QueryLog (Request →ₒ Option Sig))
     (request : Request) (sig : Sig) :
     Fresh id log (request, sig) ↔
       ¬∃ entry ∈ log, entry.1 = request ∧ entry.2 = some sig := by
   simp only [Fresh, mem_returnedPairs_iff, id_eq]
 
-/-- Total responses have the same freshness predicate as the ordinary signature API. -/
+/-- With `readback = some`, freshness is the SUF-CMA check of `SignatureAlg`:
+`signingLogContains log request sig = false`. -/
 theorem total_fresh_iff [DecidableEq Request] [DecidableEq Sig]
     (log : QueryLog (Request →ₒ Sig)) (request : Request) (sig : Sig) :
     Fresh some log (request, sig) ↔ signingLogContains log request sig = false := by
@@ -130,7 +180,8 @@ theorem total_fresh_iff [DecidableEq Request] [DecidableEq Sig]
   simpa only [Fresh, mem_returnedPairs_iff, Option.some.injEq,
     signingLogContains, decide_eq_false_iff_not] using not_congr hmem
 
-/-- Regard every response of a total signature algorithm as a returned signature. -/
+/-- An ordinary signature scheme as a view: every reply is a signature, and `readback` is
+`some`. -/
 @[expose] def ofTotal {m : Type → Type v} [Monad m]
     (alg : SignatureAlg m Request PK SK Sig) : SigningView m Request PK SK Sig Sig where
   keygen := alg.keygen
@@ -138,7 +189,8 @@ theorem total_fresh_iff [DecidableEq Request] [DecidableEq Sig]
   verify := alg.verify
   readback := some
 
-/-- An experiment records the candidate, every raw signing response and verification result. -/
+/-- The result of one run of the experiment: the candidate forgery, the log of every signing
+reply, and the verification result. -/
 structure Outcome (Request Sig Reply : Type) where
   /-- The request and signature claimed by the adversary. -/
   forgery : Request × Sig
@@ -147,7 +199,7 @@ structure Outcome (Request Sig Reply : Type) where
   /-- The final verifier's response. -/
   verified : Bool
 
-/-- A verified candidate whose pair has not been returned by the signing service wins. -/
+/-- The win condition: the candidate verifies and is `Fresh` with respect to the reply log. -/
 @[expose] def Wins (readback : Reply → Option Sig) (outcome : Outcome Request Sig Reply) : Prop :=
   outcome.verified = true ∧ Fresh readback outcome.rawLog outcome.forgery
 
@@ -155,34 +207,41 @@ section experiment
 
 variable {ι : Type idx} {spec : OracleSpec ι}
 
-/-- The signing service logs each response after its algorithm returns. -/
+/-- The signing oracle of a view under `(pk, sk)`: it answers each request with
+`view.sign pk sk` and logs the request with its reply, including replies that carry no
+signature. -/
 @[expose] def signingOracle {spec : OracleSpec.{idx, r} ι}
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) :
     QueryImpl (Request →ₒ Reply) (WriterT (QueryLog (Request →ₒ Reply)) (OracleComp spec)) :=
-  QueryImpl.withLogging (view.sign pk sk)
+  QueryImpl.withLogging ⟨view.sign pk sk⟩
 
-/-- Run a client with ambient queries forwarded and raw signing replies logged. -/
+/-- Run the client `body` with its ambient queries forwarded unchanged and its signing queries
+answered by `view.signingOracle pk sk`. The result pairs the output with the log of every signing
+reply. -/
 @[expose] def runWithSigningOracle
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply) (pk : PK) (sk : SK)
     {α : Type} (body : OracleComp (spec + (Request →ₒ Reply)) α) :
     OracleComp spec (α × QueryLog (Request →ₒ Reply)) :=
   (simulateQ (spec.passthrough + view.signingOracle pk sk) body).run
 
-/-- Interpret native client queries and forward its signing requests unchanged. -/
+/-- Translate a client: each ambient query `t` of `spec` becomes the program `impl t` over
+`target`, and each signing query is forwarded unchanged. -/
 @[expose] def mapClient {iota kappa Request Reply : Type}
     {spec : OracleSpec.{0, 0} iota} {target : OracleSpec.{0, 0} kappa}
     (impl : QueryImpl spec (OracleComp target)) :
     QueryImpl (spec + (Request →ₒ Reply)) (OracleComp (target + (Request →ₒ Reply))) :=
   QueryImpl.add
-    (fun input => simulateQ
-      (fun native : target.Domain =>
+    ⟨fun input => simulateQ
+      ⟨fun native : target.Domain =>
         (liftM ((target + (Request →ₒ Reply)).query (.inl native)) :
-          OracleComp (target + (Request →ₒ Reply)) (target.Range native))) (impl input))
-    (fun request => liftM ((target + (Request →ₒ Reply)).query (.inr request)))
+          OracleComp (target + (Request →ₒ Reply)) (target.Range native))⟩ (impl input)⟩
+    ⟨fun request => liftM ((target + (Request →ₒ Reply)).query (.inr request))⟩
 
-/-- Interpret a logged client through an ambient translation and then a handler.
-The returned value and raw signing replies are preserved together in the target monad. -/
+/-- Translating the ambient queries of a client by `route`, running it with the logged signing
+oracle of `view` and then applying `handler` gives the same output and reply log as one logged
+run in `m` in which each ambient query `t` is answered by `route t` under `handler`, and each
+signing request by `view.sign pk sk` under `handler`. -/
 theorem simulateQ_runWithSigningOracle_mapClient
     {iota kappa Request PK SK Sig Reply alpha : Type}
     {spec : OracleSpec.{0, 0} iota} {target : OracleSpec.{0, 0} kappa}
@@ -194,14 +253,14 @@ theorem simulateQ_runWithSigningOracle_mapClient
       (simulateQ (QueryImpl.add ((handler ∘ₛ route).liftTarget
         (WriterT (QueryLog (Request →ₒ Reply)) m))
         (QueryImpl.withLogging (spec := Request →ₒ Reply)
-          (fun req => simulateQ handler (view.sign pk sk req)))) client).run := by
+          ⟨fun req => simulateQ handler (view.sign pk sk req)⟩)) client).run := by
   let service := target.passthrough + view.signingOracle pk sk
   let liftNative : QueryImpl target (OracleComp (target + (Request →ₒ Reply))) :=
-    fun input => liftM ((target + (Request →ₒ Reply)).query (.inl input))
+    ⟨fun input => liftM ((target + (Request →ₒ Reply)).query (.inl input))⟩
   have forward : service ∘ₛ liftNative =
       (QueryImpl.id' target).liftTarget (WriterT (QueryLog (Request →ₒ Reply))
         (OracleComp target)) := by
-    funext input
+    ext input : 1
     simp [service, liftNative, QueryImpl.compose, QueryImpl.passthrough_add]
   rw [runWithSigningOracle, ← QueryImpl.simulateQ_compose]
   apply simulateQ_WriterT_compose
@@ -214,7 +273,8 @@ theorem simulateQ_runWithSigningOracle_mapClient
   · simp [mapClient, QueryImpl.add, QueryImpl.passthrough_add, QueryImpl.compose,
       signingOracle, QueryImpl.withLogging_apply]
 
-/-- Native interpretation commutes with the complete logged signing service. -/
+/-- Applying a handler `impl` to the ambient oracles of a logged run gives the logged run of the
+view mapped along `impl`, with the client's ambient queries translated by `mapClient impl`. -/
 theorem simulateQ_runWithSigningOracle
     {iota kappa Request PK SK Sig Reply alpha : Type}
     {spec : OracleSpec.{0, 0} iota} {target : OracleSpec.{0, 0} kappa}
@@ -234,13 +294,13 @@ theorem simulateQ_runWithSigningOracle
   · simp [QueryImpl.passthrough_add, QueryImpl.add, signingOracle,
       QueryImpl.withLogging_apply, map]
 
-/-- A client that makes no query returns an empty raw reply log. -/
+/-- A client that makes no query returns an empty reply log. -/
 @[simp] theorem runWithSigningOracle_pure
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply) (pk : PK) (sk : SK)
     {α : Type} (value : α) :
     view.runWithSigningOracle pk sk (pure value) = pure (value, []) := rfl
 
-/-- Sequential clients concatenate their complete raw reply logs in execution order. -/
+/-- The reply log of `body >>= next` is the log of `body` followed by the log of `next`. -/
 theorem runWithSigningOracle_bind
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply) (pk : PK) (sk : SK)
     {α β : Type} (body : OracleComp (spec + (Request →ₒ Reply)) α)
@@ -251,7 +311,7 @@ theorem runWithSigningOracle_bind
       return (b, left ++ right)) := by
   simp [runWithSigningOracle, WriterT.run_bind]
 
-/-- Mapping a client's output retains its complete raw reply log. -/
+/-- Mapping the output of a client leaves its reply log unchanged. -/
 theorem runWithSigningOracle_map
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply) (pk : PK) (sk : SK)
     {α β : Type} (f : α → β) (body : OracleComp (spec + (Request →ₒ Reply)) α) :
@@ -260,7 +320,8 @@ theorem runWithSigningOracle_map
   simp only [runWithSigningOracle, simulateQ_map, WriterT.run_map]
   rfl
 
-/-- A signing request records the actual reply, including a value representing rejection. -/
+/-- A single signing query returns the reply of `view.sign pk sk request` and logs it, whatever
+the reply is, a rejection included. -/
 theorem runWithSigningOracle_signingQuery
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply) (pk : PK) (sk : SK)
     (request : Request) :
@@ -270,7 +331,8 @@ theorem runWithSigningOracle_signingQuery
         return (reply, [⟨request, reply⟩])) := by
   simp [runWithSigningOracle, signingOracle, QueryImpl.withLogging_apply]
 
-/-- A rejected request remains in the raw log and the client continues on its returned `none`. -/
+/-- If `view.sign pk sk request` returns `none`, the request is logged with the reply `none` and
+the client continues with `none`. -/
 theorem runWithSigningOracle_rejectedQuery_bind
     (view : SigningView (OracleComp spec) Request PK SK Sig (Option Sig)) (pk : PK) (sk : SK)
     (request : Request) (rejected : view.sign pk sk request = pure none)
@@ -282,7 +344,11 @@ theorem runWithSigningOracle_rejectedQuery_bind
   rw [runWithSigningOracle_bind, runWithSigningOracle_signingQuery, rejected]
   simp
 
-/-- The complete free-oracle experiment, with no imposed budget or lifetime limit. -/
+/-- The unforgeability experiment of a signing view against `adv`. It samples `(pk, sk)` with
+`view.keygen`, runs `adv pk` with the ambient oracles and the logged signing oracle under
+`(pk, sk)`, and verifies the candidate `(request, sig)` with `view.verify`. It returns the
+`Outcome`: the candidate, the reply log and the verification result. It assumes no bound on the
+adversary's queries. The win condition is applied by `SigningView.winningProgram`. -/
 @[expose] def experiment (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (adv : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :
     OracleComp spec (Outcome Request Sig Reply) := do
@@ -292,20 +358,24 @@ theorem runWithSigningOracle_rejectedQuery_bind
   return ⟨forgery, rawLog, verified⟩
 
 open scoped Classical in
-/-- Observe the strong-unforgeability bit of the full experiment. -/
+/-- The SUF-CMA win bit of `view.experiment adv`: `true` when the candidate verifies and no
+logged reply for its request reads back to its signature (`SigningView.Wins`). -/
 @[expose] noncomputable def winningProgram
     (view : SigningView (OracleComp spec) Request PK SK Sig Reply)
     (adv : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :
     OracleComp spec Bool :=
   (fun outcome => decide (Wins view.readback outcome)) <$> view.experiment adv
 
-/-- A total signing service preserves the original response carrier and raw log exactly. -/
+/-- For `ofTotal alg`, the logged run is `alg.runWithSigningOracle`, with the same output and
+log. -/
 theorem ofTotal_runWithSigningOracle (alg : SignatureAlg (OracleComp spec) Request PK SK Sig)
     (pk : PK) (sk : SK) {α : Type} (body : OracleComp (spec + (Request →ₒ Sig)) α) :
     (ofTotal alg).runWithSigningOracle pk sk body = alg.runWithSigningOracle pk sk body := rfl
 
 open scoped Classical in
-/-- The total view's winning bit uses the exact returned-pair predicate of the signature API. -/
+/-- For `ofTotal alg`, the win bit is the SUF-CMA check of
+`SignatureAlg.strongUnforgeableExperiment`: the pair is not in the signing log and the candidate
+verifies. -/
 theorem ofTotal_decide_Wins {spec : OracleSpec.{idx, r} ι}
     (alg : SignatureAlg (OracleComp spec) Request PK SK Sig)
     (outcome : Outcome Request Sig Sig) :
@@ -316,7 +386,8 @@ theorem ofTotal_decide_Wins {spec : OracleSpec.{idx, r} ι}
   apply Bool.eq_iff_iff.mpr
   simp [Wins, ofTotal, total_fresh_iff, and_comm]
 
-/-- The total view has exactly the original strong-unforgeability program for every adversary. -/
+/-- For an ordinary scheme `alg` and every SUF-CMA adversary, the win bit of the experiment of
+`ofTotal alg` is the SUF-CMA experiment `SignatureAlg.strongUnforgeableExperiment adv`. -/
 theorem ofTotal_winningProgram (alg : SignatureAlg (OracleComp spec) Request PK SK Sig)
     (adv : StrongUnforgeableAdversary alg) :
     (ofTotal alg).winningProgram adv.main = strongUnforgeableExperiment adv := by

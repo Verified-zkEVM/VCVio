@@ -16,27 +16,63 @@ import VCVio.OracleComp.SimSemantics.StateT.UntilBad
 import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
-# Enforcement Oracle
+# Enforcing Query Budgets
 
-Oracle wrapper that enforces a query budget by silently dropping queries beyond
-the budget. This implements EasyCrypt's `Enforce`/`Bounder` pattern.
+This file defines two handlers that enforce a query budget: a query past the budget is answered
+with a fallback value and is not made. Both check the budget before the query is answered, and
+both are worst-case limits that hold on every run.
 
-`QueryImpl.guardQueryBudget` enforces cumulative additive cost with an absorbing abort flag.
-It checks the complete proposed cost before delegation and freezes state after overflow.
-Its laws retain full output, cache, accepted cost and abort observations.
+`OracleSpec.enforceOracle` keeps a remaining budget `ι → ℕ`, one count per oracle index, in a
+`StateT` layer over `OracleComp spec`. On a query `t` whose remaining budget at `t` is positive,
+it makes the query to `spec` and decrements the budget at `t`. When the budget at `t` is `0`, it
+returns `default` without making the query. Every query costs one unit at its own index, a
+repeated query included. This implements EasyCrypt's `Enforce`/`Bounder` pattern. A computation
+within its per-index query bound never runs out of budget, and enforcement does not change it.
 
-## Main Definitions
+`QueryImpl.guardQueryBudget caps cost handler fallback` caps the accumulated cost of the queries
+answered by a stateful handler `handler : QueryImpl spec (StateT Cache m)`. Its state is
+`(cache, (spent, aborted))`: the state of `handler`, the accumulated cost, and an abort flag. On a
+query `t` it computes the proposed cost `spent + cost t` before calling `handler`. If the proposed
+cost is at most `caps`, `handler` answers and `spent` becomes the proposed cost. Otherwise the
+guard answers `fallback t` without calling `handler`, keeps the handler state and the accumulated
+cost, and sets the abort flag. Once the flag is set, every query is answered by its fallback and
+the state no longer changes. Every query is charged `cost t`, including one that `handler`
+answers from its own state, such as a cache. The probability statements compare the guarded run
+with the unguarded run of `handler.withAddCost cost`, which records the same accumulated cost
+without stopping. They are about handlers into `StateT Cache ProbComp`, with the initial handler
+state sampled by `initial : ProbComp Cache`, and their events see the output, the handler state,
+the accumulated cost and the abort flag together.
 
-- `enforceOracle`: Oracle that tracks remaining budget via `StateT` and returns
-  `default` for queries exceeding the budget.
+## Main definitions
 
-## Main Results
+* `OracleSpec.enforceOracle`: a per-index query budget that answers `default` past the budget.
+* `QueryImpl.guardQueryBudget`: a cap on the accumulated cost of a stateful handler, with an abort
+  flag that stays set and fallback answers after it is set.
 
-- `enforceOracle.run_simulateQ_sub_eq`: Enforcement is PolyFun's budget gate with fallback,
-  `PFunctor.Handler.withBudgetOr`, for that charge and the same `default` fallback. Enforcement
-  keeps the remaining budget `qb - spent` as state where `withBudgetOr` keeps the amount spent.
-- `enforceOracle.fst_map_run_simulateQ`: Enforcement is transparent for computations
-  within their query bound (`PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound`).
+## Main statements
+
+* `enforceOracle.run_simulateQ_sub_eq`: enforcement is PolyFun's budget gate with fallback,
+  `PFunctor.Handler.withBudgetOr`, charging `Pi.single t 1` for a query at `t` and answering
+  `default` past the budget. Enforcement keeps the remaining budget `qb - spent` as state where
+  `withBudgetOr` keeps the amount spent.
+* `enforceOracle.fst_map_run_simulateQ`: for a computation within its per-index query bound `qb`,
+  dropping the final budget of the enforced run from `qb` gives back the computation. It follows
+  from `PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound`.
+* `enforceOracle.prEvent_counting_budget_eq_enforce`: under that bound, an event on the output of
+  the counting run together with the count within `qb` has the probability of the event under
+  enforcement.
+* `QueryImpl.guardQueryBudget_counts_le_caps`: every possible guarded run ends with accumulated
+  cost at most `caps`.
+* `QueryImpl.evalDist_guardQueryBudget_eq_of_ae_caps`: if the unguarded run stays within `caps`
+  with probability `1`, the guarded run never aborts and has the distribution of the unguarded
+  run.
+* `QueryImpl.prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps`: the probability that
+  the guarded run does not abort and an event holds equals the probability that the unguarded run
+  satisfies the event and stays within `caps`.
+
+## References
+
+* EasyCrypt, the `Enforce` and `Bounder` pattern for query budgets.
 -/
 
 @[expose] public section
@@ -49,12 +85,15 @@ open scoped OracleSpec.PrimitiveQuery
 
 variable {ι : Type u} {spec : OracleSpec ι} {α : Type u}
 
-/-- Enforcement oracle: wraps the original oracle with a per-index budget tracked via `StateT`.
-When the remaining budget for the queried oracle is positive, the query is forwarded and
-the budget decremented. When the budget is exhausted, `default` is returned silently. -/
+/-- The enforcement oracle keeps a remaining budget `ι → ℕ`, one count per oracle index, in a
+`StateT` layer over `OracleComp spec`. On a query `t` whose remaining budget at `t` is positive,
+it makes the query to `spec` and decrements the budget at `t`. When the budget at `t` is `0`, it
+returns `default` without making the query and leaves the budget unchanged. Run it as
+`(simulateQ spec.enforceOracle oa).run qb` from the budget `qb`. -/
+@[simps -isSimp]
 def OracleSpec.enforceOracle [DecidableEq ι] [∀ t, Inhabited (spec.Range t)] :
-    QueryImpl spec (StateT (ι → ℕ) (OracleComp spec)) :=
-  fun t => StateT.mk fun budget =>
+    QueryImpl spec (StateT (ι → ℕ) (OracleComp spec)) where
+  toFun t := StateT.mk fun budget =>
     if 0 < budget t then
       (·, Function.update budget t (budget t - 1)) <$> liftM (query t)
     else
@@ -80,13 +119,18 @@ enforcement checks only the queried one. -/
 theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α)
     {qb spent : ι → ℕ} (hspent : spent ≤ qb) :
     (simulateQ spec.enforceOracle oa).run (qb - spent) =
-      Prod.map id (qb - ·) <$> (simulateQ (PFunctor.Handler.withBudgetOr (P := spec.toPFunctor)
-        (QueryImpl.ofLift spec (OracleComp spec)) (fun t => Pi.single t 1) qb
-        (fun _ => default)) oa).run spent := by
+      Prod.map id (qb - ·) <$> (simulateQ (.ofHandler (PFunctor.Handler.withBudgetOr
+        (QueryImpl.id' spec).toHandler (fun t => Pi.single t 1) qb
+        (fun _ => default))) oa).run spent := by
   induction oa using OracleComp.inductionOn generalizing spent with
   | pure x => simp
   | query_bind t mx ih =>
-    rw [run_simulateQ_query_bind, run_simulateQ_query_bind, run_apply]
+    have hrun : (QueryImpl.ofHandler (PFunctor.Handler.withBudgetOr
+        (QueryImpl.id' spec).toHandler (fun t => Pi.single t 1) qb
+        (fun _ => default)) t).run spent =
+      if spent + Pi.single t 1 ≤ qb then (·, spent + Pi.single t 1) <$> liftM (query t)
+      else pure (default, spent) := rfl
+    rw [run_simulateQ_query_bind, run_simulateQ_query_bind, run_apply, hrun]
     by_cases h : spent + Pi.single t 1 ≤ qb
     · have hpos : 0 < (qb - spent) t := by
         have := h t
@@ -98,20 +142,18 @@ theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α
         by_cases hj : j = t
         · subst hj; simp; omega
         · simp [hj]
-      simp only [ite_eq_left hpos, ite_eq_left h, PFunctor.Handler.withBudgetOr, StateT.run, hupd,
-        bind_map_left, map_bind]
+      simp only [ite_eq_left hpos, ite_eq_left h, hupd, bind_map_left, map_bind]
       exact bind_congr fun u => ih u h
     · have hpos : ¬ 0 < (qb - spent) t := by
         refine fun hlt => h fun j => ?_
         by_cases hj : j = t
         · subst hj; simp at hlt ⊢; omega
         · simpa [Pi.single_apply, hj] using hspent j
-      simp only [ite_eq_right hpos, ite_eq_right h, PFunctor.Handler.withBudgetOr, StateT.run,
-        pure_bind]
+      simp only [ite_eq_right hpos, ite_eq_right h, pure_bind]
       exact ih default hspent
 
-/-- When the computation is within its query bound, enforcement is transparent:
-the output distribution is identical to running without enforcement. -/
+/-- If `oa` makes at most `qb t` queries at each index `t`, enforcement from the budget `qb`
+never answers a query with `default`: dropping the final budget gives back `oa` itself. -/
 theorem fst_map_run_simulateQ {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     Prod.fst <$> (simulateQ enforceOracle oa).run qb = oa := by
@@ -119,18 +161,21 @@ theorem fst_map_run_simulateQ {oa : OracleComp spec α} {qb : ι → ℕ}
   have hrun := run_simulateQ_sub_eq oa (qb := qb) (spent := 0) zero_le
   rw [tsub_zero] at hrun
   rw [hrun, Functor.map_map,
-    show (fun z : α × (ι → ℕ) => (Prod.map id (qb - ·) z).1) = Prod.fst from rfl, simulateQ,
+    show (fun z : α × (ι → ℕ) => (Prod.map id (qb - ·) z).1) = Prod.fst from rfl,
+    simulateQ_ofHandler,
     PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound _ _ _
       ((isPerIndexQueryBound_iff_isChargeBound oa qb).1 h),
     PFunctor.Handler.fst_map_run_liftM_withCharge]
-  exact simulateQ_ofLift_eq_self oa
+  exact simulateQ_id' oa
 
 section Probability
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type} [DecidableEq ι]
   [AnswerMeasure spec]
 
-/-- A structural query bound makes its budget check redundant in the counting event. -/
+/-- If `oa` satisfies the per-index query bound `qb`, then under the answer distribution
+`AnswerMeasure spec` the event "the output satisfies `p` and the query count is within `qb`" of
+the counting run has the probability that the output of `oa` satisfies `p`. -/
 theorem prEvent_counting_budget_eq {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) (p : α → Prop) :
     Pr{let z ← countingOracle.simulate oa 0}[p z.1 ∧ z.2 ≤ qb] =
@@ -146,7 +191,9 @@ theorem prEvent_counting_budget_eq {oa : OracleComp spec α} {qb : ι → ℕ}
 
 variable [∀ t, Inhabited (spec.Range t)]
 
-/-- Under a structural query bound, the counting event agrees with the enforcement event. -/
+/-- If `oa` satisfies the per-index query bound `qb`, the event "the output satisfies `p` and the
+query count is within `qb`" of the counting run has the probability that the output of the
+enforced run from `qb` satisfies `p`. -/
 theorem prEvent_counting_budget_eq_enforce {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) (p : α → Prop) :
     Pr{let z ← countingOracle.simulate oa 0}[p z.1 ∧ z.2 ≤ qb] =
@@ -154,7 +201,7 @@ theorem prEvent_counting_budget_eq_enforce {oa : OracleComp spec α} {qb : ι �
   rw [fst_map_run_simulateQ h]
   exact prEvent_counting_budget_eq h p
 
-/-- Structural boundedness implies the counting-to-enforcement event inequality. -/
+/-- The inequality form of `enforceOracle.prEvent_counting_budget_eq_enforce`. -/
 theorem prEvent_counting_budget_le_enforce {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) (p : α → Prop) :
     Pr{let z ← countingOracle.simulate oa 0}[p z.1 ∧ z.2 ≤ qb] ≤
@@ -172,8 +219,14 @@ namespace QueryImpl
 
 universe v
 
-/-- Admit a query when its proposed accumulated cost fits the cap. Overflow freezes the
-physical state and accepted cost, and makes all subsequent requests return the supplied fallback. -/
+/-- Cap the accumulated cost of the queries answered by `handler`. The state is
+`(cache, (spent, aborted))`: the state of `handler`, the accumulated cost and an abort flag. On a
+query `t` the guard computes `spent + cost t` before calling `handler`. If it is at most `caps`,
+`handler` answers and the accumulated cost becomes `spent + cost t`. Otherwise the guard answers
+`fallback t` without calling `handler`, keeps the handler state and the accumulated cost, and
+sets the flag. Once the flag is set, every query is answered by its fallback and the state no
+longer changes. -/
+@[simps -isSimp]
 def guardQueryBudget
     {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
@@ -181,8 +234,8 @@ def guardQueryBudget
     (caps : C) (cost : spec.Domain → C)
     (handler : QueryImpl spec (StateT Cache m))
     (fallback : (input : spec.Domain) → spec.Range input) :
-    QueryImpl spec (StateT (Cache × (C × Bool)) m) :=
-  fun input => StateT.mk fun state =>
+    QueryImpl spec (StateT (Cache × (C × Bool)) m) where
+  toFun input := StateT.mk fun state =>
     if state.2.2 then pure (fallback input, state)
     else
       let proposed := state.2.1 + cost input
@@ -192,8 +245,10 @@ def guardQueryBudget
       else pure (fallback input, (state.1, (state.2.1, true)))
 
 
-/-- On a supported guarded query the stopped branch returns its fallback with frozen cache and
-cost. The admitted branch returns the handler's actual reply and cache with the proposed cost. -/
+/-- Case analysis on a possible result of one guarded query. If the guard has aborted or the
+proposed cost exceeds `caps`, the result is the fallback answer, with the handler state and the
+accumulated cost unchanged and the flag set. Otherwise it is a possible answer and state of
+`handler`, with the proposed cost and the flag unset. -/
 theorem guardQueryBudget_cases_of_mem_support
     {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
     {ι Cache C : Type} {spec : OracleSpec ι} [Add C] [LE C] [DecidableLE C]
@@ -220,7 +275,8 @@ theorem guardQueryBudget_cases_of_mem_support
     · rw [← LawfulMonadAttach.eq_of_canReturn_pure mem]
       exact stopped (Or.inr fits)
 
-/-- Every supported guarded execution respects its accumulated cost cap. -/
+/-- Started from accumulated cost `0` without abort, every possible guarded run ends with
+accumulated cost at most `caps`. -/
 theorem guardQueryBudget_counts_le_caps
     {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
     {ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
@@ -343,7 +399,11 @@ private theorem source_run_cost {ι α Cache C : Type} {spec : OracleSpec.{0, 0}
     simpa only [add_assoc] using ih answer nextCache (counts + cost input)
       (flag || decide (¬(counts + cost input ≤ caps)))
 
-/-- Under the actual mixed-source cap, the guarded execution preserves the complete joint law. -/
+/-- Sample the initial handler state with `initial`. If the unguarded run of
+`handler.withAddCost cost` records accumulated cost at most `caps` with probability `1`, the
+guarded run from accumulated cost `0` never aborts. Its joint distribution of output, handler
+state, accumulated cost and flag, with the output of an aborted run written `none`, is that of
+the unguarded run with the output wrapped in `some` and the flag unset. -/
 theorem evalDist_guardQueryBudget_eq_of_ae_caps
     {ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C] [Preorder C] [CanonicallyOrderedAdd C] [DecidableLE C]
@@ -487,7 +547,10 @@ private theorem source_not_aborted_iff_caps
     exact simulateQ_run_preservesInv _ _ (source_bad_counts caps cost handler)
       program (cache, ((0 : C), false)) (by simp) result hr hf hc
 
-/-- Non-aborted guarded events equal counted source events restricted to the final caps. -/
+/-- Sample the initial handler state with `initial`. The probability that the guarded run does
+not abort and `event` holds of its output, accumulated cost and handler state equals the
+probability that the unguarded run of `handler.withAddCost cost` satisfies `event` and records
+accumulated cost at most `caps`. -/
 theorem prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps
     {ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C] [Preorder C] [CanonicallyOrderedAdd C] [DecidableLE C]
@@ -554,9 +617,12 @@ theorem prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps
   rw [map_bind, map_bind]
   exact prEvent_bind_congr_of_support initial _ _ fun cache _ => hlocal cache
 
-/-! ### Sampled source prefixes -/
+/-! ### Runs after a sampled prefix -/
 
-/-- A sampled prefix retains the joint seed, output, cost and cache in capped source events. -/
+/-- `QueryImpl.prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps` after a prefix that
+samples a seed with `seedSampler`. The seed may choose the cap, the costs, the handler, the
+fallback, the program and the initial handler state, and the event sees it together with the
+output, accumulated cost and handler state. -/
 theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_and_caps
     {Seed ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C] [Preorder C] [CanonicallyOrderedAdd C] [DecidableLE C]
@@ -589,10 +655,10 @@ theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_and_caps
       (caps seed) (cost seed) (handler seed) (fallback seed)
       (program seed) (initial seed) (event seed)
 
-/-- One global source event-to-cap law suffices after an arbitrary sampled prefix.
-
-The cap is required only when the source event holds; other source branches may exceed it.
--/
+/-- After a prefix that samples a seed, suppose that with probability `1` the unguarded run
+records accumulated cost at most the seed's cap whenever `event` holds. Then the probability that
+the guarded run does not abort and `event` holds equals the probability of `event` in the
+unguarded run. The cap is required only when the event holds; other runs may exceed it. -/
 theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_of_ae_event_caps
     {Seed ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C] [Preorder C] [CanonicallyOrderedAdd C] [DecidableLE C]
@@ -626,7 +692,9 @@ theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_of_ae_event_caps
   exact ⟨And.left, fun hevent =>
     ⟨hevent, (prEvent_eq_one_iff _ _).mp hcaps out hout hevent⟩⟩
 
-/-- Interpreting the free guarded program preserves the complete guarded state and output. -/
+/-- Guarding the forwarding handler `QueryImpl.id' spec` and then running the result with
+`handler` is the same as guarding `handler` directly: both give the same output, handler state,
+accumulated cost and flag. -/
 theorem map_run_simulateQ_guardQueryBudget_free_eq
     {ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
@@ -683,7 +751,11 @@ theorem map_run_simulateQ_guardQueryBudget_free_eq
   rw [hproject] at hfold
   simpa only [Functor.map_map, Function.comp_def] using hfold
 
-/-- Equal weighted steps and coherent fallback commute with the complete guard. -/
+/-- One guarded step commutes with a decoding of answers. Suppose the queries `inputA` of
+`specA` and `inputB` of `specB` have the same cost, that `handlerA` at `inputA` is `handlerB` at
+`inputB` with the answer mapped by `decode`, and that the fallback at `inputA` is the decoded
+fallback at `inputB`. Then from every state, the guarded step at `inputA` is the guarded step at
+`inputB` with its answer decoded. -/
 theorem guarded_query_transport :
   ∀ {ιa ιb Cache : Type} {specA : OracleSpec.{0, 0} ιa}
     {specB : OracleSpec.{0, 0} ιb} {m : Type → Type} [Monad m] [LawfulMonad m]
@@ -717,7 +789,10 @@ theorem guarded_query_transport :
     simp only [Functor.map_map, Prod.map_apply, Prod.map_fst, Prod.map_snd, id_eq]
   · simp only [map_pure, hfallback, Prod.map_apply, id_eq]
 
-/-- A zero-cost inert observation can be omitted before a zero-cost native query. -/
+/-- Let the observation `event`, a query to `ObsSpec Event`, and the query `native` to `spec`
+both cost `0`, and let `handler` answer the observation with `()` and an unchanged state whenever
+the guard has not aborted and the accumulated cost is within `caps`. Then the guarded run of the
+observation followed by `native` equals the guarded run of `native` alone. -/
 theorem guarded_inert_observation :
   ∀ {ι Event Cache : Type} {spec : OracleSpec.{0, 0} ι}
     {m : Type → Type} [Monad m] [LawfulMonad m]

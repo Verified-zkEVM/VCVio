@@ -522,12 +522,12 @@ private theorem observe_deferred_square
   let observer : QueryImpl (Lab + O) (StateT Meta (OracleComp Lab)) :=
     QueryImpl.add
       ((QueryImpl.id' Lab).liftTarget (StateT Meta (OracleComp Lab)))
-      (fun event => StateT.mk fun metadata =>
+      ⟨fun event => StateT.mk fun metadata =>
         pure (PUnit.unit, match event with
           | .ambient phase input =>
               (metadata.1 + metadataCost true s (.ambient phase input), phase)
           | .signingAttempt request =>
-              (metadata.1 + metadataCost true s (.signingAttempt request), .signer)))
+              (metadata.1 + metadataCost true s (.signingAttempt request), .signer))⟩
   let actual :=
     (eraseObsImpl (Ev := Ev) (slhGraph FIPS205.core s).deferredImpl).extendState
       (CoverageDeferred.phaseCostAux FIPS205.core (metadataCost true s))

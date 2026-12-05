@@ -16,13 +16,14 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 The ideal PRF handler `PRFScheme.prfIdealQueryImpl` answers each function query with a lazily
 sampled random function. Its cache stores, at each queried input, the whole value the function
 returns there (the full response), so a later query at that input returns the same value. This
-file proves three facts about that handler:
+file proves two facts about that handler:
 
-- a function query uses one query of the total query budget (`functionQuery_bound`);
+- a function query uses one query of the total query budget (`isTotalQueryBound_functionQuery`);
 - queries at distinct inputs that are not yet cached return independent uniform responses
-  (`ideal_fin_queries_fresh`);
-- a program that never queries an input leaves the cache entry at that input unchanged
-  (`ideal_cache_frame`).
+  (`run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh`).
+
+That a program that never queries an input leaves the cache entry at that input unchanged is
+`OracleComp.snd_apply_eq_of_mem_support_run_romImpl`.
 
 ## References
 
@@ -31,11 +32,11 @@ file proves three facts about that handler:
 -/
 
 public section
-namespace PRFScheme.QuerySimulation
+namespace PRFScheme
 open OracleComp OracleSpec
 
 /-- A function query makes at most one oracle query. -/
-theorem functionQuery_bound {D S : Type} (query : D) :
+theorem isTotalQueryBound_functionQuery {D S : Type} (query : D) :
     IsTotalQueryBound (PRFScheme.functionQuery (R := S) query) 1 := by
   unfold PRFScheme.functionQuery
   change IsTotalQueryBound
@@ -46,7 +47,8 @@ theorem functionQuery_bound {D S : Type} (query : D) :
 
 /-- Querying distinct inputs that are not in the cache returns independent uniform responses, in
 input order. -/
-theorem ideal_fin_queries_fresh {D S : Type} [DecidableEq D] [SampleableType S]
+theorem run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh {D S : Type} [DecidableEq D]
+    [SampleableType S]
     (n : ℕ) (q : Fin n → D) (hq : Function.Injective q)
     (cache : (D →ₒ S).QueryCache) (hfresh : ∀ i, cache (q i) = none) :
     (simulateQ (PRFScheme.prfIdealQueryImpl (D := D) (R := S))
@@ -63,19 +65,4 @@ theorem ideal_fin_queries_fresh {D S : Type} [DecidableEq D] [SampleableType S]
   rw [hprogram]
   exact OracleComp.run'_fin_mOfFn_randomOracle_of_fresh n q hq cache hfresh
 
-/-- If a program never queries the function at `target`, then every run of it under the ideal
-handler leaves the cache entry at `target` unchanged. -/
-theorem ideal_cache_frame {D S A : Type} [DecidableEq D] [SampleableType S]
-    (target : D) (oa : OracleComp (PRFScheme.PRFOracleSpec D S) A)
-    (havoid : AllQueriesSatisfy oa
-      (fun query => ∀ d, query = Sum.inr d → d ≠ target))
-    (cache : (D →ₒ S).QueryCache) (result : A × (D →ₒ S).QueryCache)
-    (hresult : result ∈ support ((simulateQ (PRFScheme.prfIdealQueryImpl
-      (D := D) (R := S)) oa).run cache)) : result.2 target = cache target := by
-  apply OracleComp.snd_apply_eq_of_mem_support_run_romImpl target ?_ hresult
-  apply havoid.mono
-  rintro (q | input) hq
-  · trivial
-  · exact hq input rfl
-
-end PRFScheme.QuerySimulation
+end PRFScheme

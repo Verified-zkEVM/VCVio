@@ -224,7 +224,7 @@ private theorem guardedImpl_aborted (pkSeed : core.PkSeed) (caps : Nat × Nat)
   intro input state hs output hout
   subst state
   have heq : output = (fallback input, initial) := by
-    simpa [guardedImpl, QueryImpl.guardQueryBudget, hi] using hout
+    simpa [guardedImpl, QueryImpl.guardQueryBudget_apply, hi] using hout
   exact congrArg Prod.snd heq
 
 /-- Native queries with optional observations in an independent marker signature. -/
@@ -235,10 +235,10 @@ def phaseObservation
     QueryImpl (labSpec core)
       (OracleComp (labSpec core + ObsSpec (SigningView.Event markerSpec Request))) :=
   QueryImpl.preInsert
-    (fun input => (liftM ((labSpec core + ObsSpec
+    ⟨fun input => (liftM ((labSpec core + ObsSpec
       (SigningView.Event markerSpec Request)).query (.inl input)) :
       OracleComp (labSpec core + ObsSpec (SigningView.Event markerSpec Request))
-        ((labSpec core).Range input)))
+        ((labSpec core).Range input))⟩
     (fun input => match observe input with
       | some label => liftM ((labSpec core + ObsSpec
           (SigningView.Event markerSpec Request)).query (.inr (.ambient phase label)))
@@ -306,7 +306,7 @@ private theorem phase_step
       rw [hobs] at hl
       cases hl
     simp only [phaseObservation, QueryImpl.preInsert_apply, hobs, pure_bind,
-      monadLift_self, simulateQ_spec_query, guardedImpl, QueryImpl.guardQueryBudget,
+      monadLift_self, simulateQ_spec_query, guardedImpl, QueryImpl.guardQueryBudget_apply,
       StateT.run_mk, Sum.elim_inl, Prod.mk_zero_zero, add_zero] at hr
     split_ifs at hr with hflag hcap
     · have heq : result = (fallback (.inl input),
@@ -349,7 +349,7 @@ private theorem phase_step
       simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hr
     rw [mem_support_bind_iff] at hr
     obtain ⟨middle, hm, hr⟩ := hr
-    simp only [guardedImpl, QueryImpl.guardQueryBudget, StateT.run_mk] at hm
+    simp only [guardedImpl, QueryImpl.guardQueryBudget_apply, StateT.run_mk] at hm
     split_ifs at hm with hflag hcap
     · have heq : middle = (fallback (.inr (.ambient phase label)),
           (((graph, metadata, oldPhase), native), (paid, flag))) := by
@@ -357,13 +357,13 @@ private theorem phase_step
       subst middle
       have heq : result = (fallback (.inl input),
           (((graph, metadata, oldPhase), native), (paid, flag))) := by
-        simpa [guardedImpl, QueryImpl.guardQueryBudget, hflag] using hr
+        simpa [guardedImpl, QueryImpl.guardQueryBudget_apply, hflag] using hr
       subst result
       exact ⟨⟨rfl, Nat.le_add_right _ _, le_rfl, fun _ => le_rfl⟩, fun _ => rfl⟩
     · rw [nativeImpl_marker] at hm
       simp only [map_pure, support_pure, Set.mem_singleton_iff] at hm
       subst middle
-      simp only [guardedImpl, QueryImpl.guardQueryBudget, StateT.run_mk,
+      simp only [guardedImpl, QueryImpl.guardQueryBudget_apply, StateT.run_mk,
         Sum.elim_inl, Sum.elim_inr, Bool.false_eq_true, ↓reduceIte,
         Prod.mk_zero_zero, add_zero, Prod.le_def, Prod.fst_add, Prod.snd_add] at hr
       have hcap' : paid.1 + (paidPolicy (.ambient phase label)).1 ≤ caps.1 ∧
@@ -418,7 +418,7 @@ private theorem phase_step
       subst middle
       have heq : result = (fallback (.inl input),
           (((graph, metadata, oldPhase), native), (paid, true))) := by
-        simpa [guardedImpl, QueryImpl.guardQueryBudget] using hr
+        simpa [guardedImpl, QueryImpl.guardQueryBudget_apply] using hr
       subst result
       exact ⟨⟨rfl, Nat.le_add_right _ _, le_rfl, fun _ => le_rfl⟩, fun _ => rfl⟩
 
@@ -566,7 +566,7 @@ theorem signing_entry
     (state.2.2 = false ∧ ¬(state.2.1 + policy (.signingAttempt request) ≤ caps) →
       result = (fallback (.inr (.signingAttempt request)),
         (state.1, (state.2.1, true)))) := by
-  simp only [guardedImpl, QueryImpl.guardQueryBudget, StateT.run_mk] at hr
+  simp only [guardedImpl, QueryImpl.guardQueryBudget_apply, StateT.run_mk] at hr
   split_ifs at hr with hflag hcap
   · have heq : result = (fallback (.inr (.signingAttempt request)), state) := by
       simpa only [support_pure, Set.mem_singleton_iff] using hr
@@ -730,7 +730,7 @@ theorem logged_signing_callback :
         ((CoverageDeferred.S core × Coverage.RoleState core) × ((Nat × Nat) × Bool)))
       (_hr : result ∈ support ((simulateQ
         (guardedImpl core pkSeed caps paidPolicy markerCost fallback)
-        ((QueryImpl.withLogging sign request).run)).run state)),
+        ((QueryImpl.withLogging ⟨sign⟩ request).run)).run state)),
       let admitted := state.2.2 = false ∧
         state.2.1 + paidPolicy (.signingAttempt request) ≤ caps
       CountInvariant core result.2 ∧

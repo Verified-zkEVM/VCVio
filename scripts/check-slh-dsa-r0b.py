@@ -422,9 +422,62 @@ def check_current_compiler() -> dict:
                      "preceding ordinary lake-test step executes the canary"}
 
 
+# Query implementations are one-field structures, so these test handlers gained `where toFun` or
+# `⟨…⟩`. Only the exact edits below are mapped back to the reviewed text before the frozen
+# digests are compared; any other change to these files still fails the check.
+HANDLER_STRUCTURE_EDITS = {
+    "HashSigTest/SLHDSA/SHAKE128s/WireBridge.lean": (
+        (r"""def handler (answer : Option Bytes) :
+    QueryImpl (Game.World FIPS205.Answer + Game.SigningSpec) (StateM (List Event))
+  | .inl (.inl index) => do""",
+         r"""def handler (answer : Option Bytes) :
+    QueryImpl (Game.World FIPS205.Answer + Game.SigningSpec) (StateM (List Event)) where
+  toFun
+  | .inl (.inl index) => do"""),
+    ),
+    "HashSigTest/SLHDSA/SHAKE128s/Support.lean": (
+        (r"""def drawAnswer (answer : Output) :
+    QueryImpl (RandomOracleModel.HashSpec Bytes Output) (StateM BackendTrace) := fun _ => do
+  modify fun trace => { trace with answerDraws := trace.answerDraws + 1 }
+  return answer
+""",
+         r"""def drawAnswer (answer : Output) :
+    QueryImpl (RandomOracleModel.HashSpec Bytes Output) (StateM BackendTrace) where
+  toFun _ := do
+    modify fun trace => { trace with answerDraws := trace.answerDraws + 1 }
+    return answer
+"""),
+        (r"""/-- Forward private samples freely and count hash calls before the association-list cache. -/
+def cachedHandler (answer : Output) : QueryImpl (World Output) (CachedBackend Output)
+  | .inl n => do""",
+         r"""/-- Forward private samples freely and count hash calls before the association-list cache. -/
+def cachedHandler (answer : Output) : QueryImpl (World Output) (CachedBackend Output) where
+  toFun
+  | .inl n => do"""),
+    ),
+    "HashSigTest/SLHDSA/Refactor/Semantics/Legacy.lean": (
+        (r"""    (algorithm : SignatureAlg m M PK SK S) (pk : PK) (sk : SK) :
+    algorithm.signingOracle pk sk = QueryImpl.withLogging (algorithm.sign pk sk) := rfl
+""",
+         r"""    (algorithm : SignatureAlg m M PK SK S) (pk : PK) (sk : SK) :
+    algorithm.signingOracle pk sk = QueryImpl.withLogging ⟨algorithm.sign pk sk⟩ := rfl
+"""),
+    ),
+}
+
+
+def undo_handler_structure_edits(relative: str, source: bytes) -> bytes:
+    edits = [(old.encode(), new.encode())
+             for old, new in HANDLER_STRUCTURE_EDITS.get(relative, ())]
+    if edits and all(source.count(new) == 1 for _, new in edits):
+        for old, new in edits:
+            source = source.replace(new, old, 1)
+    return source
+
 def check_bindings(bindings: dict) -> list[str]:
     check_current_compiler()
-    wire_source = (ROOT / WIRE_BRIDGE_SOURCE).read_bytes()
+    wire_source = undo_handler_structure_edits(
+        WIRE_BRIDGE_SOURCE, (ROOT / WIRE_BRIDGE_SOURCE).read_bytes())
     original_proof = WIRE_BRIDGE_SIGNING_PROOF.encode()
     public_equation_proof = WIRE_BRIDGE_SIGNING_PROOF.replace(
         "  · simp only [FIPS205.scheme, framed]",
@@ -433,7 +486,8 @@ def check_bindings(bindings: dict) -> list[str]:
         wire_source = wire_source.replace(public_equation_proof, original_proof, 1)
     if r0a.sha256(wire_source) != bindings["runtimeSourceSha256"][WIRE_BRIDGE_SOURCE]:
         raise ValueError(f"Frozen runtimeSourceSha256 binding changed: {WIRE_BRIDGE_SOURCE}")
-    support_source = (ROOT / SUPPORT_SOURCE).read_bytes()
+    support_source = undo_handler_structure_edits(
+        SUPPORT_SOURCE, (ROOT / SUPPORT_SOURCE).read_bytes())
     wrappers = [(old.encode(), new.encode()) for old, new in SUPPORT_WRAPPERS]
     if all(support_source.count(new) == 1 for _, new in wrappers):
         for old, new in wrappers:
@@ -456,7 +510,8 @@ def check_bindings(bindings: dict) -> list[str]:
                 continue
             if field == "semanticSourceSha256" and relative == HISTORICAL_GAME_SOURCE:
                 continue
-            if r0a.sha256((ROOT / relative).read_bytes()) != digest:
+            source = undo_handler_structure_edits(relative, (ROOT / relative).read_bytes())
+            if r0a.sha256(source) != digest:
                 raise ValueError(f"Frozen {field} binding changed: {relative}")
     original = json.loads((ROOT / "docs/design/slh-dsa-reuse-evidence/r0/capture-input.json").read_text())
     groups = bindings["semanticGroups"]

@@ -139,8 +139,8 @@ theorem physical_original_full_source_counts
       (Game.Counted.externalMain adv)
   let encodeObserved := fun seed : FIPS205.core.PkSeed =>
     (QueryImpl.add (spec₁ := Native) (spec₂ := ObsSpec Ev)
-      (fun input => simulateQ rawInclude ((Guarded.encoding seed).encodeImpl input))
-      (fun event => liftM ((R + ObsSpec Ev).query (.inr event))) :
+      ⟨fun input => simulateQ rawInclude ((Guarded.encoding seed).encodeImpl input)⟩
+      ⟨fun event => liftM ((R + ObsSpec Ev).query (.inr event))⟩ :
       QueryImpl Common (OracleComp (SigningView.Events.Spec R Message)))
   have includeQuery (input : R.Domain) :
       rawInclude input =
@@ -168,7 +168,7 @@ theorem physical_original_full_source_counts
       rw [rawNative]
       apply WriterT.ext
       simp [physical, mixedCost, QueryImpl.withAddCost_apply, eraseObsImpl_inl,
-        QueryImpl.apply_compose, AddWriterT.addTell]
+        AddWriterT.addTell]
     · change simulateQ rawCounted
         (liftM ((R + ObsSpec Ev).query (.inr event))) = _
       rw [simulateQ_spec_query]

@@ -10,17 +10,67 @@ public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.QueryTracking.ObservationOracle
 
 /-!
-# Phase and input-dependent signature experiment costs
+# Signature experiments with query costs
 
-`countedExperiment` runs key generation, a signing-enabled adversary and final verification
-in one free-oracle program. `Event` exposes the phase and actual query input, or a signing
-attempt's request. A declared policy accumulates costs through the existing additive writer;
-its monoid need not be commutative. The ambient oracle interpretation and initial cache remain
-outer parameters, shared by every phase.
+This file adds cost accounting to the experiment of a signing view
+(`SignatureAlg.SigningView.experiment`). The counted experiment
+`SignatureAlg.SigningView.countedExperiment policy view adv` plays the same game: it samples
+`(pk, sk)` with `view.keygen`, runs `adv pk` with the ambient oracles and a logged signing
+oracle, and verifies the candidate `(request, sig)` with `view.verify`. Along the way it adds up
+a cost. It returns the candidate, the log of every signing reply, the verification result and the
+total cost (`SignatureAlg.SigningView.Observation`). It returns no win bit: a caller applies
+`SignatureAlg.SigningView.Wins` or another freshness check to the result.
 
-Cost erasure preserves the complete candidate, raw signing-response log and verification result.
-The stateful interpretation laws retain the final cache through arbitrary continuations.
-These laws impose no query budget, signing lifetime or probability interpretation.
+A cost policy `policy : Event spec Request → C` into an additive monoid `C` sets the cost.
+Each ambient query is an event `.ambient phase input` with its input and the phase that makes it
+(`SignatureAlg.SigningView.Phase`): key generation, the adversary's own queries, a signing call,
+or the final verification. Each signing query is also an event `.signingAttempt request`, charged
+before the signing algorithm runs, whether or not it rejects the request. Every query is charged
+when it is made, before a handler of the ambient oracles answers it: a query that a caching
+handler answers from its cache is still charged. Charges are added in execution order, and `C`
+need not be commutative.
+
+The counted experiment leaves the ambient oracles uninterpreted. A handler of `spec`, such as a
+random oracle with an initial cache, is applied to the whole counted experiment, and the same
+handler answers the queries of every phase.
+
+Dropping the cost gives the plain experiment back, with the same candidate, reply log and
+verification result. This also holds after a stateful handler, with the same final state, and
+after any continuation. None of these statements assumes a bound on the queries or signing
+requests, or a probability semantics.
+
+The section `Events` builds the same experiment as a program that makes an extra query for each
+event, and shows that charging these queries gives the counted experiment.
+
+## Main definitions
+
+* `SignatureAlg.SigningView.Phase`: key generation, adversary, signer or verification.
+* `SignatureAlg.SigningView.Event`: an ambient query with its phase and input, or a signing
+  attempt with its request.
+* `SignatureAlg.SigningView.costed policy phase body`: run `body` and charge each of its queries
+  in phase `phase`.
+* `SignatureAlg.SigningView.countedSigningOracle`, `SignatureAlg.SigningView.countedHandler`: the
+  signing oracle and the adversary's handler with costs.
+* `SignatureAlg.SigningView.countedPhase`: the adversary's run with costs: its output, the reply
+  log and the cost.
+* `SignatureAlg.SigningView.Observation`: an `Outcome` together with its total cost.
+* `SignatureAlg.SigningView.countedExperiment`: the experiment with costs.
+* `SignatureAlg.SigningView.Events.fullExperiment`, `SignatureAlg.SigningView.Events.costImpl`:
+  the experiment with explicit event queries, and the handler that charges them.
+
+## Main statements
+
+* `SignatureAlg.SigningView.countedExperiment_erases`: dropping the cost gives
+  `view.experiment adv`.
+* `SignatureAlg.SigningView.countedExperiment_erases_run`: the same under a stateful handler,
+  with the same final state.
+* `SignatureAlg.SigningView.countedExperiment_policy_erasure`: the candidate, reply log and
+  verification result do not depend on the cost policy.
+* `SignatureAlg.SigningView.ofTotal_countedWinningProgram`: for an ordinary scheme, the win bit of
+  the counted experiment is the SUF-CMA experiment `SignatureAlg.strongUnforgeableExperiment`.
+* `SignatureAlg.SigningView.Events.simulateQ_fullKeys`,
+  `SignatureAlg.SigningView.Events.runObs_fullKeys_eq_counted`: charging the event queries, with
+  `Events.costImpl` or with `runObs`, gives the counted experiment.
 -/
 
 public section
@@ -43,7 +93,8 @@ inductive Phase where
   | verification
   deriving DecidableEq, Repr
 
-/-- A policy sees actual query inputs and attempted signing requests. -/
+/-- An event that a cost policy charges: an ambient query with its phase and input, or a signing
+request, charged before the signing algorithm runs. -/
 inductive Event {ι : Type idx} (spec : OracleSpec.{idx, r} ι) (Request : Type) : Type idx where
   /-- An ambient query's execution phase and actual input. -/
   | ambient : Phase → spec.Domain → Event spec Request
@@ -52,29 +103,31 @@ inductive Event {ι : Type idx} (spec : OracleSpec.{idx, r} ι) (Request : Type)
 
 variable {ι : Type idx} {spec : OracleSpec ι} {Request PK SK Sig Reply C : Type}
 
-/-- Additive cost accumulation over the shared free-oracle computation. -/
+/-- Computations over the ambient oracles `spec` that add up a cost in `C`. -/
 abbrev CostM (spec : OracleSpec.{idx, r} ι) (C : Type) := AddWriterT C (OracleComp spec)
-/-- The chronological raw reply log over the same additive cost computation. -/
+/-- `CostM` with a log of signing requests and their replies, in execution order. -/
 abbrev LoggedCostM (spec : OracleSpec.{idx, r} ι) (Request Reply C : Type) :=
   WriterT (QueryLog (Request →ₒ Reply)) (CostM spec C)
 
-/-- Run a component while charging each ambient query at its actual input and phase. -/
+/-- Run `body` and charge each of its queries `input` the cost `policy (.ambient phase input)`,
+before the query is made. -/
 @[expose] def costed [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
     {α : Type} (body : OracleComp spec α) : CostM spec C α :=
   simulateQ ((QueryImpl.id' spec).withAddCost (fun input => policy (.ambient phase input))) body
 
-/-- A component without queries emits no cost. -/
+/-- A computation without queries costs nothing. -/
 @[simp] theorem costed_pure [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
     {α : Type} (value : α) : costed policy phase (pure value) = pure value := rfl
 
-/-- Sequential component programs retain the writer's chronological cost addition. -/
+/-- The cost of `body >>= next` is the cost of `body` followed by that of `next`. -/
 theorem costed_bind [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
     {α β : Type} (body : OracleComp spec α) (next : α → OracleComp spec β) :
     costed policy phase (body >>= next) =
       (costed policy phase body >>= fun value => costed policy phase (next value)) :=
   simulateQ_bind _ body next
 
-/-- A query is charged before the ambient handler can answer it from a cache. -/
+/-- A single query is charged before it is made. The charge does not depend on how a handler
+later answers it, for example from a cache. -/
 theorem costed_query [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
     (input : spec.Domain) :
     costed policy phase (liftM (spec.query input)) = (do
@@ -88,7 +141,7 @@ private def forgetCost [AddMonoid C] : CostM spec C →ᵐ OracleComp spec where
   toFun_pure' := WriterT.fst_map_run_pure
   toFun_bind' := WriterT.fst_map_run_bind
 
-/-- Removing instrumentation recovers the complete original free-oracle component. -/
+/-- Dropping the cost of `costed policy phase body` gives `body` back. -/
 theorem costed_erases [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
     {α : Type} (body : OracleComp spec α) :
     Prod.fst <$> (costed policy phase body).runAdd = body := by
@@ -119,16 +172,19 @@ private theorem forgetCost_addTell [AddMonoid C] (cost : C) :
     forgetCost (AddWriterT.addTell cost : CostM spec C PUnit) = pure ⟨⟩ := by
   simp [forgetCost]
 
-/-- Charge an attempt before invoking its signer and logging the actual reply. -/
+/-- The signing oracle with costs, for the signing function `signer`. On a request it charges
+`policy (.signingAttempt request)`, runs `signer request` with each of its queries charged in
+phase `.signer`, and logs the request with its reply. -/
 @[expose] def countedSigningOracleUsing [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply) :
     QueryImpl (Request →ₒ Reply) (LoggedCostM spec Request Reply C) :=
   QueryImpl.withLogging
     (QueryImpl.preInsert (spec := Request →ₒ Reply)
-      (fun request => costed policy .signer (signer request))
+      ⟨fun request => costed policy .signer (signer request)⟩
       (fun request => AddWriterT.addTell (policy (.signingAttempt request))))
 
-/-- A callback attempt is charged before any signer traffic and retains the actual reply. -/
+/-- One query to `countedSigningOracleUsing`: charge the attempt, run the signer with its
+queries charged, and log the reply. -/
 theorem countedSigningOracleUsing_run [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply) (request : Request) :
     (countedSigningOracleUsing policy signer request).run = (do
@@ -137,13 +193,14 @@ theorem countedSigningOracleUsing_run [AddMonoid C] (policy : Event spec Request
       return (reply, [⟨request, reply⟩])) := by
   simp [countedSigningOracleUsing, QueryImpl.withLogging_apply, monad_norm]
 
-/-- Charge and log each signing attempt at the view's supplied keys. -/
+/-- `countedSigningOracleUsing` with the signer `view.sign pk sk`. -/
 @[expose] def countedSigningOracle [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) : QueryImpl (Request →ₒ Reply) (LoggedCostM spec Request Reply C) :=
   countedSigningOracleUsing policy (view.sign pk sk)
 
-/-- Each attempt is charged before any internal signing queries, and its actual reply is logged. -/
+/-- Each signing request is charged before the queries of the signing algorithm, and its reply
+is logged. -/
 theorem countedSigningOracle_run [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) (request : Request) :
@@ -153,7 +210,10 @@ theorem countedSigningOracle_run [AddMonoid C] (policy : Event spec Request → 
       return (reply, [⟨request, reply⟩])) := by
   simp [countedSigningOracle, countedSigningOracleUsing, QueryImpl.withLogging_apply, monad_norm]
 
-/-- Direct calls and signing callbacks share one chronological cost and raw-reply log. -/
+/-- The adversary's handler with costs, for the signing function `signer`. Each ambient query is
+forwarded and charged in phase `.adversary`, and each signing query is answered by
+`countedSigningOracleUsing policy signer`. Both kinds of query add to one cost, and the signing
+replies go to one log. -/
 @[expose] def countedHandlerUsing [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply) :
     QueryImpl (spec + (Request →ₒ Reply)) (LoggedCostM spec Request Reply C) :=
@@ -161,21 +221,23 @@ theorem countedSigningOracle_run [AddMonoid C] (policy : Event spec Request → 
     ((QueryImpl.id' spec).withAddCost (fun input => policy (.ambient .adversary input))) +
     countedSigningOracleUsing policy signer
 
-/-- Direct adversary queries have their own phase, while signing replies retain a raw log. -/
+/-- `countedHandlerUsing` with the signer `view.sign pk sk`. -/
 @[expose] def countedHandler [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) :
     QueryImpl (spec + (Request →ₒ Reply)) (LoggedCostM spec Request Reply C) :=
   countedHandlerUsing policy (view.sign pk sk)
 
-/-- Retain a callback-enabled client's result, chronological replies and declared phase cost. -/
+/-- Run a client with `countedHandlerUsing policy signer`. The result is the client's output and
+the log of signing replies. The cost covers the client's own queries, each signing attempt and
+the queries of each signing call. -/
 @[expose] def countedPhaseUsing [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply)
     {α : Type} (body : OracleComp (spec + (Request →ₒ Reply)) α) :
     CostM spec C (α × QueryLog (Request →ₒ Reply)) :=
   (simulateQ (countedHandlerUsing policy signer) body).run
 
-/-- Callback phases compose by chronological cost addition and raw-log concatenation. -/
+/-- The run of `body >>= next` adds the costs and concatenates the reply logs of the two runs. -/
 theorem countedPhaseUsing_bind [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply) {α β : Type}
     (body : OracleComp (spec + (Request →ₒ Reply)) α)
@@ -186,7 +248,8 @@ theorem countedPhaseUsing_bind [AddMonoid C] (policy : Event spec Request → C)
       return (b, left ++ right)) := by
   simp [countedPhaseUsing]
 
-/-- A callback signing query retains its reply and charges its attempt and actual traffic. -/
+/-- A single signing query charges the attempt and the queries of the signer, and logs the
+reply. -/
 theorem countedPhaseUsing_signingQuery [AddMonoid C] (policy : Event spec Request → C)
     (signer : Request → OracleComp spec Reply) (request : Request) :
     countedPhaseUsing policy signer
@@ -197,14 +260,15 @@ theorem countedPhaseUsing_signingQuery [AddMonoid C] (policy : Event spec Reques
   rw [countedPhaseUsing, simulateQ_spec_query]
   exact countedSigningOracleUsing_run policy signer request
 
-/-- Retain the candidate, chronological raw reply log and accumulated client-phase cost. -/
+/-- `countedPhaseUsing` with the signer `view.sign pk sk`: the run of the adversary with costs,
+before verification. -/
 @[expose] def countedPhase [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) {α : Type} (body : OracleComp (spec + (Request →ₒ Reply)) α) :
     CostM spec C (α × QueryLog (Request →ₒ Reply)) :=
   countedPhaseUsing policy (view.sign pk sk) body
 
-/-- Sequential client phases retain the chronological concatenation of all raw replies. -/
+/-- The run of `body >>= next` adds the costs and concatenates the reply logs of the two runs. -/
 theorem countedPhase_bind [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) {α β : Type}
@@ -216,7 +280,8 @@ theorem countedPhase_bind [AddMonoid C] (policy : Event spec Request → C)
       return (b, left ++ right)) := by
   simp [countedPhase, countedPhaseUsing]
 
-/-- A signing query keeps its raw response and charges its request and internal signer traffic. -/
+/-- A single signing query charges the attempt and the queries of `view.sign pk sk request`, and
+logs the reply. -/
 theorem countedPhase_signingQuery [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) (request : Request) :
@@ -246,7 +311,8 @@ private theorem forgetCostWithLog_handler [AddMonoid C]
       QueryImpl.withLogging_apply, MonadHom.mmap_map, forgetCost_addTell,
       forgetCost_costed, signingOracle, Functor.map_map]
 
-/-- Erasing cost preserves the candidate and the entire chronological raw reply log. -/
+/-- Dropping the cost of `countedPhase` gives the logged run of `body` with
+`view.runWithSigningOracle`, with the same output and reply log. -/
 theorem countedPhase_erases [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK) {α : Type} (body : OracleComp (spec + (Request →ₒ Reply)) α) :
@@ -257,21 +323,24 @@ theorem countedPhase_erases [AddMonoid C] (policy : Event spec Request → C)
   have h := PFunctor.FreeM.liftM_natural (countedHandler policy view pk sk)
     (forgetCostWithLog (spec := spec) (Request := Request) (Reply := Reply) (C := C)) body
   have natural : forgetCostWithLog (simulateQ (countedHandler policy view pk sk) body) =
-      simulateQ (fun input => forgetCostWithLog (countedHandler policy view pk sk input)) body := h
+      simulateQ ⟨fun input => forgetCostWithLog (countedHandler policy view pk sk input)⟩ body := h
   change (forgetCostWithLog (simulateQ (countedHandler policy view pk sk) body)).run = _
   rw [natural, forgetCostWithLog_handler]
   rfl
 
-/-- The counted experiment's complete output, with the declared cost observation. -/
+/-- The result of the counted experiment: the `Outcome` (candidate, reply log and verification
+result) and the total cost. -/
 structure Observation (Request Sig Reply C : Type) extends Outcome Request Sig Reply where
-  /-- The declared policy's accumulated additive cost. -/
+  /-- The total cost charged by the policy, added in execution order. -/
   cost : C
 
-/-- Erasure keeps the entire candidate, raw reply log and verification result. -/
+/-- The `Outcome` of an observation, without the cost. -/
 @[expose] def erase (observation : Observation Request Sig Reply C) : Outcome Request Sig Reply :=
   observation.toOutcome
 
-/-- The signing-enabled client and its actual final verifier share one accumulated writer. -/
+/-- The counted experiment after key generation: run the adversary with `countedPhase`, then
+verify its candidate with each query charged in phase `.verification`. Both parts add to one
+cost. -/
 @[expose] def countedAfterKeygen [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (pk : PK) (sk : SK)
@@ -281,7 +350,10 @@ structure Observation (Request Sig Reply C : Type) extends Outcome Request Sig R
   let verified ← costed policy .verification (view.verify pk forgery.1 forgery.2)
   return ⟨forgery, rawLog, verified⟩
 
-/-- One accumulated cost log covers keygen, the signing-enabled client and final verification. -/
+/-- The experiment of `view` against `adv` with costs. It samples `(pk, sk)` with `view.keygen`,
+charging its queries in phase `.keygen`, runs `adv pk` with `countedHandler`, and verifies the
+candidate, charging in phase `.verification`. It returns the candidate, the reply log, the
+verification result and the total cost of all phases. It returns no win bit. -/
 @[expose] def countedExperiment [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (adv : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :
@@ -290,7 +362,8 @@ structure Observation (Request Sig Reply C : Type) extends Outcome Request Sig R
     let (pk, sk) ← costed policy .keygen view.keygen
     countedAfterKeygen policy view pk sk adv).runAdd
 
-/-- Cost erasure recovers the full uncounted experiment without any resource assumption. -/
+/-- Dropping the cost of the counted experiment gives the plain experiment `view.experiment adv`,
+for every policy and adversary, with no bound on the queries. -/
 theorem countedExperiment_erases [AddMonoid C] (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
     (adv : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :
@@ -310,7 +383,8 @@ theorem countedExperiment_erases [AddMonoid C] (policy : Event spec Request → 
   simp only [phaseErase, experiment]
 
 open scoped Classical in
-/-- The total view recovers the original winning program for every declared cost policy. -/
+/-- For an ordinary scheme `alg` and every cost policy, the SUF-CMA win bit (`Wins` for
+`ofTotal alg`) of the counted experiment is `SignatureAlg.strongUnforgeableExperiment adv`. -/
 theorem ofTotal_countedWinningProgram [AddMonoid C] (policy : Event spec Request → C)
     (alg : SignatureAlg (OracleComp spec) Request PK SK Sig)
     (adv : SignatureAlg.StrongUnforgeableAdversary alg) :
@@ -325,7 +399,9 @@ theorem ofTotal_countedWinningProgram [AddMonoid C] (policy : Event spec Request
       rw [countedExperiment_erases]
       exact ofTotal_winningProgram alg adv
 
-/-- Erasure preserves the full output and final state of any chosen ambient interpretation. -/
+/-- Under any stateful handler of the ambient oracles and from any initial state, dropping the
+cost of the counted experiment gives the run of the plain experiment, with the same final
+state. -/
 theorem countedExperiment_erases_run [AddMonoid C]
     (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -340,7 +416,8 @@ theorem countedExperiment_erases_run [AddMonoid C]
     (countedExperiment_erases policy view adv)
   simpa only [simulateQ_map, StateT.run_map] using equality
 
-/-- Changing the cost policy changes no candidate, raw reply log or verifier behavior. -/
+/-- Two cost policies give the same experiment once the cost is dropped: the candidate, reply log
+and verification result do not depend on the policy. -/
 theorem countedExperiment_policy_erasure [AddMonoid C] {D : Type} [AddMonoid D]
     (left : Event spec Request → C) (right : Event spec Request → D)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -348,7 +425,8 @@ theorem countedExperiment_policy_erasure [AddMonoid C] {D : Type} [AddMonoid D]
     erase <$> countedExperiment left view adv = erase <$> countedExperiment right view adv :=
   (countedExperiment_erases left view adv).trans (countedExperiment_erases right view adv).symm
 
-/-- Every continuation of the complete cost-erased result and final cache is preserved. -/
+/-- `countedExperiment_erases_run` followed by any continuation that reads the outcome and the
+final state. -/
 theorem countedExperiment_erases_run_bind [AddMonoid C]
     (policy : Event spec Request → C)
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -367,29 +445,33 @@ theorem countedExperiment_erases_run_bind [AddMonoid C]
 
 end SignatureAlg.SigningView
 
-/-! ## Deterministic phase observations -/
+/-! ## The experiment with explicit event queries -/
 
 namespace SignatureAlg.SigningView.Events
 
-/-- Native queries together with deterministic phase and signing-attempt markers. -/
+/-- The ambient oracles `spec` together with an event oracle, whose queries carry an `Event` and
+return `PUnit`. -/
 abbrev Spec {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type) :
     OracleSpec.{0, 0} (ι ⊕ Event spec Request) :=
   spec + (Event spec Request →ₒ PUnit)
 
-/-- Emit one phase or signing-attempt event. -/
+/-- Query the event oracle with `event`. -/
 @[expose] def emit {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type)
     (event : Event spec Request) : OracleComp (Spec spec Request) PUnit :=
   liftM ((Spec spec Request).query (.inr event))
 
-/-- Record an ambient event before forwarding its native query. -/
+/-- Before each ambient query `input`, emit the event `.ambient phase input`, then make the
+query. -/
 @[expose] def phaseImpl {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type)
     (phase : Phase) : QueryImpl spec (OracleComp (Spec spec Request)) :=
   QueryImpl.preInsert
-    (fun input => (liftM ((Spec spec Request).query (.inl input)) :
-      OracleComp (Spec spec Request) (spec.Range input)))
+    ⟨fun input => (liftM ((Spec spec Request).query (.inl input)) :
+      OracleComp (Spec spec Request) (spec.Range input))⟩
     (fun input => emit spec Request (.ambient phase input))
 
-/-- Embed the supplied algorithms with their phase and callback-entry events. -/
+/-- The view over `Events.Spec`: key generation, signing and verification emit
+`.ambient phase input` before each of their queries, with phase `.keygen`, `.signer` or
+`.verification`, and signing first emits `.signingAttempt request`. -/
 @[expose] def viewWithEvents {ι Request PK SK Sig Reply : Type} {spec : OracleSpec.{0, 0} ι}
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply) :
     SignatureAlg.SigningView (OracleComp (Spec spec Request)) Request PK SK Sig Reply where
@@ -401,19 +483,22 @@ abbrev Spec {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type) :
     simulateQ (phaseImpl spec Request .verification) (view.verify pk request sig)
   readback := view.readback
 
-/-- Embed the source adversary's native traffic while forwarding its signing calls. -/
+/-- The adversary over `Events.Spec`: it emits `.ambient .adversary input` before each of its
+ambient queries and forwards its signing queries unchanged. -/
 @[expose] def mainWithEvents {ι Request PK Sig Reply : Type} {spec : OracleSpec.{0, 0} ι}
     (adv : PK → OracleComp (spec + (Request →ₒ Reply)) (Request × Sig)) :
     PK → OracleComp (Spec spec Request + (Request →ₒ Reply)) (Request × Sig) :=
   fun pk => simulateQ
     (QueryImpl.add (spec₁ := spec) (spec₂ := Request →ₒ Reply)
-      (fun input => simulateQ
-        (fun native => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inl native)))
-        (phaseImpl spec Request .adversary input))
-      (fun request => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inr request))))
+      ⟨fun input => simulateQ
+        ⟨fun native => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inl native))⟩
+        (phaseImpl spec Request .adversary input)⟩
+      ⟨fun request => liftM ((Spec spec Request + (Request →ₒ Reply)).query (.inr request))⟩)
     (adv pk)
 
-/-- Run the marked signing view with its actual keys and complete raw outcome. -/
+/-- The experiment of `viewWithEvents view` against `mainWithEvents main`: the plain experiment
+with an event query before each step that a cost policy charges. It returns the key pair and the
+`Outcome`. -/
 @[expose] def fullExperiment
     {ι Request PK SK Sig Reply : Type} {spec : OracleSpec.{0, 0} ι}
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -425,7 +510,10 @@ abbrev Spec {ι : Type} (spec : OracleSpec.{0, 0} ι) (Request : Type) :
   let verified ← marked.verify keys.1 forgery.1 forgery.2
   return (keys, ⟨forgery, rawLog, verified⟩)
 
-/-- A secret-key reconstruction after a sampled prefix preserves the complete marked experiment. -/
+/-- Suppose the key generation of `left` samples a seed with `seedPrefix`, runs the key
+generation of `right seed` and rebuilds the secret key with `rebuild`, and the two views sign
+alike on the generated keys and verify alike. Then `fullExperiment left main` is the seed
+sampling followed by `fullExperiment (right seed) main`, with the secret key rebuilt. -/
 theorem fullExperiment_keyPrefix
     {ι Request PK SKLeft SKRight Sig Reply Seed : Type}
     {spec : OracleSpec.{0, 0} ι}
@@ -465,7 +553,8 @@ theorem fullExperiment_keyPrefix
   simp only [SigningView.runWithSigningOracle, SigningView.signingOracle, signEq]
   simp only [viewWithEvents, hverify seed]
 
-/-- Generated-key algorithm agreement preserves the full chronological marked program. -/
+/-- Two views with the same key generation and verification, whose signers agree on every key
+pair that key generation can output, have the same `fullExperiment`. -/
 theorem fullExperiment_congr_generated
     {ι Request PK SK Sig Reply : Type} {spec : OracleSpec.{0, 0} ι}
     (left right : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -490,22 +579,24 @@ theorem fullExperiment_congr_generated
   simp only [SigningView.runWithSigningOracle, SigningView.signingOracle, signEq]
   simp only [viewWithEvents, hverify]
 
-/-- Interpret native queries with the supplied handler and event markers with unit. -/
-@[expose] def handlerWithEvents {ι Request : Type} {spec : OracleSpec.{0, 0} ι}
+/-- Answer the ambient queries with `handler`, and each event query with `PUnit.unit`. -/
+@[expose, simps -isSimp] def handlerWithEvents {ι Request : Type} {spec : OracleSpec.{0, 0} ι}
     {m : Type → Type v} [Monad m] (handler : QueryImpl spec m) :
-    QueryImpl (Spec spec Request) m :=
-  fun input => match input with
-  | .inl native => handler native
-  | .inr _ => pure ⟨⟩
+    QueryImpl (Spec spec Request) m where
+  toFun input := match input with
+    | .inl native => handler native
+    | .inr _ => pure ⟨⟩
 
-/-- Interpret native queries unchanged and accumulate deterministic event costs. -/
+/-- Forward the ambient queries unchanged, and charge each event query `policy event`. Running
+`fullExperiment` with it gives the counted experiment (`Events.simulateQ_fullKeys`). -/
+@[expose, simps -isSimp]
 def costImpl {ι Request C : Type} [AddMonoid C] {spec : OracleSpec.{0, 0} ι}
-    (policy : Event spec Request → C) : QueryImpl (Spec spec Request) (CostM spec C) :=
-  fun input => match input with
-  | .inl native => liftM (liftM (spec.query native) : OracleComp spec (spec.Range native))
-  | .inr event => do
-    AddWriterT.addTell (policy event)
-    pure ⟨⟩
+    (policy : Event spec Request → C) : QueryImpl (Spec spec Request) (CostM spec C) where
+  toFun input := match input with
+    | .inl native => liftM (liftM (spec.query native) : OracleComp spec (spec.Range native))
+    | .inr event => do
+      AddWriterT.addTell (policy event)
+      pure ⟨⟩
 
 private theorem simulateQ_phaseImpl {ι Request α C : Type} [AddMonoid C]
     {spec : OracleSpec.{0, 0} ι}
@@ -529,12 +620,12 @@ private theorem simulateQ_client {ι Request PK SK Sig Reply C : Type} [AddMonoi
     (costImpl policy) (viewWithEvents view) pk sk (adv pk)
   apply source.trans
   congr 2
-  funext input
+  ext input : 1
   cases input with
   | inl native =>
     have interpreted := simulateQ_phaseImpl policy .adversary (liftM (spec.query native))
     simp only [simulateQ_spec_query] at interpreted
-    simp [QueryImpl.add, countedHandlerUsing, QueryImpl.apply_compose,
+    simp [QueryImpl.add, countedHandlerUsing, 
       interpreted, costed, QueryImpl.withAddCost_apply]
   | inr request =>
     have charge : simulateQ (costImpl policy) (emit spec Request (.signingAttempt request)) =
@@ -543,7 +634,9 @@ private theorem simulateQ_client {ι Request PK SK Sig Reply C : Type} [AddMonoi
     simp [QueryImpl.add, countedHandlerUsing, countedSigningOracleUsing,
       viewWithEvents, simulateQ_bind, charge, simulateQ_phaseImpl, seqRight_eq_bind]
 
-/-- Interpreting the complete chronological source retains its keys, outcome and additive cost. -/
+/-- Running `fullExperiment view adv` with `costImpl policy` gives the counted experiment
+together with the key pair: key generation charged in phase `.keygen`, then
+`countedAfterKeygen`. -/
 theorem simulateQ_fullKeys
     {ι Request PK SK Sig Reply C : Type} {spec : OracleSpec.{0, 0} ι} [AddMonoid C]
     (view : SignatureAlg.SigningView (OracleComp spec) Request PK SK Sig Reply)
@@ -567,7 +660,10 @@ theorem simulateQ_fullKeys
   simp_rw [simulateQ_phaseImpl, simulateQ_client]
   simp only [countedAfterKeygen, bind_assoc, pure_bind]
 
-/-- Phase observations retain the complete key pair, outcome, additive cost and final cache. -/
+/-- Running `fullExperiment view adv` with `runObs`, which answers the ambient queries with
+`handler` and records the policy cost of each event query as an observation, gives the key pair,
+outcome, total cost and final state of the counted experiment run with `handler`. The cost of the
+counted experiment is thus the observation trace of the event queries. -/
 theorem runObs_fullKeys_eq_counted
     {ι Request PK SK Sig Reply Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C]
@@ -598,14 +694,14 @@ theorem runObs_fullKeys_eq_counted
   have hhandlers : (fun input => morph (costImpl policy input)) =
       (eraseObsImpl handler).withCost
         (obsCostFn (fun event => Multiplicative.ofAdd (policy event))) := by
-    funext input
+    ext input : 1
     apply WriterT.ext
     cases input <;>
       simp [morph, costImpl, QueryImpl.withCost, eraseObsImpl, obsCostFn,
         AddWriterT.addTell, monad_norm]
   have natural := PFunctor.FreeM.liftM_natural (costImpl policy) morph marked
   change morph (simulateQ (costImpl policy) marked) =
-    simulateQ (fun input => morph (costImpl policy input)) marked at natural
+    simulateQ ⟨fun input => morph (costImpl policy input)⟩ marked at natural
   rw [hfree, hhandlers] at natural
   have hrun := congrArg (fun body => body.run.run initial) natural.symm
   change (runObs handler (fun event => Multiplicative.ofAdd (policy event)) marked).run initial =

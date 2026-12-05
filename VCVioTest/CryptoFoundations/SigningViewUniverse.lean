@@ -185,7 +185,8 @@ private def adversary : UnforgeableAdversary scheme where
     let signature : Nat ← query (spec := Nat →ₒ Nat) request
     return (request, signature + 1)
 
-private def handler : QueryImpl World (StateT (List Nat) Id)
+private def handler : QueryImpl World (StateT (List Nat) Id) where
+  toFun
   | .inl n => fun log => pure (⟨0, Nat.zero_lt_succ n⟩, log ++ [100 + n])
   | .inr _ => fun log => pure (true, log ++ [200])
 

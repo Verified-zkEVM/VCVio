@@ -13,6 +13,8 @@ public import Mathlib.Data.Fin.Basic
 
 The global code law requires distinct codewords to have strict coordinates in both directions.
 Equal natural-valued coordinate sums suffice for this property at any length and radix.
+`findLt x y` returns the first coordinate at which `x` is strictly below `y`, and finds one for
+any two distinct members of an incomparable code.
 -/
 
 public section
@@ -53,5 +55,25 @@ theorem incomparableWords_of_sum_eq {n radix : ℕ} {x y : Codeword n radix}
       exact le_of_not_gt (fun hi ↦ h ⟨i, hi⟩)
     exact hab (eq_of_sum_eq_of_le hsum'.symm hle).symm
   exact ⟨strict_coordinate hne hsum, strict_coordinate hne.symm hsum.symm⟩
+
+/-- The first coordinate at which `x` is strictly below `y`, if there is one. -/
+@[expose] def findLt {n radix : ℕ} (x y : Codeword n radix) : Option (Fin n) :=
+  Fin.find? fun i => decide (x i < y i)
+
+/-- At the coordinate returned by `findLt`, `x` is strictly below `y`. -/
+theorem findLt_sound {n radix : ℕ} {x y : Codeword n radix} {i : Fin n}
+    (hi : findLt x y = some i) : x i < y i :=
+  of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
+
+/-- `findLt x y` finds a coordinate exactly when `x` is strictly below `y` somewhere. -/
+theorem isSome_findLt_iff {n radix : ℕ} {x y : Codeword n radix} :
+    (findLt x y).isSome ↔ ∃ i, x i < y i := by
+  simp [findLt]
+
+/-- For two distinct members of an incomparable code, `findLt` finds a coordinate. -/
+theorem IncomparableCode.isSome_findLt {n radix : ℕ} {C : Set (Codeword n radix)}
+    (hC : IncomparableCode C) {x y : Codeword n radix} (hx : x ∈ C) (hy : y ∈ C)
+    (hne : x ≠ y) : (findLt x y).isSome :=
+  isSome_findLt_iff.mpr (hC hx hy hne).1
 
 end IncomparableEncoding

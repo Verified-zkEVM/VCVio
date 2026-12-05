@@ -50,7 +50,7 @@ theorem labProgram_eq_native (s : FIPS205.core.PkSeed) (adv : Game.Adversary FIP
   have same : f = g := by funext event; cases event <;> rfl
   unfold labProgram Native.deferredProgram
   dsimp only
-  change (simulateQ (QueryImpl.add _ f) _).run _ = (simulateQ (QueryImpl.add _ g) _).run _
+  change (simulateQ (QueryImpl.add _ ⟨f⟩) _).run _ = (simulateQ (QueryImpl.add _ ⟨g⟩) _).run _
   rw [same]
 
 /-- Every actual byte-encoding clash at the end fill lies in an activated key event or the

@@ -597,8 +597,8 @@ private theorem keygen_seed {s caps fb} (st : State) (z : (PK × PK) × State)
   have keyMem := SigningCounts.source_support (engine s caps fb) _ st z mem
   have key := support_simulateQ_subset commonProjection _ keyMem
   have key := support_simulateQ_subset (SigningView.Events.phaseImpl A Message .keygen) _ key
-  have key := support_simulateQ_subset (fun input : Lab.Domain =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) _ key
+  have key := support_simulateQ_subset ⟨fun input : Lab.Domain =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ _ key
   change z.1 ∈ support ((labScheme FIPS205.core (fun pk => pure pk.pkSeed) s).keygen) at key
   simp only [labScheme, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at key
   obtain ⟨root, _, same⟩ := key

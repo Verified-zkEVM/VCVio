@@ -18,7 +18,9 @@ public import Mathlib.Control.Basic
 `Fin.mOfFn`: run a `Fin n`-indexed family of monadic computations in order and collect the
 results as a function.
 `Fintype.mPi` transports this construction to any finite index type; over an index type with one
-element it is the computation at that element (`Fintype.mPi_unique`).
+element it is the computation at that element (`Fintype.mPi_unique`), and over an empty one it
+returns the empty function (`Fintype.mPi_of_isEmpty`).
+`List.mapM_eq_ofFn_mOfFn` writes `List.mapM` as the list of results of a `Fin.mOfFn`.
 -/
 
 public section
@@ -82,6 +84,20 @@ theorem Fintype.mPi_unique {α : Type u} {m : Type u → Type v} [Monad m] [Lawf
   rw [show e i = 0 from Subsingleton.elim _ _]
   rfl
 
+/-- A family of computations over an empty index type runs nothing and returns the empty
+function. -/
+theorem Fintype.mPi_of_isEmpty {α : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    {ι : Type} [Fintype ι] [IsEmpty ι] (g : ι → m α) :
+    Fintype.mPi g = pure isEmptyElim := by
+  unfold Fintype.mPi
+  generalize Fintype.equivFin ι = e
+  have hn : Fintype.card ι = 0 := Fintype.card_eq_zero
+  revert e
+  rw [hn]
+  intro e
+  simp only [Fin.mOfFn, map_pure]
+  congr 1
+
 /-- Coordinate observations commute with sequencing over a finite index type. -/
 theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
     {ι : Type} [Fintype ι] (g : ι → m α) (f : ι → α → β) :
@@ -92,3 +108,14 @@ theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawf
   congr 1
   funext w i
   simp [Function.comp_def, Equiv.arrowCongr]
+
+/-- Mapping a monadic function over a list is running it at the entries of the list, as a family
+indexed by positions, and listing the results. -/
+theorem List.mapM_eq_ofFn_mOfFn {α : Type w} {β : Type u} {m : Type u → Type v} [Monad m]
+    [LawfulMonad m] (f : α → m β) (l : List α) :
+    l.mapM f = List.ofFn <$> Fin.mOfFn l.length fun i ↦ f l[i] := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.mapM_cons, ih, Fin.mOfFn, List.length_cons, map_bind, map_pure, bind_map_left]
+    simp [List.ofFn_succ]

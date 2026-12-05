@@ -23,8 +23,8 @@ namespace OracleComp.WeightedCap.DominationTest
 abbrev Calls := Bool →ₒ Unit
 
 /-- Each selected request sets the persistent flag. -/
-private def impl : QueryImpl Calls (StateT Bool ProbComp) :=
-  fun t => StateT.mk fun s => pure ((), s || t)
+private def impl : QueryImpl Calls (StateT Bool ProbComp) where
+  toFun t := StateT.mk fun s => pure ((), s || t)
 
 private def twice : OracleComp Calls Unit := do
   let _ ← liftM (Calls.query true)

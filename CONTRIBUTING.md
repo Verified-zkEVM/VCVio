@@ -53,6 +53,8 @@ The Agent Docs workflow runs these commands:
 uv run --no-project --python 3.12 python scripts/test-agent-docs.py
 uv run --no-project --python 3.12 python scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python scripts/extract-doc-fragments.py --check
+uv run --no-project --python 3.12 python scripts/test-module-docstrings.py
+uv run --no-project --python 3.12 python scripts/check-module-docstrings.py
 uv run --no-project --python 3.12 python scripts/check-doc-names.py
 ```
 
@@ -197,6 +199,7 @@ build boundaries and the staged consolidation.
 - Declaration docstrings should describe what a definition is or what a theorem states, not how it evolved.
 - Docstrings must be intrinsic and descriptive. Cross-reference live definitions when helpful, but do not mention removed or renamed declarations, change history, or reactive phrases such as "replaces" or "renamed from".
 - If a file cites papers, include a references section in the module docstring or cite the source clearly in the surrounding docs.
+- The [docstring guide](docs/agents/docstrings.md) gives the layout of module docstrings and what a declaration docstring says.
 - For ordinary Lean source files, use this prologue layout:
   1. copyright / license / authors header
   2. one blank line

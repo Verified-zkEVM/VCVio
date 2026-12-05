@@ -11,7 +11,7 @@ public import VCVio
 # `vcgen` and `pvcgen` name canary
 
 Core Lean ships a tactic spelled `vcgen` (`Std.WP.Tactic`), and VCVio's program logic ships its
-exhaustive driver as `pvcgen` (`VCVio.ProgramLogic.Tactics.Unary`). Both are in scope in any file
+unary tactic as `pvcgen` (`VCVio.ProgramLogic.Tactics.Unary.Pvcgen`). Both are in scope in any file
 that imports the root `VCVio` module. This file pins that a bare `vcgen` is core's tactic: it
 parses to core's syntax kind alone, without a `choice` node, it reports core's error on a
 probability goal that only `pvcgen` lowers, and it steps a `StateT` program with core's `@[spec]`
@@ -30,7 +30,7 @@ namespace VCVioTest.VCGenAmbiguity
 
 universe u
 
-/-- info: [Lean.Parser.Tactic.vcgen, OracleComp.ProgramLogic.tacticPvcgen] -/
+/-- info: [Lean.Parser.Tactic.vcgen, pvcgen] -/
 #guard_msgs in
 open Lean in
 run_cmd do

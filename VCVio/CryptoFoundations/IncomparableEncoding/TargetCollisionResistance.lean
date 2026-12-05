@@ -6,6 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
+public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.Collection
 public import VCVio.OracleComp.SimSemantics.Append
 
 /-!
@@ -53,13 +54,14 @@ structure Record (M R E : Type) (n radix : ℕ) where
 /-- An ordered list of eligible query records. -/
 abbrev Transcript (M R E : Type) (n radix : ℕ) := List (Record M R E n radix)
 
-/-- A consumed epoch cannot be queried again, including after a failed result. -/
-@[expose] def used [DecidableEq E] (s : Transcript M R E n radix) (ep : E) : Bool :=
-  s.any fun entry => decide (entry.epoch = ep)
+/-- A consumed epoch cannot be queried again, including after a failed result. The epoch is
+reserved by the transcript, read through `Record.epoch`, as in `TweakableHash.TweakReserved`. -/
+abbrev used (s : Transcript M R E n radix) (ep : E) : Prop :=
+  TweakableHash.TweakReserved Record.epoch s ep
 
 /-- Reject a repeated epoch or a query beyond the record cap. -/
 @[expose] def rejected [DecidableEq E] (p : ℕ) (s : Transcript M R E n radix) (ep : E) : Bool :=
-  decide (p ≤ s.length) || used s ep
+  decide (p ≤ s.length) || decide (used s ep)
 
 /-- Finish a query by appending exactly one record if eligible, including on exhaustion. -/
 @[expose] def finish [DecidableEq E] (p : ℕ) (s : Transcript M R E n radix)
@@ -90,18 +92,58 @@ structure Adversary (prob : Problem PP M R E n radix) where
   find : PP → OracleComp (unifSpec + challengeSpec M R E n radix) (M × R × E)
 
 /-- The challenge handler rejects before sampling, and records returned exhaustion as data. -/
-@[expose] def challengeOracle [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :
+@[expose, simps -isSimp]
+def challengeOracle [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :
     QueryImpl (challengeSpec M R E n radix)
-      (StateT (Transcript M R E n radix) ProbComp) := fun q => do
-  let s ← get
-  if rejected prob.numRecords s q.2 then return none
-  else
-    let answer ← ((prob.enc.retry prob.randomGen pp q.1 q.2 prob.numRetries :
-      ProbComp (Option (Codeword n radix × R))) :
-      StateT (Transcript M R E n radix) ProbComp (Option (Codeword n radix × R)))
-    let result := finish prob.numRecords s q.1 q.2 answer
-    set result.2
-    return result.1
+      (StateT (Transcript M R E n radix) ProbComp) where
+  toFun q := do
+    let s ← get
+    if rejected prob.numRecords s q.2 then return none
+    else
+      let answer ← ((prob.enc.retry prob.randomGen pp q.1 q.2 prob.numRetries :
+        ProbComp (Option (Codeword n radix × R))) :
+        StateT (Transcript M R E n radix) ProbComp (Option (Codeword n radix × R)))
+      let result := finish prob.numRecords s q.1 q.2 answer
+      set result.2
+      return result.1
+
+section ChallengeOracle
+
+variable [DecidableEq E] {prob : Problem PP M R E n radix} {pp : PP} {msg : M} {ep : E}
+  {s : Transcript M R E n radix}
+
+/-- A query once the record cap is reached is rejected before any randomizer is drawn: the reply
+is `none` and the transcript is unchanged. -/
+theorem challengeOracle_run_of_full (hlen : prob.numRecords ≤ s.length) :
+    (challengeOracle prob pp (msg, ep)).run s = pure (none, s) := by
+  simp [challengeOracle_apply, rejected, hlen]
+
+/-- A query at an epoch already in the transcript is rejected before any randomizer is drawn,
+whatever message accompanies it and whether or not the record holding the epoch is a failure. -/
+theorem challengeOracle_run_of_reused (hused : used s ep) :
+    (challengeOracle prob pp (msg, ep)).run s = pure (none, s) := by
+  simp [challengeOracle_apply, rejected, hused]
+
+/-- A query below the record cap at a fresh epoch runs the retry loop once, returns its result,
+and records the epoch, the message and that result. -/
+theorem challengeOracle_run_of_fresh (hlen : s.length < prob.numRecords) (hnew : ¬ used s ep) :
+    (challengeOracle prob pp (msg, ep)).run s =
+      (fun answer => (answer, s ++ [⟨ep, msg, answer⟩])) <$>
+        prob.enc.retry prob.randomGen pp msg ep prob.numRetries := by
+  simp [challengeOracle_apply, rejected, finish, Nat.not_le.mpr hlen, hnew]
+
+/-- A query below the record cap at a fresh epoch whose retry loop is exhausted is answered `none`
+and still records its epoch and message, with result `none`. -/
+theorem challengeOracle_run_of_exhausted (hlen : s.length < prob.numRecords) (hnew : ¬ used s ep) :
+    ∀ z ∈ support ((challengeOracle prob pp (msg, ep)).run s), z.1 = none →
+      z.2 = s ++ [⟨ep, msg, none⟩] := by
+  intro z hz hnone
+  rw [challengeOracle_run_of_fresh hlen hnew, support_map] at hz
+  obtain ⟨answer, -, rfl⟩ := hz
+  simp only at hnone
+  simp [hnone]
+
+end ChallengeOracle
 
 /-- Forward private random draws while retaining the same challenge transcript. -/
 @[expose] def oracles [DecidableEq E] (prob : Problem PP M R E n radix) (pp : PP) :

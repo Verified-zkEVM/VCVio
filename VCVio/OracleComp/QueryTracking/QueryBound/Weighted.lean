@@ -21,9 +21,13 @@ budgets on several predicates, which may overlap, combine into one weighted budg
 (`isChargeBound_of_predicates`, with disjoint kinds as `isChargeBound_of_per_kind`).
 
 Through a handler whose every step stays within the charge of its query, the simulation stays
-within the same budget: `isChargeBound_run_simulateQ` for stateful handlers and
-`isChargeBound_simulateQ` for stateless ones. These are PolyFun's `IsChargeBound.run_liftM` and
-`IsChargeBound.liftM`, stated for `simulateQ`.
+within the same budget. `isChargeBound_run_simulateQ` covers stateful handlers,
+`isChargeBound_simulateQ` stateless ones, and `isChargeBound_run_run_simulateQ` stateful handlers
+that also write a log. The first two are PolyFun's `IsChargeBound.run_liftM` and
+`IsChargeBound.liftM`, stated for `simulateQ`. With counting steps, a weighted budget of the source
+program becomes a query count of the simulation (`isQueryBoundP_run_simulateQ_of_isChargeBound`).
+A total count with a bound on each query's weight gives a weighted budget
+(`isChargeBound_of_isTotalQueryBound`).
 -/
 
 public section
@@ -49,7 +53,7 @@ theorem isChargeBound_run_simulateQ {σ : Type u}
     {oa : OracleComp spec α} {W : ω} (h : PFunctor.FreeM.IsChargeBound oa c W) (s : σ) :
     PFunctor.FreeM.IsChargeBound ((simulateQ impl oa).run s) d W := by
   rw [simulateQ]
-  exact PFunctor.FreeM.IsChargeBound.run_liftM impl hstep h s
+  exact PFunctor.FreeM.IsChargeBound.run_liftM impl.toHandler hstep h s
 
 /-- A stateless handler whose every step stays within the charge of its query transfers a
 weighted budget from the source program to the simulation. -/
@@ -60,6 +64,35 @@ theorem isChargeBound_simulateQ
     PFunctor.FreeM.IsChargeBound (simulateQ impl oa) d W := by
   rw [simulateQ]
   exact PFunctor.FreeM.IsChargeBound.liftM impl hstep h
+
+/-- Suppose a stateful handler writes a log, and each of its steps stays within the charge of its
+query, from every state. Then the simulation stays within the weighted budget of the source
+program. -/
+theorem isChargeBound_run_run_simulateQ {σ L : Type u} [EmptyCollection L] [Append L]
+    [LawfulAppend L] {impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec')))}
+    {c : ι → ω} {d : ι' → ω}
+    (hstep : ∀ t s, PFunctor.FreeM.IsChargeBound ((impl t).run s).run d (c t))
+    {oa : OracleComp spec α} {W : ω} (h : PFunctor.FreeM.IsChargeBound oa c W) (s : σ) :
+    PFunctor.FreeM.IsChargeBound ((simulateQ impl oa).run s).run d W := by
+  -- Flatten the state and the log into one state, then transfer through the stateful handler.
+  rw [run_simulateQ_eq_map_flattenStateTWriterT, PFunctor.FreeM.isChargeBound_map_iff']
+  exact isChargeBound_run_simulateQ (fun t p => by
+    rw [QueryImpl.flattenStateTWriterT_apply, StateT.run_mk, PFunctor.FreeM.isChargeBound_map_iff']
+    exact hstep t p.1) h (s, ∅)
+
+/-- Suppose each step of a stateful handler at `t` makes at most `cost t` queries that satisfy `p`,
+from every state. Then a weighted budget `N` of the source program bounds the number of such
+queries of the simulation by `N`. With `cost t = if p t then 1 else 0` this is
+`IsQueryBoundP.simulateQ_run_StateT_of_step`. -/
+theorem isQueryBoundP_run_simulateQ_of_isChargeBound {σ : Type u}
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
+    {p : ι' → Prop} [DecidablePred p] {cost : ι → ℕ}
+    (hstep : ∀ t s, IsQueryBoundP ((impl t).run s) p (cost t)) {oa : OracleComp spec α} {N : ℕ}
+    (h : PFunctor.FreeM.IsChargeBound oa cost N) (s : σ) :
+    IsQueryBoundP ((simulateQ impl oa).run s) p N := by
+  rw [isQueryBoundP_iff_isChargeBound]
+  exact isChargeBound_run_simulateQ
+    (fun t s => (isQueryBoundP_iff_isChargeBound _ _ _).1 (hstep t s)) h s
 
 end Transfer
 
@@ -92,6 +125,24 @@ theorem isChargeBound_of_per_kind {K : Type v} [Fintype K] [DecidableEq K]
     (h : ∀ k, IsQueryBoundP oa (fun t => κ t = k) (n k)) :
     PFunctor.FreeM.IsChargeBound oa (fun t => c (κ t)) (∑ k, c k * n k) := by
   simpa [Finset.sum_ite_eq] using isChargeBound_of_predicates (fun k t => κ t = k) c n h
+
+/-- At most `N` queries, each of weight at most `B`, give the weighted budget `N * B`. -/
+theorem isChargeBound_of_isTotalQueryBound {w : ι → ℕ} {B N : ℕ} {oa : OracleComp spec α}
+    (hN : IsTotalQueryBound oa N) (hw : AllQueriesSatisfy oa fun t => w t ≤ B) :
+    PFunctor.FreeM.IsChargeBound oa w (N * B) := by
+  induction oa using OracleComp.inductionOn generalizing N with
+  | pure x => exact PFunctor.FreeM.isChargeBound_pure x
+  | query_bind t k ih =>
+    rw [isTotalQueryBound_query_bind_iff] at hN
+    rw [allQueriesSatisfy_query_bind_iff] at hw
+    -- The first query costs at most `B`, and the rest makes at most `N - 1` queries.
+    obtain ⟨M, rfl⟩ : ∃ M, N = M + 1 := ⟨N - 1, by omega⟩
+    refine (PFunctor.FreeM.isChargeBound_lift_bind_iff' (P := spec.toPFunctor) (c := w) t k).2
+      ⟨by rw [zero_add, Nat.succ_mul]; omega, fun u => ?_⟩
+    have hrest := (ih u (hN.2 u) (hw.2 u)).add_left (w t)
+    rw [add_zero, Nat.add_sub_cancel] at hrest
+    rw [zero_add]
+    exact hrest.mono (by rw [Nat.succ_mul]; omega)
 
 /-- A weighted budget bounds the charge of every completed instrumented path. -/
 theorem worstCaseCostBound_of_isChargeBound {ι : Type} {spec : OracleSpec ι} {α ω : Type}

@@ -117,10 +117,9 @@ theorem targetHistory_getElem? (bridge : Bridge PP M R E Tweak Y n radix)
   simp [targetHistory]
 
 /-- Injective epoch mapping makes repeated-epoch rejection agree with reserved tweaks. -/
-theorem used_iff_tweakReserved [DecidableEq E]
-    (bridge : Bridge PP M R E Tweak Y n radix)
+theorem used_iff_tweakReserved (bridge : Bridge PP M R E Tweak Y n radix)
     (transcript : TargetCollisionResistance.Transcript M R E n radix) (ep : E) :
-    TargetCollisionResistance.used transcript ep = true ↔
+    TargetCollisionResistance.used transcript ep ↔
       TweakReserved Prod.fst (targetHistory bridge transcript) (bridge.epochToTweak ep) := by
   simp [TargetCollisionResistance.used, TweakReserved, targetHistory, targetRecord,
     bridge.epochToTweak_injective.eq_iff]
@@ -240,16 +239,17 @@ or never return are kept as they are.
 /-- Each source challenge query is forwarded to the corresponding hash challenge and its returned
 word is lifted. `finish` records the query unless it is rejected, so an exhausted query keeps its
 entry and a rejected one leaves the transcript unchanged. -/
-@[expose] def challengeLift [DecidableEq E]
+@[expose, simps -isSimp] def challengeLift [DecidableEq E]
     (bridge : Bridge PP M R E Tweak Y n radix) (p : ℕ) :
     QueryImpl (TargetCollisionResistance.challengeSpec M R E n radix)
       (StateT (TargetCollisionResistance.Transcript M R E n radix)
-        (OracleComp (unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y))) := fun q => do
-  let targetAnswer ← liftM ((unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y).query
-    (.inr (bridge.epochToTweak q.2, q.1)))
-  let answer := targetAnswer.map fun pair => (bridge.word pair.1, pair.2)
-  modify fun s => (TargetCollisionResistance.finish p s q.1 q.2 answer).2
-  return answer
+        (OracleComp (unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y))) where
+  toFun q := do
+    let targetAnswer ← liftM ((unifSpec + SM_DT_RTCR_challengeSpec Tweak M R Y).query
+      (.inr (bridge.epochToTweak q.2, q.1)))
+    let answer := targetAnswer.map fun pair => (bridge.word pair.1, pair.2)
+    modify fun s => (TargetCollisionResistance.finish p s q.1 q.2 answer).2
+    return answer
 
 /-- Private random queries pass through unchanged; challenge queries use `challengeLift`. -/
 @[expose] def liftedOracles [DecidableEq E]
@@ -275,22 +275,23 @@ entry and a rejected one leaves the transcript unchanged. -/
 
 /-- A direct coupled source handler mirrors the encoding challenge and records the corresponding
 hash target. The second history remains a projection of the first. -/
-@[expose] def sourceCoupledChallenge [DecidableEq E] [SampleableType R]
+@[expose, simps -isSimp] def sourceCoupledChallenge [DecidableEq E] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP) :
     QueryImpl (TargetCollisionResistance.challengeSpec M R E n radix)
       (StateT (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R) ProbComp) := fun q => do
-  let state ← get
-  let transcript := state.1
-  if TargetCollisionResistance.rejected p transcript q.2 then return none
-  else
-    let answer ← ((bridge.enc.retry ($ᵗ R) pp q.1 q.2 K :
-      ProbComp (Option (Codeword n radix × R))) :
-      StateT (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R) ProbComp (Option (Codeword n radix × R)))
-    let entry : TargetCollisionResistance.Record M R E n radix := ⟨q.2, q.1, answer⟩
-    set (transcript ++ [entry], state.2 ++ [targetRecord bridge entry])
-    return answer
+        SM_DT_RTCR_State Tweak M R) ProbComp) where
+  toFun q := do
+    let state ← get
+    let transcript := state.1
+    if TargetCollisionResistance.rejected p transcript q.2 then return none
+    else
+      let answer ← ((bridge.enc.retry ($ᵗ R) pp q.1 q.2 K :
+        ProbComp (Option (Codeword n radix × R))) :
+        StateT (TargetCollisionResistance.Transcript M R E n radix ×
+          SM_DT_RTCR_State Tweak M R) ProbComp (Option (Codeword n radix × R)))
+      let entry : TargetCollisionResistance.Record M R E n radix := ⟨q.2, q.1, answer⟩
+      set (transcript ++ [entry], state.2 ++ [targetRecord bridge entry])
+      return answer
 
 /-- Private random draws have the same meaning in the direct coupled source game. -/
 @[expose] def sourceCoupledOracles [DecidableEq E] [SampleableType R]
@@ -477,13 +478,21 @@ private theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
       simp [sourceCoupledOracles, TargetCollisionResistance.oracles]
   | inr query =>
       rcases query with ⟨msg, ep⟩
-      by_cases h : TargetCollisionResistance.rejected p state.1 ep = true
-      · simp [sourceCoupledOracles, sourceCoupledChallenge,
-          TargetCollisionResistance.oracles, TargetCollisionResistance.challengeOracle,
-          encodingProblem, h]
-      · simp [sourceCoupledOracles, sourceCoupledChallenge,
-          TargetCollisionResistance.oracles, TargetCollisionResistance.challengeOracle,
-          encodingProblem, h, TargetCollisionResistance.finish]
+      change _ = (TargetCollisionResistance.challengeOracle (encodingProblem bridge p K) pp
+        (msg, ep)).run state.1
+      by_cases hlen : p ≤ state.1.length
+      · rw [TargetCollisionResistance.challengeOracle_run_of_full
+          (prob := encodingProblem bridge p K) hlen]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          hlen]
+      by_cases hused : TargetCollisionResistance.used state.1 ep
+      · rw [TargetCollisionResistance.challengeOracle_run_of_reused hused]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          hused]
+      · rw [TargetCollisionResistance.challengeOracle_run_of_fresh
+          (prob := encodingProblem bridge p K) (Nat.lt_of_not_le hlen) hused]
+        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
+          encodingProblem, hlen, hused]
 
 /-- Source simulation is the first projection of the direct paired simulation. -/
 theorem sourceCoupled_run_proj [DecidableEq E] [SampleableType R]

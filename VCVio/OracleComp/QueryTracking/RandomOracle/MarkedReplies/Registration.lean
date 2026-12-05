@@ -59,12 +59,12 @@ variable [DecidableEq ι] [DecidableEq V]
 /-- Serve every ordinary hash from the same lazy table and record fresh target matches. -/
 @[expose] noncomputable def impl (register : Register pub Notice K V)
     (role : ι → Option K) (project : ∀ t, pub.Range t → V) :
-    QueryImpl (Queries pub Notice) (StateT (State pub K V) ProbComp) :=
-  fun input => match input with
-  | .inl (.inl i) => fun s => (fun w => (w, s)) <$> liftM (unifSpec.query i)
-  | .inl (.inr t) => fun s =>
-    (fun z => (z.1, update role project s t z.1 z.2)) <$> (pub.randomOracle t).run s.cache
-  | .inr n => fun s => pure ((), { s with target := register n s.cache s.target })
+    QueryImpl (Queries pub Notice) (StateT (State pub K V) ProbComp) where
+  toFun input := match input with
+    | .inl (.inl i) => fun s => (fun w => (w, s)) <$> liftM (unifSpec.query i)
+    | .inl (.inr t) => fun s =>
+      (fun z => (z.1, update role project s t z.1 z.2)) <$> (pub.randomOracle t).run s.cache
+    | .inr n => fun s => pure ((), { s with target := register n s.cache s.target })
 
 /-- A public operation returns the actual random-oracle answer and updates the watch once. -/
 theorem public_run (register : Register pub Notice K V)
@@ -74,11 +74,11 @@ theorem public_run (register : Register pub Notice K V)
       (fun z => (z.1, update role project s t z.1 z.2)) <$> (pub.randomOracle t).run s.cache := rfl
 
 /-- Forgetting registrations leaves ordinary queries and private samples intact. -/
-@[expose] noncomputable def erase :
-    QueryImpl (Queries pub Notice) (StateT pub.QueryCache ProbComp) :=
-  fun input => match input with
-  | .inl h => (unifFwdImpl pub + pub.randomOracle) h
-  | .inr _ => pure ()
+@[expose, simps -isSimp] noncomputable def erase :
+    QueryImpl (Queries pub Notice) (StateT pub.QueryCache ProbComp) where
+  toFun input := match input with
+    | .inl h => (unifFwdImpl pub + pub.randomOracle) h
+    | .inr _ => pure ()
 
 /-- Erasing the watch state preserves both the caller's result and its entire public cache. -/
 theorem erase_run (register : Register pub Notice K V) (role : ι → Option K)
@@ -106,7 +106,9 @@ theorem erase_run (register : Register pub Notice K V) (role : ι → Option K)
   · rfl
 
 /-- Erase notices before interpreting or counting any original operation. -/
-@[expose] def forget : QueryImpl (Queries pub Notice) (OracleComp (unifSpec + pub))
+@[expose, simps -isSimp]
+def forget : QueryImpl (Queries pub Notice) (OracleComp (unifSpec + pub)) where
+  toFun
   | .inl t => QueryImpl.id' _ t
   | .inr _ => pure ()
 
@@ -119,7 +121,7 @@ theorem forget_run (register : Register pub Notice K V) (role : ι → Option K)
   rw [erase_run, ← QueryImpl.simulateQ_compose]
   have coincide : QueryImpl.compose (unifFwdImpl pub + pub.randomOracle)
       (forget (pub := pub) (Notice := Notice)) = erase := by
-    funext input
+    ext input : 1
     cases input <;> simp [QueryImpl.compose, forget, erase]
   rw [coincide]
 

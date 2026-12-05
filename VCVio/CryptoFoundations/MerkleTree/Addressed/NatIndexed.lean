@@ -390,6 +390,24 @@ theorem findCollision_oriented [DecidableEq Y] (leaf : ℕ → Y) (nodeHash : �
   rw [key, ← hidx]
   rfl
 
+/-- **Oriented extraction with its collision.** Under the hypotheses of `findCollision_oriented`,
+the pair that `findCollision` returns beside the honest child pair is a collision with it: the two
+pairs differ and hash to the same value at the returned address `(h, idx / 2 ^ h)`, an internal
+node on the root path of leaf `idx`. -/
+theorem findCollision_oriented_sound [DecidableEq Y] (leaf : ℕ → Y)
+    (nodeHash : ℕ → ℕ → Y → Y → Y) (z idx : ℕ) (y : Y) (auth : List Y) (hlen : auth.length = z)
+    (hroot : climb nodeHash idx y auth = merkleRoot leaf nodeHash z (idx / 2 ^ z))
+    (hne : leaf idx ≠ y) :
+    ∃ (h : ℕ) (c : Y × Y),
+      findCollision leaf nodeHash idx y auth
+          = some (h, honestChildren leaf nodeHash h (idx / 2 ^ h), c) ∧
+        0 < h ∧ h ≤ z ∧ honestChildren leaf nodeHash h (idx / 2 ^ h) ≠ c ∧
+        nodeHash h (idx / 2 ^ h) (honestChildren leaf nodeHash h (idx / 2 ^ h)).1
+            (honestChildren leaf nodeHash h (idx / 2 ^ h)).2 =
+          nodeHash h (idx / 2 ^ h) c.1 c.2 := by
+  obtain ⟨h, c, hw⟩ := findCollision_oriented leaf nodeHash z idx y auth hlen hroot hne
+  exact ⟨h, c, hw, findCollision_sound leaf nodeHash z idx y auth hlen h _ c hw⟩
+
 /-- **Oriented Merkle binding.** An authentication path of length `z` that climbs from a leaf
 value `y ≠ leaf idx` to the honest height-`z` root exhibits, at the internal node of height
 `0 < h ≤ z` on the root path of leaf `idx` — address `(h, idx / 2 ^ h)` — a collision of

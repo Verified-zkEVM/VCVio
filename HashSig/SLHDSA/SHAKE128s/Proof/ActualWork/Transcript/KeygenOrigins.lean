@@ -179,9 +179,9 @@ private theorem native_lab_keygen_private (s : FIPS205.core.PkSeed)
       Coverage.RoleState FIPS205.core}
     (hr : result ∈ support ((simulateQ (Coverage.roleRunImpl FIPS205.core)
       ((simulateQ (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
-        (simulateQ (fun input : Lab.Domain =>
+        (simulateQ ⟨fun input : Lab.Domain =>
           (liftM ((Lab + O).query (.inl input)) :
-            OracleComp (Lab + O) (Lab.Range input)))
+            OracleComp (Lab + O) (Lab.Range input))⟩
           ((labScheme FIPS205.core optRand s).keygen))).run
             (((∅, ∅), []), (0, .keygen)))).run role)) :
     result.1.1.2 = result.1.1.1 ∧ result.1.1.1.pkSeed = s ∧
@@ -193,12 +193,12 @@ private theorem native_lab_keygen_private (s : FIPS205.core.PkSeed)
   let inner : QueryImpl Lab
       (StateT (CoverageDeferred.S FIPS205.core)
         (OracleComp (Coverage.roleSpec FIPS205.core))) :=
-    fun input => CoverageDeferred.relative FIPS205.core s (metadataCost true s) (.inl input)
+    ⟨fun input => CoverageDeferred.relative FIPS205.core s (metadataCost true s) (.inl input)⟩
   let handler := ((Coverage.roleRunImpl FIPS205.core).mapStateTBase inner).flattenStateT
   let initial : CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core :=
     ((((∅, ∅), []), (0, SigningView.Phase.keygen)), role)
   let inclusion : QueryImpl Lab (OracleComp (Lab + O)) :=
-    fun input => liftM ((Lab + O).query (.inl input))
+    ⟨fun input => liftM ((Lab + O).query (.inl input))⟩
   have hemb : simulateQ (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
       (simulateQ inclusion program) = simulateQ inner program := by
     apply QueryImpl.simulateQ_simulateQ_eq_of_apply
@@ -262,9 +262,9 @@ private theorem guarded_routed_keygen_eq (s : FIPS205.core.PkSeed)
           (PUnit.unit, ((0, 0), false))
     (simulateQ (routeLab s) guarded).run ∅ =
       (fun keys : PK × PK => ((keys, (PUnit.unit, ((0, 0), false))), ∅)) <$>
-        simulateQ (fun input : Lab.Domain =>
+        simulateQ ⟨fun input : Lab.Domain =>
           (liftM ((Lab + O).query (.inl input)) :
-            OracleComp (Lab + O) (Lab.Range input)))
+            OracleComp (Lab + O) (Lab.Range input))⟩
           ((labScheme FIPS205.core (fun pk => pure pk.pkSeed) s).keygen) := by
   let _ : MonadLiftT (OracleComp LabCommon) (StateT PUnit (OracleComp LabCommon)) :=
     ⟨fun action => StateT.lift action⟩
@@ -273,7 +273,7 @@ private theorem guarded_routed_keygen_eq (s : FIPS205.core.PkSeed)
   let guard := QueryImpl.guardQueryBudget caps
     (Sum.elim (fun _ : A.Domain => (0, 0)) (policy reserve s)) forwarder fallback
   let handler := ((routeLab s).mapStateTBase guard).flattenStateT
-  let liftA : QueryImpl Lab (OracleComp A) := fun input => liftM (A.query (.inl input))
+  let liftA : QueryImpl Lab (OracleComp A) := ⟨fun input => liftM (A.query (.inl input))⟩
   let marked := commonProjection ∘ₛ
     (SigningView.Events.phaseImpl A Message .keygen ∘ₛ liftA)
   let program := (labScheme FIPS205.core (fun pk => pure pk.pkSeed) s).keygen
@@ -292,7 +292,7 @@ private theorem guarded_routed_keygen_eq (s : FIPS205.core.PkSeed)
       QueryImpl.flattenStateT_mapStateTBase_apply_run,
       QueryImpl.id', hcap, routeLab, QueryImpl.add, Functor.map_map]
   let liftLab : QueryImpl Lab (OracleComp (Lab + O)) :=
-    fun input => liftM ((Lab + O).query (.inl input))
+    ⟨fun input => liftM ((Lab + O).query (.inl input))⟩
   let Q := fun {α : Type} (oa : OracleComp Lab α) => ∀ raw : Raw.QueryCache,
     (simulateQ (handler ∘ₛ marked) oa).run (initial, raw) =
       (fun answer => (answer, (initial, raw))) <$> simulateQ liftLab oa

@@ -1,0 +1,56 @@
+/-
+Copyright (c) 2026 zkSecurity. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Kobi Gurkan, Quang Dao
+-/
+
+module
+public import VCVio.Schemes.OOPS.AGM.Adversary
+public import VCVio.Schemes.OOPS.Weights
+public import VCVio.Schemes.OOPS.Unforgeability
+
+/-! # The OOPS degree rule as an adversary property
+
+The degree rule `admissible` gives a nonzero gap coordinate for every explanation of a fresh
+forgery. `AlgebraicAdversary.Admissible` says that an adversary's successful fresh forgeries in
+`SignatureAlg.unforgeableExperiment` obey the rule; for such an adversary that experiment and
+`OOPS.unforgeableExperiment` have the same success probability.
+-/
+
+public section
+
+open OracleComp OracleSpec
+
+namespace OOPS
+
+/-- The actual signing list yields a nonzero target coordinate for every explanation vector
+when the final message is fresh and obeys the target-topic degree rule. -/
+theorem exists_gapCoeff_ne_zero_of_admissible {F T : Type}
+    [Field F] [DecidableEq F] [DecidableEq T] {degree : ℕ}
+    (signed : List (F × T)) (mt : F × T) (coeff : Fin signed.length → F)
+    (hdegree : admissible degree mt signed) (hfresh : mt ∉ signed) :
+    ∃ j : Fin (degree + 1),
+      GroupModel.LinearFunctional.gapCoeff (weight degree) mt signed.get coeff (mt.2, j) ≠ 0 := by
+  apply exists_gapCoeff_ne_zero
+  · simpa only [List.ofFn_get] using hdegree
+  · intro q h
+    exact hfresh (h ▸ List.get_mem signed q)
+
+/-- The degree rule holds on supported successful fresh forgeries. The ordinary signing
+runner and verifier share one random-oracle cache, and the public key and signer use the same
+secret scalar. Losing outcomes impose no degree restriction. -/
+@[expose] def AlgebraicAdversary.Admissible {F T G₁ G₂ Gₜ : Type}
+    [Field F] [SampleableType F] [DecidableEq F] [DecidableEq T]
+    [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
+    [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
+    (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) : Prop :=
+  ∀ x z, z ∈ support ((simulateQ ((T × Fin (degree + 1)) →ₒ G₁).romImpl (do
+    let w ← (scheme e g₂ degree).runWithSigningOracle (x • g₂) x
+      (A.toUnforgeableAdversary.main (x • g₂))
+    let accepted ← (scheme e g₂ degree).verify (x • g₂) w.1.1 w.1.2
+    return (w, accepted))).run' ∅) →
+    z.1.1.1 ∉ z.1.2.map (fun q => q.1) → z.2 = true →
+      admissible degree z.1.1.1 (z.1.2.map fun q => q.1)
+
+end OOPS

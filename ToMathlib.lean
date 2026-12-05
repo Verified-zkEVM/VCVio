@@ -27,6 +27,7 @@ public import ToMathlib.Data.ByteArray
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
+public import ToMathlib.Data.ENNReal.NatCast
 public import ToMathlib.Data.ENNReal.SumSquares
 public import ToMathlib.Data.ENNReal.TsumDistrib
 public import ToMathlib.Data.Fin.Basic
@@ -39,8 +40,11 @@ public import ToMathlib.Data.IndexedBinaryTree.Perfect
 public import ToMathlib.Data.List.Count
 public import ToMathlib.Data.List.FirstWrite
 public import ToMathlib.Data.List.Forall2
+public import ToMathlib.Data.List.GetD
 public import ToMathlib.Data.List.MapM
 public import ToMathlib.Data.Nat.Digits
+public import ToMathlib.Data.Nat.Log
+public import ToMathlib.Data.Nat.Max
 public import ToMathlib.Data.Set.Functor
 public import ToMathlib.Data.Vector
 public import ToMathlib.Data.Vector.Count
@@ -65,7 +69,10 @@ public import ToMathlib.MeasureTheory.Measure.TotalVariation
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Bind
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Fintype
 public import ToMathlib.MeasureTheory.Measure.TotalVariation.Variation
+public import ToMathlib.MeasureTheory.Measure.TotalVariation.ZMod
 public import ToMathlib.MeasureTheory.Measure.UniformTable
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Adaptive
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
 public import ToMathlib.Order.RelClasses
 public import ToMathlib.OrderEnrichedCategory
 public import ToMathlib.Probability.Divergence.Renyi
@@ -80,4 +87,5 @@ public import ToMathlib.Probability.TailSums
 public import ToMathlib.ProbabilityTheory.FinRatPMF
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Basic
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Measure
+public import ToMathlib.Tactic.Simproc.ReindexSum
 public import ToMathlib.Topology.Algebra.InfiniteSum.Option

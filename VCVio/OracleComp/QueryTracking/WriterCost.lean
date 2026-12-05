@@ -20,13 +20,81 @@ public import PolyFun.PFunctor.Handler.Charge
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 
 /-!
-# Writer Cost Accounting
+# Additive query cost in a writer
 
-This file collects reusable `AddWriterT` facts for pathwise and expected cost reasoning.
-It also equips `QueryImpl` with additive writer-cost instrumentation. Over a lawful monad, that
-instrumentation is PolyFun's charge writer `PFunctor.Handler.withChargeW`
-(`QueryImpl.withAddCost_eq_withChargeW`), so a deterministic handler records the output and the
-charge of the one completed path it picks (`QueryImpl.run_simulateQ_withAddCost_id`).
+This file defines the handler transformer `QueryImpl.withAddCost`, which charges each oracle query
+an additive cost, and proves facts about the cost an `AddWriterT` computation records: bounds that
+hold on every execution, and bounds on the expected cost. The charge for a query `t` is
+`costFn t`, a function of the query input alone. The recorded cost therefore counts or weighs
+oracle queries; it does not measure the time a computation spends between queries.
+
+`impl.withAddCost costFn` answers each query `t` like `impl` and first adds `costFn t` to the cost
+in an `AddWriterT ω` layer. `QueryImpl.withUnitCost` charges `1` per query; the cost of a run is
+then its number of queries. Over a lawful monad, `QueryImpl.withAddCost` is PolyFun's charge
+writer `PFunctor.Handler.withChargeW` (`QueryImpl.withAddCost_eq_withChargeW`). With a handler
+into `Id`, the run records the output and the charge of the one completed path the handler picks
+(`QueryImpl.run_simulateQ_withAddCost_id`). Applied to the forwarding handler `QueryImpl.id' spec`,
+the transformer gives `addCostOracle`, which runs a computation against its own oracles and
+records the sum of its query charges.
+
+The facts about `AddWriterT ω m α` hold for any base monad with the needed semantics, not only for
+runs of `QueryImpl.withAddCost`. Pathwise predicates such as `AddWriterT.PathwiseCostAtMost` bound
+the cost of every reachable result, and they compose along `pure`, lifts, `AddWriterT.addTell`,
+`map`, `bind` and `Fin.mOfFn`. `AddWriterT.expectedCost` integrates a valuation of the cost
+against the cost distribution. Pathwise bounds give expected-cost bounds, and Markov's inequality
+and the tail-sum formula relate the expected cost to the probability of a large cost.
+
+## Main definitions
+
+* `QueryImpl.withAddCost`: answers each query `t` like the given handler and first adds
+  `costFn t` to an additive cost in an `AddWriterT ω` layer.
+* `QueryImpl.withUnitCost`: `QueryImpl.withAddCost` with charge `1` per query; the cost counts
+  queries.
+* `AddWriterT.PathwiseCostAtMost`, `AddWriterT.PathwiseCostAtLeast`: every reachable result of the
+  computation carries cost at most, or at least, `w`.
+* `AddWriterT.PathwiseCostEqOnSupport`, `AddWriterT.PathwiseHasCost`: every reachable result
+  carries cost at most and at least `w`, which in a partial order means exactly `w`;
+  `AddWriterT.PathwiseHasCost` also requires a reachable result.
+* `AddWriterT.expectedCost`: the expected value of a valuation `val : ω → ENNReal` of the cost.
+* `AddWriterT.expectedCostNat`: the expected cost for natural-number costs.
+* `AddWriterT.QueryBoundedAboveBy`, `AddWriterT.QueryBoundedBelowBy`,
+  `AddWriterT.QueryCostExactly`: the pathwise predicates for natural-number costs; with
+  `QueryImpl.withUnitCost` they bound the number of queries on every execution.
+
+## Main statements
+
+* `QueryImpl.withAddCost_eq_withChargeW`: over a lawful monad, `impl.withAddCost costFn` is
+  `QueryImpl.ofHandler (impl.toHandler.withChargeW costFn)`, PolyFun's charge writer on `impl`.
+* `QueryImpl.fst_map_run_simulateQ_withAddCost`: dropping the cost recovers `simulateQ impl oa`.
+* `QueryImpl.run_simulateQ_withAddCost_id`: with a handler into `Id`, the run returns the output
+  and the charge of the one completed path the handler picks.
+* `AddWriterT.pathwiseCostAtMost_bind`, `AddWriterT.pathwiseCostAtLeast_bind`: pathwise bounds add
+  along `bind`.
+* `AddWriterT.expectedCost_le_of_pathwiseCostAtMost`: a pathwise upper bound `w` bounds the
+  expected value of a monotone valuation by its value at `w`.
+* `AddWriterT.expectedCost_eq_of_pathwiseCostEqOnSupport`: a computation that does not fail and
+  has exact pathwise cost `w` has expected valuation `val w`.
+* `AddWriterT.prEvent_cost_gt_le_expectedCost_div`: Markov's inequality for the cost.
+* `AddWriterT.expectedCostNat_eq_tsum_tail_probs`: the expected natural-number cost is
+  `∑ i, Pr[i < cost]`.
+* `AddWriterT.expectedCostNat_le_of_queryBoundedAboveBy`,
+  `AddWriterT.expectedCostNat_eq_of_queryCostExactly`: pathwise query bounds give expected-cost
+  bounds.
+
+## Implementation notes
+
+`AddWriterT ω m α` is `WriterT (Multiplicative ω) m α`. Its `run` returns the cost as a
+`Multiplicative ω`; `AddWriterT.runAdd` and `AddWriterT.costs` return it as an `ω`.
+
+The pathwise predicates quantify over `support oa.run` and need `MonadAttach m`.
+`AddWriterT.PathwiseCostEqOnSupport` holds for every `w` when `oa.run` has empty support;
+`AddWriterT.PathwiseHasCost` excludes that case. `AddWriterT.expectedCost` integrates against the
+base monad's measure on successful outputs: if the computation can fail, the missing mass
+contributes `0`. Lower bounds on the expected cost therefore assume the computation does not fail.
+
+An `AddWriterT ω m α` puts the cost carrier `ω`, the results and the input universe of `m` in one
+universe. Natural-number costs, `ProbComp` lifts and probability events `Pr{…}[…]` need that
+universe to be `Type`; those facts are in the section on costs in `Type`.
 -/
 
 @[expose] public section
@@ -42,7 +110,11 @@ section addCost
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type*} [Monad m]
 
 
-/-- Instrument an implementation with additive cost accumulation in an `AddWriterT` layer. -/
+/-- `impl.withAddCost costFn` answers each query `t` like `impl` and first adds the charge
+`costFn t` to an additive cost in an `AddWriterT ω` layer. The charge depends only on the query
+input; it does not measure the work the program does between queries. Read the result and the
+total cost with `(simulateQ (impl.withAddCost costFn) oa).runAdd : m (α × ω)`. The definition is
+`impl.withCost` with the charge `Multiplicative.ofAdd (costFn t)`. -/
 def withAddCost {ω : Type u} [AddMonoid ω]
     (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
     QueryImpl spec (AddWriterT ω m) :=
@@ -53,8 +125,8 @@ def withAddCost {ω : Type u} [AddMonoid ω]
 writes its charge before the implementation runs. -/
 theorem withAddCost_eq_withChargeW [LawfulMonad m] {ω : Type u} [AddMonoid ω]
     (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
-    impl.withAddCost costFn = PFunctor.Handler.withChargeW (P := spec.toPFunctor) impl costFn :=
-  (PFunctor.Handler.withChargeW_eq_withTraceBefore (P := spec.toPFunctor) impl costFn).symm
+    impl.withAddCost costFn = ofHandler (impl.toHandler.withChargeW costFn) :=
+  congrArg ofHandler (PFunctor.Handler.withChargeW_eq_withTraceBefore impl.toHandler costFn).symm
 
 /-- Forgetting the additive cost recovers the uninstrumented simulation. -/
 theorem fst_map_run_simulateQ_withAddCost [LawfulMonad m] {ω α : Type u} [AddMonoid ω]
@@ -71,7 +143,7 @@ theorem run_simulateQ_withAddCost_id {ω α : Type u} [AddMonoid ω] (answer : Q
         Multiplicative.ofAdd (PFunctor.FreeM.Path.charge costFn oa
           (PFunctor.FreeM.Path.ofHandler (fun t => (answer t).run) oa))) := by
   rw [withAddCost_eq_withChargeW]
-  exact PFunctor.Handler.run_liftM_withChargeW_id answer costFn oa
+  exact PFunctor.Handler.run_liftM_withChargeW_id answer.toHandler costFn oa
 
 @[simp]
 lemma withAddCost_apply {ω : Type u} [AddMonoid ω]
@@ -106,7 +178,8 @@ section unitCost
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, 0} ι} {m : Type → Type*} [Monad m]
 
-/-- Instrument an implementation with unit additive cost for every query. -/
+/-- `impl.withUnitCost` answers each query like `impl` and adds `1` to a natural-number cost.
+The cost of a run is then the number of queries it made. It is `impl.withAddCost (fun _ ↦ 1)`. -/
 def withUnitCost (impl : QueryImpl spec m) :
     QueryImpl spec (AddWriterT ℕ m) :=
   impl.withAddCost (fun _ ↦ 1)
@@ -377,6 +450,8 @@ lemma expectedCost_le_of_support_bound
     (evalDist.ae_of_forall_mem_support oa.costs _
       (measurableSet_le hval measurable_const) h)
 
+/-- If every reachable result of `oa` costs at most `w`, the expected value of a monotone,
+measurable valuation `val` of the cost is at most `val w`. -/
 lemma expectedCost_le_of_pathwiseCostAtMost [AddMonoid ω]
     [MonadAttach m] [ExactMonadAttach m]
     [LawfulMonad m] [LawfulEvalDistSemantics m] [Preorder ω]
@@ -635,6 +710,8 @@ lemma pathwiseHasCost_map [LawfulMonad m] {oa : AddWriterT ω m α} {w : ω}
   rw [WriterT.run_map, support_map]
   exact ⟨z, hz, rfl⟩
 
+/-- Pathwise upper bounds add along `bind`: if `oa` costs at most `w₁` and every continuation
+`f a` costs at most `w₂`, then `oa >>= f` costs at most `w₁ + w₂`. -/
 lemma pathwiseCostAtMost_bind [LawfulMonad m] [IsOrderedAddMonoid ω]
     {oa : AddWriterT ω m α} {f : α → AddWriterT ω m β} {w₁ w₂ : ω}
     (h₁ : PathwiseCostAtMost oa w₁) (h₂ : ∀ a, PathwiseCostAtMost (f a) w₂) :
@@ -649,6 +726,8 @@ lemma pathwiseCostAtMost_bind [LawfulMonad m] [IsOrderedAddMonoid ω]
   rcases hz with ⟨⟨b, wb⟩, hbw, rfl⟩
   simpa using add_le_add (h₁ (a, wa) haw) (h₂ a (b, wb) hbw)
 
+/-- Pathwise lower bounds add along `bind`: if `oa` costs at least `w₁` and every continuation
+`f a` costs at least `w₂`, then `oa >>= f` costs at least `w₁ + w₂`. -/
 lemma pathwiseCostAtLeast_bind [LawfulMonad m] [IsOrderedAddMonoid ω]
     {oa : AddWriterT ω m α} {f : α → AddWriterT ω m β} {w₁ w₂ : ω}
     (h₁ : PathwiseCostAtLeast oa w₁) (h₂ : ∀ a, PathwiseCostAtLeast (f a) w₂) :
@@ -894,11 +973,15 @@ section unitCostBounds
 
 variable [MonadAttach m]
 
-/-- Pathwise upper bound for a unit-cost `AddWriterT` computation. -/
+/-- `QueryBoundedAboveBy oa n` states that every reachable result of `oa` carries cost at most
+`n`. It is `PathwiseCostAtMost oa n` for natural-number costs. When the cost comes from
+`QueryImpl.withUnitCost`, it states that every execution makes at most `n` queries. -/
 def QueryBoundedAboveBy (oa : AddWriterT ℕ m α) (n : ℕ) : Prop :=
   PathwiseCostAtMost oa n
 
-/-- Pathwise lower bound for a unit-cost `AddWriterT` computation. -/
+/-- `QueryBoundedBelowBy oa n` states that every reachable result of `oa` carries cost at least
+`n`. It is `PathwiseCostAtLeast oa n` for natural-number costs. When the cost comes from
+`QueryImpl.withUnitCost`, it states that every execution makes at least `n` queries. -/
 def QueryBoundedBelowBy (oa : AddWriterT ℕ m α) (n : ℕ) : Prop :=
   PathwiseCostAtLeast oa n
 
@@ -913,8 +996,10 @@ lemma queryBoundedBelowBy_mono {oa : AddWriterT ℕ m α} {n₁ n₂ : ℕ}
     QueryBoundedBelowBy oa n₁ :=
   pathwiseCostAtLeast_mono h hn
 
-/-- Pathwise exact cost for a unit-cost `AddWriterT` computation: every reachable execution
-carries exactly `n` unit queries. -/
+/-- `QueryCostExactly oa n` states that every reachable result of `oa` carries cost exactly `n`.
+It is `PathwiseCostEqOnSupport oa n` for natural-number costs and holds for every `n` when `oa`
+has no reachable result. When the cost comes from `QueryImpl.withUnitCost`, it states that every
+execution makes exactly `n` queries. -/
 def QueryCostExactly (oa : AddWriterT ℕ m α) (n : ℕ) : Prop :=
   PathwiseCostEqOnSupport oa n
 
@@ -1019,6 +1104,8 @@ section expectedUnitCost
 variable [Monad m] [MonadAttach m] [ExactMonadAttach m] [LawfulMonad m]
   [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 
+/-- If every reachable result of `oa` costs at most `n`, the expected cost of `oa` is at most
+`n`. -/
 lemma expectedCostNat_le_of_queryBoundedAboveBy
     {oa : AddWriterT ℕ m α} {n : ℕ}
     (h : QueryBoundedAboveBy oa n) :
@@ -1032,6 +1119,8 @@ lemma le_expectedCostNat_of_queryBoundedBelowBy
     (n : ENNReal) ≤ expectedCostNat oa :=
   le_expectedCost_of_pathwiseCostAtLeast h Nat.mono_cast Measurable.of_discrete
 
+/-- If `oa` does not fail and every reachable result costs exactly `n`, the expected cost of `oa`
+is `n`. -/
 lemma expectedCostNat_eq_of_queryCostExactly
     {oa : AddWriterT ℕ m α} [MeasureTheory.IsProbabilityMeasure 𝒟[oa.costs]] {n : ℕ}
     (h : QueryCostExactly oa n) :
