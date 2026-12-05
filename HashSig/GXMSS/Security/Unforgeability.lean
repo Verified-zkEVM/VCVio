@@ -12,10 +12,10 @@ public import HashSig.GXMSS.Security.Interval.FullRange
 
 At full range the signing interaction and Boolean strong-unforgeability experiment agree with
 those of complete GXMSS. The four frontier terms vanish, leaving six reductions. The Merkle game
-uses one target for each hash in complete-tree key generation. With positive chain count this
-budget fits the target cap of DKKW25, Theorem 1. The exact bound and its power-of-two relaxation
-share the same six adversaries. A nonmaximum digit in each emitted word is an extra encoding
-hypothesis. Two distinct words in the global code suffice. The theorems bound winning
+uses one target for each hash in complete-tree key generation. For a positive chain count the same
+experiment also runs at the target allowance in DKKW25, Theorem 1. Both capacities support the
+exact chain coefficients and their power-of-two relaxation. The encoding must emit a nonmaximum
+digit in each word. Two distinct words in the global code suffice. The theorems bound winning
 probabilities. Theorem 1 also gives running-time estimates for the reductions.
 -/
 
@@ -72,7 +72,8 @@ def StrongUnforgeabilityReductionBound
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
     (advGXMSS : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
-    (advMerkleTCR : SM_DT_TCR_Adversary (merkleTcrProblem hash))
+    {merkleCapacity : ℕ}
+    (advMerkleTCR : SM_DT_TCR_Adversary (.standalone hash.thf merkleCapacity))
     (advEncodingTCR : TargetCollisionResistance.Adversary
       (TargetCollisionResistance.Problem.mk enc hash.thf.seedGen ($ᵗ R) qs K))
     (advFirstChainTCR : SM_DT_TCR_Adversary
@@ -206,6 +207,61 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
   intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound hash enc K qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries
+
+section PaperCap
+
+variable
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (hnonmax : enc.NoMaximumOutput)
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
+      (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
+
+include hnonmax
+
+/-- The complete-tree bound with exact chain coefficients and the Merkle target allowance of
+DKKW25, Theorem 1. -/
+theorem strong_unforgeability_reduction_bound_paper_cap :
+    StrongUnforgeabilityReductionBound hash enc K qs adv
+      (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h) adv
+        (2 * 2 ^ h * v * 2 ^ w))
+      (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
+        hash enc qs K (Interval.full h) adv)
+      (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv)
+      (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv)
+      (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)
+      (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) := by
+  intro hqueries
+  have heq := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+    adv (merkleTcrProblem_numTargets_le hash hv)
+  simpa only [SM_DT_TCR_Advantage, heq] using
+    strong_unforgeability_reduction_bound hash enc K qs hv hw hnonmax adv hqueries
+
+/-- The complete-tree bound with the Merkle target allowance and the power-of-two chain
+coefficients of DKKW25, Theorem 1. -/
+theorem strong_unforgeability_power_of_two_reduction_bound_paper_cap
+    (hqueries : SigningQueryBound qs adv) :
+    strongUnforgeableAdvantage (GXMSS.scheme hash enc K)
+      ProbCompRuntime.probComp adv ≤
+      powerOfTwoReductionBound h w v
+        (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K
+          (Interval.full h) adv (2 * 2 ^ h * v * 2 ^ w)))
+        (IncomparableEncoding.TargetCollisionResistance.advantage
+          (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
+            hash enc qs K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv))
+        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv))
+        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv)) := by
+  exact (strong_unforgeability_reduction_bound_paper_cap hash enc K qs hv hw hnonmax adv
+    hqueries).trans (reductionBound_le_powerOfTwo h w v _ _ _ _ _ _)
+
+end PaperCap
 
 end
 

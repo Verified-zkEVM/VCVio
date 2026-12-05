@@ -60,6 +60,20 @@ private def replay (firstMsg : Bool) : UnforgeableAdversary unifSpec (GXMSS.Publ
     let repeatAnswer ← signingQuery 3 true
     pure (3, !repeatAnswer.isSome, s.getD ⟨(), fun _ => false, fun _ => false⟩)
 
+/-- The 23-target fixture meets the capacity hypothesis with equality. Selecting exactly 23
+slots or the paper's 32 slots preserves the experiment with a refused first signing request. -/
+private theorem exact_and_paper_capacity :
+    TweakableHash.SM_DT_TCR_Experiment
+        (Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity
+          hash lowEncoding 1 (Interval.full 3) (replay false) 23) =
+      TweakableHash.SM_DT_TCR_Experiment
+        (Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity
+          hash lowEncoding 1 (Interval.full 3) (replay false) 32) := by
+  rw [Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity_experiment_eq
+        _ _ _ _ _ (capacity := 23) (by decide),
+      Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity_experiment_eq
+        _ _ _ _ _ (capacity := 32) (by decide)]
+
 private def firstAnswer (firstMsg : Bool) (sk : GXMSS.SecretKey Unit Bool 3 1) :
     Option (GXMSS.Signature Unit Bool 3 1) :=
   if firstMsg then some (GXMSS.signatureOfWord hash sk 3 (fun _ => 0, ())) else none
