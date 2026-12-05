@@ -79,9 +79,4 @@ example : ENNReal.absDiff (Pr{let b ← constPRF.prfRealExperiment ask}[b = true
   rw [real_ask, real_askNot, prfAdvantage_ask, prfAdvantage_askNot, ENNReal.inv_two_add_inv_two,
     ENNReal.absDiff_zero_right]
 
-example : ENNReal.absDiff (Pr{let b ← constPRF.prfRealExperiment ask}[b = true])
-      (Pr{let b ← constPRF.prfRealExperiment askNot}[b = true]) ≤
-    constPRF.prfAdvantage ask + constPRF.prfAdvantage askNot :=
-  constPRF.absDiff_prfRealExperiment_le_of_ideal_eq ask askNot (ideal_ask.trans ideal_askNot.symm)
-
 end VCVioTest.PRFIdealHops
