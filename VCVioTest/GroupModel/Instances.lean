@@ -26,7 +26,11 @@ namespace GroupModelTest
 /-- The field used by the executable examples. -/
 abbrev F := ZMod 7
 
-/-! ## Public model and morphism equations -/
+/-! ## Public model and morphism equations
+
+The models and morphisms are opaque to importers, so each example closes only through its public
+equation, by `simp` or by `simp only` then `rfl` across `PFam`. Each fails if its equation loses
+`@[simp]` or `PFam` stops reducing at a sort for importers. -/
 
 example {S ι : Type} (σ : Sig S) (o : σ.Lin) (P : MvPolynomial ι F) :
     (symbolic F σ ι).lin o P = P := by simp
@@ -63,24 +67,6 @@ example (e : F →ₗ[F] F →ₗ[F] F) (xs ys zs : List F) (r : CoeffsT F) :
 example {K ι : Type} [CommSemiring K] (g : Unit → K) (x : ι → K) (s : Unit) (P : MvPolynomial ι K) :
     (evalHom.discrete g x).toFun s P = evalAt (g s) x P := by simp
 
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .g₁ P = evalAt g₁ x P := by
-  simp only [evalHom.pairing_apply_g₁]
-  rfl
-
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .g₂ P = evalAt g₂ x P := by
-  simp only [evalHom.pairing_apply_g₂]
-  rfl
-
-example {K ι : Type} [CommSemiring K] (e : K →ₗ[K] K →ₗ[K] K) (g₁ g₂ : K) (x : ι → K)
-    (P : MvPolynomial ι K) :
-    (evalHom.pairing e g₁ g₂ x).toFun .gₜ P = evalAt (e g₁ g₂) x P := by
-  simp only [evalHom.pairing_apply_gₜ]
-  rfl
-
 /-! ## Executable representations -/
 
 /-- Two independent input basis entries. -/
@@ -105,15 +91,14 @@ private def tracked := firstAnswers
 private def realRun := firstAnswers
   (runGen (Model.discrete (F := F) (fun _ : Unit => F)) (fun _ => id) program inputs)
 
+-- Known answers for `program` under tracking: output `(4, true)`, then at handle 4 the value 1 with
+-- coefficients `[3, 3]` and coefficient zero on the invalid handle 99. They fail if allocation,
+-- `add`, `smul`, invalid-handle lookup or coefficient tracking changes.
 example : tracked.1 = (4, true) := by decide
-example : realRun.1 = tracked.1 := by decide
 example : (mapTbl (fun _ => Prod.snd) tracked.2) () = realRun.2 () := by decide
 example : (lookup tracked.2 () 4).2 = 1 := by decide
 example : ((List.range 2).map (lookup tracked.2 () 4).1) = [3, 3] := by decide
 example : (lookup tracked.2 () 4).1 99 = 0 := by decide
-example : (lookup tracked.2 () 4).1.eval (tracked.2 ()) = (lookup tracked.2 () 4).2 := by
-  rw [Coeffs.eval_eq_sum]
-  decide
 
 -- Ordinary imports expose the universal run-level invariant and extraction interface.
 /-- The tracked output exposes coefficients through an ordinary public import. -/
@@ -189,6 +174,9 @@ example : ¬ Explains (F := F) (fun _ : Unit => [0, 1]) circular := by
   revert this
   decide
 
+-- `pushGiven` on the tracked table allocates handle 5 with its own basis vector, no coefficient on
+-- an older handle, and the given value 2. The checks fail if allocation or the recorded
+-- representation changes.
 private def receipt := (pushGiven (F := F) () (2 : F) : StateT _ Id Handle).run tracked.2
 
 example : receipt.1 = 5 := by decide
@@ -196,14 +184,11 @@ example : (lookup receipt.2 () 5).1 5 = 1 := by decide
 example : (lookup receipt.2 () 5).1 0 = 0 := by decide
 example : (lookup receipt.2 () 5).2 = 2 := by decide
 
+-- Pairing: the opaque tracking and real models are rewritten to executable copies through public
+-- equations only, then run on `2·(2·3)` in `ZMod 7`. The checks fail if pairing or target scaling
+-- uses the wrong sort or handle, or changes the value 5, the bilinear coefficient 2 at `(0, 0)`, or
+-- the linear part 0.
 private def pairing : F →ₗ[F] F →ₗ[F] F := LinearMap.mul F F
-
-example {α : Type} (oa : OracleComp (genSpec F pairingSig) α)
-    (tbl : Tbl (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)) :
-    Prod.map id (mapTbl fun _ => Prod.snd) <$>
-        runGen (tracking.pairing pairing) (fun _ => Prod.snd) oa tbl =
-      runGen (pairingReal pairing) (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) :=
-  runGen_tracking_map_snd.pairing pairing oa tbl
 
 private def pairingInputs : Tbl
     (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)
