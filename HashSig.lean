@@ -2,6 +2,7 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
+public import HashSig.GXMSS.EncodingCompleteness
 public import HashSig.GXMSS.HashInstance
 public import HashSig.GXMSS.Interval.Completeness
 public import HashSig.GXMSS.Interval.Filler.Basic
@@ -24,6 +25,7 @@ public import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 public import HashSig.GXMSS.Security.Auxiliary.ChainWitnesses
 public import HashSig.GXMSS.Security.Auxiliary.MerkleWitnesses
 public import HashSig.GXMSS.Security.Auxiliary.PRFDerivedIdealization
+public import HashSig.GXMSS.Security.EncodingInstances
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerOpening
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FillerTargets
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FullRangeInteraction
@@ -38,6 +40,7 @@ public import HashSig.GXMSS.Security.Interval.Reductions.ChainCollision
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainHybrid
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainPrograms
 public import HashSig.GXMSS.Security.Interval.Reductions.ChainSource
+public import HashSig.GXMSS.Security.Interval.Reductions.EncodingComposition
 public import HashSig.GXMSS.Security.Interval.Reductions.EncodingSimulation
 public import HashSig.GXMSS.Security.Interval.Reductions.FillerGames
 public import HashSig.GXMSS.Security.Interval.Reductions.FilteredView
@@ -289,6 +292,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.RandomOracleModel
 public import HashSig.SLHDSA.SHAKE128s.Statement.Requests
 public import HashSig.SLHDSA.SHAKE128s.Statement.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Statement.Security
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.ClassicalGateCost
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.WireStrongUnforgeability
