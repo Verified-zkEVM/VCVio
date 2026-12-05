@@ -22,7 +22,7 @@ open GXMSS.Interval.Unforgeability GXMSS.Interval.Reductions.Chain
 open SyncSignatureAlg
 open OracleComp OracleSpec TweakableHash ENNReal
 
-/-- The expanded PRF bound keeps three response laws and the actual full-range strategies. -/
+/-- The expanded PRF bound uses three response laws and the paper's Merkle target allowance. -/
 theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
@@ -43,7 +43,8 @@ theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
     SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
       prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
-      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv) +
+      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+          adv (2 * 2 ^ h * v * 2 ^ w)) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
             hash enc qs K (Interval.full h) adv) +
@@ -55,7 +56,9 @@ theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
         (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
           SM_DT_UD_Advantage
             (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)) := by
-  simpa only [GXMSS.PRFDerived.Unforgeability.strongUnforgeabilityBound,
+  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+    adv (GXMSS.Reductions.merkleTcrProblem_numTargets_le hash hv)
+  simpa only [GXMSS.PRFDerived.Unforgeability.strongUnforgeabilityBound, SM_DT_TCR_Advantage, hcap,
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound_full, Nat.cast_pow, Nat.cast_ofNat]
     using GXMSS.PRFDerived.Unforgeability.strong_unforgeability_reduction_bound
       hash enc prf p K qs hv hw hnonmax adv hqueries hseed hstart hretry

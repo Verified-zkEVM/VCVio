@@ -91,8 +91,10 @@ removes the empty-frontier terms at full range. The complete endpoint in
 names the six full-range interval reductions. Its sharp `reductionBound` and
 relaxed `powerOfTwoReductionBound` have respective chain contributions
 `N*v*(D-1)*PRE + N*v*(D-1)²*UD` and `N*v*D*(D*UD + PRE)`.
-These numerical identities are separate from whole interaction and
-strong-experiment transport. The generic reduction from encoding collisions to message-hash collisions is in
+The two complete-tree `_paper_cap` theorems give these bounds in the Merkle game with
+`2*N*v*D` target slots. The reduction registers the same ordered targets at both capacities,
+so its Boolean collision experiment is equal in the two games. The generic reduction from
+encoding collisions to message-hash collisions is in
 [`TargetCollisionReduction.lean`](../../VCVio/CryptoFoundations/IncomparableEncoding/TargetCollisionReduction.lean).
 
 ## Shared-response PRF derivation
