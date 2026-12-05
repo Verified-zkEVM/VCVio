@@ -258,7 +258,7 @@ theorem expectedQueryCount_seededForkWithSeedValue_le
       intro seed hseed
       exact expectedQueryCount_seededForkWithSeedValue_le_aux main qb i cf hmain
         (generateSeed_covers_queryBound (spec := spec) qb js hjs hseed)
-    _ = _ := wp_const _ _
+    _ = _ := wp_const _ _ _
 
 section forkRuntime
 

@@ -46,7 +46,7 @@ lemma wp_finset_sum [Finite C] [Inhabited C]
     (oa : OracleComp (CMOracle M S C) α) (ss : Finset S) (f : S → α → ℝ≥0∞) :
     (ss.sum fun s => OracleComp.ProgramLogic.wp oa (f s)) =
       OracleComp.ProgramLogic.wp oa (fun z => ss.sum fun s => f s z) := by
-  exact (OracleComp.ProgramLogic.wp_finsetSum oa ss f).symm
+  exact (OracleComp.ProgramLogic.wp_finsetSum oa ss f _).symm
 
 variable [DecidableEq M] [DecidableEq S]
 
@@ -335,9 +335,9 @@ theorem sum_prEvent_hidingBad_eq_avg_bad_mass [Fintype S] [Inhabited S]
         (simulateQ hidingAvgQueryImpl (hidingAvgComp A)).run
           (∅, fun _ => 0))}[2 ≤ z.2.2 z.1.1] := by
   classical
-  rw [OracleComp.ProgramLogic.prEvent_eq_wp_indicator,
-    run_simulateQ_hidingAvgComp_eq_bind, OracleComp.ProgramLogic.wp_bind,
-    ← liftComp_liftM_query (spec := Unit →ₒ S) (superSpec := HidingAvgSpec M S C),
+  rw [OracleComp.ProgramLogic.prEvent_eq_wp_indicator, run_simulateQ_hidingAvgComp_eq_bind]
+  simp only [OracleComp.ProgramLogic.wp_bind]
+  rw [← liftComp_liftM_query (spec := Unit →ₒ S) (superSpec := HidingAvgSpec M S C),
     OracleComp.ProgramLogic.wp_liftComp, OracleComp.ProgramLogic.wp_query_uniform]
   simp_rw [OracleComp.ProgramLogic.wp_map, OracleComp.ProgramLogic.wp_liftComp]
   simp only [Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq]
@@ -394,8 +394,9 @@ lemma card_mul_wp_hidingAvg_selectedCountPred_eq_sum_wp_countPred
           (fun z : ((S × Bool) × HidingCountState M S C) => (z.2.2 z.1.1 - 1 : ℝ≥0∞)) =
         ∑ s : S,
           (Fintype.card S : ℝ≥0∞)⁻¹ * Q s := by
-    rw [run_simulateQ_hidingAvgComp_eq_bind, OracleComp.ProgramLogic.wp_bind,
-      ← liftComp_liftM_query (spec := Unit →ₒ S) (superSpec := HidingAvgSpec M S C),
+    rw [run_simulateQ_hidingAvgComp_eq_bind]
+    simp only [OracleComp.ProgramLogic.wp_bind]
+    rw [← liftComp_liftM_query (spec := Unit →ₒ S) (superSpec := HidingAvgSpec M S C),
       OracleComp.ProgramLogic.wp_liftComp, OracleComp.ProgramLogic.wp_query_uniform]
     refine Finset.sum_congr rfl ?_
     intro s hs

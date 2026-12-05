@@ -432,7 +432,7 @@ lemma prEvent_hybridExpAtKey_real_le_prog
         R p.1 + g := by
     rintro (t' | msg) p - hc
     · exact absurd hc (by simp)
-    rw [OracleComp.ProgramLogic.wp_eq_tsum]
+    refine (OracleComp.ProgramLogic.wp_eq_tsum _ _ _).trans_le ?_
     rcases p with ⟨⟨c, l⟩, b⟩
     -- Reduce the flag-lifted signing run to the `progSignBody` cache-growth tsum.
     -- The combined-spec `Range (Sum.inr msg)` index of the tsum is only defeq (not
