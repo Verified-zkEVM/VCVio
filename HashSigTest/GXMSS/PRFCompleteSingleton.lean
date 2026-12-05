@@ -7,6 +7,8 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.PRFDerivedUnforgeability
 public import HashSigTest.GXMSS.PRFIdealization
+import VCVio.OracleComp.Coinductive.DynSystem
+import all HashSigTest.GXMSS.ActiveSecurity
 
 /-!
 # Original-domain singleton complete PRF endpoint
@@ -55,5 +57,29 @@ theorem three_function_queries :
   exact randgenPRFReduction_functionQuery_bound ActiveSecurityProbe.hash
     ActiveSecurityProbe.encoding PRFIdealizationProbe.projection.toComplete 1 1
     ActiveSecurityProbe.adversary ActiveSecurityProbe.one_request
+
+private abbrev CompleteInput := GXMSS.PRFDerived.Query Unit Unit 0 1
+
+private def falseAnswers : OracleHandler (PRFScheme.PRFOracleSpec CompleteInput Bool) :=
+  OracleHandler.ofFn fun
+    | .inl n => (⟨0, Nat.succ_pos n⟩ : Fin (n + 1))
+    | .inr _ => false
+
+/-- Even though attempt zero encodes successfully, the distinguisher asks both retry inputs.
+The preceding calls fetch the public seed and the start for the single chain at epoch zero. -/
+private theorem eager_retry_trace :
+    (transcript falseAnswers (randgenPRFReduction ActiveSecurityProbe.hash
+      ActiveSecurityProbe.encoding PRFIdealizationProbe.projection.toComplete 2
+      ActiveSecurityProbe.adversary)).map Sigma.fst =
+      [.inr (.publicSeed : CompleteInput), .inr (.start () 0 0),
+        .inr (.retry () 0 () 0), .inr (.retry () 0 () 1)] := by
+  unfold randgenPRFReduction adaptiveInteraction
+  simp only [GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction,
+    GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme,
+    GXMSS.Interval.PRFDerived.Unforgeability.keyMaterialQueries,
+    GXMSS.Interval.PRFDerived.Unforgeability.fillerQueries_full, pure_bind]
+  repeat' erw [transcript_queryBind]
+  erw [transcript_pure]
+  rfl
 
 end GXMSS.PRFCompleteSingletonProbe

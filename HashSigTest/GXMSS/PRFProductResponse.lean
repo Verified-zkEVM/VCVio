@@ -194,6 +194,62 @@ theorem keygen_not_uniform : ¬ prf.UniformKey := by
   rw [h, SampleableType.evalDist_uniformSample_singleton] at hmass
   norm_num at hmass
 
+private abbrev completePRF :=
+  PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete
+
+private def readStart :
+    OracleComp (PRFScheme.PRFOracleSpec (PRFDerived.Query Unit Unit 3 2) Response) Bool :=
+  projection.chainStart <$> PRFScheme.functionQuery (.start () 3 0)
+
+/-- A real start query observes the biased key captured by the complete evaluator. -/
+private theorem real_start_mass :
+    let : MeasurableSpace Bool := ⊤
+    𝒟[completePRF.prfRealExperiment readStart] {true} = (3 : ENNReal)⁻¹ := by
+  have heq : completePRF.prfRealExperiment readStart = prf.keygen := by
+    simp only [PRFScheme.prfRealExperiment, readStart, simulateQ_map,
+      PRFScheme.simulateQ_prfRealQueryImpl_functionQuery, map_pure]
+    change (prf.keygen >>= pure) = prf.keygen
+    exact bind_pure _
+  rw [heq]
+  exact keygen_true_mass
+
+/-- A fresh ideal start query observes the uniform start projection. -/
+private theorem ideal_start_mass :
+    let : MeasurableSpace Bool := ⊤
+    𝒟[PRFScheme.prfIdealExperiment readStart] {true} = (2 : ENNReal)⁻¹ := by
+  let : MeasurableSpace Bool := ⊤
+  have heq : PRFScheme.prfIdealExperiment readStart = projection.chainStart <$> ($ᵗ Response) := by
+    simp [PRFScheme.prfIdealExperiment, readStart, StateT.run'_eq, StateT.run_map,
+      Functor.map_map]
+  change 𝒟[PRFScheme.prfIdealExperiment readStart] {true} = _
+  rw [heq, show 𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] from projection_laws.2.1,
+    SampleableType.evalDist_uniformSample_singleton]
+  norm_num
+
+private abbrev signer :=
+  PRFDerived.scheme hash enc completePRF projection.toComplete 1
+
+private def returnedRandomizer : ProbComp Bool := do
+  let (_, secret) ← signer.keygen
+  let answer ← signer.sign secret 3 ()
+  return answer.any Signature.randomizer
+
+private theorem signed_bit (key : Bool) :
+    (fun sig : Option (Signature Bool Bool 3 2) => sig.any Signature.randomizer) <$>
+      signer.sign key 3 () = pure key := by
+  cases key <;> rfl
+
+/-- The randomizer in a signature at epoch three retains the actual master-key law. -/
+private theorem signed_randomizer_mass :
+    let : MeasurableSpace Bool := ⊤
+    𝒟[returnedRandomizer] {true} = (3 : ENNReal)⁻¹ := by
+  have heq : returnedRandomizer = prf.keygen := by
+    simp only [returnedRandomizer, signer, PRFDerived.scheme, bind_pure_comp]
+    change (prf.keygen >>= fun key => _ <$> signer.sign key 3 ()) = prf.keygen
+    simp only [signed_bit, bind_pure]
+  rw [heq]
+  exact keygen_true_mass
+
 /-- An intentionally biased filler leaves the complete projections unchanged. -/
 @[expose] def badFillerProjection : Interval.PRFDerived.Interpretation Unit Bool Bool Response :=
   { projection with fillerDigest := fun _ => false }
