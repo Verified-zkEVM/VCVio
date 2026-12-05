@@ -44,11 +44,11 @@ private theorem startQueries_complete (p : GXMSS.PRFDerived.Interpretation PP H 
     AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.startQueries (M := M) (v := v)
         (Interval.full h) (intervalProjection p) pp) completeQuery := by
-  unfold GXMSS.Interval.PRFDerived.Unforgeability.startQueries
-  rw [allQueriesSatisfy_map_iff]
+  unfold GXMSS.Interval.PRFDerived.Unforgeability.startQueries PRFScheme.responseQueriesOfEquiv
+  simp only [allQueriesSatisfy_map_iff]
   apply allQueriesSatisfy_fin_mOfFn _ completeQuery
   intro index
-  unfold GXMSS.Interval.PRFDerived.Unforgeability.startQuery PRFScheme.functionQuery
+  unfold PRFScheme.functionQuery
   rw [allQueriesSatisfy_map_iff, allQueriesSatisfy_query_iff]
   trivial
 
