@@ -379,7 +379,7 @@ theorem sign_queryTailProbability_le_signAttemptAbortProbability_pow
   induction i generalizing maxAttempts with
   | zero =>
       rw [pow_zero]
-      apply MeasureTheory.measure_le_one
+      exact prEvent_le_one _
   | succ i ih =>
       cases maxAttempts with
       | zero =>
