@@ -88,11 +88,13 @@ import VCVioFrontierExamples.ElGamal.Bound
    jointly. Its guess law agrees on encoded states and ciphertexts. `machine_output_openOracle`
    identifies the output of `R.machine` at its certified clock with the encoded result of the
    original handled reduction. The clock bounds supported runs on every input word.
-   `eval_ddhReduction_fixedBits` also identifies the reducer’s law with the fair mixture of
-   Frontier’s two fixed-bit distinguishers after scoring their guesses.
+   The machine and its clock are chosen from `ddhReduction_isPPT`, which is proved by a
+   derivation with one PolyFun rule per bind and per request of `reductionSource`. `eval_ddhReduction_fixedBits` also identifies
+   the reducer’s law with the fair mixture of Frontier’s two fixed-bit distinguishers after
+   scoring their guesses.
    [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
-   [Fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
-   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal.lean#L606)
+   [Certificate and fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
+   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal.lean#L559)
 3. **Install the exponent handler in the honest algorithms.** Fixed exponents recover every
    encoded group-element message for every secret and nonce. A stateful tape handler feeds these
    exponents to key generation and encryption. Decryption draws nothing from the remaining tape. Installing Frontier’s bounded fair-coin
@@ -102,7 +104,7 @@ import VCVioFrontierExamples.ElGamal.Bound
    [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
    [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
-   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
+   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
 4. **Read the bound at a single parameter.** With exact exponents, `R.advantage_eq` gives
    exactly twice the DDH advantage of this adversary’s named distinguisher. Each bounded
    fixed-bit game incurs error at most `2 / 2^n`. Together these give
@@ -120,11 +122,48 @@ polynomial-time guard accepts only group-element encodings. For the unguarded gr
 game, `implemented_secureAgainst` covers word adversaries realizing a typed adversary as in
 step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lean) ·
 [Unguarded security theorem](VCVioFrontierExamples/ElGamal/Bound.lean) ·
-[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/87063d8acdd04168e47c55701c7497de584af566/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
+[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L338)
+
+## Run an extractor as one machine
+
+The Merkle transcript extractor `treeAt` rebuilds a partial tree from a claimed root, the
+random-oracle log and a skeleton whose internal vertices carry the oracle keys to look up. The
+root package writes it as the priced program `treeAtProg`, whose requests are inspections of
+logged entries and builds of output vertices. `MerkleTreeExtractor.treeAtProg_isPPTOn` gives one
+strict PPT machine for `treeAtProg` simulated by any implementation that answers both kinds of
+request in strict PPT, whenever the key and the two child labels of a query are read in
+polynomial time. `MerkleTreeExtractor.treeAt_isPPTOn` is its instance at the implementation that
+answers inspections by the actual comparisons (`treeAtImpl`), under which the program returns
+`treeAt`. `treeAtProg_erasure_runningTime_and_isPPTOn` states that erasure, the running-time bound
+and the machine together. The skeleton, its keys, the log and the root are all input, so the same
+machine serves every tree shape. The skeleton travels as the preorder stream of its vertices
+(`encKeyedSkeleton`), and the machine scans that stream once with a stack of labels
+(`treeAtStepProg`), making the requests of `treeAtProg` in the same order
+(`foldlM_treeAtStepProg_eq`). The certificate comes from PolyFun's rules for handled calls, list
+search and loops, with no machine built by hand.
+[Encodings, scan and certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean) ·
+[Input-size and instance checks](VCVioFrontierTest/CryptoFoundations/MerkleTree.lean) ·
+[Original extractor](../VCVio/CryptoFoundations/MerkleTree/Extractor.lean)
+
+Fischlin's online extractor `onlineExtract` searches the random-oracle log for a second accepting
+transcript of one repetition and runs the Σ-extractor on the pair it finds.
+`Fischlin.onlineExtract_isPPTOn` gives one strict PPT machine for it when the Σ-verifier runs in
+polynomial time and the Σ-extractor is strict PPT. The number of repetitions and the hash length
+are input beside the statement, the proof and the log, so the same machine serves every choice of
+them. At fixed parameters the input is a flat record (`flatView`), and the search on it,
+`flatFindWitness`, is the extractor's own (`flatFindWitness_flatView`). The certificate nests two
+list-search rules and makes one call of the Σ-extractor. It certifies the extractor as a
+function. A machine for the priced program `onlineExtractProg` under any implementation, as for
+the Merkle extractor, is out of scope. Its interface of requests (`OnlineExtractOp`) compares
+repetition indices in `Fin ρ`, so it depends on `ρ`, which the machine takes as input.
+[Encodings, search and certificate](VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean) ·
+[Search and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
+[Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)
 
 ## Build
 
-Import `VCVioFrontier` for the probability, machine and security bridges.
+Import `VCVioFrontier` for the probability, machine and security bridges and the extractor
+certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested

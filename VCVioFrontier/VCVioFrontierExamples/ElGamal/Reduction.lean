@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Computational.ElGamal
 public import PolyFunFrontier.PFunctor.Free.Realization
 public import Examples.ElGamal.Basic
 public import VCVioFrontierExamples.ElGamal.Choice
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import PolyFun.Realizability.PolyRunClosure
+import PolyFunFrontier.Realizability.Adequacy.Sigma
 
 /-!
 # The one-time ElGamal reduction as a program with three requests
@@ -19,6 +21,15 @@ import CslibFrontier.Tactic.PPT
 The distinguisher receives a DDH tuple, calls the adversary to obtain messages and saved state,
 flips its own fair challenge bit and calls the adversary again. Both adversary stages run under
 one family of machine certificates. The program returns whether the adversary guessed the bit.
+
+`ddhReduction_isPPT` certifies the distinguisher by a derivation that follows `reductionSource`.
+`presentation` presents the requests by three kinds, each with its own payload and answer
+encodings. `SigmaAccess.of_isPPTOn` gives the certificate of the indexed sum from those of the
+adversary stages and the fair coin, and `SigmaAccess.of_equiv` carries it to `runRequest`. The
+derivation makes one `IsPolyRealizableBy.bindWith` per bind and one
+`isPolyRealizableBy_handledCall` per request, each with a polynomial-time payload map, and
+`isPolyRealizableBy_ofFn` scores the guess. `AdversaryRealization.machine` chooses its machine and
+clock from the certificate.
 -/
 
 public section
@@ -32,6 +43,7 @@ inductive Request where
   | choose (n : ℕ) (pk : List Bool)
   | coin
   | guess (n : ℕ) (state ct : List Bool)
+  deriving DecidableEq
 
 /-- The first response contains both challenge messages and the saved adversary state. -/
 abbrev signature : PFunctor := ⟨Request, fun
@@ -45,6 +57,57 @@ abbrev signature : PFunctor := ⟨Request, fun
   | .choose n pk => adv.choose n pk
   | .coin => Cslib.ProbComp.uniform Bool
   | .guess n st ct => adv.guess n st ct
+
+/-! ## Requests by kind -/
+
+/-- The three kinds of request. -/
+private inductive Kind
+  | choose
+  | coin
+  | guess
+
+private instance Kind.instFinite : Finite Kind := .of_surjective ![.choose, .coin, .guess] fun
+  | .choose => ⟨0, rfl⟩ | .coin => ⟨1, rfl⟩ | .guess => ⟨2, rfl⟩
+
+/-- The payload of each kind: the parameter and public key, nothing, or the parameter, saved state
+and challenge ciphertext. -/
+private abbrev Kind.Payload : Kind → Type
+  | .choose => ℕ × List Bool
+  | .coin => Unit
+  | .guess => ℕ × List Bool × List Bool
+
+/-- The answer to each kind: both messages and the saved state, or a bit. -/
+private abbrev Kind.Answer : Kind → Type
+  | .choose => Encryption.ChoiceOut (List Bool)
+  | .coin | .guess => Bool
+
+/-- Payloads as the adversary stages and the coin read them, with the parameter in unary. -/
+private def Kind.encPayload : ∀ t : Kind, t.Payload ↪ List Bool
+  | .choose => encPair encUnary encBits
+  | .coin => encUnit
+  | .guess => Encryption.encGuessInput
+
+/-- Answers as the adversary stages and the coin write them. -/
+private def Kind.encAnswer : ∀ t : Kind, t.Answer ↪ List Bool
+  | .choose => Encryption.encChoiceOut encBits
+  | .coin | .guess => encBool
+
+/-- Requests by kind and payload, with the same answers. -/
+private def presentation :
+    PFunctor.sigma (fun t : Kind => monomial t.Payload t.Answer) ≃ₚ signature where
+  equivA :=
+    { toFun := fun
+        | ⟨.choose, input⟩ => .choose input.1 input.2
+        | ⟨.coin, _⟩ => .coin
+        | ⟨.guess, input⟩ => .guess input.1 input.2.1 input.2.2
+      invFun := fun
+        | .choose n pk => ⟨.choose, (n, pk)⟩
+        | .coin => ⟨.coin, ()⟩
+        | .guess n state ct => ⟨.guess, (n, state, ct)⟩
+      left_inv := by rintro ⟨_ | _ | _, _⟩ <;> rfl
+      right_inv := by rintro (_ | _ | _) <;> rfl }
+  equivB
+    | ⟨.choose, _⟩ | ⟨.coin, _⟩ | ⟨.guess, _⟩ => Equiv.refl _
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -103,72 +166,51 @@ theorem eval_ddhReduction_fixedBits (adv : Encryption.WordAdversary) (n : ℕ) (
     Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure, Cslib.ProbComp.eval_uniform, PMF.map_bind]
   exact PMF.bind_comm _ _ _
 
-/-- Sampling and both calls, including copying the saved state and computing the challenge
-ciphertext, admit one uniform source realization for all inputs. -/
-theorem reductionSource_realized {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
-    FreeM.PPTProgram (runRequest adv) F.encDDHInput encBool (reductionSource F) := by
-  let E := encPair F.encDDHInput (Encryption.encChoiceOut encBits)
-  let EB := encPair E encBool
-  have hpk : ComputableInPolyTime (publicKey F) F.encDDHInput encBits :=
-    ((F.encDDHInput_groupParameters_polyTime .id').prod
-      (F.encDDHInput_leftPublic_polyTime .id')).encoding_comp
-  have hc := hA.choose.on.preprocess
-    (prepare := fun x : F.DDHInput => (x.secParam, publicKey F x))
-    ((F.encDDHInput_secParam_polyTime .id').prod hpk)
-  have hchoose : FreeM.PPTProgram (runRequest adv) F.encDDHInput (Encryption.encChoiceOut encBits)
-      (fun x => FreeM.lift (P := signature) (Request.choose x.secParam (publicKey F x))) := by
-    simpa only [id_map] using FreeM.PPTProgram.call
-      (H := runRequest adv)
-      (query := fun x : F.DDHInput => Request.choose x.secParam (publicKey F x))
-      (answer := fun _ => id) (by simpa only [runRequest_apply, id_map] using hc)
-  have hcoin : FreeM.PPTProgram (runRequest adv) E encBool
-      (fun _ => FreeM.lift (P := signature) Request.coin) := by
-    simpa only [id_map] using FreeM.PPTProgram.call (H := runRequest adv)
-      (query := fun _ : F.DDHInput × Encryption.ChoiceOut (List Bool) => Request.coin)
-      (answer := fun _ => id) (by
-        simp only [runRequest_apply, id_map]
-        ppt)
-  let mkInput := fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-    (p.1.1.secParam, p.1.2.2, challenge F p.1.1 p.1.2 p.2)
-  have hx : ComputableInPolyTime
-      (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool => p.1.1) EB F.encDDHInput :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst E encBool)
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have hv := F.encDDHInput_rightPublic_polyTime hx
-  have hw := F.encDDHInput_candidateShared_polyTime hx
-  have hct : ComputableInPolyTime
-      (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-        challenge F p.1.1 p.1.2 p.2) EB encBits := by
-    unfold challenge oneTimeChoice
-    apply ComputableInPolyTime.encoding_comp
-    exact hv.prod (F.computableInPolyTime_add.comp (hd.prod (hw.prod (by
-      dsimp [EB, E]; polytime))))
-  have hprepare : ComputableInPolyTime mkInput EB Encryption.encGuessInput := by
-    dsimp only [mkInput, Encryption.encGuessInput]
-    apply ComputableInPolyTime.prod
-    · exact F.encDDHInput_secParam_polyTime hx
-    · exact (by dsimp [EB, E]; fun_prop : ComputableInPolyTime
-        (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool => p.1.2.2)
-        EB encBits).prod hct
-  have hguess : FreeM.PPTProgram (runRequest adv) EB encBool
-      (fun p => FreeM.lift (P := signature)
-        (Request.guess p.1.1.secParam p.1.2.2 (challenge F p.1.1 p.1.2 p.2))) := by
-    simpa only [id_map] using FreeM.PPTProgram.call (H := runRequest adv)
-      (query := fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-        Request.guess p.1.1.secParam p.1.2.2 (challenge F p.1.1 p.1.2 p.2))
-      (answer := fun _ => id) (by
-        simpa only [runRequest, id_map, mkInput] using hA.guess.preprocess hprepare)
-  unfold reductionSource
-  apply hchoose.bindWith
-  apply hcoin.bindWith
-  apply hguess.bindWith
-  apply FreeM.PPTProgram.localMap
-  dsimp [EB, E]
-  polytime
+/-! ## The reduction as a derivation -/
 
-/-- The compiled open source implements a strict uniform DDH distinguisher. -/
+/-- Encoded DDH challenges as input, and requests and answered requests by kind through
+`presentation`. -/
+private noncomputable abbrev boundary {β : Type} (out : β ↪ List Bool) :
+    DynSystem.DynComputation.Boundary StepClass.multiTapePolyTime signature F.DDHInput β :=
+  ⟨F.encDDHInput, out,
+    encOfEquiv presentation.equivA.symm (encSigma (encFinite Kind) Kind.encPayload),
+    encOfEquiv presentation.idxEquiv.symm
+      (encSigmaIdx (encSigma (encFinite Kind) Kind.encPayload) Kind.encAnswer)⟩
+
+open DynSystem.DynComputation in
+open scoped PrimeOrderGroupFamily in
+/-- The compiled open source implements a strict uniform DDH distinguisher. The derivation makes
+one step per bind and per request of `reductionSource`, and each step after the first reads the
+results before it beside the DDH input. -/
 theorem ddhReduction_isPPT {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
-    (ddhReduction F adv).IsPPT :=
-  (reductionSource_realized F hA).isPPTOn
+    (ddhReduction F adv).IsPPT := by
+  -- The adversary stages answer their kinds of request and a fair bit answers the coin.
+  have access := (SigmaAccess.of_isPPTOn (encFinite Kind) (encPayload := Kind.encPayload)
+    (encAnswer := Kind.encAnswer) (procedure := fun
+      | .choose => ⟨fun input => adv.choose input.1 input.2⟩
+      | .coin => ⟨fun _ => Cslib.ProbComp.uniform Bool⟩
+      | .guess => ⟨fun input => adv.guess input.1 input.2.1 input.2.2⟩) fun
+      | .choose => hA.choose.on
+      | .coin => isPPTOn_uniform_bool encUnit
+      | .guess => hA.guess).of_equiv presentation (runRequest adv) fun
+    | ⟨.choose, _⟩ | ⟨.coin, _⟩ | ⟨.guess, _⟩ => congrArg Cslib.ProbComp.eval (id_map _).symm
+  refine IsPolyRealizableBy.isPPTOn (bd := boundary F encBool) (program := reductionSource F) _
+    access.isPPTOn ?_
+  -- Choose on the parameter and the public key.
+  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+    (bd := boundary F (Encryption.encChoiceOut encBits)) access Kind.choose
+    (payload := fun x => (x.secParam, publicKey F x)) (by unfold publicKey; fun_prop)
+    (ComputableInPolyTime.snd _ _)) ?_
+  -- Flip the coin, beside the choice and the DDH input.
+  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+    (bd := (boundary F (Encryption.encChoiceOut encBits)).strongMid encBool) access Kind.coin
+    (.const ()) (ComputableInPolyTime.snd _ _)) ?_
+  -- Guess on the saved state and the challenge ciphertext, beside the coin.
+  refine IsPolyRealizableBy.bindWith (isPolyRealizableBy_handledCall
+    (bd := ((boundary F (Encryption.encChoiceOut encBits)).strongMid encBool).strongMid encBool)
+    access Kind.guess (payload := fun p => (p.2.2.secParam, p.2.1.2, challenge F p.2.2 p.2.1 p.1))
+    (by unfold challenge oneTimeChoice; fun_prop) (ComputableInPolyTime.snd _ _)) ?_
+  -- Compare the guess with the coin.
+  exact isPolyRealizableBy_ofFn (show ComputableInPolyTime _ _ _ by fun_prop)
 
 end VCVioFrontier.ElGamal
