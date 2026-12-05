@@ -8,7 +8,7 @@ module
 -- frontier: CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
-public import PolyFunFrontier.PFunctor.Free.Realization
+public import PolyFunFrontier.Realizability.Adequacy.Monomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
@@ -18,13 +18,23 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 A request supplies a security parameter and a group description. Its response is the natural
 exponent returned by the bounded fair-coin sampler. The honest algorithms compose these draws
 with deterministic operations on encoded group elements and framed words.
+
+Each honest algorithm has a derivation that follows its program, at the sampler's encodings
+(`boundary`) and over the exponents the sampler can return. An answered request is encoded as the
+request beside its exponent (`PFunctor.encMonomialIdx`). The sampler answers every request in
+strict PPT, so `sample_access` gives everything that a draw needs
+(`SigmaAccess.of_isPPTOn_monomial`), including the handler's certificate that the derivations need
+to conclude strict PPT (`sample_access.isPPTOn`). The draw is `isPolyRealizableOn_monomialLift`,
+an operation on the result that reads the input is `IsPolyRealizableOn.mapWith`, and a draw at a
+projection of the input is `IsPolyRealizableOn.precomp`. Their rules decide equality of requests,
+so the derivations take decidable equality of group descriptions.
 -/
 
 public section
 
 namespace VCVioFrontier.ElGamal.Honest
 
-open PFunctor Turing.MultiTapeTM Cslib.Crypto
+open PFunctor PFunctor.DynSystem.DynComputation Turing.MultiTapeTM Cslib.Crypto
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -34,6 +44,27 @@ abbrev signature := monomial (ℕ × F.Desc) ℕ
 /-- Realize each request with Frontier's bounded fair-coin sampler. -/
 @[expose, simps] noncomputable def sample : Handler Cslib.ProbComp (signature F) where
   toFun q := F.sampleExp q.1 q.2
+
+/-! ## The sampler's encodings -/
+
+/-- A request is encoded as its unary precision beside its group description. -/
+abbrev encRequest : (ℕ × F.Desc) ↪ List Bool := encPair encUnary F.encDesc
+
+/-- The sampler's interface at the given input and output encodings. -/
+abbrev boundary {α β : Type} (input : α ↪ List Bool) (out : β ↪ List Bool) :
+    Boundary StepClass.multiTapePolyTime (signature F) α β :=
+  ⟨input, out, encRequest F, encMonomialIdx (encRequest F) encNat⟩
+
+/-- The exponents the sampler can return at a request. -/
+abbrev sampleAnswers : ∀ q, (signature F).B q → Prop := fun q a =>
+  a ∈ (Cslib.ProbComp.eval (sample F q)).support
+
+/-- The sampler answers every request in strict PPT, so its draws have everything they need at
+these encodings. -/
+theorem sample_access : SigmaAccess .punitSigma (fun _ => encRequest F) (fun _ => encNat) (sample F)
+    (encRequest F) (encMonomialIdx (encRequest F) encNat) :=
+  .of_isPPTOn_monomial (F.isPPTOn_sampleExp (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.snd _ _))
 
 variable (desc : ℕ → F.Desc)
 
@@ -113,42 +144,45 @@ theorem decrypt_encrypt_fixedExponent (n a b : ℕ) (m : F.Carrier (desc n)) :
 variable {desc} (hd : ComputableInPolyTime desc encUnary F.encDesc)
 include hd
 
-/-- A sampler request is efficient for a polynomial-time family of group descriptions. -/
-theorem exponent_realized :
-    FreeM.PPTProgram (sample F) encUnary encNat (exponent F desc) := by
-  change FreeM.PPTProgram _ encUnary encNat (fun n => FreeM.lift (P := signature F) (n, desc n))
-  simpa only [id_map] using FreeM.PPTProgram.call
-    (H := sample F) (query := fun n => (n, desc n)) (answer := fun _ => id)
-    (by simpa only [sample_apply, id_map] using F.isPPTOn_sampleExp ComputableInPolyTime.id' hd)
+/-- A sampler request is one call, made in polynomial time from the security parameter for a
+polynomial-time family of group descriptions. -/
+theorem exponent_realized [DecidableEq F.Desc] :
+    IsPolyRealizableOn StepClass.multiTapePolyTime (boundary F encUnary encNat) (sampleAnswers F)
+      Set.univ (exponent F desc) :=
+  isPolyRealizableOn_monomialLift (sample_access F) (ComputableInPolyTime.id'.prod hd)
 
-/-- The key-generation certificate composes its exponent draw with public-key derivation. -/
-theorem keygen_realized :
-    FreeM.PPTProgram (sample F) encUnary (encPair encBits encBits) (keygen F desc) := by
-  apply (exponent_realized F hd).mapWith
+/-- Key generation draws its exponent, then derives the public key and encodes the secret key. -/
+theorem keygen_realized [DecidableEq F.Desc] :
+    IsPolyRealizableOn StepClass.multiTapePolyTime (boundary F encUnary (encPair encBits encBits))
+      (sampleAnswers F) Set.univ (keygen F desc) := by
   let hd' := hd.comp' (ComputableInPolyTime.fst encUnary encNat)
   let ha := ComputableInPolyTime.snd encUnary encNat
-  exact (hd'.prod (F.computableInPolyTime_encodeElGamalPublicKey.comp'
-    (hd'.prod ha))).encoding_comp.prod ha.encoding_comp
+  -- Draw the exponent, then build the key pair from the security parameter and the exponent.
+  exact (exponent_realized F hd).mapWith ((hd'.prod
+    (F.computableInPolyTime_encodeElGamalPublicKey.comp' (hd'.prod ha))).encoding_comp.prod
+      ha.encoding_comp)
 
-/-- The encryption certificate accounts for randomness, ciphertext construction and framing. -/
-theorem encrypt_realized :
-    FreeM.PPTProgram (sample F) (encKeyedInput encBits) encBits
+/-- Encryption draws its nonce, then builds the framed ciphertext. -/
+theorem encrypt_realized [DecidableEq F.Desc] :
+    IsPolyRealizableOn StepClass.multiTapePolyTime (boundary F (encKeyedInput encBits) encBits)
+      (sampleAnswers F) Set.univ
       (fun p : ℕ × List Bool × List Bool => encrypt F desc p.1 p.2.1 p.2.2) := by
   let ein := encKeyedInput encBits
   let hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  apply ((exponent_realized F hd).preprocess hn).mapWith
   let hp := ComputableInPolyTime.fst ein encNat
   let hb := ComputableInPolyTime.snd ein encNat
-  exact (F.computableInPolyTime_encodeElGamalEncrypt.comp'
-    ((hd.comp' hp.fst').prod ((ComputableInPolyTime.dropFrame.comp' hp.snd'.fst').prod
-      (hp.snd'.snd'.prod hb)))).encoding_comp
+  -- Draw the nonce at the security parameter, then mask the message under the public key.
+  exact ((exponent_realized F hd).precomp hn).mapWith
+    (F.computableInPolyTime_encodeElGamalEncrypt.comp'
+      ((hd.comp' hp.fst').prod ((ComputableInPolyTime.dropFrame.comp' hp.snd'.fst').prod
+        (hp.snd'.snd'.prod hb)))).encoding_comp
 
-/-- The deterministic decryption certificate includes the result's option tag. -/
-theorem decrypt_realized :
-    FreeM.PPTProgram (sample F) (encKeyedInput encBits) (encOption encBits)
-      (fun p : ℕ × List Bool × List Bool => decrypt F desc p.1 p.2.1 p.2.2) := by
-  apply FreeM.PPTProgram.localMap
-  exact (ComputableInPolyTime.optionSome encBits).comp'
-    (F.computableInPolyTime_elGamalDecryptDet hd)
+/-- Decryption draws nothing and returns the option-valued plaintext. -/
+theorem decrypt_realized [DecidableEq F.Desc] :
+    IsPolyRealizableOn StepClass.multiTapePolyTime
+      (boundary F (encKeyedInput encBits) (encOption encBits)) (sampleAnswers F) Set.univ
+      (fun p : ℕ × List Bool × List Bool => decrypt F desc p.1 p.2.1 p.2.2) :=
+  isPolyRealizableOn_ofFn ((ComputableInPolyTime.optionSome encBits).comp'
+    (F.computableInPolyTime_elGamalDecryptDet hd))
 
 end VCVioFrontier.ElGamal.Honest

@@ -41,12 +41,18 @@ ciphertext distributions, including at width zero.
    `key xor (key xor msg)`. In PolyFunFrontier, Samuel Schlesinger’s `polytime` tactic from
    cslib-frontier proves the primitive word-operation bound. `wordTerm_polyTime` gives the bound
    for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/60164980b78bed86f815ff6fabb3b1c40675a948/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
-2. PolyFunFrontier combines these local steps with the fair-bit handler. It noncomputably
-   chooses a finite-control probabilistic multi-tape machine whose output law agrees with the handler on encoded
-   inputs. Its polynomial clock bounds every supported run on every input word.
+2. PolyFunFrontier's derivation rules follow the encryption program: draw a key of one fair bit
+   per message bit (`IsPolyRealizableWithSilentOn.sampleBits_multiTapePolyTime`), then apply
+   the scoped term to the message and the key (`IsPolyRealizableWithSilentOn.mapWith`). Each
+   coin request is a call to the fair-bit handler. Built from the certificate of a fair bit,
+   `fairBits_access` gives what each call needs, including the handler's certificate. From the
+   derivation and that certificate, PolyFunFrontier noncomputably chooses a finite-control
+   probabilistic multi-tape machine whose output law agrees with the handler on encoded inputs.
+   Its polynomial clock bounds every supported run on every input word.
    The explicit key sampler has the required output law at clock `n + 1` on unary input `n`.
    The encryption machine has its own polynomial clock.
-   [Pad machines and correctness](VCVioFrontierExamples/OneTimePad/Machine.lean)
+   [Pad machines and correctness](VCVioFrontierExamples/OneTimePad/Machine.lean) ·
+   [Fair-bit handler certificate](VCVioFrontier/OracleComp/Realization.lean)
 3. `encryptWord_eq` identifies the tree with VCVio’s encryption experiment. The pad’s
    perfect-secrecy theorem, `oneTimePad.denote_coinOneTimePad_cipherGivenMsg_eq_uniform`,
    proves its ciphertext is uniform for every message. `encryptWord_law` transports this
@@ -101,6 +107,9 @@ import VCVioFrontierExamples.ElGamal.Bound
    sampler gives the three fields of the implemented word scheme. If selecting the group
    description from the security parameter is polynomial time, `wordScheme_efficient`
    certifies all three fields, including the option-valued plaintext returned by decryption.
+   Each certificate is a derivation of the honest program. Key generation and encryption make
+   one sampler request and apply a polynomial-time map to the input and the exponent, and
+   decryption is a polynomial-time map.
    [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
    [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
