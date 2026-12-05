@@ -17,12 +17,12 @@ path = ".."
 [[require]]
 name = "PolyFunFrontier"
 git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "8ef3843842a6131f411511b93ec180edb935dcfb"
+rev = "46d8702fe873ca305fd6a8a0fe6d2488064e06a2"
 
 [[require]]
 name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "8ef3843842a6131f411511b93ec180edb935dcfb"
+rev = "46d8702fe873ca305fd6a8a0fe6d2488064e06a2"
 
 # Lake resolves direct dependencies in reverse order. Use Frontier's complete toolchain.
 [[require]]

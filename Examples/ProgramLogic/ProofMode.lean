@@ -58,7 +58,7 @@ def boundedCounter : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
 example (n : ℕ) (h : n < 3) : (boundedCounter ()).run n = pure (true, n + 1) := by
   simp only [boundedCounter]
   handler_step
-  rw [ite_eq_left h, pure_bind]
+  rw [ite_eq_left h]
 
 example (n : ℕ) (h : ¬n < 3) : (boundedCounter ()).run n = pure (false, n) := by
   simp only [boundedCounter]
