@@ -235,37 +235,41 @@ vcstep as ⟨x⟩
 rvcstep using S as ⟨a₁, a₂, hrel⟩
 ```
 
-### `pvcgen` driver variants
+### `pvcgen` variants
 
-Use `pvcgen using cut` to perform one explicit bind step with an intermediate
-postcondition, then continue with exhaustive decomposition:
+Use `pvcgen using cut` to split the first bind with an intermediate postcondition, then run
+`pvcgen` on both goals:
 
 ```lean
 -- Goal: ⦃1⦄ (do let x ← oa; let y ← f x; g y) ⦃post⦄
 -- with hoa : ⦃1⦄ oa ⦃cut⦄ in context
-pvcgen using cut           -- splits at first bind with `cut`, then auto-decomposes
+pvcgen using cut           -- splits at the first bind with `cut`, then `pvcgen` on both goals
 ```
 
-Use `pvcgen inv I` to apply an explicit loop invariant to the first
-`replicate`/`foldlM`/`mapM` goal, then continue:
+Use `pvcgen inv I` to pass a loop invariant to core `vcgen`, in core's form: a function of the
+prefix and suffix of the list and the loop state (and, under `StateT`, the program state):
 
 ```lean
--- Goal: ⦃pre⦄ oa.replicate n ⦃post⦄
--- with hstep : ⦃I⦄ oa ⦃fun _ => I⦄ in context
-pvcgen inv I               -- applies invariant I, then auto-decomposes
+-- Goal: ⦃pre⦄ l.foldlM f s₀ ⦃post⦄
+-- with hstep : ∀ s x, x ∈ l → ⦃I s⦄ f s x ⦃I⦄ in context
+pvcgen inv (fun _ _ s => I s)
 ```
+
+Without an invariant, `pvcgen` tries the goal's postcondition and the postcondition of each
+hypothesis about the loop body as the invariant of a `List.foldlM` loop. `pvcgen?` suggests the
+route that closed the goal, such as `pvcgen lower`, which skips the routes that fail.
 
 ### Support-cut synthesis
 
 When decomposing a bind `oa >>= f`, if no explicit spec is available in context,
-`vcstep` and `pvcgen` will automatically try a support-based intermediate
+`vcstep` will automatically try a support-based intermediate
 postcondition. This applies `triple_bind` with `triple_support` as the spec for `oa`,
 unifying the cut to `fun x => ⌜x ∈ support oa⌝`:
 
 ```lean
 -- Goal: ⦃1⦄ (do let x ← oa; f x) ⦃post⦄
 -- No spec for oa, but h : ∀ x ∈ support oa, ⦃...⦄ f x ⦃post⦄
-pvcgen                     -- auto-inserts support cut, then decomposes f
+vcstep                     -- inserts the support cut
 ```
 
 ### Opt-in unary theorem lookup
@@ -292,11 +296,11 @@ You can also force a specific theorem or local assumption explicitly:
 vcstep with triple_wrappedTrue
 ```
 
-If an exhaustive `pvcgen` / `rvcgen` run stops too early, raise the local pass budget with:
+If an exhaustive `rvcgen` run stops too early, raise the local pass budget with:
 
 ```lean
 set_option vcvio.vcgen.maxPasses 128 in
-  pvcgen
+  rvcgen
 ```
 
 For tactic-choice debugging, enable the planned-step trace locally:

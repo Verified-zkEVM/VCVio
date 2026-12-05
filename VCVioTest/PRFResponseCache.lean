@@ -26,7 +26,7 @@ that samples the response itself.
 
 public section
 namespace VCVioTest.PRFResponseCache
-open OracleComp OracleSpec PRFScheme.ResponseQueries SyncSignatureAlg SyncSignatureAlg.PRFSimulation
+open OracleComp OracleSpec PRFScheme SyncSignatureAlg SyncSignatureAlg.PRFSimulation
 
 private theorem one {D S R : Type} (project : S → R) (input : Fin 1 → D) :
     responseQueries project 1 input =
@@ -56,9 +56,11 @@ makes at most two queries and is not bounded by one. -/
 theorem two_calls : IsTotalQueryBound program 2 ∧ ¬ IsTotalQueryBound program 1 := by
   refine ⟨?_, fun h => ?_⟩
   · unfold program
-    apply isTotalQueryBound_bind (n₂ := 1) (responseQueries_bound Prod.fst 1 (fun _ => ()))
+    apply isTotalQueryBound_bind (n₂ := 1)
+      (isTotalQueryBound_responseQueries Prod.fst 1 (fun _ => ()))
     intro left
-    apply isTotalQueryBound_bind (n₂ := 0) (responseQueries_bound Prod.snd 1 (fun _ => ()))
+    apply isTotalQueryBound_bind (n₂ := 0)
+      (isTotalQueryBound_responseQueries Prod.snd 1 (fun _ => ()))
     intro right
     trivial
   · simp only [program, one, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h

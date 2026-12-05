@@ -12,8 +12,9 @@ public import VCVio.CryptoFoundations.IncomparableEncoding.TargetSum
 # Concrete encoding instances
 
 Small words check the checksum carry and low-first digit order, incomparability of two checksum
-words, target-sum acceptance and rejection, the exact failure probability of a toy target-sum
-encoding under a uniform randomizer, and the counts and coefficients of small targets.
+words, the checksum words at digit width zero, target-sum acceptance and rejection, the exact
+failure probability of a toy target-sum encoding under a uniform randomizer, and the counts and
+coefficients of small targets.
 -/
 
 public section
@@ -59,14 +60,28 @@ theorem distinct_checksum_words :
 /-- Both words belong to the all-payload checksum-word range and are incomparable. -/
 theorem distinct_checksum_words_incomparable :
     IncomparableWords (Winternitz.word (w := 2) oneOne) (Winternitz.word (w := 2) oneTwo) :=
-  Winternitz.checksumWordCode_incomparable 2 2 (by decide)
+  Winternitz.checksumWordCode_incomparable 2 2
     ⟨oneOne, rfl⟩ ⟨oneTwo, rfl⟩ distinct_checksum_words
+
+/-- Payload length two and digit width two give two distinct checksum words. -/
+theorem two_checksum_codewords :
+    ∃ x y : Codeword (2 + Winternitz.checksumWidth 2 2) (2 ^ 2),
+      x ∈ Winternitz.checksumWordCode 2 2 ∧ y ∈ Winternitz.checksumWordCode 2 2 ∧ x ≠ y :=
+  Winternitz.two_codewords (by decide) (by decide)
+
+/-- At digit width zero every digit is `0`, so all checksum words are equal. -/
+theorem zero_width_checksum_words_eq (xs ys : Codeword 2 (2 ^ 0)) :
+    Winternitz.word xs = Winternitz.word ys := by
+  decide +revert
+
+/-- The checksum words at digit width zero form an incomparable code. -/
+theorem zero_width_checksumWordCode_incomparable :
+    IncomparableCode (Winternitz.checksumWordCode 2 0) :=
+  Winternitz.checksumWordCode_incomparable 2 0
 
 /-- A checksum instance with a biased public seed and a two-word message-hash range. -/
 @[expose] def toyWinternitzParameters :
     Winternitz.Parameters Bool PUnit Bool PUnit PUnit 2 2 where
-  payloadLengthPositive := by decide
-  digitWidthPositive := by decide
   thf := {
     seedGen := do
       let r ← $ᵗ (Fin 3)
@@ -171,26 +186,15 @@ theorem target_single_digit_rejected :
   thf := { seedGen := pure PUnit.unit, eval := fun _ _ (_, r) => r }
   epochToTweak := fun _ => PUnit.unit
 
-/-- With that hash and a uniform randomizer, `EpsilonUniform` holds at `ε = 0`. -/
+/-- With that hash and a uniform randomizer, the hash output distribution is uniform, so
+`TweakableHash.EpsilonUniform` holds at `ε = 0`. -/
 theorem identity_epsilonUniform_zero :
-    TargetSum.EpsilonUniform identityTargetParameters ProbCompRuntime.probComp
+    identityTargetParameters.thf.EpsilonUniform ProbCompRuntime.probComp
       ($ᵗ (Codeword 2 (2 ^ 2))) 0 := by
-  intro pp tw msg event
-  let : MeasurableSpace (Codeword 2 (2 ^ 2)) := ⊤
-  have h : TargetSum.outputEventMass identityTargetParameters ProbCompRuntime.probComp
-      ($ᵗ (Codeword 2 (2 ^ 2))) pp tw msg event = TargetSum.uniformEventMass 2 2 event := by
-    unfold TargetSum.outputEventMass TargetSum.uniformEventMass
-    rw [ProbCompRuntime.probComp.evalDist_map _ Measurable.of_discrete,
-      MeasureTheory.Measure.map_apply Measurable.of_discrete (MeasurableSet.singleton true),
-      ProbCompRuntime.probComp_evalDist]
-    have hpre : (fun r => decide (identityTargetParameters.thf.eval pp tw (msg, r) ∈ event)) ⁻¹'
-        ({true} : Set Bool) = (event : Set (Codeword 2 (2 ^ 2))) := by
-      ext r
-      simp only [identityTargetParameters, Set.mem_preimage, Set.mem_singleton_iff, Finset.mem_coe]
-      exact decide_eq_true_iff
-    rw [hpre, SampleableType.evalDist_uniformSample_eq_encard_div]
-    simp [div_eq_mul_inv]
-  rw [h, ENNReal.absDiff_self]
+  intro pk t msg
+  have hid : (fun r => identityTargetParameters.thf.eval pk t (msg, r)) = id := rfl
+  rw [hid, id_map, ProbCompRuntime.probComp_evalDist, SampleableType.evalDist_uniformSample]
+  exact (MeasureTheory.Measure.statEDist_self _).le
 
 /-- Lemma 7 at this witness: the failure mass is at most the uniform rejection mass, which is
 below one because four of the sixteen words have digit sum three. -/

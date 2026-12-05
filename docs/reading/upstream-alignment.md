@@ -197,10 +197,9 @@ The handler catalogue consumes core `@[spec]` rules and `vcgen`, and
 `Unary/WP/{NecessarySpecs,LowerSpecs}.lean` register the oracle primitives (queries, uniform
 draws, `replicate`, `liftComp`) for core `vcgen` in both readings, exact by default and pointwise
 under `OracleComp.Lower.Pointwise`.
-VCVio's probability/coupling frontend still owns `@[vcspec]` and raw-`wp` dispatch, and its
-exhaustive `pvcgen` hands quantitative triples to core `vcgen` (`tryCoreVCGen`): core takes the
-structural steps, VCVio the probability lowering, cuts, averages, loops with invariants in
-context, and relational steps. `Pr{…}[…]` keeps its meaning; events reach triples through the
+VCVio's `vcstep` and relational frontend still own `@[vcspec]` and raw-`wp` dispatch. `pvcgen`
+keeps no rules of its own: it hands a triple to core `vcgen`, or turns an event into a triple or
+an expectation that core `vcgen` or the `ExactWPMonad` equations handle. `Pr{…}[…]` keeps its meaning; events reach triples through the
 bridge lemmas `prEvent_eq_wp` and `triple_propInd_self_iff_*`.
 
 The upgrade uses published Mathlib v4.35.0 and pins PolyFun to main at
@@ -982,7 +981,7 @@ guardrails (no native rebuilds on the PR path, no convention gating by script) b
 | `scripts/declarations-diff.py`, above the build timing in the PR comment | the declarations diff in Mathlib's PR summary (mathlib-ci `scripts/pr_summary/declarations_diff.sh`) | **adopt** — read from `git diff` alone and matched by name without namespaces, as Mathlib does |
 | `scripts/build_timing_report.sh` + PR-comment automation | Mathlib `bench`/speed-center | **keep** (maintainer decision) |
 | Removed the AI-generated PR summary and `/review` workflows | Mathlib and PhysLib post one deterministic summary comment | **adopt**. CI reports deterministic findings. `writing.yml` reports PR title format issues and `ToMathlib/` changes through advisory annotations. |
-| `scripts/noshake.json` | `lake shake --keep-implied --keep-prefix` | **track** — nothing runs shake; run manually, keep or delete the config on the evidence |
+| Shake in the `Lint` job, advisory | `lake shake` | **adopt**. The summary and pull-request warnings report proposed import removals and paired replacements. A failing gate needs a clean tree first. |
 | Tag-pinned actions | SHA pins + dependabot (PolyFun) | **adopt**; no actionlint/shellcheck/pr-title jobs (no new gating without need) |
 | `leanOptions`: `modulesUpperCamelCase`, `style.whitespace` | already implied (`TextBased.lean:560` default; member of `mathlibStandardSet`, `Mathlib/Init.lean:84`) | **adopt** — drop |
 | No `moreServerOptions`, no per-library options, no Reservoir metadata | PolyFun, cslib, importGraph | **adopt** — small |
