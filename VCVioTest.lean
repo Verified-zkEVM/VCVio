@@ -299,6 +299,7 @@ public import VCVioTest.ReactiveNetworkAdversarial
 public import VCVioTest.ReactiveSecurity
 public import VCVioTest.ReactiveWorld
 public import VCVioTest.ReplayCheckpoint
+public import VCVioTest.ReservedIdentifiers
 public import VCVioTest.ResumptionCompatibility
 public import VCVioTest.Rewinding
 public import VCVioTest.RewindingCost
