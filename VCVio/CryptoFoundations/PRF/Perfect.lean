@@ -41,12 +41,10 @@ theorem prfAdvantage_eq_zero_of_evalDistEq [DecidableEq D] [Finite D] [Sampleabl
     refine EvalDistEq.bind_right _ fun k => ?_
     have himpl : prf.prfRealQueryImpl k =
         unifFwdAnswerImpl (QueryImpl.ofFn (completeTable ∅ (prf.eval k))) := by
-      funext t
-      rcases t with n | x <;> rfl
+      ext (n | x) <;> rfl
     simp only [himpl]
     rfl
   have hideal : prfIdealExperiment adversary =ᵈ ($ᵗ (D → R)) >>= X :=
-    let _ : MeasurableSpace Bool := ⊤
     EvalDistEq.of_evalDist_eq (evalDist_simulateQ_romImpl_run'_eq_completeTable adversary ∅)
   rw [prfAdvantage_eq_absDiff, ENNReal.absDiff_eq_zero]
   exact (hreal.prEvent_eq _).trans (hideal.prEvent_eq _).symm
