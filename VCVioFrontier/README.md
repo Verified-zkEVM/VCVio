@@ -36,17 +36,21 @@ Install `fairBits` to interpret **the same** `encryptWord` probabilistically.
 Then `encryptMachine_rows` proves that any two messages of the same width give identical
 ciphertext distributions, including at width zero.
 
-1. PolyFun models the local functions as scoped terms. The pair of variables is
-   `(msg, key)`. Encryption evaluates `key xor msg` and the full round trip evaluates
-   `key xor (key xor msg)`. In PolyFunFrontier, Samuel Schlesinger’s `polytime` tactic from
-   cslib-frontier proves the primitive word-operation bound. `wordTerm_polyTime` gives the bound
-   for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/60164980b78bed86f815ff6fabb3b1c40675a948/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
-2. PolyFunFrontier combines these local steps with the fair-bit handler. It noncomputably
-   chooses a finite-control probabilistic multi-tape machine whose output law agrees with the handler on encoded
-   inputs. Its polynomial clock bounds every supported run on every input word.
-   The explicit key sampler has the required output law at clock `n + 1` on unary input `n`.
-   The encryption machine has its own polynomial clock.
-   [Pad machines and correctness](VCVioFrontierExamples/OneTimePad/Machine.lean)
+1. Handled by `fairBits`, the key draw is cslib-frontier’s fair-word program
+   `Cslib.BitString.sampleList` at the message’s length (`liftM_keyWords`). Encryption returns
+   `key xor msg` and the full round trip `key xor (key xor msg)`, so each handled program is a
+   draw followed by a word operation. Samuel Schlesinger’s `ppt` tactic from cslib-frontier
+   certifies both programs. From each certificate, `MachineRealization.ofIsPPTOn` noncomputably
+   chooses a finite-control probabilistic multi-tape machine whose output law agrees with the
+   handler on encoded inputs. Its polynomial clock bounds every supported run on every input
+   word. The explicit key sampler has the required output law at clock `n + 1` on unary input
+   `n`. The encryption machine has its own polynomial clock.
+   [Pad machines and correctness](VCVioFrontierExamples/OneTimePad/Machine.lean) ·
+   [Machines from certificates](VCVioFrontier/OracleComp/Realization.lean)
+2. `xorMachine` takes the key as part of its input and draws nothing. PolyFun models its local
+   function as the scoped term `key xor msg`. In PolyFunFrontier, Samuel Schlesinger’s
+   `polytime` tactic from cslib-frontier proves the primitive word-operation bound, and
+   `wordTerm_polyTime` gives the bound for the entire term. [Scoped word terms](https://github.com/Verified-zkEVM/PolyFun/blob/8ef3843842a6131f411511b93ec180edb935dcfb/PolyFunFrontier/PolyFunFrontier/IPFunctor/Scoped/PolyTime.lean)
 3. `encryptWord_eq` identifies the tree with VCVio’s encryption experiment. The pad’s
    perfect-secrecy theorem, `oneTimePad.denote_coinOneTimePad_cipherGivenMsg_eq_uniform`,
    proves its ciphertext is uniform for every message. `encryptWord_law` transports this
@@ -88,6 +92,9 @@ import VCVioFrontierExamples.ElGamal.Bound
    jointly. Its guess law agrees on encoded states and ciphertexts. `machine_output_openOracle`
    identifies the output of `R.machine` at its certified clock with the encoded result of the
    original handled reduction. The clock bounds supported runs on every input word.
+   Handled by `runRequest`, the source is the do-block of `ddhReduction_eq`, and
+   cslib-frontier’s `ppt` certifies that block from the adversary’s certificates
+   (`ddhReduction_isPPT`). The machine and its clock are chosen from this certificate.
    `eval_ddhReduction_fixedBits` also identifies the reducer’s law with the fair mixture of
    Frontier’s two fixed-bit distinguishers after scoring their guesses.
    [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
@@ -99,6 +106,9 @@ import VCVioFrontierExamples.ElGamal.Bound
    sampler gives the three fields of the implemented word scheme. If selecting the group
    description from the security parameter is polynomial time, `wordScheme_efficient`
    certifies all three fields, including the option-valued plaintext returned by decryption.
+   Handled by the sampler, key generation and encryption are cslib-frontier’s bounded programs,
+   and decryption returns `some` of its deterministic decryption, so cslib-frontier’s
+   certificates give the three fields.
    [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
    [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
