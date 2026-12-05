@@ -194,7 +194,7 @@ rvcstep?
 On bind goals, the replay can now surface the full tuple naming form:
 
 ```lean
-rvcstep using S as ⟨a1, a2, hrel⟩
+rvcstep as ⟨a1, a2, hrel⟩ using S
 ```
 
 ### `vcstep` on probability equalities
@@ -232,7 +232,7 @@ vcstep as ⟨x⟩
 
 ```lean
 -- Same idea on the relational side:
-rvcstep using S as ⟨a₁, a₂, hrel⟩
+rvcstep as ⟨a₁, a₂, hrel⟩ using S
 ```
 
 ### `pvcgen` variants
