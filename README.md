@@ -29,6 +29,11 @@ checks locally; add `--lint`, `--test`, or `--axioms` for those CI passes. `lake
 test libraries and runs the test executables, and `lake lint` runs source-style and environment checks
 (see `AGENTS.md`, *Building*).
 
+The [API reference](https://verified-zkevm.github.io/VCVio/) is generated nightly from `main` by
+doc-gen4. Its pages for Mathlib, Lean core and their dependencies redirect to the copies at
+[mathlib4_docs](https://leanprover-community.github.io/mathlib4_docs/) wherever those match. To
+build it locally, follow the commands in `docbuild/lakefile.toml`.
+
 CI's timed build covers the non-test Lean libraries `ToMathlib`, `VCVio`,
 `LatticeCrypto`, `Extern`, `HashSig`, and `Examples`.
 CI starts from the newest cached build, so Lake rebuilds only the modules a change invalidated;
