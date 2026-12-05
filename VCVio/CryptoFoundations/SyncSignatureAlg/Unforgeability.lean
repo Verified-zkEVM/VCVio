@@ -14,7 +14,8 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 The signing oracle answers only the first request at each epoch. A returned signing failure still
 uses up its epoch, and a later request at a used epoch returns `none` without running the signer.
-The oracle records each first request and its answer in a `History`.
+The oracle records each first request and its answer in a `History`. `AllEpochsFresh` says that
+every request of a chronological trace reaches an unused epoch.
 
 Strong unforgeability (SUF-CMA) counts a forgery when it verifies and differs from the exact
 message/signature pair returned at its epoch. Unforgeability (EUF-CMA) also requires its message

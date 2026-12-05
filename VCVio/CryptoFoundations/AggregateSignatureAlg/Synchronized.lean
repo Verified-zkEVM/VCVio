@@ -19,6 +19,12 @@ setting of Ahn, Green and Hohenberger, *Synchronized aggregate signatures* (CCS 
 
 `AggregateSignatureAlg` carries no key-derivation field. The experiment takes one as an argument,
 and means certified-key security only when that argument is the scheme's own derivation.
+
+The once-per-period condition is the guard of the single-signer signing oracle
+`SyncSignatureAlg.signingKernelOracle` read on the whole trace:
+`allEpochsFresh_emptyHistory_iff_onePerPeriod` proves that from empty history every request of a
+trace reaches an unused epoch exactly when its periods are distinct, and
+`allEpochsFresh_iff_onePerPeriod_and_unused` gives the form for any initial history.
 -/
 
 public section
