@@ -122,10 +122,11 @@ Variants:
 - `vcstep rw congr` splits off one shared first computation `mx` and introduces its value `x`
   and the hypothesis `hx : x ∈ support mx`. `vcstep rw congr'` does the same but leaves the
   support hypothesis unnamed.
-- `as ⟨x, hx, …⟩`, after `vcstep`, `vcstep using cut`, `vcstep with thm`, `vcstep inv I`,
-  `vcstep rw`, `vcstep rw under n`, `vcstep rw congr` or `vcstep rw congr'`, names the
-  variables and hypotheses that the step introduces. With `rw congr` the names come in pairs and
-  with `rw congr'` one at a time; each group splits off one more shared bind.
+- `as ⟨x, hx, …⟩` names the variables and hypotheses that the step introduces. It follows
+  `vcstep`, `vcstep rw`, `vcstep rw under n`, `vcstep rw congr` or `vcstep rw congr'`, and comes
+  before a term argument: `vcstep as ⟨x, hx⟩ using cut`, `vcstep as ⟨x⟩ with thm`,
+  `vcstep as ⟨x⟩ inv I`. With `rw congr` the names come in pairs and with `rw congr'` one at a
+  time; each group splits off one more shared bind.
 - `vcstep?` chooses one step with the planner, which also tries local hypotheses as cuts or
   invariants, the `@[vcspec]` rules and a deeper search on probability equalities. It runs the
   step and suggests the `vcstep …` call, or short sequence of calls, that replays it.
@@ -135,11 +136,11 @@ syntax "vcstep" ("using" term)? : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep" "with" term : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"as" "⟨" binderIdent,* "⟩" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" "using" term "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"as" "⟨" binderIdent,* "⟩" "using" term : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" "with" term "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"as" "⟨" binderIdent,* "⟩" "with" term : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep?" : tactic
 
@@ -148,14 +149,14 @@ elab_rules : tactic
       let names := binderIdentsToNames ids
       if ← runVCGenStepWithNames names then return
       TacticInternals.Unary.throwVCGenStepError
-  | `(tactic| vcstep using $cut as ⟨ $ids,* ⟩) => do
+  | `(tactic| vcstep as ⟨ $ids,* ⟩ using $cut) => do
       let names := binderIdentsToNames ids
       if ← TacticInternals.Unary.runHoareStepRuleUsing cut then
         introAllGoalsNames names
         renameInaccessibleNames names
         return
       TacticInternals.Unary.throwVCGenStepError
-  | `(tactic| vcstep with $thm as ⟨ $ids,* ⟩) => do
+  | `(tactic| vcstep as ⟨ $ids,* ⟩ with $thm) => do
       let names := binderIdentsToNames ids
       if ← runVCGenStepWithTheoremNames thm names then return
       TacticInternals.Unary.throwVCGenStepError
@@ -177,7 +178,7 @@ elab_rules : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep" &"rw" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"rw" " under " num : tactic
+syntax "vcstep" &"rw" &"under" num : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep" &"rw" &"normalize" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
@@ -185,13 +186,13 @@ syntax "vcstep" &"rw" &"congr" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep" &"rw" &"congr'" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"rw" "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"rw" &"as" "⟨" binderIdent,* "⟩" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"rw" " under " num "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"rw" &"under" num &"as" "⟨" binderIdent,* "⟩" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"rw" &"congr" "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"rw" &"congr" &"as" "⟨" binderIdent,* "⟩" : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"rw" &"congr'" "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"rw" &"congr'" &"as" "⟨" binderIdent,* "⟩" : tactic
 
 elab_rules : tactic
   | `(tactic| vcstep rw as ⟨ $ids,* ⟩) => do
@@ -237,10 +238,10 @@ elab_rules : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
 syntax "vcstep" &"inv" term : tactic
 @[inherit_doc tacticVcstepUsing_, tactic_alt tacticVcstepUsing_]
-syntax "vcstep" &"inv" term "as" "⟨" binderIdent,* "⟩" : tactic
+syntax "vcstep" &"as" "⟨" binderIdent,* "⟩" &"inv" term : tactic
 
 elab_rules : tactic
-  | `(tactic| vcstep inv $inv as ⟨ $ids,* ⟩) => do
+  | `(tactic| vcstep as ⟨ $ids,* ⟩ inv $inv) => do
       let names := binderIdentsToNames ids
       if ← TacticInternals.Unary.runLoopInvExplicit inv then
         introAllGoalsNames names

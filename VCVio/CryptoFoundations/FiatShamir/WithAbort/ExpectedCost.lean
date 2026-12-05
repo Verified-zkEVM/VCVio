@@ -447,7 +447,7 @@ theorem verify_expectedQueryCost_eq
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] ↦
         (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig) runtime costFn]] :
     ExpectedQueryCost[
-      (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig in runtime by costFn via val
+      (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig in runtime by costFn using val
     ] = match sig with
       | none => val 0
       | some (w', _) => val (costFn (msg, w')) := by
