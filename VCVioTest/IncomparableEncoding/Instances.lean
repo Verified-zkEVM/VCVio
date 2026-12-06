@@ -19,7 +19,7 @@ coefficients of small targets.
 
 public section
 
-namespace IncomparableEncoding.InstanceProbe
+namespace VCVioTest.InstanceProbe
 
 open IncomparableEncoding
 
@@ -32,6 +32,9 @@ open IncomparableEncoding
 /-- The all-zero two-digit word. -/
 @[expose] def zeroZero : Codeword 2 4 := fun _ => 0
 
+/-- The small payload `(2,1)`, the digit reversal of `oneTwo`. -/
+@[expose] def twoOne : Codeword 2 4 := fun i => if i = 0 then 2 else 1
+
 /-- Two radix-four payload digits need two checksum digits. -/
 theorem checksum_width_two_two : Winternitz.checksumWidth 2 2 = 2 := by decide
 
@@ -39,7 +42,7 @@ theorem checksum_width_two_two : Winternitz.checksumWidth 2 2 = 2 := by decide
 theorem checksum_carry :
     (Winternitz.checksum (w := 2) oneOne ⟨0, by decide⟩).val = 0 ∧
     (Winternitz.checksum (w := 2) oneOne ⟨1, by decide⟩).val = 1 := by
-  have hrec := Winternitz.checksum_reconstruct (n₀ := 2) (w := 2) (by decide) oneOne
+  have hrec := Winternitz.ofDigits_checksum (n₀ := 2) (w := 2) (by decide) oneOne
   have hcomp : Winternitz.complement (w := 2) oneOne = 4 := by
     decide
   simp only [checksum_width_two_two, hcomp] at hrec
@@ -60,14 +63,14 @@ theorem distinct_checksum_words :
 /-- Both words belong to the all-payload checksum-word range and are incomparable. -/
 theorem distinct_checksum_words_incomparable :
     IncomparableWords (Winternitz.word (w := 2) oneOne) (Winternitz.word (w := 2) oneTwo) :=
-  Winternitz.checksumWordCode_incomparable 2 2
+  Winternitz.incomparableCode_checksumWordCode 2 2
     ⟨oneOne, rfl⟩ ⟨oneTwo, rfl⟩ distinct_checksum_words
 
 /-- Payload length two and digit width two give two distinct checksum words. -/
 theorem two_checksum_codewords :
     ∃ x y : Codeword (2 + Winternitz.checksumWidth 2 2) (2 ^ 2),
       x ∈ Winternitz.checksumWordCode 2 2 ∧ y ∈ Winternitz.checksumWordCode 2 2 ∧ x ≠ y :=
-  Winternitz.two_codewords (by decide) (by decide)
+  Winternitz.exists_two_mem_checksumWordCode (by decide) (by decide)
 
 /-- At digit width zero every digit is `0`, so all checksum words are equal. -/
 theorem zero_width_checksum_words_eq (xs ys : Codeword 2 (2 ^ 0)) :
@@ -77,7 +80,7 @@ theorem zero_width_checksum_words_eq (xs ys : Codeword 2 (2 ^ 0)) :
 /-- The checksum words at digit width zero form an incomparable code. -/
 theorem zero_width_checksumWordCode_incomparable :
     IncomparableCode (Winternitz.checksumWordCode 2 0) :=
-  Winternitz.checksumWordCode_incomparable 2 0
+  Winternitz.incomparableCode_checksumWordCode 2 0
 
 /-- A checksum instance with a biased public seed and a two-word message-hash range. -/
 @[expose] def toyWinternitzParameters :
@@ -106,6 +109,18 @@ theorem target_sum_rejects :
     zeroZero ∉ TargetSum.code 2 2 3 := by
   change TargetSum.digitSum zeroZero ≠ 3
   decide
+
+/-- The sum-three words `(1,2)` and `(2,1)` are incomparable as members of the target-sum code. -/
+theorem target_sum_words_incomparable : IncomparableWords oneTwo twoOne :=
+  TargetSum.incomparableCode_code 2 2 3 target_sum_accepts
+    (show TargetSum.digitSum twoOne = 3 by decide) (by decide)
+
+/-- Radix four, length two and target three meet the small-target condition, so the target-sum
+code has two distinct words. -/
+theorem two_target_sum_codewords :
+    ∃ x y : Codeword 2 (2 ^ 2),
+      x ∈ TargetSum.code 2 2 3 ∧ y ∈ TargetSum.code 2 2 3 ∧ x ≠ y :=
+  TargetSum.exists_two_mem_code_of_small_target 2 2 3 le_rfl (by decide) (by decide)
 
 /-- A two-input toy THF exposes the target-sum accept and fail branches. -/
 @[expose] def toyTargetParameters :
@@ -161,10 +176,35 @@ theorem impossible_target_coefficient : TargetSum.coefficient 2 2 7 = 0 := by
 /-- Four radix-four words of length two have digit sum three. -/
 theorem target_count_four : TargetSum.acceptedCount 2 2 3 = 4 := by decide
 
+/-- Twelve of the sixteen radix-four words of length two have a digit sum other than three. -/
+theorem target_rejected_count_twelve : (TargetSum.rejectedWords 2 2 3).card = 12 := by
+  have h := TargetSum.card_rejectedWords_add_acceptedCount 2 2 3
+  rw [target_count_four, TargetSum.card_output] at h
+  norm_num at h
+  omega
+
+/-- Two radix-four words of length two have digit sum five: `(2,3)` and `(3,2)`. -/
+theorem target_count_five : TargetSum.acceptedCount 2 2 5 = 2 := by decide
+
+/-- Target five is not below the radix four, but its acceptance count still gives two distinct
+target-sum codewords. -/
+theorem two_target_five_codewords :
+    ∃ x y : Codeword 2 (2 ^ 2),
+      x ∈ TargetSum.code 2 2 5 ∧ y ∈ TargetSum.code 2 2 5 ∧ x ≠ y :=
+  TargetSum.exists_two_mem_code_of_two_le_acceptedCount 2 2 5 target_count_five.ge
+
 /-- The same acceptance count is the generating-polynomial coefficient. -/
 theorem target_coefficient_four : TargetSum.coefficient 2 2 3 = 4 := by
   rw [TargetSum.coefficient_eq_acceptedCount]
   exact target_count_four
+
+/-- The rejection mass `1 - η_T / 2^(wv)` at target three is the share of the twelve rejected
+words among the sixteen radix-four words of length two. -/
+theorem target_uniformRejectionMass_eq :
+    TargetSum.uniformRejectionMass 2 2 3 = 12 * (16 : ENNReal)⁻¹ := by
+  rw [← TargetSum.uniformEventMass_rejectedWords, TargetSum.uniformEventMass,
+    target_rejected_count_twelve, TargetSum.card_output]
+  norm_num
 
 /-- The empty word is the unique word at target zero. -/
 theorem empty_word_count : TargetSum.acceptedCount 0 0 0 = 1 := by decide
@@ -226,4 +266,4 @@ theorem identity_errorAtMost :
   TargetSum.errorAtMost identityTargetParameters ProbCompRuntime.probComp _ 0
     (by simp [LosslessSampler]) identity_epsilonUniform_zero
 
-end IncomparableEncoding.InstanceProbe
+end VCVioTest.InstanceProbe

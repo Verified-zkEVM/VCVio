@@ -144,7 +144,8 @@ theorem winternitz_strong_unforgeability_bound
             (Nat.add_pos_left hn _) hw adv)) := by
   intro hqueries
   exact strong_unforgeability_bound_of_bridge_of_two_codewords hash
-    (Winternitz.bridge params hEpoch) hseed K qs (Winternitz.two_codewords hn hw) adv hqueries
+    (Winternitz.bridge params hEpoch) hseed K qs
+    (Winternitz.exists_two_mem_checksumWordCode hn hw) adv hqueries
 
 /-- The target-sum scheme bound under the exact parameter-only condition that its finite code
 contains at least two words. The returned sum-mismatch failure mass is retained. -/
@@ -164,7 +165,7 @@ theorem target_sum_strong_unforgeability_bound
         x ∈ (TargetSum.bridge params hEpoch).enc.code ∧
           y ∈ (TargetSum.bridge params hEpoch).enc.code ∧ x ≠ y := by
       simpa only [TargetSum.bridge, TargetSum.encoding] using
-        TargetSum.two_codewords_of_acceptedCount v w target hcount
+        TargetSum.exists_two_mem_code_of_two_le_acceptedCount v w target hcount
     let hv : 0 < v := by
       have := (TargetSum.bridge params hEpoch).enc.two_le_length_of_two_codewords htwo
       omega
@@ -197,7 +198,8 @@ theorem target_sum_strong_unforgeability_bound
   intro hqueries
   exact strong_unforgeability_bound_of_bridge_of_two_codewords hash
     (TargetSum.bridge params hEpoch)
-    hseed K qs (TargetSum.two_codewords_of_acceptedCount v w target hcount) adv hqueries
+    hseed K qs (TargetSum.exists_two_mem_code_of_two_le_acceptedCount v w target hcount) adv
+    hqueries
 
 /-- A positive target that fits in one digit, with at least two digit positions, directly
 discharges the target-sum code-size premise in the scheme bound. -/

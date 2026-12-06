@@ -516,6 +516,48 @@ private theorem selectedSourceMass_le_terminal_add_ud
       exact hdist
     _ = _ := by rw [mul_add]; ac_rfl
 
+/-- The two chain collision events share one native target-collision charge. -/
+theorem activeMatchingMass_le_combinedChain_advantages
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (hv : 0 < v) (hw : 0 < w)
+    (hnonmax : enc.NoMaximumOutput)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
+    let c : ℝ≥0∞ := activeChainPositionCount I w v
+    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+        activeMatchingEvent P enc K I p.1 p.2 = true] ≤
+      TargetCollisionResistance.advantage
+        (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
+      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) +
+      c * SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
+      c * ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
+        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A) := by
+  have hrem := activeRemainderMass_eq_selectorCount_mul_selectedSourceMass P enc K I hv hw hnonmax A
+  have hterminal := selectedSourceMass_le_terminal_add_ud P enc K I hv hw A
+  have hpre := selectedPreimageMass_le_fixedFallbackAdvantage P enc K I hv hw A
+  have hchain : 𝒟[activeRemainderExperiment P enc K I A] {true} ≤
+      (activeChainPositionCount I w v : ℝ≥0∞) *
+        (SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
+        ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
+          SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A)) := by
+    rw [hrem]
+    gcongr
+    exact hterminal.trans (add_le_add hpre le_rfl)
+  calc
+    _ ≤ 𝒟[encodingCollisionExperiment P enc K I A] {true} +
+        SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) +
+        𝒟[activeRemainderExperiment P enc K I A] {true} :=
+      activeMatchingMass_le_encoding_add_chainCollision_add_remainder P enc K I A
+    _ ≤ _ := by
+      have htotal := add_le_add (add_le_add
+        (encodingCollisionMass_le_advantage P enc qs K I A hqueries)
+        (le_refl (SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A)))) hchain
+      simpa only [ProbCompRuntime.probComp_evalDist, mul_add, mul_assoc, add_assoc] using htotal
+
 /-- The native active matching mass is bounded by the three actual original collision
 advantages and the original-domain chain UD/PRE advantages, with exact active selector coefficients.
 The absolute Boolean distance is taken after the signed native telescope. -/
@@ -649,29 +691,14 @@ theorem activeMatchingMass_le_fixedFallback_advantages
       c * SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
       c * ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
         SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A) := by
-  have hrem := activeRemainderMass_eq_selectorCount_mul_selectedSourceMass P enc K I hv hw hnonmax A
-  have hterminal := selectedSourceMass_le_terminal_add_ud P enc K I hv hw A
-  have hpre := selectedPreimageMass_le_fixedFallbackAdvantage P enc K I hv hw A
-  have hchain : 𝒟[activeRemainderExperiment P enc K I A] {true} ≤
-      (activeChainPositionCount I w v : ℝ≥0∞) *
-        (SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
-        ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
-          SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A)) := by
-    rw [hrem]
-    gcongr
-    exact hterminal.trans (add_le_add hpre le_rfl)
-  calc
-    _ ≤ 𝒟[encodingCollisionExperiment P enc K I A] {true} +
-        𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true} +
-        𝒟[chainCutCollisionExperiment P enc K I A] {true} +
-        𝒟[activeRemainderExperiment P enc K I A] {true} :=
-      activeMatchingMass_le_collision_masses_add_remainder P enc K I A
-    _ ≤ _ := by
-      have htotal := add_le_add (add_le_add (add_le_add
-        (encodingCollisionMass_le_advantage P enc qs K I A hqueries)
-        (sameMessageRandomizerChainCollisionMass_le_advantage P enc K I A))
-        (chainCutCollisionMass_le_advantage P enc K I A)) hchain
-      simpa only [ProbCompRuntime.probComp_evalDist, mul_add, mul_assoc, add_assoc] using htotal
+  have hb := activeMatchingMass_le_combinedChain_advantages P enc K qs I hv hw hnonmax A hqueries
+  dsimp only at hb ⊢
+  apply hb.trans
+  rw [add_assoc _
+    (SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction P enc K I A))
+    (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K I A))]
+  gcongr
+  exact combinedChainTargetCollisionAdvantage_le_add P enc K I A
 
 /-- Two distinct global codewords supply positivity and nonmaximum outputs for the native bound. -/
 theorem activeMatchingMass_le_advantages_of_two_codewords

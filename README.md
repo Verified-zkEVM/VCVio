@@ -15,8 +15,15 @@ signatures, $\Sigma$-protocols, and transforms like Fiat-Shamir and Fischlin.
 
 On top of the generic framework, `LatticeCrypto` covers ML-DSA, ML-KEM, and Falcon, including
 proof-level abstractions and executable concrete implementations. `HashSig` covers SLH-DSA
-(SPHINCS+, FIPS 205), and the interaction layer supports computational interpretations of
-interactive and UC-style systems.
+(SPHINCS+, FIPS 205) and [generalized XMSS](docs/reading/gxmss.md), and the interaction layer
+supports computational interpretations of interactive and UC-style systems.
+
+## Downstream versions
+
+Pin VCVio to the latest stable Lean toolchain tag and use that toolchain in the consuming
+project. Development and fixes land on `main`. Older tags and exact commits reproduce earlier
+snapshots. Public names and module paths can change between tags through a full cutover.
+The upgrade notes list import moves, declaration changes and proof migrations. [Upgrade notes](docs/upgrades/README.md)
 
 Assuming Lean and Lake are already installed, the project can be built by just running:
 
@@ -28,6 +35,11 @@ lake exe cache get && lake build
 checks locally; add `--lint`, `--test`, or `--axioms` for those CI passes. `lake test` builds the
 test libraries and runs the test executables, and `lake lint` runs source-style and environment checks
 (see `AGENTS.md`, *Building*).
+
+The [API reference](https://verified-zkevm.github.io/VCVio/) is generated nightly from `main` by
+doc-gen4. Its pages for Mathlib, Lean core and their dependencies redirect to the copies at
+[mathlib4_docs](https://leanprover-community.github.io/mathlib4_docs/) wherever those match. To
+build it locally, follow the commands in `docbuild/lakefile.toml`.
 
 CI's timed build covers the non-test Lean libraries `ToMathlib`, `VCVio`,
 `LatticeCrypto`, `Extern`, `HashSig`, and `Examples`.

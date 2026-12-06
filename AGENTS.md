@@ -76,6 +76,10 @@ build boundaries and the staged consolidation.
 - `Extern/`: native FFI surface — the `@[extern]` bindings (SHA-3/SHAKE, ML-KEM, ML-DSA, Falcon) and the FFI-backed concrete instances that reach them. No proof library may import it; the backing `extern_lib`s become empty stubs when `third_party/` submodules are absent.
 - `LatticeCrypto/`: lattice-specific algebra, hardness assumptions, scheme definitions, security theorems, and concrete implementations.
 - `HashSig/` contains the FIPS 205 SLH-DSA construction, its component conformance results and classical random-oracle security proofs. The [SLH-DSA guide](docs/agents/slh-dsa.md) maps the standard's algorithms to Lean, identifies the parameter sets and resource assumptions for each bound, and lists the executable checks. HashSig depends on VCVio and ToMathlib.
+- `HashSig/GXMSS/`: generalized XMSS construction, per-key and joint correctness,
+  interval-first conditional security bounds, and shared-response PRF derivation.
+  See [the GXMSS reading guide](docs/reading/gxmss.md) for native reduction terms,
+  sampling premises, query budgets and ordinary public-import applications.
 - `LatticeCryptoTest/`: ACVP vectors, executable regression tests, and cross-checks against native backends.
 - `VCVioTest/`: framework smoke tests and test support modules.
 - `Examples/`: compact framework examples such as OneTimePad, ElGamal, Schnorr, and program-logic tactic walkthroughs; `Examples/Widgets/` holds the proof widgets they display.

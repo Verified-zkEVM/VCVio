@@ -14,7 +14,8 @@ public import VCVioTest.FiatShamirKnowledgeExtraction
 # Fischlin extraction and log-inspection consumers
 
 A deterministic fixture checks empty scans, early stopping at the first matching record,
-and preservation of the actual extracted witness. The guarantee uses the prover's log before
+that a record counts only for the repetition it is tagged with, and preservation of the actual
+extracted witness. The guarantee uses the prover's log before
 verification; verification queries do not become evidence supplied to the online extractor.
 -/
 
@@ -69,6 +70,22 @@ example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit))
 
 example : onlineExtract protocol 1 1 Unit () proof [] = pure none := by
   rw [← onlineExtractWithScanCount_fst, onlineExtractWithScanCount_nil, map_pure]
+
+/-- Two repetitions with different challenges. -/
+@[expose]
+def proofSplit : FischlinProof Bool Bool Unit 2 := fun i => (false, decide (i = 1), ())
+
+/-- A record tagged with repetition `1` that carries that repetition's own challenge. -/
+@[expose]
+def recordRep1 : FischlinROInput Unit Bool Bool Unit 2 Unit :=
+  ⟨(), (), [false, false], 1, true, ()⟩
+
+-- The record is not evidence for repetition `0`, although it verifies there with another
+-- challenge. The test fails if the scan ignores the repetition tag.
+example : onlineExtract protocol 2 1 Unit () proofSplit [⟨recordRep1, 0⟩] = pure none := by
+  have h : fischlinFindWitness protocol 2 1 Unit () proofSplit [⟨recordRep1, 0⟩] = none := by
+    decide
+  rw [onlineExtract_eq_match, h]
 
 example : (fun z : Bool × Option Unit => z.1 && !(z.2.any (fun _ => true))) <$>
       knowledgeRun protocol relation 1 1 0 Unit prover () () =
