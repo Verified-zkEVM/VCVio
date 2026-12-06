@@ -81,6 +81,15 @@ key-regularity failure probability `δ`. -/
 lemma cmaToNmaLoss_eq_perKeyLoss_add (qS qH : ℕ) (ε p ζ_zk δ : ℝ) (hp : p < 1) :
     cmaToNmaLoss qS qH ε p ζ_zk δ hp = perKeyLoss qS qH ε p ζ_zk + δ := rfl
 
+/-- `cmaToNmaLoss` is monotone in the commitment-guessing bound `ε`, the simulator error `ζ_zk`
+and the bad-key probability `δ`, so an upper bound on each may replace its exact value. -/
+lemma cmaToNmaLoss_mono (qS qH : ℕ) {ε ε' p ζ_zk ζ_zk' δ δ' : ℝ} (hp : p < 1)
+    (hε : ε ≤ ε') (hζ : ζ_zk ≤ ζ_zk') (hδ : δ ≤ δ') :
+    cmaToNmaLoss qS qH ε p ζ_zk δ hp ≤ cmaToNmaLoss qS qH ε' p ζ_zk' δ' hp := by
+  have h1 : 0 < 1 - p := sub_pos.2 hp
+  unfold cmaToNmaLoss
+  gcongr
+
 end EUF_CMA
 
 end FiatShamirWithAbort
