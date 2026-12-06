@@ -89,28 +89,13 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
     (scheme hash enc K).successMass ProbCompRuntime.probComp ks ep msg =
       IncomparableEncoding.Retry.successMass enc ProbCompRuntime.probComp ($ᵗ R)
         ks.2.seed msg ep K := by
-  classical
-  let _ : MeasurableSpace (Option (Codeword v (2 ^ w) × R)) := ⊤
-  let _ : DiscreteMeasurableSpace (Option (Codeword v (2 ^ w) × R)) :=
-    ⟨fun _ => trivial⟩
-  simp only [SyncSignatureAlg.successMass, IncomparableEncoding.Retry.successMass,
-    VCVio.Algorithms.FirstSuccess.successMass,
-    VCVio.Algorithms.FirstSuccess.failureIndicatorDist, ProbCompRuntime.probComp_evalDist,
-    scheme, sign, Functor.map_map]
-  rw [evalDist_map _ Measurable.of_discrete, evalDist_map _ Measurable.of_discrete,
-    MeasureTheory.Measure.map_apply Measurable.of_discrete (measurableSet_singleton true),
-    MeasureTheory.Measure.map_apply Measurable.of_discrete (measurableSet_singleton false)]
-  apply MeasureTheory.measure_congr
-  apply evalDist.ae_of_forall_mem_support
-  · exact MeasurableSet.of_discrete
-  intro o ho
-  cases o with
-  | none => simp [SyncSignatureAlg.accepts]
-  | some wr =>
-      have hv := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
-        ($ᵗ R) ks.2.seed msg ep K wr.1 wr.2 ho
-      have ha := verify_signatureOfWord hash enc ks.1 ks.2 hc ep msg wr hv
-      simp [SyncSignatureAlg.accepts, ha]
+  rw [(scheme hash enc K).successMass_probComp_eq_of_sign_eq_map ks ep msg
+    (enc.retry ($ᵗ R) ks.2.seed msg ep K) (signatureOfWord hash ks.2 ep) rfl
+    fun wr hwr => verify_signatureOfWord hash enc ks.1 ks.2 hc ep msg wr
+      (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc ($ᵗ R) ks.2.seed msg ep K
+        wr.1 wr.2 hwr)]
+  simp only [IncomparableEncoding.Retry.successMass, VCVio.Algorithms.FirstSuccess.successMass,
+    VCVio.Algorithms.FirstSuccess.failureIndicatorDist, ProbCompRuntime.probComp_evalDist, id]
 
 /-- Every runtime-producible successful signature verifies for consistent raw keys. -/
 theorem verify_of_mem_support_sign [SampleableType R] [DecidableEq H]
