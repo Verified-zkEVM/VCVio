@@ -88,6 +88,11 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   uniformly sampled public matrix and public `t₀`. It proves perfect HVZK on valid keys, the
   commitment bound `((2γ₂ + 1)/(2γ₁))^256` on keys with a unit entry, and the bad-key probability
   bound `(256/q)^(k·l)` for the concrete NTT.
+- [SecurityMatrixNMA.lean](../../LatticeCrypto/MLDSA/SecurityMatrixNMA.lean) proves EUF-NMA for the
+  Fiat-Shamir-with-aborts signature of that scheme with `H` a random oracle (`matrixSignature`).
+  `romMainOfMatrix` reads `ExpandA` at the public seed and runs the adversary on the answer. Its ROM
+  advantage equals the adversary's advantage, so `nma_security_matrix` inherits the MLWE plus
+  SelfTargetMSIS bound of `nma_security_rom`.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
