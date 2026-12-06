@@ -63,6 +63,16 @@ def romMainOfMatrix
     let aHat ← HasQuery.query (spec := NMA.ExpandASpec p) fpk.pk.rho
     liftComp (adv.main ⟨aHat, fpk⟩) (NMA.RomSpec p prims M)
 
+/-- `romMainOfMatrix` queries `ExpandA` at the public seed, then runs the adversary on the
+answer and the full public key. -/
+theorem romMainOfMatrix_apply
+    (adv : SignatureAlg.EufNmaAdversary (matrixSignature p prims nttOps M maxAttempts))
+    (fpk : FullPublicKey p prims) :
+    romMainOfMatrix p prims nttOps adv fpk = (do
+      let aHat ← HasQuery.query (spec := NMA.ExpandASpec p) fpk.pk.rho
+      liftComp (adv.main ⟨aHat, fpk⟩) (NMA.RomSpec p prims M)) := by
+  unfold romMainOfMatrix; rfl
+
 /-- Key generation of `matrixSignature` is `keygenMatrix`, lifted into the signature's
 oracle family. -/
 theorem matrixSignature_keygen :
@@ -71,7 +81,8 @@ theorem matrixSignature_keygen :
   rw [← matrixRelation_gen]
   rfl
 
-/-- Verification of `matrixSignature` queries `H` and checks the response at the matrix in the
+/-- Verification of `matrixSignature` rejects `none` without a query. On
+`some (commitment, response)` it queries `H` and checks the response at the matrix in the
 public key. -/
 theorem matrixSignature_verify (pk : MatrixPublicKey p prims) (msg : M)
     (σ : Option (Commitment p prims × Response p prims)) :

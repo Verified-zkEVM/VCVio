@@ -91,8 +91,9 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - [SecurityMatrixNMA.lean](../../LatticeCrypto/MLDSA/SecurityMatrixNMA.lean) proves EUF-NMA for the
   Fiat-Shamir-with-aborts signature of that scheme with `H` a random oracle (`matrixSignature`).
   `romMainOfMatrix` reads `ExpandA` at the public seed and runs the adversary on the answer. Its ROM
-  advantage equals the adversary's advantage, so `nma_security_matrix` inherits the MLWE plus
-  SelfTargetMSIS bound of `nma_security_rom`.
+  advantage equals the adversary's advantage, so `nma_security_matrix` inherits the bound of
+  `nma_security_rom`: uniform-matrix MLWE plus SelfTargetMSIS for `NMA.mldsaSTMSISMatrix`, the
+  ML-DSA verifier relation at a uniform matrix.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
