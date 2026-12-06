@@ -19,9 +19,9 @@ This file reduces EUF-NMA security of the idealized short-key ML-DSA scheme to a
 Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pieces that
 `LatticeCrypto.MLDSA.SecurityExpandARO` reuses for the random-oracle version.
 
-1. **Key generators.** `keygenShort` samples the matrix seed `ρ`, the signing key and the short
-   secrets `(s₁, s₂)` independently, with `(s₁, s₂)` uniform on the `η`-bounded box when
-   `2η < q` (true for the approved parameter sets), and splits
+1. **Key generators.** `keygenShort` samples the matrix seed `ρ`, the private signing seed `K`
+   and the short secrets `(s₁, s₂)` independently, with `(s₁, s₂)` uniform on the `η`-bounded
+   box when `2η < q` (true for the approved parameter sets), and splits
    `t = Â · s₁ + s₂` for `Â = ExpandA(ρ)` with `Power2Round`. `keygenShort1` replaces `t` by a
    uniform vector. Both assemble the key with `keyFromMaterial`.
 2. **Exact MLWE key swap.** `nma_keyswap_hop_short` identifies the gap between the NMA games over
@@ -32,13 +32,13 @@ Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pi
    `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO` bounds a separate NMA
    game, in which `ExpandA` is a random oracle, by `mldsaMatrixMLWE` and a tailored
    SelfTargetMSIS problem. The section *Short-secret MLWE problems* explains why.
-3. **SelfTargetMSIS extraction.** Once `t` is uniform the key carries no secret, so an accepted
-   forgery solves the tailored problem `mldsaSTMSISShort` (see *Tailored vs. standard
-   SelfTargetMSIS* below). `nmaAdvantage_keygenShort1_le_stmsis` bounds the uniform-`t` NMA
-   advantage by the SelfTargetMSIS advantage of `extractorCShort`, which samples a uniform
-   preimage of the challenge's `t₁` to recover the joint law of `(t₁, t₀)`. On a forgery
-   `(msg, some (w', (z, h)))` the shared extractor `extractorC` queries the random oracle at
-   `(msg, w')`, which caches `c̃`, and returns `((msg, w'), (z, h))`;
+3. **SelfTargetMSIS extraction.** Once `t` is uniform, the forger's view is independent of the
+   secret-key fields, so an accepted forgery solves the tailored problem `mldsaSTMSISShort` (see
+   *Tailored vs. standard SelfTargetMSIS* below). `nmaAdvantage_keygenShort1_le_stmsis` bounds
+   the uniform-`t` NMA advantage by the SelfTargetMSIS advantage of `extractorCShort`, which
+   samples a uniform preimage of the challenge's `t₁` to recover the joint law of `(t₁, t₀)`.
+   On a forgery `(msg, some (w', (z, h)))` the shared extractor `extractorC` queries the random
+   oracle at `(msg, w')`, which caches `c̃`, and returns `((msg, w'), (z, h))`;
    `stmsis_tail_le_of_verify_imp_valid` matches the NMA `verify` query with the experiment's
    read-back of `c̃`.
 
@@ -138,7 +138,7 @@ def keyFromMaterial (rho : Bytes 32) (key : Bytes 32)
 
 The FIPS key generator `keyGenFromSeed` derives everything deterministically from
 one seed. The idealized proof-level model instead samples the matrix
-seed `ρ`, the signing key `K`, and the short secrets `(s₁, s₂)` independently,
+seed `ρ`, the private signing seed `K`, and the short secrets `(s₁, s₂)` independently,
 with `(s₁, s₂)` drawn by `sampleShortVec`, which is uniform on the `η`-bounded box
 `S_η^ℓ × S_η^k` when `2η < q`: the distribution the Module-LWE assumption for ML-DSA is stated
 over. The key-swap
@@ -147,7 +147,7 @@ slack). The deterministic-XOF derivation is not part of this hop: relating `keyG
 the idealized model needs an XOF-replacement assumption, which this library does not state. -/
 
 /-- **Idealized key generation (real `t`).** Sample the matrix seed `ρ`, the
-signing key `K`, and the short secrets `(s₁, s₂)` independently with `sampleShortVec`
+private signing seed `K`, and the short secrets `(s₁, s₂)` independently with `sampleShortVec`
 (uniform on the `η`-bounded box when `2η < q`), and form `t = ExpandA(ρ) · s₁ + s₂`. This is
 the honestly-sampled key distribution of the idealized proof-level ML-DSA
 model. Relating the deterministic seed-expanded `keyGenFromSeed` to it needs an XOF-replacement
@@ -292,7 +292,8 @@ decision target is `t = ExpandA(ρ) · s₁ + s₂` versus uniform `t`. For the 
 the secret and error distribution is the one the ML-DSA literature states its MLWE assumption
 over, with the matrix derived from a seed rather than uniform. No theorem relates it to the
 uniform-matrix form `mldsaMatrixMLWE`: `MLDSA.NMA.nma_security_rom` bounds a separate game, in
-which `ExpandA` is a random oracle, by `mldsaMatrixMLWE`. -/
+which `ExpandA` is a random oracle, by the sum of the `mldsaMatrixMLWE` advantage of
+`distinguisherBRom` and the SelfTargetMSIS advantage of `extractorCRom`. -/
 def mldsaMLWEShort (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
     LearningWithErrors.Problem (Bytes 32) (RqVec p.l) (RqVec p.k) where
   sampleChallenge := $ᵗ (Bytes 32)
@@ -491,8 +492,8 @@ commitment `w'` from `(pk, c̃, (z, h))` via `UseHint ∘ computeWApprox`, requi
 the commitment component of the hash preimage (the self-target binding), and runs the
 identification-scheme verifier (the short-scheme constant `identificationSchemeShort`),
 and the parameters are sampled from the idealized
-uniform-`t` key generator `keygenShort1`: the matrix seed `ρ`, the signing key `K`, and the
-short secrets are drawn independently, `t` is uniform, and the published pair is
+uniform-`t` key generator `keygenShort1`: the matrix seed `ρ`, the private signing seed `K`,
+and the short secrets are drawn independently, `t` is uniform, and the published pair is
 `(ExpandA(ρ), pk)` with `pk = ⟨ρ, Power2Round(t).1⟩`. This is the STMSIS instance matching the
 exact short-model key-swap hop (`nma_keyswap_hop_short`).
 
@@ -622,9 +623,10 @@ component of the hashed preimage must equal the commitment
 `computeWApprox_eq_mul_sub_smul` for the coefficient-domain reading under the transform laws).
 In particular the trivial response `z = 0` with a hint `h` passing the weight gate wins only
 when the adversary has hashed the exact commitment
-`UseHint(h, computeWApprox Â (SampleInBall(c̃)) 0 t₁)`, a value determined by the challenge `c̃`
-that the random oracle returns only *after* the preimage is fixed. No primitive laws are
-needed. -/
+`UseHint(h, computeWApprox Â (SampleInBall(c̃)) 0 t₁)`. That value depends on the public key,
+the cached challenge `c̃` and the returned hint `h`. The random oracle returns `c̃` only *after*
+the preimage is fixed, and the forger may choose `h` after seeing it, so the forger wins only if
+its hint recovers the hashed commitment. No primitive laws are needed. -/
 theorem mldsaSTMSISShort_isValid_expandA_iff (pk : PublicKey p prims)
     (hashInput : M × Commitment p prims) (cTilde : CommitHashBytes p)
     (z : RqVec p.l) (h : Vector prims.Hint p.k) :
@@ -868,12 +870,12 @@ The short-model reduction and the extraction bound are fully proven:
 - **MLWE key swap (`nma_keyswap_hop_short`).** The exact NMA-game gap for
   `keygenShort` / `keygenShort1` is the advantage of `distinguisherBShort` against
   `mldsaMLWEShort`.
-- **Uniform-matrix MLWE (`MLDSA.NMA.nma_security_rom`).** A separate NMA game, in which
-  `ExpandA` is a random oracle, is bounded by the uniform-matrix problem `mldsaMatrixMLWE`, with
-  no idealization slack, in `LatticeCrypto.MLDSA.SecurityExpandARO`. Both reductions program it at
-  the public-key seed `ρ`. The MLWE distinguisher `MLDSA.NMA.distinguisherBRom` samples `ρ`, and
-  the extractor `MLDSA.NMA.extractorCRom` receives it in the SelfTargetMSIS challenge. The ROM
-  EUF-NMA advantage is at most the `mldsaMatrixMLWE` advantage plus a SelfTargetMSIS advantage.
+- **Random-oracle `ExpandA` (`MLDSA.NMA.nma_security_rom`).** In
+  `LatticeCrypto.MLDSA.SecurityExpandARO`, a separate NMA game, in which `ExpandA` is a random
+  oracle, is bounded by the `mldsaMatrixMLWE` advantage of `distinguisherBRom` plus the
+  SelfTargetMSIS advantage of `extractorCRom`, with no idealization slack. Both reductions
+  program `ExpandA` at the public-key seed `ρ`. The MLWE distinguisher samples `ρ`, and the
+  extractor receives it in the SelfTargetMSIS challenge.
 - **STMSIS extraction (`nmaAdvantage_keygenShort1_le_stmsis`).** The uniform-`t` NMA advantage is
   bounded by the SelfTargetMSIS advantage of `extractorCShort`. After the low half `t₀` is
   resampled from the fiber of `t₁`, both sides bind over the same `keygenShort1` prefix, so
