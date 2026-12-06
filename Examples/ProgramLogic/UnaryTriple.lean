@@ -82,7 +82,9 @@ example (x : α) (xs : List α) (f : β → α → OracleComp spec β)
 /-! ## Exhaustive drivers
 
 Core `vcgen` decomposes binds, conditionals and matchers and applies the triples in the local
-context. `pvcgen` adds VCVio's planned steps, replayed by `pvcgen?`, and loop invariants. -/
+context. `pvcgen` hands the same triples to core `vcgen`, lowers probability goals to triples
+first, and finds a `List.foldlM` invariant in the postcondition or the context. `pvcgen?` names
+the route that closed the goal. -/
 
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {cut : α → ℝ≥0∞} {post : β → ℝ≥0∞}
@@ -90,15 +92,10 @@ example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     ⦃ 1 ⦄ (oa >>= ob) ⦃ post ⦄ := by
   vcgen
 
-/-
-These replay guards are regression sensors for VCVio-native suggestions.
-The exact scripts below are allowed to improve as the planner evolves.
--/
 /--
 info: Try this:
 
-  [apply] all_goals first | vcstep as ⟨x⟩ | skip
-  all_goals first | vcstep | skip
+  [apply] pvcgen triple
 -/
 #guard_msgs in
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
@@ -195,4 +192,4 @@ example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ :
     (hpre : pre ≤ I s₀) (hpost : ∀ s, I s ≤ post s)
     (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
     ⦃ pre ⦄ l.foldlM f s₀ ⦃ post ⦄ := by
-  pvcgen inv I
+  pvcgen inv (fun _ _ s => I s)
