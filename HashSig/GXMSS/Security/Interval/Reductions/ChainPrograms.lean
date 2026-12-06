@@ -241,21 +241,11 @@ private abbrev ActiveSelector (I : Interval h) (w v : ℕ) :=
   Fin (I.last.val - I.first.val + 1) × Fin v × Fin (2 ^ w - 1)
 
 private def activeGuess (I : Interval h) (selector : ActiveSelector I w v) : Guess h w v :=
-  let (offset, chain, position) := selector
-  (⟨I.first.val + offset.val, by
-    have ho := I.ordered
-    have hl := I.last.isLt
-    have hx := offset.isLt
-    simp only [Fin.le_iff_val_le_val] at ho
-    omega⟩, chain, position)
+  (activeEpoch I selector.1, selector.2)
 
 private theorem activeGuess_isActive (I : Interval h) (selector : ActiveSelector I w v) :
-    Epoch.IsActive I (Guess.epoch (activeGuess I selector)) := by
-  rcases selector with ⟨offset, chain, position⟩
-  have ho := I.ordered
-  have hx := offset.isLt
-  simp only [Epoch.IsActive, activeGuess, Guess.epoch, Fin.le_iff_val_le_val] at *
-  omega
+    Epoch.IsActive I (Guess.epoch (activeGuess I selector)) :=
+  activeEpoch_isActive I selector.1
 
 private theorem activeSelector_card (I : Interval h) :
     Fintype.card (ActiveSelector I w v) =

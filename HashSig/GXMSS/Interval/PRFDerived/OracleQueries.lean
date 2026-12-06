@@ -78,10 +78,10 @@ generator. -/
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Fin (2 ^ h) → Fin v → H) :=
-  (fun active => GXMSS.Interval.PRFDerived.extendStarts I (fun i chain => active (i, chain))) <$>
+  (fun active => GXMSS.Interval.extendStarts I (fun i chain => active (i, chain))) <$>
     responseQueriesOfEquiv finProdFinEquiv projection.chainStart
       (fun index : Fin I.length × Fin v =>
-        .start pp (GXMSS.Interval.PRFDerived.activeEpoch I index.1) index.2)
+        .start pp (GXMSS.Interval.activeEpoch I index.1) index.2)
 
 /-- A frontier query uses its level and index, without serializing the interval. -/
 @[expose] def fillerQuery
@@ -135,7 +135,7 @@ theorem startQueries_bound (I : Interval h)
   simpa only [IsTotalQueryBound] using
     isTotalQueryBound_responseQueriesOfEquiv finProdFinEquiv p.chainStart
       (fun index : Fin I.length × Fin v => (.start pp
-        (GXMSS.Interval.PRFDerived.activeEpoch I index.1) index.2 :
+        (GXMSS.Interval.activeEpoch I index.1) index.2 :
           GXMSS.Interval.PRFDerived.Query PP M h v))
 
 /-- Setup makes one function call for every maximal inactive frontier node. -/
