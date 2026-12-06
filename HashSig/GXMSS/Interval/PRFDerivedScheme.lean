@@ -15,9 +15,10 @@ The scheme `GXMSS.Interval.scheme` with all secret material derived from one key
 function. Its inputs are those of `GXMSS.PRFDerived.Query` and one more kind for the filler of
 each frontier node. Chain starts are derived only at active epochs; inactive epochs reuse the
 starts of the first active epoch, which the public key and the signatures at active epochs do not
-depend on (`publicKey_eq_of_active_starts_eq`, `signatureOfWord_eq_of_active_starts_eq`). Every
-signature that signing returns verifies (`verify_of_run_output`), and at the full interval the
-scheme is `GXMSS.PRFDerived.scheme` (`scheme_full`).
+depend on (`GXMSS.Interval.publicKey_eq_of_active_starts_eq`,
+`GXMSS.Interval.signatureOfWord_eq_of_active_starts_eq`). Every signature that signing returns
+verifies (`verify_of_run_output`), and at the full interval the scheme is
+`GXMSS.PRFDerived.scheme` (`scheme_full`).
 -/
 
 public section
@@ -61,106 +62,6 @@ structure Interpretation (PP H R Response : Type) extends
 theorem Query.complete_injective : Function.Injective
     (Query.complete : GXMSS.PRFDerived.Query PP M h v → Query PP M h v) :=
   fun _ _ hab => Query.complete.inj hab
-
-/-- The `i`-th active epoch. -/
-@[expose] def activeEpoch (I : Interval h)
-    (i : Fin I.length) : Fin (2 ^ h) :=
-  ⟨I.first.val + i.val, by
-    have := I.last.isLt
-    have := I.ordered
-    have := i.isLt
-    simp only [Interval.length] at this
-    omega⟩
-
-/-- Every enumerated setup epoch belongs to the captured interval. -/
-theorem activeEpoch_isActive (I : Interval h)
-    (i : Fin I.length) : Epoch.IsActive I (activeEpoch I i) := by
-  have := I.ordered
-  have hi := i.isLt
-  simp only [Interval.length] at hi
-  simp only [Epoch.IsActive, activeEpoch, Fin.le_def]
-  omega
-
-/-- Active enumeration does not duplicate an epoch. -/
-theorem activeEpoch_injective (I : Interval h) : Function.Injective (activeEpoch I) := by
-  intro i j hij
-  have := congrArg Fin.val hij
-  apply Fin.ext
-  dsimp [activeEpoch] at this
-  omega
-
-/-- Extend active starts deterministically; inactive epochs copy the first active epoch. -/
-@[expose] def extendStarts (I : Interval h)
-    (active : Fin I.length → Fin v → H) :
-    Fin (2 ^ h) → Fin v → H := fun ep chain =>
-  if he : Epoch.IsActive I ep then
-    active ⟨ep.val - I.first.val, by
-      have := I.ordered
-      rcases he with ⟨ha, hb⟩
-      simp only [Fin.le_def] at ha hb
-      simp only [Interval.length]
-      omega⟩ chain
-  else active ⟨0, by simp [Interval.length]⟩ chain
-
-/-- Active setup data are recovered exactly from the deterministic extension. -/
-theorem extendStarts_activeEpoch (I : Interval h)
-    (active : Fin I.length → Fin v → H)
-    (i : Fin I.length) (chain : Fin v) :
-    extendStarts I active (activeEpoch I i) chain = active i chain := by
-  rw [extendStarts, dite_eq_left (activeEpoch_isActive I i)]
-  simp [activeEpoch]
-
-/-- Restrict any complete array to its active rows. -/
-@[expose] def restrictStarts (I : Interval h) (full : Fin (2 ^ h) → Fin v → H) :
-    Fin I.length → Fin v → H := fun i => full (activeEpoch I i)
-
-/-- Replacing inactive entries leaves every active start unchanged. -/
-theorem extendStarts_restrictStarts_active (I : Interval h)
-    (full : Fin (2 ^ h) → Fin v → H) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) :
-    extendStarts I (restrictStarts I full) ep = full ep := by
-  funext chain
-  unfold extendStarts
-  rw [dite_eq_left he]
-  unfold restrictStarts
-  congr 2
-  apply Fin.ext
-  rcases he with ⟨ha, hb⟩
-  simp only [activeEpoch] at *
-  omega
-
-/-- Equal active starts yield equal active endpoint vectors under the same public seed. -/
-theorem endpoints_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
-    (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H)
-    (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
-    ∀ ep, Epoch.IsActive I ep → GXMSS.endpoints hash pp xs ep = GXMSS.endpoints hash pp ys ep := by
-  intro ep he
-  funext chain
-  simp only [GXMSS.endpoints]
-  rw [hactive ep he]
-
-/-- For fixed fillers, the public key depends only on the starts at active epochs. -/
-theorem publicKey_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
-    (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
-    (GXMSS.Interval.keys hash I pp xs fillers).1 =
-      (GXMSS.Interval.keys hash I pp ys fillers).1 := by
-  have hroot := GXMSS.IntervalMerkle.root_eq_of_active_endpoints_eq hash I pp _ _ fillers
-    (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive)
-  exact congrArg (fun root => GXMSS.PublicKey.mk root pp) hroot
-
-/-- For fixed fillers, the signature of a word at an active epoch depends only on the starts at
-active epochs. -/
-theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
-    (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep)
-    (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) (wr : Codeword v (2 ^ w) × R) :
-    GXMSS.Interval.signatureOfWord hash I (GXMSS.Interval.keys hash I pp xs fillers).2 ep wr =
-      GXMSS.Interval.signatureOfWord hash I (GXMSS.Interval.keys hash I pp ys fillers).2 ep wr := by
-  have hpath := GXMSS.IntervalMerkle.authPath_eq_of_active_endpoints_eq hash I pp _ _ fillers
-    (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive) ep he
-  simp only [GXMSS.Interval.signatureOfWord, GXMSS.Interval.keys, GXMSS.keys,
-    GXMSS.signatureOfWord]
-  rw [hactive ep he, hpath]
 
 /-- The public seed uses the distinguished query. -/
 @[expose] def publicSeed (evaluate : Evaluator Key PP M Response h v)

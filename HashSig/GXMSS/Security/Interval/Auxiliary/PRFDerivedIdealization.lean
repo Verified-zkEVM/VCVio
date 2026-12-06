@@ -57,7 +57,7 @@ and first-request history, including signing requests answered with failure. -/
 /-- Restricting uniform complete starts to the interval gives independent uniform active rows. -/
 theorem active_starts_sampling [SampleableType H] (I : Interval h) :
     let : MeasurableSpace H := ⊤
-    𝒟[GXMSS.Interval.PRFDerived.restrictStarts I <$> GXMSS.sampleStarts H h v] =
+    𝒟[GXMSS.Interval.restrictStarts I <$> GXMSS.sampleStarts H h v] =
       𝒟[Fin.mOfFn I.length
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] := by
   dsimp only
@@ -72,7 +72,7 @@ theorem active_starts_sampling [SampleableType H] (I : Interval h) :
     evalDist_mOfFn_const_uniform (2 ^ h) row hr
   rw [evalDist_map_of_discrete, hl, hs]
   exact ProbabilityTheory.uniformOn_univ_map_comp_injective
-    (GXMSS.Interval.PRFDerived.activeEpoch_injective I)
+    (GXMSS.Interval.activeEpoch_injective I)
 
 private def flatToMatrix {H : Type} (m n : ℕ) :
     (Fin (m * n) → H) ≃ (Fin m → Fin n → H) :=
@@ -82,7 +82,7 @@ private def flatToMatrix {H : Type} (m n : ℕ) :
 private def projectedActiveStarts [SampleableType Response] (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     ProbComp (Fin (2 ^ h) → Fin v → H) :=
-  (fun flat => GXMSS.Interval.PRFDerived.extendStarts I
+  (fun flat => GXMSS.Interval.extendStarts I
     (flatToMatrix I.length v flat)) <$>
       Fin.mOfFn ((I.length) * v)
         (fun _ => p.chainStart <$> ($ᵗ Response))
@@ -96,12 +96,12 @@ private noncomputable def projectedFillers [SampleableType Response] (I : Interv
 private theorem startInput_injective (I : Interval h) (pp : PP) : Function.Injective
     (fun index : Fin I.length × Fin v =>
       (GXMSS.Interval.PRFDerived.Query.start pp
-        (GXMSS.Interval.PRFDerived.activeEpoch I index.1) index.2 :
+        (GXMSS.Interval.activeEpoch I index.1) index.2 :
           GXMSS.Interval.PRFDerived.Query PP M h v)) := by
   intro i j hij
   obtain ⟨_, hepoch, hchain⟩ := GXMSS.PRFDerived.Query.start.inj
       (GXMSS.Interval.PRFDerived.Query.complete.inj hij)
-  exact Prod.ext (GXMSS.Interval.PRFDerived.activeEpoch_injective I hepoch) hchain
+  exact Prod.ext (GXMSS.Interval.activeEpoch_injective I hepoch) hchain
 
 private theorem fillerInput_injective (I : Interval h) (pp : PP) : Function.Injective
     (fun node : Subtree.FrontierNode I =>
@@ -116,7 +116,7 @@ private theorem startQueries_ideal_fresh [SampleableType Response]
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
     (hfresh : ∀ i : Fin ((I.length) * v),
-      cache (.start pp (GXMSS.Interval.PRFDerived.activeEpoch I i.divNat) i.modNat) = none) :
+      cache (.start pp (GXMSS.Interval.activeEpoch I i.divNat) i.modNat) = none) :
     (simulateQ (PRFScheme.prfIdealQueryImpl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (startQueries I p pp)).run' cache = projectedActiveStarts I p := by
@@ -161,7 +161,7 @@ private theorem projectedActiveStarts_sampling [SampleableType H] [SampleableTyp
     (hstart : ChainStartSamplingLaw p) :
     letI : MeasurableSpace H := ⊤
     𝒟[projectedActiveStarts (v := v) I p] =
-      𝒟[GXMSS.Interval.PRFDerived.extendStarts I <$>
+      𝒟[GXMSS.Interval.extendStarts I <$>
         Fin.mOfFn I.length
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] := by
   let : MeasurableSpace H := ⊤
@@ -220,7 +220,7 @@ private theorem keyMaterial_ideal_projected [SampleableType Response]
     (∅ : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache).cacheQuery
       .publicSeed response
   have hstarts : ∀ i : Fin ((I.length) * v),
-      seedCache (.start pp (GXMSS.Interval.PRFDerived.activeEpoch I i.divNat) i.modNat) = none := by
+      seedCache (.start pp (GXMSS.Interval.activeEpoch I i.divNat) i.modNat) = none := by
     intro i
     rw [QueryCache.cacheQuery_of_ne]
     · exact QueryCache.empty_apply _
@@ -291,7 +291,7 @@ private theorem keyMaterial_ideal_sampling [SampleableType H] [SampleableType Re
         let active ← Fin.mOfFn I.length
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
         let fillers ← sampleFillers I H
-        pure (pp, GXMSS.Interval.PRFDerived.extendStarts I active, fillers)) := by
+        pure (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
   let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
   have hseed' : p.publicParameter <$> ($ᵗ Response) =ᵈ hash.thf.seedGen :=
@@ -559,7 +559,7 @@ private theorem directSign_eq_of_active_starts_eq [SampleableType R]
     cases value with
     | none => rfl
     | some wr =>
-        exact congrArg some (GXMSS.Interval.PRFDerived.signatureOfWord_eq_of_active_starts_eq
+        exact congrArg some (GXMSS.Interval.signatureOfWord_eq_of_active_starts_eq
           hash I pp xs ys fillers hactive ep he wr)
   · rw [ite_eq_right he, ite_eq_right he]
 
@@ -573,7 +573,7 @@ private theorem fixedMaterialInteraction_eq_of_active_starts_eq
     (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
     fixedMaterialInteraction hash enc K I adv (pp, xs, fillers) =
       fixedMaterialInteraction hash enc K I adv (pp, ys, fillers) := by
-  have hpk := GXMSS.Interval.PRFDerived.publicKey_eq_of_active_starts_eq
+  have hpk := GXMSS.Interval.publicKey_eq_of_active_starts_eq
     hash I pp xs ys fillers hactive
   have hsign : GXMSS.Interval.sign hash enc K I
       (GXMSS.Interval.keys hash I pp xs fillers).2 =
@@ -594,22 +594,22 @@ private theorem activeStarts_follow_sampling {A : Type}
     (GXMSS.sampleStarts H h v >>= follow) =ᵈ
       (Fin.mOfFn I.length
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H))) >>= fun active =>
-        follow (GXMSS.Interval.PRFDerived.extendStarts I active)) := by
+        follow (GXMSS.Interval.extendStarts I active)) := by
   let : MeasurableSpace H := ⊤
   have hrestrict := EvalDistEq.of_evalDist_eq (active_starts_sampling (H := H) (v := v) I)
   have hpoint : (GXMSS.sampleStarts H h v >>= follow) =
-      (GXMSS.Interval.PRFDerived.restrictStarts I <$> GXMSS.sampleStarts H h v >>= fun active =>
-        follow (GXMSS.Interval.PRFDerived.extendStarts I active)) := by
+      (GXMSS.Interval.restrictStarts I <$> GXMSS.sampleStarts H h v >>= fun active =>
+        follow (GXMSS.Interval.extendStarts I active)) := by
     rw [map_eq_bind_pure_comp]
     simp only [bind_assoc, Function.comp_apply, pure_bind]
     apply bind_congr
     intro full
     apply hinvariant full _
     intro ep he
-    exact (GXMSS.Interval.PRFDerived.extendStarts_restrictStarts_active I full ep he).symm
+    exact (GXMSS.Interval.extendStarts_restrictStarts_active I full ep he).symm
   rw [hpoint]
   exact hrestrict.bind (fun active => EvalDistEq.rfl
-    (mx := follow (GXMSS.Interval.PRFDerived.extendStarts I active)))
+    (mx := follow (GXMSS.Interval.extendStarts I active)))
 
 private theorem ideal_interaction_active_extension [SampleableType H] [SampleableType R]
     [SampleableType Response] [DecidableEq H]
@@ -629,7 +629,7 @@ private theorem ideal_interaction_active_extension [SampleableType H] [Sampleabl
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
         let fillers ← sampleFillers I H
         fixedMaterialInteraction hash enc K I adv
-          (pp, GXMSS.Interval.PRFDerived.extendStarts I active, fillers)) := by
+          (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
   rw [oracleInteraction, oracleScheme, bind_map_left, simulateQ_bind, StateT.run'_bind']
   apply EvalDistEq.trans (my := do
     let result ← (simulateQ (PRFScheme.prfIdealQueryImpl
@@ -700,7 +700,7 @@ private theorem direct_interaction_active_extension [SampleableType H] [Sampleab
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
       let fillers ← sampleFillers I H
       fixedMaterialInteraction hash enc K I adv
-        (pp, GXMSS.Interval.PRFDerived.extendStarts I active, fillers)) := by
+        (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
   have hnormalize : SyncSignatureAlg.interaction
       (GXMSS.Interval.scheme hash enc K I) adv = (do
         let pp ← hash.thf.seedGen
@@ -729,7 +729,7 @@ private theorem direct_interaction_active_extension [SampleableType H] [Sampleab
     (Fin.mOfFn I.length
       (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))) (sampleFillers I H)
     (fun active fillers => fixedMaterialInteraction hash enc K I adv
-      (pp, GXMSS.Interval.PRFDerived.extendStarts I active, fillers))
+      (pp, GXMSS.Interval.extendStarts I active, fillers))
   have hmiddle := EvalDistEq.bind_congr_of_support (sampleFillers I H)
     (fun fillers _ => activeStarts_follow_sampling I
       (fun starts => fixedMaterialInteraction hash enc K I adv (pp, starts, fillers))
