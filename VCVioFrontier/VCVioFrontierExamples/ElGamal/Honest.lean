@@ -30,7 +30,7 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
 
-/-- VCVio's public-key encryption interface with frontier's bounded fair-coin key generation
+/-- VCVio's public-key encryption interface with cslib-frontier's bounded fair-coin key generation
 and encryption. A ciphertext decrypts to its candidate group-element word. -/
 @[expose] noncomputable def wordScheme (n : ℕ) :
     AsymmEncAlg _root_.ProbComp (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -38,12 +38,12 @@ and encryption. A ciphertext decrypts to its candidate group-element word. -/
   encrypt pk msg := (Honest.encrypt F desc n pk msg).liftM (Honest.sample F)
   decrypt sk ct := (Honest.decrypt F desc n sk ct).liftM (Honest.sample F)
 
-/-- The installed key generator runs Frontier's bounded fair-coin program. -/
+/-- The installed key generator runs cslib-frontier's bounded fair-coin program. -/
 theorem wordScheme_keygen (n : ℕ) :
     (wordScheme F desc n).keygen = F.elGamalKeyGenProb desc n :=
   Honest.liftM_keygen F desc n
 
-/-- The installed encryptor runs Frontier's bounded fair-coin program for every input. -/
+/-- The installed encryptor runs cslib-frontier's bounded fair-coin program for every input. -/
 theorem wordScheme_encrypt (n : ℕ) :
     (wordScheme F desc n).encrypt = F.elGamalEncryptProb (fun _ m => m) desc n := by
   funext pk msg

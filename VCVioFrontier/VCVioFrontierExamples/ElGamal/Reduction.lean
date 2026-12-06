@@ -93,7 +93,7 @@ theorem ddhReduction_eq (adv : Encryption.WordAdversary) (n : ℕ) (d : F.Desc)
     FreeM.liftM_bind, h, FreeM.liftM_pure]
   rfl
 
-/-- For a fixed hidden bit the encoded challenge is exactly that of frontier's typed-message
+/-- For a fixed hidden bit the encoded challenge is exactly that of cslib-frontier's typed-message
 reducer. Mixing the fixed-bit games also compares the guess with the actual challenge bit. -/
 theorem eval_ddhReduction_fixedBits (adv : Encryption.WordAdversary) (n : ℕ) (d : F.Desc)
     (u v w : F.Carrier d) :
