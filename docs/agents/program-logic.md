@@ -198,10 +198,13 @@ the first route that closes it, and a finishing `simp` closes the arithmetic eac
    equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
    `Unary/SimulateQ.lean`, uniform draws as finite averages. A comparison of two expectations of
    one program becomes a comparison of their postconditions on its support
-   (`wp_mono_of_support`), by cases on each indicator. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` on one
-   program is proved up to bad: each hypothesis `∀ x, A x → …` offers the complement of `A` as
-   the bad event, off which `p` must imply `q` (`prEvent_le_prEvent_add_prEvent_of_imp`), and
-   the route evaluates the probability of the bad event against `ε`.
+   (`wp_mono_of_support`), by cases on each indicator. A whole run of the logging oracle, or of
+   the lazy random oracle, is first rewritten into the program it runs (`Unary/HandlerRuns.lean`):
+   a logged run has the expectations of the program, and a lazy random oracle has those of a
+   uniform table sampled up front. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` on one program is proved up
+   to bad: each hypothesis `∀ x, A x → …` offers the complement of `A` as the bad event, off which
+   `p` must imply `q` (`prEvent_le_prEvent_add_prEvent_of_imp`), and the route evaluates the
+   probability of the bad event against `ε`.
 5. `programs`: queries and simulations in normal form for the default simp set.
 
 The finishing `simp` reindexes a sum along a bijection in its body with the simprocs
@@ -216,9 +219,13 @@ them to `simp` as `simp [↓reindexSum, ↓reindexTsum]`, before other lemmas re
 
 In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
 transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's
-transformer rules and loop invariants apply. If no route closes the goal, `pvcgen` leaves it as
-far as evaluation takes it. `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean` and the north-star
-suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
+transformer rules and loop invariants apply. When no route closes a goal whose evaluation looks
+up a cache at a query other than the one stored there (`(c.cacheQuery t u) t'` or
+`Function.update f t v t'`), `pvcgen` splits on whether `t' = t` and tries the routes on each
+case, up to two nested splits. If no route closes the goal, `pvcgen` leaves it as far as
+evaluation takes it. `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean`,
+`VCVioTest/ProgramLogic/HandlerRuns.lean` and the north-star suite
+`VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
 
 **Loop invariants in `vcstep`**: `vcstep` detects `replicate`, `List.foldlM` and `List.mapM` in
 `Triple` goals and applies matching invariant hypotheses from context. Use `vcstep inv I` to

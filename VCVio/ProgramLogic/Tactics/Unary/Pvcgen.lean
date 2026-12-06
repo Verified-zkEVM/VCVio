@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.ProgramLogic.NotationCore
+public import VCVio.ProgramLogic.Unary.HandlerRuns
 public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 public import VCVio.ProgramLogic.Unary.WP.Run
 public import ToMathlib.Tactic.Simproc.ReindexSum
@@ -36,10 +37,12 @@ Each goal takes the first of these routes that closes it:
 * **`compute`.** Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
   equations evaluate (`ExactWPMonad.wp_bind` and its siblings), together with the equations of
   the oracle primitives, loops and simulations. A comparison of two expectations of one program
-  becomes a comparison of their postconditions on its support (`wp_mono_of_support`). A bound
-  `Pr{…}[p] ≤ Pr{…}[q] + ε` up to bad takes the complement of the premise of a hypothesis
-  `∀ x, A x → …` as the bad event (`prEvent_le_prEvent_add_prEvent_of_imp`), and evaluates its
-  probability.
+  becomes a comparison of their postconditions on its support (`wp_mono_of_support`). A whole
+  run of a standard handler is first rewritten into the program it runs, when the library
+  relates the two (`Unary/HandlerRuns.lean`): a logged run is the program, and a lazy random
+  oracle is a table sampled up front. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` up to bad takes the
+  complement of the premise of a hypothesis `∀ x, A x → …` as the bad event
+  (`prEvent_le_prEvent_add_prEvent_of_imp`), and evaluates its probability.
 * **`programs`.** Queries and simulations in their normal form, for the default simp set.
 
 Before routing, an equality in distribution becomes an equality of every expectation
@@ -49,6 +52,11 @@ is handed back to the transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so 
 arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, and reindexes a sum along
 a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)`
 over a uniform `k` is the average of `post k`.
+
+When no route closes a goal that, once evaluated, looks up a cache at a query other than the one
+stored there, `(c.cacheQuery t u) t'` or `Function.update f t v t'`, `pvcgen` splits on whether
+`t' = t` and tries the routes on each case, as a reader does for a random oracle asked twice. The
+cases split again, up to two nested splits.
 -/
 
 public meta section
@@ -143,6 +151,19 @@ def compute : TacticM (TSyntax `tactic) := `(tactic| (
     OracleComp.ProgramLogic.wp_mul_const, OracleComp.ProgramLogic.wp_const_mul,
     OracleComp.ProgramLogic.wp_const] at *))
 
+/-- Whole runs of the standard handlers rewritten into the programs they run: the output of a
+logged run is the program (`loggingOracle.map_fst_run_simulateQ`, and
+`wp_run_simulateQ_loggingOracle` for expectations), and a lazy random oracle is a uniform table
+sampled up front (`wp_simulateQ_randomOracle_run'_eq_tableExtending`). An event goes to an
+expectation in the same pass, after the program equations have rewritten the program it observes.
+The pass fails when it rewrites nothing. -/
+def runs : TacticM (TSyntax `tactic) := `(tactic| (
+  simp only [loggingOracle.map_fst_run_simulateQ, OracleComp.ProgramLogic.prEvent_eq_wp,
+    ExactWPMonad.wp_pure, ExactWPMonad.wp_bind, ExactWPMonad.wp_map, Function.comp_def,
+    OracleComp.ProgramLogic.wp_run_simulateQ_loggingOracle,
+    OracleComp.ProgramLogic.wp_simulateQ_randomOracle_run'_eq_tableExtending,
+    OracleComp.tableExtending_empty] at *))
+
 /-- A comparison of expectations of one program as a comparison of postconditions on its
 support; a sum of expectations of one program is first one expectation. -/
 def compare : TacticM (TSyntax `tactic) := `(tactic| (
@@ -197,9 +218,11 @@ def routeTactic (r : Route) (inv? : Option Term) : TacticM (TSyntax `tactic) := 
       let ev ← compute
       let cmp ← compare
       let cs ← cases
+      let rn ← runs
       `(tactic| first
         | ($ev:tactic; $fin:tactic; done)
-        | ($ev:tactic; $cmp:tactic; $cs:tactic; done))
+        | ($ev:tactic; $cmp:tactic; $cs:tactic; done)
+        | ($rn:tactic; $ev:tactic; $fin:tactic; done))
   | .programs => `(tactic| ($(← programs):tactic; simp; done))
 
 /-- Candidate bad events for a bound `Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε`: the
@@ -315,6 +338,86 @@ def tryRoute (r : Route) (inv? : Option Term) : TacticM (Option String) := do
         return some "pvcgen compute"
   return none
 
+/-- The two queries `(t, t')` of `e` when it looks up, at `t'`, a cache or a table updated at `t`:
+`(c.cacheQuery t u) t'` or `Function.update f t v t'`. -/
+def lookupQueries? (e : Expr) : Option (Expr × Expr) :=
+  let args := e.getAppArgs
+  match e.getAppFn with
+  | .const ``OracleSpec.QueryCache.toFn _ =>
+      if args.size == 4 && args[2]!.isAppOfArity ``OracleSpec.QueryCache.cacheQuery 6 then
+        some (args[2]!.getArg! 4, args[3]!)
+      else none
+  | .proj ``OracleSpec.QueryCache 0 c =>
+      if args.size == 1 && c.isAppOfArity ``OracleSpec.QueryCache.cacheQuery 6 then
+        some (c.getArg! 4, args[0]!)
+      else none
+  | .const ``Function.update _ => if args.size == 7 then some (args[4]!, args[6]!) else none
+  | _ => none
+
+/-- A lookup in `e` whose two queries differ, mention no bound variable, and are not a pair in
+`done`, in either order. -/
+def findLookup? (done : Array (Expr × Expr)) (e : Expr) : Option (Expr × Expr) := do
+  let s ← e.find? fun s => match lookupQueries? s with
+    | some (t, t') =>
+        !t.hasLooseBVars && !t'.hasLooseBVars && t != t' &&
+          !done.any fun (a, b) => (a == t && b == t') || (a == t' && b == t)
+    | none => false
+  lookupQueries? s
+
+/-- The queries of a cache lookup that the main goal makes once evaluated as far as `fallback`
+takes it, and that are not a pair in `done`. The goal itself is left as it was. -/
+def nextLookup? (done : Array (Expr × Expr)) : TacticM (Option (Expr × Expr)) := do
+  let s ← saveState
+  let found ← tryCatchRuntimeEx
+    (do
+      evalTactic (← fallback none)
+      let [g] ← getGoals | return none
+      return findLookup? done (← instantiateMVars (← g.getType)))
+    fun ex => do
+      if ex.isRuntime && !ex.isMaxRecDepth then throw ex
+      return none
+  s.restore
+  return found
+
+/-- Split the main goal on whether the queries `t'` and `t` are equal. The equal case substitutes
+one for the other, after generalizing `t'` to a variable when neither is one: the type of an
+answer depends on its query, so a rewrite must change every occurrence at once. The other case
+records the difference in both orientations, so that a lookup rewrites whichever query it is made
+at. -/
+def splitQueries (t t' : Expr) : TacticM Unit := withMainContext do
+  let t ← Term.exprToSyntax t
+  let t' ← Term.exprToSyntax t'
+  evalTactic (← `(tactic| (
+    rcases eq_or_ne $t' $t with h | h
+    all_goals first
+      | subst h
+      | have h' := Ne.symm h
+      | (generalize $t' = x at h ⊢; subst h)
+      | skip)))
+
+/-- `pvcgen` by the routes on the main goal, or else by a split on the queries of a cache lookup
+that the evaluated goal makes, with each case closed in the same way, up to `fuel` nested splits.
+The pairs in `done` have been split on already. Restores the state and returns `none` unless the
+goal is closed. -/
+partial def routesOrSplit (inv? : Option Term) (fuel : Nat) (done : Array (Expr × Expr)) :
+    TacticM (Option String) := do
+  for r in Route.all do
+    if let some text ← tryRoute r inv? then
+      return some text
+  if fuel == 0 then return none
+  let some (t, t') ← nextLookup? done | return none
+  let s ← saveState
+  try
+    splitQueries t t'
+    for g in ← getGoals do
+      setGoals [g]
+      if (← routesOrSplit inv? (fuel - 1) (done.push (t, t'))).isNone then failure
+    setGoals []
+    return some "pvcgen"
+  catch _ =>
+    s.restore
+    return none
+
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
 goal. Returns the replay text of the route that closed the goal, if one did. -/
 def runOnMain (route? : Option Route) (inv? : Option Term) : TacticM (Option String) := do
@@ -328,9 +431,8 @@ def runOnMain (route? : Option Route) (inv? : Option Term) : TacticM (Option Str
         | throwError "pvcgen {r.keyword}: this route does not close the goal"
       return some text
   | none =>
-      for r in Route.all do
-        if let some text ← tryRoute r inv? then
-          return some text
+      if let some text ← routesOrSplit inv? 2 #[] then
+        return some text
       let s ← saveState
       tryCatchRuntimeEx (evalTactic (← fallback inv?)) fun ex => do
         unless ex.isMaxRecDepth do throw ex
@@ -379,14 +481,17 @@ these routes that closes it:
   stepped with the pointwise rules of the lower reading.
 * `lower`: a lower bound on an event as a core triple, stepped with the exact rules.
 * `compute`: events as expectations, evaluated by the exact `wp` equations; a comparison of two
-  expectations of one program is compared pointwise on its support. A bound
+  expectations of one program is compared pointwise on its support. A logged run, or a run of
+  the lazy random oracle, is first rewritten into the program it runs. A bound
   `Pr{…}[p] ≤ Pr{…}[q] + ε` tries the complement of the premise of each hypothesis
   `∀ x, A x → …` as a bad event off which `p` implies `q`.
 * `programs`: queries and simulations put in normal form for `simp`.
 
 A finishing `simp` closes the arithmetic that each route leaves, and reindexes a sum along a
-bijection that it finds in the body, such as `k ↦ m ^^^ k`. If no route closes the goal,
-`pvcgen` leaves it as far as evaluation takes it. `pvcgen` acts on every goal.
+bijection that it finds in the body, such as `k ↦ m ^^^ k`. If no route closes the goal and the
+evaluated goal looks up a cache at a query other than the one stored there, `pvcgen` splits on
+whether the two queries are equal and tries the routes on each case, up to two nested splits.
+Otherwise it leaves the goal as far as evaluation takes it. `pvcgen` acts on every goal.
 
 Variants:
 * `pvcgen r`, for a route `r` above, tries only that route, which must close the goal.
