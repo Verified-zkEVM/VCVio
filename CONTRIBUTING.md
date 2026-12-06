@@ -346,3 +346,17 @@ file that mentions its types; see gotcha 31 in [`docs/agents/gotchas.md`](docs/a
 ## Licensing
 
 This project is licensed under Apache 2.0. By contributing, you agree that your contributions are licensed under the same terms.
+
+### Copyright notices
+
+Contributors keep the copyright in their contributions. VCVio does not ask for a copyright
+assignment or a contributor license agreement. Each contribution is licensed to everyone under the
+Apache License 2.0 (section 5 of the license). If your employer owns the copyright in your work,
+make sure you may contribute it under these terms.
+
+New files name their authors on the copyright line, as
+[Attribution And File Headers](#attribution-and-file-headers) describes. Some files say
+`Copyright (c) YEAR VCVio Contributors.` instead. "VCVio Contributors" means the people and
+organizations who have contributed to VCVio, as recorded in the Git history of this repository
+(commit authors and `Co-authored-by:` trailers). The phrase is a collective name for them, not a
+legal entity. Keep such a header on routine edits.
