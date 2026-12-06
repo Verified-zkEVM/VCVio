@@ -14,6 +14,7 @@ public import HashSig.GXMSS.Security.Unforgeability
 
 Native real and ideal experiments on the original PRF domain give one PRF advantage plus the
 full-range direct bound. Only the seed, chain-start and retry projection laws are required.
+The combined-chain form charges one PRF advantage and five direct advantages.
 -/
 
 public section
@@ -216,5 +217,30 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
   intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound hash enc prf projection budget qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries hseed hstart hretry
+
+/-- The native PRF hop adds one advantage to the five direct complete-tree terms. -/
+theorem strong_unforgeability_combined_chain_bound [SampleableType Response]
+    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+    (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
+    (p : GXMSS.PRFDerived.Interpretation PP H R Response) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (hnonmax : enc.NoMaximumOutput)
+    (A : SyncSignatureAlg.UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (hq : SyncSignatureAlg.SigningQueryBound qs A)
+    (hseed : PublicSeedSamplingLaw P p) (hstart : ChainStartSamplingLaw p)
+    (hretry : RetrySamplingLaw p) :
+    SyncSignatureAlg.strongUnforgeableAdvantage (GXMSS.PRFDerived.scheme P enc prf p K)
+        ProbCompRuntime.probComp A ≤
+      prf.prfAdvantage (randgenPRFReduction P enc p K A) +
+        GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound
+          P enc K qs (Interval.full h) hv hw A := by
+  exact (adaptive_strong_additive_bound P enc prf p K A hseed hstart hretry).trans
+    (add_le_add_right (GXMSS.Unforgeability.strong_unforgeability_combined_chain_bound
+      P enc K qs hv hw hnonmax A hq) _)
 
 end GXMSS.PRFDerived.Unforgeability

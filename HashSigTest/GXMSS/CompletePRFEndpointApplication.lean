@@ -10,7 +10,7 @@ public import HashSig.GXMSS.Security.PRFDerivedUnforgeability
 /-! # Complete PRF GXMSS public endpoint application
 
 Only ordinary public imports supply the original three-family endpoint, its three projection
-premises and the six named full-range interval hardness terms.
+premises and the full-range reductions with separate or combined chain-collision charges.
 -/
 
 public section
@@ -22,8 +22,7 @@ open GXMSS.Interval.Unforgeability GXMSS.Interval.Reductions.Chain
 open SyncSignatureAlg
 open OracleComp OracleSpec TweakableHash ENNReal
 
-/-- The expanded PRF bound uses three response laws and the paper's Merkle target allowance. -/
-theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
+variable {Key PP T X H M R Response : Type} {h w v : ℕ}
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
@@ -39,7 +38,12 @@ theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
     (hqueries : SigningQueryBound qs adv)
     (hseed : GXMSS.PRFDerived.Unforgeability.PublicSeedSamplingLaw hash p)
     (hstart : GXMSS.PRFDerived.Unforgeability.ChainStartSamplingLaw p)
-    (hretry : GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw p) :
+    (hretry : GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw p)
+
+include hnonmax hqueries hseed hstart hretry
+
+/-- The expanded PRF bound uses three response laws and the paper's Merkle target allowance. -/
+theorem expanded :
     SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
       prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
@@ -61,6 +65,31 @@ theorem expanded {Key PP T X H M R Response : Type} {h w v : ℕ}
   simpa only [GXMSS.PRFDerived.Unforgeability.strongUnforgeabilityBound, SM_DT_TCR_Advantage, hcap,
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound_full, Nat.cast_pow, Nat.cast_ofNat]
     using GXMSS.PRFDerived.Unforgeability.strong_unforgeability_reduction_bound
+      hash enc prf p K qs hv hw hnonmax adv hqueries hseed hstart hretry
+
+/-- At the same Merkle allowance one registered chain adversary suffices for both cases. -/
+private theorem combined :
+    SyncSignatureAlg.strongUnforgeableAdvantage
+        (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
+      prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
+      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+          adv (2 * 2 ^ h * v * 2 ^ w)) +
+        TargetCollisionResistance.advantage
+          (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
+            hash enc qs K (Interval.full h) adv) +
+        SM_DT_TCR_Advantage
+          (combinedChainTargetCollisionReduction hash enc K (Interval.full h) adv) +
+        (↑((2 ^ h) * v * (2 ^ w - 1)) : ℝ≥0∞) *
+          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) +
+        (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
+          SM_DT_UD_Advantage
+            (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)) := by
+  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+    adv (GXMSS.Reductions.merkleTcrProblem_numTargets_le hash hv)
+  simpa only [SM_DT_TCR_Advantage, hcap,
+    GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound_full,
+    Nat.cast_pow, Nat.cast_ofNat]
+    using GXMSS.PRFDerived.Unforgeability.strong_unforgeability_combined_chain_bound
       hash enc prf p K qs hv hw hnonmax adv hqueries hseed hstart hretry
 
 end GXMSS.CompletePRFEndpointApplicationTest
