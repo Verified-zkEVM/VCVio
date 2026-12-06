@@ -81,6 +81,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   entry with a unit inverse transform with probability at most `(256/q)^(k·l)`, at the FIPS 204
   NTT (`prEvent_uniformSample_not_exists_isUnit_le_ofReal`). It says nothing about the
   deterministic ExpandA or a key generator.
+- [SecurityMatrix.lean](../../LatticeCrypto/MLDSA/SecurityMatrix.lean) defines identification with a
+  uniformly sampled public matrix and public `t₀`. It proves perfect HVZK on valid keys, the
+  commitment bound `((2γ₂ + 1)/(2γ₁))^256` on keys with a unit entry, and the bad-key probability
+  bound `(256/q)^(k·l)` for the concrete NTT.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
