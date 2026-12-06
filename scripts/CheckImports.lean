@@ -44,7 +44,9 @@ private def allowed (externOnly : Bool) (owner : String) (path : FilePath) (name
   let source := (path.withExtension "").components.foldl Name.str .anonymous
   if externOnly then
     owner == "Extern" || tests.contains owner || head != "Extern"
-  else if ["CslibFrontier", "PolyFunFrontier", "VCVioFrontier", "VCVioFrontierExamples", "VCVioFrontierTest"].contains head then
+  else if ["CslibFrontier", "PolyFunFrontier", "VCVioFrontier", "VCVioFrontierExamples",
+      "VCVioFrontierTest", "VCVioFoxglove", "VCVioFoxgloveExamples", "Foxglove",
+      "Iris"].contains head then
     false
   else if core.contains owner then
     !(["Interop", "Hax", "Aeneas"].contains head) &&
