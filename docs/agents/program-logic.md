@@ -597,10 +597,21 @@ relTriple_simulateQ_run_of_triples :
     (fun p₁ p₂ => p₁.1 = p₂.1 ∧ R_state p₁.2 p₂.2)
 ```
 
-Projection and bridge variants:
+### Choosing a per-query simulation rule
+
+Choose a rule from the per-query fact available to the proof. For a sum of stateful handlers,
+`relTriple_add_apply_run` combines the two per-query couplings. Apply it recursively for a nested
+sum. For guards on related states, `relTriple_if_of_iff` takes the equivalence of the two guards.
 
 | Variant | Use when |
 |---------|----------|
+| `relTriple_simulateQ_run`, `relTriple_simulateQ_run'` | Related states and equal answers at each query. Keep the final state or project it away. |
+| `relTriple_simulateQ_run_mono` | Answers may differ and the per-step proof also couples their continuations. |
+| `prEvent_le_of_relTriple_simulateQ_run` | The joint postcondition implies one event from the other. |
+| `relTriple_simulateQ_run'_of_impl_evalDistEq` | Per-query joint laws agree on equal starting states. |
+| `relTriple_simulateQ_run_of_impl_eq_preservesInv`, `relTriple_simulateQ_run_eqRel_of_impl_eq_preservesInv` | Equal steps on an invariant. Keep the invariant or conclude equality of pairs. |
+| `relTriple_simulateQ_run'_of_query_map_eq` | One handler projects to the other under a state map. |
+| `QueryImpl.AgreeUntilBad.add`, `QueryImpl.DominatedUntilBad.add` | Each summand agrees up to bad or satisfies a one-sided event bound under a state projection. See [StateT/UntilBad](../../VCVio/OracleComp/SimSemantics/StateT/UntilBad.lean). |
 | `relTriple_simulateQ_run_of_triples` | Full `(value, state)` postcondition (`StateT`) |
 | `relTriple_simulateQ_run'_of_triples` | Only `EqRel α` on projected outputs (`StateT`) |
 | `relTriple_simulateQ_run_of_impl_eq_triple` | Two handlers agreeing on `Inv`; preservation spec is a `Std.WP.Triple`; conclude `EqRel (α × σ)` |
@@ -620,6 +631,26 @@ Whenever the handler's invariant-preservation proof already lives as a
 the raw `relTriple_simulateQ_run_of_impl_eq_preservesInv` — the bridge
 saves you from re-expressing the preservation as a `support`-based
 quantifier.
+
+With `QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_le_add_bad_left`, preservation of bad by
+the first handler charges an event difference to its final bad probability. With a state
+projection, `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad` bounds the
+second run's event by the projected event or bad in the first run.
+
+The [two-oracle counter](../../Examples/ProgramLogic/ProofMode.lean) uses `handler_step` to
+dispatch a count or reset query. Its whole-program proof applies `relTriple_simulateQ_run'`
+with the invariant `min i 3 = min j 3`, then uses `relTriple_add_apply_run` to prove the count
+and reset cases separately. To use a support hypothesis about a sequence of steps, peel
+the bind with `mem_support_bind_iff` and identify the reset state with `mem_support_pure_iff`.
+After normalizing the count step, `membership` with the same local rule identifies the final pair.
+
+For a real-valued bound on two Boolean games, use `Measure.toReal_boolDist` on their finite
+output measures. Applying `ENNReal.toReal_mono` needs a finite upper bound, as in the
+[checked Boolean game example](../../Examples/ProgramLogic/ProofMode.lean). For one finite measure, `Measure.toReal_boolBias` gives the absolute
+difference of the two outcome masses. When their sum is one, the bias is twice the distance
+of the success probability from one half, as in `AKE.UAKE.boolBiasAdvantage_eq_two_mul_advantage`.
+The checked example takes that total-mass equation explicitly and turns a finite bias bound
+into half as large a bound on the real distance from one half.
 
 ### Identical Until Bad
 
