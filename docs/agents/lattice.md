@@ -73,10 +73,13 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLDSA/SecurityHVZK.lean`: the HVZK simulator `hvzkSimulator` for the scheme with
   `t₀` in the statement (`identificationSchemeFull`), and `identificationSchemeFull_perfectHVZK`,
   which shows it equal in distribution to the honest prover on valid keys.
-- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the no-message-attack chain, with the key swap modelled
-  over short-box MLWE.
-- `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the no-message-attack bound with ExpandA a programmed
-  random oracle, reaching uniform-matrix MLWE.
+- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the short-model no-message-attack game gives the forger
+  the full public key `(ρ, t₁, t₀)`. The MLWE distinguisher rounds its challenge `t` to get both
+  halves. The SelfTargetMSIS extractor samples a uniform preimage of `t₁` to obtain `t₀`.
+- `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the full-key game with ExpandA a programmed
+  random oracle. In `nma_security_rom`, the two reductions supply `t₀` by the same methods and
+  bound the forger's advantage by the sum of their advantages against `mldsaMatrixMLWE` and
+  `mldsaSTMSISMatrix`.
 - `LatticeCrypto/MLDSA/UniformMatrix.lean`: a uniform `k × l` matrix over the transform domain has no
   entry with a unit inverse transform with probability at most `(256/q)^(k·l)`, at the FIPS 204
   NTT (`prEvent_uniformSample_not_exists_isUnit_le_ofReal`). It says nothing about the
