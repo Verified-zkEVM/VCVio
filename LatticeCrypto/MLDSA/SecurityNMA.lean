@@ -20,7 +20,8 @@ Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pi
 `LatticeCrypto.MLDSA.SecurityExpandARO` reuses for the random-oracle version.
 
 1. **Key generators.** `keygenShort` samples the matrix seed `ρ`, the signing key and the short
-   secrets `(s₁, s₂)` independently, with `(s₁, s₂)` uniform on the `η`-bounded box, and splits
+   secrets `(s₁, s₂)` independently, with `(s₁, s₂)` uniform on the `η`-bounded box when
+   `2η < q` (true for the approved parameter sets), and splits
    `t = Â · s₁ + s₂` for `Â = ExpandA(ρ)` with `Power2Round`. `keygenShort1` replaces `t` by a
    uniform vector. Both assemble the key with `keyFromMaterial`.
 2. **Exact MLWE key swap.** `nma_keyswap_hop_short` identifies the gap between the NMA games over
@@ -34,10 +35,11 @@ Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pi
    forgery solves the tailored problem `mldsaSTMSISShort` (see *Tailored vs. standard
    SelfTargetMSIS* below). `nmaAdvantage_keygenShort1_le_stmsis` bounds the uniform-`t` NMA
    advantage by the SelfTargetMSIS advantage of `extractorCShort`, which samples a uniform
-   preimage of the challenge's `t₁` to recover the joint law of `(t₁, t₀)`. The shared extractor
-   `extractorC` reads `(z, c̃)` out of the forged signature, and
+   preimage of the challenge's `t₁` to recover the joint law of `(t₁, t₀)`. On a forgery
+   `(msg, some (w', (z, h)))` the shared extractor `extractorC` queries the random oracle at
+   `(msg, w')`, which caches `c̃`, and returns `((msg, w'), (z, h))`;
    `stmsis_tail_le_of_verify_imp_valid` matches the NMA `verify` query with the experiment's
-   random-oracle read-back.
+   read-back of `c̃`.
 
 The `H₁` reprogramming step of the paper folds into the random-oracle modeling and is not separated
 out here. The FIPS key generator `keyGenFromSeed` derives the short secrets from the same seed as
@@ -56,8 +58,9 @@ as a random oracle.
 
 ## Tailored vs. standard SelfTargetMSIS
 
-The problem `mldsaSTMSISShort` is a **tailored** SelfTargetMSIS problem: its validity predicate
-*is* the ML-DSA verifier relation, namely the norm gates `‖z‖∞ < γ₁ − β` and
+The problem `mldsaSTMSISShort` is a **tailored** SelfTargetMSIS problem: at the matrix
+`Â = ExpandA(pk.ρ)` that its `sampleParams` publishes, its validity predicate *is* the ML-DSA
+verifier relation, namely the norm gates `‖z‖∞ < γ₁ − β` and
 `weight(h) ≤ ω`, the hint-recovered equation
 `w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, and the self-target binding
 `hashInput.2 = w'` (with the RO consistency of `c̃` supplied by the surrounding
@@ -115,7 +118,7 @@ variable (p : Params) (prims : Primitives p) (nttOps : NTTRingOps)
 section KeyGen
 
 /-- Build an ML-DSA public/secret key pair from the raw key material
-`(ρ, ρ', key, s₁, s₂, t)`, splitting `t` via `Power2Round`. This is the common tail of both the
+`(ρ, key, s₁, s₂, t)`, splitting `t` via `Power2Round`. This is the common tail of both the
 real and the uniform-`t` key generators: only the *distribution* of `t` differs between them. -/
 def keyFromMaterial (rho : Bytes 32) (key : Bytes 32)
     (s1 : RqVec p.l) (s2 : RqVec p.k) (t : RqVec p.k) :
@@ -629,15 +632,16 @@ theorem mldsaSTMSISShort_isValid_expandA_iff (pk : PublicKey p prims)
 `C` runs the NMA forger `main` on the public key `pk` (the STMSIS target). The forger interacts with
 the random oracle `H : (M × Commitment) →ₒ CommitHashBytes`. On a forgery `(msg, some (w', (z, h)))`
 `C` outputs the STMSIS preimage `(msg, w')` together with the response `(z, h)`. An aborting forgery
-`(msg, none)` is mapped to a dummy preimage with a zeroed response; the STMSIS experiment then reads
-back `H(msg, default)`, which the forger may well have queried. That costs nothing: the NMA tail is
-deterministically `false` on an abort, and the reduction's target is an upper bound on the NMA side,
-so extra successes on the STMSIS side only add slack in the favorable direction. `C` ignores
-the matrix in `params.1`.
+`(msg, none)` is mapped to a dummy preimage with the default response; the STMSIS experiment
+then reads back `H(msg, default)`, which the forger may well have queried. That costs nothing: the
+NMA tail is deterministically `false` on an abort, and the reduction's target is an upper bound on
+the NMA side, so extra successes on the STMSIS side only add slack in the favorable direction. `C`
+ignores the matrix in `params.1`.
 
 The STMSIS experiment then looks up `c̃ = H(msg, w')` in the oracle cache and checks
-`mldsaSTMSISShort.isValid Â pk c̃ (z, h)`, which recomputes `w'` from `(pk, c̃, (z, h))` and runs
-the identification verifier, as the NMA `verify` does after querying `H(msg, w')`.
+`mldsaSTMSISShort.isValid Â pk (msg, w') c̃ (z, h)`, which recomputes `w'` from
+`(pk, c̃, (z, h))`, binds it to the preimage, and runs the identification verifier, as the NMA
+`verify` does after querying `H(msg, w')`.
 `extractorCShort` runs `C` after resampling `t₀`, and `MLDSA.NMA.extractorCRom` runs it against
 the uniform-matrix problem `MLDSA.NMA.mldsaSTMSISMatrix`, which has the same parameter, preimage
 and response types. -/
