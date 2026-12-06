@@ -232,6 +232,9 @@ occurrence of `x` in `F x` lies inside a subterm `g x` of the index type, and `g
 for a uniform `k`, as in a one-time pad, has the probability of the same event of `k`, and a
 uniform draw re-randomized through `k ↦ m ^^^ k` changes no expectation. Outside `pvcgen`, pass
 them to `simp` as `simp [↓reindexSum, ↓reindexTsum]`, before other lemmas rewrite the body.
+The finish also evaluates a filter of an explicit finite set element by element
+(`Finset.filter_insert`, `Finset.filter_singleton`): the default simp set counts a uniform `Bool`
+draw as `{x ∈ {true, false} | p x}.card`, which becomes a number once each `p x` is decided.
 
 In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
 transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's
