@@ -53,8 +53,7 @@ theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [Dec
     fun wr hwr => verify_signatureOfWord_isActive hash enc I ks.1 ks.2 hc ep he msg wr
       (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc ($ᵗ R) ks.2.complete.seed
         msg ep K wr.1 wr.2 hwr)]
-  simp only [IncomparableEncoding.Retry.successMass, VCVio.Algorithms.FirstSuccess.successMass,
-    VCVio.Algorithms.FirstSuccess.failureIndicatorDist, ProbCompRuntime.probComp_evalDist, id]
+  rfl
 
 /-- At an active epoch, signing under a consistent key succeeds with probability
 `1 − failureMass ^ K`. -/

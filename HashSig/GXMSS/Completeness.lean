@@ -79,8 +79,7 @@ theorem sign_zero [SampleableType R] (hash : HashInstance PP T X H h w v)
     sign hash enc 0 sk ep msg = pure none := by
   simp [sign, IncomparableEncoding.retry_zero]
 
-/-- Every honest returned signature contributes exactly the successful retry mass.
-The observation is applied after the canonical runtime evaluates signing. -/
+/-- Every honest returned signature contributes exactly the successful retry mass. -/
 theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -94,8 +93,7 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
     fun wr hwr => verify_signatureOfWord hash enc ks.1 ks.2 hc ep msg wr
       (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc ($ᵗ R) ks.2.seed msg ep K
         wr.1 wr.2 hwr)]
-  simp only [IncomparableEncoding.Retry.successMass, VCVio.Algorithms.FirstSuccess.successMass,
-    VCVio.Algorithms.FirstSuccess.failureIndicatorDist, ProbCompRuntime.probComp_evalDist, id]
+  rfl
 
 /-- Every runtime-producible successful signature verifies for consistent raw keys. -/
 theorem verify_of_mem_support_sign [SampleableType R] [DecidableEq H]
