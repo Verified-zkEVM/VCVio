@@ -71,10 +71,22 @@ example : FinRatPMF.Raw.coin.prob true = 1 / 2 ∧ FinRatPMF.Raw.coin.prob false
 example : (FinRatPMF.Raw.bernoulli 0 zero_le_one).prob true ≠ 1 / 2 := by
   decide +kernel
 
+-- The only checks that `IsProbabilityMeasure` is found for the path measure and the query-count
+-- measure of a `ProbComp`.
+example (mx : ProbComp ℝ) [MeasurableSpace (FreeM.Path mx)] :
+    IsProbabilityMeasure (FreeM.pathMeasure mx) := inferInstance
+
+example (mx : ProbComp ℝ) : IsProbabilityMeasure (FreeM.queryCountMeasure mx) := inferInstance
+
 /-! At the continuous Gaussian oracle, optional failure has output measure zero, an event computes
 through the measure denotation to the Gaussian's mass, and the marginalized Jensen forking bound
 applies to a real-valued output. These fail if failure gains mass, if `Pr{…}` stops reaching
 `FreeM.denote`, or if the bound comes to need a discrete output. -/
+
+-- The only check that a single query to the Gaussian oracle has a probability measure as its law.
+open VCVioTest.MeasureSemantics in
+example : IsProbabilityMeasure 𝒟[(FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)] :=
+  FreeM.isProbabilityMeasure_evalDist_lift (P := gaussSpec) _
 
 open VCVioTest.MeasureSemantics in
 example : 𝒟[(failure : OptionT (FreeM gaussSpec) ℝ)] = 0 := by simp

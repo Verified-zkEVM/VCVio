@@ -54,7 +54,26 @@ example (f : ℝ → ℝ) (hf : Measurable f) :
   dsimp only
   infer_instance
 
+-- The only check that the discrete reader kernel is found to be Markov for a computation that
+-- cannot fail.
+example (mx : ReaderT Bool ProbComp ℝ) :
+    IsMarkovKernel (ReaderT.evalDistKernelOfDiscrete mx) := inferInstance
+
 /-! ## Subprobability computation families -/
+
+-- The only checks that the discrete reader and state wrappers over `OptionT ProbComp` are found
+-- to be subprobability kernels.
+example (mx : ReaderT Bool (OptionT ProbComp) ℝ) :
+    IsSubprobabilityKernel (ReaderT.evalDistKernelOfDiscrete mx) := inferInstance
+
+example (mx : StateT Bool (OptionT ProbComp) ℝ) :
+    IsSubprobabilityKernel (StateT.evalDistKernelOfDiscrete mx) := inferInstance
+
+-- The only check at a continuous output space (the Gaussian specification) that the law of a
+-- computation that can fail, with its failure mass kept, is found to be a probability measure.
+open VCVioTest.MeasureSemantics in
+example (mx : OptionT (PFunctor.FreeM gaussSpec) ℝ) :
+    IsProbabilityMeasure (evalDistWithFailure mx) := inferInstance
 
 @[expose] noncomputable def lossyFamily (input : Bool) :
     OptionT (PFunctor.FreeM VCVioTest.MeasureSemantics.gaussSpec) Bool :=

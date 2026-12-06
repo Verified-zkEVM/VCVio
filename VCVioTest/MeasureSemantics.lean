@@ -174,4 +174,37 @@ example : Resumption.returnedMeasure delayedTrue Set.univ = 1 := by
     _ ≤ Resumption.returnedMeasure delayedTrue Set.univ :=
       (Resumption.outputMeasure_le_returnedMeasure 1 delayedTrue) Set.univ
 
+/-! ## Relational and divergence laws beyond the discrete case
+
+Each of these holds where no discrete semantics applies, and is the only check of that generality:
+reflexivity of relational reasoning on a continuous program, divergence post-processing at output
+types that are any measurable space (not only discrete ones), and Rényi reflexivity on a Gaussian
+at every order. -/
+
+open InformationTheory
+
+/-- Relational reasoning applies directly to a continuous denotation. -/
+example : ExpectationWP.RelWP shiftedGaussian shiftedGaussian (· = ·) :=
+  ExpectationWP.relWP_refl shiftedGaussian
+
+/-- Post-processing two computations by the same continuation cannot increase their divergence.
+
+This is the game-hopping shape, and it is Mathlib's `klDiv_comp_right_le`: `Measure.bind` and
+kernel composition are the same operation, so no transport is involved. -/
+example {α β : Type} [MeasurableSpace α] [DiscreteMeasurableSpace α] [MeasurableSpace β]
+    (mx my : FreeM coinSpec α) (f : α → FreeM coinSpec β) :
+    klDiv (FreeM.denote (mx >>= f)) (FreeM.denote (my >>= f))
+      ≤ klDiv (FreeM.denote mx) (FreeM.denote my) :=
+  FreeM.klDiv_denote_bind_le mx my f
+
+/-- The same for post-processing by a function. -/
+example {α β : Type} [MeasurableSpace α] [DiscreteMeasurableSpace α] [MeasurableSpace β]
+    (g : α → β) (mx my : FreeM coinSpec α) :
+    klDiv (FreeM.denote (g <$> mx)) (FreeM.denote (g <$> my))
+      ≤ klDiv (FreeM.denote mx) (FreeM.denote my) :=
+  FreeM.klDiv_denote_map_le g mx my
+
+/-- Renyi between two continuous laws. -/
+example (a : ℝ) : renyiMGF a (gaussianReal 0 1) (gaussianReal 0 1) = 1 := renyiMGF_self a _
+
 end VCVioTest.MeasureSemantics

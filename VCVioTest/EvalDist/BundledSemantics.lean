@@ -43,6 +43,11 @@ variable {m : Type u → Type v} [Monad m] {α : Type u} {ρ : Type w}
 
 example : sem.evalDist mx Set.univ ≤ 1 := by simp
 
+-- The only check that the lossy bundle's kernel is found to be a subprobability kernel at an
+-- abstract monad.
+example (f : ρ → m α) (hf : Measurable fun r ↦ sem.evalDist (f r)) :
+    IsSubprobabilityKernel (sem.evalDistKernel f hf) := inferInstance
+
 example (f : ρ → m α) (hf : Measurable fun r ↦ sem.evalDist (f r))
     [∀ r, IsProbabilityMeasure (sem.evalDist (f r))] :
     IsMarkovKernel (sem.evalDistKernel f hf) := inferInstance
@@ -52,7 +57,20 @@ end observations
 section global
 
 variable {m : Type u → Type v} [Monad m] [EvalDistSemantics m]
-  {α : Type u} [MeasurableSpace α]
+  {α ε : Type u} [MeasurableSpace α] [MeasurableSpace ε]
+
+-- The only checks that the probability certificates of `SemanticsVia.ofEvalDistSemantics`,
+-- `SemanticsVia.optionT` and `SemanticsVia.exceptT` are found at an abstract monad, from a
+-- probability measure for the underlying computation.
+example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
+    IsProbabilityMeasure ((SemanticsVia.ofEvalDistSemantics m).evalDist mx) :=
+  inferInstance
+
+example (mx : OptionT m α) [IsProbabilityMeasure 𝒟[mx]] :
+    IsProbabilityMeasure ((SemanticsVia.optionT m).evalDist mx) := inferInstance
+
+example (mx : ExceptT ε m α) [IsProbabilityMeasure 𝒟[mx]] :
+    IsProbabilityMeasure ((SemanticsVia.exceptT ε m).evalDist mx) := inferInstance
 
 example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
     (SemanticsVia.ofEvalDistSemantics m).evalDist mx Set.univ = 1 := by simp
@@ -66,8 +84,9 @@ end global
 
 section total
 
-variable {m : Type u → Type v} {α ε ω : Type u}
-  [MeasurableSpace α] [MeasurableSpace ε] [MeasurableSpace ω] (sem : ProbabilitySemantics m)
+variable {m : Type u → Type v} {α ε ω ρ σ : Type u}
+  [MeasurableSpace α] [MeasurableSpace ε] [MeasurableSpace ω]
+  [MeasurableSpace ρ] [MeasurableSpace σ] (sem : ProbabilitySemantics m)
 
 -- A total semantics keeps `none`, errors and logs in its outcome space: each of `optionT`,
 -- `exceptT` and `writerT` denotes a probability measure that `simp` sees. This fails if one of the
@@ -82,6 +101,16 @@ attribute [-instance] ProbabilitySemantics.isProbabilityMeasure_optionT in
 example (mx : OptionT m α) : sem.optionT mx Set.univ = 1 := by
   fail_if_success simp
   exact measure_univ (μ := sem.denote mx.run)
+
+-- The only checks that the reader and state kernels of a total semantics are found to be Markov
+-- kernels at an abstract monad.
+example (mx : ReaderT ρ m α)
+    (hf : Measurable fun r ↦ sem.denote (mx r)) :
+    IsMarkovKernel (sem.readerTKernel mx hf) := inferInstance
+
+example (mx : StateT σ m α)
+    (hf : Measurable fun s ↦ sem.denote (mx s)) :
+    IsMarkovKernel (sem.stateTKernel mx hf) := inferInstance
 
 end total
 

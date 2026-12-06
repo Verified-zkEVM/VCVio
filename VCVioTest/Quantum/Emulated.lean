@@ -429,4 +429,16 @@ example : twoReads.IsTotalQueryBound 2 := by
   apply (QuantumComp.isTotalQueryBound_queryBind_iff _ _ _ _ _).mpr
   exact ⟨by decide, fun _ ↦ QuantumComp.isTotalQueryBound_pure _ _⟩
 
+-- The only construction, through an ordinary import, of a query against the tensor-product
+-- signature `EmulatedOracle.tensSpec`.
+
+/-- The register of a program holding a tensor-product query and nothing beside it. -/
+local notation "TProgReg" => QReg.of (EmulatedOracle.tensIn (fun _ : Fin 2 ↦ Qubit) × Unit)
+
+/-- One call of the tensor-product port. -/
+noncomputable def oneTensorCall :=
+  QuantumComp.query (L := LocalSig.instruments.{0})
+    (spec := EmulatedOracle.tensSpec fun _ : Fin 2 ↦ Qubit) (A := TProgReg) () (QReg.of Unit)
+    (Equiv.refl _)
+
 end VCVioTest.QuantumEmulated

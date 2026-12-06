@@ -59,11 +59,26 @@ example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by simp
 
 example : 𝒟[mx *> my] = 𝒟[mx] Set.univ • 𝒟[my] := by grind
 
+-- The only checks that `IsProbabilityMeasure` is found for the applicative pairing, `<*` and `*>`
+-- at an abstract monad, from lossless factors.
+example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
+    IsProbabilityMeasure 𝒟[Prod.mk <$> mx <*> my] := inferInstance
+
+example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
+    IsProbabilityMeasure 𝒟[mx <* my] := inferInstance
+
+example [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]] :
+    IsProbabilityMeasure 𝒟[mx *> my] := inferInstance
+
 -- `Fin.mOfFn` at `m : Type u → Type v`: its law is a universe canary, which fails if
 -- `evalDist_mOfFn` is restricted to monads on `Type`, and its total mass under lossless factors
 -- closes by `simp`.
 example (n : ℕ) (g : Fin n → m α) :
     𝒟[Fin.mOfFn n g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mOfFn n g
+
+-- The only check that `IsProbabilityMeasure` is found for `Fin.mOfFn` at an abstract monad.
+example (n : ℕ) (g : Fin n → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
+    IsProbabilityMeasure 𝒟[Fin.mOfFn n g] := inferInstance
 
 example (n : ℕ) (g : Fin n → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
     𝒟[Fin.mOfFn n g] Set.univ = 1 := by simp
@@ -98,6 +113,10 @@ variable {m : Type → Type v} [Monad m] [LawfulMonad m]
 -- `Fintype.mPi` with the monad's universe `v` free: its law is a universe canary, which fails if
 -- `evalDist_mPi` fixes `v = 0`, and its total mass under lossless factors closes by `simp`.
 example (g : ι → m α) : 𝒟[Fintype.mPi g] = Measure.pi fun i ↦ 𝒟[g i] := evalDist_mPi g
+
+-- The only check that `IsProbabilityMeasure` is found for `Fintype.mPi` at an abstract monad.
+example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
+    IsProbabilityMeasure 𝒟[Fintype.mPi g] := inferInstance
 
 example (g : ι → m α) [∀ i, IsProbabilityMeasure 𝒟[g i]] :
     𝒟[Fintype.mPi g] Set.univ = 1 := by simp

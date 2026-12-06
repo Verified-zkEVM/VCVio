@@ -903,6 +903,26 @@ example : (honestPk, mismatchedSk) ∉ support ((generalAlg (vp := toy) toyPrimi
   intro h
   exact absurd (congrArg PublicKeyCore.pkSeed (honestKey_of_mem_support h)) (by decide)
 
+/-- These two equations pin the FIPS 205 sampling: signing draws `addrnd` uniformly, and key
+generation draws all three seeds uniformly.  No theorem statement depends on either, since
+completeness holds for any randomizer, so the support checks above do not replace them. -/
+example (pk : PublicKeyCore toyPrimitives.core) (sk : SecretKeyCore toyPrimitives.core)
+    (msg : List Byte) :
+    (generalAlg (vp := toy) toyPrimitives).sign pk sk msg = (do
+      let addrnd ← $ᵗ toyPrimitives.Y
+      pure (GeneralScheme.signInternal toy toyPrimitives (emptyContextMessage msg) sk addrnd)) :=
+  generalAlg_sign (vp := toy) pk sk msg
+
+example : (generalAlg (vp := toy) toyPrimitives).keygen = (do
+    let skSeed ← $ᵗ toyPrimitives.SkSeed
+    let skPrf ← $ᵗ toyPrimitives.SkPrf
+    let pkSeed ← $ᵗ toyPrimitives.PkSeed
+    pure ((⟨pkSeed, GeneralHypertree.root toy toyPrimitives skSeed pkSeed⟩ :
+        PublicKeyCore toyPrimitives.core),
+      (⟨skSeed, skPrf, pkSeed, GeneralHypertree.root toy toyPrimitives skSeed pkSeed⟩ :
+        SecretKeyCore toyPrimitives.core))) :=
+  generalAlg_keygen_eq (vp := toy)
+
 example : forsHalf adv ≤ unforgeableAdvantage ProbCompRuntime.probComp adv :=
   forsHalf_le_advantage adv
 
