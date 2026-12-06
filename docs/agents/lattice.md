@@ -73,8 +73,9 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLDSA/SecurityHVZK.lean`: the HVZK simulator `hvzkSimulator` for the scheme with
   `t₀` in the statement (`identificationSchemeFull`), and `identificationSchemeFull_perfectHVZK`,
   which shows it equal in distribution to the honest prover on valid keys.
-- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the short-model no-message-attack game gives the forger
-  the full public key `(ρ, t₁, t₀)`. The MLWE distinguisher rounds its challenge `t` to get both
+- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the EUF-NMA reduction in the idealized short-key model,
+  plus the extractor and random-oracle runtime that `SecurityExpandARO.lean` reuses. The
+  no-message-attack game gives the forger the full public key `(ρ, t₁, t₀)`. The MLWE distinguisher rounds its challenge `t` to get both
   halves. The SelfTargetMSIS extractor samples a uniform preimage of `t₁` to obtain `t₀`.
 - `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the full-key game with ExpandA a programmed
   random oracle. In `nma_security_rom`, the two reductions supply `t₀` by the same methods and

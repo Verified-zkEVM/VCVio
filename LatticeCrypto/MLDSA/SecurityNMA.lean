@@ -13,60 +13,51 @@ import VCVio.OracleComp.Constructions.UniformPreimage
 import VCVio.OracleComp.EvalDist.Measure
 
 /-!
-# ML-DSA EUF-NMA Security: reduction scaffolding
+# ML-DSA EUF-NMA security in the idealized short-key model
 
-This file builds the reduction infrastructure for the ML-DSA EUF-NMA analysis:
+This file reduces EUF-NMA security of the idealized short-key ML-DSA scheme to a short-secret
+Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pieces that
+`LatticeCrypto.MLDSA.SecurityExpandARO` reuses for the random-oracle version.
 
-1. **Exact short-secret MLWE key swap.** `keygenShort` samples `(s₁, s₂)` on the `η`-bounded box
-   used by the ML-DSA assumption, while `keygenShort1` replaces `t = Â · s₁ + s₂` by a uniform
-   vector. `nma_keyswap_hop_short` identifies their NMA-game gap with the seed-based
-   `mldsaMLWEShort` advantage. The uniform-matrix problem `mldsaMatrixMLWE` is reached in the
-   random-oracle model, with no idealization slack, by `MLDSA.NMA.nma_security_rom` in
-   `LatticeCrypto.MLDSA.SecurityExpandARO`; the section *Short-secret MLWE problems* explains why
-   that needs `ExpandA` to be a programmable oracle. The short-model forger receives
-   `FullPublicKey` with both halves of `Power2Round(t)`. The MLWE distinguisher rounds its
-   challenge `t`, and `extractorCShort` samples a uniform preimage of the challenge's `t₁`
-   to recover the joint law of `(t₁, t₀)` when `t` is uniform.
-2. **Seed-derived scaffolding.** `keygen0` and `keygen1` describe the concrete seed-derived and
-   uniform-`t` key distributions. The generic lemma `nmaExperiment_eq_keygen_bind` factors either
-   key-generator prefix out of the NMA runtime. The older full-ring `mldsaMLWE` definitions remain
-   useful scaffolding, but do not identify `keygen0` with a literature MLWE distribution.
-3. **SelfTargetMSIS extraction (`nmaAdvantage_keygen1_le_stmsis`).** Once `t` is uniform the key
-   carries no secret, so a forgery is a short vector satisfying the *tailored* SelfTargetMSIS
-   relation of `mldsaSTMSIS` (see *Tailored vs. standard SelfTargetMSIS* below); the extractor
-   `extractorC` reads `(z, c̃)` out of the forged signature. This is fully proven: the
-   shared random-oracle simulation lines up the NMA `verify` query with the extractor's RO read-back
-   (`stmsis_tail_le`), and an accepted forgery is a valid solution of that problem by commitment
-   recoverability.
+1. **Key generators.** `keygenShort` samples the matrix seed `ρ`, the signing key and the short
+   secrets `(s₁, s₂)` independently, with `(s₁, s₂)` uniform on the `η`-bounded box, and splits
+   `t = Â · s₁ + s₂` for `Â = ExpandA(ρ)` with `Power2Round`. `keygenShort1` replaces `t` by a
+   uniform vector. Both assemble the key with `keyFromMaterial`.
+2. **Exact MLWE key swap.** `nma_keyswap_hop_short` identifies the gap between the NMA games over
+   `keygenShort` and `keygenShort1` with the `mldsaMLWEShort` advantage of `distinguisherBShort`.
+   The forger receives `FullPublicKey`, with both halves of `Power2Round(t)`, and the
+   distinguisher rounds its challenge `t` to produce them. The uniform-matrix problem
+   `mldsaMatrixMLWE` is reached in the random-oracle model, with no idealization slack, by
+   `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO`; the section
+   *Short-secret MLWE problems* explains why that needs `ExpandA` to be a programmable oracle.
+3. **SelfTargetMSIS extraction.** Once `t` is uniform the key carries no secret, so an accepted
+   forgery solves the tailored problem `mldsaSTMSISShort` (see *Tailored vs. standard
+   SelfTargetMSIS* below). `nmaAdvantage_keygenShort1_le_stmsis` bounds the uniform-`t` NMA
+   advantage by the SelfTargetMSIS advantage of `extractorCShort`, which samples a uniform
+   preimage of the challenge's `t₁` to recover the joint law of `(t₁, t₀)`. The shared extractor
+   `extractorC` reads `(z, c̃)` out of the forged signature, and
+   `stmsis_tail_le_of_verify_imp_valid` matches the NMA `verify` query with the experiment's
+   random-oracle read-back.
 
 The `H₁` reprogramming step of the paper folds into the random-oracle modeling and is not separated
-out here.
-
-## What is defined here
-
-The honest ML-DSA key distribution embeds an MLWE instance: sample a public seed `ρ`, set the
-public matrix `Â = ExpandA(ρ)`, sample short secrets `(s₁, s₂)`, and publish the `Power2Round`
-high half of `t = Â · s₁ + s₂`. The uniform-`t` variant replaces `Â · s₁ + s₂` by a uniform
-sample. We package both as `ProbComp` key generators, lift each to an EUF-NMA game over an
-arbitrary forging adversary `main`, and exhibit the MLWE distinguisher `B` that interpolates
-between them: `B (Â, t)` reconstructs the public key from `(ρ, t)` and runs the adversary.
+out here. The FIPS key generator `keyGenFromSeed` derives the short secrets from the same seed as
+`ρ`; relating it to `keygenShort` needs an XOF-replacement assumption, which this library does not
+state.
 
 ## Modeling note (seeds, not matrices)
 
 The verifier recomputes `Â = ExpandA(pk.ρ)` from the seed stored in the public key, so the MLWE
-challenge matrix `Â` must be presented to the adversary *through* a seed `ρ`. Rather than carrying
-an embedding witness `ExpandA(ρ) = Â` (which need not exist, since `ExpandA` is not surjective), we
-**re-seed-base** the MLWE problem: the public challenge of `mldsaMLWE` is the *seed* `ρ` itself, and
-the matrix is *defined* as `Â := ExpandA(ρ)` wherever it is used, so that
-`noiseless s₁ ρ = ExpandA(ρ)·s₁`.
-This makes the distinguisher `B` total: it consumes `(ρ, t)` and forms
-`pk = (ρ, Power2Round(t).1)` directly with no embedding witness required. `ExpandA` stays the fixed
-`prims.expandA` here; `LatticeCrypto.MLDSA.SecurityExpandARO` models it as a random oracle.
+challenge matrix must reach the forger through a seed. An embedding witness `ExpandA(ρ) = Â` need
+not exist, since `ExpandA` is not surjective. Instead the public challenge of `mldsaMLWEShort` is
+the seed `ρ` itself, and the matrix is defined as `Â := ExpandA(ρ)` wherever it is used. This
+makes `distinguisherBShort` total: it forms `pk = (ρ, Power2Round(t).1)` directly from `(ρ, t)`.
+`ExpandA` stays the fixed `prims.expandA` here; `LatticeCrypto.MLDSA.SecurityExpandARO` models it
+as a random oracle.
 
 ## Tailored vs. standard SelfTargetMSIS
 
-The problems `mldsaSTMSIS` and `mldsaSTMSISShort` are **tailored** SelfTargetMSIS problems: their
-validity predicate *is* the ML-DSA verifier relation, namely the norm gates `‖z‖∞ < γ₁ − β` and
+The problem `mldsaSTMSISShort` is a **tailored** SelfTargetMSIS problem: its validity predicate
+*is* the ML-DSA verifier relation, namely the norm gates `‖z‖∞ < γ₁ − β` and
 `weight(h) ≤ ω`, the hint-recovered equation
 `w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, and the self-target binding
 `hashInput.2 = w'` (with the RO consistency of `c̃` supplied by the surrounding
@@ -125,9 +116,7 @@ section KeyGen
 
 /-- Build an ML-DSA public/secret key pair from the raw key material
 `(ρ, ρ', key, s₁, s₂, t)`, splitting `t` via `Power2Round`. This is the common tail of both the
-real and the uniform-`t` key generators: only the *distribution* of `t` differs between them.
-
-When `t = ExpandA(ρ) · s₁ + s₂` this reproduces `keyGenFromSeed` (see `keyFromMaterial_eq`). -/
+real and the uniform-`t` key generators: only the *distribution* of `t` differs between them. -/
 def keyFromMaterial (rho : Bytes 32) (key : Bytes 32)
     (s1 : RqVec p.l) (s2 : RqVec p.k) (t : RqVec p.k) :
     PublicKey p prims × SecretKey p :=
@@ -137,50 +126,22 @@ def keyFromMaterial (rho : Bytes 32) (key : Bytes 32)
   let sk : SecretKey p := ⟨rho, key, tr, s1, s2, t0⟩
   (pk, sk)
 
-/-- **Game 0 key generation (real `t`).** Sample a seed, expand it into `(ρ, ρ', key)` and the
-secrets `(s₁, s₂)`, then form the key from `t = ExpandA(ρ) · s₁ + s₂`. This is `keyGenFromSeed`
-phrased as a `ProbComp` over the uniform seed distribution. -/
-def keygen0 : ProbComp (PublicKey p prims × SecretKey p) := do
-  let seed ← $ᵗ (Bytes 32)
-  let (rho, rhoPrime, key) := prims.expandSeed seed
-  let (s1, s2) := prims.expandS rhoPrime
-  let t := prims.expandA rho * s1 + s2
-  return keyFromMaterial p prims rho key s1 s2 t
-
-/-- **Game 1 key generation (uniform `t`).** Identical to `keygen0` except the public vector `t`
-is sampled uniformly instead of being computed as `ExpandA(ρ) · s₁ + s₂`. This is the
-intermediate game used in the first hop of Lemma 7. -/
-def keygen1 : ProbComp (PublicKey p prims × SecretKey p) := do
-  let seed ← $ᵗ (Bytes 32)
-  let (rho, rhoPrime, key) := prims.expandSeed seed
-  let (s1, s2) := prims.expandS rhoPrime
-  let t ← $ᵗ (RqVec p.k)
-  return keyFromMaterial p prims rho key s1 s2 t
-
-/-- `keyFromMaterial` reproduces `keyGenFromSeed` on the honest material derived from a seed. -/
-theorem keyFromMaterial_eq (seed : Bytes 32) :
-    let (rho, rhoPrime, key) := prims.expandSeed seed
-    let (s1, s2) := prims.expandS rhoPrime
-    keyFromMaterial p prims rho key s1 s2 (prims.expandA rho * s1 + s2) =
-      keyGenFromSeed p prims nttOps seed := by
-  simp only [keyFromMaterial, keyGenFromSeed]
-
 /-! ### Short-secret sampling and the idealized key generators
 
-The FIPS key generator derives everything deterministically from one seed
-(`keygen0` above). The idealized proof-level model instead samples the matrix
+The FIPS key generator `keyGenFromSeed` derives everything deterministically from
+one seed. The idealized proof-level model instead samples the matrix
 seed `ρ`, the signing key `K`, and the short secrets `(s₁, s₂)` independently,
 with `(s₁, s₂)` uniform on the `η`-bounded box `S_η^ℓ × S_η^k` — the
 distribution the Module-LWE assumption for ML-DSA is stated over. The key-swap
 hop is then an exact monad identity against `mldsaMLWEShort` (no statistical
-slack). The deterministic-XOF derivation is not part of this hop: relating `keygen0` to the
-idealized model needs an XOF-replacement assumption, which this library does not state. -/
+slack). The deterministic-XOF derivation is not part of this hop: relating `keyGenFromSeed` to
+the idealized model needs an XOF-replacement assumption, which this library does not state. -/
 
 /-- **Idealized key generation (real `t`).** Sample the matrix seed `ρ`, the
 signing key `K`, and the short secrets `(s₁, s₂)` independently — `(s₁, s₂)`
 uniform on the `η`-bounded box — and form `t = ExpandA(ρ) · s₁ + s₂`. This is
 the honestly-sampled key distribution of the idealized proof-level ML-DSA
-model. Relating the deterministic seed-expanded `keygen0` to it needs an XOF-replacement
+model. Relating the deterministic seed-expanded `keyGenFromSeed` to it needs an XOF-replacement
 assumption, which this library does not state. -/
 def keygenShort : ProbComp (PublicKey p prims × SecretKey p) := do
   let key ← $ᵗ (Bytes 32)
@@ -236,46 +197,12 @@ section Game
 variable {M : Type} [DecidableEq M] [SampleableType (CommitHashBytes p)] [DecidableEq prims.High]
   [NeZero p.gamma1]
 
-/-- The EUF-NMA experiment over an arbitrary forging strategy `main` and an arbitrary key
-generator `keygen`. `main` receives the public key (but no signing oracle) and returns a candidate
-`(message, signature)`; the experiment outputs the validity bit of the forgery.
-
-Specializing `keygen` to `keygen0` / `keygen1` gives the seed-derived / uniform-`t` NMA
-experiments used by the extraction scaffolding. The signature scheme is the ML-DSA
-`FiatShamirWithAbort (identificationScheme …)`, so `verify` recomputes `Â = ExpandA(pk.ρ)` from the
-published seed. The exact MLWE key-swap theorem below instead uses the corresponding short-secret
-experiment `nmaShortExperiment`. -/
-noncomputable def nmaExperiment
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (keygen : ProbComp (PublicKey p prims × SecretKey p))
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) :
-    OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) Bool := do
-  let (pk, _) ← (liftM keygen : OracleComp
-    (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) _)
-  let (msg, σ) ← main pk
-  (FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify pk msg σ
-
-/-- The advantage of the NMA experiment with key generator `keygen` is its `true`-probability in
-the Fiat-Shamir-with-aborts runtime. -/
-noncomputable def nmaAdvantage
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (keygen : ProbComp (PublicKey p prims × SecretKey p))
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) : ℝ≥0∞ :=
-  (FiatShamirWithAbort.runtime (Commit := Commitment p prims) (Chal := CommitHashBytes p)
-    M).evalDist (nmaExperiment p prims nttOps hr maxAttempts keygen main) {true}
-
-/-! ### Short-model EUF-NMA game -/
-
 /-- The EUF-NMA experiment over the idealized short-key scheme. The forger receives the full
 public key `(ρ, t₁, t₀)`. Verification uses `(ρ, t₁)` in `FiatShamirWithAbort` over
 `identificationSchemeShort`, whose key relation `validKeyPairShort` is generated by
-`keygenShort` (`hrShort`). -/
+`keygenShort` (`hrShort`). The key is drawn from the `keygen` argument, and the verifier of
+`FiatShamirWithAbort` reads neither `hr` nor `maxAttempts`, so the experiment's value depends on
+neither. -/
 noncomputable def nmaShortExperiment
     (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPairShort p prims nttOps))
     (maxAttempts : ℕ)
@@ -327,57 +254,6 @@ def simulateToProbComp {α : Type}
     (mx : OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) α) :
     ProbComp α :=
   StateT.run' (simulateQ (roImpl p prims (M := M)) mx) ∅
-
-/-- The concrete MLWE problem embedded by ML-DSA key generation, **seed-based**: the public
-challenge is the public matrix seed `ρ = (ExpandSeed(seed)).1` for a uniform `seed`, the secret is
-`s₁`, and the output is `t`. The matrix is recovered on demand as `Â := ExpandA(ρ)`, so
-`noiseless s₁ ρ = ExpandA(ρ) · s₁`; the secret and error/uniform distributions are uniform.
-
-Sampling `ρ` through `ExpandSeed` (rather than uniformly) makes the `ρ` marginal line up exactly
-with `keygen0` / `keygen1`, so the uniform branch against `keygen1` is a clean monad-rewriting
-fact. The real branch is intentionally not identified with `keygen0`: here `s₁` and the error are
-independent uniform elements of the full ring, whereas `keygen0` derives `η`-bounded vectors from
-the same seed as `ρ`. No random-oracle assumption turns those distributions into one another.
-The short-secret problem `mldsaMLWEShort` below is the formulation used by the proved key-swap
-theorem.
-
-The matrix never appears as a free challenge: phrasing the MLWE instance over seeds makes the
-distinguisher `B` total (no `ExpandA`-surjectivity assumption). Relating an abstract matrix-based
-MLWE problem to this concrete seed-based one is a statement-level bridge obligation. -/
-def mldsaMLWE (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
-    LearningWithErrors.Problem (Bytes 32) (RqVec p.l) (RqVec p.k) where
-  sampleChallenge := do
-    let seed ← $ᵗ (Bytes 32)
-    return (prims.expandSeed seed).1
-  sampleSecret := $ᵗ (RqVec p.l)
-  sampleError := $ᵗ (RqVec p.k)
-  noiseless := fun s1 rho => prims.expandA rho * s1
-  sampleUniform := $ᵗ (RqVec p.k)
-
-/-- **The MLWE distinguisher `B`.** Given a seed-based MLWE challenge `(ρ, t)` (real
-`ExpandA(ρ)·s₁ + s₂` vs uniform `t`), `B` forms the ML-DSA public key `pk = (ρ, Power2Round(t).1)`
-directly from the seed, runs the NMA forging strategy `main` on `pk`, simulates the random oracle
-to verify the returned forgery, and outputs the validity bit as its decision.
-
-The uniform branch reproduces `nmaExperiment … keygen1`. The full-ring real branch does **not**
-reproduce `keygen0`: this problem samples `s₁` and `s₂` independently and uniformly over the
-entire ring, whereas `keygen0` derives `η`-bounded secrets from the same seed as `ρ`. Accordingly,
-this definition is retained as seed-based reduction scaffolding rather than a proved key-swap hop.
-The live exact hop uses `mldsaMLWEShort` and `distinguisherBShort` below. -/
-noncomputable def distinguisherB
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) :
-    LearningWithErrors.Adversary (mldsaMLWE p prims nttOps) :=
-  fun (challenge : Bytes 32 × RqVec p.k) =>
-    let rho := challenge.1
-    let t := challenge.2
-    let pk : PublicKey p prims := ⟨rho, (prims.power2RoundVec t).1⟩
-    simulateToProbComp p prims (M := M) do
-      let (msg, σ) ← main pk
-      (FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify pk msg σ
 
 /-! ### Short-secret MLWE problems
 
@@ -456,51 +332,9 @@ variable {M : Type} [DecidableEq M] [SampleableType (CommitHashBytes p)] [Decida
   [NeZero p.gamma1]
 
 /-- **NMA-game / distinguisher plumbing.** Pushing the `keygen` sampling out of the
-Fiat-Shamir-with-aborts runtime: the output measure of `nmaExperiment … keygen` equals that of
-first sampling `(pk, _) ← keygen` (in plain `ProbComp`) and then running the forge-and-verify tail
-through `simulateToProbComp` — which is exactly the body of `distinguisherB` evaluated at `pk`.
-
-This is the bundled-semantics fact that `runtime.evalDist (liftM oa >>= rest)` is the measure bind
-of `𝒟[oa]` with the runtime measures of the continuations, specialised to
-the ML-DSA NMA game. It discharges the runtime plumbing but deliberately makes no claim that two
-different key distributions coincide. -/
-theorem nmaExperiment_eq_keygen_bind
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (keygen : ProbComp (PublicKey p prims × SecretKey p))
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) :
-    (FiatShamirWithAbort.runtime (Commit := Commitment p prims) (Chal := CommitHashBytes p)
-        M).evalDist (nmaExperiment p prims nttOps hr maxAttempts keygen main) =
-      𝒟[(do
-        let (pk, _) ← keygen
-        simulateToProbComp p prims (M := M) (do
-          let (msg, σ) ← main pk
-          (FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify
-            pk msg σ))] := by
-  let : MeasurableSpace (PublicKey p prims × SecretKey p) := ⊤
-  let rest : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) Bool := fun pk => do
-    let (msg, σ) ← main pk
-    (FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify pk msg σ
-  unfold nmaExperiment
-  rw [FiatShamirWithAbort.runtime_evalDist_bind_liftComp
-    (Commit := Commitment p prims) (Chal := CommitHashBytes p) (M := M),
-    evalDist_bind_of_discrete]
-  apply Measure.bind_congr_right
-  filter_upwards [] with pk
-  simpa only [simulateToProbComp, roImpl] using
-    (FiatShamirWithAbort.runtime_evalDist_eq_simulateQ_run'
-      (Commit := Commitment p prims) (Chal := CommitHashBytes p) M (rest pk.1))
-
-/-! ### The exact short-model key-swap hop -/
-
-/-- Short-model NMA-game / distinguisher plumbing: the `nmaExperiment_eq_keygen_bind` rewrite at the
-short scheme. Pushing the `keygen` sampling out of the Fiat-Shamir-with-aborts runtime, the
-output measure of `nmaShortExperiment … keygen` equals that of first sampling `(pk, sk) ← keygen`
-in plain `ProbComp` and then running the forge-and-verify tail at `⟨pk, sk.t0⟩` through
-`simulateToProbComp`. -/
+Fiat-Shamir-with-aborts runtime, the output measure of `nmaShortExperiment … keygen` equals that
+of first sampling `(pk, sk) ← keygen` in plain `ProbComp` and then running the forge-and-verify
+tail at `⟨pk, sk.t0⟩` through `simulateToProbComp`. -/
 theorem nmaShortExperiment_eq_keygen_bind
     (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPairShort p prims nttOps))
     (maxAttempts : ℕ)
@@ -633,248 +467,12 @@ section Extractor
 
 variable {M : Type} [DecidableEq prims.High] [NeZero p.gamma1]
 
-/-- The concrete SelfTargetMSIS problem embedded by ML-DSA verification (Lemma 7, Step 3).
+/-! ### Tailored SelfTargetMSIS problem in the idealized short-key model
 
-After the key has uniform `t` (`keygen1`), a forgery `(msg, some (w', (z, h)))` accepted by
-`verify` is, via the random oracle answer `c̃ = H(msg, w')`, a SelfTargetMSIS solution: the matrix
-`Â = ExpandA(ρ)` is the challenge, the public key `pk` is the target, the hash input is `(msg, w')`,
-and the response is `(z, h)`. Validity recomputes the commitment from `(pk, c̃, (z, h))` via
-`UseHint ∘ computeWApprox` (commitment recoverability) and runs the identification-scheme verifier;
-this is precisely the equation `verify` checks, so an accepted forgery maps to a valid STMSIS
-solution.
-
-The `sampleParams` draws the same seed-based key as `keygen1`/`mldsaMLWE`: it samples `ρ` through
-`ExpandSeed`, a uniform `t`, and publishes `(ExpandA(ρ), pk)` with `pk = ⟨ρ, Power2Round(t).1⟩`. -/
-def mldsaSTMSIS (M : Type) :
-    SelfTargetMSIS.Problem (TqMatrix p.k p.l) (Response p prims) (PublicKey p prims)
-      (M × Commitment p prims) (CommitHashBytes p) where
-  sampleParams := do
-    let (pk, _) ← keygen1 p prims
-    return (prims.expandA pk.rho, pk)
-  isValid := fun aHat pk hashInput cTilde (z, h) =>
-    -- Recover the commitment `w'` from `(pk, c̃, (z, h))`, bind it to the commitment component
-    -- of the hashed preimage (the self-target binding), and run the identification verifier.
-    let w' := prims.useHintVec h
-      (computeWApprox p prims nttOps aHat (prims.sampleInBall cTilde) z pk.t1)
-    decide (hashInput.2 = w') && (identificationScheme p prims nttOps).verify pk w' cTilde (z, h)
-
-/-- **Self-target binding, made explicit.** An accepted `mldsaSTMSIS` solution is exactly the
-identification-verifier acceptance *and* the binding of the recovered commitment `w'` to the
-commitment component of the hashed preimage. Exposing the binding as its own conjunct keeps the
-self-target requirement visible and hard to drop from the tailored relation: an instantiation that
-silently ignored the preimage would fail this characterization. -/
-theorem mldsaSTMSIS_isValid_eq_true_iff (aHat : TqMatrix p.k p.l) (pk : PublicKey p prims)
-    (hashInput : M × Commitment p prims) (cTilde : CommitHashBytes p)
-    (z : RqVec p.l) (h : Vector prims.Hint p.k) :
-    (mldsaSTMSIS p prims nttOps M).isValid aHat pk hashInput cTilde (z, h) = true ↔
-      hashInput.2 = prims.useHintVec h
-          (computeWApprox p prims nttOps aHat (prims.sampleInBall cTilde) z pk.t1) ∧
-        (identificationScheme p prims nttOps).verify pk
-          (prims.useHintVec h
-            (computeWApprox p prims nttOps aHat (prims.sampleInBall cTilde) z pk.t1))
-          cTilde (z, h) = true := by
-  simp only [mldsaSTMSIS, Bool.and_eq_true, decide_eq_true_iff]
-
-/-- **The SelfTargetMSIS extractor `C` (Lemma 7, Step 3).**
-
-`C` runs the NMA forger `main` on the public key `pk` (the STMSIS target). The forger interacts with
-the random oracle `H : (M × Commitment) →ₒ CommitHashBytes`. On a forgery `(msg, some (w', (z, h)))`
-`C` outputs the STMSIS preimage `(msg, w')` together with the response `(z, h)`. An aborting forgery
-`(msg, none)` is mapped to a dummy preimage with a zeroed response; the STMSIS experiment then reads
-back `H(msg, default)`, which the forger may well have queried. That costs nothing: the NMA tail is
-deterministically `false` on an abort, and the reduction's target is an upper bound on the NMA side,
-so extra successes on the STMSIS side only add slack in the favorable direction. The matrix in
-`params.1` is ignored by `C` (it equals `ExpandA(params.2.ρ)`).
-
-The STMSIS experiment then looks up `c̃ = H(msg, w')` in the oracle cache and checks
-`mldsaSTMSIS.isValid Â pk c̃ (z, h)`, which recomputes `w'` from `(pk, c̃, (z, h))` and runs the
-identification verifier — exactly what the NMA `verify` does after querying `H(msg, w')`. -/
-def extractorC [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) :
-    SelfTargetMSIS.Adversary (mldsaSTMSIS p prims nttOps M) where
-  run := fun (params : TqMatrix p.k p.l × PublicKey p prims) => do
-    let pk := params.2
-    let (msg, σ) ← main pk
-    match σ with
-    | some (w', (z, h)) =>
-      -- Force the RO answer `H(msg, w')` to be cached (the STMSIS experiment reads it back), then
-      -- return the SelfTargetMSIS preimage/response.
-      let _c ← HasQuery.query (spec := (M × Commitment p prims →ₒ CommitHashBytes p)) (msg, w')
-      return ((msg, w'), (z, h))
-    | none =>
-      -- Aborting forgery: no valid preimage. Emit a dummy; the NMA tail is deterministically
-      -- `false` here, so any STMSIS-side success on the dummy only loosens the bound favorably.
-      return ((msg, default), default)
-
-/-- **The STMSIS read-back comparison.** Fix a public key `pk`, a per-commitment verifier `ver` and
-a validity predicate `valid`, and let `tail` reject an aborted forgery and otherwise query
-`H(msg, w')` and run `ver`. If `ver` accepting implies `valid` at the preimage `(msg, w')`, then
-`tail` after `main pk` accepts no more often than the SelfTargetMSIS experiment tail of `extractorC`
-at parameters `(params, pk)`.
-
-Both tails first simulate `main pk` against the same random oracle from the empty cache; the proof
-compares them after that shared prefix (`OracleComp.evalDist_bind_apply_mono_of_support`). On an
-aborting forgery `tail` is deterministically `false`. On a forgery `some (w', r)` both branches
-issue the *same* `H(msg, w')` query on the *same* cache, so the random answer `c̃` and the resulting
-cache coincide, and the experiment reads `c̃` back. -/
-theorem stmsis_tail_le_of_verify_imp_valid
-    [DecidableEq M] [SampleableType (CommitHashBytes p)]
-    [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
-    (params : TqMatrix p.k p.l) (pk : PublicKey p prims)
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims)))
-    (tail : M → Option (Commitment p prims × Response p prims) →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) Bool)
-    (ver : Commitment p prims → CommitHashBytes p → Response p prims → Bool)
-    (valid : M × Commitment p prims → CommitHashBytes p → Response p prims → Bool)
-    (htail_none : ∀ msg, tail msg none = pure false)
-    (htail_some : ∀ msg w' r, tail msg (some (w', r)) = do
-      let c ← HasQuery.query (spec := (M × Commitment p prims →ₒ CommitHashBytes p)) (msg, w')
-      pure (ver w' c r))
-    (hvalid : ∀ msg w' c r, ver w' c r = true → valid (msg, w') c r = true) :
-    𝒟[simulateToProbComp p prims (M := M) (do
-        let (msg, σ) ← main pk
-        tail msg σ)] {true} ≤
-      𝒟[do
-        let ((hashInput, response), cache) ←
-          (simulateQ (roImpl p prims (M := M))
-            ((extractorC p prims nttOps main).run (params, pk))).run ∅
-        match cache hashInput with
-        | some hashOutput => pure (valid hashInput hashOutput response)
-        | none => pure false] {true} := by
-  classical
-  -- Decompose both tails over the shared simulation of `main pk` from the empty cache.
-  unfold simulateToProbComp extractorC
-  simp only [bind_pure_comp, simulateQ_bind, StateT.run_bind, StateT.run'_eq, map_bind,
-    bind_assoc]
-  refine OracleComp.evalDist_bind_apply_mono_of_support (spec := unifSpec) _ _ _
-    (measurableSet_singleton true) fun a _ => ?_
-  obtain ⟨⟨msg, σ⟩, cache0⟩ := a
-  cases σ with
-  | none =>
-    -- Aborting forgery: `tail` is deterministically `false`, so it has weight `0`.
-    simp only [htail_none, simulateQ_pure, StateT.run_pure, map_pure, evalDist_pure,
-      Measure.dirac_apply]
-    simp
-  | some wzh =>
-    obtain ⟨w', z, h⟩ := wzh
-    -- Both branches are now maps over the same `H(msg, w')` run; compare per random answer.
-    simp only [htail_some, simulateQ_map, StateT.run_map, bind_pure_comp]
-    simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc]
-    refine OracleComp.evalDist_bind_apply_mono_of_support (spec := unifSpec) _ _ _
-      (measurableSet_singleton true) fun cc hcc => ?_
-    simp only [pure_bind]
-    -- The query simulation caches its answer: `cc.2 (msg, w') = some cc.1`.
-    have hquery : simulateQ (roImpl p prims (M := M)) (query (msg, w') :
-          OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) _) =
-        (randomOracle : QueryImpl (M × Commitment p prims →ₒ CommitHashBytes p) _) (msg, w') :=
-      roSim.simulateQ_liftM_spec_query _ _
-    rw [hquery, randomOracle] at hcc
-    rw [QueryImpl.withCaching_run_caches _ _ _ _ hcc]
-    simp only [evalDist_pure, Measure.dirac_apply]
-    by_cases hverify : ver w' cc.1 (z, h) = true
-    · simp [hverify, hvalid msg w' cc.1 (z, h) hverify]
-    · simp only [Bool.not_eq_true] at hverify
-      rw [hverify]
-      simp
-
-/-- **Per-key STMSIS read-back comparison.** For a fixed public key `pk`, the NMA forge-and-verify
-tail accepts no more often than the SelfTargetMSIS experiment tail of `extractorC` at the matching
-parameters `(ExpandA(ρ), pk)`: `mldsaSTMSIS.isValid` recovers `w'` as exactly the `useHintVec …`
-value that `verify` checks against, so an accepted NMA forgery is a valid STMSIS solution. -/
-private theorem stmsis_tail_le
-    [DecidableEq M] [SampleableType (CommitHashBytes p)]
-    [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims)))
-    (pk : PublicKey p prims) :
-    𝒟[simulateToProbComp p prims (M := M) (do
-        let (msg, σ) ← main pk
-        (FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify
-          pk msg σ)]
-        {true} ≤
-      𝒟[do
-        let ((hashInput, response), cache) ←
-          (simulateQ (roImpl p prims (M := M))
-            ((extractorC p prims nttOps main).run (prims.expandA pk.rho, pk))).run ∅
-        match cache hashInput with
-        | some hashOutput =>
-            pure ((mldsaSTMSIS p prims nttOps M).isValid (prims.expandA pk.rho) pk
-              hashInput hashOutput response)
-        | none => pure false] {true} :=
-  stmsis_tail_le_of_verify_imp_valid p prims nttOps (prims.expandA pk.rho) pk main
-    ((FiatShamirWithAbort (identificationScheme p prims nttOps) hr M maxAttempts).verify pk)
-    ((identificationScheme p prims nttOps).verify pk)
-    ((mldsaSTMSIS p prims nttOps M).isValid (prims.expandA pk.rho) pk)
-    (fun _ => rfl) (fun _ _ _ => rfl)
-    (fun msg w' c ⟨z, h⟩ hverify => by
-      simp only [mldsaSTMSIS, identificationScheme] at hverify ⊢
-      revert hverify
-      grind)
-
-/-- **The SelfTargetMSIS extraction bound (Lemma 7, Step 3).** The uniform-`t` EUF-NMA advantage is
-bounded by the SelfTargetMSIS advantage of the extractor `C`.
-
-A forgery accepted by the NMA game (after the `H(msg, w')` query inside `verify`) is exactly a valid
-SelfTargetMSIS solution for `mldsaSTMSIS`: `C` reproduces the forger's oracle trace, the
-experiment's RO-consistency lookup recovers the same `c̃ = H(msg, w')`, `isValid` recovers `w'` and
-runs the identical verifier. The reduction to the per-key comparison `stmsis_tail_le` is the
-bundled-semantics rewrite (`nmaExperiment_eq_keygen_bind`) plus monotonicity over the shared
-`keygen1` prefix; the per-key step then handles the cache read-back and commitment
-recoverability. -/
-theorem nmaAdvantage_keygen1_le_stmsis
-    [DecidableEq M] [SampleableType (CommitHashBytes p)]
-    [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
-    (hr : GenerableRelation (PublicKey p prims) (SecretKey p) (validKeyPair p prims nttOps))
-    (maxAttempts : ℕ)
-    (main : PublicKey p prims →
-      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
-        (M × Option (Commitment p prims × Response p prims))) :
-    nmaAdvantage p prims nttOps hr maxAttempts (keygen1 p prims) main ≤
-      SelfTargetMSIS.advantage (extractorC p prims nttOps main) := by
-  -- Both acceptance probabilities reduce, through the shared `withStateOracle` random-oracle
-  -- semantics, to:
-  --   sample the uniform-`t` key `(pk, _)`; run `main pk` against the RO; on `some (w', (z,h))`
-  --   read `c̃ = H(msg, w')` from the cache and accept iff `ids.verify pk w' c̃ (z,h)`.
-  -- The NMA game performs exactly this (its `verify` queries `H(msg, w')` then runs `ids.verify`);
-  -- the STMSIS experiment performs exactly this (its RO-consistency lookup yields `c̃`, and
-  -- `mldsaSTMSIS.isValid` recovers `w'` from `(pk, c̃, (z,h))` and runs `ids.verify`).  After the
-  -- bundled-semantics rewrite (`nmaExperiment_eq_keygen_bind`) both sides bind over the same
-  -- `keygen1` prefix, so measure-bind monotonicity reduces to the per-key comparison
-  -- `stmsis_tail_le`, which packages the cache read-back and commitment recoverability.
-  classical
-  rw [nmaAdvantage, nmaExperiment_eq_keygen_bind, SelfTargetMSIS.advantage,
-    SelfTargetMSIS.experiment]
-  -- The STMSIS `sampleParams` is exactly `keygen1` followed by publishing `(ExpandA(ρ), pk)`, so
-  -- both event measures bind over the same `keygen1` prefix; compare them per-key.
-  rw [show (mldsaSTMSIS p prims nttOps M).sampleParams =
-      (keygen1 p prims) >>= fun pkSk => pure (prims.expandA pkSk.1.rho, pkSk.1) from rfl]
-  rw [bind_assoc]
-  refine OracleComp.evalDist_bind_apply_mono_of_support (spec := unifSpec) _ _ _
-    (measurableSet_singleton true) ?_
-  rintro ⟨pk, sk⟩ _
-  rw [pure_bind]
-  convert stmsis_tail_le p prims nttOps hr maxAttempts main pk using 2
-  rw [roImpl, OracleSpec.romImpl, unifFwdImpl]
-  apply congrArg (fun mx : ProbComp Bool => 𝒟[mx])
-  refine bind_congr fun x => ?_
-  obtain ⟨⟨hashInput, response⟩, cache⟩ := x
-  dsimp only
-  cases cache hashInput <;> rfl
-
-/-! ### Tailored SelfTargetMSIS leg in the idealized short-key model
-
-The declarations below add the short-model counterpart of the SelfTargetMSIS extraction:
-the tailored problem `mldsaSTMSISShort` (self-target binding + the short-scheme verifier), its
-algebraic characterization lemmas, the extractor `extractorCShort`, and the NMA-to-STMSIS
-extraction bound `nmaAdvantage_keygenShort1_le_stmsis`. They reuse the shared extractor
-`extractorC` and the seed-based helpers from the enclosing section. -/
+The declarations below define the tailored problem `mldsaSTMSISShort` (self-target binding plus the
+short-scheme verifier), its algebraic characterization lemmas, the shared extractor `extractorC`,
+the short-model extractor `extractorCShort`, and the NMA-to-STMSIS extraction bound
+`nmaAdvantage_keygenShort1_le_stmsis`. -/
 
 /-- **The SelfTargetMSIS problem embedded by ML-DSA verification in the idealized short-key
 model.** The validity predicate recovers the
@@ -1026,6 +624,115 @@ theorem mldsaSTMSISShort_isValid_expandA_iff (pk : PublicKey p prims)
     Bool.and_eq_true, decide_eq_true_eq]
   tauto
 
+/-- **The SelfTargetMSIS extractor `C` (Lemma 7, Step 3).**
+
+`C` runs the NMA forger `main` on the public key `pk` (the STMSIS target). The forger interacts with
+the random oracle `H : (M × Commitment) →ₒ CommitHashBytes`. On a forgery `(msg, some (w', (z, h)))`
+`C` outputs the STMSIS preimage `(msg, w')` together with the response `(z, h)`. An aborting forgery
+`(msg, none)` is mapped to a dummy preimage with a zeroed response; the STMSIS experiment then reads
+back `H(msg, default)`, which the forger may well have queried. That costs nothing: the NMA tail is
+deterministically `false` on an abort, and the reduction's target is an upper bound on the NMA side,
+so extra successes on the STMSIS side only add slack in the favorable direction. `C` ignores
+the matrix in `params.1`.
+
+The STMSIS experiment then looks up `c̃ = H(msg, w')` in the oracle cache and checks
+`mldsaSTMSISShort.isValid Â pk c̃ (z, h)`, which recomputes `w'` from `(pk, c̃, (z, h))` and runs
+the identification verifier, as the NMA `verify` does after querying `H(msg, w')`.
+`extractorCShort` runs `C` after resampling `t₀`, and `MLDSA.NMA.extractorCRom` runs it against
+the uniform-matrix problem `MLDSA.NMA.mldsaSTMSISMatrix`, which has the same parameter, preimage
+and response types. -/
+def extractorC [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
+    (main : PublicKey p prims →
+      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
+        (M × Option (Commitment p prims × Response p prims))) :
+    SelfTargetMSIS.Adversary (mldsaSTMSISShort p prims nttOps M) where
+  run := fun (params : TqMatrix p.k p.l × PublicKey p prims) => do
+    let pk := params.2
+    let (msg, σ) ← main pk
+    match σ with
+    | some (w', (z, h)) =>
+      -- Force the RO answer `H(msg, w')` to be cached (the STMSIS experiment reads it back), then
+      -- return the SelfTargetMSIS preimage/response.
+      let _c ← HasQuery.query (spec := (M × Commitment p prims →ₒ CommitHashBytes p)) (msg, w')
+      return ((msg, w'), (z, h))
+    | none =>
+      -- Aborting forgery: no valid preimage. Emit a dummy; the NMA tail is deterministically
+      -- `false` here, so any STMSIS-side success on the dummy only loosens the bound favorably.
+      return ((msg, default), default)
+
+/-- **The STMSIS read-back comparison.** Fix a public key `pk`, a per-commitment verifier `ver` and
+a validity predicate `valid`, and let `tail` reject an aborted forgery and otherwise query
+`H(msg, w')` and run `ver`. If `ver` accepting implies `valid` at the preimage `(msg, w')`, then
+`tail` after `main pk` accepts no more often than the SelfTargetMSIS experiment tail of `extractorC`
+at parameters `(params, pk)`.
+
+Both tails first simulate `main pk` against the same random oracle from the empty cache; the proof
+compares them after that shared prefix (`OracleComp.evalDist_bind_apply_mono_of_support`). On an
+aborting forgery `tail` is deterministically `false`. On a forgery `some (w', r)` both branches
+issue the *same* `H(msg, w')` query on the *same* cache, so the random answer `c̃` and the resulting
+cache coincide, and the experiment reads `c̃` back. -/
+theorem stmsis_tail_le_of_verify_imp_valid
+    [DecidableEq M] [SampleableType (CommitHashBytes p)]
+    [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
+    (params : TqMatrix p.k p.l) (pk : PublicKey p prims)
+    (main : PublicKey p prims →
+      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p))
+        (M × Option (Commitment p prims × Response p prims)))
+    (tail : M → Option (Commitment p prims × Response p prims) →
+      OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) Bool)
+    (ver : Commitment p prims → CommitHashBytes p → Response p prims → Bool)
+    (valid : M × Commitment p prims → CommitHashBytes p → Response p prims → Bool)
+    (htail_none : ∀ msg, tail msg none = pure false)
+    (htail_some : ∀ msg w' r, tail msg (some (w', r)) = do
+      let c ← HasQuery.query (spec := (M × Commitment p prims →ₒ CommitHashBytes p)) (msg, w')
+      pure (ver w' c r))
+    (hvalid : ∀ msg w' c r, ver w' c r = true → valid (msg, w') c r = true) :
+    𝒟[simulateToProbComp p prims (M := M) (do
+        let (msg, σ) ← main pk
+        tail msg σ)] {true} ≤
+      𝒟[do
+        let ((hashInput, response), cache) ←
+          (simulateQ (roImpl p prims (M := M))
+            ((extractorC p prims nttOps main).run (params, pk))).run ∅
+        match cache hashInput with
+        | some hashOutput => pure (valid hashInput hashOutput response)
+        | none => pure false] {true} := by
+  classical
+  -- Decompose both tails over the shared simulation of `main pk` from the empty cache.
+  unfold simulateToProbComp extractorC
+  simp only [bind_pure_comp, simulateQ_bind, StateT.run_bind, StateT.run'_eq, map_bind,
+    bind_assoc]
+  refine OracleComp.evalDist_bind_apply_mono_of_support (spec := unifSpec) _ _ _
+    (measurableSet_singleton true) fun a _ => ?_
+  obtain ⟨⟨msg, σ⟩, cache0⟩ := a
+  cases σ with
+  | none =>
+    -- Aborting forgery: `tail` is deterministically `false`, so it has weight `0`.
+    simp only [htail_none, simulateQ_pure, StateT.run_pure, map_pure, evalDist_pure,
+      Measure.dirac_apply]
+    simp
+  | some wzh =>
+    obtain ⟨w', z, h⟩ := wzh
+    -- Both branches are now maps over the same `H(msg, w')` run; compare per random answer.
+    simp only [htail_some, simulateQ_map, StateT.run_map, bind_pure_comp]
+    simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc]
+    refine OracleComp.evalDist_bind_apply_mono_of_support (spec := unifSpec) _ _ _
+      (measurableSet_singleton true) fun cc hcc => ?_
+    simp only [pure_bind]
+    -- The query simulation caches its answer: `cc.2 (msg, w') = some cc.1`.
+    have hquery : simulateQ (roImpl p prims (M := M)) (query (msg, w') :
+          OracleComp (unifSpec + (M × Commitment p prims →ₒ CommitHashBytes p)) _) =
+        (randomOracle : QueryImpl (M × Commitment p prims →ₒ CommitHashBytes p) _) (msg, w') :=
+      roSim.simulateQ_liftM_spec_query _ _
+    rw [hquery, randomOracle] at hcc
+    rw [QueryImpl.withCaching_run_caches _ _ _ _ hcc]
+    simp only [evalDist_pure, Measure.dirac_apply]
+    by_cases hverify : ver w' cc.1 (z, h) = true
+    · simp [hverify, hvalid msg w' cc.1 (z, h) hverify]
+    · simp only [Bool.not_eq_true] at hverify
+      rw [hverify]
+      simp
+
 /-- **The SelfTargetMSIS extractor for the idealized short-key model.** Sample a uniform
 preimage of the target high half `t₁` and round it to obtain `t₀`. Run the forger on the full
 key and use `extractorC` to query `H(msg, w')` and output the preimage and response. -/
@@ -1142,24 +849,23 @@ end NMA
 
 /-! ## Status
 
-The live short-secret reduction and the extraction bound are fully proven:
+The short-model reduction and the extraction bound are fully proven:
 
 - **MLWE key swap (`nma_keyswap_hop_short`).** The exact NMA-game gap for
   `keygenShort` / `keygenShort1` is the advantage of `distinguisherBShort` against
-  `mldsaMLWEShort`. The older `mldsaMLWE` / `distinguisherB` declarations are scaffolding only:
-  their full-ring real branch is not the seed-derived `keygen0` distribution.
+  `mldsaMLWEShort`.
 - **Uniform-matrix MLWE (`MLDSA.NMA.nma_security_rom`).** The uniform-matrix problem
   `mldsaMatrixMLWE` is reached in the random-oracle model, with no idealization slack, in
   `LatticeCrypto.MLDSA.SecurityExpandARO`: `ExpandA` is an oracle that both reductions program at
   a self-chosen seed, and the ROM EUF-NMA advantage is at most the `mldsaMatrixMLWE` advantage
   plus a SelfTargetMSIS advantage.
-- **STMSIS extraction (`nmaAdvantage_keygen1_le_stmsis`).** The uniform-`t` NMA advantage is bounded
-  by the SelfTargetMSIS advantage of `extractorC`; after `nmaExperiment_eq_keygen_bind` both sides
-  bind over the same `keygen1` prefix, so `OracleComp.evalDist_bind_apply_mono_of_support` reduces
-  to the per-key lemma `stmsis_tail_le`. That lemma and its short-model and uniform-matrix
-  counterparts are instances of `stmsis_tail_le_of_verify_imp_valid`, which couples the single
-  `H(msg, w')` query (the cached answer is read back and `verify = true → isValid = true` closes
-  the per-answer inequality).
+- **STMSIS extraction (`nmaAdvantage_keygenShort1_le_stmsis`).** The uniform-`t` NMA advantage is
+  bounded by the SelfTargetMSIS advantage of `extractorCShort`. After the low half `t₀` is
+  resampled from the fiber of `t₁`, both sides bind over the same `keygenShort1` prefix, so
+  `OracleComp.evalDist_bind_apply_mono_of_support` reduces the bound to the per-key lemma
+  `stmsis_tail_le_short`. That lemma and its uniform-matrix counterpart are instances of
+  `stmsis_tail_le_of_verify_imp_valid`, which couples the single `H(msg, w')` query: the cached
+  answer is read back, and `verify = true → isValid = true` closes the per-answer inequality.
 -/
 
 end MLDSA
