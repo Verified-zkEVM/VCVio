@@ -153,10 +153,13 @@ section Pins
 
 `limitedPrimitives` is compiled here and nowhere else, so the first pin fails if the bundle is
 marked `noncomputable`. The control after it shows that refusal. The second pin restates the
-parameter set that the local `p` stands for. -/
+parameter set that the local `p` stands for. The third pin is the only use of `limitedPrimitives_eq`
+through an ordinary import: it states that the bundle is the concrete SHA-2 primitives at that
+parameter set. -/
 
 example : Primitives limitedVp.params := limitedPrimitives
 example : limitedVp.params = slhdsaSha2_128_24 := limitedVp_params
+example : limitedPrimitives = Concrete.sha2Primitives slhdsaSha2_128_24 := limitedPrimitives_eq
 
 /-- A `noncomputable` copy of the bundle, for the control below. -/
 noncomputable def limitedPrimitivesOpaque : Primitives limitedVp.params := limitedPrimitives
@@ -333,6 +336,15 @@ example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs)
         (limitedPrimitives.adrsToKey address) input =
       limitedPrimitives.H pkSeed address input.1 input.2 :=
   xmssHTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
+
+/-! ### The two profile facts
+
+These are the only uses of `limitedPrimitives_byteLaws` and `limitedEncodedConditions`: each states
+a hypothesis that the security theorems at this profile take, so each fails if the library stops
+proving it at the concrete bundle. -/
+
+example : limitedPrimitives.core.ByteLaws := limitedPrimitives_byteLaws
+example : EncodedTargetLedgerConditions limitedVp limitedPrimitives := limitedEncodedConditions
 
 end Pins
 

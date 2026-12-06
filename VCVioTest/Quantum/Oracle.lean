@@ -13,18 +13,19 @@ public import VCVio.Quantum.Oracle.Comb
 
 Oracles `Fin 2 → Fin 2`, queried on the register `Fin 2 × Fin 2`.
 
-* **Deutsch's algorithm**, as a one-query comb, reports `H 0 + H 1` with certainty.
-* **Classical algorithms.** The program of the algorithm that queries `0` reports `H 0`. Its
-  distribution in the quantum random-oracle model is its distribution under the lazily sampled
-  random oracle, with no query-bound hypothesis. The adaptive algorithm that queries `H 0` next
-  reports `H (H 0)`. Running the program of a sequenced algorithm is sequencing the runs
-  (`Quantum.QuantumRuntime.run_bind`).
+* **Deutsch's algorithm**, as a one-query comb, reports `H 0 + H 1` with certainty. Its program has
+  budget one on its single port and is lossless.
+* **Classical algorithms.** The program of the algorithm that queries `0` reports `H 0` and has
+  budget one. Its distribution in the quantum random-oracle model is its distribution under the
+  lazily sampled random oracle, with no query-bound hypothesis. The adaptive algorithm that
+  queries `H 0` next reports `H (H 0)`. Running the program of a sequenced algorithm is sequencing
+  the runs (`Quantum.QuantumRuntime.run_bind`).
 * **An adaptive program** measures a bit and calls the oracle only when it reads `1`: it has
   budget one, and not budget zero.
 * **An ancilla.** `queryWithAncilla`, which the quantum guide names, allocates an ancilla, carries
-  it through a call as the remainder of the register and discards it. Only its construction is
-  checked here. Calls with an ancilla remainder are checked in the section on a register that
-  depends on an outcome.
+  it through a call as the remainder of the register and discards it. It is lossless and has budget
+  one. Calls with an ancilla remainder are also checked in the section on a register that depends
+  on an outcome.
 * **Two ports.** A program calling each port once has budget one per port, and not budget one
   on one port alone. A program that calls only one port runs in the same way whatever the other
   port does.
@@ -114,6 +115,11 @@ example (p : SubInstrument A B α) (f : α → β) :
 example (p : SubInstrument A B α) (f : α → β) :
     p.map f = p.bind (fun a ↦ SubInstrument.pure (f a)) := by
   rw [SubInstrument.map, DSubInstrument.map_eq_bind_ret]
+
+/-- Exposing the map facade permits the dependent identity law to rewrite. This is the only check
+of the `rw [SubInstrument.map, DSubInstrument.map_id]` spelling that the documentation gives. -/
+example (p : SubInstrument A B α) : p.map id = p := by
+  rw [SubInstrument.map, DSubInstrument.map_id]
 
 /-- Simplification also handles identity relabelling directly. -/
 example (p : SubInstrument A B α) : p.map id = p := by
@@ -240,6 +246,14 @@ whole register, with the trivial remainder. -/
 noncomputable def deutschComp : QComp qrom2 (QReg.of Reg) (QReg.of Reg) (Fin 2) :=
   deutsch.toComp () (QReg.of Unit) (Equiv.prodPUnit Reg).symm (Equiv.prodPUnit Reg)
 
+/-- The program of Deutsch's algorithm makes one call, and is lossless. This is the only check that
+`Quantum.QuantumComb.isQueryBound_toComp` and `Quantum.QuantumComb.lossless_toComp` apply to a
+concrete comb. -/
+example :
+    deutschComp.IsQueryBound (Pi.single (() : qrom2.Port) 1) ∧ deutschComp.Lossless .instruments :=
+  ⟨deutsch.isQueryBound_toComp (spec := qrom2) () _ _ _,
+    deutsch.lossless_toComp (spec := qrom2) () _ _ _⟩
+
 /-! ## Classical algorithms -/
 
 /-- The classical algorithm that queries the oracle at `0` and returns the answer. -/
@@ -252,6 +266,14 @@ example (H : Fin 2 → Fin 2) :
     (additiveOracleRuntime H).evalDist₂ .instruments queryZero.toQuantum (SubState.basis ()) =
       Measure.dirac (H 0) :=
   evalDist_additiveOracleRuntime_toQuantum H queryZero
+
+/-- The program makes one call. This is the only check that
+`OracleComp.isQueryBound_toQuantum` turns a classical query bound into a bound on the
+program; the classical bound is proved inline. -/
+example : queryZero.toQuantum.IsQueryBound fun _ ↦ 1 :=
+  OracleComp.isQueryBound_toQuantum (by
+    rw [queryZero, ← bind_pure (liftM _), OracleComp.isTotalQueryBound_query_bind_iff]
+    exact ⟨Nat.one_pos, fun _ ↦ trivial⟩)
 
 /-- The distribution of the program in the quantum random-oracle model is the distribution of the
 algorithm under the lazily sampled random oracle; no query bound is used. -/
@@ -356,6 +378,22 @@ noncomputable def queryWithAncilla : QComp qrom2 (QReg.of Reg) (QReg.of Reg) Uni
     (QuantumComp₂.query (L := LocalSig.instruments) () (QReg.of (Fin 2))
         (Equiv.refl (Reg × Fin 2))).bind fun _ ↦
       QComp.act (B := QReg.of Reg) (discard Reg)
+
+/-- The program with an ancilla is lossless. With the budget example below, this is the only check
+that a program whose call has an ancilla as the remainder gets both properties from the generic
+lemmas. -/
+example : queryWithAncilla.Lossless .instruments :=
+  QuantumComp₂.lossless_bind (QComp.lossless_act (SubInstrument.lossless_ofIsometry _ _)) fun _ ↦
+    QuantumComp₂.lossless_bind (QuantumComp₂.lossless_query _ _ _) fun _ ↦
+      QComp.lossless_act (DSubInstrument.lossless_ofKraus _ _).map
+
+/-- The program with an ancilla makes one call. -/
+example : queryWithAncilla.IsQueryBound fun _ ↦ 1 := by
+  rw [queryWithAncilla, QComp.isQueryBound_act_bind_iff]
+  intro _
+  exact (QuantumComp₂.isQueryBound_bind
+    ((QuantumComp₂.isQueryBound_query_iff _ _ _ (fun _ ↦ 1)).mpr Nat.one_pos)
+      fun _ ↦ QComp.isQueryBound_act _ 0).mono fun _ ↦ le_of_eq (add_zero _)
 
 /-! ## Two ports -/
 
@@ -1220,6 +1258,15 @@ example (b : Fin 2) :
       eraseCounter.amplifyLeft (QReg.of (Unit × Fin 2)) ∘ₗ
         (counterRuntime.run₂ .instruments coinProg).branch b :=
   QuantumRuntime.simulation₂ .instruments eraseCounter_step coinProg b
+
+/-- Both runtimes leave exactly the same reduced operator on every adaptive-program branch. This is
+the only check of `Quantum.QuantumRuntime.reducedPost₂_eq_of_simulation`, which takes the trace
+preservation and initial-state hypotheses that `simulation₂` does not. -/
+example (ρ : SubState (Fin 2)) (b : Fin 2) :
+    idleRuntime.reducedPost₂ .instruments coinProg ρ b =
+      counterRuntime.reducedPost₂ .instruments coinProg ρ b :=
+  QuantumRuntime.reducedPost₂_eq_of_simulation .instruments eraseCounter_step
+    eraseCounter_isTP eraseCounter_init coinProg ρ b
 
 /-- Forgetting the unused counter leaves the entire observed distribution unchanged. -/
 example (ρ : SubState (Fin 2)) :
