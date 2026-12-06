@@ -14,8 +14,8 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.PRFDerivedIdealization
 Strong unforgeability of the PRF-derived interval scheme is bounded by the advantage of its
 PRF distinguisher plus the ten terms of the direct interval bound. The scheme derives its public
 parameter and retry randomizers as well as its secret material. A uniformly sampled PRF response
-must project to the hash's seed law, uniform chain starts, uniform retries and uniform fillers.
-The ideal-game correspondence at full range uses only the first three laws.
+must project to the hash's seed law, uniform chain starts and uniform retries. The filler
+projection must be uniform at each queried frontier node. At full range the frontier is empty.
 -/
 
 public section
@@ -74,8 +74,9 @@ theorem ideal_adaptive_strong_correspondence [SampleableType H]
   exact ideal_adaptive_strong_correspondence_of_used_frontier hash enc projection budget I adv
     hseed hstart hretry (fun _ => hfiller)
 
-/-- The PRF distinguishing advantage bounds the increase over the direct signing game. -/
-theorem adaptive_strong_additive_bound
+section
+
+variable
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] [SampleableType Response]
@@ -86,6 +87,28 @@ theorem adaptive_strong_additive_bound
     (budget : ℕ) (I : Interval h)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
+
+/-- The PRF distinguishing advantage bounds the increase over the direct signing game. -/
+theorem adaptive_strong_additive_bound_of_used_frontier
+    (hseed : PublicSeedSamplingLaw hash projection)
+    (hstart : ChainStartSamplingLaw projection)
+    (hretry : RetrySamplingLaw projection) (hfiller : UsedFillerSamplingLaw I projection) :
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget I)
+      ProbCompRuntime.probComp adv ≤
+    prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
+      SyncSignatureAlg.strongUnforgeableAdvantage
+        (GXMSS.Interval.scheme hash enc budget I) ProbCompRuntime.probComp adv := by
+  have hcorr := ideal_adaptive_strong_correspondence_of_used_frontier hash enc projection budget I
+    adv hseed hstart hretry hfiller
+  have h := Measure.apply_true_le_add_boolDist
+    𝒟[prf.prfRealExperiment (prfReduction hash enc projection budget I adv)]
+    𝒟[PRFScheme.prfIdealExperiment (prfReduction hash enc projection budget I adv)]
+  rw [← PRFScheme.prfAdvantage, prfRealExperiment_prfReduction, hcorr, add_comm] at h
+  exact h
+
+/-- Four global projection laws give the additive PRF bound on any interval. -/
+theorem adaptive_strong_additive_bound
     (hseed : PublicSeedSamplingLaw hash projection)
     (hstart : ChainStartSamplingLaw projection)
     (hretry : RetrySamplingLaw projection) (hfiller : FillerSamplingLaw projection) :
@@ -95,13 +118,10 @@ theorem adaptive_strong_additive_bound
     prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
       SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.Interval.scheme hash enc budget I) ProbCompRuntime.probComp adv := by
-  have hcorr := ideal_adaptive_strong_correspondence hash enc projection budget I adv
-    hseed hstart hretry hfiller
-  have h := Measure.apply_true_le_add_boolDist
-    𝒟[prf.prfRealExperiment (prfReduction hash enc projection budget I adv)]
-    𝒟[PRFScheme.prfIdealExperiment (prfReduction hash enc projection budget I adv)]
-  rw [← PRFScheme.prfAdvantage, prfRealExperiment_prfReduction, hcorr, add_comm] at h
-  exact h
+  exact adaptive_strong_additive_bound_of_used_frontier hash enc prf projection budget I adv
+    hseed hstart hretry (fun _ => hfiller)
+
+end
 
 /-- The named adaptive PRF advantage plus the original-domain ten-term interval bound. -/
 @[expose] noncomputable def strongUnforgeabilityBound
@@ -119,8 +139,9 @@ theorem adaptive_strong_additive_bound
   prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound hash enc budget qs I hv hw adv
 
-/-- The named PRF advantage adds to the original-domain ten-term interval bound. -/
-theorem strong_unforgeability_reduction_bound
+section
+
+variable
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Signature R H h v)]
@@ -130,6 +151,29 @@ theorem strong_unforgeability_reduction_bound
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget qs : ℕ) (I : Interval h) (hv : 0 < v) (hw : 0 < w)
+
+/-- The named PRF advantage adds to the original-domain ten-term interval bound. -/
+theorem strong_unforgeability_reduction_bound_of_used_frontier
+    (hnonmax : enc.NoMaximumOutput)
+    (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
+      (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
+    (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
+    (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
+    (hretry : RetrySamplingLaw projection) (hfiller : UsedFillerSamplingLaw I projection) :
+    SyncSignatureAlg.strongUnforgeableAdvantage
+      (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget I)
+      ProbCompRuntime.probComp adv ≤
+      strongUnforgeabilityBound hash enc prf projection budget qs I hv hw adv := by
+  unfold strongUnforgeabilityBound
+  have hhop := adaptive_strong_additive_bound_of_used_frontier hash enc prf projection budget I adv
+    hseed hstart hretry hfiller
+  have hgeneric :=
+    GXMSS.Interval.Unforgeability.strong_unforgeability_reduction_bound
+      hash enc budget qs I hv hw hnonmax adv hqueries
+  exact hhop.trans (add_le_add_right hgeneric _)
+
+/-- Four global projection laws give the ten-term direct bound plus the PRF advantage. -/
+theorem strong_unforgeability_reduction_bound
     (hnonmax : enc.NoMaximumOutput)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
@@ -140,13 +184,10 @@ theorem strong_unforgeability_reduction_bound
       (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget I)
       ProbCompRuntime.probComp adv ≤
       strongUnforgeabilityBound hash enc prf projection budget qs I hv hw adv := by
-  unfold strongUnforgeabilityBound
-  have hhop := adaptive_strong_additive_bound hash enc prf projection budget I adv
-    hseed hstart hretry hfiller
-  have hgeneric :=
-    GXMSS.Interval.Unforgeability.strong_unforgeability_reduction_bound
-      hash enc budget qs I hv hw hnonmax adv hqueries
-  exact hhop.trans (add_le_add_right hgeneric _)
+  exact strong_unforgeability_reduction_bound_of_used_frontier hash enc prf projection budget qs I
+    hv hw hnonmax adv hqueries hseed hstart hretry (fun _ => hfiller)
+
+end
 
 /-- Two global codewords derive the geometry and pointwise encoding premise for the PRF bound. -/
 theorem strong_unforgeability_reduction_bound_of_two_codewords
