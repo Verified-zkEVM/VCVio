@@ -100,8 +100,8 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   SelfTargetMSIS reduction for `NMA.mldsaSTMSISMatrix`, plus a statistical loss.
   `euf_cma_matrix` applies `FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk` with
   perfect HVZK and the commitment bound, then `nma_security_matrix`. The abort probability is a
-  hypothesis, not a proved bound: `p_abort` is a threshold on the abort probability of one
-  honest identification execution, and the caller assumes an upper bound `δ_abort` on the
+  hypothesis, not a proved bound: p_abort is a threshold on the abort probability of one
+  honest identification execution, and the caller assumes an upper bound δ_abort on the
   probability that key generation produces a key pair above that threshold. `euf_cma_mldsa44`,
   `euf_cma_mldsa65` and `euf_cma_mldsa87` fix the parameters and the FIPS 204 NTT and take
   primitives satisfying `Primitives.Laws`; `Extern/MLDSA/SecurityCMA.lean` restates them at the
