@@ -357,9 +357,9 @@ theorem simulateQ_tableImpl_expandA_keygenShortRO :
   rw [simulateQ_tableImpl_keygenShortRO, keygenShort_eq_keygenShortWith]
 
 /-- Honest key generation from the empty cache: the four samplers pass through, and the single
-`ExpandA` query at the fresh seed `ρ` draws a uniform matrix `Â` and programs the cache to
-`{ρ ↦ Â}` for the rest of the game. -/
-theorem withExpandACache_keygenShortRO_bind {β : Type}
+`ExpandA` query at the fresh seed `ρ` draws a uniform matrix `Â`. The continuation then starts
+from the cache `{ρ ↦ Â}`. -/
+private theorem withExpandACache_keygenShortRO_bind {β : Type}
     (K : PublicKey p prims × SecretKey p → OracleComp (RomSpec p prims M) β) :
     withExpandACache p prims ∅ (keygenShortRO p prims nttOps (M := M) >>= K) = (do
       let key ← (liftM ($ᵗ (Bytes 32)) : OracleComp (unifSpec + HashSpec p prims M) _)

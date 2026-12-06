@@ -93,8 +93,10 @@ theorem matrixSignature_verify (pk : MatrixPublicKey p prims) (msg : M)
 
 /-- **EUF-NMA against the explicit-matrix signature is the `ExpandA` random-oracle game.** The
 advantage of `adv` equals the ROM EUF-NMA advantage of `romMainOfMatrix adv`. Both games
-draw a uniform matrix, generate short keys at it and verify at it. They differ only in the
-order of independent samples (`NMA.romNmaExperiment_evalDistEq_uniformMatrix`). Besides the
+draw a uniform matrix, generate short keys at it and verify at it. In the ROM game every
+`ExpandA` lookup at the public seed returns the matrix that key generation already drew. Once
+those lookups are resolved, the games differ only in the order of independent samples
+(`NMA.romNmaExperiment_evalDistEq_uniformMatrix`). Besides the
 instances that define the signature, only `[DecidableEq M]` is assumed; the hash runtime
 needs it. -/
 theorem eufNmaAdvantage_matrixSignature_eq_romNmaAdvantage [DecidableEq M]
