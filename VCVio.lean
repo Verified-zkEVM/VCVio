@@ -529,6 +529,7 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.FirstMoment
 public import VCVio.OracleComp.QueryTracking.CountingOracle.FreshTrials
 public import VCVio.OracleComp.QueryTracking.CountingOracle.ObserveTrials
 public import VCVio.OracleComp.QueryTracking.CountingOracle.TrialCharge
+public import VCVio.OracleComp.QueryTracking.CountingOracle.Wald
 public import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.Enforcement
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount
@@ -555,6 +556,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.QueryBound.Hazard
 public import VCVio.OracleComp.QueryTracking.QueryBound.Partition
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
+public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
 public import VCVio.OracleComp.QueryTracking.QueryBound.Truncate
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
@@ -568,6 +570,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.ForeignKe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.NewPartner
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Occupied
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.OccupiedMass
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Orbit
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerDrift
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerProbe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerSet
@@ -575,6 +578,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Partners
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Probe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Selection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPartner
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
@@ -643,6 +647,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
+public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead.Children
