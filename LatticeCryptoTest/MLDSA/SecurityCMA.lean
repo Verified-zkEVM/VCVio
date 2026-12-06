@@ -6,15 +6,15 @@ Authors: Quang Dao
 
 module
 public import LatticeCrypto.MLDSA.SecurityCMA
-public import Extern.MLDSA.Laws
+public import Extern.MLDSA.SecurityCMA
 
 /-!
 # EUF-CMA of the explicit-matrix signature at ML-DSA-65
 
-This example applies `euf_cma_mldsa65` to the concrete FIPS 204 primitives through ordinary
-imports, discharging `Primitives.Laws` with `Concrete.concretePrimitives_laws`. The abort
-threshold `p_abort` for one honest identification execution and the assumed upper bound
-`δ_abort` on the probability of a key pair above that threshold stay hypotheses.
+This example applies `Concrete.euf_cma_mldsa65`, the corollary at the concrete FIPS 204 primitives,
+through ordinary imports. The abort threshold `p_abort` for one honest identification execution and
+the assumed upper bound `δ_abort` on the probability of a key pair above that threshold stay
+hypotheses.
 -/
 
 public section
@@ -27,15 +27,6 @@ namespace MLDSA.SecurityCMATest
 open Concrete
 
 local notation "prims" => concretePrimitives mldsa65
-
-noncomputable local instance : DecidableEq (concretePrimitives mldsa65).High :=
-  inferInstanceAs (DecidableEq Rq)
-
-noncomputable local instance : Inhabited (Commitment mldsa65 prims) :=
-  ⟨Vector.replicate _ (0 : Rq)⟩
-
-noncomputable local instance : Inhabited (Response mldsa65 prims) :=
-  ⟨(0, Vector.replicate _ (Vector.replicate _ false))⟩
 
 /-- Every EUF-CMA adversary of the explicit-matrix ML-DSA-65 signature with at most `qS` signing
 and `qH` hash queries is bounded by the uniform-matrix MLWE and SelfTargetMSIS advantages of the
@@ -68,7 +59,6 @@ theorem mldsa65_euf_cma {M : Type} [DecidableEq M] {maxAttempts : ℕ}
               (simMatrix mldsa65 prims concreteNTTRingOps) adv))) +
       ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLoss qS qH ((2 : ℝ) ^ 256)⁻¹ p_abort 0
         (((2 : ℝ) ^ 449)⁻¹ + δ_abort) hp) :=
-  euf_cma_mldsa65 prims (concretePrimitives_laws _ (Or.inr (Or.inl rfl))) adv qS qH p_abort
-    δ_abort hp₀ hp hδ_abort hAbortKeys hQ
+  Concrete.euf_cma_mldsa65 adv qS qH p_abort δ_abort hp₀ hp hδ_abort hAbortKeys hQ
 
 end MLDSA.SecurityCMATest
