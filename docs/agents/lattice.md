@@ -101,7 +101,8 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   honest identification execution, and the caller assumes an upper bound `δ_abort` on the
   probability that key generation produces a key pair above that threshold. `euf_cma_mldsa44`,
   `euf_cma_mldsa65` and `euf_cma_mldsa87` fix the parameters and the FIPS 204 NTT and take
-  primitives satisfying `Primitives.Laws`. The theorems cover the Fiat-Shamir-with-aborts
+  primitives satisfying `Primitives.Laws`; `Extern/MLDSA/SecurityCMA.lean` restates them at the
+  FIPS 204 `concretePrimitives`. The theorems cover the Fiat-Shamir-with-aborts
   signature over the explicit-matrix identification scheme, not yet the byte-level `fipsSign` and
   `fipsVerify`.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
@@ -109,6 +110,8 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
   proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
   (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` at `concretePrimitives`
+  with the laws discharged.
 
 ### ML-KEM
 
