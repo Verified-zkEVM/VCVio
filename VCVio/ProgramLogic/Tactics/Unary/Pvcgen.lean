@@ -11,6 +11,7 @@ public import VCVio.ProgramLogic.Unary.HandlerRuns
 public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 public import VCVio.ProgramLogic.Unary.WP.Run
 public import ToMathlib.Tactic.Simproc.ReindexSum
+public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
 public meta import Lean.Elab.Tactic.VCGen.Frontend
@@ -65,21 +66,63 @@ cases split again, up to two nested splits.
 A route starts only when its first step applies to the goal (see *Goal shape* below), so a route
 that cannot apply costs nothing. If neither a route nor a split closes the goal, `pvcgen` leaves
 the state that the `compute` route reached.
+
+Each fixed list of lemmas that a step rewrites with is a simp set
+(`VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr`), registered below. A set is indexed once, when its
+lemmas are registered, whereas a list of lemmas in a tactic is elaborated again by every call, and
+`pvcgen` makes many calls on every route it tries.
 -/
+
+/-! ## Simp sets -/
+
+attribute [pvcgen_events] OracleComp.prEvent_not_eq_one_sub
+  OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq
+
+attribute [pvcgen_triple] OracleComp.ProgramLogic.Triple Std.WP.Triple.iff Lean.Order.rel_eq_le
+
+attribute [pvcgen_bridge] OracleComp.ProgramLogic.Triple Std.WP.Triple.iff ExactWPMonad.wp_map
+
+attribute [pvcgen_structure] OracleComp.ProgramLogic.prEvent_eq_wp ExactWPMonad.wp_pure
+  ExactWPMonad.wp_bind ExactWPMonad.wp_map Function.comp_def
+
+attribute [pvcgen_uniform] OracleComp.ProgramLogic.wp_query_uniform
+  OracleComp.ProgramLogic.wp_HasQuery_query_uniform OracleComp.ProgramLogic.wp_uniformFin
+
+attribute [pvcgen_wp] OracleComp.ProgramLogic.prEvent_eq_wp ExactWPMonad.wp_pure
+  ExactWPMonad.wp_bind ExactWPMonad.wp_map ExactWPMonad.wp_ite ExactWPMonad.wp_dite
+  OracleComp.ProgramLogic.wp_replicate_zero OracleComp.ProgramLogic.wp_replicate_succ
+  OracleComp.ProgramLogic.wp_list_mapM_nil OracleComp.ProgramLogic.wp_list_mapM_cons
+  OracleComp.ProgramLogic.wp_list_foldlM_nil OracleComp.ProgramLogic.wp_list_foldlM_cons
+  OracleComp.Lower.wp_uniformSample_eq_tsum OracleComp.ProgramLogic.wp_query
+  OracleComp.ProgramLogic.wp_HasQuery_query OracleComp.ProgramLogic.wp_liftM_query
+  OracleComp.ProgramLogic.wp_monadLift_query OracleComp.ProgramLogic.wp_simulateQ_eq
+  OracleComp.ProgramLogic.wp_simulateQ_run'_eq OracleComp.ProgramLogic.wp_liftComp
+  Function.comp_def OracleComp.ProgramLogic.propInd_and OracleComp.ProgramLogic.wp_add
+  OracleComp.ProgramLogic.wp_mul_const OracleComp.ProgramLogic.wp_const_mul
+  OracleComp.ProgramLogic.wp_const
+
+attribute [pvcgen_runs] loggingOracle.map_fst_run_simulateQ OracleComp.ProgramLogic.prEvent_eq_wp
+  ExactWPMonad.wp_pure ExactWPMonad.wp_bind ExactWPMonad.wp_map Function.comp_def
+  OracleComp.ProgramLogic.wp_run_simulateQ_loggingOracle
+  OracleComp.ProgramLogic.wp_simulateQ_randomOracle_run'_eq_tableExtending
+  OracleComp.tableExtending_empty
+
+attribute [pvcgen_programs] StateT.run'_eq HasQuery.instOfMonadLift_query simulateQ_query
+  OracleQuery.input_query OracleQuery.cont_query LawfulFunctor.id_map
+
+attribute [pvcgen_finish] OracleComp.ProgramLogic.propInd_eq_ite tsum_bool
+  Nat.card_eq_fintype_card Finset.filter_eq' tsum_fintype Finset.sum_ite_eq Finset.sum_ite_eq'
+  pow_succ one_div Fin.is_le
+
+attribute [pvcgen_finish ↓] reindexSum reindexTsum
 
 public meta section
 
 open Lean Elab Tactic Meta
 
-/- The tactics below are built without hygiene, and every constant in them is written from
-`_root_`. A hygienic identifier in a `simp` or `rw` argument list costs two to three times as much
-to elaborate as a plain one, and `pvcgen` elaborates these lists on every route it tries. Written
-from `_root_`, a name refers to the same constant at every call site. -/
-set_option hygiene false
-
 namespace OracleComp.ProgramLogic.Pvcgen
 
-/-- The routes of `pvcgen`, in the order in which it tries them. -/
+/-- The routes of `pvcgen`. Each goal tries them in the order of `routeOrder`. -/
 inductive Route where
   | triple
   | pointwise
@@ -88,7 +131,8 @@ inductive Route where
   | programs
   deriving BEq, Inhabited
 
-/-- Every route, in the order in which `pvcgen` tries them. -/
+/-- Every route, in the order in which `pvcgen` tries them on a goal that does not compare two
+expectations (`routeOrder`). -/
 def Route.all : List Route := [.triple, .pointwise, .lower, .compute, .programs]
 
 /-- The keyword that selects a route. -/
@@ -107,9 +151,8 @@ def Route.takesInvariant : Route → Bool
 /-- Laws of events used before routing: `1 = Pr{…}[…]` is `Pr{…}[…] = 1`, complements are
 differences, and an equality in distribution is an equality of every expectation. -/
 def events : TacticM (TSyntax `tactic) := `(tactic| (
-  try rw [@_root_.eq_comm _root_.ENNReal 1]
-  try simp only [_root_.OracleComp.prEvent_not_eq_one_sub,
-    _root_.OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq] at *
+  try rw [@eq_comm ENNReal 1]
+  try simp only [pvcgen_events] at *
   try intro _))
 
 /-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, and
@@ -128,17 +171,16 @@ def core (pointwise : Bool) (inv? : Option Term) : TacticM (TSyntax `tactic) := 
 transformer program at its initial state. -/
 def bridge : TacticM (TSyntax `tactic) := `(tactic| (
   open scoped OracleComp.Lower in
-  try (simp only [_root_.OracleComp.ProgramLogic.Triple, _root_.Std.WP.Triple.iff,
-         _root_.ExactWPMonad.wp_map]
-       first | rw [_root_.StateT.wp_run_eq] | rw [_root_.ReaderT.wp_run_eq])))
+  try (simp only [pvcgen_bridge]
+       first | rw [StateT.wp_run_eq] | rw [ReaderT.wp_run_eq])))
 
 /-- An event of probability one as a core triple. -/
 def oneTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← _root_.OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one])
+  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one])
 
 /-- A lower bound on an event as a core triple. -/
 def lowerTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← _root_.OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])
+  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])
 
 /-- An event of probability one, or a lower bound on an event, as a core triple. -/
 def eventTriple : TacticM (TSyntax `tactic) := do
@@ -148,31 +190,10 @@ def eventTriple : TacticM (TSyntax `tactic) := do
 The structural equations run first, so that the finite averages of uniform draws apply before the
 integral forms. -/
 def compute : TacticM (TSyntax `tactic) := `(tactic| (
-  try simp only [_root_.OracleComp.ProgramLogic.Triple, _root_.Std.WP.Triple.iff,
-    _root_.Lean.Order.rel_eq_le] at *
-  try simp only [_root_.OracleComp.ProgramLogic.prEvent_eq_wp, _root_.ExactWPMonad.wp_pure,
-    _root_.ExactWPMonad.wp_bind, _root_.ExactWPMonad.wp_map, _root_.Function.comp_def] at *
-  try simp only [_root_.OracleComp.ProgramLogic.wp_query_uniform,
-    _root_.OracleComp.ProgramLogic.wp_HasQuery_query_uniform,
-    _root_.OracleComp.ProgramLogic.wp_uniformFin] at *
-  try simp only [_root_.OracleComp.ProgramLogic.prEvent_eq_wp, _root_.ExactWPMonad.wp_pure,
-    _root_.ExactWPMonad.wp_bind, _root_.ExactWPMonad.wp_map, _root_.ExactWPMonad.wp_ite,
-    _root_.ExactWPMonad.wp_dite, _root_.OracleComp.ProgramLogic.wp_replicate_zero,
-    _root_.OracleComp.ProgramLogic.wp_replicate_succ,
-    _root_.OracleComp.ProgramLogic.wp_list_mapM_nil,
-    _root_.OracleComp.ProgramLogic.wp_list_mapM_cons,
-    _root_.OracleComp.ProgramLogic.wp_list_foldlM_nil,
-    _root_.OracleComp.ProgramLogic.wp_list_foldlM_cons,
-    _root_.OracleComp.Lower.wp_uniformSample_eq_tsum, _root_.OracleComp.ProgramLogic.wp_query,
-    _root_.OracleComp.ProgramLogic.wp_HasQuery_query,
-    _root_.OracleComp.ProgramLogic.wp_liftM_query,
-    _root_.OracleComp.ProgramLogic.wp_monadLift_query,
-    _root_.OracleComp.ProgramLogic.wp_simulateQ_eq,
-    _root_.OracleComp.ProgramLogic.wp_simulateQ_run'_eq,
-    _root_.OracleComp.ProgramLogic.wp_liftComp, _root_.Function.comp_def,
-    _root_.OracleComp.ProgramLogic.propInd_and, _root_.OracleComp.ProgramLogic.wp_add,
-    _root_.OracleComp.ProgramLogic.wp_mul_const, _root_.OracleComp.ProgramLogic.wp_const_mul,
-    _root_.OracleComp.ProgramLogic.wp_const] at *))
+  try simp only [pvcgen_triple] at *
+  try simp only [pvcgen_structure] at *
+  try simp only [pvcgen_uniform] at *
+  try simp only [pvcgen_wp] at *))
 
 /-- Whole runs of the standard handlers rewritten into the programs they run: the output of a
 logged run is the program (`loggingOracle.map_fst_run_simulateQ`, and
@@ -180,52 +201,35 @@ logged run is the program (`loggingOracle.map_fst_run_simulateQ`, and
 sampled up front (`wp_simulateQ_randomOracle_run'_eq_tableExtending`). An event goes to an
 expectation in the same pass, after the program equations have rewritten the program it observes.
 The pass fails when it rewrites nothing. -/
-def runs : TacticM (TSyntax `tactic) := `(tactic| (
-  simp only [_root_.loggingOracle.map_fst_run_simulateQ,
-    _root_.OracleComp.ProgramLogic.prEvent_eq_wp, _root_.ExactWPMonad.wp_pure,
-    _root_.ExactWPMonad.wp_bind, _root_.ExactWPMonad.wp_map, _root_.Function.comp_def,
-    _root_.OracleComp.ProgramLogic.wp_run_simulateQ_loggingOracle,
-    _root_.OracleComp.ProgramLogic.wp_simulateQ_randomOracle_run'_eq_tableExtending,
-    _root_.OracleComp.tableExtending_empty] at *))
+def runs : TacticM (TSyntax `tactic) := `(tactic| simp only [pvcgen_runs] at *)
 
 /-- A comparison of expectations of one program as a comparison of postconditions on its
 support; a sum of expectations of one program is first one expectation. -/
 def compare : TacticM (TSyntax `tactic) := `(tactic| (
-  try simp only [← _root_.OracleComp.ProgramLogic.wp_add]
+  try simp only [← OracleComp.ProgramLogic.wp_add]
   first
-  | (apply _root_.OracleComp.ProgramLogic.wp_mono_of_support; intro _ _)
-  | (apply _root_.OracleComp.ProgramLogic.wp_le_const_of_support; intro _ _)))
+  | (apply OracleComp.ProgramLogic.wp_mono_of_support; intro _ _)
+  | (apply OracleComp.ProgramLogic.wp_le_const_of_support; intro _ _)))
 
 /-- Indicators compared pointwise, by cases on each event. -/
 def cases : TacticM (TSyntax `tactic) := `(tactic| (
   classical
-  simp only [_root_.OracleComp.ProgramLogic.propInd_eq_ite] at *
+  simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
   first | (split_ifs <;> simp_all) | simp_all))
 
 /-- Queries and simulations in their normal form, for the default simp set. -/
-def programs : TacticM (TSyntax `tactic) := `(tactic| (
-  simp only [_root_.StateT.run'_eq, _root_.HasQuery.instOfMonadLift_query,
-    _root_.simulateQ_query, _root_.OracleQuery.input_query, _root_.OracleQuery.cont_query,
-    _root_.LawfulFunctor.id_map] at *))
+def programs : TacticM (TSyntax `tactic) := `(tactic| simp only [pvcgen_programs] at *)
 
 /-- The arithmetic left by any route: order notation, independent draws, indicators and finite
 sums, first without the hypotheses and then with them, and last the quotients of a number by
 itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
 the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. -/
 def finish : TacticM (TSyntax `tactic) := `(tactic| (
-  all_goals try simp only [_root_.Lean.Order.rel_eq_le] at *
-  all_goals try (rw [_root_.OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
-  all_goals try (classical
-    simp [_root_.OracleComp.ProgramLogic.propInd_eq_ite, _root_.tsum_bool,
-      _root_.Nat.card_eq_fintype_card, _root_.Finset.filter_eq', _root_.tsum_fintype,
-      _root_.Finset.sum_ite_eq, _root_.Finset.sum_ite_eq', _root_.pow_succ, _root_.one_div,
-      _root_.Fin.is_le, _root_.add_comm, ↓_root_.reindexSum, ↓_root_.reindexTsum]; done)
-  all_goals try (classical
-    simp_all [_root_.OracleComp.ProgramLogic.propInd_eq_ite, _root_.tsum_bool,
-      _root_.Nat.card_eq_fintype_card, _root_.Finset.filter_eq', _root_.tsum_fintype,
-      _root_.Finset.sum_ite_eq, _root_.Finset.sum_ite_eq', _root_.pow_succ, _root_.one_div,
-      _root_.Fin.is_le, ↓_root_.reindexSum, ↓_root_.reindexTsum])
-  all_goals try (simp_all [_root_.ENNReal.div_self, _root_.ENNReal.mul_inv_cancel]; done)))
+  all_goals try simp only [Lean.Order.rel_eq_le] at *
+  all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
+  all_goals try (classical simp [pvcgen_finish, add_comm]; done)
+  all_goals try (classical simp_all [pvcgen_finish])
+  all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
 
 /-! ## Goal shape
 
@@ -237,7 +241,8 @@ bridges rewrite `StateT.run` or `ReaderT.run`, and the handler runs rewrite a `s
 /-- Whether core `vcgen` accepts the main goal. `vcgen` reads the program type off the goal after
 unfolding reducible constants, and rejects a goal that is not a triple, a `wp` application or a
 `⊑` bound on one (`Lean.Elab.Tactic.VCGen.inferProgType?`), but only after it has prepared the
-goal for `grind`, which is costly on a large goal. -/
+goal for `grind`, which is costly on a large goal. The check copies core's; the *SymM Stability
+Note* of `docs/agents/program-logic.md` says what to watch at a toolchain bump. -/
 def vcgenApplies : TacticM Bool := withMainContext do
   let target ← Sym.unfoldReducible (← instantiateMVars (← getMainTarget))
   return (← Lean.Elab.Tactic.VCGen.inferProgType? target).isSome
@@ -307,19 +312,21 @@ inductive Outcome where
 
 /-- Run `tac` on the main goal and report how it ended. A failure counts as leaving the goal as it
 was; any runtime error other than the recursion limit, such as the heartbeat limit, is
-rethrown. -/
+rethrown. `tac` runs without error recovery, as an alternative of `first` does, so that an error
+fails the attempt instead of admitting a goal. The info trees of the attempt are discarded, as
+core's `try?` discards those of the tactics it tries. -/
 def attempt (tac : TacticM Unit) : TacticM Outcome := do
   let s ← saveState
   tryCatchRuntimeEx
     (do
-      tac
+      withoutRecover tac
       if (← getGoals).isEmpty then return .closed
       let left ← saveState
-      s.restore
+      s.restore (restoreInfo := true)
       return .left left)
     fun ex => do
       if ex.isRuntime && !ex.isMaxRecDepth then throw ex
-      s.restore
+      s.restore (restoreInfo := true)
       return if ex.isMaxRecDepth then .recursionLimit else .left s
 
 /-- Run `tac` on the main goal and keep the result only if it closes the goal. -/
@@ -333,7 +340,8 @@ then either finished by arithmetic or compared pointwise. When neither closes a 
 handler, its whole runs of standard handlers are rewritten (`runs`), and the result is evaluated
 and finished. Returns whether the route closed the goal and, if not, the state that `pvcgen` leaves
 when no route closes the goal: the goal evaluated and finished, or only evaluated when the finish
-reaches the recursion limit. -/
+reaches the recursion limit. When the evaluation itself reaches it, there is no such state, and
+`pvcgen` leaves the goal as it was. -/
 def computeRoute : TacticM (Bool × Option Tactic.SavedState) := do
   let s₀ ← saveState
   let left? ← match ← attempt (do evalTactic (← compute)) with
@@ -381,8 +389,8 @@ the hypotheses, and the `compute` route bounds the probability of `bad` by `ε`.
 close. -/
 def upToBad (bad : Term) : TacticM Unit := do
   evalTactic (← `(tactic|
-    refine (_root_.prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
-      (_root_.add_le_add _root_.le_rfl ?_)))
+    refine (prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
+      (add_le_add le_rfl ?_)))
   let [imp, bound] ← getGoals | throwError "pvcgen: unexpected goals in a bound up to bad"
   setGoals [imp]
   evalTactic (← `(tactic| (intro _ _ _; simp_all)))
@@ -519,19 +527,15 @@ def nextLookup? (left? : Option Tactic.SavedState) (done : Array (Expr × Expr))
     (do
       match left? with
       | some left => left.restore
-      | none => evalTactic (← compute); evalTactic (← finish)
+      | none => withoutRecover do evalTactic (← compute); evalTactic (← finish)
       let [g] ← getGoals | return none
       return findLookup? done (← instantiateMVars (← g.getType)))
     fun ex => do
       if ex.isRuntime && !ex.isMaxRecDepth then throw ex
       return none
-  s.restore
+  s.restore (restoreInfo := true)
   return found
 
-/- `splitQueries` introduces hypotheses and a variable into the goal, so it keeps hygiene: the
-names it binds cannot capture the user's. It runs only when the routes fail, so the cost of
-hygienic identifiers does not matter here. -/
-set_option hygiene true in
 /-- Split the main goal on whether the queries `t'` and `t` are equal. The equal case substitutes
 one for the other, after generalizing `t'` to a variable when neither is one: the type of an
 answer depends on its query, so a rewrite must change every occurrence at once. The other case
@@ -561,14 +565,14 @@ partial def routesOrSplit (inv? : Option Term) (fuel : Nat) (done : Array (Expr 
   let some (t, t') ← nextLookup? left? done | return (none, left?)
   let s ← saveState
   try
-    splitQueries t t'
+    withoutRecover <| splitQueries t t'
     for g in ← getGoals do
       setGoals [g]
       if (← routesOrSplit inv? (fuel - 1) (done.push (t, t'))).1.isNone then failure
     setGoals []
     return (some "pvcgen", none)
   catch _ =>
-    s.restore
+    s.restore (restoreInfo := true)
     return (none, left?)
 
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
@@ -595,12 +599,7 @@ def runOnMain (route? : Option Route) (inv? : Option Term) : TacticM (Option Str
             s.restore
             evalTactic (← compute)
       | none, some left => left.restore
-      | none, none =>
-          let s ← saveState
-          tryCatchRuntimeEx (do evalTactic (← compute); evalTactic (← finish)) fun ex => do
-            unless ex.isMaxRecDepth do throw ex
-            s.restore
-            evalTactic (← compute)
+      | none, none => pure ()
       return none
 
 /-- `pvcgen` on every goal, one at a time. Returns the replay text for each goal, if a route
@@ -691,7 +690,7 @@ namespace OracleComp.ProgramLogic.Pvcgen
   evalTactic (← events)
   let ev ← eventTriple
   evalTactic (← `(tactic|
-    ((try $ev:tactic); refine _root_.OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
+    ((try $ev:tactic); refine OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
   discard <| run none none
 
 /-- Elaborate `pvcgen?`. -/

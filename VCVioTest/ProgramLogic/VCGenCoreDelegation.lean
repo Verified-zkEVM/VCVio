@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.ProgramLogic.Tactics
+meta import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # `pvcgen` on core `vcgen`
@@ -16,7 +17,8 @@ the triple to core `vcgen` with the `@[spec]` rules of the lower reading, and cl
 arithmetic that remains with `simp`. Probability-one goals take the pointwise rules and descend
 through every draw; fractional bounds take the exact rules, which keep the averages of the draws.
 `vcstep` stays a single step. `pvcgen r` runs the route `r` alone, and `pvcgen?` suggests the route
-that closed the goal.
+that closed the goal. The last sections pin how `pvcgen` decides that core `vcgen` applies, that a
+route which fails cannot close its goal, and what the gated routes cost.
 -/
 
 public section
@@ -134,5 +136,64 @@ example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (hf : ∀ b, f 
   rw [tsum_bool, Bool.not_false, Bool.not_true, h, Nat.card_eq_fintype_card, Fintype.card_bool,
     ← two_mul, Nat.cast_ofNat, mul_comm,
     ENNReal.mul_div_cancel_right two_ne_zero ENNReal.ofNat_ne_top]
+
+/-! ## The gate before core `vcgen`
+
+`pvcgen` calls core `vcgen` only on a goal that `vcgen` accepts, which it reads with core's
+`inferProgType?` after unfolding reducible constants, as `vcgen` does once it has prepared the goal
+(`Pvcgen.vcgenApplies`). The first example pins the acceptance of a triple stated through the
+reducible `Triple`, whose head `inferProgType?` reads only once it is unfolded; the second pins
+core's rejection of an event, which the gate mirrors. A change to either at a toolchain bump shows
+here. -/
+
+/-- info: Try this:
+
+  [apply] pvcgen triple -/
+#guard_msgs in
+open scoped OracleComp.Lower in
+example : Triple 1 ($ᵗ Bool) (fun _ => 1) := by
+  pvcgen?
+
+example : Pr{let b ← $ᵗ Bool}[(b || true) = true] = 1 := by
+  fail_if_success (set_option experimental.vcgen true in vcgen)
+  pvcgen
+
+/-! ## Route attempts
+
+A route runs without error recovery. In recovery mode, a step that fails inside a bullet logs an
+error and admits its goal, and a route that admitted its last goal would count as closing it. -/
+
+open Lean Elab Tactic in
+/-- Fails if a route attempt closes the main goal with a bullet whose tactic fails, and otherwise
+closes it with `trivial`. -/
+elab "closes_failing_bullet" : tactic => do
+  if ← OracleComp.ProgramLogic.Pvcgen.closes (evalTactic (← `(tactic| · exact (0 : ℕ)))) then
+    throwError "a route attempt closed its goal with a failing bullet"
+  evalTactic (← `(tactic| trivial))
+
+example : True := by
+  closes_failing_bullet
+
+/-! ## Cost
+
+A route starts only when its first step applies to the goal, so a goal to which no route applies
+is left cheaply, and the `compute` route evaluates a goal once for its finish and its comparison.
+Each limit below is about three times the cost of its declaration on the toolchain where it was
+measured: 349 and 491. Before the gates, `pvcgen` alone spent about 2,400 on the first goal. A
+limit that a change exceeds marks a gate that no longer applies or work done twice; one that a
+toolchain bump exceeds is raised with a new measurement. -/
+
+set_option maxHeartbeats 1000 in
+-- A cost guard: lowered from the default to about three times the measured cost.
+example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type} (oa : OracleComp spec α)
+    (n : ℕ) (h : IsTotalQueryBound oa n) (cache : spec.QueryCache) :
+    IsTotalQueryBound ((simulateQ spec.cachingOracle oa).run cache) n := by
+  fail_if_success (pvcgen; done)
+  exact cachingOracle.isTotalQueryBound_run_simulateQ h cache
+
+set_option maxHeartbeats 1500 in
+-- A cost guard: lowered from the default to about three times the measured cost.
+example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by
+  pvcgen
 
 end VCVioTest.ProgramLogic.VCGenCoreDelegation

@@ -234,9 +234,20 @@ up a cache at a query other than the one stored there (`(c.cacheQuery t u) t'` o
 `Function.update f t v t'`), `pvcgen` splits on whether `t' = t` and tries the routes on each
 case, up to two nested splits. If neither a route nor a split closes the goal, `pvcgen` leaves it
 as far as evaluation takes it: the state the `compute` route reached, evaluated and finished, or
-only evaluated when the finish reaches the recursion limit.
+only evaluated when the finish reaches the recursion limit, or the goal as it was when the
+evaluation itself reaches that limit.
 `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean`, `VCVioTest/ProgramLogic/HandlerRuns.lean` and
 the north-star suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
+
+Each route runs without error recovery, as an alternative of `first` does, so a step that fails
+fails the route instead of admitting its goal with an error, and the state and info trees of a route
+that does not close the goal are discarded. Each fixed list of lemmas that a step rewrites with is
+a simp set, registered in `Tactics/Unary/Pvcgen.lean` and declared in
+`Tactics/Unary/PvcgenAttr.lean`: `pvcgen_events` before routing, `pvcgen_triple`,
+`pvcgen_structure`, `pvcgen_uniform` and `pvcgen_wp` for the evaluation, `pvcgen_bridge` for the
+run bridges, `pvcgen_runs` for the handler runs, `pvcgen_programs` for the `programs` route and
+`pvcgen_finish` for the finishing `simp`. A set is indexed when its lemmas are registered, where a
+list in a tactic is elaborated again by every call.
 
 **Loop invariants in `vcstep`**: `vcstep` detects `replicate`, `List.foldlM` and `List.mapM` in
 `Triple` goals and applies matching invariant hypotheses from context. Use `vcstep inv I` to
@@ -794,6 +805,14 @@ time we bump the toolchain:
 - **`SpecProof` variants**. We only use `.global` today. If core splits or
   merges variants, `VCSpecEntry.declName?` plus the matching `MetaM` inserts need to be
   adjusted.
+- **What core `vcgen` accepts**. `pvcgen` calls `vcgen` only on a goal from which core's
+  `Lean.Elab.Tactic.VCGen.inferProgType?` reads a program type after `Sym.unfoldReducible`
+  (`vcgenApplies` in `Tactics/Unary/Pvcgen.lean`). `vcgen` reads the program type only after it
+  has prepared the goal for `grind`, which unfolds reducible constants and is costly on a large
+  goal, so a goal it rejects would pay for the preparation first. If core renames either
+  function, or `vcgen` starts to accept goals that this check rejects, update `vcgenApplies`; the
+  gate section of `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean` pins both sides. A predicate
+  from core that answers whether `vcgen` applies would remove the copy.
 - **`registerSimpleScopedEnvExtension` purity**. `addEntry` is pure today
   and the registry relies on that; if it changes, the attribute
   handler already computes its patterns inside `MetaM` before calling
