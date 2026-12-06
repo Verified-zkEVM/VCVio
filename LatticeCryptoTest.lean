@@ -12,7 +12,9 @@ public import LatticeCryptoTest.MLDSA.ACVPVectors
 public import LatticeCryptoTest.MLDSA.BoxSampling
 public import LatticeCryptoTest.MLDSA.CommitGuessing
 public import LatticeCryptoTest.MLDSA.ExpandARO
+public import LatticeCryptoTest.MLDSA.ExpandAROFullKey
 public import LatticeCryptoTest.MLDSA.Helpers
+public import LatticeCryptoTest.MLDSA.SecurityMatrix
 public import LatticeCryptoTest.MLDSA.UniformMatrix
 public import LatticeCryptoTest.MLKEM.ACVPVectors
 public import LatticeCryptoTest.MLKEM.Helpers

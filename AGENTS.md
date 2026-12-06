@@ -76,6 +76,10 @@ build boundaries and the staged consolidation.
 - `Extern/`: native FFI surface — the `@[extern]` bindings (SHA-3/SHAKE, ML-KEM, ML-DSA, Falcon) and the FFI-backed concrete instances that reach them. No proof library may import it; the backing `extern_lib`s become empty stubs when `third_party/` submodules are absent.
 - `LatticeCrypto/`: lattice-specific algebra, hardness assumptions, scheme definitions, security theorems, and concrete implementations.
 - `HashSig/` contains the FIPS 205 SLH-DSA construction, its component conformance results and classical random-oracle security proofs. The [SLH-DSA guide](docs/agents/slh-dsa.md) maps the standard's algorithms to Lean, identifies the parameter sets and resource assumptions for each bound, and lists the executable checks. HashSig depends on VCVio and ToMathlib.
+- `HashSig/GXMSS/`: generalized XMSS construction, per-key and joint correctness,
+  interval-first conditional security bounds, and shared-response PRF derivation.
+  See [the GXMSS reading guide](docs/reading/gxmss.md) for native reduction terms,
+  sampling premises, query budgets and ordinary public-import applications.
 - `LatticeCryptoTest/`: ACVP vectors, executable regression tests, and cross-checks against native backends.
 - `VCVioTest/`: framework smoke tests and test support modules.
 - `Examples/`: compact framework examples such as OneTimePad, ElGamal, Schnorr, and program-logic tactic walkthroughs; `Examples/Widgets/` holds the proof widgets they display.
@@ -317,8 +321,14 @@ estimates clean-build compile time.
 On a pull request, `scripts/declarations-diff.py` lists the declarations that the change adds and
 removes. It reads the diff of the merge commit against the base branch and matches declarations by
 name, without namespaces; `scripts/test-declarations-diff.py` is its self-test. CI writes the list
-and the timing report to the job summary. For pull requests from this repository, it also writes
-them to one comment that it edits on each push. The list only informs: it never fails the build.
+and the timing report to the job summary and to one comment that it edits on each push. It also
+uploads them as the run's `ci-report` artifact, which `gh run download <run> -n ci-report` reads.
+`scripts/ci-report-comment.js` builds and posts that comment, with
+`scripts/test-ci-report-comment.js` as its self-test. A pull request from a fork runs CI with a
+read-only token, so `Build Project` cannot comment on it. `.github/workflows/ci-report-comment.yml`
+runs from `main` once the CI workflow finishes and posts the comment from the artifact. It runs no
+code from the pull request, and it posts only to an open pull request whose head is the commit
+the run built. The list only informs: it never fails the build.
 
 After the build, CI runs `./scripts/test-axiomsweep.sh` and then
 `lake exe axiomsweep --check`: kernel-level axiom/`sorry` accounting for every

@@ -6,6 +6,7 @@
 
 1. **Two games have the same distribution** (`g₁ =ᵈ g₂`):
    → `by_equiv` to enter relational mode, then use `rvcstep` / `rvcgen`
+   → For a game with a handler per oracle, choose the [per-query simulation rule](program-logic.md#choosing-a-per-query-simulation-rule).
    → Add `using ...` when the current relational step needs an explicit witness
 
 2. **Advantage is bounded** (`advantage ≤ ε`):

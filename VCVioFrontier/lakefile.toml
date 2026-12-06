@@ -14,21 +14,25 @@ name = "VCVio"
 path = ".."
 
 # Resolve both nested imports from one PolyFun revision on Frontier’s toolchain.
+# This revision is the head of pull request Verified-zkEVM/PolyFun#643, substitution in
+# derivations, which stacks on #641 and #651. A force-push to #643's branch can strand it. Move
+# both pins to a commit on PolyFun's main branch with `scripts/check-pins.py --sync-from` once
+# those pull requests merge.
 [[require]]
 name = "PolyFunFrontier"
 git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "8ef3843842a6131f411511b93ec180edb935dcfb"
+rev = "1247fed031e8153726e0b7a4926af2573eb4acdc"
 
 [[require]]
 name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "8ef3843842a6131f411511b93ec180edb935dcfb"
+rev = "1247fed031e8153726e0b7a4926af2573eb4acdc"
 
-# Lake resolves direct dependencies in reverse order. Use Frontier's complete toolchain.
+# Lake resolves direct dependencies in reverse order. Use cslib-frontier's complete toolchain.
 [[require]]
 name = "cslib-frontier"
 git = "https://github.com/cslib-community/cslib-frontier"
-rev = "87063d8acdd04168e47c55701c7497de584af566"
+rev = "860fbef20696ee6d4758e9ef62c2228e3ffcb19f"
 
 [[require]]
 name = "cslib"

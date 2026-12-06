@@ -5,7 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
-public import VCVio.CryptoFoundations.IncomparableEncoding.Basic
+public import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
 public import VCVio.CryptoFoundations.TweakableHash
 public import Mathlib.Algebra.Polynomial.Coeff
 public import VCVio.CryptoFoundations.IncomparableEncoding.Error
@@ -72,7 +72,7 @@ variable {PP M R E Tweak : Type} {v w target : ℕ}
   {x | digitSum x = target}
 
 /-- Words with the same digit sum are incomparable. -/
-theorem code_incomparable (v w target : ℕ) :
+theorem incomparableCode_code (v w target : ℕ) :
     IncomparableCode (code v w target) := by
   intro x hx y hy hne
   exact incomparableWords_of_sum_eq hne (hx.trans hy.symm)
@@ -82,7 +82,7 @@ otherwise. -/
 @[expose] def encoding (p : Parameters PP M R E Tweak v w target) :
     IncomparableEncoding PP M R E v (2 ^ w) where
   code := code v w target
-  incomparable := code_incomparable v w target
+  incomparable := incomparableCode_code v w target
   encode pp msg r ep :=
     if digitSum (p.thf.eval pp (p.epochToTweak ep) (msg, r)) = target then
       some (p.thf.eval pp (p.epochToTweak ep) (msg, r))
@@ -110,6 +110,21 @@ theorem encode_eq_some_iff (p : Parameters PP M R E Tweak v w target)
     rintro rfl
     assumption
 
+/-- If the target differs from the sum of the maximum digits, every accepted output
+has a nonmaximum digit. This includes singleton codes such as target zero. -/
+theorem noMaximumOutput_of_target_ne_max (p : Parameters PP M R E Tweak v w target)
+    (hne : target ≠ v * (2 ^ w - 1)) : (encoding p).NoMaximumOutput := by
+  intro pp msg r ep word hout
+  have hsum := ((encode_eq_some_iff p pp msg r ep word).mp hout).2
+  by_contra! hmax
+  have hall (i : Fin v) : (word i).val = 2 ^ w - 1 := by
+    have := (word i).isLt
+    have := hmax i
+    omega
+  apply hne
+  rw [← hsum, digitSum]
+  simp [hall]
+
 /-- The encoding fails exactly when the hash output's digit sum is not `target`. -/
 theorem encode_eq_none_iff (p : Parameters PP M R E Tweak v w target)
     (pp : PP) (msg : M) (r : R) (ep : E) :
@@ -124,7 +139,7 @@ end IncomparableEncoding.TargetSum
 `acceptedCount v w target` counts the words with digit sum `target`.
 `coefficient_eq_acceptedCount` shows that it equals the coefficient `η_T` of `X^target` in
 `(1 + X + ⋯ + X^(2^w-1))^v`, the quantity in Lemma 7 of DKKW25. Under the uniform distribution on
-words, `uniformRejected_eq_uniformRejectionMass` gives the rejection probability
+words, `uniformEventMass_rejectedWords` gives the rejection probability
 `1 - η_T / 2^(wv)`. `acceptedCount_two_le_of_small_target` gives a simple condition for the code
 to have at least two words.
 
@@ -157,7 +172,7 @@ open ENNReal
   (acceptedWords v w target).card
 
 /-- A parameter-only acceptance count of at least two supplies the generic code premise. -/
-theorem two_codewords_of_acceptedCount (v w target : ℕ)
+theorem exists_two_mem_code_of_two_le_acceptedCount (v w target : ℕ)
     (hcount : 2 ≤ acceptedCount v w target) :
     ∃ x y : Codeword v (2 ^ w),
       x ∈ code v w target ∧ y ∈ code v w target ∧ x ≠ y := by
@@ -170,7 +185,7 @@ theorem two_codewords_of_acceptedCount (v w target : ℕ)
 
 /-- Two positions can hold a positive target digit in different coordinates. This gives a
 simple arithmetic sufficient condition independent of hash-output surjectivity. -/
-theorem two_codewords_of_small_target (v w target : ℕ)
+theorem exists_two_mem_code_of_small_target (v w target : ℕ)
     (hv : 2 ≤ v) (htarget : 0 < target) (hfit : target < 2 ^ w) :
     ∃ x y : Codeword v (2 ^ w),
       x ∈ code v w target ∧ y ∈ code v w target ∧ x ≠ y := by
@@ -207,7 +222,7 @@ theorem acceptedCount_two_le_of_small_target (v w target : ℕ)
     (hv : 2 ≤ v) (htarget : 0 < target) (hfit : target < 2 ^ w) :
     2 ≤ acceptedCount v w target := by
   obtain ⟨x, y, hx, hy, hne⟩ :=
-    two_codewords_of_small_target v w target hv htarget hfit
+    exists_two_mem_code_of_small_target v w target hv htarget hfit
   have hcard : 1 < (acceptedWords v w target).card :=
     Finset.one_lt_card_iff.mpr ⟨x, y,
       by simpa [acceptedWords, code] using hx,
@@ -260,7 +275,7 @@ theorem coefficient_eq_acceptedCount (v w target : ℕ) :
   Finset.univ.filter fun x => digitSum x ≠ target
 
 /-- Accepted and rejected words partition the full finite output alphabet. -/
-theorem rejected_add_accepted_count (v w target : ℕ) :
+theorem card_rejectedWords_add_acceptedCount (v w target : ℕ) :
     (rejectedWords v w target).card + acceptedCount v w target =
       Fintype.card (Codeword v (2 ^ w)) := by
   classical
@@ -284,10 +299,10 @@ theorem card_output (v w : ℕ) :
   simp [Codeword, pow_mul]
 
 /-- A uniform word is rejected with probability `1 - η_T / 2^(wv)`, as in Lemma 7 of DKKW25. -/
-theorem uniformRejected_eq_uniformRejectionMass (v w target : ℕ) :
+theorem uniformEventMass_rejectedWords (v w target : ℕ) :
     uniformEventMass v w (rejectedWords v w target) =
       uniformRejectionMass v w target := by
-  have hcount := rejected_add_accepted_count v w target
+  have hcount := card_rejectedWords_add_acceptedCount v w target
   have htotal : (Fintype.card (Codeword v (2 ^ w)) : ℝ≥0∞) ≠ 0 := by
     rw [card_output]
     simp
@@ -392,7 +407,7 @@ theorem failureMass_le
     (runtime.evalDist ((fun r => p.thf.eval pp (p.epochToTweak ep) (msg, r)) <$> sample))
     (ProbabilityTheory.uniformOn Set.univ) (rejectedWords v w target).measurableSet).trans
     (hε pp (p.epochToTweak ep) msg)
-  rw [uniformOn_univ_apply_eq_uniformEventMass, uniformRejected_eq_uniformRejectionMass] at hdist
+  rw [uniformOn_univ_apply_eq_uniformEventMass, uniformEventMass_rejectedWords] at hdist
   rw [failureMass_eq_rejectedEventMass, outputEventMass_eq_evalDist_apply, add_comm]
   exact (ENNReal.absDiff_le_iff.mp hdist).1
 

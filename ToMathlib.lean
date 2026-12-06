@@ -34,6 +34,7 @@ public import ToMathlib.Data.Fin.Basic
 public import ToMathlib.Data.FinEnum
 public import ToMathlib.Data.Heap
 public import ToMathlib.Data.IndexedBinaryTree.Basic
+public import ToMathlib.Data.IndexedBinaryTree.BinTree
 public import ToMathlib.Data.IndexedBinaryTree.Equiv
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
 public import ToMathlib.Data.IndexedBinaryTree.Perfect
