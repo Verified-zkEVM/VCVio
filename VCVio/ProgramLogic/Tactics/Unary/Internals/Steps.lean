@@ -410,45 +410,6 @@ private def normalizeStdDoTripleGoal : TacticM Bool := do
     return false
   tryEvalTacticSyntax (← `(tactic| change OracleComp.ProgramLogic.Triple _ _ _))
 
-/-- Finish-only closure step: includes the support-sensitive leaf rules that are too expensive
-for the default `vcstep` hot path. -/
-def tryCloseSpecGoalFinal : TacticM Bool := do
-  tryApplyTripleHyp <||>
-  tryCloseNormalizedTransformerWP <||>
-  tryEvalTacticSyntax (← `(tactic| assumption)) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    exact OracleComp.ProgramLogic.triple_pure _ _)) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    exact OracleComp.ProgramLogic.triple_zero _ _)) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    classical
-    exact OracleComp.ProgramLogic.triple_support _)) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    exact OracleComp.ProgramLogic.triple_propInd_of_support _ _ (by assumption))) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    exact OracleComp.ProgramLogic.triple_prEvent_eq_one _ _ (by assumption))) <||>
-  tryEvalTacticSyntax (← `(tactic| exact le_refl _)) <||>
-  tryEvalTacticSyntax (← `(tactic|
-    exact OracleComp.ProgramLogic.triple_ofLE le_rfl)) <||>
-  tryCloseSpecGoalSearch
-
-/-- Run one bounded finish/closure pass across all current goals. -/
-def runVCGenClosePass : TacticM Bool := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return false
-  let mut progress := false
-  let mut newGoals : List MVarId := []
-  for goal in goals do
-    setGoals [goal]
-    if ← withVCGenCloseTiming tryCloseSpecGoalFinal then
-      progress := true
-      newGoals := newGoals ++ (← getGoals)
-    else
-      newGoals := newGoals ++ [goal]
-  setGoals newGoals
-  return progress
-
 /-- Try to decompose a `match` expression in the computation by case-splitting
 on its discriminant(s). Only fires when the computation is a compiled matcher
 (detected via `matchMatcherApp?`). Delegates to `split` which handles the actual

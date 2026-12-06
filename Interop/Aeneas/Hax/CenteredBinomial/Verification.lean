@@ -155,11 +155,9 @@ theorem prob_uniformFin_four (p : Fin 4 → Prop) [DecidablePred p] :
       ((if p 0 then 1 else 0) + (if p 1 then 1 else 0) + (if p 2 then 1 else 0) +
         (if p 3 then 1 else 0)) * 4⁻¹ := by
   pvcgen
-  simp only [ProbComp.uniformFin]
-  rw [wp_query_uniform, Fin.sum_univ_four,
-    show Fintype.card (unifSpec.Range 3) = 4 from rfl]
+  rw [Finset.card_filter, Fin.sum_univ_four, ENNReal.div_eq_inv_mul, mul_comm]
   push_cast
-  ring
+  rfl
 
 /-- An output event of the sampler is the event that the two bits produce that output. -/
 theorem prob_sampleRandomCbd1 (a : I32) :
