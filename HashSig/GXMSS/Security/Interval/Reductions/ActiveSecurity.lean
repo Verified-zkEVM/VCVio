@@ -47,22 +47,17 @@ private theorem activeGuess_offset (I : Interval h) (epoch : Fin (2 ^ h))
   simp only [Fin.le_iff_val_le_val] at hlo
   apply Prod.ext
   · apply Fin.ext
-    simp only [activeGuess, activeOffset]
+    simp only [activeGuess, activeEpoch, activeOffset]
     omega
   · rfl
 
 private theorem activeGuess_injective (I : Interval h) :
     Function.Injective (activeGuess I : ActiveSelector I w v → Guess h w v) := by
   rintro ⟨offset, chain, position⟩ ⟨offset', chain', position'⟩ heq
-  have hepoch := congrArg (fun g : Guess h w v => (Guess.epoch g).val) heq
-  have hchain := congrArg Guess.chain heq
-  have hposition := congrArg Guess.position heq
-  simp only [activeGuess, Guess.epoch, Guess.chain, Guess.position] at hepoch hchain hposition
-  have hoffset : offset = offset' := Fin.ext (by omega)
-  subst offset'
-  subst chain'
-  subst position'
-  rfl
+  have hoffset : offset = offset' := activeEpoch_injective I (congrArg Guess.epoch heq)
+  have hchain : chain = chain' := congrArg Guess.chain heq
+  have hposition : position = position' := congrArg Guess.position heq
+  simp only [hoffset, hchain, hposition]
 
 private theorem selectedCut_singleton_of_active
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))

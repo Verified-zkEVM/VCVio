@@ -14,8 +14,8 @@ public import HashSig.GXMSS.PRFDerivedScheme
 The scheme `GXMSS.Interval.scheme` with all secret material derived from one key of a keyed
 function. Its inputs are those of `GXMSS.PRFDerived.Query` and one more kind for the filler of
 each frontier node. Chain starts are derived only at active epochs; inactive epochs reuse the
-starts of the first active epoch, which the public key and the signatures at active epochs do not
-depend on (`GXMSS.Interval.publicKey_eq_of_active_starts_eq`,
+starts of the first active epoch. Only the active rows affect the public key and the signatures
+at active epochs (`GXMSS.Interval.publicKey_eq_of_active_starts_eq`,
 `GXMSS.Interval.signatureOfWord_eq_of_active_starts_eq`). Every signature that signing returns
 verifies (`verify_of_run_output`), and at the full interval the scheme is
 `GXMSS.PRFDerived.scheme` (`scheme_full`).

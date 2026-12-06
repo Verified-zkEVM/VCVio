@@ -44,33 +44,6 @@ variable {PP T X H M R : Type} {h w v : ℕ}
     activeChainPositionCount (Interval.full h) w v = 2 ^ h * v * (2 ^ w - 1) := by
   simp [activeChainPositionCount]
 
-/-- The `i`-th active epoch. -/
-@[expose] def activeEpoch (I : Interval h)
-    (i : Fin I.length) : Fin (2 ^ h) :=
-  ⟨I.first.val + i.val, by
-    have := I.last.isLt
-    have := I.ordered
-    have := i.isLt
-    simp only [Interval.length] at this
-    omega⟩
-
-/-- Every enumerated setup epoch belongs to the captured interval. -/
-theorem activeEpoch_isActive (I : Interval h)
-    (i : Fin I.length) : Epoch.IsActive I (activeEpoch I i) := by
-  have := I.ordered
-  have hi := i.isLt
-  simp only [Interval.length] at hi
-  simp only [Epoch.IsActive, activeEpoch, Fin.le_def]
-  omega
-
-/-- Active enumeration does not duplicate an epoch. -/
-theorem activeEpoch_injective (I : Interval h) : Function.Injective (activeEpoch I) := by
-  intro i j hij
-  have := congrArg Fin.val hij
-  apply Fin.ext
-  dsimp [activeEpoch] at this
-  omega
-
 /-- Extend active starts deterministically; inactive epochs copy the first active epoch. -/
 @[expose] def extendStarts (I : Interval h)
     (active : Fin I.length → Fin v → H) :
