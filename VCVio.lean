@@ -756,6 +756,7 @@ public import VCVio.ProgramLogic.Tactics.Unary.Internals.Driver
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Rules
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Steps
 public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
+public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
 public import VCVio.ProgramLogic.Unary.Examples
 public import VCVio.ProgramLogic.Unary.HandlerRuns
 public import VCVio.ProgramLogic.Unary.HandlerSpecs
