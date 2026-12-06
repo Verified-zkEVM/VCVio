@@ -143,7 +143,8 @@ its `_of_two_codewords` corollary supplies the paper-facing encoding premise.
 
 ## Applications and scope
 
-The ordinary public-import tests
+The [interval application](../../HashSigTest/GXMSS/IntervalEndpointApplication.lean) expands all ten
+terms at the paper’s Merkle target allowance, including the four filler terms. The tests
 [`CompleteEndpointApplication.lean`](../../HashSigTest/GXMSS/CompleteEndpointApplication.lean)
 and
 [`CompletePRFEndpointApplication.lean`](../../HashSigTest/GXMSS/CompletePRFEndpointApplication.lean)
@@ -151,7 +152,8 @@ expand the six direct terms and the additional PRF advantage in the derived sche
 [`PRFProductResponse.lean`](../../HashSigTest/GXMSS/PRFProductResponse.lean)
 fixture applies the interior, complete and full-range interval bounds. A start query
 returns true with probability one third in its real game and one half in its ideal game.
-A signature from the real signer carries the one-third law in its randomizer.
+The complete signing reduction observes the same two probabilities through strong freshness,
+giving it PRF advantage one sixth.
 Its full-range filler projection fails the global filler law, while the
 three-law theorem still applies. The
 [singleton-code test](../../HashSigTest/GXMSS/PRFCompleteSingleton.lean) also records
