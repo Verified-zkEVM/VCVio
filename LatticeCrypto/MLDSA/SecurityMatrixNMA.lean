@@ -13,14 +13,14 @@ public import LatticeCrypto.MLDSA.SecurityMatrix
 `matrixSignature` is the Fiat-Shamir-with-aborts signature of `identificationSchemeMatrix`
 in the plain random-oracle model for the commitment hash `H`. Its key generator
 `keygenMatrix` draws the public matrix `Â` uniformly and publishes it next to the full public
-key `(ρ, t₁, t₀)`. This models `ExpandA` as a random oracle whose value at the public seed is
+key `(ρ, t₁, t₀)`. This models ExpandA as a random oracle whose value at the public seed is
 fixed before the forger runs.
 
 `romMainOfMatrix` turns an EUF-NMA adversary of `matrixSignature` into a forger for the
-`ExpandA` random-oracle game `NMA.romNmaExperiment`: it queries `ExpandA` at the public seed
+ExpandA random-oracle game `NMA.romNmaExperiment`: it queries ExpandA at the public seed
 and runs the adversary on that matrix and the full public key. The two games have the same
 success probability (`eufNmaAdvantage_matrixSignature_eq_romNmaAdvantage`). In the ROM game,
-the first `ExpandA` query at the fresh seed draws a uniform matrix, key generation then
+the first ExpandA query at the fresh seed draws a uniform matrix, key generation then
 matches `keygenMatrix`, and the verifier reads the same matrix back from the cache
 (`NMA.romNmaExperiment_evalDistEq_uniformMatrix`).
 
@@ -51,8 +51,8 @@ noncomputable abbrev matrixSignature (M : Type) (maxAttempts : ℕ) :=
 
 variable {M : Type} {maxAttempts : ℕ}
 
-/-- The forger for the `ExpandA` random-oracle game built from an EUF-NMA adversary of
-`matrixSignature`. On the full public key it queries `ExpandA` at the public seed `ρ`, then runs
+/-- The forger for the ExpandA random-oracle game built from an EUF-NMA adversary of
+`matrixSignature`. On the full public key it queries ExpandA at the public seed `ρ`, then runs
 the adversary on the resulting matrix and the full public key. The adversary's uniform and `H`
 queries are lifted into the three-oracle family. -/
 def romMainOfMatrix
@@ -63,7 +63,7 @@ def romMainOfMatrix
     let aHat ← HasQuery.query (spec := NMA.ExpandASpec p) fpk.pk.rho
     liftComp (adv.main ⟨aHat, fpk⟩) (NMA.RomSpec p prims M)
 
-/-- `romMainOfMatrix` queries `ExpandA` at the public seed, then runs the adversary on the
+/-- `romMainOfMatrix` queries ExpandA at the public seed, then runs the adversary on the
 answer and the full public key. -/
 theorem romMainOfMatrix_apply
     (adv : SignatureAlg.EufNmaAdversary (matrixSignature p prims nttOps M maxAttempts))
@@ -91,10 +91,10 @@ theorem matrixSignature_verify (pk : MatrixPublicKey p prims) (msg : M)
   (NMA.verifyAtMatrix_eq_fiatShamirWithAbort_verify p prims nttOps _ _ _ pk pk.aHat pk.fpk.pk
     rfl msg σ).symm
 
-/-- **EUF-NMA against the explicit-matrix signature is the `ExpandA` random-oracle game.** The
+/-- **EUF-NMA against the explicit-matrix signature is the ExpandA random-oracle game.** The
 advantage of `adv` equals the ROM EUF-NMA advantage of `romMainOfMatrix adv`. Both games
 draw a uniform matrix, generate short keys at it and verify at it. In the ROM game every
-`ExpandA` lookup at the public seed returns the matrix that key generation already drew. Once
+ExpandA lookup at the public seed returns the matrix that key generation already drew. Once
 those lookups are resolved, the games differ only in the order of independent samples
 (`NMA.romNmaExperiment_evalDistEq_uniformMatrix`). Besides the
 instances that define the signature, only `[DecidableEq M]` is assumed; the hash runtime
