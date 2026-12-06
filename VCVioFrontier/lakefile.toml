@@ -28,7 +28,7 @@ name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
 rev = "1247fed031e8153726e0b7a4926af2573eb4acdc"
 
-# Lake resolves direct dependencies in reverse order. Use Frontier's complete toolchain.
+# Lake resolves direct dependencies in reverse order. Use cslib-frontier's complete toolchain.
 [[require]]
 name = "cslib-frontier"
 git = "https://github.com/cslib-community/cslib-frontier"
