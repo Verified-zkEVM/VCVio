@@ -521,8 +521,7 @@ theorem ideal_fixed_interaction_correspondence {A : Type}
       ((simulateQ (signingHandler (oracleScheme hash enc p K I) sk) program).run history)).run'
         cache =ᵈ
       (GXMSS.Interval.scheme hash enc K I).runWithSigningOracle sk program history := by
-  rw [simulateQ_prfIdeal_signingHandler_run']
-  apply idealHandler_run_evalDistEq (oracleScheme hash enc p K I)
+  apply simulateQ_prfIdeal_signingHandler_run'_evalDistEq (oracleScheme hash enc p K I)
     (GXMSS.Interval.scheme hash enc K I) sk sk (RetryFresh sk.complete.seed)
     ?_ ?_ program history cache hfresh
   · exact oracleSign_ideal_output hash enc p K hretry I sk
