@@ -27,10 +27,11 @@ Module-LWE problem and a tailored SelfTargetMSIS problem. It also defines the pi
 2. **Exact MLWE key swap.** `nma_keyswap_hop_short` identifies the gap between the NMA games over
    `keygenShort` and `keygenShort1` with the `mldsaMLWEShort` advantage of `distinguisherBShort`.
    The forger receives `FullPublicKey`, with both halves of `Power2Round(t)`, and the
-   distinguisher rounds its challenge `t` to produce them. The uniform-matrix problem
-   `mldsaMatrixMLWE` is reached in the random-oracle model, with no idealization slack, by
-   `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO`; the section
-   *Short-secret MLWE problems* explains why that needs `ExpandA` to be a programmable oracle.
+   distinguisher rounds its challenge `t` to produce them. No theorem relates
+   `mldsaMLWEShort` to the uniform-matrix problem `mldsaMatrixMLWE`. Instead
+   `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO` bounds a separate NMA
+   game, in which `ExpandA` is a random oracle, by `mldsaMatrixMLWE` and a tailored
+   SelfTargetMSIS problem. The section *Short-secret MLWE problems* explains why.
 3. **SelfTargetMSIS extraction.** Once `t` is uniform the key carries no secret, so an accepted
    forgery solves the tailored problem `mldsaSTMSISShort` (see *Tailored vs. standard
    SelfTargetMSIS* below). `nmaAdvantage_keygenShort1_le_stmsis` bounds the uniform-`t` NMA
@@ -274,14 +275,14 @@ distinguisher for `mldsaMLWEShort` receives a seed `ρ` and may recompute `Expan
 Running it on a fresh uniform seed in place of the challenge matrix preserves the uniform branch
 exactly, because there `t` is independent of the matrix. It can change the real branch: the
 distinguisher then sees `A · s₁ + s₂` for the hidden challenge matrix `A` instead of
-`ExpandA(ρ) · s₁ + s₂`, so the dependence it may test is lost. The proved reduction avoids this
-in the random-oracle model by programming `ExpandA` with the challenge matrix at the seed it
-hands over.
+`ExpandA(ρ) · s₁ + s₂`, so the dependence it may test is lost.
 
-The uniform-matrix form is reached in the random-oracle model, with no idealization slack, by
-`MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO`: there `ExpandA` is an
-oracle shared by key generation, verification and the forger, and the `mldsaMatrixMLWE`
-distinguisher programs it with the challenge matrix at the seed `ρ` it samples for the public key.
+`MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO` avoids the problem by
+bounding a separate NMA game, in which `ExpandA` is a random oracle shared by key generation,
+verification and the forger. Its bound is the `mldsaMatrixMLWE` advantage of a distinguisher that
+programs `ExpandA` with the challenge matrix at the seed `ρ` it samples for the public key, plus a
+tailored SelfTargetMSIS advantage. That theorem does not compare the games of this file, where
+`ExpandA` is the fixed `prims.expandA`, with the oracle game.
 -/
 
 /-- **The short-secret Module-LWE problem for ML-DSA** (seed-based form). The public
@@ -289,10 +290,9 @@ challenge is the matrix seed `ρ` itself (uniform), the secret `s₁` and the ad
 error `s₂` are drawn by `sampleShortVec` (uniform on the `η`-bounded box when `2η < q`), and the
 decision target is `t = ExpandA(ρ) · s₁ + s₂` versus uniform `t`. For the approved parameter sets
 the secret and error distribution is the one the ML-DSA literature states its MLWE assumption
-over, with the matrix derived from a seed rather than uniform. Relating it to the
-uniform-matrix form `mldsaMatrixMLWE` is done in the random-oracle model: the proved reduction
-behind `MLDSA.NMA.nma_security_rom` programs `ExpandA` with the challenge matrix, with no
-idealization slack. -/
+over, with the matrix derived from a seed rather than uniform. No theorem relates it to the
+uniform-matrix form `mldsaMatrixMLWE`: `MLDSA.NMA.nma_security_rom` bounds a separate game, in
+which `ExpandA` is a random oracle, by `mldsaMatrixMLWE`. -/
 def mldsaMLWEShort (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
     LearningWithErrors.Problem (Bytes 32) (RqVec p.l) (RqVec p.k) where
   sampleChallenge := $ᵗ (Bytes 32)
@@ -500,15 +500,14 @@ Under the transform laws `NTTRingLaws nttOps`, accepted solutions are characteri
 algebraically by `stmsisAlgebraicSolution` via the bridge `mldsaSTMSISShort_isValid_iff`: the
 verifier's norm gates `‖z‖∞ < γ₁ − β` and `weight(h) ≤ ω`, the hint-recovered matrix equation
 `w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, the verifier's own commitment
-check `UseHint(h, ExpandA(ρ)·z − SampleInBall(c̃)·(t₁·2^d)) = w'` at the published seed (which
-differs from the previous equation when `Â ≠ ExpandA(ρ)`), and the self-target binding
-`hashInput.2 = w'` tying the recovered commitment to the pair hashed to produce `c̃`, whose
-RO consistency is enforced by the surrounding `SelfTargetMSIS.experiment`. At the matched
-parameters published by `sampleParams` acceptance is the norm gates plus the binding
-(`mldsaSTMSISShort_isValid_expandA_iff`). The relation is the tailored verifier relation, not
-the standard SelfTargetMSIS normal form `[I_m | A] · y` with the challenge in the final
-coefficient block of `y`; reducing the tailored relation to that normal form is follow-up
-work. -/
+check `UseHint(h, ExpandA(ρ)·z − SampleInBall(c̃)·(t₁·2^d)) = w'` at the published seed (the
+verifier uses `ExpandA(ρ)`, which can differ from the supplied matrix `Â`), and the
+self-target binding `hashInput.2 = w'` tying the recovered commitment to the pair hashed to
+produce `c̃`, whose RO consistency is enforced by the surrounding `SelfTargetMSIS.experiment`. At
+the matched parameters published by `sampleParams` acceptance is the norm gates plus the binding
+(`mldsaSTMSISShort_isValid_expandA_iff`). The relation is the tailored verifier relation, not the
+standard SelfTargetMSIS normal form `[I_m | A] · y` with the challenge in the final coefficient
+block of `y`; reducing the tailored relation to that normal form is follow-up work. -/
 def mldsaSTMSISShort (M : Type) :
     SelfTargetMSIS.Problem (TqMatrix p.k p.l) (Response p prims) (PublicKey p prims)
       (M × Commitment p prims) (CommitHashBytes p) where
@@ -869,9 +868,9 @@ The short-model reduction and the extraction bound are fully proven:
 - **MLWE key swap (`nma_keyswap_hop_short`).** The exact NMA-game gap for
   `keygenShort` / `keygenShort1` is the advantage of `distinguisherBShort` against
   `mldsaMLWEShort`.
-- **Uniform-matrix MLWE (`MLDSA.NMA.nma_security_rom`).** The uniform-matrix problem
-  `mldsaMatrixMLWE` is reached in the random-oracle model, with no idealization slack, in
-  `LatticeCrypto.MLDSA.SecurityExpandARO`: `ExpandA` is an oracle that both reductions program at
+- **Uniform-matrix MLWE (`MLDSA.NMA.nma_security_rom`).** A separate NMA game, in which
+  `ExpandA` is a random oracle, is bounded by the uniform-matrix problem `mldsaMatrixMLWE`, with
+  no idealization slack, in `LatticeCrypto.MLDSA.SecurityExpandARO`. Both reductions program it at
   the public-key seed `ρ`. The MLWE distinguisher `MLDSA.NMA.distinguisherBRom` samples `ρ`, and
   the extractor `MLDSA.NMA.extractorCRom` receives it in the SelfTargetMSIS challenge. The ROM
   EUF-NMA advantage is at most the `mldsaMatrixMLWE` advantage plus a SelfTargetMSIS advantage.
