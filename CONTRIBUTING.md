@@ -106,6 +106,9 @@ what they need to assess the contribution:
   assumptions, and the bound.
 - Compare each headline statement with its source, and explain the differences in hypotheses,
   conclusions, and scope.
+- When registering a headline in the [results registry](docs/agents/headline-results.md), link
+  its source and checked statement. Record its model, assumptions, budgets, bound and named
+  reduction when the proof uses one. Update the entry and its test together when the claim changes.
 - Give the validation commands, their results, and the commit that they cover.
 - List renamed or removed declarations and the callers that the PR updates.
 - Link related issues, the base of a stack, and overlapping work.
