@@ -22,6 +22,8 @@ in the proof of Theorem 1 of [DKKW25](https://eprint.iacr.org/2025/055).
 
 On a signing run with an active matching opening, either the encoding collides, one of these
 two chain events occurs, or the forgery satisfies the chain remainder observation.
+The combined adversary checks both candidates against one registration. The probability of a
+collision at either candidate is bounded by its advantage in the native target-collision game.
 -/
 
 public section
@@ -682,6 +684,114 @@ theorem chainCutCollisionMass_le_advantage
   collisionMass_le_advantage P enc K I A (secondChainCandidate P enc) _
     (chainCutCandidate_wins_of_interval_collision P enc K I A)
 
+section
+
+variable [DecidableEq T] [DecidableEq X] [DecidableEq H]
+  (P : HashInstance PP T X H h w v)
+  (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+
+private def combinedChainCandidate (targets : List (T × X)) (fallback : H) (pp : PP)
+    (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
+    ℕ × X :=
+  let first := firstChainCandidate P enc targets fallback pp out
+  if SM_DT_TCR_IsCollision (chainTCRProblem P) pp targets first then first
+  else secondChainCandidate P enc targets fallback pp out
+
+private abbrev CandidateView (PP T X H M R : Type) (h v : ℕ) :=
+  PP × List (T × X) × H × ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+    (GXMSS.Signature R H h v)
+
+private abbrev ChainCandidate (PP T X H M R : Type) (h v : ℕ) :=
+  List (T × X) → H → PP → ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+    (GXMSS.Signature R H h v) → ℕ × X
+
+private def candidateWins (candidate : ChainCandidate PP T X H M R h v)
+    (view : CandidateView PP T X H M R h v) : Bool :=
+  let (pp, targets, fallback, out) := view
+  SM_DT_TCR_IsCollision (chainTCRProblem P) pp targets (candidate targets fallback pp out)
+
+private theorem combinedCandidateWins (view : CandidateView PP T X H M R h v) :
+    candidateWins P (combinedChainCandidate P enc) view = true ↔
+      candidateWins P (firstChainCandidate P enc) view = true ∨
+      candidateWins P (secondChainCandidate P enc) view = true := by
+  obtain ⟨pp, targets, fallback, out⟩ := view
+  simp only [candidateWins, combinedChainCandidate]
+  split <;> simp_all
+
+variable [SampleableType H] [SampleableType R] (K : ℕ) (I : Interval h)
+  (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+    (GXMSS.Signature R H h v))
+
+/-- Register the honest chain targets once. On the resulting signing view, return the
+same-payload candidate if it wins the public collision test, or the designated-cut candidate. -/
+noncomputable def combinedChainTargetCollisionReduction : SM_DT_TCR_Adversary (chainTCRProblem P) :=
+  chainCollisionReduction P enc K I A (combinedChainCandidate P enc)
+
+private noncomputable def candidateView : ProbComp (CandidateView PP T X H M R h v) := do
+  let pp ← P.thf.seedGen
+  let fallback ← ($ᵗ H)
+  let starts ← GXMSS.sampleStarts H h v
+  let fillers ← sampleFillers I H
+  let out ← GXMSS.Interval.viewFromKeys P enc K I A pp starts fillers
+  return (pp, endpointTargets P pp starts, fallback, out)
+
+private theorem candidateAdvantage (cand : ChainCandidate PP T X H M R h v) :
+    SM_DT_TCR_Advantage (chainCollisionReduction P enc K I A cand) =
+      Pr{let x ← candidateView P enc K I A}[candidateWins P cand x = true] := by
+  have hexp : SM_DT_TCR_Experiment (chainCollisionReduction P enc K I A cand) =
+      candidateWins P cand <$> candidateView P enc K I A := by
+    unfold SM_DT_TCR_Experiment chainCollisionReduction candidateView
+    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run]
+    rfl
+  unfold SM_DT_TCR_Advantage
+  rw [hexp, ← prEvent_eq_evalDist_singleton, prEvent_map]
+
+/-- The combined adversary covers each individual candidate, including accidental fallback wins. -/
+theorem max_le_combinedChainTargetCollisionAdvantage :
+    max (SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction P enc K I A))
+        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K I A)) ≤
+      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) := by
+  unfold combinedChainTargetCollisionReduction sameMessageRandomizerChainTargetCollisionReduction
+    chainCutTargetCollisionReduction
+  simp only [candidateAdvantage, combinedCandidateWins, max_le_iff]
+  exact ⟨prEvent_mono_of_support _ _ _ (fun _ _ => Or.inl),
+    prEvent_mono_of_support _ _ _ (fun _ _ => Or.inr)⟩
+
+/-- The combined win is covered by the two original candidates on a shared signing view. -/
+theorem combinedChainTargetCollisionAdvantage_le_add :
+    SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) ≤
+      SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction P enc K I A) +
+      SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K I A) := by
+  unfold combinedChainTargetCollisionReduction sameMessageRandomizerChainTargetCollisionReduction
+    chainCutTargetCollisionReduction
+  simp only [candidateAdvantage, combinedCandidateWins]
+  exact prEvent_or_le _ _ _
+
+variable [DecidableEq M] [DecidableEq R] [DecidableEq (GXMSS.Signature R H h v)]
+
+private theorem collisionUnion_le_advantage :
+    𝒟[(fun p => sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2 ||
+      chainCutCollisionEvent P enc K I p.1 p.2) <$>
+      (scheme P enc K I).interactionWithSecretKey A] {true} ≤
+    SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) := by
+  apply collisionMass_le_advantage P enc K I A (combinedChainCandidate P enc) (fun sk out =>
+    sameMessageRandomizerChainCollisionEvent P enc K I sk out ||
+      chainCutCollisionEvent P enc K I sk out)
+  intro pp starts fillers fallback out hout hevent
+  simp only [Bool.or_eq_true] at hevent
+  unfold combinedChainCandidate
+  dsimp only
+  split
+  · assumption
+  · rename_i hn
+    rcases hevent with ha | hb
+    · exact False.elim (hn (sameMessageRandomizerChainCandidate_wins_of_interval_collision
+        P enc K I A pp starts fillers fallback out hout ha))
+    · exact chainCutCandidate_wins_of_interval_collision P enc K I A pp starts fillers fallback
+        out hout hb
+
+end
+
 end GXMSS.Interval.Reductions.Chain
 
 namespace GXMSS.Interval.Unforgeability
@@ -839,6 +949,59 @@ private theorem activeMatching_partition_at_keys
           simp only [hs, GXMSS.Interval.keys, GXMSS.keys, hhonest, hf, hi, Bool.true_and]
           exact decide_eq_true hneq
 
+private theorem activeMatchingPartition_union
+    [SampleableType H] [SampleableType R]
+    [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+        activeMatchingEvent P enc K I p.1 p.2 = true] ≤
+      𝒟[encodingCollisionExperiment P enc K I A] {true} +
+        𝒟[(fun p => sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2 ||
+          chainCutCollisionEvent P enc K I p.1 p.2) <$>
+          (scheme P enc K I).interactionWithSecretKey A] {true} +
+        𝒟[activeRemainderExperiment P enc K I A] {true} := by
+  have bound := prEvent_le_sum_of_support (Finset.univ : Finset (Fin 3))
+    ((scheme P enc K I).interactionWithSecretKey A)
+    (fun p => activeMatchingEvent P enc K I p.1 p.2 = true)
+    (fun i p => ![intervalEncodingCollision enc I p.2,
+      sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2 ||
+        chainCutCollisionEvent P enc K I p.1 p.2,
+      intervalChainRemainderObservation P enc K I p.1.fillers
+        (intervalResultFromView p.1 p.2)] i = true) (fun p hp ha => by
+        rw [interactionWithSecretKey_eq_viewFromKeys] at hp
+        simp only [mem_support_bind_iff, mem_support_pure_iff] at hp
+        obtain ⟨pp, _, starts, _, fillers, _, out, hout, rfl⟩ := hp
+        simpa only [Finset.mem_univ, true_and, Bool.or_eq_true, or_assoc, Fin.exists_fin_succ,
+          Matrix.cons_val_zero,
+          Matrix.cons_val_succ, IsEmpty.exists_iff, or_false,
+          show (keys P I pp starts fillers).2.fillers = fillers from rfl] using
+          activeMatching_partition_at_keys P enc K I A pp starts fillers out hout ha)
+  rw [encodingCollisionExperiment, ← snd_map_interactionWithSecretKey, Functor.map_map]
+  simpa [activeRemainderExperiment, intervalResultFromView, ← prEvent_eq_evalDist_singleton,
+    prEvent_map,
+    Function.comp_apply, Fin.sum_univ_three, add_assoc] using bound
+
+/-- One registered chain adversary covers both collision events of an active matching forgery. -/
+theorem activeMatchingMass_le_encoding_add_chainCollision_add_remainder
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+        activeMatchingEvent P enc K I p.1 p.2 = true] ≤
+      𝒟[encodingCollisionExperiment P enc K I A] {true} +
+        SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) +
+        𝒟[activeRemainderExperiment P enc K I A] {true} := by
+  exact (activeMatchingPartition_union P enc K I A).trans
+    (add_le_add_left (add_le_add_right (collisionUnion_le_advantage P enc K I A) _) _)
+
 /-- Every active matching forgery gives an encoding collision, a same-message/randomizer
 chain collision, a designated-cut collision, or a chain remainder. -/
 theorem activeMatchingMass_le_collision_masses_add_remainder
@@ -855,24 +1018,15 @@ theorem activeMatchingMass_le_collision_masses_add_remainder
         𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true} +
         𝒟[chainCutCollisionExperiment P enc K I A] {true} +
         𝒟[activeRemainderExperiment P enc K I A] {true} := by
-  have bound := prEvent_le_sum_of_support (Finset.univ : Finset (Fin 4))
-    ((scheme P enc K I).interactionWithSecretKey A)
-    (fun p => activeMatchingEvent P enc K I p.1 p.2 = true)
-    (fun i p => ![intervalEncodingCollision enc I p.2,
-      sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2,
-      chainCutCollisionEvent P enc K I p.1 p.2,
-      intervalChainRemainderObservation P enc K I p.1.fillers
-        (intervalResultFromView p.1 p.2)] i = true) (fun p hp ha => by
-        rw [interactionWithSecretKey_eq_viewFromKeys] at hp
-        simp only [mem_support_bind_iff, mem_support_pure_iff] at hp
-        obtain ⟨pp, _, starts, _, fillers, _, out, hout, rfl⟩ := hp
-        simpa only [Finset.mem_univ, true_and, Fin.exists_fin_succ, Matrix.cons_val_zero,
-          Matrix.cons_val_succ, IsEmpty.exists_iff, or_false,
-          show (keys P I pp starts fillers).2.fillers = fillers from rfl] using
-          activeMatching_partition_at_keys P enc K I A pp starts fillers out hout ha)
-  rw [encodingCollisionExperiment, ← snd_map_interactionWithSecretKey, Functor.map_map]
-  simpa [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
-    activeRemainderExperiment, intervalResultFromView, ← prEvent_eq_evalDist_singleton, prEvent_map,
-    Function.comp_apply, Fin.sum_univ_four, add_assoc] using bound
+  have hu := prEvent_or_le ((scheme P enc K I).interactionWithSecretKey A)
+    (fun p => sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2 = true)
+    (fun p => chainCutCollisionEvent P enc K I p.1 p.2 = true)
+  apply (activeMatchingPartition_union P enc K I A).trans
+  rw [add_assoc _ (𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true})
+    (𝒟[chainCutCollisionExperiment P enc K I A] {true})]
+  apply add_le_add_left
+  apply add_le_add_right
+  simpa only [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
+    ← prEvent_eq_evalDist_singleton, prEvent_map, Bool.or_eq_true] using hu
 
 end GXMSS.Interval.Unforgeability

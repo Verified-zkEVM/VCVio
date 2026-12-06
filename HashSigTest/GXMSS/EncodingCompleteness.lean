@@ -23,7 +23,7 @@ public section
 
 namespace GXMSS.EncodingCompletenessTest
 
-open IncomparableEncoding IncomparableEncoding.InstanceProbe ENNReal OracleComp
+open IncomparableEncoding VCVioTest.InstanceProbe ENNReal OracleComp
 
 /-- A finite hash instance whose tweaks are the chain and tree index rectangles themselves. -/
 @[expose] def hash (h w v : ℕ) : HashInstance Unit

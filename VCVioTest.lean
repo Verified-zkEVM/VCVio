@@ -28,6 +28,7 @@ public import VCVioTest.CryptoFoundations.LeftOrRight
 public import VCVioTest.CryptoFoundations.MerkleTreeCacheRefinement
 public import VCVioTest.CryptoFoundations.MerkleTreeCostRefinement
 public import VCVioTest.CryptoFoundations.OracleClosure
+public import VCVioTest.CryptoFoundations.PRFDomainTransport
 public import VCVioTest.CryptoFoundations.PRFMultiKey
 public import VCVioTest.CryptoFoundations.PRFTableMeasure
 public import VCVioTest.CryptoFoundations.SDH
@@ -210,6 +211,7 @@ public import VCVioTest.ProgramLogic.CoreVCGen
 public import VCVioTest.ProgramLogic.CoreWP
 public import VCVioTest.ProgramLogic.EventLowering
 public import VCVioTest.ProgramLogic.GCongr
+public import VCVioTest.ProgramLogic.HandlerRuns
 public import VCVioTest.ProgramLogic.MeasureOracleRelWP
 public import VCVioTest.ProgramLogic.MeasureRelWP
 public import VCVioTest.ProgramLogic.MeasureWP

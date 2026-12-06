@@ -78,4 +78,30 @@ theorem powerOfTwoStrongUnforgeabilityBound_full
   push_cast
   ring
 
+/-- The full tree has one Merkle, one encoding and one chain collision term, plus PRE and UD. -/
+theorem combinedChainStrongUnforgeabilityBound_full
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    combinedChainStrongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
+      TargetCollisionResistance.advantage
+        (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
+          P enc qs K (Interval.full h) A) +
+      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K (Interval.full h) A) +
+      (((2 ^ h) * v * (2 ^ w - 1) : ℕ) : ℝ≥0∞) *
+        SM_DT_PRE_Advantage (chainPreimageReduction P enc K (Interval.full h) hv hw A) +
+      (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
+        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K (Interval.full h) hv hw A) := by
+  unfold combinedChainStrongUnforgeabilityBound
+  simp only [GXMSS.Interval.activeChainPositionCount_full,
+    GXMSS.Interval.Filler.udAdvantage_full, GXMSS.Interval.Filler.preAdvantage_full, add_zero]
+  push_cast
+  ring
+
 end GXMSS.Interval.Unforgeability
