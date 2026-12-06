@@ -34,7 +34,7 @@ public section
 
 A Winternitz word is a payload of `n₀` base-`2^w` digits followed by the low-first digits of its
 complementary checksum. The checksum has `checksumWidth n₀ w` digits, as in Construction 5 of
-DKKW25. `checksumWordCode_incomparable` shows that all such words form one incomparable code,
+DKKW25. `incomparableCode_checksumWordCode` shows that all such words form one incomparable code,
 using the checksum rigidity law of `VCVio.Algorithms.ComplementaryChecksum`.
 
 ## References
@@ -103,7 +103,7 @@ theorem checksum_eq_padded_digits {n₀ w : ℕ} (hw : 0 < w)
     (complement_lt_pow_width hw payload)).symm
 
 /-- The checksum digits decode to the complement. -/
-theorem checksum_reconstruct {n₀ w : ℕ} (hw : 0 < w)
+theorem ofDigits_checksum {n₀ w : ℕ} (hw : 0 < w)
     (payload : Codeword n₀ (2 ^ w)) :
     Nat.ofDigits (2 ^ w) (List.ofFn fun i => (checksum payload i).val) =
       complement payload := by
@@ -131,7 +131,7 @@ theorem word_eq_of_le {n₀ w : ℕ} (hw : 0 < w)
     intro i
     simpa [word] using hle (Fin.natAdd n₀ i)
   have hcomp : complement xs ≤ complement ys := by
-    rw [← checksum_reconstruct hw xs, ← checksum_reconstruct hw ys]
+    rw [← ofDigits_checksum hw xs, ← ofDigits_checksum hw ys]
     apply Nat.ofDigits_le_of_forall₂
     apply List.forall₂_of_length_eq_of_get
     · simp
@@ -143,7 +143,7 @@ theorem word_eq_of_le {n₀ w : ℕ} (hw : 0 < w)
 
 /-- Distinct checksum words are incomparable. At `w = 0` every digit lies in `Fin 1`, so there are
 no distinct words. -/
-theorem checksumWordCode_incomparable (n₀ w : ℕ) :
+theorem incomparableCode_checksumWordCode (n₀ w : ℕ) :
     IncomparableCode (checksumWordCode n₀ w) := by
   rcases Nat.eq_zero_or_pos w with rfl | hw
   · intro x _ y _ hne
@@ -161,7 +161,7 @@ theorem checksumWordCode_incomparable (n₀ w : ℕ) :
   exact ⟨strict hx hy hne, strict hy hx hne.symm⟩
 
 /-- Positive payload length and digit width give two distinct checksum words. -/
-theorem two_codewords {n₀ w : ℕ} (hn : 0 < n₀) (hw : 0 < w) :
+theorem exists_two_mem_checksumWordCode {n₀ w : ℕ} (hn : 0 < n₀) (hw : 0 < w) :
     ∃ x y : Codeword (n₀ + checksumWidth n₀ w) (2 ^ w),
       x ∈ checksumWordCode n₀ w ∧ y ∈ checksumWordCode n₀ w ∧ x ≠ y := by
   let zero : Codeword n₀ (2 ^ w) := fun _ => ⟨0, by positivity⟩
@@ -208,7 +208,7 @@ outputs. -/
 @[expose] def encoding (p : Parameters PP M R E Tweak n₀ w) :
     IncomparableEncoding PP M R E (n₀ + checksumWidth n₀ w) (2 ^ w) where
   code := checksumWordCode n₀ w
-  incomparable := checksumWordCode_incomparable n₀ w
+  incomparable := incomparableCode_checksumWordCode n₀ w
   encode pp msg r ep := some (word (p.thf.eval pp (p.epochToTweak ep) (msg, r)))
   mem_code_of_encode_eq_some := by
     intro pp msg r ep x h
