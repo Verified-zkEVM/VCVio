@@ -41,6 +41,11 @@ to obtain `t₀`. This preserves the joint law of `(t₁, t₀)` in the uniform-
   satisfy
   `Adv^{EUF-NMA}_{ROM}(A) ≤ Adv^{MLWE}(B) + Adv^{SelfTargetMSIS}(C)`, with no idealization slack
   and no hypothesis beyond the forger.
+* `romNmaExperiment_evalDistEq_uniformMatrix`: a forger that queries `ExpandA` once, at the
+  public seed, and then runs a two-oracle forger `forge Â fpk` plays a game equal in
+  distribution to key generation at a uniform matrix `Â` followed by `forge Â` and
+  verification at `Â`. This is how a forger against an explicit-matrix scheme becomes a ROM
+  forger.
 
 ## How the oracle model is pinned to the scheme
 
@@ -212,6 +217,48 @@ private lemma expandARoImpl_run_queryExpandA_bind_none {β : Type} (rho : Bytes 
           (c.cacheQuery rho aHat) := by
   simp [simulateQ_bind, StateT.run_bind, expandARoImpl, expandALazy, hc]
 
+/-- A two-oracle computation lifted into the three-oracle family never queries `ExpandA`, so
+the simulator forwards it unchanged and leaves the cache as it was. -/
+theorem expandARoImpl_run_liftComp {α : Type} (oa : OracleComp (unifSpec + HashSpec p prims M) α)
+    (c : (ExpandASpec p).QueryCache) :
+    (simulateQ (expandARoImpl p prims (M := M)) (liftComp oa (RomSpec p prims M))).run c =
+      (fun a => (a, c)) <$> oa := by
+  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) oa c
+  rw [liftComp_liftM_query]
+  rcases t with n | q
+  · change (simulateQ (expandARoImpl p prims (M := M))
+      (liftM (OracleSpec.query (spec := RomSpec p prims M) (Sum.inl n)) :
+        OracleComp (RomSpec p prims M) _)).run s = _
+    simp only [simulateQ_spec_query, expandARoImpl, QueryImpl.add_apply_inl,
+      QueryImpl.liftTarget_apply, QueryImpl.ofLift_apply, OracleComp.liftM_run_StateT]
+    rfl
+  · change (simulateQ (expandARoImpl p prims (M := M))
+      (liftM (OracleSpec.query (spec := RomSpec p prims M) (Sum.inr (Sum.inl q))) :
+        OracleComp (RomSpec p prims M) _)).run s = _
+    simp only [simulateQ_spec_query, expandARoImpl, QueryImpl.add_apply_inr,
+      QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, QueryImpl.ofLift_apply,
+      OracleComp.liftM_run_StateT]
+    rfl
+
+/-- Running a lifted two-oracle computation under `withExpandACache` leaves the cache
+unchanged for the continuation. -/
+theorem withExpandACache_liftComp_bind {α β : Type} (c : (ExpandASpec p).QueryCache)
+    (oa : OracleComp (unifSpec + HashSpec p prims M) α)
+    (k : α → OracleComp (RomSpec p prims M) β) :
+    withExpandACache p prims c (liftComp oa (RomSpec p prims M) >>= k) =
+      oa >>= fun x => withExpandACache p prims c (k x) := by
+  simp only [withExpandACache, simulateQ_bind, StateT.run'_eq, StateT.run_bind,
+    expandARoImpl_run_liftComp, bind_map_left, map_bind]
+
+/-- Under a cache that holds `ρ ↦ Â`, an `ExpandA` query at `ρ` returns `Â`. -/
+theorem withExpandACache_queryExpandA_bind_of_cached {β : Type} (rho : Bytes 32)
+    (k : TqMatrix p.k p.l → OracleComp (RomSpec p prims M) β) {c : (ExpandASpec p).QueryCache}
+    {aHat : TqMatrix p.k p.l} (hc : c rho = some aHat) :
+    withExpandACache p prims c (HasQuery.query (spec := ExpandASpec p) rho >>= k) =
+      withExpandACache p prims c (k aHat) := by
+  simp only [withExpandACache, StateT.run'_eq,
+    expandARoImpl_run_queryExpandA_bind_some p prims _ _ hc]
+
 /-- The simulator's cache only grows: every reachable final cache extends the initial one. -/
 private lemma le_of_mem_support_expandARoImpl_run {α : Type} (mx : OracleComp (RomSpec p prims M) α)
     (c : (ExpandASpec p).QueryCache) :
@@ -238,8 +285,8 @@ private lemma le_of_mem_support_expandARoImpl_run {α : Type} (mx : OracleComp (
       exact le_rfl
     · exact QueryImpl.withCaching_cache_le (expandALazy p prims (M := M)) rho c us hus
 
-/-- Pushing a lifted `ProbComp` out of the signature's runtime. -/
-private lemma simulateToProbComp_liftM_bind [DecidableEq prims.High] [DecidableEq M] {α β : Type}
+/-- `simulateToProbComp` runs a lifted `ProbComp` prefix as an ordinary `ProbComp` bind. -/
+lemma simulateToProbComp_liftM_bind [DecidableEq prims.High] [DecidableEq M] {α β : Type}
     (oa : ProbComp α) (k : α → OracleComp (unifSpec + HashSpec p prims M) β) :
     simulateToProbComp p prims (M := M) (liftM oa >>= k) =
       oa >>= fun x => simulateToProbComp p prims (M := M) (k x) := by
@@ -309,6 +356,24 @@ theorem simulateQ_tableImpl_expandA_keygenShortRO :
       liftM (keygenShort p prims nttOps) := by
   rw [simulateQ_tableImpl_keygenShortRO, keygenShort_eq_keygenShortWith]
 
+/-- Honest key generation from the empty cache: the four samplers pass through, and the single
+`ExpandA` query at the fresh seed `ρ` draws a uniform matrix `Â`. The continuation then starts
+from the cache `{ρ ↦ Â}`. -/
+private theorem withExpandACache_keygenShortRO_bind {β : Type}
+    (K : PublicKey p prims × SecretKey p → OracleComp (RomSpec p prims M) β) :
+    withExpandACache p prims ∅ (keygenShortRO p prims nttOps (M := M) >>= K) = (do
+      let key ← (liftM ($ᵗ (Bytes 32)) : OracleComp (unifSpec + HashSpec p prims M) _)
+      let rho ← (liftM ($ᵗ (Bytes 32)) : OracleComp (unifSpec + HashSpec p prims M) _)
+      let s1 ← (liftM (sampleShortVec p.l p.eta) : OracleComp (unifSpec + HashSpec p prims M) _)
+      let s2 ← (liftM (sampleShortVec p.k p.eta) : OracleComp (unifSpec + HashSpec p prims M) _)
+      let aHat ← (liftM ($ᵗ (TqMatrix p.k p.l)) : OracleComp (unifSpec + HashSpec p prims M) _)
+      withExpandACache p prims (programmedAt p rho aHat)
+        (K (keyFromMaterial p prims rho key s1 s2 (aHat * s1 + s2)))) := by
+  simp only [withExpandACache, keygenShortRO, bind_assoc, StateT.run'_eq,
+    expandARoImpl_run_liftM_bind, map_bind, programmedAt]
+  simp only [expandARoImpl_run_queryExpandA_bind_none p prims _ _ (QueryCache.empty_apply _),
+    pure_bind, map_bind]
+
 variable [DecidableEq prims.High]
 
 /-- Fiat-Shamir-with-aborts verification of the ML-DSA signature with `ExpandA` an oracle: an
@@ -347,6 +412,28 @@ theorem verifyAtMatrix_expandA [NeZero p.gamma1]
       (FiatShamirWithAbort (m := OracleComp (unifSpec + HashSpec p prims M))
         (identificationSchemeShort p prims nttOps) hr M maxAttempts).verify pk msg σ := by
   rcases σ with _ | ⟨w', z, h⟩ <;> rfl
+
+/-- `verifyAtMatrix` at `aHat` is the verification algorithm of the Fiat-Shamir-with-aborts
+signature of any identification scheme whose verifier at the statement `stmt` is
+`verifyWithMatrix` at `aHat` and `pk`. -/
+theorem verifyAtMatrix_eq_fiatShamirWithAbort_verify {Stmt Wit PrvState : Type}
+    {rel : Stmt → Wit → Bool}
+    (ids : IdenSchemeWithAbort Stmt Wit (Commitment p prims) PrvState (CommitHashBytes p)
+      (Response p prims) rel)
+    (hr : GenerableRelation Stmt Wit rel) (maxAttempts : ℕ) (stmt : Stmt)
+    (aHat : TqMatrix p.k p.l) (pk : PublicKey p prims)
+    (hverify : ids.verify stmt = verifyWithMatrix p prims nttOps aHat pk) (msg : M)
+    (σ : Option (Commitment p prims × Response p prims)) :
+    verifyAtMatrix p prims nttOps aHat pk msg σ =
+      (FiatShamirWithAbort (m := OracleComp (unifSpec + HashSpec p prims M))
+        ids hr M maxAttempts).verify stmt msg σ := by
+  rcases σ with _ | ⟨w', z⟩
+  · rfl
+  · change _ = (do
+      let c ← HasQuery.query (spec := HashSpec p prims M) (msg, w')
+      pure (ids.verify stmt w' c z))
+    rw [hverify]
+    rfl
 
 /-- With `ExpandA` answered by the table `f`, the oracle verifier is verification at the matrix
 `f pk.ρ`. -/
@@ -404,6 +491,13 @@ noncomputable def romNmaAdvantage [DecidableEq M]
     (main : FullPublicKey p prims → OracleComp (RomSpec p prims M)
       (M × Option (Commitment p prims × Response p prims))) : ℝ≥0∞ :=
   𝒟[romNmaExperiment p prims nttOps main] {true}
+
+/-- The ROM EUF-NMA advantage is the `true`-probability of `romNmaExperiment`. -/
+theorem romNmaAdvantage_def [DecidableEq M]
+    (main : FullPublicKey p prims → OracleComp (RomSpec p prims M)
+      (M × Option (Commitment p prims × Response p prims))) :
+    romNmaAdvantage p prims nttOps main = 𝒟[romNmaExperiment p prims nttOps main] {true} := by
+  rw [romNmaAdvantage]
 
 /-! ### The reductions -/
 
@@ -530,23 +624,7 @@ theorem romNmaAdvantage_eq_realExperiment [DecidableEq M]
     romNmaAdvantage p prims nttOps main =
       𝒟[LearningWithErrors.realExperiment (mldsaMatrixMLWE p nttOps)
         (distinguisherBRom p prims nttOps main)] {true} := by
-  -- The honest key generation under the simulator: four samplers pass through, and the single
-  -- `ExpandA` query at the fresh seed draws the matrix and programs the cache at `ρ`.
-  have hkey : ∀ K : PublicKey p prims × SecretKey p → OracleComp (RomSpec p prims M) Bool,
-      withExpandACache p prims ∅ (keygenShortRO p prims nttOps (M := M) >>= K) = (do
-        let key ← (liftM ($ᵗ (Bytes 32)) : OracleComp (unifSpec + HashSpec p prims M) _)
-        let rho ← (liftM ($ᵗ (Bytes 32)) : OracleComp (unifSpec + HashSpec p prims M) _)
-        let s1 ← (liftM (sampleShortVec p.l p.eta) : OracleComp (unifSpec + HashSpec p prims M) _)
-        let s2 ← (liftM (sampleShortVec p.k p.eta) : OracleComp (unifSpec + HashSpec p prims M) _)
-        let aHat ← (liftM ($ᵗ (TqMatrix p.k p.l)) : OracleComp (unifSpec + HashSpec p prims M) _)
-        withExpandACache p prims (programmedAt p rho aHat)
-          (K (keyFromMaterial p prims rho key s1 s2 (aHat * s1 + s2)))) := by
-    intro K
-    simp only [withExpandACache, keygenShortRO, bind_assoc, StateT.run'_eq,
-      expandARoImpl_run_liftM_bind, map_bind, programmedAt]
-    simp only [expandARoImpl_run_queryExpandA_bind_none p prims _ _ (QueryCache.empty_apply _),
-      pure_bind, map_bind]
-  rw [romNmaAdvantage, romNmaExperiment, hkey]
+  rw [romNmaAdvantage, romNmaExperiment, withExpandACache_keygenShortRO_bind]
   simp only [simulateToProbComp_liftM_bind, LearningWithErrors.realExperiment,
     LearningWithErrors.distr, mldsaMatrixMLWE, distinguisherBRom, bind_assoc, pure_bind,
     keyFromMaterial]
@@ -682,6 +760,75 @@ theorem nma_security_rom [DecidableEq M] [NeZero p.gamma1]
       (distinguisherBRom p prims nttOps main)]).trans ?_
   rw [add_comm]
   exact add_le_add le_rfl (randomExperiment_le_stmsis_rom p prims nttOps main)
+
+/-! ### Forgers that read the matrix at the public seed
+
+A forger built from a two-oracle forger `forge Â fpk` that takes the matrix as an argument
+queries `ExpandA` once, at the seed of its key, and runs `forge` at the answer. In the ROM
+game that answer is the uniform matrix of key generation, and the verifier reads the same
+matrix back from the cache. -/
+
+/-- Under the cache `{pk.ρ ↦ Â}`, the forger that reads `ExpandA(pk.ρ)` and then runs a lifted
+two-oracle forger, followed by the oracle verifier, is that forger at `Â` followed by
+verification at `Â`. The lifted forger leaves the cache unchanged. -/
+private lemma withExpandACache_programmedAt_queryExpandA_liftComp_verifyRO
+    (forge : TqMatrix p.k p.l → FullPublicKey p prims →
+      OracleComp (unifSpec + HashSpec p prims M)
+        (M × Option (Commitment p prims × Response p prims)))
+    (pk : PublicKey p prims) (t0 : RqVec p.k) (aHat : TqMatrix p.k p.l) :
+    withExpandACache p prims (programmedAt p pk.rho aHat) (do
+        let A ← HasQuery.query (spec := ExpandASpec p) pk.rho
+        let x ← liftComp (forge A ⟨pk, t0⟩) (RomSpec p prims M)
+        verifyRO p prims nttOps pk x.1 x.2) = (do
+      let x ← forge aHat ⟨pk, t0⟩
+      verifyAtMatrix p prims nttOps aHat pk x.1 x.2) := by
+  rw [withExpandACache_queryExpandA_bind_of_cached p prims _ _ (programmedAt_self p _ aHat),
+    withExpandACache_liftComp_bind]
+  refine bind_congr fun x => ?_
+  exact withExpandACache_verifyRO_of_cached p prims nttOps _ _ _ (programmedAt_self p _ aHat)
+
+/-- **A forger that reads `ExpandA` at the public seed plays a uniform-matrix game.** Let
+`forge Â fpk` be a two-oracle forger that receives the matrix as an argument. The ROM game
+against the forger that queries `ExpandA(fpk.ρ)` and runs `forge` at the answer is equal in
+distribution to the following game: draw a uniform `Â`, generate short keys at `Â` with
+`keygenShortWith`, run `forge Â` on the full public key, and verify at `Â` through the
+signature's runtime. Key generation's `ExpandA` query at the fresh seed is the uniform draw,
+the forger's query and the verifier's query read the cached `Â`, and the remaining samplers
+commute with that draw. -/
+theorem romNmaExperiment_evalDistEq_uniformMatrix [DecidableEq M]
+    (forge : TqMatrix p.k p.l → FullPublicKey p prims →
+      OracleComp (unifSpec + HashSpec p prims M)
+        (M × Option (Commitment p prims × Response p prims))) :
+    romNmaExperiment p prims nttOps (fun fpk => do
+        let aHat ← HasQuery.query (spec := ExpandASpec p) fpk.pk.rho
+        liftComp (forge aHat fpk) (RomSpec p prims M)) =ᵈ
+      (do
+        let aHat ← $ᵗ (TqMatrix p.k p.l)
+        let (pk, sk) ← keygenShortWith p prims nttOps (fun _ => aHat)
+        simulateToProbComp p prims (M := M) (do
+          let (msg, σ) ← forge aHat ⟨pk, sk.t0⟩
+          verifyAtMatrix p prims nttOps aHat pk msg σ)) := by
+  rw [romNmaExperiment, withExpandACache_keygenShortRO_bind]
+  simp only [simulateToProbComp_liftM_bind, keygenShortWith, bind_assoc, pure_bind]
+  -- Move the matrix draw past the signing key, the seed and both short secrets.
+  refine EvalDistEq.trans ?_
+    (OracleComp.EvalDistEq.bind_bind_swap ($ᵗ (Bytes 32)) ($ᵗ (TqMatrix p.k p.l)) _)
+  refine EvalDistEq.bind_right _ fun key => ?_
+  refine EvalDistEq.trans ?_
+    (OracleComp.EvalDistEq.bind_bind_swap ($ᵗ (Bytes 32)) ($ᵗ (TqMatrix p.k p.l)) _)
+  refine EvalDistEq.bind_right _ fun rho => ?_
+  refine EvalDistEq.trans ?_
+    (OracleComp.EvalDistEq.bind_bind_swap (sampleShortVec p.l p.eta) ($ᵗ (TqMatrix p.k p.l)) _)
+  refine EvalDistEq.bind_right _ fun s1 => ?_
+  refine EvalDistEq.trans ?_
+    (OracleComp.EvalDistEq.bind_bind_swap (sampleShortVec p.k p.eta) ($ᵗ (TqMatrix p.k p.l)) _)
+  refine EvalDistEq.bind_right _ fun s2 => ?_
+  refine EvalDistEq.bind_right _ fun aHat => ?_
+  let ks := keyFromMaterial p prims rho key s1 s2 (aHat * s1 + s2)
+  change simulateToProbComp p prims
+    (withExpandACache p prims (programmedAt p ks.1.rho aHat) _) =ᵈ _
+  rw [withExpandACache_programmedAt_queryExpandA_liftComp_verifyRO p prims nttOps forge
+    ks.1 ks.2.t0 aHat]
 
 end ExpandAOracle
 
