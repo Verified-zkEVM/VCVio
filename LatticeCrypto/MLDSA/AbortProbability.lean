@@ -12,11 +12,12 @@ import all LatticeCrypto.MLDSA.SecurityHVZK
 /-!
 # Rejection probabilities for explicit-matrix ML-DSA
 
-The response-norm gate has an exact passing probability. The short shift `c·s₁` preserves the
-mass of the vectors that pass, giving `((2(γ₁ − β) − 1)/(2γ₁))^(256ℓ)` on every valid key.
-This probability bounds the full acceptance probability from above. An upper bound on the
-probability of rejection after the response gate gives a corresponding upper bound on total
-rejection.
+In one honest identification attempt, the prover draws a mask and the verifier draws a fresh
+uniform challenge. Assume the primitive laws, `0 < γ₁ − β`, and `2γ₁ < q`. On every valid key,
+the short shift `c·s₁` preserves the mass of the responses that pass the norm gate. The gate
+therefore passes with probability `((2(γ₁ − β) − 1)/(2γ₁))^(256ℓ)`, an upper bound on full
+acceptance. Separate bounds for the LowBits, low-part product, and hint-weight failures on the
+passing region give an upper bound on total rejection.
 -/
 
 public section
@@ -33,6 +34,48 @@ and `2γ₁ < q`. -/
 @[expose] noncomputable def responseGateAcceptance (p : Params) : ℝ≥0∞ :=
   ((2 * (p.gamma1 - p.beta) - 1 : ℕ) : ℝ≥0∞) ^ (ringDegree * p.l) /
     ((2 * p.gamma1 : ℕ) : ℝ≥0∞) ^ (ringDegree * p.l)
+
+namespace MatrixPublicKey
+
+variable {p prims} (pk : MatrixPublicKey p prims) (nttOps : NTTRingOps)
+
+/-- The LowBits gate rejects when the reconstructed low part reaches its norm threshold. -/
+@[expose] def lowBitsRejects (cTilde : CommitHashBytes p) (z : RqVec p.l) : Prop :=
+  let c := prims.sampleInBall cTilde
+  let w := computeWApprox p prims nttOps pk.aHat c z pk.fpk.pk.t1
+  p.gamma2 - p.beta ≤ polyVecNorm (prims.lowBitsVec (w - c • pk.fpk.t0))
+
+/-- The low-part product gate rejects when the norm of `c·t₀` reaches `γ₂`. -/
+@[expose] def lowPartRejects (cTilde : CommitHashBytes p) : Prop :=
+  p.gamma2 ≤ polyVecNorm (prims.sampleInBall cTilde • pk.fpk.t0)
+
+/-- The hint gate rejects when the reconstructed hint has weight strictly greater than `ω`. -/
+@[expose] def hintWeightRejects (cTilde : CommitHashBytes p) (z : RqVec p.l) : Prop :=
+  let c := prims.sampleInBall cTilde
+  let w := computeWApprox p prims nttOps pk.aHat c z pk.fpk.pk.t1
+  p.omega < prims.hintWeight (prims.makeHintVec (-(c • pk.fpk.t0)) w)
+
+end MatrixPublicKey
+
+/-- On the response gate's passing region, the explicit-matrix simulator rejects exactly
+when the LowBits, low-part product, or hint-weight gate rejects. -/
+theorem hvzkSimOutMatrix_eq_none_iff_of_response_lt (pk : MatrixPublicKey p prims)
+    (c : CommitHashBytes p) (z : RqVec p.l) (hz : polyVecNorm z < p.gamma1 - p.beta) :
+    hvzkSimOutMatrix p prims nttOps pk c z = none ↔
+      pk.lowBitsRejects nttOps c z ∨ pk.lowPartRejects nttOps c ∨
+        pk.hintWeightRejects nttOps c z := by
+  unfold hvzkSimOutMatrix hvzkSimOut
+  dsimp only [MatrixPublicKey.lowBitsRejects, MatrixPublicKey.lowPartRejects,
+    MatrixPublicKey.hintWeightRejects]
+  split <;> rename_i h
+  · split <;> rename_i h'
+    · simp only [reduceCtorEq, false_iff]
+      exact fun hf => hf.elim (not_le.mpr h.2) (fun hf' =>
+        hf'.elim (not_le.mpr h'.1) (not_lt.mpr h'.2))
+    · simp only [true_iff]
+      exact Or.inr (or_iff_not_imp_left.mpr fun hc =>
+        lt_of_not_ge fun hh => h' ⟨lt_of_not_ge hc, hh⟩)
+  · exact iff_of_true rfl (Or.inl (le_of_not_gt fun hlo => h ⟨hz, hlo⟩))
 
 variable [NeZero p.gamma1]
 
@@ -67,6 +110,48 @@ least one later gate. A separate estimate for each gate suffices by the union bo
 The definition places no distributional or independence assumptions on the later gates. -/
 @[expose] def MatrixRemainingRejectionBound (pk : MatrixPublicKey p prims) (r : ℝ≥0∞) : Prop :=
   remainingRejectionProbability p prims nttOps pk ≤ r
+
+/-- Separate bounds on the joint mass of passing the response gate and failing each later
+gate give a bound on remaining rejection. The three failure events may overlap. -/
+theorem MatrixRemainingRejectionBound.of_gate_bounds (pk : MatrixPublicKey p prims)
+    {rLow rProd rHint : ℝ≥0∞}
+    (hLow : Pr{
+      let c ← $ᵗ (CommitHashBytes p)
+      let z ← sampleMaskVec p.l p.gamma1}[polyVecNorm z < p.gamma1 - p.beta ∧
+        pk.lowBitsRejects nttOps c z] ≤ rLow)
+    (hProd : Pr{
+      let c ← $ᵗ (CommitHashBytes p)
+      let z ← sampleMaskVec p.l p.gamma1}[polyVecNorm z < p.gamma1 - p.beta ∧
+        pk.lowPartRejects nttOps c] ≤ rProd)
+    (hHint : Pr{
+      let c ← $ᵗ (CommitHashBytes p)
+      let z ← sampleMaskVec p.l p.gamma1}[polyVecNorm z < p.gamma1 - p.beta ∧
+        pk.hintWeightRejects nttOps c z] ≤ rHint) :
+    MatrixRemainingRejectionBound p prims nttOps pk (rLow + rProd + rHint) := by
+  let draws : ProbComp (CommitHashBytes p × RqVec p.l) := do
+    let c ← $ᵗ (CommitHashBytes p)
+    let z ← sampleMaskVec p.l p.gamma1
+    return (c, z)
+  let gated (f : CommitHashBytes p → RqVec p.l → Prop) (cz : CommitHashBytes p × RqVec p.l) :=
+    polyVecNorm cz.2 < p.gamma1 - p.beta ∧ f cz.1 cz.2
+  let low := gated (pk.lowBitsRejects nttOps)
+  let prod := gated fun c _ => pk.lowPartRejects nttOps c
+  let hint := gated (pk.hintWeightRejects nttOps)
+  have hUnion := prEvent_or_le draws (fun cz => low cz ∨ prod cz) hint
+  have hSplit := prEvent_or_le draws low prod
+  have hle := prEvent_mono draws
+    (gated fun c z => hvzkSimOutMatrix p prims nttOps pk c z = none)
+    (fun cz => (low cz ∨ prod cz) ∨ hint cz) (by
+      rintro ⟨c, z⟩ ⟨hz, h⟩
+      rcases (hvzkSimOutMatrix_eq_none_iff_of_response_lt p prims nttOps pk c z hz).mp h with
+        h | h | h
+      · exact Or.inl (Or.inl ⟨hz, h⟩)
+      · exact Or.inl (Or.inr ⟨hz, h⟩)
+      · exact Or.inr ⟨hz, h⟩)
+  refine (show remainingRejectionProbability p prims nttOps pk ≤ _ from ?_).trans
+    (add_le_add (add_le_add hLow hProd) hHint)
+  simpa only [remainingRejectionProbability, draws, gated, low, prod, hint, prEvent_norm] using
+    hle.trans (hUnion.trans (add_le_add hSplit le_rfl))
 
 variable [DecidableEq prims.High]
 

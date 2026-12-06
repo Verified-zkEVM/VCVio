@@ -111,6 +111,14 @@ lemma cmaToNmaLossBounded_one (qS qH : ℕ) (ε ζ_zk δ : ℝ) (n : ℕ) :
     mul_one, Nat.cast_add, Nat.cast_one]
   ring
 
+/-- With perfect HVZK and abort bound one, the loss is the commitment-guessing bound times
+a polynomial in the query budgets and signing cap, plus the bad-key probability bound. -/
+lemma cmaToNmaLossBounded_one_zero (qS qH : ℕ) (ε δ : ℝ) (n : ℕ) :
+    cmaToNmaLossBounded qS qH ε 1 0 δ n =
+      (qS * (qH + 1) * (2 * n + 1) + qS * (qS + 1) / 2 * n ^ 2) * ε + δ := by
+  rw [cmaToNmaLossBounded_one]
+  ring
+
 /-- Increasing the commitment, simulation, or bad-key error increases the capped loss. -/
 lemma cmaToNmaLossBounded_mono (qS qH n : ℕ) {ε ε' p ζ_zk ζ_zk' δ δ' : ℝ} (hp₀ : 0 ≤ p)
     (hε : ε ≤ ε') (hζ : ζ_zk ≤ ζ_zk') (hδ : δ ≤ δ') :

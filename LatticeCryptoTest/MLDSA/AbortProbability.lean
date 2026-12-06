@@ -14,7 +14,8 @@ public import Extern.MLDSA.Laws
 
 The concrete challenge sampler supplies the sparsity bound for the low-part product gate on
 every valid ML-DSA-65 or ML-DSA-87 key. Integer comparisons enclose the response-gate
-passing probability at all three parameter sets to ten decimal places.
+passing probability at all three parameter sets to ten decimal places. For ML-DSA-65,
+estimates for LowBits and hint weight alone bound the remaining rejection probability.
 -/
 
 public section
@@ -51,6 +52,42 @@ example {p : Params} {prims : Primitives p} {nttOps : NTTRingOps} [NeZero p.gamm
       let z ← sampleMaskVec p.l p.gamma1}[polyVecNorm z < p.gamma1 - p.beta ∧
         hvzkSimOutMatrix p prims nttOps pk c z = none] ≤ r) :
     MatrixRemainingRejectionBound p prims nttOps pk r := h
+
+section
+local notation "prims" => concretePrimitives mldsa65
+local notation "ntt" => concreteNTTRingOps
+
+/-- On a valid ML-DSA-65 key the product gate contributes zero. Bounds on the other two
+gate failures, restricted to masks that pass the response gate, suffice. -/
+example {pk : MatrixPublicKey mldsa65 prims} {sk : SecretKey mldsa65}
+    (hkey : MatrixKeyMaterial mldsa65 prims ntt pk sk) {rLow rHint : ℝ≥0∞}
+    (hLow : Pr{
+      let c ← $ᵗ (CommitHashBytes mldsa65)
+      let z ← sampleMaskVec mldsa65.l mldsa65.gamma1
+      let w := computeWApprox mldsa65 prims ntt pk.aHat (sampleInBall mldsa65 c) z pk.fpk.pk.t1
+      let ct₀ := concreteNTTRingOps.coeffScalarVecMul
+        (sampleInBall mldsa65 c) pk.fpk.t0}[polyVecNorm z <
+        mldsa65.gamma1 - mldsa65.beta ∧
+        mldsa65.gamma2 - mldsa65.beta ≤
+          polyVecNorm ((concretePrimitives mldsa65).lowBitsVec (w - ct₀))] ≤ rLow)
+    (hHint : Pr{
+      let c ← $ᵗ (CommitHashBytes mldsa65)
+      let z ← sampleMaskVec mldsa65.l mldsa65.gamma1
+      let w := computeWApprox mldsa65 prims ntt pk.aHat (sampleInBall mldsa65 c) z pk.fpk.pk.t1
+      let ct₀ := concreteNTTRingOps.coeffScalarVecMul (sampleInBall mldsa65 c) pk.fpk.t0
+      let h := (concretePrimitives mldsa65).makeHintVec (-ct₀) w}[polyVecNorm z <
+        mldsa65.gamma1 - mldsa65.beta ∧
+        mldsa65.omega < (concretePrimitives mldsa65).hintWeight h] ≤ rHint) :
+    MatrixRemainingRejectionBound mldsa65 prims ntt pk (rLow + rHint) := by
+  have hProd (c : CommitHashBytes mldsa65) : ¬ pk.lowPartRejects ntt c := by
+    unfold MatrixPublicKey.lowPartRejects
+    rw [hkey.low_eq]
+    exact not_le.mpr (polyVecNorm_sampleInBall_smul_matrix_t0_lt_mldsa65
+      (concretePrimitives_laws _ (Or.inr (Or.inl rfl))) hkey c (sampleInBall_l1Norm _ _))
+  simpa only [add_zero] using MatrixRemainingRejectionBound.of_gate_bounds mldsa65 prims ntt pk
+    hLow (rProd := 0) (by simp [hProd, prEvent_norm]) hHint
+
+end
 
 private lemma responseGate_bounds (p : Params) (a b : ℕ)
     (hb : 0 < b) (hγ : 0 < p.gamma1)
