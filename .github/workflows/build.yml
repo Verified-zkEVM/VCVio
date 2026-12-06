@@ -926,6 +926,6 @@ jobs:
           sudo swapon "$swap_file"
           free -h
       - name: Replay the library
-        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@852c54161cd89ae4ec44ba0a8d1e60e6a7c3c3b2
+        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@d7756ec4b11fea875f287412cff13c9aa08f514c
         with:
           roots: ${{ matrix.root }}
