@@ -133,25 +133,15 @@ theorem readRecord_expected_pairs_general_of_guess {γ : Type}
         exact signStep_pair_charge_of_guess ids M maxAttempts qH ε hε pk sk hGuess
           msg ob s hQ2' (fun u s' hQ' => ih u qH hQ' s')
 
-/-- **The general per-pair charge over the inline read-recording run (induction carrier).** For an
-arbitrary start state `s`, the expected pair count `E[Σ_{rc ∈ readlist} drawnlist.count rc]` is at
-most the *un-charged pre-existing* contribution `E[Σ_{rc ∈ readlist} s.drawnlist.count rc]` (the
-start drawn list, which the adversary may target deterministically) plus `ε` times the expected
-`readlist.length · #new-attempts`, where `#new-attempts` counts only the draws and signing queries
-made *after* `s` (the new drawn-list and signed-list growth). The base instance (empty start drawn
-list) has a zero pre-existing term, giving `readRecord_expected_pairs_le`.
+/-- From state `s`, the expected read and reject pair count is at most the contribution from
+the start drawn list plus `ε · (s.2.length + qH)` times the expected number of new rejected draws
+and signing queries. The factor `s.2.length + qH` bounds the final read-list length on every run.
 
-By induction on `oa`:
-* **pure** — readlist and drawn list are the start ones; the pre-existing term *is* the pair count
-  and there are no new attempts (equality).
-* **read** — the drawn and signed lists are unchanged, so the bound passes through the inductive
-  hypothesis (the bound never references the start *read* list, only the final one).
-* **sign** — the body's fresh rejected draws extend the drawn list; the inductive hypothesis charges
-  them as part of the continuation's pre-existing term, which splits as the genuine pre-existing
-  term plus the body's contribution `E[Σ_{rc ∈ readlist} body-rejects.count rc]`, bounded by
-  `ε · E[readlist.length · #body-rejects]` via the body charge `signStep_pair_charge` (the
-  body's rejected values are independent of the value-free final read list); the residual `#new`
-  attempt slack (`+1` per query) is absorbed. -/
+In the induction on the adversary, a read extends the read list and uses one unit of the remaining
+read budget. A signing body extends the drawn list and adds one signing query. The inductive
+hypothesis counts the body's rejected draws as part of the continuation's initial drawn list.
+`signStep_pair_charge_of_guess` bounds their expected contribution using the same deterministic
+read budget and the body's expected number of rejected draws plus one. -/
 theorem readRecord_expected_pairs_general {γ : Type}
     (qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1) (hε : 0 ≤ ε)
     (pk : Stmt) (sk : Wit)
@@ -204,23 +194,10 @@ theorem readRecord_expected_pairs_le_of_guess {γ : Type}
     List.length_nil, Nat.cast_zero, mul_zero, tsum_zero, zero_add] at hgen
   exact hgen
 
-/-- **The value-free per-pair charge over the read-recording run**, consumed by
-`readRecord_expected_coincidences_le`. The expected pair count
-`E[Σ_{rc ∈ readlist} drawnlist.count rc]` of the `deferredDrawReadImpl` run is at most `ε · qH`
-times the expected attempt count.
-
-In this representation each rejected commitment is drawn *inline* at its signing step, so each fresh
-draw sits in the independent-of-the-readlist position required by the atomic value-free charge
-`tsum_prEvent_commit_mul_count_le`: the recorded reads answer from `roStep` on the real layer and
-never the drawn (rejected) values, so the final read list is independent of every rejected draw.
-The proof instantiates the inline-run induction `readRecord_expected_pairs_general` at the
-empty-drawn-list start state, where the pre-existing term vanishes and the constant read-length
-factor collapses to the read budget `qH`.
-
-The charge is against `#attempts := drawnlist.length + (signedlist.length − l.length)`
-(= #rejects + #signing-queries), whose mean is `qSrem/(1-p)`; the `drawnlist.length`-only form is
-unsound (it omits the accepting attempts' fresh draws). The start drawn list is empty
-(no pre-existing draws the adversary could target deterministically). -/
+/-- With empty start read and drawn lists, the expected pair count of the `deferredDrawReadImpl`
+run is at most `ε · qH` times the expected number of rejected draws and signing queries.
+The start drawn list contributes zero, and the empty start read list makes `qH` a deterministic
+bound on the final read-list length. -/
 theorem readRecord_expected_pairs_le {γ : Type}
     (qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1) (hε : 0 ≤ ε)
     (pk : Stmt) (sk : Wit)
@@ -341,46 +318,12 @@ theorem readRecord_expected_coincidences_le_bounded {γ : Type}
   congr 1
   ring
 
-/-- **The expected-coincidence-count bound.**
-The read-recording run's expected coincidence count
-`E[#{ rc ∈ readlist : rc ∈ drawnlist }]` — the first moment fed by the Markov step
-`readRecord_pred_le_expected_coincidences` — is at most `qSrem · (qH+1) · ε / (1-p)`. This
-numeric inequality is where the ghost-read bound is charged.
-
-**Accounting.** The coincidence count is the double sum
-`Σ_{rc ∈ readlist} Σ_{d ∈ drawnlist} 1[rc = d]`, so its expectation decomposes over
-(read, draw) pairs; no conditioning on the output is involved.
-* Each recorded drawn commit `d` is a fresh i.i.d. raw `Prod.fst <$> ids.commit pk sk` draw of
-  mass `≤ ε` (`hGuess`), recorded write-only on rejected attempts (the accept branch records
-  `[]`).
-* The recorded read-commit list is value-free: the reads answer from the real random-oracle
-  layer via `roStep`, never from the drawn values (`ghostHybridImpl_proj_trans`), so the read
-  list is independent of the drawn values.
-* Hence each pair contributes `E[1[rc = d]] ≤ ε`, and there are at most
-  `(qH+1) · E[#attempts]` pairs (`qH + 1` reads by `hQ`, and `E[#attempts] ≤ qSrem/(1-p)` by
-  `deferredDrawRead_attemptKn_mean_le`), giving
-  `E[count] ≤ (qH+1) · ε · E[#attempts] ≤ qSrem · (qH+1) · ε / (1-p)`.
-
-**Proof structure.**
-* The coincidence count is dominated pointwise by the pair count
-  `Σ_{rc ∈ readlist} drawnlist.count rc` (`countP_mem_le_sum_count`).
-* The recorded read list has length `≤ qH` on the whole support, a deterministic bound from
-  the read-query budget (`deferredDrawReadImpl_run_readlist_length_le`, empty start read list).
-* The expected attempt count is `≤ qSrem · (1/(1-p))` (`deferredDrawRead_attemptKn_mean_le`,
-  empty start drawn list).
-* The value-free per-pair charge `readRecord_expected_pairs_le` gives
-  `E[Σ_{rc ∈ readlist} drawnlist.count rc] ≤ ε · qH · E[#attempts]`.
-
-The independence of each fresh draw from the recorded read list through the adversary's
-`simulateQ` fold is supplied by `readRecord_expected_pairs_le`. A fold that charged
-only the sign steps would not suffice: for a pair whose draw precedes its read, the read-step
-increment `1[mc.2 ∈ drawnlist]` is determined by the pre-state and is not `≤ ε` at that step.
-The global independence of the read-list law from the drawn values is the value-substitution
-invariant `deferredDrawRead_run_count_dl_invariant`, carried through
-`readRecord_expected_pairs_general` and `signStep_pair_charge`.
-
-The start drawn list is empty: the adversary's read points do not depend on the run's fresh
-draws but could target a fixed pre-existing commitment deterministically. -/
+/-- The expected number of recorded reads that hit a rejected commitment is at most
+`qSrem · (qH + 1) · ε / (1 - p_abort)`. `countP_mem_le_sum_count` bounds the number of hits
+by the pair count, which counts all matching rejected commitments for each read. The pair charge
+uses the deterministic read budget `qH` and the expected number of rejected draws and signing
+queries. The bounded form `readRecord_expected_coincidences_le_bounded` uses a finite geometric
+sum, which this bound relaxes to `1 / (1 - p_abort)`. -/
 theorem readRecord_expected_coincidences_le {γ : Type}
     (qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1)
     (pk : Stmt) (sk : Wit)
@@ -489,28 +432,13 @@ lemma prEvent_ghostRead_bad_le_bounded
   exact prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
     hp₀ hQ pk sk hGuess hAbort
 
-/-- **Ghost-read collision bound** for the Prog → Trans hop: the probability that the
-adversary ever queries the random oracle at a ghost point (a rejected signing attempt's
-programmed point) is at most `qS·(qH+1)·ε/(1-p)`.
+/-- In the Prog → Trans hop, the probability that the adversary queries the random oracle at
+a point programmed by a rejected signing attempt is at most `qS · (qH + 1) · ε / (1 - p_abort)`.
 
-Probabilistic content (deferred sampling): a rejected attempt's commitment `w` enters
-the ghost layer with the joint law of `(w, c)` conditioned on rejection, and influences
-the run only through the ghost-domain membership tests of later adversarial queries.
-Per (rejected attempt `j`, adversarial query `k`) pair, the conditional independence of
-the post-rejection run from `w` given the rejection event yields
-`Pr{…}[query k hits attempt j] ≤ Pr{…}[attempt j runs] · ε` (the `1/Pr{…}[reject]` skew of the
-conditioned commitment law cancels against the rejection probability of the attempt).
-Summing the expected number of attempts (`≤ 1/(1-p)` per signing query by `hAbort`)
-against the `qH` adversarial queries (`hQ`) gives the bound; the budget `qH + 1` leaves
-one unit of slack for a verification read, which the freshness check already rules out
-(see `ghostHybridImpl_preserves_signed_inv`).
-
-The abort probability is assumed to lie in `[0, 1)` (`hp₀`, `hp`), which is what makes the
-geometric attempt factor `1/(1 - p_abort)` well defined and at least `1`; `hε : 0 ≤ ε` matches
-the per-attempt guessing bound `hGuess`, and `hQ` pins the query budgets `(qS, qH)` of
-`adv.main pk`. The proof reduces the eager ghost-read bad mass to the ghost-blind run
-(`prEvent_ghostHybridImpl_bad_le_ghostBlind`, identical until bad) and closes it with the
-first-moment bound `prEvent_ghostBlindImpl_bad_le`. -/
+`prEvent_ghostRead_bad_le_bounded` transfers the collision event to the ghost-blind run, where
+the proof uses the expected number of recorded reads that hit a rejected commitment. The pair
+charge uses the deterministic read budget `qH`. The assumption `p_abort < 1` bounds the finite
+geometric sum in the expected count by `1 / (1 - p_abort)`. -/
 lemma prEvent_ghostRead_bad_le
     (qS qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1) (hε : 0 ≤ ε)
     (hQ : ∀ pk, FiatShamir.signHashQueryBound M

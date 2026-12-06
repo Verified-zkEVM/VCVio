@@ -115,11 +115,15 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   analysis, but its signature still takes a finite cap. An uncapped implementation needs a
   termination and game comparison proof. Byte-level FIPS signing and verification also require a
   separate bridge.
-- [AbortProbability.lean](../../LatticeCrypto/MLDSA/AbortProbability.lean) proves the honest
-  response-norm gate passes with probability `((2(γ₁−β)−1)/(2γ₁))^(256ℓ)` on valid keys when
-  `0 < γ₁−β` and `2γ₁ < q`. Full acceptance is at most this value. To upper-bound total abort,
-  `MatrixRemainingRejectionBound` asks only for the joint mass of passing the response gate
-  and failing any later gate. The abstract primitive laws leave hint weight unconstrained.
+- [AbortProbability.lean](../../LatticeCrypto/MLDSA/AbortProbability.lean) computes the
+  response-gate passing probability in one honest identification attempt with a fresh mask and a
+  fresh uniform challenge. Under `Primitives.Laws`, `0 < γ₁−β`, and `2γ₁ < q`, it equals
+  `((2(γ₁−β)−1)/(2γ₁))^(256ℓ)` on every valid key. Full acceptance is at most this value.
+  On masks passing that gate, `hvzkSimOutMatrix_eq_none_iff_of_response_lt` characterizes
+  rejection by the LowBits norm, low-part product norm, and hint weight.
+  `MatrixRemainingRejectionBound.of_gate_bounds` adds separate bounds for the joint mass of
+  passing the response gate and failing each of these three tests. The abstract primitive laws
+  leave hint weight unconstrained.
   [AbortCounterexample.lean](../../LatticeCryptoTest/MLDSA/AbortCounterexample.lean) gives a
   lawful primitive bundle that always aborts.
 - [UniformMaskProduct.lean](../../LatticeCrypto/MLDSA/UniformMaskProduct.lean) proves that an
