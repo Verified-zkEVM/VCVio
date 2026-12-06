@@ -14,9 +14,10 @@ public import HashSig.GXMSS.Security.Unforgeability
 # GXMSS bounds for checksum and target-sum encodings
 
 The complete-tree bound charges encoding collisions to the message hash using the reductions
-of DKKW25, Lemmas 6 and 8. The chains and the message hash use the same public seed sampler.
-The Winternitz corollary assumes positive payload length and digit width. For Target Sum, two
-accepted words suffice to give each emitted word a nonmaximum digit.
+of DKKW25, Lemmas 6 and 8. The chain and message hash seed distributions agree,
+and their tweak types are independent.
+The Winternitz corollary assumes positive payload length and digit width. For Target Sum, any target
+different from the sum of the maximum digits gives every emitted word a nonmaximum digit.
 -/
 
 public section
@@ -30,17 +31,17 @@ open GXMSS.Unforgeability
 open GXMSS.Reductions
 open OracleComp TweakableHash ENNReal
 
-variable {PP T X H M R Y : Type} {h w v n₀ target : ℕ}
+variable {PP T U X H M R Y : Type} {h w v n₀ target : ℕ}
 
 /-- A nonmaximum encoding with a target-collision bridge yields a scheme bound in terms of the
 encoding hash's SM-DT-rTCR advantage. The other generic GXMSS terms are unchanged. -/
 theorem strong_unforgeability_bound_of_bridge
     [SampleableType H] [SampleableType R]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq Y] [DecidableEq (GXMSS.Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
-    (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) T Y v (2 ^ w))
-    (hseed : hash.thf.seedGen = bridge.th.seedGen) (K qs : ℕ)
+    (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) U Y v (2 ^ w))
+    (hseed : hash.thf.seedGen =ᵈ bridge.th.seedGen) (K qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : bridge.enc.NoMaximumOutput)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -52,7 +53,7 @@ theorem strong_unforgeability_bound_of_bridge
         (SM_DT_TCR_Advantage
           (merkleTargetCollisionAdversary hash bridge.enc K (Interval.full h) adv))
         (SM_DT_RTCR_Advantage
-          (encodingHashTargetCollisionReduction hash bridge hseed qs K (Interval.full h) adv))
+          (encodingHashTargetCollisionReduction hash bridge qs K (Interval.full h) adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
             hash bridge.enc K (Interval.full h) adv))
@@ -73,11 +74,11 @@ theorem strong_unforgeability_bound_of_bridge
 /-- Two global codewords derive the geometry and pointwise premise for hash composition. -/
 theorem strong_unforgeability_bound_of_bridge_of_two_codewords
     [SampleableType H] [SampleableType R]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq Y] [DecidableEq (GXMSS.Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
-    (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) T Y v (2 ^ w))
-    (hseed : hash.thf.seedGen = bridge.th.seedGen) (K qs : ℕ)
+    (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) U Y v (2 ^ w))
+    (hseed : hash.thf.seedGen =ᵈ bridge.th.seedGen) (K qs : ℕ)
     (htwo : ∃ x y : Codeword v (2 ^ w),
       x ∈ bridge.enc.code ∧ y ∈ bridge.enc.code ∧ x ≠ y)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -93,7 +94,7 @@ theorem strong_unforgeability_bound_of_bridge_of_two_codewords
         (SM_DT_TCR_Advantage
           (merkleTargetCollisionAdversary hash bridge.enc K (Interval.full h) adv))
         (SM_DT_RTCR_Advantage
-          (encodingHashTargetCollisionReduction hash bridge hseed qs K (Interval.full h) adv))
+          (encodingHashTargetCollisionReduction hash bridge qs K (Interval.full h) adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
             hash bridge.enc K (Interval.full h) adv))
@@ -111,13 +112,13 @@ theorem strong_unforgeability_bound_of_bridge_of_two_codewords
 digit width. Its scheme bound charges encoding collisions to the message hash's SM-DT-rTCR game. -/
 theorem winternitz_strong_unforgeability_bound
     [SampleableType H] [SampleableType R]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Codeword n₀ (2 ^ w))]
     [DecidableEq (GXMSS.Signature R H h (n₀ + Winternitz.checksumWidth n₀ w))]
     (hash : HashInstance PP T X H h w (n₀ + Winternitz.checksumWidth n₀ w))
-    (params : Winternitz.Parameters PP M R (Fin (2 ^ h)) T n₀ w) (hn : 0 < n₀) (hw : 0 < w)
+    (params : Winternitz.Parameters PP M R (Fin (2 ^ h)) U n₀ w) (hn : 0 < n₀) (hw : 0 < w)
     (hEpoch : Function.Injective params.epochToTweak)
-    (hseed : hash.thf.seedGen = params.thf.seedGen) (K qs : ℕ)
+    (hseed : hash.thf.seedGen =ᵈ params.thf.seedGen) (K qs : ℕ)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h (n₀ + Winternitz.checksumWidth n₀ w))) :
     SigningQueryBound qs adv →
@@ -129,7 +130,7 @@ theorem winternitz_strong_unforgeability_bound
             (Interval.full h) adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (Winternitz.bridge params hEpoch)
-            hseed qs K (Interval.full h) adv))
+            qs K (Interval.full h) adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
             hash (Winternitz.encoding params) K (Interval.full h) adv))
@@ -151,12 +152,12 @@ theorem winternitz_strong_unforgeability_bound
 contains at least two words. The returned sum-mismatch failure mass is retained. -/
 theorem target_sum_strong_unforgeability_bound
     [SampleableType H] [SampleableType R]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Codeword v (2 ^ w))] [DecidableEq (GXMSS.Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
-    (params : TargetSum.Parameters PP M R (Fin (2 ^ h)) T v w target)
+    (params : TargetSum.Parameters PP M R (Fin (2 ^ h)) U v w target)
     (hEpoch : Function.Injective params.epochToTweak)
-    (hseed : hash.thf.seedGen = params.thf.seedGen) (K qs : ℕ)
+    (hseed : hash.thf.seedGen =ᵈ params.thf.seedGen) (K qs : ℕ)
     (hcount : 2 ≤ TargetSum.acceptedCount v w target)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -182,7 +183,7 @@ theorem target_sum_strong_unforgeability_bound
             hash (TargetSum.encoding params) K (Interval.full h) adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
-            hseed qs K (Interval.full h) adv))
+            qs K (Interval.full h) adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
             hash (TargetSum.encoding params) K (Interval.full h) adv))
@@ -201,16 +202,53 @@ theorem target_sum_strong_unforgeability_bound
     hseed K qs (TargetSum.exists_two_mem_code_of_two_le_acceptedCount v w target hcount) adv
     hqueries
 
+/-- Strong unforgeability for positive length and width when the target differs from the
+maximum digit sum. This covers target zero, whose code contains only the zero word. -/
+theorem target_sum_strong_unforgeability_bound_of_target_ne_max
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (Codeword v (2 ^ w))] [DecidableEq (GXMSS.Signature R H h v)]
+    (hash : HashInstance PP T X H h w v)
+    (params : TargetSum.Parameters PP M R (Fin (2 ^ h)) U v w target)
+    (hEpoch : Function.Injective params.epochToTweak)
+    (hseed : hash.thf.seedGen =ᵈ params.thf.seedGen) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w) (htarget : target ≠ v * (2 ^ w - 1))
+    (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    SigningQueryBound qs adv →
+    strongUnforgeableAdvantage
+        (GXMSS.scheme hash (TargetSum.encoding params) K) ProbCompRuntime.probComp adv ≤
+      reductionBound h w v
+        (SM_DT_TCR_Advantage
+          (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K (Interval.full h) adv))
+        (SM_DT_RTCR_Advantage
+          (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
+            qs K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage
+          (sameMessageRandomizerChainTargetCollisionReduction
+            hash (TargetSum.encoding params) K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage
+          (chainCutTargetCollisionReduction
+            hash (TargetSum.encoding params) K (Interval.full h) adv))
+        (SM_DT_UD_Advantage
+          (chainUndetectabilityReduction hash (TargetSum.encoding params) K (Interval.full h)
+            hv hw adv))
+        (SM_DT_PRE_Advantage
+          (chainPreimageReduction hash (TargetSum.encoding params) K (Interval.full h)
+            hv hw adv)) := by
+  exact strong_unforgeability_bound_of_bridge hash (TargetSum.bridge params hEpoch) hseed K qs
+    hv hw (TargetSum.noMaximumOutput_of_target_ne_max params htarget) adv
+
 /-- A positive target that fits in one digit, with at least two digit positions, directly
 discharges the target-sum code-size premise in the scheme bound. -/
 theorem target_sum_strong_unforgeability_bound_of_small_target
     [SampleableType H] [SampleableType R]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq U] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Codeword v (2 ^ w))] [DecidableEq (GXMSS.Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
-    (params : TargetSum.Parameters PP M R (Fin (2 ^ h)) T v w target)
+    (params : TargetSum.Parameters PP M R (Fin (2 ^ h)) U v w target)
     (hEpoch : Function.Injective params.epochToTweak)
-    (hseed : hash.thf.seedGen = params.thf.seedGen) (K qs : ℕ)
+    (hseed : hash.thf.seedGen =ᵈ params.thf.seedGen) (K qs : ℕ)
     (hv : 2 ≤ v) (hw : 0 < w) (htarget : 0 < target) (hfit : target < 2 ^ w)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -222,7 +260,7 @@ theorem target_sum_strong_unforgeability_bound_of_small_target
           (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K (Interval.full h) adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
-            hseed qs K (Interval.full h) adv))
+            qs K (Interval.full h) adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
             hash (TargetSum.encoding params) K (Interval.full h) adv))
