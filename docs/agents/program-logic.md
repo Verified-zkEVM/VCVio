@@ -139,6 +139,7 @@ to distinct tactics. [How `pvcgen` divides work with core
 | `pvcgen r` | Tries only the route `r` (`triple`, `pointwise`, `lower`, `compute` or `programs`), which must close the goal |
 | `pvcgen inv I` | Passes the loop invariant `I` to core `vcgen`, in core's form (`fun pref suff s => …` for `List.foldlM`), and leaves the verification conditions it cannot close |
 | `pvcgen using cut` | Splits the bind of a triple with the intermediate postcondition `cut`, then runs `pvcgen` on both goals |
+| `pvcgen [h, foo, ← bar]` | Runs `pvcgen` with extra lemmas, in the form of `simp [...]`: first `simp only [...] at *`, then core `vcgen [...]` (each argument tried as a spec, otherwise used as an equation) and every finishing `simp`; combines with a route, `inv`, `using` and `pvcgen?` |
 | `vcstep using cut` | Explicit intermediate postcondition for a bind step |
 | `vcstep with thm` | Force one explicit unary theorem/assumption step |
 | `vcstep as ⟨x, hx⟩` | Explicit names for binders introduced by the current step |
@@ -180,16 +181,29 @@ to distinct tactics. [How `pvcgen` divides work with core
    continuing in raw `wp` mode.
 
 **The routes of `pvcgen`** (`Tactics/Unary/Pvcgen.lean`). Before routing, `1 = Pr{…}[…]` is
-turned around, a complement becomes a difference (`prEvent_not_eq_one_sub`), and `oa =ᵈ ob`
-becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`). Each goal then takes
-the first route that closes it, in the order below, except that a comparison of two expectations
-(a bound `e ≤ e'` whose left side is an expectation or an event) tries `compute` before `pointwise`
-and `lower`. A finishing `simp` closes the arithmetic each route leaves. A route starts only when
-its first step applies to the goal: core `vcgen` only on a triple, a `wp` application or a `⊑`
-bound on one, read with core's own `Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding
-reducible constants, since `vcgen` prepares the goal for `grind` before it rejects it; the
-lowerings of events only when the goal mentions `prEvent`; the run bridges only when it mentions
-`StateT.run` or `ReaderT.run`; the handler runs only when it mentions `simulateQ`.
+turned around, and the laws of the simp set `pvcgen_events` rewrite the goal and the hypotheses:
+a complement becomes a difference (`prEvent_not_eq_one_sub`), `oa =ᵈ ob`
+becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`), and the mass
+`𝒟[p <$> oa] {True}` becomes the event `Pr{let x ← oa}[p x]`. When the goal or a hypothesis
+mentions `OptionT`, the laws of the simp set `pvcgen_optionT` then read an event of an `OptionT`
+program as the expectation of its indicator in the lower reading, with an absent result counted
+`0` (`prEvent_OptionT_eq_wp`), and step it through binds, lifts and `OptionT.mk` to the
+`OracleComp` programs it runs (`wp_OptionT_bind`, `wp_OptionT_liftM`, `wp_OptionT_mk` in
+`Unary/WP/Lower.lean`). Their keys match every event and every expectation of a bind, in any
+monad, so they run only then. Each goal then takes the first route that closes it, in the order
+below, except that a comparison of two expectations (a bound `e ≤ e'` whose left side is an
+expectation or an event) tries `compute` before `pointwise` and `lower`. A finishing `simp` closes
+the arithmetic each route leaves. While `pvcgen` runs, the lemmas tagged `@[pvcgen_simp]`
+(`Tactics/Unary/PvcgenAttr.lean`) are in the default simp set, as `attribute [local simp]` would
+put them, so the finish, the comparison and the `programs` route use them: equations that should
+not be global `simp` lemmas because they change a normal form other proofs rely on, such as the
+summand lemmas `QueryImpl.simulateQ_add_liftM_left` and `_right`. The arguments of `pvcgen [...]`
+join every one of these calls. A route starts only when its first step applies to the goal: core
+`vcgen` only on a triple, a `wp` application or a `⊑` bound on one, read with core's own
+`Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding reducible constants, since `vcgen` prepares
+the goal for `grind` before it rejects it; the lowerings of events only when the goal mentions
+`prEvent`; the run bridges only when it mentions `StateT.run` or `ReaderT.run`; the handler runs
+only when it mentions `simulateQ`.
 
 1. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
@@ -235,18 +249,29 @@ up a cache at a query other than the one stored there (`(c.cacheQuery t u) t'` o
 case, up to two nested splits. If neither a route nor a split closes the goal, `pvcgen` leaves it
 as far as evaluation takes it: the state the `compute` route reached, evaluated and finished, or
 only evaluated when the finish reaches the recursion limit, or the goal as it was when the
-evaluation itself reaches that limit.
+evaluation itself reaches that limit. It then reads the expectations and
+triples of indicators in the goal and the hypotheses back as events with the simp set
+`wp_to_prEvent`, so that the lemmas about `Pr` apply to what it leaves:
+`wp oa (fun x => 𝟙⟦p x⟧)` and `wp oa (fun x => if p x then 1 else 0)` become
+`Pr{let x ← oa}[p x]` (the reverse of `prEvent_eq_wp_propInd` and `prEvent_eq_wp_indicator`),
+a constant factor comes out of the expectation, nested expectations become the event of a bind
+(the reverse of `ExactWPMonad.wp_bind`), `⦃r⦄ oa ⦃𝟙⟦p ·⟧⦄` becomes `r ≤ Pr{let x ← oa}[p x]`, and
+`OracleComp.ProgramLogic.wp_punit_eq_wp` turns the `PUnit.unit` that `simp` writes for the
+exception postcondition back into `wp`. The set reverses lemmas of the default simp set, so use it
+as `simp only [wp_to_prEvent]`; `pvcgen` applies it only to the goals it leaves, never inside a
+route.
 `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean`, `VCVioTest/ProgramLogic/HandlerRuns.lean` and
-the north-star suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
+the north-star suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it, and
+`VCVioTest/ProgramLogic/PvcgenLemmas.lean` the arguments, the simp sets and the goals it leaves.
 
 Each route runs without error recovery, as an alternative of `first` does, so a step that fails
 fails the route instead of admitting its goal with an error, and the state and info trees of a route
 that does not close the goal are discarded. Each fixed list of lemmas that a step rewrites with is
 a simp set, registered in `Tactics/Unary/Pvcgen.lean` and declared in
-`Tactics/Unary/PvcgenAttr.lean`: `pvcgen_events` before routing, `pvcgen_triple`,
-`pvcgen_structure`, `pvcgen_uniform` and `pvcgen_wp` for the evaluation, `pvcgen_bridge` for the
-run bridges, `pvcgen_runs` for the handler runs, `pvcgen_programs` for the `programs` route and
-`pvcgen_finish` for the finishing `simp`. A set is indexed when its lemmas are registered, where a
+`Tactics/Unary/PvcgenAttr.lean`: `pvcgen_events` and `pvcgen_optionT` before routing,
+`pvcgen_triple`, `pvcgen_structure`, `pvcgen_uniform` and `pvcgen_wp` for the evaluation,
+`pvcgen_bridge` for the run bridges, `pvcgen_runs` for the handler runs, `pvcgen_programs` for the
+`programs` route and `pvcgen_finish` for the finishing `simp`. A set is indexed when its lemmas are registered, where a
 list in a tactic is elaborated again by every call.
 
 **Loop invariants in `vcstep`**: `vcstep` detects `replicate`, `List.foldlM` and `List.mapM` in
@@ -780,6 +805,10 @@ of the computation.
 | Want to add… | Tag it with | Expected shape |
 |--------------|-------------|----------------|
 | A unary Triple lemma usable by `vcstep` / `pvcgen` | `@[vcspec]` | `Triple pre oa post` or raw `wp oa post ≥ pre` |
+| An equation for the finishing `simp` of `pvcgen` only | `@[pvcgen_simp]` | Any `simp` lemma |
+| A law of events that `pvcgen` applies before routing | `@[pvcgen_events]` | A `simp` lemma about `Pr{…}[…]` or `𝒟[…]` |
+| A law for the event or expectation of an `OptionT` program, for the events step of `pvcgen` | `@[pvcgen_optionT]` | A `simp` lemma about `Pr{…}[…]` or `wp` of an `OptionT` program |
+| A law that reads an expectation or triple as an event, for the goals `pvcgen` leaves | `@[wp_to_prEvent]` | A `simp` lemma whose right side is stated with `Pr{…}[…]` |
 | A relational lemma usable by `rvcstep` / `rvcgen` | `@[vcspec]` | `RelTriple oa ob R`, `RelWP oa ob post`, or quantitative `VCVio.ProgramLogic.RelTriple pre oa ob post Lean.Order.bot Lean.Order.bot` |
 
 Priorities (`@[vcspec (prio := 200)]`) follow the standard Lean convention: higher priority

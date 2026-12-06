@@ -117,7 +117,8 @@ example {α σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s�
 
 `simp_all` splits `hf : ∀ b, f (!b) =ᵈ f b` at `true` and `false` into two equations that rewrite
 into each other, and reaches the recursion limit. A route on which that happens does not close the
-goal, and when no route closes it, `pvcgen` leaves it evaluated. -/
+goal, and when no route closes it, `pvcgen` leaves it evaluated, with its expectations of
+indicators read as events. -/
 
 example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) :
     Pr{let b ← $ᵗ Bool; let y ← f (!b)}[q y] = Pr{let b ← $ᵗ Bool; let y ← f b}[q y] := by
@@ -127,12 +128,11 @@ example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (_hf : ∀ b, f
     Pr{let b ← $ᵗ Bool; let y ← f (!b)}[q y] = Pr{let b ← $ᵗ Bool; let y ← f b}[q y] := by
   pvcgen
 
-open scoped OracleComp.Lower in
 example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (hf : ∀ b, f (!b) =ᵈ f b) :
     Pr{let b ← $ᵗ Bool; let y ← f (!b)}[q y] = Pr{let y ← f true}[q y] := by
   pvcgen
-  have h : Std.WP.wp (f false) (fun y => 𝟙⟦q y⟧) Lean.Order.bot =
-      Std.WP.wp (f true) (fun y => 𝟙⟦q y⟧) Lean.Order.bot := hf true _
+  have h : Pr{let y ← f false}[q y] = Pr{let y ← f true}[q y] := by
+    simpa only [wp_to_prEvent, Bool.not_true] using hf true fun y => 𝟙⟦q y⟧
   rw [tsum_bool, Bool.not_false, Bool.not_true, h, Nat.card_eq_fintype_card, Fintype.card_bool,
     ← two_mul, Nat.cast_ofNat, mul_comm,
     ENNReal.mul_div_cancel_right two_ne_zero ENNReal.ofNat_ne_top]

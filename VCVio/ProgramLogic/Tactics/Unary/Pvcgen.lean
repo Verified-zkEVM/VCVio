@@ -12,6 +12,7 @@ public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 public import VCVio.ProgramLogic.Unary.WP.Run
 public import ToMathlib.Tactic.Simproc.ReindexSum
 public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
+public import VCVio.OracleComp.SimSemantics.Append.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
 public meta import Lean.Elab.Tactic.VCGen.Frontend
@@ -50,13 +51,19 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   probability.
 * **`programs`.** Queries and simulations in their normal form, for the default simp set.
 
-Before routing, an equality in distribution becomes an equality of every expectation
-(`evalDistEq_iff_forall_wp_eq`). In the event routes, the run of a `StateT` or `ReaderT` program
-is handed back to the transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so that core
-`vcgen` steps the transformer program with its own rules. A finishing `simp` closes the
-arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, and reindexes a sum along
-a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)`
-over a uniform `k` is the average of `post k`.
+Before routing, the laws of the simp set `pvcgen_events` rewrite the goal and the hypotheses: an
+equality in distribution becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`),
+and the mass `𝒟[p <$> oa] {True}` becomes `Pr{let x ← oa}[p x]` (`prEvent_eq_evalDist_map`). When
+the goal or a hypothesis mentions `OptionT`, the laws of the simp set `pvcgen_optionT` then read
+the event of an `OptionT` program as the expectation of its indicator in the lower reading, with an
+absent result counted `0` (`prEvent_OptionT_eq_wp`), and step it through the transformer to the
+`OracleComp` programs it runs (`wp_OptionT_bind`, `wp_OptionT_liftM`, `wp_OptionT_mk`, …). In the
+event routes, the run of a `StateT` or `ReaderT` program is handed back to the transformer
+(`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so that core `vcgen` steps the transformer program with
+its own rules. A finishing `simp` closes the arithmetic that remains, uses `wp_bind_bind_swap` for
+independent draws, and reindexes a sum along a bijection in its body (`reindexSum`,
+`reindexTsum`), so that the average of `post (m ^^^ k)` over a uniform `k` is the average of
+`post k`.
 
 When no route closes a goal that, once evaluated, looks up a cache at a query other than the one
 stored there, `(c.cacheQuery t u) t'` or `Function.update f t v t'`, `pvcgen` splits on whether
@@ -65,7 +72,18 @@ cases split again, up to two nested splits.
 
 A route starts only when its first step applies to the goal (see *Goal shape* below), so a route
 that cannot apply costs nothing. If neither a route nor a split closes the goal, `pvcgen` leaves
-the state that the `compute` route reached.
+the state that the `compute` route reached, with the expectations and triples of indicators in the
+goal and the hypotheses read back as events by the simp set `wp_to_prEvent`
+(`Pr{let x ← oa}[p x]` for `wp oa 𝟙⟦p ·⟧`), so that lemmas about `Pr` apply to what it leaves.
+
+`pvcgen [h, foo, ← bar]` takes arguments in the form of `simp [...]` and core `vcgen [...]`:
+lemmas, hypotheses, definitions to unfold, `←` and `↓` lemmas, `*` and erasures `-foo`. Before
+routing, the goal and the hypotheses are rewritten with them and the laws of events, as by
+`simp only [pvcgen_events, ...] at *`. Core `vcgen` receives them as written, so that a triple
+among them is a specification for its program and an equation rewrites the program. Every `simp`
+and `simp_all` that runs with the default simp set receives them too. While `pvcgen` runs, the
+default simp set also holds the lemmas of the simp set `pvcgen_simp`: program equations that are
+not global `@[simp]` lemmas, such as `QueryImpl.simulateQ_add_liftM_left`.
 
 Each fixed list of lemmas that a step rewrites with is a simp set
 (`VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr`), registered below. A set is indexed once, when its
@@ -75,8 +93,24 @@ lemmas are registered, whereas a list of lemmas in a tactic is elaborated again 
 
 /-! ## Simp sets -/
 
+/- `simulateQ (impl₁ + impl₂)` of a lifted program is a simulation by one summand. The lemmas are
+not `@[simp]`, because they change a normal form that other proofs rely on. -/
+attribute [pvcgen_simp] QueryImpl.simulateQ_add_liftM_left QueryImpl.simulateQ_add_liftM_right
+
+/- The laws of events that `pvcgen` applies before routing. -/
 attribute [pvcgen_events] OracleComp.prEvent_not_eq_one_sub
   OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq
+attribute [pvcgen_events ←] prEvent_eq_evalDist_map
+
+/- The event of an `OptionT` program as an expectation, stepped through the transformer down to
+the `OracleComp` programs it runs, where an optional result contributes the indicator of
+`o.elim False p`. -/
+attribute [pvcgen_optionT] OracleComp.ProgramLogic.prEvent_OptionT_eq_wp
+  OracleComp.Lower.wp_OptionT_bind OracleComp.Lower.wp_OptionT_pure
+  OracleComp.Lower.wp_OptionT_failure OracleComp.Lower.wp_OptionT_map
+  OracleComp.Lower.wp_OptionT_monadLift OracleComp.Lower.wp_OptionT_lift
+  OracleComp.Lower.wp_OptionT_liftM OracleComp.Lower.wp_OptionT_mk
+attribute [pvcgen_optionT ←] OracleComp.ProgramLogic.propInd_option_elim
 
 attribute [pvcgen_triple] OracleComp.ProgramLogic.Triple Std.WP.Triple.iff Lean.Order.rel_eq_le
 
@@ -116,6 +150,18 @@ attribute [pvcgen_finish] OracleComp.ProgramLogic.propInd_eq_ite tsum_bool
 
 attribute [pvcgen_finish ↓] reindexSum reindexTsum
 
+/- The laws that read what `pvcgen` leaves as events. A bind is reassembled before its
+continuation is read, so that nested expectations become the event of one program. -/
+attribute [wp_to_prEvent] OracleComp.ProgramLogic.wp_punit_eq_wp
+  OracleComp.ProgramLogic.wp_mul_const OracleComp.ProgramLogic.wp_const_mul
+  OracleComp.ProgramLogic.triple_propInd_iff_le_prEvent
+  OracleComp.ProgramLogic.triple_propInd_iff_prEvent_eq_one
+  OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent
+  OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one
+attribute [wp_to_prEvent ←] OracleComp.ProgramLogic.prEvent_eq_wp_propInd
+  OracleComp.ProgramLogic.prEvent_eq_wp_indicator OracleComp.ProgramLogic.propInd_option_elim
+attribute [wp_to_prEvent ↓ ←] ExactWPMonad.wp_bind
+
 public meta section
 
 open Lean Elab Tactic Meta
@@ -148,19 +194,85 @@ def Route.takesInvariant : Route → Bool
   | .triple | .pointwise | .lower => true
   | .compute | .programs => false
 
-/-- Laws of events used before routing: `1 = Pr{…}[…]` is `Pr{…}[…] = 1`, complements are
-differences, and an equality in distribution is an equality of every expectation. -/
-def events : TacticM (TSyntax `tactic) := `(tactic| (
-  try rw [@eq_comm ENNReal 1]
-  try simp only [pvcgen_events] at *
-  try intro _))
+/-- The arguments of `pvcgen [...]`, as written: `simpLemma`, `simpErase` and `simpStar` syntax, in
+the conventions of `simp [...]` and core `vcgen [...]`. -/
+abbrev Args := Array Syntax
 
-/-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, and
-with the loop invariant `inv?` when one is given. -/
-def core (pointwise : Bool) (inv? : Option Term) : TacticM (TSyntax `tactic) := do
-  let vc ← match inv? with
-    | some t => `(tactic| vcgen (errorOnMissingSpec := false) invariants · $t)
-    | none => `(tactic| vcgen (errorOnMissingSpec := false))
+/-- The `simp` or `simp_all` call `stx` with the arguments `args` appended to its own. -/
+def withArgs (args : Args) (stx : TSyntax `tactic) : TSyntax `tactic :=
+  if args.isEmpty then stx else setSimpParams stx (getSimpParams stx ++ args)
+
+/-- The environment with the default simp set changed by `f`. It is set in `Core.State` directly:
+`modifyEnv` would also clear the caches of type inference, reduction and instances, none of which
+depends on the simp set, and refilling them costs every call of `pvcgen`. -/
+def modifySimpSet (f : SimpTheorems → SimpTheorems) : TacticM Unit :=
+  modifyThe Core.State fun s => { s with env := simpExtension.modifyState s.env f }
+
+/-- Runs `x` with the entries of `pvcgen_simp` in the default simp set, as
+`attribute [local simp]` would add them, and restores the default set afterwards. The entries keep
+the keys computed when they were registered. Passed to each call as the set `[pvcgen_simp]`, they
+would form a second set that `simp` consults at every subterm it visits; passed as lemma
+arguments, they would be elaborated again by every call. -/
+def withRuleSet {α : Type} (x : TacticM α) : TacticM α := do
+  let some ext ← getSimpExtension? `pvcgen_simp | x
+  let rules ← ext.getTheorems
+  let add (d : SimpTheorems) (e : SimpTheorem) :=
+    if rules.isLemma e.origin then d.addSimpTheorem e else d
+  let saved := simpExtension.getState (← getEnv)
+  modifySimpSet fun d =>
+    let d := rules.post.foldValues add (rules.pre.foldValues add d)
+    let d := rules.toUnfold.fold SimpTheorems.addDeclToUnfoldCore d
+    rules.toUnfoldThms.foldl SimpTheorems.registerDeclToUnfoldThms d
+  try x finally modifySimpSet fun _ => saved
+
+/-- Whether the main goal or one of its hypotheses mentions `OptionT`. -/
+def mentionsOptionT : TacticM Bool := do
+  let some g := (← getGoals).head? | return false
+  g.withContext do
+    let has (e : Expr) : MetaM Bool := return (← instantiateMVars e).containsConst (· == ``OptionT)
+    if ← has (← g.getType) then return true
+    (← getLCtx).anyM fun d => if d.isImplementationDetail then pure false else has d.type
+
+/-- The events of `OptionT` programs read as expectations and stepped through the transformer by
+the simp set `pvcgen_optionT`, when the goal or a hypothesis mentions `OptionT`. Its laws match
+every event, and every expectation of a bind, until unification rejects the monad. -/
+def stepOptionT : TacticM Unit := do
+  if ← mentionsOptionT then
+    evalTactic (← `(tactic| try simp only [pvcgen_optionT] at *))
+
+/-- Laws of events used before routing, registered in the simp sets `pvcgen_events` and
+`pvcgen_optionT`: `1 = Pr{…}[…]` is `Pr{…}[…] = 1`, complements are differences, an equality in
+distribution is an equality of every expectation, the event of an `OptionT` program is an
+expectation over the programs it runs, and the mass `𝒟[p <$> oa] {True}` is the event
+`Pr{let x ← oa}[p x]`. -/
+def events : TacticM Unit := do
+  evalTactic (← `(tactic| (
+    try rw [@eq_comm ENNReal 1]
+    try simp only [pvcgen_events] at *)))
+  stepOptionT
+  evalTactic (← `(tactic| try intro _))
+
+/-- The goal and the hypotheses rewritten with the arguments `args` and the laws of events, as by
+`simp only [pvcgen_events, ...] at *` followed by `stepOptionT`, so that an event an argument
+exposes is lowered too; erasures only act in the other steps. An argument that does not elaborate
+is an error here, before any route runs. -/
+def normalize (args : Args) : TacticM Unit := do
+  let lemmas := args.filter (·.getKind != ``Lean.Parser.Tactic.simpErase)
+  if lemmas.isEmpty then return
+  withoutRecover <| evalTactic
+    (withArgs lemmas (← `(tactic| simp -failIfUnchanged only [pvcgen_events] at *)))
+  stepOptionT
+
+/-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, with
+the loop invariant `inv?` when one is given, and with the arguments `args`. -/
+def core (pointwise : Bool) (inv? : Option Term) (args : Args) : TacticM (TSyntax `tactic) := do
+  let specs : Syntax.TSepArray [``Lean.Parser.Tactic.simpStar, ``Lean.Parser.Tactic.simpErase,
+    ``Lean.Parser.Tactic.simpLemma] "," := .ofElems (args.map (⟨·⟩))
+  let vc ← match inv?, args.isEmpty with
+    | some t, true => `(tactic| vcgen (errorOnMissingSpec := false) invariants · $t)
+    | none, true => `(tactic| vcgen (errorOnMissingSpec := false))
+    | some t, false => `(tactic| vcgen (errorOnMissingSpec := false) [$specs,*] invariants · $t)
+    | none, false => `(tactic| vcgen (errorOnMissingSpec := false) [$specs,*])
   let vc ← `(tactic| (set_option experimental.vcgen true in $vc:tactic))
   if pointwise then
     `(tactic| (open scoped OracleComp.Lower OracleComp.Lower.Pointwise in $vc:tactic))
@@ -211,25 +323,33 @@ def compare : TacticM (TSyntax `tactic) := `(tactic| (
   | (apply OracleComp.ProgramLogic.wp_mono_of_support; intro _ _)
   | (apply OracleComp.ProgramLogic.wp_le_const_of_support; intro _ _)))
 
-/-- Indicators compared pointwise, by cases on each event. -/
-def cases : TacticM (TSyntax `tactic) := `(tactic| (
-  classical
-  simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
-  first | (split_ifs <;> simp_all) | simp_all))
+/-- Indicators compared pointwise, by cases on each event, with the arguments `args`. -/
+def cases (args : Args) : TacticM (TSyntax `tactic) := do
+  let simpAll := withArgs args (← `(tactic| simp_all))
+  `(tactic| (
+    classical
+    simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
+    first | (split_ifs <;> $simpAll:tactic) | $simpAll:tactic))
 
 /-- Queries and simulations in their normal form, for the default simp set. -/
 def programs : TacticM (TSyntax `tactic) := `(tactic| simp only [pvcgen_programs] at *)
 
-/-- The arithmetic left by any route: order notation, independent draws, indicators and finite
-sums, first without the hypotheses and then with them, and last the quotients of a number by
-itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
-the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. -/
-def finish : TacticM (TSyntax `tactic) := `(tactic| (
-  all_goals try simp only [Lean.Order.rel_eq_le] at *
-  all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
-  all_goals try (classical simp [pvcgen_finish, add_comm]; done)
-  all_goals try (classical simp_all [pvcgen_finish])
-  all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
+/-- The arithmetic left by any route, with the arguments `args`: order notation, independent
+draws, indicators and finite sums, first without the hypotheses and then with them, and last the
+quotients of a number by itself. A sum is reindexed along a bijection in its body (`reindexSum`,
+`reindexTsum`), so that the average of `post (m ^^^ x)` over a uniform `x` is the average of
+`post x`. -/
+def finish (args : Args) : TacticM (TSyntax `tactic) := do
+  let simp := withArgs args (← `(tactic| simp [pvcgen_finish, add_comm]))
+  let simpAll := withArgs args (← `(tactic| simp_all [pvcgen_finish]))
+  let simpDiv := withArgs args (← `(tactic|
+    simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]))
+  `(tactic| (
+    all_goals try simp only [Lean.Order.rel_eq_le] at *
+    all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
+    all_goals try (classical $simp:tactic; done)
+    all_goals try (classical $simpAll:tactic)
+    all_goals try ($simpDiv:tactic; done)))
 
 /-! ## Goal shape
 
@@ -267,9 +387,9 @@ def comparesExpectations : TacticM Bool := withMainContext do
 
 /-- Core `vcgen` on the main goal, as `core pointwise inv?`; fails at once on a goal that `vcgen`
 rejects. -/
-def runCore (pointwise : Bool) (inv? : Option Term) : TacticM Unit := do
+def runCore (pointwise : Bool) (inv? : Option Term) (args : Args) : TacticM Unit := do
   unless ← vcgenApplies do throwError "pvcgen: core vcgen does not apply to this goal"
-  evalTactic (← core pointwise inv?)
+  evalTactic (← core pointwise inv? args)
 
 /-- Fail unless every goal is closed. -/
 def ensureClosed : TacticM Unit := do
@@ -281,26 +401,26 @@ def runBridge : TacticM Unit := do
 
 /-- The route `r`, other than `compute`, on the main goal with the loop invariant `inv?`; fails
 unless it closes the goal. -/
-def runRoute (r : Route) (inv? : Option Term) : TacticM Unit := do
+def runRoute (r : Route) (inv? : Option Term) (args : Args) : TacticM Unit := do
   match r with
   | .triple =>
-      runCore false inv?
+      runCore false inv? args
   | .pointwise =>
       if ← targetMentions #[``prEvent] then evalTactic (← `(tactic| try $(← eventTriple):tactic))
       runBridge
-      runCore true inv?
+      runCore true inv? args
   | .lower =>
       unless ← targetMentions #[``prEvent] do throwError "pvcgen: no event to lower"
       evalTactic (← lowerTriple)
       runBridge
-      runCore false inv?
+      runCore false inv? args
   | .compute => throwError "pvcgen: the compute route runs through `computeRoute`"
   | .programs =>
       evalTactic (← programs)
-      evalTactic (← `(tactic| simp))
+      evalTactic (withArgs args (← `(tactic| simp)))
       ensureClosed
       return
-  evalTactic (← finish)
+  evalTactic (← finish args)
   ensureClosed
 
 /-- How a step ended: it closed every goal, left goals in the given state, or stopped at the
@@ -342,25 +462,25 @@ and finished. Returns whether the route closed the goal and, if not, the state t
 when no route closes the goal: the goal evaluated and finished, or only evaluated when the finish
 reaches the recursion limit. When the evaluation itself reaches it, there is no such state, and
 `pvcgen` leaves the goal as it was. -/
-def computeRoute : TacticM (Bool × Option Tactic.SavedState) := do
+def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := do
   let s₀ ← saveState
   let left? ← match ← attempt (do evalTactic (← compute)) with
     | .closed => return (true, none)
     | .recursionLimit => pure none
     | .left evaluated =>
         evaluated.restore
-        match ← attempt (do evalTactic (← finish)) with
+        match ← attempt (do evalTactic (← finish args)) with
         | .closed => return (true, none)
         | .recursionLimit => pure (some evaluated)
         | .left finished =>
             evaluated.restore
-            if ← closes (do evalTactic (← compare); evalTactic (← cases); ensureClosed) then
+            if ← closes (do evalTactic (← compare); evalTactic (← cases args); ensureClosed) then
               return (true, none)
             pure (some finished)
   s₀.restore
   if ← targetMentions #[``simulateQ] then
     if ← closes (do
-        evalTactic (← runs); evalTactic (← compute); evalTactic (← finish); ensureClosed) then
+        evalTactic (← runs); evalTactic (← compute); evalTactic (← finish args); ensureClosed) then
       return (true, none)
   return (false, left?)
 
@@ -387,31 +507,32 @@ def badEvents : TacticM (Array Term) := withMainContext do
 /-- A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` up to the bad event `bad`: `p` implies `q` off `bad`, by
 the hypotheses, and the `compute` route bounds the probability of `bad` by `ε`. Fails unless both
 close. -/
-def upToBad (bad : Term) : TacticM Unit := do
+def upToBad (bad : Term) (args : Args) : TacticM Unit := do
   evalTactic (← `(tactic|
     refine (prEvent_le_prEvent_add_prEvent_of_imp _ (r := $bad) ?_).trans
       (add_le_add le_rfl ?_)))
   let [imp, bound] ← getGoals | throwError "pvcgen: unexpected goals in a bound up to bad"
   setGoals [imp]
-  evalTactic (← `(tactic| (intro _ _ _; simp_all)))
+  let simpAll := withArgs args (← `(tactic| simp_all))
+  evalTactic (← `(tactic| (intro _ _ _; $simpAll:tactic)))
   ensureClosed
   setGoals [bound]
-  let (closed, _) ← computeRoute
+  let (closed, _) ← computeRoute args
   unless closed do throwError "pvcgen: the bad event is not bounded"
 
 /-- What `pvcgen` does with a loop invariant when no route closes the goal: it leaves the
 verification conditions of core `vcgen`. -/
-def fallbackInv (inv : Term) : TacticM Unit := do
+def fallbackInv (inv : Term) (args : Args) : TacticM Unit := do
   let br ← bridge
   let one ← oneTriple
   let low ← lowerTriple
-  let vcPointwise ← core true (some inv)
-  let vc ← core false (some inv)
+  let vcPointwise ← core true (some inv) args
+  let vc ← core false (some inv) args
   evalTactic (← `(tactic| first
     | ($one:tactic; $br:tactic; $vcPointwise:tactic)
     | ($low:tactic; $br:tactic; $vc:tactic)
     | $vc:tactic))
-  evalTactic (← finish)
+  evalTactic (← finish args)
 
 /-- The replay text of the invariant `fun _ _ s => p s`, with `p s` reduced. -/
 def invariantText (p : Expr) : MetaM String := do
@@ -450,23 +571,23 @@ def foldlMInvariants : TacticM (Array (Term × String)) := withMainContext do
 candidate invariants of a `List.foldlM` loop, and the `compute` route the candidate bad events of
 a bound up to bad. Returns the replay text of the route that closed the goal, and the state that
 the `compute` route leaves when it does not close the goal. -/
-def tryRoute (r : Route) (inv? : Option Term) :
+def tryRoute (r : Route) (inv? : Option Term) (args : Args) :
     TacticM (Option String × Option Tactic.SavedState) := do
   if inv?.isSome && !r.takesInvariant then return (none, none)
   let text := s!"pvcgen {r.keyword}"
   if r == .compute then
-    let (closed, left?) ← computeRoute
+    let (closed, left?) ← computeRoute args
     if closed then return (some text, none)
     if inv?.isNone then
       for bad in ← badEvents do
-        if ← closes (upToBad bad) then
+        if ← closes (upToBad bad args) then
           return (some text, none)
     return (none, left?)
-  if ← closes (runRoute r inv?) then
+  if ← closes (runRoute r inv? args) then
     return (some text, none)
   if r == .triple && inv?.isNone then
     for (t, invText) in ← foldlMInvariants do
-      if ← closes (runRoute r (some t)) then
+      if ← closes (runRoute r (some t) args) then
         return (some s!"pvcgen triple inv {invText}", none)
   return (none, none)
 
@@ -480,10 +601,11 @@ def routeOrder : TacticM (List Route) := do
 
 /-- The routes on the main goal, in the order of `routeOrder`. Returns the replay text of the route
 that closed the goal, if one did, and otherwise the state that the `compute` route left. -/
-def routes (inv? : Option Term) : TacticM (Option String × Option Tactic.SavedState) := do
+def routes (inv? : Option Term) (args : Args) :
+    TacticM (Option String × Option Tactic.SavedState) := do
   let mut left? := none
   for r in ← routeOrder do
-    let (text?, l?) ← tryRoute r inv?
+    let (text?, l?) ← tryRoute r inv? args
     if let some text := text? then
       return (some text, none)
     if l?.isSome then left? := l?
@@ -520,14 +642,14 @@ def findLookup? (done : Array (Expr × Expr)) (e : Expr) : Option (Expr × Expr)
 /-- The queries of a cache lookup that the main goal makes once evaluated, and that are not a pair
 in `done`. The evaluated goal is `left?`, the state that the `compute` route left, or else the goal
 evaluated and finished here. The goal itself is left as it was. -/
-def nextLookup? (left? : Option Tactic.SavedState) (done : Array (Expr × Expr)) :
+def nextLookup? (args : Args) (left? : Option Tactic.SavedState) (done : Array (Expr × Expr)) :
     TacticM (Option (Expr × Expr)) := do
   let s ← saveState
   let found ← tryCatchRuntimeEx
     (do
       match left? with
       | some left => left.restore
-      | none => withoutRecover do evalTactic (← compute); evalTactic (← finish)
+      | none => withoutRecover do evalTactic (← compute); evalTactic (← finish args)
       let [g] ← getGoals | return none
       return findLookup? done (← instantiateMVars (← g.getType)))
     fun ex => do
@@ -557,60 +679,71 @@ that the evaluated goal makes, with each case closed in the same way, up to `fue
 The pairs in `done` have been split on already. Restores the state unless the goal is closed.
 Returns the replay text if the goal is closed, and otherwise the state that the `compute` route
 left on the main goal. -/
-partial def routesOrSplit (inv? : Option Term) (fuel : Nat) (done : Array (Expr × Expr)) :
-    TacticM (Option String × Option Tactic.SavedState) := do
-  let (text?, left?) ← routes inv?
+partial def routesOrSplit (inv? : Option Term) (args : Args) (fuel : Nat)
+    (done : Array (Expr × Expr)) : TacticM (Option String × Option Tactic.SavedState) := do
+  let (text?, left?) ← routes inv? args
   if text?.isSome then return (text?, none)
   if fuel == 0 then return (none, left?)
-  let some (t, t') ← nextLookup? left? done | return (none, left?)
+  let some (t, t') ← nextLookup? args left? done | return (none, left?)
   let s ← saveState
   try
     withoutRecover <| splitQueries t t'
     for g in ← getGoals do
       setGoals [g]
-      if (← routesOrSplit inv? (fuel - 1) (done.push (t, t'))).1.isNone then failure
+      if (← routesOrSplit inv? args (fuel - 1) (done.push (t, t'))).1.isNone then failure
     setGoals []
     return (some "pvcgen", none)
   catch _ =>
     s.restore (restoreInfo := true)
     return (none, left?)
 
+/-- The expectations and triples of indicators in the goals and hypotheses read as events, by the
+simp set `wp_to_prEvent`. `pvcgen` applies it only to the goals it leaves: its routes lower events
+by the reverse laws. -/
+def toPrEvent : TacticM Unit := do
+  evalTactic (← `(tactic| all_goals try simp only [wp_to_prEvent] at *))
+
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
-goal. Returns the replay text of the route that closed the goal, if one did. -/
-def runOnMain (route? : Option Route) (inv? : Option Term) : TacticM (Option String) := do
-  evalTactic (← events)
+goal. Returns the replay text of the route that closed the goal, if one did. When no route closes
+the goal, what it leaves is read as events (`toPrEvent`). -/
+def runOnMain (route? : Option Route) (inv? : Option Term) (args : Args) :
+    TacticM (Option String) := do
+  events
+  normalize args
   if (← getGoals).isEmpty then return some "pvcgen"
   match route? with
   | some r =>
       if inv?.isSome && !r.takesInvariant then
         throwError "pvcgen {r.keyword}: this route takes no loop invariant"
-      let (some text, _) ← tryRoute r inv?
+      let (some text, _) ← tryRoute r inv? args
         | throwError "pvcgen {r.keyword}: this route does not close the goal"
       return some text
   | none =>
-      let (text?, left?) ← routesOrSplit inv? 2 #[]
+      let (text?, left?) ← routesOrSplit inv? args 2 #[]
       if let some text := text? then
         return some text
       match inv?, left? with
       | some inv, _ =>
           let s ← saveState
-          tryCatchRuntimeEx (fallbackInv inv) fun ex => do
+          tryCatchRuntimeEx (fallbackInv inv args) fun ex => do
             unless ex.isMaxRecDepth do throw ex
             s.restore
             evalTactic (← compute)
       | none, some left => left.restore
       | none, none => pure ()
+      toPrEvent
       return none
 
 /-- `pvcgen` on every goal, one at a time. Returns the replay text for each goal, if a route
 closed it. -/
-def run (route? : Option Route) (inv? : Option Term) : TacticM (Array (Option String)) := do
+def run (route? : Option Route) (inv? : Option Term) (args : Args) :
+    TacticM (Array (Option String)) := withRuleSet do
   let mut remaining : Array MVarId := #[]
   let mut texts := #[]
   for g in ← getGoals do
     if ← g.isAssigned then continue
     setGoals [g]
-    texts := texts.push (← runOnMain route? inv?)
+    texts := texts.push (← runOnMain route? inv? args)
     remaining := remaining ++ (← getGoals)
   setGoals remaining.toList
   return texts
@@ -625,10 +758,27 @@ partial def firstAtom : Syntax → Option String
 def Route.ofKeyword? (s : String) : Option Route :=
   Route.all.find? (·.keyword == s)
 
+/-- The arguments in the optional `[...]` node `stx` of `pvcgen`, and their text. -/
+def argsOf (stx : Syntax) : Args × String :=
+  if stx.getNumArgs == 0 then (#[], "") else
+    (stx[0][1].getSepArgs, ((stx[0].unsetTrailing.reprint.getD "").trimAscii).toString)
+
+/-- The replay text `text` of a route, `pvcgen r …`, with the arguments `argsText` after the
+route. -/
+def textWithArgs (argsText text : String) : String :=
+  if argsText.isEmpty then text else
+    match text.splitOn " " with
+    | "pvcgen" :: r :: rest => " ".intercalate ("pvcgen" :: r :: argsText :: rest)
+    | _ => text ++ " " ++ argsText
+
 end OracleComp.ProgramLogic.Pvcgen
 
 /-- A route of `pvcgen`; see `pvcgen`. -/
 syntax pvcgenRoute := &"triple" <|> &"pointwise" <|> &"lower" <|> &"compute" <|> &"programs"
+
+/-- The arguments of `pvcgen`, in the form of `simp [...]` and core `vcgen [...]`; see `pvcgen`. -/
+syntax pvcgenArgs := " [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
+  Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),*,?) "]"
 
 /-- `pvcgen` closes a unary goal about an `OracleComp` computation: a triple `⦃pre⦄ oa ⦃post⦄`, a
 bound `pre ≤ wp oa post`, or a goal about event probabilities such as `Pr{let x ← oa}[p x] = 1`,
@@ -651,12 +801,21 @@ these routes that closes it, in this order, except that a comparison of two expe
 * `programs`: queries and simulations put in normal form for `simp`.
 
 A finishing `simp` closes the arithmetic that each route leaves, and reindexes a sum along a
-bijection that it finds in the body, such as `k ↦ m ^^^ k`. If no route closes the goal and the
+bijection that it finds in the body, such as `k ↦ m ^^^ k`. While `pvcgen` runs, the lemmas of
+the simp set `pvcgen_simp` are in the default simp set. If no route closes the goal and the
 evaluated goal looks up a cache at a query other than the one stored there, `pvcgen` splits on
 whether the two queries are equal and tries the routes on each case, up to two nested splits.
-Otherwise it leaves the goal as far as evaluation takes it. `pvcgen` acts on every goal.
+Otherwise it leaves the goal as far as evaluation takes it, with expectations and triples of
+indicators read back as events by the simp set `wp_to_prEvent`, which `simp only [wp_to_prEvent]`
+also applies. `pvcgen` acts on every goal.
 
 Variants:
+* `pvcgen [h, foo, ← bar]` takes arguments as `simp [...]` and core `vcgen [...]` do: lemmas,
+  hypotheses, definitions to unfold, `←` and `↓` lemmas, `*` and erasures `-foo`. The goal and
+  the hypotheses are first rewritten with them, as by `simp only [...] at *`; core `vcgen` uses
+  a triple among them as the specification of its program and an equation to rewrite the
+  program; and the finishing `simp` uses them all. The arguments come after a route and before
+  an invariant: `pvcgen r [h] inv I`.
 * `pvcgen r`, for a route `r` above, tries only that route, which must close the goal.
 * `pvcgen inv I` passes the loop invariant `I` to core `vcgen`, in core's form: a function of
   the prefix and suffix of the list, the loop state and, under `StateT`, the program state, such
@@ -664,42 +823,49 @@ Variants:
   verification conditions that core `vcgen` cannot close. `pvcgen r inv I` combines the two for
   the routes `triple`, `pointwise` and `lower`.
 * `pvcgen using cut` lowers an event to a triple, splits the bind of the triple with the
-  intermediate postcondition `cut` (`triple_bind`), and runs `pvcgen` on both goals.
+  intermediate postcondition `cut` (`triple_bind`), and runs `pvcgen` on both goals; with
+  arguments, `pvcgen [h] using cut`.
 * `pvcgen?` runs `pvcgen` and suggests the route that closed each goal, as `pvcgen r` or
-  `pvcgen triple inv I`. -/
-syntax (name := pvcgen) "pvcgen" (ppSpace pvcgenRoute)? (ppSpace &"inv" ppSpace term)? : tactic
+  `pvcgen triple inv I`; with arguments, `pvcgen? [h]`, the suggestion keeps them. -/
+syntax (name := pvcgen) "pvcgen" (ppSpace pvcgenRoute)? (pvcgenArgs)?
+  (ppSpace &"inv" ppSpace term)? : tactic
 @[inherit_doc pvcgen, tactic_alt pvcgen]
-syntax (name := pvcgenUsing) "pvcgen" " using " term : tactic
+syntax (name := pvcgenUsing) "pvcgen" (pvcgenArgs)? " using " term : tactic
 @[inherit_doc pvcgen, tactic_alt pvcgen]
-syntax (name := pvcgenQuestion) "pvcgen?" : tactic
+syntax (name := pvcgenQuestion) "pvcgen?" (pvcgenArgs)? : tactic
 
 namespace OracleComp.ProgramLogic.Pvcgen
 
-/-- Elaborate `pvcgen`, `pvcgen r`, `pvcgen inv I` and `pvcgen r inv I`. -/
+/-- Elaborate `pvcgen`, `pvcgen r`, `pvcgen inv I` and `pvcgen r inv I`, each with optional
+arguments. -/
 @[tactic pvcgen] def evalPvcgen : Tactic := fun stx => do
   let route? ← if stx[1].getNumArgs == 0 then pure none else
     match (firstAtom stx[1]).bind Route.ofKeyword? with
     | some route => pure (some route)
     | none => throwErrorAt stx[1] "pvcgen: unknown route"
-  let inv? : Option Term := if stx[2].getNumArgs < 2 then none else some ⟨stx[2][1]⟩
-  discard <| run route? inv?
+  let (args, _) := argsOf stx[2]
+  let inv? : Option Term := if stx[3].getNumArgs < 2 then none else some ⟨stx[3][1]⟩
+  discard <| run route? inv? args
 
-/-- Elaborate `pvcgen using cut`. -/
+/-- Elaborate `pvcgen using cut`, with optional arguments. -/
 @[tactic pvcgenUsing] def evalPvcgenUsing : Tactic := fun stx => do
-  let cut : Term := ⟨stx[2]⟩
-  evalTactic (← events)
+  let (args, _) := argsOf stx[1]
+  let cut : Term := ⟨stx[3]⟩
+  events
+  normalize args
   let ev ← eventTriple
   evalTactic (← `(tactic|
     ((try $ev:tactic); refine OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
-  discard <| run none none
+  discard <| run none none args
 
-/-- Elaborate `pvcgen?`. -/
-@[tactic pvcgenQuestion] def evalPvcgenQuestion : Tactic := fun _ => do
-  let texts ← run none none
+/-- Elaborate `pvcgen?`, with optional arguments. -/
+@[tactic pvcgenQuestion] def evalPvcgenQuestion : Tactic := fun stx => do
+  let (args, argsText) := argsOf stx[1]
+  let texts ← run none none args
   if texts.isEmpty || texts.any Option.isNone then
     logInfo "pvcgen?: no route closes every goal"
     return
-  let lines := texts.filterMap id
+  let lines := texts.filterMap id |>.map (textWithArgs argsText)
   let suggestion := if lines.size == 1 then lines[0]!
     else String.intercalate "\n" (lines.toList.map ("· " ++ ·))
   addTryThisTextSuggestion (← getRef) suggestion
