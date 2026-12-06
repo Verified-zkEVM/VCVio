@@ -256,10 +256,10 @@ theorem card_rejectedWords_add_acceptedCount (v w target : ℕ) :
 @[expose] noncomputable def uniformRejectionMass (v w target : ℕ) : ℝ≥0∞ :=
   1 - (coefficient v w target : ℝ≥0∞) * (((2 ^ (w * v) : ℕ) : ℝ≥0∞))⁻¹
 
-/-- There are `r ^ v` words of length `v` in radix `r`. -/
-theorem card_output (v r : ℕ) :
-    Fintype.card (Codeword v r) = r ^ v := by
-  simp [Codeword]
+/-- There are `2 ^ (w * v)` target-sum hash outputs of length `v` and digit width `w`. -/
+theorem card_output (v w : ℕ) :
+    Fintype.card (Codeword v (2 ^ w)) = 2 ^ (w * v) := by
+  rw [Codeword.card, pow_mul]
 
 /-- A uniform word is rejected with probability `1 - η_T / 2^(wv)`, as in Lemma 7 of DKKW25. -/
 theorem uniformEventMass_rejectedWords (v w target : ℕ) :
@@ -281,8 +281,8 @@ theorem uniformEventMass_rejectedWords (v w target : ℕ) :
   have hcoef : (acceptedWords v w target).card = coefficient v w target := by
     simpa [acceptedCount] using (coefficient_eq_acceptedCount v w target).symm
   unfold uniformEventMass at hsub
-  rw [hcoef, card_output, ← pow_mul] at hsub
-  simpa only [uniformEventMass, uniformRejectionMass, card_output, ← pow_mul] using hsub
+  rw [hcoef, card_output] at hsub
+  simpa only [uniformEventMass, uniformRejectionMass, card_output] using hsub
 
 end IncomparableEncoding.TargetSum
 

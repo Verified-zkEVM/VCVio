@@ -268,6 +268,6 @@ theorem identity_errorAtMost :
 
 /-- There are nine words of length two over radix three. -/
 theorem card_output_two_three : Fintype.card (Codeword 2 3) = 9 :=
-  (TargetSum.card_output 2 3).trans (by norm_num)
+  (Codeword.card 2 3).trans (by norm_num)
 
 end VCVioTest.InstanceProbe

@@ -7,6 +7,8 @@ Authors: Matthias Meijers
 module
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fin.Basic
+public import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Bounded codewords and equal-sum incomparability
@@ -23,6 +25,11 @@ namespace IncomparableEncoding
 
 /-- A word of length `n` whose digits are natural numbers strictly below `radix`. -/
 abbrev Codeword (n radix : ℕ) := Fin n → Fin radix
+
+/-- There are `r ^ v` words of length `v` in radix `r`. -/
+theorem Codeword.card (v r : ℕ) :
+    Fintype.card (Codeword v r) = r ^ v := by
+  simp [Codeword]
 
 /-- The sum of the digits of a word, as natural numbers. -/
 @[expose] def Codeword.digitSum {n radix : ℕ} (x : Codeword n radix) : ℕ :=
