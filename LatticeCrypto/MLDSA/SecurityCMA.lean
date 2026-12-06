@@ -10,45 +10,37 @@ public import LatticeCrypto.MLDSA.SecurityMatrixNMA
 /-!
 # EUF-CMA of the explicit-matrix ML-DSA signature
 
-This module bounds the EUF-CMA advantage against `matrixSignature`, the Fiat-Shamir-with-aborts
-signature of `identificationSchemeMatrix` in the random-oracle model for `H`, by the
-uniform-matrix Module-LWE and SelfTargetMSIS advantages of two named reductions plus the
-statistical loss `FiatShamirWithAbort.cmaToNmaLoss` (Barbosa et al., *Fixing and Mechanizing
-the Security Proof of Fiat-Shamir with Aborts and Dilithium*, CRYPTO 2023, Theorems 3 and 4).
+`euf_cma_matrix_bounded` bounds the EUF-CMA advantage against `matrixSignature` in the
+random-oracle model for `H` at any signing cap `maxAttempts`. FIPS 204 Appendix C permits
+a cap subject to a specified minimum. The bound consists of the uniform-matrix Module-LWE and
+SelfTargetMSIS advantages of the named reductions and the statistical loss
+`FiatShamirWithAbort.cmaToNmaLossBounded`. The bad-key probability accounts only for
+matrices without a unit entry. The proof needs no bound on the per-attempt abort probability.
 
-The proof composes two steps. `FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk` turns the
-CMA adversary into the EUF-NMA adversary `simulatedEufNmaAdv`, which answers signing queries
-with `simMatrix` and reprograms `H`. `nma_security_matrix` then bounds the EUF-NMA advantage of
-that adversary. The good-key event `matrixGoodKey` asks for a matrix entry that is a unit and
-for a per-attempt abort probability of at most `p_abort`. The simulator is perfect
-(`identificationSchemeMatrix_perfectHVZK`), so the simulator error is `0`, and a unit entry
-bounds commitment guessing by `((2γ₂ + 1)/(2γ₁))^256` (`prEvent_commitMatrix_eq_le_ofReal`).
+The generic capped-loop reduction turns the CMA adversary into `simulatedEufNmaAdv`, which
+answers signing queries with `simMatrix` and reprograms `H`. Then `nma_security_matrix` bounds
+that adversary's EUF-NMA advantage. The simulator is perfect
+(`identificationSchemeMatrix_perfectHVZK`), and a unit entry bounds commitment guessing
+by `((2γ₂ + 1)/(2γ₁))^256` (`prEvent_commitMatrix_eq_le_ofReal`).
 
-## Hypotheses
+`euf_cma_mldsa44_bounded`, `euf_cma_mldsa65_bounded`, and `euf_cma_mldsa87_bounded`
+specialize the capped-loop theorem to the FIPS 204 parameter sets and NTT. They use
+the powers of two from `commitGuessing_mldsa44_lt` and `noUnitEntry_mldsa44_lt`
+(and the corresponding lemmas for ML-DSA-65 and ML-DSA-87). The statements quantify
+over primitives satisfying `Primitives.Laws`. Proof libraries do not import the native
+`Extern` library, so `Extern/MLDSA/SecurityCMA.lean` states the corollaries at the FIPS 204
+bundle `Concrete.concretePrimitives`.
 
-The abort probability is an assumption, not a proved bound. `p_abort < 1` is a threshold on
-the probability that one honest identification execution, with a fresh uniform challenge,
-aborts. `δ_abort` is an assumed upper bound on the probability that key generation produces a
-key pair whose abort probability exceeds that threshold; the caller supplies it through
-`hAbortKeys`. Nothing in this library bounds the abort probability of ML-DSA signing.
+The cap-independent loss in `euf_cma_matrix` is the variant for an uncapped signing loop (Barbosa et
+al., CRYPTO 2023, Theorems 3 and 4). That loss takes the abort probability as an assumption.
+`p_abort < 1` is a threshold on the probability that one honest identification execution, with a
+fresh uniform challenge, aborts. `δ_abort` is an assumed upper bound on the probability that key
+generation produces a key pair whose abort probability exceeds that threshold, and the caller
+supplies it through `hAbortKeys`.
 
-The theorems concern the Fiat-Shamir-with-aborts signature over the explicit-matrix
-identification scheme, whose key generator draws the public matrix uniformly. They are not yet
-statements about the FIPS 204 byte-level `fipsSign` and `fipsVerify`.
-
-## Main results
-
-* `matrixGoodKey`: the good-key event, a unit entry and an abort probability of at most
-  `p_abort`.
-* `euf_cma_matrix`: EUF-CMA of `matrixSignature` at any primitives satisfying
-  `Primitives.Laws`, with the bad-key probabilities `δ_unit` and `δ_abort` as hypotheses.
-* `euf_cma_mldsa44`, `euf_cma_mldsa65`, `euf_cma_mldsa87`: the same bound at each FIPS 204
-  parameter set with the FIPS 204 NTT, where the commitment bound and the probability of a key
-  without a unit entry are replaced by the powers of two of `commitGuessing_mldsa44_lt` and
-  `noUnitEntry_mldsa44_lt` (and their ML-DSA-65 and ML-DSA-87 versions). These corollaries
-  quantify over primitives with `Primitives.Laws`, because the FIPS 204 primitive bundle
-  `Concrete.concretePrimitives` and its laws live in the native `Extern` library, which proof
-  libraries do not import.
+The theorems concern the Fiat-Shamir-with-aborts signature over the explicit-matrix identification
+scheme, whose key generator draws the public matrix uniformly. They are not yet statements about the
+FIPS 204 byte-level `fipsSign` and `fipsVerify`.
 -/
 
 public section
@@ -73,7 +65,50 @@ and one honest signing attempt aborts with probability at most `p_abort`. -/
 
 variable {M : Type} {maxAttempts : ℕ}
 
-/-- **EUF-CMA of the explicit-matrix ML-DSA signature.** Let `adv` make at most `qS` signing
+/-- **EUF-CMA of the capped explicit-matrix ML-DSA signature.** Against an adversary
+making at most `qS` signing and `qH` hash queries, the bound is the sum of the
+Module-LWE and SelfTargetMSIS advantages of the named reductions and the bounded
+CMA-to-NMA loss at `ε = ((2γ₂ + 1)/(2γ₁))^256` and bad-key probability `δ_unit`.
+A key is good when its matrix has a unit entry.
+
+Signing stops after at most `maxAttempts` attempts. FIPS 204 Appendix C permits a cap subject to
+a specified minimum.
+This cap removes the need for an abort-probability bound. The cap-independent loss
+in `euf_cma_matrix` requires an abort bound for uncapped-loop analysis.
+The statement uses the explicit-matrix model. Byte-level FIPS 204 signing is outside its scope. -/
+theorem euf_cma_matrix_bounded [DecidableEq M]
+    [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
+    (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)
+    (adv : SignatureAlg.UnforgeableAdversary (matrixSignature p prims nttOps M maxAttempts))
+    (qS qH : ℕ) (δ_unit : ℝ) (hδ_unit : 0 ≤ δ_unit)
+    (hUnit : Pr{let ks ← (matrixRelation p prims nttOps).gen}[¬ ks.1.HasUnitEntry nttOps] ≤
+      ENNReal.ofReal δ_unit)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commitment p prims × Response p prims)) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamirWithAbort.runtime M) adv ≤
+      LearningWithErrors.advantage (NMA.mldsaMatrixMLWE p nttOps)
+        (NMA.distinguisherBRom p prims nttOps (romMainOfMatrix p prims nttOps
+          (FiatShamirWithAbort.simulatedEufNmaAdv (identificationSchemeMatrix p prims nttOps)
+            (matrixRelation p prims nttOps) M maxAttempts (simMatrix p prims nttOps) adv))) +
+      SelfTargetMSIS.advantage (NMA.extractorCRom p prims nttOps (romMainOfMatrix p prims nttOps
+          (FiatShamirWithAbort.simulatedEufNmaAdv (identificationSchemeMatrix p prims nttOps)
+            (matrixRelation p prims nttOps) M maxAttempts (simMatrix p prims nttOps) adv))) +
+      ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLossBounded qS qH
+        (((2 * p.gamma2 + 1 : ℕ) / (2 * p.gamma1 : ℕ) : ℝ) ^ ringDegree)
+        1 0 δ_unit maxAttempts) := by
+  refine (FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk_bounded_noAbort
+    (identificationSchemeMatrix p prims nttOps) (matrixRelation p prims nttOps) M maxAttempts
+    (simMatrix p prims nttOps) adv 0 le_rfl qS qH _ δ_unit (by positivity) hδ_unit
+    (fun pk _ => pk.HasUnitEntry nttOps) hUnit ?_ ?_ hQ).trans
+    (add_le_add_left (nma_security_matrix p prims nttOps _) _)
+  · intro pk sk hrel _
+    simpa only [ENNReal.ofReal_zero] using
+      (IdenSchemeWithAbort.perfectHVZK_iff_hvzk_zero _ _).1
+        (identificationSchemeMatrix_perfectHVZK p prims nttOps laws hq) pk sk hrel
+  · exact fun pk sk hg cm =>
+      prEvent_commitMatrix_eq_le_ofReal p prims nttOps laws hq pk sk hg cm
+
+/-- **EUF-CMA with a cap-independent loss.** Let `adv` make at most `qS` signing
 and `qH` hash queries, and let `B` and `C` be the Module-LWE and SelfTargetMSIS reductions of
 `nma_security_matrix` run on the EUF-NMA adversary `simulatedEufNmaAdv … simMatrix adv`. Then
 
@@ -82,15 +117,17 @@ and `qH` hash queries, and let `B` and `C` be the Module-LWE and SelfTargetMSIS 
 where `L = cmaToNmaLoss qS qH ε p_abort 0 (δ_unit + δ_abort)` and
 `ε = ((2γ₂ + 1)/(2γ₁))^256` is the commitment bound on keys with a unit entry.
 
-The abort bound is a hypothesis. `p_abort` is a threshold on the probability that one honest
-identification execution, with a fresh uniform challenge, aborts, and `hAbortKeys` assumes that
-key generation produces a key pair above that threshold with probability at most `δ_abort`.
-`hUnit` bounds the probability of a key without a unit entry by `δ_unit`.
+The loss is independent of the signing cap, as an uncapped-loop analysis needs.
+`euf_cma_matrix_bounded` gives the loss that uses the cap. The abort bound is a hypothesis.
+`p_abort` is a threshold on the probability that one honest identification execution, with a fresh
+uniform challenge, aborts, and `hAbortKeys` assumes that key generation produces a key pair above
+that threshold with probability at most `δ_abort`. `hUnit` bounds the probability of a key without a
+unit entry by `δ_unit`.
 
-The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy
-`2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The hash runtime needs
-`[DecidableEq M]`, and the SelfTargetMSIS extractor uses the `Inhabited` commitment and response
-as defaults when the forger returns `none`. -/
+The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy `2 *
+p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The hash runtime needs
+`[DecidableEq M]`, and the SelfTargetMSIS extractor uses the `Inhabited` commitment and response as
+defaults when the forger returns `none`. -/
 theorem euf_cma_matrix [DecidableEq M]
     [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
     (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)
@@ -140,6 +177,43 @@ section ParameterSets
 
 open Concrete
 
+/-- **EUF-CMA of capped explicit-matrix ML-DSA-44.** `euf_cma_matrix_bounded` at
+ML-DSA-44 with the FIPS 204 NTT and any primitives satisfying `Primitives.Laws`.
+The loss uses `maxAttempts`, commitment bound `2^-117`, and bad-key probability
+`2^-239`. -/
+theorem euf_cma_mldsa44_bounded (prims : Primitives mldsa44) [DecidableEq prims.High] {M : Type}
+    {maxAttempts : ℕ} [DecidableEq M]
+    [Inhabited (Commitment mldsa44 prims)] [Inhabited (Response mldsa44 prims)]
+    (laws : prims.Laws concreteNTTRingOps)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (matrixSignature mldsa44 prims concreteNTTRingOps M maxAttempts))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commitment mldsa44 prims × Response mldsa44 prims))
+      (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamirWithAbort.runtime M) adv ≤
+      LearningWithErrors.advantage (NMA.mldsaMatrixMLWE mldsa44 concreteNTTRingOps)
+        (NMA.distinguisherBRom mldsa44 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa44 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa44 prims concreteNTTRingOps)
+              (matrixRelation mldsa44 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa44 prims concreteNTTRingOps) adv))) +
+      SelfTargetMSIS.advantage (NMA.extractorCRom mldsa44 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa44 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa44 prims concreteNTTRingOps)
+              (matrixRelation mldsa44 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa44 prims concreteNTTRingOps) adv))) +
+      ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLossBounded qS qH ((2 : ℝ) ^ 117)⁻¹ 1 0
+        ((2 : ℝ) ^ 239)⁻¹ maxAttempts) :=
+  (euf_cma_matrix_bounded mldsa44 prims concreteNTTRingOps laws (by decide) adv qS qH
+    ((2 : ℝ) ^ 239)⁻¹ (by positivity)
+    ((prEvent_matrixRelation_not_hasUnitEntry_le_ofReal mldsa44 prims).trans
+      (ENNReal.ofReal_le_ofReal noUnitEntry_mldsa44_lt.le)) hQ).trans
+    (add_le_add le_rfl (ENNReal.ofReal_le_ofReal (FiatShamirWithAbort.cmaToNmaLossBounded_mono
+      qS qH maxAttempts (by norm_num) commitGuessing_mldsa44_lt.le le_rfl le_rfl)))
+
 /-- **EUF-CMA at ML-DSA-44.** `euf_cma_matrix` at the ML-DSA-44 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-117`
 (`commitGuessing_mldsa44_lt`) and the probability of a key without a unit entry by `2^-239`
@@ -184,6 +258,43 @@ theorem euf_cma_mldsa44 (prims : Primitives mldsa44) [DecidableEq prims.High] {M
     (add_le_add le_rfl (ENNReal.ofReal_le_ofReal (FiatShamirWithAbort.cmaToNmaLoss_mono qS qH hp
       commitGuessing_mldsa44_lt.le le_rfl le_rfl)))
 
+/-- **EUF-CMA of capped explicit-matrix ML-DSA-65.** `euf_cma_matrix_bounded` at
+ML-DSA-65 with the FIPS 204 NTT and any primitives satisfying `Primitives.Laws`.
+The loss uses `maxAttempts`, commitment bound `2^-256`, and bad-key probability
+`2^-449`. -/
+theorem euf_cma_mldsa65_bounded (prims : Primitives mldsa65) [DecidableEq prims.High] {M : Type}
+    {maxAttempts : ℕ} [DecidableEq M]
+    [Inhabited (Commitment mldsa65 prims)] [Inhabited (Response mldsa65 prims)]
+    (laws : prims.Laws concreteNTTRingOps)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (matrixSignature mldsa65 prims concreteNTTRingOps M maxAttempts))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commitment mldsa65 prims × Response mldsa65 prims))
+      (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamirWithAbort.runtime M) adv ≤
+      LearningWithErrors.advantage (NMA.mldsaMatrixMLWE mldsa65 concreteNTTRingOps)
+        (NMA.distinguisherBRom mldsa65 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa65 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa65 prims concreteNTTRingOps)
+              (matrixRelation mldsa65 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa65 prims concreteNTTRingOps) adv))) +
+      SelfTargetMSIS.advantage (NMA.extractorCRom mldsa65 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa65 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa65 prims concreteNTTRingOps)
+              (matrixRelation mldsa65 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa65 prims concreteNTTRingOps) adv))) +
+      ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLossBounded qS qH ((2 : ℝ) ^ 256)⁻¹ 1 0
+        ((2 : ℝ) ^ 449)⁻¹ maxAttempts) :=
+  (euf_cma_matrix_bounded mldsa65 prims concreteNTTRingOps laws (by decide) adv qS qH
+    ((2 : ℝ) ^ 449)⁻¹ (by positivity)
+    ((prEvent_matrixRelation_not_hasUnitEntry_le_ofReal mldsa65 prims).trans
+      (ENNReal.ofReal_le_ofReal noUnitEntry_mldsa65_lt.le)) hQ).trans
+    (add_le_add le_rfl (ENNReal.ofReal_le_ofReal (FiatShamirWithAbort.cmaToNmaLossBounded_mono
+      qS qH maxAttempts (by norm_num) commitGuessing_mldsa65_lt.le le_rfl le_rfl)))
+
 /-- **EUF-CMA at ML-DSA-65.** `euf_cma_matrix` at the ML-DSA-65 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-256`
 (`commitGuessing_mldsa65_lt`) and the probability of a key without a unit entry by `2^-449`
@@ -227,6 +338,43 @@ theorem euf_cma_mldsa65 (prims : Primitives mldsa65) [DecidableEq prims.High] {M
       (ENNReal.ofReal_le_ofReal noUnitEntry_mldsa65_lt.le)) hAbortKeys hQ).trans
     (add_le_add le_rfl (ENNReal.ofReal_le_ofReal (FiatShamirWithAbort.cmaToNmaLoss_mono qS qH hp
       commitGuessing_mldsa65_lt.le le_rfl le_rfl)))
+
+/-- **EUF-CMA of capped explicit-matrix ML-DSA-87.** `euf_cma_matrix_bounded` at
+ML-DSA-87 with the FIPS 204 NTT and any primitives satisfying `Primitives.Laws`.
+The loss uses `maxAttempts`, commitment bound `2^-256`, and bad-key probability
+`2^-839`. -/
+theorem euf_cma_mldsa87_bounded (prims : Primitives mldsa87) [DecidableEq prims.High] {M : Type}
+    {maxAttempts : ℕ} [DecidableEq M]
+    [Inhabited (Commitment mldsa87 prims)] [Inhabited (Response mldsa87 prims)]
+    (laws : prims.Laws concreteNTTRingOps)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (matrixSignature mldsa87 prims concreteNTTRingOps M maxAttempts))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commitment mldsa87 prims × Response mldsa87 prims))
+      (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamirWithAbort.runtime M) adv ≤
+      LearningWithErrors.advantage (NMA.mldsaMatrixMLWE mldsa87 concreteNTTRingOps)
+        (NMA.distinguisherBRom mldsa87 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa87 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa87 prims concreteNTTRingOps)
+              (matrixRelation mldsa87 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa87 prims concreteNTTRingOps) adv))) +
+      SelfTargetMSIS.advantage (NMA.extractorCRom mldsa87 prims concreteNTTRingOps
+          (romMainOfMatrix mldsa87 prims concreteNTTRingOps
+            (FiatShamirWithAbort.simulatedEufNmaAdv
+              (identificationSchemeMatrix mldsa87 prims concreteNTTRingOps)
+              (matrixRelation mldsa87 prims concreteNTTRingOps) M maxAttempts
+              (simMatrix mldsa87 prims concreteNTTRingOps) adv))) +
+      ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLossBounded qS qH ((2 : ℝ) ^ 256)⁻¹ 1 0
+        ((2 : ℝ) ^ 839)⁻¹ maxAttempts) :=
+  (euf_cma_matrix_bounded mldsa87 prims concreteNTTRingOps laws (by decide) adv qS qH
+    ((2 : ℝ) ^ 839)⁻¹ (by positivity)
+    ((prEvent_matrixRelation_not_hasUnitEntry_le_ofReal mldsa87 prims).trans
+      (ENNReal.ofReal_le_ofReal noUnitEntry_mldsa87_lt.le)) hQ).trans
+    (add_le_add le_rfl (ENNReal.ofReal_le_ofReal (FiatShamirWithAbort.cmaToNmaLossBounded_mono
+      qS qH maxAttempts (by norm_num) commitGuessing_mldsa87_lt.le le_rfl le_rfl)))
 
 /-- **EUF-CMA at ML-DSA-87.** `euf_cma_matrix` at the ML-DSA-87 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-256`

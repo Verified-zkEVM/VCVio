@@ -9,12 +9,15 @@ public import LatticeCryptoTest.Falcon.Helpers
 public import LatticeCryptoTest.Falcon.SamplerMinEntropy
 public import LatticeCryptoTest.Falcon.TestVectors
 public import LatticeCryptoTest.MLDSA.ACVPVectors
+public import LatticeCryptoTest.MLDSA.AbortCounterexample
+public import LatticeCryptoTest.MLDSA.AbortProbability
 public import LatticeCryptoTest.MLDSA.BoxSampling
 public import LatticeCryptoTest.MLDSA.CommitGuessing
 public import LatticeCryptoTest.MLDSA.ExpandARO
 public import LatticeCryptoTest.MLDSA.ExpandAROFullKey
 public import LatticeCryptoTest.MLDSA.Helpers
 public import LatticeCryptoTest.MLDSA.SecurityCMA
+public import LatticeCryptoTest.MLDSA.SecurityCMABounded
 public import LatticeCryptoTest.MLDSA.SecurityMatrix
 public import LatticeCryptoTest.MLDSA.SecurityMatrixNMA
 public import LatticeCryptoTest.MLDSA.UniformMatrix
