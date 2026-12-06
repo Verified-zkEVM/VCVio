@@ -97,11 +97,13 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) proves EUF-CMA for the same
   signature. `euf_cma_matrix` applies `FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk` with
   perfect HVZK and the commitment bound, then `nma_security_matrix`. The abort probability is a
-  hypothesis, not a proved bound: the caller supplies a per-attempt bound `p_abort` on good keys
-  and the probability `δ_abort` of a key that exceeds it. `euf_cma_mldsa44`, `euf_cma_mldsa65` and
-  `euf_cma_mldsa87` fix the parameters and the FIPS 204 NTT and take primitives satisfying
-  `Primitives.Laws`. The theorems cover the Fiat-Shamir-with-aborts signature over the
-  explicit-matrix identification scheme, not yet the byte-level `fipsSign` and `fipsVerify`.
+  hypothesis, not a proved bound: `p_abort` is a threshold on the abort probability of one
+  honest identification execution, and the caller assumes an upper bound `δ_abort` on the
+  probability that key generation produces a key pair above that threshold. `euf_cma_mldsa44`,
+  `euf_cma_mldsa65` and `euf_cma_mldsa87` fix the parameters and the FIPS 204 NTT and take
+  primitives satisfying `Primitives.Laws`. The theorems cover the Fiat-Shamir-with-aborts
+  signature over the explicit-matrix identification scheme, not yet the byte-level `fipsSign` and
+  `fipsVerify`.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
 - `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
