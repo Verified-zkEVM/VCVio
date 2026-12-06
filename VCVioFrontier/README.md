@@ -167,10 +167,33 @@ repetition indices in `Fin ρ`, so it depends on `ρ`, which the machine takes a
 [Search and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)
 
+## Run a verifier relative to its hash
+
+The root package's `PerfectMerkleTree.verifyM` checks an opening of a natural-number-indexed
+Merkle tree. It climbs from the leaf digest along the authentication path, making one call of the
+node hash per level, and compares the result with the root. The monad is a parameter. Here it is
+the free program over a typed hash interface (`verifyProg n`), so the hash stays an oracle. A query
+of that interface is a node's height and index with its two child digests, and its reply is an
+`n`-bit digest. The leaf index, the leaf digest, the path and the root are all input, so one
+program serves every tree height.
+
+A codec presents the typed interface to cslib-frontier's word oracle (`nodeCodec`). A query is sent
+as its encoding, and the first `n` bits of the word reply are read as the digest. By
+`verifyProg_isOraclePPTOn`, the verifier lowered along the codec's lens is strict oracle PPT. The
+certificate is a derivation over the typed interface under every answer, with no machine built by
+hand. The climb is a fold over the path with one call per level (`climbM_eq_foldlM`), and
+PolyFunFrontier's adequacy theorem for codecs turns the derivation into the certificate. Against
+the codec's word oracle for any typed hash oracle, the lowered program runs as the typed one
+(`runWith_wordOracle_verifyProg`). Against a deterministic hash, the typed verifier returns the
+pure comparison of `climb` with the root (`runWith_verifyProg_pure`). The digest width is a fixed
+parameter. [Verifier, codec and
+certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Verify.lean) · [Monadic verifier and its
+fold](../VCVio/CryptoFoundations/MerkleTree/Addressed/NatIndexed/Verify.lean)
+
 ## Build
 
-Import `VCVioFrontier` for the probability, machine and security bridges and the extractor
-certificates.
+Import `VCVioFrontier` for the probability, machine and security bridges and the extractor and
+verifier certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested

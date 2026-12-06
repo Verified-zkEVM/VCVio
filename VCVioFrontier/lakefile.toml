@@ -14,19 +14,19 @@ name = "VCVio"
 path = ".."
 
 # Resolve both nested imports from one PolyFun revision on Frontier’s toolchain.
-# This revision is the head of pull request Verified-zkEVM/PolyFun#643, substitution in
-# derivations, which stacks on #641 and #651. A force-push to #643's branch can strand it. Move
+# This revision is the head of pull request Verified-zkEVM/PolyFun#652, oracle PPT for derivations
+# along lenses and codecs, which stacks on #649. A force-push to #652's branch can strand it. Move
 # both pins to a commit on PolyFun's main branch with `scripts/check-pins.py --sync-from` once
 # those pull requests merge.
 [[require]]
 name = "PolyFunFrontier"
 git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "1247fed031e8153726e0b7a4926af2573eb4acdc"
+rev = "fae2dd1d344527e4dbac89e57f91181110de1025"
 
 [[require]]
 name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "1247fed031e8153726e0b7a4926af2573eb4acdc"
+rev = "fae2dd1d344527e4dbac89e57f91181110de1025"
 
 # Lake resolves direct dependencies in reverse order. Use cslib-frontier's complete toolchain.
 [[require]]
