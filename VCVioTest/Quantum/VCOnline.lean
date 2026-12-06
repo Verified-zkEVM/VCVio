@@ -14,12 +14,31 @@ The declarations are consumed through an ordinary import. The numerical examples
 zero errors at budgets zero and one, the odd-weight sum, the coefficient 24, and the cap. The
 read-defect examples give a nonzero commutator on an empty read and zero on empty records. The
 read-mass examples charge each read's input once per execution, as the mixed recording weight does.
+The `#check`s name what `VCVio.Quantum.VC.Merkle.Online` exposes through an ordinary import.
 -/
 
 public section
 
 open Quantum
 open scoped ENNReal
+
+-- Each `#check` fails if its declaration is renamed, made private or hidden from an ordinary import
+-- of `VCVio.Quantum.VC.Merkle.Online`. These are the only checks of the two recording-grade
+-- theorems, the empty-label boundary, and the weighted-sum and commutator bounds.
+#check RecReg.swap_eq_of_extract_eq_on_occupied
+#check VCOracle.withRecord_jointPost_grade
+#check VCOracle.withRecordME_jointPost_grade
+
+#check SaltedMerkle.instability_onlineLabel_list_le
+#check SaltedMerkle.instability_onlineLabel_empty
+#check online_weighted_sum_sq_le
+
+#check RecReg.swap_rest_eq_iff
+#check cellControlled_apply
+
+#check SaltedMerkle.instability_onlineLabel_list_le_jointBudget
+#check SaltedMerkle.l2_opNorm_online_commutator_sq_le
+#check online_weighted_rpow_sum_le
 
 example : (Finset.range 6).sum onlineStepWeight = 25 := by
   norm_num [sum_onlineStepWeight]
@@ -51,6 +70,18 @@ example : ∑ j ∈ Finset.range 3, ENNReal.ofReal (24 * (onlineStepWeight j : �
   norm_num
 
 end
+
+-- The recording-defect bounds and the final indistinguishability theorem. The last `#check` is the
+-- only check that `Quantum.VCOracle.onlineIndistinguishable_of_recording_source_bounds` is
+-- exposed through an ordinary import.
+#check Quantum.recordUnitary_swap_apply
+
+#check Quantum.l2_opNorm_recordingDefect_le
+#check Quantum.l2_opNorm_familyDefect_source_le
+
+#check SaltedMerkle.instability_online_keys_le
+
+#check Quantum.VCOracle.onlineIndistinguishable_of_recording_source_bounds
 
 public section
 

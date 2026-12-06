@@ -190,6 +190,16 @@ example : (lookup receipt.2 () 5).2 = 2 := by decide
 -- the linear part 0.
 private def pairing : F →ₗ[F] F →ₗ[F] F := LinearMap.mul F F
 
+/-- The pairing projection theorem: the pairing tracking run, mapped to its real component, is the
+pairing real run. The design note on group models names this theorem as the bridge between tracking
+and real runs for pairings, and this example is its only check at the pairing models. -/
+example {α : Type} (oa : OracleComp (genSpec F pairingSig) α)
+    (tbl : Tbl (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)) :
+    Prod.map id (mapTbl fun _ => Prod.snd) <$>
+        runGen (tracking.pairing pairing) (fun _ => Prod.snd) oa tbl =
+      runGen (pairingReal pairing) (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) :=
+  runGen_tracking_map_snd.pairing pairing oa tbl
+
 private def pairingInputs : Tbl
     (fun s => PFam (Coeffs F) (Coeffs F) (CoeffsT F) s × PFam F F F s)
   | .g₁ => [((Pi.single 0 (1 : F) : Coeffs F), (2 : F))]

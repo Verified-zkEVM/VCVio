@@ -222,14 +222,26 @@ the library reports that change:
 
 An `example` closed by the lemma it restates, `rfl` against a definition's own body, a bare
 `inferInstance` or `#check`, and a claim about the test's own fixture fail only when a name or a
-statement changes. Keep such a test only where it guards a generality its file names. A test that
-is one tactic call is different: `by decide` or `rfl` on a concrete input, or `by simp` on a goal a
-user would write, checks that the tactic still works with the definition. Keep one for each
-definition and tactic that users rely on, unless a library proof already runs that tactic on it.
+statement changes. The build reports such a change only when a caller depends on the old
+statement. Keep such a test when it is the only check of a contract that the library advertises
+and no caller exercises:
 
-Give each bound and law a negative or boundary case, and put the evidence in the file where you
-can. The probability gates are the model: `fail_if_success grind` before `grind [L]`, and dated
-`gap(…)` guards, under the
+- a public declaration used at the generality its docstring states, such as an abstract monad, a
+  continuous output, a parameter set outside the approved ones, or no measurability premise;
+- an instance that must be found through an ordinary import, or a sampler that must compile;
+- a specification equation that no theorem's statement depends on, such as the distribution that
+  a key generator or a signer samples from.
+
+Delete it otherwise, and say in the group's comment which contract a kept test checks.
+
+A test that is one tactic call is different: `by decide` or `rfl` on a concrete input, or `by simp`
+on a goal a user would write, checks that the tactic still works with the definition. Keep one for
+each definition and tactic that users rely on, unless a library proof already runs that tactic on
+it.
+
+Give a bound or law a negative or boundary case where one exists, and put the evidence in the file
+where you can. The probability gates are the model: `fail_if_success grind` before `grind [L]`, and
+dated `gap(…)` guards, under the
 [tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract). Start
 each group of tests with a comment or docstring that says what the tests check and which change
 they fail under, so a reader can see why they exist. One per section or group is enough.
