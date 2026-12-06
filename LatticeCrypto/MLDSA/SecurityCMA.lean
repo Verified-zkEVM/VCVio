@@ -26,10 +26,11 @@ bounds commitment guessing by `((2γ₂ + 1)/(2γ₁))^256` (`prEvent_commitMatr
 
 ## Hypotheses
 
-The abort probability is an assumption, not a proved bound. The statements take a per-attempt
-abort bound `p_abort < 1` on good keys and the probability `δ_abort` that key generation produces
-a key whose abort probability exceeds `p_abort`, and the caller supplies `hAbortKeys`. Nothing
-in this library bounds the abort probability of ML-DSA signing.
+The abort probability is an assumption, not a proved bound. `p_abort < 1` is a threshold on
+the probability that one honest identification execution, with a fresh uniform challenge,
+aborts. `δ_abort` is an assumed upper bound on the probability that key generation produces a
+key pair whose abort probability exceeds that threshold; the caller supplies it through
+`hAbortKeys`. Nothing in this library bounds the abort probability of ML-DSA signing.
 
 The theorems concern the Fiat-Shamir-with-aborts signature over the explicit-matrix
 identification scheme, whose key generator draws the public matrix uniformly. They are not yet
@@ -81,9 +82,15 @@ and `qH` hash queries, and let `B` and `C` be the Module-LWE and SelfTargetMSIS 
 where `L = cmaToNmaLoss qS qH ε p_abort 0 (δ_unit + δ_abort)` and
 `ε = ((2γ₂ + 1)/(2γ₁))^256` is the commitment bound on keys with a unit entry.
 
-The abort bound is a hypothesis: `hAbortKeys` says that key generation produces a key whose
-per-attempt abort probability exceeds `p_abort` with probability at most `δ_abort`. `hUnit`
-bounds the probability of a key without a unit entry by `δ_unit`. -/
+The abort bound is a hypothesis. `p_abort` is a threshold on the probability that one honest
+identification execution, with a fresh uniform challenge, aborts, and `hAbortKeys` assumes that
+key generation produces a key pair above that threshold with probability at most `δ_abort`.
+`hUnit` bounds the probability of a key without a unit entry by `δ_unit`.
+
+The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy
+`2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The hash runtime needs
+`[DecidableEq M]`, and the SelfTargetMSIS extractor uses the `Inhabited` commitment and response
+as defaults when the forger returns `none`. -/
 theorem euf_cma_matrix [DecidableEq M]
     [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
     (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)
@@ -136,8 +143,9 @@ open Concrete
 /-- **EUF-CMA at ML-DSA-44.** `euf_cma_matrix` at the ML-DSA-44 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-117`
 (`commitGuessing_mldsa44_lt`) and the probability of a key without a unit entry by `2^-239`
-(`noUnitEntry_mldsa44_lt`). The abort bound remains a hypothesis: `p_abort` bounds one signing
-attempt on good keys and `hAbortKeys` bounds the probability `δ_abort` of a key that exceeds it. -/
+(`noUnitEntry_mldsa44_lt`). The abort bound remains a hypothesis: `p_abort` is a threshold on the
+abort probability of one honest identification execution, and `hAbortKeys` assumes that key
+generation produces a key pair above that threshold with probability at most `δ_abort`. -/
 theorem euf_cma_mldsa44 (prims : Primitives mldsa44) [DecidableEq prims.High] {M : Type}
     {maxAttempts : ℕ} [DecidableEq M]
     [Inhabited (Commitment mldsa44 prims)] [Inhabited (Response mldsa44 prims)]
@@ -179,8 +187,9 @@ theorem euf_cma_mldsa44 (prims : Primitives mldsa44) [DecidableEq prims.High] {M
 /-- **EUF-CMA at ML-DSA-65.** `euf_cma_matrix` at the ML-DSA-65 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-256`
 (`commitGuessing_mldsa65_lt`) and the probability of a key without a unit entry by `2^-449`
-(`noUnitEntry_mldsa65_lt`). The abort bound remains a hypothesis: `p_abort` bounds one signing
-attempt on good keys and `hAbortKeys` bounds the probability `δ_abort` of a key that exceeds it. -/
+(`noUnitEntry_mldsa65_lt`). The abort bound remains a hypothesis: `p_abort` is a threshold on the
+abort probability of one honest identification execution, and `hAbortKeys` assumes that key
+generation produces a key pair above that threshold with probability at most `δ_abort`. -/
 theorem euf_cma_mldsa65 (prims : Primitives mldsa65) [DecidableEq prims.High] {M : Type}
     {maxAttempts : ℕ} [DecidableEq M]
     [Inhabited (Commitment mldsa65 prims)] [Inhabited (Response mldsa65 prims)]
@@ -222,8 +231,9 @@ theorem euf_cma_mldsa65 (prims : Primitives mldsa65) [DecidableEq prims.High] {M
 /-- **EUF-CMA at ML-DSA-87.** `euf_cma_matrix` at the ML-DSA-87 parameters and the FIPS 204 NTT,
 for any primitives satisfying `Primitives.Laws`. The commitment bound is replaced by `2^-256`
 (`commitGuessing_mldsa87_lt`) and the probability of a key without a unit entry by `2^-839`
-(`noUnitEntry_mldsa87_lt`). The abort bound remains a hypothesis: `p_abort` bounds one signing
-attempt on good keys and `hAbortKeys` bounds the probability `δ_abort` of a key that exceeds it. -/
+(`noUnitEntry_mldsa87_lt`). The abort bound remains a hypothesis: `p_abort` is a threshold on the
+abort probability of one honest identification execution, and `hAbortKeys` assumes that key
+generation produces a key pair above that threshold with probability at most `δ_abort`. -/
 theorem euf_cma_mldsa87 (prims : Primitives mldsa87) [DecidableEq prims.High] {M : Type}
     {maxAttempts : ℕ} [DecidableEq M]
     [Inhabited (Commitment mldsa87 prims)] [Inhabited (Response mldsa87 prims)]

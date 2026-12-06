@@ -13,7 +13,8 @@ public import Extern.MLDSA.Laws
 
 This example applies `euf_cma_mldsa65` to the concrete FIPS 204 primitives through ordinary
 imports, discharging `Primitives.Laws` with `Concrete.concretePrimitives_laws`. The abort
-bound `p_abort` and the probability `δ_abort` of keys that exceed it stay hypotheses.
+threshold `p_abort` for one honest identification execution and the assumed upper bound
+`δ_abort` on the probability of a key pair above that threshold stay hypotheses.
 -/
 
 public section
