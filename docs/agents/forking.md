@@ -56,8 +56,43 @@ At width one, `blockChildren` is the step of the threshold round of Attema–Cra
 first draw: the threshold round draws the centre from its pool by index and then runs the block step
 on the rest of the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The block finder instead
 draws its centre uniformly from the whole challenge space and takes its pools from `neighbourPool`,
-so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder. The sampler for the whole challenge is an
-argument: `SampleableType.piOfFintype` supplies it for a dependent product.
+so no theorem identifies the laws of `blockFinder (ι := Fin 1)` and the threshold finder.
+
+The block finder, `coordFinder` and `blockChildStep` are computable given a computable sampler of
+the challenges. `blockChildren` runs the coordinates with `FinEnum.mPi`, in the order of the
+`[FinEnum ι]` instance, and `OracleComp.altPool` lists each alphabet in the order of its
+`[FinEnum (S j)]` instance. A theorem takes `[Fintype ι]` or `[∀ j, Fintype (S j)]` beside these
+only when its statement has a sum, a product or a cardinality over that type: the `Fintype`
+instance a `FinEnum` instance gives is not definitionally the caller's own, so a statement over it
+would not match a caller's `∑` or `Fintype.card`. The table loops `blockForkOpAt` and
+`coordForkOpAt` sequence with the same instances, which is what the program equalities
+`runFinder_blockFinder` and `blockForkOpAt_const` need; they stay noncomputable through
+`drawUntil`. The sampler for the whole challenge is an argument: `FinEnum.SampleableType` supplies
+a computable one for a nonempty dependent product through `Pi.finEnum`, and
+`SampleableType.piOfFintype` a noncomputable one from `Fintype` alone.
+
+### Probabilistic children
+
+In a multi-round finder the child of a challenge is itself a randomized search over the later
+rounds. `OracleComp.blockChildStep child k` draws a uniform centre and runs `Rewinding.blockChildren`
+with children `child c : ProbComp (Option W × ℕ)` that report a result and a cost.
+`OracleComp.prEvent_child_le_blockChildStep` is its success clause: if a uniformly drawn child
+succeeds with probability `ε`, the step succeeds with a probability `p` such that
+`ε ≤ κ + (1 - κ) p`, at the same `κ = ∑ j, (k j - 1) / |S j|` as the acceptance-oracle finder.
+The proof draws every child in advance: with probabilistic children the block step has the law of
+the step run on a table of independent results of all children
+(`Rewinding.blockChildren_eager_table`, in
+[`Rewinding/BlockEager.lean`](../../VCVio/CryptoFoundations/Rewinding/BlockEager.lean)), so the
+counting bound holds for every table and the success clause is its expectation. The eager form
+needs the marginals of `FinEnum.mPi` along disjoint lists of indices (`FinEnum.mPi_map_lists`, in
+[`OracleComp/EvalDist/PiSampling.lean`](../../VCVio/OracleComp/EvalDist/PiSampling.lean)).
+`OracleComp.expectedCalls_blockChildStep_le` is the cost clause: the step costs at most
+`1 + ∑ j, (k j - 1)` times the children's average expected cost. On a table, the step costs the
+centre's entry and, if it succeeds, the expected weight of every pool's draws
+(`Rewinding.expectedCalls_blockChildren_table`). Each accepted centre's draws at coordinate `j` are
+bounded by `ProbComp.drawWeight_le_split`, and summing over the centres is the weighted column
+count `CoordinateWise.sum_accept_column_weight_le`, so the draws of all accepted centres at `j`
+inspect at most `k j - 1` times the total weight (`OracleComp.sum_drawWeight_neighbourPool_le`).
 
 ## Quadratic forks: seeded vs replay
 
@@ -257,7 +292,7 @@ order. That is not what Figure 11 does. `coordForkOp` is:
 noncomputable def coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     ProbComp (Option (Finset (ι → S)) × ℕ) :=
   if ρ c₀ then do
-    let d ← Fintype.mPi (coordDraws k ρ c₀)
+    let d ← FinEnum.mPi (coordDraws k ρ c₀)
     let cost : ℕ := 1 + ∑ j, (d j).length
     if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
       return (some (coordFamily c₀ (collected ρ c₀ d)), cost)
