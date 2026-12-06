@@ -118,7 +118,7 @@ theorem noMaximumOutput_of_target_ne_max (p : Parameters PP M R E Tweak v w targ
     have := hmax i
     omega
   apply hne
-  rw [← hsum, digitSum]
+  rw [← hsum, Codeword.digitSum]
   simp [hall]
 
 /-- The encoding fails exactly when the hash output's digit sum is not `target`. -/
