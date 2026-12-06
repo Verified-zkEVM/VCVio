@@ -49,8 +49,10 @@ state.
 ## Modeling note (seeds, not matrices)
 
 The verifier recomputes `Â = ExpandA(pk.ρ)` from the seed stored in the public key, so the MLWE
-challenge matrix must reach the forger through a seed. An embedding witness `ExpandA(ρ) = Â` need
-not exist, since `ExpandA` is not surjective. Instead the public challenge of `mldsaMLWEShort` is
+challenge matrix must reach the forger through a seed. The seed-based model does not assume that
+an arbitrary challenge matrix `Â` has a seed `ρ` with `ExpandA(ρ) = Â`; for the approved parameter
+sets `ExpandA` cannot be surjective, since there are more matrices than seeds. Instead the public
+challenge of `mldsaMLWEShort` is
 the seed `ρ` itself, and the matrix is defined as `Â := ExpandA(ρ)` wherever it is used. This
 makes `distinguisherBShort` total: it forms `pk = (ρ, Power2Round(t).1)` directly from `(ρ, t)`.
 `ExpandA` stays the fixed `prims.expandA` here; `LatticeCrypto.MLDSA.SecurityExpandARO` models it
@@ -268,11 +270,13 @@ The idealized short-key model states its Module-LWE assumption over short `(s₁
 `distinguisherBShort` is the induced distinguisher whose advantage the short key-swap hop bounds.
 
 No standard-model reduction from the seed-based form to the uniform-matrix form is stated. A
-distinguisher for `mldsaMLWEShort` receives a seed `ρ` and may recompute `ExpandA(ρ)` itself, so a
-uniform matrix challenge can be presented to it only by programming `ExpandA` as a random oracle at
-`ρ`. Running it on an unrelated seed does not work: `ExpandA` of that seed does not reproduce the
-challenge matrix, so the distinguisher's view no longer matches either branch of the seed-based
-problem.
+distinguisher for `mldsaMLWEShort` receives a seed `ρ` and may recompute `ExpandA(ρ)` itself.
+Running it on a fresh uniform seed in place of the challenge matrix preserves the uniform branch
+exactly, because there `t` is independent of the matrix. It can change the real branch: the
+distinguisher then sees `A · s₁ + s₂` for the hidden challenge matrix `A` instead of
+`ExpandA(ρ) · s₁ + s₂`, so the dependence it may test is lost. The proved reduction avoids this
+in the random-oracle model by programming `ExpandA` with the challenge matrix at the seed it
+hands over.
 
 The uniform-matrix form is reached in the random-oracle model, with no idealization slack, by
 `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO`: there `ExpandA` is an
@@ -286,8 +290,9 @@ error `s₂` are drawn by `sampleShortVec` (uniform on the `η`-bounded box when
 decision target is `t = ExpandA(ρ) · s₁ + s₂` versus uniform `t`. For the approved parameter sets
 the secret and error distribution is the one the ML-DSA literature states its MLWE assumption
 over, with the matrix derived from a seed rather than uniform. Relating it to the
-uniform-matrix form `mldsaMatrixMLWE` requires programming `ExpandA` as a random oracle, which
-`MLDSA.NMA.nma_security_rom` does with no idealization slack. -/
+uniform-matrix form `mldsaMatrixMLWE` is done in the random-oracle model: the proved reduction
+behind `MLDSA.NMA.nma_security_rom` programs `ExpandA` with the challenge matrix, with no
+idealization slack. -/
 def mldsaMLWEShort (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
     LearningWithErrors.Problem (Bytes 32) (RqVec p.l) (RqVec p.k) where
   sampleChallenge := $ᵗ (Bytes 32)
@@ -491,10 +496,12 @@ short secrets are drawn independently, `t` is uniform, and the published pair is
 `(ExpandA(ρ), pk)` with `pk = ⟨ρ, Power2Round(t).1⟩`. This is the STMSIS instance matching the
 exact short-model key-swap hop (`nma_keyswap_hop_short`).
 
-Accepted solutions are characterized algebraically by `stmsisAlgebraicSolution` via the
-bridge `mldsaSTMSISShort_isValid_iff`: the verifier's norm gates `‖z‖∞ < γ₁ − β` and
-`weight(h) ≤ ω`, the hint-recovered matrix equation
-`w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, and the self-target binding
+Under the transform laws `NTTRingLaws nttOps`, accepted solutions are characterized
+algebraically by `stmsisAlgebraicSolution` via the bridge `mldsaSTMSISShort_isValid_iff`: the
+verifier's norm gates `‖z‖∞ < γ₁ − β` and `weight(h) ≤ ω`, the hint-recovered matrix equation
+`w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, the verifier's own commitment
+check `UseHint(h, ExpandA(ρ)·z − SampleInBall(c̃)·(t₁·2^d)) = w'` at the published seed (which
+differs from the previous equation when `Â ≠ ExpandA(ρ)`), and the self-target binding
 `hashInput.2 = w'` tying the recovered commitment to the pair hashed to produce `c̃`, whose
 RO consistency is enforced by the surrounding `SelfTargetMSIS.experiment`. At the matched
 parameters published by `sampleParams` acceptance is the norm gates plus the binding
@@ -612,12 +619,13 @@ publishes the matrix as `Â = ExpandA(pk.ρ)`, and at such matched parameters th
 own recomputation from the published seed coincides with the recovered commitment, so
 acceptance is exactly the two norm gates plus the **self-target binding**: the commitment
 component of the hashed preimage must equal the commitment
-`UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` recomputed from the response (stated through
-`computeWApprox`; see `computeWApprox_eq_mul_sub_smul` for the coefficient-domain reading).
-In particular the trivial response `z = 0` with a weight-`0` hint wins only when the
-adversary has hashed the exact commitment `UseHint(0, −SampleInBall(c̃)·(t₁·2^d))` — a value
-determined by the challenge `c̃` that the random oracle returns only *after* the preimage is
-fixed. No primitive laws are needed. -/
+`UseHint(h, computeWApprox Â (SampleInBall(c̃)) z t₁)` recomputed from the response (see
+`computeWApprox_eq_mul_sub_smul` for the coefficient-domain reading under the transform laws).
+In particular the trivial response `z = 0` with a hint `h` passing the weight gate wins only
+when the adversary has hashed the exact commitment
+`UseHint(h, computeWApprox Â (SampleInBall(c̃)) 0 t₁)`, a value determined by the challenge `c̃`
+that the random oracle returns only *after* the preimage is fixed. No primitive laws are
+needed. -/
 theorem mldsaSTMSISShort_isValid_expandA_iff (pk : PublicKey p prims)
     (hashInput : M × Commitment p prims) (cTilde : CommitHashBytes p)
     (z : RqVec p.l) (h : Vector prims.Hint p.k) :
