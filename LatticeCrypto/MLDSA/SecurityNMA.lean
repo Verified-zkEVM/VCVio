@@ -62,11 +62,13 @@ The problem `mldsaSTMSISShort` is a **tailored** SelfTargetMSIS problem: at the 
 `Â = ExpandA(pk.ρ)` that its `sampleParams` publishes, its validity predicate *is* the ML-DSA
 verifier relation, namely the norm gates `‖z‖∞ < γ₁ − β` and
 `weight(h) ≤ ω`, the hint-recovered equation
-`w' = UseHint(h, Â·z − SampleInBall(c̃)·(t₁·2^d))` over `R_q`, and the self-target binding
+`w' = UseHint(h, computeWApprox Â (SampleInBall(c̃)) z t₁)`, and the self-target binding
 `hashInput.2 = w'` (with the RO consistency of `c̃` supplied by the surrounding
 `SelfTargetMSIS.experiment`). What is proved here is the extraction into that tailored problem
 together with its algebraic characterization (`stmsisAlgebraicSolution`,
-`mldsaSTMSISShort_isValid_iff`, `mldsaSTMSISShort_isValid_expandA_iff`).
+`mldsaSTMSISShort_isValid_iff`, `mldsaSTMSISShort_isValid_expandA_iff`). Under `NTTRingLaws nttOps`,
+`computeWApprox_eq_mul_sub_smul` rewrites the recomputation in coefficient form as
+`Â·z − SampleInBall(c̃)·(t₁·2^d)` over `R_q`.
 
 This is deliberately *not* the standard SelfTargetMSIS normal form used in the literature, which
 states the linear relation as `[I_m | A] · y` with the challenge occupying the final coefficient
@@ -134,15 +136,16 @@ def keyFromMaterial (rho : Bytes 32) (key : Bytes 32)
 The FIPS key generator `keyGenFromSeed` derives everything deterministically from
 one seed. The idealized proof-level model instead samples the matrix
 seed `ρ`, the signing key `K`, and the short secrets `(s₁, s₂)` independently,
-with `(s₁, s₂)` uniform on the `η`-bounded box `S_η^ℓ × S_η^k` — the
-distribution the Module-LWE assumption for ML-DSA is stated over. The key-swap
+with `(s₁, s₂)` drawn by `sampleShortVec`, which is uniform on the `η`-bounded box
+`S_η^ℓ × S_η^k` when `2η < q`: the distribution the Module-LWE assumption for ML-DSA is stated
+over. The key-swap
 hop is then an exact monad identity against `mldsaMLWEShort` (no statistical
 slack). The deterministic-XOF derivation is not part of this hop: relating `keyGenFromSeed` to
 the idealized model needs an XOF-replacement assumption, which this library does not state. -/
 
 /-- **Idealized key generation (real `t`).** Sample the matrix seed `ρ`, the
-signing key `K`, and the short secrets `(s₁, s₂)` independently — `(s₁, s₂)`
-uniform on the `η`-bounded box — and form `t = ExpandA(ρ) · s₁ + s₂`. This is
+signing key `K`, and the short secrets `(s₁, s₂)` independently with `sampleShortVec`
+(uniform on the `η`-bounded box when `2η < q`), and form `t = ExpandA(ρ) · s₁ + s₂`. This is
 the honestly-sampled key distribution of the idealized proof-level ML-DSA
 model. Relating the deterministic seed-expanded `keyGenFromSeed` to it needs an XOF-replacement
 assumption, which this library does not state. -/
@@ -267,22 +270,22 @@ The idealized short-key model states its Module-LWE assumption over short `(s₁
 No standard-model reduction from the seed-based form to the uniform-matrix form is stated. A
 distinguisher for `mldsaMLWEShort` receives a seed `ρ` and may recompute `ExpandA(ρ)` itself, so a
 uniform matrix challenge can be presented to it only by programming `ExpandA` as a random oracle at
-`ρ`. Running it on a fresh seed instead, and discarding the matrix, gives an adversary against
-`mldsaMatrixMLWE` whose advantage is statistically negligible whatever the seed-based distinguisher
-does, because `A · s₁ + s₂` for a hidden uniform `A` is close to uniform.
+`ρ`. Running it on an unrelated seed does not work: `ExpandA` of that seed does not reproduce the
+challenge matrix, so the distinguisher's view no longer matches either branch of the seed-based
+problem.
 
 The uniform-matrix form is reached in the random-oracle model, with no idealization slack, by
 `MLDSA.NMA.nma_security_rom` in `LatticeCrypto.MLDSA.SecurityExpandARO`: there `ExpandA` is an
 oracle shared by key generation, verification and the forger, and the `mldsaMatrixMLWE`
-distinguisher programs it at a self-chosen seed `ρ` with the challenge matrix. -/
+distinguisher programs it with the challenge matrix at the seed `ρ` it samples for the public key.
+-/
 
 /-- **The short-secret Module-LWE problem for ML-DSA** (seed-based form). The public
 challenge is the matrix seed `ρ` itself (uniform), the secret `s₁` and the additive
-error `s₂` are uniform on the `η`-bounded box (`sampleShortVec`), and the decision
-target is `t = ExpandA(ρ) · s₁ + s₂` versus uniform `t`. The secret and error distribution is
-the one the ML-DSA literature states its MLWE assumption over, with the matrix derived from a
-seed rather than uniform; unlike a uniform-error variant it is not information-theoretically
-trivial, since `ExpandA(ρ) · s₁ + s₂` with short `(s₁, s₂)` is far from uniform. Relating it to the
+error `s₂` are drawn by `sampleShortVec` (uniform on the `η`-bounded box when `2η < q`), and the
+decision target is `t = ExpandA(ρ) · s₁ + s₂` versus uniform `t`. For the approved parameter sets
+the secret and error distribution is the one the ML-DSA literature states its MLWE assumption
+over, with the matrix derived from a seed rather than uniform. Relating it to the
 uniform-matrix form `mldsaMatrixMLWE` requires programming `ExpandA` as a random oracle, which
 `MLDSA.NMA.nma_security_rom` does with no idealization slack. -/
 def mldsaMLWEShort (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
@@ -294,11 +297,11 @@ def mldsaMLWEShort (p : Params) (prims : Primitives p) (nttOps : NTTRingOps) :
   sampleUniform := $ᵗ (RqVec p.k)
 
 /-- **The matrix-based short Module-LWE problem for ML-DSA.** The standard form: the
-public challenge is a uniform matrix `A`, the secret and error are uniform on the
-`η`-bounded box, and the decision target is `A · s₁ + s₂` versus uniform. This is the
-literature-facing hardness assumption. `MLDSA.NMA.nma_security_rom` reaches it in the
-random-oracle model, with no idealization slack, by programming `ExpandA` at a self-chosen seed
-with the challenge matrix. -/
+public challenge is a uniform matrix `A`, the secret and error are drawn by `sampleShortVec`
+(uniform on the `η`-bounded box when `2η < q`), and the decision target is `A · s₁ + s₂`
+versus uniform. This is the literature-facing hardness assumption.
+`MLDSA.NMA.nma_security_rom` reaches it in the random-oracle model, with no idealization slack,
+by programming `ExpandA` with the challenge matrix at the public-key seed. -/
 noncomputable def mldsaMatrixMLWE (p : Params) (nttOps : NTTRingOps) :
     LearningWithErrors.Problem (TqMatrix p.k p.l) (RqVec p.l) (RqVec p.k) where
   sampleChallenge := $ᵗ (TqMatrix p.k p.l)
@@ -861,8 +864,9 @@ The short-model reduction and the extraction bound are fully proven:
 - **Uniform-matrix MLWE (`MLDSA.NMA.nma_security_rom`).** The uniform-matrix problem
   `mldsaMatrixMLWE` is reached in the random-oracle model, with no idealization slack, in
   `LatticeCrypto.MLDSA.SecurityExpandARO`: `ExpandA` is an oracle that both reductions program at
-  a self-chosen seed, and the ROM EUF-NMA advantage is at most the `mldsaMatrixMLWE` advantage
-  plus a SelfTargetMSIS advantage.
+  the public-key seed `ρ`. The MLWE distinguisher `MLDSA.NMA.distinguisherBRom` samples `ρ`, and
+  the extractor `MLDSA.NMA.extractorCRom` receives it in the SelfTargetMSIS challenge. The ROM
+  EUF-NMA advantage is at most the `mldsaMatrixMLWE` advantage plus a SelfTargetMSIS advantage.
 - **STMSIS extraction (`nmaAdvantage_keygenShort1_le_stmsis`).** The uniform-`t` NMA advantage is
   bounded by the SelfTargetMSIS advantage of `extractorCShort`. After the low half `t₀` is
   resampled from the fiber of `t₁`, both sides bind over the same `keygenShort1` prefix, so
