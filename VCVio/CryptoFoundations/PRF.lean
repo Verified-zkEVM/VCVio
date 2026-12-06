@@ -82,6 +82,12 @@ dependent sum index behind this concrete-result wrapper gives clients a stable q
 def functionQuery (d : D) : OracleComp (PRFOracleSpec D R) R :=
   (PRFOracleSpec D R).query (Sum.inr d)
 
+/-- `functionQuery d` makes at most one query to the candidate function (the right summand of
+`PRFOracleSpec`); uniform-sampling queries are not counted. -/
+theorem isQueryBoundP_functionQuery (d : D) :
+    IsQueryBoundP (functionQuery (R := R) d) (·.isRight) 1 := by
+  simp [functionQuery]
+
 /-- A PRF has uniform key generation when its keygen algorithm is exactly uniform sampling. -/
 def UniformKey [SampleableType K] (prf : PRFScheme K D R) : Prop :=
   prf.keygen = ($ᵗ K)

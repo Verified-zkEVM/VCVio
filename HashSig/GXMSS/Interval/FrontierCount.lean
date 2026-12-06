@@ -12,6 +12,13 @@ public import HashSig.GXMSS.Interval.Merkle.Basic
 
 Distinct frontier nodes have distinct least epochs, and those epochs are inactive, so there are at
 most `2 ^ h - I.length` frontier nodes (`frontier_card_le_inactive`).
+
+A frontier node is the sibling of the first or the last node at its height whose subtree contains
+an active epoch, so there are also at most `2 * h` frontier nodes (`frontier_card_le_two_mul`).
+The sparse tree of the leanSig implementation (`leanEthereum/leanSig`,
+`src/symmetric/tweak_hash_tree.rs`) likewise pads each layer of the active range with at most one
+random node on either side. Neither bound is always the smaller: `2 ^ h - I.length` is smaller
+exactly when the interval has more than `2 ^ h - 2 * h` epochs.
 -/
 
 public section
@@ -105,6 +112,52 @@ theorem frontier_card_le_inactive (I : Interval h) :
     Fintype.card (Subtree.FrontierNode I) ≤ 2 ^ h - I.length := by
   have hc := Fintype.card_le_of_injective _ (frontierAndActiveEpoch_injective I)
   simp only [Fintype.card_sum, Fintype.card_fin] at hc
+  omega
+
+private theorem parent_bounds_of_isInactiveFrontier {I : Interval h} {height index : ℕ}
+    (hf : Subtree.IsInactiveFrontier I height index) :
+    I.first.val < (2 * (index / 2) + 2) * 2 ^ height ∧
+      2 * (index / 2) * 2 ^ height ≤ I.last.val := by
+  have hp := hf.parent_not_disjoint
+  simp only [Subtree.DisjointFromInterval, not_or, not_le, not_lt, pow_succ] at hp
+  generalize index / 2 = parent at hp ⊢
+  constructor
+  · calc I.first.val < (parent + 1) * (2 ^ height * 2) := hp.1
+      _ = (2 * parent + 2) * 2 ^ height := by ring
+  · calc 2 * parent * 2 ^ height = parent * (2 ^ height * 2) := by ring
+      _ ≤ I.last.val := hp.2
+
+private def frontierSide (I : Interval h) (node : Subtree.FrontierNode I) : Fin h × Bool :=
+  match node with
+  | ⟨(height, index), hf⟩ =>
+    (⟨height.val, hf.height_lt⟩, decide ((index.val + 1) * 2 ^ height.val ≤ I.first.val))
+
+private theorem frontierSide_injective (I : Interval h) :
+    Function.Injective (frontierSide I) := by
+  rintro ⟨⟨height, index⟩, hf⟩ ⟨⟨height', index'⟩, hf'⟩ hside
+  simp only [frontierSide, Prod.mk.injEq, Fin.mk.injEq, decide_eq_decide] at hside
+  obtain ⟨hheight, hside⟩ := hside
+  obtain rfl : height = height' := Fin.ext hheight
+  have hb := parent_bounds_of_isInactiveFrontier hf
+  have hb' := parent_bounds_of_isInactiveFrontier hf'
+  have hindex : index.val = index'.val := by
+    by_cases hleft : (index.val + 1) * 2 ^ height.val ≤ I.first.val
+    · have h₁ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hleft hb'.1)
+      have h₂ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt (hside.mp hleft) hb.1)
+      omega
+    · have hright := hf.disjoint.resolve_left hleft
+      have hright' := hf'.disjoint.resolve_left (mt hside.mpr hleft)
+      have h₁ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hb'.2 hright)
+      have h₂ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hb.2 hright')
+      omega
+  exact Subtype.ext (Prod.ext rfl (Fin.ext hindex))
+
+/-- There are at most `2 * h` frontier nodes: at each height below the root, at most one frontier
+node lies before the interval and at most one lies after it. -/
+theorem frontier_card_le_two_mul (I : Interval h) :
+    Fintype.card (Subtree.FrontierNode I) ≤ 2 * h := by
+  have hc := Fintype.card_le_of_injective _ (frontierSide_injective I)
+  simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool] at hc
   omega
 
 end GXMSS.IntervalMerkle

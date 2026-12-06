@@ -41,6 +41,9 @@ jobs:
       - name: Test the declaration report
         run: uv run --no-project --python 3.12 python scripts/test-declarations-diff.py
 
+      - name: Test the CI report comment
+        run: node --test scripts/test-ci-report-comment.js
+
       - name: Check CI disk cleanup safeguards
         run: uv run --no-project --python 3.12 python scripts/test-ci-disk-space.py
 
@@ -394,7 +397,7 @@ jobs:
           echo "BUILD_TIMING_ARTIFACT_NAME=build-timing-data" >> "$GITHUB_ENV"
           echo "MODULE_TIMES_BASE=$RUNNER_TEMP/module-times-base.json" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_REPORT=$RUNNER_TEMP/build-timing.md" >> "$GITHUB_ENV"
-          echo "BUILD_TIMING_COMMENT=$RUNNER_TEMP/build-timing-comment.md" >> "$GITHUB_ENV"
+          echo "CI_REPORT_DIR=$RUNNER_TEMP/ci-report" >> "$GITHUB_ENV"
           echo "DECLARATIONS_REPORT=$RUNNER_TEMP/declarations.md" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
@@ -644,13 +647,15 @@ jobs:
           uv run --no-project --python 3.12 python scripts/declarations-diff.py --limit 100 \
             "$base" HEAD > "$DECLARATIONS_REPORT.tmp"
           mv "$DECLARATIONS_REPORT.tmp" "$DECLARATIONS_REPORT"
-      # One report, in the job summary and, on pull requests from this repository, in a single PR
-      # comment edited in place: the declaration changes, then the build timing. The per-module
-      # baseline is the module table restored with the build cache, so no other run's artifact is
-      # needed.
+      # One report, in the job summary and, on pull requests, in a single PR comment edited in
+      # place: the declaration changes, then the build timing. The per-module baseline is the
+      # module table restored with the build cache, so no other run's artifact is needed.
       - name: Render the CI report
         if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          mkdir -p "$CI_REPORT_DIR"
           BUILD_TIMING_LOG_DIR="$BUILD_TIMING_ARTIFACT_DIR" bash scripts/build_timing_report.sh \
             render "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl" > "$BUILD_TIMING_REPORT"
           {
@@ -659,13 +664,26 @@ jobs:
               echo
             fi
             cat "$BUILD_TIMING_REPORT"
-          } > "$RUNNER_TEMP/ci-report.md"
-          cat "$RUNNER_TEMP/ci-report.md" >> "$GITHUB_STEP_SUMMARY"
-          {
-            echo '<!-- vcvio-build-timing-report -->'
-            echo
-            cat "$RUNNER_TEMP/ci-report.md"
-          } > "$BUILD_TIMING_COMMENT"
+          } > "$CI_REPORT_DIR/report.md"
+          cat "$CI_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cp "$BUILD_TIMING_REPORT" "$CI_REPORT_DIR/timing.md"
+          if [ -n "$PR_NUMBER" ]; then
+            echo "$PR_NUMBER" > "$CI_REPORT_DIR/pr-number"
+          fi
+      # A pull request from a fork runs this job with a read-only token, so the next step cannot
+      # comment on it; `ci-report-comment.yml` posts its report from this artifact once the
+      # workflow finishes. Every pull request uploads it, so `gh run download <run> -n ci-report`
+      # reads the report of any of them.
+      - name: Upload the CI report
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report
+          path: ${{ env.CI_REPORT_DIR }}
+          if-no-files-found: warn
+          retention-days: 30
+          # A re-run of this job replaces the report of the earlier attempt.
+          overwrite: true
       - name: Upsert the CI report comment
         if: >-
           always() &&
@@ -674,47 +692,14 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const fs = require('fs');
-            const marker = '<!-- vcvio-build-timing-report -->';
+            const path = require('path');
+            const report = require(path.join(process.env.GITHUB_WORKSPACE, 'scripts/ci-report-comment.js'));
+            const dir = process.env.CI_REPORT_DIR;
             const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            const limit = 60000;
-            let body = fs.readFileSync(process.env.BUILD_TIMING_COMMENT, 'utf8');
-            if (body.length > limit) {
-              const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
-              const summary = `[job summary](${run})`;
-              const [, heading, counts] = body.split('\n\n', 3);
-              const declarations = heading === '## Declarations'
-                ? `${heading}\n\n${counts}\n\nThe ${summary} has the declaration lists.\n\n`
-                : '';
-              const start = `${marker}\n\n${declarations}`;
-              const timing = fs.readFileSync(process.env.BUILD_TIMING_REPORT, 'utf8');
-              body = start + (start.length + timing.length <= limit ? timing
-                : `## Build Timing Report\n\nThe ${summary} has the full timing report.\n`);
-            }
-            const comments = await github.paginate(
-              github.rest.issues.listComments,
-              { owner, repo, issue_number, per_page: 100 }
-            );
-            const existing = comments.find(comment =>
-              comment.user?.type === 'Bot' && comment.body?.includes(marker)
-            );
-
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner,
-                repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number,
-                body,
-              });
-            }
+            const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = report.commentBody(
+              report.readReportFile(dir, 'report.md'), report.readReportFile(dir, 'timing.md'), run);
+            await report.upsertComment(github, { owner, repo, issue_number: context.issue.number, body });
 
   # Batteries' environment linters over the proof libraries (the lint driver in `lakefile.lean`)
   # import one whole environment per library; run inside `Build Project` they pushed the hosted
@@ -782,3 +767,117 @@ jobs:
             args+=(--base-ref "$LINT_BASE_REF")
           fi
           lake lint -- "${args[@]}"
+      # Shake checks the default targets that the lint driver just built. It keeps public imports
+      # and imports that another import or a parent module implies. The summary lists proposed
+      # removals and their paired replacements. Pull requests get warnings on changed files.
+      - name: Report unused imports (advisory)
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Lake 4.36 puts dependency sources ahead of LEAN_SRC_PATH. Give Shake the checkout
+          # first so that PolyFun's Examples directory does not hide this one.
+          cat > "$RUNNER_TEMP/shake.lean" <<'LEAN'
+          import Lake.CLI.Main
+          import Lake.Load.Workspace
+          import Lake.Util.MainM
+
+          open Lake
+
+          def main (modules : List String) : IO UInt32 := do
+            return ← MainM.run (α := Unit) do
+              let (elanInstall?, leanInstall?, lakeInstall?) ← findInstall?
+              let opts : LakeOptions := { elanInstall?, leanInstall?, lakeInstall? }
+              let config ← match ← opts.mkLoadConfig.toBaseIO with
+                | .ok config => pure config
+                | .error err => MainM.error err.toString
+              let ws ← loadWorkspace config
+              let mods := if modules.isEmpty then ws.defaultTargetRoots else modules.toArray.map String.toName
+              Lean.searchPathRef.set ws.augmentedLeanPath
+              MainM.exit (← Shake.run
+                { mods, keepImplied := true, keepPrefix := true, keepPublic := true, githubStyle := true }
+                (config.wsDir :: ws.augmentedLeanSrcPath))
+          LEAN
+          # Loading a Lean lakefile requires Lake's native initializers.
+          lake_shared=("$(lean --print-libdir)"/libLake_shared.*)
+          status=0
+          lean --load-dynlib="${lake_shared[0]}" --run "$RUNNER_TEMP/shake.lean" \
+            > "$RUNNER_TEMP/shake.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/shake.log"
+          echo
+          uv run --no-project --python 3.12 python - "$status" <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          status = int(sys.argv[1])
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          log = Path(os.environ["RUNNER_TEMP"]) / "shake.log"
+          removals = []
+          replacements = {}
+          lookup_errors = other_errors = 0
+          saw_warning = False
+          for diagnostic in log.read_text(encoding="utf-8").splitlines():
+              error = re.search(r"(?:^|: )error:\s*(.*)", diagnostic)
+              if error:
+                  if error[1].startswith("failed to find source file"):
+                      lookup_errors += 1
+                  else:
+                      other_errors += 1
+              warning = re.fullmatch(r"(.+\.lean):(\d+):(\d+): warning: (.+)", diagnostic)
+              if warning:
+                  saw_warning = True
+                  path, line, col, message = warning.groups()
+                  file = path.removeprefix(f"{workspace}/")
+                  line = int(line)
+                  if message == "unused import" or message.startswith("unused import "):
+                      removals.append((file, line, int(col), diagnostic))
+                  replacement = re.fullmatch(r"add #\[(.+)\] instead", message)
+                  if replacement:
+                      replacements[file, line] = replacement[1]
+
+          incomplete = bool(
+              lookup_errors or other_errors or status > 1 or (status == 1 and not saw_warning)
+          )
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              print("### Unused imports (advisory)\n", file=summary)
+              if incomplete:
+                  print(f"Shake scan incomplete (exit status {status}, {lookup_errors} source lookup error(s), "
+                        f"{other_errors} other error(s)). See the step log for details.\n", file=summary)
+              if removals:
+                  print(f"Shake proposed {len(removals)} import removal(s).\n\n```text", file=summary)
+                  for file, line, _, diagnostic in removals[:100]:
+                      try:
+                          source = (workspace / file).read_text(encoding="utf-8").splitlines()[line - 1]
+                      except (OSError, UnicodeError, IndexError):
+                          print(diagnostic, file=summary)
+                      else:
+                          print(f"{file}:{line}: {source}", file=summary)
+                      if (file, line) in replacements:
+                          print(f"  Add {replacements[file, line]} instead.", file=summary)
+                  print("```", file=summary)
+              elif not incomplete:
+                  print("No unused imports.", file=summary)
+
+          def escape_data(value):
+              return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+          if os.environ["EVENT"] == "pull_request":
+              changed = set(subprocess.check_output(
+                  ["git", "diff", "-z", "--name-only", "HEAD^1", "HEAD", "--", "*.lean"]
+              ).split(b"\0"))
+              for file, line, col, _ in removals:
+                  if os.fsencode(file) not in changed:
+                      continue
+                  escaped_file = escape_data(file).replace(",", "%2C").replace(":", "%3A")
+                  if (file, line) in replacements:
+                      message = f"lake shake proposes replacing this import with {replacements[file, line]}."
+                  else:
+                      message = "lake shake proposes removing this import. See the step log for the full suggestions."
+                  print(f"::warning file={escaped_file},line={line},col={col},title=Unused import::"
+                        f"{escape_data(message)}")
+
+          raise SystemExit(int(incomplete))
+          PY

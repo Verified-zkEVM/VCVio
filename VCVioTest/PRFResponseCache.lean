@@ -15,6 +15,12 @@ The first tests query one input twice and read a different field of the response
 ideal handler draws one pair, caches it whole, and answers the second query from the cache, so the
 second field comes from the same draw as the first. The query count still charges both calls.
 
+The next tests run `responseQueriesOfEquiv` over the index types `Bool` and `Unit`: its query count
+at `Bool` is two and not one, its relation to `responseQueries` at the inputs `false, true`, its
+real value under a PRF that pairs a bit with its negation, its ideal distribution at one fresh
+input, its ideal run at the two fresh inputs `false, true` (two independent draws, as a program and
+as a product measure), and the input it never queries.
+
 The last tests run a small signer that queries the PRF at its epoch, through `idealHandler`. A
 repeated epoch returns `none` without running the signer, so it makes no PRF query and leaves the
 cache unchanged. A failed signature still uses up its epoch: a later request there returns `none`
@@ -71,6 +77,94 @@ theorem two_calls : IsTotalQueryBound program 2 ∧ ¬ IsTotalQueryBound program
     simp only [Function.comp_apply, pure_bind] at h'
     rw [isTotalQueryBound_query_bind_iff] at h'
     exact absurd h'.1 (by decide)
+
+/-- Over `Bool`, indexed by `finTwoEquiv.symm`, `responseQueriesOfEquiv` makes at most two queries
+and is not bounded by one. -/
+theorem ofEquiv_two_queries :
+    IsTotalQueryBound (responseQueriesOfEquiv finTwoEquiv.symm (S := Bool × Bool) Prod.fst
+      (id : Bool → Bool)) 2 ∧
+      ¬ IsTotalQueryBound (responseQueriesOfEquiv finTwoEquiv.symm (S := Bool × Bool) Prod.fst
+        (id : Bool → Bool)) 1 := by
+  refine ⟨isTotalQueryBound_responseQueriesOfEquiv _ _ _, fun h => ?_⟩
+  unfold responseQueriesOfEquiv IsTotalQueryBound at h
+  rw [isQueryBound_map_iff] at h
+  change IsTotalQueryBound _ 1 at h
+  simp only [Fin.mOfFn, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h
+  rw [isTotalQueryBound_query_bind_iff] at h
+  have h' := h.2 (false, false)
+  simp only [Function.comp_apply, pure_bind] at h'
+  rw [isTotalQueryBound_query_bind_iff] at h'
+  exact absurd h'.1 (by decide)
+
+/-- Over `Bool`, indexed by `finTwoEquiv.symm`, `responseQueries` at the inputs `false, true` is
+`responseQueriesOfEquiv` with its result read as the list of the values at `false` and `true`. -/
+theorem responseQueries_eq_map_ofEquiv :
+    responseQueries (S := Bool × Bool) Prod.fst 2 finTwoEquiv =
+      (fun f => [f false, f true]) <$>
+        responseQueriesOfEquiv finTwoEquiv.symm Prod.fst (id : Bool → Bool) := by
+  refine (responseQueries_eq_map_responseQueriesOfEquiv finTwoEquiv.symm Prod.fst
+    (id : Bool → Bool)).trans ?_
+  congr 1
+
+/-- A PRF with one key that answers input `b` with the pair `(b, !b)`. -/
+@[expose] def negPairPRF : PRFScheme Unit Bool (Bool × Bool) where
+  keygen := pure ()
+  eval _ b := (b, !b)
+
+/-- Under the real `negPairPRF`, reading the second field at every input returns negation. -/
+theorem ofEquiv_real :
+    simulateQ (negPairPRF.prfRealQueryImpl ())
+      (responseQueriesOfEquiv finTwoEquiv.symm Prod.snd (id : Bool → Bool)) = pure not := by
+  rw [simulateQ_prfRealQueryImpl_responseQueriesOfEquiv]
+  rfl
+
+/-- Over `Unit`, from the empty cache, the ideal handler returns the first field of one uniform
+pair as a constant function. -/
+theorem ofEquiv_ideal_unit :
+    (simulateQ (PRFScheme.prfIdealQueryImpl (D := Unit) (R := Bool × Bool))
+      (responseQueriesOfEquiv finOneEquiv.symm Prod.fst (fun _ : Unit => ()))).run' ∅ =
+      (fun b (_ : Unit) => b) <$> (Prod.fst <$> ($ᵗ (Bool × Bool))) := by
+  rw [run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
+    (Function.injective_of_subsingleton _) ∅ (fun _ => QueryCache.empty_apply _)]
+  simp only [Fin.mOfFn, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+  rfl
+
+/-- Over `Bool`, indexed by `finTwoEquiv.symm`, from the empty cache, the ideal handler draws two
+uniform pairs, one after the other, and returns the first field of the first draw at `false` and
+the first field of the second draw at `true`. -/
+theorem ofEquiv_ideal_bool :
+    (simulateQ (PRFScheme.prfIdealQueryImpl (D := Bool) (R := Bool × Bool))
+      (responseQueriesOfEquiv finTwoEquiv.symm Prod.fst (id : Bool → Bool))).run' ∅ =
+      (do
+        let a ← Prod.fst <$> ($ᵗ (Bool × Bool))
+        let b ← Prod.fst <$> ($ᵗ (Bool × Bool))
+        pure fun i => cond i b a) := by
+  rw [run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
+    Function.injective_id ∅ (fun _ => QueryCache.empty_apply _)]
+  -- Unfold both sides to two binds over `$ᵗ (Bool × Bool)` that differ only in the final value.
+  simp only [Fin.mOfFn, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+  refine bind_congr fun x => bind_congr fun y => ?_
+  congr 1
+  funext i
+  cases i <;> rfl
+
+/-- Over `Bool`, from the empty cache, the distribution of the ideal handler's run is the product
+of two copies of the distribution of the first field of a uniform pair: the values at `false` and
+`true` are independent. -/
+theorem ofEquiv_ideal_bool_evalDist :
+    𝒟[(simulateQ (PRFScheme.prfIdealQueryImpl (D := Bool) (R := Bool × Bool))
+      (responseQueriesOfEquiv finTwoEquiv.symm Prod.fst (id : Bool → Bool))).run' ∅] =
+      MeasureTheory.Measure.pi fun _ : Bool => 𝒟[Prod.fst <$> ($ᵗ (Bool × Bool))] :=
+  (run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_evalDistEq_mPi_of_fresh _ _ _
+    Function.injective_id ∅ (fun _ => QueryCache.empty_apply _)).evalDist_eq.trans
+    (evalDist_mPi _)
+
+/-- Queries at `some b` for both bits never reach the input `none`. -/
+theorem ofEquiv_avoids_none :
+    AllQueriesSatisfy (responseQueriesOfEquiv finTwoEquiv.symm (S := Bool × Bool) Prod.fst
+      (some : Bool → Option Bool)) (Sum.elim (fun _ => True) (· ≠ none)) :=
+  allQueriesSatisfy_responseQueriesOfEquiv finTwoEquiv.symm Prod.fst some none
+    (fun _ => Option.some_ne_none _)
 
 /-- Messages `true` fail. Message `false` signs at epoch `ep` with the first field of the PRF
 response at `ep`. -/

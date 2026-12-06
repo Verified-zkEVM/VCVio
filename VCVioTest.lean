@@ -28,6 +28,7 @@ public import VCVioTest.CryptoFoundations.LeftOrRight
 public import VCVioTest.CryptoFoundations.MerkleTreeCacheRefinement
 public import VCVioTest.CryptoFoundations.MerkleTreeCostRefinement
 public import VCVioTest.CryptoFoundations.OracleClosure
+public import VCVioTest.CryptoFoundations.PRFDomainTransport
 public import VCVioTest.CryptoFoundations.PRFMultiKey
 public import VCVioTest.CryptoFoundations.PRFTableMeasure
 public import VCVioTest.CryptoFoundations.SDH
@@ -210,10 +211,19 @@ public import VCVioTest.ProgramLogic.CoreVCGen
 public import VCVioTest.ProgramLogic.CoreWP
 public import VCVioTest.ProgramLogic.EventLowering
 public import VCVioTest.ProgramLogic.GCongr
+public import VCVioTest.ProgramLogic.HandlerRuns
 public import VCVioTest.ProgramLogic.MeasureOracleRelWP
 public import VCVioTest.ProgramLogic.MeasureRelWP
 public import VCVioTest.ProgramLogic.MeasureWP
+public import VCVioTest.ProgramLogic.NorthStar
+public import VCVioTest.ProgramLogic.NorthStar.Calculation
+public import VCVioTest.ProgramLogic.NorthStar.Expectation
+public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
+public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
+public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
@@ -291,6 +301,7 @@ public import VCVioTest.ReactiveNetworkAdversarial
 public import VCVioTest.ReactiveSecurity
 public import VCVioTest.ReactiveWorld
 public import VCVioTest.ReplayCheckpoint
+public import VCVioTest.ReservedIdentifiers
 public import VCVioTest.ResumptionCompatibility
 public import VCVioTest.Rewinding
 public import VCVioTest.RewindingCost
