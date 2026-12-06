@@ -6,15 +6,15 @@ Authors: Quang Dao
 
 module
 public import LatticeCrypto.MLDSA.SecurityCMA
-public import Extern.MLDSA.Laws
+public import Extern.MLDSA.SecurityCMA
 
 /-!
 # EUF-CMA of capped explicit-matrix ML-DSA-65
 
-This example applies `euf_cma_mldsa65_bounded` through ordinary imports at a signing cap of
-814 attempts. It supplies the laws for the concrete FIPS 204 primitives and the adversary's
-query bound. The numerical tests check the bounded statistical losses at all three parameter
-sets for `qS = 2^64`, `qH = 2^128`, and a cap of 814 attempts.
+This example applies `Concrete.euf_cma_mldsa65_bounded`, the corollary at the concrete FIPS 204
+primitives, through ordinary imports at a signing cap of 814 attempts. It supplies only the
+adversary's query bound. The numerical tests check the bounded statistical losses at all three
+parameter sets for `qS = 2^64`, `qH = 2^128`, and a cap of 814 attempts.
 -/
 
 public section
@@ -28,16 +28,11 @@ open Concrete
 
 local notation "prims" => concretePrimitives mldsa65
 
-noncomputable local instance : DecidableEq (concretePrimitives mldsa65).High :=
-  inferInstanceAs (DecidableEq Rq)
-
-noncomputable local instance : Inhabited (Commitment mldsa65 prims) :=
-  ⟨Vector.replicate _ (0 : Rq)⟩
-
-noncomputable local instance : Inhabited (Response mldsa65 prims) :=
-  ⟨(0, Vector.replicate _ (Vector.replicate _ false))⟩
-
-example {M : Type} [DecidableEq M]
+/-- Every EUF-CMA adversary of the explicit-matrix ML-DSA-65 signature, with signing capped at 814
+attempts and at most `qS` signing and `qH` hash queries, is bounded by the uniform-matrix MLWE and
+SelfTargetMSIS advantages of the reductions plus the capped-loop loss at `ε = 2^-256` and
+`δ = 2^-449`. No abort hypothesis is needed. -/
+theorem mldsa65_euf_cma_bounded {M : Type} [DecidableEq M]
     (adv : SignatureAlg.UnforgeableAdversary
       (matrixSignature mldsa65 prims concreteNTTRingOps M 814))
     (qS qH : ℕ)
@@ -60,7 +55,7 @@ example {M : Type} [DecidableEq M]
               (simMatrix mldsa65 prims concreteNTTRingOps) adv))) +
       ENNReal.ofReal (FiatShamirWithAbort.cmaToNmaLossBounded qS qH ((2 : ℝ) ^ 256)⁻¹ 1 0
         ((2 : ℝ) ^ 449)⁻¹ 814) :=
-  euf_cma_mldsa65_bounded prims (concretePrimitives_laws _ (Or.inr (Or.inl rfl))) adv qS qH hQ
+  Concrete.euf_cma_mldsa65_bounded adv qS qH hQ
 
 open FiatShamirWithAbort
 
