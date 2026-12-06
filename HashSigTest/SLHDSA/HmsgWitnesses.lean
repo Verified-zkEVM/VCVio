@@ -756,9 +756,14 @@ def checkUncoveredCoordinate : IO Unit := do
 
 /-! ## The key distribution
 
-No check samples a key, so the one statement about key distributions is checked by elaboration:
-the narrow and the wide ITSR problems sample the key the same way, as the game-level hop between
-them needs. This fails if either key distribution changes alone. -/
+No check samples a key, so the statements about key distributions are checked by elaboration.
+The narrow problem at the fixture's public key samples its key uniformly, as the lemma that states
+its key-generation distribution says.  The narrow and the wide ITSR problems also sample the key the
+same way, as the game-level hop between them needs.  The second example fails if either key
+distribution changes alone. -/
+
+example : (hmsgNarrowItsrProblem toyPrimitives pkSeed pkRoot).khf.keygen = $ᵗ toyPrimitives.Y :=
+  hmsgNarrowItsrProblem_keygen toyPrimitives pkSeed pkRoot
 
 example {p : Params} (prims : Primitives p) [SampleableType prims.Y] (pkSeed : prims.PkSeed)
     (pkRoot : prims.Y) :

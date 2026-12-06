@@ -120,6 +120,10 @@ example : Pr{let _ ← lossyCoin}[True] = 2⁻¹ := by
 example : prFail lossyCoin = 2⁻¹ := by
   rw [lossyCoin, prFail_bind_eq_add_lintegral_of_discrete]
   simp [lintegral_fintype]
+-- The only check that the failure mass of an `OptionT` computation, read from the optional
+-- measure, is `prFail` on a computation that can actually fail.
+example : evalDistWithFailure lossyCoin {none} = prFail lossyCoin :=
+  evalDistWithFailure_none_eq_prFail lossyCoin
 
 /-! ## A unit-test program
 

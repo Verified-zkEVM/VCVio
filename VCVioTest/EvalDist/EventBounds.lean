@@ -42,14 +42,32 @@ universe v
 At any `m : Type → Type v`, `simp` bounds an event by one, and the conditional bound on reachable
 draws needs only `WeaklyLawfulMonadAttach`. These fail if `prEvent_le_one` leaves the simp set, or
 if the attach section of `VCVio/EvalDist/ProbabilityBounds.lean` comes to need
-`LawfulMonadAttach`. -/
+`LawfulMonadAttach`. The union-bound and conditioning examples are the only checks that those
+lemmas hold at an abstract monad, not just at `ProbComp`. -/
 
 section monad
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]
   [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β : Type}
 
+example (mx : m α) (p : Fin 5 → α → Prop) {ε : ℝ≥0∞} (h : ∀ i, Pr{let x ← mx}[p i x] ≤ ε) :
+    Pr{let x ← mx}[∃ i, p i x] ≤ 5 * ε := by
+  simpa using prEvent_exists_le_card_mul mx p h
+
+/-- With at most one index satisfying the predicate, the bound is a single `ε`. -/
+example (mx : m α) (event : ℕ → α → Prop) {ε : ℝ≥0∞}
+    (h : Pr{let x ← mx}[event 7 x] ≤ ε) :
+    Pr{let x ← mx}[∃ i, i = 7 ∧ event i x] ≤ ε :=
+  prEvent_exists_and_le_of_subsingleton mx (· = 7) event (by rintro i rfl; exact h)
+    fun _ ha _ hb ↦ ha.trans hb.symm
+
 example (mx : m α) (p : α → Prop) : Pr{let x ← mx}[p x] ≤ 1 := by simp
+
+/-- Conditioning on a bad event of the common draw. -/
+example (mx : m α) (f : α → m β) (bad : α → Prop) (q : β → Prop) {ε : ℝ≥0∞}
+    (h : ∀ a, ¬ bad a → Pr{let y ← f a}[q y] ≤ ε) :
+    Pr{let y ← mx >>= f}[q y] ≤ Pr{let a ← mx}[bad a] + ε :=
+  prEvent_bind_le_prEvent_add mx f bad q h
 
 /-- The conditional bound only needs to hold on reachable draws. -/
 example [MonadAttach m] [WeaklyLawfulMonadAttach m]
@@ -187,6 +205,13 @@ example :
   have h' : (1 : ℝ≥0∞) * (4 : ℝ≥0∞)⁻¹ = 2 * (4 : ℝ≥0∞)⁻¹ := by simpa [← two_mul] using h
   have := (ENNReal.mul_left_inj (by simp) (by simp)).mp h'
   norm_num at this
+
+/-- Without disjointness the sum is still an upper bound. This is the overlapping-event case of
+`prEvent_le_sum_of_support`, next to the control above that shows disjointness is needed for
+equality. -/
+example :
+    Pr{let x ← $ᵗ Fin 4}[x = 0] ≤ ∑ _i : Bool, Pr{let x ← $ᵗ Fin 4}[x = 0] :=
+  prEvent_le_sum_of_support Finset.univ _ _ (fun _ x ↦ x = 0) fun _ _ h ↦ ⟨true, by simp, h⟩
 
 end uniform
 

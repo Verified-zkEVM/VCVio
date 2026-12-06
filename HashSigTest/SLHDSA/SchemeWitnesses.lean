@@ -1143,7 +1143,9 @@ The three encoded-distinctness lemmas have no caller, so each is applied here to
 `approvedEncodedTargetLedgerConditions`, the route their docstring names, at every approved FIPS 205
 set: the SHA-2 sets, with their compressed-address key fallback, and the SHAKE sets alike.  These
 fail if the conditions those lemmas take drift so that an approved profile no longer discharges
-them. -/
+them.  The one-byte validated profile `toy`, which is outside the FIPS parameter sets, gets the same
+three applications, with the SHA-2 encoder for leaves and internal nodes and the SHAKE encoder for
+roots, so each lemma is also checked away from the approved routes. -/
 
 -- Control: the approved sets include both hash families, so both routes inside
 -- `approvedEncodedTargetLedgerConditions` are instances of the three examples below.
@@ -1184,6 +1186,43 @@ example (ps : FipsParameterSet) {parts parts' : DigestParts ps.validatedParams.p
       (approvedPrimitives ps).adrsToKey (forsPkAdrs parts'.forsAdrs)) :
     parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf :=
   forsRootAdrsKey_injective_of_parts (approvedEncodedTargetLedgerConditions ps) hkey
+
+theorem toyApprovedAddressBounds : ApprovedAddressBounds toy.params :=
+  ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩,
+    by decide, by decide⟩
+
+-- The only check that the leaf lemma holds at a validated profile outside the FIPS sets.
+/-- Under the SHA-2 encoder, two FORS leaf targets named by two digests carry equal encoded tweaks
+only when the two digests agree on both indices and the two FORS coordinates agree. -/
+example {parts parts' : DigestParts toy.params} {md md' : List Byte} {i i' : Fin toy.params.k}
+    (hkey : (sha2Primitives toy.params).adrsToKey
+        (forsNodeAdrs parts.forsAdrs 0 (forsSigLeafIndex toy.params md i.val)) =
+      (sha2Primitives toy.params).adrsToKey
+        (forsNodeAdrs parts'.forsAdrs 0 (forsSigLeafIndex toy.params md' i'.val))) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf ∧ i = i' ∧
+      forsIdx toy.params md i.val = forsIdx toy.params md' i'.val :=
+  forsLeafAdrsKey_injective_of_parts
+    (sha2EncodedTargetLedgerConditions toy toyApprovedAddressBounds) hkey
+
+/-- The same for FORS internal nodes. -/
+example {parts parts' : DigestParts toy.params} {md md' : List Byte} {i i' : Fin toy.params.k}
+    {z z' : ℕ} (hz : 0 < z) (hza : z ≤ toy.params.a) (hz' : 0 < z') (hza' : z' ≤ toy.params.a)
+    (hkey : (sha2Primitives toy.params).adrsToKey
+        (forsNodeAdrs parts.forsAdrs z (forsSigLeafIndex toy.params md i.val / 2 ^ z)) =
+      (sha2Primitives toy.params).adrsToKey
+        (forsNodeAdrs parts'.forsAdrs z' (forsSigLeafIndex toy.params md' i'.val / 2 ^ z'))) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf ∧ i = i' ∧ z = z' ∧
+      forsIdx toy.params md i.val / 2 ^ z = forsIdx toy.params md' i'.val / 2 ^ z' :=
+  forsTreeAdrsKey_injective_of_parts
+    (sha2EncodedTargetLedgerConditions toy toyApprovedAddressBounds) hz hza hz' hza' hkey
+
+/-- And for FORS root compressions, under the SHAKE encoder. -/
+example {parts parts' : DigestParts toy.params}
+    (hkey : (shakePrimitives toy.params).adrsToKey (forsPkAdrs parts.forsAdrs) =
+      (shakePrimitives toy.params).adrsToKey (forsPkAdrs parts'.forsAdrs)) :
+    parts.idxTree = parts'.idxTree ∧ parts.idxLeaf = parts'.idxLeaf :=
+  forsRootAdrsKey_injective_of_parts
+    (shakeEncodedTargetLedgerConditions toy toyApprovedAddressBounds.toCanonicalAddressBounds) hkey
 
 /-! ### Game-shape pins
 

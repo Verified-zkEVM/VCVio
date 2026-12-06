@@ -49,6 +49,24 @@ example {ι : Type} {spec : OracleSpec ι} [AnswerMeasure spec] [∀ t, Countabl
     CouplingPost (mx >>= f) (my >>= g) R :=
   h.bind
 
+-- The only checks of the two bridges from the qualitative layer to the generic interface: the
+-- qualitative client at countable oracle answers, and the real-valued equality coupling that
+-- identifies every event probability.
+open scoped OracleComp.Necessary OracleComp.Rel.Qualitative in
+/-- Two unary support guarantees give a qualitative triple over countable oracle answers. -/
+example {ι₁ ι₂ α β : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    [AnswerMeasure spec₁] [AnswerMeasure spec₂]
+    [∀ t, Countable (spec₁.Range t)] [∀ t, Countable (spec₂.Range t)]
+    (mx : OracleComp spec₁ α) (my : OracleComp spec₂ β) (P : α → Prop) (Q : β → Prop)
+    (hx : Std.WP.wp mx P Lean.Order.bot) (hy : Std.WP.wp my Q Lean.Order.bot) :
+    VCVio.ProgramLogic.RelTriple True mx my (fun a b ↦ P a ∧ Q b) Lean.Order.bot Lean.Order.bot :=
+  (OracleComp.Rel.Qualitative.relTriple_iff_relTriple_basic mx my _).2 (relTriple_prod_of_wp hx hy)
+
+/-- Equality couplings of real-valued computations identify every event probability. -/
+example (mx my : ProbComp ℝ) (h : RelTriple mx my (EqRel ℝ)) (p : ℝ → Prop) :
+    Pr{let x ← mx}[p x] = Pr{let y ← my}[p y] :=
+  prEvent_eq_of_relTriple_eqRel h p
+
 /-- Pure real-valued computations have their post-expectation as coupled expectation. -/
 example (a b : ℝ) (g : ℝ → ℝ → ENNReal) :
     eRelWP (pure a : ProbComp ℝ) (pure b : ProbComp ℝ) g = g a b :=

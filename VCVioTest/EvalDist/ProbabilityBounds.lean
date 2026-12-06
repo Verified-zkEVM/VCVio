@@ -56,7 +56,8 @@ universe v
 -- At any `m : Type → Type v`, event maps and independent conjunctions close by `simp` and `grind`,
 -- which fails if the map rule or `prEvent_bind_bind_and` leaves those sets. The conditional-square
 -- and selector-partition bounds hold at a free universe, which fails if either signature collapses
--- to `Type → Type`.
+-- to `Type → Type`. The `grw` example is the only check that rewriting with `prEvent_mono` works
+-- at an abstract monad.
 section monad
 
 variable {m : Type → Type v} [Monad m] [LawfulMonad m]
@@ -78,16 +79,29 @@ example (source : m α) (f : α → m β) (p : β → Prop) :
       Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=
   prEvent_bind_sq_le_bind_pair source f p
 
+example (mx : m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) {bound : ENNReal}
+    (h : Pr{let x ← mx}[q x] ≤ bound) : Pr{let x ← mx}[p x] ≤ bound := by
+  grw [prEvent_mono mx p q hpq, h]
+
 example [Fintype γ] (mx : m (Option α)) (select : α → Option γ) :
     ∑ k : γ, Pr{let r ← mx}[r.map select = some (some k)] ≤ Pr{let r ← mx}[r.isSome] :=
   sum_prEvent_option_map_eq_some_le_isSome mx select
 
 end monad
 
+-- The only check that the conditional-square bound `Kernel.comp_apply_sq_le_prod_comp_apply`
+-- applies to a subprobability measure and a bare kernel, with no monad around them.
+example {α β : Type} [MeasurableSpace α] [MeasurableSpace β]
+    (κ : Kernel α β) [IsSFiniteKernel κ] (μ : Measure α) [IsSubprobabilityMeasure μ]
+    {s : Set β} (hs : MeasurableSet s) :
+    ((κ ∘ₘ μ) s) ^ 2 ≤ ((κ ×ₖ κ) ∘ₘ μ) (s ×ˢ s) :=
+  Kernel.comp_apply_sq_le_prod_comp_apply κ μ hs
+
 -- At any spec with an `AnswerMeasure`, `simp` and `grind` identify the answer marginal of a
 -- completed occurrence or of a fork with the query's answer measure, and the marginal's
 -- probability mass is inferred. This fails if those `simp ↓` or `grind norm` rules, or that
--- instance, are lost.
+-- instance, are lost. The guarded collision bound is the only check that
+-- `prEvent_focusCollision_fork_le` needs no measurable space on answers.
 section fork
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}
@@ -125,6 +139,13 @@ example {path : PFunctor.FreeM.Path main}
     (h : AnswerMeasure.toMeasure (spec := spec) i {located.completion.answer} ≤ bound) :
     Pr{let view ← OracleComp.ofFreeM located.fork}[view.firstAnswer = view.secondAnswer] ≤
       bound := by grind
+
+example {path : PFunctor.FreeM.Path main}
+    (located : PFunctor.FreeM.Cursor.Located i main path n) (accept : α → Prop) :
+    Pr{let view ← OracleComp.ofFreeM located.fork}[view.firstAnswer = view.secondAnswer ∧
+      accept (PFunctor.FreeM.output main view.firstPath)] ≤
+      AnswerMeasure.toMeasure (spec := spec) i {located.completion.answer} :=
+  OracleComp.prEvent_focusCollision_fork_le located accept
 
 end fork
 

@@ -74,6 +74,22 @@ noncomputable local instance :
 
 local instance : LinearOrder (ZMod 3) := inferInstanceAs (LinearOrder (Fin 3))
 
+/-- The checked-read clause of P2 charges a read at an outcome-dependent address `c` against the
+same budget as an extraction, `SaltedMerkle.comErrorBound`. This is the only check that
+`SaltedMerkle.readComError_le` holds when the address depends on the outcome. -/
+example {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (code : TpDCode 2 (DmOf (fun i ↦ 2 ^ (![0, 2] i)) Bool
+      fun i ↦ Td (ZMod 3) Bool (![0, 2] i)) Z)
+    (s : ℕ) {A Env : QReg} {α : Type}
+    (r : QuantumComp₂ LocalSig.instruments.{0}
+      (mixedExtSpec 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3) (ZMod 3) Z) A
+      (ReadComOut 2 (ZMod 3) Z Env) α)
+    (ρ : SubState A) (c : α → Fin 2 × ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)))
+    (hr : r.IsTotalQueryBound s) :
+    readComError (compressedVCOracle 2 _ _) (multiExtract enc3 ![0, 2]) code r ρ c ≤
+        SaltedMerkle.comErrorBound (Y := ZMod 3) s :=
+  SaltedMerkle.readComError_le enc3 ![0, 2] code s r ρ c hr
+
 /-- The universal cap is active for three possible hash outputs. -/
 example : SaltedMerkle.comErrorBound (Y := ZMod 3) 0 = 4 := by
   norm_num [SaltedMerkle.comErrorBound, ZMod.card]

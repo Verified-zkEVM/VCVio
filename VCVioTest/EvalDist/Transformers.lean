@@ -75,6 +75,14 @@ example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
 example (mx : m α) [IsProbabilityMeasure 𝒟[mx]] :
     IsProbabilityMeasure 𝒟[(liftM mx : ExceptT ε m α)] := inferInstance
 
+-- The only checks that `OptionT.evalDist_apply` and `ExceptT.evalDist_apply` hold for an arbitrary
+-- set of results, not only a measurable one.
+example (mx : OptionT m α) (event : Set α) :
+    𝒟[mx] event = 𝒟[mx.run] (some '' event) := OptionT.evalDist_apply mx
+
+example (mx : ExceptT ε m α) (event : Set α) :
+    𝒟[mx] event = 𝒟[mx.run] (Except.ok '' event) := ExceptT.evalDist_apply mx
+
 end bind
 
 -- Events of lifted, guarded and independent transformer computations close by `simp` and by
