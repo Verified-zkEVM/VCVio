@@ -29,12 +29,17 @@ open LatticeCrypto
 
 namespace MLDSA.Concrete
 
+/-- Decidable equality of the high-bits type of the FIPS 204 primitives, which is `Rq`. -/
 noncomputable instance (p : Params) : DecidableEq (concretePrimitives p).High :=
   inferInstanceAs (DecidableEq Rq)
 
+/-- The default commitment, all zero, which the extractor returns when the forger outputs
+`none`. -/
 noncomputable instance (p : Params) : Inhabited (Commitment p (concretePrimitives p)) :=
   ⟨Vector.replicate _ (0 : Rq)⟩
 
+/-- The default response, a zero vector with an all-false hint, which the extractor returns
+when the forger outputs `none`. -/
 noncomputable instance (p : Params) : Inhabited (Response p (concretePrimitives p)) :=
   ⟨(0, Vector.replicate _ (Vector.replicate _ false))⟩
 

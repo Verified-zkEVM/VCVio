@@ -64,7 +64,8 @@ variable (p : Params) (prims : Primitives p) (nttOps : NTTRingOps)
   [DecidableEq prims.High] [NeZero p.gamma1]
 
 /-- A good explicit-matrix key pair: the matrix has an entry whose inverse transform is a unit,
-and one honest signing attempt aborts with probability at most `p_abort`. -/
+and one honest identification execution, with a fresh uniform challenge, aborts with probability
+at most `p_abort`. -/
 @[expose] def matrixGoodKey (p_abort : ℝ) (pk : MatrixPublicKey p prims) (sk : SecretKey p) :
     Prop :=
   pk.HasUnitEntry nttOps ∧
@@ -82,15 +83,17 @@ and `qH` hash queries, and let `B` and `C` be the Module-LWE and SelfTargetMSIS 
 where `L = cmaToNmaLoss qS qH ε p_abort 0 (δ_unit + δ_abort)` and
 `ε = ((2γ₂ + 1)/(2γ₁))^256` is the commitment bound on keys with a unit entry.
 
-The abort bound is a hypothesis. `p_abort` is a threshold on the probability that one honest
-identification execution, with a fresh uniform challenge, aborts, and `hAbortKeys` assumes that
-key generation produces a key pair above that threshold with probability at most `δ_abort`.
-`hUnit` bounds the probability of a key without a unit entry by `δ_unit`.
+The abort bound is a hypothesis. `p_abort`, with `0 ≤ p_abort < 1`, is a threshold on the
+probability that one honest identification execution, with a fresh uniform challenge, aborts, and
+`hAbortKeys` assumes that key generation produces a key pair above that threshold with probability
+at most `δ_abort`. `hUnit` bounds the probability of a key without a unit entry by `δ_unit`. Both
+`δ_unit` and `δ_abort` must be nonnegative.
 
 The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy
-`2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The hash runtime needs
-`[DecidableEq M]`, and the SelfTargetMSIS extractor uses the `Inhabited` commitment and response
-as defaults when the forger returns `none`. -/
+`2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The section instances
+`[DecidableEq prims.High]` and `[NeZero p.gamma1]` are needed by the signature and the NMA
+reductions. The hash runtime needs `[DecidableEq M]`, and the SelfTargetMSIS extractor uses the
+`Inhabited` commitment and response as defaults when the forger returns `none`. -/
 theorem euf_cma_matrix [DecidableEq M]
     [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
     (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)

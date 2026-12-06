@@ -95,8 +95,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   advantage equals the adversary's advantage, so `nma_security_matrix` inherits the bound of
   `nma_security_rom`: uniform-matrix MLWE plus SelfTargetMSIS for `NMA.mldsaSTMSISMatrix`, the
   ML-DSA verifier relation at a uniform matrix.
-- [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) proves EUF-CMA for the same
-  signature. `euf_cma_matrix` applies `FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk` with
+- [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) bounds the EUF-CMA advantage
+  against the same signature by the advantages of the uniform-matrix MLWE reduction and the
+  SelfTargetMSIS reduction for `NMA.mldsaSTMSISMatrix`, plus a statistical loss.
+  `euf_cma_matrix` applies `FiatShamirWithAbort.euf_cma_to_eufNma_of_good_hvzk` with
   perfect HVZK and the commitment bound, then `nma_security_matrix`. The abort probability is a
   hypothesis, not a proved bound: `p_abort` is a threshold on the abort probability of one
   honest identification execution, and the caller assumes an upper bound `δ_abort` on the
