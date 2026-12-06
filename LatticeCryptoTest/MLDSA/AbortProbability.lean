@@ -7,6 +7,7 @@ Authors: Quang Dao
 module
 public import LatticeCrypto.MLDSA.AbortProbability
 public import LatticeCrypto.MLDSA.LowPartBound
+public import LatticeCrypto.MLDSA.UniformMaskProduct
 public import Extern.MLDSA.Laws
 
 /-!
@@ -16,6 +17,8 @@ The concrete challenge sampler supplies the sparsity bound for the low-part prod
 every valid ML-DSA-65 or ML-DSA-87 key. Integer comparisons enclose the response-gate
 passing probability at all three parameter sets to ten decimal places. For ML-DSA-65,
 estimates for LowBits and hint weight alone bound the remaining rejection probability.
+At the concrete NTT, the uniform-matrix LowBits failure bound applies to a fixed mask with a
+unit coordinate with no extra term.
 -/
 
 public section
@@ -124,5 +127,28 @@ theorem responseGateAcceptance_mldsa87_bounds :
   simpa only [Nat.cast_ofNat, Nat.reduceAdd] using
     responseGate_bounds mldsa87 6623821841 10000000000 (by decide) (by decide) (by decide +kernel)
       (by decide +kernel)
+
+section UniformMatrixLowBits
+
+open OracleComp ENNReal
+
+/-- At the concrete NTT, a fixed mask with a unit coordinate fails the LowBits gate over a uniform
+matrix with at most the failure probability on a uniform coefficient vector: the no-unit term of
+`prEvent_uniformMatrix_lowBits_failure_le` vanishes. -/
+theorem uniformMatrix_lowBits_failure_le_of_unit (prims : Primitives mldsa65)
+    (y : RqVec mldsa65.l) (b : RqVec mldsa65.k) (j₀ : Fin mldsa65.l) (hy : IsUnit (y.get j₀)) :
+    Pr{let y' ← (pure y : ProbComp (RqVec mldsa65.l)); let A ← $ᵗ (TqMatrix mldsa65.k mldsa65.l)}[
+      mldsa65.gamma2 - mldsa65.beta ≤
+        polyVecNorm (prims.lowBitsVec (concreteNTTRingOps.coeffMatVecMul A y' - b))] ≤
+    Pr{let w ← $ᵗ (RqVec mldsa65.k)}[
+      mldsa65.gamma2 - mldsa65.beta ≤ polyVecNorm (prims.lowBitsVec w)] := by
+  let : NTTRingLaws concreteNTTRingOps := concreteNTTRingLaws
+  have h := prEvent_uniformMatrix_lowBits_failure_le prims concreteNTTRingOps
+    (pure y : ProbComp (RqVec mldsa65.l)) b
+  have h0 : Pr{let y' ← (pure y : ProbComp (RqVec mldsa65.l))}[¬ ∃ j, IsUnit (y'.get j)] = 0 := by
+    simpa using ⟨j₀, hy⟩
+  rwa [h0, add_zero] at h
+
+end UniformMatrixLowBits
 
 end MLDSA.AbortProbabilityTest

@@ -54,11 +54,18 @@ value-free per-pair charge:
 * the number of recorded reads is bounded deterministically by the read-query budget `qH`
   (`deferredDrawReadImpl_run_readlist_length_le`);
 * the expected attempt count `drawnlist.length + (signedlist.length - l.length)` of the
-  read-recording run is at most `qSrem · (1/(1-p))` (`deferredDrawRead_attemptKn_mean_le`);
-* the value-free per-pair charge `readRecord_expected_pairs_le` bounds the expected
-  pair count by `ε` times the read budget times the expected attempt count, because each
-  recorded drawn commit is a fresh raw `Prod.fst <$> ids.commit` draw (mass `≤ ε`) independent
-  of the value-free recorded read-commit list.
+  read-recording run is at most `qSrem · ∑_{a≤maxAttempts} p^a`
+  (`deferredDrawRead_attemptKn_mean_le_bounded`), hence at most `qSrem · (1/(1-p))`
+  (`deferredDrawRead_attemptKn_mean_le`);
+* the per-pair charge `readRecord_expected_pairs_le` bounds the expected pair count by `ε`
+  times the read budget times the expected attempt count. The proof does not claim that the
+  recorded commitments are independent of the read list. The read budget bounds the length of
+  the final read list on every run, so the charge needs no distributional fact about it. At
+  each signing attempt the proof drops the rejection indicator from the head charge
+  (`1[reject] ≤ 1`), because the commitment and the reject decision are correlated, and then
+  charges the raw commitment marginal `Prod.fst <$> ids.commit` (mass `≤ ε` per value,
+  `tsum_prEvent_commit_mul_count_le`). The recursive charge keeps the rejection indicator
+  (`signStep_pair_charge_of_guess`).
 
 The attempt count, not the reject count `drawnlist.length`, is the one that dominates the pair
 count: the drawn values are rejection-conditioned, while the per-pair charge draws raw
