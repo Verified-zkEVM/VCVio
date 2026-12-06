@@ -266,6 +266,40 @@ theorem List.mapM_evalDistEq_map_mPi (f : ι → m α) (l : List ι) (hnd : l.No
   rw [List.mapM_eq_ofFn_mOfFn f l, hmap, LawfulFunctor.comp_map]
   exact (Fin.mOfFn_evalDistEq_map_mPi e f).map _
 
+/-- Sampling along a list of distinct indices is sampling the whole table and reading it off
+along the list, when every factor has full mass. -/
+theorem List.mapM_evalDistEq_map_mPi_of_lossless [MeasurableSpace α] (f : ι → m α)
+    (hf : ∀ i, 𝒟[f i] Set.univ = 1) (l : List ι) (hnd : l.Nodup) :
+    l.mapM f =ᵈ (fun g : ι → α ↦ l.map g) <$> Fintype.mPi f := by
+  classical
+  let : MeasurableSpace (List α) := ⊤
+  let rest := (Finset.univ.filter (· ∉ l)).toList
+  have hnd' : (l ++ rest).Nodup := by
+    refine List.nodup_append.2 ⟨hnd, Finset.nodup_toList _, fun a ha b hb hab => ?_⟩
+    subst hab
+    simp only [rest, Finset.mem_toList, Finset.mem_filter] at hb
+    exact hb.2 ha
+  have hmem : ∀ i, i ∈ l ++ rest := fun i => by
+    by_cases h : i ∈ l <;> simp [rest, h]
+  have hrest : 𝒟[rest.mapM f] Set.univ = 1 := by
+    rw [← evalDist_map_apply_univ (rest.mapM f) (f := fun _ => ()) measurable_const,
+      List.mapM_eq_ofFn_mOfFn, Functor.map_map,
+      evalDist_map_apply_univ _ (f := fun _ => ()) measurable_const, evalDist_mOfFn_apply_univ]
+    exact Finset.prod_eq_one fun _ _ => hf _
+  have hL : List.take l.length <$> (l ++ rest).mapM f =ᵈ l.mapM f := by
+    rw [List.mapM_append, List.mapM_eq_ofFn_mOfFn f l]
+    simp only [map_bind, map_pure, bind_map_left]
+    conv_rhs => rw [map_eq_bind_pure_comp]
+    refine EvalDistEq.bind_right _ fun v => EvalDistEq.of_evalDist_eq ?_
+    simp only [List.take_left' (List.length_ofFn (f := v)), Function.comp_apply]
+    rw [evalDist_bind_const, hrest, one_smul]
+  have hfun : (fun g : ι → α ↦ List.take l.length ((l ++ rest).map g)) = fun g ↦ l.map g := by
+    funext g
+    simp [List.map_append]
+  refine hL.symm.trans (((List.mapM_evalDistEq_map_mPi f (l ++ rest) hnd' hmem).map
+    (List.take l.length)).trans ?_)
+  rw [Functor.map_map, hfun]
+
 end enumeration
 
 /-- Coordinate observations of independent draws denote a product measure, with no

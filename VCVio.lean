@@ -48,6 +48,7 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Fork
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.KnowledgeExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Reductions
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Security
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Bridge
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Chain
@@ -334,6 +335,10 @@ public import VCVio.CryptoFoundations.Rewinding.FixedTape
 public import VCVio.CryptoFoundations.Rewinding.Instances
 public import VCVio.CryptoFoundations.Rewinding.Laws
 public import VCVio.CryptoFoundations.Rewinding.QueriedPoints
+public import VCVio.CryptoFoundations.Rewinding.SamplingGame
+public import VCVio.CryptoFoundations.Rewinding.Subextractor
+public import VCVio.CryptoFoundations.Rewinding.SubextractorOracle
+public import VCVio.CryptoFoundations.Rewinding.TapeOracle
 public import VCVio.CryptoFoundations.Rewinding.Threshold
 public import VCVio.CryptoFoundations.Rewinding.ThresholdAnalysis
 public import VCVio.CryptoFoundations.Rewinding.ThresholdBounds

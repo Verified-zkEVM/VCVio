@@ -91,6 +91,14 @@ theorem evalDist_uniformSample_singleton {α : Type} [SampleableType α] [_root_
     𝒟[($ᵗ α : ProbComp α)] {x} = (Fintype.card α : ENNReal)⁻¹ := by
   rw [evalDist_uniformSample, uniformOn_univ_apply_singleton]
 
+/-- A uniform finite sample integrates a function to its average. -/
+theorem lintegral_uniformSample {α : Type} [SampleableType α] [_root_.Fintype α]
+    [MeasurableSpace α] [DiscreteMeasurableSpace α] (f : α → ENNReal) :
+    ∫⁻ x, f x ∂𝒟[($ᵗ α : ProbComp α)] = (∑ x, f x) / Fintype.card α := by
+  rw [lintegral_fintype]
+  simp_rw [evalDist_uniformSample_singleton]
+  rw [← Finset.sum_mul, div_eq_mul_inv]
+
 /-- A uniform finite sample lands in a set of at most `k` elements with probability at most
 `k / |α|`. -/
 theorem evalDist_uniformSample_le_of_encard_le {α : Type} [SampleableType α] [_root_.Fintype α]
