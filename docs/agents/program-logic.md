@@ -612,6 +612,7 @@ sum. For guards on related states, `relTriple_if_of_iff` takes the equivalence o
 | `relTriple_simulateQ_run_of_impl_eq_preservesInv`, `relTriple_simulateQ_run_eqRel_of_impl_eq_preservesInv` | Equal steps on an invariant. Keep the invariant or conclude equality of pairs. |
 | `relTriple_simulateQ_run'_of_query_map_eq` | One handler projects to the other under a state map. |
 | `QueryImpl.AgreeUntilBad.add`, `QueryImpl.DominatedUntilBad.add` | Each summand agrees up to bad or satisfies a one-sided event bound under a state projection. See [StateT/UntilBad](../../VCVio/OracleComp/SimSemantics/StateT/UntilBad.lean). |
+| `relTriple_simulateQ_run_until_bad` | From related states whose first state is not bad, each query can be coupled so that the first state becomes bad, or the answers are equal in related states, and the first handler keeps bad states bad. `prEvent_simulateQ_run_le_add_prEvent_bad` and `measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple` give the event and total-variation bounds. See [UntilBadCoupling](../../VCVio/ProgramLogic/Relational/SimulateQ/UntilBadCoupling.lean). |
 | `relTriple_simulateQ_run_of_triples` | Full `(value, state)` postcondition (`StateT`) |
 | `relTriple_simulateQ_run'_of_triples` | Only `EqRel α` on projected outputs (`StateT`) |
 | `relTriple_simulateQ_run_of_impl_eq_triple` | Two handlers agreeing on `Inv`; preservation spec is a `Std.WP.Triple`; conclude `EqRel (α × σ)` |
