@@ -35,7 +35,7 @@ variable (F : PrimeOrderGroupFamily)
 /-- An exponent request specifies its precision parameter and the group order to sample modulo. -/
 abbrev signature := monomial (ℕ × F.Desc) ℕ
 
-/-- Realize each request with Frontier's bounded fair-coin sampler. -/
+/-- Realize each request with cslib-frontier's bounded fair-coin sampler. -/
 @[expose, simps] noncomputable def sample : Handler Cslib.ProbComp (signature F) where
   toFun q := F.sampleExp q.1 q.2
 
@@ -65,13 +65,13 @@ theorem liftM_exponent {m : Type → Type} [Monad m] [LawfulMonad m]
     (exponent F desc n).liftM H = H (n, desc n) :=
   FreeM.liftM_lift (P := signature F) H (n, desc n)
 
-/-- Handling key generation yields Frontier's bounded key generator as a program. -/
+/-- Handling key generation yields cslib-frontier's bounded key generator as a program. -/
 theorem liftM_keygen (n : ℕ) :
     (keygen F desc n).liftM (sample F) = F.elGamalKeyGenProb desc n := by
   simp only [keygen, FreeM.liftM_map, liftM_exponent,
     PrimeOrderGroupFamily.elGamalKeyGenProb, sample_apply, bind_pure_comp]
 
-/-- Handling encryption yields Frontier's bounded encryptor, including framing. -/
+/-- Handling encryption yields cslib-frontier's bounded encryptor, including framing. -/
 theorem liftM_encrypt (n : ℕ) (pk msg : List Bool) :
     (encrypt F desc n pk msg).liftM (sample F) =
       F.elGamalEncryptProb (fun _ m => m) desc n pk msg := by

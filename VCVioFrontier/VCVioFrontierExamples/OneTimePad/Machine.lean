@@ -9,7 +9,7 @@ module
 
 public import VCVioFrontierExamples.OneTimePad.Words
 public import VCVioFrontier.OracleComp.Realization
-public import PolyFunFrontier.IPFunctor.Scoped.PolyTime
+import PolyFunFrontier.IPFunctor.Scoped.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -46,7 +46,7 @@ private theorem keyWords_sampleBits (n : ℕ) :
   | zero => exact keyWords_zero.symm
   | succ n ih => rw [sampleBits, keyWords_succ, ih]
 
-/-- Handled by `fairBits`, drawing `n` key bits is frontier's fair-word program. -/
+/-- Handled by `fairBits`, drawing `n` key bits is cslib-frontier's fair-word program. -/
 theorem liftM_keyWords (n : ℕ) :
     (keyWords n).liftM fairBits.toHandler = Cslib.BitString.sampleList n := by
   rw [← keyWords_sampleBits, liftM_sampleBits fairCoin_liftM]
@@ -63,14 +63,14 @@ theorem keyWords_linear_machine (n : ℕ) :
 
 /-- Handled by `fairBits`, encryption is strict PPT on bit words: it draws a key as long as the
 message and returns the key xor the message. -/
-theorem encryptWord_isPPTOn :
+theorem isPPTOn_encryptWord :
     IsPPTOn encBits encBits fun msg => (encryptWord msg).liftM fairBits.toHandler := by
   simp only [encryptWord, FreeM.liftM_map, liftM_keyWords]
   ppt
 
 /-- Handled by `fairBits`, the round trip is strict PPT on bit words: it draws one key as long as
 the message and applies it twice. -/
-theorem roundTripWord_isPPTOn :
+theorem isPPTOn_roundTripWord :
     IsPPTOn encBits encBits fun msg => (roundTripWord msg).liftM fairBits.toHandler := by
   simp only [roundTripWord, FreeM.liftM_map, liftM_keyWords]
   ppt
@@ -111,11 +111,11 @@ theorem WordMachine.output_law {α : Type} {input : α ↪ List Bool} {p}
 
 /-- A fixed fair-coin machine realizing encryption at every message width. -/
 noncomputable def encryptMachine : WordMachine encBits encryptWord :=
-  .ofIsPPTOn encryptWord_isPPTOn
+  .ofIsPPTOn isPPTOn_encryptWord
 
 /-- A fixed fair-coin machine realizing the common-key encryption and decryption experiment. -/
 noncomputable def roundTripMachine : WordMachine encBits roundTripWord :=
-  .ofIsPPTOn roundTripWord_isPPTOn
+  .ofIsPPTOn isPPTOn_roundTripWord
 
 /-- A machine for encryption and decryption with an externally supplied key and data word. -/
 noncomputable def xorMachine :

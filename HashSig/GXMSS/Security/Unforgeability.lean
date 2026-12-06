@@ -17,6 +17,7 @@ experiment also runs at the target allowance in DKKW25, Theorem 1. Both capaciti
 exact chain coefficients and their power-of-two relaxation. The encoding must emit a nonmaximum
 digit in each word. Two distinct words in the global code suffice. The theorems bound winning
 probabilities. Theorem 1 also gives running-time estimates for the reductions.
+The combined-chain bound charges five primitive advantages on the full interval.
 -/
 
 public section
@@ -125,6 +126,24 @@ theorem strong_unforgeability_reduction_bound
     GXMSS.Reductions.merkleTcrProblem, GXMSS.Reductions.chainTCRProblem,
     GXMSS.Reductions.encodingTCRProblem, GXMSS.Reductions.chainUDProblem,
     GXMSS.Reductions.chainPREProblem, Nat.cast_pow, Nat.cast_ofNat] using hbound
+
+/-- The five-term complete-tree bound uses the combined chain-collision adversary. -/
+theorem strong_unforgeability_combined_chain_bound
+    [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq (GXMSS.Signature R H h v)]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (hv : 0 < v) (hw : 0 < w)
+    (hnonmax : enc.NoMaximumOutput)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (hq : SigningQueryBound qs A) :
+    strongUnforgeableAdvantage (GXMSS.scheme P enc K) ProbCompRuntime.probComp A ≤
+      GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound
+        P enc K qs (Interval.full h) hv hw A := by
+  simpa only [strongUnforgeableAdvantage, GXMSS.Interval.strongUnforgeableExperiment_full] using
+    GXMSS.Interval.Unforgeability.strong_unforgeability_combined_chain_bound P enc K qs
+      (Interval.full h) hv hw hnonmax A hq
 
 /-- The complete strong-unforgeability theorem with relaxed power-of-two coefficients. -/
 theorem strong_unforgeability_power_of_two_reduction_bound

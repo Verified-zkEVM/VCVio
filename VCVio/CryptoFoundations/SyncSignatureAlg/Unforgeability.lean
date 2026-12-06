@@ -14,7 +14,8 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 The signing oracle answers only the first request at each epoch. A returned signing failure still
 uses up its epoch, and a later request at a used epoch returns `none` without running the signer.
-The oracle records each first request and its answer in a `History`.
+The oracle records each first request and its answer in a `History`. `AllEpochsFresh` says that
+every request of a chronological trace reaches an unused epoch.
 
 Strong unforgeability (SUF-CMA) counts a forgery when it verifies and differs from the exact
 message/signature pair returned at its epoch. Unforgeability (EUF-CMA) also requires its message
@@ -77,6 +78,15 @@ theorem record_other [DecidableEq E] (history : History E M S)
   by_cases hu : history ep = none
   · simp [record, hu, h, Function.update]
   · simp [record, hu]
+
+/-- Every request in a chronological signing trace enters the unused-epoch branch of
+`signingKernelOracle`. The trace includes the callback's optional answer. -/
+@[expose] def AllEpochsFresh [DecidableEq E]
+    (history : History E M S) :
+    List ((E × M) × Option S) → Prop
+  | [] => True
+  | ((ep, msg), answer) :: rest =>
+    history ep = none ∧ AllEpochsFresh (record history ep msg answer) rest
 
 /-- Strong freshness: the forgery differs from the exact pair returned at its epoch. -/
 @[expose] def strongFresh [DecidableEq M] [DecidableEq S]

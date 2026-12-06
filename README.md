@@ -49,8 +49,9 @@ test-library modules that `lake test` rebuilt, against its last recorded time (s
 Test libraries and test executables are outside the timed build; CI
 only times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
 On a pull request, CI also lists the declarations the change adds and removes. That list and
-the timing report go to the job summary and, except for pull requests from forks, to a single
-comment edited on each push.
+the timing report go to the job summary, to the run's `ci-report` artifact and to a single
+comment edited on each push. On a pull request from a fork, the comment arrives once the whole
+CI workflow has finished.
 
 VCVio can also be used as a dependency in another Lake project via a
 `[[require]]` on this repository, and that works out of the box. The native C
@@ -85,7 +86,7 @@ build boundaries and the staged consolidation.
 - `Extern/` contains the native FFI surface: the `@[extern]` bindings and the FFI-backed concrete instances. Its `extern_lib`s build as empty stubs when the `third_party/` submodules are absent.
 - `HashSig/` contains the SLH-DSA algorithms, FIPS 205 component proofs, byte codecs and classical random-oracle security proofs. The library instantiates all twelve FIPS parameter sets. The construction guide maps Algorithms 1–25 to their Lean owners and tests. [SLH-DSA guide](docs/agents/slh-dsa.md)
   - For the six SHAKE parameter sets, use `SLHDSA.Security.ShakeProfile` for deterministic or hedged signing with separate hash and signing query caps. [General ROM bounds](docs/design/slh-dsa-classical-rom-bound.md)
-  - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md)
+  - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md) · [Headline statements and checked bounds](docs/agents/headline-results.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.
 - `HashSigTest/` contains hash-signature test and validation modules.
 - `Examples/` contains compact framework proofs including OneTimePad, ElGamal, and Schnorr, and in

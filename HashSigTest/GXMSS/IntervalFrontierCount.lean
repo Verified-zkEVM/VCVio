@@ -11,7 +11,8 @@ public import HashSig.GXMSS.Interval.FrontierCount
 # Frontier node counts
 
 Counts of frontier nodes for small intervals, including intervals that touch either end of the
-tree, and one where `frontier_card_le_inactive` holds with equality.
+tree, one where `frontier_card_le_inactive` holds with equality, and one where
+`frontier_card_le_two_mul` is the smaller bound.
 -/
 
 public section
@@ -52,5 +53,17 @@ theorem last_epoch_frontier_card : Fintype.card (Subtree.FrontierNode
 theorem interior16_frontier_card_eq :
     Fintype.card (Subtree.FrontierNode (⟨1, 6, by decide⟩ : Interval 3)) =
       2 ^ 3 - (⟨1, 6, by decide⟩ : Interval 3).length := by decide
+
+/-- The height-four interval `[7, 8]` around the middle of the tree has six frontier nodes: on
+either side, one at each of the heights 0, 1 and 2, below the two children of the root. -/
+theorem interior78_frontier_card : Fintype.card (Subtree.FrontierNode
+    (⟨7, 8, by decide⟩ : Interval 4)) = 6 := by decide
+
+/-- For `[7, 8]`, `frontier_card_le_two_mul` bounds the frontier by `2 * 4`, below the bound
+`2 ^ 4 - 2 = 14` of `frontier_card_le_inactive`. -/
+theorem interior78_frontier_card_le_two_mul_lt_inactive :
+    Fintype.card (Subtree.FrontierNode (⟨7, 8, by decide⟩ : Interval 4)) ≤ 2 * 4 ∧
+      2 * 4 < 2 ^ 4 - (⟨7, 8, by decide⟩ : Interval 4).length :=
+  ⟨frontier_card_le_two_mul _, by decide⟩
 
 end GXMSS.IntervalFrontierCountProbe

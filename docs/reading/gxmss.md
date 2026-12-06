@@ -92,7 +92,17 @@ removes the empty-frontier terms at full range. The complete endpoint in
 names the six full-range interval reductions. Its sharp `reductionBound` and
 relaxed `powerOfTwoReductionBound` have respective chain contributions
 `N*v*(D-1)*PRE + N*v*(D-1)²*UD` and `N*v*D*(D*UD + PRE)`.
-The two complete-tree `_paper_cap` theorems give these bounds in the Merkle game with
+The combined chain-collision reduction registers the same targets once, checks the
+same-payload candidate with the public hash, and falls back to the designated-cut
+candidate when needed. The resulting bound has nine terms on an interval, five on
+the complete tree and six for the complete PRF-derived signer. The combined advantage
+lies between the maximum and the sum of the two separate advantages on the same
+signing view. In the [empty-history test](../../HashSigTest/GXMSS/ChainCollision.lean),
+both candidates return the same fallback. Its win has probability one half, while the
+separate charges sum to one. Both bounds use the same chain PRE and UD coefficients
+and target budget.
+
+The two complete-tree `_paper_cap` theorems give the separate-collision bounds in the Merkle game with
 `2*N*v*D` target slots. The reduction registers the same ordered targets at both capacities,
 so its Boolean collision experiment is equal in the two games. The generic reduction from
 encoding collisions to message-hash collisions is in

@@ -19,6 +19,7 @@ positive chain positions up to `2^w` gives the full-range chain coefficients of 
 Theorem 1, when the interval covers all epochs. The Merkle and chain target budgets use the full
 tree size throughout. The core bound assumes a nonmaximum digit in every emitted codeword
 and counts all signing requests.
+With one combined chain-collision adversary the bound has nine terms.
 -/
 
 public section
@@ -62,6 +63,54 @@ variable
       SM_DT_UD_Advantage (udAdversary P enc K I A .childPair) +
       SM_DT_PRE_Advantage (preAdversary P enc K I A .childPair)
 
+/-- Three collision and six undetectability or preimage terms. -/
+@[expose] noncomputable def combinedChainStrongUnforgeabilityBound
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : ℝ≥0∞ :=
+  SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K I A) +
+      TargetCollisionResistance.advantage
+        (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
+      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K I A) +
+      (activeChainPositionCount I w v : ℝ≥0∞) *
+        SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
+      (activeChainPositionCount I w v : ℝ≥0∞) *
+        ((2 ^ w - 1 : ℕ) : ℝ≥0∞) *
+        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A) +
+      SM_DT_UD_Advantage (udAdversary P enc K I A .endpointVector) +
+      SM_DT_PRE_Advantage (preAdversary P enc K I A .endpointVector) +
+      SM_DT_UD_Advantage (udAdversary P enc K I A .childPair) +
+      SM_DT_PRE_Advantage (preAdversary P enc K I A .childPair)
+
+/-- Strong interval unforgeability with a single chain-collision adversary. -/
+theorem strong_unforgeability_combined_chain_bound
+    (hv : 0 < v) (hw : 0 < w)
+    (hnonmax : enc.NoMaximumOutput)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
+    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+      combinedChainStrongUnforgeabilityBound P enc K qs I hv hw A := by
+  unfold combinedChainStrongUnforgeabilityBound
+  apply (strongUnforgeableAdvantage_le_activeMatching_add_advantages P enc K I A).trans
+  have h := activeMatchingMass_le_combinedChain_advantages P enc K qs I hv hw hnonmax A hqueries
+  calc
+    _ ≤ _ := add_le_add (add_le_add (add_le_add h le_rfl) le_rfl) le_rfl
+    _ = _ := by ac_rfl
+
+/-- The nine-term bound is pointwise at most the ten-term bound. -/
+theorem combinedChainStrongUnforgeabilityBound_le
+    (hv : 0 < v) (hw : 0 < w)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) :
+    combinedChainStrongUnforgeabilityBound P enc K qs I hv hw A ≤
+      strongUnforgeabilityBound P enc K qs I hv hw A := by
+  unfold combinedChainStrongUnforgeabilityBound strongUnforgeabilityBound
+  rw [add_assoc _
+    (SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction P enc K I A))
+    (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K I A))]
+  gcongr
+  exact combinedChainTargetCollisionAdvantage_le_add P enc K I A
+
 /-- Separate original-domain reductions bound every strong interval forgery. -/
 theorem strong_unforgeability_reduction_bound
     (hv : 0 < v) (hw : 0 < w)
@@ -70,12 +119,8 @@ theorem strong_unforgeability_reduction_bound
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
       strongUnforgeabilityBound P enc K qs I hv hw A := by
-  unfold strongUnforgeabilityBound
-  apply (strongUnforgeableAdvantage_le_activeMatching_add_advantages P enc K I A).trans
-  have h := activeMatchingMass_le_fixedFallback_advantages P enc K qs I hv hw hnonmax A hqueries
-  calc
-    _ ≤ _ := add_le_add (add_le_add (add_le_add h le_rfl) le_rfl) le_rfl
-    _ = _ := by ac_rfl
+  exact (strong_unforgeability_combined_chain_bound P enc K qs I hv hw hnonmax A hqueries).trans
+    (combinedChainStrongUnforgeabilityBound_le P enc K qs I hv hw A)
 
 /-- Four collision and six separate UD/PRE terms with power-of-two chain coefficients. -/
 @[expose] noncomputable def powerOfTwoStrongUnforgeabilityBound
