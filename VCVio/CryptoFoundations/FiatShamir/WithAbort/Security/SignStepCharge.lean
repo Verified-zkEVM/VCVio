@@ -549,56 +549,13 @@ theorem ghostSignDrawBody_continuation_charge {γ : Type}
         bad n re dr ih
 
 
-/-- **The sign-step value-free charge — the probabilistic core of the ghost-read bound.**
-This is the single-query step of the inline-run induction
-`readRecord_expected_pairs_general` at a *signing* query `Sum.inr msg`. The signing body
-`ghostSignDrawBody` draws `maxAttempts` fresh commitments inline, records the *rejected* ones into
-the drawn list, and runs the continuation `ob` from the post-body state; the goal bounds the
-resulting expected pair count by the `s`-based pre-existing term plus `ε` times the `s`-based
-new-attempt count.
-
-The genuine content is concentrated here. Expanding the inductive hypothesis at the post-body state,
-the only term not covered by the `s`-based pre-existing term and the slack of the `#attempt` count
-is the **body charge** `E[Σ_{rc ∈ readlist} body-rejects.count rc]`, which must be bounded by
-`ε · E[readlist.length · #body-attempts]` (where `#body-attempts = #body-rejects + 1`, the body's
-single unconditional signing query providing the `+1`). Crucially the body's draws must remain
-**averaged** (the sum over body outputs is retained, not factored): for a *fixed* body output the
-recorded rejected commitment is a determined value, and a continuation adversary could read the
-random oracle at exactly that value, so the per-output charge is not `≤ ε`. The `ε` arises only by
-averaging each rejected commitment over the fresh `ids.commit pk sk` draw
-(`tsum_prEvent_commit_mul_count_le`).
-
-The charge is sound because the recorded read list is *value-free*: the continuation's
-reads answer via `roStep` on the real layer and never the drawn (rejected) values, and the rejected
-commitments are write-only (never cached; only accepted commitments are, via `cacheQuery`). The
-value-substitution lemma `deferredDrawRead_run_count_dl_invariant` makes this precise: the
-continuation's expected `readlist.count w` is invariant under the start drawn list, so the read list
-is independent of every rejected draw's *value*. Combined with the body's draws being independent of
-*reach* (a position is reached iff the earlier attempts rejected, which is determined by the earlier
-draws), each rejected draw charges its continuation read-multiplicity at the full marginal
-`Pr{let x ← Prod.fst <$> commit}[x = ·] ≤ ε` (drop the reject indicator `≤ 1` on the
-value-substituted, hence fixed, read list — no rejection-conditioning skew). The body's single
-unconditional signing query (`+1`) pays the full-marginal head charge, and the read list `⊥` the
-attempt count factors
-`E[readlist.length · #attempts] = E[readlist.length] · E[#attempts]`.
-
-**Proof.** Unfold the sign step (`deferredDrawReadImpl … (Sum.inr msg)`), which maps each
-signing-body output `alc` to the post-state with drawn list `s.drawn ++ alc.1.2` and signed list
-`msg :: s.signed`. The continuation charge from the post-body state is bounded per `alc` by the
-inductive hypothesis `ih`; its pre-existing drawn count splits via `List.count_append` into the
-start drawn count (matched against the right-hand side) and the *body coincidence*
-`E[Σ_{rc ∈ readlist} alc.1.2.count rc]`, which the bilinear count swap `sum_map_count_comm` recasts
-as `E[Σ_{w ∈ alc.1.2} readlist.count w]` and `ghostSignDrawBody_continuation_charge` bounds by
-`ε · (rl.length + qH) · E[#attempts + 1]`. The slack length factor recombines via the deterministic
-prefix monotonicities `deferredDrawRead_run_drawn_prefix` / `deferredDrawRead_run_signed_prefix`:
-the gap between the start slack and the post-body slack is exactly `alc.1.2.length + 1` (the body's
-rejected draws plus the single signing query), which the body's `+1` term covers. The continuation
-run's full mass (`OracleComp.tsum_prEvent_eq_one`) makes the constant-length factor `L₀` exact. -/
-theorem signStep_pair_charge {γ : Type}
-    (qH : ℕ) (ε p_abort : ℝ) (_hp₀ : 0 ≤ p_abort) (_hp : p_abort < 1) (hε : 0 ≤ ε)
+/-- The signing step charges read and reject coincidence pairs using the commitment-guessing
+bound and the mean of the draw and signing counts. The abort bound enters only when bounding
+that mean. -/
+theorem signStep_pair_charge_of_guess {γ : Type}
+    (qH : ℕ) (ε : ℝ) (hε : 0 ≤ ε)
     (pk : Stmt) (sk : Wit)
     (hGuess : ∀ cm : Commit, Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
-    (_hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
     (msg : M)
     (ob : ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg) →
       OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ)
@@ -852,6 +809,102 @@ theorem signStep_pair_charge {γ : Type}
     ring
   rw [← hslackSum]
   exact add_le_add hbody le_rfl
+
+/-- **The sign-step value-free charge — the probabilistic core of the ghost-read bound.**
+This is the single-query step of the inline-run induction
+`readRecord_expected_pairs_general` at a *signing* query `Sum.inr msg`. The signing body
+`ghostSignDrawBody` draws `maxAttempts` fresh commitments inline, records the *rejected* ones into
+the drawn list, and runs the continuation `ob` from the post-body state; the goal bounds the
+resulting expected pair count by the `s`-based pre-existing term plus `ε` times the `s`-based
+new-attempt count.
+
+The genuine content is concentrated here. Expanding the inductive hypothesis at the post-body state,
+the only term not covered by the `s`-based pre-existing term and the slack of the `#attempt` count
+is the **body charge** `E[Σ_{rc ∈ readlist} body-rejects.count rc]`, which must be bounded by
+`ε · E[readlist.length · #body-attempts]` (where `#body-attempts = #body-rejects + 1`, the body's
+single unconditional signing query providing the `+1`). Crucially the body's draws must remain
+**averaged** (the sum over body outputs is retained, not factored): for a *fixed* body output the
+recorded rejected commitment is a determined value, and a continuation adversary could read the
+random oracle at exactly that value, so the per-output charge is not `≤ ε`. The `ε` arises only by
+averaging each rejected commitment over the fresh `ids.commit pk sk` draw
+(`tsum_prEvent_commit_mul_count_le`).
+
+The charge is sound because the recorded read list is *value-free*: the continuation's
+reads answer via `roStep` on the real layer and never the drawn (rejected) values, and the rejected
+commitments are write-only (never cached; only accepted commitments are, via `cacheQuery`). The
+value-substitution lemma `deferredDrawRead_run_count_dl_invariant` makes this precise: the
+continuation's expected `readlist.count w` is invariant under the start drawn list, so the read list
+is independent of every rejected draw's *value*. Combined with the body's draws being independent of
+*reach* (a position is reached iff the earlier attempts rejected, which is determined by the earlier
+draws), each rejected draw charges its continuation read-multiplicity at the full marginal
+`Pr{let x ← Prod.fst <$> commit}[x = ·] ≤ ε` (drop the reject indicator `≤ 1` on the
+value-substituted, hence fixed, read list — no rejection-conditioning skew). The body's single
+unconditional signing query (`+1`) pays the full-marginal head charge, and the read list `⊥` the
+attempt count factors
+`E[readlist.length · #attempts] = E[readlist.length] · E[#attempts]`.
+
+**Proof.** Unfold the sign step (`deferredDrawReadImpl … (Sum.inr msg)`), which maps each
+signing-body output `alc` to the post-state with drawn list `s.drawn ++ alc.1.2` and signed list
+`msg :: s.signed`. The continuation charge from the post-body state is bounded per `alc` by the
+inductive hypothesis `ih`; its pre-existing drawn count splits via `List.count_append` into the
+start drawn count (matched against the right-hand side) and the *body coincidence*
+`E[Σ_{rc ∈ readlist} alc.1.2.count rc]`, which the bilinear count swap `sum_map_count_comm` recasts
+as `E[Σ_{w ∈ alc.1.2} readlist.count w]` and `ghostSignDrawBody_continuation_charge` bounds by
+`ε · (rl.length + qH) · E[#attempts + 1]`. The slack length factor recombines via the deterministic
+prefix monotonicities `deferredDrawRead_run_drawn_prefix` / `deferredDrawRead_run_signed_prefix`:
+the gap between the start slack and the post-body slack is exactly `alc.1.2.length + 1` (the body's
+rejected draws plus the single signing query), which the body's `+1` term covers. The continuation
+run's full mass (`OracleComp.tsum_prEvent_eq_one`) makes the constant-length factor `L₀` exact. -/
+theorem signStep_pair_charge {γ : Type}
+    (qH : ℕ) (ε p_abort : ℝ) (_hp₀ : 0 ≤ p_abort) (_hp : p_abort < 1) (hε : 0 ≤ ε)
+    (pk : Stmt) (sk : Wit)
+    (hGuess : ∀ cm : Commit, Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
+    (_hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
+    (msg : M)
+    (ob : ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg) →
+      OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ)
+    (s : DeferredReadState M Commit Chal)
+    (hob : ∀ u, (ob u).IsQueryBoundP (· matches Sum.inl (Sum.inr _)) qH)
+    (ih : ∀ (u : ((unifSpec + (M × Commit →ₒ Chal)) +
+          (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg))
+        (s' : DeferredReadState M Commit Chal),
+        (ob u).IsQueryBoundP (· matches Sum.inl (Sum.inr _)) qH →
+        (∑' z : γ × DeferredReadState M Commit Chal,
+            Pr{let x ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob u)).run
+                 s'}[x = z] *
+              ((z.2.2.map (fun rc => z.2.1.1.2.count rc)).sum : ℝ≥0∞))
+          ≤ (∑' z : γ × DeferredReadState M Commit Chal,
+              Pr{let x ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob u)).run
+                   s'}[x = z] *
+                ((z.2.2.map (fun rc => s'.1.1.2.count rc)).sum : ℝ≥0∞))
+            + ENNReal.ofReal ε * ((s'.2.length + qH : ℕ) : ℝ≥0∞) *
+              ∑' z : γ × DeferredReadState M Commit Chal,
+                Pr{let x ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob u)).run
+                     s'}[x = z] *
+                  (((z.2.1.1.2.length - s'.1.1.2.length)
+                    + (z.2.1.1.1.2.length - s'.1.1.1.2.length) : ℕ) : ℝ≥0∞)) :
+    (∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
+          (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
+        Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
+          ∑' z : γ × DeferredReadState M Commit Chal,
+            Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
+                 x.2}[y = z] *
+              ((z.2.2.map (fun rc => z.2.1.1.2.count rc)).sum : ℝ≥0∞))
+      ≤ ∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
+          (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
+        ((Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
+            ∑' z : γ × DeferredReadState M Commit Chal,
+              Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
+                   x.2}[y = z] *
+                ((z.2.2.map (fun rc => s.1.1.2.count rc)).sum : ℝ≥0∞))
+          + ENNReal.ofReal ε * ((s.2.length + qH : ℕ) : ℝ≥0∞) *
+            (Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
+              ∑' z : γ × DeferredReadState M Commit Chal,
+                Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
+                     x.2}[y = z] *
+                  (((z.2.1.1.2.length - s.1.1.2.length)
+                    + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞))) := by
+  exact signStep_pair_charge_of_guess ids M maxAttempts qH ε hε pk sk hGuess msg ob s hob ih
 
 end scaffold
 

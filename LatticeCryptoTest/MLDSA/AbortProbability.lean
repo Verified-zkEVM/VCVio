@@ -1,0 +1,91 @@
+/-
+Copyright (c) 2026 Quang Dao. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Quang Dao
+-/
+
+module
+public import LatticeCrypto.MLDSA.AbortProbability
+public import LatticeCrypto.MLDSA.LowPartBound
+public import Extern.MLDSA.Laws
+
+/-!
+# Abort gates at the FIPS 204 parameter sets
+
+The concrete challenge sampler supplies the sparsity bound for the low-part product gate on
+every valid ML-DSA-65 or ML-DSA-87 key. Integer comparisons enclose the response-gate
+passing probability at all three parameter sets to ten decimal places.
+-/
+
+public section
+
+namespace MLDSA.AbortProbabilityTest
+
+open LatticeCrypto Concrete
+
+example {pk : MatrixPublicKey mldsa65 (concretePrimitives mldsa65)} {sk : SecretKey mldsa65}
+    (hkey : MatrixKeyMaterial mldsa65 (concretePrimitives mldsa65) concreteNTTRingOps pk sk)
+    (c : CommitHashBytes mldsa65) :
+    polyVecNorm (concreteNTTRingOps.coeffScalarVecMul (sampleInBall mldsa65 c) sk.t0) <
+      mldsa65.gamma2 :=
+  polyVecNorm_sampleInBall_smul_matrix_t0_lt_mldsa65
+    (concretePrimitives_laws _ (Or.inr (Or.inl rfl))) hkey c (sampleInBall_l1Norm _ _)
+
+example {pk : MatrixPublicKey mldsa87 (concretePrimitives mldsa87)} {sk : SecretKey mldsa87}
+    (hkey : MatrixKeyMaterial mldsa87 (concretePrimitives mldsa87) concreteNTTRingOps pk sk)
+    (c : CommitHashBytes mldsa87) :
+    polyVecNorm (concreteNTTRingOps.coeffScalarVecMul (sampleInBall mldsa87 c) sk.t0) <
+      mldsa87.gamma2 :=
+  polyVecNorm_sampleInBall_smul_matrix_t0_lt_mldsa87
+    (concretePrimitives_laws _ (Or.inr (Or.inr rfl))) hkey c (sampleInBall_l1Norm _ _)
+
+open OracleComp OracleSpec
+open scoped ENNReal
+
+/-- The residual hypothesis can be supplied directly as a joint probability bound through
+ordinary imports. -/
+example {p : Params} {prims : Primitives p} {nttOps : NTTRingOps} [NeZero p.gamma1]
+    (pk : MatrixPublicKey p prims) (r : ℝ≥0∞)
+    (h : Pr{
+      let c ← $ᵗ (CommitHashBytes p)
+      let z ← sampleMaskVec p.l p.gamma1}[polyVecNorm z < p.gamma1 - p.beta ∧
+        hvzkSimOutMatrix p prims nttOps pk c z = none] ≤ r) :
+    MatrixRemainingRejectionBound p prims nttOps pk r := h
+
+private lemma responseGate_bounds (p : Params) (a b : ℕ)
+    (hb : 0 < b) (hγ : 0 < p.gamma1)
+    (hlo : a * (2 * p.gamma1) ^ (ringDegree * p.l) ≤
+      (2 * (p.gamma1 - p.beta) - 1) ^ (ringDegree * p.l) * b)
+    (hhi : (2 * (p.gamma1 - p.beta) - 1) ^ (ringDegree * p.l) * b ≤
+      (a + 1) * (2 * p.gamma1) ^ (ringDegree * p.l)) :
+    (a : ℝ≥0∞) / b ≤ responseGateAcceptance p ∧
+      responseGateAcceptance p ≤ ((a + 1 : ℕ) : ℝ≥0∞) / b := by
+  simp only [responseGateAcceptance, ← Nat.cast_pow]
+  exact ⟨ENNReal.div_le_div_of_mul_le (pow_pos (by omega) _) hlo,
+    ENNReal.div_le_div_of_mul_le hb hhi⟩
+
+/-- The response-norm gate passing probability at ML-DSA-44 to ten decimal places. -/
+theorem responseGateAcceptance_mldsa44_bounds :
+    (5414714311 : ℝ≥0∞) / 10000000000 ≤ responseGateAcceptance mldsa44 ∧
+    responseGateAcceptance mldsa44 ≤ (5414714312 : ℝ≥0∞) / 10000000000 := by
+  simpa only [Nat.cast_ofNat, Nat.reduceAdd] using
+    responseGate_bounds mldsa44 5414714311 10000000000 (by decide) (by decide) (by decide +kernel)
+      (by decide +kernel)
+
+/-- The response-norm gate passing probability at ML-DSA-65 to ten decimal places. -/
+theorem responseGateAcceptance_mldsa65_bounds :
+    (6188909136 : ℝ≥0∞) / 10000000000 ≤ responseGateAcceptance mldsa65 ∧
+    responseGateAcceptance mldsa65 ≤ (6188909137 : ℝ≥0∞) / 10000000000 := by
+  simpa only [Nat.cast_ofNat, Nat.reduceAdd] using
+    responseGate_bounds mldsa65 6188909136 10000000000 (by decide) (by decide) (by decide +kernel)
+      (by decide +kernel)
+
+/-- The response-norm gate passing probability at ML-DSA-87 to ten decimal places. -/
+theorem responseGateAcceptance_mldsa87_bounds :
+    (6623821841 : ℝ≥0∞) / 10000000000 ≤ responseGateAcceptance mldsa87 ∧
+    responseGateAcceptance mldsa87 ≤ (6623821842 : ℝ≥0∞) / 10000000000 := by
+  simpa only [Nat.cast_ofNat, Nat.reduceAdd] using
+    responseGate_bounds mldsa87 6623821841 10000000000 (by decide) (by decide) (by decide +kernel)
+      (by decide +kernel)
+
+end MLDSA.AbortProbabilityTest
