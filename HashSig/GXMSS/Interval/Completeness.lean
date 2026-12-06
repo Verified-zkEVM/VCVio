@@ -47,28 +47,13 @@ theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [Dec
     (scheme hash enc K I).successMass ProbCompRuntime.probComp ks ep msg =
       IncomparableEncoding.Retry.successMass enc ProbCompRuntime.probComp ($ᵗ R)
         ks.2.complete.seed msg ep K := by
-  classical
-  let _ : MeasurableSpace (Option (Codeword v (2 ^ w) × R)) := ⊤
-  let _ : DiscreteMeasurableSpace (Option (Codeword v (2 ^ w) × R)) := ⟨fun _ => trivial⟩
-  simp only [SyncSignatureAlg.successMass, IncomparableEncoding.Retry.successMass,
-    VCVio.Algorithms.FirstSuccess.successMass,
-    VCVio.Algorithms.FirstSuccess.failureIndicatorDist, ProbCompRuntime.probComp_evalDist,
-    scheme, sign, ite_eq_left he, Functor.map_map]
-  rw [evalDist_map _ Measurable.of_discrete,
-    evalDist_map _ Measurable.of_discrete,
-    MeasureTheory.Measure.map_apply Measurable.of_discrete (measurableSet_singleton true),
-    MeasureTheory.Measure.map_apply Measurable.of_discrete (measurableSet_singleton false)]
-  apply MeasureTheory.measure_congr
-  apply evalDist.ae_of_forall_mem_support
-  · exact MeasurableSet.of_discrete
-  intro o ho
-  cases o with
-  | none => simp [SyncSignatureAlg.accepts]
-  | some wr =>
-      have hv := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
-        ($ᵗ R) ks.2.complete.seed msg ep K wr.1 wr.2 ho
-      have ha := verify_signatureOfWord_isActive hash enc I ks.1 ks.2 hc ep he msg wr hv
-      simp [SyncSignatureAlg.accepts, ha]
+  rw [(scheme hash enc K I).successMass_probComp_eq_of_sign_eq_map ks ep msg
+    (enc.retry ($ᵗ R) ks.2.complete.seed msg ep K) (signatureOfWord hash I ks.2 ep)
+    (by simp only [scheme, sign, ite_eq_left he])
+    fun wr hwr => verify_signatureOfWord_isActive hash enc I ks.1 ks.2 hc ep he msg wr
+      (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc ($ᵗ R) ks.2.complete.seed
+        msg ep K wr.1 wr.2 hwr)]
+  rfl
 
 /-- At an active epoch, signing under a consistent key succeeds with probability
 `1 − failureMass ^ K`. -/
