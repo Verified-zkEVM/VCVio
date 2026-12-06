@@ -110,7 +110,7 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   `concretePrimitives`.
   The cap-independent variant `euf_cma_matrix` takes the abort probability as a hypothesis, not a
   proved bound: `p_abort < 1` is a threshold on the abort probability of one honest
-  identification execution, and the caller assumes an upper bound `δ_abort` on the probability
+  identification execution, and the caller assumes an upper bound δ_abort on the probability
   that key generation produces a key pair above that threshold. Its loss suits an uncapped-loop
   analysis, but its signature still takes a finite cap. An uncapped implementation needs a
   termination and game comparison proof. Byte-level FIPS signing and verification also require a
