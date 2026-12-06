@@ -47,7 +47,9 @@ the final verifier.
 
 The main bound, `slhDsa_qrom_sufCma_le`, retains the signing-dependent estimate.
 Use `slhDsa_qrom_sufCma_le_closed` to evaluate the bound using a uniform moment
-estimate for the FORS mean. The theorem `slhDsa_qrom_sufCma_27` gives the benchmark.
+estimate for the FORS mean. `slhDsa_qrom_sufCma_le_closed_kappa` evaluates the same
+bound with the FORS term scored by a `κ`-concave score, with leading coefficient
+`6 (1 + κ)²` (`24` at `κ = 1`). The theorem `slhDsa_qrom_sufCma_27` gives the benchmark.
 -/
 
 public section
@@ -167,6 +169,37 @@ theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
   dsimp only
   refine (slhDsa_qrom_sufCma_le a cap hs).trans ?_
   have fors := CanonicalOverlay.loadGuardEnvelope_le_moment q hs
+  gcongr
+
+/-- Closed-form strong-forgery bound for single-key, deterministic pure-mode SHAKE-128s
+in the quantum random-oracle model, with the FORS term scored by the `κ`-concave score
+`AdaptiveFors.kappaScore κ` for any `κ ∈ (0, 1]`. One ideal SHAKE256 table returns 30 bytes
+per input. Shorter outputs are prefixes of that answer.
+The syntactic cap `q` counts classical and coherent direct hash calls within the finite window.
+The cap `s ≤ 2⁶⁴` counts classical signing attempts, including rejected requests.
+The leading FORS coefficient is `6 (1 + κ)²` times the mean bound `20732504062 / 2 ^ 168`,
+and the occupied-mass reserve coefficient is
+`AdaptiveFors.kappaReserve κ = 1 + (1 + κ)² / κ`. The load-guard charge keeps the FORS term
+at or above `2⁻⁵⁹`. At `κ = 1` the formula is that of `slhDsa_qrom_sufCma_le_closed`
+(`CanonicalOverlay.kappaLoadGuardEnvelope_one`). The formula can exceed one at large
+direct-query caps. -/
+theorem slhDsa_qrom_sufCma_le_closed_kappa {B : ℕ} {E : QReg} {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
+    (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
+    let reserve : ℝ := AdaptiveFors.kappaReserve κ * (q : ℝ) / 2 ^ 128
+    let fors := (Real.sqrt reserve + ((q : ℝ) * Real.sqrt (6 * (1 + κ)) + 1) *
+      Real.sqrt ((1 + κ) * (20732504062 / 2 ^ 168) +
+        AdaptiveFors.kappaReserve κ * (q : ℝ) / 2 ^ 219)) ^ 2 +
+        (2 / 2 ^ 60 + 5 * (q : ℝ) / 2 ^ 128)
+    let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
+    let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+    QuantumGame.advantage a ≤
+      ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+          verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
+  dsimp only
+  refine (CanonicalOverlay.advantage_le_kappaLoadGuardEnvelope hκ a cap hs).trans ?_
+  have fors := CanonicalOverlay.kappaLoadGuardEnvelope_le_moment hκ q hs
   gcongr
 
 /-- The single-key strong-forgery probability is below `2⁻²⁷` for deterministic pure-mode

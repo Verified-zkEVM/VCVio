@@ -58,14 +58,42 @@ noncomputable def databaseScore (parse : Y → View) (τ : ℝ) (n : ℕ) (d : D
     (eligible : Finset X) (D : Database X Y) : ℝ :=
   coverageScore (unionProbability parse τ (eligibleViews parse eligible D) n d)
 
-/-- A coherent phase query charges the actual ledger mean across all its address blocks. -/
-theorem unionScore_phaseOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X)
+/-- The joint database score under the `κ`-concave score, for any fixed ledger and
+eligibility mask. -/
+noncomputable def kappaDatabaseScore (κ : ℝ) (parse : Y → View) (τ : ℝ) (n : ℕ)
+    (d : Disclosures) (eligible : Finset X) (D : Database X Y) : ℝ :=
+  kappaScore κ (unionProbability parse τ (eligibleViews parse eligible D) n d)
+
+omit [Fintype X] [DecidableEq X] [DecidableEq Y] [AddCommGroup Y] in
+/-- At `κ = 1` the family reproduces `databaseScore` on every database. -/
+theorem kappaDatabaseScore_one_apply (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) (D : Database X Y) :
+    kappaDatabaseScore 1 parse τ n d eligible D = databaseScore parse τ n d eligible D :=
+  kappaScore_one_left _
+
+omit [Fintype X] [DecidableEq X] [DecidableEq Y] [AddCommGroup Y] in
+/-- At `κ = 1` the family reproduces `databaseScore`. -/
+theorem kappaDatabaseScore_one (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) :
+    kappaDatabaseScore 1 parse τ n d eligible = databaseScore parse τ n d eligible :=
+  funext (kappaDatabaseScore_one_apply parse τ n d eligible)
+
+omit [Fintype X] [DecidableEq X] [DecidableEq Y] in
+/-- For `κ ∈ [0, 1]` the joint `κ`-score is a probability-valued weight. -/
+theorem kappaDatabaseScore_mem_Icc {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View) (τ : ℝ)
+    (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) :
+    kappaDatabaseScore κ parse τ n d eligible D ∈ Set.Icc 0 1 :=
+  kappaScore_mem_Icc hκ (unionProbability_mem_Icc ..)
+
+/-- A coherent phase query charges `6 (1 + κ)` times the actual ledger mean across all its
+address blocks for the joint `κ`-score. -/
+theorem unionKappaScore_phaseOracle_mean_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View)
+    (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
     (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) :
-    let score := databaseScore parse τ n d eligible
+    let score := kappaDatabaseScore κ parse τ n d eligible
     √(∑ j, score j.2 * ‖(phaseOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
       √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
-      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
+      √(6 * (1 + κ) * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
   classical
   intro score
   let e := phaseCellSplit (X := X) (Q := AddChar Y ℂ) (Y := Y)
@@ -77,23 +105,36 @@ theorem unionScore_phaseOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ)
   have sumMass : (∑ c, mass c) = ∑ j, ‖ψ j‖ ^ 2 := by
     rw [← e.symm.sum_comp, Fintype.sum_prod_type_right]
   have hn (c φ) : 0 ≤ weighted c φ := Finset.sum_nonneg fun _ _ =>
-    mul_nonneg (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1 (sq_nonneg _)
+    mul_nonneg (kappaDatabaseScore_mem_Icc hκ ..).1 (sq_nonneg _)
   have hmean : 0 ≤ meanCandidatePotential parse n d := Finset.expect_nonneg
     (fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1)
   have hlocal (c : Context X Y) : √(weighted c (phaseOracle X Y *ᵥ ψ)) ≤
-      √(weighted c ψ) + √(12 * meanCandidatePotential parse n d * mass c) := by
+      √(weighted c ψ) + √(6 * (1 + κ) * meanCandidatePotential parse n d * mass c) := by
     let φ (u : Option Y) := ψ (phaseCellSplit.symm (u, c))
-    have h := unionScore_query_mean_le parse τ n d eligible c.emptyDatabase c.1.1 c.1.2 φ
+    have h := unionKappaScore_query_mean_le hκ parse τ n d eligible c.emptyDatabase c.1.1 c.1.2 φ
     dsimp only [weighted, mass, e]
     simp_rw [phase_fibre]
     simpa only [phaseCellSplit_symm_eq_update, score,
-      databaseScore, φ] using h
+      kappaDatabaseScore, φ] using h
   have h := sqrt_sum_le (fun c => weighted c (phaseOracle X Y *ᵥ ψ)) (fun c => weighted c ψ)
-    (fun c => 12 * meanCandidatePotential parse n d * mass c) (fun c => hn c _) (fun c => hn c ψ)
-    (fun c => mul_nonneg (by positivity : 0 ≤ 12 * meanCandidatePotential parse n d)
+    (fun c => 6 * (1 + κ) * meanCandidatePotential parse n d * mass c) (fun c => hn c _)
+    (fun c => hn c ψ)
+    (fun c => mul_nonneg (mul_nonneg (mul_nonneg (by norm_num) (by linarith [hκ.1])) hmean)
       (Finset.sum_nonneg fun _ _ => sq_nonneg _))
     hlocal
   simpa only [sumScore, ← Finset.mul_sum, sumMass] using h
+
+/-- A coherent phase query charges the actual ledger mean across all its address blocks. -/
+theorem unionScore_phaseOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X)
+    (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) :
+    let score := databaseScore parse τ n d eligible
+    √(∑ j, score j.2 * ‖(phaseOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
+      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
+      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
+  have h := unionKappaScore_phaseOracle_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible ψ
+  rw [kappaDatabaseScore_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
+  exact h
 
 /-- On a live prefix the full phase oracle costs at most the square root of twelve times
 the threshold times the incoming mass, independently of the address count. -/
@@ -138,6 +179,27 @@ private theorem fourier_score (f : Database X Y → ℝ) (hf : ∀ D, 0 ≤ f D)
   simpa only [scale, v, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs,
     abs_of_nonneg (Real.sqrt_nonneg _), Real.sq_sqrt (hf _)] using h
 
+/-- A direct compressed query charges `6 (1 + κ)` times the ledger mean times the incoming
+mass for the joint `κ`-score,
+including the correlation of the raw address, response and database. -/
+theorem unionKappaScore_compressedOracle_mean_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1)
+    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X)
+    (ψ : (X × Y) × Database X Y → ℂ) :
+    let score := kappaDatabaseScore κ parse τ n d eligible
+    √(∑ j, score j.2 * ‖(compressedOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
+      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
+      √(6 * (1 + κ) * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
+  intro score
+  have hf (D) : 0 ≤ score D := (kappaDatabaseScore_mem_Icc hκ ..).1
+  have h := unionKappaScore_phaseOracle_mean_le hκ parse τ n d eligible (queryFourier X Y *ᵥ ψ)
+  have commute : phaseOracle X Y *ᵥ (queryFourier X Y *ᵥ ψ) =
+      queryFourier X Y *ᵥ (compressedOracle X Y *ᵥ ψ) := by
+    simp [phaseOracle, mulVec_mulVec, Matrix.mul_assoc, conjTranspose_queryFourier_mul]
+  simpa only [commute, score, fourier_score (kappaDatabaseScore κ parse τ n d eligible) hf,
+    unitary_mass (queryFourier X Y)
+    (conjTranspose_queryFourier_mul X Y) (queryFourier_mul_conjTranspose X Y)] using h
+
 /-- A direct compressed query charges the ledger mean times the incoming mass,
 including the correlation of the raw address, response and database. -/
 theorem unionScore_compressedOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
@@ -147,15 +209,9 @@ theorem unionScore_compressedOracle_mean_le (parse : Y → View) (τ : ℝ) (n :
     √(∑ j, score j.2 * ‖(compressedOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
       √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
       √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
-  intro score
-  have hf (D) : 0 ≤ score D := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
-  have h := unionScore_phaseOracle_mean_le parse τ n d eligible (queryFourier X Y *ᵥ ψ)
-  have commute : phaseOracle X Y *ᵥ (queryFourier X Y *ᵥ ψ) =
-      queryFourier X Y *ᵥ (compressedOracle X Y *ᵥ ψ) := by
-    simp [phaseOracle, mulVec_mulVec, Matrix.mul_assoc, conjTranspose_queryFourier_mul]
-  simpa only [commute, score, fourier_score (databaseScore parse τ n d eligible) hf,
-    unitary_mass (queryFourier X Y)
-    (conjTranspose_queryFourier_mul X Y) (queryFourier_mul_conjTranspose X Y)] using h
+  have h := unionKappaScore_compressedOracle_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible ψ
+  rw [kappaDatabaseScore_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
+  exact h
 
 /-- A standard compressed XOR/addition query in arbitrary superposition obeys the same
 threshold bound as its response-character blocks. The database weights retain their correlation

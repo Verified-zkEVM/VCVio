@@ -73,21 +73,25 @@ theorem unionScore_zero (parse : Y → View) (τ : ℝ) (S : Finset View) (d : D
   rw [unionProbability]
   split <;> norm_num [coverageScore]
 
+/-- A covered eligible view makes the joint event certain even when the program stops with
+unused signing budget, since all remaining disclosures preserve coverage. -/
+theorem unionProbability_of_covered (parse : Y → View) (τ : ℝ) (S : Finset View) {v : View}
+    (hv : v ∈ S) (n : ℕ) (d : Disclosures) (hc : Covered d v) :
+    unionProbability parse τ S n d = 1 := by
+  induction n generalizing d with
+  | zero => simp [unionProbability, show ∃ w ∈ S, Covered d w from ⟨v, hv, hc⟩]
+  | succ n ih =>
+    simp only [unionProbability]
+    split
+    · rfl
+    · simp only [ih _ (covered_disclose _ hc), Fintype.expect_const]
+
 /-- A covered eligible view has terminal score one even when the program stops with unused
 signing budget, since all remaining disclosures preserve coverage. -/
 theorem unionScore_of_covered (parse : Y → View) (τ : ℝ) (S : Finset View) {v : View}
     (hv : v ∈ S) (n : ℕ) (d : Disclosures) (hc : Covered d v) :
     coverageScore (unionProbability parse τ S n d) = 1 := by
-  have certain (p : ℕ) (l : Disclosures) (hl : Covered l v) :
-      unionProbability parse τ S p l = 1 := by
-    induction p generalizing l with
-    | zero => simp [unionProbability, show ∃ w ∈ S, Covered l w from ⟨v, hv, hl⟩]
-    | succ p ih =>
-      simp only [unionProbability]
-      split
-      · rfl
-      · simp only [ih _ (covered_disclose _ hl), Fintype.expect_const]
-  rw [certain n d hc]
+  rw [unionProbability_of_covered parse τ S hv n d hc]
   norm_num [coverageScore]
 
 omit [Nonempty Y] in
@@ -118,6 +122,26 @@ theorem unionProbability_insert (parse : Y → View) (τ : ℝ) (S : Finset View
       exact ⟨Finset.expect_nonneg fun y _ => (ih (disclose d (parse y))).1,
         Finset.expect_le_expect fun y _ => (ih (disclose d (parse y))).2⟩
 
+/-- Scoring the joint event with the `κ`-concave score preserves monotonicity and multiplies
+the marginal probability bound for a single additional view by at most `1 + κ`. -/
+theorem unionKappaScore_insert {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View) (τ : ℝ)
+    (S : Finset View) (v : View) (n : ℕ) (d : Disclosures) :
+    kappaScore κ (unionProbability parse τ (insert v S) n d) -
+      kappaScore κ (unionProbability parse τ S n d) ∈
+        Set.Icc 0 ((1 + κ) * completionPotential parse v n d) := by
+  have hi := unionProbability_mem_Icc parse τ (insert v S) n d
+  have hs := unionProbability_mem_Icc parse τ S n d
+  have hm := unionProbability_insert parse τ S v n d
+  rw [kappaScore_sub]
+  have hf0 : 0 ≤ 1 + κ - κ * (unionProbability parse τ (insert v S) n d +
+      unionProbability parse τ S n d) := by
+    nlinarith [mul_le_mul_of_nonneg_left (add_le_add hi.2 hs.2) hκ.1, hκ.2]
+  have hf1 : 1 + κ - κ * (unionProbability parse τ (insert v S) n d +
+      unionProbability parse τ S n d) ≤ 1 + κ := by
+    nlinarith [mul_nonneg hκ.1 (add_nonneg hi.1 hs.1)]
+  exact ⟨mul_nonneg hm.1 hf0, (mul_le_mul hm.2 hf1 hf0
+    (completionPotential_mem_Icc parse v n d).1).trans_eq (mul_comm _ _)⟩
+
 /-- Scoring the joint event preserves monotonicity and doubles at most the marginal
 probability bound for a single additional view. -/
 theorem unionScore_insert (parse : Y → View) (τ : ℝ) (S : Finset View) (v : View)
@@ -125,13 +149,8 @@ theorem unionScore_insert (parse : Y → View) (τ : ℝ) (S : Finset View) (v :
     coverageScore (unionProbability parse τ (insert v S) n d) -
       coverageScore (unionProbability parse τ S n d) ∈
         Set.Icc 0 (2 * completionPotential parse v n d) := by
-  have hi := unionProbability_mem_Icc parse τ (insert v S) n d
-  have hs := unionProbability_mem_Icc parse τ S n d
-  have hm := unionProbability_insert parse τ S v n d
-  dsimp only [coverageScore]
-  constructor
-  · nlinarith [mul_nonneg hm.1 (sub_nonneg.mpr (add_le_add hi.2 hs.2))]
-  · nlinarith [hm.2, mul_nonneg hm.1 (add_nonneg hi.1 hs.1)]
+  simpa only [kappaScore_one_left, one_add_one_eq_two] using
+    unionKappaScore_insert ⟨zero_le_one, le_rfl⟩ parse τ S v n d
 
 variable {X : Type} [DecidableEq X]
 
@@ -170,28 +189,31 @@ theorem eligibleViews_erase_update (parse : Y → View) (eligible : Finset X)
   simp [eligibleViews_update]
 
 /-- On an honest read the outgoing eligible set excludes the signing address for every
-recompressed content. The score before the read may also count a candidate at that address.
-The occupied mass is charged once for the entire union. -/
-theorem unionScore_sign_read_le [DecidableEq Y] (parse : Y → View) (τ : ℝ) (n : ℕ)
+recompressed content. The `κ`-score before the read may also count a candidate at that address.
+The occupied mass is charged once for the entire union, at the reserve `kappaReserve κ`. -/
+theorem unionKappaScore_sign_read_le [DecidableEq Y] {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
+    (parse : Y → View) (τ : ℝ) (n : ℕ)
     (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
     (fallback : Y) (ψ : Option Y → ℂ) :
-    ∑ y, coverageScore (unionProbability parse τ (eligibleViews parse (eligible.erase a) D)
+    ∑ y, kappaScore κ (unionProbability parse τ (eligibleViews parse (eligible.erase a) D)
         n (disclose d (parse y))) * readMass fallback {y} ψ ≤
-      (∑ u, coverageScore (unionProbability parse τ
+      (∑ u, kappaScore κ (unionProbability parse τ
         (eligibleViews parse eligible (Function.update D a u)) (n + 1) d) * ‖ψ u‖ ^ 2) +
-        5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+        kappaReserve κ * ∑ y, ‖ψ (some y)‖ ^ 2 := by
   classical
+  have hκ' : κ ∈ Set.Icc 0 1 := ⟨hκ.1.le, hκ.2⟩
   let S := eligibleViews parse (eligible.erase a) D
   let w (y : Y) := unionProbability parse τ S n (disclose d (parse y))
-  have mean : coverageScore (𝔼 y, w y) ≤ coverageScore (unionProbability parse τ S (n + 1) d) := by
+  have mean : kappaScore κ (𝔼 y, w y) ≤
+      kappaScore κ (unionProbability parse τ S (n + 1) d) := by
     rw [unionProbability]
     split_ifs
     · have h : (𝔼 y, w y) ∈ Set.Icc 0 1 :=
         ⟨Finset.expect_nonneg fun y _ => (unionProbability_mem_Icc ..).1,
          Finset.expect_le Finset.univ_nonempty fun y _ => (unionProbability_mem_Icc ..).2⟩
-      exact (coverageScore_mem_Icc h).2.trans_eq (by norm_num [coverageScore])
+      exact (kappaScore_mem_Icc hκ' h).2.trans_eq (kappaScore_one_right κ).symm
     · exact le_rfl
-  refine (coverageScore_read_le fallback w (fun _ => unionProbability_mem_Icc ..) ψ).trans
+  refine (kappaScore_read_le hκ fallback w (fun _ => unionProbability_mem_Icc ..) ψ).trans
     (add_le_add ?_ le_rfl)
   rw [Finset.mul_sum]
   apply Finset.sum_le_sum
@@ -202,8 +224,23 @@ theorem unionScore_sign_read_le [DecidableEq Y] (parse : Y → View) (τ : ℝ) 
   · cases u with
     | none => simp [ha, S]
     | some y =>
-      simpa [ha, S] using (sub_nonneg.mp (unionScore_insert parse τ S (parse y) (n + 1) d).1)
+      simpa [ha, S] using
+        (sub_nonneg.mp (unionKappaScore_insert hκ' parse τ S (parse y) (n + 1) d).1)
   · simp [ha, S]
+
+/-- On an honest read the outgoing eligible set excludes the signing address for every
+recompressed content. The score before the read may also count a candidate at that address.
+The occupied mass is charged once for the entire union. -/
+theorem unionScore_sign_read_le [DecidableEq Y] (parse : Y → View) (τ : ℝ) (n : ℕ)
+    (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
+    (fallback : Y) (ψ : Option Y → ℂ) :
+    ∑ y, coverageScore (unionProbability parse τ (eligibleViews parse (eligible.erase a) D)
+        n (disclose d (parse y))) * readMass fallback {y} ψ ≤
+      (∑ u, coverageScore (unionProbability parse τ
+        (eligibleViews parse eligible (Function.update D a u)) (n + 1) d) * ‖ψ u‖ ^ 2) +
+        5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  simpa only [kappaScore_one_left, kappaReserve_one] using
+    unionKappaScore_sign_read_le ⟨one_pos, le_rfl⟩ parse τ n d eligible D a fallback ψ
 
 private theorem sqrt_add_common_le {b p s c : ℝ} (hb : 0 ≤ b) (hp : 0 ≤ p) (hs : 0 ≤ s)
     (hc : 0 ≤ c) (h : √p ≤ √s + c) : √(b + p) ≤ √(b + s) + c := by
@@ -247,6 +284,34 @@ private theorem phase_score_le (χ : AddChar Y ℂ) (f : Option Y → ℝ) (ψ :
     (Finset.sum_nonneg fun y _ => mul_nonneg (hw y) (sq_nonneg _))
     (Real.sqrt_nonneg _) (phaseCell_weighted_le χ w hw ψ)
 
+/-- A coherent query at one cell charges `6 (1 + κ)` times the current ledger mean for the
+`κ`-concave score, for any threshold. -/
+theorem unionKappaScore_query_mean_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y → View)
+    (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
+    let f (u : Option Y) := kappaScore κ (unionProbability parse τ
+      (eligibleViews parse eligible (Function.update D a u)) n d)
+    √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
+      √(6 * (1 + κ) * meanCandidatePotential parse n d * ∑ u, ‖ψ u‖ ^ 2) := by
+  classical
+  intro f
+  have hb : 0 ≤ f none := (kappaScore_mem_Icc hκ (unionProbability_mem_Icc ..)).1
+  have marginal (y : Y) : f (some y) - f none ∈ Set.Icc 0
+      ((1 + κ) * completionPotential parse (parse y) n d) := by
+    dsimp only [f]
+    rw [eligibleViews_update, eligibleViews_update]
+    by_cases ha : a ∈ eligible
+    · simpa [ha] using unionKappaScore_insert hκ parse τ
+        (eligibleViews parse (eligible.erase a) D) (parse y) n d
+    · simp [ha, mul_nonneg (by linarith [hκ.1] : (0 : ℝ) ≤ 1 + κ)
+        (completionPotential_mem_Icc parse (parse y) n d).1]
+  have hm : (𝔼 y, (f (some y) - f none)) ≤ (1 + κ) * meanCandidatePotential parse n d := by
+    rw [meanCandidatePotential, Finset.mul_expect]
+    exact Finset.expect_le_expect fun y _ => (marginal y).2
+  apply (phase_score_le χ f ψ hb (fun y => sub_nonneg.mp (marginal y).1)).trans
+  apply add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right _ (by positivity)))
+  linarith
+
 /-- A coherent query at one cell charges the current ledger mean for any threshold. -/
 theorem unionScore_query_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
     (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
@@ -254,23 +319,9 @@ theorem unionScore_query_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : 
       (eligibleViews parse eligible (Function.update D a u)) n d)
     √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
       √(12 * meanCandidatePotential parse n d * ∑ u, ‖ψ u‖ ^ 2) := by
-  classical
-  intro f
-  have hb : 0 ≤ f none := (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
-  have marginal (y : Y) : f (some y) - f none ∈ Set.Icc 0
-      (2 * completionPotential parse (parse y) n d) := by
-    dsimp only [f]
-    rw [eligibleViews_update, eligibleViews_update]
-    by_cases ha : a ∈ eligible
-    · simpa [ha] using unionScore_insert parse τ (eligibleViews parse (eligible.erase a) D)
-        (parse y) n d
-    · simp [ha, (completionPotential_mem_Icc parse (parse y) n d).1]
-  have hm : (𝔼 y, (f (some y) - f none)) ≤ 2 * meanCandidatePotential parse n d := by
-    rw [meanCandidatePotential, Finset.mul_expect]
-    exact Finset.expect_le_expect fun y _ => (marginal y).2
-  apply (phase_score_le χ f ψ hb (fun y => sub_nonneg.mp (marginal y).1)).trans
-  apply add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right _ (by positivity)))
-  linarith
+  have h := unionKappaScore_query_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible D a χ ψ
+  norm_num only [kappaScore_one_left] at h
+  exact h
 
 /-- The coherent query bound for the same database score as the signing estimate. On a
 live prefix the mean charge is bounded by the threshold, for any finite eligible set. -/

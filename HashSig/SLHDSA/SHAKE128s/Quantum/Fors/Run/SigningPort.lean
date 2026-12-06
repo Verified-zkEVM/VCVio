@@ -241,6 +241,37 @@ theorem signingPortWeight_le_of_freshReadWeight
   exact (bound _ h).trans_eq (weight_relabel W e prior ρ)
 
 include valid in
+private theorem deferredSigningWeight_le_of_freshReadWeight (mask : Finset D)
+    (S : Finset Bytes) (mem : f ∈ S) (absent : cache f = none)
+    (ρ : SubState (A × Database D DigestBits)) (k : ℝ)
+    (after : Digest → DigestBits → Database D DigestBits → ℝ)
+    (before : Database D DigestBits → ℝ) (hk : 0 ≤ k) (ha : ∀ r y db, 0 ≤ after r y db)
+    (bound : ∀ σ : Matrix ((Unit × W) × Database D DigestBits)
+        ((Unit × W) × Database D DigestBits) ℂ, σ.PosSemidef →
+      freshReadWeight (W := QReg.of (Unit × W)) (signingFamily setup.pk f addresses)
+        (fun r y db => after r y db + k * occupiedCount
+          (mask \ Finset.univ.map (signingFamily setup.pk f addresses)) db) σ ≤
+        databaseWeight (W := QReg.of (Unit × W))
+          (fun db => before db + k * occupiedCount mask db) σ) :
+    deferredSigningWeight inside setup m W e cache ledger S f (signingDigestScore
+      (fun r y db => after r y db + k * occupiedCount
+        (mask \ Finset.univ.map (signingFamily setup.pk f addresses)) db)) ρ ≤
+      ENNReal.ofReal (databaseWeight (fun db => before db + k * occupiedCount mask db)
+        ρ.matrix) := by
+  let addr := signingFamily setup.pk f addresses
+  let w := fun r y db => after r y db + k * occupiedCount (mask \ Finset.univ.map addr) db
+  have hw r z db : 0 ≤ signingDigestScore w r z db := by
+    cases hz : z.1 with
+    | none => simp [signingDigestScore, hz]
+    | some pair =>
+      simp only [signingDigestScore, hz, Option.elim_some]
+      exact add_nonneg (ha ..) (mul_nonneg hk (by unfold occupiedCount; positivity))
+  rw [deferredSigningWeight_fresh inside setup m W e cache ledger valid addresses S mem absent
+    (signingDigestScore w) hw ρ]
+  exact ENNReal.ofReal_le_ofReal (signingPortWeight_le_of_freshReadWeight inside setup m W e
+    cache ledger valid addresses w _ bound ρ.posSemidef)
+
+include valid in
 /-- The stock fresh signing port contracts the candidate, scaled-mean and overflow
 budgets on the same incoming joint state. Crossing the load guard keeps the full
 overflow score on that answer. -/
@@ -273,26 +304,8 @@ theorem signingPortWeight_fresh_bounds (eligible mask : Finset D)
   have hcap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ b :=
     fun y => meanCandidatePotential_disclose_le bitsEquiv.symm n hn d
       ((not_loadOverflow_iff d).mp (by simpa [servedLoadGuard, d] using live)) (parse y)
-  have lift (k : ℝ) (after : Digest → DigestBits → Database D DigestBits → ℝ) (before)
-      (hk : 0 ≤ k) (ha : ∀ r y db, 0 ≤ after r y db)
-      (bound : ∀ σ : Matrix ((Unit × W) × Database D DigestBits) _ ℂ, σ.PosSemidef →
-        freshReadWeight (W := QReg.of (Unit × W)) addr (fun r y db =>
-          after r y db + k * occupiedCount (mask \ Finset.univ.map addr) db) σ ≤
-          databaseWeight (W := QReg.of (Unit × W))
-            (fun db => before db + k * occupiedCount mask db) σ) :
-      contracts k after before := by
-    let w := fun r y db => after r y db + k * occupiedCount (mask \ Finset.univ.map addr) db
-    have hw r z db : 0 ≤ signingDigestScore w r z db := by
-      cases hz : z.1 with
-      | none => simp [signingDigestScore, hz]
-      | some pair =>
-        simp only [signingDigestScore, hz, Option.elim_some]
-        exact add_nonneg (ha ..) (mul_nonneg hk (by unfold occupiedCount; positivity))
-    change deferredSigningWeight _ _ _ _ _ _ _ _ _ _ _ ≤ _
-    rw [deferredSigningWeight_fresh inside setup m W e cache ledger valid addresses S mem absent
-      (signingDigestScore w) hw ρ]
-    exact ENNReal.ofReal_le_ofReal (signingPortWeight_le_of_freshReadWeight inside setup m W e
-      cache ledger valid addresses w _ bound ρ.posSemidef)
+  have lift := deferredSigningWeight_le_of_freshReadWeight inside setup m W e cache ledger
+    valid addresses mask S mem absent ρ
   have hq : 0 ≤ q := by positivity
   refine ⟨lift _ _ _ hq (fun _ _ _ => (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1)
       (fun _ h => freshReadWeight_coverage_le parse τ n d eligible mask addr counted h), ?_, ?_⟩
@@ -303,6 +316,51 @@ theorem signingPortWeight_fresh_bounds (eligible mask : Finset D)
     exact h.trans (scaledCoverageScore_bounds _ _ hb ⟨h, hcap y⟩).1
   · exact lift _ _ _ hq (fun _ _ _ => (coverageScore_mem_Icc (overflowProbability_mem_Icc ..)).1)
       (fun _ h => freshReadWeight_overflow_le bitsEquiv.symm n d mask addr counted h)
+
+include valid in
+/-- The stock fresh signing port contracts the joint `κ`-candidate budget and the scaled
+`κ`-mean budget on the same incoming joint state, at the occupied-mass reserve
+`kappaReserve κ`. -/
+theorem signingPortWeight_fresh_kappa_bounds {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
+    (eligible mask : Finset D)
+    (counted : ∀ r, signingFamily setup.pk f addresses r ∈ mask)
+    (S : Finset Bytes) (mem : f ∈ S) (absent : cache f = none)
+    (n : ℕ) (hn : n ≤ 2 ^ 64) (live : servedLoadGuard ledger = false) (τ : ℝ)
+    (ρ : SubState (A × Database D DigestBits)) :
+    let d := servedDisclosures ledger
+    let b := (1 : ℝ) / 2 ^ 91
+    let addr := signingFamily setup.pk f addresses
+    let parse := fun y : DigestBits => MessageDigest.parse (bitsEquiv.symm y)
+    let q := kappaReserve κ / (Fintype.card Digest : ℝ)
+    let contracts := fun (k : ℝ) (after : Digest → DigestBits → Database D DigestBits → ℝ)
+        (before : Database D DigestBits → ℝ) =>
+      deferredSigningWeight inside setup m W e cache ledger S f (signingDigestScore
+        (fun r y db => after r y db + k * occupiedCount (mask \ Finset.univ.map addr) db)) ρ ≤
+        ENNReal.ofReal (databaseWeight (fun db => before db + k * occupiedCount mask db) ρ.matrix)
+    contracts q (fun r y =>
+      kappaDatabaseScore κ parse τ n (disclose d (parse y)) (eligible.erase (addr r)))
+        (kappaDatabaseScore κ parse τ (n + 1) d eligible) ∧
+      contracts (kappaReserve κ * b / Fintype.card Digest)
+        (fun _ y _ =>
+          scaledKappaScore κ b (meanCandidatePotential parse n (disclose d (parse y))))
+        (fun _ => scaledKappaScore κ b (meanCandidatePotential parse (n + 1) d)) := by
+  intro d b addr parse q contracts
+  have hb : 0 < b := by norm_num [b]
+  have hcap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ b :=
+    fun y => meanCandidatePotential_disclose_le bitsEquiv.symm n hn d
+      ((not_loadOverflow_iff d).mp (by simpa [servedLoadGuard, d] using live)) (parse y)
+  have hreserve := kappaReserve_nonneg hκ.1
+  have lift := deferredSigningWeight_le_of_freshReadWeight inside setup m W e cache ledger
+    valid addresses mask S mem absent ρ
+  refine ⟨lift _ _ _ (by positivity)
+      (fun _ _ _ => (kappaDatabaseScore_mem_Icc ⟨hκ.1.le, hκ.2⟩ ..).1)
+      (fun _ h => freshReadWeight_kappaCoverage_le hκ parse τ n d eligible mask addr counted h),
+    ?_⟩
+  apply lift _ _ _ (by positivity) _ (fun _ h =>
+    freshReadWeight_kappaMean_le hκ parse n d b hb hcap mask addr counted h)
+  intro r y db
+  have h := meanCandidatePotential_nonneg parse n (disclose d (parse y))
+  exact h.trans (scaledKappaScore_bounds hκ.1.le _ _ hb ⟨h, hcap y⟩).1
 
 private theorem crossing_weight {U : QReg} (n : ℕ) (mask : Finset D) (q : ℝ) (hq : 0 ≤ q)
     (z : SigningResult) (r : Digest) (post : SubState (U × Database D DigestBits))
