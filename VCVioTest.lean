@@ -320,6 +320,7 @@ public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
 public import VCVioTest.SampleableTypeUpdate
+public import VCVioTest.SamplingGame
 public import VCVioTest.Schemes.BLS
 public import VCVioTest.Schemes.BLSAGM
 public import VCVioTest.Schemes.BLSAggregate
