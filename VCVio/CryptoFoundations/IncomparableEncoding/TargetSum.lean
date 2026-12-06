@@ -5,7 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
-public import VCVio.CryptoFoundations.IncomparableEncoding.Basic
+public import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
 public import VCVio.CryptoFoundations.TweakableHash
 public import Mathlib.Algebra.Polynomial.Coeff
 public import VCVio.CryptoFoundations.IncomparableEncoding.Error
@@ -105,6 +105,21 @@ theorem encode_eq_some_iff (p : Parameters PP M R E Tweak v w target)
   · simp only [reduceCtorEq, false_iff, not_and]
     rintro rfl
     assumption
+
+/-- If the target differs from the sum of the maximum digits, every accepted output
+has a nonmaximum digit. This includes singleton codes such as target zero. -/
+theorem noMaximumOutput_of_target_ne_max (p : Parameters PP M R E Tweak v w target)
+    (hne : target ≠ v * (2 ^ w - 1)) : (encoding p).NoMaximumOutput := by
+  intro pp msg r ep word hout
+  have hsum := ((encode_eq_some_iff p pp msg r ep word).mp hout).2
+  by_contra! hmax
+  have hall (i : Fin v) : (word i).val = 2 ^ w - 1 := by
+    have := (word i).isLt
+    have := hmax i
+    omega
+  apply hne
+  rw [← hsum, digitSum]
+  simp [hall]
 
 /-- The encoding fails exactly when the hash output's digit sum is not `target`. -/
 theorem encode_eq_none_iff (p : Parameters PP M R E Tweak v w target)
