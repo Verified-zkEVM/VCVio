@@ -256,6 +256,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.OptionCoverage
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.QueryBound
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Sibling
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Verify
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.Query
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.Query.Honest
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
