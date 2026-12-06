@@ -54,7 +54,8 @@ Before routing, an equality in distribution becomes an equality of every expecta
 (`evalDistEq_iff_forall_wp_eq`). In the event routes, the run of a `StateT` or `ReaderT` program
 is handed back to the transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so that core
 `vcgen` steps the transformer program with its own rules. A finishing `simp` closes the
-arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, and reindexes a sum along
+arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, evaluates a filter of an
+explicit finite set such as the outputs `{true, false}` of a `Bool` draw, and reindexes a sum along
 a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)`
 over a uniform `k` is the average of `post k`.
 
@@ -112,7 +113,7 @@ attribute [pvcgen_programs] StateT.run'_eq HasQuery.instOfMonadLift_query simula
 
 attribute [pvcgen_finish] OracleComp.ProgramLogic.propInd_eq_ite tsum_bool
   Nat.card_eq_fintype_card Finset.filter_eq' tsum_fintype Finset.sum_ite_eq Finset.sum_ite_eq'
-  pow_succ one_div Fin.is_le
+  Finset.filter_insert Finset.filter_singleton pow_succ one_div Fin.is_le
 
 attribute [pvcgen_finish ↓] reindexSum reindexTsum
 
@@ -223,7 +224,10 @@ def programs : TacticM (TSyntax `tactic) := `(tactic| simp only [pvcgen_programs
 /-- The arithmetic left by any route: order notation, independent draws, indicators and finite
 sums, first without the hypotheses and then with them, and last the quotients of a number by
 itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
-the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. -/
+the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. A filter of an
+explicit finite set is evaluated element by element (`Finset.filter_insert`), so that the count
+`{x ∈ {true, false} | p x}.card` of a `Bool` draw, the default simp set's form of its average,
+is a number once each `p x` is decided. -/
 def finish : TacticM (TSyntax `tactic) := `(tactic| (
   all_goals try simp only [Lean.Order.rel_eq_le] at *
   all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
