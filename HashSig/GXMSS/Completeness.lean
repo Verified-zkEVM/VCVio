@@ -6,7 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Scheme
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Measure
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Correctness
 
 /-!
