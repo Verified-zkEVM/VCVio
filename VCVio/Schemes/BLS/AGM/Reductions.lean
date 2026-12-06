@@ -98,13 +98,6 @@ private def received {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
   sourceInputs (initial false ++ tr.map (fun q => if q.1 then sign q.2 else hash q.2))
     (initial true)
 
-@[simps -isSimp] private def fixedPlainOracle {M G₁ G₂ : Type} (hash sign : M → G₁) :
-    QueryImpl (plainSpec (Group G₁ G₂) (Query M) Reply) ProbComp where
-  toFun
-  | ⟨.inl (.inl n), _⟩ => (fun r => ⟨r, sourceInputs [] []⟩) <$> (unifSpec.query n : ProbComp _)
-  | ⟨.inl (.inr m), _⟩ => pure ⟨(), sourceInputs [hash m] []⟩
-  | ⟨.inr m, _⟩ => pure ⟨(), sourceInputs [sign m] []⟩
-
 private theorem received_empty {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
     (hash sign : M → G₁) : received initial hash sign [] = initial := by
   funext s
@@ -118,21 +111,21 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
     (hash sign : M → G₁) :
     (fun z => (z.1, received (initialInput g₁ g₂ pk).groups hash sign z.2)) <$>
       fixedRun hash sign (rawMain A pk) =
-      A.toAdversary.run (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk) := by
+      A.toAdversary.run (sourceFixedOracle hash sign) (initialInput g₁ g₂ pk) := by
   let input := initialInput g₁ g₂ pk
   let impl₁ := (fixedOracle hash sign) ∘ₛ (forgetExplanations sourceOracle
     : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
         (OracleComp (weightedInterfaceSpec M M G₁)))
   let impl₂ : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
       (StateT (Groups (Group G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
-    let reply ← fixedPlainOracle hash sign q.value
+    let reply ← sourceFixedOracle hash sign q.value
     return (reply, extend basis reply.groups)⟩
   have hstep : ∀ q tr, Prod.map id (received input.groups hash sign) <$>
       (impl₁ q).run tr = (impl₂ q).run (received input.groups hash sign tr) := by
     intro ⟨⟨q, groups⟩, coeff⟩ tr
     rcases q with ((n | m) | m) <;>
       simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply, sourceOracle,
-        fixedPlainOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
+        sourceFixedOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
         StateT.run_mk, bind_pure_comp, Functor.map_map]
     · rw [fixedOracle_run_random]
       change (fun r : Fin (n + 1) =>
@@ -176,7 +169,7 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
     (hash sign : M → G₁) (z : Explained F M (Group G₁ G₂) × Transcript M)
     (hz : z ∈ support (fixedRun hash sign (rawMain A pk))) :
     z.1.Valid (received (initialInput g₁ g₂ pk).groups hash sign z.2) := by
-  apply A.toAdversary.run_valid (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk)
+  apply A.toAdversary.run_valid (sourceFixedOracle hash sign) (initialInput g₁ g₂ pk)
     (z.1, received (initialInput g₁ g₂ pk).groups hash sign z.2)
   rw [← fixedRun_groups]
   rw [support_map]
