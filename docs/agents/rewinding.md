@@ -25,6 +25,13 @@ frozen across the reruns. It has three layers:
 | Bounds against reruns | `Rewinding.ResetPolicy.finder_bounds_honest` | [`FinderBridge.lean`](../../VCVio/CryptoFoundations/Rewinding/FinderBridge.lean) |
 | Transcript recovery | `Rewinding.recover`, `Rewinding.ResetPolicy.recover_bounds_honest` | [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
 | Query cost | `Rewinding.ResetPolicy.chargedAttempt`, `Rewinding.ResetPolicy.recover_bounds_honest_charged` | [`Cost.lean`](../../VCVio/CryptoFoundations/Rewinding/Cost.lean), [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
+| Tape and oracle tables | `Rewinding.TapeOracle.policy`, `Rewinding.TapeOracle.run_eager`, `Rewinding.TapeOracle.prEvent_run_eq_tables`, `Rewinding.TapeOracle.reprogram` | [`TapeOracle.lean`](../../VCVio/CryptoFoundations/Rewinding/TapeOracle.lean) |
+| Sampling game | `Rewinding.samplingGame`, `Rewinding.samplingGame_success_le`, `Rewinding.hitMass_le` | [`SamplingGame.lean`](../../VCVio/CryptoFoundations/Rewinding/SamplingGame.lean) |
+| Subextractor | `Rewinding.subextractor`, `Rewinding.subextractor_success`, `Rewinding.TableTree.Accepting.trunk` | [`Subextractor.lean`](../../VCVio/CryptoFoundations/Rewinding/Subextractor.lean) |
+| Lazy subextractor | `Rewinding.lazySubextractorTree`, `Rewinding.lazySubextractorTree_success`, `Rewinding.lazySubextractorTree_sound_trunk` | [`SubextractorOracle.lean`](../../VCVio/CryptoFoundations/Rewinding/SubextractorOracle.lean) |
+
+`Rewinding.lazySubextractorTree` reads the runs it collects and returns a tree of them; it is not
+a `Rewinding.IsFinder`, which sees only verdicts.
 
 ## Reset policies
 
