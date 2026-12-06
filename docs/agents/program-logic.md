@@ -182,7 +182,14 @@ to distinct tactics. [How `pvcgen` divides work with core
 **The routes of `pvcgen`** (`Tactics/Unary/Pvcgen.lean`). Before routing, `1 = Pr{…}[…]` is
 turned around, a complement becomes a difference (`prEvent_not_eq_one_sub`), and `oa =ᵈ ob`
 becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`). Each goal then takes
-the first route that closes it, and a finishing `simp` closes the arithmetic each route leaves:
+the first route that closes it, in the order below, except that a comparison of two expectations
+(a bound `e ≤ e'` whose left side is an expectation or an event) tries `compute` before `pointwise`
+and `lower`. A finishing `simp` closes the arithmetic each route leaves. A route starts only when
+its first step applies to the goal: core `vcgen` only on a triple, a `wp` application or a `⊑`
+bound on one, read with core's own `Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding
+reducible constants, since `vcgen` prepares the goal for `grind` before it rejects it; the
+lowerings of events only when the goal mentions `prEvent`; the run bridges only when it mentions
+`StateT.run` or `ReaderT.run`; the handler runs only when it mentions `simulateQ`.
 
 1. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
@@ -196,15 +203,18 @@ the first route that closes it, and a finishing `simp` closes the arithmetic eac
    fractional event.
 4. `compute`: every event as an expectation (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
    equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
-   `Unary/SimulateQ.lean`, uniform draws as finite averages. A comparison of two expectations of
-   one program becomes a comparison of their postconditions on its support
-   (`wp_mono_of_support`), by cases on each indicator. A whole run of the logging oracle, or of
-   the lazy random oracle, is first rewritten into the program it runs (`Unary/HandlerRuns.lean`):
-   a logged run has the expectations of the program, and a lazy random oracle has those of a
-   uniform table sampled up front. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` on one program is proved up
-   to bad: each hypothesis `∀ x, A x → …` offers the complement of `A` as the bad event, off which
-   `p` must imply `q` (`prEvent_le_prEvent_add_prEvent_of_imp`), and the route evaluates the
-   probability of the bad event against `ε`.
+   `Unary/SimulateQ.lean`, uniform draws as finite averages. The goal is evaluated once, and both
+   the finishing `simp` and the comparison start from that evaluation. A comparison of two
+   expectations of one program becomes a comparison of their postconditions on its support
+   (`wp_mono_of_support`), by cases on each indicator. When neither closes the goal, a whole run
+   of the logging oracle, or of the lazy random oracle, is rewritten into the program it runs
+   (`Unary/HandlerRuns.lean`) and evaluated again: a logged run has the expectations of the
+   program, and a lazy random oracle has those of a uniform table sampled up front. A bound
+   `Pr{…}[p] ≤ Pr{…}[q] + ε` on one program is proved up to bad: each hypothesis
+   `∀ x, A x → …` offers the complement of `A` as the bad event, off which `p` must imply `q`
+   (`prEvent_le_prEvent_add_prEvent_of_imp`), and the route evaluates the probability of the bad
+   event against `ε`. A candidate counts only if both halves close; otherwise the next one is
+   tried.
 5. `programs`: queries and simulations in normal form for the default simp set.
 
 The finishing `simp` reindexes a sum along a bijection in its body with the simprocs
@@ -222,10 +232,11 @@ transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so
 transformer rules and loop invariants apply. When no route closes a goal whose evaluation looks
 up a cache at a query other than the one stored there (`(c.cacheQuery t u) t'` or
 `Function.update f t v t'`), `pvcgen` splits on whether `t' = t` and tries the routes on each
-case, up to two nested splits. If no route closes the goal, `pvcgen` leaves it as far as
-evaluation takes it. `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean`,
-`VCVioTest/ProgramLogic/HandlerRuns.lean` and the north-star suite
-`VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
+case, up to two nested splits. If neither a route nor a split closes the goal, `pvcgen` leaves it
+as far as evaluation takes it: the state the `compute` route reached, evaluated and finished, or
+only evaluated when the finish reaches the recursion limit.
+`VCVioTest/ProgramLogic/VCGenCoreDelegation.lean`, `VCVioTest/ProgramLogic/HandlerRuns.lean` and
+the north-star suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it.
 
 **Loop invariants in `vcstep`**: `vcstep` detects `replicate`, `List.foldlM` and `List.mapM` in
 `Triple` goals and applies matching invariant hypotheses from context. Use `vcstep inv I` to
@@ -847,7 +858,8 @@ precondition, and the tactics reach triples from probability goals through the b
 or PolyFun's `@[spec]` rules; `@[vcspec]` holds only rules specific to VCVio, and no rule is
 registered in both.
 
-`pvcgen` hands core every goal that core can step, and keeps only what core cannot do:
+`pvcgen` hands core every goal that core can step, and no other: it reads the program type off
+the goal with core's `inferProgType?` before it calls `vcgen`. It keeps only what core cannot do:
 
 - turning probability goals into triples or expectations, since core rejects those goals;
 - exact `ℝ≥0∞` expectations: core's lattice splits are a fixed table, so `vcgen` stops at
