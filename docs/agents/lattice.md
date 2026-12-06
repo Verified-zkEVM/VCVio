@@ -95,8 +95,8 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   advantage equals the adversary's advantage, so `nma_security_matrix` inherits the bound of
   `nma_security_rom`: uniform-matrix MLWE plus SelfTargetMSIS for `NMA.mldsaSTMSISMatrix`, the
   ML-DSA verifier relation at a uniform matrix.
-- [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) proves EUF-CMA for
-  `matrixSignature` with the signing loop capped at `maxAttempts`, for arbitrary caps.
+- [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) bounds the EUF-CMA advantage
+  against `matrixSignature`, with the signing loop capped at `maxAttempts`, for every cap.
   FIPS 204 Appendix C permits implementations to cap signing subject to a minimum (814 in the
   original standard).
   `euf_cma_matrix_bounded` bounds forgery by the named Module-LWE and SelfTargetMSIS advantages

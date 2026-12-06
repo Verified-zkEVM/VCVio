@@ -67,12 +67,13 @@ value-free per-pair charge:
   `tsum_prEvent_commit_mul_count_le`). The recursive charge keeps the rejection indicator
   (`signStep_pair_charge_of_guess`).
 
-The attempt count, not the reject count `drawnlist.length`, is the one that dominates the pair
-count: the drawn values are rejection-conditioned, while the per-pair charge draws raw
-commitments, so each signing query's accepting attempt must be counted as well. The attempt
-count is recovered without a new state field as drawn-list growth plus signed-list growth
-(each signing query adds exactly one signed message), and its per-query charge is
-`∑_{a≤maxAttempts} p^a ≤ 1/(1-p)`. -/
+The pair count is dominated by the attempt count, not by the reject count `drawnlist.length`.
+The drawn list holds only rejected commitments, while the per-pair charge draws raw commitments.
+The attempt count therefore adds one record per signing query to the rejected draws, and it adds
+that record even when the query reaches the cap with no accepting attempt. The proof recovers
+the attempt count without a new state field, as drawn-list growth plus signed-list growth (each
+signing query adds exactly one signed message). Its per-query charge is the partial sum
+`∑_{a≤maxAttempts} p^a`, which `geomSum_le` relaxes to `1/(1-p)` when `p < 1`. -/
 
 /-- **General geometric attempt-count fold.** For any number of terms `n`, the geometric sum
 `∑_{a<n} ofReal p^a` is bounded by `ofReal (1/(1-p))`; used at `n = maxAttempts + 1` for the

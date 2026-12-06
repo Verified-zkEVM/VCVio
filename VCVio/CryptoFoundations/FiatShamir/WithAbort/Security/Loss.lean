@@ -6,6 +6,7 @@ Authors: Quang Dao, Oleksandr Vovkotrub
 
 module
 
+public import Mathlib.Algebra.Order.Field.GeomSum
 public import Mathlib.Data.Nat.Choose.Cast
 public import VCVio.CryptoFoundations.FiatShamir.WithAbort.GhostBodies.Bodies
 public import VCVio.CryptoFoundations.FiatShamir.QueryBounds
@@ -128,22 +129,18 @@ lemma cmaToNmaLossBounded_mono (qS qH n : ℕ) {ε ε' p ζ_zk ζ_zk' δ δ' : �
   dsimp only [cmaToNmaLossBounded]
   gcongr <;> first | exact hs _ | exact add_nonneg (hs _) (hs _)
 
-/-- A finite geometric sum for a nonnegative ratio below one is at most its infinite sum. -/
-lemma sum_pow_range_le_inv_sub {p : ℝ} (hp₀ : 0 ≤ p) (hp : p < 1) (n : ℕ) :
-    (∑ j ∈ Finset.range n, p ^ j) ≤ 1 / (1 - p) := by
-  rw [le_div_iff₀ (sub_pos.mpr hp), geom_sum_mul_neg]
-  exact sub_le_self _ (pow_nonneg hp₀ _)
-
 /-- A strict per-attempt abort bound gives a cap-independent upper bound on the finite loss. -/
 lemma cmaToNmaLossBounded_le_cmaToNmaLoss (qS qH n : ℕ) {ε p ζ_zk δ : ℝ}
     (hε : 0 ≤ ε) (hζ : 0 ≤ ζ_zk) (hp₀ : 0 ≤ p) (hp : p < 1) :
     cmaToNmaLossBounded qS qH ε p ζ_zk δ n ≤ cmaToNmaLoss qS qH ε p ζ_zk δ hp := by
   dsimp only [cmaToNmaLossBounded, cmaToNmaLoss]
+  have hg (k : ℕ) : ∑ j ∈ Finset.range k, p ^ j ≤ 1 / (1 - p) := by
+    simpa [Nat.Ico_zero_eq_range] using geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp
   let u := 1 / (1 - p)
   calc
     _ ≤ qS * (qH + 1) * ε * (u + u) + qS * ε * (qS + 1) / 2 * u ^ 2 +
         qS * ζ_zk * u + δ := by
-      gcongr <;> first | apply sum_pow_range_le_inv_sub hp₀ hp
+      gcongr <;> first | apply hg
                        | exact Finset.sum_nonneg fun _ _ => pow_nonneg hp₀ _
     _ = _ := by simp only [u, div_eq_mul_inv, mul_inv_rev, ← inv_pow]; ring
 

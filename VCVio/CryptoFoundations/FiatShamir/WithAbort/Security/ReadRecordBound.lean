@@ -344,7 +344,9 @@ theorem readRecord_expected_coincidences_le {γ : Type}
   · exact h.trans (ENNReal.ofReal_le_ofReal
       (by
         rw [div_eq_mul_one_div]
-        exact mul_le_mul_of_nonneg_left (sum_pow_range_le_inv_sub hp₀ hp _) (by positivity)))
+        exact mul_le_mul_of_nonneg_left
+          (by simpa [Nat.Ico_zero_eq_range] using
+              geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)))
   · have hsum : 0 ≤ ∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a :=
       Finset.sum_nonneg fun a _ => pow_nonneg hp₀ a
     have hzero : (qSrem : ℝ) * (qH + 1) * ε *
@@ -410,7 +412,9 @@ theorem prEvent_ghostBlindImpl_bad_le
   refine (prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
     hp₀ hQ pk sk hGuess hAbort).trans (ENNReal.ofReal_le_ofReal ?_)
   rw [div_eq_mul_one_div]
-  exact mul_le_mul_of_nonneg_left (sum_pow_range_le_inv_sub hp₀ hp _) (by positivity)
+  exact mul_le_mul_of_nonneg_left
+    (by simpa [Nat.Ico_zero_eq_range] using
+        geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)
 
 /-- The probability of ever reading a ghost point is at most `qS * (qH + 1) * ε` times the
 finite geometric sum through exponent `maxAttempts`. This includes abort bound one. -/
@@ -455,7 +459,9 @@ lemma prEvent_ghostRead_bad_le
   refine (prEvent_ghostRead_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
     hp₀ hQ pk sk hGuess hAbort).trans (ENNReal.ofReal_le_ofReal ?_)
   rw [div_eq_mul_one_div]
-  exact mul_le_mul_of_nonneg_left (sum_pow_range_le_inv_sub hp₀ hp _) (by positivity)
+  exact mul_le_mul_of_nonneg_left
+    (by simpa [Nat.Ico_zero_eq_range] using
+        geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)
 
 end scaffold
 

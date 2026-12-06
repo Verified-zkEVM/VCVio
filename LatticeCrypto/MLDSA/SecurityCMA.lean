@@ -31,12 +31,14 @@ over primitives satisfying `Primitives.Laws`. Proof libraries do not import the 
 `Extern` library, so `Extern/MLDSA/SecurityCMA.lean` states the corollaries at the FIPS 204
 bundle `Concrete.concretePrimitives`.
 
-The cap-independent loss in `euf_cma_matrix` is the variant for an uncapped signing loop (Barbosa et
-al., CRYPTO 2023, Theorems 3 and 4). That loss takes the abort probability as an assumption.
-`p_abort < 1` is a threshold on the probability that one honest identification execution, with a
-fresh uniform challenge, aborts. `δ_abort` is an assumed upper bound on the probability that key
-generation produces a key pair whose abort probability exceeds that threshold, and the caller
-supplies it through `hAbortKeys`.
+`euf_cma_matrix` gives a second bound, whose loss does not depend on the cap, in the style of
+Barbosa et al. (CRYPTO 2023, Theorems 3 and 4). It holds for the capped signer at every finite
+`maxAttempts`, but it takes the abort probability as an assumption. It does not cover a signer
+with no cap at all, which would need a separate termination argument and a comparison of the
+capped and uncapped games. `p_abort`, with `0 ≤ p_abort < 1`, is a threshold on the probability
+that one honest identification execution, with a fresh uniform challenge, aborts. `δ_abort` is an
+assumed upper bound on the probability that key generation produces a key pair whose abort
+probability exceeds that threshold, and the caller supplies it through `hAbortKeys`.
 
 The theorems concern the Fiat-Shamir-with-aborts signature over the explicit-matrix identification
 scheme, whose key generator draws the public matrix uniformly. They are not yet statements about the
@@ -73,10 +75,17 @@ CMA-to-NMA loss at `ε = ((2γ₂ + 1)/(2γ₁))^256` and bad-key probability `�
 A key is good when its matrix has a unit entry.
 
 Signing stops after at most `maxAttempts` attempts. FIPS 204 Appendix C permits a cap subject to
-a specified minimum.
-This cap removes the need for an abort-probability bound. The cap-independent loss
-in `euf_cma_matrix` requires an abort bound for uncapped-loop analysis.
-The statement uses the explicit-matrix model. Byte-level FIPS 204 signing is outside its scope. -/
+a specified minimum. Because the loss grows with the cap, the theorem needs no bound on the abort
+probability. `euf_cma_matrix` trades this for a cap-independent loss under an abort hypothesis.
+
+`hUnit` is the caller's bound `δ_unit` on the probability that key generation outputs a matrix
+without a unit entry. The primitives must satisfy `Primitives.Laws` at `nttOps`, and the
+parameters must satisfy `2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both.
+The section instances `[DecidableEq prims.High]` and `[NeZero p.gamma1]` are needed by the
+signature and the NMA reductions. The hash runtime needs `[DecidableEq M]`, and the
+SelfTargetMSIS extractor uses the `Inhabited` commitment and response as defaults when the forger
+returns `none`. The statement uses the explicit-matrix model. Byte-level FIPS 204 signing is
+outside its scope. -/
 theorem euf_cma_matrix_bounded [DecidableEq M]
     [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
     (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)
@@ -118,17 +127,22 @@ and `qH` hash queries, and let `B` and `C` be the Module-LWE and SelfTargetMSIS 
 where `L = cmaToNmaLoss qS qH ε p_abort 0 (δ_unit + δ_abort)` and
 `ε = ((2γ₂ + 1)/(2γ₁))^256` is the commitment bound on keys with a unit entry.
 
-The loss is independent of the signing cap, as an uncapped-loop analysis needs.
-`euf_cma_matrix_bounded` gives the loss that uses the cap. The abort bound is a hypothesis.
-`p_abort` is a threshold on the probability that one honest identification execution, with a fresh
-uniform challenge, aborts, and `hAbortKeys` assumes that key generation produces a key pair above
-that threshold with probability at most `δ_abort`. `hUnit` bounds the probability of a key without a
-unit entry by `δ_unit`.
+The loss does not depend on `maxAttempts`, so the bound holds uniformly over every finite cap.
+It does not cover a signer with no cap, which would need a separate termination argument and game
+comparison. `euf_cma_matrix_bounded` gives a loss that grows with the cap and needs no abort
+hypothesis.
 
-The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy `2 *
-p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The hash runtime needs
-`[DecidableEq M]`, and the SelfTargetMSIS extractor uses the `Inhabited` commitment and response as
-defaults when the forger returns `none`. -/
+The abort bound is a hypothesis. `p_abort`, with `0 ≤ p_abort < 1`, is a threshold on the
+probability that one honest identification execution, with a fresh uniform challenge, aborts, and
+`hAbortKeys` assumes that key generation produces a key pair above that threshold with probability
+at most `δ_abort`. `hUnit` bounds the probability of a key without a unit entry by `δ_unit`. Both
+`δ_unit` and `δ_abort` must be nonnegative.
+
+The primitives must satisfy `Primitives.Laws` at `nttOps`, and the parameters must satisfy
+`2 * p.gamma1 < modulus`; perfect HVZK and the commitment bound use both. The section instances
+`[DecidableEq prims.High]` and `[NeZero p.gamma1]` are needed by the signature and the NMA
+reductions. The hash runtime needs `[DecidableEq M]`, and the SelfTargetMSIS extractor uses the
+`Inhabited` commitment and response as defaults when the forger returns `none`. -/
 theorem euf_cma_matrix [DecidableEq M]
     [Inhabited (Commitment p prims)] [Inhabited (Response p prims)]
     (laws : prims.Laws nttOps) (hq : 2 * p.gamma1 < modulus)

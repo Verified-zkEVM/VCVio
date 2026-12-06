@@ -666,7 +666,8 @@ lemma prEvent_hybridExpAtKey_real_le_prog
   set S : ℝ := ∑ j ∈ Finset.range maxAttempts, p_abort ^ j
   have hS₀ : 0 ≤ S := Finset.sum_nonneg fun j _ => pow_nonneg hp₀ j
   rcases le_or_gt 0 ε with hε | hε
-  · have hS : S ≤ 1 / (1 - p_abort) := sum_pow_range_le_inv_sub hp₀ hp maxAttempts
+  · have hS : S ≤ 1 / (1 - p_abort) := by
+      simpa [S, Nat.Ico_zero_eq_range] using geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp
     refine ENNReal.ofReal_le_ofReal ?_
     calc
       qS * ε * (qS + 1) / 2 * S ^ 2 + qS * (qH + 1) * ε * S
@@ -846,7 +847,8 @@ lemma prEvent_hybridExpAtKey_prog_le_trans
   rw [div_eq_mul_one_div]
   exact ENNReal.ofReal_le_ofReal
     (mul_le_mul_of_nonneg_left
-      (sum_pow_range_le_inv_sub hp₀ hp (maxAttempts + 1)) (by positivity))
+      (by simpa [Nat.Ico_zero_eq_range] using
+          geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity))
 
 /-- Hop G₂ → G₃ (Trans → Sim) at a fixed key with capped signing. Replacing each
 honest attempt by the HVZK simulator costs at most `ζ_zk` in total variation.
@@ -962,7 +964,9 @@ lemma prEvent_hybridExpAtKey_trans_le_sim
     qS qH p_abort hp₀ hQ pk sk hzk hAbort).trans (add_le_add le_rfl ?_)
   rw [div_eq_mul_one_div]
   exact ENNReal.ofReal_le_ofReal
-    (mul_le_mul_of_nonneg_left (sum_pow_range_le_inv_sub hp₀ hp maxAttempts) (by positivity))
+    (mul_le_mul_of_nonneg_left
+      (by simpa [Nat.Ico_zero_eq_range] using
+          geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity))
 
 end scaffold
 
