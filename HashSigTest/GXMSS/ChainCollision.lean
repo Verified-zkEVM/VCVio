@@ -116,6 +116,18 @@ private theorem cut_wins (a b : Bool) :
       (source a b false true)) = true := by
   cases a <;> cases b <;> decide
 
+/-- On the other message, the same-payload candidate loses, but the cut candidate wins
+at the second registered input. Replaying the original signature wins with neither candidate. -/
+private theorem combined_candidate_branches (a b msg changed : Bool) :
+    let targets := endpointTargets hash () (starts a b)
+    let out := source a b msg changed
+    let wins := SM_DT_TCR_IsCollision (chainTCRProblem hash) () targets
+    (wins (firstChainCandidate hash encoding targets false () out),
+      wins (secondChainCandidate hash encoding targets false () out),
+      wins (combinedChainCandidate hash encoding targets false () out)) =
+      (msg && changed, !msg && changed, changed) := by
+  cases a <;> cases b <;> cases msg <;> cases changed <;> decide
+
 /-- At index one the registered input is the honest chain value. -/
 private theorem target_orientation (a b : Bool) :
     (endpointTargets hash () (starts a b))[1]? =
@@ -204,25 +216,42 @@ private theorem noQueries_run (pk : GXMSS.PublicKey Unit Bool)
   simp only [interactionWithKeys, noQueries, Forgery, ExperimentResult, runWithSigningOracle,
     runWithSigningKernel, simulateQ_pure, StateT.run_pure, pure_bind]
 
-/-- Both registered games return whether the fallback differs from the first start. -/
+/-- All three registered games return whether the fallback differs from the first start. -/
 private theorem fallback_games :
     SM_DT_TCR_Experiment
         (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
       = fallbackProgram ∧
     SM_DT_TCR_Experiment (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = fallbackProgram ∧
+    SM_DT_TCR_Experiment
+        (combinedChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
       = fallbackProgram := by
-  constructor <;>
+  have win (fallback : Bool) (starts : Fin 1 → Fin 2 → Bool) :
+      SM_DT_TCR_IsCollision (chainTCRProblem constantHash) ()
+        (endpointTargets constantHash () starts) (0, constantHash.digestInput fallback) =
+        decide (fallback ≠ starts 0 0) := by
+    change decide (Sum.inl fallback ≠ (Sum.inl (starts 0 0) :
+      Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) ∧ false = false) = _
+    simp
+  refine ⟨?_, ?_, ?_⟩ <;>
     unfold SM_DT_TCR_Experiment fallbackProgram <;>
     simp only [sameMessageRandomizerChainTargetCollisionReduction, chainCutTargetCollisionReduction,
-      chainCollisionReduction, chainSetup_run, bind_assoc, pure_bind] <;>
+      combinedChainTargetCollisionReduction, chainCollisionReduction, chainSetup_run, bind_assoc,
+      pure_bind] <;>
     rw [show (chainTCRProblem constantHash).th.seedGen = pure () from rfl, pure_bind] <;>
     apply bind_congr <;> intro fallback <;> apply bind_congr <;> intro starts <;>
     apply bind_congr <;> intro fs <;>
     erw [noQueries_run, pure_bind] <;>
     apply congrArg pure <;>
-    change decide (Sum.inl fallback ≠ (Sum.inl (starts 0 0) :
-      Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) ∧ false = false) = _ <;>
-    simp
+    simp only [combinedChainCandidate, firstChainCandidate, secondChainCandidate, emptyHistory]
+  case refine_1 => exact win fallback starts
+  case refine_2 => exact win fallback starts
+  let targets := endpointTargets constantHash () starts
+  let candidate : ℕ × _ := (0, constantHash.digestInput fallback)
+  let wins := SM_DT_TCR_IsCollision (chainTCRProblem constantHash) () targets
+  change wins (if wins candidate then candidate else candidate) = _
+  exact (congrArg wins (ite_self (c := wins candidate = true) candidate)).trans
+    (win fallback starts)
 
 private theorem fallback_mass : 𝒟[fallbackProgram] {true} = 1 / 2 := by
   let other : ProbComp Bool := do
@@ -247,7 +276,7 @@ private theorem empty_history_fallback :
       = 1 / 2 := by
   refine ⟨?_, ?_, ?_, ?_⟩
   case refine_3 => rw [SM_DT_TCR_Advantage, fallback_games.1, fallback_mass]
-  case refine_4 => rw [SM_DT_TCR_Advantage, fallback_games.2, fallback_mass]
+  case refine_4 => rw [SM_DT_TCR_Advantage, fallback_games.2.1, fallback_mass]
   all_goals
     simp only [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
       ← prEvent_eq_evalDist_singleton, prEvent_map]
@@ -259,5 +288,17 @@ private theorem empty_history_fallback :
     erw [pure_bind, mem_support_pure_iff] at hp
     subst p
     simp [sameMessageRandomizerChainCollisionEvent, chainCutCollisionEvent, emptyHistory]
+
+/-- The same successful fallback is charged once by the combined adversary and twice separately. -/
+private theorem strict_collision_saving :
+    SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction constantHash encoding 1 whole
+      noQueries) <
+    SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding
+      1 whole noQueries) +
+    SM_DT_TCR_Advantage
+      (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries) := by
+  rw [empty_history_fallback.2.2.1, empty_history_fallback.2.2.2, SM_DT_TCR_Advantage,
+    fallback_games.2.2, fallback_mass]
+  exact ENNReal.lt_add_right (by norm_num) (by norm_num)
 
 end GXMSS.ChainCollisionProbe
