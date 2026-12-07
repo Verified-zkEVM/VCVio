@@ -63,11 +63,6 @@ variable {ι : Type} {spec : OracleSpec ι}
 variable {ι' : Type} {spec' : OracleSpec ι'} [AnswerMeasure spec']
 variable {α : Type} {σ : Type}
 
-/-- A lossless computation has the constant expectation of a constant. -/
-private lemma wp_const_eq {β : Type} (oa : OracleComp spec' β) (c : ℝ≥0∞) :
-    (wp oa fun _ => c) = c :=
-  wp_const oa c
-
 /-- Per-`query_bind` step of `expectedQuerySlack`. Given the handler, the charged-query predicate
 `S`, the per-state query slack `ε`, the query symbol `t`, and the continuation
 `k : Range t → ℕ → (σ × Bool) → ℝ≥0∞`, it returns the expected slack of performing `t` from the
@@ -348,8 +343,8 @@ theorem measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad
             expectedQuerySlack impl₁ chargedQuery querySlack (k us.1) q' us.2 +
               Pr{let z ← (simulateQ impl₁ (k us.1)).run us.2}[z.2.2 = true])
           (Filter.Eventually.of_forall fun us => ih us.1 (h_cont us.1) us.2)).trans_eq ?_
-        rw [lintegral_add_left Measurable.of_discrete, prEvent_bind_eq_lintegral_of_discrete,
-          wp_eq_lintegral _ _ Measurable.of_discrete]
+        rw [lintegral_add_left Measurable.of_discrete, prEvent_bind_eq_lintegral_of_discrete]
+        exact congrArg (· + _) (wp_eq_lintegral _ _ Measurable.of_discrete _).symm
       calc _ ≤ _ := measureETVDist_triangle _ _ _
         _ ≤ ((wp ((impl₁ t).run (s, false)) fun us =>
                 expectedQuerySlack impl₁ chargedQuery querySlack (k us.1) q' us.2) +
@@ -598,7 +593,7 @@ lemma expectedQuerySlack_expected_resource_le
                 ((m : ℝ≥0∞) * (qH : ℝ≥0∞) + (m.choose 2 : ℝ≥0∞) * g) * β)
               + (m : ℝ≥0∞) * β * (R s + g) := by
           refine (wp_mono _ h_pt).trans ?_
-          rw [wp_add, wp_mul_const, wp_const_eq]
+          simp only [wp_add, wp_mul_const, wp_const]
           exact add_le_add le_rfl (mul_le_mul_right (h_charged t (s, false) rfl hSt) _)
         have hch : (((m + 1).choose 2 : ℕ) : ℝ≥0∞) = (m : ℝ≥0∞) + (m.choose 2 : ℝ≥0∞) := by
           have hch_nat : (m + 1).choose 2 = m + m.choose 2 := by
@@ -748,7 +743,7 @@ lemma expectedQuerySlack_charged_read_expected_growth_le
                   | false => exact (ih u (hcontS u) (hcontH u) s').trans (le_of_eq (by ring))
             _ = (qS : ℝ≥0∞) * β *
                   ((wp ((impl t).run (s, false)) fun z => R z.2.1) + (h : ℝ≥0∞) * g) := by
-                rw [wp_mul_const, wp_add, wp_const_eq]
+                simp only [wp_mul_const, wp_add, wp_const]
             _ ≤ (qS : ℝ≥0∞) * β * ((R s + g) + (h : ℝ≥0∞) * g) := by
                 gcongr
                 exact h_growth t (s, false) rfl hSt hHt

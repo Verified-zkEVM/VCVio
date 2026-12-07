@@ -36,6 +36,7 @@ uses these rules to replace a simulated or lifted computation by the original on
 @[expose] public section
 
 open ENNReal OracleSpec OracleComp MeasureTheory
+open scoped OracleComp.Lower
 
 open scoped OracleSpec.PrimitiveQuery
 
@@ -54,9 +55,9 @@ then `wp` of the simulated computation equals `wp` of the original. -/
     (impl : QueryImpl spec (OracleComp spec))
     (hImpl : ∀ (t : spec.Domain),
       impl t =ᵈ (liftM (OracleSpec.query t) : OracleComp spec (spec.Range t)))
-    (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
-    wp (simulateQ impl oa) post =
-      wp oa post := by
+    (oa : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp (simulateQ impl oa) post epost = Std.WP.wp oa post epost := by
+  cases epost
   induction oa using OracleComp.inductionOn with
   | pure x => simp
   | query_bind t oa ih =>
@@ -74,8 +75,9 @@ theorem wp_liftComp_of_evalDistEq {ι' : Type*} {superSpec : OracleSpec ι'}
     [h : spec ⊂ₒ superSpec]
     (hMeasure : ∀ t, (liftM (spec.query t) : OracleComp superSpec (spec.Range t)) =ᵈ
       (liftM (spec.query t) : OracleComp spec (spec.Range t)))
-    (mx : OracleComp spec α) (post : α → ℝ≥0∞) :
-    wp (liftComp mx superSpec) post = wp mx post := by
+    (mx : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp (liftComp mx superSpec) post epost = Std.WP.wp mx post epost := by
+  cases epost
   induction mx using OracleComp.inductionOn with
   | pure x => simp
   | query_bind t k ih =>
@@ -94,9 +96,9 @@ bijection, which keeps the uniform distribution. -/
 @[game_rule] theorem wp_liftComp [OracleSpec.UniformAnswerMeasure spec]
     {ι' : Type*} {superSpec : OracleSpec ι'}
     [OracleSpec.UniformAnswerMeasure superSpec] [spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec]
-    (mx : OracleComp spec α) (post : α → ℝ≥0∞) :
-    wp (liftComp mx superSpec) post = wp mx post :=
-  wp_liftComp_of_evalDistEq (fun t ↦ evalDistEq_liftM_query_uniform t) mx post
+    (mx : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp (liftComp mx superSpec) post epost = Std.WP.wp mx post epost :=
+  wp_liftComp_of_evalDistEq (fun t ↦ evalDistEq_liftM_query_uniform t) mx post epost
 
 section answerMeasure
 
@@ -109,9 +111,8 @@ keeps `wp`. The state type needs no measurable-space instance. -/
     (impl : QueryImpl spec (StateT σ (OracleComp spec)))
     (hImpl : ∀ (t : spec.Domain) (s : σ),
       (impl t).run' s =ᵈ (liftM (OracleSpec.query t) : OracleComp spec (spec.Range t)))
-    (oa : OracleComp spec α) (s : σ) (post : α → ℝ≥0∞) :
-    wp ((simulateQ impl oa).run' s) post =
-      wp oa post := by
+    (oa : OracleComp spec α) (s : σ) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
+    Std.WP.wp ((simulateQ impl oa).run' s) post epost = Std.WP.wp oa post epost := by
   induction oa using OracleComp.inductionOn generalizing s with
   | pure x => simp
   | query_bind t k ih =>
@@ -120,9 +121,9 @@ keeps `wp`. The state type needs no measurable-space instance. -/
       OracleQuery.input_query, StateT.run'_bind', wp_bind]
     simp_rw [ih]
     calc
-      _ = wp ((impl t).run' s) (fun u ↦ wp (k u) post) := by
+      _ = Std.WP.wp ((impl t).run' s) (fun u ↦ Std.WP.wp (k u) post epost) epost := by
         simpa only [StateT.run'_eq, Function.comp_def] using
-          (wp_map Prod.fst ((impl t).run s) (fun u ↦ wp (k u) post)).symm
+          (wp_map Prod.fst ((impl t).run s) (fun u ↦ Std.WP.wp (k u) post epost) epost).symm
       _ = _ := by
         rw [wp_eq_lintegral _ _ Measurable.of_discrete, (hImpl t s).evalDist_eq,
           ← wp_eq_lintegral _ _ Measurable.of_discrete]

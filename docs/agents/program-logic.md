@@ -41,8 +41,14 @@ lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, a
 Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the
 same expectation one call at a time, integrating each continuation under the configured answer
 measure. It applies to an arbitrary postcondition and needs no measurable space on results.
-The uniform-draw and constant-postcondition equations accept any empty exception postcondition,
-including the unit value that core normalization leaves in verification conditions.
+The `wp` equations of `Unary/HoareTriple.lean`, `Unary/SimulateQ.lean` and
+`Unary/WP/LowerSpecs.lean` are stated for `Std.WP.WP.wp oa post epost` at every exception
+postcondition `epost : EStack⟨⟩`, so they still apply after `simp` has turned the abbreviation's
+`Lean.Order.bot` into `PUnit.unit`. `simp` also applies them to goals written with the `wp`
+abbreviation, since it unfolds the abbreviation to match, and leaves its results in the
+`Std.WP.WP.wp` form. `rw` and `grw` match head symbols syntactically and apply them only to goals
+in the `Std.WP.WP.wp` form; on a goal written with `wp`, use `simp only`, or the equation as a term
+(`(wp_bind oa ob post _).trans_le h`).
 `OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
 PolyFun's free-program expectation reading. The default query rule integrates the exact
 postcondition, while `OracleComp.Lower.Pointwise` lets `vcgen` descend through each answer.

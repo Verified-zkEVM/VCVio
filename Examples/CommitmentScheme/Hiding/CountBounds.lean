@@ -947,8 +947,7 @@ lemma wp_fresh_challenge_branch_eq
   simp only [hidingImplCountAll, bind_pure_comp, StateT.run_bind, StateT.run_get,
     pure_bind, hnone, hzero, zero_add, StateT.run_monadLift, StateT.run_map,
     StateT.run_set, map_pure, Functor.map_map]
-  rw [OracleComp.ProgramLogic.wp_map]
-  rfl
+  exact OracleComp.ProgramLogic.wp_map _ _ _ _
 
 lemma wp_freshDistinguishIncrement_eq
     {AUX : Type} {t : ℕ}
@@ -988,7 +987,7 @@ lemma wp_freshDistinguishIncrement_eq
                 (qchoose.2.2 s = 0 ∧ qch.2.2 s < z.2.2 s))) = fun _ => 0 := by
       funext qch
       simp only [hzero, false_and, OracleComp.ProgramLogic.propInd_false]
-      exact OracleComp.ProgramLogic.wp_const _ 0
+      exact OracleComp.ProgramLogic.wp_const _ 0 _
     rw [hpost]
     simp [hzero]
 
