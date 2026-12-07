@@ -190,7 +190,7 @@ turned around, a complement becomes a difference (`prEvent_not_eq_one_sub`), and
 becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`). Each goal then takes
 the first route that closes it, in the order below, except that a comparison of two expectations
 (a bound `e ≤ e'` whose left side is an expectation or an event) tries `compute` before `pointwise`
-and `lower`. A finishing `simp` closes the arithmetic each route leaves. A route starts only when
+and `lower`. A finish closes what each route leaves (below). A route starts only when
 its first step applies to the goal: core `vcgen` only on a triple, a `wp` application or a `⊑`
 bound on one, read with core's own `Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding
 reducible constants, since `vcgen` prepares the goal for `grind` before it rejects it; the
@@ -235,6 +235,21 @@ them to `simp` as `simp [↓reindexSum, ↓reindexTsum]`, before other lemmas re
 The finish also evaluates a filter of an explicit finite set element by element
 (`Finset.filter_insert`, `Finset.filter_singleton`): the default simp set counts a uniform `Bool`
 draw as `{x ∈ {true, false} | p x}.card`, which becomes a number once each `p x` is decided.
+The finishing `simp` leaves out `IsEmpty.forall_iff` and `IsEmpty.exists_iff`, unless a
+hypothesis says that a type is empty (`IsEmpty α` or `¬Nonempty α`): their instance argument
+starts a failing instance search at every quantifier, which cost a tenth of a second or more per
+search on goals with many binders.
+
+Before the finishing `simp`, the finish tries `grind` on a statement of logic about supports: a
+proposition that mentions `support`, mentions no `wp`, event, sum or `ENNReal`, mentions no
+program outside a `support`, and in which neither it nor a hypothesis takes the support of a
+bind, a pure value, a map, a conditional or a match, which the finishing `simp` evaluates first.
+The support lemmas carry `grind` annotations (`support_bind`, `mem_support_bind_iff`,
+`support_map`, `support_query`, `support_uniformSample`, …), and `HasQuery.instOfMonadLift_query`
+rewrites a query written `query t` into the lifted primitive query those lemmas are stated for, so
+`grind` combines hypotheses such as `∀ x ∈ support oa, P x` with the goal. The test is syntactic
+and runs before `grind`, because a `grind` that fails still pays its setup, often more than a
+whole finishing `simp`.
 
 In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
 transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's

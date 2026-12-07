@@ -175,6 +175,22 @@ elab "closes_failing_bullet" : tactic => do
 example : True := by
   closes_failing_bullet
 
+/-! ## Logic over supports
+
+The finish hands a statement of logic about the supports of opaque programs to `grind`, which
+takes the possible output `x` of the hypotheses as the witness. The finishing `simp` chooses no
+witness, and leaves this goal. -/
+
+example {α : Type} (oa : OracleComp spec α) (P : α → Prop) (x : α) (hx : x ∈ support oa)
+    (h : ∀ y ∈ support oa, P y) : ∃ y ∈ support oa, P y := by
+  pvcgen
+
+/-- `grind` evaluates the support of a query written `query t`
+(`HasQuery.instOfMonadLift_query`, then `support_query`), so `u` is a witness. -/
+example (t : spec.Domain) (P : spec.Range t → Prop) (u : spec.Range t) (hu : P u) :
+    ∃ v ∈ support (query t : OracleComp spec _), P v := by
+  pvcgen
+
 /-! ## Cost
 
 A route starts only when its first step applies to the goal, so a goal to which no route applies

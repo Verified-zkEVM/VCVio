@@ -53,11 +53,13 @@ of two expectations tries `compute` before `pointwise` and `lower`:
 Before routing, an equality in distribution becomes an equality of every expectation
 (`evalDistEq_iff_forall_wp_eq`). In the event routes, the run of a `StateT` or `ReaderT` program
 is handed back to the transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq`), so that core
-`vcgen` steps the transformer program with its own rules. A finishing `simp` closes the
-arithmetic that remains, uses `wp_bind_bind_swap` for independent draws, evaluates a filter of an
-explicit finite set such as the outputs `{true, false}` of a `Bool` draw, and reindexes a sum along
-a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)`
-over a uniform `k` is the average of `post k`.
+`vcgen` steps the transformer program with its own rules. Each route ends with a finish
+(*Finishing* below): `grind` for logic over support statements whose programs are opaque, and
+otherwise a finishing `simp` that closes the arithmetic that remains, uses `wp_bind_bind_swap` for
+independent draws, evaluates a filter of an explicit finite set such as the outputs
+`{true, false}` of a `Bool` draw, and reindexes a sum along a bijection in its body (`reindexSum`,
+`reindexTsum`), so that the average of `post (m ^^^ k)` over a uniform `k` is the average of
+`post k`.
 
 When no route closes a goal that, once evaluated, looks up a cache at a query other than the one
 stored there, `(c.cacheQuery t u) t'` or `Function.update f t v t'`, `pvcgen` splits on whether
@@ -221,20 +223,6 @@ def cases : TacticM (TSyntax `tactic) := `(tactic| (
 /-- Queries and simulations in their normal form, for the default simp set. -/
 def programs : TacticM (TSyntax `tactic) := `(tactic| simp only [pvcgen_programs] at *)
 
-/-- The arithmetic left by any route: order notation, independent draws, indicators and finite
-sums, first without the hypotheses and then with them, and last the quotients of a number by
-itself. A sum is reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that
-the average of `post (m ^^^ x)` over a uniform `x` is the average of `post x`. A filter of an
-explicit finite set is evaluated element by element (`Finset.filter_insert`), so that the count
-`{x ∈ {true, false} | p x}.card` of a `Bool` draw, the default simp set's form of its average,
-is a number once each `p x` is decided. -/
-def finish : TacticM (TSyntax `tactic) := `(tactic| (
-  all_goals try simp only [Lean.Order.rel_eq_le] at *
-  all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
-  all_goals try (classical simp [pvcgen_finish, add_comm]; done)
-  all_goals try (classical simp_all [pvcgen_finish])
-  all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
-
 /-! ## Goal shape
 
 Each route begins with a step whose applicability can be read off the goal: core `vcgen` needs a
@@ -266,6 +254,152 @@ def comparesExpectations : TacticM Bool := withMainContext do
   let_expr LE.le _ _ lhs _ := target | return false
   return (lhs.find? fun e => e.isConstOf ``prEvent || e.isConstOf ``Std.WP.wp ||
     e.isConstOf ``OracleComp.ProgramLogic.wp).isSome
+
+/-! ## Attempts -/
+
+/-- How a step ended: it closed every goal, left goals in the given state, or stopped at the
+recursion limit, which `simp_all` reaches on hypotheses that rewrite into each other. -/
+inductive Outcome where
+  | closed
+  | left (s : Tactic.SavedState)
+  | recursionLimit
+
+/-- Run `tac` on the main goal and report how it ended. A failure counts as leaving the goal as it
+was; any runtime error other than the recursion limit, such as the heartbeat limit, is
+rethrown. `tac` runs without error recovery, as an alternative of `first` does, so that an error
+fails the attempt instead of admitting a goal. The info trees of the attempt are discarded, as
+core's `try?` discards those of the tactics it tries. -/
+def attempt (tac : TacticM Unit) : TacticM Outcome := do
+  let s ← saveState
+  tryCatchRuntimeEx
+    (do
+      withoutRecover tac
+      if (← getGoals).isEmpty then return .closed
+      let left ← saveState
+      s.restore (restoreInfo := true)
+      return .left left)
+    fun ex => do
+      if ex.isRuntime && !ex.isMaxRecDepth then throw ex
+      s.restore (restoreInfo := true)
+      return if ex.isMaxRecDepth then .recursionLimit else .left s
+
+/-- Run `tac` on the main goal and keep the result only if it closes the goal. -/
+def closes (tac : TacticM Unit) : TacticM Bool := do
+  match ← attempt tac with
+  | .closed => return true
+  | _ => return false
+
+/-! ## Finishing
+
+Each route ends by finishing the goals it leaves. A goal that is logic over support statements, in
+which every program is the argument of `support` and is not a bind, a return, a map, a sequence or
+a conditional, goes to `grind` first: such a goal asks for first-order reasoning over facts about
+opaque programs, which `grind` does with the `@[grind]` support lemmas and the hypotheses. Every
+other goal, and a goal that `grind` does not close, goes to `simp`, which evaluates what is left
+of its programs with the default simp set and closes the arithmetic of expectations: first without
+the hypotheses, keeping its progress, then with them. -/
+
+/-- Heads of programs that the finishing `simp` still evaluates. -/
+def evaluableHeads : Array Name := #[``Bind.bind, ``Pure.pure, ``Functor.map, ``Seq.seq,
+  ``SeqLeft.seqLeft, ``SeqRight.seqRight, ``ite, ``dite]
+
+/-- Whether the program `p` is one that the finishing `simp` still evaluates: a bind, a return, a
+map, a sequence, a conditional or a `match`. -/
+def isEvaluable (env : Environment) (p : Expr) : Bool :=
+  let p := p.headBeta.consumeMData
+  evaluableHeads.any p.isAppOf || p.isLet ||
+    match p.getAppFn with
+    | .const n _ => Meta.isMatcherCore env n
+    | _ => false
+
+/-- The program `p` when `e` is its support, `support p`. -/
+def supportProgram? (e : Expr) : Option Expr :=
+  if e.isAppOf ``MonadAttach.support && e.getAppNumArgs ≥ 4 then some (e.getArg! 3) else none
+
+/-- Whether `e` mentions the support of a program that the finishing `simp` still evaluates. -/
+def hasEvaluableSupport (env : Environment) (e : Expr) : Bool :=
+  (e.find? fun s => (supportProgram? s).any (isEvaluable env)).isSome
+
+/-- Constants of programs and of their runs. -/
+def programConsts : Array Name := evaluableHeads ++ #[``simulateQ, ``StateT.run, ``StateT.run',
+  ``OptionT.run, ``OptionT.mk, ``ReaderT.run]
+
+/-- Constants of expectations, events, sums and extended nonnegative reals. -/
+def numericConsts : Array Name := #[``Std.WP.wp, ``OracleComp.ProgramLogic.wp, ``prEvent, ``tsum,
+  ``Finset.sum, ``ENNReal]
+
+/-- Whether the main goal is logic over support statements: a proposition about the support of
+programs, with no expectation, event, sum or extended nonnegative real, in which every program is
+the argument of `support` and is not one that the finishing `simp` still evaluates, and with no
+hypothesis about the support of such a program. -/
+def supportLogic : TacticM Bool := withMainContext do
+  let env ← getEnv
+  let target ← instantiateMVars (← getMainTarget)
+  unless ← isProp target do return false
+  unless (target.find? (supportProgram? · |>.isSome)).isSome do return false
+  if (target.find? fun e => e.isConst && numericConsts.contains e.constName!).isSome then
+    return false
+  if hasEvaluableSupport env target then return false
+  let outside := target.replace fun e =>
+    if (supportProgram? e).isSome then some (mkConst ``True) else none
+  if (outside.find? fun e => e.isConst && programConsts.contains e.constName!).isSome then
+    return false
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    if hasEvaluableSupport env (← instantiateMVars decl.type) then return false
+  return true
+
+/-- The steps that every finish begins with: order notation, and independent draws swapped when
+that closes the goal. -/
+def finishPrep : TacticM (TSyntax `tactic) := `(tactic| (
+  all_goals try simp only [Lean.Order.rel_eq_le] at *
+  all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)))
+
+/-- Whether a hypothesis says that a type is empty, as `IsEmpty α` or `¬Nonempty α`. -/
+def assumesEmpty : TacticM Bool := withMainContext do
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let t := (← instantiateMVars decl.type).consumeMData
+    if t.isAppOfArity ``IsEmpty 1 then return true
+    if let some p := t.not? then
+      if p.consumeMData.isAppOfArity ``Nonempty 1 then return true
+  return false
+
+/-- The finishing `simp`: the default simp set with the indicators, finite sums, filters of
+explicit finite sets and reindexings of `pvcgen_finish`, first without the hypotheses and keeping
+its progress, then with them, and last the quotients of a number by itself. Unless `empty`, the
+default set's `IsEmpty.forall_iff` and `IsEmpty.exists_iff` are left out: each try synthesizes
+`IsEmpty α`, and on a type with no such instance the search fails slowly. `empty` is for a goal
+with a hypothesis that a type is empty (`assumesEmpty`), where they remove its quantifiers. -/
+def finishSimp (empty : Bool) : TacticM (TSyntax `tactic) :=
+  if empty then `(tactic| (
+    all_goals try (classical simp [pvcgen_finish, add_comm])
+    all_goals try (classical simp_all [pvcgen_finish])
+    all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
+  else `(tactic| (
+    all_goals try (classical
+      simp [pvcgen_finish, add_comm, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+    all_goals try (classical simp_all [pvcgen_finish, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+    all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))
+
+/-- Finish every goal: `grind` on logic over support statements (`supportLogic`), and the finishing
+`simp` (`finishSimp`) on the other goals and on those that `grind` does not close. A sum is
+reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of
+`post (m ^^^ x)` over a uniform `x` is the average of `post x`. A filter of an explicit finite set
+is evaluated element by element (`Finset.filter_insert`), so that the count
+`{x ∈ {true, false} | p x}.card` of a `Bool` draw, the default simp set's form of its average, is
+a number once each `p x` is decided. -/
+def finish : TacticM Unit := do
+  evalTactic (← finishPrep)
+  let mut remaining : Array MVarId := #[]
+  for g in ← getGoals do
+    if ← g.isAssigned then continue
+    setGoals [g]
+    if ← supportLogic then
+      if ← closes (evalTactic (← `(tactic| grind))) then continue
+    evalTactic (← finishSimp (← assumesEmpty))
+    remaining := remaining ++ (← getGoals)
+  setGoals remaining.toList
 
 /-! ## Routes -/
 
@@ -304,40 +438,8 @@ def runRoute (r : Route) (inv? : Option Term) : TacticM Unit := do
       evalTactic (← `(tactic| simp))
       ensureClosed
       return
-  evalTactic (← finish)
+  finish
   ensureClosed
-
-/-- How a step ended: it closed every goal, left goals in the given state, or stopped at the
-recursion limit, which `simp_all` reaches on hypotheses that rewrite into each other. -/
-inductive Outcome where
-  | closed
-  | left (s : Tactic.SavedState)
-  | recursionLimit
-
-/-- Run `tac` on the main goal and report how it ended. A failure counts as leaving the goal as it
-was; any runtime error other than the recursion limit, such as the heartbeat limit, is
-rethrown. `tac` runs without error recovery, as an alternative of `first` does, so that an error
-fails the attempt instead of admitting a goal. The info trees of the attempt are discarded, as
-core's `try?` discards those of the tactics it tries. -/
-def attempt (tac : TacticM Unit) : TacticM Outcome := do
-  let s ← saveState
-  tryCatchRuntimeEx
-    (do
-      withoutRecover tac
-      if (← getGoals).isEmpty then return .closed
-      let left ← saveState
-      s.restore (restoreInfo := true)
-      return .left left)
-    fun ex => do
-      if ex.isRuntime && !ex.isMaxRecDepth then throw ex
-      s.restore (restoreInfo := true)
-      return if ex.isMaxRecDepth then .recursionLimit else .left s
-
-/-- Run `tac` on the main goal and keep the result only if it closes the goal. -/
-def closes (tac : TacticM Unit) : TacticM Bool := do
-  match ← attempt tac with
-  | .closed => return true
-  | _ => return false
 
 /-- The `compute` route on the main goal: the goal is evaluated once by the exact equations, and
 then either finished by arithmetic or compared pointwise. When neither closes a goal that runs a
@@ -353,7 +455,7 @@ def computeRoute : TacticM (Bool × Option Tactic.SavedState) := do
     | .recursionLimit => pure none
     | .left evaluated =>
         evaluated.restore
-        match ← attempt (do evalTactic (← finish)) with
+        match ← attempt (do finish) with
         | .closed => return (true, none)
         | .recursionLimit => pure (some evaluated)
         | .left finished =>
@@ -364,7 +466,7 @@ def computeRoute : TacticM (Bool × Option Tactic.SavedState) := do
   s₀.restore
   if ← targetMentions #[``simulateQ] then
     if ← closes (do
-        evalTactic (← runs); evalTactic (← compute); evalTactic (← finish); ensureClosed) then
+        evalTactic (← runs); evalTactic (← compute); finish; ensureClosed) then
       return (true, none)
   return (false, left?)
 
@@ -415,7 +517,7 @@ def fallbackInv (inv : Term) : TacticM Unit := do
     | ($one:tactic; $br:tactic; $vcPointwise:tactic)
     | ($low:tactic; $br:tactic; $vc:tactic)
     | $vc:tactic))
-  evalTactic (← finish)
+  finish
 
 /-- The replay text of the invariant `fun _ _ s => p s`, with `p s` reduced. -/
 def invariantText (p : Expr) : MetaM String := do
@@ -531,7 +633,7 @@ def nextLookup? (left? : Option Tactic.SavedState) (done : Array (Expr × Expr))
     (do
       match left? with
       | some left => left.restore
-      | none => withoutRecover do evalTactic (← compute); evalTactic (← finish)
+      | none => withoutRecover do evalTactic (← compute); finish
       let [g] ← getGoals | return none
       return findLookup? done (← instantiateMVars (← g.getType)))
     fun ex => do
@@ -654,8 +756,9 @@ these routes that closes it, in this order, except that a comparison of two expe
   hypothesis `∀ x, A x → …` as a bad event off which `p` implies `q`.
 * `programs`: queries and simulations put in normal form for `simp`.
 
-A finishing `simp` closes the arithmetic that each route leaves, and reindexes a sum along a
-bijection that it finds in the body, such as `k ↦ m ^^^ k`. If no route closes the goal and the
+A finish closes what each route leaves: `grind` a statement of logic about the support of opaque
+programs, and a finishing `simp` the arithmetic, reindexing a sum along a bijection that it finds
+in the body, such as `k ↦ m ^^^ k`. If no route closes the goal and the
 evaluated goal looks up a cache at a query other than the one stored there, `pvcgen` splits on
 whether the two queries are equal and tries the routes on each case, up to two nested splits.
 Otherwise it leaves the goal as far as evaluation takes it. `pvcgen` acts on every goal.
