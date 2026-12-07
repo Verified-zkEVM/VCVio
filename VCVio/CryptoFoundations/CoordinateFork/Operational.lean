@@ -50,7 +50,8 @@ open scoped ENNReal
 
 namespace OracleComp
 
-variable {ι S : Type} [DecidableEq ι] [Fintype ι] [DecidableEq S] [Fintype S]
+variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S]
+  [FinEnum S]
 variable {k : ℕ} {ρ : (ι → S) → Bool} {c₀ : ι → S} {d : ι → List S}
 
 /-! ## The loop -/
@@ -71,7 +72,7 @@ examined. -/
 @[expose] noncomputable def coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     ProbComp (Option (Finset (ι → S)) × ℕ) :=
   if ρ c₀ then do
-    let d ← Fintype.mPi (coordDraws k ρ c₀)
+    let d ← FinEnum.mPi (coordDraws k ρ c₀)
     let cost : ℕ := 1 + ∑ j, (d j).length
     if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
       return (some (coordFamily c₀ (collected ρ c₀ d)), cost)
@@ -107,7 +108,7 @@ theorem blockForkOpAt_const (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → 
   · rw [ite_eq_left hacc, ite_eq_left hacc]
     have hd' : blockDraws (S := fun _ => S) (fun _ => k) ρ c₀ =
         fun j => List.map (Function.update c₀ j) <$> coordDraws k ρ c₀ j := funext hdraws
-    rw [hd', ← Fintype.mPi_map, bind_map_left]
+    rw [hd', ← FinEnum.mPi_map, bind_map_left]
     refine bind_congr fun d => ?_
     have hfam : blockCollected ρ (fun j => (d j).map (Function.update c₀ j)) =
         fun j => (collected ρ c₀ d j).image (Function.update c₀ j) := funext (hcol d)
@@ -162,7 +163,7 @@ theorem coordForkOp_exists_pair {X : Finset (ι → S)} {cost : ℕ} (hk : 2 ≤
 omit [SampleableType (ι → S)] in
 /-- On a fixed challenge the loop succeeds with certainty or not at all, according to whether that
 challenge is good. Which values the coordinate resampling happened to draw does not matter. -/
-theorem prEvent_isSome_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
+theorem prEvent_isSome_coordForkOpAt [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     Pr{let r ← coordForkOpAt k ρ c₀}[r.1.isSome] = if c₀ ∈ goodSet k ρ then 1 else 0 := by
   rw [← blockForkOpAt_const]
   exact prEvent_isSome_blockForkOpAt _ ρ c₀
@@ -170,7 +171,7 @@ theorem prEvent_isSome_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ 
 /-- **The success probability of Figure 11.** The loop succeeds exactly as often as the
 deterministic table core: on `goodSet k ρ`, the challenges whose every column holds at least `k`
 accepting values. -/
-theorem prEvent_isSome_coordForkOp (k : ℕ) (ρ : (ι → S) → Bool) :
+theorem prEvent_isSome_coordForkOp [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) :
     Pr{let r ← coordForkOp k ρ}[r.1.isSome]
       = ((goodSet k ρ).card : ℝ≥0∞) / Fintype.card (ι → S) := by
   rw [← blockForkOp_const]
@@ -182,7 +183,8 @@ returns a coordinate-wise `k`-special sound set of accepting challenges with pro
 
 The output is guaranteed by `coordForkOp_success` and the lookup count by
 `lintegral_cost_coordForkOp_le`. -/
-theorem sub_div_le_prEvent_isSome_coordForkOp [Nonempty S] (k : ℕ) (ρ : (ι → S) → Bool) :
+theorem sub_div_le_prEvent_isSome_coordForkOp [Fintype S]
+    [Nonempty S] (k : ℕ) (ρ : (ι → S) → Bool) :
     ((Finset.univ.filter fun c : ι → S => ρ c).card : ℝ≥0∞) / Fintype.card (ι → S)
         - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
       ≤ Pr{let r ← coordForkOp k ρ}[r.1.isSome] := by
@@ -194,7 +196,7 @@ theorem sub_div_le_prEvent_isSome_coordForkOp [Nonempty S] (k : ℕ) (ρ : (ι �
 omit [SampleableType (ι → S)] in
 /-- The loop's expected cost at a fixed challenge: one lookup for the challenge itself, and then
 one negative hypergeometric experiment per coordinate. -/
-theorem lintegral_cost_coordForkOpAt (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
+theorem lintegral_cost_coordForkOpAt [Fintype S] (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> coordForkOpAt k ρ c₀]
       = if ρ c₀ then
           1 + ∑ j, NegHypergeom.expectedDraws (Fintype.card S - 1) ((hitSet ρ c₀ j).card) (k - 1)
@@ -229,9 +231,9 @@ section Weighted
 variable [Nonempty S] [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)]
 
 omit [Nonempty S] [SampleableType (ι → S)] [MeasurableSpace (List S)]
-  [DiscreteMeasurableSpace (List S)] in
+  [DiscreteMeasurableSpace (List S)] [FinEnum S] [FinEnum ι] in
 /-- Summing over all challenges is summing over columns and then along each column. -/
-private theorem sum_eq_sum_column (j : ι) (F : (ι → S) → ℝ≥0∞) (d : S) :
+private theorem sum_eq_sum_column [Fintype S] (j : ι) (F : (ι → S) → ℝ≥0∞) (d : S) :
     ∑ c : ι → S, F c
       = ∑ r ∈ (Finset.univ : Finset (ι → S)).image (fun c => Function.update c j d),
           ∑ x : S, F (Function.update r j x) := by
@@ -248,10 +250,11 @@ private theorem sum_eq_sum_column (j : ι) (F : (ι → S) → ℝ≥0∞) (d : 
   rw [CoordinateWise.filter_update_eq_image (hrj r hr),
     Finset.sum_image fun x _ y _ h => Function.update_injective r j h]
 
-omit [SampleableType (ι → S)] in
+omit [SampleableType (ι → S)] [FinEnum ι] in
 /-- **The weighted counting step.** Averaged over the sampled challenge, one coordinate's
 resampling charges at most `k - 1` entries' worth. -/
-theorem sum_lintegral_weight_le (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) (j : ι) :
+theorem sum_lintegral_weight_le [Fintype S]
+    (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) (j : ι) :
     ∑ c₀ : ι → S, (if ρ c₀ then
         ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
       else 0)
@@ -274,13 +277,17 @@ theorem sum_lintegral_weight_le (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι �
     intro v
     have hupd : ∀ x : S, Function.update (Function.update r j v) j x = Function.update r j x :=
       fun x => Function.update_idem ..
-    have hpool : altPool (Function.update r j v) j = (Finset.univ.erase v).toList := by
-      rw [altPool, Function.update_self]
-    have hdraws : coordDraws k ρ (Function.update r j v) j
-        = drawUntil a (k - 1) ((Finset.univ.erase v).toList) := by
-      rw [coordDraws, hpool, ha]
-      exact congrArg (fun p => drawUntil p (k - 1) ((Finset.univ.erase v).toList))
-        (funext fun x => by rw [hupd x])
+    have hpool : (altPool (Function.update r j v) j).Perm (Finset.univ.erase v).toList := by
+      simpa only [Function.update_self] using perm_altPool (Function.update r j v) j
+    have hacc : (fun x => ρ (Function.update (Function.update r j v) j x)) = a :=
+      funext fun x => by simp only [hupd, ha]
+    -- The pool lists the same values as `(Finset.univ.erase v).toList`, in the order of the
+    -- `FinEnum S` instance, and the loop's law depends only on the values.
+    have hdraws : 𝒟[coordDraws k ρ (Function.update r j v) j]
+        = 𝒟[drawUntil a (k - 1) ((Finset.univ.erase v).toList)] := by
+      rw [coordDraws, hacc]
+      exact ProbComp.evalDist_drawUntil_congr a _ (k - 1) _ _ rfl hpool.length_eq.symm
+        (nodup_altPool _ _) (Finset.nodup_toList _) fun y => hpool.mem_iff
     rw [hdraws, ha, hg]
     simp only [hupd]
   rw [Finset.sum_congr rfl fun v _ => hstep v, ← Finset.sum_filter]
@@ -290,7 +297,7 @@ theorem sum_lintegral_weight_le (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι �
 @[expose] noncomputable def coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞)
     (c₀ : ι → S) : ProbComp (Option (Finset (ι → S)) × ℝ≥0∞) :=
   if ρ c₀ then do
-    let d ← Fintype.mPi (coordDraws k ρ c₀)
+    let d ← FinEnum.mPi (coordDraws k ρ c₀)
     let w : ℝ≥0∞ := Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum
     if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
       return (some (coordFamily c₀ (collected ρ c₀ d)), w)
@@ -339,7 +346,7 @@ theorem lintegral_weight_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ
     rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
       lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
     refine congrArg (Γ c₀ + ·) (Finset.sum_congr rfl fun j _ => ?_)
-    exact lintegral_evalDist_mPi_coord (coordDraws k ρ c₀)
+    exact FinEnum.lintegral_evalDist_mPi_coord (coordDraws k ρ c₀)
       (fun i => (isProbabilityMeasure_evalDist_drawUntil _ _ _ _ rfl).measure_univ) j
       (fun dd => (dd.map (fun x => Γ (Function.update c₀ j x))).sum) Measurable.of_discrete
   · rw [ite_eq_right hacc, ite_eq_right hacc, add_zero,
@@ -351,7 +358,7 @@ omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 average charge of a single entry. Taking `Γ = 1` recovers `lintegral_cost_coordForkOp_le`;
 taking `Γ` to be a sub-extractor's expected cost is what multiplies the levels of the multi-round
 recursion. -/
-theorem lintegral_weight_coordForkOpW_le (k : ℕ)
+theorem lintegral_weight_coordForkOpW_le [Fintype S] (k : ℕ)
     (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞) :
     ∫⁻ w, w ∂𝒟[Prod.snd <$> coordForkOpW k ρ Γ]
       ≤ (1 + Fintype.card ι * ((k - 1 : ℕ) : ℝ≥0∞))
@@ -480,7 +487,7 @@ theorem coordForkOpT_success (V : (ι → S) → Y → Bool) (k : ℕ) (D : Prob
 omit [DecidableEq Y] in
 /-- **The success clause with responses.** The loop's first component is `some` exactly as often
 as the acceptance-table loop's is, averaged over the response table. -/
-theorem prEvent_isSome_coordForkOpT (V : (ι → S) → Y → Bool) (k : ℕ)
+theorem prEvent_isSome_coordForkOpT [Fintype S] (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
     Pr{let r ← coordForkOpT V k D}[r.1.isSome] = forkSuccOf k (acceptTable V D) := by
   classical
@@ -521,7 +528,8 @@ theorem prEvent_goodTranscripts_coordForkOpT (V : (ι → S) → Y → Bool) (k 
 /-- **Lemma 7.1 for the paper's algorithm, with responses.** The resampling loop returns
 `ℓ(k-1)+1` verifier-accepting transcripts whose challenges form an `SS(S, ℓ, k)` set, with
 probability at least `ε - ℓ(k-1)/N`. -/
-theorem sub_div_le_prEvent_goodTranscripts_coordForkOpT [Nonempty S] (V : (ι → S) → Y → Bool)
+theorem sub_div_le_prEvent_goodTranscripts_coordForkOpT [Fintype S]
+    [Nonempty S] (V : (ι → S) → Y → Bool)
     (k : ℕ) (D : ProbComp ((ι → S) → Y)) :
     acceptRatio (acceptTable V D) - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
       ≤ Pr{let r ← coordForkOpT V k D}[GoodTranscripts V k r.1] := by

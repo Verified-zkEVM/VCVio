@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.Rewinding.Basic
 public import Mathlib.Data.Fintype.Pi
 public import ToMathlib.Control.Monad.Fold
+import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 
 /-!
 # Black-box finders for accepting challenge trees
@@ -19,7 +20,8 @@ The finder sees only a Boolean acceptance oracle and its own independent random 
 The file also collects the facts about the complete-run counter that finder analyses share.
 `Rewinding.expectedCalls_bind` and `Rewinding.expectedCalls_bind_le_add` bound the expected counter
 after a random choice. `Rewinding.counted_run_add`, `Rewinding.counted_mOfFn` and
-`Rewinding.counted_mPi` add up the counters of runs in sequence.
+`Rewinding.counted_mPi` add up the counters of runs in sequence; they are the simulated case of
+`Rewinding.run_mOfFn_add` and `Rewinding.run_mPi_add`, for computations with additive counters.
 
 ## References
 
@@ -160,26 +162,37 @@ theorem counted_run_add {Q α β : Type} (f : Q → α)
         StateT.run_bind, counted_apply, StateT.run_modify, StateT.run_pure, pure_bind]
       simpa only [Nat.add_right_comm count offset 1] using ih (f q) (count + 1)
 
-/-- Running a finite sequence of programs against a fixed acceptance function adds up their
-counters: each member runs from the counter its predecessors leave, and its law does not depend on
-that starting value except through the offset (`Rewinding.counted_run_add`). -/
-theorem counted_mOfFn {Q α β : Type} (f : Q → α) :
-    ∀ {n : ℕ} (g : Fin n → OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ),
-      (simulateQ (coins (S := ℕ) + counted f) (Fin.mOfFn n g)).run count =
-        (fun v : Fin n → β × ℕ => (fun i => (v i).1, count + ∑ i, (v i).2)) <$>
-          Fin.mOfFn n fun i => (simulateQ (coins (S := ℕ) + counted f) (g i)).run 0
-  | 0, g, count => by
-      simp only [Fin.mOfFn, simulateQ_pure, StateT.run_pure, map_pure, Finset.univ_eq_empty,
+/-- A computation in `StateT ℕ ProbComp` whose counter is *additive*: run from the counter `s`, it
+adds to `s` what it adds to `0`. It is the property `Rewinding.counted_run_add` gives a simulated
+finder, for computations that carry their counter themselves. -/
+@[expose] def CounterAdditive {β : Type} (g : StateT ℕ ProbComp β) : Prop :=
+  ∀ s, g.run s = (fun z => (z.1, s + z.2)) <$> g.run 0
+
+/-- A simulated finder has an additive counter. -/
+theorem counterAdditive_simulateQ {Q α β : Type} (f : Q → α)
+    (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
+    CounterAdditive (simulateQ (coins (S := ℕ) + counted f) alg) := fun s => by
+  have h := counted_run_add f alg 0 s
+  rw [zero_add] at h
+  rw [h]
+  simp only [add_comm]
+
+/-- Running a finite sequence of computations with additive counters adds up their counters. -/
+theorem run_mOfFn_add {β : Type} :
+    ∀ {n : ℕ} (g : Fin n → StateT ℕ ProbComp β), (∀ i, CounterAdditive (g i)) →
+      ∀ s : ℕ, (Fin.mOfFn n g).run s =
+        (fun v : Fin n → β × ℕ => (fun i => (v i).1, s + ∑ i, (v i).2)) <$>
+          Fin.mOfFn n fun i => (g i).run 0
+  | 0, g, _, s => by
+      simp only [Fin.mOfFn, StateT.run_pure, map_pure, Finset.univ_eq_empty,
         Finset.sum_empty, add_zero]
       congr 2
       funext i
       exact i.elim0
-  | n + 1, g, count => by
-      have hrest := fun c => counted_mOfFn f (fun i : Fin n => g i.succ) c
-      simp only [Fin.mOfFn, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
-        map_bind]
-      rw [show count = 0 + count from (zero_add count).symm, counted_run_add, zero_add,
-        bind_map_left]
+  | n + 1, g, hg, s => by
+      have hrest := fun c => run_mOfFn_add (fun i : Fin n => g i.succ) (fun i => hg i.succ) c
+      simp only [Fin.mOfFn, StateT.run_bind, StateT.run_pure, map_bind]
+      rw [hg 0 s, bind_map_left]
       refine bind_congr fun p => ?_
       simp only [hrest, bind_map_left, map_pure]
       refine bind_congr fun v => ?_
@@ -189,20 +202,61 @@ theorem counted_mOfFn {Q α β : Type} (f : Q → α) :
         refine Fin.cases rfl (fun _ => rfl) i
       · ring
 
-/-- `Rewinding.counted_mOfFn` over a finite index type. -/
-theorem counted_mPi {Q α β : Type} (f : Q → α) {ι : Type} [Fintype ι]
-    (g : ι → OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ) :
-    (simulateQ (coins (S := ℕ) + counted f) (Fintype.mPi g)).run count =
-      (fun v : ι → β × ℕ => (fun i => (v i).1, count + ∑ i, (v i).2)) <$>
-        Fintype.mPi fun i => (simulateQ (coins (S := ℕ) + counted f) (g i)).run 0 := by
-  simp only [Fintype.mPi, simulateQ_map, StateT.run_map, counted_mOfFn, Functor.map_map]
+/-- `Rewinding.run_mOfFn_add` in the order of a `FinEnum` instance. -/
+theorem FinEnum.run_mPi_add {ι : Type} [Fintype ι] [FinEnum ι] {β : Type}
+    (g : ι → StateT ℕ ProbComp β) (hg : ∀ i, CounterAdditive (g i)) (s : ℕ) :
+    (FinEnum.mPi g).run s =
+      (fun v : ι → β × ℕ => (fun i => (v i).1, s + ∑ i, (v i).2)) <$>
+        FinEnum.mPi fun i => (g i).run 0 := by
+  simp only [FinEnum.mPi, StateT.run_map,
+    run_mOfFn_add (fun k => g ((FinEnum.equiv (α := ι)).symm k)) (fun k => hg _) s,
+    Functor.map_map]
   congr 1
   funext v
   simp only [Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_apply, Prod.mk.injEq]
   refine ⟨rfl, ?_⟩
   congr 1
   rw [Equiv.symm_symm]
-  exact (Equiv.sum_comp (Fintype.equivFin ι) fun k => (v k).2).symm
+  exact (Equiv.sum_comp (FinEnum.equiv (α := ι)) fun k => (v k).2).symm
+
+/-- `Rewinding.run_mOfFn_add` over a finite index type. -/
+theorem run_mPi_add {ι : Type} [Fintype ι] {β : Type} (g : ι → StateT ℕ ProbComp β)
+    (hg : ∀ i, CounterAdditive (g i)) (s : ℕ) :
+    (Fintype.mPi g).run s =
+      (fun v : ι → β × ℕ => (fun i => (v i).1, s + ∑ i, (v i).2)) <$>
+        Fintype.mPi fun i => (g i).run 0 :=
+  letI := Fintype.finEnum ι; FinEnum.run_mPi_add g hg s
+
+/-- Running a finite sequence of programs against a fixed acceptance function adds up their
+counters: each member runs from the counter its predecessors leave, and its law does not depend on
+that starting value except through the offset (`Rewinding.counted_run_add`). -/
+theorem counted_mOfFn {Q α β : Type} (f : Q → α) {n : ℕ}
+    (g : Fin n → OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ) :
+    (simulateQ (coins (S := ℕ) + counted f) (Fin.mOfFn n g)).run count =
+      (fun v : Fin n → β × ℕ => (fun i => (v i).1, count + ∑ i, (v i).2)) <$>
+        Fin.mOfFn n fun i => (simulateQ (coins (S := ℕ) + counted f) (g i)).run 0 := by
+  rw [simulateQ_fin_mOfFn]
+  exact run_mOfFn_add _ (fun i => counterAdditive_simulateQ f (g i)) count
+
+/-- `Rewinding.counted_mOfFn` in the order of a `FinEnum` instance. -/
+theorem FinEnum.counted_mPi {Q α β : Type} (f : Q → α) {ι : Type} [Fintype ι] [FinEnum ι]
+    (g : ι → OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ) :
+    (simulateQ (coins (S := ℕ) + counted f) (FinEnum.mPi g)).run count =
+      (fun v : ι → β × ℕ => (fun i => (v i).1, count + ∑ i, (v i).2)) <$>
+        FinEnum.mPi fun i => (simulateQ (coins (S := ℕ) + counted f) (g i)).run 0 := by
+  have hsim : simulateQ (coins (S := ℕ) + counted f) (FinEnum.mPi g) =
+      FinEnum.mPi fun i => simulateQ (coins (S := ℕ) + counted f) (g i) := by
+    simp only [FinEnum.mPi, simulateQ_map, simulateQ_fin_mOfFn]
+  rw [hsim]
+  exact FinEnum.run_mPi_add _ (fun i => counterAdditive_simulateQ f (g i)) count
+
+/-- `Rewinding.counted_mOfFn` over a finite index type. -/
+theorem counted_mPi {Q α β : Type} (f : Q → α) {ι : Type} [Fintype ι]
+    (g : ι → OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ) :
+    (simulateQ (coins (S := ℕ) + counted f) (Fintype.mPi g)).run count =
+      (fun v : ι → β × ℕ => (fun i => (v i).1, count + ∑ i, (v i).2)) <$>
+        Fintype.mPi fun i => (simulateQ (coins (S := ℕ) + counted f) (g i)).run 0 :=
+  letI := Fintype.finEnum ι; FinEnum.counted_mPi f g count
 
 /-- Fraction of complete challenge vectors accepted by `f`. -/
 @[expose] noncomputable def acceptRate [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]

@@ -32,6 +32,7 @@ public import VCVio.CryptoFoundations.Asymptotics.ReductionCost
 public import VCVio.CryptoFoundations.Asymptotics.Security
 public import VCVio.CryptoFoundations.CommitmentScheme
 public import VCVio.CryptoFoundations.CoordinateFork
+public import VCVio.CryptoFoundations.CoordinateFork.BlockChildren
 public import VCVio.CryptoFoundations.CoordinateFork.BlockFinder
 public import VCVio.CryptoFoundations.CoordinateFork.BlockOperational
 public import VCVio.CryptoFoundations.CoordinateFork.Extraction
@@ -228,8 +229,6 @@ public import VCVio.CryptoFoundations.IncomparableEncoding.Code
 public import VCVio.CryptoFoundations.IncomparableEncoding.Error
 public import VCVio.CryptoFoundations.IncomparableEncoding.NonMaximum
 public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Measure
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduction
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetSum
@@ -264,6 +263,7 @@ public import VCVio.CryptoFoundations.MerkleTree.BatchExtractability
 public import VCVio.CryptoFoundations.MerkleTree.Extractability
 public import VCVio.CryptoFoundations.MerkleTree.ExtractionKernel
 public import VCVio.CryptoFoundations.MerkleTree.Extractor
+public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 public import VCVio.CryptoFoundations.MerkleTree.HashForest.Binary
 public import VCVio.CryptoFoundations.MerkleTree.HashForest.Defs
 public import VCVio.CryptoFoundations.MerkleTree.Hashing.Binding
@@ -315,13 +315,16 @@ public import VCVio.CryptoFoundations.MerkleTree.Salted.HalfPreimage
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Instability
 public import VCVio.CryptoFoundations.PRF
 public import VCVio.CryptoFoundations.PRF.Asymptotic
+public import VCVio.CryptoFoundations.PRF.DomainTransport
 public import VCVio.CryptoFoundations.PRF.HiddenBit
+public import VCVio.CryptoFoundations.PRF.Perfect
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.CryptoFoundations.PRF.ResponseQueries
 public import VCVio.CryptoFoundations.PRG
 public import VCVio.CryptoFoundations.ReplayFork
 public import VCVio.CryptoFoundations.ReplayForkCost
 public import VCVio.CryptoFoundations.Rewinding.Basic
+public import VCVio.CryptoFoundations.Rewinding.BlockEager
 public import VCVio.CryptoFoundations.Rewinding.BlockRound
 public import VCVio.CryptoFoundations.Rewinding.Cost
 public import VCVio.CryptoFoundations.Rewinding.Eager
@@ -478,8 +481,10 @@ public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
 public import VCVio.OracleComp.Constructions.SampleableType
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
+public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.SchwartzZippel
+public import VCVio.OracleComp.Constructions.SampleableType.ZMod
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.OracleComp.Constructions.UniformPreimage
 public import VCVio.OracleComp.Constructions.UniformSelectMeasure
@@ -495,6 +500,7 @@ public import VCVio.OracleComp.EvalDist.DiscreteTVDistPi
 public import VCVio.OracleComp.EvalDist.List
 public import VCVio.OracleComp.EvalDist.ListSampling
 public import VCVio.OracleComp.EvalDist.Measure
+public import VCVio.OracleComp.EvalDist.PiSampling
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.FinRatPMF
 public import VCVio.OracleComp.HasQuery.Basic
@@ -534,6 +540,7 @@ public import VCVio.OracleComp.QueryTracking.Instability.Collision
 public import VCVio.OracleComp.QueryTracking.Iter
 public import VCVio.OracleComp.QueryTracking.ListCache
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+public import VCVio.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.History
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Relabel
 public import VCVio.OracleComp.QueryTracking.MeasuredProgram
@@ -596,6 +603,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedPotential
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
+public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshKeys
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed.CacheExtension
@@ -633,6 +641,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Relabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Relabel.Match
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Routing
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
+public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
@@ -665,7 +674,6 @@ public import VCVio.OracleComp.QueryTracking.WriterCost.Meter
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
 public import VCVio.OracleComp.ReachableWhen
 public import VCVio.OracleComp.RunIO
-public import VCVio.OracleComp.Runtime
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.SimSemantics.Batch
@@ -699,6 +707,11 @@ public import VCVio.OracleComp.SimSemantics.Wiring
 public import VCVio.OracleComp.SimSemantics.WriterT.Core
 public import VCVio.OracleComp.SimSemantics.WriterT.Measure
 public import VCVio.OracleComp.SimSemantics.WriterT.PreservesInv
+public import VCVio.OracleComp.StatefulOracle.Basic
+public import VCVio.OracleComp.StatefulOracle.CachedBound
+public import VCVio.OracleComp.StatefulOracle.FreshKeys
+public import VCVio.OracleComp.StatefulOracle.Programmable
+public import VCVio.OracleComp.StatefulOracle.Stages
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.Traversal
 public import VCVio.Prelude.Core
@@ -719,6 +732,7 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 public import VCVio.ProgramLogic.Relational.SimulateQ.Resource
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
+public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBadCoupling
 public import VCVio.ProgramLogic.Relational.WP.Probabilistic
 public import VCVio.ProgramLogic.Relational.WP.Qualitative
 public import VCVio.ProgramLogic.Relational.WP.Quantitative
@@ -743,7 +757,10 @@ public import VCVio.ProgramLogic.Tactics.Unary.Internals
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Driver
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Rules
 public import VCVio.ProgramLogic.Tactics.Unary.Internals.Steps
+public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
+public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
 public import VCVio.ProgramLogic.Unary.Examples
+public import VCVio.ProgramLogic.Unary.HandlerRuns
 public import VCVio.ProgramLogic.Unary.HandlerSpecs
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
 public import VCVio.ProgramLogic.Unary.HoareTriple
@@ -757,6 +774,7 @@ public import VCVio.ProgramLogic.Unary.WP.NecessarySpecs
 public import VCVio.ProgramLogic.Unary.WP.OracleMeasure
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
+public import VCVio.ProgramLogic.Unary.WP.Run
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.Combinators
 public import VCVio.Quantum.Comp.GradedRuntime

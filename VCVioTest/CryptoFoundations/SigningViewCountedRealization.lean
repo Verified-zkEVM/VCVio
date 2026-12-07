@@ -6,6 +6,7 @@ Authors: VCVio Contributors
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
+public import VCVio.OracleComp.QueryTracking.RunLog
 public import Mathlib.Algebra.FreeMonoid.Basic
 
 /-!
@@ -14,6 +15,9 @@ public import Mathlib.Algebra.FreeMonoid.Basic
 A macro port expands into two physical target queries in a fixed order.
 An injected adaptive client still receives the same raw error or successful reply.
 The target secret-key carrier is arbitrary, while the source stores only Unit.
+
+A second, adaptive realization `branching` chooses its later queries from its first answer. Its two
+paths make different queries, and when each query is charged its input, every run costs 3.
 -/
 
 public section
@@ -90,6 +94,57 @@ theorem swapped_cost_ne (n : Nat) :
     simpa [expand_apply, costed_bind, costed_query, costed_pure, targetCost, AddWriterT.runAdd,
       WriterT.run_bind, monad_norm] using hrun
   simpa using congrArg FreeAddMonoid.toList hword
+
+/-! ## An adaptive realization with a fixed cost -/
+
+/-- A target oracle with natural-number inputs and Boolean answers. `branching_compose` charges
+each query by its input. -/
+abbrev Coins := OracleSpec.ofFn (fun _ : Nat => Bool)
+
+/-- Query input 1, then make one query of input 2 or two queries of input 1. -/
+@[expose, simps -isSimp]
+def branching : QueryImpl (Unit →ₒ Unit) (OracleComp Coins) where
+  toFun _ := do
+    let b ← Coins.query 1
+    if b then
+      let _ ← Coins.query 2
+      return ()
+    else
+      let _ ← Coins.query 1
+      let _ ← Coins.query 1
+      return ()
+
+/-- The charge condition of `QueryImpl.mapHom_simulateQ_withAddCost_of_compose` fixes the cost of
+every run, not the number of its target queries. `branching` makes two charged target queries on
+one path and three on the other (`runLog_branching_true`, `runLog_branching_false`), and every run
+costs 3. -/
+theorem branching_compose :
+    (QueryImpl.id' Coins).withAddCost (fun n : Nat => n) ∘ₛ branching =
+      branching.withAddCost (fun _ => (3 : Nat)) := by
+  ext q : 1
+  apply WriterT.ext
+  simp only [QueryImpl.apply_compose, QueryImpl.withAddCost_apply, branching_apply]
+  simp only [bind_pure_comp, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+    OracleQuery.cont_query, QueryImpl.withAddCost_apply, AddWriterT.addTell, QueryImpl.id'_apply,
+    map_bind, id_map, simulateQ_ite, simulateQ_map, bind_assoc, WriterT.run_bind, WriterT.run_tell,
+    WriterT.run_liftM, bind_map_left, one_mul, Prod.mk.eta, id_map', pure_bind, Functor.map_map,
+    mul_one]
+  refine bind_congr fun b => ?_
+  cases b <;> simp [WriterT.run_bind, map_bind, bind_map_left] <;> rfl
+
+/-- With every answer `true`, `branching` queries input 1 and then input 2. -/
+theorem runLog_branching_true :
+    runLog (QueryImpl.ofFn (spec := Coins) fun _ => true) (branching ()) =
+      [⟨1, true⟩, ⟨2, true⟩] := by
+  simp [branching_apply]
+
+/-- With every answer `false`, `branching` queries input 1 three times. -/
+theorem runLog_branching_false :
+    runLog (QueryImpl.ofFn (spec := Coins) fun _ => false) (branching ()) =
+      [⟨1, false⟩, ⟨1, false⟩, ⟨1, false⟩] := by
+  simp [branching_apply]
+
+/-! ## The macro realization in a signing experiment -/
 
 /-- One phase's charges move through the expansion for every program of that phase. -/
 example (phase : Phase) {α : Type} (body : OracleComp Source α) :

@@ -18,17 +18,68 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
 
 /-!
-# Relational program-logic baseline
+# Relational Triples for Oracle Computations
 
-This file defines `RelTriple` via the generic two-monad algebra interface `MAlgRelOrdered`,
-instantiated for `OracleComp` with measure coupling semantics: `CouplingPost oa ob R` asks for a
-coupling of the two output measures, each observed in the discrete structure on its output type,
-under which `R` holds almost everywhere.
+This file defines the relational program logic for `OracleComp`, which compares two computations,
+for example two games in a game-hopping proof. The judgment `RelTriple oa ob R` holds when some
+coupling of the output distributions of `oa` and `ob` gives probability 1 to the pairs `(a, b)`
+with `R a b`. A coupling is a distribution on `α × β` whose two marginals are the output
+distributions `𝒟[oa]` and `𝒟[ob]`. The two computations may query different oracles and return
+values of different types. Their output distributions depend on the answer distributions given by
+the `AnswerMeasure` instances of the two oracle specifications.
 
-Countable oracle response types make every output measure concentrate on the countable structural
-support, which supplies the countable choice behind the sequential rule. The anchoring and
-bijection rules additionally need uniform response measures, under which every structurally
-reachable output has positive mass.
+With `R` equality, a relational triple says that `oa` and `ob` have the same output distribution.
+With a general `R`, it bounds the probability of an event of `oa` by the probability of a related
+event of `ob`. This is the coupling judgment of pRHL (probabilistic relational Hoare logic) with
+no precondition.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.Relational.RelPost α β`: relations `α → β → Prop`, used as
+  postconditions.
+* `OracleComp.ProgramLogic.Relational.EqRel α`: equality on `α` as a postcondition.
+* `OracleComp.ProgramLogic.Relational.CouplingPost oa ob R`: some coupling of the output
+  distributions of `oa` and `ob` gives probability 1 to `R`.
+* `OracleComp.ProgramLogic.Relational.instMAlgRelOrdered`: the relational monad algebra on
+  `OracleComp` whose relational weakest precondition is `CouplingPost`.
+* `OracleComp.ProgramLogic.Relational.RelWP`, `OracleComp.ProgramLogic.Relational.RelTriple`:
+  the relational weakest precondition and the relational triple of that algebra. Both are
+  equivalent to `CouplingPost`.
+* `OracleComp.ProgramLogic.Relational.instAnchored`: when one side is `pure a`, the relational
+  weakest precondition holds exactly when every possible output of the other side is related
+  to `a`.
+
+## Main statements
+
+* `OracleComp.ProgramLogic.Relational.relTriple_bind`: relate the first steps by `R`, then relate
+  the continuations on every pair satisfying `R`.
+* `OracleComp.ProgramLogic.Relational.relTriple_refl`: a computation is related to itself by
+  equality.
+* `OracleComp.ProgramLogic.Relational.relTriple_post_mono`: a triple holds for every weaker
+  postcondition.
+* `OracleComp.ProgramLogic.Relational.relTriple_prod`: if every possible output of `oa` satisfies
+  `P` and every possible output of `ob` satisfies `Q`, the triple holds for `P a ∧ Q b`.
+* `OracleComp.ProgramLogic.Relational.relTriple_eqRel_of_evalDistEq`,
+  `OracleComp.ProgramLogic.Relational.evalDistEq_of_relTriple_eqRel`: a triple with equality as
+  postcondition is the same as equality of the output distributions.
+* `OracleComp.ProgramLogic.Relational.prEvent_le_of_relTriple`: if `R a b` and `p a` imply `q b`,
+  then the probability of `p` under `oa` is at most the probability of `q` under `ob`.
+* `OracleComp.ProgramLogic.Relational.relTriple_query_bij`,
+  `OracleComp.ProgramLogic.Relational.relTriple_uniformSample_bij`: two uniform queries to the
+  same oracle, or two uniform samples, are coupled along any bijection `f`, which relates `a`
+  to `f a`. This is the `rnd` rule of EasyCrypt.
+
+## Implementation notes
+
+`CouplingPost` gives the output types the discrete measurable structure, in which every set is
+measurable. `CouplingPost` needs only the `AnswerMeasure` instances. `instMAlgRelOrdered`, and
+with it `RelWP`, `RelTriple` and the rules about them, also need countable answer types. Then
+every output distribution is concentrated on the countable set of possible outputs, which
+supplies the countable choice of couplings behind the bind rule.
+
+The anchoring instance `instAnchored` and the query bijection rules need uniform answer
+measures (`UniformAnswerMeasure`), under which every possible output has positive probability.
+`instAnchored` also needs finite answer types.
 -/
 
 @[expose] public section
@@ -42,7 +93,8 @@ namespace OracleComp.ProgramLogic.Relational
 
 open OracleSpec ExpectationWP
 
-/-- Relational postconditions over two output spaces. -/
+/-- A relational postcondition: a relation between an output of type `α` of the first
+computation and an output of type `β` of the second. -/
 abbrev RelPost (α : Sort w) (β : Sort x) := α → β → Prop
 
 /-- Equality relation helper for same-type outputs. -/
@@ -68,9 +120,10 @@ section measureSpec
 
 variable [AnswerMeasure spec₁] [AnswerMeasure spec₂]
 
-/-- Coupling-based semantic relational WP for `OracleComp`: some coupling of the two output
-measures, each observed in the discrete structure on its output type, satisfies `R` almost
-everywhere. -/
+/-- `CouplingPost oa ob R` holds when some coupling of the output distributions `𝒟[oa]` and
+`𝒟[ob]` gives probability 1 to the pairs `(a, b)` with `R a b`. A coupling is a distribution on
+`α × β` whose two marginals are `𝒟[oa]` and `𝒟[ob]`. Both output types carry the discrete
+measurable structure, in which every set is measurable. -/
 def CouplingPost (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   letI : MeasurableSpace α := ⊤
   letI : MeasurableSpace β := ⊤
@@ -122,17 +175,25 @@ theorem CouplingPost.bind {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ 
   (ExpectationWP.couplingAlgebra (OracleComp spec₁) (OracleComp spec₂)).rwp_bind_le
     oa ob fa fb post h
 
-/-- Relational algebra instance for `OracleComp`: PolyFun's coupling algebra, whose relational
-weakest precondition is `CouplingPost`. Countable response types supply `CountableEvalDist`. -/
+/-- The relational monad algebra on `OracleComp spec₁` and `OracleComp spec₂` with values in
+`Prop`, given by PolyFun's coupling algebra `ExpectationWP.couplingAlgebra`. Its relational
+weakest precondition is `CouplingPost`. The coupling algebra needs every output distribution to
+be concentrated on a countable set (`CountableEvalDist`), which countable answer types give. -/
 noncomputable instance instMAlgRelOrdered :
     MAlgRelOrdered (OracleComp spec₁) (OracleComp spec₂) Prop :=
   ExpectationWP.couplingAlgebra _ _
 
-/-- Relational weakest precondition induced by `MAlgRelOrdered` for `OracleComp`. -/
+/-- The relational weakest precondition of `instMAlgRelOrdered`. It is the proposition
+`CouplingPost oa ob R` (`relWP_iff_couplingPost`): some coupling of the output distributions
+of `oa` and `ob` gives probability 1 to `R`. -/
 abbrev RelWP (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   MAlgRelOrdered.RelWP (m₁ := OracleComp spec₁) (m₂ := OracleComp spec₂) (l := Prop) oa ob R
 
-/-- Relational Hoare-style triple with implicit precondition `True`. -/
+/-- `RelTriple oa ob R` holds when some coupling of the output distributions of `oa` and `ob`
+gives probability 1 to the pairs `(a, b)` with `R a b`. It is the triple of
+`instMAlgRelOrdered` with precondition `True`; `relTriple_iff_relWP` and
+`relWP_iff_couplingPost` unfold it to `CouplingPost oa ob R`. With `R = EqRel α` it says that
+`oa` and `ob` have the same output distribution (`evalDistEq_of_relTriple_eqRel`). -/
 abbrev RelTriple (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (R : RelPost α β) : Prop :=
   MAlgRelOrdered.Triple (m₁ := OracleComp spec₁) (m₂ := OracleComp spec₂) (l := Prop) True oa ob R
 
@@ -191,9 +252,9 @@ theorem relTriple_prod {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     ⟨hP z.1 hz.1, hQ z.2 hz.2⟩⟩
 
 /-- The independent product coupling relates any two computations by the constantly true
-postcondition. This discharges any `RelTriple` goal whose postcondition is structurally
-`fun _ _ => True` and is the foundation of the trivial-leaf closer in
-`tryCloseRelGoalImmediate`. -/
+postcondition. This discharges any `RelTriple` goal whose postcondition is
+`fun _ _ => True`, and `relTriple_post_const` extends it to every postcondition that always
+holds. -/
 lemma relTriple_true (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) :
     RelTriple oa ob (fun _ _ => True) :=
   relTriple_post_mono (relTriple_prod (P := fun _ ↦ True) (Q := fun _ ↦ True)
@@ -598,9 +659,10 @@ variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
 
 /-- Anchoring instance for the qualitative `Prop`-valued relational logic on `OracleComp`.
 
-When one of the two computations is `pure`, the relational coupling logic collapses to the
-unary support-based logic of the other side. Every reachable output has positive mass under
-uniform response measures, so an almost-sure relation holds at every possible output.
+When one of the two computations is `pure a`, the relational weakest precondition holds exactly
+when every possible output of the other side is related to `a`. The instance assumes uniform
+answer measures and finite answer types. Every possible output then has positive probability.
+A relation that holds with probability 1 therefore holds at every possible output.
 
 The unary sides are the qualitative support readings (`MonadAttach.toWPMonadDemonic`,
 `VCVio/ProgramLogic/Unary/HoarePropTriple.lean`); `open scoped OracleComp.Necessary` installs

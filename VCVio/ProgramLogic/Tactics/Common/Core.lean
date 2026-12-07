@@ -18,7 +18,23 @@ public import VCVio.EvalDist.ProbabilityNotation
 /-!
 # VCGen Planner Core
 
-Shared planning infrastructure for the unary and relational VCGen tactics.
+This file holds the infrastructure that the unary and relational VCGen tactics share: planned
+steps with replay text, bounded passes, speculative previews, timing counters, and recognizers
+for the shapes of goals and computations. It also registers the options below, which a user sets
+with `set_option` around a proof.
+
+## Options
+
+* `vcvio.vcgen.maxPasses` (default `64`): the number of passes that one run of `rvcgen`,
+  `rvcgen?` or a finishing pass may take. A run that could still make progress after this many
+  passes fails with an error.
+* `vcvio.vcgen.traceSteps` (default `false`): log each step that `vcstep?`, `rvcstep?` and
+  `rvcgen?` choose, with its replay text and the goal counts before and after it. Where the
+  planner compared several candidates, it also logs the others that succeeded.
+* `vcvio.vcgen.time` (default `false`): after each run of `rvcgen`, its variants or `rvcfinish`,
+  report the time spent in each phase and the hits and misses of the cache of backward rules
+  built from `@[vcspec]` entries.
+* `vcvio.vcgen.traceCachedRules` (default `false`): log each hit and miss in that cache.
 -/
 
 public meta section
@@ -27,29 +43,24 @@ open Lean Elab Tactic Meta
 
 namespace OracleComp.ProgramLogic
 
-/-- Maximum number of exhaustive planner passes before requiring manual stepping. -/
+/-- Maximum number of passes in one exhaustive run. A run that could continue past it fails with
+an error that suggests raising the limit or stepping manually. -/
 register_option vcvio.vcgen.maxPasses : Nat := {
   defValue := 64
-  descr := "Maximum number of exhaustive pvcgen/rvcgen passes before requiring manual stepping."
+  descr := "Maximum number of exhaustive rvcgen passes before requiring manual stepping."
 }
 
-/-- Emit the selected steps, goal counts, and planner choice notes. -/
+/-- Log the steps that the planner-backed `?` tactics choose, with goal counts and the other
+candidates that succeeded. -/
 register_option vcvio.vcgen.traceSteps : Bool := {
   defValue := false
-  descr := "Emit opt-in trace messages for chosen pvcgen/rvcgen planned steps."
-}
-
-/-- Hand quantitative triples to core `vcgen` in exhaustive `pvcgen`. -/
-register_option vcvio.vcgen.core : Bool := {
-  defValue := true
-  descr := "Let exhaustive `pvcgen` step quantitative triples with core `vcgen` and the `@[spec]` \
-    rules of the lower reading before VCVio's own structural steps."
+  descr := "Emit opt-in trace messages for chosen vcstep?/rvcgen planned steps."
 }
 
 /-- Collect and report elapsed time for VCGen planner phases. -/
 register_option vcvio.vcgen.time : Bool := {
   defValue := false
-  descr := "Emit cumulative timing for internal pvcgen/rvcgen planner phases."
+  descr := "Emit cumulative timing for internal rvcgen planner phases."
 }
 
 /-- Trace hits and misses in the registered backward-rule cache. -/
@@ -366,29 +377,42 @@ def trailingArgs? (e : Expr) (n : Nat) : Option (Array Expr) :=
 def findAppWithHead? (head : Name) (e : Expr) : Option Expr :=
   (e.find? fun e' => e'.consumeMData.getAppFn.isConstOf head).map Expr.consumeMData
 
+/-- Find an application of the named constant inside an expression, ignoring metadata, without
+looking inside a `∀`, `fun` or `let`. The relational goal-part extractors use this: a goal is a
+relational judgment when the judgment occurs outside its binders, so a continuation goal
+`∀ a b, R a b → RelTriple (f a) (f b) S` becomes one once its binders are introduced. Read under
+the binders, the judgment can mention their bound variables, and rules elaborated against the goal
+do not see its postcondition. -/
+def findAppWithHeadOutsideBinders? (head : Name) (e : Expr) : Option Expr :=
+  (e.findExt? fun e' =>
+    if e'.consumeMData.getAppFn.isConstOf head then .found
+    else if e'.isBinding || e'.isLet then .done
+    else .visit).map Expr.consumeMData
+
 /-- Extract both computations and the postcondition from a support or quantitative
 relational triple. -/
 def relTripleGoalParts? (target : Expr) : Option (Expr × Expr × Expr) := do
-  if let some app := findAppWithHead? ``OracleComp.ProgramLogic.Relational.RelTriple target then
+  if let some app :=
+      findAppWithHeadOutsideBinders? ``OracleComp.ProgramLogic.Relational.RelTriple target then
     let args ← trailingArgs? app 3
     let #[oa, ob, post] := args | none
     some (oa, ob, post)
   else
-    let app ← findAppWithHead? ``VCVio.ProgramLogic.RelTriple target
+    let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.RelTriple target
     let args ← trailingArgs? app 6
     let #[_pre, oa, ob, post, _epost₁, _epost₂] := args | none
     some (oa, ob, post)
 
 /-- Extract both computations and the postcondition from a relational weakest precondition. -/
 def relWPGoalParts? (target : Expr) : Option (Expr × Expr × Expr) := do
-  let app ← findAppWithHead? ``OracleComp.ProgramLogic.Relational.RelWP target
+  let app ← findAppWithHeadOutsideBinders? ``OracleComp.ProgramLogic.Relational.RelWP target
   let args ← trailingArgs? app 3
   let #[oa, ob, post] := args | none
   some (oa, ob, post)
 
 /-- Extract a quantitative relational triple's precondition, computations, and postcondition. -/
 def stdDoRelTripleGoalParts? (target : Expr) : Option (Expr × Expr × Expr × Expr) := do
-  let app ← findAppWithHead? ``VCVio.ProgramLogic.RelTriple target
+  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.RelTriple target
   let args ← trailingArgs? app 6
   let #[pre, oa, ob, post, _epost₁, _epost₂] := args | none
   some (pre, oa, ob, post)

@@ -178,9 +178,10 @@ index universes, one shared response universe, and `α` in that response univers
 leaves the index universes free, and `simulateQ` forces `α` into the target monad's source
 universe.
 
-When adding such a law, add a nonzero-universe consumer alongside it. `VCVioTest/UniversePolymorphism.lean`
-is the in-repo canary, and the downstream scratch-consumer CI job builds one from outside
-the package.
+When adding such a law, add a canary that uses it at nonzero universes to
+`VCVioTest/UniversePolymorphism.lean`. Each law needs its own canary, because a declaration can
+acquire a universe restriction on its own even when it shares a binder with laws that already have
+one. The downstream scratch-consumer CI job builds one from outside the package.
 
 ## Proof Patterns
 
@@ -514,3 +515,16 @@ The fix is source organisation, not an option (`deprecated.oldSectionVars` is de
 `variable` line states only what the theorems in its scope share, per-declaration binders or a
 narrower `section` carry the rest, derivable assumptions are derived in proofs, and `omit` marks
 the genuine exception. See *Section Variables* in `CONTRIBUTING.md`.
+
+### 32. An identifier-shaped syntax atom reserves the word everywhere
+
+A string atom in `syntax`, `macro` or `notation` that looks like an identifier, such as `"as"` in
+`syntax "vcstep" "as" "⟨" …`, is added to the token table, and every file that imports the module
+then reads it as a keyword: a binder `as`, an alternative `| left i =>` or an argument named
+`result` no longer parses. Lean exempts only the leading atom of a tactic (or other category whose
+leading identifiers are not reserved). Write any other identifier-shaped atom as `&"as"`, which
+matches the word without reserving it. An atom that follows a `term` cannot be written that way,
+because the term parser reads the word as an application argument: use a word that core Lean
+already reserves (`using`, `with`, `at`, `in`) or put the clause before the term, as in
+`vcstep as ⟨x, hx⟩ using cut`. `VCVioTest/ReservedIdentifiers.lean` fails if a module of `VCVio`
+or `ToMathlib` adds such a token.

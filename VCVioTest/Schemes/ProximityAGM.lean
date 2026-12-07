@@ -11,7 +11,8 @@ public import Mathlib.Algebra.Field.ZMod
 /-! # Proximity fixtures over the field of order 101
 
 Multiplication supplies the pairing and both generators are one. The tests check:
-- the forgetful map and the good reduction's lazy-cache computation on a one-hash adversary;
+- the forgetful map, both reductions' lazy-cache computations and the query bounds on a one-hash
+  adversary;
 - the two collision events: an affine combination of two signatures on one slot is an affine
   collision; a cross-slot forgery at dimension zero, and a coefficient on a hash reply, are
   collisions of vectors but not affine collisions;
@@ -61,7 +62,7 @@ private theorem oneHash_raw (pk : K) :
       let h ← (Proximity.AGM.rawSpec K Bool K 0).query (.inl (.inr (none, false)))
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
-    Proximity.AlgebraicAdversary.rawMain, oneHash, sourceOracle,
+    Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle,
     output, Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
@@ -102,6 +103,24 @@ private theorem oneHash_good (X Y : K) :
     OracleComp.liftComp_liftM_query _ _
   simp [hquery]
 
+private theorem oneHash_bad (X Y : K) :
+    Proximity.badReduction oneHash 1 X 1 Y = (do
+      let _κ ← ($ᵗ K : ProbComp K)
+      let r ← $ᵗ (K × K)
+      return -r.2 / r.1) := by
+  have hstep (κ : K) :
+      (indexedWeightedOracle (Proximity.terms (F := K) (Slot := Bool) (dimension := 0))
+        (fun r : K × K => r.1 * X + r.2)
+        (fun _ r => κ * (r.1 * X + r.2)) (fun _ => ((0 : K), (0 : K))) (fun _ => id)
+        (.inl (.inr (none, false)))).run [(0, 0)] =
+      (fun r : K × K => (r.1 * X + r.2, [(0, 0), (0, 0)])) <$>
+        ((Proximity.Index Bool 0 →ₒ (K × K)).query (none, false) :
+          OracleComp (unifSpec + (Proximity.Index Bool 0 →ₒ (K × K))) (K × K)) := rfl
+  simp [Proximity.badReduction, Proximity.AGM.badProgram, Proximity.AGM.program,
+    weightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
+    extend, evaluate, Proximity.AGM.initialInput, sourceInputs, Proximity.terms, weightedQuery,
+    Proximity.AGM.coefficients, QueryImpl.simulateQ_add_liftM_right, hstep]
+
 /-- The direct scheme is perfectly complete over `ZMod 101`, for every dimension and for
 arbitrary natural-number slots, using the standard shared random-oracle runtime. -/
 theorem perfectlyComplete (dimension : ℕ) :
@@ -111,7 +130,9 @@ theorem perfectlyComplete (dimension : ℕ) :
   Proximity.perfectlyComplete _ _
 
 /-- A certified one-hash fixture forgets to the literal hash-and-return program; its good
-reduction samples one scalar and returns that scalar divided by itself, reusing the cache. -/
+reduction samples one scalar and returns that scalar divided by itself, reusing the cache. Its
+bad reduction, after its signing key, samples the hashed slot's table pair `(a, b)` once, reusing
+the cache for the target, and returns `-b / a`. -/
 theorem one_hash_adversary_exists :
     ∃ A : Proximity.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101) 0
       (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1,
@@ -120,8 +141,22 @@ theorem one_hash_adversary_exists :
           (.inl (.inr (none, false)))
         pure ((0, false), h))) ∧
       (∀ X Y, Proximity.goodReduction A 1 X 1 Y =
-        (fun ρ : ZMod 101 => ρ / ρ) <$> ($ᵗ (ZMod 101))) :=
-  ⟨oneHash, oneHash_raw, oneHash_good⟩
+        (fun ρ : ZMod 101 => ρ / ρ) <$> ($ᵗ (ZMod 101))) ∧
+      (∀ X Y, Proximity.badReduction A 1 X 1 Y = (do
+        let _κ ← ($ᵗ (ZMod 101) : ProbComp (ZMod 101))
+        let r ← $ᵗ (ZMod 101 × ZMod 101)
+        return -r.2 / r.1)) :=
+  ⟨oneHash, oneHash_raw, oneHash_good, oneHash_bad⟩
+
+/-- `Proximity.AlgebraicAdversary.QueryBound` is satisfiable: the one-hash fixture makes one hash
+request and no signing request, at every key. -/
+theorem queryBound_satisfiable :
+    ∃ A : Proximity.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101) 0
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1, A.QueryBound 1 0 := by
+  refine ⟨oneHash, fun pk => ?_⟩
+  simp [Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle, output,
+    Explained.ofVectors, Proximity.AGM.initialInput, sourceInputs, extend, evaluate,
+    Proximity.AGM.isHash, Proximity.AGM.isSign, OracleComp.isQueryBoundP_map_iff]
 
 /-- The source collision predicate can hold with no replies: the zero vector equals the
 empty signing combination, independently of the signature and the random-oracle values. -/
@@ -213,7 +248,7 @@ private theorem twoSign_raw (pk : K) :
       let σ₁ : K ← (Proximity.AGM.rawSpec K Bool K 1).query (.inr (![1], false))
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
-    Proximity.AlgebraicAdversary.rawMain, twoSign, sourceOracle,
+    Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, twoSign, sourceOracle,
     Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
