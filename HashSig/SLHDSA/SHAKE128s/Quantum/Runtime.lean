@@ -95,17 +95,6 @@ theorem simulate_address {α : Type} (covers : ∀ x : Address B, x.bytes ∈ D)
         pure_bind]
       apply ih
 
-/-- On a supported classical phase the compiled branch acts on the entire register by
-the output probability of the domain-restricted raw computation. -/
-theorem branch_phase_restricted {α : Type} (covers : ∀ x : Address B, x.bytes ∈ D) (W : QReg)
-    (table : D → FIPS205.Answer) (p : OracleComp (Game.World FIPS205.Answer) α)
-    (hp : AllQueriesSatisfy p (Sum.elim (fun _ => True) (· ∈ D))) (a : α) :
-    ((additiveOracleRuntime table).run₂ .instruments
-        (AdditiveOracle.phase (address D covers) W p)).branch a =
-      ((Pr{let z ← (simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn table))
-        (restrictRandomOracleQueries D p hp))}[z = a]).toReal : ℂ) • LinearMap.id := by
-  rw [AdditiveOracle.branch_phase, simulate_address covers table p hp]
-
 private abbrev Phase (D : Finset Bytes) (B : ℕ) (E : QReg) :=
   {α : Type} → OracleComp (Game.World FIPS205.Answer) α → Wire D B E α
 
