@@ -95,6 +95,15 @@ refactor(OracleComp)!: rename the query constructors
 docs: clarify contribution rules
 ```
 
+For a public declaration or import that moves, changes incompatibly or disappears, add a short
+Markdown entry in `docs/upgrades/pending/`. Choose a filename identifying the change. Give the old
+name, the replacement or removal, and a concrete caller edit. The PR check pairs a new entry with
+the breaking-change title marker. During review, inspect the module diff and declaration report
+for unmarked changes, including namespace moves that keep the same short name.
+
+At a toolchain bump, collect the pending entries into the new tag's upgrade notes, add the tag to
+the index, and remove the collected files in the same PR.
+
 ### Description
 
 Complete the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Keep the description proportional to
