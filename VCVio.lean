@@ -35,6 +35,7 @@ public import VCVio.CryptoFoundations.CoordinateFork
 public import VCVio.CryptoFoundations.CoordinateFork.BlockChildren
 public import VCVio.CryptoFoundations.CoordinateFork.BlockFinder
 public import VCVio.CryptoFoundations.CoordinateFork.BlockOperational
+public import VCVio.CryptoFoundations.CoordinateFork.BlockTreeFinder
 public import VCVio.CryptoFoundations.CoordinateFork.Extraction
 public import VCVio.CryptoFoundations.CoordinateFork.Finder
 public import VCVio.CryptoFoundations.CoordinateFork.Operational
@@ -326,6 +327,7 @@ public import VCVio.CryptoFoundations.ReplayForkCost
 public import VCVio.CryptoFoundations.Rewinding.Basic
 public import VCVio.CryptoFoundations.Rewinding.BlockEager
 public import VCVio.CryptoFoundations.Rewinding.BlockRound
+public import VCVio.CryptoFoundations.Rewinding.BlockSemantics
 public import VCVio.CryptoFoundations.Rewinding.Cost
 public import VCVio.CryptoFoundations.Rewinding.Eager
 public import VCVio.CryptoFoundations.Rewinding.Extraction

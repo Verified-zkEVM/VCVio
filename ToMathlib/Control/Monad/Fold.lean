@@ -12,6 +12,7 @@ public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.FinEnum
 public import Mathlib.Control.Basic
+public import PolyFun.Control.Monad.Hom
 
 /-!
 # `Fin`-indexed monadic sequencing
@@ -27,7 +28,8 @@ equality between two sequenced runs needs the same instance on both sides.
 `Fintype.mPi` is `FinEnum.mPi` under the order `Fintype.equivFin` chooses (`Fintype.finEnum`), for
 index types with no chosen order; it is noncomputable. Over an index type with one element either
 is the computation at that element (`FinEnum.mPi_unique`, `Fintype.mPi_unique`), and over an empty
-one either returns the empty function (`FinEnum.mPi_of_isEmpty`, `Fintype.mPi_of_isEmpty`).
+one either returns the empty function (`FinEnum.mPi_of_isEmpty`, `Fintype.mPi_of_isEmpty`). All of
+them commute with monad morphisms (`MonadHom.mmap_mOfFn`, `FinEnum.mmap_mPi`, `MonadHom.mmap_mPi`).
 `List.mapM_eq_ofFn_mOfFn` writes `List.mapM` as the list of results of a `Fin.mOfFn`.
 -/
 
@@ -149,6 +151,32 @@ theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawf
     {ι : Type} [Fintype ι] (g : ι → m α) (f : ι → α → β) :
     (fun v i ↦ f i (v i)) <$> Fintype.mPi g = Fintype.mPi (fun i ↦ f i <$> g i) :=
   letI := Fintype.finEnum ι; FinEnum.mPi_map g f
+
+/-- Sequencing a finite family commutes with monad morphisms. -/
+theorem MonadHom.mmap_mOfFn {m : Type u → Type v} {n : Type u → Type w} [Monad m] [LawfulMonad m]
+    [Monad n] [LawfulMonad n] (φ : m →ᵐ n) {α : Type u} :
+    ∀ {k : ℕ} (f : Fin k → m α), φ (Fin.mOfFn k f) = Fin.mOfFn k fun i => φ (f i)
+  | 0, f => by simp [Fin.mOfFn]
+  | k + 1, f => by
+      simp only [Fin.mOfFn, φ.mmap_bind, φ.mmap_pure]
+      congr 1
+      funext a
+      have ih := MonadHom.mmap_mOfFn φ (fun i => f i.succ)
+      simp only at ih
+      rw [ih]
+
+/-- Running a family of computations in the order of a `FinEnum` instance commutes with monad
+morphisms. -/
+theorem FinEnum.mmap_mPi {m : Type u → Type v} {n : Type u → Type w} [Monad m] [LawfulMonad m]
+    [Monad n] [LawfulMonad n] (φ : m →ᵐ n) {α : Type u} {ι : Type} [FinEnum ι] (f : ι → m α) :
+    φ (FinEnum.mPi f) = FinEnum.mPi fun i => φ (f i) := by
+  simp only [FinEnum.mPi, MonadHom.mmap_map, MonadHom.mmap_mOfFn]
+
+/-- Running a finite family of computations independently commutes with monad morphisms. -/
+theorem MonadHom.mmap_mPi {m : Type u → Type v} {n : Type u → Type w} [Monad m] [LawfulMonad m]
+    [Monad n] [LawfulMonad n] (φ : m →ᵐ n) {α : Type u} {ι : Type} [Fintype ι] (f : ι → m α) :
+    φ (Fintype.mPi f) = Fintype.mPi fun i => φ (f i) :=
+  letI := Fintype.finEnum ι; FinEnum.mmap_mPi φ f
 
 /-- Mapping a monadic function over a list is running it at the entries of the list, as a family
 indexed by positions, and listing the results. -/
