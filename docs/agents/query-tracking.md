@@ -44,6 +44,13 @@ uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
 
+A reduction that guesses which query is the bad one uses
+`OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
+a computation with a total query bound `q`, the probability that some logged query satisfies an
+event is at most `q` times the probability that the one at a uniform index of `Fin (max q 1)`
+does. The same bound for any computation returning lists of at most `q` entries is
+`prEvent_exists_mem_le_mul_prEvent_getD` (`Constructions/SampleableType/GuessIndex.lean`).
+
 The structural `QueryCache.log_consistent_append`, `log_consistent_cacheQuery_append`,
 `cache_covered_append`, `cache_covered_cacheQuery_append`, and `domain_bound_cacheQuery` lemmas
 in `CachingLoggingOracle.lean` transport cache/log hypotheses without probability assumptions
@@ -109,6 +116,8 @@ universe.
 | File | Role |
 |------|------|
 | `VCVio/OracleComp/QueryTracking/WriterCost.lean` | `AddWriterT` cost facts and `QueryImpl` writer-cost instrumentation |
+| `VCVio/OracleComp/QueryTracking/WriterCost/Fusion.lean` | Interpreting a program whose queries are charged. Charging and then interpreting agrees with interpreting by the charged handler. A realization whose every run costs the query's charge moves the charge to the target interface |
+| `VCVio/OracleComp/QueryTracking/WriterCost/Meter.lean` | `IsMetered`: a cost-writer program whose written cost is the ordered weight of its queries, read by a passive counter in extra handler state (`IsMetered.run_extendState`) |
 | `VCVio/OracleComp/QueryTracking/QueryCost.lean` | Generic query-cost accounting for direct-style `HasQuery.Program` computations |
 | `VCVio/OracleComp/QueryTracking/CostModel.lean` | `OracleComp`-specific facade over the generic semantics |
 | `VCVio/OracleComp/QueryTracking/CostModel/Simulation.lean` | Weighted cost bounds for actual oracle-query substitution |
@@ -117,6 +126,7 @@ universe.
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
 | `VCVio/OracleComp/QueryTracking/AdaptivePrefix.lean` | Shared-ROM stopping-time bounds for an adaptive prefix followed by a transcript-dependent suffix |
+| `VCVio/CryptoFoundations/SignatureAlg/CountedExperiment/Meter.lean` | Passive query meters on counted signing experiments, under any stateful handler. When the policy is phase-independent and does not charge signing attempts, the meter adds the full recorded cost. Otherwise it adds the image of that cost under an additive projection that is phase-independent on ambient queries and zero on attempt charges. An `IsQueryBoundP` cap on the plain experiment bounds a projection to `ℕ`. That projection charges at most one for each query satisfying the cap's predicate and nothing for any other |
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
 | `ToMathlib/Probability/TailSums.lean` | Tail-sum integration for measurable Nat observables under arbitrary measures |
 
@@ -284,7 +294,7 @@ It exposes the public API:
   `Queries[ oa in runtime ] ≤ n`
   `Queries[ oa in runtime ] ≥ n`
 - expected weighted cost:
-  `ExpectedQueryCost[ oa in runtime by costFn via val ]`
+  `ExpectedQueryCost[ oa in runtime by costFn using val ]`
 - expected unit-cost query count:
   `ExpectedQueries[ oa in runtime ]`
 
@@ -501,7 +511,7 @@ These are just the weighted statements specialized to `fun _ ↦ 1`.
 ### Expected weighted cost
 
 ```lean
-ExpectedQueryCost[ oa in runtime by costFn via val ]
+ExpectedQueryCost[ oa in runtime by costFn using val ]
 ```
 
 The `val` parameter interprets the weighted cost in `ENNReal`. For unit-count expectations, use:

@@ -143,7 +143,7 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 | `ToMathlib/General.lean:441` `card_bitVec` | Upstream `FinEnum.card_bitVec` (`FinEnum.lean:311`) is about `FinEnum.card`, not `Fintype.card`. Restate as `Fintype.card_bitVec := FinEnum.card_eq_fintypeCard.symm` once the instance above is gone. |
 | `ToMathlib/General.lean` `BitVec.xor_self_xor` | Core has `xor_assoc`, `xor_self`, `zero_xor` (`Init/Data/BitVec/Lemmas.lean:1602,1614,1625`) but no `x ^^^ (x ^^^ y) = y` simp lemma; the local `@[simp]` is load-bearing by simp at `VCVio/EvalDist/BitVec.lean`. Upstream-to-core candidate. |
 | `ToMathlib/General.lean:400` `Finset.sum_boole'` | `Finset.sum_boole` (`Mathlib/Algebra/BigOperators/Ring/Finset.lean:44`) is the `r = 1` case only; searched `sum_boole_nsmul`, `sum_ite_const`, `sum_boole_mul` — none is the `#filter • r` form. Re-prove via `sum_ite`, `sum_const_zero`, `sum_const`. |
-| `ToMathlib/Control/WriterT.lean:107–135` `run_monadLift'`, `liftM_def'`, `run_pure'`, `run_bind'`, `run_map'` | Mathlib's `WriterT.run_pure/run_map/run_bind/run_liftM` (`Mathlib/Control/Monad/Writer.lean:93–121`) are generic in `empty append` under `letI := monad empty append`; the primed forms are their instance-specialised simp shapes (`Prod.map f id` vs `fun (a, w) ↦ (f a, w)`), with 25 call sites in `CryptoFoundations/FiatShamir/Sigma/Fork.lean` and `MacFromPRF.lean` that chain `support_bind`/`Set.image_singleton` after them. Keep the statements; prove them by the upstream lemmas. The "7 sorries" once attributed to this file are comment text (`scripts/axiom_baseline.json` has no WriterT entry). |
+| `ToMathlib/Control/WriterT.lean:107–135` `run_monadLift'`, `liftM_def'`, `run_pure'`, `run_bind'`, `run_map'` | Mathlib's `WriterT.run_pure/run_map/run_bind/run_liftM` (`Mathlib/Control/Monad/Writer.lean:93–121`) are generic in `empty append` under `letI := monad empty append`; the primed forms are their instance-specialised simp shapes (`Prod.map f id` vs `fun (a, w) ↦ (f a, w)`), with 25 call sites in `CryptoFoundations/FiatShamir/Sigma/Fork.lean` and `MacFromPRF.lean` that chain `support_bind`/`Set.image_singleton` after them. Keep the statements; prove them by the upstream lemmas. The "7 sorries" once attributed to this file are comment text (the zero-debt axiom sweep passes). |
 | `ToMathlib/Data/Set/Functor.lean:36–45` `SetM.run_pure/run_bind/run_map` | Upstream `Mathlib/Data/Set/Functor.lean` ends at `SetM.run` (line 190 of 190) with no `run_*` equations; the local lemmas are wrapper-boundary statements whose proofs already are `Set.pure_def`/`bind_def`/`fmap_eq_image`. Consumers in `VCVio/OracleComp/EvalDist.lean`. Upstream candidate. |
 | `ToMathlib/Data/ENNReal/AbsDiff.lean:40` `ENNReal.absDiff` | `absDiff a b = edist a b` is provable (15 lines, compiled during the survey), but `ℝ≥0∞` is only a `WeakEMetricSpace` at the pin (`Mathlib/Topology/EMetricSpace/Weak.lean:247`; `PseudoEMetricSpace ℝ≥0∞` does not synthesize), so full metric-space APIs cannot be assumed. Add `absDiff_eq_edist` as the bridge and check which individual weak-metric lemmas apply. |
 | `ToMathlib/Data/ENNReal/SumSquares.lean` `sq_sum_le_card_mul_sum_sq` | Name-collides with `Mathlib/Algebra/Order/Chebyshev.lean:136`, whose hypotheses are ordered-ring; `ℝ≥0∞` is not. Keep under the `ENNReal` namespace with a docstring cross-reference. |
@@ -197,10 +197,10 @@ The handler catalogue consumes core `@[spec]` rules and `vcgen`, and
 `Unary/WP/{NecessarySpecs,LowerSpecs}.lean` register the oracle primitives (queries, uniform
 draws, `replicate`, `liftComp`) for core `vcgen` in both readings, exact by default and pointwise
 under `OracleComp.Lower.Pointwise`.
-VCVio's probability/coupling frontend still owns `@[vcspec]` and raw-`wp` dispatch, and its
-exhaustive `pvcgen` hands quantitative triples to core `vcgen` (`tryCoreVCGen`): core takes the
-structural steps, VCVio the probability lowering, cuts, averages, loops with invariants in
-context, and relational steps. `Pr{…}[…]` keeps its meaning; events reach triples through the
+Unary specifications are core `@[spec]` rules: `vcstep` is one step of core `vcgen`, and `pvcgen`
+keeps no rules of its own: it hands a triple to core `vcgen`, or turns an event into a triple or
+an expectation that core `vcgen` or the `ExactWPMonad` equations handle. VCVio's relational
+frontend still owns the `@[vcspec]` registry, which holds relational rules only. `Pr{…}[…]` keeps its meaning; events reach triples through the
 bridge lemmas `prEvent_eq_wp` and `triple_propInd_self_iff_*`.
 
 The upgrade uses published Mathlib v4.35.0 and pins PolyFun to main at
@@ -979,9 +979,11 @@ guardrails (no native rebuilds on the PR path, no convention gating by script) b
 | `lean-action@v1` used five times as an elan installer only | v1.6.0 auto-config, `use-mathlib-cache: auto` | **adopt** where it removes hand-rolled steps; never a second full build |
 | Eight `lake exe mk_all --lib X --module --check` steps | one regenerate-and-diff script (PolyFun `check-imports.sh`) | **adopt** — bare `lake exe mk_all --check` is unusable here (it iterates `HashSigTest`, the fixtures lib, and non-module `Interop`) |
 | `scripts/check-warning-log.py` + 14 path prefixes | `lake build --wfail` | **keep** — the swept libraries carry 40 baseline `sorry` warnings and Lake replays cached warnings, so `--wfail` would need a trace-changing `-Dwarn.sorry=false` and a full local rebuild for every developer |
+| `scripts/declarations-diff.py`, above the build timing in the PR comment | the declarations diff in Mathlib's PR summary (mathlib-ci `scripts/pr_summary/declarations_diff.sh`) | **adopt** — read from `git diff` alone and matched by name without namespaces, as Mathlib does |
+| `.github/workflows/ci-report-comment.yml`, the CI report comment on pull requests from forks | Mathlib's `decls-diff.yml`, a `workflow_run` workflow that patches the PR summary comment from the build's artifacts | **adopt** — the build uploads the report; a workflow from `main` that runs no pull-request code posts it after checking the pull request's head |
 | `scripts/build_timing_report.sh` + PR-comment automation | Mathlib `bench`/speed-center | **keep** (maintainer decision) |
-| `scripts/{pr-summary.py,review.py,requirements.txt}` | `lean4repo-utils@0.3` (`summary.yml`, `review.yml`) | **adopt** — dead, delete |
-| `scripts/noshake.json` | `lake shake --keep-implied --keep-prefix` | **track** — nothing runs shake; run manually, keep or delete the config on the evidence |
+| Removed the AI-generated PR summary and `/review` workflows | Mathlib and PhysLib post one deterministic summary comment | **adopt**. CI reports deterministic findings. `writing.yml` reports PR title format issues and `ToMathlib/` changes through advisory annotations. |
+| Shake in the `Lint` job, advisory | `lake shake` | **adopt**. The summary and pull-request warnings report proposed import removals and paired replacements. A failing gate needs a clean tree first. |
 | Tag-pinned actions | SHA pins + dependabot (PolyFun) | **adopt**; no actionlint/shellcheck/pr-title jobs (no new gating without need) |
 | `leanOptions`: `modulesUpperCamelCase`, `style.whitespace` | already implied (`TextBased.lean:560` default; member of `mathlibStandardSet`, `Mathlib/Init.lean:84`) | **adopt** — drop |
 | No `moreServerOptions`, no per-library options, no Reservoir metadata | PolyFun, cslib, importGraph | **adopt** — small |

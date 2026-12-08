@@ -22,6 +22,19 @@ The rules that do look inside a program transport the rules of `OracleComp.EqDis
 the simulation: `bind` and `pure` through `simulateQ_bind` and `simulateQ_pure`, and `ofFnM`
 through the naturality of `Vector.ofFnM` under `simulateQ' so`. When every step of `so` moves the
 state along the preorder `r`, every program forms a triple with itself (`refl_of_step`).
+
+## Main definitions
+
+* `QueryImpl.EqDistTriple so r P oa ob Q`: the equal-distribution triple
+  `OracleComp.EqDistTriple r P (simulateQ so oa) (simulateQ so ob) Q` of the simulations of `oa`
+  and `ob` under `so`.
+
+## Main statements
+
+* `QueryImpl.EqDistTriple.bind`: triples between simulated programs compose in sequence.
+* `QueryImpl.EqDistTriple.refl_of_step`: when every query of `so` moves the state along `r`,
+  every program forms a triple with itself.
+* `QueryImpl.EqDistTriple.ofFnM`: componentwise triples give a triple for `Vector.ofFnM`.
 -/
 
 public section

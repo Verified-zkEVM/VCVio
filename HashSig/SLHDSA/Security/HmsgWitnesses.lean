@@ -51,8 +51,7 @@ assumption, the FIPS-shaped one is strictly the stronger.
 Those last two paragraphs speak of adversaries and hardness, and nothing here proves them at that
 level: they are the informal reading of the deterministic `Iff` below together with the obvious
 query embedding, and the statements that carry a probability, an adversary and an advantage live in
-`Security.SchemeGames` and `Security.Composition`.  What this module proves is the deterministic
-core they rest on.
+`Security.SchemeGames`.  What this module proves is the deterministic core they rest on.
 
 **What would be lost if a reduction needed the converse.**  A reduction that wanted to discharge a
 Lean SLH-DSA bound from the source's assumption alone — that is, to conclude wide-hardness from
@@ -167,8 +166,8 @@ A shift of `globalLeaf` does not stay at two sites.  Shifting the definition tog
 `globalLeaf_of_mem` and nothing else does not typecheck; carrying the shift through until the
 library does takes nine declarations with it — the definition, `globalLeaf_eq`, `globalLeaf_lt`,
 `globalLeaf_div_pow_a`, `globalLeaf_of_mem`, `HmsgIndex.ext_of_coords`,
-`uncoveredTarget_globalLeaf`, `forsSign_reveals_of_mem_hmsgIndices` and `coord_unrevealed_of_notMem`
-— and seven of the fixture's statement pins with them.  Those pins close the shift at build time.
+`uncoveredTarget_globalLeaf`, `forsSign_reveals_of_mem_hmsgIndices` and
+`coord_unrevealed_of_notMem`.
 At run time it is closed by six checks in `HashSigTest.SLHDSA.HmsgWitnesses`, each of which reads
 the shifted leaf against something that does not move with it, and each of which closes the shift on
 its own, without the other five: `forsSigLeafIndex`, the separately reviewed definition with its own

@@ -9,16 +9,54 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-!
-# Coherent histories of logged service calls
+# Histories of logged service calls
 
-One history retains every ambient and service path of an existing logged simulation.
-Each saved head determines the reply and full state at which the next history begins.
-Its service checkpoints therefore belong to the same complete primitive path.
-Their dependent entries recover the chronological service log.
+This file splits each execution path of a logged run into the execution paths of its handler
+calls. A proof can then reason about each logged service call together with the state in which
+the service answered it.
 
-A checkpoint position counts completed service requests, including those with no primitive queries.
-It is not a primitive-query ordinal or a probability on histories.
-The target is `OracleComp targetSpec`, with all carriers in `Type`.
+A program `body : OracleComp (spec + sig) α` queries two sets of oracles. The handler
+`ambient : QueryImpl spec (StateT σ (OracleComp targetSpec))` answers the queries to `spec`, and
+the handler `service : QueryImpl sig (StateT σ (OracleComp targetSpec))` answers the queries to
+`sig`. Both handlers share one state of type `σ` and make queries to `targetSpec`. The logged run
+of `body` from the state `s` is
+`((simulateQ (ambient.liftTarget _ + service.withLogging) body).run).run s`. It returns the output
+of `body`, the log of the `sig` queries and their answers in execution order, and the final state.
+Only the service queries are logged.
+
+An execution path (`PFunctor.FreeM.Path`) of a computation chooses an answer at each of its
+queries, and determines the result (`PFunctor.FreeM.output`). A history
+(`QueryImpl.LoggedHistory`) follows `body` query by query. At each query it holds an execution
+path of the handler call that answers it, and the rest of the history starts from the answer and
+the state at the end of that path. `QueryImpl.LoggedHistory.fullPath` joins these paths into one
+execution path of the logged run, and every execution path arises this way.
+
+The checkpoints of a history are its service calls in execution order, each with its request,
+the state before the call and the path of the call. Their log entries are the log at the end of
+the full path. A service call that makes no target queries still has a checkpoint. The position of
+a checkpoint counts service calls, not target queries. The results are about possible executions:
+they put no probability on histories. All input, answer, output and state types are in `Type`.
+
+## Main definitions
+
+* `QueryImpl.LoggedRunPath ambient service body s`: the execution paths of the logged run.
+* `QueryImpl.LoggedHistory ambient service body s`: for each query of `body`, an execution path of
+  the handler call that answers it, each starting where the previous one ended.
+* `QueryImpl.LoggedHistory.fullPath`: the execution path of the logged run made of these paths.
+* `QueryImpl.LoggedHistory.Checkpoint service`: one service call, with its request, the state
+  before it and its execution path.
+* `QueryImpl.LoggedHistory.checkpoints`: the service calls of a history in execution order.
+* `QueryImpl.LoggedHistory.Checkpoint.entry`: the log entry of a service call, its request with
+  the answer at the end of its path.
+
+## Main statements
+
+* `QueryImpl.LoggedHistory.fullPath_surjective`: every execution path of the logged run is the
+  full path of some history.
+* `QueryImpl.LoggedHistory.checkpoints_log`: the entries of the checkpoints of a history are the
+  service log at the end of its full path.
+* `QueryImpl.exists_loggedHistory_of_mem_support`: every possible output, log and final state of
+  the logged run comes from some history whose checkpoint entries are that log.
 -/
 
 public section
@@ -65,12 +103,11 @@ private abbrev loggedRun (ambient : QueryImpl spec (StateT σ (OracleComp target
     (ambient.liftTarget (WriterT (QueryLog sig) (StateT σ (OracleComp targetSpec))) +
       service.withLogging) body).run).run s
 
-/-- Paths of the existing logged simulation, including its complete target-state endpoint.
-
-The client uses an ambient oracle and a logged service.
-Both handlers return target free programs over the same state.
-All input, answer, result and state carriers are in `Type`.
--/
+/-- The execution paths of the logged run
+`((simulateQ (ambient.liftTarget _ + service.withLogging) body).run).run s`, in which `ambient`
+answers the queries to `spec`, `service` answers and logs the queries to `sig`, and both share a
+state of type `σ`. A path determines the output, the service log and the final state. All input,
+answer, output and state types are in `Type`. -/
 abbrev LoggedRunPath (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec)))
     (service : QueryImpl sig (StateT σ (OracleComp targetSpec)))
     (body : OracleComp (spec + sig) α) (s : σ) : Type :=
@@ -78,11 +115,14 @@ abbrev LoggedRunPath (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec
     (ambient.liftTarget (WriterT (QueryLog sig) (StateT σ (OracleComp targetSpec))) +
       service.withLogging) body).run).run s)
 
-/-- Coherent paths of every ambient step and completed service request.
+/-- A history of `body` from the state `s`: for each query of `body`, in execution order, an
+execution path of the handler call that answers it. At a query `request` to `spec` it holds a path
+`head` of `(ambient request).run s` and a history of the rest of `body` from the answer and the
+state at the end of `head`. A query to `sig` is the same with `service`. The ambient calls are
+kept although they add no log entry.
 
-Each successor starts at the reply and entire state returned by its saved head path.
-Ambient paths are retained even though they emit no service-log entry.
--/
+Use it, through `exists_loggedHistory_of_mem_support`, to reason about each logged service call
+together with the state in which it ran. -/
 inductive LoggedHistory
     (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec)))
     (service : QueryImpl sig (StateT σ (OracleComp targetSpec))) :
@@ -135,7 +175,7 @@ private theorem service_step
   intro z
   rfl
 
-/-- Assemble the saved heads into a path of the exact existing logged run. -/
+/-- Join the paths of a history into one execution path of the logged run of `body` from `s`. -/
 def LoggedHistory.fullPath
     {ambient : QueryImpl spec (StateT σ (OracleComp targetSpec))}
     {service : QueryImpl sig (StateT σ (OracleComp targetSpec))}
@@ -164,10 +204,8 @@ def LoggedHistory.fullPath
           loggedRun ambient service (next z.1) z.2)).symm
       ⟨head, pushMap _ _ tail.fullPath⟩)
 
-/-- Every supplied primitive path is retained by some coherent history.
-
-The equality preserves the whole path, rather than only its terminal value.
--/
+/-- Every execution path of the logged run is the full path of some history. The statement is an
+equality of paths, not only of their results. -/
 theorem LoggedHistory.fullPath_surjective
     (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec)))
     (service : QueryImpl sig (StateT σ (OracleComp targetSpec)))
@@ -223,21 +261,18 @@ theorem LoggedHistory.fullPath_surjective
       rw [htail, pushMap_pullMap]
       exact (bindEquiv headProgram suffix).symm_apply_apply path'
 
-/-- One completed service request with its exact entry state and primitive target path. -/
+/-- One service call: its request, the state before the call, and an execution path of the call. -/
 structure LoggedHistory.Checkpoint
     (service : QueryImpl sig (StateT σ (OracleComp targetSpec))) where
-  /-- The service request whose actual target path is saved. -/
+  /-- The service request. -/
   request : sig.Domain
-  /-- The entire state at entry to this service request. -/
+  /-- The state before the call. -/
   before : σ
-  /-- The saved path determines both the reply and the entire after-state. -/
+  /-- An execution path of the call. It determines the answer and the state after the call. -/
   path : Path ((service request).run before)
 
-/-- Chronological service checkpoints from the same history.
-
-A service with no primitive queries still contributes one checkpoint.
-Intervening ambient steps can change the state between two service checkpoints.
--/
+/-- The service calls of a history, in execution order. A service call that makes no target
+queries still gives a checkpoint. Ambient calls between two service calls can change the state. -/
 @[expose] def LoggedHistory.checkpoints
     {ambient : QueryImpl spec (StateT σ (OracleComp targetSpec))}
     {service : QueryImpl sig (StateT σ (OracleComp targetSpec))}
@@ -282,14 +317,16 @@ private theorem output_pushMap {P : PFunctor.{0, 0}} {a b : Type} (f : a → b) 
   | .pure _, _ => rfl
   | .liftBind _ next, ⟨answer, tail⟩ => output_pushMap f (next answer) tail
 
-/-- The dependent log entry reads the reply from this checkpoint's own saved path. -/
+/-- The log entry of a service call: its request paired with the answer at the end of its own
+path. -/
 @[expose] def LoggedHistory.Checkpoint.entry
     {service : QueryImpl sig (StateT σ (OracleComp targetSpec))}
     (c : LoggedHistory.Checkpoint service) :
     (request : sig.Domain) × sig.Range request :=
   ⟨c.request, (output ((service c.request).run c.before) c.path).1⟩
 
-/-- Checkpoint readback is the exact chronological log of this history's full path. -/
+/-- The entries of the checkpoints of a history, in order, are the service log at the end of its
+full path. -/
 theorem LoggedHistory.checkpoints_log
     {ambient : QueryImpl spec (StateT σ (OracleComp targetSpec))}
     {service : QueryImpl sig (StateT σ (OracleComp targetSpec))} :
@@ -318,10 +355,9 @@ theorem LoggedHistory.checkpoints_log
       rfl
     · exact service_step ambient service request next initial
 
-/-- A supported joint result, log and final state come from one coherent history.
-
-This is a statement about possible paths, not a distribution on histories.
--/
+/-- Every possible result `z` of the logged run, made of the output, the service log `z.1.2` and
+the final state, is the result of the full path of some history whose checkpoint entries are
+`z.1.2`. The statement is about possible executions, not a distribution on histories. -/
 theorem exists_loggedHistory_of_mem_support
     (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec)))
     (service : QueryImpl sig (StateT σ (OracleComp targetSpec)))

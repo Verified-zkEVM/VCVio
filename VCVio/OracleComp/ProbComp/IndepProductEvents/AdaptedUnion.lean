@@ -13,11 +13,24 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Add
 import Mathlib.MeasureTheory.Integral.Lebesgue.Map
 
 /-!
-# Predictable finite-target events on an answer tape
+# Union Bound for Predictable Targets on an Answer Tape
 
-Changing a coordinate leaves its target set unchanged.
-The comparison probability is the mean uniform mass of that target set.
-Strict-prefix target sets with a pathwise bound on their total cardinality give a ticket bound.
+This file bounds the probability that some draw of an answer tape `AnswerTape.answerTape W n`
+hits a target fixed before the draw. The target of coordinate `i` depends only on the
+coordinates before `i`. If changing coordinate `i` leaves its target set unchanged, the
+probability that coordinate `i` hits it is the average uniform mass of the target set. Each
+element of a target set is one chance for the draw to hit, called a *ticket*. When every tape
+has at most `B` tickets in total and each ticket is hit with probability at most `ε`, a union
+bound gives `B * ε`.
+
+## Main statements
+
+* `AnswerTape.evalDist_answerTape_setOf_mem_eq_lintegral_of_update_invariant`: if the target set
+  `S v` does not change when coordinate `i` of `v` changes, the probability that `v i ∈ S v` is
+  the average over the tape of the uniform mass of `S v`.
+* `AnswerTape.prEvent_answerTape_exists_project_mem_le_tickets`: with targets that depend only on
+  earlier coordinates, at most `B` tickets on every tape and each projected value hit with
+  probability at most `ε`, some coordinate hits its target with probability at most `B * ε`.
 -/
 
 public section
@@ -27,7 +40,8 @@ open scoped ENNReal
 
 namespace AnswerTape
 
-/-- A target set independent of the current coordinate has its mean uniform mass. -/
+/-- If the target set `S v` does not change when coordinate `i` of `v` changes, the probability
+that `v i` lies in `S v` is the average over the tape of the uniform mass of `S v`. -/
 theorem evalDist_answerTape_setOf_mem_eq_lintegral_of_update_invariant
     {W : Type} [SampleableType W] [MeasurableSpace W] [DiscreteMeasurableSpace W]
     {n : Nat} (i : Fin n) (S : (Fin n → W) → Set W)
@@ -66,11 +80,15 @@ theorem evalDist_answerTape_setOf_mem_eq_lintegral_of_update_invariant
     simp_rw [coordinate, target]
     simp [μ]
 
-/-- Prefix-predictable target sets cost at most their pathwise number of comparison tickets.
+/-- **Union bound over tickets.** Suppose that the target `targets i v h` of coordinate `i` and
+slot `h` depends only on the coordinates of `v` before `i`, that for each slot `h ∈ slots` the
+projection `projection h` of a uniform draw takes any one value with probability at most
+`epsilon`, and that on every tape `v` the targets have at most `B` elements in total over all
+coordinates and slots. Then the probability that `projection h (v i) ∈ targets i v h` for some
+coordinate `i` and slot `h ∈ slots` is at most `B * epsilon`.
 
-Each slot may project the same full word differently.
-The projections and their comparison events need not be independent.
--/
+Each slot may project the same draw differently. The projections and their events need not be
+independent. -/
 theorem prEvent_answerTape_exists_project_mem_le_tickets
     {W D H : Type} [SampleableType W] {n B : Nat}
     (slots : Finset H) (projection : H → W → D)

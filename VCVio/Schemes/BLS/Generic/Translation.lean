@@ -22,7 +22,7 @@ restriction on the shape of requests or outputs.
 
 public section
 
-open OracleComp OracleSpec GroupModel GroupModel.Interaction
+open OracleComp OracleSpec GroupModel GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.Generic
 
@@ -72,45 +72,46 @@ private theorem relabel_isAlgebraic [Zero F]
 
 @[simps -isSimp] private def sourceOracle :
     QueryImpl (plainSpec (AGM.Group G₁ G₂) (Query M) (fun _ => Unit))
-      (OracleComp (AGM.rawSpec M G₁)) where
+      (OracleComp (weightedInterfaceSpec M M G₁)) where
   toFun
   | ⟨.inl m, _⟩ => do
-      let h ← (AGM.rawSpec M G₁).query (.inl (.inr m))
-      return ⟨(), AGM.groupInputs [h] []⟩
+      let h ← (weightedInterfaceSpec M M G₁).query (.inl (.inr m))
+      return ⟨(), sourceInputs [h] []⟩
   | ⟨.inr m, _⟩ => do
-      let h ← (AGM.rawSpec M G₁).query (.inr m)
-      return ⟨(), AGM.groupInputs [h] []⟩
+      let h ← (weightedInterfaceSpec M M G₁).query (.inr m)
+      return ⟨(), sourceInputs [h] []⟩
 
-attribute [local implicit_reducible] AGM.Reply CoinReply GroupModel.PFam
+attribute [local implicit_reducible] SourceReply CoinReply GroupModel.PFam
 
 private theorem relabel_run
     (p : OracleComp (explainedSpec F (AGM.Group G₁ G₂) (CoinQuery (Query M))
       (CoinReply (fun _ => Unit))) (Explained F M (AGM.Group G₁ G₂))) :
-    simulateQ (forgetExplanations AGM.oracle) (simulateQ relabel p) =
+    simulateQ (forgetExplanations LinearFunctional.sourceOracle) (simulateQ relabel p) =
       simulateQ (forgetExplanations (withCoins
-        (QueryImpl.ofLift unifSpec (OracleComp (AGM.rawSpec M G₁))) sourceOracle)) p := by
+        (QueryImpl.ofLift unifSpec (OracleComp (weightedInterfaceSpec M M G₁)))
+        sourceOracle)) p := by
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   rintro ⟨⟨(m | m) | n, gs⟩, cs⟩
   · exact simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations AGM.oracle)
+      (forgetExplanations LinearFunctional.sourceOracle)
       (⟨⟨.inl (.inr m), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
   · exact simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations AGM.oracle)
+      (forgetExplanations LinearFunctional.sourceOracle)
       (⟨⟨.inr m, gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
   · have h := simulateQ_spec_query
       (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations (AGM.oracle (G₁ := G₁) (G₂ := G₂)))
+      (forgetExplanations (LinearFunctional.sourceOracle (G₁ := G₁) (G₂ := G₂)))
       (⟨⟨.inl (.inl n), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
-    have he : AGM.groupInputs ([] : List G₁) ([] : List G₂) = fun _ => [] := by
+    have he : sourceInputs ([] : List G₁) ([] : List G₂) = fun _ => [] := by
       funext b
       cases b <;> rfl
     refine h.trans ?_
     change (do
-      let a ← (liftM ((AGM.rawSpec M G₁).query (.inl (.inl n))) :
-        OracleComp (AGM.rawSpec M G₁) (Fin (n + 1)))
-      pure (⟨a, AGM.groupInputs [] []⟩ : Message (Fin (n + 1)) (AGM.Group G₁ G₂))) = _
+      let a ← (liftM ((weightedInterfaceSpec M M G₁).query (.inl (.inl n))) :
+        OracleComp (weightedInterfaceSpec M M G₁) (Fin (n + 1)))
+      pure (⟨a, sourceInputs [] []⟩ : Message (Fin (n + 1)) (AGM.Group G₁ G₂))) = _
     rw [he]
     rfl
 
@@ -119,7 +120,7 @@ private theorem game_sourceOracle :
   ext q : 1
   rcases q with ⟨m | m, gs⟩ <;>
     simp [Pairing.game, sourceOracle, Pairing.sourceValue, Pairing.pairingMessage,
-      oracle, AGM.groupInputs] <;> rfl
+      oracle, sourceInputs] <;> rfl
 
 /-- Forgetting the certified translation gives the ordinary real interpretation of the
 same generic BLS adversary, as an exact equality of adversary programs. -/
@@ -135,7 +136,7 @@ theorem Adversary.toAlgebraic_toUnforgeableAdversary [Field F] [SampleableType F
   congr 1
   funext pk
   have h := Pairing.toExplained_run (G := AGM.Group G₁ G₂) e A
-    (QueryImpl.ofLift unifSpec (OracleComp (AGM.rawSpec M G₁))) sourceOracle
+    (QueryImpl.ofLift unifSpec (OracleComp (weightedInterfaceSpec M M G₁))) sourceOracle
     (AGM.initialInput g₁ g₂ pk)
   unfold Interaction.Adversary.run at h
   rw [run_value, game_sourceOracle] at h
@@ -144,7 +145,7 @@ theorem Adversary.toAlgebraic_toUnforgeableAdversary [Field F] [SampleableType F
       (out.data, (out.groups false).headD 0)) <$> p) h
   simp only [Adversary.toAlgebraic, relabel_run, Functor.map_map,
     Pairing.sourceValue, Pairing.pairingMessage,
-    AGM.initialInput, AGM.groupInputs, initialInput] at hd ⊢
+    AGM.initialInput, sourceInputs, initialInput] at hd ⊢
   convert hd using 1 <;> rfl
 
 end BLS.Generic
