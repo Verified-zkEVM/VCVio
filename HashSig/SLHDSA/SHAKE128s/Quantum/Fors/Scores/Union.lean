@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Query
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
 import VCVio.Quantum.Oracle.Compressed.LocalPotential
 
@@ -58,21 +58,6 @@ theorem unionProbability_empty (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Di
   | zero => simp [unionProbability, ledgerCrossingProbability]
   | succ n ih => simp [unionProbability, ledgerCrossingProbability, ih]
 
-/-- Initial scored crossing risk for a database with no eligible views. -/
-theorem unionScore_empty_le (parse : Y → View) {τ : ℝ} (hτ : 0 < τ) (n : ℕ) (d : Disclosures) :
-    coverageScore (unionProbability parse τ ∅ n d) ≤ 2 * meanCandidatePotential parse n d / τ := by
-  rw [unionProbability_empty]
-  apply (coverageScore_le_two_mul _).trans ((le_div_iff₀ hτ).mpr ?_)
-  linarith [mul_ledgerCrossingProbability_le parse τ n d]
-
-omit [Nonempty Y] in
-/-- Terminal score of a live prefix, including a crossing on the final ledger. -/
-theorem unionScore_zero (parse : Y → View) (τ : ℝ) (S : Finset View) (d : Disclosures) :
-    coverageScore (unionProbability parse τ S 0 d) =
-      if τ ≤ meanCandidatePotential parse 0 d ∨ ∃ v ∈ S, Covered d v then 1 else 0 := by
-  rw [unionProbability]
-  split <;> norm_num [coverageScore]
-
 /-- A covered eligible view has terminal score one even when the program stops with unused
 signing budget, since all remaining disclosures preserve coverage. -/
 theorem unionScore_of_covered (parse : Y → View) (τ : ℝ) (S : Finset View) {v : View}
@@ -89,13 +74,6 @@ theorem unionScore_of_covered (parse : Y → View) (τ : ℝ) (S : Finset View) 
       · simp only [ih _ (covered_disclose _ hl), Fintype.expect_const]
   rw [certain n d hc]
   norm_num [coverageScore]
-
-omit [Nonempty Y] in
-/-- The score at a threshold stop equals one, for any eligible database and budget. -/
-theorem unionScore_of_crossing (parse : Y → View) (τ : ℝ) (S : Finset View) (n : ℕ)
-    (d : Disclosures) (hit : τ ≤ meanCandidatePotential parse n d) :
-    coverageScore (unionProbability parse τ S n d) = 1 := by
-  cases n <;> simp [unionProbability, hit, coverageScore] <;> norm_num
 
 /-- The marginal probability of inserting a view into the joint event is between zero
 and its standalone completion probability, including at a crossed prefix. -/
@@ -219,14 +197,6 @@ section Query
 variable [DecidableEq Y] [AddCommGroup Y]
 
 omit [Nonempty Y] in
-private theorem phase_mass_le (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
-    ∑ u, ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2 ≤ ∑ u, ‖ψ u‖ ^ 2 := by
-  have hc : ‖phaseCell Y χ‖ ≤ 1 :=
-    l2_opNorm_le_one_of_conjTranspose_mul_self (conjTranspose_phaseCell_mul_self χ)
-  exact (sum_norm_mulVec_sq_le _ _).trans
-    (mul_le_of_le_one_left (by positivity) (by nlinarith [norm_nonneg (phaseCell Y χ)]))
-
-omit [Nonempty Y] in
 /-- A phase query preserves the constant part of a score. Only the mean score increment
 on filled rows enters the query charge. -/
 private theorem phase_score_le (χ : AddChar Y ℂ) (f : Option Y → ℝ) (ψ : Option Y → ℂ)
@@ -240,8 +210,10 @@ private theorem phase_score_le (χ : AddChar Y ℂ) (f : Option Y → ℝ) (ψ :
     simp only [Fintype.sum_option, w, sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum]
     ring
   rw [split, split]
+  have mass := sum_norm_mulVec_sq_eq_of_conjTranspose_mul_self
+    (conjTranspose_phaseCell_mul_self χ) ψ
   apply le_trans (Real.sqrt_le_sqrt (add_le_add
-    (mul_le_mul_of_nonneg_left (phase_mass_le χ ψ) hb) le_rfl))
+    (mul_le_mul_of_nonneg_left mass.le hb) le_rfl))
   exact sqrt_add_common_le (mul_nonneg hb (by positivity))
     (Finset.sum_nonneg fun y _ => mul_nonneg (hw y) (sq_nonneg _))
     (Finset.sum_nonneg fun y _ => mul_nonneg (hw y) (sq_nonneg _))
@@ -271,19 +243,6 @@ theorem unionScore_query_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : 
   apply (phase_score_le χ f ψ hb (fun y => sub_nonneg.mp (marginal y).1)).trans
   apply add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right _ (by positivity)))
   linarith
-
-/-- The coherent query bound for the same database score as the signing estimate. On a
-live prefix the mean charge is bounded by the threshold, for any finite eligible set. -/
-theorem unionScore_query_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ)
-    (live : meanCandidatePotential parse n d < τ) :
-    let f (u : Option Y) := coverageScore (unionProbability parse τ
-      (eligibleViews parse eligible (Function.update D a u)) n d)
-    √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
-      √(12 * τ * ∑ u, ‖ψ u‖ ^ 2) := by
-  exact (unionScore_query_mean_le parse τ n d eligible D a χ ψ).trans
-    (add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_left live.le (by norm_num)) (by positivity))))
 
 end Query
 
