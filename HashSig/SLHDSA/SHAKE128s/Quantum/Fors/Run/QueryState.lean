@@ -40,17 +40,6 @@ noncomputable def databaseScoreFactor (parse : Y → View) (τ : ℝ) (n : ℕ) 
     (eligible : Finset X) : Matrix (Database X Y) (Database X Y) ℂ :=
   diagonal fun db => (√(databaseScore parse τ n d eligible db) : ℂ)
 
-/-- Local decisions at a fixed ledger contract the sum of the coverage potentials.
-Their branches may have different output registers. -/
-theorem tsum_databaseScorePotential_frame_le {A R : Type*} [Fintype A]
-    {B : R → Type*} [∀ r, Fintype (B r)] (step : DSubInstrument A R B)
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (∑' r, QuantumRuntime.potential score ((step.frame (Database X Y)).branch r ρ)) ≤
-      QuantumRuntime.potential score ρ :=
-  QuantumRuntime.tsum_potential_frame_le _ step positive
-
 private theorem sum_norm_sq_diagonal_mulVec {I : Type*} [Fintype I] [DecidableEq I]
     (weight : Database X Y → ℝ) (nonneg : ∀ db, 0 ≤ weight db)
     (v : I × Database X Y → ℂ) :

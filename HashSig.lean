@@ -297,7 +297,6 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.VerifierFORSQuerie
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.WotsResidueReduction
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Arrival
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Calls
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.History
