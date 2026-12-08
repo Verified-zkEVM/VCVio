@@ -17,7 +17,7 @@ children. The interval tree samples its digest instead, so an opening of it is a
 kind. `Target f I` is the type of
 frontier nodes of family `f`, with its address, its tree tweak and the embedding of its hash input.
 The two families partition the frontier, so together they have at most one node for each inactive
-epoch.
+epoch, and at most `2 * h` nodes.
 -/
 
 public section
@@ -123,5 +123,11 @@ theorem targetCapacity_endpointVector_add_childPair (I : Interval h) :
 theorem targetCapacity_endpointVector_add_childPair_le (I : Interval h) :
     targetCapacity .endpointVector I + targetCapacity .childPair I ≤ 2 ^ h - I.length :=
   (targetCapacity_endpointVector_add_childPair I).trans_le (frontier_card_le_inactive I)
+
+/-- The two families together have at most `2 * h` targets, at most two at each height below the
+root. -/
+theorem targetCapacity_endpointVector_add_childPair_le_two_mul (I : Interval h) :
+    targetCapacity .endpointVector I + targetCapacity .childPair I ≤ 2 * h :=
+  (targetCapacity_endpointVector_add_childPair I).trans_le (frontier_card_le_two_mul I)
 
 end GXMSS.Interval.Filler

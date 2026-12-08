@@ -487,6 +487,10 @@ example (j : ℕ) :
 example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, true) = true :=
   SM_DT_TCR_isCollision_of_collision (t := true) (mj := false) rfl (by decide) rfl
 
+/-- A collision of the hash whose first input is the recorded target wins with its second. -/
+example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, true) = true :=
+  SM_DT_TCR_isCollision_of_isCollision (c := ⟨true, false, true⟩) rfl (by decide)
+
 example : SM_DT_TCR_IsCollision problemTwo Seed.only [(true, false)] (0, false) = false :=
   SM_DT_TCR_isCollision_of_replay (t := true) rfl
 

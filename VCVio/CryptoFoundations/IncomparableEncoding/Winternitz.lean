@@ -34,7 +34,7 @@ public section
 
 A Winternitz word is a payload of `n₀` base-`2^w` digits followed by the low-first digits of its
 complementary checksum. The checksum has `checksumWidth n₀ w` digits, as in Construction 5 of
-DKKW25. `checksumWordCode_incomparable` shows that all such words form one incomparable code,
+DKKW25. `incomparableCode_checksumWordCode` shows that all such words form one incomparable code,
 using the checksum rigidity law of `VCVio.Algorithms.ComplementaryChecksum`.
 
 ## References
@@ -52,20 +52,16 @@ open IncomparableEncoding VCVio.Algorithms
 
 /-- The number of base-`2^w` digits needed to write `maximum n₀ w`. -/
 @[expose] def checksumWidth (n₀ w : ℕ) : ℕ :=
-  Nat.log (2 ^ w) (maximum n₀ w) + 1
+  ComplementaryChecksum.width (2 ^ w) n₀
 
 /-- Every complementary checksum fits in the selected digit width. -/
 theorem maximum_lt_pow_width (n₀ w : ℕ) (hw : 0 < w) :
     maximum n₀ w < (2 ^ w) ^ checksumWidth n₀ w :=
-  Nat.lt_pow_succ_log_self (Nat.one_lt_two_pow hw.ne') (maximum n₀ w)
+  ComplementaryChecksum.mul_pred_lt_pow_width (Nat.one_lt_two_pow hw.ne') n₀
 
-/-- The sum of the payload digits. -/
-@[expose] def payloadSum {n₀ w : ℕ} (payload : Codeword n₀ (2 ^ w)) : ℕ :=
-  ∑ i : Fin n₀, (payload i).val
-
-/-- The complementary checksum `maximum n₀ w - payloadSum payload`. -/
+/-- The complementary checksum `maximum n₀ w - payload.digitSum`. -/
 @[expose] def complement {n₀ w : ℕ} (payload : Codeword n₀ (2 ^ w)) : ℕ :=
-  maximum n₀ w - payloadSum payload
+  maximum n₀ w - payload.digitSum
 
 /-- The complement is the shared complementary checksum `ComplementaryChecksum.value` of the
 payload digits. -/
@@ -78,14 +74,17 @@ theorem complement_eq_value {n₀ w : ℕ} (payload : Codeword n₀ (2 ^ w)) :
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hd
       exact (payload i).isLt)
   rw [List.sum_ofFn, List.length_ofFn] at h
-  simp only [complement, maximum, payloadSum]
+  simp only [complement, maximum, Codeword.digitSum]
   omega
 
 /-- The checksum is in the representable range for the selected width. -/
 theorem complement_lt_pow_width {n₀ w : ℕ} (hw : 0 < w)
     (payload : Codeword n₀ (2 ^ w)) :
-    complement payload < (2 ^ w) ^ checksumWidth n₀ w :=
-  (Nat.sub_le _ _).trans_lt (maximum_lt_pow_width n₀ w hw)
+    complement payload < (2 ^ w) ^ checksumWidth n₀ w := by
+  have h := ComplementaryChecksum.value_lt_pow_width (Nat.one_lt_two_pow hw.ne')
+    (List.ofFn fun i => (payload i).val)
+  rw [List.length_ofFn, ← complement_eq_value payload] at h
+  exact h
 
 /-- The checksum digit at coordinate `i` is digit `i` of the complement, counted from the low end.
 -/
@@ -103,13 +102,15 @@ theorem checksum_eq_padded_digits {n₀ w : ℕ} (hw : 0 < w)
     (complement_lt_pow_width hw payload)).symm
 
 /-- The checksum digits decode to the complement. -/
-theorem checksum_reconstruct {n₀ w : ℕ} (hw : 0 < w)
+theorem ofDigits_checksum {n₀ w : ℕ} (hw : 0 < w)
     (payload : Codeword n₀ (2 ^ w)) :
     Nat.ofDigits (2 ^ w) (List.ofFn fun i => (checksum payload i).val) =
       complement payload := by
+  have h := ComplementaryChecksum.ofDigits_digitsAppend_value (Nat.one_lt_two_pow hw.ne')
+    (List.ofFn fun i => (payload i).val)
+  rw [List.length_ofFn, ← complement_eq_value payload] at h
   rw [checksum_eq_padded_digits hw]
-  exact (Nat.setInvOn_digitsAppend_ofDigits (Nat.one_lt_two_pow hw.ne') _).2
-    (complement_lt_pow_width hw payload)
+  exact h
 
 /-- The payload followed by its checksum digits. -/
 @[expose] def word {n₀ w : ℕ} (payload : Codeword n₀ (2 ^ w)) :
@@ -130,20 +131,27 @@ theorem word_eq_of_le {n₀ w : ℕ} (hw : 0 < w)
   have hc : ∀ i, checksum xs i ≤ checksum ys i := by
     intro i
     simpa [word] using hle (Fin.natAdd n₀ i)
-  have hcomp : complement xs ≤ complement ys := by
-    rw [← checksum_reconstruct hw xs, ← checksum_reconstruct hw ys]
-    apply Nat.ofDigits_le_of_forall₂
+  have hdigits : List.Forall₂ (· ≤ ·) (List.ofFn fun i => (checksum xs i).val)
+      (List.ofFn fun i => (checksum ys i).val) := by
     apply List.forall₂_of_length_eq_of_get
     · simp
     · intro i h₁ _
       simpa using hc ⟨i, by simpa using h₁⟩
-  rw [complement_eq_value, complement_eq_value, ComplementaryChecksum.value_ofFn,
-    ComplementaryChecksum.value_ofFn] at hcomp
-  exact congrArg word (ComplementaryChecksum.fin_eq_of_le_of_value_le xs ys hp hcomp)
+  rw [checksum_eq_padded_digits hw, checksum_eq_padded_digits hw, complement_eq_value,
+    complement_eq_value] at hdigits
+  exact congrArg word (ComplementaryChecksum.fin_eq_of_le_of_digitsAppend_le
+    (Nat.one_lt_two_pow hw.ne') xs ys hp hdigits)
 
-/-- Distinct checksum words are incomparable. -/
-theorem checksumWordCode_incomparable (n₀ w : ℕ) (hw : 0 < w) :
+/-- Distinct checksum words are incomparable. At `w = 0` every digit lies in `Fin 1`, so there are
+no distinct words. -/
+theorem incomparableCode_checksumWordCode (n₀ w : ℕ) :
     IncomparableCode (checksumWordCode n₀ w) := by
+  rcases Nat.eq_zero_or_pos w with rfl | hw
+  · intro x _ y _ hne
+    refine absurd (funext fun i => Fin.ext ?_) hne
+    have hx : (x i).val < 1 := (x i).isLt
+    have hy : (y i).val < 1 := (y i).isLt
+    omega
   have strict : ∀ {a b : Codeword (n₀ + checksumWidth n₀ w) (2 ^ w)},
       a ∈ checksumWordCode n₀ w → b ∈ checksumWordCode n₀ w → a ≠ b → ∃ i, a i < b i := by
     rintro _ _ ⟨pa, rfl⟩ ⟨pb, rfl⟩ hab
@@ -152,6 +160,19 @@ theorem checksumWordCode_incomparable (n₀ w : ℕ) (hw : 0 < w) :
     exact hab (word_eq_of_le hw pb pa h).symm
   intro x hx y hy hne
   exact ⟨strict hx hy hne, strict hy hx hne.symm⟩
+
+/-- Positive payload length and digit width give two distinct checksum words. -/
+theorem exists_two_mem_checksumWordCode {n₀ w : ℕ} (hn : 0 < n₀) (hw : 0 < w) :
+    ∃ x y : Codeword (n₀ + checksumWidth n₀ w) (2 ^ w),
+      x ∈ checksumWordCode n₀ w ∧ y ∈ checksumWordCode n₀ w ∧ x ≠ y := by
+  let zero : Codeword n₀ (2 ^ w) := fun _ => ⟨0, by positivity⟩
+  let one : Codeword n₀ (2 ^ w) := fun _ => ⟨1, Nat.one_lt_two_pow hw.ne'⟩
+  refine ⟨word zero, word one, ⟨zero, rfl⟩, ⟨one, rfl⟩, ?_⟩
+  intro heq
+  have hcoord := congrFun heq (Fin.castAdd (checksumWidth n₀ w) (⟨0, hn⟩ : Fin n₀))
+  have hval := congrArg Fin.val hcoord
+  simp only [word, Fin.append_left] at hval
+  simp [zero, one] at hval
 
 end IncomparableEncoding.Winternitz
 
@@ -175,10 +196,6 @@ open IncomparableEncoding
 The hash bundle contains `seedGen`. The encoding takes the public seed as an argument and does not
 require `seedGen` to agree with how a surrounding scheme samples its public seed. -/
 structure Parameters (PP M R E Tweak : Type) (n₀ w : ℕ) where
-  /-- The payload has positive length. -/
-  payloadLengthPositive : 0 < n₀
-  /-- The base `2^w` has at least two digits. -/
-  digitWidthPositive : 0 < w
   /-- The tweakable message hash returns exactly `n₀` bounded payload digits. -/
   thf : TweakableHash PP Tweak (M × R) (Codeword n₀ (2 ^ w))
   /-- The public epoch-to-tweak map. -/
@@ -186,27 +203,13 @@ structure Parameters (PP M R E Tweak : Type) (n₀ w : ℕ) where
 
 variable {PP M R E Tweak : Type} {n₀ w : ℕ}
 
-/-- Positive payload length and digit width give two distinct checksum words. -/
-theorem two_codewords (p : Parameters PP M R E Tweak n₀ w) :
-    ∃ x y : Codeword (n₀ + checksumWidth n₀ w) (2 ^ w),
-      x ∈ checksumWordCode n₀ w ∧ y ∈ checksumWordCode n₀ w ∧ x ≠ y := by
-  let zero : Codeword n₀ (2 ^ w) := fun _ => ⟨0, by positivity⟩
-  let one : Codeword n₀ (2 ^ w) := fun _ => ⟨1, Nat.one_lt_two_pow p.digitWidthPositive.ne'⟩
-  refine ⟨word zero, word one, ⟨zero, rfl⟩, ⟨one, rfl⟩, ?_⟩
-  intro heq
-  have hcoord := congrFun heq (Fin.castAdd (checksumWidth n₀ w)
-    (⟨0, p.payloadLengthPositive⟩ : Fin n₀))
-  have hval := congrArg Fin.val hcoord
-  simp only [word, Fin.append_left] at hval
-  simp [zero, one] at hval
-
 /-- The Winternitz encoding: the hash payload followed by its checksum digits. It never fails.
 Its code `checksumWordCode n₀ w` contains every checksum word, including words the hash never
 outputs. -/
 @[expose] def encoding (p : Parameters PP M R E Tweak n₀ w) :
     IncomparableEncoding PP M R E (n₀ + checksumWidth n₀ w) (2 ^ w) where
   code := checksumWordCode n₀ w
-  incomparable := checksumWordCode_incomparable n₀ w p.digitWidthPositive
+  incomparable := incomparableCode_checksumWordCode n₀ w
   encode pp msg r ep := some (word (p.thf.eval pp (p.epochToTweak ep) (msg, r)))
   mem_code_of_encode_eq_some := by
     intro pp msg r ep x h

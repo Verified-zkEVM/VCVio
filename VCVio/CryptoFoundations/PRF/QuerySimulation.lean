@@ -18,9 +18,9 @@ sampled random function. Its cache stores, at each queried input, the whole valu
 returns there (the full response), so a later query at that input returns the same value. This
 file proves two facts about that handler:
 
-- a function query uses one query of the total query budget (`functionQuery_bound`);
+- a function query uses one query of the total query budget (`isTotalQueryBound_functionQuery`);
 - queries at distinct inputs that are not yet cached return independent uniform responses
-  (`ideal_fin_queries_fresh`).
+  (`run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh`).
 
 That a program that never queries an input leaves the cache entry at that input unchanged is
 `OracleComp.snd_apply_eq_of_mem_support_run_romImpl`.
@@ -32,11 +32,11 @@ That a program that never queries an input leaves the cache entry at that input 
 -/
 
 public section
-namespace PRFScheme.QuerySimulation
+namespace PRFScheme
 open OracleComp OracleSpec
 
 /-- A function query makes at most one oracle query. -/
-theorem functionQuery_bound {D S : Type} (query : D) :
+theorem isTotalQueryBound_functionQuery {D S : Type} (query : D) :
     IsTotalQueryBound (PRFScheme.functionQuery (R := S) query) 1 := by
   unfold PRFScheme.functionQuery
   change IsTotalQueryBound
@@ -47,7 +47,8 @@ theorem functionQuery_bound {D S : Type} (query : D) :
 
 /-- Querying distinct inputs that are not in the cache returns independent uniform responses, in
 input order. -/
-theorem ideal_fin_queries_fresh {D S : Type} [DecidableEq D] [SampleableType S]
+theorem run'_simulateQ_prfIdealQueryImpl_fin_mOfFn_of_fresh {D S : Type} [DecidableEq D]
+    [SampleableType S]
     (n : ℕ) (q : Fin n → D) (hq : Function.Injective q)
     (cache : (D →ₒ S).QueryCache) (hfresh : ∀ i, cache (q i) = none) :
     (simulateQ (PRFScheme.prfIdealQueryImpl (D := D) (R := S))
@@ -64,4 +65,4 @@ theorem ideal_fin_queries_fresh {D S : Type} [DecidableEq D] [SampleableType S]
   rw [hprogram]
   exact OracleComp.run'_fin_mOfFn_randomOracle_of_fresh n q hq cache hfresh
 
-end PRFScheme.QuerySimulation
+end PRFScheme
