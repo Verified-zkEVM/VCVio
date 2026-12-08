@@ -13,9 +13,11 @@ public import HashSig.SLHDSA.Security.LimitedProfile
 
 Executable checks for the decidable data of `HashSig.SLHDSA.Security.LimitedProfile` — the reduced
 profile's parameters and the sizes they derive, the eight target caps, arithmetic relations between
-them, and the two cells where caps coincide — together with one elaboration pin per exported
-declaration of that module, the ten canonical games' caps read at the concrete bundle, and every
-game's arity read off its own attacked-member equation.
+them, and the two cells where caps coincide — together with elaboration pins: the concrete bundle
+compiles and is stated at the named parameter set, its carrier instances resolve and its carriers
+reduce, the WOTS+-`F` undetectability and preimage caps agree at every parameter set, the ten
+canonical games' caps are read at the bundle, and every game's arity is read off its own
+attacked-member equation.
 
 ## The two cells that go dark at this profile, both asserted rather than hidden
 
@@ -140,19 +142,33 @@ def checkDarkCells : IO Unit := do
 
 /-! ## The pins
 
-One `example` per exported declaration of `HashSig.SLHDSA.Security.LimitedProfile`, then the ten
-games' caps read at the concrete bundle and every game's arity read off its own input type, through
-eight `*_eval_adrsToKey` equations and the two `forsF*Problem_eq_to*` equations.  A library-side
-edit cannot reach this file. -/
+The profile objects, the concrete bundle's carrier instances and carriers, the second dark cell at
+every parameter set, the ten games' caps read at the bundle, and every game's arity read off its own
+input type, through eight `*_eval_adrsToKey` equations and the two `forsF*Problem_eq_to*`
+equations. Each statement is written out here, so a library change that alters one fails here. -/
 
 section Pins
 
-/-! ### The profile objects -/
+/-! ### The profile objects
 
-example : ValidatedParams := limitedVp
+`limitedPrimitives` is compiled here and nowhere else, so the first pin fails if the bundle is
+marked `noncomputable`. The control after it shows that refusal. The second pin restates the
+parameter set that the local `p` stands for. The third pin is the only use of `limitedPrimitives_eq`
+through an ordinary import: it states that the bundle is the concrete SHA-2 primitives at that
+parameter set. -/
+
 example : Primitives limitedVp.params := limitedPrimitives
 example : limitedVp.params = slhdsaSha2_128_24 := limitedVp_params
 example : limitedPrimitives = Concrete.sha2Primitives slhdsaSha2_128_24 := limitedPrimitives_eq
+
+/-- A `noncomputable` copy of the bundle, for the control below. -/
+noncomputable def limitedPrimitivesOpaque : Primitives limitedVp.params := limitedPrimitives
+
+/--
+error: failed to compile definition, consider marking it as 'noncomputable' because it depends on 'limitedPrimitivesOpaque', which is 'noncomputable'
+-/
+#guard_msgs in
+example : Primitives limitedVp.params := limitedPrimitivesOpaque
 
 /-! ### The nine carrier instances
 
@@ -172,7 +188,11 @@ example : DecidableEq limitedPrimitives.AdrsKey := inferInstance
 noncomputable example : Fintype limitedPrimitives.Y := inferInstance
 example : Inhabited limitedPrimitives.Y := inferInstance
 
-/-! ### The carriers those instances are stated at -/
+/-! ### The carriers those instances are stated at
+
+Each `rfl` unfolds `limitedPrimitives` through an ordinary import. It fails if a carrier stops
+reducing to its byte type for importers, for example because the bundle or
+`Concrete.sha2Primitives` loses its `@[expose]`. -/
 
 example : limitedPrimitives.Y = Bytes 16 := rfl
 example : limitedPrimitives.PkSeed = Bytes 16 := rfl
@@ -180,31 +200,21 @@ example : limitedPrimitives.SkSeed = Bytes 16 := rfl
 example : limitedPrimitives.SkPrf = Bytes 16 := rfl
 example : limitedPrimitives.AdrsKey = Bytes 22 := rfl
 
-/-! ### The profile's numbers -/
+/-! ### The second dark cell at every parameter set
 
-example : limitedVp.params.d = 1 := limitedParams_d
-example : limitedVp.params.w = 4 := limitedParams_w
-example : (limitedVp.params.w - 2 : ℕ) = 2 := limitedParams_wotsFUd_coefficient
-example : limitedVp.params.k = 6 := limitedParams_k
-example : limitedVp.params.len = 68 := limitedParams_len
-example : limitedVp.params.k ≠ limitedVp.params.len := limitedParams_k_ne_len
-
-/-! ### The eight caps -/
-
-example : targetCount limitedVp.params .forsF = 6 * 2 ^ 46 := limitedTargetCount_forsF
-example : targetCount limitedVp.params .forsH = 2 ^ 22 * 6 * (2 ^ 24 - 1) :=
-  limitedTargetCount_forsH
-example : targetCount limitedVp.params .forsTl = 2 ^ 22 := limitedTargetCount_forsTl
-example : targetCount limitedVp.params .wotsFUd = 2 ^ 22 * 68 := limitedTargetCount_wotsFUd
-example : targetCount limitedVp.params .wotsFTcr = 2 ^ 22 * 68 * 4 := limitedTargetCount_wotsFTcr
-example : targetCount limitedVp.params .wotsFPre = 2 ^ 22 * 68 := limitedTargetCount_wotsFPre
-example : targetCount limitedVp.params .wotsTl = 2 ^ 22 := limitedTargetCount_wotsTl
-example : targetCount limitedVp.params .xmssH = 2 ^ 22 - 1 := limitedTargetCount_xmssH
+The pin fails if the two role formulas of `targetCount` diverge, which would make the module
+docstring's second dark cell wrong. The control after it shows that `rfl` refuses two roles whose
+formulas differ. -/
 
 /-- The undetectability and preimage caps coincide at *every* parameter set, not only at this
 profile: `targetCount` gives both `wotsInstanceCount p * p.len`.  So no cap check anywhere can
 separate those two roles. -/
 example (q : Params) : targetCount q .wotsFUd = targetCount q .wotsFPre := rfl
+
+example : True := by
+  fail_if_success have : ∀ q : Params, targetCount q .wotsFUd = targetCount q .wotsFTcr :=
+    fun _ ↦ rfl
+  trivial
 
 /-! ### The ten games' caps at the concrete bundle
 
@@ -327,7 +337,11 @@ example (pkSeed : limitedPrimitives.PkSeed) (address : Adrs)
       limitedPrimitives.H pkSeed address input.1 input.2 :=
   xmssHTcrCProblem_eval_adrsToKey limitedPrimitives pkSeed address input
 
-/-! ### The two profile facts -/
+/-! ### The two profile facts
+
+These are the only uses of `limitedPrimitives_byteLaws` and `limitedEncodedConditions`: each states
+a hypothesis that the security theorems at this profile take, so each fails if the library stops
+proving it at the concrete bundle. -/
 
 example : limitedPrimitives.core.ByteLaws := limitedPrimitives_byteLaws
 example : EncodedTargetLedgerConditions limitedVp limitedPrimitives := limitedEncodedConditions

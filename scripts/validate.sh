@@ -35,6 +35,10 @@ Default fast checks (shared with per-PR CI):
     modules, once lake test has built them
   - lake lint -- --style-only on every library and test module
   - uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py and extract-doc-fragments.py --check
+  - uv run --no-project --python 3.12 python ./scripts/check-module-docstrings.py, after its tests
+    The checker requires docstrings in tracked Lean modules of the root package's six proof and
+    three test libraries it lists. It excludes generated umbrella modules at the repository root,
+    VCVioFrontier/, and Interop/.
   - scripts/test-docnames.sh, then uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
     (the declaration names the guides cite, against the oleans the build produced)
   - uv run --no-project --python 3.12 python ./scripts/test-check-writing.py (the tests of how
@@ -129,6 +133,8 @@ echo "# Checking the agent documentation"
 uv run --no-project --python 3.12 python ./scripts/test-agent-docs.py
 uv run --no-project --python 3.12 python ./scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python ./scripts/extract-doc-fragments.py --check
+uv run --no-project --python 3.12 python ./scripts/test-module-docstrings.py
+uv run --no-project --python 3.12 python ./scripts/check-module-docstrings.py
 bash scripts/test-docnames.sh
 uv run --no-project --python 3.12 python ./scripts/check-doc-names.py --resolve
 uv run --no-project --python 3.12 python ./scripts/test-check-writing.py

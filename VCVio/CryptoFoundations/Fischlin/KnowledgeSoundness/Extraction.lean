@@ -94,7 +94,8 @@ random-oracle query at the proof's statement/commitment-list/repetition tags tha
 against the proof's commitment with a challenge different from the proof's challenge.
 Definitionally equal to the internal `findSome?` of `onlineExtract` (see
 `onlineExtract_eq_match`). -/
-private def fischlinFindWitness (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+@[expose]
+def fischlinFindWitness (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
     Option (Chal × Resp × Chal × Resp) :=
   let comList := List.ofFn fun i => (π i).1
@@ -108,7 +109,7 @@ private def fischlinFindWitness (x : Stmt) (π : FischlinProof Commit Chal Resp 
       else none
 
 /-- `onlineExtract` is exactly a match on `fischlinFindWitness`. -/
-private lemma onlineExtract_eq_match (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
+lemma onlineExtract_eq_match (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
     onlineExtract σ ρ b M x π log =
       match fischlinFindWitness σ ρ b M x π log with

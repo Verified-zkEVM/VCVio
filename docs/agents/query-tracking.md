@@ -44,6 +44,13 @@ uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
 
+A reduction that guesses which query is the bad one uses
+`OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
+a computation with a total query bound `q`, the probability that some logged query satisfies an
+event is at most `q` times the probability that the one at a uniform index of `Fin (max q 1)`
+does. The same bound for any computation returning lists of at most `q` entries is
+`prEvent_exists_mem_le_mul_prEvent_getD` (`Constructions/SampleableType/GuessIndex.lean`).
+
 The structural `QueryCache.log_consistent_append`, `log_consistent_cacheQuery_append`,
 `cache_covered_append`, `cache_covered_cacheQuery_append`, and `domain_bound_cacheQuery` lemmas
 in `CachingLoggingOracle.lean` transport cache/log hypotheses without probability assumptions
@@ -287,7 +294,7 @@ It exposes the public API:
   `Queries[ oa in runtime ] ≤ n`
   `Queries[ oa in runtime ] ≥ n`
 - expected weighted cost:
-  `ExpectedQueryCost[ oa in runtime by costFn via val ]`
+  `ExpectedQueryCost[ oa in runtime by costFn using val ]`
 - expected unit-cost query count:
   `ExpectedQueries[ oa in runtime ]`
 
@@ -504,7 +511,7 @@ These are just the weighted statements specialized to `fun _ ↦ 1`.
 ### Expected weighted cost
 
 ```lean
-ExpectedQueryCost[ oa in runtime by costFn via val ]
+ExpectedQueryCost[ oa in runtime by costFn using val ]
 ```
 
 The `val` parameter interprets the weighted cost in `ENNReal`. For unit-count expectations, use:
