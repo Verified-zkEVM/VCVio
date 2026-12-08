@@ -142,48 +142,67 @@ theorem sequentialize_bind {L : LocalSig.{uL, vL}} (I : L.Interp)
       (x.sequentialize I).bind fun a b ↦ (next a b).sequentialize I :=
   IFreeM.substitute_bind (sequentializeHandler I) x next
 
-/-- The ordered calls consume exactly one unit of available budget per listed slot. -/
-theorem isTotalQueryBound_sequentializeSlots (p : P) (k : ℕ) (F : QReg)
+/-- The ordered calls spend the port's charge once per listed slot. -/
+theorem isQueryChargeBound_sequentializeSlots (c : P → ℕ) (p : P) (k : ℕ) (F : QReg)
     (is : List (Fin k)) {x : QuantumComp LocalSig.instruments.{v} (uSpec P In) W
-      (QReg.of ((Fin k → In p) × F))} {n : ℕ} (hx : x.IsTotalQueryBound n) :
-    (sequentializeSlots p k F is x).IsTotalQueryBound (is.length + n) := by
+      (QReg.of ((Fin k → In p) × F))} {n : ℕ} (hx : x.IsQueryChargeBound c n) :
+    (sequentializeSlots p k F is x).IsQueryChargeBound c (c p * is.length + n) := by
   induction is with
   | nil => simpa [sequentializeSlots] using hx
   | cons i is ih =>
-    simp only [sequentializeSlots, isTotalQueryBound_queryBind_iff, relabelThen,
-      isTotalQueryBound_primBind_iff, List.length_cons]
-    exact ⟨by omega, fun _ _ ↦ by simpa using ih⟩
+    simp only [sequentializeSlots, isQueryChargeBound_queryBind_iff, relabelThen,
+      isQueryChargeBound_primBind_iff, List.length_cons]
+    refine ⟨by rw [Nat.mul_succ]; omega, fun _ _ ↦ ?_⟩
+    simpa [Nat.mul_succ, Nat.add_right_comm] using ih
 
-/-- The replacement of one batch command fits its point charge. -/
-theorem isTotalQueryBound_sequentializeHandler {L : LocalSig.{uL, vL}} (I : L.Interp)
-    (B : QReg) (c : Cmd L (uBatchSpec P In) B) :
-    IsTotalQueryBound (L := LocalSig.instruments.{vL}) (s := uSpec P In)
-      (sequentializeHandler I B c) c.pointCharge := by
-  cases c with
+/-- The replacement of one batch command spends its charge times its width. -/
+theorem isQueryChargeBound_sequentializeHandler {L : LocalSig.{uL, vL}} (I : L.Interp)
+    (c : P → ℕ) (B : QReg) (cmd : Cmd L (uBatchSpec P In) B) :
+    IsQueryChargeBound (L := LocalSig.instruments.{vL}) (s := uSpec P In)
+      (sequentializeHandler I B cmd) c
+      (Cmd.portCharge (s := uBatchSpec P In) (fun ik : P × ℕ ↦ c ik.1 * ik.2) cmd) := by
+  cases cmd with
   | prim o =>
     change (primBind (L := LocalSig.instruments.{vL}) (spec := uSpec P In)
         ⟨L.Outcome o, fun b ↦ L.next o b, I o⟩
       fun b ↦ QuantumComp.pure (X := fun C ↦ {b : ULift (L.Outcome o) //
-        L.next o b.down = C}) ⟨ULift.up b, rfl⟩).IsTotalQueryBound 0
-    exact (isTotalQueryBound_primBind_iff _ _ _).mpr fun _ ↦ isTotalQueryBound_pure _ _
+        L.next o b.down = C}) ⟨ULift.up b, rfl⟩).IsQueryChargeBound c 0
+    exact (isQueryChargeBound_primBind_iff _ _ _ _).mpr fun _ ↦ isQueryChargeBound_pure _ _ _
   | query ik F ℓ =>
     rcases ik with ⟨p, k⟩
-    dsimp only [sequentializeHandler, Cmd.pointCharge]
-    simp only [relabelThen, isTotalQueryBound_primBind_iff]
+    dsimp only [sequentializeHandler, Cmd.portCharge]
+    simp only [relabelThen, isQueryChargeBound_primBind_iff]
     intro _
     simpa only [List.length_finRange, Nat.add_zero, toIPFunctor, Cmd.next, Cmd.Resp,
       uBatchSpec, uSpec] using
-      isTotalQueryBound_sequentializeSlots p k F (List.finRange k)
-        (isTotalQueryBound_pure (L := LocalSig.instruments.{vL}) (s := uSpec P In)
+      isQueryChargeBound_sequentializeSlots c p k F (List.finRange k)
+        (isQueryChargeBound_pure (L := LocalSig.instruments.{vL}) (s := uSpec P In)
           (X := fun C ↦ {b : ULift.{vL} Unit // QReg.of ((Fin k → In p) × F) = C})
-          ⟨ULift.up (), rfl⟩ 0)
+          ⟨ULift.up (), rfl⟩ c 0)
+
+/-- A batch budget charging port `p` its charge `c p` per point becomes the same port-charge
+budget after sequentialization. -/
+theorem IsQueryChargeBound.sequentialize {L : LocalSig.{uL, vL}} (I : L.Interp) {c : P → ℕ}
+    {x : QuantumComp L (uBatchSpec P In) W A} {n : ℕ}
+    (hx : x.IsQueryChargeBound (fun ik ↦ c ik.1 * ik.2) n) :
+    (x.sequentialize I).IsQueryChargeBound c n :=
+  IFreeM.IsChargeBound.substitute (sequentializeHandler I)
+    (isQueryChargeBound_sequentializeHandler I c) hx
 
 /-- A path-wise point budget becomes the same total sequential query budget. -/
 theorem IsPointBound.sequentialize {L : LocalSig.{uL, vL}} (I : L.Interp)
     {x : QuantumComp L (uBatchSpec P In) W A} {n : ℕ} (hx : x.IsPointBound n) :
     (x.sequentialize I).IsTotalQueryBound n :=
-  IFreeM.IsChargeBound.substitute (sequentializeHandler I)
-    (isTotalQueryBound_sequentializeHandler I) hx
+  IsQueryChargeBound.sequentialize I (c := fun _ ↦ 1) <| by
+    simpa only [Nat.one_mul] using (isQueryChargeBound_width_iff x n).mpr hx
+
+/-- The points spent on batches of port `p` bound the sequential calls of port `p`. -/
+theorem IsQueryChargeBound.isQueryBoundAt_sequentialize [DecidableEq P] {L : LocalSig.{uL, vL}}
+    (I : L.Interp) (p : P) {x : QuantumComp L (uBatchSpec P In) W A} {n : ℕ}
+    (hx : x.IsQueryChargeBound (fun ik ↦ if ik.1 = p then ik.2 else 0) n) :
+    (x.sequentialize I).IsQueryBoundAt p n :=
+  (isQueryChargeBound_ite_iff _ p n).mp <| IsQueryChargeBound.sequentialize I <| by
+    simpa only [ite_mul, Nat.one_mul, Nat.zero_mul] using hx
 
 /-- A round budget and a per-call width cap give the product bound after sequentialization. -/
 theorem IsTotalQueryBound.sequentialize {L : LocalSig.{uL, vL}} (I : L.Interp)

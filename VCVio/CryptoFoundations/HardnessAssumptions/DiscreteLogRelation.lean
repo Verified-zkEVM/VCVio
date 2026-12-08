@@ -103,8 +103,7 @@ denominator is nonzero. -/
 `unifSpec` query by the same uniform sampling in `ProbComp`, keeps the trivial state `Unit`, and
 has no queries to answer for `emptySpec`. -/
 abbrev plainImpl : QueryImpl (unifSpec + emptySpec) (StateT Unit ProbComp) :=
-  QueryImpl.ofLift unifSpec (StateT Unit ProbComp) +
-    (⟨fun t => PEmpty.elim t⟩ : QueryImpl emptySpec (StateT Unit ProbComp))
+  QueryImpl.ofLift unifSpec (StateT Unit ProbComp) + QueryImpl.empty (m := StateT Unit ProbComp)
 
 /-- Regard a probabilistic finder as a finder with private coins and no auxiliary oracles. -/
 @[expose] def plainAdversary (A : Adversary F G ι unifSpec) :

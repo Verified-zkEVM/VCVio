@@ -2,6 +2,14 @@ module
 
 public import Lean
 
+/-!
+# Game-hop diagram model
+
+The data of a game-hopping diagram. Its nodes are games, hybrids, endpoints and results, and its
+edges are the relations between them. Each element can refer to the declaration behind it and
+carry text and code to show beside it.
+-/
+
 public section
 
 namespace VCVioWidgets
