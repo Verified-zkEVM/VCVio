@@ -279,7 +279,9 @@ incidence hypotheses.
 `Oracle/ParallelHybrid.lean` lifts the comparison to adaptive programs, charging union-query
 weights to a designated reference execution. The interpretation, program, initial state and
 final observation are shared. The analytic cutoff and square-root aggregation lemmas in
-`Foundations/Hybrid.lean` import only QuantumFoundations and are staged for that dependency.
+`Foundations/Hybrid.lean` and the conjugation-trace comparisons in
+`Foundations/TraceComparison.lean` import only QuantumFoundations and are staged for that
+dependency.
 `Comp/HybridBudget.lean` supplies additional total-call and width-cap estimates across all
 ports; the search proofs use `Comp/ChargeWeight.lean` directly.
 

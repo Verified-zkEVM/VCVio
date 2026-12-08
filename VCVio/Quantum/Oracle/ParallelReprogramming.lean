@@ -8,7 +8,7 @@ module
 public import VCVio.Quantum.Oracle.Parallel
 public import QuantumFoundations.MatrixMap.Comparison
 public import QuantumFoundations.MatrixMap.Conjugation
-import VCVio.Quantum.Foundations.Hybrid
+import VCVio.Quantum.Foundations.TraceComparison
 
 /-!
 # Reprogramming one parallel oracle round
