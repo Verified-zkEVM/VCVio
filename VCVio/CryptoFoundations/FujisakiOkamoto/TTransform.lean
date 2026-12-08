@@ -138,7 +138,7 @@ theorem encrypt_expectedQueryCost_eq {ω : Type} [MeasurableSpace ω] [AddMonoid
       (fun [HasQuery (M →ₒ R) (AddWriterT ω m)] ↦
         (TTransform pke).encrypt pk msg) runtime costFn]] :
     ExpectedQueryCost[
-      (TTransform pke).encrypt pk msg in runtime by costFn via val
+      (TTransform pke).encrypt pk msg in runtime by costFn using val
     ] = val (costFn msg) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
     (encrypt_usesExactQueryCost runtime pke pk msg costFn) hval
@@ -173,7 +173,7 @@ theorem decrypt_expectedQueryCost_eq_zero_of_decrypt_eq_none {ω : Type}
     (val : ω → ENNReal) (hval : Measurable val)
     (hdec : pke.decrypt sk c = none) :
     ExpectedQueryCost[
-      (TTransform pke).decrypt (pk, sk) c in runtime by costFn via val
+      (TTransform pke).decrypt (pk, sk) c in runtime by costFn using val
     ] = val 0 := by
   simpa only [HasQuery.expectedQueryCost, HasQuery.Program.withAddCost, TTransform,
     TTransform.decrypt, hdec] using AddWriterT.expectedCost_pure (none : Option M) val hval
@@ -202,7 +202,7 @@ theorem decrypt_expectedQueryCost_eq_of_decrypt_eq_some {ω : Type} [MeasurableS
       (fun [HasQuery (M →ₒ R) (AddWriterT ω m)] ↦
         (TTransform pke).decrypt (pk, sk) c) runtime costFn]] :
     ExpectedQueryCost[
-      (TTransform pke).decrypt (pk, sk) c in runtime by costFn via val
+      (TTransform pke).decrypt (pk, sk) c in runtime by costFn using val
     ] = val (costFn msg) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
     (decrypt_usesExactQueryCost_of_decrypt_eq_some runtime pke pk sk c costFn hdec) hval

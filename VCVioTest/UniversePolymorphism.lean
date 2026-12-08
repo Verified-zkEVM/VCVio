@@ -7,7 +7,7 @@ Authors: Devon Tuma
 module
 public import VCVio.OracleComp.SimSemantics.Append
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Relabel
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import VCVio.OracleComp.StatefulOracle.FreshKeys
 public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
 
