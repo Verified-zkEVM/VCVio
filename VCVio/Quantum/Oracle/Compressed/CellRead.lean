@@ -69,7 +69,7 @@ noncomputable def readBranch (fallback y : Y) (v : Option Y → ℂ) : Option Y 
   cellCompress Y *ᵥ fun u => if u.getD fallback = y then (cellCompress Y *ᵥ v) u else 0
 
 /-- A selected answer's post-state gives precisely the ordinary compressed oracle's matrix
-element. The joint amplitude includes recompression of the signer's cell. -/
+element. The joint amplitude includes recompression of the queried cell. -/
 theorem compressedOracle_readBranch {X : Type} [Fintype X] [DecidableEq X] [AddCommGroup Y]
     (a : X) (y : Y) (D D' : Database X Y) :
     compressedOracle X Y ((a, y), D') ((a, 0), D) =
@@ -99,7 +99,8 @@ theorem compressedOracle_readBranch {X : Type} [Fintype X] [DecidableEq X] [AddC
   · rw [ite_eq_right he]
     exact not_ne_iff.mp fun h => he (eq_update_of_compressedOracle_apply_ne_zero h)
 
-/-- Squared post-read mass for an acceptance set disjoint in the classical answer. -/
+/-- Total squared norm of the post-read states over a set `s` of accepted answers. Distinct
+answers give orthogonal post-read states, so the masses add over `s`. -/
 @[expose]
 noncomputable def readMass (fallback : Y) (s : Finset Y) (v : Option Y → ℂ) : ℝ :=
   ∑ y ∈ s, ∑ u, ‖readBranch fallback y v u‖ ^ 2
