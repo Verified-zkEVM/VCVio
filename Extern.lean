@@ -34,5 +34,6 @@ public import Extern.MLDSA.Instance
 public import Extern.MLDSA.Laws
 public import Extern.MLDSA.NonVacuity
 public import Extern.MLDSA.Sampling
+public import Extern.MLDSA.SecurityCMA
 public import Extern.MLKEM.FFI
 public import Extern.MLKEM.Instance
