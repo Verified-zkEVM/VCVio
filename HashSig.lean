@@ -329,6 +329,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Calls
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.HarmonicBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.History
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Memo
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Projected
@@ -336,6 +337,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedDeviation
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedPost
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedSecurity
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Repeat
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Sampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.SigningKraus
@@ -374,8 +376,10 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjected
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedAverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedCells
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedCharges
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedRows
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedStep
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedTerminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerAlias
