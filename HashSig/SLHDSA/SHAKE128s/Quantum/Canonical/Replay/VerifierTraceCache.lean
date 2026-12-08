@@ -10,7 +10,7 @@ import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 import VCVio.OracleComp.QueryTracking.RunLog
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.HiddenVerifier
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.SameRandomizer
+import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.SameRandomizer
 
 /-!
 # Sparse replay of the wire verifier
