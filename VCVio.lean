@@ -785,7 +785,6 @@ public import VCVio.Quantum.Comp.HistoryHybrid
 public import VCVio.Quantum.Comp.HistoryInvariant
 public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.Hybrid
-public import VCVio.Quantum.Comp.HybridBudget
 public import VCVio.Quantum.Comp.HybridIndex
 public import VCVio.Quantum.Comp.HybridMeasure
 public import VCVio.Quantum.Comp.HybridProjected
