@@ -154,6 +154,19 @@ noncomputable def deferredWireMass (S : Finset Bytes)
     (fun U y h σ => (R.run₂ .instruments (finishLogged D setup U y h)).outcomeMeasure σ {true})
     (wireProgram (a.main (Bridge.pkMap setup.pk)) []) (fun _ => none) [] (a.initial.prod R.init)
 
+/-- `deferredWireMass` runs the deferred memo run on the wire program with the logged
+terminal call. -/
+theorem deferredWireMass_eq (S : Finset Bytes)
+    (a : Adversary B E (PublicKeyCore FIPS205.core)) :
+    deferredWireMass D inside setup S a =
+      deferredMemoRun D inside setup (compressedRuntime D DigestBits) S
+        (fun U y h σ => ((compressedRuntime D DigestBits).run₂ .instruments
+          (finishLogged D setup U y h)).outcomeMeasure σ {true})
+        (wireProgram (a.main (Bridge.pkMap setup.pk)) []) (fun _ => none) []
+        (a.initial.prod (compressedRuntime D DigestBits).init) := by
+  unfold deferredWireMass
+  rfl
+
 /-- On a separated setup the deferred execution has exactly the average success
 of the presampled compressed program, with its original finite suffix domain. -/
 theorem deferredWireMass_eq_tape (S : Finset Bytes)
