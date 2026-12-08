@@ -244,20 +244,4 @@ theorem uniformSample_full_with_seed (prf : Digest) :
     exact OracleComp.EvalDistEq.bind_bind_swap ($ᵗ Digest : ProbComp _)
       ($ᵗ (D → HashOutput) : ProbComp _) (fun seed table => pure (table, seed))
 
-/-- The whole table and secret seed remain an independent uniform pair in the FIPS
-205 answer encoding. The equivalence acts on each full response. -/
-theorem uniformSample_full_wire_with_seed (prf : Digest) :
-    ((fun p : (D → HashOutput) × (Cells × Padding) =>
-      ((fun input : D => Bridge.answerEquiv
-        (full ⟨prf, publicSeed, p.2⟩ (extendHashTable D p.1) input)), p.2.1 .secretSeed)) <$>
-          ($ᵗ ((D → HashOutput) × (Cells × Padding)) : ProbComp _)) =ᵈ
-      ($ᵗ ((D → FIPS205.Answer) × Digest) : ProbComp _) := by
-  let e := (Equiv.piCongrRight (fun _ : D => Bridge.answerEquiv)).prodCongr (Equiv.refl Digest)
-  have h := (uniformSample_full_with_seed D publicSeed hD prf).map e
-  have hencoded : e <$> ($ᵗ ((D → HashOutput) × Digest) : ProbComp _) =ᵈ
-      ($ᵗ ((D → FIPS205.Answer) × Digest) : ProbComp _) :=
-    SampleableType.map_uniformSample_evalDistEq_of_bijective e.bijective
-  rw [Functor.map_map] at h
-  exact h.trans hencoded
-
 end SLHDSA.SHAKE128s.CanonicalOverlay
