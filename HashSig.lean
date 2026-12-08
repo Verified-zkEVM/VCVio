@@ -331,8 +331,14 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Calls
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.History
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Memo
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Projected
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedBudget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedCharge
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedDeviation
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedPost
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Repeat
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Sampling
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.SigningKraus
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.FreshBudget
