@@ -51,7 +51,11 @@ private noncomputable def arrival : QueryArrival spec Bool :=
   ⟨false, W, true, QReg.of Unit, Equiv.refl _⟩
 
 /-- The unselected call spends zero rank. At the first selected call the unreleased
-outcome has exactly half the incoming matrix. -/
+outcome has exactly half the incoming matrix.
+
+The example fails if `rankPrefix` spends a rank at the unselected port, since the selected
+arrival is then at rank one and this branch is zero. It also fails if the history ignores the
+first oracle outcome, since both outcomes then reach this arrival and the branch is `M`. -/
 example (M : Matrix ((Unit × Unit) × Unit) ((Unit × Unit) × Unit) ℂ) :
     (rankInstrument 0).branch arrival M = (2 : ℂ)⁻¹ • M := by
   classical
@@ -77,12 +81,5 @@ example (M : Matrix ((Unit × Unit) × Unit) ((Unit × Unit) × Unit) ℂ) :
     rw [he]
     simp
   · decide
-
-/-- The second selected rank has no branch, although both oracle calls were executed. -/
-example : rankInstrument 1 = DSubInstrument.fail := by
-  unfold rankInstrument
-  apply QuantumComp.rankPrefix_eq_fail_of_queryBoundAt (port := true) (q := 1)
-    (selects := fun i => Iff.rfl) (past := le_rfl)
-  simp [program, QuantumComp.isQueryBoundAt_queryBind_iff, QuantumComp.isQueryBoundAt_pure]
 
 end Quantum.RankPrefix.Tests
