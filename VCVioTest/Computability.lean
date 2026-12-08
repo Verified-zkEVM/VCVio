@@ -131,4 +131,28 @@ def toyMappedWriter (_ : Unit) :
   (QueryImpl.ofLift unifSpec ProbComp).writerTMapBase
     (uniformSampleImpl (spec := ((Unit →ₒ Bool) : OracleSpec Unit))).withLogging
 
+/-! ## Coordinate-wise finders
+
+Locks the block finder, the coordinate-wise finder, and the block step with probabilistic children:
+they sequence the coordinates with `FinEnum.mPi` and list each alphabet in the order of its
+`FinEnum` instance, and the challenge sampler comes from `Pi.finEnum`. The width `m + 1` and the
+alphabet size `n + 1` are parameters, so the locks hold at every size and no constant of this module
+enumerates a challenge space when it is loaded. -/
+
+/-- The block finder over `m + 1` coordinates of `Fin (n + 1)` with threshold `2`. -/
+def toyBlockFinder (m n : ℕ) :
+    OracleComp (unifSpec + Rewinding.accSpec (fun _ : Fin (m + 1) => Fin (n + 1)))
+      (Option (Finset ((i : Fin (m + 1)) → Fin (n + 1)))) :=
+  blockFinder fun _ => 2
+
+/-- The coordinate-wise finder over the same challenges. -/
+def toyCoordFinder (m n : ℕ) :
+    OracleComp (unifSpec + Rewinding.accSpec (fun _ : Fin (m + 1) => Fin (n + 1)))
+      (Option (Finset (Fin (m + 1) → Fin (n + 1)))) :=
+  coordFinder 2
+
+/-- The block step with a child that succeeds at every challenge at cost `1`. -/
+def toyBlockChildStep (m n : ℕ) : ProbComp (Option (Unit × (Fin (m + 1) → List Unit)) × ℕ) :=
+  blockChildStep (S := fun _ : Fin (m + 1) => Fin (n + 1)) (fun _ => pure (some (), 1)) fun _ => 2
+
 end VCVioTest.Computability

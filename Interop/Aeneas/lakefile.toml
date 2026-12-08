@@ -51,7 +51,7 @@ name = "InteropAeneas"
 roots = [
   "Interop.Aeneas.ITree", "Interop.Aeneas.WP",
   "Interop.Aeneas.Lift.Common", "Interop.Aeneas.Lift.Run", "Interop.Aeneas.Lift.RustM",
-  "Interop.Aeneas.Lift.Triple",
+  "Interop.Aeneas.Lift.Signature", "Interop.Aeneas.Lift.Triple",
   "Interop.Aeneas.Hax.Holds", "Interop.Aeneas.Hax.Adc.Verification",
   "Interop.Aeneas.Hax.Barrett.Verification", "Interop.Aeneas.Hax.CenteredBinomial.Verification",
   "Interop.Aeneas.Hax.Computation.Verification", "Interop.Aeneas.Hax.Division.Verification",
