@@ -477,9 +477,9 @@ the sum of the two setup charges.
 
 The composition leaves room for a weaker FORS estimate. If $F(q,s)$ were
 only at most $2^{-29}$, then with $2q/2^{64}\le 2^{-15}$, $\sqrt{3929}\le 63$
-and $s\le 2^{64}$ the inner sum would be about $3.00006\cdot 2^{-30}$, below
-$(49/16)2^{-30}$, so the inner square root would stay below
-$(7/4)2^{-15}$. Adding $2^{-15}$ and squaring gives $(121/16)2^{-30}$,
+and $s\le 2^{64}$ the inner sum would exceed $3\cdot 2^{-30}$ by less than
+$10^{-10}\cdot 2^{-30}$. It stays below $(49/16)2^{-30}$, so the inner square
+root would stay below $(7/4)2^{-15}$. Adding $2^{-15}$ and squaring gives $(121/16)2^{-30}$,
 which is still below $2^{-27}$ by more than the two setup charges.
 
 The proof works with the one shared oracle throughout. The structural
