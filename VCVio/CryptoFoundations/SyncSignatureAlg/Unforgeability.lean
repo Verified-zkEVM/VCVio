@@ -306,7 +306,7 @@ answered with `none`. The query-bound API requires an index type in `Type`. -/
   ∀ pk, (adv.forge pk).IsQueryBoundP (fun q => q.isRight = true) qs
 
 /-- The public key, the candidate forgery and the final signing history. -/
-@[expose] def ExperimentResult (PK E M S : Type) := PK × Forgery E M S × History E M S
+abbrev ExperimentResult (PK E M S : Type) := PK × Forgery E M S × History E M S
 
 /-- Generate keys and run the adversary against the signing oracle from the empty history. -/
 @[expose] def interaction [DecidableEq E]

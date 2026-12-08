@@ -535,10 +535,9 @@ private theorem sameMessageRandomizerChainCandidate_wins_of_interval_collision
         wr.1 honest.ots signature.ots hhonestOTS hend hp.2
       simp only [firstChainCandidate, hrecord, hhonestWord,
         hforgedWord, ↓reduceIte]
-      -- The direct scan's predicate contains the semireducible forged-tuple type.
-      erw [hi]
+      rw [hi]
       dsimp only
-      erw [hd]
+      rw [hd]
       exact hvalid
 
 private theorem chainCutCandidate_wins_of_interval_collision

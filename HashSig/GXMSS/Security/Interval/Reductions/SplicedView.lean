@@ -455,7 +455,6 @@ private theorem chainSpliceView_eq_context [SampleableType R]
       runContextSpliced P enc K (intervalChainContext P I fillers) A pp guess response starts := by
   simp only [chainSpliceView, runContextSpliced, intervalSplicedSign,
     intervalChainContext, map_bind, map_pure]
-  rfl
 
 private theorem intervalSplicedSigningOracle_used [SampleableType R]
     (P : HashInstance PP T X H h w v)
