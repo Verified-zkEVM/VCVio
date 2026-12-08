@@ -47,6 +47,10 @@ oracles have uniform answers.
   probabilities after each draw.
 * `SampleableType.evalDistEq_uniformSample_pair_of_bijective`: two independent uniform draws
   combined by a bijection are one uniform draw.
+* `SampleableType.evalDistEq_uniformSample_vector_append`,
+  `SampleableType.evalDistEq_uniformSample_bitVec_append`: a uniform `List.Vector` of length
+  `m + n`, or `BitVec` of width `m + n`, is the append of independent uniform parts of sizes `m`
+  and `n`.
 * `SampleableType.prEvent_uniformSample_prod_update`,
   `SampleableType.prEvent_uniformSample_prod_update_update`: overwriting one or two coordinates of
   the table in a uniform pair of a value and a table with independent uniform values leaves the
@@ -530,6 +534,52 @@ theorem evalDist_uniformSample_bind_equiv_symm [SampleableType γ] {δ : Type} [
 
 end transport
 
+/-! ## Splitting a uniform vector or bit vector -/
+
+section split
+
+/-- A uniform vector of length `m + n` is a uniform vector of length `m` followed by an independent
+uniform vector of length `n`.
+
+This adapts evalDistEq_uniformSample_vector_split in Google DeepMind's code-verification
+repository at `808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`). That lemma states the split
+direction, through an equivalence `List.Vector α (m + n) ≃ List.Vector α m × List.Vector α n`. -/
+theorem evalDistEq_uniformSample_vector_append {α : Type} (m n : ℕ)
+    [SampleableType (List.Vector α m)] [SampleableType (List.Vector α n)]
+    [SampleableType (List.Vector α (m + n))] :
+    ($ᵗ (List.Vector α (m + n)) : ProbComp _) =ᵈ
+      (do let v ← $ᵗ (List.Vector α m); let w ← $ᵗ (List.Vector α n); pure (v ++ w)) := by
+  refine (evalDistEq_uniformSample_pair_of_bijective (f := fun v w => v ++ w) ⟨?_, ?_⟩).symm
+  · rintro ⟨v, w⟩ ⟨v', w'⟩ h
+    have h' := congrArg List.Vector.toList h
+    simp only [Function.uncurry_apply_pair, List.Vector.toList_append] at h'
+    obtain ⟨hv, hw⟩ := List.append_inj h' (by simp)
+    exact Prod.ext (List.Vector.eq _ _ hv) (List.Vector.eq _ _ hw)
+  · intro u
+    refine ⟨(⟨u.toList.take m, by simp⟩, ⟨u.toList.drop m, by simp⟩), List.Vector.eq _ _ ?_⟩
+    exact (List.Vector.toList_append _ _).trans (List.take_append_drop m u.toList)
+
+/-- A uniform bit vector of width `m + n` is a uniform high part of width `m` appended to an
+independent uniform low part of width `n`.
+
+This adapts evalDistEq_uniformSample_bitVec_split in Google DeepMind's code-verification
+repository at `808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`). That lemma states the split
+direction, through an equivalence `BitVec (m + n) ≃ BitVec m × BitVec n`. -/
+theorem evalDistEq_uniformSample_bitVec_append (m n : ℕ)
+    [SampleableType (BitVec m)] [SampleableType (BitVec n)] [SampleableType (BitVec (m + n))] :
+    ($ᵗ BitVec (m + n) : ProbComp _) =ᵈ
+      (do let x ← $ᵗ BitVec m; let y ← $ᵗ BitVec n; pure (x ++ y)) := by
+  refine (evalDistEq_uniformSample_pair_of_bijective (f := fun x y => x ++ y) ⟨?_, ?_⟩).symm
+  · rintro ⟨x, y⟩ ⟨x', y'⟩ h
+    have hx := congrArg (BitVec.extractLsb' n m) h
+    have hy := congrArg (BitVec.extractLsb' 0 n) h
+    simp only [Function.uncurry_apply_pair, BitVec.extractLsb'_append_eq_left,
+      BitVec.extractLsb'_append_eq_right] at hx hy
+    exact Prod.ext hx hy
+  · exact fun u => ⟨(u.extractLsb' n m, u.extractLsb' 0 n), BitVec.extractLsb'_append_extractLsb'⟩
+
+end split
+
 /-! ## Overwriting coordinates of a uniform table
 
 A uniform draw of a dependent table `∀ d, R d` over a finite index type is unchanged in
@@ -751,6 +801,20 @@ theorem evalDist_bind_not_uniformBool {α : Type} [MeasurableSpace α]
     𝒟[do let b ← ($ᵗ Bool); f (!b)] = 𝒟[do let b ← ($ᵗ Bool); f b] :=
   evalDist_bind_bijective_of_uniform ($ᵗ Bool : ProbComp Bool)
     SampleableType.evalDist_uniformSample Bool.not Bool.not_bijective f
+
+/-- Branching on a fair bit between `x` and `y` gives every measurable event the average of its
+masses under `x` and `y`.
+
+This adapts evalDist_uniformBool_ite_true in Google DeepMind's code-verification repository at
+`808b4b7` (`Computational/Proofs/GameHop/Rnd.lean`), stated there for the event `{true}` of
+`Bool`-valued branches. -/
+theorem evalDist_uniformBool_ite_apply {α : Type} [MeasurableSpace α]
+    (x y : ProbComp α) {s : Set α} (hs : MeasurableSet s) :
+    𝒟[do let b ← ($ᵗ Bool); if b then x else y] s = (𝒟[x] s + 𝒟[y] s) / 2 := by
+  rw [evalDist_bind_of_discrete, Measure.bind_apply hs Measurable.of_discrete.aemeasurable,
+    lintegral_fintype, Fintype.sum_bool, SampleableType.evalDist_uniformSample,
+    uniformOn_univ_apply_singleton, uniformOn_univ_apply_singleton, Fintype.card_bool]
+  simp [div_eq_mul_inv, add_mul]
 
 /-- A fair hidden bit is guessed with probability one half when the guess distribution does not
 depend on that bit. -/

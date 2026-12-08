@@ -5,8 +5,8 @@ Authors: Alexander Hicks
 -/
 
 module
+public import VCVio.Quantum.BranchWeight
 public import VCVio.Quantum.Comp.HistoryRun
-import all VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.RankPrefix
 public import VCVio.Quantum.Comp.Hybrid
 
@@ -25,42 +25,6 @@ open Matrix
 open scoped ENNReal ComplexOrder
 
 namespace Quantum
-
-namespace DSubInstrument
-
-variable {A : Type*} [Fintype A] {B C : Type*} {S : B → Type*} {T : C → Type*}
-  [∀ b, Fintype (S b)] [∀ c, Fintype (T c)]
-
-/-- Sum a nonnegative weight over the output states of an instrument. -/
-noncomputable def branchWeight (p : DSubInstrument A B S)
-    (w : ∀ b, Matrix (S b) (S b) ℂ → ℝ≥0∞) (ρ : Matrix A A ℂ) : ℝ≥0∞ :=
-  ∑' b, w b (p.branch b ρ)
-
-/-- Only the returned branch contributes when the weight vanishes at zero. -/
-theorem branchWeight_ret (b : B)
-    (w : ∀ b, Matrix (S b) (S b) ℂ → ℝ≥0∞) (zero : ∀ b, w b 0 = 0)
-    (ρ : Matrix (S b) (S b) ℂ) :
-    branchWeight (DSubInstrument.ret S b) w ρ = w b ρ := by
-  rw [branchWeight, tsum_eq_single b]
-  · rw [branch_ret_self, LinearMap.id_apply]
-  · intro c hc
-    rw [branch_ret_of_ne _ hc, LinearMap.zero_apply, zero]
-
-/-- Additive output weights distribute across the first instrument of a bind. -/
-theorem branchWeight_bind (p : DSubInstrument A B S)
-    (q : ∀ b, DSubInstrument (S b) C T)
-    (w : ∀ c, Matrix (T c) (T c) ℂ → ℝ≥0∞)
-    (additive : ∀ c (g : B → Matrix (T c) (T c) ℂ), Summable g →
-      (∀ b, (g b).PosSemidef) → w c (∑' b, g b) = ∑' b, w c (g b))
-    {ρ : Matrix A A ℂ} (hρ : ρ.PosSemidef) :
-    branchWeight (p.bind q) w ρ = ∑' b, branchWeight (q b) w (p.branch b ρ) := by
-  simp only [branchWeight, branch_bind_apply]
-  rw [tsum_comm]
-  refine tsum_congr fun c => additive c _ ?_ ?_
-  · exact (p.isCPTNIFamily.comp_eval (fun b => (q b).isCPTNIFamily) c).summable_apply ρ
-  · exact fun b => (q b).posSemidef_branch_apply c (p.posSemidef_branch_apply b hρ)
-
-end DSubInstrument
 
 namespace QuantumRuntime
 
@@ -102,11 +66,27 @@ noncomputable def runWithRuntimeHistory
     (fun o _ => (I o).frame D)
     (fun i E e h => (QuantumRuntime.mk D σ (s h)).queryStep i E e) x h
 
+/-- The runtime uses the step selected by the current history at each query. -/
+theorem runWithRuntimeHistory_eq
+    (s : ∀ (_ : H) i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i))
+    (x : QuantumComp L spec Z A) (h : H) :
+    runWithRuntimeHistory I localHistory queryHistory σ s x h =
+      QuantumComp.runWithHistory D localHistory queryHistory (fun o _ => (I o).frame D)
+        (fun i E e h => (QuantumRuntime.mk D σ (s h)).queryStep i E e) x h := by
+  rw [runWithRuntimeHistory]
+
 /-- Kraus difference weight on the complete incoming matrix of one arrival. -/
 noncomputable def arrivalKrausWeight
     (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
     (a : QueryArrival spec H) (ρ : Matrix (a.input × D) (a.input × D) ℂ) : ℝ≥0∞ :=
   krausWeight (F a.history) a.port (callInput a.expose D ρ)
+
+/-- The arrival weight evaluates the Kraus operators at the arrival's history and port. -/
+theorem arrivalKrausWeight_eq
+    (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
+    (a : QueryArrival spec H) (ρ : Matrix (a.input × D) (a.input × D) ℂ) :
+    arrivalKrausWeight F a ρ = krausWeight (F a.history) a.port (callInput a.expose D ρ) := by
+  rw [arrivalKrausWeight]
 
 private theorem arrivalKrausWeight_additive
     (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
@@ -127,6 +107,16 @@ noncomputable def rankKrausWeight
     (fun o _ => (I o).frame D) (fun i E e h => (runtimeAt σ s₀ h).queryStep i E e) x h n
     ).branchWeight (arrivalKrausWeight F) ρ
 
+/-- The weight at a rank sums the Kraus weights over the arrivals at that rank. -/
+theorem rankKrausWeight_eq
+    (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
+    (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) (n : ℕ) :
+    rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀) F x h ρ n =
+      (QuantumComp.rankPrefix D select localHistory queryHistory (fun o _ => (I o).frame D)
+        (fun i E e h => (QuantumRuntime.mk D σ (s₀ h)).queryStep i E e) x h n
+      ).branchWeight (arrivalKrausWeight F) ρ := by
+  rw [rankKrausWeight]
+
 /-- A syntactic budget on the sole selected port cuts off every later rank. -/
 theorem rankKrausWeight_eq_zero_of_queryBoundAt
     (port : spec.Port) (selects : ∀ i, select i = true ↔ i = port)
@@ -136,7 +126,8 @@ theorem rankKrausWeight_eq_zero_of_queryBoundAt
     rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀) F x h ρ n = 0 := by
   unfold rankKrausWeight
   rw [QuantumComp.rankPrefix_eq_fail_of_queryBoundAt _ _ _ _ _ _ port selects x h bound past]
-  simp [DSubInstrument.branchWeight, DSubInstrument.branch_fail, arrivalKrausWeight, krausWeight]
+  simp [DSubInstrument.branchWeight_eq_tsum, DSubInstrument.branch_fail, arrivalKrausWeight,
+    krausWeight]
 
 private theorem rankKrausWeight_primBind
     (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
@@ -166,8 +157,7 @@ private theorem rankKrausWeight_queryBind
   unfold rankKrausWeight
   rw [QuantumComp.rankPrefix_queryBind]
   split
-  · unfold DSubInstrument.branchWeight
-    rw [tsum_eq_single (⟨h, A, i, E, e⟩ : QueryArrival spec H)]
+  · rw [DSubInstrument.branchWeight_eq_tsum, tsum_eq_single (⟨h, A, i, E, e⟩ : QueryArrival spec H)]
     · rw [DSubInstrument.branch_ret_self, LinearMap.id_apply]
       rfl
     · intro a ha
@@ -209,10 +199,8 @@ private theorem project_ctrl_run (x : QuantumComp L spec Z A) (h : H)
   classical
   induction x using QuantumComp.inductionOn generalizing h with
   | pure A y =>
-    unfold ctrlRun runWithRuntimeHistory QuantumComp.runWithHistory
-    change MatrixMap.conj (sel b.2.1 flag)
-      ((DSubInstrument.ret (fun b : H × (Σ u, Z u) => b.2.1 × (D × Bool)) (h, ⟨A, y⟩)).branch b Γ) =
-        (DSubInstrument.ret (fun b : H × (Σ u, Z u) => b.2.1 × D) (h, ⟨A, y⟩)).branch b _
+    rw [ctrlRun, runWithRuntimeHistory, QuantumComp.runWithHistory_pure_eq,
+      QuantumComp.runWithHistory_pure_eq]
     by_cases eq : b = (h, ⟨A, y⟩)
     · subst b
       simp only [DSubInstrument.branch_ret_self, LinearMap.id_apply]
@@ -256,7 +244,8 @@ private theorem rpow_inv_two_historyDist_le
   induction x using QuantumComp.inductionOn generalizing h with
   | pure A y =>
     have run : ctrlRun I localHistory queryHistory hU hW (QuantumComp.pure y) h =
-        DSubInstrument.ret (fun b : H × (Σ u, Z u) => b.2.1 × (D × Bool)) (h, ⟨A, y⟩) := rfl
+        DSubInstrument.ret (fun b : H × (Σ u, Z u) => b.2.1 × (D × Bool)) (h, ⟨A, y⟩) :=
+      QuantumComp.runWithHistory_pure_eq ..
     rw [historyDist, run, DSubInstrument.branchWeight_ret _ _ (fun _ => branchDist_zero)]
     exact le_self_add
   | primBind B o k ih =>
@@ -363,9 +352,10 @@ theorem rpow_inv_two_trace_historyRun_le
     rw [← project b true, ← project b false]
     exact ofReal_trace_conj_sel_true_rpow_le (O b) (contract b)
       ((ctrlRun I localHistory queryHistory hU hW x h).posSemidef_branch_apply b hΓ)
-  · change historyDist I localHistory queryHistory hU hW x h Γ ^ (2⁻¹ : ℝ) ≤ _
-    refine (rpow_inv_two_historyDist_le I select localHistory queryHistory σ hU hW
-      common x h hΓ).trans_eq ?_
+  · have dist := rpow_inv_two_historyDist_le I select localHistory queryHistory σ hU hW
+      common x h hΓ
+    rw [historyDist, DSubInstrument.branchWeight_eq_tsum] at dist
+    refine dist.trans_eq ?_
     dsimp only [Γ]
     rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
     simp
