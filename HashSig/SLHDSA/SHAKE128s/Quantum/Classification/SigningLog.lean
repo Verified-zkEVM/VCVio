@@ -135,8 +135,8 @@ private def localAllowed {A : QReg} (o : (LocalSig.instruments.{0}).Op A)
 private abbrev Valid (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
     {A C : QReg} {α : Type} (P : List HashOutput → α → Prop) (x : QComp (Spec B) A C α)
     (h : List HashOutput) : Prop :=
-  QuantumComp.HistoryValid (referenceLedger (QuantumGame.Address B)) localAllowed
-    (allowed B setup base memo) (fun h _ y => P h y.2) x h
+  QuantumComp.HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
+    localAllowed (allowed B setup base memo) (fun h _ y => P h y.2) x h
 
 variable {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
 variable {A C F : QReg} {α β : Type}
@@ -147,7 +147,7 @@ private theorem valid_bind {served : List HashOutput}
     (hx : Valid setup base memo P x served)
     (hk : ∀ g a, P g a → Valid setup base memo Q (k a) g) :
     Valid setup base memo Q (x.bind k) served := by
-  refine QuantumComp.historyValid_bind _ _ _ (fun h _ y => P h y.2)
+  refine QuantumComp.historyValid_bind (fun _ _ h => h) _ _ _ (fun h _ y => P h y.2)
     (fun h reg (y : QuantumComp₂.Leaf F β reg) => Q h y.2) x _ served hx ?_
   rintro g _ ⟨rfl, a⟩ ha
   exact hk g a ha
@@ -271,7 +271,8 @@ theorem referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks {served : Lis
       (wireProgram p log) served).branch b = 0 := by
   classical
   apply QuantumComp.runWithHistory_branch_eq_zero_of_historyValid
-    (localAllowed := localAllowed) (queryAllowed := allowed B setup base memo)
+    (localHistory := fun _ _ h => h) (localAllowed := localAllowed)
+    (queryAllowed := allowed B setup base memo)
     (P := fun g _ a => tracksPost setup base memo g a.2) _ _ _
   · exact wireProgram_valid p log track
   · exact bad
