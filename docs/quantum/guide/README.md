@@ -65,17 +65,18 @@ The textbook comparison is in
 
 ## Scope
 
-Covered: finite-dimensional systems, operations and measurements with failure as missing mass;
-adaptive oracle programs and the QROM; classical algorithms with private uniform coins;
-variable-width parallel rounds and exact sequentialization at the point budget; parallel
-compressed-runtime output-law equivalence; parallel reprogramming and marked/fixed-target
-preimage bounds with adaptive round/point budgets.
+The layer covers finite-dimensional systems, operations and measurements with outcome-dependent
+outputs and failure as missing mass. It formalizes the Choi, Kraus and Stinespring descriptions
+of completely positive maps. Adaptive programs can use several oracle ports and stateful runtimes.
+The QROM includes classical algorithms with private uniform coins, variable-width parallel rounds,
+sequentialization with a transfer of point bounds, and parallel compressed-runtime output-law
+equivalence. The instability calculus supplies the classical quantities used in query comparisons.
 
-Not covered: infinite-dimensional systems, continuous measurement outcomes, nonterminating loops,
-coherent choice of oracle port, or a general converse putting programs into comb form.
-Exact square-root-sum bounds for deterministic width profiles and the CFHL compressed-oracle track remain separate.
-Quantum delay security for the exact pointer-chain encoding is not established by this layer.
-Auxiliary-input preprocessing with unbounded queries and bounded advice remains separate.
-Serialized public puzzles, unrestricted-length hash queries and early-success quantum truncation
-need additional interface or execution results. See
-[the design obligations](../../design/quantum-layer.md).
+The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
+search with adaptive round and point budgets.
+
+Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
+loops, coherent choice of oracle port, and a general converse putting programs into comb form.
+The exact square-root-sum bounds for deterministic width profiles and the CFHL
+compressed-oracle analysis remain open.
+[Design obligations](../../design/quantum-layer.md)

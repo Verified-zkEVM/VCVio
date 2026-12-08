@@ -172,31 +172,6 @@ private theorem replaceRight {κ T σ α : Type} {ctxSpec : OracleSpec κ}
   simpa only [stageRight_run', map_bind] using
     P.faithful_coins (Prod.fst <$> (simulateQ (stageRight ctx) oa).run t)
 
-@[simps]
-private def reassocQueries {κ : Type} {ctxSpec : OracleSpec κ} :
-    QueryImpl (unifSpec + (ctxSpec + spec)) (OracleComp ((unifSpec + ctxSpec) + spec)) where
-  toFun
-  | .inl q => query (spec := (unifSpec + ctxSpec) + spec) (.inl (.inl q))
-  | .inr (.inl q) => query (spec := (unifSpec + ctxSpec) + spec) (.inl (.inr q))
-  | .inr (.inr q) => query (spec := (unifSpec + ctxSpec) + spec) (.inr q)
-
-private theorem reassoc_run' {κ T σ α : Type} {ctxSpec : OracleSpec κ}
-    (ctx : QueryImpl ctxSpec (StateT T ProbComp))
-    (handler : QueryImpl spec (StateT σ ProbComp))
-    (oa : OracleComp (unifSpec + (ctxSpec + spec)) α) (t : T) (s : σ) :
-    (simulateQ (coins (S := T × σ) + QueryImpl.parallelStateT ctx handler) oa).run' (t, s) =
-      (simulateQ (QueryImpl.parallelStateT (coins (S := T) + ctx) handler)
-        (simulateQ reassocQueries oa)).run' (t, s) := by
-  have h : ∀ q, simulateQ (QueryImpl.parallelStateT (coins (S := T) + ctx) handler)
-      (reassocQueries q) = (coins (S := T × σ) + QueryImpl.parallelStateT ctx handler) q := by
-    intro q
-    rcases q with q | (q | q) <;>
-      apply StateT.ext <;> intro z <;>
-        simp [reassocQueries_apply, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-          QueryImpl.parallelStateT_apply, coins, Functor.map_map, Prod.map]
-  exact congrArg (fun x => x.run' (t, s))
-    (QueryImpl.simulateQ_simulateQ_eq_of_apply h oa).symm
-
 private theorem replaceRightCoins {κ T σ α : Type} {ctxSpec : OracleSpec κ}
     {init : ProbComp σ} {impl : QueryImpl spec (StateT σ ProbComp)}
     (P : ResetPolicy init impl) (ctx : QueryImpl ctxSpec (StateT T ProbComp))
@@ -207,8 +182,8 @@ private theorem replaceRightCoins {κ T σ α : Type} {ctxSpec : OracleSpec κ}
       (do
         let s ← init
         (simulateQ (coins (S := T × σ) + QueryImpl.parallelStateT ctx impl) oa).run' (t, s)) := by
-  simpa only [← reassoc_run'] using
-    replaceRight P (coins (S := T) + ctx) (simulateQ reassocQueries oa) t
+  simpa only [coins, QueryImpl.simulateQ_parallelStateT_liftComp_assoc] using
+    replaceRight P (coins (S := T) + ctx) (liftComp oa ((unifSpec + ctxSpec) + spec)) t
 
 @[simps]
 private def swapInnerQueries {κ : Type} {ctxSpec : OracleSpec κ} :

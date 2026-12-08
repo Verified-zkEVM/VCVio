@@ -189,11 +189,47 @@ random-oracle cache, while extraction uses only the log captured before verifica
 single-proof soundness bound therefore gives an acceptance-minus-error lower bound for that
 named extractor at a fixed statement and message.
 
-`ExtractionCost.lean` instruments the same nested log search. Erasing the counter recovers the
-actual extractor as a program equality; each execution inspects at most `ρ * log.length` records.
-Empty logs and zero repetitions cost zero, and a first-record match in a single repetition stops
-after one inspection. Record comparisons and sigma verification have separate computational cost.
-`VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports.
+`ExtractionCost.lean` accounts for the same nested log search at two boundaries. The counted
+search erases to the actual extractor as a program equality and inspects at most
+`ρ * log.length` records; empty logs and zero repetitions cost zero, and a first-record match in a
+single repetition stops after one inspection. `onlineExtractProg` then prices what an inspection
+does: it is the extractor as a free program whose requests are statement, commitment,
+repetition-index and challenge comparisons, Σ-verifier runs and the one Σ-extractor run.
+Answering the requests with `onlineExtractImpl` gives back `onlineExtract`
+(`simulateQ_onlineExtractImpl_onlineExtractProg`), and under an `OnlineExtractPrices` list the
+program runs within `ρ · |log| · (t_stmt + ρ · t_commit + t_rep + t_verify + t_chal) + t_extract`
+whatever the requests answer (`onlineExtractProg_isChargeBound`). The bound is quadratic in `ρ`
+because each inspection compares the logged commitment list with the proof's `ρ` commitments.
+
+On the prover's logged run (`loggedProverRun`, the first step of `knowledgeRun`) a prover making
+at most `Q` random-oracle queries leaves at most `Q` records (`loggedProverRun_log_length_le`).
+`onlineExtract_runningTime_and_success` states, at a fixed statement and message, the erasure, the
+running time `ρ · Q · (…) + t_extract` on every such run, and the acceptance-minus-error recovery
+bound. `VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports and checks
+that the running-time bound is attained at `ρ = 2`. The nested VCVioFrontier package gives one
+strict PPT machine for `onlineExtract` that takes `ρ`, `b`, the statement, the proof and the log as
+input, when the Σ-verifier runs in polynomial time and the Σ-extractor is strict PPT
+([`Fischlin/Extraction.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean)).
+
+## Merkle transcript extractor running time
+
+`VCVio/CryptoFoundations/MerkleTree/ExtractorCost.lean` writes the transcript extractor `treeAt`
+as a free program, `treeAtProg`, whose requests are inspections of logged entries (an address
+and a label comparison) and builds of output vertices. Evaluating it with `treeAtImpl` gives back
+`treeAt` (`evalWithAnswerFn_treeAtImpl_treeAtProg`), and under a `TreeAtPrices` list it runs
+within `(ℓ - 1) · |log| · t_inspect + (2ℓ - 1) · t_node` on a skeleton with `ℓ` leaves
+(`treeAtProg_isChargeBound`): one log search per internal vertex reached, and every vertex of the
+output tree built, unreached subtrees included. In `MerkleTree/Extractability.lean`, the commit log
+of an adversary with two-phase query bound `qb` has at most `qb` entries
+(`Adversary.commit_log_length_le`), and `extractability_runningTime_and_rom_bound` pairs the
+running time `(ℓ - 1) · qb · t_inspect + (2ℓ - 1) · t_node` with `extractability_rom_bound`.
+`VCVioTest/MerkleTreeExtractability.lean` checks that the running-time bound is attained on a
+four-leaf skeleton. The nested VCVioFrontier package gives, for each implementation that answers
+inspections and vertex builds in strict PPT, one strict PPT machine for `treeAtProg` simulated by
+it. The machine takes the skeleton, its keys, the log and the root as input, and needs the
+address and the children of a query to be read in polynomial time. At `treeAtImpl` it is a
+machine for `treeAt`
+([`MerkleTree/Extractor.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean)).
 
 ## Merkle Checkpoint Observation
 

@@ -11,9 +11,11 @@ public import ToMathlib.Control.Monad.Fold
 /-!
 # Structural query bounds for finite sequencing
 
-Sequencing `n` components with a uniform prefix bound `k` has prefix bound `n * k`.
-Predicate-only query restrictions pass through the same traversal. These bounds also constrain
-an issued query whose answer type is empty.
+If each of `n` components makes at most `k` queries on every path, the sequence
+`Fin.mOfFn n f` makes at most `n * k` (`OracleComp.isTotalQueryBound_fin_mOfFn`). If every query
+of each component satisfies a predicate, then every query of the sequence satisfies it
+(`OracleComp.allQueriesSatisfy_fin_mOfFn`). These bounds count every query on a path, repeated
+queries included, and they also constrain a query whose answer type is empty.
 -/
 
 public section
