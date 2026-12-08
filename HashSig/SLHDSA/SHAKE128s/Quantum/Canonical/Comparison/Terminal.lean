@@ -17,6 +17,9 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 The terminal instrument retains the actual joint ledger, classical output and residual state.
 The verifier can follow an adaptive path through the open table. Redrawing a cell still
 unavailable at termination preserves that path and its terminal weight.
+
+Without a verifier hit, every canonical input the verifier reads has available children
+(`available_children_of_canonicalVerifierRead`).
 -/
 
 public section
@@ -107,7 +110,10 @@ noncomputable def verifierGuess (setup : Setup) (served : List HashOutput) (g : 
     (j : ℕ) : Option (Node × Digest) :=
   (verifyLog base setup served g)[j]?.bind (entryGuess setup.publicSeed)
 
-private theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
+/-- Redrawing a coordinate still unavailable at the ledger leaves every verifier guess unchanged:
+the verifier log reads only the public key and the reference table, which do not depend on that
+coordinate. -/
+theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
     (g : Game.Forgery) (j : ℕ) (i : Node) (v : Digest) (hi : ¬ available setup served i) :
     verifierGuess base (redraw setup i v) served g j = verifierGuess base setup served g j := by
   have hr := reference_redraw setup served base i v hi
@@ -153,6 +159,14 @@ def VerifierHit (setup : Setup) (served : List HashOutput) (g : Game.Forgery) : 
       entry.1 = .inr inp) ∧ HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
         (locateGuess setup.publicSeed inp)
 
+/-- A verifier hit is an unopened match at one of the bounded verifier log positions. -/
+theorem verifierHit_iff_verifierGuess (setup : Setup) (served : List HashOutput)
+    (g : Game.Forgery) :
+    VerifierHit base setup served g ↔ ∃ j : Fin Bridge.verifierCap,
+      HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+        (verifierGuess base setup served g j) :=
+  full_hit_iff_verifierGuess base setup served g
+
 /-- At a terminal ledger without a verifier hit, the full and open overlays give
 the same stock verifier decision on the same wire forgery. -/
 theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOutput)
@@ -169,6 +183,25 @@ theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOut
   change full setup base inp = reference setup served base inp
   by_contra hne
   exact h (unopenedMatch_of_reference_ne_full setup served base inp (Ne.symm hne))
+
+/-- Without a verifier hit, a canonical input the full-table verifier reads has only available
+children: an unavailable child would make the read a correct guess of that hidden cell. -/
+theorem available_children_of_canonicalVerifierRead (setup : Setup) (served : List HashOutput)
+    (g : Game.Forgery) (parent : StructuralNode)
+    (read : ∃ entry ∈ HiddenVerifier.wireVerifyLog
+        (QueryCache.ofFn fun inp => some (full setup base inp)) setup.pk g.message g.signature,
+      entry.1 = .inr (canonicalInput setup.publicSeed setup.table.1 parent))
+    (safe : ¬ VerifierHit base setup served g) :
+    ∀ child ∈ parent.children, available setup served child := by
+  intro child member
+  by_contra unavailable
+  obtain ⟨node, hparent, hchild⟩ := CanonicalAvailability.exists_sensitiveNode_of_unavailable_child
+    setup.table.1 served parent child member unavailable
+  have locate : locateGuess setup.publicSeed (canonicalInput setup.publicSeed setup.table.1 parent)
+      = some (child, setup.table.1 child) := by
+    rw [← hparent, ← CanonicalAvailability.inputOf_eq_canonicalInput, locateGuess_inputOf, hchild]
+  exact safe ⟨_, read, child, setup.table.1 child, locate,
+    fun h => unavailable ((mem_opened _ _ _).mp h), rfl⟩
 
 variable (x : PublicKey → QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
   (initial : SubState (A × Unit)) (forge : (Σ u, Z u) → Game.Forgery)
@@ -189,6 +222,15 @@ def wireAcceptanceEvent (setup : Setup) (fresh : (Σ u, Z u) → Prop)
   {b | fresh b.2 ∧
     HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
       setup.pk (forge b.2).message (forge b.2).signature = true}
+
+/-- A terminal outcome is in the wire acceptance event when its leaf passes the freshness test
+and the stock verifier accepts its forgery against the table at its ledger. -/
+theorem mem_wireAcceptanceEvent_iff (setup : Setup) (fresh : (Σ u, Z u) → Prop)
+    (table : List HashOutput → Bytes → HashOutput) (b : List HashOutput × (Σ u, Z u)) :
+    b ∈ wireAcceptanceEvent forge setup fresh table ↔ fresh b.2 ∧
+      HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
+        setup.pk (forge b.2).message (forge b.2).signature = true :=
+  Iff.rfl
 
 /-- The two stock verifier events coincide at every terminal outcome without an
 unopened match. Both use the same output and freshness test. -/

@@ -298,6 +298,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.SameRandomizer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.VerifierClaims
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.VerifierTraceCache
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Availability
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.AvailableTarget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.HiddenRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Sampling
@@ -357,6 +358,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointDisagreement
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerAlias
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling

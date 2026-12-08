@@ -10,6 +10,7 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.Extraction.BinaryPath
 public import HashSig.SLHDSA.SHAKE128s.Proof.StructuralTerm
 public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Evaluation
 public import HashSig.SLHDSA.SHAKE128s.Proof.CacheReplay
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Availability
 
 /-!
 # Canonical-graph witnesses for structural collisions
@@ -18,6 +19,10 @@ An observed parent query witnesses a structural collision when its child
 encoding differs from the honest one and the answer truncates to the honest
 parent. The input bridges cover pairs, single children, and arrays. Merkle
 and FORS authentication paths use the same pair bridge.
+
+Each bridge also records that the parent is available before any signing
+(`AvailableDeviatingCollision`), which places the collision on a target of the open
+reference at every ledger.
 -/
 
 public section
@@ -27,6 +32,31 @@ open OracleComp OracleSpec
 namespace SLHDSA.SHAKE128s.CollisionToDeviating
 
 open CanonicalGraph Extraction
+
+/-- A deviating collision (`StructuralTerm.DeviatingCollision`) whose parent is available at the
+empty signing ledger, and hence at every ledger. -/
+@[expose] def AvailableDeviatingCollision {α : Type} (publicSeed : Digest) (cells : Cells) :
+    α × QueryCache HashSpec → Prop := fun result =>
+  ∃ (candidates : Cells) (parent : StructuralNode) (output : HashOutput),
+    CanonicalAvailability.available cells [] (.structural parent) ∧
+    (∃ child ∈ parent.children, candidates child ≠ cells child) ∧
+    result.2 (canonicalInput publicSeed candidates parent) = some output ∧
+    Hashing.truncate output = cells (.structural parent)
+
+/-- Forgetting the parent's availability leaves a deviating collision. -/
+theorem AvailableDeviatingCollision.deviatingCollision {α : Type} {publicSeed : Digest}
+    {cells : Cells} {result : α × QueryCache HashSpec}
+    (h : AvailableDeviatingCollision publicSeed cells result) :
+    StructuralTerm.DeviatingCollision publicSeed cells result :=
+  let ⟨candidates, parent, output, _, rest⟩ := h
+  ⟨candidates, parent, output, rest⟩
+
+/-- A publicly available parent, such as a Merkle, FORS or WOTS public-key node, is available at
+the empty ledger. -/
+theorem available_nil_of_alwaysAvailable (cells : Cells) {parent : StructuralNode}
+    (h : CanonicalAvailability.AlwaysAvailable (.structural parent)) :
+    CanonicalAvailability.available cells [] (.structural parent) :=
+  CanonicalAvailability.available_of_alwaysAvailable_cells cells [] h
 
 /-- The canonical graph's child encoding of a two-child node is the binary-path pair
 encoding. -/
@@ -58,7 +88,7 @@ theorem exists_deviating_child (cells : Cells) (left right : Node)
     · exact ⟨left, by simp, by simpa using hleft⟩
 
 /-- **A collision at a two-child node is a charged structural event.** -/
-theorem deviatingCollision_of_pair {α : Type} (publicSeed : Digest) (cells : Cells)
+theorem availableDeviatingCollision_of_pair {α : Type} (publicSeed : Digest) (cells : Cells)
     (parent : StructuralNode) (left right : Node) (actualLeft actualRight : Digest)
     (hchildren : parent.children = [left, right])
     (hdistinct : left ≠ right)
@@ -66,19 +96,21 @@ theorem deviatingCollision_of_pair {α : Type} (publicSeed : Digest) (cells : Ce
     (result : α × QueryCache HashSpec) (output : HashOutput)
     (hentry : result.2 (Hashing.tweakableInput publicSeed parent.address
         (BinaryPath.pairBytes (actualLeft, actualRight))) = some output)
-    (hvalue : Hashing.truncate output = cells (.structural parent)) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+    (hvalue : Hashing.truncate output = cells (.structural parent))
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    AvailableDeviatingCollision publicSeed cells result := by
   obtain ⟨candidates, hleft, hright, hdeviates⟩ :=
     exists_deviating_child cells left right actualLeft actualRight
       hne hdistinct
-  refine ⟨candidates, parent, output, ?_, ?_, hvalue⟩
+  refine ⟨candidates, parent, output, havailable, ?_, ?_, hvalue⟩
   · obtain ⟨child, hmember, hdiffers⟩ := hdeviates
     exact ⟨child, by rw [hchildren]; exact hmember, hdiffers⟩
   · rw [canonicalInput, hchildren, childBytes_pair, hleft, hright]
     exact hentry
 
 /-- A path collision at a cached query identifies a deviating canonical-graph input. -/
-theorem deviatingCollision_of_pathCollision {α : Type} (publicSeed : Digest) (cells : Cells)
+theorem availableDeviatingCollision_of_pathCollision {α : Type} (publicSeed : Digest)
+    (cells : Cells)
     (cache : QueryCache HashSpec) (addressOf : Nat → Nat → Address) (nodes : Nat → Nat → Digest)
     (index height : Nat) (leaf : Digest) (siblings : Nat → Digest)
     (parent : StructuralNode) (left right : Node)
@@ -105,8 +137,9 @@ theorem deviatingCollision_of_pathCollision {α : Type} (publicSeed : Digest) (c
         (BinaryPath.pairBytes
           (BinaryPath.ordered index height
             (BinaryPath.value combine index leaf siblings height) (siblings height)))) =
-      some output) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+      some output)
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    AvailableDeviatingCollision publicSeed cells result := by
   obtain ⟨hdiffers, hjoins⟩ := hcollision
   set actual := BinaryPath.ordered index height
     (BinaryPath.value combine index leaf siblings height) (siblings height) with hactualDef
@@ -117,8 +150,8 @@ theorem deviatingCollision_of_pathCollision {α : Type} (publicSeed : Digest) (c
       Hashing.truncate output := by
     rw [hcombine, ← haddress]
     exact CacheReplay.tweakable_replayQuery cache publicSeed _ _ output hentry
-  refine deviatingCollision_of_pair publicSeed cells parent left right actual.1 actual.2
-    hchildren hdistinct ?_ result output ?_ ?_
+  refine availableDeviatingCollision_of_pair publicSeed cells parent left right actual.1 actual.2
+    hchildren hdistinct ?_ result output ?_ ?_ havailable
   · -- The actual pair differs from the honest one.
     rw [hleftCell, hrightCell]
     exact fun hsame =>
@@ -142,17 +175,19 @@ theorem childBytes_single (cells : Cells) (child : Node) :
   simp [childBytes]
 
 /-- **A single-child collision is a charged structural event.** -/
-theorem deviatingCollision_of_single_child {α : Type} (publicSeed : Digest) (cells : Cells)
+theorem availableDeviatingCollision_of_single_child {α : Type} (publicSeed : Digest) (cells : Cells)
     (parent : StructuralNode) (child : Node) (actual : Digest)
     (hchildren : parent.children = [child])
     (hne : actual ≠ cells child)
     (result : α × QueryCache HashSpec) (output : HashOutput)
     (hentry : result.2 (Hashing.tweakableInput publicSeed parent.address
         (bytesBE n actual)) = some output)
-    (hcollision : Hashing.truncate output = cells (.structural parent)) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+    (hcollision : Hashing.truncate output = cells (.structural parent))
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    AvailableDeviatingCollision publicSeed cells result := by
   classical
-  refine ⟨Function.update cells child actual, parent, output, ⟨child, ?_, ?_⟩, ?_, hcollision⟩
+  refine ⟨Function.update cells child actual, parent, output, havailable, ⟨child, ?_, ?_⟩, ?_,
+    hcollision⟩
   · rw [hchildren]; exact List.mem_singleton_self child
   · rw [Function.update_self]; exact hne
   · rw [canonicalInput, hchildren, childBytes_single, Function.update_self]
@@ -166,7 +201,7 @@ than a flattened pair. The content is the same as the other two joins; only the 
 step differs, and `CanonicalGraph.Evaluation`'s `childBytes_ofFn` already supplies it. -/
 
 /-- **An array-node collision is a charged structural event.** -/
-theorem deviatingCollision_of_array {α : Type} {size : Nat} (publicSeed : Digest)
+theorem availableDeviatingCollision_of_array {α : Type} {size : Nat} (publicSeed : Digest)
     (cells : Cells) (parent : StructuralNode) (children : Fin size → Node)
     (actual : Fin size → Digest)
     (hchildren : parent.children = List.ofFn children)
@@ -175,8 +210,9 @@ theorem deviatingCollision_of_array {α : Type} {size : Nat} (publicSeed : Diges
     (result : α × QueryCache HashSpec) (output : HashOutput)
     (hentry : result.2 (Hashing.tweakableInput publicSeed parent.address
         (digestArrayBytes actual)) = some output)
-    (hcollision : Hashing.truncate output = cells (.structural parent)) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+    (hcollision : Hashing.truncate output = cells (.structural parent))
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    AvailableDeviatingCollision publicSeed cells result := by
   classical
   set candidates : Cells := fun node =>
     if h : ∃ index, children index = node then actual h.choose else cells node with hcand
@@ -185,7 +221,7 @@ theorem deviatingCollision_of_array {α : Type} {size : Nat} (publicSeed : Diges
     have hexists : ∃ probe, children probe = children index := ⟨index, rfl⟩
     simp only [hcand, dite_eq_left hexists]
     rw [hinj hexists.choose_spec]
-  refine ⟨candidates, parent, output, ?_, ?_, hcollision⟩
+  refine ⟨candidates, parent, output, havailable, ?_, ?_, hcollision⟩
   · obtain ⟨index, hindex⟩ := hne
     exact ⟨children index, by rw [hchildren]; exact List.mem_ofFn.mpr ⟨index, rfl⟩,
       by rw [hvalue index]; exact hindex⟩

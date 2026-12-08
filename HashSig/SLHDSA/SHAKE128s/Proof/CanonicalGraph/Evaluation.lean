@@ -87,14 +87,6 @@ theorem value_merkleChild (secretSeed publicSeed : Digest) (tree : Tree)
         (2 * index.val + side.val) :=
   value_merkleNode _ _ _ _ _ _
 
-private theorem chain_one (publicSeed : Digest) (address : Address) (start : Nat)
-    (input : Digest) :
-    Wots.chain (m := Id) publicSeed address start 1 input =
-      Hashing.tweakable (m := Id) publicSeed
-        { address with hashOrIndex := BitVec.ofNat 32 start } (bytesBE n input) := by
-  rw [Wots.chain]
-  rfl
-
 /-- Each structural value is the hash of the node's canonical input under the evaluation. -/
 theorem structuralValue_equation (secretSeed publicSeed : Digest) (parent : StructuralNode) :
     structuralValue hash secretSeed publicSeed parent =
@@ -117,7 +109,7 @@ theorem structuralValue_equation (secretSeed publicSeed : Digest) (parent : Stru
             { key.address with chainOrHeight := BitVec.ofNat 32 chain.val }
             0 (step + 1) 1
             (Hashing.derive (m := Id) publicSeed secretSeed (Wots.secretAddress key.address chain))]
-          rw [chain_one, Nat.zero_add, Hashing.tweakable]
+          rw [Wots.chain_one, Nat.zero_add, Hashing.tweakable]
           simp only [canonicalInput, StructuralNode.address, StructuralNode.children,
             Nat.succ_ne_zero, ↓reduceDIte, childBytes, List.map_cons, List.map_nil,
             List.flatten_cons, List.flatten_nil, List.append_nil, value,

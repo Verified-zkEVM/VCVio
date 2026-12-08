@@ -9,9 +9,9 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Proof.CacheReplay
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.QueryBudget
+public import VCVio.OracleComp.Coinductive.DynSystem
 import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes.Keygen
 import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
-import VCVio.OracleComp.Coinductive.DynSystem
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 import VCVio.OracleComp.QueryTracking.RunLog
 
@@ -221,5 +221,16 @@ theorem wire_verify_log_length_le (cache : QueryCache HashSpec) (pk : PublicKey)
   rw [OracleComp.run_simulateQ_ofFn_withLogging]
   exact OracleComp.transcript_length_le_of_isTotalQueryBound handler
     (Bridge.isTotalQueryBound_FIPS205_verify _ _ _)
+
+/-- The verifier log is the transcript of the verifier against the deterministic wire handler. -/
+theorem wireVerifyLog_eq_transcript (cache : QueryCache HashSpec) (pk : PublicKey)
+    (request : Message) (wire : Bytes) :
+    wireVerifyLog cache pk request wire =
+      OracleComp.transcript (OracleHandler.ofFn (replayWire cache))
+        (FIPS205.scheme.verify (Bridge.pkMap pk) request wire) := by
+  change (simulateQ (QueryImpl.ofFn (OracleHandler.ofFn (replayWire cache))).withLogging
+    (FIPS205.scheme.verify (Bridge.pkMap pk) request wire)).run.run.2 = _
+  rw [OracleComp.run_simulateQ_ofFn_withLogging]
+  rfl
 
 end SLHDSA.SHAKE128s.HiddenVerifier

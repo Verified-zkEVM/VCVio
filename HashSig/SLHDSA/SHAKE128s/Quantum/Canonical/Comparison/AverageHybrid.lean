@@ -32,7 +32,9 @@ noncomputable def goodCellAverage (prf seed : Digest) (padding : Padding)
   ∑ s : Cells, if (⟨prf, seed, (s, padding)⟩ : Setup).Good then
     (Fintype.card Cells : ℝ≥0∞)⁻¹ * weight ⟨prf, seed, (s, padding)⟩ else 0
 
-private theorem ofReal_expect_eq_sum_mul
+/-- The real expectation of a nonnegative function, as an extended nonnegative real, is the
+uniformly weighted sum of its values. -/
+theorem ofReal_expect_eq_sum_mul
     {Ω : Type*} [Fintype Ω] [Nonempty Ω] (v : Ω → ℝ) (nonneg : ∀ ω, 0 ≤ v ω) :
     ENNReal.ofReal (𝔼 ω, v ω) =
       ∑ ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * ENNReal.ofReal (v ω) := by

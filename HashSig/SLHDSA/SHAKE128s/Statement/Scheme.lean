@@ -159,6 +159,15 @@ theorem chain_succ (publicSeed : Digest) (address : Address)
       chain publicSeed address (start + 1) steps next) := by
   simp only [chain, SLHDSA.Wots.Program.chain_head, chainStep]
 
+/-- A one-step WOTS chain is the addressed hash at its starting position. -/
+theorem chain_one [LawfulMonad m] (publicSeed : Digest) (address : Address) (start : Nat)
+    (value : Digest) :
+    chain (m := m) publicSeed address start 1 value =
+      Hashing.tweakable publicSeed
+        { address with hashOrIndex := BitVec.ofNat 32 start } (bytesBE n value) := by
+  rw [chain_succ]
+  simp only [chain_zero, bind_pure]
+
 /-- The `WOTS_PRF` address of a chain's secret value, at the key pair of `address`. -/
 @[expose] def secretAddress (address : Address) (chainIndex : Fin chains) : Address :=
   { address.setTypeAndClear .wotsPrf with

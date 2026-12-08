@@ -189,16 +189,42 @@ private theorem jointStock_fixed (a : Adversary B E (PublicKeyCore FIPS205.core)
   rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
     (ENNReal.natCast_ne_top _), one_mul]
 
+/-- Minkowski's inequality for a pointwise square-root comparison under a sampling
+distribution, with a sample-dependent charge `c` and a constant allowance `aliasCost`. If
+`√p ≤ √(r + aliasCost) + √c` at every sample, the root of the mean of `p` is at most the root
+of the mean of `r` plus `aliasCost`, plus the root of the mean of `c`. The allowance stays
+outside the integral, so the bound applies to nested averages one sampling stage at a time. -/
+theorem rpow_inv_two_lintegral_evalDist_le_add_rpow {Ω : Type} [MeasurableSpace Ω]
+    [DiscreteMeasurableSpace Ω] (draw : ProbComp Ω) (p r c : Ω → ℝ≥0∞) (aliasCost : ℝ≥0∞)
+    (h : ∀ ω, p ω ^ (2⁻¹ : ℝ) ≤ (r ω + aliasCost) ^ (2⁻¹ : ℝ) + c ω ^ (2⁻¹ : ℝ)) :
+    (∫⁻ ω, p ω ∂𝒟[draw]) ^ (2⁻¹ : ℝ) ≤
+      ((∫⁻ ω, r ω ∂𝒟[draw]) + aliasCost) ^ (2⁻¹ : ℝ) +
+        (∫⁻ ω, c ω ∂𝒟[draw]) ^ (2⁻¹ : ℝ) := by
+  have bound := rpow_inv_two_tsum_mul_le_of_le_add
+    (fun ω => Pr{let w ← draw}[w = ω]) p (fun ω => r ω + aliasCost) c h
+  have total : ∑' ω, Pr{let w ← draw}[w = ω] * (r ω + aliasCost) =
+      (∑' ω, Pr{let w ← draw}[w = ω] * r ω) + aliasCost := by
+    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, tsum_prEvent_eq_one, one_mul]
+  rwa [total, ← lintegral_evalDist_eq_tsum, ← lintegral_evalDist_eq_tsum,
+    ← lintegral_evalDist_eq_tsum] at bound
+
 private theorem root_integral_with_allowance {Ω : Type} [MeasurableSpace Ω]
     [DiscreteMeasurableSpace Ω] (draw : ProbComp Ω) (p r : Ω → ℝ≥0∞) (aliasCost charge : ℝ≥0∞)
     (h : ∀ ω, p ω ^ (2⁻¹ : ℝ) ≤ (r ω + aliasCost) ^ (2⁻¹ : ℝ) + charge) :
     (∫⁻ ω, p ω ∂𝒟[draw]) ^ (2⁻¹ : ℝ) ≤
       ((∫⁻ ω, r ω ∂𝒟[draw]) + aliasCost) ^ (2⁻¹ : ℝ) + charge := by
-  have bound := rpow_inv_two_lintegral_evalDist_le_add draw p (fun ω => r ω + aliasCost) charge h
-  rwa [lintegral_add_right _ measurable_const, lintegral_const, evalDist_apply_univ_eq_one,
-    mul_one] at bound
+  have root : (charge ^ (2 : ℝ)) ^ (2⁻¹ : ℝ) = charge := by
+    rw [← ENNReal.rpow_mul]
+    norm_num
+  have bound := rpow_inv_two_lintegral_evalDist_le_add_rpow draw p r
+    (fun _ => charge ^ (2 : ℝ)) aliasCost (fun ω => by rw [root]; exact h ω)
+  rwa [lintegral_const, evalDist_apply_univ_eq_one, mul_one, root] at bound
 
-private theorem meanCanonicalMass_eq_jointAverage (D : Finset Bytes)
+/-- **The canonical mean as a joint average.** The canonical expectation over the closed
+randomizer domain is the average over the public seed, a suffix tape, a table, the padding and the
+cells and key, of the payoff at the table whose `PRF_msg` slice of the key and the seed carries the
+tape. -/
+theorem meanCanonicalMass_eq_jointAverage (D : Finset Bytes)
     (pay : Setup → (Bytes → HashOutput) → ℝ≥0∞) :
     let : MeasurableSpace Digest := ⊤
     let : MeasurableSpace (suffixDomain D → HashOutput) := ⊤

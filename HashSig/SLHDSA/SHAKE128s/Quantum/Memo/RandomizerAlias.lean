@@ -240,6 +240,18 @@ def signingAlias (memo : Bytes → Digest) (key : Digest) (i : (referenceSpec X)
   | .inl _ => false
   | .inr request => decide (request.frame.map memo = some key)
 
+/-- Direct calls never stop the signing-alias cut. -/
+theorem signingAlias_inl (memo : Bytes → Digest) (key : Digest) (u : Unit) :
+    signingAlias (X := X) memo key (.inl u) = false := by
+  unfold signingAlias
+  rfl
+
+/-- A signing request stops the cut exactly when its memoized randomizer is the slice key. -/
+theorem signingAlias_inr (memo : Bytes → Digest) (key : Digest) (request : Message) :
+    signingAlias (X := X) memo key (.inr request) = decide (request.frame.map memo = some key) := by
+  unfold signingAlias
+  rfl
+
 /-- With both direct ports reading the patched table, the stopped reference instrument is
 unchanged when signing reads the baseline table. The first potentially different signing
 call returns the incoming state before either signing step executes. -/

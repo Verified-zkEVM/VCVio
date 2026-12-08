@@ -20,6 +20,12 @@ An accepted hypertree either has a structural collision in its local
 verification, carries an early WOTS chain value, or passes its fault to the
 next layer. A structural witness uses the actual cached input at the faulty
 chain step, endpoint compression, or Merkle path step.
+
+A collision is recorded together with the availability of its parent
+(`CollisionToDeviating.AvailableDeviatingCollision`). The only parents that can be unavailable
+are WOTS chain steps below the digit the key's signature releases. A collision there joins the
+honest chain, so the verifier's next chain step reads an honest value that no signature has
+disclosed (`EarlyChainRead`).
 -/
 
 public section
@@ -211,23 +217,101 @@ theorem endpoints_sign_eq_cells (cache : QueryCache HashSpec)
   rw [hsplit, Nat.zero_add] at hadd
   exact hadd.symm
 
+/-! ## Early chain reads -/
+
+/-- The verifier reaches, through `reach`, the canonical input of a WOTS chain step whose
+incoming honest value lies strictly below the position the key's signature releases. -/
+@[expose] def EarlyChainRead (reach : Bytes → Prop) (publicSeed : Digest) (cells : Cells) :
+    Prop :=
+  ∃ (key : WotsKey) (chainIndex : Fin chains) (step : Fin (w - 1)),
+    step.val < CanonicalAvailability.revealedOf cells key chainIndex ∧
+      reach (CanonicalAvailability.inputOf publicSeed
+        (CanonicalAvailability.wotsHashNode key chainIndex step)
+        (cells (CanonicalAvailability.wotsHashNode key chainIndex step).child))
+
+/-- **A chain collision below the released digit is followed by an early chain read.** The
+collision joins the honest chain, so the next step of the verifier's chain consults the honest
+value at the next position, which the key's signature has not disclosed. -/
+theorem earlyChainRead_of_chainBranch (secretSeed publicSeed : Digest)
+    (cache : QueryCache HashSpec) (location : Tree) (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex)
+    (message : Digest) (xsig : XmssSignature) (reach : Bytes → Prop)
+    (hreach : ∀ probe, QueriesUnder cache
+      (SLHDSA.SHAKE128s.Merkle.publicKeyFromSignature (m := OracleComp HashSpec) leaf xsig
+        message publicSeed location.address) probe → reach probe)
+    (chainIndex : Fin chains) (offset : Nat)
+    (hcollision : Wots.ChainCollision (CacheReplay.replayQuery cache) publicSeed
+      { (⟨location, leaf⟩ : WotsKey).address with chainOrHeight := BitVec.ofNat 32 chainIndex.val }
+      (Checksum.encode message chainIndex).val (xsig.wots chainIndex)
+      (@SLHDSA.SHAKE128s.Wots.sign Id _ (CacheReplay.replayQuery cache) message secretSeed
+        publicSeed (⟨location, leaf⟩ : WotsKey).address chainIndex) offset)
+    (hearly : (Checksum.encode message chainIndex).val + offset + 1 <
+      CanonicalAvailability.revealedOf
+        (value (CacheReplay.replayQuery cache) secretSeed publicSeed) ⟨location, leaf⟩
+        chainIndex) :
+    EarlyChainRead reach publicSeed
+      (value (CacheReplay.replayQuery cache) secretSeed publicSeed) := by
+  let H := CacheReplay.replayQuery cache
+  let key : WotsKey := ⟨location, leaf⟩
+  let address := { key.address with chainOrHeight := BitVec.ofNat 32 chainIndex.val }
+  let digit := (Checksum.encode message chainIndex).val
+  have hrevealed := CanonicalAvailability.revealedOf_le
+    (value H secretSeed publicSeed) key chainIndex
+  have hstep : digit + offset + 1 < w - 1 := lt_of_lt_of_le hearly hrevealed
+  have hoffset : offset + 1 < w - 1 - digit := by omega
+  refine ⟨key, chainIndex, ⟨digit + offset + 1, hstep⟩, hearly, ?_⟩
+  have hq := hreach _ (queriesUnder_merkle_wots cache leaf xsig message publicSeed
+    location.address _ (queriesUnder_wots_chain cache xsig.wots message publicSeed
+      (SLHDSA.SHAKE128s.Merkle.wotsAddress location.address leaf.val) chainIndex (offset + 1)
+      hoffset))
+  -- The verifier's chain value one step past the collision is the honest one.
+  have hsecret := @Extraction.WotsPreimage.sign_eq_chain H message secretSeed publicSeed
+    key.address chainIndex
+  have hjoin : @SLHDSA.SHAKE128s.Wots.chain Id _ H publicSeed address digit (offset + 1)
+      (xsig.wots chainIndex) =
+      @SLHDSA.SHAKE128s.Wots.chain Id _ H publicSeed address 0 (digit + offset + 1)
+        (@Hashing.derive Id _ H publicSeed secretSeed
+          (SLHDSA.SHAKE128s.Wots.secretAddress key.address chainIndex)) := by
+    rw [@Correctness.Wots.chain_add H, SLHDSA.SHAKE128s.Wots.chain_one, hcollision.2,
+      ← SLHDSA.SHAKE128s.Wots.chain_one,
+      ← @Correctness.Wots.chain_add H, hsecret]
+    have hadd := @Correctness.Wots.chain_add H publicSeed address 0 digit (offset + 1)
+      (@Hashing.derive Id _ H publicSeed secretSeed
+        (SLHDSA.SHAKE128s.Wots.secretAddress key.address chainIndex))
+    rw [Nat.zero_add, ← Nat.add_assoc] at hadd
+    exact hadd.symm
+  have hcell : value H secretSeed publicSeed
+      (CanonicalAvailability.wotsHashNode key chainIndex ⟨digit + offset + 1, hstep⟩).child =
+      @SLHDSA.SHAKE128s.Wots.chain Id _ H publicSeed address digit (offset + 1)
+        (xsig.wots chainIndex) := by
+    rw [hjoin]
+    exact @value_wotsPosition H secretSeed publicSeed key chainIndex _
+  rw [hcell]
+  exact hq
+
 /-! ## A layer collision is charged -/
 
-/-- **Each of the three shapes of a layer collision is a deviating collision.** -/
-theorem deviatingCollision_of_layerCollision {α : Type}
+/-- **Each of the three shapes of a layer collision is a deviating collision at an available
+parent, or an early chain read.** -/
+theorem availableDeviatingCollision_or_earlyChainRead_of_layerCollision {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec)
     (location : Tree) (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex) (message : Digest)
-    (xsig : XmssSignature)
+    (xsig : XmssSignature) (reach : Bytes → Prop)
     (hcached : ∀ probe, QueriesUnder cache
       (SLHDSA.SHAKE128s.Merkle.publicKeyFromSignature (m := OracleComp HashSpec) leaf xsig
         message publicSeed location.address) probe → cache probe ≠ none)
+    (hreach : ∀ probe, QueriesUnder cache
+      (SLHDSA.SHAKE128s.Merkle.publicKeyFromSignature (m := OracleComp HashSpec) leaf xsig
+        message publicSeed location.address) probe → reach probe)
     (hcollision : Extraction.Hypertree.LayerCollision (CacheReplay.replayQuery cache)
       secretSeed publicSeed message location.layer.val location.tree.val leaf xsig)
     (result : α × QueryCache HashSpec) (hcache : result.2 = cache) :
-    StructuralTerm.DeviatingCollision publicSeed
-      (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
+        (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result ∨
+      EarlyChainRead reach publicSeed
+        (value (CacheReplay.replayQuery cache) secretSeed publicSeed) := by
   rcases hcollision with ⟨j, hj, hpath⟩ | hcompression | ⟨chainIndex, offset, hoffset, hchain⟩
   · -- A collision on the authentication path.
+    refine Or.inl ?_
     obtain ⟨output, hout⟩ := Option.ne_none_iff_exists'.mp
       (hcached _ (queriesUnder_merkle_path cache leaf xsig message publicSeed location.address
         ⟨j, hj⟩))
@@ -235,22 +319,28 @@ theorem deviatingCollision_of_layerCollision {α : Type}
       rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos (j + 1)), ← pow_add,
         show subtreeHeight - (j + 1) + (j + 1) = subtreeHeight from by omega]
       exact leaf.isLt
-    exact MerkleCharge.deviatingCollision_of_pathBranch secretSeed publicSeed cache location
-      leaf.val leaf.isLt _ (Extraction.Merkle.siblings xsig) ⟨j, hj⟩ hpath result output hcache
-      hbound hout
+    exact MerkleCharge.availableDeviatingCollision_of_pathBranch secretSeed publicSeed cache
+      location leaf.val leaf.isLt _ (Extraction.Merkle.siblings xsig) ⟨j, hj⟩ hpath result output
+      hcache hbound hout
   · -- A collision at the WOTS public-key compression.
     obtain ⟨output, hout⟩ := Option.ne_none_iff_exists'.mp
       (hcached _ (queriesUnder_merkle_wots cache leaf xsig message publicSeed location.address _
         (queriesUnder_wots_compression cache xsig.wots message publicSeed
           (SLHDSA.SHAKE128s.Merkle.wotsAddress location.address leaf.val))))
     obtain ⟨hinputs, hjoins⟩ := hcompression
-    refine WotsCharge.deviatingCollision_of_compressionCollision_canonical secretSeed publicSeed
-      cache ⟨location, leaf⟩ _ ?_ ?_ result output hcache hout
+    refine Or.inl (WotsCharge.availableDeviatingCollision_of_compressionCollision_canonical
+        secretSeed publicSeed cache ⟨location, leaf⟩ _ ?_ ?_ result output hcache hout)
     · rw [← endpoints_sign_eq_cells cache secretSeed publicSeed message ⟨location, leaf⟩]
       exact hinputs
     · rw [← endpoints_sign_eq_cells cache secretSeed publicSeed message ⟨location, leaf⟩]
       exact hjoins
-  · -- A collision inside one of the WOTS chains.
+  · -- A collision inside one of the WOTS chains: at an available step, or below the release.
+    by_cases hreleased : CanonicalAvailability.revealedOf
+        (value (CacheReplay.replayQuery cache) secretSeed publicSeed) ⟨location, leaf⟩
+        chainIndex ≤ (Checksum.encode message chainIndex).val + offset + 1
+    swap
+    · exact Or.inr (earlyChainRead_of_chainBranch secretSeed publicSeed cache location leaf
+        message xsig reach hreach chainIndex offset hchain (Nat.lt_of_not_le hreleased))
     have hdigit := (Checksum.encode message chainIndex).isLt
     have hposition : (Checksum.encode message chainIndex).val + offset < w - 1 := by
       simp only [w, winternitzBits] at hdigit hoffset ⊢
@@ -260,9 +350,9 @@ theorem deviatingCollision_of_layerCollision {α : Type}
         (queriesUnder_wots_chain cache xsig.wots message publicSeed
           (SLHDSA.SHAKE128s.Merkle.wotsAddress location.address leaf.val) chainIndex offset
           hoffset)))
-    exact WotsCharge.deviatingCollision_of_chainBranch secretSeed publicSeed message cache
-      ⟨location, leaf⟩ chainIndex (xsig.wots chainIndex) offset hoffset hchain result output
-      hcache hposition hout
+    exact Or.inl (WotsCharge.availableDeviatingCollision_of_chainBranch secretSeed publicSeed
+      message cache ⟨location, leaf⟩ chainIndex (xsig.wots chainIndex) offset hoffset hchain result
+      output hcache hposition hout hreleased)
 
 /-! ## WOTS residue in the hypertree -/
 
@@ -288,10 +378,10 @@ still the component the forgery supplied and the message is still the one that l
 /-! ## Classification of hypertree faults
 
 The induction walks down the segment exactly as `HypertreeFault` does. At each layer the
-collision case is discharged by `deviatingCollision_of_layerCollision`, reaching the layer's
-own queries through `HypertreeDispatch.queriesUnder_rootFromSignature_head`; the WOTS case is
-kept; and the remaining case steps over the layer, which advances the message to this layer's
-replayed root — the same value `HypertreeFault` threads, by the naturality of
+collision case is discharged by `availableDeviatingCollision_or_earlyChainRead_of_layerCollision`,
+reaching the layer's own queries through `HypertreeDispatch.queriesUnder_rootFromSignature_head`;
+the WOTS case is kept; and the remaining case steps over the layer, which advances the message to
+this layer's replayed root — the same value `HypertreeFault` threads, by the naturality of
 `Merkle.publicKeyFromSignature`.
 
 The layer and tree indices have to be *bounded* for the collision case: the charges are
@@ -301,20 +391,24 @@ bounds are preserved by the step — the layer rises by one against a fixed tota
 index only shrinks — and both hold at the call `HypertreeDispatch.cases_of_accepted` makes,
 where the segment is all `layers` layers and the tree index comes from a `TreeIndex`. -/
 
-/-- **A hypertree fault is a charged structural collision or a WOTS one-wayness residue.** -/
-theorem deviatingCollision_or_residue_of_fault {α : Type}
-    (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) :
+/-- **A hypertree fault is a charged structural collision at an available parent, an early chain
+read, or a WOTS one-wayness residue.** The early read is reached through any `reach` that every
+query of the segment's verification satisfies. -/
+theorem availableDeviatingCollision_or_earlyChainRead_or_residue_of_fault {α : Type}
+    (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (reach : Bytes → Prop) :
     ∀ (remaining : Nat) (signatures : Fin remaining → XmssSignature) (layer tree : Nat)
       (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex) (message expectedInput : Digest),
       layer + remaining ≤ layers → tree < 2 ^ (totalHeight - subtreeHeight) →
       (∀ probe, QueriesUnder cache
         (SLHDSA.SHAKE128s.Hypertree.rootFromSignature (m := OracleComp HashSpec) publicSeed
-          remaining signatures layer tree leaf message) probe → cache probe ≠ none) →
+          remaining signatures layer tree leaf message) probe → cache probe ≠ none ∧ reach probe) →
       ∀ result : α × QueryCache HashSpec, result.2 = cache →
       Extraction.HypertreeChain.HypertreeFault (CacheReplay.replayQuery cache) secretSeed
         publicSeed remaining signatures layer tree leaf message expectedInput →
-      StructuralTerm.DeviatingCollision publicSeed
+      CollisionToDeviating.AvailableDeviatingCollision publicSeed
           (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result ∨
+        EarlyChainRead reach publicSeed
+          (value (CacheReplay.replayQuery cache) secretSeed publicSeed) ∨
         WotsResidue (CacheReplay.replayQuery cache) secretSeed publicSeed remaining signatures
           layer tree leaf message expectedInput := by
   intro remaining
@@ -327,21 +421,24 @@ theorem deviatingCollision_or_residue_of_fault {α : Type}
       hfault
     unfold Extraction.HypertreeChain.HypertreeFault at hfault
     rcases hfault with hcollision | hwots | hrest
-    · refine Or.inl (deviatingCollision_of_layerCollision secretSeed publicSeed cache
-        ⟨⟨layer, by omega⟩, ⟨tree, htree⟩⟩ leaf message (signatures 0) ?_ hcollision result
-        hcache)
-      intro probe hprobe
-      exact hcached probe (@HypertreeDispatch.queriesUnder_rootFromSignature_head
-        cache publicSeed remaining signatures layer tree leaf
-        message probe hprobe)
-    · exact Or.inr (Or.inl hwots)
+    · have hhead := fun probe hprobe => hcached probe
+        (@HypertreeDispatch.queriesUnder_rootFromSignature_head cache publicSeed remaining
+          signatures layer tree leaf message probe hprobe)
+      rcases availableDeviatingCollision_or_earlyChainRead_of_layerCollision secretSeed publicSeed
+          cache ⟨⟨layer, by omega⟩, ⟨tree, htree⟩⟩ leaf message (signatures 0) reach
+          (fun probe hprobe => (hhead probe hprobe).1) (fun probe hprobe => (hhead probe hprobe).2)
+          hcollision result hcache with hdev | hearly
+      · exact Or.inl hdev
+      · exact Or.inr (Or.inl hearly)
+    · exact Or.inr (Or.inr (Or.inl hwots))
     · have hstep : ∀ probe, QueriesUnder cache
           (SLHDSA.SHAKE128s.Hypertree.rootFromSignature (m := OracleComp HashSpec) publicSeed
             remaining (fun i => signatures i.succ) (layer + 1) (tree / 2 ^ subtreeHeight)
             (SLHDSA.SHAKE128s.Hypertree.nextLeaf tree)
             (@SLHDSA.SHAKE128s.Merkle.publicKeyFromSignature Id Id.instMonad
               (CacheReplay.replayQuery cache) leaf (signatures 0) message publicSeed
-              (SLHDSA.SHAKE128s.Hypertree.address layer tree))) probe → cache probe ≠ none := by
+              (SLHDSA.SHAKE128s.Hypertree.address layer tree))) probe →
+            cache probe ≠ none ∧ reach probe := by
         intro probe hprobe
         refine hcached probe (@HypertreeDispatch.queriesUnder_rootFromSignature_tail
           cache publicSeed remaining signatures layer tree leaf
@@ -351,28 +448,33 @@ theorem deviatingCollision_or_residue_of_fault {α : Type}
           publicSeed (SLHDSA.SHAKE128s.Hypertree.address layer tree)]
       rcases ih (fun i => signatures i.succ) (layer + 1) (tree / 2 ^ subtreeHeight)
         (SLHDSA.SHAKE128s.Hypertree.nextLeaf tree) _ _ (by omega)
-        (lt_of_le_of_lt (Nat.div_le_self _ _) htree) hstep result hcache hrest with hdev | hres
+        (lt_of_le_of_lt (Nat.div_le_self _ _) htree) hstep result hcache hrest with
+          hdev | hearly | hres
       · exact Or.inl hdev
-      · exact Or.inr (Or.inr hres)
+      · exact Or.inr (Or.inl hearly)
+      · exact Or.inr (Or.inr (Or.inr hres))
 
 /-- **The fault of a whole hypertree signature is charged.** The two bounds hold at the top of
 the hypertree, which is the only place `HypertreeDispatch.cases_of_accepted` produces a fault:
 the segment is all `layers` layers, and the tree index is a `TreeIndex`. -/
-theorem deviatingCollision_or_residue_of_top_fault {α : Type}
-    (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec)
+theorem availableDeviatingCollision_or_earlyChainRead_or_residue_of_top_fault {α : Type}
+    (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (reach : Bytes → Prop)
     (signature : HypertreeSignature) (tree : SLHDSA.SHAKE128s.Hypertree.TreeIndex)
     (leaf : SLHDSA.SHAKE128s.Hypertree.LeafIndex) (message expectedInput : Digest)
     (hcached : ∀ probe, QueriesUnder cache
       (SLHDSA.SHAKE128s.Hypertree.rootFromSignature (m := OracleComp HashSpec) publicSeed layers
-        signature 0 tree.toNat leaf message) probe → cache probe ≠ none)
+        signature 0 tree.toNat leaf message) probe → cache probe ≠ none ∧ reach probe)
     (result : α × QueryCache HashSpec) (hcache : result.2 = cache)
     (hfault : Extraction.HypertreeChain.HypertreeFault (CacheReplay.replayQuery cache)
       secretSeed publicSeed layers signature 0 tree.toNat leaf message expectedInput) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
         (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result ∨
+      EarlyChainRead reach publicSeed
+        (value (CacheReplay.replayQuery cache) secretSeed publicSeed) ∨
       WotsResidue (CacheReplay.replayQuery cache) secretSeed publicSeed layers signature 0
         tree.toNat leaf message expectedInput :=
-  deviatingCollision_or_residue_of_fault secretSeed publicSeed cache layers signature 0
+  availableDeviatingCollision_or_earlyChainRead_or_residue_of_fault secretSeed publicSeed cache
+      reach layers signature 0
     tree.toNat leaf message expectedInput (by omega) tree.isLt hcached result hcache hfault
 
 end SLHDSA.SHAKE128s.FaultCharge

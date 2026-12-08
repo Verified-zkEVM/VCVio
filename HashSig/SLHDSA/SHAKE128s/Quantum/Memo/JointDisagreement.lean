@@ -8,10 +8,10 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.StopBeforeQuery
+import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.AverageHybrid
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ArrivalBudget
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.RankPrefix
 
@@ -39,24 +39,6 @@ private theorem sub_kronecker_one {X : Type*} (U V : Matrix X X ℂ) :
   ext a b
   simp [kroneckerMap_apply]
 
-/-- Every address named by the hidden-cell locator begins with the public seed. -/
-private theorem seed_prefix_of_locateGuess {publicSeed : Digest} {input : Bytes}
-    {i : Node} {v : Digest}
-    (h : locateGuess publicSeed input = some (i, v)) :
-    input.take n = bytesBE n publicSeed := by
-  classical
-  unfold locateGuess at h
-  cases hnode : CanonicalAvailability.locate publicSeed input with
-  | none => simp [hnode] at h
-  | some node =>
-    rw [hnode, Option.bind_some] at h
-    split at h
-    next hexists =>
-      rw [← hexists.choose_spec]
-      unfold CanonicalAvailability.inputOf Hashing.tweakableInput
-      rw [List.append_assoc, List.take_left' (length_bytesBE n publicSeed)]
-    next _ => simp at h
-
 /-- A patched slice with a different key begins with a different seed block. -/
 private theorem not_seed_prefix_of_randomizerInput {publicSeed key : Digest}
     (hne : key ≠ publicSeed) (suffix : Bytes) :
@@ -65,117 +47,10 @@ private theorem not_seed_prefix_of_randomizerInput {publicSeed key : Digest}
   rw [List.append_assoc, List.take_left' (length_bytesBE n key)]
   exact fun h => hne (bytesBE_injective n h)
 
-/-- Two query supports with complementary public address domains share one inverse-size
-allowance. The first incidence estimate is over labels. The second has one possible key
-per point and uses the same dominating reference weight. -/
-private theorem expect_twoBlock_weight_le {C K X : Type*} [Fintype C] [Fintype K] [Nonempty K]
-    [Fintype X] (P : X → Prop) [DecidablePred P] (hit : C → X → Prop)
-    [∀ c, DecidablePred (hit c)] (keyOf : X → K) [DecidableEq K]
-    (base : C → X → ℝ) (stopped : C → K → X → ℝ)
-    (hit_inside : ∀ c x, hit c x → P x)
-    (dominated : ∀ c k x, stopped c k x ≤ base c x)
-    (hidden : (𝔼 c, ∑ x, if hit c x then base c x else 0) ≤
-      (𝔼 c, ∑ x, if P x then base c x else 0) / Fintype.card K) :
-    (𝔼 c, 𝔼 k, ∑ x, if hit c x ∨ (¬ P x ∧ keyOf x = k) then stopped c k x else 0) ≤
-      (𝔼 c, ∑ x, base c x) / Fintype.card K := by
-  classical
-  have identity (c : C) (x : X) :
-      (𝔼 k, if hit c x ∨ (¬ P x ∧ keyOf x = k) then base c x else 0) =
-        (if hit c x then base c x else 0) +
-          (if P x then 0 else base c x) / Fintype.card K := by
-    by_cases hp : P x
-    · by_cases hh : hit c x <;> simp [hp, hh]
-    · have hh : ¬ hit c x := fun h => hp (hit_inside c x h)
-      simp only [hp, hh, false_or, not_false_eq_true, true_and, ite_false, zero_add,
-        Fintype.expect_eq_sum_div_card]
-      rw [Finset.sum_eq_single (keyOf x)]
-      · simp
-      · intro k _ hk
-        exact ite_eq_right (Ne.symm hk)
-      · simp
-  calc
-    _ ≤ 𝔼 c, 𝔼 k, ∑ x, if hit c x ∨ (¬ P x ∧ keyOf x = k) then base c x else 0 := by
-      gcongr with c _ k _ x _
-      split_ifs
-      · exact dominated _ _ _
-      · exact le_rfl
-    _ = (𝔼 c, ∑ x, if hit c x then base c x else 0) +
-        (𝔼 c, ∑ x, if P x then 0 else base c x) / Fintype.card K := by
-      have hx (c : C) :
-          (𝔼 k, ∑ x, if hit c x ∨ (¬ P x ∧ keyOf x = k) then base c x else 0) =
-          (∑ x, if hit c x then base c x else 0) +
-            (∑ x, if P x then 0 else base c x) / Fintype.card K := by
-        simp_rw [Finset.expect_sum_comm, identity, Finset.sum_add_distrib, ← Finset.sum_div]
-      simp_rw [hx, Finset.expect_add_distrib, ← Finset.expect_div]
-    _ ≤ (𝔼 c, ∑ x, if P x then base c x else 0) / Fintype.card K +
-        (𝔼 c, ∑ x, if P x then 0 else base c x) / Fintype.card K :=
-      add_le_add hidden le_rfl
-    _ = _ := by
-      rw [← add_div, ← Finset.expect_add_distrib]
-      congr 1
-      apply Finset.expect_congr rfl
-      intro c _
-      rw [← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl
-      intro x _
-      by_cases hp : P x <;> simp [hp]
-
 variable {X : Type} [Fintype X] [DecidableEq X]
 
 private abbrev JointArrival (X : Type) [Fintype X] [DecidableEq X] :=
   QueryArrival (referenceSpec X) (List HashOutput)
-
-private def seedPrefix (seed : Digest) (address : X → Bytes) (p : X) : Prop :=
-  (address p).take n = bytesBE n seed
-
-private def hiddenPoint (setup : Setup) (address : X → Bytes)
-    (a : JointArrival X) (p : X) : Prop :=
-  HiddenRelease.UnopenedMatch (opened setup a.history) setup.table.1
-    (locateGuess setup.publicSeed (address p))
-
-private theorem hiddenPoint_seedPrefix (setup : Setup) (address : X → Bytes)
-    (a : JointArrival X) (p : X) (hit : hiddenPoint setup address a p) :
-    seedPrefix setup.publicSeed address p := by
-  obtain ⟨i, v, hlocate, _, _⟩ := hit
-  exact seed_prefix_of_locateGuess hlocate
-
-private def jointPoint (setup : Setup) (address : X → Bytes) (key : Digest)
-    (a : JointArrival X) (p : X) : Prop :=
-  hiddenPoint setup address a p ∨
-    (¬ seedPrefix setup.publicSeed address p ∧ prfGuess (address p) = key)
-
-open Classical in
-/-- Diagonal query weight on either a hidden-value guess or the off-prefix PRF key. -/
-private noncomputable def jointArrivalMass (setup : Setup) (address : X → Bytes) (key : Digest)
-    (a : JointArrival X) (ρ : SubState (a.input × Unit)) : ℝ :=
-  ∑ point, if jointPoint setup address key a point then arrivalWeight a ρ point else 0
-
-private theorem jointArrivalMass_nonneg (setup : Setup) (address : X → Bytes)
-    (key : Digest) (a : JointArrival X) (ρ : SubState (a.input × Unit)) :
-    0 ≤ jointArrivalMass setup address key a ρ := by
-  classical
-  unfold jointArrivalMass
-  exact Finset.sum_nonneg fun point _ => ite_nonneg (arrivalWeight_nonneg a ρ point) le_rfl
-
-private theorem jointArrivalMass_le_trace (setup : Setup) (address : X → Bytes)
-    (key : Digest) (a : JointArrival X) (ρ : SubState (a.input × Unit)) :
-    jointArrivalMass setup address key a ρ ≤ ρ.matrix.trace.re := by
-  classical
-  unfold jointArrivalMass
-  refine (Finset.sum_le_sum fun point _ => ?_).trans (sum_arrivalWeight_le a ρ)
-  split_ifs
-  · exact le_rfl
-  · exact arrivalWeight_nonneg a ρ point
-
-private theorem summable_jointArrivalMass {A : QReg}
-    (setup : Setup) (address : X → Bytes) (key : Digest)
-    (run : QuantumComp.ArrivalInstrument (spec := referenceSpec X)
-      (H := List HashOutput) A (QReg.of Unit)) (initial : SubState (A × Unit)) :
-    Summable (fun a => jointArrivalMass setup address key a (run.post initial a)) :=
-  Summable.of_nonneg_of_le
-    (fun a => jointArrivalMass_nonneg setup address key a _)
-    (fun a => jointArrivalMass_le_trace setup address key a (run.post initial a))
-    (run.isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
 
 /-- For the stopped runs, all slice keys average against the same unstopped reference.
 Only the public-seed block contributes hidden-value guesses, while the other blocks
@@ -225,9 +100,9 @@ private theorem expect_jointArrivalMass_le
       arrivalWeight q.1.val ((original c).post initial q.1.val) q.2
     let ws (c : Cells) (k : Digest) (q : F × X) :=
       arrivalWeight q.1.val ((stopped c k).post initial q.1.val) q.2
-    let h (c : Cells) (q : F × X) := hiddenPoint (setup c) address q.1.val q.2
+    let h (c : Cells) (q : F × X) := hiddenPoint (setup c) address q.1.val.history q.2
     have inside (c : Cells) (q : F × X) : h c q → p q.2 :=
-      hiddenPoint_seedPrefix (setup c) address q.1.val q.2
+      seedPrefix_of_hiddenPoint (setup c) address q.1.val.history q.2
     have incidence :
         (𝔼 c : Cells, ∑ q : F × X, if h c q then w c q else 0) ≤
         (𝔼 c : Cells, ∑ q : F × X, if p q.2 then w c q else 0) / Fintype.card Digest := by
@@ -264,7 +139,7 @@ private theorem expect_jointArrivalMass_le
       refine Finset.sum_congr rfl fun a _ => ?_
       unfold weight jointArrivalMass
       refine Finset.sum_congr rfl fun point _ => ?_
-      have hh : jointPoint (setup c) address k a.val point ↔
+      have hh : jointPoint (setup c) address k a.val.history point ↔
           h c (a, point) ∨ ¬ p (a, point).2 ∧ prfGuess (address (a, point).2) = k := Iff.rfl
       simp only [hh, ws]
     rw [hin]
@@ -294,6 +169,7 @@ private theorem expect_jointArrivalMass_le
   rw [← Finset.univ_product_univ, Finset.expect_product] at hprod
   exact hprod
 
+omit [Fintype X] [DecidableEq X] in
 /-- The full patched table can differ from the unpatched open table only on the
 two supports counted by the joint arrival observation. -/
 private theorem reference_eq_full_patch_of_not_jointPoint
@@ -301,8 +177,8 @@ private theorem reference_eq_full_patch_of_not_jointPoint
     (base patched : Bytes → HashOutput)
     (agree : ∀ input, (¬ ∃ suffix, input = Hashing.randomizerInput key setup.publicSeed suffix) →
         patched input = base input)
-    (a : JointArrival X) (point : X) (outside : ¬ jointPoint setup address key a point) :
-    reference setup a.history base (address point) = full setup patched (address point) := by
+    (served : List HashOutput) (point : X) (outside : ¬ jointPoint setup address key served point) :
+    reference setup served base (address point) = full setup patched (address point) := by
   calc
     _ = full setup base (address point) := by
       by_contra h
@@ -318,32 +194,6 @@ private theorem reference_eq_full_patch_of_not_jointPoint
           exact not_seed_prefix_of_randomizerInput hne suffix
         exact outside (Or.inr ⟨hPrefix, hp ▸ prfGuess_randomizerInput key setup.publicSeed suffix⟩)
       simp only [full, hb]
-
-open Classical in
-private theorem jointArrivalMass_direct (setup : Setup) (address : X → Bytes) (key : Digest)
-    (h : List HashOutput) (B E : QReg)
-    (e : B ≃ (referenceSpec X).In (.inl ()) × E) (ρ : SubState (B × Unit)) :
-    let a : JointArrival X := ⟨h, B, .inl (), E, e⟩
-    jointArrivalMass setup address key a ρ =
-      ∑ b : B × Unit,
-        if jointPoint setup address key a (e b.1).1.1 then (ρ.matrix b b).re else 0 := by
-  intro a
-  let hit := jointPoint setup address key a
-  calc
-    _ = ∑ point : X, ∑ b : B × Unit,
-        if (e b.1).1.1 = point ∧ hit point then (ρ.matrix b b).re else 0 := by
-      unfold jointArrivalMass
-      refine Finset.sum_congr rfl fun point _ => ?_
-      change (if hit point then arrivalWeight a ρ point else 0) = _
-      by_cases hp : hit point <;> simp [hp, arrivalWeight, arrivalAddress, a]
-    _ = _ := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [Finset.sum_eq_single (e b.1).1.1]
-      · simp [hit]
-      · intro point _ hp
-        exact ite_eq_right (fun h => hp h.1.symm)
-      · simp
 
 open Classical in
 /-- A common signing response lets the coupled direct Kraus difference charge only
@@ -365,12 +215,11 @@ private theorem arrival_jointKrausWeight_le (setup : Setup) (address : X → Byt
     cases u
     let f := fun p => ForsCoverage.bitsEquiv (reference setup h base (address p))
     let g := fun p => ForsCoverage.bitsEquiv (full setup patched (address p))
-    let a : JointArrival X := ⟨h, B, .inl (), E, e⟩
-    let S : Set X := {p | jointPoint setup address key a p}
+    let S : Set X := {p | jointPoint setup address key h p}
     have hs : ∀ p ∉ S, f p = g p := by
       intro p hp
       exact congrArg ForsCoverage.bitsEquiv
-        (reference_eq_full_patch_of_not_jointPoint address setup key hne base patched agree a p hp)
+        (reference_eq_full_patch_of_not_jointPoint address setup key hne base patched agree h p hp)
     simp only [QuantumRuntime.arrivalKrausWeight_eq]
     change (∑' _ : Unit, ENNReal.ofReal (MatrixMap.conj
       ((oracleUnitary f ⊗ₖ (1 : Matrix Unit Unit ℂ)) - (oracleUnitary g ⊗ₖ

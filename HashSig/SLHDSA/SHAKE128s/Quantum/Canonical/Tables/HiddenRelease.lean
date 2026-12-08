@@ -267,4 +267,32 @@ theorem openOverlay_eq_full_of_not_unopenedMatch {X Y : Type*} (base canonical :
     · have hv : s i ≠ v := fun heq => h ⟨i, v, hx, hi, heq⟩
       simp [openOverlay, hx, openedValues, hi, hv]
 
+/-- A finite sum over functions is the average, over the values of one coordinate, of the sum
+over the functions redrawn at that coordinate. -/
+theorem sum_eq_sum_mul_sum_update (i : I) (f : (I → V) → ℝ) :
+    ∑ s, f s = ∑ s, (Fintype.card V : ℝ)⁻¹ * ∑ v, f (Function.update s i v) := by
+  classical
+  let split := Equiv.funSplitAt i V
+  have hrest (a b : V) (g : {j : I // j ≠ i} → V) :
+      Function.update (split.symm (a, g)) i b = split.symm (b, g) := by
+    apply split.injective
+    rw [split.apply_symm_apply]
+    ext j
+    · simp [split]
+    · simp [split, Function.update_of_ne, j.property]
+  have hcard : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+  calc ∑ s, f s = ∑ p : V × ({j : I // j ≠ i} → V), f (split.symm p) :=
+        Fintype.sum_equiv split _ _ fun s => by rw [split.symm_apply_apply]
+    _ = ∑ p : V × ({j : I // j ≠ i} → V), (Fintype.card V : ℝ)⁻¹ *
+          ∑ v, f (split.symm (v, p.2)) := by
+        rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        rw [Finset.mul_sum]
+        simp_rw [← mul_assoc, mul_inv_cancel₀ hcard, one_mul]
+        exact Finset.sum_comm
+    _ = _ := by
+        refine (Fintype.sum_equiv split _ _ fun s => ?_).symm
+        rw [show s = split.symm (split s) from (split.symm_apply_apply s).symm]
+        simp only [split.apply_symm_apply, hrest]
+
 end SLHDSA.SHAKE128s.HiddenRelease

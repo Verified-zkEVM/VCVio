@@ -14,9 +14,10 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes
 /-!
 # An accepted signature under a fixed hash table
 
-A verifier replay identifies either a deviating structural query, a WOTS chain
-value at an earlier position than the honest signature disclosed, or the
-canonical FORS and hypertree signature at the verified digest.
+A verifier replay identifies either a deviating structural query at a parent available before
+any signing, a verifier read of an honest WOTS chain value below the released digit, a WOTS
+chain value at an earlier position than the honest signature disclosed, or the canonical FORS
+and hypertree signature at the verified digest.
 -/
 
 public section
@@ -105,7 +106,8 @@ private theorem cached_fors_leaf_probe (cache initialCache : QueryCache HashSpec
       (queriesUnder_fors_leaf cache parsed.fors _ pk.seed _ i)) hmem
 
 /-- **A hypertree fault of a verified forgery is charged or leaves the WOTS residue.** -/
-private theorem deviatingCollision_or_residue_of_verified {α : Type} (secretSeed : Digest)
+private theorem availableDeviatingCollision_or_earlyChainRead_or_residue_of_verified {α : Type}
+    (secretSeed : Digest)
     (cache initialCache : QueryCache HashSpec) (pk : PublicKey) (request : Message)
     (signature : Bytes) (message : Bytes) (parsed : Signature) (verified : Bool)
     (expectedInput : Digest)
@@ -119,23 +121,30 @@ private theorem deviatingCollision_or_residue_of_verified {α : Type} (secretSee
       (MessageDigest.treeIndex (digestOf cache pk message parsed)).toNat
       (MessageDigest.leafIndex (digestOf cache pk message parsed)).toFin
       (forsKeyOf cache pk message parsed) expectedInput) :
-    StructuralTerm.DeviatingCollision pk.seed
+    CollisionToDeviating.AvailableDeviatingCollision pk.seed
         (value (CacheReplay.replayQuery cache) secretSeed pk.seed) result ∨
+      FaultCharge.EarlyChainRead
+        (QueriesUnder cache (Scheme.verify (m := OracleComp HashSpec) pk request signature))
+        pk.seed (value (CacheReplay.replayQuery cache) secretSeed pk.seed) ∨
       FaultCharge.WotsResidue (CacheReplay.replayQuery cache) secretSeed pk.seed layers
         parsed.hypertree 0 (MessageDigest.treeIndex (digestOf cache pk message parsed)).toNat
         (MessageDigest.leafIndex (digestOf cache pk message parsed)).toFin
         (forsKeyOf cache pk message parsed) expectedInput :=
-  FaultCharge.deviatingCollision_or_residue_of_top_fault secretSeed pk.seed cache
+  FaultCharge.availableDeviatingCollision_or_earlyChainRead_or_residue_of_top_fault secretSeed
+      pk.seed cache _
     parsed.hypertree (MessageDigest.treeIndex (digestOf cache pk message parsed))
     (MessageDigest.leafIndex (digestOf cache pk message parsed)).toFin
     (forsKeyOf cache pk message parsed) expectedInput
-    (cached_hypertree_probe cache initialCache pk request signature message parsed verified
-      hframe hparsed hmem)
+    (fun probe hprobe => ⟨cached_hypertree_probe cache initialCache pk request signature message
+      parsed verified hframe hparsed hmem probe hprobe,
+      queriesUnder_verify_hypertree cache pk request signature message parsed hframe hparsed
+        probe hprobe⟩)
     result hcache hfault
 
 /-- **The verifier's FORS branch, pinning the whole signature.** Either a charged collision, or
 the forgery's FORS part is the one the signer writes at that key — paths as well as secrets. -/
-private theorem deviatingCollision_or_canonical_of_verified {α : Type} (secretSeed : Digest)
+private theorem availableDeviatingCollision_or_canonical_of_verified {α : Type}
+    (secretSeed : Digest)
     (cache initialCache : QueryCache HashSpec) (pk : PublicKey) (request : Message)
     (signature : Bytes) (message : Bytes) (parsed : Signature) (verified : Bool)
     (key : ForsKey)
@@ -152,15 +161,15 @@ private theorem deviatingCollision_or_canonical_of_verified {α : Type} (secretS
         (Extraction.Fors.rootAddress key.address)
         (digestArrayBytes (Extraction.Fors.canonicalRoots (CacheReplay.replayQuery cache)
           secretSeed pk.seed key.address))) :
-    StructuralTerm.DeviatingCollision pk.seed
+    CollisionToDeviating.AvailableDeviatingCollision pk.seed
         (value (CacheReplay.replayQuery cache) secretSeed pk.seed) result ∨
       parsed.fors = @SLHDSA.SHAKE128s.Fors.sign Id Id.instMonad (CacheReplay.replayQuery cache)
         (MessageDigest.forsIndices (digestOf cache pk message parsed)) secretSeed pk.seed
         key.address := by
   rcases Extraction.Fors.collision_or_eq_sign secretSeed pk.seed key.address _ parsed.fors hkey
     with hcollision | hcanonical
-  · refine Or.inl (ForsDispatch.deviatingCollision_of_forsCollision secretSeed pk.seed cache
-      key _ parsed.fors hcollision result hcache ?_ ?_ ?_)
+  · refine Or.inl (ForsDispatch.availableDeviatingCollision_of_forsCollision secretSeed pk.seed
+      cache key _ parsed.fors hcollision result hcache ?_ ?_ ?_)
     · have hroots : (StructuralNode.forsRoots key).address =
           Extraction.Fors.rootAddress key.address := rfl
       rw [hroots, hkeyAddress]
@@ -212,7 +221,10 @@ theorem cases_of_accepted {α : Type} (seed : Digest) (cache initial : QueryCach
       let forsKey := honestForsKey seed pk.seed cache (Scheme.forsAddress digest)
       let tree := MessageDigest.treeIndex digest
       let leaf := (MessageDigest.leafIndex digest).toFin
-      StructuralTerm.DeviatingCollision pk.seed (value H seed pk.seed) result ∨
+      CollisionToDeviating.AvailableDeviatingCollision pk.seed (value H seed pk.seed) result ∨
+        FaultCharge.EarlyChainRead
+          (QueriesUnder cache (Scheme.verify (m := OracleComp HashSpec) pk request wire))
+          pk.seed (value H seed pk.seed) ∨
         FaultCharge.WotsResidue H seed pk.seed layers signature.hypertree 0
           tree.toNat leaf (forsKeyOf cache pk frame signature) forsKey ∨
         (forsKeyOf cache pk frame signature = forsKey ∧
@@ -231,16 +243,17 @@ theorem cases_of_accepted {α : Type} (seed : Digest) (cache initial : QueryCach
     (forsKeyOf cache pk frame sig) key sig.hypertree rfl hroot
     (@GameBridge.hypertree_of_verifyInternal (replayQuery cache) _ _ _ hinternal)
     with ⟨hkey, htree⟩ | fault
-  · rcases deviatingCollision_or_canonical_of_verified seed cache initial pk request
+  · rcases availableDeviatingCollision_or_canonical_of_verified seed cache initial pk request
       wire frame
       sig true (HonestProbes.forsKeyOf digest) rfl hframe hsig hmem
       result hcache hkey with collision | hfors
     · exact Or.inl collision
-    · exact Or.inr (Or.inr ⟨hkey, hfors, htree⟩)
-  · rcases deviatingCollision_or_residue_of_verified seed cache initial pk request
-      wire frame
-      sig true key hframe hsig hmem result hcache fault with collision | residue
+    · exact Or.inr (Or.inr (Or.inr ⟨hkey, hfors, htree⟩))
+  · rcases availableDeviatingCollision_or_earlyChainRead_or_residue_of_verified seed cache initial
+      pk request wire frame
+      sig true key hframe hsig hmem result hcache fault with collision | early | residue
     · exact Or.inl collision
-    · exact Or.inr (Or.inl residue)
+    · exact Or.inr (Or.inl early)
+    · exact Or.inr (Or.inr (Or.inl residue))
 
 end SLHDSA.SHAKE128s.CanonicalSplit
