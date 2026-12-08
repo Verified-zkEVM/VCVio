@@ -9,7 +9,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Sampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Transport
 import HashSig.SLHDSA.SHAKE128s.Proof.WarmedSplit
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.SameRandomizer
+import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.SameRandomizer
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.HiddenVerifier
 
 /-!

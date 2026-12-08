@@ -7,7 +7,6 @@ Authors: Tom Wambsgans
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Input
-import HashSig.SLHDSA.SHAKE128s.Proof.FreshHitBound
 import HashSig.SLHDSA.SHAKE128s.Proof.HashSeparation
 
 /-!
@@ -64,11 +63,5 @@ theorem messageInput_eq_randomizerInput_iff (randomizer prfSeed seed : Digest) (
       randomizer = prfSeed := by
   rw [messageInput_eq_randomizerInput]
   exact fun h => (Hashing.randomizerInput_injective h).1
-
-/-- A fresh answer truncates to a fixed digest with probability `2 ^ -128`. -/
-theorem prob_truncate_eq (target : Digest) :
-    Pr{let answer ← ($ᵗ HashOutput : ProbComp HashOutput)}[Hashing.truncate answer = target] =
-      1 / ((2 ^ 128 : Nat) : ℝ≥0∞) :=
-  FreshHitBound.prob_truncate_eq target
 
 end SLHDSA.SHAKE128s.RandomizerGate
