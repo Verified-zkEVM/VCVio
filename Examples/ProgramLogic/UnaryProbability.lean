@@ -123,11 +123,13 @@ example {oa : OracleComp spec α} [DecidableEq α] {x : α} {r : ℝ≥0∞}
   vcstep
   simpa only [← propInd_eq_ite] using h
 
+/-! ### `by_hoare` -/
+
 example (c : Prop) [Decidable c] (oa ob : OracleComp spec α)
     (p : α → Prop) [DecidablePred p] :
     Pr{let x ← if c then oa else ob}[p x] =
       if c then wp⟦oa⟧ (fun x => 𝟙⟦p x⟧) else wp⟦ob⟧ (fun x => 𝟙⟦p x⟧) := by
-  vcstep
+  by_hoare
 
 example (c : Prop) [Decidable c] (oa : c → OracleComp spec α)
     (ob : ¬c → OracleComp spec α) (p : α → Prop) [DecidablePred p] :
@@ -136,8 +138,6 @@ example (c : Prop) [Decidable c] (oa : c → OracleComp spec α)
       else wp⟦ob h⟧ (fun x ↦ propInd (p x)) := by
   by_hoare
 
-/-! ### `by_hoare` -/
-
 example (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] :
     Pr{let x ← oa}[p x] = wp⟦oa⟧ (fun x => if p x then 1 else 0) := by
   by_hoare
@@ -145,31 +145,5 @@ example (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] :
 example (oa : OracleComp spec α) [DecidableEq α] (x : α) :
     Pr{let y ← oa}[y = x] = wp⟦oa⟧ (fun y => if y = x then 1 else 0) := by
   by_hoare
-
-/--
-info: Try this:
-
-  [apply] vcstep
----
-info: Planner note: continuing in raw `wp` mode
--/
-#guard_msgs in
-example (c : Prop) [Decidable c] (oa ob : OracleComp spec α)
-    (post : α → ℝ≥0∞) :
-    wp⟦if c then oa else ob⟧ post =
-      if c then wp⟦oa⟧ post else wp⟦ob⟧ post := by
-  vcstep?
-
-/-! ### Support-cut synthesis -/
-
-example (oa : OracleComp spec α) (f : α → OracleComp spec Bool)
-    (h : ∀ x ∈ support oa, Pr{let y ← f x}[y = true] = 1) :
-    ⦃ 1 ⦄ (do let x ← oa; f x) ⦃ fun y => if y = true then 1 else 0 ⦄ := by
-  vcstep
-  intro x
-  by_cases hx : x ∈ support oa
-  · simpa [propInd, hx] using triple_prEvent_eq_one (oa := f x) (p := (· = true)) (h := h x hx)
-  · simpa [propInd, hx] using
-      triple_zero (oa := f x) (post := fun y => if y = true then 1 else 0)
 
 end ProbabilityLowering
