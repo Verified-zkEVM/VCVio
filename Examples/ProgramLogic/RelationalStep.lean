@@ -423,6 +423,21 @@ example {oa : OracleComp spec α} {f g : α → OracleComp spec β}
     exact hf a₁
   · exact relTriple_refl (oa := ob)
 
+/-! ## Continuation of an opaque function
+
+A bind step on `(oa >>= f) =ᵈ (oa' >>= f)` leaves the continuation goal
+`∀ a b, EqRel α a b → ⟪f a ~ f b | EqRel β⟫`, a relational triple only once its binders are
+introduced, after which `a` and `b` are in the goal's local context only. `rvcgen` introduces
+them, closes the continuation, and leaves the first two computations, which `h` relates. The
+example fails if a relational step reads the triple under the goal's binders (`unexpected bound
+variable`, or a closer that elaborates against the arrow and recurses), or inspects the goal
+outside its local context (`unknown free variable`). -/
+
+example {oa oa' : OracleComp spec α} {f : α → OracleComp spec β} (h : oa =ᵈ oa') :
+    (oa >>= f) =ᵈ (oa' >>= f) := by
+  rvcgen
+  exact relTriple_eqRel_of_evalDistEq h
+
 /-! ## Quantitative `VCVio.ProgramLogic.RelTriple` path -/
 
 example (a : α) (b : β) (post : α → β → ℝ≥0∞) :

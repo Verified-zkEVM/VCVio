@@ -30,15 +30,6 @@ when the output has no signature point. -/
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) : List F :=
   if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []
 
-/-- Run the algebraic program with explicitly supplied source generators and public key. -/
-@[expose] def program {F Slot G₁ G₂ : Type} {dimension : ℕ} [Zero F]
-    [AddMonoid G₁] [SMul F G₁] [AddMonoid G₂] [SMul F G₂]
-    (A : Adversary F (Group G₁ G₂) Unit (Query F Slot dimension) Reply
-      (Proximity.Message F Slot dimension)) (g₁ : G₁) (g₂ pk : G₂) :
-    OracleComp (rawSpec F Slot G₁ dimension)
-      (Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :=
-  simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
-
 /-- The scalar-table program for the good reduction, before the shared cache is interpreted. -/
 @[expose] def goodProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]

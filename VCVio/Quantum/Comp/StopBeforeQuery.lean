@@ -8,8 +8,6 @@ module
 public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 import all VCVio.Quantum.Comp.HistoryEventHybrid
-import all VCVio.Quantum.Comp.HistoryHybrid
-import all VCVio.Quantum.Comp.HistoryRun
 
 /-!
 # Stopping before a query
@@ -98,13 +96,6 @@ variable (D : QReg)
     DSubInstrument (A × D) (L.Outcome o) (fun b => L.next o b × D))
   (queryStep : ∀ {A : QReg} (i : spec.Port) (E : QReg), (A ≃ spec.In i × E) → H →
     SubInstrument (A × D) ((spec.Out i × E) × D) (spec.Result i))
-
-/-- A returned leaf keeps the current matrix and the accumulated history. -/
-theorem runWithHistory_pure_eq (y : Z A) (h : H) :
-    runWithHistory D localHistory queryHistory localStep queryStep (QuantumComp.pure y) h =
-      DSubInstrument.ret (fun b : H × (Σ B : QReg, Z B) => b.2.1 × D) (h, ⟨A, y⟩) := by
-  unfold runWithHistory
-  rfl
 
 /-- A triggering port returns the incoming state without executing the call. -/
 theorem runWithHistory_stopBeforeQuery_queryBind (i : spec.Port) (E : QReg)
@@ -224,6 +215,7 @@ theorem historyEventMass_le_stopBeforeQuery (accept : H × (Σ B, Z B) → Bool)
     · rw [DSubInstrument.branchWeight_ret _ _
         (fun b => acceptedTrace_zero (acceptStopped accept b))]
       change _ ≤ ENNReal.ofReal ρ.trace.re
+      rw [DSubInstrument.branchWeight_eq_tsum]
       refine (tsum_le_tsum fun b => ?_).trans
         ((runWithHistory D localHistory queryHistory localStep queryStep
           (QuantumComp.queryBind i E e k) h).isCPTNIFamily.tsum_ofReal_trace_re_le hρ)
@@ -257,7 +249,8 @@ theorem historyEventMass_acceptStopped_eq_add (accept : H × (Σ B, Z B) → Boo
       stopMass localHistory queryHistory stop D localStep queryStep x h ρ +
       historyEventMass localHistory queryHistory D localStep queryStep (acceptUnstopped accept)
         (x.stopBeforeQuery localHistory queryHistory stop h) h ρ := by
-  unfold stopMass historyEventMass DSubInstrument.branchWeight
+  unfold stopMass historyEventMass
+  simp only [DSubInstrument.branchWeight_eq_tsum]
   rw [← tsum_add]
   apply tsum_congr
   rintro ⟨history, B, z | ⟨⟩⟩
@@ -428,7 +421,7 @@ theorem stopMass_le_sum_rankEventMass_of_isQueryChargeBound (selected : spec.Por
   have hq : q ≤ n := Nat.le_of_not_gt (fun hlt => hn (Finset.mem_range.mpr hlt))
   rw [rankEventMass, rankPrefix_eq_fail_of_queryChargeBound localHistory queryHistory D
     localStep queryStep selected x h hx hq]
-  simp [DSubInstrument.branchWeight, DSubInstrument.branch_fail, acceptedTrace_zero]
+  simp [DSubInstrument.branchWeight_eq_tsum, DSubInstrument.branch_fail, acceptedTrace_zero]
 
 /-- When each arrival tests at most one key, summing first-stop mass over candidate keys
 costs at most the number of selected calls times the incoming trace. Every key uses the
@@ -455,7 +448,8 @@ private theorem sum_key_stopMass_le {K : Type*} [Fintype K] [DecidableEq K]
       rw [Finset.sum_comm]
       apply Finset.sum_congr rfl
       intro n _
-      unfold rankEventMass DSubInstrument.branchWeight
+      unfold rankEventMass
+      simp only [DSubInstrument.branchWeight_eq_tsum]
       rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
     _ ≤ ∑ n ∈ Finset.range q, ENNReal.ofReal ρ.trace.re := by
       apply Finset.sum_le_sum
@@ -498,12 +492,13 @@ private theorem uniform_historyEventMass_guess_le {K : Type*} [Fintype K]
   rw [← Finset.mul_sum]
   gcongr
   let p := runWithHistory D localHistory queryHistory localStep queryStep x h
-  unfold historyEventMass DSubInstrument.branchWeight
+  unfold historyEventMass
+  simp only [DSubInstrument.branchWeight_eq_tsum]
   rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   refine (tsum_le_tsum fun b => ?_).trans (p.isCPTNIFamily.tsum_ofReal_trace_re_le hρ)
   cases he : locate b with
-  | none => simp [acceptedTrace, he]
-  | some key => simp [acceptedTrace, he, p]
+  | none => simp [acceptedTrace]
+  | some key => simp [acceptedTrace, p]
 
 open Classical in
 /-- A key-dependent acceptance rule can add at most the uniform guessing charge when
@@ -521,14 +516,15 @@ theorem uniform_historyEventMass_le_add_guess {K : Type*} [Fintype K] [Nonempty 
   let guess := fun key b => decide (locate b = some key)
   let scale := (Fintype.card K : ℝ≥0∞)⁻¹
   have single (key : K) : M (acceptKey key) ≤ M accept + M (guess key) := by
-    unfold M historyEventMass DSubInstrument.branchWeight
+    unfold M historyEventMass
+    simp only [DSubInstrument.branchWeight_eq_tsum]
     rw [← tsum_add]
     refine tsum_le_tsum fun b => ?_
     cases hk : acceptKey key b
-    · simp [acceptedTrace, hk]
+    · simp [acceptedTrace]
     · rcases compare key b hk with hs | hg
-      · simp [acceptedTrace, hk, hs]
-      · simp [acceptedTrace, hk, guess, hg]
+      · simp [acceptedTrace, hs]
+      · simp [acceptedTrace, guess, hg]
   have const : (∑ _ : K, scale * M accept) = M accept := by
     rw [← Finset.mul_sum]
     simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc, scale]

@@ -112,9 +112,4 @@ theorem run_get_bind [Monad m] [LawfulMonad m] (f : σ → StateT σ m α) (s : 
     ((get : StateT σ m σ) >>= f).run s = (f s).run s := by
   rw [StateT.run_bind, StateT.run_get, pure_bind]
 
-/-- Running a branch runs the branch that the guard selects. -/
-theorem run_ite (c : Prop) [Decidable c] (x y : StateT σ m α) (s : σ) :
-    (if c then x else y).run s = if c then x.run s else y.run s := by
-  split_ifs <;> rfl
-
 end StateT
