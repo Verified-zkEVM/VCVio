@@ -14,6 +14,10 @@ Both modules are deleted.
 | `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution` | `VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution` |
 | `VCVio.Schemes.Proximity.Weighted` | `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels` |
 
+`VCVio.Schemes.Proximity.Reductions` no longer re-exports `WeightedLabels`. A module that uses
+`weightedLabelOracle` or `weightedLabelTargetProgram` and got them through `Reductions` must import
+`VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels` directly.
+
 ## Message-independent wrappers
 
 The indexed declarations take the same arguments, with `fun _ =>` in front of each callback
@@ -57,7 +61,7 @@ Chronological execution with labelled replies is now `weightedLabelOracle` and
 | `Proximity.Weighted.oracle` | `weightedLabelOracle` |
 | `Proximity.Weighted.oracle_run_random`, `oracle_run_hash`, `oracle_run_sign` | `weightedLabelOracle_run_random`, `weightedLabelOracle_run_hash`, `weightedLabelOracle_run_sign` |
 | `Proximity.Weighted.oracle_table`, `oracle_covered`, `oracle_scalar_table` | `weightedLabelOracle_table`, `weightedLabelOracle_covered`, `weightedLabelOracle_scalar_table` |
-| `Proximity.Weighted.oracle_apply` | removed; use the three `weightedLabelOracle_run_*` lemmas, or `indexedWeightedOracle_apply` after unfolding `weightedLabelOracle` |
+| `Proximity.Weighted.oracle_apply` | removed; use the three `weightedLabelOracle_run_*` lemmas, or `indexedWeightedOracle_apply` without unfolding `weightedLabelOracle` (adding `weightedLabelOracle` to the same `simp` call makes it fail) |
 | `Proximity.Weighted.targetProgram` | `weightedLabelTargetProgram` |
 | `Proximity.Weighted.targetProgram_table`, `targetProgram_covered`, `targetProgram_scalar_table` | `weightedLabelTargetProgram_table`, `weightedLabelTargetProgram_covered`, `weightedLabelTargetProgram_scalar_table` |
 | `Proximity.Weighted.extractionProgram_evalDistEq_finite_table` | `indexedWeightedExtractionProgram_evalDistEq_labelTable` |
@@ -77,6 +81,16 @@ indexedWeightedExtractionProgram_evalDistEq_labelTable terms S target
 ```
 
 The conclusion also has the indexed form, `hashRep i (ρ i)` and `signRep m (weightedValue ρ (terms m))`.
+
+## Statements written with `weightedValue`
+
+`weightedValue` now lives in `WeightedQuery`. These declarations keep their names, but their
+statements write `weightedValue table (terms m)` where they wrote the sum out:
+`indexedWeightedTableOracle` and `indexedWeightedTableOracle_apply`,
+`indexedWeightedTableOracle_run_eq`, `indexedWeightedExtractionProgram_table` and
+`indexedWeightedExtractionProgram_evalDistEq_finite_table`. The two forms are definitionally
+equal, so `exact` still works. A `rw`, `simp only` or `simpa` that matches the old sum must add
+`weightedValue` to its simp set.
 
 ## Other changes
 
