@@ -65,7 +65,7 @@ abbrev oracle {F Slot G₁ G₂ : Type} {dimension : ℕ} :
 @[expose] def forgery {F Slot G₁ G₂ : Type} [Zero G₁] {dimension : ℕ}
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) :
     Proximity.Message F Slot dimension × G₁ :=
-  (out.value.data, (out.value.groups false).headD 0)
+  sourceForgery out
 
 /-- Direct adversarial base-hash requests count toward the hash budget. -/
 @[expose] def isHash {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Bool

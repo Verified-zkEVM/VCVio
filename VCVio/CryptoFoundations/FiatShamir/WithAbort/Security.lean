@@ -7,13 +7,19 @@ Authors: Quang Dao, Oleksandr Vovkotrub
 module
 
 public import VCVio.CryptoFoundations.FiatShamir.WithAbort.Security.NMAReduction
+import VCVio.EvalDist.Monad.Disagreement.Measure
 
 /-!
 # CMA-to-NMA reduction for Fiat-Shamir with aborts
 
 Statistical CMA-to-NMA reduction for the Fiat-Shamir-with-aborts transform,
 following Theorem 3 of Barbosa et al. (CRYPTO 2023, ePrint 2023/246).
-Instantiates `FiatShamir.signHashQueryBound` at the with-aborts signature type
+For a signer capped at `maxAttempts`, `euf_cma_to_eufNma_of_good_hvzk_bounded` retains the
+finite geometric sums in the loss. Its `_noAbort` corollary takes no abort-probability hypothesis.
+When a strict abort bound holds, the cap-independent loss follows by bounding each finite sum
+by its infinite geometric series.
+
+The reduction instantiates `FiatShamir.signHashQueryBound` at the with-aborts signature type
 and exposes `cmaToNmaLoss`, `euf_cma_to_nma` (the managed-RO NMA interface) and
 `euf_cma_to_eufNma` (the plain EUF-NMA interface), each with an `_of_good_hvzk` variant
 that needs the HVZK bound only on good keys, together with the hybrid game
@@ -124,6 +130,62 @@ lemma managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment :
 
 /-! ## Assembly -/
 
+/-- For a signer capped at `maxAttempts`, reduce CMA to managed-RO NMA with finite
+geometric sums for each hybrid hop. The per-key abort bound may equal one. -/
+theorem euf_cma_to_nma_of_good_hvzk_bounded
+    (ζ_zk : ℝ) (hζ : 0 ≤ ζ_zk)
+    (qS qH : ℕ) (ε p_abort δ : ℝ)
+    (hε : 0 ≤ ε) (hδ : 0 ≤ δ) (hp₀ : 0 ≤ p_abort)
+    (Good : Stmt → Wit → Prop)
+    (hGood : Pr{let xw ← hr.gen}[¬ Good xw.1 xw.2] ≤ ENNReal.ofReal δ)
+    (hhvzk : ∀ pk sk, rel pk sk = true → Good pk sk →
+      letI : MeasurableSpace (Option (Commit × Chal × Resp)) := ⊤
+      measureETVDist (ids.honestExecution pk sk) (sim pk) ≤ ENNReal.ofReal ζ_zk)
+    (hGuess : ∀ pk sk, Good pk sk → ∀ cm : Commit,
+      Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
+    (hAbort : ∀ pk sk, Good pk sk →
+      Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commit × Resp)) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
+      SignatureAlg.managedRoNmaAdvantage (runtime M)
+        (simulatedNmaAdv ids hr M maxAttempts sim adv) +
+      ENNReal.ofReal (cmaToNmaLossBounded qS qH ε p_abort ζ_zk δ maxAttempts) := by
+  classical
+  let S (n : ℕ) := ∑ j ∈ Finset.range n, p_abort ^ j
+  have hs (n : ℕ) : 0 ≤ S n := Finset.sum_nonneg fun _ _ => pow_nonneg hp₀ _
+  have hs₀ := hs maxAttempts
+  have hs₁ := hs (maxAttempts + 1)
+  let a := qS * ε * (qS + 1) / 2 * S maxAttempts ^ 2 +
+    qS * (qH + 1) * ε * S maxAttempts
+  let b := qS * (qH + 1) * ε * S (maxAttempts + 1)
+  let c := qS * ζ_zk * S maxAttempts
+  have ha : 0 ≤ a := by dsimp only [a]; positivity
+  have hb : 0 ≤ b := by dsimp only [b]; positivity
+  have hc : 0 ≤ c := by dsimp only [c]; positivity
+  have hloss : cmaToNmaLossBounded qS qH ε p_abort ζ_zk δ maxAttempts = δ + (c + b + a) := by
+    dsimp only [cmaToNmaLossBounded, a, b, c, S]
+    ring
+  rw [unforgeableAdvantage_eq_hybridExpAtKey_real ids hr M maxAttempts adv, hloss,
+    ENNReal.ofReal_add hδ (by positivity), ← add_assoc]
+  -- Average over key generation. A bad key costs at most its probability.
+  refine (prEvent_bind_le_add_of_disagree (oc := fun x => hybridExpAtKey ids hr M maxAttempts adv
+    (simSignBody M maxAttempts sim x.1 x.2) x.1)
+    (ε₂ := ENNReal.ofReal (c + b + a)) hGood ?_).trans ?_
+  · rintro ⟨pk, sk⟩ hmem hgood
+    have hg : Good pk sk := by simpa using hgood
+    have step₁ := prEvent_hybridExpAtKey_real_le_prog_bounded ids hr M maxAttempts adv qS qH ε
+      p_abort hp₀ hQ pk sk (hGuess pk sk hg) (hAbort pk sk hg)
+    have step₂ := prEvent_hybridExpAtKey_prog_le_trans_bounded ids hr M maxAttempts adv qS qH ε
+      p_abort hp₀ hQ pk sk (hGuess pk sk hg) (hAbort pk sk hg)
+    have step₃ := prEvent_hybridExpAtKey_trans_le_sim_bounded ids hr M maxAttempts sim adv ζ_zk hζ
+      qS qH p_abort hp₀ hQ pk sk (hhvzk pk sk (hr.gen_sound pk sk hmem) hg) (hAbort pk sk hg)
+    rw [ENNReal.ofReal_add (add_nonneg hc hb) ha, ENNReal.ofReal_add hc hb, ← add_assoc,
+      ← add_assoc]
+    exact step₁.trans (add_le_add_left (step₂.trans (add_le_add_left step₃ _)) _)
+  · gcongr
+    exact prEvent_hybridExp_sim_le_managedRoNmaAdvantage ids hr M maxAttempts sim adv
+
 /-- **CMA-to-NMA reduction for Fiat-Shamir with aborts, HVZK on good keys.** The form of
 `euf_cma_to_nma` whose HVZK hypothesis is required only at related key pairs in the good-key
 event `Good`. The proof uses HVZK only per key, inside the per-key hybrid chain on good keys,
@@ -148,136 +210,10 @@ theorem euf_cma_to_nma_of_good_hvzk
       SignatureAlg.managedRoNmaAdvantage (runtime M)
         (simulatedNmaAdv ids hr M maxAttempts sim adv) +
       ENNReal.ofReal (cmaToNmaLoss qS qH ε p_abort ζ_zk δ hp) := by
-  classical
-  -- The advantage is the success probability of `G₀`, via the per-key bridge.
-  rw [unforgeableAdvantage_eq_hybridExpAtKey_real ids hr M maxAttempts adv]
-  -- Nonnegativity of the three per-hop slack pieces.
-  have h1p : (0 : ℝ) < 1 - p_abort := by linarith
-  have hA : 0 ≤ qS * ε * (qS + 1) / (2 * (1 - p_abort) ^ 2) + qS * (qH + 1) * ε / (1 - p_abort) :=
-    add_nonneg
-      (div_nonneg (by positivity) (by positivity))
-      (div_nonneg (by positivity) (le_of_lt h1p))
-  have hB : 0 ≤ qS * (qH + 1) * ε / (1 - p_abort) := div_nonneg (by positivity) (le_of_lt h1p)
-  have hC : 0 ≤ qS * ζ_zk / (1 - p_abort) := div_nonneg (by positivity) (le_of_lt h1p)
-  have hPK : 0 ≤ perKeyLoss qS qH ε p_abort ζ_zk := by unfold perKeyLoss; positivity
-  -- Per-key chain on good keys: `real ≤ sim + ofReal (perKeyLoss)`.
-  have hperkey : ∀ x ∈ support hr.gen, Good x.1 x.2 →
-      Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-          (realSignBody ids M maxAttempts x.1 x.2) x.1)}[y = true] ≤
-        Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-          (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
-        ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) := by
-    rintro ⟨pk, sk⟩ hmem hgood
-    have hrel : rel pk sk = true := hr.gen_sound pk sk hmem
-    have step1 := prEvent_hybridExpAtKey_real_le_prog ids hr M maxAttempts adv qS qH ε p_abort
-      hp₀ hp hQ pk sk (hGuess pk sk hgood) (hAbort pk sk hgood)
-    have step2 := prEvent_hybridExpAtKey_prog_le_trans ids hr M maxAttempts adv qS qH ε p_abort
-      hp₀ hp hε hQ pk sk (hGuess pk sk hgood) (hAbort pk sk hgood)
-    have step3 := prEvent_hybridExpAtKey_trans_le_sim ids hr M maxAttempts sim adv ζ_zk hζ
-      qS qH p_abort hp₀ hp hQ pk sk (hhvzk pk sk hrel hgood) (hAbort pk sk hgood)
-    -- Chain the three hops and collapse the `ofReal` sums (slack pieces nonneg).
-    calc Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-            (realSignBody ids M maxAttempts pk sk) pk)}[x = true]
-        ≤ Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-              (fun x ↦ progSignBody ids M pk sk x maxAttempts) pk)}[y = true] +
-            ENNReal.ofReal (qS * ε * (qS + 1) / (2 * (1 - p_abort) ^ 2) +
-              qS * (qH + 1) * ε / (1 - p_abort)) := step1
-      _ ≤ (Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-              (transSignBody ids M maxAttempts pk sk) pk)}[x = true] +
-            ENNReal.ofReal (qS * (qH + 1) * ε / (1 - p_abort))) +
-            ENNReal.ofReal (qS * ε * (qS + 1) / (2 * (1 - p_abort) ^ 2) +
-              qS * (qH + 1) * ε / (1 - p_abort)) := by gcongr
-      _ ≤ ((Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-              (simSignBody M maxAttempts sim pk sk) pk)}[x = true] +
-            ENNReal.ofReal (qS * ζ_zk / (1 - p_abort))) +
-            ENNReal.ofReal (qS * (qH + 1) * ε / (1 - p_abort))) +
-            ENNReal.ofReal (qS * ε * (qS + 1) / (2 * (1 - p_abort) ^ 2) +
-              qS * (qH + 1) * ε / (1 - p_abort)) := by gcongr
-      _ = Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-              (simSignBody M maxAttempts sim pk sk) pk)}[x = true] +
-            ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) := by
-          have hcollapse :
-              ENNReal.ofReal (qS * ζ_zk / (1 - p_abort)) +
-                ENNReal.ofReal (qS * (qH + 1) * ε / (1 - p_abort)) +
-                ENNReal.ofReal (qS * ε * (qS + 1) / (2 * (1 - p_abort) ^ 2) +
-                  qS * (qH + 1) * ε / (1 - p_abort)) =
-                ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) := by
-            rw [← ENNReal.ofReal_add hC hB, ← ENNReal.ofReal_add (add_nonneg hC hB) hA]
-            congr 1
-            unfold perKeyLoss
-            ring
-          rw [add_assoc, add_assoc, ← add_assoc (ENNReal.ofReal (qS * ζ_zk / (1 - p_abort))),
-            hcollapse]
-  -- Average the per-key bound over `hr.gen`, paying `δ` on the complement of `Good`.
-  have hbound : Pr{let y ← (do
-        let x ← hr.gen
-        hybridExpAtKey ids hr M maxAttempts adv (realSignBody ids M maxAttempts x.1 x.2)
-            x.1)}[y = true] ≤
-      Pr{let y ← (do
-        let x ← hr.gen
-        hybridExpAtKey ids hr M maxAttempts adv (simSignBody M maxAttempts sim x.1 x.2)
-            x.1)}[y = true] +
-        ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) + ENNReal.ofReal δ := by
-    simp only [OracleComp.prEvent_bind_eq_tsum]
-    -- Pointwise: split on `Good`. On `Good` use `hperkey`; off `Good` charge the `δ` slot.
-    have hpt : ∀ x : Stmt × Wit,
-        Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-            (realSignBody ids M maxAttempts x.1 x.2) x.1)}[y = true] ≤
-          Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-            (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
-          Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) +
-          Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0) := by
-      intro x
-      by_cases hx : x ∈ support hr.gen
-      · by_cases hg : Good x.1 x.2
-        · have := mul_le_mul' (le_refl (Pr{let y ← hr.gen}[y = x])) (hperkey x hx hg)
-          calc Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-                  (realSignBody ids M maxAttempts x.1 x.2) x.1)}[y = true]
-              ≤ Pr{let y ← hr.gen}[y = x] *
-                  (Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-                    (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
-                  ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk)) := this
-            _ = Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-                  (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
-                Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) :=
-                mul_add ..
-            _ ≤ _ := by simp [hg]
-        · -- Off `Good`: real ≤ 1, charged to the indicator slot.
-          have : Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-                  (realSignBody ids M maxAttempts x.1 x.2) x.1)}[y = true] ≤
-              Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0) := by
-            simp only [hg, not_false_eq_true, ite_true]
-            exact mul_le_mul' le_rfl (prEvent_le_one _)
-          exact le_trans this le_add_self
-      · simp [prEvent_eq_zero_of_not_mem_support _ hx]
-    calc ∑' x, Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-            (realSignBody ids M maxAttempts x.1 x.2) x.1)}[y = true]
-        ≤ ∑' x, (Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-              (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true] +
-            Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) +
-            Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0)) :=
-          tsum_le_tsum hpt
-      _ = (∑' x, Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-              (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true]) +
-            (∑' x, Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk)) +
-            (∑' x, Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0)) := by
-          rw [tsum_add, tsum_add]
-      _ ≤ (∑' x, Pr{let y ← hr.gen}[y = x] * Pr{let y ← (hybridExpAtKey ids hr M maxAttempts adv
-              (simSignBody M maxAttempts sim x.1 x.2) x.1)}[y = true]) +
-            ENNReal.ofReal (perKeyLoss qS qH ε p_abort ζ_zk) + ENNReal.ofReal δ := by
-          gcongr
-          · rw [ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
-          · calc ∑' x, Pr{let y ← hr.gen}[y = x] * (if ¬ Good x.1 x.2 then 1 else 0)
-                = ∑' x, if ¬ Good x.1 x.2 then Pr{let y ← hr.gen}[y = x] else 0 := by
-                  refine tsum_congr fun x => ?_; by_cases hg : Good x.1 x.2 <;> simp [hg]
-              _ = Pr{let xw ← hr.gen}[¬ Good xw.1 xw.2] := by
-                  rw [OracleComp.prEvent_eq_tsum_ite]
-              _ ≤ ENNReal.ofReal δ := hGood
-  -- Final: glue with the NMA bridge and reassociate the loss.
-  refine le_trans hbound ?_
-  rw [cmaToNmaLoss_eq_perKeyLoss_add, ENNReal.ofReal_add hPK hδ, add_assoc]
+  refine (euf_cma_to_nma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε
+    p_abort δ hε hδ hp₀ Good hGood hhvzk hGuess hAbort hQ).trans ?_
   gcongr
-  exact prEvent_hybridExp_sim_le_managedRoNmaAdvantage ids hr M maxAttempts sim adv
+  exact cmaToNmaLossBounded_le_cmaToNmaLoss qS qH maxAttempts hε hζ hp₀ hp
 
 /-- **CMA-to-NMA reduction for Fiat-Shamir with aborts** (after Theorem 3, CRYPTO 2023),
 at the managed-RO NMA interface: for any EUF-CMA adversary making at most `qS` signing
@@ -308,6 +244,56 @@ theorem euf_cma_to_nma
       ENNReal.ofReal (cmaToNmaLoss qS qH ε p_abort ζ_zk δ hp) :=
   euf_cma_to_nma_of_good_hvzk ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε p_abort δ
     hε hδ hp₀ hp Good hGood (fun pk sk hrel _ => hhvzk pk sk hrel) hGuess hAbort hQ
+
+/-- CMA-to-EUF-NMA bound for the capped transform with per-attempt simulation error on good
+keys. The loss remains finite at abort bound one. -/
+theorem euf_cma_to_eufNma_of_good_hvzk_bounded
+    (ζ_zk : ℝ) (hζ : 0 ≤ ζ_zk)
+    (qS qH : ℕ) (ε p_abort δ : ℝ)
+    (hε : 0 ≤ ε) (hδ : 0 ≤ δ) (hp₀ : 0 ≤ p_abort)
+    (Good : Stmt → Wit → Prop)
+    (hGood : Pr{let xw ← hr.gen}[¬ Good xw.1 xw.2] ≤ ENNReal.ofReal δ)
+    (hhvzk : ∀ pk sk, rel pk sk = true → Good pk sk →
+      letI : MeasurableSpace (Option (Commit × Chal × Resp)) := ⊤
+      measureETVDist (ids.honestExecution pk sk) (sim pk) ≤ ENNReal.ofReal ζ_zk)
+    (hGuess : ∀ pk sk, Good pk sk → ∀ cm : Commit,
+      Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
+    (hAbort : ∀ pk sk, Good pk sk →
+      Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commit × Resp)) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
+      SignatureAlg.eufNmaAdvantage (runtime M)
+        (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
+      ENNReal.ofReal (cmaToNmaLossBounded qS qH ε p_abort ζ_zk δ maxAttempts) := by
+  have h := euf_cma_to_nma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε
+    p_abort δ hε hδ hp₀ Good hGood hhvzk hGuess hAbort hQ
+  rwa [SignatureAlg.managedRoNmaAdvantage,
+    managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment,
+    ← SignatureAlg.eufNmaAdvantage] at h
+
+/-- CMA-to-EUF-NMA bound for the capped transform without an abort hypothesis.
+`cmaToNmaLossBounded_one` gives the resulting polynomial in the cap and query budgets. -/
+theorem euf_cma_to_eufNma_of_good_hvzk_bounded_noAbort
+    (ζ_zk : ℝ) (hζ : 0 ≤ ζ_zk)
+    (qS qH : ℕ) (ε δ : ℝ)
+    (hε : 0 ≤ ε) (hδ : 0 ≤ δ)
+    (Good : Stmt → Wit → Prop)
+    (hGood : Pr{let xw ← hr.gen}[¬ Good xw.1 xw.2] ≤ ENNReal.ofReal δ)
+    (hhvzk : ∀ pk sk, rel pk sk = true → Good pk sk →
+      letI : MeasurableSpace (Option (Commit × Chal × Resp)) := ⊤
+      measureETVDist (ids.honestExecution pk sk) (sim pk) ≤ ENNReal.ofReal ζ_zk)
+    (hGuess : ∀ pk sk, Good pk sk → ∀ cm : Commit,
+      Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commit × Resp)) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
+      SignatureAlg.eufNmaAdvantage (runtime M)
+        (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
+      ENNReal.ofReal (cmaToNmaLossBounded qS qH ε 1 ζ_zk δ maxAttempts) := by
+  exact euf_cma_to_eufNma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε 1 δ
+    hε hδ zero_le_one Good hGood hhvzk hGuess
+    (fun _ _ _ => by rw [ENNReal.ofReal_one]; exact prEvent_le_one _) hQ
 
 /-- `euf_cma_to_eufNma` with the HVZK hypothesis required only on good keys, as in
 `euf_cma_to_nma_of_good_hvzk`. -/

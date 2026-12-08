@@ -34,15 +34,18 @@ public import ToMathlib.Data.Fin.Basic
 public import ToMathlib.Data.FinEnum
 public import ToMathlib.Data.Heap
 public import ToMathlib.Data.IndexedBinaryTree.Basic
+public import ToMathlib.Data.IndexedBinaryTree.BinTree
 public import ToMathlib.Data.IndexedBinaryTree.Equiv
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
 public import ToMathlib.Data.IndexedBinaryTree.Perfect
 public import ToMathlib.Data.List.Count
 public import ToMathlib.Data.List.FirstWrite
 public import ToMathlib.Data.List.Forall2
+public import ToMathlib.Data.List.GetD
 public import ToMathlib.Data.List.MapM
 public import ToMathlib.Data.Nat.Digits
 public import ToMathlib.Data.Nat.Log
+public import ToMathlib.Data.Nat.Max
 public import ToMathlib.Data.Set.Functor
 public import ToMathlib.Data.Vector
 public import ToMathlib.Data.Vector.Count
@@ -85,4 +88,5 @@ public import ToMathlib.Probability.TailSums
 public import ToMathlib.ProbabilityTheory.FinRatPMF
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Basic
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Measure
+public import ToMathlib.Tactic.Simproc.ReindexSum
 public import ToMathlib.Topology.Algebra.InfiniteSum.Option
