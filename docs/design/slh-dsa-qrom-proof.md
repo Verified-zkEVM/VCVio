@@ -65,7 +65,7 @@ justifies using the byte-level program with the later runtime's oracle ports.
 
 Lean proves domain restriction in `experimentRestricted_eq_experiment`,
 the fixed-table identity in `experiment_eq_lintegral_fixed_table`, and
-the runtime identity in `experiment_eq_runtime_of_subset`.
+the runtime identity in `experiment_eq_runtime`.
 [Finite domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/FiniteDomain.lean) ·
 [Weighted evaluation](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean) ·
 [Runtime observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/Runtime/Observer.lean)
@@ -258,7 +258,8 @@ Lean proves this contradiction in `not_loggedDigestAddress_of_canonical`.
 Take the two event indicators and add them, which permits overlap.
 This gives $P_0$ at most the sum of the structural-hit mass and the
 fresh covered-digest mass. Lean proves the split in
-`targetHit_or_freshCoveredDigest_of_terminal_branch` and averages
+`targetHit_or_freshCoveredDigest_of_fullAccept`, with the signing log tracked by
+`signingLogTracks_of_branch_ne_zero`, and averages
 it in `meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered`.
 [Verifier cases](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/VerifierClassification.lean) ·
 [Signing-log freshness](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/SigningLog.lean) ·
@@ -472,12 +473,14 @@ In the final combination, add $2^{-15}$ to the bound
 $(3/2)2^{-15}$ on the inner square root and square the result. This gives
 $(25/4)2^{-30}$. Its gap to $2^{-27}$ is $(7/4)2^{-30}$, which exceeds
 the sum of the two setup charges.
+[FORS benchmark inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean)
 
 The composition leaves room for a weaker FORS estimate. If $F(q,s)$ were
-only at most $2^{-29}$, the inner square root would stay below
+only at most $2^{-29}$, then with $2q/2^{64}\le 2^{-15}$, $\sqrt{3929}\le 63$
+and $s\le 2^{64}$ the inner sum would be about $3.00006\cdot 2^{-30}$, below
+$(49/16)2^{-30}$, so the inner square root would stay below
 $(7/4)2^{-15}$. Adding $2^{-15}$ and squaring gives $(121/16)2^{-30}$,
 which is still below $2^{-27}$ by more than the two setup charges.
-[FORS benchmark inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean)
 
 The proof works with the one shared oracle throughout. The structural
 argument bounds verifier target hits directly. The FORS argument handles

@@ -215,8 +215,8 @@ that maps the initial private states gives output-law agreement for adaptive pro
 cap (`IsWidthBound`) and the sum of widths on each path (`IsPointBound`). Rounds and points are
 both the port-charge budget `IsQueryChargeBound` of `Comp/TotalQueryBound.lean`, charging every
 port one or each batch port its width; the width cap is a maximum, not a sum. These bounds
-constrain all branches, including zero-weight outcomes. A width-zero batch spends one round and zero points;
-a round bound `r` and width cap `k` imply a point bound `k * r`.
+constrain all branches, including zero-weight outcomes. A width-zero batch spends one round and
+zero points; a round bound `r` and width cap `k` imply a point bound `k * r`.
 
 `Comp/Sequentialize.lean` defines the named command substitution `sequentializeHandler I` and
 the program translation `x.sequentialize I`. An arbitrary source local signature is interpreted
