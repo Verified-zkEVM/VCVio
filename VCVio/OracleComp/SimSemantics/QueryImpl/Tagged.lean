@@ -25,6 +25,19 @@ It is the non-dependent, product-indexed form of `OracleSpec.sigma`: every tag c
 the same specification. It is a separate, reducible definition rather than an instance of
 `OracleSpec.sigma` because the answer type of a tagged query `(k, t)` must reduce to
 `spec.Range t` for instance search and for the handler `tagWith` itself.
+
+## Main definitions
+
+* `OracleSpec.tagged spec K`: `spec` with each query input paired with a tag of type `K`.
+* `QueryImpl.tagWith k`: answers each query `t` of `spec` with the tagged query `(k, t)`.
+* `QueryImpl.untag`: answers each tagged query `(k, t)` with the query `t` of `spec`.
+
+## Main statements
+
+* `QueryImpl.untag_comp_tagWith`: `untag ∘ₛ tagWith k` is the forwarding handler
+  `QueryImpl.id' spec`.
+* `OracleComp.simulateQ_untag_tagWith`: tagging every query of a computation with `k` and then
+  forgetting the tags gives back the computation.
 -/
 
 public section

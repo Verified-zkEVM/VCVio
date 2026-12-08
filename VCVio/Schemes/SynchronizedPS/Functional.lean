@@ -59,12 +59,12 @@ private theorem target_gap_ne_zero {F T : Type} [Field F] [DecidableEq T]
   induction signed generalizing coeff with
   | nil => simp [evaluate]
   | cons m rest ih =>
-    have hp := List.pairwise_cons.mp hperiod
+    have hp := List.nodup_cons.mp hperiod
     have hf : tm ≠ m ∧ tm ∉ rest := by simpa only [List.mem_cons, not_or] using hfresh
     by_cases ht : m.1 = tm.1
     · have hrest : ∀ n ∈ rest, n.1 ≠ tm.1 := by
         intro n hn heq
-        exact hp.1 n hn (ht.trans heq.symm)
+        exact hp.1 (List.mem_map.mpr ⟨n, hn, heq.trans ht.symm⟩)
       have hzero := evaluate_periodWeight_eq_zero false coeff.tail rest tm.1 hrest
       have hzero' := evaluate_periodWeight_eq_zero true coeff.tail rest tm.1 hrest
       simp only [Bool.false_eq_true, ↓reduceIte, mul_one] at hzero

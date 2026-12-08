@@ -170,12 +170,11 @@ private theorem run_simulateQ_runImpl_liftComp {α : Type}
   | pure x => simp
   | query_bind t k ih =>
     rcases t with u | t
-    · simp [ih]
-      congr 1
+    · simp only [liftComp_eq_liftM] at ih
+      simp [ih, OracleSpec.query, simulateQ_liftM_query, liftM_liftM_query, unifFwdImpl]
     · rcases t with t | t | t <;>
       · simp only [liftComp_bind, simulateQ_bind, StateT.run_bind, ih, simulateQ_liftM_query]
-        simp [OracleSpec.query, simulateQ_liftM_query]
-        rfl
+        simp [OracleSpec.query, simulateQ_liftM_query, liftM_liftM_query]
 
 /-- A prefix that queries only the hiding adversary's own oracles runs in the ideal world as
 its random-oracle simulation. -/

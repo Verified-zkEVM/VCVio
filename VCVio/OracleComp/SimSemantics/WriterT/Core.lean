@@ -12,11 +12,45 @@ public import ToMathlib.Control.StateT
 public import ToMathlib.Control.WriterT.State
 
 /-!
-# Simulation through `WriterT` Handlers
+# Writer-monad oracle handlers
 
-Combinators and output-preservation lemmas for writer-instrumented query implementations.
-The combinators here mirror the StateT/ReaderT versions in
-`SimSemantics/StateT/Basic.lean` and `SimSemantics/ReaderT/Basic.lean`.
+A handler `so : QueryImpl spec (WriterT ω m)` answers each query and writes an entry to a log of
+type `ω`. `(simulateQ so oa).run : m (α × ω)` runs the computation `oa` and returns its output
+with the log of the whole run. Mathlib gives `WriterT ω m` two monad structures: with `[Monoid ω]`
+the entries are combined with `*` starting from `1`, and with `[EmptyCollection ω] [Append ω]`
+(for example `List`) they are combined with `++` starting from `∅`. The hypotheses of each
+statement below say which structure it uses.
+
+This file defines combinators that merge or restack writer handlers, in parallel with the state
+and reader versions in `VCVio/OracleComp/SimSemantics/StateT/Basic.lean` and
+`VCVio/OracleComp/SimSemantics/ReaderT/Basic.lean`, and proves how runs of writer handlers
+compose.
+
+## Main definitions
+
+* `QueryImpl.parallelWriterT impl₁ impl₂`: answers queries to `spec₁ + spec₂` with log
+  `ω₁ × ω₂`; each query writes its entry in its own component and `1` in the other.
+* `QueryImpl.sigmaWriterT impl`: the indexed version for `OracleSpec.sigma spec`, with log
+  `(t : τ) → ω t`.
+* `QueryImpl.flattenWriterT impl`: a handler in `WriterT ω₁ (WriterT ω₂ m)` as a handler in
+  `WriterT (ω₁ × ω₂) m`.
+* `QueryImpl.flattenStateTWriterT impl`: a handler in `StateT σ (WriterT ω m)` as a handler in
+  `StateT (σ × ω) m` that keeps the log in the second component of the state.
+
+## Main statements
+
+* `OracleComp.fst_map_writerT_run_simulateQ`: if, once its log is dropped, each query of a
+  handler in `WriterT ω (OracleComp spec)` is the query itself, then dropping the log of a run
+  gives back the original computation.
+* `OracleComp.simulateQ_WriterT_compose` (append logs), `OracleComp.simulateQ_writerT_run_compose`
+  (monoid logs): if a writer handler `red` into `OracleComp spec₂`, followed by `impl`, agrees
+  with `game` on every query, they agree on every computation, log included.
+* `OracleComp.simulateQ_writerT_stateT_run_compose`: the same for a writer over a state.
+* `OracleComp.writerToState_simulateQ`: moving the log into the state with
+  `WriterT.appendToState` after the run is the same as moving it at each query.
+* `OracleComp.simulateQ_flattenStateTWriterT_run`: the handler from
+  `QueryImpl.flattenStateTWriterT`, run from `(s, w₀)`, returns the run of the original handler
+  from `s` with its log appended to `w₀`.
 -/
 
 public section
@@ -29,9 +63,9 @@ open scoped OracleSpec.PrimitiveQuery
 
 namespace QueryImpl
 
-/-- Given implementations for oracles in `spec₁` and `spec₂` in terms of writer monads for
-two different log monoids `ω₁` and `ω₂`, implement the combined set `spec₁ + spec₂` in terms
-of the product monoid `ω₁ × ω₂`. Each side leaves the other component at the identity. -/
+/-- Combine a handler for `spec₁` with log monoid `ω₁` and a handler for `spec₂` with log monoid
+`ω₂` into a handler for `spec₁ + spec₂` with log `ω₁ × ω₂`. A query to `spec₁` writes the entry of
+`impl₁` in the first component and `1` in the second, and symmetrically for `spec₂`. -/
 @[expose, simps] def parallelWriterT {ι₁ : Type u} {ι₂ : Type v}
     {spec₁ : OracleSpec.{u, w} ι₁} {spec₂ : OracleSpec.{v, w} ι₂}
     {m : Type w → Type x} [Functor m] {ω₁ ω₂ : Type w} [Monoid ω₁] [Monoid ω₂]
@@ -42,9 +76,9 @@ of the product monoid `ω₁ × ω₂`. Each side leaves the other component at 
   | .inl t => WriterT.mk <| Prod.map id (·, (1 : ω₂)) <$> (impl₁ t).run
   | .inr t => WriterT.mk <| Prod.map id ((1 : ω₁), ·) <$> (impl₂ t).run
 
-/-- Indexed version of `QueryImpl.parallelWriterT`. Each query for index `t` writes into the
-`t`-th component of the pi-product `(t : τ) → ω t`, leaving every other component at the
-identity. Note that `m` cannot vary with `t`. -/
+/-- Indexed version of `QueryImpl.parallelWriterT`. A query `⟨t, q⟩` writes the entry of
+`impl t q` in the `t`-th component of the log `(t : τ) → ω t` and `1` in every other component.
+All the handlers share the base monad `m`, which cannot depend on `t`. -/
 @[expose, simps] def sigmaWriterT {τ : Type} [DecidableEq τ] {ι : τ → Type v}
     {spec : (t : τ) → OracleSpec.{v, w} (ι t)}
     {m : Type w → Type x} [Functor m] {ω : τ → Type w} [(t : τ) → Monoid (ω t)]
@@ -53,11 +87,9 @@ identity. Note that `m` cannot vary with `t`. -/
   toFun
   | ⟨t, q⟩ => WriterT.mk <| Prod.map id (Function.update (fun _ => 1) t) <$> (impl t q).run
 
-/-- Reassociate a nested writer transformer into one product log.
-
-The outer log is the first component of the product; the inner/base log is the second. This
-is the writer-transformer analogue of `flattenStateT`. The resulting `WriterT (ω₁ × ω₂) m`
-carries both logs as a product. -/
+/-- Read a handler in `WriterT ω₁ (WriterT ω₂ m)` as a handler in `WriterT (ω₁ × ω₂) m`. Each query
+writes the pair of the outer entry and the inner entry that the original handler writes. This is
+the writer version of `QueryImpl.flattenStateT`. -/
 @[expose, simps] def flattenWriterT {ι : Type _} {spec : OracleSpec ι}
     {m : Type u → Type v} [Monad m] {ω₁ ω₂ : Type u}
     (impl : QueryImpl spec (WriterT ω₁ (WriterT ω₂ m))) :
@@ -67,9 +99,10 @@ carries both logs as a product. -/
       let ((a, w₁), w₂) ← (impl t).run.run
       pure (a, (w₁, w₂))
 
-/-- Read a handler over `StateT σ (WriterT ω m)` as a handler over the product state `σ × ω`:
-each query appends the log it writes to the second component. This is the state-over-writer
-analogue of `flattenStateT`. -/
+/-- Read a handler in `StateT σ (WriterT ω m)` as a handler in `StateT (σ × ω) m`. A query from
+state `(s, w)` runs the original handler from `s`, and if it writes the entry `w'`, the new state
+is the new `σ` state paired with `w ++ w'`. This is the state-over-writer version of
+`QueryImpl.flattenStateT`. -/
 @[expose, simps -isSimp] def flattenStateTWriterT {ι : Type _} {spec : OracleSpec ι}
     {m : Type u → Type v} [Functor m] {σ ω : Type u} [Append ω]
     (impl : QueryImpl spec (StateT σ (WriterT ω m))) :
@@ -83,8 +116,8 @@ namespace OracleComp
 
 variable {ι : Type u} {spec : OracleSpec ι} {α : Type u} {ω : Type u} [Monoid ω]
 
-/-- Taking the first component of the WriterT output recovers the original computation,
-when the query implementation preserves the underlying oracle behavior (hso). -/
+/-- Let `so` be a writer handler whose answer to each query `t`, once the log is dropped, is the
+query `t` itself. Then dropping the log of the run of `oa` with `so` gives back `oa`. -/
 lemma fst_map_writerT_run_simulateQ
     {so : QueryImpl spec (WriterT ω (OracleComp spec))}
     (hso : ∀ t, fst <$> (so t).run = liftM (query t))
@@ -103,7 +136,7 @@ end OracleComp
 
 namespace OracleComp
 
-variable {ι : Type u} {spec : OracleSpec ι} {ω : Type u}
+variable {ι : Type idx} {spec : OracleSpec.{idx, u} ι} {ω : Type u}
   [EmptyCollection ω] [Append ω] [LawfulAppend ω]
 
 /-- Simulating through a handler lifted into an append-logged `WriterT` logs nothing: the run is
@@ -118,10 +151,11 @@ lemma writerT_run_simulateQ_liftTarget {m : Type u → Type v} [Monad m] [Lawful
       QueryImpl.liftTarget_apply, WriterT.run_monadLift', ih, map_bind, bind_map_left]
     simp
 
-/-- Two-stage simulation through an append-logged `WriterT`: if a reduction
-`red : QueryImpl spec₁ (WriterT ω (OracleComp spec₂))` followed by an inner `impl` agrees on
-every query with a combined handler `game : QueryImpl spec₁ (WriterT ω n)`, then the agreement
-extends to every computation. This is the append-log analogue of `simulateQ_StateT_compose`. -/
+/-- Two-stage simulation with an append log: if a handler
+`red : QueryImpl spec₁ (WriterT ω (OracleComp spec₂))` followed by `impl` agrees on every query
+with a handler `game : QueryImpl spec₁ (WriterT ω n)`, answer and log included, then the
+agreement extends to every computation. This is the append-log version of
+`simulateQ_StateT_compose`; `OracleComp.simulateQ_writerT_run_compose` is the monoid version. -/
 theorem simulateQ_WriterT_compose {ι₁ ι₂ : Type*} {spec₁ : OracleSpec ι₁}
     {spec₂ : OracleSpec ι₂} {n : Type u → Type v} [Monad n] [LawfulMonad n]
     (red : QueryImpl spec₁ (WriterT ω (OracleComp spec₂))) (impl : QueryImpl spec₂ n)
@@ -139,8 +173,9 @@ end OracleComp
 
 namespace OracleComp
 
-/-- Writer-level simulation collapse: if a writer-instrumented handler `red` followed by `impl`
-agrees on every query with `game`, then it agrees on every program. -/
+/-- Two-stage simulation with a monoid log: if a writer handler `red` into `OracleComp spec₂`
+followed by `impl` agrees on every query with `game`, answer and log included, then it agrees on
+every computation. `OracleComp.simulateQ_WriterT_compose` is the append-log version. -/
 theorem simulateQ_writerT_run_compose {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
     {spec₂ : OracleSpec ι₂} {ω : Type} [Monoid ω] {n : Type → Type} [Monad n] [LawfulMonad n]
     (red : QueryImpl spec₁ (WriterT ω (OracleComp spec₂))) (impl : QueryImpl spec₂ n)
@@ -154,9 +189,9 @@ theorem simulateQ_writerT_run_compose {ι₁ ι₂ : Type} {spec₁ : OracleSpec
     simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, bridge t, simulateQ_map]
     exact bind_congr fun p => by rw [ih p.1]
 
-/-- Simulation collapse through a writer over a state: if a handler `red` into
-`WriterT ω (StateT σ (OracleComp spec₂))` followed by `impl` agrees on every query and state with
-`game`, then it agrees on every program and state. -/
+/-- Two-stage simulation with a monoid log over a state: if a handler `red` into
+`WriterT ω (StateT σ (OracleComp spec₂))` followed by `impl` agrees with `game` on every query
+from every state, then it agrees on every computation from every state. -/
 theorem simulateQ_writerT_stateT_run_compose {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
     {spec₂ : OracleSpec ι₂} {ω σ : Type} [Monoid ω] {n : Type → Type} [Monad n] [LawfulMonad n]
     (red : QueryImpl spec₁ (WriterT ω (StateT σ (OracleComp spec₂)))) (impl : QueryImpl spec₂ n)
@@ -172,7 +207,10 @@ theorem simulateQ_writerT_stateT_run_compose {ι₁ ι₂ : Type} {spec₁ : Ora
     exact bind_congr fun p => by rw [ih p.1.1 p.2]
 
 
-/-- Product-state accumulation commutes with the existing free-oracle fold. -/
+/-- Moving the log into the state commutes with simulation: applying `WriterT.appendToState`
+to the run of `program` with a handler in `WriterT ω (StateT σ m)` is the same as running
+`program` with the handler whose answer to each query is `WriterT.appendToState` of the original
+answer. -/
 theorem writerToState_simulateQ
     {m : Type u → Type v} [Monad m] [LawfulMonad m] {σ ω α : Type u} {ι : Type idx}
     {spec : OracleSpec.{idx, u} ι} [EmptyCollection ω] [Append ω] [LawfulAppend ω]

@@ -8,12 +8,14 @@ module
 
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
 public import VCVio.OracleComp.ProbComp.Basic
+public import VCVio.OracleComp.SimSemantics.StateT.UntilBad
 
 /-!
 # Identical-until-bad canaries
 
 The fundamental lemma needs no measurable structure on the simulation state and applies to
-real-valued outputs with their Borel structure.
+real-valued outputs with their Borel structure. Agreement and domination until bad of two sums of
+handlers follow from those of the summands.
 -/
 
 public section
@@ -63,5 +65,36 @@ example (σ : Type) (impl₁ impl₂ : QueryImpl unifSpec (StateT σ ProbComp)) 
       q * ε + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
   measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad impl₁ impl₂ bad _ h_step
     (fun _ h => absurd trivial h) h_mono₁ oa h_qb s₀
+
+/-- A handler that answers `false` and keeps the state. -/
+@[expose] def keep : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
+  toFun _ := StateT.mk fun s => pure (false, s)
+
+/-- A handler that answers `b` and raises the bad flag. -/
+@[expose] def raise (b : Bool) : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
+  toFun _ := StateT.mk fun _ => pure (b, true)
+
+/-- Two games with a handler per oracle that differ only on the step raising bad. -/
+example : QueryImpl.AgreeUntilBad (keep + raise false) (keep + raise true) (· = true) :=
+  (QueryImpl.AgreeUntilBad.of_run_eq fun _ _ _ => rfl).add
+    (QueryImpl.AgreeUntilBad.of_run_eq_or_bad fun _ _ _ =>
+      .inr ⟨by simp [raise], by simp [raise]⟩)
+
+/-- Agreement of the sums gives agreement of each summand. -/
+example (h : QueryImpl.AgreeUntilBad (keep + raise false) (keep + raise true) (· = true)) :
+    QueryImpl.AgreeUntilBad (raise false) (raise true) (· = true) :=
+  ((QueryImpl.agreeUntilBad_add_iff _ _ _ _ _).1 h).2
+
+/-- Raising bad is dominated by keeping the state, which leaves the shared summand alone. -/
+example : QueryImpl.DominatedUntilBad (keep + raise false) (keep + keep) id (fun _ => True)
+    (· = true) :=
+  (QueryImpl.AgreeUntilBad.of_run_eq fun _ _ _ => rfl).dominatedUntilBad.add
+    fun _ _ _ _ _ => by simp [raise]
+
+/-- Domination of the sums gives domination of each summand. -/
+example (h : QueryImpl.DominatedUntilBad (keep + raise false) (keep + keep) id (fun _ => True)
+    (· = true)) :
+    QueryImpl.DominatedUntilBad (raise false) keep id (fun _ => True) (· = true) :=
+  ((QueryImpl.dominatedUntilBad_add_iff _ _ _ _ _ _ _).1 h).2
 
 end VCVioTest.ProgramLogic.UntilBad

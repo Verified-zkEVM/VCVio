@@ -70,10 +70,10 @@ structure AdversaryRealization (adv : TypedAdversary F desc) where
 
 variable {F desc} {adv : TypedAdversary F desc}
 
-/-- The machine and clock compiled from the two procedures and their shared reduction program. -/
+/-- The machine and clock chosen from the strict PPT certificate `ddhReduction_isPPT`. -/
 noncomputable def AdversaryRealization.machine (R : AdversaryRealization F desc adv) :
     MachineRealization (runRequest R.words) F.encDDHInput encBool (reductionSource F) :=
-  PFunctor.FreeM.MachineRealization.ofPPTProgram (reductionSource_realized F R.efficient)
+  PFunctor.FreeM.MachineRealization.ofIsPPTOn (ddhReduction_isPPT F R.efficient)
 
 /-- The named typed reduction has the same output law as the compiled word implementation on
 all encoded DDH challenges. -/

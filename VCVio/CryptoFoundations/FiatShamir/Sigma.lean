@@ -24,15 +24,40 @@ public import VCVio.ProgramLogic.Tactics.Unary
 /-!
 # Fiat-Shamir transform for Σ-protocols
 
-The classical (non-aborting) Fiat-Shamir transform: given a 3-round Σ-protocol
-and a generable relation, produce a signature scheme in the random-oracle
-model. The signing algorithm commits, queries the random oracle on
-`(message, commitment)`, and responds to the resulting challenge.
+This file defines the Fiat-Shamir transform without aborts. From a Σ-protocol and a generable
+relation it builds a signature scheme in the random-oracle model. Key generation samples a pair
+`(pk, sk)` from the relation. To sign `msg`, the signer runs the prover's commitment step to get
+`c`, queries the random oracle on `(msg, c)` to get the challenge, and outputs `c` with the
+prover's response `s`. To verify `(c, s)`, the verifier queries the random oracle on `(msg, c)`
+and runs the Σ-protocol verifier.
 
-This file contains the scheme definition, the random-oracle runtime bundle,
-the naturality theorem, cost accounting, and completeness. The forking-lemma
-bridge lives in `FiatShamir.Sigma.Fork` and the EUF-CMA reduction in
-`FiatShamir.Sigma.Security`.
+The transform is defined once for any monad with a lift of `ProbComp` and query access to the
+random oracle. `FiatShamir.inROM` instantiates it in `OracleComp`, and `FiatShamir.runtime`
+answers the random-oracle queries with a lazily sampled random oracle. The forking argument is
+in `VCVio.CryptoFoundations.FiatShamir.Sigma.Fork` and the EUF-CMA reduction in
+`VCVio.CryptoFoundations.FiatShamir.Sigma.Security`.
+
+## Main definitions
+
+* `FiatShamir σ hr M`: the Fiat-Shamir signature scheme with messages in `M` and signatures in
+  `Commit × Resp`, in any monad `m` with the required lifts and query access.
+* `FiatShamir.inROM`: the scheme in `OracleComp (unifSpec + (M × Commit →ₒ Chal))`.
+* `FiatShamir.runtime M`: the random-oracle semantics, a lazily sampled random oracle started
+  from the empty cache.
+* `FiatShamir.runtimeWithCache M cache`: the same random oracle started from `cache`, which is
+  how a proof programs the random oracle.
+
+## Main statements
+
+* `FiatShamir.perfectlyCorrect`: perfect completeness of the Σ-protocol implies perfect
+  completeness of the signature scheme under `FiatShamir.runtime`.
+* `FiatShamir.map_construction`: a monad morphism that preserves random-oracle queries and the
+  lift of `ProbComp` maps the scheme in one monad to the scheme in the other.
+* `FiatShamir.sign_usesExactlyOneQuery`, `FiatShamir.verify_usesExactlyOneQuery`: signing and
+  verification each make exactly one random-oracle query.
+* `FiatShamir.sign_usesCostAsQueryCost`, `FiatShamir.verify_usesExactQueryCost`: the weighted
+  query cost of signing and of verification is the weight of the one query `(msg, c)`.
+
 -/
 
 @[expose] public section
@@ -44,9 +69,11 @@ open MeasureTheory OracleComp OracleSpec
 variable {Stmt Wit Commit PrvState Chal Resp : Type}
     {rel : Stmt → Wit → Bool}
 
-/-- Given a Σ-protocol and a generable relation, the Fiat-Shamir transform produces a
-signature scheme. The signing algorithm commits, queries the random oracle on (message,
-commitment), and then responds to the challenge.
+/-- The Fiat-Shamir signature scheme of the Σ-protocol `sigmaAlg` and the generable relation
+`hr`. Key generation runs `hr.gen`. Signing `msg` runs the prover's commitment step to get
+`(c, e)`, queries the random oracle on `(msg, c)` for a challenge `r`, and returns `c` with the
+response to `r`. Verifying `(c, s)` queries the random oracle on `(msg, c)` and runs the
+Σ-protocol verifier.
 
 The Σ-protocol's own monad `mσ` is separate from the signature scheme's monad `m`, and is
 required only to lift into it: the transform never samples a challenge from the Σ-protocol, so
@@ -88,23 +115,24 @@ variable (M : Type)
 variable [SampleableType Chal]
 
 open scoped Classical in
-/-- Runtime bundle for the Fiat-Shamir random-oracle world starting from a fixed initial cache.
+/-- The random-oracle semantics of the Fiat-Shamir scheme, started from the cache `cache`.
 
 This is the cache-parametric form of `runtime`: the random oracle is preloaded with `cache`, so
 queries that hit return the cached value and misses fall through to fresh uniform sampling and
 get cached for later. Specializing `cache := ∅` recovers the standard fresh-RO runtime
 (`runtime`).
 
-The `cache` parameter is the universal hook for **programming** the random oracle: any caller
-that wants to inject pre-decided answers at chosen points runs its experiment under
-`runtimeWithCache cache` instead of `runtime`. -/
+The `cache` parameter is how a proof **programs** the random oracle: to fix the answers at
+chosen points in advance, run the experiment under `runtimeWithCache cache` instead of
+`runtime`. -/
 noncomputable def runtimeWithCache
     (cache : (M × Commit →ₒ Chal).QueryCache) :
     ProbCompRuntime (OracleComp (unifSpec + (M × Commit →ₒ Chal))) :=
   ProbCompRuntime.rom (M × Commit →ₒ Chal) cache
 
 open scoped Classical in
-/-- Runtime bundle for the Fiat-Shamir random-oracle world.
+/-- The random-oracle semantics of the Fiat-Shamir scheme: uniform sampling, and a lazily
+sampled random oracle for the hash queries, started from the empty cache.
 
 Definitionally equal to `runtimeWithCache ∅`: the standard runtime is the cache-parametric one
 preloaded with the empty cache. -/
@@ -117,8 +145,8 @@ noncomputable def runtime :
       runtimeWithCache M ∅ := rfl
 
 open scoped Classical in
-/-- The Fiat-Shamir runtime with an initial cache is the visible measure of the explicit lazy
-random-oracle simulation. -/
+/-- Under `runtimeWithCache M cache`, the distribution of `oa` is the output distribution of
+the lazy random-oracle simulation of `oa` started from `cache`. -/
 lemma runtimeWithCache_evalDist
     (cache : (M × Commit →ₒ Chal).QueryCache)
     {α : Type} [MeasurableSpace α]
@@ -161,17 +189,12 @@ variable {m : Type → Type u} [Monad m]
   [MonadLiftT ProbComp m] [MonadLiftT ProbComp n]
   [HasQuery (M × Commit →ₒ Chal) m] [HasQuery (M × Commit →ₒ Chal) n]
 
-/-- Fiat-Shamir is natural in any oracle semantics morphism that preserves both random-oracle
-queries and public-randomness lifting.
+/-- Fiat-Shamir is natural in the monad: if a monad morphism `F : m → n` preserves
+random-oracle queries and commutes with the lift of `ProbComp`, then mapping the scheme in `m`
+along `F` gives the scheme in `n`.
 
-This is the basic coherence theorem behind the generic/concrete split:
-
-- define Fiat-Shamir once over `HasQuery`
-- specialize it in one monad
-- transport it along a query-preserving monad morphism into another analysis monad
-
-If the morphism also commutes with the designated `ProbComp` lift, then transporting the generic
-construction agrees with re-instantiating the construction directly in the target monad. -/
+The transform is defined once over `HasQuery`. This theorem lets a proof instantiate it in one
+monad and move it along a query-preserving morphism into another monad used for the analysis. -/
 theorem map_construction
     (F : HasQuery.QueryHom (M × Commit →ₒ Chal) m n)
     (hLift : HasQuery.PreservesProbCompLift (m := m) (n := n) F.toMonadHom) :
@@ -292,7 +315,7 @@ theorem sign_expectedQueryCost_eq_outputExpectation {ω : Type}
     (hcostMeas : Measurable fun sig : Commit × Resp ↦ costFn (msg, sig.1))
     (hval : Measurable val) :
     ExpectedQueryCost[
-      (FiatShamir σ hr M).sign pk sk msg in runtime by costFn via val
+      (FiatShamir σ hr M).sign pk sk msg in runtime by costFn using val
     ] = ∫⁻ sig, val (costFn (msg, sig.1)) ∂𝒟[HasQuery.Program.eval
       (fun [HasQuery (M × Commit →ₒ Chal) m] ↦
         (FiatShamir (m := m) σ hr M).sign pk sk msg) runtime] := by
@@ -333,7 +356,7 @@ theorem verify_expectedQueryCost_eq {ω : Type}
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] ↦
         (FiatShamir σ hr M).verify pk msg sig) runtime costFn]] :
     ExpectedQueryCost[
-      (FiatShamir σ hr M).verify pk msg sig in runtime by costFn via val
+      (FiatShamir σ hr M).verify pk msg sig in runtime by costFn using val
     ] = val (costFn (msg, sig.1)) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
     (verify_usesExactQueryCost σ hr M runtime pk msg sig costFn) hval
@@ -406,8 +429,9 @@ private lemma perfectlyCorrect_evalDist_eq [SampleableType Chal] (msg : M) :
   simp_rw [hro_hit, StateT.run'_pure']
 
 open scoped Classical in
-/-- Completeness of the Fiat-Shamir signature scheme follows from completeness of the
-underlying Σ-protocol. -/
+/-- If the Σ-protocol is perfectly complete, the Fiat-Shamir signature scheme is perfectly
+complete in the random-oracle model: for every message, the run of key generation, signing and
+verification under `runtime M` accepts with probability `1`. -/
 theorem perfectlyCorrect [SampleableType Chal]
     (hc : σ.PerfectlyComplete) :
     SignatureAlg.PerfectlyComplete

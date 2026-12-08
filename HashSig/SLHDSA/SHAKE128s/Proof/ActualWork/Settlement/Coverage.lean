@@ -91,14 +91,7 @@ theorem fired_of_uncharged_winner (q : Nat)
     hidden, rootReplay, logReplay, verifierReplay⟩ :=
       settled notAborted wins conflict encoded
   have sameSeed : terminal.1.1.1.pkSeed = s := seed
-  let typedLog : QueryLog
-      (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core) :=
-    terminal.1.2.rawLog.filterMap fun entry => do
-      let message ← (External.encodePureMessage entry.1.context entry.1.message).toOption
-      let wire ← entry.2
-      let signature ← (SLHDSA.decodeSignature FIPS205.params
-        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption
-      pure ⟨message, signature⟩
+  let typedLog := Settlement.typedLog terminal.1.2.rawLog
   let outcome : RomOutcome FIPS205.params FIPS205.core :=
     ⟨terminal.1.1.1, fillSecretKey FIPS205.core secret terminal.1.1.2,
       typedLog, message, signature, true⟩

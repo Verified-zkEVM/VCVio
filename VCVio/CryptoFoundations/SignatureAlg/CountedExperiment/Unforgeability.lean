@@ -8,11 +8,24 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 
 /-!
-# Unforgeability observations of counted total signatures
+# EUF-CMA and SUF-CMA from the counted experiment
 
-Message freshness and returned-pair freshness observe the same counted experiment and its
-unconditional final verification. Each observation recovers the original total-signature
-experiment under every declared additive policy and the same independently quantified runtime.
+For an ordinary signature scheme `alg`, seen as the signing view
+`SignatureAlg.SigningView.ofTotal alg`, the counted experiment gives both unforgeability games of
+`SignatureAlg`. It verifies every candidate, fresh or not. Checking in addition that the forged
+message was never queried to the signing oracle gives the EUF-CMA experiment
+`SignatureAlg.unforgeableExperiment`. Checking instead that the signing oracle never returned the
+exact forged pair (`SignatureAlg.SigningView.Wins`) gives the SUF-CMA experiment
+`SignatureAlg.strongUnforgeableExperiment`. Both hold for every cost policy, and the advantages
+agree under every `ProbCompRuntime`.
+
+## Main statements
+
+* `SignatureAlg.SigningView.ofTotal_countedUnforgeableProgram`: the EUF-CMA check of the counted
+  experiment is `SignatureAlg.unforgeableExperiment`.
+* `SignatureAlg.SigningView.ofTotal_countedUnforgeableAdvantage`,
+  `SignatureAlg.SigningView.ofTotal_countedStrongUnforgeableAdvantage`: the EUF-CMA and SUF-CMA
+  advantages computed from the counted experiment.
 -/
 
 public section
@@ -24,7 +37,9 @@ universe i r
 namespace SignatureAlg.SigningView
 
 open scoped Classical in
-/-- The message-freshness observation recovers the original ordinary experiment. -/
+/-- For `ofTotal alg` and every cost policy, the counted experiment followed by the EUF-CMA check
+(the forged message was never queried and the candidate verifies) is
+`SignatureAlg.unforgeableExperiment adv`. -/
 theorem ofTotal_countedUnforgeableProgram :
     ∀ {ι : Type i} {spec : OracleSpec.{i, 0} ι}
       {Request PK SK Sig C : Type} [AddMonoid C]
@@ -48,7 +63,9 @@ theorem ofTotal_countedUnforgeableProgram :
       rfl
 
 open scoped Classical in
-/-- The same runtime preserves the ordinary success probability of the counted observation. -/
+/-- Under any `runtime` and for every cost policy, the probability that the counted experiment of
+`ofTotal alg` passes the EUF-CMA check is the EUF-CMA advantage
+`SignatureAlg.unforgeableAdvantage runtime adv`. -/
 theorem ofTotal_countedUnforgeableAdvantage :
     ∀ {ι : Type i} {spec : OracleSpec.{i, 0} ι}
       {Request PK SK Sig C : Type} [AddMonoid C]
@@ -66,7 +83,9 @@ theorem ofTotal_countedUnforgeableAdvantage :
   rw [ofTotal_countedUnforgeableProgram]
 
 open scoped Classical in
-/-- The same runtime preserves strong success probability through the existing winning program. -/
+/-- Under any `runtime` and for every cost policy, the probability that the counted experiment of
+`ofTotal alg` passes the SUF-CMA check `Wins` is the SUF-CMA advantage
+`SignatureAlg.strongUnforgeableAdvantage runtime adv`. -/
 theorem ofTotal_countedStrongUnforgeableAdvantage :
     ∀ {ι : Type i} {spec : OracleSpec.{i, 0} ι}
       {Request PK SK Sig C : Type} [AddMonoid C]
