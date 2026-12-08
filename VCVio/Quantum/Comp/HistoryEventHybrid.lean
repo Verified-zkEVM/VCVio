@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 public import VCVio.Quantum.Comp.HistoryHybrid
-import all VCVio.Quantum.Comp.HistoryHybrid
 import VCVio.Quantum.Foundations.Hybrid
 
 /-!
@@ -57,6 +56,15 @@ noncomputable def historyEventMass (accept : H × (Σ B, Z B) → Bool)
   (runWithHistory D localHistory queryHistory localStep queryStep x h).branchWeight
     (fun b => acceptedTrace (accept b)) ρ
 
+/-- An accepted leaf contributes its trace, and every other leaf contributes zero. -/
+theorem historyEventMass_eq_branchWeight (accept : H × (Σ B, Z B) → Bool)
+    (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) :
+    historyEventMass localHistory queryHistory D localStep queryStep accept x h ρ =
+      (runWithHistory D localHistory queryHistory localStep queryStep x h).branchWeight
+        (fun b ρ' => if accept b then ENNReal.ofReal ρ'.trace.re else 0) ρ := by
+  rw [historyEventMass]
+  congr 1
+
 open Classical in
 /-- For a measurable terminal event, the trace sum agrees with its outcome measure. -/
 theorem historyEventMass_eq_outcomeMeasure [MeasurableSpace (H × (Σ B, Z B))]
@@ -67,7 +75,7 @@ theorem historyEventMass_eq_outcomeMeasure [MeasurableSpace (H × (Σ B, Z B))]
       (runWithHistory D localHistory queryHistory localStep queryStep x h).outcomeMeasure ρ
         event := by
   rw [DSubInstrument.outcomeMeasure_apply _ _ measurable]
-  unfold historyEventMass DSubInstrument.branchWeight
+  rw [historyEventMass, DSubInstrument.branchWeight_eq_tsum]
   refine tsum_congr fun b => ?_
   by_cases hmem : b ∈ event <;> simp [acceptedTrace, Set.indicator, hmem]
 
@@ -77,6 +85,8 @@ theorem historyEventMass_mono {accept accept' : H × (Σ B, Z B) → Bool}
     (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) :
     historyEventMass localHistory queryHistory D localStep queryStep accept x h ρ ≤
       historyEventMass localHistory queryHistory D localStep queryStep accept' x h ρ := by
+  rw [historyEventMass, historyEventMass, DSubInstrument.branchWeight_eq_tsum,
+    DSubInstrument.branchWeight_eq_tsum]
   refine tsum_le_tsum fun b => ?_
   change acceptedTrace (accept b) _ ≤ acceptedTrace (accept' b) _
   cases h : accept b with
@@ -121,7 +131,8 @@ theorem rpow_inv_two_historyEventMass_le
   have weight (b : H × (Σ B, Z B)) (M : Matrix (b.2.1 × D) (b.2.1 × D) ℂ) :
       ENNReal.ofReal (MatrixMap.conj (O b) M).trace.re = acceptedTrace (accept b) M := by
     cases hab : accept b <;> simp [O, hab, acceptedTrace, MatrixMap.conj_one, MatrixMap.conj_zero]
-  simpa only [historyEventMass, runWithRuntimeHistory, DSubInstrument.branchWeight, weight] using
+  simpa only [historyEventMass, runWithRuntimeHistory_eq, DSubInstrument.branchWeight_eq_tsum,
+    weight] using
     rpow_inv_two_trace_historyRun_le I select localHistory queryHistory σ hU hW common x h O hO hρ
 
 /-- If the weighted disagreement at each selected rank is bounded by `δ`, the root
