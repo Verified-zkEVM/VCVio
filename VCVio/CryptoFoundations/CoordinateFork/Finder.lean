@@ -17,7 +17,8 @@ draws a challenge, asks whether it accepts, and on acceptance collects `k - 1` f
 neighbours in every coordinate, drawing each coordinate's replacement values without replacement.
 Every oracle call is charged, including the rejected ones. It is the block finder `blockFinder` with
 one alphabet and the threshold `k` at every coordinate, so its law and its finder contract are the
-block ones at a constant threshold.
+block ones at a constant threshold. Like `blockFinder`, it runs in the orders of the `FinEnum`
+instances on `ι` and `S` and is computable.
 -/
 
 public section
@@ -27,13 +28,14 @@ open scoped ENNReal
 
 namespace OracleComp
 
-variable {ι S : Type} [DecidableEq ι] [Fintype ι] [DecidableEq S] [Fintype S]
+variable {ι S : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] [DecidableEq S]
+  [FinEnum S]
 
 /-- **Figure 11 of Fenzi–Moghaddas–Nguyen as a black-box finder.** Draw a challenge `c₀` and ask
 the acceptance oracle about it. On acceptance, collect `k - 1` accepting coordinate-`j` neighbours
 of `c₀` for every `j`, and return the coordinate-wise special sound set they form with `c₀` if
 every coordinate supplied them. -/
-@[expose] noncomputable def coordFinder [SampleableType (ι → S)] (k : ℕ) :
+@[expose] def coordFinder [SampleableType (ι → S)] (k : ℕ) :
     OracleComp (unifSpec + Rewinding.accSpec (fun _ : ι => S)) (Option (Finset (ι → S))) :=
   blockFinder (S := fun _ => S) fun _ => k
 
@@ -54,12 +56,13 @@ The success field is the affine form `ε ≤ κ + (1 - κ) p`
 success and cost guarantees to frozen reruns of a prover. The threshold finder
 (`Rewinding.isTreeFinder_thresholdFinder`) has the smaller error `1 - (1 - (k - 1) / N) ^ ℓ` on
 `ℓ` rounds, at the cost of `k ^ ℓ` runs. -/
-theorem isFinder_coordFinder [SampleableType (ι → S)] (k : ℕ) :
+theorem isFinder_coordFinder [Fintype S] [SampleableType (ι → S)] (k : ℕ) :
     Rewinding.IsFinder (fun ρ X => IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ c = true)
       (coordFinder (ι := ι) (S := S) k)
       ((Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S)
       (1 + Fintype.card ι * (k - 1 : ℕ)) := by
   have h := isFinder_blockFinder (S := fun _ : ι => S) (fun _ => k)
+  rw [blockError] at h
   have hκ : (∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞) / (Fintype.card S : ℝ≥0∞))
       = (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S := by
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc]

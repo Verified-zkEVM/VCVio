@@ -76,4 +76,44 @@ theorem little_endian_not_le : ¬ List.Forall₂ (· ≤ ·) (wordLE [0, 0]) (wo
     ((Nat.setInvOn_digitsAppend_ofDigits (by decide : 1 < 4) 2).2 (by decide)) hle
   exact (by decide : ([0, 0] : List ℕ) ≠ [1, 1]) heq
 
+/-! ## Radix three -/
+
+/-- The largest checksum of two radix-three digits is four, which needs two digits. -/
+theorem width_three_two : ComplementaryChecksum.width 3 2 = 2 := by decide
+
+/-- The largest checksum of two radix-three digits is below `3 ^ width 3 2` but not below `3 ^ 1`.
+-/
+theorem max_checksum_three_two :
+    2 * (3 - 1) < 3 ^ ComplementaryChecksum.width 3 2 ∧ ¬ 2 * (3 - 1) < 3 ^ 1 :=
+  ⟨ComplementaryChecksum.mul_pred_lt_pow_width (by decide) 2, by decide⟩
+
+/-- Every radix-three checksum of two digits is below nine, whatever the digits. -/
+theorem value_three_lt_nine (a b : ℕ) : ComplementaryChecksum.value 3 [a, b] < 9 := by
+  simpa [width_three_two] using
+    ComplementaryChecksum.value_lt_pow_width (by decide : 1 < 3) [a, b]
+
+/-- The padded radix-three checksum digits of the payload `[0, 1]` decode to its checksum three. -/
+theorem radix_three_reconstruct :
+    Nat.ofDigits 3 (Nat.digitsAppend 3 (ComplementaryChecksum.width 3 2)
+      (ComplementaryChecksum.value 3 [0, 1])) = 3 :=
+  (ComplementaryChecksum.ofDigits_digitsAppend_value (by decide) [0, 1]).trans (by decide)
+
+/-- The radix-three payload `(0, 1)`. -/
+@[expose] def zeroOne : Fin 2 → Fin 3 := fun i => if i = 0 then 0 else 1
+
+/-- The radix-three payload `(1, 1)`. -/
+@[expose] def oneOne : Fin 2 → Fin 3 := fun _ => 1
+
+/-- The payload `(0, 1)` is coordinatewise below `(1, 1)` and different from it, so the padded
+checksum digits of `(0, 1)` are not coordinatewise below those of `(1, 1)`. -/
+theorem radix_three_checksum_digits_not_le :
+    ¬ List.Forall₂ (· ≤ ·)
+      (Nat.digitsAppend 3 (ComplementaryChecksum.width 3 2)
+        (ComplementaryChecksum.value 3 (List.ofFn fun i => (zeroOne i).val)))
+      (Nat.digitsAppend 3 (ComplementaryChecksum.width 3 2)
+        (ComplementaryChecksum.value 3 (List.ofFn fun i => (oneOne i).val))) :=
+  fun h => (by decide : zeroOne ≠ oneOne)
+    (ComplementaryChecksum.fin_eq_of_le_of_digitsAppend_le (by decide) zeroOne oneOne
+      (by decide) h)
+
 end VCVioTest.ComplementaryChecksum

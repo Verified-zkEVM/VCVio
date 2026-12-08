@@ -267,6 +267,17 @@ lemma isSome_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) {t : spec.Do
     (ht : (c₁ t).isSome) : (c₂ t).isSome :=
   Option.isSome_iff_exists.mpr ((Option.isSome_iff_exists.mp ht).imp fun _ hu => h hu)
 
+/-! ### Left-biased union -/
+
+/-- The left-biased union of two caches: it answers `t` from `first` when `first` holds `t`, and
+from `second` otherwise. -/
+def union (first second : QueryCache spec) : QueryCache spec :=
+  ofFn fun t => (first t).or (second t)
+
+@[simp]
+lemma union_apply (first second : QueryCache spec) (t : spec.Domain) :
+    first.union second t = (first t).or (second t) := rfl
+
 /-! ### Conversion to a set of query-response pairs -/
 
 /-- The set of all `(query, response)` pairs stored in the cache. -/
@@ -350,6 +361,17 @@ lemma cacheQuery_self (t : spec.Domain) (u : spec.Range t) :
 lemma cacheQuery_of_ne {t' t : spec.Domain} (u : spec.Range t) (h : t' ≠ t) :
     (cache.cacheQuery t u) t' = cache t' := by
   simp [cacheQuery, h]
+
+/-- Reading a cache along an injection commutes with updating an entry in its image. -/
+theorem comap_cacheQuery {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
+    [DecidableEq ι'] (f : ι → ι') (hf : Function.Injective f) (g : ∀ t, S (f t) → R t)
+    (cache : S.QueryCache) (t : ι) (u : S (f t)) :
+    (cache.cacheQuery (f t) u).comap f g = (cache.comap f g).cacheQuery t (g t u) := by
+  ext t'
+  by_cases h : t' = t
+  · subst t'
+    simp
+  · simp [h, hf.ne h]
 
 /-- Mapping and overwriting one dependent entry commute. -/
 theorem mapAnswers_cacheQuery {R S : OracleSpec.{u, v} ι} (f : ∀ input, R input → S input)
