@@ -481,21 +481,4 @@ theorem deferredWireMass_le_guard_add_live
   exact bound.trans_eq (stoppedDeferredMemoRun_split D inside setup C S servedLoadGuard
     (fun _ σ => ENNReal.ofReal σ.matrix.trace.re) finish _ _ _ _)
 
-/-- The disjoint stopped and live payoffs of the actual experiment have total mass at most one. -/
-theorem deferredWireGuardMass_add_live_le_one
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) :
-    deferredWireGuardMass D inside setup S a + deferredWireLiveMass D inside setup S a ≤ 1 := by
-  let C := compressedRuntime D DigestBits
-  let finish := fun (U : QReg)
-    (y : QuantumComp₂.Leaf (QReg.of (Workspace B E)) (Game.Forgery × Game.SigningLog) U)
-    h (σ : SubState (U × C.D)) =>
-    (C.run₂ .instruments (finishLogged D setup U y h)).outcomeMeasure σ {true}
-  have stopped := stoppedDeferredMemoRun_le_trace D inside setup C S servedLoadGuard
-    (fun _ σ => ENNReal.ofReal σ.matrix.trace.re) finish (fun _ _ => le_rfl)
-    (fun U y h σ => outcomeMeasure_le_trace _ σ {true})
-    (wireProgram (a.main (Bridge.pkMap setup.pk)) []) (fun _ => none) [] (a.initial.prod C.init)
-  exact ((stoppedDeferredMemoRun_split D inside setup C S servedLoadGuard
-    (fun _ σ => ENNReal.ofReal σ.matrix.trace.re) finish _ _ _ _).ge.trans stopped).trans
-      (ENNReal.ofReal_le_one.mpr (a.initial.prod C.init).trace_re_le_one)
-
 end SLHDSA.SHAKE128s.CanonicalOverlay

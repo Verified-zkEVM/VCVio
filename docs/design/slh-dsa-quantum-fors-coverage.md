@@ -165,5 +165,4 @@ The exact-type regression checks the public imports, hypotheses and inequality.
 ~~~sh
 lake build +HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
 lake build +HashSigTest.ModuleAPI.QuantumStrongUnforgeability
-lake build +HashSigTest.SLHDSA.SHAKE128s.Quantum.MemoBenchmark
 ~~~
