@@ -386,7 +386,6 @@ VCVio/ProgramLogic/Tactics/Common/Registry.lean Loom.Tactic.lspecSimpExt
 VCVio/ProgramLogic/Tactics/Common/Registry.lean Std.WP.wp
 VCVio/ProgramLogic/Tactics/Common/Registry.lean Sym.DiscrTree.getMatch
 VCVio/ProgramLogic/Tactics/Common/Registry.lean apply_wp
-VCVio/ProgramLogic/Tactics/Common/WpStepDispatch.lean Std.WP.wp
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.GoalKind
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.solve
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean classifyGoalKind

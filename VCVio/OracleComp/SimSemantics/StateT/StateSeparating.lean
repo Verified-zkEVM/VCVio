@@ -584,6 +584,53 @@ lemma parSum_apply_inr_run (h₁ : QueryImpl.Stateful I₁ E₁ σ₁)
     ((h₁.parSum h₂) (Sum.inr t)).run (s₁, s₂) =
       (Prod.map id (s₁, ·)) <$> liftComp ((h₂ t).run s₂) (I₁ + I₂) := rfl
 
+/-! ## Inlining a side handler -/
+
+/-- Answer the middle summand of `I + (side + keyed)` with the stateful handler `h`, and forward
+the `I` and `keyed` queries unchanged. `(inlineSide h).runState s₀ program` is then a program over
+`I + keyed` that threads the state of `h`. It lifts the base of `h` with
+`QueryImpl.mapStateTBase`, forwards the keyed queries with `QueryImpl.addLift`, and passes the
+imports through with `I.passthrough`. -/
+def inlineSide {ν : Type uᵢ} {ι : Type uₘ} {δ : Type uₑ} {I : OracleSpec.{uᵢ, v} ν}
+    {side : OracleSpec.{uₘ, v} ι} {keyed : OracleSpec.{uₑ, v} δ} {σ : Type v}
+    (h : QueryImpl.Stateful I side σ) :
+    QueryImpl.Stateful (I + keyed) (I + (side + keyed)) σ :=
+  I.passthrough + (((QueryImpl.id' I).liftTarget (OracleComp (I + keyed))).mapStateTBase h).addLift
+    (QueryImpl.id' keyed) (r := StateT σ (OracleComp (I + keyed)))
+
+/-- Inlining the side handler `h` and then running the remaining keyed queries against `o` has
+the same joint law as running the original program against `h` and `o` side by side. -/
+theorem run_simulateQ_runState_inlineSide {ν : Type uᵢ} {ι : Type uₘ} {δ : Type uₑ}
+    {I : OracleSpec.{uᵢ, v} ν} {side : OracleSpec.{uₘ, v} ι} {keyed : OracleSpec.{uₑ, v} δ}
+    {σ τ α : Type v} (h : QueryImpl.Stateful I side σ) (o : QueryImpl.Stateful I keyed τ)
+    (program : OracleComp (I + (side + keyed)) α) (s : σ) (c : τ) :
+    (fun z : (α × σ) × τ => (z.1.1, z.1.2, z.2)) <$>
+      (simulateQ (I.passthrough + o) ((inlineSide h).runState s program)).run c =
+      (simulateQ (I.passthrough + h.parallelStateT o) program).run (s, c) := by
+  have linked : link (inlineSide h) (I.passthrough + o) = I.passthrough + h.parallelStateT o := by
+    apply QueryImpl.ext
+    intro t
+    apply StateT.ext
+    rintro ⟨s, c⟩
+    rw [link_impl_apply_run]
+    rcases t with n | w | q
+    · rw [show inlineSide (keyed := keyed) h (.inl n) =
+          liftM (liftM ((I + keyed).query (.inl n)) : OracleComp (I + keyed) _) from rfl]
+      simp [Frame.linkReshape, Frame.prod]
+    · change _ <$> (simulateQ (I.passthrough + o)
+          (liftComp ((h w).run s) (I + keyed))).run c = _
+      rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
+        simulateQ_id', liftM_run_StateT]
+      simp only [bind_pure_comp, Functor.map_map]
+      rfl
+    · rw [show inlineSide (keyed := keyed) h (.inr (.inr q)) =
+          liftM (liftM ((I + keyed).query (.inr q)) : OracleComp (I + keyed) _) from rfl]
+      simp [Frame.linkReshape, Frame.prod]
+      rfl
+  have run := simulateQ_link_run (inlineSide h) (I.passthrough + o) program s c
+  rw [linked] at run
+  exact run.symm
+
 end Stateful
 
 end QueryImpl
