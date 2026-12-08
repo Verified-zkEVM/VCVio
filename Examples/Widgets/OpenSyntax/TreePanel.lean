@@ -13,6 +13,13 @@ public meta import ProofWidgets.Component.Panel.Basic
 public meta import ProofWidgets.Data.Html
 public meta import Examples.Widgets.OpenSyntax.Panel
 
+/-!
+# Open-system composition trees
+
+`TreePanel` shows each definition of the current module that is registered with
+`@[show_composition]` as a tree of its composition structure.
+-/
+
 public meta section
 
 namespace VCVioWidgets
