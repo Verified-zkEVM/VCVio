@@ -298,7 +298,7 @@ theorem encaps_expectedQueryCost_eq_of_constantOracleWeights {ω : Type} [Measur
       (fun [HasQuery (UTransform.hashOracleSpec M R KD K) (AddWriterT ω m)] ↦
         (UTransform pke kdInput policy).encaps pk) runtime costFn]] :
     ExpectedQueryCost[
-      (UTransform pke kdInput policy).encaps pk in runtime by costFn via val
+      (UTransform pke kdInput policy).encaps pk in runtime by costFn using val
     ] = val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
     (encaps_usesExactFamilyWeightedCost
@@ -321,7 +321,7 @@ theorem encaps_expectedQueryCost_le {ω : Type} [MeasurableSpace ω]
     (hCoins : ∀ msg, costFn (Sum.inl msg) ≤ wCoins)
     (hKeys : ∀ kd, costFn (Sum.inr kd) ≤ wKey) :
     ExpectedQueryCost[
-      (UTransform pke kdInput policy).encaps pk in runtime by costFn via val
+      (UTransform pke kdInput policy).encaps pk in runtime by costFn using val
     ] ≤ val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_le_of_usesCostAtMost
     (encaps_usesWeightedQueryCostAtMost
@@ -417,7 +417,7 @@ theorem decaps_expectedQueryCost_eq_zero_of_decrypt_eq_none {ω : Type} [Measura
     (val : ω → ENNReal) (hval : Measurable val)
     (hdec : pke.decrypt sk c = none) :
     ExpectedQueryCost[
-      (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime by costFn via val
+      (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime by costFn using val
     ] = val 0 := by
   simpa only [HasQuery.expectedQueryCost, HasQuery.Program.withAddCost, UTransform,
     FujisakiOkamoto.scheme, hdec] using
@@ -439,7 +439,7 @@ theorem decaps_expectedQueryCost_le {ω : Type} [MeasurableSpace ω]
     (hCoins : ∀ msg, costFn (Sum.inl msg) ≤ wCoins)
     (hKeys : ∀ kd, costFn (Sum.inr kd) ≤ wKey) :
     ExpectedQueryCost[
-      (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime by costFn via val
+      (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime by costFn using val
     ] ≤ val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_le_of_usesCostAtMost
     (decaps_usesWeightedQueryCostAtMost

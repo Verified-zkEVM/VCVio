@@ -16,7 +16,8 @@ successful children of one round from a pool. A *block* is a round whose challen
 and, on success, collects `k j - 1` successful children from the pool `pools j` of every
 coordinate `j`.
 It returns the centre's result and, for every coordinate, the collected results in the order they
-were drawn.
+were drawn. The coordinates run in the order of the `FinEnum ι` instance (`FinEnum.mPi`), so the
+step is computable whenever the sampler and the child are.
 
 The child is a parameter, so the step serves both the one-round finder, whose child asks the
 acceptance oracle, and a recursion over rounds, whose child is the finder of the later rounds. With
@@ -35,14 +36,14 @@ variable {C W : Type} {m : Type → Type} [Monad m]
 for every coordinate `j`, collect `k j - 1` successful children without replacement from the pool
 `pools j`, and return the centre's result with the collected results if every coordinate supplied
 them. -/
-@[expose] noncomputable def blockChildren {ι : Type} [Fintype ι]
+@[expose] def blockChildren {ι : Type} [FinEnum ι]
     (sample : (n : ℕ) → m (Fin (n + 1))) (child : C → m (Option W)) (k : ι → ℕ) (c₀ : C)
     (pools : ι → List C) : m (Option (W × (ι → List W))) :=
   child c₀ >>= fun w =>
     match w with
     | none => pure none
     | some w₀ =>
-        Fintype.mPi (fun j => collectChildren sample child (k j - 1) (pools j)) >>= fun ws =>
+        FinEnum.mPi (fun j => collectChildren sample child (k j - 1) (pools j)) >>= fun ws =>
           pure (if ∀ j, (ws j).length = k j - 1 then some (w₀, ws) else none)
 
 /-- **One coordinate is the threshold step.** A threshold attempt on a nonempty pool draws its
@@ -61,7 +62,7 @@ theorem thresholdChildren_eq_blockChildren [LawfulMonad m] (sample : (n : ℕ) �
   cases w with
   | none => simp
   | some w =>
-      simp only [Fintype.mPi_unique, bind_map_left, bind_assoc, pure_bind, Nat.add_sub_cancel,
+      simp only [FinEnum.mPi_unique, bind_map_left, bind_assoc, pure_bind, Nat.add_sub_cancel,
         Unique.forall_iff]
       refine bind_congr fun ws => ?_
       split_ifs <;> rfl

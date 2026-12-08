@@ -12,10 +12,10 @@ public import VCVio.Quantum.Comp.TotalQueryBound
 /-!
 # Point and width budgets for ordered batches
 
-`QuantumComp.IsPointBound` charges a batch its width, while `QuantumComp.IsWidthBound`
-caps each individual batch width. These are syntactic bounds on every branch, including
-zero-weight branches. A total call bound counts batches as rounds, so a width cap `k` and
-a round bound `r` give a point bound `k * r` even when the program is adaptive.
+`QuantumComp.IsPointBound` is the port-charge budget that charges a batch its width, while
+`QuantumComp.IsWidthBound` caps each individual batch width. These are syntactic bounds on
+every branch, including zero-weight branches. A total call bound counts batches as rounds, so a
+width cap `k` and a round bound `r` give a point bound `k * r` even when the program is adaptive.
 -/
 
 public section
@@ -32,30 +32,32 @@ variable {L : LocalSig.{u, v}} {P : Type u₁} {In : P → QReg}
 
 /-- The point charge of a batch command is its width; local operations have charge zero. -/
 @[expose]
-def Cmd.pointCharge : {A : QReg} → Cmd L (uBatchSpec P In) A → ℕ
-  | _, .prim _ => 0
-  | _, .query ik _ _ => ik.2
+def Cmd.pointCharge (cmd : Cmd L (uBatchSpec P In) A) : ℕ :=
+  cmd.portCharge fun ik : P × ℕ ↦ ik.2
 
-/-- Every branch uses at most `n` points, adding the widths of all its batches. -/
+/-- Every branch uses at most `n` points, adding the widths of all its batches. This is the
+port-charge budget charging each batch port its width. -/
 @[expose]
 def IsPointBound (x : QuantumComp L (uBatchSpec P In) X A) (n : ℕ) : Prop :=
-  IFreeM.IsChargeBound x (fun _ c ↦ c.pointCharge) n
+  x.IsQueryChargeBound (fun ik ↦ ik.2) n
+
+/-- The width charge is the total-point budget on batches. -/
+theorem isQueryChargeBound_width_iff (x : QuantumComp L (uBatchSpec P In) X A) (n : ℕ) :
+    x.IsQueryChargeBound (fun ik ↦ ik.2) n ↔ x.IsPointBound n :=
+  Iff.rfl
 
 /-- Returning consumes no points. -/
 @[simp]
 theorem isPointBound_pure (a : X A) (n : ℕ) :
     (QuantumComp.pure a : QuantumComp L (uBatchSpec P In) X A).IsPointBound n :=
-  IFreeM.isChargeBound_pure a n
+  isQueryChargeBound_pure a _ n
 
 /-- A local operation preserves the point budget on each continuation. -/
 @[simp]
 theorem isPointBound_primBind_iff (o : L.Op A)
     (next : (b : L.Outcome o) → QuantumComp L (uBatchSpec P In) X (L.next o b)) (n : ℕ) :
-    (primBind o next).IsPointBound n ↔ ∀ b, (next b).IsPointBound n := by
-  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L (uBatchSpec P In))
-    (c := fun _ c ↦ c.pointCharge) (.prim o) (onDown next) n).trans ?_
-  simp only [Cmd.pointCharge, Nat.zero_le, Nat.sub_zero, true_and]
-  exact ULift.forall
+    (primBind o next).IsPointBound n ↔ ∀ b, (next b).IsPointBound n :=
+  isQueryChargeBound_primBind_iff o next _ n
 
 /-- A batch spends exactly its width, including when the width is zero. -/
 @[simp]
@@ -64,10 +66,8 @@ theorem isPointBound_queryBind_iff (ik : P × ℕ) (E : QReg)
     (next : (uBatchSpec P In).Result ik →
       QuantumComp L (uBatchSpec P In) X (QReg.of ((uBatchSpec P In).Out ik × E))) (n : ℕ) :
     (queryBind ik E e next).IsPointBound n ↔
-      ik.2 ≤ n ∧ ∀ r, (next r).IsPointBound (n - ik.2) := by
-  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L (uBatchSpec P In))
-    (c := fun _ c ↦ c.pointCharge) (.query ik E e) (onDown next) n).trans ?_
-  exact and_congr_right' ULift.forall
+      ik.2 ≤ n ∧ ∀ r, (next r).IsPointBound (n - ik.2) :=
+  isQueryChargeBound_queryBind_iff (s := uBatchSpec P In) ik E e next _ n
 
 /-- A local operation uses no points. -/
 @[simp]
@@ -85,15 +85,14 @@ theorem isPointBound_query_iff (ik : P × ℕ) (E : QReg)
 /-- Increasing the available point budget preserves the bound. -/
 theorem IsPointBound.mono {x : QuantumComp L (uBatchSpec P In) X A} {n m : ℕ}
     (hx : x.IsPointBound n) (hnm : n ≤ m) : x.IsPointBound m :=
-  IFreeM.IsChargeBound.mono hx hnm
+  IsQueryChargeBound.mono hx hnm
 
 /-- Point budgets add under sequencing. -/
 theorem IsPointBound.bind {x : QuantumComp L (uBatchSpec P In) X A}
     {next : ∀ B, X B → QuantumComp L (uBatchSpec P In) Y B} {n m : ℕ}
     (hx : x.IsPointBound n) (hn : ∀ B a, (next B a).IsPointBound m) :
-    (x.bind next).IsPointBound (n + m) := by
-  rw [bind_eq_iFreeM_bind]
-  exact IFreeM.isChargeBound_bind hx hn
+    (x.bind next).IsPointBound (n + m) :=
+  IsQueryChargeBound.bind hx hn
 
 /-- Every batch at every node has width at most `k`; the width cap is never spent. -/
 @[expose]
@@ -114,7 +113,7 @@ theorem isWidthBound_primBind_iff (o : L.Op A)
   refine (IFreeM.isRollBound_liftBind_iff (P := toIPFunctor L (uBatchSpec P In))
     (canRoll := fun _ c n ↦ c.pointCharge ≤ n) (cost := fun _ _ n ↦ n)
     (.prim o) (onDown next) k).trans ?_
-  simp only [Cmd.pointCharge, Nat.zero_le, true_and]
+  simp only [Cmd.pointCharge, Cmd.portCharge_prim, Nat.zero_le, true_and]
   exact ULift.forall
 
 /-- A batch and all its continuations must satisfy the same width cap. -/
@@ -207,9 +206,8 @@ variable {P : Type u₁} {In : P → QReg} {A B C : QReg} {α β : Type w}
 @[simp]
 theorem isPointBound_act_bind_iff (p : SubInstrument A B β)
     (k : β → QComp (uBatchSpec P In) B C α) (n : ℕ) :
-    ((act p).bind k).IsPointBound n ↔ ∀ b, (k b).IsPointBound n := by
-  rw [act_bind, QuantumComp₂.primBind]
-  exact QuantumComp.isPointBound_primBind_iff _ _ _
+    ((act p).bind k).IsPointBound n ↔ ∀ b, (k b).IsPointBound n :=
+  isQueryChargeBound_act_bind_iff p k _ n
 
 end Quantum.QComp
 
@@ -225,8 +223,7 @@ theorem isPointBound_query_bind_iff (ik : P × ℕ) (E : QReg)
     (k : (uBatchSpec P In).Result ik →
       QuantumComp₂ L (uBatchSpec P In) (QReg.of ((uBatchSpec P In).Out ik × E)) B α) (n : ℕ) :
     ((query ik E e).bind k).IsPointBound n ↔
-      ik.2 ≤ n ∧ ∀ r, (k r).IsPointBound (n - ik.2) := by
-  rw [query_bind, queryBind]
-  exact QuantumComp.isPointBound_queryBind_iff _ _ _ _ _
+      ik.2 ≤ n ∧ ∀ r, (k r).IsPointBound (n - ik.2) :=
+  isQueryChargeBound_query_bind_iff (spec := uBatchSpec P In) ik E e k _ n
 
 end Quantum.QuantumComp₂

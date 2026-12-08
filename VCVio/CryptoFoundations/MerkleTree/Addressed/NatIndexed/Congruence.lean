@@ -56,6 +56,19 @@ theorem parentAddress_reachable {h : ℕ} (e : Fin (2 ^ h)) (z : Fin h) :
     ReachableNode h level.val index.val := by
   exact ancestor_reachable e (z.val + 1) (by omega) (by omega)
 
+/-- The left child of a subtree that fits inside the complete tree fits inside it. -/
+theorem left_child_fits {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
+    (2 * t + 1) * 2 ^ z ≤ 2 ^ h := by
+  have hp : 0 < 2 ^ z := by positivity
+  rw [pow_succ] at ht
+  nlinarith
+
+/-- The right child of a subtree that fits inside the complete tree fits inside it. -/
+theorem right_child_fits {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
+    (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
+  rw [pow_succ] at ht
+  nlinarith
+
 /-- Agreement on the reachable nodes suffices for every legal subtree root, irrespective
 of either natural-index extension at unreachable addresses, including inside the rectangle. -/
 theorem root_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
@@ -71,14 +84,8 @@ theorem root_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
     simp only [pow_zero, Nat.mul_one] at ht
     exact hl t (by omega)
   | succ z ih =>
-    have hp : 0 < 2 ^ z := by positivity
-    have hpow : 2 ^ (z + 1) = 2 ^ z * 2 := Nat.pow_succ _ _
-    have hleft : (2 * t + 1) * 2 ^ z ≤ 2 ^ h := by
-      rw [hpow] at ht
-      nlinarith
-    have hright : (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
-      rw [hpow] at ht
-      nlinarith
+    have hleft := left_child_fits ht
+    have hright := right_child_fits ht
     rw [PerfectMerkleTree.merkleRoot_succ, PerfectMerkleTree.merkleRoot_succ,
       ih (2 * t) (by omega) hleft, ih (2 * t + 1) (by omega) hright]
     exact hn (z + 1) (by omega) hz t ht _ _
@@ -96,14 +103,8 @@ theorem tree_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
     simp only [pow_zero, Nat.mul_one] at ht
     simp [hl t (by omega)]
   | succ z ih =>
-    have hp : 0 < 2 ^ z := by positivity
-    have hpow : 2 ^ (z + 1) = 2 ^ z * 2 := Nat.pow_succ _ _
-    have hleft : (2 * t + 1) * 2 ^ z ≤ 2 ^ h := by
-      rw [hpow] at ht
-      nlinarith
-    have hright : (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
-      rw [hpow] at ht
-      nlinarith
+    have hleft := left_child_fits ht
+    have hright := right_child_fits ht
     have hr := root_extension_independent leaf₁ leaf₂ node₁ node₂ h (z + 1) t hz ht hl hn
     rw [PerfectMerkleTree.merkleRoot_succ, PerfectMerkleTree.merkleRoot_succ] at hr
     rw [PerfectMerkleTree.tree_succ, PerfectMerkleTree.tree_succ, hr,
@@ -145,18 +146,10 @@ theorem internalAddress_reachable (h z t : ℕ) (hz : z ≤ h)
   induction z generalizing t with
   | zero => nomatch a
   | succ z ih =>
-    have hp : 0 < 2 ^ z := by positivity
-    have hpow : 2 ^ (z + 1) = 2 ^ z * 2 := Nat.pow_succ _ _
     cases a with
     | ofInternal => exact ⟨by simp [BinaryTree.SkeletonInternalIndex.natAddr], hz, ht⟩
-    | ofLeft a =>
-      apply ih (2 * t) (by omega) _ a
-      rw [hpow] at ht
-      nlinarith
-    | ofRight a =>
-      apply ih (2 * t + 1) (by omega) _ a
-      rw [hpow] at ht
-      nlinarith
+    | ofLeft a => exact ih (2 * t) (by omega) (left_child_fits ht) a
+    | ofRight a => exact ih (2 * t + 1) (by omega) (right_child_fits ht) a
 
 /-- Root recovery depends only on hashes at the opened leaf's ancestors. -/
 theorem climb_congr_ancestors {Y : Type*} (node₁ node₂ : ℕ → ℕ → Y → Y → Y)
