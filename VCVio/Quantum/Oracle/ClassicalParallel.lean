@@ -290,31 +290,38 @@ namespace Quantum
 variable {X Y α : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
   [AddCommGroup Y]
 
-/-- A classical round consumes one quantum round, including when its list is empty. -/
-theorem isTotalQueryBound_classicalBatchQuery_bind_iff (ts : List X) (k : (Fin ts.length → Y) →
-    QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit) α) (n : ℕ) :
-    ((classicalBatchQuery ts).bind k).IsTotalQueryBound n ↔
-      0 < n ∧ ∀ ys, (k ys).IsTotalQueryBound (n - 1) := by
-  simp only [classicalBatchQuery, QuantumComp₂.bind_assoc, QComp.isTotalQueryBound_act_bind_iff]
-  simpa using (QuantumComp₂.isTotalQueryBound_query_bind_iff (spec := qromBatchSpec X Y)
+/-- A classical round spends the width charge of its list length, including when the list
+is empty. -/
+theorem isQueryChargeBound_classicalBatchQuery_bind_iff (c : ℕ → ℕ) (ts : List X)
+    (k : (Fin ts.length → Y) → QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit) α)
+    (n : ℕ) :
+    ((classicalBatchQuery ts).bind k).IsQueryChargeBound (fun ik ↦ c ik.2) n ↔
+      c ts.length ≤ n ∧
+        ∀ ys, (k ys).IsQueryChargeBound (fun ik ↦ c ik.2) (n - c ts.length) := by
+  simp only [classicalBatchQuery, QuantumComp₂.bind_assoc,
+    QComp.isQueryChargeBound_act_bind_iff]
+  simpa using (QuantumComp₂.isQueryChargeBound_query_bind_iff (spec := qromBatchSpec X Y)
     (L := LocalSig.instruments) (A := QReg.of (Fin ts.length → X × Y))
     (B := QReg.of Unit) ((), ts.length) (QReg.of Unit)
     (Equiv.prodPUnit (Fin ts.length → X × Y)).symm
     (fun _ => (QComp.act (DSubInstrument.classical (B := fun _ ↦ Unit)
-      (fun m : (Fin ts.length → X × Y) × Unit ↦ fun j ↦ (m.1 j).2) (fun _ ↦ ()))).bind k) n)
+      (fun m : (Fin ts.length → X × Y) × Unit ↦ fun j ↦ (m.1 j).2) (fun _ ↦ ()))).bind k)
+    (fun ik ↦ c ik.2) n)
+
+/-- A classical round consumes one quantum round, including when its list is empty. -/
+theorem isTotalQueryBound_classicalBatchQuery_bind_iff (ts : List X) (k : (Fin ts.length → Y) →
+    QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit) α) (n : ℕ) :
+    ((classicalBatchQuery ts).bind k).IsTotalQueryBound n ↔
+      0 < n ∧ ∀ ys, (k ys).IsTotalQueryBound (n - 1) :=
+  (isQueryChargeBound_classicalBatchQuery_bind_iff (fun _ ↦ 1) ts k n).trans
+    (and_congr_left' Nat.succ_le_iff)
 
 /-- A classical round consumes one quantum point per list position. -/
 theorem isPointBound_classicalBatchQuery_bind_iff (ts : List X) (k : (Fin ts.length → Y) →
     QComp (qromBatchSpec X Y) (QReg.of Unit) (QReg.of Unit) α) (n : ℕ) :
     ((classicalBatchQuery ts).bind k).IsPointBound n ↔
-      ts.length ≤ n ∧ ∀ ys, (k ys).IsPointBound (n - ts.length) := by
-  simp only [classicalBatchQuery, QuantumComp₂.bind_assoc, QComp.isPointBound_act_bind_iff]
-  simpa using (QuantumComp₂.isPointBound_query_bind_iff (P := Unit) (In := fun _ => QReg.of (X × Y))
-    (L := LocalSig.instruments) (A := QReg.of (Fin ts.length → X × Y))
-    (B := QReg.of Unit) ((), ts.length) (QReg.of Unit)
-    (Equiv.prodPUnit (Fin ts.length → X × Y)).symm
-    (fun _ => (QComp.act (DSubInstrument.classical (B := fun _ ↦ Unit)
-      (fun m : (Fin ts.length → X × Y) × Unit ↦ fun j ↦ (m.1 j).2) (fun _ ↦ ()))).bind k) n)
+      ts.length ≤ n ∧ ∀ ys, (k ys).IsPointBound (n - ts.length) :=
+  isQueryChargeBound_classicalBatchQuery_bind_iff (fun k ↦ k) ts k n
 
 end Quantum
 
@@ -325,46 +332,42 @@ open Quantum
 variable {X Y α : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
   [AddCommGroup Y]
 
+/-- A classical budget charging each round `c` of its length bounds the same width charge
+of the quantum embedding. Local uniform samples are free on both sides. -/
+theorem IsQueryBound.isQueryChargeBound_toQuantumBatch (c : ℕ → ℕ)
+    {oa : OracleComp (unifSpec + (X →ₒ Y).batch) α} {n : ℕ}
+    (h : IsQueryBound oa n (fun t n ↦ t.elim (fun _ ↦ 0) (fun ts ↦ c ts.length) ≤ n)
+      (fun t n ↦ n - t.elim (fun _ ↦ 0) (fun ts ↦ c ts.length))) :
+    oa.toQuantumBatch.IsQueryChargeBound (fun ik ↦ c ik.2) n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a => exact QuantumComp.isQueryChargeBound_pure _ _ _
+  | query_bind t k ih =>
+    rw [isQueryBound_query_bind_iff] at h
+    rw [toQuantumBatch_query_bind]
+    rcases t with m | ts
+    · change ((QComp.coinImpl _ _ m).bind _).IsQueryChargeBound _ n
+      rw [QComp.coinImpl, QComp.isQueryChargeBound_act_bind_iff]
+      exact fun y => ih y (h.2 y)
+    · change ((classicalBatchQuery ts).bind _).IsQueryChargeBound _ n
+      exact (isQueryChargeBound_classicalBatchQuery_bind_iff c ts
+        (fun ys : Fin ts.length → Y => (k ys).toQuantumBatch) n).mpr
+        ⟨h.1, fun ys => ih ys (h.2 ys)⟩
+
 /-- The classical online round budget bounds the rounds of the quantum embedding. -/
 theorem IsOnlineQueryBound.isTotalQueryBound_toQuantumBatch
     {oa : OracleComp (unifSpec + (X →ₒ Y).batch) α} {r q : ℕ}
-    (h : IsOnlineQueryBound oa (r, q)) : oa.toQuantumBatch.IsTotalQueryBound r := by
-  induction oa using OracleComp.inductionOn generalizing r q with
-  | pure a => exact QuantumComp.isTotalQueryBound_pure _ _
-  | query_bind t k ih =>
-    rcases t with n | ts
-    · rw [isOnlineQueryBound_query_bind_inl_iff] at h
-      rw [toQuantumBatch_query_bind]
-      change ((QComp.coinImpl _ _ n).bind _).IsTotalQueryBound r
-      rw [QComp.coinImpl, QComp.isTotalQueryBound_act_bind_iff]
-      exact fun y => ih y (h y)
-    · rw [isOnlineQueryBound_query_bind_inr_iff] at h
-      rw [toQuantumBatch_query_bind]
-      change ((classicalBatchQuery ts).bind _).IsTotalQueryBound r
-      exact (isTotalQueryBound_classicalBatchQuery_bind_iff ts
-        (fun ys : Fin ts.length → Y => (k ys).toQuantumBatch) r).mpr
-        ⟨h.1.1, fun ys => ih ys (h.2 ys)⟩
+    (h : IsOnlineQueryBound oa (r, q)) : oa.toQuantumBatch.IsTotalQueryBound r :=
+  IsQueryBound.isQueryChargeBound_toQuantumBatch (fun _ ↦ 1) <| h.proj Prod.fst
+    (fun t _ hb ↦ by cases t <;> simp_all [Nat.succ_le_iff])
+    (fun t _ _ ↦ by cases t <;> rfl)
 
 /-- The classical point budget bounds the points of the quantum embedding. -/
 theorem IsPointQueryBound.isPointBound_toQuantumBatch
     {oa : OracleComp (unifSpec + (X →ₒ Y).batch) α} {q : ℕ}
-    (h : IsPointQueryBound oa q) : oa.toQuantumBatch.IsPointBound q := by
-  induction oa using OracleComp.inductionOn generalizing q with
-  | pure a => exact QuantumComp.isPointBound_pure _ _
-  | query_bind t k ih =>
-    change pointCount t ≤ q ∧ ∀ u, IsPointQueryBound (k u) (q - pointCount t) at h
-    rcases t with n | ts
-    · simp only [pointCount_inl, Nat.zero_le, Nat.sub_zero, true_and] at h
-      rw [toQuantumBatch_query_bind]
-      change ((QComp.coinImpl _ _ n).bind _).IsPointBound q
-      rw [QComp.coinImpl, QComp.isPointBound_act_bind_iff]
-      exact fun y => ih y (h y)
-    · simp only [pointCount_inr] at h
-      rw [toQuantumBatch_query_bind]
-      change ((classicalBatchQuery ts).bind _).IsPointBound q
-      exact (isPointBound_classicalBatchQuery_bind_iff ts
-        (fun ys : Fin ts.length → Y => (k ys).toQuantumBatch) q).mpr
-        ⟨h.1, fun ys => ih ys (h.2 ys)⟩
+    (h : IsPointQueryBound oa q) : oa.toQuantumBatch.IsPointBound q :=
+  IsQueryBound.isQueryChargeBound_toQuantumBatch (fun k ↦ k) <|
+    (isQueryBound_congr (fun t _ ↦ by cases t <;> exact Iff.rfl)
+      (fun t _ ↦ by cases t <;> rfl)).mp h
 
 /-- The classical online point budget also bounds the points of the quantum embedding. -/
 theorem IsOnlineQueryBound.isPointBound_toQuantumBatch

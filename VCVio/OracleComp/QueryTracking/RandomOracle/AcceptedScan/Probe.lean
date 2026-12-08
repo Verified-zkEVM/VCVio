@@ -38,7 +38,7 @@ theorem prEvent_eq_average_cacheQuery {α : Type} (oa : OracleComp spec α)
   have eqn := congrArg (fun μ : Measure Prop => μ {True}) swap
   rw [QueryImpl.withCaching_run_none _ cold] at eqn
   simp only [uniformSampleImpl, bind_map_left] at eqn
-  change prEvent _ = prEvent _ at eqn
+  simp only [evalDist_singleton_true] at eqn
   simp only [f, bind_pure_comp] at eqn
   rw [← prEvent_bind_eq_tsum]
   change prEvent _ = prEvent _

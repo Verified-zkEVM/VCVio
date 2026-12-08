@@ -15,7 +15,8 @@ import Lean.Elab.Tactic.Omega
 An optional result advances the search precisely when it is `none`. An indexed sampler can
 supply a different draw at each bounded position. Its result records the one-based successful
 attempt and the ordered prefix consumed, including the full prefix on exhaustion. Monadic
-failure and divergence are preserved by bind rather than converted to returned exhaustion.
+failure and divergence are preserved by bind rather than converted to returned exhaustion. Pure
+search over a list (`list`) is indexed search with the list entries as draws.
 -/
 
 public section
@@ -175,6 +176,63 @@ theorem indexed_id_observations (accept : R → Option α) (budget : ℕ)
           List.take_succ_cons]
         exact ⟨congrArg (List.cons (sample 0)) htail.1,
           Nat.succ_le_succ htail.2.1, by omega⟩
+
+/-- Pure first-success search over a list: try the entries in order and stop at the first
+accepted one. It is indexed search with the list entries as draws. -/
+@[expose] def list (accept : R → Option α) (draws : List R) : Result R α :=
+  indexed (m := Id) accept draws.length draws.get
+
+/-- List search is pure indexed search at the list's length and entries. -/
+theorem list_eq_indexed (accept : R → Option α) (draws : List R) :
+    list accept draws = indexed (m := Id) accept draws.length draws.get := rfl
+
+/-- List search over the empty list returns exhaustion with nothing consumed. -/
+@[simp] theorem list_nil (accept : R → Option α) : list accept [] = .exhausted [] := rfl
+
+/-- List search accepts the head when it can, and otherwise searches the tail and accounts for
+one failed draw. -/
+theorem list_cons (accept : R → Option α) (draw : R) (draws : List R) :
+    list accept (draw :: draws) =
+      match accept draw with
+      | some value => .success value 1 [draw]
+      | none => (list accept draws).prepend draw := by
+  simp only [list, List.length_cons, indexed_id_succ, List.get_cons_zero]
+  cases accept draw <;> rfl
+
+/-- List search consumes a prefix of the list. -/
+theorem consumed_list_prefix (accept : R → Option α) (draws : List R) :
+    (list accept draws).consumed <+: draws := by
+  have hobs := (indexed_id_observations accept draws.length draws.get).1
+  rw [List.ofFn_get, ← list_eq_indexed] at hobs
+  exact List.prefix_iff_eq_take.mpr hobs
+
+/-- On success, the one-based attempt of list search is the number of entries it consumed. -/
+theorem attempt_eq_length_of_list_eq_success {accept : R → Option α} {draws : List R}
+    {value : α} {attempt : ℕ} {consumed : List R}
+    (h : list accept draws = .success value attempt consumed) :
+    attempt = consumed.length := by
+  have hobs := (indexed_id_observations accept draws.length draws.get).2.2
+  rw [← list_eq_indexed, h] at hobs
+  exact hobs.1
+
+/-- On success, the one-based attempt of list search is positive. -/
+theorem attempt_pos_of_list_eq_success {accept : R → Option α} {draws : List R}
+    {value : α} {attempt : ℕ} {consumed : List R}
+    (h : list accept draws = .success value attempt consumed) :
+    0 < attempt := by
+  have hobs := (indexed_id_observations accept draws.length draws.get).2.2
+  rw [← list_eq_indexed, h] at hobs
+  exact hobs.2
+
+/-- On exhaustion, list search has consumed the whole list. -/
+theorem consumed_eq_of_list_eq_exhausted {accept : R → Option α} {draws : List R}
+    {consumed : List R} (h : list accept draws = .exhausted consumed) :
+    consumed = draws := by
+  have hlength := (indexed_id_observations accept draws.length draws.get).2.2
+  rw [← list_eq_indexed, h] at hlength
+  have hprefix := consumed_list_prefix accept draws
+  rw [h] at hprefix
+  exact hprefix.eq_of_length hlength
 
 /-- Forgetting indexed metadata gives the constant-sampler search exactly. -/
 theorem runWith_eq_output_indexed [LawfulMonad m]

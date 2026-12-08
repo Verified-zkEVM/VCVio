@@ -156,9 +156,7 @@ lemma triple_propInd_iff_prEvent_eq_one {ι : Type u} {spec : OracleSpec ι}
     Triple (𝟙⟦True⟧ : ℝ≥0∞) oa (fun x => 𝟙⟦p x⟧) ↔
       Pr{let x ← oa}[p x] = 1 := by
   rw [triple_iff_le_wp, propInd_true, ← prEvent_eq_wp_propInd]
-  exact ⟨fun h ↦ le_antisymm
-    ((MeasureTheory.measure_mono (Set.subset_univ _)).trans
-      (evalDist_apply_univ_le_one (p <$> oa))) h, fun h ↦ h.ge⟩
+  exact ⟨fun h ↦ le_antisymm (prEvent_le_one _) h, fun h ↦ h.ge⟩
 
 /-- Lower-bound event goals are exactly quantitative triples with indicator postconditions. -/
 lemma triple_propInd_iff_le_prEvent {ι : Type u} {spec : OracleSpec ι}

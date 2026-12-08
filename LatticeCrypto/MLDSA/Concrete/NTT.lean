@@ -9,6 +9,7 @@ import all Init.Data.Array.Basic
 import all Init.Data.Vector.Algebra
 import all LatticeCrypto.MLDSA.Arithmetic
 import Mathlib.Tactic.ReduceModChar
+import Mathlib.Algebra.Field.ZMod
 public meta import LatticeCrypto.MLDSA.Arithmetic
 public meta import Mathlib.Data.Fintype.Defs
 public meta import Mathlib.Data.ZMod.Defs
@@ -433,5 +434,42 @@ theorem concreteNTTRingLaws : NTTRingLaws concreteNTTRingOps where
     change multiplyNTTs (multiplyNTTs f g) h = multiplyNTTs f (multiplyNTTs g h)
     simp only [multiplyNTTs_eq_ntt_negacyclicMul_invNTT, invNTT_ntt]
     exact congrArg ntt (mul_assoc (invNTT f) (invNTT g) (invNTT h))
+
+/-- If every NTT coordinate of `fHat` is nonzero, then `invNTT fHat` is a unit of `R_q`. Let `gHat`
+be the coordinatewise inverse of `fHat`. Every coordinate of `multiplyNTTs fHat gHat` is `1`, so
+`invNTT fHat * invNTT gHat` acts as the identity under `ntt`. -/
+theorem isUnit_invNTT_of_coeff_ne_zero (fHat : Tq)
+    (h : ∀ i, polyBackend.coeff fHat.coeffs i ≠ 0) : IsUnit (invNTT fHat) := by
+  have : Fact (Nat.Prime modulus) := ⟨modulus_prime⟩
+  let gHat : Tq := ⟨polyBackend.build fun i => (polyBackend.coeff fHat.coeffs i)⁻¹⟩
+  let oHat : Tq := ⟨polyBackend.build fun _ => 1⟩
+  have hfg : multiplyNTTs fHat gHat = oHat := by
+    apply LatticeCrypto.TransformPoly.ext
+    refine LatticeCrypto.PolyBackend.ext_coeff (backend := polyBackend) fun i => ?_
+    rw [coeff_multiplyNTTs]
+    simp only [gHat, oHat, LatticeCrypto.PolyBackend.coeff_build_apply]
+    exact mul_inv_cancel₀ (h i)
+  have hone : ∀ xHat : Tq, multiplyNTTs oHat xHat = xHat := fun xHat => by
+    apply LatticeCrypto.TransformPoly.ext
+    refine LatticeCrypto.PolyBackend.ext_coeff (backend := polyBackend) fun i => ?_
+    rw [coeff_multiplyNTTs]
+    simp only [oHat, LatticeCrypto.PolyBackend.coeff_build_apply, one_mul]
+  have hmul : ∀ f g : Rq, ntt (f * g) = multiplyNTTs (ntt f) (ntt g) :=
+    concreteNTTRingLaws.toHat_mul
+  have hu : ntt (invNTT fHat * invNTT gHat) = oHat := by
+    rw [hmul, ntt_invNTT, ntt_invNTT, hfg]
+  have h1 : invNTT fHat * invNTT gHat * 1 = 1 := by
+    have h2 : ntt (invNTT fHat * invNTT gHat * 1) = ntt 1 := by
+      rw [hmul, hu, hone]
+    simpa only [invNTT_ntt] using congrArg invNTT h2
+  have hone' : ∀ u : Rq, u * 1 = 1 → u = 1 := fun u hu1 => by
+    rw [← hu1]
+    exact (mul_one u).symm
+  exact IsUnit.of_mul_eq_one (invNTT gHat) (hone' _ h1)
+
+/-- `isUnit_invNTT_of_coeff_ne_zero` for the inverse transform of `concreteNTTRingOps`. -/
+theorem isUnit_fromHat_of_coeff_ne_zero (fHat : Tq)
+    (h : ∀ i, polyBackend.coeff fHat.coeffs i ≠ 0) : IsUnit (concreteNTTRingOps.fromHat fHat) :=
+  isUnit_invNTT_of_coeff_ne_zero fHat h
 
 end MLDSA.Concrete

@@ -28,7 +28,7 @@ the good denominator and the bad numerator because BLS supplies a public key in 
 
 public section
 
-open OracleComp OracleSpec GroupModel.Interaction
+open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS
 
@@ -43,7 +43,7 @@ private def reductionRun {F M G₁ G₂ R V : Type} [Zero F]
   (simulateQ (M →ₒ R).romImpl
     (GroupModel.LinearFunctional.extractionProgram (fun out => out.value.data)
       hash sign hashRep signRep basis
-      (simulateQ (forgetExplanations AGM.oracle)
+      (simulateQ (forgetExplanations sourceOracle)
         (A.main (AGM.initialInput g₁ g₂ pk))))).run' ∅
 
 private def coefficients {F M G₁ G₂ : Type}
@@ -84,8 +84,6 @@ end BLS
 
 /-! ## Fixed-table algebraic executions -/
 
-open GroupModel.LinearFunctional
-
 namespace BLS.AGM
 
 private def rawMain {F M G₁ G₂ Gₜ : Type} [Field F]
@@ -93,24 +91,17 @@ private def rawMain {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F M G₁ G₂ e g₁ g₂) (pk : G₁ × G₂) :=
-  simulateQ (forgetExplanations oracle) (A.main (initialInput g₁ g₂ pk))
+  simulateQ (forgetExplanations sourceOracle) (A.main (initialInput g₁ g₂ pk))
 
 private def received {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
     (hash sign : M → G₁) (tr : Transcript M) : Groups (Group G₁ G₂) :=
-  groupInputs (initial false ++ tr.map (fun q => if q.1 then sign q.2 else hash q.2))
+  sourceInputs (initial false ++ tr.map (fun q => if q.1 then sign q.2 else hash q.2))
     (initial true)
-
-@[simps -isSimp] private def fixedPlainOracle {M G₁ G₂ : Type} (hash sign : M → G₁) :
-    QueryImpl (plainSpec (Group G₁ G₂) (Query M) Reply) ProbComp where
-  toFun
-  | ⟨.inl (.inl n), _⟩ => (fun r => ⟨r, groupInputs [] []⟩) <$> (unifSpec.query n : ProbComp _)
-  | ⟨.inl (.inr m), _⟩ => pure ⟨(), groupInputs [hash m] []⟩
-  | ⟨.inr m, _⟩ => pure ⟨(), groupInputs [sign m] []⟩
 
 private theorem received_empty {M G₁ G₂ : Type} (initial : Groups (Group G₁ G₂))
     (hash sign : M → G₁) : received initial hash sign [] = initial := by
   funext s
-  cases s <;> simp [received, groupInputs]
+  cases s <;> simp [received, sourceInputs]
 
 private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -120,49 +111,50 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
     (hash sign : M → G₁) :
     (fun z => (z.1, received (initialInput g₁ g₂ pk).groups hash sign z.2)) <$>
       fixedRun hash sign (rawMain A pk) =
-      A.toAdversary.run (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk) := by
+      A.toAdversary.run (sourceFixedOracle hash sign) (initialInput g₁ g₂ pk) := by
   let input := initialInput g₁ g₂ pk
-  let impl₁ := (fixedOracle hash sign) ∘ₛ (forgetExplanations oracle
-    : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply) (OracleComp (rawSpec M G₁)))
+  let impl₁ := (fixedOracle hash sign) ∘ₛ (forgetExplanations sourceOracle
+    : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
+        (OracleComp (weightedInterfaceSpec M M G₁)))
   let impl₂ : QueryImpl (explainedSpec F (Group G₁ G₂) (Query M) Reply)
       (StateT (Groups (Group G₁ G₂)) ProbComp) := ⟨fun q => StateT.mk fun basis => do
-    let reply ← fixedPlainOracle hash sign q.value
+    let reply ← sourceFixedOracle hash sign q.value
     return (reply, extend basis reply.groups)⟩
   have hstep : ∀ q tr, Prod.map id (received input.groups hash sign) <$>
       (impl₁ q).run tr = (impl₂ q).run (received input.groups hash sign tr) := by
     intro ⟨⟨q, groups⟩, coeff⟩ tr
     rcases q with ((n | m) | m) <;>
-      simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply, oracle,
-        fixedPlainOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
+      simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply, sourceOracle,
+        sourceFixedOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
         StateT.run_mk, bind_pure_comp, Functor.map_map]
     · rw [fixedOracle_run_random]
       change (fun r : Fin (n + 1) =>
-          ((⟨r, groupInputs [] []⟩ : Message _ (Group G₁ G₂)),
+          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
             received input.groups hash sign tr)) <$> (unifSpec.query n : ProbComp _) =
         (fun r : Fin (n + 1) =>
-          ((⟨r, groupInputs [] []⟩ : Message _ (Group G₁ G₂)),
-            extend (received input.groups hash sign tr) (groupInputs [] []))) <$>
+          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
+            extend (received input.groups hash sign tr) (sourceInputs [] []))) <$>
           (unifSpec.query n : ProbComp _)
       congr 1
       funext r
       apply Prod.ext
       · rfl
       · funext s
-        cases s <;> simp [received, groupInputs, extend]
+        cases s <;> simp [received, sourceInputs, extend]
     · rw [fixedOracle_run_hash]
       simp only [map_pure, Prod.map_apply', id_eq]
       apply congrArg pure
       apply Prod.ext
       · rfl
       · funext s
-        cases s <;> simp [received, groupInputs, extend, List.append_assoc]
+        cases s <;> simp [received, sourceInputs, extend, List.append_assoc]
     · rw [fixedOracle_run_sign]
       simp only [map_pure, Prod.map_apply', id_eq]
       apply congrArg pure
       apply Prod.ext
       · rfl
       · funext s
-        cases s <;> simp [received, groupInputs, extend, List.append_assoc]
+        cases s <;> simp [received, sourceInputs, extend, List.append_assoc]
   have h := map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂
     (received input.groups hash sign) hstep (A.main input) []
   rw [received_empty] at h
@@ -177,7 +169,7 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
     (hash sign : M → G₁) (z : Explained F M (Group G₁ G₂) × Transcript M)
     (hz : z ∈ support (fixedRun hash sign (rawMain A pk))) :
     z.1.Valid (received (initialInput g₁ g₂ pk).groups hash sign z.2) := by
-  apply A.toAdversary.run_valid (fixedPlainOracle hash sign) (initialInput g₁ g₂ pk)
+  apply A.toAdversary.run_valid (sourceFixedOracle hash sign) (initialInput g₁ g₂ pk)
     (z.1, received (initialInput g₁ g₂ pk).groups hash sign z.2)
   rw [← fixedRun_groups]
   rw [support_map]
@@ -186,17 +178,18 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
 private theorem valid_head {F M G₁ G₂ : Type} [Semiring F]
     [AddCommMonoid G₁] [Module F G₁] [AddCommMonoid G₂] [Module F G₂]
     (out : Explained F M (Group G₁ G₂)) (inputs : Groups (Group G₁ G₂))
-    (h : out.Valid inputs) : evaluate (BLS.coefficients out) (inputs false) = (forgery out).2 := by
+    (h : out.Valid inputs) :
+    evaluate (BLS.coefficients out) (inputs false) = (sourceForgery out).2 := by
   have hv := h false
   cases hg : out.value.groups false with
-  | nil => simp [BLS.coefficients, forgery, hg, evaluate, List.mapIdx_eq_ofFn]
+  | nil => simp [BLS.coefficients, sourceForgery, hg, evaluate, List.mapIdx_eq_ofFn]
   | cons σ rest =>
       cases hc : out.coefficients false with
       | nil => simp [hg, hc] at hv
       | cons c cs =>
           rw [hg, hc] at hv
           have he := (List.forall₂_cons.mp hv).1.2
-          simpa [BLS.coefficients, forgery, hg, hc] using he
+          simpa [BLS.coefficients, sourceForgery, hg, hc] using he
 
 private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -208,7 +201,7 @@ private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
       (rawMain A (κ • g₁, κ • g₂)))) :
     let repr := evaluate (BLS.coefficients z.1) ([(1, 0), (0, 1)] ++
       z.2.map (fun q => if q.1 then (0, ρ q.2) else (ρ q.2, 0)))
-    (forgery z.1).2 = (repr.1 + repr.2 * κ) • g₁ := by
+    (sourceForgery z.1).2 = (repr.1 + repr.2 * κ) • g₁ := by
   let f : (F × F) →ₗ[F] G₁ :=
     (LinearMap.fst F F F).smulRight g₁ + (LinearMap.snd F F F).smulRight (κ • g₁)
   have hv := valid_head z.1 _ (fixedRun_valid A (κ • g₁, κ • g₂) _ _ z hz)
@@ -216,7 +209,7 @@ private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     z.2.map (fun q => if q.1 then (0, ρ q.2) else (ρ q.2, 0))
   have hb : (received (initialInput g₁ g₂ (κ • g₁, κ • g₂)).groups
       (fun m => ρ m • g₁) (fun m => κ • (ρ m • g₁)) z.2) false = basis.map f := by
-    simp only [received, initialInput, groupInputs, basis, List.map_append, List.map_cons,
+    simp only [received, initialInput, sourceInputs, basis, List.map_append, List.map_cons,
       List.map_nil, List.map_map]
     congr 1
     · simp [f]
@@ -339,7 +332,7 @@ private theorem unforgeableAdvantage_eq_target {F M G₁ G₂ Gₜ : Type}
        let z ← (simulateQ (M →ₒ F).romImpl
          (targetProgram (fun out => out.value.data) (· • g₁) (fun ρ => κ • (ρ • g₁))
            (rawMain A (κ • g₁, κ • g₂)))).run' ∅}[
-      z.1.value.data ∉ signedMessages z.2.1 ∧ (forgery z.1).2 = κ • (z.2.2 • g₁)] := by
+      z.1.value.data ∉ signedMessages z.2.1 ∧ (sourceForgery z.1).2 = κ • (z.2.2 • g₁)] := by
   rw [unforgeableAdvantage_eq_indexed A.toUnforgeableAdversary hg₁ he]
   let : MeasurableSpace F := ⊤
   rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
@@ -359,7 +352,7 @@ private theorem unforgeableAdvantage_eq_target {F M G₁ G₂ Gₜ : Type}
     transcriptOracle_hash, map_bind,
     OracleComp.liftM_map, signedMessages, List.filterMap_append, List.filterMap_cons,
     Bool.false_eq_true, ↓reduceIte, List.filterMap_nil, List.append_nil,
-    forgery, prEvent_norm]
+    sourceForgery, prEvent_norm]
   simp only [StateT.run'_eq, StateT.run_bind, StateT.run_map, prEvent_norm]
   rfl
 
@@ -379,7 +372,7 @@ private theorem unforgeableAdvantage_eq_table {F M G₁ G₂ Gₜ : Type}
          (fun m => κ • (GroupModel.LinearFunctional.extendTable S 0 ρ m • g₁))
          (rawMain A (κ • g₁, κ • g₂))}[
       z.1.value.data ∉ signedMessages z.2 ∧
-        (forgery z.1).2 =
+        (sourceForgery z.1).2 =
           κ • (GroupModel.LinearFunctional.extendTable S 0 ρ z.1.value.data • g₁)] := by
   rw [unforgeableAdvantage_eq_target A hg₁ he]
   let : MeasurableSpace F := ⊤
@@ -389,7 +382,7 @@ private theorem unforgeableAdvantage_eq_table {F M G₁ G₂ Gₜ : Type}
   have h := simulateQ_romImpl_evalDistEq_finite_table S _
     (targetProgram_covered S _ (· • g₁) (fun ρ => κ • (ρ • g₁)) _ (hS κ)) (0 : F)
   have hp := h.prEvent_eq (fun z => z.1.value.data ∉ signedMessages z.2.1 ∧
-    (forgery z.1).2 = κ • (z.2.2 • g₁))
+    (sourceForgery z.1).2 = κ • (z.2.2 • g₁))
   simpa only [targetProgram_table, prEvent_norm, Function.comp_def] using hp
 
 private theorem reductionRun_eq_table {F M G₁ G₂ Gₜ R V : Type}
