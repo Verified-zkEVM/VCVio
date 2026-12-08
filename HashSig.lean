@@ -299,12 +299,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Load
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.MeanOccupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.ProfileExample
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Query
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.SigningAddresses
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.SigningState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Union
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionQuery
