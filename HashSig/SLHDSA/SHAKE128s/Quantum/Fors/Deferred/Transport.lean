@@ -30,9 +30,12 @@ open Quantum OracleComp IPFunctor
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 open ForsCoverage QuantumComp
 
-private def swapResponse (X Y E : Type) : (X × Y) × E ≃ (X × E) × Y :=
-  (Equiv.prodAssoc X Y E).trans
-    ((Equiv.prodCongr (Equiv.refl X) (Equiv.prodComm Y E)).trans (Equiv.prodAssoc X E Y).symm)
+/-- Move the spectator of a direct call beside the address. -/
+@[expose] def swapResponse (X Y E : Type) : (X × Y) × E ≃ (X × E) × Y where
+  toFun p := ((p.1.1, p.2), p.1.2)
+  invFun p := ((p.1.1, p.2), p.1.2)
+  left_inv _ := rfl
+  right_inv _ := rfl
 
 variable {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
   (setup : Setup) (memo : Bytes → Digest)
@@ -56,7 +59,10 @@ noncomputable def coveragePort {A : QReg} (i : (referenceSpec (QuantumGame.Addre
     (QComp.act (B := QReg.of (Unit × E)) (SubInstrument.relabel e)).bind fun _ =>
       coverageSign D (QReg.of (Unit × E)) setup memo request
 
-private theorem run₂_coveragePort (H : D → DigestBits)
+/-- At a fixed base table on a publicly separated setup, each compiled port is the call of the
+reference runtime on the decoded table: direct ports read the open overlay over the table, and
+signing ports return the reference signing result. -/
+theorem run₂_coveragePort (H : D → DigestBits)
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     {A : QReg} (i : (referenceSpec (QuantumGame.Address B)).Port) (E : QReg)
     (e : A ≃ (referenceSpec (QuantumGame.Address B)).In i × E) (served : List HashOutput) :

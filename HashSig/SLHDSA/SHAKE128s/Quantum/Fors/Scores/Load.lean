@@ -98,7 +98,10 @@ private theorem raw_instance_step {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput
   rw [hc, Nat.cast_pow, Nat.cast_ofNat]
   ring
 
-private theorem zero_mean (d : Disclosures) {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput) :
+/-- The zero-horizon mean candidate potential is the covered fraction of all candidates: the sum
+over instances of the products of disclosed-leaf counts, over `2²³¹` candidates. -/
+theorem meanCandidatePotential_zero_eq {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
+    (d : Disclosures) :
     meanCandidatePotential (fun y => MessageDigest.parse (enc y)) 0 d =
       (∑ i, ∏ j, ((d i j).card : ℝ)) / 2 ^ 231 := by
   classical
@@ -110,7 +113,9 @@ private theorem zero_mean (d : Disclosures) {Y : Type} [Fintype Y] (enc : Y ≃ 
     MessageDigest.ForsTree, MessageDigest.ForsLeaf, Fintype.card_prod, Fintype.card_fun,
     totalHeight, forsHeight, forsTrees]
 
-private theorem load_comparison {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
+/-- A ledger score obeying the independent-read recurrence is bounded by the binomial average
+of any per-instance load bound on its zero-horizon value. -/
+theorem le_bernoulliCountMean_of_load {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
     (score : ℕ → Disclosures → ℝ) (f : ℕ → ℝ) (denominator : ℝ)
     (initial : ∀ d (k : Instance → ℕ), (∀ i j, (d i j).card ≤ k i) →
       score 0 d ≤ (∑ i, f (k i)) / denominator)
@@ -150,10 +155,11 @@ theorem meanCandidatePotential_le_binomial {Y : Type} [Fintype Y] (enc : Y ≃ H
     (n : ℕ) (d : Disclosures) (k : Instance → ℕ) (hk : ∀ i j, (d i j).card ≤ k i) :
     meanCandidatePotential (fun y => MessageDigest.parse (enc y)) n d ≤
       (∑ i, bernoulliCountMean (1 / 2 ^ 63) n (fun t => ((k i : ℝ) + t) ^ 14)) / 2 ^ 231 := by
-  have h := load_comparison enc (meanCandidatePotential (fun y => MessageDigest.parse (enc y)))
+  have h := le_bernoulliCountMean_of_load enc
+    (meanCandidatePotential (fun y => MessageDigest.parse (enc y)))
     (fun l => (l : ℝ) ^ 14) (2 ^ 231) (by
     intro d k hk
-    rw [zero_mean]
+    rw [meanCandidatePotential_zero_eq]
     apply div_le_div_of_nonneg_right _ (by positivity)
     apply Finset.sum_le_sum
     intro i _
@@ -176,7 +182,9 @@ private theorem binomial_sum {I : Type} (s : Finset I) (θ : ℝ) (n : ℕ) (f :
   | succ n ih =>
     simp only [bernoulliCountMean, ih, Finset.mul_sum, Finset.sum_add_distrib]
 
-private theorem power_moment_le (n j : ℕ) (hn : n ≤ 2 ^ 64) :
+/-- The `j`-th moment of a binomial count of at most `2⁶⁴` trials with success probability
+`2⁻⁶³` is at most the Touchard value `Σᵢ S(j, i) 2ⁱ`. -/
+theorem bernoulliCountMean_pow_le (n j : ℕ) (hn : n ≤ 2 ^ 64) :
     bernoulliCountMean (1 / 2 ^ 63) n (fun t => (t : ℝ) ^ j) ≤
       ((∑ i ∈ Finset.range (j + 1), Nat.stirlingSecond j i * 2 ^ i : ℕ) : ℝ) := by
   have expand (t : ℕ) : (t : ℝ) ^ j = ∑ i ∈ Finset.range (j + 1),
@@ -213,7 +221,8 @@ private theorem shifted_moment_le (n c : ℕ) (hn : n ≤ 2 ^ 64) :
   apply Finset.sum_le_sum
   intro j _
   apply mul_le_mul_of_nonneg_left _ (by positivity)
-  simpa only [Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using power_moment_le n j hn
+  simpa only [Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
+    bernoulliCountMean_pow_le n j hn
 
 private theorem uniform_load_bound {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
     (n c : ℕ) (hn : n ≤ 2 ^ 64) (d : Disclosures) (hk : ∀ i j, (d i j).card ≤ c) :
@@ -277,7 +286,8 @@ theorem overflowProbability_succ {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput)
       𝔼 y, overflowProbability enc n (disclose d (MessageDigest.parse (enc y))) := by
   simp only [overflowProbability, disclosureAverage]
 
-private theorem overflow_disclose {d : Disclosures} (v : View) (h : LoadOverflow d) :
+/-- A disclosure keeps an overflowing ledger overflowing. -/
+theorem loadOverflow_disclose {d : Disclosures} (v : View) (h : LoadOverflow d) :
     LoadOverflow (disclose d v) := by
   obtain ⟨i, j, hij⟩ := h
   refine ⟨i, j, hij.trans (Finset.card_le_card ?_)⟩
@@ -293,7 +303,7 @@ theorem overflowProbability_of_overflow {Y : Type} [Fintype Y] (enc : Y ≃ Hash
   | zero => simp [overflowProbability, disclosureAverage, h]
   | succ n ih =>
     change (𝔼 y, overflowProbability enc n (disclose d (MessageDigest.parse (enc y)))) = 1
-    simp only [ih _ (overflow_disclose _ h), Fintype.expect_const]
+    simp only [ih _ (loadOverflow_disclose _ h), Fintype.expect_const]
 
 private theorem overflowProbability_mem_Icc {Y : Type} [Fintype Y] [Nonempty Y]
     (enc : Y ≃ HashOutput) (n : ℕ) (d : Disclosures) :
@@ -304,6 +314,24 @@ private theorem overflowProbability_mem_Icc {Y : Type} [Fintype Y] [Nonempty Y]
   | succ n ih =>
     exact ⟨Finset.expect_nonneg fun y _ => (ih (disclose d (MessageDigest.parse (enc y)))).1,
       Finset.expect_le Finset.univ_nonempty fun y _ => (ih _).2⟩
+
+/-- One more remaining disclosure does not lower the ideal overflow probability: an overflowing
+ledger stays overflowing. -/
+theorem overflowProbability_le_succ {Y : Type} [Fintype Y] [Nonempty Y] (enc : Y ≃ HashOutput)
+    (n : ℕ) (d : Disclosures) :
+    overflowProbability enc n d ≤ overflowProbability enc (n + 1) d := by
+  classical
+  induction n generalizing d with
+  | zero =>
+    by_cases h : LoadOverflow d
+    · rw [overflowProbability_of_overflow enc _ _ h, overflowProbability_of_overflow enc _ _ h]
+    · have zero : overflowProbability enc 0 d = 0 := by
+        simp [overflowProbability, disclosureAverage, h]
+      rw [zero]
+      exact (overflowProbability_mem_Icc enc _ _).1
+  | succ n ih =>
+    rw [overflowProbability_succ, overflowProbability_succ enc (n + 1)]
+    exact Finset.expect_le_expect fun y _ => ih _
 
 /-- The overflow score on the actual honest compressed read incurs at most one occupied
 mass charge, uniformly over prior amplitudes on the cell. -/
@@ -321,7 +349,7 @@ theorem overflowProbability_empty_lt {Y : Type} [Fintype Y] (enc : Y ≃ HashOut
     (n : ℕ) (hn : n ≤ 2 ^ 64) :
     overflowProbability enc n (fun _ _ => ∅) < 1 / 2 ^ 60 := by
   classical
-  have h := load_comparison enc (overflowProbability enc)
+  have h := le_bernoulliCountMean_of_load enc (overflowProbability enc)
     (fun l => (l.descFactorial 41 : ℝ)) (Nat.factorial 41 : ℝ) (by
       intro d k hk
       change (if LoadOverflow d then (1 : ℝ) else 0) ≤ _

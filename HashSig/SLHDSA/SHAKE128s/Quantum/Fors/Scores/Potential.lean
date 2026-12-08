@@ -27,7 +27,7 @@ open scoped BigOperators
 namespace SLHDSA.SHAKE128s.AdaptiveFors
 
 open ForsCoverage
-variable {Y : Type} [Fintype Y] [Nonempty Y]
+variable {Y : Type} [Fintype Y]
 
 /-- Expected terminal score after the indicated number of independent raw digest reads. -/
 noncomputable def disclosureAverage (parse : Y → View) (score : Disclosures → ℝ) :
@@ -48,12 +48,36 @@ noncomputable def completionPotential (parse : Y → View) (v : View) :=
 noncomputable def meanCandidatePotential (parse : Y → View) (n : ℕ) (d : Disclosures) : ℝ :=
   𝔼 y, completionPotential parse (parse y) n d
 
-omit [Nonempty Y] in
 /-- An independent disclosure preserves the mean candidate value as the horizon decreases. -/
 theorem meanCandidatePotential_succ (parse : Y → View) (n : ℕ) (d : Disclosures) :
     meanCandidatePotential parse (n + 1) d =
       𝔼 y, meanCandidatePotential parse n (disclose d (parse y)) :=
   Finset.expect_comm Finset.univ Finset.univ _
+
+/-- With no disclosure still to come, the completion potential is the coverage indicator. -/
+theorem completionPotential_zero (parse : Y → View) (v : View) (d : Disclosures) :
+    completionPotential parse v 0 d = coveredIndicator v d := by
+  rw [completionPotential, disclosureAverage]
+
+/-- One more disclosure still to come averages the completion potential over its outcome. -/
+theorem completionPotential_succ (parse : Y → View) (v : View) (n : ℕ) (d : Disclosures) :
+    completionPotential parse v (n + 1) d =
+      𝔼 y, completionPotential parse v n (disclose d (parse y)) := by
+  rw [completionPotential, disclosureAverage]
+
+variable [Nonempty Y]
+
+/-- A covered view has coverage indicator one. -/
+theorem coveredIndicator_of_covered {v : View} {d : Disclosures} (h : Covered d v) :
+    coveredIndicator v d = 1 := by
+  classical
+  simp [coveredIndicator, h]
+
+/-- An uncovered view has coverage indicator zero. -/
+theorem coveredIndicator_of_not_covered {v : View} {d : Disclosures} (h : ¬ Covered d v) :
+    coveredIndicator v d = 0 := by
+  classical
+  simp [coveredIndicator, h]
 
 /-- Every backward value is a probability, for any initial ledger. -/
 theorem completionPotential_mem_Icc (parse : Y → View) (v : View) (n : ℕ) (d : Disclosures) :
@@ -137,6 +161,11 @@ theorem le_kappaScore {κ u : ℝ} (hκ : 0 ≤ κ) (hu : u ∈ Set.Icc 0 1) : u
 
 /-- Occupied-mass coefficient of an honest read under the `κ`-concave score. -/
 noncomputable def kappaReserve (κ : ℝ) : ℝ := 1 + (1 + κ) ^ 2 / κ
+
+/-- The reserve in closed form. -/
+theorem kappaReserve_eq (κ : ℝ) : kappaReserve κ = 1 + (1 + κ) ^ 2 / κ := by
+  unfold kappaReserve
+  rfl
 
 /-- At `κ = 1` the reserve is five. -/
 theorem kappaReserve_one : kappaReserve 1 = 5 := by
@@ -261,6 +290,20 @@ theorem scaledKappaScore_bounds {κ : ℝ} (hκ : 0 ≤ κ) (bound value : ℝ) 
         mul_le_mul_of_nonneg_left (kappaScore_le_mul hκ _) hb.le
       _ = (1 + κ) * value := by rw [mul_left_comm, hidentity]
 
+/-- For `κ ∈ [0, 1]` the scaled `κ`-score is monotone up to its interval length `bound`. -/
+theorem scaledKappaScore_le_scaledKappaScore {κ bound x y : ℝ} (hκ : κ ∈ Set.Icc 0 1)
+    (hb : 0 < bound) (hy : y ≤ bound) (hxy : x ≤ y) :
+    scaledKappaScore κ bound x ≤ scaledKappaScore κ bound y := by
+  have hab : x / bound ≤ y / bound := div_le_div_of_nonneg_right hxy hb.le
+  have hb1 : y / bound ≤ 1 := (div_le_one hb).mpr hy
+  refine mul_le_mul_of_nonneg_left ?_ hb.le
+  generalize x / bound = a at hab
+  generalize y / bound = b at hab hb1
+  have slope : 0 ≤ (1 + κ) - κ * (a + b) := by
+    nlinarith [mul_nonneg hκ.1 (by linarith : (0 : ℝ) ≤ 2 - a - b), hκ.2]
+  unfold kappaScore
+  nlinarith [mul_nonneg (sub_nonneg.mpr hab) slope]
+
 /-- The scaled score dominates the original value and is at most twice that value. -/
 theorem scaledCoverageScore_bounds (bound value : ℝ) (hb : 0 < bound)
     (hv : value ∈ Set.Icc 0 bound) :
@@ -307,7 +350,8 @@ noncomputable def ledgerCrossingProbability (parse : Y → View) (threshold : �
       if threshold ≤ meanCandidatePotential parse (n + 1) d then 1
       else 𝔼 y, ledgerCrossingProbability parse threshold n (disclose d (parse y))
 
-private theorem meanCandidatePotential_nonneg (parse : Y → View) (n : ℕ) (d : Disclosures) :
+/-- The mean candidate potential is nonnegative. -/
+theorem meanCandidatePotential_nonneg (parse : Y → View) (n : ℕ) (d : Disclosures) :
     0 ≤ meanCandidatePotential parse n d :=
   Finset.expect_nonneg fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1
 

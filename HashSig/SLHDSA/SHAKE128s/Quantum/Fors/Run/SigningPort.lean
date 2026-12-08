@@ -44,6 +44,14 @@ def signingFamily {D : Finset Bytes} (pk : PublicKey) (frame : Bytes)
   toFun r := ⟨_, inside r⟩
   inj' _ _ eq := (Hashing.messageInput_injective (congrArg Subtype.val eq)).1
 
+/-- The signing family at a nonce is the message-digest input of that nonce. -/
+@[simp]
+theorem signingFamily_apply {D : Finset Bytes} (pk : PublicKey) (frame : Bytes)
+    (inside : ∀ r, Hashing.messageInput r pk frame ∈ D) (r : Digest) :
+    signingFamily pk frame inside r = ⟨Hashing.messageInput r pk frame, inside r⟩ := by
+  unfold signingFamily
+  rfl
+
 /-- Injective signing result built from the full measured digest and the installed nonce. -/
 noncomputable def digestSigningReply (setup : Setup) (r : Digest) : DigestBits ↪ SigningResult where
   toFun y := (some (r, bitsEquiv.symm y), assembleSignature setup (some (r, bitsEquiv.symm y)))
@@ -119,7 +127,7 @@ theorem signingPortWeight_eq_freshReadWeight
   apply Finset.expect_congr rfl
   intro r _
   let memo := NonceCache.installed (Function.update cache f (some r))
-  have value : memo f = r := by simp [memo, NonceCache.installed]
+  have value : memo f = r := by simp [memo]
   have addr : Hashing.messageInput (memo f) setup.pk f ∈ D := value ▸ addresses r
   let σ := ((SubInstrument.relabel e).frame (Database D DigestBits)).branch () ρ
   let P := (compressedRuntime D DigestBits).run₂ .instruments
@@ -154,6 +162,19 @@ noncomputable def deferredSigningWeight (S : Finset Bytes) (f : Bytes)
     ∑' result, ENNReal.ofReal (databaseWeight (score (c.installed f) result)
       (((compressedRuntime D DigestBits).run₂ .instruments
         (coveragePort D inside setup c.installed (.inr m) W e ledger)).post ρ result).matrix)
+
+/-- The deferred signing weight sums, after the nonce choice at the requested frame, the scores
+of the actual replies of the compiled port at the installed nonces. -/
+theorem deferredSigningWeight_eq (S : Finset Bytes) (f : Bytes)
+    (score : Digest → SigningResult → Database D DigestBits → ℝ)
+    (ρ : SubState (A × Database D DigestBits)) :
+    deferredSigningWeight inside setup m W e cache ledger S f score ρ =
+      withSigningNonce S cache (some f) fun c =>
+        ∑' result, ENNReal.ofReal (databaseWeight (score (c.installed f) result)
+          (((compressedRuntime D DigestBits).run₂ .instruments
+            (coveragePort D inside setup c.installed (.inr m) W e ledger)).post ρ
+              result).matrix) := by
+  rw [deferredSigningWeight]
 
 include valid addresses in
 /-- On a fresh in-domain frame the deferred cache transition sums precisely the
@@ -195,7 +216,7 @@ theorem deferredSigningWeight_fresh (S : Finset Bytes) (mem : f ∈ S) (absent :
   intro r _
   rw [SampleableType.prEvent_uniformSample_eq_singleton]
   congr 1
-  have value : memo r f = r := by simp [memo, NonceCache.installed]
+  have value : memo r f = r := by simp [memo]
   change (∑' z, ENNReal.ofReal (databaseWeight (score (memo r f) z) ((P r).post ρ z).matrix)) = _
   rw [value]
   exact (ENNReal.ofReal_tsum_of_nonneg (hn r) (finite r)).symm
@@ -205,6 +226,13 @@ noncomputable def signingDigestScore
     (w : Digest → DigestBits → Database D DigestBits → ℝ)
     (r : Digest) (result : SigningResult) (db : Database D DigestBits) : ℝ :=
   result.1.elim 0 fun answer => w r (bitsEquiv answer.2) db
+
+/-- A reply with a measured digest is scored at that digest. -/
+@[simp]
+theorem signingDigestScore_some (w : Digest → DigestBits → Database D DigestBits → ℝ)
+    (r : Digest) (answer : Digest × HashOutput) (signature : Option Bytes) :
+    signingDigestScore w r (some answer, signature) = w r (bitsEquiv answer.2) := by
+  rfl
 
 private theorem weight_relabel (w : Database D DigestBits → ℝ)
     (ρ : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ) :
@@ -241,7 +269,10 @@ theorem signingPortWeight_le_of_freshReadWeight
   exact (bound _ h).trans_eq (weight_relabel W e prior ρ)
 
 include valid in
-private theorem deferredSigningWeight_le_of_freshReadWeight (mask : Finset D)
+/-- **Fresh signing transport.** On a fresh in-tape frame, a fresh-read bound for the signing
+family transports to the deferred signing weight, with the occupancy of the signing family
+removed from the reserve mask. -/
+theorem deferredSigningWeight_le_of_freshReadWeight (mask : Finset D)
     (S : Finset Bytes) (mem : f ∈ S) (absent : cache f = none)
     (ρ : SubState (A × Database D DigestBits)) (k : ℝ)
     (after : Digest → DigestBits → Database D DigestBits → ℝ)

@@ -28,7 +28,55 @@ open scoped BigOperators Matrix.Norms.L2Operator
 namespace SLHDSA.SHAKE128s.AdaptiveFors
 
 open ForsCoverage
-variable {Y : Type} [Fintype Y] [Nonempty Y]
+variable {Y : Type}
+
+section Views
+
+variable {X : Type}
+
+/-- Parsed contents of the filled, eligible addresses. Equal views coalesce. -/
+noncomputable def eligibleViews (parse : Y → View) (eligible : Finset X) (D : Database X Y) :
+    Finset View := eligible.biUnion fun i => (D i).toFinset.image parse
+
+/-- The eligible views read only the eligible cells of the database. -/
+theorem eligibleViews_congr (parse : Y → View) (eligible : Finset X) {D D' : Database X Y}
+    (agree : ∀ x ∈ eligible, D x = D' x) :
+    eligibleViews parse eligible D = eligibleViews parse eligible D' :=
+  Finset.biUnion_congr rfl fun x hx => by rw [agree x hx]
+
+variable [DecidableEq X]
+
+/-- Separating one cell leaves the parsed views of all other eligible addresses. -/
+theorem eligibleViews_update (parse : Y → View) (eligible : Finset X)
+    (D : Database X Y) (a : X) (u : Option Y) :
+    eligibleViews parse eligible (Function.update D a u) =
+      (if a ∈ eligible then u.toFinset.image parse else ∅) ∪
+        eligibleViews parse (eligible.erase a) D := by
+  classical
+  ext v
+  simp only [eligibleViews, Finset.mem_biUnion, Finset.mem_union, Finset.mem_erase]
+  constructor
+  · rintro ⟨i, hi, hv⟩
+    by_cases he : i = a
+    · subst i
+      exact Or.inl (by simpa [hi] using hv)
+    · exact Or.inr ⟨i, ⟨he, hi⟩, by simpa [Function.update_of_ne he] using hv⟩
+  · rintro (hv | ⟨i, ⟨he, hi⟩, hv⟩)
+    · split_ifs at hv with ha
+      · exact ⟨a, ha, by simpa using hv⟩
+      · simp at hv
+    · exact ⟨i, hi, by simpa [Function.update_of_ne he] using hv⟩
+
+/-- Recompression at the signing address leaves the surviving eligible views unchanged. -/
+theorem eligibleViews_erase_update (parse : Y → View) (eligible : Finset X)
+    (D : Database X Y) (a : X) (u : Option Y) :
+    eligibleViews parse (eligible.erase a) (Function.update D a u) =
+      eligibleViews parse (eligible.erase a) D := by
+  simp [eligibleViews_update]
+
+end Views
+
+variable [Fintype Y]
 
 open Classical in
 /-- Crossing at any prefix, or coverage of at least one recorded view at the horizon,
@@ -38,6 +86,31 @@ noncomputable def unionProbability (parse : Y → View) (τ : ℝ) (S : Finset V
   | 0, d => if τ ≤ meanCandidatePotential parse 0 d ∨ ∃ v ∈ S, Covered d v then 1 else 0
   | n + 1, d => if τ ≤ meanCandidatePotential parse (n + 1) d then 1 else
       𝔼 y, unionProbability parse τ S n (disclose d (parse y))
+
+open Classical in
+/-- At the horizon the event is a crossing now or coverage of a recorded view. -/
+theorem unionProbability_zero (parse : Y → View) (τ : ℝ) (S : Finset View) (d : Disclosures) :
+    unionProbability parse τ S 0 d =
+      if τ ≤ meanCandidatePotential parse 0 d ∨ ∃ v ∈ S, Covered d v then 1 else 0 := by
+  rw [unionProbability]
+
+open Classical in
+/-- Before the horizon the event is a crossing now, or the event after one more disclosure. -/
+theorem unionProbability_succ (parse : Y → View) (τ : ℝ) (S : Finset View) (n : ℕ)
+    (d : Disclosures) :
+    unionProbability parse τ S (n + 1) d =
+      if τ ≤ meanCandidatePotential parse (n + 1) d then 1 else
+        𝔼 y, unionProbability parse τ S n (disclose d (parse y)) := by
+  rw [unionProbability]
+
+/-- An empty eligible database leaves exactly the threshold-crossing event. -/
+theorem unionProbability_empty (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) :
+    unionProbability parse τ ∅ n d = ledgerCrossingProbability parse τ n d := by
+  induction n generalizing d with
+  | zero => simp [unionProbability, ledgerCrossingProbability]
+  | succ n ih => simp [unionProbability, ledgerCrossingProbability, ih]
+
+variable [Nonempty Y]
 
 theorem unionProbability_mem_Icc (parse : Y → View) (τ : ℝ) (S : Finset View) (n : ℕ)
     (d : Disclosures) : unionProbability parse τ S n d ∈ Set.Icc 0 1 := by
@@ -49,14 +122,6 @@ theorem unionProbability_mem_Icc (parse : Y → View) (τ : ℝ) (S : Finset Vie
     · simp
     · exact ⟨Finset.expect_nonneg (fun y _ => (ih (disclose d (parse y))).1),
         Finset.expect_le Finset.univ_nonempty (fun y _ => (ih (disclose d (parse y))).2)⟩
-
-omit [Nonempty Y] in
-/-- An empty eligible database leaves exactly the threshold-crossing event. -/
-theorem unionProbability_empty (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) :
-    unionProbability parse τ ∅ n d = ledgerCrossingProbability parse τ n d := by
-  induction n generalizing d with
-  | zero => simp [unionProbability, ledgerCrossingProbability]
-  | succ n ih => simp [unionProbability, ledgerCrossingProbability, ih]
 
 /-- A covered eligible view makes the joint event certain even when the program stops with
 unused signing budget, since all remaining disclosures preserve coverage. -/
@@ -131,40 +196,6 @@ theorem unionScore_insert (parse : Y → View) (τ : ℝ) (S : Finset View) (v :
     unionKappaScore_insert ⟨zero_le_one, le_rfl⟩ parse τ S v n d
 
 variable {X : Type} [DecidableEq X]
-
-/-- Parsed contents of the filled, eligible addresses. Equal views coalesce. -/
-noncomputable def eligibleViews (parse : Y → View) (eligible : Finset X) (D : Database X Y) :
-    Finset View := eligible.biUnion fun i => (D i).toFinset.image parse
-
-omit [Fintype Y] [Nonempty Y] in
-/-- Separating one cell leaves the parsed views of all other eligible addresses. -/
-theorem eligibleViews_update (parse : Y → View) (eligible : Finset X)
-    (D : Database X Y) (a : X) (u : Option Y) :
-    eligibleViews parse eligible (Function.update D a u) =
-      (if a ∈ eligible then u.toFinset.image parse else ∅) ∪
-        eligibleViews parse (eligible.erase a) D := by
-  classical
-  ext v
-  simp only [eligibleViews, Finset.mem_biUnion, Finset.mem_union, Finset.mem_erase]
-  constructor
-  · rintro ⟨i, hi, hv⟩
-    by_cases he : i = a
-    · subst i
-      exact Or.inl (by simpa [hi] using hv)
-    · exact Or.inr ⟨i, ⟨he, hi⟩, by simpa [Function.update_of_ne he] using hv⟩
-  · rintro (hv | ⟨i, ⟨he, hi⟩, hv⟩)
-    · split_ifs at hv with ha
-      · exact ⟨a, ha, by simpa using hv⟩
-      · simp at hv
-    · exact ⟨i, hi, by simpa [Function.update_of_ne he] using hv⟩
-
-omit [Fintype Y] [Nonempty Y] in
-/-- Recompression at the signing address leaves the surviving eligible views unchanged. -/
-theorem eligibleViews_erase_update (parse : Y → View) (eligible : Finset X)
-    (D : Database X Y) (a : X) (u : Option Y) :
-    eligibleViews parse (eligible.erase a) (Function.update D a u) =
-      eligibleViews parse (eligible.erase a) D := by
-  simp [eligibleViews_update]
 
 /-- On an honest read the outgoing eligible set excludes the signing address for every
 recompressed content. The `κ`-score before the read may also count a candidate at that address.

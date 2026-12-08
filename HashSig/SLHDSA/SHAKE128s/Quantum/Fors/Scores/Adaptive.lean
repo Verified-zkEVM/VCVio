@@ -32,6 +32,18 @@ open ForsCoverage
 def disclose (d : Disclosures) (v : View) : Disclosures := fun i j =>
   if i = v.1 then insert (v.2 j) (d i j) else d i j
 
+/-- A disclosure inserts the revealed leaf at the signing instance and leaves every other
+instance unchanged. -/
+theorem disclose_apply (d : Disclosures) (v : View) (i : Instance) (j : Tree) :
+    disclose d v i j = if i = v.1 then insert (v.2 j) (d i j) else d i j := by
+  rw [disclose]
+
+/-- A disclosure leaves the ledger of every other instance unchanged. -/
+theorem disclose_apply_of_ne {i : Instance} {v : View} (h : i ≠ v.1) (d : Disclosures) :
+    disclose d v i = d i := by
+  funext j
+  simp [disclose_apply, h]
+
 /-- Disclosing another signature preserves each covered candidate. -/
 theorem covered_disclose {d : Disclosures} {v : View} (s : View) (h : Covered d v) :
     Covered (disclose d s) v := by

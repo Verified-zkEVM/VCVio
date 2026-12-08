@@ -73,7 +73,9 @@ private theorem RecordedSigningHistory.run₂ {D : Finset Bytes} {setup : Setup}
       obtain ⟨inside, answer⟩ := history.recorded f nonce word known
       exact ⟨inside, answer.run .instruments p _⟩⟩
 
-private theorem RecordedSigningHistory.localPost {D : Finset Bytes} {setup : Setup}
+/-- A local instrument on the workspace keeps the recorded signing history on each of its
+post-states. -/
+theorem RecordedSigningHistory.localPost {D : Finset Bytes} {setup : Setup}
     {A W : QReg} {α : Type} {records : SigningRecords} {cache : NonceCache}
     {ledger : List HashOutput} {ρ : SubState (A × Database D DigestBits)}
     (history : RecordedSigningHistory D setup records cache ledger ρ.matrix)

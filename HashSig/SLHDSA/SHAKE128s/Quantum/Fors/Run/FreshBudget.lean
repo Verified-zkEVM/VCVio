@@ -121,7 +121,7 @@ private theorem withSigningNonce_fresh_aggregate_le
   simp_rw [tsum_add, ENNReal.tsum_mul_left]
   rw [withSigningNonce_add]
   refine add_le_add contract ((withSigningNonce_mono _ _ _ (fun c' =>
-    mul_le_mul_of_nonneg_left (tsum_post_trace_le (step c') ρ) zero_le)).trans ?_)
+    mul_le_mul_of_nonneg_left (tsum_ofReal_trace_post_le (step c') ρ) zero_le)).trans ?_)
   exact le_of_eq (withSigningNonce_const _ _ _ _)
 
 private theorem kappaLiveBudget_fresh_aggregates {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)

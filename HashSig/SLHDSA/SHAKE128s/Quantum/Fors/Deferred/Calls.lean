@@ -28,6 +28,16 @@ open ForsCoverage
 noncomputable def rawBase (D : Finset Bytes) (H : D → DigestBits) : Bytes → HashOutput :=
   extendTable (R := fun _ : Bytes => HashOutput) D (fun x => bitsEquiv.symm (H x))
 
+/-- Inside the domain the decoded table reads the additive table. -/
+@[simp] theorem rawBase_val (D : Finset Bytes) (H : D → DigestBits) (x : D) :
+    rawBase D H x.1 = bitsEquiv.symm (H x) := by
+  rw [rawBase, extendTable_subtype]
+
+/-- Outside the domain the decoded table reads the stock default. -/
+theorem rawBase_of_notMem (D : Finset Bytes) (H : D → DigestBits) {x : Bytes} (hx : x ∉ D) :
+    rawBase D H x = Classical.arbitrary HashOutput := by
+  simp only [rawBase, extendTable, hx, dite_false]
+
 /-- Read a raw base-table entry without disturbing the held register, and return a
 classical function of the 30-byte answer. Off-domain inputs use the stock default. -/
 noncomputable def coverageRead {α : Type} (D : Finset Bytes) (W : QReg) (input : Bytes)
@@ -36,6 +46,22 @@ noncomputable def coverageRead {α : Type} (D : Finset Bytes) (W : QReg) (input 
     (QComp.callBasis (spec := qromSpec D DigestBits) () W ((⟨input, hp⟩ : D), 0)
       (fun p _ => p.2)).bind fun y => QuantumComp₂.pure (observe (bitsEquiv.symm y))
   else QuantumComp₂.pure (observe (Classical.arbitrary HashOutput))
+
+/-- Inside the domain the coverage read is one basis read of the input's cell. -/
+theorem coverageRead_of_mem {α : Type} (D : Finset Bytes) (W : QReg) {input : Bytes}
+    (observe : HashOutput → α) (hp : input ∈ D) :
+    coverageRead D W input observe =
+      (QComp.callBasis (spec := qromSpec D DigestBits) () W ((⟨input, hp⟩ : D), 0)
+        (fun p _ => p.2)).bind fun y => QuantumComp₂.pure (observe (bitsEquiv.symm y)) := by
+  rw [coverageRead, dite_eq_left hp]
+
+/-- Outside the domain the coverage read returns the observation of the stock default without a
+query. -/
+theorem coverageRead_of_notMem {α : Type} (D : Finset Bytes) (W : QReg) {input : Bytes}
+    (observe : HashOutput → α) (hp : input ∉ D) :
+    coverageRead D W input observe =
+      QuantumComp₂.pure (observe (Classical.arbitrary HashOutput)) := by
+  rw [coverageRead, dite_eq_right hp]
 
 /-- The basis read returns exactly the reference answer and preserves the full held state. -/
 theorem run₂_coverageRead {α : Type} (D : Finset Bytes) (H : D → DigestBits)
@@ -95,6 +121,35 @@ noncomputable def terminalCoverageCall (D : Finset Bytes) (W : QReg) (setup : Se
     coverageRead D W (Hashing.messageInput sig.randomizer setup.pk frame) fun digest =>
       decide (FreshCoveredDigest setup (fun _ => digest) memo served forge log)
   | _, _ => QuantumComp₂.pure false
+
+open Classical in
+/-- At a framed message and a parsed signature, the terminal call reads the forged message-digest
+input and decides the fresh covered-digest predicate at the digest it reads. -/
+theorem terminalCoverageCall_of_parsed (D : Finset Bytes) (W : QReg) (setup : Setup)
+    (memo : Bytes → Digest) (served : List HashOutput) (forge : Game.Forgery)
+    (log : Game.SigningLog) {frame : Bytes} {sig : Signature}
+    (framed : forge.message.frame = some frame)
+    (parsed : Signature.fromBytes? forge.signature = some sig) :
+    terminalCoverageCall D W setup memo served forge log =
+      coverageRead D W (Hashing.messageInput sig.randomizer setup.pk frame) fun digest =>
+        decide (FreshCoveredDigest setup (fun _ => digest) memo served forge log) := by
+  rw [terminalCoverageCall, framed, parsed]
+
+/-- Without a framed message and a parsed signature, the terminal call rejects without a
+query. -/
+theorem terminalCoverageCall_of_not_parsed (D : Finset Bytes) (W : QReg) (setup : Setup)
+    (memo : Bytes → Digest) (served : List HashOutput) (forge : Game.Forgery)
+    (log : Game.SigningLog)
+    (unparsed : ∀ frame sig, forge.message.frame = some frame →
+      Signature.fromBytes? forge.signature ≠ some sig) :
+    terminalCoverageCall D W setup memo served forge log = QuantumComp₂.pure false := by
+  rw [terminalCoverageCall]
+  cases hf : forge.message.frame with
+  | none => rfl
+  | some frame =>
+    cases hs : Signature.fromBytes? forge.signature with
+    | none => rfl
+    | some sig => exact absurd hs (unparsed frame sig hf)
 
 open Classical in
 /-- The terminal call decides the stock fresh covered-digest predicate at each

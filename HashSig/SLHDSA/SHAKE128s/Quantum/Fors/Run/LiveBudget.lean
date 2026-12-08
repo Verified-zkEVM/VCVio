@@ -47,12 +47,30 @@ variable {B : ℕ} {D : Finset Bytes} {pk : PublicKey} {S : Finset Bytes}
 noncomputable def liveParse (y : DigestBits) : View :=
   MessageDigest.parse (bitsEquiv.symm y)
 
+/-- The ledger parse reads the message digest of the raw answer. -/
+theorem liveParse_apply (y : DigestBits) :
+    liveParse y = MessageDigest.parse (bitsEquiv.symm y) := by
+  rw [liveParse]
+
 /-- Backward mean coverage from the actual disclosure ledger. -/
 noncomputable def liveMean (n : ℕ) (h : List HashOutput) : ℝ :=
   meanCandidatePotential liveParse n (servedDisclosures h)
 
+/-- `liveParse` decodes through the raw-bit equivalence. -/
+theorem liveParse_eq : liveParse = fun y => MessageDigest.parse (bitsEquiv.symm y) := by
+  rfl
+
+/-- `liveMean` is the mean candidate potential at the served ledger. -/
+theorem liveMean_eq (n : ℕ) (h : List HashOutput) :
+    liveMean n h = meanCandidatePotential liveParse n (servedDisclosures h) := by
+  rfl
+
 /-- Upper bound on both current and next means at a live load guard. -/
 noncomputable def liveScale : ℝ := 1 / 2 ^ 91
+
+/-- The live load bound is `2⁻⁹¹`. -/
+theorem liveScale_eq : liveScale = 1 / 2 ^ 91 := by
+  rw [liveScale]
 
 /-- Root growth rate of one direct compressed query. -/
 noncomputable def liveRate : ℝ≥0∞ := (12 : ℝ≥0∞) ^ (2⁻¹ : ℝ)
@@ -87,6 +105,10 @@ theorem kappaLiveRate_one : kappaLiveRate 1 = liveRate := by
 
 /-- Occupied-mass reserve rate of the live `κ`-budgets per unsigned digest address. -/
 noncomputable def kappaGuardRate (κ : ℝ) : ℝ := kappaReserve κ / Fintype.card Digest
+
+/-- The reserve rate is the reserve coefficient per digest. -/
+theorem kappaGuardRate_eq (κ : ℝ) : kappaGuardRate κ = kappaReserve κ / Fintype.card Digest := by
+  rw [kappaGuardRate]
 
 /-- At `κ = 1` the reserve rate is `guardRate`. -/
 theorem kappaGuardRate_one : kappaGuardRate 1 = guardRate := by
@@ -216,7 +238,7 @@ private theorem tsum_reserve_frame_le {A : QReg} {ι : Type} {U : ι → QReg}
   exact add_le_add (by
     simpa only [DSubInstrument.matrix_post] using QuantumRuntime.tsum_potential_frame_le
       (occupancyFactor (Y := DigestBits) mask) op ρ.posSemidef)
-    (mul_le_mul_right (tsum_post_trace_le _ _) _)
+    (mul_le_mul_right (tsum_ofReal_trace_post_le _ _) _)
 
 private theorem local_step {κ : ℝ} (scope : SigningScope D pk S)
     {A : QReg} (op : LocalSig.instruments.{0}.Op A) (r n : ℕ)
@@ -234,7 +256,8 @@ private theorem local_step {κ : ℝ} (scope : SigningScope D pk S)
     refine add_le_add ?_ (mul_le_mul_right hreserve _)
     simpa only [post, DSubInstrument.matrix_post] using score
   · simp only [kappaLiveBudget, tsum_add, ENNReal.tsum_mul_left]
-    exact add_le_add (mul_le_mul_right (tsum_post_trace_le _ _) _) (mul_le_mul_right hreserve _)
+    exact add_le_add (mul_le_mul_right (tsum_ofReal_trace_post_le _ _) _)
+      (mul_le_mul_right hreserve _)
 
 private theorem direct_step {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
     (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
@@ -352,7 +375,9 @@ theorem liveValue_relabel_le (scope : SigningScope D pk S) {A : QReg}
   simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
     kappaLiveValue_relabel_le (κ := 1) scope W e r n c h h' ρ disclosures
 
-private theorem initial_score_eq_zero {κ : ℝ} (eligible : Finset D) (n : ℕ)
+/-- The joint `κ`-score of the ledger parse vanishes on the empty database: no eligible view is
+recorded, and the mean candidate potential never reaches the threshold `2`. -/
+theorem kappaDatabaseScore_liveParse_empty {κ : ℝ} (eligible : Finset D) (n : ℕ)
     (h : List HashOutput) :
     kappaDatabaseScore κ liveParse 2 n (servedDisclosures h) eligible Database.empty = 0 := by
   have crossing (m : ℕ) (d : Disclosures) : ledgerCrossingProbability liveParse 2 m d = 0 := by
@@ -397,7 +422,7 @@ theorem kappaLiveBudget_init_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (scope : S
   have initialScore : QuantumRuntime.potential (kappaLiveFactor κ (cacheEligible D pk c) n [])
       initial.matrix = 0 := by
     exact databasePotential_init_eq_zero _ (kappaLiveScore_nonneg hκ _ _ _)
-      (initial_score_eq_zero _ _ _) ρ
+      (kappaDatabaseScore_liveParse_empty _ _ _) ρ
   have htrace : traceMass initial ≤ 1 :=
     ENNReal.ofReal_le_one.mpr initial.trace_re_le_one
   have hreserve : reserve (scope.unsigned c) r initial ≤ r := by

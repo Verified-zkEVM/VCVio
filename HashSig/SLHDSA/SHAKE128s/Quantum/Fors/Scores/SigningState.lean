@@ -348,3 +348,51 @@ theorem freshReadWeight_overflow_le (enc : Y ≃ HashOutput) (n : ℕ) (d : Disc
     overflowProbability_read_le enc n d 0 v
 
 end SLHDSA.SHAKE128s.AdaptiveFors
+
+/-! ## Order and linearity of the diagonal weight -/
+
+namespace SLHDSA.SHAKE128s.AdaptiveFors
+
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] {W : QReg}
+
+/-- A pointwise larger diagonal score has at least the weight on a positive state. -/
+theorem databaseWeight_mono {w v : Database X Y → ℝ} (le : ∀ db, w db ≤ v db)
+    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ} (pos : ρ.PosSemidef) :
+    databaseWeight w ρ ≤ databaseWeight v ρ :=
+  Finset.sum_le_sum fun j _ =>
+    mul_le_mul_of_nonneg_right (le _) (Complex.nonneg_iff.mp (pos.diag_nonneg (i := j))).1
+
+/-- The zero operator carries no database weight. -/
+@[simp]
+theorem databaseWeight_zero (w : Database X Y → ℝ) :
+    databaseWeight w (0 : Matrix (W × Database X Y) (W × Database X Y) ℂ) = 0 := by
+  simp [databaseWeight]
+
+/-- The database weight of a sum of scores is the sum of their weights. -/
+theorem databaseWeight_add (w v : Database X Y → ℝ)
+    (ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ) :
+    databaseWeight (fun db => w db + v db) ρ = databaseWeight w ρ + databaseWeight v ρ := by
+  simp only [databaseWeight, add_mul, Finset.sum_add_distrib]
+
+/-- The database weight of a scaled score is the scaled weight. -/
+theorem databaseWeight_const_mul (k : ℝ) (w : Database X Y → ℝ)
+    (ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ) :
+    databaseWeight (fun db => k * w db) ρ = k * databaseWeight w ρ := by
+  simp only [databaseWeight, Finset.mul_sum, mul_assoc]
+
+/-- The weight of a nonnegative score plus a nonnegative multiple of another nonnegative score is
+the potential of the first square-root factor plus the multiple of the potential of the second. -/
+theorem ofReal_databaseWeight_add_mul [DecidableEq Y] (w v : Database X Y → ℝ) (hw : ∀ db, 0 ≤ w db)
+    (hv : ∀ db, 0 ≤ v db) {k : ℝ} (hk : 0 ≤ k)
+    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ} (pos : ρ.PosSemidef) :
+    ENNReal.ofReal (databaseWeight (fun db => w db + k * v db) ρ) =
+      QuantumRuntime.potential (diagonal fun db => (√(w db) : ℂ)) ρ +
+        ENNReal.ofReal k * QuantumRuntime.potential (diagonal fun db => (√(v db) : ℂ)) ρ := by
+  have split : databaseWeight (fun db => w db + k * v db) ρ =
+      databaseWeight w ρ + k * databaseWeight v ρ := by
+    simp only [databaseWeight, add_mul, Finset.sum_add_distrib, Finset.mul_sum, mul_assoc]
+  rw [split, ENNReal.ofReal_add (databaseWeight_nonneg w hw pos)
+      (mul_nonneg hk (databaseWeight_nonneg v hv pos)), ENNReal.ofReal_mul hk,
+    ofReal_databaseWeight_eq_potential w hw, ofReal_databaseWeight_eq_potential v hv]
+
+end SLHDSA.SHAKE128s.AdaptiveFors
