@@ -7,6 +7,14 @@ public meta import Lean.Widget.InteractiveCode
 public meta import Examples.Widgets.GameHop.Anchor
 public meta import Examples.Widgets.GameHop.Model
 
+/-!
+# Text and code for game-hop diagrams
+
+Resolves the `TextSource` and `CodeSnippet` values of a diagram to the text, code, signatures and
+documentation that it displays, each with the source location it reveals. A declaration that has
+not finished elaborating is located by searching the current document's source.
+-/
+
 public meta section
 
 namespace VCVioWidgets

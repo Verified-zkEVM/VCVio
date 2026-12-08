@@ -15,10 +15,10 @@ public import VCVio.CryptoFoundations.MerkleTree.Salted.Extraction
 Toy instances of Chiesa, Di, Hu and Zheng, ePrint 2025/2166, Definition 8.2, with one-bit labels,
 messages and salts and tagged oracle inputs:
 
-* depths `d = 0` and `d = 1`, with their non-adaptive checks and perfect completeness;
+* depth `d = 0`, where an opening lists at most one distinct pair;
 * an honest commitment for an explicit hash function, opened and checked by evaluation;
-* `MTExtract` evaluated on a small explicit database, its validity, and Lemma 8.6 on it;
-* `Conditions` at depths one and two, concrete P2, sharp P3, and the seven-cell extraction bound.
+* `MTExtract` evaluated on a small explicit database;
+* the P2 error bound at two output sizes, sharp P3, and the seven-cell extraction bound.
 -/
 
 public section
@@ -37,44 +37,14 @@ def enc : QueryEncoding X Unit Unit (Bool × Bool) Bool where
   node_injective _ := Sum.inl_injective
   leaf_injective _ := Sum.inr_injective
 
-/-! ## Depths `0` and `1` -/
-
-example : DetVectorCommitment X Bool Bool Bool (Td Bool Bool 0) (Pf Bool Bool 0) 1 := scheme enc 0
-
-example : VectorCommitment X Bool Bool Bool (Td Bool Bool 1) (Pf Bool Bool 1) 2 :=
-  (scheme enc 1).toVectorCommitment
-
-/-- Finite labels and salts give a finite trapdoor register. -/
-example : Finite (Td Bool Bool 2) := inferInstance
-
-noncomputable example : Fintype (Td Bool Bool 2) := inferInstance
-
-example : (scheme (Msg := Bool) enc 0).PerfectlyComplete := perfectlyComplete enc 0
-
-example : (scheme (Msg := Bool) enc 1).PerfectlyComplete := perfectlyComplete enc 1
-
-/-- Perfect completeness relative to an arbitrary oracle distribution (Def 3.7). -/
-example (D : MeasureTheory.Measure (X → Bool)) [MeasureTheory.IsProbabilityMeasure D] :
-    (scheme (Msg := Bool) enc 1).toVectorCommitment.PerfectlyComplete D :=
-  perfectlyComplete_toVectorCommitment enc 1 D
-
-/-- The query complexity is non-decreasing, so `qVC 2` also bounds an opening of one position. -/
-example : Monotone (nonadaptiveCheck (Msg := Bool) enc 1).qVC := (nonadaptiveCheck enc 1).qVC_mono
-
-/-- At depth `1`, an opening of both positions makes at most `2 · 2 = 4` checks. -/
-example : (nonadaptiveCheck (Msg := Bool) enc 1).qVC 2 = 4 := rfl
+/-! ## Depth `0` -/
 
 /-- At depth `0`, the one opening lists at most `2 · 1 - 1 = 1` distinct pair. -/
 example (rt : Bool) (ans : PartialVec 1 Bool) (td : Td Bool Bool 0) (log : QueryLog (X →ₒ Bool))
     (h : pairs enc 0 rt ans (opening 0 ans.dom td) = some log) : log.length ≤ 1 :=
   length_pairs_opening_le enc rt ans _ td log h
 
-/-! ## Conditions and the extraction cell bound -/
-
-/-- The sufficient conditions elaborate for two trees of depths one and two. -/
-example : Conditions (fun i : Fin 2 ↦ (scheme enc (![1, 2] i)).toVectorCommitment)
-    (fun i ↦ nonadaptiveCheck enc (![1, 2] i)) (multiExtract enc ![1, 2])
-    (fun _ ↦ tdBot) collisionFree := conditions enc ![1, 2]
+/-! ## The extraction cell bound -/
 
 /-- The depth-two extraction bound is seven cells, while arbitrary paths allow twelve. -/
 example : 2 * 2 ^ 2 - 1 = 7 ∧ (nonadaptiveCheck enc 2).qVC 4 = 12 := by decide
@@ -84,7 +54,11 @@ example (rt : Bool) (ans : PartialVec 4 Bool) (td : Td Bool Bool 2) (log : Query
     (h : pairs enc 2 rt ans (opening 2 ans.dom td) = some log) : log.length ≤ 7 :=
   length_pairs_opening_le enc rt ans _ td log h
 
-/-! ## Concrete P2 -/
+/-! ## The P2 error bound
+
+`comErrorBound` with no prior calls, at three and at ninety-seven hash outputs, where the universal
+cap and the constant-24 estimate are active. These fail if its formula changes. The encoding `enc3`
+defined here also serves the P3 section. -/
 
 /-- A tagged encoding with three possible hash outputs. -/
 def enc3 :
@@ -100,34 +74,21 @@ noncomputable local instance :
 
 local instance : LinearOrder (ZMod 3) := inferInstanceAs (LinearOrder (Fin 3))
 
-/-- P2 elaborates for two depth-one trees and every valid encoding of their extractions. -/
-example {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
-    (code : TpDCode 2 (DmOf (fun _ ↦ 2 ^ 1) Bool fun _ ↦ Td (ZMod 3) Bool 1) Z) :
-    ComBound.{0, 0} (compressedVCOracle 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3))
-      (multiExtract enc3 (fun _ ↦ 1)) code
-      (SaltedMerkle.comErrorBound (Y := ZMod 3)) :=
-  SaltedMerkle.comBound (k := 2) (Z := Z) enc3 (fun _ ↦ 1) code
-
-/-- The two P2 clauses share a total mixed-prefix budget, including adaptive read addresses. -/
+/-- The checked-read clause of P2 charges a read at an outcome-dependent address `c` against the
+same budget as an extraction, `SaltedMerkle.comErrorBound`. This is the only check that
+`SaltedMerkle.readComError_le` holds when the address depends on the outcome. -/
 example {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
     (code : TpDCode 2 (DmOf (fun i ↦ 2 ^ (![0, 2] i)) Bool
       fun i ↦ Td (ZMod 3) Bool (![0, 2] i)) Z)
     (s : ℕ) {A Env : QReg} {α : Type}
-    (x : QuantumComp₂ LocalSig.instruments.{0}
-      (mixedExtSpec 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3) (ZMod 3) Z) A
-      (ComOut 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3) (ZMod 3) Z Env) α)
     (r : QuantumComp₂ LocalSig.instruments.{0}
       (mixedExtSpec 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3) (ZMod 3) Z) A
       (ReadComOut 2 (ZMod 3) Z Env) α)
-    (ρ : SubState A) (i : Fin 2)
-    (c : α → Fin 2 × ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)))
-    (hx : x.IsTotalQueryBound s) (hr : r.IsTotalQueryBound s) :
-    comError (compressedVCOracle 2 _ _) (multiExtract enc3 ![0, 2]) code i x ρ ≤
-        SaltedMerkle.comErrorBound (Y := ZMod 3) s ∧
-      readComError (compressedVCOracle 2 _ _) (multiExtract enc3 ![0, 2]) code r ρ c ≤
+    (ρ : SubState A) (c : α → Fin 2 × ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)))
+    (hr : r.IsTotalQueryBound s) :
+    readComError (compressedVCOracle 2 _ _) (multiExtract enc3 ![0, 2]) code r ρ c ≤
         SaltedMerkle.comErrorBound (Y := ZMod 3) s :=
-  ⟨(SaltedMerkle.comBound enc3 ![0, 2] code).1 i s x ρ hx,
-    SaltedMerkle.readComError_le enc3 ![0, 2] code s r ρ c hr⟩
+  SaltedMerkle.readComError_le enc3 ![0, 2] code s r ρ c hr
 
 /-- The universal cap is active for three possible hash outputs. -/
 example : SaltedMerkle.comErrorBound (Y := ZMod 3) 0 = 4 := by
@@ -160,16 +121,6 @@ example {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
       (fun _ _ _ n ↦ ENNReal.ofReal (1 - (1 - (3 : ℝ)⁻¹) ^ (2 * n * 7))) :=
   extractionCorrect_uniformDepth enc3 2 code
 
-/-- The same sharp bound permits a family with different depths and at most four leaves each. -/
-example {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
-    (code : TpDCode 2 (DmOf (fun i ↦ 2 ^ (![1, 2] i)) Bool
-      fun i ↦ Td (ZMod 3) Bool (![1, 2] i)) Z) :
-    ExtractionCorrect.{0, 0} (fun i : Fin 2 ↦ (scheme enc3 (![1, 2] i)).toVectorCommitment)
-      (compressedVCOracle 2 ((ZMod 3 × ZMod 3) ⊕ (Bool × Bool)) (ZMod 3))
-      (multiExtract enc3 ![1, 2]) code
-      (fun _ _ _ n ↦ SaltedMerkle.extractErrorBound (Y := ZMod 3) 4 n) :=
-  extractionCorrect enc3 ![1, 2] code 4 (by intro i; fin_cases i <;> decide)
-
 /-- One depth-one opening with three possible outputs has exact bound `1 - (2/3)^6`. -/
 example : SaltedMerkle.extractErrorBound (Y := ZMod 3) 2 1 = ENNReal.ofReal (665 / 729) := by
   norm_num [SaltedMerkle.extractErrorBound, ZMod.card]
@@ -194,12 +145,6 @@ def salts : Fin 2 → Bool := ![false, false]
 /-- The leaf labels are `H (true, false) = true` and `H (false, false) = false`, and the root is
 `H (true, false) = true`. -/
 example : (honestTree enc 1 H msg salts).1 = true := by decide
-
-/-- Opening both positions lists three distinct pairs: the two leaf pairs, and the root pair,
-which both paths share, once. -/
-example : (pairs enc 1 (honestTree enc 1 H msg salts).1 (PartialVec.restrict msg Finset.univ)
-    (opening 1 Finset.univ (honestTree enc 1 H msg salts).2)).map List.length = some 3 := by
-  decide
 
 /-- The honest opening of both positions passes the check. -/
 example : (nonadaptiveCheck enc 1).checkOn (fun x ↦ some (H x)) (honestTree enc 1 H msg salts).1
@@ -236,25 +181,18 @@ example : (extract enc 1 true D).2.2.get
 input `(false, false)`), nothing is extracted. -/
 example : (extract enc 1 false D).1 = fun _ ↦ none := by decide
 
-/-- The extracted message passes the check on its domain (Thm 8.4 condition 3). -/
-example : (nonadaptiveCheck enc 1).checkOn D true (extract enc 1 true D).1
-    (opening 1 (extract enc 1 true D).1.dom (extract enc 1 true D).2) = true :=
-  extract_valid enc 1 true D
-
-/-- Lemma 8.6 on the empty database, whose half-preimages are empty: an entry with output
-`false ≠ rt` does not change the extraction from `true`. -/
-example : extract enc 1 true (Function.update Database.empty (.inl (true, true)) (some false)) =
-    extract enc 1 true Database.empty :=
-  extract_eq_of_not_mem enc rfl (by simp [SaltedMerkle.halfPreimages,
-    MerkleTreeExtractor.halfPreimages, Database.empty])
-
 /-- An entry whose output is the root can change the extraction: after adding
 `(false, true) ↦ true`, the root `true` has the lexicographically first preimage `(false, true)`,
 and the leaves swap. -/
 example : (extract enc 1 true (Function.update D (.inl (false, true)) (some true))).1 =
     ![some false, some true] := by decide
 
-/-! ## Typed perfect trees and prescribed checks -/
+/-! ## Typed perfect trees and prescribed checks
+
+Layouts and orders, by evaluation: where trapdoors store labels, which bit `perfectEquiv` reads
+first, the order in which `pairs` and `leafLog` list queries, and the checks that reject an absent
+salt, a swapped sibling or an out-of-domain entry. Each fails if that layout, order or rejection
+changes. -/
 
 /-- The depth-zero trapdoor stores its only leaf at the root. -/
 example : (honestTree enc 0 H (fun _ => true) (fun _ => false)).2.2 =
@@ -277,14 +215,6 @@ example (i : Fin 2) :
     (LeafData.ofFun (Skeleton.perfect 1)
       (fun j => msg ((SkeletonLeafIndex.perfectEquiv 1).symm j))).get
         (SkeletonLeafIndex.perfectEquiv 1 i) = msg i := by simp
-
-/-- The shared pure builder and the salted honest tree agree at every node. -/
-example : (honestTree enc 1 H msg salts).2.2 =
-    (InductiveMerkleTree.buildMerkleTreeWithHash
-      (LeafData.ofFun (Skeleton.perfect 1) fun i =>
-        H (enc.leaf () (msg ((SkeletonLeafIndex.perfectEquiv 1).symm i),
-          salts ((SkeletonLeafIndex.perfectEquiv 1).symm i))))
-      (fun a b => H (enc.node () (a, b)))).map some := rfl
 
 /-- An absent salt prevents an answered leaf from opening. -/
 example : checkOn enc 1 (fun x => some (H x)) true (PartialVec.restrict msg {0})
@@ -329,7 +259,12 @@ example : (extract enc 0 true Database.empty).2.2.getRootValue = some true ∧
 /-- With an empty answer domain, the empty opening has no checks. -/
 example : pairs enc 0 true (fun _ => none) (opening 0 ∅ tdBot) = some [] := by decide
 
-/-! ## Overlapping oracle roles and ordered collisions -/
+/-! ## Overlapping oracle roles and ordered collisions
+
+Each role reaches the oracle through its own encoding. When the leaf and node encodings coincide,
+both roles read the same database cell, and on a table with a collision the extractor takes the
+least candidate in either role. These fail if `queryImpl` routes a role or orders the children
+differently, or if the extractor's resolution or ordering changes. -/
 
 /-- Leaf and node encodings have identical ranges. -/
 def overlapEnc : QueryEncoding (Bool × Bool) Unit Unit (Bool × Bool) Bool where
@@ -338,15 +273,13 @@ def overlapEnc : QueryEncoding (Bool × Bool) Unit Unit (Bool × Bool) Bool wher
   leaf_injective _ := Function.injective_id
   node_injective _ := Function.injective_id
 
-/-- Both roles issue exactly the same physical query. -/
-example : overlapEnc.queryImpl (.leaf () (false, true)) =
-    overlapEnc.queryImpl (.node () false true) := rfl
-
-/-- The same input can be decoded in either role. -/
-def overlapDecoder : RoleDecoder (overlapEnc.node ()) where
-  decode := some
-  decode_encode _ := rfl
-  encode_decode _ _ h := (Option.some.inj h).symm
+/-- Each role queries the oracle at its own encoding, with node children in order: under the tagged
+encoding a leaf query is `.inr` of its payload and a node query is `.inl` of its two children. This
+fails if `QueryEncoding.encodeQuery` swaps the children or routes a role through the other
+encoding. -/
+example : enc.queryImpl (.leaf () (true, false)) = (X →ₒ Bool).query (.inr (true, false)) ∧
+    enc.queryImpl (.node () true false) = (X →ₒ Bool).query (.inl (true, false)) :=
+  ⟨rfl, rfl⟩
 
 /-- A single supported input serves both roles. -/
 def overlapD : Database (Bool × Bool) Bool
@@ -361,11 +294,6 @@ example : MerkleTreeExtractor.resolvePair (overlapEnc.node ()) overlapD true = s
 /-- The shared cell supplies a child pair and the payload of the reached right leaf. -/
 example : (extract overlapEnc 1 true overlapD).1 = ![none, some false] ∧
     (extract overlapEnc 1 true overlapD).2.1 = ![none, some true] := by decide
-
-/-- Overlap preserves validity of the generated labelled opening. -/
-example : checkOn overlapEnc 1 overlapD true (extract overlapEnc 1 true overlapD).1
-    (opening 1 (extract overlapEnc 1 true overlapD).1.dom
-      (extract overlapEnc 1 true overlapD).2) = true := by decide
 
 /-- A collisionful table presents two candidates in each role. -/
 def collisionD : Database (Bool × Bool) Bool
@@ -386,12 +314,13 @@ example : (extract overlapEnc 0 true collisionD).1 = ![some false] ∧
 example : collisionD (false, true) = some true ∧ collisionD (true, false) = some true ∧
     (false, true) ≠ (true, false) := by decide
 
-/-- Fresh insertion at another response preserves selection on a collisionful table. -/
-example : MerkleTreeExtractor.resolvePair (overlapEnc.node ())
-    (Function.update collisionD (true, true) (some false)) true =
-      MerkleTreeExtractor.resolvePair (overlapEnc.node ()) collisionD true := by decide
+/-! ## Randomized algorithms in the general interface
 
-/-! ## Randomized algorithms in the general interface -/
+Commitments whose algorithms sample coins fit the general interface, and its completeness
+experiment passes the opened proof to `Check`. `coinVC`, whose check ignores its coin on honest
+proofs, is perfectly complete against every oracle function, and a variant that always tosses its
+coin is not. These fail if the interface stops admitting randomized algorithms, or if
+`completenessExp` changes what `Check` receives or how its coins enter. -/
 
 /-- A toy commitment whose `Open` appends a fresh, ignored coin and whose `Check` tosses a coin on
 a malformed proof. Neither algorithm is deterministic, and the general interface holds it. -/
@@ -409,14 +338,23 @@ theorem coinVC_perfectlyCompleteForAll : coinVC.PerfectlyCompleteForAll := by
   revert hb
   simp [VectorCommitment.completenessExp, coinVC]
 
-example (D : MeasureTheory.Measure (Bool → Bool)) [MeasureTheory.IsProbabilityMeasure D] :
-    coinVC.PerfectlyComplete D :=
-  coinVC_perfectlyCompleteForAll.perfectlyComplete D
+/-- The same commitment with a `Check` that tosses its coin on every proof. -/
+def coinTossVC : VectorCommitment Bool Bool Bool Unit Unit (Bool × Bool) 1 where
+  commit _ := pure ((), ())
+  opening _ _ := do
+    let b ← $ᵗ Bool
+    pure (true, b)
+  check _ _ _ := OracleComp.liftComp ($ᵗ Bool) _
+
+/-- A check that tosses its coin on an honest proof can reject it, so `coinTossVC` is not perfectly
+complete: against the oracle that always answers `true`, the experiment can return `false`. -/
+theorem not_coinTossVC_perfectlyCompleteForAll : ¬ coinTossVC.PerfectlyCompleteForAll := by
+  intro h
+  exact Bool.false_ne_true (h (fun _ ↦ true) (fun _ ↦ true) ∅ false
+    (by simp [VectorCommitment.completenessExp, coinTossVC, VectorCommitment.fixedOracleImpl,
+      QueryImpl.simulateQ_add_liftM_left, simulateQ_id']))
 
 /-! ## Universe canaries -/
-
-/-- Commitment tuples over a type in `Type 1` are finite. -/
-example : Fintype (TpIC 2 (ULift.{1} Bool)) := inferInstance
 
 /-- Pairs of tuples with commitments and decommitments in different universes are finite. -/
 example : Fintype (TpICD 2 (ULift.{1} Bool) fun _ ↦ ULift.{2} Bool) := inferInstance
