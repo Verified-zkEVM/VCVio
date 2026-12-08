@@ -362,6 +362,17 @@ lemma cacheQuery_of_ne {t' t : spec.Domain} (u : spec.Range t) (h : t' ≠ t) :
     (cache.cacheQuery t u) t' = cache t' := by
   simp [cacheQuery, h]
 
+/-- Reading a cache along an injection commutes with updating an entry in its image. -/
+theorem comap_cacheQuery {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpec.{_, v} ι'}
+    [DecidableEq ι'] (f : ι → ι') (hf : Function.Injective f) (g : ∀ t, S (f t) → R t)
+    (cache : S.QueryCache) (t : ι) (u : S (f t)) :
+    (cache.cacheQuery (f t) u).comap f g = (cache.comap f g).cacheQuery t (g t u) := by
+  ext t'
+  by_cases h : t' = t
+  · subst t'
+    simp
+  · simp [h, hf.ne h]
+
 /-- Mapping and overwriting one dependent entry commute. -/
 theorem mapAnswers_cacheQuery {R S : OracleSpec.{u, v} ι} (f : ∀ input, R input → S input)
     (cache : R.QueryCache) (input : ι) (answer : R input) :

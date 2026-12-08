@@ -8,6 +8,7 @@ module
 
 public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
+public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBadCoupling
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.ProgramLogic.Relational.SimulateQ.Resource
 
@@ -16,10 +17,10 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Resource
 
 This file imports the relational rules that compare two runs of the same computation under two
 oracle handlers, the main tool of game-hopping proofs. They cover couplings of two `simulateQ`
-runs, the identical-until-bad lemma with its ε-perturbed and state-dependent versions, and bounds
-on the probability that a bad flag is set at the end of a run. The results live in the four
-imported files `SimulateQ/Coupling.lean`, `SimulateQ/UntilBad.lean`, `SimulateQ/StateDependent.lean`
-and `SimulateQ/Resource.lean`.
+runs, also up to a bad event, the identical-until-bad lemma with its ε-perturbed and
+state-dependent versions, and bounds on the probability that a bad flag is set at the end of a run.
+The results live in the five imported files `SimulateQ/Coupling.lean`, `SimulateQ/UntilBad.lean`,
+`SimulateQ/UntilBadCoupling.lean`, `SimulateQ/StateDependent.lean` and `SimulateQ/Resource.lean`.
 
 All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`.
 
@@ -40,6 +41,11 @@ All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`
   different answers in exchange for a coupling hypothesis on every continuation.
 * `relTriple_simulateQ_run_writerT`: the `WriterT` version, for a relation on the written logs
   that holds at `1` and is preserved by multiplication.
+* `relTriple_simulateQ_run_until_bad`: if one query to each of two stateful handlers can be
+  coupled so that the first state becomes bad, or the answers are equal in related states, and
+  the first handler keeps bad states bad, then the two runs of any computation are coupled up to
+  the bad event. `measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple` bounds the total
+  variation of the outputs by the probability that the first run ends in a bad state.
 * `measureETVDist_simulateQ_run'_le_prEvent_bad`: identical until bad. If two handlers agree on
   steps between good states and keep bad states bad, the outputs of the two runs are within the
   probability of ending in a bad state in total variation. The handlers may differ on the step

@@ -7,9 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Scheme
-public import HashSig.SLHDSA.SHAKE128s.Proof.GameBridge
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.ForsSignatureWitness
-import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
+import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 
 /-!
 # Verification with a fixed oracle table
@@ -40,7 +38,9 @@ private theorem fixed_run {α : Type} (F : QueryImpl (Game.World FIPS205.Answer)
     simp only [simulateQ_bind, simulateQ_spec_query]
     exact ih _
 
-private theorem fixed_verify (F : QueryImpl (Game.World FIPS205.Answer) Id)
+/-- Running the FIPS 205 verifier against a fixed table equals the typed SHAKE-128s verifier
+reading that table through `paperTable`. -/
+theorem fixed_verify (F : QueryImpl (Game.World FIPS205.Answer) Id)
     (pk : PublicKey) (request : Message) (wire : Bytes) :
     simulateQ F (FIPS205.scheme.verify (Bridge.pkMap pk) request wire) =
       @Scheme.verify Id Id.instMonad (paperTable F).toHasQuery pk request wire := by

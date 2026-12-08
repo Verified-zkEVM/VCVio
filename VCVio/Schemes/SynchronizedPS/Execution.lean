@@ -75,7 +75,8 @@ theorem fixedView_sound {F T G₁ G₂ Gₜ : Type} [Field F]
   have hv := z.1.evaluate_headD
     (sourceReceived (initialInput g₁ g₂ (publicKeyOf g₂ (x, y))).groups
       (fun t => ρ t • g₁) (fun tm => (x + y * tm.2) • (ρ tm.1 • g₁)) z.2)
-    (by intro s; cases s <;> exact weightedFixedRun_valid A _ _ _ z hz _) false
+    (weightedFixedRun_valid A (publicKeyOf g₂ (x, y)) (fun t => ρ t • g₁)
+      (fun tm => (x + y * tm.2) • (ρ tm.1 • g₁)) z hz) false
   let basis : List (F × F × F) := (1, 0, 0) :: z.2.map
     (Sum.elim (fun t => (ρ t, 0, 0)) (fun tm => (0, ρ tm.1, ρ tm.1 * tm.2)))
   have hb : (sourceReceived (initialInput g₁ g₂ (publicKeyOf g₂ (x, y))).groups

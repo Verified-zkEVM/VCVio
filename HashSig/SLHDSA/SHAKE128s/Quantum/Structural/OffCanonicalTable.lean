@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
+import HashSig.SLHDSA.SHAKE128s.Proof.FreshHitBound
 import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
 
 /-!
@@ -82,7 +83,7 @@ theorem sum_indicator_truncationMatch_le (eligible : X → Prop) (target : X →
       simp [truncationMatch, hx]
     rw [he]
     let : MeasurableSpace HashOutput := ⊤
-    have h := RandomizerGate.prob_truncate_eq (target x)
+    have h := FreshHitBound.prob_truncate_eq (target x)
     rw [prEvent_eq_evalDist_of_discrete, SampleableType.evalDist_uniformSample,
       uniformOn_univ_apply_setOf] at h
     have hr := congrArg ENNReal.toReal h

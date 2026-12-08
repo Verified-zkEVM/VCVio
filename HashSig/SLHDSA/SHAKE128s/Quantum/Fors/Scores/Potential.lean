@@ -8,17 +8,16 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 public import Mathlib.Algebra.Order.BigOperators.Expect
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 
 /-!
 # Backward potentials for FORS coverage
 
 The horizon counts fresh independent digest draws. The value at zero is the terminal
-coverage test. The one-step increase in that test records first completion, since
-disclosing leaves preserves coverage. A concave score bounds the effect of an honest
-compressed read by a linear occupied-mass charge. The optional threshold compares the
-mean candidate potential with a cutoff at each prefix of the independent disclosure tree.
-The SHAKE-128s coverage bound controls the mean with a separate guard on disclosed leaves.
+coverage test. A concave score bounds the effect of an honest compressed read by a linear
+occupied-mass charge (`coverageScore_read_le`, from `Quantum.weighted_read_drift`). The
+optional threshold compares the mean candidate potential with a cutoff at each prefix of the
+independent disclosure tree. The SHAKE-128s coverage bound controls the mean with a separate
+guard on disclosed leaves.
 -/
 
 public section
@@ -56,54 +55,6 @@ theorem meanCandidatePotential_succ (parse : Y → View) (n : ℕ) (d : Disclosu
       𝔼 y, meanCandidatePotential parse n (disclose d (parse y)) :=
   Finset.expect_comm Finset.univ Finset.univ _
 
-/-- Probability that the very next independent read first completes the candidate. -/
-noncomputable def nextCompletion (parse : Y → View) (v : View) (d : Disclosures) : ℝ := by
-  classical exact 𝔼 y, if ¬ Covered d v ∧ Covered (disclose d (parse y)) v then (1 : ℝ) else 0
-
-private theorem nextCompletion_eq_sub (parse : Y → View) (v : View) (d : Disclosures) :
-    nextCompletion parse v d =
-      (𝔼 y, coveredIndicator v (disclose d (parse y))) - coveredIndicator v d := by
-  classical
-  rw [← Fintype.expect_const (ι := Y) (coveredIndicator v d), ← Finset.expect_sub_distrib]
-  apply Finset.expect_congr rfl
-  intro y _
-  by_cases h : Covered d v
-  · simp [coveredIndicator, h, covered_disclose _ h]
-  · simp [coveredIndicator, h]
-
-private theorem firstCompletion_eq_increment (parse : Y → View) (v : View) (n : ℕ)
-    (d : Disclosures) :
-    disclosureAverage parse (nextCompletion parse v) n d =
-      completionPotential parse v (n + 1) d - completionPotential parse v n d := by
-  induction n generalizing d with
-  | zero => exact nextCompletion_eq_sub parse v d
-  | succ n ih =>
-    change (𝔼 y, disclosureAverage _ _ n (disclose d (parse y))) =
-      (𝔼 y, completionPotential _ _ (n + 1) (disclose d (parse y))) -
-      (𝔼 y, completionPotential _ _ n (disclose d (parse y)))
-    simp_rw [ih]
-    exact Finset.expect_sub_distrib ..
-
-/-- The sum of the first-completion probabilities equals the final coverage probability
-minus initial coverage, for every ledger, horizon and fixed target. -/
-theorem sum_firstCompletion (parse : Y → View) (v : View) (p : ℕ) (d : Disclosures) :
-    ∑ n ∈ Finset.range p, disclosureAverage parse (nextCompletion parse v) n d =
-      completionPotential parse v p d - coveredIndicator v d := by
-  induction p with
-  | zero => simp [completionPotential, disclosureAverage]
-  | succ p ih => rw [Finset.sum_range_succ, ih, firstCompletion_eq_increment]; ring
-
-/-- An honest compressed read from a wholly empty signer cell preserves the backward
-potential in expectation, including its incoming subnormalized mass. -/
-theorem weighted_read_empty [DecidableEq Y] (parse : Y → View) (fallback : Y)
-    (v : View) (n : ℕ) (d : Disclosures) (z : ℂ) :
-    ∑ y, completionPotential parse v n (disclose d (parse y)) *
-        readMass fallback {y} (Pi.single none z) =
-      completionPotential parse v (n + 1) d * ‖z‖ ^ 2 := by
-  simp only [readMass_empty, Finset.card_singleton, Nat.cast_one, completionPotential,
-    disclosureAverage, Fintype.expect_eq_sum_div_card, div_eq_mul_inv, ← Finset.sum_mul]
-  ring
-
 /-- Every backward value is a probability, for any initial ledger. -/
 theorem completionPotential_mem_Icc (parse : Y → View) (v : View) (n : ℕ) (d : Disclosures) :
     completionPotential parse v n d ∈ Set.Icc 0 1 := by
@@ -115,94 +66,6 @@ theorem completionPotential_mem_Icc (parse : Y → View) (v : View) (n : ℕ) (d
       Finset.expect_le Finset.univ_nonempty (fun y _ => (ih (disclose d (parse y))).2)⟩
 
 open Quantum Matrix
-
-private theorem weighted_read [DecidableEq Y] (fallback : Y) (w : Y → ℝ) (ψ : Option Y → ℂ) :
-    ∑ y, w y * readMass fallback {y} ψ =
-      ∑ u, w (u.getD fallback) * ‖(cellCompress Y *ᵥ ψ) u‖ ^ 2 := by
-  simp only [readMass_eq, Finset.mul_sum, Finset.mem_singleton]
-  rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro u _
-  simp [mul_ite, Finset.sum_ite_eq]
-
-private theorem weighted_empty [DecidableEq Y] (fallback : Y) (w : Y → ℝ) (z : ℂ) :
-    ∑ u, w (u.getD fallback) * ‖(cellCompress Y *ᵥ Pi.single none z) u‖ ^ 2 =
-      (𝔼 y, w y) * ‖z‖ ^ 2 := by
-  rw [← weighted_read]
-  simp only [readMass_empty, Finset.card_singleton, Nat.cast_one, Fintype.expect_eq_sum_div_card,
-    div_eq_mul_inv, ← Finset.sum_mul]
-  ring
-
-private theorem centered_cross (a b : ℂ) (w : ℝ) (hw : |w| ≤ 1) :
-    w * ‖a + b‖ ^ 2 ≤ w * ‖a‖ ^ 2 + 2 * (|w| * ‖a‖) * ‖b‖ + ‖b‖ ^ 2 := by
-  have plus := norm_add_le a b
-  have minus : ‖a‖ - ‖b‖ ≤ ‖a + b‖ := by
-    have := norm_sub_le (a + b) b
-    simpa using (sub_le_iff_le_add.mpr this)
-  have mixed : 2 * ‖a‖ * ‖b‖ ≥ ‖a‖ ^ 2 - ‖a + b‖ ^ 2 := by
-    by_cases h : ‖b‖ ≤ ‖a‖
-    · nlinarith [pow_le_pow_left₀ (sub_nonneg.mpr h) minus 2, sq_nonneg ‖b‖]
-    · nlinarith [mul_le_mul_of_nonneg_left (le_of_not_ge h) (norm_nonneg a),
-        sq_nonneg ‖a + b‖, mul_nonneg (norm_nonneg a) (norm_nonneg b)]
-  rcases le_total 0 w with h | h
-  · rw [abs_of_nonneg h] at *
-    nlinarith [mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _) plus 2) h,
-      mul_le_mul_of_nonneg_right hw (sq_nonneg ‖b‖)]
-  · rw [abs_of_nonpos h]
-    nlinarith [mul_le_mul_of_nonpos_left mixed h, sq_nonneg ‖b‖]
-
-/-- Drift of a bounded score in an honest compressed read. The empty-sector term is
-the uniform answer mean. Coherence with occupied cells costs at most twice the product
-of the uniform standard deviation, the empty amplitude and the occupied norm. -/
-theorem weighted_read_drift [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
-    (hw : ∀ y, w y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) :
-    let μ := 𝔼 y, w y
-    let occupied := ∑ y, ‖ψ (some y)‖ ^ 2
-    ∑ y, w y * readMass fallback {y} ψ ≤
-      μ * (∑ u, ‖ψ u‖ ^ 2) +
-        2 * Real.sqrt ((𝔼 y, (w y - μ) ^ 2) * ‖ψ none‖ ^ 2) * Real.sqrt occupied + occupied := by
-  classical
-  intro μ occupied
-  let a : Option Y → ℂ := Pi.single none (ψ none)
-  let b : Option Y → ℂ := fun u => u.elim 0 (fun y => ψ (some y))
-  let A := cellCompress Y *ᵥ a
-  let C := cellCompress Y *ᵥ b
-  let g (u : Option Y) := w (u.getD fallback) - μ
-  have hab : ψ = a + b := by ext i; cases i <;> simp [a, b]
-  have normC : ∑ u, ‖C u‖ ^ 2 = occupied := by
-    rw [show C = cellCompress Y *ᵥ b from rfl, cell_mass, Fintype.sum_option]
-    simp [occupied, b]
-  have hμ : μ ∈ Set.Icc 0 1 :=
-    ⟨Finset.expect_nonneg (fun y _ => (hw y).1),
-      Finset.expect_le Finset.univ_nonempty (fun y _ => (hw y).2)⟩
-  have hg (u) : |g u| ≤ 1 := abs_le.mpr
-    ⟨by dsimp [g]; linarith [(hw (u.getD fallback)).1, hμ.2],
-      by dsimp [g]; linarith [(hw (u.getD fallback)).2, hμ.1]⟩
-  have zeroMean : (𝔼 y, (w y - μ)) = 0 := by
-    rw [Finset.expect_sub_distrib, Fintype.expect_const, sub_self]
-  have empty : ∑ u, g u * ‖A u‖ ^ 2 = 0 := by
-    rw [show (∑ u, g u * ‖A u‖ ^ 2) = _ from weighted_empty fallback (fun y => w y - μ) (ψ none),
-      zeroMean, zero_mul]
-  have varEq : ∑ u, (|g u| * ‖A u‖) ^ 2 = (𝔼 y, (w y - μ) ^ 2) * ‖ψ none‖ ^ 2 := by
-    simp only [mul_pow, sq_abs]
-    exact weighted_empty fallback (fun y => (w y - μ) ^ 2) (ψ none)
-  have cross := Real.sum_mul_le_sqrt_mul_sqrt Finset.univ (fun u => |g u| * ‖A u‖) (fun u => ‖C u‖)
-  rw [varEq, normC] at cross
-  have drift := Finset.sum_le_sum (s := Finset.univ)
-    (fun u _ => centered_cross (A u) (C u) (g u) (hg u))
-  simp only [Finset.sum_add_distrib, empty, zero_add, normC] at drift
-  have factor (u) : 2 * (|g u| * ‖A u‖) * ‖C u‖ = 2 * (|g u| * ‖A u‖ * ‖C u‖) := by ring
-  simp_rw [factor] at drift
-  rw [← Finset.mul_sum] at drift
-  have split (u : Option Y) :
-      w (u.getD fallback) * ‖(cellCompress Y *ᵥ ψ) u‖ ^ 2 =
-        μ * ‖(cellCompress Y *ᵥ ψ) u‖ ^ 2 + g u * ‖A u + C u‖ ^ 2 := by
-    rw [hab, mulVec_add, Pi.add_apply]
-    dsimp only [A, C, g]
-    ring
-  rw [weighted_read, Finset.sum_congr rfl (fun u _ => split u), Finset.sum_add_distrib,
-    ← Finset.mul_sum, cell_mass]
-  linarith
 
 private theorem expect_centered_sq_le (w : Y → ℝ) (c : ℝ) :
     (𝔼 y, (w y - (𝔼 z, w z)) ^ 2) ≤ 𝔼 y, (w y - c) ^ 2 := by
@@ -331,58 +194,6 @@ theorem scaledCoverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → �
   rw [hmean, Finset.mul_sum, mul_add] at h
   simpa only [scaledCoverageScore, ← mul_assoc, mul_comm bound 5] using h
 
-/-- An honest signing read charges at most five times the occupied mass when the backward
-coverage probability is scored by `coverageScore`. -/
-theorem completionPotential_score_read_le [DecidableEq Y] (parse : Y → View) (v : View)
-    (n : ℕ) (d : Disclosures) (fallback : Y) (ψ : Option Y → ℂ) :
-    ∑ y, coverageScore (completionPotential parse v n (disclose d (parse y))) *
-        readMass fallback {y} ψ ≤
-      coverageScore (completionPotential parse v (n + 1) d) * (∑ u, ‖ψ u‖ ^ 2) +
-        5 * ∑ y, ‖ψ (some y)‖ ^ 2 :=
-  coverageScore_read_le fallback _ (fun _ => completionPotential_mem_Icc ..) ψ
-
-/-- Conditional variance of the candidate value across the next independent signing read. -/
-noncomputable def signingVariance (parse : Y → View) (v : View) (n : ℕ) (d : Disclosures) : ℝ :=
-  𝔼 y, ((completionPotential parse v n (disclose d (parse y)) -
-    completionPotential parse v (n + 1) d) ^ 2)
-
-/-- The honest signing-read drift for the backward FORS value on one database fibre. -/
-theorem completionPotential_read_le [DecidableEq Y] (parse : Y → View) (v : View)
-    (n : ℕ) (d : Disclosures) (fallback : Y) (ψ : Option Y → ℂ) :
-    let filled := ∑ y, ‖ψ (some y)‖ ^ 2
-    ∑ y, completionPotential parse v n (disclose d (parse y)) * readMass fallback {y} ψ ≤
-      completionPotential parse v (n + 1) d * (∑ u, ‖ψ u‖ ^ 2) +
-        2 * Real.sqrt (signingVariance parse v n d * ‖ψ none‖ ^ 2) * Real.sqrt filled + filled :=
-  weighted_read_drift fallback _ (fun _ => completionPotential_mem_Icc ..) ψ
-
-/-- Expected sum of the successive conditional variances down the independent signing tree. -/
-noncomputable def totalSigningVariance (parse : Y → View) (v : View) : ℕ → Disclosures → ℝ
-  | 0, _ => 0
-  | n + 1, d => signingVariance parse v n d +
-      𝔼 y, totalSigningVariance parse v n (disclose d (parse y))
-
-/-- Over the full independent disclosure horizon, the expected cumulative conditional
-variance equals the variance of the terminal coverage bit. -/
-theorem totalSigningVariance_eq (parse : Y → View) (v : View) (p : ℕ) (d : Disclosures) :
-    totalSigningVariance parse v p d =
-      completionPotential parse v p d * (1 - completionPotential parse v p d) := by
-  classical
-  induction p generalizing d with
-  | zero =>
-    simp only [totalSigningVariance, completionPotential, disclosureAverage, coveredIndicator]
-    split <;> norm_num
-  | succ p ih =>
-    let w (y : Y) := completionPotential parse v p (disclose d (parse y))
-    let μ := completionPotential parse v (p + 1) d
-    simp only [totalSigningVariance, signingVariance, ih]
-    change (𝔼 y, ((w y - μ) ^ 2)) + (𝔼 y, (w y * (1 - w y))) = μ * (1 - μ)
-    rw [← Finset.expect_add_distrib]
-    have algebra (y) : (w y - μ) ^ 2 + w y * (1 - w y) = w y * (1 - 2 * μ) + μ ^ 2 := by ring
-    simp_rw [algebra]
-    rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.expect_mul]
-    change μ * (1 - 2 * μ) + μ ^ 2 = _
-    ring
-
 open Classical in
 /-- Probability that the mean candidate potential reaches the threshold at any prefix of the
 remaining independent disclosures, including the present ledger. -/
@@ -410,51 +221,5 @@ theorem meanCandidatePotential_scaled_read_le [DecidableEq Y] (parse : Y → Vie
   rw [meanCandidatePotential_succ]
   exact scaledCoverageScore_read_le fallback _ bound hb
     (fun y => ⟨meanCandidatePotential_nonneg parse n _, hcap y⟩) ψ
-
-/-- The ideal probability of crossing the ledger threshold, multiplied by the threshold, is
-at most the starting mean candidate potential. The event includes every prefix, so it also
-controls crossing at a time chosen using the past independent disclosures. -/
-theorem mul_ledgerCrossingProbability_le (parse : Y → View) (threshold : ℝ) (n : ℕ)
-    (d : Disclosures) :
-    threshold * ledgerCrossingProbability parse threshold n d ≤
-      meanCandidatePotential parse n d := by
-  induction n generalizing d with
-  | zero =>
-    rw [ledgerCrossingProbability]
-    split
-    · simpa
-    · simpa using meanCandidatePotential_nonneg parse 0 d
-  | succ n ih =>
-    rw [ledgerCrossingProbability]
-    split
-    · simpa
-    · rw [Finset.mul_expect, meanCandidatePotential_succ]
-      exact Finset.expect_le_expect fun y _ => ih (disclose d (parse y))
-
-private theorem ledgerCrossingProbability_mem_Icc (parse : Y → View) (threshold : ℝ)
-    (n : ℕ) (d : Disclosures) :
-    ledgerCrossingProbability parse threshold n d ∈ Set.Icc 0 1 := by
-  induction n generalizing d with
-  | zero => rw [ledgerCrossingProbability]; split <;> simp
-  | succ n ih =>
-    rw [ledgerCrossingProbability]
-    split
-    · simp
-    · exact ⟨Finset.expect_nonneg fun y _ => (ih (disclose d (parse y))).1,
-        Finset.expect_le Finset.univ_nonempty fun y _ => (ih (disclose d (parse y))).2⟩
-
-/-- Below the threshold, an honest signing read increases the scored crossing probability by
-at most five times the occupied mass of the selected address. -/
-theorem ledgerCrossingProbability_score_read_le [DecidableEq Y] (parse : Y → View)
-    (threshold : ℝ) (n : ℕ) (d : Disclosures)
-    (hbelow : meanCandidatePotential parse (n + 1) d < threshold)
-    (fallback : Y) (ψ : Option Y → ℂ) :
-    ∑ y, coverageScore (ledgerCrossingProbability parse threshold n (disclose d (parse y))) *
-        readMass fallback {y} ψ ≤
-      coverageScore (ledgerCrossingProbability parse threshold (n + 1) d) *
-        (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
-  rw [ledgerCrossingProbability, ite_eq_right (not_le.mpr hbelow)]
-  exact coverageScore_read_le fallback _
-    (fun y => ledgerCrossingProbability_mem_Icc parse threshold n (disclose d (parse y))) ψ
 
 end SLHDSA.SHAKE128s.AdaptiveFors

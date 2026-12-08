@@ -160,15 +160,9 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
           ⟨hz, hspan, hd, Or.inr hparent⟩
       rw [subtreeRoot_isInactiveFrontier P I pp xs fillers (z + 1) i hf,
         subtreeRoot_isInactiveFrontier P I pp ys fillers (z + 1) i hf]
-    · have hp : 0 < 2 ^ z := by positivity
-      have hl : (2 * i + 1) * 2 ^ z ≤ 2 ^ h := by
-        rw [pow_succ] at hspan
-        nlinarith
-      have hr : (2 * i + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
-        rw [pow_succ] at hspan
-        nlinarith
-      have hleft := ih (2 * i) (by omega) hl (by simpa using hd)
-      have hright := ih (2 * i + 1) (by omega) hr (by
+    · have hleft := ih (2 * i) (by omega) (PerfectMerkleTree.left_child_fits hspan)
+        (by simpa using hd)
+      have hright := ih (2 * i + 1) (by omega) (PerfectMerkleTree.right_child_fits hspan) (by
         have hi : (2 * i + 1) / 2 = i := by omega
         simpa only [hi] using hd)
       change node P I pp fillers (z + 1) i

@@ -77,9 +77,19 @@ private theorem loggedNonce_freshCovered {setup : Setup} {base : Bytes → HashO
 variable {B : ℕ} {E : QReg} (D : Finset Bytes)
   (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D) (setup : Setup)
 
-private noncomputable def finishLogged {W : QReg} (U : QReg)
+/-- The terminal coverage call that reads each signed frame's nonce from the returned log. -/
+noncomputable def finishLogged {W : QReg} (U : QReg)
     (y : QuantumComp₂.Leaf W (Game.Forgery × Game.SigningLog) U) (h : List HashOutput) :=
   finishCoverage D setup (loggedNonce y.2.2) U y h
+
+/-- At the adversary's own register, `finishLogged` runs the terminal coverage call on the
+returned forgery and log, with the nonces read from that log. -/
+theorem finishLogged_mk {W : QReg} (forge : Game.Forgery) (log : Game.SigningLog)
+    (h : List HashOutput) :
+    finishLogged D setup W ⟨rfl, forge, log⟩ h =
+      terminalCoverageCall D W setup (loggedNonce log) h forge log := by
+  unfold finishLogged finishCoverage
+  rfl
 
 private noncomputable def loggedProgram (a : Adversary B E (PublicKeyCore FIPS205.core))
     (memo : Bytes → Digest) :=

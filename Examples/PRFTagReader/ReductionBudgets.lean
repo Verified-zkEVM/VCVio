@@ -64,11 +64,6 @@ private theorem fanout {I S A : Type} {target : OracleSpec I}
           ↓reduceIte] at hb ⊢
         nlinarith [Nat.sub_add_cancel (show 1 ≤ qr by omega)]
 
-/-- An actual PRF call spends one unit of the PRF-only budget. -/
-private theorem functionQuery_bound {D R : Type} (d : D) :
-    IsQueryBoundP (PRFScheme.functionQuery (R := R) d) (·.isRight) 1 := by
-  simp [PRFScheme.functionQuery]
-
 /-- The reader scans every slot, including after an earlier matching digest. -/
 private theorem reader_map_bound {Slot : Type} [Fintype Slot] (nonce : Nonce) :
     IsQueryBoundP
@@ -76,7 +71,7 @@ private theorem reader_map_bound {Slot : Type} [Fintype Slot] (nonce : Nonce) :
         (fun slot => PRFScheme.functionQuery (R := Digest) (slot, nonce)))
       (·.isRight) (Fintype.card Slot) := by
   simpa using isQueryBoundP_listMapM_const
-    (fun slot => functionQuery_bound (R := Digest) (slot, nonce))
+    (fun slot => PRFScheme.isQueryBoundP_functionQuery (R := Digest) (slot, nonce))
     (Finset.univ : Finset Slot).toList
 
 /-- A multiple-session reader queries every tag once. -/
@@ -120,7 +115,7 @@ theorem multiple_tag_bound (tag : TagId) (state : UnlinkState TagId) :
       StateT.run_pure, StateT.run_set, pure_bind]
     exact isQueryBoundP_bind (m := 1) (private_randomness_bound _) fun nonce _ => by
       simp only [bind_pure_comp, isQueryBoundP_map_iff]
-      exact functionQuery_bound _
+      exact PRFScheme.isQueryBoundP_functionQuery _
   · simp [hs]
 
 /-- A single-session tag issues at most one PRF call, including exhausted sessions. -/
@@ -135,7 +130,7 @@ theorem single_tag_bound (tag : TagId) (state : UnlinkState TagId) :
       StateT.run_pure, StateT.run_set, pure_bind]
     exact isQueryBoundP_bind (m := 1) (private_randomness_bound _) fun nonce _ => by
       simp only [bind_pure_comp, isQueryBoundP_map_iff]
-      exact functionQuery_bound _
+      exact PRFScheme.isQueryBoundP_functionQuery _
   · simp [hs]
 
 variable [Fintype TagId] [DecidableEq Digest]

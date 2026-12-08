@@ -28,7 +28,7 @@ public section
 namespace GXMSS.Interval.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
 open ProbabilityTheory MeasureTheory
-open PRFScheme.QuerySimulation PRFScheme.ResponseQueries
+open PRFScheme
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- Signing with the randomizers fetched from the function oracle. At an active epoch it queries
