@@ -609,7 +609,6 @@ private theorem chainSpliceView_successful_record_signature
         (splicedEndpoints P pp guess response starts) fillers ep wr ∧
       enc.encode pp msg wr.2 ep = some wr.1 := by
   classical
-  unfold ExperimentResult at out
   rw [chainSpliceView_eq_context] at hout
   change out ∈ MonadAttach.support
     ((fun result : ChainSpliceResult PP H M R h v =>
