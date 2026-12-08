@@ -215,11 +215,6 @@ example : natBoolRangeDecEq 0 true true = .isTrue rfl := rfl
 
 set_option synthInstance.maxHeartbeats 2000 in
 -- A reintroduced search loop must fail here rather than eventually succeed (VCVio#772).
-/-- Summed specifications combine both components' equality data computably. -/
-example : ∀ t, DecidableEq (((ℕ →ₒ Bool) + unifSpec).Range t) := inferInstance
-
-set_option synthInstance.maxHeartbeats 2000 in
--- A reintroduced search loop must fail here rather than eventually succeed (VCVio#772).
 example : decide ((.inr 3 : ((ℕ →ₒ Bool) + unifSpec).Domain) = .inr 3) = true := rfl
 
 set_option synthInstance.maxHeartbeats 2000 in
@@ -319,7 +314,11 @@ end sums
 
 end spellings
 
-/-! ## Specifications above `Type 0` -/
+/-! ## Specifications above `Type 0`
+
+The same searches with indices and answers in `Type (u + 1)` and `Type (u + 2)`: `ofFn` ranges
+reduce, `∀`-hypotheses match, sums combine, and the classical fallback stays inside the bound. They
+fail if one of those instances or reductions holds only at `Type 0`. -/
 
 set_option synthInstance.maxHeartbeats 2000 in
 -- A reintroduced search loop must fail here rather than eventually succeed (VCVio#772).

@@ -518,19 +518,33 @@ The Giry laws `evalDist_pure`, `evalDist_bind`, and `evalDist_map` hold under
 which `evalDist_bind_of_discrete` and `evalDist_map_of_discrete` discharge on a discrete source.
 `evalDist_bind`/`evalDist_map` are deliberately not `@[simp]`: a bind is expanded only on request
 (`gotchas.md` §10).
-Independent products denote product measures: `evalDist_mOfFn` and `evalDist_mPi`
-(`VCVio/EvalDist/IndepProductMeasure.lean`) identify `𝒟[Fintype.mPi f]` with
+Independent products denote product measures: `evalDist_mOfFn` and `FinEnum.evalDist_mPi`
+(`VCVio/EvalDist/IndepProductMeasure.lean`) identify `𝒟[FinEnum.mPi f]` with
 `Measure.pi fun i => 𝒟[f i]` directly from `LawfulEvalDistSemantics` and Mathlib's
-`measurePreserving_piFinSuccAbove`/`pi_map_piCongrLeft`. The index traversal itself lives in
-`ToMathlib.Control.Monad.Fold`.
+`measurePreserving_piFinSuccAbove`/`pi_map_piCongrLeft`; `FinEnum.evalDist_mPi` is the reindexing
+law `evalDist_map_arrowCongr_mOfFn`, which holds along any enumeration `Fin n ≃ ι`, at the order of
+the `FinEnum` instance. The index traversal itself lives in `ToMathlib.Control.Monad.Fold`:
+`FinEnum.mPi` sequences a family in the order its `FinEnum` instance stores and is computable, and
+`Fintype.mPi` is `FinEnum.mPi` under the noncomputable order `Fintype.equivFin` chooses
+(`Fintype.finEnum`). Every product, support and sampling law is proved for `FinEnum.mPi`; the
+`Fintype.mPi` forms (`evalDist_mPi`, `mem_support_mPi`, …) are its instances at that order. The
+enumeration laws `Fin.mOfFn_evalDistEq_map_mPi` and `List.mapM_evalDistEq_map_mPi`, which compare a
+run along a list or an enumeration with `Fintype.mPi`, are stated for `Fintype.mPi` only. Two
+`FinEnum` instances run a family in different orders, so a program equality between two sequenced
+runs needs the same instance on both sides.
 `evalDist_map_eval_mOfFn_eq_smul` and `evalDist_map_eval_mPi_eq_smul` use
 `Measure.pi_map_eval`: a coordinate marginal is its factor's measure scaled by every other
 factor's success mass. The full-mass corollaries recover the factor itself.
 `lintegral_evalDist_mPi_coord_eq_mul` gives the corresponding integral formula for lossy
 families; `lintegral_evalDist_mPi_coord` handles full-mass factors.
-`Fin.mOfFn_map` and `Fintype.mPi_map` move coordinate observations through sequencing.
+`Fin.mOfFn_map` and `FinEnum.mPi_map` move coordinate observations through sequencing.
 `evalDist_map_coord_mOfFn` and `evalDist_map_coord_mPi` then give product measures on the
 chosen observation space without requiring a measurable space on the original payloads.
+For `ProbComp`, `VCVio/OracleComp/EvalDist/PiSampling.lean` states the laws of `FinEnum.mPi` in
+distribution: it is a congruence (`FinEnum.mPi_evalDistEq`), it runs all first steps of a family of
+binds before the second ones (`FinEnum.mPi_bind_evalDistEq`), drawing one coordinate again leaves
+the law unchanged (`FinEnum.mPi_resample`), and reading it along disjoint lists of distinct indices
+is drawing every list independently (`FinEnum.mPi_map_list`, `FinEnum.mPi_map_lists`).
 `measurable_evalDist_mOfFn` and `measurable_evalDist_mPi` assemble measurable factor families
 into measurable product families, so `evalDistKernel` packages them as Mathlib kernels on
 the chosen parameter space. The proof uses kernel products and measurable reindexing.

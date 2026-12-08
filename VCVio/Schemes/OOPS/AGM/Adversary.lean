@@ -47,7 +47,7 @@ abbrev oracle {F T G₁ G₂ : Type} {degree : ℕ} :
 /-- Decode the scalar/topic message and its first signature point. -/
 @[expose] def forgery {F T G₁ G₂ : Type} [Zero G₁]
     (out : Explained F (F × T) (SourceGroup G₁ G₂)) : (F × T) × G₁ :=
-  (out.value.data, (out.value.groups false).headD 0)
+  sourceForgery out
 
 end OOPS.AGM
 
