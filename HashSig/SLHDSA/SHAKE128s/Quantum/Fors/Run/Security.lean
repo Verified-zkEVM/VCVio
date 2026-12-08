@@ -9,7 +9,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.GuardBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.FreshBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.RunBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.TerminalBudget
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
+import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LoadGuard
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LiveBudget
@@ -75,9 +75,9 @@ theorem deferredWireLiveMass_le
     obtain ⟨rfl, forge, log⟩ := y
     change NonceLogTracks c log ∧ _ at track
     obtain ⟨logTrack, frameCover⟩ := track
-    change ((compressedRuntime D DigestBits).run₂ .instruments
-        (terminalCoverageCall D W setup (loggedNonce log) h forge log)).outcomeMeasure ρ {true}
-      ≤ ((liveBudget scope r n c h ρ).bound liveRate r) ^ (2 : ℝ)
+    change (R.run₂ .instruments (finishLogged D setup W ⟨rfl, forge, log⟩ h)).outcomeMeasure ρ
+        {true} ≤ ((liveBudget scope r n c h ρ).bound liveRate r) ^ (2 : ℝ)
+    rw [finishLogged_mk]
     apply terminalCoverageCall_le_liveBudget setup scope r n c h forge log ρ
       history.total hn live logTrack
     intro f sig framed _
