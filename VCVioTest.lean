@@ -223,6 +223,7 @@ public import VCVioTest.ProgramLogic.NorthStar.Calculation
 public import VCVioTest.ProgramLogic.NorthStar.Expectation
 public import VCVioTest.ProgramLogic.NorthStar.GameHop
 public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.Protocol
 public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
 public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
