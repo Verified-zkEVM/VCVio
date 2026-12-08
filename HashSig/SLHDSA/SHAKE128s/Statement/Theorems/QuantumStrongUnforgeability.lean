@@ -159,9 +159,9 @@ theorem slhDsa_qrom_sufCma_le_closed_kappa {B : ℕ} {E : QReg} {κ : ℝ} (hκ 
   refine (CanonicalOverlay.advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
   rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
   have mass := CanonicalOverlay.deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope hκ a cap hs
-  have fors := CanonicalOverlay.kappaLoadGuardEnvelope_le_moment hκ q hs
-  calc _ ≤ _ := by gcongr
-    _ ≤ _ := by gcongr
+  have fors := mass.trans
+    (ENNReal.ofReal_le_ofReal (CanonicalOverlay.kappaLoadGuardEnvelope_le_moment hκ q hs))
+  gcongr
 
 /-- The single-key strong-forgery probability is below `2⁻²⁷` for deterministic pure-mode
 SHAKE-128s in the quantum random-oracle model. The ideal SHAKE256 table returns 30 bytes
