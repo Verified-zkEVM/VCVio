@@ -212,8 +212,10 @@ simulation transport applies directly with the same signature. A trace-preservin
 that maps the initial private states gives output-law agreement for adaptive programs.
 
 `Comp/RoundBound.lean` separates the number of rounds (`IsTotalQueryBound`), the per-batch width
-cap (`IsWidthBound`) and the sum of widths on each path (`IsPointBound`). These bounds constrain
-all branches, including zero-weight outcomes. A width-zero batch spends one round and zero points;
+cap (`IsWidthBound`) and the sum of widths on each path (`IsPointBound`). Rounds and points are
+both the port-charge budget `IsQueryChargeBound` of `Comp/TotalQueryBound.lean`, charging every
+port one or each batch port its width; the width cap is a maximum, not a sum. These bounds
+constrain all branches, including zero-weight outcomes. A width-zero batch spends one round and zero points;
 a round bound `r` and width cap `k` imply a point bound `k * r`.
 
 `Comp/Sequentialize.lean` defines the named command substitution `sequentializeHandler I` and
@@ -221,8 +223,11 @@ the program translation `x.sequentialize I`. An arbitrary source local signature
 into `LocalSig.instruments`, which also supplies public register relabellings. For every stateful
 base runtime `R`, `run_sequentialize` identifies its full run with `R.batch.run I x`, including
 private memory and outcome-dependent final registers. The calls retain their order and one shared
-private register. `IsPointBound.sequentialize` transfers the same point budget to a total query
-budget; `IsTotalQueryBound.sequentialize` gives the `k * r` form. A zero-width translation makes
+private register. `IsQueryChargeBound.sequentialize` is the budget law: a batch budget charging
+`(p, k)` the amount `c p * k` becomes the port-charge budget `c` of the translation.
+`IsPointBound.sequentialize` (total query budget, `c = 1`) and
+`IsQueryChargeBound.isQueryBoundAt_sequentialize` (one port, `c` an indicator) are its instances;
+`IsTotalQueryBound.sequentialize` gives the `k * r` form. A zero-width translation makes
 no oracle calls but can retain a public relabelling. These are oracle-query certificates;
 local-operation and gate costs are not preserved by the statement.
 
@@ -284,11 +289,12 @@ incidence hypotheses.
 `Oracle/ParallelHybrid.lean` lifts the comparison to adaptive programs, charging union-query
 weights to a designated reference execution. The interpretation, program, initial state and
 final observation are shared. The analytic cutoff and square-root aggregation lemmas in
-`Foundations/Hybrid.lean` import only QuantumFoundations and are staged for that dependency.
-`Comp/HybridBudget.lean` supplies additional total-call and width-cap estimates across all
-ports; the search proofs use `Comp/ChargeWeight.lean` directly.
+`Foundations/Hybrid.lean` and the conjugation-trace comparisons in
+`Foundations/TraceComparison.lean` import only QuantumFoundations and are staged for that
+dependency. The search proofs use `Comp/ChargeWeight.lean` directly.
 
-`Comp/ChargeWeight.lean` gives the pathwise natural-number port budget `IsQueryChargeBound`.
+`Comp/ChargeWeight.lean` bounds query weights under the pathwise natural-number port budget
+`IsQueryChargeBound` of `Comp/TotalQueryBound.lean`.
 `totalWeight_le_of_isQueryChargeBound` bounds total query weight by the budget times the input
 trace when each call's weight is bounded by its port charge times its input trace. Local steps
 are free; zero-charge calls remain present, and a call with no possible answer still spends its

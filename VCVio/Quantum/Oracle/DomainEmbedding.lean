@@ -38,6 +38,14 @@ def addressEmbedding (ι : X ↪ Z) (Y : Type) [Fintype Y] [DecidableEq Y] :
 
 variable [AddCommGroup Y]
 
+/-- The additive oracle instrument is a relabelling of the joint basis. -/
+theorem oracleQuery_eq_relabel (h : X → Y) :
+    oracleQuery h = SubInstrument.relabel (oracleEquiv h) := by
+  apply DSubInstrument.ext
+  funext r
+  rw [branch_oracleQuery_apply, SubInstrument.branch_relabel]
+  rfl
+
 private noncomputable def emulated (H : X → Y) :
     EmulatedOracle Unit (fun _ => QReg.of (X × Y)) where
   S := QReg.of Unit
@@ -55,10 +63,11 @@ private theorem emulated_step (H : X → Y) :
     DSubInstrument.branch_frame_apply, branch_oracleQuery_apply, MatrixMap.amplify_conj]
   exact congrArg MatrixMap.conj (basisMatrix_kronecker_one (oracleEquiv H)).symm
 
+/-- Every program runs identically on the emulated table and on the additive oracle. -/
 private theorem run_emulated (H : X → Y) {A : QReg} {W : QReg → Type*}
     (x : QuantumComp LocalSig.instruments (qromSpec X Y) W A) :
-    (emulated H).toRuntime.run .instruments x = (additiveOracleRuntime H).run .instruments x := by
-  exact @congrArg _ (DSubInstrument (A × Unit) (Σ u, W u) (fun p => p.1 × Unit)) _ _
+    (emulated H).toRuntime.run .instruments x = (additiveOracleRuntime H).run .instruments x :=
+  @congrArg _ (DSubInstrument (A × Unit) (Σ u, W u) (fun p => p.1 × Unit)) _ _
     (fun (f : Unit → SubInstrument ((X × Y) × Unit) ((X × Y) × Unit) Unit) =>
     (⟨QReg.of Unit, SubState.basis (), f⟩ :
     QuantumRuntime (qromSpec X Y)).run .instruments x) (emulated_step H)
@@ -98,11 +107,6 @@ theorem run₂_query (H : X → Y) (E : QReg) :
     (additiveOracleRuntime H).run₂ .instruments
       (QuantumComp₂.query (A := QReg.of ((X × Y) × E)) () E (Equiv.refl _)) =
       ((SubInstrument.relabel (oracleEquiv H)).frame E).frame Unit := by
-  have gate : oracleQuery H = SubInstrument.relabel (oracleEquiv H) := by
-    apply DSubInstrument.ext
-    funext r
-    rw [branch_oracleQuery_apply, SubInstrument.branch_relabel]
-    rfl
   rw [QuantumRuntime.run₂_query, SubInstrument.bind_pure]
   apply DSubInstrument.ext
   funext r
@@ -111,7 +115,7 @@ theorem run₂_query (H : X → Y) (E : QReg) :
   intro ρ
   refine ((additiveOracleRuntime H).queryStep_branch_apply (A := QReg.of ((X × Y) × E))
     () E (Equiv.refl _) () ρ).trans ?_
-  simp_rw [additiveOracleRuntime_step, gate, SubInstrument.frame_relabel]
+  simp_rw [additiveOracleRuntime_step, oracleQuery_eq_relabel, SubInstrument.frame_relabel]
   change ((SubInstrument.relabel (QuantumRuntime.queryEquivOut (X × Y) Unit E)).branch ()
     ((((SubInstrument.relabel ((oracleEquiv H).prodCongr (Equiv.refl Unit))).frame E).branch ())
       (((SubInstrument.relabel (QuantumRuntime.queryEquivIn (Equiv.refl ((X × Y) × E)) Unit)).branch
@@ -145,11 +149,9 @@ theorem branch_read (H : X → Y) (B : QReg) (x : X) (y : Y) :
       simp [E, EmulatedOracle.block, emulated, basisMatrix_apply, he, eq_comm]
   have h := E.branch_run₂_callBasis () B (x, 0) (fun p _ => p.2) y
   let p := QComp.callBasis (spec := qromSpec X Y) () B (x, 0) (fun p _ => p.2)
-  have same : E.toRuntime.run₂ .instruments p = (additiveOracleRuntime H).run₂ .instruments p := by
-    exact @congrArg _ (SubInstrument (B × Unit) (B × Unit) Y) _ _
-      (fun (f : Unit → SubInstrument ((X × Y) × Unit) ((X × Y) × Unit) Unit) =>
-      (⟨QReg.of Unit, SubState.basis (), f⟩ :
-        QuantumRuntime (qromSpec X Y)).run₂ .instruments p) (emulated_step H)
+  have same : E.toRuntime.run₂ .instruments p = (additiveOracleRuntime H).run₂ .instruments p :=
+    congrArg (DSubInstrument.comap (QuantumComp₂.leafEquiv B Y)
+      (QuantumComp₂.leafEquiv B Y).injective) (run_emulated H p)
   change ((additiveOracleRuntime H).run₂ .instruments p).branch y = _
   rw [← same, h, Finset.sum_eq_single (x, H x)]
   · rw [block, ite_eq_left rfl]
