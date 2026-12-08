@@ -47,9 +47,9 @@ variable (adv : SignatureAlg.UnforgeableAdversary
 
 /-- **Per-signing-query core of the Trans → Sim hop.** From any shared starting cache,
 the accepted-only-reprogramming body and the simulated body are within total-variation
-distance `ζ_zk · (1 + q + ⋯ + q^(maxAttempts-1)) ≤ ζ_zk / (1 - q)` on their joint
-output-and-cache distribution, where `ζ_zk` bounds the per-attempt HVZK error and `q`
-the honest prover's per-attempt abort probability.
+distance `ζ_zk · ∑ j < maxAttempts, q^j` on their joint output-and-cache distribution,
+where `ζ_zk` bounds the per-attempt HVZK error and `q` bounds the honest prover's
+per-attempt abort probability.
 
 The cache programming is the same deterministic continuation on both sides
 (`signProgramCont`), so the bound reduces to `measureTVDist_firstSome_le_geometric` on the
