@@ -28,9 +28,9 @@ condition to the mass of the event on branches that remain within the guard.
 and the structural search bound. `loadGuardEnvelope_le_moment` supplies the FORS
 estimate for the closed-form security theorem.
 
-The `κ`-variants `deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope`,
-`kappaLoadGuardEnvelope_le_moment` and `advantage_le_kappaLoadGuardEnvelope` run the
-same argument with the `κ`-concave score, for every `κ ∈ (0, 1]`.
+The `κ`-variants `deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope` and
+`kappaLoadGuardEnvelope_le_moment` run the same argument with the `κ`-concave score, for
+every `κ ∈ (0, 1]`; `slhDsa_qrom_sufCma_le_closed_kappa` combines them.
 -/
 
 public section
@@ -298,23 +298,5 @@ theorem loadGuardEnvelope_lt_at_benchmark {q s : ℕ} (hq : q ≤ 2 ^ 48) (hs : 
     _ ≤ ((3 : ℝ) / 2 ^ 40 + ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (25 / 2 ^ 71)) ^ 2 +
           (2 / 2 ^ 60 + 5 / 2 ^ 80) := by gcongr
     _ < _ := by norm_num
-
-/-- Stock strong-forgery advantage in the quantum random-oracle model, with
-the fresh covered-digest contribution discharged by the stopped FORS run scored with
-the `κ`-concave score, for every `κ ∈ (0, 1]`. -/
-theorem advantage_le_kappaLoadGuardEnvelope {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
-    QuantumGame.advantage a ≤
-      ((ENNReal.ofReal (kappaLoadGuardEnvelope κ q s) +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-            2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-  refine (advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
-  have mass := deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope hκ a cap hs
-  gcongr
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
