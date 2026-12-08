@@ -120,36 +120,6 @@ def CompressedRecordedAnswer {A : Type*}
     (x : X) (y : Y) (ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ) : Prop :=
   ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A ((projectAnswer x y).amplifyLeft A σ)
 
-private theorem recordedCellSupport (x : X) (y : Y) (σ : Matrix (X → Y) (X → Y) ℂ) :
-    let K := (compressAt Y x * compressAll X Y) * basisMatrix
-      (Database.ofFun : (X → Y) → Database X Y)
-    QuerySupportedOn (fun d : Database X Y => d x) {some y}
-      (MatrixMap.conj (K * answerMask x y) σ) := by
-  intro K
-  apply (querySupportedOn_univ (fun _ : X → Y => ()) σ).conj
-  intro d t hit _
-  rw [answerMask, mul_diagonal] at hit
-  have addr := tabulatedCell_eq_of_ne_zero x (left := d) (table := t)
-    (left_ne_zero_of_mul hit)
-  have val : t x = y := by
-    by_contra h
-    simp [h] at hit
-  simp [addr, val]
-
-/-- Decompressing a recorded cell gives its recorded value on every nonzero
-row and column of the joint operator, including off-diagonal coherences. -/
-theorem CompressedRecordedAnswer.decompressAt {A : Type*}
-    {x : X} {y : Y} {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ}
-    (known : CompressedRecordedAnswer x y ρ) :
-    QuerySupportedOn (fun p => p.2 x) {some y}
-      ((MatrixMap.conj (compressAt Y x)).amplifyLeft A ρ) := by
-  obtain ⟨σ, rfl⟩ := known
-  intro l r hit
-  rw [← LinearMap.comp_apply, ← MatrixMap.amplifyLeft_comp, decompressAt_comp_compressTotalTable,
-    ← LinearMap.comp_apply, ← MatrixMap.amplifyLeft_comp, projectAnswer, ← MatrixMap.conj_mul,
-    MatrixMap.amplifyLeft_apply] at hit
-  exact recordedCellSupport x y _ _ _ hit
-
 private theorem simulate_compressed {L : LocalSig} {Z : QReg → Type*} {A : QReg} (I : L.Interp)
     (p : QuantumComp L (qromSpec X Y) Z A) (leaf : Σ U, Z U)
     (σ : Matrix (A × (X → Y)) (A × (X → Y)) ℂ) :

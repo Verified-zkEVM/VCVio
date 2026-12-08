@@ -20,6 +20,7 @@ unfolds `PFunctor.FreeM.liftM`, stateful PolyFun handlers and the `StateT` and `
 operations. The added equations are:
 
 * `simulateQ` of `pure`, of a bind and of a query;
+* the two summands of a sum of query handlers;
 * the one-query equations of the handler transformers for traces, caching, logging,
   costs, counting, seeds, bad flags and extended state, and of the oracles
   `OracleSpec.cachingOracle`, `OracleSpec.seededOracle` and `OracleSpec.cachingLoggingOracle`;
@@ -43,6 +44,8 @@ attribute [handler_simp]
   simulateQ_query_bind
   OracleQuery.input_query
   OracleQuery.cont_query
+  QueryImpl.add_apply_inl
+  QueryImpl.add_apply_inr
   QueryImpl.withTraceBefore_apply
   QueryImpl.withTrace_apply
   QueryImpl.withTraceAppendBefore_apply

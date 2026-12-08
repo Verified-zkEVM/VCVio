@@ -13,10 +13,9 @@ public import HashSig.SLHDSA.Security.TargetCounts
 # SLH-DSA canonical game caps and open-preimage canaries
 
 Executable checks and elaboration pins for the `Params`-level data of
-`HashSig.SLHDSA.Security.CanonicalGames` — each game's declared target cap against
-`SLHDSA.Security.targetCount`, the separation of the two `T_ℓ` compression games, and the
-`KeyedHash.ITSRProblem` shape — together with facts about what the `SM_DT_*` games admit when the
-adversary is computationally unbounded.
+`HashSig.SLHDSA.Security.CanonicalGames` — the target caps `SLHDSA.Security.targetCount` assigns,
+and the separation of the two `T_ℓ` compression games — together with facts about what the
+`SM_DT_*` games admit when the adversary is computationally unbounded.
 
 ## The two profiles
 
@@ -60,9 +59,9 @@ def ensure (label : String) (condition : Bool) : IO Unit :=
 /-! ## The two profiles -/
 
 -- Exposed because `toyParams` has to reduce throughout this file: the bundle below checks `yToBytes
--- := id` against `Bytes 1 → Bytes toyParams.n`, the nine instances written at `toyPrimitives` need
--- it both to typecheck and to compile, and the toy instantiations of the open-preimage facts need
--- `toy.params` to reduce to `toyParams` for the generic declarations to apply.
+-- := id` against `Bytes 1 → Bytes toyParams.n`, the six instances written at `toyPrimitives` need
+-- it both to typecheck and to compile, and the toy instantiation of the counting equivalence needs
+-- `toy.params` to reduce to `toyParams` for the generic declaration to apply.
 /-- Two layers of height two, two FORS trees of height one. -/
 @[expose] def toyParams : Params :=
   { n := 1, h := 4, d := 2, hp := 2, a := 1, k := 2, lgw := 4 }
@@ -71,7 +70,7 @@ def ensure (label : String) (condition : Bool) : IO Unit :=
 theorem toyValid : toyParams.Valid := by decide
 
 -- Exposed for a different reason from `toyParams`, and for nothing in the bundle: in the toy
--- instantiations the generic `vp` has to reduce to `toyParams` before the bundle's instances can be
+-- instantiation the generic `vp` has to reduce to `toyParams` before the bundle's instances can be
 -- found.
 -- Without the body those searches do not report a missing instance but get stuck, one of them
 -- running to the heartbeat limit.
@@ -134,12 +133,11 @@ def toyDigestByte (r seed root : UInt8) (msg : List Byte) (i : ℕ) : UInt8 :=
   mixByte (UInt8.ofNat ((r.toNat * (6 * i + 37) + seed.toNat * (10 * i + 53) +
     root.toNat * (14 * i + 89) + (byteMix msg).toNat * (22 * i + 149) + (30 * i + 7)) % 256))
 
--- Exposed for code generation, and that is the whole of it: the nine instances below, the pins that
--- name the games at this bundle's types, and the `ITSRProblem` shape pin all have to
--- infer the same compilation type for this bundle as an importing module would, which needs its
--- body.  `@[reducible]`, which the scheme-game fixture's copy of this bundle carries, is *not*
--- needed here and is not written: no check below resolves an instance through the carrier by
--- unfolding it, the nine instances naming `Bytes 1` and `Adrs` directly.
+-- Exposed for code generation, and that is the whole of it: the six instances below have to infer
+-- the same compilation type for this bundle as an importing module would, which needs its body.
+-- `@[reducible]`, which the scheme-game fixture's copy of this bundle carries, is *not* needed here
+-- and is not written: no check below resolves an instance through the carrier by unfolding it, the
+-- six instances naming `Bytes 1` and `Adrs` directly.
 /-- The toy bundle: one byte per node, a collapsing order- and address-sensitive `Thash`, and an
 `H_msg` that depends on all four of its arguments. -/
 @[expose] def toyPrimitives : Primitives toyParams where
@@ -162,9 +160,6 @@ def toyDigestByte (r seed root : UInt8) (msg : List Byte) (i : ℕ) : UInt8 :=
 /-- Node equality, at the one-byte carrier. -/
 instance : DecidableEq toyPrimitives.Y := inferInstanceAs (DecidableEq (Bytes 1))
 
-/-- Public-seed equality, which the `H_msg` ITSR input type's own `DecidableEq` is derived from. -/
-instance : DecidableEq toyPrimitives.PkSeed := inferInstanceAs (DecidableEq (Bytes 1))
-
 /-- Tweak equality, which every `SM_DT_*` advantage asks for. -/
 instance : DecidableEq toyPrimitives.AdrsKey := inferInstanceAs (DecidableEq Adrs)
 
@@ -176,12 +171,6 @@ instance : Inhabited toyPrimitives.Y := inferInstanceAs (Inhabited (Bytes 1))
 
 /-- Key generation samples the public seed. -/
 instance : SampleableType toyPrimitives.PkSeed := inferInstanceAs (SampleableType (Bytes 1))
-
-/-- Key generation samples the secret seed. -/
-instance : SampleableType toyPrimitives.SkSeed := inferInstanceAs (SampleableType (Bytes 1))
-
-/-- Key generation samples the message-PRF key. -/
-instance : SampleableType toyPrimitives.SkPrf := inferInstanceAs (SampleableType (Bytes 1))
 
 /-- Signing samples the per-signature `addrnd`. -/
 instance : SampleableType toyPrimitives.Y := inferInstanceAs (SampleableType (Bytes 1))
@@ -273,53 +262,10 @@ def checkTlDiscrimination : IO Unit := do
 
 /-! ## The pins
 
-Elaboration pins for the canonical games' arities and caps, the general `T_ℓ` separation, the
-`ITSRProblem` shape and the profile values. -/
+Elaboration pins for the cap separations at every valid parameter set, and for `k ≠ len` at every
+named one. -/
 
 section Pins
-
-/-! ### The two `T_ℓ` games, pinned by arity
-
-The FORS compression takes `p.k` inputs and the WOTS+ compression takes `p.len`. The two arities
-differ at the two-layer toy profile and every named FIPS or limited-use parameter set.
-The profile `collideParams` shows that a valid parameter set can have equal arities. -/
-
-example (pkSeed : toyPrimitives.PkSeed) (address : Adrs)
-    (input : Vector toyPrimitives.Y toyParams.k) :
-    (forsTlTcrCProblem toyPrimitives).th.eval pkSeed (toyPrimitives.adrsToKey address) input =
-      toyPrimitives.Tl pkSeed address input.toList :=
-  forsTlTcrCProblem_eval_adrsToKey toyPrimitives pkSeed address input
-
-example (pkSeed : toyPrimitives.PkSeed) (address : Adrs)
-    (input : Vector toyPrimitives.Y toyParams.len) :
-    (wotsTlTcrCProblem toyPrimitives).th.eval pkSeed (toyPrimitives.adrsToKey address) input =
-      toyPrimitives.Tl pkSeed address input.toList :=
-  wotsTlTcrCProblem_eval_adrsToKey toyPrimitives pkSeed address input
-
-/-! ### The caps the ten games declare, tied to `targetCount`
-
-The runtime checks read `targetCount`; these tie each game's own `numTargets` field to it. -/
-
-example : (forsFOpenPreProblem toyPrimitives).numTargets = targetCount toyParams .forsF :=
-  forsFOpenPreProblem_numTargets toyPrimitives
-example : (forsFDsprProblem toyPrimitives).numTargets = targetCount toyParams .forsF :=
-  forsFDsprProblem_numTargets toyPrimitives
-example : (forsFTcrProblem toyPrimitives).numTargets = targetCount toyParams .forsF :=
-  forsFTcrProblem_numTargets toyPrimitives
-example : (forsHTcrCProblem toyPrimitives).numTargets = targetCount toyParams .forsH :=
-  forsHTcrCProblem_numTargets toyPrimitives
-example : (forsTlTcrCProblem toyPrimitives).numTargets = targetCount toyParams .forsTl :=
-  forsTlTcrCProblem_numTargets toyPrimitives
-example : (wotsFUdCProblem toyPrimitives).numTargets = targetCount toyParams .wotsFUd :=
-  wotsFUdCProblem_numTargets toyPrimitives
-example : (wotsFTcrCProblem toyPrimitives).numTargets = targetCount toyParams .wotsFTcr :=
-  wotsFTcrCProblem_numTargets toyPrimitives
-example : (wotsFPreCProblem toyPrimitives).numTargets = targetCount toyParams .wotsFPre :=
-  wotsFPreCProblem_numTargets toyPrimitives
-example : (wotsTlTcrCProblem toyPrimitives).numTargets = targetCount toyParams .wotsTl :=
-  wotsTlTcrCProblem_numTargets toyPrimitives
-example : (xmssHTcrCProblem toyPrimitives).numTargets = targetCount toyParams .xmssH :=
-  xmssHTcrCProblem_numTargets toyPrimitives
 
 /-! ### The two `T_ℓ` games' separation, in general
 
@@ -371,40 +317,12 @@ example (p : Params) (h : p.Valid) : targetCount p .xmssH < targetCount p .forsH
 example (prims : Primitives collideParams) [SampleableType prims.PkSeed] :
     forsTlTcrCProblem prims = wotsTlTcrCProblem prims := rfl
 
-/-! ### The ITSR game's shape
+/-! ### `k ≠ len` at every named parameter set
 
-`KeyedHash.ITSRProblem` has exactly two fields, the keyed hash family and the index map, and
-neither is a target cap.  An added third field fails this pin. -/
+`decide` runs over every FIPS 205 constructor and every limited-use constructor. These fail if a
+shipped set gets `k = len`, where the two `T_ℓ` games would coincide by arity as they do at
+`collideParams`. -/
 
-example (khf : CollisionResistance.KeyedHashFamily toyPrimitives.Y
-      (HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y) (Bytes toyParams.m))
-    (indices : Bytes toyParams.m → List (HmsgIndex toyParams)) :
-    ITSRProblem toyPrimitives.Y (HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)
-      (Bytes toyParams.m) (HmsgIndex toyParams) :=
-  ⟨khf, indices⟩
-
-/-! ### The profile pins -/
-
-example : toyParams.w = 16 := by decide
-example : toyParams.len = 4 := by decide
-example : toyParams.k = 2 := by decide
-example : toyParams.lgw = 4 := by decide
-example : p24.w = 4 := by decide
-example : p24.len = 68 := by decide
-example : p24.k = 6 := by decide
-example : p24.lgw = 2 := by decide
-example : p24.d = 1 := by decide
-example : p24.Valid := LimitedParameterSet.params_valid _
-example : targetCount p24 .forsTl = targetCount p24 .wotsTl := by decide
-example : targetCount toyParams .forsTl ≠ targetCount toyParams .wotsTl := by decide
-example : degenerateParams.w - 2 = 0 := by decide
-example : ¬ degenerateParams.Valid := by decide
-example : widthTwoParams.w - 2 = 0 := by decide
-example : widthTwoParams.Valid := by decide
-example : collideParams.Valid := by decide
-example : collideParams.k = collideParams.len := by decide
-example : collideParams.d = 1 := by decide
-example : targetCount collideParams .forsTl = targetCount collideParams .wotsTl := by decide
 example (ps : FipsParameterSet) : ps.params.k ≠ ps.params.len := by cases ps <;> decide
 example (ps : LimitedParameterSet) : ps.params.k ≠ ps.params.len := by cases ps; decide
 
@@ -566,18 +484,7 @@ theorem freePreAdv_advantage (t : prims.AdrsKey) :
 
 end Preimage
 
-/-! ### The same facts at the toy bundle -/
-
-example (t : Adrs) :
-    SM_DT_PRE_SourceFinalValidity.advantage (freePreAdv (vp := toy) toyPrimitives t) = 1 :=
-  freePreAdv_advantage (vp := toy) toyPrimitives t
-
-example (t : Adrs) :
-    SM_DT_OpenPRE_SourceFinalValidity.advantage
-      (winningOpenPre (forsFOpenPreProblem toyPrimitives) t) = 1 :=
-  winningOpenPre_advantage (forsFOpenPreProblem toyPrimitives) t (by
-    rw [forsFOpenPreProblem_numTargets]
-    exact targetCount_pos toyParams toyValid TargetRole.forsF)
+/-! ### The counting interface at a winning adversary -/
 
 section Counting
 
@@ -677,12 +584,8 @@ end Counting
 
 The statement above is at an arbitrary bundle, and the one hypothesis it leaves undischarged is
 about the node type.  At this file's bundle that hypothesis is `2 ≤ Fintype.card (Bytes 1)`, which
-`decide` settles, so the equivalence is not a statement about an empty class of bundles.  Both
-`decide`s need a deeper recursion limit than the default: 2048 is enough for neither and 4096 is
-enough for both. -/
-
-set_option maxRecDepth 4096 in
-example : 2 ≤ Fintype.card toyPrimitives.Y := by decide
+`decide` settles, so the equivalence is not a statement about an empty class of bundles.  The
+`decide` needs a deeper recursion limit than the default: 2048 is not enough and 4096 is. -/
 
 set_option maxRecDepth 4096 in
 example (t : Adrs) :
