@@ -13,8 +13,9 @@ import VCVio.Quantum.Oracle.Compressed.Parallel
 
 A compressed runtime starts in the image of the total-function register. Its
 oracle steps intertwine with the total-function runtime, and local operations
-act on the workspace alone. Full decompression has zero weight on
-incomplete databases in every branch and at every query.
+act on the workspace alone, so every branch keeps total-table support.
+Decompressing a single cell of such an operator exposes a present answer at
+that address.
 -/
 
 public section
@@ -38,36 +39,6 @@ variable {X Y}
 database. The workspace may be entangled with that register. -/
 def CompressedTotalTable {A : Type*} (ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ) : Prop :=
   ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A σ
-
-private theorem decompress_comp_compressTotalTable [Nonempty Y] :
-    MatrixMap.conj (compressAll X Y) ∘ₗ compressTotalTable X Y =
-      MatrixMap.conj (basisMatrix (Database.ofFun : (X → Y) → Database X Y)) := by
-  rw [compressTotalTable, ← MatrixMap.conj_mul, ← Matrix.mul_assoc, compressAll_mul_self,
-    Matrix.one_mul]
-
-private theorem total_of_tabulate_ne_zero (σ : Matrix (X → Y) (X → Y) ℂ) {left right : Database X Y}
-    (h : MatrixMap.conj (basisMatrix (Database.ofFun : (X → Y) → Database X Y)) σ left right
-      ≠ 0) : (∀ x, left x ≠ none) ∧ ∀ x, right x ≠ none := by
-  have support := (querySupportedOn_univ (fun _ : X → Y => ()) σ).conj
-    (q' := id) (S' := {D : Database X Y | ∀ x, D x ≠ none})
-    (K := basisMatrix (Database.ofFun : (X → Y) → Database X Y)) (fun d f hd _ => by
-      have he : d = Database.ofFun f := by
-        by_contra hn
-        simp [basisMatrix_apply, hn] at hd
-      subst d
-      simp)
-  exact support left right h
-
-/-- After decompression, each nonzero row and column has a total table. -/
-theorem CompressedTotalTable.decompress [Nonempty Y] {A : Type*}
-    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (h : CompressedTotalTable ρ) :
-    QuerySupportedOn Prod.snd {D | ∀ x, D x ≠ none}
-      ((MatrixMap.conj (compressAll X Y)).amplifyLeft A ρ) := by
-  obtain ⟨σ, rfl⟩ := h
-  intro left right hne
-  rw [← LinearMap.comp_apply, ← MatrixMap.amplifyLeft_comp,
-    decompress_comp_compressTotalTable, MatrixMap.amplifyLeft_apply] at hne
-  exact total_of_tabulate_ne_zero _ hne
 
 private theorem tabulatedCell_eq_of_ne_zero [Nonempty Y] (x : X)
     {left : Database X Y} {table : X → Y}
@@ -138,76 +109,5 @@ theorem CompressedTotalTable.run_compressedRuntime (I : L.Interp)
     LinearMap.congr_fun (QuantumRuntime.simulation
       (R₁ := purifiedRuntime X Y) (R₂ := compressedRuntime X Y) (V := compressTotalTable X Y)
       I compressTotalTable_step program leaf) σ⟩
-
-/-- At each call the range witness remains valid with the spectator kept in its original
-position beside the exposed query and database. -/
-theorem CompressedTotalTable.forallQueries_compressedRuntime (I : L.Interp)
-    (program : QuantumComp L (qromSpec X Y) Z A)
-    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (h : CompressedTotalTable ρ) :
-    (compressedRuntime X Y).ForallQueries I
-      (fun i E state => ∃ σ, state =
-        ((compressTotalTable X Y).amplifyLeft ((qromSpec X Y).In i)).amplify E σ)
-      program ρ := by
-  induction program using QuantumComp.inductionOn with
-  | pure U y => trivial
-  | primBind U o k ih =>
-    intro b
-    apply ih b
-    obtain ⟨σ, rfl⟩ := h
-    refine ⟨(((I o).frame (purifiedRuntime X Y).D).branch b) σ, ?_⟩
-    simp only [DSubInstrument.branch_frame_apply]
-    exact LinearMap.congr_fun (MatrixMap.amplify_comp_amplifyLeft ((I o).branch b)
-      (compressTotalTable X Y)) σ
-  | queryBind U i E e k ih =>
-    obtain ⟨σ, rfl⟩ := h
-    constructor
-    · refine ⟨(SubInstrument.relabel (QuantumRuntime.queryEquivIn e
-        (purifiedRuntime X Y).D)).branch () σ, ?_⟩
-      exact LinearMap.congr_fun
-        (QuantumRuntime.intertwines_relabel_queryEquivIn (compressTotalTable X Y) e ()) σ
-    · intro r
-      apply ih r
-      refine ⟨((purifiedRuntime X Y).queryStep i E e).branch r σ, ?_⟩
-      exact LinearMap.congr_fun (QuantumRuntime.intertwines_queryStep
-        (R₁ := purifiedRuntime X Y) (R₂ := compressedRuntime X Y) (V := compressTotalTable X Y)
-        (fun r => compressTotalTable_step i r) E e r) σ
-
-/-- Every call of the compressed program sees a total database after decompression.
-The operator includes the query workspace, private database and spectator. -/
-theorem forallQueries_decompress_compressedRuntime (I : L.Interp)
-    (program : QuantumComp L (qromSpec X Y) Z A) (initial : SubState A) :
-    (compressedRuntime X Y).ForallQueries I
-      (fun i E state =>
-        QuerySupportedOn (fun p => p.1.2) {D | ∀ x, D x ≠ none}
-          (((MatrixMap.conj (compressAll X Y)).amplifyLeft
-            ((qromSpec X Y).In i)).amplify E state))
-      program (initial.prod (compressedRuntime X Y).init).matrix := by
-  apply QuantumRuntime.ForallQueries.mono I
-    _ (CompressedTotalTable.forallQueries_compressedRuntime I program
-      (compressedTotalTable_prod_init initial))
-  rintro i E _ ⟨σ, rfl⟩ left right hne
-  rw [← LinearMap.comp_apply, ← MatrixMap.amplify_comp, ← MatrixMap.amplifyLeft_comp,
-    decompress_comp_compressTotalTable, MatrixMap.amplify_apply,
-    MatrixMap.amplifyLeft_apply] at hne
-  exact total_of_tabulate_ne_zero _ hne
-
-/-- At each incoming query, decompressing any selected database cell exposes a present
-answer, with the workspace and spectator retained. -/
-theorem forallQueries_decompressAt_compressedRuntime (I : L.Interp)
-    (program : QuantumComp L (qromSpec X Y) Z A) (initial : SubState A) :
-    (compressedRuntime X Y).ForallQueries I
-      (fun i E state => ∀ x : X,
-        QuerySupportedOn (fun p => p.1.2 x) {u | u ≠ none}
-          (((MatrixMap.conj (compressAt Y x)).amplifyLeft
-            ((qromSpec X Y).In i)).amplify E state))
-      program (initial.prod (compressedRuntime X Y).init).matrix := by
-  apply QuantumRuntime.ForallQueries.mono I
-    _ (CompressedTotalTable.forallQueries_compressedRuntime I program
-      (compressedTotalTable_prod_init initial))
-  rintro i E _ ⟨σ, rfl⟩ x left right hne
-  rw [← LinearMap.comp_apply, ← MatrixMap.amplify_comp, ← MatrixMap.amplifyLeft_comp,
-    decompressAt_comp_compressTotalTable, MatrixMap.amplify_apply,
-    MatrixMap.amplifyLeft_apply] at hne
-  exact addressedCell_of_tabulate_ne_zero x _ hne
 
 end Quantum
