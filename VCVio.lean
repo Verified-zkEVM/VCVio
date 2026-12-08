@@ -774,6 +774,7 @@ public import VCVio.Quantum.Comp.Simulation
 public import VCVio.Quantum.Comp.TotalQueryBound
 public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Foundations.Parallel
+public import VCVio.Quantum.Foundations.TraceComparison
 public import VCVio.Quantum.Oracle.Classical
 public import VCVio.Quantum.Oracle.ClassicalCalls
 public import VCVio.Quantum.Oracle.ClassicalParallel
