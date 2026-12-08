@@ -65,7 +65,7 @@ justifies using the byte-level program with the later runtime's oracle ports.
 
 Lean proves domain restriction in `experimentRestricted_eq_experiment`,
 the fixed-table identity in `experiment_eq_lintegral_fixed_table`, and
-the runtime identity in `experiment_eq_runtime_of_subset`.
+the runtime identity in `experiment_eq_runtime`.
 [Finite domain](../../HashSig/SLHDSA/SHAKE128s/Quantum/FiniteDomain.lean) ·
 [Weighted evaluation](../../HashSig/SLHDSA/SHAKE128s/Quantum/WeightedRun.lean) ·
 [Runtime observation](../../HashSig/SLHDSA/SHAKE128s/Quantum/Runtime/Observer.lean)
@@ -258,7 +258,8 @@ Lean proves this contradiction in `not_loggedDigestAddress_of_canonical`.
 Take the two event indicators and add them, which permits overlap.
 This gives $P_0$ at most the sum of the structural-hit mass and the
 fresh covered-digest mass. Lean proves the split in
-`targetHit_or_freshCoveredDigest_of_terminal_branch` and averages
+`targetHit_or_freshCoveredDigest_of_fullAccept`, with the signing log tracked by
+`signingLogTracks_of_branch_ne_zero`, and averages
 it in `meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered`.
 [Verifier cases](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/VerifierClassification.lean) ·
 [Signing-log freshness](../../HashSig/SLHDSA/SHAKE128s/Quantum/Classification/SigningLog.lean) ·
