@@ -315,7 +315,7 @@ theorem sign_expectedQueryCost_eq_outputExpectation {ω : Type}
     (hcostMeas : Measurable fun sig : Commit × Resp ↦ costFn (msg, sig.1))
     (hval : Measurable val) :
     ExpectedQueryCost[
-      (FiatShamir σ hr M).sign pk sk msg in runtime by costFn via val
+      (FiatShamir σ hr M).sign pk sk msg in runtime by costFn using val
     ] = ∫⁻ sig, val (costFn (msg, sig.1)) ∂𝒟[HasQuery.Program.eval
       (fun [HasQuery (M × Commit →ₒ Chal) m] ↦
         (FiatShamir (m := m) σ hr M).sign pk sk msg) runtime] := by
@@ -356,7 +356,7 @@ theorem verify_expectedQueryCost_eq {ω : Type}
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] ↦
         (FiatShamir σ hr M).verify pk msg sig) runtime costFn]] :
     ExpectedQueryCost[
-      (FiatShamir σ hr M).verify pk msg sig in runtime by costFn via val
+      (FiatShamir σ hr M).verify pk msg sig in runtime by costFn using val
     ] = val (costFn (msg, sig.1)) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
     (verify_usesExactQueryCost σ hr M runtime pk msg sig costFn) hval

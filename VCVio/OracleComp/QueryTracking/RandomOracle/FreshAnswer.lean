@@ -106,6 +106,11 @@ Fourteen public declarations.
 
 * `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle`,
   `OracleComp.prEvent_run_le_of_fresh_bound_of_isQueryBoundP`.
+
+*A bad cached answer*: `QueryCache.HasBadAnswer bad` says that some cached answer is bad at its
+key. A run with at most `q` keyed queries ends with a bad cached answer with probability at most
+`q * ⨆ t, ε t` when `ε t` bounds the probability of a bad uniform answer at `t`
+(`OracleComp.prEvent_run_hasBadAnswer_le`).
 -/
 
 public section
@@ -347,6 +352,41 @@ theorem prEvent_and_le_of_potential (so : QueryImpl spec (StateT σ ProbComp))
 
 end Potential
 
+/-! ## Bad cached answers -/
+
+section BadAnswer
+
+variable {ι : Type*} {spec : OracleSpec ι}
+
+/-- Some cached answer is bad at its key. -/
+@[expose] def _root_.OracleSpec.QueryCache.HasBadAnswer (cache : spec.QueryCache)
+    (bad : (t : ι) → spec.Range t → Prop) : Prop :=
+  ∃ t u, cache t = some u ∧ bad t u
+
+@[simp]
+theorem _root_.OracleSpec.QueryCache.not_hasBadAnswer_empty
+    (bad : (t : ι) → spec.Range t → Prop) : ¬ (∅ : spec.QueryCache).HasBadAnswer bad := by
+  simp [QueryCache.HasBadAnswer]
+
+/-- Caching an answer at a key makes a cache without bad answers bad exactly when that answer is
+bad. -/
+theorem _root_.OracleSpec.QueryCache.hasBadAnswer_cacheQuery_iff [DecidableEq ι]
+    {bad : (t : ι) → spec.Range t → Prop} {cache : spec.QueryCache}
+    (hgood : ¬ cache.HasBadAnswer bad) (t : ι) (u : spec.Range t) :
+    (cache.cacheQuery t u).HasBadAnswer bad ↔ bad t u := by
+  constructor
+  · rintro ⟨t', u', hget, hbad⟩
+    by_cases ht : t' = t
+    · subst t'
+      rw [QueryCache.cacheQuery_self] at hget
+      cases hget
+      exact hbad
+    · rw [QueryCache.cacheQuery_of_ne _ _ ht] at hget
+      exact False.elim (hgood ⟨t', u', hget, hbad⟩)
+  · exact fun h => ⟨t, u, QueryCache.cacheQuery_self _ _ _, h⟩
+
+end BadAnswer
+
 /-! ## Step shapes of the shared lazy oracle -/
 
 section Steps
@@ -475,6 +515,24 @@ theorem prEvent_run_le_of_fresh_bound_of_isQueryBoundP (P : spec.QueryCache → 
   le_trans (prEvent_mono_of_support _ _ _ fun _ hz hPz =>
       ⟨hPz, enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle h hz⟩)
     (prEvent_run_le_of_fresh_bound P hP ε hε hfresh oa q)
+
+/-- A run of the shared lazy oracle from the empty cache, of a computation making at most `q`
+public-hash queries, ends with a bad cached answer with probability at most `q * ⨆ t, ε t`. Here
+`ε t` bounds the probability that a uniform answer at `t` is bad. -/
+theorem prEvent_run_hasBadAnswer_le (bad : (t : ι) → spec.Range t → Prop) (ε : ι → ℝ≥0∞)
+    (hbad : ∀ t, Pr{let u ← ($ᵗ spec.Range t : ProbComp (spec.Range t))}[bad t u] ≤ ε t)
+    {α : Type} (oa : OracleComp (unifSpec + spec) α) {q : ℕ}
+    (h : IsQueryBoundP oa (fun t => t.isRight = true) q) :
+    Pr{let z ← (simulateQ (unifFwdImpl spec + spec.randomOracle) oa).run ∅}[
+      z.2.HasBadAnswer bad] ≤ (q : ℝ≥0∞) * ⨆ t, ε t := by
+  have hcap : min (⨆ t, ε t) 1 ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top (min_le_right _ _)
+  refine (prEvent_run_le_of_fresh_bound_of_isQueryBoundP (·.HasBadAnswer bad)
+    (QueryCache.not_hasBadAnswer_empty bad) _ hcap
+    (fun t c hgood _ => le_min ?_ (prEvent_le_one _)) oa h).trans
+    (mul_le_mul_right (min_le_left _ _) _)
+  exact (prEvent_mono_of_support _ _ _ fun x _ hx =>
+    (QueryCache.hasBadAnswer_cacheQuery_iff hgood t x).mp hx).trans ((hbad t).trans (le_iSup ε t))
 
 end Steps
 

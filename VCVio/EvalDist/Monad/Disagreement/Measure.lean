@@ -63,8 +63,9 @@ theorem prEvent_bind_le_sum_add_lintegral_ae [Fintype ι] [MeasurableSpace α]
       (∑ i, Pr{let q ← g i a}[q]) + bound a) :
     Pr{let b ← mx >>= f}[p b] ≤
       (∑ i, Pr{let q ← mx >>= g i}[q]) + ∫⁻ a, bound a ∂𝒟[mx] := by
-  have hg' (i : ι) : Measurable fun a ↦ Pr{let q ← g i a}[q] :=
-    (Measure.measurable_coe (measurableSet_singleton True)).comp (hg i)
+  have hg' (i : ι) : Measurable fun a ↦ Pr{let q ← g i a}[q] := by
+    simp only [prEvent_def]
+    exact (Measure.measurable_coe (measurableSet_singleton True)).comp (hg i)
   rw [prEvent_bind_eq_lintegral mx f p hf]
   simp_rw [prEvent_bind mx _ (hg _)]
   exact lintegral_le_sum_add_lintegral_of_le_ae Finset.univ
@@ -87,10 +88,12 @@ theorem prEvent_bind_le_sum_add_mul_mass_of_support [Fintype ι] [MonadAttach m]
   have hf : Measurable fun a ↦ 𝒟[p <$> f a] := measurable_fst.comp hobs
   have hg (i : ι) : Measurable fun a ↦ 𝒟[g i a] :=
     (measurable_pi_apply i).comp (measurable_snd.comp hobs)
-  have hp : Measurable fun a ↦ Pr{let b ← f a}[p b] :=
-    (Measure.measurable_coe (measurableSet_singleton True)).comp hf
-  have hq (i : ι) : Measurable fun a ↦ Pr{let q ← g i a}[q] :=
-    (Measure.measurable_coe (measurableSet_singleton True)).comp (hg i)
+  have hp : Measurable fun a ↦ Pr{let b ← f a}[p b] := by
+    simp only [prEvent_def]
+    exact (Measure.measurable_coe (measurableSet_singleton True)).comp hf
+  have hq (i : ι) : Measurable fun a ↦ Pr{let q ← g i a}[q] := by
+    simp only [prEvent_def]
+    exact (Measure.measurable_coe (measurableSet_singleton True)).comp (hg i)
   have hae := evalDist.ae_of_forall_mem_support mx _
     (measurableSet_le hp ((Finset.measurable_sum _ fun i _ ↦ hq i).add_const ε)) h
   have hb := prEvent_bind_le_sum_add_lintegral_ae mx f p g hf hg (fun _ ↦ ε) hae

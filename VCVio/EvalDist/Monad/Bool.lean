@@ -13,7 +13,7 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 /-!
 # Boolean guessing experiments under measure semantics
 
-This file proves two laws about `Bool`-valued computations in any monad `m` with
+This file proves three facts about `Bool`-valued computations in any monad `m` with
 `EvalDistSemantics m` and `LawfulEvalDistSemantics m`. The hypotheses are stated on the measures
 `𝒟[·]`: a coin is fair when it returns `true` and `false` with probability `1 / 2` each, and a
 computation is lossless when its measure is a probability measure.
@@ -32,6 +32,8 @@ of the probabilities that `real` and `rand` return `true`.
 * `evalDist_eq_of_prEvent_le`: if a lossless `mx` is at most as likely as a lossless `my` to
   return `true`, and also at most as likely to return `false`, then `mx` and `my` have the same
   measure.
+* `boolDist_evalDist_eq_absDiff`: the Boolean distance of two computations is the absolute
+  difference of their probabilities of returning `true`.
 -/
 
 public section
@@ -66,6 +68,14 @@ theorem evalDist_boolBias_bind_coin {m : Type → Type v} [Monad m]
   rw [hgame]
   exact Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand]
     htrue hfalse (by simp) (by simp)
+
+/-- The Boolean distance of two computations is the absolute difference of their probabilities of
+returning `true`. -/
+theorem boolDist_evalDist_eq_absDiff {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] (mx my : m Bool) :
+    𝒟[mx].boolDist 𝒟[my] =
+      ENNReal.absDiff (Pr{let x ← mx}[x = true]) (Pr{let x ← my}[x = true]) := by
+  rw [Measure.boolDist, prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton]
 
 /-- If a lossless `mx` is at most as likely as a lossless `my` to return `true`, and also at most
 as likely to return `false`, then `𝒟[mx] = 𝒟[my]`. Under a probability measure the mass of each

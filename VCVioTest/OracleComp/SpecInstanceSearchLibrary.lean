@@ -117,6 +117,22 @@ set_option synthInstance.maxHeartbeats 2000 in
 run_cmd assertNoSampler (← `(Nonempty (Fin 2 × Bool)))
 
 set_option synthInstance.maxHeartbeats 2000 in
+-- A wildcard-keyed sampler instance must not be reached before the ordinary instances.
+-- Finiteness of an array-backed vector comes from `instFiniteVector`, not from its sampler.
+run_cmd assertNoSampler (← `(Finite (Vector (Fin 3) 4)))
+
+-- Control: without the two vector instances the sampler instance answers, and the check above
+-- reports it.
+attribute [-instance] instFiniteVector instFintypeVector in
+run_cmd do
+  let reported ← try
+      assertNoSampler (← `(Finite (Vector (Fin 3) 4)))
+      pure false
+    catch _ => pure true
+  unless reported do
+    throwError "vector finiteness through the sampler instance went unreported"
+
+set_option synthInstance.maxHeartbeats 2000 in
 -- A sampler-only answer type must be found by the fallback instance within a small budget.
 /-- An answer type whose only known structure is its sampler is finite through the sampler. -/
 example {ι : Type} {spec : OracleSpec ι} [∀ t, SampleableType (spec.Range t)]
