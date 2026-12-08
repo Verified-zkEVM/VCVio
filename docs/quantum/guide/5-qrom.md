@@ -200,8 +200,8 @@ ports together, avoiding a sum of separate per-port maxima.
 
 `Comp/ChargeWeight.lean` bounds query weights under the port-charge budget
 `IsQueryChargeBound` of `Comp/TotalQueryBound.lean`. If a query weight is at most its port
-charge times its input trace, `totalWeight_le_of_isQueryChargeBound` bounds all query weights together by the pathwise budget
-times the initial trace. Local steps cost zero. Zero-charge calls are allowed, and calls with
+charge times its input trace, `totalWeight_le_of_isQueryChargeBound` bounds all query weights
+together by the pathwise budget times the initial trace. Local steps cost zero. Zero-charge calls are allowed, and calls with
 no possible answer still spend their charge before aborting. Charging each port one recovers
 the total call budget; charging batch widths recovers `IsPointBound` and
 `totalWeight_le_of_isPointBound`. The proof follows residual budgets through adaptive branches,
