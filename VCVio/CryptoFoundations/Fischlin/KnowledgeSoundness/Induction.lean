@@ -703,6 +703,11 @@ making at most `Q` hash queries, the probability that the verifier accepts but t
 online extractor fails to recover a valid witness is at most
 `(Q + 1) · (S + 1) · C(S + ρ - 1, ρ - 1) / 2^(bρ)`.
 
+The statement `x` and message `msg` are fixed before the prover runs
+(`KnowledgeSoundnessAdversary.run` takes them as inputs). The bound therefore covers a prover
+for a given statement, as in signatures where `x` is the public key. It does not cover a prover
+that chooses `x` after its hash queries.
+
 Unlike the Fiat-Shamir transform, this extraction is **straight-line** (no rewinding),
 which enables a tight security reduction. -/
 theorem knowledgeSoundness

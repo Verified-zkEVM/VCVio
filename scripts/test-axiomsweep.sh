@@ -3,8 +3,8 @@
 # Execute falsifiable fixtures for the kernel-level axiom sweep.
 #
 # Ported from PolyFun's `scripts/test-axiomsweep.sh`; both repositories hold the same
-# zero-debt policy: any `sorryAx` or non-standard axiom fails `--check`, and a nonempty
-# baseline is a policy error rather than an allowlist.
+# zero-debt policy: any `sorryAx` or non-standard axiom fails `--check`, with no baseline or
+# allowlist.
 
 set -euo pipefail
 
@@ -28,17 +28,10 @@ expect_status() {
   fi
 }
 
-EMPTY_BASELINE="$FIXTURE_TMP/empty.json"
-INVALID_BASELINE="$FIXTURE_TMP/invalid.json"
-MISSING_BASELINE="$FIXTURE_TMP/missing.json"
-COVERING_BASELINE="$FIXTURE_TMP/covering.json"
 CLEAN_REPORT="$FIXTURE_TMP/clean.json"
 TAINTED_REPORT="$FIXTURE_TMP/tainted.json"
 TAINTED_REPORT_2="$FIXTURE_TMP/tainted-2.json"
 UNIMPORTED_REPORT="$FIXTURE_TMP/unimported.json"
-
-printf '{"sorry": [], "nonstandard": []}\n' >"$EMPTY_BASELINE"
-printf '{not-json}\n' >"$INVALID_BASELINE"
 
 lake build VCVioAxiomSweepTestFixtures
 lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean --out "$CLEAN_REPORT"
@@ -49,11 +42,11 @@ lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Unimported --out "$UNIMPO
 # The sweep must be deterministic: same build, byte-identical report.
 cmp "$TAINTED_REPORT" "$TAINTED_REPORT_2"
 
-uv run --no-project --python 3.12 python - "$CLEAN_REPORT" "$TAINTED_REPORT" "$UNIMPORTED_REPORT" "$COVERING_BASELINE" <<'PY'
+uv run --no-project --python 3.12 python - "$CLEAN_REPORT" "$TAINTED_REPORT" "$UNIMPORTED_REPORT" <<'PY'
 import json
 import sys
 
-clean_path, tainted_path, unimported_path, covering_path = sys.argv[1:]
+clean_path, tainted_path, unimported_path = sys.argv[1:]
 
 with open(clean_path, encoding="utf-8") as stream:
     clean = json.load(stream)
@@ -89,8 +82,7 @@ generated = prefix + "Generated._native.native_decide"
 assert generated in all_axioms
 assert generated + ".ax_12_34" not in all_axioms
 
-# ...and nothing else does. Collapsing these would let distinct axioms share one baseline
-# key, so real taint could hide behind an accepted entry.
+# ...and nothing else does. Collapsing these would report distinct axioms under one name.
 assert prefix + "Collision._native.native_decide.ax_12_extra" in all_axioms
 assert prefix + "Collision._native.native_decide.ax_x_34" in all_axioms
 assert prefix + "Collision._native.native_decide.ax_12_34.extra" in all_axioms
@@ -101,78 +93,30 @@ assert hidden not in tainted_entries
 assert hidden in unimported_entries
 assert "sorryAx" in unimported_entries[hidden]["axioms"]
 
-# A baseline that covers every tainted declaration of the fixture root, used below to
-# check that no baseline, however complete, can green taint.
-covering = {
-    "sorry": sorted(n for n, e in tainted_entries.items() if "sorryAx" in e["axioms"]),
-    "nonstandard": [
-        {"name": n, "axioms": sorted(a for a in e["axioms"]
-                                     if a != "sorryAx"
-                                     and a not in ("propext", "Classical.choice", "Quot.sound"))}
-        for n, e in sorted(tainted_entries.items())
-        if any(a != "sorryAx" and a not in ("propext", "Classical.choice", "Quot.sound")
-               for a in e["axioms"])
-    ],
-}
-with open(covering_path, "w", encoding="utf-8") as stream:
-    json.dump(covering, stream)
 PY
 
 # --- gate directions -------------------------------------------------------------------
 
 expect_status 0 clean-check \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
-    --check --baseline "$EMPTY_BASELINE"
-expect_status 1 uncovered-taint \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted \
-    --check --baseline "$EMPTY_BASELINE"
-grep -q "depend on sorryAx" "$FIXTURE_TMP/uncovered-taint.log"
-grep -q "depend on non-standard axioms" "$FIXTURE_TMP/uncovered-taint.log"
-
-# A baseline listing every tainted declaration is itself a policy error.
-expect_status 2 covering-baseline \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted \
-    --check --baseline "$COVERING_BASELINE"
-grep -q "is nonempty" "$FIXTURE_TMP/covering-baseline.log"
+  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean --check
+expect_status 1 taint \
+  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted --check
+grep -q "depend on sorryAx" "$FIXTURE_TMP/taint.log"
+grep -q "depend on non-standard axioms" "$FIXTURE_TMP/taint.log"
 
 # --- infrastructure failures must never read as a taint verdict ------------------------
 
-expect_status 2 missing-baseline \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
-    --check --baseline "$MISSING_BASELINE"
-expect_status 2 invalid-baseline \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
-    --check --baseline "$INVALID_BASELINE"
-expect_status 2 conflicting-flags \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
-    --check --update-baseline --baseline "$EMPTY_BASELINE"
 expect_status 2 unknown-flag \
   lake exe axiomsweep --bogus
+# The baseline flags are gone: no file can allowlist taint.
+expect_status 2 retired-baseline-flag \
+  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean --check --baseline x.json
+expect_status 2 retired-update-flag \
+  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean --update-baseline
 expect_status 2 bad-root \
-  lake exe axiomsweep --root NoSuchModule --check --baseline "$EMPTY_BASELINE"
+  lake exe axiomsweep --root NoSuchModule --check
 expect_status 2 unwritable-out \
   lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
     --out "$FIXTURE_TMP/no-such-dir/report.json"
-
-# --- baseline writing -------------------------------------------------------------------
-
-# Resetting a stale baseline is allowed once the debt is gone.
-cp "$COVERING_BASELINE" "$FIXTURE_TMP/shrink.json"
-expect_status 0 shrink-baseline \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean \
-    --update-baseline --baseline "$FIXTURE_TMP/shrink.json"
-uv run --no-project --python 3.12 python -c "
-import json,sys
-b=json.load(open(sys.argv[1]))
-assert b['sorry'] == [] and b['nonstandard'] == [], b
-" "$FIXTURE_TMP/shrink.json"
-
-# Recording taint is not, and the file must be left untouched.
-cp "$EMPTY_BASELINE" "$FIXTURE_TMP/growth.json"
-cp "$FIXTURE_TMP/growth.json" "$FIXTURE_TMP/growth-before.json"
-expect_status 1 reject-baseline-growth \
-  lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted \
-    --update-baseline --baseline "$FIXTURE_TMP/growth.json"
-cmp "$FIXTURE_TMP/growth-before.json" "$FIXTURE_TMP/growth.json"
 
 echo "✓ Axiom sweep executable fixture matrix passed."

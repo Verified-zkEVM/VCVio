@@ -144,3 +144,88 @@ theorem hidingAdvantage_hidingAdv_le :
   simpa [hP] using h
 
 end VCVioTest.PointerChainPuzzle.HidingTheorem
+
+/-! ## Hiding theorem statements -/
+
+open TimeLockPuzzle
+
+namespace PointerChainPuzzle
+
+variable {n m : ℕ} {S L Salt Ctx N K : Type}
+
+variable (prf : PRFScheme K ByteArray (Bytes 32)) {w : ℕ} (codec : FixedCodec N w)
+  (encodePuzzle : Puzzle n S L Salt → ByteArray)
+
+variable [NeZero n] [AddCommGroup L] [DecidableEq S] [DecidableEq L] [DecidableEq Salt]
+  [DecidableEq Ctx] [DecidableEq N] [SampleableType S] [SampleableType Salt] [SampleableType L]
+  [SampleableType N] [SampleableType K]
+
+recall hidingAdvantage_sealScheme_le [Finite Ctx] [Fintype S] [Fintype L] [Fintype Salt]
+    [Fintype N] (hprf : prf.UniformKey) (mkCtx : Salt → Ctx) (initAcc : Ctx → S)
+    (hctx : Function.Injective mkCtx)
+    {adv : HidingAdversary (sealSpec n S L Salt Ctx N K) (Puzzle n S L Salt) Plaintext ByteArray}
+    {Qpre Qon qEnc : ℕ} (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon))
+    (henc : adv.MakesAtMostQueries qEnc) :
+    hidingAdvantage (sealScheme n m mkCtx initAcc N K) (sealDEM prf codec encodePuzzle)
+        plaintextLength adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / Fintype.card L else 0) +
+        Qpre / (Fintype.card Salt * Fintype.card L) +
+          ((Qpre + Qon) * (solvePoints n m + 1) + (solvePoints n m : ℝ≥0∞) ^ 2) /
+            Fintype.card S +
+          (qEnc : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) +
+          prfAdvantage (prf.multiKey (Fin (2 * qEnc)))
+            (hidingDistinguisher m codec encodePuzzle qEnc mkCtx initAcc adv))
+
+recall hidingAdvantage_sealScheme_le_paper [Finite Ctx] [Fintype S] [Fintype L] [Fintype Salt]
+    [Fintype N] (hprf : prf.UniformKey) (mkCtx : Salt → Ctx) (initAcc : Ctx → S)
+    (hctx : Function.Injective mkCtx) {b : ℕ} (hS : Fintype.card S = 2 ^ 256)
+    (hL : Fintype.card L = 2 ^ (8 * b)) (hSalt : Fintype.card Salt = 2 ^ 128)
+    (hN : Fintype.card N = 2 ^ 128)
+    {adv : HidingAdversary (sealSpec n S L Salt Ctx N K) (Puzzle n S L Salt) Plaintext ByteArray}
+    {Qpre Qon qEnc : ℕ} (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon))
+    (henc : adv.MakesAtMostQueries qEnc) :
+    hidingAdvantage (sealScheme n m mkCtx initAcc N K) (sealDEM prf codec encodePuzzle)
+        plaintextLength adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (prf.multiKey (Fin (2 * qEnc)))
+          (hidingDistinguisher m codec encodePuzzle qEnc mkCtx initAcc adv))
+
+recall hidingSecureAgainst_sealScheme [Finite Ctx] [Fintype S] [Fintype L] [Fintype Salt]
+    [Fintype N] (hprf : prf.UniformKey) (mkCtx : Salt → Ctx) (initAcc : Ctx → S)
+    (hctx : Function.Injective mkCtx) (Qpre Qon qEnc : ℕ) {ε : ℝ≥0∞}
+    (Admissible :
+      HidingAdversary (sealSpec n S L Salt Ctx N K) (Puzzle n S L Salt) Plaintext ByteArray → Prop)
+    (PRFAdmissible : PRFAdversary (Fin (2 * qEnc) × ByteArray) (Bytes 32) → Prop)
+    (hreduce : ∀ adv, Admissible adv → adv.IsQueryBound Qpre (keyRound n m - 1, Qon) →
+      adv.MakesAtMostQueries qEnc →
+        PRFAdmissible (hidingDistinguisher m codec encodePuzzle qEnc mkCtx initAcc adv))
+    (hε : ∀ D, PRFAdmissible D → prfAdvantage (prf.multiKey (Fin (2 * qEnc))) D ≤ ε) :
+    HidingSecureAgainst Admissible (sealScheme n m mkCtx initAcc N K)
+      (sealDEM prf codec encodePuzzle) plaintextLength Qpre (keyRound n m - 1, Qon) qEnc
+      (2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / Fintype.card L else 0) +
+        Qpre / (Fintype.card Salt * Fintype.card L) +
+          ((Qpre + Qon) * (solvePoints n m + 1) + (solvePoints n m : ℝ≥0∞) ^ 2) /
+            Fintype.card S +
+          (qEnc : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + ε))
+
+recall cappedHidingAdvantage_sealScheme_le_paper [Finite Ctx] [Fintype S] [Fintype L]
+    [Fintype Salt] [Fintype N] (hprf : prf.UniformKey) (mkCtx : Salt → Ctx) (initAcc : Ctx → S)
+    (hctx : Function.Injective mkCtx) {b : ℕ} (hS : Fintype.card S = 2 ^ 256)
+    (hL : Fintype.card L = 2 ^ (8 * b)) (hSalt : Fintype.card Salt = 2 ^ 128)
+    (hN : Fintype.card N = 2 ^ 128)
+    {adv : HidingAdversary (sealSpec n S L Salt Ctx N K) (Puzzle n S L Salt) Plaintext ByteArray}
+    {Qpre Qon : ℕ} (qEnc : ℕ) (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon)) :
+    (sealScheme n m mkCtx initAcc N K).cappedHidingAdvantage (sealDEM prf codec encodePuzzle)
+        plaintextLength qEnc adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (prf.multiKey (Fin (2 * qEnc)))
+          (hidingDistinguisher m codec encodePuzzle qEnc mkCtx initAcc
+            (adv.capChallenges plaintextLength qEnc)))
+
+end PointerChainPuzzle

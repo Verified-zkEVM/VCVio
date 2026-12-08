@@ -19,15 +19,52 @@ public import PolyFun.Control.Do.Spec
 public import PolyFun.PFunctor.Free.Measure.WP
 
 /-!
-# Quantitative weakest preconditions
+# Expectation weakest preconditions for oracle computations
 
-The expectation algebra on `OracleComp spec` gives a core `WPMonad` interpretation
-with `ℝ≥0∞` assertions. Enable it with `open scoped OracleComp.Lower`.
-The algebra-to-WP bridge and lattice instances come from PolyFun. The transformer
-lemmas describe expectation after running state, reader, option, exception, and writer layers.
+This file defines the expectation reading of `OracleComp spec`, called the lower reading. Each
+query is answered by a sample from the answer measure that `[OracleSpec.AnswerMeasure spec]`
+assigns to it, and `wp oa post` is the expected value of the postcondition `post : α → ℝ≥0∞` over
+the outputs of `oa`. For a measurable `post` this is `∫⁻ x, post x ∂𝒟[oa]`
+(`ExpectationWP.Lower.wp_eq_lintegral`). A core triple `⦃ r ⦄ oa ⦃ post ⦄` in this reading states
+the lower bound `r ≤ wp oa post` on the expectation. Enable the reading with
+`open scoped OracleComp.Lower`.
 
-This interpretation is quantitative. Structural reachability and its qualitative
-interpretation are independent of the choice of probability semantics.
+The other weakest-precondition readings of `OracleComp spec` are:
+
+* `OracleComp.Probabilistic.instWP_prob`: the same expectation, for postconditions with values in
+  `Prob`, the interval `[0, 1]`;
+* `OracleComp.Necessary.instWP`: `Prop`-valued, `wp oa post` holds when `post` holds at every
+  possible output of `oa`.
+
+The second half of the file computes `wp` for programs in `StateT`, `OptionT`, `ExceptT`,
+`ReaderT` and `WriterT` over `OracleComp spec`.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.instMAlgOrdered`: the expectation algebra, which sends a computation
+  `oa : OracleComp spec ℝ≥0∞` to the expected value of its output.
+* `OracleComp.ProgramLogic.μ oa`: that expected value.
+* `OracleComp.Lower.instWP`: the lower reading, as a scoped `Std.WP.WPMonad` instance.
+
+## Main statements
+
+* `OracleComp.Lower.instWP_eq_expectationWPMonad`: the lower reading equals PolyFun's
+  `PFunctor.FreeM.expectationWPMonad`, which integrates against the answer measure one query at a
+  time.
+* `OracleComp.Lower.wp_StateT_bind`, `OracleComp.Lower.wp_OptionT_bind`,
+  `OracleComp.Lower.wp_ExceptT_bind`, `OracleComp.Lower.wp_ReaderT_bind`,
+  `OracleComp.Lower.WriterT.wp_bind`: the weakest precondition of `x >>= f` in each transformer is
+  that of `x` for the postcondition given by the weakest precondition of `f`.
+* `OracleComp.Lower.wp_OptionT_failure`, `OracleComp.Lower.wp_ExceptT_throw`: failure and a
+  thrown error take the value that the exception postcondition assigns to them.
+
+## Implementation notes
+
+The instance is `ExpectationWP.Lower.instWP` of `VCVio.ProgramLogic.Unary.WP.Measure` for the
+monad `OracleComp spec`, built on PolyFun's expectation algebra `ExpectationWP.algebra`. PolyFun
+also supplies the step from an ordered algebra to a weakest-precondition reading, and the lattice
+instances. This reading depends on the answer measures. The possible outputs `support oa` and the
+`Prop`-valued reading `OracleComp.Necessary.instWP` do not.
 -/
 
 @[expose] public section
@@ -46,11 +83,13 @@ variable {α β : Type}
 
 /-! ## The expectation algebra -/
 
-/-- The nonnegative expectation algebra under the configured oracle answer measures. -/
+/-- The expectation algebra of `OracleComp spec`: it sends `oa : OracleComp spec ℝ≥0∞` to the
+expected value of its output, with each query answered according to its answer measure. -/
 noncomputable instance instMAlgOrdered : MAlgOrdered (OracleComp spec) ℝ≥0∞ :=
   ExpectationWP.algebra (OracleComp spec)
 
-/-- The expectation of the identity under the configured oracle answer measures. -/
+/-- The expected value of the output of `oa : OracleComp spec ℝ≥0∞` under the answer measures of
+`spec`. -/
 noncomputable def μ (oa : OracleComp spec ℝ≥0∞) : ℝ≥0∞ :=
   MAlgOrdered.μ oa
 
@@ -64,14 +103,18 @@ variable {ι : Type u} {spec : OracleSpec ι}
 variable [OracleSpec.AnswerMeasure spec]
 variable {α β : Type}
 
-/-- Core weakest preconditions from the quantitative expectation algebra.
-Enable with `open scoped OracleComp.Lower`. -/
+/-- The lower reading of `OracleComp spec`: `wp oa post` is the expected value of
+`post : α → ℝ≥0∞` over the outputs of `oa`, with each query answered according to its answer
+measure. A triple `⦃ r ⦄ oa ⦃ post ⦄` states `r ≤ wp oa post`. There is no exception
+postcondition (`EStack⟨⟩`). Enable with `open scoped OracleComp.Lower`. -/
 noncomputable scoped instance instWP :
     Std.WP.WPMonad (OracleComp spec) ℝ≥0∞ EStack⟨⟩ :=
   ExpectationWP.Lower.instWP (OracleComp spec)
 
-/-- The successful-output measure interpretation is the free-program expectation reading under
-the oracle's discrete answer measures. -/
+/-- The lower reading, defined from the output measure `𝒟[oa]`, equals PolyFun's
+`PFunctor.FreeM.expectationWPMonad` for the answer measures of `spec`. That reading computes the
+expectation on the query tree, integrating against the answer measure of each query in turn.
+Answer types carry the discrete σ-algebra. -/
 theorem instWP_eq_expectationWPMonad : instWP (spec := spec) =
     @PFunctor.FreeM.expectationWPMonad spec.toPFunctor (fun _ => ⊤)
       OracleSpec.AnswerMeasure.toMeasure := by

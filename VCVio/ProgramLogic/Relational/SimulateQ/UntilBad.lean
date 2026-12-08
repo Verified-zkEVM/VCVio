@@ -14,19 +14,45 @@ public import VCVio.EvalDist.MeasureTVDist.Bind
 public import VCVio.OracleComp.EvalDist.Sum
 
 /-!
-# Identical until bad for simulations
+# Identical until bad for `simulateQ`
 
-Two stateful oracle implementations that give every event the same probability on steps that
-start and end in good states, and that never leave the bad states, produce simulations that agree
-on every event away from a bad final state. Their outputs are then within the probability of
-ending in a bad state in total variation: the fundamental lemma of game playing.
+This file proves the fundamental lemma of game playing for two stateful oracle handlers. A
+predicate `bad` on the shared state type marks the bad states. Suppose the handlers `impl₁` and
+`impl₂`
 
-The agreement is only required on good-to-good steps, so the two implementations may disagree on
-the step that enters a bad state, as when a bad flag is set by the step that fires it. Agreement
-off bad input states, whether as equal runs or equal output measures, is a special case.
+* give every event the same probability on steps that start and end in a good state, and
+* keep bad states bad: every step from a bad state ends in a bad state.
 
-The ε-perturbed refinement lets the two handlers differ by total variation `ε` on each charged
-query from a good state, adding `ε` per charged query to the bound.
+Then the two runs of any computation from the same starting state give every event the same
+probability jointly with a good final state. Their outputs are within total variation distance
+`Pr[bad]`, the probability that the first run ends in a bad state.
+
+The handlers must agree only on good-to-good steps. They may differ on the step that enters a
+bad state, as when the step that sets a bad flag also answers differently. Agreement from every
+good starting state, as equal one-step runs or as equal one-step distributions, is a special case.
+
+The ε-perturbed version lets the handlers differ by total variation at most `ε` on each query in
+a set `S` of charged queries from a good state, and asks them to agree on the other queries. A
+computation that makes at most `qS` charged queries then has runs within `qS * ε + Pr[bad]`.
+
+Total variation is `measureETVDist`, the total variation distance between the output measures,
+with values in `ℝ≥0∞`. All declarations below are in the namespace
+`OracleComp.ProgramLogic.Relational`.
+
+## Main statements
+
+* `prEvent_simulateQ_run_and_not_bad_eq`: the two runs give every event the same probability
+  jointly with a good final state.
+* `prEvent_simulateQ_run_bad_eq`: the two runs end in a bad state with the same probability.
+* `measureETVDist_simulateQ_run'_le_prEvent_bad`: identical until bad. The outputs of the two
+  runs are within the probability of ending in a bad state in total variation.
+  `measureETVDist_simulateQ_run_le_prEvent_bad` states the same for output-state pairs.
+* `measureETVDist_simulateQ_run'_le_prEvent_bad_of_run_eq`,
+  `measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq`: the same bound when the handlers
+  agree from good states as computations or in distribution.
+* `measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad`: the ε-perturbed version,
+  with bound `qS * ε + Pr[bad]`.
+* `measureETVDist_simulateQ_run_le_queryBoundP_mul`: with no bad states, the bound is `qS * ε`.
 -/
 
 public section
@@ -186,8 +212,10 @@ theorem measureETVDist_simulateQ_run_le_prEvent_bad [MeasurableSpace (α × σ)]
     (prEvent_simulateQ_run_bad_eq impl₁ impl₂ bad h_agree h_mono₁ h_mono₂ oa s₀).ge
   rwa [id_map, id_map] at h
 
-/-- **Identical until bad.** Two simulations whose handlers agree on good-to-good steps and keep
-bad states bad have outputs within the probability of ending in a bad state in total variation.
+/-- **Identical until bad.** Suppose `impl₁` and `impl₂` give every event the same probability
+on steps between good states, and keep bad states bad. Then for every computation `oa` and
+starting state `s₀`, the outputs of the two runs are within total variation distance the
+probability that the first run ends in a bad state.
 
 Both handlers must keep bad states bad: otherwise one could enter a bad state, diverge, and
 return to a good state, giving different outputs with no final bad mass. -/
@@ -234,14 +262,18 @@ theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq [MeasurableSp
 The handlers may differ by total variation `ε`, measured in the discrete structure on their
 answer-state pairs, on each query in a charged set `S` from a good state, and must coincide on
 the other queries from good states. A computation making at most `qS` charged queries then keeps
-the two runs within `qS * ε` plus the probability of ending in a bad state. The uniform form
-charges every query, and taking no bad state gives a pure per-query budget. -/
+the two runs within `qS * ε` plus the probability of ending in a bad state. With no bad states,
+`measureETVDist_simulateQ_run_le_queryBoundP_mul` gives the bound `qS * ε` alone. -/
 
 section epsilon
 
 variable {κ : Type} {specκ : OracleSpec.{0, 0} κ}
 
-/-- **ε-perturbed identical until bad**, on output-state pairs from any starting state. -/
+/-- **ε-perturbed identical until bad**, on output-state pairs from any starting state. The
+handlers differ by at most `ε` in total variation on each charged query (`S t`) from a good
+state, agree on the other queries from good states, and `impl₁` keeps bad states bad. If `oa`
+makes at most `qS` charged queries, the two runs are within `qS * ε` plus the probability that the
+first run ends in a bad state. -/
 theorem measureETVDist_simulateQ_run_le_queryBoundP_mul_add_prEvent_bad
     [MeasurableSpace (α × σ)]
     (impl₁ impl₂ : QueryImpl specκ (StateT σ (OracleComp spec'))) (bad : σ → Prop)

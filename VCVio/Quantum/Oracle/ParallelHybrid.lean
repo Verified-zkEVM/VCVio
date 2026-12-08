@@ -5,7 +5,9 @@ Authors: Alexander Hicks
 -/
 
 module
-public import VCVio.Quantum.Comp.HybridBudget
+public import VCVio.Quantum.Comp.Hybrid
+public import VCVio.Quantum.Comp.RoundBound
+public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 
 /-!

@@ -13,10 +13,45 @@ public import VCVio.OracleComp.EvalDist.Measure
 /-!
 # Weighted query caps with an explicit stop result
 
-A query is issued only when its weight fits the remaining budget.
-A refused query returns outer `none` before the query or its continuation runs.
-Zero-weight queries remain allowed at zero budget.
-Successful events retain the returned value and the complete terminal handler state jointly.
+`OracleComp.WeightedCap.capCompOpt weight limit oa` runs `oa` under a budget `limit : ℕ` on the
+total weight of its queries. Before each query `t` it compares `weight t` with the remaining
+budget. If the weight fits, it makes the query and subtracts the weight from the budget. If not,
+it refuses the query: it returns `none` without making the query or running the rest of `oa`. A
+result `x` of `oa` becomes `some x`. Every query is charged its weight, a repeated query
+included, and a zero-weight query is allowed even at zero budget. The cap acts on every path; it
+involves no distribution.
+
+`OracleComp.WeightedCap.ReportsCost impl weight cost` says that the state of a handler `impl` into
+`StateT S ProbComp` holds a counter `cost` that grows by exactly `weight t` on each query `t`. For
+such handlers the file relates the capped run to the uncapped run `simulateQ impl oa`.
+Probabilities are those of the `ProbComp` run of `impl`, and each event is about the returned
+value and the final handler state together.
+
+The files in `WeightedCap/` add a handler that enforces the cap (`WeightedCap/Handler.lean`), a
+bound on a resource along capped runs (`WeightedCap/Resource.lean`), and a comparison of two caps
+(`WeightedCap/Domination.lean`).
+
+## Main definitions
+
+* `OracleComp.WeightedCap.capCompOpt weight limit oa`: `oa` with each query charged its weight
+  before it is made, stopping with `none` at the first query whose weight exceeds the remaining
+  budget.
+* `OracleComp.WeightedCap.ReportsCost impl weight cost`: the state of `impl` counts the total
+  weight of the queries answered so far.
+
+## Main statements
+
+* `OracleComp.WeightedCap.evalDist_capCompOpt`: if every possible uncapped run adds at most
+  `limit` to the reported cost, the capped run has the distribution of the uncapped run, with each
+  result wrapped in `some`.
+* `OracleComp.WeightedCap.cost_capCompOpt_le`: on every possible capped run, stopped or not, the
+  reported cost grows by at most `limit`.
+* `OracleComp.WeightedCap.isQueryBoundP_capCompOpt`: if every query satisfying `p` has positive
+  weight, the capped computation makes at most `limit` such queries on every path.
+* `OracleComp.WeightedCap.prEvent_run_capCompOpt_some_le`: an event on a result returned as `some`
+  and the final state is at most as likely under the capped run as under the uncapped run.
+* `OracleComp.WeightedCap.mem_support_of_capCompOpt_some`: a capped run that returns `some x` is a
+  possible run of the uncapped computation.
 -/
 
 public section
@@ -27,7 +62,10 @@ namespace OracleComp.WeightedCap
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}
 
-/-- **Truncate once the weighted queries would exceed the limit, returning `none` then.** -/
+/-- Run `oa` under the budget `limit` on the total weight of its queries. Before each query `t`,
+compare `weight t` with the remaining budget. If it fits, make the query and continue with the
+budget reduced by `weight t`. Otherwise return `none` without making the query. A run that ends
+within the budget returns `some x` for the result `x` of `oa`. -/
 @[expose] noncomputable def capCompOpt (weight : ι → Nat) :
     Nat → OracleComp spec α → OracleComp spec (Option α) :=
   fun limit oa => OracleComp.construct (C := fun _ => Nat → OracleComp spec (Option α))
@@ -41,7 +79,8 @@ variable {ι : Type} {spec : OracleSpec ι} {α : Type}
 theorem capCompOpt_pure (weight : ι → Nat) (limit : Nat) (value : α) :
     capCompOpt weight limit (pure value : OracleComp spec α) = pure (some value) := rfl
 
-/-- The option-reporting cap pays for a query it can afford, else returns `none`. -/
+/-- The cap makes a query whose weight fits the budget and continues with the reduced budget;
+otherwise it returns `none`. -/
 theorem capCompOpt_query_bind (weight : ι → Nat) (limit : Nat) (t : ι)
     (next : spec.Range t → OracleComp spec α) :
     capCompOpt weight limit (liftM (spec.query t) >>= next) =
@@ -76,8 +115,8 @@ theorem cost_run_ge (impl : QueryImpl spec (StateT S ProbComp)) (weight : ι →
     have hstepCost := hcost t state step hstep
     omega
 
-/-- On success or refusal, the terminal cost is at most the initial cost plus the remaining
-budget. -/
+/-- On every possible capped run, whether it returns `some` or stops with `none`, the final
+reported cost is at most the initial cost plus `limit`. -/
 theorem cost_capCompOpt_le (impl : QueryImpl spec (StateT S ProbComp)) (weight : ι → Nat)
     (cost : S → Nat) (hcost : ReportsCost impl weight cost) :
     ∀ (oa : OracleComp spec α) (limit : Nat) (state : S),
@@ -106,8 +145,9 @@ theorem cost_capCompOpt_le (impl : QueryImpl spec (StateT S ProbComp)) (weight :
       dsimp only
       omega
 
-/-- If every supported uncapped run adds at most `limit` cost, capping returns the same joint
-law of the result and final state, with each result wrapped in `some`. -/
+/-- If every possible uncapped run adds at most `limit` to the reported cost, the capped run
+never stops early: the joint distribution of its result and final state is that of the uncapped
+run, with each result wrapped in `some`. -/
 theorem evalDist_capCompOpt (impl : QueryImpl spec (StateT S ProbComp)) (weight : ι → Nat)
     (cost : S → Nat) (hcost : ReportsCost impl weight cost) :
     ∀ (oa : OracleComp spec α) (limit : Nat) (state : S),
@@ -145,7 +185,8 @@ theorem evalDist_capCompOpt (impl : QueryImpl spec (StateT S ProbComp)) (weight 
       have h3 := hcost t state step hstep
       omega
 
-/-- **A capped run that did not fire is a run of the uncapped computation.** -/
+/-- If the capped run can return `some value` with final state `final`, the uncapped run can
+return `value` with final state `final`. -/
 theorem mem_support_of_capCompOpt_some (impl : QueryImpl spec (StateT S ProbComp))
     (weight : ι → Nat) :
     ∀ (oa : OracleComp spec α) (limit : Nat) (state : S) (value : α) (final : S),
@@ -171,10 +212,9 @@ theorem mem_support_of_capCompOpt_some (impl : QueryImpl spec (StateT S ProbComp
     · rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
       cases hz
 
-/-- Positive selected-query weights bound their number under the cap itself.
-
-No structural or semantic budget premise on the original program is required.
--/
+/-- If every query satisfying `p` has positive weight, the capped computation makes at most
+`limit` queries satisfying `p` on every path, since each of them uses at least one unit of the
+budget. No hypothesis on `oa` is needed. -/
 theorem isQueryBoundP_capCompOpt (weight : ι → Nat) (p : ι → Prop) [DecidablePred p]
     (positive : ∀ t, p t → 0 < weight t) :
     ∀ (oa : OracleComp spec α) (limit : Nat),
@@ -201,10 +241,10 @@ theorem isQueryBoundP_capCompOpt (weight : ι → Nat) (p : ι → Prop) [Decida
         · exact Nat.sub_le _ _
     · exact isQueryBoundP_pure p _ _
 
-/-- A mandatory unselected unit-weight first query reserves one unit of the cap.
-
-Natural subtraction includes zero: an unaffordable first query returns `none`.
--/
+/-- If the computation starts with a query of weight `1` that does not satisfy `p`, and every
+query satisfying `p` has positive weight, the capped computation makes at most `limit - 1` queries
+satisfying `p`: the first query uses one unit of the budget. For `limit = 0` the first query does
+not fit, the capped computation returns `none`, and the bound `0 - 1 = 0` in `ℕ` holds. -/
 theorem isQueryBoundP_capCompOpt_after_unprotected_unit_query
     (weight : ι → Nat) (p : ι → Prop) [DecidablePred p]
     (positive : ∀ t, p t → 0 < weight t) (first : ι)
@@ -220,11 +260,9 @@ theorem isQueryBoundP_capCompOpt_after_unprotected_unit_query
       isQueryBoundP_capCompOpt weight p positive (next answer) (limit - weight first)
   · exact isQueryBoundP_pure p _ _
 
-/-- A successful capped event is dominated by the same full-state uncapped event.
-
-Outer `none` contributes no successful event mass.
-No cost-reporting or budget premise on the handler or program is required.
--/
+/-- An event on the result and the final state, counted only where the capped run returns
+`some`, is at most as likely under the capped run as under the uncapped run. A capped run that
+returns `none` does not count. No hypothesis on the handler, its cost or the program is needed. -/
 theorem prEvent_run_capCompOpt_some_le {State : Type}
     (impl : QueryImpl spec (StateT State ProbComp)) (weight : ι → Nat)
     (event : α × State → Prop) :
@@ -247,11 +285,11 @@ theorem prEvent_run_capCompOpt_some_le {State : Type}
         (fun step => ih step.1 (limit - weight t) step.2)
     · simp [simulateQ_pure, StateT.run_pure]
 
-/-- A single forwarded query with a pure dependent reply map commutes with the cap.
-
-Matching query weights preserve the exact stopped prefix.
-Neither the index map nor the reply map needs an inverse.
--/
+/-- Let a handler answer each query `i` by one query `indexMap i` to `target`, with the answer
+mapped by `replyMap i`. If `targetWeight (indexMap i) = sourceWeight i` for every `i`, the handler
+commutes with the cap: running the capped computation with the handler is capping the handled
+computation under the target weights. Both stop at the same query. Neither the index map nor the
+reply map needs an inverse. -/
 theorem simulateQ_capCompOpt_single_query {κ : Type} {target : OracleSpec κ}
     (sourceWeight : ι → Nat) (targetWeight : κ → Nat) (indexMap : ι → κ)
     (replyMap : ∀ i, target.Range (indexMap i) → spec.Range i)

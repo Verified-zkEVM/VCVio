@@ -383,7 +383,7 @@ private theorem observe_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
     · rcases native with native | derive <;>
         simp [liftLab, combined, observeD, observeLab, embedDO, QueryImpl.add,
           QueryImpl.liftTarget, QueryImpl.id',
-          OracleComp.liftM_eq_liftM_liftM, aux] <;> rfl
+          OracleComp.liftM_eq_liftM_liftM, aux]
     · cases event <;>
         simp [liftLab, combined, observeD, observeLab, embedDO, QueryImpl.add,
           QueryImpl.liftTarget, QueryImpl.id', aux]
@@ -464,10 +464,6 @@ private theorem route_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
             (((encoding s).tableRouter raw).run state)
       rw [← QueryImpl.simulateQ_compose]
       congr 1
-      ext input : 1
-      rcases input with native | (typed | prf) <;>
-        simp [QueryImpl.compose, QueryImpl.ofLift, embedDO,
-          OracleComp.liftM_eq_liftM_liftM] <;> rfl
     · simp [routeD, combined, routeLab, embedD, embedDO, QueryImpl.add]
   have h := simulateQ_StateT_compose (routeD s) embedDO combined square program table
   simpa only [combined, QueryImpl.simulateQ_compose] using h
@@ -952,15 +948,15 @@ private theorem projection_embed :
       · rcases native with sample | typed <;>
           simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
             QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-            OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+            OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
         all_goals simp [OracleQuery.mk, PFunctor.Obj.mk]
       · simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
           QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-          OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+          OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
         simp [OracleQuery.mk, PFunctor.Obj.mk]
     · simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
         QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-        OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+        OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
       simp [OracleQuery.mk, PFunctor.Obj.mk]
   · cases event with
     | signingAttempt request =>
@@ -1050,10 +1046,6 @@ private theorem derive_program_embed {alpha : Type}
   change simulateQ nativeEmbed (simulateQ _ body) = simulateQ _ (simulateQ _ body)
   rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
   congr 1
-  ext input : 1
-  rcases input with native | derive <;>
-    simp [QueryImpl.compose, QueryImpl.ofLift, nativeEmbed,
-      OracleComp.liftM_eq_liftM_liftM, OracleSpec.query] <;> rfl
 
 private theorem raw_main_embed
     (adv : Game.Adversary FIPS205.Answer PK) (pk : PK) :

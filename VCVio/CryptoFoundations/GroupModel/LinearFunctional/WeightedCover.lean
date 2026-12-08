@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution
-import all VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
+import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 
 /-! # Finite covers for weighted interactions
 
@@ -38,7 +38,7 @@ theorem WeightedInterfaceCovered.mono {F I M G α : Type}
     {oa : OracleComp (weightedInterfaceSpec I M G) α}
     (h : WeightedInterfaceCovered S terms target oa) (hSU : S ⊆ U) :
     WeightedInterfaceCovered U terms target oa := by
-  apply allPaths_mono oa _ _ h
+  refine allPathsSatisfy_mono ?_ ?_ (fun _ => le_rfl) h
   · intro q hq
     rcases q with ((n | i) | m)
     · trivial
@@ -61,7 +61,7 @@ theorem exists_weightedInterfaceCovered {F I M G α K : Type} [Finite G] [Finite
     rcases q with ((n | i) | m) <;> dsimp [weightedInterfaceSpec] <;> infer_instance
   obtain ⟨S, hS⟩ := exists_finite_label_cover labels
     (fun out => ((terms (target out)).map Prod.fst).toFinset) oa
-  refine ⟨S, fun k => allPaths_mono (oa k) ?_ ?_ (hS k)⟩
+  refine ⟨S, fun k => allPathsSatisfy_mono ?_ ?_ (fun _ => le_rfl) (hS k)⟩
   · intro q hq
     rcases q with ((n | i) | m)
     · trivial

@@ -29,6 +29,26 @@ message sampler, the joint message/ciphertext measure is the product of its marg
 imply independence (`perfectSecrecyAt_of_ciphertextRowsEqualAt`), and Shannon's theorem
 (`ciphertextRowsEqualAt_of_uniformKey_of_bijective`) derives equal, uniform rows from a uniform key
 and deterministic encryption that is bijective in the key.
+
+The predicates here use the `EvalDistSemantics m` instance, whose output measures may have mass
+less than one, and compare measures on every set of messages or ciphertexts. The file
+`SymmEncAlg/Measure.lean` states correctness and equal rows for an explicit lossless
+`ProbabilitySemantics` and any measurable structure, with the rows packaged as a Markov kernel.
+
+## Main definitions
+
+* `SymmEncAlg.Complete`: every round trip returns `some msg` with probability `1`.
+* `SymmEncAlg.ciphertextRowsEqualAt`: every message gives the same ciphertext distribution.
+* `SymmEncAlg.perfectSecrecyAt`: for every lossless message sampler, the message and the
+  ciphertext are independent.
+
+## Main statements
+
+* `SymmEncAlg.perfectSecrecyAt_of_ciphertextRowsEqualAt`: equal rows imply independence.
+* `SymmEncAlg.evalDist_perfectSecrecyCipherGivenMsgExperiment_of_uniformKey_of_bijective`:
+  Shannon's theorem, each ciphertext row is uniform.
+* `SymmEncAlg.ciphertextRowsEqualAt_of_uniformKey_of_bijective`: Shannon's theorem in the channel
+  form.
 -/
 
 @[expose] public section
@@ -49,7 +69,9 @@ def Complete (encAlg : SymmEncAlg m M K C) : Prop :=
   ∀ msg : M, 𝒟[encAlg.completenessExperiment msg] = Measure.dirac (some msg)
 
 /-- Channel form of perfect secrecy: every message induces ciphertexts with the same
-distribution. -/
+distribution, where a row is the ciphertext distribution `perfectSecrecyCipherGivenMsgExperiment`
+of one message. For lawful `m` and a nonempty message type it implies `perfectSecrecyAt`
+(`perfectSecrecyAt_of_ciphertextRowsEqualAt`). -/
 def ciphertextRowsEqualAt (encAlg : SymmEncAlg m M K C) : Prop :=
   ∀ msg₀ msg₁ : M,
     encAlg.perfectSecrecyCipherGivenMsgExperiment msg₀ =ᵈ

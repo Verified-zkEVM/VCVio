@@ -96,8 +96,8 @@ theorem badReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
   congr 1
   funext z
   rw [functional_bad]
-  simp only [gap, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib,
-    ← tableEval_apply, tableEval_weights]
+  simp only [gap, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib]
+  simp only [← smul_eq_mul, ← Fintype.linearCombination_apply, linearCombination_weights]
   congr 1
   ring
 

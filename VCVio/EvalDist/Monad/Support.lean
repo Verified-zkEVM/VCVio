@@ -12,8 +12,26 @@ public import VCVio.Prelude.Core
 /-!
 # Possible outputs under monadic operations
 
-Pure, bind, and map preserve operational reachability through `ExactMonadAttach`.
-Finite-support equations add enumeration assumptions without choosing probabilities.
+This file computes the support and the finite support of `pure x`, `mx >>= my` and `f <$> mx` in
+a monad `m`. The support `support mx` is the set of values that `mx` can return: PolyFun's
+`MonadAttach.support`, the set of `a` with `MonadAttach.CanReturn mx a`, which
+`VCVio/EvalDist/Defs/Support.lean` re-exports. The finite support `finSupport mx` is the same set
+as a `Finset`, for result types with decidable equality; a `HasEvalFinset m` instance, defined in
+the same file, provides it. Neither notion involves probabilities.
+
+The lemmas assume `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`. PolyFun's
+`ExactMonadAttach` adds two laws: `pure a` can return `a`, and possible outputs compose along
+`bind`. These laws give the equations below. The file also unfolds `allOutputsSatisfy` and
+`someOutputSatisfies`, the "every output" and "some output" predicates of
+`VCVio/EvalDist/Defs/Support.lean`, through `pure` and `bind`.
+
+## Main statements
+
+* `support_pure`: the support of `pure x` is `{x}`.
+* `support_bind`: the support of `mx >>= my` is the union of the supports of `my x` over the
+  possible outputs `x` of `mx`.
+* `support_map`: the support of `f <$> mx` is the image under `f` of the support of `mx`.
+* `finSupport_pure`, `finSupport_bind`, `finSupport_map`: the same equations for `finSupport`.
 -/
 
 public section

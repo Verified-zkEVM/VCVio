@@ -7,7 +7,6 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution
-import all VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 
 /-! # Covers preserved by chronological extraction
 
@@ -41,7 +40,7 @@ theorem exists_interface_cover {M G α K : Type} [Finite G] [Finite K]
     rcases q with ((n | m) | m) <;> dsimp [interfaceSpec] <;> infer_instance
   obtain ⟨S, h⟩ := exists_finite_label_cover labels (fun out => {target out}) oa
   refine ⟨S, fun k => ?_⟩
-  apply allPaths_mono (oa k) _ _ (h k)
+  refine allPathsSatisfy_mono ?_ ?_ (fun _ => le_rfl) (h k)
   · intro q hq
     rcases q with ((n | m) | m)
     · trivial

@@ -10,9 +10,22 @@ public import Mathlib.Control.Monad.Basic
 /-!
 # Symmetric encryption schemes
 
-This module contains the probability-independent data and experiments for symmetric encryption.
-Semantic notions of correctness and secrecy live in `VCVio.CryptoFoundations.SymmEncAlg` and
+This file defines `SymmEncAlg m M K C`, a symmetric encryption scheme whose key generation,
+encryption and decryption are computations in a monad `m`, and the experiments in which its
+correctness and perfect secrecy are stated. The file uses no probability. The
+predicates that give the experiments a meaning are in `VCVio.CryptoFoundations.SymmEncAlg` and
 `VCVio.CryptoFoundations.SymmEncAlg.Measure`.
+
+## Main definitions
+
+* `SymmEncAlg m M K C`: key generation, encryption and decryption, with decryption returning
+  `none` on failure.
+* `SymmEncAlg.completenessExperiment`: generate a key, encrypt a message and decrypt it.
+* `SymmEncAlg.perfectSecrecyExperiment`: sample a message, generate a key, and return the message
+  with its ciphertext.
+* `SymmEncAlg.perfectSecrecyCipherExperiment`: the ciphertext of `perfectSecrecyExperiment`.
+* `SymmEncAlg.perfectSecrecyCipherGivenMsgExperiment`: the ciphertext of a fixed message under a
+  fresh key.
 -/
 
 @[expose] public section
@@ -41,17 +54,21 @@ def completenessExperiment (encAlg : SymmEncAlg m M K C) (msg : M) : m (Option M
 
 /-! ## Perfect-secrecy experiments -/
 
-/-- Joint message/ciphertext experiment used to express perfect secrecy. -/
+/-- Sample a message with `mgen`, generate a key, and return the message with its ciphertext.
+Perfect secrecy in the independence form (`SymmEncAlg.perfectSecrecyAt`) asks that this joint
+distribution be the product of its marginals. -/
 def perfectSecrecyExperiment (encAlg : SymmEncAlg m M K C) (mgen : m M) : m (M × C) := do
   let msg' ← mgen
   let k ← encAlg.keygen
   return (msg', ← encAlg.encrypt k msg')
 
-/-- Ciphertext marginal induced by the perfect-secrecy experiment. -/
+/-- The ciphertext of `perfectSecrecyExperiment mgen`, its second marginal. -/
 def perfectSecrecyCipherExperiment (encAlg : SymmEncAlg m M K C) (mgen : m M) : m C :=
   Prod.snd <$> encAlg.perfectSecrecyExperiment mgen
 
-/-- Ciphertext experiment conditioned on a fixed message. -/
+/-- Generate a key and encrypt the fixed message `msg`. Its distribution is the ciphertext row of
+`msg`; perfect secrecy in the channel form (`SymmEncAlg.ciphertextRowsEqualAt`) asks that all rows
+be equal. -/
 def perfectSecrecyCipherGivenMsgExperiment (encAlg : SymmEncAlg m M K C) (msg : M) : m C := do
   let k ← encAlg.keygen
   encAlg.encrypt k msg

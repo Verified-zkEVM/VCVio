@@ -10,8 +10,28 @@ public import VCVio.OracleComp.Constructions.WithoutReplacement.Basic
 /-!
 # Weighted sampling without replacement
 
-Finite nonnegative weights measure the cost of each sampled list position. The expected total
-weight of draws until enough successes is bounded by the corresponding weighted recurrence.
+This file computes the expected total weight of the values drawn by `ProbComp.drawUntil`
+(defined in `VCVio/OracleComp/Constructions/WithoutReplacement/Basic.lean`), for a weight
+`w : S → ℝ≥0` on the values. Each drawn position is charged its weight. When every value has
+weight `1`, the total weight is the number of draws.
+
+The expected total weight equals the finite recursion `ProbComp.drawWeight`, which averages over
+the first draw. When the pool holds `G ≥ r` accepting positions, `drawWeight` has a closed form:
+`r / G` times the total weight of the accepting positions plus `r / (G + 1)` times the total
+weight of the rejecting positions. In every case the expected total weight is at most the total
+weight of the pool.
+
+## Main definitions
+
+* `ProbComp.listWeight w l`: the sum of the weights of the entries of `l`.
+* `ProbComp.drawWeight accept w r pool`: the expected total weight drawn, as a finite recursion.
+
+## Main statements
+
+* `ProbComp.lintegral_listWeight_drawUntil`: the expected value of `listWeight w` on the output
+  of `drawUntil accept r pool` is `drawWeight accept w r pool`.
+* `ProbComp.drawWeight_eq`: the closed form when `r ≤ pool.countP accept`.
+* `ProbComp.drawWeight_le`: `drawWeight` is at most the total weight of the pool.
 -/
 
 public section
@@ -158,8 +178,10 @@ theorem sum_fin_weighted_eraseIdx (p : S → Bool) (w : S → ℝ≥0) (l : List
   rw [hcross]
   ring
 
-/-- The finite recursion for the expected weight drawn before collecting the requested successes.
--/
+/-- The expected total weight of the values drawn by `drawUntil accept r pool`, as a finite
+recursion: the average, over the positions of a uniform first draw, of the weight of that value
+plus the recursive value on the rest of the pool. `lintegral_listWeight_drawUntil` proves that
+it equals the expected `listWeight w` of the output of `drawUntil`. -/
 @[expose] noncomputable def drawWeight (accept : S → Bool) (w : S → ℝ≥0) : ℕ → List S → ℝ≥0
   | 0, _ => 0
   | _ + 1, [] => 0
@@ -177,7 +199,8 @@ theorem sum_fin_weighted_eraseIdx (p : S → Bool) (w : S → ℝ≥0) (l : List
 @[simp] theorem drawWeight_nil (accept : S → Bool) (w : S → ℝ≥0) (r : ℕ) :
     drawWeight accept w r [] = 0 := by cases r <;> rw [drawWeight]
 
-/-- The finite weighted recursion agrees with the measure semantics of `drawUntil`. -/
+/-- The expected value of `listWeight w` on the output of `drawUntil accept r l` is
+`drawWeight accept w r l`. -/
 theorem lintegral_listWeight_drawUntil (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n →
       (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> drawUntil accept r l]) =
@@ -241,7 +264,9 @@ theorem listWeight_eq_ite_add_not (p : S → Bool) (w : S → ℝ≥0) (l : List
       simp only [listWeight_cons, ih]
       cases p x <;> simp <;> ring
 
-/-- Exact expected weighted work when the pool contains enough accepting positions. -/
+/-- When the pool holds `G ≥ r` accepting positions, the expected total weight drawn is
+`r / G` times the weight of the accepting positions plus `r / (G + 1)` times the weight of the
+rejecting positions. -/
 theorem drawWeight_eq (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → r ≤ l.countP accept →
       drawWeight accept w r l =
@@ -353,7 +378,7 @@ theorem drawWeight_eq (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
               (r + 1) * ((A : ℝ) * (G + 1) + D * G) * hGB''
 
 
-/-- Drawing without replacement never exceeds the pool's total weight. -/
+/-- The expected total weight drawn is at most the total weight of the pool. -/
 theorem drawWeight_le (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → drawWeight accept w r l ≤ listWeight w l := by
   induction n with
@@ -393,5 +418,31 @@ theorem drawWeight_le (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
   induction l with
   | nil => simp
   | cons x xs ih => simp [ih]
+
+/-- **The weighted work of drawing until success, for any threshold.** Drawing without replacement
+until `r` accepted entries are found inspects each accepted entry with probability at most
+`r / h` and each rejected entry with probability at most `r / (h + 1)`, where `h` is the number of
+accepted entries of the pool. With `r ≤ h` this is `drawWeight_eq`; otherwise the whole pool is
+drawn and both factors are at least one, except that the accepted weight is zero when `h = 0`. -/
+theorem drawWeight_le_split (accept : S → Bool) (w : S → ℝ≥0) (r : ℕ) (l : List S) :
+    drawWeight accept w r l ≤
+      (r : ℝ≥0) / l.countP accept * listWeight (fun x => if accept x then w x else 0) l +
+        (r : ℝ≥0) / (l.countP accept + 1) *
+          listWeight (fun x => if !accept x then w x else 0) l := by
+  by_cases hr : r ≤ l.countP accept
+  · exact (drawWeight_eq accept w _ r l rfl hr).le
+  · refine (drawWeight_le accept w _ r l rfl).trans ?_
+    rw [listWeight_eq_ite_add_not accept w l]
+    rw [not_le] at hr
+    refine add_le_add ?_ ?_
+    · rcases Nat.eq_zero_or_pos (l.countP accept) with h0 | hpos
+      · rw [listWeight_ite_eq_zero_of_countP_eq_zero accept w l h0]
+        simp
+      · refine le_mul_of_one_le_left zero_le ?_
+        rw [one_le_div (by exact_mod_cast hpos)]
+        exact_mod_cast hr.le
+    · refine le_mul_of_one_le_left zero_le ?_
+      rw [one_le_div (by positivity)]
+      exact_mod_cast hr
 
 end ProbComp

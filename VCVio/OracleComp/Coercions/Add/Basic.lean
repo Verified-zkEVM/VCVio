@@ -10,10 +10,46 @@ public import VCVio.OracleComp.Coercions.SubSpec.Basic
 public import VCVio.OracleComp.ProbComp.Basic
 
 /-!
-# Inclusions for combined oracle signatures
+# Inclusions into sums of oracle specifications
 
-Sum and dependent-sum signatures have canonical response-preserving inclusions. The public query
-equations expose their action for rewriting without unfolding instance implementation details.
+This file gives the `OracleSpec.SubSpec` instances that let a computation run where more oracles
+are available. Each of `spec₁` and `spec₂` is included in `spec₁ + spec₂`, each member `specs j`
+of a family is included in `OracleSpec.sigma specs`, an inclusion of one summand extends to the
+sum, and `spec₁ + (spec₂ + spec₃)` is included in `spec₁ + spec₂ + spec₃`. With these instances
+a coercion such as `(oa : OracleComp (spec₁ + spec₂ + spec₃) α)` for
+`oa : OracleComp spec₁ α` elaborates without annotation; the examples at the end of the file
+check many such coercions.
+
+The inclusions into a sum or a dependent sum leave answers unchanged and are therefore
+`OracleSpec.LawfulSubSpec`. The extension of an inclusion to a sum is lawful when the given
+inclusion is. The `@[simp]` lemmas such as `OracleQuery.liftM_add_left_query` say which query of
+the sum a lifted query becomes. Proofs rewrite with them instead of unfolding the instances.
+
+## Main definitions
+
+* `OracleQuery.subSpec_add_left`, `OracleQuery.subSpec_add_right`: `spec₁` and `spec₂` are
+  included in `spec₁ + spec₂`, with a query `t` sent to `Sum.inl t` or `Sum.inr t`.
+* `OracleQuery.subSpec_left_add_left_add_of_subSpec`,
+  `OracleQuery.subSpec_right_add_right_add_of_subSpec`: an inclusion `spec₁ ⊂ₒ spec₃` gives
+  `spec₁ + spec₂ ⊂ₒ spec₃ + spec₂`, and similarly on the right summand.
+* `OracleQuery.subSpec_add_assoc`: `spec₁ + (spec₂ + spec₃) ⊂ₒ spec₁ + spec₂ + spec₃`.
+* `OracleQuery.subSpec_sigma`: `specs j ⊂ₒ OracleSpec.sigma specs`, with `t` sent to `⟨j, t⟩`.
+* `OracleQuery.disjointSubSpec_add_left_right`: the two summand inclusions into `spec₁ + spec₂`
+  send queries to disjoint sets.
+
+## Main statements
+
+* `OracleQuery.liftM_add_left_query`, `OracleQuery.liftM_add_right_query`: lifting `query t`
+  into `spec₁ + spec₂` gives `query (Sum.inl t)` or `query (Sum.inr t)`.
+* `OracleQuery.liftM_sigma_query`: lifting `query t` from `specs j` gives the query `⟨j, t⟩`.
+
+## Implementation notes
+
+The extension and reassociation instances have low priority. In a search whose source
+specification is still a metavariable, the direct inclusions `OracleQuery.subSpec_add_left` and
+`OracleQuery.subSpec_add_right` then win. A coercion of a whole computation into a sum is then
+a single `OracleComp.liftComp`, definitionally, and not a chain of lifts through an
+intermediate specification.
 -/
 
 public section
@@ -33,7 +69,8 @@ variable {ι₁} {ι₂} {ι₃} {ι₄}
 
 section instances
 
-/-- We need `Inhabited` to prevent infinite type-class searching. -/
+/-- The empty specification `[]ₒ` is included in every specification whose index type is
+inhabited. There is nothing to translate: `[]ₒ` has no queries. -/
 instance (priority := low) {τ : Type u} [Inhabited τ] {spec : OracleSpec.{u, v} τ} :
     OracleSpec.emptySpec.{u,v} ⊂ₒ spec where
   monadLift q := PEmpty.elim q.input
@@ -47,7 +84,8 @@ instance (priority := low) {τ : Type u} [Inhabited τ] {spec : OracleSpec.{u, v
 
 section add_left
 
-/-- Add additional oracles to the right side of the existing ones. -/
+/-- `spec₁` is included in `spec₁ + spec₂`: a query `t` becomes the query `Sum.inl t`, and
+answers are unchanged. -/
 instance subSpec_add_left : spec₁ ⊂ₒ (spec₁ + spec₂) where
   monadLift q := ⟨.inl q.input, q.cont⟩
   onQuery := Sum.inl
@@ -59,6 +97,7 @@ instance subSpec_add_left : spec₁ ⊂ₒ (spec₁ + spec₂) where
 @[simp high] lemma liftM_add_left_query (t : spec₁.Domain) :
     (liftM (query t) : OracleQuery (spec₁ + spec₂) (spec₁.Range t)) = query (Sum.inl t) := rfl
 
+/-- The left summand inclusion leaves answers unchanged and is therefore lawful. -/
 instance lawfulSubSpec_add_left : spec₁ ˡ⊂ₒ (spec₁ + spec₂) where
   onResponse_bijective _ := Function.bijective_id
 
@@ -66,7 +105,8 @@ end add_left
 
 section add_right
 
-/-- Add additional oracles to the left side of the exiting ones. -/
+/-- `spec₂` is included in `spec₁ + spec₂`: a query `t` becomes the query `Sum.inr t`, and
+answers are unchanged. -/
 instance subSpec_add_right : spec₂ ⊂ₒ (spec₁ + spec₂) where
   monadLift q := ⟨.inr q.input, q.cont⟩
   onQuery := Sum.inr
@@ -78,13 +118,17 @@ instance subSpec_add_right : spec₂ ⊂ₒ (spec₁ + spec₂) where
 @[simp high] lemma liftM_add_right_query (t : spec₂.Domain) :
     (liftM (query t) : OracleQuery (spec₁ + spec₂) (spec₂.Range t)) = query (Sum.inr t) := rfl
 
+/-- The right summand inclusion leaves answers unchanged and is therefore lawful. -/
 instance lawfulSubSpec_add_right : spec₂ ˡ⊂ₒ (spec₁ + spec₂) where
   onResponse_bijective _ := Function.bijective_id
 
+/-- The inclusions of `spec₁` and `spec₂` into `spec₁ + spec₂` send queries to disjoint sets:
+`Sum.inl t₁ ≠ Sum.inr t₂`. -/
 instance disjointSubSpec_add_left_right :
     OracleSpec.DisjointSubSpec spec₁ spec₂ (spec₁ + spec₂) where
   disjoint_onQuery _ _ := by rintro ⟨⟩
 
+/-- `OracleQuery.disjointSubSpec_add_left_right` with the two summands in the other order. -/
 instance disjointSubSpec_add_right_left :
     OracleSpec.DisjointSubSpec spec₂ spec₁ (spec₁ + spec₂) where
   disjoint_onQuery _ _ := by rintro ⟨⟩
@@ -201,7 +245,14 @@ end right_add_right_add
 
 section add_assoc
 
-instance subSpec_add_assoc : spec₁ + (spec₂ + spec₃) ⊂ₒ spec₁ + spec₂ + spec₃ where
+/-- Reassociation `spec₁ + (spec₂ + spec₃) ⊂ₒ (spec₁ + spec₂) + spec₃`.
+
+Low priority for the same reason as `subSpec_left_add_left_add_of_subSpec`: in searches whose
+source is a metavariable, the direct embeddings must win, so that lifting `spec₁ + spec₂` into
+`(spec₁ + spec₂) + spec₃` stays a single `liftComp` instead of a detour through
+`spec₁ + (spec₂ + spec₃)`. -/
+instance (priority := low) subSpec_add_assoc :
+    spec₁ + (spec₂ + spec₃) ⊂ₒ spec₁ + spec₂ + spec₃ where
   monadLift
     | ⟨.inl t, f⟩ => ⟨.inl (.inl t), f⟩
     | ⟨.inr (.inl t), f⟩ => ⟨.inl (.inr t), f⟩
@@ -232,6 +283,7 @@ lemma liftM_add_assoc_query (t : (spec₁ + (spec₂ + spec₃)).Domain) :
         | .inr (.inr t) => query (Sum.inr t) := by
   rcases t with t | t | t <;> rfl
 
+/-- Reassociation leaves answers unchanged and is therefore lawful. -/
 instance lawfulSubSpec_add_assoc :
     spec₁ + (spec₂ + spec₃) ˡ⊂ₒ spec₁ + spec₂ + spec₃ where
   onResponse_bijective t := by
@@ -245,6 +297,8 @@ variable {σ ι} (specs : σ → OracleSpec ι)
 
 -- dtumad: we could expand this more to lifting a finite sum to the sigma type
 
+/-- Each member `specs j` of a family is included in `OracleSpec.sigma specs`: a query `t`
+becomes the query `⟨j, t⟩`, and answers are unchanged. -/
 instance subSpec_sigma {σ ι} (specs : σ → OracleSpec ι) (j : σ) :
     specs j ⊂ₒ OracleSpec.sigma specs where
   monadLift q := ⟨⟨j, q.input⟩, q.cont⟩
@@ -258,6 +312,7 @@ instance subSpec_sigma {σ ι} (specs : σ → OracleSpec ι) (j : σ) :
     (liftM (query t) : OracleQuery (OracleSpec.sigma specs) ((specs j).Range t)) =
       (OracleSpec.sigma specs).query ⟨j, t⟩ := rfl
 
+/-- The inclusion into a dependent sum leaves answers unchanged and is therefore lawful. -/
 instance lawfulSubSpec_sigma (j : σ) :
     specs j ˡ⊂ₒ OracleSpec.sigma specs where
   onResponse_bijective _ := Function.bijective_id
@@ -276,7 +331,7 @@ end OracleQuery
 
 section tests
 
--- This set of examples serves as sort of a "unit test" for the coercions above
+-- These examples check that the coercions above elaborate
 variable (α : Type)
   {ι₁ ι₂ ι₃ ι₄ ι ι'}
   {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
@@ -344,7 +399,7 @@ example (oa : OracleComp (spec₂ + spec₄) α) :
 example (oa : OracleComp (spec₃ + spec₄) α) :
   OracleComp (spec₁ + spec₂ + spec₃ + spec₄) α := oa
 
--- coerce threee oracles up to four oracles
+-- coerce three oracles up to four oracles
 example (oa : OracleComp (spec₁ + spec₂ + spec₃) α) :
   OracleComp (spec₁ + spec₂ + spec₃ + spec₄) α := oa
 example (oa : OracleComp (spec₁ + spec₂ + spec₄) α) :
@@ -364,17 +419,17 @@ example (oa : OracleComp ((spec₁ + coeSpec) + (spec₃ + spec₄)) α) :
 example (oa : OracleComp ((spec₁ + spec₂) + (spec₃ + coeSuperSpec)) α) :
   OracleComp (spec₁ + spec₂ + spec₃ + coeSuperSpec) α := oa
 
-/-- coercion makes it possible to mix computations on individual oracles -/
+/-- Coercions let one computation mix queries to different oracles. -/
 example : OracleComp (unifSpec + spec₁) Bool := do
   let n : Fin 315 ←$[0..314]; let m : Fin 315 ←$[0..314]
   if n = m then return true else $! #v[true, false]
 
--- Testing that simp pathways work well different lifting orders
+-- `simp` proves that lifts taken in different orders agree
 example (q : OracleQuery spec₁ α) :
     (liftM (liftM q : OracleQuery (spec₁ + spec₂) α) :
       OracleQuery (spec₁ + spec₂ + spec₃) α) =
     (liftM (liftM q : OracleQuery (spec₁ + spec₃) α) :
-      OracleQuery (spec₁ + spec₂ + spec₃) α) := by simp
+      OracleQuery (spec₁ + spec₂ + spec₃) α) := by simp; rfl
 example (q : OracleQuery spec₁ α) :
     (liftM (liftM q : OracleQuery (spec₁ + (spec₂ + spec₃)) α) :
       OracleQuery (spec₁ + spec₂ + spec₃) α) =

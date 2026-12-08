@@ -30,7 +30,7 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
 
-/-- VCVio's public-key encryption interface with frontier's bounded fair-coin key generation
+/-- VCVio's public-key encryption interface with cslib-frontier's bounded fair-coin key generation
 and encryption. A ciphertext decrypts to its candidate group-element word. -/
 @[expose] noncomputable def wordScheme (n : ℕ) :
     AsymmEncAlg _root_.ProbComp (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -38,12 +38,12 @@ and encryption. A ciphertext decrypts to its candidate group-element word. -/
   encrypt pk msg := (Honest.encrypt F desc n pk msg).liftM (Honest.sample F)
   decrypt sk ct := (Honest.decrypt F desc n sk ct).liftM (Honest.sample F)
 
-/-- The installed key generator runs Frontier's bounded fair-coin program. -/
+/-- The installed key generator runs cslib-frontier's bounded fair-coin program. -/
 theorem wordScheme_keygen (n : ℕ) :
     (wordScheme F desc n).keygen = F.elGamalKeyGenProb desc n :=
   Honest.liftM_keygen F desc n
 
-/-- The installed encryptor runs Frontier's bounded fair-coin program for every input. -/
+/-- The installed encryptor runs cslib-frontier's bounded fair-coin program for every input. -/
 theorem wordScheme_encrypt (n : ℕ) :
     (wordScheme F desc n).encrypt = F.elGamalEncryptProb (fun _ m => m) desc n := by
   funext pk msg
@@ -54,16 +54,21 @@ theorem wordScheme_decrypt (n : ℕ) (sk ct : List Bool) :
     (wordScheme F desc n).decrypt sk ct = pure (some (F.elGamalDecryptDet desc n sk ct)) :=
   Honest.liftM_decrypt F desc n sk ct
 
-/-- All three installed algorithms run in uniform probabilistic polynomial time, including
-the option-valued result of decryption. -/
+/-- If the group description is polynomial-time computable from the unary parameter, all three
+installed algorithms run in uniform probabilistic polynomial time, including the option-valued
+result of decryption. Key generation and encryption are cslib-frontier's bounded programs, which
+cslib-frontier certifies, and decryption wraps its polynomial-time deterministic decryption in
+`some`. -/
 theorem wordScheme_efficient (hd : ComputableInPolyTime desc encUnary F.encDesc) :
     IsPPTOn encUnary (encPair encBits encBits) (fun n => (wordScheme F desc n).keygen) ∧
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => (wordScheme F desc n).encrypt pk m) ∧
     IsPPTOn (encKeyedInput encBits) (encOption encBits)
-      (fun ⟨n, sk, ct⟩ => (wordScheme F desc n).decrypt sk ct) :=
-  ⟨(Honest.keygen_realized F hd).isPPTOn, (Honest.encrypt_realized F hd).isPPTOn,
-    (Honest.decrypt_realized F hd).isPPTOn⟩
+      (fun ⟨n, sk, ct⟩ => (wordScheme F desc n).decrypt sk ct) := by
+  simp only [wordScheme_keygen, wordScheme_encrypt, wordScheme_decrypt]
+  exact ⟨F.isPPTOn_elGamalKeyGenProb hd, F.isPPTOn_elGamalEncryptProb (.snd _ _) hd,
+    ((ComputableInPolyTime.optionSome encBits).comp'
+      (F.computableInPolyTime_elGamalDecryptDet hd)).isPPTOn⟩
 
 /-- Every supported honest key and encryption of a group element decrypts to the original word. -/
 theorem wordScheme_decrypt_encrypt (n : ℕ) (m : F.Carrier (desc n))

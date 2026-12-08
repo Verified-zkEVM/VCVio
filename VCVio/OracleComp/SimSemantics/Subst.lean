@@ -20,6 +20,17 @@ query log over a large index type, runs through `subst`.
 When the result type lies in the answer universe, `subst` is `simulateQ`
 (`OracleComp.subst_eq_simulateQ`). The equations `subst_freeM_bind` and `subst_freeM_map` state
 naturality across universes; `subst_bind` and `subst_map` are their monadic forms in one universe.
+
+## Main definitions
+
+* `OracleComp.subst impl oa`: `oa` with each query `t` replaced by the program `impl t`.
+
+## Main statements
+
+* `OracleComp.subst_eq_simulateQ`: when the result type lies in the answer universe,
+  `subst impl oa = simulateQ impl oa`.
+* `OracleComp.subst_freeM_bind`, `OracleComp.subst_freeM_map`: substitution commutes with bind
+  and with mapping the output, across universes.
 -/
 
 public section

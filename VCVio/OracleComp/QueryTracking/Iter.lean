@@ -12,20 +12,31 @@ public import VCVio.OracleComp.Constructions.ReplicateMeasure
 /-!
 # Query Bounds for Iteration Constructs
 
-This file lifts the structural query-bound predicates (`IsTotalQueryBound`,
-`IsQueryBoundP`, `IsPerIndexQueryBound`) across the iteration combinators
-`OracleComp.replicate`, `OracleComp.replicateTR`, `List.mapM`, and `List.foldlM`.
+This file proves that the query bounds `OracleComp.IsTotalQueryBound`, `OracleComp.IsQueryBoundP`
+and `OracleComp.IsPerIndexQueryBound` (defined in `QueryTracking/QueryBound/Basic.lean`) carry
+over to the loops `OracleComp.replicate`, `OracleComp.replicateTR`, `List.mapM` and `List.foldlM`.
+A loop makes at most the sum of the queries of its iterations: `n` copies of a body with bound `k`
+have bound `n * k`, and a loop over a list has the sum of the bounds of the iterations.
 
-For the fixed-body case `replicate n oa`, the bound is exactly multiplicative —
-we get an iff between the loop bound `n * k` and the body bound `k` (when
-`0 < n`) for `IsTotalQueryBound` and `IsQueryBoundP`. The reverse direction
-goes through `isTotalQueryBound_iff_counting_total_le` /
-`isQueryBoundP_iff_counting_filter_le` and a witness lemma showing every
-counting-oracle support point of `oa` lifts to an `n`-fold copy in
-`replicate n oa`.
+For `replicate n oa` with `0 < n`, the total and predicate bounds are exact: the loop has bound
+`n * k` if and only if the body has bound `k`. This needs a finite index type and nonempty answer
+types. The proof of the reverse direction counts queries with the counting oracle
+(`OracleComp.isTotalQueryBound_iff_counting_total_le`,
+`OracleComp.isQueryBoundP_iff_counting_filter_le`): each query count of the body appears, times
+`n`, as a query count of the loop. For `List.mapM` and `List.foldlM` the body can change between
+iterations, and the file proves only the forward bounds.
 
-For the variable-body case (`List.mapM` / `List.foldlM`), only the forward
-direction is available: the loop bound is the element-wise sum of body bounds.
+## Main statements
+
+* `OracleComp.isTotalQueryBound_replicate`, `OracleComp.isQueryBoundP_replicate`,
+  `OracleComp.isPerIndexQueryBound_replicate`: a body bound `k` gives the bound `n * k` (or
+  `n • qb`) for `replicate n oa`.
+* `OracleComp.isTotalQueryBound_replicate_iff`, `OracleComp.isQueryBoundP_replicate_iff`: for
+  `0 < n`, `replicate n oa` has bound `n * k` exactly when `oa` has bound `k`. The `replicateTR`
+  versions follow from `OracleComp.replicateTR_eq_replicate`.
+* `OracleComp.isTotalQueryBound_listMapM`, `OracleComp.isTotalQueryBound_listFoldlM` and their
+  `IsQueryBoundP` and `IsPerIndexQueryBound` versions: a loop over `xs` has the sum over `xs` of
+  the bounds of its iterations.
 -/
 
 @[expose] public section
@@ -75,11 +86,12 @@ lemma isPerIndexQueryBound_replicate [DecidableEq ι]
       refine isPerIndexQueryBound_bind h fun x => ?_
       rwa [bind_pure_comp, isPerIndexQueryBound_map_iff]
 
-/-! ### Divide-trick iff for the fixed-body case
+/-! ### Exact bounds for `replicate`
 
-When the body `oa` is fixed, the loop bound `n * k` is exactly characterized by the body
-bound `k`: forward by `isTotalQueryBound_replicate`, reverse by lifting any
-counting-oracle support point of `oa` to an `n`-fold copy in `replicate n oa`. -/
+The loop bound `n * k` holds exactly when the body bound `k` holds. The forward direction is
+`isTotalQueryBound_replicate`. For the reverse direction, each query count of `oa` under the
+counting oracle appears, multiplied by `n`, as a query count of `replicate n oa`; dividing the
+loop bound by `n` gives the body bound. -/
 
 /-- Compositional support characterization for `countingOracle.simulate (oa >>= ob) 0`:
 the support decomposes as the sum of a path through `oa` and a path through `ob x`. -/
@@ -128,6 +140,8 @@ private lemma countingOracle.support_simulate_replicate_const [DecidableEq ι]
         · funext i; simp
       · funext i; simp [Pi.add_apply, add_mul, add_comm]
 
+/-- For `0 < n`, `replicate n oa` makes at most `n * k` queries exactly when `oa` makes at most
+`k`. The index type must be finite and every answer type nonempty. -/
 theorem isTotalQueryBound_replicate_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {n k : ℕ} (hn : 0 < n) :
     IsTotalQueryBound (oa.replicate n) (n * k) ↔ IsTotalQueryBound oa k := by
@@ -140,6 +154,8 @@ theorem isTotalQueryBound_replicate_iff [Finite ι] [∀ t, Nonempty (spec.Range
   exact Nat.le_of_mul_le_mul_left
     (by simpa [Finset.mul_sum] using IsTotalQueryBound.counting_total_le h hys) hn
 
+/-- For `0 < n`, `replicate n oa` makes at most `n * k` queries satisfying `p` exactly when `oa`
+makes at most `k`. The index type must be finite and every answer type nonempty. -/
 theorem isQueryBoundP_replicate_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {p : ι → Prop} [DecidablePred p] {n k : ℕ} (hn : 0 < n) :
     IsQueryBoundP (oa.replicate n) p (n * k) ↔ IsQueryBoundP oa p k := by
@@ -171,11 +187,13 @@ lemma isPerIndexQueryBound_replicateTR [DecidableEq ι]
     IsPerIndexQueryBound (oa.replicateTR n) (n • qb) := by
   rw [replicateTR_eq_replicate]; exact isPerIndexQueryBound_replicate h n
 
+/-- `isTotalQueryBound_replicate_iff` for the tail-recursive `replicateTR`. -/
 theorem isTotalQueryBound_replicateTR_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {n k : ℕ} (hn : 0 < n) :
     IsTotalQueryBound (oa.replicateTR n) (n * k) ↔ IsTotalQueryBound oa k := by
   rw [replicateTR_eq_replicate]; exact isTotalQueryBound_replicate_iff hn
 
+/-- `isQueryBoundP_replicate_iff` for the tail-recursive `replicateTR`. -/
 theorem isQueryBoundP_replicateTR_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {p : ι → Prop} [DecidablePred p] {n k : ℕ} (hn : 0 < n) :
     IsQueryBoundP (oa.replicateTR n) p (n * k) ↔ IsQueryBoundP oa p k := by

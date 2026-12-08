@@ -8,6 +8,7 @@ Status: current placement policy; the migration table distinguishes planned move
 |---|---|---|
 | `ToMathlib/` | General mathematical utilities intended for Mathlib | Below the cryptographic framework |
 | `VCVio/` | Oracle computations, probability, program logic, crypto interfaces and reusable constructions | Main public library |
+| `VCVio/Quantum/Foundations/` | Generic quantum lemmas that can move to QuantumFoundations | Imports only QuantumFoundations and Mathlib |
 | `VCVio/Algorithms/` | Pure implementations, encodings and functional-correctness results | May use Mathlib, ToMathlib, generic PolyFun/CSLib and sibling algorithms |
 | `VCVio/CryptoFoundations/` | Cryptographic interfaces, assumptions, games and generic reduction theory | Uses the framework; does not import concrete schemes |
 | `VCVio/Schemes/` | Named constructions with their correctness and security proofs | Uses algorithms and foundations, never Examples or widgets |
@@ -122,8 +123,10 @@ Markdown and Lean comments. Dependency URLs and explicitly historical or planned
 are distinguished from live local references. Vendored submodules and ignored build artifacts
 are outside that inventory; the CLAUDE symlink is checked through its canonical AGENTS source.
 
-`scripts/check-doc-names.py --resolve` checks the agent guides against compiled declarations;
-its retired-name pass also checks design notes, reading notes and source comments. Optional
+`scripts/check-doc-names.py --resolve` checks the agent guides and the docstrings and comments
+of the proof libraries against compiled declarations. A docstring name that did not resolve
+when the Lean check began is listed in `scripts/doc_names_lean_baseline.txt`, and any other
+fails. Its retired-name pass also checks design notes, reading notes and source comments. Optional
 backend names must be resolved in their owning environment. The reference audit also includes
 build commands, dependency versions, upstream citations and script/CI consumers of moved files.
 Generated guide fragments remain checked by `scripts/extract-doc-fragments.py --check`.

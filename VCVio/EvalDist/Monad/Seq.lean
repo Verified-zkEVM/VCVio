@@ -13,6 +13,20 @@ public import VCVio.EvalDist.Monad.Seq.Measure
 
 The support and finite support of the monadic `seq`, `seqLeft`, and `seqRight` operations, and of
 `f <$> mx <*> my`. Their output measures are in `VCVio.EvalDist.Monad.Seq.Measure`.
+
+Support and finite support are `support` and `finSupport` from
+`VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`. The lemmas assume
+`[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
+
+## Main statements
+
+* `support_seq`: `mf <*> mx` can return `f x` for each possible output `f` of `mf` and `x` of
+  `mx`, and nothing else.
+* `support_seq_map_eq_image2`: the support of `f <$> mx <*> my` is the image of the supports of
+  `mx` and `my` under the two-argument function `f`.
+* `support_seqLeft`, `support_seqRight`: `mx <* my` has the support of `mx`, and `mx *> my` the
+  support of `my`, when the other computation has a possible output. Both are empty otherwise.
 -/
 
 @[expose] public section
