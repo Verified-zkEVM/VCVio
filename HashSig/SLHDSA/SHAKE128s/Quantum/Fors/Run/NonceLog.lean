@@ -140,7 +140,8 @@ theorem NonceLogTracks.loggedDigestAddress_of_cache {c : NonceCache} {log : Game
 
 private abbrev LogValid {B : ℕ} (setup : Setup) {A C : QReg} {α : Type}
     (P : NonceCache → α → Prop) (x : QComp (NonceLogSpec B) A C α) (c : NonceCache) : Prop :=
-  HistoryValid cacheAfterReply (fun o r _ => (LocalSig.Interp.instruments o).branch r ≠ 0)
+  HistoryValid (fun _ _ h => h) cacheAfterReply
+    (fun o r _ => (LocalSig.Interp.instruments o).branch r ≠ 0)
     (cacheReplyAllowed setup) (fun c _ y => P c y.2) x c
 
 variable {B : ℕ} {setup : Setup} {A C F E : QReg} {α β : Type} {c : NonceCache}
@@ -152,7 +153,7 @@ private theorem logValid_bind
     (hk : ∀ g a, P g a → LogValid setup Q (k a) g) :
     LogValid setup Q (x.bind k) c := by
   refine QuantumComp.historyValid_bind (Z := QuantumComp₂.Leaf C α) (T := QuantumComp₂.Leaf F β)
-    _ _ _ (fun h _ y => P h y.2)
+    (fun _ _ h => h) _ _ _ (fun h _ y => P h y.2)
     (fun h reg (y : QuantumComp₂.Leaf F β reg) => Q h y.2) x _ c hx ?_
   rintro state _ ⟨rfl, a⟩ ha
   exact hk state a ha
@@ -220,7 +221,8 @@ private theorem block_nonceLog_valid
 the nonces installed by the preceding signing replies. -/
 theorem wireProgram_nonceLog_valid (p : Program B E) (log : Game.SigningLog)
     (track : NonceLogTracks c log) :
-    HistoryValid cacheAfterReply (fun o r _ => (LocalSig.Interp.instruments o).branch r ≠ 0)
+    HistoryValid (fun _ _ h => h) cacheAfterReply
+      (fun o r _ => (LocalSig.Interp.instruments o).branch r ≠ 0)
       (cacheReplyAllowed setup) (fun state _ y => NonceLogTracks state y.2.2)
       (wireProgram p log) c := by
   change LogValid setup (fun state a => NonceLogTracks state a.2) (wireProgram p log) c
@@ -251,13 +253,13 @@ theorem wireProgram_nonceLog_valid (p : Program B E) (log : Game.SigningLog)
 private theorem nonceHistory_withFrameCover
     {Z : QReg → Type} {P : NonceCache → ∀ U, Z U → Prop} {Q : ∀ U, Z U → Prop}
     (p : QuantumComp LocalSig.instruments (NonceLogSpec B) Z A) (h : List HashOutput)
-    (cacheValid : HistoryValid cacheAfterReply
+    (cacheValid : HistoryValid (fun _ _ h => h) cacheAfterReply
       (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
       (cacheReplyAllowed setup) P p c)
-    (frameValid : HistoryValid (referenceLedger (QuantumGame.Address B))
+    (frameValid : HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
       (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
       (fun i r _ => replyAllowed i r) (fun _ U y => Q U y) p h) :
-    HistoryValid cacheAfterReply
+    HistoryValid (fun _ _ h => h) cacheAfterReply
       (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
       (cacheReplyAllowed setup) (fun c U y => P c U y ∧ Q U y) p c := by
   induction p using QuantumComp.inductionOn generalizing c h with
@@ -274,7 +276,7 @@ private theorem nonceHistory_withFrameCover
 and a forgery frame in the finite raw-domain cover. -/
 theorem wireProgram_forsTerminal_valid (setup : Setup)
     (a : Adversary B E (PublicKeyCore FIPS205.core)) :
-    HistoryValid cacheAfterReply
+    HistoryValid (fun _ _ h => h) cacheAfterReply
       (fun o r _ => (LocalSig.Interp.instruments o).branch r ≠ 0)
       (cacheReplyAllowed setup)
       (fun c _ y => NonceLogTracks c y.2.2 ∧
