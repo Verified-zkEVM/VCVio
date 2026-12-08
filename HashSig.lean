@@ -396,6 +396,14 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Observer
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Assembly
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Basic
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Constants
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Domination
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Reference
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Rows
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Sides
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Witness
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryEvents
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.MarkedVerifier
@@ -418,6 +426,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Statement.Security
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.ClassicalGateCost
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeabilitySerial
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.WireStrongUnforgeability
