@@ -29,69 +29,22 @@ open Quantum IPFunctor OracleComp OracleSpec
 open scoped ENNReal
 
 namespace Quantum.QuantumComp
-universe u v u₁ v₁ w w' z
-variable {L : LocalSig.{u, v}} {spec : QuantumOracleSpec.{u₁, v₁}}
-  {Z : QReg → Type w} {T : QReg → Type w'} {H : Type z}
-variable (localOK : ∀ {A : QReg} (o : L.Op A), L.Outcome o → Prop)
-  (replyOK : ∀ i, spec.Result i → Prop) (allowed : spec.Port → Prop)
-
-private def supportCheck {A : QReg} (x : QuantumComp L spec Z A) : Prop :=
-  IFreeM.fold (P := QuantumComp.toIPFunctor L spec) (D := fun _ => Prop)
-    (fun _ _ => True) (fun _ cmd next => match cmd with
-      | .prim o => ∀ b, localOK o b → next (ULift.up b)
-      | .query i _ _ => allowed i ∧ ∀ r, replyOK i r → next (ULift.up r)) x
-
-private theorem PortSupport.supportCheck {A : QReg} {x : QuantumComp L spec Z A}
-    (cert : PortSupport localOK replyOK allowed x) : supportCheck localOK replyOK allowed x := by
-  induction cert with
-  | pure _ => trivial
-  | primBind o k next ih => exact ih
-  | queryBind i E e k hi next ih => exact ⟨hi, ih⟩
-
-private theorem supportCheck_bind_historyValid
-    (qh : ∀ i, spec.Result i → H → H) {A : QReg} (x : QuantumComp L spec Z A)
-    (k : ∀ C, Z C → QuantumComp L spec T C) (h : H)
-    (cert : supportCheck localOK replyOK allowed (x.bind k)) :
-    HistoryValid qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r)
-      (fun _ C y => supportCheck localOK replyOK allowed (k C y)) x h := by
-  induction x using QuantumComp.inductionOn generalizing h with
-  | pure A y => exact cert
-  | primBind A o cont ih =>
-    rw [QuantumComp.primBind_bind] at cert
-    change ∀ b, localOK o b → _ at cert
-    exact fun b hb => ih b h (cert b hb)
-  | queryBind A i E e cont ih =>
-    rw [QuantumComp.queryBind_bind] at cert
-    change allowed i ∧ ∀ r, replyOK i r → _ at cert
-    exact fun r hr => ih r (qh i r h) (cert.2 r hr)
-end Quantum.QuantumComp
-
-namespace Quantum.QuantumComp
 variable {L : LocalSig} {spec : QuantumOracleSpec}
   {H : Type} (localOK : ∀ {A : QReg} (o : L.Op A), L.Outcome o → Prop)
   (replyOK : ∀ i, spec.Result i → Prop) (allowed : spec.Port → Prop)
 
-private theorem historyValid_mono {Z : QReg → Type} {A : QReg}
-    (qh : ∀ i, spec.Result i → H → H)
-    (P Q : H → ∀ B, Z B → Prop) (imp : ∀ h B y, P h B y → Q h B y)
-    (x : QuantumComp L spec Z A) (h : H)
-    (hx : HistoryValid qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r) P x h) :
-    HistoryValid qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r) Q x h := by
-  simpa only [QuantumComp.bind_pure] using
-    historyValid_bind qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r) P Q
-      x (fun _ y => QuantumComp.pure y) h hx (fun h' B y hy => imp h' B y hy)
-
-private theorem supportCheck_bind₂_historyValid (qh : ∀ i, spec.Result i → H → H)
+private theorem portSupportCheck_bind₂_historyValid (qh : ∀ i, spec.Result i → H → H)
     {A B C : QReg} {α β : Type} (x : QuantumComp₂ L spec A B α) :
     ∀ (k : α → QuantumComp₂ L spec B C β) h,
-    supportCheck localOK replyOK allowed (x.bind k) →
-      HistoryValid qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r)
-        (fun _ _ y => supportCheck localOK replyOK allowed (k y.2)) x h := by
+    PortSupportCheck localOK replyOK allowed (x.bind k) →
+      HistoryValid (fun _ _ h => h) qh (fun o b _ => localOK o b) (fun i r _ => replyOK i r)
+        (fun _ _ y => PortSupportCheck localOK replyOK allowed (k y.2)) x h := by
   intro k h cert
   let liftK (R : QReg) (y : QuantumComp₂.Leaf B α R) :
       QuantumComp L spec (QuantumComp₂.Leaf C β) R := y.casesOn (fun eq a => eq ▸ k a)
-  have hx := supportCheck_bind_historyValid localOK replyOK allowed qh x liftK h cert
-  exact historyValid_mono localOK replyOK qh _ _ (fun g R y hy => by
+  have hx := historyValid_of_portSupportCheck_bind localOK replyOK (fun _ _ h => h) qh allowed
+    x liftK h cert
+  exact historyValid_mono _ _ _ _ _ _ (fun g R y hy => by
     obtain ⟨rfl, a⟩ := y
     exact hy) x h hx
 
@@ -138,18 +91,18 @@ noncomputable def referenceForgeryFrames {B : ℕ} {E : QReg}
 each terminal forgery frame lies in `referenceForgeryFrames`. -/
 theorem forgery_frames_valid {B : ℕ} {E : QReg}
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (pk : PublicKey) (ledger : List HashOutput) :
-    HistoryValid (referenceLedger (QuantumGame.Address B))
+    HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
       (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
       (fun i r _ => replyAllowed i r)
       (fun _ _ g => ∀ frame,
         g.2.1.message.frame = some frame → frame ∈ referenceForgeryFrames a)
       (wireProgram (a.main (Bridge.pkMap pk)) []) ledger := by
-  have hc := ((exists_forgeryFrameCover a).choose_spec pk).supportCheck
-  have hv := supportCheck_bind₂_historyValid
+  have hc := ((exists_forgeryFrameCover a).choose_spec pk).portSupportCheck
+  have hv := portSupportCheck_bind₂_historyValid
     (fun o b => (LocalSig.Interp.instruments o).branch b ≠ 0) replyAllowed
     (frameAllowed (referenceForgeryFrames a)) (referenceLedger (QuantumGame.Address B))
     (wireProgram (a.main (Bridge.pkMap pk)) []) forgeryMarker ledger hc
-  apply historyValid_mono _ _ _ _ _ _ _ _ hv
+  apply historyValid_mono _ _ _ _ _ _ _ _ _ hv
   intro h C g hg
   change frameAllowed (referenceForgeryFrames a) (.inr g.2.1.message) ∧ _ at hg
   exact hg.1
