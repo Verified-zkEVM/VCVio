@@ -180,6 +180,24 @@ theorem isQueryChargeBound_sequentializeHandler {L : LocalSig.{uL, vL}} (I : L.I
           (X := fun C ↦ {b : ULift.{vL} Unit // QReg.of ((Fin k → In p) × F) = C})
           ⟨ULift.up (), rfl⟩ c 0)
 
+/-- The ordered calls consume exactly one unit of available budget per listed slot. -/
+theorem isTotalQueryBound_sequentializeSlots (p : P) (k : ℕ) (F : QReg)
+    (is : List (Fin k)) {x : QuantumComp LocalSig.instruments.{v} (uSpec P In) W
+      (QReg.of ((Fin k → In p) × F))} {n : ℕ} (hx : x.IsTotalQueryBound n) :
+    (sequentializeSlots p k F is x).IsTotalQueryBound (is.length + n) := by
+  have h := isQueryChargeBound_sequentializeSlots (fun _ ↦ 1) p k F is hx
+  simp only [Nat.one_mul] at h
+  exact h
+
+/-- The replacement of one batch command fits its point charge. -/
+theorem isTotalQueryBound_sequentializeHandler {L : LocalSig.{uL, vL}} (I : L.Interp)
+    (B : QReg) (c : Cmd L (uBatchSpec P In) B) :
+    IsTotalQueryBound (L := LocalSig.instruments.{vL}) (s := uSpec P In)
+      (sequentializeHandler I B c) c.pointCharge := by
+  have h := isQueryChargeBound_sequentializeHandler I (fun _ ↦ 1) B c
+  simp only [Nat.one_mul] at h
+  exact h
+
 /-- A batch budget charging port `p` its charge `c p` per point becomes the same port-charge
 budget after sequentialization. -/
 theorem IsQueryChargeBound.sequentialize {L : LocalSig.{uL, vL}} (I : L.Interp) {c : P → ℕ}
