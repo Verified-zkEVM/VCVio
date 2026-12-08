@@ -290,10 +290,10 @@ incidence hypotheses.
 weights to a designated reference execution. The interpretation, program, initial state and
 final observation are shared. The analytic cutoff and square-root aggregation lemmas in
 `Foundations/Hybrid.lean` import only QuantumFoundations and are staged for that dependency.
-`Comp/HybridBudget.lean` supplies additional total-call and width-cap estimates across all
-ports; the search proofs use `Comp/ChargeWeight.lean` directly.
+The search proofs use `Comp/ChargeWeight.lean` directly.
 
-`Comp/ChargeWeight.lean` gives the pathwise natural-number port budget `IsQueryChargeBound`.
+`Comp/ChargeWeight.lean` bounds query weights under the pathwise natural-number port budget
+`IsQueryChargeBound` of `Comp/TotalQueryBound.lean`.
 `totalWeight_le_of_isQueryChargeBound` bounds total query weight by the budget times the input
 trace when each call's weight is bounded by its port charge times its input trace. Local steps
 are free; zero-charge calls remain present, and a call with no possible answer still spends its
