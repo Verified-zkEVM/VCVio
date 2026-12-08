@@ -10,34 +10,59 @@ import Mathlib.Analysis.Matrix.Order
 import QuantumFoundations.ForMathlib.Analysis.Matrix.PosSemidef
 
 /-!
-# Lifting vector comparisons to positive semidefinite matrices
+# Trace comparisons for conjugation maps
 
-Comparisons of squared vector norms extend to conjugation traces on a mixed
-input of arbitrary trace.
+The trace weight of a conjugation is bounded by the weight of a simpler conjugation on the
+same positive semidefinite input. When the difference of two isometries is supported on an
+input operator, its weight is at most four times the weight through that operator.
+Comparisons of squared vector norms, linear or in root form, extend to conjugation traces on
+a mixed input of arbitrary trace.
 -/
 
 public section
 
 open Matrix
-open scoped ENNReal MatrixOrder ComplexOrder
+open scoped ENNReal MatrixOrder ComplexOrder Matrix.Norms.L2Operator
 
 namespace Quantum.MatrixMap
 
-universe u
+/-- When the difference of two isometries is supported on an input operator, its
+squared Kraus weight is at most four times the weight through that operator. -/
+theorem re_trace_conj_sub_le_of_support {A B : Type*}
+    [Fintype A] [Fintype B] [DecidableEq A] (U V : Matrix B A ℂ) (P : Matrix A A ℂ)
+    (hU : Uᴴ * U = 1) (hV : Vᴴ * V = 1) (support : U - V = (U - V) * P)
+    {ρ : Matrix A A ℂ} (hρ : ρ.PosSemidef) :
+    (conj (U - V) ρ).trace.re ≤ 4 * (conj P ρ).trace.re := by
+  classical
+  have hUV : ‖U - V‖ ≤ 2 := (norm_sub_le _ _).trans
+    (by linarith [Matrix.l2_opNorm_le_one_of_conjTranspose_mul_self hU,
+      Matrix.l2_opNorm_le_one_of_conjTranspose_mul_self hV])
+  have hPρ := hρ.mul_mul_conjTranspose_same P
+  calc
+    _ = (conj (U - V) (conj P ρ)).trace.re := by
+      conv_lhs => rw [support]
+      rw [conj_mul, LinearMap.comp_apply]
+    _ ≤ ‖U - V‖ ^ 2 * (conj P ρ).trace.re := re_trace_conj_le _ hPρ
+    _ ≤ _ := by
+      have ht := hPρ.trace_re_nonneg
+      gcongr
+      nlinarith [norm_nonneg (U - V)]
 
-private theorem exists_conj_trace_sum {A : Type u} [Fintype A]
+private theorem exists_eq_sum_vecMulVec {A : Type*} [Fintype A]
     {ρ : Matrix A A ℂ} (positive : ρ.PosSemidef) :
-    ∃ ket : A → A → ℂ, ∀ {V : Type u} [Fintype V] (K : Matrix V A ℂ),
-      ENNReal.ofReal (conj K ρ).trace.re =
-        ∑' j, ENNReal.ofReal (∑ a, ‖(K *ᵥ ket j) a‖ ^ 2) := by
+    ∃ ket : A → A → ℂ, ρ = ∑ j, vecMulVec (ket j) (star (ket j)) := by
   classical
   obtain ⟨T, hT⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp positive.nonneg
-  let ket (j a : A) : ℂ := star (T j a)
-  have sum_eq : ρ = ∑ j, vecMulVec (ket j) (star (ket j)) := by
-    ext a b
-    rw [hT]
-    simp [ket, Matrix.mul_apply, Matrix.star_eq_conjTranspose, vecMulVec_apply, Pi.star_apply]
-  refine ⟨ket, fun {V} _ K => ?_⟩
+  refine ⟨fun j a => star (T j a), ?_⟩
+  ext a b
+  rw [hT]
+  simp [Matrix.mul_apply, Matrix.star_eq_conjTranspose, vecMulVec_apply, Pi.star_apply]
+
+private theorem ofReal_trace_conj_eq_tsum {A V : Type*} [Fintype A] [Fintype V]
+    {ρ : Matrix A A ℂ} {ket : A → A → ℂ} (sum_eq : ρ = ∑ j, vecMulVec (ket j) (star (ket j)))
+    (K : Matrix V A ℂ) :
+    ENNReal.ofReal (conj K ρ).trace.re =
+      ∑' j, ENNReal.ofReal (∑ a, ‖(K *ᵥ ket j) a‖ ^ 2) := by
   rw [sum_eq, map_sum, Matrix.trace_sum, Complex.re_sum, tsum_fintype]
   simp_rw [conj_apply, Matrix.trace_mul_vecMulVec_mul_conjTranspose_re]
   exact ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity)
@@ -45,7 +70,7 @@ private theorem exists_conj_trace_sum {A : Type u} [Fintype A]
 /-- A linear comparison of squared vector norms lifts to conjugation traces on
 every positive semidefinite input. -/
 theorem trace_conj_le_of_mulVec
-    {A B C : Type u} [Fintype A] [Fintype B] [Fintype C]
+    {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
     (P : Matrix B A ℂ) (Q : Matrix C A ℂ)
     (bound : ∀ v : A → ℂ, (∑ b, ‖(P *ᵥ v) b‖ ^ 2) ≤
       (∑ c, ‖(Q *ᵥ v) c‖ ^ 2) + ∑ a, ‖v a‖ ^ 2)
@@ -53,10 +78,11 @@ theorem trace_conj_le_of_mulVec
     ENNReal.ofReal (conj P ρ).trace.re ≤
       ENNReal.ofReal (conj Q ρ).trace.re + ENNReal.ofReal ρ.trace.re := by
   classical
-  obtain ⟨ket, trace_eq⟩ := exists_conj_trace_sum positive
+  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec positive
   have trace_input : ENNReal.ofReal ρ.trace.re = ∑' j, ENNReal.ofReal (∑ a, ‖ket j a‖ ^ 2) := by
-    simpa [conj_one] using trace_eq (1 : Matrix A A ℂ)
-  rw [trace_eq P, trace_eq Q, trace_input, ← tsum_add]
+    simpa [conj_one] using ofReal_trace_conj_eq_tsum sum_eq (1 : Matrix A A ℂ)
+  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q, trace_input,
+    ← tsum_add]
   apply tsum_le_tsum
   intro j
   dsimp only
@@ -66,7 +92,7 @@ theorem trace_conj_le_of_mulVec
 /-- A root comparison on vectors lifts to a root comparison of conjugation traces
 on every positive semidefinite input. -/
 theorem rpow_inv_two_trace_conj_le_of_mulVec
-    {A B C : Type u} [Fintype A] [Fintype B] [Fintype C]
+    {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
     (P : Matrix B A ℂ) (Q : Matrix C A ℂ) (rate : ℝ) (hrate : 0 ≤ rate)
     (bound : ∀ v : A → ℂ,
       √(∑ b, ‖(P *ᵥ v) b‖ ^ 2) ≤
@@ -76,13 +102,13 @@ theorem rpow_inv_two_trace_conj_le_of_mulVec
       (ENNReal.ofReal (conj Q ρ).trace.re) ^ (2⁻¹ : ℝ) +
         (ENNReal.ofReal (rate * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
   classical
-  obtain ⟨ket, trace_eq⟩ := exists_conj_trace_sum pos
+  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec pos
   have trace_input : ENNReal.ofReal ρ.trace.re = ∑' j, ENNReal.ofReal (∑ a, ‖ket j a‖ ^ 2) := by
-    simpa [conj_one] using trace_eq (1 : Matrix A A ℂ)
+    simpa [conj_one] using ofReal_trace_conj_eq_tsum sum_eq (1 : Matrix A A ℂ)
   have charge : ENNReal.ofReal (rate * ρ.trace.re) =
       ∑' j, ENNReal.ofReal (rate * ∑ a, ‖ket j a‖ ^ 2) := by
     simp only [ENNReal.ofReal_mul hrate, trace_input, ENNReal.tsum_mul_left]
-  rw [trace_eq P, trace_eq Q, charge]
+  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q, charge]
   apply rpow_inv_two_tsum_le_of_le_add
   intro j
   have root (r : ℝ) (hr : 0 ≤ r) : (ENNReal.ofReal r) ^ (2⁻¹ : ℝ) = ENNReal.ofReal √r := by

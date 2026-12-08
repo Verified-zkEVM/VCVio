@@ -26,6 +26,15 @@ open scoped ENNReal
 
 namespace BlockCoordinateWiseTest
 
+example : Function.DiffersOnlyAt 1 (![0, 1, 2] : Fin 3 → Fin 4) ![0, 3, 2] := by
+  decide
+
+example : ¬ Function.DiffersOnlyAt 1 (![0, 1, 2] : Fin 3 → Fin 4) ![0, 1, 2] := by
+  decide
+
+example : ¬ Function.DiffersOnlyAt 1 (![0, 1, 2] : Fin 3 → Fin 4) ![0, 3, 0] := by
+  decide
+
 /-- The first coordinate ranges over `Fin 5`, the second over `Fin 3`. -/
 abbrev alph : Fin 2 → Type
   | 0 => Fin 5
