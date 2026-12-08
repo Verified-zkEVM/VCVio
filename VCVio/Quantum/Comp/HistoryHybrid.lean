@@ -5,7 +5,7 @@ Authors: Alexander Hicks
 -/
 
 module
-public import VCVio.Quantum.BranchWeight
+public import VCVio.Quantum.Foundations.BranchWeight
 public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.RankPrefix
 public import VCVio.Quantum.Comp.Hybrid
