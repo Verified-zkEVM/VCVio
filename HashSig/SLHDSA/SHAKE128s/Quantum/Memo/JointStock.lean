@@ -126,18 +126,6 @@ theorem meanCanonicalMass_eq_jointPatched (D : Finset Bytes)
   rw [lintegral_evalDist_bind_of_discrete _ _ .of_discrete]
   simp
 
-/-- Stock strong-forgery advantage is exactly the full-verifier winning mass under the
-joint sampler. This equality includes every setup and needs no query budget. -/
-theorem advantage_eq_jointPatchedFullWireWinMass {B : ℕ} {E : QReg}
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
-    (hc : canonicalDomain ⊆ D) (ha : analysisDomain FIPS205.scheme a ⊆ D) :
-    let : MeasurableSpace (FullPatchSample D) := ⊤
-    advantage a = ∫⁻ p, fullWireWinMass a ⟨p.1.1, p.1.2, p.2.2.2⟩
-      (extendHashTable (closeRandomizerDomain D) p.2.2.1) ∂𝒟[jointPatchedDraw D] :=
-  (advantage_eq_mean_fullWireWinMass_of_subset a _ (hc.trans (subset_closeRandomizerDomain D))
-    (ha.trans (subset_closeRandomizerDomain D))).trans
-      (meanCanonicalMass_eq_jointPatched D (fullWireWinMass a))
-
 /-- When the PRF and public seeds differ, the stock memo of the full patched table reads the
 suffix tape, including its common fallback outside the finite domain. -/
 theorem stockMemo_fullPatch (D : Finset Bytes) (setup : Setup)

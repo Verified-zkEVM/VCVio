@@ -8,7 +8,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.StopBeforeQuery
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerDisagreement
+import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.AverageHybrid
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
@@ -32,6 +32,12 @@ namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open SLHDSA.SHAKE128s.CanonicalGraph RandomizerGate
 open Quantum Matrix
+
+private theorem sub_kronecker_one {X : Type*} (U V : Matrix X X ℂ) :
+    U ⊗ₖ (1 : Matrix Unit Unit ℂ) - V ⊗ₖ (1 : Matrix Unit Unit ℂ) =
+      (U - V) ⊗ₖ (1 : Matrix Unit Unit ℂ) := by
+  ext a b
+  simp [kroneckerMap_apply]
 
 /-- Every address named by the hidden-cell locator begins with the public seed. -/
 private theorem seed_prefix_of_locateGuess {publicSeed : Digest} {input : Bytes}

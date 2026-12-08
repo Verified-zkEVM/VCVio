@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.OpenExperiment
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.AverageHybrid
 
@@ -156,28 +155,5 @@ noncomputable def meanPrefixSeparatedFullVerifierNoHitWinMass
     if ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root) then
       openWireFullVerifierNoHitWinMass a setup base memo
     else 0
-
-/-- Independent-memo open-verifier acceptance is bounded by full-verifier
-acceptance without an unopened match, plus `3929 / 2 ^ 128`. Both decisions use
-the same reference execution. -/
-theorem meanPrefixSeparatedIndependentMemoWireWinMass_le_fullVerifierNoHit
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) :
-    meanPrefixSeparatedIndependentMemoWireWinMass a D ≤
-      meanPrefixSeparatedFullVerifierNoHitWinMass a D + (3929 / 2 ^ 128 : ℝ≥0∞) := by
-  classical
-  refine le_trans ?_ (add_le_add le_rfl (meanIndependentMemoMass_verifierHit_le a D))
-  unfold meanPrefixSeparatedIndependentMemoWireWinMass meanPrefixSeparatedFullVerifierNoHitWinMass
-    meanIndependentMemoMass
-  dsimp only
-  let : MeasurableSpace (Digest × MemoDraw D) := ⊤
-  rw [← lintegral_add_right _ .of_discrete]
-  apply lintegral_mono
-  intro data
-  dsimp only
-  split_ifs
-  · exact zero_le
-  · exact (referenceTerminal_accept_le_add_verifierHitMass QuantumGame.Address.bytes _
-      _ .instruments (program a) [] (a.initial.prod (SubState.basis ()))
-      (fun leaf => (wireOutput B E leaf).1) _ (wireFresh B E)).2
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

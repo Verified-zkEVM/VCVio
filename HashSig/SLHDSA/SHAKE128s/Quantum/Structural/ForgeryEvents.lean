@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Verifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.FreshForgery
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Verifier
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.OpenExperiment
 

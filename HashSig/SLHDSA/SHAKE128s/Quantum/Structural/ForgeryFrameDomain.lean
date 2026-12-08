@@ -7,9 +7,9 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.SigningFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.TargetSearch
+public import VCVio.Quantum.Comp.HistoryInvariant
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.SigningFrameDomain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryEvents
-import VCVio.Quantum.Comp.HistoryInvariant
 
 /-!
 # Finite raw domains for reference forgeries
@@ -20,8 +20,7 @@ signing reply. A marker at each terminal leaf records its frame in the support
 proof for the original program.
 
 The resulting raw domain contains direct coherent inputs, honest signing inputs and
-every valid terminal digest address. The independent raw table and signing memo
-retain their uniform restriction laws on this enlarged domain.
+every valid terminal digest address.
 -/
 
 public section
@@ -135,7 +134,9 @@ noncomputable def referenceForgeryFrames {B : ℕ} {E : QReg}
     (a : Adversary B E (PublicKeyCore FIPS205.core)) : Finset Bytes :=
   (exists_forgeryFrameCover a).choose
 
-private theorem forgery_frames_valid {B : ℕ} {E : QReg}
+/-- Along every reference wire run with nonzero local outcomes and encoded signing replies,
+each terminal forgery frame lies in `referenceForgeryFrames`. -/
+theorem forgery_frames_valid {B : ℕ} {E : QReg}
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (pk : PublicKey) (ledger : List HashOutput) :
     HistoryValid (referenceLedger (QuantumGame.Address B))
       (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
@@ -155,36 +156,6 @@ private theorem forgery_frames_valid {B : ℕ} {E : QReg}
 
 variable {B : ℕ} {E : QReg}
 
-/-- The served ledger and the classical leaf of the reference wire program. The leaf
-retains the final quantum register alongside the forgery and ordered signing log. -/
-abbrev ReferenceTerminalResult (B : ℕ) (E : QReg) :=
-  List HashOutput × (Σ u, QuantumComp₂.Leaf (QReg.of (Workspace B E))
-    (Game.Forgery × Game.SigningLog) u)
-
-/-- A terminal forgery with a valid frame outside the finite cover has zero branch map.
-The statement preserves residual quantum memory and uses the unnormalized reference run. -/
-theorem referenceTerminal_branch_eq_zero_of_forgeryFrame_not_mem
-    (a : Adversary B E (PublicKeyCore FIPS205.core))
-    (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
-    (ledger : List HashOutput)
-    (b : ReferenceTerminalResult B E)
-    (bad : ¬ ∀ frame, b.2.2.2.1.message.frame = some frame →
-      frame ∈ referenceForgeryFrames a) :
-    (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup
-      (wireProgram (a.main (Bridge.pkMap setup.pk)) []) ledger).branch b = 0 := by
-  classical
-  apply QuantumComp.runWithHistory_branch_eq_zero_of_historyValid
-    (localAllowed := fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
-    (queryAllowed := fun i r _ => replyAllowed i r)
-    (P := fun _ _ g => ∀ frame,
-      g.2.1.message.frame = some frame → frame ∈ referenceForgeryFrames a)
-    _ _ _
-  · exact forgery_frames_valid a setup.pk ledger
-  · exact bad
-  · intro S o r h hn
-    rw [DSubInstrument.branch_frame_apply, not_ne_iff.mp hn, MatrixMap.amplify_zero]
-  · exact fun i W e r h hr => reference_reply setup base memo i W e r h hr
-
 open Classical in
 /-- A raw domain containing the signing domain and every randomizer and public-key encoding
 of each reachable terminal forgery frame. -/
@@ -203,40 +174,6 @@ theorem messageInput_mem_forgeryFrameDomain {a : Adversary B E (PublicKeyCore FI
   rw [Finset.mem_image]
   refine ⟨(frame, nonce, pk.seed, pk.root), ?_, rfl⟩
   simpa only [Finset.mem_product, Finset.mem_univ, and_true] using hf
-
-/-- Every randomizer at the valid frame of an active terminal branch has its raw digest
-address in the forgery domain. -/
-theorem messageInput_mem_forgeryFrameDomain_of_branch_ne_zero
-    (a : Adversary B E (PublicKeyCore FIPS205.core))
-    (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
-    (ledger : List HashOutput) (b : ReferenceTerminalResult B E)
-    (active : (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup
-      (wireProgram (a.main (Bridge.pkMap setup.pk)) []) ledger).branch b ≠ 0)
-    {frame : Bytes} (framed : b.2.2.2.1.message.frame = some frame)
-    (nonce : Digest) : Hashing.messageInput nonce setup.pk frame ∈ forgeryFrameDomain a := by
-  refine messageInput_mem_forgeryFrameDomain ?_ _ _
-  by_contra outside
-  apply active
-  exact referenceTerminal_branch_eq_zero_of_forgeryFrame_not_mem a setup base memo ledger b
-    (fun good => outside (good frame framed))
-
-/-- Every fresh covered digest on an active actual reference branch is a read from the
-finite raw domain. This includes terminal frames that were never signed. -/
-theorem referenceTerminal_freshCoveredDigest_in_forgeryFrameDomain
-    (a : Adversary B E (PublicKeyCore FIPS205.core))
-    (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
-    (ledger : List HashOutput) (b : ReferenceTerminalResult B E)
-    (active : (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup
-      (wireProgram (a.main (Bridge.pkMap setup.pk)) []) ledger).branch b ≠ 0)
-    (covered : FreshCoveredDigest setup base memo b.1
-      b.2.2.2.1 b.2.2.2.2) :
-    ∃ (frame : Bytes) (sig : Signature), b.2.2.2.1.message.frame = some frame ∧
-      Signature.fromBytes? b.2.2.2.1.signature = some sig ∧
-        Hashing.messageInput sig.randomizer setup.pk frame ∈ forgeryFrameDomain a := by
-  rcases covered with ⟨frame, sig, framed, parsed, _⟩
-  exact ⟨frame, sig, framed, parsed,
-    messageInput_mem_forgeryFrameDomain_of_branch_ne_zero a setup base memo ledger b
-      active framed sig.randomizer⟩
 
 /-- The forgery domain retains every covered signing input. -/
 theorem signingFrameDomain_subset_forgeryFrameDomain
@@ -264,46 +201,6 @@ theorem messageInput_mem_forgeryFrameDomain_of_signingFrame
     {frame : Bytes} (hf : frame ∈ referenceSigningFrames a) (nonce : Digest) (pk : PublicKey) :
     Hashing.messageInput nonce pk frame ∈ forgeryFrameDomain a :=
   Finset.mem_union_left _ (messageInput_mem_of_mem_referenceSigningFrames a hf nonce pk)
-
-/-- The independent memo remains a jointly uniform function on covered signing frames
-when sampled using the enlarged forgery domain. -/
-theorem forgeryFrameDomain_memo_uniform (a : Adversary B E (PublicKeyCore FIPS205.core)) :
-    ((fun (tape : suffixDomain (forgeryFrameDomain a) → HashOutput)
-        (f : referenceSigningFrames a) =>
-        Hashing.truncate (OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
-          (suffixDomain (forgeryFrameDomain a)) tape f.val)) <$>
-      ($ᵗ (suffixDomain (forgeryFrameDomain a) → HashOutput) : ProbComp _)) =ᵈ
-      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) :=
-  referenceSigningFrames_memo_uniform_of_subset a _
-    (signingFrameDomain_subset_forgeryFrameDomain a)
-
-open Classical in
-private theorem uniform_restrict_extension (S T : Finset Bytes) (hST : S ⊆ T) :
-    ((fun (table : T → HashOutput) (x : S) => OracleComp.extendTable
-        (R := fun _ : Bytes => HashOutput) T table x.val) <$>
-      ($ᵗ (T → HashOutput) : ProbComp _)) =ᵈ ($ᵗ (S → HashOutput) : ProbComp _) := by
-  let e (x : S) : T := ⟨x.val, hST x.property⟩
-  have he : Function.Injective e := fun _ _ h => Subtype.ext
-    (congrArg (fun t : T => t.val) h)
-  have eq (table : T → HashOutput) :
-      (fun x : S => OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
-        T table x.val) = table ∘ e :=
-    funext fun x => OracleComp.extendTable_subtype (R := fun _ : Bytes => HashOutput) _ table (e x)
-  rw [funext eq]
-  exact EvalDistEq.of_evalDist_eq (evalDist_map_table_comp_injective _ _
-    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample he)
-
-open Classical in
-/-- Restricting the actual independent base-table sampler to the forgery domain yields
-a uniform raw function, with every answer byte retained. -/
-theorem forgeryFrameDomain_table_uniform (a : Adversary B E (PublicKeyCore FIPS205.core)) :
-    ((fun (table : closeRandomizerDomain (forgeryFrameDomain a) → HashOutput)
-        (x : forgeryFrameDomain a) => OracleComp.extendTable
-          (R := fun _ : Bytes => HashOutput)
-          (closeRandomizerDomain (forgeryFrameDomain a)) table x.val) <$>
-      ($ᵗ (closeRandomizerDomain (forgeryFrameDomain a) → HashOutput) : ProbComp _)) =ᵈ
-      ($ᵗ (forgeryFrameDomain a → HashOutput) : ProbComp _) :=
-  uniform_restrict_extension _ _ (subset_closeRandomizerDomain _)
 
 /-- Stock strong-forgery advantage with its fresh covered-digest residual on a finite
 uniform raw domain containing every active terminal digest address. -/

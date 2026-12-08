@@ -14,7 +14,6 @@ import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.OffCanonicalTable
 import HashSig.SLHDSA.SHAKE128s.Proof.CombinedCharge
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.OpenExperiment
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryEvents
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.SigningFrameDomain
 
