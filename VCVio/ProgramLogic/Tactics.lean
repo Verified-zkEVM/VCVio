@@ -20,12 +20,13 @@ goals), in relational goals (couplings and equalities of distributions), and in 
 query handlers. It also imports the `positivity` extension for `measureTVDist`.
 
 Core Lean's `vcgen` is the generic verification-condition generator over `Std.WP`. `pvcgen`
-hands unary goals to it in the lower reading, or evaluates them with the exact `wp` equations;
-it keeps no rules of its own.
+hands unary goals to it in the lower reading, or evaluates them with the exact `wp` equations,
+and `vcstep` is one step of it; neither keeps rules of its own. A unary specification is a
+theorem tagged with core's `@[spec]`.
 
-Tag a theorem with `@[vcspec]` to make it available to the lookup of `vcstep`, `rvcstep` and
-`rvcgen`. The `?` variants of these choose their steps with a planner and suggest a script that
-replays them.
+Tag a relational theorem with `@[vcspec]` to make it available to the lookup of `rvcstep` and
+`rvcgen`. The `?` variants choose their steps with a planner and suggest a script that replays
+them.
 
 ## Tactics
 
@@ -35,10 +36,11 @@ Unary tactics (`VCVio.ProgramLogic.Tactics.Unary`), on `Triple`, `wp` and probab
   in core's form) and `pvcgen using cut` (a bind cut).
 * `pvcgen?`: `pvcgen`, with a suggested `pvcgen r` call that replays the route that closed the
   goal.
-* `vcstep`: one step. Variants: `using cut`, `with thm`, `inv I`, and on probability equalities
-  `rw`, `rw under n`, `rw normalize`, `rw congr` and `rw congr'`. Most forms accept
-  `as ⟨x, hx, …⟩` to name what the step introduces.
-* `vcstep?`: one planner-chosen step, with a suggested replay.
+* `vcstep`: one step of core `vcgen`, which applies one `@[spec]` rule. Variants: `using cut`,
+  `with thm`, `inv I`, and on probability equalities `rw`, `rw under n`, `rw normalize`,
+  `rw congr` and `rw congr'`. The `rw` forms accept `as ⟨x, hx, …⟩` to name what the step
+  introduces.
+* `vcstep?`: one planner-chosen step on a probability equality, with a suggested replay.
 * `exp_norm`: normalizes expectation and indicator arithmetic.
 * `by_hoare`: rewrites event probabilities as expectations `wp oa (fun x => 𝟙⟦p x⟧)`.
 

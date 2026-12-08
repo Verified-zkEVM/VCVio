@@ -16,9 +16,9 @@
      `measureETVDist_simulateQ_run'_le_prEvent_bad` (`Relational/SimulateQ/UntilBad.lean`)
 
 3. **Probability equals a specific value** (`Pr{let y ← oa}[y = x] = ...` or `Pr{let x ← oa}[p x] = ...`):
-   → Start with `vcstep` if the goal should lower or decompose automatically
-   → Use `vcstep?` when you want the explicit script, binder names, rewrite form, or an
-    explicit `using` / `inv` / `with` step surfaced
+   → Start with `pvcgen`, which turns the event into a triple or an expectation and closes it
+   → Use `vcstep` to lower `Pr{…}[…] = 1` or a lower bound to a triple and continue one step at a
+    time, or `by_hoare` to rewrite the event as an expectation
    → Otherwise use `prEvent_bind_eq_lintegral_of_discrete` (or `prEvent_bind_eq_lintegral`) to
     decompose binds manually into `∫⁻ x, … ∂𝒟[oa]`
    → Use `simp` with project simp lemmas
@@ -214,21 +214,15 @@ vcstep rw
 ### Naming and suggestion modes
 
 ```lean
--- Ask for the explicit next script and binder names:
+-- On a probability equality, ask for the explicit next script:
 vcstep?
 ```
 
-The surfaced script may now include:
+The surfaced script is a `vcstep rw …` call, or a short chain of them, with names for the
+variables and support hypotheses the step introduces:
 
 ```lean
-vcstep using cut
-vcstep inv I
-vcstep with triple_wrappedTrue
-```
-
-```lean
--- Keep the step, but force stable names for the new binders:
-vcstep as ⟨x⟩
+vcstep rw congr as ⟨x, hx⟩
 ```
 
 ```lean
@@ -260,38 +254,36 @@ Without an invariant, `pvcgen` tries the goal's postcondition and the postcondit
 hypothesis about the loop body as the invariant of a `List.foldlM` loop. `pvcgen?` suggests the
 route that closed the goal, such as `pvcgen lower`, which skips the routes that fail.
 
-### Support-cut synthesis
+### Support cuts
 
-When decomposing a bind `oa >>= f`, if no explicit spec is available in context,
-`vcstep` will automatically try a support-based intermediate
-postcondition. This applies `triple_bind` with `triple_support` as the spec for `oa`,
-unifying the cut to `fun x => ⌜x ∈ support oa⌝`:
+To continue after an opaque computation `oa` knowing only that its output is possible, cut the
+bind with the indicator of its support and close the first goal with `triple_support`:
 
 ```lean
 -- Goal: ⦃1⦄ (do let x ← oa; f x) ⦃post⦄
--- No spec for oa, but h : ∀ x ∈ support oa, ⦃...⦄ f x ⦃post⦄
-vcstep                     -- inserts the support cut
+vcstep using (fun x => 𝟙⟦x ∈ support oa⟧)
+· simpa [propInd] using triple_support (oa := oa)
+· intro x                  -- ⦃𝟙⟦x ∈ support oa⟧⦄ f x ⦃post⦄
 ```
 
-### Opt-in unary theorem lookup
+### Unary specifications
 
-When a computation head is user-defined and not one of the built-in structural cases, register a
-unary `Triple` lemma explicitly:
+A specification for a user-defined computation is a triple tagged with core's `@[spec]`:
 
 ```lean
 @[irreducible] def wrappedTrue : OracleComp spec Bool := pure true
 
-@[vcspec] theorem triple_wrappedTrue :
+@[spec] theorem triple_wrappedTrue :
     ⦃1⦄ wrappedTrue (spec := spec) ⦃fun y => if y = true then 1 else 0⦄ := by
   simpa [wrappedTrue] using
     (triple_pure (spec := spec) true (fun y => if y = true then 1 else 0))
 ```
 
-After that, `vcstep` can use the theorem when the goal head symbol is `wrappedTrue`.
-The lookup is step-level and bounded: it runs after the built-in structural rules and only over
-registered head-matching theorems.
+After that, `vcstep`, core `vcgen` and `pvcgen` use the theorem for `wrappedTrue`. A rule that
+holds in one reading only is registered under that reading's scope, for instance
+`scoped[OracleComp.Lower] attribute [spec] triple_wrappedTrue`.
 
-You can also force a specific theorem or local assumption explicitly:
+You can also pass a theorem or local hypothesis for one step:
 
 ```lean
 vcstep with triple_wrappedTrue
@@ -308,7 +300,7 @@ For tactic-choice debugging, enable the planned-step trace locally:
 
 ```lean
 set_option vcvio.vcgen.traceSteps true in
-  vcstep
+  vcstep?
 ```
 
 ### `by_dist` for advantage bounds
