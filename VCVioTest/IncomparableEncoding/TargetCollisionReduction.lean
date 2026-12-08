@@ -18,9 +18,10 @@ records exhausted and repeated queries in both histories.
 
 public section
 
-namespace IncomparableEncoding.TargetCollisionProbe
+namespace VCVioTest.TargetCollisionProbe
 
-open OracleComp OracleSpec TargetCollisionResistance TargetCollisionReduction TweakableHash
+open IncomparableEncoding OracleComp OracleSpec TargetCollisionResistance TargetCollisionReduction
+  TweakableHash
 
 /-- A biased public seed, retaining the actual finite random draw. -/
 @[expose] def seedGen : ProbComp Bool := do
@@ -77,4 +78,4 @@ theorem coupled_duplicate :
       ([⟨false, false, none⟩], [(false, false, none)]) =
       pure (none, [⟨false, false, none⟩], [(false, false, none)]) := rfl
 
-end IncomparableEncoding.TargetCollisionProbe
+end VCVioTest.TargetCollisionProbe

@@ -7,7 +7,7 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Merkle
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Basic
 public import VCVio.EvalDist.IndepProductMeasure
 
