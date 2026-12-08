@@ -188,6 +188,16 @@ def acceptStopped (accept : H × (Σ B, Z B) → Bool)
   | .inl z => accept (b.1, ⟨b.2.1, z⟩)
   | .inr _ => true
 
+/-- An ordinary leaf keeps the original decision. -/
+@[simp] theorem acceptStopped_inl (accept : H × (Σ B, Z B) → Bool) (h : H) (B : QReg) (z : Z B) :
+    acceptStopped accept (h, ⟨B, .inl z⟩) = accept (h, ⟨B, z⟩) := by
+  simp [acceptStopped]
+
+/-- A stopped leaf is accepted. -/
+@[simp] theorem acceptStopped_inr (accept : H × (Σ B, Z B) → Bool) (h : H) (B : QReg)
+    (u : Unit) : acceptStopped accept (h, ⟨B, .inr u⟩) = true := by
+  simp [acceptStopped]
+
 /-- Accepting at the stopping point bounds the original terminal event, even when the
 original continuation after that point loses mass. -/
 theorem historyEventMass_le_stopBeforeQuery (accept : H × (Σ B, Z B) → Bool)

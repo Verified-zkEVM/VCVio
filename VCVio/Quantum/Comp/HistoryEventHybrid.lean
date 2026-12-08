@@ -5,15 +5,16 @@ Authors: Alexander Hicks
 -/
 
 module
-public import VCVio.Quantum.Comp.HistoryHybrid
-import VCVio.Quantum.Foundations.Hybrid
+public import VCVio.Quantum.Comp.HistoryEffectHybrid
 
 /-!
 # Weighted history-event hybrids
 
 A terminal predicate selects branch traces of a history run. Its indicator is a contraction
-on each reported branch. The hybrid sums weighted disagreement across challenges before
-taking the square root at each query rank.
+on each reported branch, so the event mass is the effect mass `QuantumComp.historyEffectMass`
+of the identity on accepted leaves and zero elsewhere, and the event hybrids specialise the
+effect hybrids. The hybrid sums weighted disagreement across challenges before taking the
+square root at each query rank.
 -/
 
 public section
@@ -93,6 +94,25 @@ theorem historyEventMass_mono {accept accept' : H × (Σ B, Z B) → Bool}
   | false => simp [acceptedTrace]
   | true => rw [le_accept b h]
 
+/-- A classical terminal event is the effect that is the identity on accepted leaves and
+zero elsewhere. -/
+theorem historyEventMass_eq_historyEffectMass (accept : H × (Σ B, Z B) → Bool)
+    (x : QuantumComp L spec Z A) (h : H) (ρ : Matrix (A × D) (A × D) ℂ) :
+    historyEventMass localHistory queryHistory D localStep queryStep accept x h ρ =
+      historyEffectMass localHistory queryHistory D localStep queryStep
+        (fun b => if accept b then (1 : Matrix (b.2.1 × D) (b.2.1 × D) ℂ) else 0) x h ρ := by
+  rw [historyEventMass_eq_branchWeight, historyEffectMass_eq_tsum,
+    DSubInstrument.branchWeight_eq_tsum]
+  refine tsum_congr fun b => ?_
+  cases accept b <;> simp [MatrixMap.conj_one, MatrixMap.conj_zero]
+
+/-- The indicator of a classical terminal event is a contraction on every leaf. -/
+theorem one_sub_conjTranspose_mul_indicator_posSemidef (accept : H × (Σ B, Z B) → Bool)
+    (b : H × (Σ B, Z B)) :
+    (1 - (if accept b then (1 : Matrix (b.2.1 × D) (b.2.1 × D) ℂ) else 0)ᴴ *
+      (if accept b then 1 else 0)).PosSemidef := by
+  cases accept b <;> simp [Matrix.PosSemidef.zero, Matrix.PosSemidef.one]
+
 end Quantum.QuantumComp
 
 namespace Quantum.QuantumRuntime
@@ -124,16 +144,44 @@ theorem rpow_inv_two_historyEventMass_le
     (mass s₁) ^ (2⁻¹ : ℝ) ≤ (mass s₀) ^ (2⁻¹ : ℝ) +
       ∑' n, rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀)
         (fun h i r => U h i r - W h i r) x h ρ n ^ (2⁻¹ : ℝ) := by
-  let O (b : H × (Σ B, Z B)) : Matrix (b.2.1 × D) (b.2.1 × D) ℂ :=
-    if accept b then 1 else 0
-  have hO b : (1 - (O b)ᴴ * O b).PosSemidef := by
-    cases hab : accept b <;> simp [O, hab, Matrix.PosSemidef.zero, Matrix.PosSemidef.one]
-  have weight (b : H × (Σ B, Z B)) (M : Matrix (b.2.1 × D) (b.2.1 × D) ℂ) :
-      ENNReal.ofReal (MatrixMap.conj (O b) M).trace.re = acceptedTrace (accept b) M := by
-    cases hab : accept b <;> simp [O, hab, acceptedTrace, MatrixMap.conj_one, MatrixMap.conj_zero]
-  simpa only [historyEventMass, runWithRuntimeHistory_eq, DSubInstrument.branchWeight_eq_tsum,
-    weight] using
-    rpow_inv_two_trace_historyRun_le I select localHistory queryHistory σ hU hW common x h O hO hρ
+  intro mass
+  simp only [mass, historyEventMass_eq_historyEffectMass]
+  exact rpow_inv_two_historyEffectMass_le I select localHistory queryHistory σ hU hW common _
+    (one_sub_conjTranspose_mul_indicator_posSemidef D accept) x h hρ
+
+/-- If the weighted disagreement summed over the first `q` selected ranks is bounded by
+`Δ`, the root of the modified weighted event mass is at most the reference root plus
+`√(qΔ)`. The program, event and both runtimes may depend on the challenge. -/
+theorem rpow_inv_two_meanHistoryEventMass_le_of_sum_le {K : Type*}
+    (keyWeight : K → ℝ≥0∞)
+    {s₀ s₁ : K → ∀ (_ : H) i,
+      SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)}
+    {U W : K → ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ}
+    (hU : ∀ key h i r, (s₀ key h i).branch r = MatrixMap.conj (U key h i r))
+    (hW : ∀ key h i r, (s₁ key h i).branch r = MatrixMap.conj (W key h i r))
+    (common : ∀ key h i r, select i = false → U key h i r = W key h i r)
+    (accept : K → H × (Σ B, Z B) → Bool) (x : K → QuantumComp L spec Z A) (h : H)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef)
+    (port : spec.Port) (selects : ∀ i, select i = true ↔ i = port)
+    (q : ℕ) (bound : ∀ key, (x key).IsQueryBoundAt port q) (Δ : ℝ≥0∞)
+    (hsum : ∑ n ∈ Finset.range q, (∑' key, keyWeight key *
+      rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀ key)
+        (fun h i r => U key h i r - W key h i r) (x key) h ρ n) ≤ Δ) :
+    let mass
+        (s : K → ∀ (_ : H) i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i))
+        (key : K) :=
+      historyEventMass localHistory queryHistory D (fun o _ => (I o).frame D)
+        (fun i E e h => (QuantumRuntime.mk D σ (s key h)).queryStep i E e)
+        (accept key) (x key) h ρ
+    (∑' key, keyWeight key * mass s₁ key) ^ (2⁻¹ : ℝ) ≤
+      (∑' key, keyWeight key * mass s₀ key) ^ (2⁻¹ : ℝ) +
+      ((q : ℝ≥0∞) * Δ) ^ (2⁻¹ : ℝ) := by
+  intro mass
+  simp only [mass, historyEventMass_eq_historyEffectMass]
+  exact rpow_inv_two_meanHistoryEffectMass_le_of_sum_le I select localHistory queryHistory σ
+    keyWeight hU hW common _
+    (fun key => one_sub_conjTranspose_mul_indicator_posSemidef D (accept key))
+    x h hρ port selects q bound Δ hsum
 
 /-- If the weighted disagreement at each selected rank is bounded by `δ`, the root
 of the modified weighted event mass is at most the reference root plus `q√δ`. The
@@ -163,33 +211,10 @@ theorem rpow_inv_two_meanHistoryEventMass_le {K : Type*}
       (∑' key, keyWeight key * mass s₀ key) ^ (2⁻¹ : ℝ) +
       (q : ℝ≥0∞) * δ ^ (2⁻¹ : ℝ) := by
   intro mass
-  let m (n : ℕ) (key : K) := keyWeight key *
-    rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀ key)
-      (fun h i r => U key h i r - W key h i r) (x key) h ρ n
-  have cutoff (n : ℕ) (past : q ≤ n) (key : K) : m n key = 0 := by
-    dsimp only [m]
-    rw [rankKrausWeight_eq_zero_of_queryBoundAt _ _ _ _ _ port selects _ _ _ _ (bound key) past,
-      mul_zero]
-  have compare (key : K) :
-      (keyWeight key * mass s₁ key) ^ (2⁻¹ : ℝ) ≤
-        (keyWeight key * mass s₀ key) ^ (2⁻¹ : ℝ) +
-        ∑' n, m n key ^ (2⁻¹ : ℝ) := by
-    simp only [m, ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹)]
-    rw [ENNReal.tsum_mul_left, ← mul_add]
-    exact mul_le_mul le_rfl
-      (rpow_inv_two_historyEventMass_le I select localHistory queryHistory σ
-        (hU key) (hW key) (common key) (accept key) (x key) h hρ) bot_le bot_le
-  refine (rpow_inv_two_tsum_le_of_le_add_tsum_of_cutoff _ _ m q cutoff compare).trans
-    (add_le_add le_rfl ?_)
-  have hsum : (∑' n, ∑' key, m n key) ≤ (q : ℝ≥0∞) * δ := by
-    rw [tsum_eq_sum (s := Finset.range q)
-      (fun n hn => by simp [cutoff n (by simpa using hn)])]
-    exact (Finset.sum_le_sum fun n _ => hrank n).trans_eq (by simp [nsmul_eq_mul])
-  calc
-    _ ≤ ((q : ℝ≥0∞) * ((q : ℝ≥0∞) * δ)) ^ (2⁻¹ : ℝ) := by gcongr
-    _ = (q : ℝ≥0∞) * δ ^ (2⁻¹ : ℝ) := by
-      rw [← mul_assoc, ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← pow_two,
-        ← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
-      norm_num
+  simp only [mass, historyEventMass_eq_historyEffectMass]
+  exact rpow_inv_two_meanHistoryEffectMass_le I select localHistory queryHistory σ
+    keyWeight hU hW common _
+    (fun key => one_sub_conjTranspose_mul_indicator_posSemidef D (accept key))
+    x h hρ port selects q bound δ hrank
 
 end Quantum.QuantumRuntime
