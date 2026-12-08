@@ -5,6 +5,14 @@ public meta import Examples.Widgets.GameHop.Hints
 public meta import Examples.Widgets.GameHop.Model
 public meta import Examples.Widgets.GameHop.Registry
 
+/-!
+# Inferring game-hop diagrams
+
+Builds a `GameDiagram` from the proof of a theorem registered with `@[game_hop_root]`. Inference
+collects the theorems of the same module that the proof depends on and scores them. The selected
+theorems become games, hybrids and the edges between them.
+-/
+
 public meta section
 
 namespace VCVioWidgets

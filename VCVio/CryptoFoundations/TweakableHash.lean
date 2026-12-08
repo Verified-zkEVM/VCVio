@@ -9,6 +9,8 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
+public import VCVio.OracleComp.ProbCompLift
+public import ToMathlib.MeasureTheory.Measure.TotalVariation
 
 /-!
 # Tweakable Hash Families
@@ -19,10 +21,12 @@ abstraction that the SLH-DSA / SPHINCS+ functions `F`, `H`, and `T_ℓ` instanti
 being the canonical encoded `ADRS` key), and against which their multi-target security notions
 (`TweakableHash.SM_DT_TCR_Advantage`, `TweakableHash.SM_DT_PRE_Advantage`) are stated.
 
-This file provides the data abstraction only; the security games live under
-`HardnessAssumptions/TweakableHash/`. They take a `TweakableHash` whole rather than a
-partially-applied function, because `seedGen` is what samples the public parameter that the game
-must withhold from the adversary during target selection.
+This file provides the data abstraction and the collision predicate (`TweakableHash.Collision`,
+`TweakableHash.IsCollision`), which reductions use for the collisions they extract. It also states
+`TweakableHash.EpsilonUniform`, the `ε`-uniformity of a hash with a randomized input (Definition 2
+of DKKW25). The security games live under `HardnessAssumptions/TweakableHash/`. They take a
+`TweakableHash` whole rather than a partially-applied function, because `seedGen` is what samples
+the public parameter that the game must withhold from the adversary during target selection.
 
 With `Tweak := Unit` this is definitionally a keyed hash family
 (`seedGen : ProbComp PkSeed`, `eval : PkSeed → M → Y`), so nothing is lost relative to the
@@ -79,6 +83,52 @@ combine sibling nodes in a Merkle tree. -/
 def nodeHash (th : TweakableHash PkSeed Tweak (Y × Y) Y) (pk : PkSeed) (t : Tweak)
     (l r : Y) : Y :=
   th.eval pk t (l, r)
+
+/-- Two inputs hashed under one tweak: a candidate collision of a tweakable hash. -/
+structure Collision (Tweak M : Type) where
+  /-- The tweak of both evaluations. -/
+  tweak : Tweak
+  /-- The first input. -/
+  first : M
+  /-- The second input. -/
+  second : M
+
+/-- `c` is a collision of `th` at the public seed `pk`: its two inputs differ and have the same
+hash under its tweak. -/
+def IsCollision {M : Type} (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed)
+    (c : Collision Tweak M) : Prop :=
+  c.first ≠ c.second ∧ th.eval pk c.tweak c.first = th.eval pk c.tweak c.second
+
+instance {M : Type} [DecidableEq M] [DecidableEq Y] (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (c : Collision Tweak M) : Decidable (th.IsCollision pk c) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- A collision with its two inputs swapped is a collision. -/
+theorem IsCollision.symm {M : Type} {th : TweakableHash PkSeed Tweak M Y} {pk : PkSeed}
+    {c : Collision Tweak M} (hc : th.IsCollision pk c) :
+    th.IsCollision pk ⟨c.tweak, c.second, c.first⟩ :=
+  ⟨hc.1.symm, hc.2.symm⟩
+
+/-- Two distinct values whose images under an injective map into the input type have the same
+hash give a collision. -/
+theorem isCollision_of_embedding {M A : Type} (th : TweakableHash PkSeed Tweak M Y)
+    (pk : PkSeed) (t : Tweak) (embed : A ↪ M) {x y : A} (hne : x ≠ y)
+    (heq : th.eval pk t (embed x) = th.eval pk t (embed y)) :
+    th.IsCollision pk ⟨t, embed x, embed y⟩ :=
+  ⟨fun h => hne (embed.injective h), heq⟩
+
+/-- The hash `th` is `ε`-uniform (Definition 2 of DKKW25). For every public seed `pk`, tweak `t`
+and message `msg`, the output distribution of `th.eval pk t (msg, r)`, with `r` drawn from
+`sample` under `runtime`, is within statistical distance `ε` (`Measure.statEDist`) of
+`uniformOn Set.univ`. That measure is uniform on a finite nonempty `Y` and is zero otherwise.
+`statEDist` ranges over the measurable sets of `Y`; with every set measurable, as on `Codeword`, it
+is the statistical distance. -/
+def EpsilonUniform {m : Type → Type*} [Monad m] {M R : Type} [MeasurableSpace Y]
+    (th : TweakableHash PkSeed Tweak (M × R) Y) (runtime : ProbCompRuntime m) (sample : m R)
+    (ε : ENNReal) : Prop :=
+  ∀ (pk : PkSeed) (t : Tweak) (msg : M),
+    (runtime.evalDist ((fun r => th.eval pk t (msg, r)) <$> sample)).statEDist
+      (ProbabilityTheory.uniformOn Set.univ) ≤ ε
 
 end TweakableHash
 

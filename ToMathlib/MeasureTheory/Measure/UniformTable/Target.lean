@@ -241,9 +241,6 @@ theorem sum_indicator_target_eq [Fintype X] [DecidableEq X] [Fintype Y]
       rfl
     _ = _ := h
 
-end Incidence
-
-omit [DecidableEq Y] in
 /-- Uniform labels mark an address with probability equal to the density of its
 matching answers. -/
 theorem sum_indicator_predicate_eq [Fintype X] [DecidableEq X] [Fintype Y]
@@ -271,5 +268,7 @@ theorem sum_indicator_predicate_eq [Fintype X] [DecidableEq X] [Fintype Y]
   simp_rw [split]
   rw [Finset.sum_comm]
   simp only [sum_indicator_target_eq, Finset.sum_const, nsmul_eq_mul, m, div_eq_mul_inv]
+
+end Incidence
 
 end ProbabilityTheory
