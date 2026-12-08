@@ -33,6 +33,9 @@ freshness invariant on the history and cache holds, one signing call at an unuse
 distribution of the direct signer and keeps the invariant. It concludes that running any program
 with `idealHandler` and then dropping the cache has the distribution of
 `SyncSignatureAlg.runWithSigningOracle` with the direct signer.
+`simulateQ_prfIdeal_signingHandler_run'_evalDistEq` states the same conclusion for running the
+program with `signingHandler` and then answering the signer's function queries with the ideal PRF
+handler.
 
 ## References
 
@@ -53,11 +56,9 @@ function queries. -/
     (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
     (sk : SK) : QueryImpl (unifSpec + signingSpec E M Sig)
       (StateT (History E M Sig) (OracleComp (PRFScheme.PRFOracleSpec D Response))) :=
-  let forward : QueryImpl unifSpec (OracleComp (PRFScheme.PRFOracleSpec D Response)) :=
-    ⟨fun q => liftM (OracleSpec.query (Sum.inl q) :
-      OracleQuery (PRFScheme.PRFOracleSpec D Response) _)⟩
-  forward.liftTarget (StateT (History E M Sig)
-    (OracleComp (PRFScheme.PRFOracleSpec D Response))) + alg.signingOracle sk
+  (QueryImpl.ofLift unifSpec (OracleComp (PRFScheme.PRFOracleSpec D Response))).liftTarget
+    (StateT (History E M Sig) (OracleComp (PRFScheme.PRFOracleSpec D Response))) +
+      alg.signingOracle sk
 
 /-- Only a signing query at an unused epoch runs the signer. So if each signer call makes at most
 `budget` function queries, one adversary query makes at most `budget` function queries when it is
@@ -71,7 +72,8 @@ theorem signingHandler_query_bound
       (fun q => q.isRight = true) (if query.isRight then budget else 0) := by
   cases query with
   | inl q =>
-      simp [signingHandler, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
+      simp [signingHandler, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+        OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
   | inr request =>
       rcases request with ⟨ep, msg⟩
       change IsQueryBoundP (alg.signingOracle sk (ep, msg) history)
@@ -133,7 +135,7 @@ theorem simulateQ_prfReal_signingHandler_run {Key SK' A : Type}
   cases query with
   | inl q =>
       simp [signingHandler, PRFScheme.prfRealQueryImpl, QueryImpl.passthrough_add,
-        QueryImpl.add_apply_inl]
+        QueryImpl.add_apply_inl, OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
   | inr request =>
       rcases request with ⟨ep, msg⟩
       change simulateQ (prf.prfRealQueryImpl key) (alg.signingOracle sk (ep, msg) history) =
@@ -191,7 +193,8 @@ theorem idealHandler_inl
       (fun response => (response, (history, cache))) <$>
         (liftM (unifSpec.query q) : ProbComp (unifSpec.Range q)) := by
   simp [idealHandler, signingHandler, PRFScheme.prfIdealQueryImpl,
-    QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, unifFwdImpl]
+    QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, unifFwdImpl,
+    OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
 
 /-- A signing query at a used epoch returns `none`, makes no PRF query and changes neither the
 history nor the cache. -/
@@ -322,5 +325,33 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
     program (history, cache) hfresh
   refine evalDistEq_iff_evalDist_eq.mpr ?_
   simpa only [pure_bind, map_eq_bind_pure_comp, Function.comp_def, Prod.map, id] using h
+
+/-- Running a program with `signingHandler`, answering the signer's function queries with the ideal
+PRF handler from `cache`, and dropping the final cache has the distribution of running it against
+the direct signer's signing oracle, `directAlg.runWithSigningOracle`. The hypotheses are those of
+`idealHandler_run_evalDistEq`: `hsign` and `hpreserve` concern one signing call at an unused epoch
+from a history and cache satisfying `fresh`, and `hfresh` says that `history` and `cache` satisfy
+`fresh`. -/
+theorem simulateQ_prfIdeal_signingHandler_run'_evalDistEq {SK' A : Type} [DecidableEq D]
+    [SampleableType Response]
+    (oracleAlg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
+    (directAlg : SyncSignatureAlg ProbComp M PK SK' Sig E) (osk : SK) (dsk : SK')
+    (fresh : History E M Sig → (D →ₒ Response).QueryCache → Prop)
+    (hsign : ∀ ep msg history cache, fresh history cache → history ep = none →
+      (simulateQ PRFScheme.prfIdealQueryImpl (oracleAlg.sign osk ep msg)).run' cache =ᵈ
+        directAlg.sign dsk ep msg)
+    (hpreserve : ∀ ep msg history cache, fresh history cache → history ep = none →
+      ∀ result ∈ support
+        ((simulateQ PRFScheme.prfIdealQueryImpl (oracleAlg.sign osk ep msg)).run cache),
+      fresh (Function.update history ep (some (msg, result.1))) result.2)
+    (program : OracleComp (unifSpec + signingSpec E M Sig) A)
+    (history : History E M Sig) (cache : (D →ₒ Response).QueryCache)
+    (hfresh : fresh history cache) :
+    (simulateQ PRFScheme.prfIdealQueryImpl
+      ((simulateQ (signingHandler oracleAlg osk) program).run history)).run' cache =ᵈ
+      directAlg.runWithSigningOracle dsk program history := by
+  rw [simulateQ_prfIdeal_signingHandler_run']
+  exact idealHandler_run_evalDistEq oracleAlg directAlg osk dsk fresh hsign hpreserve program
+    history cache hfresh
 
 end SyncSignatureAlg.PRFSimulation

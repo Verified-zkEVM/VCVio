@@ -95,51 +95,6 @@ def LoggedDigestAddress (pk : PublicKey) (memo : Bytes → Digest) (log : Game.S
   ∃ entry ∈ log, ∃ frame, entry.1.frame = some frame ∧
     input = Hashing.messageInput (memo frame) pk frame
 
-/-- Reading a served address from a framed, parsed wire reply gives exactly the memoized address. -/
-theorem loggedDigestAddress_iff_wire {setup : Setup} {base : Bytes → HashOutput}
-    {memo : Bytes → Digest} {log : Game.SigningLog} {served : List HashOutput}
-    (tracks : SigningLogTracks setup base memo log served) (input : Bytes) :
-    LoggedDigestAddress setup.pk memo log input ↔
-      ∃ entry ∈ log, ∃ (frame wire : Bytes) (sig : Signature), entry.1.frame = some frame ∧
-        entry.2 = some wire ∧ Signature.fromBytes? wire = some sig ∧
-          input = Hashing.messageInput sig.randomizer setup.pk frame := by
-  constructor
-  · rintro ⟨entry, mem, frame, framed, address⟩
-    let sig := cellSig setup.warm setup.sk (memo frame)
-      (base (Hashing.messageInput (memo frame) setup.pk frame))
-    have reply := tracks.2 entry mem
-    rw [signingResult, drawSigningDigest, framed, assembleSignature] at reply
-    exact ⟨entry, mem, frame, sig.toBytes, sig, framed, reply,
-      Signature.fromBytes_toBytes sig, address⟩
-  · rintro ⟨entry, mem, frame, wire, sig, framed, reply, parsed, address⟩
-    let expected := cellSig setup.warm setup.sk (memo frame)
-      (base (Hashing.messageInput (memo frame) setup.pk frame))
-    have he := tracks.2 entry mem
-    rw [signingResult, drawSigningDigest, framed, assembleSignature, reply] at he
-    change some wire = some expected.toBytes at he
-    rw [Option.some.inj he, Signature.fromBytes_toBytes] at parsed
-    obtain rfl := Option.some.inj parsed
-    exact ⟨entry, mem, frame, framed, address⟩
-
-/-- Every served digest is exactly a base-table answer at a logged digest address. -/
-theorem mem_served_iff_exists_loggedDigestAddress {setup : Setup} {base : Bytes → HashOutput}
-    {memo : Bytes → Digest} {log : Game.SigningLog} {served : List HashOutput}
-    (tracks : SigningLogTracks setup base memo log served) (digest : HashOutput) :
-    digest ∈ served ↔
-      ∃ input, LoggedDigestAddress setup.pk memo log input ∧ base input = digest := by
-  rw [tracks.1, List.mem_filterMap]
-  constructor
-  · rintro ⟨entry, mem, he⟩
-    unfold drawSigningDigest at he
-    cases framed : entry.1.frame with
-    | none => simp [framed] at he
-    | some frame =>
-      refine ⟨Hashing.messageInput (memo frame) setup.pk frame,
-        ⟨entry, mem, frame, framed, rfl⟩, ?_⟩
-      simpa only [framed, Option.map_some, Option.some.injEq] using he
-  · rintro ⟨input, ⟨entry, mem, frame, framed, rfl⟩, he⟩
-    exact ⟨entry, mem, by simp [drawSigningDigest, framed, he]⟩
-
 /-- An accepted forgery matching the canonical signature uses a fresh digest address.
 Equality of the raw digest input pins both the frame and randomizer. -/
 theorem not_loggedDigestAddress_of_canonical {setup : Setup}
@@ -180,8 +135,8 @@ private def localAllowed {A : QReg} (o : (LocalSig.instruments.{0}).Op A)
 private abbrev Valid (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
     {A C : QReg} {α : Type} (P : List HashOutput → α → Prop) (x : QComp (Spec B) A C α)
     (h : List HashOutput) : Prop :=
-  QuantumComp.HistoryValid (referenceLedger (QuantumGame.Address B)) localAllowed
-    (allowed B setup base memo) (fun h _ y => P h y.2) x h
+  QuantumComp.HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
+    localAllowed (allowed B setup base memo) (fun h _ y => P h y.2) x h
 
 variable {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
 variable {A C F : QReg} {α β : Type}
@@ -192,7 +147,7 @@ private theorem valid_bind {served : List HashOutput}
     (hx : Valid setup base memo P x served)
     (hk : ∀ g a, P g a → Valid setup base memo Q (k a) g) :
     Valid setup base memo Q (x.bind k) served := by
-  refine QuantumComp.historyValid_bind _ _ _ (fun h _ y => P h y.2)
+  refine QuantumComp.historyValid_bind (fun _ _ h => h) _ _ _ (fun h _ y => P h y.2)
     (fun h reg (y : QuantumComp₂.Leaf F β reg) => Q h y.2) x _ served hx ?_
   rintro g _ ⟨rfl, a⟩ ha
   exact hk g a ha
@@ -210,9 +165,11 @@ private theorem valid_query {served : List HashOutput} (i : (Spec B).Port) (D : 
     Valid setup base memo P (QuantumComp₂.query (L := LocalSig.instruments.{0}) i D e) served :=
   hp
 
-private theorem callBasisMeasure_branch_eq_zero_of_notMem_range
-    (i : (Spec B).Port) (W : QReg) (read : (Spec B).Out i → (Spec B).Result i → α)
-    (r : (Spec B).Result i) (a : α) (ha : ∀ output, read output r ≠ a) :
+/-- The basis read-out of a classical call gives zero weight to a value that no port reading
+produces from the call's result. -/
+theorem callBasisMeasure_branch_eq_zero_of_notMem_range {spec : QuantumOracleSpec}
+    (i : spec.Port) (W : QReg) (read : spec.Out i → spec.Result i → α)
+    (r : spec.Result i) (a : α) (ha : ∀ output, read output r ≠ a) :
     (QComp.callBasisMeasure i W read r).branch a = 0 := by
   classical
   unfold QComp.callBasisMeasure
@@ -314,7 +271,8 @@ theorem referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks {served : Lis
       (wireProgram p log) served).branch b = 0 := by
   classical
   apply QuantumComp.runWithHistory_branch_eq_zero_of_historyValid
-    (localAllowed := localAllowed) (queryAllowed := allowed B setup base memo)
+    (localHistory := fun _ _ h => h) (localAllowed := localAllowed)
+    (queryAllowed := allowed B setup base memo)
     (P := fun g _ a => tracksPost setup base memo g a.2) _ _ _
   · exact wireProgram_valid p log track
   · exact bad
@@ -336,5 +294,19 @@ theorem referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks {served : Lis
       intro M
       rw [QuantumRuntime.queryStep_branch_apply, DSubInstrument.branch_frame_apply, hstep,
         MatrixMap.amplify_zero, LinearMap.zero_apply, map_zero, LinearMap.zero_apply]
+
+/-- Assume public-prefix separation. Every terminal outcome of the reference run from the
+empty history that has nonzero weight carries a wire log tracking its served-digest ledger. -/
+theorem signingLogTracks_of_branch_ne_zero
+    (separate : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (p : Program B E)
+    (b : List HashOutput × (Σ u, QuantumComp₂.Leaf (QReg.of (Workspace B E))
+      (Game.Forgery × Game.SigningLog) u))
+    (nonzero : (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup
+      (wireProgram p []) []).branch b ≠ 0) :
+    SigningLogTracks setup base memo b.2.2.2.2 b.1 := by
+  by_contra bad
+  exact nonzero (referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks
+    separate p [] (signingLogTracks_empty setup base memo) b bad)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

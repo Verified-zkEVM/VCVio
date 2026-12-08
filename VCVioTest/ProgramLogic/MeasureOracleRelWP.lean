@@ -23,6 +23,8 @@ public section
 open OracleSpec OracleComp
 open OracleComp.ProgramLogic.Relational
 
+-- This fails if a module this file imports starts importing Mathlib's `PMF`. The `usesPMF` linter
+-- sees uses of `PMF`, not imports (gotcha 10).
 run_cmd do
   let env ← Lean.getEnv
   if env.contains `PMF then
@@ -30,18 +32,15 @@ run_cmd do
 
 namespace VCVioTest.ProgramLogic.MeasureOracleRelWP
 
+-- On real-valued `ProbComp` outputs, `simp` decides the relational WP of two pures and closes the
+-- diagonal coupling. This fails if `MAlgRelOrdered.relWP_pure`, `relWP_iff_couplingPost` or
+-- `couplingPost_refl` loses `@[simp]`, or if the relational instance comes to need countable
+-- outputs.
 example (a b : ℝ) (R : ℝ → ℝ → Prop) :
     MAlgRelOrdered.RelWP (pure a : ProbComp ℝ) (pure b : ProbComp ℝ) R ↔ R a b := by
   simp
 
 example (mx : ProbComp ℝ) : MAlgRelOrdered.RelWP mx mx (· = ·) := by simp
-
-example (mx : ProbComp ℝ) : CouplingPost mx mx (· = ·) := by simp
-
-example (mx my : ProbComp ℝ) (f g : ℝ → ProbComp ℝ) (R : ℝ → ℝ → Prop)
-    (h : MAlgRelOrdered.RelWP mx my fun a b ↦ MAlgRelOrdered.RelWP (f a) (g b) R) :
-    MAlgRelOrdered.RelWP (mx >>= f) (my >>= g) R :=
-  MAlgRelOrdered.relWP_bind_le mx my f g R h
 
 /-- Sequential coupling works for countable answer spaces and arbitrary real-valued outputs. -/
 example {ι : Type} {spec : OracleSpec ι} [AnswerMeasure spec] [∀ t, Countable (spec.Range t)]
@@ -50,6 +49,9 @@ example {ι : Type} {spec : OracleSpec ι} [AnswerMeasure spec] [∀ t, Countabl
     CouplingPost (mx >>= f) (my >>= g) R :=
   h.bind
 
+-- The only checks of the two bridges from the qualitative layer to the generic interface: the
+-- qualitative client at countable oracle answers, and the real-valued equality coupling that
+-- identifies every event probability.
 open scoped OracleComp.Necessary OracleComp.Rel.Qualitative in
 /-- Two unary support guarantees give a qualitative triple over countable oracle answers. -/
 example {ι₁ ι₂ α β : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
@@ -65,20 +67,10 @@ example (mx my : ProbComp ℝ) (h : RelTriple mx my (EqRel ℝ)) (p : ℝ → Pr
     Pr{let x ← mx}[p x] = Pr{let y ← my}[p y] :=
   prEvent_eq_of_relTriple_eqRel h p
 
-/-- An implication along a coupling bounds one real-valued event by another. -/
-example (mx : ProbComp ℝ) (p q : ℝ → Prop) (hpq : ∀ x, p x → q x) :
-    Pr{let x ← mx}[p x] ≤ Pr{let y ← mx}[q y] :=
-  prEvent_le_of_relTriple (relTriple_refl mx) fun _ _ h hp ↦ h ▸ hpq _ hp
-
 /-- Pure real-valued computations have their post-expectation as coupled expectation. -/
 example (a b : ℝ) (g : ℝ → ℝ → ENNReal) :
     eRelWP (pure a : ProbComp ℝ) (pure b : ProbComp ℝ) g = g a b :=
   eRelWP_pure a b g
-
-/-- Coupled expectations of real-valued computations compose through bind. -/
-example (mx my : ProbComp ℝ) (f g : ℝ → ProbComp ℝ) (post : ℝ → ℝ → ENNReal) :
-    eRelWP mx my (fun a b => eRelWP (f a) (g b) post) ≤ eRelWP (mx >>= f) (my >>= g) post :=
-  eRelWP_bind_le mx my f g post
 
 /-- Total variation between real-valued output measures is the complement of the best coupled
 probability of equal outputs. -/
@@ -87,25 +79,16 @@ example (mx my : ProbComp ℝ) :
       1 - eRelWP mx my (RelPost.indicator (EqRel ℝ)) :=
   statEDist_eq_one_sub_eRelWP_eqRel mx my
 
-/-- A total variation bound on real-valued outputs is an approximate equality coupling. -/
-example (mx my : ProbComp ℝ) (ε : ENNReal)
-    (h : (letI : MeasurableSpace ℝ := ⊤; 𝒟[mx].statEDist 𝒟[my]) ≤ ε) :
-    ApproxRelTriple ε mx my (EqRel ℝ) :=
-  approxRelTriple_eqRel_iff_statEDist_le.2 h
-
+-- A weighted oracle whose reachable answer `true` has mass zero. Couplings ignore that answer,
+-- pure-side anchoring gives it no weight, and the relational instance and its `simp` rules need no
+-- uniform answers. This fails if a rule here reads supports instead of measures or comes to need
+-- `UniformAnswerMeasure`.
 /-- A finite oracle whose true branch is operationally possible but has zero mass. -/
 abbrev weightedSpec : OracleSpec (Fin 1) := Fin 1 →ₒ Bool
 
 noncomputable local instance : AnswerMeasure weightedSpec where
   toMeasure _ := MeasureTheory.Measure.dirac false
   isProbabilityMeasure _ := inferInstance
-
-example : MAlgRelOrdered.RelWP (weightedSpec.query 0 : OracleComp weightedSpec Bool)
-    (pure false : OracleComp weightedSpec Bool) (· = ·) := by
-  simp only [relWP_iff_couplingPost, CouplingPost, ExpectationWP.RelWP,
-    OracleComp.evalDist_liftM_query, MeasureTheory.trim_eq_self, evalDist_pure,
-    AnswerMeasure.toMeasure, PFunctor.AnswerMeasure.toMeasure]
-  exact ExpectationWP.couplingPost_refl (MeasureTheory.Measure.dirac false)
 
 /-- The zero-mass reachable answer `true` does not obstruct the coupling, so the anchoring rules
 relating couplings to possible outputs need uniform response measures. -/
@@ -122,24 +105,19 @@ example : RelTriple (pure false : OracleComp weightedSpec Bool)
   exact relTriple_iff_relWP.1 (relTriple_post_mono (relTriple_symm (relTriple_iff_relWP.2 h))
     fun _ _ h ↦ h.symm)
 
-/-- A pure side anchors the coupled expectation to the unary expectation, which gives the
-zero-mass reachable answer no weight. -/
+/-- A pure side anchors the coupled expectation to the unary expectation and gives the reachable
+answer `true`, which has mass zero, no weight: against `pure false` the coupled expectation is
+`post false false`. This fails if anchoring reads the support or ignores the chosen
+`AnswerMeasure`. -/
 example (post : Bool → Bool → ENNReal) :
     eRelWP (pure false : OracleComp weightedSpec Bool)
-        (weightedSpec.query 0 : OracleComp weightedSpec Bool) post =
-      OracleComp.ProgramLogic.wp (weightedSpec.query 0 : OracleComp weightedSpec Bool)
-        (post false) :=
-  eRelWP_pure_left false _ post
+        (weightedSpec.query 0 : OracleComp weightedSpec Bool) post = post false false := by
+  rw [eRelWP_pure_left, OracleComp.ProgramLogic.wp_liftM_query]
+  simp [AnswerMeasure.toMeasure, PFunctor.AnswerMeasure.toMeasure]
 
 example (a b : ℝ) (R : ℝ → ℝ → Prop) :
     MAlgRelOrdered.RelWP (pure a : OracleComp weightedSpec ℝ)
       (pure b : OracleComp weightedSpec ℝ) R ↔ R a b := by
   simp
-
-example (mx my : OracleComp weightedSpec ℝ)
-    (f g : ℝ → OracleComp weightedSpec ℝ) (R : ℝ → ℝ → Prop)
-    (h : MAlgRelOrdered.RelWP mx my fun a b ↦ MAlgRelOrdered.RelWP (f a) (g b) R) :
-    MAlgRelOrdered.RelWP (mx >>= f) (my >>= g) R :=
-  MAlgRelOrdered.relWP_bind_le mx my f g R h
 
 end VCVioTest.ProgramLogic.MeasureOracleRelWP

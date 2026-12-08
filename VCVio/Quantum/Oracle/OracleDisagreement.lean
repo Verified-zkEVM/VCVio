@@ -8,7 +8,7 @@ module
 public import QuantumFoundations.Oracle.Unitary
 public import VCVio.Quantum.Comp.QueryMass
 import QuantumFoundations.ForMathlib.Analysis.Matrix.Contraction
-import VCVio.Quantum.Foundations.Hybrid
+import VCVio.Quantum.Foundations.TraceComparison
 
 /-!
 # Disagreement weight of one additive oracle query

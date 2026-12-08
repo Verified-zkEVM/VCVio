@@ -14,7 +14,8 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 
 `PRFScheme.multiKey` on a toy PRF on `Bool` with uniform keys: instance `i` evaluates under the
 `i`-th key, the product keys are independent uniform keys, and the multi-instance advantage is
-`prfAdvantage` of the product scheme.
+`prfAdvantage` of the product scheme. On the product domain `Fin 2 × Bool`, a function query is
+one query to the candidate function and is not bounded by zero queries.
 -/
 
 public section
@@ -49,5 +50,16 @@ example : 𝒟[(xorPRF.multiKey (Fin 2)).keygen] = Measure.pi fun _ => 𝒟[$ᵗ
 /-- The two-instance PRF advantage of a distinguisher. -/
 noncomputable example (adversary : PRFScheme.PRFAdversary (Fin 2 × Bool) Bool) : ℝ≥0∞ :=
   (xorPRF.multiKey (Fin 2)).prfAdvantage adversary
+
+/-- On the product domain, a function query makes at most one query to the candidate function. -/
+example (i : Fin 2) (d : Bool) :
+    IsQueryBoundP (PRFScheme.functionQuery (D := Fin 2 × Bool) (R := Bool) (i, d)) (·.isRight) 1 :=
+  PRFScheme.isQueryBoundP_functionQuery (i, d)
+
+/-- The budget is attained: a function query is not bounded by zero queries. -/
+example (i : Fin 2) (d : Bool) :
+    ¬ IsQueryBoundP (PRFScheme.functionQuery (D := Fin 2 × Bool) (R := Bool) (i, d))
+      (·.isRight) 0 := by
+  simp [PRFScheme.functionQuery]
 
 end PRFMultiKeyTest

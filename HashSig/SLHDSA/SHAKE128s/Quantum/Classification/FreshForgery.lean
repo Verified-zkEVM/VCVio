@@ -13,8 +13,9 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.VerifierClassifica
 # Fresh digest addresses at termination
 
 The signing log identifies the exact replies and the digests disclosed during signing.
-`targetHit_or_freshCoveredDigest_of_terminal_branch` classifies accepted forgeries
-on nonzero terminal branches of the open run. The theorem uses public-prefix
+`targetHit_or_freshCoveredDigest_of_fullAccept` classifies accepted forgeries whose signing
+log tracks the served digests; `signingLogTracks_of_branch_ne_zero` supplies that tracking on
+nonzero terminal branches of the open run. The theorem uses public-prefix
 separation, strong freshness, and the absence of an unopened verifier hit.
 Public-prefix separation means that the public seed and root together cannot
 encode a bounded structural address. An unopened hit is a verifier query that matches a value
@@ -62,29 +63,5 @@ theorem targetHit_or_freshCoveredDigest_of_fullAccept {setup : Setup} {base : By
   · exact Or.inl target
   · exact Or.inr ⟨frame, sig, framed, parsed,
       not_loggedDigestAddress_of_canonical tracks fresh framed parsed canonical, covered⟩
-
-/-- Assume public-prefix separation. On a nonzero terminal branch of the open run, the
-signing log tracks the replies and disclosed digests. Assume the full-table verifier accepts a
-fresh forgery and avoids inputs that match unopened values. Then the forgery yields a
-structural target match or a fresh covered digest. -/
-theorem targetHit_or_freshCoveredDigest_of_terminal_branch {B : ℕ} {E : QReg}
-    {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
-    (separate : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
-    (p : Program B E)
-    (b : List HashOutput × (Σ u, QuantumComp₂.Leaf (QReg.of (Workspace B E))
-      (Game.Forgery × Game.SigningLog) u))
-    (nonzero : (referenceTerminal QuantumGame.Address.bytes base memo .instruments setup
-      (wireProgram p []) []).branch b ≠ 0)
-    (accept : wireVerifyResult (QueryCache.ofFn (some ∘ full setup base))
-      setup.pk b.2.2.2.1.message b.2.2.2.1.signature = true)
-    (fresh : Game.Fresh b.2.2.2.2 b.2.2.2.1)
-    (noHit : ¬ VerifierHit base setup b.1 b.2.2.2.1) :
-    VerifierTargetHit setup base b.2.2.2.1 ∨
-      FreshCoveredDigest setup base memo b.1 b.2.2.2.1 b.2.2.2.2 := by
-  have tracks : SigningLogTracks setup base memo b.2.2.2.2 b.1 := by
-    by_contra bad
-    exact nonzero (referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks
-      separate p [] (signingLogTracks_empty setup base memo) b bad)
-  exact targetHit_or_freshCoveredDigest_of_fullAccept separate tracks accept fresh noHit
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
