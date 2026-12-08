@@ -40,6 +40,12 @@ database. The workspace may be entangled with that register. -/
 def CompressedTotalTable {A : Type*} (ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ) : Prop :=
   ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A σ
 
+/-- A joint operator has the total-table form exactly when it is the compression of an operator
+on the workspace and a total-function register. -/
+theorem compressedTotalTable_iff {A : Type*} {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} :
+    CompressedTotalTable ρ ↔ ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A σ := by
+  rw [CompressedTotalTable]
+
 private theorem tabulatedCell_eq_of_ne_zero [Nonempty Y] (x : X)
     {left : Database X Y} {table : X → Y}
     (h : ((compressAt Y x * compressAll X Y) * basisMatrix
@@ -90,7 +96,9 @@ theorem compressedTotalTable_prod_init [AddCommGroup Y] {A : QReg} (ρ : SubStat
 variable [AddCommGroup Y]
   {L : LocalSig.{u, v}} {Z : QReg → Type w} {A : QReg}
 
-private theorem compressTotalTable_step (i : (qromSpec X Y).Port)
+/-- Every branch of a call of the compressed oracle intertwines with the same branch of the
+purified oracle through the compression of total tables. -/
+theorem intertwines_compressTotalTable_step (i : (qromSpec X Y).Port)
     (r : (qromSpec X Y).Result i) :
     ((compressedRuntime X Y).step i).branch r ∘ₗ
         (compressTotalTable X Y).amplifyLeft ((qromSpec X Y).In i) =
@@ -108,6 +116,6 @@ theorem CompressedTotalTable.run_compressedRuntime (I : L.Interp)
   exact ⟨((purifiedRuntime X Y).run I program).branch leaf σ,
     LinearMap.congr_fun (QuantumRuntime.simulation
       (R₁ := purifiedRuntime X Y) (R₂ := compressedRuntime X Y) (V := compressTotalTable X Y)
-      I compressTotalTable_step program leaf) σ⟩
+      I intertwines_compressTotalTable_step program leaf) σ⟩
 
 end Quantum

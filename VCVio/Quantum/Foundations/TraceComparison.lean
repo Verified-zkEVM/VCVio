@@ -67,6 +67,26 @@ private theorem ofReal_trace_conj_eq_tsum {A V : Type*} [Fintype A] [Fintype V]
   simp_rw [conj_apply, Matrix.trace_mul_vecMulVec_mul_conjTranspose_re]
   exact ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity)
 
+/-- A comparison of squared vector norms whose extra charge is the squared norm of an
+operator image lifts to conjugation traces on every positive semidefinite input. -/
+theorem trace_conj_le_add_of_mulVec
+    {A B C W : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype W]
+    (P : Matrix B A ℂ) (Q : Matrix C A ℂ) (M : Matrix W A ℂ)
+    (bound : ∀ v : A → ℂ, (∑ b, ‖(P *ᵥ v) b‖ ^ 2) ≤
+      (∑ c, ‖(Q *ᵥ v) c‖ ^ 2) + ∑ w, ‖(M *ᵥ v) w‖ ^ 2)
+    {ρ : Matrix A A ℂ} (positive : ρ.PosSemidef) :
+    ENNReal.ofReal (conj P ρ).trace.re ≤
+      ENNReal.ofReal (conj Q ρ).trace.re + ENNReal.ofReal (conj M ρ).trace.re := by
+  classical
+  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec positive
+  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q,
+    ofReal_trace_conj_eq_tsum sum_eq M, ← tsum_add]
+  apply tsum_le_tsum
+  intro j
+  dsimp only
+  rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
+  exact ENNReal.ofReal_le_ofReal (bound (ket j))
+
 /-- A linear comparison of squared vector norms lifts to conjugation traces on
 every positive semidefinite input. -/
 theorem trace_conj_le_of_mulVec
@@ -78,15 +98,35 @@ theorem trace_conj_le_of_mulVec
     ENNReal.ofReal (conj P ρ).trace.re ≤
       ENNReal.ofReal (conj Q ρ).trace.re + ENNReal.ofReal ρ.trace.re := by
   classical
-  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec positive
-  have trace_input : ENNReal.ofReal ρ.trace.re = ∑' j, ENNReal.ofReal (∑ a, ‖ket j a‖ ^ 2) := by
-    simpa [conj_one] using ofReal_trace_conj_eq_tsum sum_eq (1 : Matrix A A ℂ)
-  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q, trace_input,
-    ← tsum_add]
-  apply tsum_le_tsum
+  simpa [conj_one] using trace_conj_le_add_of_mulVec P Q (1 : Matrix A A ℂ)
+    (fun v => by simpa using bound v) positive
+
+/-- A root comparison on vectors whose extra charge is a multiple of the squared norm of an
+operator image lifts to a root comparison of conjugation traces on every positive semidefinite
+input. -/
+theorem rpow_inv_two_trace_conj_le_add_of_mulVec
+    {A B C W : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype W]
+    (P : Matrix B A ℂ) (Q : Matrix C A ℂ) (M : Matrix W A ℂ) (rate : ℝ) (hrate : 0 ≤ rate)
+    (bound : ∀ v : A → ℂ,
+      √(∑ b, ‖(P *ᵥ v) b‖ ^ 2) ≤
+        √(∑ c, ‖(Q *ᵥ v) c‖ ^ 2) + √(rate * ∑ w, ‖(M *ᵥ v) w‖ ^ 2))
+    {ρ : Matrix A A ℂ} (pos : ρ.PosSemidef) :
+    (ENNReal.ofReal (conj P ρ).trace.re) ^ (2⁻¹ : ℝ) ≤
+      (ENNReal.ofReal (conj Q ρ).trace.re) ^ (2⁻¹ : ℝ) +
+        (ENNReal.ofReal (rate * (conj M ρ).trace.re)) ^ (2⁻¹ : ℝ) := by
+  classical
+  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec pos
+  have charge : ENNReal.ofReal (rate * (conj M ρ).trace.re) =
+      ∑' j, ENNReal.ofReal (rate * ∑ w, ‖(M *ᵥ ket j) w‖ ^ 2) := by
+    simp only [ENNReal.ofReal_mul hrate, ofReal_trace_conj_eq_tsum sum_eq M,
+      ENNReal.tsum_mul_left]
+  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q, charge]
+  apply rpow_inv_two_tsum_le_of_le_add
   intro j
-  dsimp only
-  rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
+  have root (r : ℝ) (hr : 0 ≤ r) : (ENNReal.ofReal r) ^ (2⁻¹ : ℝ) = ENNReal.ofReal √r := by
+    rw [ENNReal.ofReal_rpow_of_nonneg hr (by norm_num), Real.sqrt_eq_rpow, one_div]
+  rw [root _ (by positivity), root _ (by positivity), root _ (by positivity),
+    ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
   exact ENNReal.ofReal_le_ofReal (bound (ket j))
 
 /-- A root comparison on vectors lifts to a root comparison of conjugation traces
@@ -102,19 +142,7 @@ theorem rpow_inv_two_trace_conj_le_of_mulVec
       (ENNReal.ofReal (conj Q ρ).trace.re) ^ (2⁻¹ : ℝ) +
         (ENNReal.ofReal (rate * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
   classical
-  obtain ⟨ket, sum_eq⟩ := exists_eq_sum_vecMulVec pos
-  have trace_input : ENNReal.ofReal ρ.trace.re = ∑' j, ENNReal.ofReal (∑ a, ‖ket j a‖ ^ 2) := by
-    simpa [conj_one] using ofReal_trace_conj_eq_tsum sum_eq (1 : Matrix A A ℂ)
-  have charge : ENNReal.ofReal (rate * ρ.trace.re) =
-      ∑' j, ENNReal.ofReal (rate * ∑ a, ‖ket j a‖ ^ 2) := by
-    simp only [ENNReal.ofReal_mul hrate, trace_input, ENNReal.tsum_mul_left]
-  rw [ofReal_trace_conj_eq_tsum sum_eq P, ofReal_trace_conj_eq_tsum sum_eq Q, charge]
-  apply rpow_inv_two_tsum_le_of_le_add
-  intro j
-  have root (r : ℝ) (hr : 0 ≤ r) : (ENNReal.ofReal r) ^ (2⁻¹ : ℝ) = ENNReal.ofReal √r := by
-    rw [ENNReal.ofReal_rpow_of_nonneg hr (by norm_num), Real.sqrt_eq_rpow, one_div]
-  rw [root _ (by positivity), root _ (by positivity), root _ (by positivity),
-    ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
-  exact ENNReal.ofReal_le_ofReal (bound (ket j))
+  simpa [conj_one] using rpow_inv_two_trace_conj_le_add_of_mulVec P Q (1 : Matrix A A ℂ) rate
+    hrate (fun v => by simpa using bound v) pos
 
 end Quantum.MatrixMap

@@ -42,6 +42,11 @@ private theorem pack_injective (address : X → Z) (over : X → Option Y) :
   subst z
   cases ho : over x <;> simpa [pack, ho, and_comm] using h
 
+private theorem pack_fst_fst (address : X → Z) (over : X → Option Y) (p : (X × Y) × Y) :
+    (pack address over p).1.1 = address p.1.1 := by
+  unfold pack
+  split_ifs <;> rfl
+
 variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
 
 private noncomputable def appendUniform : Matrix ((X × Y) × Y) (X × Y) ℂ :=
@@ -61,12 +66,17 @@ private theorem appendUniform_isometry :
 
 variable [Fintype Z] [DecidableEq Z]
 
-private noncomputable def encoding (address : X → Z) (over : X → Option Y) :=
+/-- The isometry that routes an overlaid input to the base query register. It appends a
+uniform auxiliary response, then sends the base address of the input to the base query
+register together with the auxiliary response on an overlaid address, or with the live
+response on a missing one; the second register keeps the input with the other response. -/
+noncomputable def overlayEncoding (address : X → Z) (over : X → Option Y) :
+    Matrix ((Z × Y) × (X × Y)) (X × Y) ℂ :=
   basisMatrix (pack address over) * appendUniform
 
-private theorem encoding_isometry (address : X → Z) (over : X → Option Y) :
-    (encoding address over)ᴴ * encoding address over = 1 := by
-  rw [encoding, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (basisMatrix _)ᴴ,
+private theorem conjTranspose_overlayEncoding_mul_self (address : X → Z) (over : X → Option Y) :
+    (overlayEncoding address over)ᴴ * overlayEncoding address over = 1 := by
+  rw [overlayEncoding, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (basisMatrix _)ᴴ,
     conjTranspose_basisMatrix_mul_self (pack_injective address over), Matrix.one_mul,
     appendUniform_isometry]
 
@@ -85,8 +95,8 @@ private def missing (address : X → Z) (over : X → Option Y) (H : Z → Y) (x
   if (over x).isSome then 0 else H (address x)
 
 private theorem raw_mul_encoding (address : X → Z) (over : X → Option Y) (H : Z → Y) :
-    (oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) * encoding address over =
-      encoding address over * oracleUnitary (missing address over H) := by
+    (oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) * overlayEncoding address over =
+      overlayEncoding address over * oracleUnitary (missing address over H) := by
   let e := routed address over H
   have exchange : (Prod.map (oracleEquiv H) id) ∘ (pack address over) = pack address over ∘ e := by
     funext ⟨⟨x, y⟩, u⟩
@@ -100,8 +110,8 @@ private theorem raw_mul_encoding (address : X → Z) (over : X → Option Y) (H 
       cases h : over x <;>
         simp [e, routed, appendUniform, oracleEquiv, missing, h, sub_eq_iff_eq_add]
     · cases h : over x <;> simp [e, routed, appendUniform, oracleEquiv, missing, h, hx]
-  rw [encoding, oracleUnitary, basisMatrix_kronecker_one, ← Matrix.mul_assoc, ← basisMatrix_comp,
-    exchange, basisMatrix_comp, Matrix.mul_assoc, aux, Matrix.mul_assoc]
+  rw [overlayEncoding, oracleUnitary, basisMatrix_kronecker_one, ← Matrix.mul_assoc,
+    ← basisMatrix_comp, exchange, basisMatrix_comp, Matrix.mul_assoc, aux, Matrix.mul_assoc]
 
 private def localOffset (over : X → Option Y) (x : X) := (over x).getD 0
 
@@ -112,19 +122,20 @@ on a missing address and the auxiliary response on an overlaid one; the second r
 keeps the input with the other response. -/
 noncomputable def overlayPreparation (address : X → Z) (over : X → Option Y) :
     Matrix ((Z × Y) × (X × Y)) (X × Y) ℂ :=
-  encoding address over * oracleUnitary (localOffset over)
+  overlayEncoding address over * oracleUnitary (localOffset over)
 
 /-- The overlay preparation is an isometry. -/
 theorem conjTranspose_overlayPreparation_mul_self (address : X → Z) (over : X → Option Y) :
     (overlayPreparation address over)ᴴ * overlayPreparation address over = 1 := by
   rw [overlayPreparation, conjTranspose_mul, Matrix.mul_assoc,
-    ← Matrix.mul_assoc (encoding _ _)ᴴ, encoding_isometry, Matrix.one_mul,
-    conjTranspose_oracleUnitary_mul_self]
+    ← Matrix.mul_assoc (overlayEncoding _ _)ᴴ, conjTranspose_overlayEncoding_mul_self,
+    Matrix.one_mul, conjTranspose_oracleUnitary_mul_self]
 
 /-- Routing the base translation between preparation and decoding implements the
 overlaid additive unitary, with the full auxiliary amplitude returned to its code space. -/
-private theorem decode_raw_prepare (address : X → Z) (over : X → Option Y) (H : Z → Y) :
-    (encoding address over)ᴴ * ((oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) *
+theorem conjTranspose_overlayEncoding_mul_oracleUnitary_kronecker_one_mul_overlayPreparation
+    (address : X → Z) (over : X → Option Y) (H : Z → Y) :
+    (overlayEncoding address over)ᴴ * ((oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) *
       overlayPreparation address over) =
       oracleUnitary (fun x => (over x).getD (H (address x))) := by
   have sum : missing address over H + localOffset over =
@@ -132,16 +143,21 @@ private theorem decode_raw_prepare (address : X → Z) (over : X → Option Y) (
     funext x
     cases h : over x <;> simp [missing, localOffset, h]
   rw [overlayPreparation, ← Matrix.mul_assoc (oracleUnitary H ⊗ₖ _), raw_mul_encoding,
-    Matrix.mul_assoc, ← Matrix.mul_assoc, encoding_isometry, Matrix.one_mul,
+    Matrix.mul_assoc, ← Matrix.mul_assoc, conjTranspose_overlayEncoding_mul_self, Matrix.one_mul,
     ← oracleUnitary_add, sum]
 
 /-- The local decoding of an overlaid call: it returns the base response to the input
 register and erases the routed address and the auxiliary register. -/
 noncomputable def overlayDecoding (address : X → Z) (over : X → Option Y) :
     SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit :=
-  SubInstrument.ofMap (MatrixMap.conj (encoding address over)ᴴ) (MatrixMap.isCP_conj _)
+  SubInstrument.ofMap (MatrixMap.conj (overlayEncoding address over)ᴴ) (MatrixMap.isCP_conj _)
     (MatrixMap.isTNI_conj (Matrix.posSemidef_one_sub_conjTranspose_mul_self (by
-      rw [conjTranspose_conjTranspose, encoding_isometry])))
+      rw [conjTranspose_conjTranspose, conjTranspose_overlayEncoding_mul_self])))
+
+/-- The overlay decoding conjugates by the adjoint of the overlay encoding. -/
+theorem branch_overlayDecoding (address : X → Z) (over : X → Option Y) (u : Unit) :
+    (overlayDecoding address over).branch u = MatrixMap.conj (overlayEncoding address over)ᴴ := by
+  rw [overlayDecoding, SubInstrument.branch_ofMap]
 
 /-- Implement an arbitrary partial local overlay with exactly one syntactic base
 query. The address map may be noninjective, and the local operations depend only
@@ -153,6 +169,22 @@ noncomputable def overlayCall (address : X → Z) (over : X → Option Y) :
       (conjTranspose_overlayPreparation_mul_self address over))).bind fun _ =>
     (QuantumComp₂.query (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
       (Equiv.refl _)).bind fun _ => QComp.act (overlayDecoding address over)
+
+omit [Fintype Z] in
+/-- The overlay preparation sends each input row only to base-query rows at its base
+address. -/
+theorem overlayPreparation_apply_ne_zero (address : X → Z) (over : X → Option Y)
+    {i : (Z × Y) × (X × Y)} {j : X × Y} (h : overlayPreparation address over i j ≠ 0) :
+    i.1.1 = address j.1 := by
+  rw [overlayPreparation, oracleUnitary, mul_basisMatrix_apply, overlayEncoding,
+    Matrix.mul_apply] at h
+  obtain ⟨m, -, hm⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
+  simp only [basisMatrix_apply, appendUniform, of_apply, ite_mul, one_mul, zero_mul] at hm
+  split_ifs at hm with hi hk
+  · rw [hi, pack_fst_fst, hk]
+    rfl
+  · exact absurd rfl hm
+  · exact absurd rfl hm
 
 /-- An overlay call runs the overlay preparation, its one base query, and the overlay
 decoding. The frame preserves the oracle database during the local operations. -/
@@ -208,7 +240,9 @@ theorem run₂_overlayCall (address : X → Z) (over : X → Option Y) (H : Z �
       SubInstrument.branch_ofIsometry_apply, overlayDecoding, SubInstrument.branch_ofMap,
       branch_oracleQuery_apply, MatrixMap.amplify_conj, ← MatrixMap.conj_mul]
     exact congrArg MatrixMap.conj (by
-      simpa only [Matrix.mul_assoc, oracleUnitary] using decode_raw_prepare address over H)
+      simpa only [Matrix.mul_assoc, oracleUnitary] using
+        conjTranspose_overlayEncoding_mul_oracleUnitary_kronecker_one_mul_overlayPreparation
+          address over H)
   have framed := congrArg (fun p : SubInstrument (X × Y) (X × Y) Unit => p.frame Unit) gate
   simp only [SubInstrument.frame_bind] at framed
   rw [overlayCall, QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_bind,

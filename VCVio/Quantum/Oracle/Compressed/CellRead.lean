@@ -105,6 +105,11 @@ answers give orthogonal post-read states, so the masses add over `s`. -/
 noncomputable def readMass (fallback : Y) (s : Finset Y) (v : Option Y → ℂ) : ℝ :=
   ∑ y ∈ s, ∑ u, ‖readBranch fallback y v u‖ ^ 2
 
+/-- The read mass of one answer is the mass of its post-read state. -/
+theorem readMass_singleton (fallback : Y) (y : Y) (v : Option Y → ℂ) :
+    readMass fallback {y} v = ∑ u, ‖readBranch fallback y v u‖ ^ 2 := by
+  rw [readMass, Finset.sum_singleton]
+
 section nonempty
 
 variable [Nonempty Y]
