@@ -68,7 +68,7 @@ representation basis. -/
     | .inl (.inl n) => (fun r => (r, basis)) <$> (unifSpec.query n : ProbComp _)
     | .inl (.inr i) => pure (hash (table i), basis ++ [hashRep i (table i)])
     | .inr m =>
-        let r := ((terms m).map fun p => p.2 • table p.1).sum
+        let r := weightedValue table (terms m)
         pure (sign m r, basis ++ [signRep m r])
 
 /-- Interpreting all private base lookups by one table preserves chronological execution. -/
@@ -92,7 +92,7 @@ theorem indexedWeightedOracle_table {F I M R G V α : Type} [AddMonoid R] [SMul 
     rw [simulateQ_map, simulateQ_spec_query]
     rfl
   · simp only [indexedWeightedOracle_apply, indexedWeightedTableOracle_apply, StateT.run,
-      simulateQ_map, simulateQ_unifFwd_weightedQuery, map_pure]
+      simulateQ_map, simulateQ_unifFwd_weightedQuery, weightedValue, map_pure]
 
 /-- A fixed table interprets both the interaction and its final polynomial target. -/
 theorem indexedWeightedExtractionProgram_table {F I M R G V α : Type}
@@ -102,11 +102,11 @@ theorem indexedWeightedExtractionProgram_table {F I M R G V α : Type}
     (initial : List V) (oa : OracleComp (weightedInterfaceSpec I M G) α) :
     simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn table))
       (indexedWeightedExtractionProgram terms target hash sign hashRep signRep initial oa) =
-      (fun z => (z.1, z.2, ((terms (target z.1)).map fun p => p.2 • table p.1).sum)) <$>
+      (fun z => (z.1, z.2, weightedValue table (terms (target z.1)))) <$>
         (simulateQ (indexedWeightedTableOracle terms table hash sign hashRep signRep)
         oa).run initial := by
   simp only [indexedWeightedExtractionProgram, simulateQ_bind, indexedWeightedOracle_table,
-    simulateQ_map, simulateQ_unifFwd_weightedQuery, map_pure, bind_pure_comp]
+    simulateQ_map, simulateQ_unifFwd_weightedQuery, weightedValue, map_pure, bind_pure_comp]
 
 /-- A finite proof cover gives a uniform-table interpretation of weighted lazy extraction.
 The base label type itself may be infinite; only the covered labels are sampled in the proof. -/
@@ -126,7 +126,7 @@ theorem indexedWeightedExtractionProgram_evalDistEq_finite_table {F I M R G V α
         let table ← $ᵗ (S → R)
         let H := extendTable S fallback table
         (fun z : α × List V =>
-          (z.1, z.2, ((terms (target z.1)).map fun p : I × F => p.2 • H p.1).sum)) <$>
+          (z.1, z.2, weightedValue H (terms (target z.1)))) <$>
           (simulateQ (indexedWeightedTableOracle terms H hash sign hashRep signRep)
         oa).run initial) := by
   refine (simulateQ_romImpl_evalDistEq_finite_table S _ h fallback).trans ?_

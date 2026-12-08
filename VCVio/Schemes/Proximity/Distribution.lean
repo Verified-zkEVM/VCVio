@@ -52,7 +52,8 @@ theorem winExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
         weightedLabelTargetProgram terms (fun out => out.value.data) id (fun r : G₁ => κ • r)
           (A.rawMain (κ • g₂))) := by
     rw [winExperiment_eq]
-    simp only [weightedLabelTargetProgram, map_bind, hash, bind_pure_comp, Functor.map_map]
+    simp only [weightedLabelTargetProgram, indexedWeightedExtractionProgram, map_bind, hash,
+      bind_pure_comp, Functor.map_map]
   rw [hx]
   rw [← prEvent_eq_evalDist_singleton]
   simp only [simulateQ_bind, romImpl]

@@ -46,10 +46,10 @@ theorem indexedWeightedTableOracle_run_eq {F I M R G V α : Type}
     (oa : OracleComp (weightedInterfaceSpec I M G) α) :
     (simulateQ (indexedWeightedTableOracle terms table hash sign hashRep signRep) oa).run initial =
       (fun z => (z.1, initial ++ z.2.map (Sum.elim (fun i => hashRep i (table i))
-        (fun m => signRep m (((terms m).map fun p => p.2 • table p.1).sum))))) <$>
+        (fun m => signRep m (weightedValue table (terms m)))))) <$>
       weightedFixedRun (fun i => hash (table i))
-        (fun m => sign m (((terms m).map fun p => p.2 • table p.1).sum)) oa := by
-  let value := fun m => ((terms m).map fun p => p.2 • table p.1).sum
+        (fun m => sign m (weightedValue table (terms m))) oa := by
+  let value := fun m => weightedValue table (terms m)
   let decode := fun tr : List (I ⊕ M) =>
     initial ++ tr.map (Sum.elim (fun i => hashRep i (table i)) (fun m => signRep m (value m)))
   have hstep : ∀ q tr, Prod.map id decode <$>

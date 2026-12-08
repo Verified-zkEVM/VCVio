@@ -7,7 +7,7 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.Schemes.Proximity.Adversary
 public import VCVio.CryptoFoundations.HardnessAssumptions.DLog11
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution
 
 /-! # Proximity's two discrete-logarithm reductions
 

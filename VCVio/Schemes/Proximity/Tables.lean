@@ -41,8 +41,8 @@ theorem goodReduction_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
           (fun m => ((0 : F), weightedValue ρ (terms m)))))
       return repr.1 / (weightedValue ρ (terms z.1.value.data) - repr.2)) := by
   have h := (indexedWeightedExtractionProgram_evalDistEq_labelTable terms S
-    (fun out => out.value.data) (fun ρ : F => ρ • g₁) (fun ρ => ρ • (κ • g₁))
-    (fun ρ => (ρ, (0 : F))) (fun ρ => ((0 : F), ρ)) [(1, 0)]
+    (fun out => out.value.data) (fun ρ : F => ρ • g₁) (fun _ ρ => ρ • (κ • g₁))
+    (fun _ ρ => (ρ, (0 : F))) (fun _ ρ => ((0 : F), ρ)) [(1, 0)]
     (A.rawMain (κ • g₂)) hS 0).map (fun z =>
       (evaluate (coefficients z.1) z.2.1).1 /
         (z.2.2 - (evaluate (coefficients z.1) z.2.1).2))
@@ -74,8 +74,8 @@ theorem badProgram_rom_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
       return (repr.2 - target.2) / (target.1 - repr.1)) := by
   have h := (indexedWeightedExtractionProgram_evalDistEq_labelTable terms S
     (fun out => out.value.data) (fun r : F × F => r.1 • (α • g₁) + r.2 • g₁)
-    (fun r : F × F => κ • (r.1 • (α • g₁) + r.2 • g₁))
-    (fun _ => ((0 : F), (0 : F))) id [(0, 0)] (A.rawMain (κ • g₂)) hS (0, 0)).map
+    (fun _ (r : F × F) => κ • (r.1 • (α • g₁) + r.2 • g₁))
+    (fun _ _ => ((0 : F), (0 : F))) (fun _ => id) [(0, 0)] (A.rawMain (κ • g₂)) hS (0, 0)).map
       (fun z => ((evaluate (coefficients z.1) z.2.1).2 - z.2.2.2) /
         (z.2.2.1 - (evaluate (coefficients z.1) z.2.1).1))
   simp only [badProgram, simulateQ_map, StateT.run'_eq,

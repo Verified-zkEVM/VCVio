@@ -8,6 +8,7 @@ module
 public import VCVio.Schemes.Proximity.Reductions
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Extraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Weights
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
 
 /-! # Collision events of proximity signatures
 

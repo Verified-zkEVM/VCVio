@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.SynchronizedPS.Reductions
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 import all VCVio.Schemes.SynchronizedPS.Reductions
 
@@ -123,15 +123,10 @@ private theorem reductionRun_eq_table {F T G₁ G₂ Gₜ R V : Type} [Field F]
         return (z.1, initial ++ z.2.map
           (Sum.elim (fun i => hashRep (H i)) (fun m => signRep m (H m.1))),
           H z.1.value.data.1.1)) := by
-  have hc := indexedWeightedExtractionProgram_covered S (terms (F := F) (T := T))
-    (fun out => out.value.data.1) hash sign (fun _ => hashRep) signRep initial (rawMain A pk) hS
-  have h := indexedWeightedExtractionProgram_evalDistEq_finite_table (F := F) (I := T)
-    (M := T × F) (R := R) (G := G₁) (V := V)
-    (α := Explained F (AGM.ForgeryData F T) (Group G₁ G₂))
-    (terms (F := F) (T := T)) (fun out => out.value.data.1) hash sign
-    (fun _ => hashRep) signRep initial (rawMain A pk) S fallback hc
-  simpa only [SynchronizedPS.reductionRun, rawMain, indexedWeightedTableOracle_run_eq,
-    Functor.map_map, bind_pure_comp, Function.comp_def, terms, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, add_zero, one_smul] using h
+  simpa only [SynchronizedPS.reductionRun, rawMain, Function.comp_def, weightedValue, terms,
+    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, one_smul] using
+    indexedWeightedExtractionProgram_evalDistEq_labelTable (F := F) (I := T) (M := T × F)
+      (terms (F := F) (T := T)) S (fun out => out.value.data.1) hash sign
+      (fun _ => hashRep) signRep initial (rawMain A pk) hS fallback
 
 end SynchronizedPS.AGM

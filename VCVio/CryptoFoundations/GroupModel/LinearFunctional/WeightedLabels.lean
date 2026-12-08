@@ -25,10 +25,6 @@ open OracleComp OracleSpec GroupModel.LinearFunctional
 
 namespace GroupModel.LinearFunctional
 
-/-- Interpret a weighted list using a fixed table. -/
-@[expose] def weightedValue {F I R : Type} [AddMonoid R] [SMul F R]
-    (table : I → R) (ts : List (I × F)) : R := (ts.map fun t => t.2 • table t.1).sum
-
 /-- A private oracle supplies bases shared by direct hashing and weighted signing, and the
 transcript records the label of each public reply. -/
 abbrev weightedLabelOracle {F I M R G : Type} [AddMonoid R] [SMul F R]
@@ -69,13 +65,12 @@ theorem weightedLabelOracle_table {F I M R G α : Type} [AddMonoid R] [SMul F R]
     (fun i _ => .inl i) (fun m _ => .inr m) oa tr
 
 /-- Chronological execution with the final weighted verification target retained. -/
-@[expose] def weightedLabelTargetProgram {F I M R G α : Type} [AddMonoid R] [SMul F R]
+abbrev weightedLabelTargetProgram {F I M R G α : Type} [AddMonoid R] [SMul F R]
     (terms : M → List (I × F)) (target : α → M) (hash sign : R → G)
     (oa : OracleComp (weightedInterfaceSpec I M G) α) :
-    OracleComp (unifSpec + (I →ₒ R)) (α × List (I ⊕ M) × R) := do
-  let (out, tr) ← (simulateQ (weightedLabelOracle terms hash sign) oa).run []
-  let r ← liftM (weightedQuery (terms (target out)))
-  return (out, tr, r)
+    OracleComp (unifSpec + (I →ₒ R)) (α × List (I ⊕ M) × R) :=
+  indexedWeightedExtractionProgram terms target hash (fun _ => sign)
+    (fun i _ => .inl i) (fun m _ => .inr m) [] oa
 
 /-- Fixed-table interpretation also retains the final verification value. -/
 theorem weightedLabelTargetProgram_table {F I M R G α : Type} [AddMonoid R] [SMul F R]
@@ -85,8 +80,10 @@ theorem weightedLabelTargetProgram_table {F I M R G α : Type} [AddMonoid R] [SM
       (weightedLabelTargetProgram terms target hash sign oa) =
       (fun z => (z.1, z.2, weightedValue table (terms (target z.1)))) <$>
         weightedFixedRun (hash ∘ table) (fun m => sign (weightedValue table (terms m))) oa := by
-  simp [weightedLabelTargetProgram, weightedLabelOracle_table, simulateQ_unifFwd_weightedQuery,
-    weightedValue, weightedFixedRun]
+  have h := indexedWeightedExtractionProgram_table (V := I ⊕ M) terms table target hash
+    (fun _ => sign) (fun i _ => .inl i) (fun m _ => .inr m) [] oa
+  rw [indexedWeightedTableOracle_run_eq] at h
+  simpa [Function.comp_def, Sum.elim_inl_inr] using h
 
 /-- Linear interpretations commute with the weighted list sum. -/
 theorem weightedValue_map {F I R V : Type} [Semiring F]
@@ -160,36 +157,59 @@ theorem weightedLabelTargetProgram_covered {F I M R G α : Type} [AddMonoid R] [
     (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) :
     QueriesCovered S (weightedLabelTargetProgram terms target hash sign oa) := by
-  unfold weightedLabelTargetProgram
-  apply indexedWeighted_bind_covered S terms target hash (fun _ => sign)
-    (fun i _ => Sum.inl i) (fun m _ => Sum.inr m) oa h []
-  intro out tr hout
-  exact allQueriesSatisfy_bind (weightedQuery_covered S (terms (target out)) hout)
-    (fun _ => allQueriesSatisfy_pure _ _)
+  exact indexedWeightedExtractionProgram_covered (V := I ⊕ M) S terms target hash
+    (fun _ => sign) (fun i _ => .inl i) (fun m _ => .inr m) [] oa h
 
 /-- The shared lazy weighted extractor has the law of one finite table, jointly with its
-output, chronological coefficient basis, and final target. -/
+output, recorded representations, and final target. The signing callback and both representation
+callbacks may depend on the label or message. -/
 theorem indexedWeightedExtractionProgram_evalDistEq_labelTable {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] [DecidableEq I] [SampleableType R]
     (terms : M → List (I × F)) (S : Finset I) (target : α → M)
-    (hash sign : R → G) (hashRep signRep : R → V) (initial : List V)
-    (oa : OracleComp (weightedInterfaceSpec I M G) α)
+    (hash : R → G) (sign : M → R → G) (hashRep : I → R → V) (signRep : M → R → V)
+    (initial : List V) (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) (fallback : R) :
     (simulateQ (I →ₒ R).romImpl
-      (indexedWeightedExtractionProgram terms target hash (fun _ => sign)
-        (fun _ => hashRep) (fun _ => signRep) initial oa)).run' ∅ =ᵈ
+      (indexedWeightedExtractionProgram terms target hash sign hashRep signRep initial oa)).run'
+        ∅ =ᵈ
       (do let table ← $ᵗ (S → R)
           let ρ := extendTable S fallback table
-          let z ← weightedFixedRun (hash ∘ ρ) (fun m => sign (weightedValue ρ (terms m))) oa
+          let z ← weightedFixedRun (hash ∘ ρ) (fun m => sign m (weightedValue ρ (terms m))) oa
           return (z.1, initial ++ z.2.map
-            (Sum.elim (hashRep ∘ ρ) (fun m => signRep (weightedValue ρ (terms m)))),
+            (Sum.elim (fun i => hashRep i (ρ i)) (fun m => signRep m (weightedValue ρ (terms m)))),
             weightedValue ρ (terms (target z.1)))) := by
   have he := indexedWeightedExtractionProgram_evalDistEq_finite_table terms target
-    hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep) initial oa S fallback
-    (indexedWeightedExtractionProgram_covered S terms target hash (fun _ => sign)
-      (fun _ => hashRep) (fun _ => signRep) initial oa h)
-  simpa only [indexedWeightedTableOracle_run_eq, Functor.map_map, bind_pure_comp, weightedValue,
+    hash sign hashRep signRep initial oa S fallback
+    (indexedWeightedExtractionProgram_covered S terms target hash sign hashRep signRep
+      initial oa h)
+  simpa only [indexedWeightedTableOracle_run_eq, Functor.map_map, bind_pure_comp,
     Function.comp_def] using he
+
+/-- Weighted evaluation of a scalar table scaled by a fixed point. -/
+private theorem weightedValue_smul_right {F I G : Type} [Semiring F] [AddCommMonoid G]
+    [Module F G] (ρ : I → F) (g : G) (ts : List (I × F)) :
+    weightedValue (fun i => ρ i • g) ts = weightedValue ρ ts • g :=
+  weightedValue_map ((LinearMap.id : F →ₗ[F] F).smulRight g) ρ ts
+
+/-- A uniform table of points that scale a fixed generator bijectively has the same law as
+the scaled uniform table of scalars, for any statistic of the extended table. -/
+private theorem scalar_table_transport {F I G β : Type} [Field F] [SampleableType F]
+    [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq I]
+    (g : G) (hg : Function.Bijective (· • g : F → G)) (S : Finset I)
+    (k : (I → G) → ProbComp β) (k' : (I → F) → ProbComp β)
+    (hk : ∀ ρ : S → F, k (fun i => extendTable S 0 ρ i • g) = k' (extendTable S 0 ρ)) :
+    (do let table ← $ᵗ (S → G); k (extendTable S 0 table)) =ᵈ
+      (do let ρ ← $ᵗ (S → F); k' (extendTable S 0 ρ)) := by
+  have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective
+    (Function.Bijective.piMap (fun _ : S => hg))
+  have ht := hu.bind_left (fun table : S → G => k (extendTable S 0 table))
+  simp only [bind_map_left] at ht
+  refine ht.symm.trans ?_
+  apply _root_.EvalDistEq.bind_right
+  intro ρ
+  have he : extendTable S (0 : G) (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
+      fun i => extendTable S 0 ρ i • g := funext (extendTable_smul S ρ g)
+  rw [he, hk ρ]
 
 /-- A covered chronological execution has the uniform scalar-table law. -/
 theorem weightedLabelOracle_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
@@ -207,25 +227,11 @@ theorem weightedLabelOracle_scalar_table {F I M G α : Type} [Field F] [Sampleab
     (weightedLabelOracle_covered terms S target id (fun r : G => κ • r) oa hS) (0 : G)
   simp only [weightedLabelOracle_table] at h
   refine h.trans ?_
-  have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (Function.Bijective.piMap (fun _ : S => hg))
-  have ht := hu.bind_left (fun table : S → G =>
-    weightedFixedRun (extendTable S 0 table)
-      (fun m => κ • weightedValue (extendTable S 0 table) (terms m)) oa)
-  simp only [bind_map_left] at ht
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro ρ
-  have he : extendTable S (0 : G)
-      (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
-      fun i => extendTable S 0 ρ i • g := by
-    exact funext (extendTable_smul S ρ g)
-  rw [he]
-  have hv (ts : List (I × F)) : weightedValue (fun i => extendTable S 0 ρ i • g) ts =
-      weightedValue (extendTable S 0 ρ) ts • g :=
-    weightedValue_map ((LinearMap.id : F →ₗ[F] F).smulRight g) _ _
-  simp only [hv, smul_smul, mul_comm]
-  exact _root_.EvalDistEq.refl _
+  refine scalar_table_transport g hg S
+    (fun H => weightedFixedRun H (fun m => κ • weightedValue H (terms m)) oa)
+    (fun ρ => weightedFixedRun (fun i => ρ i • g)
+      (fun m => weightedValue ρ (terms m) • (κ • g)) oa) fun ρ => ?_
+  simp only [weightedValue_smul_right, smul_smul, mul_comm]
 
 /-- The scalar-table law holds jointly with the final verification target. -/
 theorem weightedLabelTargetProgram_scalar_table {F I M G α : Type} [Field F] [SampleableType F]
@@ -244,25 +250,13 @@ theorem weightedLabelTargetProgram_scalar_table {F I M G α : Type} [Field F] [S
     (weightedLabelTargetProgram_covered terms S target id (fun r : G => κ • r) oa hS) (0 : G)
   simp only [weightedLabelTargetProgram_table] at h
   refine h.trans ?_
-  have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (Function.Bijective.piMap (fun _ : S => hg))
-  have ht := hu.bind_left (fun table : S → G => do
-    let z ← weightedFixedRun (extendTable S 0 table)
-      (fun m => κ • weightedValue (extendTable S 0 table) (terms m)) oa
-    return (z.1, z.2, weightedValue (extendTable S 0 table) (terms (target z.1))))
-  simp only [bind_map_left, bind_pure_comp] at ht
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro ρ
-  have he : extendTable S (0 : G)
-      (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
-      fun i => extendTable S 0 ρ i • g := by
-    exact funext (extendTable_smul S ρ g)
-  rw [he]
-  have hv (ts : List (I × F)) : weightedValue (fun i => extendTable S 0 ρ i • g) ts =
-      weightedValue (extendTable S 0 ρ) ts • g :=
-    weightedValue_map ((LinearMap.id : F →ₗ[F] F).smulRight g) _ _
-  simp only [hv, smul_smul, mul_comm, bind_pure_comp]
-  exact _root_.EvalDistEq.refl _
+  simp only [bind_pure_comp]
+  refine scalar_table_transport g hg S
+    (fun H => (fun z => (z.1, z.2, weightedValue H (terms (target z.1)))) <$>
+      weightedFixedRun H (fun m => κ • weightedValue H (terms m)) oa)
+    (fun ρ => (fun z => (z.1, z.2, weightedValue ρ (terms (target z.1)) • g)) <$>
+      weightedFixedRun (fun i => ρ i • g)
+        (fun m => weightedValue ρ (terms m) • (κ • g)) oa) fun ρ => ?_
+  simp only [weightedValue_smul_right, smul_smul, mul_comm]
 
 end GroupModel.LinearFunctional
