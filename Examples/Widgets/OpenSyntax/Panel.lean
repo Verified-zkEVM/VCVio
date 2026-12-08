@@ -13,6 +13,14 @@ public meta import ProofWidgets.Component.OfRpcMethod
 public meta import ProofWidgets.Component.Panel.Basic
 public meta import ProofWidgets.Data.Html
 
+/-!
+# Open-system composition panel
+
+`@[show_composition]` registers a definition for display, and `CompositionPanel` shows the
+registered definitions of the current module as graphs of their map, parallel, wire and plug
+nodes.
+-/
+
 public meta section
 
 namespace VCVioWidgets

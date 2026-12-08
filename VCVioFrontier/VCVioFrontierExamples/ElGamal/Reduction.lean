@@ -8,7 +8,7 @@ module
 -- frontier: CslibFrontier.Crypto.Computational.ElGamal
 
 public import CslibFrontier.Crypto.Computational.ElGamal
-public import PolyFunFrontier.PFunctor.Free.Realization
+public import PolyFun.PFunctor.Handler
 public import Examples.ElGamal.Basic
 public import VCVioFrontierExamples.ElGamal.Choice
 import CslibFrontier.Tactic.PPT
@@ -19,6 +19,10 @@ import CslibFrontier.Tactic.PPT
 The distinguisher receives a DDH tuple, calls the adversary to obtain messages and saved state,
 flips its own fair challenge bit and calls the adversary again. Both adversary stages run under
 one family of machine certificates. The program returns whether the adversary guessed the bit.
+
+`ddhReduction_isPPT` certifies the distinguisher. Handled by `runRequest`, the source is the
+do-block of `ddhReduction_eq`, and cslib-frontier's `ppt` certifies that block from the adversary's
+certificates.
 -/
 
 public section
@@ -39,7 +43,7 @@ abbrev signature : PFunctor := ⟨Request, fun
   | .coin | .guess .. => Bool⟩
 
 /-- Close the adversary ports with their installed procedures and the coin port with a fair bit. -/
-@[expose, simps -isSimp] noncomputable def runRequest (adv : Encryption.WordAdversary) :
+@[expose] noncomputable def runRequest (adv : Encryption.WordAdversary) :
     Handler Cslib.ProbComp signature where
   toFun
   | .choose n pk => adv.choose n pk
@@ -89,7 +93,7 @@ theorem ddhReduction_eq (adv : Encryption.WordAdversary) (n : ℕ) (d : F.Desc)
     FreeM.liftM_bind, h, FreeM.liftM_pure]
   rfl
 
-/-- For a fixed hidden bit the encoded challenge is exactly that of frontier's typed-message
+/-- For a fixed hidden bit the encoded challenge is exactly that of cslib-frontier's typed-message
 reducer. Mixing the fixed-bit games also compares the guess with the actual challenge bit. -/
 theorem eval_ddhReduction_fixedBits (adv : Encryption.WordAdversary) (n : ℕ) (d : F.Desc)
     (u v w : F.Carrier d) :
@@ -103,72 +107,14 @@ theorem eval_ddhReduction_fixedBits (adv : Encryption.WordAdversary) (n : ℕ) (
     Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure, Cslib.ProbComp.eval_uniform, PMF.map_bind]
   exact PMF.bind_comm _ _ _
 
-/-- Sampling and both calls, including copying the saved state and computing the challenge
-ciphertext, admit one uniform source realization for all inputs. -/
-theorem reductionSource_realized {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
-    FreeM.PPTProgram (runRequest adv) F.encDDHInput encBool (reductionSource F) := by
-  let E := encPair F.encDDHInput (Encryption.encChoiceOut encBits)
-  let EB := encPair E encBool
-  have hpk : ComputableInPolyTime (publicKey F) F.encDDHInput encBits :=
-    ((F.encDDHInput_groupParameters_polyTime .id').prod
-      (F.encDDHInput_leftPublic_polyTime .id')).encoding_comp
-  have hc := hA.choose.on.preprocess
-    (prepare := fun x : F.DDHInput => (x.secParam, publicKey F x))
-    ((F.encDDHInput_secParam_polyTime .id').prod hpk)
-  have hchoose : FreeM.PPTProgram (runRequest adv) F.encDDHInput (Encryption.encChoiceOut encBits)
-      (fun x => FreeM.lift (P := signature) (Request.choose x.secParam (publicKey F x))) := by
-    simpa only [id_map] using FreeM.PPTProgram.call
-      (H := runRequest adv)
-      (query := fun x : F.DDHInput => Request.choose x.secParam (publicKey F x))
-      (answer := fun _ => id) (by simpa only [runRequest_apply, id_map] using hc)
-  have hcoin : FreeM.PPTProgram (runRequest adv) E encBool
-      (fun _ => FreeM.lift (P := signature) Request.coin) := by
-    simpa only [id_map] using FreeM.PPTProgram.call (H := runRequest adv)
-      (query := fun _ : F.DDHInput × Encryption.ChoiceOut (List Bool) => Request.coin)
-      (answer := fun _ => id) (by
-        simp only [runRequest_apply, id_map]
-        ppt)
-  let mkInput := fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-    (p.1.1.secParam, p.1.2.2, challenge F p.1.1 p.1.2 p.2)
-  have hx : ComputableInPolyTime
-      (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool => p.1.1) EB F.encDDHInput :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst E encBool)
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have hv := F.encDDHInput_rightPublic_polyTime hx
-  have hw := F.encDDHInput_candidateShared_polyTime hx
-  have hct : ComputableInPolyTime
-      (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-        challenge F p.1.1 p.1.2 p.2) EB encBits := by
-    unfold challenge oneTimeChoice
-    apply ComputableInPolyTime.encoding_comp
-    exact hv.prod (F.computableInPolyTime_add.comp (hd.prod (hw.prod (by
-      dsimp [EB, E]; polytime))))
-  have hprepare : ComputableInPolyTime mkInput EB Encryption.encGuessInput := by
-    dsimp only [mkInput, Encryption.encGuessInput]
-    apply ComputableInPolyTime.prod
-    · exact F.encDDHInput_secParam_polyTime hx
-    · exact (by dsimp [EB, E]; fun_prop : ComputableInPolyTime
-        (fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool => p.1.2.2)
-        EB encBits).prod hct
-  have hguess : FreeM.PPTProgram (runRequest adv) EB encBool
-      (fun p => FreeM.lift (P := signature)
-        (Request.guess p.1.1.secParam p.1.2.2 (challenge F p.1.1 p.1.2 p.2))) := by
-    simpa only [id_map] using FreeM.PPTProgram.call (H := runRequest adv)
-      (query := fun p : (F.DDHInput × Encryption.ChoiceOut (List Bool)) × Bool =>
-        Request.guess p.1.1.secParam p.1.2.2 (challenge F p.1.1 p.1.2 p.2))
-      (answer := fun _ => id) (by
-        simpa only [runRequest, id_map, mkInput] using hA.guess.preprocess hprepare)
-  unfold reductionSource
-  apply hchoose.bindWith
-  apply hcoin.bindWith
-  apply hguess.bindWith
-  apply FreeM.PPTProgram.localMap
-  dsimp [EB, E]
-  polytime
+/-! ## Strict PPT -/
 
-/-- The compiled open source implements a strict uniform DDH distinguisher. -/
+open scoped PrimeOrderGroupFamily in
+/-- The distinguisher is strict PPT whenever the adversary is. -/
 theorem ddhReduction_isPPT {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
-    (ddhReduction F adv).IsPPT :=
-  (reductionSource_realized F hA).isPPTOn
+    (ddhReduction F adv).IsPPT := by
+  unfold PrimeOrderGroupFamily.DDHDistinguisher.IsPPT
+  simp only [ddhReduction_eq, oneTimeChoice, id_eq]
+  ppt
 
 end VCVioFrontier.ElGamal
