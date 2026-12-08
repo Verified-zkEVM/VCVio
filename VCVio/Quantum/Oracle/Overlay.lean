@@ -15,6 +15,8 @@ import VCVio.Quantum.Oracle.Compressed.Basic
 On an address with a local answer, the base call translates an auxiliary response
 in uniform superposition. On a missing address it translates the live response.
 The address routing and auxiliary register are erased coherently after the call.
+In any runtime the call factors into the isometric `overlayPreparation`, one base query
+and `overlayDecoding`, with the oracle database untouched by the local operations.
 -/
 
 public section
@@ -103,27 +105,39 @@ private theorem raw_mul_encoding (address : X → Z) (over : X → Option Y) (H 
 
 private def localOffset (over : X → Option Y) (x : X) := (over x).getD 0
 
-private noncomputable def prepare (address : X → Z) (over : X → Option Y) :=
+/-- The isometry that prepares the base query of an overlaid call. It adds the local
+answer of an overlaid input to its response and appends a uniform auxiliary response.
+The base query register receives the base address of the input, with the live response
+on a missing address and the auxiliary response on an overlaid one; the second register
+keeps the input with the other response. -/
+noncomputable def overlayPreparation (address : X → Z) (over : X → Option Y) :
+    Matrix ((Z × Y) × (X × Y)) (X × Y) ℂ :=
   encoding address over * oracleUnitary (localOffset over)
 
-private theorem prepare_isometry (address : X → Z) (over : X → Option Y) :
-    (prepare address over)ᴴ * prepare address over = 1 := by
-  rw [prepare, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (encoding _ _)ᴴ,
-    encoding_isometry, Matrix.one_mul, conjTranspose_oracleUnitary_mul_self]
+/-- The overlay preparation is an isometry. -/
+theorem conjTranspose_overlayPreparation_mul_self (address : X → Z) (over : X → Option Y) :
+    (overlayPreparation address over)ᴴ * overlayPreparation address over = 1 := by
+  rw [overlayPreparation, conjTranspose_mul, Matrix.mul_assoc,
+    ← Matrix.mul_assoc (encoding _ _)ᴴ, encoding_isometry, Matrix.one_mul,
+    conjTranspose_oracleUnitary_mul_self]
 
 /-- Routing the base translation between preparation and decoding implements the
 overlaid additive unitary, with the full auxiliary amplitude returned to its code space. -/
 private theorem decode_raw_prepare (address : X → Z) (over : X → Option Y) (H : Z → Y) :
     (encoding address over)ᴴ * ((oracleUnitary H ⊗ₖ (1 : Matrix (X × Y) (X × Y) ℂ)) *
-      prepare address over) = oracleUnitary (fun x => (over x).getD (H (address x))) := by
+      overlayPreparation address over) =
+      oracleUnitary (fun x => (over x).getD (H (address x))) := by
   have sum : missing address over H + localOffset over =
       fun x => (over x).getD (H (address x)) := by
     funext x
     cases h : over x <;> simp [missing, localOffset, h]
-  rw [prepare, ← Matrix.mul_assoc (oracleUnitary H ⊗ₖ _), raw_mul_encoding, Matrix.mul_assoc,
-    ← Matrix.mul_assoc, encoding_isometry, Matrix.one_mul, ← oracleUnitary_add, sum]
+  rw [overlayPreparation, ← Matrix.mul_assoc (oracleUnitary H ⊗ₖ _), raw_mul_encoding,
+    Matrix.mul_assoc, ← Matrix.mul_assoc, encoding_isometry, Matrix.one_mul,
+    ← oracleUnitary_add, sum]
 
-private noncomputable def decode (address : X → Z) (over : X → Option Y) :
+/-- The local decoding of an overlaid call: it returns the base response to the input
+register and erases the routed address and the auxiliary register. -/
+noncomputable def overlayDecoding (address : X → Z) (over : X → Option Y) :
     SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit :=
   SubInstrument.ofMap (MatrixMap.conj (encoding address over)ᴴ) (MatrixMap.isCP_conj _)
     (MatrixMap.isTNI_conj (Matrix.posSemidef_one_sub_conjTranspose_mul_self (by
@@ -135,23 +149,23 @@ on the address map and the overlay. -/
 noncomputable def overlayCall (address : X → Z) (over : X → Option Y) :
     QComp (qromSpec Z Y) (QReg.of (X × Y)) (QReg.of (X × Y)) Unit :=
   (QComp.act (B := QReg.of ((Z × Y) × (X × Y)))
-    (SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over))).bind fun _ =>
+    (SubInstrument.ofIsometry (overlayPreparation address over)
+      (conjTranspose_overlayPreparation_mul_self address over))).bind fun _ =>
     (QuantumComp₂.query (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
-      (Equiv.refl _)).bind fun _ => QComp.act (decode address over)
+      (Equiv.refl _)).bind fun _ => QComp.act (overlayDecoding address over)
 
-/-- An overlay call uses local operations before and after its one base query.
-The frame preserves the private register during these local operations. -/
-theorem exists_run₂_overlayCall_eq (R : QuantumRuntime (qromSpec Z Y))
+/-- An overlay call runs the overlay preparation, its one base query, and the overlay
+decoding. The frame preserves the oracle database during the local operations. -/
+theorem run₂_overlayCall_eq (R : QuantumRuntime (qromSpec Z Y))
     (address : X → Z) (over : X → Option Y) :
-    ∃ (pre : SubInstrument (X × Y) ((Z × Y) × (X × Y)) Unit)
-      (post : SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit),
-      R.run₂ .instruments (overlayCall address over) =
-        (pre.frame R.D).bind (fun _ =>
-          (R.queryStep (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
-            (Equiv.refl _)).bind fun _ => post.frame R.D) := by
-  let pre := SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over)
-  let post := decode address over
-  refine ⟨pre, post, ?_⟩
+    R.run₂ .instruments (overlayCall address over) =
+      ((SubInstrument.ofIsometry (overlayPreparation address over)
+        (conjTranspose_overlayPreparation_mul_self address over)).frame R.D).bind (fun _ =>
+        (R.queryStep (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
+          (Equiv.refl _)).bind fun _ => (overlayDecoding address over).frame R.D) := by
+  let pre := SubInstrument.ofIsometry (overlayPreparation address over)
+    (conjTranspose_overlayPreparation_mul_self address over)
+  let post := overlayDecoding address over
   unfold overlayCall
   rw [QuantumRuntime.run₂_act_bind]
   apply congrArg (fun k => (pre.frame R.D).bind k)
@@ -164,20 +178,34 @@ theorem exists_run₂_overlayCall_eq (R : QuantumRuntime (qromSpec Z Y))
     (B := QReg.of (X × Y)) post) = post.frame R.D
   rw [QuantumRuntime.run₂_act, SubInstrument.bind_pure]
 
+/-- An overlay call uses local operations before and after its one base query, namely
+`overlayPreparation` as an isometry and `overlayDecoding` (`run₂_overlayCall_eq`).
+The frame preserves the oracle database during these local operations. -/
+theorem exists_run₂_overlayCall_eq (R : QuantumRuntime (qromSpec Z Y))
+    (address : X → Z) (over : X → Option Y) :
+    ∃ (pre : SubInstrument (X × Y) ((Z × Y) × (X × Y)) Unit)
+      (post : SubInstrument ((Z × Y) × (X × Y)) (X × Y) Unit),
+      R.run₂ .instruments (overlayCall address over) =
+        (pre.frame R.D).bind (fun _ =>
+          (R.queryStep (A := QReg.of ((Z × Y) × (X × Y))) () (QReg.of (X × Y))
+            (Equiv.refl _)).bind fun _ => post.frame R.D) :=
+  ⟨_, _, run₂_overlayCall_eq R address over⟩
+
 /-- The compiled call has exactly the fixed-table instrument of the overlaid oracle.
 Instrument equality preserves off-diagonal entries and permits arbitrary spectators. -/
 theorem run₂_overlayCall (address : X → Z) (over : X → Option Y) (H : Z → Y) :
     (additiveOracleRuntime H).run₂ .instruments (overlayCall address over) =
       (oracleQuery (fun x => (over x).getD (H (address x)))).frame Unit := by
-  let pre := SubInstrument.ofIsometry (prepare address over) (prepare_isometry address over)
+  let pre := SubInstrument.ofIsometry (overlayPreparation address over)
+    (conjTranspose_overlayPreparation_mul_self address over)
   let raw := (SubInstrument.relabel (oracleEquiv H)).frame (X × Y)
-  have gate : (pre.bind fun _ => raw.bind fun _ => decode address over) =
+  have gate : (pre.bind fun _ => raw.bind fun _ => overlayDecoding address over) =
       oracleQuery (fun x => (over x).getD (H (address x))) := by
     apply DSubInstrument.ext
     funext r
     simp only [pre, raw, SubInstrument.bind, DSubInstrument.branch_bind_unit,
       DSubInstrument.branch_frame_apply, SubInstrument.branch_relabel,
-      SubInstrument.branch_ofIsometry_apply, decode, SubInstrument.branch_ofMap,
+      SubInstrument.branch_ofIsometry_apply, overlayDecoding, SubInstrument.branch_ofMap,
       branch_oracleQuery_apply, MatrixMap.amplify_conj, ← MatrixMap.conj_mul]
     exact congrArg MatrixMap.conj (by
       simpa only [Matrix.mul_assoc, oracleUnitary] using decode_raw_prepare address over H)
@@ -186,14 +214,6 @@ theorem run₂_overlayCall (address : X → Z) (over : X → Option Y) (H : Z �
   rw [overlayCall, QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_bind,
     run₂_query, QuantumRuntime.run₂_act, SubInstrument.bind_pure]
   exact framed
-
-/-- The additive oracle instrument is a relabelling of the joint basis. -/
-theorem oracleQuery_eq_relabel (h : X → Y) :
-    oracleQuery h = SubInstrument.relabel (oracleEquiv h) := by
-  apply DSubInstrument.ext
-  funext r
-  rw [branch_oracleQuery_apply, SubInstrument.branch_relabel]
-  rfl
 
 /-- Transport the overlay gate through basis changes at both ends. -/
 theorem run₂_relabel_overlayCall {A C : QReg} (address : X → Z) (over : X → Option Y)

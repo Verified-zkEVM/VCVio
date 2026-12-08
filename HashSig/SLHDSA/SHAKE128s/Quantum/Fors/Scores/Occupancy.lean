@@ -197,7 +197,8 @@ private theorem occupancy_phase_le (s : Finset X) (ψ : (X × AddChar Y ℂ) × 
     simpa only [eqv, phaseCellSplit_symm_eq_update] using
       count_update_bounds s c.emptyDatabase c.1.1 u
   have unit := conjTranspose_phaseCell_mul_self c.1.2
-  have mass := unitary_mass U unit (mul_eq_one_comm.mp unit) v
+  have mass : ∑ i, ‖(U *ᵥ v) i‖ ^ 2 = ∑ i, ‖v i‖ ^ 2 :=
+    sum_norm_mulVec_sq_eq_of_conjTranspose_mul_self unit v
   change (∑ u, occupiedCount s (eqv.symm (u, c)).2 * _) ≤ _
   simp_rw [show ∀ u, (phaseOracle X Y *ᵥ ψ) (eqv.symm (u, c)) = (U *ᵥ v) u from phase_fibre ψ c]
   calc
@@ -221,8 +222,8 @@ theorem occupancy_query_le_trace (s : E → Finset X) (ψ : E → (X × Y) × Da
     simp [phaseOracle, mulVec_mulVec, Matrix.mul_assoc, conjTranspose_queryFourier_mul]
   have nonneg (D : Database X Y) : 0 ≤ occupiedCount (s e) D :=
     Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
-  simpa only [commute, fourier_score _ nonneg, unitary_mass (queryFourier X Y)
-    (conjTranspose_queryFourier_mul X Y) (queryFourier_mul_conjTranspose X Y)] using
+  simpa only [commute, fourier_score _ nonneg, sum_norm_mulVec_sq_eq_of_conjTranspose_mul_self
+    (conjTranspose_queryFourier_mul X Y)] using
     occupancy_phase_le (s e) (queryFourier X Y *ᵥ ψ e)
 
 end SLHDSA.SHAKE128s.AdaptiveFors

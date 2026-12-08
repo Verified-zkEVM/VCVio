@@ -24,9 +24,9 @@ disclosed during signing. The load guard stops a run when any FORS tree has
 disclosed 41 distinct leaves. The proof adds the probability of reaching that
 condition to the mass of the event on branches that remain within the guard.
 
-`advantage_le_loadGuardEnvelope` combines this bound with the comparison of
-oracle tables and the structural search bound. `loadGuardEnvelope_le_moment`
-supplies the FORS estimate for the closed-form security theorem.
+`slhDsa_qrom_sufCma_le` combines this bound with the comparison of oracle tables
+and the structural search bound. `loadGuardEnvelope_le_moment` supplies the FORS
+estimate for the closed-form security theorem.
 -/
 
 public section
@@ -201,22 +201,5 @@ theorem loadGuardEnvelope_lt_at_benchmark {q s : ℕ} (hq : q ≤ 2 ^ 48) (hs : 
     _ ≤ ((3 : ℝ) / 2 ^ 40 + ((2 : ℝ) ^ 48 * (7 / 2) + 1) * (25 / 2 ^ 71)) ^ 2 +
           (2 / 2 ^ 60 + 5 / 2 ^ 80) := by gcongr
     _ < _ := by norm_num
-
-/-- Stock strong-forgery advantage in the quantum random-oracle model, with
-the fresh covered-digest contribution discharged by the stopped FORS run. -/
-theorem advantage_le_loadGuardEnvelope
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
-    QuantumGame.advantage a ≤
-      ((ENNReal.ofReal (loadGuardEnvelope q s) +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-            2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-  refine (advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
-  have mass := deferredFreshCoveredDigestMass_le_loadGuardEnvelope a cap hs
-  gcongr
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

@@ -111,10 +111,6 @@ variable (revealed : WotsKey → Fin chains → Nat)
   | .structural (.forsTree _ _ _) => True
   | .structural (.forsRoots _) => True
 
-/-- A structural parent with at least one child that remains unavailable. -/
-@[expose] def Sensitive (parent : StructuralNode) : Prop :=
-  ∃ child ∈ parent.children, ¬ Available revealed signed child
-
 /-- An `AlwaysAvailable` cell is available at every signing history if each release threshold
 is at most `w - 1`. -/
 theorem available_of_alwaysAvailable (hrevealed : ∀ key chain, revealed key chain ≤ w - 1)
@@ -316,12 +312,6 @@ theorem available_congr (left right : Cells)
   funext served node
   unfold available
   rw [revealedOf_congr left right hagree]
-
-/-- Agreement away from one nonpublic coordinate implies agreement on all public cells. -/
-theorem agree_alwaysAvailable (index : Node) (hindex : ¬ AlwaysAvailable index)
-    (left right : Cells) (hagree : ∀ other, other ≠ index → left other = right other) :
-    ∀ node, AlwaysAvailable node → left node = right node :=
-  fun node hnode => hagree node fun heq => hindex (heq ▸ hnode)
 
 /-- The public-key root is a public graph cell. -/
 theorem topRoot_alwaysAvailable : AlwaysAvailable (.structural topRoot) := True.intro

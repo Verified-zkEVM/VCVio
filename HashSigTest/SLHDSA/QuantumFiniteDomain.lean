@@ -17,7 +17,9 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.FiniteDomain
 With an adversary window of zero bytes, two signing requests read the same two-byte key
 around an intervening coherent query. The subsequent local branch can discard its state.
 The analysis domain contains the signing key, and localization preserves every observation
-of the forgery, signing transcript and source counts.
+of the forgery, signing transcript and source counts. The surviving branch wins with
+probability one half and has the expected counts from each source, both in the wire
+experiment and in the compiled shared-port run.
 -/
 
 public section
@@ -122,17 +124,6 @@ example : (Runtime.compile (E := QReg.of Unit) testScheme testAdversary).IsQuery
   · intro pk msg sig
     simp [testScheme, Runtime.HashBound]
 
-example (event : Result → ℝ≥0∞) :
-    letI : AddCommGroup FIPS205.Answer := answerXorGroup
-    letI : MeasurableSpace (analysisDomain testScheme testAdversary → FIPS205.Answer) := ⊤
-    experiment testScheme testAdversary event =
-      ∫⁻ table, Runtime.observeResult
-        ((additiveOracleRuntime table).run₂ .instruments
-          (Runtime.compile (E := QReg.of Unit) testScheme testAdversary))
-        (testAdversary.initial.prod (additiveOracleRuntime table).init) event
-        ∂𝒟[$ᵗ (analysisDomain testScheme testAdversary → FIPS205.Answer)] :=
-  Runtime.experiment_eq_runtime (E := QReg.of Unit) testScheme testAdversary event
-
 private theorem observe_const {α : Type} (cache : Cache)
     (program : OracleComp (Game.World FIPS205.Answer) α) (value : ℝ≥0∞) :
     observe cache program (fun _ _ => value) = value := by
@@ -200,5 +191,18 @@ example :
         weightedExperimentAt testScheme testAdversary domain Finset.Subset.rfl table] = 1 / 2 :=
   (experiment_eq_lintegral_fixed_table testScheme testAdversary countedWin _
     Finset.Subset.rfl).symm.trans experiment_countedWin
+
+-- The compiled shared-port run keeps the winning mass. Changing the compiled program, the
+-- port semantics or the counts it reports breaks this equality.
+example :
+    letI : AddCommGroup FIPS205.Answer := answerXorGroup
+    letI : MeasurableSpace (analysisDomain testScheme testAdversary → FIPS205.Answer) := ⊤
+    ∫⁻ table, Runtime.observeResult
+        ((additiveOracleRuntime table).run₂ .instruments
+          (Runtime.compile (E := QReg.of Unit) testScheme testAdversary))
+        (testAdversary.initial.prod (additiveOracleRuntime table).init) countedWin
+        ∂𝒟[$ᵗ (analysisDomain testScheme testAdversary → FIPS205.Answer)] = 1 / 2 :=
+  (Runtime.experiment_eq_runtime (E := QReg.of Unit) testScheme testAdversary
+    countedWin).symm.trans experiment_countedWin
 
 end SLHDSA.SHAKE128s.QuantumGame

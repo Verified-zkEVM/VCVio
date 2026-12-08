@@ -60,17 +60,6 @@ theorem run₂_coverageRead {α : Type} (D : Finset Bytes) (H : D → DigestBits
     simp [rawBase, extendTable, hp, x]
   · simp [coverageRead, rawBase, extendTable, hp]
 
-/-- The raw basis read spends at most one query, including off-domain inputs. -/
-theorem isQueryBound_coverageRead {α : Type} (D : Finset Bytes) (W : QReg) (input : Bytes)
-    (observe : HashOutput → α) : (coverageRead D W input observe).IsQueryBound (fun _ => 1) := by
-  unfold coverageRead
-  split
-  · exact (QuantumComp₂.isQueryBound_bind (b₁ := fun _ => 1) (b₂ := 0)
-      (QComp.isQueryBound_callBasis (spec := qromSpec D DigestBits) (b := fun _ => 1)
-        (p := ()) Nat.one_pos W _ _)
-      (fun _ => QuantumComp₂.isQueryBound_pure _ _)).mono (add_zero _).le
-  · exact QuantumComp₂.isQueryBound_pure _ _
-
 /-- Execute the reference signing port using one basis read at the memoized nonce. -/
 noncomputable def coverageSign (D : Finset Bytes) (W : QReg) (setup : Setup)
     (memo : Bytes → Digest) (request : Message) : QComp (qromSpec D DigestBits) W W SigningResult :=

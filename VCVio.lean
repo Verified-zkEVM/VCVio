@@ -775,6 +775,7 @@ public import VCVio.ProgramLogic.Unary.WP.OracleMeasure
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
 public import VCVio.ProgramLogic.Unary.WP.Run
+public import VCVio.Quantum.BranchWeight
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.Combinators
@@ -785,7 +786,6 @@ public import VCVio.Quantum.Comp.HistoryHybrid
 public import VCVio.Quantum.Comp.HistoryInvariant
 public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.Hybrid
-public import VCVio.Quantum.Comp.HybridBudget
 public import VCVio.Quantum.Comp.HybridIndex
 public import VCVio.Quantum.Comp.HybridMeasure
 public import VCVio.Quantum.Comp.HybridProjected
@@ -818,6 +818,7 @@ public import VCVio.Quantum.Oracle.Compressed.Action
 public import VCVio.Quantum.Oracle.Compressed.Basic
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
 public import VCVio.Quantum.Oracle.Compressed.BinaryPartition
+public import VCVio.Quantum.Oracle.Compressed.CellRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedReadBound
 public import VCVio.Quantum.Oracle.Compressed.Collision

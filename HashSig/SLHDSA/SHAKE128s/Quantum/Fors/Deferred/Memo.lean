@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Arrival
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Sampling
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Calls
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning

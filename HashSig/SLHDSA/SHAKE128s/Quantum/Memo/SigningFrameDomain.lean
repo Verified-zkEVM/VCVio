@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Comparison
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import VCVio.Quantum.Comp.PortSupport
 import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
@@ -178,13 +177,16 @@ private theorem coverProgram {B : ℕ} {E : QReg} (p : Program B E) (log : Game.
 
 variable {B : ℕ} {E : QReg} (a : Adversary B E (PublicKeyCore FIPS205.core))
 
-private theorem exists_frameCover : ∃ S : Finset Bytes, ∀ pk : PublicKey,
-    Covered S (wireProgram (a.main (Bridge.pkMap pk)) []) := by
+/-- One finite set of signing frames covers the compiled adversary at every canonical
+public key. -/
+theorem exists_frameCover : ∃ S : Finset Bytes, ∀ pk : PublicKey,
+    SigningFrameSupport S (wireProgram (a.main (Bridge.pkMap pk)) []) := by
   obtain ⟨S, hs⟩ := commonCover (fun t : Digest × Digest =>
     wireProgram (a.main (Bridge.pkMap ⟨t.1, t.2⟩)) []) (fun _ => coverProgram _ [])
   exact ⟨S, fun pk => hs (pk.seed, pk.root)⟩
 
 /-- A finite set of signing frames covering the compiled adversary at every canonical public key. -/
+@[expose]
 noncomputable def referenceSigningFrames : Finset Bytes := (exists_frameCover a).choose
 
 /-- A finite raw domain containing the stock and canonical inputs, a PRF encoding of each
@@ -205,46 +207,6 @@ theorem mem_suffixDomain_of_mem_referenceSigningFrames {frame : Bytes}
     exact Finset.mem_image_of_mem _ hf
   simpa only [suffixDomain, prfSuffix_randomizerInput] using Finset.mem_image_of_mem prfSuffix h
 
-/-- Enlarging the raw domain preserves the jointly uniform memo on covered signing frames.
-Repeated requests still read the same memo cell. -/
-theorem referenceSigningFrames_memo_uniform_of_subset
-    (D : Finset Bytes)
-    (hD : signingFrameDomain a ⊆ D) :
-    ((fun (tape : suffixDomain D → HashOutput) (f : referenceSigningFrames a) =>
-        Hashing.truncate (OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
-          (suffixDomain D) tape f.val)) <$>
-      ($ᵗ (suffixDomain D → HashOutput) : ProbComp _)) =ᵈ
-      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) := by
-  classical
-  have hs : suffixDomain (signingFrameDomain a) ⊆ suffixDomain D :=
-    Finset.image_subset_image hD
-  let e (f : referenceSigningFrames a) : suffixDomain D :=
-    ⟨f.val, hs (mem_suffixDomain_of_mem_referenceSigningFrames a f.property)⟩
-  have he : Function.Injective e := fun _ _ h => Subtype.ext
-    (congrArg (fun t : suffixDomain D => t.val) h)
-  have hp := (truncateTape_uniform (suffixDomain D)).map (fun g => g ∘ e)
-  rw [Functor.map_map] at hp
-  have hext (tape : suffixDomain D → HashOutput) :
-      (fun f : referenceSigningFrames a => Hashing.truncate (OracleComp.extendTable
-        (R := fun _ : Bytes => HashOutput) (suffixDomain D) tape f.val)) =
-        (Hashing.truncate ∘ tape) ∘ e :=
-    funext fun f => congrArg Hashing.truncate
-      (OracleComp.extendTable_subtype (R := fun _ : Bytes => HashOutput) _ tape (e f))
-  rw [funext hext]
-  exact hp.trans (EvalDistEq.of_evalDist_eq (evalDist_map_table_comp_injective _ _
-    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample he))
-
-/-- On all covered signing frames jointly, the open memo has the law of a uniform
-function to 128-bit randomizers. Evaluating the same frame again reads the same cell. -/
-theorem referenceSigningFrames_memo_uniform :
-    ((fun (tape : suffixDomain (signingFrameDomain a) → HashOutput)
-        (f : referenceSigningFrames a) =>
-        Hashing.truncate (OracleComp.extendTable (R := fun _ : Bytes => HashOutput)
-          (suffixDomain (signingFrameDomain a)) tape f.val)) <$>
-      ($ᵗ (suffixDomain (signingFrameDomain a) → HashOutput) : ProbComp _)) =ᵈ
-      ($ᵗ (referenceSigningFrames a → Digest) : ProbComp _) :=
-  referenceSigningFrames_memo_uniform_of_subset a _ (Finset.Subset.refl _)
-
 /-- The signer's raw digest address is in the finite base domain for every nonce and key. -/
 theorem messageInput_mem_of_mem_referenceSigningFrames {frame : Bytes}
     (hf : frame ∈ referenceSigningFrames a) (nonce : Digest) (pk : PublicKey) :
@@ -255,72 +217,5 @@ theorem messageInput_mem_of_mem_referenceSigningFrames {frame : Bytes}
   rw [Finset.mem_image]
   refine ⟨(frame, nonce, pk.seed, pk.root), ?_, rfl⟩
   simpa only [Finset.mem_product, Finset.mem_univ, and_true] using hf
-
-private theorem reference_reply {A : QReg} (setup : Setup) (base : Bytes → HashOutput)
-    (memo : Bytes → Digest) (i : (Spec B).Port) (W : QReg) (e : A ≃ (Spec B).In i × W)
-    (r : (Spec B).Result i) (ledger : List HashOutput) (hr : ¬ replyAllowed i r) :
-    ((referenceRuntime QuantumGame.Address.bytes base memo setup ledger).queryStep i W e).branch r =
-      0 := by
-  cases i with
-  | inl u => exact (hr trivial).elim
-  | inr msg =>
-    let draw := drawSigningDigest (reference setup ledger base) setup.pk memo msg
-    let sig := draw.map fun p => cellSig setup.warm setup.sk p.1 p.2
-    have h : r ≠ (draw, assembleSignature setup draw) := by
-      rintro rfl
-      apply hr
-      exact ⟨sig, by dsimp only [sig]; cases draw <;> rfl⟩
-    have hz : ((referenceRuntime (QuantumGame.Address.bytes (B := B)) base memo setup ledger).step
-        (.inr msg)).branch r = 0 := SubInstrument.branch_pure_of_ne h
-    apply LinearMap.ext
-    intro M
-    rw [QuantumRuntime.queryStep_branch_apply, DSubInstrument.branch_frame_apply, hz,
-      MatrixMap.amplify_zero, LinearMap.zero_apply, map_zero]
-    rfl
-
-open Classical in
-/-- At the first valid signing request missing either its memo coordinate or its raw
-digest address, the stopped mass is zero. The test runs at arrival, for every fixed
-setup, base, memo and initial workspace, including on paths that later lose trace. -/
-theorem stopMass_outside_signingFrameDomain (setup : Setup) (base : Bytes → HashOutput)
-    (memo : Bytes → Digest) (ledger : List HashOutput)
-    (initial : SubState (Workspace B E × Unit)) :
-    let stop (i : (referenceSpec (QuantumGame.Address B)).Port) (_ : List HashOutput) :=
-      match i with
-      | .inl _ => false
-      | .inr msg => decide (∃ f, msg.frame = some f ∧
-          (f ∉ suffixDomain (signingFrameDomain a) ∨
-            Hashing.messageInput (memo f) setup.pk f ∉ signingFrameDomain a))
-    stopMass (fun _ _ h => h) (referenceLedger (QuantumGame.Address B)) stop (QReg.of Unit)
-      (fun o _ => (LocalSig.Interp.instruments o).frame Unit)
-      (fun i W e h =>
-        (referenceRuntime QuantumGame.Address.bytes base memo setup h).queryStep i W e)
-      (wireProgram (a.main (Bridge.pkMap setup.pk)) []) ledger initial.matrix = 0 := by
-  classical
-  apply ((exists_frameCover a).choose_spec setup.pk).stopMass_eq_zero
-  · intro A o b h hn
-    rw [DSubInstrument.branch_frame_apply, not_ne_iff.mp hn, MatrixMap.amplify_zero]
-  · exact fun i W e r h hr => reference_reply setup base memo i W e r h hr
-  · intro i h hi
-    cases i with
-    | inl _ => rfl
-    | inr msg =>
-      apply decide_eq_false
-      rintro ⟨f, hf, hn | hn⟩
-      · exact hn (mem_suffixDomain_of_mem_referenceSigningFrames a (hi f hf))
-      · exact hn (messageInput_mem_of_mem_referenceSigningFrames a (hi f hf) _ _)
-  · exact initial.posSemidef
-
-/-- At the domain covering the reference signer, the stock comparison retains
-public separation in the independent-memo winning mass. -/
-theorem advantage_le_coveredPrefixSeparatedIndependentMemoWireWinMass (q s : ℕ)
-    (cap : ∀ pk, (a.main pk).Within q s) :
-    advantage a ≤
-      ((meanPrefixSeparatedIndependentMemoWireWinMass a (signingFrameDomain a) +
-        ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64 +
-        wireHiddenRootCharge q) ^ (2 : ℕ) +
-        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
-  advantage_le_meanPrefixSeparatedIndependentMemoWireWinMass a _ (Finset.subset_union_left.trans
-    Finset.subset_union_left) (Finset.subset_union_right.trans Finset.subset_union_left) q s cap
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

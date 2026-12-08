@@ -6,9 +6,9 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Table
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
-import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
 
 /-!
 # A common suffix domain for the `PRF_msg` slice
@@ -16,7 +16,7 @@ import HashSig.SLHDSA.SHAKE128s.Proof.KeygenUniform
 Closing a finite raw address domain under changes of the two randomizer seed blocks gives
 one suffix type for every key. It includes suffixes of arbitrary byte inputs, so the slice
 replaces every affected raw answer even if its suffix does not parse as a framed message.
-The resulting randomizer reads use the suffix tape, whose truncations form a uniform memo.
+The resulting randomizer reads use the suffix tape.
 -/
 
 public section
@@ -159,33 +159,5 @@ theorem extendTable_replaceSuffixSlice_of_not_format (D : Finset Bytes)
     simp only [extendTable, hinput, dite_true]
     exact replaceTableSlice_of_not_mem _ _ _ outside
   · simp only [extendTable, hinput, dite_false]
-
-open Classical in
-/-- At any raw address, at most one candidate key programs that address. -/
-theorem card_suffixSlice_keys_le_one (D : Finset Bytes) (publicSeed : Digest)
-    (input : closeRandomizerDomain D) :
-    (Finset.univ.filter (fun seed => input ∈ Set.range
-      (suffixEmbedding D seed publicSeed))).card ≤ 1 := by
-  simpa only [mem_range_suffixEmbedding, mem_range_sliceEmbedding] using
-    card_slice_seeds_le_one (closeRandomizerDomain D) publicSeed input
-
-/-- Truncating every raw word of a uniform tape gives a uniform tape of digests. -/
-theorem truncateTape_uniform (ι : Type) [Fintype ι] :
-    ((fun tape : ι → HashOutput => Hashing.truncate ∘ tape) <$>
-      ($ᵗ (ι → HashOutput) : ProbComp _)) =ᵈ ($ᵗ (ι → Digest) : ProbComp _) := by
-  classical
-  let coordinate : HashOutput ≃ Digest × BitVec 112 :=
-    Equiv.ofBijective KeygenUniform.splitOutput KeygenUniform.splitOutput_bijective
-  let split : (ι → HashOutput) ≃ (ι → Digest) × (ι → BitVec 112) :=
-    (Equiv.piCongrRight (fun _ => coordinate)).trans
-      (Equiv.arrowProdEquivProdArrow ι (fun _ => Digest) (fun _ => BitVec 112))
-  have uniform : split <$> ($ᵗ (ι → HashOutput) : ProbComp _) =ᵈ
-      ($ᵗ ((ι → Digest) × (ι → BitVec 112)) : ProbComp _) :=
-    SampleableType.map_uniformSample_evalDistEq_of_bijective split.bijective
-  have project := uniform.map Prod.fst
-  rw [Functor.map_map] at project
-  refine project.trans (EvalDistEq.of_forall_prEvent_eq fun p => ?_)
-  rw [prEvent_map]
-  exact SampleableType.prEvent_uniformSample_fst p
 
 end SLHDSA.SHAKE128s.RandomizerGate

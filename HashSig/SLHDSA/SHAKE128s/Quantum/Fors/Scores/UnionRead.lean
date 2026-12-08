@@ -32,28 +32,6 @@ variable {Y : Type} [Fintype Y] [DecidableEq Y] [Nonempty Y]
 /-- The selected cell of a decompressed total table has no empty-symbol amplitude. -/
 def validReadCell (ψ : Option Y → ℂ) : Prop := (cellCompress Y *ᵥ ψ) none = 0
 
-omit [Nonempty Y] in
-/-- An empty compressed cell represents a uniform total-table entry. -/
-theorem validReadCell_empty (z : ℂ) : validReadCell (Pi.single none z : Option Y → ℂ) := by
-  simp [validReadCell, mulVec, dotProduct, Pi.single_apply]
-
-/-- Revealing an honest read preserves total-table validity on the selected cell in each
-answer branch. -/
-theorem validReadCell_readBranch (fallback y : Y) {ψ : Option Y → ℂ} (h : validReadCell ψ) :
-    validReadCell (readBranch fallback y ψ) := by
-  unfold validReadCell readBranch
-  simp only [mulVec_mulVec, cellCompress_mul_self, one_mulVec]
-  simp [show (cellCompress Y *ᵥ ψ) none = 0 from h]
-
-/-- Each response-character block preserves total-table validity on its queried cell. -/
-theorem validReadCell_phaseCell [AddCommGroup Y] (χ : AddChar Y ℂ)
-    {ψ : Option Y → ℂ} (h : validReadCell ψ) : validReadCell (phaseCell Y χ *ᵥ ψ) := by
-  unfold validReadCell
-  rw [phaseCell, ← mulVec_mulVec, ← mulVec_mulVec,
-    mulVec_mulVec _ (cellCompress Y) (cellCompress Y), cellCompress_mul_self, one_mulVec,
-    mulVec_diagonal]
-  rw [show (cellCompress Y *ᵥ ψ) none = 0 from h, mul_zero]
-
 /-- The honest terminal read on a valid fibre, for any accepted subset of full raw answers. -/
 theorem sqrt_readMass_le (fallback : Y) (s : Finset Y) (ψ : Option Y → ℂ) (h : validReadCell ψ) :
     √(readMass fallback s ψ) ≤ √(∑ y ∈ s, ‖ψ (some y)‖ ^ 2) +
@@ -133,19 +111,5 @@ theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y �
       Finset.sum_congr rfl fun y hy => by rw [marked y hy, one_mul]
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
       mul_nonneg (hn _) (sq_nonneg _)
-
-open Classical in
-/-- Below the ledger threshold, the threshold bounds the empty-cell contribution to
-reading an eligible forgery address. -/
-theorem unionScore_terminal_read_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
-    (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
-    (fresh : a ∈ eligible) (live : meanCandidatePotential parse n d < τ) (fallback : Y)
-    (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
-    √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
-      √(∑ u, coverageScore (unionProbability parse τ
-        (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
-        √(τ * ‖ψ none‖ ^ 2) :=
-  (unionScore_terminal_read_mean_le parse τ n d eligible D a fresh fallback ψ valid).trans
-    (add_le_add_right (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right live.le (sq_nonneg _))) _)
 
 end SLHDSA.SHAKE128s.AdaptiveFors
