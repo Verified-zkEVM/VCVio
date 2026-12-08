@@ -8,7 +8,6 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Load
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Memo
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 
 /-!
@@ -470,6 +469,7 @@ theorem deferredWireMass_le_guard_add_live
     (a : Adversary B E (PublicKeyCore FIPS205.core)) :
     deferredWireMass D inside setup S a ≤
       deferredWireGuardMass D inside setup S a + deferredWireLiveMass D inside setup S a := by
+  rw [deferredWireMass_eq]
   let C := compressedRuntime D DigestBits
   let finish := fun (U : QReg)
     (y : QuantumComp₂.Leaf (QReg.of (Workspace B E)) (Game.Forgery × Game.SigningLog) U)
