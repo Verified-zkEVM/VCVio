@@ -16,35 +16,53 @@ Under the lower reading (`open scoped OracleComp.Lower`), a triple `⦃ r ⦄ oa
 lower bound `r ≤ wp oa post` on the expectation of `post`. These `@[spec]` rules let core's
 `vcgen` step through the primitives of oracle computations in that reading.
 
-## Exact rules
+## Main statements
 
-The registered rules are exact: their precondition is the expectation of the postcondition.
+* `OracleComp.Lower.Spec.query`, `OracleComp.Lower.Spec.monadLift_query`: a query integrates the
+  postcondition against its answer measure.
+* `OracleComp.Lower.Spec.uniformSample`: a uniform draw averages the postcondition,
+  `(∑' x, post x) / Nat.card β` (`OracleComp.Lower.wp_uniformSample_eq_tsum`); `$[0..n]` reaches
+  the query rule through the unfolding of `ProbComp.uniformFin`.
+* `OracleComp.Lower.Spec.liftComp`, `OracleComp.Lower.Spec.monadLift_liftComp`: lifting along an
+  inclusion of uniform specifications keeps the expectation, and `vcgen` continues into the
+  lifted program.
+* `OracleComp.Lower.Spec.query_iInf`, `OracleComp.Lower.Spec.monadLift_query_iInf`,
+  `OracleComp.Lower.Spec.uniformSample_iInf`: a lower bound at every answer of a query or value
+  of a uniform draw bounds its expectation.
+* `OracleComp.Lower.Spec.replicate_iInf`: the expectation of `oa.replicate n` is at least the
+  smallest value of the postcondition on a list of `n` possible outputs of `oa`.
+* `OracleComp.Lower.Spec.ofSupport`: a lower bound at every possible output of a program bounds
+  its expectation.
+* `OracleComp.replicate_zero`, `OracleComp.replicate_succ_bind`: `oa.replicate (n + 1)` draws
+  from `oa` and then from `oa.replicate n`, registered as program equations in the scope
+  `OracleComp.Lower`.
 
-* `Spec.query`, `Spec.monadLift_query`: a query integrates the postcondition against its answer
-  measure.
-* `Spec.uniformSample`: a uniform draw averages the postcondition, `(∑' x, post x) / Nat.card β`
-  (`wp_uniformSample_eq_tsum`); `$[0..n]` reaches the query rule through the unfolding of
-  `ProbComp.uniformFin`.
-* `Spec.liftComp`, `Spec.monadLift_liftComp`: lifting along an inclusion of uniform specifications
-  keeps the expectation, and `vcgen` continues into the lifted program.
+## Implementation notes
+
+### Exact rules
+
+The rules registered by default are exact: their precondition is the expectation of the
+postcondition. They are `Spec.query`, `Spec.monadLift_query`, `Spec.uniformSample`,
+`Spec.liftComp` and `Spec.monadLift_liftComp`.
 
 An exact rule keeps the value of a fractional event, but `vcgen` does not descend under the
 integral or sum it produces: a draw followed by more program leaves the verification condition
 `r ≤ ∫⁻ u, wp (rest u) post ∂μ`, whose inner expectations the `wp` equations of
 `VCVio.ProgramLogic.Unary.HoareTriple` compute.
 
-## Pointwise rules
+### Pointwise rules
 
 A lower bound that holds at every answer holds in expectation, because answer measures are
-probability measures. The pointwise rules state that with core's indexed infimum
-`Lean.Order.iInf`, which `vcgen` splits into one verification condition per answer, so it descends
-through every draw; they lose the averaging of a fractional event and serve for bounds that hold
-on every path, such as events of probability one. They are registered, above the exact rules, in
-the scope `OracleComp.Lower.Pointwise`: `open scoped OracleComp.Lower.Pointwise in vcgen`.
+probability measures. The pointwise rules (the rules named `*_iInf` and `Spec.ofSupport`) state
+that with core's indexed infimum `Lean.Order.iInf`, which `vcgen` splits into one verification
+condition per answer. With them `vcgen` descends through every draw. They lose the averaging of a
+fractional event and serve for bounds that hold on every path, such as events of probability
+one. The `*_iInf` rules are registered, above the exact rules, in the scope
+`OracleComp.Lower.Pointwise`: `open scoped OracleComp.Lower.Pointwise in vcgen`.
 
 `Spec.ofSupport` bounds an opaque sub-program on its support. Since the rule fits every
-program, pass it explicitly as `vcgen [Spec.ofSupport keygen]` to introduce an output and its
-support hypothesis.
+program, it is not registered. Pass it explicitly as `vcgen [Spec.ofSupport keygen]` to
+introduce an output and its support hypothesis.
 -/
 
 public section
@@ -182,6 +200,9 @@ theorem Spec.replicate_iInf (n : ℕ) (oa : OracleComp spec α) (post : List α 
 end pointwise
 
 end OracleComp.Lower
+
+-- `vcgen` steps through `oa.replicate (n + 1)` by its unfolding.
+scoped[OracleComp.Lower] attribute [spec] OracleComp.replicate_zero OracleComp.replicate_succ_bind
 
 -- The pointwise rules of the lower reading, above its exact rules:
 -- `open scoped OracleComp.Lower.Pointwise in vcgen` descends through every draw.

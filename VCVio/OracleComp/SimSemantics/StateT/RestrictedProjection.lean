@@ -13,9 +13,19 @@ public import VCVio.OracleComp.EvalDist.Measure
 /-!
 # Projecting the state of an adaptive oracle computation
 
-`AllQueriesSatisfy p P` restricts the one-step comparison to requests permitted by `P`.
-The source handler must preserve the initial invariant on every supported response.
-The resulting equality in distribution covers both the caller's reply and the projected final state.
+This file proves `OracleComp.AllQueriesSatisfy.evalDist_map_run`, a state-projection theorem
+that checks only the queries a computation can make. Let `p` be an oracle computation whose
+queries all satisfy `P` (`OracleComp.AllQueriesSatisfy p P`), and let `source` and `target` be
+handlers in `StateT σ ProbComp` and `StateT τ ProbComp`. Suppose that, for every query `t`
+satisfying `P` and every state satisfying an invariant `I`, the query of `source` preserves `I`,
+and its answer and projected final state have the distribution of the query of `target` from the
+projected state. Then the run of `p` under `source`, with the final state projected, has the same
+distribution as the run of `p` under `target` from the projected initial state. The result
+covers both the output of `p` and the final state.
+
+`OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq` in
+`VCVio/OracleComp/SimSemantics/StateT/StateProjection.lean` is the version that checks every
+query from every state.
 -/
 
 public section
@@ -24,8 +34,11 @@ open OracleSpec
 
 namespace OracleComp
 
-/-- Project the entire result and final state of an adaptive caller.
-Only its permitted queries and supported intermediate states need matching simulations. -/
+/-- If every query of `p` satisfies `P`, and on states satisfying `I` every query `t` with `P t`
+of `source` preserves `I` and, after projecting the final state with `proj`, has the
+distribution of the query of `target` from the projected state, then the run of `p` under
+`source` from a state satisfying `I`, with the final state projected, has the distribution of the
+run of `p` under `target` from the projected state. -/
 theorem AllQueriesSatisfy.evalDist_map_run
     {ι σ τ α : Type} {spec : OracleSpec ι} {P : ι → Prop}
     {p : OracleComp spec α} (queries : AllQueriesSatisfy p P)

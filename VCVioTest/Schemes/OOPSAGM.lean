@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.Schemes.OOPS.Admissibility
+public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Security
 import all VCVio.Schemes.OOPS.AGM.Reductions
 public import Mathlib.Algebra.Field.ZMod
@@ -19,7 +19,8 @@ Multiplication supplies the pairing and both generators are one. The tests check
 - target-topic counting, and the degree rule on actual runs;
 - that a degree-zero forgery wins the plain experiment and loses the OOPS one;
 - the nonzero polynomial gap and the exact outputs of both reductions;
-- the bounds, for an adversary that obeys the degree rule and for one that does not.
+- the bounds, for an adversary that obeys the degree rule and for one that does not, and the
+  OOPS bound for an adversary at degree one.
 
 Uniform field sampling uses `Fin 101` without a load-time enumeration of the field.
 -/
@@ -64,7 +65,8 @@ whatever the public key. -/
 theorem generatorForgery_raw (pk : (ZMod 101)) :
     generatorForgery.toUnforgeableAdversary.main pk = pure ((0, false), 1) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, generatorForgery,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs, evaluate]
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs, evaluate]
 
 /-- The generator fixture obeys the degree-zero rule on every actual ROM execution. -/
 theorem generatorForgery_admissible : generatorForgery.Admissible := by
@@ -79,17 +81,18 @@ theorem generatorForgery_admissible : generatorForgery.Admissible := by
   obtain ⟨b, _, rfl⟩ := hH
   simp [OOPS.admissible]
 
-/-- The algebraic query program for signing zero and returning its signature on scalar `m`. -/
-@[expose] def signOnceMain (m : ZMod 101)
+/-- The algebraic query program, at any degree, for signing zero and returning its signature on
+scalar `m`. -/
+@[expose] def signOnceMain {degree : ℕ} (m : ZMod 101)
     (input : Message Unit (SourceGroup (ZMod 101) (ZMod 101))) :
     OracleComp (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
-      (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply)
+      (OOPS.AGM.Query (ZMod 101) Bool degree) OOPS.AGM.Reply)
       (Explained (ZMod 101) (ZMod 101 × Bool) (SourceGroup (ZMod 101) (ZMod 101))) := do
   let q := Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
     input.groups
-    (Sum.inr (0, false) : OOPS.AGM.Query (ZMod 101) Bool 0) (fun _ => [])
+    (Sum.inr (0, false) : OOPS.AGM.Query (ZMod 101) Bool degree) (fun _ => [])
   let reply ← (explainedSpec (ZMod 101) (SourceGroup (ZMod 101) (ZMod 101))
-    (OOPS.AGM.Query (ZMod 101) Bool 0) OOPS.AGM.Reply).query q
+    (OOPS.AGM.Query (ZMod 101) Bool degree) OOPS.AGM.Reply).query q
   return Explained.ofVectors (F := ZMod 101) (G := SourceGroup (ZMod 101) (ZMod 101))
     (extend input.groups reply.groups) (m, false)
     (fun s => match s with
@@ -111,7 +114,8 @@ private theorem signOnce_raw (m pk : ZMod 101) :
       let σ ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inr (0, false))
       return ((m, false), σ)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, signOnce, signOnceMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 private theorem signOnce_checked_table (m x : ZMod 101)
@@ -162,7 +166,8 @@ theorem hashOnce_forget (pk : ZMod 101) :
       let h ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inr (true, 0)))
       return ((5, true), h)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, hashOnce, hashOnceMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 /-- The algebraic program that draws a coin and chooses its topic from it, outputting no group
@@ -195,7 +200,8 @@ theorem coinTopic_forget (pk : ZMod 101) :
       let r ← (OOPS.AGM.rawSpec (ZMod 101) Bool (ZMod 101) 0).query (.inl (.inl 1))
       return ((0, decide ((show Fin 2 from r) = 1)), 0)) := by
   simp [OOPS.AlgebraicAdversary.toUnforgeableAdversary, coinTopic, coinTopicMain, sourceOracle,
-    Explained.ofVectors, OOPS.AGM.forgery, OOPS.AGM.initialInput, sourceInputs,
+    Explained.ofVectors, OOPS.AGM.forgery, sourceForgery,
+    OOPS.AGM.initialInput, sourceInputs,
     evaluate, extend, bind_pure_comp]
 
 /-- Signing and replaying the same message is admissible even though its degree-zero target
@@ -356,6 +362,26 @@ theorem signOnce_oops_bound :
       Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction (signOnce 1))}[b = true] +
       (1 / 101 : ℝ≥0∞) := by
   simpa using OOPS.unforgeableAdvantage_le_of_algebraic (signOnce 1)
+    (fun a => ⟨a, by simp⟩) (by simp)
+
+/-- Sign scalar zero on topic `false` at degree one, then return that signature as a forgery on
+scalar one of the same topic. -/
+@[expose] def signOnceDegreeOne :
+    OOPS.AlgebraicAdversary (ZMod 101) Bool (ZMod 101) (ZMod 101)
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 1 where
+  main := signOnceMain 1
+  algebraic input := by
+    apply (isAlgebraic_query _ _ _).mpr
+    exact ⟨Explained.valid_ofVectors _ _ _, fun _ => Explained.valid_ofVectors _ _ _⟩
+
+/-- The OOPS bound holds at degree one, with two bases per topic, for `signOnceDegreeOne`. -/
+theorem signOnceDegreeOne_oops_bound :
+    OOPS.unforgeableAdvantage (ProbCompRuntime.rom ((Bool × Fin 2) →ₒ ZMod 101))
+        signOnceDegreeOne.toUnforgeableAdversary ≤
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.goodReduction signOnceDegreeOne)}[b = true] +
+      Pr{let b ← DLog11.experiment 1 1 (OOPS.badReduction signOnceDegreeOne)}[b = true] +
+      (1 / 101 : ℝ≥0∞) := by
+  simpa using OOPS.unforgeableAdvantage_le_of_algebraic signOnceDegreeOne
     (fun a => ⟨a, by simp⟩) (by simp)
 
 end OOPSAGMTest

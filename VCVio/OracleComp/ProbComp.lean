@@ -123,7 +123,7 @@ end ProbComp
 
 section coinSpec
 -- NOTE: This treats `coin` as essentially part of `ProbComp`, but it is more general.
--- In particular we can have a seperate theory of bounded uniform selection using only coins.
+-- In particular we can have a separate theory of bounded uniform selection using only coins.
 
 @[simp, grind =]
 lemma finSupport_coin : finSupport coin = {true, false} := by aesop

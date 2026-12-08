@@ -366,8 +366,13 @@ forger-queries-its-forgery-point convention by the append-forgery-query compiler
 (`euf_cma_split_bound_of_queryBound`), and the exact-match parameter `εpp` by the generic
 guessing-probability bound `programmedPreimageAdvantage_le_trapdoorGuessingProbability`, which
 prices the programmed-preimage branch at the largest pointwise output mass `psf.trapdoorSample`
-assigns at an honest key.  What remains for a concrete PSF is to bound `trapdoorGuessingProbability`
-— for a discrete-Gaussian trapdoor sampler above the smoothing parameter this is negligible. -/
+assigns at an honest key.
+
+To use this bound for a concrete PSF, a user must still prove three things: correctness at every
+honest key (`hcorrect`); exact equality of the two distributions in `hreg`, where the GPV analysis
+gives only statistical closeness for discrete-Gaussian samplers; and a bound on
+`trapdoorGuessingProbability`, which is negligible for a discrete-Gaussian trapdoor sampler above
+the smoothing parameter. The collision-finding advantage is not related to SIS in this file. -/
 theorem euf_cma_collision_bound_of_queryBound [DecidableEq Domain]
     [Nonempty Salt]
     (hcorrect : ∀ pk sk, (pk, sk) ∈ support hr.gen → psf.CorrectAt pk sk)

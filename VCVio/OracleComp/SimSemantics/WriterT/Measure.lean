@@ -10,10 +10,26 @@ public import VCVio.OracleComp.SimSemantics.WriterT.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
-# Joint append-log and service-state distributions
+# Joint distributions of log and state
 
-Local laws transport the entire chronological log and retained state through an adaptive fold.
-Clipped laws compose when the complete retained state freezes after abort.
+This file extends the distributional laws of
+`VCVio/OracleComp/SimSemantics/StateT/Measure.lean` to handlers in
+`WriterT ω (StateT σ ProbComp)`, which append to a log of type `ω` and update a state of type
+`σ`. Logs are combined with `++` (a `LawfulAppend` structure), and a log records its entries in
+the order of the queries. Each law is stated for the joint distribution of output, whole log and
+final state.
+
+## Main statements
+
+* `OracleComp.evalDistEq_simulateQ_run_writerT_stateT_map`: if every query of `left`, from the
+  state `project s`, has the joint distribution of the query of `right` from `s` with its log
+  mapped by `mapLog` and its state by `project`, then the same holds for the run of every oracle
+  computation. `mapLog` must send `∅` to `∅` and `++` to `++`.
+* `OracleComp.evalDistEq_simulateQ_run_writerT_stateT_clip`: a law for handlers that can abort,
+  where a predicate `aborted` on the state marks an abort. Each outcome is clipped to
+  `(none, state)` when the state is aborted, and keeps its answer and log otherwise. If the
+  clipped queries of `left` and `right` have equal distributions from every state, and neither
+  handler changes an aborted state, then the clipped runs have equal distributions.
 -/
 
 public section
@@ -24,7 +40,10 @@ open OracleComp OracleSpec
 
 namespace OracleComp
 
-/-- Local joint response, append-log and state laws lift to complete adaptive runs. -/
+/-- If, for every query and every state `state`, the query of `left` from `project state` has the
+joint distribution of answer, log and final state of the query of `right` from `state`, with the
+log mapped by `mapLog` and the final state by `project`, then the same holds for the run of every
+oracle computation. `mapLog` must send `∅` to `∅` and `++` to `++`. -/
 theorem evalDistEq_simulateQ_run_writerT_stateT_map :
   ∀ {ι : Type} {spec : OracleSpec ι} {σ τ ω ν α : Type}
     [EmptyCollection ω] [Append ω] [LawfulAppend ω]
@@ -71,7 +90,11 @@ theorem evalDistEq_simulateQ_run_writerT_stateT_map :
   rw [hid] at joint
   exact joint
 
-/-- Clipped query laws compose while the complete physical state freezes after abort. -/
+/-- **Clipped runs.** Clip each outcome to `(none, state)` when `aborted state` holds, and to
+`(some (answer, log), state)` otherwise. If, from every state, the clipped queries of `left` and
+`right` have equal distributions, and neither handler changes a state for which `aborted` holds,
+then the clipped runs of every oracle computation have equal distributions. After an abort the
+two handlers may differ arbitrarily in their answers and logs. -/
 theorem evalDistEq_simulateQ_run_writerT_stateT_clip :
   ∀ {iota sigma alpha omega : Type} {spec : OracleSpec.{0, 0} iota}
     [EmptyCollection omega] [Append omega] [LawfulAppend omega]

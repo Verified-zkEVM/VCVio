@@ -1,0 +1,80 @@
+name: CI Report Comment
+
+# A pull request from a fork runs `Lean Action CI` with a read-only token, so its `Build Project`
+# job cannot post the CI report comment; it uploads the report as the `ci-report` artifact
+# instead. GitHub runs this workflow from `main`, in this repository, once that run finishes, and
+# this job posts the report to the pull request. It never checks out or runs the pull request's
+# code. The artifact is read as text, and the pull request number it carries counts only for an
+# open pull request whose head is the commit and repository the run built.
+on:
+  workflow_run:
+    workflows: ["Lean Action CI"]
+    types: [completed]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read # download the artifact of the finished run
+  contents: read # check out `scripts/ci-report-comment.js` from `main`
+  pull-requests: write # post or edit the comment
+
+jobs:
+  comment:
+    name: Post the CI report to a pull request from a fork
+    # Pull requests from this repository get the comment from `Build Project` itself.
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # A run cancelled before its build job finished has no report; the job then does nothing.
+      - name: Download the CI report
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-report
+          path: ${{ runner.temp }}/ci-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Check out the comment script from main
+        if: steps.download.outcome == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci-report-comment.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Post or edit the comment
+        if: steps.download.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPORT_DIR: ${{ runner.temp }}/ci-report
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        with:
+          script: |
+            const path = require('path');
+            const report = require(path.join(process.env.GITHUB_WORKSPACE, 'scripts/ci-report-comment.js'));
+            const dir = process.env.REPORT_DIR;
+            const { owner, repo } = context.repo;
+            const target = await report.verifiedPullRequest(github, {
+              owner,
+              repo,
+              number: report.readReportFile(dir, 'pr-number').trim(),
+              headSha: process.env.HEAD_SHA,
+              headRepo: process.env.HEAD_REPO,
+            });
+            if (target.skip) {
+              core.notice(target.skip);
+              return;
+            }
+            const body = report.commentBody(
+              report.readReportFile(dir, 'report.md'),
+              report.readReportFile(dir, 'timing.md'),
+              process.env.RUN_URL,
+            );
+            const action = await report.upsertComment(github, { owner, repo, issue_number: target.number, body });
+            core.notice(`The CI report comment on #${target.number} was ${action}.`);

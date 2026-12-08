@@ -13,37 +13,50 @@ public import VCVio.OracleComp.SimSemantics.Append.Core
 public import VCVio.OracleComp.EvalDist.Measure
 
 /-!
-# `StateT` Invariant Theory
+# Invariants of `StateT` handlers
 
-Support-based invariant reasoning for shared, stateful oracle simulations
-(ROM/AGM/hybrids) whose handlers live in `StateT σ m`, in particular `StateT σ ProbComp`. A
-user-supplied predicate `Inv : σ → Prop` is preserved by an implementation when every reachable
-post-state satisfies it.
+This file defines when a stateful computation or handler preserves a predicate `Inv : σ → Prop`
+on its state, and proves that the property passes from single queries to whole simulations. A
+handler `impl : QueryImpl spec (StateT σ m)` preserves `Inv` when each query, started from a state
+satisfying `Inv`, can only end in states satisfying `Inv`. The condition quantifies over the
+support (the possible outcomes, given by `MonadAttach m`) and ignores probabilities. Typical
+handlers are the stateful oracles of random-oracle, algebraic-group-model and hybrid arguments in
+`StateT σ ProbComp`.
 
-Reachability controls pathwise invariants. Output independence uses the successful-output
-measure directly; uniform oracle computations are lossless.
+The file also defines `StateT.StatePreserving` (a computation never changes the state) and
+`StateT.OutputIndependent` (the output distribution is the same from any two states that satisfy
+`Inv`). Together they give a non-interference rule: running an invariant-preserving computation
+before an output-independent one does not change the output distribution of the latter.
 
-The `WriterT` analogue of this theory lives in
-`SimSemantics/WriterT/PreservesInv.lean`.
+The `WriterT` analogue of this file is `VCVio/OracleComp/SimSemantics/WriterT/PreservesInv.lean`.
 
 ## Main definitions
 
-- `QueryImpl.PreservesInv` — every oracle query implementation step preserves `Inv`;
-  `QueryImpl.PreservesInv.add` / `preservesInv_add_iff` split it over a sum of implementations,
-  and `QueryImpl.PreservesInv.extendState` carries it through a passive state extension
-- `OracleComp.simulateQ_run_preservesInv` — simulating any oracle computation
-  with a preserving implementation preserves `Inv` on the final state;
-  `OracleComp.simulateQ_run_simulateQ_run_preservesInv` is the version for a relation between the
-  states of an inner and an outer handler, run one inside the other
-- `InitSatisfiesInv` — every sampled initial state satisfies the invariant
-- `StateT.StatePreserving` — computation never changes the state
-- `StateT.PreservesInv` — computation preserves an invariant on the state; the structural
-  rules `preservesInv_pure`/`_monadLift`/`_map`/`_bind`/`_get_bind`/`_set_of`/`_mapM` check a
-  handler written in `do` notation clause by clause
-- `StateT.OutputIndependent` — output distribution is independent of the initial state
-  under an invariant
-- `StateT.outputIndependent_after_preservesInv` — non-interference: output-independent
-  computation remains so after sequencing with an invariant-preserving computation
+* `StateT.PreservesInv mx Inv`: from every state satisfying `Inv`, every possible final state of
+  `mx` satisfies `Inv`.
+* `QueryImpl.PreservesInv impl Inv`: every query `impl t` preserves `Inv`.
+* `InitSatisfiesInv init Inv`: every possible initial state sampled by `init` satisfies `Inv`.
+* `StateT.StatePreserving mx`: every possible final state of `mx` equals its starting state.
+* `StateT.OutputIndependent mx Inv`: for `mx : StateT σ ProbComp α`, the output distribution of
+  `mx.run' s` is the same for every `s` satisfying `Inv`.
+
+## Main statements
+
+* `OracleComp.simulateQ_run_preservesInv`: if `impl` preserves `Inv`, the run
+  `(simulateQ impl oa).run s` of any computation `oa` from a state satisfying `Inv` ends only in
+  states satisfying `Inv`.
+* `OracleComp.simulateQ_run_simulateQ_run_preservesInv`: the same for a relation between the
+  states of two handlers, when a computation runs through an inner handler and the result through
+  an outer one.
+* `QueryImpl.preservesInv_add_iff`: `impl₁ + impl₂` preserves `Inv` exactly when both summands do.
+* `QueryImpl.PreservesInv.compose`: if `so'` preserves `Inv`, then `so' ∘ₛ so` preserves `Inv`
+  for every `so`.
+* `QueryImpl.PreservesInv.extendState`: adding auxiliary state with `QueryImpl.extendState` keeps
+  an invariant of the base state.
+* `StateT.preservesInv_bind`, `StateT.preservesInv_get_bind`, `StateT.preservesInv_set_of` and the
+  other `StateT.preservesInv_*` rules: check a handler written in `do` notation step by step.
+* `StateT.outputIndependent_after_preservesInv`: running an invariant-preserving `my` before an
+  output-independent `mx` leaves the output distribution of `mx` unchanged.
 -/
 
 @[expose] public section
@@ -68,9 +81,10 @@ end StateT
 
 namespace QueryImpl
 
-/-- `PreservesInv impl Inv` means every oracle query implementation step preserves `Inv`
-on all reachable post-states (support-based): each `impl t` is a `StateT.PreservesInv`
-computation. -/
+/-- `PreservesInv impl Inv` means that every query preserves `Inv`: for each `t`, the computation
+`impl t` started from a state satisfying `Inv` can only end in states satisfying `Inv`
+(`StateT.PreservesInv`). By `OracleComp.simulateQ_run_preservesInv`, the whole run
+`(simulateQ impl oa).run s` then preserves `Inv` for every computation `oa`. -/
 def PreservesInv {m : Type → Type v} [MonadAttach m]
     {ι : Type u} {spec : OracleSpec.{u, 0} ι} {σ : Type}
     (impl : QueryImpl spec (StateT σ m)) (Inv : σ → Prop) : Prop :=
@@ -135,8 +149,9 @@ namespace OracleComp
 
 open QueryImpl
 
-/-- If `impl` preserves `Inv`, then simulating *any* oracle computation with `simulateQ impl`
-preserves `Inv` on the final state (support-wise). -/
+/-- If `impl` preserves `Inv`, then running any oracle computation `oa` with `simulateQ impl`
+from a state satisfying `Inv` ends only in states satisfying `Inv`. This reduces an invariant of
+a whole simulation to a check on each query. -/
 theorem simulateQ_run_preservesInv
     {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
     {ι : Type u} {spec : OracleSpec.{u, 0} ι} {σ α : Type}
@@ -324,8 +339,10 @@ end Support
   intro σ0 σ1 _ _
   simp
 
-/-- An invariant-preserving prefix leaves the measure of a subsequent output-independent
-computation unchanged. Uniform oracle computations are lossless. -/
+/-- Running a computation `my` that preserves `Inv` before a computation `mx` whose output
+distribution does not depend on the state (among states satisfying `Inv`) leaves the output
+distribution of `mx` unchanged. The proof uses that a `ProbComp` computation loses no mass, so
+discarding the output of `my` does not change the measure. -/
 lemma outputIndependent_after_preservesInv {σ α β : Type}
     [MeasurableSpace α]
     (mx : StateT σ ProbComp α) (my : StateT σ ProbComp β) (Inv : σ → Prop)

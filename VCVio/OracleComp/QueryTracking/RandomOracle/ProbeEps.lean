@@ -12,10 +12,8 @@ public import VCVio.OracleComp.EvalDist.Measure
 # ε-Cell First-Fire Bound
 
 This file develops the *first-fire bound* for a hidden value drawn from an arbitrary sampler
-`oa : ProbComp R` whose every outcome has probability at most `ε`. Where the uniform development
-(`FirstFire.lean`) charges a state-dependent `1 / (|R| - S.card)` per genuine read and needs an
-exact telescope to fold the growing exclusion sets, the ε-development charges a single uniform `ε`
-per read, valid in *every* state. The first-fire telescope collapses to a plain union bound: an
+`oa : ProbComp R` whose every outcome has probability at most `ε`. The file charges the same `ε`
+to every read, valid in *every* state, which makes the first-fire bound a plain union bound: an
 adaptive `q`-read strategy fires with probability at most `q · ε`.
 
 ## The model
@@ -52,7 +50,8 @@ variable {R : Type}
 
 /-! ## Iterated draws: the explicit front-block key list
 
-Stage A defers a *single* output-irrelevant draw. `drawList` lifts this to `n` interleaved draws
+`OracleComp.prEvent_bind_fire_eq_defer`, later in this file, defers a *single*
+output-irrelevant draw. `drawList` lifts this to `n` interleaved draws
 by collecting them into an explicit front block: draw a list of `n` independent keys up front,
 against which a run's hidden draws can be exhibited and then charged by the abstract
 `hiddenReadList` union bound. -/
@@ -237,13 +236,11 @@ a single hidden draw out of an arbitrary run when that draw is used *only output
 i.e. it influences neither the run's visible output nor the read points, only the boolean "fire"
 flag computed by membership tests against an adaptive read sequence.
 
-The key observation (cf. `ghostHybridImpl_proj_trans`: the ghost cache is a per-step deterministic
-projection of the single ghost-blind run, and the read answer is independent of the ghost value) is
-that such a draw can be *deferred* past its continuation. Concretely, a run `oa >>= k` whose
-continuation `k w` is built from a `w`-free generator `gen` (producing both the visible output and
-the read strategy) with `w` entering only through `readMany w q σ`, has its fire-marginal equal to
-that of the deferred game `gen >>= fun p => oa >>= fun w => …`. Each generated branch is then a
-`hiddenReadMany` game on a *fixed* strategy `p.2`, charged `q · ε` by
+The key observation is that such a draw can be *deferred* past its continuation. Concretely, a
+run `oa >>= k` whose continuation `k w` is built from a `w`-free generator `gen` (producing both
+the visible output and the read strategy) with `w` entering only through `readMany w q σ`, has its
+fire-marginal equal to that of the deferred game `gen >>= fun p => oa >>= fun w => …`. Each
+generated branch is then a `hiddenReadMany` game on a *fixed* strategy `p.2`, charged `q · ε` by
 `prEvent_hiddenReadMany_le`. This converts "front-load the draw across the opaque continuation"
 into a local `bind`-commutation, the tractable route. -/
 

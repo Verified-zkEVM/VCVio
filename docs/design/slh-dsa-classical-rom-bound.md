@@ -163,12 +163,13 @@ traffic. `GeneralSchemeQueryBound.lean` alone does not discharge them because it
 SLH-DSA-specific honest derivation counts, randomness caps, input-length-weighted deployment
 costs, and time or cycle guarantees remain open.
 
-Independent NIST ACVP evidence now includes key generation, deterministic/hedged signing, and
-valid/invalid verification at SHAKE-128f, 192f, and 256f. The additional fixtures preserve the
-pinned `975de31e` source revision and hashes. `scripts/check-slh-dsa-byte-vectors.py` verifies
-record projections against a local copy of that corpus. Wire regressions cover short and appended
-signatures, exact replay, and a distinct signature on the same signed message. Multi-block SHAKE
-prefix tests include zero output, exact rate boundaries, and extended requests.
+NIST ACVP evidence covers key generation, deterministic and hedged signing, and accepting and
+rejecting verification at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f: 25
+internal-interface records pinned to ACVP-Server revision `975de31e`.
+`scripts/check-slh-dsa-byte-vectors.py` checks each fixture against a local copy of that corpus.
+Wire regressions cover short and appended signatures, exact replay, and a distinct signature on
+the same signed message. Multi-block SHAKE prefix tests include zero output, exact rate
+boundaries, and extended requests.
 
 The reuse concern is also valid. The current
 [leanSPHINCS specification](https://raw.githubusercontent.com/leanEthereum/leanVM/main/doc/lean_sphincs/main.tex)
@@ -505,10 +506,10 @@ implementation does depend on are:
   place every `thash` query of honest key generation, signing and verification at such an address.
   The SHA-2 known-answer test runs the compatibility bundle, whose unchecked `ADRSc` key agrees
   with the FIPS SHA-2 key on the checked domain but which never evaluates the latter; the FIPS
-  SHA-2 bundle is exercised at runtime by the primitive vectors, the SHA2-128f round trips and the
-  trace-target tests. An implementation is covered when its encoding agrees with the
-  specification's, which these tests check on fixed inputs and a refinement proof would check for
-  all.
+  SHA-2 bundle is exercised at runtime by the primitive vectors, the NIST ACVP records at
+  SHA2-128f and SHA2-192f, the SHA2-128f round trips and the trace-target tests. An
+  implementation is covered when its encoding agrees with the specification's, which these tests
+  check on fixed inputs and a refinement proof would check for all.
 - **Interface.** The pure wire theorem fixes context and mode and reuses the strict codecs.
   Prehash collision accounting and external entropy-failure contracts require separate proofs.
 - **Hash functions.** SHAKE256 and SHA-2 are idealized as random oracles. The SHA-2 instantiation,

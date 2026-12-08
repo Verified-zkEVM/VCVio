@@ -11,12 +11,28 @@ public import VCVio.EvalDist.Kernel
 public import PolyFun.PFunctor.Free.Measure.StatefulExpectedCharge
 
 /-!
-# Expected charge of a stopped trial counter
+# Expected trial count as an expected charge
 
-A counted oracle charges one unit for a trial and zero for an idle operation.
-The incoming charge is the probability that the next operation increments the counter.
-The expected charges accumulated up to the caller's stopping decision give the expected
-increase in its actual trial count.
+This file computes the expected number of trials of a handler `so` that satisfies
+`OracleComp.BernoulliMoment.CountsTrials so n v p q` (defined in `AdaptiveMoment.lean`) as an
+expected charge in the sense of PolyFun's `PFunctor.OpSpec.statefulExpectedCharge`. Each query `t`
+in state `s` is charged the probability that it is a trial, that is, that it raises the trial
+count `n` by one. `OracleComp.BernoulliMoment.trialCharge so n` is this charge, and the
+weakest-precondition fold `PFunctor.FreeM.wpFold (trialCharge so n) body.toFreeM (fun _ _ => 0) s`
+adds up the charges of the queries that `body` makes, in expectation over the answers and states
+that `so` produces. The computation may decide adaptively when to stop.
+
+## Main definitions
+
+* `OracleComp.BernoulliMoment.trialCharge so n`: charge each query the probability that it raises
+  the trial count `n`.
+
+## Main statements
+
+* `OracleComp.BernoulliMoment.CountsTrials.expected_trials_eq_charge`: the expected final trial
+  count is the initial trial count plus the expected charge.
+* `OracleComp.BernoulliMoment.CountsTrials.expected_successes_eq_charge`: from zero counts, the
+  expected final success count is `p` times the expected charge.
 -/
 
 public section
@@ -28,8 +44,12 @@ open scoped ENNReal
 
 variable {ι σ γ : Type} {spec : OracleSpec ι}
 
-/-- Interpret a counted oracle operation through its joint answer-and-state kernel.
-Its incoming charge is the chance that this call increments the trial count. -/
+/-- `trialCharge so n` charges a query `t` in state `s` the probability
+`Pr{let z ← (so t).run s}[n z.2 = n s + 1]` that it raises the trial count by one, and averages
+the continuation over the joint distribution of the answer and the next state of `(so t).run s`.
+It is `PFunctor.OpSpec.statefulExpectedCharge` with these charges. Its fold
+`PFunctor.FreeM.wpFold (trialCharge so n) body.toFreeM (fun _ _ => 0) s` is the expected sum of
+the charges over a run of `body`. -/
 @[expose] noncomputable def trialCharge (so : QueryImpl spec (StateT σ ProbComp))
     (n : σ → ℕ) : OpSpec spec.toPFunctor (σ → ℝ≥0∞) :=
   letI : MeasurableSpace σ := ⊤
@@ -66,7 +86,9 @@ private theorem mean_next_trials {so : QueryImpl spec (StateT σ ProbComp)} {n v
   · rw [prEvent_eq_one_of_forall_mem_support _ _ (fun z hz => (active z hz).1)]
     exact tsum_prEvent_mul_of_const_on_support _ fun z hz => by simp [(active z hz).1]
 
-/-- The expected final trial count is the initial count plus the caller's expected charge. -/
+/-- If `so` counts trials (`CountsTrials so n v p q`), the expected final trial count of
+`(simulateQ so body).run s` is the initial count `n s` plus the expected charge of `body` under
+`trialCharge so n`. -/
 theorem CountsTrials.expected_trials_eq_charge {so : QueryImpl spec (StateT σ ProbComp)}
     {n v : σ → ℕ} {p : ℝ} {q : ℕ} (law : CountsTrials so n v p q)
     (body : OracleComp spec γ) (s : σ) :
@@ -83,7 +105,9 @@ theorem CountsTrials.expected_trials_eq_charge {so : QueryImpl spec (StateT σ P
     simp_rw [ih, mul_add]
     rw [tsum_add, mean_next_trials law t s, trialCharge_step, add_assoc]
 
-/-- At zero initial counts the expected successes are the rate times the expected charge. -/
+/-- If `so` counts trials with rate `p` (`CountsTrials so n v p q`) and the run starts from zero
+trials and zero successes, the expected final success count of `(simulateQ so body).run s` is `p`
+times the expected charge of `body` under `trialCharge so n`. -/
 theorem CountsTrials.expected_successes_eq_charge {so : QueryImpl spec (StateT σ ProbComp)}
     {n v : σ → ℕ} {p : ℝ} {q : ℕ} (law : CountsTrials so n v p q)
     (body : OracleComp spec γ) (s : σ) (trials : n s = 0) (successes : v s = 0) :

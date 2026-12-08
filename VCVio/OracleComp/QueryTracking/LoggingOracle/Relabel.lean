@@ -16,16 +16,40 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
 A program over `spec + (M →ₒ T)` can be run against a logging handler for `D →ₒ T` by first
 transporting it (`OracleComp.mapLens`) along the lens `OracleComp.translateLens spec f`, which
 sends each query `msg` to the query `f msg` and leaves `spec` alone. The resulting log records the
-translated inputs `f msg`; running the program directly against the logging handler for the
+translated inputs `f msg`. Running the program directly against the logging handler for the
 composite `msg ↦ tagFn (f msg)` records the original inputs instead. The two runs agree up to
 relabelling every log entry by `f` (`QueryImpl.run_simulateQ_withLogging_mapLens_translateLens`).
+Both runs have the form `OracleComp.runWithLoggedOracle impl oa`: queries to `spec` pass through
+and only the queries to the added oracle are logged, in execution order.
 
 This is the simulation step of domain-extension reductions such as hash-and-MAC and hash-and-sign,
 where the reduction hashes each chosen-message query before forwarding it. The other step is
 collision extraction: `QueryLog.collisionCandidate f msg log` pairs `msg` with the first logged
-message of the same image under `f`. When it is not a collision (`QueryLog.hasCollision`), an entry
-of the relabelled log at `f msg` comes from an entry of the log at `msg`
-(`QueryLog.mem_of_mem_relabel`, `QueryLog.mem_map_fst_of_mem_map_fst_relabel`).
+message other than `msg` that has the same image under `f`, or with `msg` itself if there is none.
+When this pair is not a collision of `f` (`QueryLog.hasCollision`), an entry of the relabelled log
+at `f msg` comes from an entry of the log at `msg` (`QueryLog.mem_of_mem_relabel`,
+`QueryLog.mem_map_fst_of_mem_map_fst_relabel`).
+
+## Main definitions
+
+* `OracleSpec.QueryLog.relabel f log`: replace the input of every entry by its image under `f`,
+  keeping the answers and the order.
+* `OracleSpec.QueryLog.collisionCandidate f msg log`: `msg` paired with the first logged message
+  other than `msg` that has the same image under `f`, or `(msg, msg)` if there is none.
+* `OracleSpec.QueryLog.hasCollision f msg log`: whether that pair is a collision of `f`.
+* `OracleComp.translateLens spec f`: the lens that sends each `(M →ₒ T)` query `msg` to the
+  `(D →ₒ T)` query `f msg` and leaves `spec` unchanged.
+
+## Main statements
+
+* `QueryImpl.run_simulateQ_withLogging_mapLens_translateLens`: the logged run of the translated
+  program is the logged run of the original program against the composite handler, with its log
+  relabelled by `f`.
+* `OracleSpec.QueryLog.hasCollision_of_mem`: a logged message other than `msg` with the same image
+  under `f` makes the candidate pair a collision.
+* `OracleSpec.QueryLog.mem_of_mem_relabel`,
+  `OracleSpec.QueryLog.mem_map_fst_of_mem_map_fst_relabel`: without a collision, an entry or query
+  at `f msg` in the relabelled log comes from one at `msg` in the log.
 -/
 
 public section

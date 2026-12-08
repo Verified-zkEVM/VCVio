@@ -16,20 +16,29 @@ The two computations being compared can use different oracles and return differe
 results. They share a trace type. To express secrecy for a family of computations, fix the
 public input and compare the runs for every pair of secrets.
 
-## Main Definitions
+## Main definitions
 
-* `TraceNoninterference` lets a relational proof couple the full outputs so that their traces
-  agree almost surely. Its interface assumes finite oracle answer types on both sides.
-* `ProbLeakFree` compares the laws of the two traces under the chosen oracle answer measures.
-  Equality gives every event on the discrete trace type the same probability in both runs.
-* `LeakageBound ε` bounds the statistical distance between those laws. The bound applies to
-  every event an observer can test on the trace.
+* `OracleComp.Leakage.TraceNoninterference`: some coupling of the two full outputs makes the
+  traces agree with probability 1. It is an `OracleComp.ProgramLogic.Relational.RelTriple`, and
+  relational proofs establish it. It assumes finite oracle answer types on both sides.
+* `OracleComp.Leakage.ProbLeakFree`: the two traces have the same distribution under the chosen
+  oracle answer measures. Every event on the discrete trace type then has the same probability
+  in both runs.
+* `OracleComp.Leakage.LeakageBound ε`: the statistical distance between the two trace
+  distributions is at most `ε`. The bound applies to every event an observer can test on the
+  trace.
 
-## Main Results
+## Main statements
 
-* `traceNoninterference_implies_probLeakFree` converts a coupling proof into equality of trace laws.
-* `probLeakFree_iff_leakageBound_zero` identifies this equality with a leakage bound of zero.
-* `leakageBound_triangle` adds the bounds for two consecutive game hops.
+* `OracleComp.Leakage.traceNoninterference_implies_probLeakFree` converts a coupling proof into
+  equality of trace distributions.
+* `OracleComp.Leakage.probLeakFree_iff_leakageBound_zero` identifies this equality with a
+  leakage bound of zero.
+* `OracleComp.Leakage.leakageBound_triangle` adds the bounds for two consecutive game hops.
+* `OracleComp.Leakage.traceNoninterference_bind` composes trace noninterference through bind.
+* `OracleComp.Leakage.leakageBound_bind_of_trace_only` keeps a leakage bound through bind when
+  both continuations read only the incoming trace and give equal trace distributions on each
+  incoming trace.
 -/
 
 @[expose] public section

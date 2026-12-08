@@ -11,14 +11,24 @@ public import VCVio.OracleComp.OracleQuery
 /-!
 # Basic `HasQuery` Capability
 
-This is the lightweight dependency boundary for the query capability.
-It defines `HasQuery spec m`, exports the bare identifier `query`, and provides
-only the foundational instances for primitive query syntax and monad lifts.
+`HasQuery spec m` says that the monad `m` can make queries to the oracles in `spec`. Code that
+needs only the ability to query, such as a scheme or an adversary, can be written for any such
+`m` and then run in `OracleComp spec`, in a state or writer transformer over it, or in another
+monad with the capability. The bare identifier `query` is exported and means `HasQuery.query`.
 
-Core syntax modules, especially `VCVio.OracleComp.OracleComp`, should import
-this file when they need the class or the bare `query` export.
-Do not add `QueryImpl`, `ProbComp`, or monad-morphism APIs here; those live in
-downstream modules with explicit imports.
+## Main definitions
+
+* `HasQuery spec m`: the class of monads `m` that can query the oracles in `spec`.
+* `HasQuery.instOracleQuery`: the primitive single-query syntax `OracleQuery spec` can query.
+* `HasQuery.instOfMonadLift`: any monad with a lift from `OracleQuery spec` can query. This
+  covers `OracleComp spec`, `OracleSpec.SubSpec` lifts and the standard monad transformers.
+
+## Implementation notes
+
+This file is kept small so that core syntax files, in particular
+`VCVio.OracleComp.OracleComp`, can import it. It contains only the class, the `query` export
+and the instances above. `QueryImpl`, `ProbComp` and monad-morphism APIs belong in files that
+import it.
 -/
 
 @[expose] public section
@@ -50,7 +60,7 @@ lemma instOracleQuery_query (t : spec.Domain) :
       OracleSpec.query t :=
   rfl
 
-/-- Any lawful lift of `OracleQuery spec` into `m` gives query capability in `m`. This is the
+/-- Any lift of `OracleQuery spec` into `m` gives query capability in `m`. This is the
 main bridge that makes `HasQuery` compose with `SubSpec` lifts and standard transformer lifts. -/
 instance (priority := low) instOfMonadLift [MonadLiftT (OracleQuery spec) m] :
     HasQuery spec m where

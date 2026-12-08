@@ -9,15 +9,24 @@ public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import ToMathlib.Control.OptionT
 
 /-!
-# Simulation Semantics through `OptionT` Handlers
+# Simulating `OptionT` computations
 
-Distributivity lemmas for `simulateQ` over `OptionT`-shaped operations
-(`Option.elim`, `Option.elimM`, `OptionT.bind`, `OptionT.lift`).
+A computation in `OptionT (OracleComp spec) α` is an `OracleComp spec (Option α)` that returns
+`none` when it fails. For a handler `impl : QueryImpl spec n`, `simulateQ impl` turns it into a
+computation in `OptionT n α`: `impl` answers the queries, and a failure stays a failure. This file
+proves that `simulateQ` commutes with the `OptionT` operations: `pure`, `failure`, bind,
+`OptionT.lift`, `Option.elim`, `Option.elimM`, `mapM` over lists and vectors, and `forIn` over
+lists. The general theory of `simulateQ` is in `VCVio/OracleComp/SimSemantics/SimulateQ.lean`.
 
-These lemmas appeal to the central `simulateQ` theory in
-`VCVio.OracleComp.SimSemantics.SimulateQ`; the file is grouped under
-`SimSemantics/OptionT/` to mirror the per-transformer organization used for
-`StateT`, `WriterT`, and `ReaderT`.
+## Main statements
+
+* `simulateQ_optionT_bind`: the simulation of an `OptionT` bind is the `OptionT` bind of the
+  simulations.
+* `simulateQ_optionT_list_forIn`: the simulation of an `OptionT` loop over a list is the loop of
+  the simulated bodies.
+* `simulateQ_optionT_forIn_yield_pure_some`, `simulateQ_optionT_forIn_yield_pure_none`: a loop
+  whose simulated bodies all return the accumulator unchanged returns `pure (some init)`, and a
+  loop of pure checks of which one fails returns `pure none`.
 -/
 
 @[expose] public section
@@ -30,6 +39,7 @@ variable {α β γ : Type u}
 
 variable {ι} {spec : OracleSpec ι} {r n : Type u → Type*} [Monad n] (impl : QueryImpl spec n)
 
+/-- `simulateQ` commutes with `Option.elim` on a fixed `Option` value. -/
 @[simp, grind =] lemma simulateQ_option_elim (x : Option α) (my : OracleComp spec β)
     (my' : α → OracleComp spec β) : simulateQ impl (x.elim my my') =
     x.elim (simulateQ impl my) (fun x => simulateQ impl (my' x)) := by
@@ -53,6 +63,8 @@ lemma simulateQ_optionT_failure :
 
 variable [LawfulMonad n]
 
+/-- `simulateQ` commutes with `Option.elimM`, which runs `mx` and continues with `my` on `none`
+and with `my'` on `some`. -/
 @[simp, grind =] lemma simulateQ_option_elimM (mx : OracleComp spec (Option α))
     (my : OracleComp spec β) (my' : α → OracleComp spec β) :
     simulateQ impl (Option.elimM mx my my') =
