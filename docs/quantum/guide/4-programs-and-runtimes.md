@@ -59,10 +59,10 @@ smaller: if two adaptive paths use widths `(2, 1)` and `(3, 2)`, their point bud
 while a width cap of three and two-round bound give six.
 
 Round and point budgets are both instances of the port-charge budget
-`x.IsQueryChargeBound c n`, PolyFun's `IFreeM.IsChargeBound` with call of port `i` costing `c i`:
-`IsTotalQueryBound` charges every port one and `IsPointBound` charges a batch port `(p, k)` its
-width `k`. Width caps use `IFreeM.IsRollBound`. `IsPointBound.bind` adds the budgets of consecutive programs;
-`IsWidthBound.bind` keeps a cap shared by both.
+`x.IsQueryChargeBound c n`, PolyFun's `IFreeM.IsChargeBound` with a call of port `i` costing
+`c i`: `IsTotalQueryBound` charges every port one and `IsPointBound` charges a batch port
+`(p, k)` its width `k`. Width caps use `IFreeM.IsRollBound`. `IsPointBound.bind` adds the
+budgets of consecutive programs; `IsWidthBound.bind` keeps a cap shared by both.
 
 ## Sequentializing batches
 
@@ -89,9 +89,10 @@ of `x` spends at most `n` when a batch `(p, k)` costs `c p * k`, then every path
 `x.sequentialize I` spends at most `n` when a call of `p` costs `c p`.
 `IsPointBound.sequentialize` is the case `c = 1`, turning a point bound `n` into the same total
 query bound `n`, and `IsQueryChargeBound.isQueryBoundAt_sequentialize` is the indicator case for
-one base port. `IsTotalQueryBound.sequentialize` combines a round bound `r` and width cap `k` directly into
-a sequential query bound `k * r`. Together with the law equality, these certificates let a
-sequential theorem over `LocalSig.instruments` apply at the flattened point budget. A theorem
+one base port. `IsTotalQueryBound.sequentialize` combines a round bound `r` and width cap `k`
+directly into a sequential query bound `k * r`. Together with the law equality, these
+certificates let a sequential theorem over `LocalSig.instruments` apply at the flattened point
+budget. A theorem
 restricted to a particular gate signature or local-operation cost bound needs a separate
 transport for those restrictions. The certificates count oracle queries; they do not account
 for the local operations or relabellings introduced by the translation. A width-zero batch
