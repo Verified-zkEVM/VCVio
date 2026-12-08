@@ -327,8 +327,9 @@ theorem prEvent_bind_mono_of_support
     [OracleSpec.AnswerMeasure spec]
     (mx : OracleComp spec α) (f g : α → OracleComp spec Prop)
     (h : ∀ a ∈ support mx, prEvent (f a) ≤ prEvent (g a)) :
-    prEvent (mx >>= f) ≤ prEvent (mx >>= g) :=
-  evalDist_bind_apply_mono_of_support mx f g (measurableSet_singleton True) h
+    prEvent (mx >>= f) ≤ prEvent (mx >>= g) := by
+  simp only [prEvent_def] at h ⊢
+  exact evalDist_bind_apply_mono_of_support mx f g (measurableSet_singleton True) h
 
 /-- Continuation events with equal probability on every possible output give equal
 composed event probabilities. The common result needs no measurable space. -/
@@ -337,8 +338,9 @@ theorem prEvent_bind_congr_of_support
     [OracleSpec.AnswerMeasure spec]
     (mx : OracleComp spec α) (f g : α → OracleComp spec Prop)
     (h : ∀ a ∈ support mx, prEvent (f a) = prEvent (g a)) :
-    prEvent (mx >>= f) = prEvent (mx >>= g) :=
-  evalDist_bind_apply_congr_of_support mx f g (measurableSet_singleton True) h
+    prEvent (mx >>= f) = prEvent (mx >>= g) := by
+  simp only [prEvent_def] at h ⊢
+  exact evalDist_bind_apply_congr_of_support mx f g (measurableSet_singleton True) h
 
 /-- Continuations equal in distribution on every possible output of a common draw
 give binds equal in distribution. -/

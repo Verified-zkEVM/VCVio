@@ -97,8 +97,7 @@ theorem evalDist_bind_ite {α β : Type} [MeasurableSpace β]
       intro x
       by_cases hx : p x <;> simp [hx]
     _ = _ := by
-      rw [evalDist_bind_prop, prEvent_not_eq_apply_false]
-      rfl
+      rw [evalDist_bind_prop, prEvent_not_eq_apply_false, evalDist_singleton_true]
 
 /-- Measurable selector measures and branch measures give a measurable conditional family.
 The family can be bundled by `evalDistKernel`; discarded source values need no measurable space.
@@ -141,8 +140,7 @@ theorem prEvent_bind_ite {α β : Type} (mx : m α) (p : α → Prop) [Decidable
   rw [prEvent_def, map_bind]
   simp_rw [apply_ite (Functor.map q)]
   rw [evalDist_bind_ite]
-  simp only [add_apply, smul_apply, smul_eq_mul]
-  rfl
+  simp only [add_apply, smul_apply, smul_eq_mul, evalDist_singleton_true]
 
 /-- A continuation event that is constant on an observed condition and zero otherwise factors
 through that condition's probability. The reference event may have a different output type. -/

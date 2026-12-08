@@ -3,6 +3,14 @@ module
 public meta import Lean
 public meta import Examples.Widgets.GameHop.Model
 
+/-!
+# Hints for game-hop diagrams
+
+The attributes `game_hop_hide`, `game_hop_focus`, `game_hop_title` and `game_hop_kind` record how
+an inferred diagram should treat a declaration, in a scoped environment extension. Diagram
+inference does not apply these hints yet.
+-/
+
 public meta section
 
 namespace VCVioWidgets
@@ -61,7 +69,7 @@ syntax (name := gameHopFocusAttr) "game_hop_focus" : attr
 /-- Set the title used to display a declaration in a game diagram. -/
 syntax (name := gameHopTitleAttr) "game_hop_title" str : attr
 /-- Set the node kind used to display a declaration in a game diagram. -/
-syntax (name := gameHopKindAttr) "game_hop_kind" ("game" <|> "hybrid" <|> "endpoint" <|> "result") : attr
+syntax (name := gameHopKindAttr) "game_hop_kind" (&"game" <|> &"hybrid" <|> &"endpoint" <|> &"result") : attr
 
 private def addHintUpdate (update : GameHopHintUpdate) (kind : AttributeKind) :
     AttrM Unit := do
