@@ -1,15 +1,86 @@
-Import `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels` for chronological
-weighted execution. In `GroupModel.LinearFunctional`, use `weightedLabelOracle`,
-`weightedLabelTargetProgram`, `weightedValue`, and their table and linearity lemmas in place
-of the corresponding Proximity-specific definitions. The reply log has type `List (I ⊕ M)`.
-Use `Proximity.AGM.rawSpec F Slot G₁ dimension` in Proximity programs. In a scheme-independent
-lemma, use `weightedInterfaceSpec I M G`. The cover and scalar-table lemmas for the public
-handler and final target are now named after `weightedLabelOracle` and
-`weightedLabelTargetProgram` in `GroupModel.LinearFunctional`. Its
-`indexedWeightedExtractionProgram_evalDistEq_labelTable` gives the joint extraction law.
+# Shared weighted execution
 
-For a representation that ignores the label, use `indexedWeightedExtractionProgram` with
-`fun _ => sign`, `fun _ => hashRep`, and `fun _ => signRep`. The indexed oracle, table and
-cover lemmas take the same callbacks. Import `IndexedWeightedExecution` in the same module
-namespace for the indexed API. Use `Proximity.Admissible` for the slot-use predicate. Omit
-the final bijectivity argument from `Proximity.affineCollisionProbability_eq`.
+Proximity, OOPS and SynchronizedPS now run one extraction program,
+`indexedWeightedExtractionProgram`. The Proximity-specific copy and the
+message-independent `weighted*` wrappers are gone. Names below are in
+`GroupModel.LinearFunctional` unless a namespace is given.
+
+## Modules
+
+Both modules are deleted.
+
+| Old import | New import |
+|---|---|
+| `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution` | `VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution` |
+| `VCVio.Schemes.Proximity.Weighted` | `VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels` |
+
+## Message-independent wrappers
+
+The indexed declarations take the same arguments, with `fun _ =>` in front of each callback
+that ignored the message or label:
+
+```lean
+-- before
+weightedExtractionProgram terms target hash sign hashRep signRep initial oa
+-- after
+indexedWeightedExtractionProgram terms target hash (fun _ => sign)
+  (fun _ => hashRep) (fun _ => signRep) initial oa
+```
+
+| Old declaration | New declaration |
+|---|---|
+| `weightedOracle` | `indexedWeightedOracle` |
+| `weightedExtractionProgram` | `indexedWeightedExtractionProgram` |
+| `weightedTableOracle` | `indexedWeightedTableOracle` |
+| `weightedTableOracle_run_eq` | `indexedWeightedTableOracle_run_eq` |
+| `weightedExtractionProgram_table` | `indexedWeightedExtractionProgram_table` |
+| `weightedExtractionProgram_covered` | `indexedWeightedExtractionProgram_covered` |
+| `weightedExtractionProgram_evalDistEq_finite_table` | `indexedWeightedExtractionProgram_evalDistEq_finite_table` |
+
+`indexedWeightedExtractionProgram` is no longer `@[reducible]`. A `simp` call that relied on
+unfolding it must name it, for example
+`simp [hashReduction, reductionRun, indexedWeightedExtractionProgram]`.
+
+## `Proximity.Weighted`
+
+Chronological execution with labelled replies is now `weightedLabelOracle` and
+`weightedLabelTargetProgram`. Both are abbreviations of the indexed declarations with
+`(fun _ => sign) (fun i _ => .inl i) (fun m _ => .inr m)`, so a `simp` set that unfolds
+`weightedLabelTargetProgram` must also name `indexedWeightedExtractionProgram`.
+
+| Old name | New name |
+|---|---|
+| `Proximity.Weighted.interfaceSpec I M G` | `weightedInterfaceSpec I M G` |
+| `Proximity.Weighted.Transcript I M` | `List (I ⊕ M)` |
+| `Proximity.Weighted.value`, `value_map` | `weightedValue`, `weightedValue_map` |
+| `Proximity.AGM.value_pair`, `value_affine` | `weightedValue_pair`, `weightedValue_affine` |
+| `Proximity.Weighted.oracle` | `weightedLabelOracle` |
+| `Proximity.Weighted.oracle_run_random`, `oracle_run_hash`, `oracle_run_sign` | `weightedLabelOracle_run_random`, `weightedLabelOracle_run_hash`, `weightedLabelOracle_run_sign` |
+| `Proximity.Weighted.oracle_table`, `oracle_covered`, `oracle_scalar_table` | `weightedLabelOracle_table`, `weightedLabelOracle_covered`, `weightedLabelOracle_scalar_table` |
+| `Proximity.Weighted.oracle_apply` | removed; use the three `weightedLabelOracle_run_*` lemmas, or `indexedWeightedOracle_apply` after unfolding `weightedLabelOracle` |
+| `Proximity.Weighted.targetProgram` | `weightedLabelTargetProgram` |
+| `Proximity.Weighted.targetProgram_table`, `targetProgram_covered`, `targetProgram_scalar_table` | `weightedLabelTargetProgram_table`, `weightedLabelTargetProgram_covered`, `weightedLabelTargetProgram_scalar_table` |
+| `Proximity.Weighted.extractionProgram_evalDistEq_finite_table` | `indexedWeightedExtractionProgram_evalDistEq_labelTable` |
+| `Proximity.Weighted.replyPredicate` | `weightedReplyPredicate` |
+| `Proximity.Weighted.fixedRun_count_le` | removed; `weightedLabelRun_count_le` bounds the count on the support of the lazy run `(simulateQ (weightedLabelOracle terms hash sign) oa).run []` |
+
+`indexedWeightedExtractionProgram_evalDistEq_labelTable` takes the same callbacks as the
+indexed program, so wrap the old label-independent ones:
+
+```lean
+-- before
+Proximity.Weighted.extractionProgram_evalDistEq_finite_table terms S target
+  hash sign hashRep signRep initial oa h fallback
+-- after
+indexedWeightedExtractionProgram_evalDistEq_labelTable terms S target
+  hash (fun _ => sign) (fun _ => hashRep) (fun _ => signRep) initial oa h fallback
+```
+
+The conclusion also has the indexed form, `hashRep i (ρ i)` and `signRep m (weightedValue ρ (terms m))`.
+
+## Other changes
+
+| Old | New |
+|---|---|
+| `Proximity.admissible` | `Proximity.Admissible` |
+| `Proximity.affineCollisionProbability_eq A qh qs hq hg₁` | `Proximity.affineCollisionProbability_eq A qh qs hq` |
