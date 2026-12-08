@@ -9,11 +9,12 @@ public import PolyFun.IPFunctor.Free.Lens
 public import VCVio.Quantum.Oracle.Emulated
 
 /-!
-# Total call budgets
+# Port-charge and total call budgets
 
-The budget is PolyFun's `IPFunctor.IFreeM.IsChargeBound`: every oracle call consumes one unit,
-independently of its port. Local operations consume none.
-Left injection into a sum signature preserves the tree and its execution weights.
+`QuantumComp.IsQueryChargeBound` is PolyFun's `IPFunctor.IFreeM.IsChargeBound` at a natural-number
+charge on oracle ports; local operations are free. The total call budget
+`QuantumComp.IsTotalQueryBound` charges every port one, and a per-port budget charges an
+indicator. Left injection into a sum signature preserves the tree and its execution weights.
 -/
 
 public section
@@ -29,60 +30,139 @@ namespace QuantumComp
 variable {L : LocalSig.{u, v}} {s : QuantumOracleSpec.{u₁, v₁}}
   {t : QuantumOracleSpec.{u₂, v₁}} {X : QReg → Type w} {Y : QReg → Type w₁} {A : QReg}
 
+/-! ## Port-charge budgets -/
+
+/-- Charge an oracle call by its port, and charge local operations zero. -/
+@[expose]
+def Cmd.portCharge (c : s.Port → ℕ) : {A : QReg} → Cmd L s A → ℕ
+  | _, .prim _ => 0
+  | _, .query i _ _ => c i
+
+/-- A local operation has port charge zero. -/
+@[simp]
+theorem Cmd.portCharge_prim (c : s.Port → ℕ) (o : L.Op A) :
+    (Cmd.prim o : Cmd L s A).portCharge c = 0 :=
+  rfl
+
+/-- An oracle call is charged by its port. -/
+@[simp]
+theorem Cmd.portCharge_query (c : s.Port → ℕ) (i : s.Port) (E : QReg) (e : A ≃ s.In i × E) :
+    (Cmd.query i E e : Cmd L s A).portCharge c = c i :=
+  rfl
+
+/-- Every execution prefix spends at most `n` in oracle-port charges, including zero-weight
+branches and calls with no possible answer. -/
+@[expose]
+def IsQueryChargeBound (x : QuantumComp L s X A) (c : s.Port → ℕ) (n : ℕ) : Prop :=
+  IFreeM.IsChargeBound x (fun _ cmd ↦ cmd.portCharge c) n
+
+/-- Returning spends no port charge. -/
+@[simp]
+theorem isQueryChargeBound_pure (a : X A) (c : s.Port → ℕ) (n : ℕ) :
+    (QuantumComp.pure a : QuantumComp L s X A).IsQueryChargeBound c n :=
+  IFreeM.isChargeBound_pure a n
+
+/-- Local operations preserve the charge budget on every continuation. -/
+@[simp]
+theorem isQueryChargeBound_primBind_iff (o : L.Op A)
+    (next : (b : L.Outcome o) → QuantumComp L s X (L.next o b))
+    (c : s.Port → ℕ) (n : ℕ) :
+    (primBind o next).IsQueryChargeBound c n ↔ ∀ b, (next b).IsQueryChargeBound c n := by
+  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L s)
+    (c := fun _ cmd ↦ cmd.portCharge c) (.prim o) (onDown next) n).trans ?_
+  simp only [Cmd.portCharge, Nat.zero_le, Nat.sub_zero, true_and]
+  exact ULift.forall
+
+/-- A call spends its port charge and each continuation fits in the residual budget. -/
+@[simp]
+theorem isQueryChargeBound_queryBind_iff (i : s.Port) (E : QReg)
+    (e : A ≃ s.In i × E)
+    (next : s.Result i → QuantumComp L s X (QReg.of (s.Out i × E)))
+    (c : s.Port → ℕ) (n : ℕ) :
+    (queryBind i E e next).IsQueryChargeBound c n ↔
+      c i ≤ n ∧ ∀ r, (next r).IsQueryChargeBound c (n - c i) := by
+  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L s)
+    (c := fun _ cmd ↦ cmd.portCharge c) (.query i E e) (onDown next) n).trans ?_
+  exact and_congr_right' ULift.forall
+
+/-- A port-charge budget may be increased. -/
+theorem IsQueryChargeBound.mono {x : QuantumComp L s X A} {c : s.Port → ℕ}
+    {n m : ℕ} (hx : x.IsQueryChargeBound c n) (hnm : n ≤ m) :
+    x.IsQueryChargeBound c m :=
+  IFreeM.IsChargeBound.mono hx hnm
+
+/-- Port-charge budgets add under sequencing, including dependent final registers. -/
+theorem IsQueryChargeBound.bind {x : QuantumComp L s X A}
+    {next : ∀ B, X B → QuantumComp L s Y B}
+    {c : s.Port → ℕ} {n m : ℕ} (hx : x.IsQueryChargeBound c n)
+    (hn : ∀ B a, (next B a).IsQueryChargeBound c m) :
+    (x.bind next).IsQueryChargeBound c (n + m) := by
+  rw [bind_eq_iFreeM_bind]
+  exact IFreeM.isChargeBound_bind hx hn
+
+/-- Charging one port one and the others zero is the budget on that port. -/
+theorem isQueryChargeBound_ite_iff [DecidableEq s.Port] (x : QuantumComp L s X A)
+    (i : s.Port) (n : ℕ) :
+    x.IsQueryChargeBound (fun j ↦ if j = i then 1 else 0) n ↔ x.IsQueryBoundAt i n := by
+  induction x using QuantumComp.inductionOn generalizing n with
+  | pure _ _ => exact Iff.rfl
+  | primBind _ o k ih =>
+    rw [isQueryChargeBound_primBind_iff, isQueryBoundAt_primBind_iff]
+    exact forall_congr' fun b ↦ ih b n
+  | queryBind _ j B e k ih =>
+    rw [isQueryChargeBound_queryBind_iff, isQueryBoundAt_queryBind_iff]
+    by_cases h : j = i <;> simp [h, Nat.succ_le_iff, ih]
+
+/-! ## Total call budgets -/
+
 /-- The charge of a command: one for a query and zero for a local operation. -/
 @[expose]
-def Cmd.queryCharge : {A : QReg} → Cmd L s A → ℕ
-  | _, .prim _ => 0
-  | _, .query _ _ _ => 1
+def Cmd.queryCharge (cmd : Cmd L s A) : ℕ :=
+  cmd.portCharge fun _ ↦ 1
 
-/-- Every path makes at most `n` oracle calls in total, including zero-weight paths. -/
+/-- Every path makes at most `n` oracle calls in total, including zero-weight paths. This is
+the port-charge budget charging every port one. -/
 @[expose]
 def IsTotalQueryBound (x : QuantumComp L s X A) (n : ℕ) : Prop :=
-  IFreeM.IsChargeBound x (fun _ c ↦ c.queryCharge) n
+  x.IsQueryChargeBound (fun _ ↦ 1) n
+
+/-- Charging every port one is the total oracle-call budget. -/
+theorem isQueryChargeBound_one_iff (x : QuantumComp L s X A) (n : ℕ) :
+    x.IsQueryChargeBound (fun _ ↦ 1) n ↔ x.IsTotalQueryBound n :=
+  Iff.rfl
 
 /-- Returning consumes no calls. -/
 @[simp]
 theorem isTotalQueryBound_pure (a : X A) (n : ℕ) :
     (QuantumComp.pure a : QuantumComp L s X A).IsTotalQueryBound n :=
-  IFreeM.isChargeBound_pure a n
+  isQueryChargeBound_pure a _ n
 
 /-- Local operations preserve the available budget. -/
 @[simp]
 theorem isTotalQueryBound_primBind_iff (o : L.Op A)
     (k : (b : L.Outcome o) → QuantumComp L s X (L.next o b)) (n : ℕ) :
-    (primBind o k).IsTotalQueryBound n ↔ ∀ b, (k b).IsTotalQueryBound n := by
-  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L s)
-    (c := fun _ c ↦ c.queryCharge) (.prim o) (onDown k) n).trans ?_
-  simp only [Cmd.queryCharge, Nat.zero_le, Nat.sub_zero, true_and]
-  exact ULift.forall
+    (primBind o k).IsTotalQueryBound n ↔ ∀ b, (k b).IsTotalQueryBound n :=
+  isQueryChargeBound_primBind_iff o k _ n
 
 /-- Every query consumes one call, regardless of its port. -/
 @[simp]
 theorem isTotalQueryBound_queryBind_iff (i : s.Port) (B : QReg) (e : A ≃ s.In i × B)
     (k : s.Result i → QuantumComp L s X (QReg.of (s.Out i × B))) (n : ℕ) :
     (queryBind i B e k).IsTotalQueryBound n ↔
-      0 < n ∧ ∀ r, (k r).IsTotalQueryBound (n - 1) := by
-  refine (IFreeM.isChargeBound_liftBind_iff (P := toIPFunctor L s)
-    (c := fun _ c ↦ c.queryCharge) (.query i B e) (onDown k) n).trans ?_
-  exact and_congr Nat.succ_le_iff ULift.forall
+      0 < n ∧ ∀ r, (k r).IsTotalQueryBound (n - 1) :=
+  (isQueryChargeBound_queryBind_iff i B e k _ n).trans (and_congr_left' Nat.succ_le_iff)
 
 /-- Increasing a total call budget preserves the bound. -/
 theorem IsTotalQueryBound.mono {x : QuantumComp L s X A} {n m : ℕ}
     (hx : x.IsTotalQueryBound n) (h : n ≤ m) : x.IsTotalQueryBound m :=
-  IFreeM.IsChargeBound.mono hx h
+  IsQueryChargeBound.mono hx h
 
 /-- Total call budgets add under sequencing. -/
 theorem IsTotalQueryBound.bind {x : QuantumComp L s X A}
     {k : ∀ B, X B → QuantumComp L s Y B} {n m : ℕ}
     (hx : x.IsTotalQueryBound n) (hk : ∀ B a, (k B a).IsTotalQueryBound m) :
-    (x.bind k).IsTotalQueryBound (n + m) := by
-  have hbind : x.bind k = IFreeM.bind x k := by
-    clear hx
-    induction x using IFreeM.inductionOn with
-    | pure _ _ => rfl
-    | liftBind _ c r ih => exact congrArg (IFreeM.liftBind c) (funext ih)
-  rw [hbind]
-  exact IFreeM.isChargeBound_bind hx hk
+    (x.bind k).IsTotalQueryBound (n + m) :=
+  IsQueryChargeBound.bind hx hk
 
 /-- On a single port, the per-port and total budgets coincide. -/
 theorem isTotalQueryBound_iff_isQueryBound [Unique s.Port] (x : QuantumComp L s X A) (n : ℕ) :
@@ -136,7 +216,7 @@ theorem liftOrdinary_queryBind (i : s.Port) (B : QReg) (e : A ≃ s.In i × B)
 @[simp]
 theorem isTotalQueryBound_liftOrdinary_iff (x : QuantumComp L s X A) (n : ℕ) :
     (x.liftOrdinary (t := t)).IsTotalQueryBound n ↔ x.IsTotalQueryBound n := by
-  unfold IsTotalQueryBound IFreeM.IsChargeBound liftOrdinary IFreeM.mapLens
+  unfold IsTotalQueryBound IsQueryChargeBound IFreeM.IsChargeBound liftOrdinary IFreeM.mapLens
   refine (IFreeM.isRollBound_reindex_iff ordinaryLens.toReindexing (fun _ value ↦ value)
     (fun _ c ↦ by cases c <;> exact fun answer ↦ ⟨answer, rfl⟩) x n).trans ?_
   exact IFreeM.isRollBound_congr (fun _ c _ ↦ by cases c <;> rfl)
@@ -274,13 +354,20 @@ namespace Quantum.QComp
 
 variable {spec : QuantumOracleSpec.{u₁, v₁}} {A B C : QReg} {α β : Type w}
 
+/-- Local subinstruments preserve the port-charge budget of each continuation. -/
+@[simp]
+theorem isQueryChargeBound_act_bind_iff (p : SubInstrument A B β)
+    (k : β → QComp spec B C α) (c : spec.Port → ℕ) (n : ℕ) :
+    ((act p).bind k).IsQueryChargeBound c n ↔ ∀ b, (k b).IsQueryChargeBound c n := by
+  rw [act_bind, QuantumComp₂.primBind]
+  exact QuantumComp.isQueryChargeBound_primBind_iff _ _ _ _
+
 /-- Local subinstruments preserve the total oracle-call budget of each continuation. -/
 @[simp]
 theorem isTotalQueryBound_act_bind_iff (p : SubInstrument A B β)
     (k : β → QComp spec B C α) (n : ℕ) :
-    ((act p).bind k).IsTotalQueryBound n ↔ ∀ b, (k b).IsTotalQueryBound n := by
-  rw [act_bind, QuantumComp₂.primBind]
-  exact QuantumComp.isTotalQueryBound_primBind_iff _ _ _
+    ((act p).bind k).IsTotalQueryBound n ↔ ∀ b, (k b).IsTotalQueryBound n :=
+  isQueryChargeBound_act_bind_iff p k _ n
 
 end Quantum.QComp
 
@@ -289,14 +376,24 @@ namespace Quantum.QuantumComp₂
 variable {spec : QuantumOracleSpec.{u₁, v₁}} {L : LocalSig.{u, v}}
   {A B : QReg} {α : Type w}
 
+/-- A fixed-register query spends its port charge before its outcome-selected continuation. -/
+@[simp]
+theorem isQueryChargeBound_query_bind_iff (p : spec.Port) (E : QReg)
+    (e : A ≃ spec.In p × E)
+    (k : spec.Result p → QuantumComp₂ L spec (QReg.of (spec.Out p × E)) B α)
+    (c : spec.Port → ℕ) (n : ℕ) :
+    ((query p E e).bind k).IsQueryChargeBound c n ↔
+      c p ≤ n ∧ ∀ r, (k r).IsQueryChargeBound c (n - c p) := by
+  rw [query_bind, queryBind]
+  exact QuantumComp.isQueryChargeBound_queryBind_iff _ _ _ _ _ _
+
 /-- A fixed-register query consumes one call before its outcome-selected continuation. -/
 @[simp]
 theorem isTotalQueryBound_query_bind_iff (p : spec.Port) (E : QReg)
     (e : A ≃ spec.In p × E)
     (k : spec.Result p → QuantumComp₂ L spec (QReg.of (spec.Out p × E)) B α) (n : ℕ) :
     ((query p E e).bind k).IsTotalQueryBound n ↔
-      0 < n ∧ ∀ r, (k r).IsTotalQueryBound (n - 1) := by
-  rw [query_bind, queryBind]
-  exact QuantumComp.isTotalQueryBound_queryBind_iff _ _ _ _ _
+      0 < n ∧ ∀ r, (k r).IsTotalQueryBound (n - 1) :=
+  (isQueryChargeBound_query_bind_iff p E e k _ n).trans (and_congr_left' Nat.succ_le_iff)
 
 end Quantum.QuantumComp₂

@@ -10,10 +10,11 @@ public import HashSig.SLHDSA.SHAKE128s.Bridge.Wire.Defs
 /-!
 # Fixed-context wire keys and signing logs
 
-Generated keys share their public seed and root. At those keys the fixed-context signer
-returns precisely the wire signature inside `some`, and the signing transcript retains every
-returned pair under context attachment. These identities relate returned-pair freshness and
-strict verification at their shared oracle interface.
+Attaching one valid context to every entry of a wire signing log, with each reply marked as
+successful, preserves concatenation and returned-pair freshness. A valid fixed context never makes
+the FIPS signer return `none`. When the public key is the one its secret key carries, the FIPS
+signer returns exactly the wire signer's signature at the encoded public key, inside `some`. At an
+encoded key both strict verifiers run the same program.
 -/
 
 public section
@@ -51,25 +52,6 @@ theorem fresh_fixedContextLog_iff (ctx : SLHDSA.Security.PureContext)
     subst message
     subst answer
     exact fresh sourceMember
-
-/-- Every possible internal key-generation output stores its public seed and root in both keys. -/
-theorem internal_keygen_consistent (keys : PublicKeyCore FIPS205.core × SecretKeyCore FIPS205.core)
-    (member : keys ∈ support FIPS205.internal.keygen) :
-    keys.1 = FIPS205.SecretKeyCore.publicKey keys.2 := by
-  simp only [FIPS205.internal, SLHDSA.Security.shakeRomScheme, SignatureAlg.map_keygen,
-    SLHDSA.Security.romScheme, SLHDSA.Security.romKeygenAt, simulateQ_bind, simulateQ_pure,
-    mem_support_bind_iff, mem_support_pure_iff] at member
-  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := member
-  rfl
-
-/-- The challenger-generated public key is the public key carried by its secret key. -/
-theorem keygen_consistent (keys : SecretKeyCore FIPS205.core × PublicKeyCore FIPS205.core)
-    (member : keys ∈ support FIPS205.scheme.keygen) :
-    keys.2 = FIPS205.SecretKeyCore.publicKey keys.1 := by
-  change keys ∈ support ((fun pair => (pair.2, pair.1)) <$> FIPS205.internal.keygen) at member
-  rw [support_map] at member
-  obtain ⟨pair, member, rfl⟩ := member
-  exact internal_keygen_consistent pair member
 
 /-- At consistent keys, external signing returns exactly the byte-wire signing reply in `some`. -/
 theorem fixedContext_sign_eq_wire_sign (ctx : SLHDSA.Security.PureContext)

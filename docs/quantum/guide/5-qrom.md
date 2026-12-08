@@ -94,9 +94,9 @@ staged for upstreaming to QuantumFoundations; runtime signatures and simulations
 receive answers from the same random oracle. Identifying the parallel oracle with an oracle for
 `xs ↦ H ∘ xs` is algebraic: sampling `H` induces a generally correlated law on these derived
 functions, rather than the uniform law on all functions between the product spaces.
-A width-zero call is the identity. Program-level translation into sequential queries,
-with exact point-budget transfer, is provided by `Comp/Sequentialize.lean` as described in
-[guide 4](4-programs-and-runtimes.md#sequentializing-batches).
+A width-zero call is the identity. `Comp/Sequentialize.lean` translates batch programs into
+sequential programs. A point bound on the batch program gives a query bound on its translation.
+[Sequentializing batches](4-programs-and-runtimes.md#sequentializing-batches)
 
 `Oracle/Sequentialize.lean` connects that translation to the QROM. For an arbitrary source
 local interpretation `I`, `qromEvalDist_sequentialize` states
@@ -194,13 +194,12 @@ square-root hybrid argument. Its query-union weights come from the reference exe
 the same on both sides. Arbitrary measurements and trace loss are allowed.
 The search proofs use `Comp/ChargeWeight.lean` for total point weights and the analytic
 cutoff and square-root aggregation helpers in `Foundations/Hybrid.lean`. The latter imports
-only QuantumFoundations and is staged for that dependency. `Comp/HybridBudget.lean` supplies
-additional total-call and width-cap estimates; the search proofs do not depend on that API.
-Its cutoff counts all ports together, avoiding a sum of separate per-port maxima.
+only QuantumFoundations and is staged for that dependency. The point-weight cutoff counts all
+ports together, avoiding a sum of separate per-port maxima.
 
-`Comp/ChargeWeight.lean` exposes `IsQueryChargeBound` for natural-number port charges.
-If a query weight is at most its port charge times its input trace,
-`totalWeight_le_of_isQueryChargeBound` bounds all query weights together by the pathwise budget
+`Comp/ChargeWeight.lean` bounds query weights under the port-charge budget
+`IsQueryChargeBound` of `Comp/TotalQueryBound.lean`. If a query weight is at most its port
+charge times its input trace, `totalWeight_le_of_isQueryChargeBound` bounds all query weights together by the pathwise budget
 times the initial trace. Local steps cost zero. Zero-charge calls are allowed, and calls with
 no possible answer still spend their charge before aborting. Charging each port one recovers
 the total call budget; charging batch widths recovers `IsPointBound` and
@@ -222,10 +221,16 @@ For example, adaptive two-round profiles `(0, 2)` and `(1, 1)` both have `q = Q 
 The width-cap theorem `markedSearchAdvantage_le` follows by taking `Q = k * q`, recovering
 `min 1 ((1 + 2 * q * sqrt k)^2 / N)`. The result allows entangled
 query slots, duplicate inputs, mixed states, subnormalized states and width-zero calls. At
-`q = 0` or `Q = 0`, the guessing term gives `1 / N`. Failure and postselection retain their missing mass;
-the success probability is never renormalized on survival.
+`q = 0` or `Q = 0`, the guessing term gives `1 / N`. Failure and postselection retain their
+missing mass; the success probability is never renormalized on survival.
 The proof sums singleton union weights over all marks in the mark-independent zero-oracle
 reference execution before aggregating the square-root errors.
+
+For width-one rounds (`Q = q`) the bound is `(2q + 1)^2 / N`. Zalka's exact optimum for
+`q` sequential queries is `sin²((2q + 1)θ)` with `sin θ = 1 / sqrt N`, and
+`sin((2q + 1)θ) ≤ (2q + 1) sin θ`, so the bound lies above it with the same leading constant.
+For example, one query on 16 inputs succeeds with probability about `0.473`, against the bound
+`9 / 16`; on 4 inputs one Grover query succeeds with probability one, which the `min 1` admits.
 
 This is the unique-mark oracle experiment. Exact sums of square roots for deterministic width
 profiles and changing-property compressed-oracle bounds remain separate work.
@@ -241,9 +246,7 @@ any preimage; those are different games.
 
 `preimageSearchAdvantage_le_of_isPointBound` proves
 
-\[
- p \le \min\left(1,\;\frac{(1+2\sqrt{qQ})^2}{|Y|}\right)
-\]
+$$p\ \leq\ \min\!\left(1,\frac{(1+2\sqrt{qQ})^2}{|Y|}\right)$$
 
 under `x.IsTotalQueryBound q` and `x.IsPointBound Q`. The width-cap corollary,
 `preimageSearchAdvantage_le`, gives `min 1 ((1 + 2q * sqrt k)^2 / |Y|)`.

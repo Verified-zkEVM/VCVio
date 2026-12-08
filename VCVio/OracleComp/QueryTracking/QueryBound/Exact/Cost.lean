@@ -9,11 +9,23 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Exact
 public import VCVio.OracleComp.QueryTracking.WriterCost.LawfulAttach
 
 /-!
-# Structural counts imply unit costs on support
+# Exact query counts give exact unit costs
 
-A branch-uniform certificate gives an exact unit cost on every reachable interpreted result.
-The source-index and runtime universes are independent. Only lawful attachment is required;
-this one-way statement neither supplies reachable outputs nor recovers a structural certificate.
+This file connects the exact query count `OracleComp.QueryBound.ExactQueryCount`, defined in
+`VCVio/OracleComp/QueryTracking/QueryBound/Exact.lean`, to the cost of a run. The handler
+`impl.withUnitCost` writes a cost of `1` for each query in an `AddWriterT ℕ m` writer and then
+answers the query with `impl`. If `oa` makes exactly `n` queries on every path, every reachable
+result of `simulateQ impl.withUnitCost oa` carries cost `n` (`AddWriterT.QueryCostExactly`).
+
+The handler monad `m` needs only `LawfulMonadAttach`, which traces every reachable result of a bind
+back to reachable results of its two parts. The statement goes one way. It does not show that any
+result is reachable, and it does not derive an exact query count from an exact cost. The index
+type of `spec` and the universe of `m` are arbitrary.
+
+## Main statements
+
+* `OracleComp.QueryBound.ExactQueryCount.queryCostExactly`: a program that makes exactly `n`
+  queries on every path costs exactly `n` on every reachable result under `impl.withUnitCost`.
 -/
 
 public section
@@ -21,7 +33,8 @@ open OracleComp OracleSpec
 
 namespace OracleComp.QueryBound.ExactQueryCount
 
-/-- A structural count is exact on every reachable unit-cost runtime result. -/
+/-- If `computation` makes exactly `count` queries on every path, then every reachable result of
+its run under the unit-cost handler `impl.withUnitCost` carries cost `count`. -/
 theorem queryCostExactly.{i, z} :
   ∀ {ι : Type i} {spec : OracleSpec.{i, 0} ι} {m : Type → Type z}
     [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]

@@ -13,54 +13,94 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 /-!
 # Single-function, distinct-tweak, multi-target undetectability (SM-DT-UD)
 
-SM-DT-UD asks an adversary to distinguish sampled images of one tweakable hash from samples of an
-explicit output distribution. The public seed is sampled by the experiment and withheld while the
-adversary selects target tweaks through the challenge oracle and evaluates the shared hash
-collection. The seed is revealed only after those oracles have been removed, and the adversary then
-names the world it was answered from.
-
-Shortened to `SM-UD` in the prose below; the declaration names keep the full label.
+This file defines SM-DT-UD for a tweakable hash `th`, in the presentation that rejects an invalid
+query when it arrives. SM-DT-UD asks an adversary to distinguish sampled images of `th` from
+samples of an explicit output distribution. The experiment samples a public seed
+`pk ← th.seedGen` and withholds it while the adversary, in the phase `pick`, selects target tweaks
+through the challenge oracle and evaluates the shared hash collection. The experiment reveals the
+seed only after it has removed those oracles, and the adversary, in the phase `distinguish`, then
+outputs a bit naming the world that answered it.
 
 In the real world, a challenge at `t` samples `x ← inputGen` from the subspace `M'` and returns
 `th.eval pk t (emb x)`. In the ideal world it returns `y ← outputGen`. The two worlds differ in
-nothing else: `SM_DT_UD_response` is the only world-indexed definition, and the tweak discipline,
-the recording, and the refusal test are shared.
+nothing else: `TweakableHash.SM_DT_UD_response` is the only definition that depends on the world,
+and the tweak discipline, the recording and the refusal test are shared. The experiment
+`TweakableHash.SM_DT_UD_Experiment world adv` outputs the adversary's bit, and the advantage
+`TweakableHash.SM_DT_UD_Advantage` is the distinguishing advantage
+`|Pr[real = true] - Pr[ideal = true]|` of the two worlds (HK22 Def. 4, DKKW25 Def. 5), computed as
+`MeasureTheory.Measure.boolDist` of the two output distributions.
 
-The tweak discipline is enforced on arrival. The challenge oracle answers `Option Y` and returns
-`none` — the source's `⊥` — when the target cap is reached, when the queried tweak already occurs
-in the challenge history, or when it has been spent on the collection oracle; a refused query
-leaves the state untouched and **draws nothing**, so refusal consumes no randomness in either
-world. The two worlds' refusal behaviour is literally the same term, including its sampling cost,
-as pinned by `SM_DT_UD_challengeOracle_run_of_refused`. See `TweakableHash.collectionOracle` for
-why the restrictions live in the oracles rather than in the winning condition, and
-`TweakableHash.SM_DT_UD_SourceFinalValidity` for the sticky-monitor presentation of the same
-notion, which answers every query and checks the discipline once at the end.
+The prose below shortens the name to SM-UD; the declaration names keep the full label.
 
-`numTargets` bounds the accepted challenge queries and is the only query bound the game carries. It
-is the source's `p`, the number of classical challenge-oracle queries; the source's `q`, the number
-of queries to the hash function itself, is a quantity of the random-oracle analysis in which `Th`
-is an oracle rather than a function, and is not a parameter of this game.
+## Main definitions
 
-The subspace the hidden input is drawn from is carried as its own type `M'` together with an
-injective `emb : M' → M`, matching `TweakableHash.SM_DT_PRE_Problem`. A subspace carved out of `M`
-by a predicate is the case `M' := Subtype p`, `emb := Subtype.val` (`Subtype.val_injective`); the
-unrestricted notion is recovered exactly at `M' := M`, `emb := id` (`Function.injective_id`), so
-the parameterization costs no generality. It buys the ability to state bounds in `|M'|` rather than
-`|M|`: `SM_DT_UD_Problem.HasUniformInputs` fixes `inputGen` to the uniform distribution on the
-subspace, which is what a quantitative bound of the form `q / |M'|` needs, and
-`SM_DT_UD_Problem.HasUniformOutputs` fixes the ideal response to the uniform distribution on `Y`.
+* `TweakableHash.SM_DT_UD_World`: the real and the ideal world.
+* `TweakableHash.SM_DT_UD_Problem`: the attacked hash, the subspace embedding, the input and output
+  distributions, the collection and the target cap.
+  `TweakableHash.SM_DT_UD_Problem.standalone` is the problem at the empty collection.
+* `TweakableHash.SM_DT_UD_Problem.HasUniformInputs`,
+  `TweakableHash.SM_DT_UD_Problem.HasUniformOutputs`: the input distribution is uniform on `M'`,
+  and the output distribution is uniform on `Y`.
+* `TweakableHash.SM_DT_UD_Adversary`: the phases `pick` and `distinguish`.
+* `TweakableHash.SM_DT_UD_response`: one challenge response in a given world.
+* `TweakableHash.SM_DT_UD_challengeOracle`, `TweakableHash.SM_DT_UD_oracles`: the challenge oracle
+  in a given world, and the three oracles over one shared state.
+* `TweakableHash.SM_DT_UD_Experiment`: the experiment in one world.
+* `TweakableHash.SM_DT_UD_RealSuccess`, `TweakableHash.SM_DT_UD_IdealSuccess`,
+  `TweakableHash.SM_DT_UD_Advantage`: the probabilities that the adversary outputs `true` in each
+  world, and the distance between them.
+* `TweakableHash.SM_DT_UD_registerTargets`: query the challenge oracle on a list of tweaks.
 
-The security quantity `SM_DT_UD_Advantage` is the distinguishing advantage
-`|Pr[real = true] - Pr[ideal = true]|` of the two worlds (HK22 Def. 4, DKKW25 Def. 5).
+## Main statements
+
+* `TweakableHash.SM_DT_UD_challengeOracle_run_of_fresh` and its `_real` and `_ideal` forms: an
+  accepted query answers with one sample of its world's response and appends the tweak.
+* `TweakableHash.SM_DT_UD_challengeOracle_run_of_refused`: a refused query returns `none`, leaves
+  the state unchanged and draws nothing, in either world.
+* `TweakableHash.SM_DT_UD_challengeOracle_run_two_queries`: two accepted queries record their
+  tweaks in issue order.
+* `TweakableHash.SM_DT_UD_registerTargets_run_of_fresh`: registering distinct fresh tweaks below the
+  cap succeeds and appends them in order.
+* `TweakableHash.SM_DT_UD_oracles_run_collection_repeated`: the game accepts a repeated collection
+  tweak.
+
+## Implementation notes
+
+The challenge oracle enforces the tweak discipline when a query arrives. It answers `none`, the
+source's `⊥`, when the target cap is reached, when the queried tweak already occurs in the challenge
+history, or when a collection query has used it. A refused query leaves the state untouched and
+**draws nothing**: refusal consumes no randomness in either world. The refusal of the two worlds
+is literally the same term, including its sampling cost, as
+`TweakableHash.SM_DT_UD_challengeOracle_run_of_refused` states. The module docstring of
+`HardnessAssumptions/TweakableHash/Collection.lean` explains why the oracles, and not the winning
+condition, enforce the tweak discipline. `TweakableHash.SM_DT_UD_SourceFinalValidity` is the
+presentation of the same notion with a sticky monitor, which answers every query and checks the
+discipline once at the end.
+
+`numTargets` bounds the accepted challenge queries and is the only query bound in the game. It is
+the source's `p`, the number of classical challenge-oracle queries. The source's `q`, the number of
+queries to the hash function itself, belongs to the random-oracle analysis, in which `Th` is an
+oracle rather than a function, and is not a parameter of this game.
+
+The subspace of the hidden input is a type `M'` of its own together with an injective
+`emb : M' → M`, as in `TweakableHash.SM_DT_PRE_Problem`. A subspace of `M` cut out by a predicate is
+the case `M' := Subtype p`, `emb := Subtype.val` (`Subtype.val_injective`); the unrestricted notion
+is exactly the case `M' := M`, `emb := id` (`Function.injective_id`). The parameter therefore
+loses no generality. It lets bounds be stated in `|M'|` rather than `|M|`:
+`TweakableHash.SM_DT_UD_Problem.HasUniformInputs` fixes `inputGen` to the uniform distribution on
+the subspace, which a quantitative bound of the form `q / |M'|` needs, and
+`TweakableHash.SM_DT_UD_Problem.HasUniformOutputs` fixes the ideal response to the uniform
+distribution on `Y`.
 
 ## References
 
-- Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum Ethereum*,
-  [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 5.
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1 Def. 5.
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 4 and Def. 7.
-- Barbosa, Dupressoir, Grégoire, Hülsing, Meijers and Strub, *Machine-Checked Security for XMSS as
-  in RFC 8391 and SPHINCS+*, [ePrint 2023/408](https://eprint.iacr.org/2023/408), Figs. 5, 6 and 9.
+* [BDGHMS23] Barbosa, Dupressoir, Grégoire, Hülsing, Meijers and Strub, *Machine-Checked Security
+  for XMSS as in RFC 8391 and SPHINCS+*, [ePrint 2023/408](https://eprint.iacr.org/2023/408),
+  Figs. 5, 6 and 9.
 -/
 
 public section
@@ -215,18 +255,20 @@ adversary's bit and nothing else. -/
   let (privateState, _) ← (simulateQ (SM_DT_UD_oracles world prob pk) adv.pick).run ([], [])
   adv.distinguish privateState pk
 
-/-- Success probability when challenges are sampled hash images. -/
+/-- The probability that the adversary outputs `true` when challenges are sampled hash images. -/
 @[expose] noncomputable def SM_DT_UD_RealSuccess [DecidableEq Tweak]
     {prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y} (adv : SM_DT_UD_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_UD_Experiment .real adv] {true}
 
-/-- Success probability when challenges are sampled directly from `outputGen`. -/
+/-- The probability that the adversary outputs `true` when challenges are sampled directly from
+`outputGen`. -/
 @[expose] noncomputable def SM_DT_UD_IdealSuccess [DecidableEq Tweak]
     {prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y} (adv : SM_DT_UD_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_UD_Experiment .ideal adv] {true}
 
-/-- SM-UD advantage: the distinguishing advantage `Measure.boolDist` between the real and ideal
-worlds. -/
+/-- The SM-UD advantage: the distinguishing advantage `|Pr[real = true] - Pr[ideal = true]|`,
+computed as `MeasureTheory.Measure.boolDist` of the output distributions of
+`SM_DT_UD_Experiment .real adv` and `SM_DT_UD_Experiment .ideal adv`. -/
 @[expose] noncomputable def SM_DT_UD_Advantage [DecidableEq Tweak]
     {prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y} (adv : SM_DT_UD_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_UD_Experiment .real adv].boolDist 𝒟[SM_DT_UD_Experiment .ideal adv]
@@ -363,13 +405,14 @@ variable [DecidableEq Tweak] {world : SM_DT_UD_World}
   {prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y} {pk : PkSeed} {t : Tweak}
   {qsChal twsColl : List Tweak}
 
-/-- A refused query returns `none`, leaves the state untouched, and draws nothing — in either
-world, from the same term.
+/-- A refused query returns `none`, leaves the state untouched, and draws nothing, in either
+world and by the same term.
 
-This is the game's central convention and no build gate can see it. Both worlds are covered by one
-statement because `world` is universally quantified, and the right-hand side is a `pure`, so no
-sample of `SM_DT_UD_response` is taken. Hoisting a draw above refusal could change the sampling
-cost even when discarding that total sample preserves the output distribution and advantage. -/
+This is the central convention of the game, and the types of the definitions do not enforce it.
+One statement covers both worlds because `world` is universally quantified, and the right-hand side
+is a `pure`: no sample of `SM_DT_UD_response` is taken. Moving a draw before the refusal test
+could change the sampling cost even when discarding that total sample keeps the output
+distribution and the advantage unchanged. -/
 theorem SM_DT_UD_challengeOracle_run_of_refused
     (hrefused : prob.numTargets ≤ qsChal.length ∨ ¬ TweakFresh id qsChal twsColl t) :
     (SM_DT_UD_challengeOracle world prob pk t).run (qsChal, twsColl) =

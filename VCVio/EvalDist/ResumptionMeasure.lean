@@ -12,22 +12,49 @@ public import VCVio.EvalDist.MeasureSemantics
 /-!
 # Measure semantics of resumptions
 
-PolyFun's `PFunctor.Resumption` represents computations that may expose infinitely many visible
-queries and never return. The primitive denotational observations here follow its existing
-`Resumption.truncate` surface:
+PolyFun's `PFunctor.Resumption P β` represents computations that may make infinitely many
+visible queries and never return. This file gives them output distributions, with each query
+answered by the distribution given by `P.AnswerMeasure`. It builds them from
+`Resumption.truncate k`, which runs a computation for at most `k` visible queries.
 
-* `truncateMeasure k computation` is a probability measure on `Option β`; `none` records that the
-  computation did not return within `k` visible queries;
-* `outputMeasure k computation` discards the `none` mass and is therefore a subprobability measure
-  on returned values;
-* `returnedMeasure computation` is the monotone supremum of those finite observations and records
-  divergence as missing mass.
+`truncateMeasure k computation` is a measure on `Option β`, where `none` records that the
+computation did not return within `k` visible queries. When the answer types are discrete it is a
+probability measure (`isProbabilityMeasure_truncateMeasure`). `outputMeasure k computation`
+discards the `none` mass and keeps the values returned within `k` queries; its total mass is at
+most one. `returnedMeasure computation` is the supremum over `k` of these measures, the
+distribution of returned values with no bound on the number of queries. Its missing mass is the
+probability that the computation never returns.
 
-The total truncation and returned-output views are deliberately separate. A nonterminating
-computation is not a failed ordinary result, and an infinite trace distribution is not determined
-by pretending an arbitrary Lean continuation is measurable. A future infinite-trace semantics
-should be constructed from a measurable coalgebra using Mathlib kernels and Ionescu--Tulcea; the
-finite marginals here are the observable compatibility boundary such a construction must extend.
+## Main definitions
+
+* `PFunctor.Resumption.truncateMeasure k computation`: the distribution on `Option β` of the
+  computation cut off after `k` visible queries.
+* `PFunctor.Resumption.outputMeasure k computation`: the measure of the values returned within
+  `k` visible queries.
+* `PFunctor.Resumption.returnedMeasure computation`: the supremum over `k` of
+  `outputMeasure k computation`, for discrete answer types.
+
+## Main statements
+
+* `PFunctor.Resumption.monotone_outputMeasure`: `outputMeasure k computation` increases with `k`.
+* `PFunctor.Resumption.returnedMeasure_apply`: on a measurable event, `returnedMeasure` is the
+  supremum of the probabilities of the event under `outputMeasure k`.
+* `PFunctor.Resumption.returnedMeasure_apply_univ_le_one`: `returnedMeasure` has total mass at
+  most one.
+* `PFunctor.Resumption.returnedMeasure_toResumption`: for a finite program `c : FreeM P α` with a
+  bound on its number of queries, `returnedMeasure` of `c` viewed as a resumption is the measure
+  `FreeM.denote c` of `c`.
+
+## Implementation notes
+
+The cut-off measure `truncateMeasure` and the returned-output measures are kept separate. A
+computation that never returns is not a failed ordinary result: the returned-output measures
+record it as missing mass rather than as an outcome.
+
+This file defines no measure on infinite traces. Such a measure is not determined by treating an
+arbitrary Lean continuation as measurable. It would be built from a measurable coalgebra with
+Mathlib kernels and the Ionescu–Tulcea theorem, and its finite marginals would have to agree with
+the measures in this file.
 -/
 
 @[expose] public section
@@ -41,7 +68,8 @@ namespace PFunctor.Resumption
 variable {P : PFunctor.{uA, u}} [∀ a, MeasurableSpace (P.B a)] [P.AnswerMeasure]
   {β : Type u}
 
-/-- The measure of the `k`-query truncation of a possibly nonterminating computation. -/
+/-- The distribution on `Option β` of `computation` run for at most `k` visible queries: `some b`
+when it returns `b` within `k` queries, and `none` when it reaches a further query. -/
 noncomputable def truncateMeasure [MeasurableSpace β] (k : ℕ)
     (computation : Resumption P β) : Measure (Option β) :=
   FreeM.denote (truncate k computation)

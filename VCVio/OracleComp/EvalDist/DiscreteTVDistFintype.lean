@@ -15,7 +15,9 @@ public import VCVio.OracleComp.ProbComp.Basic
 # Discrete total variation on a finite type as half the L1 distance
 
 For `ProbComp` computations with a finite output type, `discreteTVDist` is half the L1 distance of
-the singleton probabilities, by `MeasureTheory.Measure.statDist_eq_half_sum_abs`.
+the singleton probabilities, by `MeasureTheory.Measure.statDist_eq_half_sum_abs`. The
+probabilities are those of the output measures `𝒟[mx]` and `𝒟[my]`, with each query answered
+uniformly.
 -/
 
 public section

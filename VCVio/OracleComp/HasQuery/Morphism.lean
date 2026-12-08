@@ -14,15 +14,29 @@ public import PolyFun.Control.Monad.Hom
 /-!
 # Morphisms of `HasQuery` Monads
 
-This module contains the heavier `HasQuery` naturality layer.
-It imports `ProbComp` and monad homomorphisms, so files that only need the
-basic query capability should import `VCVio.OracleComp.HasQuery.Basic`
-instead.
+This file defines monad morphisms that preserve oracle queries. A construction written for any
+monad with `HasQuery spec` is natural in the oracle semantics when every such morphism maps the
+construction in one monad to the construction in the other. Use this file to prove that a
+morphism preserves queries, to compose such morphisms, and to interpret `OracleComp spec`
+in any monad with query access. The separate predicate `HasQuery.PreservesProbCompLift`
+records that a morphism commutes with the lift of `ProbComp` computations.
 
-Use this module for proofs that a monad morphism preserves oracle queries, for composing such
-morphisms through `QueryHom.id` and `QueryHom.comp`, or for interpreting free oracle syntax through
-the ambient query capability with `QueryHom.ofSimulateQ`. The separate `PreservesProbCompLift`
-predicate records commutation with the canonical lift of public randomness.
+## Main definitions
+
+* `HasQuery.QueryHom spec m n`: a monad morphism `m →ᵐ n` that maps `query t` to `query t`.
+* `HasQuery.QueryHom.id`, `HasQuery.QueryHom.comp`: identity and composition.
+* `HasQuery.QueryHom.ofSimulateQ`: the morphism from `OracleComp spec` into `m` that answers
+  each query with the query operation of `m`.
+* `HasQuery.PreservesProbCompLift F`: the morphism `F` commutes with the lift of `ProbComp`.
+
+## Main statements
+
+* `HasQuery.map_query`: a `QueryHom` maps each query in `m` to the same query in `n`.
+
+## Implementation notes
+
+This file imports `ProbComp` and monad morphisms. Files that need only the query capability
+should import `VCVio.OracleComp.HasQuery.Basic` instead.
 -/
 
 @[expose] public section
@@ -75,6 +89,7 @@ theorem comp {m : Type → Type w} [Monad m] [MonadLiftT ProbComp m]
 
 end PreservesProbCompLift
 
+/-- A query-preserving morphism maps `query t` in `m` to `query t` in `n`. -/
 @[simp]
 lemma map_query (F : QueryHom spec m n) (t : spec.Domain) :
     F.toMonadHom (HasQuery.query (spec := spec) (m := m) t) =

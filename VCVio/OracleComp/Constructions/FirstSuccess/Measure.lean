@@ -11,12 +11,54 @@ public import ToMathlib.MeasureTheory.Measure.Bool
 public import Mathlib.Algebra.Ring.GeomSum
 
 /-!
-# First-success output and missing-mass laws
+# Output probabilities of first-success search
 
-Returned failure and returned success partition the mass of a draw; its missing execution mass
-is a separate observation. Bounded retries multiply returned exhaustion probabilities and sum
-success or missing mass along the prefixes of returned failures. Runtime sampling laws are
-explicit, and none of these observations condition on termination.
+This file computes the output probabilities of the bounded search
+`VCVio.Algorithms.FirstSuccess.runWith sample accept n`, defined in
+`VCVio/Algorithms/FirstSuccess/Basic.lean`, in a monad `m` with a `ProbCompRuntime m`. The
+runtime gives each computation a measure of total mass at most one on its returned values.
+The mass that is missing is the probability that the computation returns no value.
+
+One draw from `sample` has three outcomes, whose probabilities sum to one:
+
+* the draw returns a value that `accept` rejects (maps to `none`), with probability
+  `failureMass runtime sample accept`;
+* the draw returns a value that `accept` accepts, with probability
+  `successMass runtime sample accept`;
+* the draw returns no value, with probability `missingMass runtime sample`.
+
+A search with budget `n` returns `none` exactly when all `n` draws are rejected, with
+probability `failureMass ^ n`. Draw `j + 1` happens only after `j` rejected draws. With
+`S = ∑ j ∈ Finset.range n, failureMass ^ j`, the search succeeds with probability
+`successMass * S` and returns no value with probability `missingMass * S`. None of these
+probabilities is conditioned on the search returning a value.
+
+## Main definitions
+
+* `VCVio.Algorithms.FirstSuccess.failureMass`: the probability that one draw is rejected.
+* `VCVio.Algorithms.FirstSuccess.successMass`: the probability that one draw is accepted.
+* `VCVio.Algorithms.FirstSuccess.missingMass`: the probability that one draw returns no value.
+
+## Main statements
+
+* `VCVio.Algorithms.FirstSuccess.failureMass_add_missingMass_add_successMass`: the three
+  probabilities sum to one.
+* `VCVio.Algorithms.FirstSuccess.failureMass_runWith_eq_pow`: a search with budget `k` returns
+  `none` with probability `failureMass ^ k`.
+* `VCVio.Algorithms.FirstSuccess.successMass_runWith_eq_mul_sum`,
+  `VCVio.Algorithms.FirstSuccess.missingMass_runWith_eq_mul_sum`: the probabilities of success
+  and of no value as geometric sums.
+* `VCVio.Algorithms.FirstSuccess.successMass_runWith_eq_one_sub_pow`: when every draw returns a
+  value, the search succeeds with probability `1 - failureMass ^ k`.
+* `VCVio.Algorithms.FirstSuccess.failureMass_runWith_le_pow`: a bound `δ` on `failureMass`
+  bounds the probability of returning `none` by `δ ^ k`.
+
+## Implementation notes
+
+The results about `runWith` take the laws `ProbCompRuntime.SamplingLaws` of the runtime as an
+explicit hypothesis. These laws say how the runtime interprets `pure` and bind, and
+`ProbCompRuntime.samplingLaws_probComp` proves them for `ProbComp`. The search result
+`Option α` is classified with `accept := id`.
 -/
 
 public section
@@ -29,22 +71,26 @@ universe v
 
 variable {m : Type → Type v} [Monad m] {R α : Type}
 
-/-- Interpret the Boolean returned-failure classifier after drawing a value. -/
+/-- The law, under `runtime`, of the Boolean that says whether `accept` rejects the value
+returned by `sample`. Its mass at `true` is `failureMass` and at `false` is `successMass`. -/
 @[expose] noncomputable def failureIndicatorDist (runtime : ProbCompRuntime m)
     (sample : m R) (accept : R → Option α) : MeasureTheory.Measure Bool :=
   runtime.evalDist ((fun draw => (accept draw).isNone) <$> sample)
 
-/-- Unconditional mass of returned failure. -/
+/-- The probability that `sample` returns a value that `accept` rejects (maps to `none`). It
+is not conditioned on `sample` returning a value. -/
 @[expose] noncomputable def failureMass (runtime : ProbCompRuntime m)
     (sample : m R) (accept : R → Option α) : ℝ≥0∞ :=
   failureIndicatorDist runtime sample accept {true}
 
-/-- Unconditional mass of returned success. -/
+/-- The probability that `sample` returns a value that `accept` accepts (maps to `some`). It is
+not conditioned on `sample` returning a value. -/
 @[expose] noncomputable def successMass (runtime : ProbCompRuntime m)
     (sample : m R) (accept : R → Option α) : ℝ≥0∞ :=
   failureIndicatorDist runtime sample accept {false}
 
-/-- Missing execution mass, observed through the constant Boolean map. -/
+/-- The probability that `sample` returns no value: `1` minus the total output mass of `sample`
+under `runtime`. The definition measures the total mass through the constant map to `true`. -/
 @[expose] noncomputable def missingMass (runtime : ProbCompRuntime m) (sample : m R) : ℝ≥0∞ :=
   1 - runtime.evalDist ((fun _ => true) <$> sample) {true}
 

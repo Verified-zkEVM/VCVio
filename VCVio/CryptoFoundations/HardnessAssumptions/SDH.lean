@@ -11,11 +11,28 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 /-! # Strong Diffie–Hellman problems
 
-The two source groups receive powers of a trapdoor sampled uniformly among the nonzero
-scalars; `SDH.srs` builds this reference string. The pairing is public. Boneh and Boyen's
-`t`-SDH problem asks for an inverse shift; the adaptive rational strong Diffie–Hellman problem
-of Chiesa, Guan, Knabenhans and Yu (Definition 9.6) asks for division by a vanishing
-polynomial.
+This file defines two strong Diffie–Hellman problems in a bilinear group. Both sample a secret
+trapdoor `τ` uniformly among the nonzero scalars and give the adversary its powers in the two
+source groups: `τ ^ i • g₁` for `i ≤ D`, and `g₂, τ • g₂`. `SDH.srs` builds this reference
+string. The pairing is public. Boneh and Boyen's `t`-SDH problem asks for an inverse shift
+`(τ + c)⁻¹ • g₁`; the adaptive rational strong Diffie–Hellman (ARSDH) problem of Chiesa, Guan,
+Knabenhans and Yu (Definition 9.6) asks for division by a vanishing polynomial. Each experiment
+returns `true` when the adversary wins, and the file defines no separate advantage.
+
+The generic-group bounds are `TSDH.experiment_ofGeneric_le` and `ARSDH.experiment_ofGeneric_le`.
+
+## Main definitions
+
+* `SDH.sampleTrapdoor F`: a uniform nonzero scalar.
+* `SDH.srs g₁ g₂ τ D`: the powers of `τ` on `g₁` up to degree `D`, and `g₂, τ • g₂`.
+* `TSDH.Adversary`, `TSDH.experiment`: the `t`-SDH problem.
+* `ARSDH.Adversary`, `ARSDH.experiment`: the ARSDH problem.
+
+## References
+
+* D. Boneh, X. Boyen, *Short Signatures Without Random Oracles*, EUROCRYPT 2004.
+* A. Chiesa, Z. Guan, C. Knabenhans, Z. Yu, *On the Fiat–Shamir Security of Succinct Arguments
+  from Functional Commitments*, ePrint 2025/902.
 -/
 
 public section
@@ -59,7 +76,10 @@ through one in the second, and returns a scalar offset and a first-source elemen
 @[expose] def Adversary (F G₁ G₂ : Type) (D : ℕ) :=
   (Fin (D + 1) → G₁) → (Fin 2 → G₂) → ProbComp (F × G₁)
 
-/-- Boneh and Boyen's `t`-SDH experiment with a uniform nonzero trapdoor and public pairing. -/
+/-- Boneh and Boyen's `t`-SDH experiment with a uniform nonzero trapdoor and public pairing. It
+samples `τ ← SDH.sampleTrapdoor F`, gives the adversary the reference string `SDH.srs g₁ g₂ τ D`,
+and receives a pair `(c, h)`. It returns `true` when `τ + c ≠ 0` and `h = (τ + c)⁻¹ • g₁`. The
+success probability is `Pr[experiment g₁ g₂ A = true]`. -/
 @[expose] noncomputable def experiment {F G₁ G₂ : Type} [Field F] [Fintype F]
     [DecidableEq F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂]
@@ -80,7 +100,11 @@ receiving powers through `D` and one in the two respective source groups. -/
   (Fin (D + 1) → G₁) → (Fin 2 → G₂) → ProbComp (Finset F × G₁ × G₁)
 
 /-- The ARSDH experiment of Chiesa, Guan, Knabenhans and Yu, Definition 9.6.
-The trapdoor is uniform among nonzero scalars and the pairing is public. -/
+The trapdoor is uniform among nonzero scalars and the pairing is public. The experiment samples
+`τ ← SDH.sampleTrapdoor F`, gives the adversary `SDH.srs g₁ g₂ τ D`, and receives
+`(S, h₁, h₂)`. With the vanishing polynomial `Z = ∏ s ∈ S, (X - s)`, it returns `true` when
+`S` has `D + 1` elements, `Z.eval τ ≠ 0`, `h₁ ≠ 0` and `h₂ = (Z.eval τ)⁻¹ • h₁`. The success
+probability is `Pr[experiment g₁ g₂ A = true]`. -/
 @[expose] noncomputable def experiment {F G₁ G₂ : Type} [Field F] [Fintype F]
     [DecidableEq F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂]

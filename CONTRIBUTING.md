@@ -53,6 +53,8 @@ The Agent Docs workflow runs these commands:
 uv run --no-project --python 3.12 python scripts/test-agent-docs.py
 uv run --no-project --python 3.12 python scripts/check-agent-docs.py
 uv run --no-project --python 3.12 python scripts/extract-doc-fragments.py --check
+uv run --no-project --python 3.12 python scripts/test-module-docstrings.py
+uv run --no-project --python 3.12 python scripts/check-module-docstrings.py
 uv run --no-project --python 3.12 python scripts/check-doc-names.py
 ```
 
@@ -93,6 +95,15 @@ refactor(OracleComp)!: rename the query constructors
 docs: clarify contribution rules
 ```
 
+For a public declaration or import that moves, changes incompatibly or disappears, add a short
+Markdown entry in `docs/upgrades/pending/`. Choose a filename identifying the change. Give the old
+name, the replacement or removal, and a concrete caller edit. The PR check pairs a new entry with
+the breaking-change title marker. During review, inspect the module diff and declaration report
+for unmarked changes, including namespace moves that keep the same short name.
+
+At a toolchain bump, collect the pending entries into the new tag's upgrade notes, add the tag to
+the index, and remove the collected files in the same PR.
+
 ### Description
 
 Complete the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Keep the description proportional to
@@ -104,6 +115,9 @@ what they need to assess the contribution:
   assumptions, and the bound.
 - Compare each headline statement with its source, and explain the differences in hypotheses,
   conclusions, and scope.
+- When registering a headline in the [results registry](docs/agents/headline-results.md), link
+  its source and checked statement. Record its model, assumptions, budgets, bound and named
+  reduction when the proof uses one. Update the entry and its test together when the claim changes.
 - Give the validation commands, their results, and the commit that they cover.
 - List renamed or removed declarations and the callers that the PR updates.
 - Link related issues, the base of a stack, and overlapping work.
@@ -197,6 +211,7 @@ build boundaries and the staged consolidation.
 - Declaration docstrings should describe what a definition is or what a theorem states, not how it evolved.
 - Docstrings must be intrinsic and descriptive. Cross-reference live definitions when helpful, but do not mention removed or renamed declarations, change history, or reactive phrases such as "replaces" or "renamed from".
 - If a file cites papers, include a references section in the module docstring or cite the source clearly in the surrounding docs.
+- The [docstring guide](docs/agents/docstrings.md) gives the layout of module docstrings and what a declaration docstring says.
 - For ordinary Lean source files, use this prologue layout:
   1. copyright / license / authors header
   2. one blank line
@@ -205,6 +220,48 @@ build boundaries and the staged consolidation.
   5. one blank line
   6. module docstring
   Keep exactly one blank line between these blocks.
+
+## Tests
+
+A test earns its place by a change that makes it fail, when neither the build nor a caller inside
+the library reports that change:
+
+- a definition that computes a wrong value while its theorems still hold;
+- a definition that a tactic stops handling: a `simp` or `grind` set that loses a lemma, or
+  `decide` and `rfl` that stop computing after a switch to well-founded recursion or
+  `@[irreducible]`;
+- an instance path that diverges or loops (gotcha 12);
+- a law that ties universes together or gains a hypothesis;
+- an interface that stops elaborating through an ordinary import.
+
+An `example` closed by the lemma it restates, `rfl` against a definition's own body, a bare
+`inferInstance` or `#check`, and a claim about the test's own fixture fail only when a name or a
+statement changes. The build reports such a change only when a caller depends on the old
+statement. Keep such a test when it is the only check of a contract that the library advertises
+and no caller exercises:
+
+- a public declaration used at the generality its docstring states, such as an abstract monad, a
+  continuous output, a parameter set outside the approved ones, or no measurability premise;
+- an instance that must be found through an ordinary import, or a sampler that must compile;
+- a specification equation that no theorem's statement depends on, such as the distribution that
+  a key generator or a signer samples from.
+
+Delete it otherwise, and say in the group's comment which contract a kept test checks.
+
+A test that is one tactic call is different: `by decide` or `rfl` on a concrete input, or `by simp`
+on a goal a user would write, checks that the tactic still works with the definition. Keep one for
+each definition and tactic that users rely on, unless a library proof already runs that tactic on
+it.
+
+Give a bound or law a negative or boundary case where one exists, and put the evidence in the file
+where you can. The probability gates are the model: `fail_if_success grind` before `grind [L]`, and
+dated `gap(…)` guards, under the
+[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract). Start
+each group of tests with a comment or docstring that says what the tests check and which change
+they fail under, so a reader can see why they exist. One per section or group is enough.
+
+A test is not a consumer. A public declaration does not need a test to justify it, and a
+declaration that no test names is not unused.
 
 ## Writing
 
@@ -317,9 +374,6 @@ those files rather than weakening a statement; repair the loop lemmas there.
 - Respect the module layering documented in [`AGENTS.md`](AGENTS.md).
 - Use `/-! ## Title -/` doc-headers, not ASCII banners, for inline section breaks (see *Documentation Expectations* above).
 
-For probability tactic tests, follow the
-[tactic-test conventions](docs/agents/probability.md#normal-forms-and-the-tactic-contract).
-
 ### Section Variables
 
 Lean includes an instance-implicit section variable in every theorem whose statement mentions
@@ -340,3 +394,17 @@ file that mentions its types; see gotcha 31 in [`docs/agents/gotchas.md`](docs/a
 ## Licensing
 
 This project is licensed under Apache 2.0. By contributing, you agree that your contributions are licensed under the same terms.
+
+### Copyright notices
+
+Contributors keep the copyright in their contributions. VCVio does not ask for a copyright
+assignment or a contributor license agreement. Each contribution is licensed to everyone under the
+Apache License 2.0 (section 5 of the license). If your employer owns the copyright in your work,
+make sure you may contribute it under these terms.
+
+New files name their authors on the copyright line, as
+[Attribution And File Headers](#attribution-and-file-headers) describes. Some files say
+`Copyright (c) YEAR VCVio Contributors.` instead. "VCVio Contributors" means the people and
+organizations who have contributed to VCVio, as recorded in the Git history of this repository
+(commit authors and `Co-authored-by:` trailers). The phrase is a collective name for them, not a
+legal entity. Keep such a header on routine edits.

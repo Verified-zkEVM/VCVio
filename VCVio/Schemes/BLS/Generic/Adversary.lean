@@ -20,28 +20,11 @@ interpretation uses the existing BLS signature experiment and its shared random 
 
 public section
 
-open OracleComp OracleSpec GroupModel GroupModel.Interaction
+open OracleComp OracleSpec GroupModel GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.Generic
 
 variable {F M G₁ G₂ : Type}
-
-/-- The algebraic source family inherits its componentwise commutative addition. -/
-instance sourceAddCommMonoid [AddCommGroup G₁] [AddCommGroup G₂] (b : Bool) :
-    AddCommMonoid (AGM.Group G₁ G₂ b) where
-  toAddMonoid := inferInstance
-  add_comm := by cases b <;> exact add_comm
-
-/-- Each algebraic source sort inherits its scalar module structure. -/
-instance sourceModule [Semiring F] [AddCommGroup G₁] [Module F G₁]
-    [AddCommGroup G₂] [Module F G₂] (b : Bool) : Module F (AGM.Group G₁ G₂ b) where
-  smul := (· • ·)
-  one_smul := by cases b <;> exact one_smul F
-  mul_smul := by cases b <;> exact mul_smul
-  smul_zero := by cases b <;> exact smul_zero
-  smul_add := by cases b <;> exact smul_add
-  add_smul := by cases b <;> exact add_smul
-  zero_smul := by cases b <;> exact zero_smul F
 
 /-- Source equality is decided using the corresponding real group. -/
 instance sourceDecidableEq [DecidableEq G₁] [DecidableEq G₂] :
@@ -89,11 +72,11 @@ instance IsSignQuery.decidable : DecidablePred (IsSignQuery (F := F) (M := M)) :
 /-- Forward hash and signing requests to the BLS oracles and expose their replies as points. -/
 @[expose, simps -isSimp] def oracle {M G₁ G₂ Gₜ : Type} :
     QueryImpl (plainSpec (PFam G₁ G₂ Gₜ) (Query M) (fun _ => Unit))
-      (OracleComp (AGM.rawSpec M G₁)) where
+      (OracleComp (weightedInterfaceSpec M M G₁)) where
   toFun q := do
     let v ← match q.data with
-      | .inl m => (AGM.rawSpec M G₁).query (.inl (.inr m))
-      | .inr m => (AGM.rawSpec M G₁).query (.inr m)
+      | .inl m => (weightedInterfaceSpec M M G₁).query (.inl (.inr m))
+      | .inr m => (weightedInterfaceSpec M M G₁).query (.inr m)
     return ⟨(), fun | .g₁ => [v] | .g₂ => [] | .gₜ => []⟩
 
 /-- Interpret handle operations in the real pairing model and decode the signature handle.
@@ -109,7 +92,7 @@ The hash and signing effects are forwarded to the ordinary BLS security experime
     let out := lookupMessage z.2 z.1
     (out.data, (out.groups .g₁).headD 0)) <$>
       HandleAdversary.run A (pairingReal e) (fun _ _ => ())
-        (QueryImpl.ofLift unifSpec (OracleComp (AGM.rawSpec M G₁))) oracle
+        (QueryImpl.ofLift unifSpec (OracleComp (weightedInterfaceSpec M M G₁))) oracle
         (initialInput g₁ g₂ pk)
 
 end BLS.Generic

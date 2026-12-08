@@ -7,6 +7,7 @@ Authors: Kobi Gurkan, Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Weights
 public import VCVio.Schemes.OOPS.Basic
+public import VCVio.Schemes.OOPS.Unforgeability
 import Mathlib.LinearAlgebra.Lagrange
 
 /-! # OOPS linear-functional weights
@@ -29,44 +30,33 @@ the same topic. -/
     (d : ℕ) : (T × Fin (d + 1)) → (F × T) → F := fun b mt =>
   if b.1 = mt.2 then mt.1 ^ (b.2 : ℕ) else 0
 
-/-- Distinct scalar messages queried on topic `t`, extracted after an adaptive transcript. -/
-@[expose] def targetMessages [DecidableEq F] [DecidableEq T]
-    {Q : ℕ} (v : Fin Q → F × T) (t : T) : Finset F :=
-  (Finset.univ.filter fun q => (v q).2 = t).image fun q => (v q).1
-
-/-- The indexed and list transcripts select the same distinct messages on a topic. -/
-theorem targetMessages_eq_ofFn [DecidableEq F] [DecidableEq T] {Q : ℕ} (v : Fin Q → F × T) (t : T) :
-    targetMessages v t = (((List.ofFn v).filter fun q => q.2 = t).map Prod.fst).toFinset := by
-  ext m
-  simp [targetMessages, Prod.ext_iff, and_comm]
-
 /-- Multi-topic Vandermonde non-degeneracy.  The transcript may contain arbitrary signing queries
-on other topics and repeated queries on the target topic.  The sole degree condition counts the
-distinct scalar messages queried on the eventual forgery topic. -/
+on other topics and repeated queries on the target topic.  The sole degree condition is the
+degree rule `admissible`: at most `d` distinct scalar messages are queried on the eventual forgery
+topic. -/
 theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
     {Q : ℕ} (v : Fin Q → F × T) (mstar : F × T)
-    (xi : Fin Q → F) (hcard : (targetMessages v mstar.2).card ≤ d)
+    (xi : Fin Q → F) (hcard : admissible d mstar (List.ofFn v))
     (hfresh : ∀ q, mstar ≠ v q) :
     ∃ j : Fin (d + 1),
       gapCoeff (weight (F := F) d) mstar v xi (mstar.2, j) ≠ 0 := by
   classical
-  let signed := targetMessages v mstar.2
+  let signed := (((List.ofFn v).filter fun q => q.2 = mstar.2).map Prod.fst).toFinset
   let R : Polynomial F := Lagrange.nodal signed id
   have hRdeg : R.natDegree ≤ d := Lagrange.natDegree_nodal.trans_le hcard
   have hRstar : R.eval mstar.1 ≠ 0 := by
     refine Lagrange.eval_nodal_not_at_node fun m hm heq => ?_
-    have hmstar : mstar.1 ∈ targetMessages v mstar.2 := heq ▸ hm
-    rw [targetMessages] at hmstar
-    obtain ⟨q, hq, hqval⟩ := Finset.mem_image.mp hmstar
-    have htopic : (v q).2 = mstar.2 := (Finset.mem_filter.mp hq).2
-    exact hfresh q (Prod.ext hqval.symm htopic.symm)
+    have hmstar : mstar.1 ∈ signed := heq ▸ hm
+    obtain ⟨p, hp, hpval⟩ := List.mem_map.mp (List.mem_toFinset.mp hmstar)
+    obtain ⟨hpv, htopic⟩ := List.mem_filter.mp hp
+    obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hpv
+    exact hfresh q (Prod.ext hpval.symm (of_decide_eq_true htopic).symm)
   have hquery :
       ∑ q, xi q * (if mstar.2 = (v q).2 then R.eval (v q).1 else 0) = 0 := by
     refine Finset.sum_eq_zero fun q _ => ?_
     by_cases ht : mstar.2 = (v q).2
-    · have hm : (v q).1 ∈ signed := by
-        dsimp [signed, targetMessages]
-        exact Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht.symm⟩, rfl⟩
+    · have hm : (v q).1 ∈ signed := List.mem_toFinset.mpr <| List.mem_map.mpr
+        ⟨v q, List.mem_filter.mpr ⟨List.mem_ofFn.mpr ⟨q, rfl⟩, decide_eq_true ht.symm⟩, rfl⟩
       have hRq : R.eval (v q).1 = 0 := Lagrange.eval_nodal_at_node (v := id) hm
       simp [ht, hRq]
     · simp [ht]
