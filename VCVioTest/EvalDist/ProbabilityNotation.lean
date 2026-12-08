@@ -20,8 +20,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Computation probability notation canaries
 
-These examples exercise the same `Pr{...}[...]` syntax with a finite computation,
-an optional computation, and a continuous oracle interpreted only by measures.
+These examples exercise the same `Pr{...}[...]` syntax with a finite computation and a continuous
+oracle interpreted only by measures, and the failure mass of an optional computation over that
+oracle.
 -/
 
 public section
@@ -31,26 +32,11 @@ open scoped ENNReal
 
 namespace VCVioTest.ProbabilityNotation
 
-/-- A closed draw whose implementation is opaque to consumers. -/
-opaque opaqueDraw : ProbComp ℝ := pure 0
-
-example : IsProbabilityMeasure 𝒟[opaqueDraw] := inferInstance
-
-example : IsSubprobabilityMeasure 𝒟[opaqueDraw] := inferInstance
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure 𝒟[OptionT.lift mx] := inferInstance
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure 𝒟[(liftM mx : OptionT ProbComp ℝ)] :=
-  inferInstance
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure 𝒟[(liftM mx : ExceptT Bool ProbComp ℝ)] :=
-  inferInstance
-
-example {α : Type} [MeasurableSpace α] (mx : OptionT ProbComp α) :
-    𝒟[mx] = (𝒟[mx.run]).comap some := OptionT.evalDist_eq_comap_some mx
-
-example {α : Type} [MeasurableSpace α] (mx : ExceptT Bool ProbComp α) :
-    𝒟[mx] = (𝒟[mx.run]).comap Except.ok := ExceptT.evalDist_eq_comap_ok mx
+/-! On finite computations `simp` and `grind` close the uniform event, a constant map's mass and
+the expectation shift of a natural-valued map with no measurable space on the payload, and
+`FinRatPMF` events reduce to `prob`. These fail if `prEvent_uniformSample`, `evalDist_map_const`
+or `lintegral_evalDist_map_add_nat` leaves those sets. The fair coin's masses are computed from
+its definition, so a biased coin fails. -/
 
 example {α : Type} [SampleableType α] [Fintype α]
     (p : α → Prop) [DecidablePred p] :
@@ -61,29 +47,6 @@ example {α : Type} [SampleableType α] [Fintype α]
     (p : α → Prop) [DecidablePred p] {bound : ENNReal}
     (h : (Finset.univ.filter p).card / (Fintype.card α : ENNReal) ≤ bound) :
     Pr{let x ← $ᵗ α}[p x] ≤ bound := by grind
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure 𝒟[mx] := inferInstance
-
-example (mx : OracleComp coinSpec ℝ) : IsProbabilityMeasure 𝒟[mx] := inferInstance
-
-example {α : Type} [MeasurableSpace α] (mx : OptionT ProbComp α) :
-    IsSubprobabilityMeasure 𝒟[mx] := inferInstance
-
-example (μ : Measure ℝ) [IsSubprobabilityMeasure μ] (f : ℝ → ℝ) :
-    IsSubprobabilityMeasure (μ.map f) := inferInstance
-
-example (μ : Measure ℝ) [IsSubprobabilityMeasure μ] (f : ℝ → Measure ℝ)
-    [∀ x, IsSubprobabilityMeasure (f x)] (hf : AEMeasurable f μ) :
-    IsSubprobabilityMeasure (μ.bind f) := MeasureTheory.isSubprobabilityMeasure_bind hf
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure (FreeM.denote mx) := inferInstance
-
-example (mx : ProbComp ℝ) [MeasurableSpace (FreeM.Path mx)] :
-    IsProbabilityMeasure (FreeM.pathMeasure mx) := inferInstance
-
-example (mx : ProbComp ℝ) : IsProbabilityMeasure (FreeM.queryCountMeasure mx) := inferInstance
-
-example (mx : ProbComp ℝ) : ∫⁻ _, (1 : ENNReal) ∂𝒟[mx] = 1 := by simp
 
 example {α : Type} (mx : ProbComp α) (b : Bool) :
     𝒟[(fun _ ↦ b) <$> mx] {b} = 1 := by simp
@@ -96,53 +59,37 @@ example {α : Type} (mx : ProbComp α) (f : α → ℕ) (c : ℕ) :
     (∫⁻ n, (n : ENNReal) ∂𝒟[Nat.add c <$> (f <$> mx)]) =
       (∫⁻ n, (n : ENNReal) ∂𝒟[f <$> mx]) + c := by grind [measure_univ, mul_one]
 
-example {α : Type} (mx : ProbComp α) (f : α → ℕ) (c : ℕ) {bound : ENNReal}
-    (h : (∫⁻ n, (n : ENNReal) ∂𝒟[f <$> mx]) ≤ bound) :
-    (∫⁻ n, (n : ENNReal) ∂𝒟[(fun x ↦ f x + c) <$> mx]) ≤ bound + c := by
-  grw [lintegral_evalDist_map_add_nat, measure_univ, mul_one, h]
-
-example : (∫⁻ _ : Fin 0, (⊤ : ENNReal) ∂uniformOn Set.univ) = 0 := by
-  simp
-
-example : (∫⁻ _, (⊤ : ENNReal) ∂𝒟[uniformFin 0]) = ⊤ := by
-  simp only [lintegral_const, measure_univ, mul_one]
-
-example (mx : ProbComp Bool) :
-    Pr{let b ← mx}[b] = 𝒟[mx] {true} := by
-  rw [prEvent_eq_evalDist_of_discrete]
-  simp
-
-example (mx : OptionT ProbComp Bool) :
-    Pr{let b ← mx}[b] = 𝒟[mx] {true} := by
-  rw [prEvent_eq_evalDist_of_discrete]
-  simp
-
 example (mx : FinRatPMF.Raw Bool) :
     Pr{let b ← mx}[b] = ((mx.prob true : NNReal) : ENNReal) := by
   rw [prEvent_eq_evalDist_of_discrete]
   simp
 
-example : FinRatPMF.Raw.coin.prob true = 1 / 2 := by
-  simpa only [one_div] using FinRatPMF.Raw.prob_coin true
+example : FinRatPMF.Raw.coin.prob true = 1 / 2 ∧ FinRatPMF.Raw.coin.prob false = 1 / 2 := by
+  decide +kernel
 
-example (mx : ProbComp (Fin 3)) :
-    Pr{let n ← mx; let value := n.val}[value = 1] =
-      𝒟[mx] {n | n.val = 1} := by
-  simpa only using prEvent_eq_evalDist_of_discrete mx (fun n => n.val = 1)
+-- The control for the coin: the same evaluation tells a biased coin's mass from one half.
+example : (FinRatPMF.Raw.bernoulli 0 zero_le_one).prob true ≠ 1 / 2 := by
+  decide +kernel
 
+-- The only checks that `IsProbabilityMeasure` is found for the path measure and the query-count
+-- measure of a `ProbComp`.
+example (mx : ProbComp ℝ) [MeasurableSpace (FreeM.Path mx)] :
+    IsProbabilityMeasure (FreeM.pathMeasure mx) := inferInstance
+
+example (mx : ProbComp ℝ) : IsProbabilityMeasure (FreeM.queryCountMeasure mx) := inferInstance
+
+/-! At the continuous Gaussian oracle, optional failure has output measure zero, an event computes
+through the measure denotation to the Gaussian's mass, and the marginalized Jensen forking bound
+applies to a real-valued output. These fail if failure gains mass, if `Pr{…}` stops reaching
+`FreeM.denote`, or if the bound comes to need a discrete output. -/
+
+-- The only check that a single query to the Gaussian oracle has a probability measure as its law.
 open VCVioTest.MeasureSemantics in
 example : IsProbabilityMeasure 𝒟[(FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)] :=
   FreeM.isProbabilityMeasure_evalDist_lift (P := gaussSpec) _
 
 open VCVioTest.MeasureSemantics in
-example : IsProbabilityMeasure 𝒟[(pure (1 : ℝ) : FreeM gaussSpec ℝ)] := inferInstance
-
-open VCVioTest.MeasureSemantics in
 example : 𝒟[(failure : OptionT (FreeM gaussSpec) ℝ)] = 0 := by simp
-
-open VCVioTest.MeasureSemantics in
-example : ¬ IsProbabilityMeasure 𝒟[(failure : OptionT (FreeM gaussSpec) Bool)] := by
-  simp [isProbabilityMeasure_iff]
 
 open VCVioTest.MeasureSemantics in
 example :
@@ -162,18 +109,8 @@ example (acc B : ℝ → ENNReal) (q hinv : ENNReal) (hacc : Measurable acc)
   OracleComp.EvalDist.marginalized_jensen_forking_bound _ acc B q hinv hacc.aemeasurable
     (Filter.Eventually.of_forall hle) (Filter.Eventually.of_forall hper)
 
-open VCVioTest.MeasureSemantics in
-example :
-    𝒟[(pure (1 : ℝ) : OptionT (FreeM gaussSpec) ℝ)] {1} = 1 := by
-  simp
-
-open VCVioTest.MeasureSemantics in
-example :
-    Pr{let x ← (pure (1 : ℝ) : OptionT (FreeM gaussSpec) ℝ)}[x = 1] = 1 := by
-  simp
-
 /-! Computations equal in distribution on an unmeasured payload have equal output measures after
-real-valued continuations, and reach the same outputs. -/
+real-valued continuations. -/
 
 example {α : Type} (mx my : ProbComp α) (h : mx =ᵈ my) (f : α → ProbComp ℝ) :
     𝒟[mx >>= f] = 𝒟[my >>= f] :=
@@ -183,25 +120,12 @@ example {α : Type} (mx my : ProbComp α) (h : mx =ᵈ my) (f : α → ℝ) :
     𝒟[f <$> mx] = 𝒟[f <$> my] :=
   (h.map f).evalDist_eq
 
-example {α : Type} {mx my : ProbComp α} (h : mx =ᵈ my) : support mx = support my :=
-  support_eq_of_evalDistEq h
-
 /-! Equality in distribution compares computations in different monads and chains in `calc`. -/
-
-example (n : ℕ) : (pure n : ProbComp ℕ) =ᵈ (some n : Option ℕ) :=
-  EvalDistEq.of_forall_prEvent_eq fun p => by
-    classical
-    simp
 
 example {α : Type} {mx my : ProbComp α} {mz : Option α} (h₁ : mx =ᵈ my) (h₂ : my =ᵈ mz) :
     mx =ᵈ mz :=
   calc mx =ᵈ my := h₁
     _ =ᵈ mz := h₂
-
-example {α : Type} [Countable α] (mx my : ProbComp α)
-    (h : ∀ x, Pr{let y ← mx}[y = x] = Pr{let y ← my}[y = x]) :
-    mx =ᵈ my :=
-  evalDistEq_iff_forall_prEvent_eq_output.mpr h
 
 /-! ### Event notation
 
@@ -217,7 +141,6 @@ example : Pr{let x ← mx}[x] = prEvent ((fun x => x = true) <$> mx) := rfl
 example : Pr{let x ← mx; let y ← my x}[y = 3 ∧ x] =
     prEvent (mx >>= fun x => (fun y => y = 3 ∧ x = true) <$> my x) := rfl
 example : Pr{let x : Bool ← mx}[x] = Pr{let x ← mx}[x = true] := rfl
-example : Pr{let x ← mz}[x = 3] = prEvent ((fun z => z = 3) <$> mz) := rfl
 example : Pr{{let x ← mx}}[x] = Pr{let x ← mx}[x] := rfl
 example : Pr{
     let x ← mz

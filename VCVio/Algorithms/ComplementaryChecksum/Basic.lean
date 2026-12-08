@@ -6,7 +6,9 @@ Authors: Vitalik Buterin, Nicolas Consigny, Alexander Hicks, Matthias Meijers
 
 module
 public import ToMathlib.Data.List.Forall2
+public import ToMathlib.Data.Nat.Digits
 public import Mathlib.Data.List.OfFn
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -15,6 +17,8 @@ public import Mathlib.Algebra.BigOperators.Fin
 Advancing every payload coordinate decreases its complementary checksum. Appending checksum
 digits prevents comparable distinct payloads whenever their decoder reconstructs that checksum
 and is monotone for the chosen digit order. The decoder can use either endian convention.
+At any radix `base > 1`, the checksum fits in `width base n` padded low-first digits, and
+payloads whose coordinates and checksum digits both advance are equal.
 -/
 
 public section
@@ -85,6 +89,27 @@ theorem eq_of_append_le (encode : ℕ → List ℕ) (decode : List ℕ → ℕ)
   rw [← hroundx, ← hroundy]
   exact hdecode hsuffix
 
+/-- The number of base-`base` digits needed to write the largest checksum `n * (base - 1)` of `n`
+payload digits. -/
+@[expose] def width (base n : ℕ) : ℕ :=
+  Nat.log base (n * (base - 1)) + 1
+
+/-- The largest checksum of `n` payload digits is below `base ^ width base n`. -/
+theorem mul_pred_lt_pow_width {base : ℕ} (hb : 1 < base) (n : ℕ) :
+    n * (base - 1) < base ^ width base n :=
+  Nat.lt_pow_succ_log_self hb _
+
+/-- Every checksum fits in `width base digits.length` digits. -/
+theorem value_lt_pow_width {base : ℕ} (hb : 1 < base) (digits : List ℕ) :
+    value base digits < base ^ width base digits.length :=
+  (value_le base digits).trans_lt (mul_pred_lt_pow_width hb _)
+
+/-- The padded low-first digits of a checksum decode to the checksum. -/
+theorem ofDigits_digitsAppend_value {base : ℕ} (hb : 1 < base) (digits : List ℕ) :
+    Nat.ofDigits base (Nat.digitsAppend base (width base digits.length) (value base digits)) =
+      value base digits :=
+  (Nat.setInvOn_digitsAppend_ofDigits hb _).2 (value_lt_pow_width hb digits)
+
 /-- Finite bounded payloads satisfy the same checksum rigidity law. -/
 theorem fin_eq_of_le_of_value_le {n base : ℕ} (xs ys : Fin n → Fin base)
     (hle : ∀ i, xs i ≤ ys i)
@@ -104,5 +129,28 @@ theorem fin_eq_of_le_of_value_le {n base : ℕ} (xs ys : Fin n → Fin base)
     · simpa only [value_ofFn] using hvalue
   funext i
   exact Fin.ext (congrFun (List.ofFn_injective hlist) i)
+
+/-- If the coordinates of one bounded payload are at most those of another, and so are the padded
+low-first digits of their checksums, then the payloads are equal. -/
+theorem fin_eq_of_le_of_digitsAppend_le {n base : ℕ} (hb : 1 < base) (xs ys : Fin n → Fin base)
+    (hle : ∀ i, xs i ≤ ys i)
+    (hdigits : List.Forall₂ (· ≤ ·)
+      (Nat.digitsAppend base (width base n) (value base (List.ofFn fun i => (xs i).val)))
+      (Nat.digitsAppend base (width base n) (value base (List.ofFn fun i => (ys i).val)))) :
+    xs = ys := by
+  have hx := ofDigits_digitsAppend_value hb (List.ofFn fun i => (xs i).val)
+  have hy := ofDigits_digitsAppend_value hb (List.ofFn fun i => (ys i).val)
+  rw [List.length_ofFn] at hx hy
+  have hvalue : value base (List.ofFn fun i => (xs i).val) ≤
+      value base (List.ofFn fun i => (ys i).val) :=
+    calc value base (List.ofFn fun i => (xs i).val)
+        = Nat.ofDigits base (Nat.digitsAppend base (width base n)
+            (value base (List.ofFn fun i => (xs i).val))) := hx.symm
+      _ ≤ Nat.ofDigits base (Nat.digitsAppend base (width base n)
+            (value base (List.ofFn fun i => (ys i).val))) :=
+        Nat.ofDigits_le_of_forall₂ base hdigits
+      _ = value base (List.ofFn fun i => (ys i).val) := hy
+  rw [value_ofFn, value_ofFn] at hvalue
+  exact fin_eq_of_le_of_value_le xs ys hle hvalue
 
 end VCVio.Algorithms.ComplementaryChecksum

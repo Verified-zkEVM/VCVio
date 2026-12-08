@@ -48,7 +48,11 @@ private noncomputable def queryStep {A : QReg} (i : spec.Port) (E : QReg)
   SubInstrument.relabel (e.prodCongr (Equiv.refl Unit))
 
 /-- The stopped leaf is exactly the incoming state, although the original run has no
-terminal branch with positive trace. This holds for any incoming matrix. -/
+terminal branch with positive trace. This holds for any incoming matrix.
+
+The example fails if `stopBeforeQuery` runs the triggering query and its continuation before
+returning the stop leaf, since the continuation loses all trace and the stopped branch is then
+zero. -/
 example (ρ : Matrix (W × D) (W × D) ℂ) :
     let original := QuantumComp.runWithHistory D (fun _ _ _ => ()) (fun _ _ _ => ())
       localStep queryStep program ()

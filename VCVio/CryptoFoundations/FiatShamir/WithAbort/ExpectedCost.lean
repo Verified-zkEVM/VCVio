@@ -379,7 +379,7 @@ theorem sign_queryTailProbability_le_signAttemptAbortProbability_pow
   induction i generalizing maxAttempts with
   | zero =>
       rw [pow_zero]
-      apply MeasureTheory.measure_le_one
+      exact prEvent_le_one _
   | succ i ih =>
       cases maxAttempts with
       | zero =>
@@ -447,7 +447,7 @@ theorem verify_expectedQueryCost_eq
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] ↦
         (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig) runtime costFn]] :
     ExpectedQueryCost[
-      (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig in runtime by costFn via val
+      (FiatShamirWithAbort ids hr M maxAttempts).verify pk msg sig in runtime by costFn using val
     ] = match sig with
       | none => val 0
       | some (w', _) => val (costFn (msg, w')) := by
