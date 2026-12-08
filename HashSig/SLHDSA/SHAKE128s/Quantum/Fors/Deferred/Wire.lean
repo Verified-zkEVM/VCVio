@@ -122,11 +122,9 @@ private theorem loggedProgram_fixed (a : Adversary B E (PublicKeyCore FIPS205.co
     (finishCoverage D setup memo) x []).symm
   apply bind_eq_on_live
   rintro ⟨h, U, ⟨rfl, forge, log⟩⟩ live
-  have tracks : SigningLogTracks setup (rawBase D H) memo log h := by
-    by_contra bad
-    exact live (referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks sep
-      (a.main (Bridge.pkMap setup.pk)) [] (signingLogTracks_empty setup (rawBase D H) memo)
-      (h, ⟨_, ⟨rfl, forge, log⟩⟩) bad)
+  have tracks : SigningLogTracks setup (rawBase D H) memo log h :=
+    signingLogTracks_of_branch_ne_zero sep (a.main (Bridge.pkMap setup.pk))
+      (h, ⟨_, ⟨rfl, forge, log⟩⟩) live
   change (additiveOracleRuntime H).run₂ .instruments
       (terminalCoverageCall D _ setup (loggedNonce log) h forge log) =
     (additiveOracleRuntime H).run₂ .instruments (terminalCoverageCall D _ setup memo h forge log)
