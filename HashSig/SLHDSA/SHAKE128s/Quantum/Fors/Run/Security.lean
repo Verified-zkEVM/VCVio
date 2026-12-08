@@ -24,9 +24,9 @@ disclosed during signing. The load guard stops a run when any FORS tree has
 disclosed 41 distinct leaves. The proof adds the probability of reaching that
 condition to the mass of the event on branches that remain within the guard.
 
-`advantage_le_loadGuardEnvelope` combines this bound with the comparison of
-oracle tables and the structural search bound. `loadGuardEnvelope_le_moment`
-supplies the FORS estimate for the closed-form security theorem.
+`slhDsa_qrom_sufCma_le` combines this bound with the comparison of oracle tables
+and the structural search bound. `loadGuardEnvelope_le_moment` supplies the FORS
+estimate for the closed-form security theorem.
 
 The `κ`-variants `deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope`,
 `kappaLoadGuardEnvelope_le_moment` and `advantage_le_kappaLoadGuardEnvelope` run the
@@ -183,23 +183,6 @@ theorem deferredFreshCoveredDigestMass_le_loadGuardEnvelope
       · exact deferredWireMass_le_loadGuardEnvelope a ⟨seed, seed, labels⟩ cap hs
       · exact zero_le
     _ = _ := by simp only [lintegral_const, evalDist_apply_univ_eq_one, mul_one, bound]
-
-/-- Stock strong-forgery advantage in the quantum random-oracle model, with
-the fresh covered-digest contribution discharged by the stopped FORS run. -/
-theorem advantage_le_loadGuardEnvelope
-    (a : Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
-    QuantumGame.advantage a ≤
-      ((ENNReal.ofReal (loadGuardEnvelope q s) +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-            2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-        (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-  refine (advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
-  have mass := deferredFreshCoveredDigestMass_le_loadGuardEnvelope a cap hs
-  gcongr
 
 /-! ## Concavity-parametrized envelope
 

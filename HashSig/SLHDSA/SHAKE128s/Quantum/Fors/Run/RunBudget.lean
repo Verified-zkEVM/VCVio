@@ -91,7 +91,7 @@ abbrev DeferredHistoryValid {Z : QReg → Type} {A : QReg} (setup : Setup)
     (P : NonceCache → ∀ U, Z U → Prop)
     (p : QuantumComp LocalSig.instruments (referenceSpec (QuantumGame.Address B)) Z A)
     (c : NonceCache) : Prop :=
-  QuantumComp.HistoryValid cacheAfterReply
+  QuantumComp.HistoryValid (fun _ _ h => h) cacheAfterReply
     (fun o b _ => (LocalSig.Interp.instruments o).branch b ≠ 0)
     (cacheReplyAllowed setup) P p c
 

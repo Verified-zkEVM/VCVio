@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.MeanOccupancy
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Load
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
 public import VCVio.Quantum.Comp.Potential
@@ -14,7 +14,6 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionQuery
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionSigning
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.MeanOccupancy
 
 /-!
 # Fresh FORS signing on a mixed compressed-oracle state
@@ -122,22 +121,6 @@ noncomputable def freshReadWeight (addr : R → X) (w : R → Y → Database X Y
     (ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ) : ℝ :=
   𝔼 r, ∑ y, databaseWeight (w r y) (((compressedRuntime X Y).run₂ .instruments
     (QComp.callBasis () W (addr r, 0) (fun p _ => p.2))).branch y ρ)
-
-/-- The complete set of measured answers preserves incoming trace, before or
-after averaging the fresh address. The joint input may be subnormalized. -/
-theorem freshReadWeight_one [Nonempty R] (addr : R → X)
-    (ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ) :
-    freshReadWeight addr (fun _ _ _ => 1) ρ = ρ.trace.re := by
-  unfold freshReadWeight
-  rw [← Fintype.expect_const (ι := R) ρ.trace.re]
-  apply Finset.expect_congr rfl
-  intro r _
-  simp only [databaseWeight_const, one_mul]
-  have full := (compressedRuntime X Y).lossless_run₂ .instruments
-    (QComp.lossless_callBasis (spec := qromSpec X Y) () W (addr r, 0) (fun p _ => p.2))
-    (lossless_compressedRuntime_step X Y) ρ
-  rw [MatrixMap.familyTrace_apply_univ] at full
-  exact (Complex.re_sum _ _).symm.trans (congrArg Complex.re full)
 
 private def outer (v : W × Database X Y → ℂ) := vecMulVec v (star v)
 

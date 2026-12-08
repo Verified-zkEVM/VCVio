@@ -483,6 +483,11 @@ In the final combination, add $2^{-15}$ to the bound
 $(3/2)2^{-15}$ on the inner square root and square the result. This gives
 $(25/4)2^{-30}$. Its gap to $2^{-27}$ is $(7/4)2^{-30}$, which exceeds
 the sum of the two setup charges.
+
+The composition leaves room for a weaker FORS estimate. If $F(q,s)$ were
+only at most $2^{-29}$, the inner square root would stay below
+$(7/4)2^{-15}$. Adding $2^{-15}$ and squaring gives $(121/16)2^{-30}$,
+which is still below $2^{-27}$ by more than the two setup charges.
 [FORS benchmark inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean)
 
 The proof works with the one shared oracle throughout. The structural

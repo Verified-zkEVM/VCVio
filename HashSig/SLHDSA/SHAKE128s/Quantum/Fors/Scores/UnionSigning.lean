@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Union
-public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.SigningAddresses
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
 
 /-!

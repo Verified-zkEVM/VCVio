@@ -25,7 +25,7 @@ open scoped BigOperators
 
 namespace SLHDSA.SHAKE128s.AdaptiveFors
 
-open ForsCoverage
+open ForsCoverage Quantum
 
 /-- Expectation of a function of the number of successes in independent Bernoulli trials. -/
 noncomputable def bernoulliCountMean (θ : ℝ) : ℕ → (ℕ → ℝ) → ℝ
@@ -258,20 +258,6 @@ theorem meanCandidatePotential_disclose_le {Y : Type} [Fintype Y] (enc : Y ≃ H
   · rw [show shiftedNumerator 41 = 82188572862290513924435 by decide]
     norm_num
 
-/-- The honest one-cell signing estimate for SHAKE-128s at a live ledger. The only
-ledger hypothesis counts leaves already disclosed, before observing the signer's answer. -/
-theorem scaled_read_le_of_live {Y : Type} [Fintype Y] [DecidableEq Y] [Nonempty Y]
-    (enc : Y ≃ HashOutput) (n : ℕ) (hn : n ≤ 2 ^ 64) (d : Disclosures)
-    (live : ∀ i j, (d i j).card ≤ 40) (fallback : Y) (ψ : Option Y → ℂ) :
-    let parse y := MessageDigest.parse (enc y)
-    let B : ℝ := 1 / 2 ^ 91
-    ∑ y, scaledCoverageScore B (meanCandidatePotential parse n (disclose d (parse y))) *
-        readMass fallback {y} ψ ≤
-      scaledCoverageScore B (meanCandidatePotential parse (n + 1) d) * (∑ u, ‖ψ u‖ ^ 2) +
-        (5 * B) * ∑ y, ‖ψ (some y)‖ ^ 2 :=
-  meanCandidatePotential_scaled_read_le _ _ _ _ (by positivity)
-    (fun _ => meanCandidatePotential_disclose_le enc n hn d live _) fallback ψ
-
 /-- A ledger crosses the guard once some instance and tree has forty-one distinct leaves. -/
 def LoadOverflow (d : Disclosures) : Prop := ∃ i j, 41 ≤ (d i j).card
 
@@ -279,12 +265,6 @@ def LoadOverflow (d : Disclosures) : Prop := ∃ i j, 41 ≤ (d i j).card
 theorem not_loadOverflow_iff (d : Disclosures) :
     ¬ LoadOverflow d ↔ ∀ i j, (d i j).card ≤ 40 := by
   simp only [LoadOverflow, not_exists, Nat.not_le, Nat.lt_succ_iff]
-
-/-- A fresh leaf at a tree of size forty triggers the guard on this disclosure. -/
-theorem loadOverflow_disclose_of_fresh (d : Disclosures) (v : View) (j : ForsCoverage.Tree)
-    (atLimit : (d v.1 j).card = 40) (fresh : v.2 j ∉ d v.1 j) : LoadOverflow (disclose d v) := by
-  refine ⟨v.1, j, ?_⟩
-  simp [disclose, Finset.card_insert_of_notMem fresh, atLimit]
 
 /-- The ideal probability of reaching the load guard under independent remaining digests. -/
 noncomputable def overflowProbability {Y : Type} [Fintype Y] (enc : Y ≃ HashOutput) :=
