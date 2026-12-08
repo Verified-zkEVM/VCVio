@@ -455,7 +455,6 @@ private theorem chainSpliceView_eq_context [SampleableType R]
       runContextSpliced P enc K (intervalChainContext P I fillers) A pp guess response starts := by
   simp only [chainSpliceView, runContextSpliced, intervalSplicedSign,
     intervalChainContext, map_bind, map_pure]
-  rfl
 
 private theorem intervalSplicedSigningOracle_used [SampleableType R]
     (P : HashInstance PP T X H h w v)
@@ -610,7 +609,6 @@ private theorem chainSpliceView_successful_record_signature
         (splicedEndpoints P pp guess response starts) fillers ep wr ∧
       enc.encode pp msg wr.2 ep = some wr.1 := by
   classical
-  unfold ExperimentResult at out
   rw [chainSpliceView_eq_context] at hout
   change out ∈ MonadAttach.support
     ((fun result : ChainSpliceResult PP H M R h v =>
