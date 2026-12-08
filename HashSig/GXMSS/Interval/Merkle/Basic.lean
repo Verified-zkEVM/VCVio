@@ -53,6 +53,47 @@ instance Epoch.IsActive.instDecidable (I : Interval h) (e : Fin (2 ^ h)) :
     Decidable (Epoch.IsActive I e) :=
   inferInstanceAs (Decidable (I.first ≤ e ∧ e ≤ I.last))
 
+end GXMSS.IntervalMerkle
+
+namespace GXMSS.Interval
+
+open GXMSS.IntervalMerkle
+
+variable {h : ℕ}
+
+/-- The `i`-th active epoch. -/
+@[expose] def activeEpoch (I : Interval h)
+    (i : Fin I.length) : Fin (2 ^ h) :=
+  ⟨I.first.val + i.val, by
+    have := I.last.isLt
+    have := I.ordered
+    have := i.isLt
+    simp only [Interval.length] at this
+    omega⟩
+
+/-- Every enumerated epoch belongs to the interval. -/
+theorem activeEpoch_isActive (I : Interval h)
+    (i : Fin I.length) : Epoch.IsActive I (activeEpoch I i) := by
+  have := I.ordered
+  have hi := i.isLt
+  simp only [Interval.length] at hi
+  simp only [Epoch.IsActive, activeEpoch, Fin.le_def]
+  omega
+
+/-- Active enumeration does not duplicate an epoch. -/
+theorem activeEpoch_injective (I : Interval h) : Function.Injective (activeEpoch I) := by
+  intro i j hij
+  have := congrArg Fin.val hij
+  apply Fin.ext
+  dsimp [activeEpoch] at this
+  omega
+
+end GXMSS.Interval
+
+namespace GXMSS.IntervalMerkle
+
+variable {h : ℕ}
+
 /-- The dyadic leaf span is disjoint from the active interval, independently of address validity. -/
 @[expose] def Subtree.DisjointFromInterval (I : Interval h)
     (subtreeHeight subtreeIndex : ℕ) : Prop :=
@@ -90,6 +131,18 @@ instance Subtree.IsInactiveFrontier.instDecidable (I : Interval h)
 theorem Subtree.IsInactiveFrontier.height_le {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
     (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) : subtreeHeight ≤ h :=
   hf.height_lt.le
+
+/-- A subtree whose leaves lie among those of a subtree disjoint from the interval is disjoint
+from it. -/
+theorem Subtree.DisjointFromInterval.of_contained {I : Interval h}
+    {subtreeHeight subtreeIndex level index : ℕ}
+    (hd : Subtree.DisjointFromInterval I subtreeHeight subtreeIndex)
+    (hlower : subtreeIndex * 2 ^ subtreeHeight ≤ index * 2 ^ level)
+    (hupper : (index + 1) * 2 ^ level ≤ (subtreeIndex + 1) * 2 ^ subtreeHeight) :
+    Subtree.DisjointFromInterval I level index := by
+  rcases hd with hd | hd
+  · exact Or.inl (hupper.trans hd)
+  · exact Or.inr (lt_of_lt_of_le hd hlower)
 
 /-- The strict frontier characterization agrees with the expanded legal-address formula,
 including its root alternative: a nonempty active interval rules out an inactive legal root. -/

@@ -66,9 +66,7 @@ theorem fixedRun_good_sound {F T G₁ G₂ Gₜ : Type} [Field F]
     (sourceReceived (initialInput g₁ g₂ (κ • g₂)).groups
       (fun i => ρ i • g₁)
       (fun m => κ • ((((terms degree m).map fun p => p.2 * ρ p.1).sum) • g₁)) z.2)
-    (by
-      intro s
-      cases s <;> exact weightedFixedRun_valid A (κ • g₂) _ _ z hz _) false
+    (weightedFixedRun_valid A (κ • g₂) _ _ z hz) false
   let basis : List (F × F) := [(1, 0)] ++
     z.2.map (Sum.elim (fun i => (ρ i, 0))
       (fun m => (0, ((terms degree m).map fun p => p.2 * ρ p.1).sum)))
