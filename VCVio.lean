@@ -818,6 +818,7 @@ public import VCVio.Quantum.Oracle.Compressed.Action
 public import VCVio.Quantum.Oracle.Compressed.Basic
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
 public import VCVio.Quantum.Oracle.Compressed.BinaryPartition
+public import VCVio.Quantum.Oracle.Compressed.CellRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedReadBound
 public import VCVio.Quantum.Oracle.Compressed.Collision
