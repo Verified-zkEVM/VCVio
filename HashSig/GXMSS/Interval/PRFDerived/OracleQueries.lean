@@ -35,14 +35,17 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 @[expose] def keyMaterialQueryCount (I : Interval h) (v : ℕ) : ℕ :=
   1 + I.length * v + Fintype.card (Subtree.FrontierNode I)
 
-/-- All-request accounting adds the full eager retry budget for each signing request. -/
+/-- The setup queries and the full eager retry budget `K` for each of at most `min qs I.length`
+signing requests: only the first request at an active epoch makes function queries, so both the
+number `qs` of signing requests and the number `I.length` of active epochs bound the charged
+requests. -/
 @[expose] def functionQueryCount (I : Interval h) (v qs K : ℕ) : ℕ :=
-  keyMaterialQueryCount I v + qs * K
+  keyMaterialQueryCount I v + min qs I.length * K
 
 /-- At the full interval there are no fillers: the count is one for the public parameter, one per
-chain start and `K` per signing query. -/
+chain start and `K` for each of at most `min qs (2 ^ h)` signing requests. -/
 theorem functionQueryCount_full (h v qs K : ℕ) :
-    functionQueryCount (Interval.full h) v qs K = 1 + 2 ^ h * v + qs * K := by
+    functionQueryCount (Interval.full h) v qs K = 1 + 2 ^ h * v + min qs (2 ^ h) * K := by
   have hc : Fintype.card (Subtree.FrontierNode (Interval.full h)) = 0 := Fintype.card_eq_zero
   simp only [functionQueryCount, keyMaterialQueryCount, Interval.length_full, hc, Nat.add_zero]
 

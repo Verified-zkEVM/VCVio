@@ -96,7 +96,9 @@ theorem signingHandler_query_bound
 
 /-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
 that makes at most `budget` function queries per call, makes at most `qs * budget` function
-queries. Every signing query is charged, including one at a used epoch, which runs no signer. -/
+queries. Every signing query is charged, including one at a used epoch, which runs no signer.
+`signingHandler_run_query_bound_min` charges at most one signing query per epoch at which the
+signer queries the function. -/
 theorem signingHandler_run_query_bound
     (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
     (sk : SK) (budget qs : ℕ)
@@ -114,6 +116,136 @@ theorem signingHandler_run_query_bound
     change ¬ query.isRight = true at hp
     simpa only [ite_eq_right hp] using
       signingHandler_query_bound alg sk budget hsign query history
+
+/-- A program that makes at most `qs` signing queries, run through `signingHandler` from `history`
+with a signer that makes at most `budget` function queries at an epoch of `S` and none at any other
+epoch, makes at most `min qs k * budget` function queries, where `k` is the number of epochs of `S`
+unused in `history`. Only a signing query at an unused epoch runs the signer, and it uses up that
+epoch. -/
+theorem signingHandler_run_query_bound_min_unused
+    (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
+    (sk : SK) (budget qs : ℕ) (S : Finset E)
+    (hsign : ∀ ep msg, IsQueryBoundP (alg.sign sk ep msg) (fun q => q.isRight = true)
+      (if ep ∈ S then budget else 0))
+    {A : Type} (program : OracleComp (unifSpec + signingSpec E M Sig) A)
+    (hprogram : IsQueryBoundP program (fun q => q.isRight = true) qs)
+    (history : History E M Sig) :
+    IsQueryBoundP ((simulateQ (signingHandler alg sk) program).run history)
+      (fun q => q.isRight = true) (min qs {ep ∈ S | (history ep).isNone}.card * budget) := by
+  induction program using OracleComp.inductionOn generalizing qs history with
+  | pure value => simp
+  | query_bind t next ih =>
+    rw [isQueryBoundP_query_bind_iff] at hprogram
+    rw [simulateQ_query_bind, StateT.run_bind]
+    simp only [OracleQuery.input_query, OracleQuery.cont_query, monadLift_self, id_eq]
+    rcases t with q | ⟨ep, msg⟩
+    · have hstep := signingHandler_query_bound alg sk budget
+        (fun ep msg => (hsign ep msg).mono (by split <;> omega)) (Sum.inl q) history
+      refine isQueryBoundP_bind_le (m := min qs {ep ∈ S | (history ep).isNone}.card * budget)
+        hstep (fun x hx => ?_) (by simp)
+      have hx2 : x.2 = history := by
+        simp only [add_apply_inl, signingHandler, QueryImpl.add_apply_inl,
+          QueryImpl.liftTarget_apply, QueryImpl.ofLift_apply,
+          OracleComp.liftM_eq_liftM_liftM (spec := unifSpec), OracleQuery.liftM_add_left_query,
+          StateT.run_monadLift, monadLift_self, bind_pure_comp, MonadAttach.support_map,
+          support_liftM, OracleQuery.input_query, OracleQuery.cont_query, Set.range_id,
+          Set.image_univ, Set.mem_range] at hx
+        obtain ⟨y, rfl⟩ := hx
+        rfl
+      rw [← hx2]
+      exact ih x.1 qs (by simpa using hprogram.2 x.1) x.2
+    · have hqs : 0 < qs := by simpa using hprogram.1
+      have hrest := fun u => ih u (qs - 1) (by simpa using hprogram.2 u)
+      cases hused : history ep with
+      | some previous =>
+          have hstep : IsQueryBoundP ((signingHandler alg sk (Sum.inr (ep, msg))).run history)
+              (fun q => q.isRight = true) 0 := by
+            change IsQueryBoundP (alg.signingOracle sk (ep, msg) history) _ 0
+            rw [signingOracle_used (h := hused)]
+            trivial
+          refine isQueryBoundP_bind_le
+            (m := min (qs - 1) {ep ∈ S | (history ep).isNone}.card * budget) hstep
+            (fun x hx => ?_) ?_
+          · change x ∈ support (alg.signingOracle sk (ep, msg) history) at hx
+            rw [signingOracle_used (h := hused), support_pure, Set.mem_singleton_iff] at hx
+            subst hx
+            exact hrest none history
+          · rw [zero_add]
+            exact Nat.mul_le_mul_right budget (min_le_min (Nat.sub_le qs 1) le_rfl)
+      | none =>
+          have hstep : IsQueryBoundP ((signingHandler alg sk (Sum.inr (ep, msg))).run history)
+              (fun q => q.isRight = true) (if ep ∈ S then budget else 0) := by
+            change IsQueryBoundP (alg.signingOracle sk (ep, msg) history) _ _
+            rw [signingOracle_unused (h := hused)]
+            change IsQueryBoundP (alg.sign sk ep msg >>= fun answer =>
+              pure (answer, Function.update history ep (some (msg, answer)))) _ _
+            simpa only [Nat.add_zero] using isQueryBoundP_bind (hsign ep msg) (fun answer _ =>
+              (show IsQueryBoundP (pure (answer, Function.update history ep (some (msg, answer))) :
+                OracleComp (PRFScheme.PRFOracleSpec D Response) _) (fun q => q.isRight = true) 0
+                from trivial))
+          have hsupp : ∀ x ∈ support ((signingHandler alg sk (Sum.inr (ep, msg))).run history),
+              x.2 = Function.update history ep (some (msg, x.1)) := by
+            intro x hx
+            change x ∈ support (alg.signingOracle sk (ep, msg) history) at hx
+            rw [signingOracle_unused (h := hused)] at hx
+            simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hx
+            obtain ⟨answer, _, rfl⟩ := hx
+            rfl
+          by_cases hS : ep ∈ S
+          · have hcard : ∀ (f : E → Option (M × Option Sig)) (v : M × Option Sig), f ep = none →
+                {e ∈ S | (Function.update f ep (some v) e).isNone}.card =
+                  {e ∈ S | (f e).isNone}.card - 1 := by
+              intro f v hf
+              rw [← Finset.card_erase_of_mem (s := {e ∈ S | (f e).isNone}) (a := ep)
+                (by simp [hS, hf])]
+              congr 1
+              ext e
+              by_cases he : e = ep
+              · subst he
+                simp
+              · simp [he]
+            have hpos : 0 < {e ∈ S | (history e).isNone}.card :=
+              Finset.card_pos.mpr ⟨ep, by simp [hS, hused]⟩
+            refine isQueryBoundP_bind_le
+              (m := min (qs - 1) ({e ∈ S | (history e).isNone}.card - 1) * budget) hstep
+              (fun x hx => (hrest x.1 x.2).mono (le_of_eq (by
+                rw [hsupp x hx]
+                exact congrArg (fun c => min (qs - 1) c * budget)
+                  (hcard history (msg, x.1) hused)))) ?_
+            have hmin : min (qs - 1) ({e ∈ S | (history e).isNone}.card - 1) + 1 =
+                min qs {e ∈ S | (history e).isNone}.card := by omega
+            simp only [hS, ↓reduceIte]
+            rw [← hmin]
+            exact le_of_eq (by ring)
+          · have hcard : ∀ (f : E → Option (M × Option Sig)) (v : M × Option Sig),
+                {e ∈ S | (Function.update f ep (some v) e).isNone} = {e ∈ S | (f e).isNone} :=
+              fun f v => Finset.filter_congr fun e he => by
+                rw [Function.update_of_ne (ne_of_mem_of_not_mem he hS)]
+            refine isQueryBoundP_bind_le
+              (m := min (qs - 1) {e ∈ S | (history e).isNone}.card * budget) hstep
+              (fun x hx => (hrest x.1 x.2).mono (le_of_eq (by
+                rw [hsupp x hx]
+                exact congrArg (fun s => min (qs - 1) s.card * budget)
+                  (hcard history (msg, x.1))))) ?_
+            simp only [hS, ↓reduceIte, zero_add]
+            exact Nat.mul_le_mul_right budget (min_le_min (Nat.sub_le qs 1) le_rfl)
+
+/-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
+that makes at most `budget` function queries at an epoch of `S` and none at any other epoch, makes
+at most `min qs S.card * budget` function queries. Only the first signing query at an epoch of `S`
+can make function queries. -/
+theorem signingHandler_run_query_bound_min
+    (alg : SyncSignatureAlg (OracleComp (PRFScheme.PRFOracleSpec D Response)) M PK SK Sig E)
+    (sk : SK) (budget qs : ℕ) (S : Finset E)
+    (hsign : ∀ ep msg, IsQueryBoundP (alg.sign sk ep msg) (fun q => q.isRight = true)
+      (if ep ∈ S then budget else 0))
+    {A : Type} (program : OracleComp (unifSpec + signingSpec E M Sig) A)
+    (hprogram : IsQueryBoundP program (fun q => q.isRight = true) qs)
+    (history : History E M Sig) :
+    IsQueryBoundP ((simulateQ (signingHandler alg sk) program).run history)
+      (fun q => q.isRight = true) (min qs S.card * budget) :=
+  (signingHandler_run_query_bound_min_unused alg sk budget qs S hsign program hprogram
+    history).mono (Nat.mul_le_mul_right budget (min_le_min le_rfl (Finset.card_filter_le _ _)))
 
 /-- With the function queries answered by the real PRF at `key`, the signing handler of a signer
 that queries the PRF runs as the signing oracle of a direct signer, provided each signing call

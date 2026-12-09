@@ -14,6 +14,8 @@ public import HashSigTest.GXMSS.PRFDerivedInterval
 An adversary that signs at an active epoch, repeats that request and signs at an inactive epoch
 makes three signing queries. The reduction built from it is instantiated with a PRF whose key
 generator is not uniform, for the real-experiment equality and for the function-query bound.
+At an interval with one active epoch the bound charges the retry budget once, not once per
+signing query.
 -/
 
 public section
@@ -66,14 +68,27 @@ theorem budget_zero_count (qs : ℕ) :
   simp [functionQueryCount]
 
 /-- The reduction for this adversary, at retry budget two, makes at most the setup queries plus
-two for each of its three signing queries. The budget and the number of signing queries differ,
-so the bound cannot have them exchanged. -/
+two for each of its three signing queries, as many as the interval's active epochs. The budget
+and the number of signing queries differ, so the bound cannot have them exchanged. -/
 theorem reduction_budget :
     IsQueryBoundP (prfReduction (ChainProbe.traceInstance 3 3) enc
       PRFIntervalProbe.projection 2 PRFIntervalProbe.interior adversary)
       (fun q => q.isRight = true) (keyMaterialQueryCount PRFIntervalProbe.interior 1 + 3 * 2) :=
   prfReduction_functionQuery_bound (ChainProbe.traceInstance 3 3) enc
     PRFIntervalProbe.projection 3 2 PRFIntervalProbe.interior adversary three_requests
+
+/-- The interval whose only active epoch is the adversary's first epoch. -/
+@[expose] def oneEpoch : Interval 3 := ⟨2, 2, le_rfl⟩
+
+/-- At `oneEpoch` the three signing queries exceed the one active epoch, so the reduction is
+charged the retry budget two once: only the first request at epoch two makes function queries.
+This fails if the count charges every signing query (`3 * 2`). -/
+theorem one_active_epoch_budget :
+    IsQueryBoundP (prfReduction (ChainProbe.traceInstance 3 3) enc
+      PRFIntervalProbe.projection 2 oneEpoch adversary)
+      (fun q => q.isRight = true) (keyMaterialQueryCount oneEpoch 1 + 1 * 2) :=
+  prfReduction_functionQuery_bound (ChainProbe.traceInstance 3 3) enc
+    PRFIntervalProbe.projection 3 2 oneEpoch adversary three_requests
 
 /-- Against the real PRF with a non-uniform key generator, the reduction for this adversary is
 the strong unforgeability experiment of the PRF-derived scheme. -/
