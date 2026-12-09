@@ -28,6 +28,7 @@ Each row names what the caller knows and the entry point. After the table, a lis
 | A validated SHAKE parameter set, pure mode at a fixed valid context, and structural bounds on the adversary's hash and signing queries | `wireStrongAdvantage_le_securityBound_validatedParams` or its hedged counterpart |
 | Deterministic SHAKE-128s, independent uniform key seeds, one shared 30-byte random oracle, per-request contexts, and an almost-sure work bound | `slhDsa_sufCma_le` |
 | Deterministic SHAKE-128s, fixed valid context, structural caps and the signing lifetime | `wireStrongAdvantage_le_jointWorkBound` |
+| Deterministic, pure-mode SHAKE-128s with coherent hash access, classical signing, and separate syntactic query caps | Use `slhDsa_qrom_sufCma_27` for the concrete benchmark and `slhDsa_qrom_sufCma_le_closed` for the formula in the two caps. [Quantum theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) |
 
 `wireStrongAdvantage_le_securityBound_validatedParams` and its hedged counterpart ([Wire theorems](../../HashSig/SLHDSA/Security/Wire.lean) · [Bound terms](../../HashSig/SLHDSA/Security/ByteBound.lean) · [Bounds and coefficients](../design/slh-dsa-classical-rom-bound.md)):
 
@@ -52,14 +53,23 @@ Each row names what the caller knows and the entry point. After the table, a lis
 - The theorem applies the actual-work bound at the budget `qh + qs + 3824`. The 3,824 is `verifyInternalQueryBound` at SHAKE-128s, a proved upper bound on the queries of the internal verifier. The budget includes it whatever number of queries the verification makes.
 - Key generation and the signer enter both estimates as for the two entry points above.
 
-The shared native construction and forgery classification feed two quantitative arguments. The structural route charges events against separate caps. The actual-work route keeps the terminal result, cache, signing log and costs together and bounds events using the work paid on that execution. The paper's 240-bit presentation receives the native result by transport. These bounds concern pure-mode signatures and classical random-oracle queries. HashSLH-DSA prehash framing has correctness and test coverage. A forgery bound for the external prehash interface remains open. [Joint-work proof guide](../design/slh-dsa-shake128s-suf-cma.md) · [Paper interface](../../HashSig/SLHDSA/SHAKE128s/Proof/WorkFinal.lean)
+The shared native construction and forgery classification feed two quantitative arguments. The structural route charges events against separate caps. The actual-work route keeps the terminal result, cache, signing log and costs together and bounds events using the work paid on that execution. The paper's 240-bit presentation receives the native result by transport. These two arguments concern pure-mode signatures and classical random-oracle queries. HashSLH-DSA prehash framing has correctness and test coverage. A forgery bound for the external prehash interface remains open. [Joint-work proof guide](../design/slh-dsa-shake128s-suf-cma.md) · [Paper interface](../../HashSig/SLHDSA/SHAKE128s/Proof/WorkFinal.lean)
 
-## SHAKE-128s quantum signature game
+## SHAKE-128s in the quantum random-oracle model
 
-`QuantumGame.advantage` gives the strong-forgery probability for the deterministic
-pure-mode game with coherent hash queries and classical signing requests.
-[Game definition](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) ·
-[Model and review checklist](../design/slh-dsa-qrom-suf-cma.md)
+The game allows coherent queries to the same oracle that serves honest key generation, signing,
+and verification. The adversary retains its quantum workspace across classical signing requests.
+The game records a win when the submitted signature verifies and the signer has never returned
+those signature bytes for that request. `QuantumGame.advantage` gives the probability of a win.
+[Quantum game](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) ·
+[Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean)
+
+The security theorem requires `Program.Within` for every public key. The predicate checks both
+caps on every continuation. `Fits` checks the byte length of each classical direct hash input
+on every possible branch.
+The proof guide connects the game to the table comparisons, forgery classification, and FORS
+coverage bound.
+[Proof guide](../design/slh-dsa-qrom-suf-cma.md)
 
 ## SHA-2 parameter sets
 
@@ -91,5 +101,9 @@ The archived standard-model certificate accepts component adversaries supplied b
 `lake build HashSig` checks the proof library. `lake exe slhdsa_byte_model_tests` runs 25 pinned NIST ACVP internal-interface records and prints the count for each parameter set. Each of SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f has five cases covering key generation, deterministic and hedged signing, and accepting and rejecting verification. These records cover selected inputs. The general correctness and security claims above have their own quantified Lean statements. The corpus records for SHA2-256f, the six slow sets and the external pure and prehash interfaces are not run. [Vector driver](../../HashSigTest/SLHDSA/ByteModel.lean) · [Fixtures and provenance](../../HashSigTest/SLHDSA/ByteModelVectors)
 
 `scripts/check-slh-dsa-byte-vectors.py` takes the `gen-val/json-files` directory of a local ACVP-Server checkout at the pinned revision. `scripts/fetch-slh-dsa-acvp-corpus.py` downloads the six files it reads into such a directory. The checker checks every fixture against that corpus: the source digests, each record against the upstream case it names, and the selection rule. It also checks that each fixture has a NOTICE row and an entry in the executable's fixture table. The executable fails unless that table lists every fixture file exactly once. Both reject malformed fixtures: both require `"schema_version": 1` and reject a byte field that is not an even number of hexadecimal digits, and the checker also requires strict UTF-8 JSON, upper-case hexadecimal as upstream writes it, a FIPS 205 parameter set and each field's exact JSON type, so `1` is not `true` and `21.0` is not `21`. The executable names the fixture, record and field it rejects. Without the corpus, `scripts/test-slh-dsa-byte-vectors.py` runs every other check of the checker on every committed fixture and its NOTICE and driver entries, and on malformed variants, in CI and in `scripts/validate.sh`. Those tests do not compare record bytes with NIST's. A fixture whose rejected signature has an altered byte passes them, and the executable still rejects that signature. When a fixture, the NOTICE, the executable's driver or either script changes, the SLH-DSA Vector Provenance workflow fetches the corpus and runs the full check. `scripts/validate.sh --acvp` runs the same check locally. [Provenance check](../../scripts/check-slh-dsa-byte-vectors.py) · [Workflow](../../.github/workflows/slh-dsa-vectors.yml)
+
+Run `lake build HashSigTest.ModuleAPI.QuantumStrongUnforgeability` to check the exact types of all
+three public quantum bounds through `import HashSig`.
+[Quantum API regression](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean)
 
 `lake test` includes the counted-game and wire-bridge executables, the exact coefficient-table comparison and the security contract checks. The examples illustrate how a downstream user can adapt a signing profile, FORS secret provider or cost policy. [Test driver](../../lakefile.lean) · [Examples](../../Examples/SLHDSA) · [Project history and outstanding work](../design/slh-dsa-status-and-roadmap.md)
