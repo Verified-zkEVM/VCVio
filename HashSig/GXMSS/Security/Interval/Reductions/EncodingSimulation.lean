@@ -649,7 +649,7 @@ private theorem intervalEncodingSourceProgram_proj
     (fun c => (fun z => ((keys.1, z.1, z.2) :
       ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v))) <$> c)
     (intervalEncodingSource_run_proj P enc K I keys.2 A keys.1)
-  simpa only [keys, ExperimentResult, intervalSourceImpl, interactionWithKeys,
+  simpa only [keys, intervalSourceImpl, interactionWithKeys,
     runWithSigningOracle, runWithSigningKernel, signingOracle,
     Functor.map_map,
     map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind, Prod.map, id_eq] using hproj
