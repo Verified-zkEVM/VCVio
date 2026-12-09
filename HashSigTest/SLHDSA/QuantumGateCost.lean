@@ -12,8 +12,8 @@ import HashSig
 # Gate-budget threshold for the quantum SHAKE-128s bound
 
 An ordinary import suffices to apply the half-success gate-budget corollary. The examples pin
-the sufficient per-call charge at the modeled half-success AES budget for depth `2 ^ 96`, and
-at the published high-success budget for that depth.
+the smallest sufficient per-call charge on both sides, at the modeled half-success AES budget
+for depth `2 ^ 96` and at the published high-success budget for that depth.
 -/
 
 public section
@@ -33,6 +33,10 @@ example : 2035013 * (qromHalfSuccessQueryCap + 1) ≤ aesHalfSuccessDeep := by
 
 /-- The published high-success budget `1.34 * 2 ^ 83` needs 4,083,720 gates per call. -/
 example : 134 * 2 ^ 83 < 100 * (4083720 : ℕ) * (qromHalfSuccessQueryCap + 1) := by
+  norm_num [qromHalfSuccessQueryCap]
+
+/-- One gate less per call does not certify the published high-success budget. -/
+example : 100 * (4083719 : ℕ) * (qromHalfSuccessQueryCap + 1) ≤ 134 * 2 ^ 83 := by
   norm_num [qromHalfSuccessQueryCap]
 
 /-- The corollary applies at the modeled AES budget with a charge of 2,035,014 gates per call. -/

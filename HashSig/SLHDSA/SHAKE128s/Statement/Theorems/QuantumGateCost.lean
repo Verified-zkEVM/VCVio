@@ -11,7 +11,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeab
 /-!
 # Quantum gate budget for SHAKE-128s
 
-The ideal-oracle comparison uses a lower gate charge for each reserved direct hash call.
+The ideal-oracle comparison uses a minimum gate charge for each direct hash call.
 A call is one use of the game's XOR oracle. A Grover phase step writes and then erases a
 hash with two calls. The theorem takes the per-call charge as a model hypothesis.
 The closed-form QROM bound supplies a half-success comparison for any gate budget
@@ -25,17 +25,13 @@ open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s
 
-/-- A direct query cap at which the closed-form QROM bound is below one half. -/
+/-- A sufficient direct query cap, rounded down, at which the closed-form QROM bound is below
+one half for at most `2 ^ 64` signing attempts. See `slhDsa_qrom_sufCma_lt_half`. -/
 abbrev qromHalfSuccessQueryCap : ℕ := 3_173_500_000_000_000_000
 
-private theorem root_le_of_le_sq {a b : ℝ≥0∞} (h : a ≤ b ^ (2 : ℕ)) :
-    a ^ (2⁻¹ : ℝ) ≤ b := by
-  have root := ENNReal.rpow_le_rpow h (by norm_num : (0 : ℝ) ≤ 2⁻¹)
-  rwa [← ENNReal.rpow_natCast, Nat.cast_ofNat, ← ENNReal.rpow_mul,
-    show (2 : ℝ) * 2⁻¹ = 1 by norm_num, ENNReal.rpow_one] at root
-
-/-- The closed-form strong-forgery bound stays below one half at `qromHalfSuccessQueryCap` direct
-queries and `2 ^ 64` classical signing attempts, for any finite direct-input window. -/
+/-- The closed-form strong-forgery bound is below one half for adversaries making at most
+`qromHalfSuccessQueryCap` direct hash calls and at most `2 ^ 64` classical signing attempts,
+for any finite direct-input window. -/
 theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
     (adv : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
     (cap : ∀ pk, (adv.main pk).Within q s) (hq : q ≤ qromHalfSuccessQueryCap) (hs : s ≤ 2 ^ 64) :
@@ -62,13 +58,15 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     norm_num [qromHalfSuccessQueryCap]
   have verifier : ((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 1 / 2 ^ 48 := by
-    apply root_le_of_le_sq
+    refine (ENNReal.rpow_inv_le_iff two_pos).2 ?_
+    rw [ENNReal.rpow_ofNat]
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     norm_num
   have residual :
       (13395 / 10 ^ 6 + (1 / 2 ^ 48 + 344072 / 10 ^ 6) ^ (2 : ℕ) + 3929 / 2 ^ 128 +
         (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ) ≤ 36302 / 10 ^ 5 := by
-    apply root_le_of_le_sq
+    refine (ENNReal.rpow_inv_le_iff two_pos).2 ?_
+    rw [ENNReal.rpow_ofNat]
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     repeat first
     | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
@@ -91,10 +89,12 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
       | rw [ENNReal.toReal_pow]
       norm_num
 
-/-- A lower gate charge per reserved direct hash call gives a half-success bound
+/-- A minimum gate charge for each direct hash call gives a half-success bound
 when the gate budget buys at most `qromHalfSuccessQueryCap` calls. The hypothesis
 `charged` supplies the cost model, with `g` a charge per call to the XOR oracle. The
-signing cap is `2 ^ 64` and the direct-input window is finite. -/
+signing cap is `2 ^ 64` and the direct-input window is finite. The budget `G` is left
+parametric because the reference cost depends on the depth cap; the query-cap theorem
+`slhDsa_qrom_sufCma_lt_half` is the case `g = 1`, `G = q`. -/
 theorem slhDsa_qrom_sufCma_lt_half_of_gate_budget {B : ℕ} {E : QReg}
     (adv : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s g G : ℕ}
     (cap : ∀ pk, (adv.main pk).Within q s) (hs : s ≤ 2 ^ 64)
