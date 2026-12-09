@@ -5,7 +5,7 @@ Authors: Kobi Gurkan, Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution
 import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 
 /-! # Finite covers for weighted interactions
@@ -86,10 +86,11 @@ theorem weightedQuery_covered {F I R : Type} [AddMonoid R] [SMul F R]
     intro tail
     exact allQueriesSatisfy_pure _ _
 
-private theorem indexedWeighted_bind_covered {F I M R G V α β : Type}
+/-- A covered weighted interaction only queries covered bases before its continuation. -/
+theorem indexedWeighted_bind_covered {F I M R G V α β : Type}
     [AddMonoid R] [SMul F R] (S : Finset I) (terms : M → List (I × F))
     (target : α → M) (hash : R → G) (sign : M → R → G)
-    (hashRep : R → V) (signRep : M → R → V)
+    (hashRep : I → R → V) (signRep : M → R → V)
     (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) (basis : List V)
     (k : α × List V → OracleComp (unifSpec + (I →ₒ R)) β)
@@ -120,7 +121,7 @@ final verification target and the internal bases of each signing request. -/
 theorem indexedWeightedExtractionProgram_covered {F I M R G V α : Type}
     [AddMonoid R] [SMul F R] (S : Finset I) (terms : M → List (I × F))
     (target : α → M) (hash : R → G) (sign : M → R → G)
-    (hashRep : R → V) (signRep : M → R → V)
+    (hashRep : I → R → V) (signRep : M → R → V)
     (initial : List V) (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) :
     QueriesCovered S
@@ -131,17 +132,5 @@ theorem indexedWeightedExtractionProgram_covered {F I M R G V α : Type}
   apply allQueriesSatisfy_bind (weightedQuery_covered S (terms (target out)) hout)
   intro targetValue
   exact allQueriesSatisfy_pure _ _
-
-/-- The public cover contains every private lookup of weighted extraction, including the
-final verification target and the internal bases of each signing request. -/
-theorem weightedExtractionProgram_covered {F I M R G V α : Type}
-    [AddMonoid R] [SMul F R] (S : Finset I) (terms : M → List (I × F))
-    (target : α → M) (hash sign : R → G) (hashRep signRep : R → V)
-    (initial : List V) (oa : OracleComp (weightedInterfaceSpec I M G) α)
-    (h : WeightedInterfaceCovered S terms target oa) :
-    QueriesCovered S
-      (weightedExtractionProgram terms target hash sign hashRep signRep initial oa) :=
-  indexedWeightedExtractionProgram_covered S terms target hash (fun _ => sign)
-    hashRep (fun _ => signRep) initial oa h
 
 end GroupModel.LinearFunctional
