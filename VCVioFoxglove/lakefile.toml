@@ -1,10 +1,12 @@
 name = "VCVioFoxglove"
 defaultTargets = ["VCVioFoxglove", "VCVioFoxgloveExamples"]
+testDriver = "VCVioFoxgloveTest"
 
 [leanOptions]
 pp.unicode.fun = true
 autoImplicit = false
 relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
 
 [[require]]
 name = "VCVio"
@@ -14,7 +16,7 @@ path = ".."
 [[require]]
 name = "foxglove"
 git = "https://github.com/NethermindEth/Foxglove"
-rev = "6093a8e7219bdb3c92990e70fff7749093a7b9ba"
+rev = "198fc3ed20767b27c91577d683111f605ec7ffcd"
 
 [[lean_lib]]
 name = "VCVioFoxglove"
@@ -22,4 +24,8 @@ leanOptions = {warningAsError = true}
 
 [[lean_lib]]
 name = "VCVioFoxgloveExamples"
+leanOptions = {warningAsError = true}
+
+[[lean_lib]]
+name = "VCVioFoxgloveTest"
 leanOptions = {warningAsError = true}

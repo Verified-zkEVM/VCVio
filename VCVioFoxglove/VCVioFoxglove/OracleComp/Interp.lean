@@ -7,6 +7,7 @@ Authors: Julian Sutherland
 module
 
 public import Foxglove.Interp.Bernoulli.Sampling
+public import Foxglove.Interp.Bernoulli.Monads.State
 public import VCVio.OracleComp.OracleComp
 public import VCVio.OracleComp.SimSemantics.Append
 
@@ -17,77 +18,77 @@ Foxglove's weakest precondition and its rules apply to them.
 
 * `OracleBernoulliInterpretable`: an oracle spec whose queries are answered by coin flips, with
   `unifSpec` answered by rejection sampling (`Interp.split`).
-* `interp`: the compilation, a monad morphism (`LawfulBernoulliInterpretable`).
-* `sumInterpState`: stateful interpretations of two specs combine on the sum of the specs. -/
+* `bernoulliImpl`: the handler answering each query by its coin-flip program, and `interp`,
+  the compilation `simulateQ (bernoulliImpl spec)`, a monad morphism
+  (`LawfulBernoulliInterpretable`).
+* `sumStateImpl`: stateful handlers of two specs combine on the sum of the specs.
 
-@[expose] public section
+A stateful interpretation is a handler into `StateT σ BernoulliM`.  A program run through it
+from state `s` is the `BernoulliM` program `lowerState s (simulateQ impl oa)`, which reports
+the result paired with the final state. -/
 
-
+public section
 
 namespace Foxglove
 
 namespace Interp
 
-/-- An oracle spec whose operations can be implemented by Bernoulli coin flips. -/
-class OracleBernoulliInterpretable {α : Type} (oSpec : OracleSpec α) where
-  interp_op (op : oSpec.toPFunctor.A) : BernoulliM (oSpec.toPFunctor.B op)
+/-- An oracle spec whose queries can be answered by programs of coin flips. -/
+class OracleBernoulliInterpretable {ι : Type} (spec : OracleSpec ι) where
+  /-- The coin-flip program answering the query `op`. -/
+  interp_op (op : spec.toPFunctor.A) : BernoulliM (spec.toPFunctor.B op)
 
+/-- `unifSpec.query n` is answered by `split n`: bounded uniform sampling on `Fin (n + 1)` with
+biased coins.  At each step it either selects the current value or advances to the next, and
+it finishes within `n` flips. -/
 instance : OracleBernoulliInterpretable unifSpec where
   interp_op := split
 
 open OracleBernoulliInterpretable in
-instance {α β} {oSpec₁ : OracleSpec α} {oSpec₂ : OracleSpec β} [OracleBernoulliInterpretable oSpec₁]
-    [OracleBernoulliInterpretable oSpec₂]
-  : OracleBernoulliInterpretable (oSpec₁ + oSpec₂) where
+/-- A query to a sum of specs is answered by the summand it belongs to. -/
+instance {ι ι' : Type} {spec₁ : OracleSpec ι} {spec₂ : OracleSpec ι'}
+    [OracleBernoulliInterpretable spec₁] [OracleBernoulliInterpretable spec₂] :
+    OracleBernoulliInterpretable (spec₁ + spec₂) where
   interp_op op := match op with
-                    | .inl a => interp_op a
-                    | .inr a => interp_op a
+    | .inl a => interp_op a
+    | .inr a => interp_op a
 
-open OracleBernoulliInterpretable in
-def interp {α β} {oSpec : OracleSpec β} [OracleBernoulliInterpretable oSpec] (p : OracleComp oSpec α)
-      : BernoulliM α :=
-  match p with
-   | PFunctor.FreeM.pure a => pure a
-   | PFunctor.FreeM.liftBind op f => bind (interp_op op) (fun x => interp (f x))
+/-- The stateless handler of an interpretable spec: each query is answered by its coin-flip
+program. -/
+@[expose] def bernoulliImpl {ι : Type} (spec : OracleSpec ι) [OracleBernoulliInterpretable spec] :
+    QueryImpl spec BernoulliM where
+  toFun := OracleBernoulliInterpretable.interp_op
 
-instance {α} {oSpec : OracleSpec α} [OracleBernoulliInterpretable oSpec] :
-  BernoulliInterpretable (OracleComp oSpec) where
-    interp := interp
+/-- The compilation of an `OracleComp` program to coin flips: every query is replaced by the
+program answering it. -/
+@[expose] def interp {α ι : Type} {spec : OracleSpec ι} [OracleBernoulliInterpretable spec]
+    (p : OracleComp spec α) : BernoulliM α :=
+  simulateQ (bernoulliImpl spec) p
 
-open OracleBernoulliInterpretable in
-/-- `interp` is a monad morphism, by induction on the free monad: the `wp` rules for `pure`
-and `>>=` apply to `OracleComp` programs directly. -/
-instance {α} {oSpec : OracleSpec α} [OracleBernoulliInterpretable oSpec] :
-    LawfulBernoulliInterpretable (OracleComp oSpec) where
-  interp_pure _ := rfl
-  interp_bind t f := by
-    induction t with
-    | pure a => rfl
-    | queryBind op k ih =>
-      show (interp_op op >>= fun x ↦ BernoulliInterpretable.interp (k x >>= f))
-        = (interp_op op >>= fun x ↦ BernoulliInterpretable.interp (k x))
-          >>= fun a ↦ BernoulliInterpretable.interp (f a)
-      simp only [ih, bind_assoc]
+/-- `OracleComp` programs over an interpretable spec are Foxglove programs. -/
+instance {ι : Type} {spec : OracleSpec ι} [OracleBernoulliInterpretable spec] :
+    BernoulliInterpretable (OracleComp spec) where
+  interp := interp
 
-instance (priority := low) sumInterpState {ι ι'} {spec₁ : OracleSpec ι} {spec₂ : OracleSpec ι'}
-    [i₁ : LawfulBernoulliInterpretableState (OracleComp spec₁)]
-    [i₂ : LawfulBernoulliInterpretableState (OracleComp spec₂)] :
-    LawfulBernoulliInterpretableState (OracleComp (spec₁ + spec₂)) where
-  st := i₁.st × i₂.st
-  interp := simulateQ
-    ((QueryImpl.mk fun a ↦ liftFst (σ₂ := i₂.st) (i₁.interp (query a : OracleComp spec₁ _)) :
-        QueryImpl spec₁ (StateT (i₁.st × i₂.st) BernoulliM)) +
-     (QueryImpl.mk fun b ↦ liftSnd (σ₁ := i₁.st) (i₂.interp (query b : OracleComp spec₂ _)) :
-        QueryImpl spec₂ (StateT (i₁.st × i₂.st) BernoulliM)))
+/-- `interp` is a monad morphism, so the `wp` rules for `pure` and `>>=` apply to `OracleComp`
+programs directly. -/
+instance {ι : Type} {spec : OracleSpec ι} [OracleBernoulliInterpretable spec] :
+    LawfulBernoulliInterpretable (OracleComp spec) where
   interp_pure _ := rfl
   interp_bind t f := simulateQ_bind _ t f
 
-instance {ι ι'} {spec₁ : OracleSpec ι} {spec₂ : OracleSpec ι'}
-    [i₁ : LawfulBernoulliInterpretableState (OracleComp spec₁)]
-    [i₂ : LawfulBernoulliInterpretableState (OracleComp spec₂)]
-    [Inhabited i₁.st] [Inhabited i₂.st] :
-    Inhabited (sumInterpState (spec₁ := spec₁) (spec₂ := spec₂)).st :=
-  ⟨(default, default)⟩
+lemma interp_def {α ι : Type} {spec : OracleSpec ι} [OracleBernoulliInterpretable spec]
+    (p : OracleComp spec α) :
+    BernoulliInterpretable.interp p = simulateQ (bernoulliImpl spec) p := rfl
+
+/-- Stateful handlers of two specs combine on the sum of the specs: each acts on its own
+component of the product state (`onFst`, `onSnd`). -/
+@[expose] def sumStateImpl {ι ι' σ₁ σ₂ : Type} {spec₁ : OracleSpec ι} {spec₂ : OracleSpec ι'}
+    (impl₁ : QueryImpl spec₁ (StateT σ₁ BernoulliM))
+    (impl₂ : QueryImpl spec₂ (StateT σ₂ BernoulliM)) :
+    QueryImpl (spec₁ + spec₂) (StateT (σ₁ × σ₂) BernoulliM) :=
+  (QueryImpl.mk fun a ↦ onFst (impl₁ a) : QueryImpl spec₁ (StateT (σ₁ × σ₂) BernoulliM)) +
+    (QueryImpl.mk fun b ↦ onSnd (impl₂ b) : QueryImpl spec₂ (StateT (σ₁ × σ₂) BernoulliM))
 
 end Interp
 

@@ -34,6 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash ../scripts/free-ci-disk-space.sh
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v9
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - name: Check that the lockfile agrees with the root pins
+        run: |
+          uv run --no-project --python 3.12 python scripts/test-pins.py
+          uv run --no-project --python 3.12 python scripts/check-pins.py
       - name: Restore pinned dependencies
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: deps
@@ -52,12 +60,14 @@ jobs:
           use-github-cache: false
           use-mathlib-cache: false
       - run: lake exe cache get
-      - run: lake build VCVioFoxglove VCVioFoxgloveExamples
+      - run: lake build VCVioFoxglove VCVioFoxgloveExamples VCVioFoxgloveTest
       - run: lake exe mk_all --lib VCVioFoxglove --module --check
       - run: lake exe mk_all --lib VCVioFoxgloveExamples --module --check
+      - run: lake exe mk_all --lib VCVioFoxgloveTest --module --check
       - name: Check axioms and sorry debt
         run: >-
-          lake exe axiomsweep --root VCVioFoxglove --root VCVioFoxgloveExamples --check
+          lake exe axiomsweep --root VCVioFoxglove --root VCVioFoxgloveExamples
+          --root VCVioFoxgloveTest --check
       - name: Save pinned dependencies
         if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

@@ -45,8 +45,8 @@ private def allowed (externOnly : Bool) (owner : String) (path : FilePath) (name
   if externOnly then
     owner == "Extern" || tests.contains owner || head != "Extern"
   else if ["CslibFrontier", "PolyFunFrontier", "VCVioFrontier", "VCVioFrontierExamples",
-      "VCVioFrontierTest", "VCVioFoxglove", "VCVioFoxgloveExamples", "Foxglove",
-      "Iris"].contains head then
+      "VCVioFrontierTest", "VCVioFoxglove", "VCVioFoxgloveExamples", "VCVioFoxgloveTest",
+      "Foxglove", "Iris", "IrisStepIndex", "IrisTest"].contains head then
     false
   else if core.contains owner then
     !(["Interop", "Hax", "Aeneas"].contains head) &&
@@ -74,8 +74,10 @@ def main (args : List String) : IO UInt32 := do
   let allow := args.drop 1
   let mut failed := false
   let externOnly := args == ["--extern"]
-  let frontierProofs := ["VCVioFrontier/VCVioFrontier", "VCVioFrontier/VCVioFrontierExamples"]
-  for owner in core ++ ["Interop"] ++ (if externOnly then frontierProofs else []) do
+  let nestedProofs := ["VCVioFrontier/VCVioFrontier", "VCVioFrontier/VCVioFrontierExamples",
+    "VCVioFoxglove/VCVioFoxglove", "VCVioFoxglove/VCVioFoxgloveExamples",
+    "VCVioFoxglove/VCVioFoxgloveTest"]
+  for owner in core ++ ["Interop"] ++ (if externOnly then nestedProofs else []) do
     let mut paths ← sources owner
     let umbrella : FilePath := owner ++ ".lean"
     if ← umbrella.pathExists then paths := paths.push umbrella
