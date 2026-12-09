@@ -6,7 +6,7 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.SynchronizedPS.Reductions
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 import all VCVio.Schemes.SynchronizedPS.Reductions
 
@@ -37,7 +37,7 @@ private theorem weightedFixedRun_valid {F T G₁ G₂ Gₜ : Type} [Field F]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) (pk : G₂ × G₂)
     (hash : T → G₁) (sign : T × F → G₁)
-    (z : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (AGM.ForgeryData F T) (Group G₁ G₂) ×
       List (T ⊕ (T × F)))
     (hz : z ∈ support (weightedFixedRun hash sign (rawMain A pk))) :
     z.1.Valid (sourceReceived (initialInput g₁ g₂ pk).groups hash sign z.2) :=
@@ -64,7 +64,7 @@ theorem fixedView_sound {F T G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup Gₜ] [Module F Gₜ]
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂) (ρ : T → F) (x y : F)
-    (z : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (AGM.ForgeryData F T) (Group G₁ G₂) ×
       List (T ⊕ (T × F))) (hz : z ∈ support (fixedView A ρ x y)) :
     let r := representation ((z.1.coefficients false).headD []) z.2 ρ
     (forgery z.1).2.2 = (r.1 + r.2.1 * x + r.2.2 * y) • g₁ := by
@@ -75,7 +75,8 @@ theorem fixedView_sound {F T G₁ G₂ Gₜ : Type} [Field F]
   have hv := z.1.evaluate_headD
     (sourceReceived (initialInput g₁ g₂ (publicKeyOf g₂ (x, y))).groups
       (fun t => ρ t • g₁) (fun tm => (x + y * tm.2) • (ρ tm.1 • g₁)) z.2)
-    (by intro s; cases s <;> exact weightedFixedRun_valid A _ _ _ z hz _) false
+    (weightedFixedRun_valid A (publicKeyOf g₂ (x, y)) (fun t => ρ t • g₁)
+      (fun tm => (x + y * tm.2) • (ρ tm.1 • g₁)) z hz) false
   let basis : List (F × F × F) := (1, 0, 0) :: z.2.map
     (Sum.elim (fun t => (ρ t, 0, 0)) (fun tm => (0, ρ tm.1, ρ tm.1 * tm.2)))
   have hb : (sourceReceived (initialInput g₁ g₂ (publicKeyOf g₂ (x, y))).groups
@@ -122,15 +123,10 @@ private theorem reductionRun_eq_table {F T G₁ G₂ Gₜ R V : Type} [Field F]
         return (z.1, initial ++ z.2.map
           (Sum.elim (fun i => hashRep (H i)) (fun m => signRep m (H m.1))),
           H z.1.value.data.1.1)) := by
-  have hc := indexedWeightedExtractionProgram_covered S (terms (F := F) (T := T))
-    (fun out => out.value.data.1) hash sign hashRep signRep initial (rawMain A pk) hS
-  have h := indexedWeightedExtractionProgram_evalDistEq_finite_table (F := F) (I := T)
-    (M := T × F) (R := R) (G := G₁) (V := V)
-    (α := Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂))
-    (terms (F := F) (T := T)) (fun out => out.value.data.1) hash sign hashRep signRep initial
-    (rawMain A pk) S fallback hc
-  simpa only [SynchronizedPS.reductionRun, rawMain, indexedWeightedTableOracle_run_eq,
-    Functor.map_map, bind_pure_comp, Function.comp_def, terms, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, add_zero, one_smul] using h
+  simpa only [SynchronizedPS.reductionRun, rawMain, Function.comp_def, weightedValue, terms,
+    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, one_smul] using
+    indexedWeightedExtractionProgram_evalDistEq_labelTable (F := F) (I := T) (M := T × F)
+      (terms (F := F) (T := T)) S (fun out => out.value.data.1) hash sign
+      (fun _ => hashRep) signRep initial (rawMain A pk) hS fallback
 
 end SynchronizedPS.AGM

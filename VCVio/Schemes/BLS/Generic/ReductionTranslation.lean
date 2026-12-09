@@ -23,13 +23,13 @@ transcript consumed by the algebraic reductions.
 
 public section
 
-open OracleComp OracleSpec GroupModel GroupModel.Interaction
+open OracleComp OracleSpec GroupModel GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace BLS.Generic
 
 variable {F M R G₁ G₂ Gₜ : Type}
 
-attribute [local implicit_reducible] spec handleSpec encSpec AGM.Reply CoinReply Sum.elim
+attribute [local implicit_reducible] spec handleSpec encSpec SourceReply CoinReply Sum.elim
 
 /-- Executing the certified translation retains precisely the real scalar-extraction view. -/
 theorem explainProgram_transcript_view [Field F]
@@ -43,13 +43,13 @@ theorem explainProgram_transcript_view [Field F]
       (if (a.1.value.groups false).isEmpty then []
         else (a.1.coefficients false).headD []), a.2)) <$>
       (simulateQ (LinearFunctional.transcriptOracle hash sign)
-        (simulateQ (forgetExplanations AGM.oracle)
+        (simulateQ (forgetExplanations LinearFunctional.sourceOracle)
           (simulateQ relabel
             (Pairing.explainProgram (G := AGM.Group G₁ G₂) e program st)))).run tr =
     (fun a => realReductionView a.1 a.2) <$>
       (simulateQ (realReductionHandler (G := AGM.Group G₁ G₂) e hash sign) program).run
         (st, tr) := by
-  have hgroups (v : G₁) : AGM.groupInputs [v] ([] : List G₂) =
+  have hgroups (v : G₁) : sourceInputs [v] ([] : List G₂) =
       fun | false => [v] | true => [] := by
     funext b
     cases b <;> rfl
@@ -69,9 +69,9 @@ theorem explainProgram_transcript_view [Field F]
       · simpa only [Pairing.explainProgram_query_bind, realReductionHandler_apply,
           StateT.run, pure_bind] using ih () st tr
       · have hcoin : simulateQ (LinearFunctional.transcriptOracle hash sign)
-            (liftM (unifSpec.query n) : OracleComp (AGM.rawSpec M G₁) _) =
+            (liftM (unifSpec.query n) : OracleComp (weightedInterfaceSpec M M G₁) _) =
             LinearFunctional.transcriptOracle hash sign (.inl (.inl n)) := by
-          change simulateQ _ (liftM ((AGM.rawSpec M G₁).query (.inl (.inl n)))) = _
+          change simulateQ _ (liftM ((weightedInterfaceSpec M M G₁).query (.inl (.inl n)))) = _
           exact simulateQ_spec_query _ _
         simp only [Pairing.explainProgram_query_bind, simulateQ_bind, simulateQ_spec_query,
           forgetExplanations_apply, withCoins_apply_inr, QueryImpl.ofLift_apply, hcoin,

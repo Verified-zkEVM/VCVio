@@ -14,6 +14,9 @@ import VCVio.OracleComp.EvalDist.Measure
 The canonical discrete `ProbComp` runtime gives every reachable key positive probability and
 preserves total key-generation mass. These facts transport per-key correctness to the joint
 experiment. Arbitrary probability runtimes require separate sampling and generated-key laws.
+
+A signer that maps a computation returning `Option α` has the success mass of that computation
+returning `some`, when verification accepts every value it can return.
 -/
 
 public section
@@ -59,6 +62,28 @@ theorem generated_probComp_iff_mem_support (alg : SyncSignatureAlg ProbComp M PK
     (ks : PK × SK) :
     alg.Generated ProbCompRuntime.probComp ks ↔ ks ∈ support alg.keygen := by
   simp [Generated, ProbCompRuntime.probComp_evalDist, prEvent_pos_iff]
+
+/-- If signing maps `f` over the result of `oa`, and verification accepts `f a` for every `some a`
+that `oa` can return, then the canonical success mass is the probability that `oa` returns
+`some`, written as the mass of `Option.isNone <$> oa` at `false`. -/
+theorem successMass_probComp_eq_of_sign_eq_map {α : Type}
+    (alg : SyncSignatureAlg ProbComp M PK SK S E) (ks : PK × SK) (ep : E) (msg : M)
+    (oa : ProbComp (Option α)) (f : α → S) (hsign : alg.sign ks.2 ep msg = Option.map f <$> oa)
+    (hverify : ∀ a, some a ∈ support oa → alg.verify ks.1 ep msg (f a) = true) :
+    alg.successMass ProbCompRuntime.probComp ks ep msg = 𝒟[Option.isNone <$> oa] {false} := by
+  let _ : MeasurableSpace (Option α) := ⊤
+  let _ : DiscreteMeasurableSpace (Option α) := ⟨fun _ => trivial⟩
+  rw [successMass, hsign, Functor.map_map, ProbCompRuntime.probComp_evalDist,
+    evalDist_map _ Measurable.of_discrete, evalDist_map _ Measurable.of_discrete,
+    Measure.map_apply Measurable.of_discrete (measurableSet_singleton true),
+    Measure.map_apply Measurable.of_discrete (measurableSet_singleton false)]
+  apply measure_congr
+  apply evalDist.ae_of_forall_mem_support
+  · exact MeasurableSet.of_discrete
+  intro o ho
+  cases o with
+  | none => simp [accepts]
+  | some a => simp [accepts, hverify a ho]
 
 /-- Canonical joint acceptance integrates the fixed-key acceptance probabilities. -/
 theorem jointSuccessMass_probComp_eq_lintegral
