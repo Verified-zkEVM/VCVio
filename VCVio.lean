@@ -165,7 +165,7 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecutio
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceGroups
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.TraceExtraction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedCover
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedExecution
+public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedLabels
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedQuery
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTraceExtraction
@@ -804,6 +804,7 @@ public import VCVio.Quantum.Foundations.Observation
 public import VCVio.Quantum.Foundations.Parallel
 public import VCVio.Quantum.Foundations.PrivateUnit
 public import VCVio.Quantum.Foundations.SubState
+public import VCVio.Quantum.Foundations.TraceComparison
 public import VCVio.Quantum.Oracle.Classical
 public import VCVio.Quantum.Oracle.ClassicalCalls
 public import VCVio.Quantum.Oracle.ClassicalParallel
@@ -978,7 +979,6 @@ public import VCVio.Schemes.Proximity.Reductions
 public import VCVio.Schemes.Proximity.Security
 public import VCVio.Schemes.Proximity.Tables
 public import VCVio.Schemes.Proximity.Unforgeability
-public import VCVio.Schemes.Proximity.Weighted
 public import VCVio.Schemes.Schnorr.AGM.Adversary
 public import VCVio.Schemes.Schnorr.AGM.Bridge
 public import VCVio.Schemes.Schnorr.AGM.Probability
