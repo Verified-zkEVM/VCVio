@@ -78,6 +78,10 @@ search with adaptive round and point budgets.
 The search layer also treats secret-input inversion and security-bit certificates under
 syntactic query caps.
 
+The SHAKE-128s signature game uses a shared oracle for direct queries and classical signing.
+Its proof guide links the forgery classifier and the bounds on each event.
+[SLH-DSA proof](../../design/slh-dsa-qrom-suf-cma.md#proof-route)
+
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
 The exact square-root-sum bounds for deterministic width profiles and the CFHL

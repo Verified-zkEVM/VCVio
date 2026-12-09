@@ -59,14 +59,19 @@ def answerXorGroup : AddCommGroup FIPS205.Answer where
   nsmul := nsmulRec
   zsmul := zsmulRec
 
+/-- With the bytewise XOR group the additive permutation agrees on every basis input. -/
+theorem oracleEquiv_eq_queryPerm {B : ℕ} (H : Address B → FIPS205.Answer) :
+    letI : AddCommGroup FIPS205.Answer := answerXorGroup
+    oracleEquiv H = queryPerm H := Equiv.ext fun _ => rfl
+
 /-- The game's coherent gate is the additive oracle gate for the explicit XOR group. -/
 theorem queryPerm_relabel_eq_oracleQuery {B : ℕ} (H : Address B → FIPS205.Answer) :
     letI : AddCommGroup FIPS205.Answer := answerXorGroup
     SubInstrument.relabel (queryPerm H) = oracleQuery H := by
   let : AddCommGroup FIPS205.Answer := answerXorGroup
-  have h : queryPerm H = oracleEquiv H := Equiv.ext fun _ => rfl
   apply DSubInstrument.ext
   funext u
-  rw [SubInstrument.branch_relabel, branch_oracleQuery_apply, oracleUnitary, h]
+  rw [SubInstrument.branch_relabel, branch_oracleQuery_apply, oracleUnitary,
+    oracleEquiv_eq_queryPerm]
 
 end SLHDSA.SHAKE128s.QuantumGame
