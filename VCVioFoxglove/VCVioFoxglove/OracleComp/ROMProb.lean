@@ -7,6 +7,7 @@ Authors: Julian Sutherland
 module
 
 public import VCVioFoxglove.OracleComp.ROMRules
+public import ToMathlib.Data.BitVec
 
 /-! # Probability bounds for the random oracle
 
@@ -25,7 +26,7 @@ Facts about `lawSt`, the law of a program over the lazily sampled random oracle 
 
 Probabilities are written with `PMF.toOuterMeasure`. -/
 
-@[expose] public section
+public section
 
 namespace Foxglove
 
@@ -74,17 +75,13 @@ lemma toOuterMeasure_bind_le_of_forall (p : PMF α) (f : α → PMF β) (s : Set
     (p.bind f).toOuterMeasure s ≤ ε := by
   simpa using toOuterMeasure_bind_le p f s ∅ ε fun a ha _ ↦ h a ha
 
-/-- `BitVec k` has `2 ^ k` elements. -/
-lemma card_bitVec (k : ℕ) : Fintype.card (BitVec k) = 2 ^ k := by
-  rw [← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec]
-
 /-- Bounding an event after a uniform draw of a `BitVec k` by the average of pointwise bounds. -/
 lemma uniform_bind_le (h : BitVec k → PMF β) (s : Set β) (g : BitVec k → ℝ≥0∞)
     (hg : ∀ u, (h u).toOuterMeasure s ≤ g u) :
     ((PMF.unifFintype (BitVec k)).bind h).toOuterMeasure s ≤ (∑ u, g u) / 2 ^ k := by
   rw [PMF.toOuterMeasure_bind_apply, tsum_fintype, ENNReal.div_eq_inv_mul, Finset.mul_sum]
   refine Finset.sum_le_sum fun u _ ↦ ?_
-  rw [PMF.unifFintype_apply, card_bitVec]
+  rw [PMF.unifFintype_apply, Fintype.card_bitVec]
   push_cast
   exact mul_le_mul_right (hg u) _
 
@@ -116,7 +113,7 @@ lemma lawSt_map (f : α → β) (oa : OracleComp (hashSpec k) α) (c : Cache k) 
   rfl
 
 /-- `c'` keeps every entry of `c`. -/
-def Extends (c c' : Cache k) : Prop := ∀ x u, c x = some u → c' x = some u
+@[expose] def Extends (c c' : Cache k) : Prop := ∀ x u, c x = some u → c' x = some u
 
 lemma Extends.refl (c : Cache k) : Extends c c := fun _ _ h ↦ h
 
@@ -173,7 +170,7 @@ variable {α : Type}
 
 /-- Summing a constant over `BitVec k` and dividing by `2 ^ k` gives the constant back. -/
 lemma sum_const_div_two_pow (a : ℝ≥0∞) : (∑ _u : BitVec k, a) / 2 ^ k = a := by
-  rw [Finset.sum_const, Finset.card_univ, card_bitVec, nsmul_eq_mul, Nat.cast_pow,
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_bitVec, nsmul_eq_mul, Nat.cast_pow,
     Nat.cast_ofNat, mul_comm, mul_div_assoc,
     ENNReal.div_self (pow_ne_zero _ two_ne_zero) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top),
     mul_one]
@@ -260,8 +257,8 @@ lemma lawSt_fresh_hit_le (oa : OracleComp (hashSpec k) α) (n : ℕ)
             rw [this] at hxy
             exact absurd (Option.some_injective _ hxy) huy
           · exact (QueryCache.cacheQuery_of_ne c u hxq).trans hx
-      · rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ y, ite_eq_left (Finset.mem_univ y),
-          ENNReal.add_div, sum_const_div_two_pow, one_div]
+      · rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ y,
+          ite_eq_left (Finset.mem_univ y), ENNReal.add_div, sum_const_div_two_pow, one_div]
         have hn1 : (n : ℝ≥0∞) = 1 + ((n - 1 : ℕ) : ℝ≥0∞) := by
           exact_mod_cast (by omega : n = 1 + (n - 1))
         rw [hn1, add_mul, one_mul]
@@ -272,27 +269,31 @@ end Fresh
 
 section Collision
 
-open Classical
 
 variable {α : Type}
 
+open Classical in
 /-- Two distinct queries with the same answer. -/
-def HasCollision (c : Cache k) : Prop :=
+@[expose] def HasCollision (c : Cache k) : Prop :=
   ∃ x x' : List Bool, x ≠ x' ∧ ∃ y : BitVec k, c x = some y ∧ c x' = some y
 
+open Classical in
 /-- The birthday sum `∑ j < n, (m + j)`. -/
-def birthday (n m : ℕ) : ℕ := ∑ j ∈ Finset.range n, (m + j)
+@[expose] def birthday (n m : ℕ) : ℕ := ∑ j ∈ Finset.range n, (m + j)
 
+open Classical in
 lemma birthday_succ (n m : ℕ) : birthday (n + 1) m = m + birthday n (m + 1) := by
   unfold birthday
   rw [Finset.sum_range_succ', add_zero, add_comm]
   congr 1
   exact Finset.sum_congr rfl fun j _ ↦ by omega
 
+open Classical in
 lemma birthday_mono {n n' m m' : ℕ} (hn : n ≤ n') (hm : m ≤ m') : birthday n m ≤ birthday n' m' :=
   le_trans (Finset.sum_le_sum fun j _ ↦ by omega)
     (Finset.sum_le_sum_of_subset (Finset.range_mono hn))
 
+open Classical in
 /-- At most `|D|` answers are already taken by the keys in `D`. -/
 lemma sum_taken_le (c : Cache k) (D : Finset (List Bool)) :
     ∑ u : BitVec k, (if ∃ x ∈ D, c x = some u then (1 : ℝ≥0∞) else 0) ≤ D.card := by
@@ -314,6 +315,7 @@ lemma sum_taken_le (c : Cache k) (D : Finset (List Bool)) :
             (fun h ↦ absurd (Finset.mem_univ _) h), ite_eq_left rfl]
     _ = D.card := by simp
 
+open Classical in
 /-- **The birthday bound.**  A program making at most `n` queries, from a collision-free
 cache whose keys lie in `D`, ends with a collision with probability at most
 `birthday n |D| · 2⁻ᵏ`: the `j`-th fresh answer must avoid the `|D| + j` answers already

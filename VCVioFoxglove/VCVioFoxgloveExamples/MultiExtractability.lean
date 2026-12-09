@@ -6,7 +6,7 @@ Authors: Julian Sutherland
 
 module
 
-public import VCVioFoxglove.OracleComp.ROMProb
+public import VCVioFoxglove.OracleComp.Bridge
 public import Foxglove.Adequacy
 public import Foxglove.Rules
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -32,16 +32,39 @@ differs from it.  The lemma provides an extractor such that for every `t`-query 
 `t ≥ 2N` the winning probability is at most `½ · t² / 2^λ + N · t / 2^λ`.
 
 Here the random oracle is `hashSpec k : List Bool →ₒ BitVec k` from `ROM.lean` (`k` is the
-book's output size `λ`, a reserved word in Lean), which Foxglove interprets as a lazily sampled,
-cached random function (`hashImpl`).  The game is an `OracleComp (hashSpec k) Bool` returning
-whether the adversary won.  Its probability is stated
-with `wpSt` from the empty cache, in the same form as `wp_rootTest` in `Foxglove/Example.lean`.
-The lemma reduces to the `wpSt` triple `cm_multiExtractGame_wp`.  That triple is proved in the
-logic from `WP_ST_HASH_LAW` (`ROMRules.lean`), which reduces it in turn to a bound on the law of
-the game, `cm_multiExtractGame_law`, proved below from the random-oracle bounds of
-`ROMProb.lean`. -/
+book's output size `λ`, a reserved word in Lean), lazily sampled from the empty cache.  The game
+is an `OracleComp (hashSpec k) Bool` returning whether the adversary won.
 
-@[expose] public section
+## The statement
+
+For `N` commitments and an adversary making at most `t` hash queries on every path of its
+program, with `t ≥ 2N`, the game against `cmMultiExtractor` is won with probability at most
+`½ · t² / 2^λ + N · t / 2^λ`.
+
+* `cm_multiExtractable` states it in the logic, as a `wp` triple about the game run through
+  Foxglove's handler, `lowerState ∅ (simulateQ (hashImpl k) game)`.
+* `cm_multiExtractGame_prEvent` states it in VCVio's semantics, as a bound on `Pr{…}[…]` for
+  the game run through `(hashSpec k).randomOracle` from the empty cache.
+* The query bound is `IsTotalQueryBound A.run t`.  It is syntactic: it counts the queries on
+  every path of the program, including paths the oracle's answers rule out.
+* The adversary starts from the fixed state `A.init` and has hash access alone.
+  `cm_multiExtractGame_prEvent_of_coins` covers an adversary that first draws private coins,
+  when the query bound holds for every value of the coins in their support.
+* The book also bounds the extractor's running time, by `O(N · t · (ℓ + s + λ))`.  That bound
+  is not stated here: the query budget does not restrict the length of the queries, and
+  `decode` indexes a list repeatedly.
+
+## The proof
+
+The triple `cm_multiExtractGame_wp` is proved in the logic from `WP_HASH_LAW`
+(`ROMRules.lean`), which gives the game the law `lawSt`.  That reduces it to a bound on the
+law, `cm_multiExtractGame_law`, proved below on the `PMF` from the random-oracle bounds of
+`ROMProb.lean`.  Adequacy reads the triple on the game's own run on coin flips
+(`cm_multiExtractGame_run`), and the bridge of `Bridge.lean` reads it in VCVio's semantics
+(`cm_multiExtractGame_prEvent`).  `FramedQuery.lean` shows what the logic's rules add to such a
+proof. -/
+
+public section
 
 namespace Foxglove
 
@@ -60,19 +83,19 @@ variable (k ℓ s : ℕ)
 abbrev Opening := Vector Bool ℓ × Vector Bool s
 
 /-- The random-oracle query hashed by a commitment: `m ‖ ρ`. -/
-def encode (o : Opening ℓ s) : List Bool := o.1.toList ++ o.2.toList
+@[expose] def encode (o : Opening ℓ s) : List Bool := o.1.toList ++ o.2.toList
 
 /-- Read a query of length `ℓ + s` back as a message and a salt (the inverse of `encode` on
 queries of that length). -/
-def decode (q : List Bool) : Opening ℓ s :=
+@[expose] def decode (q : List Bool) : Opening ℓ s :=
   (Vector.ofFn fun i ↦ q.getD i false, Vector.ofFn fun j ↦ q.getD (ℓ + j) false)
 
 /-- `CM.Commit^f(m; ρ) = f(m ‖ ρ)`. -/
-def commit (o : Opening ℓ s) : OracleComp (hashSpec k) (BitVec k) :=
+@[expose] def commit (o : Opening ℓ s) : OracleComp (hashSpec k) (BitVec k) :=
   (hashSpec k).query (encode ℓ s o)
 
 /-- `CM.Check^f(cm, m, ρ) = [f(m ‖ ρ) = cm]`. -/
-def check (cm : BitVec k) (o : Opening ℓ s) : OracleComp (hashSpec k) Bool := do
+@[expose] def check (cm : BitVec k) (o : Opening ℓ s) : OracleComp (hashSpec k) Bool := do
   let cm' ← commit k ℓ s o
   pure (decide (cm' = cm))
 
@@ -110,7 +133,7 @@ variable {σ σE : Type}
 /-- The adversary alone, run through every phase with no extractor.  Its query bound is the
 book's "`t`-query algorithm": every query the adversary makes, in any phase, counts towards
 `t`.  The verifier's `Check` queries do not. -/
-def Adversary.run (A : Adversary k ℓ s N σ) :
+@[expose] def Adversary.run (A : Adversary k ℓ s N σ) :
     OracleComp (hashSpec k) (Fin N → Opening ℓ s) := do
   let σN ← (List.finRange N).foldlM (fun st i ↦ Prod.snd <$> A.commit i st) A.init
   A.open σN
@@ -118,7 +141,7 @@ def Adversary.run (A : Adversary k ℓ s N σ) :
 /-- One commitment of the commitment phase: run the adversary while logging its trace `τ_i`,
 then hand `cm_i` and `τ_i` to the extractor.  The accumulator holds the adversary's state, the
 extractor's state, and, for every commitment so far, its index, value and extracted opening. -/
-def commitStep (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σE)
+@[expose] def commitStep (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σE)
     (acc : σ × σE × List (Fin N × BitVec k × Option (Opening ℓ s))) (i : Fin N) :
     OracleComp (hashSpec k) (σ × σE × List (Fin N × BitVec k × Option (Opening ℓ s))) := do
   let ((cm, st), τ) ← (A.commit i acc.1).withQueryLog
@@ -127,7 +150,7 @@ def commitStep (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σE)
 
 /-- **The multi-extraction experiment** (`lemma:cm-multi-extractability`): returns `true` when
 some `i` has `CM.Check^f(cm_i, m_i, ρ_i) = 1` and `(m'_i, ρ'_i) ≠ (m_i, ρ_i)`. -/
-def multiExtractGame (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σE) :
+@[expose] def multiExtractGame (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σE) :
     OracleComp (hashSpec k) Bool := do
   let (σN, _, records) ← (List.finRange N).foldlM (commitStep A E) (A.init, E.init, [])
   let openings ← A.open σN
@@ -139,15 +162,16 @@ def multiExtractGame (A : Adversary k ℓ s N σ) (E : MultiExtractor k ℓ s σ
 
 /-- `Pr[B = true] ≤ ε`, in Foxglove's assertion language: `B` has some law `μ` with
 `μ true ≤ ε`. -/
-noncomputable def PrTrueLe (B : RV Bool) (ε : ℝ≥0∞) : FProp :=
+@[expose] noncomputable def PrTrueLe (B : RV Bool) (ε : ℝ≥0∞) : FProp :=
   iprop(∃ μ : PMF Bool, ⌜μ (true : Bool) ≤ ε⌝ ∗ B ~ μ)
 
 /-- `E` has multi-extraction error at most `ε` against every `t`-query adversary that outputs
-`N` commitments.  The game is run from the empty random-oracle cache (`default`), and the
-bound is on the won bit, the first component of the result (the second is the final cache). -/
-def MultiExtractionBound (E : MultiExtractor k ℓ s σE) (N t : ℕ) (ε : ℝ≥0∞) : Prop :=
+`N` commitments.  The game is run from the empty random-oracle cache, and the bound is on the
+won bit, the first component of the result (the second is the final cache). -/
+@[expose] def MultiExtractionBound (E : MultiExtractor k ℓ s σE) (N t : ℕ) (ε : ℝ≥0∞) : Prop :=
   ∀ (σ : Type) (A : Adversary k ℓ s N σ), IsTotalQueryBound A.run t →
-    ⊢ wpSt default (multiExtractGame A E) ⦃X, PrTrueLe (Prod.fst ∘ X) ε⦄
+    ⊢ wp (lowerState ∅ (simulateQ (hashImpl k) (multiExtractGame A E)))
+        ⦃X, PrTrueLe (Prod.fst ∘ X) ε⦄
 
 end Experiment
 
@@ -159,14 +183,14 @@ variable (k ℓ s : ℕ)
 
 /-- Search a trace for a query `m' ‖ ρ'` of the right length answered with `cm`, as the
 single-commitment extractor `CM.Extract` does. -/
-def searchTrace (cm : BitVec k) (τ : Trace k) : Option (Opening ℓ s) :=
+@[expose] def searchTrace (cm : BitVec k) (τ : Trace k) : Option (Opening ℓ s) :=
   τ.findSome? fun entry ↦
     let a : BitVec k := entry.2
     if entry.1.length = ℓ + s ∧ a = cm then some (decode ℓ s entry.1) else none
 
 /-- `CM.MultiExtract`: keep the concatenation `τ₁ ‖ ⋯ ‖ τ_i` of every trace seen so far, and
 search it for a preimage of `cm_i`. -/
-def cmMultiExtractor : MultiExtractor k ℓ s (Trace k) where
+@[expose] def cmMultiExtractor : MultiExtractor k ℓ s (Trace k) where
   init := []
   extract τ cm τi :=
     let τ' := τ ++ τi
@@ -193,15 +217,16 @@ within the lemma's bound when `t ≥ 2N`. -/
 
 section Proof
 
-open Classical
 
 variable {k ℓ s : ℕ}
 
 /-! #### Openings and the extractor -/
 
+open Classical in
 lemma encode_length (o : Opening ℓ s) : (encode ℓ s o).length = ℓ + s := by
   simp [encode]
 
+open Classical in
 lemma decode_encode (o : Opening ℓ s) : decode ℓ s (encode ℓ s o) = o := by
   obtain ⟨m, r⟩ := o
   refine Prod.ext ?_ ?_
@@ -212,6 +237,7 @@ lemma decode_encode (o : Opening ℓ s) : decode ℓ s (encode ℓ s o) = o := b
   · ext i hi
     simp [decode, encode, List.getD_eq_getElem?_getD]
 
+open Classical in
 lemma searchTrace_eq_some {cm : BitVec k} {τ : Trace k} {o : Opening ℓ s}
     (h : searchTrace k ℓ s cm τ = some o) :
     ∃ e ∈ τ, e.1.length = ℓ + s ∧ (e.2 : BitVec k) = cm ∧ decode ℓ s e.1 = o := by
@@ -220,6 +246,7 @@ lemma searchTrace_eq_some {cm : BitVec k} {τ : Trace k} {o : Opening ℓ s}
   split_ifs at hf with hc
   exact ⟨e, he, hc.1, hc.2, Option.some_injective _ hf⟩
 
+open Classical in
 lemma searchTrace_ne_none {cm : BitVec k} {τ : Trace k} {e : (_ : List Bool) × BitVec k}
     (he : e ∈ τ) (hl : e.1.length = ℓ + s) (hc : (e.2 : BitVec k) = cm) :
     searchTrace k ℓ s cm τ ≠ none := by
@@ -229,12 +256,14 @@ lemma searchTrace_ne_none {cm : BitVec k} {τ : Trace k} {e : (_ : List Bool) ×
 
 /-! #### Queries, logs and checks -/
 
+open Classical in
 lemma lawSt_query (q : List Bool) (c : Cache k) :
     lawSt ((hashSpec k).query q : OracleComp (hashSpec k) (BitVec k)) c = hashQueryLaw c q := by
   change lawSt (OracleComp.queryBind (spec := hashSpec k) q pure) c = _
   rw [lawSt_queryBind]
   exact PMF.bind_pure _
 
+open Classical in
 /-- After one query of `q`, the cache maps `q` to the answer, and gained no other key. -/
 lemma mem_support_hashQueryLaw' {c : Cache k} {q : List Bool} {v : BitVec k × Cache k}
     (hv : v ∈ (hashQueryLaw c q).support) :
@@ -249,6 +278,7 @@ lemma mem_support_hashQueryLaw' {c : Cache k} {q : List Bool} {v : BitVec k × C
     · rw [QueryCache.cacheQuery_of_ne c v.1 hxq] at hx
       exact Or.inl hx
 
+open Classical in
 /-- A check passes exactly when the cache after it maps the opening's query to the
 commitment. -/
 lemma check_spec {cm : BitVec k} {o : Opening ℓ s} {C : Cache k} {v : Bool × Cache k}
@@ -265,10 +295,12 @@ lemma check_spec {cm : BitVec k} {o : Opening ℓ s} {C : Cache k} {v : Bool × 
   rw [(mem_support_hashQueryLaw' hw).1]
   simp
 
+open Classical in
 lemma fst_map_withQueryLog {α : Type} (oa : OracleComp (hashSpec k) α) :
     Prod.fst <$> oa.withQueryLog = oa :=
   (QueryImpl.fst_map_run_withLogging _ oa).trans (simulateQ_ofLift_eq_self oa)
 
+open Classical in
 /-- What a logged run leaves: every logged query is in the final cache with its logged answer,
 and every key the run added to the cache is logged. -/
 lemma withQueryLog_spec {α : Type} (oa : OracleComp (hashSpec k) α) (c : Cache k)
@@ -303,6 +335,7 @@ lemma withQueryLog_spec {α : Type} (oa : OracleComp (hashSpec k) α) (c : Cache
         · exact Or.inr ⟨⟨_, w.1⟩, by simp [Prod.map], rfl⟩
       · exact Or.inr ⟨e, by simp [Prod.map, he], rfl⟩
 
+open Classical in
 /-- A query bound on `oa >>= f` bounds each continuation `oa` can reach. -/
 lemma isTotalQueryBound_of_mem_support_lawSt {α β : Type} {oa : OracleComp (hashSpec k) α}
     {f : α → OracleComp (hashSpec k) β} {n : ℕ} (h : IsTotalQueryBound (oa >>= f) n)
@@ -325,37 +358,44 @@ lemma isTotalQueryBound_of_mem_support_lawSt {α β : Type} {oa : OracleComp (ha
 
 variable {N : ℕ} {σ : Type}
 
+open Classical in
 /-- The state the commitment phase threads: the adversary's state, the extractor's trace
 `τ₁ ‖ ⋯ ‖ τ_i`, and the records `(i, cm_i, extraction)`. -/
 abbrev Acc (k ℓ s N : ℕ) (σ : Type) :=
   σ × Trace k × List (Fin N × BitVec k × Option (Opening ℓ s))
 
+open Classical in
 /-- The game up to the checks: the commitment phase over the indices `l`, then the openings. -/
-def preCheck (A : Adversary k ℓ s N σ) (acc : Acc k ℓ s N σ) (l : List (Fin N)) :
+@[expose] def preCheck (A : Adversary k ℓ s N σ) (acc : Acc k ℓ s N σ) (l : List (Fin N)) :
     OracleComp (hashSpec k) (Acc k ℓ s N σ × (Fin N → Opening ℓ s)) := do
   let r ← l.foldlM (commitStep A (cmMultiExtractor k ℓ s)) acc
   let o ← A.open r.1
   pure (r, o)
 
+open Classical in
 /-- The check phase: check every record against its opening, from the won bit `b`. -/
-def checks (o : Fin N → Opening ℓ s) (recs : List (Fin N × BitVec k × Option (Opening ℓ s)))
+@[expose] def checks (o : Fin N → Opening ℓ s)
+    (recs : List (Fin N × BitVec k × Option (Opening ℓ s)))
     (b : Bool) : OracleComp (hashSpec k) Bool :=
   recs.foldlM (fun bad (i, cm, ext) ↦ do
     let ok ← check k ℓ s cm (o i)
     pure (bad || (ok && ext != some (o i)))) b
 
+open Classical in
 lemma multiExtractGame_eq (A : Adversary k ℓ s N σ) :
     multiExtractGame A (cmMultiExtractor k ℓ s)
       = preCheck A (A.init, [], []) (List.finRange N) >>= fun w ↦ checks w.2 w.1.2.2 false := by
   simp only [multiExtractGame, preCheck, checks, bind_assoc, pure_bind]
   rfl
 
+open Classical in
 lemma preCheck_cons (A : Adversary k ℓ s N σ) (acc : Acc k ℓ s N σ) (a : Fin N)
     (l : List (Fin N)) :
     preCheck A acc (a :: l)
       = commitStep A (cmMultiExtractor k ℓ s) acc a >>= fun acc' ↦ preCheck A acc' l := by
   simp only [preCheck, List.foldlM_cons, bind_assoc]
 
+open Classical in
 lemma fst_map_commitStep (A : Adversary k ℓ s N σ) (acc : Acc k ℓ s N σ) (i : Fin N) :
     Prod.fst <$> commitStep A (cmMultiExtractor k ℓ s) acc i = Prod.snd <$> A.commit i acc.1 := by
   rw [← fst_map_withQueryLog (A.commit i acc.1), Functor.map_map]
@@ -364,6 +404,7 @@ lemma fst_map_commitStep (A : Adversary k ℓ s N σ) (acc : Acc k ℓ s N σ) (
   conv_rhs => rw [map_eq_bind_pure_comp]
   congr 1
 
+open Classical in
 lemma fst_map_foldlM_commitStep (A : Adversary k ℓ s N σ) (l : List (Fin N))
     (acc : Acc k ℓ s N σ) :
     Prod.fst <$> l.foldlM (commitStep A (cmMultiExtractor k ℓ s)) acc
@@ -374,6 +415,7 @@ lemma fst_map_foldlM_commitStep (A : Adversary k ℓ s N σ) (l : List (Fin N))
     simp only [List.foldlM_cons, map_bind, ih]
     rw [← fst_map_commitStep, bind_map_left]
 
+open Classical in
 /-- The game up to the checks makes exactly the queries `A.run` makes. -/
 lemma snd_map_preCheck (A : Adversary k ℓ s N σ) :
     (fun w ↦ w.2) <$> preCheck A (A.init, [], []) (List.finRange N) = A.run := by
@@ -381,6 +423,7 @@ lemma snd_map_preCheck (A : Adversary k ℓ s N σ) :
   rw [← fst_map_foldlM_commitStep A _ (A.init, [], []), bind_map_left]
   simp
 
+open Classical in
 lemma isTotalQueryBound_preCheck (A : Adversary k ℓ s N σ) {t : ℕ}
     (hA : IsTotalQueryBound A.run t) :
     IsTotalQueryBound (preCheck A (A.init, [], []) (List.finRange N)) t := by
@@ -389,14 +432,17 @@ lemma isTotalQueryBound_preCheck (A : Adversary k ℓ s N σ) {t : ℕ}
 
 /-! #### Invariants of the commitment phase -/
 
+open Classical in
 /-- During the commitment phase the extractor's trace and the cache agree: every logged query
 is cached with its logged answer, and every cached query is logged. -/
-def Inv (acc : Acc k ℓ s N σ) (c : Cache k) : Prop :=
+@[expose] def Inv (acc : Acc k ℓ s N σ) (c : Cache k) : Prop :=
   (∀ e ∈ acc.2.1, c e.1 = some e.2) ∧ ∀ x, c x ≠ none → ∃ e ∈ acc.2.1, e.1 = x
 
+open Classical in
 lemma inv_init (st : σ) : Inv (k := k) (ℓ := ℓ) (s := s) (N := N) (st, [], []) ∅ :=
   ⟨fun _ he ↦ absurd he List.not_mem_nil, fun _ hx ↦ absurd rfl hx⟩
 
+open Classical in
 /-- One commitment keeps the invariant, and appends the record `(i, cm, extraction)`, with
 the extraction searched in the new trace. -/
 lemma commitStep_spec (A : Adversary k ℓ s N σ) {acc : Acc k ℓ s N σ} {i : Fin N}
@@ -422,6 +468,7 @@ lemma commitStep_spec (A : Adversary k ℓ s N σ) {acc : Acc k ℓ s N σ} {i :
       exact ⟨e, List.mem_append_left _ he, rfl⟩
     · exact ⟨e, List.mem_append_right _ he, rfl⟩
 
+open Classical in
 lemma foldlM_spec (A : Adversary k ℓ s N σ) (l : List (Fin N)) {acc : Acc k ℓ s N σ}
     {c : Cache k} (hinv : Inv acc c) {v : Acc k ℓ s N σ × Cache k}
     (hv : v ∈ (lawSt (l.foldlM (commitStep A (cmMultiExtractor k ℓ s)) acc) c).support) :
@@ -440,6 +487,7 @@ lemma foldlM_spec (A : Adversary k ℓ s N σ) (l : List (Fin N)) {acc : Acc k �
     refine ⟨hinv'', (a, cm, searchTrace k ℓ s cm w.1.2.1) :: R, ?_, by simp [hRl]⟩
     rw [hR, hrec, List.append_assoc, List.singleton_append]
 
+open Classical in
 /-- After the game up to the checks, the records are those already there followed by one for
 each index of `l`, in order. -/
 lemma preCheck_spec (A : Adversary k ℓ s N σ) (l : List (Fin N)) {acc : Acc k ℓ s N σ}
@@ -459,17 +507,21 @@ lemma preCheck_spec (A : Adversary k ℓ s N σ) (l : List (Fin N)) {acc : Acc k
 
 /-! #### The check phase -/
 
+open Classical in
 /-- Record `ρ`'s opening already passes its check in cache `C`, and differs from the
 extraction. -/
-def Bad (o : Fin N → Opening ℓ s) (C : Cache k)
+@[expose] def Bad (o : Fin N → Opening ℓ s) (C : Cache k)
     (ρ : Fin N × BitVec k × Option (Opening ℓ s)) : Prop :=
   C (encode ℓ s (o ρ.1)) = some ρ.2.1 ∧ ρ.2.2 ≠ some (o ρ.1)
 
+open Classical in
 /-- The check phase reports a win only for a record whose opening passes its check in the
 final cache and differs from the extraction. -/
-lemma checks_spec (o : Fin N → Opening ℓ s) (recs : List (Fin N × BitVec k × Option (Opening ℓ s))) :
+lemma checks_spec (o : Fin N → Opening ℓ s)
+    (recs : List (Fin N × BitVec k × Option (Opening ℓ s))) :
     ∀ (b : Bool) (C : Cache k) (v : Bool × Cache k),
-      v ∈ (lawSt (checks o recs b) C).support → v.1 = true → b = true ∨ ∃ ρ ∈ recs, Bad o v.2 ρ := by
+      v ∈ (lawSt (checks o recs b) C).support → v.1 = true →
+        b = true ∨ ∃ ρ ∈ recs, Bad o v.2 ρ := by
   induction recs with
   | nil =>
     intro b C v hv hb
@@ -497,6 +549,7 @@ lemma checks_spec (o : Fin N → Opening ℓ s) (recs : List (Fin N × BitVec k 
       · exact Or.inr ⟨(i, cm, ext), List.mem_cons_self .., hext _ _ (hok.1 h1), h2⟩
     · exact Or.inr ⟨ρ', List.mem_cons_of_mem _ hρ', h⟩
 
+open Classical in
 /-- **The check phase.**  If no record is bad in the cache before the checks, a record can
 only be won by its check drawing the commitment as a fresh answer: probability at most `2⁻ᵏ`
 per record. -/
@@ -531,6 +584,7 @@ lemma checks_le (o : Fin N → Opening ℓ s) (recs : List (Fin N × BitVec k ×
 
 /-! #### The commitment phase -/
 
+open Classical in
 /-- **One commitment.**  The record of commitment `i` turns bad without a collision only if a
 query after `cm_i` was output creates a fresh entry answered `cm_i`: probability at most
 `t · 2⁻ᵏ` for a game making at most `t` queries. -/
@@ -604,6 +658,7 @@ lemma preCheck_hit_le (A : Adversary k ℓ s N σ) (t : ℕ) (i : Fin N) :
       · rw [List.mem_singleton.1 hρ]
         exact hia
 
+open Classical in
 /-- The arithmetic of the bound: `t(t-1)/2 + N ≤ t²/2` when `2N ≤ t`. -/
 lemma birthday_add_le {N t : ℕ} (h : 2 * N ≤ t) : 2 * (birthday t 0 + N) ≤ t ^ 2 := by
   have hb : birthday t 0 * 2 = t * (t - 1) := by
@@ -679,18 +734,18 @@ theorem cm_multiExtractGame_law {N : ℕ} {σ : Type} (A : Adversary k ℓ s N �
         simp only [div_eq_mul_inv]
         ring
 
-/-- **The `wpSt` obligation.**  For a `t`-query adversary `A` with `t ≥ 2N`, the game against
+/-- **The `wp` obligation.**  For a `t`-query adversary `A` with `t ≥ 2N`, the game against
 `cmMultiExtractor`, run from the empty cache, ends with a won bit whose law puts mass at most
 `½ · t² / 2^λ + N · t / 2^λ` on `true`.  The game has the law `lawSt` from the empty cache
-(`WP_ST_HASH_LAW`), the won bit has its first marginal (`DIST_FUN`), and that marginal is
+(`WP_HASH_LAW`), the won bit has its first marginal (`DIST_FUN`), and that marginal is
 bounded by `cm_multiExtractGame_law`. -/
 theorem cm_multiExtractGame_wp {N : ℕ} {σ : Type} (A : Adversary k ℓ s N σ) (t : ℕ)
     (hA : IsTotalQueryBound A.run t) (h : 2 * N ≤ t) :
-    ⊢ wpSt default (multiExtractGame A (cmMultiExtractor k ℓ s))
+    ⊢ wp (lowerState ∅ (simulateQ (hashImpl k) (multiExtractGame A (cmMultiExtractor k ℓ s))))
         ⦃X, ∃ μ : PMF Bool,
           ⌜μ (true : Bool) ≤ 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k⌝ ∗
           (Prod.fst ∘ X) ~ μ⦄ := by
-  refine entails_trans (WP_ST_HASH_LAW _ ∅) (WP_ST_CONS fun X ↦ ?_)
+  refine entails_trans (WP_HASH_LAW _ ∅) (WP_CONS (m := BernoulliM) fun X ↦ ?_)
   iintro H
   iexists PMF.map Prod.fst (lawSt (multiExtractGame A (cmMultiExtractor k ℓ s)) ∅)
   isplitl []
@@ -699,19 +754,49 @@ theorem cm_multiExtractGame_wp {N : ℕ} {σ : Type} (A : Adversary k ℓ s N σ
   · iapply DIST_FUN
     iexact H
 
-/-- **The game's own run** (via adequacy, `ADEQUACY_ST_WIN`).  Interpreted on coin flips from
-the empty cache, the game reports `true` with probability at most
+/-- **The game's own run** (via adequacy, `ADEQUACY_EXISTS_MAP`).  Interpreted on coin flips
+from the empty cache, the game reports `true` with probability at most
 `½ · t² / 2^λ + N · t / 2^λ`, by Foxglove's adequacy theorem. -/
 theorem cm_multiExtractGame_run {N : ℕ} {σ : Type} (A : Adversary k ℓ s N σ) (t : ℕ)
     (hA : IsTotalQueryBound A.run t) (h : 2 * N ≤ t) :
-    ProbTree.lawOf (Prod.fst <$> BernoulliInterpretableState.interp
-        (multiExtractGame A (cmMultiExtractor k ℓ s)) default) true
+    ProbTree.lawOf (Prod.fst <$> lowerState ∅
+        (simulateQ (hashImpl k) (multiExtractGame A (cmMultiExtractor k ℓ s)))) true
+      ≤ 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k := by
+  obtain ⟨μ, hμ, hlaw⟩ := ADEQUACY_EXISTS_MAP (m := BernoulliM) Prod.fst
+    (cm_multiExtractGame_wp k ℓ s A t hA h)
+  rw [interp_bernoulliM] at hlaw
+  rwa [hlaw]
+
+/-- **The game under VCVio's random oracle.**  Run through `(hashSpec k).randomOracle` from
+the empty cache, the game against `cmMultiExtractor` is won with probability at most
+`½ · t² / 2^λ + N · t / 2^λ`.  This is the triple `cm_multiExtractGame_wp`, read in VCVio's
+probability semantics by `map_lawSt_of_wp` and `prEvent_randomOracle_run_map_eq`. -/
+theorem cm_multiExtractGame_prEvent {N : ℕ} {σ : Type} (A : Adversary k ℓ s N σ) (t : ℕ)
+    (hA : IsTotalQueryBound A.run t) (h : 2 * N ≤ t) :
+    Pr{let v ← (simulateQ (hashSpec k).randomOracle
+        (multiExtractGame A (cmMultiExtractor k ℓ s))).run ∅}[v.1 = true]
+      ≤ 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k := by
+  rw [prEvent_randomOracle_run_map_eq _ _ Prod.fst]
+  exact map_lawSt_of_wp Prod.fst
+    (φ := fun μ ↦ μ true ≤ 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k)
+    (cm_multiExtractGame_wp k ℓ s A t hA h)
+
+/-- **Adversaries with private coins.**  The adversary of `cm_multiExtractGame_prEvent` is
+deterministic apart from its hash queries.  An adversary that first draws private coins `r`
+from `coins` is the family `A r`, and the bound holds for it whenever every `A r` with `r` in
+the support of `coins` makes at most `t` queries. -/
+theorem cm_multiExtractGame_prEvent_of_coins {N : ℕ} {σ ρ : Type} (coins : ProbComp ρ)
+    (A : ρ → Adversary k ℓ s N σ) (t : ℕ)
+    (hA : ∀ r ∈ support coins, IsTotalQueryBound (A r).run t) (h : 2 * N ≤ t) :
+    Pr{let v ← coins >>= fun r ↦ (simulateQ (hashSpec k).randomOracle
+        (multiExtractGame (A r) (cmMultiExtractor k ℓ s))).run ∅}[v.1 = true]
       ≤ 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k :=
-  ADEQUACY_ST_WIN (cm_multiExtractGame_wp k ℓ s A t hA h)
+  prEvent_bind_le_of_forall_le_of_support coins _ _ fun r hr ↦
+    cm_multiExtractGame_prEvent k ℓ s (A r) t (hA r hr) h
 
 /-- **`CM` is multi-extractable** (Chiesa–Yogev, `lemma:cm-multi-extractability`).  For every
 query bound `t` and number of commitments `N` with `t ≥ 2N`, `cmMultiExtractor` has
-multi-extraction error at most `½ · t² / 2^λ + N · t / 2^λ`.  This is the `wpSt` triple
+multi-extraction error at most `½ · t² / 2^λ + N · t / 2^λ`.  This is the triple
 `cm_multiExtractGame_wp`, for every adversary.
 
 The book also bounds the extractor's running time, by `O(N · t · (ℓ + s + λ))`.  That is not

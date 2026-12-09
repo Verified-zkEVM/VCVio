@@ -41,7 +41,14 @@ class IsolationTests(unittest.TestCase):
                  ("Interop/Aeneas/Hax/X.lean", "HashSig"),
                  ("Interop/Aeneas/Hax/X.lean", "CslibFrontier.Crypto.Game"),
                  ("VCVio.lean", "PolyFunFrontier"),
-                 ("Examples/X.lean", "VCVioFrontier.OracleComp.Measure")]
+                 ("Examples/X.lean", "VCVioFrontier.OracleComp.Measure"),
+                 ("VCVio/X.lean", "VCVioFoxglove.OracleComp.Interp"),
+                 ("Examples/X.lean", "VCVioFoxgloveExamples.MultiExtractability"),
+                 ("ToMathlib/X.lean", "Foxglove.Interp.Bernoulli"),
+                 ("HashSig/X.lean", "Iris.BI"),
+                 ("VCVio.lean", "IrisStepIndex.Registry"),
+                 ("VCVioTest/X.lean", "IrisTest.HeapLang"),
+                 ("Interop/Aeneas/Hax/X.lean", "Iris")]
         for source, target in edges:
             for modifier in ("import", "public import", "import all", "public meta import", "public/-comment-/import",
                              "public\nimport", "import\n"):
@@ -95,12 +102,18 @@ class IsolationTests(unittest.TestCase):
         for source in ("VCVio.lean", "VCVio/X.lean", "HashSig/X.lean", "Interop/Aeneas/Hax/X.lean",
                        "VCVioFrontier/VCVioFrontier.lean", "VCVioFrontier/VCVioFrontier/X.lean",
                        "VCVioFrontier/VCVioFrontierExamples.lean",
-                       "VCVioFrontier/VCVioFrontierExamples/X.lean"):
+                       "VCVioFrontier/VCVioFrontierExamples/X.lean",
+                       "VCVioFoxglove/VCVioFoxglove.lean", "VCVioFoxglove/VCVioFoxglove/X.lean",
+                       "VCVioFoxglove/VCVioFoxgloveExamples.lean",
+                       "VCVioFoxglove/VCVioFoxgloveExamples/X.lean"):
             result = self.check({source: "module\npublic import all Extern.X\n"}, extern=True)
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("forbidden import Extern.X", result.stderr)
         result = self.check({"VCVioTest/X.lean": "import Extern.X\n",
-                             "Extern/X.lean": "import Extern.Y\n"}, extern=True)
+                             "Extern/X.lean": "import Extern.Y\n",
+                             "VCVioFoxglove/.lake/packages/peer/X.lean": "import Extern.X\n",
+                             "VCVioFoxglove/VCVioFoxglove/X.lean": "import Foxglove\nimport Iris\n"},
+                            extern=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_nested_lakefile_and_umbrella_chain(self):

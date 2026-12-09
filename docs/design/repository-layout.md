@@ -44,8 +44,9 @@ The VCVio package connects their output laws to its measure semantics and uses t
 experiments. See the [package guide](../../VCVioFrontier/README.md).
 
 The optional VCVioFoxglove package interprets `OracleComp` into Foxglove's programs of coin
-flips, so that Foxglove's weakest precondition and its rules apply to VCVio programs, and proves
-rules and probability bounds for the lazily sampled random oracle. Foxglove depends on iris-lean,
+flips, so that Foxglove's weakest precondition and its rules apply to VCVio programs. It proves
+rules and probability bounds for the lazily sampled random oracle, and that the interpretation
+agrees with VCVio's probability semantics. Foxglove depends on iris-lean,
 which the core libraries do not require. See the [package guide](../../VCVioFoxglove/README.md).
 
 The `VCVioCslib` library, a one-file non-uniform P/poly facade over PolyFun's
