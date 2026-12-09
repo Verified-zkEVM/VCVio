@@ -26,12 +26,12 @@ namespace Proximity.AGM
 /-- The chronological output and public reply labels of a Proximity execution. -/
 abbrev Trace (F Slot G₁ G₂ : Type) (dimension : ℕ) :=
   Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂) ×
-    Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension)
+    List (Index Slot dimension ⊕ Proximity.Message F Slot dimension)
 
 /-- The weights of a message on a finite proof cover of base indices. -/
 @[expose] def weights {F Slot : Type} [Semiring F] [DecidableEq Slot] {dimension : ℕ}
     (S : Finset (Index Slot dimension)) (m : Proximity.Message F Slot dimension) : S → F :=
-  Weighted.value (fun i => labelWeight S i) (terms m)
+  weightedValue (fun i => labelWeight S i) (terms m)
 
 /-- The signing functional, with zero at the initial generator and all hash positions. -/
 @[expose] def functional {F Slot G₁ G₂ : Type} [Semiring F] [DecidableEq Slot]
@@ -49,8 +49,8 @@ theorem linearCombination_weights {F Slot : Type} [CommSemiring F] [DecidableEq 
     {dimension : ℕ} (S : Finset (Index Slot dimension)) (ρ : S → F)
     (m : Proximity.Message F Slot dimension) :
     Fintype.linearCombination F ρ (weights S m) =
-      Weighted.value (extendTable S 0 ρ) (terms m) := by
-  rw [weights, ← Weighted.value_map]
+      weightedValue (extendTable S 0 ρ) (terms m) := by
+  rw [weights, ← weightedValue_map]
   congr 1
   funext i
   simpa only [Fintype.linearCombination_apply, smul_eq_mul] using sum_labelWeight_mul S i ρ
@@ -80,7 +80,7 @@ theorem functional_good {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq 
   unfold goodRepresentation
   have h := evaluate_map (LinearMap.snd F F F) (coefficients z.1)
     ([(1, 0)] ++ z.2.map (Sum.elim (fun i => (extendTable S 0 ρ i, (0 : F)))
-      (fun m => ((0 : F), Weighted.value (extendTable S 0 ρ) (terms m)))))
+      (fun m => ((0 : F), weightedValue (extendTable S 0 ρ) (terms m)))))
   simp only [LinearMap.snd_apply] at h
   dsimp only
   rw [← h]
@@ -95,7 +95,7 @@ theorem functional_good {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq 
 /-- The good verification gap is the finite linear functional of the scalar table. -/
 theorem gap_eq {F Slot G₁ G₂ : Type} [CommRing F] [DecidableEq Slot] {dimension : ℕ}
     (S : Finset (Index Slot dimension)) (ρ : S → F) (z : Trace F Slot G₁ G₂ dimension) :
-    Weighted.value (extendTable S 0 ρ) (terms z.1.value.data) -
+    weightedValue (extendTable S 0 ρ) (terms z.1.value.data) -
         (goodRepresentation (extendTable S 0 ρ) z.1 z.2).lin =
       ∑ i, gap S z i * ρ i := by
   rw [functional_good, ← linearCombination_weights, ← map_sub, Fintype.linearCombination_apply]
@@ -107,7 +107,7 @@ theorem weights_apply {F Slot : Type} [CommSemiring F] [DecidableEq Slot]
     (m : Proximity.Message F Slot dimension) (i : S) :
     weights S m i = coordinateWeight i.val m := by
   rcases hi : i.val.1 with _ | k <;>
-    simp [weights, Weighted.value, terms, labelWeight, List.map_ofFn, List.sum_ofFn,
+    simp [weights, weightedValue, terms, labelWeight, List.map_ofFn, List.sum_ofFn,
       coordinateWeight, hi, Prod.ext_iff, eq_comm]
   by_cases hs : m.2 = i.val.2 <;> simp [hs]
 
@@ -222,7 +222,7 @@ slots recovers that coordinate. -/
 theorem FreshAffineCollision.freshCollision {F Slot G₁ G₂ : Type} [CommSemiring F]
     [DecidableEq Slot] {dimension : ℕ}
     {out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)}
-    {tr : Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension)}
+    {tr : List (Index Slot dimension ⊕ Proximity.Message F Slot dimension)}
     (h : FreshAffineCollision out tr) : FreshCollision out tr := by
   classical
   refine ⟨h.1, ?_⟩
@@ -290,8 +290,8 @@ signature the coefficients would reproduce the signed message itself. -/
 theorem not_freshAffineCollision_of_admissible {F Slot G₁ G₂ : Type} [CommSemiring F]
     [Nontrivial F] [DecidableEq Slot] {dimension : ℕ}
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂))
-    (tr : Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension))
-    (hadm : admissible out.value.data (weightedSignedMessages tr)) :
+    (tr : List (Index Slot dimension ⊕ Proximity.Message F Slot dimension))
+    (hadm : Admissible out.value.data (weightedSignedMessages tr)) :
     ¬ FreshAffineCollision out tr := by
   rintro ⟨hfresh, hw⟩
   have hsw : ∀ i, signingWeight (coefficients out) tr i =
@@ -329,8 +329,8 @@ theorem functional_bad {F Slot G₁ G₂ : Type} [CommSemiring F] [DecidableEq S
     (z : Trace F Slot G₁ G₂ dimension) :
     evaluate (coefficients z.1) ([(0, 0)] ++ z.2.map
       (Sum.elim (fun _ => ((0 : F), (0 : F)))
-        (fun m => (Weighted.value (extendTable S 0 a) (terms m),
-          Weighted.value (extendTable S 0 b) (terms m))))) =
+        (fun m => (weightedValue (extendTable S 0 a) (terms m),
+          weightedValue (extendTable S 0 b) (terms m))))) =
       (Fintype.linearCombination F a (functional S z),
         Fintype.linearCombination F b (functional S z)) := by
   have h := functional_map S z
