@@ -29,30 +29,56 @@ queries is the core prerequisite for compressed-permutation online extraction.
 
 ## Target statement and status
 
+ * `Quantum.permCommutatorSlack`: vanishing additive slack `c₂ * (t + 1) ^ 2 / |S|` accounting
+  for the two-sided CM26 non-commutation defect on small permutation domains.
+* `Quantum.tendsto_permCommutatorSlack_zero`: proof that the slack tends to `0` as `|S| → ∞`.
 * `Quantum.perm_commutator_bound_target`: **open target statement (left as `sorry`)** stating
   `‖[labelControlled (π ·) W, truncatedCpPermOracle S p t ⊗ₖ 1]‖²`
-  `≤ c * PermDatabase.instability π t` for a universal constant `c > 0`, arbitrary finite
-  `S`, `Aux`, `ι`, both query ports `p : PermutationPort`, and arbitrary (non-monotone) `π`.
+  `≤ c₁ * PermDatabase.instability π t + permCommutatorSlack c₂ |S| t` for universal constants
+  `c₁, c₂ > 0`, arbitrary finite `S`, `Aux`, `ι`, both query ports `p : PermutationPort`, and
+  arbitrary (non-monotone) `π`.
 -/
 
 public section
 
-open Matrix
-open scoped Matrix.Norms.L2Operator Kronecker
+open Matrix Filter
+open scoped Matrix.Norms.L2Operator Kronecker Topology
 
 namespace Quantum
+
+/-- Vanishing additive slack `c₂ * (t + 1) ^ 2 / N` for the two-sided CM26 commutator bound,
+accounting for non-commutation defects between compression operators on small domains `N = |S|`
+while tending to `0` for `t ≪ |S|`. -/
+@[expose]
+noncomputable def permCommutatorSlack (c₂ : ℝ) (N t : ℕ) : ℝ :=
+  c₂ * (((t + 1 : ℕ) : ℝ) ^ 2 / N)
+
+@[simp]
+theorem permCommutatorSlack_nonneg {c₂ : ℝ} (hc₂ : 0 ≤ c₂) (N t : ℕ) :
+    0 ≤ permCommutatorSlack c₂ N t := by
+  unfold permCommutatorSlack
+  positivity
+
+/-- For every fixed `c₂` and `t`, the commutator slack vanishes as `N → ∞`. -/
+theorem tendsto_permCommutatorSlack_zero (c₂ : ℝ) (t : ℕ) :
+    Tendsto (fun N : ℕ ↦ permCommutatorSlack c₂ N t) atTop (nhds 0) := by
+  unfold permCommutatorSlack
+  simpa only [mul_zero] using
+    (tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop).const_mul c₂
 
 /-- **Target (Q1, commutator bound): non-monotone DFMS / CDHZ Theorem 5.4 commutator estimate
 for the two-sided compressed permutation oracle.**
 
-For a universal constant `c > 0`, every finite additive commutative group `S`, auxiliary system
-`Aux`, label type `ι`, direction `p : PermutationPort` (`.forward` or `.inverse`), arbitrary
+For universal constants `c₁, c₂ > 0`, every finite additive commutative group `S`, auxiliary
+system `Aux`, label type `ι`, direction `p : PermutationPort` (`.forward` or `.inverse`), arbitrary
 (non-monotone) database labelling `π : PermDatabase S → ι`, cutoff `t < |S|`, and label-preserving
 unitaries `W l` commuting with `truncatedCpPermOracle S p t ⊗ₖ 1_Aux`, the commutator of
 `V = ∑ l, P^(l) W l` with `truncatedCpPermOracle S p t ⊗ₖ 1_Aux` has squared operator norm at
-most `c * (PermDatabase.instability π t).toReal`. -/
+most `c₁ * (PermDatabase.instability π t).toReal + permCommutatorSlack c₂ (Fintype.card S) t`.
+Notice that because `S` is universally quantified inside `∃ c₁ c₂`, no choice of `(c₁, c₂)` can
+make the bound trivially `≥ 4` as `|S|` grows. -/
 theorem perm_commutator_bound_target :
-    ∃ c : ℝ, 0 < c ∧
+    ∃ c₁ c₂ : ℝ, 0 < c₁ ∧ 0 < c₂ ∧
       ∀ (S Aux ι : Type) [Fintype S] [DecidableEq S] [AddCommGroup S]
         [Fintype Aux] [DecidableEq Aux] [DecidableEq ι]
         (p : PermutationPort) (π : PermDatabase S → ι) (t : ℕ),
@@ -69,7 +95,8 @@ theorem perm_commutator_bound_target :
               (truncatedCpPermOracle S p t ⊗ₖ (1 : Matrix Aux Aux ℂ)) *
                 Matrix.labelControlled
                   (fun a : ((S × S) × PermDatabase S) × Aux ↦ π a.1.2) W‖ ^ 2 ≤
-            c * (PermDatabase.instability π t).toReal := by
+            c₁ * (PermDatabase.instability π t).toReal +
+              permCommutatorSlack c₂ (Fintype.card S) t := by
   sorry
 
 end Quantum

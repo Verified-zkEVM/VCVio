@@ -11,30 +11,47 @@ public import VCVio.Quantum.Oracle.Permutation.Compressed
 public import VCVio.Quantum.Oracle.Permutation.Model
 
 /-!
-# Chained duplex-sponge squeeze queries and state restoration in the QRPM (Q2)
+# Chained duplex-sponge squeeze queries and state restoration (Q2)
 
 This module formalizes the overwrite-mode duplex-sponge squeeze chain and quantum
-state-restoration experiment over a two-sided permutation oracle `qrpmSpec (Rate × Cap)`,
-capturing open lemma Q2 of Aria Naraghi's post-quantum soundness analysis for leanVM
-(`https://ethresear.ch/t/26382`, §§6 & 8;
+state-restoration experiments over a unified permutation state `S` equipped with
+`split : S ≃ Rate × Cap`, capturing open lemma Q2 of Aria Naraghi's post-quantum soundness analysis
+for leanVM (`https://ethresear.ch/t/26382`, §§6 & 8;
 `https://github.com/aryaethn/leanvm-pq-soundness`, §§7.3–7.6):
 
 * `Quantum.duplexChain`: deterministic length-`m` overwrite duplex squeeze sequence over any
-  state permutation `π : Rate × Cap → Rate × Cap`: link `0` queries `π (r₀, c₀)` and each
-  subsequent link `j + 1` overwrites the rate with `0` and feeds the previous capacity
-  `(0, y_j.2)`.
+  state transition `π : S → S` and splitting `split : S ≃ Rate × Cap`: link `0` queries `π x`,
+  and each subsequent link `j + 1` overwrites the rate with `0` and feeds the previous capacity
+  `split.symm (0, (split y_j).2)`.
 * `Quantum.duplexDatabaseChain`: partial-database evaluation of a duplex squeeze chain over
-  `PermDatabase (Rate × Cap)`.
-* `Quantum.duplexChainQComp`: the `m`-query quantum program in `qrpmSpec (Rate × Cap)`
-  executing `duplexChain` via `.forward` calls, proved lossless and `IsTotalQueryBound m`.
+  `PermDatabase S`.
+* `Quantum.duplexChainQComp`: the `m`-query quantum program in `qrpmSpec S` executing
+  `duplexChain` via `.forward` calls, proved lossless and `IsTotalQueryBound m`.
 * `Quantum.DuplexGrindingProtocol`: an interactive `k`-group grinding protocol instantiated over
-  the duplex sponge (nonzero group-start rates matching `PQBridge.lean` lemma L7, per-group
+  `split : S ≃ Rate × Cap` (nonzero group-start rates matching `PQBridge.lean` lemma L7, per-group
   chain lengths `chainLen i ≥ 1`, first-link PoW check `grindOk`, and RBR/grinding escape bound
   `epsStar`).
-* `Quantum.q2_duplex_state_restoration_target`: **open target statement (left as `sorry`)**
-  asserting that the QRPM state-restoration advantage of any `t`-query quantum adversary is
-  bounded by `c₁ (t + k + 1)(t + k) ε*` plus lower-order challenge, capacity, and CM26
-  simulation terms, with leading state-restoration loss **independent of chain lengths `m_i`**.
+* `Quantum.q2_duplex_state_restoration_target`: **open target statement (left as `sorry`)** in the
+  two-sided QRPM (`qrpmSpec S`), whose leading `c₁ (t + k + 1)(t + k) ε*` term is **independent of
+  chain lengths `m_i`**.
+* `Quantum.q2_duplex_state_restoration_qrom_target`: **open target statement (left as `sorry`)**
+  for the same `DuplexGrindingProtocol` against a forward-only full-state random function `S → S`
+  over `qromSpec S S`, separating the chain argument from inverse queries (e.g. via a direct
+  compressed-function-oracle argument or quantum sponge indifferentiability, ePrint 2019/428).
+
+## Standalone soundness vs. composition notes
+
+* **Soundness vs. knowledge soundness:** Both standalone Q2 targets above assert **plain soundness**
+  (`BadStmt` / `doomed`) with an **oracle-free** `verify : Context (Fin.last k) → FinalMsg → Bool`.
+  The composed end-to-end leanVM theorem (CDHZ Thm. 11.3 in the QRPM, Theorem `A_P`) upgrades
+  `doomed` to **knowledge soundness** using `KState` from `PQBridge.lean` and equips the terminal
+  decision with an **oracle-querying verifier** (`q_V ≤ 13708` Merkle path checks against the same
+  `qrpmSpec S`).
+* **Unified state and cross-sponge domain separation:** Stating Q1b and Q2 over a single state `S`
+  (Keccak-`f[1600]`) with two splits (`1088/512` for Keccak-256 and `1024/576` for the transcript
+  duplex) places both sponges on one shared `qrpmSpec S` oracle. The composed theorem additionally
+  requires cross-sponge domain separation (disjoint permutation inputs up to capacity hits) between
+  the Keccak-256 Merkle/IV sponge and the transcript duplex sponge.
 
 ## References
 
@@ -42,8 +59,9 @@ capturing open lemma Q2 of Aria Naraghi's post-quantum soundness analysis for le
   `https://github.com/aryaethn/leanvm-pq-soundness`), §4 Lemma G, §5 Lemma C1, §7.4 K5, §7.6 Q2.
 * `PQBridge.lean`
   ([aryaethn/leanVM](https://github.com/aryaethn/leanVM/blob/fa8ac52eba602f13874bc84b629cae4094363dcb/formal/lean_vm/LeanVM/Protocol/PQBridge.lean)),
-  Lemma L7 (`group_start_block`).
-* Chiesa, Di, Hu, and Zheng, ePrint 2025/2166, §6 (state restoration).
+  Lemma L7 (`group_start_block`) and `KState`.
+* Chiesa, Di, Hu, and Zheng, ePrint 2025/2166, §6 (state restoration) and Theorem 11.3.
+* Czajkowski, Majenz, Schaffner, and Zur, ePrint 2019/428 (quantum sponge indifferentiability).
 -/
 
 public section
@@ -59,56 +77,59 @@ namespace Quantum
 
 section DuplexChain
 
-variable {Rate Cap : Type}
+variable {S Rate Cap : Type}
 
-/-- Evaluate a length-`m` overwrite-mode duplex squeeze chain along `π : Rate × Cap → Rate × Cap`,
-starting at `(r₀, c₀)` and overwriting the rate with `0` before every subsequent call `2..m`. -/
+/-- Evaluate a length-`m` overwrite-mode duplex squeeze chain along `π : S → S` and state splitting
+`split : S ≃ Rate × Cap`, starting at `x : S` and overwriting the rate with `0` before every
+subsequent call `2..m`. -/
 @[expose]
-def duplexChain [Zero Rate] (π : Rate × Cap → Rate × Cap) :
-    ℕ → Rate × Cap → List (Rate × Cap)
+def duplexChain (split : S ≃ Rate × Cap) [Zero Rate] (π : S → S) :
+    ℕ → S → List (Rate × Cap)
   | 0, _ => []
   | m + 1, x =>
-    let y := π x
-    y :: duplexChain π m (0, y.2)
+    let y := split (π x)
+    y :: duplexChain split π m (split.symm (0, y.2))
 
 @[simp]
-theorem duplexChain_zero [Zero Rate] (π : Rate × Cap → Rate × Cap) (x : Rate × Cap) :
-    duplexChain π 0 x = [] :=
+theorem duplexChain_zero (split : S ≃ Rate × Cap) [Zero Rate] (π : S → S) (x : S) :
+    duplexChain split π 0 x = [] :=
   rfl
 
 @[simp]
-theorem duplexChain_one [Zero Rate] (π : Rate × Cap → Rate × Cap) (x : Rate × Cap) :
-    duplexChain π 1 x = [π x] :=
+theorem duplexChain_one (split : S ≃ Rate × Cap) [Zero Rate] (π : S → S) (x : S) :
+    duplexChain split π 1 x = [split (π x)] :=
   rfl
 
-theorem duplexChain_succ [Zero Rate] (π : Rate × Cap → Rate × Cap) (m : ℕ) (x : Rate × Cap) :
-    duplexChain π (m + 1) x = π x :: duplexChain π m (0, (π x).2) :=
+theorem duplexChain_succ (split : S ≃ Rate × Cap) [Zero Rate] (π : S → S) (m : ℕ) (x : S) :
+    duplexChain split π (m + 1) x =
+      split (π x) :: duplexChain split π m (split.symm (0, (split (π x)).2)) :=
   rfl
 
-/-- A length-`m` duplex chain always returns `m` state outputs. -/
+/-- A length-`m` duplex chain always returns `m` split `(Rate × Cap)` outputs. -/
 @[simp]
-theorem duplexChain_length [Zero Rate] (π : Rate × Cap → Rate × Cap) (m : ℕ) (x : Rate × Cap) :
-    (duplexChain π m x).length = m := by
+theorem duplexChain_length (split : S ≃ Rate × Cap) [Zero Rate] (π : S → S) (m : ℕ) (x : S) :
+    (duplexChain split π m x).length = m := by
   induction m generalizing x with
   | zero => rfl
   | succ m ih => simp [duplexChain_succ, ih]
 
 /-- Evaluate a length-`m` duplex chain inside a partial permutation database
-`D : PermDatabase (Rate × Cap)`, returning `none` if any link is missing. -/
+`D : PermDatabase S`, returning `none` if any link is missing. -/
 @[expose]
-def duplexDatabaseChain [Zero Rate] (D : PermDatabase (Rate × Cap)) :
-    ℕ → Rate × Cap → Option (List (Rate × Cap))
+def duplexDatabaseChain (split : S ≃ Rate × Cap) [Zero Rate] (D : PermDatabase S) :
+    ℕ → S → Option (List (Rate × Cap))
   | 0, _ => some []
   | m + 1, x => do
-    let y ← D.apply x
-    let rest ← duplexDatabaseChain D m (0, y.2)
+    let yRaw ← D.apply x
+    let y := split yRaw
+    let rest ← duplexDatabaseChain split D m (split.symm (0, y.2))
     pure (y :: rest)
 
 /-- Against a complete permutation database `PermDatabase.ofPerm φ`, database-chain evaluation
-agrees with `duplexChain φ`. -/
-theorem duplexDatabaseChain_ofPerm [Zero Rate] (φ : Equiv.Perm (Rate × Cap))
-    (m : ℕ) (x : Rate × Cap) :
-    duplexDatabaseChain (PermDatabase.ofPerm φ) m x = some (duplexChain φ m x) := by
+agrees with `duplexChain split φ`. -/
+theorem duplexDatabaseChain_ofPerm (split : S ≃ Rate × Cap) [Zero Rate] (φ : Equiv.Perm S)
+    (m : ℕ) (x : S) :
+    duplexDatabaseChain split (PermDatabase.ofPerm φ) m x = some (duplexChain split φ m x) := by
   induction m generalizing x with
   | zero => rfl
   | succ m ih =>
@@ -116,32 +137,33 @@ theorem duplexDatabaseChain_ofPerm [Zero Rate] (φ : Equiv.Perm (Rate × Cap))
     rw [show (PermDatabase.ofPerm φ).apply x = some (φ x) from PermDatabase.ofPerm_apply φ x]
     simp [duplexChain_succ, ih]
 
-/-- Absorb a list of blocks through `π` starting from capacity `cap`. -/
+/-- Absorb a list of blocks through `π : S → S` along `split : S ≃ Rate × Cap`, starting from
+capacity `cap`. -/
 @[expose]
-def duplexAbsorbBlocks (π : Rate × Cap → Rate × Cap) (blocks : List Rate) (cap : Cap) : Cap :=
-  blocks.foldl (fun c r ↦ (π (r, c)).2) cap
+def duplexAbsorbBlocks (split : S ≃ Rate × Cap) (π : S → S) (blocks : List Rate) (cap : Cap) :
+    Cap :=
+  blocks.foldl (fun c r ↦ (split (π (split.symm (r, c)))).2) cap
 
 @[simp]
-theorem duplexAbsorbBlocks_nil (π : Rate × Cap → Rate × Cap) (cap : Cap) :
-    duplexAbsorbBlocks π [] cap = cap :=
+theorem duplexAbsorbBlocks_nil (split : S ≃ Rate × Cap) (π : S → S) (cap : Cap) :
+    duplexAbsorbBlocks split π [] cap = cap :=
   rfl
 
 @[simp]
-theorem duplexAbsorbBlocks_cons (π : Rate × Cap → Rate × Cap) (r : Rate) (rs : List Rate)
-    (cap : Cap) :
-    duplexAbsorbBlocks π (r :: rs) cap = duplexAbsorbBlocks π rs (π (r, cap)).2 :=
+theorem duplexAbsorbBlocks_cons (split : S ≃ Rate × Cap) (π : S → S) (r : Rate)
+    (rs : List Rate) (cap : Cap) :
+    duplexAbsorbBlocks split π (r :: rs) cap =
+      duplexAbsorbBlocks split π rs (split (π (split.symm (r, cap)))).2 :=
   rfl
 
 /-! ### Quantum query program for a chained duplex squeeze -/
 
-variable [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
-  [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap]
+variable [Fintype S] [DecidableEq S] [AddCommGroup S]
 
 /-- A single classical forward query to `qrpmSpec S`: prepare `|(x, 0)⟩`, call `.forward`,
 measure the response `S` in the computational basis, and return it. -/
 @[expose]
-noncomputable def permForwardQuery {S : Type} [Fintype S] [DecidableEq S] [AddCommGroup S]
-    (x : S) : QComp (qrpmSpec S) (QReg.of Unit) (QReg.of Unit) S :=
+noncomputable def permForwardQuery (x : S) : QComp (qrpmSpec S) (QReg.of Unit) (QReg.of Unit) S :=
   (QComp.act (B := QReg.of (S × S))
       (DSubInstrument.classical (B := fun _ ↦ S × S) (fun _ : Unit ↦ ())
         (fun _ ↦ (x, (0 : S))))).bind fun _ ↦
@@ -151,8 +173,7 @@ noncomputable def permForwardQuery {S : Type} [Fintype S] [DecidableEq S] [AddCo
         (DSubInstrument.classical (B := fun _ ↦ Unit) (fun m : (S × S) × Unit ↦ m.1.2)
           (fun _ ↦ ()))
 
-theorem lossless_permForwardQuery {S : Type} [Fintype S] [DecidableEq S] [AddCommGroup S]
-    (x : S) : (permForwardQuery x).Lossless .instruments :=
+theorem lossless_permForwardQuery (x : S) : (permForwardQuery x).Lossless .instruments :=
   QuantumComp₂.lossless_bind (QComp.lossless_act (DSubInstrument.lossless_classical _ _)) fun _ ↦
     QuantumComp₂.lossless_bind (QuantumComp₂.lossless_query _ _ _) fun _ ↦
       QComp.lossless_act (DSubInstrument.lossless_classical _ _)
@@ -188,41 +209,44 @@ private theorem isTotalQueryBound_bind₂ {L : LocalSig.{u, v}}
     rw [Nat.sub_add_comm (Nat.succ_le_of_lt hx'.1)]
     exact ih r (hx'.2 r) hk
 
-theorem isTotalQueryBound_permForwardQuery {S : Type} [Fintype S] [DecidableEq S]
-    [AddCommGroup S] (x : S) : (permForwardQuery x).IsTotalQueryBound 1 := by
+theorem isTotalQueryBound_permForwardQuery (x : S) :
+    (permForwardQuery x).IsTotalQueryBound 1 := by
   rw [permForwardQuery, QComp.isTotalQueryBound_act_bind_iff]
   intro _
   refine (QuantumComp₂.isTotalQueryBound_query_bind_iff _ _ _ _ 1).mpr ⟨Nat.one_pos, fun _ ↦ ?_⟩
   exact isTotalQueryBound_act _
 
-/-- A length-`m` chained duplex-sponge squeeze over `qrpmSpec (Rate × Cap)` starting at `(r₀, c₀)`,
-using `m` forward permutation calls. -/
+/-- A length-`m` chained duplex-sponge squeeze over `qrpmSpec S` starting at `x : S`, using `m`
+forward permutation calls along `split : S ≃ Rate × Cap`. -/
 @[expose]
-noncomputable def duplexChainQComp : ℕ → Rate × Cap →
-    QComp (qrpmSpec (Rate × Cap)) (QReg.of Unit) (QReg.of Unit) (List (Rate × Cap))
+noncomputable def duplexChainQComp (split : S ≃ Rate × Cap) [Zero Rate] : ℕ → S →
+    QComp (qrpmSpec S) (QReg.of Unit) (QReg.of Unit) (List (Rate × Cap))
   | 0, _ => QuantumComp₂.pure []
   | m + 1, x =>
-    (permForwardQuery x).bind fun y ↦
-      (duplexChainQComp m (0, y.2)).map fun rest ↦ y :: rest
+    (permForwardQuery x).bind fun yRaw ↦
+      let y := split yRaw
+      (duplexChainQComp split m (split.symm (0, y.2))).map fun rest ↦ y :: rest
 
-theorem lossless_duplexChainQComp (m : ℕ) (x : Rate × Cap) :
-    (duplexChainQComp m x).Lossless .instruments := by
+theorem lossless_duplexChainQComp (split : S ≃ Rate × Cap) [Zero Rate] (m : ℕ) (x : S) :
+    (duplexChainQComp split m x).Lossless .instruments := by
   induction m generalizing x with
   | zero => exact QuantumComp₂.lossless_pure []
   | succ m ih =>
-    refine QuantumComp₂.lossless_bind (lossless_permForwardQuery x) fun y ↦ ?_
+    refine QuantumComp₂.lossless_bind (lossless_permForwardQuery x) fun yRaw ↦ ?_
     rw [QuantumComp₂.map_eq_bind_pure]
-    exact QuantumComp₂.lossless_bind (ih (0, y.2)) fun _ ↦ QuantumComp₂.lossless_pure _
+    exact QuantumComp₂.lossless_bind (ih (split.symm (0, (split yRaw).2))) fun _ ↦
+      QuantumComp₂.lossless_pure _
 
-theorem isTotalQueryBound_duplexChainQComp (m : ℕ) (x : Rate × Cap) :
-    (duplexChainQComp m x).IsTotalQueryBound m := by
+theorem isTotalQueryBound_duplexChainQComp (split : S ≃ Rate × Cap) [Zero Rate] (m : ℕ) (x : S) :
+    (duplexChainQComp split m x).IsTotalQueryBound m := by
   induction m generalizing x with
   | zero => exact QuantumComp.isTotalQueryBound_pure _ 0
   | succ m ih =>
     rw [duplexChainQComp, Nat.add_comm m 1]
-    exact isTotalQueryBound_bind₂ (isTotalQueryBound_permForwardQuery x) fun y ↦ by
+    exact isTotalQueryBound_bind₂ (isTotalQueryBound_permForwardQuery x) fun yRaw ↦ by
       rw [QuantumComp₂.map_eq_bind_pure, ← Nat.add_zero m]
-      exact isTotalQueryBound_bind₂ (ih (0, y.2)) fun _ ↦ QuantumComp.isTotalQueryBound_pure _ 0
+      exact isTotalQueryBound_bind₂ (ih (split.symm (0, (split yRaw).2))) fun _ ↦
+        QuantumComp.isTotalQueryBound_pure _ 0
 
 end DuplexChain
 
@@ -231,15 +255,18 @@ end DuplexChain
 section StateRestoration
 
 /-- A `k`-group interactive grinding protocol compiled through an overwrite-mode duplex sponge
-over `Rate × Cap`.
+over one state type `S` with splitting `split : S ≃ Rate × Cap`.
 
 Each group `i : Fin k` absorbs `Msg i` and a PoW nonce `Nonce i` ending in a **nonzero**
 group-start rate block (`startRate_ne_zero`, matching `PQBridge.lean` lemma L7), then executes a
 length-`chainLen i` chained duplex squeeze (`chainLen_pos : 1 ≤ chainLen i`), checks grinding on
 the first block `grindOk i n y₀`, and extracts a challenge in `Chal i`. -/
-structure DuplexGrindingProtocol (Rate Cap Stmt : Type) (k absorbMax : ℕ)
+structure DuplexGrindingProtocol (S Rate Cap Stmt : Type) (k absorbMax : ℕ)
+    [Fintype S] [DecidableEq S] [AddCommGroup S]
     [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
     [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap] where
+  /-- Splitting equivalence `S ≃ Rate × Cap` (e.g. `1024/576` over Keccak-`f[1600]`). -/
+  split : S ≃ Rate × Cap
   /-- Number of permutation calls `m_i ≥ 1` in group `i`'s duplex squeeze chain. -/
   chainLen : Fin k → ℕ
   /-- Every group makes at least one squeeze permutation call. -/
@@ -290,7 +317,7 @@ structure DuplexGrindingProtocol (Rate Cap Stmt : Type) (k absorbMax : ℕ)
   extractChallenge : (i : Fin k) → (Fin (chainLen i) → Rate × Cap) → Chal i
   /-- Grinding predicate checked on the first block `y₀` of the group's squeeze chain. -/
   grindOk : (i : Fin k) → Nonce i → Rate × Cap → Bool
-  /-- Deterministic final verifier decision. -/
+  /-- Deterministic oracle-free final verifier decision for standalone Q2. -/
   verify : Context (Fin.last k) → FinalMsg → Bool
   /-- RBR clause (initial): bad statements start doomed. -/
   initial_doomed : ∀ stmt, BadStmt stmt → doomed 0 (initialContext stmt)
@@ -300,10 +327,11 @@ structure DuplexGrindingProtocol (Rate Cap Stmt : Type) (k absorbMax : ℕ)
 
 namespace DuplexGrindingProtocol
 
-variable {Rate Cap Stmt : Type} {k absorbMax : ℕ}
+variable {S Rate Cap Stmt : Type} {k absorbMax : ℕ}
+  [Fintype S] [DecidableEq S] [AddCommGroup S]
   [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
   [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap]
-  (P : DuplexGrindingProtocol Rate Cap Stmt k absorbMax)
+  (P : DuplexGrindingProtocol S Rate Cap Stmt k absorbMax)
 
 /-- Prover transcript supplied to the duplex verifier: message/nonce per group and final message. -/
 structure Claim where
@@ -329,21 +357,21 @@ def IsRBREscapeBounded (epsStar : ℝ≥0∞) : Prop :=
           Fintype.card (Fin (P.chainLen i) → Rate × Cap) ≤ epsStar
 
 @[expose]
-def replayRoundsAux (φ : Equiv.Perm (Rate × Cap)) (stmt : Stmt)
+def replayRoundsAux (π : S → S) (stmt : Stmt)
     (moves : ∀ i : Fin k, P.Msg i × P.Nonce i) :
     (j : ℕ) → (hj : j ≤ k) → P.Context ⟨j, Nat.lt_succ_of_le hj⟩ × Cap × Bool
-  | 0, _ => (P.initialContext stmt, (φ (P.seedBlock stmt)).2, true)
+  | 0, _ => (P.initialContext stmt, (P.split (π (P.split.symm (P.seedBlock stmt)))).2, true)
   | j + 1, hj =>
-    let prev := replayRoundsAux φ stmt moves j (Nat.le_of_lt hj)
+    let prev := replayRoundsAux π stmt moves j (Nat.le_of_lt hj)
     let i : Fin k := ⟨j, hj⟩
     let ctx : P.Context i.castSucc := prev.1
     let cap : Cap := prev.2.1
     let ok : Bool := prev.2.2
     let mn := moves i
     let grp := P.absorbGroup i ctx mn.1 mn.2
-    let cap' := duplexAbsorbBlocks φ grp.1 cap
-    let ys := duplexChain φ (P.chainLen i) (grp.2, cap')
-    have hlen : ys.length = P.chainLen i := duplexChain_length φ _ _
+    let cap' := duplexAbsorbBlocks P.split π grp.1 cap
+    let ys := duplexChain P.split π (P.chainLen i) (P.split.symm (grp.2, cap'))
+    have hlen : ys.length = P.chainLen i := duplexChain_length P.split π _ _
     have hpos : 0 < ys.length := by rw [hlen]; exact P.chainLen_pos i
     let y₀ := ys[0]'hpos
     let chal := P.extractChallenge i fun idx ↦ ys[idx.1]'(by rw [hlen]; exact idx.isLt)
@@ -351,39 +379,50 @@ def replayRoundsAux (φ : Equiv.Perm (Rate × Cap)) (stmt : Stmt)
     let nextCap : Cap := (ys[ys.length - 1]'(Nat.sub_lt hpos Nat.zero_lt_one)).2
     (nextCtx, nextCap, ok && P.grindOk i mn.2 y₀)
 
-/-- Replay all `k` rounds of the duplex-sponge verifier against `φ : Equiv.Perm (Rate × Cap)` and
-return the final context, final capacity, and conjunction of all first-link grinding checks. -/
+/-- Replay all `k` rounds of the duplex-sponge verifier against any forward state transition
+`π : S → S` (whether a permutation `φ : Equiv.Perm S` or a random function `f : S → S`) and return
+the final context, final capacity, and conjunction of all first-link grinding checks. -/
 @[expose]
-def replayRounds (φ : Equiv.Perm (Rate × Cap)) (stmt : Stmt)
+def replayRounds (π : S → S) (stmt : Stmt)
     (moves : ∀ i : Fin k, P.Msg i × P.Nonce i) :
     P.Context (Fin.last k) × Cap × Bool :=
-  replayRoundsAux P φ stmt moves k le_rfl
+  replayRoundsAux P π stmt moves k le_rfl
 
 /-- Deterministic verifier decision on a state-restoration claim `(stmt, moves, finalMsg)` against
-the permutation `φ : Equiv.Perm (Rate × Cap)`. -/
+any forward state transition `π : S → S`. -/
 @[expose]
-def duplexStateRestorationVerify (φ : Equiv.Perm (Rate × Cap)) (claim : P.Claim) : Bool :=
-  let res := P.replayRounds φ claim.stmt claim.moves
+def duplexStateRestorationVerify (π : S → S) (claim : P.Claim) : Bool :=
+  let res := P.replayRounds π claim.stmt claim.moves
   res.2.2 && P.verify res.1 claim.finalMsg
 
-/-- State-restoration advantage in the QRPM (`qrpmSpec (Rate × Cap)`): probability that a quantum
+/-- State-restoration advantage in the two-sided QRPM (`qrpmSpec S`): probability that a quantum
 adversary `𝒜` outputs a bad statement together with a transcript whose duplex replay passes all
 grinding checks and `P.verify`. -/
 @[expose]
 noncomputable def stateRestorationAdvantage {A : QReg} {W : QReg → Type w}
-    (𝒜 : QuantumComp LocalSig.instruments.{v} (qrpmSpec (Rate × Cap)) W A)
+    (𝒜 : QuantumComp LocalSig.instruments.{v} (qrpmSpec S) W A)
     (out : (Σ u, W u) → P.Claim) (ρ : SubState A) : ℝ≥0∞ :=
   qrpmEvalDistMap .instruments 𝒜 ρ (fun φ p ↦
     let c := out p
     P.BadStmt c.stmt ∧ P.duplexStateRestorationVerify φ c = true) {True}
 
-/-- Total permutation calls made by the duplex verifier replay across seed, absorbed prefix blocks,
-and chained squeezes. -/
+/-- State-restoration advantage against a forward-only random function `f : S → S` in the QROM
+(`qromSpec S S`). -/
+@[expose]
+noncomputable def qromStateRestorationAdvantage {A : QReg} {W : QReg → Type w}
+    (𝒜 : QuantumComp LocalSig.instruments.{v} (qromSpec S S) W A)
+    (out : (Σ u, W u) → P.Claim) (ρ : SubState A) : ℝ≥0∞ :=
+  qromEvalDistMap .instruments 𝒜 ρ (fun f p ↦
+    let c := out p
+    P.BadStmt c.stmt ∧ P.duplexStateRestorationVerify f c = true) {True}
+
+/-- Total permutation/function calls made by the duplex verifier replay across seed, absorbed
+prefix blocks, and chained squeezes. -/
 @[expose]
 def verifierCallCount : ℕ :=
   1 + k * absorbMax + ∑ i : Fin k, P.chainLen i
 
-/-- State-restoration error bound for Q2:
+/-- Two-sided QRPM state-restoration error bound for Q2:
 `c₁ (t + k + 1)(t + k) ε* + c₂ (t + k + 1) k / minChalSize + c₃ T³ / |Cap| + cm26SimError(N, 2T)`.
 Crucially, `c₁ (t + k + 1)(t + k) ε*` and `c₂ (t + k + 1) k / minChalSize` do not depend on the
 squeeze chain lengths `P.chainLen i`; chain lengths enter only inside `T = t + verifierCallCount`
@@ -394,37 +433,86 @@ noncomputable def stateRestorationError (c₁ c₂ c₃ : ℝ) (epsStar : ℝ≥
   min 1 (ENNReal.ofReal c₁ * (t + k + 1 : ℕ) * (t + k : ℕ) * epsStar +
     ENNReal.ofReal c₂ * ((t + k + 1) * k : ℕ) / P.minChalSize +
     ENNReal.ofReal c₃ * (T ^ 3 : ℕ) / Fintype.card Cap +
-    cm26SimError (Fintype.card (Rate × Cap)) (2 * T))
+    cm26SimError (Fintype.card S) (2 * T))
+
+/-- Forward-only QROM (`qromSpec S S`) state-restoration error bound for Q2: omits the CM26
+permutation simulation error while preserving the chain-length-independent leading state-restoration
+term `c₁ (t + k + 1)(t + k) ε*`. -/
+@[expose]
+noncomputable def qromStateRestorationError (c₁ c₂ c₃ : ℝ) (epsStar : ℝ≥0∞) (t : ℕ) : ℝ≥0∞ :=
+  let T := t + P.verifierCallCount
+  min 1 (ENNReal.ofReal c₁ * (t + k + 1 : ℕ) * (t + k : ℕ) * epsStar +
+    ENNReal.ofReal c₂ * ((t + k + 1) * k : ℕ) / P.minChalSize +
+    ENNReal.ofReal c₃ * (T ^ 3 : ℕ) / Fintype.card Cap)
 
 @[simp]
 theorem stateRestorationError_le_one (c₁ c₂ c₃ : ℝ) (epsStar : ℝ≥0∞) (t : ℕ) :
     P.stateRestorationError c₁ c₂ c₃ epsStar t ≤ 1 :=
   min_le_left _ _
 
+@[simp]
+theorem qromStateRestorationError_le_one (c₁ c₂ c₃ : ℝ) (epsStar : ℝ≥0∞) (t : ℕ) :
+    P.qromStateRestorationError c₁ c₂ c₃ epsStar t ≤ 1 :=
+  min_le_left _ _
+
+theorem qromStateRestorationError_le_stateRestorationError (c₁ c₂ c₃ : ℝ) (epsStar : ℝ≥0∞)
+    (t : ℕ) :
+    P.qromStateRestorationError c₁ c₂ c₃ epsStar t ≤
+      P.stateRestorationError c₁ c₂ c₃ epsStar t := by
+  unfold qromStateRestorationError stateRestorationError
+  refine min_le_min le_rfl ?_
+  exact le_self_add
+
 end DuplexGrindingProtocol
 
-/-- **Target (Q2): length-independent quantum state-restoration bound for chained duplex squeezes
-in the QRPM.**
+/-- **Target (Q2, two-sided QRPM): length-independent quantum state-restoration bound for chained
+duplex squeezes in the QRPM.**
 
-There exist universal constants `c₁, c₂, c₃ > 0` such that for every finite `Rate`, `Cap`, `Stmt`,
-every duplex-grinding protocol `P` with nonzero group-start rates and per-group escape+grind
-error `epsStar`, and every `t`-query quantum adversary `𝒜` against `qrpmSpec (Rate × Cap)`, the
-QRPM state-restoration advantage is bounded by `P.stateRestorationError c₁ c₂ c₃ epsStar t`, whose
-leading `(t + k + 1)(t + k) epsStar` term does not grow with the chain lengths `P.chainLen i`
-(`https://ethresear.ch/t/26382` §6 & §8; `https://github.com/aryaethn/leanvm-pq-soundness`
-§7.6 Q2). -/
+There exist universal constants `c₁, c₂, c₃ > 0` such that for every finite state `S` with splitting
+`split : S ≃ Rate × Cap`, every duplex-grinding protocol `P` with nonzero group-start rates and
+per-group escape+grind error `epsStar`, and every `t`-query quantum adversary `𝒜` against
+`qrpmSpec S`, the QRPM state-restoration advantage is bounded by `P.stateRestorationError`, whose
+leading `(t + k + 1)(t + k) epsStar` term does not grow with the chain lengths `P.chainLen i`.
+
+Standalone Q2 here is plain soundness (`BadStmt` / `doomed`) with an oracle-free final `verify`;
+the composed theorem (`Theorem A_P`) upgrades `doomed` to knowledge soundness (`KState` from
+`PQBridge.lean`) and adds oracle-querying Merkle path verification (`q_V ≤ 13708` calls) sharing
+the same `qrpmSpec S`. -/
 theorem q2_duplex_state_restoration_target :
     ∃ c₁ c₂ c₃ : ℝ, 0 < c₁ ∧ 0 < c₂ ∧ 0 < c₃ ∧
-      ∀ (Rate Cap Stmt : Type) [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
+      ∀ (S Rate Cap Stmt : Type) [Fintype S] [DecidableEq S] [AddCommGroup S]
+        [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
         [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap]
-        {k absorbMax : ℕ} (P : DuplexGrindingProtocol Rate Cap Stmt k absorbMax)
+        {k absorbMax : ℕ} (P : DuplexGrindingProtocol S Rate Cap Stmt k absorbMax)
         (epsStar : ℝ≥0∞), P.IsRBREscapeBounded epsStar →
         ∀ (t : ℕ) {A : QReg} {W : QReg → Type w}
-          (𝒜 : QuantumComp LocalSig.instruments.{v} (qrpmSpec (Rate × Cap)) W A)
+          (𝒜 : QuantumComp LocalSig.instruments.{v} (qrpmSpec S) W A)
           (out : (Σ u, W u) → P.Claim) (ρ : SubState A),
           𝒜.IsTotalQueryBound t →
           P.stateRestorationAdvantage 𝒜 out ρ ≤
             P.stateRestorationError c₁ c₂ c₃ epsStar t := by
+  sorry
+
+/-- **Target (Q2, forward-only QROM): length-independent quantum state-restoration bound for
+chained duplex squeezes against a random function `S → S` over `qromSpec S S`.**
+
+Reuses `DuplexGrindingProtocol` over forward-only random-function access `qromSpec S S`,
+separating the chain-length-independent lifting argument from two-sided inverse permutation
+queries (cf. compressed-function-oracle lifting or quantum sponge indifferentiability,
+ePrint 2019/428). -/
+theorem q2_duplex_state_restoration_qrom_target :
+    ∃ c₁ c₂ c₃ : ℝ, 0 < c₁ ∧ 0 < c₂ ∧ 0 < c₃ ∧
+      ∀ (S Rate Cap Stmt : Type) [Fintype S] [DecidableEq S] [AddCommGroup S]
+        [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
+        [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap]
+        {k absorbMax : ℕ} (P : DuplexGrindingProtocol S Rate Cap Stmt k absorbMax)
+        (epsStar : ℝ≥0∞), P.IsRBREscapeBounded epsStar →
+        ∀ (t : ℕ) {A : QReg} {W : QReg → Type w}
+          (𝒜 : QuantumComp LocalSig.instruments.{v} (qromSpec S S) W A)
+          (out : (Σ u, W u) → P.Claim) (ρ : SubState A),
+          𝒜.IsTotalQueryBound t →
+          P.qromStateRestorationAdvantage 𝒜 out ρ ≤
+            P.qromStateRestorationError c₁ c₂ c₃ epsStar t := by
   sorry
 
 end StateRestoration

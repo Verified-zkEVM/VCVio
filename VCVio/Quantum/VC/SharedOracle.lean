@@ -895,4 +895,316 @@ theorem SharedIsMultiExtractableWith.mono
 
 end SharedProperties
 
+/-! ## Shape-dependent commitment families over a shared oracle -/
+
+section ShapedVC
+
+variable {k : ℕ} {X Y Msg Cm Shape : Type} [Fintype Shape] [DecidableEq Shape]
+
+/-- A shape-indexed family of `k` vector commitments over the shared oracle `X →ₒ Y`, where
+the shape `σ : Shape` (determining message length `len i σ`, trapdoor `Td i σ`, and proof
+`Pf i σ`) may vary dynamically per position `i` as a function of data absorbed before root `i`
+(such as round-1 plain scalars and the statement IV). -/
+structure ShapedVCFamily (k : ℕ) (X Y Msg Cm Shape : Type)
+    [Fintype Shape] [DecidableEq Shape] where
+  /-- Message length at position `i` under shape `σ`. -/
+  len : Fin k → Shape → ℕ
+  /-- Trapdoor type at position `i` under shape `σ`. -/
+  Td : Fin k → Shape → Type
+  /-- Proof type at position `i` under shape `σ`. -/
+  Pf : Fin k → Shape → Type
+  tdFintype : ∀ i σ, Fintype (Td i σ)
+  tdDecidableEq : ∀ i σ, DecidableEq (Td i σ)
+  pfDecidableEq : ∀ i σ, DecidableEq (Pf i σ)
+  /-- Component vector commitment at position `i` and shape `σ`. -/
+  vc : ∀ i σ, VectorCommitment X Y Msg Cm (Td i σ) (Pf i σ) (len i σ)
+
+/-- Sigma-packaged decommitment type at position `i` for a `ShapedVCFamily`, bundling the
+extracted shape `σ` together with its partial message vector and trapdoor. Keeping this family
+indexed only by `Fin k` allows `TpD`, `TpDCode`, `SharedMultiExtractor`, and P1/P2/P5 to remain
+unchanged. -/
+@[expose]
+def ShapedDm (F : ShapedVCFamily k X Y Msg Cm Shape) (i : Fin k) : Type :=
+  Σ σ : Shape, PartialVec (F.len i σ) Msg × F.Td i σ
+
+instance [Fintype Msg] (F : ShapedVCFamily k X Y Msg Cm Shape) (i : Fin k) :
+    Fintype (ShapedDm F i) :=
+  let _ := F.tdFintype i
+  inferInstanceAs (Fintype (Σ σ : Shape, PartialVec (F.len i σ) Msg × F.Td i σ))
+
+instance [DecidableEq Msg] (F : ShapedVCFamily k X Y Msg Cm Shape) (i : Fin k) :
+    DecidableEq (ShapedDm F i) :=
+  let _ := F.tdDecidableEq i
+  inferInstanceAs (DecidableEq (Σ σ : Shape, PartialVec (F.len i σ) Msg × F.Td i σ))
+
+/-- Strict prefix `(cm_r)_{r < i}` of a commitment tuple `tic` strictly before index `i`. -/
+@[expose]
+def strictPrefix (tic : SharedTpIC k Cm) (i : Fin tic.1.len) : Fin i.1 → Cm :=
+  fun r ↦ tic.2 ⟨r.1, lt_trans r.2 i.2⟩
+
+/-- Strict prefix `(cm_r)_{r < i}` of a full commitment tuple `cm : Fin k → Cm`. -/
+@[expose]
+def strictPrefixFull (cm : Fin k → Cm) (i : Fin k) : Fin i.1 → Cm :=
+  fun r ↦ cm ⟨r.1, lt_trans r.2 i.2⟩
+
+/-- Rule selecting the runtime shape `σ : Shape` at position `i` solely from data absorbed before
+root `i`: statement/IV metadata `Option Stmt`, strictly earlier commitments `Fin i.1 → Cm`, and
+the current position's pre-root plain message `Plain`. -/
+structure ShapedRule (k : ℕ) (Cm Plain Stmt Shape : Type) where
+  /-- Project the pre-root plain data from commitment `cm`. -/
+  plainOf : Cm → Plain
+  /-- Determine position `i`'s shape from statement metadata, strict prior prefix, and pre-root
+  plain message. -/
+  shapeAt : Option Stmt → (i : Fin k) → (Fin i.1 → Cm) → Plain → Shape
+
+namespace ShapedRule
+
+variable {Plain Stmt : Type}
+
+/-- Evaluate the shape at position `i` of a partial tuple `tic` under statement metadata `stmt?`.
+Depends only on `tic`'s prefix up to `i`, preserving `SharedMultiExtractor.Admissible.prefix_eq`.
+-/
+@[expose]
+def atTuple (rule : ShapedRule k Cm Plain Stmt Shape) (stmt? : Option Stmt)
+    (tic : SharedTpIC k Cm) (i : Fin tic.1.len) : Shape :=
+  rule.shapeAt stmt? (Fin.castLE tic.1.len_le i) (strictPrefix tic i)
+    (rule.plainOf (tic.2 i))
+
+/-- Evaluate the shape at position `i` of a full tuple `cm` under statement metadata `stmt?`. -/
+@[expose]
+def atFull (rule : ShapedRule k Cm Plain Stmt Shape) (stmt? : Option Stmt)
+    (cm : Fin k → Cm) (i : Fin k) : Shape :=
+  rule.shapeAt stmt? i (strictPrefixFull cm i) (rule.plainOf (cm i))
+
+omit [Fintype Shape] [DecidableEq Shape] in
+theorem atTuple_prefix (rule : ShapedRule k Cm Plain Stmt Shape) (stmt? : Option Stmt)
+    (tic : SharedTpIC k Cm) (j' : TupleLen k) (h : j'.len ≤ tic.1.len) (i : Fin j'.len) :
+    rule.atTuple stmt? (tic.prefix j' h) i = rule.atTuple stmt? tic (Fin.castLE h i) :=
+  rfl
+
+end ShapedRule
+
+variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
+  [Fintype Cm] [DecidableEq Cm] [Fintype Msg] [DecidableEq Msg]
+
+/-- Run `(F.vc i σ).opening Q td` inside an experiment. -/
+@[expose]
+noncomputable def shapedOpenAt {spec : QuantumOracleSpec.{u₁, v₁}}
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (B : QReg) (i : Fin k) (σ : Shape)
+    (Q : Finset (Fin (F.len i σ))) (td : F.Td i σ) : QComp spec B B (F.Pf i σ) :=
+  ((F.vc i σ).opening Q td).toQuantumAt (QComp.coinImpl spec B)
+
+/-- Run `(F.vc i σ).check cm ans pf` against the shared oracle's checked reads. -/
+@[expose]
+noncomputable def shapedCheckAt {Z : Type} [Fintype Z] [DecidableEq Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (B : QReg) (i : Fin k) (σ : Shape)
+    (cm : Cm) (ans : PartialVec (F.len i σ) Msg) (pf : F.Pf i σ) :
+    QComp (sharedMixedExtSpec X Y k Cm Z) B B Bool := do
+  let result ← sharedRunClassicalChecked B ((F.vc i σ).check cm ans pf)
+  pure (result.getD false)
+
+/-- Check that every position `i : Fin k` in `S` passes `(F.vc i (σ i)).check`. -/
+@[expose]
+noncomputable def shapedCheckAllIn {Z : Type} [Fintype Z] [DecidableEq Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (B : QReg) (W : Finset (Fin k))
+    (σ : Fin k → Shape) (cm : Fin k → Cm) (ans : ∀ i, PartialVec (F.len i (σ i)) Msg)
+    (pf : ∀ i, F.Pf i (σ i)) : QComp (sharedMixedExtSpec X Y k Cm Z) B B Bool :=
+  QComp.allIn W fun i ↦ shapedCheckAt F B i (σ i) (cm i) (ans i) (pf i)
+
+/-- Shared-oracle P3 challenger over a shape-dependent commitment family: extract
+`(σ_i, m_i, td_i)` for every `i`, open at the extracted shape `σ_i`, check every `i ∈ c.W` against
+the shared oracle, and report `!b ∧ |W| ≤ n`. -/
+@[expose]
+noncomputable def shapedExtractChallenger {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (code : TpDCode k (ShapedDm F) Z)
+    (hk : 1 ≤ k) (n : ℕ) (c : SharedExtractClaim k Cm) (B : QReg) :
+    QComp (sharedMixedExtSpec X Y k Cm Z) B B Bool :=
+  QuantumComp₂.bind (QuantumComp.liftOrdinary
+    (sharedExtractQuery code B (SharedTpIC.full hk c.cm))) fun
+    | none => QuantumComp₂.pure false
+    | some tdm =>
+      (QComp.pi fun i : Fin k ↦
+        shapedOpenAt F B i (tdm i).1 (tdm i).2.1.dom (tdm i).2.2).bind fun pf ↦
+        (QComp.allIn c.W fun i ↦
+          shapedCheckAt F B i (tdm i).1 (c.cm i) (tdm i).2.1 (pf i)).bind fun b ↦
+          QuantumComp₂.pure (!b && decide (c.W.card ≤ n))
+
+/-- Shape-dependent P4 claim: claimed statement/IV metadata `stmt?`, commitments `cm`,
+shape-indexed answers `ans` and proofs `pf` at the shapes induced by `(stmt?, pre, plain)`, and
+first-batch check set `W`. -/
+structure ShapedOpeningClaim (k : ℕ) (Cm Msg Plain Stmt Shape : Type)
+    [Fintype Shape] [DecidableEq Shape] (F : ShapedVCFamily k X Y Msg Cm Shape)
+    (rule : ShapedRule k Cm Plain Stmt Shape) where
+  /-- Claimed statement / IV metadata (bound by position `0` checks when checked). -/
+  stmt? : Option Stmt
+  /-- Un-indexed commitments `(cm_i)_{i ∈ [k]}`. -/
+  cm : Fin k → Cm
+  /-- Claimed partial openings at the shapes prescribed prior to each root. -/
+  ans : ∀ i : Fin k, PartialVec (F.len i (rule.atFull stmt? cm i)) Msg
+  /-- Claimed opening proofs at the prescribed shapes. -/
+  pf : ∀ i : Fin k, F.Pf i (rule.atFull stmt? cm i)
+  /-- First-batch positions checked before extraction. -/
+  W : Finset (Fin k)
+
+/-- Compare a single extracted decommitment against a claimed opening when their shapes agree. -/
+@[expose]
+noncomputable def shapedMismatchEq {spec : QuantumOracleSpec.{u₁, v₁}}
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (B : QReg) (i : Fin k)
+    {σ₁ σ₂ : Shape} (hσ : σ₁ = σ₂)
+    (m : PartialVec (F.len i σ₁) Msg) (td : F.Td i σ₁)
+    (ans : PartialVec (F.len i σ₂) Msg) (pf : F.Pf i σ₂) :
+    QComp spec B B Bool := by
+  subst hσ
+  let _ := F.pfDecidableEq i σ₁
+  exact (shapedOpenAt F B i σ₁ ans.dom td).bind fun pf' ↦
+    QuantumComp₂.pure (decide (¬ PartialVec.Agrees m ans ∨ pf' ≠ pf))
+
+/-- Compare extracted `(tdm i)` against claimed `(ans i, pf i)`: a mismatch occurs whenever the
+extracted shape differs from the claimed shape OR re-opening disagrees on `ans`/`pf`. -/
+@[expose]
+noncomputable def shapedMismatchAt {spec : QuantumOracleSpec.{u₁, v₁}}
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (B : QReg) (i : Fin k) (σ₂ : Shape)
+    (tdm : ShapedDm F i) (ans : PartialVec (F.len i σ₂) Msg) (pf : F.Pf i σ₂) :
+    QComp spec B B Bool :=
+  if hσ : tdm.1 = σ₂ then
+    shapedMismatchEq F B i hσ tdm.2.1 tdm.2.2 ans pf
+  else
+    QuantumComp₂.pure true
+
+/-- Any-mismatch fold over `Fin k` for `shapedOfflineFinish`. -/
+@[expose]
+noncomputable def shapedAnyMismatch {Plain Stmt : Type}
+    {F : ShapedVCFamily k X Y Msg Cm Shape} {rule : ShapedRule k Cm Plain Stmt Shape}
+    {spec : QuantumOracleSpec.{u₁, v₁}} (B : QReg)
+    (c : ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule)
+    (tdm : ∀ i : Fin k, ShapedDm F i) : QComp spec B B Bool :=
+  (QComp.pi fun i : Fin k ↦
+    shapedMismatchAt F B i (rule.atFull c.stmt? c.cm i) (tdm i) (c.ans i) (c.pf i)).bind
+    fun bs ↦ QuantumComp₂.pure (decide (∃ i : Fin k, bs i = true))
+
+/-- Finishing step of the shape-dependent shared-oracle P4 challenger, verifying `ivAccept hk c`
+and checking shape + message/proof agreement for all positions. -/
+@[expose]
+noncomputable def shapedOfflineFinish {Plain Stmt Z : Type}
+    [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    {F : ShapedVCFamily k X Y Msg Cm Shape} {rule : ShapedRule k Cm Plain Stmt Shape}
+    (ivAccept : ∀ (_hk : 1 ≤ k), ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule → Bool)
+    (hk : 1 ≤ k) (qs : ℕ) (c : ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule)
+    (B : QReg)
+    (r : Bool × Option (TpDLen k (ShapedDm F) (TupleLen.full hk)) × Bool) :
+    QComp (sharedMixedExtSpec X Y k Cm Z) B B Bool :=
+  match r.2.1 with
+  | none => QuantumComp₂.pure false
+  | some tdm =>
+    (shapedAnyMismatch B c tdm).bind fun mm ↦
+      QuantumComp₂.pure (r.1 && r.2.2 && ivAccept hk c && mm &&
+        decide (∑ i, (c.ans i).dom.card ≤ qs))
+
+/-- Shape-dependent shared-oracle P4 challenger: verify `c.W`, extract, verify `c.Wᶜ`, and run
+`shapedOfflineFinish`. -/
+@[expose]
+noncomputable def shapedOfflineChallenger {Plain Stmt Z : Type}
+    [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (rule : ShapedRule k Cm Plain Stmt Shape)
+    (ivAccept : ∀ (_hk : 1 ≤ k), ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule → Bool)
+    (code : TpDCode k (ShapedDm F) Z) (hk : 1 ≤ k) (qs : ℕ)
+    (c : ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule) (B : QReg) :
+    QComp (sharedMixedExtSpec X Y k Cm Z) B B Bool :=
+  (shapedCheckAllIn F B c.W (rule.atFull c.stmt? c.cm) c.cm c.ans c.pf).bind fun b₁ ↦
+    QuantumComp₂.bind (QuantumComp.liftOrdinary
+      (sharedExtractQuery code B (SharedTpIC.full hk c.cm))) fun otdm ↦
+      (shapedCheckAllIn F B c.Wᶜ (rule.atFull c.stmt? c.cm) c.cm c.ans c.pf).bind fun b₂ ↦
+        shapedOfflineFinish ivAccept hk qs c B (b₁, otdm, b₂)
+
+/-- **Shape-dependent Shared P3**: multi-extraction correctness over a `ShapedVCFamily`. -/
+@[expose]
+def ShapedExtractionCorrect {Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (E : SharedVCOracle X Y)
+    (ME : SharedMultiExtractor k Cm (ShapedDm F) E.S) (code : TpDCode k (ShapedDm F) Z)
+    (κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℕ → ℝ≥0∞) : Prop :=
+  ∀ (hk : 1 ≤ k) (t n : ℕ) (wVC wME : ℝ≥0∞) {A : QReg} {W : QReg → Type w}
+    (x : QuantumComp LocalSig.instruments.{v}
+      (EmulatedOracle.cohSpec (sharedExtIn X Y k Cm Z)) W A)
+    (claim : ∀ u, W u → SharedExtractClaim k Cm) (ρ : SubState A),
+    n ≤ k → x.IsQueryBound (fun _ ↦ t) →
+    (E.withExtract ME code).totalMass .instruments x (ρ.matrix ⊗ₖ E.init.matrix) (.inl ()) ≤ wVC →
+    (E.withExtract ME code).totalMass .instruments x (ρ.matrix ⊗ₖ E.init.matrix) (.inr ()) ≤ wME →
+    (E.mixedExtractRuntime ME code).evalDistMap .instruments
+      (experiment x.liftOrdinary fun u y ↦
+        shapedExtractChallenger F code hk n (claim u y) u) ρ Sigma.snd {true} ≤ κ t wVC wME n
+
+/-- **Shape-dependent Shared P4**: offline extractability over a `ShapedVCFamily` whose shapes
+depend on prior data (`rule`) and whose statement metadata is verified by `ivAccept`. -/
+@[expose]
+def ShapedOfflineExtractable {Plain Stmt Z : Type} [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (rule : ShapedRule k Cm Plain Stmt Shape)
+    (ivAccept : ∀ (_hk : 1 ≤ k), ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule → Bool)
+    (E : SharedVCOracle X Y) (ME : SharedMultiExtractor k Cm (ShapedDm F) E.S)
+    (code : TpDCode k (ShapedDm F) Z) (κ : ℕ → ℝ≥0∞ → ℝ≥0∞ → ℕ → ℝ≥0∞) : Prop :=
+  ∀ (hk : 1 ≤ k) (t qs : ℕ) (wVC wME : ℝ≥0∞) {A : QReg} {W : QReg → Type w}
+    (x : QuantumComp LocalSig.instruments.{v}
+      (EmulatedOracle.cohSpec (sharedExtIn X Y k Cm Z)) W A)
+    (claim : ∀ u, W u → ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule)
+    (ρ : SubState A),
+    x.IsQueryBound (fun _ ↦ t) →
+    (E.withExtract ME code).totalMass .instruments x (ρ.matrix ⊗ₖ E.init.matrix) (.inl ()) ≤ wVC →
+    (E.withExtract ME code).totalMass .instruments x (ρ.matrix ⊗ₖ E.init.matrix) (.inr ()) ≤ wME →
+    (E.mixedExtractRuntime ME code).evalDistMap .instruments
+      (experiment x.liftOrdinary fun u y ↦
+        shapedOfflineChallenger F rule ivAccept code hk qs (claim u y) u) ρ Sigma.snd {true} ≤
+      κ t wVC wME qs
+
+/-- **Shape-dependent shared-oracle multi-extractability** (CDHZ Def. 7.3' + step (j) of O4):
+bundles `Admissible` (with `prefix_eq`), P1, P2, shape-dependent P3/P4, and P5. -/
+structure ShapedIsMultiExtractableWith {Plain Stmt Z : Type}
+    [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    (F : ShapedVCFamily k X Y Msg Cm Shape) (rule : ShapedRule k Cm Plain Stmt Shape)
+    (ivAccept : ∀ (_hk : 1 ≤ k), ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule → Bool)
+    (E : SharedVCOracle X Y) (ME : SharedMultiExtractor k Cm (ShapedDm F) E.S)
+    (code : TpDCode k (ShapedDm F) Z) {Ω : Type*} (p : StdSimplex ℝ Ω)
+    (Ref : Ω → QuantumRuntime (sharedMixedOracleSpec X Y)) (κ : MEErrors) : Prop where
+  /-- Admissibility without `eq_bot_of_not_injective`: prefix consistency for all tuples. -/
+  admissible : ME.Admissible
+  /-- P1: simulation indistinguishability against `Ref`. -/
+  sim : SharedSimulates.{v, w} p Ref E κ.sim
+  /-- P2, first half: self-commutativity of the shared oracle. -/
+  commute : SharedOraclesCommute E
+  /-- P2, second half: commutation error bound for queries and classical reads. -/
+  com : SharedComBound.{v, w} E ME code κ.com
+  /-- P3: shape-dependent multi-extraction correctness over the shared oracle. -/
+  extract : ShapedExtractionCorrect.{v, w} F E ME code κ.extract
+  /-- P4: shape-dependent offline extractability over the shared oracle. -/
+  offline : ShapedOfflineExtractable.{v, w} F rule ivAccept E ME code κ.offline
+  /-- P5: online indistinguishability over the shared oracle. -/
+  online : SharedOnlineIndistinguishable.{v, w} E ME code κ.online
+
+theorem ShapedIsMultiExtractableWith.mono {Plain Stmt Z : Type} [Fintype Z] [DecidableEq Z]
+    [AddGroup Z] {F : ShapedVCFamily k X Y Msg Cm Shape}
+    {rule : ShapedRule k Cm Plain Stmt Shape}
+    {ivAccept : ∀ (_hk : 1 ≤ k), ShapedOpeningClaim k Cm Msg Plain Stmt Shape F rule → Bool}
+    {E : SharedVCOracle X Y} {ME : SharedMultiExtractor k Cm (ShapedDm F) E.S}
+    {code : TpDCode k (ShapedDm F) Z} {Ω : Type*} {p : StdSimplex ℝ Ω}
+    {Ref : Ω → QuantumRuntime (sharedMixedOracleSpec X Y)} {κ κ' : MEErrors}
+    (h : ShapedIsMultiExtractableWith.{v, w} F rule ivAccept E ME code p Ref κ)
+    (hκ : κ ≤ κ') :
+    ShapedIsMultiExtractableWith.{v, w} F rule ivAccept E ME code p Ref κ' where
+  admissible := h.admissible
+  sim t A W x f ρ hx :=
+    ⟨(h.sim t x f ρ hx).1.trans (add_le_add le_rfl (hκ.1 t)),
+      (h.sim t x f ρ hx).2.trans (add_le_add le_rfl (hκ.1 t))⟩
+  commute := h.commute
+  com := ⟨fun t A Env α x ρ hx ↦ (h.com.1 t x ρ hx).trans (hκ.2.1 t),
+    fun t A Env α x ρ c hx ↦ (h.com.2 t x ρ c hx).trans (hκ.2.1 t)⟩
+  extract hk t n wVC wME A W x claim ρ hn hx h₁ h₂ :=
+    (h.extract hk t n wVC wME x claim ρ hn hx h₁ h₂).trans (hκ.2.2.1 t wVC wME n)
+  offline hk t qs wVC wME A W x claim ρ hx h₁ h₂ :=
+    (h.offline hk t qs wVC wME x claim ρ hx h₁ h₂).trans (hκ.2.2.2.1 t wVC wME qs)
+  online Yr Cell _ _ _ _ bot U hU t wVC wME wRec A W x f ρ hx h₁ h₂ h₃ := by
+    have hle : κ.online t wVC wME wRec ^ (2⁻¹ : ℝ) ≤ κ'.online t wVC wME wRec ^ (2⁻¹ : ℝ) :=
+      ENNReal.rpow_le_rpow (hκ.2.2.2.2 t wVC wME wRec) (by norm_num)
+    obtain ⟨h₄, h₅⟩ := h.online Yr Cell bot U hU t wVC wME wRec x f ρ hx h₁ h₂ h₃
+    exact ⟨h₄.trans (add_le_add le_rfl hle), h₅.trans (add_le_add le_rfl hle)⟩
+
+end ShapedVC
+
 end Quantum

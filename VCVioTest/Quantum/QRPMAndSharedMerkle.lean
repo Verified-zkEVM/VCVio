@@ -24,18 +24,22 @@ This module exercises the open target definitions across `(O1)/(O4)`, `(Q1)`, an
 complete, `sorry`-free sanity proofs verifying:
 
 1. **(O1 / O4)** `VectorCommitment.identityVC`, `DetVectorCommitment.appendNonadaptive`,
-   `UnsaltedMerkle.scheme`, non-degenerate `SharedMultiExtractor.Admissible` on repeated
-   commitments, boundary values (`t = 0, 1`) and strict `< 1` scaling of `sharedMerkleErrors`
-   versus `sharedMerkleErrorsCDHZ`.
-2. **(Q1)** Concrete `PermDatabase Bool` inversion/size algebra, non-monotone
-   `PermDatabase.instability` witness strictly in `(0, 1)`, unitarity and inverse-flip symmetry of
-   `cpPermOracle`, projective completeness of `cmDigestReadProjector`, `q = 0` lossless QRPM
-   guessing (`1 / 16 < 1`), and `cm26SimError` bounds.
-3. **(Q2)** Concrete 3-link `duplexChain` evaluation with rate overwrite, a fully inhabited
-   `DuplexGrindingProtocol` satisfying all hypotheses of `q2_duplex_state_restoration_target`
-   (including `BadStmt`, `startRate_ne_zero`, `absorbGroup_injective`, `initial_doomed`,
-   `accept_not_doomed`, and `IsRBREscapeBounded`), and chain-length invariance of the leading
-   state-restoration error term between `m = 1` and `m = 45` plus `< 1` total bound check.
+   `UnsaltedMerkle.scheme`, genuinely shape-dependent `RoundShapeRule` (with nontrivial
+   `RoundIVSound` and prefix-driven depth changes), non-degenerate `SharedMultiExtractor.Admissible`
+   extraction on repeated commitments, boundary values (`t = 0, 1`) and strict `< 1` scaling of
+   `sharedMerkleErrors` versus `sharedMerkleErrorsCDHZ`.
+2. **(Q1)** Concrete `PermDatabase Bool` algebra, non-monotone `PermDatabase.instability` witness in
+   `(0, 1)`, vanishing `permCommutatorSlack` (`→ 0` and `< 1` at `|S| = 2^20`) plus non-triviality
+   (`< 1 < 4` for arbitrary universal `c₁, c₂ > 0`), `cpPermOracle` unitarity / inverse symmetry /
+   size growth `≤ 1`, `cmDigestReadProjector` completeness, `q = 0` QRPM guessing (`1 / 16 < 1`),
+   `cm26SimError` bounds, `kc`-scaling of `permMerkleErrors`, dynamic `PermRoundShapeRule`, and
+   multi-block `spongeAbsorbBlocks` / `spongeExtractBlocks` round-trip (`len = 2, 4`) plus `< 1`
+   `permSpongeError` up to `Lmax = 500000` (`~4.9e5` IV calls at `|S| = 2^1600, t = 2^58`).
+3. **(Q2)** Concrete 3-link `duplexChain` trace, unified state `S` carrying two distinct splits
+   (`splitKeccak` and `splitDuplex`), a fully inhabited `DuplexGrindingProtocol` witness (`BadStmt`,
+   multiple nonces, nonzero start rates, `IsRBREscapeBounded (2 ^ rBits)⁻¹`), non-bijective function
+   evaluation for `q2_duplex_state_restoration_qrom_target`, chain-length invariance between `m = 1`
+   and `m = 45`, and `< 1` QRPM & QROM error bounds.
 -/
 
 public section
@@ -46,12 +50,15 @@ open scoped ENNReal Kronecker
 
 namespace VCVioTest.QRPMAndSharedMerkle
 
+/-- Local linear order on `ZMod 2` (matching `VCVioTest.SaltedMerkle`). -/
+local instance : LinearOrder (ZMod 2) := inferInstanceAs (LinearOrder (Fin 2))
+
 private theorem ennrealDivLtOne {a b : ℝ≥0∞} (hb0 : b ≠ 0) (hb : b ≠ ⊤) (h : a < b) :
     a / b < 1 := by
   rw [ENNReal.div_lt_iff (Or.inl hb0) (Or.inl hb), one_mul]
   exact h
 
-/-! ## Section 1: Identity VC, Unsalted Merkle, and Shared Multi-Extraction (O1 / O4) -/
+/-! ## Section 1: Identity VC, Unsalted Merkle, and Shape-Dependent O4 -/
 
 section SharedMerkleSanity
 
@@ -95,34 +102,99 @@ theorem identityVC_check_nontrivial :
         (fun _ ↦ true) (fun _ ↦ some true) ()) = true) := by
   decide
 
+/-- Shared-node encoding over `ZMod 2 × ZMod 2 × ZMod 2` (with `[Zero (ZMod 2)]`). -/
+def zmod2QueryEncoding :
+    QueryEncoding (ZMod 2 × ZMod 2 × ZMod 2) Bool Unit (ZMod 2) (ZMod 2) where
+  leaf _ m := (1, m, m)
+  node _ p := (0, p.1, p.2)
+  leaf_injective _ _ _ h := by
+    cases h
+    rfl
+  node_injective _ p q h := by
+    cases p
+    cases q
+    cases h
+    rfl
+
+/-- Dynamic `RoundShapeRule` (`k = 2, plainLen = 1, dmax = 2`):
+- Position `0` is a 1-leaf (`d = 0`) IV commitment to `stmt : ZMod 2`.
+- Position `1` has `hasTree = true` iff round `0` sent plain scalar `1 : ZMod 2`, and
+  `depth = 2` when `stmt? = some 1` vs `depth = 1` otherwise. -/
 @[expose]
-def repHasTree : Fin 2 → Bool := fun _ ↦ true
+def dynRoundRule : RoundShapeRule 2 1 2 (ZMod 2 × ZMod 2 × ZMod 2) (ZMod 2) (ZMod 2) (ZMod 2) where
+  hasTree _stmt? i pre _plain :=
+    if _ : i.1 = 0 then true else decide ((pre ⟨0, by omega⟩).1 0 = 1)
+  depth stmt? i _pre _plain :=
+    if _ : i.1 = 0 then 0 else if stmt? = some 1 then 2 else 1
+  depth_le stmt? i _pre _plain _ := by
+    split_ifs <;> omega
+  hasTree0_indep _ _ _ _ _ := rfl
+  depth0_indep _ _ _ _ _ := rfl
+  ivExtract cm₀ D :=
+    (UnsaltedMerkle.extract zmod2QueryEncoding true 0 cm₀.2 D).1 ⟨0, by norm_num⟩
+
+/-- Statement-IV validity checker for `dynRoundRule`: requires `stmt? = some b` matching the IV
+leaf at position `1` (`plainLen`). -/
+@[expose]
+def dynIVValid (_hk : 1 ≤ 2) (stmt? : Option (ZMod 2)) (_cm₀ : RoundCm (ZMod 2) (ZMod 2) 1)
+    (σ₀ : RoundShape 2) (ans₀ : PartialVec (roundLenOf 1 σ₀) (ZMod 2)) : Bool :=
+  if hσ : σ₀ = (true, ⟨0, by decide⟩) then
+    decide (stmt?.isSome ∧ ans₀ ⟨1, by rw [hσ]; decide⟩ = stmt?)
+  else false
+
+/-- `dynRoundRule` satisfies `RoundIVSound` (`0` `sorry`) via `UnsaltedMerkle.extract_binding`.
+-/
+theorem dynRoundRule_ivSound :
+    RoundIVSound zmod2QueryEncoding (fun _ ↦ true) dynRoundRule dynIVValid := by
+  intro hk D hcf stmt? cm₀ ans₀ pf₀ hiv hchk
+  change dynIVValid hk stmt? cm₀ (true, ⟨0, by decide⟩) ans₀ = true at hiv
+  dsimp only [dynIVValid] at hiv
+  rw [dite_eq_left rfl] at hiv
+  simp only [decide_eq_true_eq] at hiv
+  obtain ⟨hsome, hans⟩ := hiv
+  change roundCheckOn zmod2QueryEncoding (fun _ ↦ true) ⟨0, hk⟩
+      (true, ⟨0, by decide⟩) D cm₀ ans₀ pf₀ = true at hchk
+  dsimp only [roundCheckOn] at hchk
+  rw [dite_eq_left rfl] at hchk
+  simp only [Bool.and_eq_true] at hchk
+  have hbind := UnsaltedMerkle.extract_binding zmod2QueryEncoding true hcf hchk.2
+  have hag := hbind.1 ⟨0, by norm_num⟩ (stmt?.get hsome)
+  have hlen :
+      roundLenOf 1 (dynRoundRule.toShapedRule.atFull stmt? (fun _ ↦ cm₀) ⟨0, hk⟩) = 2 := rfl
+  have hsplit : DetVectorCommitment.splitRight (ℓ₁ := 1) (ℓ₂ := 2 ^ 0)
+      ans₀ ⟨0, by norm_num⟩ = some (stmt?.get hsome) := by
+    change ans₀ ⟨1, Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) hlen.symm⟩ = _
+    exact hans.trans (Option.some_get hsome).symm
+  have hres := hag hsplit
+  dsimp only [RoundShapeRule.toShape, dynRoundRule] at hres ⊢
+  exact hres.trans (Option.some_get hsome)
 
 @[expose]
-def repDepth : Fin 2 → ℕ := fun _ ↦ 1
+def dynTicTrue : SharedTpIC 2 (RoundCm (ZMod 2) (ZMod 2) 1) :=
+  SharedTpIC.full (by omega : 1 ≤ 2) fun _ ↦ (fun _ ↦ 1, 1)
 
 @[expose]
-def repTic : SharedTpIC 2 (RoundCm Bool Bool 1) :=
-  SharedTpIC.full (by omega : 1 ≤ 2) fun _ ↦ (fun _ ↦ true, some true)
+def dynTicFalse : SharedTpIC 2 (RoundCm (ZMod 2) (ZMod 2) 1) :=
+  SharedTpIC.full (by omega : 1 ≤ 2) fun _ ↦ (fun _ ↦ 0, 0)
 
-/-- Concrete `SharedMultiExtractor.Admissible` witness on repeated identical commitments:
-unlike `MultiExtractor.AdmissibleLiteral`, repeated commitments do not collapse to `⊥`. -/
-theorem sharedMultiExtract_nondegenerate_on_repeated :
-    let enc := boolQueryEncoding
+/-- Concrete shape-dependent `SharedMultiExtractor.Admissible` witness on repeated identical
+commitments: changing the round-1 plain message or statement IV dynamically flips `hasTree` and
+`depth` at position `1` while keeping `prefix_eq` and extracting `some 1` rather than `⊥`. -/
+theorem sharedMultiExtract_dynamic_nondegenerate :
+    let enc := zmod2QueryEncoding
     let role : Fin 2 → Bool := fun _ ↦ true
-    let me := SharedMerkle.multiExtract 1 repHasTree repDepth enc role
-    let H : Bool × Bool × Bool → Bool := fun x ↦ if x.1 then x.2.1 else x.2.1 && x.2.2
-    let D : Database (Bool × Bool × Bool) Bool := fun x ↦ some (H x)
+    let me := SharedMerkle.multiExtract (plainLen := 1) enc role dynRoundRule
+    let H : ZMod 2 × ZMod 2 × ZMod 2 → ZMod 2 := fun x ↦ if x.1 = 1 then x.2.1 else x.2.1 * x.2.2
+    let D : Database (ZMod 2 × ZMod 2 × ZMod 2) (ZMod 2) := fun x ↦ some (H x)
     me.Admissible ∧
-      (me.extract repTic D ⟨0, Nat.succ_pos 1⟩).1
-        ⟨1, by
-          show 1 < roundLen 1 repHasTree repDepth (Fin.castLE repTic.1.len_le ⟨0, Nat.succ_pos 1⟩)
-          decide⟩ =
-        some true := by
+      (me.extract dynTicTrue D ⟨1, by decide⟩).1 = (true, ⟨2, by decide⟩) ∧
+      (me.extract dynTicFalse D ⟨1, by decide⟩).1 = (false, ⟨1, by decide⟩) ∧
+      ((me.extract dynTicTrue D ⟨0, by decide⟩).1 = (true, ⟨0, by decide⟩) ∧
+        ((UnsaltedMerkle.extract enc true 0 (dynTicTrue.2 ⟨0, by decide⟩).2 D).1
+          ⟨0, by decide⟩) = some 1) := by
   dsimp only
-  refine ⟨SharedMerkle.multiExtract_admissible 1 _ _ boolQueryEncoding _, ?_⟩
-  simp only [SharedMerkle.multiExtract, repHasTree, repDepth, repTic, roundLen,
-    UnsaltedMerkle.extract, UnsaltedMerkle.extLeaf, Fin.addCases]
+  refine ⟨SharedMerkle.multiExtract_admissible _ _ dynRoundRule, rfl, rfl, rfl, ?_⟩
+  simp only [dynTicTrue, UnsaltedMerkle.extract, UnsaltedMerkle.extLeaf]
   decide
 
 /-- Boundary cases `t = 0` and `t = 1` of `sharedMerkleErrors`. -/
@@ -133,8 +205,8 @@ theorem sharedMerkleErrors_boundary (N kc dmax : ℕ) (wVC wME wRec : ℝ≥0∞
     (sharedMerkleErrors N kc dmax).offline 0 wVC wME 0 = 0 := by
   simp [sharedMerkleErrors, SaltedMerkle.extractErrorBound, SaltedMerkle.merkleOfflineError]
 
-/-- At `N = 10000, kc = 6, t = 2, wVC = 2`, the sharp online bound is strictly in `(0, 1)`
-and strictly below the CDHZ constant bound, and grows strictly when `kc` moves from `0` to `6`. -/
+/-- At `N = 10000, kc = 6, t = 2, wVC = 2`, the sharp online bound is strictly in `(0, 1)`,
+strictly below the CDHZ constant bound, and grows strictly when `kc` moves from `0` to `6`. -/
 theorem sharedMerkleErrors_nontrivial_and_scales :
     0 < (sharedMerkleErrors 10000 6 2).online 2 2 0 0 ∧
     (sharedMerkleErrors 10000 6 2).online 2 2 0 0 < 1 ∧
@@ -165,7 +237,7 @@ theorem sharedMerkleErrors_nontrivial_and_scales :
 
 end SharedMerkleSanity
 
-/-! ## Section 2: QRPM, Two-Sided Compressed Permutation Oracle, and Instability (Q1) -/
+/-! ## Section 2: QRPM, Commutator Slack, `kc` Scaling, and Multi-Block Sponge (Q1) -/
 
 section QRPMSanity
 
@@ -361,6 +433,34 @@ theorem permInstability_nontrivial :
     le_iSup_of_le he3 <| le_iSup_of_le (0 : Fin 3) <|
       le_iSup_of_le (PermDatabase.empty_apply 0) le_rfl) (le_max_left _ _))
 
+/-- Q1a slack vanishes as `|S| → ∞`, stays strictly `< 1` at `|S| = 2 ^ 20`, and no choice of
+`c₁, c₂ > 0` can make the commutator bound trivially `≥ 4` across all `S`. -/
+theorem permCommutatorSlack_nonvacuous :
+    Filter.Tendsto (fun N : ℕ ↦ permCommutatorSlack 1 N 10) Filter.atTop (nhds 0) ∧
+    permCommutatorSlack 1 (2 ^ 20) 10 < 1 ∧
+    ∀ c₁ c₂ : ℝ, 0 < c₁ → 0 < c₂ →
+      ∃ (N : ℕ) (_hN : NeZero N),
+        c₁ * (PermDatabase.instability (fun _ : PermDatabase (ZMod N) ↦ ()) 0).toReal +
+          permCommutatorSlack c₂ N 0 < 1 := by
+  refine ⟨tendsto_permCommutatorSlack_zero 1 10, ?_, ?_⟩
+  · unfold permCommutatorSlack
+    norm_num
+  · intro c₁ c₂ _ hc₂
+    obtain ⟨N, hNgt⟩ := exists_nat_gt c₂
+    let M := max N 2
+    have hMne : NeZero M := ⟨by omega⟩
+    refine ⟨M, hMne, ?_⟩
+    have hinst : (PermDatabase.instability (fun _ : PermDatabase (ZMod M) ↦ ())
+        0).toReal = 0 := by
+      simp
+    have hNpos : (0 : ℝ) < (M : ℕ) := by exact_mod_cast (by omega : 0 < M)
+    have hc2lt : c₂ < (M : ℕ) := lt_of_lt_of_le hNgt (by exact_mod_cast le_max_left N 2)
+    rw [hinst, mul_zero, zero_add]
+    unfold permCommutatorSlack
+    simp only [zero_add, Nat.cast_one, one_pow, one_div]
+    rw [← div_eq_mul_inv, div_lt_one hNpos]
+    exact hc2lt
+
 /-- Two-sided CM26 oracle unitarity, flip symmetry, database-growth bound `≤ 1`,
 and `cmDigestReadProjector` completeness on `S = ZMod 2 × ZMod 2`. -/
 theorem cm26_oracle_and_read_sanity :
@@ -431,12 +531,14 @@ theorem cm26SimError_sanity :
     linarith
   · simp [cm26SimError]
 
-/-- `permMerkleErrors` is strictly `< 1` at a nontrivial tuple (`NS = 2^20`, `Ncap = 2^10`,
-`Ndig = 2^10`, `t = 2`, `n = 1`, `wVC = 2`, `qs = 4`, unit constants). -/
-theorem permMerkleErrors_nontrivial :
-    let e := permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 1 1 1 1 1 1
-    e.com 2 < 1 ∧ e.extract 2 2 0 1 < 1 ∧ e.offline 2 2 0 4 < 1 ∧ e.online 2 2 0 0 < 1 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+/-- `permMerkleErrors` stays strictly `< 1` at `NS = 2^20, Ncap = 2^10, Ndig = 2^10, kc = 6`
+and grows strictly with `kc` (`kc = 0 < kc = 6`) in both `com` and `online`. -/
+theorem permMerkleErrors_nontrivial_and_scales_with_kc :
+    let e0 := permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 0 1 1 1 1 1 1
+    let e6 := permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 6 1 1 1 1 1 1
+    e6.com 2 < 1 ∧ e6.extract 2 2 0 1 < 1 ∧ e6.offline 2 2 0 4 < 1 ∧
+      e6.online 2 2 0 0 < 1 ∧ e0.com 2 < e6.com 2 ∧ e0.online 2 2 0 0 < e6.online 2 2 0 0 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · dsimp only [permMerkleErrors]
     norm_num
     exact ennrealDivLtOne (by norm_num) (by norm_num) (by norm_num)
@@ -450,10 +552,374 @@ theorem permMerkleErrors_nontrivial :
   · dsimp only [permMerkleErrors]
     norm_num
     exact ennrealDivLtOne (by norm_num) (by norm_num) (by norm_num)
+  · calc (permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 0 1 1 1 1 1 1).com 2
+        ≤ (4 : ℝ≥0∞) / 1024 := by
+          simp only [permMerkleErrors, Nat.reducePow, Nat.cast_ofNat, ENNReal.ofReal_one]
+          norm_num
+      _ < (permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 6 1 1 1 1 1 1).com 2 := by
+          simp only [permMerkleErrors, Nat.reducePow, Nat.cast_ofNat, ENNReal.ofReal_one]
+          norm_num
+          exact ⟨lt_of_lt_of_le
+              (ennrealDivLtOne (a := 4) (b := 1024) (by norm_num) (by norm_num) (by norm_num))
+              (by norm_num),
+            ENNReal.div_lt_div_right (a := 4) (b := 10) (c := 1024)
+              (by norm_num) (by norm_num) (by norm_num)⟩
+  · calc (permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 0 1 1 1 1 1 1).online 2 2 0 0
+        ≤ (16 : ℝ≥0∞) / 1024 := by
+          simp only [permMerkleErrors, Nat.reducePow, Nat.cast_ofNat, ENNReal.ofReal_one]
+          rw [min_self (2 : ℝ≥0∞)]
+          norm_num
+      _ < (permMerkleErrors (2 ^ 20) (2 ^ 10) (2 ^ 10) 6 1 1 1 1 1 1).online 2 2 0 0 := by
+          simp only [permMerkleErrors, Nat.reducePow, Nat.cast_ofNat, ENNReal.ofReal_one]
+          rw [min_self (2 : ℝ≥0∞)]
+          norm_num
+          exact ⟨ennrealDivLtOne (a := 16) (b := 1024) (by norm_num) (by norm_num) (by norm_num),
+            ENNReal.div_lt_div_right (a := 16) (b := 64) (c := 1024)
+              (by norm_num) (by norm_num) (by norm_num)⟩
+
+/-- Dynamic `PermRoundShapeRule` witness matching `dynRoundRule` over `PermDatabase`. -/
+@[expose]
+def permDynRule :
+    PermRoundShapeRule (ZMod 2 × ZMod 2 × ZMod 2) (ZMod 2) (ZMod 2) (ZMod 2) 2 1 2 where
+  hasTree := dynRoundRule.hasTree
+  depth := dynRoundRule.depth
+  depth_le := dynRoundRule.depth_le
+  hasTree0_indep := dynRoundRule.hasTree0_indep
+  depth0_indep := dynRoundRule.depth0_indep
+  ivExtract cm₀ D :=
+    (UnsaltedMerkle.extract zmod2QueryEncoding true 0 cm₀.2 (digestTable Prod.fst D)).1
+      ⟨0, by norm_num⟩
+
+theorem permDynRule_ivSound :
+    PermRoundIVSound zmod2QueryEncoding (fun _ ↦ true) Prod.fst permDynRule dynIVValid := by
+  intro hk D hcf stmt? cm₀ ans₀ pf₀ hiv hchk
+  change dynIVValid hk stmt? cm₀ (true, ⟨0, by decide⟩) ans₀ = true at hiv
+  dsimp only [dynIVValid] at hiv
+  rw [dite_eq_left rfl] at hiv
+  simp only [decide_eq_true_eq] at hiv
+  obtain ⟨hsome, hans⟩ := hiv
+  change roundCheckOn zmod2QueryEncoding (fun _ ↦ true) ⟨0, hk⟩
+      (true, ⟨0, by decide⟩) (digestTable Prod.fst D) cm₀ ans₀ pf₀ = true at hchk
+  dsimp only [roundCheckOn] at hchk
+  rw [dite_eq_left rfl] at hchk
+  simp only [Bool.and_eq_true] at hchk
+  have hbind := UnsaltedMerkle.extract_binding zmod2QueryEncoding true hcf hchk.2
+  have hag := hbind.1 ⟨0, by norm_num⟩ (stmt?.get hsome)
+  have hlen :
+      roundLenOf 1 (permDynRule.toShapedRule.atFull stmt? (fun _ ↦ cm₀) ⟨0, hk⟩) = 2 := rfl
+  have hsplit : DetVectorCommitment.splitRight (ℓ₁ := 1) (ℓ₂ := 2 ^ 0)
+      ans₀ ⟨0, by norm_num⟩ = some (stmt?.get hsome) := by
+    change ans₀ ⟨1, Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) hlen.symm⟩ = _
+    exact hans.trans (Option.some_get hsome).symm
+  have hres := hag hsplit
+  dsimp only [PermRoundShapeRule.toShape, permDynRule] at hres ⊢
+  exact hres.trans (Option.some_get hsome)
+
+theorem permMultiExtract_dynamic_nondegenerate :
+    let me := permMerkleMultiExtract zmod2QueryEncoding (fun _ ↦ true) Prod.fst permDynRule
+    me.Admissible :=
+  permMerkleMultiExtract_admissible _ _ _ _
+
+/-- Concrete 4-edge collision-free sparse `PermDatabase` over `ZMod 4 × ZMod 4`:
+`(1, 0) ↦ (2, 1)`, `(2, 1) ↦ (1, 2)`, `(2, 2) ↦ (0, 3)`, `(1, 3) ↦ (3, 0)`,
+modeling a 4-block level-0 leaf (`len = 4`) with distinct digests and capacities. -/
+def toySpongeDb4 : PermDatabase (ZMod 4 × ZMod 4) :=
+  let d0 : PermDatabase (ZMod 4 × ZMod 4) := PermDatabase.empty
+  let d1 := d0.insert (1, 0) (2, 1) (fun _ _ h ↦ by simp [d0, PermDatabase.empty] at h)
+  let d2 := d1.insert (2, 1) (1, 2) (fun x hx h ↦ by
+    simp only [d1, PermDatabase.insert, Function.update_apply, d0, PermDatabase.empty] at h
+    split_ifs at h with h1
+    · cases h
+    · cases h)
+  let d3 := d2.insert (2, 2) (0, 3) (fun x hx h ↦ by
+    simp only [d2, d1, PermDatabase.insert, Function.update_apply, d0, PermDatabase.empty] at h
+    repeat split_ifs at h
+    all_goals cases h)
+  d3.insert (1, 3) (3, 0) (fun x hx h ↦ by
+    simp only [d3, d2, d1, PermDatabase.insert, Function.update_apply, d0, PermDatabase.empty] at h
+    repeat split_ifs at h
+    all_goals cases h)
+
+/-- Explicit 2-block sparse database (`len = 2`, 256 B deeper leaf shape) over `ZMod 4 × ZMod 4`. -/
+def toySpongeDb2 : PermDatabase (ZMod 4 × ZMod 4) :=
+  let d0 : PermDatabase (ZMod 4 × ZMod 4) := PermDatabase.empty
+  let d1 := d0.insert (1, 0) (2, 1) (fun _ _ h ↦ by simp [d0, PermDatabase.empty] at h)
+  d1.insert (3, 1) (0, 2) (fun x hx h ↦ by
+    simp only [d1, PermDatabase.insert, Function.update_apply, d0, PermDatabase.empty] at h
+    split_ifs at h <;> cases h)
+
+private theorem toySpongeDb2_apply (z : ZMod 4 × ZMod 4) :
+    toySpongeDb2.1 z =
+      if z = (3, 1) then some (0, 2)
+      else if z = (1, 0) then some (2, 1)
+      else none := by
+  rcases z with ⟨a, b⟩
+  dsimp only [toySpongeDb2, PermDatabase.insert, PermDatabase.empty, Database.empty]
+  simp only [Function.update_apply]
+  fin_cases a <;> fin_cases b <;> decide
+
+private theorem toySpongeDb4_apply (z : ZMod 4 × ZMod 4) :
+    toySpongeDb4.1 z =
+      if z = (1, 3) then some (3, 0)
+      else if z = (2, 2) then some (0, 3)
+      else if z = (2, 1) then some (1, 2)
+      else if z = (1, 0) then some (2, 1)
+      else none := by
+  rcases z with ⟨a, b⟩
+  dsimp only [toySpongeDb4, PermDatabase.insert, PermDatabase.empty, Database.empty]
+  simp only [Function.update_apply]
+  fin_cases a <;> fin_cases b <;> decide
+
+/-- Concrete capacity-chained multi-block sponge extraction over `ZMod 4 × ZMod 4`
+(`dig = Prod.fst`): both a 2-block chain (`[1, 1]`, target digest `0`) and a 4-block chain
+(`[1, 0, 1, 1]`, target digest `3`) extract the exact absorbed block list and verify via
+`spongeDatabaseStates_of_spongeExtractBlocks`. -/
+theorem toySponge_two_and_four_block_roundtrip :
+    let split : (ZMod 4 × ZMod 4) ≃ ZMod 4 × ZMod 4 := Equiv.refl _
+    spongeExtractBlocks split Prod.fst toySpongeDb2 (0, 0) 2 0 = some [1, 1] ∧
+    spongeExtractBlocks split Prod.fst toySpongeDb4 (0, 0) 4 3 = some [1, 0, 1, 1] ∧
+    (spongeDatabaseStates split toySpongeDb2 [1, 1] (0, 0)).isSome ∧
+    (spongeDatabaseStates split toySpongeDb4 [1, 0, 1, 1] (0, 0)).isSome := by
+  classical
+  dsimp only
+  have h2 : spongeExtractBlocks (Equiv.refl _) Prod.fst toySpongeDb2 (0, 0) 2 0 = some [1, 1] := by
+    have hxLast : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb2.1 z = some y ∧ y.1 = 0) = some (3, 1) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(0, 2), by rw [toySpongeDb2_apply]; decide, rfl⟩ fun z ⟨y, hy, hy1⟩ ↦ ?_
+      rw [toySpongeDb2_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy1; decide)
+    have hxPrev : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb2.1 z = some y ∧ y.2 = 1) = some (1, 0) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(2, 1), by rw [toySpongeDb2_apply]; decide, rfl⟩ fun z ⟨y, hy, hy2⟩ ↦ ?_
+      rw [toySpongeDb2_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy2; decide)
+    have hy10 : toySpongeDb2.1 (1, 0) = some (2, 1) := by rw [toySpongeDb2_apply]; decide
+    change (spongePickPre _).bind (spongeExtractAux (Equiv.refl _) toySpongeDb2 (0, 0) 1) =
+      some [1, 1]
+    rw [hxLast, Option.bind_some]
+    unfold spongeExtractAux
+    simp only [Equiv.refl_apply, Option.bind_eq_bind, Option.pure_def, hxPrev, Option.bind_some,
+      hy10]
+    simp only [spongeExtractAux]
+    decide
+  have h4 : spongeExtractBlocks (Equiv.refl _) Prod.fst toySpongeDb4 (0, 0) 4 3 =
+      some [1, 0, 1, 1] := by
+    have hf3 : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb4.1 z = some y ∧ y.1 = 3) = some (1, 3) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(3, 0), by rw [toySpongeDb4_apply]; decide, rfl⟩ fun z ⟨y, hy, hy1⟩ ↦ ?_
+      rw [toySpongeDb4_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy1; decide)
+    have hc3 : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb4.1 z = some y ∧ y.2 = 3) = some (2, 2) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(0, 3), by rw [toySpongeDb4_apply]; decide, rfl⟩ fun z ⟨y, hy, hy2⟩ ↦ ?_
+      rw [toySpongeDb4_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy2; decide)
+    have hc2 : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb4.1 z = some y ∧ y.2 = 2) = some (2, 1) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(1, 2), by rw [toySpongeDb4_apply]; decide, rfl⟩ fun z ⟨y, hy, hy2⟩ ↦ ?_
+      rw [toySpongeDb4_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy2; decide)
+    have hc1 : spongePickPre (fun z : ZMod 4 × ZMod 4 ↦
+        ∃ y, toySpongeDb4.1 z = some y ∧ y.2 = 1) = some (1, 0) := by
+      refine spongePickPre_eq_some_of_unique
+        ⟨(2, 1), by rw [toySpongeDb4_apply]; decide, rfl⟩ fun z ⟨y, hy, hy2⟩ ↦ ?_
+      rw [toySpongeDb4_apply] at hy
+      rcases z with ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> (revert y hy hy2; decide)
+    have hy22 : toySpongeDb4.1 (2, 2) = some (0, 3) := by rw [toySpongeDb4_apply]; decide
+    have hy21 : toySpongeDb4.1 (2, 1) = some (1, 2) := by rw [toySpongeDb4_apply]; decide
+    have hy10 : toySpongeDb4.1 (1, 0) = some (2, 1) := by rw [toySpongeDb4_apply]; decide
+    change (spongePickPre _).bind (spongeExtractAux (Equiv.refl _) toySpongeDb4 (0, 0) 3) =
+      some [1, 0, 1, 1]
+    rw [hf3, Option.bind_some]
+    unfold spongeExtractAux
+    simp only [Equiv.refl_apply, Option.bind_eq_bind, Option.pure_def]
+    rw [hc3, Option.bind_some, hy22, Option.bind_some]
+    unfold spongeExtractAux
+    simp only [Equiv.refl_apply, Option.bind_eq_bind, Option.pure_def]
+    rw [hc2, Option.bind_some, hy21, Option.bind_some]
+    unfold spongeExtractAux
+    simp only [Equiv.refl_apply, Option.bind_eq_bind, Option.pure_def]
+    rw [hc1, Option.bind_some, hy10, Option.bind_some]
+    simp only [spongeExtractAux]
+    decide
+  have hs2 := (spongeDatabaseStates_of_spongeExtractBlocks (Equiv.refl _) Prod.fst toySpongeDb2
+    (0, 0) h2).2.2
+  have hs4 := (spongeDatabaseStates_of_spongeExtractBlocks (Equiv.refl _) Prod.fst toySpongeDb4
+    (0, 0) h4).2.2
+  rcases hs2 with ⟨t2, _, ht2, _⟩
+  rcases hs4 with ⟨t4, _, ht4, _⟩
+  exact ⟨h2, h4, by simp [ht2], by simp [ht4]⟩
+
+/-- Multi-block sponge binding/extraction error stays strictly below `1` at Keccak-256 scale
+(`NS = 2^1600`, `Ncap = 2^512`, `Ndig = 2^256`, `t = 2^58`) across `Lmax = 2` (256 B deeper leaves),
+`Lmax = 4` (512 B level-0 leaves), and `Lmax = 500000` (`~4.9e5` statement-IV sponge calls). -/
+theorem permSpongeError_nontrivial_keccak_sizes :
+    permSpongeError (2 ^ 1600) (2 ^ 512) (2 ^ 256) 2 1 1 (2 ^ 58) < 1 ∧
+    permSpongeError (2 ^ 1600) (2 ^ 512) (2 ^ 256) 4 1 1 (2 ^ 58) < 1 ∧
+    permSpongeError (2 ^ 1600) (2 ^ 512) (2 ^ 256) 500000 1 1 (2 ^ 58) < 1 := by
+  have hbound : ∀ Lmax : ℕ, Lmax ≤ 500000 →
+      permSpongeError (2 ^ 1600) (2 ^ 512) (2 ^ 256) Lmax 1 1 (2 ^ 58) < 1 := by
+    intro Lmax hL
+    let T := 2 ^ 58 + 2 * Lmax
+    have hT : T < 2 ^ 59 := by dsimp [T]; omega
+    unfold permSpongeError
+    refine min_lt_iff.mpr (Or.inr ?_)
+    have hquarter : (1 : ℝ≥0∞) / 4 = ENNReal.ofReal ((1 : ℝ) / 4) := by
+      rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
+      norm_num
+    have h1 : ENNReal.ofReal 1 * ((T ^ 2 : ℕ) : ℝ≥0∞) / (2 ^ 256 : ℕ) < (1 : ℝ≥0∞) / 4 := by
+      have hnat : T ^ 2 * 4 < 2 ^ 256 := by
+        calc T ^ 2 * 4 < (2 ^ 59) ^ 2 * 4 := by gcongr
+          _ = 2 ^ 120 := by norm_num
+          _ < 2 ^ 256 := Nat.pow_lt_pow_right (by norm_num) (by norm_num)
+      have hreal : ((T ^ 2 : ℕ) : ℝ) / ((2 ^ 256 : ℕ) : ℝ) < (1 : ℝ) / 4 := by
+        rw [div_lt_div_iff₀ (by positivity) (by norm_num), one_mul]
+        exact_mod_cast hnat
+      have hpos : (0 : ℝ) < ((2 ^ 256 : ℕ) : ℝ) := by positivity
+      calc ENNReal.ofReal 1 * ((T ^ 2 : ℕ) : ℝ≥0∞) / (2 ^ 256 : ℕ)
+          = ENNReal.ofReal (((T ^ 2 : ℕ) : ℝ) / ((2 ^ 256 : ℕ) : ℝ)) := by
+              rw [ENNReal.ofReal_one, one_mul, ENNReal.ofReal_div_of_pos hpos,
+                ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+        _ < ENNReal.ofReal ((1 : ℝ) / 4) := (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hreal
+        _ = (1 : ℝ≥0∞) / 4 := hquarter.symm
+    have h2 : ENNReal.ofReal 1 * ((T ^ 3 : ℕ) : ℝ≥0∞) / (2 ^ 512 : ℕ) < (1 : ℝ≥0∞) / 4 := by
+      have hreal : ((T ^ 3 : ℕ) : ℝ) / ((2 ^ 512 : ℕ) : ℝ) < (1 : ℝ) / 4 := by
+        rw [div_lt_div_iff₀ (by positivity) (by norm_num), one_mul]
+        have hlt1 : ((T ^ 3 : ℕ) : ℝ) * 4 < (2 : ℝ) ^ 179 := by
+          have hnat : T ^ 3 * 4 < (2 ^ 59) ^ 3 * 4 :=
+            Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_left hT (by norm_num)) (by norm_num)
+          have hpow1 : (((2 ^ 59) ^ 3 * 4 : ℕ) : ℝ) = (2 : ℝ) ^ 179 := by norm_num
+          calc ((T ^ 3 : ℕ) : ℝ) * 4 = ((T ^ 3 * 4 : ℕ) : ℝ) := by push_cast; rfl
+            _ < (((2 ^ 59) ^ 3 * 4 : ℕ) : ℝ) := by exact_mod_cast hnat
+            _ = (2 : ℝ) ^ 179 := hpow1
+        have h512 : ((2 ^ 512 : ℕ) : ℝ) = (2 : ℝ) ^ 512 := by
+          rw [Nat.cast_pow]
+          simp only [Nat.cast_ofNat]
+        rw [h512]
+        exact lt_trans hlt1 (pow_lt_pow_right₀ (by norm_num) (by norm_num))
+      have hpos : (0 : ℝ) < ((2 ^ 512 : ℕ) : ℝ) := by positivity
+      calc ENNReal.ofReal 1 * ((T ^ 3 : ℕ) : ℝ≥0∞) / (2 ^ 512 : ℕ)
+          = ENNReal.ofReal (((T ^ 3 : ℕ) : ℝ) / ((2 ^ 512 : ℕ) : ℝ)) := by
+              rw [ENNReal.ofReal_one, one_mul, ENNReal.ofReal_div_of_pos hpos,
+                ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+        _ < ENNReal.ofReal ((1 : ℝ) / 4) := (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hreal
+        _ = (1 : ℝ≥0∞) / 4 := hquarter.symm
+    have h3 : cm26SimError (2 ^ 1600) (2 * T) < (1 : ℝ≥0∞) / 4 := by
+      unfold cm26SimError
+      have h1600 : ((2 ^ 1600 : ℕ) : ℝ) = (2 : ℝ) ^ 1600 := by
+        rw [Nat.cast_pow]
+        simp only [Nat.cast_ofNat]
+      have hq : 2 * T < 2 ^ 60 := by omega
+      have hqR : ((2 * T : ℕ) : ℝ) < (2 : ℝ) ^ 60 := by exact_mod_cast hq
+      have hle1600 : 2 * (2 * T) ≤ 2 ^ 1600 := by
+        have hleR : ((2 * (2 * T) : ℕ) : ℝ) ≤ ((2 ^ 1600 : ℕ) : ℝ) := by
+          rw [h1600]
+          calc ((2 * (2 * T) : ℕ) : ℝ) = 2 * ((2 * T : ℕ) : ℝ) := by push_cast; rfl
+            _ ≤ 2 * (2 : ℝ) ^ 60 := by linarith
+            _ = (2 : ℝ) ^ 61 := by rw [← pow_succ']
+            _ ≤ (2 : ℝ) ^ 1600 := pow_le_pow_right₀ (by norm_num) (by norm_num)
+        exact_mod_cast hleR
+      split_ifs
+      refine min_lt_iff.mpr (Or.inr ?_)
+      have hrad : ((2 : ℝ) ^ 799) ^ 2 ≤ ((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1 := by
+        have h1' : (2 : ℝ) ^ 60 ≤ (2 : ℝ) ^ 1599 :=
+          pow_le_pow_right₀ (by norm_num) (by norm_num)
+        have h2' : (2 : ℝ) ^ 1598 ≤ (2 : ℝ) ^ 1599 :=
+          pow_le_pow_right₀ (by norm_num) (by norm_num)
+        have h3' : (2 : ℝ) ^ 1600 = 2 * (2 : ℝ) ^ 1599 := by rw [← pow_succ']
+        have hpow1598 : (2 : ℝ) ^ 1598 ≤ (2 : ℝ) ^ 1600 - (2 : ℝ) ^ 60 := by
+          calc (2 : ℝ) ^ 1598 ≤ (2 : ℝ) ^ 1599 := h2'
+            _ = 2 * (2 : ℝ) ^ 1599 - (2 : ℝ) ^ 1599 := by
+                rw [two_mul, add_sub_cancel_right]
+            _ ≤ (2 : ℝ) ^ 1600 - (2 : ℝ) ^ 60 := by rw [← h3']; exact sub_le_sub_left h1' _
+        rw [h1600]
+        calc ((2 : ℝ) ^ 799) ^ 2 = (2 : ℝ) ^ 1598 := by rw [← pow_mul]
+          _ ≤ (2 : ℝ) ^ 1600 - (2 : ℝ) ^ 60 := hpow1598
+          _ ≤ (2 : ℝ) ^ 1600 - ((2 * T : ℕ) : ℝ) + 1 := by linarith
+      have hsqrt : (2 : ℝ) ^ 799 ≤ Real.sqrt (((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1) :=
+        Real.le_sqrt_of_sq_le hrad
+      have ht1 : 120 * ((2 * T : ℕ) : ℝ) /
+          Real.sqrt (((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1) < (1 : ℝ) / 8 := by
+        have hnum : 120 * ((2 * T : ℕ) : ℝ) < (2 : ℝ) ^ 67 := by
+          calc 120 * ((2 * T : ℕ) : ℝ) ≤ 120 * (2 : ℝ) ^ 60 := by gcongr
+            _ < (2 : ℝ) ^ 7 * (2 : ℝ) ^ 60 := by norm_num
+            _ = (2 : ℝ) ^ 67 := by rw [← pow_add]
+        have hpow : (2 : ℝ) ^ 67 * 8 < (2 : ℝ) ^ 799 := by
+          calc (2 : ℝ) ^ 67 * 8 = (2 : ℝ) ^ 67 * (2 : ℝ) ^ 3 := by norm_num
+            _ = (2 : ℝ) ^ 70 := by rw [← pow_add]
+            _ < (2 : ℝ) ^ 799 := pow_lt_pow_right₀ (by norm_num) (by norm_num)
+        calc 120 * ((2 * T : ℕ) : ℝ) /
+              Real.sqrt (((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1)
+            ≤ 120 * ((2 * T : ℕ) : ℝ) / (2 : ℝ) ^ 799 := by gcongr
+          _ < (2 : ℝ) ^ 67 / (2 : ℝ) ^ 799 := by gcongr
+          _ < (1 : ℝ) / 8 := by
+              rw [div_lt_div_iff₀ (by positivity) (by norm_num), one_mul]
+              exact hpow
+      have hden : (2 : ℝ) ^ 1599 ≤ ((2 ^ 1600 : ℕ) : ℝ) - 2 * ((2 * T : ℕ) : ℝ) + 1 := by
+        have h1' : 2 * (2 : ℝ) ^ 60 ≤ (2 : ℝ) ^ 1599 := by
+          calc 2 * (2 : ℝ) ^ 60 = (2 : ℝ) ^ 61 := by rw [← pow_succ']
+            _ ≤ (2 : ℝ) ^ 1599 := pow_le_pow_right₀ (by norm_num) (by norm_num)
+        have h3' : (2 : ℝ) ^ 1600 = 2 * (2 : ℝ) ^ 1599 := by rw [← pow_succ']
+        rw [h1600]
+        calc (2 : ℝ) ^ 1599 = 2 * (2 : ℝ) ^ 1599 - (2 : ℝ) ^ 1599 := by
+              rw [two_mul, add_sub_cancel_right]
+          _ ≤ (2 : ℝ) ^ 1600 - 2 * (2 : ℝ) ^ 60 := by rw [← h3']; exact sub_le_sub_left h1' _
+          _ ≤ (2 : ℝ) ^ 1600 - 2 * ((2 * T : ℕ) : ℝ) + 1 := by linarith
+      have ht2 : (((2 * T * (2 * T + 1) : ℕ) : ℝ)) /
+          (((2 ^ 1600 : ℕ) : ℝ) - 2 * ((2 * T : ℕ) : ℝ) + 1) < (1 : ℝ) / 8 := by
+        have hmul : 2 * T * (2 * T + 1) ≤ 2 ^ 121 :=
+          calc 2 * T * (2 * T + 1) ≤ 2 ^ 60 * 2 ^ 61 := Nat.mul_le_mul hq.le (by omega)
+            _ = 2 ^ 121 := by norm_num
+        have hmulR : (((2 * T * (2 * T + 1) : ℕ) : ℝ)) ≤ (2 : ℝ) ^ 121 := by exact_mod_cast hmul
+        have hpow : (2 : ℝ) ^ 121 * 8 < (2 : ℝ) ^ 1599 := by
+          calc (2 : ℝ) ^ 121 * 8 = (2 : ℝ) ^ 121 * (2 : ℝ) ^ 3 := by norm_num
+            _ = (2 : ℝ) ^ 124 := by rw [← pow_add]
+            _ < (2 : ℝ) ^ 1599 := pow_lt_pow_right₀ (by norm_num) (by norm_num)
+        calc (((2 * T * (2 * T + 1) : ℕ) : ℝ)) /
+              (((2 ^ 1600 : ℕ) : ℝ) - 2 * ((2 * T : ℕ) : ℝ) + 1)
+            ≤ (2 : ℝ) ^ 121 / (2 : ℝ) ^ 1599 := by gcongr
+          _ < (1 : ℝ) / 8 := by
+              rw [div_lt_div_iff₀ (by positivity) (by norm_num), one_mul]
+              exact hpow
+      have hr : 120 * ((2 * T : ℕ) : ℝ) /
+            Real.sqrt (((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1) +
+          (((2 * T * (2 * T + 1) : ℕ) : ℝ)) /
+            (((2 ^ 1600 : ℕ) : ℝ) - 2 * ((2 * T : ℕ) : ℝ) + 1) < (1 : ℝ) / 4 := by
+        linarith
+      calc ENNReal.ofReal
+            (120 * ((2 * T : ℕ) : ℝ) /
+              Real.sqrt (((2 ^ 1600 : ℕ) : ℝ) - ((2 * T : ℕ) : ℝ) + 1) +
+            (((2 * T * (2 * T + 1) : ℕ) : ℝ)) /
+              (((2 ^ 1600 : ℕ) : ℝ) - 2 * ((2 * T : ℕ) : ℝ) + 1))
+          < ENNReal.ofReal ((1 : ℝ) / 4) := (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hr
+        _ = (1 : ℝ≥0∞) / 4 := hquarter.symm
+    change ENNReal.ofReal 1 * ((T ^ 2 : ℕ) : ℝ≥0∞) / (2 ^ 256 : ℕ) +
+        ENNReal.ofReal 1 * ((T ^ 3 : ℕ) : ℝ≥0∞) / (2 ^ 512 : ℕ) +
+        cm26SimError (2 ^ 1600) (2 * T) < 1
+    calc ENNReal.ofReal 1 * ((T ^ 2 : ℕ) : ℝ≥0∞) / (2 ^ 256 : ℕ) +
+          ENNReal.ofReal 1 * ((T ^ 3 : ℕ) : ℝ≥0∞) / (2 ^ 512 : ℕ) +
+          cm26SimError (2 ^ 1600) (2 * T)
+        < (1 : ℝ≥0∞) / 4 + (1 : ℝ≥0∞) / 4 + (1 : ℝ≥0∞) / 4 := by gcongr
+      _ = (3 : ℝ≥0∞) / 4 := by
+          rw [← ENNReal.add_div, ← ENNReal.add_div]
+          norm_num
+      _ < 1 := ennrealDivLtOne (by norm_num) (by norm_num) (by norm_num)
+  exact ⟨hbound 2 (by norm_num), hbound 4 (by norm_num), hbound 500000 (by norm_num)⟩
 
 end QRPMSanity
 
-/-! ## Section 3: Duplex Sponge Squeeze Chain & State-Restoration Protocol (Q2) -/
+/-! ## Section 3: Unified-State Duplex Chain, QROM & QRPM State Restoration (Q2) -/
 
 section Q2Sanity
 
@@ -469,17 +935,22 @@ def toyDuplexPerm : Equiv.Perm (ZMod 2 × ZMod 2) where
     fin_cases a <;> fin_cases b <;> decide
 
 theorem toyDuplexChain_three_links :
-    duplexChain toyDuplexPerm 3 (1, 0) = [(0, 0), (1, 1), (0, 1)] ∧
-    duplexDatabaseChain (PermDatabase.ofPerm toyDuplexPerm) 3 (1, 0) =
-      some [(0, 0), (1, 1), (0, 1)] := by
+    duplexChain (Equiv.refl (ZMod 2 × ZMod 2)) toyDuplexPerm 3 (1, 0) =
+      [(0, 0), (1, 1), (0, 1)] ∧
+    duplexDatabaseChain (Equiv.refl (ZMod 2 × ZMod 2))
+      (PermDatabase.ofPerm toyDuplexPerm) 3 (1, 0) = some [(0, 0), (1, 1), (0, 1)] := by
   rw [duplexDatabaseChain_ofPerm]
   refine ⟨by decide, by decide⟩
 
-/-- Concrete inhabited `DuplexGrindingProtocol` parameterized by rate bit-width `rBits ≥ 2`,
-capacity bit-width `cBits ≥ 1`, and chain length `m ≥ 1`, with nontrivial `BadStmt := id`,
-multiple nonces `Fin 2`, nonzero group-start blocks, and escape+grind bound `1 / 2 ^ rBits`. -/
+/-- Concrete inhabited `DuplexGrindingProtocol` over `S = Rate × Cap` with splitting `split`,
+parameterized by rate bit-width `rBits ≥ 2`, capacity bit-width `cBits ≥ 1`, and chain length
+`m ≥ 1`, with nontrivial `BadStmt := (· = true)`, multiple nonces `Fin 2`, nonzero start blocks,
+and escape+grind bound `1 / 2 ^ rBits`. -/
+@[expose]
 def toyDuplexProtocol (rBits cBits m : ℕ) (hr : 2 ≤ rBits) (hc : 1 ≤ cBits) (hm : 1 ≤ m) :
-    DuplexGrindingProtocol (Fin rBits → ZMod 2) (Fin cBits → ZMod 2) Bool 1 0 where
+    DuplexGrindingProtocol ((Fin rBits → ZMod 2) × (Fin cBits → ZMod 2))
+      (Fin rBits → ZMod 2) (Fin cBits → ZMod 2) Bool 1 0 where
+  split := Equiv.refl _
   chainLen _ := m
   chainLen_pos _ := hm
   Msg _ := Unit
@@ -607,85 +1078,157 @@ theorem toyDuplexProtocol_rbr_escape_bounded (rBits cBits m : ℕ)
 
 /-- In `toyDuplexProtocol`, changing squeeze chain length from `m = 1` to `m = 45` changes
 `verifierCallCount` while keeping the leading `(t + k + 1)(t + k) ε*` term identical, and at
-`rBits = 11, cBits = 11` (`N = 2^22`), `stateRestorationError` is strictly below `1`. -/
+`rBits = 11, cBits = 11` (`N = 2^22`), both QRPM `stateRestorationError` and QROM
+`qromStateRestorationError` are strictly below `1`. Furthermore `duplexStateRestorationVerify`
+accepts a concrete constant (non-bijective) transition function `fun _ ↦ 0` for QROM sanity. -/
 theorem duplex_chain_length_invariance_and_nontrivial :
-    (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount = 2 ∧
-    (toyDuplexProtocol 11 11 45 (by omega) (by omega) (by omega)).verifierCallCount = 46 ∧
-    (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).stateRestorationError
-      1 1 1 ((2 ^ 11 : ℝ≥0∞)⁻¹) 0 < 1 ∧
-    (duplexChainQComp (Rate := ZMod 2) (Cap := ZMod 2) 3 (1, 0)).Lossless .instruments ∧
-    (duplexChainQComp (Rate := ZMod 2) (Cap := ZMod 2) 3 (1, 0)).IsTotalQueryBound 3 := by
-  refine ⟨by simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol],
-    by simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol], ?_,
-    lossless_duplexChainQComp 3 (1, 0), isTotalQueryBound_duplexChainQComp 3 (1, 0)⟩
-  unfold DuplexGrindingProtocol.stateRestorationError
-  refine min_lt_iff.mpr (Or.inr ?_)
-  have hcm : cm26SimError (Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)))
-      (2 * (0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount)) ≤
-      ENNReal.ofReal (480 / 2040 + 20 / 4194297) := by
-    have hcard : Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)) = 4194304 := by
-      simp [Fintype.card_prod]
+    let P1 := toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl
+    let P45 := toyDuplexProtocol 11 11 45 (by omega) (by omega) (by omega)
+    let fZero : (Fin 11 → ZMod 2) × (Fin 11 → ZMod 2) →
+        (Fin 11 → ZMod 2) × (Fin 11 → ZMod 2) := fun _ ↦ 0
+    P1.verifierCallCount = 2 ∧
+    P45.verifierCallCount = 46 ∧
+    P1.stateRestorationError 1 1 1 ((2 ^ 11 : ℝ≥0∞)⁻¹) 0 < 1 ∧
+    P1.qromStateRestorationError 1 1 1 ((2 ^ 11 : ℝ≥0∞)⁻¹) 0 < 1 ∧
+    P1.duplexStateRestorationVerify fZero
+      ⟨true, (fun _ ↦ ((), (0 : Fin 2))), ()⟩ = true ∧
+    (duplexChainQComp (Equiv.refl (ZMod 2 × ZMod 2)) 3 (1, 0)).Lossless .instruments ∧
+    (duplexChainQComp (Equiv.refl (ZMod 2 × ZMod 2)) 3 (1, 0)).IsTotalQueryBound 3 := by
+  dsimp only
+  have hsr :
+      (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).stateRestorationError
+        1 1 1 ((2 ^ 11 : ℝ≥0∞)⁻¹) 0 < 1 := by
+    unfold DuplexGrindingProtocol.stateRestorationError
+    refine min_lt_iff.mpr (Or.inr ?_)
+    have hcm : cm26SimError (Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)))
+        (2 * (0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount)) ≤
+        ENNReal.ofReal (480 / 2040 + 20 / 4194297) := by
+      have hcard : Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)) = 4194304 := by
+        simp [Fintype.card_prod]
+      have hvc :
+          (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount = 2 := by
+        simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol]
+      rw [hcard, hvc]
+      unfold cm26SimError
+      rw [ite_eq_left (by norm_num)]
+      refine le_trans (min_le_right _ _) (ENNReal.ofReal_le_ofReal ?_)
+      have hs : (2040 : ℝ) ≤ Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) := by
+        refine Real.le_sqrt_of_sq_le ?_
+        norm_num
+      have h1 : 120 * ((4 : ℕ) : ℝ) / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) ≤ 480 / 2040 := by
+        calc 120 * ((4 : ℕ) : ℝ) / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1)
+            = 480 / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) := by norm_num
+          _ ≤ 480 / 2040 := by gcongr
+      have h2 : (((4 * (4 + 1) : ℕ) : ℝ)) / ((4194304 : ℝ) - 2 * (4 : ℕ) + 1) ≤
+          20 / 4194297 := by
+        norm_num
+      exact add_le_add h1 h2
+    have hcap : Fintype.card (Fin 11 → ZMod 2) = 2048 := by simp
     have hvc : (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount = 2 := by
       simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol]
-    rw [hcard, hvc]
-    unfold cm26SimError
-    rw [ite_eq_left (by norm_num)]
-    refine le_trans (min_le_right _ _) (ENNReal.ofReal_le_ofReal ?_)
-    have hs : (2040 : ℝ) ≤ Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) := by
-      refine Real.le_sqrt_of_sq_le ?_
+    have hmin : (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize = 2048 := rfl
+    have ht1 : ENNReal.ofReal 1 * (0 + 1 + 1 : ℕ) * (0 + 1 : ℕ) * (2 ^ 11 : ℝ≥0∞)⁻¹ =
+        (2 : ℝ≥0∞) / 2048 := by
+      norm_num [div_eq_mul_inv]
+    have ht2 : ENNReal.ofReal 1 * ((0 + 1 + 1) * 1 : ℕ) /
+        (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize =
+        (2 : ℝ≥0∞) / 2048 := by
+      rw [hmin]
       norm_num
-    have h1 : 120 * ((4 : ℕ) : ℝ) / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) ≤ 480 / 2040 := by
-      calc 120 * ((4 : ℕ) : ℝ) / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1)
-          = 480 / Real.sqrt ((4194304 : ℝ) - (4 : ℕ) + 1) := by norm_num
-        _ ≤ 480 / 2040 := by gcongr
-    have h2 : (((4 * (4 + 1) : ℕ) : ℝ)) / ((4194304 : ℝ) - 2 * (4 : ℕ) + 1) ≤ 20 / 4194297 := by
+    have ht3 : ENNReal.ofReal 1 *
+        ((0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega)
+          le_rfl).verifierCallCount) ^ 3 : ℕ) /
+        Fintype.card (Fin 11 → ZMod 2) = (8 : ℝ≥0∞) / 2048 := by
+      rw [hvc, hcap]
       norm_num
-    exact add_le_add h1 h2
-  have hcap : Fintype.card (Fin 11 → ZMod 2) = 2048 := by simp
-  have hvc : (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount = 2 := by
-    simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol]
-  have hmin : (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize = 2048 := rfl
-  have ht1 : ENNReal.ofReal 1 * (0 + 1 + 1 : ℕ) * (0 + 1 : ℕ) * (2 ^ 11 : ℝ≥0∞)⁻¹ =
-      (2 : ℝ≥0∞) / 2048 := by
-    norm_num [div_eq_mul_inv]
-  have ht2 : ENNReal.ofReal 1 * ((0 + 1 + 1) * 1 : ℕ) /
-      (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize =
-      (2 : ℝ≥0∞) / 2048 := by
-    rw [hmin]
-    norm_num
-  have ht3 : ENNReal.ofReal 1 *
-      ((0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega)
-        le_rfl).verifierCallCount) ^ 3 : ℕ) /
-      Fintype.card (Fin 11 → ZMod 2) = (8 : ℝ≥0∞) / 2048 := by
-    rw [hvc, hcap]
-    norm_num
-  calc ENNReal.ofReal 1 * (0 + 1 + 1 : ℕ) * (0 + 1 : ℕ) * (2 ^ 11 : ℝ≥0∞)⁻¹ +
-        ENNReal.ofReal 1 * ((0 + 1 + 1) * 1 : ℕ) /
-          (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize +
-        ENNReal.ofReal 1 *
-          ((0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega)
-            le_rfl).verifierCallCount) ^ 3 : ℕ) /
-          Fintype.card (Fin 11 → ZMod 2) +
-        cm26SimError (Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)))
-          (2 * (0 +
-            (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount))
-      ≤ (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 +
-          ENNReal.ofReal (480 / 2040 + 20 / 4194297) := by
-            rw [ht1, ht2, ht3]
-            exact add_le_add le_rfl hcm
-    _ < 1 := by
-          have h12 : (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 =
-              ENNReal.ofReal (12 / 2048) := by
-            have hadd : (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 =
-                (12 : ℝ≥0∞) / 2048 := by
-              rw [← ENNReal.add_div, ← ENNReal.add_div]
-              norm_num
-            rw [hadd, show (12 : ℝ≥0∞) = ENNReal.ofReal 12 by norm_num,
-              show (2048 : ℝ≥0∞) = ENNReal.ofReal 2048 by norm_num,
-              ← ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 2048)]
-          rw [h12, ← ENNReal.ofReal_add (by norm_num) (by norm_num), ENNReal.ofReal_lt_one]
-          norm_num
+    calc ENNReal.ofReal 1 * (0 + 1 + 1 : ℕ) * (0 + 1 : ℕ) * (2 ^ 11 : ℝ≥0∞)⁻¹ +
+          ENNReal.ofReal 1 * ((0 + 1 + 1) * 1 : ℕ) /
+            (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).minChalSize +
+          ENNReal.ofReal 1 *
+            ((0 + (toyDuplexProtocol 11 11 1 (by omega) (by omega)
+              le_rfl).verifierCallCount) ^ 3 : ℕ) /
+            Fintype.card (Fin 11 → ZMod 2) +
+          cm26SimError (Fintype.card ((Fin 11 → ZMod 2) × (Fin 11 → ZMod 2)))
+            (2 * (0 +
+              (toyDuplexProtocol 11 11 1 (by omega) (by omega) le_rfl).verifierCallCount))
+        ≤ (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 +
+            ENNReal.ofReal (480 / 2040 + 20 / 4194297) := by
+              rw [ht1, ht2, ht3]
+              exact add_le_add le_rfl hcm
+      _ < 1 := by
+            have h12 : (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 =
+                ENNReal.ofReal (12 / 2048) := by
+              have hadd : (2 : ℝ≥0∞) / 2048 + (2 : ℝ≥0∞) / 2048 + (8 : ℝ≥0∞) / 2048 =
+                  (12 : ℝ≥0∞) / 2048 := by
+                rw [← ENNReal.add_div, ← ENNReal.add_div]
+                norm_num
+              rw [hadd, show (12 : ℝ≥0∞) = ENNReal.ofReal 12 by norm_num,
+                show (2048 : ℝ≥0∞) = ENNReal.ofReal 2048 by norm_num,
+                ← ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 2048)]
+            rw [h12, ← ENNReal.ofReal_add (by norm_num) (by norm_num), ENNReal.ofReal_lt_one]
+            norm_num
+  refine ⟨by simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol],
+    by simp [DuplexGrindingProtocol.verifierCallCount, toyDuplexProtocol], hsr,
+    lt_of_le_of_lt
+      (DuplexGrindingProtocol.qromStateRestorationError_le_stateRestorationError _ _ _ _ _ _) hsr,
+    ?_, lossless_duplexChainQComp _ 3 (1, 0), isTotalQueryBound_duplexChainQComp _ 3 (1, 0)⟩
+  · simp [DuplexGrindingProtocol.duplexStateRestorationVerify,
+      DuplexGrindingProtocol.replayRounds, DuplexGrindingProtocol.replayRoundsAux,
+      toyDuplexProtocol]
+
+/-- Unified-state composition sanity: one bitstring state `S := Fin 8 → ZMod 2` simultaneously
+carries TWO distinct rate/capacity splits (`splitKeccak : S ≃ (Fin 5 → ZMod 2) × (Fin 3 → ZMod 2)`
+for Q1b sponge absorption and `splitDuplex : S ≃ (Fin 4 → ZMod 2) × (Fin 4 → ZMod 2)` for Q2
+duplex state restoration), mirroring `1088/512` and `1024/576` over `qrpmSpec S`. -/
+theorem unifiedState_two_splits_sanity :
+    let S := Fin 8 → ZMod 2
+    let splitKeccak : S ≃ (Fin 5 → ZMod 2) × (Fin 3 → ZMod 2) :=
+      { toFun := fun s ↦ (fun i ↦ s (Fin.castAdd 3 i), fun i ↦ s (Fin.natAdd 5 i))
+        invFun := fun p i ↦ if hi : i.1 < 5 then p.1 ⟨i.1, hi⟩ else p.2 ⟨i.1 - 5, by omega⟩
+        left_inv := fun s ↦ by
+          funext i
+          dsimp only
+          split_ifs with hi
+          · rfl
+          · congr 1
+            ext
+            simp only [Fin.val_natAdd]
+            omega
+        right_inv := fun p ↦ by
+          refine Prod.ext (funext fun i ↦ ?_) (funext fun i ↦ ?_)
+          · simp [Fin.castAdd]
+          · simp only [Fin.val_natAdd]
+            split_ifs with h
+            · omega
+            · exact congrArg p.2 (Fin.ext (by dsimp; omega)) }
+    let splitDuplex : S ≃ (Fin 4 → ZMod 2) × (Fin 4 → ZMod 2) :=
+      { toFun := fun s ↦ (fun i ↦ s (Fin.castAdd 4 i), fun i ↦ s (Fin.natAdd 4 i))
+        invFun := fun p i ↦ if hi : i.1 < 4 then p.1 ⟨i.1, hi⟩ else p.2 ⟨i.1 - 4, by omega⟩
+        left_inv := fun s ↦ by
+          funext i
+          dsimp only
+          split_ifs with hi
+          · rfl
+          · congr 1
+            ext
+            simp only [Fin.val_natAdd]
+            omega
+        right_inv := fun p ↦ by
+          refine Prod.ext (funext fun i ↦ ?_) (funext fun i ↦ ?_)
+          · simp [Fin.castAdd]
+          · simp only [Fin.val_natAdd]
+            split_ifs with h
+            · omega
+            · exact congrArg p.2 (Fin.ext (by dsimp; omega)) }
+    (spongeAbsorbBlocks splitKeccak id [fun _ ↦ 1] (0, 0)).1 = (fun _ ↦ 1) ∧
+    (duplexChain splitDuplex id 2 (0 : S)).length = 2 ∧
+    Fintype.card S = 256 := by
+  dsimp only
+  refine ⟨?_, duplexChain_length _ _ _ _, by simp⟩
+  funext i
+  simp [spongeAbsorbBlocks, spongeAbsorbStep]
 
 end Q2Sanity
 
 end VCVioTest.QRPMAndSharedMerkle
+

@@ -16,29 +16,40 @@ public import VCVio.Quantum.VC.SharedOracle
 /-!
 # Shared-oracle multi-extractability for unsalted Merkle and identity commitments (O4)
 
-This module instantiates `Quantum.SharedIsMultiExtractableWith` for mixed plain-message (`Id`)
+This module instantiates `Quantum.ShapedIsMultiExtractableWith` for mixed plain-message (`Id`)
 and unsalted Merkle (`Id × MT`) vector commitments sharing a single compressed oracle
-`sharedCompressedVCOracle X Y` without commitment oracle indices.
+`sharedCompressedVCOracle X Y` without commitment oracle indices, with **shape-dependent**
+tree indicators `hasTree` and depths `d` determined by data absorbed before each root (step `(j)`
+of `Lemma O4`).
 
 In Aria Naraghi's post-quantum soundness analysis of leanVM
-(https://ethresear.ch/t/26382, §5; https://github.com/aryaethn/leanvm-pq-soundness,
-Lemmas O1 and O4):
+(`https://ethresear.ch/t/26382`, §5; `https://github.com/aryaethn/leanvm-pq-soundness`,
+Lemmas O1 and O4, and `l10-report.md`):
 
 * Plain-scalar rounds use `Id`, contributing `0` Merkle roots to the shared database.
 * Merkle-bearing rounds use `Id × MT` (or pure `MT` when `plainLen = 0`) over one shared hash
   oracle `X →ₒ Y`, without per-tree domain indices or leaf salts.
-* Because each recorded commitment tuple puts at most `k_c` roots into the single shared
-  database `Database X Y`, online extraction grows by a factor `(k_c + 2) / 3` relative to the
-  separate-oracle bound `240 w_VC t^2 / N` (yielding `80 (k_c + 2) w_VC t^2 / N` in CDHZ
-  constants, or `24 (k_c + 2) min w_VC t (t - 1)^2 / N` with VCVio's sharp `24` constant), while
-  `sim`, `extract`, and `offline` keep their bounds and `com` replaces `2 t + 1` with `k_c + 2 t`.
+* **Shape-dependent tree patterns (`O4` step `(j)`):** In leanVM, the prover announces eight
+  sizes in the first round, and each WHIR tree's depth and tree pattern (`3` to `6` trees across
+  the `60` allowed shapes) follow from those scalars, the bytecode length committed by the IV at
+  position `0`, and constants — all fixed before the tree root is absorbed. Here `RoundShapeRule`
+  lets `hasTree` and `depth` at position `i` depend on `(stmt?, strictPrefix, curPlain)` while
+  preserving `SharedMultiExtractor.Admissible.prefix_eq` and keeping error bounds dependent only on
+  `kc` and `dmax`.
+* **Statement IV counting (`kc` vs `kc + 1`):** If the statement-IV commitment shares the same
+  hash oracle and input-length class as the Merkle trees, `kc` must count it as well (`kc + 1`);
+  in Aria's two-oracle draft it sits on its own input-length class.
+* **Offline saltless binding (`sharedMerkleErrors.offline`):** `SaltedMerkle.merkleOfflineError`
+  transfers intact without leaf salts because offline binding comes from collision-freeness in
+  the shared database and checked-batch distances rather than salt randomness.
 
 ## Target statement and status
 
 * `SharedMerkle.shared_isMultiExtractableWith`: **open target statement (left as `sorry`)** for
-  the shared-oracle multi-extractability theorem (`Lemma O4` in `leanvm-pq-soundness`).
-* All supporting definitions, `SharedMultiExtractor.Admissible`, `sharedMerkleErrors_monotone`,
-  and `sharedMerkleErrors_le_cdhz` are completely proved with no `sorry`.
+  the shape-dependent shared-oracle multi-extractability theorem (`Lemma O4`).
+* All supporting definitions, `SharedMerkle.multiExtract_admissible`,
+  `SharedMerkle.sharedMerkleErrors_monotone`, and `SharedMerkle.sharedMerkleErrors_le_cdhz` are
+  completely proved with no `sorry`.
 -/
 
 public section
@@ -50,108 +61,206 @@ namespace SharedMerkle
 
 section Family
 
-variable {X Y LeafRole Msg : Type} {k : ℕ} (plainLen : ℕ) (hasTree : Fin k → Bool)
-  (d : Fin k → ℕ)
+variable {X Y LeafRole Msg Stmt : Type} {k plainLen dmax : ℕ}
 
 /-- Uniform commitment type across a mixed `Id` / `Id × MT` round family: plain message vector
-together with an optional Merkle root (`some rt` when `hasTree i = true`, `none` otherwise). -/
+together with a digest slot `Y` (`0` is used when no tree is present at that round). -/
 abbrev RoundCm (Msg Y : Type) (plainLen : ℕ) :=
-  (Fin plainLen → Msg) × Option Y
+  (Fin plainLen → Msg) × Y
 
-/-- Per-position message length: `plainLen + 2 ^ (d i)` for Merkle rounds and `plainLen` for
-plain-only rounds. -/
+/-- Runtime shape `(hasTree, depth)` at a round, bounded by `dmax`. -/
+abbrev RoundShape (dmax : ℕ) : Type :=
+  Bool × Fin (dmax + 1)
+
+/-- Per-shape message length: `plainLen + 2 ^ σ.2.1` when `σ.1 = true`, and `plainLen` when
+`σ.1 = false`. -/
 @[expose]
-def roundLen (i : Fin k) : ℕ :=
-  if hasTree i then plainLen + 2 ^ d i else plainLen
+def roundLenOf (plainLen : ℕ) (σ : RoundShape dmax) : ℕ :=
+  if σ.1 then plainLen + 2 ^ σ.2.1 else plainLen
 
-/-- Per-position trapdoor type. -/
+/-- Per-shape trapdoor type. -/
 @[expose]
-def RoundTd (Y : Type) (d : Fin k → ℕ) (hasTree : Fin k → Bool) (i : Fin k) : Type :=
-  if hasTree i then Unit × UnsaltedMerkle.Td Y (d i) else Unit
+def RoundTd (Y : Type) (σ : RoundShape dmax) : Type :=
+  if σ.1 then Unit × UnsaltedMerkle.Td Y σ.2.1 else Unit
 
-/-- Per-position opening proof type. -/
+/-- Per-shape opening proof type. -/
 @[expose]
-def RoundPf (Y : Type) (d : Fin k → ℕ) (hasTree : Fin k → Bool) (i : Fin k) : Type :=
-  if hasTree i then Unit × UnsaltedMerkle.Pf Y (d i) else Unit
+def RoundPf (Y : Type) (σ : RoundShape dmax) : Type :=
+  if σ.1 then Unit × UnsaltedMerkle.Pf Y σ.2.1 else Unit
 
-noncomputable instance [Fintype Y] (i : Fin k) : Fintype (RoundTd Y d hasTree i) := by
+noncomputable instance [Fintype Y] (σ : RoundShape dmax) : Fintype (RoundTd Y σ) := by
   unfold RoundTd
   split_ifs <;> infer_instance
 
-noncomputable instance (i : Fin k) : DecidableEq (RoundTd Y d hasTree i) :=
+noncomputable instance (σ : RoundShape dmax) : DecidableEq (RoundTd Y σ) :=
   Classical.decEq _
 
-instance [DecidableEq Y] (i : Fin k) : DecidableEq (RoundPf Y d hasTree i) := by
+instance [DecidableEq Y] (σ : RoundShape dmax) : DecidableEq (RoundPf Y σ) := by
   unfold RoundPf
   split_ifs <;> infer_instance
 
-/-- Default bottom trapdoor at position `i`. -/
+/-- Default bottom trapdoor for shape `σ`. -/
 @[expose]
-def roundTdBot (i : Fin k) : RoundTd Y d hasTree i := by
+def roundTdBot (σ : RoundShape dmax) : RoundTd Y σ := by
   unfold RoundTd
   split_ifs
   · exact ((), UnsaltedMerkle.tdBot)
   · exact ()
 
-/-- Combine the plain-message identity scheme and (when `hasTree i = true`) the unsalted Merkle
-scheme into a uniform `VectorCommitment` interface at position `i`. -/
+/-- Deterministic plain-or-Merkle vector commitment at round `i` and shape `σ`. -/
 @[expose]
-def roundScheme [DecidableEq X] [DecidableEq Y] [DecidableEq Msg]
+def roundSchemeAt [Zero Y] [DecidableEq X] [DecidableEq Y] [DecidableEq Msg]
     (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole)
-    (i : Fin k) :
+    (i : Fin k) (σ : RoundShape dmax) :
     DetVectorCommitment X Y Msg (RoundCm Msg Y plainLen)
-      (RoundTd Y d hasTree i) (RoundPf Y d hasTree i) (roundLen plainLen hasTree d i) := by
-  unfold roundLen RoundTd RoundPf
+      (RoundTd Y σ) (RoundPf Y σ) (roundLenOf plainLen σ) := by
+  unfold roundLenOf RoundTd RoundPf
   split_ifs with ht
   · let raw := (VectorCommitment.identityVC X Y Msg plainLen).appendNonadaptive
       (VectorCommitment.identityNonadaptiveCheck (X := X) (Y := Y) (Msg := Msg) (ℓ := plainLen))
-      (UnsaltedMerkle.nonadaptiveCheck enc (role i) (d i))
+      (UnsaltedMerkle.nonadaptiveCheck enc (role i) σ.2.1)
     exact {
-      commit := fun m ↦ do
-        let z ← raw.commit m
-        pure ((z.1.1, some z.1.2), z.2)
+      commit := raw.commit
       opening := raw.opening
-      check := fun cm ans pf ↦ match cm.2 with
-        | none => pure false
-        | some rt => raw.check (cm.1, rt) ans pf }
+      check := raw.check }
   · let raw := VectorCommitment.identityVC X Y Msg plainLen
     exact {
       commit := fun m ↦ do
         let z ← raw.commit m
-        pure ((z.1, none), z.2)
+        pure ((z.1, 0), z.2)
       opening := raw.opening
-      check := fun cm ans pf ↦ match cm.2 with
-        | some _ => pure false
-        | none => raw.check cm.1 ans pf }
+      check := fun cm ans pf ↦ raw.check cm.1 ans pf }
 
-/-- Shared-oracle multi-extractor for the mixed `Id` / `Id × MT` family over a single database
-`Database X Y` (Definition 7.3' of `leanvm-pq-soundness`, copying plain commitments and extracting
-Merkle subtrees from `some rt`). -/
+/-- Shape-indexed family of `k` mixed `Id` / `Id × MT` schemes over the shared oracle `X →ₒ Y`.
+-/
 @[expose]
-def multiExtract [LinearOrder Y] [Fintype Y] [LinearOrder Msg] [Fintype Msg]
+noncomputable def roundShapedFamily (k plainLen dmax : ℕ) [Zero Y] [Fintype Y] [DecidableEq X]
+    [DecidableEq Y] [DecidableEq Msg]
     (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole) :
+    ShapedVCFamily k X Y Msg (RoundCm Msg Y plainLen) (RoundShape dmax) where
+  len _ σ := roundLenOf plainLen σ
+  Td _ σ := RoundTd Y σ
+  Pf _ σ := RoundPf Y σ
+  tdFintype _ _ := inferInstance
+  tdDecidableEq _ _ := inferInstance
+  pfDecidableEq _ _ := inferInstance
+  vc i σ := (roundSchemeAt enc role i σ).toVectorCommitment
+
+/-- Classical table check matching `roundSchemeAt enc role i σ` against a partial table `D`. -/
+@[expose]
+def roundCheckOn [DecidableEq X] [DecidableEq Y] [DecidableEq Msg]
+    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole)
+    (i : Fin k) (σ : RoundShape dmax) (D : X → Option Y) (cm : RoundCm Msg Y plainLen)
+    (ans : PartialVec (roundLenOf plainLen σ) Msg) (pf : RoundPf Y σ) : Bool := by
+  unfold roundLenOf at ans
+  unfold RoundPf at pf
+  split_ifs at ans pf with ht
+  · exact decide (PartialVec.Agrees (fun a ↦ some (cm.1 a)) (DetVectorCommitment.splitLeft ans)) &&
+      UnsaltedMerkle.checkOn enc (role i) σ.2.1 D cm.2 (DetVectorCommitment.splitRight ans) pf.2
+  · exact decide (PartialVec.Agrees (fun a ↦ some (cm.1 a)) ans)
+
+/-- Shape-dependent schedule for `O4` step `(j)`: `hasTree` and `depth` at position `i` depend
+only on statement metadata `Option Stmt` (recovered from position `0` in the database by
+`ivExtract`), strictly earlier commitments `pre`, and the current round's plain message.
+Position `0` is independent of `stmt?` itself so IV extraction and checking are non-circular. -/
+structure RoundShapeRule (k plainLen dmax : ℕ) (X Y Msg Stmt : Type) where
+  /-- Whether round `i` carries a Merkle root. -/
+  hasTree : Option Stmt → (i : Fin k) → (Fin i.1 → RoundCm Msg Y plainLen) →
+    (Fin plainLen → Msg) → Bool
+  /-- Tree depth at round `i` when `hasTree = true`. -/
+  depth : Option Stmt → (i : Fin k) → (Fin i.1 → RoundCm Msg Y plainLen) →
+    (Fin plainLen → Msg) → ℕ
+  /-- Every active tree depth is bounded by `dmax`. -/
+  depth_le : ∀ stmt? i pre plain, hasTree stmt? i pre plain = true →
+    depth stmt? i pre plain ≤ dmax
+  /-- Position `0`'s tree presence does not depend on `stmt?`. -/
+  hasTree0_indep : ∀ (hk : 0 < k) s₁ s₂ pre plain,
+    hasTree s₁ ⟨0, hk⟩ pre plain = hasTree s₂ ⟨0, hk⟩ pre plain
+  /-- Position `0`'s depth does not depend on `stmt?`. -/
+  depth0_indep : ∀ (hk : 0 < k) s₁ s₂ pre plain,
+    depth s₁ ⟨0, hk⟩ pre plain = depth s₂ ⟨0, hk⟩ pre plain
+  /-- Extract statement metadata from the first commitment `cm₀` in database `D`. -/
+  ivExtract : RoundCm Msg Y plainLen → Database X Y → Option Stmt
+
+namespace RoundShapeRule
+
+/-- Convert a `RoundShapeRule` into a bounded `RoundShape dmax` choice, clamping `depth` safely
+below `dmax` via `Fin (dmax + 1)`. -/
+@[expose]
+def toShape (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt) (stmt? : Option Stmt)
+    (i : Fin k) (pre : Fin i.1 → RoundCm Msg Y plainLen) (plain : Fin plainLen → Msg) :
+    RoundShape dmax :=
+  let ht := rule.hasTree stmt? i pre plain
+  let d := min (rule.depth stmt? i pre plain) dmax
+  (ht, ⟨d, Nat.lt_succ_of_le (min_le_right _ _)⟩)
+
+/-- Forgetful projection to `Quantum.ShapedRule`. -/
+@[expose]
+def toShapedRule (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt) :
+    ShapedRule k (RoundCm Msg Y plainLen) (Fin plainLen → Msg) Stmt (RoundShape dmax) where
+  plainOf := Prod.fst
+  shapeAt := rule.toShape
+
+theorem toShape_depth_eq {rule : RoundShapeRule k plainLen dmax X Y Msg Stmt}
+    {stmt? : Option Stmt} {i : Fin k} {pre : Fin i.1 → RoundCm Msg Y plainLen}
+    {plain : Fin plainLen → Msg} (ht : rule.hasTree stmt? i pre plain = true) :
+    (rule.toShape stmt? i pre plain).2.1 = rule.depth stmt? i pre plain :=
+  min_eq_left (rule.depth_le stmt? i pre plain ht)
+
+end RoundShapeRule
+
+/-- Soundness contract tying `ivValid` in offline checks to `rule.ivExtract` on any
+collision-free database `D`: whenever position `0` is accepted in `D` and `ivValid` accepts
+`stmt?`, `rule.ivExtract cm₀ D` recovers `stmt?`. -/
+@[expose]
+def RoundIVSound [DecidableEq X] [DecidableEq Y] [DecidableEq Msg]
+    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole)
+    (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt)
+    (ivValid : ∀ (_hk : 1 ≤ k) (_stmt? : Option Stmt) (_cm₀ : RoundCm Msg Y plainLen)
+      (σ₀ : RoundShape dmax), PartialVec (roundLenOf plainLen σ₀) Msg → Bool) : Prop :=
+  ∀ (hk : 1 ≤ k) (D : Database X Y), D ∈ UnsaltedMerkle.collisionFree →
+    ∀ (stmt? : Option Stmt) (cm₀ : RoundCm Msg Y plainLen)
+      (ans₀ : PartialVec (roundLenOf plainLen
+        (rule.toShapedRule.atFull stmt? (fun _ ↦ cm₀) ⟨0, hk⟩)) Msg)
+      (pf₀ : RoundPf Y (rule.toShapedRule.atFull stmt? (fun _ ↦ cm₀) ⟨0, hk⟩)),
+      ivValid hk stmt? cm₀ (rule.toShapedRule.atFull stmt? (fun _ ↦ cm₀) ⟨0, hk⟩) ans₀ = true →
+      roundCheckOn enc role ⟨0, hk⟩ _ D cm₀ ans₀ pf₀ = true →
+      rule.ivExtract cm₀ D = stmt?
+
+/-- Shape-dependent shared-oracle multi-extractor for the mixed `Id` / `Id × MT` family over a
+single database `Database X Y` (CDHZ Def. 7.3' + `O4` step `(j)`): recovers statement metadata from
+`tic`'s position `0` and `D`, determines `(hasTree, d)` from `(stmt?, strictPrefix, curPlain)`, and
+extracts plain scalars and Merkle subtrees at that shape. -/
+@[expose]
+def multiExtract [Zero Y] [LinearOrder Y] [Fintype Y] [DecidableEq X] [DecidableEq Y]
+    [LinearOrder Msg] [Fintype Msg] [DecidableEq Msg]
+    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole)
+    (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt) :
     SharedMultiExtractor k (RoundCm Msg Y plainLen)
-      (DmOf (roundLen plainLen hasTree d) Msg (RoundTd Y d hasTree)) (Database X Y) where
+      (ShapedDm (roundShapedFamily (Y := Y) (Msg := Msg) k plainLen dmax enc role))
+      (Database X Y) where
   extract tic D i := by
     let j : Fin k := Fin.castLE tic.1.len_le i
-    change PartialVec (roundLen plainLen hasTree d j) Msg × RoundTd Y d hasTree j
-    unfold roundLen RoundTd
+    let stmt? := rule.ivExtract (tic.2 ⟨0, tic.1.len_pos⟩) D
+    let σ := rule.toShapedRule.atTuple stmt? tic i
+    refine ⟨σ, ?_⟩
+    change PartialVec (roundLenOf plainLen σ) Msg × RoundTd Y σ
+    unfold roundLenOf RoundTd
     split_ifs with ht
-    · cases hrt : (tic.2 i).2 with
-      | none =>
-        exact (fun _ ↦ none, ((), UnsaltedMerkle.tdBot))
-      | some rt =>
-        let ext := UnsaltedMerkle.extract enc (role j) (d j) rt D
-        let m : PartialVec (plainLen + 2 ^ d j) Msg :=
-          Fin.addCases (fun a ↦ some ((tic.2 i).1 a)) ext.1
-        exact (m, ((), ext.2))
+    · let ext := UnsaltedMerkle.extract enc (role j) σ.2.1 (tic.2 i).2 D
+      let m : PartialVec (plainLen + 2 ^ σ.2.1) Msg :=
+        Fin.addCases (fun a ↦ some ((tic.2 i).1 a)) ext.1
+      exact (m, ((), ext.2))
     · exact (fun a ↦ some ((tic.2 i).1 a), ())
 
-/-- The shared-oracle Merkle multi-extractor is admissible in the un-indexed sense of
-`SharedMultiExtractor.Admissible` (prefix consistency holds without any distinctness guard). -/
-theorem multiExtract_admissible [LinearOrder Y] [Fintype Y] [LinearOrder Msg] [Fintype Msg]
-    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole) :
-    (multiExtract plainLen hasTree d enc role).Admissible where
+/-- The shape-dependent shared-oracle Merkle multi-extractor satisfies
+`SharedMultiExtractor.Admissible` (`prefix_eq`), because `stmt?`, the strict prior prefix, and the
+current round's plain message are invariant under taking prefixes. -/
+theorem multiExtract_admissible [Zero Y] [LinearOrder Y] [Fintype Y] [DecidableEq X] [DecidableEq Y]
+    [LinearOrder Msg] [Fintype Msg] [DecidableEq Msg] {Stmt : Type}
+    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y) (role : Fin k → LeafRole)
+    (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt) :
+    (multiExtract enc role rule).Admissible where
   prefix_eq _tic _D _j' _h _i := rfl
 
 end Family
@@ -161,7 +270,12 @@ end Family
 section Errors
 
 /-- Finite-query shared-oracle Merkle errors using VCVio's sharp `24` commutator constant and
-`kc` roots per commitment tuple (`Lemma O4` with sharp VCVio constants). -/
+`kc` roots per commitment tuple (`Lemma O4` with sharp VCVio constants). When the statement-IV
+commitment shares the hash oracle and length class with the trees, instantiate `kc` with `kc + 1`.
+
+Notice `offline` reuses `SaltedMerkle.merkleOfflineError`: its derivation bounds collision
+probability in the shared database plus checked-batch distances without using leaf salts, so
+binding transfers verbatim to unsalted trees. -/
 @[expose]
 noncomputable def sharedMerkleErrors (N kc dmax : ℕ) : MEErrors where
   sim := fun _ ↦ 0
@@ -294,25 +408,37 @@ end Errors
 universe v w
 
 open scoped Classical in
-/-- **Target (O4): post-quantum multi-extractability of shared-oracle unsalted Merkle and
-identity commitments.**
+/-- **Target (O4): post-quantum multi-extractability of shape-dependent shared-oracle unsalted
+Merkle and identity commitments.**
 
 Stated over one shared compressed oracle `sharedCompressedVCOracle X Y` with un-indexed
-`SharedTpIC` tuples and `SharedMultiExtractor.Admissible` (CDHZ Definition 7.3' / `Lemma O4` of
-`https://ethresear.ch/t/26382` and `https://github.com/aryaethn/leanvm-pq-soundness`), where at
-most `kc` positions of the round family carry a Merkle tree (`hasTree i = true`). -/
+`SharedTpIC` tuples and `SharedMultiExtractor.Admissible` (CDHZ Definition 7.3' / `Lemma O4` step
+`(j)`), where `rule` computes each round's tree presence and depth solely from data absorbed before
+that root (`stmt?`, prior commitment prefix, and current plain scalars), with at most `kc` active
+trees per tuple and depths bounded by `dmax`. If the statement IV sits on the same oracle class as
+the Merkle trees, `kc` should count it (`kc + 1`). -/
 theorem shared_isMultiExtractableWith
-    {X Y LeafRole Msg Z : Type} {k plainLen kc dmax : ℕ}
+    {X Y LeafRole Msg Stmt Z : Type} {k plainLen kc dmax : ℕ}
     [Fintype X] [DecidableEq X] [Fintype Y] [LinearOrder Y] [AddCommGroup Y]
-    [Fintype Msg] [LinearOrder Msg] [Fintype Z] [DecidableEq Z] [AddGroup Z]
+    [Fintype Msg] [LinearOrder Msg] [DecidableEq Msg]
+    [Fintype Z] [DecidableEq Z] [AddGroup Z]
     (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y)
-    (hasTree : Fin k → Bool) (role : Fin k → LeafRole) (d : Fin k → ℕ)
-    (hkc : (Finset.univ.filter fun i : Fin k ↦ hasTree i = true).card ≤ kc)
-    (hd : ∀ i, hasTree i = true → d i ≤ dmax)
-    (code : TpDCode k (DmOf (roundLen plainLen hasTree d) Msg (RoundTd Y d hasTree)) Z) :
-    SharedIsMultiExtractableWith.{v, w}
-      (fun i ↦ (roundScheme plainLen hasTree d enc role i).toVectorCommitment)
-      (sharedCompressedVCOracle X Y) (multiExtract plainLen hasTree d enc role) code
+    (role : Fin k → LeafRole)
+    (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt)
+    (ivValid : ∀ (hk : 1 ≤ k) (stmt? : Option Stmt) (cm₀ : RoundCm Msg Y plainLen)
+      (σ₀ : RoundShape dmax), PartialVec (roundLenOf plainLen σ₀) Msg → Bool)
+    (_hiv : RoundIVSound enc role rule ivValid)
+    (_hkc : ∀ (stmt? : Option Stmt) (cm : Fin k → RoundCm Msg Y plainLen),
+      (Finset.univ.filter fun i : Fin k ↦
+        (rule.toShapedRule.atFull stmt? cm i).1 = true).card ≤ kc)
+    (code : TpDCode k (ShapedDm (roundShapedFamily (Y := Y) (Msg := Msg) k plainLen dmax
+      enc role)) Z) :
+    ShapedIsMultiExtractableWith.{v, w}
+      (roundShapedFamily (Y := Y) (Msg := Msg) k plainLen dmax enc role)
+      rule.toShapedRule
+      (fun hk c ↦ ivValid hk c.stmt? (c.cm ⟨0, hk⟩)
+        (rule.toShapedRule.atFull c.stmt? c.cm ⟨0, hk⟩) (c.ans ⟨0, hk⟩))
+      (sharedCompressedVCOracle X Y) (multiExtract enc role rule) code
       (StdSimplex.barycenter : StdSimplex ℝ (X → Y))
       (fun H ↦ (sharedRomVCOracle X Y H).mixedRuntime)
       (sharedMerkleErrors (Fintype.card Y) kc dmax) := by
