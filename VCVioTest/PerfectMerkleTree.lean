@@ -306,4 +306,38 @@ example : (2 * 3 + 1) * 2 ^ 0 ≤ 2 ^ 3 ∧ (2 * 3 + 1 + 1) * 2 ^ 0 ≤ 2 ^ 3 :=
   ⟨left_child_fits (h := 3) (z := 0) (t := 3) (by decide),
     right_child_fits (h := 3) (z := 0) (t := 3) (by decide)⟩
 
+/-! ## Address helpers and reachable-node agreement
+
+At height three, leaf two's sibling and parent coordinates are listed leaf-first: the siblings
+are the addresses of the path `[4, 1012, 16038]` above, and the natural and finite parent helpers
+agree. These fail if a helper changes its order or level offset or stops computing by `decide`.
+At height zero no node is reachable, so node-hash agreement holds vacuously; this fails if
+`ReachableNode` admits the leaf level. -/
+
+/-- Index two has siblings three, zero and one from leaf level upward. -/
+example :
+    PerfectMerkleTree.siblingAddresses 2 3 = ![(0, 3), (1, 0), (2, 1)] := by decide
+
+/-- Root recovery for index two hashes at these parent addresses, from the leaf level upward. -/
+example :
+    PerfectMerkleTree.parentAddresses 2 3 = ![(1, 1), (2, 0), (3, 0)] := by decide
+
+/-- Finite parent-address helpers preserve the index-two convention. -/
+example :
+    (fun z : Fin 3 =>
+      let address := PerfectMerkleTree.parentAddress (h := 3) 2 z
+      let level := address.1
+      let index := address.2
+      (level.val, index.val)) =
+      ![(1, 1), (2, 0), (3, 0)] := by decide
+
+/-- There is no pair-hash agreement obligation at height zero. -/
+example {Y : Type*} (f g : Fin 1 → Fin 1 → Y → Y → Y) :
+    PerfectMerkleTree.NodeHashAgreement 0 f g := by
+  intro z t hz
+  have hp := hz.1
+  have bounds := hz.2
+  have hle := bounds.1
+  omega
+
 end VCVioTest.PerfectMerkleTreeCanary
