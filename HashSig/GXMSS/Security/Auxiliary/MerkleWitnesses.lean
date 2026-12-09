@@ -69,20 +69,19 @@ private theorem recoverRoot_engine (P : HashInstance PP T X H h w v) (pp : PP)
   rfl
 
 private def liftNodeCollision (P : HashInstance PP T X H h w v)
-    (c : SkeletonInternalIndex (Skeleton.perfect h) × H × H × H × H) : T × X × X :=
+    (c : SkeletonInternalIndex (Skeleton.perfect h) × H × H × H × H) :
+    TweakableHash.Collision T X :=
   let values := c.2
   let remaining := values.2
   let forged := remaining.2
-  (P.treeTweak (engineAddress c.1), P.pairInput (values.1, remaining.1),
-    P.pairInput (forged.1, forged.2))
+  ⟨P.treeTweak (engineAddress c.1), P.pairInput (values.1, remaining.1),
+    P.pairInput (forged.1, forged.2)⟩
 
 private theorem liftNodeCollision_sound (P : HashInstance PP T X H h w v) (pp : PP)
     (c : SkeletonInternalIndex (Skeleton.perfect h) × H × H × H × H)
     (hc : AddressedCollision (engineHash P pp) c) :
-    (liftNodeCollision P c).2.1 ≠ (liftNodeCollision P c).2.2 ∧
-      P.thf.eval pp (liftNodeCollision P c).1 (liftNodeCollision P c).2.1 =
-        P.thf.eval pp (liftNodeCollision P c).1 (liftNodeCollision P c).2.2 :=
-  ⟨fun heq => hc.1 (P.pairInput.injective heq), hc.2⟩
+    P.thf.IsCollision pp (liftNodeCollision P c) :=
+  P.thf.isCollision_of_embedding pp _ P.pairInput hc.1 hc.2
 
 /-- Search two openings of epoch `e`, each an endpoint vector with an authentication path, for a
 collision: the two endpoint vectors when they differ and have the same leaf digest, and otherwise
@@ -92,9 +91,9 @@ result is the tweak with the input of the first opening and the input of the sec
 search is `PerfectMerkleTree.findCollisionBetween` on the tree's addresses. -/
 def findMerkleCollision [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (xs ys : Fin v → H) (p q : Fin h → H) :
-    Option (T × X × X) :=
+    Option (TweakableHash.Collision T X) :=
   if xs ≠ ys ∧ P.leafHash pp e xs = P.leafHash pp e ys then
-    some (P.treeTweak (0, e), P.vectorInput xs, P.vectorInput ys)
+    some ⟨P.treeTweak (0, e), P.vectorInput xs, P.vectorInput ys⟩
   else
     (findCollisionAddressed (engineHash P pp) (SkeletonLeafIndex.ofNat h e)
       (openingProof e p) (openingProof e q) (P.leafHash pp e xs) (P.leafHash pp e ys)).map
@@ -104,13 +103,13 @@ def findMerkleCollision [DecidableEq H] (P : HashInstance PP T X H h w v)
 the returned tweak. -/
 theorem findMerkleCollision_sound [DecidableEq H] (P : HashInstance PP T X H h w v)
     (pp : PP) (e : Fin (2 ^ h)) (xs ys : Fin v → H) (p q : Fin h → H)
-    {c : T × X × X} (hc : P.findMerkleCollision pp e xs ys p q = some c) :
-    c.2.1 ≠ c.2.2 ∧ P.thf.eval pp c.1 c.2.1 = P.thf.eval pp c.1 c.2.2 := by
+    {c : TweakableHash.Collision T X} (hc : P.findMerkleCollision pp e xs ys p q = some c) :
+    P.thf.IsCollision pp c := by
   unfold findMerkleCollision at hc
   split at hc
   next hleaf =>
     cases Option.some.inj hc
-    exact ⟨fun heq => hleaf.1 (P.vectorInput.injective heq), hleaf.2⟩
+    exact P.thf.isCollision_of_embedding pp _ P.vectorInput hleaf.1 hleaf.2
   next =>
     obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.mp hc
     exact liftNodeCollision_sound P pp d
@@ -163,10 +162,10 @@ def merkleOpeningQueries (P : HashInstance PP T X H h w v) (pp : PP)
 the second input one of the second opening. -/
 theorem findMerkleCollision_mem_queries [DecidableEq H]
     (P : HashInstance PP T X H h w v) (pp : PP) (e : Fin (2 ^ h))
-    (xs ys : Fin v → H) (p q : Fin h → H) {c : T × X × X}
+    (xs ys : Fin v → H) (p q : Fin h → H) {c : TweakableHash.Collision T X}
     (hc : P.findMerkleCollision pp e xs ys p q = some c) :
-    (c.1, c.2.1) ∈ P.merkleOpeningQueries pp e xs p ∧
-      (c.1, c.2.2) ∈ P.merkleOpeningQueries pp e ys q := by
+    (c.tweak, c.first) ∈ P.merkleOpeningQueries pp e xs p ∧
+      (c.tweak, c.second) ∈ P.merkleOpeningQueries pp e ys q := by
   unfold findMerkleCollision at hc
   split at hc
   · cases Option.some.inj hc

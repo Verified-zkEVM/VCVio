@@ -136,13 +136,10 @@ def familyRankedPPTCertificate : RankedPPTCertificate zeroBackend familyBoundary
     subst model
     simpa only [ResourcePolynomial.eval_const] using familyResourcePotential
 
-/-- The ranked facade reaches VCVio's public strict-PPT predicate end to end. -/
-theorem familyRanked_isOraclePPTBy :
-    IsOraclePPTBy zeroBackend familyBoundary familyContract
-      (fun input ↦ ((OracleComp.SecurityFamily.packProgram familyProgram) input).toFreeM) :=
-  familyRankedPPTCertificate.isOraclePPTBy
-
-/-- Positive producer canary for the uniform packed-family public predicate. -/
+/-- The ranked certificate's `isOraclePPTBy` proves the family predicate through an ordinary
+import, here and in the scratch consumer that copies this file. It fails if
+`SecurityFamily.IsOraclePPTBy` stops unfolding to the packed program, or if the ranked facade
+stops producing `IsOraclePPTBy`. -/
 theorem family_isOraclePPTBy :
     OracleComp.Complexity.SecurityFamily.IsOraclePPTBy zeroBackend familyBoundary
       familyContract familyProgram :=

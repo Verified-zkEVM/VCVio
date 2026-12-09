@@ -6,6 +6,7 @@
 
 1. **Two games have the same distribution** (`g₁ =ᵈ g₂`):
    → `by_equiv` to enter relational mode, then use `rvcstep` / `rvcgen`
+   → For a game with a handler per oracle, choose the [per-query simulation rule](program-logic.md#choosing-a-per-query-simulation-rule).
    → Add `using ...` when the current relational step needs an explicit witness
 
 2. **Advantage is bounded** (`advantage ≤ ε`):
@@ -15,9 +16,9 @@
      `measureETVDist_simulateQ_run'_le_prEvent_bad` (`Relational/SimulateQ/UntilBad.lean`)
 
 3. **Probability equals a specific value** (`Pr{let y ← oa}[y = x] = ...` or `Pr{let x ← oa}[p x] = ...`):
-   → Start with `vcstep` if the goal should lower or decompose automatically
-   → Use `vcstep?` when you want the explicit script, binder names, rewrite form, or an
-    explicit `using` / `inv` / `with` step surfaced
+   → Start with `pvcgen`, which turns the event into a triple or an expectation and closes it
+   → Use `vcstep` to lower `Pr{…}[…] = 1` or a lower bound to a triple and continue one step at a
+    time, or `by_hoare` to rewrite the event as an expectation
    → Otherwise use `prEvent_bind_eq_lintegral_of_discrete` (or `prEvent_bind_eq_lintegral`) to
     decompose binds manually into `∫⁻ x, … ∂𝒟[oa]`
    → Use `simp` with project simp lemmas
@@ -194,7 +195,7 @@ rvcstep?
 On bind goals, the replay can now surface the full tuple naming form:
 
 ```lean
-rvcstep using S as ⟨a1, a2, hrel⟩
+rvcstep as ⟨a1, a2, hrel⟩ using S
 ```
 
 ### `vcstep` on probability equalities
@@ -213,97 +214,93 @@ vcstep rw
 ### Naming and suggestion modes
 
 ```lean
--- Ask for the explicit next script and binder names:
+-- On a probability equality, ask for the explicit next script:
 vcstep?
 ```
 
-The surfaced script may now include:
+The surfaced script is a `vcstep rw …` call, or a short chain of them, with names for the
+variables and support hypotheses the step introduces:
 
 ```lean
-vcstep using cut
-vcstep inv I
-vcstep with triple_wrappedTrue
-```
-
-```lean
--- Keep the step, but force stable names for the new binders:
-vcstep as ⟨x⟩
+vcstep rw congr as ⟨x, hx⟩
 ```
 
 ```lean
 -- Same idea on the relational side:
-rvcstep using S as ⟨a₁, a₂, hrel⟩
+rvcstep as ⟨a₁, a₂, hrel⟩ using S
 ```
 
-### `pvcgen` driver variants
+### `pvcgen` variants
 
-Use `pvcgen using cut` to perform one explicit bind step with an intermediate
-postcondition, then continue with exhaustive decomposition:
+Use `pvcgen using cut` to split the first bind with an intermediate postcondition, then run
+`pvcgen` on both goals:
 
 ```lean
 -- Goal: ⦃1⦄ (do let x ← oa; let y ← f x; g y) ⦃post⦄
 -- with hoa : ⦃1⦄ oa ⦃cut⦄ in context
-pvcgen using cut           -- splits at first bind with `cut`, then auto-decomposes
+pvcgen using cut           -- splits at the first bind with `cut`, then `pvcgen` on both goals
 ```
 
-Use `pvcgen inv I` to apply an explicit loop invariant to the first
-`replicate`/`foldlM`/`mapM` goal, then continue:
+Use `pvcgen inv I` to pass a loop invariant to core `vcgen`, in core's form: a function of the
+prefix and suffix of the list and the loop state (and, under `StateT`, the program state):
 
 ```lean
--- Goal: ⦃pre⦄ oa.replicate n ⦃post⦄
--- with hstep : ⦃I⦄ oa ⦃fun _ => I⦄ in context
-pvcgen inv I               -- applies invariant I, then auto-decomposes
+-- Goal: ⦃pre⦄ l.foldlM f s₀ ⦃post⦄
+-- with hstep : ∀ s x, x ∈ l → ⦃I s⦄ f s x ⦃I⦄ in context
+pvcgen inv (fun _ _ s => I s)
 ```
 
-### Support-cut synthesis
+Without an invariant, `pvcgen` tries the goal's postcondition and the postcondition of each
+hypothesis about the loop body as the invariant of a `List.foldlM` loop. `pvcgen?` suggests the
+route that closed the goal, such as `pvcgen lower`, which skips the routes that fail.
 
-When decomposing a bind `oa >>= f`, if no explicit spec is available in context,
-`vcstep` and `pvcgen` will automatically try a support-based intermediate
-postcondition. This applies `triple_bind` with `triple_support` as the spec for `oa`,
-unifying the cut to `fun x => ⌜x ∈ support oa⌝`:
+### Support cuts
+
+To continue after an opaque computation `oa` knowing only that its output is possible, cut the
+bind with the indicator of its support and close the first goal with `triple_support`:
 
 ```lean
 -- Goal: ⦃1⦄ (do let x ← oa; f x) ⦃post⦄
--- No spec for oa, but h : ∀ x ∈ support oa, ⦃...⦄ f x ⦃post⦄
-pvcgen                     -- auto-inserts support cut, then decomposes f
+vcstep using (fun x => 𝟙⟦x ∈ support oa⟧)
+· simpa [propInd] using triple_support (oa := oa)
+· intro x                  -- ⦃𝟙⟦x ∈ support oa⟧⦄ f x ⦃post⦄
 ```
 
-### Opt-in unary theorem lookup
+### Unary specifications
 
-When a computation head is user-defined and not one of the built-in structural cases, register a
-unary `Triple` lemma explicitly:
+A specification for a user-defined computation is a triple tagged with core's `@[spec]`:
 
 ```lean
 @[irreducible] def wrappedTrue : OracleComp spec Bool := pure true
 
-@[vcspec] theorem triple_wrappedTrue :
+@[spec] theorem triple_wrappedTrue :
     ⦃1⦄ wrappedTrue (spec := spec) ⦃fun y => if y = true then 1 else 0⦄ := by
   simpa [wrappedTrue] using
     (triple_pure (spec := spec) true (fun y => if y = true then 1 else 0))
 ```
 
-After that, `vcstep` can use the theorem when the goal head symbol is `wrappedTrue`.
-The lookup is step-level and bounded: it runs after the built-in structural rules and only over
-registered head-matching theorems.
+After that, `vcstep`, core `vcgen` and `pvcgen` use the theorem for `wrappedTrue`. A rule that
+holds in one reading only is registered under that reading's scope, for instance
+`scoped[OracleComp.Lower] attribute [spec] triple_wrappedTrue`.
 
-You can also force a specific theorem or local assumption explicitly:
+You can also pass a theorem or local hypothesis for one step:
 
 ```lean
 vcstep with triple_wrappedTrue
 ```
 
-If an exhaustive `pvcgen` / `rvcgen` run stops too early, raise the local pass budget with:
+If an exhaustive `rvcgen` run stops too early, raise the local pass budget with:
 
 ```lean
 set_option vcvio.vcgen.maxPasses 128 in
-  pvcgen
+  rvcgen
 ```
 
 For tactic-choice debugging, enable the planned-step trace locally:
 
 ```lean
 set_option vcvio.vcgen.traceSteps true in
-  vcstep
+  vcstep?
 ```
 
 ### `by_dist` for advantage bounds
