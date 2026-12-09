@@ -28,7 +28,7 @@ public section
 namespace GXMSS.Interval.PRFDerived.Unforgeability
 open OracleComp OracleSpec IncomparableEncoding ENNReal GXMSS GXMSS.IntervalMerkle
 open ProbabilityTheory MeasureTheory
-open PRFScheme.QuerySimulation PRFScheme.ResponseQueries
+open PRFScheme
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- Signing with the randomizers fetched from the function oracle. At an active epoch it queries
@@ -163,8 +163,9 @@ theorem prfRealExperiment_prfReduction [DecidableEq H]
     (fun ep msg => oracleSign_real prf projection hash enc key budget I ep msg)
     (adv.forge (GXMSS.Interval.PRFDerived.keys hash I prf.eval projection key).1)
     SyncSignatureAlg.emptyHistory
-  simp only [oracleScheme] at hrun
-  erw [hrun]
+  simp only [oracleScheme, GXMSS.Interval.PRFDerived.transientCore,
+    GXMSS.Interval.PRFDerived.keys] at hrun
+  rw [hrun]
   rfl
 
 /-- If the adversary makes at most `qs` signing queries, `prfReduction` makes at most

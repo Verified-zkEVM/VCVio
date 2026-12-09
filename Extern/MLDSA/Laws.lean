@@ -12,10 +12,9 @@ public import LatticeCrypto.MLDSA.Concrete.LawBounds
 /-!
 # Concrete ML-DSA Primitive Laws
 
-This file discharges the deterministically-provable fields of `MLDSA.Primitives.Laws` for the
-concrete `MLDSA.Concrete.concretePrimitives` instance built from the FIPS 204 rounding, NTT,
-sampling, and byte-encoding layers, for any approved parameter set. Each provable field is banked
-as a standalone theorem (`concrete_*`).
+The FIPS 204 rounding, NTT, sampling, and byte-encoding layers provide the concrete
+`MLDSA.Concrete.concretePrimitives` instance. Standalone `concrete_*` theorems prove all
+thirteen fields of `MLDSA.Primitives.Laws` for this instance at every approved parameter set.
 
 The bundle `concretePrimitives` wires in the SHAKE-driven samplers of `Extern/MLDSA/Sampling.lean`,
 so every statement below reaches the native FFI surface and lives here rather than in
@@ -217,10 +216,10 @@ theorem concrete_sampleInBall_smul_bound
       ≤ p.tau * p.eta := Nat.mul_le_mul hl1 hsj
     _ = p.beta := rfl
 
-/-! ## `Primitives.Laws` status for `concretePrimitives` (no full witness — by design)
+/-! ## Complete `Primitives.Laws` witness for `concretePrimitives`
 
-Thirteen `Primitives.Laws` fields are proven for the concrete instance at any approved parameter
-set. The transform field is proved from the structural butterfly stages of
+`concretePrimitives_laws` assembles proofs of all thirteen fields for every approved parameter
+set. The transform field follows from the structural butterfly stages of
 `LatticeCrypto/Ring/NTTCert.lean` and the Cooley–Tukey residue theorem of
 `LatticeCrypto/Ring/NTTSplitCert.lean`, including `toHat_mul` for the pointwise `multiplyNTTs`.
 The proof uses no `native_decide`, and `ntt`/`invNTT` are the runtime loop kernels themselves.
