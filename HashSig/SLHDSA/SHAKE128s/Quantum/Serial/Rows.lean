@@ -19,7 +19,7 @@ of a suffix tape, and the FORS side charges the deferred projected run, which dr
 nonces at their first request. Averaging the first over the uniform suffix tape gives the second
 (`lintegral_fixedRun_eq`, from `deferredProjectedRun_eq_completed`). In particular the tape
 average of a row mass of the projected reference is the deferred row mass `deferredRows`
-(`lintegral_projectedRowMass_eq`), and a row class and its complement carry at most the direct-call
+(`lintegral_rowMass_eq`), and a row class and its complement carry at most the direct-call
 cap `q` (`deferredRows_add_not_le`).
 
 The J sum `jSum` is the cell average of the row-weighted Kraus charge of
