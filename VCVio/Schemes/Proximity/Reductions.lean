@@ -24,11 +24,12 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace Proximity.AGM
 
-/-- The coefficient vector explaining the first signature point; empty, so evaluating to zero,
-when the output has no signature point. -/
+/-- The coefficient vector explaining the first signature point: the first coefficient vector of
+the output in `G₁`, or empty when there is none. For a valid output, it evaluates to the first
+signature point, and to zero when the output has no signature point (`Explained.evaluate_headD`). -/
 @[expose] def coefficients {F Slot G₁ G₂ : Type} {dimension : ℕ}
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂)) : List F :=
-  if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []
+  (out.coefficients false).headD []
 
 /-- The scalar-table program for the good reduction, before the shared cache is interpreted. -/
 @[expose] def goodProgram {F Slot G₁ G₂ : Type} {dimension : ℕ} [Field F]
