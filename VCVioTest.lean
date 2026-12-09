@@ -259,8 +259,10 @@ public import VCVioTest.Quantum.PointerChainProgramming
 public import VCVioTest.Quantum.PointerChainRankBounds
 public import VCVioTest.Quantum.PointerChainRankSchedule
 public import VCVioTest.Quantum.Pure
+public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
 public import VCVioTest.Quantum.Sequentialize
+public import VCVioTest.Quantum.StopBeforeQuery
 public import VCVioTest.Quantum.SubState
 public import VCVioTest.Quantum.Subsystem
 public import VCVioTest.Quantum.TimeLockPuzzle
