@@ -26,6 +26,9 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace SynchronizedPS.AGM
 
+/-- The two pairing sources tracked by an algebraic adversary for synchronized PS. -/
+abbrev Group (G₁ G₂ : Type) : Bool → Type := SourceGroup G₁ G₂
+
 /-- The data of a forgery: the target period and message, and the certified co-signers before and
 after the honest key. -/
 abbrev ForgeryData (F T : Type) := (T × F) × (List ((F × F) × F) × List ((F × F) × F))
@@ -41,17 +44,17 @@ abbrev rawSpec (F T G₁ : Type) := weightedInterfaceSpec T (T × F) G₁
 
 /-- Supply the generators and the second-source public key as received group inputs. -/
 @[expose] def initialInput {G₁ G₂ : Type} (g₁ : G₁) (g₂ : G₂) (pk : G₂ × G₂) :
-    Message Unit (SourceGroup G₁ G₂) := ⟨(), sourceInputs [g₁] [g₂, pk.1, pk.2]⟩
+    Message Unit (Group G₁ G₂) := ⟨(), sourceInputs [g₁] [g₂, pk.1, pk.2]⟩
 
 /-- Forward queries and mark hash and signature points as new received group inputs. -/
 abbrev oracle {F T G₁ G₂ : Type} :
-    QueryImpl (plainSpec (SourceGroup G₁ G₂) (Query F T) Reply)
+    QueryImpl (plainSpec (Group G₁ G₂) (Query F T) Reply)
       (OracleComp (rawSpec F T G₁)) := sourceOracle
 
 /-- Decode the target period and message, the certified co-signers before and after the honest
 key, and the first signature point. -/
 @[expose] def forgery {F T G₁ G₂ : Type} [Zero G₁]
-    (out : Explained F (AGM.ForgeryData F T) (SourceGroup G₁ G₂)) :
+    (out : Explained F (AGM.ForgeryData F T) (Group G₁ G₂)) :
     AggregateSignatureAlg.Synchronized.Forgery T F (F × F) G₁ :=
   (out.value.data.1, out.value.data.2, (out.value.groups false).headD 0)
 
@@ -66,7 +69,7 @@ structure AlgebraicAdversary (F T G₁ G₂ : Type) {Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (_e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (_g₁ : G₁) (_g₂ : G₂) extends
-    GroupModel.Interaction.Adversary F (SourceGroup G₁ G₂) Unit
+    GroupModel.Interaction.Adversary F (AGM.Group G₁ G₂) Unit
       (AGM.Query F T) AGM.Reply (AGM.ForgeryData F T)
 
 /-- Forget algebraic certificates while preserving the adversary's exact oracle computation. -/
