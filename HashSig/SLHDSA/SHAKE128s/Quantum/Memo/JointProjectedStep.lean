@@ -14,8 +14,8 @@ public import VCVio.Quantum.Foundations.ProjectedDisagreement
 # Steps of the projected reference against its history potential
 
 The projected reference (`projectedSteps`) pays the weight that its direct calls move outside the
-good projector out of the history potential `Ψ_h = (1 - G_h) + λ Occ_h` (`projectedPotential`).
-Here `G_h` is the good projector of the targets at the ledger `h`, `Occ_h` the occupancy of the
+good projector out of the history potential `Ψ_h = (1 - G_h) + λ O_h` (`projectedPotential`).
+Here `G_h` is the good projector of the targets at the ledger `h`, `O_h` the occupancy of the
 rows at unreleased parents and `λ = releaseConstant`. The potential vanishes on the empty
 database (`potential_projectedPotential_kronecker_single_empty`).
 
@@ -167,8 +167,8 @@ theorem releaseConstant_le_transitionConstant : releaseConstant ≤ transitionCo
     nlinarith [Real.sqrt_nonneg ((2 : ℝ)⁻¹ ^ 128)]
   exact div_le_div_of_nonneg_right (le_mul_of_one_le_left (by positivity) hone) hden
 
-/-- The history potential `Ψ_h = (1 - G_h) + λ Occ_h` of the projected reference, as the stacked
-operator `[1 - G_h; √λ Occ_h]`: the weight outside the good projector of the targets at the ledger,
+/-- The history potential `Ψ_h = (1 - G_h) + λ O_h` of the projected reference, as the stacked
+operator `[1 - G_h; √λ O_h]`: the weight outside the good projector of the targets at the ledger,
 plus `releaseConstant` times the occupancy of the unreleased rows. -/
 @[expose]
 noncomputable def projectedPotential (setup : Setup) (served : List HashOutput) :
