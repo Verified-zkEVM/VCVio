@@ -604,6 +604,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedHit
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedPotential
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
+public import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshKeys
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
@@ -647,6 +648,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead.Children
@@ -776,7 +778,12 @@ public import VCVio.ProgramLogic.Unary.WP.Run
 public import VCVio.Quantum.Comp.Basic
 public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.Combinators
+public import VCVio.Quantum.Comp.ContinuationBudget
 public import VCVio.Quantum.Comp.GradedRuntime
+public import VCVio.Quantum.Comp.HistoryEventHybrid
+public import VCVio.Quantum.Comp.HistoryHybrid
+public import VCVio.Quantum.Comp.HistoryInvariant
+public import VCVio.Quantum.Comp.HistoryRun
 public import VCVio.Quantum.Comp.Hybrid
 public import VCVio.Quantum.Comp.HybridIndex
 public import VCVio.Quantum.Comp.HybridMeasure
@@ -784,14 +791,18 @@ public import VCVio.Quantum.Comp.HybridProjected
 public import VCVio.Quantum.Comp.Lift
 public import VCVio.Quantum.Comp.LocalSig
 public import VCVio.Quantum.Comp.Parallel
+public import VCVio.Quantum.Comp.PortSupport
 public import VCVio.Quantum.Comp.Potential
 public import VCVio.Quantum.Comp.QueryBound
 public import VCVio.Quantum.Comp.QueryMass
+public import VCVio.Quantum.Comp.RankPrefix
 public import VCVio.Quantum.Comp.RoundBound
 public import VCVio.Quantum.Comp.Runtime
 public import VCVio.Quantum.Comp.Sequentialize
 public import VCVio.Quantum.Comp.Simulation
+public import VCVio.Quantum.Comp.StopBeforeQuery
 public import VCVio.Quantum.Comp.TotalQueryBound
+public import VCVio.Quantum.Foundations.BranchWeight
 public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Foundations.Parallel
 public import VCVio.Quantum.Foundations.TraceComparison
