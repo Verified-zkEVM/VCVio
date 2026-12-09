@@ -717,7 +717,7 @@ private theorem direct_interaction_active_extension [SampleableType H] [Sampleab
     intro fillers
     unfold SyncSignatureAlg.interactionWithKeys fixedMaterialInteraction
     dsimp only
-    erw [map_eq_bind_pure_comp]
+    rw [map_eq_bind_pure_comp]
     rfl
   rw [hnormalize]
   apply EvalDistEq.bind_congr_of_support
