@@ -1,0 +1,114 @@
+import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
+import VCVio.Quantum.Oracle.Compressed.Phase
+
+/-!
+# Fourier phases and an honest digest read
+
+The query labels here are fixed within a response Fourier block. A bit-valued
+example computes the unnormalized read masses when two blocks are recombined.
+-/
+
+open Matrix Quantum
+namespace SLHDSA.SHAKE128s.AdaptiveFors
+variable {Y : Type} [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+
+/-- After conditioning on a Fourier label, the subsequent honest digest read
+acquires only the phase of its classical answer. -/
+theorem readBranch_phaseCell (χ : AddChar Y ℂ) (y : Y) (v : Option Y → ℂ) :
+    readBranch 0 y (phaseCell Y χ *ᵥ v) = χ y • readBranch 0 y v := by
+  unfold readBranch phaseCell
+  rw [mulVec_mulVec, ← Matrix.mul_assoc, ← Matrix.mul_assoc, cellCompress_mul_self, Matrix.one_mul,
+    ← mulVec_mulVec, ← Matrix.mulVec_smul]
+  apply congrArg (cellCompress Y *ᵥ ·)
+  funext u
+  by_cases h : u.getD 0 = y <;> simp [h, Matrix.mulVec, dotProduct, diagonal_apply, smul_eq_mul]
+
+/-- For any list of slots that address the selected cell in a Fourier block,
+only the sum of their labels enters the subsequent honest read. -/
+theorem readBranch_phaseCells (chars : List (AddChar Y ℂ)) (y : Y) (v : Option Y → ℂ) :
+    readBranch 0 y ((chars.map (phaseCell Y)).prod *ᵥ v) =
+      chars.sum y • readBranch 0 y v := by
+  induction chars with
+  | nil => simp
+  | cons χ cs ih =>
+    simp only [List.map_cons, List.prod_cons, ← mulVec_mulVec, readBranch_phaseCell, ih,
+      List.sum_cons, AddChar.add_apply, smul_smul]
+
+/-- A sequence of updates in the same Fourier block preserves every classical
+digest-event probability on the selected cell. -/
+theorem readMass_phaseCells (chars : List (AddChar Y ℂ)) (event : Finset Y)
+    (v : Option Y → ℂ) :
+    readMass 0 event ((chars.map (phaseCell Y)).prod *ᵥ v) = readMass 0 event v := by
+  unfold readMass
+  simp only [readBranch_phaseCells, Pi.smul_apply, smul_eq_mul, norm_mul,
+    AddChar.norm_apply, one_mul]
+
+/-- Every nontrivial Fourier update takes the empty cell entirely into the
+occupied subspace. Its next honest read still has the uniform law. -/
+theorem occupied_uniform_read {χ : AddChar Y ℂ} (hχ : χ ≠ 0) (event : Finset Y) :
+    let v := phaseCell Y χ *ᵥ Pi.single none 1
+    (∑ y : Y, ‖v (some y)‖ ^ 2) = 1 ∧
+      readMass 0 event v = (event.card : ℝ) / Fintype.card Y := by
+  intro v
+  have amp : ‖cellAmp Y‖ ^ 2 = (Fintype.card Y : ℝ)⁻¹ := by
+    rw [sq, ← norm_mul, cellAmp_mul_self, norm_inv, Complex.norm_natCast]
+  constructor
+  · simp [v, col_apply, phaseCell_some_none hχ, χ.norm_apply,
+      amp, Fintype.card_ne_zero]
+  · simpa [v, readMass_empty] using readMass_phaseCells [χ] event (Pi.single none 1)
+
+/-- Recombining two Fourier labels before the honest read retains their
+relative phase. For an answer with phase -1 the two contributions cancel. -/
+theorem readBranch_two_labels (χ : AddChar Y ℂ) (y : Y) (v : Option Y → ℂ) :
+    readBranch 0 y (v + phaseCell Y χ *ᵥ v) = (1 + χ y) • readBranch 0 y v := by
+  have linear (a b : Option Y → ℂ) :
+      readBranch 0 y (a + b) = readBranch 0 y a + readBranch 0 y b := by
+    unfold readBranch
+    rw [← Matrix.mulVec_add (cellCompress Y)
+      (fun u : Option Y => if u.getD 0 = y then (cellCompress Y *ᵥ a) u else 0)
+      (fun u : Option Y => if u.getD 0 = y then (cellCompress Y *ᵥ b) u else 0)]
+    apply congrArg (cellCompress Y *ᵥ ·)
+    funext u
+    by_cases h : u.getD 0 = y <;> simp [h, Matrix.mulVec_add]
+  rw [linear, readBranch_phaseCell, add_smul, one_smul]
+
+example (χ : AddChar Y ℂ) (y : Y) (h : χ y = -1) (v : Option Y → ℂ) :
+    readBranch 0 y (v + phaseCell Y χ *ᵥ v) = 0 := by simp [readBranch_two_labels, h]
+
+private noncomputable def bitSign : AddChar (ZMod 2) ℂ where
+  toFun z := if z = 0 then 1 else -1
+  map_zero_eq_one' := by simp
+  map_add_eq_mul' a b := by
+    have dich (t : ZMod 2) : t = 0 ∨ t = 1 := by
+      fin_cases t
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    rcases dich a with rfl | rfl <;> rcases dich b with rfl | rfl <;>
+      simp [show (1 + 1 : ZMod 2) = 0 by decide]
+
+/-- The normalized recombination coefficients of a two-path experiment yield
+joint mass 1/2 for answer 0 and zero for answer 1 on the retained path. -/
+theorem two_path_bit_read :
+    let v : Option (ZMod 2) → ℂ := Pi.single none (1 / 2)
+    let retained := v + phaseCell (ZMod 2) bitSign *ᵥ v
+    readMass 0 {0} retained = 1 / 2 ∧ readMass 0 {1} retained = 0 := by
+  intro v retained
+  have mass : (∑ u, ‖readBranch 0 0 v u‖ ^ 2) = 1 / 8 := by
+    have e := readMass_empty (0 : ZMod 2) ({0} : Finset (ZMod 2)) (1 / 2 : ℂ)
+    simp only [readMass, Finset.sum_singleton, Finset.card_singleton, Nat.cast_one,
+      ZMod.card, Nat.cast_ofNat] at e
+    convert e using 1
+    norm_num
+  have zero : bitSign 0 = 1 := bitSign.map_zero_eq_one
+  have one : bitSign 1 = -1 := by change (if (1 : ZMod 2) = 0 then (1 : ℂ) else -1) = -1; simp
+  simp only [retained, readMass, Finset.sum_singleton, readBranch_two_labels, zero, one,
+    add_neg_cancel, norm_zero, zero_pow (by decide : 2 ≠ 0),
+    one_add_one_eq_two, Pi.smul_apply, smul_eq_mul,
+    norm_mul, mul_pow, ← Finset.mul_sum, mass]
+  norm_num
+
+end SLHDSA.SHAKE128s.AdaptiveFors
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.readBranch_phaseCells
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.occupied_uniform_read
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.readBranch_two_labels
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.two_path_bit_read

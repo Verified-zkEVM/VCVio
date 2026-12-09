@@ -1,0 +1,111 @@
+import VCVio.Quantum.Oracle.ParallelPreimage
+
+open Quantum IPFunctor
+open scoped ENNReal
+
+namespace RuntimeScope
+
+universe u v w uI uA uB uX uBudget
+
+private theorem charge_bound_div {I : Type uI} {P : Endo.{uI,uA,uB} I}
+    {F : I → Type uX} {s : I} {x : IFreeM P F s}
+    {charge : (i : I) → P.A i → ℕ} {g G : ℕ} (hg : 0 < g)
+    (bound : x.IsChargeBound (fun i a => g * charge i a) G) :
+    x.IsChargeBound charge (G / g) := by
+  induction x using IFreeM.inductionOn generalizing G with
+  | pure _ _ => exact IFreeM.isChargeBound_pure _ _
+  | liftBind i a next ih =>
+    rw [IFreeM.isChargeBound_liftBind_iff] at bound ⊢
+    have headBound : charge i a ≤ G / g := (Nat.le_div_iff_mul_le hg).2 (by
+      simpa only [Nat.mul_comm] using bound.1)
+    refine ⟨headBound, fun y => (ih y (bound.2 y)).mono ?_⟩
+    have partition : ((G - g * charge i a) / g + charge i a) * g ≤ G := by
+      rw [Nat.add_mul, Nat.mul_comm (charge i a) g]
+      have h := Nat.div_mul_le_self (G - g * charge i a) g
+      omega
+    have h := (Nat.le_div_iff_mul_le hg).2 partition
+    omega
+
+private theorem port_bound_div {L : LocalSig.{u,v}} {spec : QuantumOracleSpec}
+    {W : QReg → Type w} {A : QReg} {x : QuantumComp L spec W A}
+    {charge : spec.Port → ℕ} {g G : ℕ} (hg : 0 < g)
+    (bound : x.IsQueryChargeBound (fun i => g * charge i) G) :
+    x.IsQueryChargeBound charge (G / g) := by
+  have h : (fun A (cmd : QuantumComp.Cmd L spec A) => cmd.portCharge (fun i => g * charge i)) =
+      (fun A (cmd : QuantumComp.Cmd L spec A) => g * cmd.portCharge charge) := by
+    funext A cmd
+    cases cmd <;> simp [QuantumComp.Cmd.portCharge]
+  have converted := (iff_of_eq (congrArg (fun c =>
+    IFreeM.IsChargeBound (P := QuantumComp.toIPFunctor L spec) x c G) h)).mp bound
+  exact charge_bound_div (P := QuantumComp.toIPFunctor L spec) hg converted
+
+/-- A budgeted ideal-oracle comparison under explicit round and point charges. -/
+theorem charged_preimage_bound {X Y : Type} [Fintype X] [DecidableEq X]
+    [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+    {L : LocalSig.{u,v}} {W : QReg → Type w} {A : QReg}
+    (target : Y) (I : L.Interp) {x : QuantumComp L (qromBatchSpec X Y) W A}
+    {g d G D : ℕ} (hg : 0 < g) (hd : 0 < d)
+    (work : x.IsQueryChargeBound (fun ik => g * ik.2) G)
+    (span : x.IsQueryChargeBound (fun _ => d) D)
+    (ρ : SubState A) (guess : (Σ B, W B) → X) :
+    preimageSearchAdvantage target I x ρ guess ≤ min 1
+      (ENNReal.ofReal ((1 + 2 * Real.sqrt (((D / d : ℕ) : ℝ) * (G / g : ℕ))) ^ 2) /
+        Fintype.card Y) := by
+  have chargedRounds : x.IsQueryChargeBound (fun _ => 1) (D / d) := by
+    apply port_bound_div hd
+    simpa only [Nat.mul_one] using span
+  have rounds := (QuantumComp.isQueryChargeBound_one_iff x _).mp chargedRounds
+  have points := (QuantumComp.isQueryChargeBound_width_iff x _).mp (port_bound_div hg work)
+  exact preimageSearchAdvantage_le_of_isPointBound target I rounds points ρ guess
+
+
+private theorem project_charge_bound {I : Type uI} {P : Endo.{uI,uA,uB} I}
+    {F : I → Type uX} {s : I} {x : IFreeM P F s} {Budget : Type uBudget}
+    {canRoll : (i : I) → P.A i → Budget → Prop}
+    {roll : (i : I) → P.A i → Budget → Budget}
+    (project : Budget → ℕ) (charge : (i : I) → P.A i → ℕ)
+    (enough : ∀ i a b, canRoll i a b → charge i a ≤ project b)
+    (spent : ∀ i a b, canRoll i a b → project (roll i a b) ≤ project b - charge i a)
+    {budget : Budget} (bound : x.IsRollBound budget canRoll roll) :
+    x.IsChargeBound charge (project budget) := by
+  induction x using IFreeM.inductionOn generalizing budget with
+  | pure _ _ => exact IFreeM.isChargeBound_pure _ _
+  | liftBind i a next ih =>
+    rw [IFreeM.isRollBound_liftBind_iff] at bound
+    rw [IFreeM.isChargeBound_liftBind_iff]
+    exact ⟨enough i a budget bound.1,
+      fun outcome => (ih outcome (bound.2 outcome)).mono (spent i a budget bound.1)⟩
+
+/-- A joint pathwise budget on work and depth implies the corresponding preimage bound. -/
+theorem joint_budget_preimage_bound {X Y : Type} [Fintype X] [DecidableEq X]
+    [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+    {L : LocalSig.{u,v}} {W : QReg → Type w} {A : QReg}
+    (target : Y) (I : L.Interp) {x : QuantumComp L (qromBatchSpec X Y) W A}
+    (work depth : ∀ B, QuantumComp.Cmd L (qromBatchSpec X Y) B → ℕ)
+    {g d G D : ℕ} (hg : 0 < g) (hd : 0 < d)
+    (workPays : ∀ (B : QReg) (c : QuantumComp.Cmd L (qromBatchSpec X Y) B),
+      c.portCharge (fun (ik : Unit × ℕ) => g * ik.2) ≤ work B c)
+    (depthPays : ∀ (B : QReg) (c : QuantumComp.Cmd L (qromBatchSpec X Y) B),
+      c.portCharge (fun _ => d) ≤ depth B c)
+    (budget : x.IsRollBound (G, D)
+      (fun B c b => work B c ≤ b.1 ∧ depth B c ≤ b.2)
+      (fun B c b => (b.1 - work B c, b.2 - depth B c)))
+    (ρ : SubState A) (guess : (Σ B, W B) → X) :
+    preimageSearchAdvantage target I x ρ guess ≤ min 1
+      (ENNReal.ofReal ((1 + 2 * Real.sqrt (((D / d : ℕ) : ℝ) * (G / g : ℕ))) ^ 2) /
+        Fintype.card Y) := by
+  refine charged_preimage_bound target I hg hd ?_ ?_ ρ guess
+  · exact project_charge_bound (P := QuantumComp.toIPFunctor L (qromBatchSpec X Y))
+      Prod.fst (fun _ c => c.portCharge (fun (ik : Unit × ℕ) => g * ik.2))
+      (fun B c _ h => (workPays B c).trans h.1)
+      (fun B c b _ => Nat.sub_le_sub_left (workPays B c) b.1) budget
+  · exact project_charge_bound (P := QuantumComp.toIPFunctor L (qromBatchSpec X Y))
+      Prod.snd (fun _ c => c.portCharge (fun _ => d))
+      (fun B c _ h => (depthPays B c).trans h.2)
+      (fun B c b _ => Nat.sub_le_sub_left (depthPays B c) b.2) budget
+
+#print axioms joint_budget_preimage_bound
+
+#print axioms charged_preimage_bound
+
+end RuntimeScope
