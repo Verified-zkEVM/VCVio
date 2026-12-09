@@ -153,11 +153,16 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/Internal.lean`: deterministic internal algorithms following the FIPS
   decomposition.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
-- `LatticeCrypto/MLKEM/Security.lean`: IND-CPA and IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
 - `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
   noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
   and support certificates (`support_distr_mlkemMLWEKeys_subset`,
   `support_distr_mlkemMLWEEnc_subset`); no hardness is proved.
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
+  noise, built on the `KPKE` cores) and its one-time IND-CPA bound
+  `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
+  of two named reductions, with their query counts. Nothing is proved about the seed-expanded
+  FIPS 203 K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
