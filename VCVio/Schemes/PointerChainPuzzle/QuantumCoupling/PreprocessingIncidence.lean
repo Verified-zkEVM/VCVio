@@ -49,15 +49,6 @@ noncomputable def preprocessingIncidenceReal (b n m : ℕ) : ℝ :=
 theorem preprocessingIncidenceReal_nonneg (b n m : ℕ) :
     0 ≤ preprocessingIncidenceReal b n m := ENNReal.toReal_nonneg
 
-/-- The real incidence coefficient has the same explicit cardinality formula. -/
-theorem preprocessingIncidenceReal_eq (b n m : ℕ) :
-    preprocessingIncidenceReal b n m =
-      (Fintype.card (Bytes 16) : ℝ)⁻¹ *
-        ((Fintype.card (Bytes b) : ℝ)⁻¹ + solvePoints n m / Fintype.card (Bytes 32)) := by
-  unfold preprocessingIncidenceReal preprocessingIncidence
-  rw [ENNReal.toReal_mul, ENNReal.toReal_add (by finiteness) (by finiteness)]
-  simp only [ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_div]
-
 /-- Converting the real incidence coefficient to an extended nonnegative real is exact. -/
 theorem ofReal_preprocessingIncidenceReal (b n m : ℕ) :
     ENNReal.ofReal (preprocessingIncidenceReal b n m) = preprocessingIncidence b n m :=

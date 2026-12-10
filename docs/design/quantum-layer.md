@@ -417,14 +417,14 @@ comparison are proved below. The recovery theorem assumes a syntactic bound on e
 branch's total number of rounds. A theorem for success before a deadline in an otherwise
 longer-running quantum program needs a separate truncation argument.
 
-For planning, the coarse event-distance hybrid would contribute
-`4 * q * sqrt (k * hitBound)`. Both parts of `hitBound` matter. With `n ≥ 2`, `q ≈ solvePoints ≈ 2^60`,
-`k = 2^40`, `|S| = 2^256` and `b = 32`, the state term `solvePoints/|S| ≈ 2^-196`
-dominates the link term `1/|L| = 2^-256`; the coarse contribution is about `2^-16`.
-At `b = 16`, the link term makes that coarse estimate vacuous. The proved bound instead
-accumulates square-root probabilities and squares once, giving an online contribution about
-`2^-34` at `b = 32`, before the separate collision and preprocessing terms. These estimates
-illustrate the bound's dependence on the resources; they are not a parameter recommendation.
+Both parts of `hitBound` matter. With `n ≥ 2`, `q ≈ solvePoints ≈ 2^60`, `k = 2^40`,
+`|S| = 2^256` and `b = 32`, the state term `solvePoints/|S| ≈ 2^-196` dominates the link term
+`1/|L| = 2^-256`. An event-distance hybrid that converts each round's root error to an event
+error would charge `4 * q * sqrt (k * hitBound)`, about `2^-16` here and vacuous at `b = 16`.
+The proved bound accumulates square-root probabilities and squares once, giving an online
+contribution about `2^-34` at `b = 32`, before the separate collision and preprocessing terms.
+These estimates illustrate the bound's dependence on the resources; they are not a parameter
+recommendation.
 
 The proved recovery bound is uniform in the input-length limit: its error terms depend on
 query resources and state/link widths, while the window appears in the oracle and adversary
@@ -459,7 +459,7 @@ unconditionally. Conditioning those words on collision-freedom would invalidate 
 argument needed by a quantum hybrid over the programmed game.
 
 `qromDelayAdvantage_quantumWindowScheme_le_programmed` transfers this bound to the actual
-quantum scheme experiment, with a separate `min 1` corollary. In its programmed game, both
+quantum scheme experiment. In its programmed game, both
 preprocessing and online execution use the same completed programmed oracle; the actual
 retained preprocessing register and classical state persist. No query budget or losslessness
 assumption is needed for this comparison. Replacing preprocessing by a run against the base
@@ -470,7 +470,7 @@ The collision allowance is independent of the finite byte-window length. The adv
 has the explicit window scope and structured public puzzles. The resource-bounded quantum
 analysis of that programmed game gives the recovery theorem below.
 
-### 19. Finite-window rank security with preprocessing
+### 17. Finite-window rank security with preprocessing
 
 `PointerChainPuzzle.LeanSeal.qromDelayAdvantage_quantumWindowScheme_le_of_preprocessing`
 bounds recovery in the actual three-phase experiment. Write `S = |Bytes 32|`, `L = |Bytes b|`,
@@ -496,8 +496,7 @@ and `rankDelayBound` is the uncapped combined bound. The theorem assumes `n ≠ 
 `b ≤ 32`, and a window containing all honest hash inputs.
 `qromDelaySecure_quantumWindowScheme` establishes the
 `QROMDelaySecure` predicate for every adversary admitted by the corresponding `DelayBudget`.
-The width-only wrapper remains available. Its corollary
-`qromDelaySecure_quantumWindowScheme_min_width_points` replaces the width parameter by
+The corollary `qromDelaySecure_quantumWindowScheme_min_width_points` replaces the width parameter by
 `min budget.onlineWidth budget.onlinePoints`, with the same adversary class and hypotheses.
 This uses the fact that a total point budget bounds every individual width; it does not
 prove a round-times-total-points refinement of the rank hybrid. Retained classical and
@@ -542,9 +541,9 @@ preprocessing with bounded classical or quantum advice is also separate. The CFH
 compressed oracles and their changing-property prerequisites are independent of this direct
 hybrid proof.
 
-### 20. Concrete finite-window query estimates
+### 18. Concrete finite-window query estimates
 
-These examples evaluate the exact construction's proved bound in §19, with `S = 2^256`,
+These examples evaluate the exact construction's proved bound in §17, with `S = 2^256`,
 `A = 2^128`, `L = 2^(8b)`, `P = n*(m+3)+1`, and
 `r = keyRound n m - 1 = n*(m+2)`. Each has `n ≥ 2`, so both online incidence terms apply.
 They use the preprocessing premise `rpre * Qpre ≤ 2^100`, evaluated at its upper endpoint.

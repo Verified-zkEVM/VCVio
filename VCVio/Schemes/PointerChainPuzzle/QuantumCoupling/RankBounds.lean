@@ -25,12 +25,6 @@ namespace PointerChainPuzzle.LeanSeal
 
 universe u v
 
-private theorem uniform_average_const {Ω : Type*} [Fintype Ω] [Nonempty Ω] (a : ℝ≥0∞) :
-    ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * a = a := by
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _), one_mul]
-
 /-- The online rank-hybrid error before the separate path-input collision allowance.
 The root probability is accumulated across rounds and squared once at the end. -/
 @[expose]
@@ -145,13 +139,12 @@ theorem sqrt_averageRankHybridSuccess_le_succ (I : L.Interp)
     exact (average_resample (fun v : PathValue n m ↦ v.rho ≤ h ∨ v = .commit)
       (rankHybridSuccess I hb hB salt x z H programs ρ (h + 1))).symm
   have he : (∑ _W : PathValue n m → Bytes 32, c * err) = err :=
-    uniform_average_const err
+    Quantum.average_const err
   change (∑ W, c * p W) ^ (2⁻¹ : ℝ) ≤
     (∑ W, c * a W) ^ (2⁻¹ : ℝ) + (∑ _W : PathValue n m → Bytes 32, c * err) ^ (2⁻¹ : ℝ)
     at hh
   rw [hp, ha, he] at hh
   exact hh
-
 
 /-- Accumulate root probabilities through the online round budget. The last hybrid leaves
 its key uniformly fresh, and no intermediate step converts a root error to an event error. -/

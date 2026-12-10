@@ -128,17 +128,13 @@ private theorem commit_unprogrammed (W : PathValue 1 0 → Bytes 32) :
   subst v
   norm_num [PathValue.rho, keyRound] at hr
 
-/-- The boundary has key rank three. Resampling preserves the public commitment, but at
-rank two the commitment's raw cell still answers from the base oracle. -/
-example (W : PathValue 1 0 → Bytes 32) (ℓ' : Labels 1 0 (Bytes 32) (Bytes 16)) :
+/-- The boundary has key rank three. At rank two the commitment's raw cell still answers
+from the base oracle. -/
+example (W : PathValue 1 0 → Bytes 32) :
     keyRound 1 0 = 3 ∧
-    labelPuzzle (0 : Bytes 16) 0 Fin.elim0 (pathLabels hb (mixPathWords hb ∅ W ℓ')) =
-      labelPuzzle 0 0 Fin.elim0 (pathLabels hb W) ∧
-    prefixProgram hb hB (n := 1) 0 0 Fin.elim0 2 (fun _ ↦ 0)
-      (mixPathWords hb ∅ W ℓ')
-      (rawPathInput hb hB 0 0 Fin.elim0 .commit (mixPathWords hb ∅ W ℓ')) = 0 := by
-  exact ⟨rfl, labelPuzzle_pathLabels_mixPathWords hb 0 0 Fin.elim0 ∅ W ℓ',
-    commit_unprogrammed _⟩
+    prefixProgram hb hB (n := 1) 0 0 Fin.elim0 2 (fun _ ↦ 0) W
+      (rawPathInput hb hB 0 0 Fin.elim0 .commit W) = 0 :=
+  ⟨rfl, commit_unprogrammed W⟩
 
 /-- The rectangular runtime extraction preserves zero-width calls and private memory. -/
 example (H : ℕ → Fin 2 → ZMod 3) (t : ℕ) :

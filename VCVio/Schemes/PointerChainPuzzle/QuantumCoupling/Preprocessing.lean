@@ -53,12 +53,6 @@ private theorem uniform_sum_prod {A C : Type*} [Fintype A] [Fintype C]
     (Or.inl (ENNReal.natCast_ne_top _))]
   ring
 
-private theorem uniform_sum_const {A : Type*} [Fintype A] [Nonempty A] (a : ℝ≥0∞) :
-    ∑ _x : A, (Fintype.card A : ℝ≥0∞)⁻¹ * a = a := by
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _), one_mul]
-
 /-- The exact construction's query-bounded preprocessing error, combined with online recovery
 and the single path-input collision allowance. The raw byte-window length does not occur. -/
 @[expose]
@@ -122,8 +116,8 @@ private theorem referenceSample_le (hb : b ≤ 32) (hn : n < 2 ^ 32)
               (adv.online pre.1 pre.2) _
               (fun P ↦ (honline pre.1 pre.2 P).1)
               (fun P ↦ (honline pre.1 pre.2 P).2) hkey
-          _ = _ := uniform_sum_const _
-      _ = _ := uniform_sum_const _
+          _ = _ := Quantum.average_const _
+      _ = _ := Quantum.average_const _
   unfold referenceSample
   simp only [← ENNReal.tsum_mul_left]
   rw [← tsum_fintype (L := SummationFilter.unconditional (Challenge b n m)),

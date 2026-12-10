@@ -37,7 +37,7 @@ The layer is the subject of issue #706. Open questions and planned work are in
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
   shared oracle memory and key-only recovery experiments; the exact pointer-chain encoding over
-  finite byte windows, with complete raw-table encodings.
+  finite byte windows, with complete raw-table encodings and exact finite-window rank security.
 
 ## The layers
 

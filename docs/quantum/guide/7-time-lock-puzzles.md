@@ -166,7 +166,7 @@ branches charges it once. The path-input collision allowance `P²/S` stays outsi
 no hidden word is conditioned on collision-freedom.
 
 Salt-free later accumulator inputs constrain two independent fresh 32-byte state labels,
-which suffice for their incidence bound. See the [rank-security specification](../../design/quantum-layer.md#19-finite-window-rank-security-with-preprocessing)
+which suffice for their incidence bound. See the [rank-security specification](../../design/quantum-layer.md#17-finite-window-rank-security-with-preprocessing)
 for the separate oracle-family cases.
 
 `quantumWindowDerive` exposes honest key derivation without the commitment check.
@@ -174,8 +174,9 @@ for the separate oracle-family cases.
 and `evalDist_quantumWindowDerive_genWith` gives the point-mass law at the actual generated
 key for every fixed raw oracle and honest generation coins. The checked solver makes one
 extra commitment-validation call. The security threshold uses the key's own round. These
-laws connect the honest quantum program to that clock; they do not yet package it as a
-full two-phase adversary witnessing a universal sharpness statement.
+laws connect the honest quantum program to that clock; they are not packaged as a full
+two-phase adversary witnessing a universal sharpness statement.
+
 The following examples use $r_{\mathrm{pre}}Q_{\mathrm{pre}}\le 2^{100}$ and
 `r = keyRound n m - 1`. Maximum work means `n = 2^20`, `m = 2^40`; moderate depth means
 `n = 2`, `m = 2^29 - 2`.
@@ -194,7 +195,7 @@ about `2^-117` and `2^-97`. The width cap is an explicit premise, not a conseque
 total-query budget or of the Lean theorem. The larger quantum error has an extra depth
 factor; no matching attack on the truncated-link term is established here.
 
-The [detailed parameter table](../../design/quantum-layer.md#20-concrete-finite-window-query-estimates)
+The [detailed parameter table](../../design/quantum-layer.md#18-concrete-finite-window-query-estimates)
 gives the exact schedules and assumptions, honest path-point counts, and separate collision
 and preprocessing cross terms.
 The bound is independent of the chosen finite window length. It concerns structured public

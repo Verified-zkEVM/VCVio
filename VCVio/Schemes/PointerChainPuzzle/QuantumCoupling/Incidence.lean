@@ -6,7 +6,6 @@ Authors: Quang Dao, Alexander Hicks
 
 module
 public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling
-import VCVio.Schemes.PointerChainPuzzle.LeanSealDelay
 
 /-!
 # Incidence of raw pointer-chain inputs

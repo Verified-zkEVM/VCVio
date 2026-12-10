@@ -182,7 +182,6 @@ theorem run_rankHybridSchedule_update_key (I : L.Interp)
   simp only [PathValue.rho_key] at hh
   omega
 
-
 /-- Endpoint recovery with a fixed base oracle, public challenge coordinates and rank cutoff.
 The hidden key is the same raw path word that determines the programmed key response. -/
 @[expose]
@@ -275,11 +274,7 @@ theorem averageRankHybridSuccess_last_le (I : L.Interp)
       apply Finset.sum_le_sum
       intro W _
       exact mul_le_mul le_rfl (hi W) bot_le bot_le
-    _ = _ := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _), one_mul]
-
+    _ = _ := Quantum.average_const _
 
 omit [NeZero n] in
 private theorem pointerHitBound_ne_top : hitBound n m (Bytes 32) (Bytes b) ≠ ⊤ := by
