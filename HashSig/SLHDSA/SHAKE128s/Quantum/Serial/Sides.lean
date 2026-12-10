@@ -11,6 +11,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Rows
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedDeviation
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedSecurity
 public import VCVio.Quantum.Comp.HistoryEffectHybrid
+import ToMathlib.NumberTheory.Harmonic.Defs
 
 /-!
 # The serial bound: the FORS side and the effect hybrid
