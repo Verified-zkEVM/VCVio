@@ -27,6 +27,7 @@ public import ToMathlib.Data.ByteArray
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
+public import ToMathlib.Data.ENNReal.HarmonicStep
 public import ToMathlib.Data.ENNReal.NatCast
 public import ToMathlib.Data.ENNReal.SumSquares
 public import ToMathlib.Data.ENNReal.TsumDistrib
@@ -76,6 +77,7 @@ public import ToMathlib.MeasureTheory.Measure.UniformTable.Adaptive
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Bounds
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
+public import ToMathlib.NumberTheory.Harmonic.Defs
 public import ToMathlib.Order.RelClasses
 public import ToMathlib.OrderEnrichedCategory
 public import ToMathlib.Probability.Divergence.Renyi
