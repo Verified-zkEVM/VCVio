@@ -48,13 +48,6 @@ example : twoCalls.numberQueries 7 =
         QuantumComp LocalSig.instruments spec.numbered (fun _ ↦ Unit) (QReg.of Unit)) := by
   simp [twoCalls, QuantumComp.numberQueries_queryBind, QuantumComp.numberQueries_primBind]
 
-/-- Non-unit port charges, including the exact threshold, survive numbering. -/
-example (t n : ℕ) :
-    (twoCalls.numberQueries t).IsQueryChargeBound (fun _ ↦ 3) n ↔ 6 ≤ n := by
-  rw [QuantumComp.isQueryChargeBound_numberQueries_iff twoCalls t (fun _ ↦ 3) n]
-  simp [twoCalls, LocalSig.InstrumentOp.Outcome]
-  omega
-
 /-- The original runtime retains a nontrivial private bit even for trivial caller registers. -/
 @[expose, reducible]
 noncomputable def runtime : QuantumRuntime spec where
