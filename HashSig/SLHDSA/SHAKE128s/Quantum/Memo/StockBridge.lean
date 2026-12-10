@@ -27,9 +27,8 @@ framed stock overlay.
 * **Signing congruence.** A signing request whose framed message does not memoize to `key`
   (`signingAlias memo key (.inr request) = false`) reads the same digest from any two base tables
   that agree off the `PRF_msg` slice of `key` and the public seed
-  (`signingResult_reference_eq_of_signingAlias_eq_false`). In particular signing over a raw table
-  and over its framed patch agree there (`signingResult_reference_framedPatch_eq`). Signing reads
-  the memo only at framed messages, whose leading byte is zero
+  (`signingResult_reference_eq_of_signingAlias_eq_false`). Signing reads the memo only at framed
+  messages, whose leading byte is zero
   (`signingResult_eq_of_frame_memo_eq`, `signingAlias_eq_of_frame_memo_eq`).
 * **The stopped stock run.** The full canonical win mass of the stock game is at most the
   acceptance mass, at the stock table, of the public-setup run stopped before the first signing
@@ -81,17 +80,6 @@ theorem signingResult_reference_eq_of_signingAlias_eq_false (setup : Setup)
     (fun frame hf he => by simp [signingAlias, hf, he] at safe)
   unfold signingResult
   rw [h]
-
-/-- **Signing over a framed patch.** At a request that is not a signing alias of `key`, signing
-over a raw table and over its framed patch at `key` agree. -/
-theorem signingResult_reference_framedPatch_eq (setup : Setup) (served : List HashOutput)
-    (tape base : Bytes → HashOutput) (memo : Bytes → Digest) (key : Digest) (request : Message)
-    (safe : signingAlias (X := X) memo key (.inr request) = false) :
-    signingResult memo setup
-        (reference setup served (framedPatch tape key setup.publicSeed base)) request =
-      signingResult memo setup (reference setup served base) request :=
-  signingResult_reference_eq_of_signingAlias_eq_false setup served _ _ memo key request
-    (fun _ out => framedPatch_of_not_randomizerInput tape key setup.publicSeed base out) safe
 
 /-- Signing reads the memo only at framed messages, whose leading byte is zero. -/
 theorem signingResult_eq_of_frame_memo_eq (setup : Setup) (table : Bytes → HashOutput)
@@ -154,28 +142,6 @@ theorem mem_fullWireEvent_iff (setup : Setup) (base : Bytes → HashOutput)
 
 /-- The public setup of a setup: the PRF key replaced by the public seed. -/
 @[expose] def Setup.toPublic (setup : Setup) : Setup := { setup with prf := setup.publicSeed }
-
-/-- The public setup of `⟨key, seed, table⟩` is `⟨seed, seed, table⟩`. -/
-@[simp] theorem Setup.toPublic_mk (key seed : Digest) (table : Cells × Padding) :
-    (⟨key, seed, table⟩ : Setup).toPublic = ⟨seed, seed, table⟩ :=
-  rfl
-
-/-- The PRF key of the public setup is the public seed. -/
-@[simp] theorem Setup.toPublic_prf (setup : Setup) : setup.toPublic.prf = setup.publicSeed :=
-  rfl
-
-/-- The public setup keeps the public seed. -/
-@[simp] theorem Setup.toPublic_publicSeed (setup : Setup) :
-    setup.toPublic.publicSeed = setup.publicSeed :=
-  rfl
-
-/-- The public setup keeps the cells and padding. -/
-@[simp] theorem Setup.toPublic_table (setup : Setup) : setup.toPublic.table = setup.table :=
-  rfl
-
-/-- The public setup keeps the public key, which does not read the PRF key. -/
-@[simp] theorem Setup.toPublic_pk (setup : Setup) : setup.toPublic.pk = setup.pk :=
-  rfl
 
 open Classical in
 /-- **The stopped stock run.** For a good setup `⟨key, seed, cells⟩`, a signing tape and a table,
