@@ -47,11 +47,13 @@ def unstoppedWeight (wt : ∀ b : H × (Σ B, Z B), Matrix (b.2.1 × D) (b.2.1 �
   | (h, ⟨B, .inl z⟩) => wt (h, ⟨B, z⟩)
   | (_, ⟨_, .inr _⟩) => fun _ => 0
 
+/-- An ordinary leaf keeps its original weight. -/
 @[simp]
 theorem unstoppedWeight_inl (wt : ∀ b : H × (Σ B, Z B), Matrix (b.2.1 × D) (b.2.1 × D) ℂ → ℝ≥0∞)
     (h : H) (B : QReg) (z : Z B) :
     unstoppedWeight D wt (h, ⟨B, .inl z⟩) = wt (h, ⟨B, z⟩) := rfl
 
+/-- A stopped leaf has weight zero. -/
 @[simp]
 theorem unstoppedWeight_inr (wt : ∀ b : H × (Σ B, Z B), Matrix (b.2.1 × D) (b.2.1 × D) ℂ → ℝ≥0∞)
     (h : H) (B : QReg) (ρ : Matrix (B × D) (B × D) ℂ) :

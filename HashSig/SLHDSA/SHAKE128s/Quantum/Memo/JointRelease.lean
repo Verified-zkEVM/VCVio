@@ -334,7 +334,7 @@ charges of the signing calls are at most their release weights.
 Both sides are sums over the signing arrivals and the digest branches of their reads. At a fixed
 arrival and branch, the state and the released rows depend on the cells only through coordinates
 available at the arrival's ledger (`projectedPrefix_branch_redraw`, `signBranch_fst`), and the
-state has no component along `|φ₀⟩` (`projectedPrefix_branch_mul_uniformAt_eq_zero`), so
+state has no component along `|φ₀⟩` (`potential_projectedPrefix_branch_uniformAt_eq_zero`), so
 `sum_re_trace_releasedTargets_le` applies. -/
 theorem sum_releaseCharge_le_sum_releaseWeight (prf publicSeed : Digest) (padding : Padding)
     (memo : Bytes → Digest) {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}

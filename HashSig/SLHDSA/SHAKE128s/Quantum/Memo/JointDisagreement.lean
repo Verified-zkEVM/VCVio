@@ -8,7 +8,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.StopBeforeQuery
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
+import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.AverageHybrid

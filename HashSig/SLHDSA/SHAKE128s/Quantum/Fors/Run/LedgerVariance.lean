@@ -16,7 +16,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Variance
 independent raw digest reads from the empty served ledger, centred at its exact mean
 `μ₀ = liveMean s []`. For `s ≤ 2⁶⁴` it is at most `2⁻²⁹⁴` (`ledgerVariance_le`); the bound
 behind it is `T₂₈(2) / 2³⁹⁹ ≈ 2⁻³¹⁵·²`. The expected positive excess of the ledger mean over
-`μ₀` is at most `√(ledgerVariance s) ≤ 2⁻¹⁴⁷` (`disclosureAverage_ledgerExcess_le`).
+`μ₀` is at most `√(ledgerVariance s)` (`disclosureAverage_ledgerExcess_le_sqrt`), which is at
+most `2⁻¹⁴⁷` (`sqrt_ledgerVariance_le`).
 -/
 
 public section
@@ -57,12 +58,5 @@ theorem disclosureAverage_ledgerExcess_le_sqrt (s : ℕ) :
   rcases le_total (meanCandidatePotential liveParse 0 d - liveMean s []) 0 with h | h
   · rw [max_eq_right h, zero_pow two_ne_zero]; positivity
   · rw [max_eq_left h]
-
-/-- The expected positive excess of the ledger mean over `μ₀` is at most `2⁻¹⁴⁷`. -/
-theorem disclosureAverage_ledgerExcess_le {s : ℕ} (hs : s ≤ 2 ^ 64) :
-    disclosureAverage liveParse
-        (fun d => max (meanCandidatePotential liveParse 0 d - liveMean s []) 0) s
-        (servedDisclosures []) ≤ 1 / 2 ^ 147 :=
-  (disclosureAverage_ledgerExcess_le_sqrt s).trans (sqrt_ledgerVariance_le hs)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

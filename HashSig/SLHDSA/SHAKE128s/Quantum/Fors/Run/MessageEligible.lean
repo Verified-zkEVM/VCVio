@@ -146,13 +146,13 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_projectedDirectKraus_le {κ : �
     exact hσ.mul_mul_conjTranspose_same _
   have split : MatrixMap.conj (projectedDirectKraus D address setup served) σ =
       MatrixMap.conj (AdditiveOracle.overlayCompressedKraus address
-        (openOverlay D address setup served)) (MatrixMap.conj G σ) := by
+        (openTableBits D address setup served)) (MatrixMap.conj G σ) := by
     rw [projectedDirectKraus, MatrixMap.conj_mul, LinearMap.comp_apply]
   have hcomm : Commute (goodProjector T) score :=
     commute_goodProjector_kappaDatabaseScoreFactor_messageEligible setup separated served c κ
       parse τ n d
   have h := rpow_inv_two_kappaDatabaseScorePotential_overlayCall_eligible_le hκ address
-    (openOverlay D address setup served) parse τ n d eligible hGσ
+    (openTableBits D address setup served) parse τ n d eligible hGσ
   dsimp only at h
   rw [AdditiveOracle.branch_run₂_overlayCall_compressedRuntime, ← split] at h
   have half : (0 : ℝ) ≤ 2⁻¹ := by norm_num

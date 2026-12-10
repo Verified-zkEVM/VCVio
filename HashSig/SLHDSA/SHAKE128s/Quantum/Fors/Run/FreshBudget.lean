@@ -259,17 +259,4 @@ theorem kappaLiveValue_fresh_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
   rw [tsum_prod'] at bound
   simpa only [ENNReal.tsum_mul_left, p, value] using bound
 
-/-- A fresh signing request preserves the live continuation bound after
-averaging over its nonce and the actual instrument replies. -/
-theorem liveValue_fresh_le
-    (valid : m.frame = some f.val) (absent : c f.val = none)
-    (cap : n + 1 ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
-    (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult,
-      ((liveBudget scope r n c' (referenceLedger (QuantumGame.Address B) (.inr m) z h)
-        (deferredPortPost inside setup (.inr m) W e c' h ρ z)).bound liveRate r) ^ (2 : ℝ)) ≤
-      ((liveBudget scope r (n + 1) c h ρ).bound liveRate r) ^ (2 : ℝ) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
-    kappaLiveValue_fresh_le inside setup scope m W e r n c h ρ f ⟨one_pos, le_rfl⟩ valid absent
-      cap live
-
 end SLHDSA.SHAKE128s.CanonicalOverlay
