@@ -1,6 +1,7 @@
 # 7. Quantum time-lock puzzle experiments
 
-Covers: honest generation, quantum preprocessing and retained memory. Includes the exact finite-window raw encoding.
+Covers: honest generation, quantum preprocessing, retained memory, and the exact
+finite-window raw encoding.
 Read first: [programs and runtimes](4-programs-and-runtimes.md) and [the QROM](5-qrom.md).
 
 ## A challenge generated between two adversary phases
@@ -78,7 +79,7 @@ laws and budgets directly.
 
 The exact pointer-chain construction has ordinary hash chains, an accumulator and a public
 commitment, in addition to masked links. `PointerChainPuzzle.LeanSeal.quantumWindowScheme`
-gives its honest algorithms a concrete quantum-oracle interface. A resource-bounded quantum recovery theorem requires additional rank-cutoff analysis.
+gives its honest algorithms a concrete quantum-oracle interface.
 
 The raw input register is `ByteArray.Bounded`: every byte string up to the stated maximum
 length. It includes malformed encodings and inputs outside the six typed hash domains.
@@ -92,18 +93,11 @@ The raw interface supplies `quantumWindowScheme`, the injective honest-input enc
 `simulateQ_windowScheme_gen` and `simulateQ_windowScheme_solve`. The raw
 query signature retains all adversary registers throughout.
 
-Separately, `windowTableEquiv` splits that table into typed answers, fixed mask tails and
-all outside-image answers. `sampledDelayLawWith_quantumWindowScheme` transports the complete
-experiment through this bijection, and `qromDelayAdvantage_quantumWindowScheme` specializes
-it to key recovery. These standalone encoding laws retain the answering table jointly with
-the transcript and require no query budget. These table-splitting laws are separate from the raw
-encoding interface.
-
 The honest generator and checked solver agree with the source leanSeal algorithms for
 every fixed byte-answer function, restricted to the window. The public puzzle is the
 existing structured `PointerChainPuzzle.LeanSeal.Puzzle` type. Transport to serialized public
-puzzles and a statement for arbitrary serialized solver inputs remain separate; the honest oracle-input
-encoding alone does not establish that wire interface.
+puzzles and a statement for arbitrary serialized solver inputs are not covered; the honest
+oracle-input encoding alone does not establish that wire interface.
 
 `quantumWindowDerive` exposes honest key derivation without the commitment check.
 `isTotalQueryBound_quantumWindowDerive` gives its `keyRound n m = n*(m+2)+1` round bound,
@@ -124,4 +118,3 @@ oracle initializations:
 | key recovery with arbitrary preprocessing and the classical generator average | `delayAdvantage_ofClassicalGenerator` |
 | the joint delay observation and the classical average of online observations | `delayLawWith_withoutPreprocessing_ofClassicalGenerator` |
 | key recovery and the classical average of online key guesses | `delayAdvantage_withoutPreprocessing_ofClassicalGenerator` |
-| the finite-window pointer puzzle experiment and full raw-table completion | `PointerChainPuzzle.LeanSeal.sampledDelayLawWith_quantumWindowScheme` |

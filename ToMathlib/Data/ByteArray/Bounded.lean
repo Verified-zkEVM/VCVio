@@ -28,7 +28,7 @@ abbrev Bounded (B : ℕ) := {x : ByteArray // x.size ≤ B}
 
 namespace Bounded
 
-variable {B C : ℕ}
+variable {B : ℕ}
 
 instance : DecidableEq (Bounded B) := inferInstanceAs (DecidableEq {x : ByteArray // x.size ≤ B})
 
@@ -39,9 +39,6 @@ def toByteArray (x : Bounded B) : ByteArray := x.val
 /-- Forgetting the bound is injective. -/
 theorem toByteArray_injective : Function.Injective (toByteArray (B := B)) :=
   fun _ _ h ↦ Subtype.ext h
-
-/-- The retained byte array satisfies the bound. -/
-theorem size_toByteArray_le (x : Bounded B) : x.toByteArray.size ≤ B := x.property
 
 /-- Bounded byte arrays are their exact length together with that many bytes. -/
 @[expose]
@@ -66,14 +63,6 @@ instance : Finite (Bounded B) := by
 noncomputable instance : Fintype (Bounded B) := Fintype.ofFinite _
 
 instance : Inhabited (Bounded B) := ⟨⟨ByteArray.empty, by simp⟩⟩
-
-/-- A byte array in a smaller window remains the same byte array in a larger window. -/
-@[expose]
-def widen (h : B ≤ C) (x : Bounded B) : Bounded C := ⟨x.val, x.property.trans h⟩
-
-@[simp]
-theorem toByteArray_widen (h : B ≤ C) (x : Bounded B) :
-    (widen h x).toByteArray = x.toByteArray := rfl
 
 end Bounded
 end ByteArray
