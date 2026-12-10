@@ -14,9 +14,10 @@ public import VCVio.Quantum.Foundations.ProjectedDisagreement
 # Steps of the projected reference against its history potential
 
 The projected reference (`projectedSteps`) pays the weight that its direct calls move outside the
-good projector out of the history potential `Ψ_h = (1 - G_h) + λ O_h` (`projectedPotential`).
-Here `G_h` is the good projector of the targets at the ledger `h`, `O_h` the occupancy of the
-rows at unreleased parents and `λ = releaseConstant`. The potential vanishes on the empty
+good projector out of the history potential `Ψ_h = (1 - G_h) + λ O_hᴴ O_h` (`projectedPotential`).
+Here `G_h` is the good projector of the targets at the ledger `h`, `O_h` the occupancy factor of
+the rows at unreleased parents (`occupancyFactor`), whose Gram matrix `O_hᴴ O_h` counts their
+occupied cells, and `λ = releaseConstant`. The potential vanishes on the empty
 database (`potential_projectedPotential_kronecker_single_empty`).
 
 * **Direct step.** The projection followed by the open-overlay call moves weight out of the good
@@ -32,11 +33,10 @@ database (`potential_projectedPotential_kronecker_single_empty`).
   (`releaseWeight_add_potential_signKraus_le`). `releaseWeight_inr_eq_sum` and
   `releaseCharge_inr_eq_sum` write both as sums over the digest branches of the signing read.
 
-`stockKraus` gives the Kraus operators of a stock runtime over the same compressed oracle, and
-`krausWeight_projectedKraus_sub_stockKraus_le` bounds the difference at a direct call by the
-weight outside the good projector plus four times the weight on the joint points; for stock tables
-agreeing with the open table off any set of points, four times the weight on that set
-(`krausWeight_projectedKraus_sub_stockKraus_le_of_agree`).
+`stockKraus` gives the Kraus operators of a stock runtime over the same compressed oracle. For
+stock tables agreeing with the open table off a set of points,
+`krausWeight_projectedKraus_sub_stockKraus_le_of_agree` bounds the difference at a direct call by
+the weight outside the good projector plus four times the weight on that set.
 -/
 
 public section
@@ -167,9 +167,10 @@ theorem releaseConstant_le_transitionConstant : releaseConstant ≤ transitionCo
     nlinarith [Real.sqrt_nonneg ((2 : ℝ)⁻¹ ^ 128)]
   exact div_le_div_of_nonneg_right (le_mul_of_one_le_left (by positivity) hone) hden
 
-/-- The history potential `Ψ_h = (1 - G_h) + λ O_h` of the projected reference, as the stacked
-operator `[1 - G_h; √λ O_h]`: the weight outside the good projector of the targets at the ledger,
-plus `releaseConstant` times the occupancy of the unreleased rows. -/
+/-- The history potential `Ψ_h = (1 - G_h) + λ O_hᴴ O_h` of the projected reference, as the
+stacked operator `[1 - G_h; √λ O_h]` with `O_h` the occupancy factor: the weight outside the good
+projector of the targets at the ledger, plus `releaseConstant` times the occupancy of the
+unreleased rows. -/
 @[expose]
 noncomputable def projectedPotential (setup : Setup) (served : List HashOutput) :
     Matrix (Database D DigestBits ⊕ Database D DigestBits) (Database D DigestBits) ℂ :=
@@ -387,7 +388,7 @@ direct call is at most the weight outside the good projector plus four times the
 points. -/
 theorem krausWeight_projectedKraus_sub_stockKraus_le_of_agree (setup : Setup)
     (memo : Bytes → Digest) (served : List HashOutput) (stock : X → Option DigestBits)
-    (p : X → Prop) (agree : ∀ x, ¬ p x → stock x = openOverlay D address setup served x)
+    (p : X → Prop) (agree : ∀ x, ¬ p x → stock x = openTableBits D address setup served x)
     {σ : Matrix ((X × DigestBits) × Database D DigestBits)
       ((X × DigestBits) × Database D DigestBits) ℂ} (hσ : σ.PosSemidef) :
     krausWeight (D := QReg.of (Database D DigestBits)) (fun i r =>
@@ -396,7 +397,7 @@ theorem krausWeight_projectedKraus_sub_stockKraus_le_of_agree (setup : Setup)
       potential (1 - goodProjector (projectedTargets D setup served)) σ +
         4 * rowWeight (fun q : X × DigestBits => p q.1) σ := by
   set T := projectedTargets D setup served
-  set U := AdditiveOracle.overlayCompressedKraus address (openOverlay D address setup served)
+  set U := AdditiveOracle.overlayCompressedKraus address (openTableBits D address setup served)
   set W := AdditiveOracle.overlayCompressedKraus address stock
   set G := (1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ goodProjector T
   set P := rowProjector (fun q : X × DigestBits => p q.1) ⊗ₖ
@@ -422,26 +423,6 @@ theorem krausWeight_projectedKraus_sub_stockKraus_le_of_agree (setup : Setup)
       (MatrixMap.re_trace_mul_nonneg hG.one_sub hσ)
       (mul_nonneg (by norm_num) (MatrixMap.re_trace_mul_nonneg hP hσ))]
   exact ENNReal.ofReal_le_ofReal hR
-
-open Classical in
-/-- **Disagreement at a direct call.** If the stock table agrees with the open table off the
-joint points, the Kraus weight of the difference between the projected and the stock direct call
-is at most the weight outside the good projector plus four times the weight on the joint
-points. -/
-theorem krausWeight_projectedKraus_sub_stockKraus_le (setup : Setup) (memo : Bytes → Digest)
-    (key : Digest) (served : List HashOutput) (stock : X → Option DigestBits)
-    (agree : ∀ x, ¬ jointPoint setup (fun x => (address x).1) key served x →
-      stock x = openOverlay D address setup served x)
-    {σ : Matrix ((X × DigestBits) × Database D DigestBits)
-      ((X × DigestBits) × Database D DigestBits) ℂ} (hσ : σ.PosSemidef) :
-    krausWeight (D := QReg.of (Database D DigestBits)) (fun i r =>
-        projectedKraus D address setup memo served i r - stockKraus D address setup memo stock i r)
-        (.inl ()) σ ≤
-      potential (1 - goodProjector (projectedTargets D setup served)) σ +
-        4 * rowWeight (fun q : X × DigestBits =>
-          jointPoint setup (fun x => (address x).1) key served q.1) σ :=
-  krausWeight_projectedKraus_sub_stockKraus_le_of_agree D address setup memo served stock _ agree
-    hσ
 
 /-- A direct call increases the occupancy of the unreleased rows by at most its weight on the
 query rows at unreleased parents: the projection commutes with the occupancy factor, and the
@@ -474,7 +455,7 @@ theorem potential_projectedDirectKraus_le (setup : Setup) (served : List HashOut
             address q.1 ∈ unreleasedRows D setup served) σ) := by
   set T := projectedTargets D setup served
   set mask := unreleasedRows D setup served
-  set U := AdditiveOracle.overlayCompressedKraus address (openOverlay D address setup served)
+  set U := AdditiveOracle.overlayCompressedKraus address (openTableBits D address setup served)
   set G := (1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ goodProjector T
   have hG : IsStarProjection G := isStarProjection_one_kronecker_goodProjector T
   have hGσ : (MatrixMap.conj G σ).PosSemidef := by
@@ -491,7 +472,7 @@ theorem potential_projectedDirectKraus_le (setup : Setup) (served : List HashOut
       ENNReal.ofReal transitionConstant * rowWeight (fun q : X × DigestBits =>
         (T (address q.1)).isSome) σ := by
     have h := AdditiveOracle.re_trace_conj_one_kronecker_mul_overlayCompressedKraus_mul_le address
-      (openOverlay D address setup served) (goodProjector T) (1 - goodProjector T)
+      (openTableBits D address setup served) (goodProjector T) (1 - goodProjector T)
       (fun z => (T z).isSome) transitionConstant
       (fun ρ hρ => re_trace_conj_badTransition_compressedOracle_le T ((2 : ℝ)⁻¹ ^ 128)
         two_inv_pow_lt_one (projectedTargets_card_div_le D setup served) hρ) hσ

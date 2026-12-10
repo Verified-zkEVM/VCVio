@@ -115,18 +115,4 @@ theorem unionKappaScore_terminal_read_mean_le {X : Type} [DecidableEq X] {κ : �
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
       mul_nonneg (hn _) (sq_nonneg _)
 
-open Classical in
-/-- On a valid fibre, reading an eligible forgery address costs at most the square root
-of the backward mean times the empty-cell amplitude beyond the joint score. -/
-theorem unionScore_terminal_read_mean_le {X : Type} [DecidableEq X] (parse : Y → View) (τ : ℝ)
-    (n : ℕ) (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
-    (fresh : a ∈ eligible) (fallback : Y)
-    (ψ : Option Y → ℂ) (valid : validReadCell ψ) :
-    √(readMass fallback (Finset.univ.filter fun y => Covered d (parse y)) ψ) ≤
-      √(∑ u, coverageScore (unionProbability parse τ
-        (eligibleViews parse eligible (Function.update D a u)) n d) * ‖ψ u‖ ^ 2) +
-        √(meanCandidatePotential parse n d * ‖ψ none‖ ^ 2) := by
-  simpa only [kappaScore_one_left] using unionKappaScore_terminal_read_mean_le
-    ⟨zero_le_one, le_rfl⟩ parse τ n d eligible D a fresh fallback ψ valid
-
 end SLHDSA.SHAKE128s.AdaptiveFors

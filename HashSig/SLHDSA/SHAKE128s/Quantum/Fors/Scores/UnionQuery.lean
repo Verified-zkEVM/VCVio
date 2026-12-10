@@ -191,18 +191,6 @@ theorem unionKappaScore_phaseOracle_mean_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1
   exact (unionKappaScore_phaseOracle_eligible_le hκ parse τ n d eligible ψ).trans
     (add_le_add le_rfl (sqrt_mul_sum_ite_le_sum _ (kappaRate_nonneg hκ parse n d) ψ))
 
-/-- A coherent phase query charges the actual ledger mean across all its address blocks. -/
-theorem unionScore_phaseOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X)
-    (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) :
-    let score := databaseScore parse τ n d eligible
-    √(∑ j, score j.2 * ‖(phaseOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
-      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
-      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
-  have h := unionKappaScore_phaseOracle_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible ψ
-  rw [kappaDatabaseScore_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
-
 private theorem fourier_cellScore (f : X → Database X Y → ℝ) (hf : ∀ x D, 0 ≤ f x D)
     (ψ : (X × Y) × Database X Y → ℂ) :
     ∑ j, f j.1.1 j.2 * ‖(queryFourier X Y *ᵥ ψ) j‖ ^ 2 = ∑ j, f j.1.1 j.2 * ‖ψ j‖ ^ 2 := by
@@ -264,18 +252,5 @@ theorem unionKappaScore_compressedOracle_mean_le {κ : ℝ} (hκ : κ ∈ Set.Ic
       √(6 * (1 + κ) * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
   exact (unionKappaScore_compressedOracle_eligible_le hκ parse τ n d eligible ψ).trans
     (add_le_add le_rfl (sqrt_mul_sum_ite_le_sum _ (kappaRate_nonneg hκ parse n d) ψ))
-
-/-- A direct compressed query charges the ledger mean times the incoming mass,
-including the correlation of the raw address, response and database. -/
-theorem unionScore_compressedOracle_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X)
-    (ψ : (X × Y) × Database X Y → ℂ) :
-    let score := databaseScore parse τ n d eligible
-    √(∑ j, score j.2 * ‖(compressedOracle X Y *ᵥ ψ) j‖ ^ 2) ≤
-      √(∑ j, score j.2 * ‖ψ j‖ ^ 2) +
-      √(12 * meanCandidatePotential parse n d * ∑ j, ‖ψ j‖ ^ 2) := by
-  have h := unionKappaScore_compressedOracle_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible ψ
-  rw [kappaDatabaseScore_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
 
 end SLHDSA.SHAKE128s.AdaptiveFors

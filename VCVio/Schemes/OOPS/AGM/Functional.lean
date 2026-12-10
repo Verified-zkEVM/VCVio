@@ -46,7 +46,7 @@ The coefficients are arbitrary and may depend on the complete adaptive transcrip
 theorem exists_signingFunctional_gap_ne_zero {F T : Type}
     [Field F] [DecidableEq F] [DecidableEq T] (degree : ℕ) (coeff : List F)
     (tr : List ((T × Fin (degree + 1)) ⊕ (F × T))) (mt : F × T)
-    (hdegree : admissible degree mt (weightedSignedMessages tr))
+    (hdegree : OOPS.Admissible degree mt (weightedSignedMessages tr))
     (hfresh : mt ∉ weightedSignedMessages tr) :
     ∃ j : Fin (degree + 1),
       weight degree (mt.2, j) mt - signingFunctional degree coeff tr (mt.2, j) ≠ 0 := by

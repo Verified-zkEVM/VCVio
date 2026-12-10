@@ -149,40 +149,6 @@ theorem rpow_inv_two_historyEventMass_le
   exact rpow_inv_two_historyEffectMass_le I select localHistory queryHistory σ hU hW common _
     (one_sub_conjTranspose_mul_indicator_posSemidef D accept) x h hρ
 
-/-- If the weighted disagreement summed over the first `q` selected ranks is bounded by
-`Δ`, the root of the modified weighted event mass is at most the reference root plus
-`√(qΔ)`. The program, event and both runtimes may depend on the challenge. -/
-theorem rpow_inv_two_meanHistoryEventMass_le_of_sum_le {K : Type*}
-    (keyWeight : K → ℝ≥0∞)
-    {s₀ s₁ : K → ∀ (_ : H) i,
-      SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)}
-    {U W : K → ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ}
-    (hU : ∀ key h i r, (s₀ key h i).branch r = MatrixMap.conj (U key h i r))
-    (hW : ∀ key h i r, (s₁ key h i).branch r = MatrixMap.conj (W key h i r))
-    (common : ∀ key h i r, select i = false → U key h i r = W key h i r)
-    (accept : K → H × (Σ B, Z B) → Bool) (x : K → QuantumComp L spec Z A) (h : H)
-    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef)
-    (port : spec.Port) (selects : ∀ i, select i = true ↔ i = port)
-    (q : ℕ) (bound : ∀ key, (x key).IsQueryBoundAt port q) (Δ : ℝ≥0∞)
-    (hsum : ∑ n ∈ Finset.range q, (∑' key, keyWeight key *
-      rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀ key)
-        (fun h i r => U key h i r - W key h i r) (x key) h ρ n) ≤ Δ) :
-    let mass
-        (s : K → ∀ (_ : H) i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i))
-        (key : K) :=
-      historyEventMass localHistory queryHistory D (fun o _ => (I o).frame D)
-        (fun i E e h => (QuantumRuntime.mk D σ (s key h)).queryStep i E e)
-        (accept key) (x key) h ρ
-    (∑' key, keyWeight key * mass s₁ key) ^ (2⁻¹ : ℝ) ≤
-      (∑' key, keyWeight key * mass s₀ key) ^ (2⁻¹ : ℝ) +
-      ((q : ℝ≥0∞) * Δ) ^ (2⁻¹ : ℝ) := by
-  intro mass
-  simp only [mass, historyEventMass_eq_historyEffectMass]
-  exact rpow_inv_two_meanHistoryEffectMass_le_of_sum_le I select localHistory queryHistory σ
-    keyWeight hU hW common _
-    (fun key => one_sub_conjTranspose_mul_indicator_posSemidef D (accept key))
-    x h hρ port selects q bound Δ hsum
-
 /-- If the weighted disagreement at each selected rank is bounded by `δ`, the root
 of the modified weighted event mass is at most the reference root plus `q√δ`. The
 program, event and both runtimes may depend on the challenge. -/
