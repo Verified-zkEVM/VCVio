@@ -15,8 +15,8 @@ import Mathlib.Tactic.FinCases
 # Rank-cutoff oracle regressions
 
 Repeated inputs do not obstruct the support theorem. Typed labels alone do not determine a
-prefix's raw responses: a mask tail can change while every typed label stays fixed. The public
-commitment survives resampling, although its oracle cell remains unprogrammed before its rank.
+prefix's raw responses: a mask tail can change while every typed label stays fixed. The
+commitment's oracle cell remains unprogrammed before its rank.
 -/
 
 public section
