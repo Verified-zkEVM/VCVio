@@ -87,6 +87,51 @@ private theorem guardBudget_eq {A : QReg} (r n : ℕ) (mask : Finset D)
   unfold guardBudget occupancyFactor
   rw [add_mul, add_right_comm]
 
+/-- The guard budget vanishes on the zero state. -/
+theorem guardBudget_eq_zero_of_matrix_eq_zero {A : QReg} (r n : ℕ) (mask : Finset D)
+    (ledger : List HashOutput) {ρ : SubState (A × Database D DigestBits)} (zero : ρ.matrix = 0) :
+    guardBudget r n mask ledger ρ = 0 := by
+  have occupancy : QuantumRuntime.potential (occupancyFactor (Y := DigestBits) mask)
+      (0 : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ) = 0 := by
+    unfold occupancyFactor
+    rw [← ofReal_databaseWeight_eq_potential _ (occupiedCount_nonneg mask), databaseWeight_zero,
+      ENNReal.ofReal_zero]
+  simp [guardBudget, zero, occupancy]
+
+/-- The guard budget does not grow when the horizon shrinks: the ideal overflow probability is
+monotone in the number of remaining disclosures, and the score is monotone on `[0, 1]`. -/
+theorem guardBudget_le_of_horizon_le {A : QReg} (r : ℕ) {n n' : ℕ} (hn : n' ≤ n)
+    (mask : Finset D) (ledger : List HashOutput) (ρ : SubState (A × Database D DigestBits)) :
+    guardBudget r n' mask ledger ρ ≤ guardBudget r n mask ledger ρ := by
+  have score : guardScore n' ledger ≤ guardScore n ledger := by
+    have mono : overflowProbability bitsEquiv.symm n' (servedDisclosures ledger) ≤
+        overflowProbability bitsEquiv.symm n (servedDisclosures ledger) :=
+      monotone_nat_of_le_succ (f := fun m => overflowProbability bitsEquiv.symm m
+        (servedDisclosures ledger))
+        (fun m => overflowProbability_le_succ bitsEquiv.symm m _) hn
+    have lower := overflowProbability_mem_Icc bitsEquiv.symm n' (servedDisclosures ledger)
+    have upper := overflowProbability_mem_Icc bitsEquiv.symm n (servedDisclosures ledger)
+    unfold guardScore coverageScore
+    nlinarith [lower.1, upper.2]
+  unfold guardBudget
+  gcongr
+
+/-- A step that does not raise the trace and raises the masked occupancy by at most the incoming
+trace spends one unit of the reserve. -/
+theorem guardBudget_le_of_step {A U : QReg} (r n : ℕ) (mask : Finset D)
+    (ledger : List HashOutput) (ρ : SubState (A × Database D DigestBits))
+    (σ : SubState (U × Database D DigestBits))
+    (trace : ENNReal.ofReal σ.matrix.trace.re ≤ ENNReal.ofReal ρ.matrix.trace.re)
+    (occ : QuantumRuntime.potential (occupancyFactor (Y := DigestBits) mask) σ.matrix ≤
+      QuantumRuntime.potential (occupancyFactor (Y := DigestBits) mask) ρ.matrix +
+        ENNReal.ofReal ρ.matrix.trace.re) :
+    guardBudget r n mask ledger σ ≤ guardBudget (r + 1) n mask ledger ρ := by
+  unfold guardBudget
+  refine (add_le_add (mul_le_mul_of_nonneg_left trace zero_le)
+    (mul_le_mul_of_nonneg_left occ zero_le)).trans_eq ?_
+  simp only [Nat.cast_add, Nat.cast_one, mul_add, mul_one, add_mul]
+  ac_rfl
+
 /-- At a crossed guard the budget pays the trace of the first stopped state. -/
 theorem trace_le_guardBudget {A : QReg} (r n : ℕ) (mask : Finset D) (ledger : List HashOutput)
     (hit : servedLoadGuard ledger = true) (ρ : SubState (A × Database D DigestBits)) :
@@ -112,7 +157,7 @@ theorem tsum_guardBudget_frame_le {A : QReg} {ι : Type} {U : ι → QReg}
   simp only [guardBudget, tsum_add, ENNReal.tsum_mul_left]
   apply add_le_add
   · gcongr
-    exact tsum_post_trace_le _ _
+    exact tsum_ofReal_trace_post_le _ _
   · gcongr
     simpa only [DSubInstrument.matrix_post] using QuantumRuntime.tsum_potential_frame_le
       (occupancyFactor (Y := DigestBits) mask) step ρ.posSemidef
@@ -177,7 +222,7 @@ theorem withSigningNonce_tsum_post_trace_le {A : Type} [Fintype A] {ι : Type}
     (withSigningNonce S cache frame fun c => ∑' z,
       ENNReal.ofReal ((step c).post ρ z).matrix.trace.re) ≤
       ENNReal.ofReal ρ.matrix.trace.re :=
-  (withSigningNonce_mono _ _ _ (fun c => tsum_post_trace_le (step c) ρ)).trans
+  (withSigningNonce_mono _ _ _ (fun c => tsum_ofReal_trace_post_le (step c) ρ)).trans
     (le_of_eq (withSigningNonce_const _ _ _ _))
 
 /-- A fresh signing request contracts the guard budget after retiring its
@@ -239,7 +284,7 @@ theorem withSigningNonce_guardBudget_fresh_le {B : ℕ}
   · exact (signingPortWeight_fresh_bounds inside setup request W ports cache ledger valid addresses
       ∅ mask counted S mem absent n hn live 2 ρ).2.2
   · refine (withSigningNonce_mono _ _ _ (fun c => mul_le_mul_of_nonneg_left
-      (tsum_post_trace_le (P c) ρ) zero_le)).trans ?_
+      (tsum_ofReal_trace_post_le (P c) ρ) zero_le)).trans ?_
     exact le_of_eq (withSigningNonce_const _ _ _ _)
 
 /-- A relabelled post with unchanged parsed disclosures preserves the guard

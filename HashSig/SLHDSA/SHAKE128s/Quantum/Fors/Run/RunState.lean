@@ -43,6 +43,12 @@ def address (scope : SigningScope D pk S) : Digest × scope.frames ↪ D where
     obtain ⟨nonce, _, frame⟩ := Hashing.messageInput_injective (congrArg Subtype.val eq)
     exact Prod.ext nonce (Subtype.ext frame)
 
+/-- The address of a frame and nonce is its message-digest input. -/
+theorem coe_address (scope : SigningScope D pk S) (p : Digest × scope.frames) :
+    (scope.address p : Bytes) = Hashing.messageInput p.1 pk p.2.val := by
+  rw [address]
+  rfl
+
 /-- A frame is signed once its cache entry is present. -/
 noncomputable def signed (scope : SigningScope D pk S) (c : NonceCache) : Finset scope.frames :=
   Finset.univ.filter fun f => (c f.val).isSome
@@ -50,6 +56,11 @@ noncomputable def signed (scope : SigningScope D pk S) (c : NonceCache) : Finset
 /-- The unsigned signing families, including every possible nonce in each family. -/
 noncomputable def unsigned (scope : SigningScope D pk S) (c : NonceCache) : Finset D :=
   unsignedFrameCells scope.address (scope.signed c)
+
+/-- The unsigned signing families are the unsigned cells of the signing history. -/
+theorem unsigned_eq (scope : SigningScope D pk S) (c : NonceCache) :
+    scope.unsigned c = unsignedFrameCells scope.address (scope.signed c) := by
+  rw [unsigned]
 
 /-- Every nonce of an unsigned frame belongs to the occupancy mask. -/
 theorem signingFamily_mem_unsigned (scope : SigningScope D pk S) (c : NonceCache)
@@ -135,6 +146,19 @@ def cacheReplyAllowed (setup : Setup) {B : ℕ}
     | none => z = (none, none)
     | some f => ∃ r word, z = (some (r, word), assembleSignature setup (some (r, word))) ∧
       (c f = none ∨ c f = some r)
+
+/-- A direct call leaves the nonce history unchanged. -/
+@[simp] theorem cacheAfterReply_inl {B : ℕ} (u : Unit)
+    (r : (referenceSpec (QuantumGame.Address B)).Result (.inl u)) (c : NonceCache) :
+    cacheAfterReply (.inl u) r c = c := by
+  rw [cacheAfterReply]
+
+/-- Every reply of a direct call is admitted. -/
+theorem cacheReplyAllowed_inl (setup : Setup) {B : ℕ} (u : Unit)
+    (r : (referenceSpec (QuantumGame.Address B)).Result (.inl u)) (c : NonceCache) :
+    cacheReplyAllowed setup (.inl u) r c := by
+  rw [cacheReplyAllowed]
+  trivial
 
 /-- An actual nonce-compatible reply is admitted by the signing frame certificate. -/
 theorem replyAllowed_of_cacheReplyAllowed {B : ℕ} (setup : Setup)

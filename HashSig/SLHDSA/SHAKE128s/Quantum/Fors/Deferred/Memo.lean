@@ -30,14 +30,30 @@ open QuantumComp QuantumGame ForsCoverage
 /-- The nonce installed at each previously signed in-tape frame. -/
 abbrev NonceCache := Bytes → Option Digest
 
-private noncomputable def expectMass {α : Type} (p : ProbComp α) (f : α → ℝ≥0∞) : ℝ≥0∞ :=
+/-- The average of `f` over the outputs of `p`, written as the sum of `f` against the output
+masses. -/
+noncomputable def expectMass {α : Type} (p : ProbComp α) (f : α → ℝ≥0∞) : ℝ≥0∞ :=
   ∑' a, Pr{let y ← p}[y = a] * f a
 
-private theorem expectMass_tsum {α : Type} {β : Type*} (p : ProbComp α) (f : α → β → ℝ≥0∞) :
+/-- The average is the sum of `f` against the output masses. -/
+theorem expectMass_def {α : Type} (p : ProbComp α) (f : α → ℝ≥0∞) :
+    expectMass p f = ∑' a, Pr{let y ← p}[y = a] * f a := by
+  unfold expectMass
+  rfl
+
+/-- The average of a sum is the sum of the averages. -/
+theorem expectMass_tsum {α : Type} {β : Type*} (p : ProbComp α) (f : α → β → ℝ≥0∞) :
     expectMass p (fun a => ∑' b, f a b) = ∑' b, expectMass p (fun a => f a b) := by
   unfold expectMass
   simp_rw [← ENNReal.tsum_mul_left]
   exact tsum_comm
+
+/-- A constant added to every outcome is added once to the average. -/
+theorem add_expectMass {α : Type} (p : ProbComp α) (x : ℝ≥0∞) (f : α → ℝ≥0∞) :
+    x + expectMass p f = expectMass p (fun a => x + f a) := by
+  unfold expectMass
+  simp only [mul_add, tsum_add]
+  rw [tsum_prEvent_mul_of_const_on_support _ (fun _ _ => rfl)]
 
 /-- Complete the cache with the raw suffix tape at uninstalled frames. -/
 noncomputable def NonceCache.complete (S : Finset Bytes) (c : NonceCache) (t : S → HashOutput)
@@ -54,6 +70,26 @@ open NonceCache
 /-- Read an installed nonce, with the raw table's default on an absent frame. -/
 noncomputable def NonceCache.installed (c : NonceCache) (f : Bytes) : Digest :=
   (c f).getD (Hashing.truncate (Classical.arbitrary HashOutput))
+
+/-- A cache updated at a frame reads back the nonce installed there. -/
+@[simp] theorem NonceCache.installed_update_self (c : NonceCache) (f : Bytes) (v : Digest) :
+    NonceCache.installed (Function.update c f (some v)) f = v := by
+  simp [NonceCache.installed]
+
+/-- The cache that has installed `memo` at every frame. -/
+def NonceCache.ofMemo (memo : Bytes → Digest) : NonceCache := fun f => some (memo f)
+
+/-- The cache of a memo holds the memo's value at every frame. -/
+@[simp] theorem NonceCache.ofMemo_apply (memo : Bytes → Digest) (f : Bytes) :
+    NonceCache.ofMemo memo f = some (memo f) := by
+  unfold NonceCache.ofMemo
+  rfl
+
+/-- The cache of a memo reads back the memo. -/
+@[simp] theorem NonceCache.installed_ofMemo (memo : Bytes → Digest) :
+    NonceCache.installed (NonceCache.ofMemo memo) = memo := by
+  funext f
+  simp [NonceCache.installed]
 
 private theorem complete_fresh (S : Finset Bytes) (c : NonceCache) (f : S)
     (fresh : c f = none) (g : (Bytes → Digest) → ℝ≥0∞) :
@@ -86,6 +122,14 @@ def portFrame : (referenceSpec (QuantumGame.Address B)).Port → Option Bytes
   | .inl _ => none
   | .inr m => m.frame
 
+/-- A direct call names no frame. -/
+@[simp] theorem portFrame_inl (u : Unit) : portFrame (B := B) (.inl u) = none := by
+  unfold portFrame; rfl
+
+/-- A signing call names its request's frame. -/
+@[simp] theorem portFrame_inr (m : Message) : portFrame (B := B) (.inr m) = m.frame := by
+  unfold portFrame; rfl
+
 /-- A direct call and a malformed signing request leave the cache alone. A fresh
 in-tape frame draws one uniform nonce. A repeat observes its installed value. -/
 noncomputable def withSigningNonce (S : Finset Bytes) (c : NonceCache)
@@ -111,7 +155,27 @@ theorem withSigningNonce_repeat {S : Finset Bytes} {c : NonceCache} {f : Bytes} 
     withSigningNonce S c (some f) next = next c := by
   simp [withSigningNonce, known]
 
-private theorem withSigningNonce_complete (S : Finset Bytes) (c : NonceCache)
+/-- A call naming no frame runs its continuation on the same cache. -/
+@[simp] theorem withSigningNonce_none (S : Finset Bytes) (c : NonceCache)
+    (next : NonceCache → ℝ≥0∞) : withSigningNonce S c none next = next c := by
+  rw [withSigningNonce]
+
+/-- With an empty suffix domain no nonce is drawn. -/
+@[simp] theorem withSigningNonce_empty (c : NonceCache) (frame : Option Bytes)
+    (next : NonceCache → ℝ≥0∞) : withSigningNonce ∅ c frame next = next c := by
+  cases frame <;> simp [withSigningNonce]
+
+/-- The cache of a memo has installed every frame, so no nonce is drawn. -/
+@[simp] theorem withSigningNonce_ofMemo (S : Finset Bytes) (memo : Bytes → Digest)
+    (frame : Option Bytes) (next : NonceCache → ℝ≥0∞) :
+    withSigningNonce S (NonceCache.ofMemo memo) frame next = next (NonceCache.ofMemo memo) := by
+  cases frame <;> simp [withSigningNonce]
+
+/-- **Lazy nonce at one request.** Let `g memo future` read `memo` only at the requested frame.
+Drawing the request's nonce if it is fresh, and then averaging over the suffix tapes that complete
+the new cache, gives the average over the suffix tapes that complete the old cache, with the
+completion read both at the request and afterwards. -/
+theorem withSigningNonce_expectMass_complete (S : Finset Bytes) (c : NonceCache)
     (frame : Option Bytes)
     (g : (Bytes → Digest) → (Bytes → Digest) → ℝ≥0∞)
     (depends : ∀ m m' future, (∀ f, frame = some f → m f = m' f) → g m future = g m' future) :
@@ -268,7 +332,7 @@ theorem deferredMemoRun_eq_completed {Z : QReg → Type} {A W : QReg} {β : Type
         exact (tsum_congr (fun r => ih r c' (after r) (post (installed c') r))).trans
           (expectMass_tsum _ _).symm
       _ = _ := by
-        rw [withSigningNonce_complete S c (portFrame i) g (by
+        rw [withSigningNonce_expectMass_complete S c (portFrame i) g (by
           intro m m' future agree
           simp only [g, post, coveragePort_congr D inside setup i E e h m m' agree])]
         apply congrArg (expectMass _)

@@ -31,6 +31,13 @@ namespace SLHDSA.SHAKE128s.CanonicalOverlay
 noncomputable def signingTapeMemo (S : Finset Bytes) (t : S → HashOutput) : Bytes → Digest :=
   Hashing.truncate ∘ OracleComp.extendTable (R := fun _ : Bytes => HashOutput) S t
 
+/-- The signing-tape memo truncates the tape extended by the fallback table. -/
+theorem signingTapeMemo_eq (S : Finset Bytes) (t : S → HashOutput) :
+    signingTapeMemo S t =
+      Hashing.truncate ∘ OracleComp.extendTable (R := fun _ : Bytes => HashOutput) S t := by
+  unfold signingTapeMemo
+  rfl
+
 private theorem signingTapeMemo_update (S : Finset Bytes) (t : S → HashOutput) (f : S)
     (raw : HashOutput) :
     signingTapeMemo S (Function.update t f raw) =

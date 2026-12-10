@@ -49,7 +49,9 @@ private theorem loggedNonce_of_reply (log : Game.SigningLog) (f : Bytes)
   rw [loggedNonce, dite_eq_left has, reply, Option.bind_some, Signature.fromBytes_toBytes,
     Option.map_some, Option.getD_some]
 
-private theorem loggedNonce_eq {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
+/-- On a signing log that tracks the memo, the logged nonce of a signed frame is its memo
+nonce: the logged reply is the assembled signature, whose randomizer is the memo value. -/
+theorem loggedNonce_eq_memo {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
     {log : Game.SigningLog} {served : List HashOutput} (tracks : SigningLogTracks setup base memo
       log served) {f : Bytes} (has : ∃ e ∈ log, e.1.frame = some f) :
     loggedNonce log f = memo f := by
@@ -63,7 +65,9 @@ private theorem loggedNonce_eq {setup : Setup} {base : Bytes → HashOutput} {me
   exact (loggedNonce_of_reply log f has sig reply).trans
     (cellSig_randomizer setup.warm setup.sk (memo f) word)
 
-private theorem loggedNonce_freshCovered {setup : Setup} {base : Bytes → HashOutput}
+/-- On a signing log that tracks the memo, reading the signed digest addresses with the logged
+nonces gives the same FreshCoveredDigest event as reading them with the memo. -/
+theorem freshCoveredDigest_loggedNonce_iff {setup : Setup} {base : Bytes → HashOutput}
     {memo : Bytes → Digest} {log : Game.SigningLog} {served : List HashOutput}
     (tracks : SigningLogTracks setup base memo log served) (forge : Game.Forgery) :
     FreshCoveredDigest setup base (loggedNonce log) served forge log ↔
@@ -71,7 +75,7 @@ private theorem loggedNonce_freshCovered {setup : Setup} {base : Bytes → HashO
   have eq (i : Bytes) : LoggedDigestAddress setup.pk (loggedNonce log) log i ↔
       LoggedDigestAddress setup.pk memo log i := by
     constructor <;> rintro ⟨e, he, f, hf, hi⟩ <;> refine ⟨e, he, f, hf, ?_⟩ <;>
-      simpa only [loggedNonce_eq tracks ⟨e, he, hf⟩] using hi
+      simpa only [loggedNonce_eq_memo tracks ⟨e, he, hf⟩] using hi
   simp only [FreshCoveredDigest, eq]
 
 variable {B : ℕ} {E : QReg} (D : Finset Bytes)
@@ -129,7 +133,7 @@ private theorem loggedProgram_fixed (a : Adversary B E (PublicKeyCore FIPS205.co
       (terminalCoverageCall D _ setup (loggedNonce log) h forge log) =
     (additiveOracleRuntime H).run₂ .instruments (terminalCoverageCall D _ setup memo h forge log)
   rw [run₂_terminalCoverageCall, run₂_terminalCoverageCall,
-    propext (loggedNonce_freshCovered tracks forge)]
+    propext (freshCoveredDigest_loggedNonce_iff tracks forge)]
 
 private theorem loggedProgram_compressed (a : Adversary B E (PublicKeyCore FIPS205.core))
     (memo : Bytes → Digest) (sep : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root)) :

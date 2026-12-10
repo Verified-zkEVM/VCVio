@@ -75,7 +75,22 @@ theorem withSigningNonce_const (S : Finset Bytes) (c : NonceCache)
     · exact tsum_prEvent_mul_of_const_on_support ($ᵗ Digest : ProbComp _) (fun _ _ => rfl)
     · rfl
 
-private theorem tsum_post_trace_le {A : Type} [Fintype A] {ι : Type} {B : ι → Type}
+/-- A deferred nonce choice commutes with a constant factor of the payoff. -/
+theorem withSigningNonce_mul_left (S : Finset Bytes) (c : NonceCache) (frame : Option Bytes)
+    (k : ℝ≥0∞) (f : NonceCache → ℝ≥0∞) :
+    withSigningNonce S c frame (fun c' => k * f c') = k * withSigningNonce S c frame f := by
+  classical
+  cases frame with
+  | none => rfl
+  | some x =>
+    simp only [withSigningNonce]
+    split_ifs
+    · simp only [expectMass, ← ENNReal.tsum_mul_left]
+      exact tsum_congr fun _ => by ring
+    · rfl
+
+/-- The traces of the outcomes of an instrument sum to at most the incoming trace. -/
+theorem tsum_ofReal_trace_post_le {A : Type} [Fintype A] {ι : Type} {B : ι → Type}
     [∀ i, Fintype (B i)] (step : DSubInstrument A ι B) (ρ : SubState A) :
     (∑' r, ENNReal.ofReal (step.post ρ r).matrix.trace.re) ≤
       ENNReal.ofReal ρ.matrix.trace.re := by
@@ -188,13 +203,13 @@ theorem stoppedDeferredMemoRun_le_trace {Z : QReg → Type} {A : QReg}
     rw [stoppedDeferredMemoRun_primBind]
     split_ifs
     · exact boundedStop A ρ
-    · exact (tsum_le_tsum fun b => ih b c h _).trans (tsum_post_trace_le _ ρ)
+    · exact (tsum_le_tsum fun b => ih b c h _).trans (tsum_ofReal_trace_post_le _ ρ)
   | queryBind A i E e k ih =>
     rw [stoppedDeferredMemoRun_queryBind]
     split_ifs
     · exact boundedStop A ρ
     · refine (withSigningNonce_mono S c (portFrame i) (fun c' =>
-        (tsum_le_tsum fun r => ih r c' _ _).trans (tsum_post_trace_le _ ρ))).trans ?_
+        (tsum_le_tsum fun r => ih r c' _ _).trans (tsum_ofReal_trace_post_le _ ρ))).trans ?_
       exact le_of_eq (withSigningNonce_const S c (portFrame i) _)
 
 /-- A trace-bounded terminal observer gives a trace-bounded payoff for the actual deferred run. -/
@@ -398,6 +413,44 @@ open Classical in
 /-- The actual signing ledger reaches the load guard when one tree has forty-one distinct leaves. -/
 noncomputable def servedLoadGuard (served : List HashOutput) : Bool :=
   decide (LoadOverflow (servedDisclosures served))
+
+/-- The load guard reads only the disclosures of the ledger. -/
+theorem servedLoadGuard_congr {served served' : List HashOutput}
+    (same : servedDisclosures served' = servedDisclosures served) :
+    servedLoadGuard served' = servedLoadGuard served := by
+  unfold servedLoadGuard
+  rw [same]
+
+/-- The empty ledger is within the load guard. -/
+theorem servedLoadGuard_nil : servedLoadGuard [] = false := by
+  unfold servedLoadGuard
+  rw [servedDisclosures_empty, decide_eq_false_iff_not, not_loadOverflow_iff]
+  simp
+
+open Classical in
+/-- Once reached, the load guard stays reached along the reference ledger. -/
+theorem servedLoadGuard_referenceLedger {served : List HashOutput}
+    (hit : servedLoadGuard served = true) (i : (referenceSpec (QuantumGame.Address B)).Port)
+    (r : (referenceSpec (QuantumGame.Address B)).Result i) :
+    servedLoadGuard (referenceLedger _ i r served) = true := by
+  cases i with
+  | inl u => rwa [referenceLedger_inl]
+  | inr m =>
+    rw [referenceLedger_inr]
+    generalize r.1 = draw
+    cases draw with
+    | none => rwa [serveSigningDigest_none]
+    | some pair =>
+      rw [serveSigningDigest_some]
+      unfold servedLoadGuard at hit ⊢
+      rw [servedDisclosures_append]
+      exact decide_eq_true (loadOverflow_disclose _ (of_decide_eq_true hit))
+
+/-- A served ledger is live exactly when no tree has forty-one distinct disclosed leaves. -/
+theorem servedLoadGuard_eq_false_iff (served : List HashOutput) :
+    servedLoadGuard served = false ↔ ¬ LoadOverflow (servedDisclosures served) := by
+  classical
+  simp [servedLoadGuard]
 
 /-- A live served ledger has backward mean at most `2⁻⁹¹` at every horizon up to `2⁶⁴`. -/
 theorem meanCandidatePotential_served_le_of_live {Y : Type} [Fintype Y]

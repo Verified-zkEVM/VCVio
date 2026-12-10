@@ -46,6 +46,18 @@ noncomputable def deferredPortPost (inside : ∀ x : QuantumGame.Address B, x.by
   ((compressedRuntime D DigestBits).run₂ .instruments
     (coveragePort D inside setup c.installed i W e h)).post ρ z
 
+/-- The post-state of a source port is the post-state of the compressed run of the compiled port
+at the installed nonces. -/
+theorem deferredPortPost_eq (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    (setup : Setup) {A : QReg} (i : (referenceSpec (QuantumGame.Address B)).Port)
+    (W : QReg) (e : A ≃ (referenceSpec (QuantumGame.Address B)).In i × W)
+    (c : NonceCache) (h : List HashOutput) (ρ : SubState (A × Database D DigestBits))
+    (z : (referenceSpec (QuantumGame.Address B)).Result i) :
+    deferredPortPost inside setup i W e c h ρ z =
+      ((compressedRuntime D DigestBits).run₂ .instruments
+        (coveragePort D inside setup c.installed i W e h)).post ρ z := by
+  rw [deferredPortPost]
+
 /-- A budget on a branch with a remaining direct-query cap and disclosure horizon. -/
 abbrev DeferredBound (D : Finset Bytes) :=
   ∀ (A : QReg), ℕ → ℕ → NonceCache → List HashOutput →
@@ -284,5 +296,140 @@ theorem stoppedDeferredMemoRun_le_of_budget
               cacheEq (servedDisclosures_append_of_mem h word old) rfl
               ((history.run₂ _ z).appendKnown old)
     · simpa only [guard, ite_true] using stopBound _ r n c h ρ guard
+
+/-! ## One signing call of the compiled port
+
+The facts about one signing call that a stopped run needs at each kind of request, stated on the
+post-states of the compiled port. -/
+
+/-- A call extends the ledger by at most one digest. -/
+theorem length_referenceLedger_le (i : (referenceSpec (QuantumGame.Address B)).Port)
+    (z : (referenceSpec (QuantumGame.Address B)).Result i) (h : List HashOutput) :
+    h.length ≤ (referenceLedger (QuantumGame.Address B) i z h).length ∧
+      (referenceLedger (QuantumGame.Address B) i z h).length ≤ h.length + 1 := by
+  cases i with
+  | inl u => simp
+  | inr m =>
+    rcases z with ⟨_ | ⟨nonce, word⟩, sig⟩ <;> simp [referenceLedger, serveSigningDigest]
+
+/-- On a request naming a frame whose installed digest address lies in the domain, a reply that
+carries no signing digest has the zero post-state. -/
+theorem deferredPortPost_inr_matrix_eq_zero (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    (setup : Setup) {A : QReg} (request : Message) (W : QReg) (e : A ≃ Unit × W)
+    (c : NonceCache) (h : List HashOutput) (ρ : SubState (A × Database D DigestBits))
+    {frame : Bytes} (valid : request.frame = some frame)
+    (mem : Hashing.messageInput (c.installed frame) setup.pk frame ∈ D) {z : SigningResult}
+    (empty : z.1 = none) :
+    (deferredPortPost inside setup (.inr request) W e c h ρ z).matrix = 0 := by
+  by_contra live
+  dsimp only [deferredPortPost] at live
+  change ((compressedRuntime D DigestBits).run₂ .instruments
+    (coveragePort D inside setup c.installed (.inr request) W e h)).branch z ρ.matrix ≠ 0 at live
+  rw [run₂_coveragePort_sign_branch] at live
+  obtain ⟨word, shape⟩ := coverageSign_reply_of_ne_zero setup c.installed request valid mem z live
+  simp [shape, signingReply] at empty
+
+/-- **Invalid request.** A signing request that names no frame has the empty reply on the
+relabelled workspace and zero on every other reply. The empty reply is admitted, keeps the cache,
+the ledger and the recorded signing history. -/
+theorem RecordedSigningHistory.invalidPort (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    {setup : Setup} {A : QReg} {records : SigningRecords} {c : NonceCache}
+    {h : List HashOutput} {ρ : SubState (A × Database D DigestBits)}
+    (history : RecordedSigningHistory D setup records c h ρ.matrix)
+    (request : Message) (W : QReg) (e : A ≃ Unit × W) (invalid : request.frame = none) :
+    (∀ z, (deferredPortPost inside setup (.inr request) W e c h ρ z).matrix =
+      (SubInstrument.pure ((none, none) : SigningResult) :
+        SubInstrument ((Unit × W) × Database D DigestBits) _ SigningResult).branch z
+        (((SubInstrument.relabel e).frame (compressedRuntime D DigestBits).D).branch ()
+          ρ.matrix)) ∧
+    cacheReplyAllowed setup (B := B) (.inr request) (none, none) c ∧
+    cacheAfterReply (B := B) (.inr request) (none, none) c = c ∧
+    referenceLedger (QuantumGame.Address B) (.inr request) (none, none) h = h ∧
+    RecordedSigningHistory D setup records c h
+      (deferredPortPost inside setup (.inr request) W e c h ρ (none, none)).matrix := by
+  refine ⟨fun z => ?_, by simp [cacheReplyAllowed, invalid],
+    by simp [cacheAfterReply, invalid], rfl, history.run₂ _ _⟩
+  erw [DSubInstrument.matrix_post, run₂_coveragePort_sign_branch]
+  rw [coverageSign, invalid, QuantumRuntime.run₂_pure]
+
+/-- **Repeated request.** A signing request for a frame with an installed nonce returns, on the
+relabelled workspace, the reply recorded at that nonce and zero on every other reply. That reply
+is admitted, keeps the cache and the disclosed leaves, and keeps the recorded signing history at
+the extended ledger. -/
+theorem RecordedSigningHistory.repeatPortStep (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    {setup : Setup} {A : QReg} {records : SigningRecords} {c : NonceCache}
+    {h : List HashOutput} {ρ : SubState (A × Database D DigestBits)}
+    (history : RecordedSigningHistory D setup records c h ρ.matrix)
+    (request : Message) (W : QReg) (e : A ≃ Unit × W) {frame : Bytes}
+    (valid : request.frame = some frame) {nonce : Digest} (known : c frame = some nonce) :
+    ∃ z : SigningResult,
+      (∀ z', (deferredPortPost inside setup (.inr request) W e c h ρ z').matrix =
+        (SubInstrument.pure z :
+          SubInstrument ((Unit × W) × Database D DigestBits) _ SigningResult).branch z'
+          (((SubInstrument.relabel e).frame (compressedRuntime D DigestBits).D).branch ()
+            ρ.matrix)) ∧
+      cacheReplyAllowed setup (B := B) (.inr request) z c ∧
+      cacheAfterReply (B := B) (.inr request) z c = c ∧
+      servedDisclosures (referenceLedger (QuantumGame.Address B) (.inr request) z h) =
+        servedDisclosures h ∧
+      RecordedSigningHistory D setup records c
+        (referenceLedger (QuantumGame.Address B) (.inr request) z h)
+        (deferredPortPost inside setup (.inr request) W e c h ρ z).matrix := by
+  obtain ⟨word, _, old, repeatBranch⟩ := history.repeatPort inside request W e valid known
+  refine ⟨signingReply setup nonce word, fun z' => ?_, ?_, ?_, ?_, ?_⟩
+  · dsimp only [deferredPortPost]
+    erw [DSubInstrument.matrix_post, repeatBranch]
+    rfl
+  · simp only [cacheReplyAllowed, valid]
+    exact ⟨nonce, word, rfl, Or.inr known⟩
+  · simp [cacheAfterReply, valid, signingReply, known]
+  · exact servedDisclosures_append_of_mem h word old
+  · have prior := (history.run₂ (coveragePort D inside setup c.installed (.inr request) W e h)
+      (signingReply setup nonce word)).appendKnown old
+    erw [← DSubInstrument.matrix_post] at prior
+    exact prior
+
+/-- **First request.** On a nonzero reply of a signing request for a frame with no installed
+nonce, drawn at `nonce`, the reply is admitted, installs `nonce`, and the recorded signing history
+holds at the installed cache and the extended ledger. -/
+theorem RecordedSigningHistory.freshPortStep (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    {setup : Setup} {A : QReg} {records : SigningRecords} {c : NonceCache}
+    {h : List HashOutput} {ρ : SubState (A × Database D DigestBits)}
+    (history : RecordedSigningHistory D setup records c h ρ.matrix)
+    (request : Message) (W : QReg) (e : A ≃ Unit × W) {frame : Bytes}
+    (valid : request.frame = some frame) (absent : c frame = none) (nonce : Digest)
+    (mem : Hashing.messageInput nonce setup.pk frame ∈ D) (z : SigningResult)
+    (live : (deferredPortPost inside setup (.inr request) W e
+      (Function.update c frame (some nonce)) h ρ z).matrix ≠ 0) :
+    cacheReplyAllowed setup (B := B) (.inr request) z c ∧
+      cacheAfterReply (B := B) (.inr request) z c = Function.update c frame (some nonce) ∧
+      ∃ records', RecordedSigningHistory D setup records' (Function.update c frame (some nonce))
+        (referenceLedger (QuantumGame.Address B) (.inr request) z h)
+        (deferredPortPost inside setup (.inr request) W e
+          (Function.update c frame (some nonce)) h ρ z).matrix := by
+  obtain ⟨word, rfl, updated⟩ := history.freshPort inside request W e valid absent nonce mem z live
+  exact ⟨by simp only [cacheReplyAllowed, valid]; exact ⟨nonce, word, rfl, Or.inl absent⟩,
+    by simp [cacheAfterReply, valid], _, updated⟩
+
+/-- **First request reply.** A nonzero reply of a signing request for a frame, at the cache that
+installs `nonce` there, carries `nonce` and a full measured digest. -/
+theorem deferredPortPost_fresh_reply (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
+    (setup : Setup) {A : QReg} (request : Message) (W : QReg) (e : A ≃ Unit × W)
+    {frame : Bytes} (valid : request.frame = some frame) (c : NonceCache) (nonce : Digest)
+    (mem : Hashing.messageInput nonce setup.pk frame ∈ D) (h : List HashOutput)
+    (ρ : SubState (A × Database D DigestBits)) (z : SigningResult)
+    (live : (deferredPortPost inside setup (.inr request) W e
+      (Function.update c frame (some nonce)) h ρ z).matrix ≠ 0) :
+    ∃ word : HashOutput,
+      z = (some (nonce, word), assembleSignature setup (some (nonce, word))) := by
+  have installed : NonceCache.installed (Function.update c frame (some nonce)) frame = nonce := by
+    simp [NonceCache.installed]
+  obtain ⟨word, eq⟩ := coverageSign_reply_of_ne_zero setup
+    (NonceCache.installed (Function.update c frame (some nonce))) request valid
+    (by rw [installed]; exact mem) z (by
+      unfold deferredPortPost at live
+      erw [DSubInstrument.matrix_post, run₂_coveragePort_sign_branch] at live
+      exact live)
+  exact ⟨word, by rw [eq, installed]; rfl⟩
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

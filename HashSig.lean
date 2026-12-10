@@ -336,6 +336,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.FreshBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.GuardBudget
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LedgerVariance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LiveBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LoadGuard
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.NonceLog
@@ -347,6 +348,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.SigningPort
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.TerminalBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.TerminalState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Horizon
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Load
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
@@ -355,6 +357,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Union
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionQuery
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionRead
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionSigning
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Variance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointDisagreement
