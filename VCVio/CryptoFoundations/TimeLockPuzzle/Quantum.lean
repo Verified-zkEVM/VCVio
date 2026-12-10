@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.TimeLockPuzzle
 public import VCVio.Quantum.Oracle.ClassicalParallel
 public import QuantumFoundations.SubInstrument.Relabel
+import VCVio.Quantum.Foundations.Hybrid
 
 /-!
 # Quantum two-phase time-lock puzzle experiments
@@ -250,10 +251,7 @@ theorem sampledDelayAdvantage_le_one {Ω : Type*} [Fintype Ω] [Nonempty Ω] [De
     _ ≤ ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * 1 := by
       gcongr with ω
       exact delayAdvantage_le_one _ _ _
-    _ = 1 := by
-      simp only [mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _)
+    _ = 1 := average_const 1
 
 section QROM
 
