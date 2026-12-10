@@ -26,10 +26,8 @@ program’s direct port. The coverage charge scales with the incoming trace.
 
 A query changes only the cell at its input address, so the occupancy of an address
 mask is charged only the weight of the call on the query rows at masked addresses
-(`QuantumRuntime.rowWeight`), which is at most the incoming trace. Occupancy is monotone in the
-mask, so a mask that only shrinks over a run, such as the addresses not yet released,
-telescopes with the charges of the masks in force at each call
-(`occupancyPotential_le_of_shrinking`). The occupancy potential is the occupancy count weighted by
+(`QuantumRuntime.rowWeight`), which is at most the incoming trace. The occupancy potential is
+the occupancy count weighted by
 the diagonal of the state (`potential_occupancyFactor_eq`); it is additive over disjoint masks
 (`potential_occupancyFactor_union`), vanishes on the empty database
 (`occupancyFactor_mul_single_empty`) and commutes with the good projector of targets outside the
@@ -200,39 +198,6 @@ theorem potential_occupancyFactor_union {mask mask' : Finset X} (h : Disjoint ma
   rw [potential_occupancyFactor_eq, potential_occupancyFactor_eq, potential_occupancyFactor_eq,
     ← ENNReal.ofReal_add (nonneg _) (nonneg _), ← Finset.sum_add_distrib]
   simp only [occupiedCount_union h, add_mul]
-
-/-- Removing addresses from a mask does not increase the expected occupancy. -/
-theorem occupancyPotential_mono {mask mask' : Finset X} (sub : mask' ⊆ mask)
-    {A : Type} [Fintype A] {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    QuantumRuntime.potential (occupancyFactor (Y := Y) mask') ρ ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) mask) ρ := by
-  rw [potential_occupancyFactor_eq, potential_occupancyFactor_eq]
-  refine ENNReal.ofReal_le_ofReal (Finset.sum_le_sum fun j _ => ?_)
-  refine mul_le_mul_of_nonneg_right ?_ (Complex.nonneg_iff.mp (positive.diag_nonneg (i := j))).1
-  exact Finset.sum_le_sum_of_subset_of_nonneg sub fun _ _ _ => by split_ifs <;> norm_num
-
-/-- **Shrinking-mask occupancy.** Along a sequence of states whose address masks only
-shrink, suppose that each step raises the occupancy of the mask in force during that
-step by at most a charge. Then the occupancy of the current mask is at most the
-initial occupancy plus the charges so far: addresses that leave the mask take their
-occupancy with them at no cost. -/
-theorem occupancyPotential_le_of_shrinking {S : ℕ → Type} [∀ t, Fintype (S t)]
-    (mask : ℕ → Finset X) (shrink : ∀ t, mask (t + 1) ⊆ mask t)
-    (ρ : ∀ t, Matrix (S t × Database X Y) (S t × Database X Y) ℂ)
-    (positive : ∀ t, (ρ t).PosSemidef) (charge : ℕ → ℝ≥0∞)
-    (step : ∀ t, QuantumRuntime.potential (occupancyFactor (Y := Y) (mask t)) (ρ (t + 1)) ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) (mask t)) (ρ t) + charge t)
-    (n : ℕ) :
-    QuantumRuntime.potential (occupancyFactor (Y := Y) (mask n)) (ρ n) ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) (mask 0)) (ρ 0) +
-        ∑ t ∈ Finset.range n, charge t := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.sum_range_succ, ← add_assoc]
-    exact (occupancyPotential_mono (shrink n) (positive _)).trans
-      ((step n).trans (add_le_add ih le_rfl))
 
 variable [AddCommGroup Y]
 

@@ -17,9 +17,6 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 The terminal instrument retains the actual joint ledger, classical output and residual state.
 The verifier can follow an adaptive path through the open table. Redrawing a cell still
 unavailable at termination preserves that path and its terminal weight.
-
-Without a verifier hit, every canonical input the verifier reads has available children
-(`available_children_of_canonicalVerifierRead`).
 -/
 
 public section
@@ -183,25 +180,6 @@ theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOut
   change full setup base inp = reference setup served base inp
   by_contra hne
   exact h (unopenedMatch_of_reference_ne_full setup served base inp (Ne.symm hne))
-
-/-- Without a verifier hit, a canonical input the full-table verifier reads has only available
-children: an unavailable child would make the read a correct guess of that hidden cell. -/
-theorem available_children_of_canonicalVerifierRead (setup : Setup) (served : List HashOutput)
-    (g : Game.Forgery) (parent : StructuralNode)
-    (read : ∃ entry ∈ HiddenVerifier.wireVerifyLog
-        (QueryCache.ofFn fun inp => some (full setup base inp)) setup.pk g.message g.signature,
-      entry.1 = .inr (canonicalInput setup.publicSeed setup.table.1 parent))
-    (safe : ¬ VerifierHit base setup served g) :
-    ∀ child ∈ parent.children, available setup served child := by
-  intro child member
-  by_contra unavailable
-  obtain ⟨node, hparent, hchild⟩ := CanonicalAvailability.exists_sensitiveNode_of_unavailable_child
-    setup.table.1 served parent child member unavailable
-  have locate : locateGuess setup.publicSeed (canonicalInput setup.publicSeed setup.table.1 parent)
-      = some (child, setup.table.1 child) := by
-    rw [← hparent, ← CanonicalAvailability.inputOf_eq_canonicalInput, locateGuess_inputOf, hchild]
-  exact safe ⟨_, read, child, setup.table.1 child, locate,
-    fun h => unavailable ((mem_opened _ _ _).mp h), rfl⟩
 
 variable (x : PublicKey → QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
   (initial : SubState (A × Unit)) (forge : (Σ u, Z u) → Game.Forgery)
