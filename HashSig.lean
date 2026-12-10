@@ -363,9 +363,14 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Variance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointDisagreement
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointFramedIncidence
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjected
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedAverage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedCells
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedRows
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedStep
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerAlias
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
