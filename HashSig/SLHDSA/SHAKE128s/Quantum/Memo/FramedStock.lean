@@ -28,7 +28,7 @@ signing uses:
   base table is the full canonical table of the framed patch (`framedStockOverlay_getD`).
 
 Off the framed joint points of a key other than the public seed, the framed stock overlay is the
-open overlay of the projected reference (`framedStockOverlay_eq_openTableBits`,
+open table `openTableBits` of the projected reference (`framedStockOverlay_eq_openTableBits`,
 `framedStockOverlay_agree`): a warm cell that is not open is a hidden-value guess, and a framed
 slice input lies outside the public-seed block and names `key` as its PRF seed.
 -/
@@ -122,8 +122,8 @@ private theorem not_seedPrefix_of_randomizerInput {seed key : Digest} (hne : key
   exact fun e => hne (bytesBE_injective n e)
 
 /-- **Agreement off the framed joint points.** For a key other than the public seed, the framed
-stock overlay is the open overlay of the projected reference at every direct address that is not a
-framed joint point. A warm cell outside the open cache would be a hidden-value guess, and a framed
+stock overlay is the open table `openTableBits` of the projected reference at every direct address
+that is not a framed joint point. A warm cell outside the open cache would be a hidden-value guess, and a framed
 slice input lies outside the public-seed block, is framed, and names `key`. -/
 theorem framedStockOverlay_eq_openTableBits (tape : Bytes → HashOutput) (key : Digest)
     (setup : Setup) (hne : key ≠ setup.publicSeed) (served : List HashOutput) (x : X)
@@ -165,7 +165,8 @@ theorem framedStockOverlay_eq_openTableBits (tape : Bytes → HashOutput) (key :
 
 /-- **Agreement off the framed joint points**, at the public setups of the averaged joint charge
 (`sum_projected_rankKrausWeight_average_le_messageCells`): for every key other than the seed, the
-framed stock overlay is the open overlay away from the framed joint points of that key. -/
+framed stock overlay is the open table `openTableBits` away from the framed joint points of that
+key. -/
 theorem framedStockOverlay_agree (tape : Bytes → HashOutput) (seed : Digest) (padding : Padding) :
     ∀ key c h x, key ≠ seed →
       ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
