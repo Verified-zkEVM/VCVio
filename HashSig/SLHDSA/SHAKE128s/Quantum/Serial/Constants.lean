@@ -258,7 +258,6 @@ theorem chargeTerm_queryCap_le :
         (20732504062 / 2 ^ 168) * 2 ^ 128 * (((5183219916972321704 : ℕ) : ℝ) + 1)) *
         (5183219916972321704 : ℕ) / 2 ^ 128 * (1 + 4 / (2 ^ 8 * 6))) := by
       gcongr
-      exact hle
     _ ≤ _ := by norm_num
 
 /-- **The closed form at the query cap.** At `q = 5183219916972321704`, `s = 2⁶⁴` and
