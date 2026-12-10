@@ -89,7 +89,7 @@ private theorem collectChildren_run_add_aux {X W : Type} (child : X → ProbComp
                 rw [Nat.add_assoc, ih _ _ (hlen i), Functor.map_map, Functor.map_map]
 
 /-- With charged children, an initial counter offset is added to the final counter. -/
-theorem collectChildren_run_add {X W : Type} (child : X → ProbComp (Option W × ℕ))
+theorem collectChildren_chargedChild_run_add {X W : Type} (child : X → ProbComp (Option W × ℕ))
     (r : ℕ) (pool : List X) (a b : ℕ) :
     (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild child) r
         pool).run (a + b) =
