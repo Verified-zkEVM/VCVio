@@ -45,13 +45,6 @@ theorem sampledEvalDistMap_equiv {Ω Ω' : Type*} [Finite Ω] [Finite Ω']
   exact ProbabilityTheory.uniformOn_univ_bind_equiv e
     (fun ω ↦ (R ω).evalDistMap I x ρ (f ω))
 
-/-- Reparameterization preserves the leaf distribution without a parameter-dependent observer. -/
-theorem sampledEvalDist_equiv {Ω Ω' : Type*} [Finite Ω] [Finite Ω']
-    (e : Ω ≃ Ω') (R : Ω' → QuantumRuntime spec) (I : L.Interp)
-    (x : QuantumComp L spec W A) (ρ : SubState A) [MeasurableSpace (Σ B, W B)] :
-    sampledEvalDist R I x ρ = sampledEvalDist (fun ω ↦ R (e ω)) I x ρ :=
-  sampledEvalDistMap_equiv e R I x ρ (fun _ leaf ↦ leaf)
-
 section tableSplit
 
 variable {D I M : Type} {Answer Tail : I → Type}

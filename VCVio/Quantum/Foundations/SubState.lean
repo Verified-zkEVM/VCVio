@@ -57,14 +57,6 @@ noncomputable def normalize (ρ : SubState A) : SubState A where
 theorem matrix_normalize (ρ : SubState A) :
     ρ.normalize.matrix = Complex.ofReal ((ρ.matrix.trace.re)⁻¹) • ρ.matrix := rfl
 
-/-- Nonzero-trace normalization has real trace one. -/
-theorem trace_re_normalize_of_ne_zero (ρ : SubState A) (h : ρ.matrix.trace.re ≠ 0) :
-    ρ.normalize.matrix.trace.re = 1 := by
-  rw [matrix_normalize, Matrix.trace_smul]
-  simp only [smul_eq_mul, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-    zero_mul, sub_zero]
-  exact inv_mul_cancel₀ h
-
 /-- Recover the original matrix by multiplying normalization by the original real trace. -/
 theorem matrix_eq_trace_re_smul_normalize (ρ : SubState A) :
     ρ.matrix = (ρ.matrix.trace.re : ℂ) • ρ.normalize.matrix := by

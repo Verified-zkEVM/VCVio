@@ -1,7 +1,7 @@
 # 7. Quantum time-lock puzzle experiments
 
-Covers: honest generation, quantum preprocessing, retained memory, exact finite-window encoding
-and its programmed-oracle coupling.
+Covers: honest generation, quantum preprocessing, retained memory, the exact finite-window
+raw encoding and its programmed-oracle coupling.
 Read first: [programs and runtimes](4-programs-and-runtimes.md) and [the QROM](5-qrom.md).
 
 ## A challenge generated between two adversary phases
@@ -34,8 +34,7 @@ generation must act on that correlated joint state.
 `delayLawWith` supplies the initial product state once and observes a `DelayTranscript`.
 The transcript retains the preprocessing branch, puzzle, key, auxiliary secret and final
 output. The law is a subprobability measure. Missing mass counts as failure, without
-renormalization. For lossless phase instruments, its total mass is exactly the product of
-the initial adversary and oracle masses (`delayLawWith_apply_univ_of_lossless`).
+renormalization.
 
 `sampledDelayLawWith` averages complete experiments over a single runtime parameter.
 `qromDelayAdvantage` uses one uniformly sampled function for preprocessing, generation and
@@ -68,7 +67,7 @@ That averaging result uses the trivial private register of a fixed-function runt
 The underlying instrument factorization, `delayInstrument_withoutPreprocessing`, applies to
 stateful runtimes too and keeps their private state throughout.
 
-The corresponding laws without preprocessing remain available. A theorem proved only for
+The same laws hold for adversaries without preprocessing. A theorem proved only for
 that restricted adversary class does not establish `QROMDelaySecure` for arbitrary
 preprocessing budgets. The interface embeds classical honest generators; an adapter from
 arbitrary classical two-phase adversaries, preserving both advantages and resource budgets,
@@ -80,7 +79,7 @@ laws and budgets directly.
 
 The exact pointer-chain construction has ordinary hash chains, an accumulator and a public
 commitment, in addition to masked links. `PointerChainPuzzle.LeanSeal.quantumWindowScheme`
-gives its honest algorithms a concrete quantum-oracle interface. A resource-bounded quantum recovery theorem requires additional rank-cutoff analysis.
+gives its honest algorithms a concrete quantum-oracle interface.
 
 The raw input register is `ByteArray.Bounded`: every byte string up to the stated maximum
 length. It includes malformed encodings and inputs outside the six typed hash domains.
@@ -94,18 +93,11 @@ The raw interface supplies `quantumWindowScheme`, the injective honest-input enc
 `simulateQ_windowScheme_gen` and `simulateQ_windowScheme_solve`. The coupling
 programs the raw table directly, so the adversary retains all raw query registers throughout.
 
-Separately, `windowTableEquiv` splits that table into typed answers, fixed mask tails and
-all outside-image answers. `sampledDelayLawWith_quantumWindowScheme` transports the complete
-experiment through this bijection, and `qromDelayAdvantage_quantumWindowScheme` specializes
-it to key recovery. These standalone encoding laws retain the answering table jointly with
-the transcript and require no query budget. These table-splitting laws are separate from the raw
-encoding and programming interfaces.
-
 The honest generator and checked solver agree with the source leanSeal algorithms for
 every fixed byte-answer function, restricted to the window. The public puzzle is the
 existing structured `PointerChainPuzzle.LeanSeal.Puzzle` type. Transport to serialized public
-puzzles and a statement for arbitrary serialized solver inputs remain separate; the honest oracle-input
-encoding alone does not establish that wire interface.
+puzzles and a statement for arbitrary serialized solver inputs are not covered; the honest
+oracle-input encoding alone does not establish that wire interface.
 
 `quantumWindowDerive` exposes honest key derivation without the commitment check.
 `isTotalQueryBound_quantumWindowDerive` gives its `keyRound n m = n*(m+2)+1` round bound,
@@ -143,4 +135,3 @@ oracle initializations:
 | key recovery with arbitrary preprocessing and the classical generator average | `delayAdvantage_ofClassicalGenerator` |
 | the joint delay observation and the classical average of online observations | `delayLawWith_withoutPreprocessing_ofClassicalGenerator` |
 | key recovery and the classical average of online key guesses | `delayAdvantage_withoutPreprocessing_ofClassicalGenerator` |
-| the finite-window pointer puzzle experiment and full raw-table completion | `PointerChainPuzzle.LeanSeal.sampledDelayLawWith_quantumWindowScheme` |

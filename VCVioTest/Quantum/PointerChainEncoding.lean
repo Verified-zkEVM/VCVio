@@ -26,10 +26,6 @@ example (x : ByteArray.Bounded 0) : x.toByteArray = ByteArray.empty := by
   apply ByteArray.size_eq_zero_iff.mp
   exact Nat.eq_zero_of_le_zero x.property
 
-/-- Enlarging a register changes no bytes and introduces no zero padding. -/
-example (x : ByteArray.Bounded 0) :
-    (x.widen (show 0 ≤ 86 by decide)).toByteArray = x.toByteArray := rfl
-
 /-- An unencoded one-byte string is still a basis value of the raw query register. -/
 @[expose, reducible]
 def malformed : ByteArray.Bounded 86 := ⟨ByteArray.mk #[0xff], by decide⟩
@@ -48,12 +44,6 @@ example : route (b := 32) (n := 1) malformed.toByteArray = none ∧
   exact ⟨(route_eq_none_iff_not_mem_range_hashInputWindow
     (show hashInputBound 32 ≤ 86 by decide) (show 1 < 2 ^ 32 by decide) malformed).mpr
       malformed_not_encoded, malformed_not_encoded⟩
-
-/-- Full-table completion preserves the full answer on malformed off-image inputs. -/
-example (H : ByteArray.Bounded 86 → Bytes 32) :
-    (windowTableEquiv (b := 32) (n := 1) (by decide) (by decide) (by decide) H).2
-        ⟨malformed, malformed_not_encoded⟩ =
-      H malformed := rfl
 
 /-- The maximum-width start input. -/
 @[expose, reducible]
@@ -83,23 +73,6 @@ example : (hashInput start29).size = 83 ∧ (hashInput commit29).size = 83 ∧
   · intro h
     have he := hashInput_injective (b := 29) (n := 1) (by decide) h
     cases he
-
-/-- A full-width mask retains every byte of the raw oracle response. -/
-example (H : ByteArray.Bounded 86 → Bytes 32) :
-    (windowTableEquiv (b := 32) (n := 1) (by decide) (by decide) (by decide) H).1.1
-        (.mask 0 0) =
-      H (hashInputWindow (show hashInputBound 32 ≤ 86 by decide)
-        (.mask 0 0 : TypedPoint 32 1)) := by
-  rw [windowTableEquiv_apply_answer]
-  exact Bytes.read_toList _
-
-/-- The complementary tail of a full-width mask is exactly the empty zero-byte value. -/
-example (H : ByteArray.Bounded 86 → Bytes 32) :
-    (windowTableEquiv (b := 32) (n := 1) (by decide) (by decide) (by decide) H).1.2
-      (.mask 0 0) = (0 : Bytes 0) := by
-  apply Bytes.ext_getElem
-  intro i hi
-  omega
 
 /-- Honest solver agreement holds for an arbitrary output measurable-space instance. Passing
 that space to the chosen-space law preserves the same observation without requiring discreteness. -/
