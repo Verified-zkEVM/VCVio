@@ -33,8 +33,7 @@ weight of a query on the inputs whose address lies in a mask.
   families of positive semidefinite states.
 * `rowWeight_callInput`: on a call input it is the weight of the program state on the rows that
   the port relabelling sends to the selected rows.
-* `rowWeight_relabel_frame` and `rowWeight_frame_ofIsometry`: transport along relabellings and
-  along isometries that respect the selection.
+* `rowWeight_frame_ofIsometry`: transport along isometries that respect the selection.
 * `rowWeight_conj_le_of_commute`: a contraction commuting with the row projector does not
   increase the row weight; `re_trace_conj_conj_le_of_commute` is the underlying fact for any
   operator `P` in place of the row projector.
@@ -145,17 +144,6 @@ theorem rowWeight_callInput {A E : Type*} [Fintype A] [DecidableEq A] [Fintype E
   simp only [callInput, LinearMap.comp_apply, MatrixMap.traceRight_apply,
     SubInstrument.relabel_branch_apply, submatrix_apply, Complex.re_sum]
   split_ifs with h <;> simp [queryEquivIn, h]
-
-/-- A relabelling of the first register moves the selected rows along the bijection. -/
-theorem rowWeight_relabel_frame {A : Type*} [Fintype A] [DecidableEq A] (e : A ≃ J)
-    (p : J → Prop) [DecidablePred p] (ρ : Matrix (A × W) (A × W) ℂ) :
-    rowWeight p (((SubInstrument.relabel e).frame W).branch () ρ) =
-      rowWeight (fun a => p (e a)) ρ := by
-  rw [SubInstrument.frame_relabel, SubInstrument.relabel_branch_apply, rowWeight_eq_sum,
-    rowWeight_eq_sum]
-  congr 1
-  rw [← (e.prodCongr (Equiv.refl W)).sum_comp]
-  simp [Prod.map]
 
 /-- An isometry whose nonzero entries join selected rows only to selected columns, and
 unselected rows only to unselected columns, preserves the selected weight. -/

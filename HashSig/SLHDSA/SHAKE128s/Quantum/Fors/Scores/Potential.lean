@@ -113,11 +113,6 @@ theorem coverageScore_mem_Icc {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
   change 0 ≤ u * (2 - u) ∧ u * (2 - u) ≤ 1
   exact ⟨mul_nonneg hu.1 (by linarith [hu.2]), by nlinarith [sq_nonneg (1 - u)]⟩
 
-/-- The concave score is at most twice the original probability. -/
-theorem coverageScore_le_two_mul (u : ℝ) : coverageScore u ≤ 2 * u := by
-  dsimp [coverageScore]
-  nlinarith [sq_nonneg u]
-
 /-- The `κ`-concave coverage score `(1 + κ) u - κ u²`. For `κ ∈ [0, 1]` it maps the unit
 interval to itself, dominates the probability, is at most `1 + κ` times it, and agrees with the
 coverage indicator at both endpoints. Concavity `κ` trades the marginal factor `1 + κ` against
@@ -329,17 +324,6 @@ theorem scaledKappaScore_read_le [DecidableEq Y] {κ : ℝ} (hκ : κ ∈ Set.Io
   rw [hmean, Finset.mul_sum, mul_add] at h
   simpa only [scaledKappaScore, ← mul_assoc, mul_comm bound (kappaReserve κ)] using h
 
-/-- Upper-bounding every possible successor value by `bound` scales the occupied-mass
-charge of an honest read by the same factor. The incoming score is evaluated at the
-ideal uniform mean of the successor values. -/
-theorem scaledCoverageScore_read_le [DecidableEq Y] (fallback : Y) (w : Y → ℝ)
-    (bound : ℝ) (hb : 0 < bound) (hw : ∀ y, w y ∈ Set.Icc 0 bound) (ψ : Option Y → ℂ) :
-    ∑ y, scaledCoverageScore bound (w y) * readMass fallback {y} ψ ≤
-      scaledCoverageScore bound (𝔼 y, w y) * (∑ u, ‖ψ u‖ ^ 2) +
-        (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
-  simpa only [scaledKappaScore_one_left, kappaReserve_one] using
-    scaledKappaScore_read_le ⟨one_pos, le_rfl⟩ fallback w bound hb hw ψ
-
 open Classical in
 /-- Probability that the mean candidate potential reaches the threshold at any prefix of the
 remaining independent disclosures, including the present ledger. -/
@@ -354,20 +338,6 @@ noncomputable def ledgerCrossingProbability (parse : Y → View) (threshold : �
 theorem meanCandidatePotential_nonneg (parse : Y → View) (n : ℕ) (d : Disclosures) :
     0 ≤ meanCandidatePotential parse n d :=
   Finset.expect_nonneg fun y _ => (completionPotential_mem_Icc parse (parse y) n d).1
-
-/-- An honest signing read controls the scaled mean backward coverage whenever all successor
-ledgers, including those that trigger a stopping rule, satisfy the supplied mean bound. -/
-theorem meanCandidatePotential_scaled_read_le [DecidableEq Y] (parse : Y → View) (n : ℕ)
-    (d : Disclosures) (bound : ℝ) (hb : 0 < bound)
-    (hcap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ bound)
-    (fallback : Y) (ψ : Option Y → ℂ) :
-    ∑ y, scaledCoverageScore bound (meanCandidatePotential parse n (disclose d (parse y))) *
-        readMass fallback {y} ψ ≤
-      scaledCoverageScore bound (meanCandidatePotential parse (n + 1) d) *
-        (∑ u, ‖ψ u‖ ^ 2) + (5 * bound) * ∑ y, ‖ψ (some y)‖ ^ 2 := by
-  rw [meanCandidatePotential_succ]
-  exact scaledCoverageScore_read_le fallback _ bound hb
-    (fun y => ⟨meanCandidatePotential_nonneg parse n _, hcap y⟩) ψ
 
 /-- An honest signing read controls the scaled `κ`-mean backward coverage whenever all
 successor ledgers, including those that trigger a stopping rule, satisfy the supplied mean

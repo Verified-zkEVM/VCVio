@@ -29,8 +29,7 @@ compressed oracle beside the private register, and the adjoint of the overlay en
 * `overlayCompressedKraus_eq`: it is the standard oracle of the overlaid tables conjugated by the
   compression of every cell; hence it is an isometry
   (`conjTranspose_overlayCompressedKraus_mul_self`) and a contraction
-  (`l2_opNorm_overlayCompressedKraus_le_one`), and with no overlay and the identity
-  address it is the compressed oracle (`overlayCompressedKraus_id_none`).
+  (`l2_opNorm_overlayCompressedKraus_le_one`).
 * `overlayCompressedKraus_fst_apply`: a call on `X × E` whose address and overlay read only `X`
   is the call on `X` beside the identity on `E`.
 * `commute_overlayCompressedKraus_one_kronecker`: it commutes with every database operator that
@@ -214,13 +213,6 @@ theorem conjTranspose_overlayCompressedKraus_mul_self (address : X → Z) (over 
 theorem l2_opNorm_overlayCompressedKraus_le_one (address : X → Z) (over : X → Option Y) :
     ‖overlayCompressedKraus address over‖ ≤ 1 :=
   l2_opNorm_le_one_of_conjTranspose_mul_self (conjTranspose_overlayCompressedKraus_mul_self ..)
-
-/-- With no overlay and the identity address, the overlaid compressed call is the compressed
-oracle. -/
-theorem overlayCompressedKraus_id_none :
-    overlayCompressedKraus (id : Z → Z) (fun _ => (none : Option Y)) = compressedOracle Z Y := by
-  rw [overlayCompressedKraus_eq, compressedOracle]
-  rfl
 
 /-- **Spectator coordinates of an overlaid call.** When the address and the overlay of a call on
 `X × E` depend only on the `X` coordinate, its Kraus operator acts as the identity on the `E`

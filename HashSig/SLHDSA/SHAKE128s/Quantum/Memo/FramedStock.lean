@@ -129,9 +129,9 @@ theorem framedStockOverlay_eq_openOverlay (tape : Bytes → HashOutput) (key : D
     (setup : Setup) (hne : key ≠ setup.publicSeed) (served : List HashOutput) (x : X)
     (outside : ¬ framedJointPoint setup (fun x => (address x).1) key served x) :
     framedStockOverlay D address tape key setup served x =
-      openOverlay D address setup served x := by
+      openTableBits D address setup served x := by
   classical
-  unfold framedStockOverlay openOverlay
+  unfold framedStockOverlay openTableBits
   cases hw : setup.warm (address x).1 with
   | some answer =>
     cases ho : openAt setup served (address x).1 with
@@ -170,7 +170,7 @@ theorem framedStockOverlay_agree (tape : Bytes → HashOutput) (seed : Digest) (
     ∀ key c h x, key ≠ seed →
       ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
         framedStockOverlay D address tape key ⟨seed, seed, (c, padding)⟩ h x =
-          openOverlay D address ⟨seed, seed, (c, padding)⟩ h x :=
+          openTableBits D address ⟨seed, seed, (c, padding)⟩ h x :=
   fun key _ h x hne outside =>
     framedStockOverlay_eq_openOverlay D address tape key _ hne h x outside
 

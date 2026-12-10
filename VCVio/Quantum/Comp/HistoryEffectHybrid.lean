@@ -19,7 +19,7 @@ as in `QuantumComp.historyEventMass`, is the case where each `O b` is the identi
 
 The hybrid bound compares the weighted effect mass of two history runtimes that differ only
 at one selected port. Disagreement is summed across challenges before taking the square root
-at each query rank, as in `QuantumRuntime.rpow_inv_two_meanHistoryEventMass_le_of_sum_le`.
+at each query rank, as in `QuantumRuntime.rpow_inv_two_meanHistoryEventMass_le`.
 -/
 
 public section
