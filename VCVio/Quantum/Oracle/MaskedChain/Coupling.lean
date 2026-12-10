@@ -128,6 +128,11 @@ def patchPrefix : {n : ℕ} → (X → Y) → (Fin n → X) → (Fin n → Y) �
   | _ + 1, H, xs, ys, m + 1 =>
     Function.update (patchPrefix H (Fin.tail xs) (Fin.tail ys) m) (xs 0) (ys 0)
 
+/-- Programming zero cells leaves the oracle unchanged. -/
+@[simp]
+theorem patchPrefix_zero {n : ℕ} (H : X → Y) (xs : Fin n → X) (ys : Fin n → Y) :
+    patchPrefix H xs ys 0 = H := by cases n <;> rfl
+
 /-- A nonempty prefix programs the first cell after its tail prefix. -/
 theorem patchPrefix_succ {n : ℕ} (H : X → Y) (xs : Fin (n + 1) → X)
     (ys : Fin (n + 1) → Y) (m : ℕ) :

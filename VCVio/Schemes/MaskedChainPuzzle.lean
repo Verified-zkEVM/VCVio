@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.TimeLockPuzzle.QuantumClassical
 public import VCVio.Quantum.Oracle.MaskedChain.RootBounds
 import VCVio.OracleComp.EvalDist.Sum
+import VCVio.Quantum.Comp.Finisher
 
 /-!
 # The idealized masked-chain time-lock puzzle
