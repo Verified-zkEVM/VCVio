@@ -68,13 +68,6 @@ example : (PathValue.acc 0 : PathValue 2 1) ∈ PathValue.rankPrefix 2 1 4 ∧
     (PathValue.acc 1 : PathValue 2 1).rho = 6 := by
   norm_num [PathValue.mem_rankPrefix, PathValue.rho]
 
-/-- Once both predecessors are available, resampling future labels preserves the input. -/
-example (P : Puzzle 2 (ZMod 3) (ZMod 2) Unit) (ℓ₀ ℓ' : Labels 2 1 (ZMod 3) (ZMod 2)) :
-    pathInput 1 (fun _ : Unit ↦ ()) (fun _ ↦ (0 : ZMod 3)) P
-        (mixLabels (PathValue.rankPrefix 2 1 5) ℓ₀ ℓ') (PathValue.acc 1) =
-      pathInput 1 (fun _ : Unit ↦ ()) (fun _ ↦ (0 : ZMod 3)) P ℓ₀ (PathValue.acc 1) :=
-  pathInput_mixLabels_rankPrefix P ℓ₀ ℓ' (by decide)
-
 /-- Keeping the public commitment fixed does not also keep its hidden key input fixed. -/
 example (ℓ₀ ℓ' : Labels 1 0 (ZMod 3) (ZMod 2)) :
     mixLabels (PathValue.rankPrefix 1 0 2) ℓ₀ ℓ' .commit = ℓ₀ .commit ∧

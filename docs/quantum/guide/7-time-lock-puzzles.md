@@ -118,8 +118,9 @@ completed oracle for both adversary phases. Its preprocessing memory is retained
 hidden key remains joint with the endpoint event. The path-input collision allowance is
 charged once; the path responses are not conditioned on collision-freedom.
 
-This comparison needs no adversary query budget. A resource-bounded quantum analysis of the programmed game remains separate. See the
-[coupling specification](../../design/quantum-layer.md#18-rank-ordered-programming-coupling)
+This comparison needs no adversary query budget and does not bound the programmed game
+under query resources. See the
+[coupling specification](../../design/quantum-layer.md#16-rank-ordered-programming-coupling)
 for the causal order, collision event and preprocessing conventions.
 
 ## Checks

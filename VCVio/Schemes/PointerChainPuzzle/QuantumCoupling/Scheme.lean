@@ -143,33 +143,6 @@ noncomputable def programmedWindowRecoveryAdvantage {m : ℕ} [NeZero n]
       ∂(uniformOn Set.univ : Measure (Bytes b × (Fin (n - 1) → Bytes b)))
       ∂(uniformOn Set.univ : Measure (Bytes 16))
 
-/-- The unconditioned programmed recovery game retains its subprobability mass. -/
-theorem programmedWindowRecoveryAdvantage_le_one {m : ℕ} [NeZero n]
-    (hb : b ≤ 32) (hB : hashInputBound b ≤ B) (adv : WindowAdversary b n B) :
-    programmedWindowRecoveryAdvantage (m := m) hb hB adv ≤ 1 := by
-  let : MeasurableSpace (Bytes 32) := ⊤
-  let : MeasurableSpace (Bytes 16) := ⊤
-  let : MeasurableSpace (Bytes b) := ⊤
-  unfold programmedWindowRecoveryAdvantage
-  calc
-    _ ≤ ∫⁻ _salt, ∫⁻ _p : Bytes b × (Fin (n - 1) → Bytes b),
-        ∫⁻ _H : ByteArray.Bounded B → Bytes 32,
-          ∫⁻ _W : PathValue n m → Bytes 32, (1 : ℝ≥0∞)
-          ∂(uniformOn Set.univ : Measure (PathValue n m → Bytes 32))
-          ∂(uniformOn Set.univ : Measure (ByteArray.Bounded B → Bytes 32))
-          ∂(uniformOn Set.univ : Measure (Bytes b × (Fin (n - 1) → Bytes b)))
-          ∂(uniformOn Set.univ : Measure (Bytes 16)) := by
-      apply lintegral_mono
-      intro salt
-      apply lintegral_mono
-      intro p
-      apply lintegral_mono
-      intro H
-      apply lintegral_mono
-      intro W
-      exact windowRecoveryAt_le_one adv _ _ _
-    _ = 1 := by simp
-
 /-- Compare actual quantum recovery with the unconditioned rank-programmed game, charging
 path-input collisions once. This holds for every two-phase adversary, with unrestricted
 retained memory and no query-budget assumption. Both phases use one programmed oracle;
@@ -189,18 +162,5 @@ theorem qromDelayAdvantage_quantumWindowScheme_le_programmed {m : ℕ} [NeZero n
   rw [← qromDelayAdvantage_quantumWindowScheme_eq_lintegral
     (saltSpace := inferInstance) (keySpace := inferInstance) hB adv] at h
   exact h
-
-/-- Compare actual key recovery with programmed recovery and its collision allowance, capped
-by the subprobability bound of one. In the programmed experiment, both adversary phases query
-the same programmed oracle. -/
-theorem qromDelayAdvantage_quantumWindowScheme_le_min_programmed {m : ℕ} [NeZero n]
-    (hb : b ≤ 32) (hn : n < 2 ^ 32) (hB : hashInputBound b ≤ B)
-    (adv : WindowAdversary b n B) :
-    Quantum.TimeLockPuzzle.qromDelayAdvantage (quantumWindowScheme (n := n) hB m) adv ≤
-      min 1 (programmedWindowRecoveryAdvantage (m := m) hb hB adv +
-        (solvePoints n m : ℝ≥0∞) ^ 2 / Fintype.card (Bytes 32)) := by
-  refine le_min ?_ (qromDelayAdvantage_quantumWindowScheme_le_programmed hb hn hB adv)
-  exact Quantum.TimeLockPuzzle.sampledDelayAdvantage_le_one
-    parallelOracleRuntime (quantumWindowScheme hB m) adv
 
 end PointerChainPuzzle.LeanSeal

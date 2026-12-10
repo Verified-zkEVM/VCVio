@@ -392,7 +392,8 @@ outside-image inputs remain available.
 A separate encoding result, `Equiv.tableSplit`, decomposes a raw table into typed-answer,
 tail and outside-image tables. Its uniform reparameterization laws preserve observations
 jointly with the hidden table while leaving the quantum query signature unchanged. These are
-standalone table-encoding results; they are separate from the raw encoding and programming interfaces.
+standalone table-encoding results; they are separate from the raw encoding and programming
+interfaces.
 
 The homogeneous QROM model requires a finite input type. `ByteArray.Bounded`
 contains every byte string up to a stated maximum length, including malformed and unlabelled
@@ -415,7 +416,7 @@ argument. Values beyond rank `r+1` have a predecessor beyond rank `r`; their inp
 incidence at most `hitBound = [n≥2]/|L| + solvePoints(n,m)/|S|` when unreached labels are
 resampled. Next-round inputs depend only on the preceding rank prefix.
 
-### 18. Rank-ordered programming coupling
+### 16. Rank-ordered programming coupling
 
 `PointerChainPuzzle.LeanSeal.programPath` programs a complete raw oracle using one independent
 32-byte response for each path node. The typed path labels take the mask prefix and retain
@@ -439,14 +440,15 @@ for every observer `F(H, puzzle, key) ≤ 1`, retaining the completed oracle and
 The collision allowance is `solvePoints(n,m)^2 / |Bytes 32|`, charged once after averaging the
 salt, first link and masked links. The programmed experiment samples its path words
 unconditionally. Conditioning those words on collision-freedom would invalidate the freshness
-argument needed by the later quantum hybrid.
+argument needed by a quantum hybrid over the programmed game.
 
 `qromDelayAdvantage_quantumWindowScheme_le_programmed` transfers this bound to the actual
-quantum scheme experiment, with a separate `min 1` corollary. In its programmed game, both
-preprocessing and online execution use the same completed programmed oracle; the actual
-retained preprocessing register and classical state persist. No query budget or losslessness
-assumption is needed for this comparison. Replacing preprocessing by a run against the base oracle requires a separate
+quantum scheme experiment. In its programmed game, both preprocessing and online execution
+use the same completed programmed oracle; the actual retained preprocessing register and
+classical state persist. No query budget or losslessness assumption is needed for this
+comparison. Replacing preprocessing by a run against the base oracle requires a separate
 query-dependent comparison; no such cost is hidden in the collision term.
 
 The collision allowance is independent of the finite byte-window length. The adversary still
-has the explicit window scope and structured public puzzles. Resource-bounded quantum analysis of the programmed game remains a separate obligation.
+has the explicit window scope and structured public puzzles. This coupling does not bound the
+programmed game under query resources.
