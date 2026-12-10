@@ -463,4 +463,4 @@ Guo–Li–Liu–Zhang,
 [*Unifying Presampling via Concentration Bounds*](https://eprint.iacr.org/2020/1589), Definition 1,
 specifies unbounded preprocessing with bounded classical advice; its discussion of barriers
 to classical presampling against quantum queries is relevant when choosing that track's
-intermediate model. Neither this model nor bounded quantum advice is currently implemented.
+intermediate model. Neither this model nor bounded quantum advice is formalized here.

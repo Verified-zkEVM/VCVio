@@ -20,6 +20,7 @@ the PDF page of the version linked.
 | `norm_queryState_sub_queryState_le` | Bennett, Bernstein, Brassard, Vazirani, [arXiv quant-ph/9701001](https://arxiv.org/abs/quant-ph/9701001), Theorem 3.3, pp. 7–8 | the hybrid step, for contractions |
 | `oracleUnitary`, `qromEvalDist` | Boneh et al., *Random Oracles in a Quantum World*, [arXiv:1008.0931v2](https://arxiv.org/abs/1008.0931v2), §2.1, p. 7 | additive groups in place of XOR |
 | `parallelOracleUnitary`, `batch_oracleQuery`, `qromBatchEvalDist` | Chung, Fehr, Huang, Liao, [arXiv:2010.11658v4](https://arxiv.org/abs/2010.11658v4), §4.4, pp. 12–13 | simultaneous additive queries; variable classical widths and one shared random function |
+| (auxiliary-input model, not formalized) | Chung, Guo, Liu, Qian, *Tight Quantum Time-Space Tradeoffs for Function Inversion*, [arXiv:2006.05650v2](https://arxiv.org/abs/2006.05650v2), §3.1, Definition 3.1; Guo, Li, Liu, Zhang, *Unifying Presampling via Concentration Bounds*, [ePrint 2020/1589](https://eprint.iacr.org/2020/1589), Definition 1 | unbounded preprocessing with bounded quantum or classical advice; `QROMDelaySecure` instead bounds preprocessing queries and leaves retained memory unrestricted |
 | `preimageSearchAdvantage_le_of_isPointBound` | Chung, Fehr, Huang, Liao, [arXiv:2010.11658v4](https://arxiv.org/abs/2010.11658v4), Example 5.18; Zalka, [arXiv:quant-ph/9711070v2](https://arxiv.org/abs/quant-ph/9711070v2), §4 | fixed-target preimage game; direct hybrid and joint-table coupling, with total-point budgets, rather than compressed-oracle transition capacities |
 | `Quantum.MaskedChain.recoveryAdvantage_le` | Afshar, Chung, Hsieh, Lin, Mahmoody, [ePrint 2023/932](https://eprint.iacr.org/2023/932), §5, Definition 5.1, Theorem 5.3 and Lemmas 5.4–5.5, pp. 24–28 | the paper’s hybrid lemmas already bound the endpoint event; finite abelian groups and explicit error terms, retaining the full hidden tuple jointly |
 | `Quantum.MaskedChain.recoveryAdvantage_le_root` | Afshar et al., §5, Definition 5.1 and Theorem 5.3, p. 24; Lemmas 5.4–5.5 and event-error summation, pp. 27–28; root Minkowski and the Bennett–Bernstein–Brassard–Vazirani hybrid above | derived endpoint bound of order `kq³/N` for `k,q ≥ 1`, with explicit guessing and collision terms; the detailed paper theorem states full-tuple recovery of order `sqrt(kq³/N)` |
@@ -38,11 +39,3 @@ giving order `kq³/N` for positive `k,q`; the published theorem gives order `sqr
 When `kq³ < N`, this bookkeeping gives the smaller asymptotic expression. The endpoint event
 itself is not a new extension, and no novelty or best-known-bound claim is made. Explicit
 zero-query guessing and collision terms remain in both formal bounds.
-
-The separate auxiliary-input model allows unbounded preprocessing and limits retained advice.
-Chung, Guo, Liu and Qian, *Tight Quantum Time-Space Tradeoffs for Function Inversion*,
-[arXiv:2006.05650v2](https://arxiv.org/abs/2006.05650v2), §3.1, Definition 3.1, distinguishes
-classical and quantum advice. Guo, Li, Liu and Zhang, *Unifying Presampling via Concentration
-Bounds*, [ePrint 2020/1589](https://eprint.iacr.org/2020/1589), Definition 1, specifies bounded
-classical advice after unbounded preprocessing. Both advice models differ from query-bounded preprocessing with unrestricted
-retained memory.

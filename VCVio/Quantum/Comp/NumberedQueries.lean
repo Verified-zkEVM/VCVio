@@ -97,12 +97,6 @@ theorem isQueryChargeBound_numberQueries_iff (x : QuantumComp L spec W A)
       isQueryChargeBound_queryBind_iff]
     exact and_congr_right' (forall_congr' fun r ↦ ih r (t + 1) (n - c i))
 
-/-- Numbering preserves the total oracle-call budget exactly. -/
-theorem isTotalQueryBound_numberQueries_iff (x : QuantumComp L spec W A) (t n : ℕ) :
-    (x.numberQueries t).IsTotalQueryBound n ↔ x.IsTotalQueryBound n := by
-  rw [← isQueryChargeBound_one_iff, ← isQueryChargeBound_one_iff]
-  exact isQueryChargeBound_numberQueries_iff x t (fun _ ↦ 1) n
-
 end QuantumComp
 
 namespace QuantumRuntime
@@ -137,13 +131,6 @@ theorem run_numberQueries_const (x : QuantumComp L spec W A) (t : ℕ) :
         R.queryStep i E e := rfl
     rw [he]
     exact congrArg _ (funext fun r ↦ ih r (t + 1))
-
-/-- Constant scheduling preserves every classical observation of the output leaf. -/
-theorem evalDistMap_numberQueries_const {γ : Type*} [MeasurableSpace γ]
-    (x : QuantumComp L spec W A) (t : ℕ) (ρ : SubState A) (f : (Σ B, W B) → γ) :
-    (R.numbered (fun _ ↦ R.step)).evalDistMap I (x.numberQueries t) ρ f =
-      R.evalDistMap I x ρ f := by
-  simp only [evalDistMap, matrix_jointPost, run_numberQueries_const]
 
 variable (steps steps' : ℕ → ∀ i,
   SubInstrument (spec.In i × R.D) (spec.Out i × R.D) (spec.Result i))

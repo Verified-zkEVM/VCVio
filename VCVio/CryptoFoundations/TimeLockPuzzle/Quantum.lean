@@ -164,13 +164,6 @@ noncomputable def generationInstrument (R : QuantumRuntime spec)
   ((R.run₂ .instruments tlp.gen).frame M).reindex
     (generationEquiv M R.D).symm (generationEquiv M R.D).symm
 
-/-- Framing honest generation preserves its losslessness on the full joint state. -/
-theorem generationInstrument_lossless (R : QuantumRuntime spec)
-    (tlp : TimeLockPuzzle spec Puzzle Key) (M : QReg)
-    (hgen : (R.run₂ .instruments tlp.gen).Lossless) :
-    (generationInstrument R tlp M).Lossless :=
-  (hgen.frame M).reindex _ _
-
 /-- The complete three-phase instrument on adversary memory and one shared private oracle
 register. Every online continuation sees its actual preprocessing state and published puzzle. -/
 @[expose]
@@ -183,21 +176,6 @@ noncomputable def delayInstrument (R : QuantumRuntime spec)
       DSubInstrument.bind (R.run .instruments (adv.online pre.1 pre.2 pk.1)) fun out ↦
         DSubInstrument.ret (fun t : DelayTranscript tlp adv ↦ t.finalReg × R.D)
           ⟨pre.1, pre.2, pk.1, pk.2.1, pk.2.2, out.1, out.2⟩
-
-/-- Composing three lossless phases gives a lossless instrument without initializing another
-oracle state between phases. -/
-theorem delayInstrument_lossless (R : QuantumRuntime spec)
-    (tlp : TimeLockPuzzle spec Puzzle Key) (adv : TwoPhaseAdversary spec Puzzle Out)
-    (hpre : (R.run .instruments adv.preprocess).Lossless)
-    (hgen : (R.run₂ .instruments tlp.gen).Lossless)
-    (honline : ∀ M state puzzle, (R.run .instruments (adv.online M state puzzle)).Lossless) :
-    (delayInstrument R tlp adv).Lossless := by
-  unfold delayInstrument
-  refine DSubInstrument.Lossless.bind hpre (fun pre ↦ ?_)
-  refine DSubInstrument.Lossless.bind (generationInstrument_lossless R tlp pre.1 hgen)
-    (fun pk ↦ ?_)
-  refine DSubInstrument.Lossless.bind (honline pre.1 pre.2 pk.1) (fun out ↦ ?_)
-  exact DSubInstrument.lossless_ret _ _
 
 /-- Observe the complete execution from the single initial product state. Observers may use
 all retained challenger data, while lost mass remains failure. -/
@@ -215,30 +193,6 @@ instance delayLawWith.instIsSubprobabilityMeasure {β : Type*} [MeasurableSpace 
     IsSubprobabilityMeasure (delayLawWith R tlp adv f) := by
   dsimp [delayLawWith]
   infer_instance
-
-/-- Every event sums the weights of the joint transcripts on which it occurs. -/
-theorem delayLawWith_apply {β : Type*} [MeasurableSpace β]
-    (R : QuantumRuntime spec) (tlp : TimeLockPuzzle spec Puzzle Key)
-    (adv : TwoPhaseAdversary spec Puzzle Out) (f : DelayTranscript tlp adv → β)
-    {s : Set β} (hs : MeasurableSet s) :
-    delayLawWith R tlp adv f s =
-      ∑' t, ENNReal.ofReal ((delayInstrument R tlp adv).branch t
-        (adv.initialState.prod R.init).matrix).trace.re * s.indicator 1 (f t) := by
-  let : MeasurableSpace (DelayTranscript tlp adv) := ⊤
-  rw [delayLawWith, Measure.map_apply Measurable.of_discrete hs,
-    DSubInstrument.outcomeMeasure_apply _ _ MeasurableSet.of_discrete]
-  rfl
-
-/-- A lossless execution has exactly its initial joint mass, with both initial traces used once. -/
-theorem delayLawWith_apply_univ_of_lossless {β : Type*} [MeasurableSpace β]
-    (R : QuantumRuntime spec) (tlp : TimeLockPuzzle spec Puzzle Key)
-    (adv : TwoPhaseAdversary spec Puzzle Out) (f : DelayTranscript tlp adv → β)
-    (h : (delayInstrument R tlp adv).Lossless) :
-    delayLawWith R tlp adv f Set.univ =
-      ENNReal.ofReal (adv.initialState.matrix.trace.re * R.init.matrix.trace.re) := by
-  let : MeasurableSpace (DelayTranscript tlp adv) := ⊤
-  rw [delayLawWith, Measure.map_apply Measurable.of_discrete MeasurableSet.univ,
-    Set.preimage_univ, h.outcomeMeasure_apply_univ, SubState.trace_re_prod]
 
 /-- Unconditional recovery probability: only the output and actual key are compared. -/
 @[expose]
@@ -339,8 +293,7 @@ noncomputable def qromDelayAdvantage (tlp : TimeLockPuzzle (qromBatchSpec X Y) P
 /-- Quantum delay security with query-bounded preprocessing and online resources. Retained advice
 and memory are unrestricted; this is not auxiliary-input security with unbounded preprocessing.
 The adversary and its initial state are chosen independently of the sampled function.
-This predicate is a security target to establish by an oracle argument. A bound for a named
-adversary adapter yields it only with a coverage proof for all budget-bounded adversaries. -/
+Every adversary within budget `b` recovers the key with probability at most `ε`. -/
 @[expose]
 def QROMDelaySecure [DecidableEq Key] (tlp : TimeLockPuzzle (qromBatchSpec X Y) Puzzle Key)
     (b : DelayBudget) (ε : ℝ≥0∞) : Prop :=

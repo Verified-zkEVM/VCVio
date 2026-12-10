@@ -40,7 +40,8 @@ noncomputable def parallelScheduledRuntime (H : ℕ → X → Y) :
     step p := (parallelOracleQuery (H p.1) p.2.2).frame (QReg.of Unit) }
 
 /-- A change at one schedule position is supported on the corresponding disagreement
-inputs. The reference pre-query state is from the schedule `H`. -/
+inputs: the square-root event gap is controlled by the disagreement weight at that call. The
+reference pre-query state is from the schedule `H`. -/
 theorem rpow_inv_two_evalDistMap_parallelSchedule_le_support (I : L.Interp) (H H' : ℕ → X → Y)
     (x : QuantumComp L (qromBatchSpec X Y) W A) (h : ℕ)
     (hoff : ∀ j, j ≠ h → H j = H' j) (S : Set X)
@@ -66,41 +67,6 @@ theorem rpow_inv_two_evalDistMap_parallelSchedule_le_support (I : L.Interp) (H H
       rfl) x 0 h
     (fun p r hp ↦ by simp only [hoff p.1 (by simpa using hp)]) ρ f hs
   refine hb.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)))
-  rw [← QuantumRuntime.queryWeight_const_mul]
-  apply QuantumRuntime.queryWeight_mono _ I _ _ (ρ.prod (SubState.basis ())).posSemidef h
-  intro p σ hσ
-  by_cases hp : p.1 = h
-  · exact parallelDisagreementWeight_le (H p.1) (H' p.1) S (by simpa [hp] using hsupport) p.2 hσ
-  · simp [QuantumRuntime.krausWeight, hoff p.1 hp]
-
-/-- A change at one schedule position is supported on the corresponding disagreement
-inputs. The reference pre-query state is from the schedule `H`. -/
-theorem evalDistMap_parallelSchedule_le_support (I : L.Interp) (H H' : ℕ → X → Y)
-    (x : QuantumComp L (qromBatchSpec X Y) W A) (h : ℕ)
-    (hoff : ∀ j, j ≠ h → H j = H' j) (S : Set X)
-    (hsupport : ∀ z ∉ S, H h z = H' h z)
-    (ρ : SubState A) {γ : Type*} [MeasurableSpace γ]
-    (f : (Σ B, W B) → γ) {s : Set γ} (hs : MeasurableSet s) :
-    (parallelScheduledRuntime H').evalDistMap I (x.numberQueries 0) ρ f s ≤
-      (parallelScheduledRuntime H).evalDistMap I (x.numberQueries 0) ρ f s +
-        2 * (4 * (parallelScheduledRuntime H).queryWeight I
-          (fun p ↦ parallelInputWeight (D := QReg.of Unit) S p.2)
-          (x.numberQueries 0) (ρ.matrix ⊗ₖ (SubState.basis ()).matrix) h) ^ (2⁻¹ : ℝ) := by
-  have hb := QuantumRuntime.evalDistMap_numberQueries_le_of_eq_off_tag
-    (spec := qromBatchSpec X Y) (D := QReg.of Unit)
-    (s₀ := fun p ↦ (parallelOracleQuery (H p.1) p.2.2).frame (QReg.of Unit))
-    (s₁ := fun p ↦ (parallelOracleQuery (H' p.1) p.2.2).frame (QReg.of Unit))
-    (U := fun p r ↦ parallelOracleKraus (D := QReg.of Unit) (H p.1) p.2 r)
-    (V := fun p r ↦ parallelOracleKraus (D := QReg.of Unit) (H' p.1) p.2 r)
-    I (SubState.basis ()) (fun p r ↦ by
-      rw [DSubInstrument.branch_frame_apply, branch_parallelOracleQuery, MatrixMap.amplify_conj]
-      rfl)
-    (fun p r ↦ by
-      rw [DSubInstrument.branch_frame_apply, branch_parallelOracleQuery, MatrixMap.amplify_conj]
-      rfl) x 0 h
-    (fun p r hp ↦ by simp only [hoff p.1 (by simpa using hp)]) ρ f hs
-  refine hb.trans (add_le_add le_rfl
-    (mul_le_mul le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)) bot_le bot_le))
   rw [← QuantumRuntime.queryWeight_const_mul]
   apply QuantumRuntime.queryWeight_mono _ I _ _ (ρ.prod (SubState.basis ())).posSemidef h
   intro p σ hσ

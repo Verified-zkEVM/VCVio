@@ -33,8 +33,7 @@ generation must act on that correlated joint state.
 `delayLawWith` supplies the initial product state once and observes a `DelayTranscript`.
 The transcript retains the preprocessing branch, puzzle, key, auxiliary secret and final
 output. The law is a subprobability measure. Missing mass counts as failure, without
-renormalization. For lossless phase instruments, its total mass is exactly the product of
-the initial adversary and oracle masses (`delayLawWith_apply_univ_of_lossless`).
+renormalization.
 
 `sampledDelayLawWith` averages complete experiments over a single runtime parameter.
 `qromDelayAdvantage` uses one uniformly sampled function for preprocessing, generation and
@@ -67,7 +66,7 @@ That averaging result uses the trivial private register of a fixed-function runt
 The underlying instrument factorization, `delayInstrument_withoutPreprocessing`, applies to
 stateful runtimes too and keeps their private state throughout.
 
-The corresponding laws without preprocessing remain available. A theorem proved only for
+The same laws hold for adversaries without preprocessing. A theorem proved only for
 that restricted adversary class does not establish `QROMDelaySecure` for arbitrary
 preprocessing budgets. The interface embeds classical honest generators; an adapter from
 arbitrary classical two-phase adversaries, preserving both advantages and resource budgets,
