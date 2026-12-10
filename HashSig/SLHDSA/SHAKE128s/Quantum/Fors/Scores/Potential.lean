@@ -89,11 +89,6 @@ theorem coverageScore_mem_Icc {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
   change 0 ≤ u * (2 - u) ∧ u * (2 - u) ≤ 1
   exact ⟨mul_nonneg hu.1 (by linarith [hu.2]), by nlinarith [sq_nonneg (1 - u)]⟩
 
-/-- The concave score is at most twice the original probability. -/
-theorem coverageScore_le_two_mul (u : ℝ) : coverageScore u ≤ 2 * u := by
-  dsimp [coverageScore]
-  nlinarith [sq_nonneg u]
-
 /-- The `κ`-concave coverage score `(1 + κ) u - κ u²`. For `κ ∈ [0, 1]` it maps the unit
 interval to itself, dominates the probability, is at most `1 + κ` times it, and agrees with the
 coverage indicator at both endpoints. Concavity `κ` trades the marginal factor `1 + κ` against

@@ -443,14 +443,4 @@ theorem kappaLiveBudget_init_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (scope : S
   exact ENNReal.rpow_le_rpow (add_le_add (ENNReal.rpow_le_rpow hp (by norm_num))
     (mul_le_mul_right (ENNReal.rpow_le_rpow haux (by norm_num)) _)) (by norm_num)
 
-/-- At initialization the candidate score is zero. The auxiliary budget is bounded
-by twice the independent mean plus the scaled reserve. -/
-theorem liveBudget_init_le (scope : SigningScope D pk S) (r n : ℕ) (cap : n ≤ 2 ^ 64)
-    {A : QReg} (ρ : SubState A) :
-    ((liveBudget scope r n (fun _ => none) []
-      (ρ.prod (compressedRuntime D DigestBits).init)).bound liveRate r) ^ (2 : ℝ) ≤
-      ENNReal.ofReal (liveEnvelope r n) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one, kappaLiveEnvelope_one] using
-    kappaLiveBudget_init_le ⟨one_pos, le_rfl⟩ scope r n cap ρ
-
 end SLHDSA.SHAKE128s.CanonicalOverlay
