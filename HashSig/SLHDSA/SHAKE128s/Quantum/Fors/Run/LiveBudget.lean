@@ -154,20 +154,6 @@ theorem kappaLiveScore_le_primary {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (scope :
   rw [ofReal_databaseWeight_eq_potential _ (kappaLiveScore_nonneg hκ _ _ _)]
   exact le_self_add
 
-private theorem liveScore_nonneg (eligible : Finset D) (n : ℕ) (h : List HashOutput)
-    (db : Database D DigestBits) :
-    0 ≤ databaseScore liveParse 2 n (servedDisclosures h) eligible db :=
-  (coverageScore_mem_Icc (unionProbability_mem_Icc ..)).1
-
-/-- The primary budget dominates the incoming candidate score. -/
-theorem liveScore_le_primary (scope : SigningScope D pk S) (r n : ℕ)
-    (c : NonceCache) (h : List HashOutput) {A : QReg}
-    (ρ : SubState (A × Database D DigestBits)) :
-    ENNReal.ofReal (databaseWeight (databaseScore liveParse 2 n (servedDisclosures h)
-      (cacheEligible D pk c)) ρ.matrix) ≤ (liveBudget scope r n c h ρ).primary := by
-  simpa only [kappaDatabaseScore_one, kappaLiveBudget_one] using
-    kappaLiveScore_le_primary ⟨one_pos, le_rfl⟩ scope r n c h ρ
-
 private theorem liveMean_mem_Icc (n : ℕ) (h : List HashOutput)
     (cap : n ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
     liveMean n h ∈ Set.Icc 0 liveScale :=
@@ -187,17 +173,6 @@ theorem kappaLiveMean_trace_le_auxiliary {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
   have h := (scaledKappaScore_bounds hκ.1.le liveScale _ (by norm_num [liveScale]) hm).1
   rw [ENNReal.ofReal_mul hm.1]
   exact (mul_le_mul_left (ENNReal.ofReal_le_ofReal h) _).trans le_self_add
-
-/-- On a live ledger the auxiliary budget pays the uniform candidate's mean
-times the trace. The load bound enters through the scaled score. -/
-theorem liveMean_trace_le_auxiliary (scope : SigningScope D pk S) (r n : ℕ)
-    (c : NonceCache) (h : List HashOutput) {A : QReg}
-    (ρ : SubState (A × Database D DigestBits)) (cap : n ≤ 2 ^ 64)
-    (live : servedLoadGuard h = false) :
-    ENNReal.ofReal (liveMean n h * ρ.matrix.trace.re) ≤
-      (liveBudget scope r n c h ρ).auxiliary := by
-  simpa only [kappaLiveBudget_one] using
-    kappaLiveMean_trace_le_auxiliary ⟨one_pos, le_rfl⟩ scope r n c h ρ cap live
 
 private theorem root_add_le {a b x y c : ℝ≥0∞}
     (h : a ^ (2⁻¹ : ℝ) ≤ b ^ (2⁻¹ : ℝ) + c ^ (2⁻¹ : ℝ)) (h' : x ≤ y) :
@@ -310,16 +285,6 @@ theorem kappaLiveValue_local_le {κ : ℝ} (scope : SigningScope D pk S) {A : QR
       ((kappaLiveBudget κ scope r n c h ρ).bound (kappaLiveRate κ) r) ^ (2 : ℝ) := by
   simpa only [Nat.sub_zero] using tsum_square_le (local_step scope op r n c h ρ) (Nat.zero_le r)
 
-/-- Local instruments sum the continuation bounds on their actual posts. -/
-theorem liveValue_local_le (scope : SigningScope D pk S) {A : QReg}
-    (op : LocalSig.instruments.{0}.Op A) (r n : ℕ) (c : NonceCache) (h : List HashOutput)
-    (ρ : SubState (A × Database D DigestBits)) :
-    (∑' z, ((liveBudget scope r n c h (((LocalSig.Interp.instruments op).frame
-      (Database D DigestBits)).post ρ z)).bound liveRate r) ^ (2 : ℝ)) ≤
-      ((liveBudget scope r n c h ρ).bound liveRate r) ^ (2 : ℝ) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
-    kappaLiveValue_local_le (κ := 1) scope op r n c h ρ
-
 /-- A direct query spends a unit of reserve and one root charge of the `κ`-budgets. -/
 theorem kappaLiveValue_direct_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
     (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
@@ -332,18 +297,6 @@ theorem kappaLiveValue_direct_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1)
       ((kappaLiveBudget κ scope (r + 1) n c h ρ).bound (kappaLiveRate κ) (r + 1)) ^ (2 : ℝ) := by
   simpa using tsum_square_le (direct_step hκ inside setup scope W e r n c h ρ cap live)
     (Nat.le_add_left 1 r)
-
-/-- A direct query spends a unit of reserve and one root charge. -/
-theorem liveValue_direct_le (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
-    (setup : Setup) (scope : SigningScope D setup.pk S)
-    {A : QReg} (W : QReg) (e : A ≃ (referenceSpec (QuantumGame.Address B)).In (.inl ()) × W)
-    (r n : ℕ) (c : NonceCache) (h : List HashOutput) (ρ : SubState (A × Database D DigestBits))
-    (cap : n ≤ 2 ^ 64) (live : servedLoadGuard h = false) :
-    ((liveBudget scope r n c h (deferredPortPost inside setup (.inl ()) W e c h ρ ()
-      )).bound liveRate r) ^ (2 : ℝ) ≤
-      ((liveBudget scope (r + 1) n c h ρ).bound liveRate (r + 1)) ^ (2 : ℝ) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
-    kappaLiveValue_direct_le ⟨one_pos, le_rfl⟩ inside setup scope W e r n c h ρ cap live
 
 /-- Exposing a signing register preserves both `κ`-budgets when the disclosures agree. -/
 theorem kappaLiveValue_relabel_le {κ : ℝ} (scope : SigningScope D pk S) {A : QReg}
@@ -363,17 +316,6 @@ theorem kappaLiveValue_relabel_le {κ : ℝ} (scope : SigningScope D pk S) {A : 
     ⟨Unit, fun _ => QReg.of (Unit × W), op⟩ r n c h ρ
   simpa only [LocalSig.Interp.instruments_apply, op, tsum_fintype, Finset.univ_unique,
     Finset.sum_singleton] using relabelled
-
-/-- Exposing a signing register preserves both budgets when the disclosures agree. -/
-theorem liveValue_relabel_le (scope : SigningScope D pk S) {A : QReg}
-    (W : QReg) (e : A ≃ Unit × W) (r n : ℕ) (c : NonceCache) (h h' : List HashOutput)
-    (ρ : SubState (A × Database D DigestBits))
-    (disclosures : servedDisclosures h' = servedDisclosures h) :
-    ((liveBudget scope r n c h' (A := QReg.of (Unit × W)) (((SubInstrument.relabel e).frame
-      (Database D DigestBits)).post ρ ())).bound liveRate r) ^ (2 : ℝ) ≤
-      ((liveBudget scope r n c h ρ).bound liveRate r) ^ (2 : ℝ) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
-    kappaLiveValue_relabel_le (κ := 1) scope W e r n c h h' ρ disclosures
 
 /-- The joint `κ`-score of the ledger parse vanishes on the empty database: no eligible view is
 recorded, and the mean candidate potential never reaches the threshold `2`. -/
