@@ -47,7 +47,7 @@ theorem canonicalTarget_randomizerInput_of_ne (seed key : Digest) (hne : key ≠
 
 /-- The output of a parsed structural parent, provided it is available in the current ledger.
 The reference selects the target without inspecting the graph's child labels. -/
-noncomputable def availableParentTarget (setup : Setup) (served : List HashOutput)
+noncomputable def availableParentTargetProbe (setup : Setup) (served : List HashOutput)
     (input : Bytes) : Option Digest := by
   classical
   exact (parseInput setup.publicSeed input).bind fun parsed =>
@@ -56,12 +56,13 @@ noncomputable def availableParentTarget (setup : Setup) (served : List HashOutpu
     else none
 
 /-- An unavailable coordinate can be redrawn while preserving the available-parent target map. -/
-theorem availableParentTarget_redraw (setup : Setup) (served : List HashOutput)
+theorem availableParentTargetProbe_redraw (setup : Setup) (served : List HashOutput)
     (i : Node) (value : Digest) (hi : ¬ available setup served i) :
-    availableParentTarget (redraw setup i value) served = availableParentTarget setup served := by
+    availableParentTargetProbe (redraw setup i value) served =
+      availableParentTargetProbe setup served := by
   classical
   funext input
-  unfold availableParentTarget
+  unfold availableParentTargetProbe
   have seed : (redraw setup i value).publicSeed = setup.publicSeed := rfl
   rw [seed]
   cases parseInput setup.publicSeed input with
@@ -75,28 +76,29 @@ theorem availableParentTarget_redraw (setup : Setup) (served : List HashOutput)
 
 /-- Any output transformation using the available-parent selector and a fixed base table
 preserves the open oracle's redraw law. -/
-theorem reference_availableParentTarget_redraw (setup : Setup) (served : List HashOutput)
+theorem reference_availableParentTargetProbe_redraw (setup : Setup) (served : List HashOutput)
     (i : Node) (value : Digest) (hi : ¬ available setup served i)
     (base : Bytes → HashOutput) (adjust : Option Digest → HashOutput → HashOutput) :
     reference (redraw setup i value) served
-      (fun input => adjust (availableParentTarget (redraw setup i value) served input) (base input))
+      (fun input =>
+        adjust (availableParentTargetProbe (redraw setup i value) served input) (base input))
       = reference setup served
-        (fun input => adjust (availableParentTarget setup served input) (base input)) := by
-  rw [availableParentTarget_redraw setup served i value hi, reference_redraw _ _ _ _ _ hi]
+        (fun input => adjust (availableParentTargetProbe setup served input) (base input)) := by
+  rw [availableParentTargetProbe_redraw setup served i value hi, reference_redraw _ _ _ _ _ hi]
 
 /-- The broader reference selector covers a deviating target whenever its parsed parent
 is available. The honest open overlay still supplies canonical answers. -/
-theorem availableParentTarget_eq_of_canonicalTarget_some (setup : Setup)
+theorem availableParentTargetProbe_eq_of_canonicalTarget_some (setup : Setup)
     (served : List HashOutput) {input : Bytes} {target : Digest} {p : ParsedInput}
     (parse : parseInput setup.publicSeed input = some p)
     (hit : canonicalTarget setup.publicSeed setup.table.1 input = some target)
     (havail : available setup served (.structural p.parent)) :
-    availableParentTarget setup served input = some target := by
+    availableParentTargetProbe setup served input = some target := by
   classical
   simp only [canonicalTarget, parse] at hit
   split at hit
   · contradiction
-  · simpa only [availableParentTarget, parse, Option.bind_some, ite_eq_left havail] using hit
+  · simpa only [availableParentTargetProbe, parse, Option.bind_some, ite_eq_left havail] using hit
 
 open OracleComp OracleSpec HiddenVerifier CanonicalAvailability
 
@@ -153,8 +155,8 @@ theorem selected_old_reply_incidence :
 end SerialHybridProbe
 
 #print axioms SLHDSA.SHAKE128s.CanonicalOverlay.canonicalTarget_randomizerInput_of_ne
-#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.reference_availableParentTarget_redraw
-#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.availableParentTarget_eq_of_canonicalTarget_some
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.reference_availableParentTargetProbe_redraw
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.availableParentTargetProbe_eq_of_canonicalTarget_some
 #print axioms SerialHybridProbe.recover_hidden_of_avoiding
 #print axioms SerialHybridProbe.same_address_union_incidence
 #print axioms SerialHybridProbe.selected_old_reply_incidence

@@ -571,7 +571,8 @@ in the evidence files.
   coefficient headroom is $\log_2(6.87077/6.11325)\approx0.1685$ bits. The
   slack in $J$ is $J_{\max}-6=0.758$ at $c_F=0.113$. Recomputing $Q$, $R$,
   $x$ and $A$ as the gate budget grows, with live terms charged per round,
-  the projected bound stays below one half up to $2^{92.591}$ gates. That
+  the projected half-success threshold is approximately $2^{92.591}$ gates
+  (the bound is 0.49973 at $2^{92.59}$ and 0.50007 at $2^{92.591}$). That
   is 0.1674 bits of work above `AES_half` and 0.41 bits below the literal
   $2^{93}$. Under `AES_any` the same cell has ceiling 8.558, a coefficient
   headroom of 0.485 bits and a work headroom of 0.483 bits.

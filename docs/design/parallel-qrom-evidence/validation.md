@@ -27,8 +27,9 @@ gates/call  FORS envelope  root c limit  separate FORS c limit  root(c=4)  root(
 `category1-shallow-depth.py` loads `category1-cost.py` from its own directory. Without
 `--attacks` it prints Tables 1 to 4 and omits the attack table (Table 5). Table 4 reports the
 coefficient and work headroom of the projected bound. At the Song price, $D=2^{64}$ and the
-`AES_half` budget, the coefficient headroom is 0.1685 bits and the work headroom is 0.1674 bits, with the largest budget below one half at
-$2^{92.591}$ gates.
+`AES_half` budget, the coefficient headroom is 0.1685 bits and the work headroom is 0.1674 bits.
+The projected half-success threshold is approximately $2^{92.591}$ gates: the bound is
+0.49972519 at $2^{92.59}$ and 0.50007273 at $2^{92.591}$.
 
 ## Lean probes
 
@@ -44,6 +45,15 @@ The checkout also held the three files that #1508 adds, none of which a probe im
 the runs, `lake build --no-build` on every module that the probes import reported all targets up
 to date, so the compiled modules matched the sources. Each probe finished with exit status 0 in
 under 3 s, with no errors, no warnings and no `sorry`.
+
+The serial PR stack defines `availableParentTarget` and two of its lemmas in the library, so
+`slh-dsa-serial-hybrid.lean.txt` names its own selector `availableParentTargetProbe`, with the
+lemmas `availableParentTargetProbe_redraw`, `reference_availableParentTargetProbe_redraw` and
+`availableParentTargetProbe_eq_of_canonicalTarget_some`. The 2026-12-09 run above predates
+this rename, which changes no statement or proof. On 2026-12-10 all seven probes were compiled
+with the same command against the serial stack head b07c3a0d6 (#1499), after `lake build` of
+every module they import. Each finished with exit status 0, with no errors, no warnings and no
+`sorry`, and printed the axioms in the table below.
 
 | Probe | Printed declarations | Axioms |
 | --- | --- | --- |
