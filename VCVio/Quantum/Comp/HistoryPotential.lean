@@ -65,13 +65,6 @@ theorem potential_zero {A : Type*} [Fintype A] :
     potential K (0 : Matrix (A × D) (A × D) ℂ) = 0 := by
   simp [potential]
 
-/-- The zero potential vanishes on every operator. -/
-@[simp]
-theorem potential_zero_left {A : Type*} [Fintype A] (ρ : Matrix (A × D) (A × D) ℂ) :
-    potential (0 : Matrix Z D ℂ) ρ = 0 := by
-  classical
-  simp [potential_eq]
-
 /-- The potential is additive on summable families of positive semidefinite operators. -/
 theorem potential_tsum {A ι : Type*} [Fintype A] {g : ι → Matrix (A × D) (A × D) ℂ}
     (hg : Summable g) (hpos : ∀ b, (g b).PosSemidef) :
