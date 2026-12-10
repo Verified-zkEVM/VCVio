@@ -253,22 +253,6 @@ theorem rpow_inv_two_kappaTerminalWeight_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1
     ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
   exact ENNReal.ofReal_le_ofReal h
 
-/-- A terminal read of an eligible address charges the root of the mixed joint
-candidate score plus the root of the backward mean times incoming trace. -/
-theorem rpow_inv_two_terminalWeight_le (parse : Y → View) (τ : ℝ) (n : ℕ)
-    (d : Disclosures) (eligible : Finset X) (x : X) (fresh : x ∈ eligible)
-    {ρ : Matrix (W × Database X Y) (W × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) (total : CompressedTotalTable ρ) :
-    (ENNReal.ofReal (terminalWeight (W := W) (Finset.univ.filter fun y => Covered d (parse y))
-      x ρ)) ^ (2⁻¹ : ℝ) ≤
-      (ENNReal.ofReal (databaseWeight (W := W) (databaseScore parse τ n d eligible)
-        ρ)) ^ (2⁻¹ : ℝ) +
-      (ENNReal.ofReal (meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaTerminalWeight_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible x
-    fresh positive total
-  simp only [kappaDatabaseScore_one] at h
-  exact h
-
 end SLHDSA.SHAKE128s.AdaptiveFors
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
@@ -365,31 +349,5 @@ theorem rpow_inv_two_kappaTerminalCoverageCall_le {κ : ℝ} (hκ : κ ∈ Set.I
         rw [accepted]
         exact rpow_inv_two_kappaTerminalWeight_le hκ (MessageDigest.parse ∘ bitsEquiv.symm) τ n
           (servedDisclosures served) eligible x (fresh f sig hf hs old) ρ.posSemidef total
-
-/-- The actual terminal call at a valid, parsed signature charges the mixed candidate
-score and backward mean. A logged digest address has zero terminal payoff. -/
-theorem rpow_inv_two_terminalCoverageCall_le (setup : Setup)
-    (memo : Bytes → Digest) (served : List HashOutput) (forge : Game.Forgery)
-    (log : Game.SigningLog) (eligible : Finset D) (τ : ℝ) (n : ℕ)
-    (ρ : SubState (W × Database D DigestBits)) (total : CompressedTotalTable ρ.matrix)
-    (inside : ∀ f sig, forge.message.frame = some f →
-      Signature.fromBytes? forge.signature = some sig →
-      Hashing.messageInput sig.randomizer setup.pk f ∈ D)
-    (fresh : ∀ f sig (hf : forge.message.frame = some f)
-      (hs : Signature.fromBytes? forge.signature = some sig),
-      ¬ LoggedDigestAddress setup.pk memo log (Hashing.messageInput sig.randomizer setup.pk f) →
-      (⟨_, inside f sig hf hs⟩ : D) ∈ eligible) :
-    (((compressedRuntime D DigestBits).run₂ .instruments
-      (terminalCoverageCall D W setup memo served forge log)).outcomeMeasure ρ {true}) ^
-      (2⁻¹ : ℝ) ≤
-      (ENNReal.ofReal (databaseWeight (W := W)
-        (databaseScore (MessageDigest.parse ∘ bitsEquiv.symm) τ n
-          (servedDisclosures served) eligible) ρ.matrix)) ^ (2⁻¹ : ℝ) +
-      (ENNReal.ofReal (meanCandidatePotential (MessageDigest.parse ∘ bitsEquiv.symm) n
-        (servedDisclosures served) * ρ.matrix.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaTerminalCoverageCall_le ⟨zero_le_one, le_rfl⟩ setup memo served
-    forge log eligible τ n ρ total inside fresh
-  simp only [kappaDatabaseScore_one] at h
-  exact h
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
