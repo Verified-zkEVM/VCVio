@@ -1,6 +1,7 @@
 # 7. Quantum time-lock puzzle experiments
 
-Covers: honest generation, quantum preprocessing and retained memory. Includes endpoint security for the idealized masked chain.
+Covers: honest generation, quantum preprocessing, retained memory, and endpoint security for
+the idealized masked chain.
 Read first: [programs and runtimes](4-programs-and-runtimes.md) and [the QROM](5-qrom.md).
 
 ## A challenge generated between two adversary phases
@@ -107,7 +108,6 @@ to the named scheme: an adversary using at most `q` online rounds of width at mo
 recovery probability at most `min 1 (Quantum.MaskedChain.rootRecoveryBound G q k)`.
 Generation is outside its online clock, and missing mass counts as failure. The adapter's
 preprocessing point budget is zero (`MaskedChainPuzzle.adversary_isQueryBound`).
-`MaskedChainPuzzle.qromDelayAdvantage_le` retains the event-error bound.
 
 ## Query-bounded preprocessing security
 
@@ -147,22 +147,14 @@ state, and leaves at most $Q_{\mathrm{pre}}$ nonempty rounds.
 
 `MaskedChainPuzzle.qromDelayAdvantage_eq_preprocessedRecoveryAdvantage` identifies this game
 with the actual three-phase scheme experiment, for every two-phase adversary and without
-resource assumptions. `MaskedChainPuzzle.qromDelayAdvantage_le_of_preprocessing_root`
-transfers the round-aware root bound. `MaskedChainPuzzle.qromDelaySecure_root` establishes
+resource assumptions. `MaskedChainPuzzle.qromDelaySecure_root` establishes
 `QROMDelaySecure` for every adversary satisfying a `DelayBudget` whose online round bound is
 at most `q`, using `min rpre Qpre`. The online point bound is an additional admissibility
 restriction; the online error uses rounds and width.
 
-The event-error APIs remain valid: `preprocessedRecoveryAdvantage_le` adds
-`4 * sqrt(rpre * Qpre * (q+1) / N)` to `recoveryBound`; its `_min` version uses
-`min rpre Qpre`. `preprocessedRecoveryAdvantage_le_points` needs only a preprocessing point
-bound and adds `4 * Qpre * sqrt((q+1) / N)`. Their scheme counterparts include
-`MaskedChainPuzzle.qromDelayAdvantage_le_of_preprocessing`,
-`MaskedChainPuzzle.qromDelaySecure` and `MaskedChainPuzzle.qromDelaySecure_points`.
-
-Auxiliary-input security remains a separate target. Its advice budget must count all retained
+Auxiliary-input security is a different target. Its advice budget must count all retained
 information, including the classical branch state. See the
-[model distinction and references](../../design/quantum-layer.md#16-auxiliary-input-security-remains-separate).
+[model distinction and references](../../design/quantum-layer.md#14-auxiliary-input-security-remains-separate).
 
 ## Checks
 

@@ -19,6 +19,15 @@ fresh hidden chain is sampled afterwards. Its input cells therefore have small i
 against the reference preprocessing state, even when that state depends on the base oracle.
 Only oracle queries are bounded; this is distinct from an auxiliary-input model with
 unbounded preprocessing and bounded advice.
+
+## Main statements
+
+* `preprocessedRecoveryAdvantage_le_root`: recovery is at most
+  `min 1 (rootPreprocessedRecoveryBound G q k r Q)` for at most `r` preprocessing rounds,
+  `Q` preprocessing points and `q` online rounds of width at most `k`. Online and
+  preprocessing root errors are combined before squaring.
+* `preprocessedRecoveryAdvantage_le_root_min`: the same bound with round budget `min r Q`,
+  after removing empty preprocessing calls.
 -/
 
 public section
@@ -60,12 +69,6 @@ private theorem all_input_hit_sum_le (q : ℕ) (z : G) :
 end Incidence
 
 variable {G : Type} [Fintype G] [DecidableEq G] [AddCommGroup G]
-
-/-- Event-probability loss from changing the oracle during query-bounded preprocessing.
-The hidden chain has `q + 1` freshly sampled oracle-input vertices. -/
-@[expose]
-noncomputable def preprocessingError (G : Type) [Fintype G] (q r Q : ℕ) : ℝ≥0∞ :=
-  4 * ((r : ℝ≥0∞) * Q * (((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card G)) ^ (2⁻¹ : ℝ)
 
 private theorem sum_reducedPost_mass_le_one {q : ℕ} (H : G → G)
     (adv : PreprocessingAdversary G q) :
@@ -130,162 +133,6 @@ private noncomputable def referenceSuccess {q : ℕ} (H : G → G) (adv : Prepro
           ((parallelOracleRuntime H).reducedPost .instruments
             adv.preprocess adv.initialState pre)
           (fun leaf ↦ leaf.2 = vertices (Fin.last (q + 1))) {True}
-
-private theorem referenceSuccess_le {q k : ℕ} (H : G → G) (adv : PreprocessingAdversary G q)
-    (masks : Fin (q + 1) → G)
-    (honline : ∀ M state puzzle,
-      (adv.online M state puzzle).IsTotalQueryBound q ∧
-        (adv.online M state puzzle).IsWidthBound k) :
-    referenceSuccess H adv masks ≤ patchedRecoveryBound G q k := by
-  unfold referenceSuccess
-  calc
-    _ ≤ ∑' pre : Σ M, adv.State M,
-        ((parallelOracleRuntime H).reducedPost .instruments adv.preprocess
-          adv.initialState pre).mass * patchedRecoveryBound G q k := by
-      apply tsum_le_tsum
-      intro pre
-      let online : OnlineAdversary LocalSig.instruments G q :=
-        { initialReg := pre.1
-          initialState := (parallelOracleRuntime H).reducedPost .instruments
-            adv.preprocess adv.initialState pre
-          run := adv.online pre.1 pre.2 }
-      have hb := averageHybridSuccess_zero_le_mul_mass .instruments online H masks k
-        (fun puzzle ↦ (honline pre.1 pre.2 puzzle).1)
-        (fun puzzle ↦ (honline pre.1 pre.2 puzzle).2)
-      rw [averageHybridSuccess_zero_eq_sum] at hb
-      exact hb
-    _ = (∑' pre : Σ M, adv.State M,
-        ((parallelOracleRuntime H).reducedPost .instruments adv.preprocess
-          adv.initialState pre).mass) * patchedRecoveryBound G q k :=
-      ENNReal.tsum_mul_right
-    _ ≤ patchedRecoveryBound G q k :=
-      mul_le_of_le_one_left (by positivity) (sum_reducedPost_mass_le_one H adv)
-
-
-private theorem averageHybridSuccess_preprocessing_le {q k r Q : ℕ}
-    (adv : PreprocessingAdversary G q) (H : G → G) (masks : Fin (q + 1) → G)
-    (hr : adv.preprocess.IsTotalQueryBound r) (hQ : adv.preprocess.IsPointBound Q)
-    (honline : ∀ M state puzzle,
-      (adv.online M state puzzle).IsTotalQueryBound q ∧
-        (adv.online M state puzzle).IsWidthBound k) :
-    averageHybridSuccess .instruments (preprocessedRecoveryAdversary adv) H masks 0 ≤
-      patchedRecoveryBound G q k + preprocessingError G q r Q := by
-  let finish (xs : Fin (q + 2) → G) (M : QReg) (state : adv.State M) :=
-    QuantumComp.localObservation (spec := qromBatchSpec G G)
-      (parallelRunUnit .instruments (fullOracle H xs masks)
-        (adv.online M state (xs 0, masks)))
-  have hc : (0 : ℝ) < Fintype.card (Fin (q + 2) → G) := by
-    exact_mod_cast Fintype.card_pos
-  have hn : ∑ _xs : Fin (q + 2) → G,
-      ENNReal.ofReal (Fintype.card (Fin (q + 2) → G) : ℝ)⁻¹ ≤ 1 := by
-    simp only [ENNReal.ofReal_inv_of_pos hc, ENNReal.ofReal_natCast,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    exact (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _)).le
-  have hs (xs : Fin (q + 2) → G) (z : G)
-      (hz : z ∉ tailInputs (fun i : Fin (q + 1) ↦ xs i.castSucc) 0) :
-      fullOracle H xs masks z = H z := by
-    rw [fullOracle_eq_prefixOracle_of_not_mem_tailInputs H xs masks 0 z hz]
-    simp [prefixOracle]
-  have hb := sum_mul_evalDistMap_bind_parallel_le .instruments H
-    (fun xs : Fin (q + 2) → G ↦ fullOracle H xs masks)
-    (fun _ ↦ (Fintype.card (Fin (q + 2) → G) : ℝ)⁻¹) (fun _ ↦ le_of_lt (inv_pos.mpr hc))
-    hn (fun xs ↦ tailInputs (fun i : Fin (q + 1) ↦ xs i.castSucc) 0) hs
-    ((q + 1 : ℝ) / Fintype.card G) (by positivity)
-    (all_input_hit_sum_le q) hr hQ finish
-    (fun xs M state ↦ QuantumComp.isTotalQueryBound_localObservation _ 0)
-    adv.initialState (fun xs leaf ↦ leaf.2 = xs (Fin.last (q + 1)))
-    (MeasurableSet.singleton True)
-  have hd : ENNReal.ofReal ((q + 1 : ℝ) / Fintype.card G) =
-      ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card G := by
-    rw [ENNReal.ofReal_div_of_pos (by exact_mod_cast Fintype.card_pos)]
-    simp [ENNReal.ofReal_add (by positivity : (0 : ℝ) ≤ q) zero_le_one]
-  dsimp only [finish] at hb
-  simp_rw [evalDistMap_bind_same_observed, evalDistMap_bind_observed] at hb
-  simp only [ENNReal.ofReal_inv_of_pos hc, ENNReal.ofReal_natCast, hd] at hb
-  have href :
-      (∑ xs : Fin (q + 2) → G,
-        (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹ *
-          ∑' pre : Σ M, adv.State M,
-            (parallelOracleRuntime (fullOracle H xs masks)).evalDistMap .instruments
-              (adv.online pre.1 pre.2 (xs 0, masks))
-              ((parallelOracleRuntime H).reducedPost .instruments adv.preprocess
-                adv.initialState pre)
-              (fun leaf ↦ leaf.2 = xs (Fin.last (q + 1))) {True}) =
-        referenceSuccess H adv masks := by
-    simp only [← ENNReal.tsum_mul_left]
-    exact (Summable.tsum_finsetSum (fun _ _ ↦ CompleteLattice.summable)).symm
-  rw [href] at hb
-  rw [averageHybridSuccess_zero_eq_sum]
-  exact hb.trans (add_le_add (referenceSuccess_le H adv masks honline) le_rfl)
-
-/-- Endpoint security with query-bounded preprocessing and unrestricted retained memory.
-The same oracle answers both phases. Preprocessing has at most `r` rounds and `Q` points;
-the online phase has at most `q` rounds of width `k`. Hidden vertices and the endpoint event
-remain joint throughout the comparison. This does not bound unbounded preprocessing with
-bounded auxiliary advice. -/
-theorem preprocessedRecoveryAdvantage_le {q k r Q : ℕ}
-    (adv : PreprocessingAdversary G q)
-    (hr : adv.preprocess.IsTotalQueryBound r) (hQ : adv.preprocess.IsPointBound Q)
-    (honline : ∀ M state puzzle,
-      (adv.online M state puzzle).IsTotalQueryBound q ∧
-        (adv.online M state puzzle).IsWidthBound k) :
-    preprocessedRecoveryAdvantage adv ≤
-      min 1 (recoveryBound G q k + preprocessingError G q r Q) := by
-  refine le_min (preprocessedRecoveryAdvantage_le_one adv) ?_
-  have hb := recoveryAdvantage_le_of_patched_bound .instruments
-    (preprocessedRecoveryAdversary adv)
-    (patchedRecoveryBound G q k + preprocessingError G q r Q)
-    (fun H masks ↦ averageHybridSuccess_preprocessing_le adv H masks hr hQ honline)
-  rw [recoveryBound_eq_patchedRecoveryBound_add_collision]
-  exact hb.trans_eq (by ac_rfl)
-
-/-- A preprocessing point budget gives a linear error when it also bounds the number of
-nonempty rounds. -/
-theorem preprocessingError_self (G : Type) [Fintype G] (q Q : ℕ) :
-    preprocessingError G q Q Q =
-      4 * (Q : ℝ≥0∞) * (((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ) := by
-  unfold preprocessingError
-  rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← pow_two,
-    ← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
-  norm_num [mul_assoc]
-
-/-- Empty preprocessing calls can be removed before counting rounds. Thus the effective
-round budget is the smaller of the stated round and point budgets, including for programs
-with arbitrarily many zero-width calls across their branches. -/
-theorem preprocessedRecoveryAdvantage_le_min {q k r Q : ℕ}
-    (adv : PreprocessingAdversary G q)
-    (hr : adv.preprocess.IsTotalQueryBound r) (hQ : adv.preprocess.IsPointBound Q)
-    (honline : ∀ M state puzzle,
-      (adv.online M state puzzle).IsTotalQueryBound q ∧
-        (adv.online M state puzzle).IsWidthBound k) :
-    preprocessedRecoveryAdvantage adv ≤
-      min 1 (recoveryBound G q k + preprocessingError G q (min r Q) Q) := by
-  have hm : (dropEmptyPreprocessing adv).preprocess.IsTotalQueryBound (min r Q) := by
-    rcases le_total r Q with h | h
-    · rw [min_eq_left h]
-      exact isTotalQueryBound_dropEmptyPreprocessing adv hr
-    · rw [min_eq_right h]
-      exact isTotalQueryBound_dropEmptyPreprocessing_of_isPointBound adv hQ
-  have hb := preprocessedRecoveryAdvantage_le (dropEmptyPreprocessing adv) hm
-    (isPointBound_dropEmptyPreprocessing adv hQ) honline
-  rwa [preprocessedRecoveryAdvantage_dropEmptyPreprocessing_eq] at hb
-
-/-- A preprocessing point budget alone yields a linear error. Zero-width calls may be
-unbounded across branches: they are removed without changing the experiment before applying
-the round-aware theorem. Retained quantum and classical memory remain unrestricted. -/
-theorem preprocessedRecoveryAdvantage_le_points {q k Q : ℕ}
-    (adv : PreprocessingAdversary G q) (hQ : adv.preprocess.IsPointBound Q)
-    (honline : ∀ M state puzzle,
-      (adv.online M state puzzle).IsTotalQueryBound q ∧
-        (adv.online M state puzzle).IsWidthBound k) :
-    preprocessedRecoveryAdvantage adv ≤
-      min 1 (recoveryBound G q k +
-        4 * (Q : ℝ≥0∞) * (((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ)) := by
-  have hb := preprocessedRecoveryAdvantage_le (dropEmptyPreprocessing adv)
-    (isTotalQueryBound_dropEmptyPreprocessing_of_isPointBound adv hQ)
-    (isPointBound_dropEmptyPreprocessing adv hQ) honline
-  rwa [preprocessedRecoveryAdvantage_dropEmptyPreprocessing_eq, preprocessingError_self] at hb
 
 /-- Root-accumulated recovery with query-bounded preprocessing. The complete online and
 preprocessing root errors are combined before squaring; the vertex-collision allowance is

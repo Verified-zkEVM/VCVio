@@ -135,9 +135,8 @@ private theorem root_inv_16 :
   norm_num
 
 /-- With sixteen vertices and one round of width one, the capped root-accumulated bound is
-five eighths, while the event-error bound is capped at one. -/
-example : min 1 (rootRecoveryBound (ZMod 16) 1 1) = 5 / 8 ∧
-    min 1 (recoveryBound (ZMod 16) 1 1) = 1 := by
+five eighths: the guessing, hybrid and collision terms all contribute. -/
+example : min 1 (rootRecoveryBound (ZMod 16) 1 1) = 5 / 8 := by
   have hn : rootRecoveryBound (ZMod 16) 1 1 = 5 / 8 := by
     norm_num [rootRecoveryBound, rootPatchedRecoveryBound]
     rw [show (1 / 2 : ℝ) = 2⁻¹ by norm_num, root_inv_16]
@@ -145,20 +144,9 @@ example : min 1 (rootRecoveryBound (ZMod 16) 1 1) = 5 / 8 ∧
     rw [ENNReal.toReal_add (by finiteness) (by finiteness), ENNReal.toReal_pow,
       ENNReal.toReal_add (by finiteness) (by finiteness)]
     norm_num
-  have ho : recoveryBound (ZMod 16) 1 1 = 9 / 8 := by
-    norm_num [recoveryBound]
-    rw [show (1 / 2 : ℝ) = 2⁻¹ by norm_num, root_inv_16]
-    apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
-    rw [ENNReal.toReal_add (by finiteness) (by finiteness),
-      ENNReal.toReal_add (by finiteness) (by finiteness)]
-    norm_num
-  rw [hn, ho]
-  constructor
-  · apply min_eq_right
-    apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
-    norm_num
-  · apply min_eq_left
-    apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
-    norm_num
+  rw [hn]
+  apply min_eq_right
+  apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+  norm_num
 
 end VCVioTest.MaskedChainRootBounds

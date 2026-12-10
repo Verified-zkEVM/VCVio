@@ -5,7 +5,8 @@ Authors: Quang Dao, Alexander Hicks
 -/
 
 module
-public import VCVio.Quantum.Oracle.MaskedChain.Homogeneous
+public import VCVio.Quantum.Comp.Homogeneous
+public import VCVio.Quantum.Oracle.MaskedChain.Bounds
 
 /-!
 # Root-accumulated masked-chain recovery bounds
@@ -39,12 +40,6 @@ noncomputable def rootPatchedRecoveryBound (G : Type) [Fintype G] (q k : ℕ) : 
 noncomputable def rootRecoveryBound (G : Type) [Fintype G] (q k : ℕ) : ℝ≥0∞ :=
   rootPatchedRecoveryBound G q k +
     (((q + 1).choose 2 : ℕ) : ℝ≥0∞) / Fintype.card G
-
-private theorem uniform_average_const {Ω : Type*} [Fintype Ω] [Nonempty Ω] (a : ℝ≥0∞) :
-    ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * a = a := by
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _), one_mul]
 
 private theorem four_rpow_inv_two : (4 : ℝ≥0∞) ^ (2⁻¹ : ℝ) = 2 := by
   apply ENNReal.rpow_left_injective (show (2 : ℝ) ≠ 0 by norm_num)
@@ -155,7 +150,7 @@ theorem sqrt_averageHybridSuccess_le_succ {q : ℕ} (I : L.Interp)
   have ha : (∑ a, c * a' a) = averageHybridSuccess I adv H masks (h + 1) :=
     (average_resample (fun i : Fin (q + 2) ↦ i.val ≤ h)
       (hybridSuccess I adv H masks (h + 1))).symm
-  have he : (∑ _a : Fin (q + 2) → G, c * err) = err := uniform_average_const err
+  have he : (∑ _a : Fin (q + 2) → G, c * err) = err := average_const err
   change (∑ a, c * p a) ^ (2⁻¹ : ℝ) ≤
     (∑ a, c * a' a) ^ (2⁻¹ : ℝ) + (∑ _a : Fin (q + 2) → G, c * err) ^ (2⁻¹ : ℝ)
     at havg

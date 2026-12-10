@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 public import VCVio.Quantum.Comp.RoundBound
 public import VCVio.Quantum.Oracle.Parallel
+import VCVio.Quantum.Foundations.Hybrid
 
 /-!
 # Endpoint recovery for idealized masked hash chains
@@ -108,10 +109,7 @@ private theorem sum_average_le {Ω : Type*} [Fintype Ω] [Nonempty Ω]
     _ ≤ ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * b := by
       gcongr
       exact h _
-    _ = b := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _), one_mul]
+    _ = b := average_const b
 
 /-- Missing mass counts as failure, so endpoint success is at most one. -/
 theorem recoveryAdvantage_le_one {q : ℕ} (I : L.Interp) (adv : OnlineAdversary L G q) :

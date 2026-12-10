@@ -72,9 +72,12 @@ variable {L : LocalSig.{u, v}}
 /-- For the one-link puzzle, the explicit bound is the exact guessing probability. -/
 example (I : L.Interp) (adv : OnlineAdversary L (ZMod 256) 0)
     (hb : adv.IsQueryBound 0 7) : recoveryAdvantage I adv ≤ 1 / 256 := by
-  have h := recoveryAdvantage_le I adv hb
+  have h := recoveryAdvantage_le_root I adv hb
   refine h.trans ((min_le_right _ _).trans_eq ?_)
-  norm_num [recoveryBound]
+  simp only [rootRecoveryBound, rootPatchedRecoveryBound, Finset.range_zero,
+    Finset.sum_empty, mul_zero, add_zero]
+  rw [← ENNReal.rpow_two, Quantum.rpow_inv_two_rpow_two]
+  norm_num
 
 private theorem root_inv_256 : ((256 : ℝ≥0∞)⁻¹ ^ (2⁻¹ : ℝ)) = (16 : ℝ≥0∞)⁻¹ := by
   apply ENNReal.rpow_left_injective (show (2 : ℝ) ≠ 0 by norm_num)
@@ -83,16 +86,16 @@ private theorem root_inv_256 : ((256 : ℝ≥0∞)⁻¹ ^ (2⁻¹ : ℝ)) = (16 
   apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
   norm_num
 
-/-- One round against two masked links has a nontrivial 33/128 endpoint bound; all three
+/-- One round against two masked links has a nontrivial 5/128 endpoint bound; all three
 error terms contribute, so a missing hybrid or collision term changes this value. -/
 theorem oneRound_recoveryAdvantage_le (I : L.Interp) (adv : OnlineAdversary L (ZMod 256) 1)
-    (hb : adv.IsQueryBound 1 1) : recoveryAdvantage I adv ≤ 33 / 128 := by
-  have h := recoveryAdvantage_le I adv hb
+    (hb : adv.IsQueryBound 1 1) : recoveryAdvantage I adv ≤ 5 / 128 := by
+  have h := recoveryAdvantage_le_root I adv hb
   refine h.trans ((min_le_right _ _).trans_eq ?_)
-  norm_num [recoveryBound]
+  norm_num [rootRecoveryBound, rootPatchedRecoveryBound]
   rw [show (1 / 2 : ℝ) = 2⁻¹ by norm_num, root_inv_256]
   apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
-  rw [ENNReal.toReal_add (by finiteness) (by finiteness),
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness), ENNReal.toReal_pow,
     ENNReal.toReal_add (by finiteness) (by finiteness)]
   norm_num
 
@@ -137,7 +140,7 @@ example (adv : OnlineAdversary LocalSig.instruments (ZMod 256) 1)
     (hb : adv.IsQueryBound 1 1) :
     (MaskedChainPuzzle.adversary adv).IsQueryBound ⟨0, 0, 1, 1, 1⟩ ∧
       Quantum.TimeLockPuzzle.qromDelayAdvantage (MaskedChainPuzzle.scheme 1)
-        (MaskedChainPuzzle.adversary adv) ≤ 33 / 128 := by
+        (MaskedChainPuzzle.adversary adv) ≤ 5 / 128 := by
   refine ⟨MaskedChainPuzzle.adversary_isQueryBound adv hb, ?_⟩
   rw [MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage]
   exact oneRound_recoveryAdvantage_le .instruments adv hb

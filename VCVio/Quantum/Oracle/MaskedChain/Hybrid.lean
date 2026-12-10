@@ -153,28 +153,6 @@ theorem rpow_inv_two_evalDistMap_hybridSchedule_le {q : ℕ} (I : L.Interp)
       (fullOracle_eq_prefixOracle_of_not_mem_tailInputs H vertices masks (h + 1) z hz).symm
   · exact hs
 
-/-- The single-round event comparison for adjacent masked-chain hybrids.
-The endpoint observer is common to both runs for each fixed full challenge. -/
-theorem evalDistMap_hybridSchedule_le {q : ℕ} (I : L.Interp)
-    (H : G → G) (vertices : Fin (q + 2) → G) (masks : Fin (q + 1) → G)
-    (x : QuantumComp L (qromBatchSpec G G) W A) (h : ℕ) (ρ : SubState A)
-    {γ : Type*} [MeasurableSpace γ] (f : (Σ B, W B) → γ)
-    {s : Set γ} (hs : MeasurableSet s) :
-    (parallelScheduledRuntime (hybridSchedule H vertices masks h)).evalDistMap I
-        (x.numberQueries 0) ρ f s ≤
-      (parallelScheduledRuntime (hybridSchedule H vertices masks (h + 1))).evalDistMap I
-        (x.numberQueries 0) ρ f s +
-        2 * (4 * (parallelScheduledRuntime (hybridSchedule H vertices masks (h + 1))).queryWeight I
-          (fun p ↦ parallelInputWeight (D := QReg.of Unit)
-            (tailInputs (fun i : Fin (q + 1) ↦ vertices i.castSucc) (h + 1)) p.2)
-          (x.numberQueries 0) (ρ.matrix ⊗ₖ (SubState.basis ()).matrix) h) ^ (2⁻¹ : ℝ) := by
-  apply evalDistMap_parallelSchedule_le_support
-  · exact hybridSchedule_eq_off_cutoff H vertices masks h
-  · intro z hz
-    simpa [hybridSchedule] using
-      (fullOracle_eq_prefixOracle_of_not_mem_tailInputs H vertices masks (h + 1) z hz).symm
-  · exact hs
-
 /-- The final hybrid does not depend on the endpoint, even jointly with its final private state. -/
 theorem run_hybridSchedule_last_update {q : ℕ} (I : L.Interp)
     (H : G → G) (masks : Fin (q + 1) → G) (vertices : Fin (q + 2) → G)

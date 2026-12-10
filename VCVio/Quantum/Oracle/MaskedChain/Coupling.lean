@@ -128,19 +128,6 @@ def patchPrefix : {n : ℕ} → (X → Y) → (Fin n → X) → (Fin n → Y) �
   | _ + 1, H, xs, ys, m + 1 =>
     Function.update (patchPrefix H (Fin.tail xs) (Fin.tail ys) m) (xs 0) (ys 0)
 
-/-- Programming zero cells leaves the oracle unchanged. -/
-@[simp]
-theorem patchPrefix_zero {n : ℕ} (H : X → Y) (xs : Fin n → X) (ys : Fin n → Y) :
-    patchPrefix H xs ys 0 = H := by cases n <;> rfl
-
-/-- A prefix covering the complete tuple is the full head-priority patch. -/
-@[simp]
-theorem patchPrefix_full (n : ℕ) (H : X → Y) (xs : Fin n → X) (ys : Fin n → Y) :
-    patchPrefix H xs ys n = patch n xs H ys := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [patchPrefix, patch, ih]
-
 /-- A nonempty prefix programs the first cell after its tail prefix. -/
 theorem patchPrefix_succ {n : ℕ} (H : X → Y) (xs : Fin (n + 1) → X)
     (ys : Fin (n + 1) → Y) (m : ℕ) :
@@ -301,13 +288,6 @@ theorem oracleMasks_patch_of_input_injective [DecidableEq G] (n : ℕ) (H : G �
     oracleMasks (patch n (fun i ↦ xs i.castSucc) H ys) xs = maskEquiv xs ys := by
   funext i
   exact congrArg (fun v ↦ v + xs i.succ) (patch_eq_at_injective n _ H ys hx i)
-
-/-- On distinct hidden vertices, the published masks are the independent programming values
-translated by the following vertices. -/
-theorem oracleMasks_patch_of_injective [DecidableEq G] (n : ℕ) (H : G → G)
-    (xs : Fin (n + 1) → G) (ys : Fin n → G) (hx : Function.Injective xs) :
-    oracleMasks (patch n (fun i ↦ xs i.castSucc) H ys) xs = maskEquiv xs ys :=
-  oracleMasks_patch_of_input_injective n H xs ys (hx.comp (Fin.castSucc_injective n))
 
 variable [DecidableEq G] [MeasurableSpace G] [MeasurableSingletonClass G]
 

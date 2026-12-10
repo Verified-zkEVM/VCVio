@@ -355,7 +355,26 @@ branch, key and secret jointly with the leaf. The scalar-generation specializati
 trivial private register of a fixed-function runtime; the underlying instrument factorization
 preserves private memory for general runtimes.
 
-### 14. Idealized endpoint-only sequentiality
+### 14. Auxiliary-input security remains separate
+
+Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
+limits the advice retained for the online attack. It is a different model from query-bounded
+preprocessing with unrestricted retained memory. See Chung–Guo–Liu–Qian,
+[*Tight Quantum Time-Space Tradeoffs for Function Inversion*](https://arxiv.org/abs/2006.05650v2),
+§3.1, Definition 3.1: the first algorithm is an arbitrary function of the oracle and outputs
+an `S`-qubit advice state; the second algorithm has a query bound. Classical advice and quantum
+advice require distinct statements.
+
+An advice budget must count all retained
+information, including the classical branch state, rather than only the quantum register's
+dimension. Bit-fixing, presampling and their quantum variants are a separate proof track.
+Guo–Li–Liu–Zhang,
+[*Unifying Presampling via Concentration Bounds*](https://eprint.iacr.org/2020/1589), Definition 1,
+specifies unbounded preprocessing with bounded classical advice; its discussion of barriers
+to classical presampling against quantum queries is relevant when choosing that track's
+intermediate model. Neither this model nor bounded quantum advice is formalized here.
+
+### 15. Idealized endpoint-only sequentiality
 
 `Oracle/MaskedChain/Model.lean` defines the no-preprocessing recovery experiment. One uniform
 function `H : G → G` supplies both the public masks and all online quantum answers. A challenge
@@ -370,8 +389,7 @@ uncapped bound is
 `choose(q+1,2)/N + (N^(-1/2) + 2 * ∑ h < q, sqrt(k*(q-h)/N))²`.
 The vertex-collision term stays outside the square. For `k,q ≥ 1`, the result has order
 `kq³/N`; the explicit guessing term is retained at zero queries. Repeated inputs, zero-width
-rounds and mixed or subnormalized initial states are allowed. The earlier event-error bound
-`recoveryAdvantage_le` remains available.
+rounds and mixed or subnormalized initial states are allowed.
 
 The classical coupling retains the full hidden tuple while replacing oracle-derived masks
 with independent public masks. Programmed inputs use their earliest occurrence on a collision;
@@ -386,7 +404,7 @@ reference execution is independent of the endpoint.
 
 The generic table resampling, coordinate and collision facts live in
 `ToMathlib/MeasureTheory/Measure/UniformTable/Bounds.lean`; the masked-chain coupling and quantum
-hybrids remain in `Oracle/MaskedChain/`. `RootBounds.lean` derives the root-accumulated
+hybrids are in `Oracle/MaskedChain/`. `RootBounds.lean` derives the root-accumulated
 endpoint theorem using the [Afshar et al. §5](https://eprint.iacr.org/2023/932) hybrid
 structure. Their detailed Definition 5.1 and Theorem 5.3, printed p. 24, concern full-tuple
 recovery and give order `sqrt(kq³/N)`. Their Lemma 5.5 and informal Theorem 1.3 already bound
@@ -394,7 +412,7 @@ the endpoint event. The different bookkeeping here accumulates root probabilitie
 squaring, giving order `kq³/N` for positive `k,q`, with a smaller asymptotic expression when
 `kq³ < N`. The endpoint event itself is not a new extension; no best-known or novelty claim
 is made.
-The CFHL compressed-oracle framework remains a separate proof track.
+The CFHL compressed-oracle framework is a separate proof track.
 
 `Schemes/MaskedChainPuzzle.lean` gives the named honest idealized puzzle. Its generator samples
 the full hidden tuple and makes one round of `q + 1` point queries; its solver traverses the
@@ -405,7 +423,7 @@ one function and jointly retained hidden tuple. `MaskedChainPuzzle.qromDelayAdva
 therefore gives the root-accumulated bound for that named scheme. This establishes the idealized
 no-preprocessing application. The extension below handles query-bounded preprocessing.
 
-### 15. Query-bounded preprocessing
+### 16. Query-bounded preprocessing
 
 `Oracle/MaskedChain/Preprocessing.lean` combines online and preprocessing root errors before
 squaring. Let `A_on = N^(-1/2) + 2 * ∑ h < q, sqrt(k*(q-h)/N)` and
@@ -429,8 +447,6 @@ removes empty preprocessing rounds: a width-zero call consumes a round but no po
 arbitrary round bound need not be at most the point bound. Removing these calls preserves the
 entire run and yields at most $Q_{\mathrm{pre}}$ remaining rounds without a separate round
 assumption.
-The event-error APIs remain valid, including the point-only corollary with error
-`4 * Qpre * sqrt((q+1)/N)` added to `recoveryBound`.
 
 The reusable prerequisites are a full two-phase classical-generator law, a multi-round
 common-finisher comparison with prefix query weights independent of its oracle-free suffix,
@@ -444,23 +460,3 @@ root-accumulated security predicate for every budget-admitted two-phase adversar
 online round bound is at most `q`, using `min rpre Qpre`. The preprocessing state can depend
 on the sampled oracle, and no adversary adapter restricts that theorem's scope. The online
 point budget remains an admissibility condition; the online error uses rounds and width.
-The earlier `qromDelaySecure` and `qromDelaySecure_points` wrappers retain their statements.
-
-### 16. Auxiliary-input security remains separate
-
-Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
-limits the advice retained for the online attack. It is a different model from query-bounded
-preprocessing with unrestricted retained memory. See Chung–Guo–Liu–Qian,
-[*Tight Quantum Time-Space Tradeoffs for Function Inversion*](https://arxiv.org/abs/2006.05650v2),
-§3.1, Definition 3.1: the first algorithm is an arbitrary function of the oracle and outputs
-an `S`-qubit advice state; the second algorithm has a query bound. Classical advice and quantum
-advice require distinct statements.
-
-An advice budget must count all retained
-information, including the classical branch state, rather than only the quantum register's
-dimension. Bit-fixing, presampling and their quantum variants are a separate proof track.
-Guo–Li–Liu–Zhang,
-[*Unifying Presampling via Concentration Bounds*](https://eprint.iacr.org/2020/1589), Definition 1,
-specifies unbounded preprocessing with bounded classical advice; its discussion of barriers
-to classical presampling against quantum queries is relevant when choosing that track's
-intermediate model. Neither this model nor bounded quantum advice is formalized here.

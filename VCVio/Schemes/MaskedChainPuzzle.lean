@@ -20,8 +20,8 @@ complete tuple as hidden challenger data and exposes only the public puzzle to i
 For a chain with `q + 1` links, generation uses one round and `q + 1` points; the honest
 solver uses `q + 1` sequential rounds and points. The named no-preprocessing adversary adapter
 has exactly the idealized endpoint experiment's recovery probability. Its delay bound permits
-at most `q` online rounds and bounds each round's width. Oracle preprocessing and the exact
-`PointerChainPuzzle` encoding are separate security obligations.
+at most `q` online rounds and bounds each round's width. Adversaries with query-bounded oracle
+preprocessing are treated in `VCVio/Schemes/MaskedChainPuzzle/Preprocessing.lean`.
 
 ## Main statements
 
@@ -29,7 +29,8 @@ at most `q` online rounds and bounds each round's width. Oracle preprocessing an
 * `scheme_gen_queryBound` and `scheme_solve_queryBound`: the honest round and point budgets.
 * `qromDelayAdvantage_eq_recoveryAdvantage`: exact agreement of the named puzzle experiment
   with the idealized endpoint game.
-* `qromDelayAdvantage_le`: the depth bound for an online adversary without preprocessing.
+* `qromDelayAdvantage_le_root`: the root-accumulated depth bound
+  `min 1 (rootRecoveryBound G q k)` for an online adversary without preprocessing.
 
 ## References
 
@@ -233,22 +234,6 @@ theorem adversary_isQueryBound {q k : ℕ}
     exact ⟨(hbound puzzle).1, (hbound puzzle).1.isPointBound (hbound puzzle).2,
       (hbound puzzle).2⟩
 
-private theorem evalDistMap_endpoint_decide (H : G → G) {A : QReg}
-    (x : QuantumComp LocalSig.instruments (qromBatchSpec G G) (fun _ ↦ G) A)
-    (ρ : SubState A) (key : G) :
-    (parallelOracleRuntime H).evalDistMap .instruments x ρ
-        (fun out ↦ decide (out.2 = key)) {true} =
-      (parallelOracleRuntime H).evalDistMap .instruments x ρ
-        (fun out ↦ out.2 = key) {True} := by
-  classical
-  rw [(parallelOracleRuntime H).evalDistMap_apply .instruments x ρ _
-      (MeasurableSet.singleton true),
-    (parallelOracleRuntime H).evalDistMap_apply .instruments x ρ _
-      (MeasurableSet.singleton True)]
-  apply tsum_congr
-  intro out
-  by_cases h : out.2 = key <;> simp [h]
-
 /-- The honest puzzle's quantum no-preprocessing experiment is exactly the endpoint game.
 The same function supplies generation and online calls, and the complete tuple stays jointly
 sampled with the public masks and endpoint check. No resource bound is needed for this equality. -/
@@ -271,18 +256,7 @@ theorem qromDelayAdvantage_eq_recoveryAdvantage {q : ℕ}
   apply Finset.sum_congr rfl
   intro vertices _
   congr 1
-  exact evalDistMap_endpoint_decide H _ adv.initialState _
-
-/-- Quantum delay for the named idealized puzzle against an online family without
-preprocessing. Honest generation is outside the online clock, and missing mass counts as
-failure. This does not assert security for adversaries with oracle preprocessing. -/
-theorem qromDelayAdvantage_le {q k : ℕ}
-    (adv : Quantum.MaskedChain.OnlineAdversary LocalSig.instruments G q)
-    (hbound : adv.IsQueryBound q k) :
-    Quantum.TimeLockPuzzle.qromDelayAdvantage (scheme q) (adversary adv) ≤
-      min 1 (Quantum.MaskedChain.recoveryBound G q k) := by
-  rw [qromDelayAdvantage_eq_recoveryAdvantage]
-  exact Quantum.MaskedChain.recoveryAdvantage_le .instruments adv hbound
+  exact (parallelOracleRuntime H).evalDistMap_decide_apply_true .instruments _ _ _
 
 /-- Root-accumulated quantum delay for the named puzzle without oracle preprocessing.
 The full endpoint event is retained, and the vertex-collision allowance is outside the square. -/

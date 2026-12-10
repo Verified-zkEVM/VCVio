@@ -8,24 +8,21 @@ module
 public import VCVio.Quantum.Oracle.MaskedChain.Hybrid
 
 /-!
-# Endpoint recovery bounds for idealized masked chains
+# Shared hybrid steps for idealized masked-chain recovery
 
-`recoveryAdvantage_le` bounds an online adversary's probability of recovering the last vertex
-of a `q + 1`-link masked chain in at most `q` adaptive rounds of width at most `k`. The bound
-is `min 1 (recoveryBound G q k)`: a uniform-guessing term, a vertex-collision term, and a sum
-of single-round hybrid errors of order `sqrt(kq³ / |G|)`.
+These are the challenge-averaging steps behind the root-accumulated bound in
+`Quantum.MaskedChain.RootBounds`. The actual experiment samples one oracle and a complete hidden
+vertex tuple. That same oracle supplies the public masks and every online answer. The event
+compares only the adversary's output with the hidden endpoint; the tuple remains joint with the
+output throughout. The initial state and online program family are fixed before sampling.
 
-The actual experiment samples one oracle and a complete hidden vertex tuple. That same oracle
-supplies the public masks and every online answer. The event compares only the adversary's
-output with the hidden endpoint; the tuple remains joint with the output throughout the proof.
-The initial state and online program family are fixed before sampling. Oracle preprocessing
-and the exact `PointerChainPuzzle` encoding are outside this theorem's scope.
-
-Resampling vertices beyond a round's known prefix preserves the full joint challenge law.
-Earlier scheduled calls depend only on the retained prefix, so their current query state is
-independent of the fresh future inputs. Averaging their incidence bounds each hybrid error;
-in the final hybrid, the endpoint is fresh. The classical coupling charges repeated hidden
-vertices to the explicit collision term, without assuming that all inputs are distinct.
+Resampling vertices beyond a round's known prefix preserves the full joint challenge law
+(`resampleFutureVertices`). Earlier scheduled calls depend only on the retained prefix, so their
+query weight is independent of the fresh future inputs, and averaging bounds its incidence
+(`sum_queryWeight_resampleFutureVertices_le`). In the final hybrid the endpoint is fresh
+(`averageHybridSuccess_last_le`). `recoveryAdvantage_le_of_patched_bound` couples the real
+challenge to the mask-first hybrids and charges repeated hidden vertices to an explicit
+collision term, without assuming that all inputs are distinct.
 
 ## References
 
@@ -114,80 +111,6 @@ theorem sum_queryWeight_resampleFutureVertices_le {q : ℕ} (I : L.Interp) (H : 
     (fun b ↦ tailInputs (fun i : Fin (q + 1) ↦ b i.castSucc) (h + 1))
     δ hδ hS k hx (ρ.prod (SubState.basis ())) 0 h
 
-private theorem four_rpow_inv_two : (4 : ℝ≥0∞) ^ (2⁻¹ : ℝ) = 2 := by
-  apply ENNReal.rpow_left_injective (show (2 : ℝ) ≠ 0 by norm_num)
-  change ((4 : ℝ≥0∞) ^ (2⁻¹ : ℝ)) ^ (2 : ℝ) = (2 : ℝ≥0∞) ^ (2 : ℝ)
-  rw [rpow_inv_two_rpow_two, ENNReal.rpow_two]
-  norm_num
-
-/-- Averaged one-round event comparison after independently resampling future vertices.
-The final observation may depend on the full fresh table, including its endpoint. -/
-theorem sum_evalDistMap_resampleFutureVertices_le {q : ℕ} (I : L.Interp) (H : G → G)
-    (masks : Fin (q + 1) → G) (h : ℕ) (a : Fin (q + 2) → G)
-    (k : ℕ) {x : QuantumComp L (qromBatchSpec G G) W A} (hx : x.IsWidthBound k)
-    (ρ : SubState A) (δ : ℝ) (hδ : 0 ≤ δ)
-    (hS : ∀ z, ∑ b : Fin (q + 2) → G,
-      (tailInputs (fun i : Fin (q + 1) ↦ b i.castSucc) (h + 1)).indicator
-        (fun _ ↦ (Fintype.card (Fin (q + 2) → G) : ℝ)⁻¹) z ≤ δ)
-    {γ : Type*} [MeasurableSpace γ]
-    (f : (Fin (q + 2) → G) → (Σ B, W B) → γ) {s : Set γ} (hs : MeasurableSet s) :
-    (∑ b : Fin (q + 2) → G, (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹ *
-      (parallelScheduledRuntime
-        (hybridSchedule H (resampleFutureVertices h a b) masks h)).evalDistMap I
-        (x.numberQueries 0) ρ (f b) s) ≤
-    (∑ b : Fin (q + 2) → G, (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹ *
-      (parallelScheduledRuntime
-        (hybridSchedule H (resampleFutureVertices h a b) masks (h + 1))).evalDistMap I
-        (x.numberQueries 0) ρ (f b) s) + 4 * ((k : ℝ≥0∞) * ENNReal.ofReal δ) ^ (2⁻¹ : ℝ) := by
-  classical
-  let c : ℝ≥0∞ := (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹
-  let p (b : Fin (q + 2) → G) :=
-    (parallelScheduledRuntime
-      (hybridSchedule H (resampleFutureVertices h a b) masks h)).evalDistMap I
-      (x.numberQueries 0) ρ (f b) s
-  let a' (b : Fin (q + 2) → G) :=
-    (parallelScheduledRuntime
-      (hybridSchedule H (resampleFutureVertices h a b) masks (h + 1))).evalDistMap I
-      (x.numberQueries 0) ρ (f b) s
-  let m (b : Fin (q + 2) → G) :=
-    (parallelScheduledRuntime
-      (hybridSchedule H (resampleFutureVertices h a b) masks (h + 1))).queryWeight I
-      (fun z ↦ parallelInputWeight (D := QReg.of Unit)
-        (tailInputs (fun i : Fin (q + 1) ↦ resampleFutureVertices h a b i.castSucc) (h + 1)) z.2)
-      (x.numberQueries 0) (ρ.matrix ⊗ₖ (SubState.basis ()).matrix) h
-  have hm : c * ∑ b, m b ≤ (k : ℝ≥0∞) * ENNReal.ofReal δ := by
-    simpa only [Finset.mul_sum] using
-      sum_queryWeight_resampleFutureVertices_le I H masks h a k hx ρ δ hδ hS
-  change (∑ b, c * p b) ≤ (∑ b, c * a' b) + _
-  calc
-    _ ≤ ∑ b, c * (a' b + 2 * (4 * m b) ^ (2⁻¹ : ℝ)) := by
-      apply Finset.sum_le_sum
-      intro b _
-      exact mul_le_mul le_rfl
-        (evalDistMap_hybridSchedule_le I H (resampleFutureVertices h a b) masks x h ρ (f b) hs)
-        bot_le bot_le
-    _ = (∑ b, c * a' b) + 2 * (c * ∑ b, (4 * m b) ^ (2⁻¹ : ℝ)) := by
-      simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-      congr 1
-      apply Finset.sum_congr rfl
-      intro b _
-      ring
-    _ ≤ (∑ b, c * a' b) + 2 * (c * ∑ b, 4 * m b) ^ (2⁻¹ : ℝ) := by
-      gcongr
-      exact average_rpow_inv_two_le (fun b ↦ 4 * m b)
-    _ ≤ (∑ b, c * a' b) + 2 * (4 * ((k : ℝ≥0∞) * ENNReal.ofReal δ)) ^ (2⁻¹ : ℝ) := by
-      apply add_le_add le_rfl
-      apply mul_le_mul le_rfl _ bot_le bot_le
-      apply ENNReal.rpow_le_rpow _ (by norm_num)
-      calc
-        c * ∑ b, 4 * m b = 4 * (c * ∑ b, m b) := by
-          rw [← Finset.mul_sum]
-          ring
-        _ ≤ _ := mul_le_mul le_rfl hm bot_le bot_le
-    _ = _ := by
-      rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), four_rpow_inv_two]
-      ring
-
 /-! ## Complete challenge averages -/
 
 /-- Endpoint success in one scheduled hybrid, with the complete hidden tuple fixed. -/
@@ -204,79 +127,6 @@ noncomputable def averageHybridSuccess {q : ℕ} (I : L.Interp) (adv : OnlineAdv
     (H : G → G) (masks : Fin (q + 1) → G) (cutoff : ℕ) : ℝ≥0∞ :=
   ∑ vertices, (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹ *
     hybridSuccess I adv H masks cutoff vertices
-
-/-- One adjacent-hybrid comparison after averaging the full hidden vertex tuple. -/
-theorem averageHybridSuccess_le_succ {q : ℕ} (I : L.Interp) (adv : OnlineAdversary L G q)
-    (H : G → G) (masks : Fin (q + 1) → G) (h k : ℕ)
-    (hk : ∀ p, (adv.run p).IsWidthBound k) (δ : ℝ) (hδ : 0 ≤ δ)
-    (hS : ∀ z, ∑ b : Fin (q + 2) → G,
-      (tailInputs (fun i : Fin (q + 1) ↦ b i.castSucc) (h + 1)).indicator
-        (fun _ ↦ (Fintype.card (Fin (q + 2) → G) : ℝ)⁻¹) z ≤ δ) :
-    averageHybridSuccess I adv H masks h ≤ averageHybridSuccess I adv H masks (h + 1) +
-      4 * ((k : ℝ≥0∞) * ENNReal.ofReal δ) ^ (2⁻¹ : ℝ) := by
-  let : MeasurableSpace G := ⊤
-  let c : ℝ≥0∞ := (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞)⁻¹
-  let cost := 4 * ((k : ℝ≥0∞) * ENNReal.ofReal δ) ^ (2⁻¹ : ℝ)
-  have hh (a : Fin (q + 2) → G) :
-      (∑ b, c * hybridSuccess I adv H masks h (resampleFutureVertices h a b)) ≤
-        (∑ b, c * hybridSuccess I adv H masks (h + 1) (resampleFutureVertices h a b)) + cost := by
-    have hprogram (b : Fin (q + 2) → G) :
-        adv.run (resampleFutureVertices h a b 0, masks) = adv.run (a 0, masks) := by
-      simp [resampleFutureVertices, resample]
-    simpa only [hybridSuccess, hprogram] using
-      sum_evalDistMap_resampleFutureVertices_le I H masks h a k
-      (x := adv.run (a 0, masks)) (hk (a 0, masks)) adv.initialState δ hδ hS
-      (fun b leaf ↦ leaf.2 = resampleFutureVertices h a b (Fin.last (q + 1)))
-      (MeasurableSet.singleton True)
-  have hc : c * (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞) = 1 :=
-    ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)
-  calc
-    _ = ∑ a, c * ∑ b, c * hybridSuccess I adv H masks h (resampleFutureVertices h a b) :=
-      average_resample (fun i : Fin (q + 2) ↦ i.val ≤ h) (hybridSuccess I adv H masks h)
-    _ ≤ ∑ a, c * ((∑ b, c * hybridSuccess I adv H masks (h + 1)
-        (resampleFutureVertices h a b)) + cost) := by
-      apply Finset.sum_le_sum
-      intro a _
-      exact mul_le_mul le_rfl (hh a) bot_le bot_le
-    _ = (∑ a, c * ∑ b, c * hybridSuccess I adv H masks (h + 1)
-        (resampleFutureVertices h a b)) + cost := by
-      simp only [mul_add, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      rw [← mul_assoc, mul_comm (Fintype.card (Fin (q + 2) → G) : ℝ≥0∞) c, hc, one_mul]
-    _ = _ := congrArg (fun z ↦ z + cost)
-      (average_resample (fun i : Fin (q + 2) ↦ i.val ≤ h)
-        (hybridSuccess I adv H masks (h + 1))).symm
-
-private theorem le_last_add_sum (p c : ℕ → ℝ≥0∞) (n : ℕ)
-    (h : ∀ i < n, p i ≤ p (i + 1) + c i) :
-    p 0 ≤ p n + ∑ i ∈ Finset.range n, c i := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    calc
-      p 0 ≤ p n + ∑ i ∈ Finset.range n, c i := ih (fun i hi ↦ h i (by omega))
-      _ ≤ (p (n + 1) + c n) + ∑ i ∈ Finset.range n, c i :=
-        add_le_add (h n (by omega)) le_rfl
-      _ = _ := by rw [Finset.sum_range_succ]; ac_rfl
-
-/-- Sum the width-sensitive hybrid errors through the final cutoff. -/
-theorem averageHybridSuccess_le_last {q : ℕ} (I : L.Interp)
-    (adv : OnlineAdversary L G q) (H : G → G) (masks : Fin (q + 1) → G) (k : ℕ)
-    (hk : ∀ p, (adv.run p).IsWidthBound k) :
-    averageHybridSuccess I adv H masks 0 ≤ averageHybridSuccess I adv H masks q +
-      4 * ∑ h ∈ Finset.range q,
-        ((k : ℝ≥0∞) * ((q - h : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ) := by
-  let : MeasurableSpace G := ⊤
-  have hop (h : ℕ) (hh : h < q) :
-      averageHybridSuccess I adv H masks h ≤ averageHybridSuccess I adv H masks (h + 1) +
-        4 * ((k : ℝ≥0∞) * ((q - h : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ) := by
-    have hb := averageHybridSuccess_le_succ I adv H masks h k hk
-      (((q - h : ℕ) : ℝ) / Fintype.card G) (by positivity)
-      (future_hit_sum_le q h (by omega))
-    simpa only [ENNReal.ofReal_div_of_pos (show 0 < (Fintype.card G : ℝ) by positivity),
-      ENNReal.ofReal_natCast, mul_div_assoc] using hb
-  have ht := le_last_add_sum (averageHybridSuccess I adv H masks)
-    (fun h ↦ 4 * ((k : ℝ≥0∞) * ((q - h : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ)) q hop
-  simpa only [Finset.mul_sum] using ht
 
 /-! ## Fresh endpoint -/
 
@@ -413,37 +263,5 @@ theorem recoveryAdvantage_le_of_patched_bound {q : ℕ} (I : L.Interp)
       rw [hs, evalDistMap_parallelScheduledRuntime_const]
       rfl
     _ = B := by simp
-
-/-! ## Endpoint recovery bound -/
-
-/-- Guessing, collision, and hybrid errors for a `q + 1`-link chain attacked in `q` rounds.
-The hybrid term is at most `4q * sqrt(kq / |G|)`, so its order is `sqrt(kq³ / |G|)`.
-The collision term permits repeated hidden vertices without a distinctness assumption. -/
-@[expose]
-noncomputable def recoveryBound (G : Type) [Fintype G] (q k : ℕ) : ℝ≥0∞ :=
-  (Fintype.card G : ℝ≥0∞)⁻¹ + (((q + 1).choose 2 : ℕ) : ℝ≥0∞) / Fintype.card G +
-    4 * ∑ h ∈ Finset.range q,
-      ((k : ℝ≥0∞) * ((q - h : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ)
-
-/-- Endpoint-only sequentiality of the idealized masked chain without oracle preprocessing.
-The oracle, the complete hidden tuple, the public challenge and the endpoint check remain
-joint throughout the comparison. Online calls are adaptive and have variable width at most
-`k`; zero-width calls and subnormalized initial states are allowed. -/
-theorem recoveryAdvantage_le {q k : ℕ} (I : L.Interp) (adv : OnlineAdversary L G q)
-    (hbound : adv.IsQueryBound q k) :
-    recoveryAdvantage I adv ≤ min 1 (recoveryBound G q k) := by
-  refine le_min (recoveryAdvantage_le_one I adv) ?_
-  calc
-    _ ≤ ((Fintype.card G : ℝ≥0∞)⁻¹ +
-          4 * ∑ h ∈ Finset.range q,
-            ((k : ℝ≥0∞) * ((q - h : ℕ) : ℝ≥0∞) / Fintype.card G) ^ (2⁻¹ : ℝ)) +
-        (((q + 1).choose 2 : ℕ) : ℝ≥0∞) / Fintype.card G := by
-      apply recoveryAdvantage_le_of_patched_bound I adv
-      intro H masks
-      change averageHybridSuccess I adv H masks 0 ≤ _
-      exact (averageHybridSuccess_le_last I adv H masks k (fun p ↦ (hbound p).2)).trans
-        (add_le_add (averageHybridSuccess_last_le I adv H masks (fun p ↦ (hbound p).1))
-          le_rfl)
-    _ = _ := by unfold recoveryBound; ac_rfl
 
 end Quantum.MaskedChain

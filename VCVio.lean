@@ -858,7 +858,6 @@ public import VCVio.Quantum.Oracle.EmulatedTensor
 public import VCVio.Quantum.Oracle.LocalExecution
 public import VCVio.Quantum.Oracle.MaskedChain.Bounds
 public import VCVio.Quantum.Oracle.MaskedChain.Coupling
-public import VCVio.Quantum.Oracle.MaskedChain.Homogeneous
 public import VCVio.Quantum.Oracle.MaskedChain.Hybrid
 public import VCVio.Quantum.Oracle.MaskedChain.Model
 public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing
