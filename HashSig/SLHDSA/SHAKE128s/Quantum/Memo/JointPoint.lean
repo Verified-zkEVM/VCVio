@@ -352,7 +352,7 @@ history and the point. The runtime register `D` is not read. -/
 open Classical in
 /-- Diagonal query weight, at the arrival's history, on either a hidden-value guess or the
 off-prefix PRF key. The runtime register `D` is not read. -/
-noncomputable def jointArrivalMass {D : Type*} [Fintype D] (setup : Setup)
+@[expose] noncomputable def jointArrivalMass {D : Type*} [Fintype D] (setup : Setup)
     (address : X → Bytes) (key : Digest) (a : QueryArrival (referenceSpec X) (List HashOutput))
     (ρ : SubState (a.input × D)) : ℝ :=
   ∑ point, if jointPoint setup address key a.history point then arrivalWeight a ρ point else 0
@@ -392,14 +392,6 @@ theorem jointArrivalMass_nonneg {D : Type*} [Fintype D] (setup : Setup) (address
     0 ≤ jointArrivalMass setup address key a ρ := by
   rw [jointArrivalMass_eq_pointArrivalMass]
   exact pointArrivalMass_nonneg _ a ρ
-
-/-- Joint arrival mass is at most the trace of the incoming substate. -/
-theorem jointArrivalMass_le_trace {D : Type*} [Fintype D] (setup : Setup)
-    (address : X → Bytes) (key : Digest) (a : QueryArrival (referenceSpec X) (List HashOutput))
-    (ρ : SubState (a.input × D)) :
-    jointArrivalMass setup address key a ρ ≤ ρ.matrix.trace.re := by
-  rw [jointArrivalMass_eq_pointArrivalMass]
-  exact pointArrivalMass_le_trace _ a ρ
 
 open Classical in
 /-- At a direct call, each incoming basis state exposes one address to the point test. -/

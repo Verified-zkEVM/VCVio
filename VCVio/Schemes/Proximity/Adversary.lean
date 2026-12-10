@@ -38,7 +38,7 @@ abbrev Query (F Slot : Type) (dimension : ℕ) :=
 /-- Randomness is ordinary reply data; hash and signature replies carry group points. -/
 abbrev Reply {F Slot : Type} {dimension : ℕ} : Query F Slot dimension → Type := SourceReply
 
-/-- The direct scheme's ambient and signing oracles. -/
+/-- The ordinary Proximity oracles for randomness, indexed base hashes and signed messages. -/
 abbrev rawSpec (F Slot G₁ : Type) (dimension : ℕ) :=
   weightedInterfaceSpec (Index Slot dimension) (Proximity.Message F Slot dimension) G₁
 

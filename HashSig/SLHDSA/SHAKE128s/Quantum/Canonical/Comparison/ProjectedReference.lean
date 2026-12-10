@@ -149,7 +149,7 @@ variable {X : Type} [Fintype X] [DecidableEq X] (address : X → D)
 
 /-- The open graph table on adversary inputs, in bit representation. -/
 @[expose]
-noncomputable def openOverlay (setup : Setup) (served : List HashOutput) :
+noncomputable def openTableBits (setup : Setup) (served : List HashOutput) :
     X → Option DigestBits :=
   fun x => (openAt setup served (address x).1).map bitsEquiv
 
@@ -159,7 +159,7 @@ the open-overlay call to the compressed oracle. -/
 noncomputable def projectedDirectKraus (setup : Setup) (served : List HashOutput) :
     Matrix ((X × DigestBits) × Database D DigestBits)
       ((X × DigestBits) × Database D DigestBits) ℂ :=
-  AdditiveOracle.overlayCompressedKraus address (openOverlay D address setup served) *
+  AdditiveOracle.overlayCompressedKraus address (openTableBits D address setup served) *
     ((1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ
       goodProjector (projectedTargets D setup served))
 
@@ -168,7 +168,7 @@ theorem projectedDirectKraus_redraw (setup : Setup) (served : List HashOutput) (
     (v : Digest) (hi : ¬ available setup served i) :
     projectedDirectKraus D address (redraw setup i v) served =
       projectedDirectKraus D address setup served := by
-  unfold projectedDirectKraus openOverlay
+  unfold projectedDirectKraus openTableBits
   rw [projectedTargets_redraw D setup served i v hi, openAt_redraw setup served i v hi]
 
 /-- The direct Kraus operator is a contraction. -/
@@ -212,12 +212,12 @@ theorem potential_occupancyFactor_projectedDirectKraus_le_of_targets (setup : Se
     exact hσ.mul_mul_conjTranspose_same _
   have split : MatrixMap.conj (projectedDirectKraus D address setup served) σ =
       MatrixMap.conj (AdditiveOracle.overlayCompressedKraus address
-        (openOverlay D address setup served)) (MatrixMap.conj G σ) := by
+        (openTableBits D address setup served)) (MatrixMap.conj G σ) := by
     rw [projectedDirectKraus, MatrixMap.conj_mul, LinearMap.comp_apply]
   have hcomm : Commute (goodProjector T) (occupancyFactor (Y := DigestBits) mask) :=
     commute_goodProjector_occupancyFactor T mask hmask
   have h := occupancyPotential_overlayCall_le_rowWeight address
-    (openOverlay D address setup served) mask hGσ
+    (openTableBits D address setup served) mask hGσ
   dsimp only at h
   rw [AdditiveOracle.branch_run₂_overlayCall_compressedRuntime, ← split] at h
   refine h.trans (add_le_add ?_ ?_)
@@ -847,22 +847,5 @@ theorem potential_projectedPrefix_branch_uniformAt_eq_zero {L : LocalSig} (I : L
     (SubState.basis Database.empty)
     (preservesZeroPotential_projectedSteps_uniformAt D address setup memo z) select x served rank
     hρ h0 a
-
-open QuantumComp in
-/-- The arrival states of the projected reference, started with no component along `|φ₀⟩` at a
-cell, are annihilated by the projector onto `|φ₀⟩` at that cell. -/
-theorem projectedPrefix_branch_mul_uniformAt_eq_zero {L : LocalSig} (I : L.Interp)
-    {Z : QReg → Type} {A : QReg} (select : (referenceSpec X).Port → Bool) (setup : Setup)
-    (memo : Bytes → Digest) (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
-    (rank : ℕ) (z : D) {ρ : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ}
-    (hρ : ρ.PosSemidef) (h0 : QuantumRuntime.potential (uniformAt DigestBits z) ρ = 0)
-    (a : QueryArrival (referenceSpec X) (List HashOutput)) :
-    (projectedPrefix D address I select setup memo x served rank).branch a ρ *
-      ((1 : Matrix a.input a.input ℂ) ⊗ₖ uniformAt DigestBits z) = 0 :=
-  QuantumRuntime.mul_one_kronecker_eq_zero_of_potential_eq_zero _
-    (isStarProjection_uniformAt z).isSelfAdjoint
-    ((projectedPrefix D address I select setup memo x served rank).posSemidef_branch_apply a hρ)
-    (potential_projectedPrefix_branch_uniformAt_eq_zero D address I select setup memo x served
-      rank z hρ h0 a)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

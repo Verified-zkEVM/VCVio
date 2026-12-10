@@ -30,6 +30,10 @@ namespace GroupModel.LinearFunctional
       let tail ← weightedQuery rest
       return w • h + tail
 
+/-- Interpret a weighted list using a fixed table. -/
+@[expose] def weightedValue {F I R : Type} [AddMonoid R] [SMul F R]
+    (table : I → R) (ts : List (I × F)) : R := (ts.map fun t => t.2 • table t.1).sum
+
 /-- A fixed oracle table interprets a weighted query as its list sum. -/
 theorem simulateQ_weightedQuery {F I G : Type} [AddMonoid G] [SMul F G]
     (H : I → G) (terms : List (I × F)) :
