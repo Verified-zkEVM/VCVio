@@ -28,12 +28,9 @@ branches is conjugation by the signing Kraus operator of the projected reference
 
 ## Main statements
 
-* `coverageSign_branch_compressed_eq_signKraus`: on the unit port register, a branch of the
-  compressed run of `coverageSign` is conjugation by `signKraus`; equivalently
-  `run₂_coverageSign_compressedRuntime_eq_signStep`.
 * `run₂_coveragePort_inr_compressedRuntime`: the compressed run of the compiled signing port,
   with its exposure of the port register and an arbitrary spectator, is the call of any runtime over
-  the compressed database whose signing branches are conjugations by `signKraus`, e.g.
+  the compressed database whose signing branches are conjugations by `signKraus`, for example
   `projectedSteps` and `stockSteps`; `run₂_coveragePort_inr_compressedRuntime_of_eq` takes the
   signing step as `signStep` instead.
 -/
@@ -61,14 +58,6 @@ noncomputable def signReadBlock (pk : PublicKey) (memo : Bytes → Digest) (requ
     if h : Hashing.messageInput (memo frame) pk frame ∈ D then
       compressedBasisReadBlock ⟨_, h⟩ y
     else if y = 0 then 1 else 0
-
-/-- Inside the base domain the database block of a digest branch is the basis-read block at the
-memoized message-digest input. -/
-theorem signReadBlock_of_mem (pk : PublicKey) (memo : Bytes → Digest) (request : Message)
-    {frame : Bytes} (valid : request.frame = some frame)
-    (mem : Hashing.messageInput (memo frame) pk frame ∈ D) (y : DigestBits) :
-    signReadBlock D pk memo request y = compressedBasisReadBlock ⟨_, mem⟩ y := by
-  simp only [signReadBlock, valid, mem, ↓reduceDIte]
 
 /-- The digest-branch Kraus operator of the reference is the identity on the unit port register
 beside the database block of the branch. -/
@@ -145,28 +134,6 @@ theorem branch_run₂_coverageSign_compressedRuntime_apply (W : QReg) (setup : S
     · simp only [hD, ↓reduceDIte, ↓reduceIte, QuantumRuntime.run₂_pure,
         branch_pure_apply_eq_ite, signDraw, signOut]
       exact (sum_ite_scalar_apply D W _ r σ).symm
-
-/-- **The compressed signing port is the reference's signing read.** On the unit port register,
-each branch of the compressed run of the signing port is conjugation by the reference's signing
-Kraus operator of that result. -/
-theorem coverageSign_branch_compressed_eq_signKraus (setup : Setup) (memo : Bytes → Digest)
-    (request : Message) (r : SigningResult) :
-    ((compressedRuntime D DigestBits).run₂ .instruments
-      (coverageSign D (QReg.of Unit) setup memo request)).branch r =
-      MatrixMap.conj (signKraus D setup memo request r) := by
-  refine LinearMap.ext fun σ => ?_
-  rw [branch_run₂_coverageSign_compressedRuntime_apply, conj_signKraus_apply]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [signBranchKraus_eq_one_kronecker]
-
-/-- The compressed run of the signing port on the unit port register is the signing read of the
-projected reference. -/
-theorem run₂_coverageSign_compressedRuntime_eq_signStep (setup : Setup) (memo : Bytes → Digest)
-    (request : Message) :
-    (compressedRuntime D DigestBits).run₂ .instruments
-      (coverageSign D (QReg.of Unit) setup memo request) = signStep D setup memo request :=
-  DSubInstrument.ext <| funext fun r => by
-    rw [coverageSign_branch_compressed_eq_signKraus, branch_signStep]
 
 /-! ## The compiled signing port -/
 

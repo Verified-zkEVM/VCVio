@@ -11,10 +11,10 @@ public import Mathlib.NumberTheory.Harmonic.Defs
 import Mathlib.Tactic.Positivity
 
 /-!
-# Monotonicity of the harmonic numbers
+# Monotonicity and sign of the harmonic numbers
 
-The harmonic numbers `harmonic n = ∑_{i < n} (i + 1)⁻¹` increase with `n`: every added term is
-positive.
+The harmonic numbers `harmonic n = ∑_{i < n} (i + 1)⁻¹` are nonnegative and increase with `n`:
+every added term is positive.
 -/
 
 public section
@@ -25,6 +25,7 @@ theorem harmonic_mono : Monotone harmonic :=
     rw [harmonic_succ]
     exact le_add_of_nonneg_right (by positivity)
 
-/-- A smaller index has a smaller harmonic number. -/
-theorem harmonic_le_harmonic {m n : ℕ} (h : m ≤ n) : harmonic m ≤ harmonic n :=
-  harmonic_mono h
+/-- The harmonic numbers are nonnegative. -/
+theorem harmonic_nonneg (n : ℕ) : 0 ≤ harmonic n := by
+  unfold harmonic
+  positivity
