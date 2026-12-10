@@ -49,7 +49,8 @@ the pure random oracle model, the model Chiesa–Yogev (Version 1.2) work in: th
 when the experiment runs, the adversary reaches the scheme's coins only through its oracle queries,
 and adversaries are computationally unbounded but make a bounded number of oracle queries. A
 computational notion instead bounds the advantage of a named reduction, or of polynomial-time
-adversary families (`SecurityGame.secureAgainst` with `SecurityFamily.IsOraclePPTBy`).
+adversary families (`SecurityGame.secureAgainst`, with a class of families such as
+`SecurityFamily.IsPolyRealizableWithSilentOn`).
 
 The notions bound the Bool-valued distinguishing advantage. Since they range over all
 query-bounded adversaries, which may post-process their view, this is equivalent to the

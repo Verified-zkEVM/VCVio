@@ -46,8 +46,8 @@ The `VCVioCslib` library, a one-file non-uniform P/poly facade over PolyFun's
 `ComplexityBackends.CslibSingleTape`, was removed. cslib-frontier has its own P/poly, so the
 crypto-facing non-uniform facade belongs in `VCVioFrontier`. The `VCVioComplexity` nested
 package, which pinned complexitylib at `b6738219`, was also removed: cslib-frontier is the
-renamed complexitylib, and its oracle machines replace the substrate and adequacy phases of the
-[complexity design](computational-complexity.md#delivery-phases)
+renamed complexitylib, and its machines give the definition of polynomial time in the
+[complexity design](computational-complexity.md)
 ([#906](https://github.com/Verified-zkEVM/VCVio/issues/906)). The removed sources remain in git
 history.
 

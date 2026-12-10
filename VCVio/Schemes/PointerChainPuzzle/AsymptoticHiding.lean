@@ -64,8 +64,9 @@ queries, has an online phase within `keyRound (n lam) (m lam) - 1` rounds holdin
 * **Efficiency is abstract.** `isEff` is a predicate on families. The theorem uses only the
   hypothesis `hreduce` that the reduction maps the class into the PRF adversary class `isPPT'`;
   that hypothesis is the efficiency obligation of the reduction (`hidingDistinguisher` runs the
-  adversary and simulates the random oracles), to be discharged by a cost model such as
-  `VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity`.
+  adversary and simulates the random oracles).
+  `OracleComp.SecurityFamily.IsPolyRealizableWithSilentOn`, in
+  `VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity`, is one such class.
 
 ## The PRF assumption
 

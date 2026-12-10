@@ -197,17 +197,11 @@ Security notions, experiments, games, and advantages follow
 - DLog / CDH / DDH via HHS: `VCVio/CryptoFoundations/HardnessAssumptions/DiffieHellman.lean`
 - Cost model / polynomial time: `VCVio/OracleComp/QueryTracking/CostModel.lean`
 - Query cost / weighted expected cost: `VCVio/OracleComp/QueryTracking/QueryCost.lean`, `VCVio/OracleComp/QueryTracking/WriterCost.lean`
-- Quantitative realizability, syntactic resource traces, and generic polynomial resource
-  certificates:
-  `PolyFun/Realizability/Quantitative.lean`,
-  `PolyFun/Realizability/Quantitative/Resource.lean`
-- Strict backend-relative oracle PPT crypto facade:
+- Polynomial runs of oracle programs, and their rules for binds, calls, branches and loops:
+  `PolyFun/Realizability/PolyRun.lean`, `PolyFun/Realizability/Silent.lean`
+- Polynomial runs of families indexed by a security parameter:
   `VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean`
-- Proof-bearing oracle-handler closure seam:
-  `VCVio/CryptoFoundations/Asymptotics/OracleClosure.lean`
-- Conservative PPT certificate lookup:
-  `VCVio/CryptoFoundations/Asymptotics/ComplexityTactics.lean`
-- Syntactic ElGamal complexity canary:
+- Query counts of the open ElGamal reduction:
   `Examples/ElGamal/ComputationalComplexity.lean`
 - Asymptotic security games: `VCVio/CryptoFoundations/Asymptotics/Security.lean`
 - Negligible function algebra: `VCVio/CryptoFoundations/Asymptotics/Negligible.lean`
@@ -459,7 +453,7 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **LatticeCrypto layout and workflows**: [`docs/agents/lattice.md`](docs/agents/lattice.md)
 - **OracleComp / SubSpec / SimSemantics**: [`docs/agents/oracle-comp.md`](docs/agents/oracle-comp.md)
 - **Query tracking / weighted cost / expected runtime**: [`docs/agents/query-tracking.md`](docs/agents/query-tracking.md)
-- **Honest computational-complexity design and implementation status**:
+- **Polynomial time: the definition, how to prove it, and what it rules out**:
   [`docs/design/computational-complexity.md`](docs/design/computational-complexity.md)
 - **SLH-DSA algorithms, security theorems and validation**: [FIPS 205 source guide](docs/agents/slh-dsa.md)
 - **Probability reasoning (EvalDist, ProbComp)**: [`docs/agents/probability.md`](docs/agents/probability.md)
