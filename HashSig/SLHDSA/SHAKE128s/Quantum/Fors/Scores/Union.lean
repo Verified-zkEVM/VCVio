@@ -71,14 +71,6 @@ theorem unionProbability_of_covered (parse : Y → View) (τ : ℝ) (S : Finset 
     · rfl
     · simp only [ih _ (covered_disclose _ hc), Fintype.expect_const]
 
-/-- A covered eligible view has terminal score one even when the program stops with unused
-signing budget, since all remaining disclosures preserve coverage. -/
-theorem unionScore_of_covered (parse : Y → View) (τ : ℝ) (S : Finset View) {v : View}
-    (hv : v ∈ S) (n : ℕ) (d : Disclosures) (hc : Covered d v) :
-    coverageScore (unionProbability parse τ S n d) = 1 := by
-  rw [unionProbability_of_covered parse τ S hv n d hc]
-  norm_num [coverageScore]
-
 /-- The marginal probability of inserting a view into the joint event is between zero
 and its standalone completion probability, including at a crossed prefix. -/
 theorem unionProbability_insert (parse : Y → View) (τ : ℝ) (S : Finset View) (v : View)
@@ -119,16 +111,6 @@ theorem unionKappaScore_insert {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (parse : Y 
     nlinarith [mul_nonneg hκ.1 (add_nonneg hi.1 hs.1)]
   exact ⟨mul_nonneg hm.1 hf0, (mul_le_mul hm.2 hf1 hf0
     (completionPotential_mem_Icc parse v n d).1).trans_eq (mul_comm _ _)⟩
-
-/-- Scoring the joint event preserves monotonicity and doubles at most the marginal
-probability bound for a single additional view. -/
-theorem unionScore_insert (parse : Y → View) (τ : ℝ) (S : Finset View) (v : View)
-    (n : ℕ) (d : Disclosures) :
-    coverageScore (unionProbability parse τ (insert v S) n d) -
-      coverageScore (unionProbability parse τ S n d) ∈
-        Set.Icc 0 (2 * completionPotential parse v n d) := by
-  simpa only [kappaScore_one_left, one_add_one_eq_two] using
-    unionKappaScore_insert ⟨zero_le_one, le_rfl⟩ parse τ S v n d
 
 variable {X : Type} [DecidableEq X]
 
@@ -206,20 +188,6 @@ theorem unionKappaScore_sign_read_le [DecidableEq Y] {κ : ℝ} (hκ : κ ∈ Se
         (sub_nonneg.mp (unionKappaScore_insert hκ' parse τ S (parse y) (n + 1) d).1)
   · simp [ha, S]
 
-/-- On an honest read the outgoing eligible set excludes the signing address for every
-recompressed content. The score before the read may also count a candidate at that address.
-The occupied mass is charged once for the entire union. -/
-theorem unionScore_sign_read_le [DecidableEq Y] (parse : Y → View) (τ : ℝ) (n : ℕ)
-    (d : Disclosures) (eligible : Finset X) (D : Database X Y) (a : X)
-    (fallback : Y) (ψ : Option Y → ℂ) :
-    ∑ y, coverageScore (unionProbability parse τ (eligibleViews parse (eligible.erase a) D)
-        n (disclose d (parse y))) * readMass fallback {y} ψ ≤
-      (∑ u, coverageScore (unionProbability parse τ
-        (eligibleViews parse eligible (Function.update D a u)) (n + 1) d) * ‖ψ u‖ ^ 2) +
-        5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
-  simpa only [kappaScore_one_left, kappaReserve_one] using
-    unionKappaScore_sign_read_le ⟨one_pos, le_rfl⟩ parse τ n d eligible D a fallback ψ
-
 private theorem sqrt_add_common_le {b p s c : ℝ} (hb : 0 ≤ b) (hp : 0 ≤ p) (hs : 0 ≤ s)
     (hc : 0 ≤ c) (h : √p ≤ √s + c) : √(b + p) ≤ √(b + s) + c := by
   apply Real.sqrt_le_iff.mpr
@@ -283,17 +251,6 @@ theorem unionKappaScore_query_mean_le {κ : ℝ} (hκ : κ ∈ Set.Icc 0 1) (par
   apply (phase_score_le χ f ψ hb (fun y => sub_nonneg.mp (marginal y).1)).trans
   apply add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right _ (by positivity)))
   linarith
-
-/-- A coherent query at one cell charges the current ledger mean for any threshold. -/
-theorem unionScore_query_mean_le (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
-    (eligible : Finset X) (D : Database X Y) (a : X) (χ : AddChar Y ℂ) (ψ : Option Y → ℂ) :
-    let f (u : Option Y) := coverageScore (unionProbability parse τ
-      (eligibleViews parse eligible (Function.update D a u)) n d)
-    √(∑ u, f u * ‖(phaseCell Y χ *ᵥ ψ) u‖ ^ 2) ≤ √(∑ u, f u * ‖ψ u‖ ^ 2) +
-      √(12 * meanCandidatePotential parse n d * ∑ u, ‖ψ u‖ ^ 2) := by
-  have h := unionKappaScore_query_mean_le ⟨zero_le_one, le_rfl⟩ parse τ n d eligible D a χ ψ
-  norm_num only [kappaScore_one_left] at h
-  exact h
 
 end Query
 

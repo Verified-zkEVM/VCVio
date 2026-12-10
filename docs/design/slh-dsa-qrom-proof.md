@@ -371,8 +371,8 @@ inequality. The drop by the variance pays the interference term that
 depends on the empty component. Apply the same argument to $w/C$
 when the successor means lie in $[0,C]$. Multiplication by $C$ gives
 the scaled score $2M-M^2/C$ and a charge $5CW$.
-The corresponding lemmas are `coverageScore_read_le` and
-`scaledCoverageScore_read_le`.
+The corresponding lemma is `coverageScore_read_le`, and
+`scaledKappaScore_read_le` gives the scaled form.
 [One-cell read proof](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Scores/Potential.lean)
 
 The same argument applies to $g_\kappa(x)=(1+\kappa)x-\kappa x^2$ for
