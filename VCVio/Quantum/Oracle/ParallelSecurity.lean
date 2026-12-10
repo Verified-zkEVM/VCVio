@@ -5,7 +5,6 @@ Authors: Alexander Hicks
 -/
 
 module
-public import VCVio.Quantum.Oracle.ParallelSearch
 public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelPlantedPreimage
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -16,8 +15,14 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 `parallelQROMBound` calibrates security against adaptive oracle rounds and maximum parallel
 width to the search bound. `ParallelQROMBits` is a target for a named game and its declared
 adversary model: every bounded adversary must satisfy that bound. Its admissibility relation
-must describe the actual resource restrictions; the concrete search corollaries use the
+must describe the actual resource restrictions; the concrete inversion corollaries use the
 program's syntactic round and width bounds.
+
+The adversary type is part of each named game. In `parallelQROMBits_preimageSearch` the target,
+local interpretation, initial substate and guessing rule are fixed and the adversary is the
+program alone. In `parallelQROMBits_plantedPreimage` the adversary is a bundled
+`PlantedPreimageAdversary` that selects all of these from the public target, and the resource
+bounds hold for every target-selected program.
 
 The advantage is unconditional, so failed executions count as failure. Local computation is
 free. This query-model predicate does not supply a gate-cost estimate, limit retained memory,
@@ -89,21 +94,7 @@ universe u v w
 
 variable {X : Type} [Fintype X] [DecidableEq X]
   {L : LocalSig.{u, v}} {W : QReg → Type w} {A : QReg}
-
-/-- A uniformly hidden marked input has the base-two logarithm of the input-space size in
-security bits. The complete adversary, including its initial state and observer, is independent
-of the mark. The theorem holds for every local interpretation, substate and guessing rule. -/
-theorem parallelQROMBits_markedSearch [Nonempty X] (I : L.Interp) (ρ : SubState A)
-    (guess : (Σ B, W B) → X) :
-    ParallelQROMBits (fun x ↦ markedSearchAdvantage I x ρ guess)
-      (fun x D P ↦ x.IsTotalQueryBound D ∧ x.IsWidthBound P)
-      (Real.logb 2 (Fintype.card X)) := by
-  apply parallelQROMBits_logb_of_le_div _ _ (Fintype.card X) (by positivity)
-  intro D P x hx
-  simpa only [ENNReal.ofReal_natCast] using
-    (markedSearchAdvantage_le I hx.1 hx.2 ρ guess).trans (min_le_right _ _)
-
-variable {Y : Type} [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+  {Y : Type} [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
 
 /-- Fixed-target inversion in one uniform random function has the base-two logarithm of the
 range size in security bits. The adversary may depend on the target, but is fixed independently

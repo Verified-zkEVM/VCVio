@@ -318,18 +318,17 @@ admitted by the named game's resource model to satisfy
 \]
 
 Here `D` is adaptive oracle depth and `P` is maximum width. The predicate is relative to the
-declared adversary model. The concrete marked-search and preimage corollaries use the actual
-syntactic round and width bounds; they prove this security target from the game semantics.
+declared adversary model. The concrete inversion corollaries use the actual syntactic round
+and width bounds; they prove this security target from the game semantics.
 It supplies neither a gate-cost estimate nor security against oracle-dependent advice.
 
-`parallelQROMBits_markedSearch` certifies `log₂ |X|` bits, and
 `parallelQROMBits_preimageSearch` certifies `log₂ |Y|` bits for a fixed target.
 `parallelQROMBits_plantedPreimage` certifies `log₂(1/ρ)` for secret-input inversion.
 The whole-bit specializations `parallelQROMBits_plantedPreimage_127` and
 `parallelQROMBits_plantedPreimage_128` certify 127 bits for equal input and response spaces
 of size `2^128`, and 128 bits at size `2^129`. The extra planted preimage explains the
-difference from fixed-target inversion. The [self-contained normalization and coupling](../reference/literature.md#search-calibrated-security-bits)
-state the mathematical convention without requiring a private reference file.
+difference from fixed-target inversion. The literature reference states the
+[normalization and planted coupling](../reference/literature.md#search-calibrated-security-bits).
 
 ## Checks
 

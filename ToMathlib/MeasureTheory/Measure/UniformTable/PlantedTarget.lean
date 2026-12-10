@@ -221,16 +221,6 @@ theorem plantedTargetDensity_pos : 0 < plantedTargetDensity (X := X) (Y := Y) :=
 theorem plantedTargetDensity_nonneg : 0 ≤ plantedTargetDensity (X := X) (Y := Y) :=
   plantedTargetDensity_pos.le
 
-/-- Planting a preimage cannot give a marginal density larger than one. -/
-theorem plantedTargetDensity_le_one [Nonempty Y] :
-    plantedTargetDensity (X := X) (Y := Y) ≤ 1 := by
-  have hx : 1 ≤ (Fintype.card X : ℝ) := by exact_mod_cast Fintype.card_pos (α := X)
-  have hy : 1 ≤ (Fintype.card Y : ℝ) := by exact_mod_cast Fintype.card_pos (α := Y)
-  have hix : (Fintype.card X : ℝ)⁻¹ ≤ 1 := (inv_le_one₀ (by positivity)).mpr hx
-  have hiy : (Fintype.card Y : ℝ)⁻¹ ≤ 1 := (inv_le_one₀ (by positivity)).mpr hy
-  unfold plantedTargetDensity
-  nlinarith [mul_le_mul_of_nonneg_left hiy (sub_nonneg.mpr hix)]
-
 end Incidence
 
 end ProbabilityTheory

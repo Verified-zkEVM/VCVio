@@ -72,11 +72,9 @@ The QROM includes classical algorithms with private uniform coins, variable-widt
 sequentialization with a transfer of point bounds, and parallel compressed-runtime output-law
 equivalence. The instability calculus supplies the classical quantities used in query comparisons.
 
-The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
-search with adaptive round and point budgets.
-
-The search layer also treats secret-input inversion and security-bit certificates under
-syntactic query caps.
+The parallel QROM has bounds for reprogramming, marked search, fixed-target preimage search
+and secret-input inversion with adaptive round and point budgets, and security-bit
+certificates under syntactic query caps.
 
 The SHAKE-128s signature game uses a shared oracle for direct queries and classical signing.
 Its proof guide links the forgery classifier and the bounds on each event.
