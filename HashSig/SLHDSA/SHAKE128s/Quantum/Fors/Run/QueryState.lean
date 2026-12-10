@@ -237,21 +237,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_compressedQuery_le {κ : ℝ}
   rw [MatrixMap.conj_mul, LinearMap.comp_apply] at bound
   exact bound
 
-/-- A mixed-state compressed query increases the root of the coverage potential by
-at most the root of twelve times the ledger mean times the incoming trace. -/
-theorem rpow_inv_two_databaseScorePotential_compressedQuery_le
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {ρ : Matrix ((X × Y) × Database X Y) ((X × Y) × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score ((compressedQuery X Y).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_compressedQuery_le ⟨zero_le_one, le_rfl⟩
-    parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
-
 /-- Relabelling the port and carrying spectator workspace preserve the same root
 charge for an actual runtime query step under the joint `κ`-score. -/
 theorem rpow_inv_two_kappaDatabaseScorePotential_queryStep_le {κ : ℝ}
@@ -272,22 +257,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_queryStep_le {κ : ℝ}
     (QuantumRuntime.posSemidef_callInput ports positive)
   dsimp only at h
   rw [QuantumRuntime.potential_callInput, QuantumRuntime.trace_callInput] at h
-  exact h
-
-/-- Relabelling the port and carrying spectator workspace preserve the same root
-charge for an actual runtime query step. -/
-theorem rpow_inv_two_databaseScorePotential_queryStep_le
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {A : QReg} (E : QReg) (ports : A ≃ (qromSpec X Y).In () × E)
-    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime X Y).queryStep () E ports).branch () ρ)
-      ) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_queryStep_le ⟨zero_le_one, le_rfl⟩
-    parse τ n d eligible E ports positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
   exact h
 
 /-! ## Charging the score on eligible rows -/
@@ -542,24 +511,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le {Z : Type} {κ :
       _ ports positive) positive
 
 open AdditiveOracle in
-/-- The local preparation and decoding of an overlaid call preserve the mixed-state
-score bound for its one base query. -/
-theorem rpow_inv_two_databaseScorePotential_overlayCall_le {Z : Type}
-    [Fintype Z] [DecidableEq Z] (address : Z → X) (overlay : Z → Option Y)
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {ρ : Matrix ((Z × Y) × Database X Y) ((Z × Y) × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime X Y).run₂ .instruments
-      (overlayCall address overlay)).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le ⟨zero_le_one, le_rfl⟩
-    address overlay parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
-
-open AdditiveOracle in
 /-- An overlaid call raises the root of the `κ`-coverage potential by at most the root of
 `6 (1 + κ)` times the ledger mean times the weight of its input on the rows whose base address is
 eligible. The local preparation keeps every row at its base address. -/
@@ -740,26 +691,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_coveragePort_direct_le {κ : �
     (monotone_rootCharge _
       (mul_nonneg (mul_nonneg (by norm_num) (by linarith [hκ.1])) hmean))
     (rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le hκ _ _ parse τ n d eligible) positive
-
-/-- The direct macro of the wire coverage experiment incurs one mixed-state query
-charge, with the disclosure ledger fixed during the call. -/
-theorem rpow_inv_two_databaseScorePotential_coveragePort_direct_le
-    {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
-    (setup : Setup) (memo : Bytes → Digest) (served : List HashOutput) {A : QReg}
-    (E : QReg) (ports : A ≃ (referenceSpec (QuantumGame.Address B)).In (.inl ()) × E)
-    (parse : DigestBits → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset D)
-    {ρ : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime D DigestBits).run₂ .instruments
-      (coveragePort D inside setup memo (.inl ()) E ports served)).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_coveragePort_direct_le
-    ⟨zero_le_one, le_rfl⟩
-    D inside setup memo served E ports parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
 
 /-- A direct wire call adds at most its incoming trace to the expected occupancy
 of any fixed address mask, with the ledger and nonce cache held fixed. -/
