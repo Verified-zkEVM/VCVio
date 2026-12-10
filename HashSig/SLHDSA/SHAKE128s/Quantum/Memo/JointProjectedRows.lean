@@ -18,9 +18,9 @@ The Kraus weights of the difference between the projected reference (`projectedK
 reference (`stockKraus`), averaged over uniformly sampled graph cells and memo slice keys, are
 bounded by the rows of the direct calls. The stock tables agree with the open tables off the
 framed joint points (`framedJointPoint`), whose key part sits only on inputs with a zero frame
-byte. The direct rows of each public key fall into three classes (`structuralRow`, `keyRow`, `messageRow`), and the projected reference carries the
-weights `projectedRowMass` on them, which add up to at most `q` for a program making at most `q`
-direct calls (`projectedRowMass_add_add_le`).
+byte. The direct rows of each public key fall into three classes (`structuralRow`, `keyRow`,
+`messageRow`), and the projected reference carries the weights `projectedRowMass` on them, which
+add up to at most `q` for a program making at most `q` direct calls (`projectedRowMass_add_add_le`).
 
 * **Structural rows** pay `averagedChargeCoefficient · ε` per unit of weight: the transition
   constant at parents with a target, the release constant at unreleased parents, and four times
