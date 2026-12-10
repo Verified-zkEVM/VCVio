@@ -224,7 +224,8 @@ theorem hashReduction_generator (X Y : ZMod 101) :
       let _y ← ($ᵗ (ZMod 101) : ProbComp _)
       let r ← $ᵗ (ZMod 101 × ZMod 101)
       return -r.2 / r.1) := by
-  simp [hashReduction, reductionRun, hashQuotient, generatorForgery, evaluate, terms,
+  simp [hashReduction, reductionRun, indexedWeightedExtractionProgram, hashQuotient,
+    generatorForgery, evaluate, terms,
     weightedQuery, QueryImpl.simulateQ_add_liftM_right]
 
 /-- The main certified-key bound instantiates over the test field with an infinite period type. -/

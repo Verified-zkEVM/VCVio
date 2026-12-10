@@ -43,14 +43,8 @@ plain sum of the values outside `T` is minus the sum over `T`, of size at most `
 * `Quantum.sum_phaseCell_mulVec_some`: a phase cell preserves the sum of the values of a cell
   vector, so it preserves `V`.
 * `Quantum.sum_norm_cellTargetTransition_mulVec_sq_le`: the bound above, for vectors in `V`.
-* `Quantum.l2_opNorm_cellTargetTransition_mul_one_sub_le`: the same bound as an operator norm
-  after projecting onto `V`.
-* `Quantum.re_trace_conj_cellTargetTransition_le`: the trace form, for a positive semidefinite
-  state supported on `V`.
-* `Quantum.sum_phaseOracle_mulVec_update_some`: the phase oracle preserves, for every cell, the
-  states with no component along `|φ₀⟩` in that cell.
-* `Quantum.sum_trace_labelProjector_map_mul`: the weights on the labels of the value of a cell
-  add up to the weight on the databases where that cell is recorded.
+* `Quantum.sum_labelProjector_map_apply`: the projectors onto the labels of the value of a cell
+  add up to the projector onto the databases where that cell is recorded.
 -/
 
 public section
@@ -373,134 +367,7 @@ theorem sum_norm_cellTargetTransition_mulVec_sq_le (χ : AddChar Y ℂ)
         rw [mul_pow, Real.sq_sqrt (by positivity)]
         ring
 
-/-- **One query moves little amplitude into a target set**, as an operator norm: after
-projecting away `|φ₀⟩`, the operator `Π_T (S diag(χ) S) (1 - Π_T)` has norm at most
-`(√2 + 2√ε) √ε`, with `ε = |T| / |Y|`. -/
-theorem l2_opNorm_cellTargetTransition_mul_one_sub_le (χ : AddChar Y ℂ) (T : Finset Y) :
-    ‖cellTargetTransition T χ * (1 - cellUniformProjector Y)‖ ≤
-      (√2 + 2 * √((T.card : ℝ) / Fintype.card Y)) * √((T.card : ℝ) / Fintype.card Y) := by
-  refine l2_opNorm_le_of_sum_norm_mulVec_sq_le (by positivity) fun x ↦ ?_
-  rw [← mulVec_mulVec]
-  refine (sum_norm_cellTargetTransition_mulVec_sq_le χ T
-    (sum_one_sub_cellUniformProjector_mulVec_some x)).trans ?_
-  rw [mul_pow (√2 + _), Real.sq_sqrt (by positivity)]
-  have hP := isStarProjection_cellUniformProjector (Y := Y)
-  have hn : ‖1 - cellUniformProjector Y‖ ≤ 1 := hP.one_sub.norm_le
-  have hx := sum_norm_mulVec_sq_le (1 - cellUniformProjector Y) x
-  have hsq : ‖1 - cellUniformProjector Y‖ ^ 2 ≤ 1 := by
-    nlinarith [norm_nonneg (1 - cellUniformProjector Y)]
-  have hx' : ∑ a, ‖((1 - cellUniformProjector Y) *ᵥ x) a‖ ^ 2 ≤ ∑ a, ‖x a‖ ^ 2 :=
-    hx.trans (mul_le_of_le_one_left (Finset.sum_nonneg fun _ _ ↦ sq_nonneg _) hsq)
-  gcongr
-
-/-- **One query moves little weight into a target set**, in trace form: for a positive
-semidefinite `ρ` supported on the vectors with no component along `|φ₀⟩`, that is
-`ρ |φ₀⟩⟨φ₀| = 0`, and `ε = |T| / |Y|`,
-
-`re tr (K ρ Kᴴ) ≤ (√2 + 2√ε)² ε re tr ρ`, with `K = Π_T (S diag(χ) S) (1 - Π_T)`. -/
-theorem re_trace_conj_cellTargetTransition_le (χ : AddChar Y ℂ) (T : Finset Y)
-    {ρ : Matrix (Option Y) (Option Y) ℂ} (hρ : ρ.PosSemidef)
-    (hV : ρ * cellUniformProjector Y = 0) :
-    (MatrixMap.conj (cellTargetTransition T χ) ρ).trace.re ≤
-      (√2 + 2 * √((T.card : ℝ) / Fintype.card Y)) ^ 2 * ((T.card : ℝ) / Fintype.card Y) *
-        ρ.trace.re := by
-  set K := cellTargetTransition T χ
-  have hP := isStarProjection_cellUniformProjector (Y := Y)
-  have hPs : (cellUniformProjector Y)ᴴ = cellUniformProjector Y := hP.isSelfAdjoint.star_eq
-  have hρ₁ : ρ * (1 - cellUniformProjector Y) = ρ := by
-    rw [Matrix.mul_sub, Matrix.mul_one, hV, sub_zero]
-  have hS : (1 - cellUniformProjector Y)ᴴ = 1 - cellUniformProjector Y := by
-    rw [conjTranspose_sub, conjTranspose_one, hPs]
-  have hρ₂ : (1 - cellUniformProjector Y) * ρ = ρ := by
-    have := congrArg conjTranspose hρ₁
-    rwa [conjTranspose_mul, hρ.isHermitian.eq, hS] at this
-  have hconj : MatrixMap.conj K ρ = MatrixMap.conj (K * (1 - cellUniformProjector Y)) ρ := by
-    rw [MatrixMap.conj_apply, MatrixMap.conj_apply, conjTranspose_mul K, hS,
-      show K * (1 - cellUniformProjector Y) * ρ * ((1 - cellUniformProjector Y) * Kᴴ) =
-        K * ((1 - cellUniformProjector Y) * ρ * (1 - cellUniformProjector Y)) * Kᴴ by
-          simp only [Matrix.mul_assoc], hρ₂, hρ₁]
-  rw [hconj]
-  refine (MatrixMap.re_trace_conj_le _ hρ).trans ?_
-  have hn := l2_opNorm_cellTargetTransition_mul_one_sub_le χ T
-  have h0 := hρ.trace_re_nonneg
-  refine mul_le_mul_of_nonneg_right ?_ h0
-  calc ‖K * (1 - cellUniformProjector Y)‖ ^ 2
-      ≤ ((√2 + 2 * √((T.card : ℝ) / Fintype.card Y)) * √((T.card : ℝ) / Fintype.card Y)) ^ 2 :=
-        pow_le_pow_left₀ (norm_nonneg _) hn 2
-    _ = _ := by rw [mul_pow, Real.sq_sqrt (by positivity)]
-
 end phase
-
-/-! ## The invariant subspace of the phase oracle -/
-
-section phaseOracle
-
-variable {X : Type*} [Fintype X] [DecidableEq X] [DecidableEq Y] [AddCommGroup Y]
-
-/-- A phase query `|x, χ⟩` acts on the cell `x` of the database by `Quantum.phaseCell Y χ`: the
-amplitude of the image at `D'` sums the amplitudes at the databases that differ from `D'` at most
-in the cell `x`. -/
-theorem phaseOracle_mulVec_apply (ψ : (X × AddChar Y ℂ) × Database X Y → ℂ) (x : X)
-    (χ : AddChar Y ℂ) (D' : Database X Y) :
-    (phaseOracle X Y *ᵥ ψ) ((x, χ), D') =
-      ∑ a, phaseCell Y χ (D' x) a * ψ ((x, χ), Function.update D' x a) := by
-  rw [mulVec, dotProduct, Fintype.sum_prod_type, Finset.sum_eq_single (x, χ)]
-  · have key : ∀ D : Database X Y,
-        phaseOracle X Y ((x, χ), D') ((x, χ), D) * ψ ((x, χ), D) =
-          ∑ a, if D = Function.update D' x a then phaseCell Y χ (D' x) a * ψ ((x, χ), D)
-            else 0 := by
-      intro D
-      rw [phaseOracle_apply]
-      simp only [true_and]
-      by_cases h : ∀ j ≠ x, D' j = D j
-      · have hD : D = Function.update D' x (D x) := by
-          funext j
-          by_cases hj : j = x
-          · subst hj
-            simp
-          · rw [Function.update_of_ne hj, h j hj]
-        rw [ite_eq_left h, Finset.sum_eq_single (D x)]
-        · rw [ite_eq_left hD]
-        · intro a _ ha
-          refine ite_eq_right fun hDa ↦ (ha ?_).elim
-          rw [hDa, Function.update_self]
-        · simp
-      · rw [ite_eq_right h, zero_mul]
-        refine (Finset.sum_eq_zero fun a _ ↦ ite_eq_right fun hDa ↦ (h ?_).elim).symm
-        intro j hj
-        rw [hDa, Function.update_of_ne hj]
-    rw [Finset.sum_congr rfl fun D _ ↦ key D, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ ↦ ?_
-    rw [Finset.sum_ite_eq']
-    simp
-  · rintro ⟨x₀, χ₀⟩ _ hb
-    refine Finset.sum_eq_zero fun D _ ↦ ?_
-    rw [phaseOracle_apply, ite_eq_right fun h ↦ hb h.1.symm, zero_mul]
-  · simp
-
-/-- **The phase oracle preserves the invariant subspace of every cell.** If a state has no
-component along `|φ₀⟩` in the cell `x₀`, for every query register and every content of the other
-cells, then neither has its image under the phase oracle. The queried cell keeps this property by
-`Quantum.sum_phaseCell_mulVec_some`; a cell other than the queried one is not touched. -/
-theorem sum_phaseOracle_mulVec_update_some {ψ : (X × AddChar Y ℂ) × Database X Y → ℂ} (x₀ : X)
-    (hψ : ∀ q D, ∑ y, ψ (q, Function.update D x₀ (some y)) = 0)
-    (q : X × AddChar Y ℂ) (D : Database X Y) :
-    ∑ y, (phaseOracle X Y *ᵥ ψ) (q, Function.update D x₀ (some y)) = 0 := by
-  obtain ⟨x, χ⟩ := q
-  simp_rw [phaseOracle_mulVec_apply]
-  by_cases hx : x = x₀
-  · subst hx
-    simp only [Function.update_self, Function.update_idem]
-    have h := sum_phaseCell_mulVec_some χ (fun a ↦ ψ ((x, χ), Function.update D x a))
-    rw [hψ (x, χ) D] at h
-    exact h
-  · simp only [Function.update_of_ne hx]
-    simp_rw [Function.update_comm (Ne.symm hx)]
-    rw [Finset.sum_comm]
-    refine Finset.sum_eq_zero fun a _ ↦ ?_
-    rw [← Finset.mul_sum, hψ (x, χ) (Function.update D x a), mul_zero]
-
-end phaseOracle
 
 /-! ## Target sets partition the recorded cells -/
 
@@ -523,17 +390,6 @@ theorem sum_labelProjector_map_apply {κ : Type*} [Fintype κ] [DecidableEq κ] 
   · subst h
     rcases Option.eq_none_or_eq_some (D x) with hD | ⟨y, hD⟩ <;> simp [hD]
   · simp [h]
-
-/-- **The stumble identity.** The weights of a state on the databases whose cell `x` holds a
-value of label `k` add up, over `k`, to its weight on the databases whose cell `x` is nonempty.
-Averaged over a uniform label `k`, the weight of a state that does not depend on `k` on the label
-`k` is therefore the recorded weight of the cell divided by the number of labels. -/
-theorem sum_trace_labelProjector_map_mul [DecidableEq X] {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (x : X) (f : Y → κ) (ρ : Matrix (Database X Y) (Database X Y) ℂ) :
-    ∑ k, Matrix.trace (labelProjector (fun D : Database X Y ↦ (D x).map f) (some k) * ρ) =
-      Matrix.trace ((labelProjector (fun D : Database X Y ↦ (D x).isSome) true :
-        Matrix (Database X Y) (Database X Y) ℂ) * ρ) := by
-  rw [← sum_labelProjector_map_apply x f, Finset.sum_mul, Matrix.trace_sum]
 
 end partition
 

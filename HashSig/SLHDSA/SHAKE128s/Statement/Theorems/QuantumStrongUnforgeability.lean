@@ -136,8 +136,10 @@ per input. Shorter outputs are prefixes of that answer.
 The syntactic cap `q` counts classical and coherent direct hash calls within the finite window.
 The cap `s ≤ 2⁶⁴` counts classical signing attempts, including rejected requests.
 The leading FORS coefficient is `6 (1 + κ)²` times the mean bound `20732504062 / 2 ^ 168`,
-and the occupied-mass reserve coefficient is
-`AdaptiveFors.kappaReserve κ = 1 + (1 + κ)² / κ`. The load-guard charge keeps the FORS term
+and the occupied-mass reserve coefficient of the live term is
+`AdaptiveFors.kappaReserve κ = 1 + (1 + κ)² / κ`. A smaller `κ` lowers the leading coefficient
+and raises the reserve, which grows like `1 / κ`. The load-guard summand
+`2 / 2 ^ 60 + 5 * q / 2 ^ 128` keeps the factor `5` for every `κ`, and keeps the FORS term
 at or above `2⁻⁵⁹`. At `κ = 1` the formula is that of `slhDsa_qrom_sufCma_le_closed`
 (`CanonicalOverlay.kappaLoadGuardEnvelope_one`). The formula can exceed one at large
 direct-query caps. -/
