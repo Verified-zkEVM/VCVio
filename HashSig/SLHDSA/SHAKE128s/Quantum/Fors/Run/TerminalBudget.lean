@@ -72,21 +72,4 @@ theorem terminalCoverageCall_le_kappaLiveBudget {κ : ℝ} (hκ : κ ∈ Set.Ioc
   have square := ENNReal.rpow_le_rpow rootBound (by norm_num : (0 : ℝ) ≤ 2)
   rwa [← ENNReal.rpow_mul, show (2⁻¹ : ℝ) * 2 = 1 by norm_num, ENNReal.rpow_one] at square
 
-/-- On a live terminal branch, the continuation budget pays the actual stock
-fresh covered-digest test using the signature's frame and nonce. -/
-theorem terminalCoverageCall_le_liveBudget (setup : Setup)
-    (scope : SigningScope D setup.pk S) (r n : ℕ) (c : NonceCache)
-    (served : List HashOutput) (forge : Game.Forgery) (log : Game.SigningLog)
-    (ρ : SubState (W × Database D DigestBits)) (total : CompressedTotalTable ρ.matrix)
-    (cap : n ≤ 2 ^ 64) (live : servedLoadGuard served = false) (track : NonceLogTracks c log)
-    (inside : ∀ f sig, forge.message.frame = some f → Signature.fromBytes? forge.signature =
-      some sig → Hashing.messageInput sig.randomizer setup.pk f ∈ D) :
-    ((compressedRuntime D DigestBits).run₂ .instruments
-      (terminalCoverageCall D W setup (loggedNonce log) served forge log)).outcomeMeasure
-        ρ {true} ≤
-      ((liveBudget scope r n c served ρ).bound liveRate r) ^ (2 : ℝ) := by
-  simpa only [kappaLiveBudget_one, kappaLiveRate_one] using
-    terminalCoverageCall_le_kappaLiveBudget ⟨one_pos, le_rfl⟩ setup scope r n c served forge log
-      ρ total cap live track inside
-
 end SLHDSA.SHAKE128s.CanonicalOverlay

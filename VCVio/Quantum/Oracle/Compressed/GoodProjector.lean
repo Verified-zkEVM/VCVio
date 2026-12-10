@@ -44,7 +44,7 @@ product of projectors with one factor `C` has norm at most `‖C‖`.
 
 ## Main results
 
-* `Quantum.isStarProjection_cellGoodProjector`, `Quantum.cellGoodProjector_mul_cellTargetProjector`,
+* `Quantum.isStarProjection_cellGoodProjector`, `Quantum.cellTargetProjector_mul_cellGoodProjector`,
   `Quantum.cellGoodProjector_mul_cellUniformProjector`, `Quantum.cellGoodProjector_mulVec_none`.
 * `Quantum.sum_norm_one_sub_cellGoodProjector_mulVec_sq_le`: the bad weight on `V`.
 * `Quantum.l2_opNorm_one_sub_cellGoodProjector_mul_phaseCell_mul_le`: the one-cell transition.
@@ -403,13 +403,6 @@ theorem isStarProjection_cellGoodProjector (T : Finset Y) :
   exact (isStarProjection_offTarget T).sub_of_mul_eq_left
     (isStarProjection_cellTargetProjector T).one_sub (by
       rw [Matrix.mul_sub, Matrix.mul_one, offTarget_mul_cellTargetProjector, sub_zero])
-
-/-- The good projector kills the target values. -/
-theorem cellGoodProjector_mul_cellTargetProjector (T : Finset Y) :
-    cellGoodProjector T * cellTargetProjector T = 0 := by
-  rw [cellGoodProjector, Matrix.sub_mul, Matrix.sub_mul, Matrix.one_mul,
-    (isStarProjection_cellTargetProjector T).isIdempotentElem.eq, sub_self,
-    offTarget_mul_cellTargetProjector, sub_zero]
 
 /-- The good projector has no target values in its range. -/
 theorem cellTargetProjector_mul_cellGoodProjector (T : Finset Y) :
