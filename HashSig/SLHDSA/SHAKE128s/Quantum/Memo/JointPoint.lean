@@ -393,14 +393,6 @@ theorem jointArrivalMass_nonneg {D : Type*} [Fintype D] (setup : Setup) (address
   rw [jointArrivalMass_eq_pointArrivalMass]
   exact pointArrivalMass_nonneg _ a ρ
 
-/-- Joint arrival mass is at most the trace of the incoming substate. -/
-theorem jointArrivalMass_le_trace {D : Type*} [Fintype D] (setup : Setup)
-    (address : X → Bytes) (key : Digest) (a : QueryArrival (referenceSpec X) (List HashOutput))
-    (ρ : SubState (a.input × D)) :
-    jointArrivalMass setup address key a ρ ≤ ρ.matrix.trace.re := by
-  rw [jointArrivalMass_eq_pointArrivalMass]
-  exact pointArrivalMass_le_trace _ a ρ
-
 open Classical in
 /-- At a direct call, each incoming basis state exposes one address to the point test. -/
 theorem pointArrivalMass_direct {D : Type*} [Fintype D] (point : List HashOutput → X → Prop)
