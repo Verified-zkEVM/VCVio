@@ -123,8 +123,8 @@ private theorem not_seedPrefix_of_randomizerInput {seed key : Digest} (hne : key
 
 /-- **Agreement off the framed joint points.** For a key other than the public seed, the framed
 stock overlay is the open table `openTableBits` of the projected reference at every direct address
-that is not a framed joint point. A warm cell outside the open cache would be a hidden-value guess, and a framed
-slice input lies outside the public-seed block, is framed, and names `key`. -/
+that is not a framed joint point. A warm cell outside the open cache would be a hidden-value
+guess, and a framed slice input lies outside the public-seed block, is framed, and names `key`. -/
 theorem framedStockOverlay_eq_openTableBits (tape : Bytes → HashOutput) (key : Digest)
     (setup : Setup) (hne : key ≠ setup.publicSeed) (served : List HashOutput) (x : X)
     (outside : ¬ framedJointPoint setup (fun x => (address x).1) key served x) :
