@@ -10,6 +10,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LedgerVariance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedAverage
 public import Mathlib.NumberTheory.Harmonic.Bounds
 import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
+import ToMathlib.NumberTheory.Harmonic.Defs
 
 /-!
 # The serial bound: constants of the closed form
@@ -17,9 +18,10 @@ import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
 The serial strong-forgery bound for SHAKE-128s has the closed form
 `(√(additiveTerm κ q s) + √(chargeTerm κ q))² + 2⁻¹²⁸ + 2⁻¹⁶⁵` for `q` direct hash calls and `s`
 signing requests. The charge term collects the per-call charges, split over the direct-call rows:
-the J coefficient `jCoefficient = 6 + η` on the rows outside the message cells, `4 · 2⁻⁸` on the
-message cells, and the FORS coefficient `6 (1 + κ) γ` of the moment `γ = forsMoment` on the message
-cells. The additive term collects every other charge:
+the coefficient `a = averagedChargeCoefficient` of the direct-call charge on the rows outside the
+message cells (`6 ≤ a ≤ 6 + 2⁻⁶⁰`), `4 · 2⁻⁸` on the message cells, and the FORS coefficient
+`6 (1 + κ) γ` of the moment `γ = forsMoment` on the message cells. The additive term collects every
+other charge:
 
 * `referenceTerm q s`: the verifier hit and the target reads (`2 · 3929` cells at density
   `ε = 2⁻¹²⁸`, plus one cell of slack), the signing-alias allowance `(s + 1) ε`, and
@@ -29,8 +31,9 @@ cells. The additive term collects every other charge:
   `2 / 2⁶⁰ + 5 q ε`.
 
 The file also proves the scalar steps of the assembly (`le_ofReal_sq_of_root` splits the final
-root by Cauchy–Schwarz over the shared rows) and evaluates the closed form at the Song-price cap
-`q = 5183219916972321704`, `s = 2⁶⁴` and `κ = 2⁻¹⁰` (`closedForm_song_lt`).
+root by Cauchy–Schwarz over the shared rows) and evaluates the closed form at the query cap
+`q = 5183219916972321704`, `s = 2⁶⁴` and `κ = 2⁻¹⁰`, where it is below `1/2`
+(`closedForm_queryCap_lt_half`).
 -/
 
 public section
@@ -45,10 +48,6 @@ open AdaptiveFors
 
 /-- The target density `ε = 2⁻¹²⁸`. -/
 @[expose] noncomputable def density : ℝ := (2 : ℝ)⁻¹ ^ 128
-
-/-- The J coefficient `4 + (√2 + 2 √ε)² / (1 - ε) = 6 + η` of the averaged Kraus charge. -/
-@[expose] noncomputable def jCoefficient : ℝ :=
-  4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)
 
 /-- The FORS moment `γ`, an upper bound for the initial live ledger mean. -/
 @[expose] noncomputable def forsMoment : ℝ := 20732504062 / 2 ^ 168
@@ -77,29 +76,17 @@ live terminal `liveScale = 2⁻⁹¹`, plus the load-guard mass `2 / 2⁶⁰ + 5
 /-- All additive terms of the serial bound. -/
 @[expose] noncomputable def additiveTerm (κ : ℝ) (q s : ℕ) : ℝ := referenceTerm q s + forsTerm κ q s
 
-/-- The charge term `(a q + c_F (q + 1)) q ε (1 + 4 · 2⁻⁸ / a)` with `a = jCoefficient` and
-`c_F = 6 (1 + κ) γ 2¹²⁸`. -/
+/-- The charge term `(a q + c_F (q + 1)) q ε (1 + 4 · 2⁻⁸ / a)` with
+`a = averagedChargeCoefficient` and `c_F = 6 (1 + κ) γ 2¹²⁸`. -/
 @[expose] noncomputable def chargeTerm (κ : ℝ) (q : ℕ) : ℝ :=
-  (jCoefficient * q + 6 * (1 + κ) * forsMoment * 2 ^ 128 * ((q : ℝ) + 1)) * q / 2 ^ 128 *
-    (1 + 4 / (2 ^ 8 * jCoefficient))
+  (averagedChargeCoefficient * q + 6 * (1 + κ) * forsMoment * 2 ^ 128 * ((q : ℝ) + 1)) * q /
+    2 ^ 128 * (1 + 4 / (2 ^ 8 * averagedChargeCoefficient))
 
-/-! ## Signs -/
+/-! ## Nonnegativity -/
 
 theorem density_nonneg : 0 ≤ density := by unfold density; positivity
 
 theorem forsMoment_nonneg : 0 ≤ forsMoment := by unfold forsMoment; positivity
-
-theorem six_le_jCoefficient : 6 ≤ jCoefficient := by
-  unfold jCoefficient
-  have h2 : 2 ≤ (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 := by
-    nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2,
-      Real.sqrt_nonneg ((2 : ℝ)⁻¹ ^ 128)]
-  have : (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 ≤
-      (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128) :=
-    le_div_self (by positivity) (by norm_num) (by norm_num)
-  linarith
-
-theorem jCoefficient_pos : 0 < jCoefficient := lt_of_lt_of_le (by norm_num) six_le_jCoefficient
 
 theorem potentialTerm_nonneg (q : ℕ) : 0 ≤ potentialTerm q :=
   mul_nonneg (add_nonneg transitionConstant_nonneg releaseConstant_nonneg) (Nat.cast_nonneg q)
@@ -114,14 +101,10 @@ theorem deviationRate_nonneg (s q : ℕ) : 0 ≤ deviationRate s q := by
   unfold deviationRate
   positivity
 
-theorem kappaGuardRate_nonneg {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) : 0 ≤ kappaGuardRate κ := by
-  rw [kappaGuardRate_eq]
-  exact div_nonneg (kappaReserve_nonneg hκ.1) (Nat.cast_nonneg _)
-
 theorem forsTerm_nonneg {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (q s : ℕ) : 0 ≤ forsTerm κ q s := by
   have := deviationRate_nonneg s q
-  have := kappaGuardRate_nonneg hκ
-  have hH : (0 : ℝ) ≤ harmonic q := Rat.cast_nonneg.mpr (by unfold harmonic; positivity)
+  have := kappaGuardRate_nonneg hκ.1
+  have hH : (0 : ℝ) ≤ harmonic q := Rat.cast_nonneg.mpr (harmonic_nonneg _)
   have hL : (0 : ℝ) ≤ liveScale := by rw [liveScale_eq]; positivity
   have hκ0 : 0 ≤ 1 + κ := by linarith [hκ.1]
   unfold forsTerm
@@ -214,7 +197,7 @@ theorem affine_ofReal (q : ℕ) {x y z K G : ℝ} (hx : 0 ≤ x) (hz : 0 ≤ z) 
     ENNReal.ofReal_add (by positivity) hK, ENNReal.ofReal_mul hx]
   ring
 
-/-! ## The closed form at the Song-price cap -/
+/-! ## The closed form at the query cap -/
 
 theorem sqrt_two_le : √2 ≤ 14143 / 10000 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
 
@@ -222,7 +205,7 @@ theorem sqrt_density_eq : √((2 : ℝ)⁻¹ ^ 128) = (2 : ℝ)⁻¹ ^ 64 := by
   rw [show (2 : ℝ)⁻¹ ^ 128 = ((2 : ℝ)⁻¹ ^ 64) ^ 2 by rw [← pow_mul]]
   exact Real.sqrt_sq (by positivity)
 
-theorem potentialTerm_song_le : potentialTerm 5183219916972321704 ≤ 5 / 10 ^ 20 := by
+theorem potentialTerm_queryCap_le : potentialTerm 5183219916972321704 ≤ 5 / 10 ^ 20 := by
   have h2 := sqrt_two_le
   have h0 := Real.sqrt_nonneg 2
   have hsq : (√2 + 2 * (2 : ℝ)⁻¹ ^ 64) ^ 2 ≤ (14143 / 10000 + 2 * (2 : ℝ)⁻¹ ^ 64) ^ 2 := by
@@ -235,7 +218,7 @@ theorem potentialTerm_song_le : potentialTerm 5183219916972321704 ≤ 5 / 10 ^ 2
       gcongr
     _ ≤ _ := by norm_num
 
-theorem harmonic_song_le : (harmonic 5183219916972321704 : ℝ) ≤ 65 := by
+theorem harmonic_queryCap_le : (harmonic 5183219916972321704 : ℝ) ≤ 65 := by
   refine (harmonic_le_one_add_log _).trans ?_
   have hlog : Real.log ((5183219916972321704 : ℕ) : ℝ) ≤ 64 := by
     rw [Real.log_le_iff_le_exp (by positivity)]
@@ -247,14 +230,13 @@ theorem harmonic_song_le : (harmonic 5183219916972321704 : ℝ) ≤ 65 := by
       _ = Real.exp 64 := by rw [← Real.exp_nat_mul]; norm_num
   linarith
 
-theorem additiveTerm_song_le :
+theorem additiveTerm_queryCap_le :
     additiveTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704 (2 ^ 64) ≤ 196 / 10 ^ 8 := by
   have hvar := sqrt_ledgerVariance_le (s := 2 ^ 64) le_rfl
   have hvar0 := Real.sqrt_nonneg (ledgerVariance (2 ^ 64))
-  have hH := harmonic_song_le
-  have hH0 : (0 : ℝ) ≤ harmonic 5183219916972321704 :=
-    Rat.cast_nonneg.mpr (by unfold harmonic; positivity)
-  have hψ := potentialTerm_song_le
+  have hH := harmonic_queryCap_le
+  have hH0 : (0 : ℝ) ≤ harmonic 5183219916972321704 := Rat.cast_nonneg.mpr (harmonic_nonneg _)
+  have hψ := potentialTerm_queryCap_le
   have hψ0 := potentialTerm_nonneg 5183219916972321704
   have hsψ : √(potentialTerm 5183219916972321704) ≤ 23 / 10 ^ 11 :=
     Real.sqrt_le_iff.mpr ⟨by norm_num, hψ.trans (by norm_num)⟩
@@ -266,10 +248,10 @@ theorem additiveTerm_song_le :
   push_cast
   nlinarith
 
-theorem chargeTerm_song_le :
+theorem chargeTerm_queryCap_le :
     chargeTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704 ≤ (69565 / 10 ^ 5) ^ 2 := by
   have hle := averagedChargeCoefficient_le
-  have hge := six_le_jCoefficient
+  have hge := six_le_averagedChargeCoefficient
   unfold chargeTerm forsMoment
   calc
     _ ≤ (((6 + (2 : ℝ)⁻¹ ^ 60) * (5183219916972321704 : ℕ) + 6 * (1 + (2 : ℝ)⁻¹ ^ 10) *
@@ -279,16 +261,16 @@ theorem chargeTerm_song_le :
       exact hle
     _ ≤ _ := by norm_num
 
-/-- **The closed form at the Song-price cap.** At `q = 5183219916972321704`, `s = 2⁶⁴` and
+/-- **The closed form at the query cap.** At `q = 5183219916972321704`, `s = 2⁶⁴` and
 `κ = 2⁻¹⁰` the serial closed form is below `1/2`. -/
-theorem closedForm_song_lt :
+theorem closedForm_queryCap_lt_half :
     ENNReal.ofReal ((√(additiveTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704 (2 ^ 64)) +
         √(chargeTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704)) ^ 2) +
       (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) < 1 / 2 := by
   have hr₁ : √(additiveTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704 (2 ^ 64)) ≤ 14 / 10 ^ 4 :=
-    Real.sqrt_le_iff.mpr ⟨by norm_num, additiveTerm_song_le.trans (by norm_num)⟩
+    Real.sqrt_le_iff.mpr ⟨by norm_num, additiveTerm_queryCap_le.trans (by norm_num)⟩
   have hr₂ : √(chargeTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704) ≤ 69565 / 10 ^ 5 :=
-    Real.sqrt_le_iff.mpr ⟨by norm_num, chargeTerm_song_le⟩
+    Real.sqrt_le_iff.mpr ⟨by norm_num, chargeTerm_queryCap_le⟩
   have hsum : (√(additiveTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704 (2 ^ 64)) +
       √(chargeTerm ((2 : ℝ)⁻¹ ^ 10) 5183219916972321704)) ^ 2 ≤
         (14 / 10 ^ 4 + 69565 / 10 ^ 5) ^ 2 :=

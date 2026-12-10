@@ -16,6 +16,8 @@ it selects in its FORS instance.
 | `slhDsa_qrom_sufCma_le_closed` | The numerical form. It bounds the FORS mean by the uniform moment estimate. |
 | `slhDsa_qrom_sufCma_le_closed_kappa` | The numerical form with the FORS term scored by the concave score $(1+\kappa)u-\kappa u^2$, $\kappa\in(0,1]$. The leading FORS coefficient is $6(1+\kappa)^2$; at $\kappa=1$ it is the closed form above. |
 | `slhDsa_qrom_sufCma_27` | The strict $2^{-27}$ benchmark. |
+| `slhDsa_qrom_sufCma_serial_le` | A bound for any direct cap, proved by one comparison over the run against a projected reference. Its coefficient on $q^2/2^{128}$ is about $6.13$ at $\kappa=2^{-10}$. In [Serial quantum theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeabilitySerial.lean). |
+| `slhDsa_qrom_sufCma_serial_lt_half` | Advantage below $1/2$ for at most `serialHalfSuccessQueryCap` $\approx 2^{62.17}$ direct calls; `slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget` states the cap as a gate budget. |
 
 The numerical value of the closed formula at the benchmark is about $2^{-27.92}$.
 At the same signing cap, it stays below $1/2$ through about $2^{61.46}$ direct calls.

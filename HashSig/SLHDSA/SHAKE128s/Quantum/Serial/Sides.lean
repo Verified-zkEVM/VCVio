@@ -23,8 +23,8 @@ public import VCVio.Quantum.Comp.HistoryEffectHybrid
   side is at most `(q + 1) · 6 (1 + κ) γ · messageRowMass + additiveTerm κ q s`
   (`lintegral_referenceSide_le`).
 * **The effect hybrid.** At a fixed seed, padding and tape, the root of the averaged stock effect
-  mass is at most the root of the averaged projected effect mass plus the root of `q` times the J
-  sum (`rpow_inv_two_meanHistoryEffectMass_le_of_sum_le` with
+  mass is at most the root of the averaged projected effect mass plus the root of `q` times the
+  direct-call charge sum (`rpow_inv_two_meanHistoryEffectMass_le_of_sum_le` with
   `sum_projected_rankKrausWeight_average_le_messageCells`). Under `StockTerminalDomination` the
   projected side is the reference side (`rpow_stockEffectMass_le_of_domination`).
 -/
@@ -78,8 +78,8 @@ theorem freshCoveredDeferred_le {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) (seed : Di
   have hκ₀ : 0 ≤ 1 + κ := by linarith [hκ.1]
   have hdev := deviationRate_nonneg s q
   have hK : 0 ≤ kappaGuardRate κ * harmonic q + liveScale := by
-    have := kappaGuardRate_nonneg hκ
-    have : (0 : ℝ) ≤ harmonic q := Rat.cast_nonneg.mpr (by unfold harmonic; positivity)
+    have := kappaGuardRate_nonneg hκ.1
+    have : (0 : ℝ) ≤ harmonic q := Rat.cast_nonneg.mpr (harmonic_nonneg _)
     have : (0 : ℝ) ≤ liveScale := by rw [liveScale_eq]; positivity
     positivity
   have hguard : (2 : ℝ≥0∞) / 2 ^ 60 + 5 * q / 2 ^ 128 =
@@ -158,15 +158,15 @@ theorem stockEffectMass_eq_effectMass (t : suffixes a → HashOutput) (seed : Di
 open Classical in
 /-- **The effect hybrid at one sample.** The root of the stock effect mass averaged over the cells
 and the good keys is at most the root of the projected effect mass plus the root of `q` times the
-J sum. -/
+direct-call charge sum. -/
 theorem rpow_stockEffectMass_le (t : suffixes a → HashOutput) (seed : Digest) (pad : Padding)
     {q s : ℕ} (cap : ∀ pk, (a.main pk).Within q s) :
     (∑' ck, keyWeight seed pad ck * effectMass a t seed pad ck (stockStepsAt a t seed pad ck)) ^
         (2⁻¹ : ℝ) ≤
       (∑' ck, keyWeight seed pad ck * effectMass a t seed pad ck
           (projectedSteps (domain a) (address a) (setup seed pad ck.1) (memo a t))) ^ (2⁻¹ : ℝ) +
-        ((q : ℝ≥0∞) * jSum a seed pad (memo a t)) ^ (2⁻¹ : ℝ) := by
-  have J := sum_projected_rankKrausWeight_average_le_messageCells (domain a) (address a)
+        ((q : ℝ≥0∞) * directChargeSum a seed pad (memo a t)) ^ (2⁻¹ : ℝ) := by
+  have charge := sum_projected_rankKrausWeight_average_le_messageCells (domain a) (address a)
     (memo a t) seed pad (framedStockOverlay (domain a) (address a) (tape a t))
     (framedStockOverlay_agree (domain a) (address a) (tape a t) seed pad)
     LocalSig.Interp.instruments (program a) (fun k i _ => signingAlias (memo a t) k i) [] a.initial
@@ -193,12 +193,12 @@ theorem rpow_stockEffectMass_le (t : suffixes a → HashOutput) (seed : Digest) 
     (fun ck => stockEffect_contract (domain a) (tape a t) (setup seed pad ck.1) ck.2)
     (cut a (memo a t) seed pad) [] (start_posSemidef a) (.inl ()) (referenceDirect_eq_true_iff _) q
     (fun ck => (wireProgram_queryBound _ [] (cap _)).stopBeforeQuery _ _ _ [])
-    (jSum a seed pad (memo a t)) J
+    (directChargeSum a seed pad (memo a t)) charge
 
 open Classical in
 /-- **The per-sample root bound.** Under `StockTerminalDomination` at the seed, the padding and the
 tape, the root of the averaged stock effect mass is at most the root of the reference side plus the
-root of `q` times the J sum. -/
+root of `q` times the direct-call charge sum. -/
 theorem rpow_stockEffectMass_le_of_domination (t : suffixes a → HashOutput) (seed : Digest)
     (pad : Padding) {q s : ℕ} (cap : ∀ pk, (a.main pk).Within q s)
     (dom : StockTerminalDomination a t seed pad) :
@@ -207,7 +207,7 @@ theorem rpow_stockEffectMass_le_of_domination (t : suffixes a → HashOutput) (s
       (∑' c, (if Separated seed pad c then cellWeight else 0) *
           freshCoveredMass a seed pad (memo a t) c + ENNReal.ofReal (referenceTerm q s)) ^
           (2⁻¹ : ℝ) +
-        ((q : ℝ≥0∞) * jSum a seed pad (memo a t)) ^ (2⁻¹ : ℝ) := by
+        ((q : ℝ≥0∞) * directChargeSum a seed pad (memo a t)) ^ (2⁻¹ : ℝ) := by
   simp only [stockEffectMass_eq_effectMass]
   exact (rpow_stockEffectMass_le a t seed pad cap).trans (add_le_add (ENNReal.rpow_le_rpow
     (sum_projectedEffectMass_le_of_domination a t seed pad cap dom) (by norm_num)) le_rfl)

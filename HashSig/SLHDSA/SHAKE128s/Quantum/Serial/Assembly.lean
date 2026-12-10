@@ -23,16 +23,16 @@ The proof has four steps.
 * The advantage is the good canonical mass plus the bad-setup charge `2⁻¹²⁸ + 2⁻¹⁶⁵`, and the good
   canonical mass is at most the averaged stock effect mass (`meanCanonical_le_stockEffectMass`).
 * At every sample, the root of the stock effect mass is at most the root of the reference side
-  plus the root of `q` times the J sum (`rpow_stockEffectMass_le_of_domination`); Minkowski's
-  inequality carries this through the averages over the tape, the padding and the seed.
+  plus the root of `q` times the direct-call charge sum (`rpow_stockEffectMass_le_of_domination`);
+  Minkowski's inequality carries this through the averages over the tape, the padding and the seed.
 * The averaged reference side is at most `(q + 1) 6 (1 + κ) γ` times the averaged message-row mass
-  plus `additiveTerm κ q s` (`lintegral_referenceSide_le`), and the averaged J side is at most
-  `q ε jCoefficient` times the averaged other-row mass plus `4 q² ε 2⁻⁸`
-  (`lintegral_jSum_le`).
+  plus `additiveTerm κ q s` (`lintegral_referenceSide_le`), and the averaged direct-call charge
+  side is at most `q ε averagedChargeCoefficient` times the averaged other-row mass plus
+  `4 q² ε 2⁻⁸` (`lintegral_directChargeSum_le`).
 * The two row masses carry at most `q` together (`messageRowMass_add_otherRowMass_le`), so
   Cauchy–Schwarz over them gives the closed form (`le_ofReal_sq_of_root`).
 
-At the Song-price cap `q ≤ 5183219916972321704`, `s ≤ 2⁶⁴` and `κ = 2⁻¹⁰` the closed form is
+At the query cap `q ≤ 5183219916972321704`, `s ≤ 2⁶⁴` and `κ = 2⁻¹⁰` the closed form is
 below `1/2` (`advantage_lt_half_of_domination`).
 -/
 
@@ -103,14 +103,15 @@ theorem advantage_le_of_domination {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {q s : 
   let : MeasurableSpace (suffixes a → HashOutput) := ⊤
   have hκ₀ : 0 ≤ 1 + κ := by linarith [hκ.1]
   set k₁ : ℝ := ((q : ℝ) + 1) * (6 * (1 + κ)) * forsMoment
-  set k₂ : ℝ := (q : ℝ) * density * jCoefficient
-  set r : ℝ := 4 / (2 ^ 8 * jCoefficient)
+  set k₂ : ℝ := (q : ℝ) * density * averagedChargeCoefficient
+  set r : ℝ := 4 / (2 ^ 8 * averagedChargeCoefficient)
   let P := fun seed pad (t : suffixes a → HashOutput) => ∑' ck, keyWeight seed pad ck *
     stockEffectMass a (forgeryFrameDomain a) (mem_domain a) t seed pad ck
   let R := fun seed pad (t : suffixes a → HashOutput) =>
     ∑' c, (if Separated seed pad c then cellWeight else 0) *
       freshCoveredMass a seed pad (memo a t) c + ENNReal.ofReal (referenceTerm q s)
-  let C := fun seed pad (t : suffixes a → HashOutput) => (q : ℝ≥0∞) * jSum a seed pad (memo a t)
+  let C := fun seed pad (t : suffixes a → HashOutput) =>
+    (q : ℝ≥0∞) * directChargeSum a seed pad (memo a t)
   let avg := fun (f : Digest → Padding → (suffixes a → HashOutput) → ℝ≥0∞) seed pad =>
     ∫⁻ t, f seed pad t ∂𝒟[$ᵗ (suffixes a → HashOutput)]
   have root := rpow_lintegral_le_add ($ᵗ Digest)
@@ -135,7 +136,7 @@ theorem advantage_le_of_domination {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {q s : 
     (fun seed => ∫⁻ pad, otherRowMass a seed pad ∂𝒟[$ᵗ Padding]) (ENNReal.ofReal k₂)
     (ENNReal.ofReal (k₂ * q * r)) fun seed =>
     lintegral_le_mul_add ($ᵗ Padding) (avg C seed) (otherRowMass a seed) (ENNReal.ofReal k₂)
-      (ENNReal.ofReal (k₂ * q * r)) fun pad => lintegral_jSum_le a seed pad cap
+      (ENNReal.ofReal (k₂ * q * r)) fun pad => lintegral_directChargeSum_le a seed pad cap
   have hTN : (∫⁻ seed, ∫⁻ pad, messageRowMass a seed pad ∂𝒟[$ᵗ Padding] ∂𝒟[$ᵗ Digest]) +
       (∫⁻ seed, ∫⁻ pad, otherRowMass a seed pad ∂𝒟[$ᵗ Padding] ∂𝒟[$ᵗ Digest]) ≤
         ENNReal.ofReal q := by
@@ -145,7 +146,7 @@ theorem advantage_le_of_domination {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {q s : 
     rw [← lintegral_add_left .of_discrete]
     exact (lintegral_mono fun pad => messageRowMass_add_otherRowMass_le a seed pad cap).trans
       (by rw [lintegral_const, evalDist_apply_univ_eq_one, mul_one])
-  have hJ := jCoefficient_pos
+  have hJ := averagedChargeCoefficient_pos
   have hfin := le_ofReal_sq_of_root (G := good) (k₀ := additiveTerm κ q s) (k₁ := k₁) (k₂ := k₂)
     (Q := q) (r := r) (additiveTerm_nonneg hκ q s)
     (by have := forsMoment_nonneg; positivity)
@@ -158,7 +159,7 @@ theorem advantage_le_of_domination {κ : ℝ} (hκ : κ ∈ Set.Ioc 0 1) {q s : 
   field_simp
   ring
 
-/-- **The serial bound at the Song-price cap, under the stock terminal domination.** For an
+/-- **The serial bound at the query cap, under the stock terminal domination.** For an
 adversary with at most `5183219916972321704` direct hash calls and `2⁶⁴` signing requests, if the
 stock terminal effect is dominated on the projected leaf states at every seed, padding and suffix
 tape, then the advantage is below `1/2`. -/
@@ -167,6 +168,6 @@ theorem advantage_lt_half_of_domination {q s : ℕ} (cap : ∀ pk, (a.main pk).W
     (dom : ∀ seed pad t, StockTerminalDomination a t seed pad) :
     advantage a < 1 / 2 :=
   (advantage_le_of_domination a (κ := (2 : ℝ)⁻¹ ^ 10) ⟨by norm_num, by norm_num⟩
-    (fun pk => (cap pk).mono hq hs) le_rfl dom).trans_lt closedForm_song_lt
+    (fun pk => (cap pk).mono hq hs) le_rfl dom).trans_lt closedForm_queryCap_lt_half
 
 end SLHDSA.SHAKE128s.CanonicalOverlay.Serial

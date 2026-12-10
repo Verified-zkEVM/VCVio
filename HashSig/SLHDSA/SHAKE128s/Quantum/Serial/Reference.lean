@@ -22,6 +22,11 @@ the structure `StockTerminalDomination`, and proves from it the averaged referen
 effect mass is at most the FreshCoveredDigest mass of the publicly separated cells plus
 `referenceTerm q s`.
 
+`StockTerminalDomination` is an interface between the leaf analysis and the assembly. Its only
+instance, `stockTerminalDomination` in `Serial.Domination`, is built from the first verifier read
+of the decompressed database (`Serial.Witness`); the assembly in `Serial.Sides` and
+`Serial.Assembly` takes the structure as an argument, so neither side imports the other.
+
 ## Main definitions
 
 * `Serial.effectMass`: the stock effect mass of the stopped program under given runtime steps.
@@ -95,7 +100,7 @@ state at an ordinary leaf, and zero at a stopped leaf. -/
     (fun b => freshCoveredFinish (domain a) (setup seed pad ck.1) b.2.1 b.2.2 b.1) b
     (projectedLeafState a memo seed pad ck b)
 
-/-! ## The domination hypothesis -/
+/-! ## The domination interface -/
 
 open Classical in
 /-- **Domination of the stock terminal effect.** Fix the public seed, the padding and a suffix tape

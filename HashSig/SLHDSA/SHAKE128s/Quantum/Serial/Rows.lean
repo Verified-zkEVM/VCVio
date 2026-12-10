@@ -14,19 +14,20 @@ import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.FirstFrameSigning
 /-!
 # The serial bound: tape averages and row masses
 
-The J side of the serial bound charges the direct calls of the projected reference with the memo
-of a suffix tape, and the FORS side charges the deferred projected run, which draws the signing
-nonces at their first request. Averaging the first over the uniform suffix tape gives the second
-(`lintegral_fixedRun_eq`, from `deferredProjectedRun_eq_completed`). In particular the tape
-average of a row mass of the projected reference is the deferred row mass `deferredRows`
-(`lintegral_rowMass_eq`), and a row class and its complement carry at most the direct-call
-cap `q` (`deferredRows_add_not_le`).
+The direct-call charge side of the serial bound charges the direct calls of the projected
+reference with the memo of a suffix tape, and the FORS side charges the deferred projected run,
+which draws the signing nonces at their first request. Averaging the first over the uniform suffix
+tape gives the second (`lintegral_fixedRun_eq`, from `deferredProjectedRun_eq_completed`). In
+particular the tape average of a row mass of the projected reference is the deferred row mass
+`deferredRows` (`lintegral_rowMass_eq`), and a row class and its complement carry at most the
+direct-call cap `q` (`deferredRows_add_not_le`).
 
-The J sum `jSum` is the cell average of the row-weighted Kraus charge of
-`sum_projected_rankKrausWeight_average_le_messageCells`: `jCoefficient · ε` on the rows outside the
-separated message cells and `4 ε` on the separated message cells when the public root has a zero
-leading byte. Its tape average is at most `q ε jCoefficient` times the average deferred mass of the
-rows outside the message cells (`otherRowMass`) plus `4 q ε · 2⁻⁸` (`lintegral_jSum_le`).
+The direct-call charge sum `directChargeSum` is the cell average of the row-weighted Kraus charge
+of `sum_projected_rankKrausWeight_average_le_messageCells`: `averagedChargeCoefficient · ε` on the
+rows outside the separated message cells and `4 ε` on the separated message cells when the public
+root has a zero leading byte. Its tape average is at most `q ε averagedChargeCoefficient` times
+the average deferred mass of the rows outside the message cells (`otherRowMass`) plus
+`4 q ε · 2⁻⁸` (`lintegral_directChargeSum_le`).
 -/
 
 public section
@@ -119,7 +120,7 @@ theorem deferredRows_add_not_le (seed : Digest) (pad : Padding) (c : Cells) {q s
       lintegral_mono fun t => rowMass_add_not_le a seed pad (memo a t) c cap row
     _ = q := by rw [lintegral_const, evalDist_apply_univ_eq_one, mul_one]
 
-/-! ## The J sum -/
+/-! ## The direct-call charge sum -/
 
 /-- The separated message rows at cells `c`. -/
 @[expose] def messageRow (seed : Digest) (pad : Padding) (c : Cells)
@@ -132,13 +133,13 @@ theorem tsum_cellWeight : ∑' _ : Cells, cellWeight = 1 := by
     ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
 
 open Classical in
-/-- **The J sum.** The cell average of the row masses of the projected reference with the memo
-`memo`, charged `jCoefficient · ε` outside the separated message rows and `4 ε` on them when the
-public root has a zero leading byte. -/
-@[expose] noncomputable def jSum (seed : Digest) (pad : Padding) (memo : Bytes → Digest) :
-    ℝ≥0∞ :=
+/-- **The direct-call charge sum.** The cell average of the row masses of the projected reference
+with the memo `memo`, charged `averagedChargeCoefficient · ε` outside the separated message rows
+and `4 ε` on them when the public root has a zero leading byte. -/
+@[expose] noncomputable def directChargeSum (seed : Digest) (pad : Padding)
+    (memo : Bytes → Digest) : ℝ≥0∞ :=
   ∑ c, cellWeight *
-    (ENNReal.ofReal (jCoefficient / 2 ^ 128) *
+    (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
         rowMass a seed pad memo c (fun p => ¬ messageRow a seed pad c p) +
       (if rootFrame (setup seed pad c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
         rowMass a seed pad memo c (messageRow a seed pad c))
@@ -167,23 +168,24 @@ theorem messageRowMass_add_otherRowMass_le (seed : Digest) (pad : Padding) {q s 
     _ = q := by rw [ENNReal.tsum_mul_right, tsum_cellWeight, one_mul]
 
 open Classical in
-/-- **The tape average of the J sum.** -/
-theorem lintegral_jSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
+/-- **The tape average of the direct-call charge sum.** -/
+theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) :
     let : MeasurableSpace (suffixes a → HashOutput) := ⊤
-    ∫⁻ t, (q : ℝ≥0∞) * jSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] ≤
-      ENNReal.ofReal ((q : ℝ) * density * jCoefficient) * otherRowMass a seed pad +
-        ENNReal.ofReal ((q : ℝ) * density * jCoefficient * q * (4 / (2 ^ 8 * jCoefficient))) := by
+    ∫⁻ t, (q : ℝ≥0∞) * directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] ≤
+      ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient) * otherRowMass a seed pad +
+        ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient * q *
+          (4 / (2 ^ 8 * averagedChargeCoefficient))) := by
   intro _
-  have hJ := jCoefficient_pos
+  have hJ := averagedChargeCoefficient_pos
   have he := density_nonneg
-  have hsum : ∫⁻ t, jSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] =
+  have hsum : ∫⁻ t, directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] =
       ∑ c, cellWeight *
-        (ENNReal.ofReal (jCoefficient / 2 ^ 128) *
+        (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
             deferredRows a seed pad c (fun p => ¬ messageRow a seed pad c p) +
           (if rootFrame (setup seed pad c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
             deferredRows a seed pad c (messageRow a seed pad c)) := by
-    unfold jSum
+    unfold directChargeSum
     rw [lintegral_finsetSum _ fun _ _ => .of_discrete]
     refine Finset.sum_congr rfl fun c _ => ?_
     rw [lintegral_const_mul _ .of_discrete, lintegral_add_left .of_discrete,
@@ -211,23 +213,25 @@ theorem lintegral_jSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
         gcongr
         exact sum_inv_card_mul_ite_rootFrame_le seed pad
       _ = _ := by ring
-  have hother : ∑ c, cellWeight * (ENNReal.ofReal (jCoefficient / 2 ^ 128) *
+  have hother : ∑ c, cellWeight * (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
       deferredRows a seed pad c (fun p => ¬ messageRow a seed pad c p)) =
-      ENNReal.ofReal (jCoefficient / 2 ^ 128) * otherRowMass a seed pad := by
+      ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) * otherRowMass a seed pad := by
     rw [otherRowMass, tsum_fintype, Finset.mul_sum]
     exact Finset.sum_congr rfl fun c _ => by ring
   rw [lintegral_const_mul _ .of_discrete, hsum]
   simp only [mul_add, Finset.sum_add_distrib]
   rw [hother]
-  have hk : ENNReal.ofReal ((q : ℝ) * density * jCoefficient) =
-      (q : ℝ≥0∞) * ENNReal.ofReal (jCoefficient / 2 ^ 128) := by
+  have hk : ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient) =
+      (q : ℝ≥0∞) * ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) := by
     rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
     congr 1
     unfold density
     ring
-  have hk₂ : ENNReal.ofReal ((q : ℝ) * density * jCoefficient * q * (4 / (2 ^ 8 * jCoefficient))) =
+  have hk₂ : ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient * q *
+      (4 / (2 ^ 8 * averagedChargeCoefficient))) =
       (q : ℝ≥0∞) * (ENNReal.ofReal (4 / 2 ^ 128) * q * (2 ^ 8)⁻¹) := by
-    rw [show (q : ℝ) * density * jCoefficient * q * (4 / (2 ^ 8 * jCoefficient)) =
+    rw [show (q : ℝ) * density * averagedChargeCoefficient * q *
+        (4 / (2 ^ 8 * averagedChargeCoefficient)) =
         q * (4 / 2 ^ 128 * q * ((2 : ℝ) ^ 8)⁻¹) by unfold density; field_simp,
       ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
       ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by positivity),

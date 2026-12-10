@@ -10,9 +10,9 @@ public import HashSig
 /-!
 # Public SHAKE-128s serial QROM security statements
 
-A consumer of the library umbrella can use the serial bound and its evaluation at the Song-price
-cap with the stock adversary type and the two syntactic query caps, and the gate-budget form of
-that cap.
+A consumer of the library umbrella can use the serial bound, its evaluation at the query cap
+`serialHalfSuccessQueryCap` with the stock adversary type and the two syntactic query caps, and
+the gate-budget form of that cap.
 -/
 
 public section
@@ -28,13 +28,15 @@ example :
           ENNReal.ofReal ((√(CanonicalOverlay.Serial.additiveTerm κ q s) +
               √(CanonicalOverlay.Serial.chargeTerm κ q)) ^ 2) +
             (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
-  @slhDsa_qrom_sufCma_le_serial
+  @slhDsa_qrom_sufCma_serial_le
 
 example :
     ∀ {B : ℕ} {E : QReg} (a : QuantumGame.Adversary B E (SLHDSA.PublicKeyCore FIPS205.core))
-      {q s : ℕ}, (∀ pk, (a.main pk).Within q s) → q ≤ 5183219916972321704 → s ≤ 2 ^ 64 →
+      {q s : ℕ}, (∀ pk, (a.main pk).Within q s) → q ≤ serialHalfSuccessQueryCap → s ≤ 2 ^ 64 →
         QuantumGame.advantage a < 1 / 2 :=
-  @slhDsa_qrom_sufCma_serial_half
+  @slhDsa_qrom_sufCma_serial_lt_half
+
+example : serialHalfSuccessQueryCap = 5183219916972321704 := rfl
 
 example :
     ∀ {B : ℕ} {E : QReg} (a : QuantumGame.Adversary B E (SLHDSA.PublicKeyCore FIPS205.core))
