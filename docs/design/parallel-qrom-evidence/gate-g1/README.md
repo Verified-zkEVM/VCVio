@@ -70,7 +70,7 @@ formatting and local names; `exp4_read.py fors 2` runs the same code path with t
 | `run $G/exp3_controls.py` | 4.5 min | All 70 rows agree in every numeric column except the roundoff column G_full − max_s G, which is at most 6.7×10⁻¹⁶ in absolute value. Two rows print a different worst-character label with the same value: (2, 0, 2) instead of (1, 0, 2). The per-row seconds differ. |
 | `run $G/exp2_batch.py proj 300000 "proj M=64"` | 6.6 min | Same worst characters (32), (32, 32) and (32, 32, 32). G², rL, rS and rO agree to 12 significant digits: rL = 0.9766, 0.9319, 0.8899 at widths 1, 2, 3. The printed lines agree except for the seconds. |
 | `run $G/exp4_read.py fors 2` | 6 s | Byte-identical to `exp4_read_fors.out.txt` |
-| `timeout 900 run $G/exp4_read.py` | stopped at 15 min | The first 24 rows of `exp4_read.out.txt` were reached. Every column except r*_max agrees. The script now uses the tolerance 10⁻⁹ that the note in that file describes, so r*_max moves by about 0.01 in eight rows at κ = 2⁻¹⁰, and the stored `inf` row becomes 1024.711. Every r*_max stays below the Lean reserve 1027. |
+| `timeout 900 nice -n 10 uv run --no-project --with numpy --with scipy python -I -B $G/exp4_read.py` | stopped at 15 min | The first 24 rows of `exp4_read.out.txt` were reached. Every column except r*_max agrees. The script now uses the tolerance 10⁻⁹ that the note in that file describes, so r*_max moves by about 0.01 in eight rows at κ = 2⁻¹⁰, and the stored `inf` row becomes 1024.711. Every r*_max stays below the Lean reserve 1027. |
 | `run $G/exp4b_read_block_check.py` | under 1 s | Byte-identical |
 
 The third argument of `exp2_batch.py` selects one series of the family. The script still draws

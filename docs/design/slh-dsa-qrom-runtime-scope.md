@@ -614,8 +614,8 @@ The toy checks cover small sizes only:
   increases by at most $k\operatorname{tr}\rho$. Repeated addresses or
   cancelling characters give less, for example none for an identity batch.
 - In a fixed high-score context the gain is super-additive relative to that
-  block's own single-call gain, while staying within 2% of the uniform
-  charge. A batch lemma therefore has to charge the uniform rate
+  block's own single-call gain, while the squared gain stays at most 2.1%
+  of the uniform charge. A batch lemma therefore has to charge the uniform rate
   $6(1+\kappa)\mu$ per eligible slot, not a sum of state-dependent root
   gains.
 
@@ -726,8 +726,9 @@ explicit charge `g`. The circuit sensitivity rows choose half a step.
     Keccak estimates. At the relative-phase and exact-Toffoli prices the
     coefficient ceilings are about 1.26 and 2.52, far below 6.13, so those
     prices remain open.
-  - *Relation to NIST.* The literal NIST budget at $D=2^{96}$ ($2^{61}$
-    gates) was already met by the point-only theorem. The serial result
+  - *Relation to NIST.* Extending NIST's $2^{157}/D$ to $D=2^{96}$ gives
+    $2^{61}$ gates, a figure NIST qualifies at very large depths. The
+    point-only theorem already meets it. The serial result
     clears the stricter modeled-AES target, at the Song price only.
 
 The quantum theorem (`slhDsa_qrom_sufCma_le_closed`) and the classical

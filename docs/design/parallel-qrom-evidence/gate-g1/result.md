@@ -37,7 +37,7 @@ Names defined only in those PRs are not on main.
 - **One trap for the Lean proof** (§5.3). With a fixed high-score context (incoming Λ ≈ 0.25–0.75),
   the batch gain *is* super-additive relative to the same block's own sharp single-call gain: G²
   grows like m^1.6–1.8, and rS reaches 2.35 at m = 3. The cause is that √ is locally linear,
-  √(Λ+Δ) − √Λ ≈ Δ/(2√Λ). This is not a counterexample to the uniform law: those gains are ≤ 2%
+  √(Λ+Δ) − √Λ ≈ Δ/(2√Λ). This is not a counterexample to the uniform law: those squared gains are ≤ 2.1%
   of 6(1+κ)μm and ≤ 12.5% of m times the context-free single-call constant. But a proof that sums
   *state-dependent* per-slot root gains would fail. The batch lemma must charge the uniform μ
   rate, as §4 does.
