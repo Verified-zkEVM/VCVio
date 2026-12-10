@@ -25,12 +25,41 @@ open Matrix
 open scoped Kronecker
 namespace Quantum
 
-variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
 private def answerMask (x : X) (y : Y) : Matrix (X → Y) (X → Y) ℂ :=
   diagonal (fun t => if t x = y then 1 else 0)
 
-private noncomputable def projectAnswer (x : X) (y : Y) := MatrixMap.conj (answerMask x y)
+/-- The projection of a total-function register onto the tables whose answer at `x` is `y`. -/
+noncomputable def projectAnswer (x : X) (y : Y) : MatrixMap (X → Y) (X → Y) :=
+  MatrixMap.conj (answerMask x y)
+
+private theorem mask_mul (x : X) (z y : Y) :
+    answerMask x z * answerMask x y = if z = y then answerMask x y else 0 := by
+  rw [answerMask, answerMask, diagonal_mul_diagonal]
+  by_cases h : z = y
+  · subst z
+    simp
+  · rw [ite_eq_right h, ← diagonal_zero]
+    congr 1
+    funext t
+    by_cases ht : t x = y <;> simp [ht, Ne.symm h]
+
+/-- A joint branch represents total tables whose answer at `x` is `y`. The
+witness includes coherences between all such tables and the whole workspace. -/
+def CompressedRecordedAnswer {A : Type*}
+    (x : X) (y : Y) (ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ) : Prop :=
+  ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A ((projectAnswer x y).amplifyLeft A σ)
+
+/-- A joint operator records the answer `y` at `x` exactly when it is the compression of a
+total-function operator projected onto that answer. -/
+theorem compressedRecordedAnswer_iff {A : Type*} {x : X} {y : Y}
+    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} :
+    CompressedRecordedAnswer x y ρ ↔
+      ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A ((projectAnswer x y).amplifyLeft A σ) := by
+  rw [CompressedRecordedAnswer]
+
+variable [AddCommGroup Y]
 
 private noncomputable def emulatedTable (X Y : Type) [Fintype X] [DecidableEq X]
     [Fintype Y] [DecidableEq Y] [AddCommGroup Y] :
@@ -89,7 +118,10 @@ private theorem commute_table (x : X) (y : Y) :
     rfl
   · simp [h]
 
-private theorem projectAnswer_run {L : LocalSig} {Z : QReg → Type*} {A : QReg} (I : L.Interp)
+/-- The projection onto a recorded answer commutes with every branch of a purified oracle
+program. -/
+theorem intertwines_projectAnswer_run {L : LocalSig} {Z : QReg → Type*} {A : QReg}
+    (I : L.Interp)
     (p : QuantumComp L (qromSpec X Y) Z A) (leaf : Σ U, Z U) (x : X) (y : Y) :
     ((purifiedRuntime X Y).run I p).branch leaf ∘ₗ (projectAnswer x y).amplifyLeft A =
       (projectAnswer x y).amplifyLeft leaf.1 ∘ₗ ((purifiedRuntime X Y).run I p).branch leaf := by
@@ -102,31 +134,14 @@ private theorem projectAnswer_run {L : LocalSig} {Z : QReg → Type*} {A : QReg}
   simp only [MatrixMap.conj_mul] at eq
   exact eq
 
-omit [AddCommGroup Y] in
-private theorem mask_mul (x : X) (z y : Y) :
-    answerMask x z * answerMask x y = if z = y then answerMask x y else 0 := by
-  rw [answerMask, answerMask, diagonal_mul_diagonal]
-  by_cases h : z = y
-  · subst z
-    simp
-  · rw [ite_eq_right h, ← diagonal_zero]
-    congr 1
-    funext t
-    by_cases ht : t x = y <;> simp [ht, Ne.symm h]
-
-/-- A joint branch represents total tables whose answer at `x` is `y`. The
-witness includes coherences between all such tables and the whole workspace. -/
-def CompressedRecordedAnswer {A : Type*}
-    (x : X) (y : Y) (ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ) : Prop :=
-  ∃ σ, ρ = (compressTotalTable X Y).amplifyLeft A ((projectAnswer x y).amplifyLeft A σ)
-
 private theorem simulate_compressed {L : LocalSig} {Z : QReg → Type*} {A : QReg} (I : L.Interp)
     (p : QuantumComp L (qromSpec X Y) Z A) (leaf : Σ U, Z U)
     (σ : Matrix (A × (X → Y)) (A × (X → Y)) ℂ) :
     ((compressedRuntime X Y).run I p).branch leaf ((compressTotalTable X Y).amplifyLeft A σ) =
       (compressTotalTable X Y).amplifyLeft leaf.1 (((purifiedRuntime X Y).run I p).branch leaf σ) :=
   LinearMap.congr_fun (QuantumRuntime.simulation (R₁ := purifiedRuntime X Y)
-    (R₂ := compressedRuntime X Y) (V := compressTotalTable X Y) I compressTotalTable_step p leaf) σ
+    (R₂ := compressedRuntime X Y) (V := compressTotalTable X Y) I
+    intertwines_compressTotalTable_step p leaf) σ
 
 private theorem simulate_compressed₂ {A B : QReg} {α : Type}
     (p : QComp (qromSpec X Y) A B α) (z : α) (σ : Matrix (A × (X → Y)) (A × (X → Y)) ℂ) :
@@ -159,7 +174,7 @@ theorem CompressedRecordedAnswer.run {L : LocalSig} {Z : QReg → Type*} {A : QR
   refine ⟨((purifiedRuntime X Y).run I p).branch leaf σ, ?_⟩
   rw [simulate_compressed]
   exact congrArg ((compressTotalTable X Y).amplifyLeft leaf.1)
-    (LinearMap.congr_fun (projectAnswer_run I p leaf x y) σ)
+    (LinearMap.congr_fun (intertwines_projectAnswer_run I p leaf x y) σ)
 
 /-- A repeated physical read acts as the identity on the entire recorded branch
 when the answer agrees and as zero otherwise. -/
