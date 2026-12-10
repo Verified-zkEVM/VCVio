@@ -21,17 +21,14 @@ stays zero.
 
 * `Quantum.QuantumRuntime.historyArrivalWeight`: the weight of the inputs of all calls of a
   history run, summed over its paths. `tsum_rankPrefix_branchWeight_eq` identifies it with the
-  rank-prefix weights of the selected calls, summed over all ranks, and `tsum_rankKrausWeight_eq`
-  does so for `Quantum.QuantumRuntime.rankKrausWeight`.
+  rank-prefix weights of the selected calls, summed over all ranks.
 * `Quantum.QuantumRuntime.historyArrivalWeight_add_finalPotential_le`: if every call pays its
   weight `wt` out of the drop of the potential plus a charge `c`, then the weights of a run plus
-  its terminal potential are at most the initial potential plus the charges. The variant
-  `historyArrivalWeight_add_finalPotential_le_of_zero` asks for the per-call condition only on
-  inputs where a second potential `K₀` vanishes, and `historyArrivalWeight_le_potential` drops
-  the terminal potential.
-* `Quantum.QuantumRuntime.PreservesZeroPotential`: steps that keep `K₀` at zero.
-  `potential_rankPrefix_branch_eq_zero` and `potential_runWithRuntimeHistory_branch_eq_zero` carry
-  a zero potential to every arrival and every leaf of a run against any program.
+  its terminal potential are at most the initial potential plus the charges.
+  `historyArrivalWeight_le_potential` drops the terminal potential.
+* `Quantum.QuantumRuntime.PreservesZeroPotential`: steps that keep a second potential `K₀` at
+  zero. `potential_rankPrefix_branch_eq_zero` carries a zero potential to every arrival of a run
+  against any program.
 * `Quantum.QuantumRuntime.potential_eq_zero_iff`: on a positive semidefinite `σ`, the potential
   vanishes exactly when `σ (1 ⊗ Kᴴ) = 0`. `potential_conj_eq_zero_of_mul_eq` and
   `potential_conj_eq_zero_of_commute` show that a Kraus step intertwined with `1 ⊗ K` keeps it at
@@ -408,26 +405,6 @@ theorem tsum_rankPrefix_branchWeight_eq (select : spec.Port → Bool)
       rw [tsum_comm, DSubInstrument.branchWeight_ret _ _ (fun a => by simp [zero])]
       exact congrArg (wt h i (callInput e D ρ) + ·) (tsum_congr fun r => ih r _ (hr r))
 
-/-- **Rank Kraus weights enumerate the arrivals.** The Kraus difference weights of the selected
-calls of the reference history run, summed over all ranks, are its arrival weight for the Kraus
-weight restricted to the selected ports. -/
-theorem tsum_rankKrausWeight_eq (select : spec.Port → Bool)
-    (F : ∀ (_ : H) i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ)
-    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
-    ∑' n, rankKrausWeight I select localHistory queryHistory σ₀ (s₀ := s) F x h ρ n =
-      historyArrivalWeight I localHistory queryHistory σ₀ s
-        (fun h i σ => if select i then krausWeight (F h) i σ else 0) x h ρ := by
-  have hF : arrivalKrausWeight F = fun a ρ => krausWeight (F a.history) a.port
-      (callInput a.expose D ρ) := by
-    funext a ρ
-    exact arrivalKrausWeight_eq F a ρ
-  simp only [rankKrausWeight_eq, hF]
-  refine tsum_rankPrefix_branchWeight_eq I localHistory queryHistory σ₀ s
-    (fun h i σ => krausWeight (F h) i σ) select (fun h i _ g hg hpos => ?_) x h hρ
-  simp only [krausWeight]
-  rw [tsum_comm]
-  exact tsum_congr fun r => (MatrixMap.isCP_conj _).ofReal_trace_re_tsum hg hpos
-
 end weight
 
 /-! ## Zero potentials along a run -/
@@ -497,68 +474,23 @@ theorem potential_rankPrefix_branch_eq_zero
         (((QuantumRuntime.mk D σ₀ (s h)).queryStep i E e).posSemidef_branch_apply r hρ)
         (inv.queryStep_eq_zero i E e r h hρ h0)
 
-private theorem tsum_finalPotential_eq_zero
-    (inv : PreservesZeroPotential (L := L) localHistory queryHistory s K₀)
-    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef)
-    (h0 : potential (K₀ h) ρ = 0) :
-    ∑' b, potential (K₀ b.1) ((runWithRuntimeHistory I localHistory queryHistory σ₀ s x h).branch b
-      ρ) = 0 := by
-  classical
-  induction x using QuantumComp.inductionOn generalizing h with
-  | pure B y =>
-    rw [runWithRuntimeHistory_eq]
-    unfold QuantumComp.runWithHistory
-    refine tsum_eq_zero_iff.2 fun b => ?_
-    change potential _ ((DSubInstrument.ret (fun b : H × (Σ u, X u) => b.2.1 × D)
-      (h, ⟨B, y⟩)).branch b ρ) = 0
-    by_cases hb : b = (h, ⟨B, y⟩)
-    · subst hb
-      rwa [DSubInstrument.branch_ret_self]
-    · rw [DSubInstrument.branch_ret_of_ne _ hb, LinearMap.zero_apply, potential_zero]
-  | primBind B o k ih =>
-    simp only [runWithRuntimeHistory_eq, QuantumComp.runWithHistory_primBind] at ih ⊢
-    rw [tsum_potential_branch_bind _ _ _ hρ]
-    exact tsum_eq_zero_iff.2 fun b => ih b _ (((I o).frame D).posSemidef_branch_apply b hρ)
-      (inv.frame_eq_zero o b h hρ h0)
-  | queryBind B i E e k ih =>
-    simp only [runWithRuntimeHistory_eq, QuantumComp.runWithHistory_queryBind] at ih ⊢
-    rw [tsum_potential_branch_bind _ _ _ hρ]
-    exact tsum_eq_zero_iff.2 fun r => ih r _
-      (((QuantumRuntime.mk D σ₀ (s h)).queryStep i E e).posSemidef_branch_apply r hρ)
-      (inv.queryStep_eq_zero i E e r h hρ h0)
-
-variable (I σ₀) in
-/-- **A zero potential stays zero up to every leaf** of a history run. -/
-theorem potential_runWithRuntimeHistory_branch_eq_zero
-    (inv : PreservesZeroPotential (L := L) localHistory queryHistory s K₀)
-    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef)
-    (h0 : potential (K₀ h) ρ = 0) (b : H × (Σ u, X u)) :
-    potential (K₀ b.1) ((runWithRuntimeHistory I localHistory queryHistory σ₀ s x h).branch b ρ) =
-      0 :=
-  tsum_eq_zero_iff.1 (tsum_finalPotential_eq_zero inv x h hρ h0) b
-
 /-! ## Telescoping a history potential -/
 
 variable (I localHistory queryHistory σ₀ s) in
-/-- **History potential telescoping, under a zero invariant.** Let `K h` give the potential
-`Φ_h = (K h)ᴴ (K h)` at history `h`, unchanged by local outcomes. Suppose that on every positive
-semidefinite input `σ` of a call of port `i` at history `h` on which the potential `K₀ h`
-vanishes, the weight `wt h i σ` and the potentials of the outputs of the step at the extended
-histories are at most the potential of the input plus the charge `c h i σ`. If the steps keep
-`K₀` at zero and it vanishes on the initial state, then the weights of all calls plus the
-potentials of the leaves of the run are at most the initial potential plus the charges. -/
-theorem historyArrivalWeight_add_finalPotential_le_of_zero
-    (inv : PreservesZeroPotential (L := L) localHistory queryHistory s K₀)
-    {Y : Type*} [Fintype Y] (K : H → Matrix Y D ℂ)
+/-- **History potential telescoping with the terminal potential.** Let `K h` give the potential
+`Φ_h = (K h)ᴴ (K h)` at history `h`, not increased by local outcomes. If every call pays its
+weight `wt` out of the drop of the history potential plus the charge `c`, then the weights of all
+calls plus the potentials of the leaves of the run are at most the initial potential plus the
+charges. -/
+theorem historyArrivalWeight_add_finalPotential_le {Y : Type*} [Fintype Y]
+    (K : H → Matrix Y D ℂ)
     (hK : ∀ {B : QReg} (o : L.Op B) b h (ρ : Matrix (L.next o b × D) (L.next o b × D) ℂ),
       ρ.PosSemidef → potential (K (localHistory o b h)) ρ ≤ potential (K h) ρ)
     (wt c : H → ∀ i, Matrix (spec.In i × D) (spec.In i × D) ℂ → ℝ≥0∞)
     (step : ∀ h i (σ : Matrix (spec.In i × D) (spec.In i × D) ℂ), σ.PosSemidef →
-      potential (K₀ h) σ = 0 →
       wt h i σ + ∑' r, potential (K (queryHistory i r h)) ((s h i).branch r σ) ≤
         potential (K h) σ + c h i σ)
-    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef)
-    (h0 : potential (K₀ h) ρ = 0) :
+    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
     historyArrivalWeight I localHistory queryHistory σ₀ s wt x h ρ +
         ∑' b, potential (K b.1)
           ((runWithRuntimeHistory I localHistory queryHistory σ₀ s x h).branch b ρ) ≤
@@ -582,14 +514,13 @@ theorem historyArrivalWeight_add_finalPotential_le_of_zero
     calc _ ≤ ∑' b, (potential (K (localHistory o b h)) (((I o).frame D).branch b ρ) +
           historyArrivalWeight I localHistory queryHistory σ₀ s c (k b) (localHistory o b h)
             (((I o).frame D).branch b ρ)) :=
-          tsum_le_tsum fun b => ih b _ (hb b) (inv.frame_eq_zero o b h hρ h0)
+          tsum_le_tsum fun b => ih b _ (hb b)
       _ ≤ _ := by
           rw [tsum_add]
           refine add_le_add ((tsum_le_tsum fun b => hK o b h _ (hb b)).trans
             (tsum_potential_frame_le (K h) (I o) hρ)) le_rfl
   | queryBind B i E e k ih =>
     have hr r := ((QuantumRuntime.mk D σ₀ (s h)).queryStep i E e).posSemidef_branch_apply r hρ
-    have h0σ : potential (K₀ h) (callInput e D ρ) = 0 := (potential_callInput _ e ρ).trans h0
     simp only [historyArrivalWeight_queryBind, runWithRuntimeHistory_eq,
       QuantumComp.runWithHistory_queryBind] at ih ⊢
     rw [tsum_potential_branch_bind (fun c : H × (Σ u, X u) => K c.1) _ _ hρ, add_assoc,
@@ -599,7 +530,7 @@ theorem historyArrivalWeight_add_finalPotential_le_of_zero
             historyArrivalWeight I localHistory queryHistory σ₀ s c (k r) (queryHistory i r h)
               (((QuantumRuntime.mk D σ₀ (s h)).queryStep i E e).branch r ρ)) := by
           refine add_le_add le_rfl (tsum_le_tsum fun r => ?_)
-          exact (ih r _ (hr r) (inv.queryStep_eq_zero i E e r h hρ h0)).trans_eq
+          exact (ih r _ (hr r)).trans_eq
             (congrArg (· + _) (potential_queryStep (QuantumRuntime.mk D σ₀ (s h)) _ i E e r ρ))
       _ = (wt h i (callInput e D ρ) + ∑' r,
             potential (K (queryHistory i r h)) ((s h i).branch r (callInput e D ρ))) +
@@ -609,31 +540,8 @@ theorem historyArrivalWeight_add_finalPotential_le_of_zero
       _ ≤ (potential (K h) (callInput e D ρ) + c h i (callInput e D ρ)) +
           ∑' r, historyArrivalWeight I localHistory queryHistory σ₀ s c (k r) (queryHistory i r h)
             (((QuantumRuntime.mk D σ₀ (s h)).queryStep i E e).branch r ρ) :=
-          add_le_add (step h i _ (posSemidef_callInput e hρ) h0σ) le_rfl
+          add_le_add (step h i _ (posSemidef_callInput e hρ)) le_rfl
       _ = _ := by rw [potential_callInput, add_assoc]
-
-variable (I localHistory queryHistory σ₀ s) in
-/-- **History potential telescoping with the terminal potential.** If every call pays its weight
-`wt` out of the drop of the history potential `K` plus the charge `c`, then the weights of all
-calls plus the potentials of the leaves of the run are at most the initial potential plus the
-charges. -/
-theorem historyArrivalWeight_add_finalPotential_le {Y : Type*} [Fintype Y]
-    (K : H → Matrix Y D ℂ)
-    (hK : ∀ {B : QReg} (o : L.Op B) b h (ρ : Matrix (L.next o b × D) (L.next o b × D) ℂ),
-      ρ.PosSemidef → potential (K (localHistory o b h)) ρ ≤ potential (K h) ρ)
-    (wt c : H → ∀ i, Matrix (spec.In i × D) (spec.In i × D) ℂ → ℝ≥0∞)
-    (step : ∀ h i (σ : Matrix (spec.In i × D) (spec.In i × D) ℂ), σ.PosSemidef →
-      wt h i σ + ∑' r, potential (K (queryHistory i r h)) ((s h i).branch r σ) ≤
-        potential (K h) σ + c h i σ)
-    (x : QuantumComp L spec X A) (h : H) {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
-    historyArrivalWeight I localHistory queryHistory σ₀ s wt x h ρ +
-        ∑' b, potential (K b.1)
-          ((runWithRuntimeHistory I localHistory queryHistory σ₀ s x h).branch b ρ) ≤
-      potential (K h) ρ + historyArrivalWeight I localHistory queryHistory σ₀ s c x h ρ :=
-  historyArrivalWeight_add_finalPotential_le_of_zero I localHistory queryHistory σ₀ s
-    (K₀ := fun _ => (0 : Matrix Unit D ℂ))
-    ⟨fun _ _ _ ρ _ _ => potential_zero_left ρ, fun _ _ _ _ _ _ => potential_zero_left _⟩
-    K hK wt c (fun h i σ hσ _ => step h i σ hσ) x h hρ (potential_zero_left ρ)
 
 variable (I localHistory queryHistory σ₀ s) in
 /-- **History potential telescoping.** If every call pays its weight `wt` out of the drop of the

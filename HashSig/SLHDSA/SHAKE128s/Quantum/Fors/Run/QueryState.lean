@@ -26,10 +26,8 @@ program’s direct port. The coverage charge scales with the incoming trace.
 
 A query changes only the cell at its input address, so the occupancy of an address
 mask is charged only the weight of the call on the query rows at masked addresses
-(`QuantumRuntime.rowWeight`), which is at most the incoming trace. Occupancy is monotone in the
-mask, so a mask that only shrinks over a run, such as the addresses not yet released,
-telescopes with the charges of the masks in force at each call
-(`occupancyPotential_le_of_shrinking`). The occupancy potential is the occupancy count weighted by
+(`QuantumRuntime.rowWeight`), which is at most the incoming trace. The occupancy potential is
+the occupancy count weighted by
 the diagonal of the state (`potential_occupancyFactor_eq`); it is additive over disjoint masks
 (`potential_occupancyFactor_union`), vanishes on the empty database
 (`occupancyFactor_mul_single_empty`) and commutes with the good projector of targets outside the
@@ -201,39 +199,6 @@ theorem potential_occupancyFactor_union {mask mask' : Finset X} (h : Disjoint ma
     ← ENNReal.ofReal_add (nonneg _) (nonneg _), ← Finset.sum_add_distrib]
   simp only [occupiedCount_union h, add_mul]
 
-/-- Removing addresses from a mask does not increase the expected occupancy. -/
-theorem occupancyPotential_mono {mask mask' : Finset X} (sub : mask' ⊆ mask)
-    {A : Type} [Fintype A] {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    QuantumRuntime.potential (occupancyFactor (Y := Y) mask') ρ ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) mask) ρ := by
-  rw [potential_occupancyFactor_eq, potential_occupancyFactor_eq]
-  refine ENNReal.ofReal_le_ofReal (Finset.sum_le_sum fun j _ => ?_)
-  refine mul_le_mul_of_nonneg_right ?_ (Complex.nonneg_iff.mp (positive.diag_nonneg (i := j))).1
-  exact Finset.sum_le_sum_of_subset_of_nonneg sub fun _ _ _ => by split_ifs <;> norm_num
-
-/-- **Shrinking-mask occupancy.** Along a sequence of states whose address masks only
-shrink, suppose that each step raises the occupancy of the mask in force during that
-step by at most a charge. Then the occupancy of the current mask is at most the
-initial occupancy plus the charges so far: addresses that leave the mask take their
-occupancy with them at no cost. -/
-theorem occupancyPotential_le_of_shrinking {S : ℕ → Type} [∀ t, Fintype (S t)]
-    (mask : ℕ → Finset X) (shrink : ∀ t, mask (t + 1) ⊆ mask t)
-    (ρ : ∀ t, Matrix (S t × Database X Y) (S t × Database X Y) ℂ)
-    (positive : ∀ t, (ρ t).PosSemidef) (charge : ℕ → ℝ≥0∞)
-    (step : ∀ t, QuantumRuntime.potential (occupancyFactor (Y := Y) (mask t)) (ρ (t + 1)) ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) (mask t)) (ρ t) + charge t)
-    (n : ℕ) :
-    QuantumRuntime.potential (occupancyFactor (Y := Y) (mask n)) (ρ n) ≤
-      QuantumRuntime.potential (occupancyFactor (Y := Y) (mask 0)) (ρ 0) +
-        ∑ t ∈ Finset.range n, charge t := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.sum_range_succ, ← add_assoc]
-    exact (occupancyPotential_mono (shrink n) (positive _)).trans
-      ((step n).trans (add_le_add ih le_rfl))
-
 variable [AddCommGroup Y]
 
 /-- A mixed-state compressed query increases the root of the `κ`-coverage potential by
@@ -272,21 +237,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_compressedQuery_le {κ : ℝ}
   rw [MatrixMap.conj_mul, LinearMap.comp_apply] at bound
   exact bound
 
-/-- A mixed-state compressed query increases the root of the coverage potential by
-at most the root of twelve times the ledger mean times the incoming trace. -/
-theorem rpow_inv_two_databaseScorePotential_compressedQuery_le
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {ρ : Matrix ((X × Y) × Database X Y) ((X × Y) × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score ((compressedQuery X Y).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_compressedQuery_le ⟨zero_le_one, le_rfl⟩
-    parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
-
 /-- Relabelling the port and carrying spectator workspace preserve the same root
 charge for an actual runtime query step under the joint `κ`-score. -/
 theorem rpow_inv_two_kappaDatabaseScorePotential_queryStep_le {κ : ℝ}
@@ -307,22 +257,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_queryStep_le {κ : ℝ}
     (QuantumRuntime.posSemidef_callInput ports positive)
   dsimp only at h
   rw [QuantumRuntime.potential_callInput, QuantumRuntime.trace_callInput] at h
-  exact h
-
-/-- Relabelling the port and carrying spectator workspace preserve the same root
-charge for an actual runtime query step. -/
-theorem rpow_inv_two_databaseScorePotential_queryStep_le
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {A : QReg} (E : QReg) (ports : A ≃ (qromSpec X Y).In () × E)
-    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime X Y).queryStep () E ports).branch () ρ)
-      ) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_queryStep_le ⟨zero_le_one, le_rfl⟩
-    parse τ n d eligible E ports positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
   exact h
 
 /-! ## Charging the score on eligible rows -/
@@ -577,24 +511,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le {Z : Type} {κ :
       _ ports positive) positive
 
 open AdditiveOracle in
-/-- The local preparation and decoding of an overlaid call preserve the mixed-state
-score bound for its one base query. -/
-theorem rpow_inv_two_databaseScorePotential_overlayCall_le {Z : Type}
-    [Fintype Z] [DecidableEq Z] (address : Z → X) (overlay : Z → Option Y)
-    (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset X)
-    {ρ : Matrix ((Z × Y) × Database X Y) ((Z × Y) × Database X Y) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime X Y).run₂ .instruments
-      (overlayCall address overlay)).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le ⟨zero_le_one, le_rfl⟩
-    address overlay parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
-
-open AdditiveOracle in
 /-- An overlaid call raises the root of the `κ`-coverage potential by at most the root of
 `6 (1 + κ)` times the ledger mean times the weight of its input on the rows whose base address is
 eligible. The local preparation keeps every row at its base address. -/
@@ -775,26 +691,6 @@ theorem rpow_inv_two_kappaDatabaseScorePotential_coveragePort_direct_le {κ : �
     (monotone_rootCharge _
       (mul_nonneg (mul_nonneg (by norm_num) (by linarith [hκ.1])) hmean))
     (rpow_inv_two_kappaDatabaseScorePotential_overlayCall_le hκ _ _ parse τ n d eligible) positive
-
-/-- The direct macro of the wire coverage experiment incurs one mixed-state query
-charge, with the disclosure ledger fixed during the call. -/
-theorem rpow_inv_two_databaseScorePotential_coveragePort_direct_le
-    {B : ℕ} (D : Finset Bytes) (inside : ∀ x : QuantumGame.Address B, x.bytes ∈ D)
-    (setup : Setup) (memo : Bytes → Digest) (served : List HashOutput) {A : QReg}
-    (E : QReg) (ports : A ≃ (referenceSpec (QuantumGame.Address B)).In (.inl ()) × E)
-    (parse : DigestBits → View) (τ : ℝ) (n : ℕ) (d : Disclosures) (eligible : Finset D)
-    {ρ : Matrix (A × Database D DigestBits) (A × Database D DigestBits) ℂ}
-    (positive : ρ.PosSemidef) :
-    let score := databaseScoreFactor parse τ n d eligible
-    (QuantumRuntime.potential score (((compressedRuntime D DigestBits).run₂ .instruments
-      (coveragePort D inside setup memo (.inl ()) E ports served)).branch () ρ)) ^ (2⁻¹ : ℝ) ≤
-      (QuantumRuntime.potential score ρ) ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (12 * meanCandidatePotential parse n d * ρ.trace.re)) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_inv_two_kappaDatabaseScorePotential_coveragePort_direct_le
-    ⟨zero_le_one, le_rfl⟩
-    D inside setup memo served E ports parse τ n d eligible positive
-  rw [kappaDatabaseScoreFactor_one, show (6 : ℝ) * (1 + 1) = 12 by norm_num] at h
-  exact h
 
 /-- A direct wire call adds at most its incoming trace to the expected occupancy
 of any fixed address mask, with the ledger and nonce cache held fixed. -/

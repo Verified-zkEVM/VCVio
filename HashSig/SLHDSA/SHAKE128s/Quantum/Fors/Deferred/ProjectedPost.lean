@@ -160,7 +160,7 @@ theorem branch_projectedSteps_inl (setup : Setup) (memo : Bytes → Digest)
     (served : List HashOutput) :
     (projectedSteps D address setup memo served (.inl ())).branch () =
       ((compressedRuntime D DigestBits).run₂ .instruments
-          (AdditiveOracle.overlayCall address (openOverlay D address setup served))).branch () ∘ₗ
+          (AdditiveOracle.overlayCall address (openTableBits D address setup served))).branch () ∘ₗ
         MatrixMap.conj ((1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ
           goodProjector (projectedTargets D setup served)) := by
   refine (projectedSteps_kraus D address setup memo served (.inl ()) ()).trans ?_
