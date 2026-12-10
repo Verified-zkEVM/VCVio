@@ -11,11 +11,16 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeab
 /-!
 # Quantum gate budget for SHAKE-128s
 
-The ideal-oracle comparison uses a minimum gate charge for each direct hash call.
+The closed-form QROM bound `slhDsa_qrom_sufCma_le_closed` is below one half up to the named
+direct query cap `qromHalfSuccessQueryCap`, about `2 ^ 61.46` calls.
+
+* `slhDsa_qrom_sufCma_lt_half` states the half-success bound under that query cap.
+* `slhDsa_qrom_sufCma_lt_half_of_gate_budget` restates the cap as a gate budget: at least
+  `2035014` gates per direct hash call and at most `6458115787070335784871420` gates in total,
+  the modeled half-success AES-128 key-search work at maximum depth `2 ^ 96`.
+
 A call is one use of the game's XOR oracle. A Grover phase step writes and then erases a
-hash with two calls. The theorem takes the per-call charge as a model hypothesis.
-The closed-form QROM bound supplies a half-success comparison for any gate budget
-that implies the certified direct query cap.
+hash with two calls. The per-call charge is a hypothesis of the cost model.
 -/
 
 public section
@@ -29,9 +34,14 @@ namespace SLHDSA.SHAKE128s
 one half for at most `2 ^ 64` signing attempts. See `slhDsa_qrom_sufCma_lt_half`. -/
 abbrev qromHalfSuccessQueryCap : ℕ := 3_173_500_000_000_000_000
 
-/-- The closed-form strong-forgery bound is below one half for adversaries making at most
-`qromHalfSuccessQueryCap` direct hash calls and at most `2 ^ 64` classical signing attempts,
-for any finite direct-input window. -/
+/-- The strong-forgery advantage is below one half for adversaries making at most
+`qromHalfSuccessQueryCap` classical or coherent direct hash calls and at most `2 ^ 64`
+classical signing attempts.
+Each classical block of the adversary proves `QuantumGame.Fits B`: every direct hash input
+has at most `B` bytes at every possible oracle and signing reply, including replies the
+honest signer never returns. A program that hashes a signing reply, or data derived from
+one, without first bounding its length is therefore outside the theorem. Checking the
+reply length before hashing restores a finite window. -/
 theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
     (adv : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
     (cap : ∀ pk, (adv.main pk).Within q s) (hq : q ≤ qromHalfSuccessQueryCap) (hs : s ≤ 2 ^ 64) :
@@ -89,20 +99,37 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
       | rw [ENNReal.toReal_pow]
       norm_num
 
-/-- A minimum gate charge for each direct hash call gives a half-success bound
-when the gate budget buys at most `qromHalfSuccessQueryCap` calls. The hypothesis
-`charged` supplies the cost model, with `g` a charge per call to the XOR oracle. The
-signing cap is `2 ^ 64` and the direct-input window is finite. The budget `G` is left
-parametric because the reference cost depends on the depth cap; the query-cap theorem
-`slhDsa_qrom_sufCma_lt_half` is the case `g = 1`, `G = q`. -/
+/-- The strong-forgery advantage is below one half at a budget of `6458115787070335784871420`
+gates if each direct hash call is charged at least `2035014` gates. The adversary has syntactic
+caps of `q` classical or coherent direct hash calls and `2 ^ 64` classical signing attempts.
+The gate charge is a hypothesis of the model.
+
+The budget, about `2 ^ 82.42` gates, is the modeled work of a unique-key Grover search with
+success probability one half against AES-128 at maximum depth `2 ^ 96`. It equals
+`891510 * 7244019458077122842`. The first factor is the gate count, measurements included, of
+the cheaper of the two AES-128 Grover oracles for two plaintext–ciphertext pairs (in-place
+MixColumns, depth `2815`; Jaques, Naehrig, Roetteler and Virdia, arXiv:1910.01700, Table 8).
+The second is `⌈(π * 2 ^ 64 / 4 - 1) / 2⌉`: the iteration count `(arcsin √p / θ - 1) / 2` of
+§3.4 of that paper, rounded up, at success probability `p = 1 / 2` with `θ` taken as `2⁻⁶⁴`.
+At this depth one search over the whole key space fits, so the inner parallelization of §2.3
+splits the key space into a single part. A charge of `2035014` gates
+per call is the least at which this budget does not pay for `qromHalfSuccessQueryCap + 1`
+calls.
+
+Each classical block of the adversary proves `QuantumGame.Fits B`: every direct hash input
+has at most `B` bytes at every possible oracle and signing reply, including replies the
+honest signer never returns. A program that hashes a signing reply, or data derived from
+one, without first bounding its length is therefore outside the theorem. Checking the
+reply length before hashing restores a finite window. -/
 theorem slhDsa_qrom_sufCma_lt_half_of_gate_budget {B : ℕ} {E : QReg}
     (adv : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s g G : ℕ}
-    (cap : ∀ pk, (adv.main pk).Within q s) (hs : s ≤ 2 ^ 64)
-    (charged : g * q ≤ G) (gates : G < g * (qromHalfSuccessQueryCap + 1)) :
+    (cap : ∀ pk, (adv.main pk).Within q s) (hs : s ≤ 2 ^ 64) (hg : 2035014 ≤ g)
+    (charged : g * q ≤ G) (gates : G ≤ 6458115787070335784871420) :
     QuantumGame.advantage adv < (1 : ℝ≥0∞) / 2 := by
-  have queryCap : q < qromHalfSuccessQueryCap + 1 := by
-    by_contra! h
-    exact (not_lt_of_ge (Nat.mul_le_mul_left g h)) (charged.trans_lt gates)
-  exact slhDsa_qrom_sufCma_lt_half adv cap (Nat.lt_succ_iff.mp queryCap) hs
+  refine slhDsa_qrom_sufCma_lt_half adv cap ?_ hs
+  by_contra! h
+  have exceeds : 6458115787070335784871420 < 2035014 * (qromHalfSuccessQueryCap + 1) := by
+    norm_num [qromHalfSuccessQueryCap]
+  exact (exceeds.trans_le ((Nat.mul_le_mul hg h).trans (charged.trans gates))).false
 
 end SLHDSA.SHAKE128s
