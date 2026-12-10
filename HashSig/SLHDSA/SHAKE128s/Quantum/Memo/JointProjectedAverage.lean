@@ -7,10 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointRelease
-public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.StopBeforeQuery
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ArrivalBudget
-import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 
 /-!
 # Traces, charge coefficient and stock runtime of the projected reference
