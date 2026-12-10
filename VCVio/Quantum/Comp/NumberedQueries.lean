@@ -81,22 +81,6 @@ theorem numberQueries_queryBind (i : spec.Port) (E : QReg) (e : A ≃ spec.In i 
     (queryBind i E e next).numberQueries t =
       queryBind (t, i) E e (fun r ↦ (next r).numberQueries (t + 1)) := rfl
 
-/-- Numbering preserves any port-charge budget when the charge ignores the added tag. -/
-theorem isQueryChargeBound_numberQueries_iff (x : QuantumComp L spec W A)
-    (t : ℕ) (c : spec.Port → ℕ) (n : ℕ) :
-    (x.numberQueries t).IsQueryChargeBound (fun p ↦ c p.2) n ↔
-      x.IsQueryChargeBound c n := by
-  induction x using QuantumComp.inductionOn generalizing t n with
-  | pure _ a => simp only [numberQueries_pure, isQueryChargeBound_pure]
-  | primBind _ o next ih =>
-    rw [numberQueries_primBind, isQueryChargeBound_primBind_iff,
-      isQueryChargeBound_primBind_iff]
-    exact forall_congr' fun b ↦ ih b t n
-  | queryBind _ i E e next ih =>
-    rw [numberQueries_queryBind, isQueryChargeBound_queryBind_iff,
-      isQueryChargeBound_queryBind_iff]
-    exact and_congr_right' (forall_congr' fun r ↦ ih r (t + 1) (n - c i))
-
 end QuantumComp
 
 namespace QuantumRuntime
