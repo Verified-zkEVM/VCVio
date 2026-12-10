@@ -34,11 +34,6 @@ noncomputable def parallelRunUnit (I : L.Interp) (H : X → Y)
     DSubInstrument (A × Unit) (Σ B, W B) (fun leaf ↦ leaf.1 × Unit) :=
   (parallelOracleRuntime H).run I x
 
-/-- The explicit-unit run is the full parallel execution, with no state discarded. -/
-theorem parallelRunUnit_eq (I : L.Interp) (H : X → Y)
-    (x : QuantumComp L (qromBatchSpec X Y) W A) :
-    parallelRunUnit I H x = (parallelOracleRuntime H).run I x := rfl
-
 /-- Observing a local execution under a fixed oracle preserves its classical output law on
 any retained joint input state. -/
 theorem map_outcomeMeasure_parallel_localObservation {Out : Type} (H : X → Y)

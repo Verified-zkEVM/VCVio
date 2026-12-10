@@ -100,32 +100,6 @@ example {A : QReg} {W : QReg → Type}
   let : MeasurableSpace (Word × (Σ B, W B)) := ⊤
   exact sampledEvalDistMap_tableSplit encode encode_injective split .instruments x ρ _
 
-/-- Reparameterizing the actual three-phase experiment retains the hidden generator secret,
-key and output jointly with the outside-image oracle cell, for arbitrary preprocessing. -/
-example (tlp : Quantum.TimeLockPuzzle (qromBatchSpec (Fin 3) Word) Unit Word)
-    (adv : Quantum.TimeLockPuzzle.Adversary (qromBatchSpec (Fin 3) Word) Unit Word) :
-    letI : Fintype (((∀ i, Answer i) × (∀ i, Tail i)) ×
-        ({z : Fin 3 // z ∉ Set.range encode} → Word)) :=
-      Fintype.ofEquiv (Fin 3 → Word) (Equiv.tableSplit encode encode_injective split)
-    letI : MeasurableSpace (Word × tlp.Secret × Word × Word) := ⊤
-    Quantum.TimeLockPuzzle.sampledDelayLawWith
-        (fun H : Fin 3 → Word ↦ parallelOracleRuntime H) tlp adv
-        (fun H t ↦ (H 2, t.secret, t.key, t.output)) =
-      Quantum.TimeLockPuzzle.sampledDelayLawWith
-        (fun tables ↦ parallelOracleRuntime
-          ((Equiv.tableSplit encode encode_injective split).symm tables)) tlp adv
-        (fun tables t ↦ (((Equiv.tableSplit encode encode_injective split).symm tables) 2,
-          t.secret, t.key, t.output)) := by
-  let : Fintype (((∀ i, Answer i) × (∀ i, Tail i)) ×
-      ({z : Fin 3 // z ∉ Set.range encode} → Word)) :=
-    Fintype.ofEquiv (Fin 3 → Word) (Equiv.tableSplit encode encode_injective split)
-  let : MeasurableSpace (Word × tlp.Secret × Word × Word) := ⊤
-  exact Quantum.TimeLockPuzzle.sampledDelayLawWith_equiv
-    (Equiv.tableSplit encode encode_injective split).symm parallelOracleRuntime tlp adv
-    (fun H t ↦ (H 2, t.secret, t.key, t.output))
-
-/-! ## Discarding a response tail can dephase a query -/
-
 /-- The density matrix of a coherent uniform input bit. -/
 private noncomputable def plus : SubState Bool where
   matrix := Matrix.of fun _ _ ↦ 1 / 2

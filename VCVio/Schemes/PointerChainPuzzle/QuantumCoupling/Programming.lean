@@ -104,7 +104,6 @@ theorem uniformOn_univ_map_pathLabels (hb : b ≤ 32)
     _ = _ := by
       rw [he, uniformOn_univ_prod, Measure.map_fst_prod, measure_univ, one_smul]
 
-
 variable [NeZero n]
 
 /-- The encoded oracle input of a path value, in the complete finite byte window. -/
@@ -162,7 +161,6 @@ theorem splitPath_fst_eq_truncate (hb : b ≤ 32)
       (truncate (pathInput m (ctx b n m) id P ℓ v) y) := by
   rcases v with ⟨⟨_ | i, hi⟩, ⟨_ | k, hk⟩⟩ | i | ⟨_ | i, hi⟩ | _ | _ <;> rfl
 
-
 /-- The encoded path input determined by full raw response words. -/
 @[expose]
 def rawPathInput (hb : b ≤ 32) (hB : hashInputBound b ≤ B)
@@ -190,7 +188,6 @@ theorem rawPathInput_update_of_rho_le (hb : b ≤ 32) (hB : hashInputBound b ≤
   unfold rawPathInput
   rw [pathLabels_update]
   exact pathWindowInput_update_of_rho_le hB salt x z v w hw _ _
-
 
 /-- Rank-ordered exchanges between a complete raw oracle and independent full path responses. -/
 @[expose]

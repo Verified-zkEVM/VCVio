@@ -12,10 +12,9 @@ public import VCVio.Schemes.PointerChainPuzzle.Bad
 
 `PathValue.rankPrefix n m r` contains the path values received by the honest oracle
 execution by round `r`. A path input of rank at most `r + 1` depends only on labels
-in that prefix. Conversely,
-every path value of rank greater than `r + 1` has a predecessor outside the prefix.
-Resampling the other labels therefore bounds the probability that a fixed oracle point
-is the input of one of those future values by `hitBound n m S L`.
+in that prefix. Conversely, every path value of rank greater than `r + 1` has a predecessor
+outside the prefix. Resampling the other labels therefore bounds the probability that a fixed
+oracle point is the input of one of those future values by `hitBound n m S L`.
 
 The resampling operation `mixLabels` always preserves the public commitment label in
 addition to the rank prefix. This is compatible with the incidence bound because no path
@@ -60,11 +59,6 @@ theorem preds_subset_rankPrefix {n m r : ℕ} [NeZero n] {v : PathValue n m}
   have hlt := rho_lt_of_mem_preds hw
   exact mem_rankPrefix.mpr (by omega)
 
-/-- Rank prefixes are closed under predecessors. -/
-theorem preds_subset_rankPrefix_of_mem {n m r : ℕ} [NeZero n] {v : PathValue n m}
-    (hv : v ∈ rankPrefix n m r) : v.preds ⊆ rankPrefix n m r :=
-  preds_subset_rankPrefix ((mem_rankPrefix.mp hv).trans (Nat.le_succ _))
-
 /-- A value beyond the next round has a predecessor beyond the current round. -/
 theorem exists_pred_of_lt_rho {n m r : ℕ} [NeZero n] {v : PathValue n m}
     (hv : r + 1 < v.rho) : ∃ w ∈ v.preds, r < w.rho := by
@@ -85,13 +79,6 @@ theorem pathInput_eq_of_eq_on_rankPrefix (P : Puzzle n S L Salt)
     pathInput m mkCtx initAcc P ℓ v = pathInput m mkCtx initAcc P ℓ' v :=
   pathInput_congr m mkCtx initAcc P v fun w hw ↦
     h w (PathValue.preds_subset_rankPrefix hv hw)
-
-/-- Resampling beyond a rank prefix leaves every next-round path input unchanged. -/
-theorem pathInput_mixLabels_rankPrefix (P : Puzzle n S L Salt)
-    (ℓ₀ ℓ' : Labels n m S L) {r : ℕ} {v : PathValue n m} (hv : v.rho ≤ r + 1) :
-    pathInput m mkCtx initAcc P (mixLabels (PathValue.rankPrefix n m r) ℓ₀ ℓ') v =
-      pathInput m mkCtx initAcc P ℓ₀ v :=
-  pathInput_eq_of_eq_on_rankPrefix P hv fun _ hw ↦ mixLabels_of_mem hw
 
 /-- Oracle inputs of path values whose honest receipt round exceeds `r`. -/
 @[expose]
