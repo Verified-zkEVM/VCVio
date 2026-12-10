@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 VCVio Contributors. All rights reserved.
+Copyright (c) 2026 XC0R. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: XC0R
 -/
@@ -610,7 +610,7 @@ private theorem nodeEager (hB : IsTotalQueryBound (proverWithVerdict prover inde
           · simp only [F1, Option.elim, subD, bind_assoc, pure_bind]
             rw [hy]
             rw [Function.update_eq_self]
-            rw [collectChildren_run_add, bind_map_left]
+            rw [collectChildren_chargedChild_run_add, bind_map_left]
             refine bind_congr fun q => ?_
             simp only [Option.map]
             split_ifs <;> rfl
