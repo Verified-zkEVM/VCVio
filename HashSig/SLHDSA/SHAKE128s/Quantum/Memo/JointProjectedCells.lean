@@ -329,7 +329,7 @@ theorem sum_projected_rankKrausWeight_average_le_messageCells (memo : Bytes → 
     (agree : ∀ key c h x, key ≠ seed →
       ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
         stockOverlay key ⟨seed, seed, (c, padding)⟩ h x =
-          openOverlay D address ⟨seed, seed, (c, padding)⟩ h x)
+          openTableBits D address ⟨seed, seed, (c, padding)⟩ h x)
     {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
     (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
     (stop : Digest → (referenceSpec X).Port → List HashOutput → Bool)
