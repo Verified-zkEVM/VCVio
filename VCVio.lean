@@ -812,6 +812,7 @@ public import VCVio.Quantum.Comp.TotalQueryBound
 public import VCVio.Quantum.Foundations.BranchWeight
 public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Foundations.Parallel
+public import VCVio.Quantum.Foundations.ProjectedDisagreement
 public import VCVio.Quantum.Foundations.TraceComparison
 public import VCVio.Quantum.Oracle.Classical
 public import VCVio.Quantum.Oracle.ClassicalCalls
@@ -836,6 +837,7 @@ public import VCVio.Quantum.Oracle.Compressed.CommutatorBound
 public import VCVio.Quantum.Oracle.Compressed.CommutatorSharp
 public import VCVio.Quantum.Oracle.Compressed.Consistency
 public import VCVio.Quantum.Oracle.Compressed.Equivalence
+public import VCVio.Quantum.Oracle.Compressed.GoodProjector
 public import VCVio.Quantum.Oracle.Compressed.Instability
 public import VCVio.Quantum.Oracle.Compressed.LocalPotential
 public import VCVio.Quantum.Oracle.Compressed.Measurement
@@ -846,6 +848,8 @@ public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
 public import VCVio.Quantum.Oracle.Compressed.RecordedAnswer
 public import VCVio.Quantum.Oracle.Compressed.Size
+public import VCVio.Quantum.Oracle.Compressed.TargetDatabase
+public import VCVio.Quantum.Oracle.Compressed.TargetTransition
 public import VCVio.Quantum.Oracle.Compressed.TotalTable
 public import VCVio.Quantum.Oracle.Compressed.Truncation
 public import VCVio.Quantum.Oracle.DeterministicCalls
