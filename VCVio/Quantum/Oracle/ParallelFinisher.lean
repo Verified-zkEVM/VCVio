@@ -61,41 +61,6 @@ theorem rpow_inv_two_sum_mul_evalDistMap_bind_parallel_le
   exact (parallelOracleRuntime reference).queryWeight_bind_of_isTotalQueryBound_zero
     I (parallelInputWeight (D := QReg.of Unit) (S ω)) pre (finish ω) (hfinish ω) σ j
 
-/-- Event hybrid for a query-bounded prefix and challenge-dependent common finisher.
-The weight sum is at most one, so both compared weighted events have subprobability mass. -/
-theorem sum_mul_evalDistMap_bind_parallel_le
-    (I : L.Interp) (reference : X → Y) (oracles : Ω → X → Y)
-    (weights : Ω → ℝ) (hw : ∀ ω, 0 ≤ weights ω)
-    (hnorm : ∑ ω, ENNReal.ofReal (weights ω) ≤ 1) (S : Ω → Set X)
-    (hsupport : ∀ ω z, z ∉ S ω → oracles ω z = reference z)
-    (δ : ℝ) (hδ : 0 ≤ δ)
-    (hS : ∀ z, ∑ ω, (S ω).indicator (fun _ ↦ weights ω) z ≤ δ)
-    {pre : QuantumComp L (qromBatchSpec X Y) W A} {r Q : ℕ}
-    (hr : pre.IsTotalQueryBound r) (hQ : pre.IsPointBound Q)
-    (finish : Ω → ∀ B, W B → QuantumComp L (qromBatchSpec X Y) V B)
-    (hfinish : ∀ ω B b, (finish ω B b).IsTotalQueryBound 0)
-    (ρ : SubState A) {γ : Type*} [MeasurableSpace γ]
-    (f : Ω → (Σ B, V B) → γ) {s : Set γ} (hs : MeasurableSet s) :
-    (∑ ω, ENNReal.ofReal (weights ω) *
-      (parallelOracleRuntime (oracles ω)).evalDistMap I (pre.bind (finish ω)) ρ (f ω) s) ≤
-      (∑ ω, ENNReal.ofReal (weights ω) *
-        (parallelOracleRuntime reference).evalDistMap I (pre.bind (finish ω)) ρ (f ω) s) +
-      4 * ((r : ℝ≥0∞) * Q * ENNReal.ofReal δ) ^ (2⁻¹ : ℝ) := by
-  have hmass (H : Ω → X → Y) :
-      ∑ ω, ENNReal.ofReal (weights ω) *
-        (parallelOracleRuntime (H ω)).evalDistMap I (pre.bind (finish ω)) ρ (f ω) s ≤ 1 := by
-    calc
-      _ ≤ ∑ ω, ENNReal.ofReal (weights ω) * 1 := by
-        apply Finset.sum_le_sum
-        intro ω _
-        exact mul_le_mul le_rfl (measure_le_one _ _) bot_le bot_le
-      _ ≤ 1 := by simpa only [mul_one] using hnorm
-  have h := le_add_two_mul_of_rpow_inv_two_le (hmass oracles) (hmass fun _ ↦ reference)
-    (rpow_inv_two_sum_mul_evalDistMap_bind_parallel_le
-      I reference oracles weights hw S hsupport δ hδ hS hr hQ
-      finish hfinish ρ f hs)
-  simpa only [← mul_assoc, show (2 : ℝ≥0∞) * 2 = 4 by norm_num] using h
-
 /-! ## Complete continuations under a fixed oracle -/
 
 /-- The retained preprocessing branches have total successful mass at most one. No branch is
