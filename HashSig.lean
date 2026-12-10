@@ -341,6 +341,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.ProjectedSecurity
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Repeat
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Sampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.SigningKraus
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.StockPort
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Transport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Deferred.Wire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.FreshBudget
@@ -369,6 +370,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionRead
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.UnionSigning
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Variance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.FramedStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointDisagreement
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointFramedIncidence
@@ -382,9 +384,12 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedStep
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedTerminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointRelease
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointStock
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.MessageCellSupport
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerAlias
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.SigningFrameDomain
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridge
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridgeAssembly
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Verifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
