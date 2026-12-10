@@ -28,7 +28,7 @@ signing uses:
   base table is the full canonical table of the framed patch (`framedStockOverlay_getD`).
 
 Off the framed joint points of a key other than the public seed, the framed stock overlay is the
-open overlay of the projected reference (`framedStockOverlay_eq_openOverlay`,
+open overlay of the projected reference (`framedStockOverlay_eq_openTableBits`,
 `framedStockOverlay_agree`): a warm cell that is not open is a hidden-value guess, and a framed
 slice input lies outside the public-seed block and names `key` as its PRF seed.
 -/
@@ -125,7 +125,7 @@ private theorem not_seedPrefix_of_randomizerInput {seed key : Digest} (hne : key
 stock overlay is the open overlay of the projected reference at every direct address that is not a
 framed joint point. A warm cell outside the open cache would be a hidden-value guess, and a framed
 slice input lies outside the public-seed block, is framed, and names `key`. -/
-theorem framedStockOverlay_eq_openOverlay (tape : Bytes → HashOutput) (key : Digest)
+theorem framedStockOverlay_eq_openTableBits (tape : Bytes → HashOutput) (key : Digest)
     (setup : Setup) (hne : key ≠ setup.publicSeed) (served : List HashOutput) (x : X)
     (outside : ¬ framedJointPoint setup (fun x => (address x).1) key served x) :
     framedStockOverlay D address tape key setup served x =
@@ -172,6 +172,6 @@ theorem framedStockOverlay_agree (tape : Bytes → HashOutput) (seed : Digest) (
         framedStockOverlay D address tape key ⟨seed, seed, (c, padding)⟩ h x =
           openTableBits D address ⟨seed, seed, (c, padding)⟩ h x :=
   fun key _ h x hne outside =>
-    framedStockOverlay_eq_openOverlay D address tape key _ hne h x outside
+    framedStockOverlay_eq_openTableBits D address tape key _ hne h x outside
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
