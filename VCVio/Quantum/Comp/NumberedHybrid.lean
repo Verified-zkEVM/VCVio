@@ -15,8 +15,8 @@ schedules agree away from one tag, the square-root hybrid argument charges only 
 The final observation is arbitrary and common to both runs; it may depend on externally
 fixed challenge data, including a hidden endpoint.
 
-The schedules retain the same private register and initial state. This is an event bound
-for adaptive mixed and subnormalized programs, without an independence assumption on the
+The schedules retain the same private register and initial state. This is a square-root event
+bound for adaptive mixed and subnormalized programs, without an independence assumption on the
 externally fixed data.
 -/
 
