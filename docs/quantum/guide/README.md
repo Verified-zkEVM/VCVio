@@ -86,7 +86,8 @@ Its proof guide links the forgery classifier and the bounds on each event.
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
 
-The masked-chain analysis bounds idealized endpoint recovery with query-bounded preprocessing.
+The masked-chain analysis bounds idealized endpoint recovery with and without query-bounded
+preprocessing.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.

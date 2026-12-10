@@ -206,4 +206,10 @@ example : Quantum.TimeLockPuzzle.qromDelayAdvantage (MaskedChainPuzzle.scheme 0)
     MaskedChainPuzzle.qromDelayAdvantage_eq_preprocessedRecoveryAdvantage,
     preprocessedRecoveryAdvantage_dropEmptyPreprocessing_eq]
 
+/-- The security predicate for a concrete budget: two preprocessing rounds, three preprocessing
+points and one online round of width one, against a one-round chain over `ZMod 256`. -/
+example : QROMDelaySecure (MaskedChainPuzzle.scheme (G := ZMod 256) 1) ⟨2, 3, 1, 1, 1⟩
+    (min 1 (rootPreprocessedRecoveryBound (ZMod 256) 1 1 (min 2 3) 3)) :=
+  MaskedChainPuzzle.qromDelaySecure_root _ le_rfl
+
 end VCVioTest.QuantumQueryBoundedPreprocessing

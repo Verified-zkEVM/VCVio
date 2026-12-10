@@ -15,8 +15,8 @@ public import Mathlib.Data.ZMod.Basic
 Guessing the published first vertex has exact success equal to the input mass divided by the
 vertex-space size. For the one-link puzzle (`q = 0`), the patched bound keeps this baseline
 and the real-game coupling has no collision allowance for its sole programmed input. With sixteen
-vertices and one round of width one, the capped root bound is five eighths, while the event-error
-bound is capped at one.
+vertices and one round of width one, the capped root bound is five eighths; the guessing, hybrid
+and collision terms all contribute.
 -/
 
 public section

@@ -196,10 +196,7 @@ theorem averageHybridSuccess_last_le {q : ℕ} (I : L.Interp) (adv : OnlineAdver
       apply Finset.sum_le_sum
       intro a _
       exact mul_le_mul le_rfl (hi a) bot_le bot_le
-    _ = _ := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _), one_mul]
+    _ = _ := average_const _
 
 /-! ## Coupling to the real challenge -/
 

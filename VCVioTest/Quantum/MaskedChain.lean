@@ -145,6 +145,13 @@ example (adv : OnlineAdversary LocalSig.instruments (ZMod 256) 1)
   rw [MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage]
   exact oneRound_recoveryAdvantage_le .instruments adv hb
 
+/-- The named scheme's root bound applies directly to the embedded online adversary. -/
+example (adv : OnlineAdversary LocalSig.instruments (ZMod 256) 1)
+    (hb : adv.IsQueryBound 1 1) :
+    Quantum.TimeLockPuzzle.qromDelayAdvantage (MaskedChainPuzzle.scheme 1)
+        (MaskedChainPuzzle.adversary adv) ≤ min 1 (rootRecoveryBound (ZMod 256) 1 1) :=
+  MaskedChainPuzzle.qromDelayAdvantage_le_root adv hb
+
 /-- Zero initial adversary mass gives zero recovery probability in the named experiment. -/
 example {G : Type} [Fintype G] [DecidableEq G] [AddCommGroup G] {q : ℕ}
     (adv : OnlineAdversary LocalSig.instruments G q) (hρ : adv.initialState.matrix = 0) :
