@@ -679,8 +679,9 @@ The three gate-budget corollaries share one hypothesis shape:
 `hg : g₀ ≤ g`, `charged : g * q ≤ G` and `gates : G ≤ W₀`. Here `q`
 bounds the direct hash calls, `g` is the modeled price per call
 with a fixed lower limit `g₀`, `G` is the gate budget, and `W₀` is a fixed
-reference budget. Each corollary reduces to a direct-query cap: `g₀` is
-chosen so that `W₀` does not pay for one call more than the cap. In the
+reference budget. Each quantum corollary reduces to a named direct-query
+cap, with `W₀ < g₀ * (cap + 1)`, so the budget never pays for one call more
+than the cap. The classical corollary reduces to the joint work bound. In the
 quantum game a hash-equality phase step uses two XOR calls, so the circuit
 sensitivity rows charge half a step per call. The charge `g` is a
 hypothesis of the cost model, not a gate lower bound for arbitrary
@@ -692,10 +693,10 @@ hash input has at most `B` bytes at every possible oracle and signing reply,
 including replies the honest signer never returns. A program that hashes a
 signing reply, or data derived from one, without first bounding its length
 is outside the theorems. Checking the reply length before hashing restores a
-finite window. #1447 does this for every classical adversary:
-`QuantumGame.boundedEmbedding` runs it as one classical block at the byte
-window `QuantumGame.classicalWindow`, computed from the adversary, and keeps
-its query caps and its strong-forgery probability.
+finite window. In #1447, `QuantumGame.boundedEmbedding` does this for every
+classical adversary. It runs the adversary as one classical block at the
+byte window `QuantumGame.classicalWindow`, computed from the adversary, and
+keeps its query caps and its strong-forgery probability.
 
 - **Classical.** `slhDsa_sufCma_lt_half_of_gate_budget` derives the joint
   work bound from separate pathwise caps for the adversary and the stock
