@@ -6,7 +6,6 @@ Authors: Quang Dao, Alexander Hicks
 
 module
 public import VCVio.Quantum.Oracle.Encoding
-public import VCVio.CryptoFoundations.TimeLockPuzzle.Quantum
 public import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -99,6 +98,8 @@ example {A : QReg} {W : QReg → Type}
           (((Equiv.tableSplit encode encode_injective split).symm tables) 2, leaf)) := by
   let : MeasurableSpace (Word × (Σ B, W B)) := ⊤
   exact sampledEvalDistMap_tableSplit encode encode_injective split .instruments x ρ _
+
+/-! ## Discarding a response tail can dephase a query -/
 
 /-- The density matrix of a coherent uniform input bit. -/
 private noncomputable def plus : SubState Bool where

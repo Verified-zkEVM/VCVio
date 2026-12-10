@@ -206,7 +206,7 @@ raw input and the full response register. Only the sampled parameter changes; th
 uses the same reconstructed function throughout. The observer may inspect that function
 jointly with the final leaf. Rounds, points, adaptive branches and missing mass are preserved.
 `uniformOn_univ_bind_equiv` gives the corresponding measure-valued reparameterization for
-complete experiments, including the three-phase puzzle law.
+complete sampled experiments.
 
 A prefix-only marginal would be insufficient. Consider two inputs whose raw answers have
 the same prefix and different tails. Computing these answers into a zero tail and then

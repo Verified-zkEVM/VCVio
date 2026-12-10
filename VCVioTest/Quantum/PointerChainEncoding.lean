@@ -12,7 +12,7 @@ public import VCVio.Schemes.PointerChainPuzzle.QuantumEncoding
 
 The finite raw register retains empty and malformed byte strings. The largest honest input
 needs 86 bytes at the maximum link width. Equal-length inputs from different oracle families
-remain distinct, and full-width masks retain their exact response with an empty tail.
+remain distinct.
 -/
 
 public section
