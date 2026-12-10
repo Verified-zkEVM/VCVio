@@ -11,9 +11,9 @@ public import VCVio.Quantum.Foundations.PrivateUnit
 /-!
 # Oracle-free finishing operations
 
-An oracle-free continuation leaves every prefix query weight unchanged. A fixed instrument on
-program memory and a trivial private register can also be packaged as such a local continuation,
-without discarding any nontrivial runtime memory.
+An oracle-free continuation leaves every prefix query weight unchanged. An instrument on program
+memory with a trivial private register can be packaged as a local observation that returns only its
+classical outcome. This file also relates measurable observations of a run to its outcome law.
 -/
 
 public section
@@ -53,15 +53,6 @@ theorem queryWeight_bind_of_isTotalQueryBound_zero
     | succ j =>
       rw [queryWeight_queryBind_succ, queryWeight_queryBind_succ]
       exact tsum_congr fun r ↦ ih r _ j
-
-/-- An oracle-free suffix also preserves the sum of all query weights. -/
-theorem totalWeight_bind_of_isTotalQueryBound_zero
-    (weight : ∀ i, Matrix (spec.In i × R.D) (spec.In i × R.D) ℂ → ℝ≥0∞)
-    (x : QuantumComp L spec X A) (finish : ∀ B, X B → QuantumComp L spec Y B)
-    (hf : ∀ B b, (finish B b).IsTotalQueryBound 0)
-    (ρ : Matrix (A × R.D) (A × R.D) ℂ) :
-    R.totalWeight I weight (x.bind finish) ρ = R.totalWeight I weight x ρ := by
-  simp only [totalWeight, queryWeight_bind_of_isTotalQueryBound_zero R I weight x finish hf]
 
 variable {β : Type*} [MeasurableSpace β]
 
@@ -105,28 +96,11 @@ end Quantum.QuantumRuntime
 
 namespace Quantum.QuantumComp
 
-universe u v w
+universe u v
 
-variable {spec : QuantumOracleSpec.{u, v}} {W : QReg → Type w} {A : QReg}
+variable {spec : QuantumOracleSpec.{u, v}} {A : QReg} {Out : Type}
 
-/-! ## Local finishing instruments -/
-
-/-- Package an instrument with trivial private memory as one oracle-free local operation. -/
-@[expose]
-noncomputable def localFinisher
-    (p : DSubInstrument (A × Unit) (Σ B, W B) (fun leaf ↦ leaf.1 × Unit)) :
-    QuantumComp LocalSig.instruments spec W A :=
-  QuantumComp.primBind ⟨Σ B, W B, Sigma.fst, p.dropUnit⟩ fun leaf ↦
-    QuantumComp.pure leaf.2
-
-/-- A localized instrument makes no oracle calls. -/
-@[simp]
-theorem isTotalQueryBound_localFinisher
-    (p : DSubInstrument (A × Unit) (Σ B, W B) (fun leaf ↦ leaf.1 × Unit)) (n : ℕ) :
-    (localFinisher (spec := spec) p).IsTotalQueryBound n := by
-  simp [localFinisher, LocalSig.InstrumentOp.Outcome]
-
-variable {Out : Type}
+/-! ## Local observations -/
 
 /-- Run a unit-private-memory instrument locally, discard its final program register and
 retain its classical output. Its primitive outcome type is `Out`, independently of the
@@ -150,23 +124,11 @@ end Quantum.QuantumComp
 
 namespace Quantum.QuantumRuntime
 
-universe u v w
+universe u v
 
-variable {spec : QuantumOracleSpec.{u, v}} {W : QReg → Type w} {A : QReg}
+variable {spec : QuantumOracleSpec.{u, v}} {A : QReg} {Out : Type}
 
-/-! ## Execution of local finishers -/
-
-/-- Running a local finisher frames its program-memory operation by the actual private register.
-For a unit private register, `DSubInstrument.frame_dropUnit` recovers the given instrument. -/
-theorem run_localFinisher (R : QuantumRuntime spec)
-    (p : DSubInstrument (A × Unit) (Σ B, W B) (fun leaf ↦ leaf.1 × Unit)) :
-    R.run .instruments (QuantumComp.localFinisher (spec := spec) p) =
-      p.dropUnit.frame R.D := by
-  simp only [QuantumComp.localFinisher, run_primBind, LocalSig.Interp.instruments_apply,
-    run_pure]
-  exact DSubInstrument.bind_ret _
-
-variable {Out : Type}
+/-! ## Execution of local observations -/
 
 /-- A local observation returns the observed value on the trivial final register, with the
 runtime's own private register framed around the local operation. -/

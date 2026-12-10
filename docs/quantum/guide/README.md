@@ -78,15 +78,15 @@ equivalence. The instability calculus supplies the classical quantities used in 
 The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
 search with adaptive round and point budgets.
 
+The SHAKE-128s signature game uses a shared oracle for direct queries and classical signing.
+Its proof guide links the forgery classifier and the bounds on each event.
+[SLH-DSA proof](../../design/slh-dsa-qrom-suf-cma.md#proof-route)
+
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
 
 The pointer-chain encoding preserves complete raw tables and implements the honest algorithms
 over finite byte windows.
-
-The SHAKE-128s signature game uses a shared oracle for direct queries and classical signing.
-Its proof guide links the forgery classifier and the bounds on each event.
-[SLH-DSA proof](../../design/slh-dsa-qrom-suf-cma.md#proof-route)
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.

@@ -6,7 +6,6 @@ Authors: Quang Dao, Alexander Hicks
 
 module
 public import VCVio.Quantum.Comp.NumberedQueries
-import VCVio.Quantum.Foundations.Hybrid
 
 /-!
 # Hybrid bounds for one numbered oracle call
@@ -66,22 +65,5 @@ theorem rpow_inv_two_evalDistMap_numberQueries_le_of_eq_off_tag (I : L.Interp) (
     have hne : i.1 ≠ t + h := by omega
     simp [QuantumRuntime.krausWeight, hoff i _ hne]
   rw [hz, ENNReal.zero_rpow_of_pos (by norm_num)]
-
-/-- The event probability gap for a change at one numbered call. Both output laws
-are subprobabilities, so converting the square-root gap costs a factor of two. -/
-theorem evalDistMap_numberQueries_le_of_eq_off_tag (I : L.Interp) (σ : SubState D)
-    (hU : ∀ i r, (s₀ i).branch r = MatrixMap.conj (U i r))
-    (hV : ∀ i r, (s₁ i).branch r = MatrixMap.conj (V i r))
-    (x : QuantumComp L spec W A) (t h : ℕ)
-    (hoff : ∀ i r, i.1 ≠ t + h → U i r = V i r)
-    (ρ : SubState A) {γ : Type*} [MeasurableSpace γ]
-    (f : (Σ B, W B) → γ) {s : Set γ} (hs : MeasurableSet s) :
-    (QuantumRuntime.mk D σ s₁).evalDistMap I (x.numberQueries t) ρ f s ≤
-      (QuantumRuntime.mk D σ s₀).evalDistMap I (x.numberQueries t) ρ f s +
-        2 * (QuantumRuntime.mk D σ s₀).queryWeight I
-          (QuantumRuntime.krausWeight (fun i r ↦ U i r - V i r))
-          (x.numberQueries t) (ρ.matrix ⊗ₖ σ.matrix) h ^ (2⁻¹ : ℝ) := by
-  exact le_add_two_mul_of_rpow_inv_two_le (measure_le_one _ _) (measure_le_one _ _)
-    (rpow_inv_two_evalDistMap_numberQueries_le_of_eq_off_tag I σ hU hV x t h hoff ρ f hs)
 
 end Quantum.QuantumRuntime
