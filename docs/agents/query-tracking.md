@@ -360,10 +360,9 @@ output and both vector coordinates, alongside response-dependent query substitut
 
 `ResourceProfile` separates intrinsic work from capability usage. Its substitution algebra does
 not by itself certify implementing handlers; changed-cost/profile refinement remains a separate
-obligation. For complete backend-relative execution bounds, see
-[`OracleComp.Complexity.PureCertificate` and `IsOraclePPTBy`](../../VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean).
-Those APIs have executable realizations and explicit representation/backend boundaries; they
-must not be inferred from an instruction profile.
+obligation. Polynomial time is a statement about a machine that implements the program, with explicit
+encodings; see [the complexity design](../design/computational-complexity.md). An instruction profile
+does not give one.
 
 ### 4. `ToMathlib`: generic probability facts
 
