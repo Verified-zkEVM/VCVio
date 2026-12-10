@@ -288,6 +288,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Experiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.GameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.OpenExperiment
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ProjectedReference
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.RankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Transport
@@ -339,6 +340,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.GuardBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LedgerVariance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LiveBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.LoadGuard
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.MessageEligible
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.NonceLog
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.QueryState
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.RunBudget
@@ -362,6 +364,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Game
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointAdvantage
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointDisagreement
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjected
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedStep
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointStock
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.RandomizerAlias
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Sampling
