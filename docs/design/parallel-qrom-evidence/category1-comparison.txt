@@ -6,7 +6,7 @@ Default classical calibration: single Keccak permutation from https://nvlpubs.ni
 Quantum scenarios: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf §3, https://doi.org/10.1103/PhysRevA.93.022311 Fig. 3, https://doi.org/10.3390/app13063558 Table 3, https://arxiv.org/pdf/1603.09383#page=13 Table 2.
 Each scenario prices one phase step: a fixed-length padded block computed, used and reversed.
 All circuit rows are implementation estimates. Lower prices require a model hypothesis.
-AES comparison: https://arxiv.org/pdf/1910.01700, §2.4 and Tables 8 and 13(a).
+AES comparison: https://arxiv.org/pdf/1910.01700, §2.3, §3.4 and Tables 8 and 13(a).
 
 First total-query cap allowing half success: 3,173,596,598,144,243,101 (log2 61.461)
 Lean's sufficient cap qromHalfSuccessQueryCap: 3,173,500,000,000,000,000

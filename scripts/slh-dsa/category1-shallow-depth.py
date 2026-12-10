@@ -30,7 +30,7 @@ KAPPA = 2.0**-10
 VERIFIER = 3929
 
 # Serial Route J constants (`Quantum/Serial/Constants.lean` in the serial PR stack, #1499).
-J_SERIAL = 4 + (sqrt(2) + 2 * sqrt(EPS))**2 / (1 - EPS)          # jCoefficient = 6 + eta
+J_SERIAL = 4 + (sqrt(2) + 2 * sqrt(EPS))**2 / (1 - EPS)          # averagedChargeCoefficient, #1495
 GAMMA = 20732504062 / 2**168                                     # forsMoment
 CF_KAPPA = 6 * (1 + KAPPA) * GAMMA * 2**128                      # FORS charge coefficient
 NU = 4 / (2**8 * J_SERIAL)                                        # message-cell factor

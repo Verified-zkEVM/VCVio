@@ -6,13 +6,13 @@ score have their own record in [gate-g1/README.md](gate-g1/README.md).
 
 ## Calculator and depth map
 
-These commands ran from the repository root on 2026-12-09, at commit 28871c55b with the evidence
-files of this directory added. Python was 3.12.3, and the scripts use only the standard library.
+These commands ran from the repository root on 2026-12-10, on main at commit 2539fad44 with the
+evidence files of this directory added. Python was 3.12.3, and the scripts use only the standard library.
 
 | Command | Result |
 | --- | --- |
-| `python3 -I scripts/slh-dsa/category1-cost.py` | Output byte-identical to `category1-comparison.txt`, in 5 s |
-| `python3 -I scripts/slh-dsa/category1-shallow-depth.py --attacks` | Output byte-identical to `category1-shallow-depth.txt`, in 8 s |
+| `python3 -I scripts/slh-dsa/category1-cost.py` | Output byte-identical to `category1-comparison.txt`, in 7 s |
+| `python3 -I scripts/slh-dsa/category1-shallow-depth.py --attacks` | Output byte-identical to `category1-shallow-depth.txt`, in 5 s |
 | `python3 -I -B docs/design/parallel-qrom-evidence/serial-joint-envelope.py` | Prints the table below, in under 1 s |
 
 ```text
@@ -58,7 +58,12 @@ under 3 s, with no errors, no warnings and no `sorry`.
 ## Gate-cost corollaries
 
 The classical corollary `slhDsa_sufCma_lt_half_of_gate_budget` is in
-`HashSig/SLHDSA/SHAKE128s/Statement/Theorems/ClassicalGateCost.lean` (#1454). The quantum
-corollaries `slhDsa_qrom_sufCma_lt_half` and `slhDsa_qrom_sufCma_lt_half_of_gate_budget`, with
-their threshold regression, are #1508. CI builds the library and runs the repository's axiom
-sweep, which rejects `sorryAx` and non-standard axioms.
+`HashSig/SLHDSA/SHAKE128s/Statement/Theorems/ClassicalGateCost.lean` (#1454), with hypotheses
+`131073 ≤ g`, `g * q ≤ G` and `G ≤ 2 ^ 143`. The quantum corollaries `slhDsa_qrom_sufCma_lt_half`
+and `slhDsa_qrom_sufCma_lt_half_of_gate_budget`, with their threshold regression, are #1508. The
+first assumes `q ≤ qromHalfSuccessQueryCap`; the second assumes `2035014 ≤ g`, `g * q ≤ G` and
+`G ≤ 6458115787070335784871420`, the modeled half-success AES-128 budget at depth `2 ^ 96`. The
+serial corollaries `slhDsa_qrom_sufCma_serial_lt_half` and
+`slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget` are in the serial PR stack #1489–#1499, with
+`q ≤ serialHalfSuccessQueryCap` and with `1245966 ≤ g` and the same budget. CI builds the library
+and runs the repository's axiom sweep, which rejects `sorryAx` and non-standard axioms.

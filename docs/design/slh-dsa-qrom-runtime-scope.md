@@ -178,7 +178,7 @@ game's XOR oracle. In those query units the corresponding coefficient is
 $8/\pi^2\approx0.81$. A direct concrete circuit can instead compute the
 hash, mark the phase and reverse the computation. Its cost is comparable to
 one clean hash evaluation plus the equality test.
-[Jaques et al., §2.4](https://arxiv.org/abs/1910.01700)
+[Jaques et al., §2.3 and §3.4](https://arxiv.org/abs/1910.01700)
 
 One signing reply gives a scheme-specific strong-forgery search in the
 ideal model. Choose a WOTS+ chain entry with at least one verification step
@@ -499,8 +499,8 @@ different calculation. It uses the $\kappa$-parameterized FORS score of
 the FORS-free ceiling of 6.33. In the nested form the charge term is
 0.4839 and the additive term about $2^{-19}$, and their cross term brings
 the total to about 0.486. The serial PR stack #1489–#1499 (overview
-#1499) proves the serial bound in Lean as `slhDsa_qrom_sufCma_serial_half`.
-Its certificate `closedForm_song_lt` bounds the closed form by
+#1499) proves the serial bound in Lean as `slhDsa_qrom_sufCma_serial_lt_half`.
+Its certificate `closedForm_queryCap_lt_half` bounds the closed form by
 $(14/10^4+69565/10^5)^2<0.4859$.
 [Reproduce the coefficient limits](parallel-qrom-evidence/serial-joint-envelope.py)
 
@@ -549,7 +549,8 @@ lemmas in the library, $c=4$, and of the serial proof in the serial PR stack
 #1489–#1499. The serial proof has $J+c_F\approx6.11325$ and
 $(J+c_F)(1+\nu)\approx6.1292$, with
 $J=4+(\sqrt2+2\sqrt\varepsilon)^2/(1-\varepsilon)\approx6$, $c_F\approx0.113$
-at $\kappa=2^{-10}$ and $\nu=4/(2^8J)$. The serial proof is called Route J
+at $\kappa=2^{-10}$ and $\nu=4/(2^8J)$. In the serial PR stack $J$ is
+`averagedChargeCoefficient` (#1495). The serial proof is called Route J
 in the evidence files.
 
 - **Relative-phase price.** All three ceilings are below 1, and both tested
@@ -674,49 +675,67 @@ and the `AES_half` budget.
 
 ## Checked cost corollaries
 
-Both Lean corollaries use the explicit hypothesis `g * q ≤ G`. Here `q`
-bounds the reserved direct hash calls, `g` gives their modeled minimum
-price per call, and `G` gives the gate budget. In the quantum game a
-hash-equality phase step uses two XOR calls. The corollary accepts an
-explicit charge `g`. The circuit sensitivity rows choose half a step.
+The three gate-budget corollaries share one hypothesis shape:
+`hg : g₀ ≤ g`, `charged : g * q ≤ G` and `gates : G ≤ W₀`. Here `q`
+bounds the direct hash calls, `g` is the modeled price per call
+with a fixed lower limit `g₀`, `G` is the gate budget, and `W₀` is a fixed
+reference budget. Each corollary reduces to a direct-query cap: `g₀` is
+chosen so that `W₀` does not pay for one call more than the cap. In the
+quantum game a hash-equality phase step uses two XOR calls, so the circuit
+sensitivity rows charge half a step per call. The charge `g` is a
+hypothesis of the cost model, not a gate lower bound for arbitrary
+adversaries.
+
+The quantum corollaries inherit the scope of the quantum game. Each
+classical block of the adversary proves `QuantumGame.Fits B`: every direct
+hash input has at most `B` bytes at every possible oracle and signing reply,
+including replies the honest signer never returns. A program that hashes a
+signing reply, or data derived from one, without first bounding its length
+is outside the theorems. Checking the reply length before hashing restores a
+finite window. #1447 does this for every classical adversary:
+`QuantumGame.boundedEmbedding` runs it as one classical block at the byte
+window `QuantumGame.classicalWindow`, computed from the adversary, and keeps
+its query caps and its strong-forgery probability.
 
 - **Classical.** `slhDsa_sufCma_lt_half_of_gate_budget` derives the joint
   work bound from separate pathwise caps for the adversary and the stock
-  verifier. With at most $2^{64}$ signing attempts and a $2^{143}$ gate cap,
-  it gives probability strictly below one half if $g\ge131{,}073$.
+  verifier. With at most $2^{64}$ signing attempts, $g\ge131{,}073$ and
+  $G\le2^{143}$, the literal NIST classical figure, it gives probability
+  strictly below one half.
   [PR #1454](https://github.com/Verified-zkEVM/VCVio/pull/1454)
-- **Quantum.** `slhDsa_qrom_sufCma_lt_half` certifies probability below one
-  half for at most `qromHalfSuccessQueryCap` direct calls.
-  `slhDsa_qrom_sufCma_lt_half_of_gate_budget` certifies probability
-  below one half whenever `G < g * (qromHalfSuccessQueryCap + 1)`.
-  The named cap is 3,173,500,000,000,000,000 direct calls. #1508 adds both
-  in the module `HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumGateCost`.
-  The result applies to every finite direct-input window and at most $2^{64}$
-  signing attempts. For the modeled half-success AES cost at $D=2^{96}$,
-  this rounded query cap gives a sufficient charge of 2,035,014 gates per
-  call, about 4.07 million gates per phase step. The two out-of-place
-  estimates and the Song estimate fall below that threshold. The
+- **Quantum.** `slhDsa_qrom_sufCma_lt_half` (in #1508) certifies
+  probability below one half for at most `qromHalfSuccessQueryCap`
+  direct calls, 3,173,500,000,000,000,000, and at most $2^{64}$ signing
+  attempts. `slhDsa_qrom_sufCma_lt_half_of_gate_budget` (in #1508) states
+  the same result as a gate budget: $g\ge2{,}035{,}014$, $gq\le G$ and
+  $G\le W=6{,}458{,}115{,}787{,}070{,}335{,}784{,}871{,}420$, the modeled
+  half-success AES cost at $D=2^{96}$. The charge 2,035,014 is the least
+  for which $W$ does not pay for `qromHalfSuccessQueryCap + 1` calls,
+  about 4.07 million gates per phase step. Both are in the module
+  `HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumGateCost` of #1508.
+  The two out-of-place estimates and the Song estimate fall below the
+  threshold charge, so the theorem does not reach $W$ at those prices. The
   historical Amy estimate exceeds it under its own price assumption.
-  At the published high-success budget of $1.34\cdot2^{83}$, evaluating the
-  same half-success guarantee requires 4,083,720 gates per call.
-  An `import HashSig` regression checks both sides of the half-success
-  price threshold and sufficiency at the published high-success budget.
+  At the published high-success budget of $1.34\cdot2^{83}$, the same cap
+  needs 4,083,720 gates per call. An `import HashSig` regression checks
+  both sides of the threshold charge at $W$ and at $1.34\cdot2^{83}$, and
+  applies the cap theorem at the published budget with charge 4,083,720.
   [PR #1508](https://github.com/Verified-zkEVM/VCVio/pull/1508)
-- **Quantum, serial.** `slhDsa_qrom_sufCma_serial_half` proves advantage
-  below one half for every adversary with `Within q s`,
-  $q\le5{,}183{,}219{,}916{,}972{,}321{,}704$ direct calls and $s\le2^{64}$
-  signing attempts, with no further hypothesis. The cap is
+- **Quantum, serial.** `slhDsa_qrom_sufCma_serial_lt_half` proves advantage
+  below one half for every adversary of the quantum game with `Within q s`,
+  $q\le$ `serialHalfSuccessQueryCap` $=5{,}183{,}219{,}916{,}972{,}321{,}704$
+  direct calls and $s\le2^{64}$ signing attempts. Its scope is the same
+  finite-window scope as the point-only theorems. The cap is
   $\lfloor W/1{,}245{,}966\rfloor$ for the modeled half-success AES cost
-  $W=6{,}458{,}115{,}787{,}070{,}335{,}784{,}871{,}420\approx2^{82.417}$ at
-  $D=2^{96}$. 1,245,966 gates is the Song per-call price, so the cap has no
-  slack at that price. `slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget`
-  states the same result as a gate budget: $g\ge1{,}245{,}966$,
-  $gq\le G$ and $G\le W$. The proof's coefficient on $q^2/2^{128}$,
-  $(J+c_F)(1+\nu)$, is about 6.13 at $\kappa=2^{-10}$. Against the Song
-  ceiling of 6.33 with zero allowance this is about 3%, or 0.02 bits of
-  work, since $x$ grows with the square of the work at this depth. The
-  proof is in the serial PR stack #1489–#1499 (overview #1499), which
-  builds on #1469.
+  $W\approx2^{82.417}$ at $D=2^{96}$. 1,245,966 gates is the Song per-call
+  price, so the cap has no slack at that price.
+  `slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget` states the same result
+  as a gate budget: $g\ge1{,}245{,}966$, $gq\le G$ and $G\le W$. The
+  proof's coefficient on $q^2/2^{128}$, $(J+c_F)(1+\nu)$, is about 6.13 at
+  $\kappa=2^{-10}$. Against the Song ceiling of 6.33 with zero allowance
+  this is about 3%, or 0.02 bits of work, since $x$ grows with the square
+  of the work at this depth. The proof is in the serial PR stack
+  #1489–#1499 (overview #1499), which builds on #1469.
   - *Depths covered.* The modeled AES cost is the same $W$ at every
     power-of-two depth cap of at least $2^{75}$, so the result covers
     those caps. At $2^{74}$ the AES cost is $2^{82.423}$ and the
@@ -736,8 +755,7 @@ gate-cost corollary (`slhDsa_sufCma_lt_half_of_gate_budget`) are in the
 library. CI builds the library and runs the repository's axiom sweep, which
 rejects `sorryAx` and non-standard axioms. The quantum gate-cost corollaries
 and their threshold regression are #1508. The $\kappa$-parameterized FORS
-score is #1469, and #1447 derives the QROM benchmark for classical
-adversaries.
+score is #1469, and #1447 embeds classical adversaries in the quantum game.
 [Calculator and probe validation](parallel-qrom-evidence/validation.md)
 
 A transfer to concrete SHAKE would require a separate argument. The 2025 quantum

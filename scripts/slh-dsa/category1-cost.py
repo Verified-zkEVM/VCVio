@@ -136,7 +136,8 @@ def classical_bound(joint_work):
 
 def unique_mark_work(depth, gates, oracle_depth):
     """Estimate work to find a unique marked point using power-of-two partitions."""
-    # Jaques et al. §2.4. Round the small-angle iteration count up to a whole step.
+    # Jaques et al. §3.4 (iteration count) and §2.3 (inner parallelization). Round the
+    # small-angle iteration count up to a whole step.
     with localcontext() as ctx:
         ctx.prec = 80
         for partition_bits in range(128):
@@ -420,7 +421,7 @@ def main():
         print("All circuit rows are implementation estimates. Lower prices require a model hypothesis.")
     else:
         print("Explicit charges apply to the proof. Circuit comparison rows assume a step costs twice those charges; this is an additional modeling assumption.")
-    print(f"AES comparison: {JAQUES}, §2.4 and Tables 8 and 13(a).")
+    print(f"AES comparison: {JAQUES}, §2.3, §3.4 and Tables 8 and 13(a).")
     print()
     coverage = run_path(str(Path(__file__).with_name("quantum-coverage.py")))
     show_quantum(coverage, args.signatures, args.allowance, prices, depths, args.coefficient)
