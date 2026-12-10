@@ -37,7 +37,8 @@ The layer is the subject of issue #706. Open questions and planned work are in
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
   shared oracle memory and key-only recovery experiments; the exact pointer-chain encoding over
-  finite byte windows, with complete raw-table encodings and exact finite-window rank security.
+  finite byte windows, retaining full raw responses and outside-image inputs, and its exact
+  finite-window rank security.
 
 ## The layers
 
@@ -86,8 +87,8 @@ Its proof guide links the forgery classifier and the bounds on each event.
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
 
-The pointer-chain encoding preserves complete raw tables and implements the honest algorithms
-over finite byte windows.
+The pointer-chain encoding retains full raw responses and outside-image inputs and implements
+the honest algorithms over finite byte windows.
 
 The pointer-chain proof also gives rank frontiers and an exact programmed-oracle coupling.
 
