@@ -16,9 +16,10 @@ compressed oracle (`stockKraus`): its direct call is the overlaid call with a st
 signing call is the same signing read. Fix one setup and one memo slice key, with stock tables
 that agree with the open tables off the joint points of that key.
 
-* **Per arrival.** The Kraus weight of the difference at an arrival is at most the weight of its
-  call input outside the good projector plus four times its joint arrival mass
-  (`arrivalKrausWeight_projected_le`); a signing arrival costs nothing.
+* **Per arrival.** For stock tables agreeing with the open tables off a set of points, the Kraus
+  weight of the difference at an arrival is at most the weight of its call input outside the good
+  projector plus four times its point arrival mass on that set
+  (`arrivalKrausWeight_projected_le_of_agree`); a signing arrival costs nothing.
 * **Per key.** On a publicly separated setup, the weights outside the good projector are paid out
   of the history potential `projectedPotential` along the run, started from the empty database
   (`tsum_rankKrausWeight_add_releaseWeight_le`). The Kraus weights summed over all direct ranks,
@@ -118,7 +119,7 @@ weight: both references read the signing digest in the same way. -/
 theorem arrivalKrausWeight_projected_le_of_agree (setup : Setup) (memo : Bytes → Digest)
     (point : List HashOutput → X → Prop) (stock : List HashOutput → X → Option DigestBits)
     (agree : ∀ served x, ¬ point served x →
-      stock served x = openOverlay D address setup served x)
+      stock served x = openTableBits D address setup served x)
     (a : QueryArrival (referenceSpec X) (List HashOutput))
     (ρ : SubState (a.input × Database D DigestBits)) :
     arrivalKrausWeight (D := QReg.of (Database D DigestBits)) (fun h i r =>
@@ -152,27 +153,6 @@ theorem arrivalKrausWeight_projected_le_of_agree (setup : Setup) (memo : Bytes �
     exact zero_le
 
 open Classical in
-/-- **The charge of one arrival.** If the stock tables agree with the open tables off the joint
-points, the Kraus weight of the difference between the projected and the stock reference at an
-arrival is at most the weight of its call input outside the good projector plus four times its
-joint arrival mass. A signing arrival has no weight: both references read the signing digest in the
-same way. -/
-theorem arrivalKrausWeight_projected_le (setup : Setup) (memo : Bytes → Digest) (key : Digest)
-    (stock : List HashOutput → X → Option DigestBits)
-    (agree : ∀ served x, ¬ jointPoint setup (fun x => (address x).1) key served x →
-      stock served x = openOverlay D address setup served x)
-    (a : QueryArrival (referenceSpec X) (List HashOutput))
-    (ρ : SubState (a.input × Database D DigestBits)) :
-    arrivalKrausWeight (D := QReg.of (Database D DigestBits)) (fun h i r =>
-        projectedKraus D address setup memo h i r -
-          stockKraus D address setup memo (stock h) i r) a ρ.matrix ≤
-      potential (1 - goodProjector (projectedTargets D setup a.history))
-          (callInput a.expose (Database D DigestBits) ρ.matrix) +
-        4 * ENNReal.ofReal (jointArrivalMass setup (fun x => (address x).1) key a ρ) := by
-  rw [jointArrivalMass_eq_pointArrivalMass]
-  exact arrivalKrausWeight_projected_le_of_agree D address setup memo _ stock agree a ρ
-
-open Classical in
 /-- **Row-resolved per-key charge of the projected reference.** Fix a publicly separated setup
 and stock tables agreeing with the open tables off a set of points depending on the ledger. Run
 any program from the empty database against the projected reference. Then the Kraus weights of the
@@ -192,7 +172,7 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
     (memo : Bytes → Digest) (point : List HashOutput → X → Prop)
     (stock : List HashOutput → X → Option DigestBits)
     (agree : ∀ served x, ¬ point served x →
-      stock served x = openOverlay D address setup served x)
+      stock served x = openTableBits D address setup served x)
     {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
     (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
     let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
@@ -326,7 +306,7 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le (setup : Setup)
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     (memo : Bytes → Digest) (key : Digest) (stock : List HashOutput → X → Option DigestBits)
     (agree : ∀ served x, ¬ jointPoint setup (fun x => (address x).1) key served x →
-      stock served x = openOverlay D address setup served x)
+      stock served x = openTableBits D address setup served x)
     {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
     (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
     let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
