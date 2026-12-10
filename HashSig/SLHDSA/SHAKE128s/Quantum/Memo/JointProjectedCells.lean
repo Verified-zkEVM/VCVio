@@ -13,15 +13,16 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointFramedIncidence
 /-!
 # Row-weighted Kraus charge of the projected reference, split by message cells
 
-The averaged Kraus charge of the projected reference against a stock reference is bounded by
-`sum_projected_rankKrausWeight_average_le_rows` on three row classes of each public key. This file
+The row-weighted averaged Kraus charge of the projected reference against a stock reference
+(`sum_projected_rankKrausWeight_average_le_rows`) is stated on three row classes of each public
+key. This file
 regroups that bound into two classes:
 
 * the **separated message rows** (`separatedMessageRow`): at a publicly separated key, the rows
   whose address is a message cell (`messageCells`), the rows read by the FORS charge;
 * all other rows.
 
-The second class pays `(4 + (√2 + 2 √ε)² / (1 - ε)) ε` per unit of weight, and the first pays
+The second class pays `averagedChargeCoefficient · ε` per unit of weight, and the first pays
 `4 ε` only when the public root has a zero leading byte (`rootFrame`), with `ε = 2⁻¹ ^ 128`
 (`sum_projected_rankKrausWeight_average_le_messageCells`). At a separated key the message cells
 are exactly the message rows, and the structural and key rows lie outside them. At a key that is
@@ -32,7 +33,7 @@ direct calls (`directRowWeight`), the arrival weight of the history run is the r
 `projectedRowMass` (`historyArrivalWeight_directRowWeight_eq`). A class and its complement carry at
 most `q` for a program making at most `q` direct calls (`projectedRowMass_add_not_le`). Over
 uniformly sampled graph cells the public root has a zero leading byte with probability `2⁻⁸`
-(`sum_inv_card_mul_ite_rootFrame_le`, `rootFrame_iff_toNat_lt`).
+(`sum_inv_card_mul_ite_rootFrame_le`).
 -/
 
 public section
@@ -45,11 +46,6 @@ namespace SLHDSA.SHAKE128s.CanonicalOverlay
 open QuantumRuntime RandomizerGate
 
 /-! ## Public roots with a zero leading byte -/
-
-/-- The public root has a zero leading byte exactly when it is below `2 ^ 120`. -/
-theorem rootFrame_iff_toNat_lt (pk : PublicKey) : rootFrame pk ↔ pk.root.toNat < 2 ^ 120 := by
-  rw [rootFrame, head?_bytesBE, Option.some.injEq]
-  exact ofBitVec_extractLsb'_eq_zero_iff pk.root
 
 open Classical in
 /-- Over uniformly sampled graph cells, the public root has a zero leading byte with probability
@@ -243,37 +239,31 @@ end rows
 /-! ## Regrouping the class charges -/
 
 /-- The key-row charge `4 ε` is at most the structural-row charge
-`(4 + (√2 + 2 √ε)² / (1 - ε)) ε`, with `ε = 2⁻¹ ^ 128`. -/
+`averagedChargeCoefficient · ε`, with `ε = 2⁻¹ ^ 128`. -/
 private theorem four_div_le_rowCharge :
-    4 / 2 ^ 128 ≤ (4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) / 2 ^ 128 := by
-  have hε : (2 : ℝ)⁻¹ ^ 128 ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-  have : 0 ≤ (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128) :=
-    div_nonneg (sq_nonneg _) (by linarith)
-  gcongr
-  linarith
+    4 / 2 ^ 128 ≤ averagedChargeCoefficient / 2 ^ 128 :=
+  div_le_div_of_nonneg_right (by linarith [six_le_averagedChargeCoefficient]) (by positivity)
 
 open Classical in
 /-- **Charges by row class, regrouped by separated message rows.** The class charges of
 `sum_projected_rankKrausWeight_average_le_rows` at one setup are at most
-`(4 + (√2 + 2 √ε)² / (1 - ε)) ε` times the row mass off the separated message rows plus `4 ε`
+`averagedChargeCoefficient · ε` times the row mass off the separated message rows plus `4 ε`
 times the row mass of the separated message rows when the public root has a zero leading byte. -/
 theorem projectedRowMass_classes_le_separatedMessageRow (setup : Setup) (memo : Bytes → Digest)
     {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
     (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
     let address' : X → Bytes := fun p => (address p).1
     let rows := projectedRowMass D address setup memo I x served initial
-    ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-          2 ^ 128) * rows (structuralRow setup.pk address') +
+    ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) * rows (structuralRow setup.pk address') +
         ENNReal.ofReal (4 / 2 ^ 128) * rows (keyRow setup.pk address') +
         (if rootFrame setup.pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
           rows (messageRow setup.pk address') ≤
-      ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-          2 ^ 128) * rows (fun p => ¬ separatedMessageRow D address setup.pk p) +
+      ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
+          rows (fun p => ¬ separatedMessageRow D address setup.pk p) +
         (if rootFrame setup.pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
           rows (separatedMessageRow D address setup.pk) := by
   intro address' rows
-  set K := ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 /
-    (1 - (2 : ℝ)⁻¹ ^ 128)) / 2 ^ 128)
+  set K := ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128)
   set f := if rootFrame setup.pk then ENNReal.ofReal (4 / 2 ^ 128) else 0
   have h4 : ENNReal.ofReal (4 / 2 ^ 128) ≤ K := ENNReal.ofReal_le_ofReal four_div_le_rowCharge
   have hf : f ≤ K := by
@@ -327,7 +317,7 @@ of `sum_projected_rankKrausWeight_average_le_rows`, the Kraus weights of the pro
 against the stock reference, summed over the first `q` direct ranks and averaged over the eligible
 keys, are at most the average over the cells of
 
-* `(4 + (√2 + 2 √ε)² / (1 - ε)) ε` times the row mass off the separated message rows, and
+* `averagedChargeCoefficient · ε` times the row mass off the separated message rows, and
 * `4 ε` times the row mass of the separated message rows, only when the public root has a zero
   leading byte (`rootFrame`),
 
@@ -364,8 +354,8 @@ theorem sum_projected_rankKrausWeight_average_le_messageCells (memo : Bytes → 
           stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
         (cut ck) served start.matrix n) ≤
       ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ *
-        (ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-            2 ^ 128) * rows c (fun p => ¬ separatedMessageRow D address (setup c).pk p) +
+        (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
+            rows c (fun p => ¬ separatedMessageRow D address (setup c).pk p) +
           (if rootFrame (setup c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
             rows c (separatedMessageRow D address (setup c).pk)) := by
   intro setup keyWeight start cut rows
