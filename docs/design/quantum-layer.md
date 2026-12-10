@@ -355,7 +355,7 @@ branch, key and secret jointly with the leaf. The scalar-generation specializati
 trivial private register of a fixed-function runtime; the underlying instrument factorization
 preserves private memory for general runtimes.
 
-### 16. Auxiliary-input security remains separate
+### 14. Auxiliary-input security remains separate
 
 Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
 limits the advice retained for the online attack. It is a different model from query-bounded
@@ -372,4 +372,4 @@ Guo–Li–Liu–Zhang,
 [*Unifying Presampling via Concentration Bounds*](https://eprint.iacr.org/2020/1589), Definition 1,
 specifies unbounded preprocessing with bounded classical advice; its discussion of barriers
 to classical presampling against quantum queries is relevant when choosing that track's
-intermediate model. Neither this model nor bounded quantum advice is currently implemented.
+intermediate model. Neither this model nor bounded quantum advice is formalized here.
