@@ -54,17 +54,17 @@ abbrev serialHalfSuccessQueryCap : ℕ := 5183219916972321704
 
 /-- **Serial strong-forgery bound** for single-key, deterministic pure-mode SHAKE-128s in the
 quantum random-oracle model. The syntactic cap `q` counts classical and coherent direct hash calls
-within the finite window, and `s ≤ 2⁶⁴` counts classical signing attempts. For every
-`κ ∈ (0, 1]` the advantage is at most `(√(additiveTerm κ q s) + √(chargeTerm κ q))²` plus the
-bad-setup charge `2⁻¹²⁸ + 2⁻¹⁶⁵`.
+within the finite window, and `s ≤ 2⁶⁴` counts classical signing attempts, including rejected
+requests. For every `κ ∈ (0, 1]` the advantage is at most
+`(√(additiveTerm κ q s) + √(chargeTerm κ q))²` plus the bad-setup charge `2⁻¹²⁸ + 2⁻¹⁶⁵`.
 
 The charge term is `chargeTerm κ q = (a q + 6 (1 + κ) γ 2¹²⁸ (q + 1)) q / 2¹²⁸ · (1 + 4 / (2⁸ a))`
 with `a = averagedChargeCoefficient = 4 + (√2 + 2 · 2⁻⁶⁴)² / (1 - 2⁻¹²⁸)` and
 `γ = 20732504062 / 2¹⁶⁸`. The additive term `additiveTerm κ q s` (`Quantum/Serial/Constants.lean`)
-collects the verifier-hit and target-read charges `(2 · 3929 + 1) / 2¹²⁸`, the signing-alias
-allowance `(s + 1) / 2¹²⁸`, the final potential `Ψ` and `2 √Ψ`, and, for each of the `q + 1`
-ranks, the ledger deviation, the harmonic guard reserve and the live terminal `2⁻⁹¹`, plus the
-load-guard mass `2 / 2⁶⁰ + 5 q / 2¹²⁸`.
+collects the verifier-hit and target-read charges `2 · 3929 / 2¹²⁸` with one more `2⁻¹²⁸` of
+slack, the signing-alias allowance `(s + 1) / 2¹²⁸`, the final potential `Ψ = potentialTerm q` and
+`2 √Ψ`, and, for each of the `q + 1` ranks, the ledger deviation, the harmonic guard reserve and
+the live terminal `2⁻⁹¹`, plus the load-guard mass `2 / 2⁶⁰ + 5 q / 2¹²⁸`.
 
 "Serial" names the proof's single comparison over the run, not a restriction on the adversary,
 whose type is that of `slhDsa_qrom_sufCma_le`.

@@ -25,9 +25,9 @@ direct-call cap `q` (`deferredRows_add_not_le`).
 The direct-call charge sum `directChargeSum` is the cell average of the row-weighted Kraus charge
 of `sum_projected_rankKrausWeight_average_le_messageCells`: `averagedChargeCoefficient · ε` on the
 rows outside the separated message cells and `4 ε` on the separated message cells when the public
-root has a zero leading byte. Its tape average is at most `q ε averagedChargeCoefficient` times
-the average deferred mass of the rows outside the message cells (`otherRowMass`) plus
-`4 q ε · 2⁻⁸` (`lintegral_directChargeSum_le`).
+root has a zero leading byte. The tape average of `q` times it is at most
+`q ε averagedChargeCoefficient` times the average deferred mass of the rows outside the message
+cells (`otherRowMass`) plus `4 q² ε · 2⁻⁸` (`lintegral_directChargeSum_le`).
 -/
 
 public section
@@ -168,7 +168,9 @@ theorem messageRowMass_add_otherRowMass_le (seed : Digest) (pad : Padding) {q s 
     _ = q := by rw [ENNReal.tsum_mul_right, tsum_cellWeight, one_mul]
 
 open Classical in
-/-- **The tape average of the direct-call charge sum.** -/
+/-- **The tape average of `q` times the direct-call charge sum.** It is at most
+`q ε averagedChargeCoefficient` times the averaged other-row mass plus `4 q² ε · 2⁻⁸`, written
+`q ε a · q · 4 / (2⁸ a)`. -/
 theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) :
     let : MeasurableSpace (suffixes a → HashOutput) := ⊤
