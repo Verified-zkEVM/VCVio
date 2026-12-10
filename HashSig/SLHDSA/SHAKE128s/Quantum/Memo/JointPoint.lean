@@ -352,7 +352,7 @@ history and the point. The runtime register `D` is not read. -/
 open Classical in
 /-- Diagonal query weight, at the arrival's history, on either a hidden-value guess or the
 off-prefix PRF key. The runtime register `D` is not read. -/
-noncomputable def jointArrivalMass {D : Type*} [Fintype D] (setup : Setup)
+@[expose] noncomputable def jointArrivalMass {D : Type*} [Fintype D] (setup : Setup)
     (address : X → Bytes) (key : Digest) (a : QueryArrival (referenceSpec X) (List HashOutput))
     (ρ : SubState (a.input × D)) : ℝ :=
   ∑ point, if jointPoint setup address key a.history point then arrivalWeight a ρ point else 0
