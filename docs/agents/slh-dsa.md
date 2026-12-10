@@ -66,7 +66,10 @@ those signature bytes for that request. `QuantumGame.advantage` gives the probab
 
 The security theorem requires `Program.Within` for every public key. The predicate checks both
 caps on every continuation. `Fits` checks the byte length of each classical direct hash input
-on every possible branch.
+on every possible branch. `QuantumGame.boundedEmbedding` places any classical adversary with the
+two caps in the game, with the same winning probability and the window
+`QuantumGame.classicalWindow`. For classical adversaries `slhDsa_sufCma_le` gives the stronger
+bound.
 The proof guide connects the game to the table comparisons, forgery classification, and FORS
 coverage bound.
 [Proof guide](../design/slh-dsa-qrom-suf-cma.md)

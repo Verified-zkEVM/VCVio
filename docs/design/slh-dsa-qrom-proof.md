@@ -494,21 +494,22 @@ conjectures of the component-reduction approach concern separate games.
 
 ## Classical adversaries with syntactic caps
 
-A separate corollary transfers the bound to the classical game. Given a
-classical program, terminate on a signing reply with an invalid signature
-length. The signer returns either a rejection or exactly 7,856 bytes, so
-this restriction preserves the entire counted execution with the honest signer.
-It also preserves the syntactic caps. Each replaced continuation stops
-immediately.
+`QuantumGame.boundedEmbedding` places a classical adversary in the quantum game as one
+classical block. A signing reply with an invalid length ends the block with the empty
+forgery. The signer returns either a rejection or exactly 7,856 bytes, so this check
+leaves every honest execution unchanged, and `advantage_boundedEmbedding` equates the two
+winning probabilities. Each stopped continuation makes no further calls, so
+`within_boundedEmbedding` keeps both syntactic caps.
 
-The remaining replies to a signing call form a finite set. All uniform
-draws and hash replies also have finite carriers. Induction over the program
-then bounds the lengths of its direct inputs by a finite maximum. A second
-maximum over the fixed-size public keys gives a common window. This includes
-programs that combine a signature with other data before hashing.
+The remaining replies to a signing call form a finite set. Uniform draws, hash replies
+and public keys also range over finite sets. The window `QuantumGame.classicalWindow`
+is therefore a finite maximum: the largest direct hash input along any path of the
+adversary on which every signing reply passes the check. This includes programs that
+combine a signature with other data before hashing.
 
-Lean proves the embedding in `exists_boundedClassicalEmbedding`.
-The corollary `slhDsa_qrom_sufCma_classical_27` inherits the benchmark
-from the quantum theorem with no caller-supplied byte window.
-[Finite-window embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/ClassicalWindow.lean) ·
-[Classical corollary](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumClassicalTransfer.lean)
+With the embedding, the quantum theorems apply to every classical adversary that
+satisfies the two caps, with no caller-supplied window. For classical adversaries the
+classical theorem `slhDsa_sufCma_le` gives the stronger bound: at the benchmark caps the
+quantum theorem gives `2⁻²⁷` and the classical theorem gives `2⁻⁶²`.
+[Bounded embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/ClassicalWindow.lean) ·
+[Both bounds for a classical adversary](../../HashSigTest/SLHDSA/QuantumClassicalEmbedding.lean)

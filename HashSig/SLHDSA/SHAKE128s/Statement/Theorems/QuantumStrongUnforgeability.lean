@@ -137,7 +137,8 @@ Each classical block of the adversary proves `QuantumGame.Fits B`: every direct 
 has at most `B` bytes at every possible oracle and signing reply, including replies the
 honest signer never returns. A program that hashes a signing reply, or data derived from
 one, without first bounding its length is therefore outside the theorem. Checking the
-reply length before hashing restores a finite window.
+reply length before hashing restores a finite window. `QuantumGame.boundedEmbedding` adds
+this check to any classical adversary and keeps its winning probability and both caps.
 See `slhDsa_qrom_sufCma_le_closed` for a formula at other budgets. -/
 theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
