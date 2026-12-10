@@ -188,7 +188,7 @@ theorem forsHarmonicBound_direct_le (hκ : κ ∈ Set.Ioc 0 1)
   push_cast
   have hHt : (harmonic (t + 1) : ℝ) = harmonic t + 1 / ((t : ℝ) + 1) := by
     rw [harmonic_succ]; push_cast; ring
-  have hq1 : (harmonic (t + 1) : ℝ) ≤ harmonic q := Rat.cast_le.mpr (harmonic_le_harmonic ht)
+  have hq1 : (harmonic (t + 1) : ℝ) ≤ harmonic q := Rat.cast_le.mpr (harmonic_mono ht)
   have hL : (0 : ℝ) ≤ liveScale := by rw [liveScale_eq]; positivity
   have hr : 0 ≤ kappaGuardRate κ := kappaGuardRate_nonneg hκ.1
   have hres : 0 ≤ kappaGuardRate κ * ((harmonic q : ℝ) - harmonic (t + 1)) + liveScale := by
@@ -505,7 +505,7 @@ theorem guardedFreshCoveredFinish_le_forsHarmonicValue (hκ : κ ∈ Set.Ioc 0 1
   have hr : 0 ≤ kappaGuardRate κ := kappaGuardRate_nonneg hκ.1
   have hres : liveScale ≤ kappaGuardRate κ * ((harmonic q : ℝ) - harmonic t) + liveScale := by
     have := sub_nonneg.mpr
-      (show (harmonic t : ℝ) ≤ harmonic q from Rat.cast_le.mpr (harmonic_le_harmonic ht))
+      (show (harmonic t : ℝ) ≤ harmonic q from Rat.cast_le.mpr (harmonic_mono ht))
     nlinarith
   generalize freshCoveredFinish D setup U y h ρ.matrix = F at *
   generalize potential (kappaDatabaseScoreFactor κ liveParse 2 (s - h.length)

@@ -14,15 +14,15 @@ import all HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointPoint
 /-!
 # Row-weighted averaged Kraus charge of the projected reference
 
-The averaged Kraus charge of the projected reference against a stock reference
-(`sum_projected_rankKrausWeight_average_le`) is resolved by the rows of the direct calls. The stock
-tables here agree with the open tables off the framed joint points (`framedJointPoint`), whose
-key part sits only on inputs with a zero frame byte. The direct rows of each public key fall into
-three classes (`structuralRow`, `keyRow`, `messageRow`), and the projected reference carries the
+The Kraus weights of the difference between the projected reference (`projectedKraus`) and a stock
+reference (`stockKraus`), averaged over uniformly sampled graph cells and memo slice keys, are
+bounded by the rows of the direct calls. The stock tables agree with the open tables off the
+framed joint points (`framedJointPoint`), whose key part sits only on inputs with a zero frame
+byte. The direct rows of each public key fall into three classes (`structuralRow`, `keyRow`, `messageRow`), and the projected reference carries the
 weights `projectedRowMass` on them, which add up to at most `q` for a program making at most `q`
 direct calls (`projectedRowMass_add_add_le`).
 
-* **Structural rows** pay `(4 + (√2 + 2 √ε)² / (1 - ε)) ε` per unit of weight: the transition
+* **Structural rows** pay `averagedChargeCoefficient · ε` per unit of weight: the transition
   constant at parents with a target, the release constant at unreleased parents, and four times
   the hidden-cell incidence on rows named by the locator.
 * **Key rows** pay `4 ε`: four times the incidence of a uniform memo slice key on framed inputs.
@@ -33,9 +33,7 @@ Here `ε = 2⁻¹ ^ 128`. The per-key bound is `tsum_rankKrausWeight_add_release
 the incidences average over graph cells and memo keys (`expect_projectedFramedArrivalMass_le`),
 each stopped run being dominated row by row by the unstopped one
 (`pointArrivalMass_stopBeforeQuery_le`). The averaged statement is
-`sum_projected_rankKrausWeight_average_le_rows`; averaging the message charge over the cells
-(`sum_inv_card_mul_ite_rootFrame_mul_le`) leaves `4 ε q / 2 ^ 8` for the message rows
-(`sum_projected_rankKrausWeight_average_le_rows_add`).
+`sum_projected_rankKrausWeight_average_le_rows`.
 -/
 
 public section
@@ -113,7 +111,7 @@ open Classical in
 /-- **Charges by row class.** At an arrival of the projected reference of a setup, the framed
 joint incidence `4 ε` on the support of the framed joint points, the transition charge at
 parents with a target and the release charge at unreleased parents add up to at most
-`(4 + (√2 + 2 √ε)² / (1 - ε)) ε` on the structural rows, `4 ε` on the key rows, and `4 ε` on the
+`averagedChargeCoefficient · ε` on the structural rows, `4 ε` on the key rows, and `4 ε` on the
 message rows when the public root has a zero leading byte, with `ε = 2⁻¹ ^ 128`. -/
 theorem framedCharge_add_directCharge_le (setup : Setup)
     (a : QueryArrival (referenceSpec X) (List HashOutput))
@@ -123,7 +121,7 @@ theorem framedCharge_add_directCharge_le (setup : Setup)
         (pointArrivalMass (fun _ => framedChargeRow setup.pk address') a ρ) +
       directCharge D address setup a.history a.port
         (callInput a.expose (Database D DigestBits) ρ.matrix) ≤
-    ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) / 2 ^ 128) *
+    ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
         ENNReal.ofReal (pointArrivalMass (fun _ => structuralRow setup.pk address') a ρ) +
       ENNReal.ofReal (4 / 2 ^ 128) *
         ENNReal.ofReal (pointArrivalMass (fun _ => keyRow setup.pk address') a ρ) +
@@ -135,9 +133,9 @@ theorem framedCharge_add_directCharge_le (setup : Setup)
   set T := transitionConstant
   set R := releaseConstant
   have hc : 0 ≤ c := by positivity
-  have hcs : (4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) / 2 ^ 128 =
+  have hcs : averagedChargeCoefficient / 2 ^ 128 =
       c + T := by
-    simp only [c, T, transitionConstant]
+    simp only [averagedChargeCoefficient, c, T, transitionConstant]
     rw [inv_pow]
     field_simp
   have hT : 0 ≤ T := transitionConstant_nonneg
@@ -194,7 +192,7 @@ seed). Let the stock tables agree with the open tables off the framed joint poin
 `q` direct calls, the Kraus weights of the difference between the projected and the stock
 reference, summed over the first `q` direct ranks, are at most the average over the cells of
 
-* `(4 + (√2 + 2 √ε)² / (1 - ε)) ε` times the row mass of the structural rows,
+* `averagedChargeCoefficient · ε` times the row mass of the structural rows,
 * `4 ε` times the row mass of the key rows, and
 * `4 ε` times the row mass of the message rows, only when the public root has a zero leading
   byte (`rootFrame`),
@@ -232,8 +230,8 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
           stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
         (cut ck) served start.matrix n) ≤
       ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ *
-        (ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-            2 ^ 128) * rows c (structuralRow (setup c).pk address') +
+        (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
+            rows c (structuralRow (setup c).pk address') +
           ENNReal.ofReal (4 / 2 ^ 128) * rows c (keyRow (setup c).pk address') +
           (if rootFrame (setup c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
             rows c (messageRow (setup c).pk address')) := by
@@ -409,8 +407,8 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
       ← ENNReal.ofReal_mul (by norm_num)]
     ring_nf
   have hpoint (c : Cells) : ∑' n, (4 * ENNReal.ofReal (Jo c n / 2 ^ 128) + dc c (orig c n)) ≤
-      ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-          2 ^ 128) * rows c (structuralRow (setup c).pk address') +
+      ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
+          rows c (structuralRow (setup c).pk address') +
         ENNReal.ofReal (4 / 2 ^ 128) * rows c (keyRow (setup c).pk address') +
         (if rootFrame (setup c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
           rows c (messageRow (setup c).pk address') := by
@@ -453,59 +451,5 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
         refine Finset.sum_congr rfl fun c _ => ?_
         rw [tsum_add, ENNReal.tsum_mul_left]
     _ ≤ _ := Finset.sum_le_sum fun c _ => mul_le_mul_right (hpoint c) _
-
-open Classical in
-/-- **Row-weighted averaged Kraus charge, message rows averaged out.** Under the hypotheses of
-`sum_projected_rankKrausWeight_average_le_rows`, the Kraus weights summed over the first `q`
-direct ranks are at most the average over the cells of
-`(4 + (√2 + 2 √ε)² / (1 - ε)) ε` times the row mass of the structural rows plus `4 ε` times the
-row mass of the key rows, plus `4 ε q / 2 ^ 8`: the public root has a zero leading byte on a
-`2⁻⁸` fraction of the cells, and the message rows carry at most `q`. The message term spends the
-whole budget `q` on the message rows by this sup bound; a caller sharing `q` between the row
-classes uses `sum_projected_rankKrausWeight_average_le_rows` together with
-`projectedRowMass_add_add_le`. -/
-theorem sum_projected_rankKrausWeight_average_le_rows_add (memo : Bytes → Digest)
-    (seed : Digest) (padding : Padding)
-    (stockOverlay : Digest → Setup → List HashOutput → X → Option DigestBits)
-    (agree : ∀ key c h x, key ≠ seed →
-      ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
-        stockOverlay key ⟨seed, seed, (c, padding)⟩ h x =
-          openOverlay D address ⟨seed, seed, (c, padding)⟩ h x)
-    {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
-    (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
-    (stop : Digest → (referenceSpec X).Port → List HashOutput → Bool)
-    (served : List HashOutput) (initial : SubState A) (q : ℕ)
-    (cap : ∀ pk, (x pk).IsQueryBoundAt (.inl ()) q) (eligible : Cells → Digest → Prop)
-    (good : ∀ c k, eligible c k → (⟨k, seed, (c, padding)⟩ : Setup).Good) :
-    let setup := fun c : Cells => (⟨seed, seed, (c, padding)⟩ : Setup)
-    let address' : X → Bytes := fun p => (address p).1
-    let keyWeight := fun ck : Cells × Digest =>
-      if eligible ck.1 ck.2 then
-        (Fintype.card Cells : ℝ≥0∞)⁻¹ * (Fintype.card Digest : ℝ≥0∞)⁻¹
-      else 0
-    let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
-    let cut := fun ck : Cells × Digest => (x (setup ck.1).pk).stopBeforeQuery (fun _ _ h => h)
-      (referenceLedger X) (stop ck.2) served
-    let rows := fun (c : Cells) (row : X → Prop) =>
-      projectedRowMass D address (setup c) memo I (x (setup c).pk) served initial row
-    (∑ n ∈ Finset.range q, ∑' ck, keyWeight ck *
-      rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
-        (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
-        (s₀ := projectedSteps D address (setup ck.1) memo)
-        (fun h i r => projectedKraus D address (setup ck.1) memo h i r -
-          stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
-        (cut ck) served start.matrix n) ≤
-      (∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ *
-        (ENNReal.ofReal ((4 + (√2 + 2 * √((2 : ℝ)⁻¹ ^ 128)) ^ 2 / (1 - (2 : ℝ)⁻¹ ^ 128)) /
-            2 ^ 128) * rows c (structuralRow (setup c).pk address') +
-          ENNReal.ofReal (4 / 2 ^ 128) * rows c (keyRow (setup c).pk address'))) +
-        ENNReal.ofReal (4 / 2 ^ 128) * q / 2 ^ 8 := by
-  intro setup address' keyWeight start cut rows
-  refine (sum_projected_rankKrausWeight_average_le_rows D address memo seed padding stockOverlay
-    agree I x stop served initial q cap eligible good).trans ?_
-  simp only [mul_add, Finset.sum_add_distrib]
-  refine add_le_add le_rfl (sum_inv_card_mul_ite_rootFrame_mul_le seed padding _ _ _ fun c => ?_)
-  exact le_add_self.trans (projectedRowMass_add_add_le D address (setup c) memo (setup c).pk I
-    (x (setup c).pk) served initial (cap _))
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

@@ -343,16 +343,6 @@ noncomputable def projectedLiveCharge (s : ℕ) : NonceCache → ProjectedWeight
   fun c h i σ => ENNReal.ofReal (liveMean (s - h.length) h) *
     directRowWeight D (fun x => address x ∈ messageEligible D setup.pk c) h i σ
 
-/-- The live charge is the live ledger mean times the eligible row weight. -/
-theorem projectedLiveCharge_apply (s : ℕ) (c : NonceCache) (h : List HashOutput)
-    (i : (referenceSpec (QuantumGame.Address B)).Port)
-    (σ : Matrix ((referenceSpec (QuantumGame.Address B)).In i × Database D DigestBits)
-      ((referenceSpec (QuantumGame.Address B)).In i × Database D DigestBits) ℂ) :
-    projectedLiveCharge D address setup s c h i σ = ENNReal.ofReal (liveMean (s - h.length) h) *
-      directRowWeight D (fun x => address x ∈ messageEligible D setup.pk c) h i σ := by
-  unfold projectedLiveCharge
-  rfl
-
 /-- A direct call pays the live ledger mean times its eligible row weight. -/
 @[simp]
 theorem projectedLiveCharge_inl (s : ℕ) (c : NonceCache) (h : List HashOutput) (u : Unit)

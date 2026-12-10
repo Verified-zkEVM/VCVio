@@ -237,7 +237,7 @@ theorem run₂_stockPort_additiveOracleRuntime
 and a key, the direct table of `run₂_stockPort_additiveOracleRuntime` is the full canonical table
 of the framed patch of the decoded base table. Signing still reads the reference oracle over the
 decoded base table itself; at a request that is not a signing alias of the key, it agrees with
-signing over the framed patch (`signingResult_reference_framedPatch_eq`). -/
+signing over the framed patch (`signingResult_reference_eq_of_signingAlias_eq_false`). -/
 theorem run₂_stockPort_framedStockOverlay (tape : Bytes → HashOutput) (key : Digest)
     (H : D → DigestBits) (served : List HashOutput)
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))

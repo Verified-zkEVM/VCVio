@@ -18,7 +18,8 @@ A direct call of the FORS budget is charged the live ledger mean `liveMean (s - 
 weight of its input on the message-digest eligible rows (`projectedLiveCharge`). This file bounds
 the deferred projected run of that charge, stopped at the load guard, by the exact ideal mean
 `μ₀ = liveMean s []` times the run of the message-cell row weight (`directRowWeight`), plus `q`
-times a deviation rate `2 √(ledgerVariance s) + kappaReserve 1 · 2⁻⁹¹ · q / 2¹²⁸`
+times `2 √(ledgerVariance s) + occupancyReserveRate · q`, where
+`occupancyReserveRate = kappaReserve 1 · 2⁻⁹¹ / 2¹²⁸`
 (`deferredProjectedRun_projectedLiveCharge_le`). The second term is the occupancy reserve: each of
 the `q` direct calls may add one occupied database record, and a fresh signing nonce meets a given
 record with probability `2⁻¹²⁸`, at a cost of at most `kappaReserve 1 · 2⁻⁹¹` to the `κ = 1` score.
@@ -188,10 +189,11 @@ end charges
 noncomputable def deviationScore (s : ℕ) (h : List HashOutput) : ℝ :=
   scaledKappaScore 1 (1 / 2 ^ 91) (ledgerExcess s (s - h.length) (servedDisclosures h))
 
-/-- The occupancy reserve rate of the deviation value per unsigned digest address. -/
-noncomputable def deviationRate : ℝ := kappaReserve 1 * (1 / 2 ^ 91) / Fintype.card Digest
+/-- The occupancy reserve rate `kappaReserve 1 · 2⁻⁹¹ / 2¹²⁸` of the deviation value: its charge
+per occupied database record that a fresh signing nonce may meet. -/
+noncomputable def occupancyReserveRate : ℝ := kappaReserve 1 * (1 / 2 ^ 91) / Fintype.card Digest
 
-theorem deviationRate_nonneg : 0 ≤ deviationRate :=
+theorem occupancyReserveRate_nonneg : 0 ≤ occupancyReserveRate :=
   div_nonneg (mul_nonneg (kappaReserve_nonneg one_pos) (by norm_num)) (Nat.cast_nonneg _)
 
 private theorem le_scaledKappaScore_one {x : ℝ} (hx : 0 ≤ x) (hb : x ≤ 1 / 2 ^ 91) :
@@ -211,7 +213,7 @@ noncomputable def deviationPotential {pk : PublicKey} {S : Finset Bytes}
     (scope : SigningScope D pk S) (q s : ℕ) {A : QReg} (c : NonceCache) (h : List HashOutput)
     (ρ : SubState (A × Database D DigestBits)) : ℝ≥0∞ :=
   ENNReal.ofReal (deviationScore s h) * ENNReal.ofReal ρ.matrix.trace.re +
-    ENNReal.ofReal deviationRate *
+    ENNReal.ofReal occupancyReserveRate *
       (QuantumRuntime.potential (occupancyFactor (Y := DigestBits) (scope.unsigned c)) ρ.matrix +
         q * ENNReal.ofReal ρ.matrix.trace.re)
 
@@ -272,7 +274,7 @@ theorem deviationValue_direct_le
   rw [hq]
   generalize ((q - (t + 1) : ℕ) : ℝ≥0∞) = n at *
   generalize ENNReal.ofReal (deviationScore s h) = a at *
-  generalize ENNReal.ofReal deviationRate = r
+  generalize ENNReal.ofReal occupancyReserveRate = r
   generalize ENNReal.ofReal post.matrix.trace.re = T' at *
   generalize ENNReal.ofReal ρ.matrix.trace.re = T at *
   generalize QuantumRuntime.potential (occupancyFactor (Y := DigestBits) (scope.unsigned c))
@@ -314,18 +316,19 @@ theorem deviationValue_relabel_le {pk : PublicKey} {S : Finset Bytes}
 
 private theorem ofReal_databaseWeight_add_occupied (mask : Finset D) {x : ℝ} (hx : 0 ≤ x)
     {A : QReg} (σ : SubState (A × Database D DigestBits)) :
-    ENNReal.ofReal (databaseWeight (fun db => x + deviationRate * occupiedCount mask db)
+    ENNReal.ofReal (databaseWeight (fun db => x + occupancyReserveRate * occupiedCount mask db)
         σ.matrix) =
-      ENNReal.ofReal x * ENNReal.ofReal σ.matrix.trace.re + ENNReal.ofReal deviationRate *
+      ENNReal.ofReal x * ENNReal.ofReal σ.matrix.trace.re + ENNReal.ofReal occupancyReserveRate *
         QuantumRuntime.potential (occupancyFactor (Y := DigestBits) mask) σ.matrix := by
-  have split : databaseWeight (fun db => x + deviationRate * occupiedCount mask db) σ.matrix =
+  have split :
+      databaseWeight (fun db => x + occupancyReserveRate * occupiedCount mask db) σ.matrix =
       databaseWeight (fun _ => x) σ.matrix +
-        deviationRate * databaseWeight (occupiedCount mask) σ.matrix := by
+        occupancyReserveRate * databaseWeight (occupiedCount mask) σ.matrix := by
     rw [databaseWeight_add, databaseWeight_const_mul]
   rw [split, ENNReal.ofReal_add (databaseWeight_nonneg _ (fun _ => hx) σ.posSemidef)
-    (mul_nonneg deviationRate_nonneg (databaseWeight_nonneg _ (occupiedCount_nonneg mask)
+    (mul_nonneg occupancyReserveRate_nonneg (databaseWeight_nonneg _ (occupiedCount_nonneg mask)
       σ.posSemidef)), databaseWeight_const, ENNReal.ofReal_mul hx,
-    ENNReal.ofReal_mul deviationRate_nonneg,
+    ENNReal.ofReal_mul occupancyReserveRate_nonneg,
     ofReal_databaseWeight_eq_potential _ (occupiedCount_nonneg mask)]
   rfl
 
@@ -357,8 +360,8 @@ theorem deviationValue_fresh_le {S : Finset Bytes} (scope : SigningScope D setup
   have ha : ∀ r y db, 0 ≤ after r y db := fun _ y _ =>
     (ledgerExcess_nonneg ..).trans (le_scaledKappaScore_one (ledgerExcess_nonneg ..) (hcap y))
   have contract := deferredSigningWeight_le_of_freshReadWeight inside setup m W e c h valid
-    (scope.raw f.val f.property) mask S mem absent ρ deviationRate after
-    (fun _ => deviationScore s h) deviationRate_nonneg ha (fun σ hσ => by
+    (scope.raw f.val f.property) mask S mem absent ρ occupancyReserveRate after
+    (fun _ => deviationScore s h) occupancyReserveRate_nonneg ha (fun σ hσ => by
       apply freshReadWeight_add_occupancy_le addr mask (scope.signingFamily_mem_unsigned c f absent)
         after (fun _ => deviationScore s h) (kappaReserve 1 * (1 / 2 ^ 91)) _ hσ
       intro _ _ v
@@ -370,11 +373,12 @@ theorem deviationValue_fresh_le {S : Finset Bytes} (scope : SigningScope D setup
   have first : (withSigningNonce S c (some f.val) fun c' => ∑' z : SigningResult,
       (ENNReal.ofReal (deviationScore s (referenceLedger (QuantumGame.Address B) (.inr m) z h)) *
           ENNReal.ofReal (deferredPortPost inside setup (.inr m) W e c' h ρ z).matrix.trace.re +
-        ENNReal.ofReal deviationRate * QuantumRuntime.potential
+        ENNReal.ofReal occupancyReserveRate * QuantumRuntime.potential
           (occupancyFactor (Y := DigestBits) (scope.unsigned c'))
           (deferredPortPost inside setup (.inr m) W e c' h ρ z).matrix)) =
       deferredSigningWeight inside setup m W e c h S f.val (signingDigestScore fun r y db =>
-        after r y db + deviationRate * occupiedCount (mask \ Finset.univ.map addr) db) ρ := by
+        after r y db + occupancyReserveRate * occupiedCount (mask \ Finset.univ.map addr) db)
+        ρ := by
     rw [deferredSigningWeight_eq, withSigningNonce_fresh mem absent,
       withSigningNonce_fresh mem absent]
     refine tsum_congr fun v => congrArg (_ * ·) (tsum_congr fun z => ?_)
@@ -411,10 +415,10 @@ theorem deviationValue_fresh_le {S : Finset Bytes} (scope : SigningScope D setup
           (ENNReal.ofReal (deviationScore s
               (referenceLedger (QuantumGame.Address B) (.inr m) z h)) *
               ENNReal.ofReal (deferredPortPost inside setup (.inr m) W e c' h ρ z).matrix.trace.re +
-            ENNReal.ofReal deviationRate * QuantumRuntime.potential
+            ENNReal.ofReal occupancyReserveRate * QuantumRuntime.potential
               (occupancyFactor (Y := DigestBits) (scope.unsigned c'))
               (deferredPortPost inside setup (.inr m) W e c' h ρ z).matrix)) +
-        ENNReal.ofReal deviationRate * q * (withSigningNonce S c (some f.val) fun c' =>
+        ENNReal.ofReal occupancyReserveRate * q * (withSigningNonce S c (some f.val) fun c' =>
           ∑' z : SigningResult,
             ENNReal.ofReal
               (deferredPortPost inside setup (.inr m) W e c' h ρ z).matrix.trace.re) := by
@@ -472,18 +476,19 @@ theorem deviationValue_init_le {pk : PublicKey} {S : Finset Bytes} (scope : Sign
     linarith [bounds.2, ledgerExcess_start_le s]
   have trace : ENNReal.ofReal (σ.prod (compressedRuntime D DigestBits).init).matrix.trace.re ≤ 1 :=
     ENNReal.ofReal_le_one.mpr (σ.prod (compressedRuntime D DigestBits).init).trace_re_le_one
-  have rate : deviationRate = kappaReserve 1 * (1 / 2 ^ 91) / 2 ^ 128 := by
-    rw [deviationRate, show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
+  have rate : occupancyReserveRate = kappaReserve 1 * (1 / 2 ^ 91) / 2 ^ 128 := by
+    rw [occupancyReserveRate, show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _,
       Nat.cast_pow, Nat.cast_ofNat]
   have nonneg : 0 ≤ 2 * √(ledgerVariance s) := by positivity
   unfold deviationValue deviationPotential
   rw [occupancyPotential_init_eq_zero, zero_add, Nat.sub_zero]
   calc _ ≤ (q : ℝ≥0∞) * (ENNReal.ofReal (2 * √(ledgerVariance s)) * 1 +
-          ENNReal.ofReal deviationRate * (q * 1)) := by
+          ENNReal.ofReal occupancyReserveRate * (q * 1)) := by
         gcongr
     _ = _ := by
-        rw [mul_one, mul_one, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul deviationRate_nonneg,
-          ← ENNReal.ofReal_add nonneg (mul_nonneg deviationRate_nonneg (Nat.cast_nonneg _)),
+        rw [mul_one, mul_one, ← ENNReal.ofReal_natCast,
+          ← ENNReal.ofReal_mul occupancyReserveRate_nonneg,
+          ← ENNReal.ofReal_add nonneg (mul_nonneg occupancyReserveRate_nonneg (Nat.cast_nonneg _)),
           ← ENNReal.ofReal_mul (Nat.cast_nonneg _), rate]
         ring_nf
 
@@ -491,8 +496,8 @@ include inside in
 /-- **The live charge of the deferred projected run.** On a publicly separated setup, a program
 with at most `q` direct calls and at most `s ≤ 2⁶⁴` signing requests, run from an empty cache,
 ledger and database and stopped at the load guard, pays the live charge at most
-`μ₀ = liveMean s []` times the unstopped run of the message-cell row weight, plus `q` times the
-deviation rate `2 √(ledgerVariance s) + kappaReserve 1 · 2⁻⁹¹ · q / 2¹²⁸`. -/
+`μ₀ = liveMean s []` times the unstopped run of the message-cell row weight, plus `q` times
+`2 √(ledgerVariance s) + kappaReserve 1 · 2⁻⁹¹ · q / 2¹²⁸`. -/
 theorem deferredProjectedRun_projectedLiveCharge_le
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     {S : Finset Bytes} (scope : SigningScope D setup.pk S) {q s : ℕ} (hs : s ≤ 2 ^ 64)
