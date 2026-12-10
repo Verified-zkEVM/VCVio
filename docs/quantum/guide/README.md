@@ -32,12 +32,12 @@ The layer is the subject of issue #706. Open questions and planned work are in
   query budgets, sequentialization and combs.
 * [5-qrom](5-qrom.md) — Classical queries, Deutsch's algorithm and the QROM; parallel rounds,
   private uniform coins, classical and compressed execution bridges, parallel reprogramming,
-  marked search, fixed-target preimage search, complete raw-table encodings, exact finite-window
-  rank security.
+  marked search, fixed-target preimage search.
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
-  shared oracle memory and key-only recovery experiments.
+  shared oracle memory and key-only recovery experiments; the exact pointer-chain encoding over
+  finite byte windows, with complete raw-table encodings.
 
 ## The layers
 
