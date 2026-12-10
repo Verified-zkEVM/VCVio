@@ -10,11 +10,19 @@ import HashSig.SLHDSA.SHAKE128s.Encoding
 import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Recorded
 
 /-!
-# Finite direct-query windows for classical SHAKE-128s adversaries
+# Bounded embedding of classical SHAKE-128s adversaries
 
-An honest signer returns no signature or a fixed-length byte string. A classical adversary
-can terminate on other replies. The resulting program has a finite direct-query window and
-preserves the counted executions and the syntactic query bounds.
+`QuantumGame.boundedEmbedding` places a classical adversary for the FIPS 205 signature game
+in the quantum game. It runs the adversary as one classical block. A signing reply that is
+neither a rejection nor 7,856 bytes ends the run with the empty forgery. The honest signer
+never returns such a reply. The block therefore satisfies `QuantumGame.Fits` at the byte
+window `QuantumGame.classicalWindow`, which is computed from the adversary itself.
+
+The embedding keeps both syntactic query caps (`QuantumGame.within_boundedEmbedding`) and
+the strong-forgery probability (`QuantumGame.advantage_boundedEmbedding`). The quantum
+theorems therefore apply to every classical adversary with the two caps, with no
+caller-supplied window. For classical adversaries the direct classical bound
+`SLHDSA.SHAKE128s.slhDsa_sufCma_le` is stronger.
 -/
 
 public section
@@ -46,6 +54,7 @@ private instance (index : Calls.Domain) : DecidablePred (validReply index) := by
       change Decidable (bytes.length = 7856)
       infer_instance
 
+/-- Run `program`, ending with `fallback` after the first reply that fails `validReply`. -/
 private noncomputable def restrictReplies {α : Type}
     (fallback : α) (program : OracleComp Calls α) : OracleComp Calls α :=
   program.recOn pure fun index _ next => (liftM (Calls.query index)) >>= fun reply =>
@@ -106,6 +115,30 @@ private def directInputLength : Calls.Domain → ℕ
   | .inl (.inr input) => input.length
   | _ => 0
 
+/-- The largest direct hash input length on any path of `program` whose replies all satisfy
+`validReply`. -/
+private noncomputable def replyWindow {α : Type} (program : OracleComp Calls α) : ℕ :=
+  program.recOn (fun _ => 0) fun index _ next =>
+    max (directInputLength index)
+      (⨆ reply : {reply : Calls.Range index // validReply index reply}, next reply.val)
+
+private theorem replyWindow_query_bind {α : Type} (index : Calls.Domain)
+    (next : Calls.Range index → OracleComp Calls α) :
+    replyWindow (liftM (Calls.query index) >>= next) =
+      max (directInputLength index)
+        (⨆ reply : {reply : Calls.Range index // validReply index reply},
+          replyWindow (next reply.val)) :=
+  rfl
+
+private theorem replyWindow_le_of_valid {α : Type} (index : Calls.Domain)
+    (next : Calls.Range index → OracleComp Calls α) (reply : Calls.Range index)
+    (valid : validReply index reply) :
+    replyWindow (next reply) ≤ replyWindow (liftM (Calls.query index) >>= next) := by
+  have := finite_validReply index
+  rw [replyWindow_query_bind]
+  exact le_max_of_le_right (le_ciSup (f := fun reply : {reply // validReply index reply} =>
+    replyWindow (next reply.val)) (Set.finite_range _).bddAbove ⟨reply, valid⟩)
+
 private theorem fits_mono {α : Type} (program : OracleComp Calls α) {A B : ℕ}
     (fits : Fits A program) (h : A ≤ B) : Fits B program := by
   refine fits.mono ?_
@@ -114,32 +147,23 @@ private theorem fits_mono {α : Type} (program : OracleComp Calls α) {A B : ℕ
   · exact allowed.trans h
   · trivial
 
-private theorem exists_fits_restrictReplies {α : Type}
-    (fallback : α) (program : OracleComp Calls α) :
-    ∃ B, Fits B (restrictReplies fallback program) := by
+private theorem fits_restrictReplies {α : Type} (fallback : α) (program : OracleComp Calls α) :
+    Fits (replyWindow program) (restrictReplies fallback program) := by
   induction program using OracleComp.inductionOn with
-  | pure value => exact ⟨0, allQueriesSatisfy_pure _ _⟩
+  | pure value => exact allQueriesSatisfy_pure _ _
   | query_bind index next ih =>
-    let _ := finite_validReply index
-    let _ := Fintype.ofFinite {reply : Calls.Range index // validReply index reply}
-    let limit (reply : {reply : Calls.Range index // validReply index reply}) :=
-      Classical.choose (ih reply.val)
-    let B := max (directInputLength index) (Finset.univ.sup limit)
-    refine ⟨B, ?_⟩
     rw [restrictReplies_query_bind]
     apply (allQueriesSatisfy_query_bind_iff ..).2
     constructor
     · rcases index with (n | input) | request
       · trivial
-      · exact le_max_left _ _
+      · exact (le_max_left (directInputLength (.inl (.inr input))) _).trans_eq
+          (replyWindow_query_bind _ next).symm
       · trivial
     · intro reply
       by_cases valid : validReply index reply
       · rw [ite_eq_left valid]
-        have fits : Fits (limit ⟨reply, valid⟩) (restrictReplies fallback (next reply)) :=
-          Classical.choose_spec (ih reply)
-        exact fits_mono _ fits
-          ((Finset.le_sup (f := limit) (Finset.mem_univ _)).trans (le_max_right _ _))
+        exact fits_mono _ (ih reply) (replyWindow_le_of_valid index next reply valid)
       · rw [ite_eq_right valid]
         exact allQueriesSatisfy_pure _ _
 
@@ -180,7 +204,6 @@ private theorem runPhase_restrictReplies {α : Type} (fallback : α) (program : 
         validSigningReply_of_mem_support key request reply member
       rw [ite_eq_left valid, ih]
 
-
 private abbrev PK := PublicKeyCore FIPS205.core
 
 private theorem finitePK : Finite PK := by
@@ -189,48 +212,61 @@ private theorem finitePK : Finite PK := by
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
   rfl
 
-private noncomputable def normalized (a : Game.Adversary FIPS205.Answer PK) :
+/-- `a` with every signing reply checked: a reply that is neither a rejection nor 7,856 bytes
+ends the run with the empty forgery. -/
+private noncomputable def restrictSigningReplies (a : Game.Adversary FIPS205.Answer PK) :
     Game.Adversary FIPS205.Answer PK :=
   ⟨fun pk => restrictReplies ⟨⟨[], []⟩, []⟩ (a.main pk)⟩
 
-private theorem normalized_fits (a : Game.Adversary FIPS205.Answer PK) :
-    ∃ B, ∀ pk, Fits B ((normalized a).main pk) := by
-  let _ := finitePK
-  let _ := Fintype.ofFinite PK
-  choose limit fit using fun pk : PK => exists_fits_restrictReplies
-    (⟨⟨[], []⟩, []⟩ : Game.Forgery) (a.main pk)
-  refine ⟨Finset.univ.sup limit, fun pk => ?_⟩
-  exact fits_mono _ (fit pk) (Finset.le_sup (f := limit) (Finset.mem_univ _))
+/-- The largest direct hash input length of the classical adversary `a`, over every public
+key and every execution path on which each signing reply is a rejection or has 7,856 bytes.
+Uniform draws, hash answers, these signing replies and public keys all range over finite
+sets, so this maximum exists. -/
+noncomputable def classicalWindow
+    (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) : ℕ :=
+  ⨆ pk, replyWindow (a.main pk)
 
-private theorem afterKeygen_normalized (a : Game.Adversary FIPS205.Answer PK)
+private theorem fits_classicalWindow (a : Game.Adversary FIPS205.Answer PK) (pk : PK) :
+    Fits (classicalWindow a) ((restrictSigningReplies a).main pk) := by
+  have := finitePK
+  exact fits_mono _ (fits_restrictReplies _ (a.main pk))
+    (le_ciSup (f := fun pk => replyWindow (a.main pk)) (Set.finite_range _).bddAbove pk)
+
+/-- The classical adversary `a` as one classical block of the quantum game, with byte window
+`classicalWindow a`. A signing reply that is neither a rejection nor 7,856 bytes ends the
+block with the empty forgery. -/
+noncomputable def boundedEmbedding
+    (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) :
+    Adversary (classicalWindow a) Unit (PublicKeyCore FIPS205.core) :=
+  ofClassical (restrictSigningReplies a) (fits_classicalWindow a)
+
+/-- The embedding keeps the syntactic hash and signing caps of the classical adversary. -/
+theorem within_boundedEmbedding
+    (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core))
+    {pk : PublicKeyCore FIPS205.core} {q s : ℕ}
+    (hashCap : IsQueryBoundP (a.main pk) (SignatureAlg.IsHashQuery
+      (hs := RandomOracleModel.HashSpec Bytes FIPS205.Answer) (M := Message)
+      (S := Option Bytes)) q)
+    (signCap : IsQueryBoundP (a.main pk) (SignatureAlg.IsSignQuery
+      (hs := RandomOracleModel.HashSpec Bytes FIPS205.Answer) (M := Message)
+      (S := Option Bytes)) s) :
+    ((boundedEmbedding a).main pk).Within q s :=
+  (within_ofClassical_iff _ _ pk q s).2
+    ⟨isQueryBoundP_restrictReplies _ _ _ hashCap, isQueryBoundP_restrictReplies _ _ _ signCap⟩
+
+private theorem afterKeygen_restrictSigningReplies (a : Game.Adversary FIPS205.Answer PK)
     (keys : SecretKeyCore FIPS205.core × PK) :
-    Game.afterKeygen FIPS205.scheme (normalized a) keys =
+    Game.afterKeygen FIPS205.scheme (restrictSigningReplies a) keys =
       Game.afterKeygen FIPS205.scheme a keys := by
-  simp only [Game.afterKeygen_eq_runPhase, normalized, runPhase_restrictReplies]
+  simp only [Game.afterKeygen_eq_runPhase, restrictSigningReplies, runPhase_restrictReplies]
 
-private theorem advantage_normalized (a : Game.Adversary FIPS205.Answer PK) :
-    (Game.securityGame FIPS205.scheme).advantage () (normalized a) =
-      (Game.securityGame FIPS205.scheme).advantage () a := by
+/-- The embedding has the strong-forgery probability of the classical adversary in the
+FIPS 205 signature game. -/
+theorem advantage_boundedEmbedding
+    (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) :
+    advantage (boundedEmbedding a) = (Game.securityGame FIPS205.scheme).advantage () a := by
+  rw [boundedEmbedding, advantage_ofClassical]
   simp [SecurityGame.advantage, Game.securityGame, Game.runBySource,
-    Game.experimentBySource_eq_countAllHashes, afterKeygen_normalized]
-
-/-- Each classical adversary with syntactic hash and signing caps has an equal-advantage
-embedding in a finite direct-query window. The embedding terminates on malformed signing
-replies, which have zero probability under the FIPS 205 signer. -/
-theorem exists_boundedClassicalEmbedding
-    (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) {q s : ℕ}
-    (hashCap : ∀ pk, IsQueryBoundP (a.main pk) (SignatureAlg.IsHashQuery
-      (hs := Bytes →ₒ FIPS205.Answer) (M := Message) (S := Option Bytes)) q)
-    (signCap : ∀ pk, IsQueryBoundP (a.main pk) (SignatureAlg.IsSignQuery
-      (hs := Bytes →ₒ FIPS205.Answer) (M := Message) (S := Option Bytes)) s) :
-    ∃ (B : ℕ) (b : Adversary B Unit (PublicKeyCore FIPS205.core)),
-      (∀ pk, (b.main pk).Within q s) ∧
-      advantage b = (Game.securityGame FIPS205.scheme).advantage () a := by
-  obtain ⟨B, fits⟩ := normalized_fits a
-  refine ⟨B, ofClassical (normalized a) fits, fun pk => ?_, ?_⟩
-  · apply (within_ofClassical_iff ..).2
-    exact ⟨isQueryBoundP_restrictReplies _ _ _ (hashCap pk),
-      isQueryBoundP_restrictReplies _ _ _ (signCap pk)⟩
-  · exact (advantage_ofClassical (normalized a) fits).trans (advantage_normalized a)
+    Game.experimentBySource_eq_countAllHashes, afterKeygen_restrictSigningReplies]
 
 end SLHDSA.SHAKE128s.QuantumGame
