@@ -152,6 +152,18 @@ noncomputable def meanCanonicalMass (D : Finset Bytes)
       ∂𝒟[$ᵗ ((D → HashOutput) × (Cells × Padding))]
         ∂𝒟[$ᵗ (Digest × Digest)]
 
+/-- The canonical expectation averages over the seed pair, then the table, cells and padding. -/
+theorem meanCanonicalMass_eq (D : Finset Bytes) (mass : Setup → (Bytes → HashOutput) → ℝ≥0∞) :
+    meanCanonicalMass D mass =
+      let : MeasurableSpace (Digest × Digest) := ⊤
+      let : MeasurableSpace ((D → HashOutput) × (Cells × Padding)) := ⊤
+      ∫⁻ seeds, ∫⁻ p,
+        mass ⟨seeds.1, seeds.2, p.2⟩ (extendHashTable D p.1)
+          ∂𝒟[$ᵗ ((D → HashOutput) × (Cells × Padding))]
+            ∂𝒟[$ᵗ (Digest × Digest)] := by
+  unfold meanCanonicalMass
+  rfl
+
 open Classical in
 private theorem meanCanonicalMass_eq_cellAverage (D : Finset Bytes)
     (mass : Setup → (Bytes → HashOutput) → ℝ≥0∞) :

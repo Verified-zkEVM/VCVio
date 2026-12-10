@@ -30,19 +30,24 @@ variable {X : Type} [Fintype X] [DecidableEq X]
 private abbrev Arrival (X : Type) [Fintype X] [DecidableEq X] :=
   QueryArrival (referenceSpec X) (List HashOutput)
 
-/-- Address exposed on an incoming basis state of a selected direct call. -/
-def arrivalAddress (a : QueryArrival (referenceSpec X) (List HashOutput)) :
-    a.input × Unit → Option X :=
+/-- Address exposed on an incoming basis state of a selected direct call. The runtime
+register `D` is not read. -/
+def arrivalAddress {D : Type*} (a : QueryArrival (referenceSpec X) (List HashOutput)) :
+    a.input × D → Option X :=
   match a with
   | ⟨_, _, .inl _, _, e⟩ => fun j => some ((e j.1).1.1)
   | ⟨_, _, .inr _, _, _⟩ => fun _ => none
 
-/-- Diagonal mass on one query address, summed over all answer and spectator basis states. -/
-noncomputable def arrivalWeight (a : QueryArrival (referenceSpec X) (List HashOutput))
-    (ρ : SubState (a.input × Unit)) (x : X) : ℝ :=
+/-- Diagonal mass on one query address, summed over all answer and spectator basis states and
+over the runtime register `D`, which is not read. -/
+noncomputable def arrivalWeight {D : Type*} [Fintype D]
+    (a : QueryArrival (referenceSpec X) (List HashOutput)) (ρ : SubState (a.input × D)) (x : X) :
+    ℝ :=
   ∑ j, if arrivalAddress a j = some x then (ρ.matrix j j).re else 0
 
-private theorem arrivalWeight_nonneg (a : Arrival X) (ρ : SubState (a.input × Unit)) (x : X) :
+/-- Diagonal mass on one query address is nonnegative. -/
+theorem arrivalWeight_nonneg {D : Type*} [Fintype D]
+    (a : QueryArrival (referenceSpec X) (List HashOutput)) (ρ : SubState (a.input × D)) (x : X) :
     0 ≤ arrivalWeight a ρ x := by
   apply Finset.sum_nonneg
   intro j _
@@ -50,7 +55,10 @@ private theorem arrivalWeight_nonneg (a : Arrival X) (ρ : SubState (a.input × 
   · exact (Complex.nonneg_iff.mp (ρ.posSemidef.diag_nonneg)).1
   · exact le_rfl
 
-private theorem sum_arrivalWeight_le (a : Arrival X) (ρ : SubState (a.input × Unit)) :
+/-- The diagonal masses of all query addresses sum to at most the trace of the incoming
+substate. -/
+theorem sum_arrivalWeight_le {D : Type*} [Fintype D]
+    (a : QueryArrival (referenceSpec X) (List HashOutput)) (ρ : SubState (a.input × D)) :
     ∑ x, arrivalWeight a ρ x ≤ ρ.matrix.trace.re := by
   classical
   simp only [arrivalWeight, Matrix.trace, Complex.re_sum]

@@ -50,7 +50,38 @@ def referenceLedger : (port : (referenceSpec X).Port) →
   | .inl _, _, served => served
   | .inr _, result, served => serveSigningDigest served result.1
 
-private theorem referenceLedger_available (setup : Setup) (i : Node)
+/-- A direct call spends a rank. -/
+@[simp]
+theorem referenceDirect_inl (u : Unit) : referenceDirect X (.inl u) = true := by
+  simp only [referenceDirect, Sum.elim_inl]
+
+/-- A signing call leaves the rank unchanged. -/
+@[simp]
+theorem referenceDirect_inr (request : Message) : referenceDirect X (.inr request) = false := by
+  simp only [referenceDirect, Sum.elim_inr]
+
+/-- The direct calls are exactly the calls at the direct port. -/
+theorem referenceDirect_eq_true_iff (i : (referenceSpec X).Port) :
+    referenceDirect X i = true ↔ i = .inl () := by
+  cases i with
+  | inl u => simp [referenceDirect]
+  | inr request => simp [referenceDirect]
+
+/-- A direct call leaves the ledger unchanged. -/
+@[simp]
+theorem referenceLedger_inl (u : Unit) (result : (referenceSpec X).Result (.inl u))
+    (served : List HashOutput) : referenceLedger X (.inl u) result served = served := by
+  simp only [referenceLedger]
+
+/-- A signing call extends the ledger by its digest draw. -/
+@[simp]
+theorem referenceLedger_inr (request : Message) (result : (referenceSpec X).Result (.inr request))
+    (served : List HashOutput) :
+    referenceLedger X (.inr request) result served = serveSigningDigest served result.1 := by
+  simp only [referenceLedger]
+
+/-- A coordinate available before a response stays available after the ledger update. -/
+theorem referenceLedger_available (setup : Setup) (i : Node)
     (port : (referenceSpec X).Port) (result : (referenceSpec X).Result port)
     (served : List HashOutput) (h : available setup served i) :
     available setup (referenceLedger X port result served) i := by
@@ -142,6 +173,44 @@ theorem referencePrefix_branch_redraw {L : LocalSig} (I : L.Interp)
     DSubInstrument.branch_frame_apply, DSubInstrument.branch_frame_apply]
   rw [referenceRuntime_step_branch_redraw address base memo setup h i v k r hr]
 
+open Classical QuantumComp in
+/-- Over uniformly sampled graph cells, each fixed family of arrivals of a setup-indexed arrival
+instrument can be charged by the inverse digest cardinality, provided redrawing a coordinate
+left unavailable by an arrival's ledger preserves that arrival's branch. The query weight can read
+the whole arrival substate, including its unnormalized mass, through a nonnegative observation
+fixed in advance. -/
+theorem expect_prefix_unopenedMatch_le_of_redraw {A D : QReg} {H : Type*} [Fintype H]
+    (prf publicSeed : Digest) (padding : Padding)
+    (run : Setup → ArrivalInstrument (spec := referenceSpec X) (H := List HashOutput) A D)
+    (run_redraw : ∀ setup a i v, ¬ available setup a.history i →
+      (run (redraw setup i v)).branch a = (run setup).branch a)
+    (arrival : H → QueryArrival (referenceSpec X) (List HashOutput))
+    (initial : SubState (A × D))
+    (weight : (h : H) → SubState ((arrival h).input × D) → X → ℝ)
+    (nonneg : ∀ h state point, 0 ≤ weight h state point) :
+    let setup : Cells → Setup := fun s => ⟨prf, publicSeed, (s, padding)⟩
+    let mass := fun (s : Cells) (h : H) => weight h ((run (setup s)).post initial (arrival h))
+    (𝔼 s : Cells, ∑ h, ∑ point,
+      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+          (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
+      (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
+  intro setup mass
+  apply HiddenRelease.expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
+  · intro s h i v
+    rw [show setup (Function.update s i v) = redraw (setup s) i v from
+      (redraw_mk prf publicSeed s padding i v).symm]
+    exact opened_redraw_self (setup s) (arrival h).history i v
+  · intro s h i v hi
+    have hi' : ¬ available (setup s) (arrival h).history i :=
+      fun havailable => hi ((mem_opened ..).2 havailable)
+    have hstate : (run (setup (Function.update s i v))).post initial (arrival h) =
+        (run (setup s)).post initial (arrival h) := by
+      apply SubState.ext
+      rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post,
+        show setup (Function.update s i v) = redraw (setup s) i v from
+          (redraw_mk prf publicSeed s padding i v).symm, run_redraw _ _ i v hi']
+    exact congrArg (weight h) hstate
+
 open Classical in
 /-- Over uniformly sampled graph cells, each fixed family of arrivals can be charged by
 the inverse digest cardinality. The query weight can read the whole arrival substate,
@@ -162,27 +231,10 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
     (𝔼 s : Cells, ∑ h, ∑ point,
       if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
-      (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
-  intro setup mass
-  apply HiddenRelease.expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
-  · intro s h i v
-    rw [show setup (Function.update s i v) = redraw (setup s) i v from
-      (redraw_mk prf publicSeed s padding i v).symm]
-    exact opened_redraw_self (setup s) (arrival h).history i v
-  · intro s h i v hi
-    have hi' : ¬ available (setup s) (arrival h).history i :=
-      fun havailable => hi ((mem_opened ..).2 havailable)
-    have hbranch := referencePrefix_branch_redraw address base memo I (setup s) x
-      served rank (arrival h) i v hi'
-    have hstate :
-        (referencePrefix address base memo I (setup (Function.update s i v))
-          (x (setup (Function.update s i v)).pk) served rank).post initial (arrival h) =
-        (referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
-          initial (arrival h) := by
-      apply SubState.ext
-      rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
-      rw [show setup (Function.update s i v) = redraw (setup s) i v from
-        (redraw_mk prf publicSeed s padding i v).symm, hbranch]
-    exact congrArg (weight h) hstate
+      (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest :=
+  expect_prefix_unopenedMatch_le_of_redraw address prf publicSeed padding
+    (fun setup => referencePrefix address base memo I setup (x setup.pk) served rank)
+    (fun setup a i v hi => referencePrefix_branch_redraw address base memo I setup x served rank
+      a i v hi) arrival initial weight nonneg
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

@@ -151,6 +151,15 @@ theorem pk_redraw (setup : Setup) (served : List HashOutput) (i : Node) (value :
       (heq ▸ topRoot_alwaysAvailable)
   exact congrArg (PublicKey.mk setup.publicSeed) (agreeOff_redraw setup i value _ hne).symm
 
+/-- Redrawing a coordinate left unavailable by a ledger preserves the public separation test:
+the public seed and the public key are unchanged. -/
+theorem possible_redraw_iff (setup : Setup) (served : List HashOutput) (i : Node) (v : Digest)
+    (hi : ¬ available setup served i) :
+    HashSeparation.Possible ((redraw setup i v).publicSeed, (redraw setup i v).pk.root) ↔
+      HashSeparation.Possible (setup.publicSeed, setup.pk.root) := by
+  rw [pk_redraw setup served i v hi]
+  rfl
+
 private theorem available_redraw_of_not_alwaysAvailable (setup : Setup) (i : Node)
     (value : Digest) (hi : ¬ AlwaysAvailable i) :
     available (redraw setup i value) = available setup := by
@@ -257,6 +266,20 @@ def drawSigningDigest (table : Bytes → HashOutput) (pk : PublicKey)
     let randomizer := memo frame
     (randomizer, table (Hashing.messageInput randomizer pk frame))
 
+/-- A framed request draws its memoized randomizer and the table's digest at its message input. -/
+theorem drawSigningDigest_of_frame_eq_some (table : Bytes → HashOutput) (pk : PublicKey)
+    (memo : Bytes → Digest) {request : Message} {frame : Bytes}
+    (hf : request.frame = some frame) :
+    drawSigningDigest table pk memo request =
+      some (memo frame, table (Hashing.messageInput (memo frame) pk frame)) := by
+  simp only [drawSigningDigest, hf, Option.map_some]
+
+/-- An unframed request draws nothing. -/
+theorem drawSigningDigest_of_frame_eq_none (table : Bytes → HashOutput) (pk : PublicKey)
+    (memo : Bytes → Digest) {request : Message} (hf : request.frame = none) :
+    drawSigningDigest table pk memo request = none := by
+  simp only [drawSigningDigest, hf, Option.map_none]
+
 /-- The full and reference oracles draw the same signing digest on a good setup. -/
 theorem drawSigningDigest_reference_eq_full (setup : Setup) (hgood : setup.Good)
     (served : List HashOutput) (base : Bytes → HashOutput) (memo : Bytes → Digest)
@@ -275,10 +298,33 @@ def serveSigningDigest (served : List HashOutput) (draw : Option (Digest × Hash
     List HashOutput :=
   draw.elim served fun pair => served ++ [pair.2]
 
+/-- A response without a digest draw leaves the ledger unchanged. -/
+@[simp]
+theorem serveSigningDigest_none (served : List HashOutput) :
+    serveSigningDigest served none = served := by
+  rw [serveSigningDigest, Option.elim_none]
+
+/-- A response with a digest draw appends its digest to the ledger. -/
+@[simp]
+theorem serveSigningDigest_some (served : List HashOutput) (pair : Digest × HashOutput) :
+    serveSigningDigest served (some pair) = served ++ [pair.2] := by
+  rw [serveSigningDigest, Option.elim_some]
+
+/-- Serving a signing digest keeps every digest already served. -/
+theorem mem_serveSigningDigest_of_mem {served : List HashOutput} {d : HashOutput}
+    (draw : Option (Digest × HashOutput)) (h : d ∈ served) :
+    d ∈ serveSigningDigest served draw := by
+  cases draw <;> simp [serveSigningDigest, h]
+
 /-- Assemble an optional signing response from its already drawn randomizer and digest. -/
 noncomputable def assembleSignature (setup : Setup) (draw : Option (Digest × HashOutput)) :
     Option Bytes :=
   draw.map fun pair => (cellSig setup.warm setup.sk pair.1 pair.2).toBytes
+
+/-- No draw assembles no signature. -/
+@[simp]
+theorem assembleSignature_none (setup : Setup) : assembleSignature setup none = none := by
+  simp only [assembleSignature, Option.map_none]
 
 /-- A digest that leaves a coordinate unavailable determines the same signature after
 redrawing that coordinate. -/

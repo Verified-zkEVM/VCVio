@@ -7,12 +7,12 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Adversary
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
+public import VCVio.Quantum.Comp.HistoryInvariant
 import HashSig.SLHDSA.SHAKE128s.Proof.SignatureCanonical
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Adversary
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.RankPrefix
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
-import VCVio.Quantum.Comp.HistoryInvariant
 import VCVio.Quantum.Comp.Simulation
 
 /-!
@@ -122,13 +122,19 @@ theorem not_loggedDigestAddress_of_canonical {setup : Setup}
 variable {B : ℕ} {E : QReg}
 private abbrev Spec (B : ℕ) := referenceSpec (QuantumGame.Address B)
 
-private def allowed (B : ℕ) (setup : Setup)
+/-- The responses of the reference ports consistent with the raw table `base`: every direct
+response, and at a signing request only its signing result at `base`. -/
+@[expose]
+def signingAllowed (B : ℕ) (setup : Setup)
     (base : Bytes → HashOutput) (memo : Bytes → Digest) :
-    (i : (Spec B).Port) → (Spec B).Result i → List HashOutput → Prop
+    (i : (referenceSpec (QuantumGame.Address B)).Port) →
+      (referenceSpec (QuantumGame.Address B)).Result i → List HashOutput → Prop
   | .inl _, _, _ => True
   | .inr request, r, _ => r = signingResult memo setup base request
 
-private def localAllowed {A : QReg} (o : (LocalSig.instruments.{0}).Op A)
+/-- The outcomes of a local instrument with a nonzero branch. -/
+@[expose]
+def instrumentsAllowed {A : QReg} (o : (LocalSig.instruments.{0}).Op A)
     (r : LocalSig.instruments.Outcome o) (_ : List HashOutput) : Prop :=
   (((LocalSig.Interp.instruments.{0}) o).frame Unit).branch r ≠ 0
 
@@ -136,7 +142,7 @@ private abbrev Valid (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes
     {A C : QReg} {α : Type} (P : List HashOutput → α → Prop) (x : QComp (Spec B) A C α)
     (h : List HashOutput) : Prop :=
   QuantumComp.HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
-    localAllowed (allowed B setup base memo) (fun h _ y => P h y.2) x h
+    instrumentsAllowed (signingAllowed B setup base memo) (fun h _ y => P h y.2) x h
 
 variable {setup : Setup} {base : Bytes → HashOutput} {memo : Bytes → Digest}
 variable {A C F : QReg} {α β : Type}
@@ -161,7 +167,7 @@ private theorem valid_act {served : List HashOutput} (P : List HashOutput → α
 private theorem valid_query {served : List HashOutput} (i : (Spec B).Port) (D : QReg)
     (e : A ≃ (Spec B).In i × D)
     (P : List HashOutput → (Spec B).Result i → Prop)
-    (hp : ∀ r, allowed B setup base memo i r served → P (referenceLedger _ i r served) r) :
+    (hp : ∀ r, signingAllowed B setup base memo i r served → P (referenceLedger _ i r served) r) :
     Valid setup base memo P (QuantumComp₂.query (L := LocalSig.instruments.{0}) i D e) served :=
   hp
 
@@ -180,7 +186,7 @@ theorem callBasisMeasure_branch_eq_zero_of_notMem_range {spec : QuantumOracleSpe
 private theorem valid_callBasis {served : List HashOutput} (i : (Spec B).Port) (W : QReg)
     (a : (Spec B).In i) (read : (Spec B).Out i → (Spec B).Result i → α)
     (P : List HashOutput → α → Prop)
-    (hp : ∀ r, allowed B setup base memo i r served →
+    (hp : ∀ r, signingAllowed B setup base memo i r served →
       ∀ out, P (referenceLedger _ i r served) (read out r)) :
     Valid setup base memo P (QComp.callBasis i W a read) served := by
   unfold QComp.callBasis
@@ -188,7 +194,7 @@ private theorem valid_callBasis {served : List HashOutput} (i : (Spec B).Port) (
   intro g _ hg
   subst g
   refine valid_bind (P := fun g r =>
-    allowed B setup base memo i r served ∧ g = referenceLedger _ i r served) _ _
+    signingAllowed B setup base memo i r served ∧ g = referenceLedger _ i r served) _ _
     (valid_query (B := B) (A := QReg.of ((Spec B).In i × W)) i W
       (Equiv.refl _) _ fun r hr => ⟨hr, rfl⟩) ?_
   rintro _ r ⟨hr, rfl⟩
@@ -258,6 +264,16 @@ private theorem wireProgram_valid {served : List HashOutput} (p : Program B E)
     rintro _ a rfl
     exact ih a log track
 
+/-- **The wire program tracks its signing log.** Along every path whose signing responses are the
+signing results at the raw table `base`, and whose local outcomes have nonzero branches, the wire
+program of `p` from a tracked log ends with a signing log that the final digest ledger tracks. -/
+theorem historyValid_wireProgram {served : List HashOutput} (p : Program B E)
+    (log : Game.SigningLog) (track : SigningLogTracks setup base memo log served) :
+    QuantumComp.HistoryValid (fun _ _ h => h) (referenceLedger (QuantumGame.Address B))
+      instrumentsAllowed (signingAllowed B setup base memo)
+      (fun h _ y => SigningLogTracks setup base memo y.2.2 h) (wireProgram p log) served :=
+  wireProgram_valid p log track
+
 /-- The reference instrument gives zero weight to any terminal outcome whose exact
 wire log disagrees with the served-digest ledger or its memoized signing replies. -/
 theorem referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks {served : List HashOutput}
@@ -271,13 +287,13 @@ theorem referenceTerminal_wireProgram_branch_eq_zero_of_not_tracks {served : Lis
       (wireProgram p log) served).branch b = 0 := by
   classical
   apply QuantumComp.runWithHistory_branch_eq_zero_of_historyValid
-    (localHistory := fun _ _ h => h) (localAllowed := localAllowed)
-    (queryAllowed := allowed B setup base memo)
+    (localHistory := fun _ _ h => h) (localAllowed := instrumentsAllowed)
+    (queryAllowed := signingAllowed B setup base memo)
     (P := fun g _ a => tracksPost setup base memo g a.2) _ _ _
   · exact wireProgram_valid p log track
   · exact bad
   · intro S o a g hbad
-    simpa only [localAllowed, not_not] using hbad
+    simpa only [instrumentsAllowed, not_not] using hbad
   · intro S i D e r g hbad
     cases i with
     | inl u => exact False.elim (hbad trivial)

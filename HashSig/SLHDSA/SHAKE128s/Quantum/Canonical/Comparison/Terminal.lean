@@ -107,7 +107,10 @@ noncomputable def verifierGuess (setup : Setup) (served : List HashOutput) (g : 
     (j : ℕ) : Option (Node × Digest) :=
   (verifyLog base setup served g)[j]?.bind (entryGuess setup.publicSeed)
 
-private theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
+/-- Redrawing a coordinate still unavailable at the ledger leaves every verifier guess unchanged:
+the verifier log reads only the public key and the reference table, which do not depend on that
+coordinate. -/
+theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
     (g : Game.Forgery) (j : ℕ) (i : Node) (v : Digest) (hi : ¬ available setup served i) :
     verifierGuess base (redraw setup i v) served g j = verifierGuess base setup served g j := by
   have hr := reference_redraw setup served base i v hi
@@ -153,6 +156,14 @@ def VerifierHit (setup : Setup) (served : List HashOutput) (g : Game.Forgery) : 
       entry.1 = .inr inp) ∧ HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
         (locateGuess setup.publicSeed inp)
 
+/-- A verifier hit is an unopened match at one of the bounded verifier log positions. -/
+theorem verifierHit_iff_verifierGuess (setup : Setup) (served : List HashOutput)
+    (g : Game.Forgery) :
+    VerifierHit base setup served g ↔ ∃ j : Fin Bridge.verifierCap,
+      HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+        (verifierGuess base setup served g j) :=
+  full_hit_iff_verifierGuess base setup served g
+
 /-- At a terminal ledger without a verifier hit, the full and open overlays give
 the same stock verifier decision on the same wire forgery. -/
 theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOutput)
@@ -189,6 +200,15 @@ def wireAcceptanceEvent (setup : Setup) (fresh : (Σ u, Z u) → Prop)
   {b | fresh b.2 ∧
     HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
       setup.pk (forge b.2).message (forge b.2).signature = true}
+
+/-- A terminal outcome is in the wire acceptance event when its leaf passes the freshness test
+and the stock verifier accepts its forgery against the table at its ledger. -/
+theorem mem_wireAcceptanceEvent_iff (setup : Setup) (fresh : (Σ u, Z u) → Prop)
+    (table : List HashOutput → Bytes → HashOutput) (b : List HashOutput × (Σ u, Z u)) :
+    b ∈ wireAcceptanceEvent forge setup fresh table ↔ fresh b.2 ∧
+      HiddenVerifier.wireVerifyResult (QueryCache.ofFn fun raw => some (table b.1 raw))
+        setup.pk (forge b.2).message (forge b.2).signature = true :=
+  Iff.rfl
 
 /-- The two stock verifier events coincide at every terminal outcome without an
 unopened match. Both use the same output and freshness test. -/

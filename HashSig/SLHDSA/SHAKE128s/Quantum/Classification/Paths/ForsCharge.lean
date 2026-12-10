@@ -27,7 +27,7 @@ namespace SLHDSA.SHAKE128s.ForsCharge
 open CanonicalGraph Extraction
 
 /-- **A FORS root-compression collision is a charged structural event.** -/
-theorem deviatingCollision_of_compressionCollision {α : Type} (publicSeed : Digest)
+theorem availableDeviatingCollision_of_compressionCollision {α : Type} (publicSeed : Digest)
     (cells : Cells) (cache : QueryCache HashSpec) (parent : StructuralNode)
     (children : Fin forsTrees → Node) (actualRoots canonicalRoots : Fin forsTrees → Digest)
     (address : Address)
@@ -46,16 +46,17 @@ theorem deviatingCollision_of_compressionCollision {α : Type} (publicSeed : Dig
     (result : α × QueryCache HashSpec) (output : HashOutput)
     (hcache : result.2 = cache)
     (hentry : cache (Hashing.tweakableInput publicSeed parent.address
-      (digestArrayBytes actualRoots)) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+      (digestArrayBytes actualRoots)) = some output)
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed cells result := by
   obtain ⟨hinputs, hjoins⟩ := hcollision
   -- Sharing a seed and an address, the inputs can differ only in their payloads.
   have harrays : actualRoots ≠ canonicalRoots := by
     intro hsame
     exact hinputs (by rw [hsame])
   obtain ⟨tree, htree⟩ := Function.ne_iff.mp harrays
-  refine CollisionToDeviating.deviatingCollision_of_array publicSeed cells parent children
-    actualRoots hchildren hinj ⟨tree, ?_⟩ result output ?_ ?_
+  refine CollisionToDeviating.availableDeviatingCollision_of_array publicSeed cells parent children
+    actualRoots hchildren hinj ⟨tree, ?_⟩ result output ?_ ?_ havailable
   · rw [hchildCells tree]
     exact htree
   · rw [hcache]
@@ -74,7 +75,7 @@ map is injective because the constructor is and `Fin.val` determines the index; 
 `CanonicalCells.parentCell_tweakable`. -/
 
 /-- **A FORS root-compression collision is charged, unconditionally.** -/
-theorem deviatingCollision_of_compressionCollision_canonical {α : Type}
+theorem availableDeviatingCollision_of_compressionCollision_canonical {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (key : ForsKey)
     (actualRoots : Fin forsTrees → Digest)
     (hcollision : Extraction.Fors.CompressionCollision (CacheReplay.replayQuery cache)
@@ -84,14 +85,14 @@ theorem deviatingCollision_of_compressionCollision_canonical {α : Type}
     (hcache : result.2 = cache)
     (hentry : cache (Hashing.tweakableInput publicSeed
       (StructuralNode.forsRoots key).address (digestArrayBytes actualRoots)) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine deviatingCollision_of_compressionCollision publicSeed
+  refine availableDeviatingCollision_of_compressionCollision publicSeed
     (value (CacheReplay.replayQuery cache) secretSeed publicSeed) cache (.forsRoots key)
     (fun tree : Fin forsTrees =>
       .structural (.forsTree key ⟨forsHeight, by omega⟩ ⟨tree.val, by simp [tree.isLt]⟩))
     actualRoots _ key.address rfl ?_ rfl (fun _ => rfl) ?_ hcollision result output
-    hcache hentry
+    hcache hentry (CollisionToDeviating.available_nil_of_alwaysAvailable _ True.intro)
   · -- Distinct trees name distinct nodes.
     intro left right hsame
     have hval := congrArg (fun node : Node => match node with

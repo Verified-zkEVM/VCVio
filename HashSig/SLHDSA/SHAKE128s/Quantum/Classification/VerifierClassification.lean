@@ -8,6 +8,7 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.TargetTable
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Signer
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.AvailableTarget
 import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Acceptance
 import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.WotsResidueReduction
 import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.VerifierTraceCache
@@ -28,6 +29,12 @@ verifier's queries from a cache of honest node values. This replay locates a
 structural collision or a query that matches an unopened value in the full-table
 verifier log. If neither event occurs, the accepted signature is the canonical
 signature at a digest whose selected FORS leaves appear in the signing history.
+
+`cases_of_openVerifierAccept_firstDeviation` sharpens the structural match to the first
+deviation of the verifier's computation from the honest graph. That deviation sits at a
+parent available at the ledger, so the verifier reads a target of the open reference
+(`GoodTargetReadAtAvailable`). A deviation below a WOTS release threshold is followed by a read
+of an undisclosed honest chain value, which is a verifier hit.
 -/
 
 public section
@@ -333,6 +340,42 @@ private theorem cellSig_fullVerifierCache (setup : Setup) (base : Bytes → Hash
   intro input answer h
   exact verifierTraceCache_preserves _ _ _ _ _ _ _ (warm_agreesWithFn setup base) h
 
+/-- A deviating collision at an available parent in sparse replay occurs in the stock verifier
+log, at a deviating input whose canonical and open-reference targets are both the truncated base
+answer. -/
+private theorem exists_verifierLog_availableTarget_of_collision (setup : Setup)
+    (base : Bytes → HashOutput) (served : List HashOutput) (request : Message) (wire : Bytes)
+    (collision : CollisionToDeviating.AvailableDeviatingCollision setup.publicSeed
+      setup.table.1 ((), fullVerifierCache setup base request wire)) :
+    ∃ input, (∃ e ∈ wireVerifyLog (QueryCache.ofFn (some ∘ full setup base)) setup.pk request wire,
+      e.1 = .inr input) ∧
+        canonicalTarget setup.publicSeed setup.table.1 input =
+          some (Hashing.truncate (base input)) ∧
+        availableParentTarget setup served input = some (Hashing.truncate (base input)) := by
+  obtain ⟨candidates, parent, output, havailable, hdev, hentry, hcollision⟩ := collision
+  let input := canonicalInput setup.publicSeed candidates parent
+  have htarget : canonicalTarget setup.publicSeed setup.table.1 input =
+      some (setup.table.1 (.structural parent)) := canonicalTarget_deviating _ _ _ _ hdev
+  rcases verifierTraceCache_entry _ setup.warm setup.pk request wire input output hentry with
+    hwarm | ⟨⟨e, he, hin⟩, hanswer⟩
+  · obtain ⟨honest, heq⟩ := Programming.cacheFrom_empty_canonical
+      setup.publicSeed setup.table.1 (fullOutput setup.table.1 setup.table.2) Programming.order
+      input (by change setup.warm input ≠ none; simp [hwarm])
+    rw [heq, canonicalTarget_canonical] at htarget
+    contradiction
+  · rw [replay_full, full_eq_base_of_canonicalTarget_some setup base htarget] at hanswer
+    have hmatch : canonicalTarget setup.publicSeed setup.table.1 input =
+        some (Hashing.truncate (base input)) := hanswer.symm ▸ hcollision ▸ htarget
+    refine ⟨input, ⟨e, he, hin⟩, hmatch, ?_⟩
+    cases hparse : parseInput setup.publicSeed input with
+    | none => exact absurd ⟨⟨parent, candidates⟩, rfl⟩ ((parseInput_none_iff _ _).mp hparse)
+    | some parsed =>
+      have hparent : parsed.parent = parent :=
+        (canonicalInput_eq_iff.mp (parseInput_sound hparse)).2.1
+      refine availableParentTarget_eq_of_canonicalTarget_some setup served hparse hmatch ?_
+      rw [hparent]
+      exact CanonicalAvailability.available_mono _ (fun _ h => by simp at h) _ havailable
+
 /-- The FIPS 205 verifier queried a structural input with child values that
 differ from the honest values. The truncated answer matches the honest value
 at its parent node. -/
@@ -342,19 +385,27 @@ at its parent node. -/
     setup.pk forge.message forge.signature, entry.1 = .inr input) ∧
     canonicalTarget setup.publicSeed setup.table.1 input = some (Hashing.truncate (base input))
 
-/-- Assume that the public seed and root together cannot encode a bounded structural address.
-If the verifier accepts under the open table, at least one of the following holds.
+/-- The verifier read a deviating structural input parsed at a parent available at the ledger,
+and the base answer there truncates to the parent's cell. A deviating input has a canonical
+target (`canonicalTarget`), so the full table answers it from the base table; the open reference
+projects its row onto the good subspace of the same target (`availableParentTarget`). -/
+@[expose] def GoodTargetReadAtAvailable (setup : Setup) (base : Bytes → HashOutput)
+    (served : List HashOutput) (forge : Game.Forgery) : Prop :=
+  ∃ input, (∃ entry ∈ wireVerifyLog (QueryCache.ofFn (some ∘ full setup base))
+    setup.pk forge.message forge.signature, entry.1 = .inr input) ∧
+    canonicalTarget setup.publicSeed setup.table.1 input = some (Hashing.truncate (base input)) ∧
+    availableParentTarget setup served input = some (Hashing.truncate (base input))
 
-- The full-table verifier queries an input that matches an unopened value (`VerifierHit`).
-- Its query log contains a structural target match (`VerifierTargetHit`).
-- The forgery is the canonical signature at a digest whose selected FORS leaves are all
-  disclosed in the signing history. -/
-theorem cases_of_openVerifierAccept (setup : Setup) (base : Bytes → HashOutput)
+/-- The common core of the open-acceptance classifications: a verifier hit, a deviating collision
+at an available parent in sparse replay, or the canonical signature at a covered digest. -/
+private theorem cases_of_openVerifierAccept_core (setup : Setup) (base : Bytes → HashOutput)
     (served : List HashOutput) (forge : Game.Forgery)
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     (accept : wireVerifyResult (QueryCache.ofFn (some ∘ reference setup served base))
       setup.pk forge.message forge.signature = true) :
-    VerifierHit base setup served forge ∨ VerifierTargetHit setup base forge ∨
+    VerifierHit base setup served forge ∨
+      CollisionToDeviating.AvailableDeviatingCollision setup.publicSeed setup.table.1
+        ((), fullVerifierCache setup base forge.message forge.signature) ∨
       ∃ (frame : Bytes) (sig : Signature),
         forge.message.frame = some frame ∧ Signature.fromBytes? forge.signature = some sig ∧
         let digest := base (Hashing.messageInput sig.randomizer setup.pk frame)
@@ -374,13 +425,21 @@ theorem cases_of_openVerifierAccept (setup : Setup) (base : Bytes → HashOutput
   obtain ⟨frame, sig, hframe, hsig, cases⟩ := CanonicalSplit.cases_of_accepted
     setup.secretSeed cache setup.warm setup.pk forge.message forge.signature
     (root_fullVerifierCache _ _ _ _) hmem ((), cache) rfl
-  rcases cases with hcollision | hresidue | ⟨hkey, hfors, htree⟩
-  · change StructuralTerm.DeviatingCollision setup.publicSeed
+  rcases cases with hcollision | ⟨key, chainIndex, step, hbelow, hq⟩ | hresidue |
+      ⟨hkey, hfors, htree⟩
+  · change CollisionToDeviating.AvailableDeviatingCollision setup.publicSeed
       (value (replayQuery cache) setup.secretSeed setup.publicSeed) ((), cache) at hcollision
     rw [value_fullVerifierCache] at hcollision
-    obtain ⟨entry, hentry, input, hin, htarget⟩ :=
-      exists_verifierLog_match_of_deviatingCollision _ _ _ _ hcollision
-    exact Or.inr (Or.inl ⟨input, ⟨entry, hentry, hin⟩, htarget⟩)
+    exact Or.inr (Or.inl hcollision)
+  · -- The verifier read an honest chain value below the released digit.
+    change step.val < revealedOf (value (replayQuery cache) setup.secretSeed setup.publicSeed)
+      key chainIndex at hbelow
+    change QueriesUnder cache _ (inputOf setup.publicSeed (wotsHashNode key chainIndex step)
+      (value (replayQuery cache) setup.secretSeed setup.publicSeed
+        (wotsHashNode key chainIndex step).child)) at hq
+    rw [value_fullVerifierCache] at hbelow hq
+    exact Or.inl (verifierHit_of_unavailableQuery setup base served forge _ _ hq
+      (not_available_wotsHashNode setup.table.1 served key chainIndex step hbelow) rfl)
   · let digest := digestOf cache setup.pk frame sig
     have honestKey := CanonicalSplit.honestForsKey_eq_cell setup.secretSeed setup.publicSeed cache
       (HonestProbes.forsKeyOf digest)
@@ -404,5 +463,62 @@ theorem cases_of_openVerifierAccept (setup : Setup) (base : Bytes → HashOutput
         disclosed served (HonestProbes.forsKeyOf digest)) at coverage
     rw [hdigest] at hsigEq coverage
     exact Or.inr (Or.inr ⟨frame, sig, hframe, hsig, hsigEq, coverage⟩)
+
+/-- Assume that the public seed and root together cannot encode a bounded structural address.
+If the verifier accepts under the open table, at least one of the following holds.
+
+- The full-table verifier queries an input that matches an unopened value (`VerifierHit`).
+- Its query log contains a structural target match (`VerifierTargetHit`).
+- The forgery is the canonical signature at a digest whose selected FORS leaves are all
+  disclosed in the signing history. -/
+theorem cases_of_openVerifierAccept (setup : Setup) (base : Bytes → HashOutput)
+    (served : List HashOutput) (forge : Game.Forgery)
+    (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (accept : wireVerifyResult (QueryCache.ofFn (some ∘ reference setup served base))
+      setup.pk forge.message forge.signature = true) :
+    VerifierHit base setup served forge ∨ VerifierTargetHit setup base forge ∨
+      ∃ (frame : Bytes) (sig : Signature),
+        forge.message.frame = some frame ∧ Signature.fromBytes? forge.signature = some sig ∧
+        let digest := base (Hashing.messageInput sig.randomizer setup.pk frame)
+        sig = cellSig setup.warm setup.sk sig.randomizer digest ∧
+          ∀ tree : Fin forsTrees,
+            CanonicalAvailability.forsIndex (MessageDigest.forsIndices digest) tree ∈
+              disclosed served (HonestProbes.forsKeyOf digest) := by
+  rcases cases_of_openVerifierAccept_core setup base served forge separated accept with
+    hit | hcollision | canonical
+  · exact Or.inl hit
+  · obtain ⟨entry, hentry, input, hin, htarget⟩ := exists_verifierLog_match_of_deviatingCollision
+      _ _ _ _ hcollision.deviatingCollision
+    exact Or.inr (Or.inl ⟨input, ⟨entry, hentry, hin⟩, htarget⟩)
+  · exact Or.inr (Or.inr canonical)
+
+/-- **First-deviation classification of open acceptance.** Assume that the public seed and root
+together cannot encode a bounded structural address. If the verifier accepts under the open
+table, at least one of the following holds.
+
+- The full-table verifier queries an input that matches an unopened value (`VerifierHit`).
+- It reads a target of the open reference at an available parent, and the base answer lands in
+  the target (`GoodTargetReadAtAvailable`).
+- The forgery is the canonical signature at a digest whose selected FORS leaves are all
+  disclosed in the signing history. -/
+theorem cases_of_openVerifierAccept_firstDeviation (setup : Setup) (base : Bytes → HashOutput)
+    (served : List HashOutput) (forge : Game.Forgery)
+    (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (accept : wireVerifyResult (QueryCache.ofFn (some ∘ reference setup served base))
+      setup.pk forge.message forge.signature = true) :
+    VerifierHit base setup served forge ∨ GoodTargetReadAtAvailable setup base served forge ∨
+      ∃ (frame : Bytes) (sig : Signature),
+        forge.message.frame = some frame ∧ Signature.fromBytes? forge.signature = some sig ∧
+        let digest := base (Hashing.messageInput sig.randomizer setup.pk frame)
+        sig = cellSig setup.warm setup.sk sig.randomizer digest ∧
+          ∀ tree : Fin forsTrees,
+            CanonicalAvailability.forsIndex (MessageDigest.forsIndices digest) tree ∈
+              disclosed served (HonestProbes.forsKeyOf digest) := by
+  rcases cases_of_openVerifierAccept_core setup base served forge separated accept with
+    hit | hcollision | canonical
+  · exact Or.inl hit
+  · exact Or.inr (Or.inl (exists_verifierLog_availableTarget_of_collision setup base served
+      _ _ hcollision))
+  · exact Or.inr (Or.inr canonical)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

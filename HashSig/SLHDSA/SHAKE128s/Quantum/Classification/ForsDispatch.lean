@@ -19,7 +19,7 @@ step of the authentication path, or the selected leaf. When the verifier cache
 contains that input, the collision gives a deviating structural query. This
 query uses a different input and its truncated answer matches the honest
 node value.
-`deviatingCollision_of_forsCollision` combines the three cases.
+`availableDeviatingCollision_of_forsCollision` combines the three cases.
 -/
 
 public section
@@ -43,7 +43,7 @@ theorem value_forsChild (cache : QueryCache HashSpec) (secretSeed publicSeed : D
 /-- A collision on a FORS path gives a deviating structural query. The path
 must use the canonical hash and node recurrence. The cache must record the
 encoded input at the colliding step. -/
-theorem deviatingCollision_of_pathCollision_canonical {α : Type}
+theorem availableDeviatingCollision_of_pathCollision_canonical {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (key : ForsKey)
     (index : Nat) (pathHeight : Fin forsHeight)
     (hbound : index / 2 ^ (pathHeight.val + 1) <
@@ -74,11 +74,11 @@ theorem deviatingCollision_of_pathCollision_canonical {α : Type}
           (BinaryPath.ordered index pathHeight.val
             (BinaryPath.value combine index leaf siblings pathHeight.val)
             (siblings pathHeight.val)))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
   have hlt : pathHeight.val + 1 < forsHeight + 1 := Nat.succ_lt_succ pathHeight.isLt
   have hpos : 0 < (⟨pathHeight.val + 1, hlt⟩ : Fin (forsHeight + 1)).val := Nat.succ_pos _
-  refine CollisionToDeviating.deviatingCollision_of_pathCollision publicSeed
+  refine CollisionToDeviating.availableDeviatingCollision_of_pathCollision publicSeed
     (value (CacheReplay.replayQuery cache) secretSeed publicSeed) cache
     (SLHDSA.SHAKE128s.Fors.nodeAddress key.address)
     (@SLHDSA.SHAKE128s.Fors.node Id _ (CacheReplay.replayQuery cache) secretSeed publicSeed
@@ -90,6 +90,7 @@ theorem deviatingCollision_of_pathCollision_canonical {α : Type}
     (.structural (forsChild key ⟨pathHeight.val + 1, hlt⟩ hpos
       ⟨index / 2 ^ (pathHeight.val + 1), hbound⟩ 1))
     combine hcombine hnodes rfl ?_ ?_ rfl ?_ ?_ hcollision result output hcache hentry
+    (CollisionToDeviating.available_nil_of_alwaysAvailable _ True.intro)
   · -- The two children are the node's children list.
     rfl
   · -- Distinct sides name distinct nodes.
@@ -110,11 +111,11 @@ theorem deviatingCollision_of_pathCollision_canonical {α : Type}
 `Extraction.Fors.root_eq_canonical_or_collision` expresses a path step as the
 tweakable hash at `Fors.nodeAddress`. The path starts with the hash of the secret
 in the signature and compares against the honest FORS nodes. Both recurrence
-conditions in `deviatingCollision_of_pathCollision_canonical` then hold by definition. -/
+conditions in `availableDeviatingCollision_of_pathCollision_canonical` then hold by definition. -/
 
 /-- A collision on the FORS authentication path gives a deviating structural query
 when the verifier cache records the encoded input for that step. -/
-theorem deviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Digest)
+theorem availableDeviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Digest)
     (cache : QueryCache HashSpec) (key : ForsKey) (index : Nat) (leaf : Digest)
     (siblings : Nat → Digest) (pathHeight : Fin forsHeight)
     (hbound : index / 2 ^ (pathHeight.val + 1) <
@@ -141,10 +142,10 @@ theorem deviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Di
                   (BinaryPath.pairBytes (left, right)))
               index leaf siblings pathHeight.val)
             (siblings pathHeight.val)))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine deviatingCollision_of_pathCollision_canonical secretSeed publicSeed cache key index
-    pathHeight hbound leaf siblings _ ?_ ?_ hcollision result output hcache hentry
+  refine availableDeviatingCollision_of_pathCollision_canonical secretSeed publicSeed cache key
+    index pathHeight hbound leaf siblings _ ?_ ?_ hcollision result output hcache hentry
   · intro h i l r
     rfl
   · intro h i
@@ -190,7 +191,7 @@ authentication path fold and gives its input in terms of `pathInput` and `pathCo
 
 /-- A FORS collision gives a deviating structural query when the verifier cache
 records the root compression, every path step, and the supplied leaf queries. -/
-theorem deviatingCollision_of_forsCollision {α : Type}
+theorem availableDeviatingCollision_of_forsCollision {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (key : ForsKey)
     (indices : SLHDSA.SHAKE128s.Fors.Indices) (signature : ForsSignature)
     (hcollision : Extraction.Fors.Collision (CacheReplay.replayQuery cache) secretSeed publicSeed
@@ -216,18 +217,18 @@ theorem deviatingCollision_of_forsCollision {α : Type}
     (hleafEntry : ∀ i : Fin forsTrees, cache (Hashing.tweakableInput publicSeed
       (SLHDSA.SHAKE128s.Fors.nodeAddress key.address 0 (Extraction.Fors.leafIndex indices i))
       (bytesBE n (signature i).secret)) ≠ none) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
   simp only [Extraction.Fors.Collision] at hcollision
   rcases hcollision with hcomp | ⟨i, hpath | hleaf⟩
   · -- The root compression.
     obtain ⟨output, houtput⟩ := Option.ne_none_iff_exists'.mp hcompressionEntry
-    exact ForsCharge.deviatingCollision_of_compressionCollision_canonical secretSeed publicSeed
-      cache key _ hcomp result output hcache houtput
+    exact ForsCharge.availableDeviatingCollision_of_compressionCollision_canonical secretSeed
+      publicSeed cache key _ hcomp result output hcache houtput
   · -- One tree's authentication path.
     obtain ⟨step, hstep, hcollision⟩ := hpath
     obtain ⟨output, houtput⟩ := Option.ne_none_iff_exists'.mp (hpathEntry i ⟨step, hstep⟩)
-    exact deviatingCollision_of_pathBranch secretSeed publicSeed cache key
+    exact availableDeviatingCollision_of_pathBranch secretSeed publicSeed cache key
       (Extraction.Fors.leafIndex indices i)
       (Extraction.Fors.recoveredLeaf (CacheReplay.replayQuery cache) signature indices
         publicSeed key.address i)
@@ -237,8 +238,8 @@ theorem deviatingCollision_of_forsCollision {α : Type}
     obtain ⟨output, houtput⟩ := Option.ne_none_iff_exists'.mp (hleafEntry i)
     have hindex : Extraction.Fors.leafIndex indices i < forsTrees * 2 ^ forsHeight := by
       simpa using leafIndex_div_lt indices i 0 (Nat.zero_le _)
-    exact ForsLeafCharge.deviatingCollision_of_leafCollision_canonical secretSeed publicSeed
-      cache key ⟨Extraction.Fors.leafIndex indices i, hindex⟩ (signature i).secret hleaf
+    exact ForsLeafCharge.availableDeviatingCollision_of_leafCollision_canonical secretSeed
+      publicSeed cache key ⟨Extraction.Fors.leafIndex indices i, hindex⟩ (signature i).secret hleaf
       result output hcache houtput
 
 end SLHDSA.SHAKE128s.ForsDispatch

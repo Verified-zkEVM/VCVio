@@ -29,7 +29,7 @@ namespace SLHDSA.SHAKE128s.WotsCharge
 open CanonicalGraph Extraction
 
 /-- **A WOTS chain collision is a charged structural event.** -/
-theorem deviatingCollision_of_chainCollision {α : Type} (publicSeed : Digest)
+theorem availableDeviatingCollision_of_chainCollision {α : Type} (publicSeed : Digest)
     (cells : Cells) (cache : QueryCache HashSpec) (parent : StructuralNode) (child : Node)
     (address : Address) (start offset : Nat) (actual canonical : Digest)
     -- how this chain position sits in the canonical graph
@@ -50,12 +50,13 @@ theorem deviatingCollision_of_chainCollision {α : Type} (publicSeed : Digest)
     (hcache : result.2 = cache)
     (hentry : cache (Hashing.tweakableInput publicSeed parent.address
       (bytesBE n (@SLHDSA.SHAKE128s.Wots.chain Id _ (CacheReplay.replayQuery cache) publicSeed
-        address start offset actual))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+        address start offset actual))) = some output)
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed cells result := by
   obtain ⟨hdiffers, hjoins⟩ := hcollision
-  refine CollisionToDeviating.deviatingCollision_of_single_child publicSeed cells parent child
-    (@SLHDSA.SHAKE128s.Wots.chain Id _ (CacheReplay.replayQuery cache) publicSeed address
-      start offset actual) hchildren ?_ result output ?_ ?_
+  refine CollisionToDeviating.availableDeviatingCollision_of_single_child publicSeed cells parent
+    child (@SLHDSA.SHAKE128s.Wots.chain Id _ (CacheReplay.replayQuery cache) publicSeed address
+      start offset actual) hchildren ?_ result output ?_ ?_ havailable
   · rw [hchildCell]
     exact hdiffers
   · rw [hcache]
@@ -85,7 +86,7 @@ the WOTS public key. `CanonicalCells.parentCell_tweakable` gives this equation. 
 
 open scoped Classical in
 /-- **A WOTS public-key compression collision is a charged structural event.** -/
-theorem deviatingCollision_of_compressionCollision {α : Type} (publicSeed : Digest)
+theorem availableDeviatingCollision_of_compressionCollision {α : Type} (publicSeed : Digest)
     (cells : Cells) (cache : QueryCache HashSpec) (parent : StructuralNode)
     (children : Fin chains → Node) (actualEndpoints canonicalEndpoints : Fin chains → Digest)
     (address : Address)
@@ -110,14 +111,15 @@ theorem deviatingCollision_of_compressionCollision {α : Type} (publicSeed : Dig
     (result : α × QueryCache HashSpec) (output : HashOutput)
     (hcache : result.2 = cache)
     (hentry : cache (Hashing.tweakableInput publicSeed parent.address
-      (digestArrayBytes actualEndpoints)) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed cells result := by
+      (digestArrayBytes actualEndpoints)) = some output)
+    (havailable : CanonicalAvailability.available cells [] (.structural parent)) :
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed cells result := by
   have harrays : actualEndpoints ≠ canonicalEndpoints := by
     intro hsame
     exact hinputs (by rw [hsame])
   obtain ⟨chainIndex, hchain⟩ := Function.ne_iff.mp harrays
-  refine CollisionToDeviating.deviatingCollision_of_array publicSeed cells parent children
-    actualEndpoints hchildren hinj ⟨chainIndex, ?_⟩ result output ?_ ?_
+  refine CollisionToDeviating.availableDeviatingCollision_of_array publicSeed cells parent children
+    actualEndpoints hchildren hinj ⟨chainIndex, ?_⟩ result output ?_ ?_ havailable
   · rw [hchildCells chainIndex]
     exact hchain
   · rw [hcache]
@@ -138,8 +140,9 @@ there, and lands on the node at `start + offset`. The step that makes it work is
 advancing `start + offset` from the derived secret, so the honest side really is the cell at
 that position. -/
 
-/-- **A chain collision at the signed digit is charged, unconditionally.** -/
-theorem deviatingCollision_of_chainCollision_canonical_at {α : Type}
+/-- **A chain collision at the signed digit is charged** when its step lies at or above the digit
+the key's signature releases, so that the step is available. -/
+theorem availableDeviatingCollision_of_chainCollision_canonical_at {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (key : WotsKey)
     (chainIndex : Fin chains) (start offset : Nat) (hposition : start + offset < w - 1)
     (actual : Digest)
@@ -155,8 +158,11 @@ theorem deviatingCollision_of_chainCollision_canonical_at {α : Type}
       (StructuralNode.wotsHash key chainIndex ⟨start + offset, hposition⟩).address
       (bytesBE n (@SLHDSA.SHAKE128s.Wots.chain Id _ (CacheReplay.replayQuery cache) publicSeed
         { key.address with chainOrHeight := BitVec.ofNat 32 chainIndex.val } start offset
-        actual))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+        actual))) = some output)
+    (hreleased : CanonicalAvailability.revealedOf
+      (value (CacheReplay.replayQuery cache) secretSeed publicSeed) key chainIndex ≤
+        start + offset + 1) :
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
   have hinw : start + offset < w := by have := hposition; omega
   have hchildren : (StructuralNode.wotsHash key chainIndex ⟨start + offset, hposition⟩).children =
@@ -178,12 +184,12 @@ theorem deviatingCollision_of_chainCollision_canonical_at {α : Type}
         (SLHDSA.SHAKE128s.Wots.secretAddress key.address chainIndex))
     rw [Nat.zero_add] at hadd
     exact hadd
-  refine deviatingCollision_of_chainCollision publicSeed
+  refine availableDeviatingCollision_of_chainCollision publicSeed
     (value (CacheReplay.replayQuery cache) secretSeed publicSeed) cache
     (.wotsHash key chainIndex ⟨start + offset, hposition⟩)
     (.structural (wotsPosition key chainIndex ⟨start + offset, hinw⟩))
     { key.address with chainOrHeight := BitVec.ofNat 32 chainIndex.val } start offset
-    actual _ hchildren ?_ hchild ?_ hcollision result output hcache hentry
+    actual _ hchildren ?_ hchild ?_ hcollision result output hcache hentry hreleased
   · simp [StructuralNode.address]
   · rw [CanonicalCells.parentCell_tweakable cache secretSeed publicSeed, hchildren,
       CollisionToDeviating.childBytes_single, hchild]
@@ -195,8 +201,9 @@ index, an offset below the room left by the signed digit, and a collision whose 
 the *signed* WOTS value. `Extraction.WotsPreimage.sign_eq_chain` rewrites that signed value as
 the chain from the derived secret, which is the form the charge takes. -/
 
-/-- **The chain branch of a layer collision is charged.** -/
-theorem deviatingCollision_of_chainBranch {α : Type} (secretSeed publicSeed message : Digest)
+/-- **The chain branch of a layer collision is charged** at a step the key's signature releases. -/
+theorem availableDeviatingCollision_of_chainBranch {α : Type}
+    (secretSeed publicSeed message : Digest)
     (cache : QueryCache HashSpec) (key : WotsKey) (chainIndex : Fin chains)
     (forged : Digest) (offset : Nat)
     (_hoffset : offset < w - 1 - (Checksum.encode message chainIndex).val)
@@ -213,11 +220,14 @@ theorem deviatingCollision_of_chainBranch {α : Type} (secretSeed publicSeed mes
         ⟨(Checksum.encode message chainIndex).val + offset, hposition⟩).address
       (bytesBE n (@SLHDSA.SHAKE128s.Wots.chain Id _ (CacheReplay.replayQuery cache) publicSeed
         { key.address with chainOrHeight := BitVec.ofNat 32 chainIndex.val }
-        (Checksum.encode message chainIndex).val offset forged))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+        (Checksum.encode message chainIndex).val offset forged))) = some output)
+    (hreleased : CanonicalAvailability.revealedOf
+      (value (CacheReplay.replayQuery cache) secretSeed publicSeed) key chainIndex ≤
+        (Checksum.encode message chainIndex).val + offset + 1) :
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine deviatingCollision_of_chainCollision_canonical_at secretSeed publicSeed cache key
-    chainIndex _ offset hposition forged ?_ result output hcache hentry
+  refine availableDeviatingCollision_of_chainCollision_canonical_at secretSeed publicSeed cache key
+    chainIndex _ offset hposition forged ?_ result output hcache hentry hreleased
   rwa [@Extraction.WotsPreimage.sign_eq_chain (CacheReplay.replayQuery cache) message secretSeed
     publicSeed key.address chainIndex] at hcollision
 
@@ -233,7 +243,7 @@ secret all the way, by `Correctness.Wots.chain_add`. That is
 `FaultCharge.endpoints_sign_eq_cells`; this lemma does not perform it. -/
 
 /-- **A WOTS public-key compression collision is charged, unconditionally.** -/
-theorem deviatingCollision_of_compressionCollision_canonical {α : Type}
+theorem availableDeviatingCollision_of_compressionCollision_canonical {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (key : WotsKey)
     (actualEndpoints : Fin chains → Digest)
     (hinputs : Hashing.tweakableInput publicSeed
@@ -256,13 +266,13 @@ theorem deviatingCollision_of_compressionCollision_canonical {α : Type}
     (hcache : result.2 = cache)
     (hentry : cache (Hashing.tweakableInput publicSeed (StructuralNode.wotsPk key).address
       (digestArrayBytes actualEndpoints)) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine deviatingCollision_of_compressionCollision publicSeed
+  refine availableDeviatingCollision_of_compressionCollision publicSeed
     (value (CacheReplay.replayQuery cache) secretSeed publicSeed) cache (.wotsPk key)
     (fun chainIndex : Fin chains => .structural (.wotsHash key chainIndex ⟨w - 2, by decide⟩))
     actualEndpoints _ key.address rfl ?_ rfl (fun _ => rfl) ?_ hinputs hjoins result output
-    hcache hentry
+    hcache hentry (CollisionToDeviating.available_nil_of_alwaysAvailable _ True.intro)
   · -- Distinct chains name distinct nodes.
     intro left right hsame
     have hval := congrArg (fun node : Node => match node with

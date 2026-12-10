@@ -69,7 +69,7 @@ theorem canonicalPair_snd (nodes : Nat → Nat → Digest) (index height : Nat) 
     omega
 
 /-- **A Merkle path collision is charged, with the graph-side bookkeeping discharged.** -/
-theorem deviatingCollision_of_pathCollision_canonical {α : Type}
+theorem availableDeviatingCollision_of_pathCollision_canonical {α : Type}
     (secretSeed publicSeed : Digest) (cache : QueryCache HashSpec) (location : Tree)
     (index : Nat) (parentHeight : Fin subtreeHeight)
     (parentIndex : Fin (2 ^ (subtreeHeight - (parentHeight.val + 1))))
@@ -100,9 +100,9 @@ theorem deviatingCollision_of_pathCollision_canonical {α : Type}
           (BinaryPath.ordered index parentHeight.val
             (BinaryPath.value combine index leaf siblings parentHeight.val)
             (siblings parentHeight.val)))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine CollisionToDeviating.deviatingCollision_of_pathCollision publicSeed
+  refine CollisionToDeviating.availableDeviatingCollision_of_pathCollision publicSeed
     (value (CacheReplay.replayQuery cache) secretSeed publicSeed) cache
     (SLHDSA.SHAKE128s.Merkle.nodeAddress location.address)
     (@SLHDSA.SHAKE128s.Merkle.node Id _ (CacheReplay.replayQuery cache) secretSeed publicSeed
@@ -111,6 +111,7 @@ theorem deviatingCollision_of_pathCollision_canonical {α : Type}
     (.structural (merkleChild location parentHeight parentIndex 0))
     (.structural (merkleChild location parentHeight parentIndex 1)) combine hcombine
     hnodes ?_ rfl ?_ ?_ ?_ ?_ hcollision result output hcache hentry
+    (CollisionToDeviating.available_nil_of_alwaysAvailable _ True.intro)
   · rw [StructuralNode.address, hindex]
   · -- The two children are distinct nodes.
     intro hsame
@@ -139,7 +140,7 @@ at this tree's address; and the node the collision sits at is the one whose inde
 index divided by the height's power of two, which is how `Fin` is built below. -/
 
 /-- **The path branch of a layer collision is charged.** -/
-theorem deviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Digest)
+theorem availableDeviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Digest)
     (cache : QueryCache HashSpec) (location : Tree) (leafIndex : Nat)
     (_hleafIndex : leafIndex < 2 ^ subtreeHeight) (leaf : Digest) (siblings : Nat → Digest)
     (pathHeight : Fin subtreeHeight)
@@ -166,9 +167,9 @@ theorem deviatingCollision_of_pathBranch {α : Type} (secretSeed publicSeed : Di
                   (BinaryPath.pairBytes (left, right)))
               leafIndex leaf siblings pathHeight.val)
             (siblings pathHeight.val)))) = some output) :
-    StructuralTerm.DeviatingCollision publicSeed
+    CollisionToDeviating.AvailableDeviatingCollision publicSeed
       (value (CacheReplay.replayQuery cache) secretSeed publicSeed) result := by
-  refine deviatingCollision_of_pathCollision_canonical secretSeed publicSeed cache location
+  refine availableDeviatingCollision_of_pathCollision_canonical secretSeed publicSeed cache location
     leafIndex pathHeight ⟨leafIndex / 2 ^ (pathHeight.val + 1), hbound⟩ leaf siblings _
     (fun _ _ _ _ => rfl) (fun _ _ => rfl) rfl ?_ result output hcache ?_
   · exact hcollision
