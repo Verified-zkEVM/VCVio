@@ -9,8 +9,8 @@ module
 public import ToCslib.MeasureTheory.MeasurableSpace.Instances
 public import ToCslib.Probability.UniformOn
 public import Examples.OneTimePad.Basic
-public import VCVio.CryptoFoundations.Asymptotics.PathSemantics
 public import VCVio.CryptoFoundations.SymmEncAlg.Measure
+public import PolyFun.PFunctor.Free.Measure.Path
 public import Mathlib.Data.LawfulXor.Equiv
 
 /-!
@@ -26,9 +26,11 @@ product measure, and packing the bits is a bijection, so the key is uniform on `
 Xoring with a fixed message is also a bijection, giving the same uniform ciphertext law for
 every message. Decrypting with the sampled key recovers the message with probability one.
 
-The query count leaves open how much work an implementation does between queries.
-`oneTimePad.CoinBitVecFamily.IsPPTByUnder` states the additional requirement for strict
-polynomial time across widths under a chosen backend and oracle contract.
+The query count leaves open how much work an implementation does between queries. The optional
+package `VCVioFrontier/` settles that for bit words, on probabilistic multi-tape Turing machines. In
+`VCVioFrontier/VCVioFrontierExamples/OneTimePad/Machine.lean`, one fixed machine runs the key
+sampler at every width `n` with clock `n + 1`, and encryption is strict probabilistic polynomial
+time.
 -/
 
 @[expose] public section
@@ -37,8 +39,6 @@ noncomputable section
 
 open MeasureTheory ProbabilityTheory OracleSpec OracleComp
 open scoped ENNReal
-open PFunctor
-open PFunctor.DynSystem.DynComputation
 
 namespace oneTimePad
 
@@ -319,33 +319,5 @@ theorem coinOneTimePad_ciphertextRowsEqualWith (sp : ℕ) :
   (coinOneTimePad sp).ciphertextRowsEqualWith_of_constant ProbabilitySemantics.freeM
     (uniformOn (Set.univ : Set (BitVec sp)))
     (denote_coinOneTimePad_cipherGivenMsg_eq_uniform sp)
-
-/-! ## Uniform strict-PPT boundary -/
-
-/-- The packed security family of explicit-coin OTP key generators. -/
-def coinBitVecFamily (n : ℕ) (_ : Unit) : OracleComp coinSpec (BitVec n) :=
-  coinBitVec n
-
-namespace CoinBitVecFamily
-
-/-- The backend-relative uniform-PPT proposition for `coinBitVecFamily`.
-
-A witness supplies one realization for all widths and one polynomial bounding its resource use
-along every Boolean response path under the given oracle contract. -/
-def IsPPTByUnder
-    {C : PFunctor.StepClass} [C.HasProd] [C.HasSum] [C.HasOption]
-    [DecidableEq
-      (OracleComp.SecurityFamily.Spec (fun _ : ℕ ↦ coinSpec)).Domain]
-    (Q : PFunctor.QuantitativeStepClass C)
-    (bd : Boundary C
-      (OracleComp.SecurityFamily.Spec (fun _ : ℕ ↦ coinSpec)).toPFunctor
-      (OracleComp.SecurityFamily.Input (fun _ : ℕ ↦ Unit))
-      (OracleComp.SecurityFamily.Output (fun n : ℕ ↦ BitVec n)))
-    {label : Type}
-    (contract : OracleComp.Complexity.OracleContract Q bd.interface label) : Prop :=
-  OracleComp.Complexity.SecurityFamily.IsCoinPPTByUnder
-    Q bd contract coinBitVecFamily
-
-end CoinBitVecFamily
 
 end oneTimePad
