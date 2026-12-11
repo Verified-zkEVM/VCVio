@@ -101,8 +101,8 @@ A problem whose real and reference samples have disjoint supports is solved with
 testing support membership. The two theorems below exclude this for both problems, for every
 parameter record and every transform operations `ring`. They use only that the reference sampler
 is uniform, and with `OracleComp.support_nonempty` the inclusion rules out disjoint supports. They
-do not show that either problem is hard: both are easy at `η = 0`, where the noise of
-`samplePolyCBD` is zero, and `mlkemMLWEEnc` is easy at `k = 0`, where it has no secret. -/
+do not show that either problem is hard: at `η = 0` the noise of `samplePolyCBD` is zero, and at
+`k = 0` `mlkemMLWEEnc` has no secret, its target being the noise `e₂` alone. -/
 
 /-- Every real sample `(Â, Â ∘ NTT(s) + NTT(e))` of `mlkemMLWEKeys` is a possible sample of its
 reference distribution. -/

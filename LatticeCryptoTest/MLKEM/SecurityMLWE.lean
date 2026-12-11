@@ -13,6 +13,8 @@ public import LatticeCrypto.MLKEM.Concrete.NTT
 
 - At rank `k = 0` the key problem has a single possible target, so every adversary has advantage
   `0`, for every transform and every `η`.
+- At ML-KEM-512, where `η₁ = 3` and `η₂ = 2` differ, each problem samples its secret and error
+  with the noise widths of FIPS 203.
 - At ML-KEM-768 with the FIPS 203 NTT, the support certificates apply through ordinary imports,
   with the problem types written at `k = 3`.
 -/
@@ -52,6 +54,25 @@ example (eta1 eta2 du dv : ℕ) (ring : NTTRingOps)
     rw [hr]
     simp only [OracleComp.evalDist_bind_const]
   rw [hreal, MeasureTheory.Measure.boolDist_self]
+
+/-! ## Noise widths at ML-KEM-512
+
+The secret and error distributions of the two problems at ML-KEM-512, the approved parameter set
+with `η₁ ≠ η₂` (`η₁ = η₂ = 2` at ML-KEM-768 and ML-KEM-1024). No theorem's statement depends on
+them. These tests fail if a problem samples with the wrong one of `η₁` and `η₂`. -/
+
+example : (mlkemMLWEKeys mlkem512 Concrete.concreteNTTRingOps).sampleSecret = cbdVec 3 2 := rfl
+
+example : (mlkemMLWEKeys mlkem512 Concrete.concreteNTTRingOps).sampleError =
+    Concrete.concreteNTTRingOps.nttVec <$> cbdVec 3 2 := rfl
+
+example : (mlkemMLWEEnc mlkem512 Concrete.concreteNTTRingOps).sampleSecret = cbdVec 3 2 := rfl
+
+example : (mlkemMLWEEnc mlkem512 Concrete.concreteNTTRingOps).sampleError =
+    (do
+      let e1 ← cbdVec 2 2
+      let e2 ← Concrete.cbdSample 2
+      return (e1, e2)) := rfl
 
 /-! ## ML-KEM-768
 
