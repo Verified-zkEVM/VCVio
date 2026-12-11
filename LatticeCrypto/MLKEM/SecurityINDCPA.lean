@@ -39,6 +39,7 @@ one half is at most the sum of the two Module-LWE advantages. No law of the tran
 used. The bound holds for every parameter record, so it applies at ML-KEM-768 with the FIPS 203
 NTT and encoding (`Concrete.concreteNTTRingOps`, `Concrete.concreteEncoding`) with no further
 hypothesis; it says nothing when the Module-LWE problems are easy, for example at `η = 0`.
+Nothing here is proved about the seed-expanded K-PKE of FIPS 203.
 
 ## Main definitions
 
@@ -71,7 +72,12 @@ hypothesis; it says nothing when the Module-LWE problems are easy, for example a
 * NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (2024),
   Algorithms 13 and 14.
 * R. Avanzi et al., *CRYSTALS-Kyber Algorithm Specifications and Supporting Documentation*
-  (version 3.02, 2021), Section 4.3.1, Theorem 1.
+  (version 3.02, 2021), Section 4.4, equation (6): the bound
+  `Adv^mlwe_{k,k,η₁} + Adv^mlwer_{k+1,k,η₁,η₂,d_u}`. Its first term is the advantage against
+  `mlkemMLWEKeys`; `mlkemMLWEEnc` is its second problem without the compression, which is
+  post-processing, so its advantage bounds that of the compressed problem. Section 4.3.1,
+  Theorem 1, states the single-`η` form `2 · Adv^mlwe_{k+1,k,η}`, whose factor two counts the
+  two game hops.
 -/
 
 public section
