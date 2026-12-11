@@ -45,7 +45,7 @@ annotations.
   queries, as a computation in `m`.
 * The notations `Queries[ oa in runtime ]`, `QueryCost[ oa in runtime by costFn ]` (with `=`, `≤`
   or `≥`), `ExpectedQueries[ oa in runtime ]` and
-  `ExpectedQueryCost[ oa in runtime by costFn via val ]`.
+  `ExpectedQueryCost[ oa in runtime by costFn using val ]`.
 
 ## Main statements
 
@@ -655,16 +655,16 @@ macro_rules
           (((fun [HasQuery _ _] => $oa) : [HasQuery _ (AddWriterT ℕ _)] → AddWriterT ℕ _ _))
           $runtime (fun _ ↦ 1) (fun n ↦ (n : ENNReal)))
 
-/-- `ExpectedQueryCost[ oa in runtime by costFn via val ]` is the expected weighted query cost of
+/-- `ExpectedQueryCost[ oa in runtime by costFn using val ]` is the expected weighted query cost of
 `oa` when instantiated in `runtime`.
 
 Each query `t` contributes additive cost `costFn t`, and the total cost is then valued by
 `val : ω → ENNReal` before taking expectation. This is the primary expected-cost term for generic
 `HasQuery` constructions. -/
-syntax:max "ExpectedQueryCost[ " term " in " term " by " term " via " term " ]" : term
+syntax:max "ExpectedQueryCost[ " term " in " term " by " term " using " term " ]" : term
 
 macro_rules
-  | `(ExpectedQueryCost[ $oa in $runtime by $costFn via $val ]) =>
+  | `(ExpectedQueryCost[ $oa in $runtime by $costFn using $val ]) =>
       `(HasQuery.expectedQueryCost
           (((fun [HasQuery _ _] => $oa) : [HasQuery _ (AddWriterT _ _)] → AddWriterT _ _ _))
           $runtime $costFn $val)
@@ -676,7 +676,7 @@ The result is an `ℝ≥0∞` expectation, so it can be compared directly agains
 bounds such as `ExpectedQueries[ oa in runtime ] ≤ n`.
 
 This is the unit-cost specialization of
-[`ExpectedQueryCost[ oa in runtime by costFn via val ]`], with `costFn := fun _ ↦ 1` and
+[`ExpectedQueryCost[ oa in runtime by costFn using val ]`], with `costFn := fun _ ↦ 1` and
 `val := fun n ↦ (n : ENNReal)`. -/
 syntax:max "ExpectedQueries[ " term " in " term " ]" : term
 
