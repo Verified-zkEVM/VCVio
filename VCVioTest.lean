@@ -222,11 +222,15 @@ public import VCVioTest.ProgramLogic.NorthStar
 public import VCVioTest.ProgramLogic.NorthStar.Calculation
 public import VCVioTest.ProgramLogic.NorthStar.Expectation
 public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.Independence
 public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.Protocol
 public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
 public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
+public import VCVioTest.ProgramLogic.PvcgenLemmas
+public import VCVioTest.ProgramLogic.PvcgenSupport
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
