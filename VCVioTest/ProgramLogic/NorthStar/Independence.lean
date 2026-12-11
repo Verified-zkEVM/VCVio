@@ -81,10 +81,10 @@ example (n : ℕ) (mx : ProbComp (BitVec n)) (p q : BitVec n → Prop) :
       Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ BitVec n}[q c] := by
   fail_if_success (pvcgen; done)
   pvcgen
-  rw [← wp_const_mul]
+  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
   congr 1
   funext m
-  split_ifs <;> simp
+  split_ifs with h <;> simp [h]
 
 /- gap(pvcgen, 2026-12-08): the coordinates of a uniform pair are independent. Missing: splitting
 the draw on the product into draws on its coordinates (`SampleableType.uniformSample_prod_eq_bind`),
@@ -103,10 +103,10 @@ example {G : Type} [AddCommGroup G] [SampleableType G] (mx : ProbComp G) (p q : 
       Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ G}[q c] := by
   fail_if_success (pvcgen; done)
   pvcgen
-  rw [← wp_const_mul]
+  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
   congr 1
   funext m
-  split_ifs <;> simp
+  split_ifs with h <;> simp [h]
 
 /-! ## Pairwise independence -/
 
@@ -245,7 +245,7 @@ example {D R α : Type} [DecidableEq D] [SampleableType R] [Fintype R]
         (Fintype.card R : ℝ≥0∞)⁻¹ := by
   fail_if_success (pvcgen; done)
   pvcgen
-  rw [← wp_const_mul]
+  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
   apply wp_congr_of_support
   rintro ⟨x, c⟩ hz
   rw [h x c hz]

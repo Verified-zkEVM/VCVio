@@ -23,12 +23,16 @@ average over a uniform one.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Interactive protocols | 2 | 0 | 12 |
+| Interactive protocols | 6 | 0 | 8 |
 
 A single challenge query closes, since the sum of handlers routes a query by its summand, and so
-does a bound after an opaque prefix whose continuations are bounded by a hypothesis. The goals
+does a bound after an opaque prefix whose continuations are bounded by a hypothesis. A program
+lifted into one summand runs as under that summand's handler: `pvcgen` rewrites with
+`QueryImpl.simulateQ_add_liftM_left` and `QueryImpl.simulateQ_add_liftM_right` from its rule set
+`pvcgen_simp`, after the default simp set has written `liftComp` as `liftM`. These equations are
+not `@[simp]`, since as global rules they change the normal form other proofs rely on. The goals
 `pvcgen` leaves state membership in a support as `MonadAttach.CanReturn`, in the hypotheses too.
-The gaps have four causes.
+The gaps have three causes.
 
 * **Events of an `OptionT` run decided by its support.** An event of `OptionT.mk mx` has
   probability one, zero or more than zero exactly when a condition on the support of `mx` holds
@@ -39,11 +43,6 @@ The gaps have four causes.
 * **The support of an `OptionT` bind.** `pvcgen` unfolds `(ob >>= oc).run` to
   `Option.elimM ob.run (pure none) fun b => (oc b).run` and does not split membership in its
   support on the first stage.
-* **Runs of lifted programs under a sum of handlers.** A program lifted into one summand runs as
-  under that summand's handler (`QueryImpl.simulateQ_add_liftM_left`,
-  `QueryImpl.simulateQ_add_liftM_right`, `QueryImpl.simulateQ_add_liftComp_left`). These equations
-  are not `@[simp]`, since as global rules they change the normal form other proofs rely on, and
-  `pvcgen` does not use them.
 * **A bound after a uniform draw.** `pvcgen` writes the draw as an average
   `(∑' a, _) / Nat.card α` before it uses the bound in context, the step that the `Calculation`
   tier also misses (`prEvent_bind_le_of_forall_le`).
@@ -167,27 +166,22 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
 
 A computation over one summand, lifted into the sum of the shared oracle and the challenges. -/
 
-/- gap(pvcgen, 2026-12-07): a program over the shared oracle, lifted into the sum, runs as under
-`impl` alone. Missing: `QueryImpl.simulateQ_add_liftM_left`. -/
+/-- A program over the shared oracle, lifted into the sum, runs as under `impl` alone. -/
 example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
     (impl : QueryImpl oSpec (StateT σ ProbComp)) (ch : QueryImpl chSpec ProbComp)
     (oa : OracleComp oSpec β) (p : β × σ → Prop) :
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftM oa : OracleComp (oSpec + chSpec) β)).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s}[p z] := by
-  fail_if_success (pvcgen; done)
-  rw [QueryImpl.simulateQ_add_liftM_left]
+  pvcgen
 
-/- gap(pvcgen, 2026-12-07): a program over the challenges runs under `ch` and leaves the state
-unchanged. Missing: `QueryImpl.simulateQ_add_liftM_right`, after which `pvcgen` closes the goal. -/
+/-- A program over the challenges runs under `ch`, and the state is unchanged. -/
 example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
     (impl : QueryImpl oSpec (StateT σ ProbComp)) (ch : QueryImpl chSpec ProbComp)
     (oc : OracleComp chSpec β) (p : β × σ → Prop) :
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftM oc : OracleComp (oSpec + chSpec) β)).run s}[p z] =
       Pr{let c ← simulateQ ch oc}[p (c, s)] := by
-  fail_if_success (pvcgen; done)
-  rw [QueryImpl.simulateQ_add_liftM_right]
   pvcgen
 
 /-- A single challenge query is answered by `ch`, and the state is unchanged. -/
@@ -199,9 +193,7 @@ example {ι ιc σ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s 
       Pr{let u ← ch t}[p (u, s)] := by
   pvcgen
 
-/- gap(pvcgen, 2026-12-07): a round, a prover's computation over the shared oracle and then a
-challenge. Missing: the two equations of the first two examples, after which `pvcgen` closes the
-goal. -/
+/-- A round: a prover's computation over the shared oracle, then a challenge. -/
 example {ι ιc σ β γ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
     (impl : QueryImpl oSpec (StateT σ ProbComp)) (ch : QueryImpl chSpec ProbComp)
     (oa : OracleComp oSpec β) (oc : β → OracleComp chSpec γ) (p : (β × γ) × σ → Prop) :
@@ -210,21 +202,16 @@ example {ι ιc σ β γ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ι
             let c ← (liftM (oc b) : OracleComp (oSpec + chSpec) γ)
             pure (b, c))).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s; let c ← simulateQ ch (oc z.1)}[p ((z.1, c), z.2)] := by
-  fail_if_success (pvcgen; done)
-  simp only [simulateQ_bind, simulateQ_pure, QueryImpl.simulateQ_add_liftM_left,
-    QueryImpl.simulateQ_add_liftM_right]
   pvcgen
 
-/- gap(pvcgen, 2026-12-07): the first example with `liftComp` in place of `liftM`. Missing:
-`QueryImpl.simulateQ_add_liftComp_left`. -/
+/-- The first example with `liftComp` in place of `liftM`. -/
 example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
     (impl : QueryImpl oSpec (StateT σ ProbComp)) (ch : QueryImpl chSpec ProbComp)
     (oa : OracleComp oSpec β) (p : β × σ → Prop) :
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftComp oa (oSpec + chSpec))).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s}[p z] := by
-  fail_if_success (pvcgen; done)
-  rw [QueryImpl.simulateQ_add_liftComp_left]
+  pvcgen
 
 /-! ## Soundness and averages -/
 
