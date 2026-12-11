@@ -12,7 +12,8 @@ meta import VCVio.CryptoFoundations.Rewinding.SamplingGame
 /-!
 # Sampling-game regressions
 
-Tables with one entry (`R = Unit`), so the game resamples that entry.
+Tables with one entry (`R = Unit`), so the game resamples that entry, and one fixture with two
+entries, so the game resamples the entry at the table's index.
 
 * Two values, only value zero has verdict `true` (`hitZero`), `k = 2`: the game never finds two
   tables and evaluates `3/2` entries in expectation, against the bound `1 + (k − 1)·P = 2`. A game
@@ -25,6 +26,13 @@ Tables with one entry (`R = Unit`), so the game resamples that entry.
 * Two values, verdict always `true` (`always`), `k = 3 > N`: the column is exhausted after two
   tables, so the game never finds three. At `k = 0` the affine bound reads `1 ≤ 0` and fails, so
   `1 ≤ k` is needed.
+* Two entries with two values, verdict always `true` and index the entry at `0` (`firstEntry`),
+  `k = 2`: at index `0` the other value moves the index to `1`, so the column has no second hit;
+  at index `1` it does. The library states that the column entry checks the index
+  (`samplingGame_eq_drawUntil`). What the build does not check is that the game evaluates on tables
+  with more than one entry, drawn by the sampler of `Fin 2 → Fin 2` that an ordinary import gives
+  (the game takes the table sampler as an instance so that it is computable for small tables). The
+  fixtures above have one entry, and instance search draws their tables by another sampler.
 
 Each fixture's outcome list, in the order of the game's coins, is checked by evaluation.
 -/
@@ -199,5 +207,24 @@ def alwaysCheck : IO Unit := do
     throw <| IO.userError s!"sampling game: unexpected outcome list at k = 0: {zero}"
 
 run_cmd liftM alwaysCheck
+
+/-! ## Two indices -/
+
+/-- On two entries with two values, every table has verdict `true` and index its entry at `0`. -/
+@[expose] def firstEntry (j : Fin 2 → Fin 2) : Bool × Fin 2 := (true, j 0)
+
+/-- The outcomes of the game, in the order of its coins, with each table written as its pair of
+entries. A table with index `0` is found alone after one miss: its other value changes the index.
+A table with index `1` is found with the table that differs from it at entry `1`. A column entry
+that read only the verdict would find two tables on every table; `samplingGame_eq_drawUntil` also
+rules that out. The check adds the evaluation itself, at the sampler of `Fin 2 → Fin 2`. -/
+def firstEntryCheck : IO Unit := do
+  let outcomes := (samplerOutcomes (samplingGame firstEntry 2)).map fun z =>
+    (z.1.map fun t => (t 0, t 1), z.2)
+  unless outcomes = [([(0, 0)], 2), ([(0, 1)], 2), ([(1, 0), (1, 1)], 2),
+      ([(1, 1), (1, 0)], 2)] do
+    throw <| IO.userError s!"sampling game: unexpected outcome list with two indices {outcomes}"
+
+run_cmd liftM firstEntryCheck
 
 end VCVioTest.SamplingGame
