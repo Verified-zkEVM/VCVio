@@ -36,7 +36,8 @@ The layer is the subject of issue #706. Open questions and planned work are in
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
-  shared oracle memory and key-only recovery experiments.
+  shared oracle memory and key-only recovery experiments; idealized masked-chain endpoint
+  recovery, with query-bounded preprocessing.
 
 ## The layers
 
@@ -84,6 +85,9 @@ Its proof guide links the forgery classifier and the bounds on each event.
 
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
+
+The masked-chain analysis bounds idealized endpoint recovery with and without query-bounded
+preprocessing.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.

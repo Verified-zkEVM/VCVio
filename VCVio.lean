@@ -856,6 +856,14 @@ public import VCVio.Quantum.Oracle.DomainEmbedding
 public import VCVio.Quantum.Oracle.Emulated
 public import VCVio.Quantum.Oracle.EmulatedTensor
 public import VCVio.Quantum.Oracle.LocalExecution
+public import VCVio.Quantum.Oracle.MaskedChain.Bounds
+public import VCVio.Quantum.Oracle.MaskedChain.Coupling
+public import VCVio.Quantum.Oracle.MaskedChain.Hybrid
+public import VCVio.Quantum.Oracle.MaskedChain.Model
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing.DropEmpty
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing.Model
+public import VCVio.Quantum.Oracle.MaskedChain.RootBounds
 public import VCVio.Quantum.Oracle.Model
 public import VCVio.Quantum.Oracle.OracleDisagreement
 public import VCVio.Quantum.Oracle.Overlay
@@ -938,6 +946,8 @@ public import VCVio.Schemes.HashAndSign
 public import VCVio.Schemes.KEMDEM
 public import VCVio.Schemes.KEMDEM.Measure
 public import VCVio.Schemes.MacFromPRF
+public import VCVio.Schemes.MaskedChainPuzzle
+public import VCVio.Schemes.MaskedChainPuzzle.Preprocessing
 public import VCVio.Schemes.MerkleDamgard
 public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Adversary
