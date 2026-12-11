@@ -1,0 +1,33 @@
+1. phase cells
+   ok
+2. single-cell projector capacity^2 * M (probe: 1.5, 2.667, 3.75, 3.971, 4.875, 5.4375)
+   M= 2  1.5000
+   M= 3  2.6667
+   M= 4  3.7500
+   M= 5  3.9708
+   M= 8  4.8750
+   M=16  5.4375
+3. root_gain on projector score == capacity
+   ok
+4. kappa score == projector mixture
+   ok
+5. single-cell sharp gain vs Lean per-call bound sqrt(6(1+k)mu)
+   model                    kappa     mu        G1^2/(6(1+k)mu)  worst c
+   I1T1L8 led0 n1   0.00000  0.12500           0.1667  5
+   I1T1L8 led0 n1   0.00098  0.12500           0.1666  1
+   I1T1L8 led0 n1   1.00000  0.12500           0.1563  2
+   I1T2L3 led0 n1   0.00000  0.11111           0.1667  6
+   I1T2L3 led0 n1   0.00098  0.11111           0.1666  8
+   I1T2L3 led0 n1   1.00000  0.11111           0.1574  6
+   I1T2L3 led1 n2   0.00000  0.39095           0.1667  1
+   I1T2L3 led1 n2   0.00098  0.39095           0.1666  1
+   I1T2L3 led1 n2   1.00000  0.39095           0.1312  2
+   I2T2L2 led2 n1   0.00000  0.18750           0.1667  2
+   I2T2L2 led2 n1   0.00098  0.18750           0.1666  1
+   I2T2L2 led2 n1   1.00000  0.18750           0.1493  2
+   I1T1L16 led0 n1   0.00000  0.06250           0.1667  5
+   I1T1L16 led0 n1   0.00098  0.06250           0.1667  4
+   I1T1L16 led0 n1   1.00000  0.06250           0.1615  1
+   I1T1L32 led0 n2   0.00000  0.06152           0.1667  23
+   I1T1L32 led0 n2   0.00098  0.06152           0.1667  14
+   I1T1L32 led0 n2   1.00000  0.06152           0.1615  2
