@@ -33,6 +33,7 @@ product, sum, and option code; this file does not export a disconnected bundle o
 @[expose] public section
 
 open OracleSpec OracleComp
+open AsymmEncAlg (oneTimeINDCPASpec oneTimeINDCPAImpl)
 
 namespace elGamalAsymmEnc
 
@@ -168,7 +169,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_eval
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen))
     (g A B T : G) :
     simulateQ
-      (oneTimeINDCPAImpl (gen := gen) adv + oneTimeDDHFairCoinImpl)
+      (oneTimeINDCPAImpl adv + oneTimeDDHFairCoinImpl)
       (IND_CPA_OneTime_DDHReduction_openOracle (State := adv.State) g A B T) =
       IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen) adv g A B T := by
   rfl
