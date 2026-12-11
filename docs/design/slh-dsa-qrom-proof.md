@@ -491,3 +491,25 @@ conjectures of the component-reduction approach concern separate games.
 [Exact-type checks](../../HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean) ·
 [Numerical evaluator](../../scripts/slh-dsa/quantum-coverage.py) ·
 [Repaired SPHINCS+ analysis](https://eprint.iacr.org/2022/346)
+
+## Classical adversaries with syntactic caps
+
+`QuantumGame.boundedEmbedding` places a classical adversary in the quantum game as one
+classical block. A signing reply with an invalid length ends the block with the empty
+forgery. The signer returns either a rejection or exactly 7,856 bytes, so this check
+leaves every honest execution unchanged, and `advantage_boundedEmbedding` equates the two
+winning probabilities. Each stopped continuation makes no further calls, so
+`within_boundedEmbedding` keeps both syntactic caps.
+
+The remaining replies to a signing call form a finite set. Uniform draws, hash replies
+and public keys also range over finite sets. The window `QuantumGame.classicalWindow`
+is therefore a finite maximum: the largest direct hash input along any path of the
+adversary on which every signing reply passes the check. This includes programs that
+combine a signature with other data before hashing.
+
+With the embedding, the quantum theorems apply to every classical adversary that
+satisfies the two caps, with no caller-supplied window. For classical adversaries the
+classical theorem `slhDsa_sufCma_le` gives the stronger bound: at the benchmark caps the
+quantum theorem gives `2⁻²⁷` and the classical theorem gives `2⁻⁶²`.
+[Bounded embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/ClassicalWindow.lean) ·
+[Both bounds for a classical adversary](../../HashSigTest/SLHDSA/QuantumClassicalEmbedding.lean)
