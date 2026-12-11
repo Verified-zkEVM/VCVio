@@ -190,6 +190,21 @@ parameter. [Verifier, codec and
 certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Verify.lean) · [Monadic verifier and its
 fold](../VCVio/CryptoFoundations/MerkleTree/Addressed/NatIndexed/Verify.lean)
 
+## Cache a word oracle as the random oracle
+
+VCVio's lazy random oracle `romImpl` answers a fresh query with a uniform reply and caches it.
+cslib-frontier's `cachedSamplerOracle` does the same for word requests, drawing a fresh reply from
+a given sampler and keeping a list of word entries. Lower a random-oracle program to words along
+`probOracleLens`, which relabels VCVio's interface as cslib-frontier's, and a codec's lens. Run
+against the cached sampler from the empty cache, it has the output law that
+`ProbCompRuntime.rom` gives the typed program (`rom_evalDist_eq_runState_cachedSamplerOracle`).
+Every request word must be valid for the sampler, and the decoded fresh reply must be uniform. The
+joint law, with the word cache read as a typed cache (`decodeCache`), is
+`evalDistEq_runState_cachedSamplerOracle`. A program that asks the same query twice gets equal
+answers from the cached sampler and, with positive probability, unequal ones from a sampler that
+draws afresh for every request. [Lowering and law](VCVioFrontier/OracleComp/RandomOracle.lean) ·
+[Repeated queries](VCVioFrontierTest/OracleComp/RandomOracle.lean)
+
 ## Build
 
 Import `VCVioFrontier` for the probability, machine and security bridges and the extractor and
