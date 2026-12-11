@@ -351,6 +351,8 @@ The toolchain and Mathlib move together, and the other pins follow them. The ord
 5. Re-verify the upstream-alignment ledger (`docs/reading/upstream-alignment.md`): every row is
    checked against the newly pinned trees, never diffed against the previous ledger.
 6. Update the version mentions in `AGENTS.md` (*Building*) and `docs/agents/gotchas.md` §26.
+7. Bring the VCVioFoxglove lockfile into agreement with the new pins (see
+   *Nested Package Lockfiles* below).
 
 Two places depend on core internals that carry no stability promise. Program logic uses
 `Lean.Meta.Sym` (see the *SymM Stability Note* in `docs/agents/program-logic.md`).
@@ -362,6 +364,48 @@ desugaring against its loop bodies. The private lemmas `nttLayer_eq` / `invNttLa
 `loopNTT_layers` / `loopInvNTT_layers` (`LatticeCrypto/MLKEM/Concrete/NTT.lean`) likewise match the
 current `for`-over-range desugaring through `forIn_range_pure`. A change to either fails the build in
 those files rather than weakening a statement; repair the loop lemmas there.
+
+### Nested Package Lockfiles
+
+`VCVioFrontier/` and `VCVioFoxglove/` are optional nested packages with their own lockfiles. The
+root package must not depend on them. `VCVioFrontier/scripts/check-pins.py --root-only` fails if
+the root `lakefile.lean` names a Frontier package, Foxglove or iris-lean. It also fails if the
+root `lake-manifest.json` resolves one of them. The source import check cannot detect such a
+dependency, so this guard runs on every PR.
+
+VCVioFrontier follows PolyFunFrontier's toolchain and pins, not the root's; its
+`VCVioFrontier/scripts/check-pins.py` checks them, and `--sync-from` updates them from a PolyFun
+commit.
+
+VCVioFoxglove requires VCVio by path, so it uses the root toolchain and resolves every package in
+the root lockfile. `VCVioFoxglove/scripts/check-pins.py` requires three agreements:
+
+- `VCVioFoxglove/lean-toolchain` equals the root `lean-toolchain`.
+- Each package in the root `lake-manifest.json` has the same source and revision in
+  `VCVioFoxglove/lake-manifest.json`.
+- The `foxglove` requirement in `VCVioFoxglove/lakefile.toml` is a full 40-character revision,
+  and the nested lockfile records the same one.
+
+To update, from `VCVioFoxglove/`:
+
+1. To move Foxglove, edit the `foxglove` revision in `lakefile.toml` and run
+   `lake update --keep-toolchain foxglove`. The revision must build on the root toolchain and
+   Mathlib.
+2. After a root pin changes, copy the root `lean-toolchain` if it changed and run
+   `lake update --keep-toolchain <package>` for each changed package, for example
+   `lake update --keep-toolchain PolyFun`. Name the packages: a bare `lake update` resolves
+   every requirement again.
+3. Run `uv run --no-project --python 3.12 python VCVioFoxglove/scripts/check-pins.py` (the path
+   is from the repository root), then
+   `lake exe cache get && lake build VCVioFoxglove VCVioFoxgloveExamples VCVioFoxgloveTest`.
+
+The VCVioFoxglove workflow runs on every PR that changes the root `lakefile.lean`,
+`lake-manifest.json` or `lean-toolchain`. No exemption applies to it. As *Pull Request Checks And
+Merge Queue* says for every check, a failed run blocks enqueuing even if GitHub does not require
+the check. A PR that changes core pins therefore updates the nested lockfile in the same PR. If
+Foxglove does not build on the new pins, that PR also moves `foxglove` to a revision that does.
+If no such Foxglove revision exists, do not merge the pin change without a maintainer's decision
+recorded on the PR.
 
 ## Style Notes
 
