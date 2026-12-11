@@ -15,10 +15,10 @@ This file packages the implicit-rejection primitive `J` as a PRF scheme and pres
 through the generic Fujisaki–Okamoto construction.
 
 A complete IND-CCA theorem additionally requires a concrete K-PKE correctness bound, a step from
-the seed-expanded K-PKE to the ideal K-PKE of `MLKEM/SecurityINDCPA.lean` (whose one-time
-IND-CPA advantage is bounded by the Module-LWE problems of `MLKEM/SecurityMLWE.lean` through
-named reductions), and a Fujisaki–Okamoto bound whose error terms use nonnegative types. Those
-ingredients are not consequences of the interface packaging provided here.
+the seed-expanded K-PKE to the ideal K-PKE of `MLKEM/SecurityINDCPA.lean` (whose one-time and
+`q`-query IND-CPA advantages are bounded by the Module-LWE problems of `MLKEM/SecurityMLWE.lean`
+through named reductions), and a Fujisaki–Okamoto bound whose error terms use nonnegative types.
+Those ingredients are not consequences of the interface packaging provided here.
 
 ## References
 

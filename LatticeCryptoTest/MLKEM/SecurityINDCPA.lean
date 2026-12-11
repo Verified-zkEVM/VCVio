@@ -8,13 +8,15 @@ module
 public import LatticeCrypto.MLKEM.SecurityINDCPA
 public import LatticeCrypto.MLKEM.Concrete.Encoding
 public import LatticeCrypto.MLKEM.Concrete.NTT
+public import VCVio.OracleComp.RunIO
 
 /-!
-# Tests for the one-time IND-CPA bound of the ideal K-PKE
+# Tests for the ideal K-PKE and its one-time IND-CPA bound
 
 At ML-KEM-768 with the FIPS 203 NTT and encoding, a bound on the Module-LWE advantages of the two
 named reductions gives a bound on the one-time IND-CPA advantage of the ideal K-PKE. At
-ML-KEM-512 the encryption noise has the widths of FIPS 203.
+ML-KEM-512 the encryption noise has the widths of FIPS 203, and decryption recovers the message
+(`run`, called by `lake exe algorithm_tests`).
 -/
 
 public section
@@ -66,5 +68,32 @@ example : idealKPKE.encryptNoise mlkem512 =
       let e1 ← cbdVec 2 2
       let e2 ← Concrete.cbdSample 2
       return (y, e1, e2)) := rfl
+
+/-! ## Decryption at ML-KEM-512
+
+Key generation, encryption and decryption of the ideal K-PKE at ML-KEM-512 with the FIPS 203 NTT
+and encoding, run with `OracleComp.runIO` from a fixed seed (`IO.setRandSeed`), so every run draws
+the same keys and coins and a failure can be reproduced. No theorem's statement depends on
+decryption. This test fails if decryption does not recover the message, for example with
+`decrypt := fun _ _ => return none`. FIPS 203 Table 1 gives the ML-KEM-512 decapsulation failure
+rate `2^-138.8`. Run `lake exe algorithm_tests`. -/
+
+/-- Generate an ideal K-PKE key pair at ML-KEM-512, encrypt `msg` and decrypt the ciphertext;
+throw unless decryption returns `msg`. -/
+def roundTrip (msg : Message) : IO Unit := do
+  let scheme := idealKPKE mlkem512 Concrete.concreteNTTRingOps (Concrete.concreteEncoding mlkem512)
+  let (pk, sk) ← OracleComp.runIO scheme.keygen
+  let c ← OracleComp.runIO (scheme.encrypt pk msg)
+  let decrypted ← OracleComp.runIO (scheme.decrypt sk c)
+  unless decrypted == some msg do
+    throw (IO.userError "ideal K-PKE decryption at ML-KEM-512 did not return the message")
+
+/-- Round trips of an all-zero, an all-ones and a varying message, from a fixed seed. -/
+def run : IO Unit := do
+  IO.setRandSeed 203
+  roundTrip (Vector.replicate 32 0)
+  roundTrip (Vector.replicate 32 0xff)
+  roundTrip (Vector.ofFn fun i => (0x40 + i.val % 17).toUInt8)
+  IO.println "ideal K-PKE round trip at ML-KEM-512: PASS (3 messages)"
 
 end MLKEM.SecurityINDCPATest

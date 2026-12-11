@@ -159,10 +159,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   and their supports are contained in the reference supports by
   `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
 - `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
-  noise, built on the `KPKE` cores) and its one-time IND-CPA bound
+  noise, built on the `KPKE` cores), its one-time IND-CPA bound
   `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
-  of two named reductions, with their query counts. Nothing is proved about the seed-expanded
-  FIPS 203 K-PKE.
+  of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
+  step adversaries. Nothing is proved about the seed-expanded FIPS 203 K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
