@@ -36,11 +36,6 @@ derives both from seeds.
 * `MLKEM.mlkemMLWEKeys`: the key generation problem.
 * `MLKEM.mlkemMLWEEnc`: the encryption problem.
 
-## Main statements
-
-* `MLKEM.support_distr_mlkemMLWEKeys_subset`, `MLKEM.support_distr_mlkemMLWEEnc_subset`: every
-  real sample of each problem is a possible sample of its reference distribution.
-
 ## References
 
 * NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (2024),
@@ -98,32 +93,11 @@ It is the hardness assumption for replacing `(u, v)` by uniform values once `t̂
 /-! ## Non-degeneracy
 
 A problem whose real and reference samples have disjoint supports is solved with advantage one by
-testing support membership. The two theorems below exclude this for both problems, for every
-parameter record and every transform operations `ring`. They use only that the reference sampler
-is uniform, and with `OracleComp.support_nonempty` the inclusion rules out disjoint supports. They
-do not show that either problem is hard: at `η = 0` the noise of `samplePolyCBD` is zero, and at
-`k = 0` `mlkemMLWEEnc` has no secret, its target being the noise `e₂` alone. -/
-
-/-- Every real sample `(Â, Â ∘ NTT(s) + NTT(e))` of `mlkemMLWEKeys` is a possible sample of its
-reference distribution. -/
-theorem support_distr_mlkemMLWEKeys_subset (params : Params) (ring : NTTRingOps) :
-    support (LearningWithErrors.distr (mlkemMLWEKeys params ring)) ⊆
-      support (LearningWithErrors.uniformDistr (mlkemMLWEKeys params ring)) := by
-  intro x hx
-  simp only [NoisyLearning.distr, NoisyLearning.uniformDistr, mlkemMLWEKeys,
-    mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hx ⊢
-  obtain ⟨aHat, haHat, _, -, _, -, rfl⟩ := hx
-  exact ⟨aHat, haHat, _, mem_support_uniformSample _, rfl⟩
-
-/-- Every real sample `((Â, t̂), (u, v))` of `mlkemMLWEEnc` is a possible sample of its reference
-distribution. -/
-theorem support_distr_mlkemMLWEEnc_subset (params : Params) (ring : NTTRingOps) :
-    support (LearningWithErrors.distr (mlkemMLWEEnc params ring)) ⊆
-      support (LearningWithErrors.uniformDistr (mlkemMLWEEnc params ring)) := by
-  intro x hx
-  simp only [NoisyLearning.distr, NoisyLearning.uniformDistr, mlkemMLWEEnc,
-    mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hx ⊢
-  obtain ⟨challenge, hchallenge, _, -, _, -, rfl⟩ := hx
-  exact ⟨challenge, hchallenge, _, mem_support_uniformSample _, rfl⟩
+testing support membership. `NoisyLearning.support_distr_subset_support_uniformDistr` excludes this
+for both problems, for every parameter record and every transform operations `ring`: their
+reference samplers are uniform, so its hypothesis is `support_uniformSample`, and with
+`OracleComp.support_nonempty` the inclusion rules out disjoint supports. This does not show that
+either problem is hard: at `η = 0` the noise of `samplePolyCBD` is zero, and at `k = 0`
+`mlkemMLWEEnc` has no secret, its target being the noise `e₂` alone. -/
 
 end MLKEM

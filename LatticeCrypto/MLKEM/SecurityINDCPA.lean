@@ -101,7 +101,7 @@ Algorithm 14 sampled directly instead of derived from seeds. -/
 vectors `s` and `e` from `cbdVec params.eta1`, and applies `KPKE.keygenCore`; the public key is
 `Â` with the serialized vector `t̂ = Â ∘ NTT(s) + NTT(e)`. Encryption decodes `t̂`, samples the
 noise with `idealKPKE.encryptNoise`, and applies `KPKE.encryptCore`. Decryption is
-`KPKE.decryptCore`. This is K-PKE (FIPS 203 Algorithms 13 to 15) with the matrix uniform instead
+`KPKE.decrypt`. This is K-PKE (FIPS 203 Algorithms 13 to 15) with the matrix uniform instead
 of expanded from a seed and the noise sampled directly instead of derived from seeds. -/
 @[expose] def idealKPKE :
     AsymmEncAlg ProbComp Message (TqMatrix params.k params.k × encoding.EncodedTHat)
@@ -115,7 +115,7 @@ of expanded from a seed and the noise sampled directly instead of derived from s
   encrypt := fun pk msg => do
     let r ← idealKPKE.encryptNoise params
     return KPKE.encryptCore ring encoding pk.1 (encoding.byteDecode12Vec pk.2) r.1 r.2.1 r.2.2 msg
-  decrypt := fun sk c => return some (KPKE.decryptCore ring encoding sk c)
+  decrypt := fun sk c => return some (KPKE.decrypt ring encoding sk c)
 
 namespace idealKPKE
 
