@@ -52,5 +52,6 @@ register_simp_attr pvcgen_runs
 register_simp_attr pvcgen_programs
 
 /-- The lemmas and simprocs that `pvcgen`'s finishing `simp` and `simp_all` add to the default simp
-set: indicators, sums over finite types, and reindexing along a bijection. -/
+set: indicators, sums over finite types, filters of explicit finite sets, and reindexing along a
+bijection. -/
 register_simp_attr pvcgen_finish
