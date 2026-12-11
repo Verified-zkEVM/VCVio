@@ -16,14 +16,16 @@ reading (`OracleComp.Necessary.wp_iff_forall_support`), and so are `∀ x, CanRe
 `AllOutputs p oa` and `support oa ⊆ s`, by definition. `pvcgen` hands it to core `vcgen` under
 that reading, and gives every program that `vcgen` has no rule for its support, as passing
 `OracleComp.Necessary.Spec.ofSupport` for it would. The result of an `OptionT` or `ExceptT`
-program is split by its constructors. The finish closes what verification conditions it can, and
-`pvcgen` leaves the rest without trying its other routes, with the bound variables of the program
-named as in the program and each support hypothesis introduced inaccessibly. A route named
-explicitly still runs on a support goal.
+program is split by its constructors. The finish closes what verification conditions it can. When
+some remain, `pvcgen` tries none of its other routes, only the finishing `simp` on the goal as
+stated, and otherwise leaves them, with the bound variables of the program named as in the program
+and each support hypothesis introduced inaccessibly. A route named explicitly still runs on a
+support goal.
 
 The first examples use an opaque program with a lemma about its outputs. The second section
 follows the shapes of honest-execution proofs: an opaque challenge or prover step, a verifier that
-may reject, and an output relation.
+may reject, and an output relation. The third is a protocol run that `simp` evaluates only as the
+goal states it.
 -/
 
 public section
@@ -152,5 +154,74 @@ example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stm
   pvcgen
 
 end Protocol
+
+/-! ## A run that `simp` evaluates as stated
+
+A protocol specification is often a reducible definition, and the lemma that evaluates a run of a
+one-message protocol asks for an instance on it, as `Prover.runToRound_one_of_prover_first` does
+in ArkLib. Core `vcgen` unfolds the definition before the `support` route replaces the run by its
+support. A simp lemma that normalizes the unfolded body, here `Matrix.cons_fin_one` in the role of
+ArkLib's `Fin.vcons_fin_zero`, then rewrites it first, the instance is no longer found, and the
+condition keeps the run. The finishing `simp`, on the goal as stated, evaluates the run, and
+`pvcgen?` suggests the `compute` route, whose finish begins with it, and which closes the goal as
+well. The test fails if `pvcgen` stops at the conditions of the `support` route; the control shows
+that the `support` route alone leaves the condition. -/
+
+section Run
+
+/-- The directions of the messages of a protocol: `true` when the prover sends the message. -/
+structure Spec (n : ℕ) where
+  /-- Whether the prover sends each message. -/
+  dir : Fin n → Bool
+
+/-- A protocol of one message, which the prover sends. -/
+class ProverOnly (s : Spec 1) : Prop where
+  first : s.dir 0 = true
+
+/-- A protocol of one prover message, reducible as protocol specifications are. -/
+@[reducible, expose] noncomputable def proverMessage : Spec 1 := ⟨![true]⟩
+
+instance proverMessage_proverOnly : ProverOnly proverMessage := ⟨rfl⟩
+
+/-- A run of the protocol `s`: the prover sends `msg` in its rounds, and the verifier draws a
+uniform bit in the others. Returns the transcript. -/
+noncomputable def runRounds : {n : ℕ} → Spec n → Bool → ProbComp (Fin n → Bool)
+  | 0, _, _ => pure Fin.elim0
+  | _ + 1, s, msg => do
+      let c ← if s.dir 0 then pure msg else $ᵗ Bool
+      let rest ← runRounds ⟨Fin.tail s.dir⟩ msg
+      pure (Fin.cons c rest)
+
+@[simp] theorem runRounds_one (s : Spec 1) [ProverOnly s] (msg : Bool) :
+    runRounds s msg = pure fun _ => msg := by
+  simp only [runRounds, ProverOnly.first, ite_true, pure_bind]
+  congr 1
+  funext i
+  fin_cases i
+  rfl
+
+attribute [local simp] Matrix.cons_fin_one
+
+theorem runRounds_proverMessage_support (msg : Bool) :
+    ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
+      x.1 0 = msg ∧ x.2 = () := by
+  fail_if_success pvcgen support
+  pvcgen
+
+/-- info: Try this:
+
+  [apply] pvcgen compute -/
+#guard_msgs in
+theorem runRounds_proverMessage_support' (msg : Bool) :
+    ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
+      x.1 0 = msg ∧ x.2 = () := by
+  pvcgen?
+
+theorem runRounds_proverMessage_support'' (msg : Bool) :
+    ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
+      x.1 0 = msg ∧ x.2 = () := by
+  pvcgen compute
+
+end Run
 
 end VCVioTest.ProgramLogic.PvcgenSupport
