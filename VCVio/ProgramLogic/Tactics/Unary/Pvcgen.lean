@@ -74,7 +74,10 @@ statements whose programs are opaque, and otherwise a finishing `simp` that clos
 that remains, uses `wp_bind_bind_swap` for independent draws, evaluates a filter of an explicit
 finite set such as the outputs `{true, false}` of a `Bool` draw, and reindexes a sum along a
 bijection in its body (`reindexSum`, `reindexTsum`), so that the average of `post (m ^^^ k)` over
-a uniform `k` is the average of `post k`.
+a uniform `k` is the average of `post k`. A goal that the finishing `simp` leaves with a
+conditional on a free condition, such as `(if b = true then n else 0) < 5` for a value that a
+program returns, and that mentions no expectation, event, sum or extended nonnegative real, is
+split on its conditions and closed by `simp_all` in each case.
 
 When no route closes a goal that, once evaluated, looks up a cache at a query other than the one
 stored there, `(c.cacheQuery t u) t'` or `Function.update f t v t'`, `pvcgen` splits on whether
@@ -102,7 +105,8 @@ the hypotheses read back as events by the simp set `wp_to_prEvent` (`Pr{let x �
 `pvcgen [h, foo, ← bar]` takes arguments in the form of `simp [...]` and core `vcgen [...]`:
 lemmas, hypotheses, definitions to unfold, `←` and `↓` lemmas, `*` and erasures `-foo`. Before
 routing, the goal and the hypotheses are rewritten with them and the laws of events, as by
-`simp only [pvcgen_events, ...] at *`. Core `vcgen` receives them as written, so that a triple
+`simp only [pvcgen_events, ...] at *`, except that a hypothesis among them is not rewritten by
+itself, which would make it `True`. Core `vcgen` receives them as written, so that a triple
 among them is a specification for its program and an equation rewrites the program. Every `simp`
 and `simp_all` that runs with the default simp set receives them too. While `pvcgen` runs, the
 default simp set also holds the lemmas of the simp set `pvcgen_simp`: program equations that are
@@ -290,15 +294,33 @@ def events : TacticM Unit := do
   stepOptionT
   evalTactic (← `(tactic| try intro _))
 
+/-- The hypotheses of the main goal that the arguments `args` name. -/
+def argHyps (args : Args) : TacticM (Array FVarId) := withMainContext do
+  let lctx ← getLCtx
+  return args.filterMap fun a =>
+    if a.getKind != ``Lean.Parser.Tactic.simpLemma || !a[2].isIdent then none
+    else (lctx.findFromUserName? a[2].getId).map (·.fvarId)
+
 /-- The goal and the hypotheses rewritten with the arguments `args` and the laws of events, as by
 `simp only [pvcgen_events, ...] at *` followed by `stepOptionT`, so that an event an argument
-exposes is lowered too; erasures only act in the other steps. An argument that does not elaborate
-is an error here, before any route runs. -/
+exposes is lowered too; erasures only act in the other steps. A hypothesis among the arguments
+rewrites the others but is not rewritten itself: `simp only [h] at *` would make it `True`, and a
+triple `h` would no longer be a specification for core `vcgen`. An argument that does not
+elaborate is an error here, before any route runs. -/
 def normalize (args : Args) : TacticM Unit := do
   let lemmas := args.filter (·.getKind != ``Lean.Parser.Tactic.simpErase)
   if lemmas.isEmpty then return
-  withoutRecover <| evalTactic
-    (withArgs lemmas (← `(tactic| simp -failIfUnchanged only [pvcgen_events] at *)))
+  let stx := withArgs lemmas (← `(tactic| simp -failIfUnchanged only [pvcgen_events]))
+  withoutRecover <| withMainContext do
+    let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
+    let own ← argHyps lemmas
+    let g ← getMainGoal
+    let hyps := (← g.getNondepPropHyps).filter (!own.contains ·)
+    let (result?, _) ← dischargeWrapper.with fun discharge? =>
+      simpGoal g ctx simprocs discharge? (fvarIdsToSimp := hyps)
+    replaceMainGoal <| match result? with
+      | none => []
+      | some (_, g) => [g]
   stepOptionT
 
 /-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, with
@@ -446,7 +468,9 @@ a conditional, goes to `grind` first: such a goal asks for first-order reasoning
 opaque programs, which `grind` does with the `@[grind]` support lemmas and the hypotheses. Every
 other goal, and a goal that `grind` does not close, goes to `simp`, which evaluates what is left
 of its programs with the default simp set and closes the arithmetic of expectations: first without
-the hypotheses, keeping its progress, then with them. -/
+the hypotheses, keeping its progress, then with them. A goal that `simp` leaves with a conditional
+on a free condition, and with no expectation, event, sum or extended nonnegative real, is split on
+it last. -/
 
 /-- Heads of programs that the finishing `simp` still evaluates. -/
 def evaluableHeads : Array Name := #[``Bind.bind, ``Pure.pure, ``Functor.map, ``Seq.seq,
@@ -534,9 +558,32 @@ def finishSimp (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
     all_goals try (classical $simpAll:tactic)
     all_goals try ($simpDiv:tactic; done)))
 
+/-- Whether the main goal mentions no expectation, event, sum or extended nonnegative real, and has
+a conditional that `split_ifs` splits: one whose condition mentions no bound variable. A
+conditional on a free condition, such as `if b = true then n else 0` for a coin `b` whose value a
+program returns, is no conditional of the program, so core `vcgen` leaves it in a verification
+condition, and no `simp` lemma splits it. An indicator `𝟙⟦p⟧` is such a conditional too, but the
+finishing `simp` has already decided it where the hypotheses decide `p`. -/
+def splitsConditional : TacticM Bool := withMainContext do
+  let target ← instantiateMVars (← getMainTarget)
+  if (target.find? fun e => e.isConst && numericConsts.contains e.constName!).isSome then
+    return false
+  return (target.find? fun e =>
+    (e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5) && !(e.getArg! 1).hasLooseBVars).isSome
+
+/-- The goal split on its conditionals (`split_ifs`), each case closed by the finishing `simp_all`
+with the arguments `args`, and with `IsEmpty.forall_iff` and `IsEmpty.exists_iff` unless
+`empty`, as in `finishSimp`. -/
+def finishSplit (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
+  let simpAll ← if empty then `(tactic| simp_all [pvcgen_finish])
+    else `(tactic| simp_all [pvcgen_finish, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+  let simpAll := withArgs args simpAll
+  `(tactic| (classical split_ifs <;> $simpAll:tactic))
+
 /-- Finish every goal: `grind` on logic over support statements (`supportLogic`), and the finishing
 `simp` (`finishSimp`) with the arguments `args` on the other goals and on those that `grind` does
-not close. A sum is
+not close; a goal that `simp` leaves with a conditional on a free condition (`splitsConditional`)
+is split on it, and the split is kept when `simp_all` closes every case (`finishSplit`). A sum is
 reindexed along a bijection in its body (`reindexSum`, `reindexTsum`), so that the average of
 `post (m ^^^ x)` over a uniform `x` is the average of `post x`. A filter of an explicit finite set
 is evaluated element by element (`Finset.filter_insert`), so that the count
@@ -550,8 +597,13 @@ def finish (args : Args) : TacticM Unit := do
     setGoals [g]
     if ← supportLogic then
       if ← closes (evalTactic (← `(tactic| grind))) then continue
-    evalTactic (← finishSimp args (← assumesEmpty))
-    remaining := remaining ++ (← getGoals)
+    let empty ← assumesEmpty
+    evalTactic (← finishSimp args empty)
+    for g in ← getGoals do
+      setGoals [g]
+      if ← splitsConditional then
+        if ← closes (evalTactic (← finishSplit args empty)) then continue
+      remaining := remaining.push g
   setGoals remaining.toList
 
 /-- The output that `h` is a support hypothesis about: `x` in `x ∈ support oa`,
@@ -1066,9 +1118,10 @@ and `lower`:
 
 A finish closes what each route leaves: `grind` a statement of logic about the support of opaque
 programs, and a finishing `simp` the arithmetic, reindexing a sum along a bijection that it finds
-in the body, such as `k ↦ m ^^^ k`. While `pvcgen` runs, the lemmas of the simp set `pvcgen_simp`
-are in the default simp set. If no route closes the goal and the
-evaluated goal looks up a cache at a query other than the one stored there, `pvcgen` splits on
+in the body, such as `k ↦ m ^^^ k`, and splitting a conditional that remains, such as
+`if b = true then n else 0` in a returned value. While `pvcgen` runs, the lemmas of the simp set
+`pvcgen_simp` are in the default simp set. If no route closes the goal and the evaluated goal
+looks up a cache at a query other than the one stored there, `pvcgen` splits on
 whether the two queries are equal and tries the routes on each case, up to two nested splits.
 Otherwise it leaves the goal as far as evaluation takes it, with expectations and triples of
 indicators read back as events by the simp set `wp_to_prEvent`, which `simp only [wp_to_prEvent]`
@@ -1077,7 +1130,8 @@ also applies. `pvcgen` acts on every goal.
 Variants:
 * `pvcgen [h, foo, ← bar]` takes arguments as `simp [...]` and core `vcgen [...]` do: lemmas,
   hypotheses, definitions to unfold, `←` and `↓` lemmas, `*` and erasures `-foo`. The goal and
-  the hypotheses are first rewritten with them, as by `simp only [...] at *`; core `vcgen` uses
+  the hypotheses are first rewritten with them, as by `simp only [...] at *`, except that a
+  hypothesis among them is not rewritten by itself; core `vcgen` uses
   a triple among them as the specification of its program and an equation to rewrite the
   program; and the finishing `simp` uses them all. The arguments come after a route and before
   an invariant: `pvcgen r [h] inv I`.

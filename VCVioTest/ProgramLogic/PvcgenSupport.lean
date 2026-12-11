@@ -22,6 +22,7 @@ named as in the program and each support hypothesis introduced inaccessibly. A r
 explicitly still runs on a support goal.
 
 The first examples use an opaque program with a lemma about its outputs. The second section
+steps queries, draws and conditionals, and splits a conditional left in a condition. The third
 follows the shapes of honest-execution proofs: an opaque challenge or prover step, a verifier that
 may reject, and an output relation.
 -/
@@ -84,6 +85,57 @@ example : ∀ x ∈ support (do let n ← small; let m ← small; pure (n, m)), 
 #guard_msgs in
 example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
   pvcgen? [small_lt]
+
+/-! ## Queries, draws and conditionals
+
+Core `vcgen` steps queries of an arbitrary specification, `$[0..n]`, replicated draws and the
+conditionals of a program, and `pvcgen` closes the conditions, also for a support statement under
+a binder. A conditional inside a returned value, as in `pure (if b then n else 0)`, is not a
+conditional of the program: it stays in the condition, and the finish splits it. The last test
+fails without that split. -/
+
+section Conditionals
+
+variable {ι : Type} {spec : OracleSpec ι}
+
+theorem support_query_ite (t : spec.Domain) (f : spec.Range t → Bool) :
+    ∀ r ∈ support (do
+      let u ← (query t : OracleComp spec _)
+      if f u then
+        let v ← (query t : OracleComp spec _)
+        pure (f u || f v)
+      else pure true : OracleComp spec Bool), r = true := by
+  pvcgen
+
+theorem support_uniformFin_ite (n : ℕ) :
+    ∀ r ∈ support (do
+      let i ← $[0..n]
+      let b ← $ᵗ Bool
+      if b then pure i.val else pure 0 : ProbComp ℕ), r ≤ n := by
+  pvcgen
+
+theorem support_replicate : ∀ xs ∈ support (do
+      let b ← $ᵗ Bool
+      let xs ← ($ᵗ Bool).replicate 3
+      pure (b :: xs) : ProbComp (List Bool)), xs.length = 4 := by
+  pvcgen
+
+/-- `pvcgen` introduces `k` and then hands the support statement to core. -/
+theorem support_under_binder : ∀ k : ℕ, ∀ r ∈ support (do
+      let b ← $ᵗ Bool
+      pure (if b then k else k) : ProbComp ℕ), r = k := by
+  pvcgen
+
+/-- The opaque program gets its support, and the condition left for the returned value is split on
+the coin. -/
+theorem support_pure_ite (oa : ProbComp ℕ) (h : ∀ n ∈ support oa, n < 5) :
+    ∀ r ∈ support (do
+      let n ← oa
+      let b ← $ᵗ Bool
+      pure (if b then n else 0)), r < 5 := by
+  pvcgen
+
+end Conditionals
 
 /-! ## Honest executions -/
 

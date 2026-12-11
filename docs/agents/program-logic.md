@@ -140,7 +140,7 @@ to distinct tactics. [How `pvcgen` divides work with core
 | `pvcgen r` | Tries only the route `r` (`support`, `triple`, `pointwise`, `lower`, `compute` or `programs`), which must close the goal |
 | `pvcgen inv I` | Passes the loop invariant `I` to core `vcgen`, in core's form (`fun pref suff s => …` for `List.foldlM`), and leaves the verification conditions it cannot close |
 | `pvcgen using cut` | Splits the bind of a triple with the intermediate postcondition `cut`, then runs `pvcgen` on both goals |
-| `pvcgen [h, foo, ← bar]` | Runs `pvcgen` with extra lemmas, in the form of `simp [...]`: first `simp only [...] at *`, then core `vcgen [...]` (each argument tried as a spec, otherwise used as an equation) and every finishing `simp`; combines with a route, `inv`, `using` and `pvcgen?` |
+| `pvcgen [h, foo, ← bar]` | Runs `pvcgen` with extra lemmas, in the form of `simp [...]`: first `simp only [...] at *`, which leaves a hypothesis argument as it is, then core `vcgen [...]` (each argument tried as a spec, otherwise used as an equation) and every finishing `simp`; combines with a route, `inv`, `using` and `pvcgen?` |
 | `vcstep using cut` | Splits the bind of a triple with the intermediate postcondition `cut` (`Std.WP.Triple.bind`) |
 | `vcstep with thm` | Takes the step with the specification `thm`, a theorem or hypothesis |
 | `vcstep inv I` | Takes the step with the loop invariant `I`, in the form of core's loop rules (`fun pref suff s => …` for `List.foldlM`) |
@@ -205,14 +205,16 @@ route leaves (below). While `pvcgen` runs, the lemmas tagged `@[pvcgen_simp]`
 put them, so the finish, the comparison and the `programs` route use them: equations that should
 not be global `simp` lemmas because they change a normal form other proofs rely on, such as the
 summand lemmas `QueryImpl.simulateQ_add_liftM_left` and `_right`. The arguments of `pvcgen [...]`
-join every one of these calls. A route starts only when its first step applies to the goal: core
-`vcgen` only on a triple, a `wp` application or a `⊑` bound on one, read with core's own
-`Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding reducible constants, since `vcgen` prepares
-the goal for `grind` before it rejects it; the `support` route only on `∀ x ∈ support oa, …`,
-`∀ x ∈ finSupport oa, …`, `∀ x, CanReturn oa x → …`, `AllOutputs p oa` or `support oa ⊆ s`; the
-lowerings of events only when the goal mentions `prEvent`; the run bridges only when it mentions
-`StateT.run` or `ReaderT.run`; the handler runs only when it mentions
-`simulateQ`.
+join every one of these calls. Before routing they rewrite the goal and the hypotheses, except that
+a hypothesis among them is not rewritten by itself: `simp only [h] at *` would make it `True`, and
+a triple `h` would no longer be a specification for core `vcgen`. A route starts only when its
+first step applies to the goal: core `vcgen` only on a triple, a `wp` application or a `⊑` bound
+on one, read with core's own `Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding reducible
+constants, since `vcgen` prepares the goal for `grind` before it rejects it; the `support` route
+only on `∀ x ∈ support oa, …`, `∀ x ∈ finSupport oa, …`, `∀ x, CanReturn oa x → …`,
+`AllOutputs p oa` or `support oa ⊆ s`; the lowerings of events only when the goal mentions
+`prEvent`; the run bridges only when it mentions `StateT.run` or `ReaderT.run`; the handler runs
+only when it mentions `simulateQ`.
 
 1. `support`: `∀ x ∈ support oa, p x`, or the same over `finSupport`
    (`mem_finSupport_iff_mem_support`), `∀ x, CanReturn oa x → p x`, `AllOutputs p oa` or
@@ -287,7 +289,15 @@ draw as `{x ∈ {true, false} | p x}.card`, which becomes a number once each `p 
 The finishing `simp` leaves out `IsEmpty.forall_iff` and `IsEmpty.exists_iff`, unless a
 hypothesis says that a type is empty (`IsEmpty α` or `¬Nonempty α`): their instance argument
 starts a failing instance search at every quantifier, which cost a tenth of a second or more per
-search on goals with many binders.
+search on goals with many binders. When the finishing `simp` and `simp_all` leave a goal with a
+conditional on a free condition, and the goal mentions no `wp`, event, sum or `ENNReal`, the finish
+splits it (`split_ifs`) and runs `simp_all` in each case, and keeps the split only when that closes
+the goal. A conditional in a returned value, as in `pure (if b then n else 0)` after a coin `b`, is
+not a conditional of the program: core `vcgen` leaves it in the verification condition
+`(if b = true then n else 0) < 5`, and no `simp` lemma splits it. Indicators are conditionals in
+`ENNReal` that the finishing `simp` has already decided where the hypotheses decide them; splitting
+them as well closed no further goal of the program-logic tests and cost up to 1.8 times as much on
+some goals.
 
 Before the finishing `simp`, the finish tries `grind` on a statement of logic about supports: a
 proposition that mentions `support`, mentions no `wp`, event, sum or `ENNReal`, mentions no
