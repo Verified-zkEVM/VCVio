@@ -371,9 +371,20 @@ inequality. The drop by the variance pays the interference term that
 depends on the empty component. Apply the same argument to $w/C$
 when the successor means lie in $[0,C]$. Multiplication by $C$ gives
 the scaled score $2M-M^2/C$ and a charge $5CW$.
-The corresponding lemmas are `coverageScore_read_le` and
-`scaledCoverageScore_read_le`.
+The corresponding lemma is `coverageScore_read_le`, and
+`scaledKappaScore_read_le` gives the scaled form.
 [One-cell read proof](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Scores/Potential.lean)
+
+The same argument applies to $g_\kappa(x)=(1+\kappa)x-\kappa x^2$ for
+$\kappa\in(0,1]$, with $g_1=g$. The mean drops by $\kappa\sigma^2$ and the
+scored variance is at most $(1+\kappa)^2\sigma^2$. The bound
+$2(1+\kappa)\sqrt{\sigma^2 t_0 W}\le\kappa\sigma^2t_0+(1+\kappa)^2W/\kappa$
+gives the charge $(1+(1+\kappa)^2/\kappa)W$ (`kappaScore_read_le`). The
+marginal of $g_\kappa$ is at most $1+\kappa$ times the completion
+probability (`unionKappaScore_insert`), so the direct-query rate is
+$6(1+\kappa)$ and the initial auxiliary factor is $1+\kappa$, that is $12$
+and $2$ at $\kappa=1$ (`kappaLiveEnvelope`, `kappaLoadGuardEnvelope_le_moment`).
+[Live κ-envelope](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/LiveBudget.lean)
 
 Let $U$ be the expected occupancy in the address families of unsigned
 frames. At a first signing request, the nonce is uniform over that frame's
