@@ -10,6 +10,7 @@ public import VCVio.CryptoFoundations.Rewinding.ThresholdEager
 import VCVio.CryptoFoundations.Rewinding.ThresholdBounds
 import VCVio.EvalDist.IndepProduct
 import VCVio.EvalDist.IndepProductMeasure
+import VCVio.OracleComp.EvalDist.PiSampling
 
 /-!
 # One step of the Attema–Fehr–Klooß subextractor
@@ -46,10 +47,10 @@ With one run of an acceptance test per table as its base (`Rewinding.acceptRun`)
 
 The runs are independent. Drawing in advance the outcome of a run on every pair of table and
 index (`Fintype.mPi`) does not change the step's law, because the step runs each table at most once
-(`List.mapM_evalDistEq_map_mPi_of_lossless`); AFK, footnote 7, replaces the subextractor's
-randomness by a random function of the table for the same reason. For each drawn outcome table,
-the step is `Rewinding.samplingGame` with the verdicts read from it, so the bounds of the game
-(AFK, Lemmas 2, 3, 5 and 6) hold for each drawn table and, being affine, for their average.
+(`FinEnum.mPi_map_list`); AFK, footnote 7, replaces the subextractor's randomness by a random
+function of the table for the same reason. For each drawn outcome table, the step is
+`Rewinding.samplingGame` with the verdicts read from it, so the bounds of the game (AFK, Lemmas 2,
+3, 5 and 6) hold for each drawn table and, being affine, for their average.
 
 ## References
 
@@ -139,13 +140,12 @@ private noncomputable def tableStep (idx : (R → C) → R) (k : ℕ) (Φ : (R �
     (((challengePool C).erase (j (idx j))).map fun c => Φ (Function.update j (idx j) c, idx j))
 
 /-- The step has the law of drawing the outcome of a run on every table and index first. -/
-private theorem step_eager [Fintype R] [Fintype C] [Countable W]
+private theorem step_eager [Fintype R] [Fintype C]
     (child : (R → C) → ProbComp (Option W × ℕ)) (idx : (R → C) → R) (γ k : ℕ) (j : R → C) :
     subextractorStep child idx γ k j =ᵈ
       (Fintype.mPi (fun p : (R → C) × R => stepChild child idx γ p.1 p.2) >>= fun Φ =>
         tableStep idx k Φ j) := by
   classical
-  let : MeasurableSpace (Option W × ℕ) := ⊤
   let g := fun p : (R → C) × R => stepChild child idx γ p.1 p.2
   let i := idx j
   let pool := (challengePool C).erase (j i)
@@ -176,8 +176,7 @@ private theorem step_eager [Fintype R] [Fintype C] [Countable W]
     obtain ⟨c, hc, hce⟩ := List.mem_map.1 hmem
     have hci : c = j i := by simpa using congrFun (congrArg Prod.fst hce) i
     exact ((nodup_challengePool C).mem_erase_iff.1 hc).1 hci
-  have h2 := (List.mapM_evalDistEq_map_mPi_of_lossless (m := ProbComp) g (fun _ => measure_univ) _
-    hnd).bind_left
+  have h2 := (@FinEnum.mPi_map_list _ _ (Fintype.finEnum _) g _ hnd).symm.bind_left
     (fun p => stepOf k (p.headD (none, 0)) p.tail)
   refine h1.trans ?_
   rw [hcj]
@@ -230,18 +229,6 @@ private theorem subextractorStep_map (e : (R' → C) → R → C) (ρ : R' → R
     simp only [List.length_map, map_pure]
     split_ifs <;> simp
 
-/-- The run `child` with its outputs forgotten. -/
-private def forget (child : (R → C) → ProbComp (Option W × ℕ)) (j : R → C) :
-    ProbComp (Option Unit × ℕ) :=
-  (fun z => (z.1.map fun _ => (), z.2)) <$> child j
-
-/-- The step on the runs with forgotten outputs is the step with its outputs forgotten. -/
-private theorem step_forget (child : (R → C) → ProbComp (Option W × ℕ)) (idx : (R → C) → R)
-    (γ k : ℕ) (j : R → C) :
-    subextractorStep (forget child) idx γ k j =
-      (fun z => (z.1.map (List.map fun _ => ()), z.2)) <$> subextractorStep child idx γ k j :=
-  subextractorStep_map id id Function.injective_id (fun _ => ()) _ child (fun _ => rfl) idx idx
-    (fun _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) γ k j
 
 end
 
@@ -260,10 +247,8 @@ private theorem map_child_eager {β : Type}
   let g := fun p : (R → C) × R => stepChild child idx γ p.1 p.2
   refine (EvalDistEq.bind_right _ fun j => ?_).trans (EvalDistEq.bind_bind_swap _ _ _)
   have hmarg : (fun Φ : (R → C) × R → Option W × ℕ => Φ (j, idx j)) <$> Fintype.mPi g =ᵈ
-      g (j, idx j) := by
-    refine EvalDistEq.of_evalDist_eq ?_
-    rw [evalDist_map _ (measurable_pi_apply (j, idx j))]
-    exact evalDist_map_eval_mPi g (fun _ => measure_univ) (j, idx j)
+      g (j, idx j) :=
+    @FinEnum.mPi_map_eval _ _ (Fintype.finEnum _) g (j, idx j)
   have hcj : child j = g (j, idx j) := by simp [g, stepChild]
   rw [hcj]
   refine (hmarg.symm.map h).trans ?_
@@ -274,7 +259,7 @@ end
 
 section
 
-variable [Fintype R] [DecidableEq R] [Fintype C] [DecidableEq C] [SampleableType C]
+variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C] [Fintype C]
 
 /-- Reading the drawn outcomes, the step succeeds as the sampling game of their verdicts finds
 `k` entries. -/
@@ -312,8 +297,10 @@ private theorem prEvent_tableStep (child : (R → C) → ProbComp (Option W × �
       constructor <;> intro h <;> split_ifs at h ⊢ <;> simp_all
       omega
 
-/-- The success bound of one step, for countable outputs. -/
-private theorem step_success_of_countable [Countable W]
+/-- **One subextractor step, success** (AFK, Lemmas 2 and 3). For `1 ≤ k` and an index that
+depends only on the entries in `S j`, at most `Q` of them, the child succeeds on a uniform table
+with probability at most `(Q + 1)·(k − 1)/N + (1 − (k − 1)/N)·Pr[the step succeeds]`. -/
+theorem subextractorStep_success
     (child : (R → C) → ProbComp (Option W × ℕ)) (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k)
     (Q : ℕ) (S : (R → C) → Finset R)
     (hS : ∀ j, (S j).card ≤ Q)
@@ -406,9 +393,11 @@ private theorem cost_tableStep (child : (R → C) → ProbComp (Option W × ℕ)
 
 end
 
-/-- The cost bound of one step, for countable outputs. -/
-private theorem step_expectedCalls_of_countable [Fintype R] [DecidableEq R] [DecidableEq C]
-    [SampleableType C] [Countable W] (child : (R → C) → ProbComp (Option W × ℕ))
+/-- **One subextractor step, cost** (AFK, Lemmas 5 and 6). For `1 ≤ k` and an index that depends
+only on the entries in `S j`, at most `Q` of them, the step's expected cost on a uniform table is
+at most `k` times the child's plus `(k − 1)·Q·γ`. -/
+theorem subextractorStep_expectedCalls_le [Fintype R] [DecidableEq R] [DecidableEq C]
+    [SampleableType C] (child : (R → C) → ProbComp (Option W × ℕ))
     (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
     (hS : ∀ j, (S j).card ≤ Q)
     (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → idx j' = idx j) :
@@ -456,49 +445,6 @@ private theorem step_expectedCalls_of_countable [Fintype R] [DecidableEq R] [Dec
     _ = k * (∫⁻ Φ, ∫⁻ x, x ∂𝒟[Γ Φ <$> ($ᵗ (R → C))] ∂μ) + ((k - 1 : ℕ) : ℝ≥0∞) * Q * γ := by
         rw [lintegral_add_left Measurable.of_discrete, lintegral_const_mul _ Measurable.of_discrete,
           lintegral_const, measure_univ, mul_one]
-
-section
-
-variable [Fintype R] [DecidableEq R] [DecidableEq C] [SampleableType C]
-
-/-- **One subextractor step, success** (AFK, Lemmas 2 and 3). For `1 ≤ k` and an index that
-depends only on the entries in `S j`, at most `Q` of them, the child succeeds on a uniform table
-with probability at most `(Q + 1)·(k − 1)/N + (1 − (k − 1)/N)·Pr[the step succeeds]`. -/
-theorem subextractorStep_success [Fintype C] (child : (R → C) → ProbComp (Option W × ℕ))
-    (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
-    (hS : ∀ j, (S j).card ≤ Q)
-    (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → idx j' = idx j) :
-    Pr{let j ← $ᵗ (R → C); let z ← child j}[z.1.isSome] ≤
-      (Q + 1) * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) +
-        (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card C) *
-          Pr{let j ← $ᵗ (R → C); let z ← subextractorStep child idx γ k j}[z.1.isSome] := by
-  have h := step_success_of_countable (forget child) idx γ hk Q S hS hidx
-  simpa only [forget, step_forget, Functor.map_map, Function.comp_def, Option.isSome_map]
-    using h
-
-/-- **One subextractor step, cost** (AFK, Lemmas 5 and 6). For `1 ≤ k` and an index that depends
-only on the entries in `S j`, at most `Q` of them, the step's expected cost on a uniform table is
-at most `k` times the child's plus `(k − 1)·Q·γ`. -/
-theorem subextractorStep_expectedCalls_le (child : (R → C) → ProbComp (Option W × ℕ))
-    (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (Q : ℕ) (S : (R → C) → Finset R)
-    (hS : ∀ j, (S j).card ≤ Q)
-    (hidx : ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → idx j' = idx j) :
-    expectedCalls ($ᵗ (R → C) >>= subextractorStep child idx γ k) ≤
-      k * expectedCalls ($ᵗ (R → C) >>= child) + ((k - 1 : ℕ) : ℝ≥0∞) * Q * γ := by
-  have h := step_expectedCalls_of_countable (forget child) idx γ hk Q S hS hidx
-  have e1 : expectedCalls ($ᵗ (R → C) >>= subextractorStep (forget child) idx γ k) =
-      expectedCalls ($ᵗ (R → C) >>= subextractorStep child idx γ k) := by
-    refine expectedCalls_congr_snd ?_
-    simp only [map_bind, step_forget, Functor.map_map]
-    exact EvalDistEq.refl _
-  have e2 : expectedCalls ($ᵗ (R → C) >>= forget child) =
-      expectedCalls ($ᵗ (R → C) >>= child) := by
-    refine expectedCalls_congr_snd ?_
-    simp only [map_bind, forget, Functor.map_map]
-    exact EvalDistEq.refl _
-  rwa [e1, e2] at h
-
-end
 
 /-! ### The recursion (AFK, Fig. 4 and Proposition 2) -/
 
@@ -560,33 +506,48 @@ section
 variable [Fintype R] [DecidableEq R] [Fintype C] [DecidableEq C] [SampleableType C]
 
 /-- **Proposition 2, success** (AFK). If every index depends only on at most `Q` entries of the
-table and `1 ≤ k i ≤ N`, then `Pr[base succeeds] ≤ (Q + 1)·κ + (1 − κ)·Pr[subextractor succeeds]`
-for the knowledge error `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`. -/
+table and `1 ≤ k i`, then `Pr[base succeeds] ≤ (Q + 1)·κ + (1 − κ)·Pr[subextractor succeeds]`
+for the knowledge error `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`. When some `k i > N`, `κ = 1` and the
+bound is trivial. -/
 theorem subextractor_success (base : (R → C) → ProbComp (Option W × ℕ))
     (node : (R → C) → List W → W)
     {n : ℕ} (idx : Fin n → (R → C) → R) (k : Fin n → ℕ)
-    (hk : ∀ i, 1 ≤ k i ∧ k i ≤ Fintype.card C) (Q : ℕ) (S : (R → C) → Finset R)
+    (hk : ∀ i, 1 ≤ k i) (Q : ℕ) (S : (R → C) → Finset R)
     (hS : ∀ j, (S j).card ≤ Q)
     (hidx : ∀ i, ∀ j j' : R → C, (∀ r ∈ S j, j' r = j r) → idx i j' = idx i j) :
     Pr{let j ← $ᵗ (R → C); let z ← base j}[z.1.isSome] ≤
       (Q + 1) * thresholdError (fun _ : Fin n => C) k +
         (1 - thresholdError (fun _ : Fin n => C) k) *
           Pr{let j ← $ᵗ (R → C); let z ← subextractor base node n idx k j}[z.1.isSome] := by
+  by_cases hN : ∀ i, k i ≤ Fintype.card C
+  swap
+  · simp only [not_forall, not_le] at hN
+    obtain ⟨i, hi⟩ := hN
+    have hpos : 0 < Fintype.card C := Fintype.card_pos
+    have h1 : (1 : ℝ≥0∞) ≤ ((k i - 1 : ℕ) : ℝ≥0∞) / Fintype.card C := by
+      rw [ENNReal.le_div_iff_mul_le (Or.inl (by exact_mod_cast hpos.ne'))
+        (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
+      exact_mod_cast (show Fintype.card C ≤ k i - 1 by omega)
+    have he : thresholdError (fun _ : Fin n => C) k = 1 := by
+      rw [thresholdError, Finset.prod_eq_zero (Finset.mem_univ i) (tsub_eq_zero_of_le h1),
+        tsub_zero]
+    rw [he, tsub_self, zero_mul, add_zero, mul_one]
+    exact (prEvent_le_one _).trans le_add_self
   induction n with
   | zero => simp [thresholdError, subextractor]
   | succ n ih =>
       have hin := ih (fun i => idx i.succ) (fun i => k i.succ) (fun i => hk i.succ)
-        (fun i => hidx i.succ)
+        (fun i => hidx i.succ) (fun i => hN i.succ)
       set inner := subextractor base node n (fun i => idx i.succ) (fun i => k i.succ)
-      have hstep := subextractorStep_success inner (idx 0) 1 (hk 0).1 Q S hS (hidx 0)
+      have hstep := subextractorStep_success inner (idx 0) 1 (hk 0) Q S hS (hidx 0)
       set step := subextractorStep inner (idx 0) 1 (k 0)
       have hmap :
           Pr{let j ← $ᵗ (R → C); let z ← subextractor base node (n + 1) idx k j}[z.1.isSome] =
             Pr{let j ← $ᵗ (R → C); let z ← step j}[z.1.isSome] := by
         simp only [subextractor, inner, step, Functor.map_map, Option.isSome_map]
-      have hcons := thresholdError_cons (fun _ : Fin (n + 1) => C) k (hk 0).1 (hk 0).2
+      have hcons := thresholdError_cons (fun _ : Fin (n + 1) => C) k (hk 0) (hN 0)
       rw [hmap, hcons]
-      exact affine_error_compose_mul (thresholdError_ratio_le_one (hk 0).1 (hk 0).2)
+      exact affine_error_compose_mul (thresholdError_ratio_le_one (hk 0) (hN 0))
         (thresholdError_le_one _ _) (hin.trans (add_le_add le_rfl (mul_le_mul' le_rfl hstep)))
 
 end
@@ -722,9 +683,10 @@ indices it gives the indices of the common trunk (`Rewinding.TableTree.Accepting
 
 variable [DecidableEq C] [SampleableType C]
 
-/-- **One subextractor step, soundness.** If every success of `child` on a table `t` is an output
-with root `t` satisfying `P`, every success of the step on `j` is a list of `k` such outputs on
-tables that differ from `j` only at `i = idx j`, with distinct entries at `i` and index `i`. -/
+/-- **One subextractor step, soundness.** Suppose every success of `child` on a table `t` is an
+output with root `t` satisfying `P`. Then every success of the step on `j` is a list of `k` such
+outputs. Their tables differ from `j` only at `i = idx j`, have distinct entries at `i`, and have
+index `i`. -/
 theorem subextractorStep_sound (child : (R → C) → ProbComp (Option W × ℕ))
     (idx : (R → C) → R) (γ : ℕ) {k : ℕ} (hk : 1 ≤ k) (root : W → R → C) (P : W → Prop)
     (hchild : ∀ t, ∀ z ∈ support (child t), ∀ w, z.1 = some w → root w = t ∧ P w)

@@ -671,18 +671,11 @@ theorem AllQueriesSatisfy.of_bind_right
     {f : α → OracleComp spec β}
     {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
     ∀ x ∈ support oa, AllQueriesSatisfy (f x) P := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro x hx
-      rw [support_pure, Set.mem_singleton_iff] at hx
-      subst hx
-      simpa using h
-  | query_bind t k ih =>
-      intro x hx
-      rw [bind_assoc, allQueriesSatisfy_query_bind_iff] at h
-      rw [mem_support_bind_iff] at hx
-      obtain ⟨u, -, hx⟩ := hx
-      exact ih u (h.2 u) x hx
+  rw [allQueriesSatisfy_iff_allPathsSatisfy, allPathsSatisfy_bind_iff] at h
+  have h' : allOutputsSatisfyWhen (fun x => AllQueriesSatisfy (f x) P) (fun _ => Set.univ) oa :=
+    allPathsSatisfy_mono (fun _ _ => trivial)
+      (fun x hx => (allQueriesSatisfy_iff_allPathsSatisfy (f x) P).2 hx) (fun _ => subset_rfl) h
+  rwa [allOutputsSatisfyWhen_iff_reachableWhen, reachableWhen_univ_eq_support] at h'
 
 /-- Query predicates of a sequenced program hold for its first part. -/
 theorem AllQueriesSatisfy.of_bind_left
@@ -690,12 +683,9 @@ theorem AllQueriesSatisfy.of_bind_left
     {f : α → OracleComp spec β}
     {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
     AllQueriesSatisfy oa P := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => exact allQueriesSatisfy_pure _ _
-  | query_bind t k ih =>
-      rw [bind_assoc, allQueriesSatisfy_query_bind_iff] at h
-      rw [allQueriesSatisfy_query_bind_iff]
-      exact ⟨h.1, fun u => ih u (h.2 u)⟩
+  rw [allQueriesSatisfy_iff_allPathsSatisfy, allPathsSatisfy_bind_iff] at h
+  exact (allQueriesSatisfy_iff_allPathsSatisfy oa P).2
+    (allPathsSatisfy_mono (fun _ hq => hq) (fun _ _ => trivial) (fun _ => subset_rfl) h)
 
 end AllQueriesSatisfy
 

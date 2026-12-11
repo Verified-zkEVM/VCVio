@@ -16,8 +16,13 @@ meta import VCVio.CryptoFoundations.Rewinding.SubextractorOracle
   costs: the first table is a uniform challenge, and the rest of its column is the rest of the pool.
 * Early abort: on two entries with two values, the index is `0` exactly when they agree, so every
   resample at the index changes it. The step never succeeds, and costs the first run plus `γ`.
-* With `n = 0` the subextractor is its base. With `k 0 = 1` it succeeds exactly when the first table
-  is accepted. With `k 0 = N` it succeeds exactly when the whole column is accepted.
+* With `k 0 = 1` the subextractor succeeds exactly when the first table is accepted. With
+  `k 0 = N` it succeeds exactly when the whole column is accepted.
+* Two rounds on two entries with two values, round `i` resampling entry `i`: the tree found has
+  round `0` outermost and round `1` inside it, and costs four runs. `subextractor_sound` already
+  states the nesting and each round's index; `TableTree.Accepting` does not state the order of a
+  node's children, which this check fixes, and no library proof evaluates the nested subextractor
+  at a sampler of function tables.
 * `subextractor_success` at one entry with three values, a constant index (`Q = 0`) and `k 0 = 2`.
 * A two-round tree of accepted tables whose grandchild changes the round-0 index: `Accepting` does
   not give the common trunk without the prefix hypothesis of `TableTree.Accepting.trunk`. Under an
@@ -82,14 +87,6 @@ run_cmd liftM earlyAbortCheck
 /-- On one entry with two values, every table is accepted. -/
 @[expose] def acceptAll (_ : Unit → Fin 2) : Bool := true
 
-/-- With no rounds the subextractor is its base. -/
-theorem subextractor_zero {R C W : Type} [DecidableEq R] [DecidableEq C] [SampleableType C]
-    (base : (R → C) → ProbComp (Option W × ℕ)) (node : (R → C) → List W → W)
-    (idx : Fin 0 → (R → C) → R) (k : Fin 0 → ℕ) :
-    subextractor base node 0 idx k = base := by
-  funext j
-  simp [subextractor]
-
 /-- Success and cost at `k 0 = 1`, `k 0 = N` with one rejected value, and `k 0 = N` with every
 value accepted. -/
 def edgeCheck : IO Unit := do
@@ -111,8 +108,35 @@ run_cmd liftM edgeCheck
 /-! `subextractor_success` applies with a constant index (`Q = 0`) and `k 0 = 2`. -/
 
 example := subextractor_success (acceptRun acceptOffTwo) TableTree.node (n := 1) (fun _ _ => ())
-  (fun _ => 2) (fun _ => ⟨by decide, by decide⟩) 0 (fun _ => ∅) (fun _ => le_rfl)
+  (fun _ => 2) (fun _ => by decide) 0 (fun _ => ∅) (fun _ => le_rfl)
   (fun _ _ _ _ => rfl)
+
+/-! ## Two rounds -/
+
+/-- The trees found on two entries with two values, every table accepted, the index of round `i`
+the entry `i` and `k = (2, 2)`: each tree as its entries, root first, with each table written as
+its pair of entries, and the number of runs. The root's children differ from it at entry `0`
+(round `0`, the outermost step) and their children differ from them at entry `1` (round `1`).
+Rounds nested in the other order, or round `1` reading the index of round `0`, change the entries;
+`subextractor_sound` also rules those out. This check adds the order of the children inside the
+nested tree, which `TableTree.Accepting` leaves free (`constantIndexCheck` pins it for one step),
+and the evaluation itself. -/
+def twoRoundCheck : IO Unit := do
+  let outcomes := (samplerOutcomes ($ᵗ (Fin 2 → Bool) >>= subextractor (acceptRun fun _ => true)
+    TableTree.node 2 (fun i _ => i) (fun _ => 2))).map fun z =>
+      (z.1.map fun t => t.entries.map fun e => (e 0, e 1), z.2)
+  unless outcomes =
+      [(some [(true, true), (true, true), (true, true), (true, false), (false, true), (false, true),
+          (false, false)], 4),
+        (some [(true, false), (true, false), (true, false), (true, true), (false, false),
+          (false, false), (false, true)], 4),
+        (some [(false, true), (false, true), (false, true), (false, false), (true, true),
+          (true, true), (true, false)], 4),
+        (some [(false, false), (false, false), (false, false), (false, true), (true, false),
+          (true, false), (true, true)], 4)] do
+    throw <| IO.userError s!"subextractor: unexpected two-round outcomes {outcomes}"
+
+run_cmd liftM twoRoundCheck
 
 /-! ## `Accepting` without the common trunk -/
 
