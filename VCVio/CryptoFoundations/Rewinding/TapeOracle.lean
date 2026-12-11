@@ -94,8 +94,10 @@ theorem tableImpl_inr_bind_run' (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : 
 @[expose] def boxKeys (B : ℕ) : Finset (ℕ × ℕ) := Finset.range (B + 1) ×ˢ Finset.range B
 
 /-- Uniform eager tapes on the box. Instance search does not find a sampler for this dependent
-function type. -/
-noncomputable instance (B : ℕ) : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) :=
+function type. The instance is the definition `SampleableType.piOfFintype`, scoped to
+`Rewinding.TapeOracle` (`open Rewinding.TapeOracle` brings it in) so that it never competes with
+executable samplers. -/
+noncomputable scoped instance (B : ℕ) : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) :=
   SampleableType.piOfFintype _
 
 /-- Extend a tape on the box to every tape position. -/

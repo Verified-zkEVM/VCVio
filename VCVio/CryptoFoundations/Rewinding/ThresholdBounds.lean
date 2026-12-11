@@ -16,7 +16,8 @@ public import ToMathlib.Data.ENNReal.Gauss
 Acceptance rates decompose along the first challenge coordinate. The complement of the threshold
 error is multiplicative over rounds, yielding the affine recursion for successive extraction steps.
 The threshold error is at most the sum of the per-round errors (`thresholdError_le_sum`). The
-generic `ℝ≥0∞` identities behind these recursions live in `ToMathlib.Data.ENNReal.Gauss`.
+generic `ℝ≥0∞` identities behind these recursions, among them `ENNReal.average_affine`, live in
+`ToMathlib.Data.ENNReal.Gauss`.
 -/
 
 public section

@@ -144,18 +144,6 @@ theorem collectChildren_hom_map [LawfulMonad m] {n : Type → Type} [Monad n] [L
                   rw [← ih _ _ (hlen i), ← hmap, Functor.map_map, Functor.map_map]
                   rfl
 
-/-- A map between monads that preserves `pure` and `>>=` commutes with `collectChildren`: the
-search in the target monad uses the images of the sampler and the children. -/
-theorem collectChildren_hom [LawfulMonad m] {n : Type → Type} [Monad n] [LawfulMonad n]
-    (φ : {α : Type} → m α → n α) (hpure : ∀ {α : Type} (a : α), φ (pure a) = pure a)
-    (hbind : ∀ {α β : Type} (x : m α) (f : α → m β), φ (x >>= f) = φ x >>= fun a => φ (f a))
-    (sample : (n : ℕ) → m (Fin (n + 1))) (child : C → m (Option W)) (k : ℕ) :
-    ∀ (r : ℕ) (pool : List C), pool.length = k →
-      φ (collectChildren sample child r pool) =
-        collectChildren (fun n => φ (sample n)) (fun c => φ (child c)) r pool := by
-  intro r pool hp
-  simpa using collectChildren_hom_map φ hpure hbind id sample child k r pool hp
-
 /-- Mapping the successful children's outputs maps the collected list. -/
 theorem collectChildren_map_output [LawfulMonad m] {X W' : Type}
     (sample : (n : ℕ) → m (Fin (n + 1))) (child : X → m (Option W'))
@@ -294,9 +282,10 @@ theorem sound_collectChildren
       ∀ ws ∈ support (collectChildren sample child r pool),
         (ws.map key).Nodup ∧ ∀ w ∈ ws, key w ∈ pool ∧ P w := by
   intro r pool hp hn ws hw
-  have hlift := collectChildren_hom (n := StateT Unit (OracleComp spec))
+  have hlift := collectChildren_hom_map (n := StateT Unit (OracleComp spec))
     (fun x => StateT.lift x) (fun a => by ext; simp)
-    (fun x g => by ext; simp) sample child n r pool hp
+    (fun x g => by ext; simp) id sample child n r pool hp
+  simp only [List.map_id_fun, Option.map_id_fun, id_map] at hlift
   refine sound_collectChildren_run (S := Unit) (fun n => StateT.lift (sample n))
     (fun c => StateT.lift (child c)) key P (fun c s w s' hc => hchild c w ?_)
     n r pool hp hn () ws () ?_
@@ -413,8 +402,11 @@ theorem collectChildren_counted (f : C → Bool) (n : ℕ) :
       (collectChildren (fun n => (unifSpec.query n)) acceptanceChild r pool)).run count =
       (fun d => (d.filter f, count + d.length)) <$> ProbComp.drawUntil f r pool := by
   intro r pool hp count
-  rw [collectChildren_hom (fun x => simulateQ (coins (S := ℕ) + counted f) x)
-    (fun a => simulateQ_pure _ a) (fun x g => simulateQ_bind _ x g) _ _ n r pool hp,
+  have hsim := collectChildren_hom_map (fun x => simulateQ (coins (S := ℕ) + counted f) x)
+    (fun a => simulateQ_pure _ a) (fun x g => simulateQ_bind _ x g) id
+    (fun n => (unifSpec.query n)) acceptanceChild n r pool hp
+  simp only [List.map_id_fun, Option.map_id_fun, id_map] at hsim
+  rw [hsim,
     collectChildren_run_eq_drawUntil _ (fun n s => ?_) _ (fun c => if f c then some c else none)
       (fun _ => 1) (fun c s => ?_) n r pool hp count]
   · have hf : (fun c => (if f c then some c else none).isSome) = f := by

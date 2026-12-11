@@ -100,6 +100,29 @@ theorem canonicalTarget_deviating (publicSeed : Digest) (cells candidates : Cell
     rw [canonicalTarget, hparse]
     simp only [ite_eq_right hnotHonest, hparent]
 
+/-- A target identifies the parent of a valid structural input whose payload deviates
+from the honest cells. -/
+theorem canonicalTarget_some_iff {publicSeed : Digest} {cells : Cells}
+    {input : Bytes} {target : Digest} :
+    canonicalTarget publicSeed cells input = some target ↔
+      ∃ parent : StructuralNode, ∃ candidates : Cells,
+        canonicalInput publicSeed candidates parent = input ∧
+        (∃ child ∈ parent.children, candidates child ≠ cells child) ∧
+        target = cells (.structural parent) := by
+  classical
+  constructor
+  · intro hit
+    cases hparse : parseInput publicSeed input with
+    | none => simp [canonicalTarget, hparse] at hit
+    | some parsed =>
+      by_cases hl : Honest cells parsed
+      · simp [canonicalTarget, hparse, hl] at hit
+      · simp only [canonicalTarget, hparse, ite_eq_right hl, Option.some.injEq] at hit
+        refine ⟨parsed.parent, parsed.candidates, parseInput_sound hparse, ?_, hit.symm⟩
+        simpa only [Honest, not_forall, exists_prop] using hl
+  · rintro ⟨parent, candidates, rfl, hdev, rfl⟩
+    exact canonicalTarget_deviating _ _ _ _ hdev
+
 /-- The bridge from an extracted structural fault to a charged hit: a deviating query whose
 answer truncates to the canonical parent cell is an instance of `FreshHitBound.Hit`. -/
 theorem hit_of_deviating_collision {α : Type} (publicSeed : Digest) (cells candidates : Cells)
