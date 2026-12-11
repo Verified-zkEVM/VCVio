@@ -156,8 +156,8 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/Security.lean`: IND-CPA and IND-CCA theorem surfaces.
 - `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
   noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
-  and support certificates (`support_distr_mlkemMLWEKeys_subset`,
-  `support_distr_mlkemMLWEEnc_subset`); no hardness is proved.
+  and their supports are contained in the reference supports by
+  `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /

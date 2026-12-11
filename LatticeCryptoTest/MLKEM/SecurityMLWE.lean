@@ -15,8 +15,6 @@ public import LatticeCrypto.MLKEM.Concrete.NTT
   `0`, for every transform and every `η`.
 - At ML-KEM-512, where `η₁ = 3` and `η₂ = 2` differ, each problem samples its secret and error
   with the noise widths of FIPS 203.
-- At ML-KEM-768 with the FIPS 203 NTT, the support certificates apply through ordinary imports,
-  with the problem types written at `k = 3`.
 -/
 
 public section
@@ -73,27 +71,5 @@ example : (mlkemMLWEEnc mlkem512 Concrete.concreteNTTRingOps).sampleError =
       let e1 ← cbdVec 2 2
       let e2 ← Concrete.cbdSample 2
       return (e1, e2)) := rfl
-
-/-! ## ML-KEM-768
-
-The certificates at the approved parameter set ML-KEM-768 (`k = 3`) with the FIPS 203 NTT.
-Writing the problem types at `k = 3` checks that downstream statements can name them through
-ordinary imports. These tests fail if a certificate gains a hypothesis. -/
-
-example :
-    support (LearningWithErrors.distr
-        (mlkemMLWEKeys mlkem768 Concrete.concreteNTTRingOps :
-          LearningWithErrors.Problem (TqMatrix 3 3) (RqVec 3) (TqVec 3))) ⊆
-      support (LearningWithErrors.uniformDistr
-        (mlkemMLWEKeys mlkem768 Concrete.concreteNTTRingOps)) :=
-  support_distr_mlkemMLWEKeys_subset mlkem768 Concrete.concreteNTTRingOps
-
-example :
-    support (LearningWithErrors.distr
-        (mlkemMLWEEnc mlkem768 Concrete.concreteNTTRingOps :
-          LearningWithErrors.Problem (TqMatrix 3 3 × TqVec 3) (RqVec 3) (RqVec 3 × Rq))) ⊆
-      support (LearningWithErrors.uniformDistr
-        (mlkemMLWEEnc mlkem768 Concrete.concreteNTTRingOps)) :=
-  support_distr_mlkemMLWEEnc_subset mlkem768 Concrete.concreteNTTRingOps
 
 end MLKEM.SecurityMLWETest
