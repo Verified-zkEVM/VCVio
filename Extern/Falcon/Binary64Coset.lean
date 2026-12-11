@@ -50,7 +50,7 @@ regime where `cosetDeviation` is below `1/2`. The corollaries
 `hpreimage_of_binary64FFTFields_of_sampledCoeffsLe`,
 `verify_sign_correct_of_binary64FFTFields_of_sampledCoeffsLe` and
 `verify_sign_correct_falcon512_of_binary64FFTFields_of_sampledCoeffsLe` therefore take the bound
-as a hypothesis, for any bundle with these fields. LatticeCryptoTest.FalconBinary64Coset
+as a hypothesis, for any bundle with these fields. LatticeCryptoTest.Falcon.Binary64Coset
 instantiates them with a sampler bounded independently of the centre and a key that satisfies the
 key relations; no valid Falcon key pair (`validKeyPair`) is constructed in Lean.
 
@@ -271,7 +271,9 @@ private theorem norm_coord_products_le (p : Params) (h : 2 * 2 ^ p.fftDepth = p.
     _ = _ := by ring
 
 /-- Key coefficients in `[-127, 127]`. Falcon's secret-key encoding stores `f`, `g` and `F` in at
-most 8 signed bits (`f, g` in 6 bits at Falcon-512); `G` is not encoded, and its range is assumed
+most 8 signed bits (`f, g` in 6 bits at Falcon-512). `G` is not encoded, but key generation rejects
+`F` and `G` with a coefficient outside `[-127, 127]` (`solve_NTRU` in
+`LatticeCrypto/Falcon/Concrete/NTRUSolver.lean`); that keys from it satisfy this is not proved
 here. -/
 @[expose] def KeyCoeffsLe127 {p : Params} (sk : SecretKey p) : Prop :=
   ∀ i, |sk.f.get i| ≤ 127 ∧ |sk.g.get i| ≤ 127 ∧ |sk.capF.get i| ≤ 127 ∧ |sk.capG.get i| ≤ 127

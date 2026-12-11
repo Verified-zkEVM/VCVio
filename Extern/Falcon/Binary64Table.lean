@@ -337,7 +337,9 @@ theorem family_spec {p c d : UInt64 × UInt64} {first : Bool} (h : family p c d 
 
 /-! ## The table against the exact twiddles -/
 
-/-- `2^(-51)`, the per-level distance of the square-root chain. -/
+/-- Every table pair at stage `s ≤ 7` has both components in the operand domain, each zero or of
+magnitude between `2^(-9)` and `1` (`GoodP`), and lies within `(s + 1) · 2^(-51)` of the exact
+twiddle: the square-root chain loses at most `2^(-51)` per level. -/
 theorem twiddle_chain : ∀ s ≤ 7, ∀ c < 2 ^ s,
     GoodP (2 ^ (-(9 : ℤ))) 1 (FFTOps.gmPair (2 ^ (s + 1) + c) : FPR × FPR) ∧
       ‖cplx (FFTOps.gmPair (2 ^ (s + 1) + c)) - twiddle s c‖ ≤ (s + 1) * (2 * 2 ^ (-(52 : ℤ))) := by

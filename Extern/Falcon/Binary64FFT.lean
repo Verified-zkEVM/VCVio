@@ -25,9 +25,9 @@ error recursion `Falcon.FFTStages.stages_error`:
   `ηI = 2 · 2^(-48) + 38 · 2^(-52)`.
 
 The lower bound `2^(-79)` on the inputs is what keeps every exact intermediate of the eight stages
-out of the subnormal range excluded by `#514`'s bounds. This argument's lower bound loses a factor
-`2^(-118)` per stage and does not close at nine stages (Falcon-1024); that limit is a property of
-the argument, not of binary64.
+out of the subnormal range excluded by the bounds of `Extern.Falcon.FPRBridge`. This argument's
+lower bound loses a factor `2^(-118)` per stage and does not close at nine stages (Falcon-1024);
+that limit is a property of the argument, not of binary64.
 
 On coefficient vectors:
 
