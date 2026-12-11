@@ -11,10 +11,10 @@ public import VCVio.Quantum.Oracle.MaskedChain.Hybrid
 # Shared hybrid steps for idealized masked-chain recovery
 
 These are the challenge-averaging steps behind the root-accumulated bound in
-`Quantum.MaskedChain.RootBounds`. The actual experiment samples one oracle and a complete hidden
-vertex tuple. That same oracle supplies the public masks and every online answer. The event
-compares only the adversary's output with the hidden endpoint; the tuple remains joint with the
-output throughout. The initial state and online program family are fixed before sampling.
+`VCVio.Quantum.Oracle.MaskedChain.RootBounds`. The actual experiment samples one oracle and a
+complete hidden vertex tuple. That same oracle supplies the public masks and every online answer.
+The event compares only the adversary's output with the hidden endpoint; the tuple remains joint
+with the output throughout. The initial state and online program family are fixed before sampling.
 
 Resampling vertices beyond a round's known prefix preserves the full joint challenge law
 (`resampleFutureVertices`). Earlier scheduled calls depend only on the retained prefix, so their
