@@ -117,10 +117,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   `VCVio/CryptoFoundations/GPVHashAndSign/` need `CorrectAt` (every single-attempt sampler output
   short), which the non-rejecting `falconPSF` sampler does not meet, plus regularity and a bridge
   from the reduction's collision advantage to `ntruPSFCollisionProblem`.
+- `LatticeCrypto/Falcon/Coset.lean`: the coset condition `s₁ + s₂ · h = c` of the trapdoor
+  sampler, from the lattice-point condition `LandsOnLattice` and the key relations; the bound on
+  sampled coefficients `SampledCoeffsLe`.
+- `LatticeCrypto/Falcon/PackedFFT.lean`: the packed FFT of the specification as an evaluation map,
+  multiplicative and inverted by the split recursion.
+- `LatticeCrypto/Falcon/FFTStages.lean`: the packed FFT as the in-place butterfly stages of the
+  reference implementation, over `ℂ`, and the error recursion for a computed transform.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,
   and the NTRU solver.
 - `Extern/Falcon/`: FFI bindings plus the SHAKE-backed sampler, FFT, keygen, signing, and instance
-  layers.
+  layers. `FFTLoops.lean`, `Binary64Ops.lean`, `Binary64Table.lean` and `Binary64FFT.lean` bound
+  the binary64 `fpolyFFT` / `fpolyIFFT` against the exact stages, and `Binary64Coset.lean` derives
+  the lattice-point condition at the binary64 FFT fields for `2 ≤ logn ≤ 9` wherever the bound
+  `cosetDeviation` is below `1/2`, as at Falcon-512, given `KeyCoeffsLe127` and `SampledCoeffsLe`.
 
 ## How It Connects To `VCVio`
 
