@@ -138,23 +138,16 @@ def encrypt (ring : NTTRingOps) (encoding : Encoding params)
   let e2 := prims.prfEta2 coins (2 * params.k)
   encryptCore ring encoding aHat tHat y e1 e2 msg
 
-/-- The message computation of K-PKE decryption (FIPS 203 Algorithm 15): decode the ciphertext
-into its semantic `(u, v)` components, subtract the secret-key contribution from `v`, and
-re-encode the resulting message representative as the recovered 32-byte plaintext. -/
-def decryptCore (ring : NTTRingOps) (encoding : Encoding params)
+/-- K-PKE decryption (FIPS 203 Algorithm 15): decode the ciphertext into its semantic `(u, v)`
+components, subtract the secret-key contribution from `v`, and re-encode the resulting message
+representative as the recovered 32-byte plaintext. Decryption uses no randomness and no hash, PRF
+or XOF, so it takes no `Primitives`. -/
+def decrypt (ring : NTTRingOps) (encoding : Encoding params)
     (dk : SecretKey params encoding) (c : Ciphertext params encoding) : Message :=
   let (u', v') := encoding.decodeCiphertext c.uEncoded c.vEncoded
   let sHat := encoding.byteDecode12Vec dk.sHatEncoded
   let w := v' - ring.invNTT (ring.dot sHat (ring.nttVec u'))
   encoding.byteEncode1 (encoding.compress1 w)
-
-/-- K-PKE decryption: `decryptCore`, which decodes the ciphertext into its semantic `(u, v)`
-components, subtracts the secret-key contribution from `v`, and re-encodes the resulting message
-representative as the recovered 32-byte plaintext. -/
-def decrypt (ring : NTTRingOps) (encoding : Encoding params)
-    (_prims : Primitives params encoding) (dk : SecretKey params encoding)
-    (c : Ciphertext params encoding) : Message :=
-  decryptCore ring encoding dk c
 
 /-- Package the spec-level K-PKE as an explicit-coins public-key encryption scheme. -/
 def asExplicitCoins (params : Params) (ring : NTTRingOps) (encoding : Encoding params)
@@ -165,7 +158,7 @@ def asExplicitCoins (params : Params) (ring : NTTRingOps) (encoding : Encoding p
     let d ← $ᵗ Seed32
     return keygenFromSeed ring encoding prims d
   encrypt := encrypt ring encoding prims
-  decrypt := fun sk c => some (decrypt ring encoding prims sk c)
+  decrypt := fun sk c => some (decrypt ring encoding sk c)
 
 end KPKE
 end MLKEM
