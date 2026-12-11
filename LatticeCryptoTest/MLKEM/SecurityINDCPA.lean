@@ -13,7 +13,8 @@ public import LatticeCrypto.MLKEM.Concrete.NTT
 # Tests for the one-time IND-CPA bound of the ideal K-PKE
 
 At ML-KEM-768 with the FIPS 203 NTT and encoding, a bound on the Module-LWE advantages of the two
-named reductions gives a bound on the one-time IND-CPA advantage of the ideal K-PKE.
+named reductions gives a bound on the one-time IND-CPA advantage of the ideal K-PKE. At
+ML-KEM-512 the encryption noise has the widths of FIPS 203.
 -/
 
 public section
@@ -52,5 +53,18 @@ example (ε : ℝ≥0∞)
         idealKPKE.IND_CPA_OneTime_Advantage_le adv
     _ ≤ 2 * ε + 2 * ε := by gcongr
     _ = 4 * ε := by ring
+
+/-! ## Encryption noise at ML-KEM-512
+
+The encryption noise at ML-KEM-512, the approved parameter set with `η₁ = 3 ≠ η₂ = 2`. No
+theorem's statement depends on it. This test fails if `y` and `(e₁, e₂)` are drawn with the
+wrong one of `η₁` and `η₂`. -/
+
+example : idealKPKE.encryptNoise mlkem512 =
+    (do
+      let y ← cbdVec 3 2
+      let e1 ← cbdVec 2 2
+      let e2 ← Concrete.cbdSample 2
+      return (y, e1, e2)) := rfl
 
 end MLKEM.SecurityINDCPATest
