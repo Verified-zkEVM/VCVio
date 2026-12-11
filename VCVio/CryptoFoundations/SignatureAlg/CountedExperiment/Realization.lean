@@ -11,11 +11,30 @@ import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 import ToMathlib.Control.WriterT.Map
 
 /-!
-# Exact realization of counted signing experiments
+# Realizing the oracles of a counted experiment by programs
 
-A named oracle interpretation preserves complete observations when its query charges agree.
-Secret keys may change through an explicit map while public keys and raw replies remain exact.
-Readback is separate: a raw observation does not itself interpret which replies are signatures.
+A handler `impl : QueryImpl S (OracleComp T)` realizes the source oracles `S` by programs over
+the target oracles `T`. This file shows that applying `impl` to the counted experiment of a source
+view gives the counted experiment of a target view, with the same candidate, signing replies,
+verification result and cost. The hypotheses are:
+
+* the target view's key generation, signing and verification are those of the source view run
+  through `impl`, with the secret key changed by a map `keyMap` and the public key unchanged;
+* for every phase, the target policy charges the realization `impl q` of a source query `q`
+  exactly what the source policy charges `q`, on every run;
+* the two policies charge each signing attempt alike.
+
+The adversary's ambient queries are run through `impl`, and its signing queries are forwarded
+unchanged. The statements are about the raw reply log and make no assumption on `readback` or on
+the win condition.
+
+## Main statements
+
+* `SignatureAlg.SigningView.costed_simulateQ`: the cost of one phase is preserved by `impl`.
+* `SignatureAlg.SigningView.countedExperiment_realize`: applying `impl` to the counted source
+  experiment gives the counted target experiment.
+* `SignatureAlg.SigningView.countedExperiment_realize_injected`: the same for a target adversary
+  run in the source experiment through a right inverse of `impl`.
 -/
 
 public section
@@ -194,11 +213,12 @@ private def experimentBody {ι : Type idx} {SK : Type} {spec : OracleSpec.{idx, 
   let verified ← costed policy .verification (view.verify pk forgery.1 forgery.2)
   return ⟨forgery, rawLog, verified⟩
 
-/-- Realize the complete counted experiment at the supplied named source client.
+/-- Applying `impl` to the counted experiment of `source` against the source adversary `AS` gives
+the counted experiment of `target` against `AS` with its ambient queries run through `impl` and
+its signing queries unchanged.
 
-The equality retains every raw signing reply and the ordered cost of every phase.
-Only secret keys change through `keyMap`.
-No readback or winning-event premise is needed for this raw observation equality.
+The equality keeps every signing reply and the cost of every phase, in order. Only the secret
+key changes, by `keyMap`. It needs no assumption on `readback` or on the win condition.
 -/
 theorem countedExperiment_realize (impl : QueryImpl S (OracleComp T))
     (cs : Event S Request → C) (ct : Event T Request → C)
@@ -240,9 +260,12 @@ theorem countedExperiment_realize (impl : QueryImpl S (OracleComp T))
   rw [simulateQ_map, ← mapCost_runAdd, body]
   rfl
 
-/-- Inject the original target client into the source interface and recover that same client.
+/-- Run a target adversary `A` in the source experiment through a handler
+`inject : QueryImpl T (OracleComp S)` with `impl ∘ₛ inject = QueryImpl.id' T`. Applying `impl` to
+that counted source experiment gives the counted target experiment against `A` itself.
 
-The left inverse is an exact free-program law, not a choice of another adversary.
+The hypothesis `impl ∘ₛ inject = QueryImpl.id' T` is an equation of handlers, and the target
+adversary on the right is `A`, not some other adversary.
 -/
 theorem countedExperiment_realize_injected (impl : QueryImpl S (OracleComp T))
     (inject : QueryImpl T (OracleComp S)) (roundtrip : impl ∘ₛ inject = QueryImpl.id' T)

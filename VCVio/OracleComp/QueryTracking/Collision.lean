@@ -15,25 +15,36 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.QueryBound
 
 /-!
-# ROM Collision Infrastructure
+# Collisions in query logs and caches
 
-Collision predicates on `QueryLog` and `QueryCache`, together with structural
-lemmas relating log entries and cache entries when running `loggingOracle`
-inside `cachingOracle`.
+This file defines what it means for a query log or a query cache to contain a collision: two
+distinct oracle inputs with equal answers. Answers at different inputs may have different types,
+and the definitions compare them by heterogeneous equality (`HEq`). A repeated query at the same
+input is never a collision. The birthday bounds on the probability of a collision are in
+`VCVio/OracleComp/QueryTracking/Birthday.lean`.
 
-## Main declarations
+The file also relates the log and the cache of a computation run with `OracleSpec.loggingOracle`
+inside `OracleSpec.cachingOracle`: every logged query ends up in the final cache, and every cache
+entry that was not in the initial cache was logged. These facts let a proof move a collision
+between the log and the cache.
 
-* `OracleComp.LogHasCollision`: two log entries at distinct positions with
-  distinct inputs but `HEq`-equal outputs.
-* `OracleComp.CacheHasCollision`: two distinct cache inputs map to the same output.
-* `OracleComp.cache_lookup_eq_of_noCollision`: in a collision-free cache,
-  a value determines at most one query input.
-* `OracleComp.log_entry_in_cache_and_mono`: every log entry ends up in the
-  cache, and the cache is monotone.
-* `OracleComp.cache_entry_in_log_or_initial`: every new cache entry has a
-  corresponding log entry.
+## Main definitions
+
+* `OracleComp.LogHasCollision log`: two entries of `log` at distinct positions have distinct
+  inputs and equal answers.
+* `OracleComp.CacheHasCollision cache`: two distinct inputs have equal cached answers.
+
+## Main statements
+
+* `OracleComp.LogHasCollision.of_mem`: two distinct members of a log with equal answers form a
+  collision.
+* `OracleComp.cache_lookup_eq_of_noCollision`: in a cache without collisions, an answer is
+  cached at no more than one input.
+* `OracleComp.log_entry_in_cache_and_mono`: when `loggingOracle` runs inside `cachingOracle`, every
+  log entry is in the final cache, and the final cache extends the initial one.
+* `OracleComp.cache_entry_in_log_or_initial`: in the same run, every final cache entry is in the
+  initial cache or in the log.
 -/
-
 @[expose] public section
 
 open OracleSpec OracleComp ENNReal Finset
@@ -48,14 +59,14 @@ variable {ι : Type u} {spec : OracleSpec.{u, u} ι}
 
 /-! ## Collision Predicates -/
 
-/-- A query log has a collision: two entries at distinct positions with
-distinct inputs but HEq-equal outputs. -/
+/-- A query log has a collision when two entries at distinct positions have distinct inputs and
+equal answers (compared with `HEq`, since the answer types may differ). Two entries for the same
+input are not a collision, even when their answers are equal. -/
 def LogHasCollision (log : QueryLog spec) : Prop :=
   ∃ (i j : Fin log.length), i ≠ j ∧ log[i].1 ≠ log[j].1 ∧ HEq log[i].2 log[j].2
 
-/-- Value-form constructor for `LogHasCollision`: any two distinct log entries with
-`HEq`-equal outputs (note: distinctness forces distinct inputs when outputs match) witness
-a collision. -/
+/-- Two distinct members of a log with equal answers (compared with `HEq`) form a collision. The
+inputs need not be assumed distinct: two entries with equal inputs and equal answers are equal. -/
 lemma LogHasCollision.of_mem {log : QueryLog spec}
     {q1 q2 : (i : ι) × spec.Range i}
     (hne : q1 ≠ q2) (hm1 : q1 ∈ log) (hm2 : q2 ∈ log) (hresp : HEq q1.2 q2.2) :
@@ -75,12 +86,14 @@ lemma LogHasCollision.mono {log₁ log₂ : QueryLog spec}
   exact .of_mem (fun h => h_inp (congrArg Sigma.fst h))
     (h_sub _ (List.getElem_mem _)) (h_sub _ (List.getElem_mem _)) h_out
 
-/-- A cache has a collision: two distinct inputs map to the same output. -/
+/-- A cache has a collision when two distinct inputs have cached answers that are equal (compared
+with `HEq`, since the answer types may differ). -/
 def CacheHasCollision (cache : QueryCache spec) : Prop :=
   ∃ (t₁ t₂ : spec.Domain) (u₁ : spec.Range t₁) (u₂ : spec.Range t₂),
     t₁ ≠ t₂ ∧ cache t₁ = some u₁ ∧ cache t₂ = some u₂ ∧ HEq u₁ u₂
 
-/-- In a collision-free cache, a value determines at most one query input. -/
+/-- In a cache without collisions, an answer is cached at no more than one input: if `v` is cached
+at `t₀` and an answer equal to `v` is cached at `t₁`, then `t₀ = t₁`. -/
 lemma cache_lookup_eq_of_noCollision
     {cache : QueryCache spec}
     {t₀ t₁ : spec.Domain} {v : spec.Range t₀}
@@ -128,7 +141,7 @@ private lemma exists_cont_of_run_simulateQ_query_bind {α : Type u}
               <$> (simulateQ loggingOracle (mx u)).run)) :
           StateT (QueryCache spec) (OracleComp spec) _)
       from by simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, QueryImpl.withCaching_apply, QueryImpl.ofLift_apply, map_bind,
+        OracleQuery.cont_query, QueryImpl.withCaching_apply, QueryImpl.id'_apply, map_bind,
         id_map, simulateQ_map, bind_assoc]] at hmem
   rw [show (cachingOracle t >>= fun u =>
           simulateQ cachingOracle
@@ -175,20 +188,12 @@ private lemma exists_cont_of_run_simulateQ_query_bind {α : Type u}
       rw [← (Prod.mk.inj hw).2, QueryCache.cacheQuery_of_ne _ _ hne]
   exact ⟨u, cache_mid, zc,
     QueryImpl.withCaching_cache_le
-      (QueryImpl.ofLift spec (OracleComp spec)) t cache₀ (u, cache_mid) hu_mem,
+      (QueryImpl.id' spec) t cache₀ (u, cache_mid) hu_mem,
     cachingOracle_query_caches t cache₀ u cache_mid hu_mem, hne_eq, hmem_cont, heq.symm⟩
 
-/-- When running `loggingOracle` inside `cachingOracle`, every log entry ends up in the cache.
-
-We prove two properties simultaneously by induction:
-1. Every log entry is in the final cache.
-2. The initial cache is a subset of the final cache (monotonicity).
-
-The proof works by induction on `oa`. The `pure` case is trivial (empty log).
-For `query t >>= mx`: the logging oracle decomposes as
-`query t >>= fun u => map (prepend ⟨t,u⟩) ...`,
-and `cachingOracle` caches the query result `u` at `t`. By the IH applied to `mx u`,
-all sub-log entries are in the final cache, and cache monotonicity ensures `t ↦ u` persists. -/
+/-- Run `oa` with `loggingOracle` inside `cachingOracle` from the cache `cache₀`. For every
+reachable result, each log entry `⟨t, u⟩` is in the final cache (the final cache maps `t` to `u`),
+and the final cache extends `cache₀`. -/
 theorem log_entry_in_cache_and_mono {α : Type u}
     (oa : OracleComp spec α)
     (cache₀ : QueryCache spec)
@@ -214,12 +219,10 @@ theorem log_entry_in_cache_and_mono {α : Type u}
       | tail _ hentry' => exact ih_entries entry hentry',
       le_trans hcache₀_le_mid ih_mono⟩
 
-/-- **Converse of `log_entry_in_cache_and_mono`**: when running `loggingOracle` inside
-`cachingOracle`, every cache entry that was not in the initial cache has a corresponding
-log entry. Combined with `log_entry_in_cache_and_mono`, this shows that (starting from `∅`)
-the cache entries and log entries have the same set of `(input, output)` pairs.
-
-Proof by structural induction on `oa`, mirroring `log_entry_in_cache_and_mono`. -/
+/-- Converse of `log_entry_in_cache_and_mono`: run `oa` with `loggingOracle` inside `cachingOracle`
+from the cache `cache₀`. For every reachable result, each entry of the final cache is in
+`cache₀` or is the input and answer of some log entry. Starting from the empty cache, the two
+theorems together say that the cache and the log contain the same input-answer pairs. -/
 theorem cache_entry_in_log_or_initial {α : Type u}
     (oa : OracleComp spec α)
     (cache₀ : QueryCache spec)

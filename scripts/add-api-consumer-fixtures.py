@@ -21,7 +21,8 @@ FIXTURES = {
     "APIComplexityAdapters": "VCVioTest/CryptoFoundations/ComplexityAdapters.lean",
     "APIReactive": "VCVioTest/ReactiveKernel.lean",
     "APIReactiveAdversarial": "VCVioTest/ReactiveNetworkAdversarial.lean",
-    "APIRuntime": "VCVioTest/Runtime.lean",
+    "APIStatefulOracle": "VCVioTest/StatefulOracle.lean",
+    "APIQuantumStrongUnforgeability": "HashSigTest/ModuleAPI/QuantumStrongUnforgeability.lean",
 }
 
 

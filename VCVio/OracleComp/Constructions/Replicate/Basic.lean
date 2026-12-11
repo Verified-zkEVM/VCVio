@@ -11,8 +11,20 @@ public import ToMathlib.Control.Monad.Fold
 /-!
 # Repeated oracle computations
 
-`replicate` runs a computation a specified number of times, retaining its outputs in order.
-`replicateTR` gives the equivalent tail-recursive traversal.
+`OracleComp.replicate n oa` runs the computation `oa` a total of `n` times and returns the `n`
+outputs as a list, in the order of the runs. Each run makes its own queries. `replicateTR` is
+the same computation written as a tail-recursive traversal of `List.replicateTR n ()`.
+
+## Main definitions
+
+* `OracleComp.replicate n oa`: run `oa` `n` times and collect the outputs in a list.
+* `OracleComp.replicateTR n oa`: the tail-recursive form of `replicate`.
+
+## Main statements
+
+* `OracleComp.replicate_succ_bind`: `replicate (n + 1) oa` runs `oa`, then `replicate n oa`,
+  and conses the first output onto the list.
+* `OracleComp.replicateTR_eq_replicate`: the two forms are equal.
 -/
 
 public section

@@ -26,6 +26,24 @@ The construction is entirely syntactic. It specializes PolyFun's generic `FreeM.
 query tree and all typed answer paths. This file deliberately does not select an encoding of
 `Nat`; a concrete complexity backend must pin one explicitly (normally unary for a cryptographic
 security parameter).
+
+## Main definitions
+
+* `OracleComp.SecurityFamily.Spec spec`: the dependent sum of the interfaces `spec n`, in which
+  each query carries its parameter `n`.
+* `OracleComp.SecurityFamily.Input`, `OracleComp.SecurityFamily.Output`: inputs and results
+  paired with their parameter.
+* `OracleComp.SecurityFamily.packComp n oa`: the member `oa` at parameter `n` as a computation
+  over `Spec spec`.
+* `OracleComp.SecurityFamily.packProgram program`: the whole family as one program on
+  `Input α`.
+
+## Main statements
+
+* `OracleComp.SecurityFamily.packProgram_apply`: on the input `⟨n, x⟩`, the packed program is
+  `packComp n (program n x)`.
+* `OracleComp.SecurityFamily.packComp_queryBind`: the packed computation asks the query
+  `⟨n, t⟩` wherever the member asks `t`.
 -/
 
 @[expose] public section
@@ -48,7 +66,8 @@ abbrev Spec {ι : Nat → Type u} (spec : (n : Nat) → OracleSpec.{u, v} (ι n)
 variable {ι : Nat → Type u} {spec : (n : Nat) → OracleSpec.{u, v} (ι n)}
   {α : Nat → Type w} {β : Nat → Type w'}
 
-/-- Lift one member of an oracle family into the aggregate, parameter-tagged interface. -/
+/-- The member `oa` at parameter `n` as a computation over `Spec spec`: each query `t` becomes
+`⟨n, t⟩`, and the result `b` becomes `⟨n, b⟩`. -/
 def packComp (n : Nat) (oa : OracleComp (spec n) (β n)) :
     OracleComp (Spec spec) (Output β) :=
   OracleComp.ofFreeM <| (OracleSpec.toPFunctor_sigma spec).symm ▸
@@ -65,6 +84,7 @@ def packProgram (program : (n : Nat) → α n → OracleComp (spec n) (β n)) :
       PFunctor.FreeM.packFamily (P := fun n ↦ (spec n).toPFunctor)
         (fun n value ↦ (program n value).toFreeM) input
 
+/-- On the input `⟨n, x⟩`, the packed program is the member `program n x`, packed at `n`. -/
 @[simp]
 theorem packProgram_apply (program : (n : Nat) → α n → OracleComp (spec n) (β n))
     (n : Nat) (input : α n) :
@@ -76,6 +96,8 @@ theorem packComp_pure (n : Nat) (value : β n) :
     packComp (spec := spec) n (pure value) = pure ⟨n, value⟩ :=
   rfl
 
+/-- Packing a query `t` with continuation `next` gives the query `⟨n, t⟩` with the packed
+continuation. -/
 theorem packComp_queryBind (n : Nat) (query : (spec n).Domain)
     (next : (spec n).Range query → OracleComp (spec n) (β n)) :
     packComp n (OracleComp.queryBind query next) =

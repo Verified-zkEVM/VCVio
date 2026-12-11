@@ -13,8 +13,17 @@ public import VCVio.EvalDist.ProbabilityBounds
 /-!
 # Accumulating a compensated increase along an adaptive caller
 
-A one-query inequality can compare two changes without subtracting nonnegative masses.
-The intermediate expected reserve is finite and cancels when the caller continues.
+This file proves `QueryImpl.run_compensated`, which turns a bound on one query of a handler in
+`StateT σ ProbComp` into the same bound on a whole run. The bound compares two potential
+functions on the state, `value` and `reserve`, with values in `ℝ≥0∞`: the expected increase of
+`value` is at most the expected increase of `reserve`. Subtraction in `ℝ≥0∞` truncates at zero,
+and the bound is therefore written without it: the expected `value` of the final state plus the
+`reserve` of the initial state is at most the `value` of the initial state plus the expected
+`reserve` of the final state.
+
+The proof cancels the expected reserve after the first query from both sides. This needs that
+expectation to be finite, which holds when `reserve` is finite on the states satisfying an
+invariant that the handler preserves.
 -/
 
 public section
@@ -40,8 +49,11 @@ private theorem avg_fin {α : Type} (p : ProbComp α) (f : α → ℝ≥0∞)
   exact ENNReal.sum_ne_top.mpr fun x hx =>
     ENNReal.mul_ne_top (prEvent_ne_top _) (fin x (by simpa [vals] using hx))
 
-/-- If each query bounds the expected increase in value by the expected increase in reserve,
-the same inequality holds for the caller. The reserve must be finite on invariant states. -/
+/-- Let `value` and `reserve` be potential functions on the state. If, from every state satisfying
+`I`, each query bounds the expected increase of `value` by the expected increase of `reserve`,
+then the same inequality holds for the run of every oracle computation `caller` from a state
+satisfying `I`. The handler must preserve `I`, and `reserve` must be finite on states satisfying
+`I`. -/
 theorem run_compensated {ι σ α : Type} {spec : OracleSpec ι}
     (impl : QueryImpl spec (StateT σ ProbComp))
     (I : σ → Prop) (preserves : impl.PreservesInv I) (value reserve : σ → ℝ≥0∞)

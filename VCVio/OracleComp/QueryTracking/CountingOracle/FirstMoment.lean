@@ -11,10 +11,19 @@ public import VCVio.OracleComp.SimSemantics.StateT.Compensated
 import all VCVio.OracleComp.QueryTracking.CountingOracle.AdaptiveMoment
 
 /-!
-# First moment of an adaptive Bernoulli count
+# First moment of an adaptively stopped Bernoulli trial count
 
-The caller may stop after seeing any reply.
-A counted trial has the declared success probability conditional on the current state.
+This file proves that the expected number of successes is `p` times the expected number of
+trials, for trials counted by a handler `so` that satisfies
+`OracleComp.BernoulliMoment.CountsTrials so n v p q` (defined in `AdaptiveMoment.lean`): every
+query either leaves the trial count `n` and the success count `v` unchanged, or is one trial that
+succeeds with probability `p` given the current state. The computation run with `so` may choose
+its queries and decide when to stop based on earlier answers.
+
+## Main statements
+
+* `OracleComp.BernoulliMoment.expected_successes`: from zero counts, the expected final success
+  count is `p` times the expected final trial count.
 -/
 
 public section
@@ -68,8 +77,11 @@ private theorem step_mean {so : QueryImpl spec (StateT σ ProbComp)} {n v : σ �
         rw [total, one_mul, show Pr{let z ← m}[hit z] = ENNReal.ofReal p from prob]
         ac_rfl
 
-/-- With zero initial counts the expected successes equal the rate times the expected trials.
-Ignored queries and all adaptive stopping decisions are retained. -/
+/-- **First-moment identity.** Let `so` count trials with rate `p` (`CountsTrials so n v p q`),
+and start from a state `s` with zero trials and zero successes. For every computation `body`,
+the expected final success count of `(simulateQ so body).run s` is `p` times its expected final
+trial count. The computation may make queries that are not trials and may decide adaptively when
+to stop. -/
 theorem expected_successes {so : QueryImpl spec (StateT σ ProbComp)} {n v : σ → Nat}
     {p : ℝ} {q : Nat} (law : CountsTrials so n v p q) (body : OracleComp spec γ)
     (s : σ) (trials : n s = 0) (successes : v s = 0) :

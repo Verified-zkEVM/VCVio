@@ -127,9 +127,6 @@ theorem prob_randomDiv_panic (x : U32) :
   rw [randomDiv_run_run]
   simp only [Functor.map_map, Option.some.injEq]
   pvcgen
-  simp only [ProbComp.uniformFin]
-  rw [wp_query_uniform, Fin.sum_univ_two, show Fintype.card (unifSpec.Range 1) = 2 from rfl]
-  simp
 
 /-- The program fails with probability `1/2`: it never diverges, and it panics on the draw `0`.
 -/

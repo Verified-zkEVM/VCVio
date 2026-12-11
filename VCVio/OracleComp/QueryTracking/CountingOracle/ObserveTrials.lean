@@ -10,10 +10,31 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.AdaptiveMoment
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
-# Counting trials without changing a stateful caller
+# Counting trials alongside a stateful handler
 
-The decision to count a query uses the state before its reply is known.
-The same reply determines whether a counted trial succeeded.
+This file adds a trial count and a success count to a stateful handler
+`so : QueryImpl spec (StateT σ ProbComp)` without changing its answers. The handler transformer
+`OracleComp.BernoulliMoment.observe so q eligible accept` is `so.extendState` with the counter
+update `OracleComp.BernoulliMoment.update`: it answers each query like `so`, keeps the state of
+`so`, and keeps a pair `(trials, successes)` next to it. A query `t` in state `s` is a *trial*
+when `eligible t s` holds and fewer than `q` trials have been counted. The decision uses the state
+before the query and cannot depend on the answer. A trial succeeds when `accept t y` holds for
+the answer `y`.
+
+If `so` gives every eligible query an accepted answer with probability `p`, then `observe`
+satisfies `OracleComp.BernoulliMoment.CountsTrials` with rate `p` and cap `q`, and the moment
+identities of `AdaptiveMoment.lean`, `FirstMoment.lean` and `TrialCharge.lean` apply to it.
+
+## Main definitions
+
+* `OracleComp.BernoulliMoment.update`: the counter update for one query.
+* `OracleComp.BernoulliMoment.observe`: `so` with a trial count and a success count added to its
+  state.
+
+## Main statements
+
+* `OracleComp.BernoulliMoment.counts_observe`: if every eligible query is accepted with
+  probability `p`, then `observe` counts trials with rate `p` and cap `q`.
 -/
 
 public section
@@ -25,19 +46,29 @@ namespace OracleComp.BernoulliMoment
 
 variable {ι σ : Type} {spec : OracleSpec ι}
 
-/-- Count at most q eligible trials, recording success from the underlying handler's answer. -/
+/-- The counter update for query `t` from state `s` with answer `y`, applied to the counts
+`(trials, successes)`. If `eligible t s` holds and `trials < q`, the query is a trial: `trials`
+rises by one, and `successes` rises by one when `accept t y` holds. Otherwise the counts are
+unchanged. The state of `so` after the query is ignored. -/
 @[expose] def update (q : ℕ) (eligible : ι → σ → Bool) (accept : ∀ t, spec.Range t → Bool)
     (t : ι) (s : σ) (y : spec.Range t) (_ : σ) (counts : ℕ × ℕ) : ℕ × ℕ :=
   if eligible t s && counts.1 < q then
     (counts.1 + 1, if accept t y then counts.2 + 1 else counts.2)
   else counts
 
-/-- A passive observer of a stateful oracle, with separate trial and success counts. -/
+/-- `observe so q eligible accept` answers each query like `so` and adds a pair
+`(trials, successes)` to its state, updated by `OracleComp.BernoulliMoment.update`. The state is
+`σ × (ℕ × ℕ)`. It is `so.extendState`: the counts never affect the answers or the state of `so`.
+-/
 @[expose] def observe (so : QueryImpl spec (StateT σ ProbComp)) (q : ℕ)
     (eligible : ι → σ → Bool) (accept : ∀ t, spec.Range t → Bool) :=
   so.extendState (update q eligible accept)
 
-/-- Every marked step is either ignored or counts a single trial with the prescribed probability. -/
+/-- Suppose that, for every query `t` and state `s` with `eligible t s`, the answer of
+`(so t).run s` satisfies `accept t` with probability exactly `p`. Then
+`observe so q eligible accept` satisfies `CountsTrials` with trial count `s.2.1`, success count
+`s.2.2`, rate `p` and cap `q`: each query is either not counted or one trial that succeeds with
+probability `p`. -/
 theorem counts_observe (so : QueryImpl spec (StateT σ ProbComp)) (q : ℕ)
     (eligible : ι → σ → Bool) (accept : ∀ t, spec.Range t → Bool) (p : ℝ)
     (rate : ∀ t s, eligible t s → Pr{let z ← (so t).run s}[accept t z.1] = ENNReal.ofReal p) :

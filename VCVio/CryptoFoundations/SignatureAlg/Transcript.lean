@@ -44,6 +44,29 @@ preserves once its entry is appended to the log, holds at the end of the signing
 (`holds_of_mem_support_run_runWithSigningOracle`); established by key generation and preserved by
 verification, it holds at the end of the experiment
 (`holds_of_mem_support_run_unforgeableTranscriptExperiment`).
+
+## Main definitions
+
+* `SignatureAlg.UnforgeableTranscript`: the key pair, signing log, forgery and verification bit
+  of one run of the experiment.
+* `SignatureAlg.UnforgeableTranscript.wins`, `SignatureAlg.UnforgeableTranscript.strongWins`:
+  the EUF-CMA and SUF-CMA success bits of a transcript.
+* `SignatureAlg.unforgeableTranscriptExperiment`: the unforgeability experiment returning its
+  transcript.
+* `SignatureAlg.UnforgeableTranscript.mapSk`: the transcript with its secret key re-encoded.
+
+## Main statements
+
+* `SignatureAlg.map_wins_unforgeableTranscriptExperiment`,
+  `SignatureAlg.map_strongWins_unforgeableTranscriptExperiment`: the EUF-CMA and SUF-CMA
+  experiments are the success bits of the transcript experiment.
+* `SignatureAlg.simulateQ_unforgeableTranscriptExperiment`: naturality of the transcript
+  experiment under oracle interpretation.
+* `SignatureAlg.unforgeableTranscriptExperiment_eq_bind_mapSk_of_keygen_eq_map`,
+  `SignatureAlg.unforgeableTranscriptExperiment_eq_bind_mapSk`: the transcript experiment of a
+  scheme whose key generation first draws a value `s`.
+* `SignatureAlg.holds_of_mem_support_run_unforgeableTranscriptExperiment`: invariants of the
+  transcript experiment under a stateful interpretation.
 -/
 
 public section

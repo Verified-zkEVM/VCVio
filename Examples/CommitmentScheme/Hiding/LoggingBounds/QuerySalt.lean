@@ -274,7 +274,7 @@ theorem run_cached_logging_proj_eq_cachingOracle
       cases ht : cache₀ t with
       | some u =>
           simp only [OracleQuery.input_query, QueryImpl.withCaching_apply,
-            QueryImpl.ofLift_apply, monadLift_self, StateT.run_bind, StateT.run_get,
+            monadLift_self, StateT.run_bind, StateT.run_get,
             pure_bind, ht, id_eq, simulateQ_map, StateT.run_map,
             map_bind, Functor.map_map, Prod.map_apply]
           rw [show (fun a ↦ (a.1.1, a.2)) = Prod.map Prod.fst id by
@@ -284,7 +284,7 @@ theorem run_cached_logging_proj_eq_cachingOracle
           exact ih u cache₀
       | none =>
           simp only [OracleQuery.input_query, QueryImpl.withCaching_apply,
-            QueryImpl.ofLift_apply, monadLift_self, StateT.run_bind,
+            monadLift_self, StateT.run_bind,
             StateT.run_get, pure_bind, ht, StateT.run_monadLift,
             bind_pure_comp, StateT.run_modifyGet, Functor.map_map,
             id_eq, simulateQ_map, StateT.run_map,

@@ -352,9 +352,10 @@ already proved in `Codec.lean`; prehash-mode collision accounting remains open. 
 | The target at every SHAKE and FIPS SHA-2 bundle whose address fields fit their widths, and so at all twelve parameter sets | `securityTarget_shake`, `securityTarget_sha2` | `HashSigTest/SLHDSA/CoverageBound.lean` |
 
 The hypotheses are the byte laws, the key discipline (`CorePrimitives.KeyDiscipline`) and
-`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The adversary's budget counts
-its own hash queries `q_h` and signing queries `q_s`; key generation, signing and verification are
-not charged.
+`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The structural caps count the
+adversary's own hash queries `q_h` and signing requests `q_s`, and no hash of key generation, signing
+or verification. The bound separately includes `V`, an upper bound on the verifier's queries
+(`verifyInternalQueryBound`, 3,824 at SHAKE-128s), and the signer enters through `q_s`.
 
 #766 also states the byte-level model of the SHAKE parameter sets, identifies it with FIPS 205,
 and bounds the strong forging advantage in it:
@@ -429,6 +430,12 @@ proved universal cap of 3824 calls, including rejected signatures and invalid co
 corollaries follow by weakening the verifier allowance. These
 wire corollaries share deterministic signing, one fixed valid context, independent uniform seeds,
 and the fixed 30-byte oracle. The original variable-context theorem remains unchanged.
+
+The QROM proof uses per-request contexts, coherent hash access and classical signing.
+It bounds strong-forgery advantage below `2^-27` under syntactic caps of `2^48`
+direct hash calls and `2^64` signing requests. The experiment uses a single shared
+random oracle with 30-byte answers.
+[Production theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) · [QROM proof and scope](slh-dsa-qrom-suf-cma.md)
 
 The original general-depth results, all-six-set deterministic/hedged SHAKE bounds, pure-wire
 reductions, exact evaluators, certified table and three-oracle range certificates remain

@@ -29,35 +29,19 @@ private theorem fixedRun_valid {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} 
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (pk : G₂)
     (hash : Index Slot dimension → G₁) (sign : Proximity.Message F Slot dimension → G₁)
     (z : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂) ×
-      Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension))
+      List (Index Slot dimension ⊕ Proximity.Message F Slot dimension))
     (hz : z ∈ support (weightedFixedRun hash sign (A.rawMain pk))) :
     z.1.Valid (sourceReceived (initialInput g₁ g₂ pk).groups hash sign z.2) :=
   weightedFixedRun_sourceOracle_valid A.toAdversary _ hash sign z hz
-
-private theorem valid_head {F Slot G₁ G₂ : Type} [Semiring F] {dimension : ℕ}
-    [AddCommMonoid G₁] [Module F G₁] [AddCommMonoid G₂] [Module F G₂]
-    (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂))
-    (inputs : Groups (Group G₁ G₂)) (h : out.Valid inputs) :
-    evaluate (coefficients out) (inputs false) = (forgery out).2 := by
-  have hv := h false
-  cases hg : out.value.groups false with
-  | nil => simp [coefficients, forgery, hg, evaluate, List.mapIdx_eq_ofFn]
-  | cons σ rest =>
-      cases hc : out.coefficients false with
-      | nil => simp [hg, hc] at hv
-      | cons c cs =>
-          rw [hg, hc] at hv
-          have he := (List.forall₂_cons.mp hv).1.2
-          simpa [coefficients, forgery, hg, hc] using he
 
 /-- The affine representation obtained by interpreting a scalar-programmed transcript. -/
 @[expose] def goodRepresentation {F Slot G₁ G₂ : Type} [Semiring F] {dimension : ℕ}
     (ρ : Index Slot dimension → F)
     (out : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂))
-    (tr : Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension)) :
+    (tr : List (Index Slot dimension ⊕ Proximity.Message F Slot dimension)) :
     AffineForm F :=
   let r := evaluate (coefficients out) ([(1, 0)] ++ tr.map
-    (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), Weighted.value ρ (terms m)))))
+    (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), weightedValue ρ (terms m)))))
   ⟨r.1, r.2⟩
 
 /-- Algebraicity makes the chronological affine representation equal the actual forged signature. -/
@@ -68,17 +52,27 @@ theorem fixedRun_good_sound {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Fi
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (κ : F)
     (ρ : Index Slot dimension → F)
     (z : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂) ×
-      Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension))
+      List (Index Slot dimension ⊕ Proximity.Message F Slot dimension))
     (hz : z ∈ support (weightedFixedRun (fun i => ρ i • g₁)
-      (fun m => Weighted.value ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂)))) :
+      (fun m => weightedValue ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂)))) :
     (forgery z.1).2 = (goodRepresentation ρ z.1 z.2).eval κ • g₁ := by
   let f : (F × F) →ₗ[F] G₁ :=
     (LinearMap.fst F F F).smulRight g₁ + (LinearMap.snd F F F).smulRight (κ • g₁)
-  have hv := valid_head z.1 _ (fixedRun_valid A (κ • g₂) _ _ z hz)
+  have hvalid := fixedRun_valid A (κ • g₂) _ _ z hz
+  have hc : coefficients z.1 = (z.1.coefficients false).headD [] := by
+    unfold coefficients
+    split_ifs with he
+    · have h0 : z.1.coefficients false = [] := by
+        simpa [List.isEmpty_iff.mp he] using hvalid false
+      simp [h0]
+    · rfl
+  have hv := Explained.evaluate_headD z.1 _ hvalid false
+  rw [← hc] at hv
+  change _ = (forgery z.1).2 at hv
   let basis : List (F × F) := [(1, 0)] ++ z.2.map
-    (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), Weighted.value ρ (terms m))))
+    (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), weightedValue ρ (terms m))))
   have hb : (sourceReceived (initialInput g₁ g₂ (κ • g₂)).groups
-      (fun i => ρ i • g₁) (fun m => Weighted.value ρ (terms m) • (κ • g₁)) z.2) false =
+      (fun i => ρ i • g₁) (fun m => weightedValue ρ (terms m) • (κ • g₁)) z.2) false =
       basis.map f := by
     simp only [sourceReceived, initialInput, sourceInputs, basis, List.map_append, List.map_cons,
       List.map_nil, List.map_map]
@@ -100,14 +94,14 @@ theorem goodRepresentation_extract {F Slot G₁ G₂ Gₜ : Type} {dimension : �
     (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂) (κ : F)
     (ρ : Index Slot dimension → F)
     (z : Explained F (Proximity.Message F Slot dimension) (Group G₁ G₂) ×
-      Weighted.Transcript (Index Slot dimension) (Proximity.Message F Slot dimension))
+      List (Index Slot dimension ⊕ Proximity.Message F Slot dimension))
     (hz : z ∈ support (weightedFixedRun (fun i => ρ i • g₁)
-      (fun m => Weighted.value ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))))
+      (fun m => weightedValue ρ (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))))
     (he : e g₁ g₂ ≠ 0)
-    (hv : e (forgery z.1).2 g₂ = e (Weighted.value ρ (terms z.1.value.data) • g₁) (κ • g₂))
-    (hgap : (goodRepresentation ρ z.1 z.2).lin ≠ Weighted.value ρ (terms z.1.value.data)) :
+    (hv : e (forgery z.1).2 g₂ = e (weightedValue ρ (terms z.1.value.data) • g₁) (κ • g₂))
+    (hgap : (goodRepresentation ρ z.1 z.2).lin ≠ weightedValue ρ (terms z.1.value.data)) :
     (goodRepresentation ρ z.1 z.2).const /
-      (Weighted.value ρ (terms z.1.value.data) - (goodRepresentation ρ z.1 z.2).lin) = κ := by
+      (weightedValue ρ (terms z.1.value.data) - (goodRepresentation ρ z.1 z.2).lin) = κ := by
   exact (AffineForm.extract_secret
     (eval_eq_of_pairing_eq e g₁ g₂ he (fixedRun_good_sound A κ ρ z hz) hv) hgap).symm
 

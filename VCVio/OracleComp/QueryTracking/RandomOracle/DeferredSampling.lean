@@ -18,20 +18,33 @@ into a single independent "tape", drawn ahead of time and then consumed.
 
 The technique underlies several proofs in this library (Fiat–Shamir with abort, GPV
 preimage sampling, collision/birthday bounds). Those proofs each instantiate a bespoke
-state machine; what is genuinely generic — and lives here — is:
+state machine. The generic part of the technique is split between two files.
 
-* **i.i.d. bind-commutation**: an answer-irrelevant draw commutes past its continuation at the
-  level of output measures (`OracleComp.evalDist_bind_bind_swap`), a lossless value-irrelevant
-  prefix can be dropped, and continuations with equal output measures on every reachable value
-  give equal output measures after a draw (`OracleComp.evalDist_bind_congr_of_support`).
-* **The list-multiplicity ε-kernel** (`lintegral_count_le`): one fresh draw, independent of a
-  value-free list `rl`, contributes expected multiplicity `E[rl.count key] ≤ ε · rl.length`
-  whenever each slot is hit with probability `≤ ε`. This is the single source of the `ε` in
-  deferred-sampling read bounds.
-* **The general factorization statement** (`DeferredTape.Factorizes`): an abstract
+The bind-commutation lemmas are declared in `VCVio/OracleComp/EvalDist/Measure.lean`, and this
+file uses them in its proofs. Two independent computations commute before a common continuation
+at the level of output measures (`OracleComp.evalDist_bind_bind_swap`), and continuations with
+equal output measures on every reachable value give equal output measures after a draw
+(`OracleComp.evalDist_bind_congr_of_support`).
+
+This file declares the rest, in the namespace `OracleComp.DeferredSampling`:
+
+* **The list-multiplicity ε-kernel** (`OracleComp.DeferredSampling.lintegral_count_le`): one
+  fresh draw, independent of a value-free list `rl`, contributes expected multiplicity
+  `E[rl.count key] ≤ ε · rl.length` whenever each slot is hit with probability `≤ ε`. This is the
+  single source of the `ε` in deferred-sampling read bounds.
+* **The general factorization statement** (`OracleComp.DeferredSampling.Factorizes`): an abstract
   predicate packaging "the read-recording run distributes as a single front draw block
   followed by a tape-consuming run". Scheme-specific factorizations are instances of this shape;
   the predicate names the target so downstream consumers share vocabulary.
+  `OracleComp.DeferredSampling.Factorizes.bind` carries a factorization through a continuation.
+* **The answer-irrelevant step** (`OracleComp.DeferredSampling.evalDistEq_step_commute_tape`):
+  the front tape commutes past one step whose draw does not read the tape, given the
+  factorization of every continuation of that step.
+* **State-relation transfer** (`OracleComp.DeferredSampling.lintegral_simulateQ_run_eq_of_rel`):
+  an expected output functional of a `StateT σ ProbComp` handler run through `simulateQ` takes
+  the same value at two start states related by `Rel`. The hypotheses are that the functional is
+  `Rel`-invariant and that each query step, run from two `Rel`-related states, gives the same
+  expected value of every `Rel`-invariant continuation functional.
 
 The genuinely hard, scheme-specific glue — proving a particular state machine's run *is*
 a tape factorization — is not generic and stays with each scheme. What this module

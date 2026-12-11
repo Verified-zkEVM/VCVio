@@ -12,8 +12,22 @@ public import PolyFun.PFunctor.Free.Support
 /-!
 # Possible outputs of oracle programs
 
-Oracle-facing equations for PolyFun's attachment semantics. Possible outputs are
-structural: this API imposes no probabilistic interpretation or positivity assumption on answers.
+This file gives the equations for `support` on `OracleComp spec`. The support of a computation
+is the set of outputs it can return when each query may be answered with any value of the
+answer type. It depends only on the shape of the computation: it assumes no distribution on the
+answers and no positivity of answer probabilities.
+
+If every query has finitely many possible answers, each computation has finite support. Given a
+`Fintype` for each answer type and decidable equality on the result type, `finSupport` (the
+`HasEvalFinset` instance in this file) enumerates those outputs.
+
+## Main statements
+
+* `OracleComp.support_query`: a query can return every answer.
+* `OracleComp.support_nonempty`: the support is nonempty when every answer type is nonempty.
+* `OracleComp.support_finite`: the support is finite when every answer type is finite.
+* `OracleComp.bind_congr_of_forall_mem_support`: two binds are equal when the continuations
+  agree on the support of the first computation.
 -/
 
 public section
@@ -70,7 +84,8 @@ section finSupport
 
 variable {α : Type v} [∀ t, Fintype (spec.Range t)]
 
-/-- Finite version of support for when oracles have a finite set of possible outputs.
+/-- When every answer type is finite, `finSupport` computes the support of a computation as a
+`Finset`, by recursion on the computation.
 NOTE: we can't use `simulateQ` because `Finset` lacks a `Monad` instance. -/
 instance : HasEvalFinset (fun α : Type v ↦ OracleComp spec α) where
   finSupport {α} _ mx := OracleComp.construct (C := fun _ ↦ Finset α)

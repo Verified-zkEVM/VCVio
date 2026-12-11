@@ -67,7 +67,9 @@ theorem evalDist_route_eager [Finite A] [Finite B] [Finite R] [Nonempty R]
   rw [← evalDist_map_of_discrete, ← evalDist_map_of_discrete, Functor.map_map] at hm
   exact hm
 
-/-- Injective input routing preserves the full output measure of an initially empty lazy oracle. -/
+/-- Injective input routing preserves the full output measure of an initially empty lazy oracle.
+`RandomOracleRouting.evalDistEq_run'_relabel` states the same law alongside uniform-sampling
+queries, with answers read through bijections and without finiteness assumptions. -/
 theorem evalDist_route_lazy [DecidableEq A] [DecidableEq B]
     [Finite A] [Finite B] [Finite R] [Nonempty R]
     [MeasurableSpace R] [MeasurableSingletonClass R] [MeasurableSpace X]

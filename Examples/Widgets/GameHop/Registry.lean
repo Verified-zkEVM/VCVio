@@ -2,6 +2,13 @@ module
 
 public meta import Lean
 
+/-!
+# Root theorems of game-hop diagrams
+
+The `@[game_hop_root]` attribute registers a theorem as the root of its module's game-hop diagram,
+and `getRegisteredGameHopRoots` returns the roots registered in a module.
+-/
+
 public meta section
 
 namespace VCVioWidgets

@@ -15,28 +15,31 @@ public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.ToFinalV
 /-!
 # Converting rejection-on-arrival adversaries to source-final-validity adversaries
 
-The rejection-on-arrival games and the source-final-validity games enforce the same tweak discipline
-at different times: the first rejects a violating query as it arrives and leaves the state
-untouched, the second answers every query and conjoins a sticky monitor into the winning condition.
-The two families have distinct adversary types, so an adversary against one is not an adversary
-against the other.
+The rejection-on-arrival games and the source-final-validity games of this directory enforce the
+same tweak discipline at different times. The first reject a violating query when it arrives and
+leave the state untouched. The second answer every query and conjoin a sticky validity bit into the
+winning condition. The two families have different adversary types: an adversary against one
+is not an adversary against the other.
 
-This file relates them in the direction a reduction needs, one conversion per game: an explicit map
-sending an adversary against the rejection-on-arrival game to an adversary against the corresponding
-source-final-validity game with *the same* success probability. `SM_DT_TCR_*`, `SM_DT_PRE_*`,
-`SM_DT_UD_*` and `SM_DT_DSPR_*` are covered — every property this directory states in both
-presentations. `SM_DT_RTCR_*` has no source-final-validity presentation and so needs no conversion.
+This file relates them in the direction a reduction needs, with one conversion per game: an
+explicit map from an adversary against the rejection-on-arrival game to an adversary against the
+matching source-final-validity game with *the same* success probability. It covers SM-DT-TCR
+(target-collision resistance), SM-DT-PRE (preimage resistance), SM-DT-UD (undetectability) and
+SM-DT-DSPR (decisional second-preimage resistance), which are all the properties this directory
+states in both presentations. `SM_DT_RTCR_*` has no source-final-validity presentation and needs
+no conversion.
 
-Each game contributes `Problem.toSourceFinalValidity`, `Adversary.toSourceFinalValidity`, an
-experiment equality per experiment it defines, and an advantage equality per advantage, each with a
-`..._le_...` corollary.
+For each game this file gives `Problem.toSourceFinalValidity`, `Adversary.toSourceFinalValidity`,
+one equality for each experiment the game defines, and one equality for each advantage, each
+advantage equality with a `..._le_...` corollary. A bound on the source-final-validity advantage of
+every adversary therefore bounds the rejection-on-arrival advantage.
 
-The construction itself lives in `TweakableHash.ToFinalValidity`, stated over a challenge oracle
-given by what it draws (`draw`), what it records (`entry`), what it answers (`resp`), and how the
-tweak discipline reads a tweak off a query and off a recorded entry. A game appears here as a choice
-of that data together with two equations identifying its own oracles with the generic ones, so the
-wrapper, the coupling invariant and the run-level agreement are shared rather than repeated per
-game:
+The construction lives in `HardnessAssumptions/TweakableHash/ToFinalValidity/Core.lean`, in the
+namespace `TweakableHash.ToFinalValidity`. It is stated over a challenge oracle given by what it
+draws (`draw`), what it records (`entry`), what it answers (`resp`), and how the tweak discipline
+reads a tweak off a query and off a recorded entry. A game enters this file as a choice of that data
+together with two equations identifying its own oracles with the generic ones. The wrapper, the
+coupling invariant and the run-level agreement are therefore shared, not repeated per game:
 
 |  | `V` | `draw q` | `entry q v` | `resp q v` |
 |---|---|---|---|---|
@@ -47,24 +50,54 @@ game:
 
 The remaining parameters follow the recorded entry: `Qh` is `Tweak × M` for SM-TCR and SM-DSPR,
 `Tweak × M'` for SM-PRE and `Tweak` for SM-UD, with `tweakOfHist` the matching projection, and `Qq`
-is the query type of the game's own challenge spec. So SM-TCR draws nothing and records the queried
-pair; SM-PRE draws its message from the subspace and records the queried tweak alongside it; SM-UD
-answers with its own draw and records the tweak alone; and SM-DSPR sits at SM-TCR's row exactly, the
-two games differing in their winning conditions rather than in their oracles.
+is the query type of the game's own challenge oracle. So SM-TCR draws nothing and records the
+queried pair; SM-PRE draws its message from the subspace and records the queried tweak with it;
+SM-UD answers with its own draw and records the tweak alone; and SM-DSPR has exactly the row of
+SM-TCR, since the two games differ in their winning conditions, not in their oracles.
 
-The wrapper is a handler holding a replica of the two tweak histories. It evaluates the acceptance
-test itself and, on a query its rejection-on-arrival counterpart would refuse, answers `none`
-**without querying**. The suppressed query is exactly the one that would have poisoned the monitor,
-so the monitor stays valid and the two runs couple exactly — hence an equality of advantages, with
-the inequality as a corollary.
+The wrapper is a handler that holds a copy of the two tweak histories. It evaluates the acceptance
+test itself and, on a query that its rejection-on-arrival counterpart would refuse, answers `none`
+**without querying**. The suppressed query is exactly the one that would have cleared the validity
+bit. The bit therefore stays set, and the two runs agree exactly. This gives an equality of
+advantages, with the inequality as a corollary.
+
+## Main definitions
+
+* `TweakableHash.SM_DT_TCR_Problem.toSourceFinalValidity`,
+  `TweakableHash.SM_DT_TCR_Adversary.toSourceFinalValidity`: the SM-DT-TCR conversion.
+  `TweakableHash.SM_DT_PRE_Problem.toSourceFinalValidity`,
+  `TweakableHash.SM_DT_PRE_Adversary.toSourceFinalValidity`,
+  `TweakableHash.SM_DT_UD_Problem.toSourceFinalValidity`,
+  `TweakableHash.SM_DT_UD_Adversary.toSourceFinalValidity`,
+  `TweakableHash.SM_DT_DSPR_Problem.toSourceFinalValidity` and
+  `TweakableHash.SM_DT_DSPR_Adversary.toSourceFinalValidity` are the other three.
+* `TweakableHash.SM_DT_UD_World.toSourceFinalValidity`: the matching world of the
+  source-final-validity SM-DT-UD game.
+
+## Main statements
+
+* `TweakableHash.SM_DT_TCR_experiment_toSourceFinalValidity`: the converted adversary's
+  source-final-validity experiment equals the original rejection-on-arrival experiment, as a
+  distribution. `TweakableHash.SM_DT_PRE_experiment_toSourceFinalValidity`,
+  `TweakableHash.SM_DT_UD_experiment_toSourceFinalValidity`,
+  `TweakableHash.SM_DT_DSPR_experiment_toSourceFinalValidity` and
+  `TweakableHash.SM_DT_DSPR_spExperiment_toSourceFinalValidity` are the other games' forms.
+* `TweakableHash.SM_DT_TCR_advantage_toSourceFinalValidity`,
+  `TweakableHash.SM_DT_PRE_advantage_toSourceFinalValidity`,
+  `TweakableHash.SM_DT_UD_advantage_toSourceFinalValidity`,
+  `TweakableHash.SM_DT_DSPR_advantage_toSourceFinalValidity`: the conversions preserve the
+  advantage.
+* `TweakableHash.SM_DT_TCR_advantage_le_toSourceFinalValidity` and its PRE, UD and DSPR forms: the
+  rejection-on-arrival advantage is at most the source-final-validity advantage of the converted
+  adversary.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 2 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for the `VQS_t`
-  presentation the source-final-validity games render.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for
+  the `VQS_t` presentation that the source-final-validity games follow.
 -/
 
 public section
@@ -140,9 +173,9 @@ private theorem SM_DT_TCR_SourceFinalValidity_oracles_eq :
 
 end TCR
 
-/-- The converted adversary. Target selection runs against the wrapper over an initially empty
-replica; the second phase is the original one, unchanged — its type is the same on both sides and
-the public seed is sampled once from `prob.th.seedGen` in either experiment. -/
+/-- The converted adversary. Target selection runs against the wrapper, starting from empty copies
+of the two tweak histories. The second phase is the original one, unchanged: its type is the same
+in both games, and both experiments sample the public seed once from `prob.th.seedGen`. -/
 def SM_DT_TCR_Adversary.toSourceFinalValidity [DecidableEq Tweak]
     {prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y} (adv : SM_DT_TCR_Adversary prob) :
     SM_DT_TCR_SourceFinalValidity.Adversary prob.toSourceFinalValidity where
@@ -173,13 +206,13 @@ theorem SM_DT_TCR_experiment_toSourceFinalValidity [DecidableEq Tweak] [Decidabl
       | some (t, mj) =>
           return gameState.valid && decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj))
     (fun st s => do
-      let (j, m) ← adv.forge st pk
-      match s.1[j]? with
-      | none => return false
-      | some (t, mj) => return decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj))
+      let out ← adv.forge st pk
+      return SM_DT_TCR_IsCollision prob pk s.1 out)
     ?_
   intro a st hvalid
-  simp [hvalid]
+  simp only [hvalid, Bool.true_and, SM_DT_TCR_IsCollision]
+  refine bind_congr fun out => ?_
+  cases st.challenges[out.1]? <;> rfl
 
 /-- The conversion is advantage-preserving, not merely advantage-bounding. -/
 theorem SM_DT_TCR_advantage_toSourceFinalValidity [DecidableEq Tweak] [DecidableEq M]
@@ -203,9 +236,9 @@ theorem SM_DT_TCR_advantage_le_toSourceFinalValidity [DecidableEq Tweak] [Decida
 
 The same construction, at the game whose challenge oracle draws its own message: the drawn-value
 type is the subspace `M'`, a query is a tweak alone, and the recorded entry pairs it with the draw.
-The wrapper never learns the drawn message — it only ever sees the digest — which is why the replica
-records tweaks alone; the projection reads the drawn messages back out of the monitor's own
-history. -/
+The wrapper never learns the drawn message, since it only sees the digest. This is why its copy of
+the histories records tweaks alone; the projection reads the drawn messages back out of the
+monitor's own history. -/
 
 /-- The source-final-validity problem attacked by the converted adversary. -/
 def SM_DT_PRE_Problem.toSourceFinalValidity

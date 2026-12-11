@@ -24,23 +24,16 @@ open Lean Elab Meta
 namespace OracleComp.ProgramLogic
 
 /-- Broad category of a `@[vcspec]` rule, derived from the head of the
-theorem's statement (`Triple`, `wp`, `RelTriple`, `RelWP`). -/
+theorem's statement (`RelTriple`, `RelWP`). -/
 inductive VCSpecKind where
-  | unaryTriple
-  | unaryWP
   | relTriple
   | relWP
   deriving Inhabited, BEq, Repr
 
-/-- Coarse lookup shape used to route a rule into the right discrimination
-tree partition (unary vs relational) at registration time. -/
-inductive VCSpecLookupKey where
-  | unary (head : Name)
-  | relational (leftHead rightHead : Name)
-  deriving Inhabited, BEq, Repr
-
-/-- Outer syntactic shape of a single oracle computation slot of a
-`@[vcspec]` rule. Used for coarse secondary filtering when the
+/-- Coarse syntactic shape of a single oracle computation slot of a
+`@[vcspec]` rule, computed by `classifyVCSpecCompForm`. The first four forms describe the
+head of the term; `replicate`, `listMapM`, `listFoldlM`, `simulateQ` and `query` record an
+occurrence anywhere inside it. Used for coarse secondary filtering when the
 discrimination tree returns multiple candidates. -/
 inductive VCSpecCompForm where
   | bind
@@ -55,10 +48,8 @@ inductive VCSpecCompForm where
   | other
   deriving Inhabited, BEq, Repr
 
-/-- Combined comp-form of a rule's computation slot(s). Unary rules record
-a single form; relational rules record both sides. -/
+/-- Combined comp-form of a rule's two computation slots. -/
 inductive VCSpecCompPattern where
-  | unary (form : VCSpecCompForm)
   | relational (leftForm rightForm : VCSpecCompForm)
   deriving Inhabited, BEq, Repr
 
@@ -69,14 +60,14 @@ the planner. -/
 structure NormalizedVCSpec where
   /-- The category of the rule, read off the head of its statement. -/
   kind : VCSpecKind
-  /-- The head names that route the rule to the unary or relational discrimination tree. -/
-  lookupKey : VCSpecLookupKey
-  /-- The outer syntactic shape of the rule's computation slot or slots. -/
+  /-- The coarse syntactic shape (`VCSpecCompForm`) of the rule's computation slots. -/
   compPattern : VCSpecCompPattern
   deriving Inhabited, BEq, Repr
 
-/-- Rough structural summary of the outer head of a computation slot,
-keyed on the standard monad operations (`>>=`, `pure`, `query`, `if`, …). -/
+/-- Rough structural summary of a computation slot. The tests run in order: `bind`
+(including `StateT.bind`), `pure`, `ite` / `dite` and `map` are tested at the head of
+the term; `OracleComp.replicate`, `List.mapM`, `List.foldlM`, `simulateQ` and `query`
+are found anywhere inside it. A term matching none of them is `.other`. -/
 def classifyVCSpecCompForm (comp : Expr) : VCSpecCompForm :=
   let comp := comp.consumeMData
   if isBindExpr comp then
@@ -99,12 +90,6 @@ def classifyVCSpecCompForm (comp : Expr) : VCSpecCompForm :=
     .query
   else
     .other
-
-/-- Wrap the `classifyVCSpecCompForm` summary of a single computation slot into
-a `.unary` `VCSpecCompPattern`, the comp-pattern shape used by non-relational
-(unary) `@[vcspec]` rules. -/
-def classifyUnaryCompPattern (comp : Expr) : VCSpecCompPattern :=
-  .unary (classifyVCSpecCompForm comp)
 
 /-- Pair the `classifyVCSpecCompForm` summaries of the two computation slots
 `oa`/`ob` into a `.relational` `VCSpecCompPattern`, the comp-pattern shape used

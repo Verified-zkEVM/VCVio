@@ -9,11 +9,30 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Relabel
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
 
 /-!
-# Answer representations of counted signature experiments
+# Changing the answer types of a counted experiment
 
-Queries retain their inputs while their dependent answers are read through an equivalence.
-A pointwise policy square preserves the complete candidate, raw replies, verification and
-ordered cost. Requests, signatures and signing replies remain separate types.
+Given equivalences `e : ∀ input, R input ≃ S input`, the handler `QueryImpl.relabel e` answers a
+query to `R` by making the query with the same input to `S` and applying `(e input).symm` to the
+answer. Each oracle answer type is thus replaced by an equivalent one. This file applies
+`QueryImpl.relabel e` to the algorithms and the adversary of a counted experiment. If the two cost
+policies agree, `policyR event = policyS (relabelEvent event)` for every event, the relabelled
+counted experiment has the same candidate, signing replies, verification result and cost, in
+order. Requests, signatures and signing replies keep their types.
+
+## Main definitions
+
+* `SignatureAlg.SigningView.relabelEvent`: the event over `S` with the same phase and input, or
+  the same signing request.
+* `SignatureAlg.SigningView.relabelView`: the view whose algorithms run through
+  `QueryImpl.relabel e`.
+* `SignatureAlg.SigningView.relabelMain`: the adversary whose ambient queries run through
+  `QueryImpl.relabel e`.
+
+## Main statements
+
+* `SignatureAlg.SigningView.countedExperiment_relabel`: applying `QueryImpl.relabel e` to the
+  counted experiment over `R` gives the counted experiment over `S` of the relabelled view and
+  adversary.
 -/
 
 public section
@@ -27,18 +46,20 @@ namespace SignatureAlg.SigningView
 variable {ι : Type idx} {R S : OracleSpec.{idx, 0} ι}
 variable {Request PK SK Sig Reply C : Type} [AddMonoid C]
 
-/-- An execution event at the same input and phase in the target answer representation. -/
+/-- The event over `S` with the same phase and input, or the same signing request. -/
 @[expose] def relabelEvent : Event R Request → Event S Request
   | .ambient phase input => .ambient phase input
   | .signingAttempt request => .signingAttempt request
 
-/-- Signing requests and their reply carrier are unchanged by ambient answer conversion. -/
+/-- The answer equivalence for a client: `e` on the ambient queries, and the identity on the
+signing queries, whose requests and replies keep their types. -/
 @[expose] def relabelSigningAnswers (e : ∀ input, R input ≃ S input) :
     ∀ input, (R + (Request →ₒ Reply)).Range input ≃ (S + (Request →ₒ Reply)).Range input
   | .inl input => e input
   | .inr _ => Equiv.refl _
 
-/-- Interpret the same view's component programs through the answer conversion. -/
+/-- The view over `S` whose key generation, signing and verification are those of `view` run
+through `QueryImpl.relabel e`. The readback is unchanged. -/
 @[expose] def relabelView (e : ∀ input, R input ≃ S input)
     (view : SigningView (OracleComp R) Request PK SK Sig Reply) :
     SigningView (OracleComp S) Request PK SK Sig Reply where
@@ -47,18 +68,22 @@ variable {Request PK SK Sig Reply C : Type} [AddMonoid C]
   verify pk request signature := simulateQ (QueryImpl.relabel e) (view.verify pk request signature)
   readback := view.readback
 
-/-- The same signing-enabled main program reads converted ambient answers. -/
+/-- The adversary over `S` with a signing oracle: `main` run through `QueryImpl.relabel`, with
+the ambient answers converted by `e` and the signing queries unchanged. -/
 @[expose] def relabelMain (e : ∀ input, R input ≃ S input)
     (main : PK → OracleComp (R + (Request →ₒ Reply)) (Request × Sig)) :
     PK → OracleComp (S + (Request →ₒ Reply)) (Request × Sig) :=
   fun pk => simulateQ (QueryImpl.relabel (relabelSigningAnswers e)) (main pk)
 
-/-- The view's actual reply readback is unchanged. -/
+/-- `relabelView e view` has the same readback as `view`. -/
 theorem imageView_readback (e : ∀ input, R input ≃ S input)
     (view : SigningView (OracleComp R) Request PK SK Sig Reply) (reply : Reply) :
     (relabelView e view).readback reply = view.readback reply := rfl
 
-/-- Answer conversion preserves the complete counted experiment under the actual policy square. -/
+/-- If `policyR event = policyS (relabelEvent event)` for every event, applying
+`QueryImpl.relabel e` to the counted experiment of `view` against `main` gives the counted
+experiment of `relabelView e view` against `relabelMain e main`: the same candidate, signing
+replies, verification result and cost. -/
 theorem countedExperiment_relabel (e : ∀ input, R input ≃ S input)
     (policyR : Event R Request → C) (policyS : Event S Request → C)
     (view : SigningView (OracleComp R) Request PK SK Sig Reply)
