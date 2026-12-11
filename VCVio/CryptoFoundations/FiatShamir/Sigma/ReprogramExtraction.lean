@@ -38,9 +38,11 @@ unlike the forking-lemma bound of `FiatShamir.knowledgeExtractor_success`.
 
 These statements are for a fixed statement and message and the static transform, which hashes
 `(msg, a)` without the statement. They bound success probability and the expected number of
-prover runs, not running time: the reruns draw their challenges from `Rewinding.challengePool`,
-which enumerates the challenge set, so the extractor runs only for small challenge sets, while the
-bounds say something only for large `N`.
+prover runs, not running time. The reruns draw their challenges from `Rewinding.challengePool`,
+which lists the whole challenge set, so the extractor as written runs only for small challenge
+sets, while the bounds say something only for large `N`. Drawing without replacement does not need
+that list: with `[FinEnum Chal]` the next unused challenge can be drawn by a uniform index into
+the remaining ones.
 
 ## References
 
@@ -274,34 +276,25 @@ theorem reprogramTranscripts_success [Fintype Chal] {k : ℕ} (hk : 1 ≤ k)
         (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal) *
           Pr{let z ← reprogramTranscripts σ M k prover pk msg}[z.1.isSome] := by
   have hQ' := isQueryBoundP_of_nmaHashQueryBound M hQ
-  by_cases hkN : k ≤ Fintype.card Chal
-  · have h := Rewinding.lazySubextractorTree_success (prover pk msg) (fun p _ => (msg, p.1))
-      (fun p cs => σ.verify pk p.1 (cs 0) p.2) (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k)
-      (fun _ => ⟨hk, hkN⟩) Q
-      (by convert hQ' using 2; rename_i t; cases t <;> rfl)
-    have hκ : Rewinding.thresholdError (fun _ : Fin 1 => Chal) (fun _ => k) =
-        ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal := by
-      rw [Rewinding.thresholdError, Fin.prod_univ_one,
-        ENNReal.sub_sub_cancel ENNReal.one_ne_top (Rewinding.thresholdError_ratio_le_one hk hkN)]
-    rw [hκ] at h
-    set L := Rewinding.lazySubextractorTree (prover pk msg) (fun p _ => (msg, p.1))
-      (fun p cs => σ.verify pk p.1 (cs 0) p.2) 1 (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k) with hL
-    have hPr : Pr{let z ← reprogramTranscripts σ M k prover pk msg}[z.1.isSome] =
-        Pr{let z ← L}[z.1.isSome] := by
-      rw [reprogramTranscripts, ← hL, prEvent_map]
-      simp [Option.isSome_map]
-    rw [knowledgeAcceptance_eq, hPr]
-    exact h
-  · have hN : (Fintype.card Chal : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
-    have h1 : 1 ≤ ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal := by
-      rw [ENNReal.le_div_iff_mul_le (Or.inl hN) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
-      exact_mod_cast (by omega : Fintype.card Chal ≤ k - 1)
-    calc knowledgeAcceptance σ hr M prover pk msg ≤ 1 := by
-          rw [knowledgeAcceptance_eq]
-          exact prEvent_le_one _
-      _ ≤ (Q + 1 : ℝ≥0∞) * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal) :=
-          one_le_mul_of_one_le_of_one_le le_add_self h1
-      _ ≤ _ := le_self_add
+  have h := Rewinding.lazySubextractorTree_success (prover pk msg) (fun p _ => (msg, p.1))
+    (fun p cs => σ.verify pk p.1 (cs 0) p.2) (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k)
+    (fun _ => hk) Q (by convert hQ' using 2; rename_i t; cases t <;> rfl)
+  have hκ : Rewinding.thresholdError (fun _ : Fin 1 => Chal) (fun _ => k) ≤
+      ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal := by
+    rw [Rewinding.thresholdError, Fin.prod_univ_one]
+    exact tsub_tsub_le
+  have hκ' : 1 - Rewinding.thresholdError (fun _ : Fin 1 => Chal) (fun _ => k) =
+      1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal := by
+    rw [Rewinding.one_sub_thresholdError, Fin.prod_univ_one]
+  rw [hκ'] at h
+  set L := Rewinding.lazySubextractorTree (prover pk msg) (fun p _ => (msg, p.1))
+    (fun p cs => σ.verify pk p.1 (cs 0) p.2) 1 (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k) with hL
+  have hPr : Pr{let z ← reprogramTranscripts σ M k prover pk msg}[z.1.isSome] =
+      Pr{let z ← L}[z.1.isSome] := by
+    rw [reprogramTranscripts, ← hL, prEvent_map]
+    simp [Option.isSome_map]
+  rw [knowledgeAcceptance_eq, hPr]
+  exact h.trans (by gcongr)
 
 /-- **Cost of the search** (AFK, Lemma 4). For `1 ≤ k` and a prover making at most `Q`
 random-oracle queries, the expected number of prover runs is at most `k + Q(k − 1)`. -/

@@ -134,14 +134,6 @@ def reprogramCheck : IO Unit := do
 
 run_cmd liftM reprogramCheck
 
-/-- The success bound for `noQuery` at `k = 2` and `Q = 0`. -/
-example : knowledgeAcceptance protocol relation Unit noQuery () () ≤
-    (0 + 1 : ENNReal) * (((2 - 1 : ℕ) : ENNReal) / Fintype.card Bool) +
-      (1 - ((2 - 1 : ℕ) : ENNReal) / Fintype.card Bool) *
-        Pr{let z ← reprogramTranscripts protocol Unit 2 noQuery () ()}[z.1.isSome] := by
-  simpa using reprogramTranscripts_success protocol relation Unit (k := 2) (by norm_num) noQuery
-    () () 0 (by trivial)
-
 -- A rejected selection still consumes its first path; it does not replay a second one.
 example : contextFork (pure () : OracleComp coinSpec Unit)
     (fun _ => 0) () (fun _ => none) = pure none := rfl

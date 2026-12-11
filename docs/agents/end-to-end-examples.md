@@ -87,8 +87,10 @@ cache hits and misses, and the corresponding extraction budgets.
 `Rewinding.lazySubextractorTree`. `FiatShamir.reprogramExtractor_success` needs
 `SigmaProtocol.TranscriptsSpeciallySoundAt`, and `FiatShamir.reprogramExtractor_success_two`
 gives it from special soundness with `SigmaProtocol.pairExtract`. The bound is affine in the
-acceptance probability. The extractor enumerates the challenge set, so it runs only for small
-ones. Tests: `VCVioTest/FiatShamirKnowledgeExtraction.lean`,
+acceptance probability. The reruns draw their challenges from `Rewinding.challengePool`, which
+lists the whole challenge set, so the extractor as written runs only for small challenge sets;
+with `[FinEnum Chal]` the next unused challenge could instead be drawn by a uniform index into
+the remaining ones. Tests: `VCVioTest/FiatShamirKnowledgeExtraction.lean`,
 `VCVioTest/Schemes/Schnorr/Transforms.lean`.
 
 ## Restricted Schnorr Challenges
