@@ -7,6 +7,7 @@ Authors: XC0R
 module
 public import VCVio.CryptoFoundations.Rewinding.Subextractor
 public import VCVio.CryptoFoundations.Rewinding.TapeOracle
+import VCVio.CryptoFoundations.Rewinding.BlockEager
 import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 
@@ -32,7 +33,7 @@ against `T` and it (`Rewinding.lazySubextractorTree_eqd`). Hence:
   the table-level part of AFK, Proposition 1 (`Rewinding.lazySubextractorTree_sound`), and, if the
   index of every round is determined by the index of every later round, a tree with the indices
   of the common trunk (`Rewinding.lazySubextractorTree_sound_trunk`);
-* for a prover making at most `Q` oracle queries and `1 ≤ k i ≤ N`, the acceptance probability
+* for a prover making at most `Q` oracle queries and `1 ≤ k i`, the acceptance probability
   `ε` of `A` satisfies `ε ≤ (Q + 1)·κ + (1 − κ)·Pr[success]` with `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`
   (`Rewinding.lazySubextractorTree_success`), and the expected number of runs of `A` is at most
   `K + Q·(K − 1)` for `K = ∏ᵢ k i` (`Rewinding.lazySubextractorTree_expectedCalls_le`), as in AFK,
@@ -44,9 +45,10 @@ loop's new queries from its own randomness, which later invocations do not see. 
 `lazySubextractorTree` does not in general have the law of AFK's `E`.
 
 The statements bound success probability and the expected number of runs of `A`, not running
-time. A step draws the challenges of its children from `Rewinding.challengePool C`, which
-enumerates `C`, so the procedure runs only for small challenge sets, while the bounds say something
-only for large `N`.
+time. A step draws the challenges of its children from `Rewinding.challengePool C`, which lists
+the whole of `C`, so the procedure as written runs only for small challenge sets, while the bounds
+say something only for large `N`. Drawing without replacement does not need that list: with
+`[FinEnum C]` the next unused challenge can be drawn by a uniform index into the remaining ones.
 
 ## Implementation notes
 
@@ -610,7 +612,19 @@ private theorem nodeEager (hB : IsTotalQueryBound (proverWithVerdict prover inde
           · simp only [F1, Option.elim, subD, bind_assoc, pure_bind]
             rw [hy]
             rw [Function.update_eq_self]
-            rw [collectChildren_chargedChild_run_add, bind_map_left]
+            have hadd : ∀ {X W : Type} (ch : X → ProbComp (Option W × ℕ)) (r : ℕ)
+                (pool : List X) (a b : ℕ),
+                (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) (chargedChild ch)
+                    r pool).run (a + b) =
+                  (fun z => (z.1, a + z.2)) <$>
+                    (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n))
+                      (chargedChild ch) r pool).run b := by
+              intro X W ch r pool a b
+              have h := collectChildren_run_add ProbComp.uniformFin (chargedChild ch)
+                (counterAdditive_chargedChild ch) _ r pool rfl
+              rw [h (a + b), h b, Functor.map_map]
+              simp only [Nat.add_assoc]
+            rw [hadd, bind_map_left]
             refine bind_congr fun q => ?_
             simp only [Option.map]
             split_ifs <;> rfl
@@ -765,11 +779,11 @@ theorem lazySubextractorTree_sound_trunk (B : ℕ) (KR : Finset D)
   exact hprefix i m him _ _ hv
 
 /-- **Proposition 2, success** (AFK), for the lazy subextractor. For a prover making at most `Q`
-random-oracle queries and thresholds `1 ≤ k i ≤ N`, the acceptance probability of `A` under the
+random-oracle queries and thresholds `1 ≤ k i`, the acceptance probability of `A` under the
 honest semantics (a lazily sampled random oracle and fresh private coins) is at most
 `(Q + 1)·κ + (1 − κ)·Pr[the lazy subextractor succeeds]`, for `κ = 1 − ∏ᵢ (1 − (k i − 1)/N)`. -/
 theorem lazySubextractorTree_success [Fintype C] {n : ℕ} (ix : Fin n → Fin μ) (k : Fin n → ℕ)
-    (hk : ∀ i, 1 ≤ k i ∧ k i ≤ Fintype.card C) (Q : ℕ)
+    (hk : ∀ i, 1 ≤ k i) (Q : ℕ)
     (hQ : IsQueryBoundP prover (· matches .inr _) Q) :
     Pr{let z ← (simulateQ (QueryImpl.parallelStateT (coins (S := Unit)) (D →ₒ C).randomOracle)
         (proverWithVerdict prover index verdict)).run' ((), ∅)}[z.2.2 = true] ≤

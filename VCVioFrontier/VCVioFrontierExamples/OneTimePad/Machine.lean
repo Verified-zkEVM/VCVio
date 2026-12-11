@@ -9,20 +9,31 @@ module
 
 public import VCVioFrontierExamples.OneTimePad.Words
 public import VCVioFrontier.OracleComp.Realization
-public import PolyFunFrontier.IPFunctor.Scoped.PolyTime
+import PolyFunFrontier.IPFunctor.Scoped.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # The one-time pad on uniformly clocked fair-coin machines
 
 The multi-tape machines in this module realize the word programs that encode VCVio's typed
 one-time pad. Their output laws and halting proofs use the same machine and clock at every width.
+
+Each machine is chosen by `MachineRealization.ofIsPPTOn` from a certificate for its handled
+program. Handled by `fairBits`, drawing a key is cslib-frontier's fair-word program
+`Cslib.BitString.sampleList` at the message's length (`liftM_keyWords`), so cslib-frontier's `ppt`
+certifies encryption and the round trip. `xorMachine` makes no coin request: its handled program
+returns the bitwise XOR, which is polynomial time (`IPFunctor.ScopedSignature.wordXor_polyTime`).
+The key scanner in `keyWords_linear_machine` is built explicitly: it is cslib-frontier's
+`Turing.MultiTapePTM.uniformListMachine`.
 -/
 
 public section
 
-open MeasureTheory Turing.MultiTapeTM PFunctor.FreeM
+open MeasureTheory Turing.MultiTapeTM PFunctor PFunctor.FreeM Cslib.Probability
 
 namespace VCVioFrontier.OneTimePad
+
+/-! ## Certificates -/
 
 private theorem fairCoin_liftM :
     PFunctor.FreeM.liftM (P := coinSpec.toPFunctor) (m := Cslib.ProbComp)
@@ -35,11 +46,10 @@ private theorem keyWords_sampleBits (n : ℕ) :
   | zero => exact keyWords_zero.symm
   | succ n ih => rw [sampleBits, keyWords_succ, ih]
 
-/-- The unary security parameter is the input of a single strict-PPT key generator. -/
-theorem keyWords_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encUnary encBits keyWords :=
-  (PPTProgram.sampleBits (count := id) fairCoin_liftM ComputableInPolyTime.id').congr
-    keyWords_sampleBits
+/-- Handled by `fairBits`, drawing `n` key bits is cslib-frontier's fair-word program. -/
+theorem liftM_keyWords (n : ℕ) :
+    (keyWords n).liftM fairBits.toHandler = Cslib.BitString.sampleList n := by
+  rw [← keyWords_sampleBits, liftM_sampleBits fairCoin_liftM]
 
 /-- At clock `n + 1`, the scanner on unary input `n` has the law of the encoded keys. -/
 theorem keyWords_linear_machine (n : ℕ) :
@@ -51,23 +61,21 @@ theorem keyWords_linear_machine (n : ℕ) :
   simpa only [encUnary_apply, List.length_replicate] using
     Turing.MultiTapePTM.eval_uniformListMachine (encUnary n)
 
-open IPFunctor.ScopedSignature in
-/-- Sample a key, then evaluate the scoped expression `key xor msg` with the sampled bits. -/
-theorem encryptWord_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encBits encBits encryptWord := by
-  have draw := keyWords_certificate.preprocess ComputableInPolyTime.length_bits
-  apply draw.mapWith (f := fun msg key => key.zipWith Bool.xor msg)
-  simpa only [Binary.denote_app, Binary.denote_fst, Binary.denote_snd] using
-    wordTerm_polyTime (Binary.app Bool.xor Binary.snd Binary.fst)
+/-- Handled by `fairBits`, encryption is strict PPT on bit words: it draws a key as long as the
+message and returns the key xor the message. -/
+theorem isPPTOn_encryptWord :
+    IsPPTOn encBits encBits fun msg => (encryptWord msg).liftM fairBits.toHandler := by
+  simp only [encryptWord, FreeM.liftM_map, liftM_keyWords]
+  ppt
 
-open IPFunctor.ScopedSignature in
-/-- The scoped expression `key xor (key xor msg)` uses the same sampled key in both places. -/
-theorem roundTripWord_certificate :
-    PPTProgram (P := coinSpec.toPFunctor) fairBits.toHandler encBits encBits roundTripWord := by
-  have draw := keyWords_certificate.preprocess ComputableInPolyTime.length_bits
-  apply draw.mapWith (f := fun msg key => key.zipWith Bool.xor (key.zipWith Bool.xor msg))
-  simpa only [Binary.denote_app, Binary.denote_fst, Binary.denote_snd] using
-    wordTerm_polyTime (Binary.app Bool.xor Binary.snd (Binary.app Bool.xor Binary.snd Binary.fst))
+/-- Handled by `fairBits`, the round trip is strict PPT on bit words: it draws one key as long as
+the message and applies it twice. -/
+theorem isPPTOn_roundTripWord :
+    IsPPTOn encBits encBits fun msg => (roundTripWord msg).liftM fairBits.toHandler := by
+  simp only [roundTripWord, FreeM.liftM_map, liftM_keyWords]
+  ppt
+
+/-! ## Machines -/
 
 /-- A fixed machine realizing a word computation with its coin requests interpreted fairly. -/
 abbrev WordMachine {α : Type} (input : α ↪ List Bool)
@@ -103,17 +111,19 @@ theorem WordMachine.output_law {α : Type} {input : α ↪ List Bool} {p}
 
 /-- A fixed fair-coin machine realizing encryption at every message width. -/
 noncomputable def encryptMachine : WordMachine encBits encryptWord :=
-  MachineRealization.ofPPTProgram encryptWord_certificate
+  .ofIsPPTOn isPPTOn_encryptWord
 
 /-- A fixed fair-coin machine realizing the common-key encryption and decryption experiment. -/
 noncomputable def roundTripMachine : WordMachine encBits roundTripWord :=
-  MachineRealization.ofPPTProgram roundTripWord_certificate
+  .ofIsPPTOn isPPTOn_roundTripWord
 
 /-- A machine for encryption and decryption with an externally supplied key and data word. -/
 noncomputable def xorMachine :
     WordMachine (encPair encBits encBits)
       (fun p : List Bool × List Bool => pure (p.1.zipWith Bool.xor p.2)) :=
-  MachineRealization.ofPPTProgram (PPTProgram.localMap IPFunctor.ScopedSignature.wordXor_polyTime)
+  .ofIsPPTOn (by
+    simp only [FreeM.liftM_pure]
+    exact IPFunctor.ScopedSignature.wordXor_polyTime.isPPTOn)
 
 /-- The machine computes the typed bitwise XOR for each key and message, including keys of
 probability zero under any chosen external key distribution. -/

@@ -761,8 +761,7 @@ theorem samplingGameCost_le [DecidableEq C] (M : (R → C) → Bool × R) (Γ : 
         (ProbComp.length_toList_erase u) ((nodup_challengePool C).erase u)
         (Finset.nodup_toList _)
         (fun y => by simp [(nodup_challengePool C).mem_erase_iff, mem_challengePool])]
-    rw [SampleableType.lintegral_uniformSample, SampleableType.lintegral_uniformSample,
-      SampleableType.lintegral_uniformSample]
+    simp only [SampleableType.evalDist_uniformSample, ProbabilityTheory.lintegral_uniformOn_univ]
     by_cases h0 : columnHits M j i = 0
     · have hno : ∀ u, M (Function.update j i u) ≠ (true, i) := by
         intro u hu
