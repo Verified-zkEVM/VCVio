@@ -62,7 +62,7 @@ example :
             AdaptiveFors.kappaReserve κ * (q : ℝ) / 2 ^ 219)) ^ 2 +
             (2 / 2 ^ 60 + 5 * (q : ℝ) / 2 ^ 128)
         let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
-        let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+        let verify := (3824 : ℝ≥0∞) / 2 ^ 128
         QuantumGame.advantage a ≤
           ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
               verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +

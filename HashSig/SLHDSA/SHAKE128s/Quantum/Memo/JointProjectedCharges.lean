@@ -23,7 +23,7 @@ cells and eligible memo slice keys.
   full-table verifier log, for the verifier table `base k f`, matches an unopened cell
   (`verifierHitReadout`, the trace of a readout). A leaf state does not depend on coordinates
   still unavailable at its ledger (`projectedHistoryRun_branch_redraw`), so neither do its
-  database weights (`readoutDiag`), and the tables do not depend on the cells. Each of the `3929`
+  database weights (`readoutDiag`), and the tables do not depend on the cells. Each of the `3824`
   verifier log positions therefore guesses an unopened cell with probability `2⁻¹²⁸` over the
   cells (`expect_verifierHit_le`, `expect_projectedVerifierHitMass_le`,
   `sum_projectedHitCharge_le`).
@@ -78,7 +78,7 @@ theorem projectedHistoryRun_branch_redraw (setup : Setup) (memo : Bytes → Dige
 open Classical in
 /-- **Verifier hits against a fixed table.** For a table `base` that does not depend on the cells
 and a nonnegative weight unchanged by redrawing a cell unavailable at `log`, the weight carried by
-the cells whose full-table verifier log matches an unopened cell is, on average, at most `3929`
+the cells whose full-table verifier log matches an unopened cell is, on average, at most `3824`
 times the average weight divided by `2 ^ 128`. -/
 theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Digest)
     (padding : Padding) (log : List HashOutput) (forgery : Game.Forgery) (u : Cells → ℝ)
@@ -86,7 +86,7 @@ theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Di
     (redraw_u : ∀ s i v, ¬ available (⟨prf, publicSeed, (s, padding)⟩ : Setup) log i →
       u (Function.update s i v) = u s) :
     (𝔼 s : Cells, if VerifierHit base ⟨prf, publicSeed, (s, padding)⟩ log forgery then u s
-      else 0) ≤ 3929 * ((𝔼 s, u s) / 2 ^ 128) := by
+      else 0) ≤ 3824 * ((𝔼 s, u s) / 2 ^ 128) := by
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   have hslot (j : Fin Bridge.verifierCap) :
       (𝔼 s, if HiddenRelease.UnopenedMatch (opened (setup s) log) s
@@ -175,7 +175,7 @@ noncomputable def projectedVerifierHitMass (base : Database D DigestBits → Byt
 
 /-- **Verifier hits on the projected reference.** For tables `base f` that depend on the
 decompressed database `f` but not on the cells, the verifier-hit readout weight of the projected
-reference, averaged over the cells, is at most `3929` times the incoming trace divided by
+reference, averaged over the cells, is at most `3824` times the incoming trace divided by
 `2 ^ 128`. -/
 theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Bytes → HashOutput)
     (memo : Bytes → Digest) (prf publicSeed : Digest) (padding : Padding) {L : LocalSig}
@@ -184,7 +184,7 @@ theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Byt
     (initial : SubState (A × Database D DigestBits)) (forge : (Σ u, Z u) → Game.Forgery) :
     (𝔼 s : Cells, projectedVerifierHitMass D address base ⟨prf, publicSeed, (s, padding)⟩ memo I
       (x (⟨prf, publicSeed, (s, padding)⟩ : Setup).pk) served initial forge) ≤
-      3929 * (initial.matrix.trace.re / 2 ^ 128) := by
+      3824 * (initial.matrix.trace.re / 2 ^ 128) := by
   classical
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   let runAt := fun s => projectedHistoryRun D address (setup s) memo I (x (setup s).pk) served
@@ -198,10 +198,10 @@ theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Byt
       (fun b => verifierHitReadout_le_trace D _ _ _ _ (hσ s b))
       ((runAt s).isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
   have hbranch (b : List HashOutput × (Σ u, Z u)) :
-      (𝔼 s, hit s b) ≤ 3929 * ((𝔼 s, (σ s b).trace.re) / 2 ^ 128) := by
+      (𝔼 s, hit s b) ≤ 3824 * ((𝔼 s, (σ s b).trace.re) / 2 ^ 128) := by
     simp only [hit, verifierHitReadout_eq_sum]
     rw [Finset.expect_sum_comm]
-    calc _ ≤ ∑ f, 3929 * ((𝔼 s, readoutDiag (σ s b) f) / 2 ^ 128) :=
+    calc _ ≤ ∑ f, 3824 * ((𝔼 s, readoutDiag (σ s b) f) / 2 ^ 128) :=
           Finset.sum_le_sum fun f _ => expect_verifierHit_le (base f) prf publicSeed padding
             b.1 (forge b.2) (fun s => readoutDiag (σ s b) f)
             (fun s => readoutDiag_nonneg (hσ s b) f)
@@ -252,7 +252,7 @@ open Classical in
 /-- **The averaged verifier-hit charge.** Let the verifier tables `base k f` depend on the memo
 slice key `k` and the decompressed database `f`, but not on the cells. Over uniformly sampled
 graph cells and eligible keys, the verifier-hit readout weight of the leaves of the stopped runs of
-the projected reference is at most `3929 / 2 ^ 128`. -/
+the projected reference is at most `3824 / 2 ^ 128`. -/
 theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → Bytes → HashOutput)
     (memo : Bytes → Digest) (seed : Digest) (padding : Padding) {L : LocalSig} (I : L.Interp)
     {Z : QReg → Type} {A : QReg} (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
@@ -269,7 +269,7 @@ theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → B
       (referenceLedger X) (stop ck.2) served
     (∑' ck, keyWeight ck * ∑' b, ENNReal.ofReal (verifierHitReadout D (base ck.2) (setup ck.1)
         b.1 (forge b.2) ((projectedHistoryRun D address (setup ck.1) memo I (cut ck)
-          served).branch b start.matrix))) ≤ ENNReal.ofReal (3929 / 2 ^ 128) := by
+          served).branch b start.matrix))) ≤ ENNReal.ofReal (3824 / 2 ^ 128) := by
   classical
   intro setup keyWeight start cut
   let V := fun (c : Cells) (k : Digest) => projectedVerifierHitMass D address (base k) (setup c)
@@ -291,7 +291,7 @@ theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → B
       hsum).symm
   have hk (k : Digest) :
       ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ * ENNReal.ofReal (V c k) ≤
-        ENNReal.ofReal (3929 / 2 ^ 128) := by
+        ENNReal.ofReal (3824 / 2 ^ 128) := by
     have hnn (c : Cells) : 0 ≤ V c k := tsum_nonneg fun b =>
       verifierHitReadout_nonneg D _ _ _ _ ((projectedHistoryRun D address (setup c) memo I
         (cut (c, k)) served).posSemidef_branch_apply b start.posSemidef)
