@@ -37,7 +37,8 @@ The layer is the subject of issue #706. Open questions and planned work are in
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
   shared oracle memory and key-only recovery experiments; the exact pointer-chain encoding over
-  finite byte windows, retaining full raw responses and outside-image inputs.
+  finite byte windows, retaining full raw responses and outside-image inputs, and its exact
+  finite-window rank security.
 
 ## The layers
 
@@ -91,8 +92,13 @@ the honest algorithms over finite byte windows.
 
 The pointer-chain proof also gives rank frontiers and an exact programmed-oracle coupling.
 
+The finite-window pointer-chain theorem bounds quantum delay security with query-bounded
+preprocessing.
+
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
 The exact square-root-sum bounds for deterministic width profiles and the CFHL
-compressed-oracle analysis remain open.
+compressed-oracle analysis remain open. The time-lock results leave four topics open:
+unbounded preprocessing with bounded advice, serialized public puzzles, unrestricted-length
+hash queries and early-success quantum truncation.
 [Design obligations](../../design/quantum-layer.md)
