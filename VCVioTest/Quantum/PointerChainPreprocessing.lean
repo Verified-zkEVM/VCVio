@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.Preprocessing
+import VCVio.Schemes.PointerChainPuzzle.QuantumDeadline
 public import VCVioTest.Quantum.PointerChainCoupling
 
 /-!
@@ -69,6 +70,16 @@ example (m r k : ℕ) (hkey : r < keyRound 16 m) :
       ⟨0, 0, r, 0, k⟩ (min 1 (rankDelayBound 24 16 m r 0 0 0)) := by
   simpa using qromDelaySecure_quantumWindowScheme_min_width_points (b := 24) (n := 16)
     (m := m) (B := 86) (by decide) (by norm_num) (by decide) ⟨0, 0, r, 0, k⟩ hkey
+
+/-- With two chains and one step, seven rounds and eight points suffice for certain recovery.
+This budget allows the paired accumulator/mask read and omits the commitment check. -/
+example {ε : ℝ≥0∞} (hε : ε < 1) :
+    ¬ QROMDelaySecure (quantumWindowScheme (b := 24) (n := 2) (B := 86) (by decide) 1)
+      ⟨0, 0, 7, 8, 2⟩ ε := by
+  intro secure
+  have h := secure _ (isQueryBound_keyRoundAdversary (b := 24) (n := 2) (B := 86) (by decide) 1)
+  rw [qromDelayAdvantage_keyRoundAdversary] at h
+  exact hε.not_ge h
 
 /-- A raw input in the byte window that has no honest typed interpretation. -/
 @[expose]

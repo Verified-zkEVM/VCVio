@@ -983,6 +983,7 @@ public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.RankBounds
 public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.RankHybrid
 public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.RankSchedule
 public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.Scheme
+public import VCVio.Schemes.PointerChainPuzzle.QuantumDeadline
 public import VCVio.Schemes.PointerChainPuzzle.QuantumEncoding
 public import VCVio.Schemes.PointerChainPuzzle.RankFrontier
 public import VCVio.Schemes.PointerChainPuzzle.Sequential
