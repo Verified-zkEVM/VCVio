@@ -283,38 +283,9 @@ theorem collectChildren_table {W : Type} (n : ℕ) :
     ∀ (r : ℕ) (pool : List (Option W × ℕ)), pool.length = n → ∀ count : ℕ,
     (collectChildren (fun n => StateT.lift (ProbComp.uniformFin n)) tableChild r pool).run count =
       (fun d => (d.filterMap Prod.fst, count + (d.map Prod.snd).sum)) <$>
-        ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome) r pool := by
-  induction n with
-  | zero =>
-      intro r pool hp count
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp
-  | succ n ih =>
-      intro r pool hp count
-      cases r with
-      | zero => simp
-      | succ r =>
-          cases pool with
-          | nil => simp
-          | cons z zs =>
-              rw [collectChildren_run_step _ tableChild r (z :: zs) zs.length rfl count,
-                ProbComp.drawUntil_cons]
-              simp only [tableChild, StateT.run_mk, pure_bind, map_bind]
-              congr 1
-              funext i
-              have hi : (i : ℕ) < (z :: zs).length := by simpa using i.isLt
-              have hlen : ((z :: zs).eraseIdx i).length = n := by
-                rw [List.length_eraseIdx_of_lt hi]
-                omega
-              cases hacc : ((z :: zs)[(i : ℕ)]).1 with
-              | none =>
-                  simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
-                  rw [ih _ _ hlen]
-                  simp [Functor.map_map, hacc, Nat.add_assoc]
-              | some w =>
-                  simp only [Option.isSome_some, ite_true]
-                  rw [ih _ _ hlen]
-                  simp [Functor.map_map, hacc, Nat.add_assoc]
+        ProbComp.drawUntil (fun z : Option W × ℕ => z.1.isSome) r pool :=
+  collectChildren_run_eq_drawUntil _ (fun _ _ => rfl) tableChild Prod.fst Prod.snd
+    (fun _ _ => rfl) n
 
 /-- The positive-threshold attempt on a deterministic table charges the first draw and then,
 only if it succeeded, the without-replacement draws needed for the remaining successful children. -/

@@ -216,22 +216,23 @@ private structure IntervalTCRState (H : Type) (h v : ℕ) (I : Interval h) where
   key : Option ((Fin (2 ^ h) → Fin v → H) × H)
 
 private noncomputable def tcrIntervalSetup [SampleableType H]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : Interval h) (capacity : ℕ) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
-      collectionSpec (merkleTcrProblem P).thColl))
+      collectionSpec (SM_DT_TCR_Problem.standalone P.thf capacity).thColl))
       (IntervalTCRState H h v I) := do
   let starts ← OracleComp.liftComp (GXMSS.sampleStarts H h v) _
   let fillers ← OracleComp.liftComp (sampleFillers I H) _
-  let key ← SM_DT_TCR_registerProgram (merkleTcrProblem P) (keyProgram P I starts fillers)
+  let key ← SM_DT_TCR_registerProgram (.standalone P.thf capacity) (keyProgram P I starts fillers)
   return ⟨starts, fillers, key⟩
 
 /-- Run against the game's oracles, the setup samples the starts and the fillers, obtains the
 endpoints and the root of `GXMSS.Interval.keys`, and records the positive chain steps followed by
 the hash inputs of the tree with fillers. -/
 private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) :
-    (simulateQ (SM_DT_TCR_oracles (merkleTcrProblem P) pp) (tcrIntervalSetup P I)).run
-        ([], []) = (do
+    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) (capacity : ℕ)
+    (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :
+    (simulateQ (SM_DT_TCR_oracles (.standalone P.thf capacity) pp)
+      (tcrIntervalSetup P I capacity)).run ([], []) = (do
       let starts ← GXMSS.sampleStarts H h v
       let fillers ← sampleFillers I H
       let endpoints := GXMSS.endpoints P pp starts
@@ -257,9 +258,11 @@ private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
     (by simp [TweakFresh, TweakReserved])
     (by
       have := length_prunedTargets_le P I pp (GXMSS.endpoints P pp starts) fillers
+      refine le_trans ?_ hcap
       simpa [merkleTcrProblem, SM_DT_TCR_Problem.standalone] using this)]
   simp only [pure_bind, simulateQ_pure, StateT.run_pure, List.nil_append]
-  rw [show (merkleTcrProblem P).th = P.thf from rfl, evalWithAnswerFn_keyProgram]
+  rw [show (SM_DT_TCR_Problem.standalone P.thf capacity).th = P.thf from rfl,
+    evalWithAnswerFn_keyProgram]
 
 /-- The target and colliding input that `merkleTargetCollisionAdversary` returns, from the key
 material and the result of the interaction: at an active epoch the collision of
@@ -286,7 +289,7 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
           (GXMSS.IntervalMerkle.authPath P I pp endpoints fillers e) sig.path with
       | none => unused
       | some collision =>
-          (registered.idxOf (collision.1, collision.2.1), collision.2.2)
+          (registered.idxOf (collision.tweak, collision.first), collision.second)
     else
       match GXMSS.Interval.MerkleWitnesses.findAboveFrontier P I pp endpoints
           fillers e recovered sig.path with
@@ -301,20 +304,20 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
             else unused
           else unused
 
-/-- The target-collision adversary: before the public seed is revealed, register as targets every
-positive chain step of every epoch and then every hash input of the tree with fillers, and keep
-the answers as the endpoints and the root. Given the seed, run the forger on that key and return
-a registered target with the colliding input found in the forgery's opening
-(`intervalMerkleCandidate`). -/
-noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
+/-- Before the seed is revealed, the reduction queries the positive chain steps and then the tree
+hash inputs, stopping at the first refusal. If all are accepted, the endpoints and root form the
+key on which it runs the forger after the seed is revealed. It returns the registered target and
+colliding input found by `intervalMerkleCandidate`. -/
+noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
-      (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (merkleTcrProblem P) where
+      (GXMSS.Signature R H h v)) (capacity : ℕ) :
+    SM_DT_TCR_Adversary (.standalone P.thf capacity) where
   State := IntervalTCRState H h v I
-  choose := tcrIntervalSetup P I
+  choose := tcrIntervalSetup P I capacity
   forge state pp :=
     match state.key with
     | none => pure (0, P.vectorInput (state.starts 0))
@@ -324,5 +327,34 @@ noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableT
         ⟨⟨pp, state.starts, endpoints⟩, state.fillers⟩
       let out ← (scheme P enc K I).interactionWithKeys A pk sk
       return intervalMerkleCandidate P enc I pp state.starts endpoints state.fillers out
+
+/-- The Merkle reduction at the complete tree's exact registration budget. -/
+noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (merkleTcrProblem P) :=
+  merkleTargetCollisionAdversaryAtCapacity P enc K I A (merkleTcrProblem P).numTargets
+
+/-- Every capacity that fits the complete tree gives the same Merkle collision experiment.
+The setup registers the same targets in the same order and returns the same key to the forger. -/
+theorem merkleTargetCollisionAdversaryAtCapacity_experiment_eq [SampleableType H] [SampleableType R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H]
+    (P : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
+      (GXMSS.Signature R H h v)) {capacity : ℕ}
+    (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :
+    SM_DT_TCR_Experiment (merkleTargetCollisionAdversaryAtCapacity P enc K I A capacity) =
+      SM_DT_TCR_Experiment (merkleTargetCollisionAdversary P enc K I A) := by
+  change _ = SM_DT_TCR_Experiment
+    (merkleTargetCollisionAdversaryAtCapacity P enc K I A (merkleTcrProblem P).numTargets)
+  unfold SM_DT_TCR_Experiment
+  simp only [merkleTargetCollisionAdversaryAtCapacity]
+  refine bind_congr fun pp => ?_
+  rw [tcrIntervalSetup_run P I pp capacity hcap, tcrIntervalSetup_run P I pp _ le_rfl]
+  rfl
 
 end GXMSS.Interval.Unforgeability
