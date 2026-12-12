@@ -387,6 +387,7 @@ public import VCVio.CryptoFoundations.SyncSignatureAlg.Correctness
 public import VCVio.CryptoFoundations.SyncSignatureAlg.PRFSimulation
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Unforgeability
 public import VCVio.CryptoFoundations.TimeLockPuzzle
+public import VCVio.CryptoFoundations.TimeLockPuzzle.ClassicalAdversary
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Encoding
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Hiding
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Lift

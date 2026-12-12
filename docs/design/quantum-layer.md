@@ -355,6 +355,13 @@ branch, key and secret jointly with the leaf. The scalar-generation specializati
 trivial private register of a fixed-function runtime; the underlying instrument factorization
 preserves private memory for general runtimes.
 
+For a classical delay adversary, `TimeLockPuzzle.TwoPhaseAdversary.toQuantum` retains the
+classical preprocessing result and passes it to the online program. A preprocessing cap of
+`Q` and online caps of `r` rounds and `q` points give quantum caps of `Q` preprocessing rounds
+and points, `r` online rounds, `q` online points, and width at most `q`.
+`TimeLockPuzzle.qromDelayAdvantage_toQuantum` proves equality of the recovery probabilities
+under one shared random oracle.
+
 ### 14. Auxiliary-input security remains separate
 
 Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
