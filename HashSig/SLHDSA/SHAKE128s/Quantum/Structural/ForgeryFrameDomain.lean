@@ -162,9 +162,9 @@ theorem advantage_le_forgeryFrameFreshDigestMass
     (cap : ∀ pk, (a.main pk).Within q s) :
     advantage a ≤
       ((meanPrefixSeparatedFreshCoveredDigestMass a (forgeryFrameDomain a) +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+          (((3824 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
             2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+          3824 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
         2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
   advantage_le_freshCoveredDigestMass a _ (canonicalDomain_subset_forgeryFrameDomain a)
