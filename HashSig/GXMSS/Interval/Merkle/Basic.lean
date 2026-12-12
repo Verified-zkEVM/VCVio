@@ -197,40 +197,23 @@ theorem Epoch.isActive_ancestor_not_isInactiveFrontier (I : Interval h) (e : Fin
   intro hf
   exact Epoch.isActive_ancestor_not_disjointFromInterval I e he subtreeHeight hf.disjoint
 
-/-- A child on an epoch's ancestor chain remains inactive when its parent is inactive. -/
-theorem Subtree.disjointFromInterval_child_of_parent (I : Interval h) (e : Fin (2 ^ h)) (z : ℕ)
-    (hp : Subtree.DisjointFromInterval I (z + 1) (e.val / 2 ^ (z + 1))) :
-    Subtree.DisjointFromInterval I z (e.val / 2 ^ z) := by
-  let c := e.val / 2 ^ z
-  have hdiv : e.val / 2 ^ (z + 1) = c / 2 := by
-    simp [c, pow_succ, Nat.div_div_eq_div_mul]
-  have hlow : (c / 2) * 2 ≤ c := Nat.div_mul_le_self c 2
-  have hhigh : c + 1 ≤ (c / 2 + 1) * 2 :=
-    Nat.succ_le_of_lt (by simpa [Nat.mul_comm] using
-      (Nat.lt_mul_div_succ c (by decide : 0 < 2)))
-  have hpow : 2 ^ (z + 1) = 2 ^ z * 2 := pow_succ 2 z
-  have hlow' : (c / 2) * 2 ^ (z + 1) ≤ c * 2 ^ z := by
-    rw [hpow]
-    nlinarith [Nat.mul_le_mul_right (2 ^ z) hlow]
-  have hhigh' : (c + 1) * 2 ^ z ≤ (c / 2 + 1) * 2 ^ (z + 1) := by
-    rw [hpow]
-    nlinarith [Nat.mul_le_mul_right (2 ^ z) hhigh]
-  rcases hp with hbefore | hafter
-  · left
-    rw [hdiv] at hbefore
-    exact hhigh'.trans hbefore
-  · right
-    rw [hdiv] at hafter
-    exact lt_of_lt_of_le hafter hlow'
+/-- The subtree at height `z` and index `i` is disjoint from the interval when its ancestor at
+height `k ≥ z` and index `i / 2 ^ (k - z)` is. -/
+theorem Subtree.disjointFromInterval_descendant (I : Interval h) (z k i : ℕ) (hzk : z ≤ k)
+    (hk : Subtree.DisjointFromInterval I k (i / 2 ^ (k - z))) :
+    Subtree.DisjointFromInterval I z i := by
+  have hpow : 2 ^ k = 2 ^ (k - z) * 2 ^ z := by rw [← pow_add, Nat.sub_add_cancel hzk]
+  have hhigh := Nat.lt_mul_div_succ i (by positivity : 0 < 2 ^ (k - z))
+  refine hk.of_contained ?_ ?_ <;> rw [hpow, ← Nat.mul_assoc]
+  · exact Nat.mul_le_mul_right _ (Nat.div_mul_le_self i _)
+  · exact Nat.mul_le_mul_right _ (Nat.succ_le_of_lt (by rwa [Nat.mul_comm] at hhigh))
 
-/-- Inactivity propagates from an ancestor to every descendant on the same epoch path. -/
-theorem Subtree.disjointFromInterval_descendant (I : Interval h) (e : Fin (2 ^ h))
-    (z k : ℕ) (hzk : z ≤ k)
-    (hk : Subtree.DisjointFromInterval I k (e.val / 2 ^ k)) :
-    Subtree.DisjointFromInterval I z (e.val / 2 ^ z) := by
-  induction k, hzk using Nat.le_induction with
-  | base => exact hk
-  | succ k _ ih => exact ih (Subtree.disjointFromInterval_child_of_parent I e k hk)
+/-- The subtree at height `z` and index `i` is disjoint from the interval when its parent, at
+height `z + 1` and index `i / 2`, is. -/
+theorem Subtree.disjointFromInterval_child_of_parent (I : Interval h) (z i : ℕ)
+    (hp : Subtree.DisjointFromInterval I (z + 1) (i / 2)) : Subtree.DisjointFromInterval I z i :=
+  Subtree.disjointFromInterval_descendant I z (z + 1) i (Nat.le_succ z)
+    (by rwa [Nat.add_sub_cancel_left, pow_one])
 
 /-- The greatest height `z ≤ h` at which the ancestor of `e` is disjoint from the interval. At an
 active epoch no ancestor is disjoint and the value is `0`. -/
@@ -308,7 +291,8 @@ theorem Subtree.isInactiveFrontier_unique (I : Interval h) (e : Fin (2 ^ h))
     have hparent : ¬ Subtree.DisjointFromInterval I (subtreeHeight + 1)
         (e.val / 2 ^ (subtreeHeight + 1)) := by
       simpa [hindex, pow_succ, Nat.div_div_eq_div_mul] using hf.parent_not_disjoint
-    exact hparent (Subtree.disjointFromInterval_descendant I e (subtreeHeight + 1) m (by omega) hm)
+    exact hparent (Subtree.disjointFromInterval_descendant I _ m _ (by omega) (by
+      rwa [Nat.div_div_eq_div_mul, ← pow_add, Nat.add_sub_of_le (by omega)]))
   exact ⟨by omega, hindex⟩
 
 /-- A frontier node can cover only epochs outside the active interval. -/

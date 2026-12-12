@@ -63,12 +63,13 @@ private theorem oneHash_raw (pk : K) :
       pure ((0, false), h)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, oneHash, sourceOracle,
-    output, Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
+    output, Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
+    Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
 private theorem oneHash_good (X Y : K) :
     Proximity.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
-  simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, weightedExtractionProgram,
+  simp only [Proximity.goodReduction, Proximity.AGM.goodProgram, indexedWeightedExtractionProgram,
     smul_eq_mul, mul_one, Proximity.AGM.program, sourceOracle, add_apply_inl,
     bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, Matrix.zero_empty,
     extend, evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk,
@@ -87,8 +88,8 @@ private theorem oneHash_good (X Y : K) :
     simulateQ_bind,
     StateT.run'_eq, StateT.run_bind]
   have hstep :
-      (weightedOracle (Proximity.terms (F := K) (dimension := 0)) (fun ρ : K => ρ) (fun ρ => ρ * X)
-        (fun ρ => (ρ, (0 : K))) (fun ρ => ((0 : K), ρ))
+      (indexedWeightedOracle (Proximity.terms (F := K) (dimension := 0)) (fun ρ : K => ρ)
+        (fun _ ρ => ρ * X) (fun _ ρ => (ρ, (0 : K))) (fun _ ρ => ((0 : K), ρ))
         (.inl (.inr (none, false)))).run [(1, 0)] =
       (fun ρ : K => (ρ, [(1, 0), (ρ, 0)])) <$>
         ((Proximity.Index Bool 0 →ₒ K).query (none, false) :
@@ -111,13 +112,13 @@ private theorem oneHash_bad (X Y : K) :
   have hstep (κ : K) :
       (indexedWeightedOracle (Proximity.terms (F := K) (Slot := Bool) (dimension := 0))
         (fun r : K × K => r.1 * X + r.2)
-        (fun _ r => κ * (r.1 * X + r.2)) (fun _ => ((0 : K), (0 : K))) (fun _ => id)
+        (fun _ r => κ * (r.1 * X + r.2)) (fun _ _ => ((0 : K), (0 : K))) (fun _ => id)
         (.inl (.inr (none, false)))).run [(0, 0)] =
       (fun r : K × K => (r.1 * X + r.2, [(0, 0), (0, 0)])) <$>
         ((Proximity.Index Bool 0 →ₒ (K × K)).query (none, false) :
           OracleComp (unifSpec + (Proximity.Index Bool 0 →ₒ (K × K))) (K × K)) := rfl
   simp [Proximity.badReduction, Proximity.AGM.badProgram, Proximity.AGM.program,
-    weightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
+    indexedWeightedExtractionProgram, sourceOracle, oneHash, output, Explained.ofVectors,
     extend, evaluate, Proximity.AGM.initialInput, sourceInputs, Proximity.terms, weightedQuery,
     Proximity.AGM.coefficients, QueryImpl.simulateQ_add_liftM_right, hstep]
 
@@ -190,8 +191,7 @@ theorem freshCollision_not_affine_dimension_zero :
     let out : Explained (ZMod 101) (Proximity.Message (ZMod 101) Bool 0)
         (Proximity.AGM.Group (ZMod 101) (ZMod 101)) :=
       ⟨⟨(![], false), sourceInputs [0] []⟩, fun s => if s then [] else [[0, 1]]⟩
-    let tr : Proximity.Weighted.Transcript (Proximity.Index Bool 0)
-        (Proximity.Message (ZMod 101) Bool 0) :=
+    let tr : List (Proximity.Index Bool 0 ⊕ Proximity.Message (ZMod 101) Bool 0) :=
       [.inr (![], true)]
     Proximity.AGM.FreshCollision out tr ∧ ¬ Proximity.AGM.FreshAffineCollision out tr := by
   refine ⟨⟨by decide, funext fun k => k.elim0⟩, fun h => ?_⟩
@@ -206,8 +206,7 @@ theorem hashCoefficient_not_affine :
     let out : Explained (ZMod 101) (Proximity.Message (ZMod 101) Bool 1)
         (Proximity.AGM.Group (ZMod 101) (ZMod 101)) :=
       ⟨⟨(![0], false), sourceInputs [0] []⟩, fun s => if s then [] else [[0, 1]]⟩
-    let tr : Proximity.Weighted.Transcript (Proximity.Index Bool 1)
-        (Proximity.Message (ZMod 101) Bool 1) :=
+    let tr : List (Proximity.Index Bool 1 ⊕ Proximity.Message (ZMod 101) Bool 1) :=
       [.inl (none, false)]
     Proximity.AGM.FreshCollision out tr ∧ ¬ Proximity.AGM.FreshAffineCollision out tr := by
   refine ⟨⟨by simp [weightedSignedMessages], ?_⟩, fun h => ?_⟩
@@ -249,7 +248,8 @@ private theorem twoSign_raw (pk : K) :
       pure ((![2], false), -σ₀ + 2 * σ₁)) := by
   simp [Proximity.AlgebraicAdversary.toUnforgeableAdversary,
     Proximity.AlgebraicAdversary.rawMain, Proximity.AGM.program, twoSign, sourceOracle,
-    Explained.ofVectors, Proximity.AGM.forgery, Proximity.AGM.initialInput,
+    Explained.ofVectors, Proximity.AGM.forgery, sourceForgery,
+    Proximity.AGM.initialInput,
     sourceInputs, extend, evaluate]
 
 /-- `twoSign` wins the plain EUF-CMA experiment on every key and table: its message is fresh and
@@ -286,7 +286,7 @@ theorem twoSign_loses_manySlot (H : Proximity.Index Bool 1 → ZMod 101) :
       (fun _ => false) <$> ($ᵗ (ZMod 101) : ProbComp (ZMod 101)) := by
   simp [Proximity.unforgeableExperiment, twoSign_raw, SignatureAlg.runWithSigningOracle,
     SignatureAlg.signingOracle, QueryImpl.withLogging_apply, Proximity.scheme,
-    Proximity.hash_table, simulateQ_unifFwdAnswerImpl_liftM, Proximity.admissible]
+    Proximity.hash_table, simulateQ_unifFwdAnswerImpl_liftM, Proximity.Admissible]
 
 /-- The headline instantiates over the field of order 101 with natural-number slots, for every
 dimension and every algebraic adversary. -/

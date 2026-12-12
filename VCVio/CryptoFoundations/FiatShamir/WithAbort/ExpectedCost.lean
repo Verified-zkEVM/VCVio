@@ -131,7 +131,6 @@ noncomputable abbrev signAttemptAbortProbability
 
 omit [LawfulEvalDistSemantics m] in
 /-- Single-attempt abort probability is the final event that the attempt returns no response. -/
-@[simp]
 lemma signAttemptAbortProbability_eq_prEvent
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M) :
     signAttemptAbortProbability ids M runtime pk sk msg = Pr{
@@ -379,7 +378,7 @@ theorem sign_queryTailProbability_le_signAttemptAbortProbability_pow
   induction i generalizing maxAttempts with
   | zero =>
       rw [pow_zero]
-      apply MeasureTheory.measure_le_one
+      exact prEvent_le_one _
   | succ i ih =>
       cases maxAttempts with
       | zero =>

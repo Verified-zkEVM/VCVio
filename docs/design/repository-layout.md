@@ -8,6 +8,7 @@ Status: current placement policy; the migration table distinguishes planned move
 |---|---|---|
 | `ToMathlib/` | General mathematical utilities intended for Mathlib | Below the cryptographic framework |
 | `VCVio/` | Oracle computations, probability, program logic, crypto interfaces and reusable constructions | Main public library |
+| `VCVio/Quantum/Foundations/` | Generic quantum lemmas that can move to QuantumFoundations | Imports only QuantumFoundations and Mathlib |
 | `VCVio/Algorithms/` | Pure implementations, encodings and functional-correctness results | May use Mathlib, ToMathlib, generic PolyFun/CSLib and sibling algorithms |
 | `VCVio/CryptoFoundations/` | Cryptographic interfaces, assumptions, games and generic reduction theory | Uses the framework; does not import concrete schemes |
 | `VCVio/Schemes/` | Named constructions with their correctness and security proofs | Uses algorithms and foundations, never Examples or widgets |

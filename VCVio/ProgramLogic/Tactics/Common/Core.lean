@@ -75,8 +75,6 @@ structure VCGenTimingData where
   previewNs : UInt64 := 0
   /-- Elapsed nanoseconds spent in structural rule selection. -/
   structuralNs : UInt64 := 0
-  /-- Elapsed nanoseconds spent in weakest-precondition steps. -/
-  wpStepNs : UInt64 := 0
   /-- Elapsed nanoseconds spent in probability-equality planning. -/
   probPlannerNs : UInt64 := 0
   /-- Elapsed nanoseconds spent in local hypothesis search. -/
@@ -117,8 +115,6 @@ private def addPreviewTime (ns : UInt64) : BaseIO Unit :=
 private def addStructuralTime (ns : UInt64) : BaseIO Unit :=
   addVCGenTiming fun d => { d with structuralNs := d.structuralNs + ns }
 
-private def addWpStepTime (ns : UInt64) : BaseIO Unit :=
-  addVCGenTiming fun d => { d with wpStepNs := d.wpStepNs + ns }
 
 private def addProbPlannerTime (ns : UInt64) : BaseIO Unit :=
   addVCGenTiming fun d => { d with probPlannerNs := d.probPlannerNs + ns }
@@ -167,10 +163,6 @@ def withVCGenPreviewTiming {α : Type} (k : TacticM α) : TacticM α :=
 def withVCGenStructuralTiming {α : Type} (k : TacticM α) : TacticM α :=
   withVCGenTiming addStructuralTime k
 
-/-- Accumulate time spent in weakest-precondition steps when VCGen timing is enabled. -/
-def withVCGenWpStepTiming {α : Type} (k : TacticM α) : TacticM α :=
-  withVCGenTiming addWpStepTime k
-
 /-- Accumulate time spent in probability-equality planning when VCGen timing is enabled. -/
 def withVCGenProbPlannerTiming {α : Type} (k : TacticM α) : TacticM α :=
   withVCGenTiming addProbPlannerTime k
@@ -208,7 +200,7 @@ def logVCGenTimingIfEnabled (label : String) : TacticM Unit := do
   if vcvio.vcgen.time.get (← getOptions) then
     let d ← vcGenTimingRef.get
     logInfo m!"[{label} timing] preview={formatNsMs d.previewNs}, \
-      structural={formatNsMs d.structuralNs}, wpStep={formatNsMs d.wpStepNs}, \
+      structural={formatNsMs d.structuralNs}, \
       probPlanner={formatNsMs d.probPlannerNs}, localHints={formatNsMs d.localHintNs}, \
       registered={formatNsMs d.registeredNs}, \
       cachedRules={formatNsMs d.cachedRuleBuildNs} \
@@ -417,37 +409,6 @@ def stdDoRelTripleGoalParts? (target : Expr) : Option (Expr × Expr × Expr × E
   let #[pre, oa, ob, post, _epost₁, _epost₂] := args | none
   some (pre, oa, ob, post)
 
-private def findWpApp? (target : Expr) : Option (Expr × Nat) := do
-  if let some app := findAppWithHead? ``OracleComp.ProgramLogic.wp target then
-    some (app, 2)
-  else if let some app := findAppWithHead? ``Std.WP.wp target then
-    some (app, 3)
-  else
-    none
-
-/-- Extract the computation from an algebra or core weakest-precondition expression. -/
-def wpGoalComp? (target : Expr) : Option Expr := do
-  let (app, k) ← findWpApp? target
-  let args ← trailingArgs? app k
-  some args[0]!
-
-/-- Extract the computation and postcondition from a unary weakest precondition. -/
-def wpGoalParts? (target : Expr) : Option (Expr × Expr) := do
-  let (app, k) ← findWpApp? target
-  let args ← trailingArgs? app k
-  some (args[0]!, args[1]!)
-
-/-- Recognize a lower bound on a unary weakest precondition and extract its three parts. -/
-def rawWPGoalParts? (target : Expr) : Option (Expr × Expr × Expr) := do
-  let target := target.consumeMData
-  if target.isAppOfArity ``LE.le 4 then
-    let pre := target.getArg! 2
-    let rhs := target.getArg! 3
-    let (oa, post) ← wpGoalParts? rhs
-    some (pre, oa, post)
-  else
-    none
-
 private def findTripleApp? (target : Expr) : Option (Expr × Nat) := do
   if let some app := findAppWithHead? ``OracleComp.ProgramLogic.Triple target then
     some (app, 3)
@@ -522,18 +483,6 @@ def isListMapMExpr (e : Expr) : Bool :=
 /-- Check whether an expression contains a monadic left fold over a list. -/
 def isListFoldlMExpr (e : Expr) : Bool :=
   (findAppWithHead? ``List.foldlM e).isSome
-
-/-- Recognize oracle-computation replication at the expression head. -/
-def isReplicateHead (e : Expr) : Bool :=
-  (headConstName? e) == some ``OracleComp.replicate
-
-/-- Recognize monadic list traversal at the expression head. -/
-def isListMapMHead (e : Expr) : Bool :=
-  (headConstName? e) == some ``List.mapM
-
-/-- Recognize monadic list folding at the expression head. -/
-def isListFoldlMHead (e : Expr) : Bool :=
-  (headConstName? e) == some ``List.foldlM
 
 /-- Recognize an equality in distribution `mx =ᵈ my` without unfolding it. -/
 def isEqualInDistGoal (target : Expr) : Bool :=
