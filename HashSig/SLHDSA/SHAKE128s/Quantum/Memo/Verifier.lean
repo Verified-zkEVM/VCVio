@@ -104,13 +104,13 @@ private theorem meanIndependentMemoMass_le_of_cells (D : Finset Bytes)
     _ = _ := by simp only [lintegral_const, evalDist_apply_univ_eq_one, mul_one]
 
 /-- The full-table verifier on the independent-memo reference output hits an unavailable
-canonical cell with probability at most `3929 / 2 ^ 128`. This charge concerns final
+canonical cell with probability at most `3824 / 2 ^ 128`. This charge concerns final
 verification alone. The signing and direct-query execution uses the open table. -/
 private theorem meanIndependentMemoMass_verifierHit_le
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes) :
     meanIndependentMemoMass D (fun setup base memo =>
       ENNReal.ofReal (wireVerifierHitMass a setup base memo)) ≤
-      (3929 / 2 ^ 128 : ℝ≥0∞) := by
+      (3824 / 2 ^ 128 : ℝ≥0∞) := by
   apply meanIndependentMemoMass_le_of_cells
   intro seed padding base memo
   let : MeasurableSpace Cells := ⊤
@@ -129,7 +129,7 @@ private theorem meanIndependentMemoMass_verifierHit_le
   rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_div_of_pos (by positivity),
     ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
   calc
-    _ ≤ (3929 : ℝ≥0∞) * (1 / 2 ^ 128) := by
+    _ ≤ (3824 : ℝ≥0∞) * (1 / 2 ^ 128) := by
       gcongr
       exact (ENNReal.ofReal_le_ofReal
         (a.initial.prod (SubState.basis ())).trace_re_le_one).trans_eq ENNReal.ofReal_one

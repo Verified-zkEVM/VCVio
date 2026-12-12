@@ -250,14 +250,14 @@ noncomputable def wireReferenceCharge (q : ℕ) : ℝ :=
 cap and the verifier cap. Signing requests may change both the ledger and the terminal output. -/
 theorem wireReferenceCharge_le (q s : ℕ) (cap : ∀ pk, (adv.main pk).Within q s) :
     wireReferenceCharge adv base memo prf publicSeed padding q ≤
-      (2 * q + Real.sqrt 3929) ^ 2 / 2 ^ 128 := by
+      (2 * q + Real.sqrt 3824) ^ 2 / 2 ^ 128 := by
   unfold wireReferenceCharge
   extract_lets program initial D T
   have hd : D ≤ q * (initial.matrix.trace.re / 2 ^ 128) :=
     expect_total_directMatchMass_le QuantumGame.Address.bytes base memo .instruments program
       [] initial prf publicSeed padding q
       (fun pk => wireProgram_queryBound (E := E) _ [] (cap (Bridge.pkMap pk)))
-  have ht : T ≤ 3929 * (initial.matrix.trace.re / 2 ^ 128) :=
+  have ht : T ≤ 3824 * (initial.matrix.trace.re / 2 ^ 128) :=
     expect_verifierHitMass_le QuantumGame.Address.bytes base memo .instruments program
       [] initial (fun b => b.2.2.1) prf publicSeed padding
   have hd' : (q : ℝ) * D ≤ ((q : ℝ) / 2 ^ 64) ^ 2 := by
@@ -266,14 +266,14 @@ theorem wireReferenceCharge_le (q s : ℕ) (cap : ∀ pk, (adv.main pk).Within q
         gcongr
         exact hd.trans (by gcongr; exact initial.trace_re_le_one)
       _ = _ := by ring
-  have ht' : T ≤ (Real.sqrt 3929 / 2 ^ 64) ^ 2 := by
+  have ht' : T ≤ (Real.sqrt 3824 / 2 ^ 64) ^ 2 := by
     calc
-      _ ≤ 3929 * (1 / 2 ^ 128 : ℝ) := ht.trans (by gcongr; exact initial.trace_re_le_one)
-      _ = _ := by rw [div_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3929)]; norm_num
+      _ ≤ 3824 * (1 / 2 ^ 128 : ℝ) := ht.trans (by gcongr; exact initial.trace_re_le_one)
+      _ = _ := by rw [div_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3824)]; norm_num
   have rootD := (Real.sqrt_le_sqrt hd').trans_eq (Real.sqrt_sq (by positivity))
   have rootT := (Real.sqrt_le_sqrt ht').trans_eq (Real.sqrt_sq (by positivity))
   calc
-    _ ≤ (2 * ((q : ℝ) / 2 ^ 64) + Real.sqrt 3929 / 2 ^ 64) ^ 2 := by gcongr
+    _ ≤ (2 * ((q : ℝ) / 2 ^ 64) + Real.sqrt 3824 / 2 ^ 64) ^ 2 := by gcongr
     _ = _ := by ring
 
 /-- Reference charge for the benchmark of 2⁴⁸ direct calls and 2⁶⁴ signing requests. -/
@@ -281,7 +281,7 @@ theorem wireReferenceCharge_lt_at_benchmark
     (cap : ∀ pk, (adv.main pk).Within (2 ^ 48) (2 ^ 64)) :
     wireReferenceCharge adv base memo prf publicSeed padding (2 ^ 48) < 1 / 2 ^ 29 := by
   refine (wireReferenceCharge_le (E := E) adv base memo prf publicSeed padding _ _ cap).trans_lt ?_
-  have hv : Real.sqrt 3929 ≤ 63 := Real.sqrt_le_iff.mpr (by norm_num)
+  have hv : Real.sqrt 3824 ≤ 63 := Real.sqrt_le_iff.mpr (by norm_num)
   calc
     _ ≤ (2 * ((2 ^ 48 : ℕ) : ℝ) + 63) ^ 2 / 2 ^ 128 := by gcongr
     _ < _ := by norm_num
