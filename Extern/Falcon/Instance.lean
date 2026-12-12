@@ -42,8 +42,10 @@ function for testing.
    native `Float` backend, into the three fields (`binary64FFTPrimitives`). It proves the
    coset condition there for `2 ≤ logn ≤ 9`, key coefficients in `[-127, 127]`, and sampled
    coefficients below an explicit bound, which is a hypothesis (`Falcon.SampledCoeffsLe`).
-   Its `ifftRound` reads the input through `Binary64.encode` and rounds with `round`, not
-   fpr_rint, and nothing is proved about `fftTarget`. Relating the rest of the
+   Its `ifftRound` reads the input through `Binary64.encode` and rounds with `round`; where
+   the coset condition is proved, every output is less than `1/2` from its integer
+   (`Falcon.Concrete.Binary64.fpolyIFFT_int_error`), so fpr_rint gives the same integer.
+   Nothing is proved about `fftTarget`. Relating the rest of the
    floating-point pipeline (its products, `ffSampling` and sampler) to the exact one remains
    open.
    `concretePrimitives` satisfies `Primitives.StructuralLaws` for `logn ≤ 11`

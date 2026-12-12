@@ -25,7 +25,10 @@ fields computed by the executable binary64 code of `Extern.Falcon.FFT` on `FPR`:
   `fpolyFFT`;
 - `ifftRound` reads its real input through `Binary64.encode` (significand truncated to 53 bits,
   zero below `2^(-64)`), runs `fpolyIFFT`, and rounds the real value of each output to the
-  nearest integer with `round`, where the reference rounds with fpr_rint.
+  nearest integer with `round`, where the reference rounds with fpr_rint. Where
+  `binary64IfftRound_eq` applies, every output is within `ifftDeviation < 1/2` of its integer
+  (`Falcon.Concrete.Binary64.fpolyIFFT_int_error`), so any rounding to a nearest integer, fpr_rint
+  included, returns the same integer.
 
 The rest of `Primitives` stays exact: `toFFTTarget`'s products and `1/q`, `ffSampling`, and the
 products and sums of `fromFFTPreimage` are fixed real-valued definitions of `Primitives`, so this is
@@ -87,8 +90,10 @@ noncomputable def binary64FftTarget (p : Params) (c : Rq p.n) : RealFFTPoly p.ff
 
 /-- The binary64 `ifftRound`: each real input read by `Binary64.encode` (significand truncated to
 53 bits, zero below `2^(-64)`), `fpolyIFFT`, then the nearest integer (`round`) to the real value
-of each output. The reading and the final rounding are modelling choices, not IEEE
-round-to-nearest or fpr_rint. -/
+of each output. The reading is a modelling choice, not IEEE round-to-nearest. The final rounding
+uses `round` where the reference uses fpr_rint; the two agree on every output less than `1/2` from
+an integer, as `Falcon.Concrete.Binary64.fpolyIFFT_int_error` shows under the hypotheses of
+`binary64IfftRound_eq`. -/
 noncomputable def binary64IfftRound (p : Params) (v : RealFFTPoly p.fftDepth) : IntPoly p.n :=
   Poly.ofPi fun i : Fin p.n => round (toReal ((fpolyIFFT p.logn
     (Array.ofFn fun j : Fin (2 * 2 ^ p.fftDepth) => encode (v.get j))).getD i.1 0))
@@ -286,9 +291,7 @@ theorem landsOnLattice_of_binary64FFTFields (p : Params) (hn : p.n = 2 ^ p.logn)
     (h2 : 2 ≤ p.logn) (h9 : p.logn ≤ 9) (prims : Primitives p) (hb : Binary64FFTFields prims)
     (sk : SecretKey p) (hkey : KeyCoeffsLe127 sk) (Z : ℝ)
     (hdev : cosetDeviation p.fftDepth Z < 1 / 2) (z : FFTPair p.fftDepth)
-    (hz : ∃ a b : Fin (2 * 2 ^ p.fftDepth) → ℤ, (∀ i, |(a i : ℝ)| ≤ Z) ∧ (∀ i, |(b i : ℝ)| ≤ Z) ∧
-      z.1 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (a i : ℝ)) ∧
-      z.2 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (b i : ℝ))) :
+    (hz : PreimageCoeffsLe p.fftDepth Z z) :
     LandsOnLattice p prims sk z := by
   obtain ⟨a, b, ha, hb', hza, hzb⟩ := hz
   have h : 2 * 2 ^ p.fftDepth = p.n := by

@@ -33,9 +33,11 @@ On coefficient vectors:
 
 - `fpolyFFT_int_error`: `fpolyFFT` on integers of magnitude at most `127`, read by
   `fpolySetSmall`, is within `((2 + ηF)^(logn - 1) - 2^(logn - 1)) · 254` of the exact stages;
-- `fpolyIFFT_round`: if a real input is within `D` of the packed FFT of an integer vector whose
-  slots are bounded by `V`, and the explicit bound `ifftDeviation` is below `1/2`, then rounding the
-  output of `fpolyIFFT` on the binary64 reading of the input returns the integer vector.
+- `fpolyIFFT_int_error`: if a real input is within `D` of the packed FFT of an integer vector whose
+  slots are bounded by `V`, and the explicit bound `ifftDeviation` is below `1/2`, then every output
+  of `fpolyIFFT` on the binary64 reading of the input is within `ifftDeviation` of the integer
+  vector;
+- `fpolyIFFT_round`: so rounding those outputs to a nearest integer returns the integer vector.
 
 `encode` is that reading: zero below `2^(-64)` in magnitude, else the value with its significand
 truncated to 53 bits (`encode_spec`). It is how a real input reaches `fpolyIFFT` in
@@ -58,10 +60,6 @@ open Falcon.Concrete.FPRBridge Falcon.Concrete.FPR Falcon.FFTStages Falcon.Concr
 
 /-- `ηF` is nonnegative. -/
 theorem etaF_nonneg : 0 ≤ etaF := by unfold etaF; have := u_pos; positivity
-
-/-- `ηF` is at most `1`. -/
-theorem etaF_le_one : etaF ≤ 1 := by
-  unfold etaF; rw [u_eq]; norm_num
 
 private theorem etaI_nonneg : 0 ≤ etaI := by unfold etaI; have := u_pos; positivity
 
@@ -517,18 +515,20 @@ private theorem ifftDeviation_big {k : ℕ} {D V : ℝ} (hD0 : 0 ≤ D) (hV0 : 0
   have : (2 : ℝ) ^ 51 ≤ 2 ^ 200 := pow_le_pow_right₀ (by norm_num) (by norm_num)
   linarith
 
-/-- **The binary64 inverse transform recovers an integer vector.** If the input `v` is within `D`
-of the packed FFT of an integer vector `w`, slot by slot, the slots of that packed FFT are bounded
-by `V`, and the deviation bound `ifftDeviation k D V` is below `1/2`, then rounding the output of
-`fpolyIFFT` on the binary64 reading of `v` returns `w`. -/
-theorem fpolyIFFT_round (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
+/-- **The binary64 inverse transform stays near an integer vector.** If the input `v` is within
+`D` of the packed FFT of an integer vector `w`, slot by slot, the slots of that packed FFT are
+bounded by `V`, and the deviation bound `ifftDeviation k D V` is below `1/2`, then every output of
+`fpolyIFFT` on the binary64 reading of `v` is within `ifftDeviation k D V` of the matching entry of
+`w`. -/
+theorem fpolyIFFT_int_error (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
     (v : RealFFTPoly k) (w : Fin (2 * 2 ^ k) → ℤ) (D V : ℝ)
     (hD : ∀ j, ‖RealFFTPoly.coord v j -
       RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ D)
     (hV : ∀ j, ‖RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ V)
     (hdev : ifftDeviation k D V < 1 / 2) (i : Fin (2 * 2 ^ k)) :
-    round (toReal ((fpolyIFFT (k + 1)
-      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.1 0)) = w i := by
+    |toReal ((fpolyIFFT (k + 1)
+      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.1 0) - w i| ≤
+      ifftDeviation k D V := by
   have h2 : 2 ≤ k + 1 := by omega
   have hD0 : 0 ≤ D := (norm_nonneg _).trans (hD ⟨0, by positivity⟩)
   have hV0 : 0 ≤ V := (norm_nonneg _).trans (hV ⟨0, by positivity⟩)
@@ -677,8 +677,6 @@ theorem fpolyIFFT_round (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
     exact cv_fpolyIFFT (k + 1) h2 arr hsize q hq
   have hosize : (fpolyIFFT (k + 1) arr).size = 2 * 2 ^ k := size_fpolyIFFT (k + 1) h2 arr hsize
   -- the coefficient
-  apply round_eq_of_abs_lt
-  refine lt_of_le_of_lt ?_ hdev
   have hmeq : ifftDeviation k D V = ((2 : ℝ) ^ k)⁻¹ * E1 + u * (V + ((2 : ℝ) ^ k)⁻¹ * E1) := by
     rw [ifftDeviation, hE1, hAin]
   rw [hmeq]
@@ -720,6 +718,20 @@ theorem fpolyIFFT_round (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
         ring
       rwa [e] at h
     exact final_dev him (hW' i) (hout _ (hGY q hq).2)
+
+/-- **The binary64 inverse transform recovers an integer vector.** Under the hypotheses of
+`fpolyIFFT_int_error`, rounding the output of `fpolyIFFT` on the binary64 reading of `v` returns
+`w`; any rounding to a nearest integer gives the same result, since each output is within
+`ifftDeviation k D V < 1/2` of its integer. -/
+theorem fpolyIFFT_round (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
+    (v : RealFFTPoly k) (w : Fin (2 * 2 ^ k) → ℤ) (D V : ℝ)
+    (hD : ∀ j, ‖RealFFTPoly.coord v j -
+      RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ D)
+    (hV : ∀ j, ‖RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ V)
+    (hdev : ifftDeviation k D V < 1 / 2) (i : Fin (2 * 2 ^ k)) :
+    round (toReal ((fpolyIFFT (k + 1)
+      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.1 0)) = w i :=
+  round_eq_of_abs_lt ((fpolyIFFT_int_error k h1 h8 v w D V hD hV hdev i).trans_lt hdev)
 
 end Falcon.Concrete.Binary64
 
