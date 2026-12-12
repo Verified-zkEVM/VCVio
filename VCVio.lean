@@ -103,6 +103,7 @@ public import VCVio.CryptoFoundations.GPVHashAndSign.AppendQuery
 public import VCVio.CryptoFoundations.GPVHashAndSign.Basic
 public import VCVio.CryptoFoundations.GPVHashAndSign.CollisionTelescope
 public import VCVio.CryptoFoundations.GPVHashAndSign.CombinedHandler
+public import VCVio.CryptoFoundations.GPVHashAndSign.DomainSamplerTransport
 public import VCVio.CryptoFoundations.GPVHashAndSign.EmbedIndex
 public import VCVio.CryptoFoundations.GPVHashAndSign.Factorization
 public import VCVio.CryptoFoundations.GPVHashAndSign.FlagHandlers

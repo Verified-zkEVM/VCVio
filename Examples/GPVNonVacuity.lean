@@ -33,6 +33,8 @@ and then forges at that same point, so its forgery key is constant and always ca
   `(bijPSF, hr, adv)`. The PSF-side conjuncts are the global forms `Correct` and `Regularity`,
   which imply the per-key `hcorrect` and the `hreg` equation at the regularity witness that the
   headline bounds take.
+* `gpv_distance_bound` — `GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist` at
+  this instance, with distance `ε = 0` and guessing bound `δ = 1`.
 
 At this instance the bounds are trivially met: the PSF is bijective, so every collision advantage
 is `0`, while `|Salt| = 1` makes the salt-collision term at least `1 / 2`. The witness therefore
@@ -142,5 +144,23 @@ theorem gpv_hyps_inhabited :
     bijPSF.Correct ∧
     bijPSF.Regularity :=
   ⟨bijPSF_hForge, adv_signHashQueryBound, bijPSF_correct, bijPSF_regularity⟩
+
+/-- **The distance form of the collision bound at this instance.** The hypotheses of
+`GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist` hold with `ε = 0`:
+`domainSample` is the trapdoor sampler's preimage marginal, since `trapdoorSample` is `pure`. The
+guessing bound is `δ = 1`. -/
+theorem gpv_distance_bound :
+    SignatureAlg.unforgeableAdvantage (GPVHashAndSign.runtime (Range := Bool) Unit Unit) adv ≤
+      GPVHashAndSign.collisionFindingAdvantage (psf := bijPSF) (hr := hr)
+          (GPVHashAndSign.reduction bijPSF hr Unit Unit
+            (GPVHashAndSign.appendForgeQuery bijPSF hr Unit Unit adv) domainSample) +
+        ((0 + (1 + 1) : ℕ) : ENNReal) * (ENNReal.ofReal 0 + 1) +
+        GPVHashAndSign.collisionBound Unit 0 (1 + 1) :=
+  GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist bijPSF Unit Unit hr
+    (fun pk sk _ => bijPSF_correct pk sk) domainSample le_rfl
+    (fun _ _ _ => by
+      let : MeasurableSpace Bool := ⊤
+      simp only [bijPSF, domainSample, bind_pure, measureTVDist_self, le_refl])
+    (fun _ _ _ _ _ => prEvent_le_one _) 0 1 adv adv_signHashQueryBound
 
 end Examples.GPVNonVacuity

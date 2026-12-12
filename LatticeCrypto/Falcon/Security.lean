@@ -44,12 +44,15 @@ The theorems here are about an **idealized Falcon model**, precisely:
   runtime is not machine-checked. Besides the caller-supplied domain sampler `domainSample`,
   they perform no exhaustive search and no noncomputable steps beyond the ambient probabilistic
   semantics.
-- `hReg` requires `domainSample` to match the ideal sampler's joint distribution exactly. The
-  collision term is a hardness assumption only when `domainSample` needs no trapdoor. The only
-  `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity, samples with the
-  basis. A discrete Gaussian does not meet the exact form either, since its image is only
-  statistically close to uniform; regularity up to an additive statistical term is not
-  formalized.
+- `hReg` requires `domainSample` to match the ideal sampler's joint distribution exactly. For a
+  correct ideal sampler that is its preimage marginal `$ᵗ Rq >>= trapdoorSample pk sk`
+  (`PreimageSampleableFunction.CorrectAt.target_preimage_eq`), which in general depends on the
+  secret key. The collision term is a hardness assumption only when `domainSample` needs no
+  trapdoor. The only `domainSample` in the repository meeting `hReg`, in
+  LatticeCryptoTest.Falcon.NonVacuity, samples with the basis. A discrete Gaussian does not meet
+  the exact form either, since its image is only statistically close to uniform.
+  `euf_cma_collision_security_of_domainSample_measureTVDist` takes a total-variation distance
+  `εReg` to the preimage marginal in place of `hReg`.
 
 ## The bounds
 
@@ -62,6 +65,9 @@ loss `qSign · (ε_step / (1 − pRej) + pRej ^ maxAttempts)`
 the expected retry count, plus the attempt-budget exhaustion mass. For that loss to be small at a
 signing budget of `2^64`, `ε_step` has to be far below `2^-64`. `euf_cma_collision_security`
 discharges the exact-match branch by the ideal sampler's guessing bound `idealSamplerGuessBound`.
+`euf_cma_collision_security_of_domainSample_measureTVDist` takes the distance `εReg` in place of
+`hReg`, paid once per signing or random-oracle query of the compiled forger, `qSign + qHash + 1`
+in all (`GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist`).
 
 ## What the bounds give at Falcon's parameters
 
@@ -79,11 +85,21 @@ fields, a Rényi sampler law and honest keys:
   the accept-conditional sampler (`idealSamplerGuessBound_acceptCond`).
 - **Sampler term.** No `ε_step` is proved for Falcon's floating-point sampler. `ε_step = 0` is
   reachable by taking Falcon's own attempt as the ideal one, which moves the precision question into
-  `hReg` and the guessing bound; `LatticeCrypto.Falcon.GuessBound` takes that route.
+  `hReg` (or `hDist`) and the guessing bound; `LatticeCrypto.Falcon.GuessBound` takes that route.
+- **Distance term.** The only `εReg` proved at Falcon's parameters is `1`
+  (`measureTVDist_le_one`), at which the distance term of
+  `euf_cma_collision_security_of_domainSample_measureTVDist` is `qSign + qHash + 1`. The term is
+  below one only for `εReg < 1 / (qSign + qHash + 1)`, about `2^-128` at `qHash = 2^128`, while
+  [FGdG+25] (§1.2) note that the leftover-hash argument, that the programmed random-oracle outputs
+  are close to uniform, gives statistical distances as large as `2^-34` for each simulated output at
+  Falcon's parameters. The distance is paid for hash queries
+  too; [FGdG+25] program only the points of signing queries, since Falcon's parameters are tuned
+  to `2^64` signing queries rather than the far larger number of hash queries. Their reduction, to
+  ISIS at norm `β` rather than SIS at `2β`, is not formalized here.
 
 LatticeCryptoTest.Falcon.NonVacuity instantiates the hypotheses of `euf_cma_security` at an NTRU
-key with a sampler that can reject, and those of `euf_cma_collision_security_ntruSIS` at
-`εpp = 1`.
+key with a sampler that can reject, those of `euf_cma_collision_security_ntruSIS` at `εpp = 1`, and
+those of `euf_cma_collision_security_of_domainSample_measureTVDist` at `εReg = 0`, `εpp = 1`.
 
 ## Relation to the literature
 
@@ -625,5 +641,74 @@ theorem euf_cma_collision_security
   gcongr
   exact GPVHashAndSign.programmedPreimageAdvantage_le_of_prEvent_trapdoorSample_le
     idealPSF hr _ hGuess
+
+/-- **Collision-only EUF-CMA bound of the Falcon rejection-loop signer with a domain-sampler
+distance in place of `hReg`.** As `euf_cma_collision_security`, with `hDist` in place of the
+exact regularity hypothesis: at every honest key, `domainSample pk` is within total variation
+`εReg` of the ideal sampler's preimage marginal `$ᵗ Rq >>= idealPSF.trapdoorSample pk sk`
+(`GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist`). The distance is paid
+once per signing or random-oracle query of the compiled forger, `qSign + qHash + 1` in all.
+`domainSample` takes only the public key; `hDist` always holds at `εReg = 1`
+(`measureTVDist_le_one`), and the bound is then at least one. -/
+theorem euf_cma_collision_security_of_domainSample_measureTVDist
+    (Salt : Type) [DecidableEq Salt] [SampleableType Salt] [Fintype Salt] [Nonempty Salt]
+    (hr : GenerableRelation (PublicKey p) (SecretKey p)
+      (validKeyPair p))
+    (qSign qHash maxAttempts : ℕ)
+    (ε_step pRej : ℝ) (hε : 0 ≤ ε_step) (hRej0 : 0 ≤ pRej) (hRej1 : pRej < 1)
+    (εpp : ℝ≥0∞)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (falconRetrySignatureAlg p prims Salt maxAttempts hr))
+    (idealAttempt : PublicKey p → SecretKey p → Rq p.n →
+      ProbComp (Option (Rq p.n × Rq p.n)))
+    (idealPSF : PreimageSampleableFunction
+      (PublicKey p) (SecretKey p) (Rq p.n × Rq p.n) (Rq p.n))
+    (hEval : ∀ pk x, idealPSF.eval pk x = (falconPSF p prims).eval pk x)
+    (hShort : ∀ x, idealPSF.isShort x = (falconPSF p prims).isShort x)
+    (hCorrect : ∀ pk sk, (pk, sk) ∈ support hr.gen → idealPSF.CorrectAt pk sk)
+    (domainSample : PublicKey p → ProbComp (Rq p.n × Rq p.n)) (εReg : ℝ) (hεReg : 0 ≤ εReg)
+    (hDist : ∀ pk sk, (pk, sk) ∈ support hr.gen →
+      letI : MeasurableSpace (Rq p.n × Rq p.n) := ⊤
+      measureTVDist (domainSample pk) (($ᵗ (Rq p.n) : ProbComp (Rq p.n)) >>=
+        idealPSF.trapdoorSample pk sk) ≤ εReg)
+    (hAttempt : attemptTransport p prims hr idealAttempt ε_step)
+    (hRej : attemptRejectBound p hr idealAttempt pRej)
+    (hRes : idealAttemptResamples p hr idealAttempt idealPSF)
+    (hQ : ∀ pk, GPVHashAndSign.signHashQueryBound
+      (M := List Byte) (Salt := Salt) (Range := Rq p.n)
+      (S' := Salt × (Rq p.n × Rq p.n))
+      (α := List Byte × (Salt × (Rq p.n × Rq p.n))) (oa := adv.main pk)
+      (qSign := qSign) (qHash := qHash))
+    (hGuess : idealSamplerGuessBound p hr idealPSF εpp) :
+    SignatureAlg.unforgeableAdvantage
+        (GPVHashAndSign.runtime (Range := Rq p.n) (List Byte) Salt) adv ≤
+      SIS.advantage (ntruPSFCollisionProblem p prims hr)
+          (GPVHashAndSign.reduction idealPSF hr (List Byte) Salt
+            (GPVHashAndSign.appendForgeQuery idealPSF hr (List Byte) Salt ⟨adv.main⟩)
+            domainSample) +
+        ((qSign + (qHash + 1) : ℕ) : ENNReal) * (ENNReal.ofReal εReg + εpp) +
+        GPVHashAndSign.collisionBound Salt qSign (qHash + 1) +
+        ENNReal.ofReal (qSign * (ε_step / (1 - pRej) + pRej ^ maxAttempts)) := by
+  rw [← collisionFindingAdvantage_eq_ntruPSF p prims idealPSF hr hEval hShort]
+  have hlt : (0 : ℝ) < 1 - pRej := by linarith
+  have hεtot : 0 ≤ ε_step / (1 - pRej) + pRej ^ maxAttempts :=
+    add_nonneg (div_nonneg hε (le_of_lt hlt)) (pow_nonneg hRej0 maxAttempts)
+  have hAdvLe :
+      SignatureAlg.unforgeableAdvantage
+          (GPVHashAndSign.runtime (Range := Rq p.n) (List Byte) Salt) adv ≤
+        SignatureAlg.unforgeableAdvantage
+            (GPVHashAndSign.runtime (Range := Rq p.n) (List Byte) Salt)
+            (⟨adv.main⟩ : SignatureAlg.UnforgeableAdversary
+              (GPVHashAndSign idealPSF hr (List Byte) Salt)) +
+          ENNReal.ofReal (qSign * (ε_step / (1 - pRej) + pRej ^ maxAttempts)) :=
+    GPVHashAndSign.advantage_le_advantage_add_of_trapdoorSample_measureTVDist
+      (falconRetryPSF p prims maxAttempts) idealPSF hr (List Byte) Salt
+      (fun pk x => (hEval pk x).symm) (fun x => (hShort x).symm) hεtot
+      (fun pk sk hmem c => measureTVDist_falconRetryPSF_trapdoorSample_le p prims hr
+        idealAttempt idealPSF ε_step pRej maxAttempts hAttempt hRej hRes hRej1 pk sk hmem c)
+      qSign adv (fun pk => (hQ pk).1)
+  exact le_trans hAdvLe (add_le_add
+    (GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist idealPSF (List Byte) Salt
+      hr hCorrect domainSample hεReg hDist hGuess qSign qHash ⟨adv.main⟩ hQ) le_rfl)
 
 end Falcon

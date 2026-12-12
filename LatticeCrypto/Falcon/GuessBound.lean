@@ -30,6 +30,10 @@ sampler law `Primitives.SamplerQuality a ε`, from:
 `falcon512_non_sis_terms_lt_one` / `falcon1024_non_sis_terms_lt_one` instantiate the
 hypotheses of `euf_cma_collision_security` other than `hReg` and `hQ` at Falcon's parameters and
 bound the sum of its exact-match, salt and sampler terms below one.
+`falcon512_euf_cma_of_domainSample_measureTVDist` and
+`falcon1024_euf_cma_of_domainSample_measureTVDist` state
+`euf_cma_collision_security_of_domainSample_measureTVDist` there, with a distance `εReg` in place
+of `hReg`.
 
 ## What is not proved
 
@@ -44,10 +48,12 @@ bound the sum of its exact-match, salt and sampler terms below one.
   moment) against at most `2^-14.31` in [FGdG+25] (App. E.1); `εpp ≤ 2⁻²³⁸` (dominated by the far
   event) against `2^-(n-1)` for the coset Gaussian (GPV08 Lemma 2.10); the non-collision terms
   sum below one (`0.2291` / `0.3907`), not to a small value.
-* `hReg` is not addressed. With `idealPSF := acceptCondPSF` its law depends on the secret basis
-  through the tree, so an exact `hReg` witness exists only if all honest secret keys sharing a
-  public key induce the same law. The only `domainSample` in the repository, in
-  LatticeCryptoTest.Falcon.NonVacuity, samples with the basis.
+* `hReg` is not proved at `acceptCondPSF`: its law depends on the secret basis through the tree,
+  so an exact `hReg` witness exists only if all honest secret keys sharing a public key induce the
+  same law. `falcon512_euf_cma_of_domainSample_measureTVDist` and
+  `falcon1024_euf_cma_of_domainSample_measureTVDist` take a total-variation distance `εReg` in its
+  place, for any `domainSample` that does not see the secret key; only `εReg = 1` is witnessed, at
+  which those bounds are at least one.
 * Only exact FFT fields are covered; floating-point fields are not.
 
 ## References
@@ -602,8 +608,7 @@ on paper; that is not machine-checked.
 of the ideal sampler exactly and does not see the secret key; the law of `acceptCondPSF` depends
 on the secret basis through the tree. When honest secret keys sharing a public key induce
 different laws, `hReg` has no witness and `euf_cma_collision_security` at `acceptCondPSF` is
-vacuous. The only `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity,
-samples with the basis, so the collision term is not a hardness assumption here. -/
+vacuous. `falcon512_euf_cma_of_domainSample_measureTVDist` takes a distance in place of `hReg`. -/
 theorem falcon512_non_sis_terms_lt_one (prims : Primitives falcon512)
     (hex : prims.ExactFFT falcon512_two_mul_two_pow_fftDepth)
     (htgt : prims.fftTarget = Primitives.exactFftTarget falcon512)
@@ -631,9 +636,10 @@ at Falcon-1024**, as `falcon512_non_sis_terms_lt_one` with `pRej = 0.911` and `�
 (`0.3907` at the extremes). Conditional on `SamplerQuality a ε` and `HonestKeys` in the same way;
 `hReg` and `hQ` remain the caller's, with the same caveat: when honest secret keys sharing a
 public key induce different laws of `acceptCondPSF`, `hReg` has no witness and
-`euf_cma_collision_security` at `acceptCondPSF` is vacuous. The collision term is SIS at norm
-`2β`, which [FGdG+25] (§1.2) note is trivial at Falcon-1024, so `euf_cma_collision_security`
-gives no meaningful bound here whatever `εpp` is. -/
+`euf_cma_collision_security` at `acceptCondPSF` is vacuous
+(`falcon1024_euf_cma_of_domainSample_measureTVDist` takes a distance in place of `hReg`). The
+collision term is SIS at norm `2β`, which [FGdG+25] (§1.2) note is trivial at Falcon-1024, so
+`euf_cma_collision_security` gives no meaningful bound here whatever `εpp` is. -/
 theorem falcon1024_non_sis_terms_lt_one (prims : Primitives falcon1024)
     (hex : prims.ExactFFT falcon1024_two_mul_two_pow_fftDepth)
     (htgt : prims.fftTarget = Primitives.exactFftTarget falcon1024)
@@ -656,6 +662,101 @@ theorem falcon1024_non_sis_terms_lt_one (prims : Primitives falcon1024)
     prims hex htgt hq (ne_top_of_le_ne_top (by simp) hε) hr hkeys (by norm_num) (by norm_num)
     (falcon1024_pRejBound_le ha hε) (falcon1024_guessBound_le ha hε) hqSign hqHash hmax
     (by norm_num)
+
+/-- **EUF-CMA bound at Falcon-512 with a domain-sampler distance.**
+`euf_cma_collision_security_of_domainSample_measureTVDist` with `acceptCondPSF` as the ideal
+sampler and every attempt-level hypothesis discharged by `falcon512_non_sis_terms_lt_one`, for any
+`domainSample` within total variation `εReg` of the ideal sampler's preimage marginal at every
+honest key, at `Salt = Bytes 40`, `qSign ≤ 2^64`, `qHash ≤ 2^128`, `maxAttempts ≥ 486` and the
+forger's query bound `hQ`. `domainSample` takes only the public key, and `εReg = 1` is always a
+witness; no smaller `εReg` is proved at Falcon-512, so the `(qSign + qHash + 1) · εReg` term keeps
+the bound at least one. Conditional on `SamplerQuality a ε`, `HonestKeys` and exact FFT fields, as
+`falcon512_non_sis_terms_lt_one`. -/
+theorem falcon512_euf_cma_of_domainSample_measureTVDist (prims : Primitives falcon512)
+    (hex : prims.ExactFFT falcon512_two_mul_two_pow_fftDepth)
+    (htgt : prims.fftTarget = Primitives.exactFftTarget falcon512)
+    {a : ℝ} {ε : ℝ≥0∞} (hq : prims.SamplerQuality a ε) (ha : 2 ≤ a) (hε : ε ≤ 2⁻¹ ^ 20)
+    (hr : GenerableRelation (PublicKey falcon512) (SecretKey falcon512) (validKeyPair falcon512))
+    (hkeys : HonestKeys falcon512 hr) {qSign qHash maxAttempts : ℕ} (hqSign : qSign ≤ 2 ^ 64)
+    (hqHash : qHash ≤ 2 ^ 128) (hmax : 486 ≤ maxAttempts)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (falconRetrySignatureAlg falcon512 prims (Bytes 40) maxAttempts hr))
+    (hQ : ∀ pk, GPVHashAndSign.signHashQueryBound
+      (M := List Byte) (Salt := Bytes 40) (Range := Rq falcon512.n)
+      (S' := Bytes 40 × (Rq falcon512.n × Rq falcon512.n))
+      (α := List Byte × (Bytes 40 × (Rq falcon512.n × Rq falcon512.n))) (oa := adv.main pk)
+      (qSign := qSign) (qHash := qHash))
+    (domainSample : PublicKey falcon512 → ProbComp (Rq falcon512.n × Rq falcon512.n))
+    (εReg : ℝ) (hεReg : 0 ≤ εReg)
+    (hDist : ∀ pk sk, (pk, sk) ∈ support hr.gen →
+      letI : MeasurableSpace (Rq falcon512.n × Rq falcon512.n) := ⊤
+      measureTVDist (domainSample pk) (($ᵗ (Rq falcon512.n) : ProbComp (Rq falcon512.n)) >>=
+        (acceptCondPSF falcon512 prims).trapdoorSample pk sk) ≤ εReg) :
+    SignatureAlg.unforgeableAdvantage
+        (GPVHashAndSign.runtime (Range := Rq falcon512.n) (List Byte) (Bytes 40)) adv ≤
+      SIS.advantage (ntruPSFCollisionProblem falcon512 prims hr)
+          (GPVHashAndSign.reduction (acceptCondPSF falcon512 prims) hr (List Byte) (Bytes 40)
+            (GPVHashAndSign.appendForgeQuery (acceptCondPSF falcon512 prims) hr (List Byte)
+              (Bytes 40) ⟨adv.main⟩)
+            domainSample) +
+        ((qSign + (qHash + 1) : ℕ) : ℝ≥0∞) * (ENNReal.ofReal εReg + 2⁻¹ ^ 238) +
+        GPVHashAndSign.collisionBound (Bytes 40) qSign (qHash + 1) +
+        ENNReal.ofReal (qSign * (0 / (1 - 91 / 100) + (91 / 100) ^ maxAttempts)) := by
+  obtain ⟨hT, hRej, hRes, hCor, hG, -⟩ :=
+    falcon512_non_sis_terms_lt_one prims hex htgt hq ha hε hr hkeys (maxAttempts := maxAttempts)
+      hqSign hqHash hmax
+  exact euf_cma_collision_security_of_domainSample_measureTVDist falcon512 prims (Bytes 40) hr qSign
+    qHash maxAttempts 0 (91 / 100) le_rfl (by norm_num) (by norm_num) (2⁻¹ ^ 238) adv
+    (signAttempt falcon512 prims) (acceptCondPSF falcon512 prims) (fun _ _ => rfl) (fun _ => rfl)
+    hCor domainSample εReg hεReg hDist hT hRej hRes hQ hG
+
+/-- **EUF-CMA bound at Falcon-1024 with a domain-sampler distance.**
+`euf_cma_collision_security_of_domainSample_measureTVDist` with `acceptCondPSF` as the ideal
+sampler and every attempt-level hypothesis discharged by `falcon1024_non_sis_terms_lt_one`, for any
+`domainSample` within total variation `εReg` of the ideal sampler's preimage marginal at every
+honest key, at `Salt = Bytes 40`, `qSign ≤ 2^64`, `qHash ≤ 2^128`, `maxAttempts ≥ 486` and the
+forger's query bound `hQ`. `domainSample` takes only the public key, and `εReg = 1` is always a
+witness; no smaller `εReg` is proved at Falcon-1024, so the `(qSign + qHash + 1) · εReg` term keeps
+the bound at least one. Conditional on `SamplerQuality a ε`, `HonestKeys` and exact FFT fields, as
+`falcon1024_non_sis_terms_lt_one`. The collision term is SIS at norm `2β`, which [FGdG+25]
+(§1.2) note is trivial at Falcon-1024. -/
+theorem falcon1024_euf_cma_of_domainSample_measureTVDist (prims : Primitives falcon1024)
+    (hex : prims.ExactFFT falcon1024_two_mul_two_pow_fftDepth)
+    (htgt : prims.fftTarget = Primitives.exactFftTarget falcon1024)
+    {a : ℝ} {ε : ℝ≥0∞} (hq : prims.SamplerQuality a ε) (ha : 2 ≤ a) (hε : ε ≤ 2⁻¹ ^ 20)
+    (hr : GenerableRelation (PublicKey falcon1024) (SecretKey falcon1024) (validKeyPair falcon1024))
+    (hkeys : HonestKeys falcon1024 hr) {qSign qHash maxAttempts : ℕ} (hqSign : qSign ≤ 2 ^ 64)
+    (hqHash : qHash ≤ 2 ^ 128) (hmax : 486 ≤ maxAttempts)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (falconRetrySignatureAlg falcon1024 prims (Bytes 40) maxAttempts hr))
+    (hQ : ∀ pk, GPVHashAndSign.signHashQueryBound
+      (M := List Byte) (Salt := Bytes 40) (Range := Rq falcon1024.n)
+      (S' := Bytes 40 × (Rq falcon1024.n × Rq falcon1024.n))
+      (α := List Byte × (Bytes 40 × (Rq falcon1024.n × Rq falcon1024.n))) (oa := adv.main pk)
+      (qSign := qSign) (qHash := qHash))
+    (domainSample : PublicKey falcon1024 → ProbComp (Rq falcon1024.n × Rq falcon1024.n))
+    (εReg : ℝ) (hεReg : 0 ≤ εReg)
+    (hDist : ∀ pk sk, (pk, sk) ∈ support hr.gen →
+      letI : MeasurableSpace (Rq falcon1024.n × Rq falcon1024.n) := ⊤
+      measureTVDist (domainSample pk) (($ᵗ (Rq falcon1024.n) : ProbComp (Rq falcon1024.n)) >>=
+        (acceptCondPSF falcon1024 prims).trapdoorSample pk sk) ≤ εReg) :
+    SignatureAlg.unforgeableAdvantage
+        (GPVHashAndSign.runtime (Range := Rq falcon1024.n) (List Byte) (Bytes 40)) adv ≤
+      SIS.advantage (ntruPSFCollisionProblem falcon1024 prims hr)
+          (GPVHashAndSign.reduction (acceptCondPSF falcon1024 prims) hr (List Byte) (Bytes 40)
+            (GPVHashAndSign.appendForgeQuery (acceptCondPSF falcon1024 prims) hr (List Byte)
+              (Bytes 40) ⟨adv.main⟩)
+            domainSample) +
+        ((qSign + (qHash + 1) : ℕ) : ℝ≥0∞) * (ENNReal.ofReal εReg + 2⁻¹ ^ 230) +
+        GPVHashAndSign.collisionBound (Bytes 40) qSign (qHash + 1) +
+        ENNReal.ofReal (qSign * (0 / (1 - 911 / 1000) + (911 / 1000) ^ maxAttempts)) := by
+  obtain ⟨hT, hRej, hRes, hCor, hG, -⟩ :=
+    falcon1024_non_sis_terms_lt_one prims hex htgt hq ha hε hr hkeys (maxAttempts := maxAttempts)
+      hqSign hqHash hmax
+  exact euf_cma_collision_security_of_domainSample_measureTVDist falcon1024 prims (Bytes 40) hr
+    qSign qHash maxAttempts 0 (911 / 1000) le_rfl (by norm_num) (by norm_num) (2⁻¹ ^ 230) adv
+    (signAttempt falcon1024 prims) (acceptCondPSF falcon1024 prims) (fun _ _ => rfl) (fun _ => rfl)
+    hCor domainSample εReg hεReg hDist hT hRej hRes hQ hG
 
 end Falcon
 

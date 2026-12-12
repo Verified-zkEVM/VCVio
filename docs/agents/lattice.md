@@ -183,6 +183,11 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   precision gap is proved for the floating-point sampler, and the collision term is a hardness
   assumption only when the domain sampler `domainSample` needs no trapdoor. The module
   docstring's *What the bounds give at Falcon's parameters* has the details.
+  `euf_cma_collision_security_of_domainSample_measureTVDist` and, in `GuessBound.lean`,
+  `falcon512_euf_cma_of_domainSample_measureTVDist` and
+  `falcon1024_euf_cma_of_domainSample_measureTVDist` state the collision bound with a distance in
+  place of the regularity hypothesis; only distance 1 is proved at Falcon's parameters, at which
+  the bound is at least one.
 - `LatticeCrypto/Falcon/Coset.lean`: the coset condition `s₁ + s₂ · h = c` of the trapdoor
   sampler, from the lattice-point condition `LandsOnLattice` and the key relations; the bound on
   sampled coefficients `SampledCoeffsLe`.

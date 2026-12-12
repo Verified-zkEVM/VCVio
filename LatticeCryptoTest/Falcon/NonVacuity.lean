@@ -52,6 +52,9 @@ rejection loop, and pins the numbers the attempt-level frontier produces there.
   `euf_cma_collision_security_ntruSIS` holds jointly at this instance, with the guessing bound
   at its only proved value `εpp = 1`. There the exact-match term is `qSign + qHash + 1`, so the
   instance shows that the hypotheses are consistent, not that the bound is below one.
+* `toy_euf_cma_collision_security_of_domainSample_measureTVDist`: every hypothesis of
+  `euf_cma_collision_security_of_domainSample_measureTVDist` holds jointly at this instance, at
+  `εReg = 0` (`toy_hDist`) and `εpp = 1`; the bound is again at least one.
 
 ## What is not claimed
 
@@ -792,5 +795,46 @@ theorem toy_euf_cma_collision_security_ntruSIS
     toy_attemptTransport toy_attemptRejectBound toy_idealAttemptResamples hQ
     (idealSamplerGuessBound_one toyP toyHr toyIdealPSF)
   simpa only [zero_div, zero_add, mul_one] using h
+
+/-- The distance hypothesis of `euf_cma_collision_security_of_domainSample_measureTVDist` at
+`εReg = 0`: `toyDomainSample` is the ideal sampler's preimage marginal. -/
+theorem toy_hDist : ∀ pk sk, (pk, sk) ∈ support toyHr.gen →
+    letI : MeasurableSpace (Rq toyP.n × Rq toyP.n) := ⊤
+    measureTVDist (toyDomainSample pk)
+      (($ᵗ (Rq toyP.n) : ProbComp (Rq toyP.n)) >>= toyIdealPSF.trapdoorSample pk sk) ≤ 0 :=
+  fun _ _ _ => by
+    let : MeasurableSpace (Rq toyP.n × Rq toyP.n) := ⊤
+    exact le_of_eq (measureTVDist_self _)
+
+/-- **The distance form, instantiated.** Every hypothesis of
+`Falcon.euf_cma_collision_security_of_domainSample_measureTVDist` is discharged at this key, at
+`εReg = 0` and `εpp = 1`, and nothing is assumed beyond the forger's query bound. As for
+`toy_euf_cma_collision_security_ntruSIS`, the exact-match term `qSign + qHash + 1` keeps the bound
+at least one. -/
+theorem toy_euf_cma_collision_security_of_domainSample_measureTVDist
+    (Salt : Type) [DecidableEq Salt] [SampleableType Salt] [Fintype Salt] [Nonempty Salt]
+    (qSign qHash maxAttempts : ℕ)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (falconRetrySignatureAlg toyP toyPrims Salt maxAttempts toyHr))
+    (hQ : ∀ pk, GPVHashAndSign.signHashQueryBound
+      (M := List Byte) (Salt := Salt) (Range := Rq toyP.n)
+      (S' := Salt × (Rq toyP.n × Rq toyP.n))
+      (α := List Byte × (Salt × (Rq toyP.n × Rq toyP.n))) (oa := adv.main pk)
+      (qSign := qSign) (qHash := qHash)) :
+    SignatureAlg.unforgeableAdvantage
+        (GPVHashAndSign.runtime (Range := Rq toyP.n) (List Byte) Salt) adv ≤
+      SIS.advantage (ntruPSFCollisionProblem toyP toyPrims toyHr)
+          (GPVHashAndSign.reduction toyIdealPSF toyHr (List Byte) Salt
+            (GPVHashAndSign.appendForgeQuery toyIdealPSF toyHr (List Byte) Salt ⟨adv.main⟩)
+            toyDomainSample) +
+        ((qSign + (qHash + 1) : ℕ) : ENNReal) +
+        GPVHashAndSign.collisionBound Salt qSign (qHash + 1) +
+        ENNReal.ofReal (qSign * (80 / 81 : ℝ) ^ maxAttempts) := by
+  have h := euf_cma_collision_security_of_domainSample_measureTVDist toyP toyPrims Salt toyHr qSign
+    qHash maxAttempts 0 (80 / 81) le_rfl (by norm_num) (by norm_num) 1 adv
+    (signAttempt toyP toyPrims) toyIdealPSF (fun _ _ => rfl) (fun _ => rfl) toy_correctAt
+    toyDomainSample 0 le_rfl toy_hDist toy_attemptTransport toy_attemptRejectBound
+    toy_idealAttemptResamples hQ (idealSamplerGuessBound_one toyP toyHr toyIdealPSF)
+  simpa only [zero_div, zero_add, mul_one, ENNReal.ofReal_zero] using h
 
 end Falcon.NonVacuity
