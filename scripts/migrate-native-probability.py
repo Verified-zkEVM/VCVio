@@ -4,6 +4,10 @@
 Usage:
   uv run --no-project --python 3.12 python scripts/migrate-native-probability.py [--dry-run] PATH...
 
+Use --from-tag OLD --to-tag NEW to apply only the upgrades of the releases after OLD up to
+NEW: the import moves in each release's note `docs/upgrades/<tag>.md` and the source rewrites
+`CODE_MIGRATIONS` registers for it.
+
 Each PATH is a Lean file or a directory searched recursively for `*.lean`. Files are rewritten
 in place unless `--dry-run` is given, in which case a unified diff is printed instead.
 
@@ -38,6 +42,7 @@ import difflib
 import re
 import sys
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 from lean_source_tokens import token_matches
 
@@ -1259,7 +1264,8 @@ IMPORT_LINE = re.compile(
 )
 
 
-def rewrite_imports(text: str) -> str:
+def rewrite_imports(text: str, modules: dict[str, list[str]] = MODULES,
+                    code_lines: set[int] | None = None) -> str:
     """Expand old imports in place, preserving visibility, meta imports and `import all`."""
     lines = text.split("\n")
     moves = []
@@ -1268,13 +1274,13 @@ def rewrite_imports(text: str) -> str:
     slots: dict[tuple[str, str], tuple[int, int]] = {}
     for i, line in enumerate(lines):
         match = IMPORT_LINE.fullmatch(line)
-        if not match:
+        if not match or (code_lines is not None and i not in code_lines):
             continue
         module = match["module"]
         kind = " ".join(match["kind"].split())
         public = bool(match["public"])
-        if module in MODULES:
-            moves.append((i, kind, public, MODULES[module]))
+        if module in modules:
+            moves.append((i, kind, public, modules[module]))
         elif public or (module, kind) not in slots:
             slots[module, kind] = (i, 0)
     if not moves:
@@ -1354,6 +1360,118 @@ def migrate(text: str, path: str, report: Report) -> str:
     return text
 
 
+def migrate_436_names(text: str, report: Report, path: str) -> str:
+    """Repair the finite-sum lemma and flag tactic or field syntax needing elaboration."""
+    old = "MeasureTheory.Measure.etvDist_eq_sum_tsub"
+    new = "MeasureTheory.Measure.statEDist_eq_sum_tsub"
+    edits = []
+    for token in token_matches(text):
+        start = token.start()
+        if start and text[start - 1] == "`" and text[max(0, start - 2):start] != "``":
+            continue
+        if token[0].removeprefix("_root_.") == old:
+            edits.append((start, token.end(), token[0].replace(old, new)))
+        elif token[0] == "vcgen":
+            report.add(path, text, start, "use pvcgen for the VCVio driver and vcgen for Lean's core tactic")
+        elif token[0] == "etvDist" and text[max(0, start - 2):start] == ").":
+            report.add(path, text, start, "if the receiver is a measure using VCVio's event distance, use .statEDist")
+    for start, end, replacement in reversed(edits):
+        text = text[:start] + replacement + text[end:]
+    report_stat_distance(text, report, path)
+    return text
+
+
+# Source rewrites a release needs besides its import moves, keyed by the release's tag.
+CODE_MIGRATIONS: dict[str, Callable[[str, Report, str], str]] = {
+    "v4.35.0": rewrite_legacy_events,
+    "v4.36.0": migrate_436_names,
+}
+
+UPGRADE_NOTES = Path(__file__).resolve().parent.parent / "docs" / "upgrades"
+NOTE_TITLE = re.compile(r"# (\S+) → (\S+)")
+IMPORT_ROW = re.compile(r"\| `([^`]+)` \| (.+?) \|")
+MODULE_CELL = re.compile(r"`[^`]+`(?:, `[^`]+`)*")
+
+
+class Release(NamedTuple):
+    """A tagged snapshot with the import changes its upgrade note records."""
+
+    tag: str
+    moved: dict[str, list[str]]
+    removed: dict[str, str]
+
+
+def read_import_table(note: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """Read the `## Imports` table of an upgrade note.
+
+    A row maps a module to its destination modules, or to the action to take when it has none."""
+    moved: dict[str, list[str]] = {}
+    removed: dict[str, str] = {}
+    row_index = None
+    for number, line in enumerate(note.read_text(encoding="utf-8").split("\n"), 1):
+        if line.startswith("## "):
+            row_index = 0 if line == "## Imports" else None
+            continue
+        if row_index is None or not line.startswith("|"):
+            continue
+        row_index += 1
+        if row_index <= 2:  # header and delimiter rows
+            continue
+        row = IMPORT_ROW.fullmatch(line)
+        if row is None or row[1] in moved or row[1] in removed:
+            raise ValueError(f"{note}:{number}: expected a new row | `Module` | destinations or action |")
+        if MODULE_CELL.fullmatch(row[2]):
+            moved[row[1]] = re.findall(r"`([^`]+)`", row[2])
+        else:
+            removed[row[1]] = row[2]
+    return moved, removed
+
+
+def read_releases(directory: Path = UPGRADE_NOTES) -> list[Release]:
+    """Return the tagged snapshots in release order, the first one with no changes.
+
+    The note `<tag>.md` for each later snapshot is titled `# <previous tag> → <tag>`."""
+    previous: dict[str, str] = {}
+    for note in directory.glob("v*.md"):
+        title = NOTE_TITLE.fullmatch(note.read_text(encoding="utf-8").split("\n", 1)[0])
+        if title is None or title[2] != note.stem:
+            raise ValueError(f"{note}: the first line must be `# <previous tag> → {note.stem}`")
+        previous[note.stem] = title[1]
+    following = {old: new for new, old in previous.items()}
+    first = [tag for tag in following if tag not in previous]
+    releases = [Release(first[0], {}, {})] if len(first) == 1 else []
+    while releases and releases[-1].tag in following:
+        tag = following[releases[-1].tag]
+        releases.append(Release(tag, *read_import_table(directory / f"{tag}.md")))
+    if len(following) != len(previous) or len(releases) != len(previous) + 1:
+        raise ValueError(f"{directory}: the note titles do not chain the tags into one sequence")
+    return releases
+
+
+def migrate_tags(text: str, path: str, report: Report, releases: list[Release]) -> str:
+    """Apply the migrations of the given releases, in release order."""
+    for release in releases:
+        if release.tag in CODE_MIGRATIONS:
+            text = CODE_MIGRATIONS[release.tag](text, report, path)
+        if not release.moved and not release.removed:
+            continue
+        # Ignore import examples inside comments and multi-line string literals.
+        import_offsets = {m.start() for m in token_matches(text) if m[0] == "import"}
+        code_lines = set()
+        offset = 0
+        for i, line in enumerate(text.split("\n")):
+            match = IMPORT_LINE.fullmatch(line)
+            if match and offset + line.index("import") in import_offsets:
+                code_lines.add(i)
+                old = match["module"]
+                if old in release.removed:
+                    report.add(path, text, offset, f"{old} was removed in {release.tag}. "
+                               f"{release.removed[old]} See docs/upgrades/{release.tag}.md")
+            offset += len(line) + 1
+        text = rewrite_imports(text, release.moved, code_lines)
+    return text
+
+
 def lean_files(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for p in map(Path, paths):
@@ -1368,12 +1486,28 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("paths", nargs="+")
     parser.add_argument("--dry-run", action="store_true", help="print a diff instead of writing")
+    parser.add_argument("--from-tag", help="toolchain tag used before the repin")
+    parser.add_argument("--to-tag", help="toolchain tag selected by the repin")
     args = parser.parse_args(argv)
+    releases = None
+    if args.from_tag is not None or args.to_tag is not None:
+        try:
+            snapshots = read_releases()
+        except ValueError as error:
+            parser.error(str(error))
+        tags = [release.tag for release in snapshots]
+        if args.from_tag not in tags or args.to_tag not in tags:
+            parser.error("supply both --from-tag and --to-tag from: " + ", ".join(tags))
+        first, last = tags.index(args.from_tag), tags.index(args.to_tag)
+        if first > last:
+            parser.error("--to-tag precedes --from-tag")
+        releases = snapshots[first + 1:last + 1]
     report = Report()
     changed = 0
     for path in lean_files(args.paths):
         old = path.read_text()
-        new = migrate(old, str(path), report)
+        new = (migrate(old, str(path), report) if releases is None else
+               migrate_tags(old, str(path), report, releases))
         if new == old:
             continue
         changed += 1
