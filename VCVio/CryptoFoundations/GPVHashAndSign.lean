@@ -23,6 +23,7 @@ public import VCVio.CryptoFoundations.GPVHashAndSign.Reservoir
 public import VCVio.CryptoFoundations.GPVHashAndSign.Security
 public import VCVio.CryptoFoundations.GPVHashAndSign.AppendQuery
 public import VCVio.CryptoFoundations.GPVHashAndSign.SamplerTransport
+public import VCVio.CryptoFoundations.GPVHashAndSign.DomainSamplerTransport
 
 /-!
 # GPV Hash-and-Sign Framework
@@ -77,11 +78,17 @@ The proof decomposes into:
   exact-match term, salt-collision term) for every adversary obeying the query bound.
 - `GPVHashAndSign.euf_cma_collision_bound_of_queryBound`: the closed collision-style bound, with
   the exact-match term priced by the trapdoor guessing probability.
+- `GPVHashAndSign.euf_cma_collision_bound_of_domainSample_measureTVDist`: a collision-style bound
+  that takes a total-variation distance `ε` between the domain sampler and the trapdoor sampler's
+  preimage marginal in place of exact regularity, and a pointwise guessing bound `δ` for the
+  exact-match term; `ε` and `δ` are paid once per signing or random-oracle query of the compiled
+  adversary, `qSign + qHash + 1` in all.
 
-Both discharge the random-oracle convention `ForgesQueriedPoint` by the append-forgery-query
-compiler at one extra hash query; the `ForgesQueriedPoint`-hypothesis forms
-`GPVHashAndSign.euf_cma_split_bound` / `GPVHashAndSign.euf_cma_collision_bound` are the
-primitives they chain through.
+All three discharge the random-oracle convention `ForgesQueriedPoint` by the append-forgery-query
+compiler at one extra hash query. The first two chain through the `ForgesQueriedPoint`-hypothesis
+forms `GPVHashAndSign.euf_cma_split_bound` / `GPVHashAndSign.euf_cma_collision_bound`; the third
+through the per-key lemmas `GPVHashAndSign.gpv_perKey_distinct_le_collision`,
+`GPVHashAndSign.gpv_perKey_exactMatch_le_reservoir` and the domain-sampler transport.
 
 ## References
 
@@ -101,6 +108,8 @@ experiment), `CollisionTelescope`, `Factorization`, `GameRuns`, `TapeFactorizati
 `TrapCount`, `EmbedIndex`, `TrapProjection` (trapdoor-recording run projections),
 `Reservoir` (the reservoir extraction for the exact-match branch), `Security` (the headline
 EUF-CMA bounds), `AppendQuery` (the append-forgery-query compiler discharging
-`ForgesQueriedPoint`), and `SamplerTransport` (the adaptive trapdoor-sampler-swap accumulation).
+`ForgesQueriedPoint`), `SamplerTransport` (the adaptive trapdoor-sampler-swap accumulation), and
+`DomainSamplerTransport` (the domain-sampler swap on the combined run and the distance form of
+the collision bound).
 This umbrella module re-exports all of them.
 -/

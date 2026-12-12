@@ -54,49 +54,54 @@ noncomputable def trapdoorGuessingProbability : ℝ≥0∞ :=
   ⨆ pksk ∈ support hr.gen, ⨆ y : Range, ⨆ x : Domain,
     Pr{let z ← psf.trapdoorSample pksk.1 pksk.2 y}[z = x]
 
+/-- **Per-key guessing bound.** At a fixed key pair, if every output mass of the trapdoor sampler
+is at most `δ`, then any function `A` of the target reproduces the hidden preimage
+`x ← trapdoorSample pk sk y` of a uniform target `y` with probability at most `δ`:
+`∑ₓ Pr[trap = x] · Pr[A y = x] ≤ δ · 1` for every `y`. -/
+theorem prEvent_programmedPreimage_le_of_prEvent_trapdoorSample_le [DecidableEq Domain]
+    {pk : PK} {sk : SK} {δ : ℝ≥0∞}
+    (h : ∀ (y : Range) (x : Domain), Pr{let z ← psf.trapdoorSample pk sk y}[z = x] ≤ δ)
+    (A : Range → ProbComp Domain) :
+    Pr{let z ← (do
+      let y ← ($ᵗ Range : ProbComp Range)
+      let x ← psf.trapdoorSample pk sk y
+      let x' ← A y
+      pure (decide (x' = x)) : ProbComp Bool)}[z = true] ≤ δ := by
+  refine prEvent_bind_le_of_forall_le _ _ _ fun y => ?_
+  have hinner : ∀ x : Domain,
+      Pr{let z ← A y >>= fun x' => pure (decide (x' = x))}[z = true] = Pr{let z ← A y}[z = x] := by
+    intro x
+    rw [OracleComp.prEvent_bind_eq_tsum]
+    refine (tsum_eq_single x fun x' hx' => ?_).trans (by simp)
+    simp [hx']
+  calc Pr{let z ← (psf.trapdoorSample pk sk y >>= fun x =>
+        A y >>= fun x' => pure (decide (x' = x)))}[z = true]
+      = ∑' x : Domain, Pr{let z ← psf.trapdoorSample pk sk y}[z = x] * Pr{let z ← A y}[z = x] := by
+        rw [OracleComp.prEvent_bind_eq_tsum]
+        exact tsum_congr fun x => by rw [hinner]
+    _ ≤ ∑' x : Domain, δ * Pr{let z ← A y}[z = x] :=
+        tsum_le_tsum fun x => mul_le_mul' (h y x) le_rfl
+    _ = δ * ∑' x : Domain, Pr{let z ← A y}[z = x] := ENNReal.tsum_mul_left
+    _ ≤ δ * 1 := mul_le_mul' le_rfl (OracleComp.tsum_prEvent_le_one _)
+    _ = δ := mul_one _
+
 /-- **Guessing-probability bound for the programmed-preimage experiment.**  The hidden
 preimage `x ← trapdoorSample pk sk y` is drawn after the adversary's view `(pk, y)` is fixed
 and is never revealed, so any adversary's chance of reproducing it exactly is at most the
-sampler's largest pointwise mass: `∑ₓ Pr[trap = x] · Pr[adv = x] ≤ (⨆ₓ Pr[trap = x]) · 1`,
+sampler's largest pointwise mass (`prEvent_programmedPreimage_le_of_prEvent_trapdoorSample_le`),
 averaged over honest keys and targets. -/
 theorem programmedPreimageAdvantage_le_trapdoorGuessingProbability [DecidableEq Domain]
     (adversary : ProgrammedPreimageAdversary
       (PK := PK) (Domain := Domain) (Range := Range)) :
     programmedPreimageAdvantage (psf := psf) (hr := hr) adversary ≤
       trapdoorGuessingProbability psf hr := by
-  classical
   unfold programmedPreimageAdvantage programmedPreimageExperiment
   rw [← prEvent_eq_evalDist_singleton]
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun pksk hmem => ?_
   obtain ⟨pk, sk⟩ := pksk
-  refine prEvent_bind_le_of_forall_le _ _ _ fun y => ?_
-  have hinner : ∀ x : Domain,
-      Pr{let z ← adversary pk y >>= fun x' => pure (decide (x' = x))}[z = true]
-        = Pr{let z ← adversary pk y}[z = x] := by
-    intro x
-    rw [OracleComp.prEvent_bind_eq_tsum]
-    refine (tsum_eq_single x fun x' hx' => ?_).trans (by simp)
-    simp [hx']
-  calc Pr{let z ← (psf.trapdoorSample pk sk y >>= fun x =>
-        adversary pk y >>= fun x' => pure (decide (x' = x)))}[z = true]
-      = ∑' x : Domain, Pr{let z ← psf.trapdoorSample pk sk y}[z = x] *
-          Pr{let z ← adversary pk y}[z = x] := by
-        rw [OracleComp.prEvent_bind_eq_tsum]
-        exact tsum_congr fun x => by rw [hinner]
-    _ ≤ ∑' x : Domain, (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) *
-          Pr{let z ← adversary pk y}[z = x] :=
-        tsum_le_tsum fun x => mul_le_mul'
-          (le_iSup (fun z => Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) x) le_rfl
-    _ = (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z])
-          * ∑' x : Domain, Pr{let z ← adversary pk y}[z = x] := ENNReal.tsum_mul_left
-    _ ≤ (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) * 1 :=
-        mul_le_mul' le_rfl (OracleComp.tsum_prEvent_le_one _)
-    _ = ⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z] := mul_one _
-    _ ≤ trapdoorGuessingProbability psf hr := by
-        unfold trapdoorGuessingProbability
-        refine iSup_le fun z => ?_
-        exact le_iSup_of_le (pk, sk) (le_iSup_of_le hmem (le_iSup_of_le y
-          (le_iSup (fun x => Pr{let z ← psf.trapdoorSample pk sk y}[z = x]) z)))
+  exact prEvent_programmedPreimage_le_of_prEvent_trapdoorSample_le psf (fun y x =>
+    le_iSup_of_le (pk, sk) (le_iSup_of_le hmem (le_iSup_of_le y
+      (le_iSup (fun x => Pr{let z ← psf.trapdoorSample pk sk y}[z = x]) x)))) (adversary pk)
 
 /-- Hypothesis form of the guessing-probability bound: a uniform pointwise bound `ε` on the
 trapdoor sampler's output masses at honestly generated keys bounds every programmed-preimage
