@@ -108,9 +108,11 @@ SLH-DSA adapters remain in HashSig and consume these implementations directly.
 
 `lake exe algorithm_tests` runs the pure regressions and checks the pinned shared corpus in
 `VCVioTest/Algorithms/HashVectors/`. It also runs the leanSeal known-answer tests against the
-vendored vectors in `VCVioTest/PointerChainPuzzle/LeanSealVectors/`. `slhdsa_primitive_tests` checks the scheme's address
-boundary and twelve profile fingerprints. The corpus split preserves the input/output bytes,
-source hashes and evidence classifications; it does not regenerate expected answers.
+vendored vectors in `VCVioTest/PointerChainPuzzle/LeanSealVectors/`, and the ideal K-PKE
+decryption round trip at ML-KEM-512 in `LatticeCryptoTest/MLKEM/SecurityINDCPA.lean`.
+`slhdsa_primitive_tests` checks the scheme's address boundary and twelve profile fingerprints.
+The corpus split preserves the input/output bytes, source hashes and evidence classifications; it
+does not regenerate expected answers.
 
 ## Documentation checks
 
