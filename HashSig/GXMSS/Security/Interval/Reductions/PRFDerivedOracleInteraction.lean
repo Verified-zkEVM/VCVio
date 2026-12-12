@@ -63,6 +63,17 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
             (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0 from trivial))
   · trivial
 
+/-- At an inactive epoch one signing call makes no function query. -/
+theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (epoch : Fin (2 ^ h)) (message : M) (hinactive : ¬ Epoch.IsActive I epoch) :
+    IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) 0 := by
+  unfold oracleSign
+  simp only [hinactive, ↓reduceIte]
+  trivial
+
 /-- With the function queries answered by the real PRF at `key`, `oracleSign` under the secret
 key that `key` stands for is the signer of the PRF-derived scheme. -/
 theorem oracleSign_real
@@ -169,9 +180,9 @@ theorem prfRealExperiment_prfReduction [DecidableEq H]
   rfl
 
 /-- If the adversary makes at most `qs` signing queries, `prfReduction` makes at most
-`functionQueryCount I v qs budget` function queries: the setup queries and `budget` for each
-signing query. Every signing query is charged, although one at a used or inactive epoch makes
-no function query. -/
+`functionQueryCount I v qs budget` function queries: the setup queries and `budget` for each of
+at most `min qs I.length` signing queries. Only the first signing query at an active epoch makes
+function queries. A signing query at a used or inactive epoch makes none. -/
 theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
@@ -190,10 +201,18 @@ theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     ((isQueryBoundP_map_iff _ _ _).mpr
       (keyMaterialQueries_bound (M := M) I projection).isQueryBoundP)
   intro keys _
+  have hcard : (Finset.Icc I.first I.last).card = I.length := by
+    have hordered := Fin.le_def.mp I.ordered
+    rw [Fin.card_Icc, Interval.length]
+    omega
   have hrun := isQueryBoundP_bind
-    (SyncSignatureAlg.PRFSimulation.signingHandler_run_query_bound
-      (oracleScheme hash enc projection budget I) keys.2 budget qs
-      (fun ep msg => (oracleSign_bound hash enc projection budget I keys.2 ep msg).isQueryBoundP)
+    (SyncSignatureAlg.PRFSimulation.signingHandler_run_query_bound_min
+      (oracleScheme hash enc projection budget I) keys.2 budget qs (Finset.Icc I.first I.last)
+      (fun ep msg => by
+        split_ifs with hactive
+        · exact (oracleSign_bound hash enc projection budget I keys.2 ep msg).isQueryBoundP
+        · exact (oracleSign_bound_of_not_isActive hash enc projection budget I keys.2 ep msg
+            (fun hep => hactive (Finset.mem_Icc.mpr hep))).isQueryBoundP)
       (adv.forge keys.1) (hbound keys.1) SyncSignatureAlg.emptyHistory)
     (fun outcome _ => (show IsQueryBoundP
       (pure (keys.1, outcome.1, outcome.2) : OracleComp
@@ -201,7 +220,7 @@ theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
           (SyncSignatureAlg.ExperimentResult (PublicKey PP H) (Fin (2 ^ h)) M
             (Signature R H h v)))
       (fun query => query.isRight = true) 0 from trivial))
-  rw [Nat.add_zero] at hrun
+  rw [Nat.add_zero, hcard] at hrun
   exact hrun
 
 end GXMSS.Interval.PRFDerived.Unforgeability

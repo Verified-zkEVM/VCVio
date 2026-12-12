@@ -297,9 +297,10 @@ theorem randgenPRFReduction_advantage_fullRange [DecidableEq H] [DecidableEq M]
   rw [← randgenPRFReduction_fullRange]
   exact advantage prf _ GXMSS.Interval.PRFDerived.Query.complete_injective _
 
-/-- One seed, every complete-tree start and the full retry budget of every signing request. -/
+/-- One seed, every complete-tree start and the full retry budget for each of at most
+`min qs (2 ^ h)` signing requests: only the first request at an epoch runs the signer. -/
 @[expose] def functionQueryCount (h v qs budget : ℕ) : ℕ :=
-  1 + 2 ^ h * v + qs * budget
+  1 + 2 ^ h * v + min qs (2 ^ h) * budget
 
 /-- Full range removes all frontier calls from the named interval count, including height zero. -/
 theorem functionQueryCount_fullRange (h v qs budget : ℕ) :
@@ -307,8 +308,9 @@ theorem functionQueryCount_fullRange (h v qs budget : ℕ) :
         (Interval.full h) v qs budget = functionQueryCount h v qs budget := by
   exact GXMSS.Interval.PRFDerived.Unforgeability.functionQueryCount_full h v qs budget
 
-/-- The cap counts setup once and allows a full retry budget per signing request.
-Repeated requests at an already used epoch issue no retry queries. -/
+/-- The cap counts setup once and a full retry budget for the first signing request at each
+epoch, of which there are at most `min qs (2 ^ h)`. Repeated requests at an already used epoch
+issue no retry queries. -/
 theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)

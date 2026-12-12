@@ -123,14 +123,15 @@ adds one native PRF advantage to the interval bound. Its used-frontier theorem r
 the actual public-seed distribution, uniform chain starts and uniform retry randomizers.
 It requires uniform filler digests when the interval has a frontier node.
 The four-law corollary applies a global filler law to any interval. The function-query cap
-is `1 + L*v + F + qs*K`, where `F` is the frontier cardinality. Eager retry
-suffixes are charged even after an earlier success. This counts function calls,
+is `1 + L*v + F + min(qs,L)*K`, where `F` is the frontier cardinality. Only the
+first signing request at an active epoch makes function queries. Its eager retry suffixes
+are charged even after an earlier success. This counts function calls,
 including repeats, rather than distinct cache misses or running time.
 
 [`Security/PRFDerivedUnforgeability.lean`](../../HashSig/GXMSS/Security/PRFDerivedUnforgeability.lean)
 proves the complete endpoint on its original three-family domain. The actual
 full-range interaction never queries a filler coordinate. This supports the
-three-law idealization and function-query cap `1 + N*v + qs*K` without a filler
+three-law idealization and function-query cap `1 + N*v + min(qs,N)*K` without a filler
 law or a security assumption about an arbitrary extended PRF.
 [`PRF/DomainTransport.lean`](../../VCVio/CryptoFoundations/PRF/DomainTransport.lean)
 preserves the actual key sampler and the query budget. At every input in the
