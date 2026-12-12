@@ -271,10 +271,6 @@ that doc for the churn classes to watch at each toolchain bump.
 lake exe cache get && lake build
 ```
 
-Scheduled and manually dispatched builds run `lake env leanchecker --fresh` on each of the six
-default roots after compilation. Each root has its own job, summary and elapsed time. A failed
-root can be retried independently.
-
 `lake build` builds the six proof libraries (the default targets); `lake build VCVio` is
 the fast path for framework-only work. `./scripts/validate.sh` runs the fast per-PR CI checks
 locally in CI's order (build and warning budget, umbrella check, remaining boundary checks, style
@@ -353,6 +349,13 @@ axiom. `uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.p
 checker, which rejects these routes in every Lean file the repository tracks, outside comments.
 Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
 builds the option name at run time.
+
+Scheduled and manually dispatched builds also run `lake env leanchecker --fresh` on `ToMathlib`,
+`VCVio`, `LatticeCrypto` and `Extern`: a fresh kernel checks every declaration of the root and its
+imports from the built oleans, whatever route added it. Each root has its own job, summary and
+elapsed time, and a failed root can be retried independently. `HashSig` and `Examples` import the
+SHAKE-128s proofs, and a standard hosted runner has not completed their replay. A manual run can
+ask for them through a workflow input; that job may fail without failing the run.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the

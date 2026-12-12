@@ -16,6 +16,10 @@ on:
         description: "Ignore the build cache and build from scratch"
         type: boolean
         default: false
+      replay_shake128s:
+        description: "Also try the kernel replay of HashSig and Examples (may fail)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -891,8 +895,10 @@ jobs:
           raise SystemExit(int(incomplete))
           PY
 
+  # The four roots that replay on a hosted runner. A static name keeps the checks list readable
+  # when the job is skipped: GitHub appends the matrix value itself.
   kernel_replay:
-    name: Kernel replay (${{ matrix.root }})
+    name: Kernel replay
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
@@ -901,7 +907,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        root: [ToMathlib, VCVio, LatticeCrypto, Extern, HashSig, Examples]
+        root: [ToMathlib, VCVio, LatticeCrypto, Extern]
     steps:
       - *library-checkout
       - *library-uv
@@ -912,14 +918,44 @@ jobs:
       - *library-mathlib
       # Scheduled main builds save their oleans before these jobs start. A manual run on
       # a branch can restore an older main cache, so let Lake rebuild its root as needed.
-      - name: Build the replay root
+      - &replay-build
+        name: Build the replay root
         env:
           ROOT: ${{ matrix.root }}
         run: lake build "+$ROOT"
-      # HashSig and Examples import the large SHAKE-128s proofs. Keep the full
-      # fresh check on the standard hosted runner and use its disk for extra swap.
+      - &replay-run
+        name: Replay the library
+        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@d7756ec4b11fea875f287412cff13c9aa08f514c
+        with:
+          roots: ${{ matrix.root }}
+
+  # HashSig and Examples import the large SHAKE-128s proofs. On a standard hosted runner their
+  # replay was shut down a few minutes in, so no schedule runs them and a failure here does not
+  # fail the run. A manual run asks for them with `replay_shake128s`; the swap is the untested
+  # attempt to fit them.
+  kernel_replay_shake128s:
+    name: Kernel replay, SHAKE-128s closures
+    if: github.event_name == 'workflow_dispatch' && inputs.replay_shake128s
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [HashSig, Examples]
+    steps:
+      - *library-checkout
+      - *library-uv
+      - *library-disk
+      - *library-deps
+      - *library-build-cache
+      - *library-lean
+      - *library-mathlib
+      - *replay-build
       - name: Add swap for the SHAKE-128s import closures
-        if: matrix.root == 'HashSig' || matrix.root == 'Examples'
         run: |
           swap_file="$RUNNER_TEMP/kernel-replay.swap"
           sudo install -m 600 /dev/null "$swap_file"
@@ -927,7 +963,4 @@ jobs:
           sudo mkswap "$swap_file"
           sudo swapon "$swap_file"
           free -h
-      - name: Replay the library
-        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@d7756ec4b11fea875f287412cff13c9aa08f514c
-        with:
-          roots: ${{ matrix.root }}
+      - *replay-run
