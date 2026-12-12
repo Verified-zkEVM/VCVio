@@ -12,6 +12,8 @@ public import VCVioTest.ProgramLogic.NorthStar.Expectation
 public import VCVioTest.ProgramLogic.NorthStar.Calculation
 public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
 public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.Protocol
+public import VCVioTest.ProgramLogic.NorthStar.Independence
 
 /-!
 # What `pvcgen` should make trivial
@@ -32,18 +34,25 @@ A step falls into one of three kinds.
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
 | Structure (`NorthStar/Structure.lean`) | 13 | 2 | 0 |
-| One sample (`NorthStar/OneSample.lean`) | 11 | 0 | 0 |
+| One sample (`NorthStar/OneSample.lean`) | 12 | 0 | 0 |
 | Expectation (`NorthStar/Expectation.lean`) | 11 | 0 | 0 |
 | Calculation (`NorthStar/Calculation.lean`) | 1 | 0 | 4 |
 | Stateful oracle (`NorthStar/StatefulOracle.lean`) | 6 | 0 | 1 |
 | Game hop (`NorthStar/GameHop.lean`) | 4 | 0 | 0 |
-| Total | 46 | 2 | 5 |
+| Interactive protocols (`NorthStar/Protocol.lean`) | 6 | 0 | 8 |
+| Independence and conditioning (`NorthStar/Independence.lean`) | 2 | 0 | 11 |
+| Total | 55 | 2 | 24 |
 
 The two hints are the parity facts in the step conditions of two loops, whose invariants are
 given in core's form. The gaps come from a few causes, each described in the tier where it
-appears. Each is a checklist item in Phase A of #1155.
+appears. Those of the first seven tiers are checklist items in Phase A of #1155.
 
 * A bound over an opaque prefix by a bound on every continuation, a library `Pr` bound whose
   hypotheses are in context, and recursions that a reader proves by induction (`Calculation`).
 * Query bounds through a handler, which are not a goal form of `pvcgen` (`StatefulOracle`).
+* Events of an `OptionT` run that its support decides, the support of an `OptionT` bind, and a
+  bound after a uniform draw (`Protocol`).
+* Splitting a uniform draw on a product, taking a constant out of an expectation, reindexing by a
+  bijection that preserves the uniform law, counting solutions, closing arithmetic in `ℝ≥0∞`, and
+  the freshness of a random-oracle query on the support of an earlier run (`Independence`).
 -/
