@@ -22,6 +22,8 @@ The states on different locator fibres come from the same execution.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Matrix Quantum
 open scoped BigOperators ComplexOrder
 
@@ -42,9 +44,6 @@ theorem openedValues_update (opened : Finset I) (s : I → V) (i : I) (v : V)
   · have hji : j ≠ i := fun h => hi (h ▸ hj)
     simp [openedValues, hj, Function.update_of_ne hji]
   · simp [openedValues, hj]
-
-export ProbabilityTheory.UniformTable
-  (UnopenedMatch expect_unopenedMatch_le_of_mask expect_unopenedClaim_le expect_unopenedMatch_le)
 
 /-- A common expected incidence bound on every finite set of branches extends to their
 entire summable family under a finite uniform choice of the table. -/

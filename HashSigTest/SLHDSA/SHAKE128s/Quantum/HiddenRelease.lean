@@ -20,6 +20,8 @@ value still carries its branch trace and contributes zero to the unopened-match 
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Matrix Quantum
 open scoped BigOperators ComplexOrder
 

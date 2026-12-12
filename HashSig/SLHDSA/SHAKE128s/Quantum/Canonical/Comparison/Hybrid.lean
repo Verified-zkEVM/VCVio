@@ -22,6 +22,8 @@ prefix. A common terminal contraction can observe the signing ledger and the fin
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum Matrix
 open scoped ENNReal ComplexOrder Kronecker
 
@@ -143,7 +145,7 @@ private theorem arrival_disagreement_le (good : setup.Good) (a : Arrival X)
     cases u
     let f := fun p => ForsCoverage.bitsEquiv (reference setup h base (address p))
     let g := fun p => ForsCoverage.bitsEquiv (full setup base (address p))
-    let S : Set X := {p | HiddenRelease.UnopenedMatch (opened setup h) setup.table.1
+    let S : Set X := {p | UnopenedMatch (opened setup h) setup.table.1
       (locateGuess setup.publicSeed (address p))}
     have agree : ∀ p ∉ S, f p = g p := by
       intro p hp

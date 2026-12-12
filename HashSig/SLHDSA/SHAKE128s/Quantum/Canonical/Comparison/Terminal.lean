@@ -21,6 +21,8 @@ unavailable at termination preserves that path and its terminal weight.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum OracleSpec MeasureTheory
 open scoped BigOperators ENNReal
 
@@ -36,7 +38,7 @@ theorem wire_verify_unopenedMatch_iff (setup : Setup) (served : List HashOutput)
       some (full setup base input)
     let openCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
       some (reference setup served base input)
-    let hit := fun input => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    let hit := fun input => UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed input)
     (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog fullCache setup.pk request wire,
         entry.1 = .inr input) ∧ hit input) ↔
@@ -120,7 +122,7 @@ private theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
 bounded open-table log positions. -/
 theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g : Game.Forgery) :
     let cache : QueryCache HashSpec := QueryCache.ofFn fun t => some (full setup base t)
-    let hit := HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    let hit := UnopenedMatch (opened setup served) setup.table.1
     (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog cache setup.pk g.message g.signature,
         entry.1 = .inr input) ∧ hit (locateGuess setup.publicSeed input)) ↔
       ∃ j : Fin Bridge.verifierCap, hit (verifierGuess base setup served g j) := by
@@ -132,17 +134,17 @@ theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g
   · rintro ⟨inp, ⟨entry, he, hraw⟩, hhit⟩
     obtain ⟨j, hj, heq⟩ := List.mem_iff_getElem.mp (show entry ∈ log from he)
     refine ⟨⟨j, hj.trans_le hlen⟩, ?_⟩
-    change HiddenRelease.UnopenedMatch _ _ (log[j]?.bind _)
+    change UnopenedMatch _ _ (log[j]?.bind _)
     rw [List.getElem?_eq_getElem hj, Option.bind_some, heq]
     simpa [entryGuess, hraw] using hhit
   · rintro ⟨j, hj⟩
-    change HiddenRelease.UnopenedMatch _ _ (log[j.val]?.bind _) at hj
+    change UnopenedMatch _ _ (log[j.val]?.bind _) at hj
     cases he : log[j.val]? with
-    | none => simp [he, HiddenRelease.UnopenedMatch] at hj
+    | none => simp [he, UnopenedMatch] at hj
     | some entry =>
       rw [he, Option.bind_some] at hj
       cases hr : entry.1 with
-      | inl n => simp [entryGuess, hr, HiddenRelease.UnopenedMatch] at hj
+      | inl n => simp [entryGuess, hr, UnopenedMatch] at hj
       | inr inp =>
         exact ⟨inp, ⟨entry, List.mem_of_getElem? he, hr⟩, by simpa [entryGuess, hr] using hj⟩
 
@@ -150,7 +152,7 @@ theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g
 def VerifierHit (setup : Setup) (served : List HashOutput) (g : Game.Forgery) : Prop :=
   let cache : QueryCache HashSpec := QueryCache.ofFn fun inp => some (full setup base inp)
   ∃ inp, (∃ entry ∈ HiddenVerifier.wireVerifyLog cache setup.pk g.message g.signature,
-      entry.1 = .inr inp) ∧ HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+      entry.1 = .inr inp) ∧ UnopenedMatch (opened setup served) setup.table.1
         (locateGuess setup.publicSeed inp)
 
 /-- At a terminal ledger without a verifier hit, the full and open overlays give
@@ -163,7 +165,7 @@ theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOut
       (QueryCache.ofFn fun inp => some (reference setup served base inp))
       setup.pk g.message g.signature := by
   refine HiddenVerifier.wire_verify_eq_of_no_hit _ _ _ _ _
-    (fun inp => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    (fun inp => UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed inp)) ?_ noHit
   intro inp h
   change full setup base inp = reference setup served base inp
@@ -297,10 +299,10 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
     Summable.of_nonneg_of_le (fun b => ite_nonneg (hn s b) le_rfl) (hdom s)
       ((runAt s).isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
   have hslot (b : List HashOutput × (Σ u, Z u)) (j : Fin Bridge.verifierCap) :
-      (𝔼 s, if HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+      (𝔼 s, if UnopenedMatch (opened (setup s) b.1) s
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0) ≤
           (𝔼 s, w s b) / Fintype.card Digest := by
-    apply HiddenRelease.expect_unopenedClaim_le _ _ _ (fun s => hn s b)
+    apply expect_unopenedClaim_le _ _ _ (fun s => hn s b)
     · intro s i v
       rw [show setup (Function.update s i v) = redraw (setup s) i v from
         (redraw_mk ..).symm]
@@ -318,13 +320,13 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
   have hbranch (b : List HashOutput × (Σ u, Z u)) :
       (𝔼 s, hit s b) ≤ 3929 * ((𝔼 s, w s b) / 2 ^ 128) := by
     let term := fun s (j : Fin Bridge.verifierCap) =>
-      if HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+      if UnopenedMatch (opened (setup s) b.1) s
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0
     have hle (s : Cells) : hit s b ≤ ∑ j, term s j := by
       unfold hit
       split_ifs with h
       · obtain ⟨j, hj⟩ := (full_hit_iff_verifierGuess base (setup s) b.1 (forge b.2)).mp h
-        change HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+        change UnopenedMatch (opened (setup s) b.1) s
           (verifierGuess base (setup s) b.1 (forge b.2) j) at hj
         exact (show w s b = term s j by simp [term, hj]).le.trans
           (Finset.single_le_sum (f := term s) (fun _ _ => ite_nonneg (hn s b) le_rfl)

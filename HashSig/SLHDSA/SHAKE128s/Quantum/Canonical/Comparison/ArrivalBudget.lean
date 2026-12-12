@@ -18,6 +18,8 @@ the program can branch over an infinite outcome type or stop before reaching the
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum
 open scoped BigOperators ComplexOrder Topology
 
@@ -66,7 +68,7 @@ open Classical in
 noncomputable def arrivalMatchWeight (address : X → Bytes) (setup : Setup)
     (a : QueryArrival (referenceSpec X) (List HashOutput))
     (ρ : SubState (a.input × Unit)) : ℝ :=
-  ∑ point, if HiddenRelease.UnopenedMatch (opened setup a.history) setup.table.1
+  ∑ point, if UnopenedMatch (opened setup a.history) setup.table.1
       (locateGuess setup.publicSeed (address point)) then arrivalWeight a ρ point else 0
 
 /-- Unopened-match weight is nonnegative. -/
@@ -92,7 +94,7 @@ open Classical in
 theorem arrivalMatchWeight_direct (address : X → Bytes) (setup : Setup)
     (served : List HashOutput) (B E : QReg)
     (e : B ≃ (referenceSpec X).In (.inl ()) × E) (ρ : SubState (B × Unit)) :
-    let hit (point : X) := HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    let hit (point : X) := UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed (address point))
     arrivalMatchWeight address setup ⟨served, B, .inl (), E, e⟩ ρ =
       ∑ b : B × Unit, if hit (e b.1).1.1 then (ρ.matrix b b).re else 0 := by
@@ -125,7 +127,7 @@ open Classical in
 once, including its actual trace. A path that has ended contributes zero. -/
 noncomputable def directMatchMass (setup : Setup) (rank : ℕ) : ℝ :=
   ∑' a : QueryArrival (referenceSpec X) (List HashOutput), ∑ point,
-    if HiddenRelease.UnopenedMatch (opened setup a.history) setup.table.1
+    if UnopenedMatch (opened setup a.history) setup.table.1
         (locateGuess setup.publicSeed (address point)) then
       arrivalWeight a ((referencePrefix address base memo I setup (x setup.pk) served rank).post
         initial a) point else 0
