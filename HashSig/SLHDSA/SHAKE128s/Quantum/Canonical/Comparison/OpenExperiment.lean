@@ -70,7 +70,7 @@ theorem rpow_inv_two_goodCellAverage_fullWireWinMass_le
     (goodCellAverage prf seed padding
       (fun setup => openWireWinMass a setup base memo)) ^ (2⁻¹ : ℝ) +
       (2 * ((q : ℝ≥0∞) * (q / 2 ^ 128)) ^ (2⁻¹ : ℝ) +
-        (3929 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)) := by
+        (3824 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)) := by
   let : MeasurableSpace (List HashOutput × WireLeaf B E) := ⊤
   let initial := a.initial.prod (SubState.basis ())
   let forge := fun leaf => (wireOutput B E leaf).1
@@ -106,7 +106,7 @@ theorem rpow_inv_two_goodCellAverage_fullWireWinMass_le
   have ht :
       ENNReal.ofReal (𝔼 cells : Cells, verifierHitMass QuantumGame.Address.bytes
         base memo .instruments (program a) [] initial forge ⟨prf, seed, (cells, padding)⟩) ≤
-      3929 / 2 ^ 128 := by
+      3824 / 2 ^ 128 := by
     have h := expect_verifierHitMass_le QuantumGame.Address.bytes base memo .instruments
       (program a) [] initial forge prf seed padding
     refine (ENNReal.ofReal_le_ofReal h).trans ?_
@@ -115,7 +115,7 @@ theorem rpow_inv_two_goodCellAverage_fullWireWinMass_le
     have htrace : ENNReal.ofReal initial.matrix.trace.re ≤ 1 := by
       exact (ENNReal.ofReal_le_ofReal initial.trace_re_le_one).trans_eq ENNReal.ofReal_one
     calc
-      _ ≤ (3929 : ℝ≥0∞) * (1 / 2 ^ 128) := by gcongr
+      _ ≤ (3824 : ℝ≥0∞) * (1 / 2 ^ 128) := by gcongr
       _ = _ := by rw [one_div, div_eq_mul_inv]
   rw [heq]
   refine (rpow_inv_two_goodCellAverage_fullAccept_le QuantumGame.Address.bytes base memo
@@ -245,7 +245,7 @@ noncomputable def meanOpenWireWinMass (a : Adversary B E (PublicKeyCore FIPS205.
 /-- Root charge from the direct query cap and the stock verification cap. -/
 noncomputable def wireHiddenRootCharge (q : ℕ) : ℝ≥0∞ :=
   2 * ((q : ℝ≥0∞) * (q / 2 ^ 128)) ^ (2⁻¹ : ℝ) +
-    (3929 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)
+    (3824 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)
 
 /-- For a direct cap of at most `2 ^ 48`, the squared hidden-value charge is below `2⁻²⁹`. -/
 theorem wireHiddenRootCharge_sq_lt_at_benchmark {q : ℕ} (hq : q ≤ 2 ^ 48) :
@@ -257,7 +257,7 @@ theorem wireHiddenRootCharge_sq_lt_at_benchmark {q : ℕ} (hq : q ≤ 2 ^ 48) :
       _ = _ := by
         apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
         norm_num
-  have ht : (3929 : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ 2 := by
+  have ht : (3824 : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ 2 := by
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     norm_num
   have hdroot := ENNReal.rpow_le_rpow hd (by norm_num : (0 : ℝ) ≤ 2⁻¹)

@@ -27,7 +27,7 @@ namespace SLHDSA.SHAKE128s
 /-- The classical forgery probability is below one half at a `2 ^ 143` gate budget
 if each reserved direct hash call is charged at least 131073 gates. The adversary has a
 syntactic signing cap within the signing lifetime, and the joint-work bound reserves
-3929 additional calls for the verifier. The gate charge is a hypothesis of the model. -/
+3824 additional calls for the verifier. The gate charge is a hypothesis of the model. -/
 theorem slhDsa_sufCma_lt_half_of_gate_budget
     (adv : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) {q s g G : ℕ}
     (cap : ∀ pk, IsQueryBoundP (adv.main pk)
@@ -38,7 +38,7 @@ theorem slhDsa_sufCma_lt_half_of_gate_budget
           (M := Message) (S := Option Bytes)) s)
     (hs : s ≤ signingLimit) (hg : 131073 ≤ g) (charged : g * q ≤ G) (gates : G ≤ 2 ^ 143) :
     (Game.securityGame FIPS205.scheme).advantage () adv < (1 : ℝ≥0∞) / 2 := by
-  let room : ℕ := 2 ^ 126 - (2 ^ 64 + 3929)
+  let room : ℕ := 2 ^ 126 - (2 ^ 64 + 3824)
   have hq : q ≤ room := by
     by_contra! h
     have exceeds : 2 ^ 143 < 131073 * (room + 1) := by norm_num [room]
