@@ -21,6 +21,8 @@ the served digests, which determine which coordinates the oracle can read.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum
 open scoped BigOperators
 
@@ -160,11 +162,11 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       weight h ((referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
         initial (arrival h))
     (𝔼 s : Cells, ∑ h, ∑ point,
-      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+      if UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
   intro setup mass
-  apply HiddenRelease.expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
+  apply expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
   · intro s h i v
     rw [show setup (Function.update s i v) = redraw (setup s) i v from
       (redraw_mk prf publicSeed s padding i v).symm]

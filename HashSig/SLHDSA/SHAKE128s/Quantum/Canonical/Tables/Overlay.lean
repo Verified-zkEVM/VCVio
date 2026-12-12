@@ -22,6 +22,8 @@ If the cell remains unavailable at that ledger, the assembled signature also agr
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open OracleComp OracleSpec CanonicalGraph CanonicalAvailability
@@ -105,7 +107,7 @@ theorem mem_opened (setup : Setup) (served : List HashOutput) (i : Node) :
 theorem unopenedMatch_of_reference_ne_full (setup : Setup) (served : List HashOutput)
     (base : Bytes → HashOutput) (input : Bytes)
     (hne : reference setup served base input ≠ full setup base input) :
-    HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed input) := by
   classical
   have hopen : openAt setup served input = none := by
