@@ -35,8 +35,11 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   steps it with that reading's rules. A program that `vcgen` has no rule for is replaced by its
   support, as passing `OracleComp.Necessary.Spec.ofSupport` for it would, and an optional or
   exceptional result is split by its constructors. The finish closes the conditions it can. If it
-  cannot close them all, `pvcgen` leaves the rest, with the program's bound variables named as in
-  the program, and tries no later route, since the finish has already simplified each condition.
+  cannot close them all, `pvcgen` tries no later route, since the finish has already simplified
+  each condition. It tries only the finishing `simp` on the goal as stated, which meets each
+  program before core `vcgen` unfolds its reducible definitions, as a lemma that evaluates the
+  program may need, and otherwise leaves the conditions, with the program's bound variables named
+  as in the program.
 * **`triple`.** A triple, or a bound `pre ≤ wp oa post`, goes to core `vcgen` as it stands. A
   loop over `List.foldlM` without an invariant tries the goal's postcondition, and the
   postcondition of each hypothesis about the loop body, as the invariant.
@@ -514,19 +517,24 @@ def assumesEmpty : TacticM Bool := withMainContext do
       if p.consumeMData.isAppOfArity ``Nonempty 1 then return true
   return false
 
-/-- The finishing `simp`: the default simp set with the indicators, finite sums, filters of
-explicit finite sets and reindexings of `pvcgen_finish`, first without the hypotheses and keeping
-its progress, then with them, and last the quotients of a number by itself, each with the
-arguments `args`. Unless `empty`, the
-default set's `IsEmpty.forall_iff` and `IsEmpty.exists_iff` are left out: each try synthesizes
-`IsEmpty α`, and on a type with no such instance the search fails slowly. `empty` is for a goal
-with a hypothesis that a type is empty (`assumesEmpty`), where they remove its quantifiers. -/
-def finishSimp (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
+/-- The finishing `simp` on the goal alone: the default simp set with the indicators, finite sums,
+filters of explicit finite sets and reindexings of `pvcgen_finish`, without the hypotheses, with
+the arguments `args`. Unless `empty`, the default set's `IsEmpty.forall_iff` and
+`IsEmpty.exists_iff` are left out: each try synthesizes `IsEmpty α`, and on a type with no such
+instance the search fails slowly. `empty` is for a goal with a hypothesis that a type is empty
+(`assumesEmpty`), where they remove its quantifiers. -/
+def finishSimpGoal (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
   let simp ← if empty then `(tactic| simp [pvcgen_finish, add_comm])
     else `(tactic| simp [pvcgen_finish, add_comm, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+  return withArgs args simp
+
+/-- The finishing `simp`: first on the goal alone, keeping its progress (`finishSimpGoal`), then
+with the hypotheses, and last the quotients of a number by itself, each with the arguments
+`args`. `empty` is as for `finishSimpGoal`. -/
+def finishSimp (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
+  let simp ← finishSimpGoal args empty
   let simpAll ← if empty then `(tactic| simp_all [pvcgen_finish])
     else `(tactic| simp_all [pvcgen_finish, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
-  let simp := withArgs args simp
   let simpAll := withArgs args simpAll
   let simpDiv := withArgs args (← `(tactic| simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]))
   `(tactic| (
@@ -731,6 +739,17 @@ def supportRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
     s₀.restore (restoreInfo := true)
     return (false, none)
 
+/-- The finishing `simp` on the goal alone (`finishSimpGoal`), with the arguments `args`, on a
+support goal as stated, with its output reverted (`prepareSupport`), so that an output equal to a
+value is substituted; fails unless it closes the goal. Here `simp` meets each program before core
+`vcgen` unfolds its reducible definitions, so a lemma that evaluates the program applies even when
+it needs the folded form, as one does that asks for an instance on a reducible protocol
+specification. The `compute` route's finish begins with the same `simp`. -/
+def simpAsStated (args : Args) : TacticM Unit := do
+  unless ← prepareSupport do throwError "pvcgen: not a support goal"
+  evalTactic (← `(tactic| classical $(← finishSimpGoal args (← assumesEmpty)):tactic))
+  ensureClosed
+
 /-- Candidate bad events for a bound `Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε`: the
 complement `fun x => ¬ A x` of the premise of each hypothesis `∀ x, A x → …`. Where the
 hypothesis makes `p` imply `q` off the bad event, `p` exceeds `q` by at most its probability
@@ -851,8 +870,10 @@ def routeOrder : TacticM (List Route) := do
 
 /-- The routes on the main goal, in the order of `routeOrder`. Returns the replay text of the route
 that closed the goal, if one did, and otherwise the state of the first route that left one: the
-conditions of the `support` route or the evaluation of the `compute` route. The conditions the
-`support` route leaves end the search. -/
+conditions of the `support` route or the evaluation of the `compute` route. When the `support`
+route leaves conditions, the later routes are not tried: the finishing `simp` on the goal as stated
+(`simpAsStated`) either closes the goal, which `pvcgen compute` replays, or the conditions are
+left. -/
 def routes (inv? : Option Term) (args : Args) :
     TacticM (Option String × Option Tactic.SavedState) := do
   let mut left? := none
@@ -861,9 +882,14 @@ def routes (inv? : Option Term) (args : Args) :
     if let some text := text? then
       return (some text, none)
     if left?.isNone then left? := l?
-    -- The finish has already simplified each condition the `support` route leaves; the later
-    -- routes would only simplify the whole goal again.
-    if r == .support && l?.isSome then break
+    if r == .support && l?.isSome then
+      -- The finish has already simplified each condition the `support` route leaves; the later
+      -- routes would only simplify the whole goal again, at two to three times the cost of the
+      -- route. Only the finishing `simp` on the goal as stated sees each program before core
+      -- `vcgen` unfolds its reducible definitions.
+      if ← closes (simpAsStated args) then
+        return (some s!"pvcgen {Route.compute.keyword}", none)
+      return (none, left?)
   return (none, left?)
 
 /-! ## Splitting on two queries -/
@@ -961,8 +987,8 @@ def toPrEvent : TacticM Unit := do
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
 goal. Returns the replay text of the route that closed the goal, if one did. When no route closes
 the goal, it leaves the state of the first route that left one, the verification conditions of
-the `support` route or the evaluation of the `compute` route, read as events (`toPrEvent`). The
-conditions the `support` route leaves end the search. -/
+the `support` route or the evaluation of the `compute` route, read as events (`toPrEvent`). After
+the `support` route leaves conditions, only the finishing `simp` on the goal as stated is tried. -/
 def runOnMain (route? : Option Route) (inv? : Option Term) (args : Args) :
     TacticM (Option String) := do
   events
@@ -1048,9 +1074,10 @@ and `lower`:
 
 * `support`: `∀ x ∈ support oa, p x`, `∀ x ∈ finSupport oa, p x`, `∀ x, CanReturn oa x → p x`,
   `AllOutputs p oa` or `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading, stepped by core
-  `vcgen`, with the support of each program that `vcgen` has no rule for. It leaves the conditions
-  that the finish cannot close, with the program's bound variables named as in the program, and
-  `pvcgen` then tries no other route.
+  `vcgen`, with the support of each program that `vcgen` has no rule for. When the finish cannot
+  close every condition, `pvcgen` tries no other route, only the finishing `simp` on the goal as
+  stated, and otherwise leaves the conditions, with the program's bound variables named as in the
+  program.
 * `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
   the postcondition of the goal, and that of each hypothesis about the loop body, as the
   invariant.

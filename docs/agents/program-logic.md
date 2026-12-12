@@ -224,9 +224,20 @@ lowerings of events only when the goal mentions `prEvent`; the run bridges only 
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
    constructors; and runs `vcgen` again. A specification passed as an argument, such as
    `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The finish
-   closes the conditions it can. If some remain, `pvcgen` leaves them and tries no later route,
-   since the finish has already simplified each condition; a route named explicitly, such as
-   `pvcgen compute`, still runs on a support goal.
+   closes the conditions it can. If some remain, `pvcgen` tries no later route, since the finish
+   has already simplified each condition, and runs only the finishing `simp` once on the goal as
+   stated, the step the `compute` route's finish begins with; when it does not close the goal, the
+   conditions are left. That `simp` meets each program before core `vcgen` unfolds its reducible
+   definitions. A lemma that evaluates the program, such as a simp lemma for a one-message
+   protocol run that needs an instance on the protocol's reducible specification, may apply only
+   to the folded form: once the definition is unfolded, the default simp set can rewrite its body
+   first, and the instance is no longer found. `pvcgen?` suggests `pvcgen compute` for a goal that
+   this `simp` closes. On the support tests, where conditions remain, the later routes would cost
+   two to three times the `support` route itself, and the `simp` adds a half to three times its
+   cost. Where the `simp` closes the goal, `pvcgen compute` costs about half as much as plain
+   `pvcgen`, which first runs the `support` route. A route named
+   explicitly runs alone: `pvcgen support` tries nothing else, and `pvcgen compute` runs on a
+   support goal.
 2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
    in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's
