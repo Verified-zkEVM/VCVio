@@ -13,7 +13,7 @@ win requires a valid request and signature pair absent from the signing log.
 The request includes its context. This permits a different valid signature on
 an earlier request.
 
-Write $N=2^{128}$ for the size of a short output and $v=3929$ for the
+Write $N=2^{128}$ for the size of a short output and $v=3824$ for the
 verifier's hash cap. Let $F(q,s)$ be the load-guard envelope for a fresh
 covered FORS digest, defined in Section 6 below. The proof gives
 
@@ -476,7 +476,7 @@ the sum of the two setup charges.
 [FORS benchmark inequality](../../HashSig/SLHDSA/SHAKE128s/Quantum/Fors/Run/Security.lean)
 
 The composition leaves room for a weaker FORS estimate. If $F(q,s)$ were
-only at most $2^{-29}$, then with $2q/2^{64}\le 2^{-15}$, $\sqrt{3929}\le 63$
+only at most $2^{-29}$, then with $2q/2^{64}\le 2^{-15}$, $\sqrt{3824}\le 63$
 and $s\le 2^{64}$ the inner sum would exceed $3\cdot 2^{-30}$ by less than
 $10^{-10}\cdot 2^{-30}$. It stays below $(49/16)2^{-30}$, so the inner square
 root would stay below $(7/4)2^{-15}$. Adding $2^{-15}$ and squaring gives $(121/16)2^{-30}$,
