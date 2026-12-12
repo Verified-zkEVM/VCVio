@@ -467,6 +467,60 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(changed, [])
 
 
+class ReleaseNoteTests(unittest.TestCase):
+    """The tagged path reads its import moves from the upgrade notes in `docs/upgrades/`."""
+
+    def write_notes(self, notes):
+        temp = tempfile.TemporaryDirectory(prefix="vcvio-notes-")
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        for name, text in notes.items():
+            (root / name).write_text(text)
+        return root
+
+    @staticmethod
+    def note(old, new, *rows):
+        table = "".join(f"| `{module}` | {cell} |\n" for module, cell in rows)
+        return (f"# {old} → {new}\n\n## Imports\n\n| Previous module | Destination or action |\n"
+                f"|---|---|\n{table}\n## Declarations in a different module\n\n"
+                "| Declaration | Module |\n|---|---|\n| `Not.A` | `Row` |\n")
+
+    def test_titles_order_the_releases(self):
+        # File names sort v4.10.0 before v4.9.0; the titles put it after.
+        root = self.write_notes({
+            "v4.10.0.md": self.note("v4.9.0", "v4.10.0", ("B", "Remove this import.")),
+            "v4.9.0.md": self.note("v4.8.0", "v4.9.0", ("A", "`B`, `C`")),
+            "README.md": "# Not a release\n",
+        })
+        releases = codemod.read_releases(root)
+        self.assertEqual([r.tag for r in releases], ["v4.8.0", "v4.9.0", "v4.10.0"])
+        self.assertEqual(releases[0], codemod.Release("v4.8.0", {}, {}))
+        self.assertEqual(releases[1].moved, {"A": ["B", "C"]})
+        self.assertEqual(releases[2].removed, {"B": "Remove this import."})
+
+    def test_malformed_notes_are_rejected(self):
+        good = self.note("v1", "v2", ("A", "`B`"))
+        for notes in [
+            {"v2.md": good.replace("→ v2", "→ v3")},
+            {"v2.md": good, "v4.md": self.note("v3", "v4")},
+            {"v2.md": good, "v3.md": self.note("v1", "v3")},
+            {"v2.md": self.note("v1", "v2", ("A", "`B`"), ("A", "`C`"))},
+            {"v2.md": good.replace("| `A` |", "| A |")},
+        ]:
+            with self.subTest(notes=list(notes)), self.assertRaises(ValueError):
+                codemod.read_releases(self.write_notes(notes))
+
+    def test_repository_notes(self):
+        releases = {r.tag: r for r in codemod.read_releases()}
+        self.assertEqual(next(iter(releases)), "v4.18.0")
+        self.assertEqual(releases["v4.23.0"].moved["ToMathlib.Control.MonadHom"],
+                         ["ToMathlib.Control.Monad.Hom"])
+        self.assertEqual(len(releases["v4.36.0"].moved[
+            "ToMathlib.MeasureTheory.Measure.Coupling.Bind"]), 4)
+        self.assertIn("ToMathlib.Control.Monad.Dijkstra", releases["v4.36.0"].removed)
+        self.assertLessEqual(set(codemod.CODE_MIGRATIONS), set(releases))
+
+
 class CommandLineTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="vcvio-migrate-")
@@ -500,6 +554,18 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(self.run_codemod(*args).returncode, 0)
         self.assertIn("/-\nimport ToMathlib.MeasureTheory.DiscreteInstances\n-/", self.file.read_text())
         self.assertEqual(self.run_codemod(*args, "--dry-run").stdout, "")
+
+    def test_tag_intervals_compose_import_moves(self):
+        self.file.write_text("import ToMathlib.Control.MonadHom\n")
+        result = self.run_codemod("--from-tag", "v4.22.0", "--to-tag", "v4.29.0", "--dry-run")
+        self.assertIn("+import ToMathlib.Control.Monad.Hom", result.stdout)
+        self.assertNotIn("was removed", result.stderr)
+        # v4.30.0 retires the module v4.23.0 moved it to.
+        result = self.run_codemod("--from-tag", "v4.22.0", "--to-tag", "v4.30.0")
+        self.assertEqual(self.file.read_text(), "import ToMathlib.Control.Monad.Hom\n")
+        self.assertIn("ToMathlib.Control.Monad.Hom was removed in v4.30.0. Remove this import",
+                      result.stderr)
+        self.assertIn("docs/upgrades/v4.30.0.md", result.stderr)
 
     def test_invalid_tags_leave_sources_untouched(self):
         original = self.file.read_text()
