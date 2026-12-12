@@ -534,8 +534,9 @@ call; its full budget is `keyRound n m + 1` rounds and `solvePoints n m` points.
 The security theorem bounds recovery strictly before the key-receipt round.
 At that round, `keyRoundAdversary` runs the derivation with zero preprocessing and online width
 at most two. `qromDelayAdvantage_keyRoundAdversary` proves that it recovers the key with
-probability one in the same finite-window delay game. This establishes the deadline for honest
-recovery. The probability bound for earlier rounds may still admit improvements.
+probability one in the same finite-window delay game. For two 24-byte chains of one step each,
+an 86-byte window, eight online points and width two, the six-round success bound is below
+$2^{-180}$ and the seven-round witness succeeds with probability one.
 
 This result concerns structured public puzzles and each fixed finite byte window. Arbitrary
 serialized puzzle parsing, a quantum truncation theorem for early success, coherent transport
