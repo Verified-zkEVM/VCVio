@@ -38,6 +38,8 @@ and suits code that only runs the protocol. `SigmaProtocol` extends it with the 
   challenge, the honest run accepts with probability `1`.
 * `SigmaProtocol.SpeciallySound`: from two accepting transcripts with the same commitment and
   distinct challenges, `extract` returns only valid witnesses.
+* `SigmaProtocol.TranscriptsSpeciallySoundAt`: `k`-special soundness for an extractor reading a
+  list of transcripts; `SigmaProtocol.pairExtract` reads two of them with `extract`.
 * `ChallengeVerifyProtocol.realTranscript`: the honest transcript with a uniform challenge.
 * `ChallengeVerifyProtocol.HVZK`, `ChallengeVerifyProtocol.PerfectHVZK`: the honest transcript
   is within total variation distance `ζ_zk` of, or equal in distribution to, the output of a
@@ -49,6 +51,8 @@ and suits code that only runs the protocol. `SigmaProtocol` extends it with the 
 
 ## Main statements
 
+* `SigmaProtocol.transcriptsSpeciallySoundAt_two_of_speciallySoundAt`: special soundness is
+  `2`-special soundness of `pairExtract` on lists of transcripts.
 * `ChallengeVerifyProtocol.perfectlyComplete_iff_evalDist_uniform_challenge_eq_one`: at
   `m := ProbComp`, perfect completeness for every challenge is equivalent to acceptance with
   probability `1` when the challenge is drawn uniformly.
@@ -278,6 +282,33 @@ theorem extract_sound_of_speciallySoundAt
     {w : Wit} (hw : w ∈ support (σ.extract ω₁ p₁ ω₂ p₂)) :
     rel x w = true :=
   hss pc ω₁ ω₂ p₁ p₂ hω hv₁ hv₂ w hw
+
+/-- `k`-special soundness at the statement `x` for an extractor reading a list of transcripts:
+every possible output of `ext x pc T` is a valid witness when `T` holds `k` transcripts with the
+commitment `pc` and pairwise distinct challenges that all verify for `x`. -/
+def TranscriptsSpeciallySoundAt (σ : SigmaProtocol m Stmt Wit Commit PrvState Chal Resp rel)
+    (k : ℕ) (ext : Stmt → Commit → List (Chal × Resp) → m Wit) (x : Stmt) : Prop :=
+  ∀ (pc : Commit) (T : List (Chal × Resp)),
+    (∀ p ∈ T, σ.verify x pc p.1 p.2 = true) → (T.map Prod.fst).Nodup → T.length = k →
+    ∀ w ∈ support (ext x pc T), rel x w = true
+
+/-- The extractor of `σ` on lists of transcripts: `σ.extract` on a list of two transcripts, and
+`fb` on any other list. -/
+def pairExtract (σ : SigmaProtocol m Stmt Wit Commit PrvState Chal Resp rel) (fb : m Wit) :
+    Stmt → Commit → List (Chal × Resp) → m Wit
+  | _, _, [p₁, p₂] => σ.extract p₁.1 p₁.2 p₂.1 p₂.2
+  | _, _, _ => fb
+
+/-- Special soundness at `x` is `2`-special soundness of `pairExtract` on lists of transcripts. -/
+theorem transcriptsSpeciallySoundAt_two_of_speciallySoundAt
+    (σ : SigmaProtocol m Stmt Wit Commit PrvState Chal Resp rel) (fb : m Wit) {x : Stmt}
+    (h : σ.SpeciallySoundAt x) : σ.TranscriptsSpeciallySoundAt 2 (σ.pairExtract fb) x := by
+  intro pc T hT hnd hlen w hw
+  match T, hlen with
+  | [p₁, p₂], _ =>
+    simp only [List.map_cons, List.map_nil, List.nodup_cons, List.mem_singleton,
+      List.not_mem_nil, not_false_eq_true, List.nodup_nil, and_true] at hnd
+    exact h pc p₁.1 p₂.1 p₁.2 p₂.2 hnd (hT _ (by simp)) (hT _ (by simp)) w hw
 
 end speciallySound
 

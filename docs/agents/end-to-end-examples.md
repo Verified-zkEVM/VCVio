@@ -82,6 +82,17 @@ The reusable replay bound is in
 checks zero-query acceptance with a challenge-independent verifier, adaptive final-query
 cache hits and misses, and the corresponding extraction budgets.
 
+`FiatShamir/Sigma/ReprogramExtraction.lean` extracts by reprogramming one random-oracle entry
+(Attema, Fehr and Klooß, Section 4): `FiatShamir.reprogramTranscripts` is the one-round case of
+`Rewinding.lazySubextractorTree`. `FiatShamir.reprogramExtractor_success` needs
+`SigmaProtocol.TranscriptsSpeciallySoundAt`, and `FiatShamir.reprogramExtractor_success_two`
+gives it from special soundness with `SigmaProtocol.pairExtract`. The bound is affine in the
+acceptance probability. The reruns draw their challenges from `Rewinding.challengePool`, which
+lists the whole challenge set, so the extractor as written runs only for small challenge sets;
+with `[FinEnum Chal]` the next unused challenge could instead be drawn by a uniform index into
+the remaining ones. Tests: `VCVioTest/FiatShamirKnowledgeExtraction.lean`,
+`VCVioTest/Schemes/Schnorr/Transforms.lean`.
+
 ## Restricted Schnorr Challenges
 
 [`VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean`](../../VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean)

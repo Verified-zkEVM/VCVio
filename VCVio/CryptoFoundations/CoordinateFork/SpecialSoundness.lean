@@ -31,6 +31,10 @@ Two shape decisions, both following existing practice in
 two-transcript `SpeciallySoundAt` for any extractor that in fact extracts from a pair of its input
 transcripts (`coordSpeciallySoundAt_two_of_speciallySoundAt`).
 
+A `k`-special-sound extractor on finite sets of transcripts is `k`-special sound on lists of
+transcripts with pairwise distinct challenges (`SigmaProtocol.TranscriptsSpeciallySoundAt`,
+`transcriptsSpeciallySoundAt_of_kSpeciallySoundAt`).
+
 ## Consuming this from a lattice commitment
 
 A reduction of the shape the coordinate-wise extractor feeds does not want a witness — it wants
@@ -168,5 +172,28 @@ theorem exists_accepting_isCoordSpecialSound
   obtain ⟨c, y⟩ := p
   obtain ⟨h1, rfl⟩ := mem_transcripts.mp hp
   exact hacc c h1
+
+end SigmaProtocol
+
+/-! ## Lists of transcripts -/
+
+namespace SigmaProtocol
+
+variable {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
+
+/-- An extractor that is `k`-special sound on finite sets of transcripts is `k`-special sound on
+lists of transcripts with distinct challenges. -/
+theorem transcriptsSpeciallySoundAt_of_kSpeciallySoundAt {ι S : Type} [Fintype ι]
+    [DecidableEq S] [DecidableEq Resp]
+    (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState (ι → S) Resp rel) {k : ℕ}
+    (ext : Stmt → Commit → Finset ((ι → S) × Resp) → ProbComp Wit) {x : Stmt}
+    (h : σ.KSpeciallySoundAt k ext x) :
+    σ.TranscriptsSpeciallySoundAt k (fun x pc T => ext x pc T.toFinset) x := by
+  intro pc T hacc hnd hlen w hw
+  refine h pc T.toFinset (fun p hp => hacc p (List.mem_toFinset.mp hp)) ?_ w hw
+  have himg : T.toFinset.image Prod.fst = (T.map Prod.fst).toFinset := by
+    ext c
+    simp
+  rw [himg, List.toFinset_card_of_nodup hnd, List.length_map, hlen]
 
 end SigmaProtocol
