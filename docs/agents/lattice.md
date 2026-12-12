@@ -173,15 +173,38 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/Falcon/Primitives.lean`: abstract primitive operations such as sampling, hashing,
   and compression.
 - `LatticeCrypto/Falcon/Scheme.lean`: scheme semantics and the GPV bridge.
-- `LatticeCrypto/Falcon/Security.lean`: the NTRU collision and SIS targets intended for a Falcon
-  EUF-CMA bound. No such theorem is stated: the generic GPV endpoints in
-  `VCVio/CryptoFoundations/GPVHashAndSign/` need `CorrectAt` (every single-attempt sampler output
-  short), which the non-rejecting `falconPSF` sampler does not meet, plus regularity and a bridge
-  from the reduction's collision advantage to `ntruPSFCollisionProblem`.
+- `LatticeCrypto/Falcon/Security.lean`: Falcon EUF-CMA in an idealized GPV model, read off the
+  generic endpoints in `VCVio/CryptoFoundations/GPVHashAndSign/` through an ideal PSF. The
+  attempt-level headlines `euf_cma_security` and `euf_cma_collision_security` are about the
+  same-salt rejection-loop scheme `falconRetrySignatureAlg`, not the fresh-salt `Falcon.sign`. Also
+  `verify_sign_correct` (conditional on `hcompress` and `hpreimage`), `ntruPSFCollisionProblem`
+  and `ntruSISProblem`. Every headline is conditional and, with what is proved so far, not below
+  one at Falcon's parameters: the guessing bound is proved only at `εpp = 1`, no per-attempt
+  precision gap is proved for the floating-point sampler, and the collision term is a hardness
+  assumption only when the domain sampler `domainSample` needs no trapdoor. The module
+  docstring's *What the bounds give at Falcon's parameters* has the details.
+- `LatticeCrypto/Falcon/Coset.lean`: the coset condition `s₁ + s₂ · h = c` of the trapdoor
+  sampler, from the lattice-point condition `LandsOnLattice` and the key relations; the bound on
+  sampled coefficients `SampledCoeffsLe`.
+- `LatticeCrypto/Falcon/PackedFFT.lean`: the packed FFT of the specification as an evaluation map,
+  multiplicative and inverted by the split recursion.
+- `LatticeCrypto/Falcon/FFTStages.lean`: the packed FFT as the in-place butterfly stages of the
+  reference implementation, over `ℂ`, and the error recursion for a computed transform.
+- `LatticeCrypto/Falcon/SISBridge.lean`: translation of the Falcon-PSF collision term into the
+  keyed kernel-vector problem `ntruSISProblemKeyed` (challenge drawn from `hr.gen`), and the
+  headline `euf_cma_collision_security_ntruSIS`.
+- `LatticeCryptoTest/Falcon/NonVacuity.lean`: a witness that the hypotheses of `euf_cma_security`,
+  and those of `euf_cma_collision_security_ntruSIS` at `εpp = 1`, are jointly satisfiable at a
+  degree-2 NTRU key with a sampler that can reject. It uses a trapdoor domain sampler and
+  `ε_step = 0`, so it claims neither that the collision term is hard nor that any precision gap is
+  small.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,
   and the NTRU solver.
 - `Extern/Falcon/`: FFI bindings plus the SHAKE-backed sampler, FFT, keygen, signing, and instance
-  layers.
+  layers. `FFTLoops.lean`, `Binary64Ops.lean`, `Binary64Table.lean` and `Binary64FFT.lean` bound
+  the binary64 `fpolyFFT` / `fpolyIFFT` against the exact stages, and `Binary64Coset.lean` derives
+  the lattice-point condition at the binary64 FFT fields for `2 ≤ logn ≤ 9` wherever the bound
+  `cosetDeviation` is below `1/2`, as at Falcon-512, given `KeyCoeffsLe127` and `SampledCoeffsLe`.
 
 ## How It Connects To `VCVio`
 
