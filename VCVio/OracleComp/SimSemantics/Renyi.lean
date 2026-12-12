@@ -8,11 +8,9 @@ module
 public import ToMathlib.Probability.Divergence.RenyiChain
 public import VCVio.OracleComp.SimSemantics.Measure
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
-public import VCVio.EvalDist.MeasureTVDist.Event
-public import VCVio.EvalDist.MeasureTVDist.Bind
 
 /-!
-# Rényi and total-variation budgets along oracle simulations
+# Rényi budgets along oracle simulations
 
 `renyiMGF_simulateQ_le_of_pathSum` is the adaptive Rényi hybrid over the queries of an oracle
 computation in budget form (Lemma 16 of De Almeida Braga, Fouque, Lachguel and Prest, ePrint
@@ -23,10 +21,6 @@ simulated outputs are within `exp(c · S)`. The queries and their weights may de
 answers. Answers and outputs are discrete. Each step pairs a query with its continuation and
 applies the different-kernel chain rule `InformationTheory.renyiMGF_bind_le`. `PathSum.bind` adds
 budgets along `>>=`, and `PathSum.simulateQ_of_step` carries a budget through a simulation.
-
-`measureETVDist_simulateQ_le_queryBoundP_mul` is the total-variation counterpart for
-stateless handlers: handlers within `ε` on each charged query and equal on the others keep the
-simulations of a computation making at most `n` charged queries within `n · ε`.
 -/
 
 public section
@@ -131,57 +125,5 @@ theorem renyiMGF_simulateQ_le_of_pathSum {a : ℝ} (ha : 1 < a) (implQ implP : Q
           congr 2; ring
 
 end PathSum
-
-section TotalVariation
-
-variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'}
-  [OracleSpec.AnswerMeasure spec'] {α : Type}
-
-/-- **Query-bounded total-variation budget, stateless handlers.** Handlers within `ε` on each
-charged query and equal on the others keep the simulations of a computation making at most `n`
-charged queries within `n · ε`. -/
-theorem measureETVDist_simulateQ_le_queryBoundP_mul [MeasurableSpace α]
-    (impl₁ impl₂ : QueryImpl spec (OracleComp spec')) (S : ι → Prop) [DecidablePred S]
-    {ε : ℝ≥0∞}
-    (h_step_S : ∀ t, S t →
-      letI : MeasurableSpace (spec.Range t) := ⊤
-      measureETVDist (impl₁ t) (impl₂ t) ≤ ε)
-    (h_step_nS : ∀ t, ¬ S t → impl₁ t = impl₂ t)
-    (oa : OracleComp spec α) {n : ℕ} (h_qb : IsQueryBoundP oa S n) :
-    measureETVDist (simulateQ impl₁ oa) (simulateQ impl₂ oa) ≤ n * ε := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure a => simp [measureETVDist_self]
-  | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at h_qb
-    obtain ⟨h_can, h_cont⟩ := h_qb
-    simp only [simulateQ_bind, simulateQ_spec_query]
-    let : MeasurableSpace (spec.Range t) := ⊤
-    have : DiscreteMeasurableSpace (spec.Range t) := ⟨fun _ => trivial⟩
-    set n' := if S t then n - 1 else n
-    have hswap : measureETVDist (impl₁ t >>= fun u => simulateQ impl₂ (k u))
-        (impl₂ t >>= fun u => simulateQ impl₂ (k u)) ≤ if S t then ε else 0 := by
-      refine (measureETVDist_bind_le _ _ _ Measurable.of_discrete).trans ?_
-      split_ifs with hS
-      · exact h_step_S t hS
-      · rw [h_step_nS t hS, measureETVDist_self]
-    have hcont : measureETVDist (impl₁ t >>= fun u => simulateQ impl₁ (k u))
-        (impl₁ t >>= fun u => simulateQ impl₂ (k u)) ≤ n' * ε := by
-      refine (measureETVDist_bind_bind_le_lintegral _ _ _ Measurable.of_discrete
-        Measurable.of_discrete (fun _ => n' * ε)
-        (Filter.Eventually.of_forall fun u => ih u (h_cont u))).trans ?_
-      rw [lintegral_const]
-      exact mul_le_of_le_one_right' (evalDist_apply_univ_le_one _)
-    calc _ ≤ _ := measureETVDist_triangle _ _ _
-      _ ≤ n' * ε + if S t then ε else 0 := add_le_add hcont hswap
-      _ ≤ n * ε := by
-          by_cases hS : S t
-          · have hpos : 0 < n := h_can.resolve_left (not_not.2 hS)
-            have hq : ((n - 1 : ℕ) : ℝ≥0∞) + 1 = n := by
-              exact_mod_cast Nat.sub_add_cancel hpos
-            simp only [n', hS, ↓reduceIte]
-            rw [← hq, add_mul, one_mul]
-          · simp only [n', hS, ↓reduceIte, add_zero, le_refl]
-
-end TotalVariation
 
 end OracleComp

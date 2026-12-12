@@ -5,9 +5,11 @@ Authors: XC0R
 -/
 
 module
+public import LatticeCrypto.Falcon.Coset
 public import LatticeCrypto.Falcon.PrecisionSampling
 public import LatticeCrypto.DiscreteGaussian.RenyiShift
 public import VCVio.OracleComp.SimSemantics.Renyi
+import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
 
 /-!
 # Rényi precision transfer for Falcon signing with an ideal sampler
@@ -106,12 +108,6 @@ variable (p) in
     (sk : SecretKey p) (maxAttempts : ℕ) {α : Type} (A : OracleComp (unifSpec + signOracleSpec) α) :
     OracleComp (unifSpec + idealSamplerSpec) α :=
   simulateQ (idealSignImpl p prims pk sk maxAttempts) A
-
-/-- The sampled pair `z` is the packed FFT of an integer pair with coefficients at most `Z`. -/
-@[expose] def PreimageCoeffsLe (κ : ℕ) (Z : ℝ) (z : FFTPair κ) : Prop :=
-  ∃ a b : Fin (2 * 2 ^ κ) → ℤ, (∀ i, |(a i : ℝ)| ≤ Z) ∧ (∀ i, |(b i : ℝ)| ≤ Z) ∧
-    z.1 = RealFFTPoly.ofCoeffs κ (fun i => (a i : ℝ)) ∧
-    z.2 = RealFFTPoly.ofCoeffs κ (fun i => (b i : ℝ))
 
 variable (p) in
 /-- The largest probability, over hash targets, that the reference ffSampling with the ideal
@@ -559,6 +555,40 @@ theorem renyiDiv_jointExperiment_le (prims primsB : Primitives p) (hdepth : 1 �
 
 /-! ## The total-variation step -/
 
+/-- The stateless case of
+`OracleComp.ProgramLogic.Relational.measureETVDist_simulateQ_run_le_queryBoundP_mul`: handlers
+within `ε` on each charged query and equal on the others keep the simulations of a computation
+making at most `n` charged queries within `n · ε`. The handlers run in `StateT PUnit`. -/
+private theorem measureETVDist_simulateQ_le_queryBoundP_mul {ι ι' : Type}
+    {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} [OracleSpec.AnswerMeasure spec']
+    {α : Type} [MeasurableSpace α]
+    (impl₁ impl₂ : QueryImpl spec (OracleComp spec')) (S : ι → Prop) [DecidablePred S]
+    {ε : ℝ≥0∞}
+    (h_step_S : ∀ t, S t →
+      letI : MeasurableSpace (spec.Range t) := ⊤
+      measureETVDist (impl₁ t) (impl₂ t) ≤ ε)
+    (h_step_nS : ∀ t, ¬ S t → impl₁ t = impl₂ t)
+    (oa : OracleComp spec α) {n : ℕ} (h_qb : IsQueryBoundP oa S n) :
+    measureETVDist (simulateQ impl₁ oa) (simulateQ impl₂ oa) ≤ n * ε := by
+  let : MeasurableSpace (α × PUnit) := ⊤
+  have : DiscreteMeasurableSpace (α × PUnit) := ⟨fun _ => trivial⟩
+  have hrun : ∀ impl : QueryImpl spec (OracleComp spec'), simulateQ impl oa = Prod.fst <$>
+      (simulateQ (impl.liftTarget (StateT PUnit (OracleComp spec'))) oa).run PUnit.unit := by
+    intro impl
+    simp [simulateQ_liftTarget, StateT.run_monadLift]
+  rw [hrun impl₁, hrun impl₂]
+  refine (measureETVDist_map_le _ _ Prod.fst Measurable.of_discrete).trans ?_
+  refine OracleComp.ProgramLogic.Relational.measureETVDist_simulateQ_run_le_queryBoundP_mul
+    _ _ S (fun t ht s => ?_) (fun t ht s => ?_) oa h_qb PUnit.unit
+  · simp only [QueryImpl.liftTarget_apply, liftM, StateT.run_monadLift, monadLift_self,
+      bind_pure_comp]
+    let : MeasurableSpace (spec.Range t) := ⊤
+    have : DiscreteMeasurableSpace (spec.Range t) := ⟨fun _ => trivial⟩
+    let : MeasurableSpace (spec.Range t × PUnit) := ⊤
+    exact (measureETVDist_map_le (impl₁ t) (impl₂ t) (fun a => (a, s))
+      Measurable.of_discrete).trans (h_step_S t ht)
+  · simp only [QueryImpl.liftTarget_apply, h_step_nS t ht]
+
 /-- **The total-variation step.** If the two bundles share hash, public-key encoding and
 compression and their `fromFFTPreimage` agree on pairs with coefficients at most `Z`, the hybrid
 experiment is within `K · maxAttempts · preimageTailMass prims sk Z` of the reference
@@ -592,7 +622,7 @@ theorem evalDist_hybridExperiment_le (prims primsB : Primitives p)
     rw [id_map, measureETVDist_self, zero_add]
     exact le_iSup (fun c : Rq p.n => Pr{let z ← (ffSamplingWith idealSamplerQuery p.fftDepth
       (toFFTTarget p prims c sk) sk.tree)}[¬ PreimageCoeffsLe p.fftDepth Z z]) c
-  have hTV := OracleComp.measureETVDist_simulateQ_le_queryBoundP_mul
+  have hTV := measureETVDist_simulateQ_le_queryBoundP_mul
     (hybridSignImpl p prims primsB pk sk maxAttempts) (idealSignImpl p prims pk sk maxAttempts)
     IsSignQuery (ε := maxAttempts * preimageTailMass p prims sk Z) (fun t ht => ?_)
     (fun t ht => ?_) A hK

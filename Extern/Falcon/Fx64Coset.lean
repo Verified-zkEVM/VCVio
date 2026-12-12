@@ -177,10 +177,7 @@ the lattice whenever `fx64CosetDeviation (logn - 1) Z` is below `1/2`. -/
 theorem landsOnLattice_of_fx64FFTFields (A : Arith64) (p : Params) (hn : p.n = 2 ^ p.logn)
     (h1 : 1 ≤ p.logn) (prims : Primitives p) (hb : Fx64FFTFields A prims) (sk : SecretKey p)
     (hkey : KeyCoeffsLe127 sk) (Z : ℝ) (hdev : fx64CosetDeviation p.fftDepth Z < 1 / 2)
-    (z : FFTPair p.fftDepth)
-    (hz : ∃ a b : Fin (2 * 2 ^ p.fftDepth) → ℤ, (∀ i, |(a i : ℝ)| ≤ Z) ∧ (∀ i, |(b i : ℝ)| ≤ Z) ∧
-      z.1 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (a i : ℝ)) ∧
-      z.2 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (b i : ℝ))) :
+    (z : FFTPair p.fftDepth) (hz : PreimageCoeffsLe p.fftDepth Z z) :
     LandsOnLattice p prims sk z := by
   obtain ⟨a, b, ha, hb', hza, hzb⟩ := hz
   have h : 2 * 2 ^ p.fftDepth = p.n := by
