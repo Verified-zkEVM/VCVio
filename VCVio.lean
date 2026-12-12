@@ -827,6 +827,7 @@ public import VCVio.Quantum.Oracle.Compressed.CheckedRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedReadBound
 public import VCVio.Quantum.Oracle.Compressed.Collision
 public import VCVio.Quantum.Oracle.Compressed.CollisionBlocks
+public import VCVio.Quantum.Oracle.Compressed.CollisionBound
 public import VCVio.Quantum.Oracle.Compressed.CollisionPotential
 public import VCVio.Quantum.Oracle.Compressed.CollisionRuntime
 public import VCVio.Quantum.Oracle.Compressed.CommutatorBound
