@@ -28,29 +28,10 @@ theorem map_collectChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
     ∀ (r : ℕ) (pool : List C), pool.length = N →
       φ (collectChildren sample child r pool) =
         collectChildren (fun j => φ (sample j)) (fun c => φ (child c)) r pool := by
-  induction N with
-  | zero =>
-    intro r pool hp
-    obtain rfl := List.length_eq_zero_iff.mp hp
-    simp
-  | succ N ih =>
-    intro r pool hp
-    cases r with
-    | zero => simp
-    | succ r =>
-      cases pool with
-      | nil => simp
-      | cons c cs =>
-        rw [collectChildren_cons, collectChildren_cons, φ.mmap_bind]
-        congr 1
-        funext i
-        rw [φ.mmap_bind]
-        congr 1
-        funext w
-        have hlen : ((c :: cs).eraseIdx i).length = N := by
-          rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-          omega
-        cases w <;> simp only [MonadHom.mmap_map, ih _ _ hlen]
+  intro r pool hp
+  simpa using collectChildren_hom_map (fun {α} (x : m α) => φ x)
+    (fun a => by simp only [MonadHom.toFun_pure'])
+    (fun x f => by simp only [MonadHom.toFun_bind']) id sample child N r pool hp
 
 /-- A complete threshold attempt commutes with monad morphisms. -/
 theorem map_thresholdChildren {m n : Type → Type} [Monad m] [LawfulMonad m]

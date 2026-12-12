@@ -62,25 +62,11 @@ private theorem frontierLeastEpoch_injective (I : Interval h) :
   exact (Subtree.frontierNode_unique I _ hx x (frontierLeastEpoch_covers I x)).trans
     (Subtree.frontierNode_unique I _ hx y hy).symm
 
-private def activeOffset (I : Interval h) (offset : Fin I.length) : Fin (2 ^ h) :=
-  ⟨I.first.val + offset.val, by
-    have ho := offset.isLt
-    have hi := I.ordered
-    have hl := I.last.isLt
-    dsimp [Interval.length] at ho
-    omega⟩
-
-private theorem activeOffset_active (I : Interval h) (offset : Fin I.length) :
-    Epoch.IsActive I (activeOffset I offset) := by
-  have ho := offset.isLt
-  have hi := I.ordered
-  dsimp [Interval.length] at ho
-  change I.first.val ≤ I.first.val + offset.val ∧ I.first.val + offset.val ≤ I.last.val
-  omega
+open GXMSS.Interval (activeEpoch activeEpoch_isActive activeEpoch_injective)
 
 private def frontierAndActiveEpoch (I : Interval h) :
     Subtree.FrontierNode I ⊕ Fin I.length → Fin (2 ^ h) :=
-  Sum.elim (frontierLeastEpoch I) (activeOffset I)
+  Sum.elim (frontierLeastEpoch I) (activeEpoch I)
 
 private theorem frontierAndActiveEpoch_injective (I : Interval h) :
     Function.Injective (frontierAndActiveEpoch I) := by
@@ -90,21 +76,17 @@ private theorem frontierAndActiveEpoch_injective (I : Interval h) :
     cases y with
     | inl y => exact congrArg Sum.inl (frontierLeastEpoch_injective I hxy)
     | inr y =>
-      change frontierLeastEpoch I x = activeOffset I y at hxy
+      change frontierLeastEpoch I x = activeEpoch I y at hxy
       exact False.elim (frontierLeastEpoch_inactive I x
-        (hxy.symm ▸ activeOffset_active I y))
+        (hxy.symm ▸ activeEpoch_isActive I y))
   | inr x =>
     cases y with
     | inl y =>
-      change activeOffset I x = frontierLeastEpoch I y at hxy
+      change activeEpoch I x = frontierLeastEpoch I y at hxy
       exact False.elim (frontierLeastEpoch_inactive I y
-        (hxy ▸ activeOffset_active I x))
+        (hxy ▸ activeEpoch_isActive I x))
     | inr y =>
-      apply congrArg Sum.inr
-      apply Fin.ext
-      have he := congrArg Fin.val hxy
-      change I.first.val + x.val = I.first.val + y.val at he
-      omega
+      exact congrArg Sum.inr (activeEpoch_injective I hxy)
 
 /-- There are at most as many frontier nodes as inactive epochs: distinct frontier nodes have
 distinct least epochs, and those are inactive. -/

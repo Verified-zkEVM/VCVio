@@ -33,6 +33,9 @@ lower bound `r ≤ wp oa post` on the expectation of `post`. These `@[spec]` rul
   smallest value of the postcondition on a list of `n` possible outputs of `oa`.
 * `OracleComp.Lower.Spec.ofSupport`: a lower bound at every possible output of a program bounds
   its expectation.
+* `OracleComp.replicate_zero`, `OracleComp.replicate_succ_bind`: `oa.replicate (n + 1)` draws
+  from `oa` and then from `oa.replicate n`, registered as program equations in the scope
+  `OracleComp.Lower`.
 
 ## Implementation notes
 
@@ -197,6 +200,9 @@ theorem Spec.replicate_iInf (n : ℕ) (oa : OracleComp spec α) (post : List α 
 end pointwise
 
 end OracleComp.Lower
+
+-- `vcgen` steps through `oa.replicate (n + 1)` by its unfolding.
+scoped[OracleComp.Lower] attribute [spec] OracleComp.replicate_zero OracleComp.replicate_succ_bind
 
 -- The pointwise rules of the lower reading, above its exact rules:
 -- `open scoped OracleComp.Lower.Pointwise in vcgen` descends through every draw.

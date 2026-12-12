@@ -22,6 +22,9 @@ holds for every configuration and every epoch type, without epoch equality or fi
 assumptions. A two-epoch scheme that fails at its second epoch separates correctness on active
 epochs from correctness at every epoch.
 
+A signer that fails when two fair bits are both `true`, and otherwise returns the negation of
+`false`, which verification accepts, has success mass three quarters.
+
 The unforgeability probes use two Boolean epochs and messages to distinguish exact pair replay,
 alternative valid signatures, cross-epoch freshness and failed requests, and evaluate both
 advantages for a concrete adversary.
@@ -250,6 +253,45 @@ theorem not_firstEpochOnly_complete_zero :
   intro h
   have hbad := h 1 ()
   simp [jointSuccessMass, correctnessExperiment, firstEpochOnly, accepts] at hbad
+
+/-- Two fair bits: the attempt fails when both are `true` and otherwise returns `false`. -/
+@[expose] def coinAttempt : ProbComp (Option Bool) := do
+  let b₁ ← $ᵗ Bool
+  let b₂ ← $ᵗ Bool
+  return if b₁ && b₂ then none else some false
+
+/-- Signing negates the attempt's value. Verification accepts only the signature `true`. -/
+@[expose] def coinSigner : SyncSignatureAlg ProbComp Unit Unit Unit Bool (Fin 1) where
+  keygen := pure ((), ())
+  sign _ _ _ := Option.map not <$> coinAttempt
+  verify _ _ _ sig := sig
+
+/-- When the attempt returns `some`, its value is `false`, and verification accepts its negation,
+so the success mass is the probability three quarters that the attempt returns `some`. -/
+theorem coinSigner_success (ep : Fin 1) (msg : Unit) :
+    coinSigner.successMass ProbCompRuntime.probComp ((), ()) ep msg = 3 / 4 := by
+  have hverify :
+      ∀ a, some a ∈ support coinAttempt → coinSigner.verify () ep msg (not a) = true := by
+    intro a ha
+    simp only [coinAttempt, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at ha
+    obtain ⟨b₁, -, b₂, -, hb⟩ := ha
+    cases b₁ <;> cases b₂ <;> simp_all [coinSigner]
+  rw [coinSigner.successMass_probComp_eq_of_sign_eq_map ((), ()) ep msg coinAttempt not rfl
+    hverify]
+  simp only [coinAttempt, map_bind, map_pure]
+  have hmap : (fun b : Bool => (if b = true then none else some false : Option Bool).isNone) =
+      id := by
+    funext b
+    cases b <;> rfl
+  have harith : (2 : ℝ≥0∞)⁻¹ * 2⁻¹ + 2⁻¹ = 3 / 4 := by
+    have hc : (2 : ℝ≥0∞) * 2⁻¹ = 1 := ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+    rw [ENNReal.eq_div_iff (by norm_num) (by norm_num), mul_add,
+      show (4 : ℝ≥0∞) = 2 * 2 by norm_num, mul_mul_mul_comm, hc, one_mul, mul_assoc, hc, mul_one]
+    norm_num
+  rw [evalDist_bind_of_discrete, MeasureTheory.Measure.bind_apply (measurableSet_singleton false)
+    Measurable.of_discrete.aemeasurable, MeasureTheory.lintegral_fintype, Fintype.sum_bool]
+  simp only [Bool.false_and, Bool.true_and]
+  simp [hmap, harith]
 
 /-! ## Unforgeability probes
 

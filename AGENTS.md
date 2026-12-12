@@ -214,8 +214,8 @@ Security notions, experiments, games, and advantages follow
 - Query enforcement: `VCVio/OracleComp/QueryTracking/Enforcement.lean`
 - Seeded (Bellare-Neven) forking lemma: `VCVio/CryptoFoundations/SeededFork.lean`
 - Replay-based forking lemma: `VCVio/CryptoFoundations/ReplayFork.lean`
-- Coordinate-wise special soundness and its single-round rewinding extractor (eprint 2023/846 §2.9 and §7.1): `VCVio/CryptoFoundations/CoordinateFork.lean`, `VCVio/CryptoFoundations/CoordinateFork/Operational.lean`, `VCVio/CryptoFoundations/CoordinateFork/Realizability.lean`, `VCVio/CryptoFoundations/CoordinateFork/SpecialSoundness.lean`, `VCVio/CryptoFoundations/CoordinateFork/Extraction.lean`, `VCVio/CryptoFoundations/CoordinateFork/Finder.lean`, and with an alphabet and a threshold per coordinate `VCVio/CryptoFoundations/CoordinateFork/BlockOperational.lean` and `VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean`, over the combinatorics in `ToMathlib/Combinatorics/CoordinateWise.lean`
-- Independent products of computations: `VCVio/EvalDist/IndepProduct.lean`
+- Coordinate-wise special soundness and its single-round rewinding extractor (eprint 2023/846 §2.9 and §7.1): `VCVio/CryptoFoundations/CoordinateFork.lean`, `VCVio/CryptoFoundations/CoordinateFork/Operational.lean`, `VCVio/CryptoFoundations/CoordinateFork/Realizability.lean`, `VCVio/CryptoFoundations/CoordinateFork/SpecialSoundness.lean`, `VCVio/CryptoFoundations/CoordinateFork/Extraction.lean`, `VCVio/CryptoFoundations/CoordinateFork/Finder.lean`, and with an alphabet and a threshold per coordinate `VCVio/CryptoFoundations/CoordinateFork/BlockOperational.lean`, `VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean` and, with probabilistic children, `VCVio/CryptoFoundations/CoordinateFork/BlockChildren.lean` and the multi-round `VCVio/CryptoFoundations/CoordinateFork/BlockTreeFinder.lean`, over the combinatorics in `ToMathlib/Combinatorics/CoordinateWise.lean`
+- Independent products of computations: `VCVio/EvalDist/IndepProduct.lean`, and their laws in distribution (resampling, marginals along lists): `VCVio/OracleComp/EvalDist/PiSampling.lean`
 - Drawing without replacement and its expected draw count: `VCVio/OracleComp/Constructions/WithoutReplacement.lean`, `ToMathlib/Probability/NegativeHypergeometric.lean`
 - Expected values of `ℝ≥0∞`-valued functionals (`wp` and `∫⁻` against `𝒟[mx]`): `VCVio/ProgramLogic/Unary/HoareTriple.lean`
 - Fischlin transform: `VCVio/CryptoFoundations/Fischlin/` (`Defs`, `CostAccounting`, `Completeness`, `KnowledgeSoundness`)
@@ -258,12 +258,12 @@ For new program-logic proofs, import `VCVio.ProgramLogic.Tactics`.
 interactive proof mode.
 
 For the tactic reference, proof-mode entry points, and workflow details, see
-[`docs/agents/program-logic.md`](docs/agents/program-logic.md). The `@[vcspec]`
-registry is indexed via `Lean.Meta.Sym.Pattern` / `Lean.Meta.Sym.DiscrTree`. `Sym.*` is under
-active development in core Lean; see the *Internal Architecture* and *SymM Stability Note*
-sections of that doc for the churn classes to watch at each toolchain bump. Raw `wp` goals are
-rewritten with the fixed `wpStepRules` table (PolyFun's `ExactWPMonad` laws plus the oracle
-primitives) through ordinary `simp only`.
+[`docs/agents/program-logic.md`](docs/agents/program-logic.md). Unary specifications are
+core's `@[spec]` rules: `vcstep` is one step of core `vcgen`, and `pvcgen` routes goals to core
+`vcgen` and the exact `wp` equations. The `@[vcspec]` registry holds relational rules only and
+is indexed via `Lean.Meta.Sym.Pattern` / `Lean.Meta.Sym.DiscrTree`. `Sym.*` is under active
+development in core Lean; see the *Internal Architecture* and *SymM Stability Note* sections of
+that doc for the churn classes to watch at each toolchain bump.
 
 ## Building
 

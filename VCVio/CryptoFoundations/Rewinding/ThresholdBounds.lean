@@ -16,7 +16,8 @@ public import ToMathlib.Data.ENNReal.Gauss
 Acceptance rates decompose along the first challenge coordinate. The complement of the threshold
 error is multiplicative over rounds, yielding the affine recursion for successive extraction steps.
 The threshold error is at most the sum of the per-round errors (`thresholdError_le_sum`). The
-generic `ℝ≥0∞` identities behind these recursions live in `ToMathlib.Data.ENNReal.Gauss`.
+generic `ℝ≥0∞` identities behind these recursions, among them `ENNReal.average_affine`, live in
+`ToMathlib.Data.ENNReal.Gauss`.
 -/
 
 public section
@@ -114,16 +115,23 @@ theorem thresholdError_cons {n : ℕ} (C : Fin (n + 1) → Type)
   exact ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul (thresholdError_ratio_le_one hk0 hk)
     (thresholdError_le_one _ _)
 
+/-- Affine success estimates compose with the same multiplicative error complement, with the
+errors of both steps scaled by `c`. -/
+theorem affine_error_compose_mul {a b p ε c : ℝ≥0∞} (ha : a ≤ 1) (hb : b ≤ 1)
+    (h : ε ≤ c * b + (1 - b) * (c * a + (1 - a) * p)) :
+    ε ≤ c * (a + (1 - a) * b) + (1 - (a + (1 - a) * b)) * p := by
+  apply h.trans_eq
+  rw [ENNReal.one_sub_add_one_sub_mul ha hb]
+  have hab : b + (1 - b) * a = a + (1 - a) * b := by
+    rw [← ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul hb ha, mul_comm,
+      ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul ha hb]
+  rw [← hab]
+  ring
+
 /-- Affine success estimates compose with the same multiplicative error complement. -/
 theorem affine_error_compose {a b p ε : ℝ≥0∞} (ha : a ≤ 1) (hb : b ≤ 1)
     (h : ε ≤ b + (1 - b) * (a + (1 - a) * p)) :
     ε ≤ (a + (1 - a) * b) + (1 - (a + (1 - a) * b)) * p := by
-  apply h.trans_eq
-  rw [ENNReal.one_sub_add_one_sub_mul ha hb, mul_add, ← add_assoc]
-  have hab : b + (1 - b) * a = a + (1 - a) * b := by
-    rw [← ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul hb ha, mul_comm,
-      ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul ha hb]
-  rw [hab]
-  ring
+  simpa using affine_error_compose_mul (c := 1) ha hb (by simpa using h)
 
 end Rewinding

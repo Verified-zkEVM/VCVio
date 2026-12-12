@@ -12,7 +12,6 @@ public meta import VCVio.ProgramLogic.Tactics.Common.Naming
 public meta import VCVio.ProgramLogic.Tactics.Common.Registry
 public meta import VCVio.ProgramLogic.Tactics.Common.SpecIR
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
-public meta import VCVio.ProgramLogic.Tactics.Common.WpStepDispatch
 
 /-!
 # Common Program-Logic Tactic Infrastructure
