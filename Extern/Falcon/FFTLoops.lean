@@ -54,7 +54,8 @@ private theorem getElem!_set!_eq (a : Array F) (p i : ℕ) (v : F) :
 @[expose] def cv (hn : ℕ) (a : Array F) (q : ℕ) : F × F := (a[q]!, a[q + hn]!)
 
 /-- One in-place butterfly of the code on the slots `j1` and `j2`: read both, write both. -/
-def bfly (hn j1 j2 : ℕ) (g : (F × F) × (F × F) → (F × F) × (F × F)) (ff : Array F) : Array F :=
+private def bfly (hn j1 j2 : ℕ) (g : (F × F) × (F × F) → (F × F) × (F × F)) (ff : Array F) :
+    Array F :=
   let r := g ((ff[j1]!, ff[j1 + hn]!), (ff[j2]!, ff[j2 + hn]!))
   (((ff.set! j1 r.1.1).set! (j1 + hn) r.1.2).set! j2 r.2.1).set! (j2 + hn) r.2.2
 
@@ -89,7 +90,7 @@ private theorem cv_bfly (hn j1 j2 : ℕ) (g : (F × F) × (F × F) → (F × F) 
 /-! ## One block, one stage -/
 
 /-- The butterflies of one block: offsets `j < H` of the block at `j0`. -/
-def blockLoop (hn H j0 : ℕ) (g : (F × F) × (F × F) → (F × F) × (F × F)) (a : Array F) :
+private def blockLoop (hn H j0 : ℕ) (g : (F × F) × (F × F) → (F × F) × (F × F)) (a : Array F) :
     Array F :=
   (List.range' 0 H).foldl (fun b j => bfly hn (j0 + j) (j0 + j + H) g b) a
 
@@ -135,8 +136,8 @@ private theorem blockLoop_spec (hn H j0 : ℕ) (g : (F × F) × (F × F) → (F 
         split_ifs <;> first | rfl | omega
 
 /-- The blocks of one stage: block `i < nb` at `i · T`, with half-block `H` and pair map `G i`. -/
-def stageLoop (hn H T nb : ℕ) (G : ℕ → (F × F) × (F × F) → (F × F) × (F × F)) (a : Array F) :
-    Array F × ℕ :=
+private def stageLoop (hn H T nb : ℕ) (G : ℕ → (F × F) × (F × F) → (F × F) × (F × F))
+    (a : Array F) : Array F × ℕ :=
   (List.range' 0 nb).foldl (fun st i => (blockLoop hn H st.2 (G i) st.1, st.2 + T)) (a, 0)
 
 private theorem stageLoop_spec (hn H T nb : ℕ) (hT : T = 2 * H) (hH : 0 < H)

@@ -11,7 +11,7 @@ public import Extern.Falcon.FPRBridge
 public import Extern.Falcon.FFTLoops
 
 /-!
-# Binary64 butterflies with `#514`'s per-operation bounds
+# Binary64 butterflies with the per-operation bounds of `FPRBridge`
 
 `Extern.Falcon.FPRBridge` bounds each `FPR` operation by the relative error `2^(-52)`, for
 operands in `FPR.IsNormalOrZero` whose exact result lies in `FPR.InNormalMagnitudeRange`: zero, or
@@ -23,7 +23,7 @@ This file supplies one. A normal binary64 value is an integer multiple of a powe
 more than `2^(-53)` times its magnitude (`exists_grid`), so a nonzero sum of two such values is at
 least `2^(-53)` times the smaller one (`min_abs_le_two_pow_mul_abs_add`). `Good m M x` records that
 `x` is in the operand domain, is zero or at least `m` in magnitude, and is at most `M`; `good_add`,
-`good_sub` and `good_mul` apply the per-operation bounds of `#514` and return `Good` again with
+`good_sub` and `good_mul` apply the per-operation bounds of `FPRBridge` and return `Good` again with
 explicit constants.
 
 On complex numbers stored as `(re, im)` pairs, `fwdBFF_error` and `invBFF_error` bound one
@@ -109,8 +109,8 @@ theorem min_abs_le_two_pow_mul_abs_add (a b : FPR) (ha : FPR.IsNormalOrZero a)
 
 /-! ## Operands with a magnitude window -/
 
-/-- `x` is in the operand domain of `#514`'s bounds, is zero or at least `m` in magnitude, and is
-at most `M` in magnitude. -/
+/-- `x` is in the operand domain of the bounds of `FPRBridge`, is zero or at least `m` in
+magnitude, and is at most `M` in magnitude. -/
 @[expose] def Good (m M : ℝ) (x : FPR) : Prop :=
   FPR.IsNormalOrZero x ∧ (toReal x = 0 ∨ m ≤ |toReal x|) ∧ |toReal x| ≤ M
 

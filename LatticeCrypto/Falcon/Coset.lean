@@ -31,9 +31,10 @@ the packed FFT is multiplicative and inverted by the split recursion
 transform returns the integer polynomials `z₀ · g + z₁ · G` and `-(z₀ · f + z₁ · F)` exactly
 (`ofCoeffs_latticePoint`, `landsOnLattice_of_exactFFT`, `hpreimage_of_exactFFT`).
 
-`SampledCoeffsLe` bounds the integer coefficients of the sampler outputs, which inexact FFT
-primitives need. `Primitives` does not provide such a bound; `sampledCoeffsLe_of_samplerZ_le`
-derives it from a bound on the values `samplerZ` returns that does not depend on the centre.
+`SampledCoeffsLe` bounds the integer coefficients of the sampler outputs (each output satisfies
+`PreimageCoeffsLe`), which inexact FFT primitives need. `Primitives` does not provide such a
+bound; `sampledCoeffsLe_of_samplerZ_le` derives it from a bound on the values `samplerZ` returns
+that does not depend on the centre.
 -/
 
 public section
@@ -321,14 +322,18 @@ theorem hpreimage_of_exactFFT (hn : 2 * 2 ^ p.fftDepth = p.n) (hex : prims.Exact
 
 /-! ## Bounded sampled coefficients -/
 
+/-- The pair `z` is the packed FFT of an integer pair with coefficients bounded by `Z`. -/
+@[expose] def PreimageCoeffsLe (κ : ℕ) (Z : ℝ) (z : FFTPair κ) : Prop :=
+  ∃ a b : Fin (2 * 2 ^ κ) → ℤ, (∀ i, |(a i : ℝ)| ≤ Z) ∧ (∀ i, |(b i : ℝ)| ≤ Z) ∧
+    z.1 = RealFFTPoly.ofCoeffs κ (fun i => (a i : ℝ)) ∧
+    z.2 = RealFFTPoly.ofCoeffs κ (fun i => (b i : ℝ))
+
 /-- **Sampled coefficients bounded by `Z`.** Every output of `ffSampling` on a target of the key
-is the packed FFT of an integer pair with coefficients bounded by `Z`. `Primitives` does not
-provide it: `samplerZ`, `SecretKey.tree` and the target are unconstrained. -/
+satisfies `PreimageCoeffsLe`. `Primitives` does not provide it: `samplerZ`, `SecretKey.tree` and
+the target are unconstrained. -/
 @[expose] def SampledCoeffsLe (sk : SecretKey p) (Z : ℝ) : Prop :=
   ∀ c : Rq p.n, ∀ z ∈ support (Primitives.ffSampling prims p.fftDepth (toFFTTarget p prims c sk)
-      sk.tree), ∃ a b : Fin (2 * 2 ^ p.fftDepth) → ℤ, (∀ i, |(a i : ℝ)| ≤ Z) ∧
-      (∀ i, |(b i : ℝ)| ≤ Z) ∧ z.1 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (a i : ℝ)) ∧
-      z.2 = RealFFTPoly.ofCoeffs p.fftDepth (fun i => (b i : ℝ))
+      sk.tree), PreimageCoeffsLe p.fftDepth Z z
 
 /-- A sampler whose values are bounded by `Z` independently of the centre gives
 `SampledCoeffsLe` for every key. A sampler that follows its centre, as a discrete Gaussian

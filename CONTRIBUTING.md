@@ -360,8 +360,9 @@ Two places depend on core internals that carry no stability promise. Program log
 `loopInvNTT_loops` (`LatticeCrypto/MLDSA/Concrete/NTT.lean`) match the current `while`
 desugaring against its loop bodies. The private lemmas `nttLayer_eq` / `invNttLayer_eq` /
 `loopNTT_layers` / `loopInvNTT_layers` (`LatticeCrypto/MLKEM/Concrete/NTT.lean`) likewise match the
-current `for`-over-range desugaring through `forIn_range_pure`. A change to either fails the build in
-those files rather than weakening a statement; repair the loop lemmas there.
+current `for`-over-range desugaring through `forIn_range_pure`, as do `fpolyFFT_eq` /
+`fpolyIFFT_eq` / `fpolySetSmall_eq` (`Extern/Falcon/FFTLoops.lean`). A change to either fails the
+build in those files rather than weakening a statement; repair the loop lemmas there.
 
 ## Style Notes
 

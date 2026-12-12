@@ -40,7 +40,7 @@ open Falcon.Concrete.FPRBridge Falcon.Concrete.FPR Falcon.FFTStages Complex
 /-! ## Values of table words -/
 
 /-- The value of a table word in units of `2^(-62)`, for biased exponents at least `1013`. -/
-def gmVal (w : UInt64) : ℤ :=
+private def gmVal (w : UInt64) : ℤ :=
   (if (FPR.decode w).sign then -1 else 1) *
     (((2 ^ 52 + (FPR.decode w).mantissa) * 2 ^ ((FPR.decode w).exponent - 1013) : ℕ) : ℤ)
 
@@ -108,7 +108,7 @@ def pairsOf : List UInt64 → List (UInt64 × UInt64)
 
 /-- The check for parent pair `p` and children `c` (at `2m`) and `d` (at `2m + 1`); at the
 first parent the parent value is taken to be `i`. -/
-def family (p c d : UInt64 × UInt64) (first : Bool) : Bool :=
+private def family (p c d : UInt64 × UInt64) (first : Bool) : Bool :=
   let pr : ℤ := if first then 0 else gmVal p.1
   let pi : ℤ := if first then 2 ^ 62 else gmVal p.2
   (first || (gmInRange p.1 && gmInRange p.2)) &&
@@ -118,13 +118,13 @@ def family (p c d : UInt64 × UInt64) (first : Bool) : Bool :=
     decide ((2 * gmVal c.1 * gmVal c.2 - pi * 2 ^ 62).natAbs ≤ 2 ^ 72)
 
 /-- Walk the parents and their children in step. -/
-def walk : ℕ → Bool → List (UInt64 × UInt64) → List (UInt64 × UInt64) → Bool
+private def walk : ℕ → Bool → List (UInt64 × UInt64) → List (UInt64 × UInt64) → Bool
   | 0, _, _, _ => true
   | n + 1, first, p :: ps, c :: d :: cs => family p c d first && walk n false ps cs
   | _ + 1, _, _, _ => false
 
 /-- The kernel check of the square-root chain over the 255 parents of the table. -/
-theorem walk_gmRaw : walk 255 true ((pairsOf GMTable.gmRaw.toList).drop 1)
+private theorem walk_gmRaw : walk 255 true ((pairsOf GMTable.gmRaw.toList).drop 1)
     ((pairsOf GMTable.gmRaw.toList).drop 2) = true := by
   decide +kernel
 
@@ -194,7 +194,7 @@ private theorem gmPair_of_pairs {m : ℕ} {x : UInt64 × UInt64}
   simp only [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, h1, h2, Option.getD_some]
 
 /-- The facts the walk gives about parent `m ∈ [1, 256)`. -/
-theorem family_of_walk {m : ℕ} (h1 : 1 ≤ m) (h2 : m < 256) :
+private theorem family_of_walk {m : ℕ} (h1 : 1 ≤ m) (h2 : m < 256) :
     ∃ p c d, (pairsOf GMTable.gmRaw.toList)[m]? = some p ∧
       (pairsOf GMTable.gmRaw.toList)[2 * m]? = some c ∧
       (pairsOf GMTable.gmRaw.toList)[2 * m + 1]? = some d ∧
@@ -276,7 +276,8 @@ private theorem abs_cast_le {X : ℤ} {k : ℕ} (h : X.natAbs ≤ 2 ^ k) : |(X :
   rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]; exact_mod_cast h
 
 /-- What a successful family check says about the children of parent `p` in `ℂ`. -/
-theorem family_spec {p c d : UInt64 × UInt64} {first : Bool} (h : family p c d first = true) :
+private theorem family_spec {p c d : UInt64 × UInt64} {first : Bool}
+    (h : family p c d first = true) :
     GoodP (2 ^ (-(9 : ℤ))) 1 c ∧ GoodP (2 ^ (-(9 : ℤ))) 1 d ∧
       0 < toReal c.1 ∧ 0 < toReal c.2 ∧ cplx d = I * cplx c ∧
       ‖cplx c ^ 2 - (if first then I else cplx p)‖ ≤ 2 * 2 ^ (-(52 : ℤ)) := by
@@ -337,7 +338,9 @@ theorem family_spec {p c d : UInt64 × UInt64} {first : Bool} (h : family p c d 
 
 /-! ## The table against the exact twiddles -/
 
-/-- `2^(-51)`, the per-level distance of the square-root chain. -/
+/-- Every table pair at stage `s ≤ 7` has both components in the operand domain, each zero or of
+magnitude between `2^(-9)` and `1` (`GoodP`), and lies within `(s + 1) · 2^(-51)` of the exact
+twiddle: the square-root chain loses at most `2^(-51)` per level. -/
 theorem twiddle_chain : ∀ s ≤ 7, ∀ c < 2 ^ s,
     GoodP (2 ^ (-(9 : ℤ))) 1 (FFTOps.gmPair (2 ^ (s + 1) + c) : FPR × FPR) ∧
       ‖cplx (FFTOps.gmPair (2 ^ (s + 1) + c)) - twiddle s c‖ ≤ (s + 1) * (2 * 2 ^ (-(52 : ℤ))) := by

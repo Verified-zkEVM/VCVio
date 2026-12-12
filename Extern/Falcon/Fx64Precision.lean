@@ -29,7 +29,9 @@ that pair:
 keys satisfying the NTRU equation whose tree is the true tree with leaves in `[σmin, σmax]`, root
 factor slots at most `24.0001` and the other factor slots and leaf factors at most `0.9923`, when
 `K · maxAttempts ≤ 2^51` (`fx64_falcon512_budget`). Its additive term is
-`K · maxAttempts · 2⁻¹⁰⁰⁰`, from `preimageTailMass_falcon512_two_pow_33_le`.
+`K · maxAttempts · 2⁻¹⁰⁰⁰`, from `preimageTailMass_falcon512_two_pow_33_le`. The budget is below the
+`2^64` signing queries a security claim usually allows: the instance covers at most `2^51` signing
+attempts in all.
 
 ## What is not proved
 
@@ -171,7 +173,9 @@ queries with `maxAttempts` attempts each and `K · maxAttempts ≤ 2^51`: an eve
 above `T · 2^{-127}` when the fixed-point bundle signs with the ideal sampler has probability above
 `T · 2^{-128}` when the exact bundle does, up to `K · maxAttempts · 2⁻¹⁰⁰⁰`. The factor bounds are
 the root check `γroot = 24` of the modified NTRUGen of ePrint 2026/1531 (Alg. 2, l. 14-15) and its
-Lemma 8 at `γhybrid = 4`; neither is a check of Falcon round 3 or FIPS 206 key generation. -/
+Lemma 8 at `γhybrid = 4`; neither is a check of Falcon round 3 or FIPS 206 key generation. The
+budget `K · maxAttempts ≤ 2^51` is below the `2^64` signing queries a security claim usually
+allows. -/
 theorem idealExperiment_fx64_precision_falcon512 (A : Arith64) (pk : PublicKey falcon512)
     (sk : SecretKey falcon512) (hntru : ntruEquation falcon512 sk.f sk.g sk.capF sk.capG)
     (htree : sk.tree = trueTree falcon512 sk) (hkey : KeyCoeffsLe127 sk)

@@ -41,6 +41,8 @@ against the exact packed FFT. This file discharges the hypotheses of
 `idealExperiment_binary64_precision_falcon512` its Falcon-512 instance at `λ = 128`, `Z = 80000`,
 for trees with leaves in `[σmin, σmax]`, root factor slots at most `24.0001` and the other factor
 slots and leaf factors at most `0.9923`, when `K · maxAttempts ≤ 2^16` (`falcon512_budget`).
+That budget is far below the `2^64` signing queries a security claim usually allows: the Falcon-512
+instance covers at most `2^16` signing attempts in all.
 
 ## What is not proved
 
@@ -463,7 +465,8 @@ and an experiment making at most `K` signing queries with `maxAttempts` attempts
 signs with the ideal sampler has probability above `T · 2^{-128}` when the exact bundle does, up
 to `K · maxAttempts · preimageTailMass`. The factor bounds are the root check `γroot = 24` of the
 modified NTRUGen of ePrint 2026/1531 (Alg. 2, l. 14-15) and its Lemma 8 at `γhybrid = 4`; neither
-is a check of Falcon round 3 or FIPS 206 key generation. -/
+is a check of Falcon round 3 or FIPS 206 key generation. The budget `K · maxAttempts ≤ 2^16` is far
+below the `2^64` signing queries a security claim usually allows. -/
 theorem idealExperiment_binary64_precision_falcon512 (pk : PublicKey falcon512)
     (sk : SecretKey falcon512) (hkey : KeyCoeffsLe127 sk)
     (hleaves : sk.tree.LeavesIn falcon512.sigmaMin falcon512.sigmaMax)
