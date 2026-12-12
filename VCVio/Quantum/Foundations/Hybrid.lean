@@ -13,7 +13,8 @@ public import QuantumFoundations.MatrixMap.Norm
 Cauchy–Schwarz bounds the sum of square roots of a sequence supported below a finite cutoff.
 Combined with the square-root Minkowski inequality, it aggregates families of challenge-indexed
 hybrid estimates before charging their common cutoff. The weights may be extended nonnegative
-reals, and no separate summability hypotheses are required.
+reals, and no separate summability hypotheses are required. Uniform averages over a finite
+challenge space are written as `(card Ω)⁻¹`-weighted sums; `average_const` evaluates a constant one.
 -/
 
 public section
@@ -65,6 +66,14 @@ theorem rpow_inv_two_tsum_le_of_le_add_tsum_of_cutoff {Y : Type*}
       ((n : ℝ≥0∞) * ∑' j, ∑' y, m j y) ^ (2⁻¹ : ℝ) := by
   refine (rpow_inv_two_tsum_le_of_le_add_tsum h).trans (add_le_add le_rfl ?_)
   exact tsum_rpow_inv_two_le_of_cutoff _ n fun j hj ↦ by simp [hcut j hj]
+
+/-- The uniform average of a constant over a nonempty finite space is that constant,
+including the value `⊤`. -/
+theorem average_const {Ω : Type*} [Fintype Ω] [Nonempty Ω] (a : ℝ≥0∞) :
+    ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * a = a := by
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _), one_mul]
 
 /-- The uniform average of square roots is at most the square root of the uniform
 average. Values may be infinite; the finite averaging space is nonempty. -/
