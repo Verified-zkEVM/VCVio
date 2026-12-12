@@ -108,12 +108,12 @@ private theorem add_half_lt {k H q : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
   nlinarith
 
 /-- A pair map is non-expansive when each output moves by at most the sum of the input moves. -/
-def NonExpansive (g : ℕ → ℂ × ℂ → ℂ × ℂ) : Prop :=
+private def NonExpansive (g : ℕ → ℂ × ℂ → ℂ × ℂ) : Prop :=
   ∀ c a b a' b', ‖(g c (a, b)).1 - (g c (a', b')).1‖ ≤ ‖a - a'‖ + ‖b - b'‖ ∧
     ‖(g c (a, b)).2 - (g c (a', b')).2‖ ≤ ‖a - a'‖ + ‖b - b'‖
 
 /-- A non-expansive stage at most doubles the largest slot difference. -/
-theorem bfStage_sub_le {k H : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
+private theorem bfStage_sub_le {k H : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
     {g : ℕ → ℂ × ℂ → ℂ × ℂ} (hg : NonExpansive g) (x y : ℕ → ℂ) (D : ℝ)
     (hxy : ∀ q < 2 ^ k, ‖x q - y q‖ ≤ D) :
     ∀ q < 2 ^ k, ‖bfStage H g x q - bfStage H g y q‖ ≤ 2 * D := by
@@ -128,7 +128,7 @@ theorem bfStage_sub_le {k H : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
       hxy (q - H) (by omega)]
 
 /-- A non-expansive stage fixing `0` at most doubles the largest slot. -/
-theorem bfStage_norm_le {k H : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
+private theorem bfStage_norm_le {k H : ℕ} (hH : 2 * H ∣ 2 ^ k) (hHpos : 0 < H)
     {g : ℕ → ℂ × ℂ → ℂ × ℂ} (hg : NonExpansive g) (hg0 : ∀ c, g c (0, 0) = (0, 0))
     (x : ℕ → ℂ) (B : ℝ) (hx : ∀ q < 2 ^ k, ‖x q‖ ≤ B) :
     ∀ q < 2 ^ k, ‖bfStage H g x q‖ ≤ 2 * B := by
@@ -258,17 +258,6 @@ theorem fwdStages_congr (k : ℕ) : ∀ s ≤ k, ∀ x y : ℕ → ℂ, (∀ q <
     intro hs x y h
     exact bfStage_congr (2 ^ k) _ (by positivity) (two_mul_two_pow_dvd (s := s) (by omega))
       (fun c => fwdBF (twiddle s c)) _ _ (ih (by omega) x y h)
-
-/-- The inverse stages read only the slots in `[0, 2^k)`. -/
-theorem invStages_congr (k : ℕ) : ∀ j ≤ k, ∀ x y : ℕ → ℂ, (∀ q < 2 ^ k, x q = y q) →
-    ∀ q < 2 ^ k, invStages k j x q = invStages k j y q := by
-  intro j
-  induction j with
-  | zero => intro _ x y h; exact h
-  | succ j ih =>
-    intro hj x y h
-    exact bfStage_congr (2 ^ k) _ (by positivity) (two_mul_two_pow_dvd (s := k - 1 - j) (by omega))
-      (fun c => invBF (twiddle (k - 1 - j) c)) _ _ (ih (by omega) x y h)
 
 /-! ## The exact stages evaluate -/
 
@@ -505,17 +494,6 @@ theorem stages_error (N K : ℕ) (u v : ℕ → ℕ → ℂ) (S : ℕ → (ℕ �
         _ ≤ η * ((2 + η) ^ s * A) + 2 * (((2 + η) ^ s - 2 ^ s) * A) :=
             add_le_add (hloc' q hq) (hSuv q hq)
         _ = ((2 + η) ^ (s + 1) - 2 ^ (s + 1)) * A := by ring
-
-/-- `s` exact forward stages at most multiply the largest slot by `2^s`. -/
-theorem fwdStages_norm_le (k : ℕ) : ∀ s ≤ k, ∀ (x : ℕ → ℂ) (B : ℝ),
-    (∀ q < 2 ^ k, ‖x q‖ ≤ B) → ∀ q < 2 ^ k, ‖fwdStages k s x q‖ ≤ 2 ^ s * B := by
-  intro s
-  induction s with
-  | zero => intro _ x B h q hq; simpa [fwdStages] using h q hq
-  | succ s ih =>
-    intro hs x B h q hq
-    have := fwdStage_norm_le (by omega : s < k) _ _ (ih (by omega) x B h) q hq
-    simpa [fwdStages, pow_succ, mul_comm, mul_left_comm, mul_assoc] using this
 
 /-- `j` exact inverse stages at most multiply the largest slot difference by `2^j`. -/
 theorem invStages_sub_le (k : ℕ) : ∀ j ≤ k, ∀ (x y : ℕ → ℂ) (D : ℝ),
