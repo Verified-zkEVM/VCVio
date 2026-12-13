@@ -63,8 +63,8 @@ with `a = averagedChargeCoefficient = 4 + (√2 + 2 · 2⁻⁶⁴)² / (1 - 2⁻
 `γ = 20732504062 / 2¹⁶⁸`. The additive term `additiveTerm κ q s` (`Quantum/Serial/Constants.lean`)
 collects the linear verifier-hit and target-read charges `2 · 3824 / 2¹²⁸`, the signing-alias
 allowance `(s + 1) / 2¹²⁸`, the final potential `Ψ = potentialTerm q` and its target-read
-cross-term bound `2 √Ψ`, and, for each of the `q + 1` ranks, the ledger deviation, the harmonic guard reserve and
-the live terminal `2⁻⁹¹`, plus the load-guard mass `2 / 2⁶⁰ + 5 q / 2¹²⁸`.
+cross-term bound `2 √Ψ`. Each of the `q + 1` ranks contributes the ledger deviation, the harmonic
+guard reserve and the live terminal `2⁻⁹¹`, plus the load-guard mass `2 / 2⁶⁰ + 5 q / 2¹²⁸`.
 
 "Serial" names the proof's single comparison over the run, not a restriction on the adversary,
 whose type is that of `slhDsa_qrom_sufCma_le`.
