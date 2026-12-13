@@ -160,7 +160,8 @@ theorem slhDsa_qrom_sufCma_le_closed_kappa {B : ℕ} {E : QReg} {κ : ℝ} (hκ 
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
   dsimp only
   refine (CanonicalOverlay.advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
+  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred, Bridge.verifierCap_eq]
+  push_cast
   have mass := CanonicalOverlay.deferredFreshCoveredDigestMass_le_kappaLoadGuardEnvelope hκ a cap hs
   have fors := mass.trans
     (ENNReal.ofReal_le_ofReal (CanonicalOverlay.kappaLoadGuardEnvelope_le_moment hκ q hs))
