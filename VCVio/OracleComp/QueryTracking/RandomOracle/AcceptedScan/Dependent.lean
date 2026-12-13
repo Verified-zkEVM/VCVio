@@ -65,7 +65,8 @@ theorem run_scanKeys_cons_of_eq_none (ok : ∀ t, spec.Range t → Bool) (t : ι
     (simulateQ spec.randomOracle (scanKeys ok (t :: ts))).run cache =
       ($ᵗ spec.Range t) >>= fun u =>
         (simulateQ spec.randomOracle
-          (if ok t u then pure (some ⟨t, u⟩) else scanKeys ok ts)).run (cache.cacheQuery t u) := by
+          (if ok t u then pure (some ⟨t, u⟩) else scanKeys ok ts)).run
+            (cache.cacheQuery t u) := by
   simp [scanKeys, fresh]
 
 /-- Over distinct keys that are all missing from the initial cache, the lazy random oracle scan
@@ -122,8 +123,9 @@ theorem prEvent_scan_eq_none (accepted : Finset Y) (encode : X → A) (xs : List
       Pr{let y ← $ᵗ Y}[y ∉ accepted] ^ xs.length := by
   have h := prEvent_scanKeys_eq_none (spec := A →ₒ Y) (fun _ y => decide (y ∈ accepted))
     (xs.map encode) distinct cache (by simpa using fresh)
-  have rate : (fun a : A => Pr{let u ← $ᵗ (A →ₒ Y).Range a}[decide (u ∈ accepted) = false]) =
-      fun _ => Pr{let y ← $ᵗ Y}[y ∉ accepted] := by
+  have rate :
+      (fun a : A => Pr{let u ← $ᵗ (A →ₒ Y).Range a}[decide (u ∈ accepted) = false]) =
+        fun _ => Pr{let y ← $ᵗ Y}[y ∉ accepted] := by
     funext a
     simp
   rw [← map_scanWithAnswer_eq_scanKeys, rate, List.map_const', List.prod_replicate,
