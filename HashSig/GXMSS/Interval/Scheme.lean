@@ -170,16 +170,10 @@ theorem verify_signatureOfWord_isActive [DecidableEq H]
     (hw : enc.encode sk.complete.seed msg wr.2 ep = some wr.1) :
     GXMSS.verify hash enc pk ep msg (signatureOfWord hash I sk ep wr) = true := by
   rcases hc with ⟨hseed, hend, hroot⟩
-  have hchains : (fun i => hash.chain sk.complete.seed ep i (wr.1 i)
-      (2 ^ w - 1 - (wr.1 i).val)
-      (hash.chain sk.complete.seed ep i 0 (wr.1 i) (sk.complete.starts ep i))) =
-        sk.complete.endpoints ep := by
-    funext i
-    rw [hash.chain_complete_digit, hend]
-    rfl
   simp only [GXMSS.verify, signatureOfWord, GXMSS.signatureOfWord, hseed, hw]
-  rw [hchains, GXMSS.IntervalMerkle.recoverRoot_authPath_isActive hash I
-    sk.complete.seed sk.complete.endpoints sk.fillers ep he, hroot]
+  rw [GXMSS.chain_complete_eq_endpoints hash sk.complete hend,
+    GXMSS.IntervalMerkle.recoverRoot_authPath_isActive hash I sk.complete.seed
+      sk.complete.endpoints sk.fillers ep he, hroot]
   simp
 
 /-- Equal active starts yield equal active endpoint vectors under the same public seed. -/

@@ -62,14 +62,8 @@ theorem verify_signatureOfWord [DecidableEq H] (hash : HashInstance PP T X H h w
     (hw : enc.encode sk.seed msg wr.2 ep = some wr.1) :
     verify hash enc pk ep msg (signatureOfWord hash sk ep wr) = true := by
   rcases hc with ⟨hseed, hend, hroot⟩
-  have hchains : (fun i => hash.chain sk.seed ep i (wr.1 i)
-      (2 ^ w - 1 - (wr.1 i).val)
-      (hash.chain sk.seed ep i 0 (wr.1 i) (sk.starts ep i))) = sk.endpoints ep := by
-    funext i
-    rw [hash.chain_complete_digit, hend]
-    rfl
   simp only [verify, signatureOfWord, hseed, hw]
-  rw [hchains, hash.recoverRoot_authPath, hroot]
+  rw [chain_complete_eq_endpoints hash sk hend, hash.recoverRoot_authPath, hroot]
   simp
 
 /-- Zero retries return failure without sampling or hashing. -/
