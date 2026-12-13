@@ -40,7 +40,11 @@ exact rational evaluator/generator/checker, checksum-aware eighteen-row CSV, and
 registered finite-index compiler rule. The original 127, low-q569 and verifier569–3824 statements
 are five of R0a's literal contracts; their framing/parsing, acceptance and lifetime premises
 remain intact. The new concrete equations also bind the actual128s dimensions, thirty-byte
-answer carrier and conservative3929 cap. Hashes do not replace kernel proofs or actual runtime
+answer carrier and checksum-sensitive upper bound of 3,824 verifier calls.
+The archived construction source bound the verifier to 3,929. The current literal witness
+checks `Bridge.verifierCap = 3824` against `checksumVerifierCapEquation`. The archived
+digest in `bindings.json` records the historical source. Review the new literal against
+the parameter-derived verifier bound when evaluating this change. Hashes do not replace kernel proofs or actual runtime
 assertions. Changed expected data is not a passing recovery argument; any update requires
 separate review.
 

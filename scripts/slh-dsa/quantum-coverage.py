@@ -85,7 +85,7 @@ def closed_bound(query_count, signatures, kappa=Fraction(1)):
     fors = hi.add(hi.multiply(live_root, live_root), guard)
 
     query_root = hi.divide(hi.multiply(D(2), q), D(2**64))
-    verify = hi.divide(D(3929), denominator)
+    verify = hi.divide(D(3824), denominator)
     structural_root = hi.add(query_root, sqrt_upper(verify))
     structural = hi.multiply(structural_root, structural_root)
     aliases = hi.divide(D(signatures + 1), denominator)

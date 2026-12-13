@@ -22,6 +22,8 @@ If the cell remains unavailable at that ledger, the assembled signature also agr
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open OracleComp OracleSpec CanonicalGraph CanonicalAvailability
@@ -105,7 +107,7 @@ theorem mem_opened (setup : Setup) (served : List HashOutput) (i : Node) :
 theorem unopenedMatch_of_reference_ne_full (setup : Setup) (served : List HashOutput)
     (base : Bytes → HashOutput) (input : Bytes)
     (hne : reference setup served base input ≠ full setup base input) :
-    HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed input) := by
   classical
   have hopen : openAt setup served input = none := by
@@ -172,17 +174,6 @@ theorem available_redraw (setup : Setup) (served : List HashOutput) (i : Node) (
     available (redraw setup i value) = available setup :=
   available_redraw_of_not_alwaysAvailable setup i value
     (not_alwaysAvailable_of_unavailable setup.table.1 served i hi)
-
-/-- Redrawing a coordinate preserves its own release status. -/
-theorem opened_redraw_self (setup : Setup) (served : List HashOutput) (i : Node) (value : Digest) :
-    i ∈ opened (redraw setup i value) served ↔ i ∈ opened setup served := by
-  classical
-  simp only [mem_opened]
-  by_cases halways : AlwaysAvailable i
-  · exact iff_of_true
-      (available_of_alwaysAvailable_cells (redraw setup i value).table.1 served halways)
-      (available_of_alwaysAvailable_cells setup.table.1 served halways)
-  · rw [available_redraw_of_not_alwaysAvailable setup i value halways]
 
 private theorem cacheFrom_congr (publicSeed : Digest) (left right : Cells)
     (leftOutput rightOutput : Programming.Outputs) (parents : List StructuralNode)

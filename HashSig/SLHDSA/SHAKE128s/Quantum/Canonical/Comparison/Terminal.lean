@@ -21,6 +21,8 @@ unavailable at termination preserves that path and its terminal weight.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum OracleSpec MeasureTheory
 open scoped BigOperators ENNReal
 
@@ -36,7 +38,7 @@ theorem wire_verify_unopenedMatch_iff (setup : Setup) (served : List HashOutput)
       some (full setup base input)
     let openCache : QueryCache HashSpec := QueryCache.ofFn fun input =>
       some (reference setup served base input)
-    let hit := fun input => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    let hit := fun input => UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed input)
     (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog fullCache setup.pk request wire,
         entry.1 = .inr input) ∧ hit input) ↔
@@ -123,7 +125,7 @@ theorem verifierGuess_redraw (setup : Setup) (served : List HashOutput)
 bounded open-table log positions. -/
 theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g : Game.Forgery) :
     let cache : QueryCache HashSpec := QueryCache.ofFn fun t => some (full setup base t)
-    let hit := HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    let hit := UnopenedMatch (opened setup served) setup.table.1
     (∃ input, (∃ entry ∈ HiddenVerifier.wireVerifyLog cache setup.pk g.message g.signature,
         entry.1 = .inr input) ∧ hit (locateGuess setup.publicSeed input)) ↔
       ∃ j : Fin Bridge.verifierCap, hit (verifierGuess base setup served g j) := by
@@ -135,17 +137,17 @@ theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g
   · rintro ⟨inp, ⟨entry, he, hraw⟩, hhit⟩
     obtain ⟨j, hj, heq⟩ := List.mem_iff_getElem.mp (show entry ∈ log from he)
     refine ⟨⟨j, hj.trans_le hlen⟩, ?_⟩
-    change HiddenRelease.UnopenedMatch _ _ (log[j]?.bind _)
+    change UnopenedMatch _ _ (log[j]?.bind _)
     rw [List.getElem?_eq_getElem hj, Option.bind_some, heq]
     simpa [entryGuess, hraw] using hhit
   · rintro ⟨j, hj⟩
-    change HiddenRelease.UnopenedMatch _ _ (log[j.val]?.bind _) at hj
+    change UnopenedMatch _ _ (log[j.val]?.bind _) at hj
     cases he : log[j.val]? with
-    | none => simp [he, HiddenRelease.UnopenedMatch] at hj
+    | none => simp [he, UnopenedMatch] at hj
     | some entry =>
       rw [he, Option.bind_some] at hj
       cases hr : entry.1 with
-      | inl n => simp [entryGuess, hr, HiddenRelease.UnopenedMatch] at hj
+      | inl n => simp [entryGuess, hr, UnopenedMatch] at hj
       | inr inp =>
         exact ⟨inp, ⟨entry, List.mem_of_getElem? he, hr⟩, by simpa [entryGuess, hr] using hj⟩
 
@@ -153,14 +155,14 @@ theorem full_hit_iff_verifierGuess (setup : Setup) (served : List HashOutput) (g
 def VerifierHit (setup : Setup) (served : List HashOutput) (g : Game.Forgery) : Prop :=
   let cache : QueryCache HashSpec := QueryCache.ofFn fun inp => some (full setup base inp)
   ∃ inp, (∃ entry ∈ HiddenVerifier.wireVerifyLog cache setup.pk g.message g.signature,
-      entry.1 = .inr inp) ∧ HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+      entry.1 = .inr inp) ∧ UnopenedMatch (opened setup served) setup.table.1
         (locateGuess setup.publicSeed inp)
 
 /-- A verifier hit is an unopened match at one of the bounded verifier log positions. -/
 theorem verifierHit_iff_verifierGuess (setup : Setup) (served : List HashOutput)
     (g : Game.Forgery) :
     VerifierHit base setup served g ↔ ∃ j : Fin Bridge.verifierCap,
-      HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+      UnopenedMatch (opened setup served) setup.table.1
         (verifierGuess base setup served g j) :=
   full_hit_iff_verifierGuess base setup served g
 
@@ -174,7 +176,7 @@ theorem wire_verify_eq_of_not_verifierHit (setup : Setup) (served : List HashOut
       (QueryCache.ofFn fun inp => some (reference setup served base inp))
       setup.pk g.message g.signature := by
   refine HiddenVerifier.wire_verify_eq_of_no_hit _ _ _ _ _
-    (fun inp => HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+    (fun inp => UnopenedMatch (opened setup served) setup.table.1
       (locateGuess setup.publicSeed inp)) ?_ noHit
   intro inp h
   change full setup base inp = reference setup served base inp
@@ -299,11 +301,12 @@ theorem referenceTerminal_fullAccept_le (setup : Setup) (fresh : (Σ u, Z u) →
     forge setup fresh).1.trans (add_le_add (measure_mono Set.inter_subset_left) le_rfl)
 
 /-- The stock full-table verifier applied to the reference run's own output has terminal
-unopened-match weight at most 3,929 times the inverse digest cardinality, scaled by the
+unopened-match weight at most 3,824 times the inverse digest cardinality, scaled by the
 input trace. The terminal forgery and signing ledger may depend on all earlier queries. -/
 theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) :
     (𝔼 s : Cells, verifierHitMass address base memo I x served initial forge
-      ⟨prf, publicSeed, (s, padding)⟩) ≤ 3929 * (initial.matrix.trace.re / 2 ^ 128) := by
+      ⟨prf, publicSeed, (s, padding)⟩) ≤
+      Bridge.verifierCap * (initial.matrix.trace.re / 2 ^ 128) := by
   classical
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   let runAt := fun s => referenceTerminal address base memo I (setup s) (x (setup s).pk) served
@@ -317,34 +320,34 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
     Summable.of_nonneg_of_le (fun b => ite_nonneg (hn s b) le_rfl) (hdom s)
       ((runAt s).isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
   have hslot (b : List HashOutput × (Σ u, Z u)) (j : Fin Bridge.verifierCap) :
-      (𝔼 s, if HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+      (𝔼 s, if UnopenedMatch (opened (setup s) b.1) s
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0) ≤
           (𝔼 s, w s b) / Fintype.card Digest := by
-    apply HiddenRelease.expect_unopenedClaim_le _ _ _ (fun s => hn s b)
-    · intro s i v
-      rw [show setup (Function.update s i v) = redraw (setup s) i v from
-        (redraw_mk ..).symm]
-      exact opened_redraw_self ..
-    · intro s i v hi
+    apply expect_unopenedClaim_le _ _ _ (fun s => hn s b)
+    · intro s i t hi off
+      let v := t i
+      rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       rw [show setup (Function.update s i v) = redraw (setup s) i v from
         (redraw_mk ..).symm]
       exact verifierGuess_redraw base (setup s) b.1 (forge b.2) j i v
         (fun ha => hi ((mem_opened ..).2 ha))
-    · intro s i v hi
+    · intro s i _ t _ hi off
+      let v := t i
+      rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       simp only [w, runAt, DSubInstrument.matrix_post]
       rw [show setup (Function.update s i v) = redraw (setup s) i v from
         (redraw_mk ..).symm, referenceTerminal_branch_redraw address base memo I (setup s)
           x served b i v (fun ha => hi ((mem_opened ..).2 ha))]
   have hbranch (b : List HashOutput × (Σ u, Z u)) :
-      (𝔼 s, hit s b) ≤ 3929 * ((𝔼 s, w s b) / 2 ^ 128) := by
+      (𝔼 s, hit s b) ≤ (Bridge.verifierCap : ℝ) * ((𝔼 s, w s b) / 2 ^ 128) := by
     let term := fun s (j : Fin Bridge.verifierCap) =>
-      if HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+      if UnopenedMatch (opened (setup s) b.1) s
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0
     have hle (s : Cells) : hit s b ≤ ∑ j, term s j := by
       unfold hit
       split_ifs with h
       · obtain ⟨j, hj⟩ := (full_hit_iff_verifierGuess base (setup s) b.1 (forge b.2)).mp h
-        change HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
+        change UnopenedMatch (opened (setup s) b.1) s
           (verifierGuess base (setup s) b.1 (forge b.2) j) at hj
         exact (show w s b = term s j by simp [term, hj]).le.trans
           (Finset.single_le_sum (f := term s) (fun _ _ => ite_nonneg (hn s b) le_rfl)
@@ -354,7 +357,7 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
     rw [Finset.expect_sum_comm]
     have hc : Fintype.card Digest = 2 ^ 128 := Fintype.card_bitVec _
     simpa only [term, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      Bridge.verifierCap_eq, hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
+      hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
       (s := (Finset.univ : Finset (Fin Bridge.verifierCap))) (fun j _ => hslot b j)
   apply HiddenRelease.expect_tsum_le_of_finset hit hsum
   intro F

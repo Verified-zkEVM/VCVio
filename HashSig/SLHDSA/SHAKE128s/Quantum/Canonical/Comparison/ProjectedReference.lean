@@ -53,6 +53,8 @@ public section
 open Quantum Matrix SLHDSA.SHAKE128s.CanonicalGraph SLHDSA.SHAKE128s.ForsCoverage
 open scoped ENNReal Kronecker ComplexOrder BigOperators
 
+open ProbabilityTheory.UniformTable
+
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 variable (D : Finset Bytes)
@@ -682,7 +684,7 @@ theorem expect_projectedPrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       weight h ((projectedPrefix D address I select (setup s) memo (x (setup s).pk) served
         rank).post initial (arrival h))
     (𝔼 s : Cells, ∑ h, ∑ point,
-      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+      if UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point).1) then mass s h point else 0) ≤
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest :=
   expect_prefix_unopenedMatch_le_of_redraw (fun p => (address p).1) prf publicSeed padding
