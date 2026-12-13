@@ -105,7 +105,8 @@ state at an ordinary leaf, and zero at a stopped leaf. -/
 open Classical in
 /-- **Domination of the stock terminal effect.** Fix the public seed, the padding and a suffix tape
 `t`. The structure supplies tables `base`, leaf forgeries `forge`, a key locator `locate` and, for
-each cell assignment and key, leaf and query index `m < 3824` of the verifier, a reader `reads` that
+each cell assignment and key, leaf and verifier query index `m < Bridge.verifierCap`,
+a reader `reads` that
 returns the cell of the decompressed database read at that index, if any. It asserts two facts at
 every cell assignment and key `ck` whose setup `⟨key, seed, (cells, pad)⟩` is good, and at every
 ordinary leaf `(h, w)` of the wire program stopped before a signing alias of the key.
@@ -162,7 +163,8 @@ theorem tsum_freshCoveredFinish_eq_freshCoveredMass (seed : Digest) (pad : Paddi
     (program a (setup seed pad c).pk) [] (start_posSemidef a)
 
 /-- The verifier-cap and final-potential terms of `sum_projectedEffectMass_le` fit in
-`3824 ε + Ψ + 2 √Ψ`. -/
+`Bridge.verifierCap · ε + Ψ + 2 √Ψ`. The last term bounds the cross term between
+the verifier target-read amplitude and the final-potential amplitude. -/
 theorem sq_rpow_add_le_referenceTerm (q : ℕ) :
     (ENNReal.ofReal (Fintype.card (Fin Bridge.verifierCap) * 2⁻¹ ^ 128) ^ (2⁻¹ : ℝ) +
         (ENNReal.ofReal transitionConstant * q) ^ (2⁻¹ : ℝ)) ^ 2 ≤

@@ -23,9 +23,9 @@ cells and eligible memo slice keys.
   full-table verifier log, for the verifier table `base k f`, matches an unopened cell
   (`verifierHitReadout`, the trace of a readout). A leaf state does not depend on coordinates
   still unavailable at its ledger (`projectedHistoryRun_branch_redraw`), so neither do its
-  database weights (`readoutDiag`), and the tables do not depend on the cells. Each of the `3824`
-  verifier log positions therefore guesses an unopened cell with probability `2⁻¹²⁸` over the
-  cells (`expect_verifierHit_le`, `expect_projectedVerifierHitMass_le`,
+  database weights (`readoutDiag`), and the tables do not depend on the cells. Each of the
+  `Bridge.verifierCap` log positions matches an unopened cell with probability at most
+  `2⁻¹²⁸` over the cells (`expect_verifierHit_le`, `expect_projectedVerifierHitMass_le`,
   `sum_projectedHitCharge_le`).
 * **Stopping and the key guess.** A stopped leaf, or an ordinary leaf that names the key, is
   charged its trace. Each signing call stops at most one key, and the key is uniform and
@@ -80,8 +80,8 @@ theorem projectedHistoryRun_branch_redraw (setup : Setup) (memo : Bytes → Dige
 open Classical in
 /-- **Verifier hits against a fixed table.** For a table `base` that does not depend on the cells
 and a nonnegative weight unchanged by redrawing a cell unavailable at `log`, the weight carried by
-the cells whose full-table verifier log matches an unopened cell is, on average, at most `3824`
-times the average weight divided by `2 ^ 128`. -/
+the cells whose full-table verifier log matches an unopened cell is, on average, at most
+`Bridge.verifierCap` times the average weight divided by `2 ^ 128`. -/
 theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Digest)
     (padding : Padding) (log : List HashOutput) (forgery : Game.Forgery) (u : Cells → ℝ)
     (hu : ∀ s, 0 ≤ u s)
@@ -177,8 +177,8 @@ noncomputable def projectedVerifierHitMass (base : Database D DigestBits → Byt
 
 /-- **Verifier hits on the projected reference.** For tables `base f` that depend on the
 decompressed database `f` but not on the cells, the verifier-hit readout weight of the projected
-reference, averaged over the cells, is at most `3824` times the incoming trace divided by
-`2 ^ 128`. -/
+reference, averaged over the cells, is at most `Bridge.verifierCap` times the incoming trace
+divided by `2 ^ 128`. -/
 theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Bytes → HashOutput)
     (memo : Bytes → Digest) (prf publicSeed : Digest) (padding : Padding) {L : LocalSig}
     (I : L.Interp) {Z : QReg → Type} {A : QReg}
@@ -254,7 +254,7 @@ open Classical in
 /-- **The averaged verifier-hit charge.** Let the verifier tables `base k f` depend on the memo
 slice key `k` and the decompressed database `f`, but not on the cells. Over uniformly sampled
 graph cells and eligible keys, the verifier-hit readout weight of the leaves of the stopped runs of
-the projected reference is at most `3824 / 2 ^ 128`. -/
+the projected reference is at most `Bridge.verifierCap / 2 ^ 128`. -/
 theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → Bytes → HashOutput)
     (memo : Bytes → Digest) (seed : Digest) (padding : Padding) {L : LocalSig} (I : L.Interp)
     {Z : QReg → Type} {A : QReg} (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
