@@ -1,14 +1,25 @@
 # Finite-table disclosure lemmas
 
 Import `ToMathlib.MeasureTheory.Measure.UniformTable.Disclosure` and open
-`ProbabilityTheory.UniformTable` for `UnopenedMatch`, `expect_unopenedClaim_le`,
-`expect_unopenedMatch_le_of_mask`, and `expect_unopenedMatch_le`. Replace the
-`SLHDSA.SHAKE128s.HiddenRelease` prefix on these declarations with
-`ProbabilityTheory.UniformTable`. For the sample-dependent ledger, omit the proof that a redraw preserves
-the ledger. For each located claim, prove that tables agreeing away from its unopened
-coordinate give that claim the same weight. The adaptive single-claim bound also asks
-that the two tables give the same claim. The trace specialization takes its substate
+`ProbabilityTheory.UniformTable` where callers previously used
+`SLHDSA.SHAKE128s.HiddenRelease` for the unopened-match bounds.
+
+For an adaptive claim, replace the old application with the following when the
+existing proofs establish stability at every unopened coordinate:
+
+```lean
+apply expect_unopenedClaim_le opened claim weight nonneg claim_stable
+intro s i v t hclaim hi off
+exact weight_stable s i t hi off
+```
+
+Here `hclaim : claim s = some (i, v)` permits weights that depend on other unopened
+coordinates. The ledger may change on redraw. For the weighted family theorem
+`expect_unopenedMatch_le_of_mask`, omit the ledger-invariance argument and prove
+weight stability for the located member. The trace specialization takes its substate
 redraw law directly.
 
-For list-valued guesses, `card_mul_card_any_guess_le` takes equivalence of membership
-at the redrawn coordinate. Lists may differ in order and multiplicity.
+For list-valued guesses, `apply card_mul_card_any_guess_le record` uses the
+decidability instance of the caller's hit predicate. Prove membership equivalence
+for tables that agree away from the guessed coordinate. Repetitions count toward the
+list length.
