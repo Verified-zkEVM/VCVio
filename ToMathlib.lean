@@ -88,7 +88,6 @@ public import ToMathlib.Probability.Kernel.Quadratic
 public import ToMathlib.Probability.Kernel.TotalVariation
 public import ToMathlib.Probability.Moments.IndependentPowers
 public import ToMathlib.Probability.NegativeHypergeometric
-public import ToMathlib.Probability.SecondMoment
 public import ToMathlib.Probability.TailSums
 public import ToMathlib.ProbabilityTheory.FinRatPMF
 public import ToMathlib.ProbabilityTheory.FinRatPMF.Basic

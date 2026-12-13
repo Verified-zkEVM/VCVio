@@ -14,6 +14,8 @@ For an attempt `attempt : ProbComp (Option α)` that accepts with positive proba
 `acceptCond attempt` is a `ProbComp α` whose law is that of `attempt` conditioned on acceptance:
 `Pr[acceptCond attempt = x] = Pr[attempt = some x] / (1 - Pr[attempt = none])`. The attempt
 resamples to it (`ResamplesTo`), and its support lies in the accepted outputs of `attempt`.
+Drawing from `oa` conditioned on `P` and rejecting the draws that fail `Q` resamples to `oa`
+conditioned on `P` and `Q` (`resamplesTo_acceptCond_bind`).
 
 Existence (`exists_acceptCond`) needs every finitely supported law with rational point masses
 to be the law of a `ProbComp`. When `attempt` rejects with probability one, `acceptCond`
@@ -190,6 +192,133 @@ theorem acceptCond_spec [Inhabited α] (attempt : ProbComp (Option α))
   unfold acceptCond
   rw [dite_eq_left h]
   exact Classical.choose_spec (exists_acceptCond attempt h)
+
+/-- Two computations that `attempt` resamples to have the same law when `attempt` accepts with
+positive probability: the `n`-attempt retry loop is within `q ^ n` of each
+(`measureTVDist_retryToDefault_le_pow`), for every `n`, where `q < 1` is the rejection
+probability. -/
+private theorem ResamplesTo.evalDistEq [Inhabited α] {attempt : ProbComp (Option α)}
+    {c₁ c₂ : ProbComp α} (h₁ : ResamplesTo attempt c₁) (h₂ : ResamplesTo attempt c₂)
+    (h : Pr{let o ← attempt}[o = none] < 1) : c₁ =ᵈ c₂ := by
+  let : MeasurableSpace α := ⊤
+  refine EvalDistEq.of_evalDist_eq ((measureTVDist_eq_zero_iff c₁ c₂).1 ?_)
+  have hq1 : Pr{let o ← attempt}[o = none].toReal < 1 := by
+    simpa using (ENNReal.toReal_lt_toReal (ne_top_of_lt h) ENNReal.one_ne_top).2 h
+  have hle : ∀ n : ℕ,
+      measureTVDist c₁ c₂ ≤ 2 * Pr{let o ← attempt}[o = none].toReal ^ n := fun n => by
+    calc measureTVDist c₁ c₂
+        ≤ measureTVDist (retryToDefault attempt n) c₁ +
+            measureTVDist (retryToDefault attempt n) c₂ := by
+          rw [measureTVDist_comm (retryToDefault attempt n) c₁]
+          exact measureTVDist_triangle _ _ _
+      _ ≤ Pr{let o ← attempt}[o = none].toReal ^ n +
+            Pr{let o ← attempt}[o = none].toReal ^ n :=
+          add_le_add (measureTVDist_retryToDefault_le_pow attempt c₁ h₁ le_rfl n)
+            (measureTVDist_retryToDefault_le_pow attempt c₂ h₂ le_rfl n)
+      _ = 2 * Pr{let o ← attempt}[o = none].toReal ^ n := by ring
+  by_contra hne
+  obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one
+    (half_pos (lt_of_le_of_ne (measureTVDist_nonneg c₁ c₂) (Ne.symm hne))) hq1
+  linarith [hle n]
+
+/-- **Conditioning in two steps.** Drawing from `oa` conditioned on `P` (`acceptCond`) and
+rejecting the draws that fail `Q` resamples to `oa` conditioned on `P` and `Q`: the accepted
+outputs of the two-step attempt have the law of `oa` conditioned on both. -/
+theorem resamplesTo_acceptCond_bind [Inhabited α] (oa : ProbComp α) (P Q : α → Bool) :
+    ResamplesTo
+      (acceptCond (oa >>= fun y => pure (if P y then some y else none)) >>= fun y =>
+        pure (if Q y then some y else none))
+      (acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none))) := by
+  set g : α → ProbComp α := fun y =>
+    if Q y then pure y else acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none))
+    with hg
+  have hs : acceptCond (oa >>= fun y => pure (if P y then some y else none)) >>= g =ᵈ
+      acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none)) := by
+    by_cases hrB : Pr{let o ← (oa >>= fun y =>
+        pure (if P y && Q y then some y else none))}[o = none] < 1
+    · have hrA :
+          Pr{let o ← (oa >>= fun y => pure (if P y then some y else none))}[o = none] < 1 := by
+        refine lt_of_le_of_lt (prEvent_bind_mono_of_forall_le oa _ _ _ _ fun y => ?_) hrB
+        by_cases hp : P y <;> by_cases hq : Q y <;> simp [hp, hq]
+      have hrA₂ : Pr{let o ← (oa >>= fun y =>
+          if P y then some <$> g y else pure none)}[o = none] < 1 := by
+        refine lt_of_le_of_lt (prEvent_bind_mono_of_forall_le oa _ _ _ _ fun y => ?_) hrA
+        by_cases hp : P y
+        · rw [ite_eq_left hp, ite_eq_left hp, prEvent_map, prEvent_eq_zero_of_forall_mem_support _ _
+            fun _ _ h => Option.some_ne_none _ h]
+          exact zero_le
+        · simp [hp]
+      have h₁ : ResamplesTo (oa >>= fun y => if P y then some <$> g y else pure none)
+          (acceptCond (oa >>= fun y => pure (if P y then some y else none)) >>= g) := by
+        unfold ResamplesTo
+        calc _ = oa >>= (fun y => if P y then g y else
+              acceptCond (oa >>= fun y => pure (if P y then some y else none)) >>= g) := by
+              rw [bind_assoc]
+              refine bind_congr fun y => ?_
+              by_cases hp : P y <;> simp [hp]
+          _ = _ := by
+              rw [bind_assoc, bind_assoc]
+              refine bind_congr fun y => ?_
+              by_cases hp : P y <;> simp [hp]
+          _ =ᵈ _ := EvalDistEq.bind_left (acceptCond_spec _ hrA).1 g
+      have h₂ : ResamplesTo (oa >>= fun y => if P y then some <$> g y else pure none)
+          (acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none))) := by
+        unfold ResamplesTo
+        calc _ = oa >>= (fun y => if P y then g y else
+              acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none))) := by
+              rw [bind_assoc]
+              refine bind_congr fun y => ?_
+              by_cases hp : P y <;> simp [hp]
+          _ = _ := by
+              rw [bind_assoc]
+              refine bind_congr fun y => ?_
+              by_cases hp : P y <;> by_cases hq : Q y <;> simp [hp, hq, hg]
+          _ =ᵈ _ := (acceptCond_spec _ hrB).1
+      exact ResamplesTo.evalDistEq h₁ h₂ hrA₂
+    · have hB1 : ∀ o ∈ support (oa >>= fun y =>
+          pure (if P y && Q y then some y else none)), o = none :=
+        (prEvent_eq_one_iff _ _).1 (le_antisymm (prEvent_le_one _) (not_lt.1 hrB))
+      have hcB : acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none)) =
+          pure default := by
+        unfold acceptCond
+        rw [dite_eq_right hrB]
+      have hgA : ∀ y ∈ support (acceptCond (oa >>= fun y =>
+          pure (if P y then some y else none))), g y =
+            acceptCond (oa >>= fun y => pure (if P y && Q y then some y else none)) := by
+        intro y hy
+        by_cases hq : Q y
+        · simp only [hg]
+          rw [ite_eq_left hq, hcB]
+          by_cases hrA : Pr{let o ← (oa >>= fun y =>
+              pure (if P y then some y else none))}[o = none] < 1
+          · exfalso
+            obtain ⟨y', hy', hmem⟩ :=
+              (mem_support_bind_iff _ _ _).1 ((acceptCond_spec _ hrA).2.2 y hy)
+            rw [support_pure, Set.mem_singleton_iff] at hmem
+            by_cases hp : P y'
+            · rw [ite_eq_left hp, Option.some_inj] at hmem
+              subst hmem
+              exact Option.some_ne_none y
+                (hB1 _ ((mem_support_bind_iff _ _ _).2 ⟨y, hy', by simp [hp, hq]⟩))
+            · rw [ite_eq_right hp] at hmem
+              exact Option.some_ne_none _ hmem
+          · have hcA : acceptCond (oa >>= fun y => pure (if P y then some y else none)) =
+                pure default := by
+              unfold acceptCond
+              rw [dite_eq_right hrA]
+            rw [hcA, support_pure, Set.mem_singleton_iff] at hy
+            rw [hy]
+        · simp only [hg]
+          rw [ite_eq_right hq]
+      refine EvalDistEq.trans ?_ (OracleComp.EvalDistEq.bind_const
+        (acceptCond (oa >>= fun y => pure (if P y then some y else none))) _)
+      exact OracleComp.EvalDistEq.bind_congr_of_support _ fun y hy => by rw [hgA y hy]
+  unfold ResamplesTo
+  calc _ = acceptCond (oa >>= fun y => pure (if P y then some y else none)) >>= g := by
+        rw [bind_assoc]
+        refine bind_congr fun y => ?_
+        by_cases hq : Q y <;> simp [hq, hg]
+    _ =ᵈ _ := hs
 
 end ProbComp
 
