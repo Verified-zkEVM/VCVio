@@ -25,7 +25,8 @@ other charge:
 
 * `referenceTerm q s`: the linear verifier-hit and target-read charges
   (`2 · Bridge.verifierCap` cells at density `ε = 2⁻¹²⁸`), the signing-alias allowance
-  `(s + 1) ε`, the final potential `Ψ = potentialTerm q` and the target-read cross-term bound `2 √Ψ`;
+  `(s + 1) ε`, the final potential `Ψ = potentialTerm q` and
+  the target-read cross-term bound `2 √Ψ`;
 * `forsTerm κ q s`: per rank, the ledger deviation `6 (1 + κ) q · deviationRate s q`, the harmonic
   guard reserve `kappaGuardRate κ · H_q` and the live terminal `2⁻⁹¹`, plus the load-guard mass
   `2 / 2⁶⁰ + 5 q ε`.
