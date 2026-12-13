@@ -187,7 +187,7 @@ example :
   SLHDSA.Refactor.Semantics.shake128sParametersEquation
 
 example : Bridge.verifierCap = 3824 :=
-  SLHDSA.Refactor.Semantics.conservativeVerifierCapEquation
+  SLHDSA.Refactor.Semantics.checksumVerifierCapEquation
 
 example : FIPS205.Answer = SLHDSA.Bytes 30 :=
   SLHDSA.Refactor.Semantics.answerCarrierEquation
