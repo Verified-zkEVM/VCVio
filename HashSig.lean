@@ -388,6 +388,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Requests
 public import HashSig.SLHDSA.SHAKE128s.Statement.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Statement.Security
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.ClassicalGateCost
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumGateCost
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability
