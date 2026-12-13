@@ -167,24 +167,22 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
   intro setup mass
   apply expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
-  · intro s h i v
+  intro s h point i _ _ hi t off
+  let v := t i
+  rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
+  have hi' : ¬ available (setup s) (arrival h).history i :=
+    fun havailable => hi ((mem_opened ..).2 havailable)
+  have hbranch := referencePrefix_branch_redraw address base memo I (setup s) x
+    served rank (arrival h) i v hi'
+  have hstate :
+      (referencePrefix address base memo I (setup (Function.update s i v))
+        (x (setup (Function.update s i v)).pk) served rank).post initial (arrival h) =
+      (referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
+        initial (arrival h) := by
+    apply SubState.ext
+    rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
     rw [show setup (Function.update s i v) = redraw (setup s) i v from
-      (redraw_mk prf publicSeed s padding i v).symm]
-    exact opened_redraw_self (setup s) (arrival h).history i v
-  · intro s h i v hi
-    have hi' : ¬ available (setup s) (arrival h).history i :=
-      fun havailable => hi ((mem_opened ..).2 havailable)
-    have hbranch := referencePrefix_branch_redraw address base memo I (setup s) x
-      served rank (arrival h) i v hi'
-    have hstate :
-        (referencePrefix address base memo I (setup (Function.update s i v))
-          (x (setup (Function.update s i v)).pk) served rank).post initial (arrival h) =
-        (referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
-          initial (arrival h) := by
-      apply SubState.ext
-      rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
-      rw [show setup (Function.update s i v) = redraw (setup s) i v from
-        (redraw_mk prf publicSeed s padding i v).symm, hbranch]
-    exact congrArg (weight h) hstate
+      (redraw_mk prf publicSeed s padding i v).symm, hbranch]
+  exact congrFun (congrArg (weight h) hstate) point
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

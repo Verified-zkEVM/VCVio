@@ -79,12 +79,12 @@ theorem trace_unopenedMatchProjector [Fintype E] [DecidableEq E]
   intro x _
   split_ifs <;> simp_all
 
-/-- The query-projector bound for sample-dependent release masks that preserve the
-locator’s release status when its value is redrawn. -/
+omit [Nonempty V] in
+/-- The expected projector trace on unopened matches is at most the expected trace divided by
+the value cardinality. The set of opened coordinates may depend on the table. -/
 theorem expect_trace_unopenedMatch_le_of_mask [Fintype H] [Fintype E] [DecidableEq E]
     (opened : (I → V) → H → Finset I) (locate : E → Option (I × V))
     (state : (I → V) → H → SubState E)
-    (mask : ∀ s h i v, i ∈ opened (Function.update s i v) h ↔ i ∈ opened s h)
     (redraw : ∀ s h i v, i ∉ opened s h → state (Function.update s i v) h = state s h) :
     (𝔼 s, ∑ h, (MatrixMap.conj (unopenedMatchProjector (opened s h) s locate)
       (state s h).matrix).trace.re) ≤
@@ -93,9 +93,12 @@ theorem expect_trace_unopenedMatch_le_of_mask [Fintype H] [Fintype E] [Decidable
   simp_rw [trace_unopenedMatchProjector]
   simp only [Matrix.trace, Complex.re_sum]
   exact expect_unopenedMatch_le_of_mask opened locate (fun s h x => ((state s h).matrix x x).re)
-    (fun s h _ => (Complex.nonneg_iff.mp (state s h).posSemidef.diag_nonneg).1) mask
-    (fun s h i v hi => by rw [redraw s h i v hi])
+    (fun s h _ => (Complex.nonneg_iff.mp (state s h).posSemidef.diag_nonneg).1)
+    (fun s h x i _ _ hi t off => by
+      rw [show t = Function.update s i (t i) from Function.eq_update_iff.mpr ⟨rfl, off⟩]
+      rw [redraw s h i (t i) hi])
 
+omit [Nonempty V] in
 /-- Redraw invariance of the full unopened substates gives a query-projector bound without
 a multiplicative cost for the number of locators. -/
 theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
@@ -105,8 +108,7 @@ theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
     (𝔼 s, ∑ h,
       (MatrixMap.conj (unopenedMatchProjector (opened h) s locate) (state s h).matrix).trace.re) ≤
         (𝔼 s, ∑ h, (state s h).matrix.trace.re) / Fintype.card V :=
-  expect_trace_unopenedMatch_le_of_mask (fun _ => opened) locate state
-    (fun _ _ _ _ => Iff.rfl) redraw
+  expect_trace_unopenedMatch_le_of_mask (fun _ => opened) locate state redraw
 
 open Classical in
 /-- At a located address, use its canonical answer when the visible value matches its guess.
