@@ -419,7 +419,7 @@ records key-generation and signer hashes separately and excludes them from this 
 The original public-key interface is structured. The bridge theorem
 `Bridge.strongUnforgeableAdvantage_eq_fixedContext` identifies its fixed-context adaptation with
 that actual byte-public-key wire game. `Bridge.withinSigningLimit_fixedContext` and
-`Bridge.fixedContextAdversary_hasQueryBound` derive the actual probability-one caps from a wire
+`Bridge.hasQueryBound_fixedContext` derive the actual probability-one caps from a wire
 adversary's `RomQueryBound q_h q_s`. The work transport needs no lifetime premise; the signing
 limit and both security corollaries additionally use `q_s ≤ 2^64`. The external verifier has a
 proved universal cap of 3824 calls, including rejected signatures and invalid contexts.

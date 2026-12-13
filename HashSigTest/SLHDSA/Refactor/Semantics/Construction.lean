@@ -35,7 +35,7 @@ theorem shake128sParametersEquation :
       FIPS205.params.params.m) = (16, 63, 7, 9, 12, 14, 30) := rfl
 
 /-- The structural wire transport uses the checksum-sensitive verifier cap. -/
-theorem conservativeVerifierCapEquation : Bridge.verifierCap = 3824 := Bridge.verifierCap_eq
+theorem checksumVerifierCapEquation : Bridge.verifierCap = 3824 := Bridge.verifierCap_eq
 
 /-- The concrete single-oracle interface returns exactly thirty bytes. -/
 theorem answerCarrierEquation : FIPS205.Answer = SLHDSA.Bytes 30 := rfl
