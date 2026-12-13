@@ -38,14 +38,14 @@ theorem slhDsa_sufCma_lt_half_of_gate_budget
           (M := Message) (S := Option Bytes)) s)
     (hs : s ≤ signingLimit) (hg : 131073 ≤ g) (charged : g * q ≤ G) (gates : G ≤ 2 ^ 143) :
     (Game.securityGame FIPS205.scheme).advantage () adv < (1 : ℝ≥0∞) / 2 := by
-  let room : ℕ := 2 ^ 126 - (2 ^ 64 + 3824)
+  let room : ℕ := 2 ^ 126 - (2 ^ 64 + Bridge.verifierCap)
   have hq : q ≤ room := by
     by_contra! h
-    have exceeds : 2 ^ 143 < 131073 * (room + 1) := by norm_num [room]
+    have exceeds : 2 ^ 143 < 131073 * (room + 1) := by norm_num [room, Bridge.verifierCap_eq]
     exact (exceeds.trans_le ((Nat.mul_le_mul hg h).trans (charged.trans gates))).false
   have work : q + s + Bridge.verifierCap ≤ 2 ^ 126 := by
+    simp only [room, Bridge.verifierCap_eq] at hq
     rw [Bridge.verifierCap_eq]
-    dsimp [room] at hq
     unfold signingLimit at hs
     omega
   have bounds := Game.almostSure_bounds FIPS205.scheme adv cap

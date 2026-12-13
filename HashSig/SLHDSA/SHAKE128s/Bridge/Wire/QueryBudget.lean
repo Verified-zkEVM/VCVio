@@ -114,22 +114,21 @@ theorem fixedContextAdversary_romQueryBound (ctx : SLHDSA.Security.PureContext)
         simp_all [fixedContextHandler, IsSignQuery, isQueryBoundP_query_iff]
 
 private theorem fixedContext_bounds (ctx : SLHDSA.Security.PureContext)
-    (adv : StrongUnforgeableAdversary (wireAlgorithm ctx)) {qh qs cap : Nat}
-    (hadv : adv.RomQueryBound qh qs)
-    (hcap : GeneralScheme.verifyInternalQueryBound FIPS205.params.params ≤ cap) :
+    (adv : StrongUnforgeableAdversary (wireAlgorithm ctx)) {qh qs : Nat}
+    (hadv : adv.RomQueryBound qh qs) :
     (qs ≤ signingLimit → Game.WithinSigningLimit FIPS205.scheme (fixedContextAdversary ctx adv)) ∧
       (Game.securityGame FIPS205.scheme).HasQueryBound () Game.adversaryWork
-        (fixedContextAdversary ctx adv) (qh + qs + cap) :=
+        (fixedContextAdversary ctx adv) (qh + qs + verifierCap) :=
   Game.almostSure_bounds FIPS205.scheme (fixedContextAdversary ctx adv)
     (fixedContextAdversary_romQueryBound ctx adv hadv) (fun pk forgery =>
-      (verify_isTotalQueryBound pk forgery.message forgery.signature).mono hcap)
+      verify_isTotalQueryBound pk forgery.message forgery.signature)
 
 /-- A wire adversary within the syntactic lifetime signing budget obeys the actual game limit. -/
 theorem withinSigningLimit_fixedContext (ctx : SLHDSA.Security.PureContext)
     (adv : StrongUnforgeableAdversary (wireAlgorithm ctx)) {qh qs : Nat}
     (hadv : adv.RomQueryBound qh qs) (hqs : qs ≤ signingLimit) :
     Game.WithinSigningLimit FIPS205.scheme (fixedContextAdversary ctx adv) :=
-  (fixedContext_bounds ctx adv hadv le_rfl).1 hqs
+  (fixedContext_bounds ctx adv hadv).1 hqs
 
 /-- A wire adversary and the final verifier share the selected work budget. -/
 theorem fixedContextAdversary_hasQueryBound (ctx : SLHDSA.Security.PureContext)
@@ -138,7 +137,7 @@ theorem fixedContextAdversary_hasQueryBound (ctx : SLHDSA.Security.PureContext)
     (Game.securityGame FIPS205.scheme).HasQueryBound () Game.adversaryWork
       (fixedContextAdversary ctx adv)
       (qh + qs + GeneralScheme.verifyInternalQueryBound FIPS205.params.params) :=
-  (fixedContext_bounds ctx adv hadv le_rfl).2
+  (fixedContext_bounds ctx adv hadv).2
 
 /-- A wire adversary with syntactic hash and signing budgets has almost-sure selected work
 at most `qh + qs + verifierCap`, including final verification and every losing outcome. -/
@@ -147,6 +146,6 @@ theorem hasQueryBound_fixedContext (ctx : SLHDSA.Security.PureContext)
     (hadv : adv.RomQueryBound qh qs) :
     (Game.securityGame FIPS205.scheme).HasQueryBound () Game.adversaryWork
       (fixedContextAdversary ctx adv) (qh + qs + verifierCap) :=
-  (fixedContext_bounds ctx adv hadv le_rfl).2
+  (fixedContext_bounds ctx adv hadv).2
 
 end SLHDSA.SHAKE128s.Bridge

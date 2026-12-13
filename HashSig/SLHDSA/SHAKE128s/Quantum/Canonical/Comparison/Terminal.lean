@@ -283,7 +283,8 @@ unopened-match weight at most 3,824 times the inverse digest cardinality, scaled
 input trace. The terminal forgery and signing ledger may depend on all earlier queries. -/
 theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) :
     (𝔼 s : Cells, verifierHitMass address base memo I x served initial forge
-      ⟨prf, publicSeed, (s, padding)⟩) ≤ 3824 * (initial.matrix.trace.re / 2 ^ 128) := by
+      ⟨prf, publicSeed, (s, padding)⟩) ≤
+      Bridge.verifierCap * (initial.matrix.trace.re / 2 ^ 128) := by
   classical
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   let runAt := fun s => referenceTerminal address base memo I (setup s) (x (setup s).pk) served
@@ -316,7 +317,7 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
         (redraw_mk ..).symm, referenceTerminal_branch_redraw address base memo I (setup s)
           x served b i v (fun ha => hi ((mem_opened ..).2 ha))]
   have hbranch (b : List HashOutput × (Σ u, Z u)) :
-      (𝔼 s, hit s b) ≤ 3824 * ((𝔼 s, w s b) / 2 ^ 128) := by
+      (𝔼 s, hit s b) ≤ (Bridge.verifierCap : ℝ) * ((𝔼 s, w s b) / 2 ^ 128) := by
     let term := fun s (j : Fin Bridge.verifierCap) =>
       if HiddenRelease.UnopenedMatch (opened (setup s) b.1) s
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0
@@ -334,7 +335,7 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
     rw [Finset.expect_sum_comm]
     have hc : Fintype.card Digest = 2 ^ 128 := Fintype.card_bitVec _
     simpa only [term, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      Bridge.verifierCap_eq, hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
+      hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
       (s := (Finset.univ : Finset (Fin Bridge.verifierCap))) (fun j _ => hslot b j)
   apply HiddenRelease.expect_tsum_le_of_finset hit hsum
   intro F
