@@ -175,17 +175,6 @@ theorem available_redraw (setup : Setup) (served : List HashOutput) (i : Node) (
   available_redraw_of_not_alwaysAvailable setup i value
     (not_alwaysAvailable_of_unavailable setup.table.1 served i hi)
 
-/-- Redrawing a coordinate preserves its own release status. -/
-theorem opened_redraw_self (setup : Setup) (served : List HashOutput) (i : Node) (value : Digest) :
-    i ∈ opened (redraw setup i value) served ↔ i ∈ opened setup served := by
-  classical
-  simp only [mem_opened]
-  by_cases halways : AlwaysAvailable i
-  · exact iff_of_true
-      (available_of_alwaysAvailable_cells (redraw setup i value).table.1 served halways)
-      (available_of_alwaysAvailable_cells setup.table.1 served halways)
-  · rw [available_redraw_of_not_alwaysAvailable setup i value halways]
-
 private theorem cacheFrom_congr (publicSeed : Digest) (left right : Cells)
     (leftOutput rightOutput : Programming.Outputs) (parents : List StructuralNode)
     (cache : QueryCache HashSpec)

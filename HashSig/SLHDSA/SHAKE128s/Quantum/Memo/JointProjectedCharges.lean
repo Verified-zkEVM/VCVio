@@ -102,7 +102,7 @@ theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Di
         (redraw_mk ..).symm]
       exact verifierGuess_redraw base (setup s) log forgery j i v
         (fun ha => hi ((mem_opened ..).2 ha))
-    · intro s i t hi off
+    · intro s i _ t _ hi off
       let v := t i
       rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       exact redraw_u s i v (fun ha => hi ((mem_opened ..).2 ha))

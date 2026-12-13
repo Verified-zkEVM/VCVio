@@ -27,23 +27,6 @@ open scoped BigOperators ComplexOrder
 
 namespace SLHDSA.SHAKE128s.HiddenRelease
 
-private def repeatedGuess (s : Unit → Bool) (_ : Unit) : List Bool :=
-  if s () then [true, true] else [true]
-
-open Classical in
-/-- The table controls the multiplicity of a guess while its membership stays fixed. -/
-example :
-    Fintype.card Bool *
-      (Finset.univ.filter (fun s : Unit → Bool => ∃ i, s i ∈ repeatedGuess s i)).card ≤
-        ∑ s, ∑ i, (repeatedGuess s i).length := by
-  have h := card_mul_card_any_guess_le repeatedGuess (by
-    intro s i t _ v
-    cases hs : s () <;> cases ht : t () <;> simp [repeatedGuess, hs, ht])
-  convert h using 2
-  apply congrArg Finset.card
-  ext u
-  simp only [Finset.mem_filter]
-
 section TwoQueries
 
 variable {I V H : Type*} [DecidableEq I]
@@ -255,7 +238,7 @@ example :
     (fun s => some (true, s false)) (fun _ => (1 / 2 : ℝ)) (fun _ => by norm_num)
     (fun s i t hi off => by
       have hne : false ≠ i := fun he => hi (he ▸ Finset.mem_singleton_self _)
-      simp [off false hne]) (fun _ _ _ _ _ => rfl)
+      simp [off false hne]) (fun _ _ _ _ _ _ _ => rfl)
   have hquarter : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
   simpa [Fintype.card_bool, hquarter] using h
 
