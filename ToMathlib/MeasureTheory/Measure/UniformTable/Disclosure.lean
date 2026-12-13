@@ -36,8 +36,9 @@ variable {I V H E : Type*} [Fintype I] [Fintype V]
 @[expose] def UnopenedMatch (opened : Finset I) (s : I → V) (claim : Option (I × V)) : Prop :=
   ∃ i v, claim = some (i, v) ∧ i ∉ opened ∧ s i = v
 
-open Classical in
-private theorem expect_coordinate_match (i : I) (v : V) (f : (I → V) → ℝ)
+/-- For a uniform table, restricting a coordinate-independent weight to the tables with
+value `v` at `i` divides its expectation by the cardinality of the value type. -/
+theorem expect_coordinate_match [DecidableEq I] [DecidableEq V] (i : I) (v : V) (f : (I → V) → ℝ)
     (hf : ∀ s w, f (Function.update s i w) = f s) :
     (𝔼 s, if s i = v then f s else 0) = (𝔼 s, f s) / Fintype.card V := by
   classical
@@ -90,6 +91,7 @@ open Classical in
 is at most the total length of the guess lists over all tables and coordinates. Redrawing a
 coordinate preserves membership in its guess list. Repeated guesses count toward its length. -/
 theorem card_mul_card_any_guess_le [tables : Fintype (I → V)] (record : (I → V) → I → List V)
+    [DecidablePred fun s : I → V => ∃ i, s i ∈ record s i]
     (blind : ∀ s i t, (∀ j ≠ i, t j = s j) → ∀ v, v ∈ record t i ↔ v ∈ record s i) :
     Fintype.card V * (Finset.univ.filter (fun s : I → V => ∃ i, s i ∈ record s i)).card ≤
       ∑ s, ∑ i, (record s i).length := by
@@ -187,13 +189,14 @@ theorem expect_unopenedMatch_le_of_mask [Finite I] [tables : Fintype (I → V)]
 
 omit [Fintype I] in
 open Classical in
-/-- If redrawing an unopened coordinate preserves the claim and its weight, the expected
-weight of a correct claim at an unopened coordinate is at most the expected weight divided
-by the value cardinality. An absent claim contributes zero. -/
+/-- The expected weight of a correct unopened claim is at most the expected total weight
+divided by the value cardinality. Redrawing any unopened coordinate must preserve the
+claim. Its weight need only be stable at the coordinate it names. -/
 theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → V) → Finset I)
     (claim : (I → V) → Option (I × V)) (weight : (I → V) → ℝ) (hw : ∀ s, 0 ≤ weight s)
     (hc : ∀ s i t, i ∉ opened s → (∀ j ≠ i, t j = s j) → claim t = claim s)
-    (hm : ∀ s i t, i ∉ opened s → (∀ j ≠ i, t j = s j) → weight t = weight s) :
+    (hm : ∀ s i v t, claim s = some (i, v) → i ∉ opened s →
+      (∀ j ≠ i, t j = s j) → weight t = weight s) :
     (𝔼 s, if UnopenedMatch (opened s) s (claim s) then weight s else 0) ≤
       (𝔼 s, weight s) / Fintype.card V := by
   classical
@@ -201,7 +204,13 @@ theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → 
   let part := fun s (_ : Unit) (g : I × V) => if claim s = some g then weight s else 0
   have h := expect_unopenedMatch_le_of_mask (fun s (_ : Unit) => opened s) some part
     (fun s _ _ => by dsimp only [part]; split <;> simp [hw])
-    (fun s _ _ i _ _ hi t off => by simp only [part, hc s i t hi off, hm s i t hi off])
+    (by
+      intro s _ g i v hg hi t off
+      obtain rfl := Option.some.inj hg
+      simp only [part, hc s i t hi off]
+      by_cases h : claim s = some (i, v)
+      · simp only [h, ite_true, hm s i v t h hi off]
+      · simp only [h, ite_false])
   simp only [Fintype.sum_unique] at h
   refine le_trans (le_of_eq ?_) (h.trans (div_le_div_of_nonneg_right ?_ (by positivity)))
   · apply Finset.expect_congr rfl
@@ -222,9 +231,8 @@ theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → 
 
 omit [Fintype I] in
 open Classical in
-/-- The mean unopened-match weight of a single reference execution is bounded by its
-mean total weight divided by the number of values of a coordinate. The weights come
-from a finite family of classical histories and can include lost trace. -/
+/-- For fixed sets of opened coordinates, the expected sum of the weights of unopened
+matches is at most the expected sum of all weights divided by the value cardinality. -/
 theorem expect_unopenedMatch_le [Finite I] [Fintype (I → V)] [Fintype H] [Fintype E]
     (opened : H → Finset I) (locate : E → Option (I × V))
     (weight : (I → V) → H → E → ℝ)

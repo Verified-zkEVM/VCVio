@@ -379,6 +379,7 @@ public import VCVioTest.ToMathlib.AbsDiff
 public import VCVioTest.ToMathlib.Data.List.GetD
 public import VCVioTest.ToMathlib.Data.Nat.Max
 public import VCVioTest.ToMathlib.NatLog
+public import VCVioTest.ToMathlib.UniformTableDisclosure
 public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn
 public import VCVioTest.UniversePolymorphism
