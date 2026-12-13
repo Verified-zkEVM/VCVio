@@ -26,6 +26,8 @@ weight pays one inverse digest cardinality.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open scoped BigOperators ComplexOrder ENNReal Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay

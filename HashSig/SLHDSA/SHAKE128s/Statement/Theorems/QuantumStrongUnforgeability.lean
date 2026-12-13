@@ -100,7 +100,8 @@ theorem slhDsa_qrom_sufCma_le {B : ℕ} {E : QReg}
         2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
   refine (CanonicalOverlay.advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
+  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred, Bridge.verifierCap_eq]
+  push_cast
   have mass := CanonicalOverlay.deferredFreshCoveredDigestMass_le_loadGuardEnvelope a cap hs
   gcongr
 

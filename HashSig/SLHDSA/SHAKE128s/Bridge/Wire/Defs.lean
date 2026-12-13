@@ -103,7 +103,7 @@ theorem fixedContext_verify (ctx : SLHDSA.Security.PureContext)
     SLHDSA.Security.PureContext.encode_eq_external]
   rfl
 
-/-- Maximum verifier query count from the WOTS+ checksum and the SHAKE-128s parameters. -/
+/-- Upper bound on verifier queries from the WOTS+ checksum and the SHAKE-128s parameters. -/
 @[expose] def verifierCap : Nat := GeneralScheme.verifyInternalQueryBound FIPS205.params.params
 
 /-- The SHAKE-128s verifier has a budget of 3824 oracle calls. -/

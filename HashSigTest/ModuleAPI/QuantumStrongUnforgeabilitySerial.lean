@@ -22,7 +22,7 @@ open scoped ENNReal
 
 open CanonicalOverlay.Serial in
 example (q s : ℕ) : referenceTerm q s =
-    (7649 : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 + potentialTerm q + 2 * √(potentialTerm q) := by
+    (7648 : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 + potentialTerm q + 2 * √(potentialTerm q) := by
   simp only [referenceTerm, Bridge.verifierCap_eq, Nat.cast_ofNat]
   norm_num
 

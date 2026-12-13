@@ -21,6 +21,8 @@ the served digests, which determine which coordinates the oracle can read.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum
 open scoped BigOperators
 
@@ -191,25 +193,23 @@ theorem expect_prefix_unopenedMatch_le_of_redraw {A D : QReg} {H : Type*} [Finty
     let setup : Cells → Setup := fun s => ⟨prf, publicSeed, (s, padding)⟩
     let mass := fun (s : Cells) (h : H) => weight h ((run (setup s)).post initial (arrival h))
     (𝔼 s : Cells, ∑ h, ∑ point,
-      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+      if UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
   intro setup mass
-  apply HiddenRelease.expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
-  · intro s h i v
-    rw [show setup (Function.update s i v) = redraw (setup s) i v from
-      (redraw_mk prf publicSeed s padding i v).symm]
-    exact opened_redraw_self (setup s) (arrival h).history i v
-  · intro s h i v hi
-    have hi' : ¬ available (setup s) (arrival h).history i :=
-      fun havailable => hi ((mem_opened ..).2 havailable)
-    have hstate : (run (setup (Function.update s i v))).post initial (arrival h) =
-        (run (setup s)).post initial (arrival h) := by
-      apply SubState.ext
-      rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post,
-        show setup (Function.update s i v) = redraw (setup s) i v from
-          (redraw_mk prf publicSeed s padding i v).symm, run_redraw _ _ i v hi']
-    exact congrArg (weight h) hstate
+  apply expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
+  intro s h point i _ _ hi t off
+  let v := t i
+  rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
+  have hi' : ¬ available (setup s) (arrival h).history i :=
+    fun havailable => hi ((mem_opened ..).2 havailable)
+  have hstate : (run (setup (Function.update s i v))).post initial (arrival h) =
+      (run (setup s)).post initial (arrival h) := by
+    apply SubState.ext
+    rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post,
+      show setup (Function.update s i v) = redraw (setup s) i v from
+        (redraw_mk prf publicSeed s padding i v).symm, run_redraw _ _ i v hi']
+  exact congrFun (congrArg (weight h) hstate) point
 
 open Classical in
 /-- Over uniformly sampled graph cells, each fixed family of arrivals can be charged by
@@ -229,7 +229,7 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       weight h ((referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
         initial (arrival h))
     (𝔼 s : Cells, ∑ h, ∑ point,
-      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+      if UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest :=
   expect_prefix_unopenedMatch_le_of_redraw address prf publicSeed padding

@@ -75,6 +75,7 @@ public import ToMathlib.MeasureTheory.Measure.TotalVariation.ZMod
 public import ToMathlib.MeasureTheory.Measure.UniformTable
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Adaptive
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Bounds
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Disclosure
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
 public import ToMathlib.NumberTheory.Harmonic.Defs

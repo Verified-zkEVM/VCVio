@@ -42,6 +42,8 @@ public section
 
 open scoped BigOperators
 
+open ProbabilityTheory.UniformTable
+
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open SLHDSA.SHAKE128s.CanonicalGraph RandomizerGate
@@ -155,7 +157,7 @@ private theorem seedPrefix_of_locateGuess {publicSeed : Digest} {address : X →
 not opened. -/
 @[expose] def hiddenPoint (setup : Setup) (address : X → Bytes) (served : List HashOutput)
     (p : X) : Prop :=
-  HiddenRelease.UnopenedMatch (opened setup served) setup.table.1
+  UnopenedMatch (opened setup served) setup.table.1
     (locateGuess setup.publicSeed (address p))
 
 /-- A hidden-value guess lies inside the public-seed block. -/

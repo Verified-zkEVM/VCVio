@@ -42,6 +42,8 @@ public section
 open Quantum Matrix SLHDSA.SHAKE128s.CanonicalGraph SLHDSA.SHAKE128s.ForsCoverage
 open scoped ENNReal Kronecker ComplexOrder BigOperators
 
+open ProbabilityTheory.UniformTable
+
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
 
 open QuantumRuntime AdaptiveFors
@@ -86,32 +88,32 @@ theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Di
     (redraw_u : ∀ s i v, ¬ available (⟨prf, publicSeed, (s, padding)⟩ : Setup) log i →
       u (Function.update s i v) = u s) :
     (𝔼 s : Cells, if VerifierHit base ⟨prf, publicSeed, (s, padding)⟩ log forgery then u s
-      else 0) ≤ 3824 * ((𝔼 s, u s) / 2 ^ 128) := by
+      else 0) ≤ (Bridge.verifierCap : ℝ) * ((𝔼 s, u s) / 2 ^ 128) := by
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   have hslot (j : Fin Bridge.verifierCap) :
-      (𝔼 s, if HiddenRelease.UnopenedMatch (opened (setup s) log) s
+      (𝔼 s, if UnopenedMatch (opened (setup s) log) s
         (verifierGuess base (setup s) log forgery j) then u s else 0) ≤
           (𝔼 s, u s) / Fintype.card Digest := by
-    apply HiddenRelease.expect_unopenedClaim_le _ _ _ hu
-    · intro s i v
-      rw [show setup (Function.update s i v) = redraw (setup s) i v from
-        (redraw_mk ..).symm]
-      exact opened_redraw_self ..
-    · intro s i v hi
+    apply expect_unopenedClaim_le _ _ _ hu
+    · intro s i t hi off
+      let v := t i
+      rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       rw [show setup (Function.update s i v) = redraw (setup s) i v from
         (redraw_mk ..).symm]
       exact verifierGuess_redraw base (setup s) log forgery j i v
         (fun ha => hi ((mem_opened ..).2 ha))
-    · intro s i v hi
+    · intro s i t hi off
+      let v := t i
+      rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       exact redraw_u s i v (fun ha => hi ((mem_opened ..).2 ha))
   let term := fun s (j : Fin Bridge.verifierCap) =>
-    if HiddenRelease.UnopenedMatch (opened (setup s) log) s
+    if UnopenedMatch (opened (setup s) log) s
       (verifierGuess base (setup s) log forgery j) then u s else 0
   have hle (s : Cells) : (if VerifierHit base (setup s) log forgery then u s else 0) ≤
       ∑ j, term s j := by
     split_ifs with h
     · obtain ⟨j, hj⟩ := (verifierHit_iff_verifierGuess base (setup s) log forgery).mp h
-      change HiddenRelease.UnopenedMatch (opened (setup s) log) s
+      change UnopenedMatch (opened (setup s) log) s
         (verifierGuess base (setup s) log forgery j) at hj
       exact (show u s = term s j by simp [term, hj]).le.trans
         (Finset.single_le_sum (f := term s) (fun _ _ => ite_nonneg (hu s) le_rfl)
@@ -121,7 +123,7 @@ theorem expect_verifierHit_le (base : Bytes → HashOutput) (prf publicSeed : Di
   rw [Finset.expect_sum_comm]
   have hc : Fintype.card Digest = 2 ^ 128 := Fintype.card_bitVec _
   simpa only [term, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    Bridge.verifierCap_eq, hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
+    hc, Nat.cast_pow, Nat.cast_ofNat] using Finset.sum_le_sum
     (s := (Finset.univ : Finset (Fin Bridge.verifierCap))) (fun j _ => hslot j)
 
 open Classical in
@@ -184,7 +186,7 @@ theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Byt
     (initial : SubState (A × Database D DigestBits)) (forge : (Σ u, Z u) → Game.Forgery) :
     (𝔼 s : Cells, projectedVerifierHitMass D address base ⟨prf, publicSeed, (s, padding)⟩ memo I
       (x (⟨prf, publicSeed, (s, padding)⟩ : Setup).pk) served initial forge) ≤
-      3824 * (initial.matrix.trace.re / 2 ^ 128) := by
+      (Bridge.verifierCap : ℝ) * (initial.matrix.trace.re / 2 ^ 128) := by
   classical
   let setup := fun s : Cells => (⟨prf, publicSeed, (s, padding)⟩ : Setup)
   let runAt := fun s => projectedHistoryRun D address (setup s) memo I (x (setup s).pk) served
@@ -198,10 +200,10 @@ theorem expect_projectedVerifierHitMass_le (base : Database D DigestBits → Byt
       (fun b => verifierHitReadout_le_trace D _ _ _ _ (hσ s b))
       ((runAt s).isCPTNIFamily.summable_trace_re_apply initial.posSemidef)
   have hbranch (b : List HashOutput × (Σ u, Z u)) :
-      (𝔼 s, hit s b) ≤ 3824 * ((𝔼 s, (σ s b).trace.re) / 2 ^ 128) := by
+      (𝔼 s, hit s b) ≤ (Bridge.verifierCap : ℝ) * ((𝔼 s, (σ s b).trace.re) / 2 ^ 128) := by
     simp only [hit, verifierHitReadout_eq_sum]
     rw [Finset.expect_sum_comm]
-    calc _ ≤ ∑ f, 3824 * ((𝔼 s, readoutDiag (σ s b) f) / 2 ^ 128) :=
+    calc _ ≤ ∑ f, (Bridge.verifierCap : ℝ) * ((𝔼 s, readoutDiag (σ s b) f) / 2 ^ 128) :=
           Finset.sum_le_sum fun f _ => expect_verifierHit_le (base f) prf publicSeed padding
             b.1 (forge b.2) (fun s => readoutDiag (σ s b) f)
             (fun s => readoutDiag_nonneg (hσ s b) f)
@@ -269,7 +271,8 @@ theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → B
       (referenceLedger X) (stop ck.2) served
     (∑' ck, keyWeight ck * ∑' b, ENNReal.ofReal (verifierHitReadout D (base ck.2) (setup ck.1)
         b.1 (forge b.2) ((projectedHistoryRun D address (setup ck.1) memo I (cut ck)
-          served).branch b start.matrix))) ≤ ENNReal.ofReal (3824 / 2 ^ 128) := by
+          served).branch b start.matrix))) ≤
+        ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128) := by
   classical
   intro setup keyWeight start cut
   let V := fun (c : Cells) (k : Digest) => projectedVerifierHitMass D address (base k) (setup c)
@@ -291,7 +294,7 @@ theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → B
       hsum).symm
   have hk (k : Digest) :
       ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ * ENNReal.ofReal (V c k) ≤
-        ENNReal.ofReal (3824 / 2 ^ 128) := by
+        ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128) := by
     have hnn (c : Cells) : 0 ≤ V c k := tsum_nonneg fun b =>
       verifierHitReadout_nonneg D _ _ _ _ ((projectedHistoryRun D address (setup c) memo I
         (cut (c, k)) served).posSemidef_branch_apply b start.posSemidef)
@@ -302,7 +305,7 @@ theorem sum_projectedHitCharge_le (base : Digest → Database D DigestBits → B
     have ht := start.trace_re_le_one
     have : (0 : ℝ) < 2 ^ 128 := by positivity
     rw [mul_div_assoc']
-    exact div_le_div_of_nonneg_right (by linarith) this.le
+    exact div_le_div_of_nonneg_right (mul_le_of_le_one_right (Nat.cast_nonneg _) ht) this.le
   calc _ ≤ ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ * ∑ k, (Fintype.card Digest : ℝ≥0∞)⁻¹ *
         ENNReal.ofReal (V c k) := by
         refine (tsum_keyWeight_mul_le eligible _).trans_eq ?_

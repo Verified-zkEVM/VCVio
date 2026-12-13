@@ -24,7 +24,7 @@ message cells (`6 ≤ a ≤ 6 + 2⁻⁶⁰`), `4 · 2⁻⁸` on the message cell
 other charge:
 
 * `referenceTerm q s`: the verifier hit and the target reads (`2 · 3824` cells at density
-  `ε = 2⁻¹²⁸`, plus one cell of slack), the signing-alias allowance `(s + 1) ε`, and
+  `ε = 2⁻¹²⁸`), the signing-alias allowance `(s + 1) ε`, and
   `Ψ + 2 √Ψ` for the final potential `Ψ = potentialTerm q`;
 * `forsTerm κ q s`: per rank, the ledger deviation `6 (1 + κ) q · deviationRate s q`, the harmonic
   guard reserve `kappaGuardRate κ · H_q` and the live terminal `2⁻⁹¹`, plus the load-guard mass
@@ -57,10 +57,10 @@ open AdaptiveFors
   (transitionConstant + releaseConstant) * q
 
 /-- The reference-side additive term: `2 · 3824` target-density charges for the verifier hit and
-the target reads plus one of slack, the signing-alias and key-naming allowance `(s + 1) / 2¹²⁸`,
+the target reads, the signing-alias and key-naming allowance `(s + 1) / 2¹²⁸`,
 and `Ψ + 2 √Ψ` for the final potential `Ψ`. -/
 @[expose] noncomputable def referenceTerm (q s : ℕ) : ℝ :=
-  (2 * (Bridge.verifierCap : ℝ) + 1) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 +
+  (2 * (Bridge.verifierCap : ℝ)) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 +
     potentialTerm q + 2 * √(potentialTerm q)
 
 /-- The per-rank ledger deviation `2 √Var + kappaReserve 1 · 2⁻⁹¹ · q / 2¹²⁸`, where `Var` is the
