@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 
+public import Mathlib.MeasureTheory.MeasurableSpace.Defs
 public import VCVio.OracleComp.OracleComp
 
 /-!
@@ -52,6 +53,13 @@ inductive Error where
   | panic : Error
   | undef : Error
   deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- Errors carry the discrete measurable structure, which the measure semantics of the `ExceptT`
+layer of `RustOracleComp` needs. -/
+instance Error.instMeasurableSpace : MeasurableSpace Error := ⊤
+
+instance Error.instDiscreteMeasurableSpace : DiscreteMeasurableSpace Error :=
+  ⟨fun _ => trivial⟩
 
 /-- Oracle-aware version of `Hax.RustM` / `Aeneas.Std.Result`.
 

@@ -45,11 +45,12 @@ Choose a text type from its purpose, not from its Markdown marker:
 | Type | Purpose | Examples | Suggested sentence length |
 |---|---|---|---|
 | Procedural | Tell a reader how to do a task | Build instructions, validation steps, contributor tasks | 20 words |
-| Descriptive | Explain a result, concept, or observation | Proof explanations, docstrings, PR explanations | 25 words |
+| Descriptive | Explain a result, concept, or observation | Proof explanations, docstrings, PR explanations | 30 words |
 
-A numbered list can describe results. A paragraph can contain an instruction. Use these lengths
-as prompts to review a sentence, not targets that require a rewrite. Keep commands distinct from
-explanations and warnings.
+A numbered list can describe results. A paragraph can contain an instruction. Use these lengths as
+prompts to review a sentence, not targets that require a rewrite. STE suggests 25 words for
+descriptive text. VCVio uses 30, so that the checker reports fewer sentences that are only
+slightly long. Keep commands distinct from explanations and warnings.
 
 ## Rules
 

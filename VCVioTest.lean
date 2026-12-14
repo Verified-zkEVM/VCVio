@@ -222,11 +222,15 @@ public import VCVioTest.ProgramLogic.NorthStar
 public import VCVioTest.ProgramLogic.NorthStar.Calculation
 public import VCVioTest.ProgramLogic.NorthStar.Expectation
 public import VCVioTest.ProgramLogic.NorthStar.GameHop
+public import VCVioTest.ProgramLogic.NorthStar.Independence
 public import VCVioTest.ProgramLogic.NorthStar.OneSample
+public import VCVioTest.ProgramLogic.NorthStar.Protocol
 public import VCVioTest.ProgramLogic.NorthStar.StatefulOracle
 public import VCVioTest.ProgramLogic.NorthStar.Structure
 public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
+public import VCVioTest.ProgramLogic.PvcgenLemmas
+public import VCVioTest.ProgramLogic.PvcgenSupport
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
@@ -271,6 +275,7 @@ public import VCVioTest.RandomOracleChildren
 public import VCVioTest.RandomOracleClassIndexedTape
 public import VCVioTest.RandomOracleControls
 public import VCVioTest.RandomOracleDefer
+public import VCVioTest.RandomOracleDependentScan
 public import VCVioTest.RandomOracleDerivationKeys
 public import VCVioTest.RandomOracleEagerSubgraph
 public import VCVioTest.RandomOracleEncoded
@@ -332,6 +337,7 @@ public import VCVioTest.SMDTUDFinalValidity
 public import VCVioTest.SaltedMerkle
 public import VCVioTest.SampleableType
 public import VCVioTest.SampleableTypeUpdate
+public import VCVioTest.SamplingGame
 public import VCVioTest.Schemes.BLS
 public import VCVioTest.Schemes.BLSAGM
 public import VCVioTest.Schemes.BLSAggregate
@@ -353,6 +359,7 @@ public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
 public import VCVioTest.StatefulOracle
+public import VCVioTest.Subextractor
 public import VCVioTest.SyncSignatureAlg
 public import VCVioTest.Tactic.Expectation
 public import VCVioTest.Tactic.Finiteness

@@ -217,6 +217,22 @@ theorem wp_OptionT_lift (oa : OracleComp spec α) (post : α → ℝ≥0∞)
       Std.WP.wp oa post Lean.Order.bot :=
   wp_OptionT_monadLift oa post epost
 
+theorem wp_OptionT_liftM (oa : OracleComp spec α) (post : α → ℝ≥0∞)
+    (epost : EStack⟨Unit → ℝ≥0∞⟩) :
+    Std.WP.wp (liftM oa : OptionT (OracleComp spec) α) post epost =
+      Std.WP.wp oa post Lean.Order.bot :=
+  wp_OptionT_monadLift oa post epost
+
+/-- `OptionT.mk mx` runs `mx`; an absent result takes the exception postcondition. -/
+theorem wp_OptionT_mk (mx : OracleComp spec (Option α)) (post : α → ℝ≥0∞)
+    (epost : EStack⟨Unit → ℝ≥0∞⟩) :
+    Std.WP.wp (OptionT.mk mx) post epost =
+      Std.WP.wp mx (fun o => o.elim (epost.fst ()) post) epost.snd := by
+  rw [OptionT.wp_apply_eq]
+  congr 1
+  funext o
+  cases o <;> rfl
+
 theorem wp_OptionT_map (f : α → β) (x : OptionT (OracleComp spec) α)
     (post : β → ℝ≥0∞) (epost : EStack⟨Unit → ℝ≥0∞⟩) :
     Std.WP.wp (f <$> x) post epost = Std.WP.wp x (fun a => post (f a)) epost :=

@@ -167,10 +167,67 @@ repetition indices in `Fin ρ`, so it depends on `ρ`, which the machine takes a
 [Search and instance checks](VCVioFrontierTest/CryptoFoundations/Fischlin.lean) ·
 [Original extractor](../VCVio/CryptoFoundations/Fischlin/KnowledgeSoundness/Extraction.lean)
 
+## Run a verifier relative to its hash
+
+The root package's `PerfectMerkleTree.verifyM` checks an opening of a natural-number-indexed
+Merkle tree. It climbs from the leaf digest along the authentication path, making one call of the
+node hash per level, and compares the result with the root. The monad is a parameter. Here it is
+the free program over a typed hash interface (`verifyProg n`), so the hash stays an oracle. A query
+of that interface is a node's height and index with its two child digests, and its reply is an
+`n`-bit digest. The leaf index, the leaf digest, the path and the root are all input, so one
+program serves every tree height.
+
+A codec presents the typed interface to cslib-frontier's word oracle (`nodeCodec`). A query is sent
+as its encoding, and the first `n` bits of the word reply are read as the digest. By
+`verifyProg_isOraclePPTOn`, the verifier lowered along the codec's lens is strict oracle PPT. The
+certificate is a derivation over the typed interface under every answer, with no machine built by
+hand. The climb is a fold over the path with one call per level (`climbM_eq_foldlM`), and
+PolyFunFrontier's adequacy theorem for codecs turns the derivation into the certificate. Against
+the codec's word oracle for any typed hash oracle, the lowered program runs as the typed one
+(`runWith_wordOracle_verifyProg`). Against a deterministic hash, the typed verifier returns the
+pure comparison of `climb` with the root (`runWith_verifyProg_pure`). The digest width is a fixed
+parameter. [Verifier, codec and
+certificate](VCVioFrontier/CryptoFoundations/MerkleTree/Verify.lean) · [Monadic verifier and its
+fold](../VCVio/CryptoFoundations/MerkleTree/Addressed/NatIndexed/Verify.lean)
+
+## Cache a word oracle as the random oracle
+
+VCVio's lazy random oracle `romImpl` answers a fresh query with a uniform reply and caches it.
+cslib-frontier's `cachedSamplerOracle` does the same for word requests, drawing a fresh reply from
+a given sampler and keeping a list of word entries. Lower a random-oracle program to words along
+`probOracleLens`, which relabels VCVio's interface as cslib-frontier's, and a codec's lens. Run
+against the cached sampler from the empty cache, it has the output law that
+`ProbCompRuntime.rom` gives the typed program (`rom_evalDist_eq_runState_cachedSamplerOracle`).
+Every request word must be valid for the sampler, and the decoded fresh reply must be uniform. The
+joint law, with the word cache read as a typed cache (`decodeCache`), is
+`evalDistEq_runState_cachedSamplerOracle`. A program that asks the same query twice gets equal
+answers from the cached sampler and, with positive probability, unequal ones from a sampler that
+draws afresh for every request. [Lowering and law](VCVioFrontier/OracleComp/RandomOracle.lean) ·
+[Repeated queries](VCVioFrontierTest/OracleComp/RandomOracle.lean)
+
+## Build a salted Merkle tree under the cached random oracle
+
+VCVio's `SaltedMerkle.commitTree` builds the tree of the salted Merkle commitment for given
+messages and salts with the monad-generic builder `buildMerkleTreeAddressedM`, one random-oracle
+query per vertex. `SaltedMerkle.buildProg` runs the same builder over the typed random-oracle
+interface with `n`-bit digests. A codec sends each query as its encoding and reads the first `n`
+bits of a word reply as the digest. Lowered along it, the builder is strict oracle PPT on the
+messages and salts (`buildProg_isOraclePPTOn`), derived by PolyFun's call and bind rules down the
+skeleton. Run against the cached sampler from the empty cache, it is strict PPT
+(`buildProg_isPPTOn_cachedSampler`). With the law of the previous section, the output of that
+machine, read as a commitment, has the law that `ProbCompRuntime.rom` gives `commitTree`
+(`rom_evalDist_commitTree`). The depth and the digest width are fixed, so there is one machine for
+each depth and width. The query encoding must compute leaf and node queries in polynomial time,
+and the reply sampler must be strict PPT. The salts are input: the salt sampling of the scheme's
+`commit` is not covered. [Builder, certificates and
+law](VCVioFrontier/CryptoFoundations/MerkleTree/SaltedCommit.lean) · [An honest instance and the
+output size](VCVioFrontierTest/CryptoFoundations/MerkleSaltedCommit.lean) · [Original
+commitment](../VCVio/CryptoFoundations/MerkleTree/Salted/Defs.lean)
+
 ## Build
 
-Import `VCVioFrontier` for the probability, machine and security bridges and the extractor
-certificates.
+Import `VCVioFrontier` for the probability, machine and security bridges and the extractor,
+verifier and salted-tree certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested

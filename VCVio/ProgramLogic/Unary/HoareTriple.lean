@@ -107,6 +107,10 @@ open scoped Classical in
 lemma propInd_not {P : Prop} : propInd (¬P) = 1 - propInd P := by
   unfold propInd; split_ifs <;> simp_all
 
+lemma propInd_option_elim {α : Type*} (o : Option α) (p : α → Prop) :
+    propInd (o.elim False p) = o.elim 0 (fun a => propInd (p a)) := by
+  cases o <;> simp
+
 
 
 variable {ι : Type u} {spec : OracleSpec ι}
@@ -132,6 +136,12 @@ answer measures of `OracleSpec.AnswerMeasure spec`. It equals `∫⁻ x, post x 
 precondition with the exception postcondition fixed to `Lean.Order.bot`. -/
 noncomputable abbrev wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) : ℝ≥0∞ :=
   Std.WP.wp oa post Lean.Order.bot
+
+/-- `simp` writes the exception postcondition `Lean.Order.bot` of `wp` as `PUnit.unit`. This reads
+the result as `wp` again, so that the equations stated through `wp` apply to it. -/
+theorem wp_punit_eq_wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    @Std.WP.wp _ _ _ Std.WP.EStackEnd _ _ _ oa post PUnit.unit = wp oa post :=
+  rfl
 
 /-- A quantitative weakest precondition integrates the postcondition one oracle call at a time. -/
 theorem wp_eq_wpFold (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
@@ -413,6 +423,21 @@ An event over several draws, `Pr{let x ← oa; let y ← ob x}[p x y]`, is of th
 lemma prEvent_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
     (mx : OracleComp spec Prop) : prEvent mx = wp mx (fun P => propInd P) := by
   simpa using prEvent_eq_wp_propInd mx id
+
+/-- The probability of a proposition-valued optional computation is the expectation of its
+indicator in the lower reading of `OptionT`, where an absent result counts `0`. An event over
+several draws of an optional computation, such as
+`Pr{let a ← liftM oa; let z ← OptionT.mk (mx a)}[p z]`, is of this form. -/
+lemma prEvent_OptionT_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
+    (mx : OptionT (OracleComp spec) Prop) :
+    prEvent mx = Std.WP.wp mx (fun P => propInd P) ((fun _ => 0), Lean.Order.bot) := by
+  have h : prEvent mx = Pr{let o ← mx.run}[o.elim False id] := by
+    simpa using OptionT.prEvent_eq_run mx id
+  rw [h, OptionT.wp_apply_eq, prEvent_eq_wp_propInd]
+  change wp mx.run _ = wp mx.run _
+  congr 1
+  funext o
+  cases o <;> simp [Lean.Order.pushOption]
 
 /-- Assertions agreeing on possible outputs have equal quantitative WP. -/
 lemma wp_congr_of_support (oa : OracleComp spec α) {f g : α → ℝ≥0∞}

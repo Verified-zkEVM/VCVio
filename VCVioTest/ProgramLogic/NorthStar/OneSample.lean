@@ -17,13 +17,14 @@ uniform draw pushed through a bijection (a one-time pad).
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| One sample | 11 | 0 | 0 |
+| One sample | 12 | 0 | 0 |
 
 An event of one draw is an expectation, which `pvcgen` evaluates as the finite average of the
 draw (`wp_query_uniform`, `wp_uniformFin`, `OracleComp.Lower.wp_uniformSample_eq_tsum`), and the
-finish counts the singleton filters. In a one-time pad, the average over `k` of an event of
-`m ^^^ k` is the average over `k` of the same event of `k`: the finish reindexes the sum along the
-bijection `k ↦ m ^^^ k`, which it finds in the body (`reindexTsum`).
+finish counts the singleton filters and evaluates a filter of the outputs `{true, false}` of a
+`Bool` draw. In a one-time pad, the average over `k` of an event of `m ^^^ k` is the average over
+`k` of the same event of `k`: the finish reindexes the sum along the bijection `k ↦ m ^^^ k`,
+which it finds in the body (`reindexTsum`).
 -/
 
 public section
@@ -39,6 +40,12 @@ example {α : Type} [SampleableType α] : Pr{let _ ← $ᵗ α}[True] = 1 := by
   pvcgen
 
 example : (2⁻¹ : ℝ≥0∞) ≤ Pr{let b ← $ᵗ Bool}[b = true] := by
+  pvcgen
+
+/-- An event read off an `Option`. The default simp set counts the draw as
+`{x ∈ {true, false} | …}.card`, a filter that the finish must evaluate element by element. -/
+example : (2⁻¹ : ℝ≥0∞) ≤
+    Pr{let b ← $ᵗ Bool}[(if b = false then none else some ()).elim False fun _ => True] := by
   pvcgen
 
 example {α : Type} (oa : ProbComp α) : Pr{let _ ← oa}[True] = 1 := by

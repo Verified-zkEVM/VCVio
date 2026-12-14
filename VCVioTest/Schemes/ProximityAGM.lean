@@ -79,12 +79,9 @@ private theorem oneHash_good (X Y : K) :
     forgetExplanations_apply, id_map, StateT.run_map, Proximity.terms, List.ofFn_zero,
     weightedQuery,
     one_mul, map_pure, add_zero, bind_pure, bind_map_left, Proximity.AGM.coefficients,
-    List.isEmpty_iff, List.headD_eq_head?_getD, map_bind, Order.lt_two_iff, List.mapIdx_cons,
-    zero_le, ↓reduceDIte, Fin.zero_eta, Fin.isValue, Option.getD_some, add_le_iff_nonpos_left,
-    nonpos_iff_eq_zero, Std.le_refl, Fin.mk_one, Nat.add_eq_zero_iff, one_ne_zero, and_false,
-    Option.getD_none, zero_mul, List.mapIdx_nil, List.sum_cons, List.sum_nil, List.map_cons,
-    Fin.coe_ofNat_eq_mod, Nat.zero_mod, zero_ne_one, ↓reduceIte, Nat.mod_succ, List.map_nil,
-    List.cons_ne_self, List.ofFn_succ, Fin.val_succ, Fin.val_eq_zero, List.head?_cons,
+    List.headD_eq_head?_getD, map_bind, Fin.isValue, Option.getD_some, List.map_cons,
+    Fin.coe_ofNat_eq_mod, Nat.zero_mod, zero_ne_one, ↓reduceIte, List.map_nil,
+    List.ofFn_succ, Fin.val_succ, Fin.val_eq_zero, List.head?_cons,
     simulateQ_bind,
     StateT.run'_eq, StateT.run_bind]
   have hstep :
@@ -182,7 +179,7 @@ theorem freshAffineCollision_two_signatures :
   refine ⟨by decide, ?_⟩
   rintro ⟨_ | k, (_ | _)⟩ <;>
     simp [Proximity.coordinateWeight, Proximity.AGM.signingWeight, Proximity.AGM.coefficients,
-      sourceInputs, evaluate, Matrix.cons_val_fin_one, h12]
+      evaluate, Matrix.cons_val_fin_one, h12]
 
 /-- At dimension zero a fresh forgery on slot `false` after a signature on slot `true` is a
 collision of vectors (both are empty) but not an affine collision: the forged slot's constant
@@ -197,7 +194,7 @@ theorem freshCollision_not_affine_dimension_zero :
   refine ⟨⟨by decide, funext fun k => k.elim0⟩, fun h => ?_⟩
   have := h.2 (none, false)
   simp [Proximity.coordinateWeight, Proximity.AGM.signingWeight, Proximity.AGM.coefficients,
-    sourceInputs, evaluate] at this
+    evaluate] at this
 
 /-- A coefficient on a hash reply does not count: explaining the forged signature by the hashed
 constant base of its slot is a collision of vectors (the zero vector) but not an affine
@@ -211,10 +208,10 @@ theorem hashCoefficient_not_affine :
     Proximity.AGM.FreshCollision out tr ∧ ¬ Proximity.AGM.FreshAffineCollision out tr := by
   refine ⟨⟨by simp [weightedSignedMessages], ?_⟩, fun h => ?_⟩
   · funext k
-    simp [Proximity.AGM.signingVector, Proximity.AGM.coefficients, sourceInputs, evaluate]
+    simp [Proximity.AGM.signingVector, Proximity.AGM.coefficients, evaluate]
   · have := h.2 (none, false)
     simp [Proximity.coordinateWeight, Proximity.AGM.signingWeight, Proximity.AGM.coefficients,
-      sourceInputs, evaluate] at this
+      evaluate] at this
 
 /-- Sign vectors `0` and `1` on slot `false`, then output `2 • σ₁ - σ₀` as a signature on `2`. -/
 @[expose] def twoSign :
