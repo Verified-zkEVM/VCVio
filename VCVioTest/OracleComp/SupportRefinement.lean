@@ -14,12 +14,15 @@ public import VCVio.OracleComp.SimSemantics.StateT.Basic
 A support refinement preserves replies and a shared cache.
 The second run may cost more.
 A bound on every second-run endpoint then bounds every first-run endpoint.
+Writer-run projection also preserves bounds on resource fields returned by the source.
 The adaptive client uses different reply types at its two query labels.
 -/
 
 public section
 
 open OracleComp OracleSpec
+
+universe v
 
 namespace VCVioTest.OracleComp.SupportRefinement
 
@@ -59,6 +62,43 @@ def adaptive : OracleComp adaptiveSpec (Option Nat) := do
   | some value =>
     let second ← (adaptiveSpec.query true : OracleComp adaptiveSpec Nat)
     pure (some (value + second))
+
+/-- Return a resource field with one request on the early branch and two on the continued branch. -/
+def adaptiveWithResource : OracleComp adaptiveSpec (Option Nat × Nat) := do
+  let first ← (adaptiveSpec.query false : OracleComp adaptiveSpec (Option Nat))
+  match first with
+  | none => pure (none, 1)
+  | some value =>
+    let second ← (adaptiveSpec.query true : OracleComp adaptiveSpec Nat)
+    pure (some (value + second), 2)
+
+/-- Both adaptive branches return a resource field at most two. -/
+theorem adaptiveWithResource_bound (result : Option Nat × Nat)
+    (hresult : result ∈ support adaptiveWithResource) : result.2 ≤ 2 := by
+  simp only [adaptiveWithResource, support_bind, Set.mem_iUnion, exists_prop] at hresult
+  obtain ⟨first, _, hresult⟩ := hresult
+  cases first with
+  | none =>
+    simp only [support_pure, Set.mem_singleton_iff] at hresult
+    subst result
+    decide
+  | some value =>
+    simp only [support_bind, Set.mem_iUnion, exists_prop] at hresult
+    obtain ⟨second, _, hresult⟩ := hresult
+    simp only [support_pure, Set.mem_singleton_iff] at hresult
+    subst result
+    exact Nat.le_refl 2
+
+-- Ordinary imports must preserve the source resource bound through WriterT.run for an
+-- abstract exact-attach base monad and any monoid log, including noncommutative logs.
+-- This bounds the returned resource field, not the writer log or execution time.
+example {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    {ω : Type} [Monoid ω] (impl : QueryImpl adaptiveSpec (WriterT ω m))
+    (result : (Option Nat × Nat) × ω)
+    (hresult : result ∈ support (simulateQ impl adaptiveWithResource).run) :
+    result.1.2 ≤ 2 :=
+  adaptiveWithResource_bound result.1
+    (mem_support_of_mem_support_simulateQ_writerT_run impl adaptiveWithResource hresult)
 
 /-- Universal handler refinement covers both branches of the adaptive dependent client. -/
 example {ιCheap ιFull Cache : Type}

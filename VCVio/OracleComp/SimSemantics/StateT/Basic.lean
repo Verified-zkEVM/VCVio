@@ -390,6 +390,14 @@ theorem support_simulateQ_of_support_eq_univ
   | pure x => simp
   | query_bind t k ih => simp [himpl, ih]
 
+/-- If `z` is in the support of a writer run of `oa`, its output `z.1` is in the support
+of `oa`. This forgets the monoid log and imposes no bound on it. -/
+theorem mem_support_of_mem_support_simulateQ_writerT_run
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {ω : Type w} [Monoid ω] (impl : QueryImpl spec (WriterT ω n)) (oa : OracleComp spec α)
+    {z : α × ω} (hz : z ∈ support (simulateQ impl oa).run) : z.1 ∈ support oa :=
+  support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_writerT hz)
+
 /-- Simulating an `OracleComp` through a stateful implementation in monad `m` can only shrink the
 support: any output reachable after simulation was already reachable in the original computation
 (where oracle queries may return any value). The statement needs no probability interpretation. -/
