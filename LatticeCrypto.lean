@@ -56,6 +56,7 @@ public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.Params
 public import LatticeCrypto.MLKEM.Primitives
 public import LatticeCrypto.MLKEM.Security
+public import LatticeCrypto.MLKEM.SecurityMLWE
 public import LatticeCrypto.Ring.Core
 public import LatticeCrypto.Ring.IntegralLift
 public import LatticeCrypto.Ring.Kernel
