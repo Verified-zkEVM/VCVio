@@ -74,6 +74,18 @@ def CorrectAt (psf : PreimageSampleableFunction PK SK Domain Range) (pk : PK) (s
   ∀ (t : Range) (x : Domain), x ∈ support (psf.trapdoorSample pk sk t) →
     psf.eval pk x = t ∧ psf.isShort x = true
 
+/-- Under a sampler correct at `(pk, sk)`, a target drawn from any `μ` is the image of its
+trapdoor preimage: the pair `(c, s)` is `(eval pk s, s)` for `s` drawn from the preimage marginal
+`μ >>= trapdoorSample pk sk`. -/
+theorem CorrectAt.target_preimage_eq {psf : PreimageSampleableFunction PK SK Domain Range}
+    {pk : PK} {sk : SK} (h : psf.CorrectAt pk sk) (μ : ProbComp Range) :
+    (do let c ← μ; let s ← psf.trapdoorSample pk sk c; pure (c, s) : ProbComp (Range × Domain)) =
+      (do let s ← μ >>= psf.trapdoorSample pk sk; pure (psf.eval pk s, s)) := by
+  rw [bind_assoc]
+  refine bind_congr_of_forall_mem_support μ fun c _ => ?_
+  refine bind_congr_of_forall_mem_support _ fun s hs => ?_
+  rw [(h c s hs).1]
+
 /-- The GPV *regularity* (preimage-sampleability) property, expressed externally as an
 equality of joint distributions.
 
