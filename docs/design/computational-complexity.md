@@ -19,6 +19,9 @@ The current reviewer-facing evidence classification and promotion gates are in t
 The optional [VCVioFrontier package](../../VCVioFrontier/README.md) connects a concrete uniform
 probabilistic machine model to the original oracle programs for the one-time pad and ElGamal,
 and runs the Merkle transcript extractor and Fischlin's online extractor as strict PPT machines.
+It also certifies Merkle path verification relative to its hash as strict oracle PPT: the
+verifier is a free program over a typed hash interface, lowered to cslib-frontier's word oracle
+through a codec.
 The typed and encoded ElGamal reductions share the message-selection, coin and guessing steps.
 Its certificates describe free-program composition, typed local functions, and the encodings on
 which each machine operates. The backend-relative resource model below also serves open systems.
