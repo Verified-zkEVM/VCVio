@@ -205,10 +205,29 @@ answers from the cached sampler and, with positive probability, unequal ones fro
 draws afresh for every request. [Lowering and law](VCVioFrontier/OracleComp/RandomOracle.lean) ·
 [Repeated queries](VCVioFrontierTest/OracleComp/RandomOracle.lean)
 
+## Build a salted Merkle tree under the cached random oracle
+
+VCVio's `SaltedMerkle.commitTree` builds the tree of the salted Merkle commitment for given
+messages and salts with the monad-generic builder `buildMerkleTreeAddressedM`, one random-oracle
+query per vertex. `SaltedMerkle.buildProg` runs the same builder over the typed random-oracle
+interface with `n`-bit digests. A codec sends each query as its encoding and reads the first `n`
+bits of a word reply as the digest. Lowered along it, the builder is strict oracle PPT on the
+messages and salts (`buildProg_isOraclePPTOn`), derived by PolyFun's call and bind rules down the
+skeleton. Run against the cached sampler from the empty cache, it is strict PPT
+(`buildProg_isPPTOn_cachedSampler`). With the law of the previous section, the output of that
+machine, read as a commitment, has the law that `ProbCompRuntime.rom` gives `commitTree`
+(`rom_evalDist_commitTree`). The depth and the digest width are fixed, so there is one machine for
+each depth and width. The query encoding must compute leaf and node queries in polynomial time,
+and the reply sampler must be strict PPT. The salts are input: the salt sampling of the scheme's
+`commit` is not covered. [Builder, certificates and
+law](VCVioFrontier/CryptoFoundations/MerkleTree/SaltedCommit.lean) · [An honest instance and the
+output size](VCVioFrontierTest/CryptoFoundations/MerkleSaltedCommit.lean) · [Original
+commitment](../VCVio/CryptoFoundations/MerkleTree/Salted/Defs.lean)
+
 ## Build
 
-Import `VCVioFrontier` for the probability, machine and security bridges and the extractor and
-verifier certificates.
+Import `VCVioFrontier` for the probability, machine and security bridges and the extractor,
+verifier and salted-tree certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
