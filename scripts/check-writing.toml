@@ -7,3 +7,7 @@ excluded_prefixes = [".lake/", "third_party/"]
 
 # History words count in the agent pages and the Lean sources.
 history_scope = '^(?:docs/agents/|AGENTS\.md$)|\.lean$'
+
+# A descriptive sentence longer than this many words is reported (default 25). VCVio marks no
+# prose as procedural.
+descriptive_limit = 30
