@@ -21,8 +21,9 @@ parameters use `ℝ` (Mathlib Real), matching the exact-arithmetic specification
 - **`SamplerZ : ℝ → ℝ → ProbComp ℤ`** takes a real center `μ` and real standard deviation
   `σ'`, producing a finite-support integer sample intended to approximate the discrete
   Gaussian `D_{ℤ,σ',μ}`. Accuracy or point-mass bounds are separate hypotheses.
-- **`FalconTree`** is a binary tree with `ℝ`-valued leaves (the `σ` values from the
-  normalized Gram-Schmidt basis) and `ℝ`-polynomial internal nodes.
+- **`FalconTree`** is a binary tree whose leaves carry the bottom `2 × 2` LDL block
+  (two `σ` values plus the off-diagonal `l01`) and whose internal nodes carry an
+  `ℝ`-polynomial `ℓ` from the LDL decomposition.
 - **`ffSampling`** operates on packed FFT representations over `ℝ`, returning sampled
   vectors in the FFT domain. In coefficient space, the sampled vector is integral.
 - **`fftTarget` / `fftInt` / `ifftRound`** bridge between coefficient-domain polynomials
@@ -106,14 +107,20 @@ theorem rootAngle_two_mul_add_one (k i : ℕ) :
 
 /-- The Falcon tree (LDL tree), a binary tree used by `ffSampling` (Algorithm 11).
 
-- At level 0 (leaves): stores `σ > 0`, the standard deviation for `SamplerZ` at that leaf.
+- At level 0 (leaves): stores the bottom `2 × 2` LDL block: the standard deviations `σ₀` and
+  `σ₁` for the `t₀`- and `t₁`-coordinates, and the off-diagonal entry `l01 = (l01Re, l01Im)`,
+  which is `l₁₀` in the specification. For the Gram matrix `G` with LDL diagonal `(d00, d11)`,
+  `σ₀ = σ / √d00`, `σ₁ = σ / √d11` and `l01 = conj (g01 / g00)`. `samplerZ` takes these as
+  standard deviations. The deepest level of the concrete sampler (`ffsampFFTDeepest` in
+  `Extern/Falcon/FFT.lean`) passes the reciprocals `√d00 / σ` and `√d11 / σ` to its sampler.
+  A tree of depth `logn − 1` has `2 ^ (logn − 1)` leaves, one per bottom block.
 - At level `k + 1` (internal nodes): stores a polynomial `ℓ` in FFT representation
   (from the LDL decomposition of the Gram matrix) and two subtrees.
 
 The tree is built by `ffLDL*` (Algorithm 9) during key generation, using exact arithmetic
-over `ℝ` (or `ℚ`). The leaf values are the `σ'_i` parameters passed to `SamplerZ`. -/
+over `ℝ` (or `ℚ`). The leaf values are the normalized `σ'_i` parameters passed to `SamplerZ`. -/
 inductive FalconTree : ℕ → Type where
-  | leaf (σ : ℝ) : FalconTree 0
+  | leaf (σ₀ σ₁ l01Re l01Im : ℝ) : FalconTree 0
   | node {k : ℕ} (ℓ : RealFFTPoly (k + 1)) (left right : FalconTree k) : FalconTree (k + 1)
 
 /-- The primitive algorithms referenced by the Falcon specification. -/
@@ -274,19 +281,29 @@ a sampled pair `z = (z₀, z₁)` in FFT representation. In coefficient space, `
 and `(t - z)` is short relative to the Gram-Schmidt data encoded by `T`.
 
 The algorithm recurses on the tree structure:
-- **Leaf** (`κ = 0`): each of `t₀` and `t₁` has one complex FFT coordinate, so we sample
-  their real and imaginary parts independently via `SamplerZ`.
+- **Leaf** (`κ = 0`): the bottom `2 × 2` LDL block. Sample the `t₁`-coordinate (real and
+  imaginary parts) at `σ₁`, correct the target by `l01 · (t₁ - z₁)`, then sample the corrected
+  `t₀`-coordinate at `σ₀` (the deepest level of the concrete sampler in
+  `Extern/Falcon/FFT.lean` does the same).
 - **Node** (`κ + 1`): split `t₁`, recurse on the right subtree, merge to obtain `z₁`,
   compute `t_b0 = t₀ + ℓ · (t₁ - z₁)`, split `t_b0`, recurse on the left subtree, then
   merge to obtain `z₀`. -/
 noncomputable def ffSampling (κ : ℕ) (t : FFTPair κ)
     (tree : FalconTree κ) : ProbComp (FFTPair κ) :=
   match κ, t, tree with
-  | 0, (t₀, t₁), .leaf σ => do
-    let z₀Re ← prims.samplerZ (RealFFTPoly.re t₀ ⟨0, by omega⟩) σ
-    let z₀Im ← prims.samplerZ (RealFFTPoly.im t₀ ⟨0, by omega⟩) σ
-    let z₁Re ← prims.samplerZ (RealFFTPoly.re t₁ ⟨0, by omega⟩) σ
-    let z₁Im ← prims.samplerZ (RealFFTPoly.im t₁ ⟨0, by omega⟩) σ
+  | 0, (t₀, t₁), .leaf σ₀ σ₁ l01Re l01Im => do
+    -- Bottom `2 × 2` LDL sampling: sample the `t₁`-coordinate first at `σ₁`, correct `t₀` by
+    -- the off-diagonal `l01 · (t₁ - z₁)`, then sample the corrected `t₀`-coordinate at `σ₀`.
+    let t₁Re := RealFFTPoly.re t₁ ⟨0, by omega⟩
+    let t₁Im := RealFFTPoly.im t₁ ⟨0, by omega⟩
+    let z₁Re ← prims.samplerZ t₁Re σ₁
+    let z₁Im ← prims.samplerZ t₁Im σ₁
+    let aRe := t₁Re - (z₁Re : ℝ)
+    let aIm := t₁Im - (z₁Im : ℝ)
+    let bRe := aRe * l01Re - aIm * l01Im
+    let bIm := aRe * l01Im + aIm * l01Re
+    let z₀Re ← prims.samplerZ (RealFFTPoly.re t₀ ⟨0, by omega⟩ + bRe) σ₀
+    let z₀Im ← prims.samplerZ (RealFFTPoly.im t₀ ⟨0, by omega⟩ + bIm) σ₀
     let z₀ : RealFFTPoly 0 :=
       RealFFTPoly.pack
         (Vector.ofFn fun _ => (z₀Re : ℝ))
