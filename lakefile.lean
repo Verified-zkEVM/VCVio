@@ -370,7 +370,8 @@ collide. -/
 lean_lib HashSigTest where
   globs := #[.submodules `HashSigTest]
 
-/-- Pure hash regressions and the leanSeal known-answer tests, without native backends. -/
+/-- Pure hash regressions, the leanSeal known-answer tests and the ideal K-PKE round trip at
+ML-KEM-512, without native backends. -/
 lean_exe algorithm_tests where
   srcDir := "scripts"
   root := `AlgorithmTests
