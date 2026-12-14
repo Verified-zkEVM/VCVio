@@ -359,8 +359,8 @@ skips constants marked `unsafe` or `partial`. Each root has its own job, summary
 time, so a failed root can be retried independently.
 
 `HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
-completed their replay. A manual run can request both with `replay_shake128s`. A failure in
-either of those jobs does not fail the run.
+completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
+in either job does not fail the run.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
