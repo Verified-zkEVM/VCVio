@@ -69,6 +69,33 @@ namespace QueryImpl
 
 variable {m : Type u → Type v} [DecidableEq ι] {ω : Type u} [Append ω]
 
+/-- A run logging just the cached queries gains a cache entry at `t` exactly when the
+log mentions `t` or the cache already held an answer. Private draws leave both unchanged. -/
+theorem isCached_of_mem_support_run_withCaching_withLogging
+    {κ α : Type} {S : OracleSpec κ} [DecidableEq κ] (so : QueryImpl S ProbComp)
+    (oa : OracleComp (unifSpec + S) α) (cache : S.QueryCache)
+    {z : (α × QueryLog S) × S.QueryCache}
+    (hz : z ∈ support (((simulateQ (unifSpec.passthrough + so.withCaching.withLogging)
+      oa).run).run cache)) (t : κ) :
+    z.2.isCached t = (cache.isCached t || z.1.2.wasQueried t) := by
+  let inv := fun (log : QueryLog S) (c : S.QueryCache) =>
+    c.isCached t = (cache.isCached t || log.wasQueried t)
+  refine holds_of_mem_support_run_add_stateful_withLogging
+    ((QueryImpl.id' unifSpec).liftTarget (StateT S.QueryCache ProbComp))
+    so.withCaching (fun _ => True) inv ?_ ?_ oa
+    (allQueriesSatisfy_of_forall (by rintro (_ | _) <;> trivial) oa) [] cache
+    (by simp [inv]) z hz
+  · intro n _ log c h y hy
+    rw [liftTarget_apply, StateT.run_liftM, bind_pure_comp, support_map] at hy
+    obtain ⟨_, _, rfl⟩ := hy
+    exact h
+  · intro q log c h y hy
+    unfold inv at h ⊢
+    rw [QueryLog.wasQueried_append, ← Bool.or_assoc, ← h]
+    apply Bool.eq_iff_iff.mpr
+    simp [QueryCache.isCached, withCaching_run_isSome_apply_iff so hy,
+      QueryLog.wasQueried_eq_decide_mem_map_fst]
+
 section handlers
 
 variable [Monad m]

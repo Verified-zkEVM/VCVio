@@ -58,6 +58,10 @@ or decidable equality on responses.
 
 ## Cache carrier
 
+For a cached service that logs each query and forwards private uniform draws,
+`QueryImpl.isCached_of_mem_support_run_withCaching_withLogging` characterizes the final cache
+by the initial cache and the service log. It applies to sampled answers and fixed tables alike.
+
 `QueryCache spec` has its own carrier and extension order: every recorded answer must
 remain identical when moving upward in that order. Applying a cache still performs lookup.
 Use `QueryCache.ofFn` to construct one from a dependent optional function and `.toFn` to
