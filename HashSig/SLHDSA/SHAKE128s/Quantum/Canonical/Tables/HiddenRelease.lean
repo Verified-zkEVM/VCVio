@@ -29,15 +29,14 @@ open scoped BigOperators ComplexOrder
 
 namespace SLHDSA.SHAKE128s.HiddenRelease
 
-variable {I V H E : Type*} [Fintype I] [DecidableEq I] [Fintype V] [Nonempty V]
+variable {I V H E : Type*}
 
 /-- Values available from a fixed release ledger. -/
-def openedValues (opened : Finset I) (s : I → V) : I → Option V :=
+def openedValues [DecidableEq I] (opened : Finset I) (s : I → V) : I → Option V :=
   fun i => if i ∈ opened then some (s i) else none
 
-omit [Fintype I] [Fintype V] [Nonempty V] in
 /-- Redrawing an unopened coordinate preserves all available values. -/
-theorem openedValues_update (opened : Finset I) (s : I → V) (i : I) (v : V)
+theorem openedValues_update [DecidableEq I] (opened : Finset I) (s : I → V) (i : I) (v : V)
     (hi : i ∉ opened) : openedValues opened (Function.update s i v) = openedValues opened s := by
   funext j
   by_cases hj : j ∈ opened
@@ -60,7 +59,6 @@ noncomputable def unopenedMatchProjector [DecidableEq E] (opened : Finset I) (s 
     (locate : E → Option (I × V)) : Matrix E E ℂ :=
   Matrix.diagonal fun x => if UnopenedMatch opened s (locate x) then 1 else 0
 
-omit [Fintype I] [DecidableEq I] [Fintype V] [Nonempty V] in
 /-- The projected trace is the total diagonal mass on unopened matching addresses. -/
 theorem trace_unopenedMatchProjector [Fintype E] [DecidableEq E]
     (opened : Finset I) (s : I → V) (locate : E → Option (I × V)) (M : Matrix E E ℂ) :
@@ -79,7 +77,10 @@ theorem trace_unopenedMatchProjector [Fintype E] [DecidableEq E]
   intro x _
   split_ifs <;> simp_all
 
-omit [Nonempty V] in
+section
+
+variable [Fintype I] [DecidableEq I] [Fintype V]
+
 /-- The expected projector trace on unopened matches is at most the expected trace divided by
 the value cardinality. The set of opened coordinates may depend on the table. -/
 theorem expect_trace_unopenedMatch_le_of_mask [Fintype H] [Fintype E] [DecidableEq E]
@@ -94,11 +95,10 @@ theorem expect_trace_unopenedMatch_le_of_mask [Fintype H] [Fintype E] [Decidable
   simp only [Matrix.trace, Complex.re_sum]
   exact expect_unopenedMatch_le_of_mask opened locate (fun s h x => ((state s h).matrix x x).re)
     (fun s h _ => (Complex.nonneg_iff.mp (state s h).posSemidef.diag_nonneg).1)
-    (fun s h x i _ _ hi t off => by
+    (fun s h x i _ hi t off => by
       rw [show t = Function.update s i (t i) from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       rw [redraw s h i (t i) hi])
 
-omit [Nonempty V] in
 /-- Redraw invariance of the full unopened substates gives a query-projector bound without
 a multiplicative cost for the number of locators. -/
 theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
@@ -110,6 +110,8 @@ theorem expect_trace_unopenedMatch_le [Fintype H] [Fintype E] [DecidableEq E]
         (𝔼 s, ∑ h, (state s h).matrix.trace.re) / Fintype.card V :=
   expect_trace_unopenedMatch_le_of_mask (fun _ => opened) locate state redraw
 
+end
+
 open Classical in
 /-- At a located address, use its canonical answer when the visible value matches its guess.
 Every other address receives its base answer. -/
@@ -119,10 +121,9 @@ noncomputable def openOverlay {X Y : Type*} (base canonical : X → Y)
   | none => base x
   | some (i, v) => if visible i = some v then canonical x else base x
 
-omit [Fintype I] [Fintype V] [Nonempty V] in
 /-- A full overlay and its opened restriction agree away from unopened matches. -/
-theorem openOverlay_eq_full_of_not_unopenedMatch {X Y : Type*} (base canonical : X → Y)
-    (locate : X → Option (I × V)) (opened : Finset I) (s : I → V) (x : X)
+theorem openOverlay_eq_full_of_not_unopenedMatch [DecidableEq I] {X Y : Type*}
+    (base canonical : X → Y) (locate : X → Option (I × V)) (opened : Finset I) (s : I → V) (x : X)
     (h : ¬ UnopenedMatch opened s (locate x)) :
     openOverlay base canonical locate (openedValues opened s) x =
       openOverlay base canonical locate (fun i => some (s i)) x := by

@@ -18,8 +18,10 @@ import Mathlib.Tactic.FieldSimp
 /-!
 # Guessing undisclosed coordinates of a uniform table
 
-For a uniform table with finite value type `V`, the expected weight of a correct guess at an
-unopened coordinate is at most the expected total weight divided by `Fintype.card V`.
+For a uniform table with finite value type `V`, suppose redrawing a correctly guessed
+unopened coordinate preserves the guess and cannot decrease its nonnegative weight.
+The expected weight of unopened matches is at most the expected total weight divided
+by `Fintype.card V`.
 The counting bound allows multiple guesses per coordinate. Redrawing that coordinate must
 preserve membership in its guess list. The order and multiplicity of guesses may change.
 -/
@@ -30,11 +32,15 @@ open scoped BigOperators
 
 namespace ProbabilityTheory.UniformTable
 
-variable {I V H E : Type*} [Fintype I] [Fintype V]
+variable {I V H E : Type*}
 
-/-- A claim names an unopened coordinate and its value. -/
+/-- The claim names an unopened coordinate and gives its actual value in the table. -/
 @[expose] def UnopenedMatch (opened : Finset I) (s : I → V) (claim : Option (I × V)) : Prop :=
   ∃ i v, claim = some (i, v) ∧ i ∉ opened ∧ s i = v
+
+section
+
+variable [Fintype I] [Fintype V]
 
 /-- For a uniform table, restricting a coordinate-independent weight to the tables with
 value `v` at `i` divides its expectation by the cardinality of the value type. -/
@@ -128,18 +134,20 @@ theorem card_mul_card_any_guess_le [tables : Fintype (I → V)] (record : (I →
       simpa only [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
         guesses] using List.toFinset_card_le (record s i)
 
-omit [Fintype I] in
+end
+
+variable [Fintype V] [Finite I] [tables : Fintype (I → V)]
+
 open Classical in
 /-- For a sample-dependent set of opened coordinates, the expected weight of unopened matches
-is at most the expected total weight divided by the value cardinality. For a claim at `i`,
-redrawing `i` while it is unopened must preserve that claim's weight. -/
-theorem expect_unopenedMatch_le_of_mask [Finite I] [tables : Fintype (I → V)]
-    [Fintype H] [Fintype E]
+is at most the expected total weight divided by the value cardinality. Redrawing a correctly
+guessed unopened coordinate must not decrease the weight of that guess. -/
+theorem expect_unopenedMatch_le_of_mask [Fintype H] [Fintype E]
     (opened : (I → V) → H → Finset I) (locate : E → Option (I × V))
     (weight : (I → V) → H → E → ℝ)
     (nonneg : ∀ s h x, 0 ≤ weight s h x)
-    (redraw : ∀ s h x i v, locate x = some (i, v) → i ∉ opened s h →
-        ∀ t, (∀ j ≠ i, t j = s j) → weight t h x = weight s h x) :
+    (redraw : ∀ s h x i, locate x = some (i, s i) → i ∉ opened s h →
+        ∀ t, (∀ j ≠ i, t j = s j) → weight s h x ≤ weight t h x) :
     (𝔼 s, ∑ h, ∑ x, if UnopenedMatch (opened s h) s (locate x) then weight s h x else 0) ≤
       (𝔼 s, ∑ h, ∑ x, weight s h x) / Fintype.card V := by
   classical
@@ -184,19 +192,19 @@ theorem expect_unopenedMatch_le_of_mask [Finite I] [tables : Fintype (I → V)]
     split_ifs
     · exact nonneg s h x
     · rename_i closed
-      exact (redraw (Function.update s i v) h x i v hx closed s
-        (fun j hj => (Function.update_of_ne hj _ _).symm)).ge
+      exact redraw (Function.update s i v) h x i (by simpa using hx) closed s
+        (fun j hj => (Function.update_of_ne hj _ _).symm)
 
-omit [Fintype I] in
 open Classical in
 /-- The expected weight of a correct unopened claim is at most the expected total weight
-divided by the value cardinality. Redrawing any unopened coordinate must preserve the
-claim. Its weight need only be stable at the coordinate it names. -/
-theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → V) → Finset I)
+divided by the value cardinality. If a claim correctly guesses an unopened coordinate,
+redrawing that coordinate must preserve the claim and cannot lower its weight. -/
+theorem expect_unopenedClaim_le (opened : (I → V) → Finset I)
     (claim : (I → V) → Option (I × V)) (weight : (I → V) → ℝ) (hw : ∀ s, 0 ≤ weight s)
-    (hc : ∀ s i t, i ∉ opened s → (∀ j ≠ i, t j = s j) → claim t = claim s)
-    (hm : ∀ s i v t, claim s = some (i, v) → i ∉ opened s →
-      (∀ j ≠ i, t j = s j) → weight t = weight s) :
+    (hc : ∀ s i t, claim s = some (i, s i) → i ∉ opened s →
+      (∀ j ≠ i, t j = s j) → claim t = claim s)
+    (hm : ∀ s i t, claim s = some (i, s i) → i ∉ opened s →
+      (∀ j ≠ i, t j = s j) → weight s ≤ weight t) :
     (𝔼 s, if UnopenedMatch (opened s) s (claim s) then weight s else 0) ≤
       (𝔼 s, weight s) / Fintype.card V := by
   classical
@@ -205,12 +213,12 @@ theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → 
   have h := expect_unopenedMatch_le_of_mask (fun s (_ : Unit) => opened s) some part
     (fun s _ _ => by dsimp only [part]; split <;> simp [hw])
     (by
-      intro s _ g i v hg hi t off
+      intro s _ g i hg hi t off
       obtain rfl := Option.some.inj hg
-      simp only [part, hc s i t hi off]
-      by_cases h : claim s = some (i, v)
-      · simp only [h, ite_true, hm s i v t h hi off]
-      · simp only [h, ite_false])
+      by_cases hit : claim s = some (i, s i)
+      · simpa only [part, hc s i t hit hi off, hit, ite_true] using hm s i t hit hi off
+      · simp only [part, ite_eq_right hit]
+        split <;> simp [hw])
   simp only [Fintype.sum_unique] at h
   refine le_trans (le_of_eq ?_) (h.trans (div_le_div_of_nonneg_right ?_ (by positivity)))
   · apply Finset.expect_congr rfl
@@ -229,16 +237,16 @@ theorem expect_unopenedClaim_le [Finite I] [Fintype (I → V)] (opened : (I → 
     | none => simpa [part, he] using hw s
     | some g => simp [part, he]
 
-omit [Fintype I] in
 open Classical in
 /-- For fixed sets of opened coordinates, the expected sum of the weights of unopened
-matches is at most the expected sum of all weights divided by the value cardinality. -/
-theorem expect_unopenedMatch_le [Finite I] [Fintype (I → V)] [Fintype H] [Fintype E]
+matches is at most the expected sum of all weights divided by the value cardinality.
+Redrawing a correctly guessed unopened coordinate must not lower that guess's weight. -/
+theorem expect_unopenedMatch_le [Fintype H] [Fintype E]
     (opened : H → Finset I) (locate : E → Option (I × V))
     (weight : (I → V) → H → E → ℝ)
     (nonneg : ∀ s h x, 0 ≤ weight s h x)
-    (redraw : ∀ s h x i v, locate x = some (i, v) → i ∉ opened h →
-        ∀ t, (∀ j ≠ i, t j = s j) → weight t h x = weight s h x) :
+    (redraw : ∀ s h x i, locate x = some (i, s i) → i ∉ opened h →
+        ∀ t, (∀ j ≠ i, t j = s j) → weight s h x ≤ weight t h x) :
     (𝔼 s, ∑ h, ∑ x, if UnopenedMatch (opened h) s (locate x) then weight s h x else 0) ≤
       (𝔼 s, ∑ h, ∑ x, weight s h x) / Fintype.card V :=
   expect_unopenedMatch_le_of_mask (fun _ => opened) locate weight nonneg redraw

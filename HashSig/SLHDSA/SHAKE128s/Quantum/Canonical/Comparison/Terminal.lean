@@ -303,14 +303,14 @@ theorem expect_verifierHitMass_le (prf publicSeed : Digest) (padding : Padding) 
         (verifierGuess base (setup s) b.1 (forge b.2) j) then w s b else 0) ≤
           (𝔼 s, w s b) / Fintype.card Digest := by
     apply expect_unopenedClaim_le _ _ _ (fun s => hn s b)
-    · intro s i t hi off
+    · intro s i t _ hi off
       let v := t i
       rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       rw [show setup (Function.update s i v) = redraw (setup s) i v from
         (redraw_mk ..).symm]
       exact verifierGuess_redraw base (setup s) b.1 (forge b.2) j i v
         (fun ha => hi ((mem_opened ..).2 ha))
-    · intro s i _ t _ hi off
+    · intro s i t _ hi off
       let v := t i
       rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
       simp only [w, runAt, DSubInstrument.matrix_post]

@@ -12,7 +12,7 @@ public import ToMathlib.MeasureTheory.Measure.UniformTable.Disclosure
 # Finite-table disclosure bounds
 
 These examples vary the multiplicity of a guess, the set of opened coordinates, and
-the weight at an unclaimed coordinate as functions of a Boolean table.
+the guess and its weight as functions of a Boolean table.
 -/
 
 public section
@@ -44,28 +44,30 @@ example :
 
 private def ledger (s : Bool → Bool) : Finset Bool := if s false then ∅ else {false}
 
-private def weight (s : Bool → Bool) : ℝ := if s true then 1 else 2
+private def weight (s : Bool → Bool) : ℝ := if s false = s true then 1 else 2
 
 example : false ∈ ledger (fun _ => false) ∧ false ∉ ledger (!·) := by decide
 
 example : weight (fun _ => false) ≠ weight id := by norm_num [weight]
 
 open Classical in
-/-- At the claimed coordinate `false` the ledger changes on redraw. The other coordinate
-is always unopened, and its value determines the weight. -/
+/-- Guess the first bit using the second. Redrawing the second bit can change the guess.
+Redrawing the first bit after a hit can increase the weight and change the ledger. -/
 example :
     (𝔼 s : Bool → Bool,
-      if UnopenedMatch (ledger s) s (some (false, true)) then weight s else 0) ≤
+      if UnopenedMatch (ledger s) s (some (false, s true)) then weight s else 0) ≤
         (𝔼 s, weight s) / Fintype.card Bool := by
-  apply expect_unopenedClaim_le ledger (fun _ => some (false, true)) weight
+  apply expect_unopenedClaim_le ledger (fun s => some (false, s true)) weight
   · intro s
     unfold weight
     split <;> norm_num
-  · intros
-    rfl
-  · intro s i v t h _ off
-    have hi : false = i := congrArg Prod.fst (Option.some.inj h)
+  · intro s i t hit _ off
+    have hi : false = i := congrArg Prod.fst (Option.some.inj hit)
     subst i
-    simp only [weight, off true (by decide)]
+    simp [off true (by decide)]
+  · intro s i t hit _ _
+    obtain ⟨rfl, he⟩ := Prod.mk.inj (Option.some.inj hit)
+    rw [weight, ite_eq_left he.symm, weight]
+    split <;> norm_num
 
 end VCVioTest.UniformTableDisclosure

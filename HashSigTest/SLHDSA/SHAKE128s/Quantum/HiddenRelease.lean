@@ -220,10 +220,11 @@ example :
     (fun _ : Unit => toyLocator verifierAddress)
     (fun s _ _ => (toySecondQuery s true).matrix.trace.re)
     (fun s _ _ => by rw [toySecondQuery_true_trace]; norm_num)
-    (fun s _ _ i _ _ hi t off => by
+    (fun s _ _ i _ hi t off => by
       let v := t i
       rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
-      simp only [toySecondQuery, openedValues_update _ _ _ _ hi, toyState_update s true i v hi])
+      simp only [toySecondQuery, openedValues_update _ _ _ _ hi,
+        toyState_update s true i v hi, le_refl])
   have hbound : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
   simpa [Fintype.card_bool, toySecondQuery_true_trace, hbound] using h
 
@@ -236,9 +237,9 @@ example :
   classical
   have h := expect_unopenedClaim_le (fun _ : Bool → Bool => {false})
     (fun s => some (true, s false)) (fun _ => (1 / 2 : ℝ)) (fun _ => by norm_num)
-    (fun s i t hi off => by
+    (fun s i t _ hi off => by
       have hne : false ≠ i := fun he => hi (he ▸ Finset.mem_singleton_self _)
-      simp [off false hne]) (fun _ _ _ _ _ _ _ => rfl)
+      simp [off false hne]) (fun _ _ _ _ _ _ => le_rfl)
   have hquarter : ((2 : ℝ)⁻¹ / 2) = 4⁻¹ := by norm_num
   simpa [Fintype.card_bool, hquarter] using h
 

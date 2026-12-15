@@ -167,7 +167,7 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
   intro setup mass
   apply expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
-  intro s h point i _ _ hi t off
+  intro s h point i _ hi t off
   let v := t i
   rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
   have hi' : ¬ available (setup s) (arrival h).history i :=
@@ -183,6 +183,6 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
     rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
     rw [show setup (Function.update s i v) = redraw (setup s) i v from
       (redraw_mk prf publicSeed s padding i v).symm, hbranch]
-  exact congrFun (congrArg (weight h) hstate) point
+  exact (congrFun (congrArg (weight h) hstate) point).ge
 
 end SLHDSA.SHAKE128s.CanonicalOverlay
