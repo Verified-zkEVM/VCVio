@@ -1141,10 +1141,9 @@ and `lower`:
 
 * `support`: `∀ x ∈ support oa, p x`, `∀ x ∈ finSupport oa, p x`, `∀ x, CanReturn oa x → p x`,
   `AllOutputs p oa` or `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading, stepped by core
-  `vcgen`, with the support of each program that `vcgen` has no rule for. When the finish cannot
-  close every condition, `pvcgen` tries no other route, only the finishing `simp` on the goal as
-  stated, and otherwise leaves the conditions, with the program's bound variables named as in the
-  program.
+  `vcgen`, with the support of each program that `vcgen` has no rule for. The finishing `simp`
+  also tries the goal as stated, before stepping a bind whose first call is indexed by
+  `simp` or after stepping other programs. If both fail, the conditions remain.
 * `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
   the postcondition of the goal, and that of each hypothesis about the loop body, as the
   invariant.
