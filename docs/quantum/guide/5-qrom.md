@@ -300,12 +300,17 @@ rounds and `Q` points. The width form, `plantedPreimageAdvantage_le`, replaces t
 by `(1 + 2q * sqrt k)^2`. Input and output spaces are nonempty; singleton spaces and lost
 execution mass are included.
 
-The classical coupling first exchanges `H(s)` with an independent uniform target. It then
-uses an independent avoiding base, independent labels, and a forced target at `s`. The
-disagreement set is the union of `{s}` and the target-labelled cells. The reference execution
-is independent of this union after fixing the public target and avoiding base. The coupling
-retains the joint table, target and secret, so the verifier checks the same oracle throughout.
-This is a component-level inversion theorem, not a quantum signature-security reduction.
+With at least two possible responses, sample a uniform target, then choose a reference
+table uniformly among tables that avoid the target. Plant the target at `s` and at each
+other input whose independent uniform label matches the target. This gives the same joint
+law of the table, target and secret as the original experiment. Given the target and
+reference table, the reference execution is independent of the set of changed inputs.
+The actual execution and verifier both use the planted table.
+
+For a singleton response space every input is a preimage, so `ρ = 1`. The bound follows
+directly from the fact that success has probability at most one. Missing execution mass
+still counts as failure. The bound covers inversion alone. Applying it to a signature
+scheme would require a separate security reduction.
 
 ## Security bits with depth and width
 
@@ -324,10 +329,11 @@ It supplies neither a gate-cost estimate nor security against oracle-dependent a
 
 `parallelQROMBits_preimageSearch` certifies `log₂ |Y|` bits for a fixed target.
 `parallelQROMBits_plantedPreimage` certifies `log₂(1/ρ)` for secret-input inversion.
-The whole-bit specializations `parallelQROMBits_plantedPreimage_127` and
-`parallelQROMBits_plantedPreimage_128` certify 127 bits for equal input and response spaces
-of size `2^128`, and 128 bits at size `2^129`. The extra planted preimage explains the
-difference from fixed-target inversion. The literature reference states the
+For a natural number `b`, `parallelQROMBits_plantedPreimage_of_le_card` certifies `b` bits
+whenever `M` and `N` are each at least `2^(b+1)`. The sizes can differ. In particular, two
+spaces of size `2^128` give 127 whole bits, and two of size `2^129` give 128. The extra
+planted preimage explains the difference from fixed-target inversion.
+The literature reference states the
 [normalization and planted coupling](../reference/literature.md#search-calibrated-security-bits).
 
 ## Checks

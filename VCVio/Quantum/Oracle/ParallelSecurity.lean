@@ -22,7 +22,9 @@ The adversary type is part of each named game. In `parallelQROMBits_preimageSear
 local interpretation, initial substate and guessing rule are fixed and the adversary is the
 program alone. In `parallelQROMBits_plantedPreimage` the adversary is a bundled
 `PlantedPreimageAdversary` that selects all of these from the public target, and the resource
-bounds hold for every target-selected program.
+bounds hold for every target-selected program. For whole bits,
+`parallelQROMBits_plantedPreimage_of_le_card` takes separate lower bounds on the input and
+response cardinalities.
 
 The advantage is unconditional, so failed executions count as failure. Local computation is
 free. This query-model predicate does not supply a gate-cost estimate, limit retained memory,
@@ -141,26 +143,27 @@ theorem parallelQROMBits_plantedPreimage_of_density_le [Nonempty X] (bits : ℝ)
   rw [← ENNReal.ofReal_inv_of_pos (Real.rpow_pos_of_pos (by norm_num) bits)]
   exact ENNReal.ofReal_le_ofReal hρ
 
-/-- Equal input and response spaces of size `2^128` certify 127 security bits for inversion
-of a uniform secret input's image. The adversary may depend on the public image. -/
-theorem parallelQROMBits_plantedPreimage_127 [Nonempty X]
-    (hX : Fintype.card X = 2 ^ 128) (hY : Fintype.card Y = 2 ^ 128) :
+/-- If both spaces have at least `2 ^ (b + 1)` elements, secret-input inversion has at least
+`b` security bits. Each reciprocal cardinality contributes at most half of `2 ^ (-b)` to the
+upper bound on the preimage density. -/
+theorem parallelQROMBits_plantedPreimage_of_le_card (b : ℕ)
+    (hx : 2 ^ (b + 1) ≤ Fintype.card X) (hy : 2 ^ (b + 1) ≤ Fintype.card Y) :
     ParallelQROMBits
       (plantedPreimageAdvantage (X := X) (Y := Y) (L := L) (W := W) (A := A))
       (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
-        ∀ target, (adv.program target).IsWidthBound P) 127 := by
+        ∀ target, (adv.program target).IsWidthBound P) b := by
+  have : Nonempty X := Fintype.card_pos_iff.mp (lt_of_lt_of_le (by positivity) hx)
   apply parallelQROMBits_plantedPreimage_of_density_le
-  norm_num [ProbabilityTheory.plantedTargetDensity, hX, hY]
-
-/-- Equal input and response spaces of size `2^129` certify 128 security bits for inversion
-of a uniform secret input's image. The adversary may depend on the public image. -/
-theorem parallelQROMBits_plantedPreimage_128 [Nonempty X]
-    (hX : Fintype.card X = 2 ^ 129) (hY : Fintype.card Y = 2 ^ 129) :
-    ParallelQROMBits
-      (plantedPreimageAdvantage (X := X) (Y := Y) (L := L) (W := W) (A := A))
-      (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
-        ∀ target, (adv.program target).IsWidthBound P) 128 := by
-  apply parallelQROMBits_plantedPreimage_of_density_le
-  norm_num [ProbabilityTheory.plantedTargetDensity, hX, hY]
+  rw [ProbabilityTheory.plantedTargetDensity, Real.rpow_natCast]
+  have bound (m : ℕ) (h : 2 ^ (b + 1) ≤ m) : (m : ℝ)⁻¹ ≤ ((2 : ℝ) ^ (b + 1))⁻¹ :=
+    inv_anti₀ (by positivity) (by exact_mod_cast h)
+  calc
+    _ ≤ (Fintype.card X : ℝ)⁻¹ + (Fintype.card Y : ℝ)⁻¹ :=
+      add_le_add le_rfl (mul_le_of_le_one_left (by positivity) (by simp))
+    _ ≤ ((2 : ℝ) ^ (b + 1))⁻¹ + ((2 : ℝ) ^ (b + 1))⁻¹ :=
+      add_le_add (bound _ hx) (bound _ hy)
+    _ = _ := by
+      rw [pow_succ, mul_inv]
+      ring
 
 end Quantum

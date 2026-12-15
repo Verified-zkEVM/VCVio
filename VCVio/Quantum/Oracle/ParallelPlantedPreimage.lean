@@ -17,9 +17,12 @@ target. It wins by returning any preimage, rather than necessarily the hidden in
 The same sampled function serves every call and the final check. There is no preprocessing or
 oracle-dependent advice, and missing execution mass remains failure.
 
-An exact table coupling plants the target at the secret input and selects all other preimages
-by independent labels. The sampled-set finding theorem applies to their union at density
+With at least two possible responses, the coupling starts from a table that avoids the
+target. It plants the target at the secret input and selects additional preimages by independent
+labels. The sampled-set finding theorem applies to their union at density
 `ProbabilityTheory.plantedTargetDensity`, including its zero-query guessing contribution.
+For a singleton response space the density is one, so the probability bound follows directly
+from `plantedPreimageAdvantage_le_one`.
 
 ## References
 

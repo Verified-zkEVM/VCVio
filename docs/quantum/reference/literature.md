@@ -56,13 +56,17 @@ $$
 \rho = \frac1M + \frac{1-1/M}{N}.
 $$
 
-`average_image_eq_plantedTargetPatch` proves this joint table/target/secret sampling equality.
-The reference table avoids `y`; each independently labelled non-secret cell is replaced by
-`y` with probability `1/N`, and the secret cell is always replaced. The resulting sampled-set
-hybrid proves `plantedPreimageAdvantage_le_of_isPointBound`. It retains the answering table
-jointly with verification and yields `log₂(1/ρ)` bits. The concrete whole-bit specializations
-are `parallelQROMBits_plantedPreimage_127` and `parallelQROMBits_plantedPreimage_128`.
+When `N ≥ 2`, `average_image_eq_plantedTargetPatch` proves the joint sampling equality using
+a reference table that avoids `y`. Independent labels select each non-secret cell with
+probability `1/N`. The selected cells and the secret cell receive `y`. The sampled-set
+finding bound then gives `plantedPreimageAdvantage_le_of_isPointBound`, with the same table
+used for queries and verification. When `N = 1`, the density is one and the probability cap
+suffices. In both cases the certificate gives `log₂(1/ρ)` bits.
+Since `ρ ≤ 1/M + 1/N`, `parallelQROMBits_plantedPreimage_of_le_card` gives `b` whole bits
+whenever both cardinalities are at least `2^(b+1)`.
 
-Collision security is a separate, unformalized track. CFHL v4's parallel compressed-oracle
-analysis gives the target order `P²D³/N`. None of the inversion certificates relies on an
-informal collision argument or on a claim about its proof.
+CFHL v4's parallel compressed-oracle analysis gives a separate collision-finding bound
+of order `P²D³/N`. VCVio also proves a collision-event bound for coherent oracle ports
+under per-port operator inequalities and zero initial potential in
+`EmulatedOracle.eventWeight_le_collision_of_port_bounds`. The inversion proofs above
+use neither collision result.

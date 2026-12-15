@@ -13,8 +13,8 @@ import VCVioTest.Quantum.ParallelPlantedPreimage
 
 Zero-width rounds do not improve the guessing term. A singleton-range no-query adversary
 succeeds with probability one, so it has zero security bits and cannot satisfy a one-bit
-claim. These checks use the fixed-target game's actual probability rather than an arbitrary
-advantage function.
+claim. For secret-input inversion the tests check the whole-bit threshold on equal powers
+of two and on unequal sizes, and rule out a one-bit claim by evaluating a no-query guess.
 -/
 
 public section
@@ -87,13 +87,13 @@ example :
 
 /-- The concrete 128-bit input and response spaces certify 127 bits for the actual
 secret-input inversion game under syntactic round and width bounds. -/
-example :
+private theorem planted_127 :
     ParallelQROMBits
       (plantedPreimageAdvantage (X := Fin (2 ^ 128)) (Y := ZMod (2 ^ 128))
         (L := LocalSig.instruments.{0}) (W := fun _ ↦ Fin (2 ^ 128)) (A := QReg.of Unit))
       (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
-        ∀ target, (adv.program target).IsWidthBound P) 127 :=
-  parallelQROMBits_plantedPreimage_127 (by simp) (by simp)
+        ∀ target, (adv.program target).IsWidthBound P) (127 : ℕ) :=
+  parallelQROMBits_plantedPreimage_of_le_card 127 (by norm_num) (by norm_num)
 
 /-- One additional bit in each space certifies 128 whole security bits. -/
 example :
@@ -101,8 +101,8 @@ example :
       (plantedPreimageAdvantage (X := Fin (2 ^ 129)) (Y := ZMod (2 ^ 129))
         (L := LocalSig.instruments.{0}) (W := fun _ ↦ Fin (2 ^ 129)) (A := QReg.of Unit))
       (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
-        ∀ target, (adv.program target).IsWidthBound P) 128 :=
-  parallelQROMBits_plantedPreimage_128 (by simp) (by simp)
+        ∀ target, (adv.program target).IsWidthBound P) (128 : ℕ) :=
+  parallelQROMBits_plantedPreimage_of_le_card 128 (by norm_num) (by norm_num)
 
 /-- Lowering the advertised bit count preserves the same concrete game's certificate. -/
 example :
@@ -111,7 +111,16 @@ example :
         (L := LocalSig.instruments.{0}) (W := fun _ ↦ Fin (2 ^ 128)) (A := QReg.of Unit))
       (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
         ∀ target, (adv.program target).IsWidthBound P) 126 :=
-  (parallelQROMBits_plantedPreimage_127 (by simp) (by simp)).mono (by norm_num)
+  planted_127.mono (by norm_num)
+
+/-- Both cardinalities may strictly exceed the threshold, independently of each other. -/
+example :
+    ParallelQROMBits
+      (plantedPreimageAdvantage (X := Fin 17) (Y := ZMod 19)
+        (L := LocalSig.instruments.{0}) (W := fun _ ↦ Unit) (A := QReg.of Unit))
+      (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
+        ∀ target, (adv.program target).IsWidthBound P) (3 : ℕ) :=
+  parallelQROMBits_plantedPreimage_of_le_card 3 (by norm_num) (by norm_num)
 
 /-- Actual zero-query inversion succeeds with probability two thirds on two inputs and three
 responses, ruling out a one-bit certificate for that game's syntactic resource model. -/

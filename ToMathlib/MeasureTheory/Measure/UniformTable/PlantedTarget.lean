@@ -22,6 +22,7 @@ continuation. The target complement need only be inhabited for the avoiding-base
 public section
 
 open scoped ENNReal
+open MeasureTheory
 
 namespace ProbabilityTheory
 
@@ -33,52 +34,25 @@ section Programming
 
 variable [DecidableEq X]
 
-private def coordinateExchange (s : X) (p : (X → Y) × Y) : (X → Y) × Y :=
-  (Function.update p.1 s p.2, p.1 s)
-
-private theorem coordinateExchange_involutive (s : X) :
-    Function.Involutive (coordinateExchange (Y := Y) s) := by
-  rintro ⟨H, t⟩
-  apply Prod.ext
-  · funext z
-    by_cases h : z = s <;> simp [coordinateExchange, h]
-  · simp [coordinateExchange]
-
-private def coordinateExchangeEquiv (s : X) : ((X → Y) × Y) ≃ ((X → Y) × Y) :=
-  (coordinateExchange_involutive s).toPerm
-
-private theorem sum_update_eval [Fintype X] [Fintype Y] (s : X)
-    (f : (X → Y) → Y → ℝ≥0∞) :
-    (∑ H : X → Y, ∑ t : Y, f (Function.update H s t) t) =
-      (Fintype.card Y : ℝ≥0∞) * ∑ H : X → Y, f H (H s) := by
-  classical
-  calc
-    _ = ∑ p : (X → Y) × Y,
-        f ((coordinateExchangeEquiv s p).1) ((coordinateExchangeEquiv s p).1 s) := by
-      simp [Fintype.sum_prod_type, coordinateExchangeEquiv, coordinateExchange]
-    _ = ∑ p : (X → Y) × Y, f p.1 (p.1 s) :=
-      Equiv.sum_comp (coordinateExchangeEquiv s) (fun p ↦ f p.1 (p.1 s))
-    _ = _ := by
-      rw [Fintype.sum_prod_type]
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-
 /-- A published table value has the joint law obtained by programming an independent uniform
 value at the same input. The continuation may inspect the complete table and published value. -/
-theorem average_eval_eq_update [Fintype X] [Fintype Y] [Nonempty Y]
+theorem average_eval_eq_update [Fintype X] [Fintype Y]
     (s : X) (f : (X → Y) → Y → ℝ≥0∞) :
     (∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ * f H (H s)) =
       ∑ t : Y, (Fintype.card Y : ℝ≥0∞)⁻¹ *
         ∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
           f (Function.update H s t) t := by
-  simp only [← Finset.mul_sum]
-  rw [Finset.sum_comm, sum_update_eval]
-  symm
-  calc
-    _ = ((Fintype.card Y : ℝ≥0∞)⁻¹ * Fintype.card Y) *
-        ((Fintype.card (X → Y) : ℝ≥0∞)⁻¹ * ∑ H, f H (H s)) := by ring
-    _ = _ := by
-      rw [ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _), one_mul]
+  rcases isEmpty_or_nonempty Y with h | hY
+  · have : IsEmpty (X → Y) := ⟨fun H ↦ h.false (H s)⟩
+    simp
+  let : MeasurableSpace Y := ⊤
+  have h := congrArg (fun μ : Measure (X → Y) ↦ ∫⁻ H, f H (H s) ∂μ)
+    (uniformOn_univ_bind_map_update (R := Y) s)
+  rw [Measure.lintegral_bind Measurable.of_discrete.aemeasurable
+    Measurable.of_discrete.aemeasurable] at h
+  simp_rw [lintegral_map Measurable.of_discrete Measurable.of_discrete, Function.update_self,
+    lintegral_uniformOn_univ, div_eq_mul_inv, Finset.sum_mul] at h
+  simpa only [Finset.mul_sum, mul_comm, mul_left_comm, mul_assoc] using h.symm
 
 section Target
 
@@ -96,9 +70,7 @@ def plantedTargetPatch (target : Y) (base : X → {y : Y // y ≠ target})
 theorem plantedTargetPatch_eq_target_iff (target : Y) (base : X → {y : Y // y ≠ target})
     (sample : X × (X → Y)) (z : X) :
     plantedTargetPatch target base sample z = target ↔ z = sample.1 ∨ sample.2 z = target := by
-  by_cases hz : z = sample.1
-  · simp [plantedTargetPatch, hz]
-  · simp [plantedTargetPatch, hz]
+  by_cases hz : z = sample.1 <;> simp [plantedTargetPatch, hz]
 
 /-- Outside the planted target set, the oracle agrees with the independent avoiding base. -/
 theorem plantedTargetPatch_eq_base_of_not_mem (target : Y)
@@ -111,7 +83,7 @@ theorem plantedTargetPatch_eq_base_of_not_mem (target : Y)
 
 /-- The published value at a hidden input can be sampled by choosing an independent target,
 avoiding base and labels, and then planting that target. The continuation retains the input. -/
-theorem average_image_eq_plantedTargetPatch [Fintype X] [Fintype Y] [Nonempty Y]
+theorem average_image_eq_plantedTargetPatch [Fintype X] [Fintype Y]
     (hcompl : ∀ target : Y, Nonempty {y : Y // y ≠ target})
     (f : X → (X → Y) → Y → ℝ≥0∞) :
     (∑ s : X, (Fintype.card X : ℝ≥0∞)⁻¹ *
@@ -163,14 +135,16 @@ noncomputable def plantedTargetDensity [Fintype X] [Fintype Y] : ℝ :=
 
 section Incidence
 
-variable [Fintype X] [Nonempty X] [Fintype Y]
+variable [Fintype X] [Fintype Y]
 
 /-- A hidden input is present with probability one; all other cells have inverse-range density. -/
-theorem sum_indicator_plantedTarget_eq [Nonempty Y] [DecidableEq X] (target : Y) (z : X) :
+theorem sum_indicator_plantedTarget_eq [DecidableEq X] (target : Y) (z : X) :
     (∑ sample : X × (X → Y), Set.indicator {x | x = sample.1 ∨ sample.2 x = target}
       (fun _ ↦ (Fintype.card X : ℝ)⁻¹ * (Fintype.card (X → Y) : ℝ)⁻¹) z) =
       plantedTargetDensity (X := X) (Y := Y) := by
   classical
+  have : Nonempty X := ⟨z⟩
+  have : Nonempty Y := ⟨target⟩
   rw [Fintype.sum_prod_type]
   have hc : (Fintype.card (X → Y) : ℝ) ≠ 0 := by
     exact_mod_cast Fintype.card_ne_zero
@@ -210,16 +184,18 @@ theorem sum_indicator_plantedTarget_eq [Nonempty Y] [DecidableEq X] (target : Y)
       field_simp [hmx]
       ring
 
-/-- The image-game density is positive for nonempty input and output spaces. -/
-theorem plantedTargetDensity_pos : 0 < plantedTargetDensity (X := X) (Y := Y) := by
+/-- The planted target has positive density whenever the input space is nonempty. -/
+theorem plantedTargetDensity_pos [Nonempty X] : 0 < plantedTargetDensity (X := X) (Y := Y) := by
   have hx : 1 ≤ (Fintype.card X : ℝ) := by exact_mod_cast Fintype.card_pos (α := X)
   have hi : (Fintype.card X : ℝ)⁻¹ ≤ 1 := (inv_le_one₀ (by positivity)).mpr hx
   exact add_pos_of_pos_of_nonneg (by positivity)
     (mul_nonneg (sub_nonneg.mpr hi) (by positivity))
 
 /-- The image-game density is nonnegative, including singleton input and output spaces. -/
-theorem plantedTargetDensity_nonneg : 0 ≤ plantedTargetDensity (X := X) (Y := Y) :=
-  plantedTargetDensity_pos.le
+theorem plantedTargetDensity_nonneg : 0 ≤ plantedTargetDensity (X := X) (Y := Y) := by
+  rcases isEmpty_or_nonempty X with h | h
+  · simp [plantedTargetDensity]
+  exact plantedTargetDensity_pos.le
 
 end Incidence
 
