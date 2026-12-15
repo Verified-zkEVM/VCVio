@@ -312,11 +312,12 @@ messages for the other modules, so the warning budgets still see every warning. 
 every warning in its log, wherever it comes from: the libraries, the lakefile, a native target or a
 dependency. A `sorry` outside the test libraries is left to the axiom sweep. The `Interop/`
 sub-project jobs and the downstream consumer build have budgets of their own, and only an `Interop/`
-sub-project's `warning-allowlist.txt` accepts a warning, one that a tool it pins emits.
-`VCVioFrontier`'s libraries set `warningAsError` instead: the VCVio and PolyFun modules it compiles
-on cslib-frontier's toolchain may warn there with no fix that builds on both toolchains. When a budget fails in CI, `scripts/check-warning-log.py --github` emits an error
-annotation for each warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
-any omitted lines.
+sub-project's `warning-allowlist.txt` accepts a warning, one that a tool it pins emits. The nested
+VCVioFrontier package's libraries set `warningAsError` instead: the VCVio and PolyFun modules it
+compiles on cslib-frontier's toolchain may warn there with no fix that builds on both toolchains.
+When a budget fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for
+each warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and
+counts any omitted lines.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
 compares modules instead: `scripts/module_times.py` keeps the latest `Built <module> (<time>)` for
