@@ -7,6 +7,7 @@ Authors: VCVio Contributors
 module
 
 public import VCVio.Quantum.Oracle.Permutation.DuplexStateRestoration
+public import VCVio.Quantum.Oracle.Permutation.RandomFunctionInTree
 
 /-!
 # The zero-rate / nonzero-rate split of a duplex over one random function (Model II)
@@ -27,8 +28,8 @@ and compressing only the nonzero-rate half is the idea of §7.8.
 * **Lemma A (a group is a function of its start).** `Quantum.duplexChain_succ_eq_squeezeVec`,
   `Quantum.duplexChainInputs_tail_zeroRate`, `Quantum.capacity_duplexChain_succ`,
   `Quantum.DuplexGrindingProtocol.startInput_rate_ne_zero`.
-* **Lemma B (in-trees)**: `Quantum.inTree_tail_target`, left as `sorry`, with the counting bound
-  `Quantum.card_orbitMeets_le` and `Quantum.card_badOutputs_le`.
+* **Lemma B (in-trees)**: `Quantum.inTree_tail_target`, in `RandomFunctionInTree.lean`, with the
+  counting bound `Quantum.card_orbitMeets_le` and `Quantum.card_badOutputs_le` here.
 * **Lemma D (the database partition)**: in `DuplexSplitDatabase.lean`.
 
 ## References
@@ -61,23 +62,17 @@ function `F(c) := cap (h (0, c))`. -/
 def capMap (split : S ≃ Rate × Cap) (f : S → S) (c : Cap) : Cap :=
   (split (f (split.symm (0, c)))).2
 
+/-- The capacity map of `π` is that of `f` when they agree on zero-rate inputs. -/
+theorem capMap_congr (split : S ≃ Rate × Cap) {π f : S → S}
+    (hπ : ∀ x ∈ zeroRate split, π x = f x) : capMap split π = capMap split f := by
+  funext c
+  simp [capMap, hπ _ (show split.symm (0, c) ∈ zeroRate split by simp [zeroRate])]
+
 /-- The squeeze vector from capacity `c`: the `n` outputs of `f` at `(0, c)`, `(0, F c)`, …,
 `(0, F^{n-1} c)`, with `F = capMap split f`. -/
 @[expose]
 def squeezeVec (split : S ≃ Rate × Cap) (f : S → S) (c : Cap) (n : ℕ) : Fin n → Rate × Cap :=
   fun j ↦ split (f (split.symm (0, (capMap split f)^[j] c)))
-
-open Classical in
-/-- The depth-`L` in-tree of `c` under a map `F : Cap → Cap`: the points that reach `c` within `L`
-applications of `F`. -/
-@[expose]
-noncomputable def inTreeOf {Cap : Type} [Fintype Cap] (F : Cap → Cap) (L : ℕ) (c : Cap) :
-    Finset Cap :=
-  Finset.univ.filter fun c' ↦ ∃ a ≤ L, F^[a] c' = c
-
-theorem mem_inTreeOf_iff {Cap : Type} [Fintype Cap] (F : Cap → Cap) (L : ℕ) (c c' : Cap) :
-    c' ∈ inTreeOf F L c ↔ ∃ a ≤ L, F^[a] c' = c := by
-  simp [inTreeOf]
 
 /-- The depth-`L` in-tree of capacity `c`: the capacities that reach `c` within `L` applications of
 `capMap split f`. -/
@@ -203,6 +198,31 @@ theorem capacity_duplexChain_getElem (split : S ≃ Rate × Cap) (f : S → S) {
     (by simp [← List.length_pos_iff, duplexChain_length]), capacity_duplexChain_succ]
   rfl
 
+/-- The output vector of a group of `n` links whose first output is `split u`:
+`Φ(u) = (split u, h (0, c), h (0, F c), …)` with `c = cap (split u)` (§7.8, Lemma A). It is a
+function of `u` and of `f` on zero-rate inputs only. -/
+@[expose]
+def chainVec (split : S ≃ Rate × Cap) (f : S → S) (u : S) (n : ℕ) : Fin n → Rate × Cap :=
+  fun j ↦ if h : j.val = 0 then split u else
+    squeezeVec split f (split u).2 (n - 1) ⟨j.val - 1, by have := j.isLt; omega⟩
+
+/-- `squeezeVec` reads `f` on zero-rate inputs only. -/
+theorem squeezeVec_congr (split : S ≃ Rate × Cap) {π f : S → S}
+    (hπ : ∀ x ∈ zeroRate split, π x = f x) (c : Cap) (n : ℕ) :
+    squeezeVec split π c n = squeezeVec split f c n := by
+  funext j
+  simp [squeezeVec, capMap_congr split hπ,
+    hπ _ (show split.symm (0, (capMap split f)^[j] c) ∈ zeroRate split by simp [zeroRate])]
+
+/-- **Lemma A, part 5.** The chain of `n ≥ 1` links from `x` along `π` is `chainVec` of the first
+output `π x`, when `π` is `f` on zero-rate inputs. -/
+theorem duplexChain_eq_chainVec (split : S ≃ Rate × Cap) {π f : S → S}
+    (hπ : ∀ x ∈ zeroRate split, π x = f x) {n : ℕ} (hn : 1 ≤ n) (x : S) :
+    duplexChain split π n x = List.ofFn (chainVec split f (π x) n) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  rw [duplexChain_succ_eq_squeezeVec, squeezeVec_congr split hπ, List.ofFn_succ]
+  congr 1
+
 end LemmaA
 
 /-! ## Lemma B (in-trees) and counting -/
@@ -280,22 +300,6 @@ theorem card_badOutputs_le (split : S ≃ Rate × Cap) (f : S → S) (L : ℕ) (
     simp [badOutputs]
   rw [h1, Finset.card_product, Finset.card_univ, mul_comm]
   exact Nat.mul_le_mul_right _ (card_orbitMeets_le split f L A M hM)
-
-/-- **Lemma B (in-trees)** (draft §7.8, Lemma B), as a counting statement over the uniform
-`F : Cap → Cap`: for `L ≥ 1`, the fraction of `F` with some depth-`L` in-tree of more than `M`
-elements is at most `2 L |Cap| exp (-(M-1) / (L (2L+1)))`. With `F = capMap split f` for `f`
-uniform on `S → S`, `F` is uniform on `Cap → Cap`.
-
-Left as `sorry`: the proof explores the in-tree layer by layer, conditioning on the layers so far
-(each unexplored point then maps uniformly into the capacities outside the explored layers), and
-bounds the exponential moments of the layer sizes recursively. Mathlib has no lazy-sampling or
-adapted-filtration API for uniform functions on a finite type to carry that conditioning, so the
-proof would have to build one; see `lean-q2-classical-report.md`. -/
-theorem inTree_tail_target {Cap : Type} [Fintype Cap] [DecidableEq Cap] (L M : ℕ) (hL : 1 ≤ L) :
-    ((Finset.univ.filter fun F : Cap → Cap ↦ ∃ c, M < (inTreeOf F L c).card).card : ℝ) /
-      Fintype.card (Cap → Cap) ≤
-      2 * L * Fintype.card Cap * Real.exp (-((M : ℝ) - 1) / (L * (2 * L + 1))) := by
-  sorry
 
 end Counting
 
@@ -404,12 +408,6 @@ theorem duplexChain_congr [Zero Rate] (split : S ≃ Rate × Cap) {π π' : S �
     rw [duplexChain_succ, duplexChain_succ, ← hx]
     congr 1
     exact ih _ fun y hy ↦ h y (by simp [duplexChainInputs, hy])
-
-/-- The capacity map of `π` is that of `f` when they agree on zero-rate inputs. -/
-theorem capMap_congr [Zero Rate] (split : S ≃ Rate × Cap) {π f : S → S}
-    (hπ : ∀ x ∈ zeroRate split, π x = f x) : capMap split π = capMap split f := by
-  funext c
-  simp [capMap, hπ _ (show split.symm (0, c) ∈ zeroRate split by simp [zeroRate])]
 
 end Absorb
 

@@ -861,8 +861,10 @@ public import VCVio.Quantum.Oracle.Permutation.Compressed
 public import VCVio.Quantum.Oracle.Permutation.Database
 public import VCVio.Quantum.Oracle.Permutation.DuplexSplit
 public import VCVio.Quantum.Oracle.Permutation.DuplexSplitDatabase
+public import VCVio.Quantum.Oracle.Permutation.DuplexSplitFlip
 public import VCVio.Quantum.Oracle.Permutation.DuplexStateRestoration
 public import VCVio.Quantum.Oracle.Permutation.Model
+public import VCVio.Quantum.Oracle.Permutation.RandomFunctionInTree
 public import VCVio.Quantum.Oracle.Sequentialize
 public import VCVio.Quantum.Oracle.UniformSample
 public import VCVio.Quantum.Semantics
