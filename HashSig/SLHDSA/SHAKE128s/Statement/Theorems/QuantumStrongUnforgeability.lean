@@ -135,9 +135,10 @@ The syntactic cap `2⁴⁸` counts classical and coherent direct hash calls with
 window. The cap `2⁶⁴` counts classical signing attempts, including rejected requests.
 Each classical block of the adversary proves `QuantumGame.Fits B`: every direct hash input
 has at most `B` bytes at every possible oracle and signing reply, including replies the
-honest signer never returns. A program that hashes a signing reply, or data derived from
-one, without first bounding its length is therefore outside the theorem. Checking the
-reply length before hashing restores a finite window.
+honest signer never returns. A block that hashes an entire successful signing reply
+without checking its length fails `Fits B` for every `B`. Only the hash input needs
+to fit the window. `QuantumGame.boundedEmbedding` checks the signing reply length and
+embeds any classical adversary while preserving its winning probability and both caps.
 See `slhDsa_qrom_sufCma_le_closed` for a formula at other budgets. -/
 theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
