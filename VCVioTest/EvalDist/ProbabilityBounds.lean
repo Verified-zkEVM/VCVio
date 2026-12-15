@@ -74,6 +74,18 @@ example (mx : m α) (my : m β) (p : α → Prop) (q : β → Prop) {bound : ENN
     (h : Pr{let x ← mx}[p x] * Pr{let y ← my}[q y] ≤ bound) :
     Pr{let x ← mx; let y ← my}[p x ∧ q y] ≤ bound := by grind
 
+-- The event depends on both draws. Neither bound requires a lossless prefix.
+example (mx : m α) (f : α → m β) (p : α → β → Prop) (ε : ENNReal)
+    (h : ∀ a, Pr{let b ← f a}[p a b] ≤ ε) :
+    Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
+  prEvent_bind_le h
+
+example [MonadAttach m] [WeaklyLawfulMonadAttach m]
+    (mx : m α) (f : α → m β) (p : α → β → Prop) (ε : ENNReal)
+    (h : ∀ a ∈ support mx, Pr{let b ← f a}[p a b] ≤ ε) :
+    Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
+  prEvent_bind_le_of_support h
+
 example (source : m α) (f : α → m β) (p : β → Prop) :
     Pr{let y ← source >>= f}[p y] ^ 2 ≤
       Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=

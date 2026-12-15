@@ -287,18 +287,8 @@ theorem experiment_le [FinEnum ι]
     rw [ht, zero_sub, neg_neg, mul_div_cancel_left₀ _ hy]
   have hb : Pr{let w ← R}[win w ∧ ¬ success w] ≤
       (1 : ℝ≥0∞) / Fintype.card F := by
-    have bind_le {α : Type} (mx : ProbComp α) (f : α → ProbComp Prop)
-        (h : ∀ x, prEvent (f x) ≤ (1 : ℝ≥0∞) / Fintype.card F) :
-        prEvent (mx >>= f) ≤ (1 : ℝ≥0∞) / Fintype.card F := by
-      simpa only [id_map] using prEvent_bind_le_of_forall_le mx f id
-        (fun x => by simpa only [id_map] using h x)
     simp only [R, prEvent_norm]
-    apply bind_le
-    intro z
-    apply bind_le
-    intro t
-    apply bind_le
-    intro a
+    refine prEvent_bind_le fun z => prEvent_bind_le fun t => prEvent_bind_le fun a => ?_
     by_cases ha : a = 0
     · simp [win, ha]
     · refine (prEvent_mono ($ᵗ (ι → F) : ProbComp _)

@@ -728,6 +728,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 
 ### Bind
 
+For an upper bound on an event over several draws, use
+`refine prEvent_bind_le fun a => ?_` to fix the first draw. If the proof uses reachability,
+`refine prEvent_bind_le_of_support fun a ha => ?_` also gives `ha : a ∈ support mx`.
+The draw may lose mass. A lower bound needs a separate check on the mass of the draw.
+
 | Lemma | Statement | Tags |
 |-------|-----------|------|
 | `evalDist_bind` | `𝒟[mx >>= f] = 𝒟[mx].bind fun x => 𝒟[f x]`, for a measurable continuation | — |
