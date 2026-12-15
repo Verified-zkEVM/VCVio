@@ -89,6 +89,8 @@ key-recovery experiments.
 The pointer-chain encoding retains full raw responses and outside-image inputs and implements
 the honest algorithms over finite byte windows.
 
+The pointer-chain proof also gives rank frontiers and an exact programmed-oracle coupling.
+
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
 The exact square-root-sum bounds for deterministic width profiles and the CFHL
