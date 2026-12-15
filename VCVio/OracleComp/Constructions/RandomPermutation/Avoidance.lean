@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.Constructions.RandomPermutation.Conditioning
-import VCVio.EvalDist.ProbabilityBounds
 
 /-!
 # Avoiding a target under a uniform permutation
