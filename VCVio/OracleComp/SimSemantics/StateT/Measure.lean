@@ -384,6 +384,17 @@ theorem OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support
   rw [OracleComp.OptionT.prEvent_mk_eq_one_iff]
   exact fun o ho ↦ h o (support_simulateQ_run'_subset impl oa s ho)
 
+/-- A positive event after sampling an initial state and running a handler has a witness
+among the original program's possible outputs. The handler may rule out some outputs. -/
+theorem OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+    {init : ProbComp σ} {impl : QueryImpl spec (StateT σ ProbComp)}
+    {oa : OracleComp spec (Option α)} {p : α → Prop}
+    (h : 0 < Pr{let a ← OptionT.mk (do let s ← init; (simulateQ impl oa).run' s)}[p a]) :
+    ∃ a, some a ∈ support oa ∧ p a := by
+  obtain ⟨a, ha, hp⟩ := (OptionT.prEvent_mk_pos_iff _ _).mp h
+  obtain ⟨s, _, hs⟩ := MonadAttach.mem_support_bind.mp ha
+  exact ⟨a, support_simulateQ_run'_subset impl oa s hs, hp⟩
+
 end simulateQ
 
 namespace OracleComp
