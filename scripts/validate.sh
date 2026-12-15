@@ -83,13 +83,11 @@ lake build "${PROOF_LIBS[@]}" 2>&1 | tee "$BUILD_LOG"
 
 echo ""
 echo "# Checking the warning budget"
-warning_args=()
-for lib in "${PROOF_LIBS[@]}"; do
-  warning_args+=(--path-prefix "$lib/" --path-prefix "$lib.lean")
-done
-uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$BUILD_LOG" "${warning_args[@]}" \
+# Every warning in the log counts, wherever it comes from: the libraries, the lakefile, a script
+# or a dependency. A `sorry` is left to the axiom sweep, so that a working branch can validate.
+uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$BUILD_LOG" \
   --exclude-substring 'declaration uses `sorry`' \
-  --label 'repository non-sorry warnings'
+  --label 'non-sorry warnings'
 
 echo ""
 echo "# Checking generated umbrella modules"
@@ -154,6 +152,10 @@ if (( run_test )); then
   else
     lake test 2>&1 | tee "$TEST_LOG"
   fi
+  uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$TEST_LOG" \
+    --exclude-substring 'declaration uses `sorry`' \
+    --label 'non-sorry warnings in lake test'
+  # The axiom sweep does not read the test libraries, so a `sorry` there counts.
   uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$TEST_LOG" \
     --path-prefix VCVioTest/ --path-prefix VCVioTest.lean \
     --path-prefix LatticeCryptoTest/ --path-prefix LatticeCryptoTest.lean \
