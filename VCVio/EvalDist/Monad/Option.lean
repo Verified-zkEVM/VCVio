@@ -55,6 +55,15 @@ theorem mk_bind_eq_lift_bind (mx : m α) (f : α → m (Option β)) :
     OptionT.mk (mx >>= f) = (OptionT.lift mx >>= fun a ↦ OptionT.mk (f a) : OptionT m β) := by
   simp [OptionT.ext_iff]
 
+/-- An event after a lifted prefix can be observed by wrapping the whole bind once.
+This keeps the state sampled by the prefix inside the underlying computation. -/
+theorem prEvent_liftM_bind_mk [EvalDistSemantics m] (mx : m α) (f : α → m (Option β))
+    (p : β → Prop) :
+    Pr{let a ← liftM mx; let b ← OptionT.mk (f a)}[p b] =
+      Pr{let b ← OptionT.mk (mx >>= f)}[p b] := by
+  rw [mk_bind_eq_lift_bind, map_bind]
+  rfl
+
 variable [MonadAttach m] [ExactMonadAttach m]
 
 /-- Reachable outputs of a lifted computation are reachable in the computation. -/
