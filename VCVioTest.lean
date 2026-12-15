@@ -250,8 +250,10 @@ public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.Oracle
 public import VCVioTest.Quantum.Parallel
 public import VCVioTest.Quantum.ParallelBridges
+public import VCVioTest.Quantum.ParallelPlantedPreimage
 public import VCVioTest.Quantum.ParallelPreimage
 public import VCVioTest.Quantum.ParallelSearch
+public import VCVioTest.Quantum.ParallelSecurity
 public import VCVioTest.Quantum.Pure
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
