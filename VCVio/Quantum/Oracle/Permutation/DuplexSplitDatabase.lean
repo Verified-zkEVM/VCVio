@@ -13,7 +13,7 @@ public import VCVio.Quantum.Oracle.Permutation.DuplexSplit
 
 Prefixes of the duplex replay, tangled databases and Claims 1 to 3 of §7.8 (Lemma D) of Aria
 Naraghi's *Post-quantum soundness of leanVM* (`https://github.com/aryaethn/leanvm-pq-soundness`,
-draft v0.9), for the `DuplexGrindingProtocol` of `DuplexStateRestoration.lean`. The zero-rate half
+draft v0.10), for the `DuplexGrindingProtocol` of `DuplexStateRestoration.lean`. The zero-rate half
 of `f` is held fixed and a database `D : S → Option S` records the nonzero-rate half.
 
 * `Quantum.DuplexGrindingProtocol.Pfx`: a prefix of the replay of a claim, ending at one
@@ -26,11 +26,16 @@ of `f` is held fixed and a database `D : S → Option S` records the nonzero-rat
 * **Claim 2**: `Pfx.eqv_of_endInput_eq`: if `D` is not tangled, two `D`-valid prefixes with the same
   ending input are equal. It needs `GroupShapeDetermined`: without it the claim as stated in
   §7.8 is false (the last block of a group can also be read as an extra block of a longer group).
-* **Claim 3 (counting)**: `card_badOutputs_newTargets_le` and `tangled_update_imp`.
+* **Claim 3 (counting)**: `card_badOutputs_newTargets_le` and `tangled_update_imp`. The prefix-level
+  step and the flip statement are in `DuplexSplitFlip.lean`.
+* `Pfx.congr_reading`, `Pfx.valid_of_good`: a valid prefix reads the database only at its prior
+  inputs, so it stays valid when `D` shrinks to a database that still records them.
+* `PredRel.priorInputs_eq`: the calls before the end of a prefix are those of its predecessor, its
+  end, and zero-rate calls.
 
 ## References
 
-* Aria Naraghi, *Post-quantum soundness of leanVM*, draft v0.9, §7.8.
+* Aria Naraghi, *Post-quantum soundness of leanVM*, draft v0.10, §7.8.
 * Chiesa, Di, Hu, and Zheng, ePrint 2025/2166, §6 and Corollary 5.8.
 -/
 
@@ -507,11 +512,24 @@ def Tangled (f : S → S) (D : S → Option S) (L : ℕ) : Prop :=
       (capMap P.split f)^[a] (P.outCap D x₁) = (capMap P.split f)^[b] (P.outCap D x₂)) ∨
   (∃ x₁ ∈ P.dom D, ∃ a ≤ L, P.IsSeedCap ((capMap P.split f)^[a] (P.outCap D x₁)))
 
-/-- The shape of a group, its number of extra blocks, depends only on its index and context, not on
-its message and nonce: `absorbGroup`'s block counts are fixed by what was absorbed before (the
-leanVM tree shapes of `l10-report.md` are of this kind). Claim 2 needs it: without it a group's last
-block can also be read as an extra block of a longer group, and two different prefixes end at the
-same input (the parse is ambiguous; see the report). -/
+/-- **Group shape is determined by the index and the context.** The number of extra absorb blocks
+of group `i` depends only on `i` and the context `ctx`, not on the prover's message and nonce.
+This is the hypothesis `(shape)` of §7.8; leanVM satisfies it because every tree shape is fixed by
+data absorbed before it.
+
+Without it Lemma D, Claim 2 (`Pfx.eqv_of_endInput_eq`) is false, because a permutation call can be
+read in two ways. Take `chainLen i = 1` for all groups and no zero blocks. Let `p` be a prefix of
+group `j` whose extra blocks end with a block `b`, followed by the next extra block `r` of the same
+group. Let `q` be a prefix in which `b` is the start block of a group (a one-link group), followed
+by the first block `r` of the next group. After the call at `b`, both `p` and `q` absorb `r` into
+the capacity of the output at `b`, so they end at the same input `(r, cap (D b))`, with the same
+predecessor, the same gap of zero-rate calls and no tangle. They are different prefixes, with
+different group indices and contexts. In leanVM these two readings are the same permutation call
+(`absorb` of a further scalar, or `sample` with the scalars waiting), told apart only by the
+statement's shape.
+
+With the hypothesis, two prefixes with equal earlier parts have the same number of blocks, which is
+`false_of_eqv_fullEvs`. -/
 @[expose]
 def GroupShapeDetermined : Prop :=
   ∀ (i : Fin k) (ctx : P.Context i.castSucc) (m m' : P.Msg i) (n n' : P.Nonce i),
