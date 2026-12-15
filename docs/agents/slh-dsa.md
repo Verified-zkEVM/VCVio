@@ -55,6 +55,14 @@ Each row names what the caller knows and the entry point. After the table, a lis
 
 The shared native construction and forgery classification feed two quantitative arguments. The structural route charges events against separate caps. The actual-work route keeps the terminal result, cache, signing log and costs together and bounds events using the work paid on that execution. The paper's 240-bit presentation receives the native result by transport. These two arguments concern pure-mode signatures and classical random-oracle queries. HashSLH-DSA prehash framing has correctness and test coverage. A forgery bound for the external prehash interface remains open. [Joint-work proof guide](../design/slh-dsa-shake128s-suf-cma.md) · [Paper interface](../../HashSig/SLHDSA/SHAKE128s/Proof/WorkFinal.lean)
 
+### Recording oracle answers
+
+`DigestTape.padding` and `AnswerTape.iidTapeList` use `OracleComp.replicate`.
+`ProbComp.map_ofFn_sampleIID` identifies the same draws collected as a tuple and read
+back in order. The distribution of an independent uniform tuple follows from
+`AnswerTape.evalDistEq_answerTape_uniformSample`. The expected cost of reading a prefix
+uses the sum of the probabilities of reaching each position.
+
 ## SHAKE-128s in the quantum random-oracle model
 
 The game allows coherent queries to the same oracle that serves honest key generation, signing,

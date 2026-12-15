@@ -11,6 +11,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.EvalDist.ProbabilityBounds
 import VCVio.OracleComp.EvalDist.Sum
+import ToMathlib.Probability.TailSums
 
 /-!
 # The answer tape of a lazy random oracle
@@ -45,6 +46,17 @@ public section
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
+/-- Reading an IID tuple from left to right gives the list of repeated samples,
+with the same oracle calls in the same order. -/
+theorem ProbComp.map_ofFn_sampleIID {B : Type} (n : ℕ) (draw : ProbComp B) :
+    List.ofFn <$> ProbComp.sampleIID n draw = OracleComp.replicate n draw := by
+  induction n with
+  | zero => simp [ProbComp.sampleIID, Fin.mOfFn]
+  | succ n ih =>
+    rw [replicate_succ_bind, ← ih]
+    simp only [ProbComp.sampleIID, Fin.mOfFn, map_bind, map_pure, bind_map_left,
+      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
+
 namespace AnswerTape
 
 variable {D R : Type}
@@ -57,13 +69,28 @@ variable [SampleableType R]
 
 /-- `m` independent uniform draws from `R`, collected as a list. -/
 noncomputable def tapeList (R : Type) [SampleableType R] (m : ℕ) : ProbComp (List R) :=
-  List.ofFn <$> answerTape R m
+  OracleComp.replicate m ($ᵗ R)
 
-/-- `tapeList` is `answerTape` read as a list. This is `tapeList`'s definition, published as
-an equation because the definition itself is not exposed. -/
+/-- Independent uniform draws give the uniform distribution on words of that length. -/
+theorem evalDistEq_answerTape_uniformSample (R : Type) [SampleableType R] (n : ℕ) :
+    answerTape R n =ᵈ ($ᵗ (Fin n → R) : ProbComp _) := by
+  induction n with
+  | zero =>
+    apply EvalDistEq.of_forall_prEvent_eq
+    intro p
+    have hp : p = fun _ => p Fin.elim0 := funext fun _ => congrArg p (Subsingleton.elim _ _)
+    rw [hp, answerTape_zero]
+    by_cases h : p Fin.elim0 <;> simp [h]
+  | succ n ih =>
+    rw [answerTape_succ]
+    refine (EvalDistEq.bind_right _ fun _ => ih.bind_left _).trans ?_
+    apply SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := fun a t => Fin.cons a t)
+    exact (Fin.consEquiv fun _ : Fin (n + 1) => R).bijective
+
+/-- Reading the uniform tuple as a list gives the list sampler. -/
 theorem tapeList_eq_map_answerTape (R : Type) [SampleableType R] (m : ℕ) :
     tapeList R m = List.ofFn <$> answerTape R m := by
-  rw [tapeList]
+  rw [tapeList, answerTape_eq_sampleIID, ProbComp.map_ofFn_sampleIID]
 
 @[simp] theorem tapeList_zero : tapeList R 0 = pure [] := by
   simp [tapeList]
@@ -73,10 +100,7 @@ theorem tapeList_succ (m : ℕ) :
       (do let u ← ($ᵗ R : ProbComp R)
           let l ← tapeList R m
           return u :: l) := by
-  simp only [tapeList, answerTape_succ, map_bind, map_pure, bind_map_left]
-  refine bind_congr fun u => ?_
-  refine bind_congr fun w => ?_
-  simp [List.ofFn_succ]
+  exact replicate_succ_bind _ _
 
 end TapeDraw
 
@@ -90,14 +114,18 @@ full selected count, without imposing a deterministic cap on that count.
 -/
 
 /-- Repeated independent runs of a fixed draw, collected as a list. -/
-noncomputable def iidTapeList {B : Type} (rightDraw : ProbComp B) (length : Nat) :
+def iidTapeList {B : Type} (rightDraw : ProbComp B) (length : Nat) :
     ProbComp (List B) :=
-  List.ofFn <$> ProbComp.sampleIID length rightDraw
+  OracleComp.replicate length rightDraw
+
+/-- The IID list runs the standard replication program. -/
+theorem iidTapeList_eq_replicate {B : Type} (draw : ProbComp B) (n : ℕ) :
+    iidTapeList draw n = OracleComp.replicate n draw := by rw [iidTapeList]
 
 /-- Zero independent draws form the empty list. -/
 theorem iidTapeList_zero {B : Type} (rightDraw : ProbComp B) :
     iidTapeList rightDraw 0 = pure [] := by
-  simp [iidTapeList, ProbComp.sampleIID, Fin.mOfFn]
+  exact replicate_zero _
 
 /-- A successor IID tape consists of one draw followed by the remaining draws. -/
 theorem iidTapeList_succ {B : Type} (rightDraw : ProbComp B) (length : Nat) :
@@ -105,15 +133,7 @@ theorem iidTapeList_succ {B : Type} (rightDraw : ProbComp B) (length : Nat) :
       (do let value ← rightDraw
           let rest ← iidTapeList rightDraw length
           return value :: rest) := by
-  have step : ProbComp.sampleIID (length + 1) rightDraw =
-      (do let value ← rightDraw
-          let rest ← ProbComp.sampleIID length rightDraw
-          return (Fin.cons value rest : Fin (length + 1) → B)) := by
-    simp [ProbComp.sampleIID, Fin.mOfFn]
-  simp only [iidTapeList, step, map_bind, map_pure, bind_map_left]
-  refine bind_congr fun value => ?_
-  refine bind_congr fun rest => ?_
-  simp only [List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
+  exact replicate_succ_bind _ _
 
 /-- One independent left block and a right IID tape, retained beside the complete run result. -/
 @[expose] noncomputable def blockRunOf {A B ρ : Type}
@@ -168,44 +188,16 @@ theorem evalDist_iidTapeList_set {B γ : Type} (rightDraw : ProbComp B) :
 /-- Uniform IID draws agree exactly with the canonical uniform answer tape program. -/
 theorem iidTapeList_uniform_eq_tapeList {B : Type} [SampleableType B] (length : Nat) :
     iidTapeList ($ᵗ B : ProbComp B) length = tapeList B length := by
-  induction length with
-  | zero => rw [iidTapeList_zero, tapeList_zero]
-  | succ length ih => rw [iidTapeList_succ, tapeList_succ, ih]
+  rw [iidTapeList, tapeList]
 
 /-- A cell read back after it was overwritten is the value it was overwritten with. -/
-private theorem eq_of_getElem?_set {B : Type} (tape : List B) (index : Nat) (value other : B)
+theorem eq_of_getElem?_set {B : Type} (tape : List B) (index : Nat) (value other : B)
     (hread : (tape.set index value)[index]? = some other) : other = value := by
   by_cases hlt : index < tape.length
   · rw [List.getElem?_set_self (by simpa using hlt)] at hread
     exact (Option.some_inj.mp hread).symm
   · rw [List.getElem?_eq_none (by simpa using Nat.not_lt.mp hlt)] at hread
     exact absurd hread (by simp)
-
-open scoped Classical in
-/-- A constant conjunct factors out of an event. -/
-private theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
-    (event : γ → Prop) :
-    Pr{let value ← run}[constant ∧ event value] =
-      if constant then Pr{let x ← run}[event x] else 0 := by
-  classical
-  by_cases hconstant : constant
-  · rw [ite_eq_left hconstant]
-    exact prEvent_congr run _ _ fun _ => ⟨fun h => h.2, fun h => ⟨hconstant, h⟩⟩
-  · rw [ite_eq_right hconstant]
-    exact prEvent_eq_zero_of_forall_not run _ fun _ h => hconstant h.1
-
-/-- A finite sum and a `tsum` over `ℝ≥0∞` may be exchanged. -/
-private theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
-    (summand : Index → Result → ℝ≥0∞) :
-    ∑ index ∈ indices, ∑' result : Result, summand index result =
-      ∑' result : Result, ∑ index ∈ indices, summand index result := by
-  classical
-  refine Finset.induction_on indices ?_ ?_
-  · simp
-  · intro head rest hhead ih
-    rw [Finset.sum_insert hhead, ih, ← tsum_add]
-    refine tsum_congr fun result => ?_
-    rw [Finset.sum_insert hhead]
 
 open scoped Classical in
 /-- A causal selected count charges one target cell at its fresh-hit rate. -/
@@ -246,11 +238,10 @@ theorem prob_selected_hit_le_of_causal {A B ρ : Type}
           ∃ value, outcome.1.2[index]? = some value ∧ hit outcome.1.1 value] =
       ∑' leftTape, Pr{let x ← leftBlock}[x = leftTape] *
         ∑' rightTape, Pr{let x ← iidTapeList rightDraw rightLength}[x = rightTape] *
-          ∑' value, Pr{let x ← rightDraw}[x = value] *
-            Pr{let result ← run leftTape (rightTape.set index value)}[
-                index < len result ∧ goodBlock leftTape ∧
-                  ∃ other, (rightTape.set index value)[index]? = some other ∧
-                    hit leftTape other] := by
+          Pr{let value ← rightDraw; let result ← run leftTape (rightTape.set index value)}[
+            index < len result ∧ goodBlock leftTape ∧
+              ∃ other, (rightTape.set index value)[index]? = some other ∧
+                hit leftTape other] := by
     rw [blockRunOf]
     refine ((EvalDistEq.bind_right leftBlock fun leftTape =>
       evalDist_iidTapeList_set rightDraw rightLength index hindex
@@ -260,53 +251,24 @@ theorem prob_selected_hit_le_of_causal {A B ρ : Type}
     refine tsum_congr fun leftTape => congrArg _ ?_
     rw [OracleComp.prEvent_bind_eq_tsum]
     refine tsum_congr fun rightTape => congrArg _ ?_
-    rw [OracleComp.prEvent_bind_eq_tsum]
-    refine tsum_congr fun value => congrArg _ ?_
-    rw [prEvent_map]
+    simp only [prEvent_norm]
   rw [hleft, hright, ← ENNReal.tsum_mul_right]
   refine tsum_le_tsum fun leftTape => ?_
   rw [mul_assoc, ← ENNReal.tsum_mul_right]
   refine mul_le_mul' le_rfl (tsum_le_tsum fun rightTape => ?_)
   rw [mul_assoc]
   refine mul_le_mul' le_rfl ?_
-  -- The cell's own draw is all that is left to charge.
-  calc ∑' value, Pr{let x ← rightDraw}[x = value] *
-        Pr{let result ← run leftTape (rightTape.set index value)}[
-            index < len result ∧ goodBlock leftTape ∧
-              ∃ other, (rightTape.set index value)[index]? = some other ∧ hit leftTape other]
-      ≤ ∑' value, Pr{let x ← rightDraw}[x = value] *
-          (if goodBlock leftTape ∧ hit leftTape value then target leftTape rightTape else 0) := by
-        refine tsum_le_tsum fun value => mul_le_mul' le_rfl ?_
-        refine le_trans (prEvent_mono _ _ (fun result : ρ =>
-          (goodBlock leftTape ∧ hit leftTape value) ∧
-            index < len result) ?_) ?_
-        · rintro result ⟨hselected, hgood, other, hread, hhit⟩
-          exact ⟨⟨hgood, (eq_of_getElem?_set rightTape index value other hread) ▸ hhit⟩,
-            hselected⟩
-        · rw [prEvent_const_and]
-          by_cases hcase : goodBlock leftTape ∧ hit leftTape value
-          · rw [ite_eq_left hcase, ite_eq_left hcase, htarget]
-            exact le_of_eq (hcausal leftTape rightTape value)
-          · rw [ite_eq_right hcase, ite_eq_right hcase]
-    _ ≤ target leftTape rightTape * rate := by
-        by_cases hgood : goodBlock leftTape
-        · simp only [hgood, true_and]
-          calc ∑' value, Pr{let x ← rightDraw}[x = value] *
-                (if hit leftTape value then target leftTape rightTape else 0)
-              = (∑' value, if hit leftTape value then
-                  Pr{let x ← rightDraw}[x = value] else 0) *
-                  target leftTape rightTape := by
-                rw [← ENNReal.tsum_mul_right]
-                refine tsum_congr fun value => ?_
-                by_cases hhit : hit leftTape value
-                · rw [ite_eq_left hhit, ite_eq_left hhit]
-                · rw [ite_eq_right hhit, ite_eq_right hhit, zero_mul, mul_zero]
-            _ ≤ rate * target leftTape rightTape := by
-                rw [← OracleComp.prEvent_eq_tsum_ite]
-                exact mul_le_mul' (hrate leftTape hgood) le_rfl
-            _ = _ := mul_comm _ _
-        · simp only [hgood, false_and, ↓reduceIte, mul_zero, tsum_zero]
-          exact zero_le
+  have hfactor := prEvent_bind_and_eq_mul rightDraw
+    (fun value => run leftTape (rightTape.set index value)) (fun z => index < len z)
+    (fun value => goodBlock leftTape ∧ hit leftTape value) (hcausal leftTape rightTape)
+  refine le_trans ?_ (hfactor.trans_le (mul_le_mul' le_rfl ?_))
+  · refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun value _ => ?_
+    apply prEvent_mono
+    rintro z ⟨hselected, hgood, other, hread, hhit⟩
+    exact ⟨hselected, hgood, (eq_of_getElem?_set rightTape index value other hread) ▸ hhit⟩
+  · by_cases hg : goodBlock leftTape
+    · simpa only [hg, true_and] using hrate leftTape hg
+    · simp [hg]
 
 /-- The sum of per-cell selection probabilities is bounded by the expected count. -/
 theorem sum_prob_selected_le_expected_of {A B ρ : Type}
@@ -319,32 +281,14 @@ theorem sum_prob_selected_le_expected_of {A B ρ : Type}
           index.val < len outcome.2]) ≤
       ∑' outcome, Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome] *
         ((len outcome.2 : Nat) : ℝ≥0∞) := by
-  classical
-  calc ∑ index : Fin rightLength,
-        Pr{let outcome ← blockRunOf leftBlock rightDraw run rightLength}[
-          index.val < len outcome.2]
-      = ∑ index : Fin rightLength, ∑' outcome,
-          (if index.val < len outcome.2 then
-            Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome]
-          else 0) :=
-        Finset.sum_congr rfl fun index _ => OracleComp.prEvent_eq_tsum_ite _ _
-    _ = ∑' outcome, ∑ index : Fin rightLength,
-          (if index.val < len outcome.2 then
-            Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome]
-          else 0) := sum_tsum_comm Finset.univ _
-    _ ≤ ∑' outcome, Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome] *
-          ((len outcome.2 : Nat) : ℝ≥0∞) := by
-        refine tsum_le_tsum fun outcome => ?_
-        rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul,
-          mul_comm]
-        refine mul_le_mul' le_rfl (Nat.cast_le.mpr ?_)
-        have hinject := Finset.card_le_card_of_injOn (fun index : Fin rightLength => index.val)
-          (s := Finset.univ.filter
-            (fun index : Fin rightLength => index.val < len outcome.2))
-          (t := Finset.range (len outcome.2))
-          (fun index hindex => Finset.mem_range.mpr (by simpa using hindex))
-          (fun left _ right _ hvalue => Fin.val_injective hvalue)
-        simpa using hinject
+  let draw := blockRunOf leftBlock rightDraw run rightLength
+  let : MeasurableSpace ((List A × List B) × ρ) := ⊤
+  rw [← lintegral_evalDist_eq_tsum,
+    lintegral_coe_nat_eq_tsum (f := fun z : (List A × List B) × ρ => len z.2)
+      Measurable.of_discrete,
+    Fin.sum_univ_eq_sum_range (fun i => Pr{let z ← draw}[i < len z.2])]
+  simp_rw [prEvent_eq_evalDist_of_discrete]
+  exact sum_le_tsum _
 
 open scoped Classical in
 /-- The union of selected target hits is bounded by the expected count times the fresh-hit rate. -/
@@ -726,7 +670,8 @@ theorem evalDist_run_randomOracle_setOf_le_of_transport {α : Type} (q : ℕ)
   let _ : MeasurableSpace (α × (D →ₒ R).QueryCache) := ⊤
   rw [evalDist_run_randomOracle_eq_tapeList oa ∅ q]
   refine le_trans ?_ hE
-  simp only [tapeList, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+  simp only [tapeList_eq_map_answerTape, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+    Function.comp_def]
   refine evalDist_bind_apply_le_of_forall_notMem_eq_zero _ _ MeasurableSet.of_discrete
     MeasurableSet.of_discrete fun v hv => ?_
   refine evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun z hz => ?_
