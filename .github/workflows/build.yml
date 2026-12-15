@@ -780,12 +780,10 @@ jobs:
           fi
           lake lint -- "${args[@]}"
       # Shake checks the default targets that the lint driver just built. It keeps public imports
-      # and imports that another import or a parent module implies. The summary lists proposed
-      # removals and their paired replacements. Pull requests get warnings on changed files.
-      - name: Report unused imports (advisory)
-        continue-on-error: true
-        env:
-          EVENT: ${{ github.event_name }}
+      # and imports that another import or a parent module implies. A proposed removal fails the
+      # job: the summary lists them with their paired replacements, and each gets an error
+      # annotation, wherever the change that left the import unused was.
+      - name: Check unused imports
         run: |
           # Lake 4.36 puts dependency sources ahead of LEAN_SRC_PATH. Give Shake the checkout
           # first so that PolyFun's Examples directory does not hide this one.
@@ -821,7 +819,6 @@ jobs:
           import os
           from pathlib import Path
           import re
-          import subprocess
           import sys
 
           status = int(sys.argv[1])
@@ -854,7 +851,7 @@ jobs:
               lookup_errors or other_errors or status > 1 or (status == 1 and not saw_warning)
           )
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
-              print("### Unused imports (advisory)\n", file=summary)
+              print("### Unused imports\n", file=summary)
               if incomplete:
                   print(f"Shake scan incomplete (exit status {status}, {lookup_errors} source lookup error(s), "
                         f"{other_errors} other error(s)). See the step log for details.\n", file=summary)
@@ -876,22 +873,16 @@ jobs:
           def escape_data(value):
               return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
-          if os.environ["EVENT"] == "pull_request":
-              changed = set(subprocess.check_output(
-                  ["git", "diff", "-z", "--name-only", "HEAD^1", "HEAD", "--", "*.lean"]
-              ).split(b"\0"))
-              for file, line, col, _ in removals:
-                  if os.fsencode(file) not in changed:
-                      continue
-                  escaped_file = escape_data(file).replace(",", "%2C").replace(":", "%3A")
-                  if (file, line) in replacements:
-                      message = f"lake shake proposes replacing this import with {replacements[file, line]}."
-                  else:
-                      message = "lake shake proposes removing this import. See the step log for the full suggestions."
-                  print(f"::warning file={escaped_file},line={line},col={col},title=Unused import::"
-                        f"{escape_data(message)}")
+          for file, line, col, _ in removals:
+              escaped_file = escape_data(file).replace(",", "%2C").replace(":", "%3A")
+              if (file, line) in replacements:
+                  message = f"lake shake proposes replacing this import with {replacements[file, line]}."
+              else:
+                  message = "lake shake proposes removing this import. See the step log for the full suggestions."
+              print(f"::error file={escaped_file},line={line},col={col},title=Unused import::"
+                    f"{escape_data(message)}")
 
-          raise SystemExit(int(incomplete))
+          raise SystemExit(int(incomplete or bool(removals)))
           PY
 
   # The four roots that replay on a hosted runner. A static name keeps the checks list readable
