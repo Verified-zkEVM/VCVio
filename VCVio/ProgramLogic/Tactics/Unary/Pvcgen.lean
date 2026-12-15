@@ -129,6 +129,7 @@ attribute [pvcgen_simp] QueryImpl.simulateQ_add_liftM_left QueryImpl.simulateQ_a
 
 /- The laws of events that `pvcgen` applies before routing. -/
 attribute [pvcgen_events] OracleComp.prEvent_not_eq_one_sub
+  SampleableType.prEvent_uniformSample_prod
   OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq
 attribute [pvcgen_events ←] prEvent_eq_evalDist_map
 
@@ -752,6 +753,14 @@ def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
         | .closed => return (true, none)
         | .recursionLimit => pure (some evaluated)
         | .left finished =>
+            finished.restore
+            let target ← instantiateMVars (← getMainTarget)
+            if target.isAppOf ``Eq && target.appArg!.isAppOf ``HMul.hMul &&
+                target.containsConst (· == ``ite) then
+              if ← closes (evalTactic (← `(tactic| (
+                  try simp only [wp_to_prEvent]
+                  rw [OracleComp.ProgramLogic.wp_ite_zero])))) then
+                return (true, none)
             evaluated.restore
             if ← closes (do evalTactic (← compare); evalTactic (← cases args); ensureClosed) then
               return (true, none)

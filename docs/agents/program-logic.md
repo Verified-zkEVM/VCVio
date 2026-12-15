@@ -120,6 +120,13 @@ before generating the remaining subgoals.
 
 ### Quantitative VCGen (`pvcgen`)
 
+A uniform pair splits into two draws by
+`SampleableType.prEvent_uniformSample_prod` in the tactic's `pvcgen_events` simp set.
+
+A mask can make a conditional probability constant on an event. After evaluation,
+`wp_ite_zero` proves the product of the event probability and that constant. This step
+runs only on product equalities and keeps the result only if it closes the goal.
+
 `pvcgen` is the primary unary tactic for new proofs. It accepts `Triple` goals, raw `wp` bounds,
 probability goals and support goals, and puts each into a form that core `Std.WP` handles: a
 triple for core `vcgen`, a `wp` of the necessary reading, or an expectation for the exact `wp`

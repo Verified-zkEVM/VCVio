@@ -23,15 +23,14 @@ NethermindEth/Foxglove at `e419531`.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Independence and conditioning | 2 | 0 | 11 |
+| Independence and conditioning | 5 | 0 | 8 |
 
-Conditional independence given a fair coin closes, and so does framing a draw that the rest of the
-program ignores. The gaps have four causes.
+Conditional independence given a fair coin closes, as does framing a draw that the rest of
+the program ignores. For a uniform pair, `SampleableType.prEvent_uniformSample_prod` splits
+the event into two draws (`PROD_SPLIT`). The gaps have four causes.
 
-* **Joint laws and products.** `pvcgen` does not split a uniform draw on a product into draws on
-  its coordinates (`SampleableType.uniformSample_prod_eq_bind`; `PROD_SPLIT`). It evaluates the
-  inner probability of an event on a masked value to a constant but does not take the constant out
-  of the expectation over the outer value (`wp_const_mul`; `PROD_UNSPLIT`). It reindexes a sum
+* **Joint laws and products.** A masked event with constant conditional probability factors
+  by `wp_ite_zero` (`PROD_UNSPLIT`). The tactic reindexes a sum
   along a bijection only when the summand applies that bijection to the index. So it misses the
   bijection of a pair of draws in the joint law of a one-time pad, and the swap that makes a
   rejection sampler symmetric (`C_TRANSF`).
@@ -72,41 +71,23 @@ example (n : ℕ) :
       fun z => by simp [BitVec.xor_assoc])
   simpa only [SampleableType.uniformSample_prod_eq_bind, map_bind, map_pure] using h
 
-/- gap(pvcgen, 2026-12-08): a message and its one-time-pad encryption under a fresh key are
-independent, so an event on both has the product probability. Missing: `pvcgen` evaluates the
-probability over the key to a constant but does not take it out of the expectation over the
-message (`wp_const_mul`). Rule: `PROD_UNSPLIT`. -/
+/-- A one-time pad with a fresh key is independent of the message. -/
 example (n : ℕ) (mx : ProbComp (BitVec n)) (p q : BitVec n → Prop) :
     Pr{let m ← mx; let k ← $ᵗ BitVec n}[p m ∧ q (m ^^^ k)] =
       Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ BitVec n}[q c] := by
-  fail_if_success (pvcgen; done)
   pvcgen
-  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
-  congr 1
-  funext m
-  split_ifs with h <;> simp [h]
 
-/- gap(pvcgen, 2026-12-08): the coordinates of a uniform pair are independent. Missing: splitting
-the draw on the product into draws on its coordinates (`SampleableType.uniformSample_prod_eq_bind`),
-after which `pvcgen` closes the goal. Rule: `PROD_SPLIT`. -/
+/-- The coordinates of a uniform pair are independent. -/
 example {α β : Type} [SampleableType α] [SampleableType β] (p : α → Prop) (q : β → Prop) :
     Pr{let z ← $ᵗ (α × β)}[p z.1 ∧ q z.2] =
       Pr{let a ← $ᵗ α}[p a] * Pr{let b ← $ᵗ β}[q b] := by
-  fail_if_success (pvcgen; done)
-  rw [SampleableType.uniformSample_prod_eq_bind]
   pvcgen
 
-/- gap(pvcgen, 2026-12-08): the same for a mask drawn uniformly from an additive group. Missing: as
-for the one-time pad (`wp_const_mul`). Rule: `PROD_UNSPLIT`. -/
+/-- A uniform additive mask makes the result independent of the message. -/
 example {G : Type} [AddCommGroup G] [SampleableType G] (mx : ProbComp G) (p q : G → Prop) :
     Pr{let m ← mx; let r ← $ᵗ G}[p m ∧ q (m + r)] =
       Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ G}[q c] := by
-  fail_if_success (pvcgen; done)
   pvcgen
-  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
-  congr 1
-  funext m
-  split_ifs with h <;> simp [h]
 
 /-! ## Pairwise independence -/
 
