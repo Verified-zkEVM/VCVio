@@ -358,6 +358,23 @@ extern_lib leanfalcon pkg := do
   else
     buildNativeStub pkg "leanfalcon" "third_party/c-fn-dsa"
 
+/-- Fails, naming each missing submodule, unless the sources of every native
+backend are checked out. The native test executables need it, so building one
+without the backends stops here with the command that fetches them, before
+any module is compiled, instead of at the link step with undefined symbols. -/
+target nativeBackends pkg : Unit := do
+  let markers := #[("third_party/mlkem-native", mlkemFips202Header),
+    ("third_party/mlkem-native", mlkemNativeSrc),
+    ("third_party/mldsa-native", mldsaNativeSrc), ("third_party/c-fn-dsa", fndsaHeader)]
+  let missing ← markers.filterM fun (_, marker) => return !(← nativeSrcPresent pkg marker)
+  unless missing.isEmpty do
+    let submodules := (missing.map (·.1)).toList.eraseDups
+    error s!"the native test executables need the native backends, but \
+{", ".intercalate submodules} {if submodules.length == 1 then "is" else "are"} \
+not checked out. Run `git submodule update --init --recursive` in '{pkg.dir}' \
+and rebuild."
+  return .nil
+
 /-- Test support modules (helpers, vectors). -/
 lean_lib VCVioTest
 
@@ -484,23 +501,6 @@ script test (args) do
   if r0Result != 0 then
     IO.eprintln s!"lake test: SLH-DSA frozen semantic contracts exited with code {r0Result}"
   return r0Result
-
-/-- Fails, naming each missing submodule, unless the sources of every native
-backend are checked out. The native test executables need it, so building one
-without the backends stops here with the command that fetches them, before
-any module is compiled, instead of at the link step with undefined symbols. -/
-target nativeBackends pkg : Unit := do
-  let markers := #[("third_party/mlkem-native", mlkemFips202Header),
-    ("third_party/mlkem-native", mlkemNativeSrc),
-    ("third_party/mldsa-native", mldsaNativeSrc), ("third_party/c-fn-dsa", fndsaHeader)]
-  let missing ← markers.filterM fun (_, marker) => return !(← nativeSrcPresent pkg marker)
-  unless missing.isEmpty do
-    let submodules := (missing.map (·.1)).toList.eraseDups
-    error s!"the native test executables need the native backends, but \
-{", ".intercalate submodules} {if submodules.length == 1 then "is" else "are"} \
-not checked out. Run `git submodule update --init --recursive` in '{pkg.dir}' \
-and rebuild."
-  return .nil
 
 /-- ML-KEM test executable (links against mlkem-native FFI). -/
 lean_exe mlkem_test where
