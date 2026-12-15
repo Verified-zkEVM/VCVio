@@ -109,11 +109,7 @@ theorem prEvent_misses_le [SampleableType (Equiv.Perm α)] (C : α → Prop)
     Pr{let p ← $ᵗ (Equiv.Perm α)}[∀ a ∈ xs, ¬ C (p a)] ≤
       ((Nat.card {y // ¬ C y} : ℝ≥0∞) / Nat.card α) ^ xs.length := by
   classical
-  rcases xs with _ | ⟨a, xs⟩
-  · simp
-  -- With an input in hand, finiteness of the permutation space implies finiteness of α.
-  let _ : Finite α := Finite.of_injective (fun y => Equiv.swap a y) fun y z h => by
-    simpa using congrArg (fun p : Equiv.Perm α => p a) h
+  let _ : Finite α := .of_not_infinite fun _ => not_finite (Equiv.Perm α)
   let _ := Fintype.ofFinite α
   let ht : Nonempty (Extensions ([] : List (α × α))) := ⟨⟨1, by simp⟩⟩
   let _ := SampleableType.ofFintype (Extensions ([] : List (α × α)))
