@@ -7,11 +7,8 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Joint
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import HashSig.SLHDSA.Security.KeyReconstruction
 public import HashSig.SLHDSA.SigningView.Encoding
-import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 import all VCVio.OracleComp.Coercions.Add.Basic
 import all VCVio.OracleComp.Coercions.SubSpec.Basic
 import all Cslib.Foundations.Data.PFunctor.Free

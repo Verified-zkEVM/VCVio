@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 public import VCVio.CryptoFoundations.SignatureAlg
-import VCVio.OracleComp.SimSemantics.WriterT.Core
 
 /-!
 # Signing views: signers with a separate reply type

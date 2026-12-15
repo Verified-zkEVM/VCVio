@@ -9,7 +9,7 @@ public import VCVio.CryptoFoundations.Rewinding.Subextractor
 public import VCVio.CryptoFoundations.Rewinding.TapeOracle
 import VCVio.CryptoFoundations.Rewinding.BlockEager
 import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
-import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
+import Std.Do
 
 /-!
 # The Attema–Fehr–Klooß subextractor against a lazy random oracle

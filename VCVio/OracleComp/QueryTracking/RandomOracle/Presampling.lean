@@ -7,7 +7,6 @@ Authors: Tom Wambsgans, Alexander Hicks
 module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
-import VCVio.OracleComp.EvalDist.Measure
 
 /-!
 # Value distributions under random-oracle presampling

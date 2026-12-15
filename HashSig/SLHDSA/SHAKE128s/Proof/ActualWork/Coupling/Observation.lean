@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Joint
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
 # Physical and typed observations at the FIPS key sampler

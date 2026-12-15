@@ -9,7 +9,7 @@ module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Defer
 public import VCVio.OracleComp.QueryTracking.WriterCost.StateT
-import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
+import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 
 /-!
 # The physical query count of a paired graph caller

@@ -11,7 +11,7 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Compatibility
 public import VCVio.CryptoFoundations.HardnessAssumptions.HardRelation
 public import VCVio.EvalDist.Inequalities
 
-import VCVio.OracleComp.Coercions.SubSpec
+import Mathlib.Tactic.Lemma
 
 /-!
 # Fiat-Shamir reductions for Sigma protocols

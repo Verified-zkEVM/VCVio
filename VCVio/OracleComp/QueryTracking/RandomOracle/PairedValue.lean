@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
 # Adaptive programs over paired cache rows

@@ -7,7 +7,6 @@ Authors: Matthias Meijers
 module
 public import PolyFun.Control.Monad.Hom
 public import Mathlib.Data.List.OfFn
-import Lean.Elab.Tactic.Omega
 
 /-!
 # Bounded first-success search

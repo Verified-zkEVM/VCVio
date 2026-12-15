@@ -10,7 +10,8 @@ public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.Analysis.Asymptotics.SuperpolynomialDecay
 public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 public import Mathlib.Order.Filter.AtTopBot.Archimedean
-import Mathlib.Analysis.SpecificLimits.Normed
+import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.Lemma
 
 /-!
 # Negligible Functions

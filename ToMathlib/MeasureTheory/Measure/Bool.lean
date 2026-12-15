@@ -9,7 +9,8 @@ public import ToCslib.MeasureTheory.Measure.Subprobability
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 public import Mathlib.MeasureTheory.Measure.Prod
 public import ToMathlib.Data.ENNReal.AbsDiff
-import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.Lemma
 
 /-!
 # Boolean observation distances

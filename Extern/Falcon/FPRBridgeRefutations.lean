@@ -5,7 +5,7 @@ Authors: Oleksandr Vovkotrub
 -/
 
 module
-meta import Mathlib.Tactic.Inclusion.Extension.IntervalDyadicReal.Exp
+meta import Mathlib.Tactic.Inclusion.Extension.IntervalDyadicReal.Exp  -- shake: keep (for `prec`)
 import Mathlib.Tactic.Inclusion.Extension.IntervalDyadicReal.Tactic
 import all LatticeCrypto.Falcon.Concrete.FPR
 public import LatticeCrypto.Falcon.Concrete.FPR

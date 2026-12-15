@@ -9,7 +9,6 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Masking
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
-import Mathlib.Algebra.Module.Pi
 
 /-! # Linear functionals extracted from chronological replies
 

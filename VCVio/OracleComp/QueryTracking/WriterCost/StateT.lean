@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
-import PolyFun.Control.Monad.Hom.Writer
 
 /-!
 # Writer costs and a cost counter in the handler state

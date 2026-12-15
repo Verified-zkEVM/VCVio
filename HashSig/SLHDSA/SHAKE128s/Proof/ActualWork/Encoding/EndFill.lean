@@ -8,10 +8,7 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Coupling.Guarded
 public import HashSig.SLHDSA.Security.PrfKeyBound
-import HashSig.SLHDSA.Security.Transport
-import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import HashSig.SLHDSA.Security.ByteClash
-import HashSig.SLHDSA.SHAKE128s.Bridge.Encodings
 
 /-!
 # Encoding clashes in the completed random oracle cache

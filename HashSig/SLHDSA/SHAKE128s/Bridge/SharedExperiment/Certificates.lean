@@ -11,7 +11,6 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.FIPS205
 public import HashSig.SLHDSA.SHAKE128s.Bridge.PaperGame
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability
 import HashSig.SLHDSA.SHAKE128s.Statement.Game.CompleteBudget
-import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 import HashSig.SLHDSA.SHAKE128s.Proof.VerificationBudget
 
 /-!

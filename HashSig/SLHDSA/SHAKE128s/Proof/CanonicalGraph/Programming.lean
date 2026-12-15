@@ -11,7 +11,6 @@ public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalGraph.Evaluation
 public import HashSig.SLHDSA.SHAKE128s.Proof.GraphFreshSampling
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Programming
 public import Mathlib.Data.List.Sort
-import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
 # Rank-order programming of the actual structural byte oracle

@@ -7,7 +7,7 @@ Authors: VCVio Contributors
 module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Presence
-import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
+import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 
 /-!
 # Public and internal queries in one adaptive caller

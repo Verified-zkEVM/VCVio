@@ -6,7 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
-import VCVio.Quantum.Foundations.Hybrid
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Averaged canonical-table hybrid

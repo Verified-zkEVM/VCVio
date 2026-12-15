@@ -8,7 +8,7 @@ module
 
 public import VCVio.Quantum.Oracle.Model
 public import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Logic.Equiv.Prod
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Query weights before coordinate release

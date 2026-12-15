@@ -8,7 +8,6 @@ module
 
 public import HashSig.SLHDSA.Security.LabScheme
 public import VCVio.OracleComp.SimSemantics.StateT.EqDistTriple.Simulate
-import ToMathlib.Data.List.Forall2
 
 /-!
 # Honest and lab steps in the eager game

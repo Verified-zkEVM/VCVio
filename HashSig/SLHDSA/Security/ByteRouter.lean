@@ -14,7 +14,6 @@ public import HashSig.SLHDSA.Security.RomSchemeRun
 public import VCVio.CryptoFoundations.SignatureAlg.Routed
 import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.QueryBound
-import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
 
 /-!
 # Routing SHAKE256 strings to the three SLH-DSA oracles

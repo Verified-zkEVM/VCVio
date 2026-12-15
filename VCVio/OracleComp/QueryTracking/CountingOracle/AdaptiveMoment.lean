@@ -9,7 +9,6 @@ module
 public import VCVio.OracleComp.QueryTracking.CountingOracle.BernoulliMoment
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
-import VCVio.EvalDist.ProbabilityBounds
 
 /-!
 # Second moment of an adaptively stopped Bernoulli trial count

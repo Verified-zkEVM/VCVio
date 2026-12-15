@@ -12,7 +12,6 @@ import all VCVio.OracleComp.QueryTracking.Enforcement
 import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 import VCVio.OracleComp.QueryTracking.CountingOracle.Core
-import Lean.Elab.Tactic.Omega
 
 /-! # Transporting a probability-one joint work budget
 

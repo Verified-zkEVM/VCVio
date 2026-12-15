@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Phase
-import VCVio.OracleComp.Support
 
 /-!
 # Full outcomes and recorded hash counts

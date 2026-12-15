@@ -9,7 +9,6 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Joint
 import all HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Joint.Source
 import VCVio.OracleComp.SimSemantics.WriterT.Core
-import Lean.Elab.Tactic.Omega
 
 /-! # Projecting native source counts through the guarded experiment
 

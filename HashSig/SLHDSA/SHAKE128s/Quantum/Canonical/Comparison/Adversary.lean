@@ -10,7 +10,6 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 public import VCVio.Quantum.Comp.ChargeWeight
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Game
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Digests.ForsCoverage
-import HashSig.SLHDSA.SHAKE128s.Bridge.Encodings
 
 /-!
 # Wire adversaries on the canonical reference ports

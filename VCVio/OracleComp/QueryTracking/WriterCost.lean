@@ -17,7 +17,8 @@ public import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 public import PolyFun.PFunctor.Handler.Charge
-import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
+import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.Lemma
 
 /-!
 # Additive query cost in a writer

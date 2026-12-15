@@ -10,8 +10,6 @@ public import VCVio.CryptoFoundations.Rewinding.Instances
 public import VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
-import VCVio.CryptoFoundations.Rewinding.Finder
-import VCVio.CryptoFoundations.Rewinding.Laws
 import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
 import VCVio.OracleComp.SimSemantics.StateT.Basic
 
