@@ -24,6 +24,7 @@ public import ToMathlib.Control.WriterT.Map
 public import ToMathlib.Control.WriterT.State
 public import ToMathlib.Data.BitVec
 public import ToMathlib.Data.ByteArray
+public import ToMathlib.Data.ByteArray.Bounded
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
