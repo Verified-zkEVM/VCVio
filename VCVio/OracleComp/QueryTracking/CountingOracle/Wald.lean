@@ -13,22 +13,21 @@ public import VCVio.OracleComp.SimSemantics.StateT.Compensated
 # Wald identities for Bernoulli trials without a cap
 
 A stateful handler `so : QueryImpl spec (StateT σ ProbComp)` counts trials and successes in its
-state (`OracleComp.BernoulliMoment.CountsTrialsUncapped`). Every query either leaves both counts
-unchanged on every path, or is one trial. A trial raises the trial count by one. It raises the
-success count by one with probability `p` and otherwise leaves it unchanged. Unlike
-`OracleComp.BernoulliMoment.CountsTrials`, there is no cap on the number of trials.
+state (`OracleComp.BernoulliMoment.CountsTrialsUncapped`). Each query either leaves both counts
+unchanged on every path or counts as one trial. A trial raises the trial count by one. It raises
+the success count by one with probability `ENNReal.ofReal p` and otherwise leaves it unchanged.
+The law `OracleComp.BernoulliMoment.CountsTrials` also imposes a cap on the number of trials.
 
-For every computation run with such a handler from any state, the two Wald identities hold as
-inequalities, with expectations over the final state of the run:
+For every computation and initial state, the final counts satisfy both Wald identities.
 
-* `E[v] + p * n₀ ≤ v₀ + p * E[n]`. Here the coefficient is `ENNReal.ofReal p`.
+* `E[v] + p * n₀ = v₀ + p * E[n]`. Here the coefficient is `ENNReal.ofReal p`.
 * For `p > 0`,
-  `E[(v / p - n) ^ 2] + ((1 - p) / p) * n₀ ≤ (v₀ / p - n₀) ^ 2 + ((1 - p) / p) * E[n]`.
+  `E[(v / p - n) ^ 2] + ((1 - p) / p) * n₀ = (v₀ / p - n₀) ^ 2 + ((1 - p) / p) * E[n]`.
 
 Here `n` counts trials and `v` counts successes in the final state. Their initial values are
-`n₀` and `v₀`. Earlier answers may determine the next query and when to stop. Both bounds follow
-from `QueryImpl.run_compensated`, since a trial raises the left side and the right side of each
-identity by the same expected amount.
+`n₀` and `v₀`. Earlier answers may determine the next query and when to stop. Each step increases
+both sides of each identity by the same expected amount. Applying `QueryImpl.run_compensated`
+in both directions gives equality for the whole run.
 
 ## Main definitions
 
@@ -40,8 +39,8 @@ identity by the same expected amount.
 * `OracleComp.BernoulliMoment.CountsTrialsUncapped.mean_step`,
   `OracleComp.BernoulliMoment.CountsTrialsUncapped.mean_step_successes`: one query raises the
   expected value of a function of the counts as much as it raises the expected trial charge.
-* `OracleComp.BernoulliMoment.CountsTrialsUncapped.run_successes_le`: the first Wald identity.
-* `OracleComp.BernoulliMoment.CountsTrialsUncapped.run_centered_sq_le`: the second Wald
+* `OracleComp.BernoulliMoment.CountsTrialsUncapped.run_successes_eq`: the first Wald identity.
+* `OracleComp.BernoulliMoment.CountsTrialsUncapped.run_centered_sq_eq`: the second Wald
   identity.
 -/
 
@@ -118,10 +117,10 @@ theorem CountsTrialsUncapped.mean_step_successes {so : QueryImpl spec (StateT σ
     _ = v + ENNReal.ofReal p := by rw [add_tsub_cancel_of_le le, one_mul]
 
 /-- If one trial raises the expected `value` by `cost`, whatever the counts so far, then a run
-raises the expected `value` by at most `cost` times the expected number of trials the run
-makes. -/
-private theorem run_value_le {so : QueryImpl spec (StateT σ ProbComp)}
+raises the expected `value` by `cost` times the expected number of trials it makes. -/
+private theorem run_value_eq {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} (value : ℕ → ℕ → ℝ≥0∞) {cost : ℝ≥0∞} (finite : cost ≠ ⊤)
+    (finiteValue : ∀ v n, value v n ≠ ⊤)
     (step : ∀ t s,
       (∑' z, Pr{let u ← (so t).run s}[u = z] * value (successes z.2) (trials z.2)) +
         cost * trials s =
@@ -129,45 +128,52 @@ private theorem run_value_le {so : QueryImpl spec (StateT σ ProbComp)}
         ∑' z, Pr{let u ← (so t).run s}[u = z] * (cost * trials z.2))
     (oa : OracleComp spec γ) (s : σ) :
     let m := (simulateQ so oa).run s
-    (∑' z, Pr{let u ← m}[u = z] * value (successes z.2) (trials z.2)) + cost * trials s ≤
+    (∑' z, Pr{let u ← m}[u = z] * value (successes z.2) (trials z.2)) + cost * trials s =
       value (successes s) (trials s) + cost * ∑' z, Pr{let u ← m}[u = z] * (trials z.2 : ℝ≥0∞) := by
   intro m
-  have run := QueryImpl.run_compensated so (fun _ => True) (fun _ _ _ _ _ => trivial)
-    (fun b => value (successes b) (trials b)) (fun b => cost * trials b)
+  let payoff (b : σ) := value (successes b) (trials b)
+  let charge (b : σ) := cost * trials b
+  have inv : so.PreservesInv (fun _ => True) := fun _ _ _ _ _ => trivial
+  have upper := QueryImpl.run_compensated so _ inv payoff charge
     (fun _ _ => ENNReal.mul_ne_top finite (ENNReal.natCast_ne_top _))
     (fun t b _ => (step t b).le) oa s trivial
-  convert run using 2
+  have lower := QueryImpl.run_compensated so _ inv charge payoff
+    (fun _ _ => finiteValue _ _)
+    (fun t b _ => by simpa only [add_comm] using (step t b).ge) oa s trivial
+  have eq := le_antisymm upper (by simpa only [add_comm] using lower)
+  convert eq using 2
   rw [← ENNReal.tsum_mul_left]
   exact tsum_congr fun z => mul_left_comm _ _ _
 
 /-- **First Wald identity.** Let `so` count trials with success probability `p`
 (`CountsTrialsUncapped so trials successes p`). For every computation `oa` and initial state `s`,
 the expected final success count of `(simulateQ so oa).run s`, plus `p` times the initial trial
-count, is at most the initial success count plus `p` times the expected final trial count. -/
-theorem CountsTrialsUncapped.run_successes_le {so : QueryImpl spec (StateT σ ProbComp)}
+count, equals the initial success count plus `p` times the expected final trial count. -/
+theorem CountsTrialsUncapped.run_successes_eq {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (law : CountsTrialsUncapped so trials successes p)
     (oa : OracleComp spec γ) (s : σ) :
     let m := (simulateQ so oa).run s
-    (∑' z, Pr{let u ← m}[u = z] * (successes z.2 : ℝ≥0∞)) + ENNReal.ofReal p * trials s ≤
+    (∑' z, Pr{let u ← m}[u = z] * (successes z.2 : ℝ≥0∞)) + ENNReal.ofReal p * trials s =
       successes s + ENNReal.ofReal p * ∑' z, Pr{let u ← m}[u = z] * (trials z.2 : ℝ≥0∞) :=
-  run_value_le (fun v _ => v) ENNReal.ofReal_ne_top law.mean_step_successes oa s
+  run_value_eq (fun v _ => v) ENNReal.ofReal_ne_top
+    (fun v _ => ENNReal.natCast_ne_top v) law.mean_step_successes oa s
 
 /-- **Second Wald identity.** Let `so` count trials with success probability `p > 0`
 (`CountsTrialsUncapped so trials successes p`). For every computation `oa` and initial state `s`,
 consider the squared centered count `(v / p - n) ^ 2` of `(simulateQ so oa).run s`. Its expected
-final value, plus `(1 - p) / p` times the initial trial count, is at most its initial value plus
+final value, plus `(1 - p) / p` times the initial trial count, equals its initial value plus
 `(1 - p) / p` times the expected final trial count. -/
-theorem CountsTrialsUncapped.run_centered_sq_le {so : QueryImpl spec (StateT σ ProbComp)}
+theorem CountsTrialsUncapped.run_centered_sq_eq {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (hp : 0 < p)
     (law : CountsTrialsUncapped so trials successes p) (oa : OracleComp spec γ) (s : σ) :
     let m := (simulateQ so oa).run s
     (∑' z, Pr{let u ← m}[u = z] *
         ENNReal.ofReal (((successes z.2 : ℝ) / p - trials z.2) ^ 2)) +
-      ENNReal.ofReal ((1 - p) / p) * trials s ≤
+      ENNReal.ofReal ((1 - p) / p) * trials s =
       ENNReal.ofReal (((successes s : ℝ) / p - trials s) ^ 2) +
         ENNReal.ofReal ((1 - p) / p) * ∑' z, Pr{let u ← m}[u = z] * (trials z.2 : ℝ≥0∞) := by
   let value (v n : ℕ) := ENNReal.ofReal (((v : ℝ) / p - n) ^ 2)
-  refine run_value_le value ENNReal.ofReal_ne_top
+  refine run_value_eq value ENNReal.ofReal_ne_top (fun _ _ => ENNReal.ofReal_ne_top)
     (law.mean_step value (ENNReal.ofReal ((1 - p) / p)) fun le v n => ?_) oa s
   have q := sub_nonneg.mpr (ENNReal.ofReal_le_one.mp le)
   rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ hp.le, ← ENNReal.ofReal_mul hp.le,

@@ -7,15 +7,15 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
-public import VCVio.OracleComp.QueryTracking.CountingOracle.Wald
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Orbit
 public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
+import VCVio.OracleComp.QueryTracking.RandomOracle.FreshKeys
 
 /-!
 # Generic lemmas for hash-tree proofs on toy instances
 
-The examples exercise annotated oracle reads, Wald bounds and a retry loop. Two cost examples
-allow a charge of two per counted query. The second uses an invariant on the handler state.
+The examples exercise annotated reads, freshness and a retry loop. Two cost examples allow a
+charge of two per counted query. The second uses an invariant on the handler state.
 -/
 
 public section
@@ -27,10 +27,10 @@ namespace VCVioTest.HashTreeGenericLemmas
 
 /-! ## Annotated reads with uniform sampling beside them -/
 
-/-- A guess before the first read is charged to the expected payment, with the random oracle
-model handler as the lazy handler. -/
-example (oa : OracleComp (unifSpec + AnnotatedRead.annSpec (fun _ : Bool => Bool)) Unit) :
-    let run := (simulateQ (AnnotatedRead.annImpl (fun _ : Bool => Bool) unifSpec
+-- A sampler supplies finiteness. Callers need no enumeration of the answers.
+example {Y : Type} [SampleableType Y] [DecidableEq Y]
+    (oa : OracleComp (unifSpec + AnnotatedRead.annSpec (fun _ : Bool => Y)) Unit) :
+    let run := (simulateQ (AnnotatedRead.annImpl (fun _ : Bool => Y) unifSpec
       (QueryImpl.ofLift unifSpec ProbComp)) oa).run (∅, false, 0)
     Pr{let z ← run}[z.2.2.1 = true] ≤ ∑' z, Pr{let u ← run}[u = z] * z.2.2.2 :=
   AnnotatedRead.prEvent_flag_le_expected_paid _ oa ∅
@@ -44,14 +44,59 @@ example (oa : OracleComp (unifSpec + AnnotatedRead.annSpec (fun _ : Bool => Bool
         (simulateQ (AnnotatedRead.forget (fun _ : Bool => Bool) unifSpec) oa)).run ∅ := by
   rw [AnnotatedRead.map_run_simulateQ_annImpl, AnnotatedRead.lazyImpl_ofLift_unifSpec]
 
-/-! ## Wald identities from zero counts -/
+section
+open AnnotatedRead
 
-example {ι σ γ : Type} {spec : OracleSpec ι} {so : QueryImpl spec (StateT σ ProbComp)}
-    {n v : σ → ℕ} {p : ℝ} (law : BernoulliMoment.CountsTrialsUncapped so n v p)
-    (oa : OracleComp spec γ) (s : σ) (h0 : n s = 0) (h1 : v s = 0) :
-    (∑' z, Pr{let u ← (simulateQ so oa).run s}[u = z] * (v z.2 : ℝ≥0∞)) ≤
-      ENNReal.ofReal p * ∑' z, Pr{let u ← (simulateQ so oa).run s}[u = z] * (n z.2 : ℝ≥0∞) := by
-  simpa [h0, h1] using law.run_successes_le oa s
+private abbrev R (_ : Unit) := Bool
+private abbrev spec := unifSpec + annSpec R
+private abbrev side := QueryImpl.id' unifSpec
+
+private def twice : OracleComp spec (Bool × Bool) := do
+  let b ← liftM (spec.query (.inr ⟨(), {true}⟩))
+  let c ← liftM (spec.query (.inr ⟨(), {b}⟩))
+  return (b, c)
+
+private theorem cold (q : Bool × ℝ≥0∞) :
+    (annImpl R unifSpec side (.inr ⟨(), {true}⟩)).run (∅, q) =
+      (fun b : Bool => (b, (∅ : (ofFn R).QueryCache).cacheQuery () b,
+        q.1 || b, q.2 + 1 / 2)) <$> ($ᵗ Bool) := by
+  rw [annImpl_inr_run_of_cold side _ (by simp)]
+  simp [R, Nat.card_eq_fintype_card]
+
+private theorem warm (b g : Bool) (q : Bool × ℝ≥0∞) :
+    (annImpl R unifSpec side (.inr ⟨(), {g}⟩)).run
+      ((∅ : (ofFn R).QueryCache).cacheQuery () b, q) =
+    pure (b, (∅ : (ofFn R).QueryCache).cacheQuery () b, q) :=
+  annImpl_inr_run_of_warm side _ (by simp) q
+
+-- The second annotation is guaranteed correct. It must not change the flag or pay again.
+example :
+    (simulateQ (annImpl R unifSpec side) twice).run (∅, false, 0) =
+      (fun b : Bool => ((b, b), (∅ : (ofFn R).QueryCache).cacheQuery () b, b, (1 : ℝ≥0∞) / 2))
+        <$> ($ᵗ Bool) := by
+  simp only [twice, simulateQ_bind, simulateQ_spec_query, StateT.run_bind, cold, bind_map_left,
+    simulateQ_pure, StateT.run_pure]
+  rw [← bind_pure_comp]
+  refine bind_congr fun b => ?_
+  rw [warm b b]
+  simp
+
+-- An initial cached match returns the bit even though the flag stays clear.
+example :
+    (simulateQ (annImpl R unifSpec side) twice).run
+        ((∅ : (ofFn R).QueryCache).cacheQuery () true, false, 0) =
+      pure ((true, true), (∅ : (ofFn R).QueryCache).cacheQuery () true, false, 0) := by
+  simp only [twice, simulateQ_bind, simulateQ_spec_query, StateT.run_bind, warm, pure_bind,
+    simulateQ_pure, StateT.run_pure]
+  rw [warm true true, pure_bind]
+
+-- A bound on available keys alone is vacuous here. Freshness also excludes the forbidden key.
+example :
+    ¬ FreshKeyQueries some (∅ : Set Unit)
+      (liftM ((Unit →ₒ Bool).query ()) : OracleComp (Unit →ₒ Bool) Bool) := by
+  simp [freshKeyQueries_some_iff]
+
+end
 
 /-! ## A retry loop over three positions -/
 

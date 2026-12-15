@@ -86,23 +86,23 @@ theorem lazyImpl_ofLift_unifSpec [DecidableEq D] [∀ d, SampleableType (R d)] :
 /-- The update of the flag and the payment after one step from the cache `cache`. A cold read
 `⟨d, Y⟩`, one with `cache d = none`, sets the flag if its answer `u` lies in `Y` and pays
 `|Y| / |R d|`. Every other step leaves both unchanged. -/
-@[expose] noncomputable def charge [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)] :
+@[expose] noncomputable def charge [∀ d, DecidableEq (R d)] :
     (t : (other + annSpec R).Domain) → (ofFn R).QueryCache → (other + annSpec R).Range t →
       (ofFn R).QueryCache → Bool × ℝ≥0∞ → Bool × ℝ≥0∞
   | .inl _, _, _, _, q => q
   | .inr x, cache, u, _, q =>
     if (cache x.1).isNone then
-      (q.1 || decide ((u : R x.1) ∈ x.2), q.2 + (x.2.card : ℝ≥0∞) / Fintype.card (R x.1))
+      (q.1 || decide ((u : R x.1) ∈ x.2), q.2 + (x.2.card : ℝ≥0∞) / Nat.card (R x.1))
     else q
 
 /-- Run annotated reads against the lazy random oracle of `ofFn R`, keyed by `d` alone, and keep
 the flag and the payment of `charge` beside the cache. -/
 @[expose] noncomputable def annImpl [DecidableEq D] [∀ d, SampleableType (R d)]
-    [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)] (side : QueryImpl other ProbComp) :
+    [∀ d, DecidableEq (R d)] (side : QueryImpl other ProbComp) :
     QueryImpl (other + annSpec R) (StateT ((ofFn R).QueryCache × Bool × ℝ≥0∞) ProbComp) :=
   (lazyImpl R other side ∘ₛ forget R other).extendState (charge R other)
 
-variable {R other} [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)]
+variable {R other} [∀ d, DecidableEq (R d)]
 
 /-- The payment never decreases. -/
 theorem le_charge_snd (t : (other + annSpec R).Domain) (cache : (ofFn R).QueryCache)
@@ -130,7 +130,7 @@ theorem annImpl_inr_run_of_cold (side : QueryImpl other ProbComp) (x : (d : D) �
     {cache : (ofFn R).QueryCache} (cold : cache x.1 = none) (q : Bool × ℝ≥0∞) :
     (annImpl R other side (.inr x)).run (cache, q) =
       (fun u : R x.1 => (u, cache.cacheQuery x.1 u,
-        (q.1 || decide (u ∈ x.2), q.2 + (x.2.card : ℝ≥0∞) / Fintype.card (R x.1)))) <$>
+        (q.1 || decide (u ∈ x.2), q.2 + (x.2.card : ℝ≥0∞) / Nat.card (R x.1)))) <$>
         ($ᵗ R x.1) := by
   simp [annImpl, lazyImpl, forget, charge, cold]
 
@@ -178,11 +178,12 @@ theorem prEvent_flag_le_expected_paid (side : QueryImpl other ProbComp)
   by_cases cold : (s.1 x.1).isNone
   swap
   · exact idle fun z hz => by rw [after _ s z hz, charge, ite_eq_right cold]
-  refine ⟨(x.2.card : ℝ≥0∞) / Fintype.card (R x.1), ?_, fun z hz => ?_⟩
+  refine ⟨(x.2.card : ℝ≥0∞) / Nat.card (R x.1), ?_, fun z hz => ?_⟩
   · obtain ⟨cache, flag, paid⟩ := s
     obtain rfl : flag = false := Bool.eq_false_iff.mpr clean
     rw [annImpl_inr_run_of_cold side x (Option.isNone_iff_eq_none.mp cold)]
-    simp [prEvent_norm]
+    let : Fintype (R x.1) := Fintype.ofFinite (R x.1)
+    simp [prEvent_norm, Nat.card_eq_fintype_card]
   · rw [after _ s z hz, charge, ite_eq_left cold, add_comm]
 
 end OracleComp.AnnotatedRead

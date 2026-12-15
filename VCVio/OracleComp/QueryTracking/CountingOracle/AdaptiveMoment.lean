@@ -47,8 +47,6 @@ final trial and success counts. With `α = 0` and `β = 1` it says
   balance.
 * `OracleComp.BernoulliMoment.run_reserve`: from zero counts, the expected final reserve equals
   `price p α β` times the expected final trial count.
-* `OracleComp.BernoulliMoment.tsum_prEvent_mul_eq_of_ite`: the expectation of a function with one
-  value on an event and another off it.
 
 ## Implementation notes
 
@@ -103,22 +101,6 @@ theorem step_balance {p α β : ℝ} (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α
   simp only [balance, price, Nat.cast_add, Nat.cast_one, left]
   linear_combination step hp.ne' α β v n
 
-/-- If `f` equals `yes` on the outcomes of `m` that satisfy `hit` and `no` on its other outcomes,
-then its expectation under `m` is `Pr[hit] * yes + Pr[¬ hit] * no`. -/
-theorem tsum_prEvent_mul_eq_of_ite {γ : Type} (m : ProbComp γ) (f : γ → ℝ≥0∞) (hit : γ → Prop)
-    [DecidablePred hit] (yes no : ℝ≥0∞)
-    (two : ∀ z ∈ support m, f z = if hit z then yes else no) :
-    (∑' z, Pr{let u ← m}[u = z] * f z) =
-      Pr{let u ← m}[hit u] * yes + Pr{let u ← m}[¬hit u] * no := by
-  rw [prEvent_eq_tsum_ite m hit, prEvent_eq_tsum_ite m (fun u => ¬hit u),
-    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_right, ← tsum_add]
-  refine tsum_congr fun z => ?_
-  by_cases ok : z ∈ support m
-  · rw [two z ok]
-    by_cases h : hit z <;> simp [h]
-  · rw [prEvent_eq_zero_of_not_mem_support m ok]
-    simp
-
 variable {ι σ γ : Type} {spec : OracleSpec ι}
 
 /-- `CountsTrials so trials successes p q` says that each query `t` of `so`, from each state `s`,
@@ -165,12 +147,8 @@ theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, tsum_prEvent_bind_mul]
     simp_rw [ih]
     rcases localLaw t s with idle | ⟨room, rate, counts⟩
-    · let b := ENNReal.ofReal (balance p α β q (successes s) (trials s))
-      have h := tsum_prEvent_mul_eq_of_ite ((so t).run s)
-          (fun z => ENNReal.ofReal (balance p α β q (successes z.2) (trials z.2)))
-          (fun _ => True) b b (fun z hz => by
-        simp only [ite_self, b, (idle z hz).1, (idle z hz).2])
-      simpa using h
+    · exact tsum_prEvent_mul_of_const_on_support _ fun z hz => by
+        rw [(idle z hz).1, (idle z hz).2]
     · let hit (z : spec.Range t × σ) := successes z.2 = successes s + 1
       have miss : Pr{let z ← (so t).run s}[¬hit z] = ENNReal.ofReal (1 - p) := by
         rw [prEvent_not_eq_one_sub, show Pr{let z ← (so t).run s}[hit z] = _ from rate,
