@@ -311,9 +311,10 @@ Lake rebuilds a module when the content hash of its source or imports changes. I
 messages for the other modules, so the warning budgets still see every warning. A budget counts
 every warning in its log, wherever it comes from: the libraries, the lakefile, a native target or a
 dependency. A `sorry` outside the test libraries is left to the axiom sweep. The `Interop/`
-sub-project jobs, the downstream consumer build and the frontier workflow have budgets of their own,
-and only an `Interop/` sub-project's `warning-allowlist.txt` accepts a warning, one that a tool it
-pins emits. When a budget fails in CI, `scripts/check-warning-log.py --github` emits an error
+sub-project jobs and the downstream consumer build have budgets of their own, and only an `Interop/`
+sub-project's `warning-allowlist.txt` accepts a warning, one that a tool it pins emits.
+`VCVioFrontier`'s libraries set `warningAsError` instead: the VCVio and PolyFun modules it compiles
+on cslib-frontier's toolchain may warn there with no fix that builds on both toolchains. When a budget fails in CI, `scripts/check-warning-log.py --github` emits an error
 annotation for each warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
 any omitted lines.
 

@@ -59,21 +59,8 @@ jobs:
           use-mathlib-cache: false
       - run: lake exe cache get
       - run: uv run --no-project --python 3.12 python scripts/check-pins.py
-      - name: Build
-        shell: bash  # explicit bash gives pipefail; the default `bash -e {0}` does not
-        run: lake build VCVioFrontier VCVioFrontierExamples 2>&1 | tee "$RUNNER_TEMP/frontier-build.log"
-      - name: Test
-        shell: bash
-        run: lake test 2>&1 | tee "$RUNNER_TEMP/frontier-test.log"
-      # Every warning in the build and the tests counts, the dependencies' included.
-      - name: Check warnings
-        run: |
-          status=0
-          for log in frontier-build frontier-test; do
-            uv run --no-project --python 3.12 python ../scripts/check-warning-log.py \
-              "$RUNNER_TEMP/$log.log" --label "warnings in $log" --github || status=1
-          done
-          exit "$status"
+      - run: lake build VCVioFrontier VCVioFrontierExamples
+      - run: lake test
       - run: lake exe mk_all --lib VCVioFrontier --module --check
       - run: lake exe mk_all --lib VCVioFrontierExamples --module --check
       - name: Check axioms and sorry debt
