@@ -874,23 +874,23 @@ private theorem byteDecodeVec_byteEncodeVec_of_bound {d k : Nat} (hd : 0 < d) (v
 /-! ## Compress / Decompress (Section 4.2.1) -/
 
 /-- FIPS 203 Section 4.2.1: `Compress_d(x) = ⌈(2^d / q) · x⌋ mod 2^d`. -/
-def compress (d : Nat) (x : Coeff) : Coeff :=
+@[expose] def compress (d : Nat) (x : Coeff) : Coeff :=
   let xn := x.val
   let shifted := (xn * (1 <<< d) + modulus / 2) / modulus
   (shifted % (1 <<< d) : Nat)
 
 /-- FIPS 203 Section 4.2.1: `Decompress_d(y) = ⌈(q / 2^d) · y⌋`. -/
-def decompress (d : Nat) (y : Coeff) : Coeff :=
+@[expose] def decompress (d : Nat) (y : Coeff) : Coeff :=
   let yn := y.val
   let shifted := (yn * modulus + (1 <<< (d - 1))) / (1 <<< d)
   (shifted : Nat)
 
 /-- Apply `Compress_d` coefficient-wise to a polynomial. -/
-def compressPoly (d : Nat) (f : Rq) : Rq :=
+@[expose] def compressPoly (d : Nat) (f : Rq) : Rq :=
   f.map (compress d)
 
 /-- Apply `Decompress_d` coefficient-wise to a polynomial. -/
-def decompressPoly (d : Nat) (f : Rq) : Rq :=
+@[expose] def decompressPoly (d : Nat) (f : Rq) : Rq :=
   f.map (decompress d)
 
 /-- Apply `Compress_d` coordinate-wise to a polynomial vector. -/

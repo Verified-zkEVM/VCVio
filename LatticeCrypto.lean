@@ -52,6 +52,13 @@ public import LatticeCrypto.MLKEM.Arithmetic
 public import LatticeCrypto.MLKEM.Concrete.CBD
 public import LatticeCrypto.MLKEM.Concrete.Encoding
 public import LatticeCrypto.MLKEM.Concrete.NTT
+public import LatticeCrypto.MLKEM.Correctness.CoefficientModel
+public import LatticeCrypto.MLKEM.Correctness.Delta
+public import LatticeCrypto.MLKEM.Correctness.FailureCertificate
+public import LatticeCrypto.MLKEM.Correctness.FailureCertificate.MLKEM1024
+public import LatticeCrypto.MLKEM.Correctness.FailureCertificate.MLKEM512
+public import LatticeCrypto.MLKEM.Correctness.FailureCertificate.MLKEM768
+public import LatticeCrypto.MLKEM.Correctness.NoiseIdentity
 public import LatticeCrypto.MLKEM.Encoding
 public import LatticeCrypto.MLKEM.Internal
 public import LatticeCrypto.MLKEM.KEM
