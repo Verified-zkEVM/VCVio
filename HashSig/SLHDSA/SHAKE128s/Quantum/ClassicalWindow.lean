@@ -16,7 +16,7 @@ import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Recorded
 in the quantum game. It runs the adversary as one classical block. A signing reply that is
 neither a rejection nor 7,856 bytes ends the run with the empty forgery. The honest signer
 never returns such a reply. The block therefore satisfies `QuantumGame.Fits` at the byte
-window `QuantumGame.classicalWindow`, which is computed from the adversary itself.
+window `QuantumGame.classicalWindow`, which depends only on the adversary.
 
 The embedding keeps both syntactic query caps (`QuantumGame.within_boundedEmbedding`) and
 the strong-forgery probability (`QuantumGame.advantage_boundedEmbedding`). The quantum
@@ -36,23 +36,17 @@ private abbrev Calls := Game.World FIPS205.Answer + Game.SigningSpec
 
 private def validSigningReply : Option Bytes → Prop
   | none => True
-  | some bytes => bytes.length = 7856
+  | some bytes => bytes.length = signatureBytes
 
 private def validReply : (index : Calls.Domain) → Calls.Range index → Prop
   | .inl _, _ => True
   | .inr _, reply => validSigningReply reply
 
 private instance (index : Calls.Domain) : DecidablePred (validReply index) := by
+  intro reply
   rcases index with input | request
-  · intro reply
-    exact isTrue trivial
-  · change DecidablePred validSigningReply
-    intro reply
-    cases reply with
-    | none => exact isTrue trivial
-    | some bytes =>
-      change Decidable (bytes.length = 7856)
-      infer_instance
+  · exact isTrue trivial
+  · cases reply <;> simp only [validReply, validSigningReply] <;> infer_instance
 
 /-- Run `program`, ending with `fallback` after the first reply that fails `validReply`. -/
 private noncomputable def restrictReplies {α : Type}
@@ -76,7 +70,7 @@ private theorem validSigningReply_of_mem_support (key : SecretKeyCore FIPS205.co
   cases reply with
   | none => trivial
   | some bytes =>
-    change bytes.length = 7856
+    change bytes.length = signatureBytes
     change some bytes ∈ support (FIPS205.signingView.sign
       (FIPS205.SecretKeyCore.publicKey key) key request) at h
     rw [FIPS205.signingView_sign] at h
@@ -84,23 +78,17 @@ private theorem validSigningReply_of_mem_support (key : SecretKeyCore FIPS205.co
     · simp at h
     · obtain ⟨signature, _, encoded⟩ := mem_support_map_peel _ _ h
       rw [Option.some.inj encoded, SLHDSA.encodeSignature_length, Bridge.params_signatureBytes]
-      decide
 
 private theorem finite_validSigningReply :
     Finite {reply : Option Bytes // validSigningReply reply} := by
-  let encode (x : {reply : Option Bytes // validSigningReply reply}) : Option (Vector UInt8 7856) :=
-    match x with
-    | ⟨none, _⟩ => none
-    | ⟨some bytes, h⟩ => some ⟨bytes.toArray, by simpa [validSigningReply] using h⟩
-  refine Finite.of_injective encode ?_
-  intro ⟨left, hl⟩ ⟨right, hr⟩ h
-  apply Subtype.ext
-  rcases left with _ | left <;> rcases right with _ | right
-  · rfl
-  · cases h
-  · cases h
-  · exact congrArg some (congrArg (fun v : Vector UInt8 7856 => v.toArray.toList)
-      (Option.some.inj h))
+  let decode : Option (List.Vector UInt8 signatureBytes) →
+      {reply : Option Bytes // validSigningReply reply}
+    | none => ⟨none, trivial⟩
+    | some v => ⟨some v.val, v.property⟩
+  refine Finite.of_surjective decode ?_
+  rintro ⟨_ | bytes, h⟩
+  · exact ⟨none, rfl⟩
+  · exact ⟨some ⟨bytes, h⟩, rfl⟩
 
 private theorem finite_validReply (index : Calls.Domain) :
     Finite {reply : Calls.Range index // validReply index reply} := by
@@ -206,12 +194,6 @@ private theorem runPhase_restrictReplies {α : Type} (fallback : α) (program : 
 
 private abbrev PK := PublicKeyCore FIPS205.core
 
-private theorem finitePK : Finite PK := by
-  refine Finite.of_injective (fun pk : PK => (pk.pkSeed, pk.pkRoot)) ?_
-  rintro ⟨ls, lr⟩ ⟨rs, rr⟩ h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-  rfl
-
 /-- `a` with every signing reply checked: a reply that is neither a rejection nor 7,856 bytes
 ends the run with the empty forgery. -/
 private noncomputable def restrictSigningReplies (a : Game.Adversary FIPS205.Answer PK) :
@@ -220,6 +202,7 @@ private noncomputable def restrictSigningReplies (a : Game.Adversary FIPS205.Ans
 
 /-- The largest direct hash input length of the classical adversary `a`, over every public
 key and every execution path on which each signing reply is a rejection or has 7,856 bytes.
+The window is zero if the adversary makes no direct hash queries on these paths.
 Uniform draws, hash answers, these signing replies and public keys all range over finite
 sets, so this maximum exists. -/
 noncomputable def classicalWindow
@@ -228,7 +211,7 @@ noncomputable def classicalWindow
 
 private theorem fits_classicalWindow (a : Game.Adversary FIPS205.Answer PK) (pk : PK) :
     Fits (classicalWindow a) ((restrictSigningReplies a).main pk) := by
-  have := finitePK
+  have : Finite PK := Finite.of_equiv _ publicKeyFieldsEquiv.symm
   exact fits_mono _ (fits_restrictReplies _ (a.main pk))
     (le_ciSup (f := fun pk => replyWindow (a.main pk)) (Set.finite_range _).bddAbove pk)
 

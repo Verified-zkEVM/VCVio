@@ -52,18 +52,12 @@ example (a : Game.Adversary FIPS205.Answer (PublicKeyCore FIPS205.core)) {q s : 
   have bounds := Game.almostSure_bounds FIPS205.scheme a (fun pk => ⟨hashCap pk, signCap pk⟩)
     (fun pk forgery => Bridge.isTotalQueryBound_FIPS205_verify pk forgery.message forgery.signature)
   refine (slhDsa_sufCma_le a _ (bounds.1 hs) bounds.2).trans_lt ?_
-  by_cases low : q + s + Bridge.verifierCap < 569
-  · rw [jointWorkBound_of_lt_569 low]
-    exact (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp (by norm_num)
-  have work : q + s + Bridge.verifierCap ≤ 2 ^ 48 + 2 ^ 64 + 3929 := by
-    rw [Bridge.verifierCap_eq]
-    omega
-  have high : q + s + Bridge.verifierCap < 2 ^ 127 := work.trans_lt (by norm_num)
-  refine (jointWorkBound_lt_of_middle (Nat.le_of_not_gt low) high).trans_le ?_
+  refine (jointWorkBound_le _).trans_lt ?_
   calc
-    _ ≤ ((2 ^ 48 + 2 ^ 64 + 3929 : ℕ) : ℝ≥0∞) / 2 ^ 127 := by gcongr
-    _ ≤ _ := by
-      apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    _ ≤ ((2 ^ 48 + 2 ^ 64 + Bridge.verifierCap : ℕ) : ℝ≥0∞) / 2 ^ 127 := by gcongr
+    _ < _ := by
+      rw [Bridge.verifierCap_eq]
+      apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
       norm_num
 
 end SLHDSA.SHAKE128s
