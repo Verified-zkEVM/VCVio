@@ -12,9 +12,10 @@ public import VCVio.Quantum.Oracle.Permutation.RandomFunctionInTree
 /-!
 # The zero-rate / nonzero-rate split of a duplex over one random function (Model II)
 
-This module formalizes the classical, deterministic and counting parts of Theorem Q2-II
+This module formalizes the deterministic and counting parts of Theorem Q2-II (Lemma A, and the
+counting that feeds Lemma D)
 (§7.8 of Aria Naraghi's *Post-quantum soundness of leanVM*,
-`https://github.com/aryaethn/leanvm-pq-soundness`, draft v0.9) for the
+`https://github.com/aryaethn/leanvm-pq-soundness`, draft v0.10) for the
 `DuplexGrindingProtocol` of `DuplexStateRestoration.lean` run over a random function
 `f : S → S` (`qromSpec S S`).
 
@@ -26,15 +27,17 @@ and compressing only the nonzero-rate half is the idea of §7.8.
   `Quantum.squeezeVec` (the squeeze vector from a capacity), `Quantum.inTree` (the depth-`L`
   in-tree of a capacity).
 * **Lemma A (a group is a function of its start).** `Quantum.duplexChain_succ_eq_squeezeVec`,
+  `Quantum.duplexChain_eq_chainVec` (with `Quantum.chainVec`, the vector `Φ_h` of §7.8),
   `Quantum.duplexChainInputs_tail_zeroRate`, `Quantum.capacity_duplexChain_succ`,
   `Quantum.DuplexGrindingProtocol.startInput_rate_ne_zero`.
 * **Lemma B (in-trees)**: `Quantum.inTree_tail_target`, in `RandomFunctionInTree.lean`, with the
   counting bound `Quantum.card_orbitMeets_le` and `Quantum.card_badOutputs_le` here.
-* **Lemma D (the database partition)**: in `DuplexSplitDatabase.lean`.
+* **Lemma D (the database partition)**: in `DuplexSplitDatabase.lean` (Claims 1 and 2, counting
+  for Claim 3) and `DuplexSplitFlip.lean` (the prefix-level step and the flip statement).
 
 ## References
 
-* Aria Naraghi, *Post-quantum soundness of leanVM*, draft v0.9, §7.8
+* Aria Naraghi, *Post-quantum soundness of leanVM*, draft v0.10, §7.8
   (`https://github.com/aryaethn/leanvm-pq-soundness`).
 * Chiesa, Di, Hu, and Zheng, ePrint 2025/2166, §6 (state restoration) and Corollary 5.8.
 -/
