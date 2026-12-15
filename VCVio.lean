@@ -859,6 +859,8 @@ public import VCVio.Quantum.Oracle.ParallelSearch
 public import VCVio.Quantum.Oracle.Permutation.Commutator
 public import VCVio.Quantum.Oracle.Permutation.Compressed
 public import VCVio.Quantum.Oracle.Permutation.Database
+public import VCVio.Quantum.Oracle.Permutation.DuplexSplit
+public import VCVio.Quantum.Oracle.Permutation.DuplexSplitDatabase
 public import VCVio.Quantum.Oracle.Permutation.DuplexStateRestoration
 public import VCVio.Quantum.Oracle.Permutation.Model
 public import VCVio.Quantum.Oracle.Sequentialize
