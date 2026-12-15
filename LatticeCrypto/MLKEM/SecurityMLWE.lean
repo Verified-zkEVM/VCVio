@@ -15,8 +15,10 @@ public import LatticeCrypto.MLKEM.Primitives
 This file fixes the two decisional Module-LWE problems on which the IND-CPA security of K-PKE,
 the public-key encryption component of ML-KEM, rests. Both are `NoisyLearning.Problem`
 instances with secrets and errors from the centered binomial distribution CBD_η of FIPS 203
-Algorithm 8, and both use a uniform public matrix in place of the matrix that FIPS 203 expands
-from the seed `ρ` with `SampleNTT`.
+Algorithm 8, and both take the public matrix from a uniform public value `p` through a map
+`matrix : Pub → TqMatrix`. With `matrix = id` the matrix is uniform, in place of the matrix that
+FIPS 203 expands from the seed `ρ` with `SampleNTT`; with `Pub = Seed32` and
+`matrix = Primitives.publicMatrix` it is that expanded matrix.
 
 * The key problem `mlkemMLWEKeys` is the noisy linear system of K-PKE key generation
   (FIPS 203 Algorithm 13, line 18): `t̂ = Â ∘ NTT(s) + NTT(e)` with `s, e ← CBD_η₁^k`.
@@ -34,8 +36,11 @@ derives both from seeds.
 ## Main definitions
 
 * `MLKEM.cbdVec`: `k` independent polynomials from CBD_η.
-* `MLKEM.mlkemMLWEKeys`: the key generation problem.
-* `MLKEM.mlkemMLWEEnc`: the encryption problem.
+* `MLKEM.mlkemMLWEKeysOf`, `MLKEM.mlkemMLWEEncOf`: the key generation and encryption problems
+  for any matrix source.
+* `MLKEM.mlkemMLWEKeys`, `MLKEM.mlkemMLWEEnc`: their uniform-matrix cases.
+* `MLKEM.mlkemMLWEKeysSeeded`, `MLKEM.mlkemMLWEEncSeeded`: their cases with the matrix expanded
+  from a seed.
 
 ## References
 
