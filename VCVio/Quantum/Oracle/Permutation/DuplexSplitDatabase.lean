@@ -847,6 +847,48 @@ theorem PredRel.facts {L : ℕ} (hL : ∀ i : Fin k, P.chainLen i - 1 + absorbMa
     subst ha
     exact ⟨trivial, h1, h2, by omega⟩
 
+/-- **Structure of a predecessor.** The calls before the end of `p` are the calls before the end of
+its predecessor `p'`, then the end of `p'`, then zero-rate calls (zero blocks). In particular a
+nonzero-rate call before the end of `p` is a call before the end of `p'`, or the end of `p'`. -/
+theorem PredRel.priorInputs_eq {π : S → S} {p p' : P.Pfx} {a : ℕ} (h : P.PredRel π p p' a) :
+    ∃ Z : List S, (∀ y ∈ Z, y ∈ zeroRate P.split) ∧
+      p.priorInputs π = p'.priorInputs π ++ p'.endInput π :: Z := by
+  cases h with
+  | @same s mv j evs' z r a hne ha =>
+    obtain ⟨evs'', ⟨z', r'⟩, rfl⟩ : ∃ evs'' e, evs' = evs'' ++ [e] :=
+      ⟨evs'.dropLast, evs'.getLast hne, (List.dropLast_append_getLast hne).symm⟩
+    set B'' := evsBlocks evs'' ++ List.replicate z' 0 with hB''
+    have hB : evsBlocks (evs'' ++ [(z', r')]) = B'' ++ [r'] := by
+      rw [evsBlocks_concat]
+    refine ⟨absorbInputs P.split π (List.replicate z 0)
+      (duplexAbsorbBlocks P.split π (B'' ++ [r']) (P.grpCap π s mv j)),
+      absorbInputs_replicate_zero P.split π z _, ?_⟩
+    have hx' : (Pfx.grp s mv j (evs'' ++ [(z', r')]) : P.Pfx).endInput π =
+        P.split.symm (r', duplexAbsorbBlocks P.split π B'' (P.grpCap π s mv j)) := by
+      rw [endInput_grp, evsBlocks_concat_dropLast, evsBlocks_concat_getLastD]
+    rw [priorInputs_grp, priorInputs_grp, hx', evsBlocks_concat_dropLast,
+      evsBlocks_concat_dropLast, evsBlocks_concat, hB'', ← hB'']
+    rw [show evsBlocks evs'' ++ List.replicate z' 0 ++ [r'] ++ List.replicate z 0 =
+        (B'' ++ [r']) ++ List.replicate z 0 by simp [hB''], absorbInputs_append,
+      absorbInputs_concat]
+    simp
+  | @prev s mv j hj z r a ha =>
+    have hjk : j < k := by omega
+    obtain ⟨ex, st, hst, hbl⟩ := P.grpBlocks_eq_concat π s mv ⟨j, hjk⟩
+    refine ⟨absorbInputs P.split π (List.replicate z 0) (P.grpCap π s mv ⟨j + 1, hj⟩),
+      absorbInputs_replicate_zero P.split π z _, ?_⟩
+    have h0 := evsBlocks_concat_dropLast ([] : List (ℕ × Rate)) z r
+    simp only [List.nil_append, evsBlocks_nil] at h0
+    rw [priorInputs_grp, h0, priorInputs_grp, evsBlocks_fullEvs, hbl, endInput_fullEvs]
+    simp [groupsInputs, hjk, grpInputs, hbl, absorbInputs_concat, grpStartInput]
+  | @seed s mv h0 z r a ha =>
+    refine ⟨absorbInputs P.split π (List.replicate z 0) (P.grpCap π s mv ⟨0, h0⟩),
+      absorbInputs_replicate_zero P.split π z _, ?_⟩
+    have h0' := evsBlocks_concat_dropLast ([] : List (ℕ × Rate)) z r
+    simp only [List.nil_append, evsBlocks_nil] at h0'
+    rw [priorInputs_grp, h0']
+    simp [groupsInputs, Pfx.priorInputs, Pfx.endInput]
+
 /-- A longer group index cannot extend a prefix that already uses a whole group: the group's block
 count is fixed by its index and context. -/
 theorem false_of_eqv_fullEvs (hshape : P.GroupShapeDetermined) {s s₂ : Stmt}
@@ -1036,6 +1078,35 @@ theorem Tangled.mono {D D' : S → Option S} (hD : DatabaseLE D D') {L : ℕ}
       rwa [P.outCap_mono hD h₁, P.outCap_mono hD h₂]⟩)
   · exact Or.inr (Or.inr ⟨x, P.mem_dom_mono hD hx, a, ha, by rwa [P.outCap_mono hD hx]⟩)
 
+/-- **Reading congruence.** A prefix reads the function `π` only at its prior inputs. If `π` and
+`π'` agree on a set `Q` that contains the zero-rate inputs and all prior inputs of the prefix, then
+the replays, the blocks and capacity of the current group, the prior inputs and the ending input
+agree. -/
+theorem Pfx.congr_reading {π π' : S → S} (Q : S → Prop) (hag : ∀ x, Q x → π x = π' x)
+    (hzero : ∀ x ∈ zeroRate P.split, Q x) (s : Stmt) (mv : ∀ i : Fin k, P.Msg i × P.Nonce i)
+    (j : Fin k) (evs : List (ℕ × Rate))
+    (hQ : ∀ x ∈ (Pfx.grp s mv j evs : P.Pfx).priorInputs π, Q x) :
+    P.replayRoundsAux π' s mv j.val j.isLt.le = P.replayRoundsAux π s mv j.val j.isLt.le ∧
+      P.grpBlocks π' s mv j = P.grpBlocks π s mv j ∧
+      P.grpCap π' s mv j = P.grpCap π s mv j ∧
+      (Pfx.grp s mv j evs : P.Pfx).priorInputs π' = (Pfx.grp s mv j evs : P.Pfx).priorInputs π ∧
+      (Pfx.grp s mv j evs : P.Pfx).endInput π' = (Pfx.grp s mv j evs : P.Pfx).endInput π := by
+  have hseed : Q (P.split.symm (P.seedBlock s)) := hQ _ (by rw [priorInputs_grp]; simp)
+  have hg : ∀ x ∈ P.groupsInputs π s mv j.val, Q x :=
+    fun x hx ↦ hQ x (by rw [priorInputs_grp]; simp [hx])
+  obtain ⟨hrep, hgi⟩ := P.replayRoundsAux_congr Q hag hzero s mv hseed j.val j.isLt.le hg
+  have hbl : P.grpBlocks π' s mv j = P.grpBlocks π s mv j := by
+    simp only [grpBlocks]; rw [← hrep]
+  have hcap : P.grpCap π' s mv j = P.grpCap π s mv j := by
+    simp only [grpCap]; rw [← hrep]
+  have hin : ∀ x ∈ absorbInputs P.split π (evsBlocks evs).dropLast (P.grpCap π s mv j),
+      π x = π' x := fun x hx ↦ hag x (hQ x (by rw [priorInputs_grp]; simp [hx]))
+  have hAbs := duplexAbsorbBlocks_congr P.split (evsBlocks evs).dropLast (P.grpCap π s mv j) hin
+  have hAin := absorbInputs_congr P.split (evsBlocks evs).dropLast (P.grpCap π s mv j) hin
+  refine ⟨hrep.symm, hbl, hcap, ?_, ?_⟩
+  · rw [priorInputs_grp, priorInputs_grp, ← hgi, hcap, ← hAin]
+  · rw [endInput_grp, endInput_grp, hcap, ← hAbs]
+
 /-- **Claim 1 (valid prefixes).** A `D`-valid prefix is `D'`-valid for every extension `D'` of `D`,
 and ends at the same input. -/
 theorem Pfx.valid_mono {D D' : S → Option S} (hD : DatabaseLE D D') {p : P.Pfx}
@@ -1045,62 +1116,78 @@ theorem Pfx.valid_mono {D D' : S → Option S} (hD : DatabaseLE D D') {p : P.Pfx
   | seed s => exact ⟨trivial, rfl⟩
   | grp s mv j evs =>
     obtain ⟨hne, hnz, hpre, hgood⟩ := hp
-    have hag : ∀ x, Pfx.Good (P := P) D x → P.readOut f D x = P.readOut f D' x :=
-      fun x hx ↦ P.readOut_eq_of_good f hD hx
-    have hzero : ∀ x ∈ zeroRate P.split, Pfx.Good (P := P) D x := fun x hx ↦ Or.inl hx
-    have hseed : Pfx.Good (P := P) D (P.split.symm (P.seedBlock s)) :=
-      hgood _ (by rw [priorInputs_grp]; simp)
-    have hg : ∀ x ∈ P.groupsInputs (P.readOut f D) s mv j.val, Pfx.Good (P := P) D x :=
-      fun x hx ↦ hgood x (by rw [priorInputs_grp]; simp [hx])
-    obtain ⟨hrep, hgi⟩ := P.replayRoundsAux_congr (Pfx.Good (P := P) D) hag hzero s mv hseed
-      j.val j.isLt.le hg
-    have hbl : P.grpBlocks (P.readOut f D') s mv j = P.grpBlocks (P.readOut f D) s mv j := by
-      simp only [grpBlocks]; rw [← hrep]
-    have hcap : P.grpCap (P.readOut f D') s mv j = P.grpCap (P.readOut f D) s mv j := by
-      simp only [grpCap]; rw [← hrep]
-    have hin : ∀ x ∈ absorbInputs P.split (P.readOut f D) (evsBlocks evs).dropLast
-        (P.grpCap (P.readOut f D) s mv j), P.readOut f D x = P.readOut f D' x :=
-      fun x hx ↦ hag x (hgood x (by rw [priorInputs_grp]; simp [hx]))
-    have hAbs := duplexAbsorbBlocks_congr P.split (evsBlocks evs).dropLast
-      (P.grpCap (P.readOut f D) s mv j) hin
-    have hAin := absorbInputs_congr P.split (evsBlocks evs).dropLast
-      (P.grpCap (P.readOut f D) s mv j) hin
-    have hprior : (Pfx.grp s mv j evs : P.Pfx).priorInputs (P.readOut f D') =
-        (Pfx.grp s mv j evs : P.Pfx).priorInputs (P.readOut f D) := by
-      rw [priorInputs_grp, priorInputs_grp, ← hgi, hcap, ← hAin]
-    refine ⟨⟨hne, hnz, ?_, ?_⟩, ?_⟩
+    obtain ⟨-, hbl, -, hprior, hend⟩ := Pfx.congr_reading (P := P) (π := P.readOut f D)
+      (π' := P.readOut f D') (Pfx.Good (P := P) D) (fun x hx ↦ P.readOut_eq_of_good f hD hx)
+      (fun x hx ↦ Or.inl hx) s mv j evs hgood
+    refine ⟨⟨hne, hnz, ?_, ?_⟩, hend⟩
     · rw [hbl]; exact hpre
     · intro x hx
       rw [hprior] at hx
       rcases hgood x hx with h | h
       · exact Or.inl h
       · exact Or.inr (P.mem_dom_mono hD h)
-    · rw [endInput_grp, endInput_grp, hcap, ← hAbs]
 
-/-- A `D`-valid prefix that ends at a recorded input, whose recorded output satisfies `Esc`: the
-"escaping prefix" of Lemma D, with the escape predicate left abstract (in §7.8 it says that the end
-is the start of a doomed context and that the output vector is in the move's bad set `B`). -/
+/-- A valid prefix reads only good inputs before its end. -/
+theorem Pfx.Valid.good_prior {D : S → Option S} {p : P.Pfx} (hp : p.Valid f D) :
+    ∀ y ∈ p.priorInputs (P.readOut f D), Pfx.Good (P := P) D y := by
+  cases p with
+  | seed s => simp [Pfx.priorInputs]
+  | grp s mv j evs => exact hp.2.2.2
+
+/-- **Reverse of Claim 1.** If a `D'`-valid prefix reads only inputs that are good for the smaller
+database `D` before its end, it is `D`-valid, and ends at the same input. -/
+theorem Pfx.valid_of_good {D D' : S → Option S} (hD : DatabaseLE D D') {p : P.Pfx}
+    (hp : p.Valid f D') (hg : ∀ y ∈ p.priorInputs (P.readOut f D'), Pfx.Good (P := P) D y) :
+    p.Valid f D ∧ p.endInput (P.readOut f D) = p.endInput (P.readOut f D') := by
+  cases p with
+  | seed s => exact ⟨trivial, rfl⟩
+  | grp s mv j evs =>
+    obtain ⟨hne, hnz, hpre, -⟩ := hp
+    obtain ⟨-, hbl, -, hprior, hend⟩ := Pfx.congr_reading (P := P) (π := P.readOut f D')
+      (π' := P.readOut f D) (Pfx.Good (P := P) D)
+      (fun x hx ↦ (P.readOut_eq_of_good f hD hx).symm) (fun x hx ↦ Or.inl hx) s mv j evs hg
+    refine ⟨⟨hne, hnz, ?_, ?_⟩, hend⟩
+    · rw [hbl]; exact hpre
+    · intro x hx
+      rw [hprior] at hx
+      exact hg x hx
+
+/-- A family of escape predicates `Esc D p u` ("the prefix `p`, ending at an input recorded as `u`
+in `D`, escapes") is **coherent** if it does not change when `D` grows and `p` stays valid. In
+§7.8 the escape of a prefix at a group start depends on `D` only through the replay of its prior
+inputs, which a valid prefix reads identically in every extension (see `EscapeAt`). -/
 @[expose]
-def HasEscapingPrefix (f : S → S) (D : S → Option S) (Esc : P.Pfx → S → Prop) : Prop :=
+def EscCoherent (f : S → S) (Esc : (S → Option S) → P.Pfx → S → Prop) : Prop :=
+  ∀ D D' : S → Option S, DatabaseLE D D' → ∀ p : P.Pfx, p.Valid f D → ∀ u, Esc D p u ↔ Esc D' p u
+
+/-- A `D`-valid prefix that ends at a recorded input, whose recorded output satisfies `Esc D`: the
+"escaping prefix" of Lemma D, with the escape predicate left abstract (`EscapeAt` is the one of
+§7.8: the end is the start block of a doomed context and the group's output vector is bad). -/
+@[expose]
+def HasEscapingPrefix (f : S → S) (D : S → Option S) (Esc : (S → Option S) → P.Pfx → S → Prop) :
+    Prop :=
   ∃ p : P.Pfx, p.Valid f D ∧ p.endInput (P.readOut f D) ∈ P.dom D ∧
-    Esc p ((D (p.endInput (P.readOut f D))).getD (p.endInput (P.readOut f D)))
+    Esc D p ((D (p.endInput (P.readOut f D))).getD (p.endInput (P.readOut f D)))
 
 /-- **Claim 1 (escaping prefixes).** Adding entries never removes an escaping prefix. -/
 theorem HasEscapingPrefix.mono {D D' : S → Option S} (hD : DatabaseLE D D')
-    {Esc : P.Pfx → S → Prop} (h : P.HasEscapingPrefix f D Esc) : P.HasEscapingPrefix f D' Esc := by
+    {Esc : (S → Option S) → P.Pfx → S → Prop} (hcoh : P.EscCoherent f Esc)
+    (h : P.HasEscapingPrefix f D Esc) : P.HasEscapingPrefix f D' Esc := by
   obtain ⟨p, hp, hdom, hesc⟩ := h
   obtain ⟨hp', hend⟩ := Pfx.valid_mono hD hp
   refine ⟨p, hp', by rw [hend]; exact P.mem_dom_mono hD hdom, ?_⟩
   rw [hend]
   obtain ⟨-, y, hy⟩ := P.mem_dom.mp hdom
-  simpa [hy, hD _ y hy] using hesc
+  simp only [hy, hD _ y hy, Option.getD_some] at hesc ⊢
+  exact (hcoh D D' hD p hp _).mp hesc
 
 /-- **Claim 1.** The event "`D` is tangled, or has an escaping prefix" is increasing in `D`: this is
 `P⁽¹⁾` of §7.8. -/
 theorem tangled_or_escaping_mono {D D' : S → Option S} (hD : DatabaseLE D D') {L : ℕ}
-    {Esc : P.Pfx → S → Prop} (h : P.Tangled f D L ∨ P.HasEscapingPrefix f D Esc) :
+    {Esc : (S → Option S) → P.Pfx → S → Prop} (hcoh : P.EscCoherent f Esc)
+    (h : P.Tangled f D L ∨ P.HasEscapingPrefix f D Esc) :
     P.Tangled f D' L ∨ P.HasEscapingPrefix f D' Esc :=
-  h.imp (Tangled.mono hD) (HasEscapingPrefix.mono hD)
+  h.imp (Tangled.mono hD) (HasEscapingPrefix.mono hD hcoh)
 
 end Claim2
 
@@ -1222,7 +1309,6 @@ theorem tangled_update_imp {L : ℕ} {seedCaps : Finset Cap}
       exact (hnt (Or.inr (Or.inr ⟨y, hy, a, ha, hs⟩))).elim
 
 end Claim3
-
 
 end DuplexGrindingProtocol
 
