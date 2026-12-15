@@ -56,6 +56,7 @@ def barrett_reduce.post (value : Std.I32) (result : Std.I32) : RustM Bool := do
     else ok false
   else ok false
 
+@[reducible]
 def barrett_reduce.spec (value : Std.I32) : Prop :=
   (barrett_reduce.pre value).holds →
   ⦃ ⌜ True ⌝ ⦄

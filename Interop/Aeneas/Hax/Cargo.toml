@@ -11,6 +11,6 @@ edition = "2021"
 publish = false
 
 [workspace.dependencies]
-# The hax release whose Lean library `Interop/Aeneas/lakefile.toml` requires; `cargo-hax` must be
-# the same release.
-hax-lib = { git = "https://github.com/cryspen/hax", rev = "a045d15a3bf43fe05096146f488668b521a4ae44" }
+# The hax commit whose Lean library `Interop/Aeneas/lakefile.toml` requires; `cargo-hax` must be
+# the same commit.
+hax-lib = { git = "https://github.com/cryspen/hax", rev = "403e95bae91e3c8308c3e83c07a2841ffecc605f" }

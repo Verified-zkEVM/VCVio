@@ -30,13 +30,13 @@ path = "../.."
 [[require]]
 name = "hax"
 git = { url = "https://github.com/cryspen/hax", subDir = "hax-lib/proof-libs/lean" }
-rev = "a045d15a3bf43fe05096146f488668b521a4ae44"
+rev = "403e95bae91e3c8308c3e83c07a2841ffecc605f"
 
-# The hax-compatible RustM backend with Aeneas's Lean 4.36 port.
+# The Aeneas backend that hax pins, which defines `RustM`.
 [[require]]
 name = "aeneas"
-git = { url = "https://github.com/dtumad/aeneas", subDir = "backends/lean" }
-rev = "1e414a5475e05de76bede89be7849d3cf71afaf6"
+git = { url = "https://github.com/pereq-dev/aeneas", subDir = "backends/lean" }
+rev = "cfd79c8dfbf5c40cce1fb0bcf0cd0698ba648139"
 
 # Declared last so the root's Mathlib pin stays authoritative.
 [[require]]

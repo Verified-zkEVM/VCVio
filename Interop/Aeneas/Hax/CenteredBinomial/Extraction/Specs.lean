@@ -39,6 +39,7 @@ def sample_cbd1.post (b : Std.U8) (result : Std.I32) : RustM Bool := do
   then ok (result <= 1#i32)
   else ok false
 
+@[reducible]
 def sample_cbd1.spec (b : Std.U8) : Prop :=
   ⦃ ⌜ True ⌝ ⦄
   sample_cbd1 b
