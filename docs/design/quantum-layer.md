@@ -531,8 +531,12 @@ The honest quantum program `quantumWindowDerive` has round bound
 `evalDist_quantumWindowDerive_genWith` proves that its fixed-oracle honest-generation law is
 a point mass at the generated key. The checked solver uses one further commitment-validation
 call; its full budget is `keyRound n m + 1` rounds and `solvePoints n m` points.
-The security theorem bounds recovery before the key's own receipt round. A complete
-adversary-packaged sharpness witness is separate from these honest execution laws.
+The security theorem bounds recovery strictly before the key-receipt round.
+At that round, `keyRoundAdversary` runs the derivation with zero preprocessing and online width
+at most two. `qromDelayAdvantage_keyRoundAdversary` proves that it recovers the key with
+probability one in the same finite-window delay game. For two 24-byte chains of one step each,
+an 86-byte window, eight online points and width two, the six-round success bound is below
+$2^{-180}$ and the seven-round witness succeeds with probability one.
 
 This result concerns structured public puzzles and each fixed finite byte window. Arbitrary
 serialized puzzle parsing, a quantum truncation theorem for early success, coherent transport
