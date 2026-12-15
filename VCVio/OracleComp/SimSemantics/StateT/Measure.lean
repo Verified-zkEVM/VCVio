@@ -395,6 +395,36 @@ theorem OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
   obtain ⟨s, _, hs⟩ := MonadAttach.mem_support_bind.mp ha
   exact ⟨a, support_simulateQ_run'_subset impl oa s hs, hp⟩
 
+/-- Excluding an event on every present source output rules it out after simulation, even
+when the implementation restricts the possible answers. -/
+theorem OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support
+    (init : ProbComp σ) (impl : QueryImpl spec (StateT σ ProbComp))
+    (oa : OracleComp spec (Option α)) (p : α → Prop)
+    (h : ∀ a, some a ∈ support oa → ¬ p a) :
+    Pr{let a ← OptionT.mk (do let s ← init; (simulateQ impl oa).run' s)}[p a] = 0 := by
+  by_contra! hpos
+  obtain ⟨a, ha, hp⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+    (pos_iff_ne_zero.mpr hpos)
+  exact h a ha hp
+
+/-- A program which rejects on every path has no successful mass under any handler. -/
+theorem OptionT.prEvent_mk_run'_eq_zero_of_forall_none
+    (s : σ) (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec (Option α))
+    (h : ∀ o ∈ support oa, o = none) :
+    Pr{let _ ← OptionT.mk ((simulateQ impl oa).run' s)}[True] = 0 := by
+  simpa only [pure_bind] using
+    OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support (pure s) impl oa (fun _ => True)
+      (fun a ha _ => Option.some_ne_none a (h _ ha))
+
+/-- A program which succeeds on every path retains total mass under any handler. -/
+theorem OptionT.prEvent_mk_run'_eq_one_of_forall_isSome
+    (s : σ) (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec (Option α))
+    (h : ∀ o ∈ support oa, o.isSome) :
+    Pr{let _ ← OptionT.mk ((simulateQ impl oa).run' s)}[True] = 1 := by
+  simpa only [pure_bind] using
+    OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support (pure s) impl oa (fun _ => True)
+      fun o ho => (Option.isSome_iff_exists.mp (h o ho)).imp fun _ ha => ⟨ha, trivial⟩
+
 end simulateQ
 
 namespace OracleComp
