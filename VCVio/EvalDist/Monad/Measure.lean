@@ -114,13 +114,13 @@ theorem evalDist_bind_bind_swap (mx : m α) (my : m β) (f : α → β → m γ)
     hf.comp (measurable_id.prodMk measurable_const)
   have hleft : Measurable fun a => 𝒟[my >>= f a] := by
     simp_rw [evalDist_bind my _ (hfa _)]
-    exact Measure.measurable_bind_prod_right 𝒟[my] hf
+    exact Measurable.measurable_bind_left hf
   have hright : Measurable fun b => 𝒟[mx >>= fun a => f a b] := by
     simp_rw [evalDist_bind mx _ (hfb _)]
-    exact Measure.measurable_bind_prod_right 𝒟[mx] (hf.comp measurable_swap)
+    exact Measurable.measurable_bind_left (hf.comp measurable_swap)
   rw [evalDist_bind mx _ hleft, evalDist_bind my _ hright]
   simp_rw [evalDist_bind my _ (hfa _), evalDist_bind mx _ (hfb _)]
-  exact Measure.bind_bind_swap _ _ hf
+  exact Measure.bind_comm hf
 
 /-- Independent countable draws with measurable singletons commute before any continuation.
 The selected source spaces make joint measurability automatic. -/
