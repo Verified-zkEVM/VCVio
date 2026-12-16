@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
-import PolyFun.Control.Monad.Hom.Writer
 
 /-!
 # Costed replay from a settled cache

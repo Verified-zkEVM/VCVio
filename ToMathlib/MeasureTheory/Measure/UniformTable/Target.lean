@@ -6,7 +6,6 @@ Authors: Alexander Hicks
 
 module
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Bounds
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Uniform tables with independently sampled target sets

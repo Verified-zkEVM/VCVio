@@ -5,7 +5,6 @@ Authors: Quang Dao
 -/
 
 module
-import Cslib.Tactic.Membership
 public import VCVio.OracleComp.QueryTracking.ProgrammingOracle
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad

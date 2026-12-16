@@ -13,7 +13,6 @@ import all HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Joint
 import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 public import HashSig.SLHDSA.Security.LabBudget
 public import HashSig.SLHDSA.Security.NativeRelative
-import HashSig.SLHDSA.Security.PrfKeyBound
 import all HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Work.HashQuery
 public import HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Work.Signing
 import all HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Work.Signing

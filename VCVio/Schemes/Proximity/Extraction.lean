@@ -6,7 +6,6 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.Schemes.Proximity.Collision
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-! # Soundness of Proximity's chronological representations
 

@@ -9,8 +9,6 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Encodings
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Transfer
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsProgram
-import Mathlib.Data.Nat.Bitwise
-import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 
 /-!
 # FORS of the paper model is FORS of FIPS 205 over one oracle

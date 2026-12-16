@@ -983,7 +983,7 @@ guardrails (no native rebuilds on the PR path, no convention gating by script) b
 | `.github/workflows/ci-report-comment.yml`, the CI report comment on pull requests from forks | Mathlib's `decls-diff.yml`, a `workflow_run` workflow that patches the PR summary comment from the build's artifacts | **adopt** — the build uploads the report; a workflow from `main` that runs no pull-request code posts it after checking the pull request's head |
 | `scripts/build_timing_report.sh` + PR-comment automation | Mathlib `bench`/speed-center | **keep** (maintainer decision) |
 | Removed the AI-generated PR summary and `/review` workflows | Mathlib and PhysLib post one deterministic summary comment | **adopt**. CI reports deterministic findings. `writing.yml` reports PR title format issues and `ToMathlib/` changes through advisory annotations. |
-| Shake in the `Lint` job, advisory | `lake shake` | **adopt**. The summary and pull-request warnings report proposed import removals and paired replacements. A failing gate needs a clean tree first. |
+| Shake in the `Lint` job | `lake shake` | **adopt**. A proposed import removal fails the job; the summary and error annotations report it with its paired replacement. |
 | Tag-pinned actions | SHA pins + dependabot (PolyFun) | **adopt**; no actionlint/shellcheck/pr-title jobs (no new gating without need) |
 | `leanOptions`: `modulesUpperCamelCase`, `style.whitespace` | already implied (`TextBased.lean:560` default; member of `mathlibStandardSet`, `Mathlib/Init.lean:84`) | **adopt** — drop |
 | No `moreServerOptions`, no per-library options, no Reservoir metadata | PolyFun, cslib, importGraph | **adopt** — small |

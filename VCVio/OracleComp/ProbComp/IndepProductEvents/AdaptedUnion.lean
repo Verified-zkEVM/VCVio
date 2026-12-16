@@ -7,10 +7,6 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.ProbComp.IndepProductEvents
-import VCVio.EvalDist.ProbabilityBounds
-import Mathlib.MeasureTheory.Measure.Prod
-import Mathlib.MeasureTheory.Integral.Lebesgue.Add
-import Mathlib.MeasureTheory.Integral.Lebesgue.Map
 
 /-!
 # Union Bound for Predictable Targets on an Answer Tape

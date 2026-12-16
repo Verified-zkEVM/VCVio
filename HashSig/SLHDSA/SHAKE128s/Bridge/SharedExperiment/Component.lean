@@ -8,7 +8,6 @@ module
 public import HashSig.SLHDSA.SHAKE128s.Bridge.SharedExperiment.Defs
 public import VCVio.OracleComp.QueryTracking.WriterCost.Compose
 public import VCVio.OracleComp.QueryTracking.WriterCost.Map
-import Mathlib.Algebra.Group.Pi.Lemmas
 
 /-!
 # Exact source counts of signature components

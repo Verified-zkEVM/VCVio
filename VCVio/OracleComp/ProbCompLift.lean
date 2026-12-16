@@ -11,7 +11,7 @@ public import PolyFun.Control.Monad.Measure.SemanticsVia
 public import VCVio.EvalDist.Defs.Measure.Core
 public import ToMathlib.MeasureTheory.Measure.GiryMonad
 public import PolyFun.Control.Monad.Hom
-import VCVio.EvalDist.Monad.Measure
+import Mathlib.Tactic.Lemma
 
 /-!
 # Runtimes for Security Experiments

@@ -8,7 +8,6 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import Mathlib.LinearAlgebra.BilinearMap
-import Mathlib.Algebra.Module.Torsion.Free
 
 /-! # BLS signatures in the random oracle model
 

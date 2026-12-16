@@ -7,7 +7,8 @@ Authors: Oleksandr Vovkotrub
 module
 
 public import VCVio.CryptoFoundations.Fischlin.Defs
-import Mathlib.Tactic.GRewrite
+import Std.Do.Triple.SpecLemmas
+import Mathlib.Tactic.Lemma
 
 /-!
 # Fischlin Transform: Query-Cost Accounting

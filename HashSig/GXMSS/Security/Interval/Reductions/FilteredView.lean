@@ -6,8 +6,6 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.SplicedView
-import HashSig.GXMSS.Security.Auxiliary.ChainSelection
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 import VCVio.OracleComp.EvalDist.Sum
 
 /-!

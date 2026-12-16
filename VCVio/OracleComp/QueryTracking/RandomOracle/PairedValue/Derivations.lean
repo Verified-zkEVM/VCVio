@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
 # Paired public and private words in the ideal derivation game

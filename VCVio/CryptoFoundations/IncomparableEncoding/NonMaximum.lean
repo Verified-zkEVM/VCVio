@@ -6,7 +6,7 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.CryptoFoundations.IncomparableEncoding.Basic
-import Lean.Elab.Tactic.Omega
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Nonmaximum outputs and nontrivial codes

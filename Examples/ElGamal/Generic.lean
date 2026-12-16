@@ -8,7 +8,6 @@ module
 public import Examples.ElGamal.Basic
 public import VCVio.CryptoFoundations.GroupModel.GenericDDH
 public import VCVio.CryptoFoundations.GroupModel.Virtualize
-import Mathlib.Data.List.GetD
 
 /-! # Unconditional generic one-time security of ElGamal
 

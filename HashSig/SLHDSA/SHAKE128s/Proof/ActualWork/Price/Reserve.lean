@@ -8,7 +8,6 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Price.Average
 public import HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Price.Cache
-import VCVio.OracleComp.EvalDist.Sum
 
 /-!
 # Remaining work after paying for weak keys

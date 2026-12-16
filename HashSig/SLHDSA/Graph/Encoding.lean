@@ -6,7 +6,6 @@ Authors: Tom Wambsgans, Alexander Hicks
 
 module
 public import HashSig.SLHDSA.Graph.Structure
-import Mathlib.Tactic.NormNum
 
 /-!
 # Representability of structural graph addresses

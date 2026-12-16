@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ReadSet
 import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
-import VCVio.OracleComp.QueryTracking.RandomOracle.Commute
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!

@@ -6,7 +6,6 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Collision
-import Mathlib.Tactic.Ring
 
 /-! # Independent slopes under affine masking
 

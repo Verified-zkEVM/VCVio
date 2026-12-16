@@ -9,7 +9,6 @@ public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
-import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
 # PRF input-domain transport

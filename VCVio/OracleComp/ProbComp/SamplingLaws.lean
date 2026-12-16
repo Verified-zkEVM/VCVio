@@ -6,7 +6,6 @@ Authors: Matthias Meijers
 
 module
 public import VCVio.OracleComp.ProbCompLift
-import VCVio.OracleComp.EvalDist.Measure
 
 /-!
 # Sampling Laws for Runtimes

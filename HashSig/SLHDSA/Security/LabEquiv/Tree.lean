@@ -8,7 +8,6 @@ module
 
 public import HashSig.SLHDSA.Security.LabEquiv.Path
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.EqDistTriple
-import ToMathlib.Data.List.Forall2
 
 /-!
 # Honest and lab WOTS+, XMSS and FORS in the eager game

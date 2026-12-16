@@ -6,7 +6,6 @@ Authors: Matthias Meijers
 
 module
 public import HashSig.GXMSS.Interval.Filler.Basic
-import Mathlib.Data.Finset.Sort
 public import Mathlib.Order.Prod.Lex.Basic
 
 /-!

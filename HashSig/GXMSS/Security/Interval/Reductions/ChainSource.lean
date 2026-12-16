@@ -11,7 +11,6 @@ import all HashSig.GXMSS.Security.Interval.Reductions.SplicedView
 import all HashSig.GXMSS.Security.Interval.Reductions.FilteredView
 import HashSig.GXMSS.Security.Auxiliary.ChainSelection
 import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
-import VCVio.CryptoFoundations.SyncSignatureAlg
 import VCVio.EvalDist.Monad.UniformTable
 import VCVio.OracleComp.EvalDist.Sum
 

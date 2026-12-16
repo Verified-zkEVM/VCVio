@@ -7,9 +7,8 @@ Authors: Tom Wambsgans, Alexander Hicks
 module
 
 public import Mathlib.Probability.Independence.Integration
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.Lemma
 
 /-!
 # Finite independent power moments

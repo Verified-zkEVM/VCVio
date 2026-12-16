@@ -10,7 +10,7 @@ public import VCVio.EvalDist.Monad.Support
 public import ToMathlib.MeasureTheory.Integral.Quadratic
 public import ToCslib.MeasureTheory.Measure.Option
 public import ToMathlib.MeasureTheory.Measure.GiryMonad
-import Mathlib.MeasureTheory.Integral.Lebesgue.Sub
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Probability bounds for computation observations

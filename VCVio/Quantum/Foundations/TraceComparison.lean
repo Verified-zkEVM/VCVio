@@ -6,8 +6,7 @@ Authors: Alexander Hicks
 
 module
 public import QuantumFoundations.MatrixMap.Norm
-import Mathlib.Analysis.Matrix.Order
-import QuantumFoundations.ForMathlib.Analysis.Matrix.PosSemidef
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Trace comparisons for conjugation maps

@@ -13,7 +13,6 @@ public import VCVio.OracleComp.SimSemantics.Measure
 public import ToCslib.MeasureTheory.MeasurableSpace.Instances
 import VCVio.EvalDist.Monad.DependentTable
 import VCVio.EvalDist.Monad.Measure
-import VCVio.EvalDist.ProbabilityBounds
 import Mathlib.Logic.Equiv.Bool
 
 /-!

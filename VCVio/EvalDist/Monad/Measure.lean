@@ -10,7 +10,6 @@ public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.EvalDist.Monad.Support
 public import ToMathlib.MeasureTheory.Measure.IndependentDraws
 public import ToMathlib.MeasureTheory.Measure.Bounds
-import ToCslib.Probability.UniformOn
 
 /-!
 # Measure laws for bind

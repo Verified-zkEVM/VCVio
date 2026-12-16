@@ -7,7 +7,6 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.DelayedObservation
-import VCVio.EvalDist.Monad.UniformTable
 
 /-!
 # Merkle checkpoint and cache-reset counterexamples

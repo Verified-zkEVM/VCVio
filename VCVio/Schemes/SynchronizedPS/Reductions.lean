@@ -8,7 +8,6 @@ module
 public import VCVio.Schemes.SynchronizedPS.Adversary
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.WeightedTrace
 public import VCVio.CryptoFoundations.HardnessAssumptions.DLog11
-import Mathlib.Algebra.Module.Prod
 
 /-! # Three lazy discrete-log reductions for synchronized PS
 

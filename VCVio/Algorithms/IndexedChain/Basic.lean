@@ -6,7 +6,6 @@ Authors: Nicolas Consigny, Alexander Hicks, Matthias Meijers
 
 module
 public import PolyFun.Control.Monad.Hom
-import Lean.Elab.Tactic.Omega
 
 /-!
 # Position-dependent iteration

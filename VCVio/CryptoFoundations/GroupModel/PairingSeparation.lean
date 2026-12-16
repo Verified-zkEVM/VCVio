@@ -7,7 +7,6 @@ Authors: Quang Dao
 module
 public import VCVio.CryptoFoundations.GroupModel.PairingVariants
 public import VCVio.CryptoFoundations.GroupModel.GenericDDH
-import Mathlib.Algebra.Module.Torsion.Free
 
 /-! # Pairing signatures separate generic DDH problems
 

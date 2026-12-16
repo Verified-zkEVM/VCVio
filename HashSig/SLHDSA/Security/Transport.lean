@@ -15,8 +15,6 @@ public import VCVio.CryptoFoundations.SignatureAlg.WithPost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.JointPotential
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Redirect
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
-import HashSig.SLHDSA.Security.CacheDecomposition
-import HashSig.SLHDSA.Security.ComponentTraces
 
 /-!
 # Events of the deferred lab experiment on its final public cache

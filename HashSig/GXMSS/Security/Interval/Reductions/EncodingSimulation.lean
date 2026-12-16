@@ -7,8 +7,6 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Auxiliary.Interaction
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
-import VCVio.OracleComp.EvalDist.Sum
 
 /-!
 # Native interval encoding target collision simulation

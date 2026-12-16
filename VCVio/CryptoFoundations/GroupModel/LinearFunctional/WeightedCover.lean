@@ -6,7 +6,6 @@ Authors: Kobi Gurkan, Quang Dao
 
 module
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeightedExecution
-import VCVio.CryptoFoundations.GroupModel.LinearFunctional.FiniteLabels
 
 /-! # Finite covers for weighted interactions
 

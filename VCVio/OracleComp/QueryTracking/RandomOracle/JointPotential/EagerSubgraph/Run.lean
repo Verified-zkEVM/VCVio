@@ -7,7 +7,6 @@ Authors: VCVio Contributors
 module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.JointPotential.EagerSubgraph
-import Mathlib.Logic.Function.Basic
 
 /-!
 # Exact executions of a selected eager subgraph

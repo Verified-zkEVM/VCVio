@@ -7,7 +7,6 @@ Authors: Quang Dao
 module
 public import VCVio.Schemes.Proximity.Collision
 public import VCVio.Schemes.Proximity.Unforgeability
-import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-! # The direct Proximity game and its chronological presentation
 

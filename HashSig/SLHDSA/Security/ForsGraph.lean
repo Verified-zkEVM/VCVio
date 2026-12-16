@@ -7,7 +7,7 @@ Authors: Alexander Hicks
 module
 public import HashSig.SLHDSA.Graph.Fors.Program
 public import HashSig.SLHDSA.Security.GraphInput
-import HashSig.SLHDSA.Security.ProviderObservation
+import HashSig.SLHDSA.SecretProvider.Observation
 
 /-!
 # Canonical SHAKE interpretation of the effectful FORS graph

@@ -8,7 +8,6 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Availability
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SigningCore
-import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes
 
 /-!
 # Canonical signature dependence

@@ -8,7 +8,6 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
 public import VCVio.OracleComp.EvalDist.Sum
-import VCVio.EvalDist.ProbabilityBounds
 
 /-!
 # Charging an adaptive event to its expected potential

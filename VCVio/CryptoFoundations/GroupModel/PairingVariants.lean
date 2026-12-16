@@ -6,7 +6,6 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.GroupModel.MasterBound
-import Mathlib.Algebra.Module.Torsion.Free
 
 /-! # Type 1 and Type 2 pairing models
 

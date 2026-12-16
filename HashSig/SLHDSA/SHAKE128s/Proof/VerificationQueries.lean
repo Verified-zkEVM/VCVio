@@ -12,7 +12,6 @@ public import HashSig.SLHDSA.SHAKE128s.Generic.ExactQueryCount
 public import VCVio.OracleComp.QueryTracking.QueryBound.Exact.Sequence
 public import VCVio.OracleComp.QueryTracking.QueryBound.Exact.Cost
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
-import VCVio.OracleComp.QueryTracking.CostModel
 import HashSig.SLHDSA.SHAKE128s.Proof.ForsProgram
 import HashSig.SLHDSA.SHAKE128s.Proof.XmssRecovery
 

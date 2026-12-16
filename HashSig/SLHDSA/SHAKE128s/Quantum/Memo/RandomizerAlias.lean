@@ -15,7 +15,6 @@ import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
 import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Replay.VerifierClaims
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Overlay
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
-import VCVio.Quantum.Comp.HistoryEventHybrid
 
 /-!
 # Honest operations away from a randomizer slice

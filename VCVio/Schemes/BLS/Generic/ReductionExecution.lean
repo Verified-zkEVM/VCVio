@@ -9,7 +9,6 @@ module
 public import VCVio.Schemes.BLS.Generic.Cache
 public import VCVio.CryptoFoundations.GroupModel.PairingExecution
 import all VCVio.CryptoFoundations.GroupModel.Instances
-import VCVio.Schemes.BLS.Generic.ReductionPrograms
 
 /-! # Real execution of BLS extraction handlers
 

@@ -10,7 +10,6 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfi
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshAnswer
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
 public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
-import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
 # Bad answers from a cached oracle

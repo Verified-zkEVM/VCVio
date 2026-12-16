@@ -7,7 +7,6 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.Security.CoverageRun
-import VCVio.OracleComp.EvalDist.Sum
 import all VCVio.OracleComp.QueryTracking.RandomOracle.ClassIndexedTape
 import all VCVio.OracleComp.QueryTracking.RandomOracle.ClassIndexedTape.Position
 

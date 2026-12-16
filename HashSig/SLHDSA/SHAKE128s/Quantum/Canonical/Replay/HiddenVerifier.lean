@@ -13,7 +13,6 @@ import HashSig.SLHDSA.SHAKE128s.Proof.HonestProbes.Keygen
 import HashSig.SLHDSA.SHAKE128s.Proof.VerifierNaturality
 import VCVio.OracleComp.Coinductive.DynSystem
 import VCVio.OracleComp.QueryTracking.RandomOracle.FixedTrace
-import VCVio.OracleComp.QueryTracking.RunLog
 
 /-!
 # Fixed-table query witnesses for the wire verifier

@@ -8,8 +8,6 @@ module
 
 public import HashSig.SLHDSA.SHAKE128s.Proof.ActualWork.Coupling.Guarded
 public import HashSig.SLHDSA.Security.PrfKeyBound
-import HashSig.SLHDSA.Security.Transport
-import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
 # Probabilities of graph collisions and activated private-key clashes
