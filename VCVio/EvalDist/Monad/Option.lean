@@ -30,6 +30,8 @@ The same PolyFun file holds the laws for `OptionT.lift` and for `guard`, such as
 
 ## Main statements
 
+* `OptionT.prEvent_liftM_bind_mk` moves a lifted draw inside `OptionT.mk` so that a bound on
+  the underlying bind applies to the whole event.
 * `OptionT.prEvent_mk_bind_eq_one_of_support`: if `mx` is lossless and every continuation from a
   possible output of `mx` returns `some y` with `p y` true with probability one, then so does
   `OptionT.mk (mx >>= f)`.

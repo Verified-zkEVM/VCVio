@@ -41,10 +41,9 @@ fail with some probability.
   finitely many cached points, then still intertwines whole runs. A joint law of answer and mapped
   state at each query suffices.
 
-A stateful simulation from a sampled initial state satisfies an event with probability one
-whenever every possible output of the original computation satisfies it. This needs no property
-of the handler, because the possible outputs of the simulation are among those of the original
-computation.
+For handlers into `StateT σ ProbComp`, a positive event on an optional result gives a
+present output of the original computation satisfying the event. If every possible output
+is present and satisfies the event, the simulation satisfies it with probability one.
 
 ## Main definitions
 
@@ -72,6 +71,12 @@ computation.
 * `OracleComp.evalDistEq_simulateQ_run_map`: a deterministic state map that relates the query
   distributions of two handlers relates their run distributions.
 * `OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support`: the probability-one statement above.
+* `OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos` recovers a witness from a
+  positive event. `OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support` rules out an event
+  that no present source output satisfies.
+* For a fixed initial state, `OptionT.prEvent_mk_run'_eq_zero_of_forall_none` and
+  `OptionT.prEvent_mk_run'_eq_one_of_forall_isSome` give the successful mass when all
+  paths reject or all paths accept.
 -/
 
 public section
