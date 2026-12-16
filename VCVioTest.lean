@@ -13,9 +13,7 @@ public import VCVioTest.ComplementaryChecksum
 public import VCVioTest.Computability
 public import VCVioTest.CryptoFoundations.AsymmEncOneTime
 public import VCVioTest.CryptoFoundations.BR93Measure
-public import VCVioTest.CryptoFoundations.ComplexityAdapters
-public import VCVioTest.CryptoFoundations.ComplexityTactics
-public import VCVioTest.CryptoFoundations.ComputationalComplexitySoundness
+public import VCVioTest.CryptoFoundations.ComputationalComplexity
 public import VCVioTest.CryptoFoundations.DEMIndCpa
 public import VCVioTest.CryptoFoundations.DiscreteLogRelation
 public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
@@ -27,7 +25,6 @@ public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight
 public import VCVioTest.CryptoFoundations.MerkleTreeCacheRefinement
 public import VCVioTest.CryptoFoundations.MerkleTreeCostRefinement
-public import VCVioTest.CryptoFoundations.OracleClosure
 public import VCVioTest.CryptoFoundations.PRFDomainTransport
 public import VCVioTest.CryptoFoundations.PRFIdealHops
 public import VCVioTest.CryptoFoundations.PRFMultiKey
