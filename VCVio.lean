@@ -864,6 +864,8 @@ public import VCVio.Quantum.Oracle.Permutation.DuplexSplitDatabase
 public import VCVio.Quantum.Oracle.Permutation.DuplexSplitFlip
 public import VCVio.Quantum.Oracle.Permutation.DuplexSplitMean
 public import VCVio.Quantum.Oracle.Permutation.DuplexStateRestoration
+public import VCVio.Quantum.Oracle.Permutation.McDiarmid
+public import VCVio.Quantum.Oracle.Permutation.McDiarmidHoeffding
 public import VCVio.Quantum.Oracle.Permutation.Model
 public import VCVio.Quantum.Oracle.Permutation.RandomFunctionInTree
 public import VCVio.Quantum.Oracle.Permutation.RandomFunctionOrbit
