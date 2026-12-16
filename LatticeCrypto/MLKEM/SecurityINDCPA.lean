@@ -8,9 +8,8 @@ module
 public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.SecurityMLWE
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift
-public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTime
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTimeInterface
-public import VCVio.OracleComp.QueryTracking.QueryBound
+public import VCVio.OracleComp.QueryTracking.QueryBound.Exact
 
 /-!
 # IND-CPA security of the ideal K-PKE
@@ -68,15 +67,20 @@ each.
   queries, the IND-CPA advantage is at most the sum of these bounds over the step adversaries
   `AsymmEncAlg.IND_CPA_stepAdversary adversary k`, `k < q`.
 * `MLKEM.idealKPKE.keysReductionOpen_eval`, `MLKEM.idealKPKE.encReductionOpen_eval`: answering
-  the open code with `AsymmEncAlg.oneTimeINDCPAImpl`, `uniformSampleImpl` and
-  `MLKEM.idealKPKE.encryptNoiseImpl` gives the reductions.
+  the adversary queries with `AsymmEncAlg.oneTimeINDCPAImpl` and the bit with
+  `uniformSampleImpl` recovers the reductions. The key reduction uses
+  `MLKEM.idealKPKE.encryptNoiseImpl` for the noise. The encryption reduction accepts any noise
+  handler because it never queries that position (`MLKEM.idealKPKE.encReductionOpen_noNoise`).
+* `MLKEM.idealKPKE.keysReductionOpen_exactQueryCount`,
+  `MLKEM.idealKPKE.encReductionOpen_exactQueryCount`: every complete path makes four queries
+  in the key reduction and three in the encryption reduction.
 * `MLKEM.idealKPKE.keysReductionOpen_isTotalQueryBound`,
-  `MLKEM.idealKPKE.keysReductionOpen_isQueryBoundP_iff`: the open `keysReduction` makes at most
-  four queries and uses each capability exactly once.
-* `MLKEM.idealKPKE.encReductionOpen_isTotalQueryBound`,
-  `MLKEM.idealKPKE.encReductionOpen_isQueryBoundP_iff`: the open `encReduction` makes at most
-  three queries, uses the adversary's procedures and the hidden bit exactly once, and never
-  queries the noise.
+  `MLKEM.idealKPKE.encReductionOpen_isTotalQueryBound`: four and three are upper bounds
+  for every state type, including an empty one.
+* `MLKEM.idealKPKE.keysReductionOpen_isQueryBoundP_iff`,
+  `MLKEM.idealKPKE.encReductionOpen_isQueryBoundP_iff`: when the adversary's state type is
+  nonempty, the least budget for each capability is one, except that the encryption reduction
+  needs no noise queries.
 
 ## References
 
@@ -384,11 +388,13 @@ theorem IND_CPA_Advantage_le_sum
 
 /-! ## Query counts of the reductions
 
-Each reduction's body is also run as open code over `reductionSpec`: the one-time adversary
-interface `AsymmEncAlg.oneTimeINDCPASpec` summed with the reduction's own sampling, the hidden bit
-(`coinSpec`) and the encryption noise. Answering the interface with
-`AsymmEncAlg.oneTimeINDCPAImpl`, the hidden bit with `uniformSampleImpl` and the noise with
-`encryptNoiseImpl` gives back the reduction.
+Both reductions draw the hidden bit and ask the adversary to choose messages. The key
+reduction then draws the encryption noise. Both finish by asking the adversary to distinguish.
+These counts treat each procedure and each draw as one query to `reductionSpec`.
+
+If the adversary state type is empty, `chooseMessages` has no possible answer. Both reductions
+then have a tight upper bound of two queries and no complete path. In this case
+`OracleComp.QueryBound.ExactQueryCount` does not determine a unique count.
 -/
 
 /-- The oracle positions of the open reductions: the one-time adversary interface, the hidden bit,
@@ -450,68 +456,70 @@ procedures as oracle queries. -/
 theorem keysReductionOpen_eval (sample : TqMatrix params.k params.k × TqVec params.k) :
     simulateQ (AsymmEncAlg.oneTimeINDCPAImpl adv + uniformSampleImpl (spec := coinSpec) +
         encryptNoiseImpl params) (keysReductionOpen ring adv.State sample) =
-      keysReduction adv sample := by
-  rfl
+      keysReduction adv sample := rfl
 
-/-- Answering `encReductionOpen` with the adversary, a uniform bit and `encryptNoise` gives
-`encReduction`. -/
+/-- Answering `encReductionOpen` with the adversary and a uniform bit gives `encReduction`
+for any noise handler. -/
 @[simp]
 theorem encReductionOpen_eval
+    (noise : QueryImpl (Unit →ₒ (RqVec params.k × RqVec params.k × Rq)) ProbComp)
     (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
     simulateQ (AsymmEncAlg.oneTimeINDCPAImpl adv + uniformSampleImpl (spec := coinSpec) +
-        encryptNoiseImpl params) (encReductionOpen adv.State sample) =
-      encReduction adv sample := by
-  rfl
+        noise) (encReductionOpen adv.State sample) =
+      encReduction adv sample := rfl
+
+/-- Every complete path of the open `keysReduction` makes four queries. -/
+theorem keysReductionOpen_exactQueryCount (State : Type)
+    (sample : TqMatrix params.k params.k × TqVec params.k) :
+    QueryBound.ExactQueryCount (keysReductionOpen (encoding := encoding) ring State sample) 4 := by
+  repeat' first | constructor | intro
 
 /-- The open `keysReduction` makes at most four queries on every path. -/
 theorem keysReductionOpen_isTotalQueryBound (State : Type)
     (sample : TqMatrix params.k params.k × TqVec params.k) :
     IsTotalQueryBound (keysReductionOpen (encoding := encoding) ring State sample) 4 := by
-  change 0 < 4 ∧ ∀ _ : Bool, 0 < 4 - 1 ∧ ∀ _ : Message × Message × State, 0 < 4 - 1 - 1 ∧
-    ∀ _ : RqVec params.k × RqVec params.k × Rq, 0 < 4 - 1 - 1 - 1 ∧ ∀ _ : Bool, True
-  simp
+  repeat' first | exact Nat.succ_pos _ | constructor | intro
 
-/-- The open `keysReduction` uses each capability exactly once when the adversary state type is
-nonempty. -/
+/-- With a nonempty adversary state type, one is the least budget for each capability of
+the open `keysReduction`. -/
 theorem keysReductionOpen_isQueryBoundP_iff (State : Type) [Nonempty State]
     (sample : TqMatrix params.k params.k × TqVec params.k) (capability : ReductionCapability)
     (n : ℕ) :
     IsQueryBoundP (keysReductionOpen (encoding := encoding) ring State sample)
       (fun op => reductionCapability op = capability) n ↔ 1 ≤ n := by
-  let n₁ := if ReductionCapability.coin = capability then n - 1 else n
-  let n₂ := if ReductionCapability.adversary .chooseMessages = capability then n₁ - 1 else n₁
-  let n₃ := if ReductionCapability.noise = capability then n₂ - 1 else n₂
-  change ((¬ReductionCapability.coin = capability ∨ 0 < n) ∧ ∀ _ : Bool,
-      (¬ReductionCapability.adversary .chooseMessages = capability ∨ 0 < n₁) ∧
-      ∀ _ : Message × Message × State, (¬ReductionCapability.noise = capability ∨ 0 < n₂) ∧
-      ∀ _ : RqVec params.k × RqVec params.k × Rq,
-        (¬ReductionCapability.adversary .distinguish = capability ∨ 0 < n₃) ∧
-        ∀ _ : Bool, True) ↔ 1 ≤ n
-  rcases capability with (_ | _) | _ | _ <;> simp [n₁, n₂, n₃] <;> omega
+  change (_ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State,
+    _ ∧ ∀ _ : RqVec params.k × RqVec params.k × Rq, _ ∧ ∀ _ : Bool, True) ↔ _
+  rcases capability with (_ | _) | _ | _ <;> simp [reductionCapability, OracleSpec.query] <;> omega
+
+/-- Every complete path of the open `encReduction` makes three queries. -/
+theorem encReductionOpen_exactQueryCount (State : Type)
+    (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
+    QueryBound.ExactQueryCount (encReductionOpen (encoding := encoding) State sample) 3 := by
+  repeat' first | constructor | intro
 
 /-- The open `encReduction` makes at most three queries on every path. -/
 theorem encReductionOpen_isTotalQueryBound (State : Type)
     (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
     IsTotalQueryBound (encReductionOpen (encoding := encoding) State sample) 3 := by
-  change 0 < 3 ∧ ∀ _ : Bool, 0 < 3 - 1 ∧ ∀ _ : Message × Message × State, 0 < 3 - 1 - 1 ∧
-    ∀ _ : Bool, True
-  simp
+  repeat' first | exact Nat.succ_pos _ | constructor | intro
 
-/-- The open `encReduction` uses each capability other than the noise exactly once when the
-adversary state type is nonempty, and never queries the noise. -/
+/-- The open `encReduction` never queries the noise, for any adversary state type. -/
+theorem encReductionOpen_noNoise (State : Type)
+    (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
+    IsQueryBoundP (encReductionOpen (encoding := encoding) State sample)
+      (fun op => reductionCapability op = .noise) 0 := by
+  change _ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State, _ ∧ ∀ _ : Bool, True
+  simp [reductionCapability, OracleSpec.query]
+
+/-- With a nonempty adversary state type, the least budget for the open `encReduction` is
+one for each adversary procedure and the hidden bit, and zero for the noise. -/
 theorem encReductionOpen_isQueryBoundP_iff (State : Type) [Nonempty State]
     (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq))
     (capability : ReductionCapability) (n : ℕ) :
     IsQueryBoundP (encReductionOpen (encoding := encoding) State sample)
       (fun op => reductionCapability op = capability) n ↔ (capability ≠ .noise → 1 ≤ n) := by
-  let n₁ := if ReductionCapability.coin = capability then n - 1 else n
-  let n₂ := if ReductionCapability.adversary .chooseMessages = capability then n₁ - 1 else n₁
-  change ((¬ReductionCapability.coin = capability ∨ 0 < n) ∧ ∀ _ : Bool,
-      (¬ReductionCapability.adversary .chooseMessages = capability ∨ 0 < n₁) ∧
-      ∀ _ : Message × Message × State,
-        (¬ReductionCapability.adversary .distinguish = capability ∨ 0 < n₂) ∧
-        ∀ _ : Bool, True) ↔ (capability ≠ .noise → 1 ≤ n)
-  rcases capability with (_ | _) | _ | _ <;> simp [n₁, n₂] <;> omega
+  change (_ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State, _ ∧ ∀ _ : Bool, True) ↔ _
+  rcases capability with (_ | _) | _ | _ <;> simp [reductionCapability, OracleSpec.query] <;> omega
 
 end idealKPKE
 
