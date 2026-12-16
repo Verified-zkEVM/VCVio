@@ -181,8 +181,8 @@ open Lean Elab Command Meta SLHDSA.Refactor.R0
 
 namespace SLHDSA.Refactor.C2CompiledEnforcement
 
-/-- Losslessly shared literal kernel expressions and exact named proof relocation. -/
-private def frozenDag : String := r###"
+/-- Part one of the literal `frozenDag`. -/
+private def frozenDagOne : String := r###"
 {"nodes":[[1,"SLHDSA.SHAKE128s.ForsConcentration.poisson_load_","tail_sharper"],[1,
 "HashSig.SLHDSA.SHAKE128s.Proof.ForsConcentration","Sharper"],[0],[1,"theorem"],[0,3],[1,
 "app"],[1,"const"],[1,"str"],[1,"anonymous"],[0,8],[1,"LE"],[0,7,9,10],[1,"le"],[0,7,11,12]
@@ -323,6 +323,10 @@ private def frozenDag : String := r###"
 ,[0,758],[1,"SLHDSA.SHAKE128s.ForsConcentration.centeredLoad"],[0,52,52,61,61,180,180,474,
 558,559,561,760],[0,743,388,2,2,750,516,759,761,384,605],[1,"n"],[0,7,9,763],[0,39,764,51,
 63,182],[1,"HSub"],[0,7,9,766],[1,"hSub"],[0,7,767,768],[0,6,769,59],[0,5,770,182],[0,5,
+"###
+
+/-- Part two of the literal `frozenDag`. -/
+private def frozenDagTwo : String := r###"
 771,182],[0,5,772,182],[1,"instHSub"],[0,7,9,774],[0,6,775,16],[0,5,776,182],[1,"instSub"],
 [0,7,181,778],[0,6,779,2],[0,5,777,780],[0,5,773,781],[0,5,543,244],[0,5,199,783],[0,5,784,
 551],[0,5,782,785],[1,"ForsMoments"],[0,7,166,787],[1,"touchard"],[0,7,788,789],[0,6,790,2]
@@ -463,6 +467,10 @@ private def frozenDag : String := r###"
 "_proof_2"],[0,7,1343,1450],[0,6,1451,2],[0,5,695,1452],[0,5,693,1453],[0,5,644,1454],[0,5,
 1455,522],[0,5,644,1456],[0,5,1457,1434],[0,5,644,1458],[0,5,1459,1412],[0,5,644,1460],[0,
 5,1461,1408],[0,5,1449,1462],[0,123,1399,51,1402,1463],[0,5,1442,1464],[0,5,923,614],[0,5,
+"###
+
+/-- Part three of the literal `frozenDag`. -/
+private def frozenDagThree : String := r###"
 1407,1466],[0,5,627,1467],[1,"_proof_3"],[0,7,1343,1469],[0,6,1470,2],[0,5,658,1471],[0,5,
 656,1472],[0,5,644,1473],[0,5,1474,522],[0,5,644,1475],[0,5,1476,1434],[0,5,644,1477],[0,5,
 1478,1420],[0,5,644,1479],[0,5,1480,1408],[0,5,1468,1481],[0,5,627,1482],[0,5,199,1412],[0,
@@ -603,6 +611,10 @@ private def frozenDag : String := r###"
 39,1532,51,2086,2092],[1,"casesOn"],[0,7,62,2094],[0,6,2095,894],[0,5,923,244],[0,123,139,
 51,63,2097],[0,5,2096,2098],[0,5,2099,839],[0,5,522,1602],[0,5,2100,2101],[0,7,764,43],[0,
 7,2103,417],[0,7,2104,163],[0,7,2105,165],[0,7,2106,421],[0,7,2107,787],[0,40,2108,1951],
+"###
+
+/-- Part four of the literal `frozenDag`. -/
+private def frozenDagFour : String := r###"
 [0,7,2109,150],[0,7,2110,47],[2,85],[0,40,2111,2112],[0,123,2113,51,63,544],[0,5,2102,2114]
 ,[0,123,1540,51,2088,2115],[0,123,1536,51,1538,2116],[0,123,2051,51,63,2117],[0,123,1532,
 51,2086,2118],[0,2119],[1,"Nat.casesOn"],[0,61,61,1400,1400,102,102,2121,2082,2082,370,370,
@@ -744,6 +756,9 @@ private def frozenDag : String := r###"
 ,"roots":[387,482,510,563,747,762,802,855,1230,1372,1525,1736,1740,1744,1748,1749,1800,
 1825,1920,1941,2085,2556,2123,2206,2266,2274,2311,2336,2349,2360,2371,2376,2555]}
 "###
+
+/-- Losslessly shared literal kernel expressions and exact named proof relocation. -/
+private def frozenDag : String := frozenDagOne ++ frozenDagTwo ++ frozenDagThree ++ frozenDagFour
 
 /-- Decode only back-references to earlier literal nodes; string chunks concatenate exactly. -/
 private def frozenRows : Except String (Array Json) := do

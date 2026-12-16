@@ -81,6 +81,83 @@ theorem isTotalQueryBound_loggedAccountingBind_const_iff
         isTotalQueryBound_query_bind_iff, isTotalQueryBound_query_bind_iff]
       exact and_congr_right fun _ => forall_congr' fun response => ih response _ _
 
+/-- On a cache hit, the adaptive run logs the query with its cached answer and continues from the
+same cache. -/
+private theorem adaptivePrefixRunFrom_query_bind_of_some [DecidableEq Query]
+    (suffix : X → (Query →ₒ Y).QueryLog → OracleComp (Query →ₒ Y) R)
+    (query : Query) (next : Y → OracleComp (Query →ₒ Y) X)
+    {cache : (Query →ₒ Y).QueryCache} (log : (Query →ₒ Y).QueryLog) {response : Y}
+    (hresponse : cache query = some response) :
+    adaptivePrefixRunFrom suffix
+        ((liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y) >>= next) cache log =
+      adaptivePrefixRunFrom suffix (next response) cache (log ++ [⟨query, response⟩]) := by
+  simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+    cachingLoggingOracle.run_some hresponse, pure_bind]
+
+/-- On a cache miss, the adaptive run samples a response, caches and logs it, and continues. -/
+private theorem adaptivePrefixRunFrom_query_bind_of_none [DecidableEq Query]
+    (suffix : X → (Query →ₒ Y).QueryLog → OracleComp (Query →ₒ Y) R)
+    (query : Query) (next : Y → OracleComp (Query →ₒ Y) X)
+    {cache : (Query →ₒ Y).QueryCache} (log : (Query →ₒ Y).QueryLog)
+    (hnone : cache query = none) :
+    adaptivePrefixRunFrom suffix
+        ((liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y) >>= next) cache log =
+      (liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y) >>= fun response =>
+        adaptivePrefixRunFrom suffix (next response) (cache.cacheQuery query response)
+          (log ++ [⟨query, response⟩]) := by
+  simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+    cachingLoggingOracle.run_none hnone]
+  rfl
+
+/-- If `cache` has no collision and at most `cached` populated inputs, then caching a uniform
+response to `query` creates a collision, or the response lands in the finite set `target`, with
+probability at most `(cached + target.card) / |Y|`. -/
+private theorem evalDist_query_cacheHasCollision_or_mem_le
+    [DecidableEq Query] [Finite Y]
+    [MeasurableSpace Y] [DiscreteMeasurableSpace Y]
+    [EvalDistSemantics (OracleComp (Query →ₒ Y))]
+    {query : Query}
+    (hquery : 𝒟[(liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y)] =
+      ProbabilityTheory.uniformOn Set.univ)
+    {cache : (Query →ₒ Y).QueryCache} (hno : ¬ CacheHasCollision cache) {cached : ℕ}
+    (hcacheBound : ∃ keys : Finset Query, keys.card ≤ cached ∧
+      ∀ input, cache input ≠ none → input ∈ keys)
+    (target : Finset Y) :
+    𝒟[(liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y)]
+        {response | CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target} ≤
+      ((cached + target.card : ℕ) : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
+  classical
+  let : Fintype Y := Fintype.ofFinite Y
+  obtain ⟨keys, hkeysCard, hkeysMem⟩ := hcacheBound
+  rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf]
+  have hcollision := (OracleComp.card_responses_creating_cacheCollision_le
+    (t := query) hno hkeysMem).trans hkeysCard
+  have horCard :
+      (Finset.univ.filter fun response : Y =>
+        CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target).card ≤
+        cached + target.card := by
+    calc
+      _ ≤ (Finset.univ.filter fun response : Y =>
+              CacheHasCollision (cache.cacheQuery query response)).card +
+            (Finset.univ.filter fun response : Y => response ∈ target).card := by
+          refine (Finset.card_mono (b :=
+              (Finset.univ.filter fun response : Y =>
+                CacheHasCollision (cache.cacheQuery query response)) ∪
+              (Finset.univ.filter fun response : Y => response ∈ target)) ?_).trans
+            (Finset.card_union_le _ _)
+          intro response hresponse
+          simpa using hresponse
+      _ ≤ cached + target.card := by
+          exact Nat.add_le_add hcollision (by
+            have heq : (Finset.univ.filter fun response : Y =>
+                response ∈ target) = target := by ext; simp
+            exact le_of_eq (congrArg Finset.card heq))
+  calc
+    _ ≤ ((cached + target.card : ℕ) : ENNReal) / Fintype.card Y :=
+      ENNReal.div_le_div_right (by exact_mod_cast horCard) _
+    _ = _ := by
+      rw [← Nat.card_eq_fintype_card, ENNReal.div_eq_inv_mul, mul_comm]
+
 /-- **Online predictable-target adaptive-prefix bound.**
 
 The target set may change with the accumulated log, but its cardinality must be bounded from the
@@ -177,14 +254,7 @@ theorem measure_onlineAdaptivePrefixRunFrom_logged_le
       obtain ⟨hremaining, hnext⟩ := hqueryBound
       by_cases hhit : ∃ response, cache query = some response
       · obtain ⟨response, hresponse⟩ := hhit
-        have hrun : adaptivePrefixRunFrom (ι := Query) (Y := Y) (X := X) (R := R)
-            suffix ((liftM ((Query →ₒ Y).query query) :
-              OracleComp (Query →ₒ Y) _) >>= next) cache log =
-            adaptivePrefixRunFrom (ι := Query) (Y := Y) (X := X) (R := R)
-              suffix (next response) cache (log ++ [⟨query, response⟩]) := by
-          simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-            cachingLoggingOracle.run_some hresponse, pure_bind]
-        rw [hrun]
+        rw [adaptivePrefixRunFrom_query_bind_of_some suffix query next log hresponse]
         have hlogCache' : ∀ entry ∈ log ++ [⟨query, response⟩],
             cache entry.1 = some entry.2 := by
           exact QueryCache.log_consistent_append cache log query response hresponse hlogCache
@@ -203,61 +273,16 @@ theorem measure_onlineAdaptivePrefixRunFrom_logged_le
         · exact zero_le
       · push Not at hhit
         have hnone : cache query = none := Option.eq_none_iff_forall_ne_some.mpr hhit
-        have hrun : adaptivePrefixRunFrom (ι := Query) (Y := Y) (X := X) (R := R)
-            suffix ((liftM ((Query →ₒ Y).query query) :
-              OracleComp (Query →ₒ Y) _) >>= next) cache log =
-            (liftM ((Query →ₒ Y).query query) :
-              OracleComp (Query →ₒ Y) _) >>= fun response =>
-              adaptivePrefixRunFrom (ι := Query) (Y := Y) (X := X) (R := R)
-                suffix (next response) (cache.cacheQuery query response)
-                (log ++ [⟨query, response⟩]) := by
-          simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-            cachingLoggingOracle.run_none hnone]
-          rfl
-        rw [hrun]
+        rw [adaptivePrefixRunFrom_query_bind_of_none suffix query next log hnone]
         have hbad : 𝒟[(liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) _)]
             {response | CacheHasCollision (cache.cacheQuery query response) ∨
               response ∈ targets log} ≤
               ((cached + sharedExtractedLabelCountBound nodeBudget checkpointCount cached : ℕ) :
                 ENNReal) * cardY⁻¹ := by
-          classical
-          let : Fintype Y := Fintype.ofFinite Y
-          have htargets := htargetBound cached cache log hcacheBound hlogCache hcacheLog hgood
-          obtain ⟨keys, hkeysCard, hkeysMem⟩ := hcacheBound
-          rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf]
-          have hcollision := (OracleComp.card_responses_creating_cacheCollision_le
-            (t := query) hno hkeysMem).trans hkeysCard
-          have horCard :
-              (Finset.univ.filter fun response : Y =>
-                CacheHasCollision (cache.cacheQuery query response) ∨
-                  response ∈ targets log).card ≤
-                cached + sharedExtractedLabelCountBound nodeBudget checkpointCount cached := by
-            calc
-              _ ≤ (Finset.univ.filter fun response : Y =>
-                      CacheHasCollision (cache.cacheQuery query response)).card +
-                    (Finset.univ.filter fun response : Y =>
-                      response ∈ targets log).card := by
-                  refine (Finset.card_mono (b :=
-                      (Finset.univ.filter fun response : Y =>
-                        CacheHasCollision (cache.cacheQuery query response)) ∪
-                      (Finset.univ.filter fun response : Y =>
-                        response ∈ targets log)) ?_).trans
-                    (Finset.card_union_le _ _)
-                  intro response hresponse
-                  simpa using hresponse
-              _ ≤ cached + (targets log).card := by
-                  exact Nat.add_le_add hcollision (by
-                    have heq : (Finset.univ.filter fun response : Y =>
-                        response ∈ targets log) = targets log := by ext; simp
-                    exact le_of_eq (congrArg Finset.card heq))
-              _ ≤ cached + sharedExtractedLabelCountBound nodeBudget checkpointCount cached :=
-                Nat.add_le_add_left htargets cached
-          calc
-            _ ≤ ((cached + sharedExtractedLabelCountBound nodeBudget checkpointCount
-                cached : ℕ) : ENNReal) / Fintype.card Y :=
-              ENNReal.div_le_div_right (by exact_mod_cast horCard) _
-            _ = _ := by
-              rw [← Nat.card_eq_fintype_card, ENNReal.div_eq_inv_mul, mul_comm]
+          refine (evalDist_query_cacheHasCollision_or_mem_le (hquery query) hno hcacheBound
+            (targets log)).trans ?_
+          gcongr
+          exact htargetBound cached cache log hcacheBound hlogCache hcacheLog hgood
         have hcontinuation : ∀ response,
             ¬ (CacheHasCollision (cache.cacheQuery query response) ∨
               response ∈ targets log) →
