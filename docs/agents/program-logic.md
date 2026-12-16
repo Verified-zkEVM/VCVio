@@ -231,21 +231,13 @@ only when it mentions `simulateQ`.
    conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
    has and a probability goal does not, so the other routes still step each branch to the end. The
    finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
-   as it needs them, and instantiates hypotheses about the support of a sub-program. If some are
-   still open, `pvcgen` tries no later route, since the finish
-   has already simplified each condition, and runs only the finishing `simp` once on the goal as
-   stated, keeping each `have`; when it does not close the goal, the
-   conditions are left. That `simp` meets each program before core `vcgen` unfolds its reducible
-   definitions. A lemma that evaluates the program, such as a simp lemma for a one-message
-   protocol run that needs an instance on the protocol's reducible specification, may apply only
-   to the folded form: once the definition is unfolded, the default simp set can rewrite its body
-   first, and the instance is no longer found. `pvcgen?` suggests `pvcgen compute` for a goal that
-   this `simp` closes. On the support tests, where conditions remain, the later routes would cost
-   two to three times the `support` route itself, and the `simp` adds a half to three times its
-   cost. Where the `simp` closes the goal, `pvcgen compute` costs about half as much as plain
-   `pvcgen`, which first runs the `support` route. A route named
-   explicitly runs alone: `pvcgen support` tries nothing else, and `pvcgen compute` runs on a
-   support goal.
+   as it needs them, and instantiates hypotheses about the support of a sub-program.
+   When the first call in a bind has a head and arity in the simp index, `pvcgen` tries the
+   finishing `simp` before all of this. Primitive queries still go to core. An equation about a
+   one-message protocol run can require an instance on a reducible protocol specification that
+   `vcgen` would unfold. On other support goals it tries this simplification only if the support
+   route leaves conditions. If both attempts fail, the conditions remain. A simplification success
+   replays with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
 2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
    in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's

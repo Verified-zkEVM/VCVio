@@ -74,6 +74,13 @@ example (mx : m α) (my : m β) (p : α → Prop) (q : β → Prop) {bound : ENN
     (h : Pr{let x ← mx}[p x] * Pr{let y ← my}[q y] ≤ bound) :
     Pr{let x ← mx; let y ← my}[p x ∧ q y] ≤ bound := by grind
 
+-- A dependent event may have a constant rate only on the support of a failing prefix.
+example [MonadAttach m] [WeaklyLawfulMonadAttach m]
+    (mx : m α) (f : α → m β) (p : α → Prop) (q : α → β → Prop) (c : ENNReal)
+    (h : ∀ a ∈ support mx, Pr{let b ← f a}[q a b] = c) :
+    Pr{let a ← mx; let b ← f a}[p a ∧ q a b] = Pr{let a ← mx}[p a] * c :=
+  prEvent_bind_and_eq_mul_of_support mx f p q h
+
 example (source : m α) (f : α → m β) (p : β → Prop) :
     Pr{let y ← source >>= f}[p y] ^ 2 ≤
       Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=

@@ -107,6 +107,9 @@ section Conditionals
 
 variable {ι : Type} {spec : OracleSpec ι}
 
+set_option maxHeartbeats 900 in
+-- A query goes straight to core. Trying whole-goal simplification first costs over 1,400
+-- heartbeats here, compared with about 370 for the support route alone.
 theorem support_query_ite (t : spec.Domain) (f : spec.Range t → Bool) :
     ∀ r ∈ support (do
       let u ← (query t : OracleComp spec _)
@@ -287,6 +290,8 @@ theorem runRounds_proverMessage_support (msg : Bool) :
 
   [apply] pvcgen compute -/
 #guard_msgs in
+set_option maxHeartbeats 500 in
+-- The call has a simp rule. Stepping its bind first costs about 700 heartbeats instead of 230.
 theorem runRounds_proverMessage_support' (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by

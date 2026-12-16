@@ -211,6 +211,14 @@ handler and retains their bad-event state through `QueryImpl.extendState`. Its
 experiment, from empty list caches. The equality concerns replies and retained state; it makes
 no running-time claim about association-list lookup or the network schedule.
 
+## Independence of a fresh answer
+
+For a query after an adaptive computation, prove that every cache in the support of
+the run has no entry for the query. Then
+[`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
+factors a joint event on the preceding output and the answer. The answer can have any
+predicate on its type, and the initial cache may contain entries for other queries.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)

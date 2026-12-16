@@ -39,10 +39,9 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   optional or exceptional result is split by its constructors. The finish closes the conditions it
   can, and `grind`, which splits a disjunction only as it needs to, those that remain. If some are
   still open, `pvcgen` tries no later route, since the finish has already simplified
-  each condition. It tries only the finishing `simp` on the goal as stated, which meets each
-  program before core `vcgen` unfolds its reducible definitions, as a lemma that evaluates the
-  program may need, and otherwise leaves the conditions, with the program's bound variables named
-  as in the program.
+  each condition. It also tries the finishing `simp` once on the goal as stated. For a bind
+  starting with a call indexed by `simp`, it tries this first, while the call is visible.
+  On failure it leaves the conditions, with bound variables named as in the program.
 * **`triple`.** A triple, or a bound `pre ≤ wp oa post`, goes to core `vcgen` as it stands. A
   loop over `List.foldlM` without an invariant tries the goal's postcondition, and the
   postcondition of each hypothesis about the loop body, as the invariant.
@@ -946,6 +945,19 @@ def routeOrder : TacticM (List Route) := do
     return [.triple, .compute, .pointwise, .lower, .programs]
   return Route.all
 
+/-- Check only the head and arity of the first call in a bind. A simp equation may need
+its arguments simplified before it matches. Core can step primitive queries directly. -/
+def startsWithSimpRule (target : Expr) : MetaM Bool := do
+  let .forallE _ hyp _ _ := target | return false
+  let_expr Membership.mem _ _ _ s _ := hyp | return false
+  let some p := supportProgram? s | return false
+  unless p.isAppOfArity ``Bind.bind 6 do return false
+  let call := p.getArg! 4
+  let .const name _ := call.getAppFn | return false
+  if call.isAppOf ``HasQuery.query || call.isAppOf ``OracleSpec.query then return false
+  let rules ← getSimpTheorems
+  return rules.post.root.contains (.const name call.getAppNumArgs)
+
 /-- The routes on the main goal, in the order of `routeOrder`. Returns the replay text of the route
 that closed the goal, if one did, and otherwise the state of the first route that left one: the
 conditions of the `support` route or the evaluation of the `compute` route. When the `support`
@@ -954,6 +966,9 @@ route leaves conditions, the later routes are not tried: the finishing `simp` on
 left. -/
 def routes (inv? : Option Term) (args : Args) :
     TacticM (Option String × Option Tactic.SavedState) := do
+  let early := inv?.isNone && (← startsWithSimpRule (← getMainTarget))
+  if early then
+    if ← closes (simpAsStated args) then return (some "pvcgen compute", none)
   let mut left? := none
   for r in ← routeOrder do
     let (text?, l?) ← tryRoute r inv? args
@@ -965,8 +980,8 @@ def routes (inv? : Option Term) (args : Args) :
       -- routes would only simplify the whole goal again, at two to three times the cost of the
       -- route. Only the finishing `simp` on the goal as stated sees each program before core
       -- `vcgen` unfolds its reducible definitions.
-      if ← closes (simpAsStated args) then
-        return (some s!"pvcgen {Route.compute.keyword}", none)
+      unless early do
+        if ← closes (simpAsStated args) then return (some "pvcgen compute", none)
       return (none, left?)
   return (none, left?)
 
@@ -1153,10 +1168,9 @@ and `lower`:
 * `support`: `∀ x ∈ support oa, p x`, `∀ x ∈ finSupport oa, p x`, `∀ x, CanReturn oa x → p x`,
   `AllOutputs p oa` or `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading, stepped by core
   `vcgen`, with the support of each program that `vcgen` has no rule for, and with the code after
-  a conditional proved once for all its branches. When the finish and `grind` cannot
-  close every condition, `pvcgen` tries no other route, only the finishing `simp` on the goal as
-  stated, and otherwise leaves the conditions, with the program's bound variables named as in the
-  program.
+  a conditional proved once for all its branches. The finish and `grind` close the conditions. The
+  finishing `simp` also tries the goal as stated, before stepping a bind whose first call is indexed
+  by `simp` or after stepping other programs. If all of these fail, the conditions remain.
 * `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
   the postcondition of the goal, and that of each hypothesis about the loop body, as the
   invariant.
