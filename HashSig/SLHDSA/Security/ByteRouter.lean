@@ -371,8 +371,8 @@ noncomputable instance : DecidablePred (IsHonestKey vp core) := Classical.decPre
 variable {vp core}
 
 /-- The key of a node of the SLH-DSA graph is honest. -/
-theorem isHonestKey_nodeKey (κ : NodeKey core) : IsHonestKey vp core κ.1 :=
-  let ⟨a, ha, hk⟩ := κ.2
+theorem isHonestKey_nodeKey (κ : NodeKey core) : IsHonestKey vp core κ.val :=
+  let ⟨a, ha, hk⟩ := κ.property
   ⟨a, .inl ha, hk⟩
 
 /-- The key of the secret child of a ledger address is honest. -/
@@ -626,7 +626,7 @@ variable {vp : ValidatedParams} (core : CorePrimitives vp.params)
 
 /-- Structural cells contain honest secret-key derivations or graph nodes. -/
 @[expose] def StructuralCell : DeriveQuery core ⊕ NodeKey core → Prop
-  | .inl (.inl k) => IsHonestKey vp core k.1
+  | .inl (.inl k) => IsHonestKey vp core k.val
   | .inl (.inr _) => False
   | .inr _ => True
 

@@ -227,9 +227,9 @@ theorem ae_of_forall_mem_support (mx : m α) (p : α → Prop)
     (hp : MeasurableSet {x | p x}) (h : ∀ x ∈ support mx, p x) :
     ∀ᵐ x ∂𝒟[mx], p x := by
   rw [← WeaklyLawfulMonadAttach.map_attach (x := mx),
-    evalDist_map (MonadAttach.attach mx) measurable_subtype_coe,
-    ae_map_iff measurable_subtype_coe.aemeasurable hp]
-  exact Filter.Eventually.of_forall fun x ↦ h x.1 x.2
+    evalDist_map (MonadAttach.attach mx) measurable_subtypeVal,
+    ae_map_iff measurable_subtypeVal.aemeasurable hp]
+  exact Filter.Eventually.of_forall fun x ↦ h x.val x.property
 
 /-- A measurable event containing no possible output has zero successful mass. -/
 theorem apply_eq_zero_of_disjoint_support (mx : m α) {event : Set α}

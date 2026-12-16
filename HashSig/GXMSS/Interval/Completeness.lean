@@ -94,7 +94,7 @@ theorem completePerKey_isActive [SampleableType H] [SampleableType R] [Decidable
   rw [successMass_eq_one_sub_pow_isActive hash enc K I ks
     (consistent_of_mem_support_keygen hash I ks
       (((scheme hash enc K I).generated_probComp_iff_mem_support ks).mp hks)) ep hactive]
-  exact tsub_le_tsub_left (pow_le_pow_left' (he ks.2.complete.seed msg ep) K) 1
+  exact tsub_le_tsub_left (pow_le_pow_left (he ks.2.complete.seed msg ep) K) 1
 
 /-- The joint form of `completePerKey_isActive`. -/
 theorem complete_isActive [SampleableType H] [SampleableType R] [DecidableEq H]

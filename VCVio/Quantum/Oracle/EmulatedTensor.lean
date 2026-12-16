@@ -153,7 +153,7 @@ omit [Fintype P] [DecidableEq P] in
 `i`. -/
 theorem restrict_eq_restrict_iff (i : P) (x x' : ∀ j, In j) :
     ((fun j : {j // j ≠ i} ↦ x j) = fun j : {j // j ≠ i} ↦ x' j) ↔ ∀ j, j ≠ i → x j = x' j :=
-  ⟨fun h j hj ↦ congrFun h ⟨j, hj⟩, fun h ↦ funext fun j ↦ h j j.2⟩
+  ⟨fun h j hj ↦ congrFun h ⟨j, hj⟩, fun h ↦ funext fun j ↦ h j j.property⟩
 
 /-- **The entries of the tensor-product unitary** are those of `∑ᵢ |i⟩⟨i| ⊗ U_i ⊗ 1`: zero
 unless the indices agree and the registers of the other ports agree, and otherwise the entry of

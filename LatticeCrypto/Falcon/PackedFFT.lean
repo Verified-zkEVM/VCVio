@@ -61,7 +61,7 @@ theorem coord_pack (a b : Vector ℝ (2 ^ k)) (i : Fin (2 ^ k)) :
     coord (pack a b) i = ⟨a.get i, b.get i⟩ := by
   simp [coord]
 
-theorem get_eq_getElem {n : ℕ} (v : Vector ℝ n) (i : Fin n) : v.get i = v[i.1] := rfl
+theorem get_eq_getElem {n : ℕ} (v : Vector ℝ n) (i : Fin n) : v.get i = v[i.val] := rfl
 
 /-- Two packed FFT polynomials with the same coordinates are equal. -/
 theorem ext_coord {a b : RealFFTPoly k} (h : ∀ j, coord a j = coord b j) : a = b := by
@@ -119,18 +119,18 @@ end RealFFTPoly
 
 /-- The value at `exp(θ · I)` of the real polynomial with coefficient function `f`. -/
 noncomputable def evalAngle {n : ℕ} (f : Fin n → ℝ) (θ : ℝ) : ℂ :=
-  ∑ m : Fin n, (f m : ℂ) * Complex.exp (((m.1 : ℝ) * θ : ℝ) * I)
+  ∑ m : Fin n, (f m : ℂ) * Complex.exp (((m.val : ℝ) * θ : ℝ) * I)
 
 theorem sum_univ_two_mul {M : Type*} [AddCommMonoid M] {n N : ℕ} (h : n = 2 * N)
     (g : Fin n → M) :
-    ∑ m, g m = ∑ i : Fin N, (g ⟨2 * i.1, by omega⟩ + g ⟨2 * i.1 + 1, by omega⟩) := by
+    ∑ m, g m = ∑ i : Fin N, (g ⟨2 * i.val, by omega⟩ + g ⟨2 * i.val + 1, by omega⟩) := by
   subst h
   let g' : ℕ → M := fun m => if hm : m < 2 * N then g ⟨m, hm⟩ else 0
   have h1 : ∑ m : Fin (2 * N), g m = ∑ m ∈ Finset.range (2 * N), g' m := by
     rw [← Fin.sum_univ_eq_sum_range]
     apply Finset.sum_congr rfl
     intro m _
-    simp [g', m.2]
+    simp [g', m.isLt]
   have h2 : ∀ K, ∑ m ∈ Finset.range (2 * K), g' m =
       ∑ i ∈ Finset.range K, (g' (2 * i) + g' (2 * i + 1)) := by
     intro K
@@ -142,14 +142,14 @@ theorem sum_univ_two_mul {M : Type*} [AddCommMonoid M] {n N : ℕ} (h : n = 2 * 
   rw [h1, h2, ← Fin.sum_univ_eq_sum_range]
   apply Finset.sum_congr rfl
   intro i _
-  have h1 : 2 * i.1 < 2 * N := by omega
-  have h2 : 2 * i.1 + 1 < 2 * N := by omega
+  have h1 : 2 * i.val < 2 * N := by omega
+  have h2 : 2 * i.val + 1 < 2 * N := by omega
   simp [g', h1, h2]
 
 theorem evalAngle_two_mul {n N : ℕ} (h : n = 2 * N) (f : Fin n → ℝ) (θ : ℝ) :
-    evalAngle f θ = evalAngle (fun i : Fin N => f ⟨2 * i.1, by omega⟩) (2 * θ) +
+    evalAngle f θ = evalAngle (fun i : Fin N => f ⟨2 * i.val, by omega⟩) (2 * θ) +
       Complex.exp ((θ : ℂ) * I) *
-        evalAngle (fun i : Fin N => f ⟨2 * i.1 + 1, by omega⟩) (2 * θ) := by
+        evalAngle (fun i : Fin N => f ⟨2 * i.val + 1, by omega⟩) (2 * θ) := by
   unfold evalAngle
   rw [sum_univ_two_mul h, Finset.sum_add_distrib, Finset.mul_sum]
   congr 1
@@ -189,8 +189,8 @@ theorem evalAngle_add_two_pi {n : ℕ} (f : Fin n → ℝ) (θ : ℝ) :
   apply Finset.sum_congr rfl
   intro i _
   congr 1
-  rw [show ((((i.1 : ℝ) * (θ + 2 * Real.pi) : ℝ)) : ℂ) * I =
-      (((i.1 : ℝ) * θ : ℝ) : ℂ) * I + (i.1 : ℂ) * (2 * (Real.pi : ℂ) * I) by push_cast; ring,
+  rw [show ((((i.val : ℝ) * (θ + 2 * Real.pi) : ℝ)) : ℂ) * I =
+      (((i.val : ℝ) * θ : ℝ) : ℂ) * I + (i.val : ℂ) * (2 * (Real.pi : ℂ) * I) by push_cast; ring,
     Complex.exp_add, Complex.exp_nat_mul_two_pi_mul_I, mul_one]
 
 /-! ## Root angles are roots of `X^n + 1` -/
@@ -233,8 +233,8 @@ theorem evalAngle_negacyclicConvCoeff {n : ℕ} (a b : Fin n → ℝ) (θ : ℝ)
     push_cast
     ring
   have hEn : E n = -1 := hθ
-  change ∑ m : Fin n, ((LatticeCrypto.negacyclicConvCoeff a b m : ℝ) : ℂ) * E m.1 =
-    (∑ m : Fin n, (a m : ℂ) * E m.1) * ∑ m : Fin n, (b m : ℂ) * E m.1
+  change ∑ m : Fin n, ((LatticeCrypto.negacyclicConvCoeff a b m : ℝ) : ℂ) * E m.val =
+    (∑ m : Fin n, (a m : ℂ) * E m.val) * ∑ m : Fin n, (b m : ℂ) * E m.val
   rw [Finset.sum_mul_sum]
   simp only [LatticeCrypto.negacyclicConvCoeff, Complex.ofReal_sum, Finset.sum_mul]
   rw [Finset.sum_comm, Fintype.sum_prod_type]
@@ -243,30 +243,30 @@ theorem evalAngle_negacyclicConvCoeff {n : ℕ} (a b : Fin n → ℝ) (θ : ℝ)
   apply Finset.sum_congr rfl
   intro j _
   have hn : 0 < n := Fin.pos i
-  set t : Fin n := ⟨(i.1 + j.1) % n, Nat.mod_lt _ hn⟩ with ht
-  set s : ℝ := if i.1 + j.1 < n then a i * b j else -(a i * b j) with hs
+  set t : Fin n := ⟨(i.val + j.val) % n, Nat.mod_lt _ hn⟩ with ht
+  set s : ℝ := if i.val + j.val < n then a i * b j else -(a i * b j) with hs
   have hterm : ∀ m : Fin n,
-      ((if (i.1 + j.1) % n = m.1 then s else 0 : ℝ) : ℂ) * E m.1 =
-        if m = t then (s : ℂ) * E t.1 else 0 := by
+      ((if (i.val + j.val) % n = m.val then s else 0 : ℝ) : ℂ) * E m.val =
+        if m = t then (s : ℂ) * E t.val else 0 := by
     intro m
     by_cases hm : m = t
     · subst hm
       simp [ht]
-    · have : (i.1 + j.1) % n ≠ m.1 := fun h => hm (Fin.ext h.symm)
+    · have : (i.val + j.val) % n ≠ m.val := fun h => hm (Fin.ext h.symm)
       simp [this, hm]
   simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  by_cases hlt : i.1 + j.1 < n
-  · have ht' : t.1 = i.1 + j.1 := Nat.mod_eq_of_lt hlt
+  by_cases hlt : i.val + j.val < n
+  · have ht' : t.val = i.val + j.val := Nat.mod_eq_of_lt hlt
     rw [ht', hEmul]
     simp only [hs, ite_eq_left hlt]
     push_cast
     ring
   · rw [not_lt] at hlt
-    have ht' : t.1 = i.1 + j.1 - n := by
-      change (i.1 + j.1) % n = _
+    have ht' : t.val = i.val + j.val - n := by
+      change (i.val + j.val) % n = _
       rw [Nat.mod_eq_sub_mod hlt, Nat.mod_eq_of_lt (by omega)]
-    have hsplit : (a i : ℂ) * E i.1 * ((b j : ℂ) * E j.1) =
-        ((a i * b j : ℝ) : ℂ) * (E (i.1 + j.1 - n) * E n) := by
+    have hsplit : (a i : ℂ) * E i.val * ((b j : ℂ) * E j.val) =
+        ((a i * b j : ℝ) : ℂ) * (E (i.val + j.val - n) * E n) := by
       rw [← hEmul, Nat.sub_add_cancel hlt, hEmul]
       push_cast
       ring
@@ -288,27 +288,27 @@ noncomputable def ofCoeffs : (k : ℕ) → (Fin (2 * 2 ^ k) → ℝ) → RealFFT
       pack (Vector.ofFn fun _ => f ⟨0, by norm_num⟩) (Vector.ofFn fun _ => f ⟨1, by norm_num⟩)
   | k + 1, f =>
       Primitives.mergeFFT
-        (ofCoeffs k fun i => f ⟨2 * i.1, by have := i.2; have := two_pow_succ_eq k; omega⟩)
-        (ofCoeffs k fun i => f ⟨2 * i.1 + 1, by have := i.2; have := two_pow_succ_eq k; omega⟩)
+        (ofCoeffs k fun i => f ⟨2 * i.val, by have := i.isLt; have := two_pow_succ_eq k; omega⟩)
+        (ofCoeffs k fun i => f ⟨2 * i.val + 1, by have := i.isLt; have := two_pow_succ_eq k; omega⟩)
 
 /-- The coefficients recovered from a packed FFT representation by the split recursion of the
 specification. -/
 noncomputable def toCoeffs : (k : ℕ) → RealFFTPoly k → (Fin (2 * 2 ^ k) → ℝ)
   | 0, v => fun i => v.get i
   | k + 1, v => fun i =>
-      if i.1 % 2 = 0 then
+      if i.val % 2 = 0 then
         toCoeffs k (Primitives.splitFFT v).1
-          ⟨i.1 / 2, by have := i.2; have := two_pow_succ_eq k; omega⟩
+          ⟨i.val / 2, by have := i.isLt; have := two_pow_succ_eq k; omega⟩
       else
         toCoeffs k (Primitives.splitFFT v).2
-          ⟨i.1 / 2, by have := i.2; have := two_pow_succ_eq k; omega⟩
+          ⟨i.val / 2, by have := i.isLt; have := two_pow_succ_eq k; omega⟩
 
 /-- **The packed FFT is an evaluation map.** Coordinate `j` at level `k` is the value of the
 polynomial at `exp(rootAngle k j · I)`. -/
 theorem coord_ofCoeffs : ∀ (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ) (j : Fin (2 ^ k)),
-    coord (ofCoeffs k f) j = evalAngle f (rootAngle k j.1)
+    coord (ofCoeffs k f) j = evalAngle f (rootAngle k j.val)
   | 0, f, j => by
-    have hj : j = ⟨0, by norm_num⟩ := Fin.ext (by have := j.2; simp at this; omega)
+    have hj : j = ⟨0, by norm_num⟩ := Fin.ext (by have := j.isLt; simp at this; omega)
     subst hj
     rw [ofCoeffs, coord_pack]
     unfold evalAngle
@@ -317,14 +317,14 @@ theorem coord_ofCoeffs : ∀ (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ) (j : Fin (2
     · simp
     · simp
   | k + 1, f, j => by
-    rcases Nat.even_or_odd' j.1 with ⟨i, hi | hi⟩
-    · have hi' : i < 2 ^ k := by have := j.2; have := two_pow_succ_eq k; omega
+    rcases Nat.even_or_odd' j.val with ⟨i, hi | hi⟩
+    · have hi' : i < 2 ^ k := by have := j.isLt; have := two_pow_succ_eq k; omega
       have hj : j = ⟨2 * i, by have := two_pow_succ_eq k; omega⟩ := Fin.ext hi
       rw [hj, ofCoeffs, coord_mergeFFT_even _ _ i hi', coord_ofCoeffs k, coord_ofCoeffs k,
         evalAngle_two_mul (n := 2 * 2 ^ (k + 1)) (N := 2 * 2 ^ k) (by ring)]
       simp only [rootAngle_two_mul, Primitives.splitAngle]
       rw [show 2 * (rootAngle k i / 2) = rootAngle k i by ring]
-    · have hi' : i < 2 ^ k := by have := j.2; have := two_pow_succ_eq k; omega
+    · have hi' : i < 2 ^ k := by have := j.isLt; have := two_pow_succ_eq k; omega
       have hj : j = ⟨2 * i + 1, by have := two_pow_succ_eq k; omega⟩ := Fin.ext hi
       rw [hj, ofCoeffs, coord_mergeFFT_odd _ _ i hi', coord_ofCoeffs k, coord_ofCoeffs k,
         evalAngle_two_mul (n := 2 * 2 ^ (k + 1)) (N := 2 * 2 ^ k) (by ring)]
@@ -338,7 +338,7 @@ theorem coord_ofCoeffs : ∀ (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ) (j : Fin (2
 theorem norm_coord_ofCoeffs_le (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ) (Z : ℝ) (hf : ∀ i, |f i| ≤ Z)
     (j : Fin (2 ^ k)) : ‖coord (ofCoeffs k f) j‖ ≤ 2 ^ (k + 1) * Z := by
   rw [coord_ofCoeffs, evalAngle]
-  calc _ ≤ ∑ m : Fin (2 * 2 ^ k), ‖(f m : ℂ) * exp ((((m : ℕ) : ℝ) * rootAngle k j.1 : ℝ) * I)‖ :=
+  calc _ ≤ ∑ m : Fin (2 * 2 ^ k), ‖(f m : ℂ) * exp ((((m : ℕ) : ℝ) * rootAngle k j.val : ℝ) * I)‖ :=
         norm_sum_le _ _
     _ ≤ ∑ _m : Fin (2 * 2 ^ k), Z := by
         apply Finset.sum_le_sum
@@ -355,7 +355,7 @@ theorem ofCoeffs_negacyclic (k : ℕ) (a b : Fin (2 * 2 ^ k) → ℝ) :
   apply ext_coord
   intro j
   rw [coord_mulFFT, coord_ofCoeffs, coord_ofCoeffs, coord_ofCoeffs,
-    evalAngle_negacyclicConvCoeff a b _ (exp_rootAngle k j.1)]
+    evalAngle_negacyclicConvCoeff a b _ (exp_rootAngle k j.val)]
 
 theorem ofCoeffs_add (k : ℕ) (a b : Fin (2 * 2 ^ k) → ℝ) :
     ofCoeffs k (fun m => a m + b m) = ofCoeffs k a + ofCoeffs k b := by
@@ -420,8 +420,8 @@ theorem toCoeffs_ofCoeffs : ∀ (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ), toCoeff
 /-- The coefficient function whose even coefficients are `a` and odd coefficients are `b`. -/
 def interleave {α : Type*} (k : ℕ) (a b : Fin (2 * 2 ^ k) → α) : Fin (2 * 2 ^ (k + 1)) → α :=
   fun i =>
-    if i.1 % 2 = 0 then a ⟨i.1 / 2, by have := i.2; have := two_pow_succ_eq k; omega⟩
-    else b ⟨i.1 / 2, by have := i.2; have := two_pow_succ_eq k; omega⟩
+    if i.val % 2 = 0 then a ⟨i.val / 2, by have := i.isLt; have := two_pow_succ_eq k; omega⟩
+    else b ⟨i.val / 2, by have := i.isLt; have := two_pow_succ_eq k; omega⟩
 
 theorem interleave_cast (k : ℕ) (a b : Fin (2 * 2 ^ k) → ℤ) :
     (fun i => ((interleave k a b i : ℤ) : ℝ)) =
@@ -460,7 +460,7 @@ theorem Primitives.ffSampling_support_ofCoeffs_of_samplerZ {p : Params} (prims :
     simp only [Primitives.ffSampling, mem_support_bind_iff, support_pure,
       Set.mem_singleton_iff] at hz
     obtain ⟨z₀Re, h₀, z₀Im, h₁, z₁Re, h₂, z₁Im, h₃, rfl⟩ := hz
-    refine ⟨fun i => if i.1 = 0 then z₀Re else z₀Im, fun i => if i.1 = 0 then z₁Re else z₁Im,
+    refine ⟨fun i => if i.val = 0 then z₀Re else z₀Im, fun i => if i.val = 0 then z₁Re else z₁Im,
       fun i => ?_, fun i => ?_, ?_, ?_⟩
     · dsimp only
       split_ifs

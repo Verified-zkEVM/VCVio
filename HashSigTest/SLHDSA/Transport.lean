@@ -46,7 +46,8 @@ open Classical in
 /-- The public cache holding the point of `firstStep` at `[x]`, answered `y`. -/
 noncomputable def missCache (pkSeed : core.PkSeed) (pos : LayerPosition vp)
     (i : Fin vp.params.len) (x y : core.Y) : (hashSpec core).QueryCache :=
-  (∅ : (hashSpec core).QueryCache).cacheQuery (.inl (.thash pkSeed (firstStep core pos i).1 [x])) y
+  (∅ : (hashSpec core).QueryCache).cacheQuery
+    (.inl (.thash pkSeed (firstStep core pos i).val [x])) y
 
 /-- Before the fill: the public miss, and no drawn cell. -/
 noncomputable def missState (pkSeed : core.PkSeed) (pos : LayerPosition vp)
@@ -77,7 +78,7 @@ theorem merge_fst_missState (hd : core.KeyDiscipline vp) (e : core.SkSeed ≃ co
     (i : Fin vp.params.len) (x y : core.Y) :
     ((secretEncoding core e pkSeed).merge s
       ((slhGraph core pkSeed).toSplitCache (missState core pkSeed pos i x y))).fst
-        (.thash pkSeed (firstStep core pos i).1 [x]) = some y := by
+        (.thash pkSeed (firstStep core pos i).val [x]) = some y := by
   refine (merge_fst_thash_of_childVals_ne hd.keySeparated fun h ↦ ?_).trans
     (QueryCache.cacheQuery_self _ _ _)
   have := (slhGraph core pkSeed).isSome_childVals_iff.1 (Option.isSome_of_eq_some h)
@@ -100,7 +101,7 @@ theorem conflict_filledState (hd : core.KeyDiscipline vp) (e : core.SkSeed ≃ c
     hd le_rfl (wotsChainAdrs_setHashAddress_mem_constructionAddresses pos i zero_lt_w_sub_one)
     (pathCell_zero_eq_secretCell core pos i) rfl
     (by rw [show core.adrsToKey ((wotsChainAdrs (wotsInstanceAdrs pos) i.val).setHashAddress 0) =
-        (firstStep core pos i).1 from rfl, merge_fst_missState core hd]; rfl)
+        (firstStep core pos i).val from rfl, merge_fst_missState core hd]; rfl)
     ((simulateQ_toPartialImpl_oracleSecret_merge (Adrs.isSecretKey_wotsSkAdrs _ _)).trans
       (QueryCache.cacheQuery_self _ _ _))
     (chain?_zero core _ pkSeed _ x 0)

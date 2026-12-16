@@ -125,7 +125,7 @@ lemma poissonLoads_real_singleton (bins : Nat) (counts : Fin bins → Nat) :
   simp_rw [poissonMeasure_real_singleton]
   norm_num only [NNReal.coe_ofNat]
   rw [Finset.prod_div_distrib, Finset.prod_mul_distrib, Finset.prod_const,
-    Finset.card_univ, Fintype.card_fin, Finset.prod_pow_eq_pow_sum, ← Real.exp_nat_mul]
+    Finset.card_univ, Fintype.card_fin, Finset.prod_pow_eq_pow_sum, ← Real.exp_natCast_mul]
   simp only [Nat.cast_prod]
   congr 2
   ring_nf

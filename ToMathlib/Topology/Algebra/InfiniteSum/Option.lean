@@ -23,7 +23,7 @@ lemma tsum_option {α β : Type*} [AddCommMonoid α] [TopologicalSpace α]
     ∑' x : Option β, f x = f none + ∑' x : β, f (some x) := by
   refine (Summable.tsum_eq_add_tsum_ite' none hf).trans ?_
   refine congr_arg (f none + ·) ?_
-  refine tsum_eq_tsum_of_ne_zero_bij (fun x ↦ some x.1) ?_ ?_ ?_
+  refine tsum_eq_tsum_of_ne_zero_bij (fun x ↦ some x.val) ?_ ?_ ?_
   · intro x y
     simp [SetCoe.ext_iff]
   · intro x

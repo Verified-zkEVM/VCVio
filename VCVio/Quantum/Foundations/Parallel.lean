@@ -62,7 +62,7 @@ def piWithMemory {ι : Type} [Fintype ι] [DecidableEq ι] (i : ι) (A D : QReg)
 @[simp]
 theorem pi_equiv_apply {ι : Type} [Fintype ι] [DecidableEq ι] (i : ι) (A : QReg)
     (x : ι → A) :
-    (pi i A).equiv x = (x i, fun j : {j : ι // j ≠ i} ↦ x j.1) :=
+    (pi i A).equiv x = (x i, fun j : {j : ι // j ≠ i} ↦ x j.val) :=
   rfl
 
 /-- Selecting a coordinate with memory keeps the same private memory in the selected part. -/
@@ -70,7 +70,7 @@ theorem pi_equiv_apply {ι : Type} [Fintype ι] [DecidableEq ι] (i : ι) (A : Q
 theorem piWithMemory_equiv_apply {ι : Type} [Fintype ι] [DecidableEq ι] (i : ι)
     (A D : QReg) (x : (ι → A) × D) :
     (piWithMemory i A D).equiv x =
-      ((x.1 i, x.2), fun j : {j : ι // j ≠ i} ↦ x.1 j.1) :=
+      ((x.1 i, x.2), fun j : {j : ι // j ≠ i} ↦ x.1 j.val) :=
   rfl
 
 end Subsystem
@@ -186,9 +186,9 @@ theorem lift_relabel_piWithMemory {ι : Type} [Fintype ι] [DecidableEq ι]
   intro x
   apply (Subsystem.piWithMemory i A D).equiv.injective
   simp only [Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.prodCongr_apply]
-  change ((e (x.1 i), x.2), fun j : {j : ι // j ≠ i} ↦ x.1 j.1) =
+  change ((e (x.1 i), x.2), fun j : {j : ι // j ≠ i} ↦ x.1 j.val) =
     (((piSlotEquiv i e x.1) i, x.2),
-      fun j : {j : ι // j ≠ i} ↦ piSlotEquiv i e x.1 j.1)
+      fun j : {j : ι // j ≠ i} ↦ piSlotEquiv i e x.1 j.val)
   apply Prod.ext
   · simp
   · funext j

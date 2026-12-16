@@ -55,7 +55,7 @@ theorem addProgram_realizes {Input : Type} (view : Input → Nat × Nat) (coordi
 /-- The one certified addition has one unit in its selected coordinate. -/
 theorem addProgram_costAtMost {Input : Type} (view : Input → Nat × Nat) (coordinate : Bool) :
     (addProgram view coordinate).CostAtMost (fun kind => if kind = coordinate then 1 else 0) :=
-  MeasuredProgram.costAtMost_of_runAdd_le _ _ (fun _ _ result => Subtype.ext result.2)
+  MeasuredProgram.costAtMost_of_runAdd_le _ _ (fun _ _ result => Subtype.ext result.property)
     (fun _ => by
       simp [addProgram, QueryImpl.withAddCost_apply]
       rfl)

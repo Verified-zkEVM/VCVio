@@ -46,7 +46,7 @@ variable {P : Type u} {k : Nat}
 
 /-- View a vector as a `Fin k → P` function. -/
 def toPi (v : PolyVec P k) : Fin k → P :=
-  fun i => v[i.1]
+  fun i => v[i.val]
 
 /-- Build a vector from a `Fin k → P` function. -/
 def ofPi (f : Fin k → P) : PolyVec P k :=
@@ -71,7 +71,7 @@ variable {P : Type u} {rows cols : Nat}
 
 /-- View a row-major matrix as a Mathlib `Matrix`. -/
 def toMatrix (A : PolyMatrix P rows cols) : Matrix (Fin rows) (Fin cols) P :=
-  fun i j => A[i.1][j.1]
+  fun i j => A[i.val][j.val]
 
 /-- Build a row-major matrix from a Mathlib `Matrix`. -/
 def ofMatrix (A : Matrix (Fin rows) (Fin cols) P) : PolyMatrix P rows cols :=

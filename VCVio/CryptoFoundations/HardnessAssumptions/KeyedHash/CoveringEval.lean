@@ -171,7 +171,7 @@ theorem weightedTargetCoverBound_mono {qs qs' qw qw' : ℕ} {w w' : ℝ≥0∞}
   have hc' : ((qs.choose (r - j) * qw.choose j * surjectionCount k r : ℕ) : ℝ≥0∞) ≤
       ((qs'.choose (r - j) * qw'.choose j * surjectionCount k r : ℕ) : ℝ≥0∞) := by
     exact_mod_cast hc
-  exact mul_le_mul' (mul_le_mul' hc' (pow_le_pow_left' hw j)) le_rfl
+  exact mul_le_mul' (mul_le_mul' hc' (pow_le_pow_left hw j)) le_rfl
 
 /-- The rational evaluator computes the weighted bound exactly: casting
 `weightedTargetCoverEval h a k qs qw w` to `ℝ≥0∞` gives

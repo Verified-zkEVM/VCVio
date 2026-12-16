@@ -60,20 +60,20 @@ namespace RealFFTPoly
 
 /-- Real part of the `i`-th packed FFT coordinate. -/
 @[inline] def re {k : ℕ} (f : RealFFTPoly k) (i : Fin (2 ^ k)) : ℝ :=
-  f.get ⟨i.1, by omega⟩
+  f.get ⟨i.val, by omega⟩
 
 /-- Imaginary part of the `i`-th packed FFT coordinate. -/
 @[inline] def im {k : ℕ} (f : RealFFTPoly k) (i : Fin (2 ^ k)) : ℝ :=
-  f.get ⟨i.1 + 2 ^ k, by omega⟩
+  f.get ⟨i.val + 2 ^ k, by omega⟩
 
 /-- Pack real and imaginary parts into Falcon's FFT layout. -/
 @[inline] def pack {k : ℕ}
     (rePart imPart : Vector ℝ (2 ^ k)) : RealFFTPoly k :=
   Vector.ofFn fun j =>
-    if h : j.1 < 2 ^ k then
-      rePart.get ⟨j.1, h⟩
+    if h : j.val < 2 ^ k then
+      rePart.get ⟨j.val, h⟩
     else
-      imPart.get ⟨j.1 - 2 ^ k, by omega⟩
+      imPart.get ⟨j.val - 2 ^ k, by omega⟩
 
 end RealFFTPoly
 
@@ -164,7 +164,7 @@ coordinates `(2i, 2i+1)` form the pair `f(ωᵢ), f(-ωᵢ)` with `ωᵢ = exp(s
 the split/merge recursion a consistent evaluation map (`RealFFTPoly.re_ofCoeffs`), and it is the
 implementation order of Falcon's `fpoly_split_fft` and `fpoly_merge_fft`. -/
 @[inline] noncomputable def splitAngle {k : ℕ} (i : Fin (2 ^ k)) : ℝ :=
-  rootAngle k i.1 / 2
+  rootAngle k i.val / 2
 
 /-- Hash a message using the verification-key bytes derived from `pk`. -/
 @[inline] def hashToPointForPublicKey (pk : Rq p.n) (salt : Bytes 40) (msg : List Byte) :
@@ -197,18 +197,18 @@ This is the proof-level analogue of Falcon's `fpoly_split_fft`. -/
 noncomputable def splitFFT {k : ℕ}
     (f : RealFFTPoly (k + 1)) : FFTPair k :=
   let f₀Re : Vector ℝ (2 ^ k) := Vector.ofFn fun i =>
-    let aRe := RealFFTPoly.re f ⟨2 * i.1, by omega⟩
-    let bRe := RealFFTPoly.re f ⟨2 * i.1 + 1, by omega⟩
+    let aRe := RealFFTPoly.re f ⟨2 * i.val, by omega⟩
+    let bRe := RealFFTPoly.re f ⟨2 * i.val + 1, by omega⟩
     (aRe + bRe) / 2
   let f₀Im : Vector ℝ (2 ^ k) := Vector.ofFn fun i =>
-    let aIm := RealFFTPoly.im f ⟨2 * i.1, by omega⟩
-    let bIm := RealFFTPoly.im f ⟨2 * i.1 + 1, by omega⟩
+    let aIm := RealFFTPoly.im f ⟨2 * i.val, by omega⟩
+    let bIm := RealFFTPoly.im f ⟨2 * i.val + 1, by omega⟩
     (aIm + bIm) / 2
   let f₁Re : Vector ℝ (2 ^ k) := Vector.ofFn fun i =>
-    let aRe := RealFFTPoly.re f ⟨2 * i.1, by omega⟩
-    let aIm := RealFFTPoly.im f ⟨2 * i.1, by omega⟩
-    let bRe := RealFFTPoly.re f ⟨2 * i.1 + 1, by omega⟩
-    let bIm := RealFFTPoly.im f ⟨2 * i.1 + 1, by omega⟩
+    let aRe := RealFFTPoly.re f ⟨2 * i.val, by omega⟩
+    let aIm := RealFFTPoly.im f ⟨2 * i.val, by omega⟩
+    let bRe := RealFFTPoly.re f ⟨2 * i.val + 1, by omega⟩
+    let bIm := RealFFTPoly.im f ⟨2 * i.val + 1, by omega⟩
     let uRe := (aRe - bRe) / 2
     let uIm := (aIm - bIm) / 2
     let θ := splitAngle i
@@ -216,10 +216,10 @@ noncomputable def splitFFT {k : ℕ}
     let s := Real.sin θ
     uRe * c + uIm * s
   let f₁Im : Vector ℝ (2 ^ k) := Vector.ofFn fun i =>
-    let aRe := RealFFTPoly.re f ⟨2 * i.1, by omega⟩
-    let aIm := RealFFTPoly.im f ⟨2 * i.1, by omega⟩
-    let bRe := RealFFTPoly.re f ⟨2 * i.1 + 1, by omega⟩
-    let bIm := RealFFTPoly.im f ⟨2 * i.1 + 1, by omega⟩
+    let aRe := RealFFTPoly.re f ⟨2 * i.val, by omega⟩
+    let aIm := RealFFTPoly.im f ⟨2 * i.val, by omega⟩
+    let bRe := RealFFTPoly.re f ⟨2 * i.val + 1, by omega⟩
+    let bIm := RealFFTPoly.im f ⟨2 * i.val + 1, by omega⟩
     let uRe := (aRe - bRe) / 2
     let uIm := (aIm - bIm) / 2
     let θ := splitAngle i
@@ -238,7 +238,7 @@ root `ωᵢ = exp(splitAngle i · I)` we reconstruct the adjacent packed pair
 noncomputable def mergeFFT {k : ℕ}
     (f₀ f₁ : RealFFTPoly k) : RealFFTPoly (k + 1) :=
   let outRe : Vector ℝ (2 ^ (k + 1)) := Vector.ofFn fun i =>
-    let j : Fin (2 ^ k) := ⟨i.1 / 2, by omega⟩
+    let j : Fin (2 ^ k) := ⟨i.val / 2, by omega⟩
     let aRe := RealFFTPoly.re f₀ j
     let bRe₀ := RealFFTPoly.re f₁ j
     let bIm₀ := RealFFTPoly.im f₁ j
@@ -246,9 +246,9 @@ noncomputable def mergeFFT {k : ℕ}
     let c := Real.cos θ
     let s := Real.sin θ
     let bRe := bRe₀ * c - bIm₀ * s
-    if h : i.1 % 2 = 0 then aRe + bRe else aRe - bRe
+    if h : i.val % 2 = 0 then aRe + bRe else aRe - bRe
   let outIm : Vector ℝ (2 ^ (k + 1)) := Vector.ofFn fun i =>
-    let j : Fin (2 ^ k) := ⟨i.1 / 2, by omega⟩
+    let j : Fin (2 ^ k) := ⟨i.val / 2, by omega⟩
     let aIm := RealFFTPoly.im f₀ j
     let bRe₀ := RealFFTPoly.re f₁ j
     let bIm₀ := RealFFTPoly.im f₁ j
@@ -256,7 +256,7 @@ noncomputable def mergeFFT {k : ℕ}
     let c := Real.cos θ
     let s := Real.sin θ
     let bIm := bIm₀ * c + bRe₀ * s
-    if h : i.1 % 2 = 0 then aIm + bIm else aIm - bIm
+    if h : i.val % 2 = 0 then aIm + bIm else aIm - bIm
   RealFFTPoly.pack outRe outIm
 
 /-- Pointwise packed-complex multiplication of `ℓ` with the residual `(t₁ - z₁)`.

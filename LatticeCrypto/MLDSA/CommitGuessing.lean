@@ -60,25 +60,25 @@ preimage `r` of `h` is `highBitsShift h + LowBits r`, and `LowBits r` has center
 theorem natCard_highBits_fiber_le (hlaws : prims.Laws nttOps) (h : prims.High) :
     Nat.card {r : Rq // prims.highBits r = h} ≤ (2 * p.gamma2 + 1) ^ ringDegree := by
   have hbound : ∀ (r : {r : Rq // prims.highBits r = h}) (t : Fin ringDegree),
-      centeredRepr ((r.1 - prims.highBitsShift h).get t) ∈
+      centeredRepr ((r.val - prims.highBitsShift h).get t) ∈
         Finset.Icc (-(p.gamma2 : ℤ)) p.gamma2 := fun r t => by
-    have hdecomp := hlaws.high_low_decomp r.1
-    rw [r.2] at hdecomp
+    have hdecomp := hlaws.high_low_decomp r.val
+    rw [r.property] at hdecomp
     rw [sub_eq_of_eq_add' hdecomp.symm]
-    have hlow := hlaws.lowBits_bound r.1
+    have hlow := hlaws.lowBits_bound r.val
     rw [polyNorm_eq_cInfNorm] at hlow
     have hc := LatticeCrypto.cInfNorm_le_iff.mp hlow t
     exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
   let f : {r : Rq // prims.highBits r = h} →
       (Fin ringDegree → Finset.Icc (-(p.gamma2 : ℤ)) p.gamma2) :=
-    fun r t => ⟨centeredRepr ((r.1 - prims.highBitsShift h).get t), hbound r t⟩
+    fun r t => ⟨centeredRepr ((r.val - prims.highBitsShift h).get t), hbound r t⟩
   have hf : Function.Injective f := fun r r' hrr => by
-    have hcoeff : ∀ t, (r.1 - prims.highBitsShift h).get t =
-        (r'.1 - prims.highBitsShift h).get t := fun t => by
+    have hcoeff : ∀ t, (r.val - prims.highBitsShift h).get t =
+        (r'.val - prims.highBitsShift h).get t := fun t => by
       have hval := congrArg Subtype.val (congrFun hrr t)
-      rw [centeredRepr_intCast ((r.1 - prims.highBitsShift h).get t)]
-      rw [show centeredRepr ((r.1 - prims.highBitsShift h).get t) =
-        centeredRepr ((r'.1 - prims.highBitsShift h).get t) from hval]
+      rw [centeredRepr_intCast ((r.val - prims.highBitsShift h).get t)]
+      rw [show centeredRepr ((r.val - prims.highBitsShift h).get t) =
+        centeredRepr ((r'.val - prims.highBitsShift h).get t) from hval]
       exact (centeredRepr_intCast _).symm
     exact Subtype.ext (sub_left_injective (Poly.ext_get_eq hcoeff))
   refine (Nat.card_le_card_of_injective f hf).trans_eq ?_
@@ -119,7 +119,8 @@ theorem prEvent_sampleMaskVec_highBits_le [NeZero p.gamma1] (hlaws : prims.Laws 
     prims.highBits (F (boxDecode p.gamma1 a)) = h
   let g : S × Vector (Fin (2 * p.gamma1)) ringDegree →
       BoxSample p.l (2 * p.gamma1) × {r : Rq // prims.highBits r = h} :=
-    fun x => (upd x.1.1 x.2, ⟨F (boxDecode p.gamma1 x.1.1), (Finset.mem_filter.mp x.1.2).2⟩)
+    fun x => (upd x.1.val x.2,
+      ⟨F (boxDecode p.gamma1 x.1.val), (Finset.mem_filter.mp x.1.property).2⟩)
   have hg : Function.Injective g := by
     rintro ⟨⟨a, ha⟩, v⟩ ⟨⟨a', ha'⟩, v'⟩ hx
     simp only [g, Prod.mk.injEq, Subtype.mk.injEq] at hx

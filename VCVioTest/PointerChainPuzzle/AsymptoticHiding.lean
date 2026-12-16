@@ -100,7 +100,7 @@ theorem negligible_inv_card_bytes :
   refine negligible_of_le (fun lam => ?_) hdecay
   rw [card_bytes, ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos two_pos,
     ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat, ENNReal.inv_pow]
-  exact pow_le_pow_right_of_le_one' (ENNReal.inv_le_one.2 one_le_two) (by omega)
+  exact pow_le_pow_right_of_le_one (ENNReal.inv_le_one.2 one_le_two) (by omega)
 
 /-! ## The family -/
 

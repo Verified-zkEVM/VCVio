@@ -174,7 +174,7 @@ theorem resolve_native_blocks :
         (liftM (Native.query (.inr (.inl typed))) : OracleComp Native (H.Range typed))) ∧
     (∀ key : PrfKey FIPS205.core,
       resolveNative pkSeed secret (.inl (.inr (.inl key))) =
-        (liftM (Native.query (.inr (.inl (.inl (.thash pkSeed key.1 [secret.1]))))) :
+        (liftM (Native.query (.inr (.inl (.inl (.thash pkSeed key.val [secret.1]))))) :
           OracleComp Native FIPS205.core.Y)) ∧
     (∀ (salt : FIPS205.core.Y) (message : List Byte),
       resolveNative pkSeed secret (.inl (.inr (.inr (salt, message)))) =
@@ -321,7 +321,7 @@ theorem guarded_phase_query_square :
         (by simpa only [id_map] using blocks.1 n) rfl
     · exact nativeTransfer _ (.inr (.inl typed)) id
         (by simpa only [id_map] using blocks.2.1 typed) rfl
-    · exact nativeTransfer _ (.inr (.inl (.inl (.thash pkSeed key.1 [secret.1])))) id
+    · exact nativeTransfer _ (.inr (.inl (.inl (.thash pkSeed key.val [secret.1])))) id
         (by simpa only [id_map] using blocks.2.2.1 key) rfl
     · exact nativeTransfer _ (.inr (.inl (.inr ⟨secret.2, salt, message⟩))) id
         (by simpa only [id_map] using blocks.2.2.2.1 salt message) rfl

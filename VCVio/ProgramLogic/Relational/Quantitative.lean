@@ -212,17 +212,17 @@ theorem eRelWP_bind_le
   have hS : S.Countable :=
     ((PFunctor.FreeM.support_finite oa).prod (PFunctor.FreeM.support_finite ob)).countable
   have hcS : ∀ᵐ z ∂c.joint, z ∈ S := ae_mem_support_prod c
-  have hne (z : S) : Nonempty (Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2]) := by
-    have : IsProbabilityMeasure 𝒟[fa z.1.1] := ⟨evalDist_apply_univ_eq_one _⟩
-    have : IsProbabilityMeasure 𝒟[fb z.1.2] := ⟨evalDist_apply_univ_eq_one _⟩
+  have hne (z : S) : Nonempty (Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2]) := by
+    have : IsProbabilityMeasure 𝒟[fa z.val.1] := ⟨evalDist_apply_univ_eq_one _⟩
+    have : IsProbabilityMeasure 𝒟[fb z.val.2] := ⟨evalDist_apply_univ_eq_one _⟩
     exact ⟨Measure.Coupling.prod _ _⟩
   change ∫⁻ z, eRelWP (fa z.1) (fb z.2) post ∂c.joint ≤ _
   rw [lintegral_eq_tsum_of_ae_mem_countable hS hcS]
-  calc ∑' z : S, eRelWP (fa z.1.1) (fb z.1.2) post * c.joint {(z : α × β)}
-      = ∑' z : S, ⨆ d : Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2],
+  calc ∑' z : S, eRelWP (fa z.val.1) (fb z.val.2) post * c.joint {(z : α × β)}
+      = ∑' z : S, ⨆ d : Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2],
           (∫⁻ w, post w.1 w.2 ∂d.joint) * c.joint {(z : α × β)} :=
         tsum_congr fun z => ENNReal.iSup_mul ..
-    _ ≤ ⨆ D : ∀ z : S, Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2],
+    _ ≤ ⨆ D : ∀ z : S, Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2],
           ∑' z : S, (∫⁻ w, post w.1 w.2 ∂(D z).joint) * c.joint {(z : α × β)} :=
         ENNReal_tsum_iSup_le _
     _ ≤ eRelWP (oa >>= fa) (ob >>= fb) post := iSup_le fun D => ?_
@@ -243,7 +243,7 @@ theorem eRelWP_bind_le
   refine le_trans (le_of_eq ?_) (le_eRelWP_of_isCoupling post C)
   change _ = ∫⁻ w, post w.1 w.2 ∂(c.joint.bind j)
   rw [Measure.lintegral_bind hj hpost, lintegral_eq_tsum_of_ae_mem_countable hS hcS]
-  exact tsum_congr fun z => by simp only [j, dite_eq_left z.2]
+  exact tsum_congr fun z => by simp only [j, dite_eq_left z.property]
 
 /-- A quantitative cut for bind. The prefix must meet the lower bound for `cut`, and for
 each pair of prefix outputs the continuations must meet the bound specified by `cut`. -/

@@ -353,6 +353,6 @@ theorem failureMass_runWith_le_pow (runtime : ProbCompRuntime m)
     (δ : ℝ≥0∞) (h : failureMass runtime sample accept ≤ δ) (k : ℕ) :
     failureMass runtime (runWith sample accept k) id ≤ δ ^ k := by
   rw [failureMass_runWith_eq_pow runtime laws]
-  exact pow_le_pow_left' h k
+  exact pow_le_pow_left h k
 
 end VCVio.Algorithms.FirstSuccess

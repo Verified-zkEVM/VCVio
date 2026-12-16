@@ -462,7 +462,7 @@ variable {m : Type → Type v} [Monad m] [LawfulMonad m]
 
 /-- A bind factors through the attachment of its possible outputs. -/
 theorem bind_eq_attach_bind (mx : m α) (f : α → m β) :
-    mx >>= f = MonadAttach.attach mx >>= fun a ↦ f a.1 := by
+    mx >>= f = MonadAttach.attach mx >>= fun a ↦ f a.val := by
   conv_lhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [bind_map_left]
 
@@ -484,7 +484,7 @@ theorem prEvent_mono_of_support (mx : m α) (p q : α → Prop)
   conv_lhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   conv_rhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [prEvent_map, prEvent_map]
-  exact prEvent_mono _ _ _ fun a ha ↦ h a.1 a.2 ha
+  exact prEvent_mono _ _ _ fun a ha ↦ h a.val a.property ha
 
 /-- Events that agree on every possible output have equal probability. -/
 theorem prEvent_congr_of_support (mx : m α) (p q : α → Prop)
@@ -530,7 +530,7 @@ theorem prEvent_bind_le_of_forall_le_of_support (mx : m α) (f : α → m β) (q
     {ε : ℝ≥0∞} (h : ∀ a ∈ support mx, Pr{let y ← f a}[q y] ≤ ε) :
     Pr{let y ← mx >>= f}[q y] ≤ ε := by
   rw [bind_eq_attach_bind mx f]
-  exact prEvent_bind_le_of_forall_le _ _ q fun a ↦ h a.1 a.2
+  exact prEvent_bind_le_of_forall_le _ _ q fun a ↦ h a.val a.property
 
 /-- A comparison of continuation events on the possible outputs survives a common
 draw. -/
@@ -539,7 +539,7 @@ theorem prEvent_bind_mono_of_forall_le_of_support {γ : Type} (mx : m α) (f : �
     (h : ∀ a ∈ support mx, Pr{let y ← f a}[p y] ≤ Pr{let y ← g a}[q y]) :
     Pr{let y ← mx >>= f}[p y] ≤ Pr{let y ← mx >>= g}[q y] := by
   rw [bind_eq_attach_bind mx f, bind_eq_attach_bind mx g]
-  exact prEvent_bind_mono_of_forall_le _ _ _ p q fun a ↦ h a.1 a.2
+  exact prEvent_bind_mono_of_forall_le _ _ _ p q fun a ↦ h a.val a.property
 
 /-- A split of a continuation event into two other continuation events on the possible outputs
 survives a common draw. -/
@@ -549,7 +549,7 @@ theorem prEvent_bind_le_add_of_forall_le_of_support {γ δ : Type} (mx : m α) (
       Pr{let y ← f a}[p y] ≤ Pr{let y ← g a}[q y] + Pr{let y ← k a}[r y]) :
     Pr{let y ← mx >>= f}[p y] ≤ Pr{let y ← mx >>= g}[q y] + Pr{let y ← mx >>= k}[r y] := by
   rw [bind_eq_attach_bind mx f, bind_eq_attach_bind mx g, bind_eq_attach_bind mx k]
-  exact prEvent_bind_le_add_of_forall_le _ _ _ _ p q r fun a ↦ h a.1 a.2
+  exact prEvent_bind_le_add_of_forall_le _ _ _ _ p q r fun a ↦ h a.val a.property
 
 /-- **An event of a draw bounds an event after its continuation.** If `q` has probability one
 under `f a` for every `a ∈ support mx` satisfying `p`, then the probability of `p` under `mx` is
@@ -572,7 +572,7 @@ theorem le_prEvent_bind_of_forall_le_of_support (mx : m α) (hmx : Pr{let _ ← 
     (h : ∀ a ∈ support mx, ε ≤ Pr{let y ← f a}[q y]) :
     ε ≤ Pr{let y ← mx >>= f}[q y] := by
   rw [bind_eq_attach_bind mx f]
-  exact le_prEvent_bind_of_forall_le _ (by rwa [prEvent_true_attach]) _ q fun a ↦ h a.1 a.2
+  exact le_prEvent_bind_of_forall_le _ (by rwa [prEvent_true_attach]) _ q fun a ↦ h a.val a.property
 
 /-- The form of `prEvent_bind_le_prEvent_add_mul_prEvent_not` with its hypothesis only on
 `support mx`: if the continuation event has probability at most `ε` for every `a ∈ support mx`
@@ -583,8 +583,8 @@ theorem prEvent_bind_le_prEvent_add_mul_prEvent_not_of_support (mx : m α) (f : 
     (h : ∀ a ∈ support mx, ¬ p a → Pr{let y ← f a}[q y] ≤ ε) :
     Pr{let y ← mx >>= f}[q y] ≤ Pr{let a ← mx}[p a] + ε * Pr{let a ← mx}[¬ p a] := by
   rw [bind_eq_attach_bind mx f]
-  have := prEvent_bind_le_prEvent_add_mul_prEvent_not (MonadAttach.attach mx) (fun a ↦ f a.1)
-    (fun a ↦ p a.1) q fun a ha ↦ h a.1 a.2 ha
+  have := prEvent_bind_le_prEvent_add_mul_prEvent_not (MonadAttach.attach mx) (fun a ↦ f a.val)
+    (fun a ↦ p a.val) q fun a ha ↦ h a.val a.property ha
   refine this.trans (le_of_eq ?_)
   conv_rhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [prEvent_map, prEvent_map]
@@ -616,8 +616,9 @@ theorem prEvent_bind_le_prEvent_mul_of_forall_le_of_support (mx : m α) (f : α 
     (h₂ : ∀ a ∈ support mx, ¬ p a → Pr{let y ← f a}[q y] = 0) :
     Pr{let y ← mx >>= f}[q y] ≤ Pr{let a ← mx}[p a] * ε := by
   rw [bind_eq_attach_bind mx f]
-  refine (prEvent_bind_le_prEvent_mul_of_forall_le (MonadAttach.attach mx) (fun a ↦ f a.1)
-    (fun a ↦ p a.1) q (fun a ha ↦ h₁ a.1 a.2 ha) fun a ha ↦ h₂ a.1 a.2 ha).trans (le_of_eq ?_)
+  refine (prEvent_bind_le_prEvent_mul_of_forall_le (MonadAttach.attach mx) (fun a ↦ f a.val)
+    (fun a ↦ p a.val) q (fun a ha ↦ h₁ a.val a.property ha)
+    fun a ha ↦ h₂ a.val a.property ha).trans (le_of_eq ?_)
   conv_rhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [prEvent_map]
 
