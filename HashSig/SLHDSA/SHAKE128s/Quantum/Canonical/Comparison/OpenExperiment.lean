@@ -70,7 +70,7 @@ theorem rpow_inv_two_goodCellAverage_fullWireWinMass_le
     (goodCellAverage prf seed padding
       (fun setup => openWireWinMass a setup base memo)) ^ (2⁻¹ : ℝ) +
       (2 * ((q : ℝ≥0∞) * (q / 2 ^ 128)) ^ (2⁻¹ : ℝ) +
-        (3929 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)) := by
+        (Bridge.verifierCap / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)) := by
   let : MeasurableSpace (List HashOutput × WireLeaf B E) := ⊤
   let initial := a.initial.prod (SubState.basis ())
   let forge := fun leaf => (wireOutput B E leaf).1
@@ -106,16 +106,16 @@ theorem rpow_inv_two_goodCellAverage_fullWireWinMass_le
   have ht :
       ENNReal.ofReal (𝔼 cells : Cells, verifierHitMass QuantumGame.Address.bytes
         base memo .instruments (program a) [] initial forge ⟨prf, seed, (cells, padding)⟩) ≤
-      3929 / 2 ^ 128 := by
+      (Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128 := by
     have h := expect_verifierHitMass_le QuantumGame.Address.bytes base memo .instruments
       (program a) [] initial forge prf seed padding
     refine (ENNReal.ofReal_le_ofReal h).trans ?_
-    rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_div_of_pos (by positivity),
-      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
+    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_div_of_pos (by positivity),
+      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast]
     have htrace : ENNReal.ofReal initial.matrix.trace.re ≤ 1 := by
       exact (ENNReal.ofReal_le_ofReal initial.trace_re_le_one).trans_eq ENNReal.ofReal_one
     calc
-      _ ≤ (3929 : ℝ≥0∞) * (1 / 2 ^ 128) := by gcongr
+      _ ≤ (Bridge.verifierCap : ℝ≥0∞) * (1 / 2 ^ 128) := by gcongr
       _ = _ := by rw [one_div, div_eq_mul_inv]
   rw [heq]
   refine (rpow_inv_two_goodCellAverage_fullAccept_le QuantumGame.Address.bytes base memo
@@ -233,7 +233,7 @@ noncomputable def meanOpenWireWinMass (a : Adversary B E (PublicKeyCore FIPS205.
 /-- Root charge from the direct query cap and the stock verification cap. -/
 noncomputable def wireHiddenRootCharge (q : ℕ) : ℝ≥0∞ :=
   2 * ((q : ℝ≥0∞) * (q / 2 ^ 128)) ^ (2⁻¹ : ℝ) +
-    (3929 / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)
+    (Bridge.verifierCap / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ)
 
 /-- For a direct cap of at most `2 ^ 48`, the squared hidden-value charge is below `2⁻²⁹`. -/
 theorem wireHiddenRootCharge_sq_lt_at_benchmark {q : ℕ} (hq : q ≤ 2 ^ 48) :
@@ -245,9 +245,9 @@ theorem wireHiddenRootCharge_sq_lt_at_benchmark {q : ℕ} (hq : q ≤ 2 ^ 48) :
       _ = _ := by
         apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
         norm_num
-  have ht : (3929 : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ 2 := by
+  have ht : (Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128 ≤ (63 / 2 ^ 64 : ℝ≥0∞) ^ 2 := by
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
-    norm_num
+    norm_num [Bridge.verifierCap_eq]
   have hdroot := ENNReal.rpow_le_rpow hd (by norm_num : (0 : ℝ) ≤ 2⁻¹)
   have htroot := ENNReal.rpow_le_rpow ht (by norm_num : (0 : ℝ) ≤ 2⁻¹)
   have root_square (x : ℝ≥0∞) : (x ^ (2 : ℕ)) ^ (2⁻¹ : ℝ) = x := by

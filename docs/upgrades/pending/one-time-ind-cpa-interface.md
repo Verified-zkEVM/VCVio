@@ -12,12 +12,15 @@ to `AsymmEncAlg`. These declarations keep their short names:
 
 For example, use `AsymmEncAlg.oneTimeINDCPASpec` for `elGamalAsymmEnc.oneTimeINDCPASpec`.
 
-`AsymmEncAlg.oneTimeINDCPAImpl` takes a one-time adversary of any
-`encAlg : AsymmEncAlg ProbComp M PK SK C` and has no `gen` argument. Replace
-`elGamalAsymmEnc.oneTimeINDCPAImpl (gen := gen) adv` with `AsymmEncAlg.oneTimeINDCPAImpl adv`.
-In a file that uses the short names, add
-`open AsymmEncAlg (OneTimeINDCPACapability oneTimeINDCPASpec oneTimeINDCPAImpl)` to keep the
-short names.
+`AsymmEncAlg.oneTimeINDCPAImpl` takes a one-time adversary for any scheme
+`encAlg : AsymmEncAlg m M PK SK C` and answers queries in the same monad `m`.
+Drop the `gen` argument by replacing `elGamalAsymmEnc.oneTimeINDCPAImpl (gen := gen) adv`
+with `AsymmEncAlg.oneTimeINDCPAImpl adv`.
+To keep the short names, add
+`open AsymmEncAlg (OneTimeINDCPACapability oneTimeINDCPASpec oneTimeINDCPAImpl)`.
+
+`AsymmEncAlg.OneTimeINDCPACapability.profileCost` accepts an intrinsic cost type `ω : Type*`
+with just `[Zero ω]`.
 
 The ElGamal reduction profiles stay in `Examples.ElGamal.ReductionCost` under their old names,
 such as `elGamalAsymmEnc.OneTimeINDCPACapability.reductionTransform`.

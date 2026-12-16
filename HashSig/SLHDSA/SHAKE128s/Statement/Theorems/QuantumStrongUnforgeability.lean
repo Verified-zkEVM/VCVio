@@ -22,7 +22,7 @@ register `E`. The bound is uniform in both parameters.
 The cap `q` counts classical and coherent direct hash calls. The cap `s`
 counts classical signing attempts, including rejected requests.
 `QuantumGame.Program.Within` checks both caps over all continuations for
-every public key. The bound separately accounts for up to 3929 calls by
+every public key. The bound separately accounts for up to 3824 calls by
 the final verifier.
 
 ## Game definitions
@@ -92,13 +92,14 @@ theorem slhDsa_qrom_sufCma_le {B : ℕ} {E : QReg}
     (cap : ∀ pk, (a.main pk).Within q s) (hs : s ≤ 2 ^ 64) :
     QuantumGame.advantage a ≤
       ((ENNReal.ofReal (forsCoverageBound q s) +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+          (((3824 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
             2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+          3824 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
         2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
   refine (CanonicalOverlay.advantage_le_forgeryFrameFreshDigestMass a q s cap).trans ?_
-  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred]
+  rw [CanonicalOverlay.meanPrefixSeparatedFreshCoveredDigestMass_eq_deferred, Bridge.verifierCap_eq]
+  push_cast
   have mass := CanonicalOverlay.deferredFreshCoveredDigestMass_le_loadGuardEnvelope a cap hs
   gcongr
 
@@ -117,7 +118,7 @@ theorem slhDsa_qrom_sufCma_le_closed {B : ℕ} {E : QReg}
       Real.sqrt (2 * (20732504062 / 2 ^ 168) + 5 * (q : ℝ) / 2 ^ 219)) ^ 2 +
         (2 / 2 ^ 60 + reserve)
     let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
-    let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+    let verify := (3824 : ℝ≥0∞) / 2 ^ 128
     QuantumGame.advantage a ≤
       ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
           verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
@@ -135,9 +136,10 @@ The syntactic cap `2⁴⁸` counts classical and coherent direct hash calls with
 window. The cap `2⁶⁴` counts classical signing attempts, including rejected requests.
 Each classical block of the adversary proves `QuantumGame.Fits B`: every direct hash input
 has at most `B` bytes at every possible oracle and signing reply, including replies the
-honest signer never returns. A program that hashes a signing reply, or data derived from
-one, without first bounding its length is therefore outside the theorem. Checking the
-reply length before hashing restores a finite window.
+honest signer never returns. A block that hashes an entire successful signing reply
+without checking its length fails `Fits B` for every `B`. Only the hash input needs
+to fit the window. `QuantumGame.boundedEmbedding` checks the signing reply length and
+embeds any classical adversary while preserving its winning probability and both caps.
 See `slhDsa_qrom_sufCma_le_closed` for a formula at other budgets. -/
 theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
     (a : QuantumGame.Adversary B E (PublicKeyCore FIPS205.core)) {q s : ℕ}
@@ -156,14 +158,14 @@ theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
       _ = _ := by
         apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
         norm_num
-  have verifier : ((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 63 / 2 ^ 64 := by
+  have verifier : ((3824 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 63 / 2 ^ 64 := by
     apply root_le_of_le_sq
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     norm_num
   have aliases : ((s : ℝ≥0∞) + 1) / 2 ^ 128 ≤ (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128 := by
     gcongr
   have residual :
-      (1 / 2 ^ 33 + (63 / 2 ^ 64 + 1 / 2 ^ 15) ^ (2 : ℕ) + 3929 / 2 ^ 128 +
+      (1 / 2 ^ 33 + (63 / 2 ^ 64 + 1 / 2 ^ 15) ^ (2 : ℕ) + 3824 / 2 ^ 128 +
         (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 3 / 2 / 2 ^ 15 := by
     apply root_le_of_le_sq
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp

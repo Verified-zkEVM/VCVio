@@ -2,20 +2,22 @@ name: Writing
 
 # Advisory prose check. The checker reports suggestions as warning annotations and exits with
 # status 0 when it runs, even when it has suggestions. Checker errors and failures of its tests
-# fail the job. The same jobs warn about a title that does not follow CONTRIBUTING.md and note
-# changes under ToMathlib/, also without failing.
+# fail the job. The same workflow warns about a title that does not follow CONTRIBUTING.md and
+# notes changes under ToMathlib/, also without failing.
 #
 # The pull request title and body come from its author. Pass them to the scripts through
 # environment variables, and never interpolate them into a shell command.
 #
-# Both jobs run on every event, so a check on the current head is never skipped or cancelled.
-# They take about a minute, so the workflow has no concurrency group. An `edited` event can
-# change the base branch, which changes the prose to check, as well as the description.
+# Findings attach to the head commit, and every run on that commit adds its own copy. So each job
+# checks only what an event changed: a push checks the changed prose, a change of base checks the
+# prose against the new base, an edit of the title checks the title, and an edit of the body
+# checks the body. Marking a draft ready for review runs nothing. The jobs take about a minute,
+# so the workflow has no concurrency group and never cancels a check.
 
 on:
   # Pull requests, including a stacked one whose base is another pull request's branch.
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
@@ -23,6 +25,7 @@ permissions:
 jobs:
   prose:
     name: Check Changed Prose (advisory)
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     steps:
       # Check out the pull request head, not the merge commit, so that annotation lines match
@@ -71,8 +74,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: uv run --no-project --python 3.12 python scripts/check-writing.py --base "${BASE_SHA}" --github
 
-  description:
-    name: Check PR Description (advisory)
+  title:
+    name: Check PR Title (advisory)
+    if: >-
+      github.event.action == 'opened' || github.event.action == 'reopened'
+      || github.event.changes.title
     runs-on: ubuntu-latest
     steps:
       # The format is the Title section of CONTRIBUTING.md. The warning does not repeat the title,
@@ -86,6 +92,13 @@ jobs:
             echo "::warning title=PR title::Write the title as <type>(<optional scope>): <subject>, with a type from the Title section of CONTRIBUTING.md."
           fi
 
+  description:
+    name: Check PR Description (advisory)
+    if: >-
+      github.event.action == 'opened' || github.event.action == 'reopened'
+      || github.event.changes.body
+    runs-on: ubuntu-latest
+    steps:
       # Only the checker's command, its settings and vocabulary, and the PolyFun pin are needed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

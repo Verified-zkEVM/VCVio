@@ -197,17 +197,11 @@ Security notions, experiments, games, and advantages follow
 - DLog / CDH / DDH via HHS: `VCVio/CryptoFoundations/HardnessAssumptions/DiffieHellman.lean`
 - Cost model / polynomial time: `VCVio/OracleComp/QueryTracking/CostModel.lean`
 - Query cost / weighted expected cost: `VCVio/OracleComp/QueryTracking/QueryCost.lean`, `VCVio/OracleComp/QueryTracking/WriterCost.lean`
-- Quantitative realizability, syntactic resource traces, and generic polynomial resource
-  certificates:
-  `PolyFun/Realizability/Quantitative.lean`,
-  `PolyFun/Realizability/Quantitative/Resource.lean`
-- Strict backend-relative oracle PPT crypto facade:
+- Polynomial runs of oracle programs, and their rules for binds, calls, branches and loops:
+  `PolyFun/Realizability/PolyRun.lean`, `PolyFun/Realizability/Silent.lean`
+- Polynomial runs of families indexed by a security parameter:
   `VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean`
-- Proof-bearing oracle-handler closure seam:
-  `VCVio/CryptoFoundations/Asymptotics/OracleClosure.lean`
-- Conservative PPT certificate lookup:
-  `VCVio/CryptoFoundations/Asymptotics/ComplexityTactics.lean`
-- Syntactic ElGamal complexity canary:
+- Query counts of the open ElGamal reduction:
   `Examples/ElGamal/ComputationalComplexity.lean`
 - Asymptotic security games: `VCVio/CryptoFoundations/Asymptotics/Security.lean`
 - Negligible function algebra: `VCVio/CryptoFoundations/Asymptotics/Negligible.lean`
@@ -300,17 +294,18 @@ Each `Interop/` sub-project builds separately, in its own CI job.
 Test libraries and test executables are not part of the timed build; CI only
 times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
 
-CI keeps two caches: `.lake/packages`, keyed by `lean-toolchain` and `lake-manifest.json`, and
-the project's own `.lake/build`, which every `main` run saves and every run restores. Only `main`
-saves, so pull-request code never publishes a cache another run loads. The `Lint` job restores the
-same caches and builds the changed modules itself, so it runs alongside `Build Project`. Lake
-rebuilds a module when the content hash of its source or imports
-changes, so a restored build only saves work; it never changes a verdict. Lake replays the stored
-messages of modules it does not rebuild, so the warning budgets still see every warning. When a
+CI caches dependencies in `.lake/packages`, keyed by `lean-toolchain` and `lake-manifest.json`,
+and the project's own build in `.lake/build`. Only `Build Project` on `main` saves these caches.
+On nightly runs and manual runs with `clean_build`, `Build Project` skips restoring `.lake/build`.
+`Lint` and the kernel replay jobs still restore both caches. `Lint` builds changed modules
+alongside `Build Project`. The replay jobs wait for `Build Project` and run `lake build` for
+each root before replay.
+
+Lake rebuilds a module when the content hash of its source or imports changes. It replays stored
+messages for the other modules, so the warning budgets still see every warning. When a
 budget fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each
 warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
-any omitted lines. The
-nightly scheduled run, and a manual run with `clean_build`, skips the build cache.
+any omitted lines.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
 compares modules instead: `scripts/module_times.py` keeps the latest `Built <module> (<time>)` for
@@ -349,6 +344,17 @@ axiom. `uv run --no-project --python 3.12 python ./scripts/check-kernel-bypass.p
 checker, which rejects these routes in every Lean file the repository tracks, outside comments.
 Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
 builds the option name at run time.
+
+Scheduled and manually dispatched builds also run `lake env leanchecker --fresh` on `ToMathlib`,
+`VCVio`, `LatticeCrypto` and `Extern`. The checker reads the built oleans of each root and its
+imports and replays their declarations in a fresh kernel environment. Replay can catch errors
+that the axiom sweep misses when a declaration bypasses the kernel during compilation. Lean
+skips constants marked `unsafe` or `partial`. Each root has its own job, summary and elapsed
+time, so a failed root can be retried independently.
+
+`HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
+completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
+in either job does not fail the run.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
@@ -459,7 +465,7 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **LatticeCrypto layout and workflows**: [`docs/agents/lattice.md`](docs/agents/lattice.md)
 - **OracleComp / SubSpec / SimSemantics**: [`docs/agents/oracle-comp.md`](docs/agents/oracle-comp.md)
 - **Query tracking / weighted cost / expected runtime**: [`docs/agents/query-tracking.md`](docs/agents/query-tracking.md)
-- **Honest computational-complexity design and implementation status**:
+- **Polynomial time: the definition, how to prove it, and what it rules out**:
   [`docs/design/computational-complexity.md`](docs/design/computational-complexity.md)
 - **SLH-DSA algorithms, security theorems and validation**: [FIPS 205 source guide](docs/agents/slh-dsa.md)
 - **Probability reasoning (EvalDist, ProbComp)**: [`docs/agents/probability.md`](docs/agents/probability.md)

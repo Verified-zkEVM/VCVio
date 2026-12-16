@@ -19,8 +19,8 @@ adversary can be counted before the calls are instantiated by a concrete adversa
 
 ## Main definitions
 
-* `AsymmEncAlg.oneTimeINDCPASpec`: the oracle specification with one position per adversary
-  procedure.
+* `AsymmEncAlg.oneTimeINDCPASpec`: the oracle specification with two request constructors, one
+  for each adversary procedure. Each request includes the arguments to that procedure.
 * `AsymmEncAlg.OneTimeINDCPACapability`: the two procedures as capability names, with
   `AsymmEncAlg.OneTimeINDCPACapability.profileCost` charging each interface operation.
 * `AsymmEncAlg.oneTimeINDCPAImpl`: the interface answered by a concrete
@@ -52,7 +52,7 @@ inductive OneTimeINDCPACapability
 namespace OneTimeINDCPACapability
 
 /-- Structured resource charge assigned to each adversary-interface operation. -/
-@[expose] noncomputable def profileCost {ω : Type} [AddMonoid ω] {PK State C : Type} :
+@[expose] noncomputable def profileCost {ω : Type*} [Zero ω] {PK State C : Type} :
     OneTimeINDCPAOp PK State C → ResourceProfile ω OneTimeINDCPACapability
   | .chooseMessages _ => ResourceProfile.single chooseMessages
   | .distinguish _ _ => ResourceProfile.single distinguish
@@ -61,9 +61,10 @@ end OneTimeINDCPACapability
 
 /-- Implementation of the reified one-time IND-CPA interface using a concrete adversary. -/
 @[expose, simps]
-def oneTimeINDCPAImpl {M PK SK C : Type} {encAlg : AsymmEncAlg ProbComp M PK SK C}
+def oneTimeINDCPAImpl {m : Type → Type*} [Monad m] {M PK SK C : Type}
+    {encAlg : AsymmEncAlg m M PK SK C}
     (adv : IND_CPA_OneTime_Adversary encAlg) :
-    QueryImpl (oneTimeINDCPASpec M PK adv.State C) ProbComp where
+    QueryImpl (oneTimeINDCPASpec M PK adv.State C) m where
   toFun
   | .chooseMessages pk => adv.chooseMessages pk
   | .distinguish st c => adv.distinguish st c

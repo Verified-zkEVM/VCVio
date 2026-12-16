@@ -664,6 +664,29 @@ theorem evalWithAnswerFn_eq_of_allQueriesSatisfy {ans ans' : QueryImpl spec Id} 
     rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
       evalWithAnswerFn_liftM_query, hans t h.1, ih (ans' t) (h.2 _)]
 
+/-- Query predicates of a sequenced program hold for the continuation at every possible output
+of the first part. -/
+theorem AllQueriesSatisfy.of_bind_right
+    {oa : OracleComp spec α}
+    {f : α → OracleComp spec β}
+    {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
+    ∀ x ∈ support oa, AllQueriesSatisfy (f x) P := by
+  rw [allQueriesSatisfy_iff_allPathsSatisfy, allPathsSatisfy_bind_iff] at h
+  have h' : allOutputsSatisfyWhen (fun x => AllQueriesSatisfy (f x) P) (fun _ => Set.univ) oa :=
+    allPathsSatisfy_mono (fun _ _ => trivial)
+      (fun x hx => (allQueriesSatisfy_iff_allPathsSatisfy (f x) P).2 hx) (fun _ => subset_rfl) h
+  rwa [allOutputsSatisfyWhen_iff_reachableWhen, reachableWhen_univ_eq_support] at h'
+
+/-- Query predicates of a sequenced program hold for its first part. -/
+theorem AllQueriesSatisfy.of_bind_left
+    {oa : OracleComp spec α}
+    {f : α → OracleComp spec β}
+    {P : ι → Prop} (h : AllQueriesSatisfy (oa >>= f) P) :
+    AllQueriesSatisfy oa P := by
+  rw [allQueriesSatisfy_iff_allPathsSatisfy, allPathsSatisfy_bind_iff] at h
+  exact (allQueriesSatisfy_iff_allPathsSatisfy oa P).2
+    (allPathsSatisfy_mono (fun _ hq => hq) (fun _ _ => trivial) (fun _ => subset_rfl) h)
+
 end AllQueriesSatisfy
 
 section IsPerIndexQueryBound
