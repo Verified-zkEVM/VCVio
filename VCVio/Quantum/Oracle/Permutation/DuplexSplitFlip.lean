@@ -27,6 +27,12 @@ counting lemmas of `DuplexSplitDatabase.lean` feed.
   escaping prefix, but `D[x ↦ u]` has one of the two, then `cap u` is cyclic within `L` steps, or
   `u` is in `badOutputs … (newTargets …)`, or `Esc` holds for the unique `D`-valid prefix ending
   at `x`.
+* `Quantum.DuplexGrindingProtocol.replayRoundsAux_succ_eq_chainVec`: the bridge to the replay.
+  Group `j`'s challenge is `extractChallenge j (chainVec split f u (chainLen j))` with
+  `u = f (grpStartInput …)`, and its grinding check is `grindOk j _ (split u)`.
+  `escapeAt_iff_replay` states `EscapeAt` in terms of the replay, and `escapeAt_iff_mem_escapeSet`
+  says that it is membership of `chainVec` in `escapeSet`, the event that `IsRBREscapeBounded`
+  bounds.
 
 ## References
 
@@ -34,6 +40,8 @@ counting lemmas of `DuplexSplitDatabase.lean` feed.
 -/
 
 public section
+
+open scoped ENNReal
 
 namespace Quantum
 
@@ -269,6 +277,128 @@ theorem flip_imp_escapeAt {L : ℕ} {seedCaps : Finset Cap}
   P.flip_imp hL hshape hseed (P.escapeAt_coherent f) hnt hne hx hxnz u h
 
 end Flip
+
+/-! ### The bridge to the replay: `EscapeAt` is the event `IsRBREscapeBounded` bounds -/
+
+section Bridge
+
+theorem stepOfYs_ofFn (i : Fin k) (ctx : P.Context i.castSucc) (mn : P.Msg i × P.Nonce i)
+    (v : Fin (P.chainLen i) → Rate × Cap) :
+    P.stepOfYs i ctx mn (List.ofFn v) List.length_ofFn =
+      (P.extend i ctx mn.1 (P.extractChallenge i v), (v ⟨P.chainLen i - 1, by
+        have := P.chainLen_pos i; omega⟩).2, v ⟨0, P.chainLen_pos i⟩) := by
+  simp [stepOfYs, List.getElem_ofFn]
+
+/-- The input of group `i`'s first squeeze link in `groupStepFn`, written as `grpStartInput`. -/
+theorem groupStepFn_eq_chainVec {π f : S → S} (hπ : ∀ x ∈ zeroRate P.split, π x = f x)
+    (i : Fin k) (ctx : P.Context i.castSucc) (cap : Cap) (mn : P.Msg i × P.Nonce i) :
+    let x₀ := P.split.symm ((P.absorbGroup i ctx mn.1 mn.2).2,
+      duplexAbsorbBlocks P.split π (P.absorbGroup i ctx mn.1 mn.2).1 cap)
+    (P.groupStepFn π i ctx cap mn).1 =
+        P.extend i ctx mn.1 (P.extractChallenge i (chainVec P.split f (π x₀) (P.chainLen i))) ∧
+      (P.groupStepFn π i ctx cap mn).2.2 = P.split (π x₀) := by
+  intro x₀
+  have h : P.groupStepFn π i ctx cap mn =
+      P.stepOfYs i ctx mn (List.ofFn (chainVec P.split f (π x₀) (P.chainLen i)))
+        List.length_ofFn :=
+    P.stepOfYs_congr i ctx mn _ _ (duplexChain_eq_chainVec P.split hπ (P.chainLen_pos i) x₀)
+  rw [h, stepOfYs_ofFn]
+  refine ⟨rfl, ?_⟩
+  simp [chainVec]
+
+/-- **The bridge lemma.** Let `π` agree with `f` on zero-rate inputs, and let `u = π x`, where `x`
+is the start input of group `j` (`grpStartInput`). In the replay of `(stmt, moves)` along `π`, the
+context after group `j` extends the context before it by the challenge
+`extractChallenge j (chainVec split f u (chainLen j))` (Lemma A), and the grinding conjunct added
+by group `j` is `grindOk j (moves j).2 (split u)`. -/
+theorem replayRoundsAux_succ_eq_chainVec {π f : S → S} (hπ : ∀ x ∈ zeroRate P.split, π x = f x)
+    (stmt : Stmt) (moves : ∀ i : Fin k, P.Msg i × P.Nonce i) (j : ℕ) (hj : j + 1 ≤ k) :
+    let i : Fin k := ⟨j, hj⟩
+    let u := π (P.grpStartInput π stmt moves i)
+    (P.replayRoundsAux π stmt moves (j + 1) hj).1 =
+        P.extend i (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).1 (moves i).1
+          (P.extractChallenge i (chainVec P.split f u (P.chainLen i))) ∧
+      (P.replayRoundsAux π stmt moves (j + 1) hj).2.2 =
+        ((P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).2.2 &&
+          P.grindOk i (moves i).2 (P.split u)) := by
+  intro i u
+  have hx : P.split.symm ((P.absorbGroup i (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).1
+        (moves i).1 (moves i).2).2,
+      duplexAbsorbBlocks P.split π (P.absorbGroup i
+        (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).1 (moves i).1 (moves i).2).1
+        (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).2.1) =
+      P.grpStartInput π stmt moves i := by
+    simp [grpStartInput, grpBlocks, grpCap, i]
+  obtain ⟨h1, h2⟩ := P.groupStepFn_eq_chainVec hπ i
+    (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).1
+    (P.replayRoundsAux π stmt moves j (Nat.le_of_lt hj)).2.1 (moves i)
+  simp only [hx] at h1 h2
+  rw [replayRoundsAux_succ]
+  exact ⟨h1, by rw [h2]⟩
+
+open Classical in
+/-- The escape set of one round: the squeeze vectors `ys` that pass the grinding check on `ys 0`
+and leave the doomed set. `IsRBREscapeBounded ε*` says that, from a doomed `ctx`, this set has
+density at most `ε*` among all vectors. -/
+@[expose]
+noncomputable def escapeSet (i : Fin k) (ctx : P.Context i.castSucc) (m : P.Msg i)
+    (n : P.Nonce i) : Finset (Fin (P.chainLen i) → Rate × Cap) :=
+  Finset.univ.filter fun ys : Fin (P.chainLen i) → Rate × Cap ↦
+    P.grindOk i n (ys ⟨0, P.chainLen_pos i⟩) = true ∧
+      ¬ P.doomed i.succ (P.extend i ctx m (P.extractChallenge i ys))
+
+theorem mem_escapeSet {i : Fin k} {ctx : P.Context i.castSucc} {m : P.Msg i} {n : P.Nonce i}
+    {ys : Fin (P.chainLen i) → Rate × Cap} :
+    ys ∈ P.escapeSet i ctx m n ↔
+      P.grindOk i n (ys ⟨0, P.chainLen_pos i⟩) = true ∧
+        ¬ P.doomed i.succ (P.extend i ctx m (P.extractChallenge i ys)) := by
+  simp [escapeSet]
+
+/-- `IsRBREscapeBounded` is a density bound on `escapeSet`. -/
+theorem IsRBREscapeBounded.density_escapeSet {ε : ℝ≥0∞} (h : P.IsRBREscapeBounded ε) (i : Fin k)
+    {ctx : P.Context i.castSucc} (hd : P.doomed i.castSucc ctx) (m : P.Msg i) (n : P.Nonce i) :
+    ((P.escapeSet i ctx m n).card : ℝ≥0∞) /
+      Fintype.card (Fin (P.chainLen i) → Rate × Cap) ≤ ε :=
+  h i ctx hd m n
+
+/-- **`EscapeAt` is the event `IsRBREscapeBounded` bounds.** For a prefix at group `j`, the escape
+of `u` says that the prefix ends at the group's start block, that the context before the group is
+doomed, and that the squeeze vector `ys = chainVec split f u (chainLen j)` lies in the escape set
+of that context: `ys 0 = split u` passes grinding and the challenge extracted from `ys` leaves
+the doomed set. -/
+theorem escapeAt_iff_mem_escapeSet {f : S → S} {D : S → Option S} {s : Stmt}
+    {mv : ∀ i : Fin k, P.Msg i × P.Nonce i} {j : Fin k} {evs : List (ℕ × Rate)} {u : S} :
+    P.EscapeAt f D (Pfx.grp s mv j evs) u ↔
+      evsBlocks evs = P.grpBlocks (P.readOut f D) s mv j ∧
+      P.doomed j.castSucc (P.replayRoundsAux (P.readOut f D) s mv j.val j.isLt.le).1 ∧
+      chainVec P.split f u (P.chainLen j) ∈
+        P.escapeSet j (P.replayRoundsAux (P.readOut f D) s mv j.val j.isLt.le).1
+          (mv j).1 (mv j).2 := by
+  rw [mem_escapeSet, chainVec_zero _ _ _ (P.chainLen_pos j)]
+  simp only [EscapeAt]
+
+/-- **The bridge to the replay.** For a prefix that ends at group `j`'s start block, along the
+reading of `D`, with `u` the reading of the group's start input, `EscapeAt` is the statement about
+the replay of the claim: the context before group `j` is doomed, group `j`'s grinding check
+`grindOk j (moves j).2 (split u)` passes, and the context after group `j` is not doomed. The
+context after group `j` is built from `chainVec split f u (chainLen j)`
+(`replayRoundsAux_succ_eq_chainVec`). -/
+theorem escapeAt_iff_replay {f : S → S} {D : S → Option S} {s : Stmt}
+    {mv : ∀ i : Fin k, P.Msg i × P.Nonce i} {j : Fin k} {evs : List (ℕ × Rate)}
+    (hgs : (Pfx.grp s mv j evs : P.Pfx).IsGroupStart (P.readOut f D)) :
+    P.EscapeAt f D (Pfx.grp s mv j evs)
+        (P.readOut f D (P.grpStartInput (P.readOut f D) s mv j)) ↔
+      P.doomed j.castSucc (P.replayRoundsAux (P.readOut f D) s mv j.val j.isLt.le).1 ∧
+      P.grindOk j (mv j).2 (P.split (P.readOut f D (P.grpStartInput (P.readOut f D) s mv j))) =
+        true ∧
+      ¬ P.doomed j.succ (P.replayRoundsAux (P.readOut f D) s mv (j.val + 1) j.isLt).1 := by
+  have hπ : ∀ x ∈ zeroRate P.split, P.readOut f D x = f x := fun x hx ↦ P.readOut_zeroRate f D hx
+  have h := (P.replayRoundsAux_succ_eq_chainVec hπ s mv j.val j.isLt).1
+  have hgs' : evsBlocks evs = P.grpBlocks (P.readOut f D) s mv j := hgs
+  simp only [EscapeAt, hgs', true_and]
+  rw [h]
+
+end Bridge
 
 end DuplexGrindingProtocol
 
