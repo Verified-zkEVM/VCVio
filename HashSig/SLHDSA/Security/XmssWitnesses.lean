@@ -559,7 +559,7 @@ theorem findXmssWitness_isSome (valid : p.Valid) (prims : Primitives p) [Decidab
     (msg msg' : prims.Y) (sk : prims.SkSeed) (pk : prims.PkSeed) (adrs : Adrs) (hne : msg ≠ msg')
     (hroot : xmssPkFromSig prims idx sig msg pk adrs = xmssRoot prims sk pk adrs) :
     (findXmssWitness prims idx sig msg msg' sk pk adrs).isSome := by
-  rw [findXmssWitness]
+  simp only [findXmssWitness]
   split
   · rw [Option.isSome_map]
     exact findWotsWitness_isSome valid prims laws sig.wots msg

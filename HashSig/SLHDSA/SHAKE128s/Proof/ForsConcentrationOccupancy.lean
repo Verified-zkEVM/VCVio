@@ -180,7 +180,7 @@ lemma wordLoads_cons {bins requests : Nat} (head : Fin bins) (word : Fin request
     wordLoads (Fin.cons head word) = fun i => (if head = i then 1 else 0) + wordLoads word i := by
   classical
   funext i
-  simp [wordLoads, wordCounts, Fin.sum_univ_succ, Finsupp.single_apply]
+  simp [wordLoads, wordCounts, Fin.sum_univ_succ, Finsupp.single_apply, eq_comm]
 
 open scoped Classical in
 /-- The occupancy probability of an event is the fraction of words whose loads lie in it. -/

@@ -57,8 +57,8 @@ mass at most one. This is the bound that lets the algebra restrict to `Prob`. -/
 theorem μ_one_le {α : Type} (mx : m α) :
     MAlgOrdered.μ (mx >>= fun _ ↦ pure (1 : ENNReal)) ≤ 1 := by
   let : MeasurableSpace α := MeasurableSpace.comap (fun _ : α ↦ (1 : ENNReal)) inferInstance
-  exact Lower.wp_le_const mx measurable_const
-    (Filter.Eventually.of_forall fun _ ↦ le_rfl)
+  simpa only [MAlgOrdered.toWP_wp] using
+    Lower.wp_le_const mx measurable_const (Filter.Eventually.of_forall fun _ ↦ le_rfl)
 
 /-- The expectation algebra restricted to `Prob`: it sends `mx : m Prob` to the integral of the
 values of its output, which lies in `[0, 1]`. -/
@@ -90,6 +90,7 @@ values of `post`. -/
 theorem wp_val (mx : m α) (post : α → Prob) (epost : EStack⟨⟩) :
     (wp mx post epost).val =
       MAlgOrdered.μ (mx >>= fun a ↦ pure (post a).val) := by
+  rw [MAlgOrdered.toWPMonad_wp]
   change (MAlgOrdered.μ (Subtype.val <$> (mx >>= fun a ↦ pure (post a))) : ENNReal) = _
   simp only [map_bind, map_pure]
   rfl
@@ -97,8 +98,8 @@ theorem wp_val (mx : m α) (post : α → Prob) (epost : EStack⟨⟩) :
 /-- Pointwise bounded assertion comparisons are understood by generalized congruence. -/
 @[gcongr low]
 theorem wp_mono (mx : m α) {f g : α → Prob} (hfg : ∀ a, f a ≤ g a) (epost : EStack⟨⟩) :
-    wp mx f epost ≤ wp mx g epost :=
-  MAlgOrdered.μ_bind_pure_mono (l := Prob) mx hfg
+    wp mx f epost ≤ wp mx g epost := by
+  simpa only [MAlgOrdered.toWPMonad_wp] using MAlgOrdered.μ_bind_pure_mono (l := Prob) mx hfg
 
 /-- The value of `wp mx post` is the integral of the identity against the output measure of
 `(fun a ↦ (post a).val) <$> mx`. This form needs no measurable space on `α`. -/
@@ -114,8 +115,7 @@ the output measure. -/
 theorem wp_val_eq_lintegral (mx : m α) (post : α → Prob)
     (hpost : Measurable fun a ↦ (post a).val) :
     (wp mx post (Lean.Order.bot : EStack⟨⟩)).val = ∫⁻ a, (post a).val ∂𝒟[mx] := by
-  rw [wp_val]
-  exact Lower.wp_eq_lintegral mx _ hpost
+  rw [wp_val, ← Lower.wp_eq_lintegral mx _ hpost, MAlgOrdered.toWP_wp]
 
 /-- A constant postcondition `p` has weakest precondition `p` times the success mass of `mx`. -/
 theorem wp_const (mx : m α) (p : Prob) :

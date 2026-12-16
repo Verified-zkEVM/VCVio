@@ -82,7 +82,8 @@ theorem surjectionTable_eq (k r : ℕ) :
   induction r with
   | zero => rfl
   | succ r ih =>
-    rw [surjectionTable, ih, List.range_succ, List.map_append, List.map_singleton]
+    simp only [surjectionTable]
+    rw [ih, List.range_succ, List.map_append, List.map_singleton]
     congr 2
     rw [surjectionCount_eq_sub]
     congr 1

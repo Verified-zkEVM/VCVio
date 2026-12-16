@@ -172,8 +172,7 @@ theorem triple_sum_query_ite : ⦃ True ⦄ (do
       let c ← (UnifCoin.query (Sum.inr ()) : OracleComp UnifCoin _)
       if c = true then pure i.val else pure 0) ⦃ fun r => r ≤ 3 ⦄ := by
   vcgen
-  · exact Fin.is_le i
-  · omega
+  exact Fin.is_le i
 
 /-- A query lifted by `liftM`, a uniform draw brought in by the `SubSpec` coercion, and one
 brought in by `liftComp`. -/

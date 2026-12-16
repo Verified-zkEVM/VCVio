@@ -96,14 +96,13 @@ theorem μ_eq_lintegral (mx : m ENNReal) :
 of `post <$> mx`. This form needs no measurable space on `α`. -/
 theorem wp_eq_lintegral_map [LawfulMonad m] (mx : m α) (post : α → ENNReal) :
     wp mx post Lean.Order.bot = ∫⁻ y, y ∂𝒟[post <$> mx] := by
-  change MAlgOrdered.μ (mx >>= fun a => pure (post a)) = _
-  rw [bind_pure_comp]
-  exact μ_eq_lintegral _
+  rw [MAlgOrdered.toWP_wp, μ_eq_lintegral, bind_pure_comp]
 
 /-- Pointwise comparison of postconditions is understood by generalized congruence. -/
 @[gcongr low]
 theorem wp_mono (mx : m α) {f g : α → ENNReal} (hfg : ∀ x, f x ≤ g x) :
-    wp mx f Lean.Order.bot ≤ wp mx g Lean.Order.bot := MAlgOrdered.μ_bind_pure_mono mx hfg
+    wp mx f Lean.Order.bot ≤ wp mx g Lean.Order.bot := by
+  simpa only [MAlgOrdered.toWP_wp] using MAlgOrdered.μ_bind_pure_mono mx hfg
 
 variable [MeasurableSpace α]
 
@@ -113,8 +112,7 @@ theorem wp_eq_lintegral (mx : m α) (post : α → ENNReal) (hpost : Measurable 
     wp mx post Lean.Order.bot = ∫⁻ x, post x ∂𝒟[mx] := by
   have hf : Measurable (fun x ↦ 𝒟[(pure (post x) : m ENNReal)]) := by
     simpa only [evalDist_pure, Function.comp_def] using Measure.measurable_dirac.comp hpost
-  change MAlgOrdered.μ (mx >>= fun x ↦ pure (post x)) = _
-  rw [μ_eq_lintegral,
+  rw [MAlgOrdered.toWP_wp, μ_eq_lintegral,
     lintegral_evalDist_bind mx (fun x ↦ pure (post x)) hf (g := fun y ↦ y) measurable_id]
   simp
 

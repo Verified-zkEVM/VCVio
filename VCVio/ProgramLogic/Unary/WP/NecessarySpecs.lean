@@ -51,13 +51,13 @@ open scoped OracleComp.Necessary
 @[spec]
 theorem Spec.uniformSample (β : Type) [SampleableType β] (post : β → Prop)
     {epost : EStack⟨⟩} : ⦃ ∀ x, post x ⦄ ($ᵗ β) ⦃ post; epost ⦄ :=
-  ⟨fun h x _ => h x⟩
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr fun h x _ => h x
 
 /-- Every program meets a postcondition that holds on its support. Not registered, since it fits
 every program; pass it for an opaque sub-program to expose its support. -/
 theorem Spec.ofSupport (oa : OracleComp spec α) (post : α → Prop) {epost : EStack⟨⟩} :
     ⦃ ∀ a ∈ support oa, post a ⦄ oa ⦃ post; epost ⦄ :=
-  ⟨id⟩
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr id
 
 /-- `oa.replicate n` returns lists of `n` possible outputs of `oa`. -/
 @[spec]
@@ -65,10 +65,10 @@ theorem Spec.replicate (n : ℕ) (oa : OracleComp spec α) (post : List α → P
     {epost : EStack⟨⟩} :
     ⦃ ∀ xs : List α, xs.length = n → (∀ x ∈ xs, x ∈ support oa) → post xs ⦄
       oa.replicate n ⦃ post; epost ⦄ :=
-  ⟨fun h xs hxs => by
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr fun h xs hxs => by
     have hxs : xs ∈ support (oa.replicate n) := hxs
     rw [support_replicate] at hxs
-    exact h xs hxs.1 hxs.2⟩
+    exact h xs hxs.1 hxs.2
 
 /-- Lifting to a larger oracle world keeps the possible outputs. The precondition is the
 necessary weakest precondition of the lifted program, so `vcgen` continues into it. -/
@@ -77,7 +77,8 @@ theorem Spec.liftComp {τ : Type u'} {superSpec : OracleSpec τ}
     [spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec] (oa : OracleComp spec α) (post : α → Prop)
     {epost : EStack⟨⟩} :
     ⦃ wp oa post epost ⦄ liftComp oa superSpec ⦃ post; epost ⦄ :=
-  ⟨fun h a ha => h a ((mem_support_liftComp_iff oa a).mp ha)⟩
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr fun h a ha =>
+    (MonadAttach.toWPMonadDemonic_wp oa post epost).mp h a ((mem_support_liftComp_iff oa a).mp ha)
 
 /-- `Spec.liftComp` for the lift written as `liftM oa`, the form a `do` block produces when it
 uses `oa` in the larger oracle world. -/

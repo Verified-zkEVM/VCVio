@@ -685,12 +685,19 @@ def runRoute (r : Route) (inv? : Option Term) (args : Args) : TacticM Unit := do
 
 /-- A `wp oa post ⊥` of the necessary reading that core `vcgen` left, because it has no rule for
 `oa`, as `∀ a ∈ support oa, post a` with `a` and its support hypothesis introduced
-(`OracleComp.Necessary.wp_iff_forall_support`). `a` takes the name of the program's bound variable,
-which `vcgen` records with `binderNameHint`; the support hypothesis is inaccessible. The result of
-an `OptionT` or `ExceptT` program is split by its constructors. -/
+(`OracleComp.Necessary.wp_iff_forall_support`). The `wp` of a transformer program is first the
+`wp` of its run (`OptionT.wp_apply_eq` and its siblings). `a` takes the name of the program's bound
+variable, which `vcgen` records with `binderNameHint`; the support hypothesis is inaccessible. The
+result of an `OptionT` or `ExceptT` program is split by its constructors. -/
 def openSupport : TacticM Unit := do
-  evalTactic (← `(tactic|
-    refine (OracleComp.Necessary.wp_iff_forall_support _ _).mpr ?_))
+  evalTactic (← `(tactic| (
+    open scoped OracleComp.Necessary in
+    repeat first
+      | refine (Std.WP.OptionT.wp_apply_eq _ _ _).mpr ?_
+      | refine (Std.WP.ExceptT.wp_apply_eq _ _ _).mpr ?_
+      | refine (Std.WP.StateT.wp_apply_eq _ _ _ _).mpr ?_
+      | refine (Std.WP.ReaderT.wp_apply_eq _ _ _ _).mpr ?_
+    refine (OracleComp.Necessary.wp_iff_forall_support _ _).mpr ?_)))
   let g ← getMainGoal
   let name ← g.withContext do
     let .forallE n _ (.forallE _ _ body _) _ ← instantiateMVars (← g.getType) | return `a

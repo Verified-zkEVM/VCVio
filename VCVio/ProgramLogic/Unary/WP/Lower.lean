@@ -148,6 +148,7 @@ theorem wp_StateT_pure {σ : Type} (x : α) (post : α → σ → ℝ≥0∞) (e
     Std.WP.wp (pure x : StateT σ (OracleComp spec) α) post epost =
       fun s => post x s := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (x, s)
     (fun p : α × σ => post p.1 p.2)
 
@@ -155,6 +156,7 @@ theorem wp_StateT_get {σ : Type} (post : σ → σ → ℝ≥0∞) (epost : ESt
     Std.WP.wp (MonadStateOf.get : StateT σ (OracleComp spec) σ) post epost =
       fun s => post s s := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (s, s)
     (fun p : σ × σ => post p.1 p.2)
 
@@ -163,6 +165,7 @@ theorem wp_StateT_set {σ : Type} (s' : σ) (post : PUnit → σ → ℝ≥0∞)
     Std.WP.wp (MonadStateOf.set s' : StateT σ (OracleComp spec) PUnit) post
       epost = fun _ => post ⟨⟩ s' := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
       (epost := epost) (PUnit.unit, s')
     (fun p : PUnit × σ => post p.1 p.2)
@@ -171,6 +174,7 @@ theorem wp_StateT_modifyGet {σ : Type} (f : σ → α × σ) (post : α → σ 
     Std.WP.wp (MonadStateOf.modifyGet f : StateT σ (OracleComp spec) α) post
       epost = fun s => post (f s).1 (f s).2 := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (f s)
     (fun p : α × σ => post p.1 p.2)
 
@@ -195,13 +199,13 @@ theorem wp_OptionT_bind (x : OptionT (OracleComp spec) α)
 theorem wp_OptionT_pure (x : α) (post : α → ℝ≥0∞)
     (epost : EStack⟨Unit → ℝ≥0∞⟩) :
     Std.WP.wp (pure x : OptionT (OracleComp spec) α) post epost = post x :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
+  (OptionT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
     (some x) (Lean.Order.pushOption post epost.fst)
 
 theorem wp_OptionT_failure (post : α → ℝ≥0∞)
     (epost : EStack⟨Unit → ℝ≥0∞⟩) :
     Std.WP.wp (failure : OptionT (OracleComp spec) α) post epost = epost.fst () :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
+  (OptionT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
     none (Lean.Order.pushOption post epost.fst)
 
 theorem wp_OptionT_monadLift (oa : OracleComp spec α) (post : α → ℝ≥0∞)
@@ -250,13 +254,13 @@ theorem wp_ExceptT_bind {ε : Type} (x : ExceptT ε (OracleComp spec) α)
 theorem wp_ExceptT_pure {ε : Type} (x : α) (post : α → ℝ≥0∞)
     (epost : EStack⟨ε → ℝ≥0∞⟩) :
     Std.WP.wp (pure x : ExceptT ε (OracleComp spec) α) post epost = post x :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
+  (ExceptT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
     (Except.ok x) (Lean.Order.pushExcept post epost.fst)
 
 theorem wp_ExceptT_throw {ε : Type} (e : ε) (post : α → ℝ≥0∞)
     (epost : EStack⟨ε → ℝ≥0∞⟩) :
     Std.WP.wp (throw e : ExceptT ε (OracleComp spec) α) post epost = epost.fst e :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
+  (ExceptT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
     (Except.error e) (Lean.Order.pushExcept post epost.fst)
 
 theorem wp_ExceptT_monadLift {ε : Type} (oa : OracleComp spec α) (post : α → ℝ≥0∞)
@@ -280,16 +284,16 @@ theorem wp_ReaderT_bind {ρ : Type} (x : ReaderT ρ (OracleComp spec) α)
 theorem wp_ReaderT_pure {ρ : Type} (x : α) (post : α → ρ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (pure x : ReaderT ρ (OracleComp spec) α) post epost =
       fun r => post x r :=
-  funext fun r => ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
-      (epost := epost)
+  funext fun r => (ReaderT.wp_apply_eq _ _ _ _).trans <| ExactWPMonad.wp_pure
+      (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost)
     x (fun a => post a r)
 
 @[simp]
 theorem wp_ReaderT_read {ρ : Type} (post : ρ → ρ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (MonadReaderOf.read : ReaderT ρ (OracleComp spec) ρ) post epost =
       fun r => post r r :=
-  funext fun r => ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
-      (epost := epost)
+  funext fun r => (ReaderT.wp_apply_eq _ _ _ _).trans <| ExactWPMonad.wp_pure
+      (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost)
     r (fun a => post a r)
 
 end OracleComp.Lower

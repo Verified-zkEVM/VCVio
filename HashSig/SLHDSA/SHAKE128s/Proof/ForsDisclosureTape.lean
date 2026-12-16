@@ -69,7 +69,7 @@ theorem loads_eq_wordLoads {requests : Nat} (tape : Tape requests) :
   funext i
   simp only [loads, ForsConcentration.wordLoads, ForsConcentration.wordCounts,
     Finsupp.finsetSum_apply, Finsupp.single_apply, Finset.card_eq_sum_ones,
-    Finset.sum_filter, instanceWord]
+    Finset.sum_filter, instanceWord, eq_comm (a := i)]
 
 /-- A tape splits into its instance word and its leaf word. -/
 @[expose]
