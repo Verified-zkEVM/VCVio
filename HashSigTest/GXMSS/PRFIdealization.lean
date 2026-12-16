@@ -31,8 +31,8 @@ open GXMSS.Interval.PRFDerived.Unforgeability
 
 /-- The actual seed sampler is the unit projection. -/
 theorem seed_law : PublicSeedSamplingLaw ActiveSecurityProbe.hash projection := by
-  simp [PublicSeedSamplingLaw, GXMSS.PRFDerived.Unforgeability.PublicSeedSamplingLaw,
-    projection, ActiveSecurityProbe.hash]
+  apply evalDistEq_iff_evalDist_eq.mpr
+  simp [projection, ActiveSecurityProbe.hash]
 
 /-- The queried start projection has exactly the native Boolean law. -/
 theorem start_law : ChainStartSamplingLaw projection := by
@@ -40,19 +40,20 @@ theorem start_law : ChainStartSamplingLaw projection := by
 
 /-- Unit retries have the native unit law. -/
 theorem retry_law : RetrySamplingLaw projection := by
+  apply evalDistEq_iff_evalDist_eq.mpr
   let : MeasurableSpace Unit := ⊤
   have hu : 𝒟[$ᵗ Unit] = MeasureTheory.Measure.dirac () := by
     apply MeasureTheory.Measure.ext_of_singleton
     rintro ⟨⟩
     simp
-  simpa [RetrySamplingLaw, GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw, projection]
-    using hu.symm
+  simpa [projection] using hu.symm
 
 /-- The omitted global filler law is actually false in this fixture. -/
 theorem no_global_filler : ¬ FillerSamplingLaw projection := by
   intro h
   let : MeasurableSpace Bool := ⊤
-  change 𝒟[(fun _ : Bool => false) <$> ($ᵗ Bool)] = 𝒟[$ᵗ Bool] at h
+  replace h : 𝒟[(fun _ : Bool => false) <$> ($ᵗ Bool)] = 𝒟[$ᵗ Bool] :=
+    EvalDistEq.evalDist_eq h
   have htrue := congrArg (fun μ : MeasureTheory.Measure Bool => μ {true}) h
   norm_num at htrue
   have hn : (2 : ENNReal)⁻¹ ≠ 0 := by simp
