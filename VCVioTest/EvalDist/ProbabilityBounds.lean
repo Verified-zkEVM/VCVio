@@ -74,7 +74,17 @@ example (mx : m α) (my : m β) (p : α → Prop) (q : β → Prop) {bound : ENN
     (h : Pr{let x ← mx}[p x] * Pr{let y ← my}[q y] ≤ bound) :
     Pr{let x ← mx; let y ← my}[p x ∧ q y] ≤ bound := by grind
 
--- The event depends on both draws. Neither bound requires a lossless prefix.
+example (source : m α) (f : α → m β) (p : β → Prop) :
+    Pr{let y ← source >>= f}[p y] ^ 2 ≤
+      Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=
+  prEvent_bind_sq_le_bind_pair source f p
+
+example (mx : m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) {bound : ENNReal}
+    (h : Pr{let x ← mx}[q x] ≤ bound) : Pr{let x ← mx}[p x] ≤ bound := by
+  grw [prEvent_mono mx p q hpq, h]
+
+-- Both bounds allow a failing prefix and an event that depends on both draws.
+-- The support bound needs only weakly lawful attachment.
 example (mx : m α) (f : α → m β) (p : α → β → Prop) (ε : ENNReal)
     (h : ∀ a, Pr{let b ← f a}[p a b] ≤ ε) :
     Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
@@ -85,15 +95,6 @@ example [MonadAttach m] [WeaklyLawfulMonadAttach m]
     (h : ∀ a ∈ support mx, Pr{let b ← f a}[p a b] ≤ ε) :
     Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
   prEvent_bind_le_of_support h
-
-example (source : m α) (f : α → m β) (p : β → Prop) :
-    Pr{let y ← source >>= f}[p y] ^ 2 ≤
-      Pr{let x ← source; let a ← f x; let b ← f x}[p a ∧ p b] :=
-  prEvent_bind_sq_le_bind_pair source f p
-
-example (mx : m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) {bound : ENNReal}
-    (h : Pr{let x ← mx}[q x] ≤ bound) : Pr{let x ← mx}[p x] ≤ bound := by
-  grw [prEvent_mono mx p q hpq, h]
 
 example [Fintype γ] (mx : m (Option α)) (select : α → Option γ) :
     ∑ k : γ, Pr{let r ← mx}[r.map select = some (some k)] ≤ Pr{let r ← mx}[r.isSome] :=
