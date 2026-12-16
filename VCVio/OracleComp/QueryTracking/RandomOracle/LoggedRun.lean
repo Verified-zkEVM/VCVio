@@ -8,6 +8,7 @@ module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.ProgramLogic.Unary.HoareTriple
+import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 
 /-!
 # Logged runs of interleaved private sampling and a cached random oracle
@@ -256,32 +257,10 @@ theorem cache_ne_none_or_mem_freshKeysOfLog_of_mem_support_fixedTableLoggedRun [
     {z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache}
     (hz : z ∈ support (fixedTableLoggedRun program g cache)) (q : D) (hq : z.2 q ≠ none) :
     cache q ≠ none ∨ q ∈ freshKeysOfLog z.1.2 := by
-  induction program using OracleComp.inductionOn generalizing cache z with
-  | pure a =>
-    change z ∈ support (pure ((a, []), cache) : ProbComp _) at hz
-    simp only [support_pure, Set.mem_singleton_iff] at hz
-    subst z
-    exact Or.inl hq
-  | query_bind t k ih =>
-    rw [fixedTableLoggedRun_bind] at hz
-    rcases t with n | t
-    · rw [fixedTableLoggedRun_uniformQuery, bind_map_left] at hz
-      obtain ⟨u, _, h⟩ := (mem_support_bind_iff _ _ _).mp hz
-      exact ih u cache (by simpa using h) hq
-    · rw [fixedTableLoggedRun_hashQuery, bind_map_left] at hz
-      obtain ⟨⟨u, cache'⟩, hu, h⟩ := (mem_support_bind_iff _ _ _).mp hz
-      rw [support_map] at h
-      obtain ⟨w, hw, rfl⟩ := h
-      refine (ih u cache' hw hq).elim (fun hc => ?_) (fun ht => Or.inr ?_)
-      · cases hcache : cache' q with
-        | none => exact False.elim (hc hcache)
-        | some v =>
-          obtain ho | rfl := (QueryImpl.withCaching_run_isSome_apply_iff _ hu q).mp
-            (by simp [hcache])
-          · exact Or.inl (by intro he; simp [he] at ho)
-          · exact Or.inr (by simp)
-      · change q ∈ freshKeysOfLog (⟨t, u⟩ :: w.1.2)
-        rw [freshKeysOfLog_cons]
-        exact Finset.mem_insert_of_mem ht
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging
+    ((QueryImpl.ofFn g).liftTarget ProbComp) program cache hz q
+  simpa only [QueryCache.isCached, Bool.or_eq_true, Option.isSome_iff_ne_none,
+    QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq, freshKeysOfLog, List.mem_toFinset]
+    using h.symm.trans (Option.isSome_iff_ne_none.mpr hq)
 
 end OracleComp
