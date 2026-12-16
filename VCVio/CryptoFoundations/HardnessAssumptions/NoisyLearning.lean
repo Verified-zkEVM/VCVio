@@ -60,6 +60,8 @@ the namespace `LearningWithErrors`.
 
 * `NoisyLearning.advantage_eq_boolDist`: the decision advantage equals
   `|Pr[realExperiment = true] - Pr[randomExperiment = true]|`.
+* `NoisyLearning.support_distr_subset_support_uniformDistr`: if the reference sampler can output
+  every value, every real sample is a possible reference sample.
 -/
 
 @[expose] public section
@@ -107,6 +109,18 @@ def uniformDistr (problem : Problem Sample Secret Output) :
   let challenge ← problem.sampleChallenge
   let uniform ← problem.sampleUniform
   return (challenge, uniform)
+
+/-- If the reference sampler can output every value, every real sample `(A, f(s, A) + e)` is a
+possible reference sample, so the real and reference distributions do not have disjoint supports.
+For a uniform reference sampler `$ᵗ Output` the hypothesis is `support_uniformSample Output`. -/
+theorem support_distr_subset_support_uniformDistr [Add Output]
+    (problem : Problem Sample Secret Output) (h : support problem.sampleUniform = Set.univ) :
+    support (distr problem) ⊆ support (uniformDistr problem) := by
+  intro x hx
+  simp only [distr, uniformDistr, mem_support_bind_iff, support_pure, Set.mem_singleton_iff,
+    h, Set.mem_univ, true_and] at hx ⊢
+  obtain ⟨challenge, hchallenge, _, -, _, -, rfl⟩ := hx
+  exact ⟨challenge, hchallenge, _, rfl⟩
 
 /-- A decisional adversary for a noisy-learning problem. -/
 abbrev Adversary (_problem : Problem Sample Secret Output) :=

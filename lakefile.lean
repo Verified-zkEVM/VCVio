@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "ecbda703308f84f08f5c3532abe8d136f025a652"
+  "3004f89bb4682631965929f1669e3ed772aabcf3"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -370,7 +370,8 @@ collide. -/
 lean_lib HashSigTest where
   globs := #[.submodules `HashSigTest]
 
-/-- Pure hash regressions and the leanSeal known-answer tests, without native backends. -/
+/-- Pure hash regressions, the leanSeal known-answer tests and the ideal K-PKE round trip at
+ML-KEM-512, without native backends. -/
 lean_exe algorithm_tests where
   srcDir := "scripts"
   root := `AlgorithmTests

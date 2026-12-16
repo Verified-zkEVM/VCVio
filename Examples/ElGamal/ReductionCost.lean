@@ -7,6 +7,7 @@ Authors: Quang Dao
 module
 
 public import Examples.ElGamal.Basic
+public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTimeInterface
 public import VCVio.CryptoFoundations.Asymptotics.ReductionCost
 public import VCVio.OracleComp.QueryTracking.QueryCost
 public import VCVio.OracleComp.QueryTracking.ResourceProfile
@@ -18,16 +19,17 @@ This file expresses the one-time ElGamal DDH reduction against an explicit adver
 its induced resource profile.
 
 The key idea is to reify the two procedures of a one-time IND-CPA adversary,
-`chooseMessages` and `distinguish`, as an oracle interface. The ElGamal reduction can then be
-written once as open code over that interface, independently of any particular adversary
-implementation. This is the right level for reduction-cost theorems: the reduction body exposes
-its own intrinsic overhead and its interface usage before those external calls are instantiated by
-concrete adversaries.
+`chooseMessages` and `distinguish`, as an oracle interface (`AsymmEncAlg.oneTimeINDCPASpec`).
+The ElGamal reduction can then be written once as open code over that interface, independently
+of any particular adversary implementation. This is the right level for reduction-cost theorems:
+the reduction body exposes its own intrinsic overhead and its interface usage before those
+external calls are instantiated by concrete adversaries.
 -/
 
 @[expose] public section
 
 open OracleSpec OracleComp ENNReal
+open AsymmEncAlg (OneTimeINDCPACapability oneTimeINDCPASpec oneTimeINDCPAImpl)
 
 namespace elGamalAsymmEnc
 
@@ -39,29 +41,9 @@ variable {G : Type} [AddCommGroup G] [Module F G] [SampleableType G]
 /-- Zero is the default element of the group `G`, which is also the ElGamal message space. -/
 local instance : Inhabited G := ⟨0⟩
 
-/-- Interface operations exposed by a one-time IND-CPA adversary. -/
-inductive OneTimeINDCPAOp (PK State C : Type)
-  | chooseMessages (pk : PK)
-  | distinguish (state : State) (c : C)
-
-/-- Oracle interface obtained by reifying the two phases of a one-time IND-CPA adversary. -/
-def oneTimeINDCPASpec (M PK State C : Type) : OracleSpec (OneTimeINDCPAOp PK State C)
-  | .chooseMessages _ => M × M × State
-  | .distinguish _ _ => Bool
-
-/-- Coarse capability names used in the structured resource profile of the reduction. -/
-inductive OneTimeINDCPACapability
-  | chooseMessages
-  | distinguish
-  deriving DecidableEq
-
 namespace OneTimeINDCPACapability
 
-/-- Structured resource charge assigned to each adversary-interface operation. -/
-noncomputable def profileCost {ω : Type} [AddMonoid ω] {PK State C : Type} :
-    OneTimeINDCPAOp PK State C → ResourceProfile ω OneTimeINDCPACapability
-  | .chooseMessages _ => ResourceProfile.single chooseMessages
-  | .distinguish _ _ => ResourceProfile.single distinguish
+open AsymmEncAlg.OneTimeINDCPACapability (chooseMessages distinguish)
 
 /-- Structured resource profile of the one-time ElGamal DDH reduction body.
 
@@ -292,15 +274,6 @@ noncomputable def IND_CPA_OneTime_DDHReduction_openCost
     (fun k ↦ ResourceProfile.single (ω := ω) k)
     _gen A B T
 
-/-- Implementation of the reified one-time IND-CPA interface using a concrete adversary. -/
-@[simps]
-def oneTimeINDCPAImpl {gen : G}
-    (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen)) :
-    QueryImpl (oneTimeINDCPASpec G G adv.State (G × G)) ProbComp where
-  toFun
-  | .chooseMessages pk => adv.chooseMessages pk
-  | .distinguish st c => adv.distinguish st c
-
 section OpenCostTheorems
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
@@ -440,7 +413,7 @@ noncomputable def IND_CPA_OneTime_DDHReduction_profiled
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen)) :
     G → G → G → G → AddWriterT (ResourceProfile ω κ) ProbComp Bool :=
   fun g A B T => by
-    letI := (oneTimeINDCPAImpl (gen := gen) adv).toHasQuery
+    letI := (oneTimeINDCPAImpl adv).toHasQuery
     exact IND_CPA_OneTime_DDHReduction_openProfiled
       (State := adv.State) (ω := ω) (κ := κ) intrinsic profile g A B T
 
@@ -465,7 +438,7 @@ lemma IND_CPA_OneTime_DDHReduction_open_eval
     HasQuery.Program.eval
       (IND_CPA_OneTime_DDHReduction_open
         (State := adv.State) g A B T)
-      (oneTimeINDCPAImpl (gen := gen) adv)
+      (oneTimeINDCPAImpl adv)
       = IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen) adv g A B T := rfl
 
 /-- Cost-transform theorem for the closed one-time ElGamal DDH reduction.
@@ -483,7 +456,7 @@ lemma IND_CPA_OneTime_DDHReduction_profiled_pathwiseCostEqOnSupport
       (IND_CPA_OneTime_DDHReduction_profiled
         (F := F) (G := G) (gen := gen) (ω := ω) (κ := κ) intrinsic profile adv g A B T)
       (OneTimeINDCPACapability.reductionTransform intrinsic profile) := by
-  let := (oneTimeINDCPAImpl (gen := gen) adv).toHasQuery
+  let := (oneTimeINDCPAImpl adv).toHasQuery
   simpa [IND_CPA_OneTime_DDHReduction_profiled] using
     (IND_CPA_OneTime_DDHReduction_openProfiled_pathwiseCostEqOnSupport
       (State := adv.State) (ω := ω) (κ := κ) intrinsic profile g A B T)
@@ -685,7 +658,7 @@ lemma IND_CPA_OneTime_DDHReduction_costed_pathwiseCostEqOnSupport
       (IND_CPA_OneTime_DDHReduction_costed
         (F := F) (G := G) (gen := gen) (ω := ω) intrinsic adv g A B T)
       (OneTimeINDCPACapability.reductionProfile intrinsic) := by
-  let := (oneTimeINDCPAImpl (gen := gen) adv).toHasQuery
+  let := (oneTimeINDCPAImpl adv).toHasQuery
   convert
     (IND_CPA_OneTime_DDHReduction_profiled_pathwiseCostEqOnSupport
       (F := F) (G := G) (gen := gen) (ω := ω) (κ := OneTimeINDCPACapability)

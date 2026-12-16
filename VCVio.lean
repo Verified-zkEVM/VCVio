@@ -21,13 +21,10 @@ public import VCVio.CryptoFoundations.AsymmEncAlg.INDCCA
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTime
+public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTimeInterface
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.Oracle
-public import VCVio.CryptoFoundations.Asymptotics.ComplexityTactics
 public import VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity
 public import VCVio.CryptoFoundations.Asymptotics.Negligible
-public import VCVio.CryptoFoundations.Asymptotics.OracleClosure
-public import VCVio.CryptoFoundations.Asymptotics.PathSemantics
-public import VCVio.CryptoFoundations.Asymptotics.RankedRun
 public import VCVio.CryptoFoundations.Asymptotics.ReductionCost
 public import VCVio.CryptoFoundations.Asymptotics.Security
 public import VCVio.CryptoFoundations.CommitmentScheme
@@ -50,6 +47,7 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Fork
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.KnowledgeExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Reductions
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Security
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Bridge
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Stateful.Chain
@@ -256,6 +254,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.OptionCoverage
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.QueryBound
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Sibling
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Verify
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.Query
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.Query.Honest
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
@@ -481,6 +480,7 @@ public import VCVio.OracleComp.Constructions.FirstSuccess.Eager
 public import VCVio.OracleComp.Constructions.FirstSuccess.Measure
 public import VCVio.OracleComp.Constructions.Fork.Basic
 public import VCVio.OracleComp.Constructions.GenerateSeed
+public import VCVio.OracleComp.Constructions.RandomPermutation.Avoidance
 public import VCVio.OracleComp.Constructions.RandomPermutation.Conditioning
 public import VCVio.OracleComp.Constructions.Replicate
 public import VCVio.OracleComp.Constructions.Replicate.Basic
@@ -537,6 +537,7 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.FirstMoment
 public import VCVio.OracleComp.QueryTracking.CountingOracle.FreshTrials
 public import VCVio.OracleComp.QueryTracking.CountingOracle.ObserveTrials
 public import VCVio.OracleComp.QueryTracking.CountingOracle.TrialCharge
+public import VCVio.OracleComp.QueryTracking.CountingOracle.Wald
 public import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.Enforcement
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount
@@ -563,6 +564,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.QueryBound.Hazard
 public import VCVio.OracleComp.QueryTracking.QueryBound.Partition
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
+public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
 public import VCVio.OracleComp.QueryTracking.QueryBound.Truncate
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
@@ -572,10 +574,12 @@ public import VCVio.OracleComp.QueryTracking.QueryLogCheck
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Compensation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.CyclicMass
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Dependent
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.ForeignKey
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.NewPartner
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Occupied
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.OccupiedMass
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Orbit
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerDrift
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerProbe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.PartnerSet
@@ -583,6 +587,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Partners
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Probe
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Selection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPartner
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
@@ -652,6 +657,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
+public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
@@ -855,9 +861,11 @@ public import VCVio.Quantum.Oracle.Overlay
 public import VCVio.Quantum.Oracle.Parallel
 public import VCVio.Quantum.Oracle.ParallelFinding
 public import VCVio.Quantum.Oracle.ParallelHybrid
+public import VCVio.Quantum.Oracle.ParallelPlantedPreimage
 public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 public import VCVio.Quantum.Oracle.ParallelSearch
+public import VCVio.Quantum.Oracle.ParallelSecurity
 public import VCVio.Quantum.Oracle.Sequentialize
 public import VCVio.Quantum.Oracle.UniformSample
 public import VCVio.Quantum.Semantics

@@ -135,7 +135,7 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ e, Epoch.IsActive I e → xs e = ys e)
-    (z i : ℕ) (hz : z ≤ h) (hspan : (i + 1) * 2 ^ z ≤ 2 ^ h)
+    (z i : ℕ) (hspan : (i + 1) * 2 ^ z ≤ 2 ^ h)
     (hparent : ¬ Subtree.DisjointFromInterval I (z + 1) (i / 2)) :
     subtreeRoot P I pp xs fillers z i = subtreeRoot P I pp ys fillers z i := by
   induction z generalizing i with
@@ -143,8 +143,7 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
     have hi : i < 2 ^ h := by simpa using hspan
     by_cases hd : Subtree.DisjointFromInterval I 0 i
     · have hf : Subtree.IsInactiveFrontier I 0 i :=
-        (Subtree.isInactiveFrontier_iff_expanded I 0 i).2
-          ⟨hz, hspan, hd, Or.inr hparent⟩
+        ⟨hd.height_lt hspan, hspan, hd, hparent⟩
       rw [subtreeRoot_isInactiveFrontier P I pp xs fillers 0 i hf,
         subtreeRoot_isInactiveFrontier P I pp ys fillers 0 i hf]
     · have he : Epoch.IsActive I (⟨i, hi⟩ : Fin (2 ^ h)) := by
@@ -156,13 +155,12 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
   | succ z ih =>
     by_cases hd : Subtree.DisjointFromInterval I (z + 1) i
     · have hf : Subtree.IsInactiveFrontier I (z + 1) i :=
-        (Subtree.isInactiveFrontier_iff_expanded I (z + 1) i).2
-          ⟨hz, hspan, hd, Or.inr hparent⟩
+        ⟨hd.height_lt hspan, hspan, hd, hparent⟩
       rw [subtreeRoot_isInactiveFrontier P I pp xs fillers (z + 1) i hf,
         subtreeRoot_isInactiveFrontier P I pp ys fillers (z + 1) i hf]
-    · have hleft := ih (2 * i) (by omega) (PerfectMerkleTree.left_child_fits hspan)
+    · have hleft := ih (2 * i) (PerfectMerkleTree.left_child_fits hspan)
         (by simpa using hd)
-      have hright := ih (2 * i + 1) (by omega) (PerfectMerkleTree.right_child_fits hspan) (by
+      have hright := ih (2 * i + 1) (PerfectMerkleTree.right_child_fits hspan) (by
         have hi : (2 * i + 1) / 2 = i := by omega
         simpa only [hi] using hd)
       change node P I pp fillers (z + 1) i
@@ -177,8 +175,7 @@ theorem root_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ e, Epoch.IsActive I e → xs e = ys e) :
     root P I pp xs fillers = root P I pp ys fillers := by
-  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive h 0 le_rfl
-    (by simp)
+  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive h 0 (by simp)
   let first := I.first
   have he : Epoch.IsActive I first := ⟨le_rfl, I.ordered⟩
   have hi : first.val < 2 ^ (h + 1) := by
@@ -209,7 +206,7 @@ theorem authPath_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
     split_ifs <;> omega
   obtain ⟨_, _, hbound⟩ := PerfectMerkleTree.ancestor_reachable e (z.val + 1) (by omega) (by omega)
   rw [hdiv, pow_succ] at hbound
-  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive z.val _ (by omega)
+  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive z.val _
   · nlinarith [Nat.mul_le_mul_right (2 ^ z.val) hs]
   · simpa only [hsib] using hparent
 

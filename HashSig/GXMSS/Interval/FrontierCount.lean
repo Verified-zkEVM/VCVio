@@ -39,11 +39,7 @@ private theorem frontierLeastEpoch_covers (I : Interval h) (node : Subtree.Front
     let (height, index) := node.val
     Subtree.CoversEpoch height.val index.val (frontierLeastEpoch I node).val := by
   obtain ⟨⟨height, index⟩, hf⟩ := node
-  dsimp [frontierLeastEpoch, Subtree.CoversEpoch]
-  have hp : 0 < 2 ^ height.val := by positivity
-  constructor
-  · rfl
-  · nlinarith
+  exact (Subtree.coversEpoch_iff _ _ _).2 (Nat.mul_div_cancel _ (by positivity))
 
 private theorem frontierLeastEpoch_inactive (I : Interval h) (node : Subtree.FrontierNode I) :
     ¬ Epoch.IsActive I (frontierLeastEpoch I node) := by

@@ -14,6 +14,7 @@ public import LatticeCrypto.Falcon.Concrete.PolyBigInt
 public import LatticeCrypto.Falcon.Concrete.SmallPrimeNTT
 public import LatticeCrypto.Falcon.Coset
 public import LatticeCrypto.Falcon.Encoding
+public import LatticeCrypto.Falcon.FFTStages
 public import LatticeCrypto.Falcon.PackedFFT
 public import LatticeCrypto.Falcon.Params
 public import LatticeCrypto.Falcon.Primitives
@@ -56,6 +57,8 @@ public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.Params
 public import LatticeCrypto.MLKEM.Primitives
 public import LatticeCrypto.MLKEM.Security
+public import LatticeCrypto.MLKEM.SecurityINDCPA
+public import LatticeCrypto.MLKEM.SecurityMLWE
 public import LatticeCrypto.Ring.Core
 public import LatticeCrypto.Ring.IntegralLift
 public import LatticeCrypto.Ring.Kernel

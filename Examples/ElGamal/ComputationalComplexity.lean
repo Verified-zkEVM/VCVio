@@ -7,7 +7,6 @@ Authors: Devon Tuma, Quang Dao
 module
 
 public import Examples.ElGamal.ReductionCost
-public import VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity
 public import VCVio.OracleComp.QueryTracking.QueryBound
 
 /-!
@@ -25,14 +24,16 @@ bounds: if `State` is empty, the first query has no typed response and the later
 structurally unreachable.
 
 Closing the two ports with a concrete adversary and the fair-coin handler definitionally recovers
-`IND_CPA_OneTime_DDHReduction`. A future quantitative construction must provide its local group
-and Boolean operations through the selected backend together with the backend's structural
-product, sum, and option code; this file does not export a disconnected bundle of unused fields.
+`IND_CPA_OneTime_DDHReduction`. The query counts say nothing about the work between queries. In the
+optional package `VCVioFrontier/`, the module
+`VCVioFrontier/VCVioFrontierExamples/ElGamal/Reduction.lean` proves that the encoded reduction is
+strict probabilistic polynomial time, for an adversary that is.
 -/
 
 @[expose] public section
 
 open OracleSpec OracleComp
+open AsymmEncAlg (oneTimeINDCPASpec oneTimeINDCPAImpl)
 
 namespace elGamalAsymmEnc
 
@@ -168,7 +169,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_eval
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen))
     (g A B T : G) :
     simulateQ
-      (oneTimeINDCPAImpl (gen := gen) adv + oneTimeDDHFairCoinImpl)
+      (oneTimeINDCPAImpl adv + oneTimeDDHFairCoinImpl)
       (IND_CPA_OneTime_DDHReduction_openOracle (State := adv.State) g A B T) =
       IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen) adv g A B T := by
   rfl

@@ -13,9 +13,7 @@ public import VCVioTest.ComplementaryChecksum
 public import VCVioTest.Computability
 public import VCVioTest.CryptoFoundations.AsymmEncOneTime
 public import VCVioTest.CryptoFoundations.BR93Measure
-public import VCVioTest.CryptoFoundations.ComplexityAdapters
-public import VCVioTest.CryptoFoundations.ComplexityTactics
-public import VCVioTest.CryptoFoundations.ComputationalComplexitySoundness
+public import VCVioTest.CryptoFoundations.ComputationalComplexity
 public import VCVioTest.CryptoFoundations.DEMIndCpa
 public import VCVioTest.CryptoFoundations.DiscreteLogRelation
 public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
@@ -27,7 +25,6 @@ public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight
 public import VCVioTest.CryptoFoundations.MerkleTreeCacheRefinement
 public import VCVioTest.CryptoFoundations.MerkleTreeCostRefinement
-public import VCVioTest.CryptoFoundations.OracleClosure
 public import VCVioTest.CryptoFoundations.PRFDomainTransport
 public import VCVioTest.CryptoFoundations.PRFIdealHops
 public import VCVioTest.CryptoFoundations.PRFMultiKey
@@ -118,6 +115,7 @@ public import VCVioTest.GroupModel.Virtualize
 public import VCVioTest.HashChainAntichain
 public import VCVioTest.HashChainExtraction
 public import VCVioTest.HashChainStrongPayload
+public import VCVioTest.HashTreeGenericLemmas
 public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
@@ -249,8 +247,10 @@ public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.Oracle
 public import VCVioTest.Quantum.Parallel
 public import VCVioTest.Quantum.ParallelBridges
+public import VCVioTest.Quantum.ParallelPlantedPreimage
 public import VCVioTest.Quantum.ParallelPreimage
 public import VCVioTest.Quantum.ParallelSearch
+public import VCVioTest.Quantum.ParallelSecurity
 public import VCVioTest.Quantum.Pure
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
@@ -275,6 +275,7 @@ public import VCVioTest.RandomOracleChildren
 public import VCVioTest.RandomOracleClassIndexedTape
 public import VCVioTest.RandomOracleControls
 public import VCVioTest.RandomOracleDefer
+public import VCVioTest.RandomOracleDependentScan
 public import VCVioTest.RandomOracleDerivationKeys
 public import VCVioTest.RandomOracleEagerSubgraph
 public import VCVioTest.RandomOracleEncoded

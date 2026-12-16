@@ -306,6 +306,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SetupCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SignatureReads
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Signer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SigningCore
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ClassicalWindow
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Acceptance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.FaultCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.ForsDispatch
@@ -388,6 +389,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Requests
 public import HashSig.SLHDSA.SHAKE128s.Statement.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Statement.Security
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.ClassicalGateCost
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumGateCost
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability

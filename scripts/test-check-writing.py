@@ -60,8 +60,10 @@ class PolyFunTests(unittest.TestCase):
         self.assertEqual(findings("-- The lemma is no longer needed.\n", "VCVio/A.lean"), ["C3"])
         for path in ["body.md", "docs/design/plan.md"]:
             self.assertEqual(findings("The lemma is no longer needed.", path), [], path)
-        # VCVio marks no prose as procedural.
-        self.assertEqual(findings("1. " + " ".join(["word"] * 25) + ".", "AGENTS.md"), [])
+        # VCVio marks no prose as procedural, and reports descriptive sentences over 30 words.
+        for words, expected in [(30, []), (31, ["S1"])]:
+            self.assertEqual(findings("1. " + " ".join(["word"] * words) + ".", "AGENTS.md"),
+                             expected, words)
 
     def test_the_command_runs_the_checker(self) -> None:
         result = subprocess.run([sys.executable, str(SCRIPTS / "check-writing.py"), "--stdin",
