@@ -9,6 +9,7 @@ module
 public import VCVio.ProgramLogic.Tactics
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import Mathlib.Algebra.Field.ZMod
+import VCVio.OracleComp.QueryTracking.RandomOracle.Presampling
 
 /-!
 # North star, tier 8: independence and conditioning
@@ -42,11 +43,9 @@ program ignores. The gaps have four causes.
   `∑ x, (if x = c then u else 0) / k`, is not collapsed, and over an answer type without
   `DecidableEq` the collapse needs `classical`. In `ℝ≥0∞` the cancellation `k * k⁻¹ = 1` needs
   `k ≠ 0`, which `pvcgen` does not derive from `Fact p.Prime` or from membership in a `Finset`.
-* **Random-oracle state.** A query is fresh when the cache that the earlier run leaves has no
-  entry for it, on the support of that run. `pvcgen` cannot use such a support invariant under the
-  expectation (`wp_congr_of_support`; `WP_ST_FRAME`). It resolves a lookup at a second point only
-  from a hypothesis in the orientation of `QueryCache.cacheQuery_of_ne`, and it stops before the
-  answer draws of two queries, which a second call evaluates.
+* **Random-oracle state.** The event on a fresh answer factors by
+  `RandomOraclePresampling.prEvent_and_query_of_fresh`. The tactic still needs help to
+  recognize that rule and prove the cache premise for two distinct queries (`WP_ST_FRAME`).
 -/
 
 public section
@@ -231,11 +230,8 @@ example {α σ β : Type} [SampleableType α] [Fintype α] (a : α) (mx : ProbCo
 
 /-! ## Fresh random-oracle answers -/
 
-/- gap(pvcgen, 2026-12-08): the answer of a random oracle at a point that the earlier run never
-queried is uniform and independent of that run. Missing: using the freshness hypothesis, a support
-invariant of the earlier stateful run, under the expectation (`wp_congr_of_support`); then a case
-split on the event of the earlier output, without which the size of the answer type stays
-`Fintype.card ((D →ₒ R).Range t)`. Rule: `WP_ST_FRAME`, with freshness as a sure assertion. -/
+/- gap(pvcgen, 2026-12-08): a query absent from every possible final cache is fresh.
+The rule `WP_ST_FRAME` needs the support hypothesis to factor the joint event. -/
 example {D R α : Type} [DecidableEq D] [SampleableType R] [Fintype R]
     (oa : OracleComp (D →ₒ R) α) (t : D) (v : R) (p : α → Prop)
     (h : ∀ z ∈ support ((simulateQ (D →ₒ R).randomOracle oa).run ∅), z.2 t = none) :
@@ -244,19 +240,11 @@ example {D R α : Type} [DecidableEq D] [SampleableType R] [Fintype R]
       Pr{let x ← (simulateQ (D →ₒ R).randomOracle oa).run' ∅}[p x] *
         (Fintype.card R : ℝ≥0∞)⁻¹ := by
   fail_if_success (pvcgen; done)
-  pvcgen
-  rw [prEvent_eq_wp_propInd, ← wp_const_mul]
-  apply wp_congr_of_support
-  rintro ⟨x, c⟩ hz
-  rw [h x c hz]
-  pvcgen
-  by_cases hp : p x <;> simp only [hp, ite_true, ite_false, ite_self] <;> pvcgen
+  rw [RandomOraclePresampling.prEvent_and_query_of_fresh oa ∅ t p (· = v) h]
+  exact congrArg _ (SampleableType.prEvent_uniformSample_eq_singleton v)
 
-/- gap(pvcgen, 2026-12-08): answers at two distinct fresh points are independent and uniform.
-Missing: `pvcgen` resolves the second lookup only from `t' ≠ t`, the orientation of
-`QueryCache.cacheQuery_of_ne`; it stops before the two answer draws, which a second call
-evaluates; and collapsing the point indicator over `R`, which has no `DecidableEq`, needs
-`classical`. No rule: these are steps of `pvcgen` itself. -/
+/- gap(pvcgen, 2026-12-08): two distinct queries have independent answers. The freshness
+premise follows from `QueryCache.cacheQuery_of_ne` with the inequality reversed. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] [Fintype R] (t t' : D) (ht : t ≠ t')
     (v v' : R) :
     Pr{let z ← (simulateQ (D →ₒ R).randomOracle
@@ -264,10 +252,16 @@ example {D R : Type} [DecidableEq D] [SampleableType R] [Fintype R] (t t' : D) (
           pure (u, w))).run' ∅}[z.1 = v ∧ z.2 = v'] =
       ((Fintype.card R : ℝ≥0∞) ^ 2)⁻¹ := by
   fail_if_success (pvcgen; done)
-  have ht' : t' ≠ t := Ne.symm ht
-  pvcgen
-  pvcgen
-  classical
-  simp [OracleSpec.Range, ite_div, ENNReal.div_eq_inv_mul, ENNReal.mul_inv, Finset.sum_ite_eq']
+  have hfresh : ∀ z ∈ support ((simulateQ (D →ₒ R).randomOracle
+      (query (spec := D →ₒ R) t)).run ∅), z.2 t' = none := by
+    simp only [simulateQ_HasQuery_query, randomOracle.run_eq, QueryCache.empty_apply,
+      bind_pure_comp, support_map]
+    rintro _ ⟨u, _, rfl⟩
+    exact QueryCache.cacheQuery_of_ne _ _ (Ne.symm ht)
+  rw [RandomOraclePresampling.prEvent_and_query_of_fresh _ ∅ t' (· = v) (· = v') hfresh]
+  simp only [StateT.run'_eq, simulateQ_HasQuery_query, randomOracle.run_eq,
+    QueryCache.empty_apply, prEvent_norm]
+  rw [SampleableType.prEvent_uniformSample_eq_singleton,
+    SampleableType.prEvent_uniformSample_eq_singleton, ← pow_two, ENNReal.inv_pow]
 
 end VCVioTest.ProgramLogic.NorthStar.Independence
