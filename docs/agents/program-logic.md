@@ -225,10 +225,16 @@ only when it mentions `simulateQ`.
    would: it introduces the output, named after the program's bound variable, and its support
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
    constructors; and runs `vcgen` again. A specification passed as an argument, such as
-   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The finish
-   closes the conditions it can. If some remain, `pvcgen` tries no later route, since the finish
+   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
+   after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
+   reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
+   conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
+   has and a probability goal does not, so the other routes still step each branch to the end. The
+   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
+   as it needs them, and instantiates hypotheses about the support of a sub-program. If some are
+   still open, `pvcgen` tries no later route, since the finish
    has already simplified each condition, and runs only the finishing `simp` once on the goal as
-   stated, the step the `compute` route's finish begins with; when it does not close the goal, the
+   stated, keeping each `have`; when it does not close the goal, the
    conditions are left. That `simp` meets each program before core `vcgen` unfolds its reducible
    definitions. A lemma that evaluates the program, such as a simp lemma for a one-message
    protocol run that needs an instance on the protocol's reducible specification, may apply only
