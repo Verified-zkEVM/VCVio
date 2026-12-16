@@ -26,6 +26,8 @@ weight pays one inverse digest cardinality.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open scoped BigOperators ComplexOrder ENNReal Kronecker
 
 namespace SLHDSA.SHAKE128s.CanonicalOverlay
@@ -130,7 +132,7 @@ private def seedPrefix (seed : Digest) (address : X → Bytes) (p : X) : Prop :=
 
 private def hiddenPoint (setup : Setup) (address : X → Bytes)
     (a : JointArrival X) (p : X) : Prop :=
-  HiddenRelease.UnopenedMatch (opened setup a.history) setup.table.1
+  UnopenedMatch (opened setup a.history) setup.table.1
     (locateGuess setup.publicSeed (address p))
 
 private theorem hiddenPoint_seedPrefix (setup : Setup) (address : X → Bytes)
