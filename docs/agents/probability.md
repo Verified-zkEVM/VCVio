@@ -744,6 +744,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 | `support_bind` | `support (mx >>= my) = ⋃ x ∈ support mx, support (my x)` | `grind =` |
 | `finSupport_bind` | `finSupport (mx >>= my) = (finSupport mx).biUnion (fun x => finSupport (my x))` | `simp`, `grind =` |
 
+For a verifier run under a stateful handler from a sampled initial state,
+`OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h` turns a positive event
+into a witness in the original program's support. A handler can exclude possible answers,
+so a witness alone gives no lower bound on the probability.
+
 ### Bind (constant continuation)
 
 | Lemma | Statement | Tags |
