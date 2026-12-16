@@ -856,6 +856,7 @@ public import VCVio.Quantum.Oracle.ParallelHybrid
 public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 public import VCVio.Quantum.Oracle.ParallelSearch
+public import VCVio.Quantum.Oracle.Permutation.CombesExtension
 public import VCVio.Quantum.Oracle.Permutation.Commutator
 public import VCVio.Quantum.Oracle.Permutation.Compressed
 public import VCVio.Quantum.Oracle.Permutation.Database
