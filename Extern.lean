@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import Extern.Falcon.ApproxArith
 public import Extern.Falcon.Binary64Coset
