@@ -209,6 +209,10 @@ def chainVec (split : S ≃ Rate × Cap) (f : S → S) (u : S) (n : ℕ) : Fin n
   fun j ↦ if h : j.val = 0 then split u else
     squeezeVec split f (split u).2 (n - 1) ⟨j.val - 1, by have := j.isLt; omega⟩
 
+theorem chainVec_zero (split : S ≃ Rate × Cap) (f : S → S) (u : S) {n : ℕ} (hn : 0 < n) :
+    chainVec split f u n ⟨0, hn⟩ = split u := by
+  simp [chainVec]
+
 /-- `squeezeVec` reads `f` on zero-rate inputs only. -/
 theorem squeezeVec_congr (split : S ≃ Rate × Cap) {π f : S → S}
     (hπ : ∀ x ∈ zeroRate split, π x = f x) (c : Cap) (n : ℕ) :
