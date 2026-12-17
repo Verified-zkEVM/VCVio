@@ -433,6 +433,11 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionRedraw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionStep
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TableHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TargetSearch
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TerminalCertificate
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TerminalCoverage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TerminalHybrid
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TerminalMean
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TerminalRun
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.WireBench
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.WireTarget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
