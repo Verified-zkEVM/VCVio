@@ -393,6 +393,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridgeAssembly
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Verifier
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ActiveReserve
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForgeryBound
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForgeryCertificate
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsAdaptive
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsAdaptiveCertificate
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsBalance
@@ -508,6 +510,7 @@ public import HashSig.SLHDSA.SHAKE128s.Statement.Scheme
 public import HashSig.SLHDSA.SHAKE128s.Statement.Security
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.ClassicalGateCost
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeability
+public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeabilityParallel
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.QuantumStrongUnforgeabilitySerial
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.SmallBudget
 public import HashSig.SLHDSA.SHAKE128s.Statement.Theorems.StrongUnforgeability
