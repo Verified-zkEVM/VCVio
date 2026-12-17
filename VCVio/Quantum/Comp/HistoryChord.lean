@@ -172,10 +172,11 @@ theorem historyBitMass_add_le
   exact R.isCPTNIFamily.tsum_ofReal_trace_re_le hρ
 
 include hU hW in
-/-- For a lossless program and two lossless runtimes, assume a positive semidefinite input of
-trace one and agreement of U and W on unselected calls. Let wₙ be the Kraus weight of U − W at
-selected rank n in the reference run. If the sum of √wₙ is finite, its square bounds the
-squared distance between the two event points (√P, √(1 − P)) in the real plane. -/
+/-- Assume the Kraus operators U and W agree on unselected calls, and fix a positive semidefinite
+input. Either run may lose trace. For each run, let p(b) be the mass of the leaves where the
+winning predicate takes the value b. The squared distance between the points
+(√p(false), √p(true)) of the two runs is at most the square of the sum of √wₙ. Here wₙ is the
+Kraus weight of U − W at selected rank n in the reference run. -/
 theorem blockChord_subprob_le
     (common : ∀ h i r, select i = false → U h i r = W h i r)
     (x : QuantumComp L spec Z A) (h : H)
