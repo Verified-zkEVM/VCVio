@@ -117,6 +117,17 @@ theorem prEvent_eq_tsum_lawOf [Inhabited α] (oa : ProbComp α) (S : Set α) :
   refine tsum_congr fun a ↦ ?_
   rw [Set.indicator_apply, prEvent_eq_lawOf]
 
+/-- **Uniform sampling from a type.**  `$ᵗ β` reports a value uniformly distributed on `β`:
+the program has its law (`wp_law`), and VCVio gives that law as the uniform one. -/
+theorem wp_uniformSample (β : Type) [SampleableType β] [Fintype β] [Inhabited β] :
+    ⊢ wp ($ᵗ β : ProbComp β) ⦃X, X ~ PMF.unifFintype β⦄ := by
+  have h : lawPMF (BernoulliInterpretable.interp ($ᵗ β : ProbComp β)) = PMF.unifFintype β :=
+    PMF.ext fun a ↦ by
+      rw [lawPMF_apply, ← prEvent_eq_lawOf, SampleableType.prEvent_uniformSample_eq_singleton,
+        PMF.unifFintype_apply]
+  rw [← h]
+  exact wp_law _
+
 end ProbComp
 
 /-! ### The random oracle -/
