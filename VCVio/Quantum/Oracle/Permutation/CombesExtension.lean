@@ -49,6 +49,7 @@ variable {ι : Type} [Fintype ι] [DecidableEq ι] {α : ι → Type} [∀ i, Fi
 /-! ## The weighted Hamming distance -/
 
 /-- The weighted Hamming distance: `wdist c x y = Σ_{i : x i ≠ y i} c i`. -/
+@[expose]
 noncomputable def wdist (c : ι → ℝ) (x y : Π i, α i) : ℝ :=
   ∑ i, if x i = y i then (0 : ℝ) else c i
 
@@ -200,11 +201,10 @@ theorem fbar_avg_le (f : (Π i, α i) → ℝ) {Y : Finset (Π i, α i)} (hY : Y
 
 /-! ## Combes's Theorem 2.1 -/
 
-/-- **Combes's Theorem 2.1, one function.** `f` is `c`-Lipschitz on `Y` for the weighted Hamming
-distance; `p` is the density of the complement of `Y`. For `ε ≥ 0`,
-`Pr_x[f x - avg_Y f ≥ ε] ≤ p + exp (-2 (max (ε - p Σ c, 0))² / Σ c²)`. -/
-theorem combes {F : (Π i, α i) → ℝ} {c : ι → ℝ}
-    (hc : ∀ i (x y : Π i, α i), (∀ j, j ≠ i → x j = y j) → |F x - F y| ≤ c i)
+/-- **Combes's Theorem 2.1, one function.** `f` is `c`-Lipschitz on `Y` only, for the weighted
+Hamming distance (`hLip`; `c ≥ 0`, `hcnn`); `p` is the density of the complement of `Y`. For
+`ε ≥ 0`, `Pr_x[f x - avg_Y f ≥ ε] ≤ p + exp (-2 (max (ε - p Σ c, 0))² / Σ c²)`. -/
+theorem combes {F : (Π i, α i) → ℝ} {c : ι → ℝ} (hcnn : ∀ i, 0 ≤ c i)
     {Y : Finset (Π i, α i)} (hY : Y.Nonempty)
     (hLip : ∀ x ∈ Y, ∀ y ∈ Y, |F x - F y| ≤ wdist (fun i ↦ c i) x y) {ε : ℝ} (hε : 0 ≤ ε) :
     ((Finset.univ.filter fun x : Π i, α i ↦
@@ -214,10 +214,6 @@ theorem combes {F : (Π i, α i) → ℝ} {c : ι → ℝ}
         Real.exp (-2 * (max (ε - (1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ)) *
           ∑ i, c i) 0) ^ 2 / ∑ i, (c i) ^ 2) := by
   classical
-  have hcnn : ∀ i, 0 ≤ c i := fun i ↦ by
-    have hx0 : Π i, α i := Classical.arbitrary _
-    have := hc i hx0 hx0 (fun j _ ↦ rfl)
-    simpa using this
   set p : ℝ := 1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ) with hpdef
   set avgY : ℝ := (∑ y ∈ Y, F y) / (Y.card : ℝ) with havgY
   have hNpos : (0 : ℝ) < (Fintype.card (Π i, α i) : ℝ) := by exact_mod_cast Fintype.card_pos
@@ -304,10 +300,10 @@ theorem combes {F : (Π i, α i) → ℝ} {c : ι → ℝ}
           rw [← hYc_card]; field_simp
 
 /-- **Combes's Theorem 2.1, union form.** A finite family `F b`, each `c`-Lipschitz on the same
-`Y`; the density `p` of the complement of `Y` is counted once, not once per `b`:
-`Pr_x[∃ b, F b x - avg_Y (F b) ≥ ε] ≤ p + |B| exp (-2 (max (ε - p Σ c, 0))² / Σ c²)`. -/
+`Y` only (`c ≥ 0`, `hcnn`); the density `p` of the complement of `Y` is counted once, not once
+per `b`: `Pr_x[∃ b, F b x - avg_Y (F b) ≥ ε] ≤ p + |B| exp (-2 (max (ε - p Σ c, 0))² / Σ c²)`. -/
 theorem combes_union {B : Type} [Fintype B] [Nonempty B] {F : B → (Π i, α i) → ℝ} {c : ι → ℝ}
-    (hc : ∀ b i (x y : Π i, α i), (∀ j, j ≠ i → x j = y j) → |F b x - F b y| ≤ c i)
+    (hcnn : ∀ i, 0 ≤ c i)
     {Y : Finset (Π i, α i)} (hY : Y.Nonempty)
     (hLip : ∀ b, ∀ x ∈ Y, ∀ y ∈ Y, |F b x - F b y| ≤ wdist (fun i ↦ c i) x y) {ε : ℝ}
     (hε : 0 ≤ ε) :
@@ -319,10 +315,6 @@ theorem combes_union {B : Type} [Fintype B] [Nonempty B] {F : B → (Π i, α i)
           (1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ)) * ∑ i, c i) 0) ^ 2 /
             ∑ i, (c i) ^ 2) := by
   classical
-  have hcnn : ∀ i, 0 ≤ c i := fun i ↦ by
-    have hx0 : Π i, α i := Classical.arbitrary _
-    have := hc (Classical.arbitrary B) i hx0 hx0 (fun j _ ↦ rfl)
-    simpa using this
   set p : ℝ := 1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ) with hpdef
   have hNpos : (0 : ℝ) < (Fintype.card (Π i, α i) : ℝ) := by exact_mod_cast Fintype.card_pos
   have hpnn : 0 ≤ p := by
