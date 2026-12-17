@@ -162,7 +162,11 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   noise, built on the `KPKE` cores), its one-time IND-CPA bound
   `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
   of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
-  step adversaries. Nothing is proved about the seed-expanded FIPS 203 K-PKE.
+  step adversaries. Each complete path of `idealKPKE.keysReductionOpen` makes four queries and
+  each complete path of `idealKPKE.encReductionOpen` makes three. Only the key reduction requests
+  encryption noise. With an empty adversary state type both stop at the second query because
+  `chooseMessages` has no possible answer. Nothing is proved about the seed-expanded FIPS 203
+  K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
