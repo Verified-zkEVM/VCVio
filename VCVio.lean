@@ -833,6 +833,9 @@ public import VCVio.Quantum.Oracle.Compressed.AllowedCell
 public import VCVio.Quantum.Oracle.Compressed.AllowedTable
 public import VCVio.Quantum.Oracle.Compressed.Basic
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
+public import VCVio.Quantum.Oracle.Compressed.BatchOverlap
+public import VCVio.Quantum.Oracle.Compressed.BatchOverride
+public import VCVio.Quantum.Oracle.Compressed.BatchQuery
 public import VCVio.Quantum.Oracle.Compressed.BinaryPartition
 public import VCVio.Quantum.Oracle.Compressed.CellRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedRead

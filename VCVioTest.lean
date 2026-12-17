@@ -235,6 +235,7 @@ public import VCVioTest.ProgramLogic.UntilBadCoupling
 public import VCVioTest.ProgramLogic.VCGenCoreDelegation
 public import VCVioTest.Quantum.AllowedTableSimp
 public import VCVioTest.Quantum.Basic
+public import VCVioTest.Quantum.BatchOverride
 public import VCVioTest.Quantum.BinaryCurve
 public import VCVioTest.Quantum.ChargeWeight
 public import VCVioTest.Quantum.CheckedRead
