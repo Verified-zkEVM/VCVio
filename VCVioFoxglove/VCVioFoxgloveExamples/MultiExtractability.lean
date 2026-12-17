@@ -6,7 +6,7 @@ Authors: Julian Sutherland
 
 module
 
-public import VCVioFoxglove.OracleComp.Bridge
+public import VCVioFoxglove.OracleComp.ROMProb
 public import Foxglove.Adequacy
 public import Foxglove.Rules
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -207,7 +207,9 @@ adversary wins at `i`, its opening passes the check but differs from the extract
 * If `x_i` is in the cache `G₁` leaves, then either that cache has a collision
   (`lawSt_collision_le`), or `x_i` entered the cache after `cm_i` was output, with answer
   `cm_i` (`lawSt_fresh_hit_le`, once per commitment).  Otherwise the extractor's trace already
-  held `x_i`, answered `cm_i`, so it extracted `x_i`'s opening or found a collision.
+  held `x_i`, answered `cm_i`, so it extracted `x_i`'s opening or found a collision.  The two
+  bounds are VCVio's, proved for `cachingOracle` and read on `lawSt` by
+  `prEvent_cachingOracle_run_eq_lawSt`.
 * If `x_i` is not in that cache, the check draws its answer fresh, and it is `cm_i` with
   probability at most `2⁻ᵏ` (`lawSt_fresh_eq_le`), once per commitment.
 
@@ -592,7 +594,7 @@ lemma preCheck_hit_le (A : Adversary k ℓ s N σ) (t : ℕ) (i : Fin N) :
     ∀ (l : List (Fin N)) (acc : Acc k ℓ s N σ) (c : Cache k), l.Nodup →
       IsTotalQueryBound (preCheck A acc l) t → Inv acc c → (∀ ρ ∈ acc.2.2, ρ.1 ≠ i) →
       (lawSt (preCheck A acc l) c).toOuterMeasure
-          {v | ∃ ρ ∈ v.1.1.2.2, ρ.1 = i ∧ Bad v.1.2 v.2 ρ ∧ ¬HasCollision v.2}
+          {v | ∃ ρ ∈ v.1.1.2.2, ρ.1 = i ∧ Bad v.1.2 v.2 ρ ∧ ¬CacheHasCollision v.2}
         ≤ t * (2 ^ k)⁻¹ := by
   intro l
   induction l with
@@ -616,7 +618,13 @@ lemma preCheck_hit_le (A : Adversary k ℓ s N σ) (t : ℕ) (i : Fin N) :
     obtain ⟨hai, hnd'⟩ := List.nodup_cons.1 hnd
     by_cases hia : a = i
     · subst hia
-      refine le_trans (PMF.toOuterMeasure_mono _ ?_) (lawSt_fresh_hit_le _ t hbound' w.2 cm)
+      -- a collision in the cache before the rest of the game is still there at the end
+      by_cases hcw : CacheHasCollision w.2
+      · refine le_of_eq_of_le ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).2
+          (Set.disjoint_left.2 ?_)) bot_le
+        rintro v hv ⟨ρ, -, -, -, hcoll⟩
+        exact hcoll (cacheHasCollision_of_extends (extends_of_mem_support_lawSt hv) hcw)
+      refine le_trans (PMF.toOuterMeasure_mono _ ?_) (lawSt_fresh_hit_le _ t hbound' w.2 hcw cm)
       rintro v ⟨⟨ρ, hρ, hρi, ⟨hx, hne⟩, hcoll⟩, hv⟩
       obtain ⟨R, hR, hRl⟩ := preCheck_spec A l hinv' hv
       -- the record with index `a` is the one this step appended
@@ -650,7 +658,7 @@ lemma preCheck_hit_le (A : Adversary k ℓ s N σ) (t : ℕ) (i : Fin N) :
           intro h
           rw [h, decode_encode] at hdec
           exact hne (ho'.trans (congrArg some hdec.symm))
-        exact hcoll ⟨e'.1, _, hne', cm, by rw [hext _ _ (hinv'.1 e' he'), he'2], hx⟩
+        exact hcoll ⟨e'.1, _, cm, cm, hne', by rw [hext _ _ (hinv'.1 e' he'), he'2], hx, HEq.rfl⟩
     · refine ih w.1 w.2 hnd' hbound' hinv' fun ρ hρ ↦ ?_
       rw [hrec] at hρ
       rcases List.mem_append.1 hρ with hρ | hρ
@@ -658,12 +666,8 @@ lemma preCheck_hit_le (A : Adversary k ℓ s N σ) (t : ℕ) (i : Fin N) :
       · rw [List.mem_singleton.1 hρ]
         exact hia
 
-open Classical in
-/-- The arithmetic of the bound: `t(t-1)/2 + N ≤ t²/2` when `2N ≤ t`. -/
-lemma birthday_add_le {N t : ℕ} (h : 2 * N ≤ t) : 2 * (birthday t 0 + N) ≤ t ^ 2 := by
-  have hb : birthday t 0 * 2 = t * (t - 1) := by
-    rw [← Finset.sum_range_id_mul_two]
-    simp [birthday]
+/-- The arithmetic of the bound: `t(t-1) + 2N ≤ t²` when `2N ≤ t`. -/
+lemma mul_pred_add_le {N t : ℕ} (h : 2 * N ≤ t) : t * (t - 1) + N * 2 ≤ t ^ 2 := by
   have ht : t * (t - 1) + t = t ^ 2 := by
     cases t with
     | zero => rfl
@@ -702,33 +706,37 @@ theorem cm_multiExtractGame_law {N : ℕ} {σ : Type} (A : Adversary k ℓ s N �
     exact this
   -- the bad records: a collision, or a fresh hit on one of the `N` commitments
   have h2 : (lawSt G ∅).toOuterMeasure T
-      ≤ (birthday t 0 : ℝ≥0∞) * (2 ^ k)⁻¹ + N * (t * (2 ^ k)⁻¹) := by
+      ≤ ((t * (t - 1) : ℕ) : ℝ≥0∞) / (2 * 2 ^ k) + N * (t * (2 ^ k)⁻¹) := by
     calc (lawSt G ∅).toOuterMeasure T
-        ≤ (lawSt G ∅).toOuterMeasure ({w | HasCollision w.2} ∪ ⋃ i : Fin N,
-            {w | ∃ ρ ∈ w.1.1.2.2, ρ.1 = i ∧ Bad w.1.2 w.2 ρ ∧ ¬HasCollision w.2}) := by
+        ≤ (lawSt G ∅).toOuterMeasure ({w | CacheHasCollision w.2} ∪ ⋃ i : Fin N,
+            {w | ∃ ρ ∈ w.1.1.2.2, ρ.1 = i ∧ Bad w.1.2 w.2 ρ ∧ ¬CacheHasCollision w.2}) := by
           refine MeasureTheory.measure_mono fun w ⟨ρ, hρ, hbad⟩ ↦ ?_
-          by_cases hc : HasCollision w.2
+          by_cases hc : CacheHasCollision w.2
           · exact Or.inl hc
           · exact Or.inr (Set.mem_iUnion.2 ⟨ρ.1, ρ, hρ, rfl, hbad, hc⟩)
-      _ ≤ (lawSt G ∅).toOuterMeasure {w | HasCollision w.2} + ∑ i : Fin N,
+      _ ≤ (lawSt G ∅).toOuterMeasure {w | CacheHasCollision w.2} + ∑ i : Fin N,
             (lawSt G ∅).toOuterMeasure
-              {w | ∃ ρ ∈ w.1.1.2.2, ρ.1 = i ∧ Bad w.1.2 w.2 ρ ∧ ¬HasCollision w.2} :=
+              {w | ∃ ρ ∈ w.1.1.2.2, ρ.1 = i ∧ Bad w.1.2 w.2 ρ ∧ ¬CacheHasCollision w.2} :=
           (MeasureTheory.measure_union_le _ _).trans
             (add_le_add le_rfl (MeasureTheory.measure_iUnion_fintype_le _ _))
-      _ ≤ (birthday t 0 : ℝ≥0∞) * (2 ^ k)⁻¹ + ∑ _i : Fin N, ((t : ℝ≥0∞) * (2 ^ k : ℝ≥0∞)⁻¹) := by
+      _ ≤ ((t * (t - 1) : ℕ) : ℝ≥0∞) / (2 * 2 ^ k)
+            + ∑ _i : Fin N, ((t : ℝ≥0∞) * (2 ^ k : ℝ≥0∞)⁻¹) := by
           gcongr with i
-          · simpa using lawSt_collision_le G t hG ∅ ∅ (fun _ hx ↦ absurd rfl hx)
-              (fun ⟨_, _, _, _, h, _⟩ ↦ by cases h)
+          · exact lawSt_collision_le G t hG
           · exact preCheck_hit_le A t i _ _ _ (List.nodup_finRange N) hG (inv_init A.init)
               (fun ρ hρ ↦ absurd hρ List.not_mem_nil)
-      _ = (birthday t 0 : ℝ≥0∞) * (2 ^ k)⁻¹ + N * (t * (2 ^ k)⁻¹) := by simp
+      _ = ((t * (t - 1) : ℕ) : ℝ≥0∞) / (2 * 2 ^ k) + N * (t * (2 ^ k)⁻¹) := by simp
   -- the arithmetic
   refine (h1.trans (add_le_add h2 le_rfl)).trans ?_
-  have hb : ((birthday t 0 + N : ℕ) : ℝ≥0∞) ≤ (t : ℝ≥0∞) ^ 2 / 2 := by
-    rw [ENNReal.le_div_iff_mul_le (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top), mul_comm]
-    exact_mod_cast birthday_add_le h
-  calc (birthday t 0 : ℝ≥0∞) * (2 ^ k)⁻¹ + N * (t * (2 ^ k)⁻¹) + N * (2 ^ k)⁻¹
-      = ((birthday t 0 + N : ℕ) : ℝ≥0∞) * (2 ^ k)⁻¹ + N * t * (2 ^ k)⁻¹ := by push_cast; ring
+  have hb : ((t * (t - 1) : ℕ) : ℝ≥0∞) / 2 + N ≤ (t : ℝ≥0∞) ^ 2 / 2 := by
+    rw [ENNReal.le_div_iff_mul_le (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top), add_mul,
+      ENNReal.div_mul_cancel two_ne_zero ENNReal.ofNat_ne_top]
+    exact_mod_cast mul_pred_add_le h
+  calc ((t * (t - 1) : ℕ) : ℝ≥0∞) / (2 * 2 ^ k) + N * (t * (2 ^ k)⁻¹) + N * (2 ^ k)⁻¹
+      = (((t * (t - 1) : ℕ) : ℝ≥0∞) / 2 + N) * (2 ^ k)⁻¹ + N * t * (2 ^ k)⁻¹ := by
+        rw [div_eq_mul_inv, ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top),
+          div_eq_mul_inv]
+        ring
     _ ≤ (t : ℝ≥0∞) ^ 2 / 2 * (2 ^ k)⁻¹ + N * t * (2 ^ k)⁻¹ := by gcongr
     _ = 1 / 2 * ((t : ℝ≥0∞) ^ 2 / 2 ^ k) + N * t / 2 ^ k := by
         simp only [div_eq_mul_inv]

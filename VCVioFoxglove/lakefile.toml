@@ -16,7 +16,7 @@ path = ".."
 [[require]]
 name = "foxglove"
 git = "https://github.com/NethermindEth/Foxglove"
-rev = "198fc3ed20767b27c91577d683111f605ec7ffcd"
+rev = "fcc56f3ad7037d3f82400cce732a7dd2815acea0"
 
 [[lean_lib]]
 name = "VCVioFoxglove"

@@ -6,12 +6,13 @@ Authors: Julian Sutherland
 
 module
 
-public import VCVioFoxglove.OracleComp.ROMProb
+public import VCVioFoxglove.OracleComp.ROMRules
 public import VCVioFoxglove.OracleComp.UnifSpec
 public import Foxglove.Adequacy
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
+public import VCVio.OracleComp.SimSemantics.StateT.Basic
 
 /-! # Foxglove's interpretation agrees with VCVio's probability semantics
 
@@ -24,11 +25,48 @@ flips.  This file transports them to VCVio's own semantics, `Pr{…}[…]` and `
   random oracle `(hashSpec k).randomOracle` from any cache, puts on every joint event of its
   result and final cache the mass `lawSt` does.  `evalDist_randomOracle_run_eq_lawSt` states
   this as an equality of measures.
+* `OracleComp.prEvent_run_simulateQ_randomOracle_eq_cachingOracle`: for any spec with uniform
+  answers, the run through `spec.randomOracle` and the run through `spec.cachingOracle` give
+  every event the same probability.  `prEvent_cachingOracle_run_eq_lawSt` is the consequence
+  for `lawSt`, through which VCVio's bounds for `cachingOracle` bound `lawSt` (`ROMProb.lean`).
 * `lawOf_lowerState_hashImpl`: the run through Foxglove's handler `hashImpl k` has law `lawSt`.
 * `prEvent_randomOracle_run_le_of_wp` and `map_lawSt_of_wp`: a Foxglove triple about the run
   through `hashImpl k` bounds the event under `(hashSpec k).randomOracle`. -/
 
 public section
+
+open OracleSpec OracleComp
+
+/-! ### The lazy random oracle and the caching oracle -/
+
+section CachedRuns
+
+variable {ι : Type} [DecidableEq ι] {spec : OracleSpec.{0, 0} ι}
+  [∀ t, SampleableType (spec.Range t)]
+
+/-- Answering the queries that `cachingOracle` forwards with uniform samples gives the lazy
+random oracle. -/
+theorem QueryImpl.mapStateTBase_uniformSampleImpl_cachingOracle :
+    (uniformSampleImpl (spec := spec)).mapStateTBase spec.cachingOracle = spec.randomOracle := by
+  ext t c : 3
+  simp only [QueryImpl.mapStateTBase_apply, StateT.run_mk]
+  cases h : c t <;> simp [h]
+
+/-- **The lazy random oracle agrees with the caching oracle.**  Under uniform answers, a run
+through `spec.randomOracle` in `ProbComp` and a run through `spec.cachingOracle` in
+`OracleComp spec` give every event of the result and final cache the same probability.  The
+bounds proved for `cachingOracle` therefore hold for `randomOracle`. -/
+theorem OracleComp.prEvent_run_simulateQ_randomOracle_eq_cachingOracle
+    [UniformAnswerMeasure spec] {α : Type} (oa : OracleComp spec α) (c : spec.QueryCache)
+    (S : Set (α × spec.QueryCache)) :
+    Pr{let v ← (simulateQ spec.randomOracle oa).run c}[v ∈ S]
+      = Pr{let v ← (simulateQ spec.cachingOracle oa).run c}[v ∈ S] := by
+  let : MeasurableSpace (α × spec.QueryCache) := ⊤
+  rw [← QueryImpl.mapStateTBase_uniformSampleImpl_cachingOracle,
+    ← QueryImpl.simulateQ_mapStateTBase_run, prEvent_eq_evalDist_of_discrete,
+    prEvent_eq_evalDist_of_discrete, uniformSampleImpl.evalDist_simulateQ]
+
+end CachedRuns
 
 namespace Foxglove
 
@@ -130,6 +168,15 @@ theorem evalDist_randomOracle_run_eq_lawSt (oa : OracleComp (hashSpec k) α) (c 
   rw [PMF.toMeasure_apply_eq_toOuterMeasure_apply _ hS,
     ← prEvent_randomOracle_run_eq_lawSt oa c S]
   exact (prEvent_eq_evalDist_of_discrete _ (· ∈ S)).symm
+
+/-- The law `lawSt` in terms of the caching oracle: under uniform answers, a run through
+`(hashSpec k).cachingOracle` from the cache `c` puts on every event the mass `lawSt oa c` does.
+The bounds VCVio proves for `cachingOracle` are bounds on `lawSt` through this equation. -/
+theorem prEvent_cachingOracle_run_eq_lawSt [UniformAnswerMeasure (hashSpec k)]
+    (oa : OracleComp (hashSpec k) α) (c : Cache k) (S : Set (α × Cache k)) :
+    Pr{let v ← (simulateQ (hashSpec k).cachingOracle oa).run c}[v ∈ S]
+      = (lawSt oa c).toOuterMeasure S := by
+  rw [← prEvent_run_simulateQ_randomOracle_eq_cachingOracle, prEvent_randomOracle_run_eq_lawSt]
 
 /-- The image of the result and final cache under `f`, under VCVio's lazy random oracle, has
 the law `lawSt` gives it. -/

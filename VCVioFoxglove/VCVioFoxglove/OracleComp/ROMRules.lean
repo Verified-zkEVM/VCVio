@@ -104,6 +104,9 @@ lemma lowerState_hashSpec_query (c : (hashSpec k).QueryCache) (q : List Bool) :
   | some u => simp [h]
   | none => simp [h, liftM, monadLift, MonadLift.monadLift]
 
+/-- The cache of the random oracle `hashSpec k`. -/
+abbrev Cache (k : ℕ) := (hashSpec k).QueryCache
+
 /-- The law of a query's answer, paired with the cache after it, from cache `c`. -/
 @[expose] def hashQueryLaw (c : (hashSpec k).QueryCache) (q : List Bool) :
     PMF (BitVec k × (hashSpec k).QueryCache) :=
