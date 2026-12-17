@@ -45,6 +45,14 @@ with `t ≥ 2N`, the extractor fails with probability at most `½·t²/2ᵏ + N�
 - The book also bounds the extractor's running time. That bound is not formalized: the query
   budget does not restrict the length of the queries, and `decode` indexes a list repeatedly.
 
+## Known issue: `⊤` is ambiguous
+
+iris-lean declares `notation "⊤" => top` globally (`Iris/Std/Classes.lean`), so a module that
+imports this package sees two readings of `⊤`: Iris's and Mathlib's `Top.top`. A `⊤` whose type
+is not fixed where it is elaborated, as in `x ≤ ⊤` or `(⊤ : ℝ≥0∞) = ⊤`, fails with "Ambiguous
+term". Write `Top.top`, or give each `⊤` a type ascription. The fix is to scope the notation in
+iris-lean: [leanprover-community/iris-lean#781](https://github.com/leanprover-community/iris-lean/issues/781).
+
 ## Building
 
 From this directory:

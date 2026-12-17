@@ -7,7 +7,8 @@ Authors: Julian Sutherland
 module
 
 public import VCVioFoxglove.OracleComp.ROM
-public import Foxglove.Example
+public import Foxglove.Rules.WP.Law
+public import Foxglove.Interp.Bernoulli.Helper
 
 /-! # The random-oracle query rule
 
@@ -71,10 +72,6 @@ theorem wp_sampleBits (k : ℕ) :
 /-! ### What a query interprets to -/
 
 variable {k : ℕ}
-
-/-- The answer type of a query is `BitVec k`, so it is inhabited. -/
-instance (q : List Bool) : Inhabited ((hashSpec k).Range q) :=
-  inferInstanceAs (Inhabited (BitVec k))
 
 /-- One step of the handler from cache `c`: a hit returns the stored answer, a miss samples and
 records. -/

@@ -105,7 +105,9 @@ class IsolationTests(unittest.TestCase):
                        "VCVioFrontier/VCVioFrontierExamples/X.lean",
                        "VCVioFoxglove/VCVioFoxglove.lean", "VCVioFoxglove/VCVioFoxglove/X.lean",
                        "VCVioFoxglove/VCVioFoxgloveExamples.lean",
-                       "VCVioFoxglove/VCVioFoxgloveExamples/X.lean"):
+                       "VCVioFoxglove/VCVioFoxgloveExamples/X.lean",
+                       "VCVioFoxglove/VCVioFoxgloveTest.lean",
+                       "VCVioFoxglove/VCVioFoxgloveTest/X.lean"):
             result = self.check({source: "module\npublic import all Extern.X\n"}, extern=True)
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("forbidden import Extern.X", result.stderr)

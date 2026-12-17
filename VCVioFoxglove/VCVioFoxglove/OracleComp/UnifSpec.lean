@@ -7,7 +7,7 @@ Authors: Julian Sutherland
 module
 
 public import VCVioFoxglove.OracleComp.Interp
-public import Foxglove.Example
+public import Foxglove.Interp.Bernoulli.SamplingRules
 
 /-! # Uniform selection
 
