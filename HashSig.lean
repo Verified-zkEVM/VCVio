@@ -392,6 +392,8 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.SigningFrameDomain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.StockBridgeAssembly
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.Verifier
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TableHybrid
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TargetSearch
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Domain
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Randomizer.Gate
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
