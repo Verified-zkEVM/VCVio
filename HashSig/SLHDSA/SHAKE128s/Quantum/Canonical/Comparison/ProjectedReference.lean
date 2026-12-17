@@ -173,6 +173,18 @@ theorem projectedDirectKraus_redraw (setup : Setup) (served : List HashOutput) (
   unfold projectedDirectKraus openTableBits
   rw [projectedTargets_redraw D setup served i v hi, openAt_redraw setup served i v hi]
 
+/-- The initial projection is exactly the Gram matrix of the direct operator. -/
+theorem conjTranspose_projectedDirectKraus_mul_self (setup : Setup) (served : List HashOutput) :
+    (projectedDirectKraus D address setup served)ᴴ * projectedDirectKraus D address setup served =
+      (1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ
+        goodProjector (projectedTargets D setup served) := by
+  set P := (1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ
+    goodProjector (projectedTargets D setup served)
+  have hP : IsStarProjection P := isStarProjection_one_kronecker_goodProjector _
+  rw [projectedDirectKraus, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc _ _ P,
+    AdditiveOracle.conjTranspose_overlayCompressedKraus_mul_self, Matrix.one_mul,
+    ← star_eq_conjTranspose, hP.isSelfAdjoint.star_eq, hP.isIdempotentElem.eq]
+
 /-- The direct Kraus operator is a contraction. -/
 theorem posSemidef_one_sub_conjTranspose_projectedDirectKraus_mul_self (setup : Setup)
     (served : List HashOutput) :
@@ -181,11 +193,7 @@ theorem posSemidef_one_sub_conjTranspose_projectedDirectKraus_mul_self (setup : 
   set P := (1 : Matrix (X × DigestBits) (X × DigestBits) ℂ) ⊗ₖ
     goodProjector (projectedTargets D setup served)
   have hP : IsStarProjection P := isStarProjection_one_kronecker_goodProjector _
-  have hK : (projectedDirectKraus D address setup served)ᴴ *
-      projectedDirectKraus D address setup served = P := by
-    rw [projectedDirectKraus, conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc _ _ P,
-      AdditiveOracle.conjTranspose_overlayCompressedKraus_mul_self, Matrix.one_mul,
-      ← star_eq_conjTranspose, hP.isSelfAdjoint.star_eq, hP.isIdempotentElem.eq]
+  have hK := conjTranspose_projectedDirectKraus_mul_self D address setup served
   have hQ : IsStarProjection (1 - P) := isStarProjection_one_sub_iff.2 hP
   rw [hK, ← hQ.isIdempotentElem.eq]
   nth_rw 1 [← hQ.isSelfAdjoint.star_eq]
@@ -453,6 +461,13 @@ noncomputable def signStep (setup : Setup) (memo : Bytes → Digest) (request : 
   (SubInstrument.ofKraus (signBranchKraus D setup.pk memo request)
     (sum_conjTranspose_signBranchKraus_mul_self D setup.pk memo request)).map
       (signBranch D setup memo request)
+
+/-- Relabeling a complete digest measurement by its signing result preserves trace. -/
+theorem signStep_lossless (setup : Setup) (memo : Bytes → Digest) (request : Message) :
+    (signStep D setup memo request).Lossless := by
+  rw [signStep]
+  apply SubInstrument.Lossless.map
+  exact DSubInstrument.lossless_ofKraus _ _
 
 /-- Each branch of the signing read is conjugation by the Kraus operator of its result. -/
 theorem branch_signStep (setup : Setup) (memo : Bytes → Digest) (request : Message)

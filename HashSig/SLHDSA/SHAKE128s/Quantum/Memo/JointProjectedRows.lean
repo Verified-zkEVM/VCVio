@@ -189,8 +189,8 @@ sampled graph cells and memo slice keys, restricted to the eligible pairs, whose
 the public seed and whose setup is publicly separated (`Setup.Good` with the key as the PRF
 seed). Let the stock tables agree with the open tables off the framed joint points of the key
 (`framedJointPoint`), and stop each run by a key-dependent rule. Then, for a program making at most
-`q` direct calls, the Kraus weights of the difference between the projected and the stock
-reference, summed over the first `q` direct ranks, are at most the average over the cells of
+`q` direct calls, the maximum of the projection loss and the total rank cost against
+the stock reference, averaged over eligible pairs, is at most the average over the cells of
 
 * `averagedChargeCoefficient · ε` times the row mass of the structural rows,
 * `4 ε` times the row mass of the key rows, and
@@ -199,7 +199,7 @@ reference, summed over the first `q` direct ranks, are at most the average over 
 
 with `ε = 2⁻¹ ^ 128`. The row masses (`projectedRowMass`) are those of the unstopped projected
 reference, and add up to at most `q` (`projectedRowMass_add_add_le`). -/
-theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) (seed : Digest)
+theorem average_max_rankCost_projectedLoss_le_rows (memo : Bytes → Digest) (seed : Digest)
     (padding : Padding) (stockOverlay : Digest → Setup → List HashOutput → X → Option DigestBits)
     (agree : ∀ key c h x, key ≠ seed →
       ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
@@ -222,13 +222,17 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
       (referenceLedger X) (stop ck.2) served
     let rows := fun (c : Cells) (row : X → Prop) =>
       projectedRowMass D address (setup c) memo I (x (setup c).pk) served initial row
-    (∑ n ∈ Finset.range q, ∑' ck, keyWeight ck *
-      rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
+    (∑' ck, keyWeight ck * max
+      (∑' n, rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
         (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
         (s₀ := projectedSteps D address (setup ck.1) memo)
         (fun h i r => projectedKraus D address (setup ck.1) memo h i r -
           stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
-        (cut ck) served start.matrix n) ≤
+        (cut ck) served start.matrix n)
+      (historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
+        (referenceLedger X) (SubState.basis Database.empty)
+        (projectedSteps D address (setup ck.1) memo) (projectedLoss D X (setup ck.1))
+        (cut ck) served start.matrix)) ≤
       ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ *
         (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
             rows c (structuralRow (setup c).pk address') +
@@ -248,6 +252,11 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
       (fun h i r => projectedKraus D address (setup ck.1) memo h i r -
         stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
       (cut ck) served start.matrix n
+  let budget := fun ck : Cells × Digest => max (∑' n, cost ck n)
+    (historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
+      (referenceLedger X) (SubState.basis Database.empty)
+      (projectedSteps D address (setup ck.1) memo) (projectedLoss D X (setup ck.1))
+      (cut ck) served start.matrix)
   let W := fun ck : Cells × Digest => historyArrivalWeight (D := QReg.of (Database D DigestBits))
     I (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
     (projectedSteps D address (setup ck.1) memo) (releaseWeight D X (setup ck.1) memo) (cut ck)
@@ -289,8 +298,8 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
       (summable_pointArrivalMass _ (orig c n) start)
   -- the per-key charge on a publicly separated setup
   have hstep (c : Cells) (k : Digest) (hs : sep c) (hk : k ≠ seed) :
-      (∑' n, cost (c, k) n) + W (c, k) ≤ B (c, k) + C (c, k) := by
-    refine (tsum_rankKrausWeight_add_releaseWeight_le_directCharge D address (setup c) hs memo
+      (budget (c, k)) + W (c, k) ≤ B (c, k) + C (c, k) := by
+    refine (max_rankCost_projectedLoss_add_releaseWeight_le D address (setup c) hs memo
       (framedJointPoint (setup c) address' k) (stockOverlay k (setup c))
       (fun h p hp => agree k c h p hk hp) I (cut (c, k)) served initial).trans
       (add_le_add (le_of_eq ?_) le_rfl)
@@ -325,12 +334,12 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
       served initial sep fun c h i v hi => not_congr (possible_redraw_iff (setup c) h i v hi)
   -- per key, the eligible charges are at most the separated ones, which cancel the releases
   have hkey (k : Digest) :
-      ∑ c, (if eligible c k then ∑' n, cost (c, k) n else 0) ≤ ∑ c, B (c, k) := by
+      ∑ c, (if eligible c k then budget (c, k) else 0) ≤ ∑ c, B (c, k) := by
     by_cases hk : k = seed
     · rw [Finset.sum_eq_zero fun c _ => ite_eq_right fun h => (good c k h).1 hk]
       exact zero_le
-    have h1 : ∑ c, (if eligible c k then ∑' n, cost (c, k) n else 0) ≤
-        ∑ c, (if sep c then ∑' n, cost (c, k) n else 0) :=
+    have h1 : ∑ c, (if eligible c k then budget (c, k) else 0) ≤
+        ∑ c, (if sep c then budget (c, k) else 0) :=
       Finset.sum_le_sum fun c _ => by
         by_cases he : eligible c k
         · rw [ite_eq_left he, ite_eq_left (show sep c from (good c k he).2)]
@@ -339,10 +348,10 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
     have hite (c : Cells) (a b : ℝ≥0∞) :
         (if sep c then a + b else 0) = (if sep c then a else 0) + (if sep c then b else 0) := by
       split_ifs <;> simp
-    have h2 : (∑ c, (if sep c then ∑' n, cost (c, k) n else 0)) +
+    have h2 : (∑ c, (if sep c then budget (c, k) else 0)) +
         ∑ c, (if sep c then W (c, k) else 0) ≤
         (∑ c, (if sep c then B (c, k) else 0)) + ∑ c, (if sep c then W (c, k) else 0) := by
-      calc _ = ∑ c, (if sep c then (∑' n, cost (c, k) n) + W (c, k) else 0) := by
+      calc _ = ∑ c, (if sep c then (budget (c, k)) + W (c, k) else 0) := by
             rw [← Finset.sum_add_distrib]
             exact Finset.sum_congr rfl fun c _ => (hite c _ _).symm
         _ ≤ ∑ c, (if sep c then B (c, k) + C (c, k) else 0) :=
@@ -417,12 +426,7 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
     rw [h4 _ (tsum_nonneg fun a => pointArrivalMass_nonneg _ a _), hJo, ← ENNReal.tsum_mul_left,
       ← tsum_add]
     exact tsum_le_tsum fun a => framedCharge_add_directCharge_le D address (setup c) a _
-  calc _ = ∑' ck, ∑ n ∈ Finset.range q, keyWeight ck * cost ck n :=
-        (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
-    _ ≤ ∑' ck, keyWeight ck * ∑' n, cost ck n := tsum_le_tsum fun ck => by
-        rw [← Finset.mul_sum]
-        exact mul_le_mul_right (sum_le_tsum _) _
-    _ = Nc * Nd * ∑ k, ∑ c, (if eligible c k then ∑' n, cost (c, k) n else 0) := by
+  calc _ = Nc * Nd * ∑ k, ∑ c, (if eligible c k then budget (c, k) else 0) := by
         rw [tsum_fintype, Fintype.sum_prod_type, Finset.sum_comm, Finset.mul_sum]
         refine Finset.sum_congr rfl fun k _ => ?_
         rw [Finset.mul_sum]
@@ -451,5 +455,53 @@ theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) 
         refine Finset.sum_congr rfl fun c _ => ?_
         rw [tsum_add, ENNReal.tsum_mul_left]
     _ ≤ _ := Finset.sum_le_sum fun c _ => mul_le_mul_right (hpoint c) _
+
+open Classical in
+/-- Restrict the shared estimate to disagreement on the first `q` direct calls. -/
+theorem sum_projected_rankKrausWeight_average_le_rows (memo : Bytes → Digest) (seed : Digest)
+    (padding : Padding) (stockOverlay : Digest → Setup → List HashOutput → X → Option DigestBits)
+    (agree : ∀ key c h x, key ≠ seed →
+      ¬ framedJointPoint (⟨seed, seed, (c, padding)⟩ : Setup) (fun x => (address x).1) key h x →
+        stockOverlay key ⟨seed, seed, (c, padding)⟩ h x =
+          openTableBits D address ⟨seed, seed, (c, padding)⟩ h x)
+    {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
+    (x : PublicKey → QuantumComp L (referenceSpec X) Z A)
+    (stop : Digest → (referenceSpec X).Port → List HashOutput → Bool)
+    (served : List HashOutput) (initial : SubState A) (q : ℕ)
+    (cap : ∀ pk, (x pk).IsQueryBoundAt (.inl ()) q) (eligible : Cells → Digest → Prop)
+    (good : ∀ c k, eligible c k → (⟨k, seed, (c, padding)⟩ : Setup).Good) :
+    let setup := fun c : Cells => (⟨seed, seed, (c, padding)⟩ : Setup)
+    let address' : X → Bytes := fun p => (address p).1
+    let keyWeight := fun ck : Cells × Digest =>
+      if eligible ck.1 ck.2 then
+        (Fintype.card Cells : ℝ≥0∞)⁻¹ * (Fintype.card Digest : ℝ≥0∞)⁻¹
+      else 0
+    let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
+    let cut := fun ck : Cells × Digest => (x (setup ck.1).pk).stopBeforeQuery (fun _ _ h => h)
+      (referenceLedger X) (stop ck.2) served
+    let rows := fun (c : Cells) (row : X → Prop) =>
+      projectedRowMass D address (setup c) memo I (x (setup c).pk) served initial row
+    (∑ n ∈ Finset.range q, ∑' ck, keyWeight ck *
+      rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
+        (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
+        (s₀ := projectedSteps D address (setup ck.1) memo)
+        (fun h i r => projectedKraus D address (setup ck.1) memo h i r -
+          stockKraus D address (setup ck.1) memo (stockOverlay ck.2 (setup ck.1) h) i r)
+        (cut ck) served start.matrix n) ≤
+      ∑ c, (Fintype.card Cells : ℝ≥0∞)⁻¹ *
+        (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
+            rows c (structuralRow (setup c).pk address') +
+          ENNReal.ofReal (4 / 2 ^ 128) * rows c (keyRow (setup c).pk address') +
+          (if rootFrame (setup c).pk then ENNReal.ofReal (4 / 2 ^ 128) else 0) *
+            rows c (messageRow (setup c).pk address')) := by
+  classical
+  intro setup address' keyWeight start cut rows
+  refine le_trans ?_ (average_max_rankCost_projectedLoss_le_rows D address memo seed padding
+    stockOverlay
+    agree I x stop served initial q cap eligible good)
+  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+  refine tsum_le_tsum fun ck => ?_
+  rw [← Finset.mul_sum]
+  exact mul_le_mul_right ((sum_le_tsum _).trans (le_max_left _ _)) _
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

@@ -105,14 +105,12 @@ state at an ordinary leaf, and zero at a stopped leaf. -/
 open Classical in
 /-- **Domination of the stock terminal effect.** Fix the public seed, the padding and a suffix tape
 `t`. The structure supplies tables `base`, leaf forgeries `forge`, a key locator `locate` and, for
-each cell assignment and key, leaf and verifier query index `m < Bridge.verifierCap`,
-a reader `reads` that
+each cell assignment and key, leaf and query index `m < 3824` of the verifier, a reader `reads` that
 returns the cell of the decompressed database read at that index, if any. It asserts two facts at
 every cell assignment and key `ck` whose setup `⟨key, seed, (cells, pad)⟩` is good, and at every
 ordinary leaf `(h, w)` of the wire program stopped before a signing alias of the key.
 
-* `reads_off`: a cell returned by a read stays returned when the database changes only at other
-  cells.
+* `reads_off`: a read that returns a cell still returns it when only that cell changes.
 * `dominate`: on the leaf state of the projected reference with the memo of `t`, the trace of the
   stock effect of `t` at the key is at most the verifier-hit charge, the stop-and-key charge, the
   FreshCoveredDigest charge, and the trace of the readout of the databases on which some read
@@ -163,18 +161,19 @@ theorem tsum_freshCoveredFinish_eq_freshCoveredMass (seed : Digest) (pad : Paddi
     (program a (setup seed pad c).pk) [] (start_posSemidef a)
 
 /-- The verifier-cap and final-potential terms of `sum_projectedEffectMass_le` fit in
-`Bridge.verifierCap · ε + Ψ + 2 √Ψ`. The last term bounds the cross term between
-the verifier target-read amplitude and the final-potential amplitude. -/
-theorem sq_rpow_add_le_referenceTerm (q : ℕ) :
+`3824 ε + Ψ + 2 · (63 / 2⁶⁴) √Ψ`. -/
+theorem sq_rpow_add_le_verifier (q : ℕ) :
     (ENNReal.ofReal (Fintype.card (Fin Bridge.verifierCap) * 2⁻¹ ^ 128) ^ (2⁻¹ : ℝ) +
         (ENNReal.ofReal transitionConstant * q) ^ (2⁻¹ : ℝ)) ^ 2 ≤
-      ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128 +
-        potentialTerm q + 2 * √(potentialTerm q)) := by
+      ENNReal.ofReal (3824 / 2 ^ 128 + potentialTerm q +
+        2 * (63 / 2 ^ 64) * √(potentialTerm q)) := by
   have ht := transitionConstant_nonneg
-  set u : ℝ := (Bridge.verifierCap : ℝ) / 2 ^ 128
+  set u : ℝ := 3824 / 2 ^ 128
   set v : ℝ := transitionConstant * q
   have hu : Fintype.card (Fin Bridge.verifierCap) * (2 : ℝ)⁻¹ ^ 128 = u := by
-    simp [u, inv_pow, div_eq_mul_inv]
+    simp only [Fintype.card_fin, Bridge.verifierCap_eq, u, inv_pow]
+    push_cast
+    ring
   have hv₀ : 0 ≤ v := by positivity
   have hvψ : v ≤ potentialTerm q := by
     unfold potentialTerm
@@ -183,10 +182,22 @@ theorem sq_rpow_add_le_referenceTerm (q : ℕ) :
     ofReal_rpow_inv_two hv₀, ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _),
     ← ENNReal.ofReal_pow (by positivity)]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hsu : √u ≤ 1 := Real.sqrt_le_one.mpr (by norm_num [u, Bridge.verifierCap_eq])
+  have hsu : √u ≤ 63 / 2 ^ 64 := Real.sqrt_le_iff.mpr ⟨by positivity, by norm_num [u]⟩
   have hsv : √v ≤ √(potentialTerm q) := Real.sqrt_le_sqrt hvψ
-  nlinarith [Real.sq_sqrt (show 0 ≤ u by positivity), Real.sq_sqrt hv₀,
-    Real.sqrt_nonneg u, Real.sqrt_nonneg v, Real.sqrt_nonneg (potentialTerm q)]
+  rw [add_sq, Real.sq_sqrt (show 0 ≤ u by positivity), Real.sq_sqrt hv₀, add_right_comm]
+  exact add_le_add (add_le_add le_rfl hvψ)
+    (mul_le_mul (mul_le_mul_of_nonneg_left hsu (by positivity)) hsv (by positivity)
+      (by positivity))
+
+/-- A coarser estimate using only the unit upper bound for the verifier amplitude. -/
+theorem sq_rpow_add_le_referenceTerm (q : ℕ) :
+    (ENNReal.ofReal (Fintype.card (Fin Bridge.verifierCap) * 2⁻¹ ^ 128) ^ (2⁻¹ : ℝ) +
+        (ENNReal.ofReal transitionConstant * q) ^ (2⁻¹ : ℝ)) ^ 2 ≤
+      ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128 +
+        potentialTerm q + 2 * √(potentialTerm q)) := by
+  rw [show (Bridge.verifierCap : ℝ) = 3824 by norm_num [Bridge.verifierCap_eq]]
+  refine (sq_rpow_add_le_verifier q).trans (ENNReal.ofReal_le_ofReal ?_)
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (by norm_num) (Real.sqrt_nonneg _))
 
 open Classical in
 /-- **The reference bound.** Assume the stock terminal effect is dominated on the projected leaf
@@ -275,6 +286,7 @@ theorem sum_projectedEffectMass_le_of_domination (t : suffixes a → HashOutput)
     sum_projectedHitCharge_le (domain a) (address a) dom.base m seed pad
       LocalSig.Interp.instruments (program a) (fun k i _ => signingAlias m k i) [] a.initial
       good dom.forge
+  rw [Bridge.verifierCap_eq, Nat.cast_ofNat] at hitSum
   have stopKeySum : ∑' ck, keyWeight seed pad ck * ∑' b, stopKey ck b ≤
       ENNReal.ofReal (((s : ℝ) + 1) / 2 ^ 128) :=
     sum_stopKeyCharge_le (domain a) (address a) m seed pad LocalSig.Interp.instruments
@@ -308,35 +320,33 @@ theorem sum_projectedEffectMass_le_of_domination (t : suffixes a → HashOutput)
     _ ≤ (∑' ck, keyWeight seed pad ck * ∑' b, charge ck b) +
         (ENNReal.ofReal (Fintype.card (Fin Bridge.verifierCap) * 2⁻¹ ^ 128) ^ (2⁻¹ : ℝ) +
           (ENNReal.ofReal transitionConstant * q) ^ (2⁻¹ : ℝ)) ^ 2 := main
-    _ ≤ (ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128) +
-          ENNReal.ofReal (((s : ℝ) + 1) / 2 ^ 128) +
+    _ ≤ (ENNReal.ofReal (3824 / 2 ^ 128) + ENNReal.ofReal (((s : ℝ) + 1) / 2 ^ 128) +
           ∑' c, (if Separated seed pad c then cellWeight else 0) *
             freshCoveredMass a seed pad m c) +
-        ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128 +
-        potentialTerm q + 2 * √(potentialTerm q)) := by
+        ENNReal.ofReal (3824 / 2 ^ 128 + potentialTerm q +
+          2 * (63 / 2 ^ 64) * √(potentialTerm q)) := by
       rw [hcharge]
       exact add_le_add (add_le_add (add_le_add hitSum stopKeySum) fcSum)
-        (sq_rpow_add_le_referenceTerm q)
+        (sq_rpow_add_le_verifier q)
     _ = ∑' c, (if Separated seed pad c then cellWeight else 0) * freshCoveredMass a seed pad m c +
-        ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 +
-          ((Bridge.verifierCap : ℝ) / 2 ^ 128 + potentialTerm q + 2 * √(potentialTerm q))) := by
+        ENNReal.ofReal ((3824 : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 +
+          (3824 / 2 ^ 128 + potentialTerm q + 2 * (63 / 2 ^ 64) * √(potentialTerm q))) := by
       have := potentialTerm_nonneg q
-      rw [ENNReal.ofReal_add (p := (Bridge.verifierCap : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128)
-        (q := (Bridge.verifierCap : ℝ) / 2 ^ 128 + potentialTerm q + 2 * √(potentialTerm q))
-        (by positivity) (by positivity),
-        ENNReal.ofReal_add (p := (Bridge.verifierCap : ℝ) / 2 ^ 128)
+      rw [ENNReal.ofReal_add (p := (3824 : ℝ) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128)
+        (q := 3824 / 2 ^ 128 + potentialTerm q + 2 * (63 / 2 ^ 64) * √(potentialTerm q))
+          (by positivity)
+        (by positivity), ENNReal.ofReal_add (p := (3824 : ℝ) / 2 ^ 128)
         (q := ((s : ℝ) + 1) / 2 ^ 128) (by positivity) (by positivity)]
-      generalize ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128) = u
+      generalize ENNReal.ofReal ((3824 : ℝ) / 2 ^ 128) = u
       generalize ENNReal.ofReal (((s : ℝ) + 1) / 2 ^ 128) = v
-      generalize ENNReal.ofReal ((Bridge.verifierCap : ℝ) / 2 ^ 128 +
-        potentialTerm q + 2 * √(potentialTerm q)) = w
+      generalize ENNReal.ofReal (3824 / 2 ^ 128 + potentialTerm q +
+        2 * (63 / 2 ^ 64) * √(potentialTerm q)) = w
       generalize ∑' c, (if Separated seed pad c then cellWeight else 0) *
         freshCoveredMass a seed pad m c = F
       ring
-    _ ≤ _ := by
-      refine add_le_add le_rfl (ENNReal.ofReal_le_ofReal ?_)
-      unfold referenceTerm
-      apply le_of_eq
+    _ = _ := by
+      rw [referenceTerm, Bridge.verifierCap_eq, Nat.cast_ofNat]
+      congr 2
       ring
 
 end SLHDSA.SHAKE128s.CanonicalOverlay.Serial

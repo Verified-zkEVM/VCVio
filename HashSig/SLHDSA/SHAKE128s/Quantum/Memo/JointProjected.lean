@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 
 module
 
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ProjectedTrace
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Memo.JointProjectedStep
 
 /-!
@@ -128,12 +129,88 @@ theorem arrivalKrausWeight_projected_le_of_agree (setup : Setup) (memo : Bytes �
     rw [hzero]
     exact zero_le
 
+/-- The joint potential pays for the actual missing mass of direct steps and the
+release weight of signing steps. Both charges are evaluated on the projected run.
+The release weight stays on the left so it can be compared with the release
+charge after averaging over hidden graph cells. -/
+theorem projectedLoss_add_releaseWeight_le (setup : Setup)
+    (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (memo : Bytes → Digest) {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
+    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
+    let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
+    let Db := Database D DigestBits
+    let Weight := List HashOutput → ∀ i : (referenceSpec X).Port,
+      Matrix ((referenceSpec X).In i × Db) ((referenceSpec X).In i × Db) ℂ → ℝ≥0∞
+    let arrivals := fun wt : Weight => historyArrivalWeight (spec := referenceSpec X)
+      (H := List HashOutput) (D := QReg.of Db) I (fun _ _ h => h) (referenceLedger X)
+      (SubState.basis Database.empty) (projectedSteps D address setup memo) wt x served start.matrix
+    arrivals (projectedLoss D X setup) + arrivals (releaseWeight D X setup memo) ≤
+      arrivals (directCharge D address setup) + arrivals (releaseCharge D X setup memo) := by
+  intro start Db Weight arrivals
+  have hstart : start.matrix.PosSemidef := start.posSemidef
+  have telescope := historyArrivalWeight_le_potential (spec := referenceSpec X)
+    (H := List HashOutput) (D := QReg.of Db) I (fun _ _ h => h) (referenceLedger X)
+    (SubState.basis Database.empty) (projectedSteps D address setup memo)
+    (projectedPotential D setup) (fun _ _ _ _ _ => le_rfl)
+    (fun h i σ => projectedLoss D X setup h i σ + releaseWeight D X setup memo h i σ)
+    (fun h i σ => directCharge D address setup h i σ + releaseCharge D X setup memo h i σ)
+    (fun h i σ hσ => by
+      simp only [projectedSteps_kraus]
+      cases i with
+      | inl u =>
+        cases u
+        simp only [projectedLoss, referenceDirect_inl, referenceLedger_inl, ↓reduceIte,
+          releaseWeight_inl, releaseCharge_inl, projectedKraus_inl, add_zero]
+        change _ + ∑' _ : Unit, _ ≤ _
+        rw [tsum_fintype, Fintype.sum_unique]
+        exact potential_projectedDirectKraus_le D address setup h hσ
+      | inr request =>
+        simp only [projectedLoss, referenceDirect_inr, Bool.false_eq_true, ↓reduceIte, zero_add,
+          projectedKraus_inr, directCharge_inr]
+        exact releaseWeight_add_potential_signKraus_le D setup separated memo request h hσ)
+    x served hstart
+  rw [historyArrivalWeight_add, historyArrivalWeight_add,
+    show potential (projectedPotential D setup served) start.matrix = 0 from
+      potential_projectedPotential_kronecker_single_empty D setup served initial.matrix,
+    zero_add] at telescope
+  exact telescope
+
+/-- The terminal mass of the projected reference pays for the initial trace up
+to the direct and release charges. Retaining the release weight on the left
+allows averaging over setups before estimating the survival probability. -/
+theorem trace_add_releaseWeight_le_terminal_add_charges (setup : Setup)
+    (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (memo : Bytes → Digest) {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
+    {x : QuantumComp L (referenceSpec X) Z A} (hx : x.Lossless I)
+    (served : List HashOutput) (initial : SubState A) :
+    let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
+    let Db := Database D DigestBits
+    let Weight := List HashOutput → ∀ i : (referenceSpec X).Port,
+      Matrix ((referenceSpec X).In i × Db) ((referenceSpec X).In i × Db) ℂ → ℝ≥0∞
+    let arrivals := fun wt : Weight => historyArrivalWeight (spec := referenceSpec X)
+      (H := List HashOutput) (D := QReg.of Db) I (fun _ _ h => h) (referenceLedger X)
+      (SubState.basis Database.empty) (projectedSteps D address setup memo) wt x served start.matrix
+    let run := runWithRuntimeHistory (D := QReg.of Db) I (fun _ _ h => h) (referenceLedger X)
+      (SubState.basis Database.empty) (projectedSteps D address setup memo) x served
+    ENNReal.ofReal initial.matrix.trace.re + arrivals (releaseWeight D X setup memo) ≤
+      (∑' b, ENNReal.ofReal (run.branch b start.matrix).trace.re) +
+        (arrivals (directCharge D address setup) + arrivals (releaseCharge D X setup memo)) := by
+  intro start Db Weight arrivals run
+  have balance := projectedLoss_add_terminal_trace D address setup memo I hx served
+    start.posSemidef
+  have eq : start.matrix.trace = initial.matrix.trace := by
+    rw [SubState.matrix_prod, Matrix.trace_kronecker, SubState.trace_basis, mul_one]
+  rw [eq, add_comm] at balance
+  rw [← balance, add_assoc]
+  exact add_le_add le_rfl (projectedLoss_add_releaseWeight_le D address setup separated memo
+    I x served initial)
+
 open Classical in
 /-- **Row-resolved per-key charge of the projected reference.** Fix a publicly separated setup
 and stock tables agreeing with the open tables off a set of points depending on the ledger. Run
-any program from the empty database against the projected reference. Then the Kraus weights of the
-difference with the stock reference, summed over all direct ranks, plus the release weights of the
-signing calls, are at most
+any program from the empty database against the projected reference. Take the maximum of its
+projection loss and its total Kraus disagreement with the stock reference. That maximum plus
+the release weights of the signing calls is at most
 
 * four times the point arrival mass on that set plus the direct charge of the call input
   (`directCharge`), summed over the arrivals of all direct ranks, plus
@@ -143,7 +220,7 @@ The direct charge of a call input is `transitionConstant` times its weight on th
 with a target plus `releaseConstant` times its weight on the rows at unreleased parents
 (`directCharge_callInput_eq`). The bound holds for every program `x`; the truncation at a query
 budget and the stopping of the run come from instantiating `x` with a stopped program. -/
-theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
+theorem max_rankCost_projectedLoss_add_releaseWeight_le (setup : Setup)
     (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     (memo : Bytes → Digest) (point : List HashOutput → X → Prop)
     (stock : List HashOutput → X → Option DigestBits)
@@ -153,11 +230,14 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
     (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
     let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
     let run := fun n => projectedPrefix D address I (referenceDirect X) setup memo x served n
-    (∑' n, rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
+    max (∑' n, rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
         (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
         (s₀ := projectedSteps D address setup memo)
         (fun h i r => projectedKraus D address setup memo h i r -
-          stockKraus D address setup memo (stock h) i r) x served start.matrix n) +
+          stockKraus D address setup memo (stock h) i r) x served start.matrix n)
+      (historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
+        (referenceLedger X) (SubState.basis Database.empty)
+        (projectedSteps D address setup memo) (projectedLoss D X setup) x served start.matrix) +
       historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
         (referenceLedger X) (SubState.basis Database.empty)
         (projectedSteps D address setup memo) (releaseWeight D X setup memo) x served
@@ -205,31 +285,8 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
     rw [rankKrausWeight_eq, DSubInstrument.branchWeight_eq_tsum, ← tsum_add]
     exact tsum_le_tsum fun a => arrivalKrausWeight_projected_le_of_agree D address setup memo
       point stock agree a ((run n).post start a)
-  have telescope := historyArrivalWeight_le_potential (spec := referenceSpec X)
-    (H := List HashOutput) (D := QReg.of Db) I (fun _ _ h => h) (referenceLedger X)
-    (SubState.basis Database.empty) (projectedSteps D address setup memo)
-    (projectedPotential D setup) (fun _ _ _ _ _ => le_rfl)
-    (fun h i σ => direct outside h i σ + releaseWeight D X setup memo h i σ)
-    (fun h i σ => directCharge D address setup h i σ + releaseCharge D X setup memo h i σ)
-    (fun h i σ hσ => by
-      simp only [projectedSteps_kraus]
-      cases i with
-      | inl u =>
-        cases u
-        simp only [direct, referenceDirect_inl, referenceLedger_inl, ↓reduceIte, outside,
-          releaseWeight_inl, releaseCharge_inl, projectedKraus_inl, add_zero]
-        change _ + ∑' _ : Unit, _ ≤ _
-        rw [tsum_fintype, Fintype.sum_unique]
-        exact potential_projectedDirectKraus_le D address setup h hσ
-      | inr request =>
-        simp only [direct, referenceDirect_inr, Bool.false_eq_true, ↓reduceIte, zero_add,
-          projectedKraus_inr, directCharge_inr]
-        exact releaseWeight_add_potential_signKraus_le D setup separated memo request h hσ)
-    x served hstart
-  rw [historyArrivalWeight_add, historyArrivalWeight_add,
-    show potential (projectedPotential D setup served) start.matrix = 0 from
-      potential_projectedPotential_kronecker_single_empty D setup served initial.matrix,
-    zero_add] at telescope
+  have telescope := projectedLoss_add_releaseWeight_le D address setup separated memo I x
+    served initial
   have charge : arrivals (directCharge D address setup) =
       ∑' n, ∑' a, directCharge D address setup a.history a.port
         (callInput a.expose Db ((run n).post start a).matrix) := by
@@ -247,7 +304,7 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
         rfl
       | inr request => exact (tsum_zero (α := ℝ≥0∞)).symm
   calc _ ≤ arrivals (direct outside) + joint + arrivals (releaseWeight D X setup memo) :=
-        add_le_add kraus le_rfl
+        add_le_add (max_le kraus (show arrivals (direct outside) ≤ _ from le_self_add)) le_rfl
     _ = (arrivals (direct outside) + arrivals (releaseWeight D X setup memo)) + joint := by ring
     _ ≤ (arrivals (directCharge D address setup) + arrivals (releaseCharge D X setup memo)) +
         joint := add_le_add telescope le_rfl
@@ -262,5 +319,37 @@ theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
           exact tsum_congr fun n => tsum_add
         rw [hsplit, charge]
         ring
+
+open Classical in
+/-- The direct rank cost alone satisfies the same charge bound. -/
+theorem tsum_rankKrausWeight_add_releaseWeight_le_directCharge (setup : Setup)
+    (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (memo : Bytes → Digest) (point : List HashOutput → X → Prop)
+    (stock : List HashOutput → X → Option DigestBits)
+    (agree : ∀ served x, ¬ point served x →
+      stock served x = openTableBits D address setup served x)
+    {L : LocalSig} (I : L.Interp) {Z : QReg → Type} {A : QReg}
+    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput) (initial : SubState A) :
+    let start := initial.prod (SubState.basis (Database.empty : Database D DigestBits))
+    let run := fun n => projectedPrefix D address I (referenceDirect X) setup memo x served n
+    (∑' n, rankKrausWeight (D := QReg.of (Database D DigestBits)) I (referenceDirect X)
+        (fun _ _ h => h) (referenceLedger X) (SubState.basis Database.empty)
+        (s₀ := projectedSteps D address setup memo)
+        (fun h i r => projectedKraus D address setup memo h i r -
+          stockKraus D address setup memo (stock h) i r) x served start.matrix n) +
+      historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
+        (referenceLedger X) (SubState.basis Database.empty)
+        (projectedSteps D address setup memo) (releaseWeight D X setup memo) x served
+        start.matrix ≤
+    (∑' n, ∑' a, (4 * ENNReal.ofReal (pointArrivalMass point a ((run n).post start a)) +
+      directCharge D address setup a.history a.port
+        (callInput a.expose (Database D DigestBits) ((run n).post start a).matrix))) +
+      historyArrivalWeight (D := QReg.of (Database D DigestBits)) I (fun _ _ h => h)
+        (referenceLedger X) (SubState.basis Database.empty)
+        (projectedSteps D address setup memo) (releaseCharge D X setup memo) x served
+        start.matrix := by
+  exact le_trans (add_le_add (le_max_left _ _) le_rfl)
+    (max_rankCost_projectedLoss_add_releaseWeight_le D address setup separated memo point stock
+      agree I x served initial)
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

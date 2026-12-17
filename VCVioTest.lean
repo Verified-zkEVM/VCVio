@@ -236,8 +236,11 @@ public import VCVioTest.Quantum.ChargeWeight
 public import VCVioTest.Quantum.CheckedRead
 public import VCVioTest.Quantum.CheckedReadAlgebra
 public import VCVioTest.Quantum.ClassicalRandomized
+public import VCVioTest.Quantum.CompletionSimp
 public import VCVioTest.Quantum.Compressed
 public import VCVioTest.Quantum.Emulated
+public import VCVioTest.Quantum.HistoryChord
+public import VCVioTest.Quantum.HistoryMeasurement
 public import VCVioTest.Quantum.Hybrid
 public import VCVioTest.Quantum.InstabilityBound
 public import VCVioTest.Quantum.Kraus
@@ -250,6 +253,7 @@ public import VCVioTest.Quantum.ParallelSearch
 public import VCVioTest.Quantum.Pure
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
+public import VCVioTest.Quantum.ScheduleSimp
 public import VCVioTest.Quantum.Sequentialize
 public import VCVioTest.Quantum.StopBeforeQuery
 public import VCVioTest.Quantum.Subsystem

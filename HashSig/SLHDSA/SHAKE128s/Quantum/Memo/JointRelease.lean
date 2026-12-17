@@ -325,6 +325,85 @@ private theorem potential_conj_tsum {J Z : Type*} [Fintype J] [Fintype Z]
     rw [MatrixMap.conj_apply]
     exact (hpos b).mul_mul_conjTranspose_same _
 
+open Classical in
+/-- At one signing arrival, occupancy pays for the newly released targets on average.
+The weight and input may depend on all coordinates available before this request.
+A total-table input has zero potential along the uniform answer direction. -/
+theorem sum_releaseCharge_le_of_redraw (prf publicSeed : Digest) (padding : Padding)
+    (memo : Bytes → Digest) (hist : List HashOutput) (request : Message)
+    (σ : Cells → Matrix (Unit × Database D DigestBits) (Unit × Database D DigestBits) ℂ)
+    (g : Cells → ℝ) (hg : ∀ c, 0 ≤ g c)
+    (hσ : ∀ c, (σ c).PosSemidef)
+    (ht : ∀ c z, potential (uniformAt DigestBits z) (σ c) = 0)
+    (hr : ∀ c i v, ¬ available ⟨prf, publicSeed, (c, padding)⟩ hist i →
+      g (Function.update c i v) = g c ∧ σ (Function.update c i v) = σ c) :
+    let setup : Cells → Setup := fun c => ⟨prf, publicSeed, (c, padding)⟩
+    ∑ c, ENNReal.ofReal (g c) * releaseCharge D X (setup c) memo hist (.inr request) (σ c) ≤
+      ∑ c, ENNReal.ofReal (g c) * releaseWeight D X (setup c) memo hist (.inr request) (σ c) := by
+  intro setup
+  let ledger := fun c y => serveSigningDigest hist (signBranch D (setup c) memo request y).1
+  let τ := fun c y => MatrixMap.conj (signBranchKraus D (setup c).pk memo request y) (σ c)
+  have hτ (c : Cells) (y : DigestBits) : (τ c y).PosSemidef := by
+    simp only [τ]
+    exact (hσ c).mul_mul_conjTranspose_same _
+  have hV (c : Cells) (y : DigestBits) (z : D) :
+      τ c y * ((1 : Matrix Unit Unit ℂ) ⊗ₖ uniformAt DigestBits z) = 0 := by
+    exact mul_one_kronecker_eq_zero_of_potential_eq_zero _
+      (isStarProjection_uniformAt z).isSelfAdjoint (hτ c y)
+      (potential_conj_eq_zero_of_commute _ _
+        (commute_signBranchKraus_uniformAt D (setup c).pk memo request y z) (hσ c) (ht c z))
+  have redrawn (y : DigestBits) (c : Cells) (i : Node) (v : Digest)
+      (hi : ¬ available (setup c) hist i) :
+      g (Function.update c i v) = g c ∧ ledger (Function.update c i v) y = ledger c y ∧
+        τ (Function.update c i v) y = τ c y := by
+    have hpk : (setup (Function.update c i v)).pk = (setup c).pk :=
+      pk_redraw (setup c) hist i v hi
+    obtain ⟨hg', hσ'⟩ := hr c i v hi
+    refine ⟨hg', ?_, ?_⟩
+    · simp only [ledger, signBranch_fst, hpk]
+    · simp only [τ, hpk, hσ']
+  let charge := fun c y => (((1 : Matrix Unit Unit ℂ) ⊗ₖ (1 - goodProjector
+    (releasedTargets D (setup c) hist (ledger c y)))) * τ c y).trace.re
+  let weight := fun c y => releaseConstant * ∑ z ∈ releasedRows D (setup c) hist (ledger c y),
+    (((1 : Matrix Unit Unit ℂ) ⊗ₖ labelProjector (fun d : Database D DigestBits ↦ (d z).isSome)
+      true) * τ c y).trace.re
+  have charge_nonneg (c : Cells) (y : DigestBits) : 0 ≤ charge c y := by
+    simp only [charge]
+    rw [one_kronecker_one_sub]
+    exact MatrixMap.re_trace_mul_nonneg
+      (isStarProjection_one_kronecker_goodProjector _).one_sub (hτ c y)
+  have weight_nonneg (c : Cells) (y : DigestBits) : 0 ≤ weight c y :=
+    mul_nonneg releaseConstant_nonneg (AdaptiveFors.sum_re_trace_labelProjector_nonneg _ (hτ c y))
+  have hl (c : Cells) (y : DigestBits) :
+      referenceLedger X (.inr request) (signBranch D (setup c) memo request y) hist =
+        ledger c y :=
+    referenceLedger_inr X request _ hist
+  have hC (c : Cells) : releaseCharge D X (setup c) memo hist (.inr request) (σ c) =
+      ∑ y, ENNReal.ofReal (charge c y) := by
+    refine (releaseCharge_inr_eq_sum D (setup c) memo request hist (σ c)).trans
+      (Finset.sum_congr rfl fun y _ => ?_)
+    rw [hl, potential_one_sub_eq (isStarProjection_goodProjector _),
+      ← one_kronecker_one_sub]
+  have hW (c : Cells) : releaseWeight D X (setup c) memo hist (.inr request) (σ c) =
+      ∑ y, ENNReal.ofReal (weight c y) := by
+    refine (releaseWeight_inr_eq_sum D (setup c) memo request hist (σ c)).trans
+      (Finset.sum_congr rfl fun y _ => ?_)
+    rw [hl, AdaptiveFors.potential_occupancyFactor_eq_sum,
+      ← ENNReal.ofReal_mul releaseConstant_nonneg]
+  have hsum (F : Cells → DigestBits → ℝ) (hF : ∀ c y, 0 ≤ F c y) :
+      ∑ c, ENNReal.ofReal (g c) * ∑ y, ENNReal.ofReal (F c y) =
+        ∑ y, ENNReal.ofReal (∑ c, g c * F c y) := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun y _ => ?_
+    rw [ENNReal.ofReal_sum_of_nonneg fun c _ => mul_nonneg (hg c) (hF c y)]
+    exact Finset.sum_congr rfl fun c _ => (ENNReal.ofReal_mul (hg c)).symm
+  simp only [hC, hW]
+  rw [hsum charge charge_nonneg, hsum weight weight_nonneg]
+  exact Finset.sum_le_sum fun y _ => ENNReal.ofReal_le_ofReal
+    (sum_re_trace_releasedTargets_le D prf publicSeed padding hist (fun c => ledger c y)
+      (fun c => τ c y) g hg (redrawn y) (fun c => hτ c y) (fun c => hV c y))
+
 open Classical QuantumComp in
 /-- **Release charges against release weights.** Run any program against the projected reference
 from the empty database, over uniformly sampled graph cells. On average over the cells, with the
@@ -427,88 +506,25 @@ theorem sum_releaseCharge_le_sum_releaseWeight (prf publicSeed : Digest) (paddin
   | inr request =>
     let a : QueryArrival (referenceSpec X) (List HashOutput) := ⟨hist, B, .inr request, E, e⟩
     let σ := fun c => callInput e (Database D DigestBits) ((run c n).branch a start.matrix)
-    let ledger := fun c y => serveSigningDigest hist (signBranch D (setup c) memo request y).1
-    let τ := fun c y => MatrixMap.conj (signBranchKraus D (setup c).pk memo request y) (σ c)
     have hσ (c : Cells) : (σ c).PosSemidef :=
       posSemidef_callInput e ((run c n).posSemidef_branch_apply _ hstart)
-    have hτ (c : Cells) (y : DigestBits) : (τ c y).PosSemidef := by
-      simp only [τ]
-      exact (hσ c).mul_mul_conjTranspose_same _
-    have hV (c : Cells) (y : DigestBits) (z : D) :
-        τ c y * ((1 : Matrix Unit Unit ℂ) ⊗ₖ uniformAt DigestBits z) = 0 := by
-      have h0 : potential (uniformAt DigestBits z) (σ c) = 0 := by
-        simp only [σ]
-        rw [potential_callInput]
-        exact potential_projectedPrefix_branch_uniformAt_eq_zero D address I signing (setup c)
-          memo (x (setup c).pk) served n z hstart
-          (potential_uniformAt_kronecker_single_empty initial.matrix z) a
-      exact mul_one_kronecker_eq_zero_of_potential_eq_zero _
-        (isStarProjection_uniformAt z).isSelfAdjoint (hτ c y)
-        (potential_conj_eq_zero_of_commute _ _
-          (commute_signBranchKraus_uniformAt D (setup c).pk memo request y z) (hσ c) h0)
-    have redrawn (y : DigestBits) (c : Cells) (i : Node) (v : Digest)
-        (hi : ¬ available (setup c) hist i) :
-        g (Function.update c i v) = g c ∧ ledger (Function.update c i v) y = ledger c y ∧
-          τ (Function.update c i v) y = τ c y := by
-      have hpk : (setup (Function.update c i v)).pk = (setup c).pk :=
-        pk_redraw (setup c) hist i v hi
-      refine ⟨by simp only [g, hgood c hist i v hi], ?_, ?_⟩
-      · simp only [ledger, signBranch_fst, hpk]
-      · have hbranch := projectedPrefix_branch_redraw D address I signing (setup c) memo x served n
-          a i v hi
-        have hσ' : σ (Function.update c i v) = σ c := by
-          change callInput e (Database D DigestBits) ((projectedPrefix D address I signing
-            (redraw (setup c) i v) memo (x (redraw (setup c) i v).pk) served n).branch a
-              start.matrix) = callInput e (Database D DigestBits) ((projectedPrefix D address I
-                signing (setup c) memo (x (setup c).pk) served n).branch a start.matrix)
-          rw [hbranch]
-        change MatrixMap.conj (signBranchKraus D (setup (Function.update c i v)).pk memo request y)
-          (σ (Function.update c i v)) = MatrixMap.conj (signBranchKraus D (setup c).pk memo
-            request y) (σ c)
-        rw [hpk, hσ']
-    let charge := fun c y => (((1 : Matrix Unit Unit ℂ) ⊗ₖ (1 - goodProjector
-      (releasedTargets D (setup c) hist (ledger c y)))) * τ c y).trace.re
-    let weight := fun c y => releaseConstant * ∑ z ∈ releasedRows D (setup c) hist (ledger c y),
-      (((1 : Matrix Unit Unit ℂ) ⊗ₖ labelProjector (fun d : Database D DigestBits ↦ (d z).isSome)
-        true) * τ c y).trace.re
-    have charge_nonneg (c : Cells) (y : DigestBits) : 0 ≤ charge c y := by
-      simp only [charge]
-      rw [one_kronecker_one_sub]
-      exact MatrixMap.re_trace_mul_nonneg
-        (isStarProjection_one_kronecker_goodProjector _).one_sub (hτ c y)
-    have weight_nonneg (c : Cells) (y : DigestBits) : 0 ≤ weight c y :=
-      mul_nonneg releaseConstant_nonneg (AdaptiveFors.sum_re_trace_labelProjector_nonneg _ (hτ c y))
-    have hl (c : Cells) (y : DigestBits) :
-        referenceLedger X (.inr request) (signBranch D (setup c) memo request y) hist =
-          ledger c y :=
-      referenceLedger_inr X request _ hist
-    have hC (c : Cells) : releaseCharge D X (setup c) memo hist (.inr request) (σ c) =
-        ∑ y, ENNReal.ofReal (charge c y) := by
-      refine (releaseCharge_inr_eq_sum D (setup c) memo request hist (σ c)).trans
-        (Finset.sum_congr rfl fun y _ => ?_)
-      rw [hl, potential_one_sub_eq (isStarProjection_goodProjector _),
-        ← one_kronecker_one_sub]
-    have hW (c : Cells) : releaseWeight D X (setup c) memo hist (.inr request) (σ c) =
-        ∑ y, ENNReal.ofReal (weight c y) := by
-      refine (releaseWeight_inr_eq_sum D (setup c) memo request hist (σ c)).trans
-        (Finset.sum_congr rfl fun y _ => ?_)
-      rw [hl, AdaptiveFors.potential_occupancyFactor_eq_sum,
-        ← ENNReal.ofReal_mul releaseConstant_nonneg]
-    have hsum (F : Cells → DigestBits → ℝ) (hF : ∀ c y, 0 ≤ F c y) :
-        ∑ c, ENNReal.ofReal (g c) * ∑ y, ENNReal.ofReal (F c y) =
-          ∑ y, ENNReal.ofReal (∑ c, g c * F c y) := by
-      simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [ENNReal.ofReal_sum_of_nonneg fun c _ => mul_nonneg (hg c) (hF c y)]
-      exact Finset.sum_congr rfl fun c _ => (ENNReal.ofReal_mul (hg c)).symm
-    change ∑ c, ENNReal.ofReal (g c) * releaseCharge D X (setup c) memo hist (.inr request) (σ c) ≤
-      ∑ c, ENNReal.ofReal (g c) * releaseWeight D X (setup c) memo hist (.inr request) (σ c)
-    simp only [hC, hW]
-    rw [hsum charge charge_nonneg, hsum weight weight_nonneg]
-    exact Finset.sum_le_sum fun y _ => ENNReal.ofReal_le_ofReal
-      (sum_re_trace_releasedTargets_le D prf publicSeed padding hist (fun c => ledger c y)
-        (fun c => τ c y) g hg (redrawn y) (fun c => hτ c y) (fun c => hV c y))
+    refine sum_releaseCharge_le_of_redraw D (X := X) prf publicSeed padding memo hist request σ g
+      hg hσ ?_ ?_
+    · intro c z
+      simp only [σ]
+      erw [potential_callInput]
+      exact potential_projectedPrefix_branch_uniformAt_eq_zero D address I signing (setup c)
+        memo (x (setup c).pk) served n z hstart
+        (potential_uniformAt_kronecker_single_empty initial.matrix z) a
+    · intro c i v hi
+      refine ⟨by simp only [g, hgood c hist i v hi], ?_⟩
+      have hbranch := projectedPrefix_branch_redraw D address I signing (setup c) memo x served n
+        a i v hi
+      change callInput e (Database D DigestBits) ((projectedPrefix D address I signing
+        (redraw (setup c) i v) memo (x (redraw (setup c) i v).pk) served n).branch a
+          start.matrix) = callInput e (Database D DigestBits) ((projectedPrefix D address I
+            signing (setup c) memo (x (setup c).pk) served n).branch a start.matrix)
+      rw [hbranch]
 
 /-! ## Finiteness of the release weights -/
 

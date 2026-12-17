@@ -131,19 +131,17 @@ private theorem logHit_congr (setup : Setup) (base patched : Bytes → HashOutpu
   rw [agree input away]
 
 open Classical in
-private theorem mean_logHitMass_le (I : L.Interp) (address : X → Bytes)
-    (setup : Setup) (base : Bytes → HashOutput) (memo : Bytes → Digest)
-    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
+private theorem mean_logHitMass_le (setup : Setup) (base : Bytes → HashOutput)
+    (run : DSubInstrument (A × Unit) (List HashOutput × (Σ B, Z B)) (fun b => b.2.1 × Unit))
     (initial : SubState (A × Unit)) (forge : (Σ B, Z B) → Game.Forgery)
     {K : Type} [Fintype K] (marked : K → Set Bytes) (weight : K → ℝ≥0∞) (density : ℝ≥0∞)
     (incidence : ∀ input, (∑ k, if input ∈ marked k then weight k else 0) ≤ density) :
     (∑ k, weight k *
       (let : MeasurableSpace (List HashOutput × (Σ B, Z B)) := ⊤
-       (referenceTerminal address base memo I setup x served).outcomeMeasure initial
+       run.outcomeMeasure initial
         {b | LogHit setup base (marked k) (forge b.2)})) ≤ Bridge.verifierCap * density := by
   classical
   let : MeasurableSpace (List HashOutput × (Σ B, Z B)) := ⊤
-  let run := referenceTerminal address base memo I setup x served
   let trace b := ENNReal.ofReal (run.branch b initial.matrix).trace.re
   have mass (k : K) : run.outcomeMeasure initial {b | LogHit setup base (marked k) (forge b.2)} =
       ∑' b, if LogHit setup base (marked k) (forge b.2) then trace b else 0 := by
@@ -177,23 +175,35 @@ private theorem mean_logHitMass_le (I : L.Interp) (address : X → Bytes)
         _ = _ := mul_one _
 
 open Classical in
-/-- On the canonical open run, a uniformly sampled base table lets the full stock
-verifier find a structural target with a Grover-type bound. Each direct call
-charges a root term and each additional classical verifier read charges an
-address incidence. The bound is independent of the finite direct-query window. -/
-theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
+/-- A patch comparison for a terminal instrument suffices to price structural
+targets. The reference verifier reads the full table on the actual output. -/
+theorem sum_uniformVerifierTargetHit_le_of_patch
     (setup : Setup) (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
     (D : Finset Bytes) (domain : canonicalDomain ⊆ D) (memo : Bytes → Digest)
-    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
+    (run : (Bytes → HashOutput) →
+      DSubInstrument (A × Unit) (List HashOutput × (Σ B, Z B)) (fun b => b.2.1 × Unit))
     (initial : SubState (A × Unit)) (forge : (Σ B, Z B) → Game.Forgery)
-    (q : ℕ) (cap : x.IsQueryBoundAt (.inl ()) q) :
+    (budget : ℝ≥0∞)
+    (hybrid : ∀ (base : Bytes → HashOutput) (patched : (D → HashOutput) → Bytes → HashOutput)
+      (marked : (D → HashOutput) → Set Bytes) (weight : (D → HashOutput) → ℝ≥0∞),
+      (∀ k, weight k ≠ ⊤) →
+      (∀ k inp, inp ∉ marked k → base inp = patched k inp) →
+      (∀ inp, (∑ k, if inp ∈ marked k then weight k else 0) ≤ (2 ^ 128 : ℝ≥0∞)⁻¹) →
+      (∀ k h request, signingResult memo setup (reference setup h base) request =
+        signingResult memo setup (reference setup h (patched k)) request) →
+      ∀ events : (D → HashOutput) → Set (List HashOutput × (Σ B, Z B)),
+        let : MeasurableSpace (List HashOutput × (Σ B, Z B)) := ⊤
+        let mass b k := (run b).outcomeMeasure initial (events k)
+        (∑' k, weight k * mass (patched k) k) ^ (2⁻¹ : ℝ) ≤
+          (∑' k, weight k * mass base k) ^ (2⁻¹ : ℝ) +
+            budget * (4 * (2 ^ 128 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ)) :
     let : MeasurableSpace (List HashOutput × (Σ B, Z B)) := ⊤
     (∑ table : D → HashOutput, (Fintype.card (D → HashOutput) : ℝ≥0∞)⁻¹ *
-      (referenceTerminal address (extendHashTable D table) memo I setup x served
+      (run (extendHashTable D table)
         ).outcomeMeasure initial {b | VerifierTargetHit setup (extendHashTable D table)
           (forge b.2)}) ≤
       (((Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) := by
+        2 * budget / 2 ^ 64) ^ (2 : ℕ) := by
   classical
   intro _
   let predicate : D → HashOutput → Prop :=
@@ -201,10 +211,10 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
   let Avoiding := ∀ inp : D, {y : HashOutput // ¬ predicate inp y}
   let weight (_ : D → HashOutput) := (Fintype.card (D → HashOutput) : ℝ≥0∞)⁻¹
   let hitMass table :=
-    (referenceTerminal address (extendHashTable D table) memo I setup x served).outcomeMeasure
+    (run (extendHashTable D table)).outcomeMeasure
       initial {b | VerifierTargetHit setup (extendHashTable D table) (forge b.2)}
   let bound := (((Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-      2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ)
+      2 * budget / 2 ^ 64) ^ (2 : ℕ)
   change (∑ table, weight table * hitMass table) ≤ bound
   have law := average_truncationMatch_patch (eligible setup ∘ Subtype.val)
     (target setup ∘ Subtype.val) (fun (table : D → HashOutput) _ => hitMass table)
@@ -253,7 +263,7 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
         {b | LogHit setup base (marks setup D labels) (forge b.2)}
       have massEq (labels : D → HashOutput) :
           hitMass (predicatePatch predicate avoiding labels) =
-            (referenceTerminal address (patched labels) memo I setup x served
+            (run (patched labels)
               ).outcomeMeasure initial (events labels) := by
         unfold hitMass events
         congr 1
@@ -264,14 +274,14 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
         apply Iff.trans _ h
         unfold VerifierTargetHit LogHit
         exact exists_congr fun input => and_congr_right' (mark_iff labels input)
-      have compared := rpow_inv_two_meanPatchedOutcome_le I address setup memo base patched
-        (marks setup D) weight (2 ^ 128)⁻¹ agree (weight_marks_le setup D)
+      have compared := hybrid base patched (marks setup D) weight
+        (fun _ => by unfold weight; finiteness) agree (weight_marks_le setup D)
         (fun labels => signingResult_eq_of_marks setup separated D labels base (patched labels)
           (agree labels) memo)
-        events x served initial q cap
+        events
       dsimp only at compared
       simp_rw [tsum_fintype] at compared
-      have terminal := mean_logHitMass_le I address setup base memo x served initial forge
+      have terminal := mean_logHitMass_le setup base (run base) initial forge
         (marks setup D) weight (2 ^ 128)⁻¹ (weight_marks_le setup D)
       have rootRate : (4 * (2 ^ 128 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) = 2 / 2 ^ 64 := by
         have square : 4 * (2 ^ 128 : ℝ≥0∞)⁻¹ = (2 / 2 ^ 64 : ℝ≥0∞) ^ (2 : ℕ) := by
@@ -280,11 +290,11 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
         rw [square, ← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
         norm_num
       let mean := ∑ labels, weight labels *
-        (referenceTerminal address (patched labels) memo I setup x served
+        (run (patched labels)
           ).outcomeMeasure initial (events labels)
       have root : mean ^ (2⁻¹ : ℝ) ≤
           ((Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
-            2 * (q : ℝ≥0∞) / 2 ^ 64 := by
+            2 * budget / 2 ^ 64 := by
         refine compared.trans (add_le_add ?_ ?_)
         · rw [div_eq_mul_inv]
           exact ENNReal.rpow_le_rpow terminal (by norm_num)
@@ -298,10 +308,35 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
         _ ≤ _ := pow_le_pow_left' root 2
     _ = _ := by rw [← Finset.sum_mul, sum_weight, one_mul]
 
+open Classical in
+/-- On the canonical open run, a uniformly sampled base table lets the full stock
+verifier find a structural target with a Grover-type bound. Each direct call
+charges a root term and each additional classical verifier read charges an
+address incidence. The bound is independent of the finite direct-query window. -/
+theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
+    (setup : Setup) (separated : ¬ HashSeparation.Possible (setup.publicSeed, setup.pk.root))
+    (D : Finset Bytes) (domain : canonicalDomain ⊆ D) (memo : Bytes → Digest)
+    (x : QuantumComp L (referenceSpec X) Z A) (served : List HashOutput)
+    (initial : SubState (A × Unit)) (forge : (Σ B, Z B) → Game.Forgery)
+    (q : ℕ) (cap : x.IsQueryBoundAt (.inl ()) q) :
+    let : MeasurableSpace (List HashOutput × (Σ B, Z B)) := ⊤
+    (∑ table : D → HashOutput, (Fintype.card (D → HashOutput) : ℝ≥0∞)⁻¹ *
+      (referenceTerminal address (extendHashTable D table) memo I setup x served
+        ).outcomeMeasure initial {b | VerifierTargetHit setup (extendHashTable D table)
+          (forge b.2)}) ≤
+      (((Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+        2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) := by
+  refine sum_uniformVerifierTargetHit_le_of_patch setup separated D domain memo
+    (fun b => referenceTerminal address b memo I setup x served) initial forge q ?_
+  intro base patched marked weight _ agree incidence sign events
+  exact rpow_inv_two_meanPatchedOutcome_le I address setup memo base patched marked weight _
+    agree incidence sign events x served initial q cap
+
 open QuantumGame RandomizerGate
 open SLHDSA.SHAKE128s.CanonicalGraph (Cells Padding)
 
-private theorem meanIndependentMemoMass_le_of_tables (D : Finset Bytes)
+/-- Lift a uniform table estimate through the independent randomizer and label draws. -/
+theorem meanIndependentMemoMass_le_of_tables (D : Finset Bytes)
     (mass : Setup → (Bytes → HashOutput) → (Bytes → Digest) → ℝ≥0∞) (bound : ℝ≥0∞)
     (tableBound : ∀ (seed : Digest) (labels : Cells × Padding) memo,
       (∑ table : closeRandomizerDomain D → HashOutput,
