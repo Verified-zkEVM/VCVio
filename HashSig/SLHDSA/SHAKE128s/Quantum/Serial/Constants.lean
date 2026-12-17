@@ -23,10 +23,9 @@ message cells (`6 ≤ a ≤ 6 + 2⁻⁶⁰`), `4 · 2⁻⁸` on the message cell
 `6 (1 + κ) γ` of the moment `γ = forsMoment` on the message cells. The additive term collects every
 other charge:
 
-* `referenceTerm q s`: the linear verifier-hit and target-read charges
-  (`2 · Bridge.verifierCap` cells at density `ε = 2⁻¹²⁸`), the signing-alias allowance
-  `(s + 1) ε`, the final potential `Ψ = potentialTerm q` and
-  the target-read cross-term bound `2 √Ψ`;
+* `referenceTerm q s`: the verifier hit and the target reads (`2 · Bridge.verifierCap` cells at
+  density `ε = 2⁻¹²⁸`), the signing-alias allowance `(s + 1) ε`, and
+  `Ψ + 2 · (63 / 2⁶⁴) √Ψ` for the final potential `Ψ = potentialTerm q`;
 * `forsTerm κ q s`: per rank, the ledger deviation `6 (1 + κ) q · deviationRate s q`, the harmonic
   guard reserve `kappaGuardRate κ · H_q` and the live terminal `2⁻⁹¹`, plus the load-guard mass
   `2 / 2⁶⁰ + 5 q ε`.
@@ -57,12 +56,12 @@ open AdaptiveFors
 @[expose] noncomputable def potentialTerm (q : ℕ) : ℝ :=
   (transitionConstant + releaseConstant) * q
 
-/-- The linear verifier-hit and target-read charges sum to `2 · Bridge.verifierCap / 2¹²⁸`.
-Signing aliases and key naming contribute `(s + 1) / 2¹²⁸`. For the final potential `Ψ`,
-the term `2 √Ψ` bounds the cross term between target reads and the final potential. -/
+/-- The verifier hit and target reads contribute `2 · Bridge.verifierCap / 2¹²⁸`.
+Signing aliases and key naming contribute `(s + 1) / 2¹²⁸`. For the final potential Ψ,
+the cross term is at most `2 · (63 / 2⁶⁴) √Ψ` since `√3824 ≤ 63`. -/
 @[expose] noncomputable def referenceTerm (q s : ℕ) : ℝ :=
   (2 * (Bridge.verifierCap : ℝ)) / 2 ^ 128 + ((s : ℝ) + 1) / 2 ^ 128 +
-    potentialTerm q + 2 * √(potentialTerm q)
+    potentialTerm q + 2 * (63 / 2 ^ 64) * √(potentialTerm q)
 
 /-- The per-rank ledger deviation `2 √Var + kappaReserve 1 · 2⁻⁹¹ · q / 2¹²⁸`, where `Var` is the
 ideal ledger variance. -/
@@ -246,8 +245,8 @@ theorem additiveTerm_queryCap_le :
     rw [show Fintype.card Digest = 2 ^ 128 from Fintype.card_bitVec _]
     norm_num
   unfold additiveTerm referenceTerm forsTerm deviationRate
-  rw [Bridge.verifierCap_eq]
-  rw [kappaGuardRate_eq, hcard, liveScale_eq, kappaReserve_one, kappaReserve_eq]
+  rw [Bridge.verifierCap_eq, kappaGuardRate_eq, hcard, liveScale_eq, kappaReserve_one,
+    kappaReserve_eq]
   push_cast
   nlinarith
 

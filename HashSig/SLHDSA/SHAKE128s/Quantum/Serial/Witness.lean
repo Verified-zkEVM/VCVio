@@ -26,7 +26,7 @@ from that run, and classifies the accepted forgeries.
 * `Serial.verifierQueries` and `Serial.firstVerifierRead`: the queries of the verifier, and the
   database cell that the verifier reads for the first time at a query index.
 * `Serial.firstVerifierRead_eq_some_of_agree`: a first read stays a first read when the database
-  changes only at other cells.
+  changes only at that cell.
 * `Serial.stockAccept_cases`: on a good key, a stock acceptance whose signing log tracks the
   database and whose forged randomizer is not the key is a verifier hit, a first read of a
   projected target cell holding a target value or blank, or a fresh covered digest.
@@ -147,9 +147,8 @@ private theorem replayWire_handler_inr (c c' : QueryCache HashSpec) (x : Bytes) 
   change Bridge.answerEquiv (replay c' x) = Bridge.answerEquiv (replay c x)
   rw [replay_apply, replay_apply, h]
 
-/-- **A first read is local.** A cell that the verifier reads for the first time at an index stays
-so when the database changes only at other cells: the queries before the read do not touch the
-cell, so the verifier answers them alike and asks the same queries up to the read. -/
+/-- Changing only the value at a cell preserves the index of its first read.
+Earlier queries avoid the cell and receive identical answers. -/
 theorem firstVerifierRead_eq_some_of_agree (t : suffixes a → HashOutput) (seed : Digest)
     (pad : Padding) (ck : Cells × Digest) (b : List HashOutput × (Σ U, StockLeaf B E U))
     (m : Fin Bridge.verifierCap) (f f' : Database (domain a) DigestBits) (p : domain a)

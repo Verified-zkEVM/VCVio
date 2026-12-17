@@ -168,19 +168,15 @@ theorem messageRowMass_add_otherRowMass_le (seed : Digest) (pad : Padding) {q s 
     _ = q := by rw [ENNReal.tsum_mul_right, tsum_cellWeight, one_mul]
 
 open Classical in
-/-- **The tape average of `q` times the direct-call charge sum.** It is at most
-`q ε averagedChargeCoefficient` times the averaged other-row mass plus `4 q² ε · 2⁻⁸`, written
-`q ε a · q · 4 / (2⁸ a)`. -/
-theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
+/-- Average the direct charge before multiplying by the hybrid length. This is
+the scale of the actual projection loss, including at zero direct calls. -/
+theorem lintegral_directChargeSum_unscaled_le (seed : Digest) (pad : Padding) {q s : ℕ}
     (cap : ∀ pk, (a.main pk).Within q s) :
     let : MeasurableSpace (suffixes a → HashOutput) := ⊤
-    ∫⁻ t, (q : ℝ≥0∞) * directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] ≤
-      ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient) * otherRowMass a seed pad +
-        ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient * q *
-          (4 / (2 ^ 8 * averagedChargeCoefficient))) := by
+    ∫⁻ t, directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] ≤
+      ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) * otherRowMass a seed pad +
+        ENNReal.ofReal (4 / 2 ^ 128) * q * (2 ^ 8)⁻¹ := by
   intro _
-  have hJ := averagedChargeCoefficient_pos
-  have he := density_nonneg
   have hsum : ∫⁻ t, directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] =
       ∑ c, cellWeight *
         (ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) *
@@ -220,9 +216,27 @@ theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
       ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) * otherRowMass a seed pad := by
     rw [otherRowMass, tsum_fintype, Finset.mul_sum]
     exact Finset.sum_congr rfl fun c _ => by ring
-  rw [lintegral_const_mul _ .of_discrete, hsum]
+  rw [hsum]
   simp only [mul_add, Finset.sum_add_distrib]
   rw [hother]
+  exact add_le_add le_rfl hroot
+
+/-- **The tape average of `q` times the direct-call charge sum.** It is at most
+`q ε averagedChargeCoefficient` times the averaged other-row mass plus `4 q² ε · 2⁻⁸`, written
+`q ε a · q · 4 / (2⁸ a)`. -/
+theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
+    (cap : ∀ pk, (a.main pk).Within q s) :
+    let : MeasurableSpace (suffixes a → HashOutput) := ⊤
+    ∫⁻ t, (q : ℝ≥0∞) * directChargeSum a seed pad (memo a t) ∂𝒟[$ᵗ (suffixes a → HashOutput)] ≤
+      ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient) * otherRowMass a seed pad +
+        ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient * q *
+          (4 / (2 ^ 8 * averagedChargeCoefficient))) := by
+  intro _
+  have hJ := averagedChargeCoefficient_pos
+  have he := density_nonneg
+  rw [lintegral_const_mul _ .of_discrete]
+  refine (mul_le_mul_right (lintegral_directChargeSum_unscaled_le a seed pad cap)
+    (q : ℝ≥0∞)).trans_eq ?_
   have hk : ENNReal.ofReal ((q : ℝ) * density * averagedChargeCoefficient) =
       (q : ℝ≥0∞) * ENNReal.ofReal (averagedChargeCoefficient / 2 ^ 128) := by
     rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
@@ -239,7 +253,7 @@ theorem lintegral_directChargeSum_le (seed : Digest) (pad : Padding) {q s : ℕ}
       ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by positivity),
       ENNReal.ofReal_natCast, ENNReal.ofReal_inv_of_pos (by positivity),
       ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-  rw [hk, hk₂, mul_assoc]
-  gcongr
+  rw [hk, hk₂]
+  simp only [mul_add, mul_assoc]
 
 end SLHDSA.SHAKE128s.CanonicalOverlay.Serial

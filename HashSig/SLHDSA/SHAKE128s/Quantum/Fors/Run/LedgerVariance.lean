@@ -17,7 +17,7 @@ independent raw digest reads from the empty served ledger, centred at its exact 
 `μ₀ = liveMean s []`. For `s ≤ 2⁶⁴` it is at most `2⁻²⁹⁴` (`ledgerVariance_le`); the bound
 behind it is `T₂₈(2) / 2³⁹⁹ ≈ 2⁻³¹⁵·²`. The expected positive excess of the ledger mean over
 `μ₀` is at most `√(ledgerVariance s)` (`disclosureAverage_ledgerExcess_le_sqrt`), which is at
-most `2⁻¹⁴⁷` (`sqrt_ledgerVariance_le`).
+most `2⁻¹⁵⁷` by the Touchard estimate (`sqrt_ledgerVariance_le_touchard`).
 -/
 
 public section
@@ -37,6 +37,19 @@ variance at most `2⁻²⁹⁴`. -/
 theorem ledgerVariance_le {s : ℕ} (hs : s ≤ 2 ^ 64) : ledgerVariance s ≤ 1 / 2 ^ 294 := by
   rw [ledgerVariance, liveMean_eq, servedDisclosures_empty, liveParse_eq]
   exact ledgerMeanVariance_le bitsEquiv.symm s hs
+
+/-- Rounding the twenty-eighth Touchard moment directly at the scale
+used by the serial certificate gives a tighter standard deviation. -/
+theorem sqrt_ledgerVariance_le_touchard {s : ℕ} (hs : s ≤ 2 ^ 64) :
+    √(ledgerVariance s) ≤ 1 / 2 ^ 157 := by
+  apply Real.sqrt_le_iff.mpr
+  refine ⟨by positivity, ?_⟩
+  rw [ledgerVariance, liveMean_eq, servedDisclosures_empty, liveParse_eq]
+  refine (ledgerMeanVariance_le_touchard bitsEquiv.symm s hs).trans ?_
+  rw [touchard28_eq, show (2 : ℝ) ^ 399 = 2 ^ 85 * (2 ^ 157) ^ 2 by rw [← pow_mul, ← pow_add]]
+  rw [div_pow, one_pow, div_le_div_iff₀ (by positivity) (by positivity)]
+  rw [one_mul, mul_le_mul_iff_left₀ (by positivity)]
+  norm_num
 
 /-- The ledger standard deviation is at most `2⁻¹⁴⁷`. -/
 theorem sqrt_ledgerVariance_le {s : ℕ} (hs : s ≤ 2 ^ 64) :

@@ -289,6 +289,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.GameLaw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Hybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.OpenExperiment
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ProjectedReference
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.ProjectedTrace
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.RankPrefix
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Transport
@@ -398,11 +399,15 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Budget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime.Observer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Assembly
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Basic
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Certificate
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Completion
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Constants
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Domination
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.FiniteBudget
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Reference
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Rows
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Sides
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Survival
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Serial.Witness
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryEvents
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.ForgeryFrameDomain
