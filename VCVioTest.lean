@@ -264,6 +264,7 @@ public import VCVioTest.Quantum.Sequentialize
 public import VCVioTest.Quantum.StopBeforeQuery
 public import VCVioTest.Quantum.Subsystem
 public import VCVioTest.Quantum.TaggedBatch
+public import VCVioTest.Quantum.TaggedSearch
 public import VCVioTest.Quantum.TaggedSharpness
 public import VCVioTest.Quantum.VCCompressed
 public import VCVioTest.Quantum.VCOffline

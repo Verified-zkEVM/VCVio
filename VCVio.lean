@@ -860,8 +860,13 @@ public import VCVio.Quantum.Oracle.Compressed.Phase
 public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
 public import VCVio.Quantum.Oracle.Compressed.RecordedAnswer
+public import VCVio.Quantum.Oracle.Compressed.ScheduleAlignment
+public import VCVio.Quantum.Oracle.Compressed.ScheduleSearch
+public import VCVio.Quantum.Oracle.Compressed.ScheduleSharpness
 public import VCVio.Quantum.Oracle.Compressed.Size
 public import VCVio.Quantum.Oracle.Compressed.TaggedBatch
+public import VCVio.Quantum.Oracle.Compressed.TaggedDepth
+public import VCVio.Quantum.Oracle.Compressed.TaggedSearch
 public import VCVio.Quantum.Oracle.Compressed.TaggedSharpness
 public import VCVio.Quantum.Oracle.Compressed.TensorRight
 public import VCVio.Quantum.Oracle.Compressed.TotalTable
@@ -881,6 +886,7 @@ public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 public import VCVio.Quantum.Oracle.ParallelSearch
 public import VCVio.Quantum.Oracle.ParallelSecurity
+public import VCVio.Quantum.Oracle.ReflectionDepth
 public import VCVio.Quantum.Oracle.Sequentialize
 public import VCVio.Quantum.Oracle.UniformSample
 public import VCVio.Quantum.Semantics
