@@ -233,6 +233,7 @@ public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
 public import VCVioTest.ProgramLogic.VCGenCoreDelegation
+public import VCVioTest.Quantum.AllowedTableSimp
 public import VCVioTest.Quantum.Basic
 public import VCVioTest.Quantum.BinaryCurve
 public import VCVioTest.Quantum.ChargeWeight
