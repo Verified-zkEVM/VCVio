@@ -53,6 +53,14 @@ for the exact finite evaluator boundary and decidability requirements.
 | `$[0..n]` | `uniformFin n` (uniform `Fin (n+1)`) | `VCVio/OracleComp/ProbComp/Basic.lean` |
 | `$[n⋯m]` | `uniformRange n m` (uniform over range) | `VCVio/OracleComp/ProbComp/Basic.lean` |
 
+## Parallel quantum queries
+
+[BatchOverlay](../../VCVio/Quantum/Oracle/Compressed/BatchOverlay.lean) and
+[BatchReadout](../../VCVio/Quantum/Oracle/Compressed/BatchReadout.lean)
+use a local notation, Visible, for `(Fin k → X × Y) × E`. Each of the `k` lanes
+holds an address in `X` and a response register in `Y`. The caller retains
+the spectator register `E`. The oracle's private table is separate.
+
 ## Program Logic Notations
 
 Open `OracleComp.ProgramLogic` for VCVio notation. Unary triples additionally require

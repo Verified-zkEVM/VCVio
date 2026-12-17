@@ -29,7 +29,8 @@ Each row names what the caller knows and the entry point. After the table, a lis
 | Deterministic SHAKE-128s, independent uniform key seeds, one shared 30-byte random oracle, per-request contexts, and an almost-sure work bound | `slhDsa_sufCma_le` |
 | Deterministic SHAKE-128s, fixed valid context, structural caps and the signing lifetime | `wireStrongAdvantage_le_jointWorkBound` |
 | Deterministic, pure-mode SHAKE-128s with coherent hash access, classical signing, and separate syntactic query caps | Use `slhDsa_qrom_sufCma_27` for the concrete benchmark and `slhDsa_qrom_sufCma_le_closed` for the formula in the two caps. `slhDsa_qrom_sufCma_le_closed_kappa` gives the same formula with FORS leading coefficient `6 (1 + κ)²` and a reserve that grows like `1/κ`, for a concavity parameter `κ ∈ (0, 1]`; it equals the closed bound at `κ = 1`. [Quantum theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) |
-| The same quantum game, caps and finite direct-input window, with a bound that stays below `1/2` up to about `2^62.17` direct hash calls | `slhDsa_qrom_sufCma_serial_le` bounds the advantage by `(√(additiveTerm κ q s) + √(chargeTerm κ q))² + 2⁻¹²⁸ + 2⁻¹⁶⁵` at every `q`, whose main term has coefficient about `6.13` on `q²/2¹²⁸` at `κ = 2⁻¹⁰`. "Serial" names the proof's single comparison over the run; the adversary type is that of `slhDsa_qrom_sufCma_le`, and each classical block proves `QuantumGame.Fits B`. `slhDsa_qrom_sufCma_serial_lt_half` gives advantage below `1/2` at `q ≤ serialHalfSuccessQueryCap = 5183219916972321704` and `s ≤ 2⁶⁴`. `slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget` gives the same conclusion when each direct hash call costs at least `1245966` gates and all direct calls together cost at most `6458115787070335784871420` gates, the half-success AES-128 Grover work at every maximum depth from `2⁷⁵` to `2⁹⁶`. [Serial quantum theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeabilitySerial.lean) |
+| Serial comparison for deterministic pure-mode SHAKE-128s with the same quantum game and finite input window | Each classical block satisfies `QuantumGame.Fits B`. For `0 < κ ≤ 1`, at most q direct calls and a signing cap `s ≤ 2^64`, `slhDsa_qrom_sufCma_serial_le` bounds advantage by `(√(additiveTerm κ q s) + √(chargeTerm κ q))² + 2⁻¹²⁸ + 2⁻¹⁶⁵`. At `κ = 2⁻¹⁰` the leading coefficient on `q²/2¹²⁸` is about 6.13. The theorem `slhDsa_qrom_sufCma_serial_lt_half` gives advantage below 1/2 for `q ≤ serialHalfSuccessQueryCap = 5183219916972321704`. The gate form `slhDsa_qrom_sufCma_serial_lt_half_of_gate_budget` assumes at least 1245966 gates per direct call and at most 6458115787070335784871420 gates in total for direct calls. This budget matches the half-success AES-128 Grover work at maximum depths from 2^75 to 2^96. The Touchard bound `slhDsa_qrom_sufCma_serial_touchard_lt_half` gives advantage below 1/2 through 5710422276499121504 direct calls. [Serial bounds and gate assumptions](../design/slh-dsa-serial-survival.md) · [Public theorems](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeabilitySerial.lean) |
+| Parallel coherent batches and adaptive classical signing | `slhDsa_qrom_sufCma_parallel_le` bounds strong forgery at effective work `min(Q, P d)`. [Parallel quantum theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeabilityParallel.lean) · [Five certified budgets](../design/slh-dsa-parallel-fors.md) |
 
 `wireStrongAdvantage_le_securityBound_validatedParams` and its hedged counterpart ([Wire theorems](../../HashSig/SLHDSA/Security/Wire.lean) · [Bound terms](../../HashSig/SLHDSA/Security/ByteBound.lean) · [Bounds and coefficients](../design/slh-dsa-classical-rom-bound.md)):
 
@@ -65,12 +66,26 @@ those signature bytes for that request. `QuantumGame.advantage` gives the probab
 [Quantum game](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) ·
 [Winning event](../../HashSig/SLHDSA/SHAKE128s/Statement/Game/Data.lean)
 
-The security theorem requires `Program.Within` for every public key. The predicate checks both
+The serial security theorem requires `Program.Within` for every public key. The predicate checks both
 caps on every continuation. `Fits` checks the byte length of each classical direct hash input
 on every possible branch.
 The proof guide connects the game to the table comparisons, forgery classification, and FORS
 coverage bound.
 [Proof guide](../design/slh-dsa-qrom-suf-cma.md)
+
+### Parallel queries
+
+`slhDsa_qrom_sufCma_parallel_le` bounds `publicForgery` for a single key.
+Each coherent batch consumes one round and one direct evaluation per lane.
+With work cap `Q`, width cap `P` and depth cap `d`, the effective work cap
+is `min(Q, P d)`. The signing cap `s ≤ 2^64` counts all attempts,
+including failures and repeats. It uses `0 < κ ≤ 1` and a natural clock offset `m` with
+`m + d ≤ 5183219916972321704`.
+
+[The serial embedding](../../HashSig/SLHDSA/SHAKE128s/Quantum/Parallel/SerialAdvantage.lean)
+preserves the winning probability without budget assumptions. A serial program
+within `q` direct calls uses at most `q` singleton batches and keeps its signing
+cap. This direction suffices to apply the parallel bound to serial programs.
 
 ## SHA-2 parameter sets
 
