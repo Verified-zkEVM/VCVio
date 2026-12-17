@@ -814,6 +814,7 @@ public import VCVio.Quantum.Comp.Simulation
 public import VCVio.Quantum.Comp.StopBeforeQuery
 public import VCVio.Quantum.Comp.TotalQueryBound
 public import VCVio.Quantum.Foundations.AffineChord
+public import VCVio.Quantum.Foundations.BinaryCurve
 public import VCVio.Quantum.Foundations.BranchWeight
 public import VCVio.Quantum.Foundations.Completion
 public import VCVio.Quantum.Foundations.Hybrid

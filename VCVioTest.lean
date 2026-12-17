@@ -234,6 +234,7 @@ public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
 public import VCVioTest.ProgramLogic.VCGenCoreDelegation
 public import VCVioTest.Quantum.Basic
+public import VCVioTest.Quantum.BinaryCurve
 public import VCVioTest.Quantum.ChargeWeight
 public import VCVioTest.Quantum.CheckedRead
 public import VCVioTest.Quantum.CheckedReadAlgebra
