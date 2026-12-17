@@ -435,6 +435,10 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionHistory
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionMean
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionRedraw
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionStep
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SerialAdvantage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SerialCompiler
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SerialRun
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SerialSteps
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SliceAgreement
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SliceBatch
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.SliceBudget
