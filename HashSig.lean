@@ -420,6 +420,17 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsTraceSteps
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsUnstopped
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsWire
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ForsWork
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.HiddenBatch
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.HiddenError
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.HiddenHistory
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.HiddenMean
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.HiddenStep
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionAverage
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionCost
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionHistory
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionMean
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionRedraw
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.ProjectionStep
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TableHybrid
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.TargetSearch
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Parallel.WireBench
