@@ -835,6 +835,7 @@ public import VCVio.Quantum.Oracle.Compressed.Basic
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
 public import VCVio.Quantum.Oracle.Compressed.BatchOverlap
 public import VCVio.Quantum.Oracle.Compressed.BatchOverride
+public import VCVio.Quantum.Oracle.Compressed.BatchPrice
 public import VCVio.Quantum.Oracle.Compressed.BatchQuery
 public import VCVio.Quantum.Oracle.Compressed.BinaryPartition
 public import VCVio.Quantum.Oracle.Compressed.CellRead
@@ -852,6 +853,7 @@ public import VCVio.Quantum.Oracle.Compressed.Instability
 public import VCVio.Quantum.Oracle.Compressed.LocalPotential
 public import VCVio.Quantum.Oracle.Compressed.Measurement
 public import VCVio.Quantum.Oracle.Compressed.Oracle
+public import VCVio.Quantum.Oracle.Compressed.OverlapSharpness
 public import VCVio.Quantum.Oracle.Compressed.Override
 public import VCVio.Quantum.Oracle.Compressed.Parallel
 public import VCVio.Quantum.Oracle.Compressed.Phase
@@ -859,6 +861,8 @@ public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
 public import VCVio.Quantum.Oracle.Compressed.RecordedAnswer
 public import VCVio.Quantum.Oracle.Compressed.Size
+public import VCVio.Quantum.Oracle.Compressed.TaggedBatch
+public import VCVio.Quantum.Oracle.Compressed.TaggedSharpness
 public import VCVio.Quantum.Oracle.Compressed.TensorRight
 public import VCVio.Quantum.Oracle.Compressed.TotalTable
 public import VCVio.Quantum.Oracle.Compressed.Truncation

@@ -250,6 +250,7 @@ public import VCVioTest.Quantum.InstabilityBound
 public import VCVioTest.Quantum.Kraus
 public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.Oracle
+public import VCVioTest.Quantum.OverlapSharpness
 public import VCVioTest.Quantum.Parallel
 public import VCVioTest.Quantum.ParallelBridges
 public import VCVioTest.Quantum.ParallelPlantedPreimage
@@ -262,6 +263,8 @@ public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
 public import VCVioTest.Quantum.Sequentialize
 public import VCVioTest.Quantum.StopBeforeQuery
 public import VCVioTest.Quantum.Subsystem
+public import VCVioTest.Quantum.TaggedBatch
+public import VCVioTest.Quantum.TaggedSharpness
 public import VCVioTest.Quantum.VCCompressed
 public import VCVioTest.Quantum.VCOffline
 public import VCVioTest.Quantum.VCOnline
