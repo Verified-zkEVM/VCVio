@@ -836,6 +836,12 @@ public import VCVio.Quantum.Oracle.Comb
 public import VCVio.Quantum.Oracle.Compressed.Action
 public import VCVio.Quantum.Oracle.Compressed.Basic
 public import VCVio.Quantum.Oracle.Compressed.BasisRead
+public import VCVio.Quantum.Oracle.Compressed.BatchFourier
+public import VCVio.Quantum.Oracle.Compressed.BatchKraus
+public import VCVio.Quantum.Oracle.Compressed.BatchOverlay
+public import VCVio.Quantum.Oracle.Compressed.BatchReadout
+public import VCVio.Quantum.Oracle.Compressed.BatchRecorded
+public import VCVio.Quantum.Oracle.Compressed.BatchTransition
 public import VCVio.Quantum.Oracle.Compressed.BinaryPartition
 public import VCVio.Quantum.Oracle.Compressed.CellRead
 public import VCVio.Quantum.Oracle.Compressed.CheckedRead
@@ -858,6 +864,7 @@ public import VCVio.Quantum.Oracle.Compressed.Oracle
 public import VCVio.Quantum.Oracle.Compressed.OverlayKraus
 public import VCVio.Quantum.Oracle.Compressed.Parallel
 public import VCVio.Quantum.Oracle.Compressed.Phase
+public import VCVio.Quantum.Oracle.Compressed.PhaseBatch
 public import VCVio.Quantum.Oracle.Compressed.ProjectedCall
 public import VCVio.Quantum.Oracle.Compressed.ProjectorEvent
 public import VCVio.Quantum.Oracle.Compressed.QueryCache
@@ -869,6 +876,7 @@ public import VCVio.Quantum.Oracle.Compressed.Size
 public import VCVio.Quantum.Oracle.Compressed.TargetDatabase
 public import VCVio.Quantum.Oracle.Compressed.TargetTransition
 public import VCVio.Quantum.Oracle.Compressed.TotalTable
+public import VCVio.Quantum.Oracle.Compressed.TotalTablePotential
 public import VCVio.Quantum.Oracle.Compressed.TotalTableProjector
 public import VCVio.Quantum.Oracle.Compressed.Truncation
 public import VCVio.Quantum.Oracle.DeterministicCalls
@@ -881,6 +889,7 @@ public import VCVio.Quantum.Oracle.Overlay
 public import VCVio.Quantum.Oracle.Parallel
 public import VCVio.Quantum.Oracle.ParallelFinding
 public import VCVio.Quantum.Oracle.ParallelHybrid
+public import VCVio.Quantum.Oracle.ParallelOverlay
 public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 public import VCVio.Quantum.Oracle.ParallelSearch
