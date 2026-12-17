@@ -639,6 +639,8 @@ private theorem collisionMass_le_advantage
   rw [GXMSS.Interval.interactionWithSecretKey_eq_viewFromKeys]
   unfold SM_DT_TCR_Advantage SM_DT_TCR_Experiment chainCollisionReduction
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run]
+  -- The reduction's public root is `root`, and `viewFromKeys` computes it with `prunedRoot`.
+  simp only [GXMSS.IntervalMerkle.root, ← GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
   apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
   intro pp _
   rw [← evalDist_bind_const ($ᵗ H : ProbComp H)]
@@ -740,7 +742,8 @@ private theorem candidateAdvantage (cand : ChainCandidate PP T X H M R h v) :
   have hexp : SM_DT_TCR_Experiment (chainCollisionReduction P enc K I A cand) =
       candidateWins P cand <$> candidateView P enc K I A := by
     unfold SM_DT_TCR_Experiment chainCollisionReduction candidateView
-    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run]
+    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run,
+      GXMSS.Interval.viewFromKeys, GXMSS.Interval.keys_eq]
     rfl
   unfold SM_DT_TCR_Advantage
   rw [hexp, ← prEvent_eq_evalDist_singleton, prEvent_map]

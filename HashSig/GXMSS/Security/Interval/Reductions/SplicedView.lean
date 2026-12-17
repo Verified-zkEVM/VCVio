@@ -590,7 +590,7 @@ theorem chainSpliceView_honest [SampleableType H] [SampleableType R] [DecidableE
     (epoch, chain, position) starts fillers
   simp only [Guess.epoch, Guess.chain, Guess.position] at hend hkernel
   simp only [chainSpliceView, hend, hkernel, GXMSS.Interval.viewFromKeys,
-    SyncSignatureAlg.interactionWithKeys, GXMSS.Interval.keys, GXMSS.keys]
+    SyncSignatureAlg.interactionWithKeys, GXMSS.Interval.keys_eq, GXMSS.keys]
   rfl
 
 /-- Every successful record in a replacement interaction retains its exact retry witness. -/
