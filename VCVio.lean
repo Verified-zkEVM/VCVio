@@ -781,6 +781,7 @@ public import VCVio.Quantum.Comp.ChargeWeight
 public import VCVio.Quantum.Comp.Combinators
 public import VCVio.Quantum.Comp.ContinuationBudget
 public import VCVio.Quantum.Comp.GradedRuntime
+public import VCVio.Quantum.Comp.HistoryChord
 public import VCVio.Quantum.Comp.HistoryEffectHybrid
 public import VCVio.Quantum.Comp.HistoryEventHybrid
 public import VCVio.Quantum.Comp.HistoryHybrid
@@ -809,7 +810,9 @@ public import VCVio.Quantum.Comp.Simulation
 public import VCVio.Quantum.Comp.StopBeforeQuery
 public import VCVio.Quantum.Comp.StopBeforeQueryWeight
 public import VCVio.Quantum.Comp.TotalQueryBound
+public import VCVio.Quantum.Foundations.AffineChord
 public import VCVio.Quantum.Foundations.BranchWeight
+public import VCVio.Quantum.Foundations.Completion
 public import VCVio.Quantum.Foundations.Hybrid
 public import VCVio.Quantum.Foundations.Parallel
 public import VCVio.Quantum.Foundations.ProjectedDisagreement
