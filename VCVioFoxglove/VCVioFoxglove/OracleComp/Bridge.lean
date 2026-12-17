@@ -128,6 +128,62 @@ theorem wp_uniformSample (β : Type) [SampleableType β] [Fintype β] [Inhabited
   rw [← h]
   exact wp_law _
 
+/-- **A uniform draw, by counting.**  A uniform sample satisfies `p` with probability at most
+`ε` if at most an `ε` fraction of the points do: `wp_uniformSample`, weakened to the bound and
+read by `ADEQUACY_PROB`. -/
+theorem prEvent_uniformSample_le_of_card {β : Type} [SampleableType β] [Fintype β] [Inhabited β]
+    (p : β → Prop) [DecidablePred p] (ε : ℝ≥0∞)
+    (h : ((Finset.univ.filter p).card : ℝ≥0∞) / Fintype.card β ≤ ε) :
+    Pr{let x ← $ᵗ β}[p x] ≤ ε := by
+  change Pr{let x ← $ᵗ β}[x ∈ {x | p x}] ≤ ε
+  rw [prEvent_eq_tsum_lawOf]
+  refine ADEQUACY_PROB ?_
+  refine entails_trans (wp_uniformSample β) (WP_CONS (m := ProbComp) fun _ ↦ ?_)
+  iintro H
+  iexists PMF.unifFintype β
+  isplitl []
+  · ipureintro
+    refine le_of_eq_of_le ?_ h
+    rw [PMF.toOuterMeasure_apply_fintype]
+    simp only [Set.indicator_apply, Set.mem_ofPred_eq, PMF.unifFintype_apply]
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  · iexact H
+
+/-- **A draw followed by a fixed result.**  A program that draws a state and then returns `a`
+returns `a` surely: `wp_law` for the draw, `WP_PURE` for the return, sequenced by
+`wp_bind_law`. -/
+theorem wp_bind_pure_sure {σ α : Type} [Inhabited σ] [Inhabited α] (init : ProbComp σ) (a : α) :
+    ⊢ wp (init >>= fun _ ↦ (pure a : ProbComp α)) fun X ↦ LiftPred.lift fun ω ↦ X ω = a := by
+  have h_pure : ⊢ wp (pure a : ProbComp α) ⦃X, X ~ δ a⦄ := by
+    iapply (WP_PURE (m := ProbComp) (Q := fun X ↦ X ~ δ a))
+    exact DISTR_DIRAC
+  have h : ⊢ wp (init >>= fun _ ↦ (pure a : ProbComp α))
+      ⦃X, X ~ (lawPMF (BernoulliInterpretable.interp init)).bind fun _ ↦ δ a⦄ :=
+    wp_bind_law (wp_law init) fun _ ↦ h_pure
+  rw [PMF.bind_const] at h
+  exact entails_trans h (WP_CONS (m := ProbComp) fun _ ↦ SURE_DIRAC.1)
+
+/-- **A draw followed by a fixed optional result.**  A program that draws a state and then
+returns the optional value `o` satisfies `p` with probability `0` if the value of `o` does not:
+`wp_bind_pure_sure`, read by `ADEQUACY_SURE`. -/
+theorem prEvent_mk_bind_pure_eq_zero {σ α : Type} [Inhabited σ] (init : ProbComp σ)
+    (o : Option α) (p : α → Prop) (h : ∀ a, o = some a → ¬ p a) :
+    Pr{let out ← (OptionT.mk (init >>= fun _ ↦ pure o) : OptionT ProbComp α)}[p out] = 0 := by
+  classical
+  rw [OptionT.prEvent_mk]
+  change Pr{let o' ← init >>= fun _ ↦ (pure o : ProbComp (Option α))}[
+    o' ∈ {o' : Option α | o'.elim False p}] = 0
+  rw [prEvent_eq_tsum_lawOf, tsum_eq_zero_iff]
+  intro o'
+  rw [Set.indicator_apply]
+  split_ifs with h_mem
+  · refine ADEQUACY_SURE (P := fun o' ↦ o' = o) (wp_bind_pure_sure init o) o' fun h_o ↦ ?_
+    subst h_o
+    cases o' with
+    | none => exact h_mem
+    | some a => exact h a rfl h_mem
+  · rfl
+
 end ProbComp
 
 /-! ### The random oracle -/
