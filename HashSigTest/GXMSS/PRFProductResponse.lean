@@ -364,17 +364,13 @@ end
 @[expose] def badFillerProjection : Interval.PRFDerived.Interpretation Unit Bool Bool Response :=
   { projection with fillerDigest := fun _ => false }
 
-/-- The fourth global projection premise is actually false. -/
+/-- The biased projection never returns `true`, so it violates the filler sampling law. -/
 theorem bad_filler_law :
     ¬ Interval.PRFDerived.Unforgeability.FillerSamplingLaw badFillerProjection := by
   intro h
-  let : MeasurableSpace Bool := ⊤
-  replace h : 𝒟[(fun _ : Response => false) <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] :=
-    EvalDistEq.evalDist_eq h
-  have htrue := congrArg (fun μ : MeasureTheory.Measure Bool => μ {true}) h
-  norm_num at htrue
-  have hn : (2 : ENNReal)⁻¹ ≠ 0 := by simp
-  exact hn htrue.symm
+  have htrue := (SampleableType.prEvent_uniformSample_pos_iff (· = true)).2 ⟨true, rfl⟩
+  rw [← EvalDistEq.prEvent_eq h (· = true)] at htrue
+  simp [badFillerProjection] at htrue
 
 /-- The interior interval still uses all four product projection laws. -/
 theorem interval_security :

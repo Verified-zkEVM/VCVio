@@ -48,16 +48,12 @@ theorem retry_law : RetrySamplingLaw projection := by
     simp
   simpa [projection] using hu.symm
 
-/-- The omitted global filler law is actually false in this fixture. -/
+/-- The constant filler never returns `true`, so its distribution cannot be uniform. -/
 theorem no_global_filler : ¬ FillerSamplingLaw projection := by
   intro h
-  let : MeasurableSpace Bool := ⊤
-  replace h : 𝒟[(fun _ : Bool => false) <$> ($ᵗ Bool)] = 𝒟[$ᵗ Bool] :=
-    EvalDistEq.evalDist_eq h
-  have htrue := congrArg (fun μ : MeasureTheory.Measure Bool => μ {true}) h
-  norm_num at htrue
-  have hn : (2 : ENNReal)⁻¹ ≠ 0 := by simp
-  exact hn htrue.symm
+  have htrue := (SampleableType.prEvent_uniformSample_pos_iff (· = true)).2 ⟨true, rfl⟩
+  rw [← EvalDistEq.prEvent_eq h (· = true)] at htrue
+  simp [projection] at htrue
 
 /-- The full interval imposes no law at an unqueried filler coordinate. -/
 theorem used_filler : UsedFillerSamplingLaw (Interval.full 0) projection :=
