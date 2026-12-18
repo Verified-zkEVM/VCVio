@@ -31,7 +31,7 @@ statement) and squeeze-vector (`OrbitMean.orbVec Prod.snd`, Lemma A's object) as
   `M ≥ 2 + (n+1)² / ρ`, `p_tree ≤ 1/2`, and a family `B` of at most `2^ℓ` sets each of density
   `≤ 1`, the fraction of `h` with some `B` in the family having
   `β_h(B) > β_B + (n+1)²/(2ρ) + M √((ℓ+λ) log 2 / (2ρ)) + 2 p_tree M` is at most
-  `p_tree + 2^(-λ)`. `combes_union` applied to the family `β_· (B)` at
+  `p_tree + 2^(-λ)`. `combes_union_fun` applied to the family `β_· (B)` at
   `ε := p M + M √((ℓ+λ) log 2 / (2ρ))` gives the bound on the event
   `∃ B, β_h(B) - avg_Y (β_· B) ≥ ε`; `lemmaC_mean` and `p ≤ p_tree ≤ 1/2` bound `avg_Y (β_· B)`
   by `β_B + (n+1)²/(2ρ) + p M`, which (using `p ≤ p_tree`) is enough to contain the target event.
@@ -405,17 +405,15 @@ theorem betaH_avgY_le {n : ℕ} {Y : Finset (Cap → Rate × Cap)} (hYne : Y.Non
 of `h : Cap → Rate × Cap` with some `B` in the family having `β_h(B)` above the draft's bound is
 at most `p_tree + 2^(-λ)`.
 
-**Not fully proved.** The assembly below (`density_avg_le`, `betaH_avgY_le`,
-`concY_complement_density_le`, and the Chernoff algebra) all typecheck quickly on their own; the
-one remaining step, the application of `McDiarmid.combes_union` to the family
-`fun (b : BFam) ↦ betaH (b : Finset _)`, makes Lean's elaborator time out (confirmed by isolating
-every other step: each one individually elaborates in under 30 seconds, but adding this one
-application back in times out at 4,000,000 heartbeats, ~2.5 minutes, every time, regardless of
-`clear_value` on the local abbreviations or of supplying the `Nonempty ↥BFam` instance by hand).
-The content of the final step — combine `combes_union`'s conclusion for this family with
-`betaH_avgY_le` and `concY_complement_density_le` via the subset argument sketched in the
-module docstring — is unchanged from the working recipe; only Lean's elaboration of the one
-`combes_union` application is the blocker. -/
+Proved via `McDiarmid.combes_union_fun` (`CombesExtension.lean`), applied to the family
+`BFam`/`betaH` directly (as a `Finset κ`/`κ → ... → ℝ` pair, never as a dependent family over the
+subtype `↥BFam`), at `ε := p M + M √((ℓ+λ) log 2 / (2ρ))`; `betaH_avgY_le` and
+`concY_complement_density_le` then bound the resulting Chernoff term by the stated one via the
+subset argument sketched in the module docstring. Earlier attempts at this theorem applied
+`McDiarmid.combes_union` (the `↥BFam`-subtype form) directly to `betaH`, which made Lean's
+elaborator time out at 4,000,000 heartbeats every time; `combes_union_fun` was added to
+`CombesExtension.lean` precisely so a complicated `F` (built from `Finset.filter` and
+`Fin.cons`, as `betaH` is) never meets that subtype coercion during its own elaboration. -/
 theorem lemmaC_concentration {n L M ell lam : ℕ} (hL : n - 1 ≤ L) (hL1 : 1 ≤ L)
     (hM : (2 : ℝ) + ((n : ℝ) + 1) ^ 2 / Fintype.card Cap ≤ M)
     (hptreehalf : pTreeBound (Cap := Cap) L M ≤ 1 / 2)
@@ -475,11 +473,91 @@ theorem lemmaC_concentration {n L M ell lam : ℕ} (hL : n - 1 ≤ L) (hL1 : 1 �
   have hdensityle1 : ∀ B ∈ BFam,
       (B.card : ℝ) / (Fintype.card (Rate × Cap) : ℝ) ^ (n + 1) ≤ 1 :=
     fun B _ ↦ density_le_one B
-  -- `combes_union`, at `ε := p M + M √((ℓ+λ) log 2 / (2ρ))`, applied to the family
-  -- `fun (b : BFam) ↦ betaH (b : Finset _)`, then the subset argument of the module docstring
-  -- (combined with `havgY_le`, `concY_complement_density_le`) to reach the stated conclusion.
-  -- This is where Lean's elaborator times out (see the docstring above); the content of this
-  -- step, not just its statement, is unchanged from the working recipe.
-  sorry
+  set ε : ℝ := p * M + M * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) with hepsdef
+  have hMnn : (0 : ℝ) ≤ (M : ℝ) := Nat.cast_nonneg M
+  have hXnn : (0 : ℝ) ≤ ((ell : ℝ) + lam) * Real.log 2 / (2 * rho) := by
+    have hlog2nn : (0 : ℝ) ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+    positivity
+  have hsqrtnn : (0 : ℝ) ≤ Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) :=
+    Real.sqrt_nonneg _
+  have hεnn : 0 ≤ ε := by
+    rw [hepsdef]; have := mul_nonneg hpnn hMnn; have := mul_nonneg hMnn hsqrtnn; linarith
+  have hterm_nonneg : (0 : ℝ) ≤ ((n : ℝ) + 1) ^ 2 / rho := by positivity
+  have hMpos : (0 : ℝ) < (M : ℝ) := by linarith [hM, hterm_nonneg, hrho ▸ hM]
+  -- `combes_union_fun`: `betaH` never meets the `↥BFam` subtype coercion that made the direct
+  -- `combes_union` application (indexed by `↥BFam`) time out.
+  have hLip : ∀ B ∈ BFam, ∀ h ∈ Y, ∀ h' ∈ Y, |betaH B h - betaH B h'| ≤ wdist cwt h h' :=
+    fun B _ h hh h' _ ↦ hbetaH_bdd B h hh h'
+  have hcombes := McDiarmid.combes_union_fun BFam hBne hcwtnn hYne betaH hLip hεnn
+  rw [← hpdef, hcwtsum, hcwtsq] at hcombes
+  -- the Chernoff exponent: `-2 (ε - p M)⁺² / (M²/ρ) = -(ℓ+λ) log 2`
+  have hepsmp : ε - p * (M : ℝ) =
+      (M : ℝ) * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) := by rw [hepsdef]; ring
+  have hmaxeq : max (ε - p * (M : ℝ)) 0 =
+      (M : ℝ) * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) := by
+    rw [hepsmp]; exact max_eq_left (mul_nonneg hMnn hsqrtnn)
+  have hsqsqrt : (Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho))) ^ 2 =
+      ((ell : ℝ) + lam) * Real.log 2 / (2 * rho) := Real.sq_sqrt hXnn
+  have hexpeq : -2 * (max (ε - p * (M : ℝ)) 0) ^ 2 / ((M : ℝ) ^ 2 / rho) =
+      -(((ell : ℝ) + lam) * Real.log 2) := by
+    rw [hmaxeq, mul_pow, hsqsqrt]
+    have hM2ne : (M : ℝ) ^ 2 ≠ 0 := by positivity
+    field_simp
+  have hexp2 : Real.exp (-(((ell : ℝ) + lam) * Real.log 2)) =
+      (2 : ℝ) ^ (-(ell : ℝ)) * (2 : ℝ) ^ (-(lam : ℝ)) := by
+    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
+      Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
+    ring_nf
+  have hBcard_le : (BFam.card : ℝ) ≤ (2 : ℝ) ^ (ell : ℝ) := by
+    rw [Real.rpow_natCast]
+    exact_mod_cast hBcard
+  have hcard_mul : (BFam.card : ℝ) * ((2 : ℝ) ^ (-(ell : ℝ)) * (2 : ℝ) ^ (-(lam : ℝ))) ≤
+      (2 : ℝ) ^ (-(lam : ℝ)) := by
+    have h2pos : (0 : ℝ) < (2 : ℝ) ^ (-(ell : ℝ)) := by positivity
+    have hmul1 : (BFam.card : ℝ) * (2 : ℝ) ^ (-(ell : ℝ)) ≤
+        (2 : ℝ) ^ (ell : ℝ) * (2 : ℝ) ^ (-(ell : ℝ)) :=
+      mul_le_mul_of_nonneg_right hBcard_le (le_of_lt h2pos)
+    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2), add_neg_cancel, Real.rpow_zero] at hmul1
+    calc (BFam.card : ℝ) * ((2 : ℝ) ^ (-(ell : ℝ)) * (2 : ℝ) ^ (-(lam : ℝ)))
+        = (BFam.card : ℝ) * (2 : ℝ) ^ (-(ell : ℝ)) * (2 : ℝ) ^ (-(lam : ℝ)) := by ring
+      _ ≤ 1 * (2 : ℝ) ^ (-(lam : ℝ)) := by gcongr
+      _ = (2 : ℝ) ^ (-(lam : ℝ)) := one_mul _
+  have hexpbound : p + (BFam.card : ℝ) *
+      Real.exp (-2 * (max (ε - p * (M : ℝ)) 0) ^ 2 / ((M : ℝ) ^ 2 / rho)) ≤
+      ptree + (2 : ℝ) ^ (-(lam : ℝ)) := by
+    rw [hexpeq, hexp2]
+    linarith [hple, hcard_mul]
+  -- the subset argument: the target bad set is contained in `hcombes`'s own filter set
+  have hsub : (Finset.univ.filter fun h : Cap → Rate × Cap ↦ ∃ B ∈ BFam,
+      betaH B h > (B.card : ℝ) / (Fintype.card (Rate × Cap) : ℝ) ^ (n + 1) +
+        ((n : ℝ) + 1) ^ 2 / (2 * rho) +
+        (M : ℝ) * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) + 2 * ptree * M) ⊆
+      Finset.univ.filter fun h : Cap → Rate × Cap ↦ ∃ b ∈ BFam,
+        ε ≤ betaH b h - (∑ y ∈ Y, betaH b y) / (Y.card : ℝ) := by
+    intro h hh
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hh ⊢
+    obtain ⟨B, hB, hBh⟩ := hh
+    refine ⟨B, hB, ?_⟩
+    have havg := havgY_le B hB
+    have hgap : p * (M : ℝ) ≤ ptree * (M : ℝ) := mul_le_mul_of_nonneg_right hple hMnn
+    rw [hepsdef]
+    nlinarith [hBh, havg, hgap]
+  have hfinal : ((Finset.univ.filter fun h : Cap → Rate × Cap ↦ ∃ B ∈ BFam,
+      betaH B h > (B.card : ℝ) / (Fintype.card (Rate × Cap) : ℝ) ^ (n + 1) +
+        ((n : ℝ) + 1) ^ 2 / (2 * rho) +
+        (M : ℝ) * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) +
+        2 * ptree * M).card : ℝ) / Fintype.card (Cap → Rate × Cap) ≤
+      ptree + (2 : ℝ) ^ (-(lam : ℝ)) := by
+    have hstep1 : ((Finset.univ.filter fun h : Cap → Rate × Cap ↦ ∃ B ∈ BFam,
+        betaH B h > (B.card : ℝ) / (Fintype.card (Rate × Cap) : ℝ) ^ (n + 1) +
+          ((n : ℝ) + 1) ^ 2 / (2 * rho) +
+          (M : ℝ) * Real.sqrt (((ell : ℝ) + lam) * Real.log 2 / (2 * rho)) +
+          2 * ptree * M).card : ℝ) / Fintype.card (Cap → Rate × Cap) ≤
+        ((Finset.univ.filter fun h : Cap → Rate × Cap ↦ ∃ b ∈ BFam,
+          ε ≤ betaH b h - (∑ y ∈ Y, betaH b y) / (Y.card : ℝ)).card : ℝ) /
+          Fintype.card (Cap → Rate × Cap) := by
+      gcongr
+    exact hstep1.trans (hcombes.trans hexpbound)
+  exact hfinal
 
 end Quantum

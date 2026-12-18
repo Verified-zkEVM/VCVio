@@ -425,6 +425,39 @@ theorem combes_union {B : Type} [Fintype B] [Nonempty B] {F : B → (Π i, α i)
             (Fintype.card (Π i, α i) : ℝ) := by
           rw [← hYc_card]; field_simp
 
+/-- **`combes_union`, indexed by a `Finset` of a plain type instead of a `Fintype` subtype.**
+Lets a caller's family be given as `F : κ → (Π i, α i) → ℝ` together with a `Finset κ`, rather
+than as a dependent family `F : B → ...` over a `Fintype`/`Nonempty` type `B`; this keeps a
+complicated `F` (such as one built from a `Finset.filter` and `Fin.cons`) from ever meeting the
+`↥B` subtype coercion inside `combes_union`'s own elaboration, which is what made that
+application time out at the call site this lemma was extracted for (see
+`lemmaC_concentration`). Proved by instantiating `combes_union` at the subtype `↥B` and
+`F' := fun b : ↥B ↦ F b.1`, then translating `Fintype.card ↥B = B.card` (`Fintype.card_coe`) and
+`∃ b : ↥B, P b.1 ↔ ∃ b ∈ B, P b` (`Subtype.exists`). -/
+theorem combes_union_fun {κ : Type} (B : Finset κ) (hB : B.Nonempty) {c : ι → ℝ}
+    (hcnn : ∀ i, 0 ≤ c i) {Y : Finset (Π i, α i)} (hY : Y.Nonempty) (F : κ → (Π i, α i) → ℝ)
+    (hLip : ∀ b ∈ B, ∀ x ∈ Y, ∀ y ∈ Y, |F b x - F b y| ≤ wdist (fun i ↦ c i) x y) {ε : ℝ}
+    (hε : 0 ≤ ε) :
+    ((Finset.univ.filter fun x : Π i, α i ↦
+        ∃ b ∈ B, ε ≤ F b x - (∑ y ∈ Y, F b y) / (Y.card : ℝ)).card : ℝ) /
+      (Fintype.card (Π i, α i) : ℝ) ≤
+      (1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ)) +
+        (B.card : ℝ) * Real.exp (-2 * (max (ε -
+          (1 - (Y.card : ℝ) / (Fintype.card (Π i, α i) : ℝ)) * ∑ i, c i) 0) ^ 2 /
+            ∑ i, (c i) ^ 2) := by
+  classical
+  have : Nonempty (↥B) := hB.to_subtype
+  have key := combes_union (B := (↥B : Type _)) (F := fun b : ↥B ↦ F b.1) hcnn hY
+    (fun b x hx y hy ↦ hLip b.1 b.2 x hx y hy) hε
+  rw [Fintype.card_coe] at key
+  have hset : (Finset.univ.filter fun x : Π i, α i ↦
+      ∃ b : ↥B, ε ≤ F b.1 x - (∑ y ∈ Y, F b.1 y) / (Y.card : ℝ)) =
+      Finset.univ.filter fun x : Π i, α i ↦
+        ∃ b ∈ B, ε ≤ F b x - (∑ y ∈ Y, F b y) / (Y.card : ℝ) := by
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Subtype.exists, exists_prop]
+  rwa [hset] at key
+
 end McDiarmid
 
 end Quantum
