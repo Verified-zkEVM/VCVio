@@ -42,9 +42,8 @@ pub fn barrett_reduce(value: FieldElement) -> FieldElement {
 `Interop.Aeneas.Hax.Barrett.Extraction`: the constants, the function `hax_barrett.barrett_reduce`
 (widening through core-models' `From<i32> for i64`), its clauses `barrett_reduce.pre` and
 `barrett_reduce.post`, and its contract `barrett_reduce.spec`.
-- The contract is proved by hax's own proof of it, with `hax_mvcgen` and `grind`. That proof needs
-  a spec for `i32::rem_euclid` that hax's core models lack, which hax's example states locally
-  (`I32_rem_euclid_spec`).
+- The contract is proved by hax's own proof of it, with `hax_mvcgen` and `grind`. It uses hax's
+  core-model spec for `i32::rem_euclid` (`CoreModels.core.num.I32.rem_euclid_spec`).
 - The clauses read as plain arithmetic (`barrettPost`), where `rem_euclid` by the positive modulus
   is `Int.emod`. Each reading is a `hax_mvcgen` proof about the clause, through
   `Interop.Hax.holds_iff_of_triple`.
@@ -65,19 +64,9 @@ open Aeneas Aeneas.Std Std.Do CoreModels hax_barrett
 
 namespace Interop.Hax.Examples.Barrett
 
-set_option hax_mvcgen.warnings false in
-/-- `i32::rem_euclid` by a nonzero divisor, away from the overflowing `MIN % -1`, is `Int.emod`.
-hax's own Barrett example states this spec locally, as missing from its core models; it is a
-`spec` only within this file's contract proofs. -/
-theorem I32_rem_euclid_spec (x y : I32) (hy : y.val ≠ 0)
-    (hov : ¬(x.val = I32.min ∧ y.val = -1)) :
-    ⦃⌜True⌝⦄ core.num.I32.rem_euclid x y ⦃⇓ r => ⌜r.val = x.val % y.val⌝⦄ := by
-  hax_mvcgen [core.num.I32.rem_euclid, rust_primitives.arithmetic.rem_euclid_i32, irem_euclid]
-  all_goals grind [Int.emod_nonneg x.val hy, Int.emod_lt_abs x.val hy, IScalar.val]
-
 section Contract
 
-attribute [local spec] barrett_reduce core.I64.Insts.CoreConvertFromI32.from I32_rem_euclid_spec
+attribute [local spec] barrett_reduce core.I64.Insts.CoreConvertFromI32.from
 
 attribute [local grind =]
   Int32.toInt_toInt64 Int64.ofBitVec_int32ToBitVec

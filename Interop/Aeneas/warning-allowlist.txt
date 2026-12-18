@@ -1,0 +1,8 @@
+# Warnings in the build of this sub-project that CI's `Interop Aeneas` job accepts. Each line
+# that is neither blank nor a comment is a substring of the warning lines it accepts, as
+# `scripts/check-warning-log.py --exclude-substring` reads it. Any other warning fails the job.
+
+# Lake fetches the prebuilt Aeneas library from the `build-cfd79c8` release of `pereq-dev/aeneas`.
+# When a run cannot reach it, Lake builds Aeneas from source, which is also warning-free, and
+# prints this line. It says nothing about the code.
+warning: building from source; failed to fetch GitHub release

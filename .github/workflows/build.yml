@@ -115,11 +115,11 @@ jobs:
       # check-warning-log.py. It reports the `/-` and `/-!` forms in the six proof and
       # three test libraries, but never the `/--` form, whose command starts at the `/--`
       # at column 0. This check is text only, so it belongs in this job rather than behind
-      # a build, and for lakefile.lean, Interop/ and scripts/ it is the only check of any
-      # kind that reads them for this: Lake elaborates the lakefile from `import Lake` with
-      # no Mathlib linter registered, the Interop sub-project jobs build only the modules
-      # their lakefiles list and do not gate on warnings, and scripts/ is built here but
-      # imports no Mathlib, so the `weak.` option is dropped.
+      # a build, and for lakefile.lean, scripts/ and the Interop modules that no lakefile
+      # lists it is the only check of any kind that reads them for this: Lake elaborates the
+      # lakefile from `import Lake` with no Mathlib linter registered, scripts/ is built here
+      # but imports no Mathlib, so the `weak.` option is dropped, and the Interop sub-project
+      # jobs build only the modules their lakefiles list.
       - name: Check out PolyFun's scripts for the Lean comment scanner
         uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
 
@@ -217,9 +217,30 @@ jobs:
           use-mathlib-cache: false
           lake-package-directory: Interop/${{ matrix.subproject }}
       - name: Build the sub-project
+        shell: bash  # explicit bash gives pipefail; the default `bash -e {0}` does not
         run: |
           lake exe cache get
-          lake build
+          lake build 2>&1 | tee "$RUNNER_TEMP/interop-build.log"
+      # Every warning in the build counts, except those listed in the sub-project's
+      # `warning-allowlist.txt`: one substring of a warning line per entry, each for a warning
+      # in a dependency that the sub-project cannot fix, with the reason and the change that
+      # removes it.
+      - name: Check warnings
+        run: |
+          # Lean names the sub-project's own sources from its `srcDir`, `../..`; the annotations
+          # need paths from the repository root.
+          sed 's|^warning: \.\./\.\./|warning: |' "$RUNNER_TEMP/interop-build.log" \
+            > "$RUNNER_TEMP/interop-warnings.log"
+          args=()
+          if [[ -f warning-allowlist.txt ]]; then
+            while IFS= read -r entry; do
+              [[ -z "$entry" || "$entry" == \#* ]] && continue
+              args+=(--exclude-substring "$entry")
+            done < warning-allowlist.txt
+          fi
+          uv run --no-project --python 3.12 python ../../scripts/check-warning-log.py \
+            "$RUNNER_TEMP/interop-warnings.log" "${args[@]}" \
+            --label "warnings in Interop/${{ matrix.subproject }}" --github
       - name: Run the sub-project's tests
         run: |
           if lake check-test; then
@@ -289,6 +310,7 @@ jobs:
           # The scratch consumer has its own package directory, hydrated below.
           use-mathlib-cache: false
       - name: Build a scratch consumer requiring VCVio by path
+        shell: bash  # explicit bash gives pipefail; the default `bash -e {0}` does not
         env:
           # Defer cache hydration until the scratch consumer's manifest exists.
           MATHLIB_NO_CACHE_ON_UPDATE: "1"
@@ -367,8 +389,14 @@ jobs:
           cd "$consumer"
           lake update
           lake exe cache get
-          lake build
+          lake build 2>&1 | tee "$RUNNER_TEMP/consumer-build.log"
           ./.lake/build/bin/consumer
+      # A downstream package sees every warning that VCVio's modules and native targets print in
+      # its build, without the submodules, so none may appear.
+      - name: Check the consumer's warnings
+        run: |
+          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py \
+            "$RUNNER_TEMP/consumer-build.log" --label 'warnings in a downstream build' --github
 
   build:
     name: Build Project
@@ -499,23 +527,14 @@ jobs:
             bash -eo pipefail -c "$BUILD_TIMING_BUILD_COMMAND"
       # Lake stores each module's messages in its trace and replays them for modules it does not
       # rebuild, so the log carries every warning whether or not the module came from the cache.
+      # Every warning counts, wherever it comes from: the libraries, the lakefile, a native target
+      # or a dependency. A `sorry` is the axiom sweep's business, which reports it with its
+      # dependents.
       - name: Check warning budget
         run: |
           uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$BUILD_TIMING_LOG_DIR/library_build.log" \
-            --path-prefix ToMathlib/ \
-            --path-prefix VCVio/ \
-            --path-prefix Extern/ \
-            --path-prefix LatticeCrypto/ \
-            --path-prefix HashSig/ \
-            --path-prefix Examples/ \
-            --path-prefix ToMathlib.lean \
-            --path-prefix VCVio.lean \
-            --path-prefix Extern.lean \
-            --path-prefix LatticeCrypto.lean \
-            --path-prefix HashSig.lean \
-            --path-prefix Examples.lean \
             --exclude-substring 'declaration uses `sorry`' \
-            --label 'repository non-sorry warnings' \
+            --label 'non-sorry warnings' \
             --github
       - name: Time test module
         run: |
@@ -571,19 +590,27 @@ jobs:
         run: lake test 2>&1 | tee "$BUILD_TIMING_LOG_DIR/test_build.log"
       # The test libraries are the tactic gate: a warning there (an unused tactic, a
       # redundant `grind` parameter, a deprecated name) is a gate entry going stale, so
-      # it fails the job like a proof-library warning does. Dependency logs are replayed
-      # into this output too, hence the test-library path prefixes: the `sorry` warnings
-      # under the proof libraries are the proof-library gate's business.
-      - name: Check test-library warning budget
+      # it fails the job like a proof-library warning does. The log also carries the
+      # test executables under `scripts/`, the native targets and the replayed logs of
+      # the dependencies, and their warnings count too. A `sorry` counts only in the test
+      # libraries, which the axiom sweep does not read.
+      - name: Check test warning budget
         run: |
-          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$BUILD_TIMING_LOG_DIR/test_build.log" \
+          log="$BUILD_TIMING_LOG_DIR/test_build.log"
+          status=0
+          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
+            --exclude-substring 'declaration uses `sorry`' \
+            --label 'non-sorry warnings in lake test' \
+            --github || status=1
+          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
             --path-prefix VCVioTest/ \
             --path-prefix VCVioTest.lean \
             --path-prefix LatticeCryptoTest/ \
             --path-prefix LatticeCryptoTest.lean \
             --path-prefix HashSigTest/ \
             --label 'test-library warnings' \
-            --github
+            --github || status=1
+          exit "$status"
       # The same ratchet over the test libraries, which only exist as oleans once `lake
       # test` has built them — the incident this gate exists for would have been just as
       # expensive written in a test library. `VCVioTest` and `LatticeCryptoTest` have

@@ -12,8 +12,8 @@ rules for agents:
   that requires VCVio resolves every root `require`, so a tool's Lean library there would reach
   ArkLib, CatCrypt and every other dependent.
 - **Pins move with the root.** A sub-project that shares the root's dependency cache keeps its
-  Lean, Mathlib and transitive pins equal to the root's. In `Interop/Aeneas`, the hax pin
-  (`a045d15a`) uses the package’s Lean 4.36 Aeneas override (`1e414a54`). Update the explicit
+  Lean, Mathlib and transitive pins equal to the root's. In `Interop/Aeneas`, the Aeneas pin
+  (`cfd79c8d`) is the commit that the hax pin (`403e95ba`) requires. Update the explicit
   pins together with `lake update hax aeneas mathlib`
   from `Interop/Aeneas/`, never a bare `lake update`.
 - **Isolation.** Core libraries never import `Interop.…`, `Hax.…` or `Aeneas.…`, and `Interop/**`

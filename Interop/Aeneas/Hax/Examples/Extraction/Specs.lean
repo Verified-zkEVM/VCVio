@@ -49,6 +49,7 @@ def add_or_panic.post
   let i3 ← hax_lib.int.Int.Insts.CoreOpsArithAddIntInt.add i1 i2
   hax_lib.int.Int.Insts.CoreCmpPartialEqInt.eq i i3
 
+@[reducible]
 def add_or_panic.spec (x : Std.U32) (y : Std.U32) : Prop :=
   (add_or_panic.pre x y).holds →
   ⦃ ⌜ True ⌝ ⦄

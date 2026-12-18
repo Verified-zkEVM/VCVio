@@ -63,6 +63,7 @@ def adc_u32.post
     hax_lib.int.Int.Insts.CoreCmpPartialEqInt.eq i4 i10
   else ok false
 
+@[reducible]
 def adc_u32.spec (a : Std.U32) (b : Std.U32) (carry_in : Std.U32) : Prop :=
   (adc_u32.pre a b carry_in).holds →
   ⦃ ⌜ True ⌝ ⦄
