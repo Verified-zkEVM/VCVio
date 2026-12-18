@@ -100,6 +100,14 @@ The archived standard-model certificate accepts component adversaries supplied b
 - To adapt a component or a security result, start from the roadmap's table of customizations. Its rows cover request framing, a cost observation, a context or answer adapter, a scalar cost policy, the parameter set and signing mode, a FORS secret provider, and graph programming and sampling. For each change, the table names the API, usually an example, and the conditions to keep before choosing a numerical theorem. `WeightedPolicy` charges each signing attempt one and each adversary or verifier hash one plus its input length. It compares that policy event by event with the joint-work policy. `ContextRejection` keeps the reply and charge of a rejected signing attempt at the signing-view boundary. `ContextObservation` attaches a fixed context and converts public answers while the replies, verifier result, cost, query log and cache stay together. [Adaptation table](../design/slh-dsa-status-and-roadmap.md#reusing-slh-dsa-components-and-security-results) · [Weighted policy](../../Examples/SLHDSA/WeightedPolicy.lean) · [Its certificates](../../Examples/SLHDSA/WeightedPolicy/Certificates.lean) · [Context rejection](../../Examples/SLHDSA/ContextRejection.lean) · [Context observation](../../Examples/SLHDSA/ContextObservation.lean)
 - `C13` is a separate Keccak-based variant with WOTS+C and FORS+C. Its parameter choices and known-answer test belong to that construction. [C13 parameters](../../HashSig/SLHDSA/C13/Params.lean) · [C13 regression](../../HashSigTest/SLHDSA/C13KAT.lean)
 
+### Sampling an answer tape
+
+`DigestTape.padding` and `AnswerTape.iidTapeList` use `OracleComp.replicate`.
+`ProbComp.map_ofFn_sampleIID` identifies the same draws collected as a tuple and read
+back in order. The distribution of an independent uniform tuple follows from
+`AnswerTape.evalDistEq_answerTape_uniformSample`. The expected cost of reading a prefix
+uses the sum of the probabilities of reaching each position.
+
 ## Reproducing the evidence
 
 `lake build HashSig` checks the proof library. `lake exe slhdsa_byte_model_tests` runs 25 pinned NIST ACVP internal-interface records and prints the count for each parameter set. Each of SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f has five cases covering key generation, deterministic and hedged signing, and accepting and rejecting verification. These records cover selected inputs. The general correctness and security claims above have their own quantified Lean statements. The corpus records for SHA2-256f, the six slow sets and the external pure and prehash interfaces are not run. [Vector driver](../../HashSigTest/SLHDSA/ByteModel.lean) · [Fixtures and provenance](../../HashSigTest/SLHDSA/ByteModelVectors)

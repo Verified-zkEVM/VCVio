@@ -76,14 +76,12 @@ one more answer splits into that answer and the rest. -/
 theorem iidTapeList_uniform_eq_padding (length : Nat) :
     AnswerTape.iidTapeList ($ᵗ HashOutput : ProbComp HashOutput) length =
       DigestTape.padding length := by
-  induction length with
-  | zero => rw [AnswerTape.iidTapeList_zero, DigestTape.padding]
-  | succ length ih => rw [AnswerTape.iidTapeList_succ, DigestTape.padding, ih]
+  rw [AnswerTape.iidTapeList_eq_replicate, padding_eq_replicate]
 
 /-- A spent block disappears from the head of a bind. -/
 theorem padding_zero_bind {γ : Type} (continuation : List HashOutput → ProbComp γ) :
     padding 0 >>= continuation = continuation [] := by
-  rw [padding]
+  rw [padding_zero]
   simp only [pure_bind]
 
 /-- A block of `length + 1` answers under a bind splits into one fresh answer and a block of
@@ -93,7 +91,7 @@ theorem padding_succ_bind {γ : Type} (length : Nat)
     padding (length + 1) >>= continuation =
       ($ᵗ HashOutput : ProbComp HashOutput) >>= fun value =>
         padding length >>= fun rest => continuation (value :: rest) := by
-  rw [padding]
+  rw [padding_succ]
   simp only [bind_assoc, pure_bind]
 
 /-! ## Two blocks, one for each role
@@ -490,11 +488,7 @@ theorem evalDist_padding_set {γ : Type} :
 /-- A cell read back after it was overwritten is the value it was overwritten with. -/
 theorem eq_of_getElem?_set (tape : List HashOutput) (index : Nat) (value other : HashOutput)
     (hread : (tape.set index value)[index]? = some other) : other = value := by
-  by_cases hlt : index < tape.length
-  · rw [List.getElem?_set_self (by simpa using hlt)] at hread
-    exact (Option.some_inj.mp hread).symm
-  · rw [List.getElem?_eq_none (by simpa using Nat.not_lt.mp hlt)] at hread
-    exact absurd hread (by simp)
+  exact AnswerTape.eq_of_getElem?_set tape index value other hread
 
 open scoped Classical in
 /-- A constant conjunct factors out of an event. -/
@@ -523,13 +517,7 @@ theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
     (summand : Index → Result → ℝ≥0∞) :
     ∑ index ∈ indices, ∑' result : Result, summand index result =
       ∑' result : Result, ∑ index ∈ indices, summand index result := by
-  classical
-  refine Finset.induction_on indices ?_ ?_
-  · simp
-  · intro head rest hhead ih
-    rw [Finset.sum_insert hhead, ih, ← tsum_add]
-    refine tsum_congr fun result => ?_
-    rw [Finset.sum_insert hhead]
+  exact (Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)).symm
 
 /-! ## The recording is the block, cell for cell
 
