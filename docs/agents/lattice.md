@@ -12,6 +12,10 @@ The lattice stack is split into five layers:
 - `LatticeCryptoTest/`: ACVP vectors, randomized regression tests, and differential checks against
   native reference code.
 - `csrc/`: small C shims that expose the native ML-DSA, ML-KEM, and Falcon implementations to Lean.
+  Each shim checks its input lengths and the backend's return code, and a binding that can fail
+  returns `Option`: `none` when the backend refuses, never the contents of an unwritten buffer.
+  Verification returns `UInt8`, `1` for accept. The lakefile compiles the shims, but not the
+  vendored backends, with `-Wall -Wextra -Werror`.
 - `third_party/`: native backends as git submodules; when absent, the native `extern_lib` targets
   build as empty stubs.
 

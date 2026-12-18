@@ -165,6 +165,16 @@ private def mldsaNativeSrc : System.FilePath :=
 private def fndsaHeader : System.FilePath :=
   "third_party" / "c-fn-dsa" / "fndsa.h"
 
+/-- Compiler arguments for one of VCVio's own C wrappers under `csrc/`, from the arguments of
+the backend it wraps. Any warning in a wrapper fails the build: Lake logs a compiler's output at
+`info` level, so `--wfail` and the warning budgets never see a C warning. The include directories
+become `-isystem`, so the headers of Lean and of the vendored backends are not held to these flags,
+and the vendored sources themselves are compiled without them. The warning flags are trace
+arguments, so changing them rebuilds the wrappers. -/
+private def wrapperCFlags (args : Array String × Array String) : Array String × Array String :=
+  (args.1.map fun arg => if arg == "-I" then "-isystem" else arg,
+    args.2 ++ #["-Wall", "-Wextra", "-Werror"])
+
 -- Compile the shared FIPS 202 (SHA-3/SHAKE) FFI wrapper.
 -- Uses mlkem-native's FIPS 202 headers for the underlying implementation.
 target hashing_ffi.o pkg : System.FilePath := do
@@ -176,7 +186,8 @@ target hashing_ffi.o pkg : System.FilePath := do
     "-I", mlkemDir.toString,
     "-I", (mlkemDir / "src").toString,
     "-std=c99", "-O2"]
-  buildO oFile srcJob weakArgs #["-fPIC"] "cc" getLeanTrace
+  let (weakArgs, traceArgs) := wrapperCFlags (weakArgs, #["-fPIC"])
+  buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanhashing pkg := do
   if ← nativeSrcPresent pkg mlkemFips202Header then
@@ -210,7 +221,7 @@ target mlkem_native.o pkg : System.FilePath := do
 target mlkem_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 768
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 768
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mlkem_native_512.o pkg : System.FilePath := do
@@ -223,7 +234,7 @@ target mlkem_native_512.o pkg : System.FilePath := do
 target mlkem512_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem512_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem512_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 512
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 512
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mlkem_native_1024.o pkg : System.FilePath := do
@@ -236,7 +247,7 @@ target mlkem_native_1024.o pkg : System.FilePath := do
 target mlkem1024_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem1024_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem1024_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 1024
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 1024
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanmlkem pkg := do
@@ -280,7 +291,7 @@ target mldsa_native.o pkg : System.FilePath := do
 target mldsa_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 65
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 65
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mldsa_native_44.o pkg : System.FilePath := do
@@ -293,7 +304,7 @@ target mldsa_native_44.o pkg : System.FilePath := do
 target mldsa44_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa44_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa44_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 44
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 44
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mldsa_native_87.o pkg : System.FilePath := do
@@ -306,7 +317,7 @@ target mldsa_native_87.o pkg : System.FilePath := do
 target mldsa87_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa87_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa87_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 87
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 87
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanmldsa pkg := do
@@ -345,7 +356,7 @@ target fndsa.o pkg : System.FilePath := do
 target fndsa_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "fndsa_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "falcon" / "lean_falcon_ffi.c"
-  let (weakArgs, traceArgs) ← falconCFlags pkg
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> falconCFlags pkg
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanfalcon pkg := do

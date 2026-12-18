@@ -37,6 +37,16 @@ static lean_obj_res lean_mk_pair(lean_obj_res a, lean_obj_res b) {
     return p;
 }
 
+/* `Option.none`. */
+static lean_obj_res lean_mk_none(void) { return lean_box(0); }
+
+/* `Option.some a`. */
+static lean_obj_res lean_mk_some(lean_obj_res a) {
+    lean_object *o = lean_alloc_ctor(1, 1, 0);
+    lean_ctor_set(o, 0, a);
+    return o;
+}
+
 /* ── Falcon-512 ─────────────────────────────────────────────────── */
 
 /*
@@ -57,10 +67,11 @@ LEAN_EXPORT lean_obj_res lean_falcon512_keygen_seeded(b_lean_obj_arg seed) {
 
 /*
  * lean_falcon512_sign_seeded(sk : ByteArray, msg : ByteArray,
- *                            seed : ByteArray) : ByteArray
+ *                            seed : ByteArray) : Option ByteArray
  *
  * Deterministic signing (raw message, no context / pre-hash).
- * Returns signature bytes, or empty ByteArray on failure.
+ * Returns the signature bytes, or `none` when the backend reports failure
+ * (for example, a malformed signing key).
  */
 LEAN_EXPORT lean_obj_res lean_falcon512_sign_seeded(b_lean_obj_arg sk,
                                                      b_lean_obj_arg msg,
@@ -80,9 +91,9 @@ LEAN_EXPORT lean_obj_res lean_falcon512_sign_seeded(b_lean_obj_arg sk,
         seed_ptr, seed_len,
         sig, sizeof(sig));
     if (sig_len == 0) {
-        return lean_mk_byte_array_copy((const uint8_t *)"", 0);
+        return lean_mk_none();
     }
-    return lean_mk_byte_array_copy(sig, sig_len);
+    return lean_mk_some(lean_mk_byte_array_copy(sig, sig_len));
 }
 
 /*
@@ -141,9 +152,9 @@ LEAN_EXPORT lean_obj_res lean_falcon1024_sign_seeded(b_lean_obj_arg sk,
         seed_ptr, seed_len,
         sig, sizeof(sig));
     if (sig_len == 0) {
-        return lean_mk_byte_array_copy((const uint8_t *)"", 0);
+        return lean_mk_none();
     }
-    return lean_mk_byte_array_copy(sig, sig_len);
+    return lean_mk_some(lean_mk_byte_array_copy(sig, sig_len));
 }
 
 LEAN_EXPORT uint8_t lean_falcon1024_verify(b_lean_obj_arg pk,
