@@ -43,12 +43,14 @@ Lemmas O1 and O4, and `l10-report.md`):
   transfers intact without leaf salts because offline binding comes from collision-freeness in
   the shared database and checked-batch distances rather than salt randomness.
 
-## Target statement and status
+## Scope and status
 
-* `SharedMerkle.shared_isMultiExtractableWith`: **open target statement (left as `sorry`)** for
-  the shape-dependent shared-oracle multi-extractability theorem (`Lemma O4`).
-* All supporting definitions, `SharedMerkle.multiExtract_admissible`,
-  `SharedMerkle.sharedMerkleErrors_monotone`, and `SharedMerkle.sharedMerkleErrors_le_cdhz` are
+* This module provides the shared-oracle Merkle and identity commitment interface, `RoundShapeRule`,
+  `RoundIVSound`, `multiExtract`, and the `sharedMerkleErrors` / `sharedMerkleErrorsCDHZ` error
+  bundles. The unrestricted `ivExtract` multi-extractability target is omitted (a root-local IV
+  decoder restriction is needed for coherent extraction).
+* All definitions and theorems (`SharedMerkle.multiExtract_admissible`,
+  `SharedMerkle.sharedMerkleErrors_monotone`, and `SharedMerkle.sharedMerkleErrors_le_cdhz`) are
   completely proved with no `sorry`.
 -/
 
@@ -402,46 +404,5 @@ theorem sharedMerkleErrors_le_cdhz {N : ℕ} (hN : 0 < N) (kc dmax : ℕ) :
     · exact Nat.sub_le t 1
 
 end Errors
-
-/-! ## Open target statement (O4) -/
-
-universe v w
-
-open scoped Classical in
-/-- **Target (O4): post-quantum multi-extractability of shape-dependent shared-oracle unsalted
-Merkle and identity commitments.**
-
-Stated over one shared compressed oracle `sharedCompressedVCOracle X Y` with un-indexed
-`SharedTpIC` tuples and `SharedMultiExtractor.Admissible` (CDHZ Definition 7.3' / `Lemma O4` step
-`(j)`), where `rule` computes each round's tree presence and depth solely from data absorbed before
-that root (`stmt?`, prior commitment prefix, and current plain scalars), with at most `kc` active
-trees per tuple and depths bounded by `dmax`. If the statement IV sits on the same oracle class as
-the Merkle trees, `kc` should count it (`kc + 1`). -/
-theorem shared_isMultiExtractableWith
-    {X Y LeafRole Msg Stmt Z : Type} {k plainLen kc dmax : ℕ}
-    [Fintype X] [DecidableEq X] [Fintype Y] [LinearOrder Y] [AddCommGroup Y]
-    [Fintype Msg] [LinearOrder Msg] [DecidableEq Msg]
-    [Fintype Z] [DecidableEq Z] [AddGroup Z]
-    (enc : MerkleTreeHashing.QueryEncoding X LeafRole Unit Msg Y)
-    (role : Fin k → LeafRole)
-    (rule : RoundShapeRule k plainLen dmax X Y Msg Stmt)
-    (ivValid : ∀ (hk : 1 ≤ k) (stmt? : Option Stmt) (cm₀ : RoundCm Msg Y plainLen)
-      (σ₀ : RoundShape dmax), PartialVec (roundLenOf plainLen σ₀) Msg → Bool)
-    (_hiv : RoundIVSound enc role rule ivValid)
-    (_hkc : ∀ (stmt? : Option Stmt) (cm : Fin k → RoundCm Msg Y plainLen),
-      (Finset.univ.filter fun i : Fin k ↦
-        (rule.toShapedRule.atFull stmt? cm i).1 = true).card ≤ kc)
-    (code : TpDCode k (ShapedDm (roundShapedFamily (Y := Y) (Msg := Msg) k plainLen dmax
-      enc role)) Z) :
-    ShapedIsMultiExtractableWith.{v, w}
-      (roundShapedFamily (Y := Y) (Msg := Msg) k plainLen dmax enc role)
-      rule.toShapedRule
-      (fun hk c ↦ ivValid hk c.stmt? (c.cm ⟨0, hk⟩)
-        (rule.toShapedRule.atFull c.stmt? c.cm ⟨0, hk⟩) (c.ans ⟨0, hk⟩))
-      (sharedCompressedVCOracle X Y) (multiExtract enc role rule) code
-      (StdSimplex.barycenter : StdSimplex ℝ (X → Y))
-      (fun H ↦ (sharedRomVCOracle X Y H).mixedRuntime)
-      (sharedMerkleErrors (Fintype.card Y) kc dmax) := by
-  sorry
 
 end SharedMerkle

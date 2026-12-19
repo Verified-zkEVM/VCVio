@@ -32,9 +32,9 @@ open lemma Q1(b) of Aria Naraghi's post-quantum soundness analysis for leanVM
   fails for `C_x`) and requiring `PermComBound` across both `.forward` and `.inverse` queries.
 * `PermMerkle.permMerkleErrors`: shared-database QRPM error bundle including the root-count factor
   `kc` (`kc + 2` in `online` and `kc + 2 * t` in `com`, matching `sharedMerkleErrors` — use
-  `kc + 1` if the statement IV sits on the same oracle/length class as the Merkle trees).
-* `PermMerkle.perm_merkle_multiExtractable_target`: **open target statement (left as `sorry`)**
-  for shape-dependent mixed `Id` / `Id × MT` multi-extractability directly over `cpPermOracle S`.
+  `kc + 1` if the statement IV sits on the same oracle/length class as the Merkle trees). The
+  unrestricted `ivExtract` multi-extractability target is omitted pending a root-local IV decoder
+  restriction.
 * `PermMerkle.spongeAbsorbBlocks` / `PermMerkle.spongeExtractBlocks` /
   `PermMerkle.perm_sponge_extract_binding_target`: explicit capacity-chained multi-block
   absorption and backwards extraction in `PermDatabase S`, with **open target statement (left as
@@ -842,7 +842,7 @@ structure PermIsMultiExtractableWith {Shape Plain Stmt : Type}
 
 end PermProperties
 
-/-! ## Open target statement (Q1b): shape-dependent Merkle multi-extractability in QRPM -/
+/-! ## Error bundle and permutation hash lifting (Q1b) -/
 
 section TargetQ1b
 
@@ -867,51 +867,6 @@ function `fun x ↦ dig (φ x)`. -/
 @[expose]
 def permHashFun {S Digest : Type} (dig : S → Digest) (φ : Equiv.Perm S) : S → Digest :=
   fun x ↦ dig (φ x)
-
-open scoped Classical in
-/-- **Target (Q1b, shape-dependent QRPM online multi-extraction directly over `cpPermOracle S` and
-`permMerkleMultiExtract`)**:
-
-For universal constants `c₁, c₂, c₃, c₄, cCap > 0`, for any finite group `S` with splitting
-`split : S ≃ Rate × Cap`, regular digest projection `dig : S → Digest` (`|S| = Ndig * Ncap`),
-shared-node unsalted Merkle encoding `enc`, and shape-dependent schedule `rule` (with at most `kc`
-trees per tuple and depths bounded by `dmax`), `cpPermOracle S` and `permMerkleMultiExtract`
-directly satisfy `PermIsMultiExtractableWith` with bounds `permMerkleErrors`. -/
-theorem perm_merkle_multiExtractable_target :
-    ∃ c₁ c₂ c₃ c₄ cCap : ℝ, 0 < c₁ ∧ 0 < c₂ ∧ 0 < c₃ ∧ 0 < c₄ ∧ 0 < cCap ∧
-      ∀ (S Rate Cap Digest LeafRole Msg Stmt Z : Type)
-        [Fintype S] [DecidableEq S] [AddCommGroup S]
-        [Fintype Rate] [DecidableEq Rate] [AddCommGroup Rate]
-        [Fintype Cap] [DecidableEq Cap] [AddCommGroup Cap]
-        [Fintype Digest] [LinearOrder Digest] [AddCommGroup Digest]
-        [Fintype Msg] [LinearOrder Msg] [DecidableEq Msg]
-        [DecidableEq Stmt]
-        [Fintype Z] [DecidableEq Z] [AddGroup Z]
-        {k plainLen kc dmax : ℕ}
-        (_split : S ≃ Rate × Cap)
-        (dig : S → Digest)
-        (_hreg : ∀ d : Digest, (Finset.univ.filter fun s ↦ dig s = d).card =
-          Fintype.card S / Fintype.card Digest)
-        (enc : MerkleTreeHashing.QueryEncoding S LeafRole Unit Msg Digest)
-        (role : Fin k → LeafRole)
-        (rule : PermRoundShapeRule S Digest Msg Stmt k plainLen dmax)
-        (ivValid : ∀ (_hk : 1 ≤ k) (_stmt? : Option Stmt) (_cm₀ : RoundCm Msg Digest plainLen)
-          (σ₀ : RoundShape dmax), PartialVec (roundLenOf plainLen σ₀) Msg → Bool)
-        (_hiv : PermRoundIVSound enc role dig rule ivValid)
-        (_hkc : ∀ (stmt? : Option Stmt) (cm : Fin k → RoundCm Msg Digest plainLen),
-          (Finset.univ.filter fun i : Fin k ↦
-            (rule.toShapedRule.atFull stmt? cm i).1 = true).card ≤ kc)
-        (code : TpDCode k (ShapedDm (roundShapedFamily (Y := Digest) (Msg := Msg) k plainLen dmax
-          enc role)) Z),
-        PermIsMultiExtractableWith.{v, w} S
-          (roundShapedFamily (Y := Digest) (Msg := Msg) k plainLen dmax enc role)
-          rule.toShapedRule
-          (fun hk c ↦ ivValid hk c.stmt? (c.cm ⟨0, hk⟩)
-            (rule.toShapedRule.atFull c.stmt? c.cm ⟨0, hk⟩) (c.ans ⟨0, hk⟩))
-          dig (permMerkleMultiExtract enc role dig rule) code
-          (permMerkleErrors (Fintype.card S) (Fintype.card Cap) (Fintype.card Digest) kc dmax
-            c₁ c₂ c₃ c₄ cCap) := by
-  sorry
 
 end TargetQ1b
 
