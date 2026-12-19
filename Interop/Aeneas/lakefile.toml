@@ -4,7 +4,7 @@ defaultTargets = ["InteropAeneas"]
 # The Aeneas sub-project of `Interop/`: Rust code extracted by hax and Aeneas, lifted into VCVio.
 # VCVio's dependents must never resolve these requires, so they live in this package and not in the
 # root lakefile. Sources are read from the repository root, so modules keep their `Interop.Aeneas.`
-# names; the pins equal the root's (Lean v4.36.0, Mathlib v4.36.0), so the root's dependency cache
+# names; the pins equal the root's (Lean v4.37.0, Mathlib v4.37.0), so the root's dependency cache
 # is shared. See README.md.
 srcDir = "../.."
 packagesDir = "../../.lake/packages"
@@ -32,17 +32,17 @@ name = "hax"
 git = { url = "https://github.com/cryspen/hax", subDir = "hax-lib/proof-libs/lean" }
 rev = "a045d15a3bf43fe05096146f488668b521a4ae44"
 
-# The hax-compatible RustM backend with Aeneas's Lean 4.36 port.
+# The hax-compatible RustM backend with Aeneas's Lean 4.37 port.
 [[require]]
 name = "aeneas"
 git = { url = "https://github.com/dtumad/aeneas", subDir = "backends/lean" }
-rev = "1e414a5475e05de76bede89be7849d3cf71afaf6"
+rev = "6a3733ed768c11f50b074de9d11972be3d49237a"
 
 # Declared last so the root's Mathlib pin stays authoritative.
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.36.0"
+rev = "v4.37.0"
 
 # The lift, the interaction-tree bridges and the proofs about the hax examples. As the default
 # target, its roots are the roots of the sub-project's axiom sweep in CI.

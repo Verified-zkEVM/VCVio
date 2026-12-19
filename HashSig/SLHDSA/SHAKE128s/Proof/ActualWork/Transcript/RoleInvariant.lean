@@ -841,6 +841,137 @@ private theorem native_client_preserves_runInv
     ambient service Allowed I ambient_step signing_step (commonMain adv key) allowed
     log (raw, (state, role)) hinitial out service_square
 
+/-- A marked public hash query in the verification phase preserves the role invariant. -/
+private theorem verification_query_preserves_runInv
+    (s : FIPS205.core.PkSeed) (key : PK)
+    (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core))
+    (point : (publicHashSpec FIPS205.core).Domain) :
+  let World := Raw.QueryCache ×
+    (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core)
+  let native := QueryImpl.Stateful.link
+    (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
+    (Coverage.roleRunImpl FIPS205.core)
+  let routed := QueryImpl.Stateful.link (routeLab s) native
+  let outer := routed ∘ₛ commonProjection
+  ∀ (current : World), Coverage.RunInv FIPS205.core key log current.2.2 →
+    ∀ (result : (publicHashSpec FIPS205.core).Range point × World),
+      result ∈ support ((simulateQ outer (SigningView.Events.phaseImpl A Message .verification
+        (.inl (.inl (.inl (.inr (.inl point))))))).run current) →
+        Coverage.RunInv FIPS205.core key log result.2.2.2 := by
+  classical
+  intro World native routed outer current hcurrent result hresult
+  let event : Ev := .ambient .verification (sourceInput (.inr (.inl point)))
+  let marker : CoverageDeferred.S FIPS205.core :=
+    (current.2.1.1, (current.2.1.2.1 + metadataCost true s event, .verification))
+  let labPoint : Lab.Domain := .inl (.inl (.inr (.inl point)))
+  have normal : (simulateQ outer
+        (SigningView.Events.phaseImpl A Message .verification (.inl labPoint))).run current =
+      (fun output : (publicHashSpec FIPS205.core).Range point ×
+          (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) =>
+        (output.1, (current.1, output.2))) <$>
+        (native (.inl (.inl (.inl (.inr (.inl point)))))).run
+          (marker, current.2.2) := by
+    have source := projected_ambient_source .verification (.inl labPoint) event
+      (by cases point <;> rfl)
+    have mark : (routed (.inr event)).run current =
+        pure (PUnit.unit, (current.1, (marker, current.2.2))) := by
+      dsimp only [routed, native]
+      rw [linked_native_eq]
+      simpa only [marker, event, CoverageDeferred.phaseCostAux] using
+        routed_marker_run s event current
+    rw [QueryImpl.simulateQ_compose, source]
+    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mark, pure_bind]
+    change (QueryImpl.Stateful.link (routeLab s) _ (.inl (.inl labPoint))).run
+      (current.1, (marker, current.2.2)) = _
+    dsimp only [native, routed]
+    rw [linked_native_eq, routed_lab_run]
+    rfl
+  rw [normal, support_map] at hresult
+  obtain ⟨output, houtput, rfl⟩ := hresult
+  have sameNative : native =
+      NativeCounts.nativeImpl FIPS205.core s (metadataCost true s) := linked_native_eq s
+  rw [sameNative] at houtput
+  exact (native_public_preserves s .verification (Or.inr rfl)
+    key log (.inl point) marker current.2.2 rfl hcurrent output houtput).1
+
+/-- The marked verifier preserves the role invariant, whether it rejects the request or runs
+the internal verification. -/
+private theorem client_verification_preserves_runInv
+    (s : FIPS205.core.PkSeed) (key : PK)
+    (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core))
+    (request : Message) (wire : List Byte) :
+  let World := Raw.QueryCache ×
+    (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core)
+  let native := QueryImpl.Stateful.link
+    (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
+    (Coverage.roleRunImpl FIPS205.core)
+  let routed := QueryImpl.Stateful.link (routeLab s) native
+  let outer := routed ∘ₛ commonProjection
+  let marked := SigningView.Events.viewWithEvents (commonView true s)
+  ∀ (before : World), Coverage.RunInv FIPS205.core key log before.2.2 →
+    ∀ (after : Bool × World),
+      after ∈ support ((simulateQ outer (marked.verify key request wire)).run before) →
+        Coverage.RunInv FIPS205.core key log after.2.2.2 := by
+  intro World native routed outer marked before hinv after hafter
+  let liftPublic : QueryImpl (publicHashSpec FIPS205.core) (OracleComp A) := ⟨fun point =>
+    (liftM (A.query (.inl (.inl (.inl (.inr (.inl point)))))) :
+      OracleComp A ((publicHashSpec FIPS205.core).Range point))⟩
+  let phase := SigningView.Events.phaseImpl A Message .verification
+  let impl := outer ∘ₛ (phase ∘ₛ liftPublic)
+  cases framed : (External.encodePureMessage request.context request.message).toOption with
+  | none =>
+    simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
+      ite_true,
+      SigningView.rejectingEncoding_verify, framed, simulateQ_pure,
+      StateT.run_pure, support_pure, Set.mem_singleton_iff] at hafter
+    subst after
+    exact hinv
+  | some message =>
+    cases decoded : (SLHDSA.decodeSignature FIPS205.params
+        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption with
+    | none =>
+      simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
+        ite_true,
+        SigningView.rejectingEncoding_verify, framed, decoded, simulateQ_pure,
+        StateT.run_pure, support_pure, Set.mem_singleton_iff] at hafter
+      subst after
+      exact hinv
+    | some signature =>
+      let publicHom := HasQuery.QueryHom.ofSimulateQ
+        (spec := publicHashSpec FIPS205.core) (m := OracleComp Lab)
+      let labLift : QueryImpl Lab (OracleComp A) := ⟨fun input =>
+        (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
+      have factor (body : OracleComp (publicHashSpec FIPS205.core) Bool) :
+          simulateQ labLift (publicHom.toFun Bool body) = simulateQ liftPublic body := by
+        change simulateQ labLift (simulateQ (HasQuery.toQueryImpl
+          (spec := publicHashSpec FIPS205.core) (m := OracleComp Lab)) body) = _
+        rw [← QueryImpl.simulateQ_compose]
+        congr 1
+      have actual : after ∈ support ((simulateQ impl
+          (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core message signature key :
+            OracleComp (publicHashSpec FIPS205.core) Bool)).run before) := by
+        simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
+          ite_true,
+          SigningView.rejectingEncoding_verify, framed, decoded, SignatureAlg.map_verify,
+          labScheme, ← GeneralScheme.verifyInternalM_natural FIPS205.params
+            FIPS205.core publicHom] at hafter
+        change after ∈ support ((simulateQ outer (simulateQ phase (simulateQ labLift
+          (publicHom.toFun Bool (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
+            message signature key))))).run before) at hafter
+        rw [factor] at hafter
+        simpa only [impl, QueryImpl.simulateQ_compose] using hafter
+      have body := allQueriesSatisfy_of_forall (fun _ => True.intro)
+        (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
+          message signature key : OracleComp (publicHashSpec FIPS205.core) Bool)
+      exact body.holds_of_mem_support_run_simulateQ
+          (fun current : World => Coverage.RunInv FIPS205.core key log current.2.2)
+          (fun point _ current hcurrent result hresult =>
+            verification_query_preserves_runInv s key log point current hcurrent result
+              (by simpa only [impl, outer, routed, native, QueryImpl.apply_compose,
+                QueryImpl.simulateQ_compose, liftPublic, phase,
+                simulateQ_spec_query] using hresult))
+          hinv actual
+
 /-- Every nonaborted cold native transcript covers its decoded signing log at its retained key.
 The complete role state is the one returned by the actual run, including its unread tapes,
 class counters and hit set. The assertion imposes no freshness or winning condition. -/
@@ -863,112 +994,7 @@ theorem native_nonabort_terminal_runInv
     (CoverageDeferred.relative FIPS205.core s (metadataCost true s))
     (Coverage.roleRunImpl FIPS205.core)
   let routed := QueryImpl.Stateful.link (routeLab s) native
-  let outer := routed ∘ₛ commonProjection
   let marked := SigningView.Events.viewWithEvents (commonView true s)
-  have verification_frame (key : PK)
-      (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core))
-      (request : Message) (wire : List Byte) (before : World)
-      (hinv : Coverage.RunInv FIPS205.core key log before.2.2)
-      (after : Bool × World)
-      (hafter : after ∈ support
-        ((simulateQ outer (marked.verify key request wire)).run before)) :
-      Coverage.RunInv FIPS205.core key log after.2.2.2 := by
-    let liftPublic : QueryImpl (publicHashSpec FIPS205.core) (OracleComp A) := ⟨fun point =>
-      (liftM (A.query (.inl (.inl (.inl (.inr (.inl point)))))) :
-        OracleComp A ((publicHashSpec FIPS205.core).Range point))⟩
-    let phase := SigningView.Events.phaseImpl A Message .verification
-    let impl := outer ∘ₛ (phase ∘ₛ liftPublic)
-    have step (point : (publicHashSpec FIPS205.core).Domain)
-        (current : World) (hcurrent : Coverage.RunInv FIPS205.core key log current.2.2)
-        (result : (publicHashSpec FIPS205.core).Range point × World)
-        (hresult : result ∈ support ((impl point).run current)) :
-        Coverage.RunInv FIPS205.core key log result.2.2.2 := by
-      let event : Ev := .ambient .verification (sourceInput (.inr (.inl point)))
-      let marker : CoverageDeferred.S FIPS205.core :=
-        (current.2.1.1, (current.2.1.2.1 + metadataCost true s event, .verification))
-      have normal : (impl point).run current =
-          (fun output : (publicHashSpec FIPS205.core).Range point ×
-              (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) =>
-            (output.1, (current.1, output.2))) <$>
-            (native (.inl (.inl (.inl (.inr (.inl point)))))).run
-              (marker, current.2.2) := by
-        let labPoint : Lab.Domain := .inl (.inl (.inr (.inl point)))
-        have source := projected_ambient_source .verification (.inl labPoint) event
-          (by cases point <;> rfl)
-        have mark : (routed (.inr event)).run current =
-            pure (PUnit.unit, (current.1, (marker, current.2.2))) := by
-          dsimp only [routed, native]
-          rw [linked_native_eq]
-          simpa only [marker, event, CoverageDeferred.phaseCostAux] using
-            routed_marker_run s event current
-        simp only [impl, outer, QueryImpl.apply_compose, QueryImpl.simulateQ_compose]
-        dsimp only [phase, liftPublic]
-        rw [simulateQ_spec_query]
-        change (simulateQ routed (simulateQ commonProjection
-          (SigningView.Events.phaseImpl A Message .verification (.inl labPoint)))).run current = _
-        rw [source]
-        simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mark, pure_bind]
-        change (QueryImpl.Stateful.link (routeLab s) _ (.inl (.inl labPoint))).run
-          (current.1, (marker, current.2.2)) = _
-        dsimp only [native, routed]
-        rw [linked_native_eq, routed_lab_run]
-        rfl
-      rw [normal, support_map] at hresult
-      obtain ⟨output, houtput, rfl⟩ := hresult
-      have sameNative : native =
-          NativeCounts.nativeImpl FIPS205.core s (metadataCost true s) := linked_native_eq s
-      rw [sameNative] at houtput
-      exact (native_public_preserves s .verification (Or.inr rfl)
-        key log (.inl point) marker current.2.2 rfl hcurrent output houtput).1
-    cases framed : (External.encodePureMessage request.context request.message).toOption with
-    | none =>
-      simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
-        ite_true,
-        SigningView.rejectingEncoding_verify, framed, simulateQ_pure,
-        StateT.run_pure, support_pure, Set.mem_singleton_iff] at hafter
-      subst after
-      exact hinv
-    | some message =>
-      cases decoded : (SLHDSA.decodeSignature FIPS205.params
-          (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption with
-      | none =>
-        simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
-          ite_true,
-          SigningView.rejectingEncoding_verify, framed, decoded, simulateQ_pure,
-          StateT.run_pure, support_pure, Set.mem_singleton_iff] at hafter
-        subst after
-        exact hinv
-      | some signature =>
-        let publicHom := HasQuery.QueryHom.ofSimulateQ
-          (spec := publicHashSpec FIPS205.core) (m := OracleComp Lab)
-        let labLift : QueryImpl Lab (OracleComp A) := ⟨fun input =>
-          (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
-        have factor (body : OracleComp (publicHashSpec FIPS205.core) Bool) :
-            simulateQ labLift (publicHom.toFun Bool body) = simulateQ liftPublic body := by
-          change simulateQ labLift (simulateQ (HasQuery.toQueryImpl
-            (spec := publicHashSpec FIPS205.core) (m := OracleComp Lab)) body) = _
-          rw [← QueryImpl.simulateQ_compose]
-          congr 1
-        have actual : after ∈ support ((simulateQ impl
-            (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core message signature key :
-              OracleComp (publicHashSpec FIPS205.core) Bool)).run before) := by
-          simp only [marked, SigningView.Events.viewWithEvents, commonView_eq_rejectingEncoding,
-            ite_true,
-            SigningView.rejectingEncoding_verify, framed, decoded, SignatureAlg.map_verify,
-            labScheme, ← GeneralScheme.verifyInternalM_natural FIPS205.params
-              FIPS205.core publicHom] at hafter
-          change after ∈ support ((simulateQ outer (simulateQ phase (simulateQ labLift
-            (publicHom.toFun Bool (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
-              message signature key))))).run before) at hafter
-          rw [factor] at hafter
-          simpa only [impl, QueryImpl.simulateQ_compose] using hafter
-        have body := allQueriesSatisfy_of_forall (fun _ => True.intro)
-          (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
-            message signature key : OracleComp (publicHashSpec FIPS205.core) Bool)
-        exact body.holds_of_mem_support_run_simulateQ
-            (fun current : World => Coverage.RunInv FIPS205.core key log current.2.2)
-            (fun point _ current hcurrent result hresult => step point current hcurrent
-              result hresult) hinv actual
   let _ : MonadLiftT (OracleComp.{0, 0, 0} LabCommon)
       (StateT PUnit.{1} (OracleComp.{0, 0, 0} LabCommon)) :=
     ⟨fun action => StateT.lift action⟩
@@ -1046,7 +1072,7 @@ theorem native_nonabort_terminal_runInv
       exact Coverage.RunInv.init FIPS205.core key tapes
     have afterClient := native_client_preserves_runInv s rootState.1 adv
       afterKeygen.1 afterKeygen.2.1 afterKeygen.2.2 [] initialInv client hclient
-    have afterVerifier := verification_frame key (decodeLog client.1.2)
+    have afterVerifier := client_verification_preserves_runInv s key (decodeLog client.1.2)
       client.1.1.1 client.1.1.2 client.2 (by simpa only [List.nil_append] using afterClient)
       verified (by simpa only [← QueryImpl.simulateQ_compose] using hverified)
     have keyEq : flat.1.1.1 = key := congrArg (fun result => result.1.1.1) finalShape

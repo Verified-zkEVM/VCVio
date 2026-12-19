@@ -374,7 +374,7 @@ theorem populated_bad_amplitude :
   have hs : (fun j : {j : Fin 1 // j ≠ 0} ↦ (fun _ : Unit ↦ some (0 : Bit))) =
       (fun _ ↦ (Database.empty : Database Unit Bit)) := by
     funext j
-    exact False.elim (j.2 (Subsingleton.elim _ _))
+    exact False.elim (j.property (Subsingleton.elim _ _))
   have hn : (fun _ : Unit ↦ some (0 : Bit)) ≠ Database.empty := by
     intro he
     have := congrFun he ()

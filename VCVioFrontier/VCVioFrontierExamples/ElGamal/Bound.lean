@@ -43,9 +43,8 @@ theorem AdversaryRealization.typedBranch_eval (R : AdversaryRealization F desc a
     elGamalAsymmEnc,
     Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure, eval_uniformSample,
     PrimeOrderGroupFamily.elGamalGroupCPAGameOn, PrimeOrderGroupFamily.elGamalMsgCPAGameOn,
-    PrimeOrderGroupFamily.elGamalMsgCPAGameWith, Cslib.Probability.PMF.monad_bind_eq_bind,
-    PMF.bind_bind, PMF.pure_bind, ite_true,
-    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs]
+    Cslib.Probability.PMF.monad_bind_eq_bind,
+    PMF.bind_bind, PMF.pure_bind, ite_true]
   apply congrArg (PMF.bind _)
   funext sk
   rw [R.choose]
@@ -128,8 +127,7 @@ theorem implementedAdversary_advantage (A : Encryption.WordAdversary) (n : ℕ) 
   rw [AsymmEncAlg.IND_CPA_OneTime_Advantage_eq_boolDist, MeasureTheory.Measure.boolDist_comm]
   simp [AsymmEncAlg.IND_CPA_OneTime_Experiment, implementedAdversary, oneTimeChoice,
     wordGame,
-    Encryption.gameOn, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.msgs, monad_norm]
+    Encryption.gameOn, monad_norm]
 
 /-- A concrete bound in the original VCVio one-time experiment for the implemented scheme and
 the realized adversary's own DDH reduction. -/

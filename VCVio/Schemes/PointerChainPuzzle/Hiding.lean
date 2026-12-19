@@ -161,7 +161,7 @@ With `LeftOrRight.oracle`, a pair is admissible when its messages have the same 
 the paper's check `|M₀| ≠ |M₁| → ⊥` (`fig:games`). The envelope reveals the length of its
 plaintext, since its ciphertext is as long, so no smaller leakage is possible. -/
 @[expose]
-def plaintextLength (msg : Plaintext) : ℕ := msg.1.size
+def plaintextLength (msg : Plaintext) : ℕ := msg.val.size
 
 /-! ## The hybrid with private subkeys -/
 

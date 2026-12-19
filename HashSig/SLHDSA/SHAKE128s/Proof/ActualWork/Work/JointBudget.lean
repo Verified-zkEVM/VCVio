@@ -255,6 +255,148 @@ private theorem physical_original_joint_game
   rw [originalGame] at projected
   exact projected
 
+/-- A program run through the source-counted handler never lowers the verifier hash count or
+the selected-raw metadata. -/
+private theorem sourceCounted_run_verifier_selectedRaw_mono
+    [DecidableLE Game.Counted.SourceCounts]
+    (seed : FIPS205.core.PkSeed) (physical : QueryImpl Common (StateT Raw.QueryCache ProbComp))
+    {beta : Type} (body : OracleComp Common beta)
+    (initial : (Raw.QueryCache × Meta) × (Game.Counted.SourceCounts × Bool))
+    (result : beta × ((Raw.QueryCache × Meta) × (Game.Counted.SourceCounts × Bool))) :
+    let observed := physical.extendState (aux (spec := Native) (selectedRaw seed))
+    let cost : Common.Domain → Game.Counted.SourceCounts :=
+      Sum.elim (fun _ => 0) Game.Counted.sourcePolicy
+    let counted := QueryImpl.sourceCounted (0 : Game.Counted.SourceCounts) cost observed
+    result ∈ support ((simulateQ counted body).run initial) →
+      initial.2.1 .verifier ≤ result.2.2.1 .verifier ∧
+        initial.1.2.1 ≤ result.2.1.2.1 := by
+  intro observed cost counted supported
+  let invariant := fun state : (Raw.QueryCache × Meta) × (Game.Counted.SourceCounts × Bool) =>
+    initial.2.1 .verifier ≤ state.2.1 .verifier ∧
+      initial.1.2.1 ≤ state.1.2.1
+  apply simulateQ_run_preservesInv counted invariant ?_ body initial
+    ⟨le_rfl, le_rfl⟩ result supported
+  intro input state held next hnext
+  simp only [counted, QueryImpl.sourceCounted, QueryImpl.extendState_apply,
+    mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hnext
+  obtain ⟨base, hbase, rfl⟩ := hnext
+  simp only [observed, QueryImpl.extendState_apply, mem_support_bind_iff,
+    support_pure, Set.mem_singleton_iff] at hbase
+  obtain ⟨physicalResult, _, rfl⟩ := hbase
+  rcases input with native | event
+  · simpa only [invariant, cost, aux, Sum.elim_inl,
+      Pi.add_apply, Pi.zero_apply, add_zero] using held
+  · cases event <;> simp only [invariant, aux, Pi.add_apply]
+    all_goals exact ⟨held.1.trans (Nat.le_add_right _ _),
+      held.2.trans (Nat.le_add_right _ _)⟩
+
+/-- If some run of the verifier of `SigningView.rejectingEncoding` returns `true`, then the
+request frames and the wire signature decodes. -/
+private theorem exists_framed_decoded_of_mem_support_verify
+    {ι σ Request Msg Public Secret Sig WireSig : Type} {spec : OracleSpec.{0, 0} ι}
+    (alg : SignatureAlg (OracleComp spec) Msg Public Secret Sig)
+    (frame : Request → Option Msg) (encode : Sig → WireSig) (decode : WireSig → Option Sig)
+    (handler : QueryImpl spec (StateT σ ProbComp))
+    (pk : Public) (request : Request) (wire : WireSig) (initial : σ) (result : Bool × σ)
+    (member : result ∈ support ((simulateQ handler
+      ((SigningView.rejectingEncoding alg frame encode decode).verify pk request wire)).run
+        initial))
+    (accepted : result.1 = true) :
+    ∃ message signature, frame request = some message ∧ decode wire = some signature := by
+  cases framed : frame request with
+  | none =>
+    simp only [SigningView.rejectingEncoding_verify, framed, simulateQ_pure,
+      StateT.run_pure, support_pure, Set.mem_singleton_iff] at member
+    cases member
+    simp at accepted
+  | some message =>
+    cases decoded : decode wire with
+    | none =>
+      simp only [SigningView.rejectingEncoding_verify, framed, decoded, simulateQ_pure,
+        StateT.run_pure, support_pure, Set.mem_singleton_iff] at member
+      cases member
+      simp at accepted
+    | some signature => exact ⟨message, signature, rfl, rfl⟩
+
+/-- On a request that frames and a wire signature that decodes, the marked verifier begins
+with the marker of its message-digest query at the given public key. -/
+private theorem exists_marked_verify_eq_hmsg_marker_bind
+    (seed : FIPS205.core.PkSeed) (key : PublicKeyCore FIPS205.core) (request : Message)
+    (wire message : List Byte)
+    (signature : GeneralScheme.SignatureCore FIPS205.params FIPS205.core)
+    (framed : (External.encodePureMessage request.context request.message).toOption =
+      some message)
+    (decoded : (SLHDSA.decodeSignature FIPS205.params
+      (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption = some signature) :
+    let typedAlg := romScheme FIPS205.core (Equiv.refl _) FIPS205.deterministicRand (pure seed)
+    let view := SLHDSA.SigningView.fromInternalPure FIPS205.params
+      (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params)
+      (typedAlg.map (simulateQ' (liftTypedImpl (hs := H) (ext := Raw))))
+      (fun request : Message =>
+        (External.encodePureMessage request.context request.message).toOption)
+    let marker : QueryImpl (SigningView.Events.Spec Native Message) (OracleComp Common) :=
+      QueryImpl.add (spec₁ := Native)
+        (spec₂ := ObsSpec (SigningView.Event Native Message))
+        (QueryImpl.ofLift Native (OracleComp Common))
+        ⟨fun event => liftM (Common.query (.inr (mixedEventToRaw event)))⟩
+    let label : Ev := .ambient .verification (.inr (encode FIPS205.params
+      (.inl (.hmsg signature.randomness key.pkSeed key.pkRoot message))))
+    ∃ rest : OracleComp Common Bool,
+      simulateQ marker (simulateQ (SigningView.Events.phaseImpl Native Message .verification)
+        (view.verify key request wire)) = (do
+          let _ ← (liftM (Common.query (.inr label)) : OracleComp Common PUnit)
+          rest) := by
+  intro typedAlg view marker label
+  let point : H.Domain := .inl (.hmsg signature.randomness key.pkSeed key.pkRoot message)
+  let tail := fun digest : SLHDSA.Bytes FIPS205.params.params.m => do
+    let parts := splitDigest FIPS205.params.params digest
+    let forsPk ← forsPkFromSigM FIPS205.core signature.fors parts.md.toList
+      key.pkSeed parts.forsAdrs
+    (GeneralHypertree.verifyM FIPS205.params FIPS205.core forsPk signature.hypertree
+      key.pkSeed parts key.pkRoot : OracleComp Native Bool)
+  let rest : OracleComp Common Bool := simulateQ marker (do
+    let digest ← (liftM (Native.query (.inr (.inl point))) :
+      OracleComp (SigningView.Events.Spec Native Message) (SLHDSA.Bytes FIPS205.params.params.m))
+    simulateQ (SigningView.Events.phaseImpl Native Message .verification) (tail digest))
+  refine ⟨rest, ?_⟩
+  have nativeVerification :
+      simulateQ (liftTypedImpl (hs := H) (ext := Raw))
+          (typedAlg.verify key message signature) =
+        (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
+          message signature key : OracleComp Native Bool) := by
+    dsimp only [typedAlg]
+    rw [SLHDSA.Security.romScheme_verify (vp := FIPS205.params) FIPS205.core
+      (Equiv.refl FIPS205.core.SkSeed) FIPS205.deterministicRand (pure seed)
+      key message signature]
+    exact GeneralScheme.verifyInternalM_natural FIPS205.params FIPS205.core
+      ({ toMonadHom := simulateQ' (liftTypedImpl (hs := H) (ext := Raw))
+         map_query' := by
+           intro input
+           change simulateQ (liftTypedImpl (hs := H) (ext := Raw))
+               (liftM ((unifSpec + H).query (.inr (.inl input)))) =
+             (liftM (Native.query (.inr (.inl (.inl input)))) :
+               OracleComp Native ((publicHashSpec FIPS205.core).Range input))
+           rw [simulateQ_spec_query]
+           rfl } : HasQuery.QueryHom (publicHashSpec FIPS205.core)
+        (OracleComp (unifSpec + H)) (OracleComp Native))
+      message signature key
+  have hmsgQuery :
+      (PublicHash.hmsg FIPS205.core signature.randomness key.pkSeed
+        key.pkRoot message : OracleComp Native (SLHDSA.Bytes FIPS205.params.params.m)) =
+        (liftM (Native.query (.inr (.inl point))) :
+          OracleComp Native (SLHDSA.Bytes FIPS205.params.params.m)) := by
+    rfl
+  simp only [view, SLHDSA.SigningView.fromInternalPure,
+    SigningView.rejectingEncoding_verify, framed, decoded, SignatureAlg.map_verify]
+  rw [nativeVerification,
+    GeneralScheme.verifyInternalM_components FIPS205.params FIPS205.core, hmsgQuery]
+  simp only [rest, tail, simulateQ_bind]
+  simp only [simulateQ_spec_query, SigningView.Events.phaseImpl,
+    QueryImpl.preInsert_apply, SigningView.Events.emit]
+  simp only [simulateQ_bind, simulateQ_spec_query, marker,
+    mixedEventToRaw, label, point, bind_assoc]
+  rfl
+
 /-- Successful physical verification performs an original verifier hash. At a nonweak retained
 public key its honest message-digest prefix also increments the existing selected-raw metadata.
 The statement retains the complete original source vector, keys, outcome and physical cache. -/
@@ -283,25 +425,8 @@ theorem physical_verifier_work_and_nonweak_selectedRaw
       (result : beta × State)
       (supported : result ∈ support ((simulateQ counted body).run initial)) :
       initial.2.1 .verifier ≤ result.2.2.1 .verifier ∧
-        initial.1.2.1 ≤ result.2.1.2.1 := by
-    let invariant := fun state : State =>
-      initial.2.1 .verifier ≤ state.2.1 .verifier ∧
-        initial.1.2.1 ≤ state.1.2.1
-    apply simulateQ_run_preservesInv counted invariant ?_ body initial
-      ⟨le_rfl, le_rfl⟩ result supported
-    intro input state held next hnext
-    simp only [counted, QueryImpl.sourceCounted, QueryImpl.extendState_apply,
-      mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hnext
-    obtain ⟨base, hbase, rfl⟩ := hnext
-    simp only [observed, QueryImpl.extendState_apply, mem_support_bind_iff,
-      support_pure, Set.mem_singleton_iff] at hbase
-    obtain ⟨physicalResult, _, rfl⟩ := hbase
-    rcases input with native | event
-    · simpa only [invariant, cost, aux, Sum.elim_inl,
-        Pi.add_apply, Pi.zero_apply, add_zero] using held
-    · cases event <;> simp only [invariant, aux, Pi.add_apply]
-      all_goals exact ⟨held.1.trans (Nat.le_add_right _ _),
-        held.2.trans (Nat.le_add_right _ _)⟩
+        initial.1.2.1 ≤ result.2.1.2.1 :=
+    sourceCounted_run_verifier_selectedRaw_mono seed physical body initial result supported
   have projection := QueryImpl.source_run_cost (0 : Game.Counted.SourceCounts)
     cost observed (mixedSourceAt seed adv) (∅, (0, .keygen)) 0 false
   simp only [zero_add, Prod.eta, id_map'] at projection
@@ -365,83 +490,23 @@ theorem physical_verifier_work_and_nonweak_selectedRaw
         (External.encodePureMessage request.context request.message).toOption = some message ∧
         (SLHDSA.decodeSignature FIPS205.params
           (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption =
-            some signature := by
-    cases frame : (External.encodePureMessage request.context request.message).toOption with
-    | none =>
-      simp only [verifier, view, SLHDSA.SigningView.fromInternalPure,
-        SigningView.rejectingEncoding_verify, frame, simulateQ_pure,
-        StateT.run_pure, support_pure, Set.mem_singleton_iff] at verificationSupport
-      cases verificationSupport
-      simp at accepted
-    | some message =>
-      cases decode : (SLHDSA.decodeSignature FIPS205.params
-          (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption with
-      | none =>
-        simp only [verifier, view, SLHDSA.SigningView.fromInternalPure,
-          SigningView.rejectingEncoding_verify, frame, decode, simulateQ_pure,
-          StateT.run_pure, support_pure, Set.mem_singleton_iff] at verificationSupport
-        cases verificationSupport
-        simp at accepted
-      | some signature => exact ⟨message, signature, rfl, rfl⟩
+            some signature :=
+    exists_framed_decoded_of_mem_support_verify _ _ _ _
+      (counted ∘ₛ (marker ∘ₛ SigningView.Events.phaseImpl Native Message .verification))
+      keys.1.1 request wire phase.2 verified
+      (by simpa only [verifier, view, SLHDSA.SigningView.fromInternalPure,
+        QueryImpl.simulateQ_compose] using verificationSupport) accepted
   let point : H.Domain :=
     .inl (.hmsg signature.randomness keys.1.1.pkSeed keys.1.1.pkRoot message)
   let label : Ev := .ambient .verification (.inr (encode FIPS205.params point))
-  let tail := fun digest : SLHDSA.Bytes FIPS205.params.params.m => do
-    let parts := splitDigest FIPS205.params.params digest
-    let forsPk ← forsPkFromSigM FIPS205.core signature.fors parts.md.toList
-      keys.1.1.pkSeed parts.forsAdrs
-    (GeneralHypertree.verifyM FIPS205.params FIPS205.core forsPk signature.hypertree
-      keys.1.1.pkSeed parts keys.1.1.pkRoot : OracleComp Native Bool)
-  let rest : OracleComp Common Bool := simulateQ marker (do
-    let digest ← (liftM (Native.query (.inr (.inl point))) :
-      OracleComp (SigningView.Events.Spec Native Message) (SLHDSA.Bytes FIPS205.params.params.m))
-    simulateQ (SigningView.Events.phaseImpl Native Message .verification) (tail digest))
-  have firstHmsg : verifier = (do
-      let _ ← (liftM (Common.query (.inr label)) : OracleComp Common PUnit)
-      rest) := by
-    have nativeVerification :
-        simulateQ (liftTypedImpl (hs := H) (ext := Raw))
-            (typedAlg.verify keys.1.1 message signature) =
-          (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
-            message signature keys.1.1 : OracleComp Native Bool) := by
-      dsimp only [typedAlg]
-      rw [SLHDSA.Security.romScheme_verify (vp := FIPS205.params) FIPS205.core
-        (Equiv.refl FIPS205.core.SkSeed) FIPS205.deterministicRand (pure seed)
-        keys.1.1 message signature]
-      exact GeneralScheme.verifyInternalM_natural FIPS205.params FIPS205.core
-        ({ toMonadHom := simulateQ' (liftTypedImpl (hs := H) (ext := Raw))
-           map_query' := by
-             intro input
-             change simulateQ (liftTypedImpl (hs := H) (ext := Raw))
-                 (liftM ((unifSpec + H).query (.inr (.inl input)))) =
-               (liftM (Native.query (.inr (.inl (.inl input)))) :
-                 OracleComp Native ((publicHashSpec FIPS205.core).Range input))
-             rw [simulateQ_spec_query]
-             rfl } : HasQuery.QueryHom (publicHashSpec FIPS205.core)
-          (OracleComp (unifSpec + H)) (OracleComp Native))
-        message signature keys.1.1
-    have hmsgQuery :
-        (PublicHash.hmsg FIPS205.core signature.randomness keys.1.1.pkSeed
-          keys.1.1.pkRoot message : OracleComp Native (SLHDSA.Bytes FIPS205.params.params.m)) =
-          (liftM (Native.query (.inr (.inl point))) :
-            OracleComp Native (SLHDSA.Bytes FIPS205.params.params.m)) := by
-      rfl
-    simp only [verifier, view, SLHDSA.SigningView.fromInternalPure,
-      SigningView.rejectingEncoding_verify, framed, decoded, SignatureAlg.map_verify]
-    rw [nativeVerification,
-      GeneralScheme.verifyInternalM_components FIPS205.params FIPS205.core, hmsgQuery]
-    simp only [rest, tail, simulateQ_bind]
-    simp only [simulateQ_spec_query, SigningView.Events.phaseImpl,
-      QueryImpl.preInsert_apply, SigningView.Events.emit]
-    simp only [simulateQ_bind, simulateQ_spec_query, marker,
-      mixedEventToRaw, label, point, bind_assoc]
-    rfl
+  obtain ⟨rest, firstHmsg⟩ := exists_marked_verify_eq_hmsg_marker_bind seed keys.1.1 request
+    wire message signature framed decoded
   let afterMarker : State :=
     ((phase.2.1.1, (phase.2.1.2.1 + selectedRaw seed label, .verification)),
       (phase.2.2.1 + cost (.inr label),
         phase.2.2.2 || decide (¬(phase.2.2.1 + cost (.inr label) ≤ 0))))
   have tailSupport : verified ∈ support ((simulateQ counted rest).run afterMarker) := by
-    rw [firstHmsg] at verificationSupport
+    rw [show verifier = _ from firstHmsg] at verificationSupport
     simpa only [counted, QueryImpl.sourceCounted, QueryImpl.extendState_apply,
       physical, observed, eraseObsImpl_inr, simulateQ_bind, simulateQ_spec_query,
       StateT.run_bind, StateT.run_pure, pure_bind, aux, label, afterMarker]

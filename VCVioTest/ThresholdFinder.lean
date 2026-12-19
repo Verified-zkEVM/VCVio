@@ -169,7 +169,7 @@ theorem rate_guessZero : acceptRate guessZero = thresholdError fourChallenges tw
   simp only [Fin.prod_univ_two, Fintype.card_pi, Fintype.card_fin]
   norm_num
   have h4 : (4 : ℝ≥0∞)⁻¹ ≤ 1 := ENNReal.inv_le_one.mpr (by norm_num)
-  have hm : (1 - (4 : ℝ≥0∞)⁻¹) * (1 - 4⁻¹) ≤ 1 := mul_le_one' tsub_le_self tsub_le_self
+  have hm : (1 - (4 : ℝ≥0∞)⁻¹) * (1 - 4⁻¹) ≤ 1 := mul_le_one tsub_le_self tsub_le_self
   rw [← ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness),
     ENNReal.toReal_sub_of_le hm ENNReal.one_ne_top, ENNReal.toReal_mul,
     ENNReal.toReal_sub_of_le h4 ENNReal.one_ne_top, ENNReal.toReal_inv, ENNReal.toReal_div]

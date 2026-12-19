@@ -46,7 +46,7 @@ namespace VCVioTest.PointerChainPuzzle.HidingIdeal
 def msg70 : Plaintext := ⟨⟨Array.replicate 70 0⟩, by decide⟩
 
 /-- The 70-byte message has three keystream blocks. -/
-theorem numBlocks_msg70 : (msg70.1.size + 31) / 32 = 3 := rfl
+theorem numBlocks_msg70 : (msg70.val.size + 31) / 32 = 3 := rfl
 
 /-- The stream instance of an encryption of the 70-byte message is queried at three distinct
 points. -/

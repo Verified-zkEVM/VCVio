@@ -320,12 +320,12 @@ theorem instability_online_keys_le
     (keys : Finset (TpIC k Y)) (Dfix : Fin k → Database X Y) (i : Fin k)
     (t : ℕ) (hn : 1 ≤ keys.card) (ht : keys.card ≤ t) :
     24 * (Database.instability
-      (fun D ↦ fun q : keys ↦ (multiExtract enc d).extract q.1 (Function.update Dfix i D))
+      (fun D ↦ fun q : keys ↦ (multiExtract enc d).extract q.val (Function.update Dfix i D))
       (t - keys.card + 1)).toReal ≤ 24 * (onlineStepWeight t : ℝ) / Fintype.card Y := by
   classical
-  let tics : Fin keys.card → TpIC k Y := fun a ↦ (keys.equivFin.symm a).1
+  let tics : Fin keys.card → TpIC k Y := fun a ↦ (keys.equivFin.symm a).val
   have hc := Database.instability_le_of_eq_imp
-    (fun D ↦ fun q : keys ↦ (multiExtract enc d).extract q.1 (Function.update Dfix i D))
+    (fun D ↦ fun q : keys ↦ (multiExtract enc d).extract q.val (Function.update Dfix i D))
     (onlineLabel (multiExtract enc d) tics Dfix i) (fun D D' h ↦ ?_) (t - keys.card + 1)
   · have hb := (instability_onlineLabel_list_le_jointBudget enc d tics Dfix i hn
         (h := t + 1) (s := t - keys.card + 1) (by omega)).trans (min_le_right _ _)

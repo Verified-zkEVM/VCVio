@@ -60,7 +60,7 @@ namespace SLHDSA.SHAKE128s.Bridge.SharedExperiment.Native
 /-- Existing cells use honest secret addresses; nonce activation is funded by actual Paid. -/
 @[expose] def PrivateProvenanceCell (paid : Paid) :
     DeriveQuery FIPS205.core ⊕ NodeKey FIPS205.core → Prop
-  | .inl (.inl k) => IsHonestKey FIPS205.params FIPS205.core k.1
+  | .inl (.inl k) => IsHonestKey FIPS205.params FIPS205.core k.val
   | .inl (.inr _) => 1 ≤ paid.1.2
   | .inr _ => True
 
@@ -1391,7 +1391,7 @@ theorem native_private_provenance :
     let admittedS := t.2.2.1.2
     (∀ k : PrfKey FIPS205.core,
       (D (.inl (.inl k))).isSome ∨ .inl (.inl k) ∈ pending →
-        IsHonestKey FIPS205.params FIPS205.core k.1) ∧
+        IsHonestKey FIPS205.params FIPS205.core k.val) ∧
     (∀ (o : FIPS205.core.Y) (msg : List Byte),
       (D (.inl (.inr (o, msg)))).isSome ∨ .inl (.inr (o, msg)) ∈ pending →
         1 ≤ admittedS) := by

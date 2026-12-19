@@ -111,7 +111,7 @@ theorem simulateQ_toPartialImpl_oracleSecret_merge {b : Adrs} (hb : b.IsSecretKe
 label. -/
 theorem merge_fst_thash_of_childVals_eq_some (hsep : core.KeySeparated) {κ : NodeKey core}
     {vs : List core.Y} (h : (slhGraph core pkSeed).childVals st κ = some vs) :
-    𝒞[e, pkSeed, s, st] (.thash pkSeed κ.1 vs) = st.2 (.inr κ) :=
+    𝒞[e, pkSeed, s, st] (.thash pkSeed κ.val vs) = st.2 (.inr κ) :=
   ((secretEncoding core e pkSeed).merge_toSplitCache_apply_pt (slhGraph core pkSeed) s
     (fun x ↦ secretEncoding_enc_ne_slhGraph_pt core hsep e pkSeed pkSeed s x κ vs)
     h).trans (map_cast_eq _)
@@ -121,7 +121,7 @@ is undrawn or the children are drawn at other values, the merged cache reads the
 every length of the input list. -/
 theorem merge_fst_thash_of_childVals_ne (hsep : core.KeySeparated) {κ : NodeKey core}
     {vs : List core.Y} (h : (slhGraph core pkSeed).childVals st κ ≠ some vs) :
-    𝒞[e, pkSeed, s, st] (.thash pkSeed κ.1 vs) = st.1 (.inl (.thash pkSeed κ.1 vs)) := by
+    𝒞[e, pkSeed, s, st] (.thash pkSeed κ.val vs) = st.1 (.inl (.thash pkSeed κ.val vs)) := by
   refine (secretEncoding core e pkSeed).merge_toSplitCache_apply_of_not_exists
     (slhGraph core pkSeed) s
     (fun x ↦ secretEncoding_enc_ne_slhGraph_pt core hsep e pkSeed pkSeed s x κ vs) ?_
@@ -240,7 +240,7 @@ private theorem forall₂_childAdrs_wotsPkAdrs (hd : core.KeyDiscipline vp) {adr
   refine forall₂_map_range fun i ↦ ?_
   obtain ⟨x, hx, hc⟩ := (wotsPkGenTopsWithSecret?_eq_some_iff core _ _ pkSeed adrs).1 h i
   have hmem' := mem_constructionAddresses_of_inr_mem_childAdrs hmem
-    (by rw [childAdrs_wotsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.2, rfl⟩)
+    (by rw [childAdrs_wotsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.isLt, rfl⟩)
   rw [show vp.params.w - 1 = vp.params.w - 2 + 1 by omega] at hc
   obtain ⟨z, hz, hv⟩ := (chain?_succ_eq_some_iff core _ pkSeed _ x 0 _).1 hc
   rw [Nat.zero_add] at hv
@@ -334,7 +334,7 @@ private theorem forall₂_childAdrs_forsPkAdrs (hd : core.KeyDiscipline vp) {adr
   rw [childAdrs_forsPkAdrs]
   exact forall₂_map_range fun i ↦ cellValue_of_forsNodeWithSecret? hd
     (mem_constructionAddresses_of_inr_mem_childAdrs hmem (by
-      rw [childAdrs_forsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.2, rfl⟩)) (h i)
+      rw [childAdrs_forsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.isLt, rfl⟩)) (h i)
 
 /-- **FORS public key.** If the honest FORS public key at `adrs` reads `v`, `v` is the drawn
 label of the roots compression at `forsPkAdrs adrs`. -/
@@ -392,7 +392,7 @@ theorem tcHazard_of_targetCollision (hd : core.KeyDiscipline vp)
   obtain ⟨κ, vs, hκ, hpt⟩ := exists_childVals_eq_some_of_honestEntry hd hhon
   simp only [slhGraph_pt, Sum.inl.injEq, PublicHashQuery.thash.injEq, true_and] at hpt
   obtain ⟨rfl, rfl⟩ := hpt
-  refine ⟨.inl (.thash pkSeed κ.1 ys), κ, v,
+  refine ⟨.inl (.thash pkSeed κ.val ys), κ, v,
     (slhNodeKeys_node_thash_eq_some_iff core).2 ⟨rfl, rfl⟩, ?_, ?_⟩
   · exact (merge_fst_thash_of_childVals_eq_some hd.keySeparated hκ).symm.trans hx
   · exact (merge_fst_thash_of_childVals_ne hd.keySeparated

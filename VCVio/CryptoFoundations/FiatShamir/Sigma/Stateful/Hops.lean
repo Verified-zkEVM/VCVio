@@ -706,9 +706,9 @@ private lemma simTranscript_cacheHit_prob_le_roCacheCount_mul
   let S : Finset Commit := (finSupport commitDist).filter hit
   have h_card_le : (S.card : ℝ≥0∞) ≤ QueryCache.enncard cache := by
     let e : (S : Set Commit) ↪ cache.toSet :=
-      ⟨fun c => ⟨⟨(m, c.1), Classical.choose (Finset.mem_filter.mp c.2).2⟩,
-          Classical.choose_spec (Finset.mem_filter.mp c.2).2⟩,
-        fun c₁ c₂ h => Subtype.ext (congrArg (fun x : cache.toSet => x.1.1.2) h)⟩
+      ⟨fun c => ⟨⟨(m, c.val), Classical.choose (Finset.mem_filter.mp c.property).2⟩,
+          Classical.choose_spec (Finset.mem_filter.mp c.property).2⟩,
+        fun c₁ c₂ h => Subtype.ext (congrArg (fun x : cache.toSet => x.val.1.2) h)⟩
     simpa only [QueryCache.enncard, Set.encard_coe_eq_coe_finsetCard, ENat.toENNReal_coe]
       using ENat.toENNReal_mono e.encard_le
   calc

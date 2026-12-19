@@ -21,12 +21,12 @@ open Cslib.Crypto.Encryption
 `msg₁` and the false-branch message `msg₀`. Both stages share the saved adversary state. -/
 @[expose] def oneTimeChoice {M W : Type} (encode : M → W) (choice : ChoiceOut M) :
     W × W × List Bool :=
-  (encode (ChoiceOut.msg₁ choice), encode (ChoiceOut.msg₀ choice), ChoiceOut.state choice)
+  (encode choice.msg₁, encode choice.msg₀, choice.state)
 
 /-- Encode both typed messages and the saved state into Frontier’s phase-one response. -/
 @[expose] def encodeChoice {M W S : Type} (encode : M → W) (state : S → List Bool)
     (choice : M × M × S) : ChoiceOut W :=
-  ((encode choice.2.1, encode choice.1), state choice.2.2)
+  { msg₀ := encode choice.2.1, msg₁ := encode choice.1, state := state choice.2.2 }
 
 /-- Returning to VCVio’s convention preserves both encoded messages and their joint state. -/
 @[simp] theorem oneTimeChoice_encodeChoice {M W S : Type} (encode : M → W)

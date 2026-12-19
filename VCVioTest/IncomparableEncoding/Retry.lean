@@ -194,7 +194,7 @@ theorem uniform_half : enc.UniformErrorAtMost ProbCompRuntime.probComp ($ᵗ Boo
 theorem canonical_retry_bound (k : ℕ) :
     Retry.exhaustionMass enc ProbCompRuntime.probComp ($ᵗ Bool) () () () k ≤ (2⁻¹) ^ k := by
   rw [Retry.exhaustionMass_eq_pow enc _ ProbCompRuntime.samplingLaws_probComp]
-  exact pow_le_pow_left' (canonical_half () () ()) k
+  exact pow_le_pow_left (canonical_half () () ()) k
 
 /-- Two canonical retries are both exhausted with probability exactly one quarter. -/
 theorem canonical_exhaustion_two :

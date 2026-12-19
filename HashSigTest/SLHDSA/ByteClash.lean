@@ -275,7 +275,7 @@ def weakRoot : (shakeCore vp128s).Y :=
   (⟨#[0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], rfl⟩ : Bytes 16)
 
 /-- The tweakable-hash query at the public seed, the key of `weakAdrs`, and no input. -/
-abbrev thashPoint : (hashSpec (shakeCore vp128s)).Domain := .inl (.thash weakSeed weakKey.1 [])
+abbrev thashPoint : (hashSpec (shakeCore vp128s)).Domain := .inl (.thash weakSeed weakKey.val [])
 
 /-- The `H_msg` query at randomizer `PK.seed`, the public key `(weakSeed, weakRoot)`, and no
 message. -/

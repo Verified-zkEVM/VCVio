@@ -163,16 +163,16 @@ theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple [MeasurableSpa
       Pr{let z ← (simulateQ impl₁ oa).run s₁}[bad z.2] := by
   refine iSup_le fun A => ?_
   have hA {σ : Type} (mz : OracleComp spec' (α × σ)) :
-      𝒟[Prod.fst <$> mz] A.1 = Pr{let z ← mz}[z.1 ∈ A.1] := by
-    have h := prEvent_eq_evalDist (Prod.fst <$> mz) (· ∈ A.1) A.2.mem
+      𝒟[Prod.fst <$> mz] A.val = Pr{let z ← mz}[z.1 ∈ A.val] := by
+    have h := prEvent_eq_evalDist (Prod.fst <$> mz) (· ∈ A.val) A.property.mem
     rw [Set.ofPred_mem_eq] at h
     rw [← h, prEvent_map]
   rw [StateT.run'_eq, StateT.run'_eq, hA, hA]
   exact ENNReal.absDiff_le_iff.2
     ⟨prEvent_simulateQ_run_le_add_prEvent_bad impl₁ impl₂ R_state bad oa himpl h_mono s₁ s₂ hs
-      (· ∈ A.1),
+      (· ∈ A.val),
     prEvent_simulateQ_run_right_le_add_prEvent_bad impl₁ impl₂ R_state bad oa himpl h_mono s₁ s₂
-      hs (· ∈ A.1)⟩
+      hs (· ∈ A.val)⟩
 
 end distance
 

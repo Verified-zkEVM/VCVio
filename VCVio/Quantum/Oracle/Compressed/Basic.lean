@@ -202,7 +202,7 @@ theorem cellCompress_some_some (y y' : Y) :
 theorem conjTranspose_cellCompress : (cellCompress Y)ᴴ = cellCompress Y := by
   ext u v
   rcases u with _ | y <;> rcases v with _ | y' <;>
-    simp [Matrix.conjTranspose_apply, apply_ite (starRingEnd ℂ), eq_comm]
+    simp [Matrix.conjTranspose_apply, eq_comm]
 
 /-- For nonempty `Y`, the one-cell compression is an involution. -/
 theorem cellCompress_mul_self [Nonempty Y] : cellCompress Y * cellCompress Y = 1 := by

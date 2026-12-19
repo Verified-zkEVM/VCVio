@@ -655,7 +655,7 @@ theorem isPerIndexQueryBound_run'_takeAtIndex_addValue
   intro t
   by_cases ht : t = i
   · subst ht
-    have hs' : ↑s ≤ (seed t).length := le_trans (Nat.lt_succ_iff.mp s.2) (hcover t)
+    have hs' : ↑s ≤ (seed t).length := le_trans (Nat.lt_succ_iff.mp s.isLt) (hcover t)
     simp [QuerySeed.addValue, QuerySeed.addValues]
     omega
   · simp [QuerySeed.addValue, QuerySeed.addValues, ht, hcover t]

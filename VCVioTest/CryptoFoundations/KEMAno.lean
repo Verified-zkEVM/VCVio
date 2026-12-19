@@ -62,7 +62,6 @@ lemma tagKem_game :
   simp only [KEMScheme.ANO_CPA_Game, tagKem, tagAdv, ProbCompRuntime.probComp_liftProbComp,
     bind_assoc, pure_bind]
 
-set_option maxHeartbeats 1600000 in
 -- Peeling three nested `evalDist_bind_of_discrete` layers and evaluating the resulting
 -- eight-term `ℝ≥0∞` sum exceeds the default heartbeat budget.
 /-- The game returns `true` with probability `3 / 4`: the ciphertext reveals the hidden bit when

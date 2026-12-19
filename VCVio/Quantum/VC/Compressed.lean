@@ -46,7 +46,7 @@ def splitAt (M T : Type*) (i : ι) : M × (ι → T) ≃ (M × T) × ({j // j �
 entries. -/
 @[simp]
 theorem splitAt_apply (i : ι) (m : M) (D : ι → T) :
-    splitAt M T i (m, D) = ((m, D i), fun j ↦ D j.1) :=
+    splitAt M T i (m, D) = ((m, D i), fun j ↦ D j.val) :=
   rfl
 
 /-- A basis matrix placed on one factor is the basis matrix of the map acting on that factor. -/
@@ -70,10 +70,10 @@ theorem onFactor_splitAt_one_kronecker (i : ι) (K : Matrix T T ℂ) :
   rw [onFactor_apply, splitAt_apply, splitAt_apply, kroneckerMap_apply, kroneckerMap_apply,
     piKron_apply, Fintype.prod_eq_mul_prod_subtype_ne _ i, Pi.mulSingle_eq_same]
   have hrest : (∏ j : {j // j ≠ i},
-      (Pi.mulSingle i K : ι → Matrix T T ℂ) j.1 (D j.1) (D' j.1)) =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 then 1 else 0 := by
-    have h1 (j : {j // j ≠ i}) : (Pi.mulSingle i K : ι → Matrix T T ℂ) j.1 = 1 :=
-      Pi.mulSingle_eq_of_ne (M := fun _ ↦ Matrix T T ℂ) j.2 K
+      (Pi.mulSingle i K : ι → Matrix T T ℂ) j.val (D j.val) (D' j.val)) =
+      if (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val then 1 else 0 := by
+    have h1 (j : {j // j ≠ i}) : (Pi.mulSingle i K : ι → Matrix T T ℂ) j.val = 1 :=
+      Pi.mulSingle_eq_of_ne (M := fun _ ↦ Matrix T T ℂ) j.property K
     simp only [h1, Matrix.one_apply, funext_iff]
     exact Fintype.prod_boole
   rw [hrest]
