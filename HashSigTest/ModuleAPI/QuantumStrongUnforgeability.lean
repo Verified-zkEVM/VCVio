@@ -52,6 +52,23 @@ example :
             (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
   @slhDsa_qrom_sufCma_le_closed
 
+example :
+    ∀ {B : ℕ} {E : QReg} {κ : ℝ}, κ ∈ Set.Ioc 0 1 →
+      ∀ (a : QuantumGame.Adversary B E (SLHDSA.PublicKeyCore FIPS205.core))
+      {q s : ℕ}, (∀ pk, (a.main pk).Within q s) → s ≤ 2 ^ 64 →
+        let reserve : ℝ := AdaptiveFors.kappaReserve κ * (q : ℝ) / 2 ^ 128
+        let fors := (Real.sqrt reserve + ((q : ℝ) * Real.sqrt (6 * (1 + κ)) + 1) *
+          Real.sqrt ((1 + κ) * (20732504062 / 2 ^ 168) +
+            AdaptiveFors.kappaReserve κ * (q : ℝ) / 2 ^ 219)) ^ 2 +
+            (2 / 2 ^ 60 + 5 * (q : ℝ) / 2 ^ 128)
+        let queryRoot := 2 * (q : ℝ≥0∞) / 2 ^ 64
+        let verify := (3929 : ℝ≥0∞) / 2 ^ 128
+        QuantumGame.advantage a ≤
+          ((ENNReal.ofReal fors + (verify ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+              verify + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + queryRoot) ^ (2 : ℕ) +
+            (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) :=
+  @slhDsa_qrom_sufCma_le_closed_kappa
+
 example (g : Game.Forgery) :
     let a : QuantumGame.Adversary 4 (QReg.of Unit) (SLHDSA.PublicKeyCore FIPS205.core) :=
       { initial := SubState.basis ((⟨0, fun i => Fin.elim0 i⟩, Vector.replicate _ 0), ())
