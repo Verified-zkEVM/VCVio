@@ -1,0 +1,186 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+
+
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
+import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Occupancy
+
+/-!
+# Occupancy of a compressed phase batch
+
+Grouping a fixed tuple of phase controls gives one character per address. An initially empty
+database acquires one occupied cell for every address with a nontrivial grouped character.
+-/
+
+public section
+
+open Matrix Quantum
+open scoped BigOperators
+
+namespace SLHDSA.SHAKE128s.AdaptiveFors
+
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
+  [AddCommGroup Y]
+
+/-- Compression turns character addition into multiplication of cell operators. -/
+theorem phaseCell_mul_phaseCell (χ η : AddChar Y ℂ) :
+    phaseCell Y χ * phaseCell Y η = phaseCell Y (χ + η) := by
+  have diag :
+      diagonal (fun a : Option Y => χ (a.getD 0)) *
+        diagonal (fun a : Option Y => η (a.getD 0)) =
+      diagonal (fun a : Option Y => (χ + η) (a.getD 0)) := by
+    rw [diagonal_mul_diagonal]
+    rfl
+  unfold phaseCell
+  let S := cellCompress Y
+  let D (ξ : AddChar Y ℂ) := diagonal (fun a : Option Y => ξ (a.getD 0))
+  change (S * D χ * S) * (S * D η * S) = S * D (χ + η) * S
+  calc
+    _ = S * (D χ * ((S * S) * D η)) * S := by simp only [Matrix.mul_assoc]
+    _ = _ := by rw [show S * S = 1 from cellCompress_mul_self Y, Matrix.one_mul, diag]
+
+/-- The sum of response characters attached to one address in a tuple of query controls. -/
+def batchCharacter (slots : List (X × AddChar Y ℂ)) (x : X) : AddChar Y ℂ :=
+  (slots.map fun s => if s.1 = x then s.2 else 0).sum
+
+/-- The database block of one phase query, at a fixed address and response character. -/
+noncomputable def phaseSlot (s : X × AddChar Y ℂ) : Matrix (Database X Y) (Database X Y) ℂ :=
+  piKron fun x => phaseCell Y (if s.1 = x then s.2 else 0)
+
+/-- A phase slot acts on the corresponding block of the compressed phase oracle. -/
+theorem phaseSlot_apply (s : X × AddChar Y ℂ) (db' db : Database X Y) :
+    phaseSlot s db' db = phaseOracle X Y (s, db') (s, db) := by
+  classical
+  rw [phaseSlot, piKron_apply, phaseOracle_apply,
+    ← Finset.mul_prod_erase _ _ (Finset.mem_univ s.1)]
+  simp only [true_and]
+  have other : (∏ x ∈ Finset.univ.erase s.1, phaseCell Y
+      (if s.1 = x then s.2 else 0) (db' x) (db x)) =
+      if ∀ x ≠ s.1, db' x = db x then 1 else 0 := by
+    calc
+      _ = ∏ x ∈ Finset.univ.erase s.1, if db' x = db x then (1 : ℂ) else 0 := by
+        apply Finset.prod_congr rfl
+        intro x hx
+        simp [Ne.symm (Finset.ne_of_mem_erase hx), Matrix.one_apply]
+      _ = _ := by simp only [Finset.prod_boole, Finset.mem_erase, Finset.mem_univ, and_true]
+  rw [other]
+  split_ifs <;> simp
+
+/-- The ordered product of database blocks is one tensor product of grouped characters.
+Repeated addresses cancel when their character sum is zero. -/
+theorem prod_phaseSlot (slots : List (X × AddChar Y ℂ)) :
+    (slots.map phaseSlot).prod = piKron (fun x => phaseCell Y (batchCharacter slots x)) := by
+  induction slots with
+  | nil => simp [batchCharacter]
+  | cons s slots ih =>
+      simp only [List.map_cons, List.prod_cons, ih, phaseSlot, piKron_mul,
+        phaseCell_mul_phaseCell, batchCharacter, List.sum_cons]
+
+/-- Every database with nonzero amplitude from the empty input has the exact grouped
+occupancy pattern. This covers repeated addresses and the width-zero batch. -/
+theorem batch_db_isSome_iff (slots : List (X × AddChar Y ℂ)) (db : Database X Y)
+    (nonzero : (slots.map phaseSlot).prod db Database.empty ≠ 0) (x : X) :
+    (db x).isSome = true ↔ batchCharacter slots x ≠ 0 := by
+  rw [prod_phaseSlot, piKron_apply] at nonzero
+  have hx : phaseCell Y (batchCharacter slots x) (db x) none ≠ 0 := by
+    intro h
+    exact nonzero (Finset.prod_eq_zero (Finset.mem_univ x) (by simpa only [Database.empty_apply]))
+  by_cases trivial : batchCharacter slots x = 0
+  · rw [trivial, phaseCell_zero, Matrix.one_apply] at hx
+    have empty : db x = none := by
+      by_contra h
+      exact hx (ite_eq_right h)
+    simp only [empty, Option.isSome_none, Bool.false_eq_true, trivial, ne_eq, not_true_eq_false]
+  · cases h : db x with
+    | none => exact False.elim (hx (by rw [h]; exact phaseCell_none_none trivial))
+    | some y => exact ⟨fun _ => trivial, fun _ => rfl⟩
+
+/-- On every supported output database, the mask counts exactly the active addresses.
+The resulting count can equal the batch width even in a single round. -/
+theorem occupiedCount_batch_eq (slots : List (X × AddChar Y ℂ))
+    (mask : Finset X) (db : Database X Y)
+    (nonzero : (slots.map phaseSlot).prod db Database.empty ≠ 0) :
+    occupiedCount mask db = ((mask.filter fun x => batchCharacter slots x ≠ 0).card : ℝ) := by
+  unfold occupiedCount
+  calc
+    _ = ∑ x ∈ mask, if batchCharacter slots x ≠ 0 then (1 : ℝ) else 0 :=
+      Finset.sum_congr rfl fun x _ => by
+        exact ite_congr (propext (batch_db_isSome_iff slots db nonzero x))
+          (fun _ => rfl) (fun _ => rfl)
+    _ = _ := by simp only [Finset.sum_boole]
+
+/-- A fixed phase tuple always has a supported output from an empty database. -/
+theorem exists_batch_db (slots : List (X × AddChar Y ℂ)) :
+    ∃ db : Database X Y, (slots.map phaseSlot).prod db Database.empty ≠ 0 := by
+  let db : Database X Y := fun x => if batchCharacter slots x = 0 then none else some 0
+  refine ⟨db, ?_⟩
+  rw [prod_phaseSlot, piKron_apply]
+  apply Finset.prod_ne_zero_iff.mpr
+  intro x _
+  simp only [Database.empty_apply, db]
+  by_cases trivial : batchCharacter slots x = 0
+  · simp [trivial]
+  · rw [ite_eq_right trivial, phaseCell_some_none trivial, AddChar.map_zero_eq_one, mul_one]
+    intro h
+    have nonzero : ((Fintype.card Y : ℕ) : ℂ) ≠ 0 := by
+      exact_mod_cast (Fintype.card_ne_zero : Fintype.card Y ≠ 0)
+    exact (inv_ne_zero nonzero) (by rw [← cellAmp_mul_self, h, zero_mul])
+
+/-- A single round with one nontrivial phase call at each distinct address
+fills all its queried cells from an empty database. -/
+theorem exists_batch_db_occupiedCount_eq_width (k : ℕ) (χ : AddChar Y ℂ) (hχ : χ ≠ 0) :
+    let slots := List.ofFn fun x : Fin k => (x, χ)
+    ∃ db : Database (Fin k) Y, (slots.map phaseSlot).prod db Database.empty ≠ 0 ∧
+      occupiedCount Finset.univ db = k := by
+  intro slots
+  obtain ⟨db, hdb⟩ := exists_batch_db slots
+  refine ⟨db, hdb, ?_⟩
+  have h (x : Fin k) : batchCharacter slots x = χ := by
+    simp [slots, batchCharacter, List.map_ofFn, List.sum_ofFn, Function.comp_def]
+  rw [occupiedCount_batch_eq slots Finset.univ db hdb]
+  simp [h, hχ]
+
+variable {E R : Type} [Fintype E] [Fintype R] [Nonempty R]
+
+/-- After an honest read, only active cells outside the retired signing family
+contribute to occupancy. The controls may be in superposition with a workspace. -/
+theorem signingPostOccupancy_phaseBatch_eq
+    (slots : E → List (X × AddChar Y ℂ))
+    (s : E → Finset X) (addr : E → R ↪ X) (fallback : Y) (α : E → ℂ) :
+    let post := fun e db => α e * (List.map phaseSlot (slots e)).prod db Database.empty
+    let retained := fun e => s e \ Finset.univ.map (addr e)
+    signingPostOccupancy retained (fun e => addr e) fallback post =
+      ∑ e, (((retained e).filter fun x => batchCharacter (slots e) x ≠ 0).card : ℝ) *
+        ∑ db, ‖post e db‖ ^ 2 := by
+  intro post retained
+  rw [signingPostOccupancy_eq _ _ (by simp [retained]) fallback post]
+  unfold occupancyMass
+  apply Finset.sum_congr rfl
+  intro e _
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro db _
+  by_cases hdb : (List.map phaseSlot (slots e)).prod db Database.empty = 0
+  · simp [post, hdb]
+  · rw [occupiedCount_batch_eq (slots e) (retained e) db hdb]
+
+end SLHDSA.SHAKE128s.AdaptiveFors
+
+/-- Reusing the current two hybrid root losses with the same round-point charge gives
+the coefficient 16 before any FORS or residual contribution. -/
+theorem two_hybrid_charges_sq (x : ℝ) (hx : 0 ≤ x) :
+    (Real.sqrt ((2 * Real.sqrt x) ^ 2) + 2 * Real.sqrt x) ^ 2 = 16 * x := by
+  rw [Real.sqrt_sq (by positivity)]
+  calc
+    _ = 16 * (Real.sqrt x) ^ 2 := by ring
+    _ = _ := by rw [Real.sq_sqrt hx]
+
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.occupiedCount_batch_eq
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.exists_batch_db_occupiedCount_eq_width
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.signingPostOccupancy_phaseBatch_eq
+#print axioms two_hybrid_charges_sq

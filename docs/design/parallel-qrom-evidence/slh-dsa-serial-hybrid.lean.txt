@@ -1,0 +1,163 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Structural.TargetSearch
+import all HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Comparison.Terminal
+
+/-!
+# Structural avoidance and hidden-cell redraw
+
+A target indexed only by an available structural parent's output preserves the redraw law
+of the open oracle. It can cover a deviating input at such a parent without testing the
+input's proposed child values in the reference table.
+-/
+
+public section
+
+open scoped BigOperators
+
+namespace SLHDSA.SHAKE128s.CanonicalOverlay
+
+open SLHDSA.SHAKE128s.CanonicalGraph CanonicalTarget
+
+/-- A structurally targeted address begins with the public seed. -/
+theorem seed_prefix_of_canonicalTarget_some {seed : Digest} {cells : Cells}
+    {input : Bytes} {target : Digest} (hit : canonicalTarget seed cells input = some target) :
+    input.take n = bytesBE n seed := by
+  obtain ⟨parent, candidates, rfl, _, _⟩ := canonicalTarget_some_iff.mp hit
+  unfold canonicalInput Hashing.tweakableInput
+  rw [List.append_assoc, List.take_left' (length_bytesBE n seed)]
+
+/-- The memo slice of a key distinct from the public seed cannot contain a structural target. -/
+theorem canonicalTarget_randomizerInput_of_ne (seed key : Digest) (hne : key ≠ seed)
+    (cells : Cells) (suffix : Bytes) :
+    canonicalTarget seed cells (Hashing.randomizerInput key seed suffix) = none := by
+  cases hit : canonicalTarget seed cells (Hashing.randomizerInput key seed suffix) with
+  | none => rfl
+  | some target =>
+      have hprefix := seed_prefix_of_canonicalTarget_some hit
+      unfold Hashing.randomizerInput at hprefix
+      rw [List.append_assoc, List.take_left' (length_bytesBE n key)] at hprefix
+      exact False.elim (hne (bytesBE_injective n hprefix))
+
+/-- The output of a parsed structural parent, provided it is available in the current ledger.
+The reference selects the target without inspecting the graph's child labels. -/
+noncomputable def availableParentTargetProbe (setup : Setup) (served : List HashOutput)
+    (input : Bytes) : Option Digest := by
+  classical
+  exact (parseInput setup.publicSeed input).bind fun parsed =>
+    if available setup served (.structural parsed.parent)
+    then some (setup.table.1 (.structural parsed.parent))
+    else none
+
+/-- An unavailable coordinate can be redrawn while preserving the available-parent target map. -/
+theorem availableParentTargetProbe_redraw (setup : Setup) (served : List HashOutput)
+    (i : Node) (value : Digest) (hi : ¬ available setup served i) :
+    availableParentTargetProbe (redraw setup i value) served =
+      availableParentTargetProbe setup served := by
+  classical
+  funext input
+  unfold availableParentTargetProbe
+  have seed : (redraw setup i value).publicSeed = setup.publicSeed := rfl
+  rw [seed]
+  cases parseInput setup.publicSeed input with
+  | none => simp only [Option.bind_none]
+  | some p =>
+      simp only [Option.bind_some, available_redraw setup served i value hi]
+      by_cases havail : available setup served (.structural p.parent)
+      · have hne : Node.structural p.parent ≠ i := fun eq => hi (eq ▸ havail)
+        simp only [ite_eq_left havail, redraw, Function.update_of_ne hne]
+      · simp only [ite_eq_right havail]
+
+/-- Any output transformation using the available-parent selector and a fixed base table
+preserves the open oracle's redraw law. -/
+theorem reference_availableParentTargetProbe_redraw (setup : Setup) (served : List HashOutput)
+    (i : Node) (value : Digest) (hi : ¬ available setup served i)
+    (base : Bytes → HashOutput) (adjust : Option Digest → HashOutput → HashOutput) :
+    reference (redraw setup i value) served
+      (fun input =>
+        adjust (availableParentTargetProbe (redraw setup i value) served input) (base input))
+      = reference setup served
+        (fun input => adjust (availableParentTargetProbe setup served input) (base input)) := by
+  rw [availableParentTargetProbe_redraw setup served i value hi, reference_redraw _ _ _ _ _ hi]
+
+/-- The broader reference selector covers a deviating target whenever its parsed parent
+is available. The honest open overlay still supplies canonical answers. -/
+theorem availableParentTargetProbe_eq_of_canonicalTarget_some (setup : Setup)
+    (served : List HashOutput) {input : Bytes} {target : Digest} {p : ParsedInput}
+    (parse : parseInput setup.publicSeed input = some p)
+    (hit : canonicalTarget setup.publicSeed setup.table.1 input = some target)
+    (havail : available setup served (.structural p.parent)) :
+    availableParentTargetProbe setup served input = some target := by
+  classical
+  simp only [canonicalTarget, parse] at hit
+  split at hit
+  · contradiction
+  · simpa only [availableParentTargetProbe, parse, Option.bind_some, ite_eq_left havail] using hit
+
+open OracleComp OracleSpec HiddenVerifier CanonicalAvailability
+
+/-- A canonical address read on a full verifier trace without an unopened match has all
+of its children available at the terminal ledger. -/
+theorem available_children_of_canonicalVerifierRead (setup : Setup)
+    (base : Bytes → HashOutput) (served : List HashOutput) (forge : Game.Forgery)
+    (parent : StructuralNode)
+    (read :
+      ∃ entry ∈ wireVerifyLog (QueryCache.ofFn (some ∘ full setup base))
+        setup.pk forge.message forge.signature,
+        entry.1 = .inr (canonicalInput setup.publicSeed setup.table.1 parent))
+    (safe : ¬ VerifierHit base setup served forge) :
+    ∀ child ∈ parent.children, available setup served child := by
+  intro child member
+  by_contra unavailable
+  obtain ⟨node, hparent, hchild⟩ :=
+    exists_sensitiveNode_of_unavailable_child setup.table.1 served parent child member unavailable
+  have locate : locateGuess setup.publicSeed (canonicalInput setup.publicSeed setup.table.1 parent)
+      = some (child, setup.table.1 child) := by
+    rw [← hparent, ← inputOf_eq_canonicalInput, locateGuess_inputOf, hchild]
+  exact safe ⟨_, read, child, setup.table.1 child, locate,
+    fun h => unavailable ((mem_opened _ _ _).mp h), rfl⟩
+
+end SLHDSA.SHAKE128s.CanonicalOverlay
+
+namespace SerialHybridProbe
+
+/-- In the two-element example an answer avoiding a hidden target determines that target. -/
+theorem recover_hidden_of_avoiding (hidden answer : Bool) (avoid : answer ≠ hidden) :
+    !answer = hidden := by
+  cases hidden <;> cases answer <;> simp_all
+
+/-- Two disjoint events at the same address can have total incidence above one inverse
+answer-space cardinality. The hidden guess uses the first coordinate, and the second
+event uses an independent label at the deviating input. -/
+theorem same_address_union_incidence :
+    (𝔼 p : Bool × Bool, if p.1 = false ∨ (p.1 = true ∧ p.2 = false) then (1 : ℝ) else 0)
+      = 3 / 4 := by
+  simp only [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Fintype.sum_prod_type,
+    Fintype.sum_bool]
+  norm_num
+
+/-- After observing two unmodified replies, a caller selecting which address to revisit
+can hit a newly activated target with probability above one inverse cardinality. -/
+theorem selected_old_reply_incidence :
+    (𝔼 p : Bool × Bool, if (if p.1 = false then p.1 else p.2) = false then (1 : ℝ) else 0)
+      = 3 / 4 := by
+  refine Eq.trans ?_ same_address_union_incidence
+  apply Finset.expect_congr rfl
+  rintro ⟨a, b⟩ _
+  cases a <;> simp
+
+end SerialHybridProbe
+
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.canonicalTarget_randomizerInput_of_ne
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.reference_availableParentTargetProbe_redraw
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.availableParentTargetProbe_eq_of_canonicalTarget_some
+#print axioms SerialHybridProbe.recover_hidden_of_avoiding
+#print axioms SerialHybridProbe.same_address_union_incidence
+#print axioms SerialHybridProbe.selected_old_reply_incidence
+#print axioms SLHDSA.SHAKE128s.CanonicalOverlay.available_children_of_canonicalVerifierRead
