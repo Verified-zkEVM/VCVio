@@ -300,7 +300,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
   | some word =>
     let ys := fun i => P.chain pp e i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i)
     have hroot : P.recoverRoot pp e ys sig.path = root P I pp endpoints fillers := by
-      simp only [GXMSS.verify, keys, GXMSS.keys, hw] at hvfy
+      simp only [GXMSS.verify, keys_eq, GXMSS.keys, hw] at hvfy
       exact of_decide_eq_true hvfy
     by_cases he : Epoch.IsActive I e
     · have hne : (endpoints e, authPath P I pp endpoints fillers e) ≠ (ys, sig.path) := by
@@ -366,6 +366,7 @@ private theorem merkleExperiment_eq_coupledWin :
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun starts => ?_
   refine bind_congr fun fillers => ?_
+  rw [viewFromKeys, keys_eq]
   rfl
 
 /-- A forgery against the interval scheme is a Merkle obstruction, at the secret key of the
