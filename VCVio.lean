@@ -313,6 +313,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Salted.Extract
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Extraction
 public import VCVio.CryptoFoundations.MerkleTree.Salted.HalfPreimage
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Instability
+public import VCVio.CryptoFoundations.MerkleTree.Unsalted.Defs
 public import VCVio.CryptoFoundations.PRF
 public import VCVio.CryptoFoundations.PRF.Asymptotic
 public import VCVio.CryptoFoundations.PRF.DomainTransport
@@ -400,6 +401,7 @@ public import VCVio.CryptoFoundations.UniversalHash
 public import VCVio.CryptoFoundations.VectorCommitment.Basic
 public import VCVio.CryptoFoundations.VectorCommitment.Completeness
 public import VCVio.CryptoFoundations.VectorCommitment.Hiding
+public import VCVio.CryptoFoundations.VectorCommitment.Identity
 public import VCVio.CryptoFoundations.VectorCommitment.NonadaptiveCheck
 public import VCVio.CryptoFoundations.VectorCommitment.PositionBinding
 public import VCVio.CryptoFoundations.VectorCommitment.RomCompleteness
@@ -877,6 +879,7 @@ public import VCVio.Quantum.VC.Emulated
 public import VCVio.Quantum.VC.Merkle.MultiExtractable
 public import VCVio.Quantum.VC.Merkle.Offline
 public import VCVio.Quantum.VC.Merkle.Online
+public import VCVio.Quantum.VC.Merkle.SharedMultiExtractable
 public import VCVio.Quantum.VC.MultiExtractable
 public import VCVio.Quantum.VC.MultiExtractor
 public import VCVio.Quantum.VC.Proof.CheckerComparison
@@ -889,6 +892,7 @@ public import VCVio.Quantum.VC.Proof.OfflineSecurity
 public import VCVio.Quantum.VC.Proof.Online
 public import VCVio.Quantum.VC.Proof.OnlineSecurity
 public import VCVio.Quantum.VC.Proof.Repeatability
+public import VCVio.Quantum.VC.SharedOracle
 public import VCVio.Quantum.VC.Tuples
 public import VCVio.Quantum.VC.Unitaries
 public import VCVio.Schemes.BLS.AGM.Adversary

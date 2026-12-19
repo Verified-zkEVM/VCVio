@@ -255,6 +255,7 @@ public import VCVioTest.Quantum.Pure
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
 public import VCVioTest.Quantum.Sequentialize
+public import VCVioTest.Quantum.SharedMerkle
 public import VCVioTest.Quantum.StopBeforeQuery
 public import VCVioTest.Quantum.Subsystem
 public import VCVioTest.Quantum.VCCompressed
