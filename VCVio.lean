@@ -370,6 +370,7 @@ public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.CryptoFoundations.SignatureAlg.RomWork
 public import VCVio.CryptoFoundations.SignatureAlg.Routed
 public import VCVio.CryptoFoundations.SignatureAlg.SigningHazard
+public import VCVio.CryptoFoundations.SignatureAlg.SigningOracle
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView.Encoding
 public import VCVio.CryptoFoundations.SignatureAlg.Tagged
