@@ -80,7 +80,7 @@ theorem map_interactionWithSecretKey_evalDistEq_view {β : Type}
         let fillers ← sampleFillers I H
         let out ← viewFromKeys P enc K I A pp starts fillers
         pure (g pp fillers out)) := by
-    simp [interactionWithSecretKey_eq_viewFromKeys, keys, GXMSS.keys, monad_norm]
+    simp [interactionWithSecretKey_eq_viewFromKeys, keys, monad_norm]
   rw [h]
   refine EvalDistEq.bind_right _ fun pp => ?_
   simp only [view, bind_assoc]

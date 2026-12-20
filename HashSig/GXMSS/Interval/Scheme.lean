@@ -17,12 +17,14 @@ public root and the authentication paths are computed in the tree that uses thos
 of the subtrees. Signing fails outside `I`, and verification is `GXMSS.verify`. At the full interval
 there are no fillers and the scheme is `GXMSS.scheme` (`keygen_full`, `sign_full`).
 
-The secret key here still holds chain starts and endpoints for all `2 ^ h` epochs: this file models
-which root and paths a key with an active interval has, not the cost of generating it. `keys`
-computes the public root with `GXMSS.IntervalMerkle.prunedRoot`, which takes the filler at each
-frontier node and does not hash the subtree below it. That root is `GXMSS.IntervalMerkle.root`
-(`keys_eq`). For fixed fillers, the public key and the signatures at active epochs depend only on
-the chain starts at active epochs (`publicKey_eq_of_active_starts_eq`,
+Key generation samples chain starts for all `2 ^ h` epochs. The secret key stores the starts and
+the function that computes their endpoints. For the public root, `keys` calls
+`GXMSS.IntervalMerkle.prunedRoot` at height `h` and index zero. This traversal reads endpoints
+only at active epochs and takes the filler at each frontier node. The result equals
+`GXMSS.IntervalMerkle.root` (`keys_eq`). This file does not model the cost of key generation.
+
+For fixed fillers, the public key and the signatures at active epochs depend only on the chain
+starts at active epochs (`publicKey_eq_of_active_starts_eq`,
 `signatureOfWord_eq_of_active_starts_eq`).
 
 DKKW25 (ePrint 2025/055, Construction 3) has no active interval. The tree follows the sparse tree
@@ -99,9 +101,9 @@ at each frontier node without descending into its subtree. -/
 @[expose] def keys (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     GXMSS.PublicKey PP H × SecretKey PP H h v I :=
-  (⟨GXMSS.IntervalMerkle.prunedRoot hash I pp (GXMSS.keys hash pp starts).2.endpoints fillers h 0,
-      pp⟩,
-    ⟨(GXMSS.keys hash pp starts).2, fillers⟩)
+  -- Projecting the secret key from `GXMSS.keys` would also compute the complete Merkle root.
+  let sk : GXMSS.SecretKey PP H h v := ⟨pp, starts, GXMSS.endpoints hash pp starts⟩
+  (⟨GXMSS.IntervalMerkle.prunedRoot hash I pp sk.endpoints fillers h 0, pp⟩, ⟨sk, fillers⟩)
 
 /-- The public root of `keys` is `GXMSS.IntervalMerkle.root` of the tree with fillers, so the
 key pair is the one that root determines. -/
@@ -110,8 +112,8 @@ theorem keys_eq (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     keys hash I pp starts fillers =
       (⟨GXMSS.IntervalMerkle.root hash I pp (GXMSS.keys hash pp starts).2.endpoints fillers, pp⟩,
         ⟨(GXMSS.keys hash pp starts).2, fillers⟩) := by
-  unfold keys GXMSS.IntervalMerkle.root
-  rw [GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
+  simp only [keys, GXMSS.keys, GXMSS.IntervalMerkle.root,
+    GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
 
 /-- Sample a public seed, all chain starts, and an independent root at each frontier node. -/
 @[expose] noncomputable def keygen [SampleableType H] (hash : HashInstance PP T X H h w v)
@@ -222,8 +224,7 @@ theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w
       GXMSS.Interval.signatureOfWord hash I (GXMSS.Interval.keys hash I pp ys fillers).2 ep wr := by
   have hpath := GXMSS.IntervalMerkle.authPath_eq_of_active_endpoints_eq hash I pp _ _ fillers
     (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive) ep he
-  simp only [GXMSS.Interval.signatureOfWord, GXMSS.Interval.keys, GXMSS.keys,
-    GXMSS.signatureOfWord]
+  simp only [GXMSS.Interval.signatureOfWord, GXMSS.Interval.keys, GXMSS.signatureOfWord]
   rw [hactive ep he, hpath]
 
 /-- At the full interval, `keys` with its filler table dropped is `GXMSS.keys`. -/
