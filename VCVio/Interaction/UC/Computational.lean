@@ -23,7 +23,9 @@ distinguishing advantage. It deliberately keeps the fixed-`ε` notion
 judgment, because the relation
 `fun c₁ c₂ => Measure.statEDist (sem c₁) (sem c₂) ≤ ε` is not transitive at fixed
 `ε` (the triangle inequality only gives `2ε`) and therefore cannot be
-packaged as `Observation T`. The principled bridge to abstract
+packaged as `Observation T`. Its bounds do add along chains, so it is packaged
+instead as PolyFun's graded indistinguishability, `ObservedCompEmulates.indist`
+in `VCVio/Interaction/UC/ComputationalIndist.lean`. The principled bridge to abstract
 `Emulates` lives at the asymptotic level (`AsympObservedCompEmulates`), where
 sums of negligibles are still negligible.
 
