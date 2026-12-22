@@ -22,7 +22,8 @@ distance between two runs of a phase:
   query on `c` by `T c`.
 
 `phase_boolDist_le` bounds the distance by the PRF advantage of `prfPhaseReduction oa` plus
-`(qH + qD + 1) * δ`, for a phase with at most `qH` key queries and `qD` decapsulation queries.
+`(qH + qD + 1) * δ`, for a phase with at most `qH` hash queries, to the coin oracle or the key
+oracle, and `qD` decapsulation queries.
 
 The proof follows the whole-game hops of `UTransform/HopPrf.lean` and
 `UTransform/HopSimulation.lean` with the IND-CCA experiment replaced by the phase:
@@ -84,8 +85,9 @@ variable (pke prf) in
 may sample, query the coin and key oracles, and query the decapsulation oracle. -/
 abbrev Phase (α : Type) : Type := PK → OracleComp (IND_CCA_oracleSpec (uKEM pke prf)) α
 
-/-- Query budget of a phase: for every public key, at most `qH` queries to the key oracle (index
-`.inl (.inr _)`) and at most `qD` decapsulation queries (index `.inr _`). -/
+/-- Query budget of a phase: for every public key, at most `qH` hash queries, to the coin oracle
+or the key oracle (index `.inl (.inr _)`), and at most `qD` decapsulation queries (index
+`.inr _`). -/
 @[expose]
 def Phase.MakesAtMostQueries {α : Type} (oa : Phase pke prf α) (qH qD : ℕ) : Prop :=
   ∀ pk, (oa pk).IsQueryBoundP (· matches .inl (.inr _)) qH ∧
@@ -393,9 +395,9 @@ private lemma prEvent_jointPhaseRun_le_jointRun [Fintype M] (oa : Phase pke prf 
 
 /-! ## The phase bound -/
 
-/-- **Secret-key-free decapsulation for one phase.** For a phase with at most `qH` key queries and
-`qD` decapsulation queries, the real run and the secret-key-free run are within the PRF advantage
-of `prfPhaseReduction oa` plus `(qH + qD + 1) * δ`. -/
+/-- **Secret-key-free decapsulation for one phase.** For a phase with at most `qH` hash queries
+and `qD` decapsulation queries, the real run and the secret-key-free run are within the PRF
+advantage of `prfPhaseReduction oa` plus `(qH + qD + 1) * δ`. -/
 theorem phase_boolDist_le [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
     (oa : Phase pke prf Bool) {qH qD : ℕ} (hq : oa.MakesAtMostQueries qH qD) :
     (UTransform.runtime.evalDist (phaseRealExperiment oa)).boolDist 𝒟[phaseSimRun oa] ≤
