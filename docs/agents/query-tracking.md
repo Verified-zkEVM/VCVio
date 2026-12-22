@@ -222,6 +222,13 @@ client without private randomness.
 `OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
 to the handler that also forwards uniform draws.
 
+For clients with private randomness, `OracleComp.occupiedPolynomial` counts
+the possible final caches with their probability weights. A cache with `K`
+occupied keys contributes its mass at degree `K`. The collision probability is
+at most the second Hasse derivative at one divided by the number of possible
+replies, by `OracleComp.prEvent_romImpl_collision_le_hasseDeriv`. Only the
+cache needs to be finite. The result type of the program may be infinite.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
