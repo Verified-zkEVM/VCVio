@@ -104,15 +104,12 @@ private theorem prEvent_zero_gap_le_guess_add {F ι γ : Type} [Field F] [Fintyp
       simp only [guess, hz.2, sub_self, zero_add, mul_div_cancel_left₀ _ hs]
   have hc : Pr{let z ← game}[bad z.1 ∧ ∑ i, L z.1 i * z.2 i = 0] ≤
       1 / Fintype.card F := by
-    have hb := prEvent_bind_le_of_forall_le_of_support oa
-      (fun z => (fun a : ι → F => bad z ∧ ∑ i, L z i * a i = 0) <$> ($ᵗ (ι → F))) id
-      (ε := 1 / Fintype.card F) (fun z hz => by
-        by_cases hv : bad z
-        · simpa only [prEvent_norm, id_eq, hv, true_and] using
-            prEvent_sum_mul_uniform_le (L z) (j z) (hL z hz hv.1) 0
-        · simp only [prEvent_norm, id_eq, hv, false_and, prEvent_false]
-          exact zero_le)
-    simpa only [game, prEvent_norm, id_eq] using hb
+    simp only [game, prEvent_norm]
+    refine prEvent_bind_le_of_support fun z hz => ?_
+    by_cases hv : bad z
+    · simpa only [hv, true_and] using prEvent_sum_mul_uniform_le (L z) (j z) (hL z hz hv.1) 0
+    · simp only [hv, false_and, prEvent_false]
+      exact zero_le
   rw [heq] at hsplit
   have hb := hsplit.trans (add_le_add (le_refl _) hc)
   simpa only [game, bad, guess, prEvent_norm] using hb

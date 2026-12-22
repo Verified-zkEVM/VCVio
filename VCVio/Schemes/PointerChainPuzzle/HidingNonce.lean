@@ -499,10 +499,8 @@ lemma prEvent_counterJointImpl_run_nonceBad_le [Fintype N] (puzzle : Puzzle n S 
       · have hlen : (s.2.2.map Prod.fst).length = s.2.1 := by
           rw [List.length_map, hs]
           omega
-        refine (le_of_eq (prEvent_congr _ _ _ fun η => ?_)).trans
-          ((SampleableType.prEvent_uniformSample_exists_eq_le (s.2.2.map Prod.fst).get).trans ?_)
-        · exact List.mem_iff_get.trans (exists_congr fun _ => Iff.rfl)
-        · rw [hlen, div_eq_mul_inv]
+        simpa only [hlen, div_eq_mul_inv] using
+          SampleableType.prEvent_uniformSample_mem_le (s.2.2.map Prod.fst)
     · simp only [h, hj, ↓reduceIte, nonceHazard]
       exact le_top
   · simp only [h, ↓reduceIte]
