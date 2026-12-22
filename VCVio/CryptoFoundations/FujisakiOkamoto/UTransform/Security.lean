@@ -16,9 +16,9 @@ This file proves the random-oracle IND-CCA bound for
 `UTransform pke (fun m _ => m) (implicitRejection prf)`, the transform `U^⊥̸_m` of HHK17,
 Section 3.2.3, with implicit rejection and the key derived from the message alone. HHK17 states
 its bound for that transform over a deterministic scheme (Theorem 3.6). Here the bound is
-expressed, as in HHK17, Theorem 3.4, for `U^⊥̸`, in terms of the OW-PCVA advantage of the
-T-transformed scheme, together with the PRF advantage of `prf`, the decryption-error parameter
-`δ`, and a counting term for pre-challenge decapsulation queries.
+expressed in terms of the OW-PCVA advantage of the T-transformed scheme, together with the PRF
+advantage of `prf`, the decryption-error parameter `δ`, and a counting term for pre-challenge
+decapsulation queries. HHK17, Theorem 3.4, reduces `U^⊥̸` to OW-PCA in the same manner.
 
 The proof runs through two hops over the named intermediate games of
 `UTransform/Reductions.lean`:
