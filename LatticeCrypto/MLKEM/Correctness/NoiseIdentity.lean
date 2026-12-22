@@ -24,7 +24,7 @@ The transform layer enters only through the `NTTRingLaws` interface, and the enc
 the `Encoding.Laws` round-trips for the two compressed ciphertext components.
 -/
 
-@[expose] public section
+public section
 
 namespace MLKEM
 namespace KPKE
@@ -56,7 +56,7 @@ private theorem invNTT_add (a b : Tq) :
   TransformOps.fromHat_addHat ring a b
 
 /-- The inverse transform, as an additive monoid homomorphism. -/
-private noncomputable def invNTTHom : Tq →+ Rq :=
+@[expose] private noncomputable def invNTTHom : Tq →+ Rq :=
   AddMonoidHom.mk' ring.invNTT fun a b => invNTT_add ring a b
 
 /-- The inverse transform of a finite sum is the sum of the inverse transforms. -/
@@ -140,30 +140,30 @@ private theorem rq_sum_add {ι : Type*} (s : Finset ι) (f g : ι → Rq) :
 /-! ## Ciphertext components and decryption -/
 
 /-- The unrounded `u` of encryption, `NTT⁻¹(Âᵀ ∘ NTT(y)) + e₁`. -/
-def cipherU {k : ℕ} (ring : NTTRingOps) (aHat : TqMatrix k k) (y e1 : RqVec k) : RqVec k :=
+@[expose] def cipherU {k : ℕ} (ring : NTTRingOps) (aHat : TqMatrix k k) (y e1 : RqVec k) : RqVec k :=
   ring.invNTTVec (ring.matTransposeVecMul aHat (ring.nttVec y)) + e1
 
 /-- The unrounded `v` of encryption, `NTT⁻¹(tᵀ ∘ NTT(y)) + e₂`. -/
-def cipherV {k : ℕ} (ring : NTTRingOps) (tHat : TqVec k) (y : RqVec k) (e2 : Rq) : Rq :=
+@[expose] def cipherV {k : ℕ} (ring : NTTRingOps) (tHat : TqVec k) (y : RqVec k) (e2 : Rq) : Rq :=
   ring.invNTT (ring.dot tHat (ring.nttVec y)) + e2
 
 /-- Rounding error of the `u` compression: `Decompress_du(Compress_du(u)) - u`. -/
-def roundingU (encoding : Encoding params) (u : RqVec params.k) : RqVec params.k :=
+@[expose] def roundingU (encoding : Encoding params) (u : RqVec params.k) : RqVec params.k :=
   encoding.decompressDU (encoding.compressDU u) - u
 
 /-- Rounding error of the `v` compression: `Decompress_dv(Compress_dv(v)) - v`. -/
-def roundingV (encoding : Encoding params) (v : Rq) : Rq :=
+@[expose] def roundingV (encoding : Encoding params) (v : Rq) : Rq :=
   encoding.decompressDV (encoding.compressDV v) - v
 
 /-- The pre-compression value computed by decryption, before `compress1`. -/
-def decryptPoly (ring : NTTRingOps) (encoding : Encoding params)
+@[expose] def decryptPoly (ring : NTTRingOps) (encoding : Encoding params)
     (dk : SecretKey params encoding) (c : Ciphertext params encoding) : Rq :=
   let uv := encoding.decodeCiphertext c.uEncoded c.vEncoded
   uv.2 - ring.invNTT (ring.dot (encoding.byteDecode12Vec dk.sHatEncoded) (ring.nttVec uv.1))
 
 /-- The noise of decryption: `eᵀy + e₂ - sᵀe₁ + ε_v - sᵀε_u`, where `u` and `vMu` are the
 unrounded ciphertext component `u` and the value `v + μ` that is compressed. -/
-noncomputable def noisePoly (encoding : Encoding params) (s e y e1 : RqVec params.k) (e2 : Rq)
+@[expose] noncomputable def noisePoly (encoding : Encoding params) (s e y e1 : RqVec params.k) (e2 : Rq)
     (u : RqVec params.k) (vMu : Rq) : Rq :=
   ∑ j, e.get j * y.get j + e2 - ∑ i, s.get i * e1.get i + roundingV encoding vMu
     - ∑ i, s.get i * (roundingU encoding u).get i

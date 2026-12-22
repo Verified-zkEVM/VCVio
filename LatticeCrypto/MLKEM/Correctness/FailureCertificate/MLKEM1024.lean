@@ -25,7 +25,7 @@ All four `ℕ` facts are proved by one kernel evaluation, `checks1024`, so the p
 computed once. The named theorems are its projections.
 -/
 
-@[expose] public section
+public section
 
 open scoped ENNReal
 
@@ -34,7 +34,7 @@ namespace Correctness
 namespace FailureCertificate
 
 /-- The packed ML-KEM-1024 noise distribution of one coefficient, with digit width `28400`. -/
-def packed1024 : ℕ := packedNoise 28400 4 2 2 11 5
+@[expose] def packed1024 : ℕ := packedNoise 28400 4 2 2 11 5
 
 set_option exponentiation.threshold 1100 in
 /-- The four `ℕ` facts behind the ML-KEM-1024 certificate, checked by one kernel evaluation. -/

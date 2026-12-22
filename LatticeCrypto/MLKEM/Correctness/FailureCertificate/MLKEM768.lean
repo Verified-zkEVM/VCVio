@@ -25,7 +25,7 @@ All four `ℕ` facts are proved by one kernel evaluation, `checks768`, so the pa
 computed once. The named theorems are its projections.
 -/
 
-@[expose] public section
+public section
 
 open scoped ENNReal
 
@@ -34,7 +34,7 @@ namespace Correctness
 namespace FailureCertificate
 
 /-- The packed ML-KEM-768 noise distribution of one coefficient, with digit width `21300`. -/
-def packed768 : ℕ := packedNoise 21300 3 2 2 10 4
+@[expose] def packed768 : ℕ := packedNoise 21300 3 2 2 10 4
 
 set_option exponentiation.threshold 800 in
 /-- The four `ℕ` facts behind the ML-KEM-768 certificate, checked by one kernel evaluation. -/

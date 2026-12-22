@@ -49,7 +49,7 @@ Barbosa et al. and the BAIF `secure-messaging` development (`Beneficial-AI-Found
 secure-messaging` at `ce61ea080e33`); the code here is written independently.
 -/
 
-@[expose] public section
+public section
 
 open scoped ENNReal
 open MeasureTheory
@@ -87,13 +87,13 @@ theorem decompress1_get (x : Rq) (i : Fin ringDegree) :
 /-! ## Single-coefficient noise model -/
 
 /-- The polynomial whose coefficient `i` is `decompress 1 b` and whose other coefficients vanish. -/
-def unitMu (i : Fin ringDegree) (b : Coeff) : Rq :=
+@[expose] def unitMu (i : Fin ringDegree) (b : Coeff) : Rq :=
   Vector.ofFn fun j => if j = i then decompress 1 b else 0
 
 /-- Decryption noise for key seed `d`, encryption coins `r`, and an additive term `μ` added to
 the `v`-part of the decryption. The seed fixes `Â`, `s`, `e` and the coins fix `y`, `e₁`, `e₂`,
 sampled exactly as `keygenFromSeed` and `encrypt` sample them. -/
-noncomputable def noiseOf (ring : NTTRingOps)
+@[expose] noncomputable def noiseOf (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (d : Seed32) (r : Coins) (μ : Rq) :
     Rq :=
   let ρσ := prims.gKeygen d
@@ -156,13 +156,13 @@ theorem unitMu_get_self (i : Fin ringDegree) (b : Coeff) :
 
 /-- The event that coefficient `i` of a single message bit `b` decodes wrongly, for key seed
 `d` and coins `r`. Only the `i`-th coefficient of the additive term is nonzero. -/
-def coeffFails (ring : NTTRingOps) (prims : Primitives params (concreteEncoding params))
+@[expose] def coeffFails (ring : NTTRingOps) (prims : Primitives params (concreteEncoding params))
     (d : Seed32) (r : Coins) (i : Fin ringDegree) (b : Coeff) : Prop :=
   compress 1 (decompress 1 b + (noiseOf ring prims d r (unitMu i b)).get i) ≠ b
 
 /-- The decoded message of the decryption of `encrypt` of `msg`, computed from the seed `d`
 and the coins `r`, before comparing with `msg`. -/
-noncomputable def decryptBits (ring : NTTRingOps)
+@[expose] noncomputable def decryptBits (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params))
     (d : Seed32) (r : Coins) (msg : Message) : Message :=
   (concreteEncoding params).byteEncode1 ((concreteEncoding params).compress1
@@ -242,7 +242,7 @@ theorem exists_coeffFails_of_decryptBits_ne (ring : NTTRingOps) [NTTRingLaws rin
 /-! ## Probability layer -/
 
 /-- The probability that coefficient `i` of bit value `b` fails, for a fixed key seed `d`. -/
-noncomputable def coeffFailProb (ring : NTTRingOps)
+@[expose] noncomputable def coeffFailProb (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (i : Fin ringDegree) (b : Coeff)
     (d : Seed32) : ℝ≥0∞ :=
   prEvent (do
@@ -339,7 +339,7 @@ compression heuristic used in ML-KEM security estimates: it treats the coefficie
 independent sum of the noise terms whose count distribution the certificate computes, and it
 asserts the resulting failure fraction directly. It is not derived from the ML-KEM definitions
 in Lean, and the numerical certificates do not establish it. -/
-def CoefficientFailureBound (ring : NTTRingOps)
+@[expose] def CoefficientFailureBound (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (D F0 F1 : ℕ) : Prop :=
   ∀ i : Fin ringDegree,
     prEvent (do

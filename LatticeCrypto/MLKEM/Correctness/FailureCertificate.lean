@@ -29,7 +29,7 @@ The consistency checks are not a proof that `P` encodes the noise distribution; 
 `CoefficientModel`.
 -/
 
-@[expose] public section
+public section
 
 open scoped ENNReal
 
@@ -42,7 +42,7 @@ open MLKEM.Concrete MLKEM.Correctness.CoefficientModel
 /-! ## Failure exponent -/
 
 /-- The FIPS 203 failure bound `2^(-E/5)` for exponent `E`, as an extended nonnegative real. -/
-noncomputable def fips203FailureBound (E : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞) ^ (-(E : ℝ) / 5)
+@[expose] noncomputable def fips203FailureBound (E : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞) ^ (-(E : ℝ) / 5)
 
 /-- Certificate inequality to failure bound: if `(n · F)^5 · 2^E ≤ (2 · D)^5` in `ℕ`, then
 `n · F / D ≤ 2 · 2^(-E/5)` in `ℝ≥0∞`. -/
@@ -83,22 +83,22 @@ theorem div_le_two_mul_fips203FailureBound {n F D E : ℕ}
 the wrong bit when the message bit is `b`. The decoder is `compress 1 (decompress 1 b + r)` from
 `Concrete/Encoding.lean`, written in `ℕ` modulo `modulus` with the same formulas at `d = 1`: the
 `ZMod` operations there do not reduce under `decide` across the module boundary. -/
-def decodeFails (b r : ℕ) : Bool :=
+@[expose] def decodeFails (b r : ℕ) : Bool :=
   ((((b * modulus + 1) / 2 + r) % modulus * 2 + modulus / 2) / modulus % 2) != b
 
 /-- Start of the failing residue interval for message bit `b`. -/
-def failStart (b : ℕ) : ℕ := if b = 0 then 833 else 832
+@[expose] def failStart (b : ℕ) : ℕ := if b = 0 then 833 else 832
 
 /-- Length of the failing residue interval for message bit `b`: the failing residues are
 `[failStart b, failStart b + failLen b)`, as `failInterval_bit0` and `failInterval_bit1` check. -/
-def failLen (b : ℕ) : ℕ := if b = 0 then 1664 else 1665
+@[expose] def failLen (b : ℕ) : ℕ := if b = 0 then 1664 else 1665
 
 /-- Failing mass for message bit `b` in a packed distribution `P` with digit width `w`: the mass
 of the failing interval, computed by `rangeMass`. -/
-def failBitMass (w b P : ℕ) : ℕ := rangeMass w (failStart b) (failLen b) P
+@[expose] def failBitMass (w b P : ℕ) : ℕ := rangeMass w (failStart b) (failLen b) P
 
 /-- Failing mass summed over both message bit values. -/
-def failMass (w P : ℕ) : ℕ := failBitMass w 0 P + failBitMass w 1 P
+@[expose] def failMass (w P : ℕ) : ℕ := failBitMass w 0 P + failBitMass w 1 P
 
 /-- The failing residues for message bit `0` are exactly `[833, 2497)`, for every `r < q`. -/
 theorem failInterval_bit0 :
@@ -115,7 +115,7 @@ theorem failInterval_bit1 :
 /-- Total mass of the coefficient-noise distribution: `D = (mass CBD_η1²)^{kn} ·
 (mass CBD_η1 · mass(CBD_η2 ⊛ E_du))^{kn} · mass(CBD_η2) · mass(E_dv)` with `n = 256`. Each
 factor is a product of term masses, so `D` is the mass of the full convolution. -/
-def noiseTotal (k η1 η2 du dv : ℕ) : ℕ :=
+@[expose] def noiseTotal (k η1 η2 du dv : ℕ) : ℕ :=
   let F1 := (cbdDist modulus η1).mass ^ 2
   let F2 := (cbdDist modulus η1).mass * ((cbdDist modulus η2).mass * (errorDist du).mass)
   let F3 := (cbdDist modulus η2).mass * (errorDist dv).mass
@@ -124,7 +124,7 @@ def noiseTotal (k η1 η2 du dv : ℕ) : ℕ :=
 /-- The packed distribution of one coefficient of the decryption noise, with digit width `w`:
 `(F1^{kn} ⊛ F2^{kn}) ⊛ F3`, where `F1 = CBD_η1 · CBD_η1`, `F2 = CBD_η1 · (−(CBD_η2 + E_du))` and
 `F3 = CBD_η2 + E_dv`, all convolutions being cyclic on `Z_q`. -/
-def packedNoise (w k η1 η2 du dv : ℕ) : ℕ :=
+@[expose] def packedNoise (w k η1 η2 du dv : ℕ) : ℕ :=
   let q := modulus
   let kn := k * ringDegree
   let F1 := packSparse w (mulDist q (cbdDist q η1) (cbdDist q η1))
