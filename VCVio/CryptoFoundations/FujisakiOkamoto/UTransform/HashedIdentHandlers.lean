@@ -24,7 +24,7 @@ under the morphism `owHom`, which answers the OW-PCVA oracle by the table `g`. T
 `findM?` of `owPcaReduction` becomes the `find?` of `g2Guess`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
@@ -36,11 +36,13 @@ section Handlers
 variable {M C K : Type} [DecidableEq M]
 
 /-- Lifts a lazily sampled table action on ciphertexts into the logged G2 state. -/
+@[expose]
 noncomputable def g2Lazy (x : StateT (C →ₒ K).QueryCache ProbComp K) :
     StateT (OwState M C K) ProbComp K :=
   fun s => (fun r => (r.1, (r.2, s.2))) <$> x.run s.1
 
 /-- Records a hash-queried message in the logged G2 state. -/
+@[expose]
 noncomputable def g2Log (msg : M) : StateT (OwState M C K) ProbComp Unit :=
   modify fun s => (s.1, s.2 ++ [msg])
 
@@ -53,6 +55,7 @@ variable {M PK SK R C K KPRF : Type} [DecidableEq M] [DecidableEq C] [Sampleable
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- The G2 run of `ccaExp` with the handlers of `hashedG2Trace`, over `ProbComp`. -/
+@[expose]
 noncomputable def g2Exp (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (g : M → R)
     (cStar : C) : StateT (OwState M C K) ProbComp Bool :=
   ccaExp (m := StateT (OwState M C K) ProbComp) pk
@@ -68,12 +71,14 @@ noncomputable def g2Exp (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (g : 
       return (cStar, k)) adv
 
 /-- The G2 guess: the first logged message that the decryption table accepts against `cStar`. -/
+@[expose]
 noncomputable def g2Guess (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (sk : SK)
     (g : M → R) (cStar : C) : ProbComp (Option M) := do
   let p ← (g2Exp adv pk g cStar).run ((∅ : (C →ₒ K).QueryCache), ([] : List M))
   pure (p.2.2.find? fun msg => decide (TTransform.tableDecrypt pke pk sk g cStar = some msg))
 
 /-- The OW-PCVA oracle answered by the table `g` and the secret key, as a `ProbComp` run. -/
+@[expose]
 noncomputable def owImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
     QueryImpl (OwSpec pke) ProbComp :=
   QueryImpl.mk fun t => simulateQ (TTransform.tableImpl g)
@@ -81,6 +86,7 @@ noncomputable def owImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
       cStar t)
 
 /-- The logged `owPcaReduction` state, mapped to `ProbComp` by the table `g`. -/
+@[expose]
 noncomputable def owHom (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
     StateT (OwState M C K) (OracleComp (OwSpec pke)) →ᵐ StateT (OwState M C K) ProbComp :=
   StateT.mapHom (simulateQ' (owImpl (pke := pke) g pk sk cStar))

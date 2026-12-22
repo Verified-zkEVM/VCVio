@@ -18,7 +18,7 @@ computations between state types, the projections of the joint state, and the ke
 oracle. These are the building blocks of the joint coupling in `HopSimulation`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -43,6 +43,7 @@ structure JointLog (M : Type) where
   chal : Option M
 
 /-- The empty log. -/
+@[expose]
 def JointLog.empty : JointLog M := ⟨[], [], [], none⟩
 
 /-- State of the joint run: the lazy key cache `h`, the lazy fallback cache on ciphertexts, and
@@ -51,20 +52,24 @@ abbrev JointState (M K C : Type) [DecidableEq M] [DecidableEq C] :=
   ((M →ₒ K).QueryCache × (C →ₒ K).QueryCache) × JointLog M
 
 /-- Updates the logs of the joint run. -/
+@[expose]
 def jointLog (f : JointLog M → JointLog M) : StateT (JointState M K C) ProbComp Unit :=
   fun s => pure ((), (s.1, f s.2))
 
 /-- Lazy read of the key table `h` at `msg`. -/
+@[expose]
 noncomputable def jointKeyRead (msg : M) : StateT (JointState M K C) ProbComp K := fun s => do
   let (k, hc) ← ((M →ₒ K).randomOracle msg).run s.1.1
   pure (k, ((hc, s.1.2), s.2))
 
 /-- Lazy read of the rejection fallback at `c`. -/
+@[expose]
 noncomputable def jointFallback (c : C) : StateT (JointState M K C) ProbComp K := fun s => do
   let (k, fc) ← ((C →ₒ K).randomOracle c).run s.1.2
   pure (k, ((s.1.1, fc), s.2))
 
 /-- Decrypts `c` under `sk` and records the recovered message, if any, as touched. -/
+@[expose]
 def jointTouchDec (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (sk : SK) (c : C) :
     StateT (JointState M K C) ProbComp Unit :=
   match pke.decrypt sk c with
@@ -81,9 +86,11 @@ structure JointFlags where
   decapsed : Bool
 
 /-- The joint bad event: one of the three flags is raised. -/
+@[expose]
 def JointFlags.bad (f : JointFlags) : Bool := f.touched || f.hashed || f.decapsed
 
 /-- The flags of a final log under the keys `(pk, sk)` and the coin table `g`. -/
+@[expose]
 def jointFlags (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (l : JointLog M) : JointFlags where
   touched := touchedBad pke pk sk g l.touched
@@ -96,6 +103,7 @@ def jointFlags (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) 
 
 /-- Game G1 with the key table `h` and the fallback lazy, the coin table `g` eager, and the logs of
 `JointLog`. It returns the game's bit and the flags of the final log. -/
+@[expose]
 noncomputable def jointRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × JointFlags) := do
   let g ← $ᵗ (M → R)
@@ -123,17 +131,20 @@ section handlers
 variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
 /-- The coin oracle of `jointRun`: it records the message as touched. -/
+@[expose]
 noncomputable def jCoin (x : M) : StateT (JointState M K C) ProbComp R :=
   jointLog (fun l => { l with touched := x :: l.touched }) *> pure (g x)
 
 /-- The key oracle of `jointRun`: it records the message as touched and hashed, and reads the lazy
 key table. -/
+@[expose]
 noncomputable def jKey (x : M) : StateT (JointState M K C) ProbComp K :=
   jointLog (fun l => { l with touched := x :: l.touched, hashed := x :: l.hashed }) *>
     jointKeyRead x
 
 /-- The decapsulation oracle of `jointRun`: it records the decrypted message as touched, and a
 valid decapsulation records its message as decapsulated. -/
+@[expose]
 noncomputable def jDec (c : C) : StateT (JointState M K C) ProbComp (Option K) :=
   jointTouchDec pke sk c *>
     decapsOf pke g pk sk
@@ -142,31 +153,37 @@ noncomputable def jDec (c : C) : StateT (JointState M K C) ProbComp (Option K) :
 
 /-- The challenge of `jointRun`: it records the challenge message as touched and as the
 challenge, and reads its key from the lazy key table. -/
+@[expose]
 noncomputable def jChal : StateT (JointState M K C) ProbComp (C × K) :=
   encChal pke pk g fun msg _ =>
     jointLog (fun l => { l with touched := msg :: l.touched, chal := some msg }) *>
       jointKeyRead msg
 
 /-- The key oracle of game G3: the table `T` at the ciphertext of the message. -/
+@[expose]
 noncomputable def fKey (x : M) : StateT (C →ₒ K).QueryCache ProbComp K :=
   (C →ₒ K).randomOracle (pke.encrypt pk x (g x))
 
 /-- The decapsulation oracle of game G3: the table `T` at the ciphertext. -/
+@[expose]
 noncomputable def fDec (c : C) : StateT (C →ₒ K).QueryCache ProbComp (Option K) :=
   some <$> (C →ₒ K).randomOracle c
 
 /-- The challenge of game G3: a fresh uniform key. -/
+@[expose]
 noncomputable def fChal : StateT (C →ₒ K).QueryCache ProbComp (C × K) :=
   encChal pke pk g fun _ _ => liftM ($ᵗ K : ProbComp K)
 
 end handlers
 
 /-- The experiment of `jointRun` for the coin table `g` and the keys `(pk, sk)`. -/
+@[expose]
 noncomputable def jointExp (g : M → R) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) : StateT (JointState M K C) ProbComp Bool :=
   ccaExp pk (jCoin g) jKey (jDec pke pk sk g) (jChal pke pk g) adv
 
 /-- The experiment of `freshKeyRun` for the coin table `g` and the public key `pk`. -/
+@[expose]
 noncomputable def freshExp (g : M → R) (pk : PK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     StateT (C →ₒ K).QueryCache ProbComp Bool :=
   ccaExp pk (fun x => pure (g x)) (fKey pke pk g) fDec (fChal pke pk g) adv
@@ -226,6 +243,7 @@ end hom
 /-! ### Projections of the state through the experiment -/
 
 /-- `x₁` with its final state projected by `proj` is `x₂` run from the projected state. -/
+@[expose]
 def ProjComm {σ₁ σ₂ α : Type} (proj : σ₁ → σ₂) (x₁ : StateT σ₁ ProbComp α)
     (x₂ : StateT σ₂ ProbComp α) : Prop :=
   ∀ s, Prod.map id proj <$> x₁.run s = x₂.run (proj s)
@@ -344,19 +362,23 @@ end proj
 abbrev KeySpec (M K : Type) := unifSpec + (M →ₒ K)
 
 /-- Lift of a stateful `ProbComp` computation into the key-table world. -/
+@[expose]
 noncomputable def liftKS {σ : Type} : StateT σ ProbComp →ᵐ StateT σ (OracleComp (KeySpec M K)) :=
   StateT.mapHom (MonadHom.ofLift ProbComp (OracleComp (KeySpec M K)))
 
 /-- A query to the key oracle. -/
+@[expose]
 noncomputable def keyQ {σ : Type} (msg : M) : StateT σ (OracleComp (KeySpec M K)) K :=
   StateT.lift (liftM ((KeySpec M K).query (.inr msg)))
 
 /-- The key oracle answered by the eager table `h`. -/
+@[expose]
 noncomputable def eagerHom {σ : Type} (h : M → K) :
     StateT σ (OracleComp (KeySpec M K)) →ᵐ StateT σ ProbComp :=
   StateT.mapHom (simulateQ' (unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ K) h)))
 
 /-- The key oracle answered by the lazy cache, appended to the state. -/
+@[expose]
 noncomputable def lazyHom {σ : Type} :
     StateT σ (OracleComp (KeySpec M K)) →ᵐ StateT (σ × (M →ₒ K).QueryCache) ProbComp where
   toFun _ x := StateT.mk fun p =>
@@ -421,6 +443,7 @@ end keyHoms
 
 /-- Game G1 with the touch log of `loggedFallbackRun`, run in the key-table world: key reads are
 queries to the key oracle. -/
+@[expose]
 noncomputable def keyExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     StateT (TouchState M C K) (OracleComp (KeySpec M K)) Bool :=
   ccaExp pk (fun msg => liftKS (touchMsg msg) *> pure (g msg))
@@ -431,6 +454,7 @@ noncomputable def keyExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Advers
     (encChal pke pk g fun msg _ => liftKS (touchMsg msg) *> keyQ msg) adv
 
 /-- The experiment of `loggedFallbackRun` for the key table `h`. -/
+@[expose]
 noncomputable def loggedExp (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) : StateT (TouchState M C K) ProbComp Bool :=
   ccaExp pk (fun msg => touchMsg msg *> pure (g msg))
@@ -473,6 +497,7 @@ lemma liftCache_run {α : Type} (x : StateT (C →ₒ K).QueryCache ProbComp α)
   rfl
 
 /-- The projection of the joint state onto the state of `keyExp` under `lazyHom`. -/
+@[expose]
 def projJ (s : JointState M K C) : TouchState M C K × (M →ₒ K).QueryCache :=
   ((s.1.2, s.2.touched), s.1.1)
 

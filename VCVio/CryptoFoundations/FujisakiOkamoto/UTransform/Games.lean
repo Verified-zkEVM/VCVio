@@ -34,7 +34,7 @@ advantage `IND_CCA_Advantage UTransform.runtime adv`.
   conversion.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -47,6 +47,7 @@ abbrev uSpec (M R K : Type) := UTransform.oracleSpec M R M K
 
 /-- The U-transform KEM with implicit rejection keyed by the PRF `prf`, for the derivation input
 `kdInput m c = m`. This is the object of the bound. -/
+@[expose]
 noncomputable def uKEM {M PK SK R C KPRF K : Type}
     [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
@@ -60,17 +61,20 @@ variable {M PK SK R C KPRF K : Type}
 
 /-- The hash oracles of `uSpec M R K` answered from the eager coin table `g : M → R` and key table
 `h : M → K`, with uniform queries forwarded to `ProbComp`. -/
+@[expose]
 noncomputable def tableImpl (g : M → R) (h : M → K) : QueryImpl (uSpec M R K) ProbComp :=
   unifFwdAnswerImpl (QueryImpl.add (QueryImpl.ofFn (spec := M →ₒ R) g)
     (QueryImpl.ofFn (spec := M →ₒ K) h))
 
 /-- The IND-CCA game of `uKEM pke prf` against the fixed hash tables `g` and `h`. The game is
 run to completion by `tableImpl g h`, so the result is a `ProbComp Bool`. -/
+@[expose]
 noncomputable def realTableGame (adv : IND_CCA_Adversary (uKEM pke prf)) (g : M → R) (h : M → K) :
     ProbComp Bool :=
   simulateQ (tableImpl g h) (IND_CCA_Game (kem := uKEM pke prf) UTransform.runtime adv)
 
 /-- The bias of the table-level IND-CCA game with uniform coin and key tables. -/
+@[expose]
 noncomputable def realTableBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do let g ← $ᵗ (M → R); let h ← $ᵗ (M → K); realTableGame adv g h]).boolBias
 
@@ -83,6 +87,7 @@ sample `ProbComp`. The games differ only in the handlers: the coin oracle `coin`
 
 /-- Handler for the oracles of `IND_CCA_oracleSpec (uKEM pke prf)` in a monad `m`. Uniform queries
 are sampled, coin and key queries are answered by `coin` and `hk`, and decapsulation by `dec`. -/
+@[expose]
 noncomputable def ccaHandler {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
     QueryImpl (IND_CCA_oracleSpec (uKEM pke prf)) m :=
@@ -95,6 +100,7 @@ noncomputable def ccaHandler {m : Type → Type} [Monad m] [MonadLiftT ProbComp 
 
 /-- The challenge pair of the IND-CCA game. A uniform message `msg` is encrypted under the coins
 `g msg`, and the challenge key is `chalKey msg c` for the ciphertext `c`. -/
+@[expose]
 noncomputable def encChal {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R)
     (chalKey : M → C → m K) : m (C × K) := do
@@ -106,6 +112,7 @@ noncomputable def encChal {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
 /-- Decapsulation of the implicit-rejection U-transform with coin table `g`, key handler `hk` and
 rejection fallback `fb`. A ciphertext that decrypts to `msg` and re-encrypts to itself is answered
 by `hk msg`, and any other ciphertext by `fb c`. -/
+@[expose]
 noncomputable def decapsOf {m : Type → Type} [Monad m]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (g : M → R) (pk : PK) (sk : SK)
     (hk : M → m K) (fb : C → m K) (c : C) : m (Option K) :=
@@ -116,6 +123,7 @@ noncomputable def decapsOf {m : Type → Type} [Monad m]
 /-- The IND-CCA experiment with public key `pk`, coin handler `coin`, key handler `hk`,
 decapsulation `dec`, and challenge pair `chal`. The post-challenge phase refuses the challenge
 ciphertext. -/
+@[expose]
 noncomputable def ccaExp {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) (chal : m (C × K))
     (adv : IND_CCA_Adversary (uKEM pke prf)) : m Bool := do
@@ -135,6 +143,7 @@ random oracles, then merged into one cache on the sum domain `M ⊕ M`, which is
 sampled uniformly. The eager tables `tableImpl g h` are the uniform law of that complete table. -/
 
 /-- A pair of total tables is a total table on the sum domain `M ⊕ M`. -/
+@[expose]
 noncomputable def tableEquiv :
     ((M → R) × (M → K)) ≃ ((t : M ⊕ M) → ((M →ₒ R) + (M →ₒ K)).Range t) where
   toFun p t := match t with

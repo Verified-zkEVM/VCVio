@@ -20,7 +20,7 @@ the decryption-error parameter `δ` after averaging over key generation. The adv
 most `qH₁ + qH₂ + qD₁ + qD₂ + 1` messages.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -39,6 +39,7 @@ abbrev FlagState (C K : Type) [DecidableEq C] := (C →ₒ K).QueryCache × Bool
 abbrev TouchSpec (M R K : Type) := unifSpec + ((M →ₒ R) + (M →ₒ K))
 
 /-- Lifts a computation on the lazy `C → K` cache to the flag state. -/
+@[expose]
 def liftFlagCache {α : Type}
     (x : StateT (C →ₒ K).QueryCache (OracleComp (TouchSpec M R K)) α) :
     StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α :=
@@ -47,6 +48,7 @@ def liftFlagCache {α : Type}
     pure (a, (q, s.2))
 
 /-- Reads the coin `u` of `msg` and sets the flag when `msg` is bad under `u`. -/
+@[expose]
 def touchCoin (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (msg : M) : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) R := fun s => do
   let u ← HasQuery.query (spec := TouchSpec M R K) (m := OracleComp (TouchSpec M R K))
@@ -54,6 +56,7 @@ def touchCoin (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (
   pure (u, (s.1, s.2 || decide (pke.decrypt sk (pke.encrypt pk msg u) ≠ some msg)))
 
 /-- Key-table answer for `msg`, without touching the coin. -/
+@[expose]
 def keyQuery (msg : M) : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K :=
   fun s => do
     let k ← HasQuery.query (spec := TouchSpec M R K) (m := OracleComp (TouchSpec M R K))
@@ -61,17 +64,20 @@ def keyQuery (msg : M) : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K
     pure (k, s)
 
 /-- Key answer for a touched message: touch the coin, then read the key table. -/
+@[expose]
 def touchKey (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (msg : M) : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K := do
   let _ ← touchCoin pke pk sk msg
   keyQuery msg
 
 /-- Fallback key of an implicitly rejected ciphertext, read from the lazy `C → K` cache. -/
+@[expose]
 def touchFallback (c : C) : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K :=
   liftFlagCache fun cache => liftM (((C →ₒ K).randomOracle c).run cache)
 
 /-- The challenge of the touch simulation: a uniform message, encrypted under the coin read
 from the coin table, and keyed from the key table. -/
+@[expose]
 def touchChal (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) :
     StateT (FlagState C K) (OracleComp (TouchSpec M R K)) (C × K) := do
   let msg ← liftM ($ᵗ M : ProbComp M)
@@ -81,6 +87,7 @@ def touchChal (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (
 
 /-- Decapsulation of the touch simulation: a decrypted message is touched, and its key comes from
 the key table when the ciphertext re-encrypts under the coins read from the table. -/
+@[expose]
 def touchDecap (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (fb : C → StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K) (c : C) :
     StateT (FlagState C K) (OracleComp (TouchSpec M R K)) (Option K) :=
@@ -91,6 +98,7 @@ def touchDecap (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) 
     if pke.encrypt pk msg u = c then some <$> keyQuery msg else some <$> fb c
 
 /-- The IND-CCA experiment on the touch simulation, with the flag in the state. -/
+@[expose]
 noncomputable def flagExp (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     StateT (FlagState C K) (OracleComp (TouchSpec M R K)) Bool :=
@@ -106,6 +114,7 @@ the two agree from every related state. Stepping through the experiment gives th
 
 /-- The flag view of a touch state: the same lazy `C → K` cache, with the flag set exactly when some
 touched message is bad under the coins `g`. -/
+@[expose]
 def flagOf (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) (g : M → R)
     (s : TouchState M C K) : FlagState C K :=
   (s.1, touchedBad pke pk sk g s.2)
@@ -113,6 +122,7 @@ def flagOf (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk 
 /-- Eager and flagged computations agree after simulation by the tables `g` and `h`: from every
 eager state `s`, the flagged computation started at `π s` simulates to the eager result with its
 final state mapped by `π`. -/
+@[expose]
 def TabRel (g : M → R) (h : M → K) {S₁ S₂ α : Type} (π : S₁ → S₂)
     (x : StateT S₁ ProbComp α) (y : StateT S₂ (OracleComp (TouchSpec M R K)) α) : Prop :=
   ∀ s : S₁, simulateQ (tableImpl g h) (y.run (π s)) = (fun p => (p.1, π p.2)) <$> x.run s
@@ -385,6 +395,7 @@ lemma tabRel_flagExp (g : M → R) (h : M → K)
 
 /-- The flagged run: sample the key pair inside the oracle computation, run the flagged experiment
 from the empty cache with the flag unset, and return the game bit with the final flag. -/
+@[expose]
 noncomputable def flaggedRun [Fintype M] (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     {prf : PRFScheme KPRF C K} (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (TouchSpec M R K) (Bool × Bool) := do
@@ -428,12 +439,14 @@ theorem loggedFallbackRun_eq_tabled [Fintype M] (adv : IND_CCA_Adversary (uKEM p
   congr 1
 
 /-- Weight of a touch query: one for a coin query, zero otherwise. -/
+@[expose]
 def coinWeight : ℕ ⊕ M ⊕ M → ℕ
   | Sum.inl _ => 0
   | Sum.inr (Sum.inl _) => 1
   | Sum.inr (Sum.inr _) => 0
 
 /-- Key queries answered by the fixed key table `h`; uniform and coin queries stay oracle calls. -/
+@[expose]
 noncomputable def keyFixImpl (h : M → K) :
     QueryImpl (TouchSpec M R K) (OracleComp (unifSpec + (M →ₒ R))) :=
   ⟨fun t => match t with
@@ -444,12 +457,14 @@ noncomputable def keyFixImpl (h : M → K) :
     | Sum.inr (Sum.inr msg) => pure (h msg)⟩
 
 /-- Per-key-pair decryption failure probability, maximized over messages as in `deltaCorrect`. -/
+@[expose]
 noncomputable def failProb (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) : ℝ≥0∞ :=
   ⨆ msg : M, Pr{let r ← $ᵗ R}[pke.decrypt sk (pke.encrypt pk msg r) ≠ some msg]
 
 /-- The flagged game for a fixed key pair, started from the empty flag state; outputs the
 decapsulation result and the flag. -/
+@[expose]
 noncomputable def flaggedBody (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (TouchSpec M R K) (Bool × Bool) := do
@@ -457,6 +472,7 @@ noncomputable def flaggedBody (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK 
   pure (b, s.2)
 
 /-- A flag-state computation makes at most `n` coin queries from every flag state. -/
+@[expose]
 def CoinQB {α : Type} (x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) (n : ℕ) :
     Prop :=
   ∀ s : FlagState C K, IsQueryBoundP (x.run s) (fun t => coinWeight t = 1) n
@@ -671,6 +687,7 @@ theorem flaggedBody_coinCharge (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK
       trivial
 
 /-- Every answer cached by the coin oracle agrees with the coin table `g`. -/
+@[expose]
 def f4aGood (g : M → R) (cc : (M →ₒ R).QueryCache) : Prop :=
   ∀ (t : M) (v : R), cc t = some v → v = g t
 
@@ -730,6 +747,7 @@ theorem f4a_pure {α : Type} (a : α) (g : M → R) (cc : (M →ₒ R).QueryCach
   simp [fixedTableLoggedRun]
 
 /-- Uniform queries of `TouchSpec`, as calls into the sum spec `unifSpec + (M →ₒ R)`. -/
+@[expose]
 def f4aUniform : QueryImpl unifSpec (OracleComp (unifSpec + (M →ₒ R))) :=
   ⟨fun n => liftM ((unifSpec + (M →ₒ R)).query (Sum.inl n))⟩
 
@@ -811,6 +829,7 @@ theorem f4a_keyKey (h : M → K) (msg : M) :
 /-- The flag invariant: from a good coin cache `cc` and flag state `s`, every fixed-table run of
 `x` keeps the coin cache good, and a true flag at the output is either already set in `s` or
 witnessed by a logged message that is bad under the coin table `g`. -/
+@[expose]
 def FlagTrace (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (h : M → K) {α : Type}
     (x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) : Prop :=

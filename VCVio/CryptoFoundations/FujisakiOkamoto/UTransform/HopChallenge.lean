@@ -28,7 +28,7 @@ In game G3 the challenge key is independent of the hidden bit, so its bias is ze
 (`freshKeyBias_eq_zero`).
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
@@ -47,29 +47,34 @@ abbrev LogState (M R K C : Type) [DecidableEq M] [DecidableEq C] :=
   LazyCaches M R K C × Option C × List C
 
 /-- Lift a computation on the lazy caches to the logged state, leaving the log unchanged. -/
+@[expose]
 noncomputable def logLift {α : Type} (x : StateT (LazyCaches M R K C) ProbComp α) :
     StateT (LogState M R K C) ProbComp α := fun s => do
   let (a, cs) ← x s.1
   pure (a, (cs, s.2.1, s.2.2))
 
 /-- Lazy read of `T` at `c`, logging `c`. -/
+@[expose]
 noncomputable def logCt (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let (k, cs) ← (lazyCt c).run s.1
   pure (k, (cs, s.2.1, c :: s.2.2))
 
 /-- The challenge key read of `T` at `c`: it records `c` as the challenge ciphertext, without
 logging the read. -/
+@[expose]
 noncomputable def chalCt (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let (k, cs) ← (lazyCt c).run s.1
   pure (k, (cs, some c, s.2.2))
 
 /-- The fresh challenge key of game G3: a uniform key, with `c` recorded as the challenge
 ciphertext and the lazy caches untouched. -/
+@[expose]
 noncomputable def freshChal (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let k ← ($ᵗ K : ProbComp K)
   pure (k, (s.1, some c, s.2.2))
 
 /-- The challenge is touched: the challenge ciphertext was read through the log. -/
+@[expose]
 def logBad (s : LogState M R K C) : Bool :=
   match s.2.1 with
   | none => false
@@ -77,6 +82,7 @@ def logBad (s : LogState M R K C) : Bool :=
 
 /-- Game G2 with the read log: the `simulatedBias` game on the lazy caches, returning the challenge
 bit together with `logBad`. -/
+@[expose]
 noncomputable def g2BadRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × Bool) := do
   let (pk, _) ← pke.keygen
@@ -91,6 +97,7 @@ noncomputable def g2BadRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) 
   pure (b, logBad s)
 
 /-- Game G3 with the read log: as `g2BadRun`, with a fresh uniform challenge key. -/
+@[expose]
 noncomputable def g3BadRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × Bool) := do
   let (pk, _) ← pke.keygen
@@ -105,11 +112,13 @@ noncomputable def g3BadRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) 
   pure (b, logBad s)
 
 /-- Game G2 (`simulatedBias`) as a Boolean-valued computation on the lazy caches. -/
+@[expose]
 noncomputable def chalSimRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool :=
   (fun z : Bool × Bool => z.1) <$> g2BadRun adv
 
 /-- Game G3 (`freshKeyBias`) as a Boolean-valued computation on the lazy caches. -/
+@[expose]
 noncomputable def chalFreshRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool :=
   (fun z : Bool × Bool => z.1) <$> g3BadRun adv

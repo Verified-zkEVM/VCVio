@@ -15,7 +15,7 @@ Replacing the implicit-rejection fallback `prf.eval kPrf` by a lazy random funct
 ciphertexts costs at most twice the PRF advantage of `prfReduction`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme

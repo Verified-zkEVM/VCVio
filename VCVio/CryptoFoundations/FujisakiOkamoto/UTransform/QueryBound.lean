@@ -16,7 +16,7 @@ public import VCVio.OracleComp.QueryTracking.SubSpec
 IND-CCA adversary and no validity queries, so its OW-PCVA budget is `(qH₁ + qH₂, qH₁ + qH₂, 0)`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
@@ -44,6 +44,7 @@ theorem isQueryBoundP_liftM_prob {α : Type} (p : (OwSpec (pke := pke)).Domain �
 open scoped Classical in
 /-- Bounds of a logged-state computation: at most `n` coin queries, no plaintext-checking or
 validity queries, and the logged message list grows by at most `k`. -/
+@[expose]
 def LogBound {α : Type} (x : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α)
     (n k : ℕ) : Prop :=
   ∀ s : OwState M C K,
@@ -332,6 +333,7 @@ theorem isQueryBoundP_owTail (p : (OwSpec (pke := pke)).Domain → Prop) [Decida
 
 /-- The body of the OW-PCVA reduction, with its coin, key, decapsulation and challenge handlers
 given as parameters. It is definitionally the body of `owPcaReduction`. -/
+@[expose]
 noncomputable def owPcaBody (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (cStar : C)
     (coin : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R)
     (hk : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) K)

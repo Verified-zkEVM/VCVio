@@ -27,7 +27,7 @@ The outcome lemma `hashedG2Run_le_guess` shows that the event implies the reduct
 `m*`, so that its probability is bounded by the probability of the guess being correct.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
@@ -46,6 +46,7 @@ hash query on `m` is the lazy table entry at `encrypt pk m (g m)`, decapsulation
 ciphertext, and the challenge key is the lazy entry at `c*`. The output is
 `(m*, decide (decrypt sk c* = some m*), log, guess)`, where `guess` is the first logged message
 accepted against `c*` by the table decryption. -/
+@[expose]
 noncomputable def hashedG2Trace [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (M × Bool × List M × Option M) := do
   let (pk, sk) ← pke.keygen
@@ -70,6 +71,7 @@ noncomputable def hashedG2Trace [Fintype M] (adv : IND_CCA_Adversary (uKEM pke p
 
 /-- The G2 event: the challenge message is hash-queried and decrypts correctly under the secret
 key. -/
+@[expose]
 noncomputable def hashedG2Run [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool :=
   (fun z => decide (z.1 ∈ z.2.2.1 ∧ z.2.1 = true)) <$> hashedG2Trace adv

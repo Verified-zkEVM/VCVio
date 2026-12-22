@@ -28,7 +28,7 @@ games G1 to G3 as Boolean biases.
 The hops between the games and the main bound are in `UTransform/Security.lean`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
@@ -45,6 +45,7 @@ variable {M PK SK R C KPRF K : Type}
 challenge the adversary makes at most `qH₁` hash queries and `qD₁` decapsulation queries; after
 the challenge it makes at most `qH₂` and `qD₂`. Hash queries are the index `.inl (.inr _)` of
 `IND_CCA_oracleSpec`, and decapsulation queries are the index `.inr _`. -/
+@[expose]
 def IND_CCA_MakesAtMostQueries (adv : IND_CCA_Adversary (uKEM pke prf))
     (qH₁ qD₁ qH₂ qD₂ : ℕ) : Prop :=
   (∀ pk, (adv.preChallenge pk).IsQueryBoundP (· matches .inl (.inr _)) qH₁ ∧
@@ -64,6 +65,7 @@ abbrev OwState (M C K : Type) := (C →ₒ K).QueryCache × List M
 
 /-- Runs a lazily sampled table action inside the logged state. Its uniform samples come from
 `ProbComp`, lifted into the OW-PCVA oracle monad. -/
+@[expose]
 noncomputable def lazyLog (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (x : StateT (C →ₒ K).QueryCache ProbComp K) :
     StateT (OwState M C K) (OracleComp (OwSpec pke)) K :=
@@ -71,11 +73,13 @@ noncomputable def lazyLog (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (liftM (x.run s.1) : OracleComp (OwSpec pke) (K × (C →ₒ K).QueryCache))
 
 /-- Records the message of a hash query in the logged state. -/
+@[expose]
 def logMsg (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (msg : M) :
     StateT (OwState M C K) (OracleComp (OwSpec pke)) Unit :=
   modify fun s => (s.1, s.2 ++ [msg])
 
 /-- The coin oracle `G msg` of the T transform, a single query to `TTransform.oracleSpec`. -/
+@[expose]
 noncomputable def coinQuery (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (msg : M) :
     OracleComp (OwSpec pke) R :=
   liftM ((TTransform.oracleSpec M R).query (.inr msg))
@@ -87,6 +91,7 @@ fallback `prf.eval kPrf c` replaced by a query to the PRF oracle at `c`. The has
 simulated lazily inside the reduction. It draws a hidden bit `β` and outputs whether the game's
 guess equals `β`, so that its PRF advantage is the advantage of the game with a factor of two
 removed by the `boolBias` normalization of `hop_prf`. -/
+@[expose]
 noncomputable def prfReduction [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (PRFOracleSpec C K) Bool := do
   let g ← liftM ($ᵗ (M → R) : ProbComp (M → R))
@@ -111,6 +116,7 @@ outputs `m*` whenever `m*` was recorded. Thus all `qH₁ + qH₂` hash queries o
 by `OW_PCVA_Advantage`, which is why the plaintext-checking budget is `qH₁ + qH₂`. No separate
 `qH₁ / |M|` term is needed. If `m*` decrypts incorrectly, its failure is paid by the single `δ`
 term of `prEvent_jointRun_touched_le`. -/
+@[expose]
 noncomputable def owPcaReduction (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OW_PCVA_Adversary (TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke) :=
   fun pk cStar => do
@@ -139,6 +145,7 @@ Each intermediate game is the bias `boolBias` of the same IND-CCA experiment wit
 
 /-- Game G1: the implicit-rejection fallback is a lazy random function on ciphertexts instead of
 `prf.eval kPrf`. -/
+@[expose]
 noncomputable def fallbackLazyBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ℝ≥0∞ :=
   (𝒟[do
@@ -153,6 +160,7 @@ noncomputable def fallbackLazyBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pk
 /-- Game G2: decapsulation is secret-key-free. A ciphertext `c` is answered by the table entry
 `T(c)`, a hash query on `m` is answered by `T(encrypt pk m (G m))`, and the challenge ciphertext is
 `c* = encrypt pk m* (G m*)` with challenge key `T(c*)`. -/
+@[expose]
 noncomputable def simulatedBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let g ← $ᵗ (M → R)
@@ -163,6 +171,7 @@ noncomputable def simulatedBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke p
       (encChal pke pk g fun _ c => (C →ₒ K).randomOracle c) adv).run' ∅]).boolBias
 
 /-- Game G3: as G2, but the real challenge key `T(c*)` is replaced by a fresh uniform key. -/
+@[expose]
 noncomputable def freshKeyBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let g ← $ᵗ (M → R)

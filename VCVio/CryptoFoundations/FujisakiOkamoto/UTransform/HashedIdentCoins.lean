@@ -17,7 +17,7 @@ challenge message. This is the coin step of the split of `hashedG2Trace_guess_le
 handler step is the identification of the G2 lazy handlers with `realTableRun`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme

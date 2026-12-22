@@ -35,7 +35,7 @@ distinguishes the challenge key, while every OW-PCVA adversary wins with probabi
 The main theorem `IND_CCA_Advantage_le` is assembled from these hops by the triangle inequality.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme

@@ -28,7 +28,7 @@ The until-bad couplings need the tables to be sampled on first read.
 * `FujisakiOkamoto.UTransformSecurity.lazyG2Bias`, `lazyG3Bias`.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -46,21 +46,25 @@ abbrev LazyCaches (M R K C : Type) [DecidableEq M] [DecidableEq C] :=
 
 /-- The lazy hash oracles: coin queries, key queries and ciphertext queries, each answered by a
 lazy random oracle with its own cache inside `LazyCaches`. -/
+@[expose]
 noncomputable def lazyImpl :
     QueryImpl ((M →ₒ R) + ((M →ₒ K) + (C →ₒ K))) (StateT (LazyCaches M R K C) ProbComp) :=
   QueryImpl.parallelStateT (M →ₒ R).randomOracle
     (QueryImpl.parallelStateT (M →ₒ K).randomOracle (C →ₒ K).randomOracle)
 
 /-- The lazy coin table `g` at `msg`. -/
+@[expose]
 noncomputable def lazyCoin (msg : M) : StateT (LazyCaches M R K C) ProbComp R :=
   lazyImpl (Sum.inl msg)
 
 /-- The lazy ciphertext table `T` at `c`. -/
+@[expose]
 noncomputable def lazyCt (c : C) : StateT (LazyCaches M R K C) ProbComp K :=
   lazyImpl (Sum.inr (Sum.inr c))
 
 /-- Challenge pair with a monadic coin oracle `coin`. This is `encChal` with `pure ∘ g` as the
 coin oracle, after `pure_bind`. -/
+@[expose]
 noncomputable def encChalM {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (coin : M → m R)
     (chalKey : M → C → m K) : m (C × K) := do
@@ -73,6 +77,7 @@ noncomputable def encChalM {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
 /-- Lazy G2: the simulatedBias game with the coin table `g` lazy. The key oracle answers
 `T (encrypt pk msg (g msg))` and decapsulation answers `T c`, both through the lazy ciphertext
 cache. -/
+@[expose]
 noncomputable def lazyG2Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let (pk, _) ← pke.keygen
@@ -84,6 +89,7 @@ noncomputable def lazyG2Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)
       (encChalM pke pk lazyCoin fun _ c => lazyCt c) adv).run' (∅, ∅, ∅)]).boolBias
 
 /-- Lazy G3: the freshKeyBias game, which is lazy G2 with a uniform challenge key. -/
+@[expose]
 noncomputable def lazyG3Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let (pk, _) ← pke.keygen
@@ -95,6 +101,7 @@ noncomputable def lazyG3Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)
       (encChalM pke pk lazyCoin fun _ _ => liftM ($ᵗ K : ProbComp K)) adv).run' (∅, ∅, ∅)]).boolBias
 
 /-- Frozen G3 as a Boolean-valued computation: the body of `freshKeyBias`. -/
+@[expose]
 noncomputable def freshKeyRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool := do
   let g ← $ᵗ (M → R)

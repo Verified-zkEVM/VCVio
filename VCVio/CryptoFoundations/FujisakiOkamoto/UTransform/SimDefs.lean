@@ -22,7 +22,7 @@ when it is the challenge message. A touched message is bad when its coins `g x` 
 decryption of its encryption fail.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -37,6 +37,7 @@ variable {M PK SK R C KPRF K : Type}
 abbrev TouchState (M C K : Type) [DecidableEq C] := (C →ₒ K).QueryCache × List M
 
 /-- Lifts a computation on the lazy `C → K` cache to the touch-tracking state. -/
+@[expose]
 def liftCache {α : Type}
     (x : StateT (C →ₒ K).QueryCache ProbComp α) : StateT (TouchState M C K) ProbComp α :=
   fun s => do
@@ -44,10 +45,12 @@ def liftCache {α : Type}
     pure (a, (q, s.2))
 
 /-- Records that the message `msg` has been touched. -/
+@[expose]
 def touchMsg (msg : M) : StateT (TouchState M C K) ProbComp Unit :=
   fun s => pure ((), (s.1, msg :: s.2))
 
 /-- Decrypts `c` under `sk` and records the recovered message, if any, as touched. -/
+@[expose]
 def touchDec (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (sk : SK) (c : C) : StateT (TouchState M C K) ProbComp Unit :=
   match pke.decrypt sk c with
@@ -55,11 +58,13 @@ def touchDec (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
   | none => pure ()
 
 /-- A touched message is bad when the coins `g x` fail to decrypt it under the current keys. -/
+@[expose]
 def touchedBad (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (log : List M) : Bool :=
   log.any fun x => decide (pke.decrypt sk (pke.encrypt pk x (g x)) ≠ some x)
 
 /-- Game G1 (`fallbackLazyBias`) with the touched messages recorded in the state. -/
+@[expose]
 noncomputable def loggedFallbackRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × Bool) := do
   let g ← $ᵗ (M → R)
@@ -75,6 +80,7 @@ noncomputable def loggedFallbackRun [Fintype M] (adv : IND_CCA_Adversary (uKEM p
   pure (b, touchedBad pke pk sk g s.2)
 
 /-- Game G1 (`fallbackLazyBias`) as a Boolean-valued computation. -/
+@[expose]
 noncomputable def fallbackRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool := do
   let g ← $ᵗ (M → R)
@@ -86,6 +92,7 @@ noncomputable def fallbackRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf
       (encChal pke pk g fun msg _ => pure (h msg)) adv).run' ∅
 
 /-- Game G2 (`simulatedBias`) as a Boolean-valued computation. -/
+@[expose]
 noncomputable def simulatedRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool := do
   let g ← $ᵗ (M → R)

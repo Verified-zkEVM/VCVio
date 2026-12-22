@@ -38,7 +38,7 @@ read. The second event contains the decryption failure of `m*` and of any hashed
 paid twice. The joint coupling pays it once.
 -/
 
-@[expose] public section
+public section
 
 open OracleComp OracleSpec ENNReal MeasureTheory
 open KEMScheme PRFScheme
@@ -430,6 +430,7 @@ variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
 /-- The postcondition of one query of the joint coupling from the state `s`: the challenge is
 unchanged, and the joint bad event holds or the answers are equal in related states. -/
+@[expose]
 def StepPost (s : JointState M K C) {α : Type} (p₁ : α × JointState M K C)
     (p₂ : α × (C →ₒ K).QueryCache) : Prop :=
   p₁.2.2.chal = s.2.chal ∧
@@ -504,6 +505,7 @@ end step
 /-! ### Growth of the logs -/
 
 /-- Every final log of a run of `x` is related to the initial log by `r`. -/
+@[expose]
 def Grows {α : Type} (r : JointLog M → JointLog M → Prop)
     (x : StateT (JointState M K C) ProbComp α) : Prop :=
   ∀ s, ∀ z ∈ support (x.run s), r s.2 z.2.2
@@ -556,6 +558,7 @@ end Grows
 
 /-- The log extension of the handlers of `jointExp`: the touched, hashed and decapsulated logs grow
 and the challenge is unchanged. -/
+@[expose]
 def LogExt (l l' : JointLog M) : Prop :=
   (∀ x ∈ l.touched, x ∈ l'.touched) ∧ (∀ x ∈ l.hashed, x ∈ l'.hashed) ∧
     (∀ x ∈ l.decapsed, x ∈ l'.decapsed) ∧ l'.chal = l.chal
@@ -692,6 +695,7 @@ lemma Grows.mono {α : Type} {r r' : JointLog M → JointLog M → Prop}
   fun s z hz => h _ _ (hx s z hz)
 
 /-- The touched log grows. -/
+@[expose]
 def TouchSub (l l' : JointLog M) : Prop := ∀ x ∈ l.touched, x ∈ l'.touched
 
 omit [DecidableEq M] [SampleableType M] in
@@ -717,6 +721,7 @@ variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
 
 /-- The postcondition of the challenge of the joint coupling. -/
+@[expose]
 def ChalPost (p₁ : (C × K) × JointState M K C) (p₂ : (C × K) × (C →ₒ K).QueryCache) : Prop :=
   (jointFlags pke pk sk g p₁.2.2).bad = true ∨
     (p₁.1 = p₂.1 ∧ JRel pke pk sk g p₁.2 p₂.2 ∧
@@ -787,6 +792,7 @@ lemma handler_step (s : JointState M K C) (T : (C →ₒ K).QueryCache)
 end coupling
 
 /-- The experiment `ccaExp` after the pre-challenge phase, from the adversary state `st`. -/
+@[expose]
 noncomputable def ccaRest {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) (chal : m (C × K))
     (adv : IND_CCA_Adversary (uKEM pke prf)) (st : adv.State) : m Bool := do

@@ -23,7 +23,7 @@ The proof has two steps:
 
 The development contains no `sorry`.
 -/
-@[expose] public section
+public section
 open OracleComp OracleSpec ENNReal
 open KEMScheme PRFScheme
 open OracleComp.ProgramLogic.Relational
@@ -33,6 +33,7 @@ variable {M PK SK R C KPRF K : Type}
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 /-- The challenge step of `ccaExp` with the challenge message `m` given: the ciphertext
 `encrypt pk m (g m)` and the key read from `chalKey m c`. -/
+@[expose]
 noncomputable def encChalAt {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R) (msg : M)
     (chalKey : M → C → m K) : m (C × K) := do
@@ -41,6 +42,7 @@ noncomputable def encChalAt {m : Type → Type} [Monad m] [MonadLiftT ProbComp m
   return (c, k)
 /-- The joint experiment for the keys `(pk, sk)`, the coin table `g` and the challenge step
 `chal`: the game's bit and the flags of the final log. -/
+@[expose]
 noncomputable def jointFinish [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf))
     (pk : PK) (sk : SK) (g : M → R) (chal : StateT (JointState M K C) ProbComp (C × K)) :
     ProbComp (Bool × JointFlags) := do
@@ -57,11 +59,13 @@ noncomputable def jointFinish [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf
       chal adv).run ((∅, ∅), JointLog.empty)
   pure (b, jointFlags pke pk sk g s.2)
 /-- The challenge key of `jointRun`: marks the challenge message as touched and reads the key. -/
+@[expose]
 noncomputable def jointChalKey : M → C → StateT (JointState M K C) ProbComp K := fun msg _ =>
   jointLog (fun l => { l with touched := msg :: l.touched, chal := some msg }) *>
     jointKeyRead msg
 /-- `jointRun` with the draws in the order of `hashedG2Trace`: keys, then the challenge message
 `m*`, then the coin table. The challenge message is fixed before the pre-challenge phase. -/
+@[expose]
 noncomputable def jointRunOrd [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × JointFlags) := do
   let (pk, sk) ← pke.keygen
@@ -148,18 +152,21 @@ theorem jointRun_evalDist_ord [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf
 /-! ### The G2 side of the coupling -/
 
 /-- The coin handler of `hashedG2Trace`: the coin is logged and read from `g`. -/
+@[expose]
 noncomputable def g2Coin (g : M → R) (x : M) : StateT (OwState M C K) ProbComp R := do
   g2Log x
   pure (g x)
 
 /-- The hash handler of `hashedG2Trace`: the message is logged and its key is the lazy entry at its
 ciphertext. -/
+@[expose]
 noncomputable def g2Key (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R)
     (x : M) : StateT (OwState M C K) ProbComp K := do
   g2Log x
   g2Lazy ((C →ₒ K).randomOracle (pke.encrypt pk x (g x)))
 
 /-- The decapsulation handler of `hashedG2Trace`: the key is the lazy entry at the ciphertext. -/
+@[expose]
 noncomputable def g2Dec (c : C) : StateT (OwState M C K) ProbComp (Option K) :=
   some <$> g2Lazy ((C →ₒ K).randomOracle c)
 
@@ -378,6 +385,7 @@ lemma g2_fb_core {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk s
   exact h
 
 /-- Step postcondition for the G2 coupling: same shape as `StepPost`. -/
+@[expose]
 def G2Post (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) (g : M → R)
     (s : JointState M K C) {α : Type} (p₁ : α × JointState M K C) (p₂ : α × OwState M C K) :
     Prop :=
