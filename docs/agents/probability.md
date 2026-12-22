@@ -45,6 +45,11 @@ modules directly. Structural results need no uniform probability interpretation.
 `StateT.OutputIndependent` compares output measures. Invariant-preserving prefixes may discard
 their output and state without choosing measurable spaces on those discarded types.
 
+When the conditional event has the same probability `c` on every possible prefix output,
+`prEvent_bind_and_eq_mul_of_support` factors the joint event as the prefix event probability
+times `c`. Both the second computation and its predicate may depend on the prefix output.
+Failure of the prefix is already accounted for in its event probability.
+
 `OracleComp.evalDist_bind_apply_mono_of_support` compares continuation events only on reachable
 outputs. `le_evalDist_bind_apply_of_support` supplies the corresponding constant lower bound.
 Neither theorem needs a measurable space on the intermediate result: induction on actual query
@@ -738,6 +743,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 | `evalDist_bind_apply_univ` | `𝒟[mx >>= f] Set.univ = ∫⁻ x, 𝒟[f x] Set.univ ∂𝒟[mx]` | — |
 | `support_bind` | `support (mx >>= my) = ⋃ x ∈ support mx, support (my x)` | `grind =` |
 | `finSupport_bind` | `finSupport (mx >>= my) = (finSupport mx).biUnion (fun x => finSupport (my x))` | `simp`, `grind =` |
+
+For a verifier run under a stateful handler from a sampled initial state,
+`OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h` turns a positive event
+into a witness in the original program's support. A handler can exclude possible answers,
+so a witness alone gives no lower bound on the probability.
 
 ### Bind (constant continuation)
 

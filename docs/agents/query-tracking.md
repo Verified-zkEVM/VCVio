@@ -58,6 +58,10 @@ or decidable equality on responses.
 
 ## Cache carrier
 
+For a cached service that logs each query and forwards private uniform draws,
+`QueryImpl.isCached_of_mem_support_run_withCaching_withLogging` characterizes the final cache
+by the initial cache and the service log. It applies to sampled answers and fixed tables alike.
+
 `QueryCache spec` has its own carrier and extension order: every recorded answer must
 remain identical when moving upward in that order. Applying a cache still performs lookup.
 Use `QueryCache.ofFn` to construct one from a dependent optional function and `.toFn` to
@@ -165,7 +169,20 @@ count plus PolyFun's expected charge over the caller's free program.
 The per-call charge is the probability of that increment.
 For example, a fair trial that stops on success and allows at most two attempts incurs one charge
 for its first attempt and another with probability one half, for an expected charge of 3/2.
+The expected number of successes is 3/4 and the mean squared centered count is 3/2.
 See `VCVioTest/AdaptiveTrialCount.lean` for the checked example.
+
+For Wald's identities, `OracleComp.BernoulliMoment.CountsTrialsUncapped` suffices.
+Use `CountsTrials.uncapped` to drop a cap. From zero initial counts,
+`CountsTrialsUncapped.run_successes_eq` gives `E[v] = p * E[n]` for success count `v` and
+trial count `n` at success probability `p`. For positive `p`,
+`CountsTrialsUncapped.run_centered_sq_eq` gives `E[(v / p - n)²] = ((1 - p) / p) * E[n]`.
+Both theorems also account for nonzero initial counts.
+
+For a guess set `Y` attached to a random-oracle read at `d`, `OracleComp.AnnotatedRead.annImpl`
+charges `|Y| / |R d|` only when the cache has no answer for `d`. A cached read leaves the flag
+and payment unchanged even if its annotation contains the answer. The denominator uses
+`Nat.card`, so a sampler and decidable equality on the answers suffice without an enumeration.
 
 Meter placement matters when a public hash read can touch two cache rows at one physical address.
 With one row already present, fetching the missing row makes a fresh row query but adds zero
@@ -197,6 +214,14 @@ handler and retains their bad-event state through `QueryImpl.extendState`. Its
 `PRFTagReader.CachedPRF.preserved_bound` proves the same three-loss bound for the bounded FIFO
 experiment, from empty list caches. The equality concerns replies and retained state; it makes
 no running-time claim about association-list lookup or the network schedule.
+
+## Independence of a fresh answer
+
+For a query after an adaptive computation, prove that every cache in the support of
+the run has no entry for the query. Then
+[`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
+factors a joint event on the preceding output and the answer. The answer can have any
+predicate on its type, and the initial cache may contain entries for other queries.
 
 ## Input Routing and Domain Separation
 
@@ -360,10 +385,9 @@ output and both vector coordinates, alongside response-dependent query substitut
 
 `ResourceProfile` separates intrinsic work from capability usage. Its substitution algebra does
 not by itself certify implementing handlers; changed-cost/profile refinement remains a separate
-obligation. For complete backend-relative execution bounds, see
-[`OracleComp.Complexity.PureCertificate` and `IsOraclePPTBy`](../../VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean).
-Those APIs have executable realizations and explicit representation/backend boundaries; they
-must not be inferred from an instruction profile.
+obligation. Polynomial time is a statement about a machine that implements the program, with explicit
+encodings; see [the complexity design](../design/computational-complexity.md). An instruction profile
+does not give one.
 
 ### 4. `ToMathlib`: generic probability facts
 

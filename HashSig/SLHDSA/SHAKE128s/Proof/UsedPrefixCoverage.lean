@@ -101,29 +101,6 @@ private theorem fixed_full_head_load_tail (remaining cutoff : Nat) (head : HashO
             cutoff < ∑ part, ForsDisclosureTape.loads tape part ^ 14))
 
 open scoped Classical in
-private theorem prEvent_bind_eq_factor_of_support {α β : Type}
-    (draw : ProbComp α) (rest : α → ProbComp β)
-    (select : α → Prop) (event : β → Prop) (mass : ℝ≥0∞)
-    (hmass : ∀ value ∈ support draw, (Pr{let z ← rest value}[event z]) = mass) :
-    prEvent (draw >>= fun value => (fun z => select value ∧ event z) <$> rest value) =
-      Pr{let value ← draw}[select value] * mass := by
-  rw [prEvent_bind_eq_tsum_prEvent]
-  calc
-    _ = ∑' value, (if select value then Pr{let x ← draw}[x = value] else 0) * mass := by
-      apply tsum_congr
-      intro value
-      change Pr{let x ← draw}[x = value] *
-        Pr{let z ← rest value}[select value ∧ event z] = _
-      rw [prEvent_const_and]
-      by_cases hmem : value ∈ support draw
-      · rw [hmass value hmem]
-        by_cases hselect : select value <;> simp only [hselect, ↓reduceIte, mul_zero, zero_mul]
-      · have hzero : Pr{let x ← draw}[x = value] = 0 :=
-          prEvent_eq_zero_of_forall_mem_support draw _ fun x hx hxeq => hmem (hxeq ▸ hx)
-        simp only [hzero, zero_mul, ite_self]
-    _ = _ := by rw [ENNReal.tsum_mul_right, ← prEvent_eq_tsum_ite]
-
-open scoped Classical in
 /-- An event whose probability cannot see any left cell after the first factors
 against a symmetric load-tail event on the full uniformly sampled left block. -/
 theorem prEvent_bad_load_and_event_eq_mul
@@ -175,8 +152,9 @@ theorem prEvent_bad_load_and_event_eq_mul
       rw [prEvent_bind_eq_tsum_prEvent]
       exact tsum_prEvent_mul_of_const_on_support (padding remaining) hmass
     rw [hplain]
-    exact (prEvent_bind_eq_factor_of_support (padding remaining)
-      (fun tail => rest (head :: tail)) (fun tail => bad (head :: tail)) event mass hmass).trans
+    exact (prEvent_bind_and_eq_mul_of_support (padding remaining)
+      (fun tail => rest (head :: tail)) (fun tail => bad (head :: tail))
+      (fun _ => event) hmass).trans
       (congrArg (fun probability => probability * mass)
         (fixed_full_head_load_tail remaining cutoff head))
   have hpadding : padding (remaining + 1) =

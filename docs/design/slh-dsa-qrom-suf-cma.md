@@ -166,7 +166,7 @@ these cases, for signing cap $s$.
 
 An **unopened match** occurs when a verifier input carries a correct guess
 of a canonical value that the signing history has yet to disclose. The proof
-charges up to $v/2^{128}$ for this event, where $v=3{,}929$ bounds the number
+charges up to $v/2^{128}$ for this event, where $v=3{,}824$ bounds the number
 of final verification calls. This charge also applies at zero direct calls.
 [Verifier trace and first hit](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Replay/HiddenVerifier.lean) ·
 [Terminal bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Comparison/Terminal.lean)
