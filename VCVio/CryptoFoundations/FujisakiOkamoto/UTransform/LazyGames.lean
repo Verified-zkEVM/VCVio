@@ -41,7 +41,7 @@ variable {M PK SK R C KPRF K : Type}
 
 /-- The lazy caches of the coin oracle `M →ₒ R`, the key oracle `M →ₒ K`, and the ciphertext
 oracle `C →ₒ K`. -/
-abbrev LazyCaches (M R K C : Type) [DecidableEq M] [DecidableEq C] :=
+abbrev LazyCaches (M R K C : Type) :=
   (M →ₒ R).QueryCache × ((M →ₒ K).QueryCache × (C →ₒ K).QueryCache)
 
 /-- The lazy hash oracles: coin queries, key queries and ciphertext queries, each answered by a
@@ -78,7 +78,7 @@ noncomputable def encChalM {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
 `T (encrypt pk msg (g msg))` and decapsulation answers `T c`, both through the lazy ciphertext
 cache. -/
 @[expose]
-noncomputable def lazyG2Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
+noncomputable def lazyG2Bias (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let (pk, _) ← pke.keygen
     (ccaExp (m := StateT (LazyCaches M R K C) ProbComp) pk lazyCoin
@@ -90,7 +90,7 @@ noncomputable def lazyG2Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)
 
 /-- Lazy G3: the freshKeyBias game, which is lazy G2 with a uniform challenge key. -/
 @[expose]
-noncomputable def lazyG3Bias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
+noncomputable def lazyG3Bias (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do
     let (pk, _) ← pke.keygen
     (ccaExp (m := StateT (LazyCaches M R K C) ProbComp) pk lazyCoin

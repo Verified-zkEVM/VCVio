@@ -78,7 +78,7 @@ noncomputable def g2Guess (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (sk
   pure (p.2.2.find? fun msg => decide (TTransform.tableDecrypt pke pk sk g cStar = some msg))
 
 /-- The OW-PCVA oracle answered by the table `g` and the secret key, as a `ProbComp` run. -/
-@[expose]
+@[expose, simps -isSimp]
 noncomputable def owImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
     QueryImpl (OwSpec pke) ProbComp :=
   QueryImpl.mk fun t => simulateQ (TTransform.tableImpl g)

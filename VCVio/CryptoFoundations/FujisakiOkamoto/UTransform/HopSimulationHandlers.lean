@@ -48,7 +48,7 @@ def JointLog.empty : JointLog M := ⟨[], [], [], none⟩
 
 /-- State of the joint run: the lazy key cache `h`, the lazy fallback cache on ciphertexts, and
 the logs. -/
-abbrev JointState (M K C : Type) [DecidableEq M] [DecidableEq C] :=
+abbrev JointState (M K C : Type) :=
   ((M →ₒ K).QueryCache × (C →ₒ K).QueryCache) × JointLog M
 
 /-- Updates the logs of the joint run. -/
@@ -191,7 +191,7 @@ noncomputable def freshExp (g : M → R) (pk : PK) (adv : IND_CCA_Adversary (uKE
 /-! ### Monad morphisms through the experiment -/
 
 lemma mmap_simulateQ {ι : Type} {spec : OracleSpec ι} {m n : Type → Type}
-    [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
+    [Monad m] [Monad n]
     (φ : m →ᵐ n) (impl : QueryImpl spec m) {α : Type} (oa : OracleComp spec α) :
     φ (simulateQ impl oa) = simulateQ (QueryImpl.mk fun t => φ (impl t)) oa :=
   PFunctor.FreeM.liftM_natural _ φ oa
@@ -206,12 +206,11 @@ lemma mmap_decapsOf {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [L
 
 section hom
 
-variable {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
+variable {m n : Type → Type} [Monad m] [Monad n]
   [MonadLiftT ProbComp m] [MonadLiftT ProbComp n] (φ : m →ᵐ n)
   (hlift : ∀ {α : Type} (x : ProbComp α), φ (liftM x : m α) = liftM x)
 include hlift
 
-omit [LawfulMonad m] [LawfulMonad n] in
 lemma mmap_ccaHandler (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
     (QueryImpl.mk fun t => φ (ccaHandler (pke := pke) (prf := prf) coin hk dec t)) =
       ccaHandler (pke := pke) (prf := prf) (fun x => φ (coin x)) (fun x => φ (hk x))
@@ -231,8 +230,7 @@ lemma mmap_ccaExp (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (
   simp only [MonadHom.mmap_bind, mmap_simulateQ, mmap_ccaHandler φ hlift, hlift,
     MonadHom.mmap_pure, MonadHom.mmap_ite]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
-  [LawfulMonad m] [LawfulMonad n] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
 lemma mmap_encChal (pk : PK) (g : M → R) (chalKey : M → C → m K) :
     φ (encChal pke pk g chalKey) = encChal pke pk g fun x c => φ (chalKey x c) := by
   unfold encChal
@@ -472,25 +470,25 @@ lemma eagerHom_keyExp (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     eagerHom_liftKS, eagerHom_keyQ, MonadHom.mmap_pure, mmap_decapsOf,
     mmap_encChal _ (eagerHom_liftM h)]
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma jointLog_run (f : JointLog M → JointLog M) (s : JointState M K C) :
     (jointLog f).run s = pure ((), (s.1, f s.2)) := rfl
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma jointKeyRead_run (msg : M) (s : JointState M K C) :
     (jointKeyRead msg).run s = (fun p => (p.1, ((p.2, s.1.2), s.2))) <$>
       ((M →ₒ K).randomOracle msg).run s.1.1 := by
   simp only [StateT.run, jointKeyRead, map_eq_bind_pure_comp]
   rfl
 
-omit [SampleableType M] in
+omit [DecidableEq M] [SampleableType M] in
 lemma jointFallback_run (c : C) (s : JointState M K C) :
     (jointFallback c).run s = (fun p => (p.1, ((s.1.1, p.2), s.2))) <$>
       ((C →ₒ K).randomOracle c).run s.1.2 := by
   simp only [StateT.run, jointFallback, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma liftCache_run {α : Type} (x : StateT (C →ₒ K).QueryCache ProbComp α) (s : TouchState M C K) :
     (liftCache x).run s = (fun p => (p.1, (p.2, s.2))) <$> x.run s.1 := by
   simp only [StateT.run, liftCache, map_eq_bind_pure_comp]
@@ -501,20 +499,20 @@ lemma liftCache_run {α : Type} (x : StateT (C →ₒ K).QueryCache ProbComp α)
 def projJ (s : JointState M K C) : TouchState M C K × (M →ₒ K).QueryCache :=
   ((s.1.2, s.2.touched), s.1.1)
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma projJ_jointLog_touch (msg : M) (f : JointLog M → JointLog M)
     (hf : ∀ l, (f l).touched = msg :: l.touched) :
     ProjComm projJ (jointLog (K := K) (C := C) f) (lazyHom (liftKS (touchMsg msg))) := by
   intro s
   simp [jointLog_run, lazyHom_liftKS_run, touchMsg_run, projJ, hf]
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma projJ_jointLog_same (f : JointLog M → JointLog M) (hf : ∀ l, (f l).touched = l.touched) :
     ProjComm projJ (jointLog (K := K) (C := C) f) (pure ()) := by
   intro s
   simp [jointLog_run, projJ, hf]
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma projJ_keyRead (msg : M) :
     ProjComm projJ (jointKeyRead (K := K) (C := C) msg) (lazyHom (keyQ msg)) := by
   intro s
@@ -528,7 +526,7 @@ lemma projJ_fallback (c : C) :
   simp [jointFallback_run, lazyHom_liftKS_run, liftCache_run, projJ]
 
 omit [SampleableType R] in
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma projJ_touchDec (sk : SK) (c : C) :
     ProjComm projJ (jointTouchDec (K := K) pke sk c) (lazyHom (liftKS (touchDec pke sk c))) := by
   rcases hd : pke.decrypt sk c with _ | msg
@@ -613,13 +611,13 @@ theorem evalDistEq_loggedFallbackRun_jointRun [Fintype M]
   refine (EvalDistEq.of_evalDist_eq (OracleComp.evalDist_bind_bind_swap _ _ _)).trans ?_
   exact EvalDistEq.bind_right _ fun kp => evalDistEq_logged_joint g kp.1 kp.2 adv
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma touchMsg_projComm_fst (msg : M) :
     ProjComm Prod.fst (touchMsg (C := C) (K := K) msg) (pure ()) := fun s => by
   simp [touchMsg_run]
 
 omit [SampleableType R] in
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma touchDec_projComm_fst (sk : SK) (c : C) :
     ProjComm Prod.fst (touchDec (K := K) pke sk c) (pure ()) := by
   unfold touchDec

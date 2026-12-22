@@ -33,7 +33,7 @@ variable {M PK SK R C KPRF K : Type}
 
 /-- Flag state of the touch simulation: the lazy `C → K` cache together with whether some touched
 message has been bad under the coin table. -/
-abbrev FlagState (C K : Type) [DecidableEq C] := (C →ₒ K).QueryCache × Bool
+abbrev FlagState (C K : Type) := (C →ₒ K).QueryCache × Bool
 
 /-- Oracle interface of the touch simulation: uniform samples and the coin and key tables. -/
 abbrev TouchSpec (M R K : Type) := unifSpec + ((M →ₒ R) + (M →ₒ K))
@@ -148,12 +148,12 @@ lemma simulateQ_tableImpl_key_touch (g : M → R) (h : M → K) (msg : M) :
   simp only [HasQuery.instOfMonadLift_query, simulateQ_spec_query]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 /-- Running `touchMsg` records the message in the touch state. -/
 lemma touchMsg_run (msg : M) (s : TouchState M C K) :
     (touchMsg (C := C) (K := K) msg).run s = pure ((), (s.1, msg :: s.2)) := rfl
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- Running `touchCoin` reads the coin of `msg` and sets the flag when `msg` is bad under it. -/
 lemma touchCoin_run (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (msg : M) (s : FlagState C K) :
@@ -162,7 +162,7 @@ lemma touchCoin_run (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk :
         (Sum.inr (Sum.inl msg))) >>= fun u =>
         pure (u, (s.1, s.2 || decide (pke.decrypt sk (pke.encrypt pk msg u) ≠ some msg))) := rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- Running `keyQuery` reads the key table at `msg` and leaves the state unchanged. -/
 lemma keyQuery_run (msg : M) (s : FlagState C K) :
     (keyQuery msg).run s =
@@ -209,7 +209,7 @@ lemma tabRel_liftM (g : M → R) (h : M → K) {S₁ S₂ α : Type} (π : S₁ 
   rw [liftM_StateT_eq, StateT.run_mk]
   simp [simulateQ_tableImpl_liftM_touch]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma tabRel_liftCache (g : M → R) (h : M → K)
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) (x : StateT (C →ₒ K).QueryCache ProbComp K) :
@@ -224,7 +224,7 @@ lemma tabRel_liftCache (g : M → R) (h : M → K)
   rw [simulateQ_bind, simulateQ_tableImpl_liftM_touch]
   simp only [simulateQ_pure, map_bind, map_pure, flagOf]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma tabRel_keyQuery (g : M → R) (h : M → K) {S₁ : Type} (π : S₁ → FlagState C K) (msg : M) :
     TabRel g h π (pure (h msg) : StateT S₁ ProbComp K) (keyQuery (C := C) msg) := by
   unfold TabRel
@@ -232,7 +232,7 @@ lemma tabRel_keyQuery (g : M → R) (h : M → K) {S₁ : Type} (π : S₁ → F
   simp only [keyQuery_run, StateT.run_pure, simulateQ_bind, simulateQ_tableImpl_key_touch,
     simulateQ_pure, pure_bind, map_pure]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma tabRel_coin (g : M → R) (h : M → K) (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) (msg : M) :
     TabRel g h (flagOf pke pk sk g) (touchMsg (C := C) (K := K) msg *> pure (g msg))
@@ -243,7 +243,7 @@ lemma tabRel_coin (g : M → R) (h : M → K) (pke : AsymmEncAlg.ExplicitCoins P
     StateT.run_pure, pure_bind, simulateQ_bind, simulateQ_tableImpl_coin_touch, simulateQ_pure,
     map_pure, touchedBad, List.any_cons, Bool.or_comm]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma tabRel_key (g : M → R) (h : M → K) (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) (msg : M) :
     TabRel g h (flagOf pke pk sk g) (touchMsg (C := C) (K := K) msg *> pure (h msg))
@@ -283,7 +283,7 @@ lemma tabRel_dec (g : M → R) (h : M → K) (pke : AsymmEncAlg.ExplicitCoins Pr
     · exact tabRel_map some (tabRel_keyQuery g h (flagOf pke pk sk g) msg)
     · exact tabRel_map some (tabRel_liftCache g h pke pk sk _)
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma tabRel_chal_msg (g : M → R) (h : M → K)
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) (msg : M) :
     TabRel g h (flagOf pke pk sk g)
@@ -302,7 +302,7 @@ lemma tabRel_chal_msg (g : M → R) (h : M → K)
     tabRel_bind (tabRel_keyQuery g h (flagOf pke pk sk g) msg) fun k =>
       tabRel_pure g h (flagOf pke pk sk g) (pke.encrypt pk msg u, k)
 
-omit [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType R] [SampleableType K] in
 lemma tabRel_chal (g : M → R) (h : M → K) (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (sk : SK) :
     TabRel g h (flagOf pke pk sk g)
@@ -396,7 +396,7 @@ lemma tabRel_flagExp (g : M → R) (h : M → K)
 /-- The flagged run: sample the key pair inside the oracle computation, run the flagged experiment
 from the empty cache with the flag unset, and return the game bit with the final flag. -/
 @[expose]
-noncomputable def flaggedRun [Fintype M] (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+noncomputable def flaggedRun (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     {prf : PRFScheme KPRF C K} (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (TouchSpec M R K) (Bool × Bool) := do
   let (pk, sk) ← liftM pke.keygen
@@ -456,6 +456,26 @@ noncomputable def keyFixImpl (h : M → K) :
         (m := OracleComp (unifSpec + (M →ₒ R))) (Sum.inr msg)
     | Sum.inr (Sum.inr msg) => pure (h msg)⟩
 
+section keyFixImpl
+
+omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+
+/-- `keyFixImpl h` forwards a uniform query. -/
+lemma keyFixImpl_apply_inl (h : M → K) (n : ℕ) :
+    keyFixImpl (R := R) h (Sum.inl n) = HasQuery.query (spec := unifSpec + (M →ₒ R))
+      (m := OracleComp (unifSpec + (M →ₒ R))) (Sum.inl n) := rfl
+
+/-- `keyFixImpl h` forwards a coin query. -/
+lemma keyFixImpl_apply_inr_inl (h : M → K) (msg : M) :
+    keyFixImpl (R := R) h (Sum.inr (Sum.inl msg)) = HasQuery.query
+      (spec := unifSpec + (M →ₒ R)) (m := OracleComp (unifSpec + (M →ₒ R))) (Sum.inr msg) := rfl
+
+/-- `keyFixImpl h` answers a key query from the table `h`. -/
+lemma keyFixImpl_apply_inr_inr (h : M → K) (msg : M) :
+    keyFixImpl (R := R) h (Sum.inr (Sum.inr msg)) = pure (h msg) := rfl
+
+end keyFixImpl
+
 /-- Per-key-pair decryption failure probability, maximized over messages as in `deltaCorrect`. -/
 @[expose]
 noncomputable def failProb (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
@@ -501,19 +521,19 @@ theorem isQueryBoundP_liftM_coin {α : Type} (oa : ProbComp α) :
       ((isQueryBoundP_query_iff (spec := TouchSpec M R K) _ (.inl n) 0).2 fun h => by
         simp [coinWeight] at h) ih
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_pure {α : Type} (a : α) :
     CoinQB (pure a : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) 0 := by
   intro s
   rw [StateT.run_pure]
   trivial
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_mono {α : Type} {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α}
     {n m : ℕ} (hx : CoinQB x n) (h : n ≤ m) : CoinQB x m :=
   fun s => (hx s).mono h
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_bind {α β : Type}
     {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α}
     {f : α → StateT (FlagState C K) (OracleComp (TouchSpec M R K)) β} {n m : ℕ}
@@ -522,7 +542,7 @@ theorem coinQB_bind {α β : Type}
   rw [StateT.run_bind]
   exact isQueryBoundP_bind (hx s) fun p _ => hf p.1 p.2
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_map {α β : Type} (g : α → β)
     {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α} {n : ℕ} (hx : CoinQB x n) :
     CoinQB (g <$> x) n := by
@@ -530,7 +550,7 @@ theorem coinQB_map {α β : Type} (g : α → β)
   rw [StateT.run_map, ← bind_pure_comp]
   exact isQueryBoundP_bind_le (m := 0) (k := n) (hx s) (fun _ _ => trivial) (by simp)
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_liftProb {α : Type} (oa : ProbComp α) :
     CoinQB (liftM oa : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) 0 := by
   intro s
@@ -541,7 +561,7 @@ theorem coinQB_liftProb {α : Type} (oa : ProbComp α) :
   · intro _
     exact trivial
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_simulateQ {ι₀ : Type} {spec₀ : OracleSpec ι₀} {α : Type}
     (impl : QueryImpl spec₀ (StateT (FlagState C K) (OracleComp (TouchSpec M R K))))
     {oa : OracleComp spec₀ α} {p : ι₀ → Prop} [DecidablePred p] {n : ℕ}
@@ -609,7 +629,7 @@ theorem coinQB_ccaExp (pk : PK)
   refine coinQB_bind (m := qH₂ + qD₂ + 0) (coinQB_liftProb _) fun kRand => ?_
   refine coinQB_bind (m := 0) (hpost _ _) fun b' => coinQB_pure _
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_touchCoin (pk : PK) (sk : SK) (msg : M) :
     CoinQB
       (touchCoin pke pk sk msg : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) R) 1 := by
@@ -618,7 +638,7 @@ theorem coinQB_touchCoin (pk : PK) (sk : SK) (msg : M) :
     ((isQueryBoundP_query_iff (spec := TouchSpec M R K) (fun t => coinWeight t = 1)
       (Sum.inr (Sum.inl msg)) 1).2 fun _ => Nat.one_pos) fun _ _ => trivial
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_keyQuery (msg : M) :
     CoinQB (keyQuery msg : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K) 0 := by
   intro s
@@ -627,7 +647,7 @@ theorem coinQB_keyQuery (msg : M) :
       (Sum.inr (Sum.inr msg)) 0).2 fun h => absurd h (by simp [coinWeight]))
     fun _ => trivial
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem coinQB_touchKey (pk : PK) (sk : SK) (msg : M) :
     CoinQB
       (touchKey pke pk sk msg : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K) 1 := by
@@ -640,7 +660,7 @@ theorem coinQB_touchFallback (c : C) :
   intro s
   exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_coin _) fun ⟨_, _⟩ => trivial
 
-omit [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType R] [SampleableType K] in
 theorem coinQB_touchChal (pk : PK) (sk : SK) :
     CoinQB
       (touchChal pke pk sk : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) (C × K)) 1 := by
@@ -747,7 +767,7 @@ theorem f4a_pure {α : Type} (a : α) (g : M → R) (cc : (M →ₒ R).QueryCach
   simp [fixedTableLoggedRun]
 
 /-- Uniform queries of `TouchSpec`, as calls into the sum spec `unifSpec + (M →ₒ R)`. -/
-@[expose]
+@[expose, simps -isSimp]
 def f4aUniform : QueryImpl unifSpec (OracleComp (unifSpec + (M →ₒ R))) :=
   ⟨fun n => liftM ((unifSpec + (M →ₒ R)).query (Sum.inl n))⟩
 
@@ -767,8 +787,7 @@ theorem f4a_uniformPassive {β : Type} (g : M → R) (oa : ProbComp β) :
     rw [simulateQ_bind, simulateQ_spec_query, fixedTableLoggedRun_bind,
       mem_support_bind_iff] at hw
     obtain ⟨p, hp, hw⟩ := hw
-    rw [show (f4aUniform (M := M) (R := R)) n =
-        liftM ((unifSpec + (M →ₒ R)).query (Sum.inl n)) from rfl,
+    rw [f4aUniform_apply,
       fixedTableLoggedRun_uniformQuery, support_map] at hp
     obtain ⟨u, _, rfl⟩ := hp
     rw [support_map] at hw
@@ -839,7 +858,7 @@ def FlagTrace (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (
         ∃ t ∈ freshKeysOfLog z.1.2, pke.decrypt sk (pke.encrypt pk t (g t)) ≠ some t)
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_pure (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (h : M → K) {α : Type} (a : α) :
     FlagTrace pke pk sk g h (pure a : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) := by
@@ -849,7 +868,7 @@ theorem flagTrace_pure (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (p
   exact ⟨hcc, fun hf => Or.inl hf⟩
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_bind (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (h : M → K) {α β : Type}
     {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α}
@@ -871,7 +890,7 @@ theorem flagTrace_bind (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (p
   · exact Or.inr ⟨t, f4a_memAppendRight ht, hbad⟩
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_map (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (h : M → K) {α β : Type} (f : α → β)
     {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α}
@@ -881,7 +900,7 @@ theorem flagTrace_map (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk
   exact flagTrace_bind pke pk sk g h hx fun a => flagTrace_pure pke pk sk g h (f a)
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_liftM_bind (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) {α β : Type}
     (oc : FlagState C K → ProbComp β)
@@ -909,7 +928,7 @@ theorem flagTrace_liftM_bind (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R
     exact h'
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_liftProb (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) {β : Type} (oa : ProbComp β) :
     FlagTrace pke pk sk g h
@@ -924,7 +943,7 @@ theorem flagTrace_liftProb (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C
       (fun _ _ => rfl) s cc hcc z hz
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem f4a_keyQuery_run_coin (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) (msg : M) :
     FlagTrace pke pk sk g h
@@ -956,13 +975,13 @@ theorem f4a_keyQuery_run_coin (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK 
     exact ⟨⟨msg, g msg⟩, by simp [hlog], rfl⟩
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_touchCoin (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) (msg : M) :
     FlagTrace pke pk sk g h (touchCoin pke pk sk msg) :=
   f4a_keyQuery_run_coin pke pk sk g h msg
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem flagTrace_keyQuery (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) (msg : M) :
     FlagTrace pke pk sk g h
@@ -977,7 +996,7 @@ theorem flagTrace_keyQuery (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C
   exact ⟨hcc, fun hf => Or.inl hf⟩
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_touchKey (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) (msg : M) :
     FlagTrace pke pk sk g h (touchKey pke pk sk msg) :=
@@ -1009,7 +1028,7 @@ theorem flagTrace_touchDecap (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R
     · exact flagTrace_map pke pk sk g h _ (hfb c)
 
 omit [SampleableType K] in
-omit [SampleableType R] in
+omit [DecidableEq C] [SampleableType R] in
 theorem flagTrace_touchChal (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) :
     FlagTrace pke pk sk g h (touchChal pke pk sk) := by
@@ -1036,7 +1055,7 @@ theorem flagTrace_ccaHandler (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R
   · exact hdec c
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 theorem flagTrace_simulateQ (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK)
     (sk : SK) (g : M → R) (h : M → K) {ι : Type} {spec : OracleSpec ι}
     (impl : QueryImpl spec (StateT (FlagState C K) (OracleComp (TouchSpec M R K))))

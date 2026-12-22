@@ -34,7 +34,7 @@ variable {M PK SK R C KPRF K : Type}
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- Touch-tracking state: the lazy `C → K` cache together with the messages touched so far. -/
-abbrev TouchState (M C K : Type) [DecidableEq C] := (C →ₒ K).QueryCache × List M
+abbrev TouchState (M C K : Type) := (C →ₒ K).QueryCache × List M
 
 /-- Lifts a computation on the lazy `C → K` cache to the touch-tracking state. -/
 @[expose]

@@ -113,7 +113,7 @@ namespace JRel
 variable {s : JointState M K C} {T : (C →ₒ K).QueryCache}
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 /-- Outside the touched event, a cached key that is not the challenge key belongs to a message that
 decrypts correctly. -/
 lemma correct (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touched = false)
@@ -125,7 +125,7 @@ lemma correct (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touc
   · exact absurd h hc
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 /-- The key cache at a correctly decrypting message that is not the challenge message agrees with
 the table at its ciphertext. -/
 lemma key_eq (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touched = false)
@@ -143,7 +143,7 @@ lemma key_eq (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touch
   · exact (hR.key x k hk hc).symm
 
 omit [SampleableType K] in
-omit [SampleableType M] [SampleableType R] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] in
 /-- The fallback cache at a ciphertext outside the valid ciphertexts agrees with the table. -/
 lemma fb_eq (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touched = false)
     {c : C} (hc : ∀ x, pke.decrypt sk c = some x → pke.encrypt pk x (g x) ≠ c) :
@@ -159,7 +159,7 @@ lemma fb_eq (hR : JRel pke pk sk g s T) (htb : touchedBad pke pk sk g s.2.touche
         cases hF'
   · exact (hR.fb c k hF).symm
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- The relation survives a log update that keeps the challenge, extends the hashed and
 decapsulated logs, and keeps their invariants. -/
 lemma of_log (hR : JRel pke pk sk g s T) {l' : JointLog M} (hchal : l'.chal = s.2.chal)
@@ -234,7 +234,7 @@ lemma insertKey (hR : JRel pke pk sk g s T) {x : M} (k : K) (hx : s.1.1 x = none
   hashed := hR.hashed
   decapsed := hR.decapsed
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A fresh fallback value at a ciphertext outside the valid ciphertexts, and a fresh table entry
 there, with the same value. -/
 lemma insertFb (hR : JRel pke pk sk g s T) {c : C} (k : K) (hF : s.1.2 c = none)
@@ -270,7 +270,7 @@ lemma insertFb (hR : JRel pke pk sk g s T) {c : C} (k : K) (hF : s.1.2 c = none)
   hashed := hR.hashed
   decapsed := hR.decapsed
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- The challenge: a fresh key at the challenge message, recorded as touched and as the
 challenge. The table is unchanged. -/
 lemma insertChal (hR : JRel pke pk sk g s T) {m : M} (k : K) (hx : s.1.1 m = none)
@@ -346,12 +346,12 @@ section comps
 variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma jCoin_run (x : M) (s : JointState M K C) :
     (jCoin g x).run s = pure (g x, (s.1, { s.2 with touched := x :: s.2.touched })) := by
   simp [jCoin, jointLog_run]
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma jKey_run (x : M) (s : JointState M K C) :
     (jKey x).run s = (fun p => (p.1, ((p.2, s.1.2),
       { s.2 with touched := x :: s.2.touched, hashed := x :: s.2.hashed }))) <$>
@@ -394,13 +394,13 @@ namespace JRel
 variable {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {pk : PK} {sk : SK} {g : M → R}
   {s : JointState M K C} {T : (C →ₒ K).QueryCache}
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma touch (hR : JRel pke pk sk g s T) (x : M) :
     JRel pke pk sk g (s.1, { s.2 with touched := x :: s.2.touched }) T :=
   hR.of_log rfl (fun _ h => h) (fun _ h => h)
     (fun y hy => List.mem_cons_of_mem _ (hR.hashed y hy)) hR.decapsed
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma touchHash (hR : JRel pke pk sk g s T) (x : M) :
     JRel pke pk sk g (s.1, { s.2 with touched := x :: s.2.touched, hashed := x :: s.2.hashed })
       T :=
@@ -410,7 +410,7 @@ lemma touchHash (hR : JRel pke pk sk g s T) (x : M) :
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hR.hashed y hy)) hR.decapsed
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma touchDecap (hR : JRel pke pk sk g s T) {x : M}
     (hx : pke.decrypt sk (pke.encrypt pk x (g x)) = some x) :
     JRel pke pk sk g
@@ -438,7 +438,7 @@ def StepPost (s : JointState M K C) {α : Type} (p₁ : α × JointState M K C)
 
 variable {pke pk sk g}
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma jCoin_step (x : M) (s : JointState M K C) (T : (C →ₒ K).QueryCache)
     (hR : JRel pke pk sk g s T) :
     RelTriple ((jCoin g x).run s) ((pure (g x) : StateT (C →ₒ K).QueryCache ProbComp R).run T)
@@ -514,14 +514,14 @@ namespace Grows
 
 variable {r : JointLog M → JointLog M → Prop} {α β : Type}
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma pure (hr : ∀ l, r l l) (a : α) : Grows (K := K) (C := C) r (Pure.pure a) := by
   intro s z hz
   simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
   subst hz
   exact hr _
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma bind (ht : ∀ l₁ l₂ l₃, r l₁ l₂ → r l₂ l₃ → r l₁ l₃)
     {x : StateT (JointState M K C) ProbComp α} {f : α → StateT (JointState M K C) ProbComp β}
     (hx : Grows r x) (hf : ∀ a, Grows r (f a)) : Grows r (x >>= f) := by
@@ -530,7 +530,7 @@ lemma bind (ht : ∀ l₁ l₂ l₃, r l₁ l₂ → r l₂ l₃ → r l₁ l₃
   obtain ⟨p, hp, hz⟩ := hz
   exact ht _ _ _ (hx s p hp) (hf p.1 p.2 z hz)
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma liftM (hr : ∀ l, r l l) (x : ProbComp α) :
     Grows (K := K) (C := C) r (liftM x : StateT (JointState M K C) ProbComp α) := by
   intro s z hz
@@ -539,14 +539,14 @@ lemma liftM (hr : ∀ l, r l l) (x : ProbComp α) :
   obtain ⟨a, -, rfl⟩ := hz
   exact hr _
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma seqRight (ht : ∀ l₁ l₂ l₃, r l₁ l₂ → r l₂ l₃ → r l₁ l₃)
     {x : StateT (JointState M K C) ProbComp α} {y : StateT (JointState M K C) ProbComp β}
     (hx : Grows r x) (hy : Grows r y) : Grows r (x *> y) := by
   rw [seqRight_eq_bind]
   exact hx.bind ht fun _ => hy
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma simulateQ (hr : ∀ l, r l l) (ht : ∀ l₁ l₂ l₃, r l₁ l₂ → r l₂ l₃ → r l₁ l₃)
     {ι : Type} {spec : OracleSpec ι} {impl : QueryImpl spec (StateT (JointState M K C) ProbComp)}
     (h : ∀ t, Grows r (impl t)) (oa : OracleComp spec α) : Grows r (simulateQ impl oa) := by
@@ -589,7 +589,7 @@ lemma jointFlags_bad_of_logExt (pk : PK) (sk : SK) (g : M → R) {l l' : JointLo
     · exact Or.inl (h.2.1 m hb)
     · exact Or.inr (h.2.2.1 m hb)
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma log_of_mem_support_map {α β : Type} (r : JointLog M → JointLog M → Prop)
     (A : ProbComp α) (f : α → β × JointState M K C) (s : JointState M K C)
     (h : ∀ a, r s.2 (f a).2.2) : ∀ z ∈ support (f <$> A), r s.2 z.2.2 := by
@@ -602,14 +602,14 @@ namespace Grows
 
 variable {r : JointLog M → JointLog M → Prop} {α β : Type}
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma map (hr : ∀ l, r l l) (ht : ∀ l₁ l₂ l₃, r l₁ l₂ → r l₂ l₃ → r l₁ l₃)
     {x : StateT (JointState M K C) ProbComp α} (f : α → β) (hx : Grows r x) :
     Grows r (f <$> x) := by
   rw [map_eq_bind_pure_comp]
   exact hx.bind ht fun a => Grows.pure hr _
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma jointLog {f : JointLog M → JointLog M} (hf : ∀ l, r l (f l)) :
     Grows (K := K) (C := C) r (jointLog f) := by
   intro s z hz
@@ -617,20 +617,20 @@ lemma jointLog {f : JointLog M → JointLog M} (hf : ∀ l, r l (f l)) :
   subst hz
   exact hf _
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma jointKeyRead (hr : ∀ l, r l l) (x : M) : Grows (C := C) r (jointKeyRead (K := K) x) :=
   fun s => by
     rw [jointKeyRead_run]
     exact log_of_mem_support_map r _ _ s fun _ => hr _
 
-omit [SampleableType M] in
+omit [DecidableEq M] [SampleableType M] in
 lemma jointFallback (hr : ∀ l, r l l) (c : C) :
     Grows (M := M) r (jointFallback (K := K) c) :=
   fun s => by
     rw [jointFallback_run]
     exact log_of_mem_support_map r _ _ s fun _ => hr _
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma ite (c : Prop) [Decidable c] {x y : StateT (JointState M K C) ProbComp α}
     (hx : c → Grows r x) (hy : ¬c → Grows r y) : Grows r (if c then x else y) := by
   split_ifs with h
@@ -644,14 +644,14 @@ section grows
 variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
 omit [SampleableType R] in
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma grows_jCoin (x : M) : Grows LogExt (jCoin (K := K) (C := C) g x) := by
   unfold jCoin
   refine Grows.seqRight (r := LogExt) LogExt.trans' ?_ (Grows.pure LogExt.refl _)
   exact Grows.jointLog fun l => ⟨fun _ h => List.mem_cons_of_mem _ h, fun _ h => h,
     fun _ h => h, rfl⟩
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma grows_jKey (x : M) : Grows LogExt (jKey (K := K) (C := C) x) := by
   unfold jKey
   refine Grows.seqRight (r := LogExt) LogExt.trans' ?_ (Grows.jointKeyRead LogExt.refl x)
@@ -688,7 +688,7 @@ lemma grows_handler {dec : C → StateT (JointState M K C) ProbComp (Option K)}
 
 end grows
 
-omit [SampleableType M] [SampleableType K] in
+omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma Grows.mono {α : Type} {r r' : JointLog M → JointLog M → Prop}
     {x : StateT (JointState M K C) ProbComp α} (hx : Grows r x) (h : ∀ l l', r l l' → r' l l') :
     Grows r' x :=
@@ -727,7 +727,7 @@ def ChalPost (p₁ : (C × K) × JointState M K C) (p₂ : (C × K) × (C →ₒ
     (p₁.1 = p₂.1 ∧ JRel pke pk sk g p₁.2 p₂.2 ∧
       ∃ m, p₁.2.2.chal = some m ∧ p₁.1.1 = pke.encrypt pk m (g m))
 
-omit [SampleableType M] in
+omit [DecidableEq C] [SampleableType M] in
 lemma jointLog_keyRead_run (f : JointLog M → JointLog M) (x : M) (s : JointState M K C) :
     (jointLog f *> jointKeyRead x).run s = (fun p => (p.1, ((p.2, s.1.2), f s.2))) <$>
       ((M →ₒ K).randomOracle x).run s.1.1 := by
@@ -735,7 +735,7 @@ lemma jointLog_keyRead_run (f : JointLog M → JointLog M) (x : M) (s : JointSta
 
 variable {pke pk sk g}
 
-omit [SampleableType R] in
+omit [DecidableEq C] [SampleableType R] in
 lemma chal_step (s : JointState M K C) (T : (C →ₒ K).QueryCache)
     (hpre : touchedBad pke pk sk g s.2.touched = true ∨
       (JRel pke pk sk g s T ∧ s.2.chal = none)) :
@@ -814,7 +814,7 @@ section assembly
 
 variable {pk : PK} {sk : SK} {g : M → R}
 
-omit [SampleableType R] in
+omit [DecidableEq C] [SampleableType R] in
 lemma grows_jChal : Grows TouchSub (jChal (K := K) (C := C) pke pk g) := by
   unfold jChal encChal
   refine Grows.bind TouchSub.trans' (Grows.liftM TouchSub.refl _) fun msg => ?_

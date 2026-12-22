@@ -88,7 +88,7 @@ sample `ProbComp`. The games differ only in the handlers: the coin oracle `coin`
 /-- Handler for the oracles of `IND_CCA_oracleSpec (uKEM pke prf)` in a monad `m`. Uniform queries
 are sampled, coin and key queries are answered by `coin` and `hk`, and decapsulation by `dec`. -/
 @[expose]
-noncomputable def ccaHandler {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
+noncomputable def ccaHandler {m : Type → Type} [MonadLiftT ProbComp m]
     (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
     QueryImpl (IND_CCA_oracleSpec (uKEM pke prf)) m :=
   let unifH : QueryImpl unifSpec m :=
