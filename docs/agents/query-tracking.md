@@ -223,6 +223,15 @@ the run has no entry for the query. Then
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
 
+### Charging pairs at a stopping time
+
+For a finite random oracle, `OracleComp.prEvent_randomOracle_collision_le_expected_pairs`
+bounds the collision probability by the expectation of `K.choose 2 / |R|`, where
+`K` is the final number of occupied keys and `R` the reply type. Each miss adds
+one pair with each previous distinct key. The client may stop based on the new reply.
+`OracleComp.prEvent_randomOracle_collision_le_choose` takes a bound on `K` on the
+support of the final run.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
