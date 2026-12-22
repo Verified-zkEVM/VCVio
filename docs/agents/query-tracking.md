@@ -201,6 +201,15 @@ The footprint theorem charges the caller for the calls it made on the particular
 For the meter that counts individual keys forwarded by a memoizing handler, see
 [PolyFun's cache-meter law](https://github.com/Verified-zkEVM/PolyFun/pull/499).
 
+### Charging pairs at a stopping time
+
+For a finite random oracle, `OracleComp.prEvent_randomOracle_collision_le_expected_pairs`
+bounds the collision probability by the expectation of `K.choose 2 / |R|`, where
+`K` is the final number of occupied keys and `R` the reply type. Each miss adds
+one pair with each previous distinct key. The client may stop based on the new reply.
+`OracleComp.prEvent_randomOracle_collision_le_choose` takes a bound on `K` on the
+support of the final run.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
@@ -222,15 +231,6 @@ the run has no entry for the query. Then
 [`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
-
-### Charging pairs at a stopping time
-
-For a finite random oracle, `OracleComp.prEvent_randomOracle_collision_le_expected_pairs`
-bounds the collision probability by the expectation of `K.choose 2 / |R|`, where
-`K` is the final number of occupied keys and `R` the reply type. Each miss adds
-one pair with each previous distinct key. The client may stop based on the new reply.
-`OracleComp.prEvent_randomOracle_collision_le_choose` takes a bound on `K` on the
-support of the final run.
 
 ## Input Routing and Domain Separation
 
