@@ -17,7 +17,8 @@ For one coefficient `i`, the decryption noise of `NoiseIdentity` is
 
 `N_i = (eᵀy)_i + e₂,i + ε_v,i − (sᵀe₁)_i − (sᵀε_u)_i`,
 
-a sum over `Z_q` of `2·k·n + 1` independent product or sum terms, where `n = 256`:
+which the model treats as a sum over `Z_q` of `2·k·n + 1` independent product or sum terms, where
+`n = 256`:
 
 * `e_j · y_j` (negacyclic products of two CBD polynomials, `k·n` of them);
 * `s_j · (−(e₁,j + ε_u,j))` (`k·n` of them, the minus sign of `−sᵀe₁ − sᵀε_u` carried by the
