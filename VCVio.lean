@@ -112,6 +112,7 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HopPrf
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HopSimulation
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HopSimulationHandlers
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.LazyGames
+public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Phase
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.QueryBound
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Reductions
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Security
