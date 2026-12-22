@@ -10,7 +10,7 @@ public import VCVio.CryptoFoundations.AsymmEncAlg.Defs
 public import VCVio.CryptoFoundations.SecExp.Measure
 
 /-!
-# Pseudorandom ciphertexts under chosen-plaintext attack
+# Pseudorandom ciphertexts of uniform messages (PR-CPA)
 
 This file defines the PR-CPA notion of an explicit-coins public-key encryption scheme. Its
 advantage measures how well a distinguisher tells an honest encryption of a uniform message under
