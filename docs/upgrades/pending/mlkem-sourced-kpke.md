@@ -6,22 +6,29 @@ The Module-LWE hops of the ML-KEM K-PKE are now parametrized by the source of th
 `MLKEM.idealKPKE` is the instance with `Pub = TqMatrix params.k params.k` and `matrix = id`, so it
 keeps the uniform matrix of the ideal K-PKE.
 
-The reduction definitions take the matrix source as an explicit argument before the adversary:
+The reduction bodies and the game lemmas of the ideal K-PKE move to the `MLKEM.sourcedKPKE`
+namespace, where they hold for every matrix source:
 
-- `MLKEM.sourcedKPKE.keysReduction`, `MLKEM.sourcedKPKE.encReduction`
-- `MLKEM.sourcedKPKE.keysReductionBody`, `MLKEM.sourcedKPKE.encReductionBody`
-- `MLKEM.sourcedKPKE.keysReductionChallenge`
+- `MLKEM.idealKPKE.keysReductionChallenge` and `MLKEM.idealKPKE.keysReductionBody` are
+  `MLKEM.sourcedKPKE.keysReductionChallenge` and `MLKEM.sourcedKPKE.keysReductionBody`. They take
+  `params ring encoding` explicitly and the matrix source `matrix` before `chooseMessages`, whose
+  public key is `Pub × encoding.EncodedTHat`.
+- `MLKEM.idealKPKE.encReductionBody` is `MLKEM.sourcedKPKE.encReductionBody`, with the public
+  value type `Pub` in place of the matrix.
+- `MLKEM.idealKPKE.evalDist_IND_CPA_OneTime_Game_eq_realExperiment_keysReduction`,
+  `MLKEM.idealKPKE.evalDist_randomExperiment_keysReduction_eq_realExperiment_encReduction` and
+  `MLKEM.idealKPKE.evalDist_randomExperiment_encReduction_apply_true` are the lemmas of the same
+  names in `MLKEM.sourcedKPKE`, stated for the matrix source `matrix`.
 
-The one-time and summed IND-CPA bounds are stated for every matrix source:
+`MLKEM.idealKPKE.keysReduction`, `MLKEM.idealKPKE.encReduction`,
+`MLKEM.idealKPKE.IND_CPA_OneTime_Advantage_le` and `MLKEM.idealKPKE.IND_CPA_Advantage_le_sum` keep
+their names and statements; they are the `sourcedKPKE` results at the identity matrix source.
 
-- `MLKEM.sourcedKPKE.IND_CPA_OneTime_Advantage_le`
-- `MLKEM.sourcedKPKE.IND_CPA_Advantage_le_sum`
-
-Code that used the ideal K-PKE reductions passes the identity matrix source explicitly:
+A call of a moved definition passes the identity matrix source:
 
 ```lean
 -- before
-MLKEM.idealKPKE.keysReduction params ring encoding adv
+MLKEM.idealKPKE.keysReductionBody ring chooseMessages coin noise distinguish
 -- after
-MLKEM.sourcedKPKE.keysReduction params ring encoding id adv
+MLKEM.sourcedKPKE.keysReductionBody params ring encoding id chooseMessages coin noise distinguish
 ```
