@@ -50,13 +50,13 @@ end Handlers
 
 section Naturality
 
-variable {M PK SK R C K KPRF : Type} [DecidableEq M] [DecidableEq C] [SampleableType M]
-  [SampleableType R] [SampleableType K]
+variable {M PK SK R C K KPRF : Type} [DecidableEq M] [DecidableEq C]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- The G2 run of `ccaExp` with the handlers of `hashedG2Trace`, over `ProbComp`. -/
 @[expose]
-noncomputable def g2Exp (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (g : M → R)
+noncomputable def g2Exp [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (g : M → R)
     (cStar : C) : StateT (OwState M C K) ProbComp Bool :=
   ccaExp (m := StateT (OwState M C K) ProbComp) pk
     (fun msg => do
@@ -72,7 +72,8 @@ noncomputable def g2Exp (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (g : 
 
 /-- The G2 guess: the first logged message that the decryption table accepts against `cStar`. -/
 @[expose]
-noncomputable def g2Guess (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (sk : SK)
+noncomputable def g2Guess [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (sk : SK)
     (g : M → R) (cStar : C) : ProbComp (Option M) := do
   let p ← (g2Exp adv pk g cStar).run ((∅ : (C →ₒ K).QueryCache), ([] : List M))
   pure (p.2.2.find? fun msg => decide (TTransform.tableDecrypt pke pk sk g cStar = some msg))
@@ -91,7 +92,6 @@ noncomputable def owHom (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
     StateT (OwState M C K) (OracleComp (OwSpec pke)) →ᵐ StateT (OwState M C K) ProbComp :=
   StateT.mapHom (simulateQ' (owImpl (pke := pke) g pk sk cStar))
 
-omit [SampleableType M] [SampleableType R] in
 lemma simulateQ_owImpl_liftComp_oracle (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α : Type}
     (oa : OracleComp (TTransform.oracleSpec M R) α) :
     simulateQ (owImpl (pke := pke) g pk sk cStar) (OracleComp.liftComp oa (OwSpec pke)) =
@@ -102,14 +102,12 @@ lemma simulateQ_owImpl_liftComp_oracle (g : M → R) (pk : PK) (sk : SK) (cStar 
     simp [owImpl, OW_PCVA_queryImpl]
   exact QueryImpl.simulateQ_liftComp_left_eq_of_apply _ _ hinl oa
 
-omit [SampleableType M] [SampleableType R] in
 lemma simulateQ_owImpl_liftM_oracle (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α : Type}
     (oa : OracleComp (TTransform.oracleSpec M R) α) :
     simulateQ (owImpl (pke := pke) g pk sk cStar) (liftM oa : OracleComp (OwSpec pke) α) =
       simulateQ (TTransform.tableImpl g) oa :=
   simulateQ_owImpl_liftComp_oracle g pk sk cStar oa
 
-omit [SampleableType M] [SampleableType R] in
 lemma simulateQ_owImpl_liftM (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α : Type}
     (x : ProbComp α) :
     simulateQ (owImpl (pke := pke) g pk sk cStar) (liftM x : OracleComp (OwSpec pke) α) = x := by
@@ -119,7 +117,6 @@ lemma simulateQ_owImpl_liftM (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α :
   rw [e, simulateQ_owImpl_liftComp_oracle]
   exact simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn (spec := M →ₒ R) g) x
 
-omit [SampleableType M] [SampleableType R] in
 lemma simulateQ_owImpl_check (g : M → R) (pk : PK) (sk : SK) (cStar : C) (msg : M) :
     simulateQ (owImpl (pke := pke) g pk sk cStar)
       ((OwSpec pke).query (.inr (.inl (cStar, msg)))) =
@@ -139,7 +136,6 @@ lemma findM?_cons_eq {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
   funext b
   cases b <;> simp
 
-omit [SampleableType M] [SampleableType R] in
 lemma simulateQ_findM_check (g : M → R) (pk : PK) (sk : SK) (cStar : C) (L : List M) :
     simulateQ (owImpl (pke := pke) g pk sk cStar)
       (L.findM? fun msg => (OwSpec pke).query (.inr (.inl (cStar, msg)))) =
@@ -154,13 +150,12 @@ lemma simulateQ_findM_check (g : M → R) (pk : PK) (sk : SK) (cStar : C) (L : L
     · simp only [h, decide_false, List.find?]
       simpa using ih
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
+omit [DecidableEq M] in
 lemma run_liftM_liftM_stateT {σ α : Type} (x : ProbComp α) (s : σ) :
     (liftM (liftM x : StateT σ (OracleComp unifSpec) α) :
       StateT σ (OracleComp (OwSpec pke)) α).run s =
       liftM ((liftM x : StateT σ (OracleComp unifSpec) α).run s) := rfl
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma owHom_liftM (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α : Type} (x : ProbComp α) :
     owHom (pke := pke) g pk sk cStar
       (liftM x : StateT (OwState M C K) (OracleComp (OwSpec pke)) α) = liftM x := by
@@ -173,14 +168,12 @@ lemma owHom_liftM (g : M → R) (pk : PK) (sk : SK) (cStar : C) {α : Type} (x :
   rw [run_liftM_liftM_stateT]
   simp [simulateQ_owImpl_liftM]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma owHom_logMsg (g : M → R) (pk : PK) (sk : SK) (cStar : C) (msg : M) :
     owHom (pke := pke) (K := K) g pk sk cStar (logMsg (K := K) pke msg) = g2Log (K := K) msg := by
   apply StateT.ext
   intro s
   simp [owHom, logMsg, g2Log]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma owHom_coinQuery (g : M → R) (pk : PK) (sk : SK) (cStar : C) (msg : M) :
     owHom (pke := pke) g pk sk cStar
       (liftM (coinQuery pke msg) : StateT (OwState M C K) (OracleComp (OwSpec pke)) R) =
@@ -195,7 +188,6 @@ lemma owHom_coinQuery (g : M → R) (pk : PK) (sk : SK) (cStar : C) (msg : M) :
       (TTransform.simulateQ_tableImpl_hash g msg)
   simp [owHom, simulateQ_map, hcoin]
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma owHom_lazyLog (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     (x : StateT (C →ₒ K).QueryCache ProbComp K) :
     owHom (pke := pke) g pk sk cStar (lazyLog pke x) = g2Lazy x := by
@@ -208,7 +200,8 @@ lemma owHom_lazyLog (g : M → R) (pk : PK) (sk : SK) (cStar : C)
   rw [simulateQ_map, simulateQ_owImpl_liftM]
 
 /-- The `ccaExp` run of `owPcaReduction`, mapped to `ProbComp`, is the G2 run. -/
-lemma owHom_ccaExp (g : M → R) (pk : PK) (sk : SK) (cStar : C)
+lemma owHom_ccaExp [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     owHom (pke := pke) g pk sk cStar
       (ccaExp (m := StateT (OwState M C K) (OracleComp (OwSpec pke))) pk
@@ -231,7 +224,8 @@ lemma owHom_ccaExp (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     owHom_lazyLog, MonadHom.mmap_map, pure_bind]
 
 /-- Simulating the body of `owPcaReduction` gives the G2 run followed by the `find?` outcome. -/
-lemma simulateQ_owPca (g : M → R) (pk : PK) (sk : SK) (cStar : C)
+lemma simulateQ_owPca [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     simulateQ (owImpl (pke := pke) g pk sk cStar) (owPcaReduction adv pk cStar) =
       (g2Exp adv pk g cStar).run ((∅ : (C →ₒ K).QueryCache), ([] : List M)) >>= fun p =>
@@ -251,7 +245,8 @@ lemma simulateQ_owPca (g : M → R) (pk : PK) (sk : SK) (cStar : C)
   cases o <;> simp [simulateQ_owImpl_liftM]
 
 /-- The table game is the `owImpl` run of `owPcaReduction`, with the unit state appended. -/
-lemma realTableRun_eq_owImpl (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
+lemma realTableRun_eq_owImpl [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
     (m : M) :
     TTransform.realTableRun pke (owPcaReduction adv) g ks m =
       (fun a => (a, ())) <$> simulateQ (owImpl (pke := pke) g ks.1 ks.2 (pke.encrypt ks.1 m (g m)))
@@ -262,7 +257,8 @@ lemma realTableRun_eq_owImpl (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK �
   exact QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => rfl) _
 
 /-- The pointwise handler step: the G2 guess is at most the table-game output. -/
-theorem prEvent_g2Guess_le (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
+theorem prEvent_g2Guess_le [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
     (m : M) :
     Pr{let x ← g2Guess adv ks.1 ks.2 g (pke.encrypt ks.1 m (g m))}[x = some m] ≤
       Pr{let z ← TTransform.realTableRun pke (owPcaReduction adv) g ks m}[z.1 = m] := by

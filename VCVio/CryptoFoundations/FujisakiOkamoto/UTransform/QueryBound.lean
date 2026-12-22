@@ -24,10 +24,9 @@ open KEMScheme PRFScheme
 namespace FujisakiOkamoto.UTransformSecurity
 
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+  [DecidableEq C]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
 /-- A probabilistic computation lifted into the OW-PCVA oracle monad makes no query to any oracle
 except uniform sampling, so every predicate false on uniform indices has bound `0`. -/
 theorem isQueryBoundP_liftM_prob {α : Type} (p : (OwSpec (pke := pke)).Domain → Prop)
@@ -53,7 +52,6 @@ def LogBound {α : Type} (x : StateT (OwState M C K) (OracleComp (OwSpec (pke :=
     ∀ z ∈ support (x.run s), z.2.2.length ≤ s.2.length + k
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.pure' {α : Type} (a : α) (n : ℕ) :
     LogBound (pure a : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α) n n := by
   intro s
@@ -66,7 +64,6 @@ theorem LogBound.pure' {α : Type} (a : α) (n : ℕ) :
     simp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.bind {α β : Type}
     {x : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α}
     {f : α → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) β}
@@ -87,7 +84,6 @@ theorem LogBound.bind {α β : Type}
     omega
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.mono {α : Type}
     {x : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α}
     {n k n' k' : ℕ} (hx : LogBound x n k) (hn : n ≤ n') (hk : k ≤ k') :
@@ -99,9 +95,7 @@ theorem LogBound.mono {α : Type}
   have := h3 z hz
   omega
 
-
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.lazyLog (x : StateT (C →ₒ K).QueryCache ProbComp K) :
     LogBound (FujisakiOkamoto.UTransformSecurity.lazyLog pke x) 0 0 := by
   intro s
@@ -120,7 +114,6 @@ theorem LogBound.lazyLog (x : StateT (C →ₒ K).QueryCache ProbComp K) :
     simp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.map {α β : Type}
     {x : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α}
     {n k : ℕ} (f : α → β) (hx : LogBound x n k) : LogBound (f <$> x) n k := by
@@ -134,7 +127,6 @@ theorem LogBound.map {α β : Type}
   exact h3 p hp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.logMsg (msg : M) :
     LogBound (FujisakiOkamoto.UTransformSecurity.logMsg pke msg :
       StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) Unit) 0 1 := by
@@ -149,7 +141,6 @@ theorem LogBound.logMsg (msg : M) :
   simp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
 theorem coinQuery_isCoin (msg : M) :
     IsQueryBoundP (FujisakiOkamoto.UTransformSecurity.coinQuery pke msg)
       (fun t => t matches .inl (.inr _)) 1 := by
@@ -162,7 +153,6 @@ theorem coinQuery_isCoin (msg : M) :
     (hpq := fun t => by rcases t with _ | _ <;> simp [SubSpec.onQuery])
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
 theorem coinQuery_isRej (msg : M) :
     IsQueryBoundP (FujisakiOkamoto.UTransformSecurity.coinQuery pke msg)
       (fun t => t matches .inr _) 0 := by
@@ -173,7 +163,6 @@ theorem coinQuery_isRej (msg : M) :
     (hpq := fun t => by simp [SubSpec.onQuery])
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.liftCoin (msg : M) :
     LogBound (liftM (FujisakiOkamoto.UTransformSecurity.coinQuery pke msg) :
       StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R) 1 0 := by
@@ -194,7 +183,6 @@ theorem LogBound.liftCoin (msg : M) :
     simp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem LogBound.liftProb {α : Type} (oa : ProbComp α) :
     LogBound (liftM oa : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α) 0 0 := by
   intro s
@@ -217,7 +205,6 @@ theorem LogBound.liftProb {α : Type} (oa : ProbComp α) :
     simp
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 theorem logBound_step {α β : Type}
     {x : StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) β}
     {f : β → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) α}
@@ -226,7 +213,9 @@ theorem logBound_step {α β : Type}
   (LogBound.bind hx hf).mono hn hn
 
 open scoped Classical in
-theorem simulateQ_ccaHandler_logBound {α : Type}
+theorem simulateQ_ccaHandler_logBound
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    {α : Type}
     (coin : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R)
     (hk : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) K)
     (dec : C → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) (Option K))
@@ -255,7 +244,7 @@ theorem simulateQ_ccaHandler_logBound {α : Type}
     · exact logBound_step (m := n) (hdec c) (fun a => ih a n (by simpa using hn'.2 a)) (by omega)
 
 open scoped Classical in
-theorem ccaExp_logBound
+theorem ccaExp_logBound [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
     (coin : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R)
     (hk : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) K)
     (dec : C → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) (Option K))
@@ -287,7 +276,6 @@ theorem ccaExp_logBound
       (hpost st cStar (if b then kReal else kRand)).1)
     (fun b' => LogBound.pure' _ 0) (by omega)
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
 theorem isQueryBoundP_findM (p : (OwSpec (pke := pke)).Domain → Prop) [DecidablePred p] {c : ℕ}
     (f : M → OracleComp (OwSpec (pke := pke)) Bool)
     (hf : ∀ msg, IsQueryBoundP (f msg) p c) (l : List M) :
@@ -311,10 +299,10 @@ theorem isQueryBoundP_findM (p : (OwSpec (pke := pke)).Domain → Prop) [Decidab
         OracleComp (OwSpec (pke := pke)) (Option M)) p 0 by simp).mono (Nat.zero_le _)
 
 open scoped Classical in
-omit [DecidableEq M] [SampleableType R] in
 /-- A `findM?` over a list of messages, where each query is `p`-bounded by `c`, makes at most
 `c` times the list length `p`-queries, then the final uniform sample or the accepted message. -/
-theorem isQueryBoundP_owTail (p : (OwSpec (pke := pke)).Domain → Prop) [DecidablePred p] {c : ℕ}
+theorem isQueryBoundP_owTail [SampleableType M]
+    (p : (OwSpec (pke := pke)).Domain → Prop) [DecidablePred p] {c : ℕ}
     (hpU : ∀ n, ¬ p (.inl (.inl n))) (f : M → OracleComp (OwSpec (pke := pke)) Bool)
     (hf : ∀ msg, IsQueryBoundP (f msg) p c) (l : List M) :
     IsQueryBoundP (do
@@ -334,7 +322,8 @@ theorem isQueryBoundP_owTail (p : (OwSpec (pke := pke)).Domain → Prop) [Decida
 /-- The body of the OW-PCVA reduction, with its coin, key, decapsulation and challenge handlers
 given as parameters. It is definitionally the body of `owPcaReduction`. -/
 @[expose]
-noncomputable def owPcaBody (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (cStar : C)
+noncomputable def owPcaBody [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (cStar : C)
     (coin : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R)
     (hk : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) K)
     (dec : C → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) (Option K))
@@ -348,7 +337,8 @@ noncomputable def owPcaBody (adv : IND_CCA_Adversary (uKEM pke prf)) (pk : PK) (
   | none => liftM ($ᵗ M : ProbComp M)
 
 open scoped Classical in
-theorem owPcaBody_bounds (adv : IND_CCA_Adversary (uKEM pke prf)) {qH₁ qD₁ qH₂ qD₂ : ℕ}
+theorem owPcaBody_bounds [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) {qH₁ qD₁ qH₂ qD₂ : ℕ}
     (hq : IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) (pk : PK) (cStar : C)
     {coin : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) R}
     {hk : M → StateT (OwState M C K) (OracleComp (OwSpec (pke := pke))) K}
@@ -414,7 +404,9 @@ theorem owPcaBody_bounds (adv : IND_CCA_Adversary (uKEM pke prf)) {qH₁ qD₁ q
 
 /-- The OW-PCVA reduction uses one coin-oracle query per hash query of the IND-CCA adversary, and
 one plaintext-checking query per hash query, with no validity queries. -/
-theorem owPcaReduction_makesAtMostQueries {qH₁ qD₁ qH₂ qD₂ : ℕ}
+theorem owPcaReduction_makesAtMostQueries
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    {qH₁ qD₁ qH₂ qD₂ : ℕ}
     (adv : IND_CCA_Adversary (uKEM pke prf))
     (hq : IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) :
     TTransform.OW_PCVA_Adversary.MakesAtMostQueries (owPcaReduction adv)

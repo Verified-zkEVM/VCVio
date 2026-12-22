@@ -56,7 +56,7 @@ noncomputable def uKEM {M PK SK R C KPRF K : Type}
   UTransform (m := OracleComp (uSpec M R K)) pke (fun m _ => m) (implicitRejection prf)
 
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+  [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- The hash oracles of `uSpec M R K` answered from the eager coin table `g : M → R` and key table
@@ -69,13 +69,15 @@ noncomputable def tableImpl (g : M → R) (h : M → K) : QueryImpl (uSpec M R K
 /-- The IND-CCA game of `uKEM pke prf` against the fixed hash tables `g` and `h`. The game is
 run to completion by `tableImpl g h`, so the result is a `ProbComp Bool`. -/
 @[expose]
-noncomputable def realTableGame (adv : IND_CCA_Adversary (uKEM pke prf)) (g : M → R) (h : M → K) :
+noncomputable def realTableGame [SampleableType M]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (g : M → R) (h : M → K) :
     ProbComp Bool :=
   simulateQ (tableImpl g h) (IND_CCA_Game (kem := uKEM pke prf) UTransform.runtime adv)
 
 /-- The bias of the table-level IND-CCA game with uniform coin and key tables. -/
 @[expose]
-noncomputable def realTableBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
+noncomputable def realTableBias [SampleableType M]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) : ℝ≥0∞ :=
   (𝒟[do let g ← $ᵗ (M → R); let h ← $ᵗ (M → K); realTableGame adv g h]).boolBias
 
 /-! ## Parametric IND-CCA experiment
@@ -88,7 +90,7 @@ sample `ProbComp`. The games differ only in the handlers: the coin oracle `coin`
 /-- Handler for the oracles of `IND_CCA_oracleSpec (uKEM pke prf)` in a monad `m`. Uniform queries
 are sampled, coin and key queries are answered by `coin` and `hk`, and decapsulation by `dec`. -/
 @[expose]
-noncomputable def ccaHandler {m : Type → Type} [MonadLiftT ProbComp m]
+noncomputable def ccaHandler [SampleableType M] {m : Type → Type} [MonadLiftT ProbComp m]
     (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
     QueryImpl (IND_CCA_oracleSpec (uKEM pke prf)) m :=
   let unifH : QueryImpl unifSpec m :=
@@ -101,7 +103,7 @@ noncomputable def ccaHandler {m : Type → Type} [MonadLiftT ProbComp m]
 /-- The challenge pair of the IND-CCA game. A uniform message `msg` is encrypted under the coins
 `g msg`, and the challenge key is `chalKey msg c` for the ciphertext `c`. -/
 @[expose]
-noncomputable def encChal {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
+noncomputable def encChal [SampleableType M] {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R)
     (chalKey : M → C → m K) : m (C × K) := do
   let msg ← ($ᵗ M : ProbComp M)
@@ -124,7 +126,7 @@ noncomputable def decapsOf {m : Type → Type} [Monad m]
 decapsulation `dec`, and challenge pair `chal`. The post-challenge phase refuses the challenge
 ciphertext. -/
 @[expose]
-noncomputable def ccaExp {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
+noncomputable def ccaExp [SampleableType M] {m : Type → Type} [Monad m] [MonadLiftT ProbComp m]
     (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) (chal : m (C × K))
     (adv : IND_CCA_Adversary (uKEM pke prf)) : m Bool := do
   let st ← simulateQ (ccaHandler coin hk dec) (adv.preChallenge pk)
@@ -155,14 +157,13 @@ noncomputable def tableEquiv :
     funext t
     cases t <;> rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
+omit [DecidableEq M] [SampleableType R] [SampleableType K] in
 lemma tableEquiv_ofFn (g : M → R) (h : M → K) :
     QueryImpl.ofFn (spec := (M →ₒ R) + (M →ₒ K)) (tableEquiv (g, h)) =
       QueryImpl.add (QueryImpl.ofFn (spec := M →ₒ R) g) (QueryImpl.ofFn (spec := M →ₒ K) h) := by
   ext t
   cases t <;> rfl
 
-omit [SampleableType M] in
 lemma evalDist_romImpl_run'_eq_table [Fintype M]
     (oa : OracleComp (unifSpec + ((M →ₒ R) + (M →ₒ K))) Bool) :
     𝒟[(simulateQ ((M →ₒ R) + (M →ₒ K)).romImpl oa).run' ∅] =
@@ -180,7 +181,6 @@ lemma evalDist_romImpl_run'_eq_table [Fintype M]
   rw [hs, SampleableType.uniformSample_prod_eq_bind]
   simp [bind_assoc, tableImpl, tableEquiv_ofFn]
 
-omit [SampleableType M] in
 lemma coin_run_eq_parallel (t : M) (p : (M →ₒ R).QueryCache × (M →ₒ K).QueryCache) :
     (UTransform.coinOracleImpl (M := M) (R := R) (KD := M) (K := K) t).run p =
       (QueryImpl.parallelStateT (M →ₒ R).randomOracle (M →ₒ K).randomOracle (Sum.inl t)).run p := by
@@ -189,7 +189,6 @@ lemma coin_run_eq_parallel (t : M) (p : (M →ₒ R).QueryCache × (M →ₒ K).
   · simp [UTransform.coinOracleImpl, QueryImpl.parallelStateT, hc]
   · simp [UTransform.coinOracleImpl, QueryImpl.parallelStateT, hc]
 
-omit [SampleableType M] in
 lemma key_run_eq_parallel (t : M) (p : (M →ₒ R).QueryCache × (M →ₒ K).QueryCache) :
     (UTransform.keyOracleImpl (M := M) (R := R) (KD := M) (K := K) t).run p =
       (QueryImpl.parallelStateT (M →ₒ R).randomOracle (M →ₒ K).randomOracle (Sum.inr t)).run p := by
@@ -198,7 +197,6 @@ lemma key_run_eq_parallel (t : M) (p : (M →ₒ R).QueryCache × (M →ₒ K).Q
   · simp [UTransform.keyOracleImpl, QueryImpl.parallelStateT, hc]
   · simp [UTransform.keyOracleImpl, QueryImpl.parallelStateT, hc]
 
-omit [SampleableType M] in
 lemma queryImpl_eq_parallel :
     (UTransform.queryImpl (M := M) (R := R) (KD := M) (K := K)) =
       QueryImpl.parallelStateT (M →ₒ R).randomOracle (M →ₒ K).randomOracle := by
@@ -207,7 +205,6 @@ lemma queryImpl_eq_parallel :
   | inl m => exact coin_run_eq_parallel m p
   | inr m => exact key_run_eq_parallel m p
 
-omit [SampleableType M] in
 lemma evalDist_pair_run' (G : OracleComp (unifSpec + ((M →ₒ R) + (M →ₒ K))) Bool) :
     𝒟[(simulateQ ((QueryImpl.ofLift unifSpec ProbComp).liftTarget
         (StateT ((M →ₒ R).QueryCache × (M →ₒ K).QueryCache) ProbComp) +
@@ -241,7 +238,8 @@ the merged cache on `M ⊕ M` is the single random oracle of the sum spec (`eval
 That single random oracle, run from an empty cache, has the law of a uniform total table on
 `M ⊕ M` (`OracleComp.evalDist_simulateQ_romImpl_run'_eq_completeTable`), which is a uniform pair
 of tables (`evalDist_romImpl_run'_eq_table`). -/
-theorem IND_CCA_Advantage_eq_realTableBias [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem IND_CCA_Advantage_eq_realTableBias [SampleableType M]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     IND_CCA_Advantage UTransform.runtime adv = realTableBias adv := by
   classical
   unfold IND_CCA_Advantage realTableBias UTransform.runtime

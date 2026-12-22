@@ -27,7 +27,6 @@ open OracleComp.ProgramLogic.Relational
 namespace FujisakiOkamoto.UTransformSecurity
 
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- Logs of the joint run, most recent first. -/
@@ -58,13 +57,15 @@ def jointLog (f : JointLog M → JointLog M) : StateT (JointState M K C) ProbCom
 
 /-- Lazy read of the key table `h` at `msg`. -/
 @[expose]
-noncomputable def jointKeyRead (msg : M) : StateT (JointState M K C) ProbComp K := fun s => do
+noncomputable def jointKeyRead [DecidableEq M] [SampleableType K]
+    (msg : M) : StateT (JointState M K C) ProbComp K := fun s => do
   let (k, hc) ← ((M →ₒ K).randomOracle msg).run s.1.1
   pure (k, ((hc, s.1.2), s.2))
 
 /-- Lazy read of the rejection fallback at `c`. -/
 @[expose]
-noncomputable def jointFallback (c : C) : StateT (JointState M K C) ProbComp K := fun s => do
+noncomputable def jointFallback [DecidableEq C] [SampleableType K]
+    (c : C) : StateT (JointState M K C) ProbComp K := fun s => do
   let (k, fc) ← ((C →ₒ K).randomOracle c).run s.1.2
   pure (k, ((s.1.1, fc), s.2))
 
@@ -91,7 +92,8 @@ def JointFlags.bad (f : JointFlags) : Bool := f.touched || f.hashed || f.decapse
 
 /-- The flags of a final log under the keys `(pk, sk)` and the coin table `g`. -/
 @[expose]
-def jointFlags (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
+def jointFlags [DecidableEq M]
+    (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK)
     (g : M → R) (l : JointLog M) : JointFlags where
   touched := touchedBad pke pk sk g l.touched
   hashed := match l.chal with
@@ -104,7 +106,9 @@ def jointFlags (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) 
 /-- Game G1 with the key table `h` and the fallback lazy, the coin table `g` eager, and the logs of
 `JointLog`. It returns the game's bit and the flags of the final log. -/
 @[expose]
-noncomputable def jointRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def jointRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × JointFlags) := do
   let g ← $ᵗ (M → R)
   let (pk, sk) ← pke.keygen
@@ -123,7 +127,6 @@ noncomputable def jointRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) 
           jointKeyRead msg) adv).run ((∅, ∅), JointLog.empty)
   pure (b, jointFlags pke pk sk g s.2)
 
-
 /-! ### The handlers of the joint run and of game G3 -/
 
 section handlers
@@ -138,14 +141,16 @@ noncomputable def jCoin (x : M) : StateT (JointState M K C) ProbComp R :=
 /-- The key oracle of `jointRun`: it records the message as touched and hashed, and reads the lazy
 key table. -/
 @[expose]
-noncomputable def jKey (x : M) : StateT (JointState M K C) ProbComp K :=
+noncomputable def jKey [DecidableEq M] [SampleableType K]
+    (x : M) : StateT (JointState M K C) ProbComp K :=
   jointLog (fun l => { l with touched := x :: l.touched, hashed := x :: l.hashed }) *>
     jointKeyRead x
 
 /-- The decapsulation oracle of `jointRun`: it records the decrypted message as touched, and a
 valid decapsulation records its message as decapsulated. -/
 @[expose]
-noncomputable def jDec (c : C) : StateT (JointState M K C) ProbComp (Option K) :=
+noncomputable def jDec [DecidableEq M] [DecidableEq C] [SampleableType K]
+    (c : C) : StateT (JointState M K C) ProbComp (Option K) :=
   jointTouchDec pke sk c *>
     decapsOf pke g pk sk
       (fun x => jointLog (fun l => { l with decapsed := x :: l.decapsed }) *> jointKeyRead x)
@@ -154,37 +159,45 @@ noncomputable def jDec (c : C) : StateT (JointState M K C) ProbComp (Option K) :
 /-- The challenge of `jointRun`: it records the challenge message as touched and as the
 challenge, and reads its key from the lazy key table. -/
 @[expose]
-noncomputable def jChal : StateT (JointState M K C) ProbComp (C × K) :=
+noncomputable def jChal [DecidableEq M] [SampleableType M] [SampleableType K] :
+    StateT (JointState M K C) ProbComp (C × K) :=
   encChal pke pk g fun msg _ =>
     jointLog (fun l => { l with touched := msg :: l.touched, chal := some msg }) *>
       jointKeyRead msg
 
 /-- The key oracle of game G3: the table `T` at the ciphertext of the message. -/
 @[expose]
-noncomputable def fKey (x : M) : StateT (C →ₒ K).QueryCache ProbComp K :=
+noncomputable def fKey [DecidableEq C] [SampleableType K]
+    (x : M) : StateT (C →ₒ K).QueryCache ProbComp K :=
   (C →ₒ K).randomOracle (pke.encrypt pk x (g x))
 
 /-- The decapsulation oracle of game G3: the table `T` at the ciphertext. -/
 @[expose]
-noncomputable def fDec (c : C) : StateT (C →ₒ K).QueryCache ProbComp (Option K) :=
+noncomputable def fDec [DecidableEq C] [SampleableType K]
+    (c : C) : StateT (C →ₒ K).QueryCache ProbComp (Option K) :=
   some <$> (C →ₒ K).randomOracle c
 
 /-- The challenge of game G3: a fresh uniform key. -/
 @[expose]
-noncomputable def fChal : StateT (C →ₒ K).QueryCache ProbComp (C × K) :=
+noncomputable def fChal [SampleableType M] [SampleableType K] :
+    StateT (C →ₒ K).QueryCache ProbComp (C × K) :=
   encChal pke pk g fun _ _ => liftM ($ᵗ K : ProbComp K)
 
 end handlers
 
 /-- The experiment of `jointRun` for the coin table `g` and the keys `(pk, sk)`. -/
 @[expose]
-noncomputable def jointExp (g : M → R) (pk : PK) (sk : SK)
+noncomputable def jointExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) : StateT (JointState M K C) ProbComp Bool :=
   ccaExp pk (jCoin g) jKey (jDec pke pk sk g) (jChal pke pk g) adv
 
 /-- The experiment of `freshKeyRun` for the coin table `g` and the public key `pk`. -/
 @[expose]
-noncomputable def freshExp (g : M → R) (pk : PK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def freshExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     StateT (C →ₒ K).QueryCache ProbComp Bool :=
   ccaExp pk (fun x => pure (g x)) (fKey pke pk g) fDec (fChal pke pk g) adv
 
@@ -196,8 +209,8 @@ lemma mmap_simulateQ {ι : Type} {spec : OracleSpec ι} {m n : Type → Type}
     φ (simulateQ impl oa) = simulateQ (QueryImpl.mk fun t => φ (impl t)) oa :=
   PFunctor.FreeM.liftM_natural _ φ oa
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma mmap_decapsOf {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
+lemma mmap_decapsOf [DecidableEq C]
+    {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
     (φ : m →ᵐ n) (g : M → R) (pk : PK) (sk : SK) (hk : M → m K) (fb : C → m K) (c : C) :
     φ (decapsOf pke g pk sk hk fb c) =
       decapsOf pke g pk sk (fun x => φ (hk x)) (fun c => φ (fb c)) c := by
@@ -211,7 +224,9 @@ variable {m n : Type → Type} [Monad m] [Monad n]
   (hlift : ∀ {α : Type} (x : ProbComp α), φ (liftM x : m α) = liftM x)
 include hlift
 
-lemma mmap_ccaHandler (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
+lemma mmap_ccaHandler
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (coin : M → m R) (hk : M → m K) (dec : C → m (Option K)) :
     (QueryImpl.mk fun t => φ (ccaHandler (pke := pke) (prf := prf) coin hk dec t)) =
       ccaHandler (pke := pke) (prf := prf) (fun x => φ (coin x)) (fun x => φ (hk x))
         (fun c => φ (dec c)) := by
@@ -222,7 +237,9 @@ lemma mmap_ccaHandler (coin : M → m R) (hk : M → m K) (dec : C → m (Option
   · rfl
   · rfl
 
-lemma mmap_ccaExp (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (Option K))
+lemma mmap_ccaExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (Option K))
     (chal : m (C × K)) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     φ (ccaExp pk coin hk dec chal adv) =
       ccaExp pk (fun x => φ (coin x)) (fun x => φ (hk x)) (fun c => φ (dec c)) (φ chal) adv := by
@@ -230,8 +247,7 @@ lemma mmap_ccaExp (pk : PK) (coin : M → m R) (hk : M → m K) (dec : C → m (
   simp only [MonadHom.mmap_bind, mmap_simulateQ, mmap_ccaHandler φ hlift, hlift,
     MonadHom.mmap_pure, MonadHom.mmap_ite]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
-lemma mmap_encChal (pk : PK) (g : M → R) (chalKey : M → C → m K) :
+lemma mmap_encChal [SampleableType M] (pk : PK) (g : M → R) (chalKey : M → C → m K) :
     φ (encChal pke pk g chalKey) = encChal pke pk g fun x c => φ (chalKey x c) := by
   unfold encChal
   simp only [MonadHom.mmap_bind, hlift, MonadHom.mmap_pure]
@@ -302,7 +318,9 @@ section proj
 
 variable {σ₁ σ₂ : Type} {proj : σ₁ → σ₂}
 
-lemma projComm_ccaHandler {coin₁ : M → StateT σ₁ ProbComp R} {coin₂ : M → StateT σ₂ ProbComp R}
+lemma projComm_ccaHandler
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    {coin₁ : M → StateT σ₁ ProbComp R} {coin₂ : M → StateT σ₂ ProbComp R}
     {hk₁ : M → StateT σ₁ ProbComp K} {hk₂ : M → StateT σ₂ ProbComp K}
     {dec₁ : C → StateT σ₁ ProbComp (Option K)} {dec₂ : C → StateT σ₂ ProbComp (Option K)}
     (hcoin : ∀ x, ProjComm proj (coin₁ x) (coin₂ x)) (hkey : ∀ x, ProjComm proj (hk₁ x) (hk₂ x))
@@ -316,7 +334,9 @@ lemma projComm_ccaHandler {coin₁ : M → StateT σ₁ ProbComp R} {coin₂ : M
   · exact hkey x
   · exact hdec c
 
-lemma projComm_ccaExp (pk : PK)
+lemma projComm_ccaExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (pk : PK)
     {coin₁ : M → StateT σ₁ ProbComp R} {coin₂ : M → StateT σ₂ ProbComp R}
     {hk₁ : M → StateT σ₁ ProbComp K} {hk₂ : M → StateT σ₂ ProbComp K}
     {dec₁ : C → StateT σ₁ ProbComp (Option K)} {dec₂ : C → StateT σ₂ ProbComp (Option K)}
@@ -332,8 +352,7 @@ lemma projComm_ccaExp (pk : PK)
   refine (ProjComm.simulateQ (projComm_ccaHandler hcoin hkey fun c =>
     ProjComm.ite _ (fun _ => ProjComm.pure _) fun _ => hdec c) _).bind fun b' => ProjComm.pure _
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma projComm_decapsOf (g : M → R) (pk : PK) (sk : SK)
+lemma projComm_decapsOf [DecidableEq C] (g : M → R) (pk : PK) (sk : SK)
     {hk₁ : M → StateT σ₁ ProbComp K} {hk₂ : M → StateT σ₂ ProbComp K}
     {fb₁ : C → StateT σ₁ ProbComp K} {fb₂ : C → StateT σ₂ ProbComp K}
     (hkey : ∀ x, ProjComm proj (hk₁ x) (hk₂ x)) (hfb : ∀ c, ProjComm proj (fb₁ c) (fb₂ c))
@@ -344,8 +363,7 @@ lemma projComm_decapsOf (g : M → R) (pk : PK) (sk : SK)
   · exact (hfb c).map _
   · exact ProjComm.ite _ (fun _ => (hkey _).map _) fun _ => (hfb c).map _
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
-lemma projComm_encChal (pk : PK) (g : M → R)
+lemma projComm_encChal [SampleableType M] (pk : PK) (g : M → R)
     {k₁ : M → C → StateT σ₁ ProbComp K} {k₂ : M → C → StateT σ₂ ProbComp K}
     (hk : ∀ x c, ProjComm proj (k₁ x c) (k₂ x c)) :
     ProjComm proj (encChal pke pk g k₁) (encChal pke pk g k₂) := by
@@ -377,7 +395,7 @@ noncomputable def eagerHom {σ : Type} (h : M → K) :
 
 /-- The key oracle answered by the lazy cache, appended to the state. -/
 @[expose]
-noncomputable def lazyHom {σ : Type} :
+noncomputable def lazyHom [DecidableEq M] [SampleableType K] {σ : Type} :
     StateT σ (OracleComp (KeySpec M K)) →ᵐ StateT (σ × (M →ₒ K).QueryCache) ProbComp where
   toFun _ x := StateT.mk fun p =>
     (fun z => (z.1.1, (z.1.2, z.2))) <$> (simulateQ (M →ₒ K).romImpl (x.run p.1)).run p.2
@@ -392,44 +410,38 @@ section keyHoms
 
 variable {σ : Type}
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
 @[simp] lemma eagerHom_liftKS (h : M → K) {α : Type} (x : StateT σ ProbComp α) :
     eagerHom h (liftKS x) = x := by
   ext s
   simp [eagerHom, liftKS, simulateQ_unifFwdAnswerImpl_liftM]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
 @[simp] lemma eagerHom_keyQ (h : M → K) (msg : M) :
     eagerHom (σ := σ) h (keyQ msg) = pure (h msg) := by
   ext s
   simp [eagerHom, keyQ, unifFwdAnswerImpl]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
 lemma liftM_keySpec_eq {α : Type} (x : ProbComp α) :
     (liftM x : StateT σ (OracleComp (KeySpec M K)) α) = StateT.mk fun s =>
       (liftM ((StateT.lift x : StateT σ ProbComp α).run s) : OracleComp (KeySpec M K) _) := rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType K] in
 lemma eagerHom_liftM (h : M → K) {α : Type} (x : ProbComp α) :
     eagerHom (σ := σ) h (liftM x) = liftM x := by
   rw [liftM_keySpec_eq]
   ext s
   simp [eagerHom, simulateQ_unifFwdAnswerImpl_liftM]
 
-omit [SampleableType M] in
-lemma lazyHom_liftKS_run {α : Type} (x : StateT σ ProbComp α) (p : σ × (M →ₒ K).QueryCache) :
+lemma lazyHom_liftKS_run [DecidableEq M] [SampleableType K]
+    {α : Type} (x : StateT σ ProbComp α) (p : σ × (M →ₒ K).QueryCache) :
     (lazyHom (M := M) (K := K) (liftKS x)).run p = (fun z => (z.1, (z.2, p.2))) <$> x.run p.1 := by
   simp [lazyHom, liftKS, OracleSpec.simulateQ_romImpl_liftM_run]
 
-omit [SampleableType M] in
-lemma lazyHom_keyQ_run (msg : M) (p : σ × (M →ₒ K).QueryCache) :
+lemma lazyHom_keyQ_run [DecidableEq M] [SampleableType K] (msg : M) (p : σ × (M →ₒ K).QueryCache) :
     (lazyHom (keyQ msg)).run p =
       (fun z => (z.1, (p.1, z.2))) <$> ((M →ₒ K).randomOracle msg).run p.2 := by
   simp [lazyHom, keyQ]
 
-omit [SampleableType M] in
-lemma lazyHom_liftM {α : Type} (x : ProbComp α) :
+lemma lazyHom_liftM [DecidableEq M] [SampleableType K] {α : Type} (x : ProbComp α) :
     lazyHom (M := M) (K := K) (σ := σ) (liftM x) = liftM x := by
   rw [liftM_keySpec_eq]
   ext p
@@ -442,7 +454,9 @@ end keyHoms
 /-- Game G1 with the touch log of `loggedFallbackRun`, run in the key-table world: key reads are
 queries to the key oracle. -/
 @[expose]
-noncomputable def keyExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def keyExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     StateT (TouchState M C K) (OracleComp (KeySpec M K)) Bool :=
   ccaExp pk (fun msg => liftKS (touchMsg msg) *> pure (g msg))
     (fun msg => liftKS (touchMsg msg) *> keyQ msg)
@@ -453,7 +467,9 @@ noncomputable def keyExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Advers
 
 /-- The experiment of `loggedFallbackRun` for the key table `h`. -/
 @[expose]
-noncomputable def loggedExp (g : M → R) (h : M → K) (pk : PK) (sk : SK)
+noncomputable def loggedExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) : StateT (TouchState M C K) ProbComp Bool :=
   ccaExp pk (fun msg => touchMsg msg *> pure (g msg))
     (fun msg => touchMsg msg *> pure (h msg))
@@ -462,33 +478,30 @@ noncomputable def loggedExp (g : M → R) (h : M → K) (pk : PK) (sk : SK)
         (fun c' => liftCache ((C →ₒ K).randomOracle c')) c)
     (encChal pke pk g fun msg _ => touchMsg msg *> pure (h msg)) adv
 
-
-lemma eagerHom_keyExp (g : M → R) (h : M → K) (pk : PK) (sk : SK)
+lemma eagerHom_keyExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     eagerHom h (keyExp g pk sk adv) = loggedExp g h pk sk adv := by
   simp only [keyExp, loggedExp, mmap_ccaExp _ (eagerHom_liftM h), MonadHom.mmap_seqRight,
     eagerHom_liftKS, eagerHom_keyQ, MonadHom.mmap_pure, mmap_decapsOf,
     mmap_encChal _ (eagerHom_liftM h)]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma jointLog_run (f : JointLog M → JointLog M) (s : JointState M K C) :
     (jointLog f).run s = pure ((), (s.1, f s.2)) := rfl
 
-omit [DecidableEq C] [SampleableType M] in
-lemma jointKeyRead_run (msg : M) (s : JointState M K C) :
+lemma jointKeyRead_run [DecidableEq M] [SampleableType K] (msg : M) (s : JointState M K C) :
     (jointKeyRead msg).run s = (fun p => (p.1, ((p.2, s.1.2), s.2))) <$>
       ((M →ₒ K).randomOracle msg).run s.1.1 := by
   simp only [StateT.run, jointKeyRead, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [SampleableType M] in
-lemma jointFallback_run (c : C) (s : JointState M K C) :
+lemma jointFallback_run [DecidableEq C] [SampleableType K] (c : C) (s : JointState M K C) :
     (jointFallback c).run s = (fun p => (p.1, ((s.1.1, p.2), s.2))) <$>
       ((C →ₒ K).randomOracle c).run s.1.2 := by
   simp only [StateT.run, jointFallback, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma liftCache_run {α : Type} (x : StateT (C →ₒ K).QueryCache ProbComp α) (s : TouchState M C K) :
     (liftCache x).run s = (fun p => (p.1, (p.2, s.2))) <$> x.run s.1 := by
   simp only [StateT.run, liftCache, map_eq_bind_pure_comp]
@@ -499,35 +512,30 @@ lemma liftCache_run {α : Type} (x : StateT (C →ₒ K).QueryCache ProbComp α)
 def projJ (s : JointState M K C) : TouchState M C K × (M →ₒ K).QueryCache :=
   ((s.1.2, s.2.touched), s.1.1)
 
-omit [DecidableEq C] [SampleableType M] in
-lemma projJ_jointLog_touch (msg : M) (f : JointLog M → JointLog M)
+lemma projJ_jointLog_touch [DecidableEq M] [SampleableType K]
+    (msg : M) (f : JointLog M → JointLog M)
     (hf : ∀ l, (f l).touched = msg :: l.touched) :
     ProjComm projJ (jointLog (K := K) (C := C) f) (lazyHom (liftKS (touchMsg msg))) := by
   intro s
   simp [jointLog_run, lazyHom_liftKS_run, touchMsg_run, projJ, hf]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma projJ_jointLog_same (f : JointLog M → JointLog M) (hf : ∀ l, (f l).touched = l.touched) :
     ProjComm projJ (jointLog (K := K) (C := C) f) (pure ()) := by
   intro s
   simp [jointLog_run, projJ, hf]
 
-omit [DecidableEq C] [SampleableType M] in
-lemma projJ_keyRead (msg : M) :
+lemma projJ_keyRead [DecidableEq M] [SampleableType K] (msg : M) :
     ProjComm projJ (jointKeyRead (K := K) (C := C) msg) (lazyHom (keyQ msg)) := by
   intro s
   simp [jointKeyRead_run, lazyHom_keyQ_run, projJ]
 
-omit [SampleableType M] in
-lemma projJ_fallback (c : C) :
+lemma projJ_fallback [DecidableEq M] [DecidableEq C] [SampleableType K] (c : C) :
     ProjComm projJ (jointFallback (M := M) (K := K) c)
       (lazyHom (liftKS (liftCache ((C →ₒ K).randomOracle c)))) := by
   intro s
   simp [jointFallback_run, lazyHom_liftKS_run, liftCache_run, projJ]
 
-omit [SampleableType R] in
-omit [DecidableEq C] [SampleableType M] in
-lemma projJ_touchDec (sk : SK) (c : C) :
+lemma projJ_touchDec [DecidableEq M] [SampleableType K] (sk : SK) (c : C) :
     ProjComm projJ (jointTouchDec (K := K) pke sk c) (lazyHom (liftKS (touchDec pke sk c))) := by
   rcases hd : pke.decrypt sk c with _ | msg
   · simp only [jointTouchDec, touchDec, hd]
@@ -536,7 +544,9 @@ lemma projJ_touchDec (sk : SK) (c : C) :
   · simp only [jointTouchDec, touchDec, hd]
     exact projJ_jointLog_touch msg _ fun _ => rfl
 
-lemma projJ_jointExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
+lemma projJ_jointExp
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProjComm projJ (jointExp g pk sk adv) (lazyHom (keyExp g pk sk adv)) := by
   simp only [keyExp, mmap_ccaExp _ lazyHom_liftM, MonadHom.mmap_seqRight, MonadHom.mmap_pure,
     mmap_decapsOf, mmap_encChal _ lazyHom_liftM]
@@ -551,14 +561,18 @@ lemma projJ_jointExp (g : M → R) (pk : PK) (sk : SK) (adv : IND_CCA_Adversary 
 
 /-! ### Eager-to-lazy key table -/
 
-lemma simulateQ_eager_keyExp_run (g : M → R) (h : M → K) (pk : PK) (sk : SK)
+lemma simulateQ_eager_keyExp_run
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) (s : TouchState M C K) :
     simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ K) h))
       ((keyExp g pk sk adv).run s) = (loggedExp g h pk sk adv).run s := by
   rw [← eagerHom_keyExp]
   rfl
 
-lemma romImpl_keyExp_run' (g : M → R) (pk : PK) (sk : SK)
+lemma romImpl_keyExp_run'
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) (s : TouchState M C K)
     (f : Bool × TouchState M C K → Bool × Bool) :
     (simulateQ (M →ₒ K).romImpl ((keyExp g pk sk adv).run s) >>= fun z => pure (f z)).run' ∅ =
@@ -567,7 +581,9 @@ lemma romImpl_keyExp_run' (g : M → R) (pk : PK) (sk : SK)
     (simulateQ (M →ₒ K).romImpl ((keyExp g pk sk adv).run s)).run ∅)
   simp [StateT.run'_eq, Functor.map_map]
 
-lemma evalDistEq_logged_joint [Fintype M] (g : M → R) (pk : PK) (sk : SK)
+lemma evalDistEq_logged_joint
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (g : M → R) (pk : PK) (sk : SK)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     (($ᵗ (M → K) : ProbComp (M → K)) >>= fun h =>
         (loggedExp g h pk sk adv).run (∅, []) >>= fun z =>
@@ -587,13 +603,17 @@ lemma evalDistEq_logged_joint [Fintype M] (g : M → R) (pk : PK) (sk : SK)
   rw [← hP, Functor.map_map, map_eq_bind_pure_comp]
   exact EvalDistEq.rfl
 
-lemma loggedFallbackRun_eq [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+lemma loggedFallbackRun_eq
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     loggedFallbackRun adv = ($ᵗ (M → R) : ProbComp (M → R)) >>= fun g =>
       ($ᵗ (M → K) : ProbComp (M → K)) >>= fun h => pke.keygen >>= fun kp =>
         (loggedExp g h kp.1 kp.2 adv).run (∅, []) >>= fun z =>
           (pure (z.1, touchedBad pke kp.1 kp.2 g z.2.2) : ProbComp (Bool × Bool)) := rfl
 
-lemma map_jointRun_eq [Fintype M] {β : Type} (f : Bool × JointFlags → β)
+lemma map_jointRun_eq
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] {β : Type} (f : Bool × JointFlags → β)
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     f <$> jointRun adv = ($ᵗ (M → R) : ProbComp (M → R)) >>= fun g =>
       pke.keygen >>= fun kp =>
@@ -602,7 +622,9 @@ lemma map_jointRun_eq [Fintype M] {β : Type} (f : Bool × JointFlags → β)
   simp only [jointRun, map_bind, map_pure]
   rfl
 
-theorem evalDistEq_loggedFallbackRun_jointRun [Fintype M]
+theorem evalDistEq_loggedFallbackRun_jointRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M]
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     loggedFallbackRun adv =ᵈ (fun z => (z.1, z.2.touched)) <$> jointRun adv := by
   rw [loggedFallbackRun_eq, map_jointRun_eq]
@@ -611,13 +633,10 @@ theorem evalDistEq_loggedFallbackRun_jointRun [Fintype M]
   refine (EvalDistEq.of_evalDist_eq (OracleComp.evalDist_bind_bind_swap _ _ _)).trans ?_
   exact EvalDistEq.bind_right _ fun kp => evalDistEq_logged_joint g kp.1 kp.2 adv
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma touchMsg_projComm_fst (msg : M) :
     ProjComm Prod.fst (touchMsg (C := C) (K := K) msg) (pure ()) := fun s => by
   simp [touchMsg_run]
 
-omit [SampleableType R] in
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma touchDec_projComm_fst (sk : SK) (c : C) :
     ProjComm Prod.fst (touchDec (K := K) pke sk c) (pure ()) := by
   unfold touchDec
@@ -626,7 +645,9 @@ lemma touchDec_projComm_fst (sk : SK) (c : C) :
   · exact ProjComm.pure ()
 
 /-- `fallbackRun` is the bit of `loggedFallbackRun`. -/
-lemma fallbackRun_eq_map_loggedFallbackRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+lemma fallbackRun_eq_map_loggedFallbackRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     fallbackRun adv = Prod.fst <$> loggedFallbackRun adv := by
   rw [loggedFallbackRun_eq]
   simp only [fallbackRun, map_bind, map_pure]
@@ -650,14 +671,18 @@ lemma fallbackRun_eq_map_loggedFallbackRun [Fintype M] (adv : IND_CCA_Adversary 
   rfl
 
 /-- Eager-to-lazy key table. The bit of game G1 has the law of the bit of `jointRun`. -/
-theorem evalDist_fallbackRun_eq_jointRun [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem evalDist_fallbackRun_eq_jointRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     𝒟[fallbackRun adv] = 𝒟[Prod.fst <$> jointRun adv] := by
   rw [fallbackRun_eq_map_loggedFallbackRun]
   have h := (evalDistEq_loggedFallbackRun_jointRun adv).map Prod.fst
   rw [Functor.map_map] at h
   exact h.evalDist_eq
 
-theorem prEvent_jointRun_touched_eq [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem prEvent_jointRun_touched_eq
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     Pr{let z ← jointRun adv}[z.2.touched = true] =
       Pr{let z ← loggedFallbackRun adv}[z.2 = true] := by
   have h := (evalDistEq_loggedFallbackRun_jointRun adv).prEvent_eq fun z => z.2 = true

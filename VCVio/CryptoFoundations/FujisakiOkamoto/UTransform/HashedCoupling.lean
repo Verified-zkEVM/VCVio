@@ -29,7 +29,6 @@ open KEMScheme PRFScheme
 open OracleComp.ProgramLogic.Relational
 namespace FujisakiOkamoto.UTransformSecurity
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 /-- The challenge step of `ccaExp` with the challenge message `m` given: the ciphertext
 `encrypt pk m (g m)` and the key read from `chalKey m c`. -/
@@ -43,7 +42,9 @@ noncomputable def encChalAt {m : Type → Type} [Monad m]
 /-- The joint experiment for the keys `(pk, sk)`, the coin table `g` and the challenge step
 `chal`: the game's bit and the flags of the final log. -/
 @[expose]
-noncomputable def jointFinish (adv : IND_CCA_Adversary (uKEM pke prf))
+noncomputable def jointFinish
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf))
     (pk : PK) (sk : SK) (g : M → R) (chal : StateT (JointState M K C) ProbComp (C × K)) :
     ProbComp (Bool × JointFlags) := do
   let (b, s) ← (ccaExp (m := StateT (JointState M K C) ProbComp) pk
@@ -60,13 +61,16 @@ noncomputable def jointFinish (adv : IND_CCA_Adversary (uKEM pke prf))
   pure (b, jointFlags pke pk sk g s.2)
 /-- The challenge key of `jointRun`: marks the challenge message as touched and reads the key. -/
 @[expose]
-noncomputable def jointChalKey : M → C → StateT (JointState M K C) ProbComp K := fun msg _ =>
+noncomputable def jointChalKey [DecidableEq M] [SampleableType K] :
+    M → C → StateT (JointState M K C) ProbComp K := fun msg _ =>
   jointLog (fun l => { l with touched := msg :: l.touched, chal := some msg }) *>
     jointKeyRead msg
 /-- `jointRun` with the draws in the order of `hashedG2Trace`: keys, then the challenge message
 `m*`, then the coin table. The challenge message is fixed before the pre-challenge phase. -/
 @[expose]
-noncomputable def jointRunOrd [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def jointRunOrd
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × JointFlags) := do
   let (pk, sk) ← pke.keygen
   let mStar ← ($ᵗ M : ProbComp M)
@@ -104,7 +108,9 @@ lemma stateT_swap_liftM {σ α β γ : Type} (x : StateT σ ProbComp α) (U : Pr
     (f := fun p b => (k p.1 b).run p.2)
 /-- The challenge draw of `ccaExp` moved ahead of the pre-challenge phase: the run of an experiment
 whose challenge first draws `b` equals the draw of `b` followed by the experiment with `b` fixed. -/
-lemma ccaExp_chal_ahead {σ β : Type} (pk : PK) (coin : M → StateT σ ProbComp R)
+lemma ccaExp_chal_ahead
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    {σ β : Type} (pk : PK) (coin : M → StateT σ ProbComp R)
     (hk : M → StateT σ ProbComp K) (dec : C → StateT σ ProbComp (Option K))
     (adv : IND_CCA_Adversary (uKEM pke prf)) (U : ProbComp β)
     (chal : β → StateT σ ProbComp (C × K)) (s : σ) :
@@ -118,7 +124,9 @@ lemma ccaExp_chal_ahead {σ β : Type} (pk : PK) (coin : M → StateT σ ProbCom
   refine relTriple_eqRel_of_evalDistEq ?_
   exact evalDistEq_prefix_draw_swap _ _ _ _
 /-- The challenge message is drawn ahead of the pre-challenge phase in `jointFinish`. -/
-lemma jointFinish_chal_ahead (adv : IND_CCA_Adversary (uKEM pke prf))
+lemma jointFinish_chal_ahead
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf))
     (pk : PK) (sk : SK) (g : M → R) (ck : M → C → StateT (JointState M K C) ProbComp K) :
     jointFinish adv pk sk g (encChal pke pk g ck) =ᵈ
       ($ᵗ M : ProbComp M) >>= fun m => jointFinish adv pk sk g (encChalAt pke pk g m ck) := by
@@ -134,7 +142,9 @@ lemma jointFinish_chal_ahead (adv : IND_CCA_Adversary (uKEM pke prf))
 /-- Reordering: `jointRun` and `jointRunOrd` are equal in distribution. The coin table and the
 keys are independent draws, and `m*` is drawn inside the challenge step of `jointRun`; moving it
 ahead of the pre-challenge phase is the second swap. -/
-theorem jointRun_evalDist_ord [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem jointRun_evalDist_ord
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     jointRun adv =ᵈ jointRunOrd adv := by
   have hA : jointRun adv =ᵈ ($ᵗ (M → R) : ProbComp (M → R)) >>= fun g =>
       pke.keygen >>= fun kp => jointFinish adv kp.1 kp.2 g (encChal pke kp.1 g jointChalKey) :=
@@ -160,17 +170,18 @@ noncomputable def g2Coin (g : M → R) (x : M) : StateT (OwState M C K) ProbComp
 /-- The hash handler of `hashedG2Trace`: the message is logged and its key is the lazy entry at its
 ciphertext. -/
 @[expose]
-noncomputable def g2Key (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R)
+noncomputable def g2Key [DecidableEq C] [SampleableType K]
+    (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (g : M → R)
     (x : M) : StateT (OwState M C K) ProbComp K := do
   g2Log x
   g2Lazy ((C →ₒ K).randomOracle (pke.encrypt pk x (g x)))
 
 /-- The decapsulation handler of `hashedG2Trace`: the key is the lazy entry at the ciphertext. -/
 @[expose]
-noncomputable def g2Dec (c : C) : StateT (OwState M C K) ProbComp (Option K) :=
+noncomputable def g2Dec [DecidableEq C] [SampleableType K]
+    (c : C) : StateT (OwState M C K) ProbComp (Option K) :=
   some <$> g2Lazy ((C →ₒ K).randomOracle c)
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType K] in
 lemma g2Lazy_run (X : StateT (C →ₒ K).QueryCache ProbComp K) (r : OwState M C K) :
     (g2Lazy X).run r = (fun p => (p.1, (p.2, r.2))) <$> X.run r.1 := rfl
 
@@ -190,7 +201,6 @@ section g2
 
 variable {pk : PK} {sk : SK} {g : M → R}
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma g2Rel_of_log {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
     {l' : JointLog M} {r₂ : List M} (hl : ∀ y ∈ s.2.touched, y ∈ l'.touched)
     (hH : ∀ y ∈ l'.hashed, y ∈ l'.touched) (hlog : ∀ y ∈ l'.hashed, y ∈ r₂) :
@@ -203,8 +213,8 @@ lemma g2Rel_of_log {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk
   hashed := hH
   log := hlog
 
-omit [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma g2Rel_insertKey {s : JointState M K C} {r : OwState M C K} {r₂ : List M}
+lemma g2Rel_insertKey [DecidableEq M] [DecidableEq C]
+    {s : JointState M K C} {r : OwState M C K} {r₂ : List M}
     (hR : G2Rel pke pk sk g s r)
     {x : M} {k : K} {l' : JointLog M} (hl : ∀ y ∈ s.2.touched, y ∈ l'.touched)
     (hx : x ∈ l'.touched) (hH : ∀ y ∈ l'.hashed, y ∈ l'.touched) (hlog : ∀ y ∈ l'.hashed, y ∈ r₂)
@@ -255,25 +265,22 @@ lemma g2Rel_insertKey {s : JointState M K C} {r : OwState M C K} {r₂ : List M}
   hashed := hH
   log := hlog
 
-omit [DecidableEq M] [SampleableType M] in
-lemma g2Dec_run (c : C) (r : OwState M C K) :
+lemma g2Dec_run [DecidableEq C] [SampleableType K] (c : C) (r : OwState M C K) :
     (g2Dec c).run r = (fun p => (some p.1, (p.2, r.2))) <$> ((C →ₒ K).randomOracle c).run r.1 := by
   simp [g2Dec, StateT.run_map, g2Lazy_run, Functor.map_map]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
-lemma g2Key_run (x : M) (r : OwState M C K) :
+lemma g2Key_run [DecidableEq C] [SampleableType K] (x : M) (r : OwState M C K) :
     (g2Key pke pk g x).run r =
       (fun p => (p.1, (p.2, r.2 ++ [x]))) <$>
         ((C →ₒ K).randomOracle (pke.encrypt pk x (g x))).run r.1 := by
   simp [g2Key, g2Log, g2Lazy_run]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma g2Coin_run (x : M) (r : OwState M C K) :
     (g2Coin g x).run r = pure (g x, (r.1, r.2 ++ [x])) := by
   simp [g2Coin, g2Log]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma g2Rel_insertFb {s : JointState M K C} {r : OwState M C K} {r₂ : List M} {c : C} {k : K}
+lemma g2Rel_insertFb [DecidableEq C]
+    {s : JointState M K C} {r : OwState M C K} {r₂ : List M} {c : C} {k : K}
     {l' : JointLog M} (hR : G2Rel pke pk sk g s r) (hl : ∀ y ∈ s.2.touched, y ∈ l'.touched)
     (hH : ∀ y ∈ l'.hashed, y ∈ l'.touched) (hlog : ∀ y ∈ l'.hashed, y ∈ r₂)
     (hT : r.1 c = none)
@@ -314,8 +321,8 @@ lemma g2Rel_insertFb {s : JointState M K C} {r : OwState M C K} {r₂ : List M} 
   · exact hH
   · exact hlog
 
-omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma g2_tbl_none {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
+lemma g2_tbl_none [DecidableEq M]
+    {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
     {L : JointLog M} (hl : ∀ y ∈ s.2.touched, y ∈ L.touched) {x : M} (hx : x ∈ L.touched)
     (hnb : touchedBad pke pk sk g L.touched = false) (hs : s.1.1 x = none) :
     r.1 (pke.encrypt pk x (g x)) = none := by
@@ -331,7 +338,6 @@ lemma g2_tbl_none {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk 
       cases hy
     · exact hR.fbValid _ k' hF x hxd rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma g2_fb_none {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
     {L : JointLog M} (hl : ∀ y ∈ s.2.touched, y ∈ L.touched) {c : C}
     (hs : s.1.2 c = none) (hno : ∀ y ∈ L.touched, pke.encrypt pk y (g y) = c → False) :
@@ -344,8 +350,8 @@ lemma g2_fb_none {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk s
     · rw [hs] at hF
       cases hF
 
-omit [SampleableType M] [SampleableType R] in
-lemma g2_read_core {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
+lemma g2_read_core [DecidableEq M] [DecidableEq C] [SampleableType K]
+    {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
     {L : JointLog M} {r₂ : List M} (hl : ∀ y ∈ s.2.touched, y ∈ L.touched) {x : M}
     (hx : x ∈ L.touched) (hH : ∀ y ∈ L.hashed, y ∈ L.touched) (hlog : ∀ y ∈ L.hashed, y ∈ r₂)
     (hnb : touchedBad pke pk sk g L.touched = false) :
@@ -364,8 +370,8 @@ lemma g2_read_core {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk
   simp only [id_map] at h
   exact h
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
-lemma g2_fb_core {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
+lemma g2_fb_core [DecidableEq C] [SampleableType K]
+    {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk sk g s r)
     {L : JointLog M} {r₂ : List M} (hl : ∀ y ∈ s.2.touched, y ∈ L.touched) {c : C}
     (hH : ∀ y ∈ L.hashed, y ∈ L.touched) (hlog : ∀ y ∈ L.hashed, y ∈ r₂)
     (hfb : ∀ x, pke.decrypt sk c = some x → pke.encrypt pk x (g x) ≠ c)
@@ -386,14 +392,14 @@ lemma g2_fb_core {s : JointState M K C} {r : OwState M C K} (hR : G2Rel pke pk s
 
 /-- Step postcondition for the G2 coupling: same shape as `StepPost`. -/
 @[expose]
-def G2Post (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) (g : M → R)
+def G2Post [DecidableEq M]
+    (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (sk : SK) (g : M → R)
     (s : JointState M K C) {α : Type} (p₁ : α × JointState M K C) (p₂ : α × OwState M C K) :
     Prop :=
   p₁.2.2.chal = s.2.chal ∧
     (touchedBad pke pk sk g p₁.2.2.touched = true ∨ (p₁.1 = p₂.1 ∧ G2Rel pke pk sk g p₁.2 p₂.2))
 
-omit [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
-lemma g2_coin_step (x : M) (s : JointState M K C) (r : OwState M C K)
+lemma g2_coin_step [DecidableEq M] (x : M) (s : JointState M K C) (r : OwState M C K)
     (hR : G2Rel pke pk sk g s r) :
     RelTriple ((jCoin g x).run s) ((g2Coin g x).run r) (G2Post pke pk sk g s) := by
   rw [jCoin_run, g2Coin_run]
@@ -402,8 +408,8 @@ lemma g2_coin_step (x : M) (s : JointState M K C) (r : OwState M C K)
     (fun y hy => List.mem_cons_of_mem _ (hR.hashed y hy))
     (fun y hy => List.mem_append_left _ (hR.log y hy))
 
-omit [SampleableType M] [SampleableType R] in
-lemma g2_key_step (x : M) (s : JointState M K C) (r : OwState M C K)
+lemma g2_key_step [DecidableEq M] [DecidableEq C] [SampleableType K]
+    (x : M) (s : JointState M K C) (r : OwState M C K)
     (hR : G2Rel pke pk sk g s r) (_htb : touchedBad pke pk sk g s.2.touched = false) :
     RelTriple ((jKey x).run s) ((g2Key pke pk g x).run r) (G2Post pke pk sk g s) := by
   rw [jKey_run, g2Key_run]
@@ -425,8 +431,8 @@ lemma g2_key_step (x : M) (s : JointState M K C) (r : OwState M C K)
     exact relTriple_map (relTriple_post_mono hcore fun a b hab =>
       ⟨rfl, Or.inr ⟨hab.1, hab.2⟩⟩)
 
-omit [SampleableType M] [SampleableType R] in
-lemma g2_dec_step (c : C) (s : JointState M K C) (r : OwState M C K)
+lemma g2_dec_step [DecidableEq M] [DecidableEq C] [SampleableType K]
+    (c : C) (s : JointState M K C) (r : OwState M C K)
     (hR : G2Rel pke pk sk g s r) (htb : touchedBad pke pk sk g s.2.touched = false) :
     RelTriple ((jDec pke pk sk g c).run s) ((g2Dec c).run r) (G2Post pke pk sk g s) := by
   rw [g2Dec_run]
@@ -478,8 +484,8 @@ lemma g2_dec_step (c : C) (s : JointState M K C) (r : OwState M C K)
           (fun y hy => List.mem_cons_of_mem _ (hR.hashed y hy)) (fun y hy => hR.log y hy) hfb hno
         exact relTriple_map (relTriple_post_mono hcore fun a b hab =>
           ⟨rfl, Or.inr ⟨congrArg some hab.1, hab.2⟩⟩)
-omit [SampleableType M] [SampleableType R] in
-lemma g2_chal_step (mStar : M) (s : JointState M K C) (r : OwState M C K)
+lemma g2_chal_step [DecidableEq M] [DecidableEq C] [SampleableType K]
+    (mStar : M) (s : JointState M K C) (r : OwState M C K)
     (hR : G2Rel pke pk sk g s r) :
     RelTriple ((encChalAt pke pk g mStar jointChalKey).run s)
       ((do
@@ -501,8 +507,7 @@ lemma g2_chal_step (mStar : M) (s : JointState M K C) (r : OwState M C K)
     exact relTriple_map (relTriple_post_mono hcore fun a b hab =>
       ⟨rfl, Or.inr ⟨by rw [hab.1], hab.2⟩⟩)
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
-lemma g2Rel_init : G2Rel pke pk sk g ((∅, ∅), JointLog.empty)
+lemma g2Rel_init [SampleableType M] : G2Rel pke pk sk g ((∅, ∅), JointLog.empty)
     ((∅ : (C →ₒ K).QueryCache), ([] : List M)) :=
   { key := by simp
     fb := by simp
@@ -512,8 +517,7 @@ lemma g2Rel_init : G2Rel pke pk sk g ((∅, ∅), JointLog.empty)
     hashed := by simp [JointLog.empty]
     log := by simp [JointLog.empty] }
 
-omit [DecidableEq C] [SampleableType M] [SampleableType R] in
-lemma grows_encChalAt (mStar : M) :
+lemma grows_encChalAt [DecidableEq M] [SampleableType K] (mStar : M) :
     Grows TouchSub (encChalAt pke pk g mStar (jointChalKey (K := K))) := by
   unfold encChalAt jointChalKey
   dsimp only
@@ -521,7 +525,9 @@ lemma grows_encChalAt (mStar : M) :
   refine Grows.seqRight (r := TouchSub) TouchSub.trans' ?_ (Grows.jointKeyRead TouchSub.refl _)
   exact Grows.jointLog fun l => fun _ h => List.mem_cons_of_mem _ h
 
-lemma grows_ccaRestAt (mStar : M) (adv : IND_CCA_Adversary (uKEM pke prf)) (st : adv.State) :
+lemma grows_ccaRestAt
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (mStar : M) (adv : IND_CCA_Adversary (uKEM pke prf)) (st : adv.State) :
     Grows TouchSub
       (ccaRest (jCoin g) jKey (jDec (K := K) pke pk sk g) (encChalAt pke pk g mStar jointChalKey)
         adv st) := by
@@ -533,7 +539,9 @@ lemma grows_ccaRestAt (mStar : M) (adv : IND_CCA_Adversary (uKEM pke prf)) (st :
   exact Grows.simulateQ TouchSub.refl TouchSub.trans'
     (fun t => (grows_postHandler ck.1 t).mono fun _ _ h => h.1) _
 
-lemma g2_handler_step (s : JointState M K C) (r : OwState M C K)
+lemma g2_handler_step
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (s : JointState M K C) (r : OwState M C K)
     (hR : G2Rel pke pk sk g s r) (htb : touchedBad pke pk sk g s.2.touched = false)
     {dec₁ : C → StateT (JointState M K C) ProbComp (Option K)}
     {dec₂ : C → StateT (OwState M C K) ProbComp (Option K)}
@@ -551,7 +559,9 @@ lemma g2_handler_step (s : JointState M K C) (r : OwState M C K)
 /-- The challenge phase of the joint run against the G2 trace, from the pre-challenge state.
 The outcomes agree up to the touched event, or the joint and G2 states stay related with the
 challenge message logged. -/
-lemma relTriple_ccaG2 (adv : IND_CCA_Adversary (uKEM pke prf)) (mStar : M) :
+lemma relTriple_ccaG2
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (mStar : M) :
     RelTriple
       ((ccaExp (m := StateT (JointState M K C) ProbComp) pk (jCoin g) jKey
           (jDec pke pk sk g) (encChalAt pke pk g mStar jointChalKey) adv).run
@@ -640,7 +650,9 @@ end g2
 
 /-- The coupling of `jointRunOrd` with the G2 trace. Outside the touched event of the left run,
 the hashed event of the left run gives the G2 event of the right run. -/
-theorem jointRunOrd_relTriple [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem jointRunOrd_relTriple
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     RelTriple (jointRunOrd adv) (hashedG2Trace (pke := pke) (prf := prf) adv)
       (fun a z => a.2.touched = true ∨
         (a.2.hashed = true → z.1 ∈ z.2.2.1 ∧ z.2.1 = true)) := by
@@ -668,7 +680,9 @@ theorem jointRunOrd_relTriple [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf
       exact ⟨hR.log mStar hm, decide_eq_true
         ((touchedBad_eq_false_iff pke pk sk g s₁.2.touched).1 htb' mStar (hR.hashed mStar hm))⟩
 /-- The transfer bound: the hashed event of `jointRun` is at most the G2 event. -/
-theorem hashed_transfer [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem hashed_transfer
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     Pr{let z ← jointRun adv}[z.2.touched = false ∧ z.2.hashed = true] ≤
       Pr{let b ← hashedG2Run adv}[b = true] := by
   have hR : RelTriple (jointRun adv) (hashedG2Trace (pke := pke) (prf := prf) adv)

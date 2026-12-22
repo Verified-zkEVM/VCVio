@@ -23,7 +23,7 @@ open KEMScheme PRFScheme
 namespace FujisakiOkamoto.UTransformSecurity
 
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+  [DecidableEq C]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-!
@@ -40,7 +40,8 @@ variable {m' : Type → Type} [Monad m'] [LawfulMonad m'] [MonadLiftT ProbComp m
 omit [LawfulMonad m'] in
 /-- Per-query naturality of `ccaHandler`: simulating a handler's answer equals running the
 handler built from the simulated coin, key, and decapsulation answers. -/
-lemma simulateQ_ccaHandler {impl : QueryImpl (PRFOracleSpec C K) m'}
+lemma simulateQ_ccaHandler [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    {impl : QueryImpl (PRFOracleSpec C K) m'}
     (hlift : ∀ {α : Type} (ob : ProbComp α),
       simulateQ impl (liftM ob : OracleComp (PRFOracleSpec C K) α) = liftM ob)
     (coin : M → OracleComp (PRFOracleSpec C K) R)
@@ -57,7 +58,9 @@ lemma simulateQ_ccaHandler {impl : QueryImpl (PRFOracleSpec C K) m'}
 
 /-- Simulating a computation in the IND-CCA oracle interface through `ccaHandler`, then through
 `impl`, is the same as simulating through the transported handler directly. -/
-lemma simulateQ_simulateQ_ccaHandler {impl : QueryImpl (PRFOracleSpec C K) m'}
+lemma simulateQ_simulateQ_ccaHandler
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    {impl : QueryImpl (PRFOracleSpec C K) m'}
     (hlift : ∀ {α : Type} (ob : ProbComp α),
       simulateQ impl (liftM ob : OracleComp (PRFOracleSpec C K) α) = liftM ob)
     (coin : M → OracleComp (PRFOracleSpec C K) R)
@@ -71,7 +74,8 @@ lemma simulateQ_simulateQ_ccaHandler {impl : QueryImpl (PRFOracleSpec C K) m'}
 
 /-- Naturality of `ccaExp`: simulating the IND-CCA experiment in the PRF oracle world equals
 running the experiment in `m'` with simulated coins, keys, decapsulations, and challenge. -/
-lemma simulateQ_ccaExp {impl : QueryImpl (PRFOracleSpec C K) m'}
+lemma simulateQ_ccaExp [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    {impl : QueryImpl (PRFOracleSpec C K) m'}
     (hlift : ∀ {α : Type} (ob : ProbComp α),
       simulateQ impl (liftM ob : OracleComp (PRFOracleSpec C K) α) = liftM ob)
     (pk : PK) (coin : M → OracleComp (PRFOracleSpec C K) R)
@@ -92,9 +96,9 @@ lemma simulateQ_ccaExp {impl : QueryImpl (PRFOracleSpec C K) m'}
   unfold ccaExp
   simp only [simulateQ_bind, simulateQ_pure, simulateQ_simulateQ_ccaHandler hlift, hlift, hite]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
+omit [DecidableEq C] in
 /-- Naturality of `encChal` under a PRF handler. -/
-lemma simulateQ_encChal {impl : QueryImpl (PRFOracleSpec C K) m'}
+lemma simulateQ_encChal [SampleableType M] {impl : QueryImpl (PRFOracleSpec C K) m'}
     (hlift : ∀ {α : Type} (ob : ProbComp α),
       simulateQ impl (liftM ob : OracleComp (PRFOracleSpec C K) α) = liftM ob)
     (pk : PK) (g : M → R) (chalKey : M → C → OracleComp (PRFOracleSpec C K) K) :
@@ -103,8 +107,7 @@ lemma simulateQ_encChal {impl : QueryImpl (PRFOracleSpec C K) m'}
   unfold encChal
   simp [simulateQ_bind, hlift]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
-  [MonadLiftT ProbComp m'] in
+omit [MonadLiftT ProbComp m'] in
 /-- Naturality of `decapsOf` under a PRF handler. -/
 lemma simulateQ_decapsOf {impl : QueryImpl (PRFOracleSpec C K) m'}
     (g : M → R) (pk : PK) (sk : SK) (hk : M → OracleComp (PRFOracleSpec C K) K)
@@ -121,20 +124,18 @@ end Naturality
 
 section Table
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A `ProbComp` computation lifted into the two-RO world is answered unchanged by `tableImpl`. -/
 lemma simulateQ_tableImpl_liftM (g : M → R) (h : M → K) {α : Type} (ob : ProbComp α) :
     simulateQ (tableImpl g h) (liftM ob : OracleComp (uSpec M R K) α) = ob := by
   unfold tableImpl
   exact simulateQ_unifFwdAnswerImpl_liftM _ ob
 
-omit [SampleableType M] in
 /-- The `UTransform` runtime lifts `ProbComp` computations by the monad lift. -/
-lemma runtime_liftProbComp {α : Type} (ob : ProbComp α) :
+lemma runtime_liftProbComp [DecidableEq M] [SampleableType R] [SampleableType K]
+    {α : Type} (ob : ProbComp α) :
     (UTransform.runtime (M := M) (R := R) (KD := M) (K := K)).liftProbComp ob =
       (liftM ob : OracleComp (uSpec M R K) α) := rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A uniform query against `tableImpl g h` is answered by the uniform oracle. -/
 lemma simulateQ_tableImpl_unif (g : M → R) (h : M → K) (n : unifSpec.Domain) :
     simulateQ (tableImpl g h)
@@ -143,7 +144,6 @@ lemma simulateQ_tableImpl_unif (g : M → R) (h : M → K) (n : unifSpec.Domain)
       (liftM (unifSpec.query n) : ProbComp (unifSpec.Range n)) := by
   simp [tableImpl, unifFwdAnswerImpl]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A coin query against `tableImpl g h` returns the table entry `g msg`. -/
 lemma simulateQ_tableImpl_coin (g : M → R) (h : M → K) (msg : M) :
     simulateQ (tableImpl g h)
@@ -152,7 +152,6 @@ lemma simulateQ_tableImpl_coin (g : M → R) (h : M → K) (msg : M) :
   simp [tableImpl, unifFwdAnswerImpl]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A key query against `tableImpl g h` returns the table entry `h msg`. -/
 lemma simulateQ_tableImpl_key (g : M → R) (h : M → K) (msg : M) :
     simulateQ (tableImpl g h)
@@ -161,7 +160,6 @@ lemma simulateQ_tableImpl_key (g : M → R) (h : M → K) (msg : M) :
   simp [tableImpl, unifFwdAnswerImpl]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A coin hash query, as produced by unfolding `HasQuery`, is answered by `g msg`. -/
 lemma simulateQ_tableImpl_coin_hash (g : M → R) (h : M → K) (msg : M) :
     simulateQ (tableImpl g h)
@@ -171,7 +169,6 @@ lemma simulateQ_tableImpl_coin_hash (g : M → R) (h : M → K) (msg : M) :
   simp [tableImpl, unifFwdAnswerImpl]
   rfl
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
 /-- A key hash query, as produced by unfolding `HasQuery`, is answered by `h msg`. -/
 lemma simulateQ_tableImpl_key_hash (g : M → R) (h : M → K) (msg : M) :
     simulateQ (tableImpl g h)
@@ -182,7 +179,9 @@ lemma simulateQ_tableImpl_key_hash (g : M → R) (h : M → K) (msg : M) :
   rfl
 
 /-- Against `tableImpl g h`, the U-transform key generation is the base key generation. -/
-lemma simulateQ_tableImpl_keygen (g : M → R) (h : M → K) :
+lemma simulateQ_tableImpl_keygen
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) :
     simulateQ (tableImpl g h) (uKEM (pke := pke) (prf := prf)).keygen =
       (do
         let (pk, sk) ← pke.keygen
@@ -192,7 +191,9 @@ lemma simulateQ_tableImpl_keygen (g : M → R) (h : M → K) :
     simulateQ_bind, simulateQ_tableImpl_liftM]
 
 /-- Against `tableImpl g h`, U-transform encapsulation is the challenge sampler `encChal`. -/
-lemma simulateQ_tableImpl_encaps (g : M → R) (h : M → K) (pk : PK) :
+lemma simulateQ_tableImpl_encaps
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (pk : PK) :
     simulateQ (tableImpl g h) ((uKEM (pke := pke) (prf := prf)).encaps pk) =
       encChal (m := ProbComp) pke pk g (fun msg _ => pure (h msg)) := by
   simp [uKEM, UTransform, FujisakiOkamoto.scheme, UTransform.variant, encChal,
@@ -200,7 +201,9 @@ lemma simulateQ_tableImpl_encaps (g : M → R) (h : M → K) (pk : PK) :
     simulateQ_tableImpl_key_hash]
 
 /-- Against `tableImpl g h`, U-transform decapsulation is `decapsOf` with the PRF fallback. -/
-lemma simulateQ_tableImpl_decaps (g : M → R) (h : M → K) (pk : PK) (sk : SK) (fb : KPRF)
+lemma simulateQ_tableImpl_decaps
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (pk : PK) (sk : SK) (fb : KPRF)
     (c : C) :
     simulateQ (tableImpl g h) ((uKEM (pke := pke) (prf := prf)).decaps ((pk, sk), fb) c) =
       decapsOf (m := ProbComp) pke g pk sk (fun msg => pure (h msg))
@@ -211,7 +214,9 @@ lemma simulateQ_tableImpl_decaps (g : M → R) (h : M → K) (pk : PK) (sk : SK)
     hd, simulateQ_bind, simulateQ_tableImpl_coin_hash, simulateQ_tableImpl_key_hash]
 
 /-- Per-query matching of the pre-challenge handler against `ccaHandler` with table answers. -/
-lemma simulateQ_tableImpl_pre_apply (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
+lemma simulateQ_tableImpl_pre_apply
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
     (t : (IND_CCA_oracleSpec (uKEM (pke := pke) (prf := prf))).Domain) :
     simulateQ (tableImpl g h)
         (IND_CCA_preChallengeImpl (uKEM (pke := pke) (prf := prf)) (kp, fb) t) =
@@ -225,7 +230,9 @@ lemma simulateQ_tableImpl_pre_apply (g : M → R) (h : M → K) (kp : PK × SK) 
   · exact simulateQ_tableImpl_decaps g h kp.1 kp.2 fb c
 
 /-- Per-query matching of the post-challenge handler against `ccaHandler` with table answers. -/
-lemma simulateQ_tableImpl_post_apply (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
+lemma simulateQ_tableImpl_post_apply
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
     (cStar : C) (t : (IND_CCA_oracleSpec (uKEM (pke := pke) (prf := prf))).Domain) :
     simulateQ (tableImpl g h)
         (IND_CCA_postChallengeImpl (uKEM (pke := pke) (prf := prf)) (kp, fb) cStar t) =
@@ -246,7 +253,9 @@ lemma simulateQ_tableImpl_post_apply (g : M → R) (h : M → K) (kp : PK × SK)
       exact simulateQ_tableImpl_decaps g h kp.1 kp.2 fb c
 
 /-- Pre-challenge phase of the IND-CCA game against the table handler. -/
-lemma simulateQ_tableImpl_pre (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
+lemma simulateQ_tableImpl_pre
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
     {α : Type} (oa : OracleComp (IND_CCA_oracleSpec (uKEM (pke := pke) (prf := prf))) α) :
     simulateQ (tableImpl g h)
         (simulateQ (IND_CCA_preChallengeImpl (uKEM (pke := pke) (prf := prf)) (kp, fb)) oa) =
@@ -257,7 +266,9 @@ lemma simulateQ_tableImpl_pre (g : M → R) (h : M → K) (kp : PK × SK) (fb : 
   QueryImpl.simulateQ_simulateQ_eq_of_apply (simulateQ_tableImpl_pre_apply g h kp fb) oa
 
 /-- Post-challenge phase of the IND-CCA game against the table handler. -/
-lemma simulateQ_tableImpl_post (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
+lemma simulateQ_tableImpl_post
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (h : M → K) (kp : PK × SK) (fb : KPRF)
     (cStar : C) {α : Type}
     (oa : OracleComp (IND_CCA_oracleSpec (uKEM (pke := pke) (prf := prf))) α) :
     simulateQ (tableImpl g h)
@@ -272,7 +283,8 @@ lemma simulateQ_tableImpl_post (g : M → R) (h : M → K) (kp : PK × SK) (fb :
     (simulateQ_tableImpl_post_apply g h kp fb cStar) oa
 
 /-- The table-level IND-CCA game is the IND-CCA experiment with the PRF key sampled first. -/
-lemma realTableGame_eq (adv : IND_CCA_Adversary (uKEM (pke := pke) (prf := prf)))
+lemma realTableGame_eq [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM (pke := pke) (prf := prf)))
     (g : M → R) (h : M → K) :
     realTableGame adv g h =
       (do
@@ -289,10 +301,9 @@ lemma realTableGame_eq (adv : IND_CCA_Adversary (uKEM (pke := pke) (prf := prf))
 
 end Table
 
-
 section PrfSide
 
-omit [DecidableEq C] [SampleableType K] in
+omit [DecidableEq C] in
 /-- Lifted `ProbComp` computations pass through the real PRF handler unchanged. -/
 lemma simulateQ_prfRealQueryImpl_probComp (k : KPRF) {α : Type} (ob : ProbComp α) :
     simulateQ (prf.prfRealQueryImpl k) (liftM ob : OracleComp (PRFOracleSpec C K) α) =
@@ -301,7 +312,7 @@ lemma simulateQ_prfRealQueryImpl_probComp (k : KPRF) {α : Type} (ob : ProbComp 
   exact simulateQ_prfRealQueryImpl_liftComp prf k ob
 
 /-- Lifted `ProbComp` computations pass through the ideal PRF handler, threading the cache. -/
-lemma simulateQ_prfIdealQueryImpl_probComp {α : Type} (ob : ProbComp α) :
+lemma simulateQ_prfIdealQueryImpl_probComp [SampleableType K] {α : Type} (ob : ProbComp α) :
     simulateQ (prfIdealQueryImpl (D := C) (R := K))
         (liftM ob : OracleComp (PRFOracleSpec C K) α) =
       (liftM ob : StateT (C →ₒ K).QueryCache ProbComp α) := by
@@ -310,7 +321,9 @@ lemma simulateQ_prfIdealQueryImpl_probComp {α : Type} (ob : ProbComp α) :
 
 /-- Under the real PRF handler with key `k`, `prfReduction` is the table game in which the
 decapsulation function is `prf.eval k`. -/
-lemma simulateQ_prfRealQueryImpl_prfReduction [Fintype M]
+lemma simulateQ_prfRealQueryImpl_prfReduction
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M]
     (adv : IND_CCA_Adversary (uKEM pke prf)) (k : KPRF) :
     simulateQ (prf.prfRealQueryImpl k) (prfReduction adv) =
       (do
@@ -332,7 +345,9 @@ lemma simulateQ_prfRealQueryImpl_prfReduction [Fintype M]
 /-- The real PRF experiment on `prfReduction` has the same output distribution as the table game
 with uniform hash tables. The PRF key is sampled first in the experiment and is moved past the
 three independent samples by `evalDist_bind_bind_swap`. -/
-lemma evalDist_prfRealExperiment_prfReduction [Fintype M]
+lemma evalDist_prfRealExperiment_prfReduction
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M]
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     𝒟[prf.prfRealExperiment (prfReduction adv)] =
       𝒟[do
@@ -349,7 +364,9 @@ lemma evalDist_prfRealExperiment_prfReduction [Fintype M]
 
 /-- The ideal PRF experiment on `prfReduction` is the fallback game with the lazy random function
 answering decapsulation, run from the empty cache. -/
-lemma prfIdealExperiment_prfReduction_eq [Fintype M]
+lemma prfIdealExperiment_prfReduction_eq
+    [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M]
     (adv : IND_CCA_Adversary (uKEM pke prf)) :
     prfIdealExperiment (prfReduction adv) =
       (do
@@ -374,7 +391,8 @@ end PrfSide
 /-- PRF hop. Replacing the implicit-rejection fallback by a lazy random function costs at most
 twice the PRF advantage of `prfReduction`, because the IND-CCA bias is twice the textbook
 distinguishing advantage. -/
-theorem hop_prf [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem hop_prf [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     IND_CCA_Advantage UTransform.runtime adv ≤
       fallbackLazyBias adv + 2 * prf.prfAdvantage (prfReduction adv) := by
   rw [IND_CCA_Advantage_eq_realTableBias]

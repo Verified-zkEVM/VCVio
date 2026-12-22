@@ -37,7 +37,6 @@ open OracleComp.ProgramLogic.Relational
 namespace FujisakiOkamoto.UTransformSecurity
 
 variable {M PK SK R C KPRF K : Type}
-  [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
   {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {prf : PRFScheme KPRF C K}
 
 /-- The logged lazy state of the challenge hop: the lazy caches of `LazyCaches`, the challenge
@@ -55,27 +54,30 @@ noncomputable def logLift {α : Type} (x : StateT (LazyCaches M R K C) ProbComp 
 
 /-- Lazy read of `T` at `c`, logging `c`. -/
 @[expose]
-noncomputable def logCt (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
+noncomputable def logCt [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let (k, cs) ← (lazyCt c).run s.1
   pure (k, (cs, s.2.1, c :: s.2.2))
 
 /-- The challenge key read of `T` at `c`: it records `c` as the challenge ciphertext, without
 logging the read. -/
 @[expose]
-noncomputable def chalCt (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
+noncomputable def chalCt [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let (k, cs) ← (lazyCt c).run s.1
   pure (k, (cs, some c, s.2.2))
 
 /-- The fresh challenge key of game G3: a uniform key, with `c` recorded as the challenge
 ciphertext and the lazy caches untouched. -/
 @[expose]
-noncomputable def freshChal (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
+noncomputable def freshChal [SampleableType K]
+    (c : C) : StateT (LogState M R K C) ProbComp K := fun s => do
   let k ← ($ᵗ K : ProbComp K)
   pure (k, (s.1, some c, s.2.2))
 
 /-- The challenge is touched: the challenge ciphertext was read through the log. -/
 @[expose]
-def logBad (s : LogState M R K C) : Bool :=
+def logBad [DecidableEq C] (s : LogState M R K C) : Bool :=
   match s.2.1 with
   | none => false
   | some c => decide (c ∈ s.2.2)
@@ -83,7 +85,9 @@ def logBad (s : LogState M R K C) : Bool :=
 /-- Game G2 with the read log: the `simulatedBias` game on the lazy caches, returning the challenge
 bit together with `logBad`. -/
 @[expose]
-noncomputable def g2BadRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def g2BadRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × Bool) := do
   let (pk, _) ← pke.keygen
   let (b, s) ← (ccaExp (m := StateT (LogState M R K C) ProbComp) pk
@@ -98,7 +102,9 @@ noncomputable def g2BadRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
 
 /-- Game G3 with the read log: as `g2BadRun`, with a fresh uniform challenge key. -/
 @[expose]
-noncomputable def g3BadRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def g3BadRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp (Bool × Bool) := do
   let (pk, _) ← pke.keygen
   let (b, s) ← (ccaExp (m := StateT (LogState M R K C) ProbComp) pk
@@ -113,13 +119,17 @@ noncomputable def g3BadRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
 
 /-- Game G2 (`simulatedBias`) as a Boolean-valued computation on the lazy caches. -/
 @[expose]
-noncomputable def chalSimRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def chalSimRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool :=
   (fun z : Bool × Bool => z.1) <$> g2BadRun adv
 
 /-- Game G3 (`freshKeyBias`) as a Boolean-valued computation on the lazy caches. -/
 @[expose]
-noncomputable def chalFreshRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+noncomputable def chalFreshRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     ProbComp Bool :=
   (fun z : Bool × Bool => z.1) <$> g3BadRun adv
 
@@ -142,7 +152,6 @@ private lemma lift_run {α σ : Type} (A : ProbComp α) (u : σ) :
   simp only [StateT.run, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 private lemma logLift_run {α : Type} (x : StateT (LazyCaches M R K C) ProbComp α)
     (s : LogState M R K C) :
     (logLift x).run s =
@@ -150,53 +159,50 @@ private lemma logLift_run {α : Type} (x : StateT (LazyCaches M R K C) ProbComp 
   simp only [logLift, StateT.run, map_eq_bind_pure_comp]
   rfl
 
-omit [SampleableType M] in
-private lemma logCt_run (c : C) (s : LogState M R K C) :
+private lemma logCt_run [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) (s : LogState M R K C) :
     (logCt c : StateT (LogState M R K C) ProbComp K).run s =
       (fun p : K × LazyCaches M R K C => (p.1, (p.2, s.2.1, c :: s.2.2))) <$>
         (lazyCt c).run s.1 := by
   simp only [logCt, StateT.run, map_eq_bind_pure_comp]
   rfl
 
-omit [SampleableType M] in
-private lemma chalCt_run (c : C) (s : LogState M R K C) :
+private lemma chalCt_run [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) (s : LogState M R K C) :
     (chalCt c : StateT (LogState M R K C) ProbComp K).run s =
       (fun p : K × LazyCaches M R K C => (p.1, (p.2, some c, s.2.2))) <$>
         (lazyCt c).run s.1 := by
   simp only [chalCt, StateT.run, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] in
-private lemma freshChal_run (c : C) (s : LogState M R K C) :
+private lemma freshChal_run [SampleableType K] (c : C) (s : LogState M R K C) :
     (freshChal c : StateT (LogState M R K C) ProbComp K).run s =
       (fun k : K => (k, (s.1, some c, s.2.2))) <$> ($ᵗ K : ProbComp K) := by
   simp only [freshChal, StateT.run, map_eq_bind_pure_comp]
   rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 private lemma proj_logLift_rel {α : Type} (x : StateT (LazyCaches M R K C) ProbComp α)
     (u : LazyCaches M R K C) (s : LogState M R K C) (hs : s.1 = u) :
     RelTriple (x.run u) ((logLift x).run s) (fun p₁ p₂ => p₁.1 = p₂.1 ∧ p₂.2.1 = p₁.2) := by
   rw [logLift_run, hs]
   exact proj_self_map _ _ _ fun _ => ⟨rfl, rfl⟩
 
-omit [SampleableType M] in
-private lemma proj_logCt_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
+private lemma proj_logCt_rel [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
     (hs : s.1 = u) :
     RelTriple ((lazyCt c).run u) ((logCt c : StateT (LogState M R K C) ProbComp K).run s)
       (fun p₁ p₂ => p₁.1 = p₂.1 ∧ p₂.2.1 = p₁.2) := by
   rw [logCt_run, hs]
   exact proj_self_map _ _ _ fun _ => ⟨rfl, rfl⟩
 
-omit [SampleableType M] in
-private lemma proj_chalCt_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
+private lemma proj_chalCt_rel [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
     (hs : s.1 = u) :
     RelTriple ((lazyCt c).run u) ((chalCt c : StateT (LogState M R K C) ProbComp K).run s)
       (fun p₁ p₂ => p₁.1 = p₂.1 ∧ p₂.2.1 = p₁.2) := by
   rw [chalCt_run, hs]
   exact proj_self_map _ _ _ fun _ => ⟨rfl, rfl⟩
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 private lemma proj_liftM_rel {α : Type} (A : ProbComp α) (u : LazyCaches M R K C)
     (s : LogState M R K C) (hs : s.1 = u) :
     RelTriple ((monadLift A : StateT (LazyCaches M R K C) ProbComp α).run u)
@@ -205,8 +211,8 @@ private lemma proj_liftM_rel {α : Type} (A : ProbComp α) (u : LazyCaches M R K
   rw [lift_run, lift_run]
   exact proj_map_map A _ _ _ fun _ => ⟨rfl, hs⟩
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] in
-private lemma proj_fresh_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
+private lemma proj_fresh_rel [SampleableType K]
+    (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
     (hs : s.1 = u) :
     RelTriple ((monadLift ($ᵗ K : ProbComp K) : StateT (LazyCaches M R K C) ProbComp K).run u)
       ((freshChal c : StateT (LogState M R K C) ProbComp K).run s)
@@ -214,8 +220,8 @@ private lemma proj_fresh_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R 
   rw [lift_run, freshChal_run]
   exact proj_map_map _ _ _ _ fun _ => ⟨rfl, hs⟩
 
-omit [SampleableType M] in
-private lemma proj_key_rel (pk : PK) (msg : M) (u : LazyCaches M R K C)
+private lemma proj_key_rel [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (pk : PK) (msg : M) (u : LazyCaches M R K C)
     (s : LogState M R K C) (hs : s.1 = u) :
     RelTriple
       ((do let r ← lazyCoin msg; lazyCt (pke.encrypt pk msg r) :
@@ -230,6 +236,7 @@ private lemma proj_key_rel (pk : PK) (msg : M) (u : LazyCaches M R K C)
   exact proj_logCt_rel (pke.encrypt pk msg r) u' s' hsu
 
 private lemma proj_ccaHandler_rel
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
     (coinL : M → StateT (LazyCaches M R K C) ProbComp R)
     (hkL : M → StateT (LazyCaches M R K C) ProbComp K)
     (decL : C → StateT (LazyCaches M R K C) ProbComp (Option K))
@@ -253,8 +260,7 @@ private lemma proj_ccaHandler_rel
   · exact hkey m u s hs
   · exact hdec c u s hs
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K] in
-private lemma proj_ite_rel (c₁ : C)
+private lemma proj_ite_rel [DecidableEq C] (c₁ : C)
     (decL : C → StateT (LazyCaches M R K C) ProbComp (Option K))
     (decG : C → StateT (LogState M R K C) ProbComp (Option K))
     (hdec : ∀ (c : C) (u : LazyCaches M R K C) (s : LogState M R K C), s.1 = u →
@@ -271,7 +277,9 @@ private lemma proj_ite_rel (c₁ : C)
   · simp only [h, ↓reduceIte]
     exact hdec c u s hs
 
-private lemma proj_ccaExp_rel (pk : PK)
+private lemma proj_ccaExp_rel
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (pk : PK)
     (coinL : M → StateT (LazyCaches M R K C) ProbComp R)
     (hkL : M → StateT (LazyCaches M R K C) ProbComp K)
     (decL : C → StateT (LazyCaches M R K C) ProbComp (Option K))
@@ -327,8 +335,7 @@ private lemma proj_ccaExp_rel (pk : PK)
   simp only [StateT.run_pure]
   exact relTriple_pure_pure ⟨rfl, hsu₆⟩
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K] in
-private lemma proj_encChalM_rel (pk : PK)
+private lemma proj_encChalM_rel [SampleableType M] (pk : PK)
     (coinL : M → StateT (LazyCaches M R K C) ProbComp R)
     (chalL : M → C → StateT (LazyCaches M R K C) ProbComp K)
     (coinG : M → StateT (LogState M R K C) ProbComp R)
@@ -354,8 +361,8 @@ private lemma proj_encChalM_rel (pk : PK)
   simp only [StateT.run_pure]
   exact relTriple_pure_pure ⟨rfl, hsu₃⟩
 
-omit [SampleableType M] in
-private lemma proj_some_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
+private lemma proj_some_rel [DecidableEq M] [DecidableEq C] [SampleableType R] [SampleableType K]
+    (c : C) (u : LazyCaches M R K C) (s : LogState M R K C)
     (hs : s.1 = u) :
     RelTriple ((some <$> lazyCt c : StateT (LazyCaches M R K C) ProbComp (Option K)).run u)
       ((some <$> logCt c : StateT (LogState M R K C) ProbComp (Option K)).run s)
@@ -367,14 +374,15 @@ private lemma proj_some_rel (c : C) (u : LazyCaches M R K C) (s : LogState M R K
   simp only [Function.comp_apply, StateT.run_pure]
   exact relTriple_pure_pure ⟨rfl, hsu⟩
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 private lemma map_fst_eq_bind (x : ProbComp (Bool × LazyCaches M R K C)) :
     (fun p => p.1) <$> x = x >>= fun p => pure p.1 := by
   simp only [map_eq_bind_pure_comp]
   rfl
 
 /-- The lazy G2 game has the bias of `chalSimRun`: the read log does not change the bit. -/
-theorem lazyG2Bias_eq_chalSimRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem lazyG2Bias_eq_chalSimRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     lazyG2Bias adv = (𝒟[chalSimRun adv]).boolBias := by
   unfold lazyG2Bias chalSimRun g2BadRun
   congr 1
@@ -408,7 +416,9 @@ theorem lazyG2Bias_eq_chalSimRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
   exact relTriple_pure_pure rfl
 
 /-- The lazy G3 game has the bias of `chalFreshRun`: the read log does not change the bit. -/
-theorem lazyG3Bias_eq_chalFreshRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem lazyG3Bias_eq_chalFreshRun
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) :
     lazyG3Bias adv = (𝒟[chalFreshRun adv]).boolBias := by
   unfold lazyG3Bias chalFreshRun g3BadRun
   congr 1
@@ -443,7 +453,9 @@ theorem lazyG3Bias_eq_chalFreshRun (adv : IND_CCA_Adversary (uKEM pke prf)) :
 
 /-! ## The joint bad event -/
 
-lemma jointRun_eq [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+lemma jointRun_eq
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     jointRun adv = (do
       let g ← $ᵗ (M → R)
       let (pk, sk) ← pke.keygen
@@ -451,8 +463,8 @@ lemma jointRun_eq [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
         (jDec pke pk sk g) (encChal pke pk g jointChalKey) adv).run ((∅, ∅), JointLog.empty)
       pure (b, jointFlags pke pk sk g s.2)) := rfl
 
-omit [DecidableEq C] [SampleableType M] [SampleableType R] in
-lemma jointKeyRead_log {msg : M} {s : JointState M K C} {z : K × JointState M K C}
+lemma jointKeyRead_log [DecidableEq M] [SampleableType K]
+    {msg : M} {s : JointState M K C} {z : K × JointState M K C}
     (hz : z ∈ support ((jointKeyRead msg : StateT (JointState M K C) ProbComp K).run s)) :
     z.2.2 = s.2 := by
   simp only [jointKeyRead, StateT.run, mem_support_bind_iff] at hz
@@ -460,8 +472,8 @@ lemma jointKeyRead_log {msg : M} {s : JointState M K C} {z : K × JointState M K
   simp only [support_pure, Set.mem_singleton_iff] at hz
   rw [hz]
 
-omit [DecidableEq M] [SampleableType M] [SampleableType R] in
-lemma jointFallback_log {c : C} {s : JointState M K C} {z : K × JointState M K C}
+lemma jointFallback_log [DecidableEq C] [SampleableType K]
+    {c : C} {s : JointState M K C} {z : K × JointState M K C}
     (hz : z ∈ support ((jointFallback c : StateT (JointState M K C) ProbComp K).run s)) :
     z.2.2 = s.2 := by
   simp only [jointFallback, StateT.run, mem_support_bind_iff] at hz
@@ -469,12 +481,11 @@ lemma jointFallback_log {c : C} {s : JointState M K C} {z : K × JointState M K 
   simp only [support_pure, Set.mem_singleton_iff] at hz
   rw [hz]
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K] in
 lemma liftM_run_joint {α : Type} (A : ProbComp α) (u : JointState M K C) :
     (liftM A : StateT (JointState M K C) ProbComp α).run u = A >>= fun a => pure (a, u) := rfl
 
-omit [DecidableEq C] [SampleableType M] [SampleableType R] in
-lemma jointChalKey_log {msg : M} {c : C} {s : JointState M K C} {z : K × JointState M K C}
+lemma jointChalKey_log [DecidableEq M] [SampleableType K]
+    {msg : M} {c : C} {s : JointState M K C} {z : K × JointState M K C}
     (hz : z ∈ support ((jointChalKey msg c : StateT (JointState M K C) ProbComp K).run s)) :
     z.2.2 = { s.2 with touched := msg :: s.2.touched, chal := some msg } := by
   simp only [jointChalKey, seqRight_eq_bind, StateT.run_bind, jointLog_run, pure_bind] at hz
@@ -482,7 +493,9 @@ lemma jointChalKey_log {msg : M} {c : C} {s : JointState M K C} {z : K × JointS
 
 /-- A coin, key or uniform query of `jointRun` leaves the challenge and the decapsulation log
 unchanged; a decapsulation query is a step of its handler. -/
-lemma joint_handler_step (g : M → R) (d : C → StateT (JointState M K C) ProbComp (Option K))
+lemma joint_handler_step
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (d : C → StateT (JointState M K C) ProbComp (Option K))
     (P : JointState M K C → JointState M K C → Prop)
     (hd : ∀ c s, ∀ z ∈ support ((d c).run s), P s z.2)
     (t : (IND_CCA_oracleSpec (uKEM pke prf)).Domain) (s : JointState M K C)
@@ -514,10 +527,10 @@ lemma joint_handler_step (g : M → R) (d : C → StateT (JointState M K C) Prob
     exact ⟨rfl, rfl⟩
   · exact Or.inr ⟨⟨c, rfl⟩, hd c s z hz⟩
 
-omit [SampleableType M] [SampleableType R] in
 /-- A decapsulation query of `jointRun` leaves the challenge unchanged and logs at most one
 message, which re-encrypts to the queried ciphertext. -/
-lemma jointDec_step (g : M → R) (pk : PK) (sk : SK) (c : C) (s : JointState M K C)
+lemma jointDec_step [DecidableEq M] [DecidableEq C] [SampleableType K]
+    (g : M → R) (pk : PK) (sk : SK) (c : C) (s : JointState M K C)
     (z : Option K × JointState M K C)
     (hz : z ∈ support ((jDec pke pk sk g c).run s)) :
     z.2.2.chal = s.2.chal ∧ (z.2.2.decapsed = s.2.decapsed ∨
@@ -549,7 +562,9 @@ Plan. A valid decapsulation of `c` logs `x` with `encrypt pk x (g x) = c`. After
 entries can equal `m*`. The pre-challenge phase logs at most `qD₁` messages (`hq.1`, via the
 support of a query-bounded run), and `m*` is drawn uniformly after it, so `m*` is among them with
 probability at most `qD₁ / |M|`. -/
-theorem prEvent_jointRun_decapsed_le [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf))
+theorem prEvent_jointRun_decapsed_le
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf))
     {qH₁ qD₁ qH₂ qD₂ : ℕ} (hq : IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) :
     Pr{let z ← jointRun adv}[z.2.decapsed = true] ≤
       (qD₁ : ℝ≥0∞) / (Fintype.card M : ℝ≥0∞) := by
@@ -632,7 +647,9 @@ Plan.
   draw of `m*` before the pre-challenge phase. When `m*` is logged and decrypts correctly, every
   message accepted by the plaintext-checking oracle against `c*` equals `m*`, so the reduction
   outputs `m*`. -/
-theorem prEvent_jointRun_hashed_le [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem prEvent_jointRun_hashed_le
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     Pr{let z ← jointRun adv}[z.2.touched = false ∧ z.2.hashed = true] ≤
       OW_PCVA_Advantage TTransform.runtime (owPcaReduction adv) :=
   (hashed_transfer adv).trans ((hashedG2Run_le_guess adv).trans (hashedG2Trace_guess_le_OW adv))
@@ -640,7 +657,9 @@ theorem prEvent_jointRun_hashed_le [Fintype M] (adv : IND_CCA_Adversary (uKEM pk
 /-- **Joint bad-event bound.** The joint bad event of `jointRun` has probability at most
 `(qH₁ + qH₂ + qD₁ + qD₂ + 1) * δ + qD₁ / |M| + OW_PCVA(owPcaReduction adv)`. The decryption-error
 term appears once. -/
-theorem prEvent_jointRun_bad_le [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+theorem prEvent_jointRun_bad_le
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
     (adv : IND_CCA_Adversary (uKEM pke prf))
     {qH₁ qD₁ qH₂ qD₂ : ℕ} (hq : IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) :
     Pr{let z ← jointRun adv}[z.2.bad = true] ≤
@@ -661,7 +680,9 @@ theorem prEvent_jointRun_bad_le [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCo
 
 /-- **Joint hop.** Replacing game G1 by game G3 changes the bias by at most twice the joint bad
 event: `2 * (qH₁ + qH₂ + qD₁ + qD₂ + 1) * δ + 2 * qD₁ / |M| + 2 * OW_PCVA(owPcaReduction adv)`. -/
-theorem hop_joint [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+theorem hop_joint
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
     (adv : IND_CCA_Adversary (uKEM pke prf))
     {qH₁ qD₁ qH₂ qD₂ : ℕ} (hq : IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) :
     fallbackLazyBias adv ≤ freshKeyBias adv +
@@ -719,7 +740,7 @@ lemma evalDist_beq_const_uniform_bool (z : Bool) :
   · simp
 
 /-- Selecting one of two independent uniform keys by a fixed bit gives one uniform key. -/
-lemma evalDist_select_uniform_key {β : Type} [MeasurableSpace β] (b : Bool)
+lemma evalDist_select_uniform_key [SampleableType K] {β : Type} [MeasurableSpace β] (b : Bool)
     (F : K → ProbComp β) :
     𝒟[($ᵗ K : ProbComp K) >>= fun kR => ($ᵗ K : ProbComp K) >>= fun kRand =>
         F (if b then kR else kRand)] =
@@ -744,10 +765,10 @@ lemma evalDist_xor_uniform_bool (Z : ProbComp Bool) :
           evalDist_bind_congr _ _ _ fun z => evalDist_beq_const_uniform_bool z
     _ = 𝒟[($ᵗ Bool : ProbComp Bool)] := OracleComp.evalDist_bind_const _ _
 
-omit [DecidableEq M] [DecidableEq C] in
 /-- With a fresh uniform challenge key, the post-challenge experiment has a uniform bit for every
 post-challenge computation `P`, because the selected key is a single uniform draw. -/
-lemma evalDist_fresh_key_experiment (c : M → C) (P : C → K → ProbComp Bool) :
+lemma evalDist_fresh_key_experiment [SampleableType M] [SampleableType K]
+    (c : M → C) (P : C → K → ProbComp Bool) :
     𝒟[($ᵗ Bool : ProbComp Bool) >>= fun b => ($ᵗ M : ProbComp M) >>= fun msg =>
         ($ᵗ K : ProbComp K) >>= fun kR => ($ᵗ K : ProbComp K) >>= fun kRand =>
           P (c msg) (if b then kR else kRand) >>= fun b' => (pure (b == b') : ProbComp Bool)] =
@@ -785,7 +806,9 @@ lemma run'_bind_pure_map {σ α β : Type} (x : StateT σ ProbComp α) (f : α �
 
 /-- Under a fresh uniform challenge key, the game run from any starting cache has the uniform bit
 law, whatever the pre-challenge phase and the decapsulation oracle are. -/
-lemma evalDist_ccaExp_run'_fresh (g : M → R) (pk : PK)
+lemma evalDist_ccaExp_run'_fresh
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    (g : M → R) (pk : PK)
     (coin : M → StateT (C →ₒ K).QueryCache ProbComp R)
     (hk : M → StateT (C →ₒ K).QueryCache ProbComp K)
     (dec : C → StateT (C →ₒ K).QueryCache ProbComp (Option K))
@@ -804,7 +827,9 @@ lemma evalDist_ccaExp_run'_fresh (g : M → R) (pk : PK)
 
 /-- In G3 the challenge key is uniform and independent of the challenge bit, so the game has bias
 zero. -/
-theorem freshKeyBias_eq_zero [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
+theorem freshKeyBias_eq_zero
+    [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+    [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     freshKeyBias adv = 0 := by
   unfold freshKeyBias
   refine (congrArg MeasureTheory.Measure.boolBias ?_).trans boolBias_evalDist_uniform_bool
