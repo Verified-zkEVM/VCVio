@@ -83,6 +83,7 @@ def uniformCiphertext : ProbComp (Ciphertext params encoding) := do
 /-- The real challenge given the key generation noise `x = (ρ, s, e)` and the encryption noise
 `y`: form the key pair, draw a uniform message, encrypt it with `y`, and run `D` on the public
 key, the message and the ciphertext. -/
+@[expose]
 def prChallenge (x : Seed32 × RqVec params.k × RqVec params.k)
     (y : RqVec params.k × RqVec params.k × Rq) : ProbComp Bool := do
   let keys := keygenCore ring encoding (prims.publicMatrix x.1) x.2.1 x.2.2
@@ -93,6 +94,7 @@ def prChallenge (x : Seed32 × RqVec params.k × RqVec params.k)
 
 /-- The simulated challenge given the key generation noise `x = (ρ, s, e)`: form the key pair,
 draw a uniform message and a ciphertext from `uniformCiphertext`, and run `D` on them. -/
+@[expose]
 def prSimChallenge (x : Seed32 × RqVec params.k × RqVec params.k) : ProbComp Bool := do
   let keys := keygenCore ring encoding (prims.publicMatrix x.1) x.2.1 x.2.2
   let m ← $ᵗ Message
@@ -101,11 +103,13 @@ def prSimChallenge (x : Seed32 × RqVec params.k × RqVec params.k) : ProbComp B
 
 /-- **The first distinguisher for the key generation expansion problem.** On a sample `x`, run
 the real challenge with the real encryption noise. -/
+@[expose]
 def prKeygenExpansionReduction (x : Seed32 × RqVec params.k × RqVec params.k) : ProbComp Bool :=
   (encExpansion prims).real >>= prChallenge ring prims D x
 
 /-- **The distinguisher for the encryption expansion problem.** On a sample `y`, run the real
 challenge with the ideal key generation noise. -/
+@[expose]
 def prEncExpansionReduction (y : RqVec params.k × RqVec params.k × Rq) : ProbComp Bool :=
   (keygenExpansion prims).ideal >>= fun x => prChallenge ring prims D x y
 
@@ -113,6 +117,7 @@ def prEncExpansionReduction (y : RqVec params.k × RqVec params.k × Rq) : ProbC
 with `idealKPKE.encryptNoise` and a uniform message, encrypt the message under `t̂` and the matrix
 expanded from `ρ`, and run `D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the
 ciphertext. -/
+@[expose]
 def prKeysReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded ring prims) :=
   fun sample => do
     let r ← idealKPKE.encryptNoise params
@@ -123,6 +128,7 @@ def prKeysReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded ring pri
 /-- **The reduction to the seeded encryption problem.** On a sample `((ρ, t̂), (u, v))`, draw a
 uniform message, form the ciphertext from `(u, v)` and the message with `ciphertextOfUV`, and run
 `D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the ciphertext. -/
+@[expose]
 def prEncReduction : LearningWithErrors.Adversary (mlkemMLWEEncSeeded ring prims) :=
   fun sample => do
     let m ← $ᵗ Message
@@ -132,6 +138,7 @@ def prEncReduction : LearningWithErrors.Adversary (mlkemMLWEEncSeeded ring prims
 /-- **The second reduction to the seeded key problem.** On a sample `(ρ, t̂)`, draw a uniform
 message and a ciphertext from `uniformCiphertext`, and run `D` on the public key
 `⟨ByteEncode_12(t̂), ρ⟩`, the message and the ciphertext. -/
+@[expose]
 def prKeysRestoreReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded ring prims) :=
   fun sample => do
     let m ← $ᵗ Message
@@ -140,6 +147,7 @@ def prKeysRestoreReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded r
 
 /-- **The second distinguisher for the key generation expansion problem.** On a sample `x`, run
 the simulated challenge. -/
+@[expose]
 def prKeygenRestoreReduction (x : Seed32 × RqVec params.k × RqVec params.k) : ProbComp Bool :=
   prSimChallenge ring prims D x
 
