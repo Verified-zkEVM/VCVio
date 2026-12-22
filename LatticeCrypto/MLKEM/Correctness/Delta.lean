@@ -219,7 +219,7 @@ theorem coeff_eq_zero_or_one (x : Coeff) (hx : x.val < 2) : x = 0 ∨ x = 1 := b
 
 /-- A decryption failure of `msg` produces a failing coefficient event at a coefficient of the
 bit of `msg`. -/
-theorem exists_coeffFails_of_decryptBits_ne (ring : NTTRingOps) [NTTRingLaws ring]
+theorem exists_coeffFails_of_decryptBits_ne (ring : NTTRingOps)
     (hL : (concreteEncoding params).Laws)
     (prims : Primitives params (concreteEncoding params)) (d : Seed32) (r : Coins) (msg : Message)
     (h : decryptBits ring prims d r msg ≠ msg) :
@@ -276,7 +276,7 @@ theorem lintegral_prEvent_bind_eq {α : Type} [MeasurableSpace α] [DiscreteMeas
 
 /-- For a fixed seed, the decryption-failure probability of a message is at most the sum over
 coefficients of the coefficient-failure probabilities at the bit values. -/
-theorem prEvent_decryptBits_ne_le (ring : NTTRingOps) [NTTRingLaws ring]
+theorem prEvent_decryptBits_ne_le (ring : NTTRingOps)
     (hL : (concreteEncoding params).Laws)
     (prims : Primitives params (concreteEncoding params)) (d : Seed32) (msg : Message) :
     prEvent (do
