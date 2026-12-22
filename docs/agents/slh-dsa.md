@@ -103,7 +103,7 @@ The archived standard-model certificate accepts component adversaries supplied b
 ### Sampling an answer tape
 
 `DigestTape.padding` and `AnswerTape.iidTapeList` use `OracleComp.replicate`.
-`ProbComp.map_ofFn_sampleIID` identifies the same draws collected as a tuple and read
+`OracleComp.map_ofFn_mOfFn_const` identifies the same draws collected as a tuple and read
 back in order. The distribution of an independent uniform tuple follows from
 `AnswerTape.evalDistEq_answerTape_uniformSample`. The expected cost of reading a prefix
 uses the sum of the probabilities of reaching each position.

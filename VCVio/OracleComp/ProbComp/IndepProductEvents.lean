@@ -34,6 +34,7 @@ coordinate `i` depend on the coordinates before `i`.
 
 ## Main statements
 
+* `AnswerTape.evalDistEq_answerTape_uniformSample`: the tape is a uniform tuple.
 * `AnswerTape.evalDist_answerTape`: the measure of the tape is the product of uniform measures.
 * `AnswerTape.evalDist_answerTape_setOf_forall_mem_le_prod_image`: a coordinatewise event has
   probability at most the product, over the coordinates that `p` uses, of the mass of the
@@ -187,6 +188,22 @@ theorem answerTape_succ (n : ℕ) :
           let rest ← answerTape α n
           return (Fin.cons x rest : Fin (n + 1) → α)) := by
   simp [answerTape, ProbComp.sampleIID, Fin.mOfFn]
+
+/-- Independent uniform draws give the uniform distribution on words of that length. -/
+theorem evalDistEq_answerTape_uniformSample (α : Type) [SampleableType α] (n : ℕ) :
+    answerTape α n =ᵈ ($ᵗ (Fin n → α) : ProbComp _) := by
+  induction n with
+  | zero =>
+    apply EvalDistEq.of_forall_prEvent_eq
+    intro p
+    have hp : p = fun _ => p Fin.elim0 := funext fun _ => congrArg p (Subsingleton.elim _ _)
+    rw [hp, answerTape_zero]
+    by_cases h : p Fin.elim0 <;> simp [h]
+  | succ n ih =>
+    rw [answerTape_succ]
+    refine (EvalDistEq.bind_right _ fun _ => ih.bind_left _).trans ?_
+    apply SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := fun a t => Fin.cons a t)
+    exact (Fin.consEquiv fun _ : Fin (n + 1) => α).bijective
 
 section Product
 

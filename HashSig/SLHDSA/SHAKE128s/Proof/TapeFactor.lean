@@ -485,11 +485,6 @@ theorem evalDist_padding_set {γ : Type} :
     (AnswerTape.evalDist_iidTapeList_set ($ᵗ HashOutput : ProbComp HashOutput)
       length index hindex continuation)
 
-/-- A cell read back after it was overwritten is the value it was overwritten with. -/
-theorem eq_of_getElem?_set (tape : List HashOutput) (index : Nat) (value other : HashOutput)
-    (hread : (tape.set index value)[index]? = some other) : other = value := by
-  exact AnswerTape.eq_of_getElem?_set tape index value other hread
-
 open scoped Classical in
 /-- A constant conjunct factors out of an event. -/
 theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
@@ -502,22 +497,6 @@ theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
     exact prEvent_congr run _ _ fun _ => ⟨fun h => h.2, fun h => ⟨hconstant, h⟩⟩
   · rw [ite_eq_right hconstant]
     exact prEvent_eq_zero_of_forall_not run _ fun _ h => hconstant h.1
-
-/-! ## The charge over all the cells
-
-Summing the per-cell charge is where the expectation appears. Each cell contributes the
-probability that the run reached it, and `∑ index, Pr[reached index]` is the expected number of
-cells reached — the expected length of the target recording, which is the observable the budget
-speaks about. Nothing here needs the recording to be short; the block length bounds the sum only
-in the sense that a run cannot reach past the block, and that is a cap on the *count*, not on
-the charge. -/
-
-/-- A finite sum and a `tsum` over `ℝ≥0∞` may be exchanged. -/
-theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
-    (summand : Index → Result → ℝ≥0∞) :
-    ∑ index ∈ indices, ∑' result : Result, summand index result =
-      ∑' result : Result, ∑ index ∈ indices, summand index result := by
-  exact (Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)).symm
 
 /-! ## The recording is the block, cell for cell
 

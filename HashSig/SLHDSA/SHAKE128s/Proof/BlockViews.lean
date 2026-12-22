@@ -32,20 +32,14 @@ open DigestTape TapeFactor
 
 /-! ## A block is a uniform word -/
 
-/-- Consing one answer onto a word is a bijection from the pair. -/
-theorem cons_bijective (length : Nat) :
-    Function.Bijective (fun pair : HashOutput × (Fin length → HashOutput) =>
-      Fin.cons pair.1 pair.2 : HashOutput × (Fin length → HashOutput) →
-        Fin (length + 1) → HashOutput) := by
-  exact (Fin.consEquiv fun _ : Fin (length + 1) => HashOutput).bijective
-
 /-- **A block of independent draws is a uniform word.** `padding` draws one answer at a time;
 the FORS machinery wants a function off `Fin length`. They agree. -/
 theorem evalDist_padding_eq_ofFn (length : Nat) :
     padding length =ᵈ
       (List.ofFn <$> ($ᵗ (Fin length → HashOutput) :
         ProbComp (Fin length → HashOutput))) := by
-  rw [padding_eq_replicate, ← ProbComp.map_ofFn_sampleIID, ← AnswerTape.answerTape_eq_sampleIID]
+  rw [← iidTapeList_uniform_eq_padding, AnswerTape.iidTapeList_uniform_eq_tapeList,
+    AnswerTape.tapeList_eq_map_answerTape]
   exact (AnswerTape.evalDistEq_answerTape_uniformSample HashOutput length).map _
 
 /-! ## The block as a tape -/

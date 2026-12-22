@@ -46,17 +46,6 @@ public section
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-/-- Reading an IID tuple from left to right gives the list of repeated samples,
-with the same oracle calls in the same order. -/
-theorem ProbComp.map_ofFn_sampleIID {B : Type} (n : ℕ) (draw : ProbComp B) :
-    List.ofFn <$> ProbComp.sampleIID n draw = OracleComp.replicate n draw := by
-  induction n with
-  | zero => simp [ProbComp.sampleIID, Fin.mOfFn]
-  | succ n ih =>
-    rw [replicate_succ_bind, ← ih]
-    simp only [ProbComp.sampleIID, Fin.mOfFn, map_bind, map_pure, bind_map_left,
-      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-
 namespace AnswerTape
 
 variable {D R : Type}
@@ -71,26 +60,10 @@ variable [SampleableType R]
 noncomputable def tapeList (R : Type) [SampleableType R] (m : ℕ) : ProbComp (List R) :=
   OracleComp.replicate m ($ᵗ R)
 
-/-- Independent uniform draws give the uniform distribution on words of that length. -/
-theorem evalDistEq_answerTape_uniformSample (R : Type) [SampleableType R] (n : ℕ) :
-    answerTape R n =ᵈ ($ᵗ (Fin n → R) : ProbComp _) := by
-  induction n with
-  | zero =>
-    apply EvalDistEq.of_forall_prEvent_eq
-    intro p
-    have hp : p = fun _ => p Fin.elim0 := funext fun _ => congrArg p (Subsingleton.elim _ _)
-    rw [hp, answerTape_zero]
-    by_cases h : p Fin.elim0 <;> simp [h]
-  | succ n ih =>
-    rw [answerTape_succ]
-    refine (EvalDistEq.bind_right _ fun _ => ih.bind_left _).trans ?_
-    apply SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := fun a t => Fin.cons a t)
-    exact (Fin.consEquiv fun _ : Fin (n + 1) => R).bijective
-
 /-- Reading the uniform tuple as a list gives the list sampler. -/
 theorem tapeList_eq_map_answerTape (R : Type) [SampleableType R] (m : ℕ) :
     tapeList R m = List.ofFn <$> answerTape R m := by
-  rw [tapeList, answerTape_eq_sampleIID, ProbComp.map_ofFn_sampleIID]
+  rw [tapeList, answerTape_eq_sampleIID, ProbComp.sampleIID, map_ofFn_mOfFn_const]
 
 @[simp] theorem tapeList_zero : tapeList R 0 = pure [] := by
   simp [tapeList]
@@ -191,7 +164,7 @@ theorem iidTapeList_uniform_eq_tapeList {B : Type} [SampleableType B] (length : 
   rw [iidTapeList, tapeList]
 
 /-- A cell read back after it was overwritten is the value it was overwritten with. -/
-theorem eq_of_getElem?_set {B : Type} (tape : List B) (index : Nat) (value other : B)
+private theorem eq_of_getElem?_set {B : Type} (tape : List B) (index : Nat) (value other : B)
     (hread : (tape.set index value)[index]? = some other) : other = value := by
   by_cases hlt : index < tape.length
   · rw [List.getElem?_set_self (by simpa using hlt)] at hread
