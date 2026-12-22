@@ -14,11 +14,12 @@ namespace, where they hold for every matrix source:
   `params ring encoding` explicitly and the matrix source `matrix` before `chooseMessages`, whose
   public key is `Pub × encoding.EncodedTHat`.
 - `MLKEM.idealKPKE.encReductionBody` is `MLKEM.sourcedKPKE.encReductionBody`, with the public
-  value type `Pub` in place of the matrix.
+  value type `Pub` in place of the matrix. It takes `params encoding` explicitly.
 - `MLKEM.idealKPKE.evalDist_IND_CPA_OneTime_Game_eq_realExperiment_keysReduction`,
   `MLKEM.idealKPKE.evalDist_randomExperiment_keysReduction_eq_realExperiment_encReduction` and
   `MLKEM.idealKPKE.evalDist_randomExperiment_encReduction_apply_true` are the lemmas of the same
-  names in `MLKEM.sourcedKPKE`, stated for the matrix source `matrix`.
+  names in `MLKEM.sourcedKPKE`. They take `params ring encoding` and the matrix source `matrix`
+  explicitly, before the adversary.
 
 `MLKEM.idealKPKE.keysReduction`, `MLKEM.idealKPKE.encReduction`,
 `MLKEM.idealKPKE.IND_CPA_OneTime_Advantage_le` and `MLKEM.idealKPKE.IND_CPA_Advantage_le_sum` keep
