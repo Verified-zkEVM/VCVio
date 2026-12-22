@@ -13,7 +13,7 @@ public import LatticeCrypto.MLKEM.SecurityINDCPA
 `MLKEM.KPKE.asExplicitCoins` is the K-PKE of FIPS 203 Algorithms 13 and 14: key generation expands
 a uniform seed `d` into the matrix seed `ρ` and the noise seed `σ` with `G`, the matrix is
 `SampleNTT(ρ)`, the secret and error vectors are `PRF_η₁(σ, ·)` outputs, and encryption derives
-the ephemeral secret and the errors from its coins with `PRF_η₁` and `PRF_η₂`. This file bounds
+the ephemeral secret and the errors from its coins with PRF_η₁ and PRF_η₂. This file bounds
 its one-time IND-CPA advantage by the advantages of two Module-LWE reductions and of two
 distinguishers against the seed expansion.
 
