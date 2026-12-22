@@ -56,7 +56,7 @@ private theorem invNTT_add (a b : Tq) :
   TransformOps.fromHat_addHat ring a b
 
 /-- The inverse transform, as an additive monoid homomorphism. -/
-@[expose] private noncomputable def invNTTHom : Tq →+ Rq :=
+private noncomputable def invNTTHom : Tq →+ Rq :=
   AddMonoidHom.mk' ring.invNTT fun a b => invNTT_add ring a b
 
 /-- The inverse transform of a finite sum is the sum of the inverse transforms. -/
@@ -140,7 +140,8 @@ private theorem rq_sum_add {ι : Type*} (s : Finset ι) (f g : ι → Rq) :
 /-! ## Ciphertext components and decryption -/
 
 /-- The unrounded `u` of encryption, `NTT⁻¹(Âᵀ ∘ NTT(y)) + e₁`. -/
-@[expose] def cipherU {k : ℕ} (ring : NTTRingOps) (aHat : TqMatrix k k) (y e1 : RqVec k) : RqVec k :=
+@[expose]
+def cipherU {k : ℕ} (ring : NTTRingOps) (aHat : TqMatrix k k) (y e1 : RqVec k) : RqVec k :=
   ring.invNTTVec (ring.matTransposeVecMul aHat (ring.nttVec y)) + e1
 
 /-- The unrounded `v` of encryption, `NTT⁻¹(tᵀ ∘ NTT(y)) + e₂`. -/
@@ -163,7 +164,8 @@ private theorem rq_sum_add {ι : Type*} (s : Finset ι) (f g : ι → Rq) :
 
 /-- The noise of decryption: `eᵀy + e₂ - sᵀe₁ + ε_v - sᵀε_u`, where `u` and `vMu` are the
 unrounded ciphertext component `u` and the value `v + μ` that is compressed. -/
-@[expose] noncomputable def noisePoly (encoding : Encoding params) (s e y e1 : RqVec params.k) (e2 : Rq)
+@[expose]
+noncomputable def noisePoly (encoding : Encoding params) (s e y e1 : RqVec params.k) (e2 : Rq)
     (u : RqVec params.k) (vMu : Rq) : Rq :=
   ∑ j, e.get j * y.get j + e2 - ∑ i, s.get i * e1.get i + roundingV encoding vMu
     - ∑ i, s.get i * (roundingU encoding u).get i
