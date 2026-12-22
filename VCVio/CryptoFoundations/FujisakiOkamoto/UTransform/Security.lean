@@ -12,10 +12,13 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HopPrf
 /-!
 # IND-CCA security of the implicit-rejection U-transform
 
-This file proves the random-oracle IND-CCA bound (HHK17, Theorem 3.4) for
-`UTransform pke (fun m _ => m) (implicitRejection prf)`. The bound is expressed in terms of the
-OW-PCVA advantage of the T-transformed scheme, the PRF advantage of `prf`, the decryption-error
-parameter `δ`, and a counting term for pre-challenge decapsulation queries.
+This file proves the random-oracle IND-CCA bound for
+`UTransform pke (fun m _ => m) (implicitRejection prf)`, the transform `U^⊥̸_m` of HHK17,
+Section 3.2.3, with implicit rejection and the key derived from the message alone. HHK17 states
+its bound for that transform over a deterministic scheme (Theorem 3.6). Here the bound is
+expressed, as in HHK17, Theorem 3.4, for `U^⊥̸`, in terms of the OW-PCVA advantage of the
+T-transformed scheme, together with the PRF advantage of `prf`, the decryption-error parameter
+`δ`, and a counting term for pre-challenge decapsulation queries.
 
 The proof runs through two hops over the named intermediate games of
 `UTransform/Reductions.lean`:

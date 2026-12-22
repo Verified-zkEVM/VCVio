@@ -14,10 +14,11 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Games
 /-!
 # Reductions and games for the implicit-rejection U-transform
 
-This file defines the objects of the random-oracle IND-CCA bound (HHK17, Theorem 3.4) for
-`UTransform pke (fun m _ => m) (implicitRejection prf)`: the phase-split query budgets of an
-IND-CCA adversary, the named reductions `prfReduction` and `owPcaReduction`, and the intermediate
-games G1 to G3 as Boolean biases.
+This file defines the objects of the random-oracle IND-CCA bound for
+`UTransform pke (fun m _ => m) (implicitRejection prf)`, the transform `U^⊥̸_m` of HHK17,
+Section 3.2.3, with implicit rejection and the key derived from the message alone: the
+phase-split query budgets of an IND-CCA adversary, the named reductions `prfReduction` and
+`owPcaReduction`, and the intermediate games G1 to G3 as Boolean biases.
 
 * G1 `fallbackLazyBias`: the implicit-rejection fallback `prf.eval kPrf` is a lazy random function
   on ciphertexts.
@@ -87,10 +88,11 @@ noncomputable def coinQuery (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R 
 /-! ## Named reductions -/
 
 /-- PRF reduction. It runs the IND-CCA game against `uKEM pke prf` with the implicit-rejection
-fallback `prf.eval kPrf c` replaced by a query to the PRF oracle at `c`. The hash oracles are
-simulated lazily inside the reduction. It draws a hidden bit `β` and outputs whether the game's
-guess equals `β`, so that its PRF advantage is the advantage of the game with a factor of two
-removed by the `boolBias` normalization of `hop_prf`. -/
+fallback `prf.eval kPrf c` replaced by a query to the PRF oracle at `c`. It draws the coin table
+`g : M → R` and the key table `h : M → K` in full before it runs the adversary, so it is an
+efficient program only when `M` is small. It draws a hidden bit `β` and outputs whether the
+game's guess equals `β`, so that its PRF advantage is the advantage of the game with a factor of
+two removed by the `boolBias` normalization of `hop_prf`. -/
 @[expose]
 noncomputable def prfReduction [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (PRFOracleSpec C K) Bool := do
