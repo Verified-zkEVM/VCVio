@@ -65,7 +65,7 @@ abbrev SparseDist := List (Nat × Nat)
 @[expose] def SparseDist.mass (A : SparseDist) : Nat :=
   A.foldl (fun s p => s + p.2) 0
 
-/-- The centred binomial distribution `CBD_η`: the value `v ∈ [-η, η]` has count
+/-- The centred binomial distribution CBD_η: the value `v ∈ [-η, η]` has count
 `C(2η, η + v)`, stored at residue `v mod q`. -/
 @[expose] def cbdDist (q η : Nat) : SparseDist :=
   (List.range (2 * η + 1)).map fun j => ((j + q - η) % q, Nat.choose (2 * η) j)
