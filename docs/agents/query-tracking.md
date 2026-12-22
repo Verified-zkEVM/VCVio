@@ -210,6 +210,13 @@ one pair with each previous distinct key. The client may stop based on the new r
 `OracleComp.prEvent_randomOracle_collision_le_choose` takes a bound on `K` on the
 support of the final run.
 
+For clients with private randomness, `OracleComp.occupiedPolynomial` counts
+the possible final caches with their probability weights. A cache with `K`
+occupied keys contributes its mass at degree `K`. The collision probability is
+at most the second Hasse derivative at one divided by the number of possible
+replies, by `OracleComp.prEvent_romImpl_collision_le_hasseDeriv`. Only the
+cache needs to be finite. The result type of the program may be infinite.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
