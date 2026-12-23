@@ -24,6 +24,8 @@ The same fact gives a list of the frontier. At each height `k`, `Subtree.frontie
 indices `I.first / 2 ^ k - 1` and `I.last / 2 ^ k + 1` (natural subtraction) and keeps the frontier
 nodes among them. It contains every frontier node exactly once (`Subtree.mem_frontierNodes`,
 `Subtree.nodup_frontierNodes`), so it enumerates the frontier (`Subtree.FrontierNode.finEnum`).
+`Subtree.frontierNodes` and `Subtree.mem_frontierNodes` are adapted from the frontier enumeration of
+Matthias Meijers and Devon Tuma's prototype in dtumad/VCVio, commit `78ea4325`.
 -/
 
 public section
