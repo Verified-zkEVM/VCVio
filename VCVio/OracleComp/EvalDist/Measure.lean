@@ -376,20 +376,10 @@ theorem mem_support_iff_evalDist_singleton_pos_of_fullSupport
     {α : Type v} [MeasurableSpace α] [MeasurableSingletonClass α]
     (mx : OracleComp spec α) (x : α) :
     x ∈ support mx ↔ 0 < 𝒟[mx] {x} := by
-  induction mx using OracleComp.inductionOn with
-  | pure a => by_cases h : x = a <;> simp [Set.indicator, h, Ne.symm]
-  | query_bind t k ih =>
-      let : MeasurableSpace (spec.Range t) := ⊤
-      rw [MonadAttach.mem_support_bind, evalDist_bind_of_discrete,
-        Measure.bind_apply (measurableSet_singleton x) Measurable.of_discrete.aemeasurable,
-        evalDist_liftM_query, MeasureTheory.trim_eq_self,
-        lintegral_pos_iff_support Measurable.of_discrete]
-      constructor
-      · rintro ⟨u, _, hu⟩
-        exact (hfull t u).trans_le <| measure_mono <| Set.singleton_subset_iff.mpr ((ih u).1 hu).ne'
-      · intro hpos
-        obtain ⟨u, hu⟩ := nonempty_of_measure_ne_zero hpos.ne'
-        exact ⟨u, by simp, (ih u).2 (pos_iff_ne_zero.mpr hu)⟩
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ ↦ ⊤
+  rw [pos_iff_ne_zero]
+  exact Set.ext_iff.mp (PFunctor.FreeM.support_eq_setOf_measureFold_ne_zero _
+    (fun t u ↦ (hfull t u).ne') mx) x
 
 /-- When every answer has positive probability under its answer measure, an event has
 probability one exactly when it contains every possible output. -/

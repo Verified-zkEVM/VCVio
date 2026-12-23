@@ -281,8 +281,7 @@ theorem run_bind_success_le_uniform (first : OracleComp E α)
   refine (Γ.run_bind_success_le_ae first next Exceptional Success (fun _ => error)
     hsuffix).trans (add_le_add le_rfl ?_)
   rw [setLIntegral_const]
-  exact mul_le_of_le_one_right' <|
-    (measure_mono (Set.subset_univ _)).trans (evalDist_apply_univ_le_one (Γ.run first))
+  exact mul_le_of_le_one_right' (measure_le_one _ _)
 
 end successBounds
 

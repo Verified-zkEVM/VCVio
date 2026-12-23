@@ -346,12 +346,8 @@ theorem evalDist_bind_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
     (mx : OracleComp spec α) (my : OracleComp spec β) :
     𝒟[mx >>= fun _ => my] = 𝒟[my] := by
-  induction mx using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t next ih =>
-    let : MeasurableSpace (spec.Range t) := ⊤
-    simp_rw [bind_assoc, evalDist_bind_of_discrete, ih, Measure.bind_const,
-      evalDist_apply_univ_eq_one, one_smul]
+  let : MeasurableSpace α := ⊤
+  rw [_root_.evalDist_bind_const, evalDist_apply_univ_eq_one, one_smul]
 
 /-- Mapping an oracle computation to the constant `b` gives the Dirac measure at `b`, since
 the computation has total mass one. The discarded result type needs no measurable-space
