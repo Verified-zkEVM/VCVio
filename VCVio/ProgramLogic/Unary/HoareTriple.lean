@@ -410,6 +410,12 @@ lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
       funext x
       by_cases hx : p x <;> simp [hx])
 
+/-- The expected value of a fixed payoff on an event is its probability times the payoff. -/
+lemma wp_ite_zero (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] (c : ℝ≥0∞) :
+    wp oa (fun x ↦ if p x then c else 0) = Pr{let x ← oa}[p x] * c := by
+  rw [prEvent_eq_wp_indicator, ← wp_const_mul]
+  simp only [ite_mul, one_mul, zero_mul]
+
 /-- Event probability is WP of its proposition indicator. -/
 lemma prEvent_eq_wp_propInd {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
@@ -460,13 +466,7 @@ theorem wp_eq_sum_finSupport [∀ t, Fintype (spec.Range t)] [DecidableEq α] (o
       simp [Finset.sum_ite_eq, mem_finSupport_iff_mem_support, hy]
     _ = ∑ x ∈ finSupport oa, wp oa (fun y ↦ if y = x then post x else 0) :=
       wp_finsetSum oa _ _
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro x _
-      rw [prEvent_eq_wp_indicator, ← wp_const_mul]
-      congr 1
-      funext y
-      split_ifs <;> simp
+    _ = _ := Finset.sum_congr rfl fun x _ => wp_ite_zero oa (· = x) (post x)
 
 open scoped Classical in
 /-- When every answer type is finite, `wp oa post` is the sum over all outputs `x` of the

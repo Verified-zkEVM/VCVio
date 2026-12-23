@@ -19,6 +19,9 @@ probability one if the oracle decrypted the challenge.
 A toy scheme whose decryption flips the plaintext separates the usual win condition `m' = m*`
 from the plaintext-checking win condition `Dec(sk, c*) = m'` of HHK17: echoing the challenge wins
 the first and loses the second, and the decryption error is one.
+
+A scheme that fails on one message, chosen by the key, separates the two correctness notions:
+each fixed message fails with probability `1 / 2`, but under every key some message always fails.
 -/
 
 public section
@@ -101,5 +104,29 @@ example : flipPKE.OW_CPA_Advantage cpaEchoAdv = 1 := by
 example : flipPKE.OW_CPA_PcoAdvantage cpaEchoAdv = 0 := by
   simp [AsymmEncAlg.ExplicitCoins.OW_CPA_PcoAdvantage,
     AsymmEncAlg.ExplicitCoins.OW_CPA_PcoExperiment, cpaEchoAdv]
+
+/-- Identity encryption of a bit whose secret key is a uniform bit that does not decrypt. -/
+@[expose, simps]
+def lockedPKE : AsymmEncAlg.ExplicitCoins ProbComp Bool Unit Bool Unit Bool where
+  keygen := Prod.mk () <$> ($ᵗ Bool)
+  encrypt _ msg _ := msg
+  decrypt sk c := if c = sk then none else some c
+
+/-- A message fixed before key generation is the locked one with probability `1 / 2`. -/
+example : lockedPKE.deltaCorrectPerMessage (1 / 2) := by
+  intro msg
+  rw [← prEvent_eq_evalDist_singleton]
+  simp only [prEvent_norm, lockedPKE_keygen]
+  refine (prEvent_bind_map_swap ($ᵗ Bool) ($ᵗ Unit) _).trans_le ?_
+  cases msg <;> simp [Finset.filter_eq']
+
+/-- The largest failure probability over messages is one under every key, so per-message
+correctness does not give the `δ`-correctness of HHK17. -/
+example : ¬ lockedPKE.deltaCorrect (1 / 2) := by
+  have h : ∀ ks : Unit × Bool, (⨆ msg : Bool, Pr{let r ← $ᵗ Unit}[
+      lockedPKE.decrypt ks.2 (lockedPKE.encrypt ks.1 msg r) ≠ some msg]) = 1 := fun ks =>
+    le_antisymm (iSup_le fun _ => prEvent_le_one _) (le_iSup_of_le ks.2 (by simp))
+  simp only [AsymmEncAlg.ExplicitCoins.deltaCorrect, h]
+  simp
 
 end FujisakiOkamotoOneWayTest

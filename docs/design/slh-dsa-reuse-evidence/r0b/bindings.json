@@ -46,7 +46,7 @@
     ],
     "actual_912_scheme": [
       "shake128sParametersEquation",
-      "conservativeVerifierCapEquation",
+      "checksumVerifierCapEquation",
       "answerCarrierEquation",
       "deterministicRandomizerEquation",
       "internalSchemeEquation",

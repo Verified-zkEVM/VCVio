@@ -24,6 +24,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 public import ToMathlib.Control.StateT
+import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 
 /-!
 # Deterministic MAC from a PRF
@@ -249,131 +250,29 @@ private theorem prfIdealExperiment_macToPRFReduction_eq_ideal_body [DecidableEq 
   erw [simulateQ_prfIdealQueryImpl_inr]
   simp
 
-/-- Inductive step of `log_cache_invariant_aux` for a `unifSpec` query: the uniform
-query never touches the `(D →ₒ R)` cache, so the invariant is inherited from the
-continuation via the inductive hypothesis `ih`. -/
-private theorem log_cache_invariant_step_unif [SampleableType R]
-    {α : Type} (msg : D) (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache) (hcache : z.2 msg ≠ none)
-    (n : ℕ) (f : (unifSpec + (D →ₒ R)).Range (Sum.inl n) → OracleComp (unifSpec + (D →ₒ R)) α)
-    (ih : ∀ (u : (unifSpec + (D →ₒ R)).Range (Sum.inl n)) (cache₀ : (D →ₒ R).QueryCache),
-      ∀ z ∈ support
-        ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl (f u)).run).run cache₀),
-        z.2 msg ≠ none → cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true)
-    (hmem : z ∈ support ((simulateQ prfIdealQueryImpl
-      (simulateQ macToPRFQueryImpl (liftM (OracleSpec.query (Sum.inl n)) >>= f)).run).run cache₀)) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.simulateQ_add_query_bind_left]
-    at hmem
-  simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply,
-    WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop] at hmem
-  obtain ⟨⟨⟨val, log_q⟩, cache_mid⟩, hu, hmem⟩ := hmem
-  change ((val, log_q), cache_mid) ∈ support
-    ((simulateQ prfIdealQueryImpl
-      ((fun u => (u, ([] : QueryLog (D →ₒ R)))) <$>
-        OracleComp.liftComp
-          (liftM (unifSpec.query n) : OracleComp unifSpec _)
-          (unifSpec + (D →ₒ R)))).run cache₀) at hu
-  rw [simulateQ_map, simulateQ_prfIdealQueryImpl_liftComp] at hu
-  simp only [StateT.run_map, StateT.run_monadLift, support_map] at hu
-  obtain ⟨u, hu, hvalue⟩ := hu
-  have hlog : log_q = ([] : QueryLog (D →ₒ R)) :=
-    (congrArg (fun x => x.1.2) hvalue).symm
-  have hmem' : z ∈ support ((simulateQ prfIdealQueryImpl
-      (simulateQ macToPRFQueryImpl (f val)).run).run cache_mid) := by
-    simpa only [hlog, List.nil_append, macToPRFQueryImpl, QueryImpl.passthrough_add, show
-        (Prod.map (@id α) fun x : QueryLog (D →ₒ R) => x) = id from
-          funext fun ⟨_, _⟩ => rfl, id_map] using hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop,
-    support_pure, Set.mem_singleton_iff] at hu
-  obtain ⟨answer, _, hu_eq⟩ := hu
-  rcases ih val cache_mid z hmem' hcache with hcache' | hlog'
-  · left
-    have hcache_eq : cache₀ = cache_mid :=
-      (congrArg Prod.snd hu_eq).symm.trans (congrArg Prod.snd hvalue)
-    rwa [hcache_eq]
-  · exact Or.inr hlog'
-
-/-- Inductive step of `log_cache_invariant_aux` for a `(D →ₒ R)` query: forwarding the
-query through `macToPRFQueryImpl` logs `msg'`. If the tracked point `msg` equals `msg'`
-it is now in the log; otherwise the query leaves `cache_mid msg` unchanged and the
-invariant is inherited from the continuation via the inductive hypothesis `ih`. -/
-private theorem log_cache_invariant_step_query [SampleableType R]
-    {α : Type} (msg : D) (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache) (hcache : z.2 msg ≠ none)
-    (msg' : D) (f : (unifSpec + (D →ₒ R)).Range (Sum.inr msg') → OracleComp (unifSpec + (D →ₒ R)) α)
-    (ih : ∀ (u : (unifSpec + (D →ₒ R)).Range (Sum.inr msg')) (cache₀ : (D →ₒ R).QueryCache),
-      ∀ z ∈ support
-        ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl (f u)).run).run cache₀),
-        z.2 msg ≠ none → cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true)
-    (hmem : z ∈ support ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl
-      (liftM (OracleSpec.query (Sum.inr msg')) >>= f)).run).run cache₀)) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.simulateQ_add_query_bind_right]
-    at hmem
-  simp only [WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop] at hmem
-  obtain ⟨⟨⟨val, log_q⟩, cache_mid⟩, hro, hmem⟩ := hmem
-  dsimp only [Prod.fst, Prod.snd] at hmem
-  rw [simulateQ_map, StateT.run_map, support_map, Set.mem_image] at hmem
-  obtain ⟨⟨⟨res, inner_log⟩, inner_cache⟩, hinner, rfl⟩ := hmem
-  simp only [Prod.map, id]
-  erw [QueryImpl.run_withLogging_apply] at hro
-  erw [simulateQ_bind] at hro
-  by_cases heq : msg = msg'
-  · subst heq; right
-    simp only [StateT.run_bind, support_bind, Set.mem_iUnion, exists_prop, simulateQ_pure,
-      StateT.run_pure, mem_support_pure_iff] at hro
-    obtain ⟨⟨_, _⟩, _, ⟨⟨rfl, rfl⟩, _⟩⟩ := hro
-    exact QueryLog.wasQueried_cons_self
-  · simp only [StateT.run_bind] at hro
-    erw [simulateQ_prfIdealQueryImpl_inr] at hro
-    simp only [support_bind, Set.mem_iUnion, exists_prop] at hro
-    obtain ⟨⟨q_val, q_cache⟩, hro_q, hmem2⟩ := hro
-    simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hmem2
-    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmem2
-    rw [randomOracle.apply_eq] at hro_q
-    simp only [StateT.run_bind, StateT.run_get, pure_bind] at hro_q
-    have hcache_mid_eq : cache_mid msg = cache₀ msg := by
-      rcases hc : cache₀ msg' with _ | u₀
-      · simp only [hc, StateT.run_bind, StateT.run_monadLift, StateT.run_modifyGet,
-          support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff,
-          Prod.mk.injEq] at hro_q
-        obtain ⟨i, ⟨_, _, hi⟩, _, hcm⟩ := hro_q
-        subst hi; dsimp only [Prod.fst, Prod.snd] at hcm
-        rw [hcm]
-        simp [heq]
-      · simp only [hc, StateT.run_pure, support_pure,
-          Set.mem_singleton_iff, Prod.mk.injEq] at hro_q
-        rw [hro_q.2]
-    rcases ih val cache_mid ((res, inner_log), inner_cache) hinner hcache with hinv | hinv
-    · left; rwa [hcache_mid_eq] at hinv
-    · right
-      simp only [List.singleton_append] at *
-      rw [QueryLog.wasQueried_cons_of_ne (Ne.symm heq)]
-      exact hinv
-
-/-- Generalized log-cache invariant for arbitrary initial cache. Every domain point
-cached in the final state was either already cached initially, or was logged. -/
-private theorem log_cache_invariant_aux [SampleableType R]
-    {α : Type}
-    (oa : OracleComp (unifSpec + (D →ₒ R)) α)
-    (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache)
-    (hmem : z ∈ support
-      ((simulateQ prfIdealQueryImpl
-        ((simulateQ (macToPRFQueryImpl (D := D) (R := R)) oa).run)).run cache₀))
-    (msg : D) (hcache : z.2 msg ≠ none) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  induction oa using OracleComp.inductionOn generalizing cache₀ z with
-  | pure x =>
-    simp only [simulateQ_pure, WriterT.run_pure', StateT.run_pure, mem_support_pure_iff] at hmem
-    subst hmem; exact Or.inl hcache
-  | query_bind t f ih =>
-    cases t with
-    | inl n => exact log_cache_invariant_step_unif msg cache₀ z hcache n f ih hmem
-    | inr msg' => exact log_cache_invariant_step_query msg cache₀ z hcache msg' f ih hmem
+/-- The ideal handler runs the forger with private sampling and a logged random oracle. -/
+private theorem simulateQ_prfIdeal_macToPRFQueryImpl_run [SampleableType R] {α : Type}
+    (oa : OracleComp (unifSpec + (D →ₒ R)) α) :
+    simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl oa).run =
+      (simulateQ (unifSpec.passthrough + (D →ₒ R).randomOracle.withLogging) oa).run := by
+  apply simulateQ_WriterT_compose
+  intro t
+  rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.passthrough_add]
+  cases t with
+  | inl n =>
+    simp only [QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, QueryImpl.id'_apply]
+    change simulateQ prfIdealQueryImpl
+        ((fun a => (a, ([] : QueryLog (D →ₒ R)))) <$>
+          OracleComp.liftComp (liftM (unifSpec.query n) : ProbComp _)
+            (unifSpec + (D →ₒ R))) =
+      (fun a => (a, ([] : QueryLog (D →ₒ R)))) <$>
+        (liftM (liftM (unifSpec.query n) : ProbComp _) :
+          StateT ((D →ₒ R).QueryCache) ProbComp _)
+    rw [simulateQ_map, simulateQ_prfIdealQueryImpl_liftComp]
+  | inr d =>
+    simp only [QueryImpl.add_apply_inr, QueryImpl.run_withLogging_apply,
+      simulateQ_bind, simulateQ_pure, prfFuncQuery]
+    rw [simulateQ_prfIdealQueryImpl_inr]
 
 /-- **Log-cache invariant**: every domain point cached by the random oracle was
 also logged by `macToPRFQueryImpl`. This holds because `macToPRFQueryImpl` logs
@@ -387,8 +286,10 @@ private theorem log_cache_invariant [SampleableType R]
         ((simulateQ (macToPRFQueryImpl (D := D) (R := R)) adversary_main).run)).run ∅))
     (msg : D) (hcache : state.2 msg ≠ none) :
     QueryLog.wasQueried state.1.2 msg = true := by
-  simpa [QueryCache.empty_apply] using
-    log_cache_invariant_aux adversary_main ∅ state hmem msg hcache
+  rw [simulateQ_prfIdeal_macToPRFQueryImpl_run] at hmem
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging
+    uniformSampleImpl adversary_main ∅ hmem msg
+  simpa using h.symm.trans (Option.isSome_iff_ne_none.mpr hcache)
 
 /-- In the ideal PRF experiment (random oracle), the reduction outputs `true` with probability
 at most `1/|R|`. A fresh random-oracle query on `msg` returns a uniform `t ← $ᵗ R` independent of
