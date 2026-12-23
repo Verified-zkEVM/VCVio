@@ -30,6 +30,8 @@ returns the whole pool, and `NegHypergeom.expectedDraws_le` already covers that 
 ## Main statements
 
 * `ProbComp.drawUntil_map`: relabelling the pool by any map relabels the values drawn.
+* `ProbComp.subperm_of_mem_support_drawUntil`: what a run draws is, up to order, a sublist of the
+  pool.
 * `ProbComp.countP_of_mem_support_drawUntil`: every run collects `min r (pool.countP accept)`
   accepting values.
 * `ProbComp.lintegral_evalDist_length_drawUntil`: the expected number of draws is
@@ -93,7 +95,7 @@ theorem lintegral_evalDist_length_cons_map (y : S) (mc : ProbComp (List S)) :
 /-- Draw uniformly at random from `pool` without replacement, keeping every value drawn, until `r`
 of them have been accepted or the pool is exhausted. -/
 @[expose]
-noncomputable def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp (List S)
+def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp (List S)
   | 0, _ => pure []
   | _ + 1, [] => pure []
   | r + 1, x :: xs => do
@@ -161,7 +163,7 @@ theorem mem_support_drawUntil_cons_iff (accept : S → Bool) (r : ℕ) (x : S) (
     fun ⟨i, hd, h⟩ => ⟨i, by simp, _, h, hd.symm⟩⟩
 
 /-- A run draws each pool entry at most once, in some order. -/
-private theorem subperm_of_mem_support_drawUntil (accept : S → Bool) (r : ℕ) (l : List S) :
+theorem subperm_of_mem_support_drawUntil (accept : S → Bool) (r : ℕ) (l : List S) :
     ∀ d ∈ support (drawUntil accept r l), d.Subperm l := by
   induction r, l using drawUntil.induct accept with
   | case1 | case2 => simp
