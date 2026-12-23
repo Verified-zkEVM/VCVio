@@ -203,19 +203,26 @@ For the meter that counts individual keys forwarded by a memoizing handler, see
 
 ### Charging pairs at a stopping time
 
-For a finite random oracle, `OracleComp.prEvent_randomOracle_collision_le_expected_pairs`
-bounds the collision probability by the expectation of `K.choose 2 / |R|`, where
-`K` is the final number of occupied keys and `R` the reply type. Each miss adds
-one pair with each previous distinct key. The client may stop based on the new reply.
-`OracleComp.prEvent_randomOracle_collision_le_choose` takes a bound on `K` on the
-support of the final run.
+`OracleComp.prEvent_romImpl_collision_le_expected_pairs` bounds the collision probability of a
+random oracle by the expectation of `K.choose 2 / N`. Here `K` is the final number of cached
+keys, and every reply type has at least `N` elements. The key type may be infinite, as for byte
+strings. Each miss adds one pair with each earlier key, and the client may stop based on the new
+reply. `OracleComp.prEvent_romImpl_collision_le_choose` takes a bound on `K` over the possible
+final states. `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle` derives that
+bound from a bound on the number of hash queries. The `prEvent_randomOracle_…` forms are for a
+client without private randomness.
 
-For clients with private randomness, `OracleComp.occupiedPolynomial` counts
-the possible final caches with their probability weights. A cache with `K`
-occupied keys contributes its mass at degree `K`. The collision probability is
-at most the second Hasse derivative at one divided by the number of possible
-replies, by `OracleComp.prEvent_romImpl_collision_le_hasseDeriv`. Only the
-cache needs to be finite. The result type of the program may be infinite.
+`OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
+to the handler that also forwards uniform draws.
+
+The polynomial `occupiedPolynomialFrom p c` gives the distribution of new reads.
+It counts `newQueryKeys c` on paths of the logged run. The path type is finite
+even for byte strings, and the starting cache and return type may be infinite.
+The first derivative at one is the unit-price expected new-key charge.
+From the empty cache, `prEvent_romImpl_collision_le_hasseDeriv_of_card` divides
+the second Hasse derivative at one by the lower bound on reply counts.
+For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
+by weighting final caches with their probabilities.
 
 Use `occupiedPolynomialFrom p c` to count the new cells populated by `p` from
 cache `c`. A return contributes one. A hit uses the stored reply, while a miss
