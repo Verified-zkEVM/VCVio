@@ -252,6 +252,18 @@ prefix keys to `newQueryKeys` of the suffix from the returned cache. A reread
 is free even across this boundary. `ReadsAtMost.bind` adds two constant budgets.
 Its proof uses `ReadsAtMost.of_cache` to replay a suffix against a completed table.
 
+For the finite PRF experiment, use
+`PRFScheme.agreeOnRestrictions_iff_prfAdvantage_eq_zero`. This is an exact criterion
+for zero advantage at a given budget. At the size of the whole domain, every reader
+satisfies the budget. Restricting two equal table laws then gives the unrestricted
+theorem `PRFScheme.prfAdvantage_eq_zero_of_evalDistEq`.
+
+Replacing equality by a bound on each fixed
+restriction needs a separate argument. In
+[the regression example](../../VCVioTest/BoundedObservation.lean) every fixed pair
+has total variation distance at most one quarter, while choosing the second key
+from the first reply gives distance one half.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
