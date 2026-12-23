@@ -506,8 +506,8 @@ point of the simulated prefix leaves the continuation bounded by the residual bu
 by that cost. The cost may under-approximate the true query count, so the resulting residual
 budget is correspondingly weaker but still sound. -/
 theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost
-    {ι : Type u} {spec : OracleSpec.{u, u} ι} [Finite ι]
-    {σ : Type u} {impl : QueryImpl spec (StateT σ (OracleComp spec))}
+    {ι' : Type*} {spec' : OracleSpec ι'} {σ : Type u}
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
     (cost : σ → ℕ)
     (hstep : ∀ t : spec.Domain, ∀ st : σ,
       ∀ x : spec.Range t × σ, x ∈ support ((impl t).run st) →
@@ -517,15 +517,16 @@ theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost
     {st₀ : σ} {z : α × σ}
     (hz : z ∈ support ((simulateQ impl oa).run st₀)) :
     IsTotalQueryBound (ob z.1) (n - (cost z.2 - cost st₀)) := by
-  let : DecidableEq ι := Classical.decEq ι
-  let : Fintype ι := Fintype.ofFinite ι
-  rcases countingOracle.exists_mem_support_simulate_of_mem_support_run_simulateQ_le_cost
-      (spec := spec) (ι := ι) (impl := impl) cost hstep hz with
-    ⟨qc, hqc, hcost⟩
-  have hres : IsTotalQueryBound (ob z.1) (n - ∑ i, qc i) :=
-    IsTotalQueryBound.residual_of_mem_support_counting
-      (spec := spec) (ι := ι) (oa := oa) (ob := ob) (n := n) (z := (z.1, qc)) h hqc
-  exact hres.mono (by omega)
+  induction oa using OracleComp.inductionOn generalizing n st₀ with
+  | pure x =>
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    simpa using h
+  | query_bind t k ih =>
+    rw [bind_assoc, isTotalQueryBound_query_bind_iff] at h
+    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
+    obtain ⟨w, hw, hz⟩ := hz
+    exact (ih w.1 (h.2 w.1) hz).mono (by have := hstep t st₀ w hw; omega)
 
 /-- `StateT` version of `IsQueryBoundP.simulateQ_of_step_le`. Suppose from every state each
 handler step `(impl t).run s` makes at most `cost` queries satisfying `q` when `p t` holds, and
