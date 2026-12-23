@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
+public import VCVio.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
@@ -26,26 +27,26 @@ namespace SignatureAlg
 variable {ι : Type*} {spec : OracleSpec ι} {M PK SK S α : Type}
 
 /-- Run a client with a private signing state. A client has no query for reading or replacing
-that state. Each signing reply is recorded once, in order, even for a repeated message. -/
+that state. Each signing reply is recorded once, in order, even for a repeated message. The final
+state is returned, so a later phase can continue from it.
+
+A signer that can run out of signatures takes `S := Option _`. The log then records the refusals,
+and a freshness test on messages counts a refused message as signed. -/
 @[expose] def runWithStatefulSigner (step : SK → M → OracleComp spec (S × SK)) (sk : SK)
-    (client : OracleComp (spec + (M →ₒ S)) α) : OracleComp spec (α × QueryLog (M →ₒ S)) :=
-  let signer : QueryImpl (M →ₒ S) (StateT SK (OracleComp spec)) :=
-    ⟨fun m => StateT.mk fun s => step s m⟩
-  let ambient := (QueryImpl.id' spec).liftTarget (StateT SK (OracleComp spec))
-  let combined := ambient.liftTarget
-    (WriterT (QueryLog (M →ₒ S)) (StateT SK (OracleComp spec))) + signer.withLogging
-  (simulateQ combined client).run.run' sk
+    (client : OracleComp (spec + (M →ₒ S)) α) : OracleComp spec ((α × QueryLog (M →ₒ S)) × SK) :=
+  (runWithLoggedOracle ⟨fun m => StateT.mk fun s => step s m⟩ client).run sk
 
 /-- Keeping the signing key fixed recovers the ordinary client run including the log. -/
 theorem runWithStatefulSigner_const (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (pk : PK) (sk : SK) (client : OracleComp (spec + (M →ₒ S)) α) :
     runWithStatefulSigner (fun s m => (·, s) <$> alg.sign pk s m) sk client =
-      alg.runWithSigningOracle pk sk client := by
+      (·, sk) <$> alg.runWithSigningOracle pk sk client := by
+  rw [runWithStatefulSigner, runWithSigningOracle_eq_runWithLoggedOracle]
   induction client using OracleComp.inductionOn with
-  | pure a => simp [runWithStatefulSigner, runWithSigningOracle, StateT.run'_eq]
+  | pure a => simp
   | query_bind t k ih =>
-    simp only [runWithStatefulSigner, runWithSigningOracle, signingOracle, StateT.run'_eq] at ih ⊢
-    rcases t with t | m <;> simp [bind_assoc] at ih ⊢ <;> simp [← ih]
+    rcases t with t | m <;> simp [runWithLoggedOracle_bind, runWithLoggedOracle_query_inl,
+      runWithLoggedOracle_query_inr, ih]
 
 /-- Run the transcript experiment with an evolving signing key. The ordinary freshness
 predicates on the transcript still distinguish existential and strong forgery. -/
@@ -55,7 +56,7 @@ predicates on the transcript still distinguish existential and strong forgery. -
     (adv : PK → OracleComp (spec + (M →ₒ S)) (M × S)) :
     OracleComp spec (UnforgeableTranscript M PK SK S) := do
   let (pk, sk) ← keygen
-  let ((msg, sig), log) ← runWithStatefulSigner (step pk) sk (adv pk)
+  let (((msg, sig), log), _) ← runWithStatefulSigner (step pk) sk (adv pk)
   let verified ← verify pk msg sig
   return ⟨pk, sk, log, msg, sig, verified⟩
 
@@ -66,7 +67,7 @@ theorem statefulTranscriptExperiment_const {alg : SignatureAlg (OracleComp spec)
       (fun pk s m => (·, s) <$> alg.sign pk s m) alg.verify adv.main =
       unforgeableTranscriptExperiment adv := by
   rw [unforgeableTranscriptExperiment_def, statefulTranscriptExperiment]
-  simp only [runWithStatefulSigner_const]
+  simp only [runWithStatefulSigner_const, bind_map_left]
 
 /-- Charge an ambient request directly and a signing request at its per-message price.
 The signer must respect that price from every signing state. Recording replies is free. -/
@@ -77,18 +78,12 @@ theorem isChargeBound_runWithStatefulSigner {ω : Type*}
     (h : client.IsChargeBound (Sum.elim c price) B)
     (hs : ∀ s m, (step s m).IsChargeBound c (price m)) :
     (runWithStatefulSigner step sk client).IsChargeBound c B := by
-  let signer : QueryImpl (M →ₒ S) (StateT SK (OracleComp spec)) :=
-    ⟨fun m => StateT.mk fun s => step s m⟩
-  change ((simulateQ (spec.passthrough + signer.withLogging) client).run.run' sk).IsChargeBound c B
-  rw [StateT.run'_eq, PFunctor.FreeM.isChargeBound_map_iff']
-  have erase := map_run_simulateQ_passthrough_add_withLogging signer client sk
-  rw [← PFunctor.FreeM.isChargeBound_map_iff' (fun z => (z.1.1, z.2)), erase]
+  rw [runWithStatefulSigner, runWithLoggedOracle_def,
+    ← PFunctor.FreeM.isChargeBound_map_iff' (fun z => (z.1.1, z.2)),
+    map_run_simulateQ_passthrough_add_withLogging]
   refine isChargeBound_run_simulateQ ?_ h sk
   rintro (t | m) s
-  · simp only [QueryImpl.passthrough_add, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-      QueryImpl.id'_apply]
-    have hle : 0 + c t ≤ c t := by simp
-    exact ⟨hle, fun _ => hle⟩
+  · exact ⟨(zero_add _).le, fun _ => (zero_add _).le⟩
   · exact hs s m
 
 /-- The transcript charges generation once, all client and signing work, and verification once. -/
@@ -104,11 +99,8 @@ theorem isChargeBound_statefulTranscriptExperiment {ω : Type*}
     (hv : ∀ pk m sig, (verify pk m sig).IsChargeBound c v) :
     (statefulTranscriptExperiment keygen step verify adv).IsChargeBound c (g + b + v) := by
   rw [add_assoc]
-  unfold statefulTranscriptExperiment
-  refine hg.bind fun keys => ?_
-  refine (isChargeBound_runWithStatefulSigner keys.2 (ha keys.1) (hs keys.1)).bind fun z => ?_
-  rcases z with ⟨⟨msg, sig⟩, log⟩
-  simp only [bind_pure_comp, PFunctor.FreeM.isChargeBound_map_iff']
-  exact hv keys.1 msg sig
+  refine hg.bind fun keys =>
+    (isChargeBound_runWithStatefulSigner keys.2 (ha keys.1) (hs keys.1)).bind fun z => ?_
+  simpa using hv keys.1 z.1.1.1 z.1.1.2
 
 end SignatureAlg
