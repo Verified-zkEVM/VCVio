@@ -404,7 +404,8 @@ omit [SampleableType M] in
 /-- Run in the random oracle model, `simImpl` caches only messages that it records, apart from
 messages satisfying `p` that were cached at the start. In particular `simRun` caches only
 recorded messages. -/
-lemma mem_fst_of_mem_support_simImpl_run (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+private lemma mem_fst_of_mem_support_simImpl_run
+    (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (pk : PK) (cStar : C) (p : M → Prop) {α : Type}
     (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) α)
     (s : SimState M C) (q : QueryCache M R) (h : ∀ x, q x ≠ none → p x ∨ x ∈ s.1)
@@ -428,7 +429,7 @@ whose coins are the random-oracle answer `G(msg)`, as in the real game. -/
 
 omit [SampleableType M] in
 /-- `programmedRun` draws the challenge coins and starts from the cache that holds them. -/
-lemma programmedRun_eq (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+private lemma programmedRun_eq (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (pk : PK) (msg : M) :
     programmedRun pke adversary pk msg = (do
