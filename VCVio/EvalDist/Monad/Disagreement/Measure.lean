@@ -36,6 +36,8 @@ probabilities and needs no link between `D` and `r`.
   integrated under `𝒟[mx]`.
 * `prEvent_bind_le_sum_add_of_support`: the form with hypotheses on `support mx` and a constant
   allowance.
+* `prEvent_bind_le_add_bad_disagree`: the probabilities of `D` and of the bad flag are both charged.
+  The two bounds below are special cases.
 * `prEvent_bind_le_add_of_disagree`: the probability of `D` is charged.
 * `prEvent_bind_le_add_bad_of_disagree`: the probability of the bad flag is charged.
 -/
