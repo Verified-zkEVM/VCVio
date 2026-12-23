@@ -7,7 +7,6 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.SignatureAlg.Stateful
-public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
 # Signing transcripts with a private state
@@ -65,21 +64,34 @@ example : twice.IsChargeBound charge (0, 2) := by
 
 /-- A stateful signer can pay up to `d` hashes on each invocation. The client pays for
 its own hashes once and for the signer's calls at that rate, with private draws free. -/
-example {σ : Type} (A : OracleComp client Bool) (s : σ)
-    (signer : QueryImpl (Bool →ₒ ℕ) (StateT σ (OracleComp ambient)))
+example (A : OracleComp client Bool) (s : ℕ)
+    (step : ℕ → Bool → OracleComp ambient (ℕ × ℕ))
     (qh qs d : ℕ) (h : A.IsChargeBound charge (qh, qs))
-    (step : ∀ t st, ((signer t).run st).IsQueryBoundP (·.isRight) d) :
-    ((simulateQ (ambient.passthrough + signer) A).run s).IsQueryBoundP (·.isRight)
-      (qh + d * qs) := by
-  have pair : A.IsChargeBound (fun t => (charge t).1) qh ∧
-      A.IsChargeBound (fun t => (charge t).2) qs :=
-    PFunctor.FreeM.isChargeBound_prod_iff.mp h
+    (hs : ∀ st m, (step st m).IsQueryBoundP (·.isRight) d) :
+    (runWithStatefulSigner step s A).IsQueryBoundP (·.isRight) (qh + qs * d) := by
+  have pair := PFunctor.FreeM.isChargeBound_prod_iff.mp h
   have priced := pair.1.add (pair.2.nsmul d)
-  simp only [smul_eq_mul, mul_zero, add_zero] at priced
-  refine isQueryBoundP_run_simulateQ_of_isChargeBound ?_ priced s
-  rintro ((n | t) | t) st
-  · simp [QueryImpl.passthrough_add, charge]
-  · simp [QueryImpl.passthrough_add, charge]
-  · simpa [QueryImpl.passthrough_add, charge] using step t st
+  rw [Nat.mul_comm qs]
+  refine isChargeBound_runWithStatefulSigner (price := fun _ => d) s ?_ hs
+  refine priced.mono_charge ?_
+  rintro ((t | t) | t) <;> simp
+
+/-- One hash per signature, plus the client's own query. -/
+def hashStep (n : ℕ) (m : Bool) : OracleComp ambient (ℕ × ℕ) := do
+  let _ ← ambient.query (.inr m)
+  return (n, n + 1)
+
+example :
+    (statefulTranscriptExperiment (spec := ambient) (pure ((), 0)) (fun _ => hashStep)
+      (fun _ m _ => ambient.query (.inr m))
+      (fun _ => do
+        let m ← client.query (.inl (.inr true))
+        let sig ← client.query (.inr m)
+        return (m, sig))).IsQueryBoundP (·.isRight) (0 + 2 + 1) := by
+  refine isChargeBound_statefulTranscriptExperiment (price := fun _ => 1)
+    (g := 0) (b := 2) (v := 1) (PFunctor.FreeM.isChargeBound_pure _) ?_ ?_ ?_
+  · exact fun _ => ⟨by decide, fun _ => ⟨le_rfl, fun _ => le_rfl⟩⟩
+  · exact fun _ _ _ => ⟨le_rfl, fun _ => le_rfl⟩
+  · exact fun _ _ _ => ⟨le_rfl, fun _ => le_rfl⟩
 
 end VCVioTest.StatefulSigning

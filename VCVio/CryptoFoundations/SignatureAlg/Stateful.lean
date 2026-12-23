@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
+public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
 # Signing with a private evolving secret
@@ -66,5 +67,48 @@ theorem statefulTranscriptExperiment_const {alg : SignatureAlg (OracleComp spec)
       unforgeableTranscriptExperiment adv := by
   rw [unforgeableTranscriptExperiment_def, statefulTranscriptExperiment]
   simp only [runWithStatefulSigner_const]
+
+/-- Charge an ambient request directly and a signing request at its per-message price.
+The signer must respect that price from every signing state. Recording replies is free. -/
+theorem isChargeBound_runWithStatefulSigner {ω : Type*}
+    [AddMonoid ω] [Preorder ω] [AddLeftMono ω] [AddRightMono ω]
+    {step : SK → M → OracleComp spec (S × SK)} (sk : SK)
+    {client : OracleComp (spec + (M →ₒ S)) α} {c : ι → ω} {price : M → ω} {B : ω}
+    (h : client.IsChargeBound (Sum.elim c price) B)
+    (hs : ∀ s m, (step s m).IsChargeBound c (price m)) :
+    (runWithStatefulSigner step sk client).IsChargeBound c B := by
+  let signer : QueryImpl (M →ₒ S) (StateT SK (OracleComp spec)) :=
+    ⟨fun m => StateT.mk fun s => step s m⟩
+  change ((simulateQ (spec.passthrough + signer.withLogging) client).run.run' sk).IsChargeBound c B
+  rw [StateT.run'_eq, PFunctor.FreeM.isChargeBound_map_iff']
+  have erase := map_run_simulateQ_passthrough_add_withLogging signer client sk
+  rw [← PFunctor.FreeM.isChargeBound_map_iff' (fun z => (z.1.1, z.2)), erase]
+  refine isChargeBound_run_simulateQ ?_ h sk
+  rintro (t | m) s
+  · simp only [QueryImpl.passthrough_add, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+      QueryImpl.id'_apply]
+    have hle : 0 + c t ≤ c t := by simp
+    exact ⟨hle, fun _ => hle⟩
+  · exact hs s m
+
+/-- The transcript charges generation once, all client and signing work, and verification once. -/
+theorem isChargeBound_statefulTranscriptExperiment {ω : Type*}
+    [AddMonoid ω] [Preorder ω] [CanonicallyOrderedAdd ω] [AddLeftMono ω] [AddRightMono ω]
+    {keygen : OracleComp spec (PK × SK)} {step : PK → SK → M → OracleComp spec (S × SK)}
+    {verify : PK → M → S → OracleComp spec Bool}
+    {adv : PK → OracleComp (spec + (M →ₒ S)) (M × S)}
+    {c : ι → ω} {price : M → ω} {g b v : ω}
+    (hg : keygen.IsChargeBound c g)
+    (ha : ∀ pk, (adv pk).IsChargeBound (Sum.elim c price) b)
+    (hs : ∀ pk s m, (step pk s m).IsChargeBound c (price m))
+    (hv : ∀ pk m sig, (verify pk m sig).IsChargeBound c v) :
+    (statefulTranscriptExperiment keygen step verify adv).IsChargeBound c (g + b + v) := by
+  rw [add_assoc]
+  unfold statefulTranscriptExperiment
+  refine hg.bind fun keys => ?_
+  refine (isChargeBound_runWithStatefulSigner keys.2 (ha keys.1) (hs keys.1)).bind fun z => ?_
+  rcases z with ⟨⟨msg, sig⟩, log⟩
+  simp only [bind_pure_comp, PFunctor.FreeM.isChargeBound_map_iff']
+  exact hv keys.1 msg sig
 
 end SignatureAlg

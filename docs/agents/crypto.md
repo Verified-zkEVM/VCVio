@@ -158,6 +158,10 @@ Fiat-Shamir with Aborts transform.
 - For private evolving signing state see `SignatureAlg.statefulTranscriptExperiment`.
   `statefulTranscriptExperiment_const` recovers ordinary signing. Apply the ordinary or strong
   win predicate to the transcript. Both use the log of replies.
+  Use `isChargeBound_runWithStatefulSigner` with `Sum.elim c price` to charge the client's
+  ambient requests at `c` and each signing request at `price msg`. Prove the price covers
+  signing from every state. The transcript theorem `isChargeBound_statefulTranscriptExperiment`
+  adds the key generation and verification budgets.
 - Probability and failure semantics are supplied by the surrounding experiment or semantic class, not by parent classes on the algorithm structure.
 
 ### Instantiation pattern
