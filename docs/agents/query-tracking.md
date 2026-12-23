@@ -240,6 +240,34 @@ reads one cell and the second reads both. The cost polynomial is `X²`.
 A private coin choosing this program or no reads gives `(1 + X²) / 2` and
 a collision bound of one sixteenth for eight replies.
 
+### Computing the coefficients of a small program
+
+With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
+even on an infinite key type. Use `occupiedMomentFrom` for its binomial moments
+and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
+new reads. The proofs identify these quantities with the Hasse derivatives at
+one and the sum of coefficients above the budget.
+
+For a finite key type, `occupiedCoeffsFrom p c` runs
+the lazy random oracle from cache `c` and enumerates its remaining uniform draws
+with `FinRatPMF.finRatImpl`. The list starts at degree zero and includes every
+degree through the size of the key type. Use `occupiedPolynomialFrom_eq_ofCoeffList`
+to recover the polynomial. For large programs, use the symbolic laws above.
+Enumerating the branches can take exponential time.
+
+In the [stopping example](../../VCVioTest/OccupiedPolynomial.lean), the reader
+skips the third key if the first two replies match. With eight possible replies,
+`occupiedCoeffsFrom stopAtMatch ∅` gives `[0, 0, 1 / 8, 7 / 8]`. The expected
+number of pairs falls from 3 to 11/4. The proof of the collision bound is one line.
+
+```lean
+  prEvent_romImpl_collision_le_of_occupiedMoment stopAtMatch 11 32 (by decide +kernel)
+```
+
+A separate check of the final caches gives collision probability 11/32 for both
+readers. Stopping makes the bound exact because the skipped read would occur
+only after a collision.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
