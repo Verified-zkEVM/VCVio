@@ -121,7 +121,7 @@ theorem affine_error_compose_mul {a b p ε c : ℝ≥0∞} (ha : a ≤ 1) (hb : 
     (h : ε ≤ c * b + (1 - b) * (c * a + (1 - a) * p)) :
     ε ≤ c * (a + (1 - a) * b) + (1 - (a + (1 - a) * b)) * p := by
   apply h.trans_eq
-  rw [ENNReal.one_sub_add_one_sub_mul ha hb]
+  rw [ENNReal.one_sub_add_one_sub_mul]
   have hab : b + (1 - b) * a = a + (1 - a) * b := by
     rw [← ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul hb ha, mul_comm,
       ENNReal.one_sub_one_sub_mul_one_sub_eq_add_one_sub_mul ha hb]

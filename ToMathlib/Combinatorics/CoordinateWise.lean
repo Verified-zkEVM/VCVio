@@ -132,12 +132,9 @@ theorem differsOnlyAt_update {j : ι} {x : (i : ι) → S i} {u : S j} (hu : x j
   ⟨by simpa using hu, fun j' hj' => (Function.update_of_ne hj' _ _).symm⟩
 
 theorem differsOnlyAt_iff_exists_update {j : ι} {x y : (i : ι) → S i} :
-    DiffersOnlyAt j x y ↔ ∃ u, x j ≠ u ∧ y = Function.update x j u := by
-  refine ⟨fun h => ⟨y j, h.1, funext fun j' => ?_⟩,
+    DiffersOnlyAt j x y ↔ ∃ u, x j ≠ u ∧ y = Function.update x j u :=
+  ⟨fun h => ⟨y j, h.1, Function.eq_update_iff.mpr ⟨rfl, fun j' hj' => (h.2 j' hj').symm⟩⟩,
     fun ⟨_, hu, hy⟩ => hy ▸ differsOnlyAt_update hu⟩
-  by_cases hj : j' = j
-  · subst hj; simp
-  · rw [Function.update_of_ne hj, h.2 j' hj]
 
 end Function
 
@@ -179,18 +176,14 @@ theorem mem_neighbourFamily {x : (i : ι) → S i} :
 
 theorem centre_notMem_biUnion_of_differsOnlyAt (hN : ∀ j, ∀ y ∈ N j, DiffersOnlyAt j e y) :
     e ∉ Finset.univ.biUnion N := by
-  simp only [Finset.mem_biUnion, Finset.mem_univ, true_and]
-  rintro ⟨j, hj⟩
-  exact (hN j e hj).ne rfl
+  simpa using fun j hj => (hN j e hj).ne rfl
 
 omit [∀ j, DecidableEq (S j)] in
 /-- Neighbours at different coordinates are different. -/
 theorem pairwiseDisjoint_of_differsOnlyAt (hN : ∀ j, ∀ y ∈ N j, DiffersOnlyAt j e y) :
     ∀ j ∈ (Finset.univ : Finset ι), ∀ j' ∈ (Finset.univ : Finset ι), j ≠ j' →
-      Disjoint (N j) (N j') := by
-  intro j _ j' _ hjj'
-  refine Finset.disjoint_left.mpr fun y hy hy' => hjj' ?_
-  exact (hN j y hy).coord_eq (hN j' y hy')
+      Disjoint (N j) (N j') := fun j _ j' _ hjj' =>
+  Finset.disjoint_left.mpr fun y hy hy' => hjj' ((hN j y hy).coord_eq (hN j' y hy'))
 
 /-- A neighbour family has exactly `∑ j, (k j - 1) + 1` challenges. -/
 theorem card_neighbourFamily (hN : ∀ j, ∀ y ∈ N j, DiffersOnlyAt j e y)
@@ -238,21 +231,11 @@ differing from the centre in only one coordinate determines that coordinate
 (`Function.DiffersOnlyAt.coord_eq`), so the `ℓ` neighbour blocks are pairwise disjoint. -/
 theorem le_card_of_hasCoordNeighbours (h : HasCoordNeighbours k X) :
     Fintype.card ι * (k - 1) + 1 ≤ X.card := by
-  classical
   obtain ⟨e, heX, hJ⟩ := h
   choose J hJsub hJcard hJdiff using hJ
-  have hdisj : ∀ j ∈ (Finset.univ : Finset ι), ∀ j' ∈ (Finset.univ : Finset ι), j ≠ j' →
-      Disjoint (J j) (J j') := fun j _ j' _ hjj' =>
-    Finset.disjoint_left.mpr fun y hy hy' => hjj' ((hJdiff j y hy).coord_eq (hJdiff j' y hy'))
-  have hblocks : (Finset.univ.biUnion J).card = Fintype.card ι * (k - 1) := by
-    rw [Finset.card_biUnion hdisj, Finset.sum_congr rfl fun j _ => hJcard j, Finset.sum_const,
-      Finset.card_univ]
-    simp
-  have hle := Finset.card_le_card
-    (Finset.biUnion_subset.mpr fun j _ => hJsub j : Finset.univ.biUnion J ⊆ X.erase e)
-  have hpos : 1 ≤ X.card := Finset.card_pos.mpr ⟨e, heX⟩
-  rw [hblocks, Finset.card_erase_of_mem heX] at hle
-  omega
+  have hsub : neighbourFamily e J ⊆ X := Finset.insert_subset heX <|
+    Finset.biUnion_subset.mpr fun j _ => (hJsub j).trans (Finset.erase_subset _ _)
+  simpa [card_neighbourFamily hJdiff hJcard] using Finset.card_le_card hsub
 
 /-! ### Reading a coordinate-wise special sound set
 
@@ -408,52 +391,37 @@ theorem differsOnlyAt_of_mem (hA : ∀ j, e j ∉ A j) {j : ι} {u : S} (hu : u 
     DiffersOnlyAt j e (Function.update e j u) :=
   differsOnlyAt_update fun h => hA j (h ▸ hu)
 
+private theorem differsOnlyAt_of_mem_image (hA : ∀ j, e j ∉ A j) (j : ι) :
+    ∀ y ∈ (A j).image fun u => Function.update e j u, DiffersOnlyAt j e y :=
+  Finset.forall_mem_image.mpr fun _ hu => differsOnlyAt_of_mem hA hu
+
 theorem centre_notMem_biUnion (hA : ∀ j, e j ∉ A j) :
-    e ∉ Finset.univ.biUnion fun j => (A j).image fun u => Function.update e j u := by
-  simp only [Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ, true_and]
-  rintro ⟨j, u, hu, hupd⟩
-  exact (differsOnlyAt_of_mem hA hu).ne hupd.symm
+    e ∉ Finset.univ.biUnion fun j => (A j).image fun u => Function.update e j u :=
+  centre_notMem_biUnion_of_differsOnlyAt (differsOnlyAt_of_mem_image hA)
 
 /-- Distinct coordinates contribute disjoint neighbour blocks: a vector in the `j` block has its
 `j`-th coordinate changed, while a vector in the `j'` block leaves it alone. -/
 theorem pairwiseDisjoint_neighbours (hA : ∀ j, e j ∉ A j) :
     ∀ j ∈ (Finset.univ : Finset ι), ∀ j' ∈ (Finset.univ : Finset ι), j ≠ j' →
       Disjoint ((A j).image fun u => Function.update e j u)
-        ((A j').image fun u => Function.update e j' u) := by
-  intro j _ j' _ hjj'
-  refine Finset.disjoint_left.mpr ?_
-  simp only [Finset.mem_image]
-  rintro x ⟨u, hu, rfl⟩ ⟨u', hu', hx⟩
-  have key : e j = u := by
-    have h := congrFun hx j
-    rwa [Function.update_of_ne hjj' _ _, Function.update_self] at h
-  exact hA j (by rw [key]; exact hu)
+        ((A j').image fun u => Function.update e j' u) :=
+  pairwiseDisjoint_of_differsOnlyAt (differsOnlyAt_of_mem_image hA)
+
+/-- A coordinate family is a block star with the constant threshold `k`. -/
+private theorem isBlockSpecialSound_coordFamily (hA : ∀ j, e j ∉ A j)
+    (hcard : ∀ j, (A j).card = k - 1) : IsBlockSpecialSound (fun _ => k) (coordFamily e A) :=
+  isBlockSpecialSound_neighbourFamily (differsOnlyAt_of_mem_image hA) fun j => by
+    rw [Finset.card_image_of_injective _ (Function.update_injective e j), hcard j]
 
 /-- A coordinate family has exactly `ℓ * (k - 1) + 1` challenges. -/
 theorem card_coordFamily (hA : ∀ j, e j ∉ A j) (hcard : ∀ j, (A j).card = k - 1) :
     (coordFamily e A).card = Fintype.card ι * (k - 1) + 1 := by
-  rw [coordFamily, Finset.card_insert_of_notMem (centre_notMem_biUnion hA),
-    Finset.card_biUnion (pairwiseDisjoint_neighbours hA)]
-  have himg : ∀ j : ι, ((A j).image fun u => Function.update e j u).card = k - 1 := fun j => by
-    rw [Finset.card_image_of_injective _ (Function.update_injective e j), hcard j]
-  rw [Finset.sum_congr rfl fun j _ => himg j, Finset.sum_const, Finset.card_univ]
-  simp
+  simpa using (isBlockSpecialSound_coordFamily hA hcard).2
 
 theorem hasCoordNeighbours_coordFamily
     (hA : ∀ j, e j ∉ A j) (hcard : ∀ j, (A j).card = k - 1) :
-    HasCoordNeighbours k (coordFamily e A) := by
-  refine ⟨e, Finset.mem_insert_self _ _, fun j => ?_⟩
-  refine ⟨(A j).image fun u => Function.update e j u, ?_, ?_, ?_⟩
-  · intro x hx
-    simp only [Finset.mem_image] at hx
-    obtain ⟨u, hu, rfl⟩ := hx
-    exact Finset.mem_erase.mpr ⟨(differsOnlyAt_of_mem hA hu).ne.symm,
-      mem_coordFamily.mpr (Or.inr ⟨j, u, hu, rfl⟩)⟩
-  · rw [Finset.card_image_of_injective _ (Function.update_injective e j), hcard j]
-  · intro y hy
-    simp only [Finset.mem_image] at hy
-    obtain ⟨u, hu, rfl⟩ := hy
-    exact differsOnlyAt_of_mem hA hu
+    HasCoordNeighbours k (coordFamily e A) :=
+  (isBlockSpecialSound_coordFamily hA hcard).1
 
 theorem isCoordSpecialSound_coordFamily
     (hA : ∀ j, e j ∉ A j) (hcard : ∀ j, (A j).card = k - 1) :
@@ -466,17 +434,12 @@ soundness: exactly `k` distinct challenges. -/
 theorem isCoordSpecialSound_iff_of_unique [Unique ι] (hk : 1 ≤ k) :
     IsCoordSpecialSound k X ↔ X.card = k := by
   have hcard : Fintype.card ι * (k - 1) + 1 = k := by rw [Fintype.card_unique]; omega
-  constructor
-  · rintro ⟨-, hc⟩
-    rw [hc, hcard]
-  · intro hX
-    obtain ⟨e, heX⟩ : X.Nonempty := Finset.card_pos.mp (by omega)
-    refine ⟨⟨e, heX, fun j => ?_⟩, by rw [hcard, hX]⟩
-    refine ⟨X.erase e, Finset.Subset.refl _, ?_, fun y hy => ?_⟩
-    · rw [Finset.card_erase_of_mem heX, hX]
-    · have hyne : y ≠ e := (Finset.mem_erase.mp hy).1
-      exact ⟨fun h => hyne (funext fun j' => by rw [Subsingleton.elim j' j, ← h]),
-        fun j' hj' => absurd (Subsingleton.elim j' j) hj'⟩
+  refine ⟨fun h => h.2.trans hcard, fun hX => ⟨?_, hX.trans hcard.symm⟩⟩
+  obtain ⟨e, heX⟩ : X.Nonempty := Finset.card_pos.mp (by omega)
+  refine ⟨e, heX, fun j => ⟨X.erase e, subset_rfl, by rw [Finset.card_erase_of_mem heX, hX],
+    fun y hy => ⟨fun h => Finset.ne_of_mem_erase hy (funext fun j' => ?_),
+      fun j' hj' => absurd (Subsingleton.elim j' j) hj'⟩⟩⟩
+  rw [Subsingleton.elim j' j, h]
 
 end Families
 
@@ -487,9 +450,7 @@ variable {ι : Type*} [Fintype ι]
 /-- With one alphabet and one threshold, a block star is a coordinate-wise special sound set. -/
 theorem isCoordSpecialSound_iff_isBlockSpecialSound {S : Type*} [DecidableEq S] {k : ℕ}
     {X : Finset (ι → S)} : IsCoordSpecialSound k X ↔ IsBlockSpecialSound (fun _ => k) X := by
-  unfold IsCoordSpecialSound IsBlockSpecialSound
-  rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
-  rfl
+  simp [IsCoordSpecialSound, IsBlockSpecialSound, HasCoordNeighbours]
 
 /-- A coordinate family is the neighbour family of its centre and the replaced challenges. -/
 theorem coordFamily_eq_neighbourFamily [DecidableEq ι] {S : Type*} [DecidableEq S] (e : ι → S)
@@ -540,15 +501,15 @@ theorem filter_update_eq_image [Fintype ι] [∀ j, DecidableEq (S j)] {j : ι} 
   ext c
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
   refine ⟨fun hc => ⟨c j, update_coord_self hc⟩, ?_⟩
-  rintro ⟨x, hx⟩
-  rw [← hx, Function.update_idem, ← hrj, Function.update_eq_self]
+  rintro ⟨x, rfl⟩
+  rw [Function.update_idem, ← hrj, Function.update_eq_self]
 
 variable {c : (i : ι) → S i}
 
 /-- An accepting challenge is one of the accepting values of each of its own columns. -/
 theorem mem_filter_coord_self (hacc : accept c) (j : ι) :
     c j ∈ Finset.univ.filter fun x : S j => accept (Function.update c j x) := by
-  simpa [Function.update_eq_self] using hacc
+  simpa using hacc
 
 /-- Restricting acceptance to the challenges whose column at `j` holds fewer than `k` accepting
 values keeps the count of such a sparse column and empties every other column, since a column
@@ -556,11 +517,10 @@ count is constant along its column. -/
 theorem columnCount_restrict (j : ι) (k : ℕ) (c : (i : ι) → S i) :
     columnCount (fun c => accept c ∧ columnCount accept j c < k) j c =
       if columnCount accept j c < k then columnCount accept j c else 0 := by
-  change (Finset.univ.filter fun x : S j =>
-      accept (Function.update c j x) ∧ columnCount accept j (Function.update c j x) < k).card = _
+  rw [columnCount]
   simp only [columnCount_update]
-  by_cases h : columnCount accept j c < k
-  · simp only [h, and_true, ite_true]
+  split_ifs with h
+  · simp only [h, and_true]
     rfl
   · simp [h]
 
@@ -739,8 +699,8 @@ theorem card_mul_sum_div_columnCount_le_card (j : ι) [Nonempty (S j)] (w : ℝ�
     (Fintype.card (S j) : ℝ≥0∞) *
         ∑ c : (i : ι) → S i, (if accept c then w / columnCount accept j c else 0)
       ≤ w * Fintype.card ((i : ι) → S i) :=
-  (card_mul_sum_div_columnCount_le j w).trans <| mul_le_mul' le_rfl <| by
-    exact_mod_cast Finset.card_le_card (Finset.filter_subset _ _)
+  (card_mul_sum_div_columnCount_le j w).trans <|
+    mul_le_mul' le_rfl (Nat.cast_le.mpr (Finset.card_le_univ _))
 
 /-- **The refined column bound.** A column holding fewer than `k` accepting challenges contributes
 at most `k - 1` of them, and an *empty* column contributes none, so the count is proportional to
@@ -754,20 +714,16 @@ theorem card_mul_card_filter_columnCount_lt_le (j : ι) [Nonempty (S j)] (k : �
         (Finset.univ.filter fun c : (i : ι) → S i => accept c ∧ columnCount accept j c < k).card
       ≤ ((k - 1 : ℕ) : ℝ≥0∞) *
           (Finset.univ.filter fun c : (i : ι) → S i => 0 < columnCount accept j c).card := by
-  classical
   refine le_trans (mul_le_mul' le_rfl ?_) (card_mul_sum_div_columnCount_le j ((k - 1 : ℕ) : ℝ≥0∞))
   rw [← Finset.sum_boole]
-  refine Finset.sum_le_sum fun c _ => ?_
+  gcongr with c
   by_cases hc : accept c ∧ columnCount accept j c < k
-  · rw [ite_eq_left hc, ite_eq_left hc.1]
-    have hpos : 0 < columnCount accept j c :=
+  · have hpos : 0 < columnCount accept j c :=
       Finset.card_pos.mpr ⟨c j, mem_filter_coord_self hc.1 j⟩
-    refine (ENNReal.le_div_iff_mul_le (Or.inl (by exact_mod_cast hpos.ne'))
-      (Or.inl (by finiteness))).mpr ?_
-    rw [one_mul]
+    rw [ite_eq_left hc, ite_eq_left hc.1, ENNReal.le_div_iff_mul_le
+      (.inl (by exact_mod_cast hpos.ne')) (.inl (by finiteness)), one_mul]
     exact_mod_cast Nat.le_sub_one_of_lt hc.2
-  · rw [ite_eq_right hc]
-    exact zero_le
+  · simp [hc]
 
 /-- **The sparse column bound.** A column holding fewer than `k` accepting challenges contributes
 at most `k - 1` of them, and every one of its `Fintype.card (S j)` challenges has a sparse column
@@ -779,30 +735,11 @@ theorem card_mul_card_filter_columnCount_lt_le_sparse (j : ι) [Nonempty (S j)] 
         (Finset.univ.filter fun c : (i : ι) → S i => accept c ∧ columnCount accept j c < k).card
       ≤ ((k - 1 : ℕ) : ℝ≥0∞) *
           (Finset.univ.filter fun c : (i : ι) → S i => columnCount accept j c < k).card := by
-  classical
   have h := card_mul_card_filter_columnCount_lt_le
     (accept := fun c => accept c ∧ columnCount accept j c < k) j k
   simp only [columnCount_restrict] at h
-  have hleft : (Finset.univ.filter fun c : (i : ι) → S i =>
-        (accept c ∧ columnCount accept j c < k) ∧
-        (if columnCount accept j c < k then columnCount accept j c else 0) < k) =
-      Finset.univ.filter fun c : (i : ι) → S i => accept c ∧ columnCount accept j c < k := by
-    ext c
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · exact fun h => h.1
-    · intro hc
-      exact ⟨hc, by rw [ite_eq_left hc.2]; exact hc.2⟩
-  have hright : (Finset.univ.filter fun c : (i : ι) → S i =>
-        0 < if columnCount accept j c < k then columnCount accept j c else 0) ⊆
-      Finset.univ.filter fun c : (i : ι) → S i => columnCount accept j c < k := by
-    intro c
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    split_ifs with hc
-    · exact fun _ => hc
-    · exact fun h => absurd h (lt_irrefl 0)
-  rw [hleft] at h
-  exact h.trans (mul_le_mul' le_rfl (by exact_mod_cast Finset.card_le_card hright))
+  refine le_trans ?_ (h.trans ?_) <;>
+    exact mul_le_mul' le_rfl (Nat.cast_le.mpr (Finset.card_le_card fun c => by grind))
 
 /-- **The affine union bound**, with an alphabet and a threshold per coordinate. The accepted
 challenges exceed the good ones by at most `κ` times the challenges that are not good, where
@@ -891,45 +828,27 @@ theorem div_card_filter_le_affine_pi [∀ j, Nonempty (S j)] (k : ι → ℕ) :
           * (((Finset.univ.filter fun c : (i : ι) → S i =>
               accept c ∧ ∀ j, k j ≤ columnCount accept j c).card : ℝ≥0∞)
             / Fintype.card ((i : ι) → S i)) := by
-  classical
-  set T : ℝ≥0∞ := (Fintype.card ((i : ι) → S i) : ℝ≥0∞) with hT
-  set A : ℝ≥0∞ := ((Finset.univ.filter fun c : (i : ι) → S i => accept c).card : ℝ≥0∞) with hA
+  set T : ℝ≥0∞ := (Fintype.card ((i : ι) → S i) : ℝ≥0∞)
+  set A : ℝ≥0∞ := ((Finset.univ.filter fun c : (i : ι) → S i => accept c).card : ℝ≥0∞)
   set G : ℝ≥0∞ := ((Finset.univ.filter fun c : (i : ι) → S i =>
     accept c ∧ ∀ j, k j ≤ columnCount accept j c).card : ℝ≥0∞) with hG
   set B : ℝ≥0∞ := ((Finset.univ.filter fun c : (i : ι) → S i =>
     ¬ (accept c ∧ ∀ j, k j ≤ columnCount accept j c)).card : ℝ≥0∞) with hB
-  set κ : ℝ≥0∞ := ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞) with hκ
-  have hT0 : T ≠ 0 := by rw [hT]; exact_mod_cast Fintype.card_ne_zero
-  have hTtop : T ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hGB : G + B = T := by
-    rw [hG, hB, hT, ← Nat.cast_add, Finset.card_filter_add_card_filter_not, Finset.card_univ]
-  have hAT : A ≤ T := by
-    rw [hA, hT]
-    exact_mod_cast (Finset.card_filter_le _ _).trans Finset.card_univ.le
-  have hGtop : G ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hg1 : G / T ≤ 1 :=
-    (ENNReal.div_le_iff hT0 hTtop).mpr (by rw [one_mul, ← hGB]; exact le_self_add)
-  have hε1 : A / T ≤ 1 := (ENNReal.div_le_iff hT0 hTtop).mpr (by rwa [one_mul])
-  have hBT : B / T = 1 - G / T := by
-    have hBeq : B = T - G := ENNReal.eq_sub_of_add_eq hGtop (by rw [add_comm]; exact hGB)
-    rw [hBeq, ENNReal.sub_div fun _ _ => hT0, ENNReal.div_self hT0 hTtop]
-  have hmain : A / T ≤ G / T + κ * (1 - G / T) := by
-    have hc := card_filter_accept_le_affine_pi (accept := accept) k
-    rw [← hA, ← hG, ← hB, ← hκ] at hc
-    rw [← hBT]
-    calc A / T ≤ (G + κ * B) / T := ENNReal.div_le_div_right hc _
-      _ = G / T + κ * (B / T) := by rw [ENNReal.add_div, mul_div_assoc]
-  rcases le_or_gt 1 κ with hκ1 | hκ1
-  · exact hε1.trans (hκ1.trans le_self_add)
-  · have hκtop : κ ≠ ⊤ := (hκ1.trans ENNReal.one_lt_top).ne
-    have hgtop : G / T ≠ ⊤ := (hg1.trans_lt ENNReal.one_lt_top).ne
-    have hκg_le_κ : κ * (G / T) ≤ κ := mul_le_of_le_one_right zero_le hg1
-    have hκg_le_g : κ * (G / T) ≤ G / T := mul_le_of_le_one_left zero_le hκ1.le
-    have hκgtop : κ * (G / T) ≠ ⊤ := ENNReal.mul_ne_top hκtop hgtop
-    refine hmain.trans (le_of_eq ?_)
-    rw [ENNReal.mul_sub fun _ _ => hκtop, mul_one, ENNReal.sub_mul fun _ _ => hgtop, one_mul,
-      ← (ENNReal.cancel_of_ne hκgtop).add_tsub_assoc_of_le hκg_le_κ,
-      ← (ENNReal.cancel_of_ne hκgtop).add_tsub_assoc_of_le hκg_le_g, add_comm]
+  set κ : ℝ≥0∞ := ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞)
+  rcases le_total 1 κ with hκ1 | hκ1
+  · refine (ENNReal.div_le_of_le_mul ?_).trans (hκ1.trans le_self_add)
+    rw [one_mul]
+    exact Nat.cast_le.mpr (Finset.card_le_univ _)
+  have hGB : G / T + B / T = 1 := by
+    rw [← ENNReal.add_div, hG, hB, ← Nat.cast_add, Finset.card_filter_add_card_filter_not,
+      Finset.card_univ]
+    exact ENNReal.div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)
+  calc A / T ≤ (G + κ * B) / T :=
+        ENNReal.div_le_div_right (card_filter_accept_le_affine_pi k) _
+    _ = (κ + (1 - κ)) * (G / T) + κ * (B / T) := by
+        rw [add_tsub_cancel_of_le hκ1, one_mul, ENNReal.add_div, mul_div_assoc]
+    _ = κ * (G / T + B / T) + (1 - κ) * (G / T) := by ring
+    _ = κ + (1 - κ) * (G / T) := by rw [hGB, mul_one]
 
 /-- **The weighted count over all columns.** For every accepted challenge `c`, weigh the other
 accepted challenges of its column at coordinate `j` by `R / (N - 1)` and the rejected ones by
@@ -945,7 +864,6 @@ theorem sum_accept_column_weight_le [∀ j, DecidableEq (S j)] (j : ι)
             ∑ y ∈ Finset.univ.filter (fun y => ¬ accept (Function.update c j y)),
               w (Function.update c j y)
       else 0) ≤ R * ∑ c, w c := by
-  classical
   rcases isEmpty_or_nonempty (S j) with hS | hS
   · have : IsEmpty ((i : ι) → S i) := isEmpty_pi.mpr ⟨j, hS⟩
     simp [Finset.univ_eq_empty]
@@ -954,27 +872,20 @@ theorem sum_accept_column_weight_le [∀ j, DecidableEq (S j)] (j : ι)
     (Finset.univ : Finset ((i : ι) → S i)).image fun c => Function.update c j d
   have hmaps : ∀ c ∈ (Finset.univ : Finset ((i : ι) → S i)), Function.update c j d ∈ reps :=
     fun c _ => Finset.mem_image_of_mem _ (Finset.mem_univ c)
-  have hrj : ∀ r ∈ reps, r j = d := by
-    rintro r hr
-    obtain ⟨c₀, -, rfl⟩ := Finset.mem_image.mp hr
-    simp
   -- the weight of a column is the weight of its refillings
   have hfib : ∀ (g : ((i : ι) → S i) → ℝ≥0) (r : (i : ι) → S i), r ∈ reps →
       ∑ c ∈ (Finset.univ : Finset ((i : ι) → S i)).filter (fun c => Function.update c j d = r),
         g c = ∑ x : S j, g (Function.update r j x) := by
     intro g r hr
-    rw [filter_update_eq_image (hrj r hr),
-      Finset.sum_image fun x _ y _ h => Function.update_injective r j h]
+    obtain ⟨c, -, rfl⟩ := Finset.mem_image.mp hr
+    rw [filter_update_eq_image (Function.update_self ..),
+      Finset.sum_image fun x _ y _ h => Function.update_injective _ j h]
   rw [← Finset.sum_fiberwise_of_maps_to hmaps, ← Finset.sum_fiberwise_of_maps_to hmaps,
     Finset.mul_sum]
   refine Finset.sum_le_sum fun r hr => ?_
   rw [hfib _ r hr, hfib _ r hr]
-  simp only [Function.update_idem, columnCount_update]
+  simp only [Function.update_idem, columnCount_update, Function.update_self]
   rw [← Finset.sum_filter]
-  have hcol : columnCount accept j r =
-      (Finset.univ.filter fun y => accept (Function.update r j y)).card := rfl
-  rw [hcol]
-  simp only [Function.update_self]
   exact Finset.sum_filter_weight_le (fun y => accept (Function.update r j y))
     (fun y => w (Function.update r j y)) R
 
@@ -986,161 +897,6 @@ section Homogeneous
 
 variable {ι S : Type*} [DecidableEq ι] [Fintype ι] [Fintype S] {accept : (ι → S) → Prop}
   [DecidablePred accept]
-
-/-- The union-bound counting inequality used in Lemma 7.1: scaled by `Fintype.card S`, the
-accepting challenges that fail somewhere exceed those that succeed everywhere by at most
-`ℓ * (k - 1) * |ι → S|`.
-
-Dividing through by `Fintype.card S * Fintype.card (ι → S)` turns this into the paper's
-`ε - ℓ * (k - 1) / N`. -/
-theorem card_mul_card_filter_accept_le [Nonempty S] (k : ℕ) :
-    Fintype.card S * (Finset.univ.filter fun c : ι → S => accept c).card
-      ≤ Fintype.card S * (Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card
-          + Fintype.card ι * ((k - 1) * Fintype.card (ι → S)) := by
-  classical
-  -- Every accepting challenge either succeeds in every coordinate or fails in some coordinate.
-  have hcover : (Finset.univ.filter fun c : ι → S => accept c) ⊆
-      (Finset.univ.filter fun c : ι → S => accept c ∧ ∀ j, k ≤ columnCount accept j c) ∪
-        Finset.univ.biUnion fun j =>
-          Finset.univ.filter fun c : ι → S => accept c ∧ columnCount accept j c < k := by
-    intro c hc
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc
-    by_cases hall : ∀ j, k ≤ columnCount accept j c
-    · exact Finset.mem_union_left _ (by simp [hc, hall])
-    · push Not at hall
-      obtain ⟨j, hj⟩ := hall
-      exact Finset.mem_union_right _
-        (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, by simp [hc, hj]⟩)
-  have hcard : (Finset.univ.filter fun c : ι → S => accept c).card ≤
-      (Finset.univ.filter fun c : ι → S =>
-          accept c ∧ ∀ j, k ≤ columnCount accept j c).card
-        + ∑ j : ι, (Finset.univ.filter fun c : ι → S =>
-            accept c ∧ columnCount accept j c < k).card :=
-    le_trans (Finset.card_le_card hcover)
-      (le_trans (Finset.card_union_le _ _)
-        (Nat.add_le_add_left Finset.card_biUnion_le _))
-  calc Fintype.card S * (Finset.univ.filter fun c : ι → S => accept c).card
-      ≤ Fintype.card S * ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card
-          + ∑ j : ι, (Finset.univ.filter fun c : ι → S =>
-              accept c ∧ columnCount accept j c < k).card) := Nat.mul_le_mul_left _ hcard
-    _ = Fintype.card S * (Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card
-          + ∑ j : ι, Fintype.card S * (Finset.univ.filter fun c : ι → S =>
-              accept c ∧ columnCount accept j c < k).card := by
-        rw [Nat.mul_add, Finset.mul_sum]
-    _ ≤ Fintype.card S * (Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card
-          + ∑ _j : ι, (k - 1) * Fintype.card (ι → S) :=
-        Nat.add_le_add_left
-          (Finset.sum_le_sum fun j _ => card_mul_card_filter_columnCount_lt (S := fun _ => S) j k) _
-    _ = _ := by rw [Finset.sum_const_nat (m := (k - 1) * Fintype.card (ι → S)) fun _ _ => rfl,
-        Finset.card_univ]
-
-/-- The union bound over a *chosen* set of coordinates, with the refined column bound.
-
-`card_mul_card_filter_accept_le` is the case `T = Finset.univ` with each column count relaxed to
-the whole space. §8 of Fenzi–Moghaddas–Nguyen instead takes `T` to be the coordinates of one
-block, because there the success condition ranges only over those. -/
-theorem card_mul_card_filter_accept_le_sum [Nonempty S] (k : ℕ) (T : Finset ι) :
-    (Fintype.card S : ℝ≥0∞) * (Finset.univ.filter fun c : ι → S => accept c).card
-      ≤ (Fintype.card S : ℝ≥0∞) * (Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c).card
-          + ∑ j ∈ T, ((k - 1 : ℕ) : ℝ≥0∞) *
-              (Finset.univ.filter fun c : ι → S => 0 < columnCount accept j c).card := by
-  classical
-  have hcover : (Finset.univ.filter fun c : ι → S => accept c) ⊆
-      (Finset.univ.filter fun c : ι → S => accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c) ∪
-        T.biUnion fun j =>
-          Finset.univ.filter fun c : ι → S => accept c ∧ columnCount accept j c < k := by
-    intro c hc
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc
-    by_cases hall : ∀ j ∈ T, k ≤ columnCount accept j c
-    · exact Finset.mem_union_left _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hc, hall⟩)
-    · push Not at hall
-      obtain ⟨j, hjT, hj⟩ := hall
-      exact Finset.mem_union_right _
-        (Finset.mem_biUnion.mpr ⟨j, hjT, by simp [hc, hj]⟩)
-  have hcard : ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞) ≤
-      ((Finset.univ.filter fun c : ι → S =>
-          accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c).card : ℝ≥0∞)
-        + ∑ j ∈ T, ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ columnCount accept j c < k).card : ℝ≥0∞) := by
-    rw [← Nat.cast_sum, ← Nat.cast_add]
-    exact_mod_cast le_trans (Finset.card_le_card hcover)
-      (le_trans (Finset.card_union_le _ _) (Nat.add_le_add_left Finset.card_biUnion_le _))
-  calc (Fintype.card S : ℝ≥0∞) * (Finset.univ.filter fun c : ι → S => accept c).card
-      ≤ (Fintype.card S : ℝ≥0∞) * (((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c).card : ℝ≥0∞)
-          + ∑ j ∈ T, ((Finset.univ.filter fun c : ι → S =>
-              accept c ∧ columnCount accept j c < k).card : ℝ≥0∞)) := mul_le_mul' le_rfl hcard
-    _ = (Fintype.card S : ℝ≥0∞) * ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c).card : ℝ≥0∞)
-          + ∑ j ∈ T, (Fintype.card S : ℝ≥0∞) * ((Finset.univ.filter fun c : ι → S =>
-              accept c ∧ columnCount accept j c < k).card : ℝ≥0∞) := by
-        rw [mul_add, Finset.mul_sum]
-    _ ≤ _ := add_le_add le_rfl
-        (Finset.sum_le_sum fun j _ => card_mul_card_filter_columnCount_lt_le (S := fun _ => S) j k)
-
-/-- The table success bound used in Lemma 7.1, as a ratio of cardinalities.
-
-Writing `ε` for the fraction of accepting challenges and `N = Fintype.card S`, the fraction of
-challenges that both accept and have every column thick is at least `ε - ℓ * (k - 1) / N`.
-Uniform sampling identifies each side with a probability, which is the only step left to the
-probability layer. -/
-theorem sub_div_le_div_card_filter [Nonempty S] (k : ℕ) :
-    ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞) / Fintype.card (ι → S)
-        - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
-      ≤ ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)
-          / Fintype.card (ι → S) := by
-  have hN : (Fintype.card S : ℝ≥0∞) ≠ 0 := by simp
-  have hNtop : (Fintype.card S : ℝ≥0∞) ≠ ⊤ := by finiteness
-  have hT : (Fintype.card (ι → S) : ℝ≥0∞) ≠ 0 := by simp
-  have hTtop : (Fintype.card (ι → S) : ℝ≥0∞) ≠ ⊤ := by finiteness
-  have hcN := ENNReal.mul_inv_cancel hN hNtop
-  have hcT := ENNReal.mul_inv_cancel hT hTtop
-  have hcast : (Fintype.card S : ℝ≥0∞) *
-        ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞)
-      ≤ (Fintype.card S : ℝ≥0∞) * ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)
-          + (Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) * Fintype.card (ι → S)) := by
-    exact_mod_cast card_mul_card_filter_accept_le (accept := accept) k
-  -- Scale the counting bound by `(N * |ι → S|)⁻¹`; both denominators then cancel.
-  rw [tsub_le_iff_right, div_eq_mul_inv, div_eq_mul_inv, div_eq_mul_inv]
-  calc ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞) *
-        ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹
-      = ((Fintype.card S : ℝ≥0∞) *
-          ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞)) *
-          (((Fintype.card S : ℝ≥0∞))⁻¹ * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹) := by
-        rw [show ((Fintype.card S : ℝ≥0∞) *
-              ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞)) *
-              (((Fintype.card S : ℝ≥0∞))⁻¹ * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹)
-            = ((Fintype.card S : ℝ≥0∞) * ((Fintype.card S : ℝ≥0∞))⁻¹) *
-              (((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞) *
-                ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹) from by ring, hcN, one_mul]
-    _ ≤ ((Fintype.card S : ℝ≥0∞) * ((Finset.univ.filter fun c : ι → S =>
-            accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)
-          + (Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) * Fintype.card (ι → S))) *
-          (((Fintype.card S : ℝ≥0∞))⁻¹ * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹) := by
-        gcongr
-    _ = _ := by
-        rw [add_mul,
-          show ((Fintype.card S : ℝ≥0∞) * ((Finset.univ.filter fun c : ι → S =>
-                accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)) *
-              (((Fintype.card S : ℝ≥0∞))⁻¹ * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹)
-            = ((Fintype.card S : ℝ≥0∞) * ((Fintype.card S : ℝ≥0∞))⁻¹) *
-              (((Finset.univ.filter fun c : ι → S =>
-                  accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞) *
-                ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹) from by ring,
-          show ((Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) * Fintype.card (ι → S))) *
-              (((Fintype.card S : ℝ≥0∞))⁻¹ * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹)
-            = ((Fintype.card (ι → S) : ℝ≥0∞) * ((Fintype.card (ι → S) : ℝ≥0∞))⁻¹) *
-              ((Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) : ℝ≥0∞) *
-                ((Fintype.card S : ℝ≥0∞))⁻¹) from by ring,
-          hcN, hcT, one_mul, one_mul]
 
 /-- **The affine union bound.** Scaled by `Fintype.card S`, the accepting challenges exceed those
 whose every column is thick by at most `ℓ * (k - 1)` times the challenges that are *not* of that
@@ -1156,16 +912,9 @@ theorem card_mul_card_filter_accept_le_affine [Nonempty S] (k : ℕ) :
           + (Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) : ℝ≥0∞) *
             (Finset.univ.filter fun c : ι → S =>
               ¬ (accept c ∧ ∀ j, k ≤ columnCount accept j c)).card := by
-  classical
-  have h := card_filter_accept_le_affine_pi (accept := accept) (fun _ => k)
-  have hN0 : (Fintype.card S : ℝ≥0∞) ≠ 0 := by simp
-  have hNtop : (Fintype.card S : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hκ : (∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞) / (Fintype.card S : ℝ≥0∞))
-      = (Fintype.card ι : ℝ≥0∞) * ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card S := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc]
-  rw [hκ] at h
-  refine (mul_le_mul' le_rfl h).trans (le_of_eq ?_)
-  rw [mul_add, ← mul_assoc, ENNReal.mul_div_cancel hN0 hNtop]
+  refine (mul_le_mul' le_rfl (card_filter_accept_le_affine_pi fun _ => k)).trans (le_of_eq ?_)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_div_assoc, mul_add, ← mul_assoc,
+    ENNReal.mul_div_cancel (by simp) (by finiteness)]
 
 /-- **The affine table bound** of Lemma 7.1. Write `ε` for the fraction of accepting challenges,
 `p` for the fraction that accept and have every column thick, and `κ = ℓ (k - 1) / N` with
@@ -1183,12 +932,66 @@ theorem div_card_filter_le_affine [Nonempty S] (k : ℕ) :
           * (((Finset.univ.filter fun c : ι → S =>
               accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)
             / Fintype.card (ι → S)) := by
-  have h := div_card_filter_le_affine_pi (accept := accept) (fun _ => k)
-  have hκ : (∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞) / (Fintype.card S : ℝ≥0∞))
-      = (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc]
-  rw [hκ] at h
-  exact h
+  simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc] using
+    div_card_filter_le_affine_pi (accept := accept) fun _ => k
+
+/-- The union-bound counting inequality used in Lemma 7.1: scaled by `Fintype.card S`, the
+accepting challenges that fail somewhere exceed those that succeed everywhere by at most
+`ℓ * (k - 1) * |ι → S|`.
+
+Dividing through by `Fintype.card S * Fintype.card (ι → S)` turns this into the paper's
+`ε - ℓ * (k - 1) / N`. -/
+theorem card_mul_card_filter_accept_le [Nonempty S] (k : ℕ) :
+    Fintype.card S * (Finset.univ.filter fun c : ι → S => accept c).card
+      ≤ Fintype.card S * (Finset.univ.filter fun c : ι → S =>
+            accept c ∧ ∀ j, k ≤ columnCount accept j c).card
+          + Fintype.card ι * ((k - 1) * Fintype.card (ι → S)) := by
+  have h := card_mul_card_filter_accept_le_affine (accept := accept) k
+  rw [← mul_assoc]
+  exact (by exact_mod_cast h : _ ≤ _).trans (by gcongr; exact Finset.card_le_univ _)
+
+/-- The union bound over a *chosen* set of coordinates, with the refined column bound.
+
+`card_mul_card_filter_accept_le` is the case `T = Finset.univ` with each column count relaxed to
+the whole space. §8 of Fenzi–Moghaddas–Nguyen instead takes `T` to be the coordinates of one
+block, because there the success condition ranges only over those. -/
+theorem card_mul_card_filter_accept_le_sum [Nonempty S] (k : ℕ) (T : Finset ι) :
+    (Fintype.card S : ℝ≥0∞) * (Finset.univ.filter fun c : ι → S => accept c).card
+      ≤ (Fintype.card S : ℝ≥0∞) * (Finset.univ.filter fun c : ι → S =>
+            accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c).card
+          + ∑ j ∈ T, ((k - 1 : ℕ) : ℝ≥0∞) *
+              (Finset.univ.filter fun c : ι → S => 0 < columnCount accept j c).card := by
+  classical
+  -- Every accepting challenge either succeeds in every coordinate of `T` or fails in one of them.
+  have hcover : (Finset.univ.filter fun c : ι → S => accept c) ⊆
+      (Finset.univ.filter fun c : ι → S => accept c ∧ ∀ j ∈ T, k ≤ columnCount accept j c) ∪
+        T.biUnion fun j =>
+          Finset.univ.filter fun c : ι → S => accept c ∧ columnCount accept j c < k := by
+    intro c
+    simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]
+    grind
+  have hcard := (Finset.card_le_card hcover).trans
+    ((Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_biUnion_le _))
+  refine (mul_le_mul' le_rfl (Nat.cast_le.mpr hcard)).trans ?_
+  rw [Nat.cast_add, Nat.cast_sum, mul_add, Finset.mul_sum]
+  exact add_le_add le_rfl
+    (Finset.sum_le_sum fun j _ => card_mul_card_filter_columnCount_lt_le (S := fun _ => S) j k)
+
+/-- The table success bound used in Lemma 7.1, as a ratio of cardinalities.
+
+Writing `ε` for the fraction of accepting challenges and `N = Fintype.card S`, the fraction of
+challenges that both accept and have every column thick is at least `ε - ℓ * (k - 1) / N`.
+Uniform sampling identifies each side with a probability, which is the only step left to the
+probability layer. -/
+theorem sub_div_le_div_card_filter [Nonempty S] (k : ℕ) :
+    ((Finset.univ.filter fun c : ι → S => accept c).card : ℝ≥0∞) / Fintype.card (ι → S)
+        - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
+      ≤ ((Finset.univ.filter fun c : ι → S =>
+            accept c ∧ ∀ j, k ≤ columnCount accept j c).card : ℝ≥0∞)
+          / Fintype.card (ι → S) := by
+  rw [tsub_le_iff_left]
+  exact (div_card_filter_le_affine k).trans
+    (by gcongr; exact mul_le_of_le_one_left' tsub_le_self)
 
 end Homogeneous
 
