@@ -240,6 +240,21 @@ reads one cell and the second reads both. The cost polynomial is `X²`.
 A private coin choosing this program or no reads gives `(1 + X²) / 2` and
 a collision bound of one sixteenth for eight replies.
 
+### Correlated phases
+
+`phaseCounts p f` records the distinct increments before and after the cache
+handoff. `PhaseCounts.joint` uses a separate variable for each phase.
+`phaseCounts_diagonal` recovers the one-variable polynomial. In
+`PhaseCounts.pairs` the mixed derivative gives the expected product of the
+increments. For example, the [shared read](../../VCVioTest/PhasePolynomial.lean)
+makes the costs (1,0) or (2,1) with equal probability. The expected product
+is 1, while the product of the means is 3/4.
+
+In Merkle multi-extractability, `Adversary.prefixCounts` splits the actual
+`prefixProgram` between the commitment rounds and terminal production of the
+opening claims. `prefix_collision_le` bounds collisions in the adversarial
+prefix only. Honest verification is outside this count.
+
 ### Computing the coefficients of a small program
 
 With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
