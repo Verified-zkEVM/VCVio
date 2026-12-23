@@ -70,7 +70,7 @@ abbrev annOracleSpec (M R : Type) := unifSpec + annSpec (fun _ : M => R)
 
 omit [DecidableEq M] [DecidableEq C] in
 /-- Dropping the annotation of a read gives the plain random-oracle query. -/
-lemma simulateQ_forget_annRead (m : M) (Y : Finset R) :
+private lemma simulateQ_forget_annRead (m : M) (Y : Finset R) :
     simulateQ (forget (fun _ : M => R) unifSpec) (annRead m Y) =
       (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R) := by
   simp [annRead]
@@ -94,7 +94,7 @@ recorded before it. -/
 
 /-- The coins at `m` that make a logged validity query of `L` pending at `m` valid. -/
 @[expose] def pendSet (pk : PK) (sk : SK) (L : List (C × List M)) (m : M) : Finset R :=
-  (L.filter (pendAt pke sk m)).foldr (fun e acc => preSet pke pk m e.1 ∪ acc) ∅
+  (L.filter (pendAt pke sk m)).toFinset.biUnion fun e => preSet pke pk m e.1
 
 /-- The guesses of a hash or plaintext-checking read at `m` in the state `s`. -/
 @[expose] def guessSet (pk : PK) (sk : SK) (msg : M) (s : SimState M C) (m : M) : Finset R :=
@@ -171,7 +171,7 @@ section annotated
 variable [Fintype R] [DecidableEq R]
 
 /-- Dropping the annotations of `simAnn` gives `simImpl`. -/
-lemma forget_mapStateTBase_simAnn (pk : PK) (sk : SK) (msg : M) (cStar : C) :
+private lemma forget_mapStateTBase_simAnn (pk : PK) (sk : SK) (msg : M) (cStar : C) :
     (forget (fun _ : M => R) unifSpec).mapStateTBase (simAnn pke pk sk msg cStar) =
       simImpl pke pk cStar := by
   ext t s : 2
@@ -185,7 +185,7 @@ lemma forget_mapStateTBase_simAnn (pk : PK) (sk : SK) (msg : M) (cStar : C) :
     · simp [simAnn, simImpl, hc, simulateQ_forget_anyM, simulateQ_forget_annRead]
 
 /-- Dropping the annotations of `annCheck` gives `badCheck`. -/
-lemma simulateQ_forget_annCheck (pk : PK) (sk : SK) (msg : M) (s : SimState M C) :
+private lemma simulateQ_forget_annCheck (pk : PK) (sk : SK) (msg : M) (s : SimState M C) :
     simulateQ (forget (fun _ : M => R) unifSpec) (annCheck pke pk sk msg s) =
       badCheck pke pk sk msg s := by
   simp only [annCheck, badCheck, simulateQ_bind, simulateQ_forget_anyM, simulateQ_pure]
@@ -225,7 +225,7 @@ lemma simulateQ_forget_annCheck (pk : PK) (sk : SK) (msg : M) (s : SimState M C)
   return (b, z.2)
 
 /-- Dropping the annotations of `annProg` gives `badProg`. -/
-lemma simulateQ_forget_annProg
+private lemma simulateQ_forget_annProg
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     simulateQ (forget (fun _ : M => R) unifSpec) (annProg pke adversary ks msg) =
@@ -238,7 +238,7 @@ variable [SampleableType R]
 
 omit [Fintype R] [DecidableEq R] in
 /-- `badRun` is the first component of `badProg` in the random oracle model. -/
-lemma badRun_eq
+private lemma badRun_eq
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     badRun pke adversary ks msg =
@@ -259,7 +259,7 @@ noncomputable abbrev annH : QueryImpl (annOracleSpec M R)
 
 /-- Discarding the flag and the payment from the annotated run gives `badProg` in the random oracle
 model. -/
-lemma map_run_annProg
+private lemma map_run_annProg
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     Prod.map id Prod.fst <$> (simulateQ annH (annProg pke adversary ks msg)).run (∅, false, 0) =
@@ -329,46 +329,32 @@ lemma mem_badSet {m : M} {r : R} :
 
 omit [SampleableType R] in
 /-- Coins that make a pending validity query of `L` valid lie in `pendSet`. -/
-lemma mem_pendSet {L : List (C × List M)} {m : M} {e : C × List M} (he : e ∈ L)
+private lemma mem_pendSet {L : List (C × List M)} {m : M} {e : C × List M} (he : e ∈ L)
     (hd : pke.decrypt sk e.1 = some m) (hm : m ∉ e.2) {r : R} (hr : pke.encrypt pk m r = e.1) :
     r ∈ pendSet pke pk sk L m := by
-  induction L with
-  | nil => simp at he
-  | cons e' L ih =>
-    rcases List.mem_cons.mp he with rfl | he
-    · simp [pendSet, pendAt, hd, hm, preSet, hr]
-    · have := ih he
-      unfold pendSet at this ⊢
-      rw [List.filter_cons]
-      split_ifs
-      · exact Finset.mem_union_right _ this
-      · exact this
+  rw [pendSet, Finset.mem_biUnion]
+  exact ⟨e, by simp [pendAt, he, hd, hm], by simp [preSet, hr]⟩
 
 omit [SampleableType R] in
 /-- For a `γ`-spread scheme, `pendSet` holds a fraction of at most `γ` of the coins per pending
 validity query. -/
-lemma card_pendSet_div_le {γ : ℝ≥0∞}
+private lemma card_pendSet_div_le {γ : ℝ≥0∞}
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ)
     (L : List (C × List M)) (m : M) :
     ((pendSet pke pk sk L m).card : ℝ≥0∞) / Nat.card R ≤ γ * L.countP (pendAt pke sk m) := by
-  induction L with
-  | nil => simp [pendSet]
-  | cons e L ih =>
-    unfold pendSet at ih ⊢
-    rw [List.filter_cons, List.countP_cons]
-    split_ifs with h
-    · rw [List.foldr_cons]
-      calc ((preSet pke pk m e.1 ∪ _).card : ℝ≥0∞) / Nat.card R
-          ≤ (((preSet pke pk m e.1).card + (List.foldr (fun e acc => preSet pke pk m e.1 ∪ acc) ∅
-              (List.filter (pendAt pke sk m) L)).card : ℕ) : ℝ≥0∞) / Nat.card R := by
-            gcongr
-            exact Finset.card_union_le _ _
-        _ ≤ γ + γ * L.countP (pendAt pke sk m) := by
-            rw [Nat.cast_add, ENNReal.add_div]
-            exact add_le_add (hγ _ _) ih
-        _ = γ * ↑(L.countP (pendAt pke sk m) + 1) := by
-            rw [Nat.cast_add, Nat.cast_one, mul_add, mul_one, add_comm]
-    · simpa using ih
+  calc ((pendSet pke pk sk L m).card : ℝ≥0∞) / Nat.card R
+      ≤ ∑ e ∈ (L.filter (pendAt pke sk m)).toFinset,
+          ((preSet pke pk m e.1).card : ℝ≥0∞) / Nat.card R := by
+        simp_rw [div_eq_mul_inv, ← Finset.sum_mul]
+        gcongr
+        exact_mod_cast Finset.card_biUnion_le
+    _ ≤ γ * (L.filter (pendAt pke sk m)).toFinset.card := by
+        rw [mul_comm, ← nsmul_eq_mul]
+        exact Finset.sum_le_card_nsmul _ _ _ fun e _ => hγ m e.1
+    _ ≤ γ * L.countP (pendAt pke sk m) := by
+        rw [List.countP_eq_length_filter]
+        gcongr
+        exact List.toFinset_card_le _
 
 end invariant
 
@@ -378,7 +364,8 @@ variable {pke} {pk : PK} {sk : SK} {msg : M} {rStar : R} {δk γ : ℝ≥0∞}
 
 omit [DecidableEq C] [Fintype R] [DecidableEq R] [SampleableType R] in
 /-- A read of cached coins keeps the invariant. -/
-lemma SimInv.record_of_warm {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} {m : M}
+private lemma SimInv.record_of_warm {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
+    {m : M}
     (h : SimInv pke pk sk msg rStar δk γ s q) (hm : q.1 m ≠ none) :
     SimInv pke pk sk msg rStar δk γ (s.1 ++ [m], s.2) q := by
   obtain ⟨ha, hb, hc, hd, he⟩ := h
@@ -400,7 +387,8 @@ lemma SimInv.record_of_warm {s : SimState M C} {q : (M →ₒ R).QueryCache × B
 
 omit [SampleableType R] in
 /-- A fresh read at an uncached `m`, annotated by `guessSet`, keeps the invariant. -/
-lemma SimInv.record_of_cold {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} {m : M}
+private lemma SimInv.record_of_cold {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
+    {m : M}
     (h : SimInv pke pk sk msg rStar δk γ s q) (hm : q.1 m = none) (u : R)
     (hδ : ∀ m, ((badSet pke pk sk m).card : ℝ≥0∞) / Nat.card R ≤ δk)
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ) :
@@ -480,7 +468,7 @@ lemma SimInv.record_of_cold {s : SimState M C} {q : (M →ₒ R).QueryCache × B
 
 omit [Fintype R] [DecidableEq R] [SampleableType R] [DecidableEq C] in
 /-- Logging a validity query on a ciphertext other than the challenge keeps the invariant. -/
-lemma SimInv.log {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} {c : C}
+private lemma SimInv.log {s : SimState M C} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} {c : C}
     (h : SimInv pke pk sk msg rStar δk γ s q) (hc : c ≠ pke.encrypt pk msg rStar) :
     SimInv pke pk sk msg rStar δk γ (s.1, s.2 ++ [(c, s.1)]) q := by
   obtain ⟨ha, hb, hc', hd, he⟩ := h
@@ -507,7 +495,7 @@ omit [DecidableEq C] [Fintype R] in
 /-- A read against `annH` is warm or cold. A warm read returns the cached coins and leaves the
 state unchanged. A cold read caches fresh coins, sets the flag if they lie in the guesses and pays
 their fraction. -/
-lemma support_run_annRead {m : M} {Y : Finset R} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
+private lemma support_run_annRead {m : M} {Y : Finset R} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     {z : R × (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     (hz : z ∈ support ((simulateQ annH (annRead m Y)).run q)) :
     (q.1 m = some z.1 ∧ z.2 = q) ∨
@@ -525,7 +513,8 @@ lemma support_run_annRead {m : M} {Y : Finset R} {q : (M →ₒ R).QueryCache ×
 
 omit [DecidableEq C] [Fintype R] in
 /-- A read of cached coins returns them and leaves the state unchanged. -/
-lemma support_run_annRead_of_warm {m : M} {Y : Finset R} {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
+private lemma support_run_annRead_of_warm {m : M} {Y : Finset R}
+    {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     (hm : q.1 m ≠ none) {z : R × (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     (hz : z ∈ support ((simulateQ annH (annRead m Y)).run q)) :
     q.1 m = some z.1 ∧ z.2 = q :=
@@ -533,7 +522,7 @@ lemma support_run_annRead_of_warm {m : M} {Y : Finset R} {q : (M →ₒ R).Query
 
 omit [DecidableEq C] [Fintype R] in
 /-- A mapped read of cached coins returns their image and leaves the state unchanged. -/
-lemma support_run_map_annRead_of_warm {β : Type} {m : M} {Y : Finset R} {g : R → β}
+private lemma support_run_map_annRead_of_warm {β : Type} {m : M} {Y : Finset R} {g : R → β}
     {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} (hm : q.1 m ≠ none)
     {z : β × (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     (hz : z ∈ support ((simulateQ annH (g <$> annRead m Y)).run q)) :
@@ -570,14 +559,14 @@ private lemma anyM_run_state {α : Type} (L : List α)
 
 omit [SampleableType R] in
 /-- `simAnn` forwards a uniform query. -/
-lemma simAnn_run_unif (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (n : ℕ) :
+private lemma simAnn_run_unif (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (n : ℕ) :
     (simAnn pke pk sk msg cStar (.inl (.inl n))).run s =
       (fun u => (u, s)) <$> liftM ((annOracleSpec M R).query (.inl n)) := by
   simp [simAnn]
 
 omit [SampleableType R] in
 /-- `simAnn` records the message of a hash query and reads its coins with the guesses `guessSet`. -/
-lemma simAnn_run_hash (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (m : M) :
+private lemma simAnn_run_hash (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (m : M) :
     (simAnn pke pk sk msg cStar (.inl (.inr m))).run s =
       (fun u => (u, (s.1 ++ [m], s.2))) <$> annRead m (guessSet pke pk sk msg s m) := by
   simp [simAnn]
@@ -585,7 +574,7 @@ lemma simAnn_run_hash (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M 
 omit [SampleableType R] in
 /-- `simAnn` records the message of a plaintext-checking query and answers it by re-encryption,
 reading the coins with the guesses `guessSet`. -/
-lemma simAnn_run_check (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (c : C)
+private lemma simAnn_run_check (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (c : C)
     (m : M) :
     (simAnn pke pk sk msg cStar (.inr (.inl (c, m)))).run s =
       (fun u => (decide (pke.encrypt pk m u = c), (s.1 ++ [m], s.2))) <$>
@@ -595,7 +584,8 @@ lemma simAnn_run_check (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M
 omit [SampleableType R] in
 /-- `simAnn` refuses the challenge; on another ciphertext it logs it and searches the recorded
 messages with unannotated reads. -/
-lemma simAnn_run_valid (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C) (c : C) :
+private lemma simAnn_run_valid (pk : PK) (sk : SK) (msg : M) (cStar : C) (s : SimState M C)
+    (c : C) :
     (simAnn pke pk sk msg cStar (.inr (.inr c))).run s =
       if c = cStar then pure (false, s) else
         (fun b => (b, (s.1, s.2 ++ [(c, s.1)]))) <$>
@@ -609,7 +599,7 @@ section phases
 variable {pke} {pk : PK} {sk : SK} {msg : M} {rStar : R} {δk γ : ℝ≥0∞}
 
 /-- One step of `simAnn`, run against `annH`, keeps `SimInv`. -/
-lemma SimInv.step (hδ : ∀ m, ((badSet pke pk sk m).card : ℝ≥0∞) / Nat.card R ≤ δk)
+private lemma SimInv.step (hδ : ∀ m, ((badSet pke pk sk m).card : ℝ≥0∞) / Nat.card R ≤ δk)
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ) (t) (s : SimState M C)
     (q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞) (h : SimInv pke pk sk msg rStar δk γ s q) :
     ∀ z ∈ support ((simulateQ annH
@@ -665,7 +655,7 @@ variable {pke} {pk : PK} {sk : SK} {msg : M} {δk γ : ℝ≥0∞}
 
 omit [Fintype R] [DecidableEq C] in
 /-- The first tests read only cached coins and find a failing recorded message, if any. -/
-lemma support_run_anyM_annCheckOne {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} :
+private lemma support_run_anyM_annCheckOne {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} :
     ∀ (L : List M), (∀ m ∈ L, q.1 m ≠ none) →
     ∀ z ∈ support ((simulateQ annH (L.anyM (annCheckOne pke pk sk msg))).run q),
       z.2 = q ∧ (z.1 = true → ∃ m ∈ L, m ≠ msg ∧ ∃ r, q.1 m = some r ∧
@@ -707,7 +697,7 @@ lemma support_run_anyM_annCheckOne {q : (M →ₒ R).QueryCache × Bool × ℝ�
 
 /-- One second test keeps `FinInv`, never clears the flag, and sets it when it returns
 `true`. -/
-lemma FinInv.of_annCheckTwo
+private lemma FinInv.of_annCheckTwo
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ) {s : SimState M C}
     {e : C × List M} (he : e ∈ s.2) {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
     (h : FinInv pke pk sk msg δk γ s q) {y : Bool × (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
@@ -774,7 +764,7 @@ lemma FinInv.of_annCheckTwo
       simp [hmem]
 
 /-- The second tests keep `FinInv`, never clear the flag, and set it when one returns `true`. -/
-lemma FinInv.of_anyM_annCheckTwo
+private lemma FinInv.of_anyM_annCheckTwo
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ) {s : SimState M C} :
     ∀ (L : List (C × List M)), (∀ e ∈ L, e ∈ s.2) → ∀ q, FinInv pke pk sk msg δk γ s q →
     ∀ z ∈ support ((simulateQ annH (L.anyM (annCheckTwo pke pk sk s.2))).run q),
@@ -804,7 +794,7 @@ lemma FinInv.of_anyM_annCheckTwo
 
 /-- The final check: it returns `true` only with the flag set, and the payment is at most `δk`
 per recorded message plus `γ` per logged validity query. -/
-lemma FinInv.of_annCheck
+private lemma FinInv.of_annCheck
     (hγ : ∀ m c, ((preSet pke pk m c).card : ℝ≥0∞) / Nat.card R ≤ γ) {s : SimState M C}
     {q : (M →ₒ R).QueryCache × Bool × ℝ≥0∞} (h : FinInv pke pk sk msg δk γ s q)
     {z : Bool × (M →ₒ R).QueryCache × Bool × ℝ≥0∞}
@@ -832,7 +822,7 @@ end final
 
 omit [DecidableEq M] [Fintype R] [DecidableEq R] [SampleableType R] in
 /-- A run of `simImpl` logs at most one entry per validity query. -/
-lemma length_snd_le_of_mem_support_simImpl_run {α : Type} (pk : PK) (cStar : C)
+private lemma length_snd_le_of_mem_support_simImpl_run {α : Type} (pk : PK) (cStar : C)
     (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) α)
     (c : ℕ) (hc : oa.IsQueryBoundP (· matches .inr (.inr _)) c) :
     ∀ s : SimState M C, ∀ z ∈ support ((simulateQ (simImpl pke pk cStar) oa).run s),
@@ -844,7 +834,7 @@ lemma length_snd_le_of_mem_support_simImpl_run {α : Type} (pk : PK) (cStar : C)
 
 /-- On the support of the annotated run, a `true` result sets the flag, and the payment is at
 most `δk` per recorded message plus `γ` per logged validity query. -/
-lemma support_run_annProg {δk γ : ℝ≥0∞}
+private lemma support_run_annProg {δk γ : ℝ≥0∞}
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M)
     (hδ : ∀ m, ((badSet pke ks.1 ks.2 m).card : ℝ≥0∞) / Nat.card R ≤ δk)
