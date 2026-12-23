@@ -541,6 +541,7 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.Wald
 public import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.Enforcement
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount
+public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
 public import VCVio.OracleComp.QueryTracking.HandlerSimp
 public import VCVio.OracleComp.QueryTracking.Instability.Basic
 public import VCVio.OracleComp.QueryTracking.Instability.Collision
@@ -568,6 +569,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
 public import VCVio.OracleComp.QueryTracking.QueryBound.Truncate
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
+public import VCVio.OracleComp.QueryTracking.QueryBound.Writer
 public import VCVio.OracleComp.QueryTracking.QueryCost
 public import VCVio.OracleComp.QueryTracking.QueryLog
 public import VCVio.OracleComp.QueryTracking.QueryLogCheck

@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
+import VCVio.OracleComp.QueryTracking.QueryBound.Writer
 
 /-!
 # Hash queries of the whole unforgeability experiment
@@ -45,6 +46,15 @@ open OracleComp OracleSpec
 namespace SignatureAlg
 
 variable {ι : Type} {hs : OracleSpec ι} {M PK SK S : Type}
+
+/-- Hash and signing limits are the two coordinates of one prefix budget. -/
+theorem UnforgeableAdversary.romQueryBound_iff_isChargeBound
+    {alg : SignatureAlg (OracleComp (unifSpec + hs)) M PK SK S}
+    (adv : UnforgeableAdversary alg) (qh qs : ℕ) :
+    adv.RomQueryBound qh qs ↔ ∀ pk, (adv.main pk).IsChargeBound (fun t =>
+      (if IsHashQuery (hs := hs) (M := M) (S := S) t then 1 else 0,
+       if IsSignQuery (hs := hs) (M := M) (S := S) t then 1 else 0)) (qh, qs) :=
+  forall_congr' fun _ => PFunctor.FreeM.isChargeBound_prod_iff.symm
 
 /-- A query of an algorithm over `unifSpec + hs` to the hash oracle `hs`, as opposed to a
 private uniform sample. -/
@@ -85,42 +95,18 @@ theorem isQueryBoundP_runWithSigningOracle
       IsQueryBoundP (alg.sign key sk msg) (IsAmbientHashQuery (hs := hs)) sign) :
     IsQueryBoundP (alg.runWithSigningOracle key sk oa) (IsAmbientHashQuery (hs := hs))
       (qh + qs * sign) := by
-  induction oa using OracleComp.inductionOn generalizing qh qs with
-  | pure a => simp [runWithSigningOracle]
-  | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at hh hsign
-    simp only [runWithSigningOracle, QueryImpl.passthrough_add, signingOracle] at ih
-    simp only [runWithSigningOracle, simulateQ_bind, simulateQ_spec_query,
-      WriterT.run_bind']
-    rcases t with (n | t) | msg
-    · simp only [IsHashQuery, IsSignQuery, not_false_eq_true, true_or, ite_false] at hh hsign
-      simp only [QueryImpl.passthrough_add, QueryImpl.add_apply_inl,
-        QueryImpl.liftTarget_apply, QueryImpl.id'_apply, WriterT.run_monadLift',
-        bind_map_left]
-      refine (isQueryBoundP_bind (n := 0) (m := qh + qs * sign) ?_ ?_).mono (by omega)
-      · simp [IsAmbientHashQuery]
-      · intro u _
-        simpa only [isQueryBoundP_map_iff, signingOracle] using ih u (hh.2 u) (hsign.2 u)
-    · simp only [IsHashQuery, IsSignQuery, not_true_eq_false, false_or,
-        not_false_eq_true, true_or, ite_true, ite_false] at hh hsign
-      simp only [QueryImpl.passthrough_add, QueryImpl.add_apply_inl,
-        QueryImpl.liftTarget_apply, QueryImpl.id'_apply, WriterT.run_monadLift',
-        bind_map_left]
-      refine (isQueryBoundP_bind (n := 1) (m := (qh - 1) + qs * sign) ?_ ?_).mono (by omega)
-      · simp [IsAmbientHashQuery]
-      · intro u _
-        simpa only [isQueryBoundP_map_iff, signingOracle] using ih u (hh.2 u) (hsign.2 u)
-    · simp only [IsHashQuery, IsSignQuery, not_true_eq_false, false_or,
-        not_false_eq_true, true_or, ite_true, ite_false] at hh hsign
-      simp only [QueryImpl.passthrough_add, QueryImpl.add_apply_inr, signingOracle,
-        QueryImpl.run_withLogging_apply, bind_assoc, pure_bind]
-      refine (isQueryBoundP_bind (m := qh + (qs - 1) * sign) (hsignAlg msg) ?_).mono ?_
-      · intro u _
-        simpa only [isQueryBoundP_map_iff, signingOracle] using ih u (hh.2 u) (hsign.2 u)
-      · have hq : (qs - 1) * sign + sign = qs * sign := by
-          have hqs : (qs - 1).succ = qs := by omega
-          rw [← Nat.succ_mul, hqs]
-        omega
+  unfold IsQueryBoundP at hh hsign
+  have joint := hh.add (hsign.nsmul sign)
+  simp only [smul_eq_mul, mul_ite, mul_one, mul_zero, add_zero, mul_comm sign qs] at joint
+  rw [runWithSigningOracle, isQueryBoundP_iff_isChargeBound]
+  refine isChargeBound_writerT_run_simulateQ ?_ joint
+  intro t
+  rw [← isQueryBoundP_iff_isChargeBound]
+  rcases t with (n | t) | msg
+  · simp [IsHashQuery, IsSignQuery, IsAmbientHashQuery, QueryImpl.passthrough_add]
+  · simp [IsHashQuery, IsSignQuery, IsAmbientHashQuery, QueryImpl.passthrough_add]
+  · simpa [IsHashQuery, IsSignQuery, QueryImpl.passthrough_add, signingOracle] using
+      hsignAlg msg
 
 /-- The SUF-CMA experiment makes at most `keygen + (qh + qs * sign) + verify` hash queries on
 every path: `keygen` for key generation, `qh` for the adversary's own hash queries, `sign` for
