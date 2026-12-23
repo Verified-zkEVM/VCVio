@@ -233,7 +233,7 @@ jobs:
             > "$RUNNER_TEMP/interop-warnings.log"
           args=()
           if [[ -f warning-allowlist.txt ]]; then
-            while IFS= read -r entry; do
+            while IFS= read -r entry || [[ -n "$entry" ]]; do
               [[ -z "$entry" || "$entry" == \#* ]] && continue
               args+=(--exclude-substring "$entry")
             done < warning-allowlist.txt
@@ -527,8 +527,9 @@ jobs:
             bash -eo pipefail -c "$BUILD_TIMING_BUILD_COMMAND"
       # Lake stores each module's messages in its trace and replays them for modules it does not
       # rebuild, so the log carries every warning whether or not the module came from the cache.
-      # Every warning counts, wherever it comes from: the libraries, the lakefile, a native target
-      # or a dependency. A `sorry` is the axiom sweep's business, which reports it with its
+      # Every warning that Lake logs counts, wherever it comes from: the libraries, the lakefile, a
+      # native target or a dependency. Lake logs a C compiler's output as information, so its
+      # warnings do not count. A `sorry` is the axiom sweep's business, which reports it with its
       # dependents.
       - name: Check warning budget
         run: |
