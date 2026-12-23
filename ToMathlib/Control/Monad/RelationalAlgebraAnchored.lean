@@ -551,68 +551,14 @@ theorem rwpExcCases_bind_le
           estack⟨fun e₁ => postEE e₁ e⟩)
         postEE ≤
       rwpExcCases (x >>= f) (y >>= g) postOO postEO postOE postEE := by
-  simp only [rwpExcCases]
-  let MID : Except ε₁ α → Except ε₂ β → l := fun ea eb =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (ExceptT.bindCont f ea) (ExceptT.bindCont g eb)
-      (excPostBoth postOO postEO postOE postEE)
-  let LHSpost : Except ε₁ α → Except ε₂ β → l := fun ea eb =>
-    match ea, eb with
-    | Except.ok a, Except.ok b =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b).run
-          (excPostBoth postOO postEO postOE postEE)
-    | Except.error e, Except.ok b => wp (g b) (postEO e) estack⟨postEE e⟩
-    | Except.ok a, Except.error e =>
-        wp (f a) (fun c => postOE c e) estack⟨fun e₁ => postEE e₁ e⟩
-    | Except.error e₁, Except.error e₂ => postEE e₁ e₂
-  have hpost : LHSpost = MID := by
-    funext ea eb
-    cases ea with
-    | ok a =>
-        cases eb with
-        | ok b => rfl
-        | error e =>
-            change wp (f a) (fun c => postOE c e)
-                estack⟨fun e₁ => postEE e₁ e⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure (Except.error e))
-                (excPostBoth postOO postEO postOE postEE)
-            rw [Anchored.rwp_pure_right]
-            rw [ExceptT.wp_apply_eq]
-            congr 1
-            funext ec
-            cases ec with
-            | ok c => rfl
-            | error e₁ => rfl
-    | error e =>
-        cases eb with
-        | ok b =>
-            change wp (g b) (postEO e) estack⟨postEE e⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (Except.error e)) (g b)
-                (excPostBoth postOO postEO postOE postEE)
-            rw [Anchored.rwp_pure_left]
-            rw [ExceptT.wp_apply_eq]
-            congr 1
-            funext ed
-            cases ed with
-            | ok d => rfl
-            | error e₂ => rfl
-        | error e' =>
-            change postEE e e' =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂)
-                (pure (Except.error e)) (pure (Except.error e'))
-                (excPostBoth postOO postEO postOE postEE)
-            rw [MAlgRelOrdered.rwp_pure]
-            rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y.run LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g).run
-      (excPostBoth postOO postEO postOE postEE)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y.run)
-    (f := ExceptT.bindCont f) (g := ExceptT.bindCont g)
-    (post := excPostBoth postOO postEO postOE postEE)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= ExceptT.bindCont f from rfl,
-      show (y >>= g).run = y.run >>= ExceptT.bindCont g from rfl]
+  refine (rwp_bind_le (m₁ := m₁) (m₂ := m₂) x.run y.run (ExceptT.bindCont f) (ExceptT.bindCont g)
+    (excPostBoth postOO postEO postOE postEE)).trans' (rwp_mono ?_)
+  rintro (e | a) (e' | b)
+  · exact (rwp_pure (m₁ := m₁) (m₂ := m₂) (Except.error e) (Except.error e')
+      (excPostBoth postOO postEO postOE postEE)).ge
+  · exact (rwpExcCases_throw_left (m₁ := m₁) e (g b) postOO postEO postOE postEE).ge
+  · exact (rwpExcCases_throw_right (m₂ := m₂) (f a) e' postOO postEO postOE postEE).ge
+  · exact le_rfl
 
 /-! ## Bind laws for the `OptionT` derived combinators -/
 
@@ -664,68 +610,12 @@ theorem rwpOpt_bind_le
         (fun b => wp (g b) postNS estack⟨fun _ => postNN⟩)
         postNN ≤
       rwpOpt (x >>= f) (y >>= g) postSS postSN postNS postNN := by
-  simp only [rwpOpt]
-  let bindContF : Option α → m₁ (Option γ) := fun oa =>
-    Option.elim oa (pure none) (fun a => (f a).run)
-  let bindContG : Option β → m₂ (Option δ) := fun ob =>
-    Option.elim ob (pure none) (fun b => (g b).run)
-  let MID : Option α → Option β → l := fun oa ob =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (bindContF oa) (bindContG ob)
-      (optPostBoth postSS postSN postNS postNN)
-  let postSS' : α → β → l := fun a b =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b).run
-      (optPostBoth postSS postSN postNS postNN)
-  let postSN' : α → l := fun a => wp (f a) postSN estack⟨fun _ => postNN⟩
-  let postNS' : β → l := fun b => wp (g b) postNS estack⟨fun _ => postNN⟩
-  have hpost : optPostBoth postSS' postSN' postNS' postNN = MID := by
-    funext oa ob
-    cases oa with
-    | some a =>
-        cases ob with
-        | some b => rfl
-        | none =>
-            change wp (f a) postSN estack⟨fun _ => postNN⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure none)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [Anchored.rwp_pure_right]
-            rw [OptionT.wp_apply_eq]
-            congr 1
-            funext oc
-            cases oc with
-            | some c => rfl
-            | none => rfl
-    | none =>
-        cases ob with
-        | some b =>
-            change wp (g b) postNS estack⟨fun _ => postNN⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (g b)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [Anchored.rwp_pure_left]
-            rw [OptionT.wp_apply_eq]
-            congr 1
-            funext od
-            cases od with
-            | some d => rfl
-            | none => rfl
-        | none =>
-            change postNN =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (pure none)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [MAlgRelOrdered.rwp_pure]
-            rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y.run
-      (optPostBoth postSS' postSN' postNS' postNN) ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g).run
-      (optPostBoth postSS postSN postNS postNN)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y.run)
-    (f := bindContF) (g := bindContG)
-    (post := optPostBoth postSS postSN postNS postNN)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= bindContF by
-        simp only [OptionT.run_bind, Option.elimM, bindContF],
-      show (y >>= g).run = y.run >>= bindContG by
-        simp only [OptionT.run_bind, Option.elimM, bindContG]]
+  simp only [rwpOpt, OptionT.run_bind, Option.elimM]
+  refine (rwp_bind_le x.run y.run _ _ _).trans' (rwp_mono ?_)
+  rintro (_ | a) (_ | b)
+  · exact (rwp_pure (m₁ := m₁) (m₂ := m₂) none none (optPostBoth postSS postSN postNS postNN)).ge
+  · exact (rwpOpt_fail_left (m₁ := m₁) (g b) postSS postSN postNS postNN).ge
+  · exact (rwpOpt_fail_right (m₂ := m₂) (f a) postSS postSN postNS postNN).ge
+  · exact le_rfl
 
 end MAlgRelOrdered.Anchored
