@@ -102,7 +102,7 @@ interpretation.
 | Lemma | Use |
 |-------|-----|
 | `bind_eq_pure_iff` | `oa >>= ob = pure y ↔ ∃ x, oa = pure x ∧ ob x = pure y` |
-| `pure_ne_query` | `pure x ≠ query t >>= f` |
+| `pure_ne_liftM`, `liftM_ne_pure` | `pure x ≠ liftM q` and `liftM q ≠ pure x` for a single query `q` |
 
 ### `query` resolution: `HasQuery.query` (monadic) vs `spec.query` (primitive)
 

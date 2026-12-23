@@ -122,14 +122,8 @@ theorem FinEnum.mPi_resample {α : Type} {ι : Type} [FinEnum ι] [DecidableEq �
   refine EvalDistEq.bind_right (m := ProbComp) _ fun v => ?_
   refine EvalDistEq.bind_right (m := ProbComp) _ fun x => ?_
   have hupd : Function.update ((e.symm.arrowCongr (Equiv.refl α)) v) a x =
-      (e.symm.arrowCongr (Equiv.refl α)) (Function.update v (e a) x) := by
-    funext i
-    simp only [Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_apply, Equiv.symm_symm]
-    by_cases h : i = a
-    · subst h
-      simp
-    · rw [Function.update_of_ne h, Function.update_of_ne (fun h' => h (e.injective h'))]
-      simp [Equiv.arrowCongr_apply]
+      (e.symm.arrowCongr (Equiv.refl α)) (Function.update v (e a) x) :=
+    (Function.update_comp_eq_of_injective v e.injective a x).symm
   rw [hupd]
 
 /-- **Marginal at an index.** Reading a family of independent draws at an index `a`, together with a
@@ -164,21 +158,17 @@ theorem FinEnum.mPi_map_list_prod {α γ : Type} {ι : Type} [FinEnum ι]
   | a :: L, hL, hG => by
       classical
       have haL : a ∉ L := (List.nodup_cons.mp hL).1
-      have hG' : ∀ T T' : ι → α, (∀ c, c ∉ L → T c = T' c) → G T = G T' := by
-        intro T T' h
-        refine hG T T' fun c hc => h c fun hc' => hc (List.mem_cons_of_mem a hc')
-      have hGa : ∀ T x, G (Function.update T a x) = G T := by
-        intro T x
-        refine hG _ _ fun c hc => ?_
-        rw [Function.update_of_ne (fun h => hc (by subst h; exact List.mem_cons_self))]
+      have hG' : ∀ T T' : ι → α, (∀ c, c ∉ L → T c = T' c) → G T = G T' :=
+        fun T T' h => hG T T' fun c hc => h c fun hc' => hc (List.mem_cons_of_mem a hc')
+      have hGa : ∀ T x, G (Function.update T a x) = G T := fun T x =>
+        hG _ _ fun c hc => Function.update_of_ne (List.ne_of_not_mem_cons hc) _ _
       have ih := FinEnum.mPi_map_list_prod f G L (List.nodup_cons.mp hL).2 hG'
       -- resample coordinate `a` on the left
       refine (EvalDistEq.map_congr (fun T => ((a :: L).map T, G T))
         (FinEnum.mPi_resample f a)).symm.trans ?_
       simp only [map_bind, map_pure, List.map_cons, Function.update_self, hGa]
       have hmap : ∀ (T : ι → α) x, L.map (Function.update T a x) = L.map T := fun T x =>
-        List.map_congr_left fun c hc =>
-          Function.update_of_ne (fun h => haL (by subst h; exact hc)) _ _
+        List.map_congr_left fun c hc => Function.update_of_ne (ne_of_mem_of_not_mem hc haL) _ _
       simp only [hmap]
       refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
       simp only [List.mapM_cons, bind_assoc, pure_bind]
@@ -211,24 +201,19 @@ private theorem Fin.mOfFn_map_lists {α : Type} {ι : Type} [FinEnum ι]
       (∀ k k' c, c ∈ L k → c ∈ L k' → k = k') →
       ((fun T k => (L k).map T) <$> FinEnum.mPi f) =ᵈ Fin.mOfFn n fun k => (L k).mapM f
   | 0, L, _, _ => by
-      simp only [Fin.mOfFn]
-      rw [map_eq_bind_pure_comp]
       have : (fun T : ι → α => fun k : Fin 0 => (L k).map T) = fun _ => finZeroElim :=
         funext fun _ => funext fun k => k.elim0
       rw [this]
-      exact OracleComp.EvalDistEq.bind_const _ _
+      exact OracleComp.EvalDistEq.map_const _ _
   | n + 1, L, hnd, hdisj => by
       have hsplit : (fun T : ι → α => fun k : Fin (n + 1) => (L k).map T) =
-          fun T => Fin.cons ((L 0).map T) fun k : Fin n => (L k.succ).map T := by
-        funext T k
-        refine Fin.cases rfl (fun k => rfl) k
+          fun T => Fin.cons ((L 0).map T) fun k : Fin n => (L k.succ).map T :=
+        funext fun T => funext <| Fin.cases rfl fun k => rfl
       rw [hsplit]
       have hG : ∀ T T' : ι → α, (∀ c, c ∉ L 0 → T c = T' c) →
-          (fun k : Fin n => (L k.succ).map T) = fun k => (L k.succ).map T' := by
-        intro T T' h
-        funext k
-        refine List.map_congr_left fun c hc => h c fun hc0 => ?_
-        exact Fin.succ_ne_zero k (hdisj _ _ c hc hc0)
+          (fun k : Fin n => (L k.succ).map T) = fun k => (L k.succ).map T' := fun T T' h =>
+        funext fun k => List.map_congr_left fun c hc => h c fun hc0 =>
+          Fin.succ_ne_zero k (hdisj _ _ c hc hc0)
       have hprod := EvalDistEq.map_congr
         (fun p : List α × (Fin n → List α) => (Fin.cons p.1 p.2 : Fin (n + 1) → List α))
         (FinEnum.mPi_map_list_prod f (fun T k => (L k.succ).map T) (L 0) (hnd 0) hG)
@@ -275,8 +260,7 @@ theorem FinEnum.mPi_map_eval_lists {α : Type} {ι : Type} [FinEnum ι] {κ : Ty
   classical
   have hG : ∀ (T : ι → α) x, (fun j => (L j).map (Function.update T c₀ x)) =
       fun j => (L j).map T := fun T x => funext fun j =>
-    List.map_congr_left fun c hc =>
-      Function.update_of_ne (fun h => hc₀ j (by subst h; exact hc)) _ _
+    List.map_congr_left fun c hc => Function.update_of_ne (ne_of_mem_of_not_mem hc (hc₀ j)) _ _
   refine (FinEnum.mPi_map_eval_prod f c₀ _ hG).trans
     (EvalDistEq.bind_right (m := ProbComp) _ fun x => ?_)
   have h := EvalDistEq.bind_left (m := ProbComp) (FinEnum.mPi_map_lists f L hnd hdisj)

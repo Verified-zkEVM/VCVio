@@ -45,8 +45,7 @@ theorem mapM_draw_first {C X : Type} (child : C → ProbComp X)
           refine (OracleComp.EvalDistEq.bind_bind_swap (child cs[i]) (child c)
             (fun x y => do let xs ← (cs.eraseIdx i).mapM child
                            pure (y :: xs.insertIdx i x))).trans ?_
-          apply EvalDistEq.bind_right
-          intro y
+          refine EvalDistEq.bind_right _ fun y ↦ ?_
           simpa only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def] using
             (ih i hi').map (List.cons y)
 
@@ -66,15 +65,11 @@ theorem mapM_bind_eraseIdx {C X Y : Type} (child : C → ProbComp X)
     (fun table => next (table[i]?.getD fallback) (table.eraseIdx i))
   simp only [bind_assoc, pure_bind] at hfirst
   refine EvalDistEq.trans ?_ hfirst
-  apply EvalDistEq.bind_right
-  intro x
-  apply OracleComp.EvalDistEq.bind_congr_of_support
-  intro xs hx
+  refine EvalDistEq.bind_right _ fun x ↦
+    OracleComp.EvalDistEq.bind_congr_of_support _ fun xs hx ↦ ?_
   have hlen := List.length_of_mem_support_mapM child (pool.eraseIdx i) xs hx
   rw [List.length_eraseIdx_of_lt hi] at hlen
-  rw [List.getElem?_insertIdx_self]
-  simp only [show i ≤ xs.length by omega, ↓reduceIte,
-    Option.getD_some, List.eraseIdx_insertIdx_self]
-  exact .rfl
+  simp [List.getElem?_insertIdx_self, show i ≤ xs.length by omega,
+    List.eraseIdx_insertIdx_self]
 
 end OracleComp

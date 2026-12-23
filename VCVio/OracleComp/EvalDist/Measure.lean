@@ -79,10 +79,8 @@ theorem evalDist_bind_congr_of_support {ι : Type u} {α β : Type} {spec : Orac
   | query_bind t k ih =>
     let : MeasurableSpace (spec.Range t) := ⊤
     rw [bind_assoc, bind_assoc, evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-    apply Measure.bind_congr_right
-    apply Filter.Eventually.of_forall
-    intro u
-    exact ih u fun a ha => h a ((MonadAttach.mem_support_bind).mpr ⟨u, by simp, ha⟩)
+    exact Measure.bind_congr_right <| .of_forall fun u ↦
+      ih u fun a ha => h a (MonadAttach.mem_support_bind.mpr ⟨u, by simp, ha⟩)
 
 /-- Computations with equal measures under every measurable structure on their outputs have
 equal measures after a common continuation. -/
@@ -379,46 +377,19 @@ theorem mem_support_iff_evalDist_singleton_pos_of_fullSupport
     (mx : OracleComp spec α) (x : α) :
     x ∈ support mx ↔ 0 < 𝒟[mx] {x} := by
   induction mx using OracleComp.inductionOn with
-  | pure a =>
-      rw [mem_support_pure_iff]
-      change x = a ↔ 0 < (Measure.dirac a) {x}
-      constructor
-      · intro h
-        subst x
-        simp
-      · intro h
-        have ha : a ∈ ({x} : Set α) := by
-          by_contra hn
-          rw [Measure.dirac_apply a {x}, Set.indicator_of_notMem hn] at h
-          exact (not_lt_of_ge le_rfl) h
-        exact (Set.mem_singleton_iff.mp ha).symm
+  | pure a => by_cases h : x = a <;> simp [Set.indicator, h, Ne.symm]
   | query_bind t k ih =>
       let : MeasurableSpace (spec.Range t) := ⊤
-      rw [MonadAttach.mem_support_bind]
-      change (∃ u, u ∈ support (query t : OracleComp spec _) ∧ x ∈ support (k u)) ↔
-        0 < 𝒟[(query t : OracleComp spec _) >>= k] {x}
-      rw [evalDist_bind_of_discrete,
-        Measure.bind_apply (measurableSet_singleton x)
-          (Measurable.of_discrete).aemeasurable,
-        evalDist_query, MeasureTheory.trim_eq_self,
-        lintegral_pos_iff_support (Measurable.of_discrete)]
+      rw [MonadAttach.mem_support_bind, evalDist_bind_of_discrete,
+        Measure.bind_apply (measurableSet_singleton x) Measurable.of_discrete.aemeasurable,
+        evalDist_liftM_query, MeasureTheory.trim_eq_self,
+        lintegral_pos_iff_support Measurable.of_discrete]
       constructor
       · rintro ⟨u, _, hu⟩
-        apply lt_of_lt_of_le (hfull t u)
-        apply measure_mono
-        intro v hv
-        have h : v = u := Set.mem_singleton_iff.mp hv
-        subst v
-        exact ne_of_gt ((ih u).1 hu)
+        exact (hfull t u).trans_le <| measure_mono <| Set.singleton_subset_iff.mpr ((ih u).1 hu).ne'
       · intro hpos
-        have hs : (Function.support fun u => 𝒟[k u] {x}).Nonempty := by
-          by_contra hn
-          have he : (Function.support fun u => 𝒟[k u] {x}) = ∅ :=
-            Set.not_nonempty_iff_eq_empty.mp hn
-          rw [he, measure_empty] at hpos
-          exact (not_lt_of_ge le_rfl) hpos
-        obtain ⟨u, hu⟩ := hs
-        exact ⟨u, mem_support_query t u, (ih u).2 (pos_iff_ne_zero.mpr hu)⟩
+        obtain ⟨u, hu⟩ := nonempty_of_measure_ne_zero hpos.ne'
+        exact ⟨u, by simp, (ih u).2 (pos_iff_ne_zero.mpr hu)⟩
 
 /-- When every answer has positive probability under its answer measure, an event has
 probability one exactly when it contains every possible output. -/
@@ -431,17 +402,10 @@ theorem evalDist_apply_setOf_eq_one_iff_forall_mem_support_of_fullSupport
     (mx : OracleComp spec α) (p : α → Prop) :
     𝒟[mx] {x | p x} = 1 ↔ ∀ x ∈ support mx, p x := by
   rw [← MeasureTheory.ae_iff_prob_eq_one Measurable.of_discrete]
-  constructor
-  · intro hp x hx
-    by_contra hpx
-    have hxzero : 𝒟[mx] {x} = 0 :=
-      measure_mono_null (by
-        intro y hy
-        simpa [Set.mem_singleton_iff.mp hy] using hpx)
-        (MeasureTheory.ae_iff.mp hp)
-    exact (ne_of_gt
-      ((mem_support_iff_evalDist_singleton_pos_of_fullSupport hfull mx x).mp hx)) hxzero
-  · exact evalDist.ae_of_forall_mem_support mx p MeasurableSet.of_discrete
+  refine ⟨fun hp x hx ↦ ?_, evalDist.ae_of_forall_mem_support mx p MeasurableSet.of_discrete⟩
+  by_contra hpx
+  exact ((mem_support_iff_evalDist_singleton_pos_of_fullSupport hfull mx x).mp hx).ne' <|
+    measure_mono_null (Set.singleton_subset_iff.mpr hpx) (MeasureTheory.ae_iff.mp hp)
 
 /-- Under uniform answer measures, `x` is a possible output of `mx` exactly when it has positive
 probability. -/
@@ -484,9 +448,8 @@ theorem prEvent_true_eq_one (mx : OracleComp spec α) : Pr{let _ ← mx}[True] =
 /-- The complement of an event has the remaining probability: oracle computations never fail. -/
 theorem prEvent_not_eq_one_sub (mx : OracleComp spec α) (p : α → Prop) :
     Pr{let x ← mx}[¬ p x] = 1 - Pr{let x ← mx}[p x] := by
-  have h := prEvent_add_prEvent_not_eq_prEvent_true mx p
-  rw [prEvent_true_eq_one] at h
-  exact ENNReal.eq_sub_of_add_eq (prEvent_ne_top _) (by rw [add_comm]; exact h)
+  refine ENNReal.eq_sub_of_add_eq (prEvent_ne_top _) ?_
+  rw [add_comm, prEvent_add_prEvent_not_eq_prEvent_true, prEvent_true_eq_one]
 
 /-- Under answer measures, oracle computations never fail. -/
 @[simp, grind =]
@@ -602,19 +565,10 @@ theorem prEvent_le_mul_prEvent_of_unreached_credit
   have eventIntegral (P : α → Prop) [DecidablePred P] (value : ℝ≥0∞) :
       ∫⁻ outcome, (if P outcome then value else 0) ∂𝒟[program] =
         value * Pr{let outcome ← program}[P outcome] := by
-    have indicator_eq : (fun outcome => if P outcome then value else 0) =
-        ({outcome | P outcome} : Set α).indicator (fun _ => value) := by
-      funext outcome
-      by_cases h : P outcome <;> simp [h]
-    rw [indicator_eq, lintegral_indicator_const MeasurableSet.of_discrete,
-      prEvent_eq_evalDist_of_discrete]
-  rw [lintegral_id_evalDist_map,
-    lintegral_add_left Measurable.of_discrete, eventIntegral fire 1] at hcredit
-  have complementIntegral :
-      (∫⁻ outcome, (if ¬reach outcome then rate else 0) ∂𝒟[program]) =
-        rate * Pr{let outcome ← program}[¬reach outcome] := by
-    simpa only using eventIntegral (fun outcome => ¬reach outcome) rate
-  rw [complementIntegral, one_mul] at hcredit
+    rw [prEvent_eq_evalDist_of_discrete, ← lintegral_indicator_const MeasurableSet.of_discrete]
+    simp [Set.indicator]
+  rw [lintegral_id_evalDist_map, lintegral_add_left Measurable.of_discrete, eventIntegral fire 1,
+    eventIntegral (fun outcome => ¬reach outcome) rate, one_mul] at hcredit
   have partition : rate * Pr{let outcome ← program}[reach outcome] +
       rate * Pr{let outcome ← program}[¬reach outcome] = rate := by
     rw [← mul_add, prEvent_add_prEvent_not_eq_prEvent_true, prEvent_true_eq_one, mul_one]
@@ -642,26 +596,20 @@ theorem prEvent_eq_zero_iff (mx : OracleComp spec α) (p : α → Prop) :
   let : MeasurableSpace α := ⊤
   refine ⟨fun h x hx hp ↦ ?_, prEvent_eq_zero_of_forall_mem_support mx p⟩
   rw [prEvent_eq_evalDist_of_discrete] at h
-  have hpos : 0 < 𝒟[mx] {x} := (mem_support_iff_evalDist_singleton_pos mx x).mp hx
-  have hle : 𝒟[mx] {x} ≤ 𝒟[mx] {y | p y} :=
-    measure_mono (by rintro _ rfl; exact hp)
-  rw [h] at hle
-  exact absurd (le_antisymm hle bot_le) (ne_of_gt hpos)
+  exact ((mem_support_iff_evalDist_singleton_pos mx x).mp hx).ne' <|
+    measure_mono_null (Set.singleton_subset_iff.mpr hp) h
 
 /-- Under uniform answer measures, an event has positive probability exactly when some possible
 output satisfies it. -/
 theorem prEvent_pos_iff (mx : OracleComp spec α) (p : α → Prop) :
     0 < Pr{let x ← mx}[p x] ↔ ∃ x ∈ support mx, p x := by
-  rw [pos_iff_ne_zero, ne_eq, prEvent_eq_zero_iff]
-  push Not
-  rfl
+  simp [pos_iff_ne_zero, prEvent_eq_zero_iff]
 
 /-- Under uniform answer measures, an output is possible exactly when it has nonzero
 probability. -/
 theorem mem_support_iff_prEvent_ne_zero (mx : OracleComp spec α) (x : α) :
     x ∈ support mx ↔ Pr{let y ← mx}[y = x] ≠ 0 := by
-  rw [ne_eq, prEvent_eq_zero_iff]
-  simp
+  simp [prEvent_eq_zero_iff]
 
 /-- Under uniform answer measures, a possible output has nonzero probability. -/
 theorem prEvent_ne_zero_of_mem_support {mx : OracleComp spec α} {x : α} (hx : x ∈ support mx) :
@@ -711,37 +659,21 @@ theorem OptionT.prEvent_mk_eq_one_iff (mx : OracleComp spec (Option α)) (p : α
 possible present value satisfies the event. -/
 theorem OptionT.prEvent_mk_eq_zero_iff (mx : OracleComp spec (Option α)) (p : α → Prop) :
     Pr{let x ← OptionT.mk mx}[p x] = 0 ↔ ∀ x, some x ∈ support mx → ¬ p x := by
-  rw [OptionT.prEvent_mk, prEvent_eq_zero_iff]
-  constructor
-  · intro h x hx
-    simpa using h (some x) hx
-  · intro h o ho
-    cases o with
-    | none => simp
-    | some x => simpa using h x ho
+  simp [OptionT.prEvent_mk, prEvent_eq_zero_iff, Option.forall]
 
 /-- A wrapped optional oracle computation has a positive-probability event exactly when some
 possible present value satisfies the event. -/
 theorem OptionT.prEvent_mk_pos_iff (mx : OracleComp spec (Option α)) (p : α → Prop) :
     0 < Pr{let x ← OptionT.mk mx}[p x] ↔ ∃ x, some x ∈ support mx ∧ p x := by
-  rw [pos_iff_ne_zero, ne_eq, OptionT.prEvent_mk_eq_zero_iff]
-  push Not
-  rfl
+  simp [pos_iff_ne_zero, OptionT.prEvent_mk_eq_zero_iff]
 
 /-- A wrapped optional oracle computation is lossless exactly when `none` is unreachable. -/
 theorem OptionT.isProbabilityMeasure_mk_iff (mx : OracleComp spec (Option α))
     [MeasurableSpace α] [DiscreteMeasurableSpace α] :
     IsProbabilityMeasure 𝒟[OptionT.mk mx] ↔ none ∉ support mx := by
   rw [isProbabilityMeasure_iff, OptionT.evalDist_apply_univ, OptionT.run_mk]
-  rw [show ({value | value.isSome} : Set (Option α)) = {value | value ≠ none} by
-    ext o; cases o <;> simp]
   rw [evalDist_apply_setOf_eq_one_iff_forall_mem_support]
-  constructor
-  · intro h hnone
-    exact h none hnone rfl
-  · intro h o ho
-    rintro rfl
-    exact h ho
+  simp [Option.forall]
 
 /-- Let `sample` be a computation in a monad `m` with lawful measure semantics whose output
 measure is uniform on `spec.Range t`. If `g u` and `f u` have the same output measure for every
@@ -755,9 +687,7 @@ theorem evalDist_bind_eq_query_bind_of_uniform {m : Type → Type v} [Monad m]
     (h : ∀ u, 𝒟[g u] = 𝒟[f u]) :
     𝒟[sample >>= g] =
       𝒟[(liftM (OracleSpec.query t) : OracleComp spec (spec.Range t)) >>= f] := by
-  rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete, hsample,
-    evalDist_liftM_query_uniform]
-  simp_rw [h]
+  simp_rw [evalDist_bind_of_discrete, hsample, evalDist_liftM_query_uniform, h]
 
 end uniformAnswerMeasure
 

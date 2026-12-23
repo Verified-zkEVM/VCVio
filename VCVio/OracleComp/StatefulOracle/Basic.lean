@@ -170,9 +170,9 @@ theorem runFrom_observe (s : Γ.State) (program : OracleComp E α) :
 theorem runFrom_eraseTrace (s : Γ.State) (program : OracleComp E α) :
     (fun a => (a.output, a.state)) <$> Γ.runFrom s program =
       Γ.impl.runState s program := by
-  have erase : Prod.fst <$> program.withQueryLog = program := by
-    exact loggingOracle.fst_map_run_simulateQ program
-  have h := congrArg (Γ.impl.runState s) erase
+  have h := congrArg (Γ.impl.runState s)
+    (show Prod.fst <$> program.withQueryLog = program from
+      loggingOracle.fst_map_run_simulateQ program)
   simpa [runFrom, QueryImpl.Stateful.runState, monad_norm] using h
 
 /-- Sequential phases share state and concatenate their logs in execution order. -/
@@ -278,16 +278,11 @@ theorem run_bind_success_le_uniform (first : OracleComp E α)
     Pr{let result ← Γ.run (first >>= next)}[Success result.output] ≤
       Pr{let b ← Γ.run first}[Exceptional b] + error := by
   let : MeasurableSpace (RunResult Γ α) := ⊤
-  apply (Γ.run_bind_success_le_ae first next Exceptional Success (fun _ => error)
-    hsuffix).trans
-  apply add_le_add le_rfl
-  calc
-    _ ≤ ∫⁻ _, error ∂𝒟[Γ.run first] := by
-      simpa only [Measure.restrict_univ] using
-        (lintegral_mono_set (f := fun _ => error)
-          (μ := 𝒟[Γ.run first]) (Set.subset_univ {b | ¬ Exceptional b}))
-    _ = error * 𝒟[Γ.run first] Set.univ := lintegral_const error
-    _ ≤ error := mul_le_of_le_one_right' (evalDist_apply_univ_le_one (Γ.run first))
+  refine (Γ.run_bind_success_le_ae first next Exceptional Success (fun _ => error)
+    hsuffix).trans (add_le_add le_rfl ?_)
+  rw [setLIntegral_const]
+  exact mul_le_of_le_one_right' <|
+    (measure_mono (Set.subset_univ _)).trans (evalDist_apply_univ_le_one (Γ.run first))
 
 end successBounds
 

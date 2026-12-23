@@ -97,9 +97,7 @@ theorem evalDist_bind_apply_le_mul_of_forall {α β : Type} [MeasurableSpace α]
   calc ∫⁻ x, 𝒟[f x] E ∂𝒟[mx]
       ≤ ∫⁻ x, Set.indicator G (fun _ => c) x ∂𝒟[mx] := by
         refine lintegral_mono fun x => ?_
-        by_cases hx : x ∈ G
-        · simpa [Set.indicator_of_mem hx] using hin x hx
-        · simp [Set.indicator_of_notMem hx, hout x hx]
+        by_cases hx : x ∈ G <;> simp [hx, hin, hout]
     _ = 𝒟[mx] G * c := by rw [lintegral_indicator_const hG, mul_comm]
 
 /-- A continuation that can only reach `E` from a set `G` of *reachable* draws bounds the bind
@@ -115,9 +113,7 @@ theorem evalDist_bind_apply_le_of_forall_mem_support_notMem_eq_zero {α β : Typ
         refine lintegral_mono_ae ?_
         filter_upwards [evalDist.ae_of_forall_mem_support mx
           (fun x => x ∉ G → 𝒟[f x] E = 0) MeasurableSet.of_discrete h] with x hx
-        by_cases hxG : x ∈ G
-        · simp [Set.indicator_of_mem hxG]
-        · simp [Set.indicator_of_notMem hxG, hx hxG]
+        by_cases hxG : x ∈ G <;> simp [hxG, hx]
     _ = 𝒟[mx] G := by rw [lintegral_indicator_const hG, mul_comm, mul_one]
 
 /-- A continuation that can only reach `E` from a set `G` of draws bounds the bind by `G`'s
@@ -159,9 +155,7 @@ theorem mem_piOfAssign {k : ℕ} {p : Fin k → Fin q} {S : Fin k → Set α} {j
 the condition of the single role placed there. -/
 theorem piOfAssign_apply_of_injective {k : ℕ} {p : Fin k → Fin q} (hp : Function.Injective p)
     (S : Fin k → Set α) (i : Fin k) : piOfAssign p S (p i) = S i := by
-  have h : ({i' | p i' = p i} : Set (Fin k)) = {i} := by
-    ext i'; exact ⟨fun h => hp h, fun h => by simp_all⟩
-  rw [piOfAssign, h, Set.biInter_singleton]
+  simp [piOfAssign, hp.eq_iff]
 
 end Assign
 
@@ -284,42 +278,13 @@ theorem evalDist_answerTape_append (p q : ℕ) :
     𝒟[do let u ← answerTape α p
          let v ← answerTape α q
          (pure (Fin.append u v) : ProbComp (Fin (p + q) → α))] = 𝒟[answerTape α (p + q)] := by
-  have hmeas : Measurable
-      (fun z : (Fin p → α) × (Fin q → α) => (Fin.append z.1 z.2 : Fin (p + q) → α)) := by
-    refine measurable_pi_iff.mpr fun i => ?_
-    refine Fin.addCases (fun i => ?_) (fun i => ?_) i
-    · simpa only [Fin.append_left, Function.comp_def] using
-        (measurable_pi_apply i).comp measurable_fst
-    · simpa only [Fin.append_right, Function.comp_def] using
-        (measurable_pi_apply i).comp measurable_snd
-  calc 𝒟[do let u ← answerTape α p
-            let v ← answerTape α q
-            (pure (Fin.append u v) : ProbComp (Fin (p + q) → α))]
-      = 𝒟[(fun z : (Fin p → α) × (Fin q → α) => (Fin.append z.1 z.2 : Fin (p + q) → α)) <$>
-            (do let u ← answerTape α p; let v ← answerTape α q; pure (u, v))] := by
-        simp [map_eq_bind_pure_comp, bind_assoc]
-    _ = (𝒟[answerTape α p].prod 𝒟[answerTape α q]).map
-          (fun z : (Fin p → α) × (Fin q → α) => (Fin.append z.1 z.2 : Fin (p + q) → α)) := by
-        rw [evalDist_map _ hmeas, evalDist_pair]
-    _ = Measure.pi fun _ : Fin (p + q) => 𝒟[($ᵗ α : ProbComp α)] := by
-        refine (Measure.pi_eq fun s hs => ?_).symm
-        rw [Measure.map_apply hmeas (MeasurableSet.univ_pi hs)]
-        have hpre : (fun z : (Fin p → α) × (Fin q → α) =>
-              (Fin.append z.1 z.2 : Fin (p + q) → α)) ⁻¹' Set.univ.pi s =
-            (Set.univ.pi fun i => s (Fin.castAdd q i)) ×ˢ
-              (Set.univ.pi fun i => s (Fin.natAdd p i)) := by
-          ext z
-          simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod]
-          refine ⟨fun h => ⟨fun i => by simpa only [Fin.append_left] using h (Fin.castAdd q i),
-            fun i => by simpa only [Fin.append_right] using h (Fin.natAdd p i)⟩, ?_⟩
-          rintro ⟨h1, h2⟩ i
-          refine Fin.addCases (fun i => ?_) (fun i => ?_) i
-          · simpa only [Fin.append_left] using h1 i
-          · simpa only [Fin.append_right] using h2 i
-        rw [hpre, Measure.prod_prod, evalDist_answerTape, evalDist_answerTape,
-          Measure.pi_pi, Measure.pi_pi]
-        exact (Fin.prod_univ_add (M := ℝ≥0∞) fun i => 𝒟[($ᵗ α : ProbComp α)] (s i)).symm
-    _ = 𝒟[answerTape α (p + q)] := evalDist_answerTape.symm
+  refine EvalDistEq.evalDist_eq <|
+    (((evalDistEq_answerTape_uniformSample α p).bind_left _).trans <|
+      EvalDistEq.bind_right _ fun u =>
+        (evalDistEq_answerTape_uniformSample α q).bind_left _).trans <|
+    (SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := Fin.append) ?_).trans
+      (evalDistEq_answerTape_uniformSample α (p + q)).symm
+  exact (Fin.appendEquiv p q).bijective
 
 end Product
 
@@ -387,12 +352,7 @@ theorem evalDist_answerTape_setOf_forall_mem_le_prod_adapted :
       simp only [Set.mem_preimage, Set.mem_ofPred_eq]
       exact ⟨fun hv => ((hmem x rest).mp hv).2, fun hr => (hmem x rest).mpr ⟨hx, hr⟩⟩
     · rw [hpre x]
-      have hempty : (fun rest : Fin n → α => (Fin.cons x rest : Fin (n + 1) → α)) ⁻¹'
-          {v | ∀ i, v i ∈ S i v} = ∅ := by
-        ext rest
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-        exact fun hv => hx ((hmem x rest).mp hv).1
-      rw [hempty, measure_empty]
+      exact measure_mono_null (fun rest hv => hx ((hmem x rest).mp hv).1) measure_empty
 
 end Adapted
 

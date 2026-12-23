@@ -71,18 +71,15 @@ theorem evalDistEq_liftM_query_uniform [spec ˡ⊂ₒ superSpec]
   let : MeasurableSpace (superSpec.Range (h.onQuery t)) := ⊤
   have := OracleSpec.UniformAnswerMeasure.finite_range t
   have := OracleSpec.UniformAnswerMeasure.finite_range (h.onQuery t)
-  have hsup : 𝒟[(liftM (spec.query t) : OracleComp superSpec (spec.Range t))] =
-      𝒟[(liftM (spec.query t) : OracleComp spec (spec.Range t))] := by
-    rw [liftM_eq_liftM_liftM]
-    rw [show (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) =
-        ⟨h.onQuery t, h.onResponse t⟩ from h.liftM_eq_lift _, liftM_eq_map_query]
-    change 𝒟[h.onResponse t <$>
-      (liftM (OracleSpec.query (h.onQuery t)) : OracleComp superSpec _)] = _
-    rw [evalDist_map _ Measurable.of_discrete,
-      evalDist_liftM_query_uniform (spec := superSpec) (h.onQuery t),
-      evalDist_liftM_query_uniform (spec := spec) t]
-    exact uniformOn_univ_map_equiv (Equiv.ofBijective _ (LawfulSubSpec.onResponse_bijective t))
-  exact EvalDistEq.of_evalDist_eq hsup
+  refine EvalDistEq.of_evalDist_eq ?_
+  rw [liftM_eq_liftM_liftM, show (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) =
+    ⟨h.onQuery t, h.onResponse t⟩ from h.liftM_eq_lift _, liftM_eq_map_query]
+  change 𝒟[h.onResponse t <$>
+    (liftM (OracleSpec.query (h.onQuery t)) : OracleComp superSpec _)] = _
+  rw [evalDist_map _ Measurable.of_discrete,
+    evalDist_liftM_query_uniform (spec := superSpec) (h.onQuery t),
+    evalDist_liftM_query_uniform (spec := spec) t]
+  exact uniformOn_univ_map_equiv (Equiv.ofBijective _ (LawfulSubSpec.onResponse_bijective t))
 
 /-- Along a lawful inclusion between specifications with uniform answers, `liftComp mx superSpec`
 has the same output distribution `𝒟[mx]` as `mx`. -/

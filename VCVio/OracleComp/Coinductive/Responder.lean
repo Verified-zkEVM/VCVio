@@ -519,8 +519,7 @@ theorem iterateAgainstKernel_eq_evalDist [MeasurableSpace S]
       rw [iterateAgainstKernel, Kernel.pow_add _ n 1, pow_one, Kernel.comp_apply,
         stepAgainstKernel_eq_evalDist A R hUpdate hFamily,
         iterateAgainst_succ, evalDist_bind_of_discrete]
-      apply Measure.bind_congr_right
-      exact Filter.Eventually.of_forall ih
+      exact Measure.bind_congr_right (.of_forall ih)
 
 /-- The joint run over the length-`n` wired transcript and the final product state
 (responder state first, as in `stepAgainst`). It is defined here and not in PolyFun because
@@ -578,25 +577,10 @@ theorem stepAgainst_ofHandlerFamily {Γ : Type} (h : Γ → ProbHandler spec)
     iterateAgainst A (ProbResponder.ofHandlerFamily h) n p =
       (fun s' => (p.1, s')) <$> kleisliIterate (h p.1) A n p.2 := by
   induction n generalizing p with
-  | zero =>
-    simp only [iterateAgainst_zero, kleisliIterate, map_pure]
+  | zero => simp only [iterateAgainst_zero, kleisliIterate, map_pure]
   | succ n ih =>
-    calc iterateAgainst A (ProbResponder.ofHandlerFamily h) (n + 1) p
-        = ((fun s' => (p.1, s')) <$> kleisliStep (h p.1) A p.2) >>=
-            iterateAgainst A (ProbResponder.ofHandlerFamily h) n := by
-          rw [iterateAgainst_succ, stepAgainst_ofHandlerFamily]
-      _ = kleisliStep (h p.1) A p.2 >>= fun s' =>
-            iterateAgainst A (ProbResponder.ofHandlerFamily h) n (p.1, s') := by
-          rw [map_eq_bind_pure_comp, bind_assoc]
-          exact congrArg (kleisliStep (h p.1) A p.2 >>= ·)
-            (funext fun s' => by rw [Function.comp_apply, pure_bind])
-      _ = kleisliStep (h p.1) A p.2 >>= fun s' =>
-            (fun s'' => (p.1, s'')) <$> kleisliIterate (h p.1) A n s' :=
-          congrArg (kleisliStep (h p.1) A p.2 >>= ·)
-            (funext fun s' => ih (p.1, s'))
-      _ = (fun s' => (p.1, s')) <$> kleisliIterate (h p.1) A (n + 1) p.2 := by
-          rw [kleisliIterate]
-          simp only [map_eq_bind_pure_comp, bind_assoc]
+    simp only [iterateAgainst_succ, stepAgainst_ofHandlerFamily, kleisliIterate, bind_map_left,
+      map_bind, ih]
 
 /-- Against a memoryless oracle the wired step is the memoryless Kleisli step. -/
 theorem stepAgainst_ofHandler (H : ProbHandler spec) (A : OracleStrategy S spec)
