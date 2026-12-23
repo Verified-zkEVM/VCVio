@@ -54,7 +54,7 @@ variable {M PK SK R C : Type} [DecidableEq M] [DecidableEq C] [SampleableType R]
   (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
 
 /-- The random oracle answered from the eager table `g`, with uniform queries forwarded. -/
-@[expose] noncomputable def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
+@[expose] def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
   unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ R) g)
 
 omit [DecidableEq M] [SampleableType R] in
@@ -65,27 +65,34 @@ lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
   simp [tableImpl, unifFwdAnswerImpl]
   rfl
 
+omit [DecidableEq M] [DecidableEq C] [SampleableType R] in
+/-- `List.anyM` against `tableImpl g` when every test returns a fixed value. -/
+private lemma simulateQ_tableImpl_anyM {α : Type} (g : M → R) (L : List α)
+    (f : α → OracleComp (oracleSpec M R) Bool) (b : α → Bool)
+    (hf : ∀ a, simulateQ (tableImpl g) (f a) = pure (b a)) :
+    simulateQ (tableImpl g) (L.anyM f) = pure (L.any b) := by
+  induction L with
+  | nil => simp
+  | cons a L ih =>
+    rw [List.anyM_cons, simulateQ_bind, hf, pure_bind, List.any_cons]
+    cases b a
+    · simpa using ih
+    · simp
+
 omit [DecidableEq M] [SampleableType R] in
 /-- Against `tableImpl g`, `validTest` searches the list with the table coins. -/
 lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M) :
     simulateQ (tableImpl g) (validTest pke pk c L) =
-      pure (L.any fun m => decide (pke.encrypt pk m (g m) = c)) := by
-  induction L with
-  | nil => simp [validTest]
-  | cons a L ih =>
-    rw [validTest, List.anyM_cons, simulateQ_bind, simulateQ_map, simulateQ_tableImpl_hash]
-    by_cases h : pke.encrypt pk a (g a) = c
-    · simp [h]
-    · simp only [map_pure, h, decide_false, pure_bind, Bool.false_eq_true, ite_false]
-      simpa [h, validTest] using ih
+      pure (L.any fun m => decide (pke.encrypt pk m (g m) = c)) :=
+  simulateQ_tableImpl_anyM g L _ _ fun m => by
+    rw [simulateQ_map, simulateQ_tableImpl_hash, map_pure]
 
 omit [DecidableEq M] [SampleableType R] in
 /-- A random-oracle query against `tableImpl g` returns the table entry. -/
 lemma simulateQ_tableImpl_query (g : M → R) (m : M) :
     simulateQ (tableImpl g)
-      (liftM ((M →ₒ R).query m) : OracleComp (oracleSpec M R) R) = pure (g m) := by
-  simp [tableImpl, unifFwdAnswerImpl]
-  rfl
+      (liftM ((M →ₒ R).query m) : OracleComp (oracleSpec M R) R) = pure (g m) :=
+  simulateQ_tableImpl_hash g m
 
 /-- Decryption of the T transform with the random oracle fixed to the table `g`: decrypt, then
 accept only if re-encrypting with the table coins gives back the ciphertext. -/
@@ -156,7 +163,7 @@ private lemma mapStateTBase_run {ι₀ ι₁ σ : Type} {spec₀ : OracleSpec ι
 
 /-- The real OW-PCVA oracles of `TTransform pke` against the table `g`, as a handler with trivial
 state. -/
-@[expose] noncomputable def realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
+@[expose] def realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
     QueryImpl (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke))
       (StateT Unit ProbComp) :=
   (tableImpl g).mapStateTBase
@@ -164,7 +171,7 @@ state. -/
       cStar).liftTarget (StateT Unit (OracleComp (oracleSpec M R))))
 
 /-- The key-free simulation `simImpl` against the table `g`. -/
-@[expose] noncomputable def simTableImpl (g : M → R) (pk : PK) (cStar : C) :
+@[expose] def simTableImpl (g : M → R) (pk : PK) (cStar : C) :
     QueryImpl (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke))
       (StateT (SimState M C) ProbComp) :=
   (tableImpl g).mapStateTBase (simImpl pke pk cStar)
@@ -312,7 +319,7 @@ private lemma romImpl_query_run_empty (msg : M) :
 /-- The real OW-PCVA game for the key pair `ks` and challenge message `msg`, in the lazy random
 oracle model. It reads the challenge coins `G(msg)`, then runs the adversary on the challenge
 against the real oracles, and returns the adversary's guess. -/
-@[expose] noncomputable def realRun
+@[expose] def realRun
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) : ProbComp M :=
   (simulateQ (M →ₒ R).romImpl (do
@@ -352,14 +359,14 @@ lemma run_simulateQ_realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     simulateQ_map]
 
 /-- The real game against the table `g`, on the challenge whose coins are `g msg`. -/
-@[expose] noncomputable def realTableRun
+@[expose] def realTableRun
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (g : M → R) (ks : PK × SK) (msg : M) : ProbComp (M × Unit) :=
   (simulateQ (realTableImpl pke g ks.1 ks.2 (pke.encrypt ks.1 msg (g msg)))
     (adversary ks.1 (pke.encrypt ks.1 msg (g msg)))).run ()
 
 /-- The simulated game against the table `g`, on the challenge whose coins are `g msg`. -/
-@[expose] noncomputable def simTableRun
+@[expose] def simTableRun
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (g : M → R) (pk : PK) (msg : M) : ProbComp (M × SimState M C) :=
   (simulateQ (simTableImpl pke g pk (pke.encrypt pk msg (g msg)))
@@ -436,20 +443,6 @@ not recorded before it. -/
         (liftM ((oracleSpec M R).query (.inr x)) : OracleComp (oracleSpec M R) R)
   return b₁ || b₂
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] in
-/-- `List.anyM` against `tableImpl g` when every test returns a fixed value. -/
-private lemma simulateQ_tableImpl_anyM {α : Type} (g : M → R) (L : List α)
-    (f : α → OracleComp (oracleSpec M R) Bool) (b : α → Bool)
-    (hf : ∀ a, simulateQ (tableImpl g) (f a) = pure (b a)) :
-    simulateQ (tableImpl g) (L.anyM f) = pure (L.any b) := by
-  induction L with
-  | nil => simp
-  | cons a L ih =>
-    rw [List.anyM_cons, simulateQ_bind, hf, pure_bind, List.any_cons]
-    cases b a
-    · simpa using ih
-    · simp
-
 /-- Boolean form of `decBad`. -/
 @[expose] def decBadB (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Bool :=
   (s.1.any fun m => decide (m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m)) ||
@@ -498,7 +491,7 @@ lemma simulateQ_tableImpl_badCheck (g : M → R) (pk : PK) (sk : SK) (msg : M)
 
 /-- The game of `programmedRun` followed by `badCheck` on its final state, for the key pair `ks`
 and challenge message `msg`. -/
-@[expose] noncomputable def badRun
+@[expose] def badRun
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) : ProbComp Bool :=
   (simulateQ (M →ₒ R).romImpl (do

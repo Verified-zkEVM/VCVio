@@ -270,12 +270,14 @@ Used in:
 Dennis Hofheinz, Kathrin Hövelmanns, and Eike Kiltz.
 *A Modular Analysis of the Fujisaki-Okamoto Transformation*.
 In *Theory of Cryptography — TCC 2017*.
-Cryptology ePrint Archive, Report 2017/604, version of November 2, 2021; Definition 2.1 and
-Figure 3 (p. 8).
+Cryptology ePrint Archive, Report 2017/604, version of November 2, 2021; §2.1, Definition 2.1,
+Figure 3 (p. 8) and Theorem 3.1.
 Preprint: <https://eprint.iacr.org/2017/604>
 
 Used in:
 - `VCVio/CryptoFoundations/FujisakiOkamoto/Defs.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformHop.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformReduction.lean`
 
 ## Projects and Repositories
 
