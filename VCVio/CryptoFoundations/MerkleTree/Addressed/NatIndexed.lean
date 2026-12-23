@@ -111,35 +111,23 @@ theorem sibling_eq_xor (index : ℕ) : sibling index = Nat.xor index 1 := by
 /-- Ancestor division separates an integral tree offset from the local leaf index. -/
 theorem ancestor_add_tree_offset {H j : ℕ} (hj : j ≤ H) (tree leaf : ℕ) :
     (tree * 2 ^ H + leaf) / 2 ^ j = tree * 2 ^ (H - j) + leaf / 2 ^ j := by
-  have hfactor : tree * 2 ^ H = tree * 2 ^ (H - j) * 2 ^ j := by
-    rw [mul_assoc, ← pow_add, Nat.sub_add_cancel hj]
-  rw [hfactor, add_comm, Nat.add_mul_div_right _ _ (by positivity), add_comm]
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hj
+  rw [Nat.add_sub_cancel_left, pow_add, Nat.mul_left_comm, Nat.mul_add_div (by positivity)]
 
 /-- Below a tree root, taking a sibling commutes with its integral tree offset. -/
 theorem sibling_add_tree_offset {H j : ℕ} (hj : j < H) (tree leaf : ℕ) :
     sibling ((tree * 2 ^ H + leaf) / 2 ^ j) =
       tree * 2 ^ (H - j) + sibling (leaf / 2 ^ j) := by
-  rw [ancestor_add_tree_offset hj.le]
-  have hpow : 2 ^ (H - j) = 2 * 2 ^ (H - j - 1) := by
-    rw [← pow_succ']; congr 1; omega
-  have heven : tree * 2 ^ (H - j) % 2 = 0 := by simp [hpow, Nat.mul_mod]
-  have hmod : (tree * 2 ^ (H - j) + leaf / 2 ^ j) % 2 = leaf / 2 ^ j % 2 := by
-    simp [Nat.add_mod, heven]
-  unfold sibling
-  rw [hmod]
-  generalize tree * 2 ^ (H - j) = offset at *
-  generalize leaf / 2 ^ j = value at *
-  split_ifs <;> omega
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt hj
+  rw [ancestor_add_tree_offset hj.le, Nat.add_assoc, Nat.add_sub_cancel_left]
+  grind [sibling, pow_succ]
 
 /-- Below a height-`H` root, adding an integral tree offset leaves ancestor parity unchanged. -/
 theorem ancestor_mod_two_add_tree_offset {H j : ℕ} (hj : j < H) (tree leaf : ℕ) :
     (tree * 2 ^ H + leaf) / 2 ^ j % 2 = leaf / 2 ^ j % 2 := by
-  rw [ancestor_add_tree_offset hj.le]
-  have hpow : 2 ^ (H - j) = 2 * 2 ^ (H - j - 1) := by
-    rw [← pow_succ']; congr 1; omega
-  rw [hpow, show tree * (2 * 2 ^ (H - j - 1)) =
-    2 * (tree * 2 ^ (H - j - 1)) by ring]
-  omega
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt hj
+  rw [ancestor_add_tree_offset hj.le, Nat.add_assoc, Nat.add_sub_cancel_left]
+  grind [pow_succ]
 
 /-- A node and its sibling share their parent. -/
 theorem sibling_div_two (i : ℕ) : sibling i / 2 = i / 2 := by
@@ -168,36 +156,15 @@ theorem authPath_succ (leaf : ℕ → Y) (nodeHash : ℕ → ℕ → Y → Y →
     authPath leaf nodeHash idx (z + 1) =
       authPath leaf nodeHash idx z ++
         [merkleRoot leaf nodeHash z (sibling (idx / 2 ^ z))] := by
+  have hdiv : idx / 2 ^ (z + 1) = idx / 2 ^ z / 2 := by rw [pow_succ, Nat.div_div_eq_div_mul]
   unfold authPath sibling
-  simp only [SkeletonLeafIndex.ofNat]
-  rw [tree_succ]
+  rw [tree_succ, SkeletonLeafIndex.ofNat, hdiv]
   by_cases h : idx / 2 ^ z % 2 = 0
-  · rw [ite_eq_left h]
-    have hdm := Nat.div_add_mod (idx / 2 ^ z) 2
-    have hdiv : idx / 2 ^ (z + 1) = idx / 2 ^ z / 2 := by
-      rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
-    have heven : 2 * (idx / 2 ^ (z + 1)) = idx / 2 ^ z := by omega
-    simp only [generateProof, List.Vector.toList_cons, List.reverse_cons,
-      FullData.leftSubtree, FullData.rightSubtree, FullData.getRootValue]
-    rw [heven]
-    rw [ite_eq_left h]
-    rfl
-  · rw [ite_eq_right h]
-    have hdm := Nat.div_add_mod (idx / 2 ^ z) 2
-    have hmod : idx / 2 ^ z % 2 = 1 := by omega
-    have hdiv : idx / 2 ^ (z + 1) = idx / 2 ^ z / 2 := by
-      rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
-    have hodd : 2 * (idx / 2 ^ (z + 1)) + 1 = idx / 2 ^ z := by
-      rw [hdiv]
-      omega
-    have hleft : 2 * (idx / 2 ^ (z + 1)) = idx / 2 ^ z - 1 := by omega
-    simp only [generateProof, List.Vector.toList_cons, List.reverse_cons,
-      FullData.leftSubtree, FullData.rightSubtree, FullData.getRootValue]
-    rw [hodd]
-    rw [ite_eq_right h]
-    unfold merkleRoot
-    unfold FullData.getRootValue
-    rw [hleft]
+  · rw [ite_eq_left h, ite_eq_left h, show 2 * (idx / 2 ^ z / 2) = idx / 2 ^ z by omega]
+    simp [generateProof, merkleRoot]
+  · rw [ite_eq_right h, ite_eq_right h, show 2 * (idx / 2 ^ z / 2) = idx / 2 ^ z - 1 by omega,
+      show idx / 2 ^ z - 1 + 1 = idx / 2 ^ z by grind]
+    simp [generateProof, merkleRoot]
 
 /-- Authentication-path entry `j` is the root of the height-`j` sibling subtree. -/
 theorem authPath_getElem_eq_merkleRoot (leaf : ℕ → Y)
@@ -207,16 +174,7 @@ theorem authPath_getElem_eq_merkleRoot (leaf : ℕ → Y)
         (sibling (idx / 2 ^ j)) := by
   induction z with
   | zero => omega
-  | succ z ih =>
-      by_cases h : j < z
-      · have hpath : j < (authPath leaf nodeHash idx z).length := by
-          simpa using h
-        simp only [authPath_succ]
-        rw [List.getElem_append_left hpath]
-        exact ih h
-      · have hjz : j = z := by omega
-        subst j
-        simp [authPath_succ]
+  | succ z ih => grind [authPath_succ, authPath_length]
 
 /-- Root recovery: starting from `node` at leaf position `idx`, fold in the sibling values of
 `auth` (leaf level first), hashing each step under the address of the node being reconstructed.
@@ -244,14 +202,11 @@ theorem climb_authPath (leaf : ℕ → Y) (nodeHash : ℕ → ℕ → Y → Y �
     climb nodeHash idx (leaf idx) (authPath leaf nodeHash idx z)
       = merkleRoot leaf nodeHash z (idx / 2 ^ z) := by
   rw [climb_eq nodeHash idx _ _ (authPath_length leaf nodeHash idx z)]
-  have hvec : (⟨(authPath leaf nodeHash idx z).reverse, by simp⟩ :
-      List.Vector Y (SkeletonLeafIndex.ofNat z idx).depth)
-      = generateProof (tree leaf nodeHash z (idx / 2 ^ z)) (SkeletonLeafIndex.ofNat z idx) := by
-    apply Subtype.ext
-    simp only [authPath, List.reverse_reverse]
-    rfl
-  rw [hvec, ← leafData_get_ofNat leaf z idx]
-  exact addressed_functional_completeness _ _ _
+  have h := addressed_functional_completeness (SkeletonLeafIndex.ofNat z idx)
+    (leafData leaf z (idx / 2 ^ z)) (nodeHashAt nodeHash z (idx / 2 ^ z))
+  rw [leafData_get_ofNat, ← tree, ← merkleRoot] at h
+  convert h
+  simp [authPath]
 
 /-- The child pair stored at an internal address of the honest tree is the pair of honest child
 roots at that `(height, index)` address. -/
@@ -264,11 +219,9 @@ theorem childPairAt_tree (leaf : ℕ → Y) (nodeHash : ℕ → ℕ → Y → Y 
   | zero => nomatch a
   | succ z ih =>
     cases a with
-    | ofInternal =>
-      rw [tree_succ]
-      rfl
-    | ofLeft a => rw [tree_succ]; simpa [SkeletonInternalIndex.natAddr] using ih (2 * t) a
-    | ofRight a => rw [tree_succ]; simpa [SkeletonInternalIndex.natAddr] using ih (2 * t + 1) a
+    | ofInternal => rfl
+    | ofLeft a => exact ih (2 * t) a
+    | ofRight a => exact ih (2 * t + 1) a
 
 /-- The horizontal index of an ancestor of the leaf `ofNat z idx`, in the subtree rooted at
 `idx / 2 ^ z`, is `idx` shifted down by the ancestor's height. -/
@@ -304,17 +257,11 @@ theorem findCollisionBetween_sound [DecidableEq Y] (nodeHash : ℕ → ℕ → Y
       nodeHash h (idx / 2 ^ h) c₁.1 c₁.2 = nodeHash h (idx / 2 ^ h) c₂.1 c₂.2 := by
   rw [findCollisionBetween, Option.map_eq_some_iff] at hw
   obtain ⟨w, hw, hmap⟩ := hw
-  simp only [Prod.mk.injEq] at hmap
-  obtain ⟨rfl, rfl, rfl⟩ := hmap
-  have hcol := findCollisionAddressed_sound _ _ _ _ _ _ w hw
+  obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := by simpa only [Prod.mk.injEq] using hmap
+  obtain ⟨hne, heq⟩ := findCollisionAddressed_sound _ _ _ _ _ _ w hw
   have hanc := findCollisionAddressed_isAncestorOf _ _ _ _ _ _ w hw
-  have hidx := natAddr_index_of_isAncestorOf_ofNat hanc
   obtain ⟨hpos, hle⟩ := w.1.natAddr_height_pos_le (idx / 2 ^ z)
-  refine ⟨hpos, hle, ?_, ?_⟩
-  · simpa [AddressedCollision, Prod.ext_iff] using hcol.1
-  · have := hcol.2
-    simp only [nodeHashAt, hidx] at this
-    exact this
+  exact ⟨hpos, hle, hne, by rwa [nodeHashAt, natAddr_index_of_isAncestorOf_ofNat hanc] at heq⟩
 
 /-- Distinct openings with equal recovered roots produce a collision. Distinctness may
 come entirely from the path, with the same leaf value in both openings. -/
@@ -373,21 +320,14 @@ theorem findCollision_oriented [DecidableEq Y] (leaf : ℕ → Y) (nodeHash : �
       findCollision leaf nodeHash idx y auth
         = some (h, honestChildren leaf nodeHash h (idx / 2 ^ h), c) := by
   rw [climb_eq nodeHash idx y auth hlen] at hroot
-  have hne' : (leafData leaf z (idx / 2 ^ z)).get (SkeletonLeafIndex.ofNat z idx) ≠ y := by
-    rwa [leafData_get_ofNat]
   obtain ⟨a, c, hwalk⟩ := findCollisionAddressed_oriented (nodeHashAt nodeHash z (idx / 2 ^ z))
-    (leafData leaf z (idx / 2 ^ z)) (SkeletonLeafIndex.ofNat z idx) y _ hroot hne'
-  rw [leafData_get_ofNat] at hwalk
+    (leafData leaf z (idx / 2 ^ z)) (SkeletonLeafIndex.ofNat z idx) y _ hroot
+    (by rwa [leafData_get_ofNat])
+  rw [leafData_get_ofNat, ← tree, childPairAt_tree] at hwalk
   have hanc := findCollisionAddressed_isAncestorOf _ _ _ _ _ _ _ hwalk
-  have hidx := natAddr_index_of_isAncestorOf_ofNat hanc
   refine ⟨(a.natAddr (idx / 2 ^ z)).height, c, ?_⟩
-  rw [findCollision_eq leaf nodeHash idx y auth hlen]
-  rw [show tree leaf nodeHash z (idx / 2 ^ z)
-      = buildMerkleTreeAddressedWithHash (leafData leaf z (idx / 2 ^ z))
-          (nodeHashAt nodeHash z (idx / 2 ^ z)) from rfl, hwalk, Option.map_some]
-  have key := childPairAt_tree leaf nodeHash (idx / 2 ^ z) a
-  unfold tree at key
-  rw [key, ← hidx]
+  rw [findCollision_eq leaf nodeHash idx y auth hlen, hwalk, Option.map_some,
+    ← natAddr_index_of_isAncestorOf_ofNat hanc]
   rfl
 
 /-- **Oriented extraction with its collision.** Under the hypotheses of `findCollision_oriented`,
@@ -426,8 +366,7 @@ theorem climb_binding (leaf : ℕ → Y) (nodeHash : ℕ → ℕ → Y → Y →
           (merkleRoot leaf nodeHash (h - 1) (2 * (idx / 2 ^ h) + 1))
         = nodeHash h (idx / 2 ^ h) c.1 c.2 := by
   let : DecidableEq Y := Classical.decEq Y
-  obtain ⟨h, c, hw⟩ := findCollision_oriented leaf nodeHash z idx y auth hlen hroot hne
-  obtain ⟨hpos, hle, hne, hcol⟩ := findCollision_sound leaf nodeHash z idx y auth hlen h _ c hw
-  exact ⟨h, c, hpos, hle, hne, hcol⟩
+  obtain ⟨h, c, -, hc⟩ := findCollision_oriented_sound leaf nodeHash z idx y auth hlen hroot hne
+  exact ⟨h, c, hc⟩
 
 end PerfectMerkleTree
