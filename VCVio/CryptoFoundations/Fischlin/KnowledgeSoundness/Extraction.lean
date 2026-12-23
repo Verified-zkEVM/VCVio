@@ -128,25 +128,15 @@ private lemma onlineExtract_support_of_findWitness_ne_none
       ∃ w : Wit, e = some w ∧ rel x w = true := by
   intro e he
   obtain ⟨⟨ω₁, p₁, ω₂, p₂⟩, hfw'⟩ := Option.ne_none_iff_exists'.mp hfw
-  have he' : e ∈ support (some <$> σ.extract ω₁ p₁ ω₂ p₂) := by
-    rw [onlineExtract_eq_match, hfw'] at he
-    exact he
-  rw [support_map] at he'
-  obtain ⟨w, hw, rfl⟩ := he'
-  refine ⟨w, rfl, ?_⟩
+  rw [onlineExtract_eq_match, hfw', support_map] at he
+  obtain ⟨w, hw, rfl⟩ := he
   -- Unpack the scan hit: a repetition `i` and a log entry passing the filter.
-  obtain ⟨i, hi, hfi⟩ := List.exists_of_findSome?_eq_some hfw'
-  obtain ⟨⟨entry, hv⟩, he2, hfe⟩ := List.exists_of_findSome?_eq_some hfi
-  dsimp only at hfe
-  split at hfe
-  · rename_i hcond
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond
-    obtain ⟨⟨⟨⟨hstmt, hcom⟩, hrep⟩, hverE⟩, hneq⟩ := hcond
-    simp only [Option.some.injEq, Prod.mk.injEq] at hfe
-    obtain ⟨h1, h2, h3, h4⟩ := hfe
-    subst h1; subst h2; subst h3; subst h4
-    exact σ.extract_sound_of_speciallySoundAt (hss x) (Ne.symm hneq) (hver i) hverE hw
-  · exact absurd hfe (by simp)
+  obtain ⟨i, -, hfi⟩ := List.exists_of_findSome?_eq_some hfw'
+  obtain ⟨⟨entry, _⟩, -, hfe⟩ := List.exists_of_findSome?_eq_some hfi
+  simp only [Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+    Option.some.injEq, Prod.mk.injEq] at hfe
+  obtain ⟨⟨⟨-, hverE⟩, hneq⟩, rfl, rfl, rfl, rfl⟩ := hfe
+  exact ⟨w, rfl, σ.extract_sound_of_speciallySoundAt (hss x) hneq.symm (hver i) hverE hw⟩
 
 /-- Every `some w` in the support of `onlineExtract` is a valid witness, given special soundness
 and per-repetition verification of the final proof. -/
@@ -158,13 +148,8 @@ private lemma onlineExtract_some_valid
     ∀ w : Wit, some w ∈ support (onlineExtract σ ρ b M x π log) → rel x w = true := by
   intro w hw
   by_cases hfw : fischlinFindWitness σ ρ b M x π log = none
-  · -- The scan missed: the extractor returns `none`, so `some w` is not in the support.
-    rw [onlineExtract_eq_match, hfw] at hw
-    simp at hw
-  · obtain ⟨w', hw', hrel⟩ :=
-      onlineExtract_support_of_findWitness_ne_none σ ρ b M hss hver hfw _ hw
-    cases Option.some.inj hw'
-    exact hrel
+  · simp [onlineExtract_eq_match, hfw] at hw
+  · simpa using onlineExtract_support_of_findWitness_ne_none σ ρ b M hss hver hfw _ hw
 
 /-- If the extractor's scan finds nothing, then every log entry matching a repetition's
 `(stmt, comList, rep)` tags and verifying against the proof's commitment carries exactly the
@@ -179,18 +164,9 @@ private lemma chal_pinned_of_findWitness_none
     (hstmt : e.1.stmt = x) (hcom : e.1.comList = List.ofFn fun j => (π j).1)
     (hrep : e.1.rep = i) (hverE : σ.verify x (π i).1 e.1.chal e.1.resp = true) :
     e.1.chal = (π i).2.1 := by
-  by_contra hne
-  rw [fischlinFindWitness, List.findSome?_eq_none_iff] at hnone
-  have hi : log.findSome? (fun e' =>
-      if e'.1.stmt == x && e'.1.comList == (List.ofFn fun j => (π j).1) && e'.1.rep == i
-          && σ.verify x (π i).1 e'.1.chal e'.1.resp
-          && decide (e'.1.chal ≠ (π i).2.1) then
-        some ((π i).2.1, (π i).2.2, e'.1.chal, e'.1.resp)
-      else none) = none := hnone i (List.mem_finRange i)
-  rw [List.findSome?_eq_none_iff] at hi
-  have hfe := hi e he
-  rw [ite_eq_left (by simp [hstmt, hcom, hrep, hverE, hne])] at hfe
-  exact Option.some_ne_none _ hfe
+  simp only [fischlinFindWitness, List.findSome?_eq_none_iff, List.mem_finRange, true_imp_iff,
+    ite_eq_right_iff] at hnone
+  grind
 
 /-- Under `UniqueResponses`, if additionally the final proof verifies at repetition `i`, a
 matching log entry carries exactly the proof's challenge *and response*. -/
@@ -206,8 +182,7 @@ private lemma resp_pinned_of_findWitness_none
     (hstmt : e.1.stmt = x) (hcom : e.1.comList = List.ofFn fun j => (π j).1)
     (hrep : e.1.rep = i) (hverE : σ.verify x (π i).1 e.1.chal e.1.resp = true) :
     e.1.chal = (π i).2.1 ∧ e.1.resp = (π i).2.2 := by
-  have hchal : e.1.chal = (π i).2.1 :=
-    chal_pinned_of_findWitness_none σ ρ b M hnone i e he hstmt hcom hrep hverE
+  have hchal := chal_pinned_of_findWitness_none σ ρ b M hnone i e he hstmt hcom hrep hverE
   exact ⟨hchal, hur x (π i).1 (π i).2.1 e.1.resp (π i).2.2 (hchal ▸ hverE) hveri⟩
 
 /-- Soundness error bound for the Fischlin transform (Fischlin 2005, Theorem 2).
@@ -313,21 +288,17 @@ private lemma knowledgeSoundnessExperiment_bad_le_misses
   classical
   rw [← prEvent_eq_evalDist_singleton, prEvent_eq_wp_indicator, prEvent_eq_wp_indicator]
   simp only [knowledgeSoundnessExperiment, ksSample, wp_bind]
-  refine wp_mono _ fun a => ?_
-  obtain ⟨⟨π', roLog'⟩, cache'⟩ := a
-  refine wp_mono_of_support _ fun vc hvc => ?_
-  obtain ⟨v, c'⟩ := vc
+  refine wp_mono _ fun ⟨⟨π', roLog'⟩, cache'⟩ => wp_mono_of_support _ fun ⟨v, c'⟩ hvc => ?_
   cases v with
   | false => simp
   | true =>
     by_cases hfw : fischlinFindWitness σ ρ b M x π' roLog' = none
     · simp only [wp_pure, hfw, and_self, ite_true]
       exact wp_le_const_of_support _ fun _ _ => by split_ifs <;> simp
-    · have hver := hverSupp π' cache' c' hvc
-      simp only [wp_pure, hfw, and_false, ite_false]
-      refine (wp_le_const_of_support _ fun e he => ?_)
-      obtain ⟨w, rfl, hrel⟩ :=
-        onlineExtract_support_of_findWitness_ne_none σ ρ b M hss hver hfw e he
+    · simp only [wp_pure, hfw, and_false, ite_false]
+      refine wp_le_const_of_support _ fun e he => ?_
+      obtain ⟨w, rfl, hrel⟩ := onlineExtract_support_of_findWitness_ne_none σ ρ b M hss
+        (hverSupp π' cache' c' hvc) hfw e he
       simp [hrel]
 
 end extraction
@@ -368,10 +339,7 @@ private lemma loggedROW_run_run_some {ι : Type} {hashSpec : OracleSpec ι} [Dec
     {t : hashSpec.Domain} {c : hashSpec.QueryCache} {u : hashSpec.Range t}
     (h : c t = some u) :
     ((loggedROW hashSpec t).run).run c = pure ((u, ([⟨t, u⟩] : QueryLog hashSpec)), c) := by
-  rw [loggedROW, QueryImpl.run_withLogging_apply, StateT.run_bind,
-    show hashSpec.randomOracle = QueryImpl.withCaching uniformSampleImpl from rfl,
-    QueryImpl.withCaching_run_some _ h, pure_bind]
-  rfl
+  simp [loggedROW, -QueryImpl.withCaching_apply, QueryImpl.withCaching_run_some _ h]
 
 /-- Cache miss: the logged random oracle samples, caches the value, and logs it. -/
 private lemma loggedROW_run_run_none {ι : Type} {hashSpec : OracleSpec ι} [DecidableEq ι]
@@ -380,13 +348,7 @@ private lemma loggedROW_run_run_none {ι : Type} {hashSpec : OracleSpec ι} [Dec
     ((loggedROW hashSpec t).run).run c =
       (fun u => ((u, ([⟨t, u⟩] : QueryLog hashSpec)), c.cacheQuery t u)) <$>
         ($ᵗ hashSpec.Range t) := by
-  rw [loggedROW, QueryImpl.run_withLogging_apply, StateT.run_bind,
-    show hashSpec.randomOracle = QueryImpl.withCaching uniformSampleImpl from rfl,
-    QueryImpl.withCaching_run_none _ h]
-  rw [show uniformSampleImpl (spec := hashSpec) t = ($ᵗ hashSpec.Range t) from rfl]
-  rw [map_eq_bind_pure_comp, bind_assoc]
-  simp only [Function.comp_apply, pure_bind, map_eq_bind_pure_comp]
-  rfl
+  simp [loggedROW, -QueryImpl.withCaching_apply, QueryImpl.withCaching_run_none _ h]
 
 /-- **Master log↔cache correspondence.** For any run of the Fischlin-style logging composite
 from cache `cache₀` (and an empty ambient log), every support outcome `((a, log), cache')`
@@ -503,9 +465,7 @@ private theorem log_unique {ι : Type} {hashSpec : OracleSpec ι} [DecidableEq �
       (⟨t, u₁⟩ : (s : hashSpec.Domain) × hashSpec.Range s) ∈ z.1.2 →
       (⟨t, u₂⟩ : (s : hashSpec.Domain) × hashSpec.Range s) ∈ z.1.2 → u₁ = u₂ := by
   intro t u₁ u₂ h₁ h₂
-  have e₁ := log_subset_cache oa hz ⟨t, u₁⟩ h₁
-  have e₂ := log_subset_cache oa hz ⟨t, u₂⟩ h₂
-  exact Option.some.inj (e₁.symm.trans e₂)
+  simpa [log_subset_cache oa hz _ h₁] using log_subset_cache oa hz _ h₂
 
 /-- The cache-side pinning predicate: every cached record carrying the proof's
 statement/commitment-list tags whose challenge–response pair verifies (at its own repetition
@@ -536,19 +496,7 @@ private theorem fischlinFindWitness_eq_none_iff_cachePinned
       hstmt hcom rfl hver
   · -- cache predicate → scan-none, via logged ⇒ cached ⇒ predicate applies.
     intro hpin
-    rw [fischlinFindWitness, List.findSome?_eq_none_iff]
-    intro i _hi
-    rw [List.findSome?_eq_none_iff]
-    intro e he
-    dsimp only
-    split
-    · rename_i hcond
-      exfalso
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨⟨hstmt, hcom⟩, hrep⟩, hver⟩, hne⟩ := hcond
-      apply hne
-      have hpinned := hpin e.1 e.2 (hT1 e he) hstmt hcom (by rw [hrep]; exact hver)
-      rw [hpinned, hrep]
-    · rfl
+    simp only [fischlinFindWitness, List.findSome?_eq_none_iff]
+    grind [CachePinned]
 
 end Fischlin

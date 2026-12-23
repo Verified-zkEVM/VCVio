@@ -169,9 +169,8 @@ theorem exists_accepting_isCoordSpecialSound
   classical
   refine ⟨transcripts τ (coordFamily c₀ R), fun p hp => ?_,
     isCoordSpecialSound_image_fst_transcripts (isCoordSpecialSound_coordFamily hnot hcard) τ⟩
-  obtain ⟨c, y⟩ := p
-  obtain ⟨h1, rfl⟩ := mem_transcripts.mp hp
-  exact hacc c h1
+  obtain ⟨h, hp⟩ := mem_transcripts.mp hp
+  exact hp ▸ hacc p.1 h
 
 end SigmaProtocol
 
@@ -191,9 +190,7 @@ theorem transcriptsSpeciallySoundAt_of_kSpeciallySoundAt {ι S : Type} [Fintype 
     σ.TranscriptsSpeciallySoundAt k (fun x pc T => ext x pc T.toFinset) x := by
   intro pc T hacc hnd hlen w hw
   refine h pc T.toFinset (fun p hp => hacc p (List.mem_toFinset.mp hp)) ?_ w hw
-  have himg : T.toFinset.image Prod.fst = (T.map Prod.fst).toFinset := by
-    ext c
-    simp
+  have himg : T.toFinset.image Prod.fst = (T.map Prod.fst).toFinset := by ext; simp
   rw [himg, List.toFinset_card_of_nodup hnd, List.length_map, hlen]
 
 end SigmaProtocol
