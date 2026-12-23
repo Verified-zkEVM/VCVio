@@ -53,7 +53,7 @@ theorem three_requests : SigningQueryBound 3 adversary := by
         (fun q => q.isRight = true) 0 by
     simpa [adversary] using this
   intro sig
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- The first-request refusal behavior does not turn this into a one-request source program. -/
 theorem not_one_request : ¬ SigningQueryBound 1 adversary := by

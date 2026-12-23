@@ -301,6 +301,14 @@ def recoverProbComp (type : Expr) : Expr :=
     | .const `ProbComp [] => some (.const `ProbComp [.zero])
     | _ => none
 
+/-- The recorded query bounds use one universe for both the indices and the answers. Supply
+that same level in both positions when checking the contract. -/
+def recoverQueryUniverses (type : Expr) : Expr :=
+  type.replace fun
+    | .const `OracleComp.IsQueryBoundP [u] => some (.const `OracleComp.IsQueryBoundP [u, u])
+    | .const `OracleComp.IsTotalQueryBound [u] => some (.const `OracleComp.IsTotalQueryBound [u, u])
+    | _ => none
+
 /-- Read one immutable contract from the literal type bundle. -/
 def readContract (path source : String) : CommandElabM (Json × Expr) := do
   let raw ← IO.FS.readFile path
@@ -313,7 +321,7 @@ def readContract (path source : String) : CommandElabM (Json × Expr) := do
   let entry := foundEntries[0]!
   let index ← ofExcept (entry.getObjValAs? Nat "typeRoot")
   let some encoded := expanded[index]? | throwError "Contract root is outside the DAG"
-  let type := recoverProbComp (← ofExcept (decodeExpr encoded))
+  let type := recoverQueryUniverses (recoverProbComp (← ofExcept (decodeExpr encoded)))
   if type.hasLooseBVars || type.hasFVar || type.hasMVar || type.hasLevelMVar then
     throwError "The expected contract is not closed"
   return (entry, type)

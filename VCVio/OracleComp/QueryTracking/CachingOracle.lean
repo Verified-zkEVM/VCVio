@@ -418,7 +418,7 @@ lemma isQueryBoundP_run_withCaching
       exact (OracleComp.isQueryBoundP_map_iff (p := p) _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isQueryBoundP_pure _ _ _
 
 lemma isTotalQueryBound_run_withCaching
     (so : QueryImpl spec (OracleComp spec')) (t : spec.Domain) {n : ℕ}

@@ -415,8 +415,8 @@ end ofLens
 
 section queryBound
 
-variable {ι ι' : Type u} {spec : OracleSpec.{u, u} ι} {spec' : OracleSpec.{u, u} ι'}
-  {α : Type u} {B : Type*}
+variable {ι : Type u} {ι' : Type u'} {spec : OracleSpec.{u, v} ι} {spec' : OracleSpec.{u', v} ι'}
+  {α : Type v} {B : Type*}
 
 /-- A query bound on `oa`, with validity check and cost read through the lens, bounds
 `oa.mapLens l`. This is PolyFun's `IsRollBound.mapLens`. -/

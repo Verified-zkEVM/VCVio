@@ -31,11 +31,12 @@ variable (p : ι → Prop) [DecidablePred p]
 
 private theorem free_map_bound {β : Type} (main : OracleComp spec α) (f : α → β) (N : ℕ) :
     IsQueryBoundP (PFunctor.FreeM.map f main) p N ↔ IsQueryBoundP main p N :=
-  PFunctor.FreeM.isRollBound_map_iff _ _ _ _ _
+  PFunctor.FreeM.isChargeBound_map_iff _ _
 
 private theorem queryBind_bound (t : ι) (k : spec.Range t → OracleComp spec α) (N : ℕ) :
     IsQueryBoundP (OracleComp.queryBind (spec := spec) t k) p N ↔
-      (¬ p t ∨ 0 < N) ∧ ∀ u, IsQueryBoundP (k u) p (if p t then N - 1 else N) := Iff.rfl
+      (¬ p t ∨ 0 < N) ∧ ∀ u, IsQueryBoundP (k u) p (if p t then N - 1 else N) :=
+  isQueryBoundP_query_bind_iff (spec := spec) p t k N
 
 /-- Retaining the typed path preserves a program's structural query bound. -/
 theorem isQueryBoundP_withPath (main : OracleComp spec α) (N : ℕ) :
