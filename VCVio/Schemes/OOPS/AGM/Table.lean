@@ -115,8 +115,7 @@ theorem badReduction_table {F T G₁ G₂ Gₜ : Type}
           (∑ i : S, verificationGap degree ((z.1.coefficients false).headD [])
             z.2 z.1.value.data i.val * a i)) := by
   unfold OOPS.badReduction
-  apply _root_.EvalDistEq.bind_right
-  intro κ
+  refine _root_.EvalDistEq.bind_right _ fun κ => ?_
   have h := (reductionRun_eq_table A (κ • g₂)
     (fun r : F × F => r.1 • (α • g₁) + r.2 • g₁)
     (fun r => κ • (r.1 • (α • g₁) + r.2 • g₁))
@@ -130,10 +129,7 @@ theorem badReduction_table {F T G₁ G₂ Gₜ : Type}
     _).trans ?_
   simp only [bind_assoc, pure_bind, extendTable_pair, terms_pair,
     OOPS.coefficients, id_eq, List.singleton_append]
-  apply _root_.EvalDistEq.bind_right
-  intro a
-  apply _root_.EvalDistEq.bind_right
-  intro b
+  refine _root_.EvalDistEq.bind_right _ fun a => _root_.EvalDistEq.bind_right _ fun b => ?_
   have hv : weightedFixedRun
       (fun i => extendTable S 0 a i • (α • g₁) + extendTable S 0 b i • g₁)
       (fun m => κ • (scalarHash degree (extendTable S 0 a) m • (α • g₁) +
@@ -156,8 +152,7 @@ theorem badReduction_table {F T G₁ G₂ Gₜ : Type}
           (extendTable S 0 a) (extendTable S 0 b)).1)) =ᵈ _
   rw [hv]
   simp only [map_eq_bind_pure_comp]
-  apply _root_.EvalDistEq.bind_right
-  intro z
+  refine _root_.EvalDistEq.bind_right _ fun z => ?_
   rw [maskRepresentation_eq]
   simp only [scalarHash, sum_terms_extendTable_eq, verificationGap,
     sub_mul, Finset.sum_sub_distrib, neg_sub]

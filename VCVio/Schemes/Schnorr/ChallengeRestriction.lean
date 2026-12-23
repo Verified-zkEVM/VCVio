@@ -66,23 +66,7 @@ theorem restrictedSigma_uniqueResponses (g : G) (encode : C → F)
     (hg : Function.Injective (fun z : F => z • g)) :
     (restrictedSigma F G g encode).UniqueResponses := by
   intro pk pc c z₁ z₂ hv₁ hv₂
-  apply hg
-  exact (of_decide_eq_true hv₁).trans (of_decide_eq_true hv₂).symm
-
-private theorem evalDist_uniformPair_map
-    {A B T : Type} [SampleableType A] [SampleableType B]
-    [MeasurableSpace A] [DiscreteMeasurableSpace A]
-    [MeasurableSpace B] [DiscreteMeasurableSpace B] [MeasurableSpace T]
-    (f : A → B → T) :
-    𝒟[do let a ← $ᵗ A; let b ← $ᵗ B; pure (f a b)] =
-      (uniformOn (Set.univ : Set (A × B))).map (fun ab => f ab.1 ab.2) := by
-  have heq : (do let a ← $ᵗ A; let b ← $ᵗ B; pure (f a b)) =
-      (fun ab : A × B => f ab.1 ab.2) <$>
-        (do let a ← $ᵗ A; let b ← $ᵗ B; pure (a, b)) := by
-    simp [map_bind, monad_norm]
-  rw [heq, evalDist_map_of_discrete, evalDist_pair,
-    SampleableType.evalDist_uniformSample, SampleableType.evalDist_uniformSample,
-    ← uniformOn_univ_prod]
+  exact hg ((of_decide_eq_true hv₁).trans (of_decide_eq_true hv₂).symm)
 
 /-- The restricted Schnorr simulator has exactly the honest transcript measure on valid keys.
 The challenge map need not be injective for this simulation fact. -/
@@ -92,25 +76,14 @@ theorem restrictedSigma_hvzk [SampleableType C]
     (g : G) (encode : C → F) (pk : G) (sk : F) (hkey : sk • g = pk) :
     𝒟[(restrictedSigma F G g encode).realTranscript pk sk] =
       𝒟[restrictedSimTranscript F G g encode pk] := by
-  let changeVars : F × C → C × F := fun rc => (rc.2, rc.1 + encode rc.2 * sk)
-  have hbij : Function.Bijective changeVars := by
-    constructor
-    · rintro ⟨r, c⟩ ⟨r', c'⟩ h
-      have hc : c = c' := congrArg Prod.fst h
-      subst c'
-      have hr := congrArg Prod.snd h
-      exact Prod.ext (add_right_cancel hr) rfl
-    · rintro ⟨c, z⟩
-      exact ⟨(z - encode c * sk, c), by simp [changeVars]⟩
-  have hmap := map_uniformOn_univ_of_bijective
-    (Measurable.of_discrete : Measurable changeVars) hbij
   simp only [ChallengeVerifyProtocol.realTranscript_probComp, restrictedSigma,
     SigmaProtocol.restrictChallenges, ChallengeVerifyProtocol.restrictChallenges,
     sigma, restrictedSimTranscript, monad_norm]
-  rw [evalDist_uniformPair_map, evalDist_uniformPair_map, ← hmap,
-    Measure.map_map Measurable.of_discrete Measurable.of_discrete]
-  congr 1
-  funext rc
-  simp [changeVars, add_smul, mul_smul, hkey]
+  refine EvalDistEq.evalDist_eq <| (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans
+    (EvalDistEq.bind_right _ fun c => ?_)
+  have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective
+    (Equiv.addRight (encode c * sk)).bijective).bind_left
+      (fun z => (pure (z • g - encode c • pk, c, z) : ProbComp (G × C × F)))
+  simpa [← hkey, add_smul, mul_smul] using h
 
 end Schnorr

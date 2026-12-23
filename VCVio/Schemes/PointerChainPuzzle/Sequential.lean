@@ -46,11 +46,9 @@ variable {n m : ℕ} {S L Salt Ctx : Type}
 /-- A path value whose predecessors all have `ρ` at most `k` has `ρ` at most `k + 1`. -/
 lemma PathValue.rho_le_succ_of_preds [NeZero n] {v : PathValue n m} {k : ℕ}
     (h : ∀ w ∈ v.preds, w.rho ≤ k) : v.rho ≤ k + 1 := by
-  by_cases hv : v = PathValue.firstStart
-  · subst hv
-    rw [PathValue.rho_firstStart]
-    omega
-  · rw [PathValue.rho_eq_sup_preds hv]
+  obtain rfl | hv := eq_or_ne v firstStart
+  · simp [rho_firstStart]
+  · rw [rho_eq_sup_preds hv]
     exact Nat.add_le_add_right (Finset.sup_le h) 1
 
 namespace IdealState
@@ -125,25 +123,16 @@ theorem round_le_of_isOnlineQueryBound {α : Type}
     z.2.round ≤ s.round + b.1 := by
   induction oa using OracleComp.inductionOn generalizing b s with
   | pure a =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz
+      obtain rfl : z = (a, s) := by simpa using hz
       exact Nat.le_add_right _ _
   | query_bind t mx ih =>
-      have hz' : z ∈ support
-          (((simulateQ (idealImpl m mkCtx initAcc P ℓ)
-                (OracleSpec.query t : OracleComp (unifSpec + (oracleSpec n S L Salt Ctx).batch)
-                  ((unifSpec + (oracleSpec n S L Salt Ctx).batch).Range t))).run s) >>=
-            fun us => (simulateQ (idealImpl m mkCtx initAcc P ℓ) (mx us.1)).run us.2) := by
-        simpa [simulateQ_bind, OracleComp.liftM_def] using hz
-      obtain ⟨us, hus, hzc⟩ := (mem_support_bind_iff _ _ _).1 hz'
-      have hus' : us ∈ support ((idealImpl m mkCtx initAcc P ℓ t).run s) := by
-        simpa [simulateQ_spec_query] using hus
+      rw [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hz
+      obtain ⟨us, hus, hzc⟩ := hz
       rcases t with k | ts
-      · have := ih us.1 (h.2 us.1) us.2 hzc
-        rw [eq_of_mem_support_idealImpl_inl hus'] at this
-        exact this
+      · simpa only [eq_of_mem_support_idealImpl_inl hus] using
+          ih us.1 (b := b) (h.2 us.1) us.2 hzc
       · obtain ⟨⟨h₁, -⟩, hk⟩ := h
-        obtain ⟨c, hc⟩ := exists_of_mem_support_idealImpl_inr hus'
+        obtain ⟨c, hc⟩ := exists_of_mem_support_idealImpl_inr hus
         have := ih us.1 (b := (b.1 - 1, b.2 - ts.length)) (hk us.1) us.2 hzc
         rw [hc, IdealState.afterRound_round] at this
         dsimp only at this
@@ -158,11 +147,9 @@ theorem key_not_mem_reached_of_isOnlineQueryBound {α : Type}
     (hz : z ∈ support ((simulateQ (idealImpl m mkCtx initAcc P ℓ) oa).run (IdealState.init c))) :
     PathValue.key ∉ z.2.reached := by
   intro hkey
-  have h₁ := rho_le_round_of_mem_support oa c hz hkey
-  have h₂ := round_le_of_isOnlineQueryBound h _ hz
-  rw [PathValue.rho_key] at h₁
-  simp only [IdealState.init_round, zero_add] at h₂
-  omega
+  have hround := round_le_of_isOnlineQueryBound h _ hz
+  rw [IdealState.init_round, zero_add] at hround
+  exact (((rho_le_round_of_mem_support oa c hz hkey).trans hround).trans_lt hr).false
 
 end Handler
 
