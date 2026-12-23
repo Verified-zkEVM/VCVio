@@ -330,6 +330,13 @@ The complement has equal probability under both sources by `AgreeOnRestrictions.
 For any public view, `AgreeOnRestrictions.measureETVDist_le_overflow` bounds total
 variation by the probability of reading more than `q` keys under the second source alone.
 
+For an occasional extra read, use
+`PRFScheme.prfAdvantage_le_occupiedTail`. It bounds advantage by the sum of
+the ideal coefficients above the restriction budget. Compute this sum by
+`occupiedTailFrom_eq_rat` on small programs. The
+[parity reader](../../VCVioTest/ObservationTail.lean) uses three keys on half
+its runs. Its bound is 1/2 and its actual advantage is 1/4.
+
 ### Sharing physical replies
 
 `OracleComp.RandomOracleRouting.sharedLens` sends logical request `a` to
