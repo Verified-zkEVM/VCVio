@@ -9,6 +9,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.EvalDist.Monad.DependentTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.EvalDist.Measure
+import VCVio.OracleComp.EvalDist.PiSampling
 
 /-!
 # Cached random oracles with dependent answer spaces
@@ -209,17 +210,16 @@ namespace OracleComp
 
 section Table
 
-variable {ι : Type} [DecidableEq ι] [Finite ι] {spec : OracleSpec.{0, 0} ι}
-  [∀ t, SampleableType (spec.Range t)] [SampleableType ((t : ι) → spec.Range t)]
-
-/-- Running `oa` under `OracleSpec.romImpl` from the cache `c` and discarding the final cache has
-the output distribution of sampling a full answer table `g` uniformly and running `oa` under
-`unifFwdAnswerImpl`, which answers every random-oracle query from `completeTable c g` and samples
-each uniform-sampling query as it comes. -/
-theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [MeasurableSpace α]
+/-- A table that is invariant under independent resampling of any one cell implements
+the same oracle as caching each first draw. Private uniform queries pass through unchanged. -/
+theorem evalDist_simulateQ_withCaching_run'_eq_table
+    {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type} [MeasurableSpace α]
+    (draw : QueryImpl spec ProbComp) (table : ProbComp ((t : ι) → spec.Range t))
+    (resample : ∀ (t : ι) (ψ : ((i : ι) → spec.Range i) → ProbComp α),
+      𝒟[do let u ← draw t; let g ← table; ψ (Function.update g t u)] = 𝒟[table >>= ψ])
     (oa : OracleComp (unifSpec + spec) α) (c : spec.QueryCache) :
-    𝒟[(simulateQ spec.romImpl oa).run' c] =
-      𝒟[$ᵗ ((t : ι) → spec.Range t) >>= fun g =>
+    𝒟[(simulateQ (unifFwdImpl spec + draw.withCaching) oa).run' c] =
+      𝒟[table >>= fun g =>
           simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] := by
   classical
   let : ∀ t, MeasurableSpace (spec.Range t) := fun _ => ⊤
@@ -230,8 +230,10 @@ theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [Measurable
   | query_bind t k ih =>
       rcases t with n | t
       · have hred :
-            (simulateQ spec.romImpl (liftM ((unifSpec + spec).query (.inl n)) >>= k)).run' c =
-            (unifSpec.query n : ProbComp _) >>= fun u => (simulateQ spec.romImpl (k u)).run' c := by
+            (simulateQ (unifFwdImpl spec + draw.withCaching)
+                (liftM ((unifSpec + spec).query (.inl n)) >>= k)).run' c =
+            (unifSpec.query n : ProbComp _) >>= fun u =>
+              (simulateQ (unifFwdImpl spec + draw.withCaching) (k u)).run' c := by
           rw [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
             roSim.run_apply_inl]
           simp [StateT.run'_eq]
@@ -244,10 +246,12 @@ theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [Measurable
         rw [hred]
         simp_rw [heval]
         exact (evalDist_bind_congr_of_support _ _ _ fun u _ => ih u c).trans
-          (evalDist_bind_bind_swap_of_countable (α := Fin (n + 1)) _ _ _)
+          (OracleComp.EvalDistEq.bind_bind_swap _ _ _).evalDist_eq
       · have hred :
-            (simulateQ spec.romImpl (liftM ((unifSpec + spec).query (.inr t)) >>= k)).run' c =
-            (spec.randomOracle t).run c >>= fun p => (simulateQ spec.romImpl (k p.1)).run' p.2 := by
+            (simulateQ (unifFwdImpl spec + draw.withCaching)
+                (liftM ((unifSpec + spec).query (.inr t)) >>= k)).run' c =
+            (draw.withCaching t).run c >>= fun p =>
+              (simulateQ (unifFwdImpl spec + draw.withCaching) (k p.1)).run' p.2 := by
           rw [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind, map_bind]
           rfl
         have heval : ∀ g : (t : ι) → spec.Range t,
@@ -274,12 +278,46 @@ theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [Measurable
               Function.update_self]
           refine (evalDist_bind_congr_of_support _ _ _ fun u _ =>
             (ih u (c.cacheQuery t u)).trans (by rw [hfun u])).trans ?_
-          exact evalDist_bind_bind_update_dependent t _ _
-            SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample ψ
+          exact resample t ψ
         · rw [QueryImpl.withCaching_run_some _ hc, pure_bind, ih u c]
           have h : ∀ g : (t : ι) → spec.Range t, completeTable c g t = u :=
             fun g => by simp [completeTable, hc]
           simp_rw [h]
+
+/-- Eager independent per-key draws, including biased draws, agree with lazy caching from
+any initial cache. The eager table supplies only those entries absent from the initial cache. -/
+theorem evalDist_simulateQ_withCaching_run'_eq_mPi
+    {D R α : Type} [FinEnum D] [DecidableEq D] [MeasurableSpace α]
+    (draw : D → ProbComp R) (oa : OracleComp (unifSpec + (D →ₒ R)) α)
+    (c : (D →ₒ R).QueryCache) :
+    𝒟[(simulateQ (unifFwdImpl (D →ₒ R) +
+      (⟨draw⟩ : QueryImpl (D →ₒ R) ProbComp).withCaching) oa).run' c] =
+      𝒟[FinEnum.mPi draw >>= fun g =>
+        simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] := by
+  apply evalDist_simulateQ_withCaching_run'_eq_table
+  intro t ψ
+  have h := ((FinEnum.mPi_resample draw t).bind_left ψ).evalDist_eq
+  simp only [bind_assoc, pure_bind] at h
+  exact (OracleComp.EvalDistEq.bind_bind_swap (draw t) (FinEnum.mPi draw)
+    (fun u g => ψ (Function.update g t u))).evalDist_eq.trans h
+
+variable {ι : Type} [DecidableEq ι] [Finite ι] {spec : OracleSpec.{0, 0} ι}
+  [∀ t, SampleableType (spec.Range t)] [SampleableType ((t : ι) → spec.Range t)]
+
+/-- Running `oa` under `OracleSpec.romImpl` from the cache `c` and discarding the final cache has
+the output distribution of sampling a full answer table `g` uniformly and running `oa` under
+`unifFwdAnswerImpl`, which answers every random-oracle query from `completeTable c g` and samples
+each uniform-sampling query as it comes. -/
+theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [MeasurableSpace α]
+    (oa : OracleComp (unifSpec + spec) α) (c : spec.QueryCache) :
+    𝒟[(simulateQ spec.romImpl oa).run' c] =
+      𝒟[$ᵗ ((t : ι) → spec.Range t) >>= fun g =>
+          simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] := by
+  classical
+  let : ∀ t, MeasurableSpace (spec.Range t) := fun _ => ⊤
+  apply evalDist_simulateQ_withCaching_run'_eq_table
+  exact fun t ψ => evalDist_bind_bind_update_dependent t _ _
+    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample ψ
 
 end Table
 
