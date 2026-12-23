@@ -59,7 +59,7 @@ variable {M PK SK R C : Type} [DecidableEq M] [DecidableEq C] [SampleableType R]
 
 omit [DecidableEq M] [SampleableType R] in
 /-- A hash query against `tableImpl g` returns the table entry. -/
-lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
+private lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
     simulateQ (tableImpl g)
       (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R) = pure (g m) := by
   simp [tableImpl, unifFwdAnswerImpl]
@@ -81,7 +81,7 @@ private lemma simulateQ_tableImpl_anyM {α : Type} (g : M → R) (L : List α)
 
 omit [DecidableEq M] [SampleableType R] in
 /-- Against `tableImpl g`, `validTest` searches the list with the table coins. -/
-lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M) :
+private lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M) :
     simulateQ (tableImpl g) (validTest pke pk c L) =
       pure (L.any fun m => decide (pke.encrypt pk m (g m) = c)) :=
   simulateQ_tableImpl_anyM g L _ _ fun m => by
@@ -89,7 +89,7 @@ lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M)
 
 omit [DecidableEq M] [SampleableType R] in
 /-- A random-oracle query against `tableImpl g` returns the table entry. -/
-lemma simulateQ_tableImpl_query (g : M → R) (m : M) :
+private lemma simulateQ_tableImpl_query (g : M → R) (m : M) :
     simulateQ (tableImpl g)
       (liftM ((M →ₒ R).query m) : OracleComp (oracleSpec M R) R) = pure (g m) :=
   simulateQ_tableImpl_hash g m
@@ -103,7 +103,7 @@ accept only if re-encrypting with the table coins gives back the ciphertext. -/
 
 omit [SampleableType R] in
 /-- Against `tableImpl g`, the real plaintext-checking oracle compares with `tableDecrypt`. -/
-lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c : C) (m : M) :
+private lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c : C) (m : M) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inr (.inl (c, m)))) =
         pure (decide (tableDecrypt pke pk sk g c = some m)) := by
@@ -118,7 +118,7 @@ lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c 
 omit [SampleableType R] in
 /-- Against `tableImpl g`, the real validity oracle refuses the challenge and otherwise checks
 that `tableDecrypt` succeeds. -/
-lemma simulateQ_tableImpl_real_valid (g : M → R) (pk : PK) (sk : SK) (cStar c : C) :
+private lemma simulateQ_tableImpl_real_valid (g : M → R) (pk : PK) (sk : SK) (cStar c : C) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inr (.inr c))) =
         pure (if c = cStar then false else (tableDecrypt pke pk sk g c).isSome) := by
@@ -135,7 +135,7 @@ lemma simulateQ_tableImpl_real_valid (g : M → R) (pk : PK) (sk : SK) (cStar c 
 
 omit [SampleableType R] in
 /-- Against `tableImpl g`, the real hash oracle returns the table entry. -/
-lemma simulateQ_tableImpl_real_hash (g : M → R) (pk : PK) (sk : SK) (cStar : C) (m : M) :
+private lemma simulateQ_tableImpl_real_hash (g : M → R) (pk : PK) (sk : SK) (cStar : C) (m : M) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inl (.inr m))) = pure (g m) := by
   simp [OW_PCVA_queryImpl, tableImpl, unifFwdAnswerImpl]
@@ -178,7 +178,7 @@ state. -/
 
 omit [SampleableType R] [DecidableEq M] [DecidableEq C] in
 /-- The bad event persists when the recorded messages and the validity log grow. -/
-lemma simBad_mono (pk : PK) (sk : SK) (msg : M) (g : M → R) {s s' : SimState M C}
+private lemma simBad_mono (pk : PK) (sk : SK) (msg : M) (g : M → R) {s s' : SimState M C}
     (hs : simBad pke pk sk msg g s) (h1 : ∀ x ∈ s.1, x ∈ s'.1) (h2 : ∀ e ∈ s.2, e ∈ s'.2) :
     simBad pke pk sk msg g s' := by
   rcases hs with h | ⟨m, hm, hne⟩ | ⟨e, he, hx⟩
@@ -349,7 +349,7 @@ lemma OW_PCVA_Advantage_eq_realRun
 
 omit [SampleableType M] [SampleableType R] in
 /-- Running against `realTableImpl` is running the real oracles against the table. -/
-lemma run_simulateQ_realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C)
+private lemma run_simulateQ_realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C)
     (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) M) :
     (simulateQ (realTableImpl pke g pk sk cStar) oa).run () =
       (fun a => (a, ())) <$> simulateQ (tableImpl g)
@@ -374,7 +374,7 @@ lemma run_simulateQ_realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C)
 
 omit [SampleableType M] in
 /-- `realRun` with the lazy random oracle replaced by a uniform eager table. -/
-theorem prEvent_realRun_eq_table [Fintype M]
+private theorem prEvent_realRun_eq_table [Fintype M]
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     Pr{let z ← realRun pke adversary ks msg}[z = msg] =
@@ -396,7 +396,7 @@ theorem prEvent_realRun_eq_table [Fintype M]
 
 omit [SampleableType M] in
 /-- `programmedRun` with the lazy random oracle replaced by a uniform eager table. -/
-theorem prEvent_programmedRun_eq_table [Fintype M] (p : M × SimState M C → Prop)
+private theorem prEvent_programmedRun_eq_table [Fintype M] (p : M × SimState M C → Prop)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (pk : PK) (msg : M) :
     Pr{let z ← programmedRun pke adversary pk msg}[p z] =
@@ -423,7 +423,7 @@ theorem prEvent_programmedRun_eq_table [Fintype M] (p : M × SimState M C → Pr
 
 omit [SampleableType M] [DecidableEq M] [DecidableEq C] [SampleableType R] in
 /-- `simBad` splits into the recorded challenge message and `decBad`. -/
-lemma simBad_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
+private lemma simBad_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
     simBad pke pk sk msg g s ↔ msg ∈ s.1 ∨ decBad pke pk sk msg g s := Iff.rfl
 
 /-- Decide `decBad` for the final simulation state by reading the random oracle. It reads at each
@@ -452,7 +452,7 @@ not recorded before it. -/
 
 omit [SampleableType M] [SampleableType R] in
 /-- `decBadB` decides `decBad`. -/
-lemma decBadB_eq_true_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
+private lemma decBadB_eq_true_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
     decBadB pke pk sk msg g s = true ↔ decBad pke pk sk msg g s := by
   simp only [decBadB, decBad, Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq]
   refine or_congr Iff.rfl (exists_congr fun e => and_congr_right fun _ => ?_)
@@ -462,7 +462,7 @@ lemma decBadB_eq_true_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimSt
 
 omit [SampleableType M] [SampleableType R] in
 /-- Against `tableImpl g`, `badCheck` returns `decBadB` for the table `g`. -/
-lemma simulateQ_tableImpl_badCheck (g : M → R) (pk : PK) (sk : SK) (msg : M)
+private lemma simulateQ_tableImpl_badCheck (g : M → R) (pk : PK) (sk : SK) (msg : M)
     (s : SimState M C) :
     simulateQ (tableImpl g) (badCheck pke pk sk msg s) = pure (decBadB pke pk sk msg g s) := by
   rw [badCheck, simulateQ_bind,
@@ -502,7 +502,7 @@ and challenge message `msg`. -/
 
 omit [SampleableType M] in
 /-- `badRun` with the lazy random oracle replaced by a uniform eager table. -/
-theorem prEvent_badRun_eq_table [Fintype M]
+private theorem prEvent_badRun_eq_table [Fintype M]
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     Pr{let b ← badRun pke adversary ks msg}[b = true] =
@@ -528,7 +528,7 @@ theorem prEvent_badRun_eq_table [Fintype M]
   rfl
 
 /-- The game hop for a fixed key pair and challenge message. -/
-theorem prEvent_realRun_le_add
+private theorem prEvent_realRun_le_add
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     Pr{let z ← realRun pke adversary ks msg}[z = msg] ≤
