@@ -6,14 +6,16 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
-# Distinct reads across a bind and a private coin
+# Distinct reads across a bind, a private coin and an adaptive stop
 
 The prefix reads the first cell. The suffix reads both cells. Starting the suffix
 from an empty cache would charge three cells for a two-cell table.
+A separate reader stops at the first match. Enumerating its final caches checks
+that the collision bound obtained from its polynomial is exact.
 -/
 
 public section
@@ -77,10 +79,95 @@ theorem burstLaw :
     occupiedPolynomialFrom_pure, mul_one, C_mul_X_pow_eq_monomial]
   simp [Finset.filter_insert, Finset.filter_singleton, one_div]
 
-example :
-    Pr{let z ← (simulateQ cells.romImpl burst).run ∅}[CacheHasCollision z.2] ≤
-      (2 : ℝ≥0∞)⁻¹ / 8 := by
-  simpa [burstLaw, eval_monomial, hasseDeriv_C 2 _ (by decide)] using
-    prEvent_romImpl_collision_le_hasseDeriv burst
+/-! ## Exact coefficients and collision bounds -/
+
+example : occupiedCoeffsFrom burst ∅ = [1 / 2, 0, 1 / 2] := by decide +kernel
+
+example : Pr{let z ← (simulateQ cells.romImpl burst).run ∅}[CacheHasCollision z.2] ≤
+    (1 : ℝ≥0∞) / 16 := by
+  simpa using prEvent_romImpl_collision_le_of_occupiedMoment burst 1 16 (by decide +kernel)
+
+-- The list includes zeros up to the size of the domain even for an infinite result type.
+example : occupiedCoeffsFrom (pure id : Reader (ℕ → ℕ)) ∅ = [1, 0, 0] := by decide +kernel
+
+-- Starting with the first cell populated leaves one new key.
+example : occupiedCoeffsFrom repeatFirst (QueryCache.cacheQuery ∅ false 7) = [0, 1, 0] := by
+  decide +kernel
+
+example : occupiedMomentFrom repeatFirst ∅ 3 = 0 := by decide +kernel
+
+abbrev table := Fin 3 →ₒ Fin 8
+
+def readKey (d : Fin 3) : OracleComp (unifSpec + table) (Fin 8) :=
+  liftM ((unifSpec + table).query (.inr d))
+
+-- A match stops the program before it can populate the third cell.
+def stopAtMatch : OracleComp (unifSpec + table) Unit := do
+  let a ← readKey 0
+  let b ← readKey 1
+  if a = b then return ()
+  let _ ← readKey 2
+
+theorem stopCoeffs : occupiedCoeffsFrom stopAtMatch ∅ = [0, 0, 1 / 8, 7 / 8] := by
+  decide +kernel
+
+example : occupiedPolynomial stopAtMatch = ofCoeffList [0, 0, 1 / 8, 7 / 8] := by
+  rw [← occupiedPolynomialFrom_empty, occupiedPolynomialFrom_eq_ofCoeffList, stopCoeffs]
+  norm_num [NNRat.cast_div, ENNReal.coe_div]
+
+example : occupiedMomentFrom stopAtMatch ∅ 2 = 11 / 4 := by decide +kernel
+
+example : Pr{let z ← (simulateQ table.romImpl stopAtMatch).run ∅}[CacheHasCollision z.2] ≤
+    (11 : ℝ≥0∞) / 32 :=
+  prEvent_romImpl_collision_le_of_occupiedMoment stopAtMatch 11 32 (by decide +kernel)
+
+-- Two caches of the same size give different costs depending on the stored replies.
+private def twoKeys (u : Fin 8) : table.QueryCache :=
+  ((∅ : table.QueryCache).cacheQuery 0 5).cacheQuery 1 u
+
+example : occupiedCoeffsFrom stopAtMatch (twoKeys 5) = [1, 0, 0, 0] := by decide +kernel
+
+example : occupiedCoeffsFrom stopAtMatch (twoKeys 6) = [0, 1, 0, 0] := by decide +kernel
+
+-- Always filling the third cell gives a larger pair bound of 3 / 8.
+def allThree : OracleComp (unifSpec + table) Unit := do
+  let _ ← readKey 0
+  let _ ← readKey 1
+  let _ ← readKey 2
+
+example : occupiedMomentFrom allThree ∅ 2 = 3 := by decide +kernel
+
+-- Independently check the event on the final cache.
+private def collision (z : Unit × table.QueryCache) : Bool :=
+  decide (∃ i j : Fin 3, i ≠ j ∧ (z.2 i).isSome ∧ z.2 i = z.2 j)
+
+private theorem collision_iff (z : Unit × table.QueryCache) :
+    collision z = true ↔ CacheHasCollision z.2 := by
+  rw [collision, decide_eq_true_iff]
+  constructor
+  · rintro ⟨i, j, hij, hi, he⟩
+    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hi
+    exact ⟨i, j, u, u, hij, hu, he.symm.trans hu, HEq.rfl⟩
+  · rintro ⟨i, j, u, v, hij, hi, hj, he⟩
+    exact ⟨i, j, hij, by simp [hi], by rw [hi, hj, eq_of_heq he]⟩
+
+private theorem exactRisk (p : OracleComp (unifSpec + table) Unit)
+    (h : (simulateQ (FinRatPMF.finRatImpl (spec := unifSpec))
+      (collision <$> (simulateQ table.romImpl p).run ∅)).prob true = 11 / 32) :
+    Pr{let z ← (simulateQ table.romImpl p).run ∅}[CacheHasCollision z.2] = (11 : ℝ≥0∞) / 32 := by
+  let m := (simulateQ table.romImpl p).run ∅
+  simp_rw [← collision_iff]
+  rw [← prEvent_map m collision (· = true), ← FinRatPMF.finRatImpl.prEvent_simulateQ,
+    prEvent_eq_evalDist_singleton, FinRatPMF.Raw.evalDist_apply_singleton_eq_prob, h]
+  norm_num [NNRat.cast_div, ENNReal.coe_div]
+
+-- Both readers have the same collision probability. Only the stopped bound is tight.
+example : Pr{let z ← (simulateQ table.romImpl stopAtMatch).run ∅}[CacheHasCollision z.2] =
+    (11 : ℝ≥0∞) / 32 :=
+  exactRisk stopAtMatch (by decide +kernel)
+
+example : Pr{let z ← (simulateQ table.romImpl allThree).run ∅}[CacheHasCollision z.2] =
+    (11 : ℝ≥0∞) / 32 :=
+  exactRisk allThree (by decide +kernel)
 
 end OccupiedPolynomialTest
