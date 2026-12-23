@@ -360,8 +360,8 @@ extern_lib leanfalcon pkg := do
 
 /-- Fails, naming each missing submodule, unless the sources of every native
 backend are checked out. The native test executables need it, so building one
-without the backends stops here with the command that fetches them, before
-any module is compiled, instead of at the link step with undefined symbols. -/
+without the backends fails here with the command that fetches them, before its
+root module is compiled, instead of at the link step with undefined symbols. -/
 target nativeBackends pkg : Unit := do
   let markers := #[("third_party/mlkem-native", mlkemFips202Header),
     ("third_party/mlkem-native", mlkemNativeSrc),
