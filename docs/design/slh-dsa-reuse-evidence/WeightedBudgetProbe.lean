@@ -6,14 +6,14 @@ Authors: Alexander Hicks
 
 module
 public import VCVio.OracleComp.QueryTracking.CostModel
-public import VCVio.OracleComp.QueryTracking.QueryBound
+public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
 # Weighted costs and adaptive resource tradeoffs
 
 Structural bounds control the weighted cost of free oracle programs. An adaptive client
 separates the maxima of two kinds of queries while retaining a smaller joint cost bound.
-The original cost facade supplies erasure and almost-sure interpretations.
+Erasing the cost recovers the original program.
 -/
 
 public section
@@ -23,36 +23,17 @@ namespace RefactorProbe
 
 /-- A structural weighted budget controls the same exact weighted observation. -/
 theorem weighted_of_structural {ι α : Type} {spec : OracleSpec ι}
-    (p : OracleComp spec α) (cm : CostModel spec Nat) (budget : Nat)
-    (h : IsQueryBound p budget (fun t b => cm.queryCost t ≤ b)
-      (fun t b => b - cm.queryCost t)) :
-    WorstCaseCostBound p cm budget := by
-  induction p using OracleComp.inductionOn generalizing budget with
-  | pure x => simp
-  | query_bind t next ih =>
-    rw [isQueryBound_query_bind_iff] at h
-    rw [worstCaseCostBound_query_bind_iff]
-    intro u z hz
-    have hr := (worstCaseCostBound_iff_support_bound _ _ _).mp
-      (ih u (budget - cm.queryCost t) (h.2 u)) z hz
-    omega
+    (p : OracleComp spec α) (c : ι → ℕ) (budget : ℕ)
+    (h : p.IsChargeBound c budget) : WorstCaseCostBound p c budget :=
+  worstCaseCostBound_of_isChargeBound h
 
 /-- A uniform per-query upper charge transports a structural total bound to weighted cost. -/
 theorem weighted_of_total {ι α : Type} {spec : OracleSpec ι}
-    (p : OracleComp spec α) (cm : CostModel spec Nat) (n cap : Nat)
-    (h : IsTotalQueryBound p n) (hc : ∀ t, cm.queryCost t ≤ cap) :
-    WorstCaseCostBound p cm (n * cap) := by
-  induction p using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t next ih =>
-    rw [isTotalQueryBound_query_bind_iff] at h
-    rw [worstCaseCostBound_query_bind_iff]
-    intro u z hz
-    have hr := (worstCaseCostBound_iff_support_bound _ _ _).mp (ih u (n - 1) (h.2 u)) z hz
-    have hn : n - 1 + 1 = n := by omega
-    calc cm.queryCost t + Multiplicative.toAdd z.2 ≤ cap + (n - 1) * cap := Nat.add_le_add (hc t) hr
-         _ = (n - 1 + 1) * cap := by simp [Nat.add_mul, Nat.add_comm]
-         _ = n * cap := by rw [hn]
+    (p : OracleComp spec α) (c : ι → ℕ) (n cap : ℕ)
+    (h : IsTotalQueryBound p n) (hc : ∀ t, c t ≤ cap) :
+    WorstCaseCostBound p c (n * cap) :=
+  worstCaseCostBound_of_isChargeBound
+    (isChargeBound_of_isTotalQueryBound h (allQueriesSatisfy_of_forall hc p))
 
 abbrev Spec : OracleSpec (Fin 3) := Fin 3 →ₒ Bool
 
@@ -68,15 +49,13 @@ def adaptive : OracleComp Spec Bool := do
     let _ ← ask 2
     ask 2
 
-def joint : CostModel Spec Nat := ⟨fun i => if i = 0 then 0 else 1⟩
-def hashOnly : CostModel Spec Nat := ⟨fun i => if i = 1 then 1 else 0⟩
-def signOnly : CostModel Spec Nat := ⟨fun i => if i = 2 then 1 else 0⟩
-def weighted : CostModel Spec Nat := ⟨fun i => if i = 0 then 0 else if i = 1 then 3 else 1⟩
+def joint : Spec.Domain → ℕ := fun i => if i = 0 then 0 else 1
+def hashOnly : Spec.Domain → ℕ := fun i => if i = 1 then 1 else 0
+def signOnly : Spec.Domain → ℕ := fun i => if i = 2 then 1 else 0
+def weighted : Spec.Domain → ℕ := fun i => if i = 0 then 0 else if i = 1 then 3 else 1
 
-theorem ask_total (i : Fin 3) : IsTotalQueryBound (ask i) 1 := by
-  change IsTotalQueryBound ((liftM (Spec.query i)) >>= pure) 1
-  rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩
+theorem ask_total (i : Fin 3) : IsTotalQueryBound (ask i) 1 :=
+  (isTotalQueryBound_query_iff _ _).mpr Nat.one_pos
 
 theorem adaptive_total : IsTotalQueryBound adaptive 3 := by
   simp only [adaptive, ask, isTotalQueryBound_query_bind_iff]
@@ -91,18 +70,15 @@ theorem adaptive_total : IsTotalQueryBound adaptive 3 := by
       exact ⟨by decide, fun _ => ask_total 1⟩
 
 theorem adaptive_joint : WorstCaseCostBound adaptive joint 2 := by
-  simp only [adaptive, ask, worstCaseCostBound_query_bind_iff]
-  intro b z hz
-  cases b <;> simp [joint, costDist, instrumentedRun,
-    QueryImpl.withAddCost, WriterT.run_bind, bind_assoc] at hz ⊢ <;> aesop
+  apply worstCaseCostBound_of_isChargeBound
+  rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_nat]
+  change IsQueryBound adaptive 2 (fun i b => joint i ≤ b) (fun i b => b - joint i)
+  simp [adaptive, ask, joint]
 
-theorem adaptive_weighted_structural : IsQueryBound adaptive 6
-    (fun t b => weighted.queryCost t ≤ b) (fun t b => b - weighted.queryCost t) := by
-  simp only [adaptive, ask, isQueryBound_query_bind_iff]
-  constructor
-  · decide
-  · intro b; cases b <;>
-      simp [weighted, isQueryBound_query_bind_iff, isQueryBound_query_iff]
+theorem adaptive_weighted_structural : adaptive.IsChargeBound weighted 6 := by
+  rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_nat]
+  change IsQueryBound adaptive 6 (fun i b => weighted i ≤ b) (fun i b => b - weighted i)
+  simp [adaptive, ask, weighted]
 
 theorem adaptive_weighted : WorstCaseCostBound adaptive weighted 6 :=
   weighted_of_structural _ _ _ adaptive_weighted_structural
@@ -155,12 +131,16 @@ theorem separate_sign_needs_two {n : Nat} (h : WorstCaseCostBound adaptive signO
 theorem adaptive_erasure : Prod.fst <$> costDist adaptive joint = adaptive :=
   fst_map_costDist _ _
 
-theorem adaptive_joint_ae [AnswerMeasure Spec] :
+theorem adaptive_joint_ae (law : AnswerMeasure Spec) :
+    letI := law
     AddWriterT.AECostAtMost (instrumentedRun adaptive joint) 2 :=
-  AddWriterT.aeCostAtMost_of_pathwiseCostAtMost adaptive_joint (by measurability)
+  AddWriterT.aeCostAtMost_of_pathwiseCostAtMost
+    ((worstCaseCostBound_iff_pathwiseCostAtMost _ _ _).mp adaptive_joint) (by measurability)
 
-theorem adaptive_joint_p1 [UniformAnswerMeasure Spec] :
+theorem adaptive_joint_p1 (law : UniformAnswerMeasure Spec) :
+    letI := law
     Pr{let result ← costDist adaptive joint}[Multiplicative.toAdd result.2 ≤ 2] = 1 := by
+  let := law
   exact prEvent_eq_one_of_forall_mem_support _ _
     ((worstCaseCostBound_iff_support_bound _ _ _).mp adaptive_joint)
 
