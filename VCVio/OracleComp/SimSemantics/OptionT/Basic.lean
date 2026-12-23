@@ -73,9 +73,8 @@ and with `my'` on `some`. -/
 lemma simulateQ_optionT_bind_run
     (mx : OptionT (OracleComp spec) α) (f : α → OptionT (OracleComp spec) β) :
     simulateQ impl (mx >>= f).run =
-    (simulateQ impl mx.run >>= fun a => simulateQ impl (f a).run : OptionT n β) := by
-  rw [OptionT.run_bind, Option.elimM, simulateQ_bind]
-  exact bind_congr fun x => by cases x <;> simp
+    (simulateQ impl mx.run >>= fun a => simulateQ impl (f a).run : OptionT n β) :=
+  (OptionT.mapHom (simulateQ' impl)).mmap_bind mx f
 
 /-- `simulateQ` distributes through `OptionT.bind`, stated via `Option.elimM`. -/
 lemma simulateQ_optionT_bind_elimM
@@ -99,11 +98,6 @@ lemma simulateQ_optionT_bind
       (OptionT.lift (simulateQ impl comp) : OptionT n α) := by
   simp only [OptionT.lift, OptionT.mk, simulateQ_bind, simulateQ_pure]
 
-/-- `simulateQ impl` as a monad morphism between the `OptionT` monads. -/
-private theorem simulateQ_optionT_isMonadHom :
-    Cslib.IsMonadHom (OptionT (OracleComp spec)) (OptionT n) (fun {_} mx ↦ simulateQ impl mx) :=
-  .mk' (simulateQ_optionT_pure impl) (simulateQ_optionT_bind impl)
-
 /-! ## `mapM` over `OptionT`
 
 When every step of a `mapM` resolves to `pure (some _)` under `simulateQ`,
@@ -120,7 +114,7 @@ lemma simulateQ_optionT_list_mapM_pure
     simulateQ impl ((l.mapM f : OptionT (OracleComp spec) (List β)) :
       OracleComp spec (Option (List β))) =
     (pure (some (l.map g)) : n (Option (List β))) := by
-  refine ((simulateQ_optionT_isMonadHom impl).map_listMapM f l).trans ?_
+  refine ((OptionT.mapHom (simulateQ' impl)).mmap_mapM f l).trans ?_
   exact (congrArg (l.mapM (m := OptionT n) ·) (funext hfg)).trans List.mapM_pure
 
 /-- `simulateQ` over `Vector.mapM` in `OptionT`: when each step is `pure (some (g x))`
@@ -132,16 +126,12 @@ lemma simulateQ_optionT_vector_mapM_pure {k : ℕ}
     simulateQ impl ((xs.mapM f : OptionT (OracleComp spec) (Vector β k)) :
       OracleComp spec (Option (Vector β k))) =
     (pure (some (xs.map g)) : n (Option (Vector β k))) := by
-  have hF := simulateQ_optionT_isMonadHom impl
-  refine (map_inj_right (m := OptionT n) fun h ↦ Vector.toArray_inj.mp h).mp ?_
-  calc Vector.toArray <$> (simulateQ impl (xs.mapM f) : OptionT n (Vector β k))
-      = List.toArray <$> (simulateQ impl (xs.toList.mapM f) : OptionT n (List β)) := by
-        rw [← hF.map_map, Vector.toArray_mapM, Array.mapM_eq_mapM_toList, hF.map_map]
-        rfl
-    _ = List.toArray <$> (pure (xs.toList.map g) : OptionT n (List β)) :=
-        congrArg (List.toArray <$> ·) (simulateQ_optionT_list_mapM_pure impl f g xs.toList hfg)
-    _ = Vector.toArray <$> (pure (xs.map g) : OptionT n (Vector β k)) := by
-        simp only [map_pure]; congr 1; grind
+  let F := OptionT.mapHom (simulateQ' impl)
+  have hF (x : α) : F (f x) = pure (g x) := hfg x
+  change F (xs.mapM f) = pure (xs.map g)
+  apply Vector.map_toArray_inj.mp
+  rw [← F.mmap_map, Vector.toArray_mapM, Array.mapM_eq_mapM_toList, F.mmap_map, F.mmap_mapM]
+  simp [hF, ← Array.toList_map]
 
 /-! ## `forIn` over `OptionT`
 
@@ -157,7 +147,7 @@ lemma simulateQ_optionT_list_forIn (xs : List α) (init : β)
         OracleComp spec (Option β))
       = ((forIn xs init (fun a b => simulateQ impl (body a b)) : OptionT n β) :
         n (Option β)) :=
-  (simulateQ_optionT_isMonadHom impl).map_listForIn xs init body
+  (OptionT.mapHom (simulateQ' impl)).mmap_forIn xs init body
 
 /-- If under `simulateQ` each loop body yields the accumulator unchanged when its condition
 `cond a` holds and fails otherwise, the whole `OptionT`-monadic `forIn` yields `init` when every
