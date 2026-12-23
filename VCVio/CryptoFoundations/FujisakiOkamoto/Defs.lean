@@ -93,15 +93,16 @@ variable {M PK SK R C : Type}
 
 section Correct
 
-variable [DecidableEq M] [SampleableType R]
+variable [SampleableType R]
 
 /-- `delta`-correctness of Hofheinz, Hövelmanns and Kiltz (HHK17, §2.1). On average over the key
 pair, the honest encryption of the worst plaintext under uniform coins fails to decrypt to that
 plaintext with probability at most `delta`.
 
-The maximum over plaintexts sits inside the expectation over key pairs, so a plaintext chosen
-after seeing the public key fails with probability at most `delta` on average. It implies the
-weaker `deltaCorrectPerMessage` (`deltaCorrect.perMessage`). -/
+The supremum over plaintexts, a maximum when `M` is finite, sits inside the expectation over key
+pairs. So a plaintext computed from both keys fails with probability at most `delta`
+(`deltaCorrect.prEvent_decrypt_ne_le`). It implies the weaker `deltaCorrectPerMessage`
+(`deltaCorrect.perMessage`). -/
 def deltaCorrect (delta : ℝ≥0∞) : Prop :=
   let : MeasurableSpace (PK × SK) := ⊤
   ∫⁻ ks, ⨆ msg : M, Pr{let r ← $ᵗ R}[pke.decrypt ks.2 (pke.encrypt ks.1 msg r) ≠ some msg]
@@ -112,7 +113,7 @@ correctness experiment on `msg` occurs with probability at most `delta`.
 
 The plaintext is fixed before key generation, so this is weaker than `deltaCorrect`. It suffices
 for bounds that encrypt a plaintext chosen independently of the key pair. -/
-def deltaCorrectPerMessage (delta : ℝ≥0∞) : Prop :=
+def deltaCorrectPerMessage [DecidableEq M] (delta : ℝ≥0∞) : Prop :=
   ∀ msg : M, 𝒟[do
     let (pk, sk) ← pke.keygen
     let r ← ($ᵗ R)
@@ -120,17 +121,24 @@ def deltaCorrectPerMessage (delta : ℝ≥0∞) : Prop :=
     let msg' := pke.decrypt sk c
     pure (decide (msg' = some msg))] {false} ≤ delta
 
-/-- `delta`-correctness implies per-message `delta`-correctness: for a fixed plaintext, the
-failure probability at each key pair is at most the maximum over plaintexts. -/
-theorem deltaCorrect.perMessage {delta : ℝ≥0∞} (h : pke.deltaCorrect delta) :
-    pke.deltaCorrectPerMessage delta := by
-  intro msg
+variable {pke} in
+/-- **HHK17, Figure 2 (game COR).** For a `delta`-correct scheme, a plaintext computed from the
+public and secret keys fails to decrypt with probability at most `delta`. -/
+theorem deltaCorrect.prEvent_decrypt_ne_le {delta : ℝ≥0∞} (h : pke.deltaCorrect delta)
+    (choose : PK × SK → ProbComp M) :
+    Pr{let ks ← pke.keygen; let msg ← choose ks; let r ← $ᵗ R}[
+      pke.decrypt ks.2 (pke.encrypt ks.1 msg r) ≠ some msg] ≤ delta := by
   let : MeasurableSpace (PK × SK) := ⊤
   refine le_trans ?_ h
-  rw [← prEvent_eq_evalDist_singleton]
-  simp only [prEvent_norm, decide_eq_false_iff_not]
   rw [prEvent_bind_of_discrete]
-  exact lintegral_mono fun ks => le_iSup_of_le msg le_rfl
+  exact lintegral_mono fun ks => prEvent_bind_le fun msg => le_iSup_of_le msg le_rfl
+
+/-- `delta`-correctness implies per-message `delta`-correctness, the case of a plaintext that does
+not depend on the keys. -/
+theorem deltaCorrect.perMessage [DecidableEq M] {delta : ℝ≥0∞} (h : pke.deltaCorrect delta) :
+    pke.deltaCorrectPerMessage delta := fun msg => by
+  rw [← prEvent_eq_evalDist_singleton]
+  simpa [prEvent_norm] using h.prEvent_decrypt_ne_le fun _ => pure msg
 
 end Correct
 

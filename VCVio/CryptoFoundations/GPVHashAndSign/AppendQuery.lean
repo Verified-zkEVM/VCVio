@@ -135,10 +135,10 @@ theorem signHashQueryBound_appendForgeQuery
   constructor
   · refine Nat.add_zero qSign ▸ OracleComp.isQueryBoundP_bind hSign fun out _ => ?_
     rw [OracleComp.isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inl (by simp), fun _ => trivial⟩
+    exact ⟨Or.inl (by simp), fun _ => OracleComp.isQueryBoundP_pure _ _ _⟩
   · refine OracleComp.isQueryBoundP_bind hHash fun out _ => ?_
     rw [OracleComp.isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inr Nat.one_pos, fun _ => trivial⟩
+    exact ⟨Or.inr Nat.one_pos, fun _ => OracleComp.isQueryBoundP_pure _ _ _⟩
 
 /-! ## The compiled adversary forges on a queried point -/
 

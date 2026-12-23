@@ -34,9 +34,9 @@ Several handlers in `QueryTracking/` are these transformers with a fixed trace f
 
 * `QueryImpl.withCost` (in `CountingOracle/Core.lean`) is `withTraceBefore`
   (`QueryImpl.withCost_eq_withTraceBefore`). The handlers built from `withCost` are therefore
-  instances too: `QueryImpl.withCounting` and the oracles `costOracle` and
-  `OracleSpec.countingOracle` (in `CountingOracle/Core.lean`), `QueryImpl.withAddCost` and
-  `QueryImpl.withUnitCost` (in `WriterCost.lean`), and `addCostOracle` (in `CostModel.lean`).
+  instances too: `QueryImpl.withAddCost`, `QueryImpl.withCounting` and the oracles `costOracle` and
+  `OracleSpec.countingOracle` (in `CountingOracle/Core.lean`), `QueryImpl.withUnitCost` (in
+  `WriterCost.lean`), and `addCostOracle` (in `CostModel.lean`).
 * `QueryImpl.withLogging` (in `LoggingOracle/Core.lean`) is `withTraceAppend` with the trace
   `fun t u => [⟨t, u⟩]` (`QueryImpl.withLogging_eq_withTraceAppend`). Through it,
   `OracleSpec.loggingOracle` and `OracleComp.withQueryLog` are also instances.

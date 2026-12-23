@@ -93,6 +93,7 @@ theorem virtualize_budget :
         (fun i => isGroupOp i = true) 0 := by
   intro A
   have hb : IsQueryBoundP A (fun i => isGroupOp i = true) 1 := by
+    rw [isQueryBoundP_def]
     refine ⟨?_, fun _ => ⟨?_, fun _ => trivial⟩⟩
     · change (¬ true = true) ∨ 0 < 1
       decide
@@ -100,6 +101,7 @@ theorem virtualize_budget :
       decide
   refine ⟨isQueryBoundP_virtualize _ hb _, fun h => ?_⟩
   rw [virtualize_program] at h
+  rw [isQueryBoundP_def] at h
   have h₀ : (¬ true = true) ∨ 0 < 0 := h.1
   exact absurd h₀ (by decide)
 

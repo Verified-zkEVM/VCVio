@@ -25,6 +25,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 public import ToMathlib.Control.StateT
 import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
+import VCVio.OracleComp.QueryTracking.LoggingOracle.Run
 
 /-!
 # Deterministic MAC from a PRF
@@ -155,40 +156,8 @@ private theorem snd_eq_eval_of_mem_log_runWithTaggingOracle [DecidableEq R] (prf
     (k : K)
     {α : Type} (oa : OracleComp (unifSpec + (D →ₒ R)) α) {z : α × QueryLog (D →ₒ R)}
     (hz : z ∈ support ((prf.toMacAlg).runWithTaggingOracle k oa)) :
-    ∀ e ∈ z.2, e.2 = prf.eval k e.1 := by
-  induction oa using OracleComp.inductionOn generalizing z with
-  | pure x =>
-    simp only [MacAlg.runWithTaggingOracle_def, simulateQ_pure, WriterT.run_pure', support_pure,
-      Set.mem_singleton_iff] at hz
-    subst hz
-    simp
-  | query_bind t f ih =>
-    cases t with
-    | inl n =>
-      rw [MacAlg.runWithTaggingOracle_def, QueryImpl.passthrough_add,
-        QueryImpl.simulateQ_add_query_bind_left] at hz
-      simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply,
-        WriterT.run_bind', mem_support_bind_iff, support_map, Set.mem_image] at hz
-      obtain ⟨⟨u, w⟩, hu, z', hz', rfl⟩ := hz
-      simp only [WriterT.run_liftM, support_map, Set.mem_image, Prod.mk.injEq] at hu
-      obtain ⟨_, _, _, rfl⟩ := hu
-      intro e he
-      exact ih u hz' e (by simpa using he)
-    | inr d =>
-      rw [MacAlg.runWithTaggingOracle_def, QueryImpl.passthrough_add,
-        QueryImpl.simulateQ_add_query_bind_right] at hz
-      simp only [WriterT.run_bind', mem_support_bind_iff, support_map, Set.mem_image] at hz
-      obtain ⟨⟨u, w⟩, hu, z', hz', rfl⟩ := hz
-      simp only [MacAlg.taggingOracle, toMacAlg, QueryImpl.withLogging_apply, bind_pure_comp,
-        WriterT.run_bind, WriterT.run_liftM, List.empty_eq, map_pure, WriterT.run_map,
-        WriterT.run_tell, List.nil_append, MonadAttach.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
-      intro e he
-      simp only [Prod.map_snd, List.singleton_append, List.mem_cons] at he
-      rcases he with rfl | he
-      · rfl
-      · exact ih _ hz' e he
+    ∀ e ∈ z.2, e.2 = prf.eval k e.1 := fun e he => by
+  simpa [toMacAlg] using mem_support_of_mem_log_runWithLoggedOracle _ oa hz he
 
 variable [DecidableEq D]
 

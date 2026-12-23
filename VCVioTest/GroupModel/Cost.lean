@@ -41,6 +41,7 @@ theorem three_operations (tbl : Tbl (fun _ : Unit => ZMod 7)) :
   refine ⟨?_, ?_, ?_⟩
   · simp [isGroupOp, Query.isOp]
   · intro h
+    rw [isQueryBoundP_def] at h
     have bad := ((((h.2 (0 : Handle)).2 false).2 (0 : Handle)).2 false).1
     change (¬ true = true) ∨ 0 < 0 at bad
     simp only [not_true_eq_false, Nat.lt_irrefl, or_self] at bad
@@ -65,7 +66,8 @@ theorem equality_only (tbl : Tbl (fun _ : Unit => ZMod 7)) :
       ∀ z ∈ support (runGen M (fun _ => id) oa tbl), z.2 = tbl := by
   dsimp only
   constructor
-  · exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
+  · apply (isQueryBoundP_def (spec := genSpec (ZMod 7) groupSig) _ _ _).2
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
       ⟨by decide, fun _ => trivial⟩⟩⟩
   · intro z hz
     simpa [runGen, run, impl, StateT.run] using

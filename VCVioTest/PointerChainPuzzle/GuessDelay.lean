@@ -108,7 +108,7 @@ def constAdv : TimeLockPuzzle.Adversary (oracleSpec 2 S L Salt Salt) (Puzzle 2 S
 
 /-- The constant adversary makes no queries. -/
 lemma constAdv_isQueryBound (b : ℕ × ℕ) : constAdv.IsQueryBound 0 b :=
-  ⟨trivial, fun _ _ => isOnlineQueryBound_pure _ _⟩
+  ⟨OracleComp.isQueryBoundP_pure _ _ _, fun _ _ => isOnlineQueryBound_pure _ _⟩
 
 /-- The constant adversary, guessing its state once and its successor once. -/
 def twoGuessAdv : TimeLockPuzzle.TwoPhaseAdversary unifSpec (oracleSpec 2 S L Salt Salt)
