@@ -76,7 +76,7 @@ def weighted : CostModel Spec Nat := ⟨fun i => if i = 0 then 0 else if i = 1 t
 theorem ask_total (i : Fin 3) : IsTotalQueryBound (ask i) 1 := by
   change IsTotalQueryBound ((liftM (Spec.query i)) >>= pure) 1
   rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by decide, fun _ => trivial⟩
+  exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩
 
 theorem adaptive_total : IsTotalQueryBound adaptive 3 := by
   simp only [adaptive, ask, isTotalQueryBound_query_bind_iff]

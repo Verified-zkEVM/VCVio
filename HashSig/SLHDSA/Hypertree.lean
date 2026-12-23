@@ -263,7 +263,8 @@ by
   simpa using isTotalQueryBound_bind (n₂ := 0)
     (xmssSignM_isTotalQueryBound core msg sk pk (htAdrs adrs idxTree) idxLeaf)
     (fun sig => show IsTotalQueryBound
-      (pure (HtSigCore.singleLayer hd sig) : OracleComp (publicHashSpec core) _) 0 from trivial)
+      (pure (HtSigCore.singleLayer hd sig) : OracleComp (publicHashSpec core) _) 0 from
+        isTotalQueryBound_pure _ _)
 
 /-- Hypertree root recovery inherits the complementary WOTS+ and supplied-path budget. -/
 theorem htPkFromSigM_isTotalQueryBound (core : CorePrimitives p) (hd : p.d = 1)
@@ -290,7 +291,8 @@ theorem htVerifyM_isTotalQueryBound (core : CorePrimitives p) (hd : p.d = 1)
   have hbound := isTotalQueryBound_bind
     (htPkFromSigM_isTotalQueryBound core hd msg sig pk adrs idxTree idxLeaf) fun recovered =>
       show IsTotalQueryBound
-        (pure (decide (recovered = pkRoot)) : OracleComp (publicHashSpec core) Bool) 0 from trivial
+        (pure (decide (recovered = pkRoot)) : OracleComp (publicHashSpec core) Bool) 0 from
+          isTotalQueryBound_pure _ _
   simpa [htVerifyM] using hbound
 
 /-! ### Pure deterministic interpretations -/

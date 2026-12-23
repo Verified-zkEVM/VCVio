@@ -162,7 +162,7 @@ lemma hidingImpl₁_step_totalBound (s : S) (ms : M × S)
         (show IsTotalQueryBound
             (pure (u, (cache, cnt)) :
               OracleComp (CMOracle M S C) (C × (QueryCache (CMOracle M S C) × ℕ))) 1 from
-          trivial)
+          isTotalQueryBound_pure _ _)
   | none =>
       simpa [hidingImpl₁, hcache, StateT.run_bind, StateT.run_get, monad_norm,
         StateT.run_set, StateT.run_pure, OracleComp.liftM_run_StateT, MonadLift.monadLift]
@@ -174,7 +174,7 @@ lemma hidingImpl₁_step_totalBound (s : S) (ms : M × S)
                   if ms.2 == s then cnt + 1 else cnt)))
               1 from by
             rw [isTotalQueryBound_query_bind_iff]
-            exact ⟨Nat.one_pos, fun _ => trivial⟩)
+            exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩)
 
 lemma hidingImplCountAll_step_totalBound (ms : M × S)
     (st : QueryCache (CMOracle M S C) × (S → ℕ)) :
@@ -187,7 +187,7 @@ lemma hidingImplCountAll_step_totalBound (ms : M × S)
             (pure (u, (cache, counts)) :
               OracleComp (CMOracle M S C)
                 (C × (QueryCache (CMOracle M S C) × (S → ℕ)))) 1 from
-          trivial)
+          isTotalQueryBound_pure _ _)
   | none =>
       simpa [hidingImplCountAll, hcache, StateT.run_bind, StateT.run_get, monad_norm,
         StateT.run_set, StateT.run_pure, OracleComp.liftM_run_StateT, MonadLift.monadLift]
@@ -199,7 +199,7 @@ lemma hidingImplCountAll_step_totalBound (ms : M × S)
                   Function.update counts ms.2 (counts ms.2 + 1))))
               1 from by
             rw [isTotalQueryBound_query_bind_iff]
-            exact ⟨Nat.one_pos, fun _ => trivial⟩)
+            exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩)
 
 /-- Single-step projection: projecting `hidingImplCountAll` to one salt counter
 recovers `hidingImpl₁ s`. -/

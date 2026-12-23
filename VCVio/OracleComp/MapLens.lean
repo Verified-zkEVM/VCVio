@@ -437,18 +437,20 @@ theorem isQueryBound_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
   PFunctor.FreeM.isRollBound_mapLens_iff l hl
 
 /-- Transport along a lens preserves a total query bound. This is PolyFun's
-`isTotalRollBound_mapLens`. -/
+`IsChargeBound.mapLens` for a constant unit charge. -/
 theorem IsTotalQueryBound.mapLens (l : Lens spec.toPFunctor spec'.toPFunctor)
     {oa : OracleComp spec α} {n : ℕ} (h : oa.IsTotalQueryBound n) :
-    (oa.mapLens l).IsTotalQueryBound n :=
-  PFunctor.FreeM.isTotalRollBound_mapLens l oa h
+    (oa.mapLens l).IsTotalQueryBound n := by
+  rw [isTotalQueryBound_iff_isChargeBound] at h ⊢
+  exact PFunctor.FreeM.IsChargeBound.mapLens l h
 
 /-- When each answer map `l.toFunB t` is surjective, the total query bounds of `oa` and
 `oa.mapLens l` agree. -/
 theorem isTotalQueryBound_mapLens_iff (l : Lens spec.toPFunctor spec'.toPFunctor)
     (hl : ∀ t, Function.Surjective (l.toFunB t)) {oa : OracleComp spec α} {n : ℕ} :
-    (oa.mapLens l).IsTotalQueryBound n ↔ oa.IsTotalQueryBound n :=
-  isQueryBound_mapLens_iff l hl
+    (oa.mapLens l).IsTotalQueryBound n ↔ oa.IsTotalQueryBound n := by
+  rw [isTotalQueryBound_iff_isChargeBound, isTotalQueryBound_iff_isChargeBound]
+  exact PFunctor.FreeM.isChargeBound_mapLens_iff l hl
 
 /-- A bound on the queries satisfying `p ∘ l.toFunA` bounds the queries of the transported
 computation satisfying `p`. This is PolyFun's `IsChargeBound.mapLens` at the charge that counts

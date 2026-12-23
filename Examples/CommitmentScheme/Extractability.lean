@@ -314,7 +314,7 @@ private lemma extractability_rest_noCollision_le_inv {t : ℕ} [Inhabited M] [In
     apply isTotalQueryBound_bind (A.openBound aux)
     intro ⟨m, s⟩
     rw [isTotalQueryBound_query_bind_iff]
-    exact ⟨Nat.one_pos, fun _ => trivial⟩
+    exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩
   calc
     Pr{let z ← (simulateQ cachingOracle (extractabilityRestOa A cm aux tr)).run
            cache₁}[z.1 = true]

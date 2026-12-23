@@ -220,7 +220,7 @@ theorem isTotalQueryBound_linkedRedirect (t : (publicHashSpec (shakeCore vp)).Do
       (f : (publicHashSpec (shakeCore vp)).Range t' → β) :
       IsTotalQueryBound (f <$> (query t' : OracleComp (publicHashSpec (shakeCore vp)) _)) 1 := by
     rw [map_eq_bind_pure_comp]
-    exact isTotalQueryBound_query_bind_iff.2 ⟨Nat.one_pos, fun _ => trivial⟩
+    exact isTotalQueryBound_query_bind_iff.2 ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩
   by_cases h : IsLinked vp pk t
   · rcases t with ⟨s, k, _ | ⟨r, rest⟩⟩ | _
     · exact h.elim

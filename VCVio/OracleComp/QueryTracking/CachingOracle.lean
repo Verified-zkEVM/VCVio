@@ -427,10 +427,10 @@ lemma isTotalQueryBound_run_withCaching
   cases hcache : cache t with
   | none =>
       rw [withCaching_run_none _ hcache]
-      exact (OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr h
+      exact (OracleComp.isTotalQueryBound_map_iff _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isTotalQueryBound_pure _ _
 
 lemma isPerIndexQueryBound_run_withCaching
     (so : QueryImpl spec (OracleComp spec)) (t : spec.Domain) {qb : ι → ℕ}
@@ -442,7 +442,7 @@ lemma isPerIndexQueryBound_run_withCaching
       exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isPerIndexQueryBound_pure _ _
 
 end QueryBound
 
@@ -557,7 +557,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     (h : OracleComp.IsTotalQueryBound oa n) (cache : spec₀.QueryCache) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.cachingOracle oa).run cache) n :=
   OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.id' spec₀) h
-    (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) cache
+    (fun t => (OracleComp.isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) cache
 
 /-- If `oa` makes at most `n` queries satisfying `p`, then
 `(simulateQ spec₀.cachingOracle oa).run cache` makes at most `n` queries satisfying `p`. -/

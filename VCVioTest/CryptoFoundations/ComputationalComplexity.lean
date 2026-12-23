@@ -103,6 +103,7 @@ example {ι : ℕ → Type u} {spec : (n : ℕ) → OracleSpec.{u, u} (ι n)} {�
       ∀ n x, FreeM.expectedQueryCount (program n x).toFreeM ≤ (bound ⟨n, x⟩ : ℝ≥0∞) := by
   obtain ⟨bound, hpoly, hbound⟩ := h.exists_isTotalQueryBound
   exact ⟨bound, hpoly, fun n x =>
-    FreeM.expectedQueryCount_le_of_isTotalRollBound _ (hbound n x trivial)⟩
+    FreeM.expectedQueryCount_le_of_isTotalRollBound _
+      ((OracleComp.isTotalQueryBound_iff_isRollBound _ _).mp (hbound n x trivial))⟩
 
 end VCVioTest.ComputationalComplexity

@@ -5,6 +5,7 @@ Authors: Devon Tuma, Quang Dao
 -/
 
 module
+public import PolyFun.PFunctor.Handler.Charge
 public import VCVio.OracleComp.QueryTracking.Structures
 public import VCVio.OracleComp.QueryTracking.Tracing.Core
 
@@ -204,6 +205,13 @@ total cost with `(simulateQ (impl.withAddCost costFn) oa).runAdd : m (α × ω)`
     QueryImpl spec (AddWriterT ω m) :=
   QueryImpl.withCost (spec := spec) (m := m) impl
     (fun t ↦ Multiplicative.ofAdd (costFn t))
+
+/-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
+writes its charge before the implementation runs. -/
+theorem withAddCost_eq_withChargeW [LawfulMonad m] {ω : Type u} [AddMonoid ω]
+    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
+    impl.withAddCost costFn = ofHandler (impl.toHandler.withChargeW costFn) :=
+  congrArg ofHandler (PFunctor.Handler.withChargeW_eq_withTraceBefore impl.toHandler costFn).symm
 
 end QueryImpl
 

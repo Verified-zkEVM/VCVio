@@ -129,7 +129,7 @@ theorem SequentialCommitter.runCommitments_isTotalQueryBound_schedule
   induction rounds with
   | zero =>
       intro firstRound privateState extractorState
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ rounds ih =>
       intro firstRound privateState extractorState
       simp only [SequentialCommitter.runCommitments, commitmentQueryBudget]

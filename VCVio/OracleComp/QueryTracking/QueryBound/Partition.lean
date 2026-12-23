@@ -37,7 +37,7 @@ theorem isTotalQueryBound_of_partition (program : OracleComp spec α)
     (hleft : IsQueryBoundP program p left) (hright : IsQueryBoundP program q right) :
     IsTotalQueryBound program (left + right) := by
   induction program using OracleComp.inductionOn generalizing left right with
-  | pure value => trivial
+  | pure value => exact isTotalQueryBound_pure _ _
   | query_bind a next ih =>
       rw [isQueryBoundP_query_bind_iff] at hleft hright
       rw [isTotalQueryBound_query_bind_iff]

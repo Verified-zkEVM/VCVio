@@ -70,6 +70,7 @@ variable {params : Params} {encoding : Encoding params} {ring : NTTRingOps}
 
 example (sample : TqMatrix params.k params.k × TqVec params.k) (n : ℕ) :
     IsTotalQueryBound (keysReductionOpen (encoding := encoding) ring Empty sample) n ↔ 2 ≤ n := by
+  rw [isTotalQueryBound_def]
   change (0 < n ∧ ∀ _ : Bool, 0 < n - 1 ∧ ∀ _ : Message × Message × Empty, _) ↔ _
   simp
   omega

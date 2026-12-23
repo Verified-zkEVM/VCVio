@@ -108,13 +108,6 @@ section addCost
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type*} [Monad m]
 
-/-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
-writes its charge before the implementation runs. -/
-theorem withAddCost_eq_withChargeW [LawfulMonad m] {ω : Type u} [AddMonoid ω]
-    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
-    impl.withAddCost costFn = ofHandler (impl.toHandler.withChargeW costFn) :=
-  congrArg ofHandler (PFunctor.Handler.withChargeW_eq_withTraceBefore impl.toHandler costFn).symm
-
 /-- Forgetting the additive cost recovers the uninstrumented simulation. -/
 theorem fst_map_run_simulateQ_withAddCost [LawfulMonad m] {ω α : Type u} [AddMonoid ω]
     (impl : QueryImpl spec m) (costFn : spec.Domain → ω) (oa : OracleComp spec α) :

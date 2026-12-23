@@ -140,10 +140,10 @@ lemma isTotalQueryBound_run_withPregen
   cases hseed : seed t with
   | nil =>
       rw [withPregen_run_nil _ hseed]
-      exact (OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr h
+      exact (OracleComp.isTotalQueryBound_map_iff _ _ _).mpr h
   | cons u us =>
       rw [withPregen_run_cons _ hseed]
-      trivial
+      exact OracleComp.isTotalQueryBound_pure _ _
 
 lemma isPerIndexQueryBound_run_withPregen
     (so : QueryImpl spec (OracleComp spec)) (t : spec.Domain) {qb : ι → ℕ}
@@ -155,7 +155,7 @@ lemma isPerIndexQueryBound_run_withPregen
       exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr h
   | cons u us =>
       rw [withPregen_run_cons _ hseed]
-      trivial
+      exact OracleComp.isPerIndexQueryBound_pure _ _
 
 end QueryBound
 
@@ -558,7 +558,7 @@ theorem isPerIndexQueryBound_run'_of_seedCoverage
   induction oa using OracleComp.inductionOn with
   | pure x =>
       intro qb residual seed _ _
-      simp
+      simp [isPerIndexQueryBound_pure]
   | query_bind t mx ih =>
       intro qb residual seed hqb hcover
       rw [isPerIndexQueryBound_query_bind_iff] at hqb
@@ -672,7 +672,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {spec
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.seededOracle oa).run seed) n := by
   rw [eq_withPregen]
   exact OracleComp.IsTotalQueryBound.simulateQ_run_withPregen (QueryImpl.ofLift spec₀ _) h
-    (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) seed
+    (fun t => (OracleComp.isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) seed
 
 theorem isQueryBoundP_run_simulateQ {ι₀ : Type} [DecidableEq ι₀] {spec₀ : OracleSpec ι₀}
     {α : Type} {oa : OracleComp spec₀ α}

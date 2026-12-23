@@ -104,7 +104,8 @@ theorem xmssSignRecoverPairM_isTotalQueryBound (core : CorePrimitives p)
       isTotalQueryBound_bind
         (xmssPkFromSigM_isTotalQueryBound core idx sig msg pk adrs) fun root =>
           show IsTotalQueryBound
-            (pure (sig, root) : OracleComp (publicHashSpec core) _) 0 from trivial
+            (pure (sig, root) : OracleComp (publicHashSpec core) _) 0 from
+              isTotalQueryBound_pure _ _
   unfold xmssCycleQueryBound
   have hpartition := sum_chainStepsCore_add_sum_complement core msg
   simpa [← Nat.add_assoc, hpartition, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hbound
@@ -118,7 +119,7 @@ theorem signFromPositionM_isTotalQueryBound (vp : ValidatedParams)
         OracleComp (publicHashSpec core) (Vector (XmssSig vp.params core) layers))
       (signLoopQueryBound vp.params recoverFinal layers) := by
   induction layers using Nat.twoStepInduction generalizing recoverFinal pos msg with
-  | zero => trivial
+  | zero => exact isTotalQueryBound_pure _ _
   | one =>
       cases recoverFinal with
       | false =>
@@ -127,12 +128,14 @@ theorem signFromPositionM_isTotalQueryBound (vp : ValidatedParams)
             isTotalQueryBound_bind
               (xmssSignM_isTotalQueryBound_coarse core msg sk pk pos.toAdrs pos.leaf.val)
               (fun sig => show IsTotalQueryBound
-                (pure #v[sig] : OracleComp (publicHashSpec core) _) 0 from trivial)
+                (pure #v[sig] : OracleComp (publicHashSpec core) _) 0 from
+                  isTotalQueryBound_pure _ _)
       | true =>
           have hbound := isTotalQueryBound_bind
             (xmssSignRecoverPairM_isTotalQueryBound core msg sk pk pos.toAdrs pos.leaf.val)
             (fun sigAndRoot => show IsTotalQueryBound
-              (pure #v[sigAndRoot.1] : OracleComp (publicHashSpec core) _) 0 from trivial)
+              (pure #v[sigAndRoot.1] : OracleComp (publicHashSpec core) _) 0 from
+                isTotalQueryBound_pure _ _)
           simpa [signFromPositionM, signFromPositionWith_one, xmssSignM, xmssPkFromSigM,
             signLoopQueryBound, bind_assoc] using hbound
   | more layers _ ih =>
@@ -143,7 +146,8 @@ theorem signFromPositionM_isTotalQueryBound (vp : ValidatedParams)
           (ih (recoverFinal := false) (pos := next)
             (hremaining := by simp [next]; omega) (msg := pair.2))
           (fun rest => show IsTotalQueryBound
-            (pure (rest.insertIdx 0 pair.1) : OracleComp (publicHashSpec core) _) 0 from trivial))
+            (pure (rest.insertIdx 0 pair.1) : OracleComp (publicHashSpec core) _) 0 from
+              isTotalQueryBound_pure _ _))
       simpa [signFromPositionM, signFromPositionWith_add_two, xmssSignM, xmssPkFromSigM,
         signLoopQueryBound, next, bind_assoc] using hbound
 
@@ -156,7 +160,7 @@ theorem recoverFromPositionM_isTotalQueryBound (vp : ValidatedParams)
         OracleComp (publicHashSpec core) core.Y)
       (layers * xmssChecksumRecoverQueryBound vp.params) := by
   induction layers using Nat.twoStepInduction generalizing pos msg with
-  | zero => trivial
+  | zero => exact isTotalQueryBound_pure _ _
   | one =>
       simpa [recoverFromPositionM, recoverFromPositionWith_one, xmssPkFromSigM] using
         xmssPkFromSigM_isTotalQueryBound_checksum vp.valid core

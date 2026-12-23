@@ -37,13 +37,13 @@ example (S : ((t : ℕ) × unifSpec.Range t) → Prop) (d : (t : ℕ) × unifSpe
       rw [coin, isTotalQueryBound_query_bind_iff]
       refine ⟨by decide, fun _ => ?_⟩
       rw [← bind_pure (liftM (OracleSpec.query 1)), isTotalQueryBound_query_bind_iff]
-      exact ⟨by decide, fun _ => trivial⟩) _ EvalDistEq.rfl S d
+      exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩) _ EvalDistEq.rfl S d
 
 /-- A computation that makes no query has no logged query satisfying anything. -/
 example (S : ((t : ℕ) × unifSpec.Range t) → Prop) (d : (t : ℕ) × unifSpec.Range t) :
     Pr{let z ← (pure 0 : ProbComp ℕ).withQueryLog}[∃ e ∈ z.2, S e] = 0 :=
   nonpos_iff_eq_zero.1 <| (prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD (q := 0)
-    (pure 0 : ProbComp ℕ) trivial _ EvalDistEq.rfl S d).trans_eq (by simp)
+    (pure 0 : ProbComp ℕ) (isTotalQueryBound_pure _ _) _ EvalDistEq.rfl S d).trans_eq (by simp)
 
 /-- The query bound is needed: one coin flip logs a query, so with `q = 0` the bound would be
 `1 ≤ 0`. -/

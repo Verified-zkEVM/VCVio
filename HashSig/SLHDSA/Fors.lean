@@ -406,14 +406,15 @@ private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k
   induction k with
   | zero =>
       rw [Vector.ofFnM_zero]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ k ih =>
       rw [Vector.ofFnM_succ, Fin.sum_univ_castSucc]
       apply isTotalQueryBound_bind
         (ih (fun i => g i.castSucc) (fun i => budget i.castSucc) (fun i => h i.castSucc))
       intro xs
       simpa using isTotalQueryBound_bind (n₂ := 0) (h (Fin.last k))
-        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from trivial)
+        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from
+          isTotalQueryBound_pure _ _)
 
 /-- A FORS leaf is one explicit `F` query. -/
 theorem forsLeafM_isTotalQueryBound (core : CorePrimitives p)
@@ -494,7 +495,7 @@ theorem forsSignM_isTotalQueryBound (core : CorePrimitives p) (md : List Byte)
         (fun path => show IsTotalQueryBound
           (pure (ForsTreeSigCore.mk (forsSkGenCore core sk pk adrs
             (i.val * 2 ^ p.a + forsIdx p md i.val)) path) :
-            OracleComp (publicHashSpec core) _) 0 from trivial))
+            OracleComp (publicHashSpec core) _) 0 from isTotalQueryBound_pure _ _))
   simpa [forsSignM, forsSignWith] using hpaths
 
 /-- Recovery from an arbitrary signature performs one `F` query and one `H` query per supplied
@@ -555,7 +556,8 @@ theorem forsSignM_then_forsPkFromSigM_isTotalQueryBound (core : CorePrimitives p
         (forsPkFromSigM_isTotalQueryBound core sig md pk adrs)
         (fun forsPk => show IsTotalQueryBound
           (pure (sig, forsPk) :
-            OracleComp (publicHashSpec core) (ForsSigCore p core × core.Y)) 0 from trivial)
+            OracleComp (publicHashSpec core) (ForsSigCore p core × core.Y)) 0 from
+              isTotalQueryBound_pure _ _)
 
 /-! ### Pure API equations -/
 

@@ -55,10 +55,10 @@ theorem isTotalQueryBound_responseQueries {D S R : Type} (project : S → R)
     (n : ℕ) (input : Fin n → D) :
     IsTotalQueryBound (responseQueries project n input) n := by
   unfold responseQueries
-  apply (isQueryBound_map_iff _ _ _ _ _).mpr
-  simpa only [Nat.mul_one, IsTotalQueryBound] using
+  apply (isTotalQueryBound_map_iff _ _ _).mpr
+  simpa only [Nat.mul_one] using
     OracleComp.isTotalQueryBound_fin_mOfFn (fun i => project <$> PRFScheme.functionQuery (input i))
-      (fun i => (isQueryBound_map_iff _ _ _ _ _).mpr (isTotalQueryBound_functionQuery (input i)))
+      (fun i => (isTotalQueryBound_map_iff _ _ _).mpr (isTotalQueryBound_functionQuery (input i)))
 
 /-- Under a real key, `responseQueries` returns the projected PRF values in input order. -/
 theorem simulateQ_prfRealQueryImpl_responseQueries {D S R Key : Type}
@@ -149,8 +149,7 @@ theorem isTotalQueryBound_responseQueriesOfEquiv {ι D S R : Type} {n : ℕ} (e 
     IsTotalQueryBound (responseQueriesOfEquiv e project input) n := by
   have h := isTotalQueryBound_responseQueries project n (input ∘ e.symm)
   rw [responseQueries_eq_map_responseQueriesOfEquiv] at h
-  unfold IsTotalQueryBound at h ⊢
-  exact (isQueryBound_map_iff _ _ _ _ _).mp h
+  exact (isTotalQueryBound_map_iff _ _ _).mp h
 
 /-- Under a real key, `responseQueriesOfEquiv` returns the projected PRF value at every index. -/
 theorem simulateQ_prfRealQueryImpl_responseQueriesOfEquiv {ι D S R Key : Type} {n : ℕ}

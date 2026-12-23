@@ -56,7 +56,7 @@ theorem keygenInternalM_isTotalQueryBound (vp : ValidatedParams)
       (fun pkRoot => show IsTotalQueryBound
         (pure (PublicKeyCore.mk pkSeed pkRoot,
           SecretKeyCore.mk skSeed skPrf pkSeed pkRoot) :
-          OracleComp (publicHashSpec core) _) 0 from trivial)
+          OracleComp (publicHashSpec core) _) 0 from isTotalQueryBound_pure _ _)
 
 /-- For any message, key and randomizer input, internal signing makes at most
 `signInternalQueryBound` public-hash queries. -/
@@ -79,7 +79,8 @@ theorem signInternalM_isTotalQueryBound (vp : ValidatedParams)
                 sk.skSeed sk.pkSeed parts) fun htSig =>
                   show IsTotalQueryBound
                     (pure (SignatureCore.mk R sigAndPk.1 htSig) :
-                      OracleComp (publicHashSpec core) (SignatureCore vp core)) 0 from trivial
+                      OracleComp (publicHashSpec core) (SignatureCore vp core)) 0 from
+                        isTotalQueryBound_pure _ _
   simpa [signInternalM, signInternalWithRandomizerM, Scheme.Program.sign,
     signInternalQueryBound, R, bind_assoc, Nat.add_assoc] using hbound
 
@@ -103,7 +104,7 @@ theorem verifyInternalM_isTotalQueryBound (vp : ValidatedParams)
                 pk.pkSeed parts) fun recovered =>
                   show IsTotalQueryBound
                     (pure (decide (recovered = pk.pkRoot)) :
-                      OracleComp (publicHashSpec core) Bool) 0 from trivial
+                      OracleComp (publicHashSpec core) Bool) 0 from isTotalQueryBound_pure _ _
   simpa [verifyInternalM_components, GeneralHypertree.verifyM, verifyInternalQueryBound,
     bind_assoc, Nat.add_assoc] using hbound
 

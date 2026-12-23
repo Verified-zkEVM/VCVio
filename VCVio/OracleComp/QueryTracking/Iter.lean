@@ -55,13 +55,13 @@ lemma isTotalQueryBound_replicate {oa : OracleComp spec α} {k : ℕ}
     (h : IsTotalQueryBound oa k) (n : ℕ) :
     IsTotalQueryBound (oa.replicate n) (n * k) := by
   induction n with
-  | zero => rw [replicate_zero, Nat.zero_mul]; exact trivial
+  | zero => rw [replicate_zero, Nat.zero_mul]; exact isTotalQueryBound_pure _ _
   | succ n ih =>
       rw [replicate_succ_bind, Nat.succ_mul, Nat.add_comm (n * k) k]
       refine isTotalQueryBound_bind h fun x => ?_
       have hrest : IsTotalQueryBound (oa.replicate n >>= fun xs => pure (x :: xs))
           (n * k + 0) :=
-        isTotalQueryBound_bind ih fun _ => trivial
+        isTotalQueryBound_bind ih fun _ => isTotalQueryBound_pure _ _
       simpa using hrest
 
 lemma isQueryBoundP_replicate {oa : OracleComp spec α} {p : ι → Prop}
@@ -80,7 +80,7 @@ lemma isPerIndexQueryBound_replicate [DecidableEq ι]
     (h : IsPerIndexQueryBound oa qb) (n : ℕ) :
     IsPerIndexQueryBound (oa.replicate n) (n • qb) := by
   induction n with
-  | zero => rw [replicate_zero, zero_nsmul]; exact trivial
+  | zero => rw [replicate_zero, zero_nsmul]; exact isPerIndexQueryBound_pure _ _
   | succ n ih =>
       rw [replicate_succ_bind, succ_nsmul, add_comm]
       refine isPerIndexQueryBound_bind h fun x => ?_
@@ -208,13 +208,13 @@ lemma isTotalQueryBound_listMapM
   induction xs with
   | nil =>
       change IsTotalQueryBound (pure ([] : List β) : OracleComp spec _) 0
-      trivial
+      exact isTotalQueryBound_pure _ _
   | cons a xs ih =>
       rw [List.mapM_cons, List.map_cons, List.sum_cons]
       refine isTotalQueryBound_bind (h a) fun y => ?_
       have hrest : IsTotalQueryBound (xs.mapM f >>= fun ys => pure (y :: ys))
           ((xs.map k).sum + 0) :=
-        isTotalQueryBound_bind ih fun _ => trivial
+        isTotalQueryBound_bind ih fun _ => isTotalQueryBound_pure _ _
       simpa using hrest
 
 lemma isTotalQueryBound_listMapM_const
@@ -232,7 +232,7 @@ lemma isTotalQueryBound_listFoldlM
   induction xs generalizing b₀ with
   | nil =>
       change IsTotalQueryBound (pure b₀ : OracleComp spec _) 0
-      trivial
+      exact isTotalQueryBound_pure _ _
   | cons a xs ih =>
       rw [List.foldlM_cons, List.map_cons, List.sum_cons]
       exact isTotalQueryBound_bind (h b₀ a) fun b' => ih b'
@@ -271,7 +271,7 @@ lemma isPerIndexQueryBound_listMapM [DecidableEq ι]
     (h : ∀ x, IsPerIndexQueryBound (f x) (qb x)) (xs : List α) :
     IsPerIndexQueryBound (xs.mapM f) ((xs.map qb).sum) := by
   induction xs with
-  | nil => simp [List.mapM_nil]
+  | nil => simp [List.mapM_nil, isPerIndexQueryBound_pure]
   | cons a xs ih =>
       rw [List.mapM_cons, List.map_cons, List.sum_cons]
       refine isPerIndexQueryBound_bind (h a) fun y => ?_
@@ -290,7 +290,7 @@ lemma isPerIndexQueryBound_listFoldlM [DecidableEq ι]
     (h : ∀ b x, IsPerIndexQueryBound (f b x) (qb x)) (b₀ : β) (xs : List α) :
     IsPerIndexQueryBound (xs.foldlM f b₀) ((xs.map qb).sum) := by
   induction xs generalizing b₀ with
-  | nil => simp [List.foldlM_nil]
+  | nil => simp [List.foldlM_nil, isPerIndexQueryBound_pure]
   | cons a xs ih =>
       rw [List.foldlM_cons, List.map_cons, List.sum_cons]
       exact isPerIndexQueryBound_bind (h b₀ a) fun b' => ih b'

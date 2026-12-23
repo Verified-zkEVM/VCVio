@@ -144,7 +144,7 @@ end handlers
 /-! ### Forward-direction query bounds for `withCachingTraceAppend`
 
 The trace overlay does not change the underlying query count, so the `withCaching` bounds
-transfer through `withCachingAux_run_proj_eq` via `isQueryBound_iff_of_map_eq`. -/
+transfer through `withCachingAux_run_proj_eq` via `isTotalQueryBound_iff_of_map_eq`. -/
 
 variable {α : Type u} {ι' : Type u} {spec' : OracleSpec ι'}
 
@@ -169,8 +169,8 @@ theorem isTotalQueryBound_run_simulateQ_withCachingTraceAppend
     (s : QueryCache spec × ω) :
     OracleComp.IsTotalQueryBound
       ((simulateQ (so.withCachingTraceAppend traceFn) oa).run s) n :=
-  (OracleComp.isQueryBound_iff_of_map_eq
-      (QueryImpl.withCachingTraceAppend_run_proj_eq so traceFn oa s) _ _).mpr
+  (OracleComp.isTotalQueryBound_iff_of_map_eq
+      (QueryImpl.withCachingTraceAppend_run_proj_eq so traceFn oa s)).mpr
     (OracleComp.IsTotalQueryBound.simulateQ_run_withCaching so h hstep s.1)
 
 /-- If `oa` makes at most `n` queries satisfying `p`, each `so t` with `p t` makes at most one
@@ -289,7 +289,7 @@ theorem run'_simulateQ_eq {α : Type u}
 /-! ### Forward-direction query bounds
 
 The log overlay does not change the underlying query count, so the `cachingOracle` bounds
-transfer through `fst_map_run_simulateQ` via `isQueryBound_iff_of_map_eq`. -/
+transfer through `fst_map_run_simulateQ` via `isTotalQueryBound_iff_of_map_eq`. -/
 
 /-- If `oa` makes at most `n` queries, then `(simulateQ spec₀.cachingLoggingOracle oa).run s`
 makes at most `n` queries. -/
@@ -299,7 +299,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     (h : OracleComp.IsTotalQueryBound oa n)
     (s : QueryCache spec₀ × QueryLog spec₀) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.cachingLoggingOracle oa).run s) n :=
-  (OracleComp.isQueryBound_iff_of_map_eq (fst_map_run_simulateQ oa s) _ _).mpr
+  (OracleComp.isTotalQueryBound_iff_of_map_eq (fst_map_run_simulateQ oa s)).mpr
     (cachingOracle.isTotalQueryBound_run_simulateQ h s.1)
 
 /-- If `oa` makes at most `n` queries satisfying `p`, then

@@ -152,7 +152,7 @@ private lemma bindingInner_totalBound {t : ℕ} (A : BindingAdversary M S C t) :
   rw [isTotalQueryBound_query_bind_iff]
   refine ⟨by omega, fun c₀ => ?_⟩
   rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨Nat.one_pos, fun _ => trivial⟩
+  exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩
 
 /-! ## Fresh-query branch: bounding the verification-time guess -/
 

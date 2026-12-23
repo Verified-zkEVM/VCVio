@@ -66,7 +66,8 @@ theorem transcript_eq
       (fun out => ((some out.1.1, out.1.2), out.2)) <$>
         loggedRun impl.toHandler () adversary state :=
   serialObservation_eq_loggedRun impl.toHandler _ adversary
-    (totalQueryBound adversary qReader qTag hReader hTag) state
+    ((OracleComp.isTotalQueryBound_iff_isRollBound _ _).mp
+      (totalQueryBound adversary qReader qTag hReader hTag)) state
 
 /-- Every bounded client's network verdict is exactly its original oracle-game verdict. -/
 theorem verdict_eq

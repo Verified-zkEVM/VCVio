@@ -78,13 +78,13 @@ private theorem querying_commit_bound (round : ℕ) (state : queryingCommitter.S
     IsTotalQueryBound (queryingCommitter.commit round state) 1 := by
   simp only [queryingCommitter]
   rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by decide, fun _ => by trivial⟩
+  exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩
 
 private theorem querying_opening_bound (state : queryingCommitter.State)
     (extractorState : ExtractorState Unit Query Unit Bool config) :
     IsTotalQueryBound (queryingAdversary.opening state extractorState) 1 := by
   rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by decide, fun _ => by trivial⟩
+  exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩
 
 private theorem querying_global_bound (rounds : ℕ) :
     queryingAdversary.IsAdversaryPrefixQueryBound rounds (rounds + 1) := by
@@ -146,7 +146,7 @@ abbrev claimingAdversary (rounds : ℕ) : Adversary Unit Query Unit Bool config 
 private theorem claiming_opening_bound (rounds : ℕ) (state : queryingCommitter.State)
     (extractorState : ExtractorState Unit Query Unit Bool config) :
     IsTotalQueryBound ((claimingAdversary rounds).opening state extractorState) 0 := by
-  trivial
+  exact isTotalQueryBound_pure _ _
 
 private theorem claiming_global_bound (rounds : ℕ) :
     (claimingAdversary rounds).IsAdversaryPrefixQueryBound rounds rounds := by

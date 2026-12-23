@@ -224,7 +224,7 @@ theorem slhKeygenInternalM_isTotalQueryBound (core : CorePrimitives p)
       (fun pkRoot => show IsTotalQueryBound
         (pure (PublicKeyCore.mk pkSeed pkRoot,
           SecretKeyCore.mk skSeed skPrf pkSeed pkRoot) :
-          OracleComp (publicHashSpec core) _) 0 from trivial)
+          OracleComp (publicHashSpec core) _) 0 from isTotalQueryBound_pure _ _)
 
 private theorem htSignM_isTotalQueryBound_coarse (core : CorePrimitives p)
     (msg : core.Y) (sk : core.SkSeed) (pk : core.PkSeed)
@@ -259,7 +259,8 @@ theorem slhSignInternalM_isTotalQueryBound (core : CorePrimitives p)
                 Adrs.zero 0 parts.idxLeaf.val) fun htSig =>
                   show IsTotalQueryBound
                     (pure ⟨R, sigAndPk.1, htSig⟩ :
-                      OracleComp (publicHashSpec core) (SignatureCore p core)) 0 from trivial
+                      OracleComp (publicHashSpec core) (SignatureCore p core)) 0 from
+                        isTotalQueryBound_pure _ _
   simpa [slhSignInternalM, Scheme.Program.sign, slhSignInternalQueryBound, R, bind_assoc]
     using hbound
 

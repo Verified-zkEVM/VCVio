@@ -78,13 +78,13 @@ theorem empty_answer_prefix : IsTotalQueryBound
       (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty)) 1 := by
   simpa using isTotalQueryBound_fin_mOfFn (n := 1) (k := 1)
     (fun _ => (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty))
-    (by simp [IsTotalQueryBound])
+    (by simp [isTotalQueryBound_def])
 
 /-- Empty successful support cannot justify a zero budget for an issued query. -/
 theorem empty_answer_not_zero : ¬ IsTotalQueryBound
     (Fin.mOfFn 1 fun _ =>
       (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty)) 0 := by
-  simp [Fin.mOfFn, IsTotalQueryBound]
+  simp [Fin.mOfFn, isTotalQueryBound_def]
 
 /-- A fresh pair of distinct keys has the exact ordered two-draw program. -/
 theorem fresh_pair :

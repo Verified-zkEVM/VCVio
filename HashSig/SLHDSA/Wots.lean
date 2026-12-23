@@ -625,7 +625,7 @@ private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k
   induction k with
   | zero =>
       rw [Vector.ofFnM_zero]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ k ih =>
       rw [Vector.ofFnM_succ]
       rw [Fin.sum_univ_castSucc]
@@ -633,7 +633,8 @@ private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k
         (ih (fun i => g i.castSucc) (fun i => budget i.castSucc) (fun i => h i.castSucc))
       intro xs
       simpa using isTotalQueryBound_bind (n₂ := 0) (h (Fin.last k))
-        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from trivial)
+        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from
+          isTotalQueryBound_pure _ _)
 
 /-- An explicit WOTS+ chain of length `s` makes at most `s` public-hash queries. -/
 theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
@@ -643,7 +644,7 @@ theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
   induction s with
   | zero =>
       rw [chainM, chainWith_zero]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ s ih =>
       rw [chainM, chainWith_succ]
       change IsTotalQueryBound

@@ -39,11 +39,7 @@ open OracleComp OracleSpec
 theorem isTotalQueryBound_functionQuery {D S : Type} (query : D) :
     IsTotalQueryBound (PRFScheme.functionQuery (R := S) query) 1 := by
   unfold PRFScheme.functionQuery
-  change IsTotalQueryBound
-    ((liftM (OracleSpec.query (Sum.inr query) : OracleQuery
-      (PRFScheme.PRFOracleSpec D S) S)) >>= fun response => pure response) 1
-  rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by omega, fun _ => trivial⟩
+  exact (isTotalQueryBound_query_iff _ _).mpr Nat.one_pos
 
 /-- Querying distinct inputs that are not in the cache returns independent uniform responses, in
 input order. -/

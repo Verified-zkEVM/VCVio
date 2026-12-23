@@ -47,7 +47,9 @@ theorem executeHandlers_complete
     AllOutputs (fun out => ∃ value, out.phase = Phase.caller (PFunctor.FreeM.pure value))
       (executeHandlers impl inner g A B T) :=
   runPrefix_complete impl _ 3 inner
-    (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T) himpl
+    ((isTotalQueryBound_iff_isRollBound _ _).mp
+      (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T))
+    (fun a => (isTotalQueryBound_iff_isRollBound _ _).mp (himpl a))
 
 /-- Erasing the completed dispatcher recovers the same ordered inner oracle program. -/
 theorem executeHandlers_result
@@ -57,7 +59,9 @@ theorem executeHandlers_result
       some <$> simulateQ impl
         (IND_CPA_OneTime_DDHReduction_openOracle (State := State) g A B T) := by
   exact map_result_runPrefix impl _ 3 inner
-    (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T) himpl
+    ((isTotalQueryBound_iff_isRollBound _ _).mp
+      (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T))
+    (fun a => (isTotalQueryBound_iff_isRollBound _ _).mp (himpl a))
 
 section Closed
 

@@ -689,7 +689,7 @@ theorem xmssSignM_isTotalQueryBound (core : CorePrimitives p)
         (wotsSignM_isTotalQueryBound core msg sk pk (wotsLeafAdrs adrs idx)) fun sig =>
           show IsTotalQueryBound
             (pure ⟨sig, path⟩ : OracleComp (publicHashSpec core) (XmssSig p core)) 0 from
-              trivial
+              isTotalQueryBound_pure _ _
   simpa [Nat.add_comm] using hbound
 
 /-- Signing followed by recovery stays within one complete pass over every WOTS+ chain, one

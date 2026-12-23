@@ -55,6 +55,7 @@ theorem isTotalQueryBound_FIPS205_internal_verify (pk : PublicKeyCore FIPS205.co
       rcases t with (t | t)
       all_goals
         simp only [QueryImpl.apply_compose]
+        rw [isTotalQueryBound_def]
         exact ⟨Nat.one_pos, fun _ => trivial⟩)
 
 /-- The external verifier makes at most `verifierCap` calls. Invalid contexts and malformed
@@ -64,9 +65,9 @@ theorem isTotalQueryBound_FIPS205_verify (pk : PublicKeyCore FIPS205.core) (requ
       verifierCap := by
   simp only [FIPS205.scheme, FIPS205.signingView_verify]
   split
-  · trivial
+  · exact isTotalQueryBound_pure _ _
   · split
-    · trivial
+    · exact isTotalQueryBound_pure _ _
     · exact isTotalQueryBound_FIPS205_internal_verify _ _ _
 
 /-- The actual fixed-context transformation preserves syntactic hash and signing budgets.

@@ -111,7 +111,7 @@ theorem publicSeedQuery_bound
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     IsTotalQueryBound (publicSeedQuery (M := M) (h := h) (v := v) projection) 1 := by
   unfold publicSeedQuery
-  exact (isQueryBound_map_iff _ _ _ _ _).mpr
+  exact (isTotalQueryBound_map_iff _ _ _).mpr
     (isTotalQueryBound_functionQuery (S := Response)
       (GXMSS.Interval.PRFDerived.Query.publicSeed :
         GXMSS.Interval.PRFDerived.Query PP M h v))
@@ -122,7 +122,7 @@ theorem startQuery_bound
     (epoch : Fin (2 ^ h)) (chain : Fin v) :
     IsTotalQueryBound (startQuery (M := M) projection pp epoch chain) 1 := by
   unfold startQuery
-  exact (isQueryBound_map_iff _ _ _ _ _).mpr
+  exact (isTotalQueryBound_map_iff _ _ _).mpr
     (isTotalQueryBound_functionQuery (S := Response)
       (GXMSS.Interval.PRFDerived.Query.start pp epoch chain :
         GXMSS.Interval.PRFDerived.Query PP M h v))
@@ -133,9 +133,8 @@ theorem startQueries_bound (I : Interval h)
     IsTotalQueryBound (startQueries (M := M) (v := v) I p pp)
     (I.length * v) := by
   unfold startQueries
-  apply (isQueryBound_map_iff _ _ _ _ _).mpr
-  simpa only [IsTotalQueryBound] using
-    isTotalQueryBound_responseQueriesOfEquiv finProdFinEquiv p.chainStart
+  apply (isTotalQueryBound_map_iff _ _ _).mpr
+  exact isTotalQueryBound_responseQueriesOfEquiv finProdFinEquiv p.chainStart
       (fun index : Fin I.length × Fin v => (.start pp
         (GXMSS.Interval.activeEpoch I index.1) index.2 :
           GXMSS.Interval.PRFDerived.Query PP M h v))
@@ -234,7 +233,7 @@ theorem keyMaterialQueries_bound (I : Interval h)
   simpa only [Nat.add_zero] using isTotalQueryBound_bind (fillerQueries_bound I p pp)
     (fun fillers => (show IsTotalQueryBound (pure (pp, starts, fillers) : OracleComp
       (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0
-      from trivial))
+      from isTotalQueryBound_pure _ _))
 
 /-- With the real PRF at `key`, the retry queries return the randomizers the scheme derives from
 `key`. -/

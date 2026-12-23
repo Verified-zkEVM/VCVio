@@ -60,7 +60,7 @@ example : Cslib.Query.UpperBound
     (fun b : Bool => if b then adaptive else pure false) monotone_id
   intro b
   cases b <;>
-    simp [adaptive, IsTotalQueryBound, isQueryBound_query_bind_iff, isQueryBound_query_iff]
+    simp [adaptive, isTotalQueryBound_def, isQueryBound_query_bind_iff, isQueryBound_query_iff]
 
 /-- Budgets on the two indices add up to a budget on their disjunction: every query of
 `adaptive`, and there are two on the path through a true answer. -/
@@ -78,5 +78,26 @@ example :
       (⟨fun _ => false⟩ : QueryImpl flagSpec Id)) adaptive).run.run =
     (false, ([⟨true, false⟩] : QueryLog flagSpec)) := by
   simp [adaptive, show Id.run false = false from rfl]
+
+/-- Both total and per-input bounds use the same prefix charge predicate. -/
+example (p : OracleComp flagSpec Bool) (n : ℕ) (b : Bool → ℕ) :
+    (p.IsTotalQueryBound n ↔ p.IsChargeBound (fun _ => (1 : ℕ)) n) ∧
+    (p.IsPerIndexQueryBound b ↔ p.IsChargeBound QueryCount.single b) :=
+  ⟨Iff.rfl, Iff.rfl⟩
+
+/-- The second call repeats the same input, so its coordinate needs two units. -/
+example :
+    let p := (liftM (flagSpec.query true) : OracleComp flagSpec Bool) >>= fun _ =>
+      (liftM (flagSpec.query true) : OracleComp flagSpec Bool)
+    p.IsPerIndexQueryBound (fun b => if b then 2 else 0) ∧
+      ¬ p.IsPerIndexQueryBound (fun _ => 1) ∧ p.IsTotalQueryBound 2 := by
+  simp [isPerIndexQueryBound_def, isTotalQueryBound_def]
+
+/-- The counting writer preserves the output of the path whose costs it records. -/
+example (z : Bool × QueryCount Bool) (hz : z ∈ support (countingOracle.simulate adaptive 0)) :
+    ∃ p : PFunctor.FreeM.Path adaptive, PFunctor.FreeM.output adaptive p = z.1 ∧
+      PFunctor.FreeM.Path.charge QueryCount.single adaptive p = z.2 := by
+  obtain ⟨p, rfl⟩ := (countingOracle.mem_simulate_zero_iff_path adaptive z).mp hz
+  exact ⟨p, rfl, rfl⟩
 
 end VCVioTest.QueryBounds

@@ -222,8 +222,8 @@ abbrev depthZeroAdversary :
   opening _ := pure ⟨.ofLeaf, false, List.Vector.nil⟩
 
 private lemma depthZeroAdversary_totalBound :
-    depthZeroAdversary.IsTwoPhaseTotalQueryBound 0 := by
-  trivial
+    depthZeroAdversary.IsTwoPhaseTotalQueryBound 0 :=
+  isTotalQueryBound_pure (spec := InductiveMerkleTree.spec Bool) () 0
 
 /-- At depth zero, a query-free two-phase adversary has zero extraction-failure probability.
 This pins the fact that the verifier hashes internal nodes only; it does not hash a raw leaf. -/
@@ -245,8 +245,8 @@ abbrev freshHitAdversary : InductiveMerkleTree.Adversary Bool depthOneSkeleton w
   opening _ := pure ⟨leftIndex, false, leftProof⟩
 
 private lemma freshHitAdversary_totalBound :
-    freshHitAdversary.IsTwoPhaseTotalQueryBound 0 := by
-  trivial
+    freshHitAdversary.IsTwoPhaseTotalQueryBound 0 :=
+  isTotalQueryBound_pure (spec := InductiveMerkleTree.spec Bool) () 0
 
 /-- The public finite-maximum theorem sees the `c = 0` stopping branch and its one reachable
 target, recovering the exact `1 / |Bool| = 1/2` bound for this game. -/
