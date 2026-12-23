@@ -12,8 +12,17 @@ are:
 - `activeMatchingEvent`, `merkleTargetCollisionAdversaryAtCapacity` and
   `merkleTargetCollisionAdversary` of `GXMSS.Interval.Unforgeability`;
 - `GXMSS.Interval.Reductions.intervalChainRemainderObservation`;
-- `sameMessageRandomizerChainTargetCollisionReduction`, `chainCutTargetCollisionReduction` and
-  `chainPreimageReduction` of `GXMSS.Interval.Reductions.Chain`.
+- `encodingTargetCollisionReduction` and `encodingHashTargetCollisionReduction` of
+  `GXMSS.Interval.Reductions`;
+- `sameMessageRandomizerChainTargetCollisionReduction`, `chainCutTargetCollisionReduction`,
+  `combinedChainTargetCollisionReduction`, `chainUndetectabilityReduction` and
+  `chainPreimageReduction` of `GXMSS.Interval.Reductions.Chain`;
+- every public view, event and experiment of the interval proof, such as `GXMSS.Interval.view`,
+  `GXMSS.Interval.Filler.openingEvent` and
+  `GXMSS.Interval.Unforgeability.activeRemainderExperiment`.
+
+The filler strategies `udAdversary` and `preAdversary` of `GXMSS.Interval.Filler` and
+`GXMSS.Interval.Reductions.Chain.selectedChainPreimageReduction` are still `noncomputable`.
 
 The statements of `fillerQueries_bound`, `fillerQueries_full` and `fillerQueries_real` are
 unchanged.

@@ -35,7 +35,7 @@ variable {PP T X H M R : Type} {h w v : ℕ} [SampleableType H] [SampleableType 
 
 /-- The adversary's interaction with the signing oracle of the key pair `keys P I pp starts
 fillers`, from the empty history. -/
-@[expose] noncomputable def viewFromKeys (pp : PP) (starts : Fin (2 ^ h) → Fin v → H)
+@[expose] def viewFromKeys (pp : PP) (starts : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :
     ProbComp (ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :=
@@ -44,7 +44,7 @@ fillers`, from the empty history. -/
 
 /-- The adversary's interaction at a given public seed and given fillers, with freshly sampled
 chain starts. -/
-@[expose] noncomputable def view (pp : PP) (fillers : Fillers I H) :
+@[expose] def view (pp : PP) (fillers : Fillers I H) :
     ProbComp (ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) := do
   let starts ← GXMSS.sampleStarts H h v

@@ -834,7 +834,7 @@ open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash SyncSignat
   GXMSS.Reductions GXMSS.IntervalMerkle
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private noncomputable def jointOuterDraw
+private def jointOuterDraw
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v) (I : Interval h) :
     ProbComp (PP × Guess h w v × Fillers I H) := by
@@ -846,7 +846,7 @@ private noncomputable def jointOuterDraw
     let fillers ← sampleFillers I H
     pure (pp, activeGuess I selector, fillers)
 
-private noncomputable def fixedSelectedSourceProgram
+private def fixedSelectedSourceProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
@@ -864,7 +864,7 @@ private noncomputable def fixedSelectedSourceProgram
 
 /-- Select an active epoch/chain/position independently of the actual interval signing view.
 The event retains active matching, the encoding/chain filters and all three history sources. -/
-noncomputable def selectedSourceExperiment
+def selectedSourceExperiment
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
