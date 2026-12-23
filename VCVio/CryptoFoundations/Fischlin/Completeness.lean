@@ -218,18 +218,24 @@ private def fischlinUnifSearch {Stmt Wit Commit PrvState Chal Resp : Type}
           if h.val < h'.val then some (ω, resp, h) else some (ω', resp', h')
       fischlinUnifSearch σ pk sk sc rest newBest
 
-/-- **Per-repetition tail bound.** The probability that `fischlinUnifSearch`'s kept hash exceeds
-`k` is at most the corresponding `minUnifAux` tail probability. The `σ.respond` draws are
-discarded by the hash projection, and they can only lose probability mass through failure, so the
-hash-only model `minUnifAux` dominates. Proved by induction on the challenge list. -/
-private lemma fischlinUnifSearch_prEvent_minGt_le
+private lemma bind_mass_of_constant {A B : Type} (p : ProbComp A) (f : A → ProbComp B)
+    (E : B → Prop) {r : ℝ≥0∞}
+    (h : ∀ x ∈ support p, Pr{let y ← f x}[E y] = r) :
+    Pr{let y ← p >>= f}[E y] = r :=
+  le_antisymm (prEvent_bind_le_of_forall_le_of_support p f E fun x hx => (h x hx).le)
+    (le_prEvent_bind_of_forall_le_of_support p (prEvent_true_eq_one p) f E fun x hx =>
+      (h x hx).ge)
+
+/-- Projecting a fresh search to its kept hash preserves every minimum tail exactly.
+The response draws in the model are lossless. -/
+private lemma fischlinUnifSearch_prEvent_minGt
     {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool} {b : ℕ}
     (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     (pk : Stmt) (sk : Wit) (sc : PrvState) (k : ℕ)
     (cs : List Chal) (best : Option (Chal × Resp × Fin (2 ^ b))) :
     Pr{let o ← fischlinUnifSearch σ pk sk sc cs best}[minGt k
         (o.map (fun t : Chal × Resp × Fin (2 ^ b) => t.2.2))]
-      ≤ Pr{let o ← (minUnifAux b cs.length
+      = Pr{let o ← (minUnifAux b cs.length
           (best.map (fun t : Chal × Resp × Fin (2 ^ b) => t.2.2)))}[minGt k o] := by
   classical
   induction cs generalizing best with
@@ -242,15 +248,15 @@ private lemma fischlinUnifSearch_prEvent_minGt_le
       rw [fischlinUnifSearch]
       unfold minUnifAux
       simp only [List.length_cons]
-      refine prEvent_bind_le_of_forall_le _ _ _ (fun resp => ?_)
+      refine bind_mass_of_constant _ _ _ (fun resp _ => ?_)
       rw [prEvent_bind_eq_sum_fintype, prEvent_bind_eq_sum_fintype]
-      refine Finset.sum_le_sum (fun h _ => mul_le_mul' le_rfl ?_)
+      refine Finset.sum_congr rfl (fun h _ => congrArg (_ * ·) ?_)
       by_cases hh : h.val = 0
       · simp only [hh, ite_true]
         rw [prEvent_pure, prEvent_pure]
         simp [minGt]
       · simp only [hh, ite_false]
-        refine le_trans (ih _) (le_of_eq ?_)
+        rw [ih]
         congr 3
         cases best with
         | none => simp [Option.map]
@@ -1289,8 +1295,8 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
         rcases o with _ | ⟨ω, resp, h⟩
         · simp [minGt]
         · simpa [minGt, minH, Option.map] using ho
-      · refine le_trans (fischlinUnifSearch_prEvent_minGt_le σ pk sk (commits i).2 (S / ρ)
-          (FinEnum.toList Chal) none) ?_
+      · refine le_trans (fischlinUnifSearch_prEvent_minGt σ pk sk (commits i).2 (S / ρ)
+          (FinEnum.toList Chal) none).le ?_
         rw [Option.map_none, minUnifAux_prEvent_gt_none, hlen]
     refine le_trans (Finset.sum_le_sum (fun i _ => hterm i)) ?_
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, completenessError]

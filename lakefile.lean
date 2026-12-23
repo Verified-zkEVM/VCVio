@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "05cf0ec28aa70a85be779e9991ffc2740ab17ea7"
+  "0b6167772129c2d8e6ce5bc329e08f81f8178368"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
