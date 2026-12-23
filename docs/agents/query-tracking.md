@@ -125,19 +125,12 @@ labels, unchanged answers, and the ordinary function monoid.
 
 ## Private draws and cached answers
 
-`FinRatPMF.Raw.sample` implements a finite rational law with one uniform request.
-It builds a table as large as the least common denominator of the weights. Account for
-that cost separately when reasoning about running time.
-`FinRatPMF.Raw.drawSpec` lets each request carry a type and law. Its index lives in
-`Type 1` and its answers in `Type`. Repeated draws are independent. A draw returning
-`none` is an ordinary outcome of an option-valued law.
-
-For one independent value per key, apply `QueryImpl.withCaching` to the sampler.
-`evalDist_simulateQ_withCaching_run'_eq_mPi` identifies a lazy run with a full table of
-independent draws. The laws can vary by key. A prefilled cache takes precedence. For
-dependent response types, `evalDist_simulateQ_withCaching_run'_eq_table` asks for the
-one-cell resampling identity. Both results compare the output distribution after discarding
-the cache.
+To give every key its own value, drawn on first use, apply `QueryImpl.withCaching` to the
+sampler. `evalDist_simulateQ_withCaching_run'_eq_mPi` identifies this lazy run with one that
+draws a full table of independent values first. The laws can vary by key and need not be uniform.
+A prefilled cache takes precedence over the table. For dependent response types or another sampler
+of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
+when one cell is drawn again. Both compare the output only, after discarding the cache.
 
 ## Runs with fixed answers
 

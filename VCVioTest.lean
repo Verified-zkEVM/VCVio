@@ -154,7 +154,6 @@ public import VCVioTest.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVioTest.OracleComp.CostSimulation
 public import VCVioTest.OracleComp.CostedCacheReplay
 public import VCVioTest.OracleComp.EqDistTriple
-public import VCVioTest.OracleComp.FiniteOracleLaws
 public import VCVioTest.OracleComp.LargeResultUniverse
 public import VCVioTest.OracleComp.LoggedHistory
 public import VCVioTest.OracleComp.MeasuredProgram
