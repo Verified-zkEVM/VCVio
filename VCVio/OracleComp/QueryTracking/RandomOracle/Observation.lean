@@ -75,6 +75,20 @@ theorem of_evalDistEq (h : μ =ᵈ ν) : AgreeOnRestrictions q μ ν := fun _ _ 
 
 end AgreeOnRestrictions
 
+/-- Agreement in terms of events: at any at most `q` keys, given answers have the same probability
+under both tables. -/
+theorem agreeOnRestrictions_iff_prEvent {q : ℕ} {μ ν : ProbComp ((d : D) → R d)} :
+    AgreeOnRestrictions q μ ν ↔ ∀ s : Finset D, s.card ≤ q → ∀ y : (d : D) → R d,
+      Pr{let f ← μ}[∀ i ∈ s, f i = y i] = Pr{let f ← ν}[∀ i ∈ s, f i = y i] := by
+  classical
+  refine ⟨fun h s hs y => ?_, fun h s hs => evalDistEq_of_forall_prEvent_eq_output fun z => ?_⟩
+  · simpa [prEvent_map, funext_iff] using (h s hs).prEvent_eq (· = s.restrict y)
+  · obtain ⟨base, -⟩ := support_nonempty μ
+    have hz (f : (d : D) → R d) : s.restrict f = z ↔
+        ∀ i ∈ s, f i = if hi : i ∈ s then z ⟨i, hi⟩ else base i := by
+      simp +contextual [funext_iff]
+    simpa only [prEvent_map, hz] using h s hs _
+
 /-- At a budget of the size of the domain, agreement is equality in distribution. -/
 theorem agreeOnRestrictions_iff_evalDistEq [Fintype D] {q : ℕ} (hq : Fintype.card D ≤ q)
     {μ ν : ProbComp ((d : D) → R d)} : AgreeOnRestrictions q μ ν ↔ μ =ᵈ ν := by
@@ -88,6 +102,16 @@ variable [DecidableEq D]
 distinct keys. Repeated requests count once and private draws are free. -/
 @[expose] def ReadsAtMost (q : ℕ) (p : OracleComp (unifSpec + ofFn R) α) : Prop :=
   ∀ g, ∀ z ∈ support (fixedTableLoggedRun p g ∅), (freshKeysOfLog z.1.2).card ≤ q
+
+/-- The budget can be read off the log of a run that asks the table directly, with no cache. -/
+theorem readsAtMost_iff_log {q : ℕ} {p : OracleComp (unifSpec + ofFn R) α} :
+    ReadsAtMost q p ↔ ∀ g : (d : D) → R d, ∀ z ∈ support (simulateQ (unifSpec.passthrough +
+      ((QueryImpl.ofFn g).liftTarget ProbComp).withLogging) p).run,
+        (freshKeysOfLog z.2).card ≤ q := by
+  refine forall_congr' fun g => ?_
+  have h := fst_map_fixedTableLoggedRun p g ∅
+  rw [completeTable_empty] at h
+  simp only [← h, support_map, Set.forall_mem_image]
 
 /-! ## One transcript under two tables -/
 

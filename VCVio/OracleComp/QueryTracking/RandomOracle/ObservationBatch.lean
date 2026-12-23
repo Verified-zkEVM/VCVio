@@ -64,10 +64,11 @@ theorem fst_map_fixedTableLoggedRun_readList (l : List D) (g : ∀ d, R d) :
 /-- `readRestriction s` reads at most `s.card` distinct keys. -/
 theorem readsAtMost_readRestriction (s : Finset D) :
     ReadsAtMost s.card (readRestriction (R := R) s) := by
-  refine ReadsAtMost.map (fun g z hz => ?_) _
-  have hm := Set.mem_image_of_mem Prod.fst hz
-  rw [← support_map, fst_map_fixedTableLoggedRun_readList, mem_support_pure_iff] at hm
-  simp [hm, freshKeysOfLog, Function.comp_def]
+  refine ReadsAtMost.map (readsAtMost_iff_log.2 fun g z hz => ?_) _
+  have h := fst_map_fixedTableLoggedRun_readList s.toList g
+  rw [fst_map_fixedTableLoggedRun, completeTable_empty] at h
+  rw [h, mem_support_pure_iff] at hz
+  simp [hz, freshKeysOfLog, Function.comp_def]
 
 /-- `readRestriction s` returns the restriction of the table to `s`. -/
 theorem fst_fst_map_fixedTableLoggedRun_readRestriction (s : Finset D) (g : ∀ d, R d) :

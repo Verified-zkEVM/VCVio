@@ -41,13 +41,9 @@ theorem mono (hp : ReadsAtMost n p) (h : n ≤ q) : ReadsAtMost q p :=
 /-- A budget proved from the empty cache also bounds the log from any initial cache. -/
 theorem of_cache (hp : ReadsAtMost q p) (g : ∀ d, R d) (c : (ofFn R).QueryCache)
     (z) (hz : z ∈ support (fixedTableLoggedRun p g c)) : (freshKeysOfLog z.1.2).card ≤ q := by
-  have hm : z.1 ∈ support (Prod.fst <$> fixedTableLoggedRun p g c) := by
-    rw [support_map]
-    exact ⟨z, hz, rfl⟩
-  rw [fst_map_fixedTableLoggedRun, ← completeTable_empty (completeTable c g),
-    ← fst_map_fixedTableLoggedRun, support_map] at hm
-  obtain ⟨y, hy, he⟩ := hm
-  exact he ▸ hp _ y hy
+  refine readsAtMost_iff_log.1 hp (completeTable c g) z.1 ?_
+  rw [← fst_map_fixedTableLoggedRun, support_map]
+  exact Set.mem_image_of_mem _ hz
 
 /-- Charge the continuation only for keys missing from the cache it actually receives.
 The total budget can be split differently on each supported prefix. -/

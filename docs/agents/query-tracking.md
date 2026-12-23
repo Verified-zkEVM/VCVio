@@ -286,7 +286,8 @@ predicate on its type, and the initial cache may contain entries for other queri
 
 `OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables on every set of
 at most `q` distinct keys. When `ν` is a uniform table, this is `q`-wise independence of `μ`. The
-type of an answer can depend on its key.
+type of an answer can depend on its key. `agreeOnRestrictions_iff_prEvent` states the same with the
+probability of given answers.
 
 `OracleComp.ReadsAtMost q p` counts the distinct keys that `p` reads in each supported execution
 from an empty cache, for **every** fixed table. Private draws are free. A repeated request appears
