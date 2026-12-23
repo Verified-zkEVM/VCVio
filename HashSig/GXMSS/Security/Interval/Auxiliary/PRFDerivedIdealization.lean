@@ -87,11 +87,9 @@ private def projectedActiveStarts [SampleableType Response] (I : Interval h)
       Fin.mOfFn ((I.length) * v)
         (fun _ => p.chainStart <$> ($ᵗ Response))
 
-private noncomputable def projectedFillers [SampleableType Response] (I : Interval h)
+private def projectedFillers [SampleableType Response] (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : ProbComp (Fillers I H) :=
-  (fun flat node => flat (Fintype.equivFin (Subtree.FrontierNode I) node)) <$>
-    Fin.mOfFn (Fintype.card (Subtree.FrontierNode I))
-      (fun _ => p.fillerDigest <$> ($ᵗ Response))
+  @FinEnum.mPi _ _ _ _ (Subtree.FrontierNode.finEnum I) fun _ => p.fillerDigest <$> ($ᵗ Response)
 
 private theorem startInput_injective (I : Interval h) (pp : PP) : Function.Injective
     (fun index : Fin I.length × Fin v =>
@@ -133,19 +131,12 @@ private theorem fillerQueries_ideal_fresh [SampleableType Response]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
-    (hfresh : ∀ i : Fin (Fintype.card (Subtree.FrontierNode I)),
-      let node := (Fintype.equivFin (Subtree.FrontierNode I)).symm i
-      let address := node.val
-      cache (.filler pp address.1 address.2) = none) :
+    (hfresh : ∀ node : Subtree.FrontierNode I, cache (.filler pp node.val.1 node.val.2) = none) :
     (simulateQ (PRFScheme.prfIdealQueryImpl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
-      (fillerQueries I p pp)).run' cache = projectedFillers I p := by
-  unfold fillerQueries projectedFillers
-  exact run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
-    (fillerInput_injective I pp) cache
-    (fun node => by
-      rw [← (Fintype.equivFin (Subtree.FrontierNode I)).symm_apply_apply node]
-      exact hfresh (Fintype.equivFin (Subtree.FrontierNode I) node))
+      (fillerQueries I p pp)).run' cache = projectedFillers I p :=
+  run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
+    (fillerInput_injective I pp) cache hfresh
 
 private theorem startQueries_avoids_filler (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp seed : PP)
@@ -191,8 +182,11 @@ private theorem projectedFillers_sampling [SampleableType H] [SampleableType Res
     letI : MeasurableSpace H := ⊤
     𝒟[projectedFillers I p] = 𝒟[sampleFillers I H] := by
   let : MeasurableSpace H := ⊤
-  change 𝒟[Fintype.mPi fun _ : Subtree.FrontierNode I => p.fillerDigest <$> ($ᵗ Response)] = _
-  rw [evalDist_mPi, evalDist_sampleFillers_eq_pi]
+  have hpi : 𝒟[projectedFillers I p] =
+      Measure.pi fun _ : Subtree.FrontierNode I => 𝒟[p.fillerDigest <$> ($ᵗ Response)] :=
+    letI := Subtree.FrontierNode.finEnum I
+    FinEnum.evalDist_mPi _
+  rw [hpi, evalDist_sampleFillers_eq_pi]
   exact congrArg Measure.pi (funext fun node => EvalDistEq.evalDist_eq (hfiller node))
 
 private theorem keyMaterial_ideal_projected [SampleableType Response]
@@ -231,16 +225,10 @@ private theorem keyMaterial_ideal_projected [SampleableType Response]
       (hresult : result ∈ support ((simulateQ (PRFScheme.prfIdealQueryImpl
         (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
         (startQueries I p pp)).run seedCache)) :
-      ∀ i : Fin (Fintype.card (Subtree.FrontierNode I)),
-        let node := (Fintype.equivFin (Subtree.FrontierNode I)).symm i
-        let address := node.val
-        result.2 (.filler pp address.1 address.2) = none := by
-    intro i
-    let node := (Fintype.equivFin (Subtree.FrontierNode I)).symm i
-    let address := node.val
-    dsimp only
-    rw [snd_apply_eq_of_mem_support_run_romImpl (.filler pp address.1 address.2)
-      (startQueries_avoids_filler I p pp pp address.1 address.2) hresult]
+      ∀ node : Subtree.FrontierNode I, result.2 (.filler pp node.val.1 node.val.2) = none := by
+    intro node
+    rw [snd_apply_eq_of_mem_support_run_romImpl (.filler pp node.val.1 node.val.2)
+      (startQueries_avoids_filler I p pp pp node.val.1 node.val.2) hresult]
     rw [QueryCache.cacheQuery_of_ne]
     · exact QueryCache.empty_apply _
     · intro hcontra

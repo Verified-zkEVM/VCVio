@@ -86,7 +86,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 /-- The active matching opening satisfies its designated chain cut, with no encoding
 collision. When the recorded message and randomizer equal the forgery's, their OTS vectors
 must agree. -/
-noncomputable def intervalChainRemainderObservation
+def intervalChainRemainderObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -131,7 +131,7 @@ private theorem intervalChainRemainder_endpoint_eq_forged
   simp only [GXMSS.Interval.Unforgeability.activeMatchingEvent, hword, Bool.and_eq_true] at hactive
   exact congrFun (congrArg Prod.fst (of_decide_eq_true hactive.2).2) i
 
-private noncomputable def intervalSelectedCut
+private def intervalSelectedCut
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (selector : Guess h w v)
     (out : ChainSpliceResult PP H M R h v) : Bool :=
@@ -209,7 +209,7 @@ private theorem intervalSelectedCut_not_bad
               omega
             simp [badSelectedHistory, hs.1, hentry, hhonest, hn]
 
-private noncomputable def intervalSelectedChainObservation
+private def intervalSelectedChainObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -336,7 +336,7 @@ private theorem chainUD_ideal_response [SampleableType H]
     SM_DT_UD_response .ideal (chainUDProblem P) pp tweak =
       ($ᵗ H : ProbComp H) := rfl
 
-private noncomputable def extractChainPreimageWithFallback
+private def extractChainPreimageWithFallback
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
@@ -381,7 +381,7 @@ private noncomputable def extractChainPreimage
   extractChainPreimageWithFallback P enc K I fillers guess
     (starts (guess.epoch) (guess.chain)) out
 
-private noncomputable def chainPREPick
+private def chainPREPick
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v) (I : Interval h) :
     OracleComp (unifSpec + (SM_DT_PRE_challengeSpec T H +

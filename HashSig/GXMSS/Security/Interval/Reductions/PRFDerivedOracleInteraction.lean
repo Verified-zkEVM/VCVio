@@ -98,7 +98,7 @@ theorem oracleSign_real
 the setup queries `keyMaterialQueries` and keeps the derived secret key, and signing is
 `oracleSign`. Answering the function oracle with the real PRF gives the PRF-derived scheme
 (`prfRealExperiment_prfReduction`). -/
-@[expose] noncomputable def oracleScheme [DecidableEq H]
+@[expose] def oracleScheme [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -115,7 +115,7 @@ the setup queries `keyMaterialQueries` and keeps the derived secret key, and sig
 /-- The unforgeability interaction of `oracleScheme` with the function oracle left open: make
 the setup queries, then run the adversary with its uniform sampling forwarded and its signing
 queries answered by `oracleSign`. -/
-@[expose] noncomputable def oracleInteraction [DecidableEq H]
+@[expose] def oracleInteraction [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -134,7 +134,7 @@ queries answered by `oracleSign`. -/
 /-- The PRF distinguisher built from a strong-unforgeability adversary: run `oracleInteraction`
 against the function oracle and output whether the adversary forged. It never sees the PRF key;
 the public key it hands the adversary is computed from oracle answers. -/
-@[expose] noncomputable def prfReduction [DecidableEq H] [DecidableEq M]
+@[expose] def prfReduction [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))

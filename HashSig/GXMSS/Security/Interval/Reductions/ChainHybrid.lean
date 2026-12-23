@@ -1116,7 +1116,7 @@ theorem selectedSource_native_telescope
 
 /-- One-target chain PRE with fixed `starts 0 0` fallback. The selected-coordinate
 public strategy remains separate; unselected fallback outputs can accidentally win. -/
-noncomputable def chainPreimageReduction
+def chainPreimageReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]

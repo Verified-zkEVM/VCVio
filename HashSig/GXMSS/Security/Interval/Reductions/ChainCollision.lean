@@ -131,7 +131,7 @@ private structure ChainState (T X H : Type) (h v : ℕ) (I : Interval h) where
   fallback : H
   fillers : Fillers I H
 
-private noncomputable def chainSetup [SampleableType H]
+private def chainSetup [SampleableType H]
     (P : HashInstance PP T X H h w v) (I : Interval h) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (chainTCRProblem P).thColl)) (ChainState T X H h v I) := do
@@ -370,7 +370,7 @@ theorem encodingCollisionMass_le_advantage
   simpa only [encodingCollisionExperiment, ← prEvent_eq_evalDist_singleton, prEvent_map]
     using intervalEncodingCollisionMass_le_advantage P enc qs K I A hbound
 
-private noncomputable def chainCollisionReduction
+private def chainCollisionReduction
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
@@ -389,7 +389,7 @@ private noncomputable def chainCollisionReduction
 
 /-- When the message and randomizer agree, submit the second chain input at the registered
 honest input of the first unequal OTS coordinate. -/
-noncomputable def sameMessageRandomizerChainTargetCollisionReduction
+def sameMessageRandomizerChainTargetCollisionReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
@@ -400,7 +400,7 @@ noncomputable def sameMessageRandomizerChainTargetCollisionReduction
 
 /-- Register the chain inputs before learning the seed, then use the first smaller forged digit
 to find a collision with one of those inputs. -/
-noncomputable def chainCutTargetCollisionReduction [SampleableType H] [SampleableType R]
+def chainCutTargetCollisionReduction [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)

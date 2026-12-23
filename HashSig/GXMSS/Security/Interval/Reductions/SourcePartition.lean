@@ -44,7 +44,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- A strongly valid forgery at an active epoch that recovers the endpoint vector of the key and
 carries the key's authentication path. -/
-@[expose] noncomputable def activeMatchingEvent (sk : SecretKey PP H h v I)
+@[expose] def activeMatchingEvent (sk : SecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Bool :=
   let (_, (e, msg, sig), _) := out
