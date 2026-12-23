@@ -137,13 +137,13 @@ theorem pair_le (i j : Fin 3) :
           (Finset.univ.filter fun u => A (skew u i, skew u j)).card + 2 := by decide
   classical
   refine iSup_le fun A => ENNReal.absDiff_le_iff.2 ?_
-  have mass (table : Bool × Bool × Bool → Fin 3 → Bool) : 𝒟[output (pair i j) table] A.1 =
-      (Finset.univ.filter fun u => decide ((table u i, table u j) ∈ A.1)).card / 8 := by
-    have h := prEvent_eq_evalDist (output (pair i j) table) (· ∈ A.1) A.2.mem
+  have mass (table : Bool × Bool × Bool → Fin 3 → Bool) : 𝒟[output (pair i j) table] A.val =
+      (Finset.univ.filter fun u => decide ((table u i, table u j) ∈ A.val)).card / 8 := by
+    have h := prEvent_eq_evalDist (output (pair i j) table) (· ∈ A.val) A.property.mem
     rw [Set.ofPred_mem_eq] at h
     rw [← h, output_pair, prEvent_map, SampleableType.prEvent_uniformSample]
     norm_num
-  have h := count i j fun x => decide (x ∈ A.1)
+  have h := count i j fun x => decide (x ∈ A.val)
   rw [mass, mass, show (1 / 4 : ℝ≥0∞) = 2 / 8 by rw [ENNReal.div_eq_div_iff] <;> norm_num,
     ENNReal.div_add_div_same, ENNReal.div_add_div_same]
   exact ⟨ENNReal.div_le_div_right (by exact_mod_cast h.1) _,
