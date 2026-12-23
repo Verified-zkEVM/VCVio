@@ -299,6 +299,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseExecution
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Potential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.ResourceBounds
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Sequential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.SequentialBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Stateful
