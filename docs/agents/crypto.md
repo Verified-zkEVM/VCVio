@@ -14,6 +14,11 @@ structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
   decrypt : (sk : SK) → (c : C) → m (Option M)
 ```
 
+`TTransform.OW_PCVA_Advantage_le` is the security of the T transform of Fujisaki and Okamoto in the
+random oracle model (HHK17, Theorem 3.1). It bounds the OW-PCVA advantage by the OW-CPA advantage of
+the named reduction `TTransform.owCpaReduction`, the correctness error `deltaCorrect` and the spread
+`gammaSpread`.
+
 ### Symmetric encryption (`SymmEncAlg`)
 
 ```lean

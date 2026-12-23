@@ -276,6 +276,7 @@ Preprint: <https://eprint.iacr.org/2017/604>
 
 Used in:
 - `VCVio/CryptoFoundations/FujisakiOkamoto/Defs.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformBound.lean`
 - `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformHop.lean`
 - `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformReduction.lean`
 
