@@ -728,16 +728,19 @@ theorem isPerIndexQueryBound_iff_isChargeBound (oa : OracleComp spec α) (qb : �
       PFunctor.FreeM.IsChargeBound oa (fun t => Pi.single t 1) qb :=
   Iff.rfl
 
+@[simp, grind .]
 lemma isPerIndexQueryBound_pure (x : α) (qb : ι → ℕ) :
     IsPerIndexQueryBound (pure x : OracleComp spec α) qb :=
   PFunctor.FreeM.isChargeBound_pure _
 
+@[simp, grind =]
 lemma isPerIndexQueryBound_query_bind_iff (t : ι) (mx : spec t → OracleComp spec α)
     (qb : ι → ℕ) :
     IsPerIndexQueryBound (liftM (spec.query t) >>= mx) qb ↔
       0 < qb t ∧ ∀ u, IsPerIndexQueryBound (mx u) (Function.update qb t (qb t - 1)) := by
   simp only [isPerIndexQueryBound_def, isQueryBound_query_bind_iff]
 
+@[simp, grind =]
 lemma isPerIndexQueryBound_query_iff (t : ι) (qb : ι → ℕ) :
     IsPerIndexQueryBound (liftM (spec.query t) : OracleComp spec _) qb ↔
     0 < qb t := by
@@ -755,6 +758,7 @@ lemma isPerIndexQueryBound_bind {oa : OracleComp spec α} {ob : α → OracleCom
   rw [isPerIndexQueryBound_iff_isChargeBound] at h1 ⊢
   exact h1.bind fun x => (isPerIndexQueryBound_iff_isChargeBound _ _).1 (h2 x)
 
+@[simp, grind =]
 lemma isPerIndexQueryBound_map_iff (oa : OracleComp spec α) (f : α → β) (qb : ι → ℕ) :
     IsPerIndexQueryBound (f <$> oa) qb ↔ IsPerIndexQueryBound oa qb :=
   PFunctor.FreeM.isChargeBound_map_iff' f oa
@@ -863,6 +867,7 @@ theorem isTotalQueryBound_def (oa : OracleComp spec α) (n : ℕ) :
   PFunctor.FreeM.isChargeBound_one_iff_isTotalRollBound oa n
 
 /-- A return makes no queries. -/
+@[simp, grind .]
 lemma isTotalQueryBound_pure (x : α) (n : ℕ) :
     IsTotalQueryBound (pure x : OracleComp spec α) n :=
   PFunctor.FreeM.isChargeBound_pure _
@@ -882,10 +887,12 @@ theorem isTotalQueryBound_iff_isChargeBound (oa : OracleComp spec α) (n : ℕ) 
   Iff.rfl
 
 /-- A single request requires one unit, even if its answer type is empty. -/
+@[simp, grind =]
 lemma isTotalQueryBound_query_iff (t : spec.Domain) (n : ℕ) :
     IsTotalQueryBound (liftM (spec.query t) : OracleComp spec _) n ↔ 0 < n := by
   simp [isTotalQueryBound_def]
 
+@[simp, grind =]
 lemma isTotalQueryBound_query_bind_iff {t : spec.Domain}
     {mx : spec.Range t → OracleComp spec α} {n : ℕ} :
     IsTotalQueryBound (liftM (query t) >>= mx) n ↔
@@ -937,21 +944,21 @@ lemma IsTotalQueryBound.of_bind_left
     IsTotalQueryBound oa n := by
   exact PFunctor.FreeM.IsChargeBound.of_bind_left h
 
+/-- Mapping the result leaves the total query budget unchanged. -/
+@[simp, grind =]
+lemma isTotalQueryBound_map_iff (oa : OracleComp spec α) (f : α → β) (n : ℕ) :
+    IsTotalQueryBound (f <$> oa) n ↔ IsTotalQueryBound oa n :=
+  PFunctor.FreeM.isChargeBound_map_iff' f oa
+
 /-- Forward-direction `seq` analogue of `isTotalQueryBound_bind`. Reduces to the bind case
-via `seq_eq_bind_map` plus the `IsTotalQueryBound`-flavoured `isQueryBound_map_iff` to
-discharge the constant continuation. -/
+via `seq_eq_bind_map` plus `isTotalQueryBound_map_iff` to discharge the constant continuation. -/
 lemma isTotalQueryBound_seq {og : OracleComp spec (α → β)} {oa : OracleComp spec α}
     {n₁ n₂ : ℕ}
     (h1 : IsTotalQueryBound og n₁) (h2 : IsTotalQueryBound oa n₂) :
     IsTotalQueryBound (og <*> oa) (n₁ + n₂) := by
   rw [seq_eq_bind_map]
   exact isTotalQueryBound_bind h1
-    (fun g => (PFunctor.FreeM.isChargeBound_map_iff' g oa).mpr h2)
-
-/-- Mapping the result leaves the total query budget unchanged. -/
-lemma isTotalQueryBound_map_iff (oa : OracleComp spec α) (f : α → β) (n : ℕ) :
-    IsTotalQueryBound (f <$> oa) n ↔ IsTotalQueryBound oa n :=
-  PFunctor.FreeM.isChargeBound_map_iff' f oa
+    (fun g => (isTotalQueryBound_map_iff oa g n₂).mpr h2)
 
 /-- Transfer a total budget across a projection of the result. -/
 lemma isTotalQueryBound_iff_of_map_eq

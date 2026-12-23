@@ -271,7 +271,7 @@ lemma isPerIndexQueryBound_listMapM [DecidableEq ι]
     (h : ∀ x, IsPerIndexQueryBound (f x) (qb x)) (xs : List α) :
     IsPerIndexQueryBound (xs.mapM f) ((xs.map qb).sum) := by
   induction xs with
-  | nil => simp [List.mapM_nil, isPerIndexQueryBound_pure]
+  | nil => simp [List.mapM_nil]
   | cons a xs ih =>
       rw [List.mapM_cons, List.map_cons, List.sum_cons]
       refine isPerIndexQueryBound_bind (h a) fun y => ?_
@@ -290,7 +290,7 @@ lemma isPerIndexQueryBound_listFoldlM [DecidableEq ι]
     (h : ∀ b x, IsPerIndexQueryBound (f b x) (qb x)) (b₀ : β) (xs : List α) :
     IsPerIndexQueryBound (xs.foldlM f b₀) ((xs.map qb).sum) := by
   induction xs generalizing b₀ with
-  | nil => simp [List.foldlM_nil, isPerIndexQueryBound_pure]
+  | nil => simp [List.foldlM_nil]
   | cons a xs ih =>
       rw [List.foldlM_cons, List.map_cons, List.sum_cons]
       exact isPerIndexQueryBound_bind (h b₀ a) fun b' => ih b'

@@ -170,7 +170,7 @@ theorem isPerIndexQueryBound_seededOracle_run'_takeAtIndex_addValue
 private lemma isPerIndexQueryBound_if_pure {p : Prop} [Decidable p] {oa : OracleComp spec α}
     {qb : ι → ℕ} {x : α} (h : IsPerIndexQueryBound oa qb) :
     IsPerIndexQueryBound (if p then pure x else oa) qb := by
-  split <;> simp [h, isPerIndexQueryBound_pure]
+  split <;> simp [h]
 
 private lemma isPerIndexQueryBound_seededForkWithSeedValue_replayGuard
     [∀ i, DecidableEq (spec.Range i)]
@@ -195,7 +195,7 @@ private lemma isPerIndexQueryBound_seededForkWithSeedValue_replayGuard
       IsPerIndexQueryBound
         (if cf x₂ = some s then (pure (some (x₁, x₂)) : OracleComp spec (Option (α × α)))
           else pure none) 0 :=
-    fun x₂ => by by_cases hx₂ : cf x₂ = some s <;> simp [hx₂, isPerIndexQueryBound_pure]
+    fun x₂ => by by_cases hx₂ : cf x₂ = some s <;> simp [hx₂]
   exact isPerIndexQueryBound_if_pure (x := (none : Option (α × α)))
     (isPerIndexQueryBound_bind hreplay hpost)
 

@@ -558,7 +558,7 @@ theorem isPerIndexQueryBound_run'_of_seedCoverage
   induction oa using OracleComp.inductionOn with
   | pure x =>
       intro qb residual seed _ _
-      simp [isPerIndexQueryBound_pure]
+      simp
   | query_bind t mx ih =>
       intro qb residual seed hqb hcover
       rw [isPerIndexQueryBound_query_bind_iff] at hqb
