@@ -53,30 +53,8 @@ theorem simulateQ_romImpl_liftComp_run_evalDistEq {α : Type} (oa : OracleComp h
     (cache : hashSpec.QueryCache) :
     (simulateQ hashSpec.romImpl (liftComp oa (unifSpec + hashSpec))).run cache =ᵈ
       (simulateQ hashSpec.cachingOracle oa).run cache := by
-  let : MeasurableSpace (α × hashSpec.QueryCache) := ⊤
-  refine EvalDistEq.of_evalDist_eq ?_
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure x => simp
-  | query_bind t f ih =>
-    let : MeasurableSpace (hashSpec.Range t) := ⊤
-    simp only [liftComp_bind, liftComp_query, OracleQuery.cont_query, OracleQuery.input_query,
-      id_map, simulateQ_bind, simulateQ_query, StateT.run_bind]
-    have hquery : simulateQ hashSpec.romImpl
-        (liftM (hashSpec.query t) : OracleComp (unifSpec + hashSpec) (hashSpec.Range t)) =
-          hashSpec.romImpl (.inr t) := by
-      simp
-    rw [hquery, romImpl_apply_inr]
-    cases hc : cache t with
-    | some u =>
-      rw [randomOracle, QueryImpl.withCaching_run_some _ hc, cachingOracle,
-        QueryImpl.withCaching_run_some _ hc, pure_bind, pure_bind]
-      exact ih u cache
-    | none =>
-      rw [randomOracle, QueryImpl.withCaching_run_none _ hc, cachingOracle,
-        QueryImpl.withCaching_run_none _ hc]
-      simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind]
-      exact evalDist_bind_eq_query_bind_of_uniform t _ SampleableType.evalDist_uniformSample _ _
-        fun u => ih u _
+  rw [QueryImpl.simulateQ_add_liftComp_right, ← cachingOracle.simulateQ_run_simulateQ]
+  exact uniformSampleImpl.evalDistEq_simulateQ _
 
 /-- From every cache, running a lifted computation under `hashSpec.romImpl` and discarding the
 final cache gives the output law of `hashSpec.withCacheOverlay`. -/
