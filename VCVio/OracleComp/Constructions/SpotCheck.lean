@@ -126,8 +126,10 @@ theorem card_pass_image (good : Finset I) (t k : ℕ) :
 theorem iid_pass_image [Fintype H] (hist : ProbComp H) (good : H → Finset I) (t k : ℕ)
     [SampleableType (Fin t → I)] :
     Pr{let z ← hist >>= fun h => (fun f => (h, f)) <$> ($ᵗ (Fin t → I))}[
-      univ.image z.2 ∈ (good z.1).powersetCard k] =
+      verify (good z.1) (univ.image z.2) = true ∧ (univ.image z.2).card = k] =
       (hasseDeriv k (profile hist good)).eval 1 * ontoCount t k / Fintype.card I ^ t := by
+  refine (prEvent_congr _ _ (fun z => univ.image z.2 ∈ (good z.1).powersetCard k)
+    (fun _ => by simp [verify, mem_powersetCard])).trans ?_
   rw [prEvent_bind_eq_sum_fintype, marks, sum_mul, ENNReal.sum_div]
   apply sum_congr rfl
   intro h _

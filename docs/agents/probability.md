@@ -708,6 +708,16 @@ constant-continuation laws.
 | `$ xs` | `uniformSelect` | `OptionT ProbComp β` | `[HasUniformSelect cont β]` |
 | `$! xs` | `uniformSelect!` | `ProbComp β` | `[HasUniformSelect! cont β]` |
 
+### Sampling passing positions
+
+For a finite history followed by independent sampling, use
+[`SpotCheck`](../../VCVio/OracleComp/Constructions/SpotCheck.lean).
+`distinct_pass_eq_hasse` gives the probability that a uniform subset of size `k` passes.
+`iid_pass_image` gives the joint probability that `t` independent draws pass and visit
+exactly `k` distinct indices. The latter counts the surjections from draws to visited
+positions. [The four-position example](../../Examples/SpotCheck.lean) shows why
+averaging the passing fraction before taking a power gives the wrong answer.
+
 ### SampleableType instances
 
 Available for: `Bool`, `Fin n` (for `[NeZero n]`), `ZMod n`, `BitVec n`, `α × β` (from components), `Vector α n`, `Fin n → α`, `Matrix`.

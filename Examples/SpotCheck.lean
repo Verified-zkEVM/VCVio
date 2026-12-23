@@ -66,4 +66,26 @@ theorem same_mean :
   rw [← add_one_mul, show (3 : ℝ≥0∞) + 1 = 2 * 2 by norm_num, mul_assoc,
     ENNReal.mul_inv_cancel (by simp) (by simp), mul_one]
 
+/-- With the same mean as the fixed pair, the random set passes a distinct pair
+with probability one quarter. -/
+theorem variable_distinct :
+    Pr{let b ← ($ᵗ Bool) >>= fun h =>
+      (fun s => verify (variableSet h) s.val) <$>
+        ($ᵗ {s : Finset (Fin 4) // s.card = 2})}[b = true] = (1 / 4 : ℝ≥0∞) := by
+  rw [distinct_pass_eq_hasse, same_mean.2]
+  apply (ENNReal.toReal_eq_toReal_iff' (by norm_num [Nat.choose]; finiteness)
+    (by finiteness)).mp
+  norm_num [Nat.choose]
+
+/-- Under independent sampling, the mass of a passing pair with two different
+indices is three sixteenths. The remaining passing pairs repeat a position. -/
+theorem variable_iid_distinct :
+    Pr{let z ← ($ᵗ Bool) >>= fun h =>
+      (fun f => (h, f)) <$> ($ᵗ (Fin 2 → Fin 4))}[
+        verify (variableSet z.1) (univ.image z.2) = true ∧ (univ.image z.2).card = 2] =
+      (3 / 16 : ℝ≥0∞) := by
+  rw [iid_pass_image, same_mean.2, show ontoCount 2 2 = 2 by decide]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  norm_num
+
 end SpotCheckExample
