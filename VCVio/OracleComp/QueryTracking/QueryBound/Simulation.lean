@@ -210,7 +210,7 @@ theorem isQueryBoundP_simulateQ_postInsert
   simp only [QueryImpl.postInsert_apply, monadLift_self]
   refine isQueryBoundP_bind (h_so t) (fun u _ => ?_)
   exact isQueryBoundP_bind (h_nx t u)
-    (fun _ _ => show IsQueryBoundP (pure u : OracleComp spec' _) q 0 from trivial)
+    (fun _ _ => show IsQueryBoundP (pure u : OracleComp spec' _) q 0 from isQueryBoundP_pure _ _ _)
 
 /-- Sanity check: instrumenting an oracle with a side-querying "monitor" computation
 fired before each query gives a clean multiplicative bound. -/
@@ -506,7 +506,7 @@ private lemma sum_single_filter_eq_zero [DecidableEq ι] [Fintype ι] {t : ι} (
 lemma isQueryBoundP_false (oa : OracleComp spec α) (n : ℕ) :
     IsQueryBoundP oa (fun _ => False) n := by
   induction oa using OracleComp.inductionOn with
-  | pure _ => trivial
+  | pure _ => exact isQueryBoundP_pure _ _ _
   | query_bind t mx ih =>
       rw [isQueryBoundP_query_bind_iff]
       exact ⟨Or.inl id, fun u => by simpa using ih u⟩
@@ -518,7 +518,7 @@ theorem IsPerIndexQueryBound.isQueryBoundP [DecidableEq ι] [Fintype ι]
     (h : IsPerIndexQueryBound oa qb) :
     IsQueryBoundP oa p (∑ i ∈ Finset.univ.filter p, qb i) := by
   induction oa using OracleComp.inductionOn generalizing qb with
-  | pure _ => trivial
+  | pure _ => exact isQueryBoundP_pure _ _ _
   | query_bind t mx ih =>
       rw [isPerIndexQueryBound_query_bind_iff] at h
       rw [isQueryBoundP_query_bind_iff]
@@ -616,7 +616,7 @@ theorem isQueryBoundP_iff_counting_filter_le
         (∑ i ∈ Finset.univ.filter p, z.2 i) ≤ n := by
   refine ⟨fun h _ hz => IsQueryBoundP.counting_bounded h hz, fun h => ?_⟩
   induction oa using OracleComp.inductionOn generalizing n with
-  | pure _ => trivial
+  | pure _ => exact isQueryBoundP_pure _ _ _
   | query_bind t mx ih =>
       rw [isQueryBoundP_query_bind_iff]
       have hsplit : ∀ (q : QueryCount ι),
@@ -1086,7 +1086,7 @@ theorem IsQueryBound.run'_simulateQ_eq_of_query_map_eq
 /-- **Invariants of a run with restricted queries.** If every query of `oa` satisfies `P`, and
 every step of `impl` at a query satisfying `P` preserves `Inv`, then a run of `oa` from a state
 satisfying `Inv` ends in a state satisfying `Inv`. -/
-theorem AllQueriesSatisfy.holds_of_mem_support_run_simulateQ {ι : Type} {spec : OracleSpec ι}
+theorem AllQueriesSatisfy.holds_of_mem_support_run_simulateQ {ι : Type*} {spec : OracleSpec ι}
     {σ α : Type} {impl : QueryImpl spec (StateT σ ProbComp)} {P : ι → Prop}
     {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P) (Inv : σ → Prop)
     (hstep : ∀ t, P t → ∀ s, Inv s → ∀ z ∈ support ((impl t).run s), Inv z.2) {s : σ}

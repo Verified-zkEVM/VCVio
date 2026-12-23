@@ -487,6 +487,7 @@ theorem keysReductionOpen_isQueryBoundP_iff (State : Type) [Nonempty State]
     (n : ℕ) :
     IsQueryBoundP (keysReductionOpen (encoding := encoding) ring State sample)
       (fun op => reductionCapability op = capability) n ↔ 1 ≤ n := by
+  rw [isQueryBoundP_def]
   change (_ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State,
     _ ∧ ∀ _ : RqVec params.k × RqVec params.k × Rq, _ ∧ ∀ _ : Bool, True) ↔ _
   rcases capability with (_ | _) | _ | _ <;> simp [reductionCapability, OracleSpec.query] <;> omega
@@ -508,6 +509,7 @@ theorem encReductionOpen_noNoise (State : Type)
     (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
     IsQueryBoundP (encReductionOpen (encoding := encoding) State sample)
       (fun op => reductionCapability op = .noise) 0 := by
+  rw [isQueryBoundP_def]
   change _ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State, _ ∧ ∀ _ : Bool, True
   simp [reductionCapability, OracleSpec.query]
 
@@ -518,6 +520,7 @@ theorem encReductionOpen_isQueryBoundP_iff (State : Type) [Nonempty State]
     (capability : ReductionCapability) (n : ℕ) :
     IsQueryBoundP (encReductionOpen (encoding := encoding) State sample)
       (fun op => reductionCapability op = capability) n ↔ (capability ≠ .noise → 1 ≤ n) := by
+  rw [isQueryBoundP_def]
   change (_ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × State, _ ∧ ∀ _ : Bool, True) ↔ _
   rcases capability with (_ | _) | _ | _ <;> simp [reductionCapability, OracleSpec.query] <;> omega
 

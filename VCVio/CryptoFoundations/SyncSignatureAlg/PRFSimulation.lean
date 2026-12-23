@@ -82,7 +82,7 @@ theorem signingHandler_query_bound
       | some previous =>
           rcases previous with ⟨first, answer⟩
           rw [signingOracle_used (h := hused)]
-          trivial
+          exact isQueryBoundP_pure _ _ _
       | none =>
           rw [signingOracle_unused (h := hused)]
           change IsQueryBoundP (alg.sign sk ep msg >>= fun answer =>
@@ -92,7 +92,7 @@ theorem signingHandler_query_bound
             (show IsQueryBoundP (pure
               (answer, Function.update history ep (some (msg, answer))) :
                 OracleComp (PRFScheme.PRFOracleSpec D Response) _)
-              (fun q => q.isRight = true) 0 from trivial))
+              (fun q => q.isRight = true) 0 from (isQueryBoundP_pure _ _ _)))
 
 /-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
 that makes at most `budget` function queries per call, makes at most `qs * budget` function
@@ -178,7 +178,7 @@ theorem signingHandler_run_query_bound_min_unused
     cases hused : history ep with
     | some previous =>
       rw [signingOracle_used (h := hused)]
-      exact ⟨0, Nat.zero_le _, trivial, by simp⟩
+      exact ⟨0, Nat.zero_le _, (isQueryBoundP_pure _ _ _), by simp⟩
     | none =>
       rw [signingOracle_unused (h := hused)]
       have hcard (answer : Option Sig) : (if ep ∈ S then budget else 0) +
@@ -196,7 +196,8 @@ theorem signingHandler_run_query_bound_min_unused
           ring
         · rw [Finset.erase_eq_of_notMem (by simp [hS]), zero_add]
       refine ⟨if ep ∈ S then budget else 0, (Nat.le_add_right _ _).trans_eq (hcard none), ?_, ?_⟩
-      · exact isQueryBoundP_bind_le (hsign ep msg) (m := 0) (fun _ _ => trivial) le_rfl
+      · exact isQueryBoundP_bind_le (hsign ep msg) (m := 0)
+          (fun _ _ => isQueryBoundP_pure _ _ _) le_rfl
       · intro x hx
         simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hx
         obtain ⟨answer, _, rfl⟩ := hx

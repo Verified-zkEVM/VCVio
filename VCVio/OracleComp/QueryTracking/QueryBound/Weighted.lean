@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 
+public import PolyFun.PFunctor.Handler.Demand
 public import VCVio.OracleComp.QueryTracking.CostModel
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 
@@ -36,13 +37,13 @@ open OracleSpec
 
 namespace OracleComp
 
-universe u v w
+universe u v w i j
 
-variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
+variable {ι : Type i} {spec : OracleSpec.{i, u} ι} {α : Type u}
 
 section Transfer
 
-variable {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} {ω : Type w}
+variable {ι' : Type j} {spec' : OracleSpec.{j, u} ι'} {ω : Type w}
   [AddMonoid ω] [Preorder ω] [AddLeftMono ω] [AddRightMono ω]
 
 /-- A stateful handler whose every step stays within the charge of its query, from every state,
@@ -96,16 +97,6 @@ theorem isQueryBoundP_run_simulateQ_of_isChargeBound {σ : Type u}
 
 end Transfer
 
-/-- The weighted sum `v ↦ ∑ k, c k * v k`, as a monotone additive map. -/
-private def weightedSum {K : Type v} [Fintype K] (c : K → ℕ) : (K → ℕ) →+o ℕ where
-  toFun v := ∑ k, c k * v k
-  map_zero' := by simp
-  map_add' v v' := by simp [mul_add, Finset.sum_add_distrib]
-  monotone' _ _ hv := Finset.sum_le_sum fun k _ => Nat.mul_le_mul_left _ (hv k)
-
-private theorem weightedSum_apply {K : Type v} [Fintype K] (c v : K → ℕ) :
-    weightedSum c v = ∑ k, c k * v k := rfl
-
 /-- Budgets `n k` on query predicates `p k`, which may overlap, give the weighted budget
 `∑ k, c k * n k` for the charge summing the weights `c k` of the predicates a query satisfies.
 Queries satisfying no predicate are free. -/
@@ -116,7 +107,7 @@ theorem isChargeBound_of_predicates {K : Type v} [Fintype K]
       (∑ k, c k * n k) := by
   have hv : PFunctor.FreeM.IsChargeBound oa (fun t k => if p k t then 1 else 0) n :=
     PFunctor.FreeM.isChargeBound_pi_iff.2 fun k => (isQueryBoundP_iff_isChargeBound _ _ _).1 (h k)
-  simpa [weightedSum_apply, Function.comp_def, mul_ite] using hv.map (weightedSum c)
+  simpa [mul_ite] using hv.price c (fun k => Nat.zero_le (c k))
 
 /-- Per-kind query budgets give the weighted budget that charges `c k` for a query of kind `k`:
 the sum of the costs times their respective budgets. -/
@@ -146,7 +137,7 @@ theorem isChargeBound_of_isTotalQueryBound {w : ι → ℕ} {B N : ℕ} {oa : Or
 
 /-- Per-kind bounds imply the corresponding weighted worst-case cost bound. -/
 theorem worstCaseCostBound_of_per_kind
-    {ι : Type} {spec : OracleSpec ι} {α : Type} {K : Type v}
+    {K : Type v}
     [Fintype K] [DecidableEq K] (κ : ι → K) (c n : K → ℕ)
     {oa : OracleComp spec α}
     (h : ∀ k, IsQueryBoundP oa (fun t => κ t = k) (n k)) :

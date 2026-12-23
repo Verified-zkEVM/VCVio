@@ -288,6 +288,7 @@ theorem IND_CPA_hybridQueryImpl_run'_eq_left (pk : PK) (leftUntil : ℕ) {α : T
     (hn : n + budget ≤ leftUntil) :
     (simulateQ (encAlg.IND_CPA_hybridQueryImpl pk leftUntil) oa).run' n =
       simulateQ (encAlg.IND_CPA_queryImpl pk true) oa := by
+  rw [isQueryBoundP_def] at hbound
   rw [IsQueryBound.run'_simulateQ_eq_of_query_map_eq hbound (fun s b => s + b ≤ leftUntil)
     (impl₂ := (encAlg.IND_CPA_queryImpl pk true).liftTarget (StateT PUnit ProbComp))
     (fun _ => PUnit.unit) _ _ n hn]
