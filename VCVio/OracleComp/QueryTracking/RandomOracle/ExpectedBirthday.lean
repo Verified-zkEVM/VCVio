@@ -14,8 +14,22 @@ import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Birthday bound at an adaptive stopping time
 
-Each miss after `k` entries adds exactly `k` pairs. Charging that increment
-before seeing the new answer allows the reader to stop on any reply.
+A miss from a cache with `k` entries adds `k` pairs of entries, and its reply repeats a cached one
+with probability at most `k / N`, where every reply type has at least `N` elements. The miss pays
+for its new pairs whatever the reply, so the client may stop on any reply. Repeated reads add no
+entry and are free.
+
+The domain may be infinite, as for an oracle on byte strings. The potential of an infinite cache is
+infinite, and a run from the empty cache reaches only finite ones.
+
+## Main statements
+
+* `OracleComp.prEvent_romImpl_collision_le_expected_pairs`: the collision probability is at most the
+  expected number of pairs of entries in the final cache, divided by `N`.
+* `OracleComp.prEvent_romImpl_collision_le_choose`: if the final cache never has more than `q`
+  entries, the collision probability is at most `q.choose 2 / N`. A bound on the number of hash
+  queries gives the hypothesis through
+  `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle`.
 -/
 
 public section
@@ -23,112 +37,137 @@ open OracleSpec
 open scoped ENNReal
 
 namespace OracleComp
-variable {D R α : Type} [Fintype D] [DecidableEq D]
+variable {ι α : Type} {spec : OracleSpec.{0, 0} ι} {N : ℕ}
 
-/-- The occupied addresses of a finite table. -/
-@[expose] def occupied (c : (D →ₒ R).QueryCache) : Finset D :=
-  Finset.univ.filter fun d => (c d).isSome
+/-- The number of unordered pairs of cache entries, divided by `N`; infinite at an infinite cache.
+`pairPotential_eq_choose_div` evaluates it at a finite cache. -/
+noncomputable def pairPotential (N : ℕ) (c : spec.QueryCache) : ℝ≥0∞ :=
+  c.enncard * (c.enncard - 1) / (2 * N)
 
-private theorem occupied_miss (c : (D →ₒ R).QueryCache) (i : D) (u : R) (h : c i = none) :
-    (occupied (c.cacheQuery i u)).card = (occupied c).card + 1 := by
-  have step : occupied (c.cacheQuery i u) = insert i (occupied c) := by
-    ext d
-    simp [occupied, QueryCache.isSome_cacheQuery_apply_iff]
-  rw [step, Finset.card_insert_of_notMem (by simp [occupied, h])]
+/-- The pair potential grows with the number of entries. -/
+theorem pairPotential_mono {c d : spec.QueryCache} (h : c.enncard ≤ d.enncard) :
+    pairPotential N c ≤ pairPotential N d := by
+  unfold pairPotential
+  gcongr
 
-variable [SampleableType R] [Fintype R]
+private theorem mul_sub_one_div (n : ℕ) :
+    (n * (n - 1) / (2 * N) : ℝ≥0∞) = (n.choose 2 : ℝ≥0∞) / N := by
+  have two : (n * (n - 1) : ℝ≥0∞) = 2 * (n.choose 2 : ℕ) := by
+    rw [Nat.choose_two_right]
+    exact_mod_cast (Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd).symm
+  rw [two, ENNReal.mul_div_mul_left _ _ two_ne_zero ENNReal.ofNat_ne_top]
 
-/-- The unordered-pair potential for a cache of persistent random replies. -/
-@[expose] noncomputable def pairPotential (c : (D →ₒ R).QueryCache) : ℝ≥0∞ :=
-  ((occupied c).card.choose 2 : ℝ≥0∞) / Fintype.card R
+/-- A cache with `n` entries has `n.choose 2` pairs. -/
+theorem pairPotential_eq_choose_div {n : ℕ} {c : spec.QueryCache} (h : c.enncard = n) :
+    pairPotential N c = (n.choose 2 : ℝ≥0∞) / N := by
+  rw [pairPotential, h, mul_sub_one_div]
 
-/-- Each newly populated address pays for all possible new pairs, even if the
-client stops immediately after observing its answer. -/
-theorem randomOracle_pairPotential :
-    IsPotentialStep (D →ₒ R).randomOracle CacheHasCollision pairPotential := by
-  classical
-  let Φ := pairPotential (D := D) (R := R)
-  have fee (c : (D →ₒ R).QueryCache) (i : D) (u : R) (h : c i = none) :
-      (occupied c).card / (Fintype.card R : ℝ≥0∞) + Φ c = Φ (c.cacheQuery i u) := by
-    simp only [Φ, pairPotential, occupied_miss c i u h, Nat.choose_succ_succ, Nat.choose_one_right,
-      Nat.cast_add, ENNReal.div_eq_inv_mul, mul_add]
-  constructor
-  · intro i c z hz
-    rw [randomOracle.run_eq] at hz
-    cases h : c i with
-    | some u =>
-      simp only [h, mem_support_pure_iff] at hz
-      subst z
-      exact le_rfl
+/-- A cache with at most `n` entries has at most `n.choose 2` pairs. -/
+theorem pairPotential_le_choose_div {n : ℕ} {c : spec.QueryCache} (h : c.enncard ≤ n) :
+    pairPotential N c ≤ (n.choose 2 : ℝ≥0∞) / N := by
+  rw [← mul_sub_one_div, pairPotential]
+  gcongr
+
+private theorem not_cacheHasCollision_empty : ¬CacheHasCollision (∅ : spec.QueryCache) := by
+  simp [CacheHasCollision]
+
+variable [DecidableEq ι]
+
+/-- Each new entry forms one pair with every entry already present. -/
+theorem pairPotential_cacheQuery {c : spec.QueryCache} {t : ι} (u : spec.Range t)
+    (h : c t = none) :
+    pairPotential N (c.cacheQuery t u) = c.enncard / N + pairPotential N c := by
+  have pairs : (c.enncard + 1) * c.enncard = 2 * c.enncard + c.enncard * (c.enncard - 1) := by
+    rcases eq_or_ne c.toSet.encard 0 with h | h
+    · simp [QueryCache.enncard, h]
+    · obtain ⟨k, hk⟩ := exists_add_of_le (ENat.toENNReal_le.2 (Order.one_le_iff_ne_zero.2 h))
+      rw [QueryCache.enncard, hk, ENat.toENNReal_one,
+        ENNReal.add_sub_cancel_left ENNReal.one_ne_top]
+      ring
+  rw [pairPotential, pairPotential, QueryCache.enncard_cacheQuery _ _ _ h,
+    ENNReal.add_sub_cancel_right ENNReal.one_ne_top, pairs, ENNReal.add_div,
+    ENNReal.mul_div_mul_left _ _ two_ne_zero ENNReal.ofNat_ne_top]
+
+/-- A reply that creates a collision repeats a reply already cached. -/
+private theorem exists_mem_toSet_heq {c : spec.QueryCache} (hc : ¬CacheHasCollision c)
+    {t : ι} {u : spec.Range t} (h : CacheHasCollision (c.cacheQuery t u)) :
+    ∃ e ∈ c.toSet, HEq e.2 u := by
+  obtain ⟨t₁, t₂, u₁, u₂, hne, h₁, h₂, heq⟩ := h
+  by_cases ht₁ : t₁ = t
+  · subst ht₁
+    exact ⟨⟨t₂, u₂⟩, by simpa [Ne.symm hne] using h₂, by simp_all [heq.symm]⟩
+  · by_cases ht₂ : t₂ = t
+    · subst ht₂
+      exact ⟨⟨t₁, u₁⟩, by simpa [hne] using h₁, by simp_all⟩
+    · exact absurd ⟨t₁, t₂, u₁, u₂, hne, by simpa [ht₁] using h₁, by simpa [ht₂] using h₂, heq⟩ hc
+
+variable [∀ t, SampleableType (spec.Range t)]
+
+/-- A fresh uniform reply creates a collision with probability at most the number of cached
+entries divided by the size of the reply type. -/
+theorem prEvent_uniformSample_cacheHasCollision_le {c : spec.QueryCache}
+    (hc : ¬CacheHasCollision c) {t : ι} (hN : N ≤ Nat.card (spec.Range t)) :
+    Pr{let u ← $ᵗ (spec.Range t)}[CacheHasCollision (c.cacheQuery t u)] ≤ c.enncard / N := by
+  refine (prEvent_mono_of_support _ _ _ fun _ _ => exists_mem_toSet_heq hc).trans ?_
+  rw [ENNReal.div_eq_inv_mul, QueryCache.enncard]
+  refine prEvent_exists_mem_le_encard_mul _ _ (fun (e : (t : ι) × spec.Range t) u => HEq e.2 u)
+    fun e _ => ?_
+  let : MeasurableSpace (spec.Range t) := ⊤
+  rw [prEvent_eq_evalDist_of_discrete, ← one_div]
+  refine (SampleableType.evalDist_uniformSample_le_encard_div _).trans ?_
+  have one : {u : spec.Range t | HEq e.2 u}.encard ≤ 1 :=
+    Set.encard_le_one_iff.2 fun _ _ h h' => eq_of_heq (h.symm.trans h')
+  gcongr
+  exact_mod_cast one
+
+/-- The pair potential pays for every collision of the random oracle. -/
+theorem isPotentialStep_randomOracle_pairPotential (hN : ∀ t, N ≤ Nat.card (spec.Range t)) :
+    IsPotentialStep spec.randomOracle CacheHasCollision (pairPotential N) where
+  mono t c z hz :=
+    pairPotential_mono (QueryCache.enncard_mono (QueryImpl.withCaching_cache_le _ t c z hz))
+  step t c hc := by
+    cases h : c t with
+    | some u => exact .inl ⟨u, c, QueryImpl.withCaching_run_some _ h, hc⟩
     | none =>
-      simp only [h, mem_support_bind_iff, mem_support_pure_iff] at hz
-      obtain ⟨u, _, rfl⟩ := hz
-      exact (le_add_self).trans_eq (fee c i u h)
-  · intro i c hc
-    rw [randomOracle.run_eq]
-    cases h : c i with
-    | some u => exact Or.inl ⟨u, c, rfl, hc⟩
-    | none =>
-      refine Or.inr ⟨($ᵗ R), c.cacheQuery i, (occupied c).card / (Fintype.card R : ℝ≥0∞),
-        by rw [bind_pure_comp], ?_, fun u => (fee c i u h).le⟩
-      rw [SampleableType.prEvent_uniformSample]
-      apply ENNReal.div_le_div_right
-      exact Nat.cast_le.mpr (card_responses_creating_cacheCollision_le hc
-        (fun t ht => by simp [occupied, Option.isSome_iff_ne_none, ht]))
+      exact .inr ⟨$ᵗ spec.Range t, c.cacheQuery t, c.enncard / N,
+        QueryImpl.withCaching_run_none _ h, prEvent_uniformSample_cacheHasCollision_le hc (hN t),
+        fun u => (pairPotential_cacheQuery u h).ge⟩
 
-/-- Adding private draws to a random oracle preserves its potential estimate. -/
-theorem IsPotentialStep.romImpl {ι : Type} {spec : OracleSpec ι} [DecidableEq ι]
-    [∀ i, SampleableType (spec.Range i)] {P : spec.QueryCache → Prop}
-    {Φ : spec.QueryCache → ℝ≥0∞} (h : IsPotentialStep spec.randomOracle P Φ) :
-    IsPotentialStep spec.romImpl P Φ := by
-  constructor
-  · rintro (n | i) c z hz
-    · rw [OracleSpec.romImpl, roSim.run_apply_inl, support_map] at hz
-      obtain ⟨_, _, rfl⟩ := hz
-      exact le_rfl
-    · exact h.mono i c z hz
-  · rintro (n | i) c hc
-    · exact Or.inr ⟨(unifSpec.query n : ProbComp _), fun _ => c, 0,
-        roSim.run_apply_inl _ n c, by simp [hc], fun _ => by simp⟩
-    · exact h.step i c hc
+/-- The collision probability is at most the expected number of pairs of distinct requests, divided
+by a lower bound `N` on the number of replies. The client may use private randomness and stop
+adaptively, and its repeated reads are free. -/
+theorem prEvent_romImpl_collision_le_expected_pairs (hN : ∀ t, N ≤ Nat.card (spec.Range t))
+    (p : OracleComp (unifSpec + spec) α) :
+    Pr{let z ← (simulateQ spec.romImpl p).run ∅}[CacheHasCollision z.2] ≤
+      ∑' z, Pr{let y ← (simulateQ spec.romImpl p).run ∅}[y = z] * pairPotential N z.2 :=
+  (isPotentialStep_randomOracle_pairPotential hN).passthrough_add.prEvent_le_expected p ∅
+    not_cacheHasCollision_empty
 
-omit [Fintype D] [DecidableEq D] [SampleableType R] [Fintype R] in
-private theorem clean_empty : ¬CacheHasCollision (∅ : (D →ₒ R).QueryCache) := by
-  rintro ⟨i, j, x, y, _, h, _⟩
-  simp at h
+/-- The expected-pairs bound for a program without private randomness. -/
+theorem prEvent_randomOracle_collision_le_expected_pairs (hN : ∀ t, N ≤ Nat.card (spec.Range t))
+    (p : OracleComp spec α) :
+    Pr{let z ← (simulateQ spec.randomOracle p).run ∅}[CacheHasCollision z.2] ≤
+      ∑' z, Pr{let y ← (simulateQ spec.randomOracle p).run ∅}[y = z] * pairPotential N z.2 :=
+  (isPotentialStep_randomOracle_pairPotential hN).prEvent_le_expected p ∅
+    not_cacheHasCollision_empty
 
-/-- Private randomness and adaptive stopping are both allowed in the pair bound. -/
-theorem prEvent_romImpl_collision_le_expected_pairs
-    (p : OracleComp (unifSpec + (D →ₒ R)) α) :
-    Pr{let z ← (simulateQ (D →ₒ R).romImpl p).run ∅}[CacheHasCollision z.2] ≤
-      ∑' z, Pr{let y ← (simulateQ (D →ₒ R).romImpl p).run ∅}[y = z] * pairPotential z.2 :=
-  randomOracle_pairPotential.romImpl.prEvent_le_expected p ∅ clean_empty
+/-- If every run ends with at most `q` cache entries, the collision probability is at most
+`q.choose 2 / N`. The client may use private randomness. -/
+theorem prEvent_romImpl_collision_le_choose (hN : ∀ t, N ≤ Nat.card (spec.Range t))
+    (p : OracleComp (unifSpec + spec) α) (q : ℕ)
+    (h : ∀ z ∈ support ((simulateQ spec.romImpl p).run ∅), z.2.enncard ≤ q) :
+    Pr{let z ← (simulateQ spec.romImpl p).run ∅}[CacheHasCollision z.2] ≤
+      (q.choose 2 : ℝ≥0∞) / N :=
+  (isPotentialStep_randomOracle_pairPotential hN).passthrough_add.prEvent_le_of_forall_mem_support
+    p ∅ not_cacheHasCollision_empty fun z hz => pairPotential_le_choose_div (h z hz)
 
-/-- Collision probability is bounded by the expected number of unordered pairs of
-distinct requests divided by the range size. Repeated reads are free in this bound. -/
-theorem prEvent_randomOracle_collision_le_expected_pairs (p : OracleComp (D →ₒ R) α) :
-    Pr{let z ← (simulateQ randomOracle p).run ∅}[CacheHasCollision z.2] ≤
-      ∑' z, Pr{let y ← (simulateQ randomOracle p).run ∅}[y = z] *
-        (((occupied z.2).card.choose 2 : ℝ≥0∞) / Fintype.card R) :=
-  randomOracle_pairPotential.prEvent_le_expected p ∅ clean_empty
-
-/-- A pathwise bound on the number of distinct addresses recovers the fixed-budget
-birthday estimate. -/
-theorem prEvent_randomOracle_collision_le_choose (p : OracleComp (D →ₒ R) α) (q : ℕ)
-    (h : ∀ z ∈ support ((simulateQ randomOracle p).run ∅), (occupied z.2).card ≤ q) :
-    Pr{let z ← (simulateQ randomOracle p).run ∅}[CacheHasCollision z.2] ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card R := by
-  let m := (simulateQ randomOracle p).run ∅
-  refine (prEvent_randomOracle_collision_le_expected_pairs p).trans ?_
-  have he := tsum_prEvent_mul_of_const_on_support m
-    (f := fun _ => (q.choose 2 : ℝ≥0∞) / Fintype.card R) (fun _ _ => rfl)
-  refine le_trans ?_ he.le
-  apply tsum_le_tsum
-  intro z
-  by_cases hz : z ∈ support m
-  · exact mul_le_mul_of_nonneg_left (ENNReal.div_le_div_right
-      (Nat.cast_le.mpr (Nat.choose_le_choose 2 (h z hz))) _) zero_le
-  · dsimp only [m] at hz ⊢
-    simp only [prEvent_eq_zero_of_not_mem_support _ hz, zero_mul, le_refl]
+/-- The fixed-budget bound for a program without private randomness. -/
+theorem prEvent_randomOracle_collision_le_choose (hN : ∀ t, N ≤ Nat.card (spec.Range t))
+    (p : OracleComp spec α) (q : ℕ)
+    (h : ∀ z ∈ support ((simulateQ spec.randomOracle p).run ∅), z.2.enncard ≤ q) :
+    Pr{let z ← (simulateQ spec.randomOracle p).run ∅}[CacheHasCollision z.2] ≤
+      (q.choose 2 : ℝ≥0∞) / N :=
+  (isPotentialStep_randomOracle_pairPotential hN).prEvent_le_of_forall_mem_support p ∅
+    not_cacheHasCollision_empty fun z hz => pairPotential_le_choose_div (h z hz)
 
 end OracleComp
