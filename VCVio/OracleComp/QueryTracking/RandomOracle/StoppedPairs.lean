@@ -38,6 +38,32 @@ which addresses have been seen. The finset tracks their distinct replies. -/
       else stoppedReads (c.cacheQuery i u) (insert u s) l
     else stoppedReads c s l
 
+/-- Even on an arbitrary log the scan counts at most the initially distinct
+replies plus the number of new keys in the log. -/
+theorem stoppedReads_le (c : (D →ₒ Y).QueryCache) (s : Finset Y) (l : QueryLog (D →ₒ Y)) :
+    stoppedReads c s l ≤ s.card + (newQueryKeys c l).card := by
+  induction l generalizing c s with
+  | nil => simp [stoppedReads]
+  | cons e l ih =>
+    obtain ⟨i, u⟩ := e
+    by_cases hi : c i = none
+    · have h : newQueryKeys c (⟨i, u⟩ :: l) =
+          insert i (newQueryKeys (c.cacheQuery i u) l) := by
+        ext j
+        by_cases hj : j = i <;> simp [hj, hi]
+      rw [stoppedReads, ite_eq_left hi, h, Finset.card_insert_of_notMem (by simp)]
+      split
+      · omega
+      · rename_i hu
+        have he := ih (c.cacheQuery i u) (insert u s)
+        rw [Finset.card_insert_of_notMem hu] at he
+        omega
+    · have h : newQueryKeys c (⟨i, u⟩ :: l) = newQueryKeys c l := by
+        ext j
+        by_cases hj : j = i <;> simp [hj, hi]
+      rw [stoppedReads, ite_eq_right hi, h]
+      exact ih c s
+
 namespace Stopped
 
 private def Clean (c : (D →ₒ Y).QueryCache) (s : Finset Y) :=
@@ -200,6 +226,18 @@ theorem hasseDeriv_stoppedPolynomial (k : ℕ) :
       Measurable.of_discrete]
   simp only [stoppedPolynomial, PFunctor.FreeM.hasseDeriv_pathPolynomial_eval_one, mul_one]
   rfl
+
+/-- At every order, the stopped binomial moment is at most the full one. -/
+theorem hasseDeriv_stoppedPolynomial_le (k : ℕ) :
+    (hasseDeriv k (stoppedPolynomial p)).eval 1 ≤
+      (hasseDeriv k (occupiedPolynomial p)).eval 1 := by
+  rw [hasseDeriv_stoppedPolynomial, stoppedCount_eq, tsum_prEvent_map_mul,
+    ← occupiedPolynomialFrom_empty, hasseDeriv_occupiedPolynomialFrom]
+  apply tsum_le_tsum
+  intro z
+  have he := stoppedReads_le ∅ ∅ z.1.2
+  rw [Finset.card_empty, zero_add] at he
+  exact mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.choose_le_choose k he) zero_le
 
 open Stopped in
 /-- The original program may keep reading after a collision. Its exact collision
