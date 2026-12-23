@@ -324,17 +324,20 @@ log as well.
 a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
 tables by `1/4`.
 
-For the finite PRF experiment, use
-`PRFScheme.agreeOnRestrictions_iff_prfAdvantage_eq_zero`. This is an exact criterion
-for zero advantage at a given budget. At the size of the whole domain, every reader
-satisfies the budget. Restricting two equal table laws then gives the unrestricted
-theorem `PRFScheme.prfAdvantage_eq_zero_of_evalDistEq`.
+For a PRF, `PRFScheme.isWiseIndependent_iff_prfAdvantage_eq_zero` states the consequence on any
+input type, finite or not: the advantage is `0` against every distinguisher that reads at most `q`
+distinct inputs exactly when the keyed function is `q`-wise independent. `OracleComp.IsWiseIndependent`
+asks for the probability `|R|⁻¹ ^ s.card` of any given values on a set `s` of at most `q` inputs, and
+`agreeOnRestrictions_uniformSample_iff` relates it to `AgreeOnRestrictions` on a finite domain.
+For a query bound use `ReadsAtMost.of_isQueryBoundP`.
+`PRFScheme.prfAdvantage_eq_zero_of_evalDistEq` covers every distinguisher when the keyed function is
+a uniform function on a finite domain.
 
-Replacing equality by a bound on each fixed
-restriction needs a separate argument. In
-[the regression example](../../VCVioTest/BoundedObservation.lean) every fixed pair
-has total variation distance at most one quarter, while choosing the second key
-from the first reply gives distance one half.
+These statements need exact equality. A bound on the distance for each fixed set of keys does not
+give the same bound for adaptive programs. In
+[`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
+cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
+cell from the first answer reaches `1/2`.
 
 ## Input Routing and Domain Separation
 
