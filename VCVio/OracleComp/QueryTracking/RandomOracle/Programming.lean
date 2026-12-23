@@ -110,63 +110,34 @@ theorem prEvent_run_uncached_le_run_cacheQuery {α : Type}
     ∀ s : hashSpec.QueryCache,
       Pr{let z ← (simulateQ hashSpec.romImpl oa).run s}[E z.1 ∧ z.2 t = none] ≤
         Pr{let z ← (simulateQ hashSpec.romImpl oa).run (s.cacheQuery t u)}[E z.1] := by
-  have huncached : ∀ s : hashSpec.QueryCache, s t = none →
-      Pr{let z ← (simulateQ hashSpec.romImpl oa).run s}[E z.1 ∧ z.2 t = none] ≤
-        Pr{let z ← (simulateQ hashSpec.romImpl oa).run (s.cacheQuery t u)}[E z.1] := by
-    induction oa using OracleComp.inductionOn with
-    | pure a =>
-      intro s hs
-      simp only [simulateQ_pure, StateT.run_pure, map_pure]
-      by_cases hE : E a <;> simp [hE, hs]
-    | query_bind q k ih =>
-      intro s hs
-      simp only [simulateQ_bind, StateT.run_bind, simulateQ_query,
-        OracleQuery.input_query, OracleQuery.cont_query, id_map, map_bind]
-      cases q with
-      | inl n =>
-        simp only [run_apply_inl, bind_map_left]
-        exact OracleComp.prEvent_bind_mono_of_support _ _ _ fun v _ => ih v s hs
-      | inr x =>
-        simp only [QueryImpl.add_apply_inr, randomOracle.run_eq]
-        by_cases hxt : x = t
-        · subst hxt
-          refine le_of_eq_of_le ?_ bot_le
-          rw [hs, prEvent_def]
-          simp only [bind_assoc, pure_bind]
-          refine evalDist.apply_eq_zero_of_disjoint_support _ (measurableSet_singleton True) ?_
-          intro p hp
-          rw [mem_support_bind_iff] at hp
-          obtain ⟨v, _, hp⟩ := hp
-          rw [support_map, Set.mem_image] at hp
-          obtain ⟨z, hz, rfl⟩ := hp
-          have hcached := le_snd_of_mem_support_run_unifFwdImpl_add_withCaching
-            uniformSampleImpl (k v) hz
-            (QueryCache.cacheQuery_self s x v)
-          simp [hcached]
-        · rw [QueryCache.cacheQuery_of_ne _ _ hxt]
-          cases hsx : s x with
-          | some v =>
-            simp only [pure_bind]
-            exact ih v s hs
-          | none =>
-            simp only [bind_assoc, pure_bind]
-            refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun v _ => ?_
-            rw [QueryCache.cacheQuery_comm s (Ne.symm hxt) u v]
-            exact ih v (s.cacheQuery x v)
-              (by rw [QueryCache.cacheQuery_of_ne _ _ (Ne.symm hxt)]; exact hs)
+  -- From a cache that answers `t`, the run never ends with `t` uncached.
+  have hzero {β : Type} (oa : OracleComp (unifSpec + hashSpec) β) (F : β → Prop)
+      {s : hashSpec.QueryCache} {v} (hs : s t = some v) :
+      Pr{let z ← (simulateQ hashSpec.romImpl oa).run s}[F z.1 ∧ z.2 t = none] = 0 :=
+    prEvent_eq_zero_of_forall_mem_support _ _ fun z hz h => by
+      simp [le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl oa hz hs] at h
   intro s
-  by_cases hs : s t = none
-  · exact huncached s hs
-  · refine le_of_eq_of_le ?_ bot_le
-    rw [prEvent_def]
-    refine evalDist.apply_eq_zero_of_disjoint_support _ (measurableSet_singleton True) ?_
-    rintro z hz
-    rw [support_map, Set.mem_image] at hz
-    obtain ⟨result, hresult, rfl⟩ := hz
-    have hmono := le_snd_of_mem_support_run_unifFwdImpl_add_withCaching
-      uniformSampleImpl oa hresult
-    cases hst : s t with
-    | none => exact (hs hst).elim
-    | some value => simp [hmono hst]
+  rcases hs : s t with _ | v
+  swap
+  · exact (hzero oa E hs).trans_le bot_le
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure a => by_cases hE : E a <;> simp [hE, hs]
+  | query_bind q k ih =>
+    simp only [run_simulateQ_query_bind]
+    rcases q with n | x
+    · simp only [run_apply_inl, bind_map_left, map_bind]
+      exact OracleComp.prEvent_bind_mono_of_support _ _ _ fun v _ => ih v s hs
+    · simp only [QueryImpl.add_apply_inr, randomOracle.run_eq]
+      rcases eq_or_ne x t with rfl | hxt
+      · simp only [hs, bind_assoc, pure_bind]
+        exact (prEvent_bind_le_of_forall_le _ _ _ fun v =>
+          (hzero (k v) E (QueryCache.cacheQuery_self s x v)).le).trans bot_le
+      · rw [QueryCache.cacheQuery_of_ne _ _ hxt]
+        rcases hsx : s x with _ | v
+        · simp only [bind_assoc, pure_bind, map_bind]
+          refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun v _ => ?_
+          rw [QueryCache.cacheQuery_comm s hxt.symm u v]
+          exact ih v _ (by rwa [QueryCache.cacheQuery_of_ne _ _ hxt.symm])
+        · simpa only [pure_bind] using ih v s hs
 
 end roSim
