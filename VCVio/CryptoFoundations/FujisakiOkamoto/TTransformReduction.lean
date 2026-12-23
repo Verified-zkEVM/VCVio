@@ -141,7 +141,7 @@ variable [SampleableType R]
 
 /-- The adversary run against `simImpl` in the random oracle model, from an empty cache. It
 returns the guess and the final simulation state. -/
-@[expose] noncomputable def simRun (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+@[expose] def simRun (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (pk : PK) (cStar : C) : ProbComp (M × SimState M C) :=
   (simulateQ (M →ₒ R).romImpl ((simulateQ (simImpl pke pk cStar) (adversary pk cStar)).run
@@ -154,7 +154,7 @@ index, or the adversary's guess when the index is past the end of the list.
 
 The reduction never queries its own encryption oracle. `qH` and `qP` are the hash and
 plaintext-checking query budgets of the adversary. -/
-@[expose] noncomputable def owCpaReduction (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+@[expose] def owCpaReduction (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (qH qP : ℕ)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke)) :
     pke.OW_CPA_Adversary := fun pk c =>
@@ -162,7 +162,6 @@ plaintext-checking query budgets of the adversary. -/
     let z ← simRun pke adversary pk c
     let i ← $ᵗ Fin (qH + qP + 1)
     return z.2.1.getD i z.1) (unifSpec + (M →ₒ C))
-
 
 section
 variable (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C) (pk : PK) (cStar : C)
@@ -269,7 +268,6 @@ private lemma prEvent_simRun_le (qH qP : ℕ)
     _ = _ := by
         rw [lintegral_const_mul _ Measurable.of_discrete, prEvent_bind_of_discrete]
 
-
 /-- **Index guessing.** Run an adversary within the query budgets against `simImpl`, on an honest
 challenge with independent coins. It guesses or records the challenge message with probability at
 most `qH + qP + 1` times the OW-CPA advantage of `owCpaReduction`. -/
@@ -304,9 +302,6 @@ theorem prEvent_simRun_le_OW_CPA_Advantage (qH qP qV : ℕ)
   have := prEvent_simRun_le pke qH qP adversary ks.1 (pke.encrypt ks.1 msg r) msg (hlen _ _)
   push_cast at this
   exact this
-
-
-
 
 omit [DecidableEq C] [SampleableType M] in
 /-- A hash query to the lazy random oracle caches at most its own input. -/
@@ -405,7 +400,6 @@ private lemma simImpl_romImpl_inv (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK
       obtain ⟨y, hy, rfl⟩ := hz
       exact cache_of_mem_support_validTest pke pk c p s.1 s.1 (fun _ h => h) q h y hy x hx
 
-
 omit [SampleableType M] in
 /-- Run in the random oracle model, `simImpl` caches only messages that it records, apart from
 messages satisfying `p` that were cached at the start. In particular `simRun` caches only
@@ -424,7 +418,7 @@ lemma mem_fst_of_mem_support_simImpl_run (pke : AsymmEncAlg.ExplicitCoins ProbCo
 
 /-- The adversary run against `simImpl` in the random oracle model, on the challenge for `msg`
 whose coins are the random-oracle answer `G(msg)`, as in the real game. -/
-@[expose] noncomputable def programmedRun (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+@[expose] def programmedRun (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (pk : PK) (msg : M) : ProbComp (M × SimState M C) :=
   (simulateQ (M →ₒ R).romImpl (do
@@ -443,7 +437,6 @@ lemma programmedRun_eq (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
         (adversary pk (pke.encrypt pk msg r))).run ([], []))).run'
           ((∅ : QueryCache M R).cacheQuery msg r)) := by
   simp [programmedRun]
-
 
 omit [SampleableType M] in
 /-- Programming the challenge coins can only lower the probability that the adversary guesses or
@@ -481,7 +474,6 @@ private lemma prEvent_cacheQuery_le (pke : AsymmEncAlg.ExplicitCoins ProbComp M 
   rw [ha, ← hb]
   exact add_le_add_right (h2 ▸ h1) _
 
-
 /-- **Independent challenge coins.** The probability that the adversary guesses or records the
 challenge message against `simImpl` does not drop when the challenge coins are replaced by
 independent ones. -/
@@ -507,7 +499,6 @@ theorem prEvent_programmedRun_le_simRun
     (fun r => simRun pke adversary ks.1 (pke.encrypt ks.1 msg r)) _ _
     fun r => prEvent_cacheQuery_le pke adversary ks.1 _ msg r).trans_eq ?_
   simp only [prEvent_norm]
-
 
 /-- **The OW-CPA reduction of HHK17, Theorem 3.1.** Run an adversary within the query budgets
 against `simImpl`, on the challenge whose coins are the random-oracle answer. It guesses or records
