@@ -170,4 +170,21 @@ example : Pr{let z ← (simulateQ table.romImpl allThree).run ∅}[CacheHasColli
     (11 : ℝ≥0∞) / 32 :=
   exactRisk allThree (by decide +kernel)
 
+-- The address type has infinitely many elements. A private coin chooses zero
+-- or two reads of the same address. The second read adds no charge.
+abbrev strings := List Bool →ₒ Bool
+
+def repeatString : OracleComp (unifSpec + strings) Unit := do
+  let b ← liftM ($ᵗ Bool : ProbComp _)
+  if b then
+    let _ ← liftM ((unifSpec + strings).query (.inr [true]))
+    let _ ← liftM ((unifSpec + strings).query (.inr [true]))
+    return ()
+
+example : (occupiedLawFrom repeatString ∅).prob 1 = 1 / 2 := by decide +kernel
+example : occupiedMomentFrom repeatString ∅ 2 = 0 := by decide +kernel
+example : occupiedTailRatFrom repeatString ∅ 0 = 1 / 2 := by decide +kernel
+example : occupiedTailRatFrom repeatString ∅ 1 = 0 := by decide +kernel
+example : occupiedTailRatFrom stopAtMatch ∅ 2 = 7 / 8 := by decide +kernel
+
 end OccupiedPolynomialTest

@@ -242,7 +242,13 @@ a collision bound of one sixteenth for eight replies.
 
 ### Computing the coefficients of a small program
 
-With executable samplers and a finite key type, `occupiedCoeffsFrom p c` runs
+With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
+even on an infinite key type. Use `occupiedMomentFrom` for its binomial moments
+and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
+new reads. The proofs identify these quantities with the Hasse derivatives at
+one and the sum of coefficients above the budget.
+
+For a finite key type, `occupiedCoeffsFrom p c` runs
 the lazy random oracle from cache `c` and enumerates its remaining uniform draws
 with `FinRatPMF.finRatImpl`. The list starts at degree zero and includes every
 degree through the size of the key type. Use `occupiedPolynomialFrom_eq_ofCoeffList`
