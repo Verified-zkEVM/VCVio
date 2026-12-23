@@ -7,6 +7,7 @@ Authors: Quang Dao
 module
 
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
+public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
 
 /-! # Weighted query-bound regressions
 
@@ -73,8 +74,8 @@ theorem three_zero_handler_bound :
     simp
 
 /-- Indicator charges recover the unit-step stateful transfer, with no answer assumptions. -/
-theorem unit_weight_transfer {ι ι' : Type u} {spec : OracleSpec.{u, u} ι}
-    {spec' : OracleSpec.{u, u} ι'} {α σ : Type u}
+theorem unit_weight_transfer {ι ι' : Type*} {spec : OracleSpec.{_, u} ι}
+    {spec' : OracleSpec.{_, u} ι'} {α σ : Type u}
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
     {A : OracleComp spec α} {n : ℕ}
@@ -107,5 +108,18 @@ theorem empty_answer_separates :
   · rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_nat, ← isQueryBound_iff_isRollBound,
       isQueryBound_query_bind_iff]
     simp
+
+/-- The first request pays one even when its answer kernel is zero. The second request
+can never run. -/
+example {m : Type → Type} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] (so : QueryImpl (Unit →ₒ Bool) (StateT Unit m))
+    (fail : ∀ t s, 𝒟[(so t).run s] = 0) :
+    expectedSimulatedQueryCount so (fun _ => True) (do
+      let _ ← (Unit →ₒ Bool).query ()
+      (Unit →ₒ Bool).query ()) () = 1 := by
+  rw [expectedSimulatedQueryCount_eq_wpFold so _ _ (fun _ => 0) fail]
+  rw [PFunctor.FreeM.wpFold_bind]
+  erw [PFunctor.FreeM.wpFold_lift]
+  simp
 
 end VCVioTest.WeightedQueryBound

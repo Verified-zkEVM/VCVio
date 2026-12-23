@@ -42,15 +42,20 @@ where the two presentations need care.
 
 ## Open
 
-**Cost-instrumentation layers (2026-10-03).** `CostModel`, `CountingOracle`, `WriterCost`, and
-`QueryCost` are four presentations of "run the computation and accumulate a cost". `AddWriterT`
-(`VCVio/OracleComp/QueryTracking/WriterCost.lean`) is canonical: `CostModel.expectedCost`
-already delegates to `AddWriterT.expectedCost`. `QueryImpl.withCost`, defined in
-`CountingOracle/Core.lean`, supports arbitrary monoid-valued costs. Its `withCounting`
-specialization uses `AddWriterT (QueryCount ι)` with the standard `Multiplicative` tag. Counts
-remain ordinary functions with their pointwise algebra; no custom monoid instance is installed on
-the function type. `AddWriterT.runAdd` exposes untagged counts. The structural bound APIs
-remain separate from generic runtime-instantiated accounting.
+**Query charges.** A program uses the same
+function for `IsChargeBound`, `WorstCaseCostBound`, `QueryImpl.withAddCost` and `costDist`.
+Per-index instrumentation specializes `withAddCost` to a unit vector. Predicate counts
+unfold to indicator charges. The total and per-index bounds keep their transition rules
+and have exact bridges through `isTotalQueryBound_iff_isChargeBound` and
+`isPerIndexQueryBound_iff_isChargeBound`. The [migration guide](../upgrades/pending/query-charges.md)
+lists the changes for callers.
+
+A prefix bound, a bound on completed paths, and a bound on the expected cost of a handler
+are different claims. The empty-response example in
+[WeightedQueryBound](../../VCVioTest/WeightedQueryBound.lean) separates the first two.
+A failing step can discard its writer output while still counting toward
+`expectedSimulatedQueryCount`. These distinctions are why the guide asks which observation
+a client needs before recommending an interface.
 
 **Oracle handlers and interaction samplers (2026-10-03).** `QueryImpl spec m`
 is a one-field structure of its own and converts to PolyFun's

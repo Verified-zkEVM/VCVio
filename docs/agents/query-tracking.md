@@ -2,10 +2,37 @@
 
 This guide explains the query-tracking stack in `VCVio/OracleComp/QueryTracking/`.
 
-The current design is intentionally **weighted-first**:
+## Choose what the bound observes
 
-- `QueryCost[...]` and `ExpectedQueryCost[...]` are the primary notions.
-- `Queries[...]` and `ExpectedQueries[...]` are the unit-cost specializations.
+Use a function `c : spec.Domain → ω` everywhere. On a free program `p`, start with
+`p.IsChargeBound c B` from PolyFun. It checks every prefix, including the last request of a
+branch with an empty response type. Use `ℕ` for a counter, `ℕ × ℕ` for two budgets, and
+`K → ℕ` for a family. Set the charge of private sampling to zero when counting public calls.
+A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
+`AllQueriesSatisfy`. Use `IsChargeBoundUnder` when only specified replies are legal and
+`IsRollBound` for a general transition on the remaining budget.
+
+* `IsQueryBoundP` specializes the prefix bound to an indicator. Use
+  `isQueryBoundP_query_bind_iff` for a step and `isQueryBoundP_pure` for a return.
+  `isTotalQueryBound_iff_isChargeBound` and `isPerIndexQueryBound_iff_isChargeBound` expose
+  unit and coordinate charges. Use the step rules instead of projecting fields of a proof.
+* `PFunctor.FreeM.isChargeBound_prod_iff` and `isChargeBound_pi_iff` split a budget.
+  Combine proofs with `.add`, `.nsmul` or `.price`. Overlapping predicates charge both
+  coordinates. See [the signing bound](../../VCVio/CryptoFoundations/SignatureAlg/RomWork.lean)
+  for the calculation `qh + qs * sign`. Count cache misses separately from requests.
+* Import `VCVio.OracleComp.QueryTracking.QueryBound.Weighted` for `isChargeBound_simulateQ`
+  and `isChargeBound_run_simulateQ`. Bound each implementation step by the source charge.
+  The stateful rule needs the step bound from each state. A transcript uses
+  `isChargeBound_writerT_run_simulateQ` from `QueryBound.Writer`.
+* For a concrete path use `WorstCaseCostBound`. A prefix proof implies it by
+  `worstCaseCostBound_of_isChargeBound`. In the reverse direction
+  `WorstCaseCostBound.toIsChargeBound` needs progress and the ordered-cost assumptions.
+* To inspect costs of successful runs use `QueryImpl.withAddCost` or `costDist`.
+  For a direct-style `HasQuery.Program` and a chosen implementation use `QueryCost`
+  or `ExpectedQueryCost[ … ]`. A failed step produces no writer result.
+  `expectedSimulatedQueryCount` charges the request before sampling the answer, including
+  a failing request. Its kernel law is `expectedSimulatedQueryCount_eq_wpFold` in
+  `ExpectedQueryCount.Kernel`.
 
 For a stateful handler, `OracleComp.expectedSimulatedQueryCount_mono` lets `gcongr`
 and `apply_rw` lift an implication between charged-query predicates through the expected count.
@@ -100,20 +127,21 @@ same results, and so does
 
 ## Universes
 
-`CostModel` and `WorstCaseCostBound` take the query index, the responses, the program result and
+`IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
 the cost carrier in four independent universes. `WorstCaseCostBound` quantifies over completed
 paths with `PFunctor.FreeM.Path.charge`, so it never runs the program; use
 `worstCaseCostBound_iff_support_bound` or `worstCaseCostBound_iff_pathwiseCostAtMost` to move to
 the `costDist` support form.
 
-The executable layer (`addCostOracle`, `costDist`, `instrumentedRun`, `expectedCost`,
-`QueryImpl.withAddCost`, `withCost`) runs the program through `simulateQ` into `AddWriterT ω`.
-`simulateQ` puts responses and results in one universe and `AddWriterT ω m α` puts `ω` and `α` in
-one universe, so this layer keeps the index free and ties responses, results and costs together.
-Declarations that use natural-number costs (`expectedCostNat`, `CostModel.unit` bridges,
-`withUnitCost`), `ProbComp` lifts, or `Pr{…}[…]` (which evaluates `m Prop`) stay in `Type`.
-Per-index counting writes `QueryCount ι` into the writer, so there the index shares the response
-universe.
+The additive instrumentation (`addCostOracle`, `costDist`, `instrumentedRun` and
+`QueryImpl.withAddCost`) uses `AddWriterT ω`. The multiplicative `QueryImpl.withCost` uses
+`WriterT ω`. Running either with `simulateQ` ties responses, results and costs to one
+universe and leaves the index independent. For example, `withUnitCost` records a natural
+number, so the responses and result live in `Type`. Per-index counting writes
+`QueryCount ι` into the writer, so there the index shares the response universe.
+
+The structural `IsQueryBoundP` and `IsTotalQueryBound` allow large indices with small
+answers. See the [mixed-universe examples](../../VCVioTest/WeightedQueryBound.lean).
 
 ## Main Files
 
@@ -253,8 +281,9 @@ Almost every `QueryImpl` wrapper in this directory ultimately bottoms out at the
 preInsert / postInsert  (generic combinators + bridge theory)
   withTraceBefore / withTrace                         (Tracing/Core.lean)
     withCost                                          (CountingOracle/Core.lean)
-      withCounting                                    (CountingOracle/Core.lean)
-      withAddCost / withUnitCost                      (WriterCost.lean)
+      withAddCost                                     (CountingOracle/Core.lean)
+        withCounting                                  (CountingOracle/Core.lean)
+        withUnitCost                                  (WriterCost.lean)
     withTraceAppendBefore / withTraceAppend           (Tracing/Core.lean)
       withLogging                                     (LoggingOracle/Core.lean)
       appendInputLog                                  (LoggingOracle/Core.lean)
@@ -262,7 +291,7 @@ preInsert / postInsert  (generic combinators + bridge theory)
 
 Read this top-down before adding a new instrumentation wrapper. The rule of thumb:
 
-- **If the wrapper's shape is "for each query, accumulate a value, then delegate"**, define it as a one-liner over `withTraceBefore` / `withCost` (i.e. through `preInsert`).
+- **To charge before delegating**, use `withAddCost` for an additive charge or `withCost` for a multiplicative one. Use `withCounting` for per-index counts and `withUnitCost` for the total.
 - **If it's "delegate, then record query+response"**, route it through `withTrace` / `withTraceAppend` / `withLogging` (i.e. through `postInsert`).
 - **If the wrapper genuinely needs to inspect external state to decide whether or not to query** (cache-on-hit, seed fallback, budget gate, bad-event gating), write a custom `QueryImpl` — `preInsert` / `postInsert` cannot express this. Existing examples: `withCaching` (`CachingOracle.lean`), `withPregen` (`SeededOracle.lean`), `enforceOracle` (`Enforcement.lean`).
 
@@ -328,27 +357,11 @@ The intended reading is:
 - `QueryCost[...]` is the general notion
 - `Queries[...]` means the same thing with `costFn := fun _ ↦ 1`
 
-### 3. `CostModel`: `OracleComp` facade
+### 3. Completed paths and recording costs
 
-`CostModel.lean` should be read as a free-`OracleComp` view of the same semantics, not as a
-second independent cost semantics.
-
-The important design point is:
-
-- `QueryImpl`, `HasQuery.Program`, and `AddWriterT` are the semantic core
-- `CostModel` is now a thin facade for `OracleComp`-specific theorems and asymptotic packaging
-
-Use `CostModel` when you want:
-
-- the free-oracle viewpoint
-- `OracleComp`-specific reductions
-- the older asymptotic query-cost packaging
-
-Use `QueryCost` when you want:
-
-- a generic theorem over a direct-style `HasQuery.Program`
-- runtime-instantiated cryptographic constructions
-- weighted expected cost and expected query count
+`CostModel.lean` uses the same charge function for `WorstCaseCostBound`, `costDist`
+and `expectedCost`. The first quantifies over completed paths. The other two evaluate
+the program with a writer. For unit cost pass `fun _ => (1 : ℕ)`.
 
 #### Named measured programs
 
@@ -400,7 +413,7 @@ measurable Nat observables under arbitrary measures. The query-cost layer specia
 - `∫⁻ a, T a ∂μ = ∑' i, μ {a | i < T a}` (`MeasureTheory.lintegral_coe_nat_eq_tsum`)
 - tail domination implies expectation domination
 
-WriterCost, QueryCost, and CostModel respect the chosen cost measurable space and share the
+The writer, runtime, and completed-run expectations respect the chosen cost measurable space and share the
 same cost-marginal integral. `CostsAs` gives an output integral under a measurable cost function
 and valuation; countable output sums need actual countability and measurable singletons.
 Pathwise expectation bounds need a measurable valuation. Upper bounds permit failure; lower
@@ -555,8 +568,7 @@ with upper bound `a` to one with upper bound `b`. On a goal with upper bound `b`
 stays fixed; these are implication rules, so `gcongr` also handles an implication between
 the two cost predicates.
 
-`Fischlin/CostAccounting.lean` uses this for early returns and a weighted query charge;
-`OracleComp/QueryTracking/CostModel.lean` uses it for the pure branch of the total-query bound.
+`Fischlin/CostAccounting.lean` uses this for early returns and a weighted query charge.
 The rule also applies to function-valued cost vectors: `gcongr` leaves the pointwise order goal,
 which can be supplied with `exact h`. Normalize equal bounds with `simpa only` when no weakening
 is needed.
