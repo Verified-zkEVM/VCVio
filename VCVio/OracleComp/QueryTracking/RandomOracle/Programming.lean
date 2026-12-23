@@ -56,28 +56,20 @@ theorem isCached_of_mem_support_run_apply {q : ℕ ⊕ ι} {s s' : hashSpec.Quer
   | inl n =>
     rw [run_apply_inl, support_map] at h
     obtain ⟨_, _, h⟩ := h
-    rw [Prod.mk.injEq] at h
-    rw [← h.2]
-    simp
+    simp [← (Prod.mk.inj h).2]
   | inr x =>
     rw [OracleSpec.romImpl_apply_inr, randomOracle.run_eq] at h
     cases hsx : s x with
     | some v =>
       rw [hsx, support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-      rw [h.2]
-      by_cases hxt : x = t
-      · subst hxt
-        simp [QueryCache.isCached, hsx]
-      · simp [hxt]
+      obtain rfl | hxt := eq_or_ne x t <;> simp [QueryCache.isCached, *]
     | none =>
       rw [hsx, mem_support_bind_iff] at h
       obtain ⟨v, _, h⟩ := h
       rw [support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-      rw [h.2]
-      by_cases hxt : x = t
-      · subst hxt
-        simp
-      · simp [hxt, QueryCache.isCached_cacheQuery_of_ne _ _ (Ne.symm hxt)]
+      obtain rfl | hxt := eq_or_ne x t
+      · simp [h.2]
+      · simp [h.2, hxt, QueryCache.isCached_cacheQuery_of_ne _ _ hxt.symm]
 
 /-- Along a logged run of the forwarded lazy random oracle, the cache gains an answer at `t`
 exactly when the transcript queries `t`. -/
@@ -106,9 +98,8 @@ theorem isCached_of_mem_support_run_withLogging {α : Type}
     rw [ih p.1.1 p.2 z' hz', isCached_of_mem_support_run_apply hstep t,
       QueryLog.wasQueried_append, hlog, Bool.or_assoc]
     congr 2
-    by_cases hq : q = Sum.inr t
-    · subst hq
-      simp
+    obtain rfl | hq := eq_or_ne q (Sum.inr t)
+    · simp
     · simp [hq, QueryLog.wasQueried_cons_of_ne hq]
 
 /-- Programming an answer `u` at an uncached input `t` is invisible to a run of the forwarded

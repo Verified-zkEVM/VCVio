@@ -66,18 +66,13 @@ theorem deferred_public_replay (oa : OracleComp pub α)
     (run : z ∈ support ((simulateQ G.deferredImpl (simulateQ publicRequests oa)).run s))
     {later : RelabelState pub X K R} (extendsState : z.2.1 ≤ later) (clean : ¬G.Conflict later) :
     simulateQ (G.merge later).toPartialImpl oa = some z.1 := by
-  induction oa using OracleComp.inductionOn generalizing s z with
-  | pure a =>
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at run
-    subst z
-    rfl
-  | query_bind t k ih =>
-    simp only [simulateQ_bind, simulateQ_spec_query, publicRequests, simulateQ_HasQuery_query,
-      StateT.run_bind, mem_support_bind_iff] at run
-    obtain ⟨w, head, tail⟩ := run
-    have ext := (G.le_of_mem_support_simulateQ_deferredImpl _ tail).trans extendsState
-    rw [simulateQ_bind, simulateQ_spec_query, QueryCache.toPartialImpl_apply,
-      G.merged_public_reply t s head ext clean]
-    exact ih w.1 tail extendsState
+  rw [← QueryImpl.simulateQ_compose] at run
+  refine simulateQ_toPartialImpl_of_mem_support_run_simulateQ _
+    (fun s => G.merge '' {st | s.1 ≤ st ∧ ¬G.Conflict st}) ?_ oa run
+    ⟨later, ⟨extendsState, clean⟩, rfl⟩
+  rintro t s z step _ ⟨st, ⟨ext, clean⟩, rfl⟩
+  simp only [QueryImpl.compose, publicRequests_apply, simulateQ_HasQuery_query] at step
+  exact ⟨⟨st, ⟨(G.le_of_mem_support_deferredImpl step).trans ext, clean⟩, rfl⟩,
+    G.merged_public_reply t s step ext clean⟩
 
 end CanonicalGraph

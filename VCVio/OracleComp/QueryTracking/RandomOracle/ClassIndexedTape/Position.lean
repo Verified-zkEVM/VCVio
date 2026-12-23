@@ -199,28 +199,21 @@ theorem ClassPosInv.exists_pos (hR : ∀ t : (spec + spec).Domain, (spec + spec)
       (∀ t t' j n, p.cls t = some j → p.pos t = some n → p.cls t' = some j →
         p.pos t' = some n → t = t') := by
   refine ⟨fun t y ht => ?_, hinv.pos_inj⟩
-  have htne : c t ≠ none := by rw [ht]; exact Option.some_ne_none y
-  obtain ⟨j, hj⟩ : ∃ j, p.cls t = some j := Option.ne_none_iff_exists'.mp (hinv.cls_ne_none t htne)
-  have hjt : j = τ (Sum.inl t) ∨ j = τ (Sum.inr t) := by
-    rcases hinv.cls_tau t (by rw [hj]; exact Option.some_ne_none j) with hc | hc
-    · exact Or.inl (Option.some_inj.mp (hj.symm.trans hc))
-    · exact Or.inr (Option.some_inj.mp (hj.symm.trans hc))
+  have htne : c t ≠ none := by simp [ht]
+  obtain ⟨j, hj⟩ := Option.ne_none_iff_exists'.mp (hinv.cls_ne_none t htne)
+  have hjt : j = τ (Sum.inl t) ∨ j = τ (Sum.inr t) := by simpa [hj] using hinv.cls_tau t
   refine ⟨j, hj, hjt, fun hjT => ?_⟩
-  obtain ⟨n, hn⟩ : ∃ n, p.pos t = some n := by
-    rcases hp : p.pos t with _ | n
-    · obtain ⟨hnil, hlt⟩ := hinv.fallback t j htne hj hp
-      have hlen := hinv.length_add j
-      rw [hnil, List.length_nil, Nat.zero_add] at hlen
-      exact absurd (hlen ▸ hlt) (by have := hq j hjT; omega)
-    · exact ⟨n, rfl⟩
+  have hlen := hinv.length_add j
+  obtain ⟨n, hn⟩ : ∃ n, p.pos t = some n := Option.ne_none_iff_exists'.mp fun hp => by
+    obtain ⟨hnil, hlt⟩ := hinv.fallback t j htne hj hp
+    have := hq j hjT
+    rw [hnil, List.length_nil] at hlen
+    omega
   obtain ⟨hlt, hval⟩ := hinv.pos_spec t j n hj hn
   have hRj : spec.Range t = R j := by
     rcases hjt with rfl | rfl
-    · exact hR (Sum.inl t)
-    · exact hR (Sum.inr t)
-  rw [ht] at hval
-  exact ⟨n, hn, lt_of_lt_of_le hlt (by have := hinv.length_add j; omega), hRj,
-    eq_some_cast_of_heq _ hval⟩
+    exacts [hR (Sum.inl t), hR (Sum.inr t)]
+  exact ⟨n, hn, by omega, hRj, eq_some_cast_of_heq _ (ht ▸ hval)⟩
 
 variable [DecidableEq ι] [DecidableEq J]
 
@@ -593,6 +586,15 @@ variable (τ : (spec + spec).Domain → J)
     (spec.QueryCache × ((k : J) → List (R k))) → (unifSpec + (spec + spec)).Range t →
     (spec.QueryCache × ((k : J) → List (R k))) → Q → Q) (q₀ : Q)
 
+/-- A private uniform query of `tapeImplFwd` leaves the cache and the tapes as they are. -/
+private theorem snd_eq_of_mem_support_tapeImplFwd_run_inl {n : unifSpec.Domain}
+    {s : spec.QueryCache × ((k : J) → List (R k))} {y}
+    (hy : y ∈ support ((tapeImplFwd R τ hR (Sum.inl n)).run s)) : y.2 = s := by
+  simp only [tapeImplFwd, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+    StateT.run_monadLift, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hy
+  obtain ⟨u, -, rfl⟩ := hy
+  rfl
+
 /-- Every step of `classPosImplFwd` preserves `ClassPosInv`: a private uniform query changes
 neither the cache, the tapes nor the bookkeeping, and a query of the duplicated interface is a
 step of the unforwarded instrumentation. -/
@@ -606,12 +608,8 @@ theorem classPosInvAuxFwd_step (Lfam : (k : J) → List (R k))
     ClassPosInv τ Lfam y.2.1.1 y.2.1.2 y.2.2.1.cls y.2.2.1.pos y.2.2.1.next y.2.2.1.cnt := by
   obtain ⟨hv, hq⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ t s y).1 hy
   rcases t with n | t
-  · have hv2 : y.2.1 = s.1 := by
-      simp only [tapeImplFwd, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-        StateT.run_monadLift, support_bind, support_pure, Set.mem_iUnion] at hv
-      obtain ⟨u, -, hu⟩ := hv
-      exact (Prod.mk.inj (Set.mem_singleton_iff.mp hu)).2
-    simpa only [hq, hv2, classPosAuxFwd] using hs
+  · have hv : y.2.1 = s.1 := snd_eq_of_mem_support_tapeImplFwd_run_inl τ hR hv
+    simpa only [hq, hv, classPosAuxFwd] using hs
   · exact classPosInvAux_step Lfam t (s.1, s.2.1) hs (y.1, (y.2.1, y.2.2.1))
       ((QueryImpl.mem_support_extendState_run_iff _ _ t _ _).2 ⟨hv, congrArg Prod.fst hq⟩)
 
@@ -646,37 +644,22 @@ theorem cnt_le_of_isQueryBoundP {α : Type} (Lfam : (k : J) → List (R k))
     (hz : z ∈ support ((simulateQ (classPosImplFwd R τ hR aux) oa).run
       ((∅, Lfam), (ClassPos.init, q₀)))) :
     z.2.2.1.cnt j ≤ n := by
-  have hcnt : ∀ (t : (unifSpec + (spec + spec)).Domain) s u s' (p : ClassPos spec.Domain J),
+  have hcnt (t : (unifSpec + (spec + spec)).Domain) s u s' (p : ClassPos spec.Domain J) :
       (classPosAuxFwd R τ t s u s' p).cnt j ≤
         p.cnt j + if classOf τ t = some j then 1 else 0 := by
-    rintro (n | t) s u s' p
-    · simp [classPosAuxFwd, classOf]
-    · have hstep : ∀ (k : J) (t₀ : spec.Domain) s u s',
-          (classPosStep R k t₀ s u s' p).cnt = Function.update p.cnt k (p.cnt k + 1) := by
-        intro k t₀ s u s'
-        unfold classPosStep
-        split <;> rfl
-      have hτ : (classPosAuxFwd R τ (Sum.inr t) s u s' p).cnt =
-          Function.update p.cnt (τ t) (p.cnt (τ t) + 1) := by
-        rcases t with t | t <;> exact hstep _ _ s u s'
-      rw [hτ]
-      by_cases hj : τ t = j
-      · subst hj; simp [classOf]
-      · simp [classOf, hj, Function.update_of_ne (Ne.symm hj)]
-  have hsupp : ∀ t
-      (st : (spec.QueryCache × ((k : J) → List (R k))) × (ClassPos spec.Domain J × Q)) y,
-      y ∈ support ((classPosImplFwd R τ hR aux t).run st) →
-        y.2.2.1.cnt j ≤ st.2.1.cnt j + if classOf τ t = some j then 1 else 0 := by
-    intro t st y hy
-    rw [QueryImpl.extendState_apply, mem_support_bind_iff] at hy
-    obtain ⟨v, -, hy⟩ := hy
-    rw [support_pure, Set.mem_singleton_iff] at hy
-    subst hy
-    exact hcnt t _ _ _ _
-  have := hb.cost_le_of_mem_support_run_simulateQ (impl := classPosImplFwd R τ hR aux)
-    (fun st => st.2.1.cnt j)
-    (fun t ht st y hy => by simpa [ht] using hsupp t st y hy)
-    (fun t ht st y hy => by simpa [ht] using hsupp t st y hy) _ z hz
+    have hstep (k : J) (t₀ : spec.Domain) (u : spec.Range t₀) :
+        (classPosStep R k t₀ s u s' p).cnt = Function.update p.cnt k (p.cnt k + 1) := by
+      unfold classPosStep
+      split <;> rfl
+    rcases t with n | t | t
+    · simp
+    all_goals
+      rw [classPosAuxFwd_inr, classPosAux, hstep, classOf_inr, Function.update_apply]
+      grind
+  have := hb.resource_le_add_of_mem_support_run_simulateQ (fun st => (st.2.1.cnt j : ℕ∞))
+    (fun t st y hy => by
+      rw [((QueryImpl.mem_support_extendState_run_iff _ _ t st y).1 hy).2]
+      exact_mod_cast hcnt t _ _ _ _) hz
   simpa using this
 
 /-- **Transporting tape-event bounds to a forwarded lazy random-oracle run, in bind form.**
@@ -699,11 +682,8 @@ theorem prEvent_run_dupRandomOracleFwd_le_sum [Fintype J] [∀ j, SampleableType
           ((∅, L), (ClassPos.init, q₀))}[H w z] ≤ β w) :
     Pr{let z ← (simulateQ (dupRandomOracleFwd spec) oa).run ∅}[P z] ≤
       ∑ w ∈ Ws, Pr{let L ← tapeFamily R m}[M w L] * β w := by
-  classical
   let _ : MeasurableSpace (α × spec.QueryCache) := ⊤
-  have _ : DiscreteMeasurableSpace (α × spec.QueryCache) := ⟨fun _ => trivial⟩
   let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  have _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
   set run := fun L : (k : J) → List (R k) =>
     (simulateQ (classPosImplFwd R τ hR aux) oa).run ((∅, L), (ClassPos.init, q₀)) with hrun
   have hcomp : (tapeFamily R m >>= fun L =>
@@ -713,35 +693,22 @@ theorem prEvent_run_dupRandomOracleFwd_le_sum [Fintype J] [∀ j, SampleableType
     refine bind_congr fun L => ?_
     rw [← extendState_run_proj_eq (tapeImplFwd R τ hR)
       (fun t s u s' pq => (classPosAuxFwd R τ t s u s' pq.1, aux t s u s' pq.2)) oa (∅, L)
-      (ClassPos.init, q₀)]
-    simp only [hrun, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply,
-      Prod.map_fst, Prod.map_snd, id_eq]
+      (ClassPos.init, q₀), bind_map_left, map_eq_bind_pure_comp]
     rfl
   rw [prEvent_eq_evalDist_of_discrete, evalDist_run_dupRandomOracleFwd_eq_tapeFamily τ hR oa ∅ m,
     hcomp, ← prEvent_eq_evalDist_of_discrete, prEvent_bind_eq_lintegral_of_discrete]
-  have hs : ∀ᵐ L ∂𝒟[tapeFamily R m], L ∈ support (tapeFamily R m) := by
-    rw [ae_iff]
-    have := prEvent_eq_zero_of_forall_mem_support (tapeFamily R m)
-      (fun L => L ∉ support (tapeFamily R m)) (fun L hL h => h hL)
-    rwa [prEvent_eq_evalDist_of_discrete] at this
-  calc ∫⁻ L, Pr{let y ← (fun z : α × ((spec.QueryCache × ((k : J) → List (R k))) ×
-          (ClassPos spec.Domain J × Q)) => (z.1, z.2.1.1)) <$> run L}[P y] ∂𝒟[tapeFamily R m]
-      ≤ ∫⁻ L, ∑ w ∈ Ws, Set.indicator {L | M w L} (fun _ => β w) L ∂𝒟[tapeFamily R m] := by
+  calc _ ≤ ∫⁻ L, ∑ w ∈ Ws, Set.indicator {L | M w L} (fun _ => β w) L ∂𝒟[tapeFamily R m] := by
         refine lintegral_mono_ae ?_
-        filter_upwards [hs] with L hL
+        filter_upwards [ae_evalDist_of_forall_mem_support (tapeFamily R m) fun _ h => h] with L hL
         rw [prEvent_map]
-        refine (prEvent_mono_of_support _ _ (fun z => ∃ w ∈ Ws, M w L ∧ H w z)
-          (fun z hz hP => hmap L hL z hz hP)).trans ?_
-        refine (prEvent_exists_finset_le Ws _ _).trans (Finset.sum_le_sum fun w hw => ?_)
+        refine (prEvent_mono_of_support _ _ _ (hmap L hL)).trans
+          ((prEvent_exists_finset_le Ws _ _).trans (Finset.sum_le_sum fun w hw => ?_))
         by_cases hM : M w L
-        · rw [Set.indicator_of_mem (show L ∈ {L | M w L} from hM)]
-          simpa only [hM, true_and] using hH L hL w hw
-        · rw [Set.indicator_of_notMem (show L ∉ {L | M w L} from hM)]
-          exact (prEvent_eq_zero_of_forall_not _ _ fun z h => hM h.1).le
-    _ = ∑ w ∈ Ws, Pr{let L ← tapeFamily R m}[M w L] * β w := by
-        rw [lintegral_finsetSum _ (fun w _ => Measurable.of_discrete)]
-        refine Finset.sum_congr rfl fun w _ => ?_
-        rw [lintegral_indicator_const MeasurableSet.of_discrete, prEvent_eq_evalDist_of_discrete,
+        · simpa [hM] using hH L hL w hw
+        · simp [hM]
+    _ = _ := by
+        simp_rw [lintegral_finsetSum _ fun _ _ => Measurable.of_discrete,
+          lintegral_indicator_const MeasurableSet.of_discrete, prEvent_eq_evalDist_of_discrete,
           mul_comm]
 
 end Forwarded
@@ -865,11 +832,7 @@ theorem le_of_mem_support_tapeImplFwd_run (t : (unifSpec + (spec + spec)).Domain
     · rw [tapeStep_run_some hc, support_pure, Set.mem_singleton_iff] at hy
       exact hy ▸ le_rfl
   rcases t with n | (x | x)
-  · simp only [tapeImplFwd, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-      StateT.run_monadLift, support_bind, support_pure, Set.mem_iUnion] at hy
-    obtain ⟨u, -, hu⟩ := hy
-    rw [Set.mem_singleton_iff] at hu
-    rw [hu]
+  · rw [snd_eq_of_mem_support_tapeImplFwd_run_inl τ hR hy]
   · exact key _ x _ y (by simpa [tapeCachingImplClass_apply_inl] using hy)
   · exact key _ x _ y (by simpa [tapeCachingImplClass_apply_inr] using hy)
 
@@ -927,8 +890,7 @@ theorem ne_none_of_mem_hits_of_mem_support_classPosImplFwd_run
   obtain ⟨hle, -, -, hnew⟩ := mono_of_mem_support_classPosImplFwd_run trig rel τ hR t s y hy
   intro p hp
   obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp ((hnew p hp).elim (hs p) id)
-  rw [hle hv]
-  exact Option.some_ne_none v
+  simp [hle hv]
 
 /-- **Hits stay cached along a run.** If every point of the hit set is cached in the initial
 state, then on every run of `oa` under `classPosImplFwd` with `freshHitAux`, every point of the
@@ -963,7 +925,7 @@ theorem mono_of_mem_support_run_classPosImplFwd_freshHitAux {α : Type}
     mono_of_mem_support_classPosImplFwd_run trig rel τ hR t s' y hy
   refine ⟨hle.trans hle', fun p hp => ?_, hsub.trans hsub'⟩
   obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hp
-  obtain ⟨h₁, h₂⟩ := hcp' p (by rw [hle hv]; exact Option.some_ne_none v)
+  obtain ⟨h₁, h₂⟩ := hcp' p (by simp [hle hv])
   exact ⟨h₁.trans (hcp p hp).1, h₂.trans (hcp p hp).2⟩
 
 end FreshHit

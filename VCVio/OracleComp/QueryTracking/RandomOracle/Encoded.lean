@@ -200,10 +200,7 @@ theorem singleHashImpl_inr_run (x : D) (b : (D →ₒ M).QueryCache) :
 encoding. -/
 theorem romImpl_compose_encodeImpl : (D →ₒ M).romImpl ∘ₛ E.encodeImpl = E.singleImpl := by
   ext u : 1
-  rcases u with n | t | x
-  · rfl
-  · rfl
-  · simp [encodeImpl_apply, singleImpl, singleHashImpl]
+  rcases u with n | t | x <;> simp [encodeImpl_apply, singleImpl, singleHashImpl]
 
 /-- Running the encoding of a computation in the random oracle model of the single oracle is
 running the computation in the single-oracle world. -/
@@ -269,18 +266,11 @@ theorem typedHashImpl_inr_run (x : D) (s : spec.QueryCache × (D →ₒ M).Query
         | some q => (fun y ↦ (E.complete q y.1 z.1, (y.2, z.2))) <$>
             (spec.randomOracle q).run s.1
         | none => pure (z.1, (s.1, z.2)) := by
-  obtain ⟨c, pv⟩ := s
-  simp only [typedHashImpl, QueryImpl.add_apply_inr, routerImpl_apply, StateT.run_bind]
-  change ((fun z ↦ (z.1, (c, z.2))) <$> ((D →ₒ M).randomOracle x).run pv) >>= _ = _
-  simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind]
-  refine bind_congr fun z ↦ ?_
-  cases E.route x with
-  | some q =>
-    simp only [StateT.run_bind, Function.comp_apply, StateT.run_pure]
-    change ((fun y ↦ (y.1, (y.2, z.2))) <$> (spec.randomOracle q).run c) >>= _ = _
-    simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind]
-    rfl
-  | none => rfl
+  cases hx : E.route x with
+  | some q => simp [typedHashImpl, routerImpl_apply, pairImpl, QueryImpl.parallelStateT_apply, hx]
+  | none =>
+    simp only [typedHashImpl, QueryImpl.add_apply_inr, routerImpl_apply, hx, bind_pure]
+    exact (bind_pure_comp _ _).symm
 
 /-- On a uniform query the typed world is the random oracle model of `spec`, with the table of
 private values passive. -/
@@ -335,8 +325,8 @@ theorem Clash.exists_route_ne {c : spec.QueryCache} (hc : E.Clash c) :
       E.route (E.encode q) ≠ some q := by
   obtain ⟨q, q', hne, hq, hq', he⟩ := hc
   by_cases hfix : E.route (E.encode q) = some q
-  · refine ⟨q', q, hne.symm, hq', hq, he.symm, fun hfix' => hne ?_⟩
-    exact Option.some.inj (hfix.symm.trans ((congrArg E.route he).trans hfix'))
+  · exact ⟨q', q, hne.symm, hq', hq, he.symm, fun hfix' ↦ hne <|
+      Option.some.inj (hfix.symm.trans (he ▸ hfix'))⟩
   · exact ⟨q, q', hne, hq, hq', he, hfix⟩
 
 /-- The single view at an input no cached typed point encodes is the table entry. -/
@@ -351,23 +341,15 @@ theorem singleView_apply_encode {c : spec.QueryCache} {pv : (D →ₒ M).QueryCa
     E.singleView c pv (E.encode q) = (pv (E.encode q)).map (E.complete q r) := by
   have hcov : E.Covered c (E.encode q) := ⟨q, rfl, by simp [hq]⟩
   simp only [singleView, QueryCache.ofFn_apply, hcov, ↓reduceDIte]
-  congr 1
-  funext p
-  have key : ∀ q', E.encode q' = E.encode q → (c q').isSome →
-      ((c q').map fun r' ↦ E.complete q' r' p).getD p = E.complete q r p := by
-    intro q' he hs
-    by_cases hne : q' = q
-    · subst hne
-      simp [hq]
-    · exact absurd ⟨q', q, hne, hs, by simp [hq], he⟩ hc
-  exact key _ hcov.choose_spec.1 hcov.choose_spec.2
+  obtain ⟨he, hs⟩ := hcov.choose_spec
+  generalize hcov.choose = q' at he hs ⊢
+  obtain rfl : q' = q := by_contra fun hne ↦ hc ⟨q', q, hne, hs, by simp [hq], he⟩
+  simp [hq]
 
 /-- The inputs the fill queries are the encodings covered by cached typed points. -/
 theorem mem_map_encode_toList_iff {c : spec.QueryCache} (hf : {q | (c q).isSome}.Finite)
     (x : D) : x ∈ hf.toFinset.toList.map E.encode ↔ E.Covered c x := by
-  simp only [List.mem_map, Finset.mem_toList, Set.Finite.mem_toFinset, Set.mem_ofPred_eq,
-    Covered]
-  exact ⟨fun ⟨q, hq, he⟩ ↦ ⟨q, he, hq⟩, fun ⟨q, he, hq⟩ ↦ ⟨q, hq, he⟩⟩
+  simp [Covered, and_comm]
 
 end view
 
@@ -440,19 +422,23 @@ theorem clash_mark {c : spec.QueryCache} {u : (spec + (D →ₒ M)).Domain}
       simp only [mark, hr]
       exact clash_cacheQuery_of_covered hq hcov _
 
+omit [SampleableType M] [∀ t, SampleableType (spec.Range t)] in
+/-- Caching one more typed point keeps finitely many of them cached. -/
+private theorem finite_isSome_cacheQuery {c : spec.QueryCache}
+    (hf : {q | (c q).isSome}.Finite) (t : ι) (r : spec.Range t) :
+    {q | (c.cacheQuery t r q).isSome}.Finite :=
+  (hf.insert t).subset fun q hq ↦ by
+    simpa using (QueryCache.isSome_cacheQuery_apply_iff _ _).1 hq
+
 /-- Recording a step keeps finitely many typed points cached. -/
 theorem finite_mark {c : spec.QueryCache} (hf : {q | (c q).isSome}.Finite)
     (u : (spec + (D →ₒ M)).Domain) (a : (spec + (D →ₒ M)).Range u) :
     {q | (E.mark c u a q).isSome}.Finite := by
-  have hins : ∀ (t : ι) (r : spec.Range t), {q | ((c.cacheQuery t r) q).isSome}.Finite :=
-    fun t _ ↦ (hf.insert t).subset fun q hq ↦ by
-      simp only [Set.mem_ofPred_eq, QueryCache.isSome_cacheQuery_apply_iff] at hq
-      simpa using hq
   rcases u with t | x
-  · exact hins t a
+  · exact finite_isSome_cacheQuery hf t a
   · simp only [mark]
     cases E.route x with
-    | some q => exact hins q _
+    | some q => exact finite_isSome_cacheQuery hf q _
     | none => exact hf
 
 end mark
@@ -522,10 +508,8 @@ theorem fill_empty : E.fill (∅, ∅) = pure ∅ := by
     simp at hq
   have hf : {q | ((∅ : spec.QueryCache) q).isSome}.Finite := by simp
   rw [fill_of_not_clash hc hf]
-  have h0 : hf.toFinset = ∅ := by simp
-  simp only [h0, Finset.toList_empty, List.map_nil, OracleSpec.queryAll_nil, simulateQ_pure,
-    StateT.run_pure, map_pure]
-  exact congrArg pure (QueryCache.ext fun x ↦ by simp [singleView])
+  have hv : E.singleView ∅ ∅ = ∅ := QueryCache.ext fun x ↦ by simp [singleView]
+  simp [hv]
 
 /-- After the fill's queries, the encoding of every cached typed point is tabulated. -/
 theorem isSome_apply_encode_of_mem_support_queryAll {c : spec.QueryCache}
@@ -553,25 +537,14 @@ theorem mem_support_fill_coordinates (E : RandomOracleEncoding spec D M)
   rw [E.fill_of_not_clash hc hf, support_map] at hb
   obtain ⟨w, hw, rfl⟩ := hb
   obtain ⟨hle, hdomain⟩ := QueryImpl.withCaching_queryAll_le_and_isSome_iff _ hw
-  refine ⟨?_, ?_, ?_⟩
-  · intro q r hq
-    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1
+  refine ⟨fun q r hq ↦ ?_, fun q r p hq hp ↦ ?_, fun x ↦ ?_⟩
+  · obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1
       (E.isSome_apply_encode_of_mem_support_queryAll hf hw (q := q) (by simp [hq]))
-    rw [E.singleView_apply_encode hc hq, hp]
-    simp [E.trunc_complete]
-  · intro q r p hq hp
-    -- Cache extension keeps the exact old full word, including the part truncation ignores.
-    rw [E.singleView_apply_encode hc hq, hle hp]
-    rfl
-  · intro x
-    have hview : (E.singleView c w.2 x).isSome ↔ (w.2 x).isSome := by
-      by_cases hx : E.Covered c x
-      · obtain ⟨q, rfl, hq⟩ := hx
-        obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 hq
-        rw [E.singleView_apply_encode hc hr]
-        simp
-      · rw [E.singleView_apply_of_not_covered hx]
-    rw [hview, hdomain, E.mem_map_encode_toList_iff hf]
+    simp [E.singleView_apply_encode hc hq, hp, E.trunc_complete]
+  · -- Cache extension keeps the exact old full word, including the part truncation ignores.
+    simp [E.singleView_apply_encode hc hq, hle hp]
+  · rw [← E.mem_map_encode_toList_iff hf, ← hdomain]
+    simp [singleView]
 
 end fill
 
@@ -616,6 +589,11 @@ theorem stateInv_iff (s : spec.QueryCache × (D →ₒ M).QueryCache) :
   Iff.rfl
 
 variable {E}
+
+omit [DecidableEq ι] [DecidableEq D] in
+/-- The empty typed state satisfies the invariant. -/
+private theorem stateInv_empty : E.StateInv (∅, ∅) :=
+  ⟨by simp, fun _ x hx ↦ by simp at hx⟩
 
 /-- A step of the typed world records exactly the queried typed point in the typed cache, and
 tabulates at most the queried raw input. -/
@@ -666,10 +644,8 @@ theorem singleView_cacheQuery_cacheQuery {c : spec.QueryCache} {pv : (D →ₒ M
         singleView_apply_encode hc hr', QueryCache.cacheQuery_of_ne _ _ hx]
     · have hx'' : ¬E.Covered (c.cacheQuery q r) x := by
         rintro ⟨q', he, hs⟩
-        rw [QueryCache.isSome_cacheQuery_apply_iff] at hs
-        rcases hs with rfl | hs
-        · exact hx he.symm
-        · exact hx' ⟨q', he, hs⟩
+        rcases (QueryCache.isSome_cacheQuery_apply_iff _ _).1 hs with rfl | hs
+        exacts [hx he.symm, hx' ⟨q', he, hs⟩]
       rw [singleView_apply_of_not_covered hx'', singleView_apply_of_not_covered hx',
         QueryCache.cacheQuery_of_ne _ _ hx]
 
@@ -682,14 +658,8 @@ theorem evalDist_fill_cacheQuery_bind {c : spec.QueryCache} {pv : (D →ₒ M).Q
       𝒟[((D →ₒ M).randomOracle (E.encode q)).run pv >>= fun z ↦
         (simulateQ (D →ₒ M).randomOracle ((D →ₒ M).queryAll (hf.toFinset.toList.map E.encode))).run
           z.2 >>= fun w ↦ g (E.singleView (c.cacheQuery q r) w.2)] := by
-  have hq : c q = none := by
-    cases hcq : c q with
-    | none => rfl
-    | some _ => exact absurd ⟨q, rfl, by simp [hcq]⟩ hcov
-  have hf' : {q' | ((c.cacheQuery q r) q').isSome}.Finite := by
-    refine (hf.insert q).subset fun q' hq' ↦ ?_
-    simp only [Set.mem_ofPred_eq, QueryCache.isSome_cacheQuery_apply_iff] at hq'
-    simpa using hq'
+  have hq : c q = none := Option.not_isSome_iff_eq_none.1 fun h ↦ hcov ⟨q, rfl, h⟩
+  have hf' := finite_isSome_cacheQuery hf q r
   have hset : hf'.toFinset = insert q hf.toFinset := by
     ext q'
     simp [QueryCache.isSome_cacheQuery_apply_iff]
@@ -718,10 +688,8 @@ private theorem evalDist_fresh {c : spec.QueryCache} {pv : (D →ₒ M).QueryCac
       g (E.trunc q z.1) z.1 z.2] := by
   have hpv : pv (E.encode q) = none := by
     obtain ⟨q', hq'⟩ := Option.isSome_iff_exists.1 (E.isSome_route_encode q)
-    cases hx : pv (E.encode q) with
-    | none => rfl
-    | some _ => exact absurd ⟨q', E.encode_eq_of_route_eq_some hq',
-        hraw _ (by simp [hx]) q' hq'⟩ hcov
+    exact Option.not_isSome_iff_eq_none.1 fun h ↦
+      hcov ⟨q', E.encode_eq_of_route_eq_some hq', hraw _ h q' hq'⟩
   rw [fill_of_not_clash hc hf, bind_map_left]
   calc _ = 𝒟[$ᵗ spec.Range q >>= fun r ↦ (simulateQ (D →ₒ M).randomOracle
           ((D →ₒ M).queryAll (hf.toFinset.toList.map E.encode))).run pv >>= fun w ↦
@@ -839,27 +807,15 @@ theorem intertwinesOn_fill_patchedImpl_singleImpl :
 /-- Every completed typed or raw query preserves finite typed support and routed coverage. -/
 theorem preservesInv_typedHashImpl_stateInv :
     QueryImpl.PreservesInv E.typedHashImpl E.StateInv := by
-  intro q s hs z hz
+  rintro u ⟨c, pv⟩ ⟨hf, hraw⟩ z hz
   -- A completed router records its typed point and adds at most its own auxiliary input.
-  obtain ⟨hmark, htab⟩ :=
-    E.mem_support_typedHashImpl_run hz
-  rw [RandomOracleEncoding.stateInv_iff] at hs ⊢
-  refine ⟨?_, ?_⟩
-  · rw [hmark]
-    exact E.finite_mark hs.1 q z.1
-  · intro hgood raw hraw point hpoint
-    -- Existing clashes survive recording, so a non-clashing result started without one.
-    have hold : ¬E.Clash s.1 := by
-      intro hclash
-      apply hgood
-      rw [hmark]
-      exact E.clash_mark (.inl hclash) z.1
-    rw [hmark]
-    rcases htab raw hraw with h | h
-    · exact E.isSome_mark z.1
-        (hs.2 hold raw h point hpoint)
-    · subst q
-      exact E.isSome_mark_of_route hpoint z.1
+  obtain ⟨hmark, htab⟩ := mem_support_typedHashImpl_run hz
+  rw [StateInv, hmark]
+  refine ⟨finite_mark hf u _, fun hc x hx q hq ↦ ?_⟩
+  rcases htab x hx with h | rfl
+  · -- Existing clashes survive recording, so a non-clashing result started without one.
+    exact isSome_mark _ (hraw (fun h ↦ hc (clash_mark (.inl h) _)) x h q hq)
+  · exact isSome_mark_of_route hq _
 
 /-- The patched typed world preserves `StateInv`. -/
 theorem preservesInv_patchedImpl_stateInv : QueryImpl.PreservesInv E.patchedImpl E.StateInv := by
@@ -875,12 +831,7 @@ theorem preservesInv_patchedImpl_stateInv : QueryImpl.PreservesInv E.patchedImpl
       obtain ⟨_, _, _, _, rfl⟩ := hz
       exact ⟨finite_mark hf u _, fun h ↦ absurd (clash_mark hb _) h⟩
     · simp only [hb, ↓reduceIte] at hz
-      obtain ⟨hmark, htab⟩ := mem_support_typedHashImpl_run hz
-      rw [StateInv, hmark]
-      refine ⟨finite_mark hf u _, fun _ x hx q hq ↦ ?_⟩
-      rcases htab x hx with h | rfl
-      · exact isSome_mark _ (hraw (not_or.1 hb).1 x h q hq)
-      · simp [mark, hq]
+      exact E.preservesInv_typedHashImpl_stateInv u _ ⟨hf, hraw⟩ z hz
 
 /-- The typed world preserves a clash. -/
 theorem preservesInv_typedImpl_clash :
@@ -928,16 +879,14 @@ theorem prEvent_simulateQ_singleImpl_run_le_fill_or_clash {α : Type}
   let kernel := fun z : α × (spec.QueryCache × (D →ₒ M).QueryCache) =>
     (fun physicalCache => (z.1, physicalCache)) <$> E.fill z.2
   have intertwining := E.intertwinesOn_fill_patchedImpl_singleImpl.evalDist_simulateQ_run
-    E.preservesInv_patchedImpl_stateInv oa (∅, ∅)
-    ⟨by simp, fun _ x hx => by simp at hx⟩ (γ := Bool)
-    (fun value cache => (pure (decide (P (value, cache))) : ProbComp Bool))
-  rw [RandomOracleEncoding.fill_empty, pure_bind] at intertwining
+    E.preservesInv_patchedImpl_stateInv oa (∅, ∅) stateInv_empty
+    fun value cache => (pure (P (value, cache)) : ProbComp Prop)
+  rw [fill_empty, pure_bind] at intertwining
   have same : Pr{let result ← (simulateQ E.singleImpl oa).run ∅}[P result] =
       Pr{let observation ← (simulateQ E.patchedImpl oa).run (∅, ∅) >>= kernel}[
         P observation] := by
-    rw [prEvent_eq_evalDist_decide, prEvent_eq_evalDist_decide]
-    simpa only [kernel, prEvent_norm] using
-      congrFun (congrArg DFunLike.coe intertwining.symm) {true}
+    simpa only [kernel, prEvent_norm, evalDist_singleton_true] using
+      congrArg (· {True}) intertwining.symm
   rw [same]
   simpa only [kernel, prEvent_norm] using
     QueryImpl.AgreeUntilBad.prEvent_simulateQ_run_bind_le_or_bad
@@ -950,23 +899,10 @@ typed cache, against independent typed random oracles with raw inputs routed. -/
 theorem prEvent_simulateQ_singleImpl_run_le {α : Type}
     (oa : OracleComp (unifSpec + (spec + (D →ₒ M))) α) (P : α → Prop) :
     Pr{let z ← (simulateQ E.singleImpl oa).run ∅}[P z.1] ≤
-      Pr{let z ← (simulateQ E.typedImpl oa).run (∅, ∅)}[P z.1 ∨ E.Clash z.2.1] := by
-  classical
-  let typed := (simulateQ E.typedImpl oa).run (∅, ∅)
-  let completed := do
-    let result ← typed
-    let physicalCache ← E.fill result.2
-    return ((result.1, physicalCache), result.2)
-  have erase : Pr{let z ← completed}[P z.1.1 ∨ E.Clash z.2.1] =
-      Pr{let z ← typed}[P z.1 ∨ E.Clash z.2.1] := by
-    rw [prEvent_eq_evalDist_decide, prEvent_eq_evalDist_decide]
-    have distribution : 𝒟[typed >>= fun z ↦ E.fill z.2 >>= fun _ ↦
-        (pure (decide (P z.1 ∨ E.Clash z.2.1)) : ProbComp Bool)] =
-        𝒟[typed >>= fun z ↦ (pure (decide (P z.1 ∨ E.Clash z.2.1)) : ProbComp Bool)] :=
-      evalDist_bind_congr_of_support _ _ _ fun z _ ↦ OracleComp.evalDist_bind_const _ _
-    simpa only [completed, prEvent_norm] using
-      congrFun (congrArg DFunLike.coe distribution) {true}
-  exact (E.prEvent_simulateQ_singleImpl_run_le_fill_or_clash oa (fun z ↦ P z.1)).trans_eq erase
+      Pr{let z ← (simulateQ E.typedImpl oa).run (∅, ∅)}[P z.1 ∨ E.Clash z.2.1] :=
+  E.intertwinesOn_fill_patchedImpl_singleImpl.prEvent_simulateQ_run_le_or_bad
+    E.preservesInv_patchedImpl_stateInv E.agreeUntilBad_typedImpl_patchedImpl
+    E.preservesInv_typedImpl_clash oa (∅, ∅) stateInv_empty ∅ fill_empty P
 
 /-- **An encoded random oracle until a clash, in the random oracle model.** Run from empty
 caches, an event of the output of the encoding of a computation in the random oracle model of the
@@ -1004,13 +940,11 @@ theorem singleImpl_run_evalDistEq_typedImpl_fill_of_injective
     rcases operation with draw | operation
     · rfl
     · simp [patchedImpl, typedImpl, patchedHashImpl, noClash, noCollides]
-  have initial : E.StateInv (∅, ∅) :=
-    ⟨by simp, fun _ input present => by simp at present⟩
   let : MeasurableSpace (α × (D →ₒ M).QueryCache) := ⊤
   apply EvalDistEq.of_evalDist_eq
   -- Existing intertwining retains the result and the whole completed cache jointly.
   have joint := E.intertwinesOn_fill_patchedImpl_singleImpl.evalDist_simulateQ_run
-    E.preservesInv_patchedImpl_stateInv body (∅, ∅) initial
+    E.preservesInv_patchedImpl_stateInv body (∅, ∅) stateInv_empty
     (fun result fullCache => pure (result, fullCache))
   rw [patched] at joint
   simpa only [fill_empty, pure_bind, Prod.mk.eta, bind_pure] using joint.symm

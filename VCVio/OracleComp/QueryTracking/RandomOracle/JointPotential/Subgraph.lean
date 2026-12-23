@@ -47,17 +47,12 @@ variable (f : Subgraph S G)
   (st.1, QueryCache.ofFn fun c => st.2 (f.cell c))
 
 /-- Extending both full caches also extends the projected caches. -/
-theorem project_mono : Monotone f.project := by
-  intro st later h
-  refine ⟨h.1, ?_⟩
-  intro c u e
-  exact h.2 e
+theorem project_mono : Monotone f.project := fun _ _ h => ⟨h.1, fun _ _ e => h.2 e⟩
 
 /-- Projection preserves the values of the ordered children, including a missing child. -/
 theorem childVals (st : RelabelState pub X' K' R) (k : K) :
     G.childVals st (f.node k) = S.childVals (f.project st) k := by
-  apply Option.ext
-  intro vs
+  ext vs
   rw [G.childVals_eq_some_iff, S.childVals_eq_some_iff, f.children, List.forall₂_map_left_iff]
   rfl
 
@@ -67,22 +62,16 @@ variable [DecidableEq X] [DecidableEq K] [DecidableEq X'] [DecidableEq K']
 theorem project_update (st : RelabelState pub X' K' R) (c : X ⊕ K) (v : R) :
     f.project (st.1, st.2.cacheQuery (f.cell c) v) =
       ((f.project st).1, (f.project st).2.cacheQuery c v) := by
-  refine Prod.ext (by rfl) ?_
-  apply QueryCache.ext
-  intro x
-  by_cases same : x = c
-  · subst x
-    simp [project]
-  · simp [project, QueryCache.cacheQuery_of_ne _ _ same,
-      QueryCache.cacheQuery_of_ne _ _ (fun eq => same (f.cell.injective eq))]
+  refine Prod.ext rfl (QueryCache.ext fun x => ?_)
+  obtain rfl | other := eq_or_ne x c
+  · simp [project]
+  · simp [project, other]
 
 omit [DecidableEq X] [DecidableEq K] in
 private theorem project_outside (st : RelabelState pub X' K' R) (c : X' ⊕ K') (v : R)
     (outside : ¬∃ x, f.cell x = c) : f.project (st.1, st.2.cacheQuery c v) = f.project st := by
-  refine Prod.ext (by rfl) ?_
-  apply QueryCache.ext
-  intro x
-  exact QueryCache.cacheQuery_of_ne _ _ (fun eq => outside ⟨x, eq⟩)
+  exact Prod.ext rfl (QueryCache.ext fun x =>
+    QueryCache.cacheQuery_of_ne _ _ fun eq => outside ⟨x, eq⟩)
 
 variable [DecidableEq ι] [SampleableType R] [∀ t, SampleableType (pub.Range t)]
 

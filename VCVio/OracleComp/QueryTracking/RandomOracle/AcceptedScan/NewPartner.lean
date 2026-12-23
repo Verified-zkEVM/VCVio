@@ -29,13 +29,9 @@ theorem at_probe_iff (c : (ι →ₒ Y).QueryCache) (a : ι) (v : Y) :
     Partner key decode (c.cacheQuery a v) a ↔
       ∃ d, decode v = some d ∧ ∃ b ≠ a, key b = key a ∧
         ∃ w, c b = some w ∧ decode w = some d := by
-  constructor
-  · rintro ⟨w, hw, d, wd, b, ne, hk, z, hz, zd⟩
-    rw [QueryCache.cacheQuery_self, Option.some_inj] at hw
-    exact ⟨d, hw ▸ wd, b, ne, hk, z, (QueryCache.cacheQuery_of_ne c v ne).symm ▸ hz, zd⟩
-  · rintro ⟨d, vd, b, ne, hk, w, hw, wd⟩
-    exact ⟨v, QueryCache.cacheQuery_self _ _ _, d, vd, b, ne, hk, w,
-      (QueryCache.cacheQuery_of_ne c v ne) ▸ hw, wd⟩
+  simp only [Partner, QueryCache.cacheQuery_self, Option.some_inj, exists_eq_left']
+  exact exists_congr fun d => and_congr_right fun _ => exists_congr fun b =>
+    and_congr_right fun ne => by rw [QueryCache.cacheQuery_of_ne c v ne]
 
 variable [DecidableEq Y] [SampleableType Y]
 
@@ -56,17 +52,13 @@ theorem new_selection_gain (accepted : Finset Y) (encode : X → ι) (xs : List 
   classical
   intro a paired
   rw [prEvent_eq_tsum_ite ($ᵗ Y) paired, ← ENNReal.tsum_mul_right]
-  apply tsum_congr
-  intro v
+  refine tsum_congr fun v => ?_
+  rw [show Partner key decode (c.cacheQuery a v) a = paired v from
+    propext (at_probe_iff key decode c a v)]
   by_cases occurs : paired v
-  · have p := (at_probe_iff key decode c a v).2 occurs
-    have accepted_v : v ∈ accepted := by
-      obtain ⟨d, vd, _⟩ := occurs
-      exact valid v d vd
-    simp only [p, occurs, and_true, ite_true]
-    rw [select_eq_of_probe_accepted accepted encode xs distinct c target a v ref accepted_v ok]
-  · have p : ¬Partner key decode (c.cacheQuery a v) a := fun h =>
-      occurs ((at_probe_iff key decode c a v).1 h)
-    simp [p, occurs]
+  · obtain ⟨d, vd, _⟩ := id occurs
+    simp only [occurs, and_true, ite_true]
+    rw [select_eq_of_probe_accepted accepted encode xs distinct c target a v ref (valid v d vd) ok]
+  · simp [occurs]
 
 end randomOracle.Partners

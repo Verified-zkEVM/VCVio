@@ -48,15 +48,10 @@ theorem AgreesOutside.assign {Index Key Cell Output : Type} [DecidableEq Key]
     AgreesOutside writeKey remaining
       (Function.update cells (writeKey parent) (value parent output)) target := by
   intro key outside
-  by_cases equal : key = writeKey parent
-  · subst key
-    simpa only [Function.update_self] using same
-  · rw [Function.update_of_ne equal]
-    apply agrees key
-    intro node member
-    rcases List.mem_cons.mp member with rfl | member
-    · exact Ne.symm equal
-    · exact outside node member
+  obtain rfl | different := eq_or_ne key (writeKey parent)
+  · rwa [Function.update_self]
+  · rw [Function.update_of_ne different]
+    exact agrees key (List.forall_mem_cons.2 ⟨different.symm, outside⟩)
 
 /-- Child agreement determines the current input before its write. -/
 theorem input_eq_target {Index Key Cell Input : Type}
@@ -68,10 +63,8 @@ theorem input_eq_target {Index Key Cell Input : Type}
     (order : ∀ child ∈ reads parent,
       ∀ later ∈ parent :: remaining, writeKey later ≠ child)
     (agrees : AgreesOutside writeKey (parent :: remaining) cells target) :
-    input parent cells = input parent target := by
-  apply depends parent cells target
-  intro child member
-  exact agrees child (order child member)
+    input parent cells = input parent target :=
+  depends parent cells target fun child member => agrees child (order child member)
 
 /-- The existing traversal installs the target cells and the same ordered full-answer cache. -/
 theorem program_eq_cacheFrom {Index Key Cell Input Output : Type}
@@ -93,32 +86,16 @@ theorem program_eq_cacheFrom {Index Key Cell Input Output : Type}
   induction nodes with
   | nil =>
       intro cells target order agrees consistent cache
-      have same : cells = target := by
-        funext key
-        exact agrees key (by simp)
-      simp only [program, cacheFrom, List.foldl_nil, same]
+      obtain rfl : cells = target := funext fun key => agrees key (by simp)
+      rfl
   | cons parent remaining ih =>
       intro cells target order agrees consistent cache
-      have first : ∀ child ∈ reads parent,
-          ∀ later ∈ parent :: remaining, writeKey later ≠ child := by
-        intro child member later occurs
-        exact order ⟨0, by simp⟩ child (by simpa using member) later (by simpa using occurs)
-      have inputSame : input parent cells = input parent target :=
-        input_eq_target writeKey reads input depends parent remaining cells target first agrees
-      have tailOrder : ReadBeforeWrite writeKey reads remaining := by
-        intro position child member later occurs
-        let next : Fin (parent :: remaining).length :=
-          ⟨position.val + 1, Nat.succ_lt_succ position.isLt⟩
-        exact order next child (by simpa [next] using member) later
-          (by simpa [next] using occurs)
-      have tailAgree : AgreesOutside writeKey remaining
-          (Function.update cells (writeKey parent) (value parent (outputs parent))) target :=
-        AgreesOutside.assign writeKey value remaining parent cells target (outputs parent) agrees
-          (consistent parent (by simp))
-      rw [program, inputSame]
-      simpa only [cacheFrom, List.foldl_cons] using
-        ih _ target tailOrder tailAgree
-          (fun node member => consistent node (List.mem_cons_of_mem parent member))
-          (cache.cacheQuery (input parent target) (outputs parent))
+      rw [List.forall_mem_cons] at consistent
+      have tailOrder : ReadBeforeWrite writeKey reads remaining :=
+        fun position child member later occurs => order position.succ child member later occurs
+      rw [program, input_eq_target writeKey reads input depends parent remaining cells target
+        (fun child member later occurs => order ⟨0, by simp⟩ child member later occurs) agrees]
+      exact ih _ target tailOrder (AgreesOutside.assign writeKey value remaining parent cells target
+        (outputs parent) agrees consistent.1) consistent.2 _
 
 end OracleComp.RandomOracleTraversal.Programming

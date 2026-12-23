@@ -406,24 +406,17 @@ theorem prEvent_bad_in_freshKeys_le_expectedCharge
       ∫⁻ a, ∑ t ∈ keys a, error t ∂𝒟[mx] := by
   classical
   let : Fintype D := Fintype.ofFinite D
-  have h : Pr{let a ← mx}[∃ t, t ∈ keys a ∧ bad t a] ≤
-      ∫⁻ a, ∑ t, ({x | t ∈ keys x}.indicator (fun _ => error t)) a ∂𝒟[mx] := by
-    calc
-      _ ≤ ∑ t, Pr{let a ← mx}[t ∈ keys a ∧ bad t a] :=
-        prEvent_exists_le mx (fun t a => t ∈ keys a ∧ bad t a)
-      _ ≤ ∑ t, Pr{let a ← mx}[t ∈ keys a] * error t :=
-        Finset.sum_le_sum (fun t _ => hkey t)
-      _ = _ := by
-        rw [lintegral_finsetSum]
-        · apply Finset.sum_congr rfl
-          intro t _
-          rw [lintegral_indicator_const MeasurableSet.of_discrete]
-          rw [prEvent_eq_evalDist_of_discrete]
-          exact mul_comm _ _
-        · intro t _
-          exact measurable_const.indicator MeasurableSet.of_discrete
-  simpa only [Set.indicator_apply, Set.mem_ofPred_eq, Finset.sum_ite_mem,
-    Finset.univ_inter] using h
+  calc
+    _ ≤ ∑ t, Pr{let a ← mx}[t ∈ keys a ∧ bad t a] :=
+      prEvent_exists_le mx fun t a => t ∈ keys a ∧ bad t a
+    _ ≤ ∑ t, Pr{let a ← mx}[t ∈ keys a] * error t := Finset.sum_le_sum fun t _ => hkey t
+    _ = ∫⁻ a, ∑ t, ({x | t ∈ keys x}.indicator (fun _ => error t)) a ∂𝒟[mx] := by
+      rw [lintegral_finsetSum _ fun t _ => measurable_const.indicator MeasurableSet.of_discrete]
+      exact Finset.sum_congr rfl fun t _ => by
+        rw [lintegral_indicator_const MeasurableSet.of_discrete, prEvent_eq_evalDist_of_discrete,
+          mul_comm]
+    _ = _ := by simp [Set.indicator_apply]
+
 variable [DecidableEq D] [Finite D]
   [∀ d, SampleableType (R d)] [SampleableType (∀ d, R d)]
 
@@ -435,55 +428,13 @@ theorem prEvent_tableFreshKey_bad_le
     (hbad : ∀ g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t) :
     Pr{let g ← $ᵗ (∀ d, R d)}[t ∈ tableFreshKeys oa g ∧ bad t g] ≤
       Pr{let g ← $ᵗ (∀ d, R d)}[t ∈ tableFreshKeys oa g] * error t := by
-  let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
-  let : MeasurableSpace (∀ d, R d) := ⊤
   rw [prEvent_uniformTable_update t]
   simp_rw [tableFreshKeys_mem_update oa]
-  have hswap := evalDist_bind_bind_swap_of_countable
-    ($ᵗ (R t)) ($ᵗ (∀ d, R d))
-    (fun u g => pure (t ∈ tableFreshKeys oa g ∧ bad t (Function.update g t u)))
-  have hswap' :
-      Pr{let u ← $ᵗ (R t); let g ← $ᵗ (∀ d, R d)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] =
-      Pr{let g ← $ᵗ (∀ d, R d); let u ← $ᵗ (R t)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] := by
-    let : MeasurableSpace Prop := ⊤
-    have h' := (EvalDistEq.of_evalDist_eq hswap).prEvent_eq id
-    simpa only [prEvent_norm, id_eq] using h'
-  rw [hswap']
-  have hinner (g : ∀ d, R d) :
-      Pr{let u ← $ᵗ (R t)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] ≤
-      ({g' | t ∈ tableFreshKeys oa g'}.indicator (fun _ => error t)) g := by
-    by_cases hq : t ∈ tableFreshKeys oa g
-    · rw [Set.indicator_of_mem (show g ∈ {g' | t ∈ tableFreshKeys oa g'} from hq)]
-      simpa only [hq, true_and] using hbad g
-    · rw [Set.indicator_of_notMem (show g ∉ {g' | t ∈ tableFreshKeys oa g'} from hq)]
-      exact le_of_eq (prEvent_eq_zero_of_forall_not ($ᵗ (R t))
-        (fun u => t ∈ tableFreshKeys oa g ∧ bad t (Function.update g t u))
-        (fun _ h => hq h.1))
-  have hbind := prEvent_bind_eq_lintegral_of_discrete
-    ($ᵗ (∀ d, R d))
-    (fun g => do let u ← $ᵗ (R t)
-                 pure (t ∈ tableFreshKeys oa g ∧ bad t (Function.update g t u))) id
-  have hbind' :
-      Pr{let g ← $ᵗ (∀ d, R d); let u ← $ᵗ (R t)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] =
-      ∫⁻ g, Pr{let u ← $ᵗ (R t)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] ∂𝒟[$ᵗ (∀ d, R d)] := by
-    simpa only [prEvent_norm, bind_assoc, pure_bind, id_eq] using hbind
-  rw [hbind']
-  calc
-    ∫⁻ g, Pr{let u ← $ᵗ (R t)}[t ∈ tableFreshKeys oa g ∧
-        bad t (Function.update g t u)] ∂𝒟[$ᵗ (∀ d, R d)]
-      ≤ ∫⁻ g, ({g' | t ∈ tableFreshKeys oa g'}.indicator
-          (fun _ => error t)) g ∂𝒟[$ᵗ (∀ d, R d)] :=
-        lintegral_mono hinner
-    _ = error t * 𝒟[$ᵗ (∀ d, R d)] {g | t ∈ tableFreshKeys oa g} :=
-        lintegral_indicator_const MeasurableSet.of_discrete (error t)
-    _ = Pr{let g ← $ᵗ (∀ d, R d)}[t ∈ tableFreshKeys oa g] * error t := by
-        rw [prEvent_eq_evalDist_of_discrete]
-        exact mul_comm _ _
+  rw [prEvent_bind_map_swap]
+  simpa only [prEvent_norm, id_eq] using prEvent_bind_le_prEvent_mul_of_forall_le ($ᵗ (∀ d, R d))
+    (fun g => (fun u => t ∈ tableFreshKeys oa g ∧ bad t (Function.update g t u)) <$> ($ᵗ (R t)))
+    (t ∈ tableFreshKeys oa ·) id (fun g hg => by simpa [prEvent_map, hg] using hbad g)
+    fun g hg => by simp [hg]
 
 /-- Under independent uniform answer cells, a bad event at any adaptively queried key is
 bounded by the expected weight of the distinct keys in the actual deterministic trace. -/
@@ -493,12 +444,9 @@ theorem prEvent_tableFresh_bad_le_expectedCharge
     (bad : D → (∀ d, R d) → Prop) (error : D → ENNReal)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t) :
     Pr{let g ← $ᵗ (∀ d, R d)}[∃ t ∈ tableFreshKeys oa g, bad t g] ≤
-      ∫⁻ g, ∑ t ∈ tableFreshKeys oa g, error t ∂𝒟[$ᵗ (∀ d, R d)] := by
-  classical
-  let : Fintype D := Fintype.ofFinite D
-  exact prEvent_bad_in_freshKeys_le_expectedCharge ($ᵗ (∀ d, R d))
-    (tableFreshKeys oa) bad error
-    (fun t => prEvent_tableFreshKey_bad_le oa t bad error (hbad t))
+      ∫⁻ g, ∑ t ∈ tableFreshKeys oa g, error t ∂𝒟[$ᵗ (∀ d, R d)] :=
+  prEvent_bad_in_freshKeys_le_expectedCharge ($ᵗ (∀ d, R d)) (tableFreshKeys oa) bad error
+    fun t => prEvent_tableFreshKey_bad_le oa t bad error (hbad t)
 
 end OracleComp
 
@@ -518,10 +466,7 @@ theorem prEvent_interleavedFreshBad_le_expectedCharge
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t) :
     Pr{let z ← randomOracleLoggedRun oa ∅}[event z.1.1] ≤
       expectedFreshQueryCharge oa error := by
-  classical
-  let : Fintype D := Fintype.ofFinite D
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
-  let : MeasurableSpace (∀ d, R d) := ⊤
   let : MeasurableSpace ((∀ d, R d) ×
     ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := ⊤
   let mx : ProbComp ((∀ d, R d) ×
@@ -529,42 +474,18 @@ theorem prEvent_interleavedFreshBad_le_expectedCharge
       let g ← $ᵗ (∀ d, R d)
       let z ← fixedTableLoggedRun oa g ∅
       pure (g, z)
-  have hkey (t : D) :
-      Pr{let p ← mx}[t ∈ freshKeysOfLog p.2.1.2 ∧ bad t p.1] ≤
-      Pr{let p ← mx}[t ∈ freshKeysOfLog p.2.1.2] * error t := by
-    simpa only [mx, prEvent_norm] using
-      prEvent_interleavedFreshKey_bad_le oa t bad error (hbad t)
-  have hunion := prEvent_bad_in_freshKeys_le_expectedCharge mx
-    (fun p => freshKeysOfLog p.2.1.2) (fun t p => bad t p.1) error hkey
-  have htarget :
-      Pr{let p ← mx}[event p.2.1.1] ≤
-      Pr{let p ← mx}[∃ t ∈ freshKeysOfLog p.2.1.2, bad t p.1] := by
-    apply prEvent_mono_of_support
-    intro p hp he
-    obtain ⟨g, _, hp'⟩ := mem_support_bind_peel ($ᵗ (∀ d, R d))
-      (fun g => do
-        let z ← fixedTableLoggedRun oa g ∅
-        pure (g, z)) hp
-    obtain ⟨z, hz, hp''⟩ := mem_support_bind_peel (fixedTableLoggedRun oa g ∅)
-      (fun z => pure (g, z)) hp'
-    have hp_eq : p = (g, z) := eq_of_mem_support_pure (g, z) hp''
-    subst p
-    exact htrace g z hz he
   have heager : 𝒟[randomOracleLoggedRun oa ∅] = 𝒟[Prod.snd <$> mx] := by
-    rw [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa ∅]
-    simp only [completeTable_empty]
-    simp only [mx, map_bind, map_pure, bind_pure]
-  have hevent :
-      Pr{let z ← randomOracleLoggedRun oa ∅}[event z.1.1] =
-      Pr{let p ← mx}[event p.2.1.1] := by
-    rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq (fun z => event z.1.1), prEvent_map]
-  have hcharge :
-      (∫⁻ p, ∑ t ∈ freshKeysOfLog p.2.1.2, error t ∂𝒟[mx]) =
-      expectedFreshQueryCharge oa error := by
-    unfold expectedFreshQueryCharge freshQueryCharge
-    rw [heager, evalDist_map_of_discrete]
-    rw [lintegral_map Measurable.of_discrete Measurable.of_discrete]
-  rw [hevent, ← hcharge]
-  exact htarget.trans hunion
+    simp [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa ∅, mx, completeTable_empty]
+  have hunion := prEvent_bad_in_freshKeys_le_expectedCharge mx
+    (fun p => freshKeysOfLog p.2.1.2) (fun t p => bad t p.1) error fun t => by
+      simpa only [mx, prEvent_norm] using
+        prEvent_interleavedFreshKey_bad_le oa t bad error (hbad t)
+  rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq fun z => event z.1.1, prEvent_map,
+    expectedFreshQueryCharge, heager, evalDist_map_of_discrete,
+    lintegral_map Measurable.of_discrete Measurable.of_discrete]
+  refine (prEvent_mono_of_support _ _ _ fun p hp he => ?_).trans hunion
+  simp only [mx, mem_support_bind_iff, mem_support_pure_iff] at hp
+  obtain ⟨g, -, z, hz, rfl⟩ := hp
+  exact htrace g z hz he
 
 end OracleComp
