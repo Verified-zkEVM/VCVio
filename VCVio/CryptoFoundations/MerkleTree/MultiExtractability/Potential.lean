@@ -25,8 +25,11 @@ single-tree `min (2L - 1) (2k + 1)` cap by the number of checkpoints.
 The error numerator is a finite maximum over fresh adversarial inputs across every commitment
 phase and terminal opening production. It deliberately overcharges queries made before a target
 exists. `MultiExtractability.OnlineBound` proves the checkpoint-aware stopping recurrence for this
-envelope; this module still does not identify it with a tighter textbook potential. Coarse closed
-forms are derived below as corollaries.
+envelope; this module still does not identify it with a tighter textbook potential. The maximum
+is attained at the full budget, which gives the closed form
+`choose queryBound 2 + min nodeBudget (2 * queryBound + checkpointCount) *
+(queryBound + verifierOverhead)` (`multiCheckpointROMErrorNumerator_eq_choose_add_min_mul`).
+Coarser relaxations are derived below as corollaries.
 -/
 
 @[expose] public section
@@ -77,6 +80,24 @@ theorem multiCheckpointROMErrorNumerator_eq_sup
             (queryBound + verifierOverhead) := by
   simp [multiCheckpointROMErrorNumerator, multiCheckpointErrorNumerator,
     multiCheckpointErrorNumeratorAtMissCount, sharedExtractedLabelCountBound]
+
+/-- Closed form of the numerator: both terms of the finite maximum grow with the number of fresh
+inputs, so the maximum is attained at `queryBound`. -/
+theorem multiCheckpointROMErrorNumerator_eq_choose_add_min_mul
+    (nodeBudget checkpointCount verifierOverhead queryBound : ℕ) :
+    multiCheckpointROMErrorNumerator
+        nodeBudget checkpointCount verifierOverhead queryBound =
+      queryBound.choose 2 +
+        min nodeBudget (2 * queryBound + checkpointCount) * (queryBound + verifierOverhead) := by
+  rw [multiCheckpointROMErrorNumerator_eq_sup]
+  refine le_antisymm (Finset.sup_le fun prefixMisses hprefix => ?_) ?_
+  · have hmisses : prefixMisses ≤ queryBound :=
+      Nat.lt_succ_iff.mp (Finset.mem_range.mp hprefix)
+    gcongr
+  · exact Finset.le_sup (f := fun prefixMisses =>
+      prefixMisses.choose 2 +
+        min nodeBudget (2 * prefixMisses + checkpointCount) * (queryBound + verifierOverhead))
+      (Finset.mem_range.mpr (Nat.lt_succ_self queryBound))
 
 /-- Shared extraction never exposes more candidates than the total node budget. -/
 theorem sharedExtractedLabelCountBound_le_nodeBudget
