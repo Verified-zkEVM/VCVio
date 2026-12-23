@@ -8,6 +8,7 @@ module
 
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import PolyFun.PFunctor.Bound
+import PolyFun.PFunctor.Handler.Demand
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.QueryTracking.CountingOracle.Core
 public import VCVio.OracleComp.SimSemantics.Append.Core
@@ -83,13 +84,13 @@ public section
 
 open OracleSpec
 
-universe u v
+universe uι u v
 
 open scoped OracleSpec.PrimitiveQuery
 
 namespace OracleComp
 
-variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α β : Type u}
+variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α β : Type u}
 
 /-! ### Forward query-bound transfer for `preInsert` / `postInsert`
 
@@ -110,7 +111,7 @@ biconditional trace transfer in one direction. -/
 computation `nx t` at most `b_nx`, then the simulation with `nx t` run before each call makes at
 most `n * (b_nx + b_so)` queries. -/
 theorem isTotalQueryBound_simulateQ_preInsert
-    {ι' : Type u} {spec' : OracleSpec ι'} {β : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {β : Type u}
     {impl : QueryImpl spec (OracleComp spec')}
     {nx : spec.Domain → OracleComp spec' β}
     {oa : OracleComp spec α} {n b_so b_nx : ℕ}
@@ -126,7 +127,7 @@ theorem isTotalQueryBound_simulateQ_preInsert
 computation `nx t u` at most `b_nx`, then the simulation with `nx t u` run after each call makes
 at most `n * (b_so + b_nx)` queries. -/
 theorem isTotalQueryBound_simulateQ_postInsert
-    {ι' : Type u} {spec' : OracleSpec ι'} {β : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {β : Type u}
     {impl : QueryImpl spec (OracleComp spec')}
     {nx : (t : spec.Domain) → spec.Range t → OracleComp spec' β}
     {oa : OracleComp spec α} {n b_so b_nx : ℕ}
@@ -143,7 +144,7 @@ theorem isTotalQueryBound_simulateQ_postInsert
 /-- Suppose each handler call `impl t` makes at most `cost` queries satisfying `q` when `p t`
 holds, and none when it fails. If `oa` makes at most `n` queries satisfying `p`, then
 `simulateQ impl oa` makes at most `n * cost` queries satisfying `q`. -/
-theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type u} {spec' : OracleSpec ι'}
+theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type*} {spec' : OracleSpec ι'}
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (OracleComp spec')} {oa : OracleComp spec α} {n cost : ℕ}
     (h : IsQueryBoundP oa p n)
@@ -167,7 +168,7 @@ theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type u} {spec' : OracleSpec ι
 /-- Predicated version of `IsTotalQueryBound.simulateQ_of_step_le`: a total bound on the source
 plus a predicated step bound transfers to a predicated bound on the simulation. -/
 theorem IsQueryBoundP.simulateQ_of_step_le_total
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (OracleComp spec')}
     {oa : OracleComp spec α} {n step : ℕ}
@@ -181,7 +182,7 @@ theorem IsQueryBoundP.simulateQ_of_step_le_total
 and bounds `b_so` and `b_nx` on the queries satisfying `q` of each handler call and each inserted
 computation give the bound `n * (b_nx + b_so)` on the queries satisfying `q` of the simulation. -/
 theorem isQueryBoundP_simulateQ_preInsert
-    {ι' : Type u} {spec' : OracleSpec ι'} {β : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {β : Type u}
     {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (OracleComp spec')}
     {nx : spec.Domain → OracleComp spec' β}
@@ -197,7 +198,7 @@ theorem isQueryBoundP_simulateQ_preInsert
 /-- `q`-counting version of `isTotalQueryBound_simulateQ_postInsert`, with the bound
 `n * (b_so + b_nx)`. -/
 theorem isQueryBoundP_simulateQ_postInsert
-    {ι' : Type u} {spec' : OracleSpec ι'} {β : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {β : Type u}
     {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (OracleComp spec')}
     {nx : (t : spec.Domain) → spec.Range t → OracleComp spec' β}
@@ -232,8 +233,10 @@ private lemma sum_single_eq_one [DecidableEq ι] [Fintype ι] (t : ι) :
 
 namespace countingOracle
 
+variable {ι : Type u} {spec : OracleSpec.{u, u} ι}
+
 lemma add_single_mem_support_simulate_queryBind [DecidableEq ι]
-     {t : spec.Domain}
+    {t : spec.Domain}
     {oa : spec.Range t → OracleComp spec α} {u : spec.Range t}
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate (spec := spec) (oa := oa u) 0)) :
@@ -290,7 +293,7 @@ end countingOracle
 
 section CountingResidual
 
-variable [DecidableEq ι]
+variable {ι : Type u} {spec : OracleSpec.{u, u} ι} [DecidableEq ι]
 
 /-- The counting-oracle simulation of any `OracleComp` has non-empty support whenever every
 oracle range is inhabited. -/
@@ -386,7 +389,8 @@ end CountingResidual
 point of the simulated prefix leaves the continuation bounded by the residual budget measured
 by that cost. The cost may under-approximate the true query count, so the resulting residual
 budget is correspondingly weaker but still sound. -/
-theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost [Finite ι]
+theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost
+    {ι : Type u} {spec : OracleSpec.{u, u} ι} [Finite ι]
     {σ : Type u} {impl : QueryImpl spec (StateT σ (OracleComp spec))}
     (cost : σ → ℕ)
     (hstep : ∀ t : spec.Domain, ∀ st : σ,
@@ -413,7 +417,7 @@ satisfy, for every query `t`, every state `s` and every outcome `(_, s')` of `(i
 satisfying `p`, then `f s' ≤ f s + n` for every outcome `(_, s')` of `(simulateQ impl oa).run s`.
 The index type `ι` need not be finite. -/
 theorem IsQueryBoundP.resource_le_add_of_mem_support_run_simulateQ
-    {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {σ : Type u}
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} {p : ι → Prop} [DecidablePred p]
     (f : σ → ℕ∞)
     (hstep : ∀ t s, ∀ w ∈ support ((impl t).run s), f w.2 ≤ f s + if p t then 1 else 0)
@@ -449,7 +453,7 @@ satisfy, for every query `t`, every state `s` and every outcome `(_, s')` of `(i
 If `oa` makes at most `n` queries satisfying `p`, then `f s' ≤ f s + n` for every outcome
 `(_, s')` of `(simulateQ impl oa).run s`. The index type `ι` need not be finite. -/
 theorem IsQueryBoundP.cost_le_of_mem_support_run_simulateQ
-    {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u}
+    {ι' : Type*} {spec' : OracleSpec ι'} {σ : Type u}
     {p : ι → Prop} [DecidablePred p]
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} (f : σ → ℕ)
     (hstep_p : ∀ t, p t → ∀ s, ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s + 1)
@@ -517,27 +521,18 @@ theorem IsPerIndexQueryBound.isQueryBoundP [DecidableEq ι] [Fintype ι]
     {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     IsQueryBoundP oa p (∑ i ∈ Finset.univ.filter p, qb i) := by
-  induction oa using OracleComp.inductionOn generalizing qb with
-  | pure _ => exact isQueryBoundP_pure _ _ _
-  | query_bind t mx ih =>
-      rw [isPerIndexQueryBound_query_bind_iff] at h
-      rw [isQueryBoundP_query_bind_iff]
-      refine ⟨?_, fun u => ?_⟩
-      · by_cases hpt : p t
-        · exact Or.inr (Nat.lt_of_lt_of_le h.1 (Finset.single_le_sum (f := qb)
-            (fun _ _ => Nat.zero_le _) (Finset.mem_filter.mpr ⟨Finset.mem_univ t, hpt⟩)))
-        · exact Or.inl hpt
-      · split
-        · next hpt =>
-            rw [← sum_filter_update_of_pred_pos hpt h.1]
-            exact ih u (h.2 u)
-        · next hpt =>
-            rw [← sum_filter_update_of_not_pred hpt]
-            exact ih u (h.2 u)
+  rw [isPerIndexQueryBound_iff_isChargeBound] at h
+  simpa [IsQueryBoundP, Pi.single_apply, Finset.sum_filter, ite_and] using
+    h.price (fun i => if p i then 1 else 0) (fun i => by dsimp; split <;> simp)
+
+section Counting
+
+variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {p : ι → Prop} [DecidablePred p]
+  [DecidableEq ι] [Fintype ι]
 
 /-- Soundness: any path of the counting-oracle simulation of a `p`-bounded computation has
 sum of per-index counts over `p`-indices at most `n`. -/
-theorem IsQueryBoundP.counting_bounded [DecidableEq ι] [Fintype ι]
+theorem IsQueryBoundP.counting_bounded
     {oa : OracleComp spec α} {n : ℕ}
     (h : IsQueryBoundP oa p n)
     {z : α × QueryCount ι}
@@ -573,7 +568,7 @@ theorem IsQueryBoundP.counting_bounded [DecidableEq ι] [Fintype ι]
 
 /-- Residual bound via the counting oracle: after any partial counting-simulation of `oa`, the
 continuation `ob` is `p`-bounded by `n` minus the filtered count so far. -/
-theorem IsQueryBoundP.residual_of_mem_support_counting [DecidableEq ι] [Fintype ι]
+theorem IsQueryBoundP.residual_of_mem_support_counting
     {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n : ℕ}
     (h : IsQueryBoundP (oa >>= ob) p n)
     {z : α × QueryCount ι}
@@ -608,8 +603,7 @@ theorem IsQueryBoundP.residual_of_mem_support_counting [DecidableEq ι] [Fintype
 
 /-- Predicate-targeted analogue of `isTotalQueryBound_iff_counting_total_le`: a
 counting-oracle filtered-sum bound characterizes the structural `IsQueryBoundP` bound. -/
-theorem isQueryBoundP_iff_counting_filter_le
-    [DecidableEq ι] [Fintype ι] [∀ t, Nonempty (spec.Range t)]
+theorem isQueryBoundP_iff_counting_filter_le [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {n : ℕ} :
     IsQueryBoundP oa p n ↔
       ∀ z ∈ support (countingOracle.simulate oa 0),
@@ -651,13 +645,15 @@ theorem isQueryBoundP_iff_counting_filter_le
         · simp only [ite_eq_right hpt]
           rwa [sum_single_filter_eq_zero hpt, zero_add] at hbound
 
+end Counting
+
 end IsQueryBoundPRelations
 
 /-- `StateT` version of `IsQueryBoundP.simulateQ_of_step_le`. Suppose from every state each
 handler step `(impl t).run s` makes at most `cost` queries satisfying `q` when `p t` holds, and
 none when it fails. If `oa` makes at most `n` queries satisfying `p`, then
 `(simulateQ impl oa).run s` makes at most `n * cost` queries satisfying `q`. -/
-theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type u} {spec' : OracleSpec ι'}
+theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type*} {spec' : OracleSpec ι'}
     {σ : Type u} {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
     {oa : OracleComp spec α} {n cost : ℕ}
@@ -692,7 +688,7 @@ theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type u} {spec' : OracleSpe
 /-- Transfer a predicate-targeted query bound through `simulateQ` into a stateful target
 semantics, provided each simulated source query step is itself `q`-bounded (by `1` on
 `p`-indices, by `0` on `¬ p`-indices). -/
-theorem IsQueryBoundP.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec ι'}
+theorem IsQueryBoundP.simulateQ_run_of_step {ι' : Type*} {spec' : OracleSpec ι'}
      {σ : Type u}
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
@@ -707,7 +703,7 @@ theorem IsQueryBoundP.simulateQ_run_of_step {ι' : Type u} {spec' : OracleSpec �
 
 /-- Inlining the side preserves a query bound that counts every keyed query. -/
 theorem isQueryBoundP_runState_inlineSide {ν ι D α σ : Type u}
-    {I : OracleSpec.{u, u} ν} {ambient : OracleSpec.{u, u} ι} {keyed : OracleSpec.{u, u} D}
+    {I : OracleSpec.{_, u} ν} {ambient : OracleSpec.{_, u} ι} {keyed : OracleSpec.{_, u} D}
     (h : QueryImpl.Stateful I ambient σ)
     (program : OracleComp (I + (ambient + keyed)) α) (st : σ)
     {counts : ν ⊕ (ι ⊕ D) → Prop} [DecidablePred counts]
@@ -733,7 +729,7 @@ theorem isQueryBoundP_runState_inlineSide {ν ι D α σ : Type u}
 monad is `OracleComp spec'` directly (no `StateT` layer), the per-step bounds apply without
 an external state argument. Captures the `liftComp` shape, where each `p`-step becomes one
 `q`-query and each `¬ p`-step is `q`-free. -/
-theorem IsQueryBoundP.simulateQ_of_step {ι' : Type u} {spec' : OracleSpec ι'}
+theorem IsQueryBoundP.simulateQ_of_step {ι' : Type*} {spec' : OracleSpec ι'}
     {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
     {impl : QueryImpl spec (OracleComp spec')}
     {oa : OracleComp spec α} {n : ℕ}
@@ -745,44 +741,18 @@ theorem IsQueryBoundP.simulateQ_of_step {ι' : Type u} {spec' : OracleSpec ι'}
 
 /-- A simulation whose every step makes no `q`-query makes no `q`-query, whatever the
 simulated computation. -/
-theorem isQueryBoundP_simulateQ_zero {ι' : Type u} {spec' : OracleSpec ι'}
+theorem isQueryBoundP_simulateQ_zero {ι' : Type*} {spec' : OracleSpec ι'}
     {q : ι' → Prop} [DecidablePred q] {impl : QueryImpl spec (OracleComp spec')}
     (oa : OracleComp spec α) (h : ∀ t, IsQueryBoundP (impl t) q 0) :
     IsQueryBoundP (simulateQ impl oa) q 0 :=
   (isQueryBoundP_false oa 0).simulateQ_of_step (fun _ h => h.elim) fun t _ => h t
-
-/-- Transfer a predicate-targeted query bound through `simulateQ` into an append-logged
-`WriterT` target semantics, provided each simulated source query step is itself `q`-bounded (by
-`1` on `p`-indices, by `0` on `¬ p`-indices). This is the `WriterT` counterpart of
-`IsQueryBoundP.simulateQ_run_of_step`. -/
-theorem IsQueryBoundP.simulateQ_run_writerT_of_step {ι' : Type u} {spec' : OracleSpec ι'}
-    {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
-    {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
-    {impl : QueryImpl spec (WriterT ω (OracleComp spec'))}
-    {oa : OracleComp spec α} {n : ℕ}
-    (h : IsQueryBoundP oa p n)
-    (hstep_p : ∀ t, p t → IsQueryBoundP (impl t).run q 1)
-    (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t).run q 0) :
-    IsQueryBoundP (simulateQ impl oa).run q n := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      simp only [simulateQ_bind, WriterT.run_bind', simulateQ_spec_query]
-      have hlift : IsQueryBoundP (impl t).run q (if p t then 1 else 0) := by
-        by_cases hpt : p t
-        · simpa [ite_eq_left hpt] using hstep_p t hpt
-        · simpa [ite_eq_right hpt] using hstep_np t hpt
-      have hbound : (if p t then 1 else 0) + (if p t then n - 1 else n) = n := by grind
-      simpa [hbound] using isQueryBoundP_bind hlift fun u _ =>
-        (isQueryBoundP_map_iff _ _ _).2 (ih u.1 (h.2 u.1))
 
 /-- Transfer a predicate-targeted bound through `simulateQ` with a sum-of-implementations
 `impl₁ + impl₂` on a sum source spec `spec₁ + spec₂`. The source predicate `p` is split into
 its `.inl` and `.inr` branches, with separate step hypotheses for each impl on its own
 sub-predicate. -/
 theorem IsQueryBoundP.simulateQ_run_add_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {p : ι₁ ⊕ ι₂ → Prop} [DecidablePred p]
@@ -809,7 +779,7 @@ theorem IsQueryBoundP.simulateQ_run_add_of_step
 is vacuously false on `.inr _` queries: only `impl₁` interacts with the predicate, and
 `impl₂` only needs a uniform 0-bound step. -/
 theorem IsQueryBoundP.simulateQ_run_add_inl_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {p : ι₁ ⊕ ι₂ → Prop} [DecidablePred p]
@@ -832,7 +802,7 @@ theorem IsQueryBoundP.simulateQ_run_add_inl_of_step
 is vacuously false on `.inl _` queries: only `impl₂` interacts with the predicate, and
 `impl₁` only needs a uniform 0-bound step. -/
 theorem IsQueryBoundP.simulateQ_run_add_inr_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {p : ι₁ ⊕ ι₂ → Prop} [DecidablePred p]
@@ -863,7 +833,7 @@ either side counts toward the same uniform budget. -/
 makes at most one query, then `(simulateQ (impl₁ + impl₂) oa).run s` makes at most `n`
 queries. -/
 theorem IsTotalQueryBound.simulateQ_run_add_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp spec'))}
@@ -882,7 +852,7 @@ theorem IsTotalQueryBound.simulateQ_run_add_of_step
 /-- Specialization of `IsTotalQueryBound.simulateQ_run_add_of_step` to a left-only
 interaction: `impl₂` only needs a uniform 0-bound step. -/
 theorem IsTotalQueryBound.simulateQ_run_add_inl_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp spec'))}
@@ -899,7 +869,7 @@ theorem IsTotalQueryBound.simulateQ_run_add_inl_of_step
 /-- Specialization of `IsTotalQueryBound.simulateQ_run_add_of_step` to a right-only
 interaction: `impl₁` only needs a uniform 0-bound step. -/
 theorem IsTotalQueryBound.simulateQ_run_add_inr_of_step
-    {ι₁ ι₂ ι' : Type u} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
+    {ι₁ ι₂ ι' : Type*} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {spec' : OracleSpec ι'}
       {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp spec'))}
@@ -924,7 +894,7 @@ spec, mirroring the single-spec `simulateQ_run_of_uniform_step`. -/
 makes at most one query, at `Sum.inl t`, and each step of `impl₂` at `t` at most one, at
 `Sum.inr t`, then `(simulateQ (impl₁ + impl₂) oa).run s` also satisfies `qb`. -/
 theorem IsPerIndexQueryBound.simulateQ_run_add_of_uniform_step
-    {ι₁ ι₂ : Type u} [DecidableEq ι₁] [DecidableEq ι₂]
+    {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp (spec₁ + spec₂)))}
@@ -945,7 +915,7 @@ theorem IsPerIndexQueryBound.simulateQ_run_add_of_uniform_step
 /-- Specialization of `IsPerIndexQueryBound.simulateQ_run_add_of_uniform_step` to a left-only
 interaction: `impl₂` only needs a uniform 0-step. -/
 theorem IsPerIndexQueryBound.simulateQ_run_add_inl_of_uniform_step
-    {ι₁ ι₂ : Type u} [DecidableEq ι₁] [DecidableEq ι₂]
+    {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp (spec₁ + spec₂)))}
@@ -963,7 +933,7 @@ theorem IsPerIndexQueryBound.simulateQ_run_add_inl_of_uniform_step
 /-- Specialization of `IsPerIndexQueryBound.simulateQ_run_add_of_uniform_step` to a right-only
 interaction: `impl₁` only needs a uniform 0-step. -/
 theorem IsPerIndexQueryBound.simulateQ_run_add_inr_of_uniform_step
-    {ι₁ ι₂ : Type u} [DecidableEq ι₁] [DecidableEq ι₂]
+    {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {σ : Type u}
     {impl₁ : QueryImpl spec₁ (StateT σ (OracleComp (spec₁ + spec₂)))}
@@ -1045,7 +1015,7 @@ under `impl₁` and mapping the final state is running it under `impl₂` from t
 Outside the budget the two handlers may differ. This is the budget-gated form of
 `OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'`. -/
 theorem IsQueryBound.map_run_simulateQ_eq_of_query_map_eq
-    {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
+    {ι' : Type*} {spec' : OracleSpec.{_, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
     {impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec'))}
     {impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec'))}
     {canQuery : ι → B → Prop} {cost : ι → B → B} {oa : OracleComp spec α} {budget : B}
@@ -1068,7 +1038,7 @@ theorem IsQueryBound.map_run_simulateQ_eq_of_query_map_eq
 /-- The outputs of the two runs in `IsQueryBound.map_run_simulateQ_eq_of_query_map_eq` are
 equal. -/
 theorem IsQueryBound.run'_simulateQ_eq_of_query_map_eq
-    {ι' : Type u} {spec' : OracleSpec.{u, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
+    {ι' : Type*} {spec' : OracleSpec.{_, u} ι'} {σ₁ σ₂ : Type u} {B : Type*}
     {impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec'))}
     {impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec'))}
     {canQuery : ι → B → Prop} {cost : ι → B → B} {oa : OracleComp spec α} {budget : B}
@@ -1106,7 +1076,7 @@ theorem AllQueriesSatisfy.holds_of_mem_support_run_simulateQ {ι : Type*} {spec 
 
 /-- Interpreters agree on every program whose queries satisfy their agreement predicate. -/
 theorem AllQueriesSatisfy.simulateQ_eq_of_query_eq
-    {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
+    {ι : Type*} {spec : OracleSpec.{_, u} ι} {α : Type u}
     {m : Type u → Type v} [Monad m] [LawfulMonad m]
     {program : OracleComp spec α} {P : ι → Prop}
     {left right : QueryImpl spec m}
@@ -1124,7 +1094,7 @@ theorem AllQueriesSatisfy.simulateQ_eq_of_query_eq
 
 /-- A simulation of a program whose queries all satisfy `P`, through a handler whose programs at
 the queries satisfying `P` make only queries satisfying `Q`, makes only queries satisfying `Q`. -/
-theorem AllQueriesSatisfy.simulateQ {τ : Type u} {spec' : OracleSpec.{u, u} τ}
+theorem AllQueriesSatisfy.simulateQ {τ : Type*} {spec' : OracleSpec.{_, u} τ}
     {impl : QueryImpl spec (OracleComp spec')} {P : ι → Prop} {Q : τ → Prop}
     {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P)
     (himpl : ∀ t, P t → AllQueriesSatisfy (impl t) Q) :
@@ -1139,7 +1109,7 @@ theorem AllQueriesSatisfy.simulateQ {τ : Type u} {spec' : OracleSpec.{u, u} τ}
 /-- A stateful simulation of a program whose queries all satisfy `P`, through a handler whose
 steps at the queries satisfying `P` make, from every state, only queries satisfying `Q`, makes only
 queries satisfying `Q` from every initial state. -/
-theorem AllQueriesSatisfy.simulateQ_run {τ σ : Type u} {spec' : OracleSpec.{u, u} τ}
+theorem AllQueriesSatisfy.simulateQ_run {τ : Type*} {σ : Type u} {spec' : OracleSpec.{_, u} τ}
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} {P : ι → Prop} {Q : τ → Prop}
     {oa : OracleComp spec α} (h : AllQueriesSatisfy oa P)
     (himpl : ∀ t, P t → ∀ s, AllQueriesSatisfy ((impl t).run s) Q) (s : σ) :
@@ -1183,7 +1153,7 @@ theorem isQueryBoundP_run_simulateQ_countingOracle_iff
 
 theorem isTotalQueryBound_run_simulateQ_withTraceBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
@@ -1193,7 +1163,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceBefore_iff
 
 theorem isQueryBoundP_run_simulateQ_withTraceBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α)
@@ -1204,7 +1174,7 @@ theorem isQueryBoundP_run_simulateQ_withTraceBefore_iff
 
 theorem isTotalQueryBound_run_simulateQ_withTraceAppend_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1215,7 +1185,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceAppend_iff
 
 theorem isQueryBoundP_run_simulateQ_withTraceAppend_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1227,7 +1197,7 @@ theorem isQueryBoundP_run_simulateQ_withTraceAppend_iff
 
 theorem isTotalQueryBound_run_simulateQ_withTrace_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1238,7 +1208,7 @@ theorem isTotalQueryBound_run_simulateQ_withTrace_iff
 
 theorem isQueryBoundP_run_simulateQ_withTrace_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1250,7 +1220,7 @@ theorem isQueryBoundP_run_simulateQ_withTrace_iff
 
 theorem isTotalQueryBound_run_simulateQ_withTraceAppendBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
@@ -1260,7 +1230,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceAppendBefore_iff
 
 theorem isQueryBoundP_run_simulateQ_withTraceAppendBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α)
@@ -1271,7 +1241,7 @@ theorem isQueryBoundP_run_simulateQ_withTraceAppendBefore_iff
 
 theorem isTotalQueryBound_run_simulateQ_withCost_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (costFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
@@ -1281,7 +1251,7 @@ theorem isTotalQueryBound_run_simulateQ_withCost_iff
 
 theorem isQueryBoundP_run_simulateQ_withCost_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (costFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α)
@@ -1292,7 +1262,7 @@ theorem isQueryBoundP_run_simulateQ_withCost_iff
 
 theorem isTotalQueryBound_run_simulateQ_withCounting_iff
     {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     (so : QueryImpl spec (OracleComp spec'))
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withCounting) mx).run) n ↔
@@ -1301,7 +1271,7 @@ theorem isTotalQueryBound_run_simulateQ_withCounting_iff
 
 theorem isQueryBoundP_run_simulateQ_withCounting_iff
     {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}
-    {ι' : Type u} {spec' : OracleSpec ι'}
+    {ι' : Type*} {spec' : OracleSpec ι'}
     (so : QueryImpl spec (OracleComp spec'))
     {α : Type u} (mx : OracleComp spec α)
     (q : ι' → Prop) [DecidablePred q] (n : ℕ) :
@@ -1321,7 +1291,7 @@ theorem isPerIndexQueryBound_run_simulateQ_countingOracle_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withTraceBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (qb : ι' → ℕ) :
@@ -1331,7 +1301,7 @@ theorem isPerIndexQueryBound_run_simulateQ_withTraceBefore_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withTrace_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1342,7 +1312,7 @@ theorem isPerIndexQueryBound_run_simulateQ_withTrace_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withTraceAppendBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec')) (traceFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (qb : ι' → ℕ) :
@@ -1352,7 +1322,7 @@ theorem isPerIndexQueryBound_run_simulateQ_withTraceAppendBefore_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withTraceAppend_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     {ω : Type u} [EmptyCollection ω] [Append ω] [LawfulAppend ω]
     (so : QueryImpl spec (OracleComp spec'))
     (traceFn : (t : spec.Domain) → spec.Range t → ω)
@@ -1363,7 +1333,7 @@ theorem isPerIndexQueryBound_run_simulateQ_withTraceAppend_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withCost_iff
     {ι : Type u} {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     {ω : Type u} [Monoid ω]
     (so : QueryImpl spec (OracleComp spec')) (costFn : spec.Domain → ω)
     {α : Type u} (mx : OracleComp spec α) (qb : ι' → ℕ) :
@@ -1373,7 +1343,7 @@ theorem isPerIndexQueryBound_run_simulateQ_withCost_iff
 
 theorem isPerIndexQueryBound_run_simulateQ_withCounting_iff
     {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}
-    {ι' : Type u} [DecidableEq ι'] {spec' : OracleSpec ι'}
+    {ι' : Type*} [DecidableEq ι'] {spec' : OracleSpec ι'}
     (so : QueryImpl spec (OracleComp spec'))
     {α : Type u} (mx : OracleComp spec α) (qb : ι' → ℕ) :
     IsPerIndexQueryBound ((simulateQ (so.withCounting) mx).run) qb ↔

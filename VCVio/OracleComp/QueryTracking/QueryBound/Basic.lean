@@ -290,6 +290,7 @@ def IsQueryBoundP (oa : OracleComp spec α) (p : ι → Prop) [DecidablePred p] 
 
 variable (p : ι → Prop) [DecidablePred p]
 
+/-- The remaining-budget form: a matching query needs a positive budget and decrements it. -/
 @[grind =]
 lemma isQueryBoundP_def (oa : OracleComp spec α) (n : ℕ) : IsQueryBoundP oa p n ↔
     IsQueryBound oa n (fun t qb => ¬ p t ∨ 0 < qb)
@@ -518,7 +519,8 @@ This connects the predicate-targeted bounds to bounds with a pair budget. A proo
 the queries of an adversary into two kinds can state its hypotheses as two `IsQueryBoundP`
 bounds and apply the `IsQueryBound` lemmas, such as `IsQueryBound.simulateQ_run_of_step`, to the
 combined bound. The two predicates need not be disjoint. At a query satisfying both, both
-coordinates decrement and both must be positive, which tracks the two counts separately. -/
+coordinates decrement and both must be positive, which tracks the two counts separately. For a
+bound through a charge, `PFunctor.FreeM.isChargeBound_prod_iff` pairs two budgets directly. -/
 theorem IsQueryBoundP.and_isQueryBound_pair
     {oa : OracleComp spec α}
     {p₁ p₂ : ι → Prop} [DecidablePred p₁] [DecidablePred p₂]

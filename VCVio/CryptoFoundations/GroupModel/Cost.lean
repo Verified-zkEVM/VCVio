@@ -120,8 +120,8 @@ theorem _root_.OracleComp.IsQueryBoundP.appendsTo [DecidableEq S]
 The converse fails when an auxiliary oracle has an empty answer type. -/
 theorem worstCaseCostBound_unitCostSum {α : Type} {oa : OracleComp (spec F σ + Γ) α}
     {q : ℕ} (h : IsQueryBoundP oa (fun i => isGroupOp i = true) q) :
-    WorstCaseCostBound oa (unitCostSum Γ) q := by
-  exact worstCaseCostBound_of_isChargeBound ((isQueryBoundP_iff_isChargeBound _ _ _).mp h)
+    WorstCaseCostBound oa (unitCostSum Γ) q :=
+  worstCaseCostBound_of_isChargeBound ((isQueryBoundP_iff_isChargeBound _ _ _).mp h)
 
 variable {V : S → Type} {ι' : Type} {spec' : OracleSpec ι'}
 

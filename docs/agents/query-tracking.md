@@ -17,14 +17,16 @@ A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
   `isTotalQueryBound_iff_isChargeBound` and `isPerIndexQueryBound_iff_isChargeBound` expose
   unit and coordinate charges. Use the step rules instead of projecting fields of a proof.
 * `PFunctor.FreeM.isChargeBound_prod_iff` and `isChargeBound_pi_iff` split a budget.
-  Combine proofs with `.add`, `.nsmul` or `.price`. Overlapping predicates charge both
-  coordinates. See [the signing bound](../../VCVio/CryptoFoundations/SignatureAlg/RomWork.lean)
+  Combine proofs with `.add`, `.nsmul` or, importing `PolyFun.PFunctor.Handler.Demand`,
+  `.price`. Overlapping predicates charge both coordinates. See
+  [the signing bound](../../VCVio/CryptoFoundations/SignatureAlg/RomWork.lean)
   for the calculation `qh + qs * sign`. Count cache misses separately from requests.
 * Import `VCVio.OracleComp.QueryTracking.QueryBound.Weighted` for `isChargeBound_simulateQ`
   and `isChargeBound_run_simulateQ`. Bound each implementation step by the source charge.
-  The stateful rule needs the step bound from each state. A transcript uses
-  `isChargeBound_writerT_run_simulateQ` from `QueryBound.Writer`.
-* For a concrete path use `WorstCaseCostBound`. A prefix proof implies it by
+  The stateful rule needs the step bound from each state. A handler that writes a transcript uses
+  `isChargeBound_writerT_run_simulateQ`, or `isChargeBound_run_run_simulateQ` if it also has state.
+* To bound every completed path use `WorstCaseCostBound`; the charge of one path is
+  `PFunctor.FreeM.Path.charge`. A prefix proof implies the bound by
   `worstCaseCostBound_of_isChargeBound`. In the reverse direction
   `WorstCaseCostBound.toIsChargeBound` needs progress and the ordered-cost assumptions.
 * To inspect costs of successful runs use `QueryImpl.withAddCost` or `costDist`.
@@ -140,8 +142,10 @@ universe and leaves the index independent. For example, `withUnitCost` records a
 number, so the responses and result live in `Type`. Per-index counting writes
 `QueryCount ι` into the writer, so there the index shares the response universe.
 
-The structural `IsQueryBoundP` and `IsTotalQueryBound` allow large indices with small
-answers. See the [mixed-universe examples](../../VCVioTest/WeightedQueryBound.lean).
+The structural `IsQueryBoundP` and `IsTotalQueryBound`, and their transfers through `simulateQ`,
+allow large indices with small answers. The lemmas of `QueryBound/Simulation.lean` that count
+queries in a `QueryCount ι` keep the index in the response universe. See the
+[mixed-universe examples](../../VCVioTest/WeightedQueryBound.lean).
 
 ## Main Files
 
@@ -153,7 +157,7 @@ answers. See the [mixed-universe examples](../../VCVioTest/WeightedQueryBound.le
 | `VCVio/OracleComp/QueryTracking/QueryCost.lean` | Generic query-cost accounting for direct-style `HasQuery.Program` computations |
 | `VCVio/OracleComp/QueryTracking/CostModel.lean` | `OracleComp`-specific facade over the generic semantics |
 | `VCVio/OracleComp/QueryTracking/CostModel/Simulation.lean` | Weighted cost bounds for actual oracle-query substitution |
-| `VCVio/OracleComp/QueryTracking/QueryBound/Weighted.lean` | Weighted charge bounds through stateful and stateless handlers, per-kind budgets, and the completed-path bound |
+| `VCVio/OracleComp/QueryTracking/QueryBound/Weighted.lean` | Weighted charge bounds through handlers, with or without a state and a log, per-kind budgets, and the completed-path bound |
 | `VCVio/OracleComp/QueryTracking/DeterminedCost.lean` | Deterministic executions and singleton-response complete-path costs |
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
