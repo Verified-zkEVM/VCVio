@@ -72,7 +72,7 @@ hashes there. -/
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Option (Target f I × Input f H v) :=
   let (_, (e, msg, sig), _) := out
-  if strongValid (scheme P enc K I) out then
+  if strongValid (intervalScheme P enc K I) out then
     if he : ¬ Epoch.IsActive I e then
       match enc.encode pp msg sig.randomizer e with
       | none => none

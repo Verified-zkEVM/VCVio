@@ -250,7 +250,7 @@ private theorem hybrid_ideal_evalDistEq_interaction :
     (hybrid P enc K I A f fun pp =>
         Fintype.mPi fun n => SM_DT_UD_response .ideal (udProblem P I f) pp (tweak P n)) =ᵈ
       (fun p => openingEvent P enc K I f p.1.complete.seed p.1.fillers p.2) <$>
-        (scheme P enc K I).interactionWithSecretKey A := by
+        (intervalScheme P enc K I).interactionWithSecretKey A := by
   refine EvalDistEq.trans ?_ (map_interactionWithSecretKey_evalDistEq_view P enc K I A
     fun pp fillers out => openingEvent P enc K I f pp fillers out).symm
   refine EvalDistEq.bind_right _ fun pp => ?_
@@ -268,7 +268,7 @@ private theorem hybrid_ideal_evalDistEq_interaction :
 the secret key, with probability at most the undetectability advantage of `udAdversary` plus the
 preimage advantage of `preAdversary`. -/
 theorem prEvent_openingEvent_le_advantages [DecidableEq T] :
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         openingEvent P enc K I f p.1.complete.seed p.1.fillers p.2 = true] ≤
       SM_DT_UD_Advantage (udAdversary P enc K I A f) +
         SM_DT_PRE_Advantage (preAdversary P enc K I A f) := by

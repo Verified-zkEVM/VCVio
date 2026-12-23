@@ -15,13 +15,14 @@ The scheme `GXMSS.scheme` restricted to an interval `I` of active epochs. Key ge
 one digest (a filler) for the root of each maximal subtree that contains no active epoch, and the
 public root and the authentication paths are computed in the tree that uses those fillers in place
 of the subtrees. Signing fails outside `I`, and verification is `GXMSS.verify`. At the full interval
-there are no fillers and the scheme is `GXMSS.scheme` (`keygen_full`, `sign_full`).
+there are no fillers and the scheme is `GXMSS.scheme` (`intervalKeygen_full`, `intervalSign_full`).
 
 Key generation samples chain starts for all `2 ^ h` epochs. The secret key stores the starts and
-the function that computes their endpoints. For the public root, `keys` calls
+the function that computes their endpoints. For the public root, `intervalKeys` calls
 `GXMSS.IntervalMerkle.prunedRoot` at height `h` and index zero. This traversal reads endpoints
 only at active epochs and takes the filler at each frontier node. The result equals
-`GXMSS.IntervalMerkle.root` (`keys_eq`). This file does not model the cost of key generation.
+`GXMSS.IntervalMerkle.root` (`intervalKeys_eq`). This file does not model the cost of key
+generation.
 
 For fixed fillers, the public key and the signatures at active epochs depend only on the chain
 starts at active epochs (`publicKey_eq_of_active_starts_eq`,
@@ -89,44 +90,44 @@ theorem extendStarts_restrictStarts_active (I : Interval h)
   omega
 
 /-- A `GXMSS.SecretKey` for all `2 ^ h` epochs together with the fillers of interval `I`. -/
-structure SecretKey (PP H : Type) (h v : ℕ) (I : Interval h) where
+structure IntervalSecretKey (PP H : Type) (h v : ℕ) (I : Interval h) where
   /-- Chain starts and endpoints for every epoch. -/
-  complete : GXMSS.SecretKey PP H h v
+  complete : SecretKey PP H h v
   /-- One digest for the root of each maximal inactive subtree. -/
   fillers : Fillers I H
 
 /-- The key pair determined by a public seed, chain starts and fillers. The public root is the root
 of the tree with fillers, computed by `GXMSS.IntervalMerkle.prunedRoot`, which returns the filler
 at each frontier node without descending into its subtree. -/
-@[expose] def keys (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+@[expose] def intervalKeys (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
-    GXMSS.PublicKey PP H × SecretKey PP H h v I :=
+    GXMSS.PublicKey PP H × IntervalSecretKey PP H h v I :=
   -- Projecting the secret key from `GXMSS.keys` would also compute the complete Merkle root.
-  let sk : GXMSS.SecretKey PP H h v := ⟨pp, starts, GXMSS.endpoints hash pp starts⟩
+  let sk : SecretKey PP H h v := ⟨pp, starts, GXMSS.endpoints hash pp starts⟩
   (⟨GXMSS.IntervalMerkle.prunedRoot hash I pp sk.endpoints fillers h 0, pp⟩, ⟨sk, fillers⟩)
 
-/-- The public root of `keys` is `GXMSS.IntervalMerkle.root` of the tree with fillers, so the
-key pair is the one that root determines. -/
-theorem keys_eq (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+/-- The public root of `intervalKeys` is `GXMSS.IntervalMerkle.root` of the tree with fillers, so
+the key pair is the one that root determines. -/
+theorem intervalKeys_eq (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
-    keys hash I pp starts fillers =
-      (⟨GXMSS.IntervalMerkle.root hash I pp (GXMSS.keys hash pp starts).2.endpoints fillers, pp⟩,
-        ⟨(GXMSS.keys hash pp starts).2, fillers⟩) := by
-  simp only [keys, GXMSS.keys, GXMSS.IntervalMerkle.root,
+    intervalKeys hash I pp starts fillers =
+      (⟨GXMSS.IntervalMerkle.root hash I pp (keys hash pp starts).2.endpoints fillers, pp⟩,
+        ⟨(keys hash pp starts).2, fillers⟩) := by
+  simp only [intervalKeys, keys, GXMSS.IntervalMerkle.root,
     GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
 
 /-- Sample a public seed, all chain starts, and an independent root at each frontier node. -/
-@[expose] def keygen [SampleableType H] (hash : HashInstance PP T X H h w v)
-    (I : Interval h) : ProbComp (GXMSS.PublicKey PP H × SecretKey PP H h v I) := do
+@[expose] def intervalKeygen [SampleableType H] (hash : HashInstance PP T X H h w v)
+    (I : Interval h) : ProbComp (GXMSS.PublicKey PP H × IntervalSecretKey PP H h v I) := do
   let pp ← (HashInstance.thf hash).seedGen
   let starts ← GXMSS.sampleStarts H h v
   let fillers ← GXMSS.IntervalMerkle.sampleFillers I H
-  pure (keys hash I pp starts fillers)
+  pure (intervalKeys hash I pp starts fillers)
 
 /-- The signature for an encoded word: the chain values of `GXMSS.signatureOfWord`, with the
 authentication path taken in the tree with fillers. -/
 @[expose] def signatureOfWord (hash : HashInstance PP T X H h w v)
-    (I : Interval h) (sk : SecretKey PP H h v I) (ep : Fin (2 ^ h))
+    (I : Interval h) (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h))
     (wr : Codeword v (2 ^ w) × R) : GXMSS.Signature R H h v :=
   { GXMSS.signatureOfWord hash sk.complete ep wr with
     path := GXMSS.IntervalMerkle.authPath hash I sk.complete.seed sk.complete.endpoints
@@ -134,9 +135,9 @@ authentication path taken in the tree with fillers. -/
 
 /-- Signing at an active epoch runs the encoding's retry loop as `GXMSS.sign` does. At an
 inactive epoch it returns `none` without sampling. -/
-@[expose] def sign [SampleableType R] (hash : HashInstance PP T X H h w v)
+@[expose] def intervalSign [SampleableType R] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (sk : SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M) :
+    (I : Interval h) (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M) :
     ProbComp (Option (GXMSS.Signature R H h v)) :=
   if Epoch.IsActive I ep then
     Option.map (signatureOfWord hash I sk ep) <$> enc.retry ($ᵗ R) sk.complete.seed msg ep K
@@ -144,45 +145,45 @@ inactive epoch it returns `none` without sampling. -/
 
 /-- Generalized XMSS with active interval `I` as a synchronized signature scheme. Verification
 is `GXMSS.verify` at every epoch, active or not. -/
-@[expose] def scheme [SampleableType H] [SampleableType R] [DecidableEq H]
+@[expose] def intervalScheme [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (I : Interval h) :
-    SyncSignatureAlg ProbComp M (GXMSS.PublicKey PP H) (SecretKey PP H h v I)
+    SyncSignatureAlg ProbComp M (GXMSS.PublicKey PP H) (IntervalSecretKey PP H h v I)
       (GXMSS.Signature R H h v) (Fin (2 ^ h)) where
-  keygen := keygen hash I
-  sign := sign hash enc K I
+  keygen := intervalKeygen hash I
+  sign := intervalSign hash enc K I
   verify := GXMSS.verify hash enc
 
-/-- At an inactive epoch, `sign` is `pure none`. -/
-theorem sign_not_isActive [SampleableType R] (hash : HashInstance PP T X H h w v)
+/-- At an inactive epoch, `intervalSign` is `pure none`. -/
+theorem intervalSign_not_isActive [SampleableType R] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (sk : SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
-    (he : ¬ Epoch.IsActive I ep) : sign hash enc K I sk ep msg = pure none := by
-  simp [sign, he]
+    (I : Interval h) (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (he : ¬ Epoch.IsActive I ep) : intervalSign hash enc K I sk ep msg = pure none := by
+  simp [intervalSign, he]
 
 /-- The seeds agree, the stored endpoints are the full chains of the starts, and the public root
 is the root of the tree with fillers. -/
-@[expose] def Consistent (hash : HashInstance PP T X H h w v) (I : Interval h)
-    (pk : GXMSS.PublicKey PP H) (sk : SecretKey PP H h v I) : Prop :=
+@[expose] def IntervalConsistent (hash : HashInstance PP T X H h w v) (I : Interval h)
+    (pk : GXMSS.PublicKey PP H) (sk : IntervalSecretKey PP H h v I) : Prop :=
   pk.seed = sk.complete.seed ∧
     sk.complete.endpoints = GXMSS.endpoints hash sk.complete.seed sk.complete.starts ∧
     pk.root = GXMSS.IntervalMerkle.root hash I sk.complete.seed sk.complete.endpoints sk.fillers
 
-/-- The key pair `keys` is consistent. -/
-theorem consistent_keys (hash : HashInstance PP T X H h w v) (I : Interval h)
+/-- The key pair `intervalKeys` is consistent. -/
+theorem intervalConsistent_intervalKeys (hash : HashInstance PP T X H h w v) (I : Interval h)
     (pp : PP) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
-    Consistent hash I (keys hash I pp starts fillers).1
-      (keys hash I pp starts fillers).2 := by
-  simp [Consistent, keys_eq, GXMSS.keys]
+    IntervalConsistent hash I (intervalKeys hash I pp starts fillers).1
+      (intervalKeys hash I pp starts fillers).2 := by
+  simp [IntervalConsistent, intervalKeys_eq, keys]
 
 /-- At an active epoch, a word and randomizer that encode the message give a signature that
 verifies under every consistent key. -/
 theorem verify_signatureOfWord_isActive [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (I : Interval h) (pk : GXMSS.PublicKey PP H) (sk : SecretKey PP H h v I)
-    (hc : Consistent hash I pk sk) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep)
+    (I : Interval h) (pk : GXMSS.PublicKey PP H) (sk : IntervalSecretKey PP H h v I)
+    (hc : IntervalConsistent hash I pk sk) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep)
     (msg : M) (wr : Codeword v (2 ^ w) × R)
     (hw : enc.encode sk.complete.seed msg wr.2 ep = some wr.1) :
     GXMSS.verify hash enc pk ep msg (signatureOfWord hash I sk ep wr) = true := by
@@ -207,11 +208,11 @@ theorem endpoints_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
 theorem publicKey_eq_of_active_starts_eq (hash : HashInstance PP T X H h w v)
     (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
-    (GXMSS.Interval.keys hash I pp xs fillers).1 =
-      (GXMSS.Interval.keys hash I pp ys fillers).1 := by
+    (intervalKeys hash I pp xs fillers).1 =
+      (intervalKeys hash I pp ys fillers).1 := by
   have hroot := GXMSS.IntervalMerkle.root_eq_of_active_endpoints_eq hash I pp _ _ fillers
     (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive)
-  rw [keys_eq, keys_eq]
+  rw [intervalKeys_eq, intervalKeys_eq]
   exact congrArg (fun root => GXMSS.PublicKey.mk root pp) hroot
 
 /-- For fixed fillers, the signature of a word at an active epoch depends only on the starts at
@@ -220,37 +221,37 @@ theorem signatureOfWord_eq_of_active_starts_eq (hash : HashInstance PP T X H h w
     (I : Interval h) (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep)
     (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) (wr : Codeword v (2 ^ w) × R) :
-    GXMSS.Interval.signatureOfWord hash I (GXMSS.Interval.keys hash I pp xs fillers).2 ep wr =
-      GXMSS.Interval.signatureOfWord hash I (GXMSS.Interval.keys hash I pp ys fillers).2 ep wr := by
+    GXMSS.Interval.signatureOfWord hash I (intervalKeys hash I pp xs fillers).2 ep wr =
+      GXMSS.Interval.signatureOfWord hash I (intervalKeys hash I pp ys fillers).2 ep wr := by
   have hpath := GXMSS.IntervalMerkle.authPath_eq_of_active_endpoints_eq hash I pp _ _ fillers
     (endpoints_eq_of_active_starts_eq hash I pp xs ys hactive) ep he
-  simp only [GXMSS.Interval.signatureOfWord, GXMSS.Interval.keys, GXMSS.signatureOfWord]
+  simp only [GXMSS.Interval.signatureOfWord, intervalKeys, GXMSS.signatureOfWord]
   rw [hactive ep he, hpath]
 
-/-- At the full interval, `keys` with its filler table dropped is `GXMSS.keys`. -/
-theorem keys_full (hash : HashInstance PP T X H h w v) (pp : PP)
+/-- At the full interval, `intervalKeys` with its filler table dropped is `GXMSS.keys`. -/
+theorem intervalKeys_full (hash : HashInstance PP T X H h w v) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers (Interval.full h) H) :
-    ((keys hash (Interval.full h) pp starts fillers).1,
-      (keys hash (Interval.full h) pp starts fillers).2.complete) =
-      GXMSS.keys hash pp starts := by
-  simp [keys_eq, GXMSS.keys, GXMSS.IntervalMerkle.root_full]
+    ((intervalKeys hash (Interval.full h) pp starts fillers).1,
+      (intervalKeys hash (Interval.full h) pp starts fillers).2.complete) =
+      keys hash pp starts := by
+  simp [intervalKeys_eq, keys, GXMSS.IntervalMerkle.root_full]
 
 /-- At the full interval, `signatureOfWord` is `GXMSS.signatureOfWord`. -/
 theorem signatureOfWord_full (hash : HashInstance PP T X H h w v)
-    (sk : SecretKey PP H h v (Interval.full h)) (ep : Fin (2 ^ h))
+    (sk : IntervalSecretKey PP H h v (Interval.full h)) (ep : Fin (2 ^ h))
     (wr : Codeword v (2 ^ w) × R) :
     signatureOfWord hash (Interval.full h) sk ep wr =
       GXMSS.signatureOfWord hash sk.complete ep wr := by
   simp [signatureOfWord, GXMSS.IntervalMerkle.authPath_full, GXMSS.signatureOfWord]
 
-/-- At the full interval, `sign` is `GXMSS.sign` as a program. -/
-theorem sign_full [SampleableType R] (hash : HashInstance PP T X H h w v)
+/-- At the full interval, `intervalSign` is `GXMSS.sign` as a program. -/
+theorem intervalSign_full [SampleableType R] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (sk : SecretKey PP H h v (Interval.full h)) (ep : Fin (2 ^ h)) (msg : M) :
-    sign hash enc K (Interval.full h) sk ep msg =
-      GXMSS.sign hash enc K sk.complete ep msg := by
-  simp only [sign, ite_eq_left (GXMSS.IntervalMerkle.Epoch.isActive_full ep), GXMSS.sign]
+    (sk : IntervalSecretKey PP H h v (Interval.full h)) (ep : Fin (2 ^ h)) (msg : M) :
+    intervalSign hash enc K (Interval.full h) sk ep msg =
+      sign hash enc K sk.complete ep msg := by
+  simp only [intervalSign, ite_eq_left (GXMSS.IntervalMerkle.Epoch.isActive_full ep), sign]
   congr 1
   funext o
   cases o with
@@ -259,11 +260,11 @@ theorem sign_full [SampleableType R] (hash : HashInstance PP T X H h w v)
 
 /-- At the full interval, key generation with the filler table dropped is `GXMSS.keygen` as a
 program. -/
-theorem keygen_full [SampleableType H]
+theorem intervalKeygen_full [SampleableType H]
     (hash : HashInstance PP T X H h w v) :
     (fun ks => (ks.1, ks.2.complete)) <$>
-      keygen hash (Interval.full h) = GXMSS.keygen hash := by
-  simp [keygen, GXMSS.keygen, GXMSS.IntervalMerkle.sampleFillers_full,
-    keys_full, monad_norm]
+      intervalKeygen hash (Interval.full h) = keygen hash := by
+  simp [intervalKeygen, keygen, GXMSS.IntervalMerkle.sampleFillers_full,
+    intervalKeys_full, monad_norm]
 
 end GXMSS.Interval

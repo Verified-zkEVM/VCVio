@@ -68,7 +68,7 @@ theorem actual_capacity : (encodingTCRProblem hash encoding 7 1).numRecords = 7 
 /-- The ordinary complete signature uses the fixed source keys and their actual interval path. -/
 @[expose] def successSignature : GXMSS.Signature Unit Bool 3 1 :=
   GXMSS.Interval.signatureOfWord hash middle
-    (GXMSS.Interval.keys hash middle () starts fillers).2 3 ((fun _ => 1), ())
+    (GXMSS.Interval.intervalKeys hash middle () starts fillers).2 3 ((fun _ => 1), ())
 
 /-- All four first messages remain, including both inactive epochs and exhausted epoch four. -/
 @[expose] def sourceHistory : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
@@ -80,13 +80,13 @@ theorem actual_capacity : (encodingTCRProblem hash encoding 7 1).numRecords = 7 
 /-- The candidate's distinct message retains the exact successful signature and complete history. -/
 @[expose] def sourceOutput : ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
     (GXMSS.Signature Unit Bool 3 1) :=
-  ((GXMSS.Interval.keys hash middle () starts fillers).1,
+  ((GXMSS.Interval.intervalKeys hash middle () starts fillers).1,
     (3, false, successSignature), sourceHistory)
 
 private theorem source_program :
     (simulateQ (intervalEncodingSourceImpl hash encoding 1 middle
-      (GXMSS.Interval.keys hash middle () starts fillers).2)
-      (adversary.forge (GXMSS.Interval.keys hash middle () starts fillers).1)).run
+      (GXMSS.Interval.intervalKeys hash middle () starts fillers).2)
+      (adversary.forge (GXMSS.Interval.intervalKeys hash middle () starts fillers).1)).run
         (emptyHistory, []) = (do
           let _ ← ($ᵗ Unit : ProbComp Unit)
           let _ ← ($ᵗ Unit : ProbComp Unit)
@@ -99,7 +99,7 @@ private theorem source_program :
   dsimp only [StateT.run, StateT.bind, StateT.pure, intervalEncodingSourceImpl]
   simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding,
     emptyHistory, Function.update, Epoch.IsActive, middle,
-    successSignature, sourceHistory, expectedRecords, GXMSS.Interval.keys,
+    successSignature, sourceHistory, expectedRecords, GXMSS.Interval.intervalKeys,
     GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, hots,
     map_eq_bind_pure_comp, bind_assoc]
 
@@ -108,7 +108,7 @@ private theorem source_collision :
     intervalEncodingCollision (w := 1) encoding middle sourceOutput = true := by
   simp [intervalEncodingCollision, sourceOutput, sourceHistory, successSignature,
     encoding, Epoch.IsActive, middle, Function.update,
-    GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, GXMSS.Interval.keys]
+    GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, GXMSS.Interval.intervalKeys]
 
 /-- The native target predicate accepts the successful first record and exact pair freshness. -/
 theorem target_collision :

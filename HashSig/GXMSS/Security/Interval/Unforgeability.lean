@@ -88,7 +88,7 @@ theorem strong_unforgeability_combined_chain_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       combinedChainStrongUnforgeabilityBound P enc K qs I hv hw A := by
   unfold combinedChainStrongUnforgeabilityBound
   apply (strongUnforgeableAdvantage_le_activeMatching_add_advantages P enc K I A).trans
@@ -117,7 +117,7 @@ theorem strong_unforgeability_reduction_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       strongUnforgeabilityBound P enc K qs I hv hw A := by
   exact (strong_unforgeability_combined_chain_bound P enc K qs I hv hw hnonmax A hqueries).trans
     (combinedChainStrongUnforgeabilityBound_le P enc K qs I hv hw A)
@@ -167,7 +167,7 @@ theorem strong_unforgeability_power_of_two_reduction_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   exact (strong_unforgeability_reduction_bound P enc K qs I hv hw hnonmax A hqueries).trans
     (strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A)
@@ -180,7 +180,7 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       strongUnforgeabilityBound P enc K qs I hv hw A := by
   intro hv hw
   exact strong_unforgeability_reduction_bound P enc K qs I hv hw
@@ -194,7 +194,7 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
     let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound P enc K qs I hv hw

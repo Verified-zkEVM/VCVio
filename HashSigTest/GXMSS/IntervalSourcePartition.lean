@@ -83,7 +83,7 @@ noncomputable def branchBits (fillerValue : Bool) (e : Fin 8) (msg : Bool)
     (sig : GXMSS.Signature Unit Bool 3 1)
     (history : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) := emptyHistory) :
     Bool × Bool × Bool × Bool :=
-  let keys := GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)
+  let keys := GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)
   let out : ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
     (GXMSS.Signature Unit Bool 3 1) := (keys.1, (e, msg, sig), history)
   (activeMatchingEvent testHash testEncoding 0 middle keys.2 out,
@@ -155,8 +155,8 @@ example : branchBits false 3 true (signature false false)
 /-- The pointwise partition at the key of the tests, for any forgery. -/
 example (fillerValue : Bool) (e : Fin 8) (msg : Bool) (sig : GXMSS.Signature Unit Bool 3 1) :=
   strongValid_eq_source_partition testHash testEncoding 0 middle
-    (GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)).2
-    ((GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)).1, (e, msg, sig),
+    (GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)).2
+    ((GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)).1, (e, msg, sig),
       emptyHistory) rfl
 
 variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
@@ -164,9 +164,9 @@ variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) 
 
 /-- One run of the interaction with its secret key. -/
 noncomputable abbrev run (I : Interval 3) :=
-  (GXMSS.Interval.scheme testHash testEncoding 0 I).interactionWithSecretKey A
+  (GXMSS.Interval.intervalScheme testHash testEncoding 0 I).interactionWithSecretKey A
 
-example : strongUnforgeableAdvantage (GXMSS.Interval.scheme testHash testEncoding 0 middle)
+example : strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle)
       ProbCompRuntime.probComp A =
     Pr{let p ← run A middle}[activeMatchingEvent testHash testEncoding 0 middle p.1 p.2 = true] +
       Pr{let p ← run A middle}[
@@ -179,8 +179,8 @@ example : strongUnforgeableAdvantage (GXMSS.Interval.scheme testHash testEncodin
 
 /-- On the full interval the filler terms of the bound vanish. -/
 example : strongUnforgeableAdvantage
-      (GXMSS.Interval.scheme testHash testEncoding 0 (Interval.full 3)) ProbCompRuntime.probComp
-      A ≤
+      (GXMSS.Interval.intervalScheme testHash testEncoding 0 (Interval.full 3))
+      ProbCompRuntime.probComp A ≤
     Pr{let p ← run A (Interval.full 3)}[
         activeMatchingEvent testHash testEncoding 0 (Interval.full 3) p.1 p.2 = true] +
       Pr{let p ← run A (Interval.full 3)}[

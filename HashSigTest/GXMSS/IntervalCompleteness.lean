@@ -75,7 +75,7 @@ private theorem quarter_complement : (1 : ℝ≥0∞) - 4⁻¹ = 3 / 4 := by
 
 /-- The finite construction satisfies the joint active-epoch correctness bound. -/
 theorem active_correctness :
-    (Interval.scheme hash enc 2 middle).CompleteOn ProbCompRuntime.probComp
+    (Interval.intervalScheme hash enc 2 middle).CompleteOn ProbCompRuntime.probComp
       (Epoch.IsActive middle) (4 : ℝ≥0∞)⁻¹ := by
   have h := Interval.complete_isActive hash enc 2 middle 2⁻¹
     ((enc.uniformErrorAtMost_uniformSample_iff _).1 error_half)
@@ -84,7 +84,7 @@ theorem active_correctness :
 
 /-- The same finite construction also satisfies per-generated-key active correctness. -/
 theorem active_correctnessPerKey :
-    (Interval.scheme hash enc 2 middle).CompleteOnPerKey ProbCompRuntime.probComp
+    (Interval.intervalScheme hash enc 2 middle).CompleteOnPerKey ProbCompRuntime.probComp
       (Epoch.IsActive middle) (4 : ℝ≥0∞)⁻¹ := by
   have h := Interval.completePerKey_isActive hash enc 2 middle 2⁻¹
     ((enc.uniformErrorAtMost_uniformSample_iff _).1 error_half)
@@ -94,13 +94,18 @@ theorem active_correctnessPerKey :
 /-- The two active boundaries accept with exact retry success mass, while inactive and zero-budget
 requests have zero success mass under the same consistent raw key. -/
 theorem boundary_masses :
-    let ks := Interval.keys hash middle () (fun _ _ => false) (fun _ => false)
-    (Interval.scheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 3 () = 3 / 4 ∧
-    (Interval.scheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 4 () = 3 / 4 ∧
-    (Interval.scheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 2 () = 0 ∧
-    (Interval.scheme hash enc 0 middle).successMass ProbCompRuntime.probComp ks 3 () = 0 := by
-  let ks := Interval.keys hash middle () (fun _ _ => false) (fun _ => false)
-  have hc : Interval.Consistent hash middle ks.1 ks.2 := Interval.consistent_keys _ _ _ _ _
+    let ks := Interval.intervalKeys hash middle () (fun _ _ => false) (fun _ => false)
+    (Interval.intervalScheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 3 () =
+        3 / 4 ∧
+      (Interval.intervalScheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 4 () =
+        3 / 4 ∧
+      (Interval.intervalScheme hash enc 2 middle).successMass ProbCompRuntime.probComp ks 2 () =
+        0 ∧
+      (Interval.intervalScheme hash enc 0 middle).successMass ProbCompRuntime.probComp ks 3 () =
+        0 := by
+  let ks := Interval.intervalKeys hash middle () (fun _ _ => false) (fun _ => false)
+  have hc : Interval.IntervalConsistent hash middle ks.1 ks.2 :=
+    Interval.intervalConsistent_intervalKeys _ _ _ _ _
   have h3 : Epoch.IsActive middle 3 := by decide
   have h4 : Epoch.IsActive middle 4 := by decide
   have h2 : ¬ Epoch.IsActive middle 2 := by decide

@@ -28,7 +28,8 @@ example {PP T X H M R : Type} {h w v : ℕ}
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme P enc K I)
+        ProbCompRuntime.probComp A ≤
       SM_DT_TCR_Advantage
         (merkleTargetCollisionAdversaryAtCapacity P enc K I A (2 * 2 ^ h * v * 2 ^ w)) +
       TargetCollisionResistance.advantage

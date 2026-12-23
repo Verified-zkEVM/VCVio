@@ -39,8 +39,8 @@ fillers`, from the empty history. -/
     (fillers : Fillers I H) :
     ProbComp (ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :=
-  (scheme P enc K I).interactionWithKeys A (keys P I pp starts fillers).1
-    (keys P I pp starts fillers).2
+  (intervalScheme P enc K I).interactionWithKeys A (intervalKeys P I pp starts fillers).1
+    (intervalKeys P I pp starts fillers).2
 
 /-- The adversary's interaction at a given public seed and given fillers, with freshly sampled
 chain starts. -/
@@ -53,13 +53,13 @@ chain starts. -/
 /-- The unforgeability interaction with its secret key samples a seed, chain starts and fillers,
 and runs `viewFromKeys` on them. -/
 theorem interactionWithSecretKey_eq_viewFromKeys :
-    (scheme P enc K I).interactionWithSecretKey A = (do
+    (intervalScheme P enc K I).interactionWithSecretKey A = (do
       let pp ← P.thf.seedGen
       let starts ← GXMSS.sampleStarts H h v
       let fillers ← sampleFillers I H
       let out ← viewFromKeys P enc K I A pp starts fillers
-      pure ((keys P I pp starts fillers).2, out)) := by
-  simp [interactionWithSecretKey, scheme, keygen, viewFromKeys, monad_norm]
+      pure ((intervalKeys P I pp starts fillers).2, out)) := by
+  simp [interactionWithSecretKey, intervalScheme, intervalKeygen, viewFromKeys, monad_norm]
 
 /-- An observation of the secret key and the result of the unforgeability interaction that reads
 only the seed and the fillers of the key has the distribution of the same observation of `view` at
@@ -68,19 +68,19 @@ theorem map_interactionWithSecretKey_evalDistEq_view {β : Type}
     (g : PP → Fillers I H → ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) → β) :
     (fun p => g p.1.complete.seed p.1.fillers p.2) <$>
-        (scheme P enc K I).interactionWithSecretKey A =ᵈ (do
+        (intervalScheme P enc K I).interactionWithSecretKey A =ᵈ (do
       let pp ← P.thf.seedGen
       let fillers ← sampleFillers I H
       let out ← view P enc K I A pp fillers
       pure (g pp fillers out)) := by
   have h : (fun p => g p.1.complete.seed p.1.fillers p.2) <$>
-      (scheme P enc K I).interactionWithSecretKey A = (do
+      (intervalScheme P enc K I).interactionWithSecretKey A = (do
         let pp ← P.thf.seedGen
         let starts ← GXMSS.sampleStarts H h v
         let fillers ← sampleFillers I H
         let out ← viewFromKeys P enc K I A pp starts fillers
         pure (g pp fillers out)) := by
-    simp [interactionWithSecretKey_eq_viewFromKeys, keys, monad_norm]
+    simp [interactionWithSecretKey_eq_viewFromKeys, intervalKeys, monad_norm]
   rw [h]
   refine EvalDistEq.bind_right _ fun pp => ?_
   simp only [view, bind_assoc]

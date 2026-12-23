@@ -28,13 +28,13 @@ still reject before calling either signer, and a failed fresh request is recorde
 theorem signingOracle_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (sk : SecretKey PP H h v (Interval.full h)) :
-    signingOracle (scheme hash enc K (Interval.full h)) sk =
-      signingOracle (GXMSS.scheme hash enc K) sk.complete := by
-  have hsign : (scheme hash enc K (Interval.full h)).sign sk =
-      (GXMSS.scheme hash enc K).sign sk.complete := by
+    (sk : IntervalSecretKey PP H h v (Interval.full h)) :
+    signingOracle (intervalScheme hash enc K (Interval.full h)) sk =
+      signingOracle (scheme hash enc K) sk.complete := by
+  have hsign : (intervalScheme hash enc K (Interval.full h)).sign sk =
+      (scheme hash enc K).sign sk.complete := by
     funext ep msg
-    exact sign_full hash enc K sk ep msg
+    exact intervalSign_full hash enc K sk ep msg
   change signingKernelOracle _ = signingKernelOracle _
   rw [hsign]
 
@@ -45,18 +45,18 @@ theorem interaction_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    interaction (scheme hash enc K (Interval.full h)) adv =
-      interaction (GXMSS.scheme hash enc K) adv := by
+    interaction (intervalScheme hash enc K (Interval.full h)) adv =
+      interaction (scheme hash enc K) adv := by
   rw [interaction_eq_keygen_bind, interaction_eq_keygen_bind]
-  change keygen hash (Interval.full h) >>= _ = GXMSS.keygen hash >>= _
-  rw [← keygen_full hash, bind_map_left]
+  change intervalKeygen hash (Interval.full h) >>= _ = keygen hash >>= _
+  rw [← intervalKeygen_full hash, bind_map_left]
   apply bind_congr
   intro ks
   unfold interactionWithKeys runWithSigningOracle
-  have hs : (scheme hash enc K (Interval.full h)).sign ks.2 =
-      (GXMSS.scheme hash enc K).sign ks.2.complete := by
+  have hs : (intervalScheme hash enc K (Interval.full h)).sign ks.2 =
+      (scheme hash enc K).sign ks.2.complete := by
     funext ep msg
-    exact sign_full hash enc K ks.2 ep msg
+    exact intervalSign_full hash enc K ks.2 ep msg
   rw [hs]
 
 /-- The interval and complete schemes run the same Boolean strong-unforgeability experiment
@@ -67,8 +67,8 @@ theorem strongUnforgeableExperiment_full [SampleableType H] [SampleableType R]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    strongUnforgeableExperiment (scheme hash enc K (Interval.full h)) adv =
-      strongUnforgeableExperiment (GXMSS.scheme hash enc K) adv := by
+    strongUnforgeableExperiment (intervalScheme hash enc K (Interval.full h)) adv =
+      strongUnforgeableExperiment (scheme hash enc K) adv := by
   unfold strongUnforgeableExperiment
   rw [interaction_full]
   rfl

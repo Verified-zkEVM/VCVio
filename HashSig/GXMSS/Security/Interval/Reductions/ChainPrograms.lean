@@ -100,7 +100,7 @@ def intervalChainRemainderObservation
   let sk := out.sk
   let endpoints := sk.endpoints
   -- The matching gate observes seed/endpoints only; its start field is irrelevant.
-  let observedKey : GXMSS.Interval.SecretKey PP H h v I :=
+  let observedKey : IntervalSecretKey PP H h v I :=
     ⟨⟨pk.seed, endpoints, endpoints⟩, fillers⟩
   GXMSS.Interval.Unforgeability.activeMatchingEvent P enc K I observedKey view &&
     !intervalEncodingCollision enc I view &&
