@@ -42,7 +42,7 @@ namespace ENNReal
 
 lemma one_sub_one_sub_mul_one_sub {x y : ℝ≥0∞} (hx : x ≤ 1) (hy : y ≤ 1) :
     1 - (1 - x) * (1 - y) = x + y - x * y := by
-  have hxy : x * y ≠ ⊤ := ne_top_of_le_ne_top one_ne_top (mul_le_one' hx hy)
+  have hxy : x * y ≠ ⊤ := ne_top_of_le_ne_top one_ne_top (mul_le_of_le_one_of_le hx hy)
   have h : x + y = x + (1 - x) * y + x * y := by
     rw [add_assoc, ← add_mul, tsub_add_cancel_of_le hx, one_mul]
   rw [ENNReal.sub_eq_of_eq_add hxy h]

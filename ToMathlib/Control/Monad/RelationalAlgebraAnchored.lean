@@ -367,8 +367,9 @@ theorem rwpExcCases_pure_left (a : α) (y : ExceptT ε₂ m₂ β)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (pure a : ExceptT ε₁ m₁ α) y postOO postEO postOE postEE =
-      wp y (postOO a) estack⟨postOE a⟩ :=
-  (rwp_pure_left _ _ _).trans <| congrArg (wp y.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp y (postOO a) estack⟨postOE a⟩ := by
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- When the left side is a `throw e`, the two-sided honest exception WP collapses to
 the core `ExceptT` weakest precondition of the right side, with postconditions specialized at
@@ -377,24 +378,27 @@ theorem rwpExcCases_throw_left (e : ε₁) (y : ExceptT ε₂ m₂ β)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (throw e : ExceptT ε₁ m₁ α) y postOO postEO postOE postEE =
-      wp y (postEO e) estack⟨postEE e⟩ :=
-  (rwp_pure_left _ _ _).trans <| congrArg (wp y.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp y (postEO e) estack⟨postEE e⟩ := by
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpExcCases_pure_left` on the right side. -/
 theorem rwpExcCases_pure_right (x : ExceptT ε₁ m₁ α) (b : β)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases x (pure b : ExceptT ε₂ m₂ β) postOO postEO postOE postEE =
-      wp x (fun a => postOO a b) estack⟨fun e => postEO e b⟩ :=
-  (rwp_pure_right _ _ _).trans <| congrArg (wp x.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp x (fun a => postOO a b) estack⟨fun e => postEO e b⟩ := by
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpExcCases_throw_left` on the right side. -/
 theorem rwpExcCases_throw_right (x : ExceptT ε₁ m₁ α) (e : ε₂)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases x (throw e : ExceptT ε₂ m₂ β) postOO postEO postOE postEE =
-      wp x (fun a => postOE a e) estack⟨fun e₁ => postEE e₁ e⟩ :=
-  (rwp_pure_right _ _ _).trans <| congrArg (wp x.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp x (fun a => postOE a e) estack⟨fun e₁ => postEE e₁ e⟩ := by
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-! ### `rwpExcLeft` / `rwpExcRight` pure-side reductions -/
 
@@ -435,8 +439,9 @@ core `OptionT` weakest precondition of the right side, specialized at the left's
 theorem rwpOpt_pure_left (a : α) (y : OptionT m₂ β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (pure a : OptionT m₁ α) y postSS postSN postNS postNN =
-      wp y (postSS a) estack⟨fun _ => postSN a⟩ :=
-  (rwp_pure_left _ _ _).trans <| congrArg (wp y.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp y (postSS a) estack⟨fun _ => postSN a⟩ := by
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- When the left side is `OptionT.mk (pure none)`, the two-sided honest option WP
 collapses to the core `OptionT` weakest precondition of the right side, with postconditions
@@ -444,22 +449,25 @@ specialized to the failure case. -/
 theorem rwpOpt_fail_left (y : OptionT m₂ β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (OptionT.mk (pure none) : OptionT m₁ α) y postSS postSN postNS postNN =
-      wp y postNS estack⟨fun _ => postNN⟩ :=
-  (rwp_pure_left _ _ _).trans <| congrArg (wp y.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp y postNS estack⟨fun _ => postNN⟩ := by
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpOpt_pure_left` on the right side. -/
 theorem rwpOpt_pure_right (x : OptionT m₁ α) (b : β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt x (pure b : OptionT m₂ β) postSS postSN postNS postNN =
-      wp x (fun a => postSS a b) estack⟨fun _ => postNS b⟩ :=
-  (rwp_pure_right _ _ _).trans <| congrArg (wp x.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp x (fun a => postSS a b) estack⟨fun _ => postNS b⟩ := by
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpOpt_fail_left` on the right side. -/
 theorem rwpOpt_fail_right (x : OptionT m₁ α)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt x (OptionT.mk (pure none) : OptionT m₂ β) postSS postSN postNS postNN =
-      wp x postSN estack⟨fun _ => postNN⟩ :=
-  (rwp_pure_right _ _ _).trans <| congrArg (wp x.run · _) <| funext <| by rintro (_ | _) <;> rfl
+      wp x postSN estack⟨fun _ => postNN⟩ := by
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-! ### `rwpOptLeft` / `rwpOptRight` pure-side reductions -/
 

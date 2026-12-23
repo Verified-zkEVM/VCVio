@@ -87,6 +87,7 @@ lemma sq_tsum_le_tsum_sq {α : Type*} (w f : α → ℝ≥0∞) (hw : ∑' a, w 
 `a * (a / q - r)` is still bounded by `1`, regardless of `r`. -/
 lemma mul_tsub_div_le_one {a q r : ℝ≥0∞} (ha : a ≤ 1) (hq : 1 ≤ q) :
     a * (a / q - r) ≤ 1 :=
-  mul_le_one' ha (tsub_le_self.trans (ENNReal.div_le_of_le_mul (by simpa using ha.trans hq)))
+  mul_le_of_le_one_of_le ha <|
+    tsub_le_self.trans (ENNReal.div_le_of_le_mul (by simpa using ha.trans hq))
 
 end ENNReal
