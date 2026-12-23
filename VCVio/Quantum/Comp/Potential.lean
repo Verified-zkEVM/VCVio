@@ -130,7 +130,7 @@ theorem _root_.ENNReal.rpow_inv_two_le_add_of_forall {x a c : ℝ≥0∞}
   simp only [← ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_rpow_inv_two] at h ⊢
   rw [← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
   refine ENNReal.ofReal_le_ofReal ((Real.sqrt_le_left (by positivity)).mpr
-    (Real.le_sq_sqrt_add_sqrt_of_forall a.2 c.2 fun s hs ↦ ?_))
+    (Real.le_sq_sqrt_add_sqrt_of_forall a.coe_nonneg c.coe_nonneg fun s hs ↦ ?_))
   have := h s hs
   rwa [← ENNReal.ofReal_mul (by positivity), ← ENNReal.ofReal_mul (by positivity),
     ← ENNReal.ofReal_add (by positivity) (by positivity),

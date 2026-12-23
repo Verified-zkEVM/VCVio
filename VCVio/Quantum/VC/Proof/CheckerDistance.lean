@@ -224,9 +224,9 @@ theorem checkPassProjector_eq_zero_of_malformed (W : Finset (Fin k))
 /-- The partial-database batch is a contraction, including malformed claims. -/
 theorem norm_checkPassProjector_le_one (W : Finset (Fin k))
     (c : OpeningClaim k Cm Msg ℓ Pf) :
-    ‖checkPassProjector chk W c.idx c.cm c.ans c.pf‖ ≤ 1 :=
-  IsStarProjection.norm_le _
-    ⟨Matrix.diagonal_ite_mul_self _, Matrix.conjTranspose_diagonal_ite _⟩
+    ‖checkPassProjector chk W c.idx c.cm c.ans c.pf‖ ≤ 1 := by
+  apply IsStarProjection.norm_le
+  exact ⟨Matrix.diagonal_ite_mul_self _, Matrix.conjTranspose_diagonal_ite _⟩
 
 variable [AddCommGroup Y]
 
