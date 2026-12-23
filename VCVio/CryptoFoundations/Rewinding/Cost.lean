@@ -174,13 +174,8 @@ theorem IsFinder.expectedCalls_bind_runCharged_le {R : Type} [Fintype R] [Decida
   let : MeasurableSpace W := ⊤
   refine (h.expectedCalls_bind_runCharged_le_lintegral_sup_mul F acc cost).trans ?_
   gcongr
-  calc (∫⁻ w, ((Finset.univ.sup (cost w) : ℕ) : ℝ≥0∞) ∂𝒟[F])
-      ≤ ∫⁻ _w, (c : ℝ≥0∞) ∂𝒟[F] :=
-        lintegral_mono_ae (evalDist.ae_of_forall_mem_support F _ MeasurableSet.of_discrete
-          fun w hw => by exact_mod_cast Finset.sup_le fun q _ => hc w hw q)
-    _ = c * 𝒟[F] Set.univ := lintegral_const _
-    _ ≤ c * 1 := by gcongr; exact evalDist_apply_univ_le_one F
-    _ = c := mul_one _
+  exact lintegral_le_const <| evalDist.ae_of_forall_mem_support F _ .of_discrete fun w hw =>
+    by exact_mod_cast Finset.sup_le fun q _ => hc w hw q
 
 /-! ## Reruns that report their own cost -/
 

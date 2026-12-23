@@ -37,9 +37,9 @@ every adversary therefore bounds the rejection-on-arrival advantage.
 The construction lives in `HardnessAssumptions/TweakableHash/ToFinalValidity/Core.lean`, in the
 namespace `TweakableHash.ToFinalValidity`. It is stated over a challenge oracle given by what it
 draws (`draw`), what it records (`entry`), what it answers (`resp`), and how the tweak discipline
-reads a tweak off a query and off a recorded entry. A game enters this file as a choice of that data
-together with two equations identifying its own oracles with the generic ones. The wrapper, the
-coupling invariant and the run-level agreement are therefore shared, not repeated per game:
+reads a tweak off a query and off a recorded entry. A game enters this file as a choice of that
+data, at which its own oracles are definitionally the generic ones. The wrapper, the coupling
+invariant and the run-level agreement are therefore shared, not repeated per game:
 
 |  | `V` | `draw q` | `entry q v` | `resp q v` |
 |---|---|---|---|---|
@@ -108,6 +108,30 @@ open OracleComp OracleSpec ENNReal ToFinalValidity
 
 variable {ι PkSeed Tweak M M' Y : Type}
 
+/-! ## The bridge at the shape of the experiments -/
+
+/-- `ToFinalValidity.run_toMonitor_bind_eq` for continuations `F` and `G` of the whole run result.
+`F` ignores the wrapper's replica (`hF`), and agrees with `G` on a valid monitor state (`hFG`). -/
+private theorem run_toMonitor_bind_eq_of_forall_valid [DecidableEq Tweak] {α β Qq Qh V : Type}
+    (tweakOfQuery : Qq → Tweak) (tweakOfHist : Qh → Tweak) (numTargets : ℕ)
+    (draw : Qq → ProbComp V) (entry : Qq → V → Qh) (resp : Qq → V → Y)
+    (thColl : TweakableHashCollection ι PkSeed Tweak Y) (pk : PkSeed)
+    (hcoh : ∀ q v, tweakOfHist (entry q v) = tweakOfQuery q)
+    (oa : OracleComp (unifSpec + (roaChallengeSpec Qq Y + TweakableHash.collectionSpec thColl)) α)
+    {F : (α × (List Tweak × List Tweak)) × SourceFinalValidity.State Qh Tweak → ProbComp β}
+    {G : α × (List Qh × List Tweak) → ProbComp β}
+    (hF : ∀ z, F z = F ((z.1.1, [], []), z.2))
+    (hFG : ∀ a st, st.valid = true →
+      F ((a, [], []), st) = G (a, st.challenges, st.collectionTweaks)) :
+    (simulateQ (monitorOracles tweakOfHist numTargets draw entry resp thColl pk)
+        ((simulateQ (toMonitorOracles tweakOfQuery numTargets thColl) oa).run
+          ([], []))).run .initial >>= F =
+      (simulateQ (roaOracles tweakOfQuery tweakOfHist numTargets draw entry resp thColl pk)
+        oa).run ([], []) >>= G := by
+  rw [funext hF]
+  exact run_toMonitor_bind_eq tweakOfQuery tweakOfHist numTargets draw entry resp thColl pk hcoh oa
+    (fun a st => F ((a, [], []), st)) (fun a s => G (a, s)) hFG
+
 /-! ## SM-DT-TCR
 
 The challenge oracle draws nothing, so the drawn-value type is `Unit`; a query is recorded verbatim
@@ -124,54 +148,27 @@ def SM_DT_TCR_Problem.toSourceFinalValidity
 /-- The converted problem has the same hash data and final target cap. -/
 theorem SM_DT_TCR_Problem.toSourceFinalValidity_eq (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity = ⟨prob.th, prob.thColl, prob.numTargets⟩ := by
-  unfold SM_DT_TCR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_TCR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `th` field. -/
 @[simp]
 theorem SM_DT_TCR_Problem.toSourceFinalValidity_th (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.th = prob.th := by
-  unfold SM_DT_TCR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_TCR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `thColl` field. -/
 @[simp]
 theorem SM_DT_TCR_Problem.toSourceFinalValidity_thColl
     (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.thColl = prob.thColl := by
-  unfold SM_DT_TCR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_TCR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `numTargets` field. -/
 @[simp]
 theorem SM_DT_TCR_Problem.toSourceFinalValidity_numTargets
     (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.numTargets = prob.numTargets := by
-  unfold SM_DT_TCR_Problem.toSourceFinalValidity
-  rfl
-
-section TCR
-
-variable [DecidableEq Tweak] (prob : SM_DT_TCR_Problem ι PkSeed Tweak M Y) (pk : PkSeed)
-
-/-- The SM-TCR game is the generic rejection-on-arrival game at a challenge oracle that draws
-nothing. -/
-private theorem SM_DT_TCR_oracles_eq :
-    SM_DT_TCR_oracles prob pk =
-      roaOracles (Qq := Tweak × M) (Qh := Tweak × M) Prod.fst Prod.fst prob.numTargets
-        (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
-        (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk :=
-  rfl
-
-/-- Its monitor presentation is the generic one at the same data. -/
-private theorem SM_DT_TCR_SourceFinalValidity_oracles_eq :
-    SM_DT_TCR_SourceFinalValidity.oracles prob.toSourceFinalValidity pk =
-      monitorOracles (Qq := Tweak × M) Prod.fst prob.numTargets
-        (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
-        (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk :=
-  rfl
-
-end TCR
+  rw [SM_DT_TCR_Problem.toSourceFinalValidity]
 
 /-- The converted adversary. Target selection runs against the wrapper, starting from empty copies
 of the two tweak histories. The second phase is the original one, unchanged: its type is the same
@@ -192,26 +189,11 @@ theorem SM_DT_TCR_experiment_toSourceFinalValidity [DecidableEq Tweak] [Decidabl
     (adv : SM_DT_TCR_Adversary prob) :
     SM_DT_TCR_SourceFinalValidity.experiment adv.toSourceFinalValidity =
       SM_DT_TCR_Experiment adv := by
-  simp only [SM_DT_TCR_SourceFinalValidity.experiment, SM_DT_TCR_Experiment,
-    SM_DT_TCR_Adversary.toSourceFinalValidity, SM_DT_TCR_oracles_eq,
-    SM_DT_TCR_SourceFinalValidity_oracles_eq]
-  refine bind_congr fun pk => ?_
-  refine run_toMonitor_bind_eq (Qq := Tweak × M) Prod.fst Prod.fst prob.numTargets
-    (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
+  refine bind_congr fun pk => run_toMonitor_bind_eq_of_forall_valid (Qq := Tweak × M)
+    Prod.fst Prod.fst prob.numTargets (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
     (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk (fun _ _ => rfl) adv.choose
-    (fun st gameState => do
-      let (j, m) ← adv.forge st pk
-      match gameState.challenges[j]? with
-      | none => return false
-      | some (t, mj) =>
-          return gameState.valid && decide (m ≠ mj ∧ prob.th.eval pk t m = prob.th.eval pk t mj))
-    (fun st s => do
-      let out ← adv.forge st pk
-      return SM_DT_TCR_IsCollision prob pk s.1 out)
-    ?_
-  intro a st hvalid
+    (fun _ => rfl) fun a st hvalid => bind_congr fun out => ?_
   simp only [hvalid, Bool.true_and, SM_DT_TCR_IsCollision]
-  refine bind_congr fun out => ?_
   cases st.challenges[out.1]? <;> rfl
 
 /-- The conversion is advantage-preserving, not merely advantage-bounding. -/
@@ -255,64 +237,35 @@ theorem SM_DT_PRE_Problem.toSourceFinalValidity_eq
     (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity =
       ⟨prob.th, prob.emb, prob.emb_injective, prob.thColl, prob.numTargets⟩ := by
-  unfold SM_DT_PRE_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_PRE_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `th` field. -/
 @[simp]
 theorem SM_DT_PRE_Problem.toSourceFinalValidity_th
     (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.th = prob.th := by
-  unfold SM_DT_PRE_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_PRE_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `emb` field. -/
 @[simp]
 theorem SM_DT_PRE_Problem.toSourceFinalValidity_emb
     (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.emb = prob.emb := by
-  unfold SM_DT_PRE_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_PRE_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `thColl` field. -/
 @[simp]
 theorem SM_DT_PRE_Problem.toSourceFinalValidity_thColl
     (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.thColl = prob.thColl := by
-  unfold SM_DT_PRE_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_PRE_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `numTargets` field. -/
 @[simp]
 theorem SM_DT_PRE_Problem.toSourceFinalValidity_numTargets
     (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.numTargets = prob.numTargets := by
-  unfold SM_DT_PRE_Problem.toSourceFinalValidity
-  rfl
-
-section PRE
-
-variable [DecidableEq Tweak] [SampleableType M']
-  (prob : SM_DT_PRE_Problem ι PkSeed Tweak M M' Y) (pk : PkSeed)
-
-/-- The SM-PRE game is the generic rejection-on-arrival game at a challenge oracle that draws from
-the subspace. -/
-private theorem SM_DT_PRE_oracles_eq :
-    SM_DT_PRE_oracles prob pk =
-      roaOracles (Qq := Tweak) (Qh := Tweak × M') id Prod.fst prob.numTargets
-        (fun _ => ($ᵗ M' : ProbComp M')) (fun q v => (q, v))
-        (fun q v => prob.th.eval pk q (prob.emb v)) prob.thColl pk :=
-  rfl
-
-/-- Its monitor presentation is the generic one at the same data. -/
-private theorem SM_DT_PRE_SourceFinalValidity_oracles_eq :
-    SM_DT_PRE_SourceFinalValidity.oracles prob.toSourceFinalValidity pk =
-      monitorOracles (Qq := Tweak) Prod.fst prob.numTargets
-        (fun _ => ($ᵗ M' : ProbComp M')) (fun q v => (q, v))
-        (fun q v => prob.th.eval pk q (prob.emb v)) prob.thColl pk :=
-  rfl
-
-end PRE
+  rw [SM_DT_PRE_Problem.toSourceFinalValidity]
 
 /-- The converted adversary. -/
 def SM_DT_PRE_Adversary.toSourceFinalValidity [DecidableEq Tweak]
@@ -329,29 +282,12 @@ theorem SM_DT_PRE_experiment_toSourceFinalValidity [DecidableEq Tweak] [Decidabl
     (adv : SM_DT_PRE_Adversary prob) :
     SM_DT_PRE_SourceFinalValidity.experiment adv.toSourceFinalValidity =
       SM_DT_PRE_Experiment adv := by
-  simp only [SM_DT_PRE_SourceFinalValidity.experiment, SM_DT_PRE_Experiment,
-    SM_DT_PRE_Adversary.toSourceFinalValidity, SM_DT_PRE_oracles_eq,
-    SM_DT_PRE_SourceFinalValidity_oracles_eq]
-  refine bind_congr fun pk => ?_
-  refine run_toMonitor_bind_eq (Qq := Tweak) id Prod.fst prob.numTargets
-    (fun _ => ($ᵗ M' : ProbComp M')) (fun q v => (q, v))
+  refine bind_congr fun pk => run_toMonitor_bind_eq_of_forall_valid (Qq := Tweak)
+    id Prod.fst prob.numTargets (fun _ => ($ᵗ M' : ProbComp M')) (fun q v => (q, v))
     (fun q v => prob.th.eval pk q (prob.emb v)) prob.thColl pk (fun _ _ => rfl) adv.choose
-    (fun st gameState => do
-      let (j, m) ← adv.invert st pk
-      match gameState.challenges[j]? with
-      | none => return false
-      | some (t, x) =>
-          return gameState.valid &&
-            decide (prob.th.eval pk t (prob.emb m) = prob.th.eval pk t (prob.emb x)))
-    (fun st s => do
-      let (j, m) ← adv.invert st pk
-      match s.1[j]? with
-      | none => return false
-      | some (t, x) =>
-          return decide (prob.th.eval pk t (prob.emb m) = prob.th.eval pk t (prob.emb x)))
-    ?_
-  intro a st hvalid
-  simp [hvalid]
+    (fun _ => rfl) fun a st hvalid => ?_
+  simp only [hvalid, Bool.true_and]
+  rfl
 
 /-- The SM-PRE conversion is advantage-preserving. -/
 theorem SM_DT_PRE_advantage_toSourceFinalValidity [DecidableEq Tweak] [DecidableEq Y]
@@ -417,79 +353,47 @@ theorem SM_DT_UD_Problem.toSourceFinalValidity_eq (prob : SM_DT_UD_Problem ι Pk
     prob.toSourceFinalValidity =
       ⟨prob.th, prob.emb, prob.emb_injective, prob.inputGen, prob.outputGen,
         prob.thColl, prob.numTargets⟩ := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `th` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_th (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.th = prob.th := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `emb` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_emb (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.emb = prob.emb := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `inputGen` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_inputGen
     (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.inputGen = prob.inputGen := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `outputGen` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_outputGen
     (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.outputGen = prob.outputGen := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `thColl` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_thColl
     (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.thColl = prob.thColl := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `numTargets` field. -/
 @[simp]
 theorem SM_DT_UD_Problem.toSourceFinalValidity_numTargets
     (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) :
     prob.toSourceFinalValidity.numTargets = prob.numTargets := by
-  unfold SM_DT_UD_Problem.toSourceFinalValidity
-  rfl
-
-section UD
-
-variable [DecidableEq Tweak] (world : SM_DT_UD_World)
-  (prob : SM_DT_UD_Problem ι PkSeed Tweak M M' Y) (pk : PkSeed)
-
-/-- The SM-UD game is the generic rejection-on-arrival game at a challenge oracle that draws the
-queried world's response and answers with it. -/
-private theorem SM_DT_UD_oracles_eq :
-    SM_DT_UD_oracles world prob pk =
-      roaOracles (Qq := Tweak) (Qh := Tweak) id id prob.numTargets
-        (SM_DT_UD_response world prob pk) (fun q _ => q) (fun _ v => v) prob.thColl pk :=
-  rfl
-
-/-- Its monitor presentation is the generic one at the same data, in the corresponding world. The
-case split is on the world alone: each branch holds by `rfl`, and only the two presentations having
-separate `World` types keeps the open term from reducing. -/
-private theorem SM_DT_UD_SourceFinalValidity_oracles_eq :
-    SM_DT_UD_SourceFinalValidity.oracles world.toSourceFinalValidity
-        prob.toSourceFinalValidity pk =
-      monitorOracles (Qq := Tweak) id prob.numTargets
-        (SM_DT_UD_response world prob pk) (fun q _ => q) (fun _ v => v) prob.thColl pk := by
-  cases world <;> rfl
-
-end UD
+  rw [SM_DT_UD_Problem.toSourceFinalValidity]
 
 /-- The converted adversary. The wrapper is built before the world is known, since the replica it
 holds records tweaks and the acceptance test reads nothing else. -/
@@ -510,20 +414,17 @@ theorem SM_DT_UD_experiment_toSourceFinalValidity [DecidableEq Tweak]
     SM_DT_UD_SourceFinalValidity.experiment world.toSourceFinalValidity
         adv.toSourceFinalValidity =
       SM_DT_UD_Experiment world adv := by
-  simp only [SM_DT_UD_SourceFinalValidity.experiment, SM_DT_UD_Experiment,
-    SM_DT_UD_Adversary.toSourceFinalValidity, SM_DT_UD_oracles_eq,
-    SM_DT_UD_SourceFinalValidity_oracles_eq]
-  refine bind_congr fun pk => ?_
-  refine run_toMonitor_bind_eq (Qq := Tweak) id id prob.numTargets
-    (SM_DT_UD_response world prob pk) (fun q _ => q) (fun _ v => v) prob.thColl pk
-    (fun _ _ => rfl) adv.pick
-    (fun st gameState => do
-      let b ← adv.distinguish st pk
-      return gameState.valid && b)
-    (fun st _ => adv.distinguish st pk)
-    ?_
-  intro a st hvalid
-  simp [hvalid]
+  -- The two presentations have separate `World` types, so their oracles agree by `rfl` only once
+  -- the world is known.
+  have horacles (pk : PkSeed) : SM_DT_UD_SourceFinalValidity.oracles world.toSourceFinalValidity
+      prob.toSourceFinalValidity pk = monitorOracles (Qq := Tweak) id prob.numTargets
+        (SM_DT_UD_response world prob pk) (fun q _ => q) (fun _ v => v) prob.thColl pk := by
+    cases world <;> rfl
+  simp only [SM_DT_UD_SourceFinalValidity.experiment, horacles]
+  refine bind_congr fun pk => run_toMonitor_bind_eq_of_forall_valid (Qq := Tweak)
+    id id prob.numTargets (SM_DT_UD_response world prob pk) (fun q _ => q) (fun _ v => v)
+    prob.thColl pk (fun _ _ => rfl) adv.pick (fun _ => rfl) fun a st hvalid => ?_
+  simp [hvalid, SM_DT_UD_Adversary.toSourceFinalValidity]
 
 /-- The real world's success probability is preserved. -/
 theorem SM_DT_UD_realSuccess_toSourceFinalValidity [DecidableEq Tweak]
@@ -577,54 +478,27 @@ def SM_DT_DSPR_Problem.toSourceFinalValidity
 /-- The converted problem has the same hash data and final target cap. -/
 theorem SM_DT_DSPR_Problem.toSourceFinalValidity_eq (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity = ⟨prob.th, prob.thColl, prob.numTargets⟩ := by
-  unfold SM_DT_DSPR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_DSPR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `th` field. -/
 @[simp]
 theorem SM_DT_DSPR_Problem.toSourceFinalValidity_th (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.th = prob.th := by
-  unfold SM_DT_DSPR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_DSPR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `thColl` field. -/
 @[simp]
 theorem SM_DT_DSPR_Problem.toSourceFinalValidity_thColl
     (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.thColl = prob.thColl := by
-  unfold SM_DT_DSPR_Problem.toSourceFinalValidity
-  rfl
+  rw [SM_DT_DSPR_Problem.toSourceFinalValidity]
 
 /-- Conversion preserves the `numTargets` field. -/
 @[simp]
 theorem SM_DT_DSPR_Problem.toSourceFinalValidity_numTargets
     (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) :
     prob.toSourceFinalValidity.numTargets = prob.numTargets := by
-  unfold SM_DT_DSPR_Problem.toSourceFinalValidity
-  rfl
-
-section DSPR
-
-variable [DecidableEq Tweak] (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) (pk : PkSeed)
-
-/-- The SM-DSPR game is the generic rejection-on-arrival game at a challenge oracle that draws
-nothing. -/
-private theorem SM_DT_DSPR_oracles_eq :
-    SM_DT_DSPR_oracles prob pk =
-      roaOracles (Qq := Tweak × M) (Qh := Tweak × M) Prod.fst Prod.fst prob.numTargets
-        (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
-        (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk :=
-  rfl
-
-/-- Its monitor presentation is the generic one at the same data. -/
-private theorem SM_DT_DSPR_SourceFinalValidity_oracles_eq :
-    SM_DT_DSPR_SourceFinalValidity.oracles prob.toSourceFinalValidity pk =
-      monitorOracles (Qq := Tweak × M) Prod.fst prob.numTargets
-        (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
-        (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk :=
-  rfl
-
-end DSPR
+  rw [SM_DT_DSPR_Problem.toSourceFinalValidity]
 
 /-- The converted adversary. -/
 def SM_DT_DSPR_Adversary.toSourceFinalValidity [DecidableEq Tweak]
@@ -642,27 +516,12 @@ theorem SM_DT_DSPR_experiment_toSourceFinalValidity [Fintype M] [DecidableEq Twe
     (adv : SM_DT_DSPR_Adversary prob) :
     SM_DT_DSPR_SourceFinalValidity.experiment adv.toSourceFinalValidity =
       SM_DT_DSPR_Experiment adv := by
-  simp only [SM_DT_DSPR_SourceFinalValidity.experiment, SM_DT_DSPR_Experiment,
-    SM_DT_DSPR_Adversary.toSourceFinalValidity, SM_DT_DSPR_oracles_eq,
-    SM_DT_DSPR_SourceFinalValidity_oracles_eq]
-  refine bind_congr fun pk => ?_
-  refine run_toMonitor_bind_eq (Qq := Tweak × M) Prod.fst Prod.fst prob.numTargets
-    (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
+  refine bind_congr fun pk => run_toMonitor_bind_eq_of_forall_valid (Qq := Tweak × M)
+    Prod.fst Prod.fst prob.numTargets (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
     (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk (fun _ _ => rfl) adv.choose
-    (fun st gameState => do
-      let (j, b) ← adv.guess st pk
-      match gameState.challenges[j]? with
-      | none => return false
-      | some (t, m) =>
-          return gameState.valid && decide (SecondPreimageExists prob.th pk t m ↔ b = true))
-    (fun st s => do
-      let (j, b) ← adv.guess st pk
-      match s.1[j]? with
-      | none => return false
-      | some (t, m) => return decide (SecondPreimageExists prob.th pk t m ↔ b = true))
-    ?_
-  intro a st hvalid
-  simp [hvalid]
+    (fun _ => rfl) fun a st hvalid => ?_
+  simp only [hvalid, Bool.true_and]
+  rfl
 
 /-- The same, on the `SPprob` baseline: the adversary and the oracles are the same, so the
 conversion preserves the baseline as well as the prediction. -/
@@ -671,26 +530,12 @@ theorem SM_DT_DSPR_spExperiment_toSourceFinalValidity [Fintype M] [DecidableEq T
     (adv : SM_DT_DSPR_Adversary prob) :
     SM_DT_DSPR_SourceFinalValidity.spExperiment adv.toSourceFinalValidity =
       SM_DT_DSPR_SPExperiment adv := by
-  simp only [SM_DT_DSPR_SourceFinalValidity.spExperiment, SM_DT_DSPR_SPExperiment,
-    SM_DT_DSPR_Adversary.toSourceFinalValidity, SM_DT_DSPR_oracles_eq,
-    SM_DT_DSPR_SourceFinalValidity_oracles_eq]
-  refine bind_congr fun pk => ?_
-  refine run_toMonitor_bind_eq (Qq := Tweak × M) Prod.fst Prod.fst prob.numTargets
-    (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
+  refine bind_congr fun pk => run_toMonitor_bind_eq_of_forall_valid (Qq := Tweak × M)
+    Prod.fst Prod.fst prob.numTargets (fun _ => (pure () : ProbComp Unit)) (fun q _ => q)
     (fun q _ => prob.th.eval pk q.1 q.2) prob.thColl pk (fun _ _ => rfl) adv.choose
-    (fun st gameState => do
-      let (j, _) ← adv.guess st pk
-      match gameState.challenges[j]? with
-      | none => return false
-      | some (t, m) => return gameState.valid && decide (SecondPreimageExists prob.th pk t m))
-    (fun st s => do
-      let (j, _) ← adv.guess st pk
-      match s.1[j]? with
-      | none => return false
-      | some (t, m) => return decide (SecondPreimageExists prob.th pk t m))
-    ?_
-  intro a st hvalid
-  simp [hvalid]
+    (fun _ => rfl) fun a st hvalid => ?_
+  simp only [hvalid, Bool.true_and]
+  rfl
 
 /-- The raw prediction success probability is preserved. -/
 theorem SM_DT_DSPR_success_toSourceFinalValidity [Fintype M] [DecidableEq Tweak]

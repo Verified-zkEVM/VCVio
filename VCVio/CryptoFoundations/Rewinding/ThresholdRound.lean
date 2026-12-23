@@ -95,11 +95,7 @@ theorem collectChildren_cons_elim (sample : (n : ℕ) → m (Fin (n + 1)))
       Option.elim w (collectChildren sample child (r + 1) ((c :: cs).eraseIdx i))
         fun w => (w :: ·) <$> collectChildren sample child r ((c :: cs).eraseIdx i)) := by
   rw [collectChildren_cons]
-  congr 1
-  funext i
-  congr 1
-  funext w
-  cases w <;> rfl
+  exact bind_congr fun i => bind_congr fun w => by cases w <;> rfl
 
 /-- A map between monads that preserves `pure` and `>>=`, applied to the collected list with a map
 `g` of the children's outputs, commutes with `collectChildren`: the search in the target monad uses
@@ -111,38 +107,20 @@ theorem collectChildren_hom_map [LawfulMonad m] {n : Type → Type} [Monad n] [L
     (k : ℕ) : ∀ (r : ℕ) (pool : List C), pool.length = k →
       φ (List.map g <$> collectChildren sample child r pool) =
         collectChildren (fun n => φ (sample n)) (fun c => Option.map g <$> φ (child c)) r pool := by
-  have hmap : ∀ {α β : Type} (h : α → β) (x : m α), φ (h <$> x) = h <$> φ x := by
-    intro α β h x
-    rw [map_eq_bind_pure_comp, hbind, map_eq_bind_pure_comp]
-    simp only [Function.comp_def, hpure]
-  induction k with
-  | zero =>
-      intro r pool hp
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp [hpure]
-  | succ k ih =>
-      intro r pool hp
-      cases r with
-      | zero => simp [hpure]
-      | succ r =>
-          cases pool with
-          | nil => simp at hp
-          | cons c cs =>
-              have hlen : ∀ i : Fin (cs.length + 1), ((c :: cs).eraseIdx i).length = k := by
-                intro i
-                rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-                simp only [List.length_cons] at hp ⊢
-                omega
-              rw [collectChildren_cons_elim, collectChildren_cons_elim, map_bind, hbind]
-              refine bind_congr fun i => ?_
-              rw [map_bind, hbind, bind_map_left]
-              refine bind_congr fun w => ?_
-              cases w with
-              | none => exact ih _ _ (hlen i)
-              | some w =>
-                  change φ (List.map g <$> ((w :: ·) <$> _)) = (g w :: ·) <$> _
-                  rw [← ih _ _ (hlen i), ← hmap, Functor.map_map, Functor.map_map]
-                  rfl
+  have hmap : ∀ {α β : Type} (h : α → β) (x : m α), φ (h <$> x) = h <$> φ x := fun h x => by
+    simp only [map_eq_bind_pure_comp, hbind, Function.comp_def, hpure]
+  rintro r pool -
+  induction r, pool using collectChildren.induct with
+  | case1 => simp [hpure]
+  | case2 => simp [hpure]
+  | case3 r c cs ih₁ ih₂ =>
+    rw [collectChildren_cons_elim, collectChildren_cons_elim, map_bind, hbind]
+    refine bind_congr fun i => ?_
+    rw [map_bind, hbind, bind_map_left]
+    refine bind_congr fun w => ?_
+    cases w with
+    | none => exact ih₁ i
+    | some w => simp [← ih₂ i, hmap]
 
 /-- Mapping the successful children's outputs maps the collected list. -/
 theorem collectChildren_map_output [LawfulMonad m] {X W' : Type}
@@ -163,33 +141,18 @@ theorem length_collectChildren_le
     (child : C → OracleComp spec (Option W)) (n : ℕ) :
     ∀ (r : ℕ) (pool : List C), pool.length = n →
       ∀ ws ∈ support (collectChildren sample child r pool), ws.length ≤ r := by
-  induction n with
-  | zero =>
-      intro r pool hp ws hw
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp only [collectChildren_nil, support_pure, Set.mem_singleton_iff] at hw
-      subst ws
-      exact Nat.zero_le _
-  | succ n ih =>
-      intro r pool hp ws hw
-      cases r with
-      | zero => simpa using hw
-      | succ r =>
-          cases pool with
-          | nil => simp at hp
-          | cons c cs =>
-              simp only [collectChildren_cons, mem_support_bind_iff] at hw
-              obtain ⟨i, -, w, -, hw⟩ := hw
-              have hi : (i : ℕ) < (c :: cs).length := by simpa using i.isLt
-              have hlen : ((c :: cs).eraseIdx i).length = n := by
-                rw [List.length_eraseIdx_of_lt hi]; omega
-              cases w with
-              | none => exact ih _ _ hlen ws hw
-              | some w =>
-                  rw [support_map] at hw
-                  obtain ⟨tail, ht, rfl⟩ := hw
-                  simp only [List.length_cons]
-                  exact Nat.succ_le_succ (ih _ _ hlen tail ht)
+  rintro r pool -
+  induction r, pool using collectChildren.induct with
+  | case1 => simp
+  | case2 => simp
+  | case3 r c cs ih₁ ih₂ =>
+    intro ws hw
+    simp only [collectChildren_cons, mem_support_bind_iff] at hw
+    obtain ⟨i, -, _ | w, -, hw⟩ := hw
+    · exact ih₁ i ws hw
+    · rw [support_map] at hw
+      obtain ⟨tail, ht, rfl⟩ := hw
+      exact Nat.succ_le_succ (ih₂ i tail ht)
 
 /-- A successful threshold attempt returns exactly the requested number of children. -/
 theorem length_of_mem_support_thresholdChildren
@@ -197,17 +160,12 @@ theorem length_of_mem_support_thresholdChildren
     (child : C → OracleComp spec (Option W)) (k : ℕ) (pool : List C)
     (ws : List W) (hw : some ws ∈ support (thresholdChildren sample child k pool)) :
     ws.length = k := by
-  cases k with
-  | zero => simpa [thresholdChildren] using hw
-  | succ r =>
-      cases pool with
-      | nil => simp [thresholdChildren] at hw
-      | cons c cs =>
-          simp only [thresholdChildren, mem_support_bind_iff] at hw
-          obtain ⟨i, -, w, -, hw⟩ := hw
-          cases w with
-          | none => simp at hw
-          | some w => grind
+  rcases k with _ | r
+  · simpa [thresholdChildren] using hw
+  rcases pool with _ | ⟨c, cs⟩
+  · simp [thresholdChildren] at hw
+  simp only [thresholdChildren, mem_support_bind_iff] at hw
+  obtain ⟨i, -, _ | w, -, hw⟩ := hw <;> grind
 
 /-- Soundness of `collectChildren` in a state monad over `OracleComp`: distinct challenges give
 distinct keys, and every returned witness satisfies the child's soundness predicate. -/
@@ -298,6 +256,28 @@ theorem sound_collectChildren
       Set.mem_singleton_iff]
     exact ⟨ws, hw, rfl⟩
 
+/-- The children returned by a threshold attempt are a possible output of `collectChildren` on the
+same pool. -/
+private theorem mem_support_collectChildren_of_thresholdChildren
+    (sample : (n : ℕ) → OracleComp spec (Fin (n + 1)))
+    (child : C → OracleComp spec (Option W)) (k : ℕ) (pool : List C)
+    (ws : List W) (hw : some ws ∈ support (thresholdChildren sample child k pool)) :
+    ws ∈ support (collectChildren sample child k pool) := by
+  rcases k with _ | r
+  · simpa [thresholdChildren] using hw
+  rcases pool with _ | ⟨c, cs⟩
+  · simp [thresholdChildren] at hw
+  simp only [thresholdChildren, mem_support_bind_iff] at hw
+  obtain ⟨i, hi, _ | w, hc, hw⟩ := hw
+  · simp at hw
+  rw [collectChildren_cons, mem_support_bind_iff]
+  refine ⟨i, hi, mem_support_bind_iff .. |>.mpr ⟨some w, hc, ?_⟩⟩
+  rw [mem_support_bind_iff] at hw
+  obtain ⟨tail, ht, hw⟩ := hw
+  split at hw
+  · simp_all
+  · simp at hw
+
 /-- Every successful threshold attempt has distinct challenge keys and sound child witnesses. -/
 theorem sound_thresholdChildren
     (sample : (n : ℕ) → OracleComp spec (Fin (n + 1)))
@@ -305,45 +285,9 @@ theorem sound_thresholdChildren
     (hchild : ∀ c w, some w ∈ support (child c) → key w = c ∧ P w)
     (k : ℕ) (pool : List C) (hn : pool.Nodup)
     (ws : List W) (hw : some ws ∈ support (thresholdChildren sample child k pool)) :
-    (ws.map key).Nodup ∧ ∀ w ∈ ws, key w ∈ pool ∧ P w := by
-  cases k with
-  | zero =>
-      simp only [thresholdChildren, support_pure, Set.mem_singleton_iff, Option.some.injEq] at hw
-      subst ws
-      simp
-  | succ r =>
-      cases pool with
-      | nil => simp [thresholdChildren] at hw
-      | cons c cs =>
-          simp only [thresholdChildren, mem_support_bind_iff] at hw
-          obtain ⟨i, -, w, hc, hw⟩ := hw
-          cases w with
-          | none => simp at hw
-          | some w =>
-              dsimp only at hw
-              rw [mem_support_bind_iff] at hw
-              obtain ⟨tail, ht, hw⟩ := hw
-              split at hw
-              next h =>
-                simp only [support_pure, Set.mem_singleton_iff, Option.some.injEq] at hw
-                subst ws
-                have hi : (i : ℕ) < (c :: cs).length := by simpa using i.isLt
-                obtain ⟨hnd, hmem⟩ := sound_collectChildren sample child key P hchild
-                  _ r _ rfl (hn.eraseIdx i) tail ht
-                obtain ⟨hkey, hP⟩ := hchild _ _ hc
-                constructor
-                · simp only [List.map_cons, List.nodup_cons]
-                  refine ⟨?_, hnd⟩
-                  intro hm
-                  obtain ⟨v, hv, heq⟩ := List.mem_map.mp hm
-                  have hh := (hmem v hv).1
-                  rw [heq, hkey] at hh
-                  exact List.getElem_notMem_eraseIdx hn hi hh
-                · intro v hv
-                  rcases List.mem_cons.mp hv with rfl | hv
-                  · exact ⟨hkey ▸ List.getElem_mem hi, hP⟩
-                  · exact ⟨List.mem_of_mem_eraseIdx (hmem v hv).1, (hmem v hv).2⟩
-              next h => simp at hw
+    (ws.map key).Nodup ∧ ∀ w ∈ ws, key w ∈ pool ∧ P w :=
+  sound_collectChildren sample child key P hchild _ k pool rfl hn ws
+    (mem_support_collectChildren_of_thresholdChildren sample child k pool ws hw)
 
 end Support
 
@@ -359,40 +303,16 @@ theorem collectChildren_run_eq_drawUntil {X : Type}
       (collectChildren sample child r pool).run count =
         (fun d => (d.filterMap out, count + (d.map cost).sum)) <$>
           ProbComp.drawUntil (fun c => (out c).isSome) r pool := by
-  induction k with
-  | zero =>
-      intro r pool hp count
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      simp
-  | succ k ih =>
-      intro r pool hp count
-      cases r with
-      | zero => simp
-      | succ r =>
-          cases pool with
-          | nil => simp at hp
-          | cons c cs =>
-              rw [collectChildren_cons, ProbComp.drawUntil_cons]
-              simp only [StateT.run_bind, hsample, bind_map_left, map_bind]
-              refine bind_congr fun i => ?_
-              have hlen : ((c :: cs).eraseIdx i).length = k := by
-                rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-                simp only [List.length_cons] at hp ⊢
-                omega
-              rw [hchild, pure_bind]
-              cases hout : out (c :: cs)[(i : ℕ)] with
-              | none =>
-                  simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
-                  rw [ih _ _ hlen, Functor.map_map]
-                  congr 1
-                  funext d
-                  simp [hout, Nat.add_assoc]
-              | some w =>
-                  simp only [Option.isSome_some, ite_true]
-                  rw [StateT.run_map, ih _ _ hlen, Functor.map_map, Functor.map_map]
-                  congr 1
-                  funext d
-                  simp [hout, Nat.add_assoc]
+  rintro r pool -
+  induction r, pool using collectChildren.induct with
+  | case1 => simp
+  | case2 => simp
+  | case3 r c cs ih₁ ih₂ =>
+    intro count
+    rw [collectChildren_cons, ProbComp.drawUntil_cons]
+    simp only [StateT.run_bind, hsample, bind_map_left, map_bind, hchild, pure_bind]
+    refine bind_congr fun i => ?_
+    cases hout : out (c :: cs)[(i : ℕ)] <;> simp [hout, ih₁, ih₂, Nat.add_assoc]
 
 /-- Against a fixed Boolean table, collecting children returns exactly the accepting draws,
 and its run counter is the number of draws made, including rejected draws. -/
@@ -406,25 +326,14 @@ theorem collectChildren_counted (f : C → Bool) (n : ℕ) :
     (fun a => simulateQ_pure _ a) (fun x g => simulateQ_bind _ x g) id
     (fun n => (unifSpec.query n)) acceptanceChild n r pool hp
   simp only [List.map_id_fun, Option.map_id_fun, id_map] at hsim
-  rw [hsim,
-    collectChildren_run_eq_drawUntil _ (fun n s => ?_) _ (fun c => if f c then some c else none)
-      (fun _ => 1) (fun c s => ?_) n r pool hp count]
-  · have hf : (fun c => (if f c then some c else none).isSome) = f := by
-      funext c
-      cases f c <;> rfl
-    rw [hf]
-    congr 1
-    funext d
-    simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one, Prod.mk.injEq,
-      and_true]
-    induction d with
-    | nil => rfl
-    | cons x xs ih => cases hx : f x <;> simp [hx, ih]
+  rw [hsim, collectChildren_run_eq_drawUntil _ (fun n s => ?_) _ (Option.guard f) (fun _ => 1)
+    (fun c s => ?_) n r pool hp count]
+  · simp
   · simp only [QueryImpl.simulateQ_add_liftM_query_left, coins, QueryImpl.liftTarget_apply_run,
       QueryImpl.ofLift_apply, ProbComp.uniformFin]
   · simp only [acceptanceChild, simulateQ_bind, simulateQ_pure,
       QueryImpl.simulateQ_add_liftM_query_right, counted_apply, StateT.run_bind,
-      StateT.run_pure, StateT.run_modify, pure_bind]
+      StateT.run_pure, StateT.run_modify, pure_bind, Option.guard]
 
 /-- The counted law of a positive threshold attempt on a nonempty challenge pool. -/
 theorem thresholdRound_counted (f : C → Bool) (r : ℕ) (c : C) (cs : List C)
@@ -462,27 +371,19 @@ private theorem sum_acceptIndicators (f : C → Bool) (pool : List C) :
 theorem prEvent_uniformPool (f : C → Bool) (c : C) (cs : List C) :
     Pr{let i ← ProbComp.uniformFin cs.length}[f (c :: cs)[(i : ℕ)] = true] =
       ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) := by
-  rw [prEvent_eq_evalDist_of_discrete]
-  rw [← MeasureTheory.lintegral_indicator_one
-    (s := {i : Fin (cs.length + 1) | f (c :: cs)[(i : ℕ)] = true}) (by measurability)]
-  rw [ProbComp.lintegral_evalDist_uniformFin]
-  congr 1
-  simp only [Set.indicator_apply, Set.mem_ofPred_eq, Pi.one_apply]
-  convert sum_acceptIndicators f (c :: cs) using 1
+  rw [ProbComp.prEvent_uniformFin, Finset.card_filter]
+  exact congrArg (fun n : ℕ => (n : ℝ≥0∞) / (cs.length + 1))
+    (List.countP_eq_sum_fin_ite (c :: cs) f)
 
 /-- Without-replacement collection reaches its target precisely when enough accepting
 challenges occur in the pool. -/
 theorem prEvent_drawUntil_enough (f : C → Bool) (r : ℕ) (pool : List C) :
     Pr{let d ← ProbComp.drawUntil f r pool}[(d.filter f).length = r] =
       if r ≤ pool.countP f then 1 else 0 := by
-  calc
-    _ = Pr{let _ ← ProbComp.drawUntil f r pool}[r ≤ pool.countP f] := by
-      apply prEvent_congr_of_support
-      intro d hd
-      have hc := ProbComp.countP_of_mem_support_drawUntil f pool.length r pool rfl d hd
-      rw [← List.countP_eq_length_filter]
-      omega
-    _ = _ := by by_cases h : r ≤ pool.countP f <;> simp [h]
+  rw [prEvent_congr_of_support _ _ (fun _ => r ≤ pool.countP f) fun d hd => ?_]
+  · split <;> simp [*]
+  · rw [← List.countP_eq_length_filter,
+      ProbComp.countP_of_mem_support_drawUntil f _ r pool rfl d hd, min_eq_left_iff]
 
 /-- Exact success probability of a one-round threshold attempt. -/
 theorem prEvent_thresholdRound (f : C → Bool) (r : ℕ) (c : C) (cs : List C) :
@@ -491,40 +392,20 @@ theorem prEvent_thresholdRound (f : C → Bool) (r : ℕ) (c : C) (cs : List C) 
       if r + 1 ≤ (c :: cs).countP f then
         ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) else 0 := by
   rw [thresholdRound_counted]
-  have hh :
-      Pr{let z ← (do
-        let i ← ProbComp.uniformFin cs.length
-        let y := (c :: cs)[(i : ℕ)]'(by simpa using i.isLt)
-        if f y then
-          (fun d : List C => (if (d.filter f).length = r then some (y :: d.filter f) else none,
-            0 + 1 + d.length)) <$>
-              ProbComp.drawUntil f r ((c :: cs).eraseIdx i)
-        else pure (none, 0 + 1))}[z.1.isSome] =
-      Pr{let i ← ProbComp.uniformFin cs.length}[
-        f (c :: cs)[(i : ℕ)] = true ∧ r + 1 ≤ (c :: cs).countP f] := by
-    apply prEvent_bind_congr _ _ (fun i => pure i)
-    intro i
-    have hi : (i : ℕ) < (c :: cs).length := by simpa using i.isLt
+  trans Pr{let i ← ProbComp.uniformFin cs.length}[
+    f (c :: cs)[(i : ℕ)] = true ∧ r + 1 ≤ (c :: cs).countP f]
+  · refine prEvent_bind_congr _ _ pure _ _ fun i => ?_
     cases hacc : f (c :: cs)[(i : ℕ)] with
     | false => simp [hacc]
     | true =>
-        simp only [ite_true, prEvent_map, prEvent_pure, hacc, true_and]
-        have hc := List.countP_eraseIdx_of_pos hi hacc
-        rw [show (Pr{let d ← ProbComp.drawUntil f r ((c :: cs).eraseIdx i)}[
-          (if (d.filter f).length = r then some ((c :: cs)[(i : ℕ)] :: d.filter f)
-            else none).isSome]) =
-          Pr{let d ← ProbComp.drawUntil f r ((c :: cs).eraseIdx i)}[
-            (d.filter f).length = r] from by
-              apply prEvent_congr
-              intro d
-              split <;> simp_all]
-        rw [prEvent_drawUntil_enough]
-        congr 1
-        exact propext (by omega)
-  rw [hh]
-  by_cases hk : r + 1 ≤ (c :: cs).countP f
-  · simpa only [hk, and_true, ite_true] using prEvent_uniformPool f c cs
-  · simp [hk]
+      have hc := List.countP_eraseIdx_of_pos (by simpa using i.isLt) hacc
+      simp only [hacc, ite_true, prEvent_map]
+      rw [prEvent_congr _ _ (fun d => (d.filter f).length = r) fun d => by split <;> simp_all,
+        prEvent_drawUntil_enough]
+      simp [hacc, ← hc]
+  · by_cases hk : r + 1 ≤ (c :: cs).countP f
+    · simpa only [hk, and_true, ite_true] using prEvent_uniformPool f c cs
+    · simp [hk]
 
 /-- The expected count of a column search charged one evaluation for its first entry and one for
 each draw. -/
@@ -532,32 +413,11 @@ theorem expectedCalls_drawUntil {B : Type} (out : List C → B)
     (f : C → Bool) (r : ℕ) (pool : List C) :
     expectedCalls ((fun d => (out d, 1 + d.length)) <$> ProbComp.drawUntil f r pool) =
       NegHypergeom.expectedDraws pool.length (pool.countP f) r + 1 := by
-  rw [expectedCalls, AddWriterT.expectedCostNat, AddWriterT.expectedCost,
-    AddWriterT.costs_def]
-  simp only [WriterT.run_mk, Functor.map_map]
-  have h := ProbComp.lintegral_evalDist_length_cons_map ()
-    ((fun d => d.map (fun _ => ())) <$> ProbComp.drawUntil f r pool)
-  simp only [Functor.map_map, List.length_map, List.length_cons] at h
-  simp only [toAdd_ofAdd, Nat.add_comm 1]
-  rw [h]
-  simpa only [Functor.map_map, List.length_map] using
-    congrArg (· + 1) (ProbComp.lintegral_evalDist_length_drawUntil f pool.length r pool rfl)
-
-/-- A one-round threshold attempt succeeds with probability at least the acceptance rate minus
-`(k - 1)/N`. The estimate holds for every Boolean oracle table. -/
-theorem thresholdRound_success (f : C → Bool) (r : ℕ) (c : C) (cs : List C) :
-    ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) -
-        (r : ℝ≥0∞) / (cs.length + 1) ≤
-      Pr{let z ← (simulateQ (coins (S := ℕ) + counted f)
-        (thresholdRound (r + 1) (c :: cs))).run 0}[z.1.isSome] := by
-  rw [prEvent_thresholdRound]
-  split
-  · exact tsub_le_self
-  next h =>
-    have hm : (c :: cs).countP f ≤ r := by omega
-    have hle : ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) ≤
-        (r : ℝ≥0∞) / (cs.length + 1) := by gcongr
-    rw [tsub_eq_zero_of_le hle]
+  let : MeasurableSpace (List C) := ⊤
+  rw [expectedCalls_eq_lintegral_counter, Functor.map_map, lintegral_evalDist_map_of_discrete,
+    ← ProbComp.lintegral_evalDist_length_drawUntil f _ r pool rfl,
+    lintegral_evalDist_map_of_discrete]
+  simp [add_comm]
 
 /-- The unconditional expected number of calls in one threshold attempt, including unsuccessful
 attempts, is at most the requested threshold. -/
@@ -645,37 +505,23 @@ theorem thresholdRound_success_scaled (f : C → Bool) (r : ℕ) (c : C) (cs : L
   rw [prEvent_thresholdRound]
   split
   next hk =>
-    let ε : ℝ≥0∞ := ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1)
-    let a : ℝ≥0∞ := (r : ℝ≥0∞) / (cs.length + 1)
-    have hN : (cs.length : ℝ≥0∞) + 1 ≠ 0 := by positivity
-    have hNt : (cs.length : ℝ≥0∞) + 1 ≠ ⊤ := by finiteness
-    have hcl := List.countP_le_length (p := f) (l := c :: cs)
-    simp only [List.length_cons] at hcl
-    have hε : ε ≤ 1 := by
-      calc
-        ε ≤ ((cs.length : ℝ≥0∞) + 1) / (cs.length + 1) := by
-          dsimp only [ε]
-          gcongr
-          exact_mod_cast hcl
-        _ = 1 := ENNReal.div_self hN hNt
-    have ha : a ≤ 1 := by
-      calc
-        a ≤ ((cs.length : ℝ≥0∞) + 1) / (cs.length + 1) := by
-          dsimp only [a]
-          gcongr
-          exact_mod_cast (show r ≤ cs.length + 1 from by omega)
-        _ = 1 := ENNReal.div_self hN hNt
-    apply tsub_le_iff_right.mpr
-    change ε ≤ (1 - a) * ε + a
-    calc
-      ε = ε * ((1 - a) + a) := by rw [tsub_add_cancel_of_le ha, mul_one]
-      _ = (1 - a) * ε + ε * a := by ring
-      _ ≤ (1 - a) * ε + a :=
-        add_le_add le_rfl ((mul_le_mul' hε (le_refl a)).trans_eq (one_mul a))
+    have hε : ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) ≤ 1 :=
+      ENNReal.div_le_of_le_mul
+        (by simpa using mod_cast List.countP_le_length (p := f) (l := c :: cs))
+    rw [ENNReal.sub_mul fun _ _ => by finiteness, one_mul]
+    exact tsub_le_tsub_left (mul_le_of_le_one_right' hε) _
   next hk =>
-    have hm : (c :: cs).countP f ≤ r := by omega
-    have hle : ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) ≤
-        (r : ℝ≥0∞) / (cs.length + 1) := by gcongr
-    rw [tsub_eq_zero_of_le hle, mul_zero]
+    rw [mul_zero, tsub_eq_zero_of_le]
+    gcongr
+    omega
+
+/-- A one-round threshold attempt succeeds with probability at least the acceptance rate minus
+`(k - 1)/N`. The estimate holds for every Boolean oracle table. -/
+theorem thresholdRound_success (f : C → Bool) (r : ℕ) (c : C) (cs : List C) :
+    ((c :: cs).countP f : ℝ≥0∞) / (cs.length + 1) -
+        (r : ℝ≥0∞) / (cs.length + 1) ≤
+      Pr{let z ← (simulateQ (coins (S := ℕ) + counted f)
+        (thresholdRound (r + 1) (c :: cs))).run 0}[z.1.isSome] :=
+  (thresholdRound_success_scaled f r c cs).trans (mul_le_of_le_one_left' tsub_le_self)
 
 end Rewinding

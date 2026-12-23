@@ -64,34 +64,20 @@ theorem collectChildren_run_add {C W : Type} (sample : (n : ℕ) → ProbComp (F
     (child : C → StateT ℕ ProbComp (Option W)) (hchild : ∀ c, CounterAdditive (child c))
     (n : ℕ) : ∀ (r : ℕ) (pool : List C), pool.length = n →
       CounterAdditive (collectChildren (fun n => StateT.lift (sample n)) child r pool) := by
-  induction n with
-  | zero =>
-      intro r pool hp s
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      cases r <;> simp
-  | succ n ih =>
-      intro r pool hp s
-      cases r with
-      | zero => simp
-      | succ r =>
-          rw [collectChildren_run_step sample child r pool n hp s,
-            collectChildren_run_step sample child r pool n hp 0, map_bind]
-          refine bind_congr fun i => ?_
-          have hlen : (pool.eraseIdx i).length = n := by
-            rw [List.length_eraseIdx_of_lt (by omega)]
-            omega
-          rw [hchild _ s, bind_map_left, map_bind]
-          refine bind_congr fun z => ?_
-          cases z.1 with
-          | none =>
-              simp only
-              rw [ih _ _ hlen, ih _ _ hlen z.2, Functor.map_map]
-              simp only [Nat.add_assoc]
-          | some w =>
-              simp only
-              rw [ih _ _ hlen, ih _ _ hlen z.2, Functor.map_map, Functor.map_map,
-                Functor.map_map]
-              simp only [Nat.add_assoc]
+  rintro r pool -
+  induction r, pool using collectChildren.induct with
+  | case1 pool => intro s; simp
+  | case2 r => intro s; simp
+  | case3 r c cs ih₁ ih₂ =>
+      intro s
+      rw [collectChildren_run_step sample child r (c :: cs) _ rfl s,
+        collectChildren_run_step sample child r (c :: cs) _ rfl 0, map_bind]
+      refine bind_congr fun i => ?_
+      rw [hchild _ s, bind_map_left, map_bind]
+      refine bind_congr fun z => ?_
+      cases z.1 with
+      | none => simp only [ih₁ i (s + z.2), ih₁ i z.2, Functor.map_map, Nat.add_assoc]
+      | some w => simp only [ih₂ i (s + z.2), ih₂ i z.2, Functor.map_map, Nat.add_assoc]
 
 /-- Collecting from the image of a pool is collecting from the pool with the relabelled child. -/
 theorem collectChildren_map {C D W : Type} (sample : (n : ℕ) → ProbComp (Fin (n + 1)))
@@ -99,26 +85,18 @@ theorem collectChildren_map {C D W : Type} (sample : (n : ℕ) → ProbComp (Fin
     ∀ (r : ℕ) (pool : List C), pool.length = n →
       collectChildren (fun n => StateT.lift (sample n)) child r (pool.map g) =
         collectChildren (fun n => StateT.lift (sample n)) (child ∘ g) r pool := by
-  induction n with
-  | zero =>
-      intro r pool hp
-      obtain rfl := List.length_eq_zero_iff.mp hp
-      cases r <;> simp
-  | succ n ih =>
-      intro r pool hp
-      cases r with
-      | zero => simp
-      | succ r =>
-          refine StateT.ext fun count => ?_
-          rw [collectChildren_run_step sample child r (pool.map g) n (by simpa using hp) count,
-            collectChildren_run_step sample (child ∘ g) r pool n hp count]
-          refine bind_congr fun i => ?_
-          have hlen : (pool.eraseIdx i).length = n := by
-            rw [List.length_eraseIdx_of_lt (by omega)]
-            omega
-          simp only [List.getElem_map, Function.comp_apply]
-          refine bind_congr fun z => ?_
-          cases z.1 <;> simp only [List.eraseIdx_map, ih _ _ hlen]
+  rintro r pool -
+  induction r, pool using collectChildren.induct with
+  | case1 pool => simp
+  | case2 r => simp
+  | case3 r c cs ih₁ ih₂ =>
+      refine StateT.ext fun count => ?_
+      rw [collectChildren_run_step sample child r ((c :: cs).map g) cs.length (by simp) count,
+        collectChildren_run_step sample (child ∘ g) r (c :: cs) _ rfl count]
+      refine bind_congr fun i => ?_
+      simp only [List.getElem_map, Function.comp_apply]
+      refine bind_congr fun z => ?_
+      cases z.1 <;> simp only [List.eraseIdx_map, ih₁ i, ih₂ i]
 
 /-- Running the block step on the image of a centre and pools is running it with the relabelled
 child. -/
