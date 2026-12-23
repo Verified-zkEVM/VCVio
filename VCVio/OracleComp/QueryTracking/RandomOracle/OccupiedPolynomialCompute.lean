@@ -42,7 +42,7 @@ variable {D α : Type} {R : D → Type} [DecidableEq D] [∀ d, SampleableType (
     (p : OracleComp (unifSpec + ofFn R) α) (c : (ofFn R).QueryCache)
 
 /-- An executable presentation of the logged handler for kernel reduction. -/
-@[expose] def recordReplies :
+@[expose, simps -isSimp] def recordReplies :
     QueryImpl (ofFn R) (WriterT (QueryLog (ofFn R)) (StateT (ofFn R).QueryCache ProbComp)) :=
   ⟨fun t => do
     let u ← (ofFn R).randomOracle t
