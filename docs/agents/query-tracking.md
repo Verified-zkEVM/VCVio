@@ -81,6 +81,22 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+## Private draws and cached answers
+
+`FinRatPMF.Raw.sample` implements a finite rational law with one uniform request.
+It builds a table as large as the least common denominator of the weights. Account for
+that cost separately when reasoning about running time.
+`FinRatPMF.Raw.drawSpec` lets each request carry a type and law. Its index lives in
+`Type 1` and its answers in `Type`. Repeated draws are independent. A draw returning
+`none` is an ordinary outcome of an option-valued law.
+
+For one independent value per key, apply `QueryImpl.withCaching` to the sampler.
+`evalDist_simulateQ_withCaching_run'_eq_mPi` identifies a lazy run with a full table of
+independent draws. The laws can vary by key. A prefilled cache takes precedence. For
+dependent response types, `evalDist_simulateQ_withCaching_run'_eq_table` asks for the
+one-cell resampling identity. Both results compare the output distribution after discarding
+the cache.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
