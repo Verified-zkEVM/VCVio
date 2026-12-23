@@ -8,6 +8,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
 public import VCVio.EvalDist.EvalDistEq
+public import VCVio.EvalDist.MeasureTVDist.Event
 import VCVio.OracleComp.EvalDist.Measure
 import VCVio.OracleComp.EvalDist.Sum
 
@@ -93,6 +94,72 @@ theorem prEvent_fixedTableLoggedRun_eq_of_agree
             hd (h _ hz d (by simp)))
         exact (zero f).trans (zero g).symm
 
+namespace AgreeOnRestrictions
+
+variable {q : ℕ} {μ ν : ProbComp ((d : D) → R d)}
+    (h : AgreeOnRestrictions q μ ν) (p : OracleComp (unifSpec + ofFn R) α)
+
+include h
+
+/-- A single transcript has the same probability in the two experiments whenever
+its own keys fit the budget. Other runs may exceed the budget. -/
+theorem transcript (z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache)
+    (hs : (freshKeysOfLog z.1.2).card ≤ q) :
+    Pr{let y ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
+    Pr{let y ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] := by
+  let s := freshKeysOfLog z.1.2
+  obtain ⟨base, _⟩ := support_nonempty μ
+  let complete (u : (i : s) → R i.val) (i : D) : R i :=
+    if hi : i ∈ s then u ⟨i, hi⟩ else base i
+  let run := fun u => fixedTableLoggedRun p (complete u) ∅
+  have restrict (ρ : ProbComp ((d : D) → R d)) :
+      Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
+      Pr{let y ← ((fun f (i : s) => f i.val) <$> ρ >>= run)}[y = z] := by
+    rw [bind_map_left]
+    apply prEvent_bind_congr
+    intro f
+    apply prEvent_fixedTableLoggedRun_eq_of_agree
+    rintro _ rfl i hi
+    simp [complete, show i ∈ s from hi]
+  exact (restrict μ).trans ((((h s hs).bind_left run).prEvent_eq (· = z)).trans (restrict ν).symm)
+
+/-- Restricting the joint law to transcripts with at most `q` distinct keys gives
+equal subprobabilities for every event. -/
+theorem withinBudget (E : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache → Prop) :
+    Pr{let z ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[
+      E z ∧ (freshKeysOfLog z.1.2).card ≤ q] =
+    Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[
+      E z ∧ (freshKeysOfLog z.1.2).card ≤ q] := by
+  classical
+  rw [prEvent_eq_tsum_ite, prEvent_eq_tsum_ite]
+  refine tsum_congr fun z => ?_
+  by_cases hz : (freshKeysOfLog z.1.2).card ≤ q
+  · rw [h.transcript p z hz]
+  · simp [hz]
+
+/-- Both readers exceed the distinct-key budget with the same probability. -/
+theorem overflow :
+    Pr{let z ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[q < (freshKeysOfLog z.1.2).card] =
+    Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[q < (freshKeysOfLog z.1.2).card] := by
+  simp_rw [← not_le, prEvent_not_eq_one_sub]
+  simpa using congrArg (fun x : ENNReal => 1 - x) (h.withinBudget p (fun _ => True))
+
+/-- A public view of the transcript has total variation at most the overflow
+probability under either table source. -/
+theorem measureETVDist_le_overflow {β : Type} [MeasurableSpace β]
+    (view : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache → β) :
+    measureETVDist (view <$> (μ >>= fun f => fixedTableLoggedRun p f ∅))
+      (view <$> (ν >>= fun f => fixedTableLoggedRun p f ∅)) ≤
+      Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[
+        q < (freshKeysOfLog z.1.2).card] := by
+  rw [← h.overflow p]
+  apply measureETVDist_map_le_prEvent_of_agree _ _ view
+    (fun z => q < (freshKeysOfLog z.1.2).card) _ (h.overflow p).ge
+  intro E
+  simpa only [not_lt] using h.withinBudget p E
+
+end AgreeOnRestrictions
+
 /-- Bounded adaptive observations agree, including repeated reads and fresh private draws. -/
 theorem AgreeOnRestrictions.loggedRun {q : ℕ} {μ ν : ProbComp ((d : D) → R d)}
     (h : AgreeOnRestrictions q μ ν) {p : OracleComp (unifSpec + ofFn R) α}
@@ -100,22 +167,8 @@ theorem AgreeOnRestrictions.loggedRun {q : ℕ} {μ ν : ProbComp ((d : D) → R
     (μ >>= fun f => fixedTableLoggedRun p f ∅) =ᵈ
       (ν >>= fun f => fixedTableLoggedRun p f ∅) := by
   refine evalDistEq_of_forall_prEvent_eq_output fun z => ?_
-  let s := freshKeysOfLog z.1.2
-  by_cases hs : s.card ≤ q
-  · obtain ⟨base, _⟩ := support_nonempty μ
-    let complete (u : (i : s) → R i.val) (i : D) : R i :=
-      if hi : i ∈ s then u ⟨i, hi⟩ else base i
-    let run := fun u => fixedTableLoggedRun p (complete u) ∅
-    have restrict (ρ : ProbComp ((d : D) → R d)) :
-        Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
-        Pr{let y ← ((fun f (i : s) => f i.val) <$> ρ >>= run)}[y = z] := by
-      rw [bind_map_left]
-      apply prEvent_bind_congr
-      intro f
-      apply prEvent_fixedTableLoggedRun_eq_of_agree
-      rintro _ rfl i hi
-      simp [complete, show i ∈ s from hi]
-    exact (restrict μ).trans ((((h s hs).bind_left run).prEvent_eq (· = z)).trans (restrict ν).symm)
+  by_cases hs : (freshKeysOfLog z.1.2).card ≤ q
+  · exact h.transcript p z hs
   · have zero (ρ : ProbComp ((d : D) → R d)) :
         Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] = 0 := by
       apply prEvent_eq_zero_of_not_mem_support

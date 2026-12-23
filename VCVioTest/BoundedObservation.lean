@@ -51,6 +51,17 @@ example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
     (($ᵗ (Fin 3 → Bool) : ProbComp _) >>= fun f => fixedTableLoggedRun p f ∅) :=
   balanced.agreeOnRestrictions.loggedRun h
 
+-- The reader may reach the third field. The output gap is bounded by the
+-- probability of reaching it in the ideal experiment alone.
+example (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) Bool) :
+    let real := view (fun _ => ()) bit <$> ($ᵗ (Unit → Bool × Bool) : ProbComp _)
+    let ideal := ($ᵗ (Fin 3 → Bool) : ProbComp _)
+    let run := fun f => fixedTableLoggedRun p f ∅
+    measureETVDist ((fun z => z.1.1) <$> (real >>= run))
+      ((fun z => z.1.1) <$> (ideal >>= run)) ≤
+      Pr{let z ← ideal >>= run}[2 < (freshKeysOfLog z.1.2).card] :=
+  balanced.agreeOnRestrictions.measureETVDist_le_overflow p (fun z => z.1.1)
+
 /-- The same layout works through the actual lazy-oracle interpreter. -/
 example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
     (h : ReadsAtMost (R := fun _ : Fin 3 => Bool) 2 p) :
