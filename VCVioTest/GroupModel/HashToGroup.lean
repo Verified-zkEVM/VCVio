@@ -271,7 +271,8 @@ private theorem adaptiveCoinAdversary_bound (n : ℕ) :
 -- The adversary makes two hash queries, so it does not meet a budget of one.
 example (n : ℕ) : ¬ HashQueryBound (F := F) (G := F) n 1 adaptiveCoinAdversary := by
   intro h
-  have h := (h 0).2 (0 : Fin 2)
+  have h := (OracleComp.isQueryBoundP_def _ _ _).mp (h 0)
+  have h := h.2 (0 : Fin 2)
   have h : ¬ true = true ∨ 0 < 0 := (h.2 (0 : F)).1
   simp at h
 

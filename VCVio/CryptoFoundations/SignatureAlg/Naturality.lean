@@ -56,7 +56,7 @@ open OracleSpec OracleComp
 
 namespace SignatureAlg
 
-variable {ι ι' ι'' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
+variable {ι : Type*} {ι' : Type*} {ι'' : Type*} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
   {spec'' : OracleSpec ι''} {M PK SK SK' SK'' S : Type}
 
 /-! ## Mapping a scheme along composed interpretations -/

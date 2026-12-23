@@ -46,7 +46,9 @@ theorem pairing_dlog_zmod_101 :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : ZMod 101) ≠ 0))
     1 1 _ 0 0 2 ?_ ?_ ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  all_goals exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩⟩
+  all_goals
+    rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩⟩
 
 /-- Over the field with five elements the same adversary wins with probability exactly `2/5`:
 the products agree exactly when the exponent squares to one, and the guesses `1` and `0` are

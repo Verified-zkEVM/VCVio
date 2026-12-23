@@ -514,22 +514,19 @@ The tight and polynomial-loss reductions have cost-aware forms,
 (`Asymptotics/ReductionCost.lean`). They take a `ReductionWithCost`, whose cost transform must
 map the source efficiency class into the target one (`CostClassMap`).
 
-## Cost Model
+## Query charges
 
-Defined in `VCVio/OracleComp/QueryTracking/CostModel.lean`. Uses `AddWriterT ω` for
-additive cost accumulation through `simulateQ`.
-
-```lean
-structure CostModel (spec : OracleSpec ι) (ω : Type) [AddCommMonoid ω] where
-  queryCost : spec.Domain → ω
-```
+Pass `c : spec.Domain → ω` to the structural budget and the instrumented run.
+See [query tracking](query-tracking.md) for simulation rules and the progress assumption
+needed to turn a completed-path bound into a prefix bound.
 
 | Definition | Purpose |
 |------------|---------|
-| `costDist oa cm` | Joint distribution `(output, totalCost)` |
-| `expectedCost oa cm val` | `E[val(cost)]` via `wp` |
-| `WorstCaseCostBound oa cm bound` | All paths have cost `≤ bound` |
-| `ExpectedCostBound oa cm val bound` | Expected valued cost `≤ bound` |
+| `oa.IsChargeBound c B` | Every prefix costs at most `B` |
+| `WorstCaseCostBound oa c B` | Every completed path costs at most `B` |
+| `costDist oa c` | Joint program returning the output and accumulated charge |
+| `expectedCost oa c val` | Expected value of the charge |
+| `ExpectedCostBound oa c val B` | Expected value is at most `B` |
 
 Key results: `fst_map_costDist` (instrumentation is transparent),
 `prEvent_costDist_gt_le_expectedCost_div` (Markov's inequality).

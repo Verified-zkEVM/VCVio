@@ -247,7 +247,7 @@ theorem map_simulateQ_counted_costAdapter {Q α β : Type} (g : Q → α × ℕ)
 /-! ## Frozen reruns that report their own cost -/
 
 private theorem fst_map_runAdd_instrumentedRun {ι : Type} {spec : OracleSpec ι} {α : Type}
-    (oa : OracleComp spec α) (cm : CostModel spec ℕ) :
+    (oa : OracleComp spec α) (cm : spec.Domain → ℕ) :
     Prod.fst <$> (instrumentedRun oa cm).runAdd = oa :=
   (AddWriterT.fst_map_runAdd _).trans (fst_map_costDist oa cm)
 
@@ -261,7 +261,7 @@ variable {ι σ : Type} {spec : OracleSpec ι} {init : ProbComp σ}
 oracle-query cost under `cm`. It returns the output of `alg` with the accumulated query cost, and
 the number of complete runs. -/
 @[expose] def chargedAttempt {Q α β : Type} (run : Q → OracleComp spec α)
-    (cm : CostModel spec ℕ) (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
+    (cm : spec.Domain → ℕ) (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
     ProbComp ((β × ℕ) × ℕ) :=
   P.attempt (fun q => (instrumentedRun (run q) cm).runAdd) (costAdapter alg)
 
@@ -293,7 +293,7 @@ theorem map_attempt_costAdapter_eq_attempt {Q α β : Type}
 /-- Forgetting the accumulated query cost of a charged attempt gives the attempt against the
 uninstrumented reruns. -/
 theorem map_chargedAttempt_eq_attempt {Q α β : Type}
-    (run : Q → OracleComp spec α) (cm : CostModel spec ℕ)
+    (run : Q → OracleComp spec α) (cm : spec.Domain → ℕ)
     (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
     (fun z => (z.1.1, z.2)) <$> P.chargedAttempt run cm alg = P.attempt run alg := by
   rw [chargedAttempt, map_attempt_costAdapter_eq_attempt]
@@ -340,7 +340,7 @@ theorem cost_le_mul_runs_of_mem_support_attempt_costAdapter {Q α β : Type}
   simpa using P.le_of_mem_support_run_simulateQ_rerun_costAdapterImpl run c hc alg 0 _ y hy
 
 private theorem snd_le_of_mem_support_runAdd {α : Type} {oa : OracleComp spec α}
-    {cm : CostModel spec ℕ} {c : ℕ} (hc : WorstCaseCostBound oa cm c) {z : α × ℕ}
+    {cm : spec.Domain → ℕ} {c : ℕ} (hc : WorstCaseCostBound oa cm c) {z : α × ℕ}
     (hz : z ∈ support (instrumentedRun oa cm).runAdd) : z.2 ≤ c := by
   rw [AddWriterT.runAdd, support_map] at hz
   obtain ⟨y, hy, rfl⟩ := hz
@@ -350,7 +350,7 @@ private theorem snd_le_of_mem_support_runAdd {α : Type} {oa : OracleComp spec �
 number of complete runs when every complete run of `run` has worst-case query cost at most `c`
 under `cm`. -/
 theorem cost_le_mul_runs_of_mem_support_chargedAttempt {Q α β : Type}
-    (run : Q → OracleComp spec α) (cm : CostModel spec ℕ) (c : ℕ)
+    (run : Q → OracleComp spec α) (cm : spec.Domain → ℕ) (c : ℕ)
     (hc : ∀ q, WorstCaseCostBound (run q) cm c)
     (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
     ∀ z ∈ support (P.chargedAttempt run cm alg), z.1.2 ≤ c * z.2 :=
@@ -412,7 +412,7 @@ theorem finder_bounds_charged [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]
   exact ⟨hb.1, hb.2, P.expectedCalls_fst_attempt_costAdapter_le run h c hc⟩
 
 private theorem snd_le_of_mem_support_run'_runAdd {α : Type} {oa : OracleComp spec α}
-    {cm : CostModel spec ℕ} {c : ℕ} (hc : WorstCaseCostBound oa cm c) :
+    {cm : spec.Domain → ℕ} {c : ℕ} (hc : WorstCaseCostBound oa cm c) :
     ∀ z ∈ support (do (simulateQ impl (instrumentedRun oa cm).runAdd).run' (← init)), z.2 ≤ c := by
   intro z hz
   obtain ⟨s, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
@@ -423,7 +423,7 @@ query cost at most `c * T` when every complete run of `run` has worst-case query
 `c`. -/
 theorem expectedCalls_fst_chargedAttempt_le_of_worstCaseCostBound [Fintype R] [DecidableEq R]
     [∀ r, Fintype (C r)] (run : ((r : R) → C r) → OracleComp spec Bool)
-    (cm : CostModel spec ℕ)
+    (cm : spec.Domain → ℕ)
     {Out : Type} {good : (((r : R) → C r) → Bool) → Out → Prop}
     {find : OracleComp (unifSpec + accSpec C) (Option Out)} {κ T : ℝ≥0∞}
     (h : IsFinder good find κ T) (c : ℕ) (hc : ∀ q, WorstCaseCostBound (run q) cm c) :
@@ -437,7 +437,7 @@ and the expected query-cost bound `c * T` when every complete run of `run` has w
 cost at most `c` under `cm`. -/
 theorem finder_bounds_charged_of_worstCaseCostBound [Fintype R] [DecidableEq R]
     [∀ r, Fintype (C r)] (run : ((r : R) → C r) → OracleComp spec Bool)
-    (cm : CostModel spec ℕ)
+    (cm : spec.Domain → ℕ)
     {Out : Type} {good : (((r : R) → C r) → Bool) → Out → Prop}
     {find : OracleComp (unifSpec + accSpec C) (Option Out)} {κ T : ℝ≥0∞}
     (h : IsFinder good find κ T) (c : ℕ) (hc : ∀ q, WorstCaseCostBound (run q) cm c) :

@@ -138,9 +138,12 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   gates still need quantitative estimates for a strict abort upper bound.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
-- `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
-  proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
-  (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `Sampling.lean` defines the samplers and hash wrappers over any `Shake` backend and proves their
+  output bounds. `Instance.lean` assembles them into `Shake.primitives` and `Shake.encoding`.
+- `Extern/MLDSA/`: FFI bindings, and the samplers and instance at the native SHAKE backend
+  `nativeShake`. `Laws.lean` proves `Primitives.Laws` for `concretePrimitives` at every approved
+  parameter set (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at
+  ML-DSA-44.
   `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` and their `_bounded`
   versions at `concretePrimitives` with the laws discharged.
 

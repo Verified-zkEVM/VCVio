@@ -80,6 +80,7 @@ public import HashSig.SLHDSA.Encoding
 public import HashSig.SLHDSA.EncodingLemmas
 public import HashSig.SLHDSA.External
 public import HashSig.SLHDSA.External.Framing
+public import HashSig.SLHDSA.External.Wire
 public import HashSig.SLHDSA.FipsParams
 public import HashSig.SLHDSA.Fors
 public import HashSig.SLHDSA.ForsConformance
