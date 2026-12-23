@@ -280,6 +280,7 @@ public import VCVioTest.RandomOracleDerivationKeys
 public import VCVioTest.RandomOracleEagerSubgraph
 public import VCVioTest.RandomOracleEncoded
 public import VCVioTest.RandomOracleEncodedFullCache
+public import VCVioTest.RandomOracleExpectedBirthday
 public import VCVioTest.RandomOracleFreshAnswer
 public import VCVioTest.RandomOracleFreshQuery
 public import VCVioTest.RandomOracleHiddenSeed
