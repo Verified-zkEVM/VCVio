@@ -14,12 +14,13 @@ public import Examples.CommitmentScheme.Hiding.Independent
 /-!
 # Hiding for random-oracle commitments
 
-`HidingAdversary.mixed_distance_le_budget` compares the real challenge
+`hiding_bound_independent` compares the real challenge
 `H(m, s)` with an independent uniform value. The real experiment samples
 the salt internally. The client retains the same table across both phases.
-`HidingAdversary.real_eq_cached` connects its real execution to the cached game.
+`HidingAdversary.mixed_real_eq_cached` and `HidingAdversary.ideal_eq_independent`
+connect both cached programs to their uniform-table representations.
 
-The sharper bound `HidingAdversary.mixed_distance_le_marks` counts distinct
+The sharper bound `HidingAdversary.cached_distance_le_marks` counts distinct
 salts in the independent execution. A table permutation preserves the outcome
 when the chosen salt is absent. The same permutation controls the cache-miss
 event in `sum_prEvent_hidingBad_le`.

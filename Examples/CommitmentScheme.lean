@@ -37,10 +37,8 @@ on cache collisions — all on a single concrete scheme.
   Bound: `(t+2)·(t+1) / (2·|C|)`.
 * `extractability_bound` — Lemma cm-extractability (for `t ≥ 3`). Bound:
   `(t·(t-1) + 2) / (2·|C|)`.
-* `hiding_bound_finite` — Lemma cm-hiding (averaged, packaged form).
-  Bound: `t / |S|`.
-* `hiding_bound_avg` — Lemma cm-hiding (averaged technical form). Bound:
-  `t / |S|`.
+* `hiding_bound_independent` gives the hiding bound `t / |S|` for a fresh
+  uniform challenge independent of the table.
 
 `t` is the adversary's total query bound, `|C|` is the size of the commitment
 space, and `|S|` is the size of the salt space.
@@ -62,7 +60,7 @@ space, and `|S|` is the size of the salt space.
    exhibits the explicit log-scanning extractor `CMExtract` and proves
    `extractability_bound` for `t ≥ 3` via the same collision + fresh-query
    decomposition.
-4. **Hiding.** `HidingAdversary.mixed_distance_le_budget` in
+4. **Hiding.** `hiding_bound_independent` in
    `Examples/CommitmentScheme/Hiding/Independent.lean` bounds the statistical
    distance to an independent uniform challenge by `t / |S|`. Its proof counts
    the distinct salts read across both phases. Redirecting cache misses alone

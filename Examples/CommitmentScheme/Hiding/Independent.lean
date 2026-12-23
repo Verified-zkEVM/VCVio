@@ -45,6 +45,14 @@ private abbrev oracle (g : M × S → C) : QueryImpl (CMOracle M S C) Id :=
   let (_, aux) ← A.choose
   A.distinguish aux c
 
+/-- Sample an independent commitment outside the cache. The two client phases then
+share a single initially empty cache. The address of the raw uniform draw is immaterial. -/
+@[expose] def independent [Inhabited M] [Inhabited S] :
+    OracleComp (HidingAvgSpec M S C) Bool :=
+  OracleComp.liftComp (do
+    let c ← (liftM ((CMOracle M S C).query (default, default)) : OracleComp (CMOracle M S C) C)
+    (simulateQ cachingOracle (A.client c)).run' ∅) (HidingAvgSpec M S C)
+
 /-- Real output under a fixed table. -/
 @[expose] def real (s : S) (w : World M S C) : Bool :=
   evalWithAnswerFn (QueryImpl.ofFn w.1) (hidingOa A s)
@@ -237,11 +245,9 @@ section
 
 variable [Fintype C]
 
-/-- The first marginal is exactly the original cached real game, with the challenge drawn
-from the shared table. The spare independent value is unobserved. -/
-private theorem cached_eq_table [Inhabited C] {Y : Type} [MeasurableSpace Y]
+private theorem cached_eq_uniform [Inhabited C] {Y : Type} [MeasurableSpace Y]
     (p : OracleComp (CMOracle M S C) Y) :
-    𝒟[(fun w : World M S C => evalWithAnswerFn (oracle w.1) p) <$> ($ᵗ World M S C)] =
+    𝒟[($ᵗ ((M × S) → C)) >>= fun g => pure (evalWithAnswerFn (oracle g) p)] =
       𝒟[(simulateQ cachingOracle p).run' ∅] := by
   classical
   let _ : MeasurableSpace (M × S → C) := ⊤
@@ -260,6 +266,15 @@ private theorem cached_eq_table [Inhabited C] {Y : Type} [MeasurableSpace Y]
   have h := (evalDistEq_simulateQ_run _ _ step p ∅).map Prod.fst
   rw [StateT.run'_eq, h.evalDist_eq, ← StateT.run'_eq,
     evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable]
+
+/-- The first marginal is exactly the original cached real game, with the challenge drawn
+from the shared table. The spare independent value is unobserved. -/
+private theorem cached_eq_table [Inhabited C] {Y : Type} [MeasurableSpace Y]
+    (p : OracleComp (CMOracle M S C) Y) :
+    𝒟[(fun w : World M S C => evalWithAnswerFn (oracle w.1) p) <$> ($ᵗ World M S C)] =
+      𝒟[(simulateQ cachingOracle p).run' ∅] := by
+  let _ : MeasurableSpace (M × S → C) := ⊤
+  rw [← cached_eq_uniform]
   unfold World
   rw [SampleableType.uniformSample_prod_eq_bind, map_bind]
   simp only [map_bind, map_pure, oracle]
@@ -365,13 +380,6 @@ theorem distance_le_budget [Inhabited C] [Inhabited S] :
   let _ := Fintype.ofFinite C
   exact A.distance_le_marks.trans (ENNReal.div_le_div_right A.marks_le_budget _)
 
-/-- The statistical hiding bound against an independent challenge, for a uniform salt. -/
-theorem mixed_distance_le_budget [SampleableType S] [Inhabited C] [Inhabited S] :
-    measureETVDist (($ᵗ S) >>= fun s => A.real s <$> ($ᵗ World M S C))
-      (A.ideal <$> ($ᵗ World M S C)) ≤ (t : ℝ≥0∞) / Fintype.card S := by
-  let _ := Fintype.ofFinite C
-  exact A.mixed_distance_le_marks.trans (ENNReal.div_le_div_right A.marks_le_budget _)
-
 section
 
 attribute [local instance] Fintype.ofFinite
@@ -389,6 +397,49 @@ theorem mixed_real_eq_cached [Inhabited M] [SampleableType S] [Inhabited C] [Inh
   rw [SampleableType.evalDist_uniformSample]
   rfl
 
+/-- Drawing the challenge independently and then using a shared cache implements
+the ideal table experiment. -/
+theorem ideal_eq_independent [Inhabited M] [Inhabited C] [Inhabited S] :
+    𝒟[A.ideal <$> ($ᵗ World M S C)] = 𝒟[A.independent] := by
+  let _ : MeasurableSpace C := ⊤
+  let _ : MeasurableSpace ((CMOracle M S C).Range (default, default)) := ⊤
+  rw [independent, evalDist_liftComp_uniform]
+  unfold World
+  rw [SampleableType.uniformSample_prod_eq_bind, map_bind]
+  simp only [map_bind, map_pure]
+  rw [OracleComp.evalDist_bind_bind_swap_of_uniform, evalDist_bind_of_discrete,
+    evalDist_bind_of_discrete, SampleableType.evalDist_uniformSample,
+    evalDist_liftM_query_uniform (spec := CMOracle M S C) (default, default)]
+  congr 1
+  funext c
+  rw [← cached_eq_uniform]
+  rfl
+
+/-- For the two cached programs, the first binomial moment counts distinct salts
+across both client phases. A second visit to the same salt is free in this bound. -/
+theorem cached_distance_le_marks [Inhabited M] [SampleableType S] [Inhabited C] [Inhabited S] :
+    measureETVDist (hidingMixedReal A) A.independent ≤
+      (hasseDeriv 1 (SpotCheck.profile ($ᵗ World M S C) A.touched)).eval 1 /
+        Fintype.card S := by
+  rw [measureETVDist, ← A.mixed_real_eq_cached, ← A.ideal_eq_independent]
+  exact A.mixed_distance_le_marks
+
 end
 
 end HidingAdversary
+
+open OracleComp OracleSpec
+open scoped ENNReal
+
+attribute [local instance] Fintype.ofFinite in
+/-- Hiding for the actual cached experiment with a uniform hidden salt. The ideal
+client receives a fresh uniform commitment independent of every cached answer. -/
+theorem hiding_bound_independent {M S C X : Type} [DecidableEq M] [DecidableEq S]
+    [Finite M] [Fintype S] [Finite C] [Inhabited M] [Inhabited S] [Inhabited C]
+    {t : ℕ} (A : HidingAdversary M S C X t) :
+    measureETVDist (hidingMixedReal A) A.independent ≤ (t : ℝ≥0∞) / Fintype.card S := by
+  let _ := Fintype.ofFinite M
+  let _ := Fintype.ofFinite C
+  let _ := SampleableType.ofFintype C
+  let _ := SampleableType.ofFintype S
+  exact A.cached_distance_le_marks.trans (ENNReal.div_le_div_right A.marks_le_budget _)

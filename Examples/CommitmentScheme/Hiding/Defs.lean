@@ -24,7 +24,7 @@ Real:  A^H(state, H(m, s))  where (m, state) ← A^H, s ← $ᵗ S,
 Sim:   A^H(state, S^H)      where (m, state) ← A^H, S^H outputs uniform C.
 ```
 
-The independent challenge is modeled by `HidingAdversary.ideal` in
+The independent challenge is modeled by `HidingAdversary.independent` in
 `Hiding/Independent.lean`. The cache redirection below retains the challenge
 entry and therefore describes a different experiment.
 

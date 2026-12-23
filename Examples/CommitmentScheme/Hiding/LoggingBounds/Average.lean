@@ -230,16 +230,10 @@ theorem hidingImpl₁_bad_mono (s : S) (ms : M × S)
 
 /-! ### Distributional agreement via `hidingImplSim`
 
-The proof uses `hidingImplSim`, which redirects all salt-`s` cache misses to
-`(default, default)`. The argument proceeds in three steps:
-1. `hidingImpl₁` and `hidingImplSim` agree distributionally when `¬bad`
-   (both return fresh uniform on cache miss; the query point is irrelevant
-   because the underlying oracle is memoryless).
-2. `hidingImplSim.run' = hidingSim` (the simulator matches the implementation).
-3. `measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq` bounds the
-   statistical distance by the probability of `bad`.
-
-The `Pr[bad] ≤ t/|S|` bound requires `s` to be uniformly random (see below). -/
+Both implementations use the original cache key and draw uniformly on each miss.
+The redirected game consequently has the real output law for every fixed salt.
+The separate counter estimate controls the probability of two misses at that salt
+when averaged over the hidden salt. -/
 
 /-- One-step counter growth bound for `hidingImplSim`:
 the salt counter is monotone and increases by at most one. -/
@@ -294,9 +288,11 @@ theorem hidingImpl_redirect_eq [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
 
 /-- Agreement on the states used by the counter bound. -/
 theorem hidingImpl_agree_dist [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
-    (st : QueryCache (CMOracle M S C) × ℕ) (_h : ¬hidingBad st) :
-    (hidingImpl₁ s ms).run st =ᵈ (hidingImplSim s ms).run st :=
-  hidingImpl_redirect_eq s ms st
+    (st : QueryCache (CMOracle M S C) × ℕ) (h : ¬hidingBad st) :
+    (hidingImpl₁ s ms).run st =ᵈ (hidingImplSim s ms).run st := by
+  -- The until-bad rule supplies this hypothesis. Redirection agrees in every state.
+  have _ := h
+  exact hidingImpl_redirect_eq s ms st
 
 /-- The redirected challenge has exactly the real distribution, including after a previous
 read of the challenge key. A simulator drawing an independent challenge needs a separate game. -/

@@ -17,7 +17,7 @@ The real and redirected games have equal laws for each salt
 averaged probability of two cache misses at the hidden salt. The first
 form averages distances and the second samples a salt inside the game.
 
-For the independent challenge see `HidingAdversary.mixed_distance_le_budget`
+For the independent challenge see `hiding_bound_independent`
 in `Hiding/Independent.lean`.
 -/
 
