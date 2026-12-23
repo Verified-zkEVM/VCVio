@@ -175,6 +175,9 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   bound is twice the sum of four advantages of named reductions of the adversary: two against
   `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`, and two against the `ExpansionProblem`s
   `keygenExpansion` and `encExpansion`.
+- `LatticeCrypto/MLKEM/SecurityPRCPA.lean`: `KPKE.PR_CPA_Advantage_le`, the bound on telling an
+  honest K-PKE encryption of a uniform message from the simulated ciphertext
+  `KPKE.uniformCiphertext`, by the six advantages summed in `KPKE.prCpaBound`.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
