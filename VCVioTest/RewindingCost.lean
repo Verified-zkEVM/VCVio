@@ -192,26 +192,26 @@ theorem expectedCalls_world_runCharged_find_le_lintegral_sup :
 
 /-- A uniform bit drawn by one query has worst-case unit query cost `1`. -/
 theorem worstCaseCostBound_coin :
-    WorstCaseCostBound ($[0..1] : ProbComp (Fin 2)) CostModel.unit 1 :=
-  worstCaseCostBound_query (spec := unifSpec) 1 CostModel.unit
+    WorstCaseCostBound ($[0..1] : ProbComp (Fin 2)) (fun _ => (1 : ℕ)) 1 :=
+  worstCaseCostBound_query (spec := unifSpec) 1 (fun _ => (1 : ℕ))
 
 /-- Both reruns of a frozen coin flip read the same tape entry; the charged attempt records one
 unit query per rerun beside the two complete runs. -/
 theorem chargedAttempt_twoReruns :
-    fixedTape.chargedAttempt (fun _ : Unit => ($[0..1] : ProbComp (Fin 2))) CostModel.unit
+    fixedTape.chargedAttempt (fun _ : Unit => ($[0..1] : ProbComp (Fin 2))) (fun _ => (1 : ℕ))
         VCVioTest.Rewinding.twoReruns =
       (fun b => (((b, b), 2), 2)) <$> ($[0..1] : ProbComp (Fin 2)) := by
   unfold ResetPolicy.chargedAttempt ResetPolicy.attempt fixedTape ResetPolicy.rerun
     VCVioTest.Rewinding.twoReruns costAdapter
   simp [QueryImpl.add_apply_inr, StateT.run_bind, costAdapterImpl, AddWriterT.runAdd,
-    CostModel.unit, FixedTape.answer, FixedTape.advance,
+    FixedTape.answer, FixedTape.advance,
     uniformSample, ProbComp.uniformFin_def,
     map_eq_bind_pure_comp, bind_assoc, QueryImpl.withAddCost, QueryImpl.withCost]
   rfl
 
 /-- Each query costs `3`. -/
-@[expose] def costThree : CostModel unifSpec ℕ where
-  queryCost _ := 3
+@[expose] def costThree : unifSpec.Domain → ℕ :=
+  fun _ => 3
 
 /-- Under a cost of `3` per query, the charged attempt records `6` beside the two complete
 runs. -/
@@ -230,7 +230,7 @@ theorem chargedAttempt_twoReruns_costThree :
 /-- The expected accumulated query cost of the two reruns is exactly two. -/
 theorem expectedCalls_fst_chargedAttempt_twoReruns :
     expectedCalls (Prod.fst <$> fixedTape.chargedAttempt
-      (fun _ : Unit => ($[0..1] : ProbComp (Fin 2))) CostModel.unit
+      (fun _ : Unit => ($[0..1] : ProbComp (Fin 2))) (fun _ => (1 : ℕ))
         VCVioTest.Rewinding.twoReruns) = 2 := by
   rw [chargedAttempt_twoReruns, Functor.map_map]
   simp [expectedCalls, AddWriterT.expectedCostNat, AddWriterT.expectedCost,
@@ -239,7 +239,7 @@ theorem expectedCalls_fst_chargedAttempt_twoReruns :
 /-- On every outcome of the two reruns, the query cost is at most one per complete run. -/
 theorem cost_le_mul_runs_of_mem_support_chargedAttempt_twoReruns :
     ∀ z ∈ support (fixedTape.chargedAttempt (fun _ : Unit => ($[0..1] : ProbComp (Fin 2)))
-      CostModel.unit VCVioTest.Rewinding.twoReruns), z.1.2 ≤ 1 * z.2 :=
+      (fun _ => (1 : ℕ)) VCVioTest.Rewinding.twoReruns), z.1.2 ≤ 1 * z.2 :=
   fixedTape.cost_le_mul_runs_of_mem_support_chargedAttempt _ _ 1
     (fun _ => worstCaseCostBound_coin) _
 
@@ -259,11 +259,12 @@ at least the average acceptance rate, makes at most two complete runs in expecta
 expected query cost at most two. -/
 theorem finder_bounds_charged_verdict_find :
     averageAcceptRate (fixedTape.eagerTable verdict) ≤
-        Pr{let z ← fixedTape.chargedAttempt verdict CostModel.unit find}[z.1.1.isSome] ∧
+        Pr{let z ← fixedTape.chargedAttempt verdict (fun _ => (1 : ℕ)) find}[z.1.1.isSome] ∧
       expectedCalls ((fun z => (z.1.1, z.2)) <$>
-        fixedTape.chargedAttempt verdict CostModel.unit find) ≤ 2 ∧
-      expectedCalls (Prod.fst <$> fixedTape.chargedAttempt verdict CostModel.unit find) ≤ 2 := by
-  simpa using fixedTape.finder_bounds_charged_of_worstCaseCostBound verdict CostModel.unit
+        fixedTape.chargedAttempt verdict (fun _ => (1 : ℕ)) find) ≤ 2 ∧
+      expectedCalls (Prod.fst <$>
+        fixedTape.chargedAttempt verdict (fun _ => (1 : ℕ)) find) ≤ 2 := by
+  simpa using fixedTape.finder_bounds_charged_of_worstCaseCostBound verdict (fun _ => (1 : ℕ))
     isFinder_find 1 fun _ => (worstCaseCostBound_map_iff _ _ _ _).2 worstCaseCostBound_coin
 
 end VCVioTest.RewindingCost

@@ -109,30 +109,19 @@ theorem _root_.OracleComp.IsQueryBoundP.appendsTo [DecidableEq S]
   | inr t => exact False.elim ht
 
 /-- Each group operation costs one; equality is free. -/
-@[expose] def unitCost : CostModel (spec F σ) ℕ where
-  queryCost t := if t.isOp then 1 else 0
+@[expose] def unitCost : (spec F σ).Domain → ℕ :=
+  fun t => if t.isOp then 1 else 0
 
 /-- Group-operation cost extended by zero on the auxiliary oracle. -/
-@[expose] def unitCostSum (Γ : OracleSpec ι) : CostModel (spec F σ + Γ) ℕ where
-  queryCost t := if isGroupOp t then 1 else 0
+@[expose] def unitCostSum (Γ : OracleSpec ι) : (spec F σ + Γ).Domain → ℕ :=
+  fun t => if isGroupOp t then 1 else 0
 
 /-- A structural group-operation budget bounds the accumulated pathwise cost.
 The converse fails when an auxiliary oracle has an empty answer type. -/
 theorem worstCaseCostBound_unitCostSum {α : Type} {oa : OracleComp (spec F σ + Γ) α}
     {q : ℕ} (h : IsQueryBoundP oa (fun i => isGroupOp i = true) q) :
-    WorstCaseCostBound oa (unitCostSum Γ) q := by
-  induction oa using OracleComp.inductionOn generalizing q with
-  | pure a => simp
-  | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    rw [worstCaseCostBound_query_bind_iff]
-    intro u z hz
-    have hb := (worstCaseCostBound_iff_support_bound _ _ _).mp (ih u (h.2 u)) z hz
-    by_cases ht : isGroupOp t = true
-    · have hq := h.1.resolve_left (not_not_intro ht)
-      simp [unitCostSum, ht] at hb ⊢
-      omega
-    · simpa only [unitCostSum, ht, Bool.false_eq_true, ↓reduceIte, zero_add] using hb
+    WorstCaseCostBound oa (unitCostSum Γ) q :=
+  worstCaseCostBound_of_isChargeBound ((isQueryBoundP_iff_isChargeBound _ _ _).mp h)
 
 variable {V : S → Type} {ι' : Type} {spec' : OracleSpec ι'}
 

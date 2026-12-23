@@ -67,7 +67,8 @@ theorem pairing_bilinear_masterBound :
   let n : PSort → ℕ := fun | .g₁ => 0 | .g₂ => 0 | .gₜ => 1
   have hn : ∀ s, IsQueryBoundP oa (appendsTo s) (n s) := by
     intro s
-    cases s <;> exact ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩
+    cases s <;> rw [OracleComp.isQueryBoundP_def] <;>
+      exact ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩
   have hd : DegreeLE D tbl := by
     intro s p hp
     cases s <;> simp_all [tbl, D]

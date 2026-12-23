@@ -521,7 +521,7 @@ theorem isQueryBoundP_run_tableRouter (x : D) (pv : (D →ₒ M).QueryCache) :
     fun z _ => ?_).mono le_rfl
   cases E.route x with
   | some q => simp
-  | none => trivial
+  | none => exact isQueryBoundP_pure _ _ _
 
 /-- At a raw input read as no typed point, the router holding its table makes no query to the
 typed oracles. -/
@@ -529,7 +529,8 @@ theorem isQueryBoundP_run_tableRouter_of_route_eq_none {x : D} (hx : E.route x =
     (pv : (D →ₒ M).QueryCache) :
     IsQueryBoundP ((E.tableRouter x).run pv) (fun t => t.isRight) 0 := by
   simp only [tableRouter_apply, StateT.run_mk, hx]
-  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ => trivial
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ =>
+    isQueryBoundP_pure _ _ _
 
 /-- The router holding its table queries the typed oracles only at the point it reads its raw
 input as. -/
