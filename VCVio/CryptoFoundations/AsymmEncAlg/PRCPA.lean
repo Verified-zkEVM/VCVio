@@ -57,9 +57,9 @@ def PR_CPA_RealExperiment [SampleableType M] [SampleableType R]
   let r ← $ᵗ R
   D pk m (pke.encrypt pk m r)
 
-/-- The ideal PR-CPA experiment for the simulator `sim`: generate a key pair, draw a uniform
-message, draw a ciphertext from `sim`, which sees neither, and run the distinguisher on the public
-key, the message and that ciphertext. -/
+/-- The ideal PR-CPA experiment for the simulator `sim`. Generate a key pair, draw a uniform
+message, and draw a ciphertext from `sim`, which sees neither. Then run the distinguisher on the
+public key, the message and that ciphertext. -/
 @[expose]
 def PR_CPA_IdealExperiment [SampleableType M] (sim : ProbComp C)
     (D : pke.PR_CPA_Adversary) : ProbComp Bool := do

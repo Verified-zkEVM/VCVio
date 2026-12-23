@@ -80,8 +80,8 @@ def uniformCiphertext : ProbComp (Ciphertext params encoding) := do
   return { uEncoded := encoding.byteEncodeDUVec (encoding.compressDU uv.1)
            vEncoded := encoding.byteEncodeDV (encoding.compressDV uv.2) }
 
-/-- The real challenge given the key generation noise `x = (ρ, s, e)` and the encryption noise
-`y`: form the key pair, draw a uniform message, encrypt it with `y`, and run `D` on the public
+/-- The real challenge, given the key generation noise `x = (ρ, s, e)` and the encryption noise
+`y`. Form the key pair, draw a uniform message and encrypt it with `y`. Then run `D` on the public
 key, the message and the ciphertext. -/
 @[expose]
 def prChallenge (x : Seed32 × RqVec params.k × RqVec params.k)
@@ -114,8 +114,8 @@ def prEncExpansionReduction (y : RqVec params.k × RqVec params.k × Rq) : ProbC
   (keygenExpansion prims).ideal >>= fun x => prChallenge ring prims D x y
 
 /-- **The reduction to the seeded key problem.** On a sample `(ρ, t̂)`, draw the encryption noise
-with `idealKPKE.encryptNoise` and a uniform message, encrypt the message under `t̂` and the matrix
-expanded from `ρ`, and run `D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the
+with `idealKPKE.encryptNoise` and a uniform message. Encrypt the message under `t̂` and the matrix
+expanded from `ρ`. Then run `D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the
 ciphertext. -/
 @[expose]
 def prKeysReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded ring prims) :=
@@ -126,8 +126,8 @@ def prKeysReduction : LearningWithErrors.Adversary (mlkemMLWEKeysSeeded ring pri
       (encryptCore ring encoding (prims.publicMatrix sample.1) sample.2 r.1 r.2.1 r.2.2 m)
 
 /-- **The reduction to the seeded encryption problem.** On a sample `((ρ, t̂), (u, v))`, draw a
-uniform message, form the ciphertext from `(u, v)` and the message with `ciphertextOfUV`, and run
-`D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the ciphertext. -/
+uniform message and form the ciphertext from `(u, v)` and the message with `ciphertextOfUV`. Then
+run `D` on the public key `⟨ByteEncode_12(t̂), ρ⟩`, the message and the ciphertext. -/
 @[expose]
 def prEncReduction : LearningWithErrors.Adversary (mlkemMLWEEncSeeded ring prims) :=
   fun sample => do
@@ -151,10 +151,10 @@ the simulated challenge. -/
 def prKeygenRestoreReduction (x : Seed32 × RqVec params.k × RqVec params.k) : ProbComp Bool :=
   prSimChallenge ring prims D x
 
-/-- **The PR-CPA bound of K-PKE.** The sum of the advantages of the six reductions of this file
-against the key generation expansion problem, the encryption expansion problem, the seeded key
-problem, the seeded encryption problem, the seeded key problem and the key generation expansion
-problem. -/
+/-- **The PR-CPA bound of K-PKE.** The sum of the advantages of the six reductions of this file.
+Three are against the two expansion problems: two against key generation, one against
+encryption. The other three are against the seeded problems: two against the key problem, one
+against the encryption problem. -/
 @[expose]
 noncomputable def prCpaBound : ℝ≥0∞ :=
   (keygenExpansion prims).advantage (prKeygenExpansionReduction ring prims D) +
