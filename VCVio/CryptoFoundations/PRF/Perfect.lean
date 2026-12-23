@@ -30,28 +30,6 @@ namespace PRFScheme
 
 variable {K D R : Type}
 
-/-- **A perfect PRF has advantage `0`.** If the function `prf.eval k` under a generated key `k` is
-distributed as a uniform function on a finite domain, no distinguisher has an advantage. -/
-theorem prfAdvantage_eq_zero_of_evalDistEq [DecidableEq D] [Finite D] [SampleableType R]
-    [SampleableType (D → R)] (prf : PRFScheme K D R)
-    (h : prf.eval <$> prf.keygen =ᵈ ($ᵗ (D → R) : ProbComp (D → R)))
-    (adversary : PRFAdversary D R) : prf.prfAdvantage adversary = 0 := by
-  let X : (D → R) → ProbComp Bool := fun g =>
-    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable ∅ g))) adversary
-  have hreal : prf.prfRealExperiment adversary =ᵈ ($ᵗ (D → R)) >>= X := by
-    refine EvalDistEq.trans ?_ (h.bind_left X)
-    rw [bind_map_left]
-    refine EvalDistEq.bind_right _ fun k => ?_
-    have himpl : prf.prfRealQueryImpl k =
-        unifFwdAnswerImpl (QueryImpl.ofFn (completeTable ∅ (prf.eval k))) := by
-      ext (n | x) <;> rfl
-    simp only [himpl]
-    rfl
-  have hideal : prfIdealExperiment adversary =ᵈ ($ᵗ (D → R)) >>= X :=
-    EvalDistEq.of_evalDist_eq (evalDist_simulateQ_romImpl_run'_eq_completeTable adversary ∅)
-  rw [prfAdvantage_eq_absDiff, ENNReal.absDiff_eq_zero]
-  exact (hreal.prEvent_eq _).trans (hideal.prEvent_eq _).symm
-
 /-- Compute the real and ideal acceptance probabilities with a single fixed-table runner. -/
 theorem prfAdvantage_eq_absDiff_logged [DecidableEq D] [Finite D]
     [SampleableType R] [SampleableType (D → R)] (prf : PRFScheme K D R)
@@ -104,5 +82,15 @@ theorem agreeOnRestrictions_iff_prfAdvantage_eq_zero [DecidableEq D] [Finite D]
   refine ⟨prf.prfAdvantage_eq_zero_of_agreeOnRestrictions, fun h =>
     agreeOnRestrictions_of_bool _ _ fun p hp => ?_⟩
   simpa only [prfAdvantage_eq_absDiff_logged, ENNReal.absDiff_eq_zero] using h p hp
+
+/-- **A perfect PRF has advantage `0`.** If the function `prf.eval k` under a generated key `k` is
+distributed as a uniform function on a finite domain, no distinguisher has an advantage. -/
+theorem prfAdvantage_eq_zero_of_evalDistEq [DecidableEq D] [Finite D] [SampleableType R]
+    [SampleableType (D → R)] (prf : PRFScheme K D R)
+    (h : prf.eval <$> prf.keygen =ᵈ ($ᵗ (D → R) : ProbComp (D → R)))
+    (adversary : PRFAdversary D R) : prf.prfAdvantage adversary = 0 := by
+  let := Fintype.ofFinite D
+  exact prf.prfAdvantage_eq_zero_of_agreeOnRestrictions (q := Fintype.card D)
+    (fun _ _ => h.map _) adversary (fun _ _ _ => Finset.card_le_univ _)
 
 end PRFScheme
