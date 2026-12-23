@@ -95,12 +95,9 @@ theorem sum_ite_listWeight_ite_eraseIdx (p : S → Bool) (w : S → ℝ≥0) (l 
       listWeight (fun x => if p x then w x else 0) (l.eraseIdx i) else 0) =
         ((l.countP p - 1 : ℕ) : ℝ≥0) * listWeight (fun x => if p x then w x else 0) l := by
   have h := sum_ite_listWeight_eraseIdx p (fun x => if p x then w x else 0) l
-  have hw : (fun x => if p x then (if p x then w x else 0) else 0) =
-      (fun x => if p x then w x else 0) := by grind
-  rw [hw] at h
+  simp only [← ite_and, and_self] at h
   cases hg : l.countP p with
-  | zero =>
-      simpa [hg, listWeight_ite_eq_zero_of_countP_eq_zero p w l hg] using h
+  | zero => simpa [hg, listWeight_ite_eq_zero_of_countP_eq_zero p w l hg] using h
   | succ g =>
       rw [hg] at h
       simpa only [Nat.succ_sub_one, Nat.cast_add, Nat.cast_one, add_mul, one_mul,
@@ -113,9 +110,8 @@ theorem sum_ite_listWeight_not_eraseIdx (p : S → Bool) (w : S → ℝ≥0) (l 
         l.countP p * listWeight (fun x => if !p x then w x else 0) l := by
   rw [← sum_fin_ite_countP]
   refine Finset.sum_congr rfl fun i _ => ?_
-  split
-  · rename_i hi
-    exact listWeight_ite_eraseIdx_of_false (fun x => !p x) w l i i.isLt (by simp [hi])
+  split_ifs with hi
+  · exact listWeight_ite_eraseIdx_of_false (fun x => !p x) w l i i.isLt (by simp [hi])
   · rfl
 
 /-- Separating a finite sum according to a Boolean predicate. -/
@@ -179,31 +175,24 @@ theorem lintegral_listWeight_drawUntil (accept : S → Bool) (w : S → ℝ≥0)
       (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> drawUntil accept r l]) =
         (drawWeight accept w r l : ENNReal) := by
   rintro r l -
+  have hcons (y : S) (mx : ProbComp (List S)) :
+      (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> ((y :: ·) <$> mx)]) =
+        w y + ∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> mx] := by
+    have hmap : listWeight w <$> ((y :: ·) <$> mx) =
+        (fun a : ℝ≥0 => w y + a) <$> (listWeight w <$> mx) := by
+      simp only [Functor.map_map, listWeight_cons]
+    rw [hmap, lintegral_evalDist_map _
+        (f := fun a : ℝ≥0 => w y + a) (g := fun a : ℝ≥0 => (a : ENNReal))
+        (measurable_const.add measurable_id) measurable_coe_nnreal_ennreal]
+    simp only [ENNReal.coe_add]
+    rw [lintegral_add_left measurable_const _, lintegral_const, measure_univ, mul_one]
   induction r, l using drawUntil.induct accept with
-  | case1 => simp
-  | case2 => simp
+  | case1 | case2 => simp
   | case3 r x xs ih =>
-      have hstep (i : Fin (xs.length + 1)) :
-          (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$>
-            (((x :: xs)[(i : ℕ)] :: ·) <$>
-              drawUntil accept (if accept (x :: xs)[(i : ℕ)] then r else r + 1)
-                ((x :: xs).eraseIdx i))]) =
-            (w (x :: xs)[(i : ℕ)] + drawWeight accept w
-              (if accept (x :: xs)[(i : ℕ)] then r else r + 1) ((x :: xs).eraseIdx i) : ℝ≥0) := by
-        have hmap (mx : ProbComp (List S)) :
-            listWeight w <$> (((x :: xs)[(i : ℕ)] :: ·) <$> mx) =
-              (fun a : ℝ≥0 => w (x :: xs)[(i : ℕ)] + a) <$> (listWeight w <$> mx) := by
-          simp only [Functor.map_map, listWeight_cons]
-        have ih := ih i
-        simp only [dite_eq_ite] at ih
-        rw [hmap, lintegral_evalDist_map _
-            (f := fun a : ℝ≥0 => w (x :: xs)[(i : ℕ)] + a) (g := fun a : ℝ≥0 => (a : ENNReal))
-            (measurable_const.add measurable_id) measurable_coe_nnreal_ennreal]
-        simp only [ENNReal.coe_add]
-        rw [lintegral_add_left measurable_const _, lintegral_const, measure_univ, mul_one, ih]
+      simp only [dite_eq_ite] at ih
       rw [drawUntil_cons, map_bind,
         lintegral_evalDist_bind_of_discrete _ _ measurable_coe_nnreal_ennreal]
-      simp only [hstep]
+      simp only [hcons, ih]
       rw [lintegral_evalDist_uniformFin, drawWeight]
       simp
 
@@ -335,8 +324,7 @@ theorem drawWeight_le (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → drawWeight accept w r l ≤ listWeight w l := by
   rintro r l -
   induction r, l using drawUntil.induct accept with
-  | case1 => simp
-  | case2 => simp
+  | case1 | case2 => simp
   | case3 r x xs ih =>
       rw [drawWeight, div_le_iff₀ (by positivity)]
       calc

@@ -132,8 +132,7 @@ theorem drawUntil_map {T : Type} (g : S → T) (accept : T → Bool) (n : ℕ) :
       drawUntil accept r (l.map g) = List.map g <$> drawUntil (accept ∘ g) r l := by
   rintro r l -
   induction r, l using drawUntil.induct (accept ∘ g) with
-  | case1 => simp
-  | case2 => simp
+  | case1 | case2 => simp
   | case3 r x xs ih =>
       rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
         uniformFin_bind_congr (List.length_map g)]
@@ -147,41 +146,44 @@ Success is a property of the pool alone: the loop collects `r` accepting values 
 pool holds that many, and otherwise stops having drained it. A caller can therefore read off from
 the pool, before running the loop, whether it will collect `r` accepting values. -/
 
+/-- A run against a nonempty pool draws at some index, and what follows is a run against the pool
+with that index removed. -/
+theorem mem_support_drawUntil_cons_iff (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
+    {d : List S} :
+    d ∈ support (drawUntil accept (r + 1) (x :: xs)) ↔
+      ∃ i : Fin (xs.length + 1),
+        d = ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) :: d.tail ∧
+          d.tail ∈ support (drawUntil accept
+            (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
+            ((x :: xs).eraseIdx i)) := by
+  simp only [drawUntil_cons, mem_support_bind_iff, support_map, Set.mem_image]
+  exact ⟨fun ⟨i, _, _, h, hd⟩ => ⟨i, by subst hd; exact ⟨rfl, h⟩⟩,
+    fun ⟨i, hd, h⟩ => ⟨i, by simp, _, h, hd.symm⟩⟩
+
+/-- A run draws each pool entry at most once, in some order. -/
+private theorem subperm_of_mem_support_drawUntil (accept : S → Bool) (r : ℕ) (l : List S) :
+    ∀ d ∈ support (drawUntil accept r l), d.Subperm l := by
+  induction r, l using drawUntil.induct accept with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      intro d hd
+      obtain ⟨i, hd, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
+      rw [hd]
+      exact ((List.subperm_cons _).2 (ih i _ hrest)).trans
+        (List.getElem_cons_eraseIdx_perm i.isLt).subperm
+
 /-- Every value that a run draws comes from the pool. -/
 theorem mem_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
-      ∀ y ∈ d, y ∈ l := by
-  rintro r l -
-  induction r, l using drawUntil.induct accept with
-  | case1 => simp
-  | case2 => simp
-  | case3 r x xs ih =>
-      intro d hd y hy
-      rw [drawUntil_cons, mem_support_bind_iff] at hd
-      obtain ⟨i, -, hd⟩ := hd
-      rw [support_map] at hd
-      obtain ⟨rest, hrest, rfl⟩ := hd
-      rcases List.mem_cons.mp hy with rfl | hy
-      · exact List.getElem_mem _
-      · exact List.mem_of_mem_eraseIdx (ih i rest hrest y hy)
+      ∀ y ∈ d, y ∈ l :=
+  fun r l _ d hd _ hy => (subperm_of_mem_support_drawUntil accept r l d hd).subset hy
 
 /-- A run on a pool without duplicates draws no value twice. -/
 theorem nodup_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → l.Nodup → ∀ d ∈ support (drawUntil accept r l),
-      d.Nodup := by
-  rintro r l -
-  induction r, l using drawUntil.induct accept with
-  | case1 => simp
-  | case2 => simp
-  | case3 r x xs ih =>
-      intro hnd d hd
-      rw [drawUntil_cons, mem_support_bind_iff] at hd
-      obtain ⟨i, -, hd⟩ := hd
-      rw [support_map] at hd
-      obtain ⟨rest, hrest, rfl⟩ := hd
-      exact List.nodup_cons.mpr ⟨fun hmem => List.getElem_notMem_eraseIdx hnd _
-        (mem_of_mem_support_drawUntil accept _ _ _ rfl rest hrest _ hmem),
-        ih i (hnd.eraseIdx i) rest hrest⟩
+      d.Nodup := fun r l _ hnd d hd =>
+  have ⟨_, hperm, hsub⟩ := subperm_of_mem_support_drawUntil accept r l d hd
+  hperm.nodup_iff.mp (hsub.nodup hnd)
 
 /-- The loop collects `min r (accepting values in the pool)` of them: it stops either because it
 has enough or because the pool ran out. -/
@@ -190,16 +192,13 @@ theorem countP_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
       d.countP accept = min r (l.countP accept) := by
   rintro r l -
   induction r, l using drawUntil.induct accept with
-  | case1 => simp
-  | case2 => simp
+  | case1 | case2 => simp
   | case3 r x xs ih =>
       intro d hd
-      rw [drawUntil_cons, mem_support_bind_iff] at hd
-      obtain ⟨i, -, hd⟩ := hd
-      rw [support_map] at hd
-      obtain ⟨rest, hrest, rfl⟩ := hd
-      have hcount := ih i rest hrest
+      obtain ⟨i, hd, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
+      have hcount := ih i _ hrest
       have hi : (i : ℕ) < (x :: xs).length := i.isLt
+      rw [hd]
       cases hacc : accept (x :: xs)[(i : ℕ)] with
       | false => grind [List.countP_eraseIdx_of_neg hi hacc]
       | true => grind [List.countP_eraseIdx_of_pos hi hacc]

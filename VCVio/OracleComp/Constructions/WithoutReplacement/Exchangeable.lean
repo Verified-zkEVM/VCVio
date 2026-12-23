@@ -114,20 +114,6 @@ private theorem evalDist_cons_map_of_ne {y z : S} (hyz : y ≠ z) (mx : ProbComp
   evalDist_singleton_eq_zero (by simp [hyz])
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
-/-- A run against a nonempty pool draws at some index, and what follows is a run against the pool
-with that index removed. -/
-theorem mem_support_drawUntil_cons_iff (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
-    {d : List S} :
-    d ∈ support (drawUntil accept (r + 1) (x :: xs)) ↔
-      ∃ i : Fin (xs.length + 1),
-        d = ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) :: d.tail ∧
-          d.tail ∈ support (drawUntil accept
-            (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
-            ((x :: xs).eraseIdx i)) := by
-  rw [drawUntil_cons, mem_support_bind_iff]
-  grind
-
-omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 theorem ne_nil_of_mem_support_drawUntil_cons (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
     {d : List S} (hd : d ∈ support (drawUntil accept (r + 1) (x :: xs))) : d ≠ [] := by
   obtain ⟨i, hi, -⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
@@ -152,8 +138,7 @@ theorem evalDist_drawUntil_apply (accept : S → Bool) (n : ℕ) :
         𝒟[drawUntil accept r l] {d} = ((n.descFactorial d.length : ℕ) : ℝ≥0∞)⁻¹ := by
   rintro r l rfl
   induction r, l using drawUntil.induct accept with
-  | case1 => simp +contextual
-  | case2 => simp +contextual
+  | case1 | case2 => simp +contextual
   | case3 r x xs ih =>
       intro hnd d hd
       obtain ⟨i₀, hi₀, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
@@ -173,13 +158,14 @@ theorem evalDist_drawUntil_apply (accept : S → Bool) (n : ℕ) :
 Every draw is uniform over what is left, so the order the pool was presented in is invisible.
 `support_drawUntil_congr` says the reachable outcomes are the same for two nodup pools with the
 same values, and with `evalDist_drawUntil_apply` that upgrades to `evalDist_drawUntil_congr`: the
-whole law is a function of the pool's set of values. -/
+whole law is a function of the pool's set of values. The support statement is the identity case of
+`map_mem_support_drawUntil`, which relates two nodup pools matched by a permutation and is used
+again for relabelling below. -/
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 private theorem mem_eraseIdx_iff_of_nodup {l : List S} (hnd : l.Nodup) {i : ℕ}
     (hi : i < l.length) {y : S} : y ∈ l.eraseIdx i ↔ y ∈ l ∧ y ≠ l[i] := by
-  have := (List.getElem_cons_eraseIdx_perm hi).mem_iff (a := y)
-  grind [List.getElem_notMem_eraseIdx hnd hi]
+  classical rw [← hnd.erase_getElem i hi, hnd.mem_erase_iff, and_comm]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Relabelling the pool relabels its runs. Stated between two pools because the sub-pool a run
@@ -192,21 +178,18 @@ theorem map_mem_support_drawUntil (accept : S → Bool) (σ : Equiv.Perm S) (n :
           d.map σ ∈ support (drawUntil accept r l') := by
   rintro r l l' rfl
   induction r, l using drawUntil.induct (fun y => accept (σ y)) generalizing l' with
-  | case1 => simp
-  | case2 => simp +contextual
+  | case1 | case2 => simp +contextual
   | case3 r x xs ih =>
       intro hl' hnd hnd' hcorr d hd
       obtain ⟨x', xs', rfl⟩ := List.exists_cons_of_length_eq_add_one hl'
       obtain ⟨i, hdeq, hrest⟩ := (mem_support_drawUntil_cons_iff _ r x xs).mp hd
       obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem ((hcorr _).mp (List.getElem_mem i.isLt))
-      refine (mem_support_drawUntil_cons_iff accept r x' xs').mpr ⟨⟨j, hj⟩, ?_, ?_⟩
-      · rw [hdeq, List.map_cons, List.tail_cons]
-        congr 1
-        exact hjeq.symm
-      · rw [hdeq, List.map_cons, List.tail_cons, hjeq]
-        refine ih i _ (by grind) (hnd.eraseIdx _) (hnd'.eraseIdx _) (fun y => ?_) _ hrest
-        rw [mem_eraseIdx_iff_of_nodup hnd i.isLt, mem_eraseIdx_iff_of_nodup hnd' hj, hjeq, hcorr y,
-          Ne, Ne, σ.injective.eq_iff]
+      rw [hdeq, List.map_cons, ← hjeq]
+      refine (mem_support_drawUntil_cons_iff accept r x' xs').mpr ⟨⟨j, hj⟩, rfl, ?_⟩
+      rw [List.tail_cons, hjeq]
+      refine ih i _ (by grind) (hnd.eraseIdx _) (hnd'.eraseIdx _) (fun y => ?_) _ hrest
+      rw [mem_eraseIdx_iff_of_nodup hnd i.isLt, mem_eraseIdx_iff_of_nodup hnd' hj, hjeq, hcorr y,
+        Ne, Ne, σ.injective.eq_iff]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Two nodup pools holding the same values admit the same runs. -/
@@ -225,7 +208,6 @@ theorem evalDist_drawUntil_congr [Countable S] (accept : S → Bool) (n : ℕ) (
     (hl : l.length = n) (hl' : l'.length = n) (hnd : l.Nodup) (hnd' : l'.Nodup)
     (hmem : ∀ y, y ∈ l ↔ y ∈ l') :
     𝒟[drawUntil accept r l] = 𝒟[drawUntil accept r l'] := by
-  classical
   have hsupp := support_drawUntil_congr accept n r l l' hl hl' hnd hnd' hmem
   refine Measure.ext_of_singleton fun d => ?_
   by_cases hd : d ∈ support (drawUntil accept r l)
@@ -313,15 +295,13 @@ theorem lintegral_sum_map_drawUntil [DecidableEq S] (accept : S → Bool) (r : �
     (hnd : l.Nodup) (g : S → ℝ≥0∞) :
     ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil accept r l]
       = ∑ x ∈ l.toFinset, g x * 𝒟[drawUntil accept r l] {d | x ∈ d} := by
-  classical
   have hpt : ∀ d ∈ support (drawUntil accept r l),
       (d.map g).sum = ∑ x ∈ l.toFinset, (if x ∈ d then g x else 0) := by
     intro d hd
     have hsub : ∀ y ∈ d, y ∈ l := mem_of_mem_support_drawUntil accept l.length r l rfl d hd
     have hdn : d.Nodup := nodup_of_mem_support_drawUntil accept l.length r l rfl hnd d hd
     rw [← Finset.sum_filter, show l.toFinset.filter (fun x => x ∈ d) = d.toFinset from
-      Finset.ext fun x => by
-        simpa using hsub x]
+      Finset.ext fun x => by simpa using hsub x]
     exact (List.sum_toFinset g hdn).symm
   rw [lintegral_evalDist_congr_of_support _ hpt,
     lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
@@ -336,7 +316,6 @@ theorem sum_evalDist_mem_drawUntil [DecidableEq S] (accept : S → Bool) (r : �
     (hnd : l.Nodup) :
     ∑ x ∈ l.toFinset, 𝒟[drawUntil accept r l] {d | x ∈ d}
       = NegHypergeom.expectedDraws l.length (l.countP accept) r := by
-  classical
   have h := lintegral_sum_map_drawUntil accept r l hnd (fun _ => (1 : ℝ≥0∞))
   simp only [one_mul] at h
   rw [← h, lintegral_evalDist_congr_of_support (f := fun d : List S =>
@@ -351,15 +330,13 @@ theorem sum_evalDist_mem_drawUntil_accept [DecidableEq S] (accept : S → Bool) 
     (l : List S) (hnd : l.Nodup) :
     ∑ x ∈ l.toFinset.filter (fun x => accept x), 𝒟[drawUntil accept r l] {d | x ∈ d}
       = ((min r (l.countP accept) : ℕ) : ℝ≥0∞) := by
-  classical
   have hg := lintegral_sum_map_drawUntil accept r l hnd (fun x => if accept x then 1 else 0)
   rw [Finset.sum_filter]
   simp only [ite_mul, one_mul, zero_mul] at hg
   rw [← hg, lintegral_evalDist_congr_of_support _ (fun d hd => ?_), lintegral_const,
     (isProbabilityMeasure_evalDist_drawUntil accept l.length r l rfl).measure_univ, mul_one]
-  rw [← countP_of_mem_support_drawUntil accept l.length r l rfl d hd, List.countP_eq_sum_map,
-    Nat.cast_list_sum, List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun x _ => by simp)
+  rw [← countP_of_mem_support_drawUntil accept l.length r l rfl d hd]
+  simp [List.countP_eq_sum_map, Nat.cast_list_sum, Function.comp_def]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 private theorem card_filter_toFinset [DecidableEq S] (l : List S) (hnd : l.Nodup) (p : S → Bool) :
