@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedBirthday
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
@@ -34,6 +34,17 @@ example {α : Type} (p : OracleComp (unifSpec + hash) α) (q : ℕ)
       (q.choose 2 : ℝ≥0∞) / (8 : ℕ) :=
   prEvent_romImpl_collision_le_choose (by simp) p q fun _ hz =>
     enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle h hz
+
+-- The polynomial exists even when no finite enumeration of the addresses is available.
+example {α : Type} (p : OracleComp (unifSpec + hash) α) :
+    Pr{let z ← (simulateQ hash.romImpl p).run ∅}[CacheHasCollision z.2] ≤
+      (Polynomial.hasseDeriv 2 (occupiedPolynomial p)).eval 1 / (8 : ℕ) :=
+  prEvent_romImpl_collision_le_hasseDeriv p
+
+example (p : OracleComp (unifSpec + ofFn (fun i : ℕ => Fin (i + 1))) Unit) :
+    (Polynomial.derivative (occupiedPolynomial p)).eval 1 =
+      expectedNewQueryCharge p ∅ (fun _ => 1) := by
+  rw [← occupiedPolynomialFrom_empty, derivative_occupiedPolynomialFrom]
 
 /-- The same address twice. -/
 def readTwice : OracleComp hash (Fin 8) := do
