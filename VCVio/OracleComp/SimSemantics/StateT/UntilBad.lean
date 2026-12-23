@@ -71,8 +71,6 @@ the domination bound.
 
 ## Main statements
 
-- `QueryImpl.prEvent_bind_le_or_bad_of_dominated`: if one computation dominates another off a bad
-  event, the same random continuation after both keeps the complement form of the bound.
 - `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_map_and_not_bad_le`: an event of the first
   run, conjoined with a non-bad final state, has at most the mass of the event in the second run.
 - `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`: its complement form.
@@ -147,8 +145,8 @@ private lemma prEvent_le_prEvent_or_of_not_and_not_le {β γ : Type} (mx : ProbC
 through `φ`, have on every event at most the mass of `my`. Run the same continuation `F` after both,
 at `φ x` after `mx`. An event of the result after `my` then has at most the probability of the same
 event, or `bad`, after `mx`. The bound uses that a `ProbComp` continuation never fails. -/
-theorem prEvent_bind_le_or_bad_of_dominated {β γ δ : Type} (mx : ProbComp β) (my : ProbComp γ)
-    (φ : β → γ) (bad : β → Prop)
+private lemma prEvent_bind_le_or_bad_of_dominated {β γ δ : Type} (mx : ProbComp β)
+    (my : ProbComp γ) (φ : β → γ) (bad : β → Prop)
     (h : ∀ Q : γ → Prop, Pr{let x ← mx}[Q (φ x) ∧ ¬bad x] ≤ Pr{let y ← my}[Q y])
     (F : γ → ProbComp δ) (P : δ → Prop) :
     Pr{let y ← my; let z ← F y}[P z] ≤ Pr{let x ← mx; let z ← F (φ x)}[P z ∨ bad x] := by
