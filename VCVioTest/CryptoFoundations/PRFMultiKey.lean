@@ -65,10 +65,13 @@ example (i : Fin 2) (d : Bool) :
       (·.isRight) 0 := by
   simp [PRFScheme.functionQuery]
 
+/-- A family with no instances has no advantage. -/
 example (prf : PRFScheme Bool Bool Bool)
     (A : PRFScheme.PRFAdversary (Fin 0 × Bool) Bool) :
     (prf.multiKey (Fin 0)).prfAdvantage A = 0 := by
-  exact le_antisymm (by simpa using prf.multiKey_advantage_le_sum A) bot_le
+  have h := prf.firstUse_advantage_le_sum A (PRFScheme.usesNames_card A)
+  rw [prf.prfAdvantage_multiKey]
+  exact le_antisymm (by simpa using h) bot_le
 
 /-- A key is a whole Boolean truth table. One uniform key gives exactly the ideal law. -/
 noncomputable def tables : PRFScheme (Bool → Bool) Bool Bool where
@@ -92,9 +95,23 @@ def readBoth : OracleComp (PRFScheme.PRFOracleSpec (Fin 2 × Bool) Bool) Bool :=
 example : (tables.multiKey (Fin 2)).prfAdvantage readBoth = 0 := by
   have h : readBoth.IsQueryBoundP (·.isRight) 3 := by
     simp [readBoth, PRFScheme.functionQuery]
+  rw [tables.prfAdvantage_multiKey]
   apply le_antisymm _ bot_le
-  simpa using tables.multiKey_advantage_le_mul readBoth (ε := 0) h
+  simpa using tables.firstUse_advantage_le_mul readBoth (ε := 0) (PRFScheme.usesNames_card _) h
     (fun _ _ => (tables_perfect _).le)
+
+/-- Read one instance out of a hundred. -/
+def readOne : OracleComp (PRFScheme.PRFOracleSpec (Fin 100 × Bool) Bool) Bool :=
+  PRFScheme.functionQuery (42, true)
+
+/-- The loss for a finite family is the number of instances read, here one of a hundred. -/
+example (prf : PRFScheme Bool Bool Bool) :
+    (prf.multiKey (Fin 100)).prfAdvantage readOne ≤
+      prf.prfAdvantage (prf.firstUseStep readOne 0) := by
+  have h : PRFScheme.UsesNames readOne 1 := by
+    simp [readOne, PRFScheme.functionQuery, PRFScheme.UsesNames, PRFScheme.recordName]
+  rw [prf.prfAdvantage_multiKey]
+  simpa using prf.firstUse_advantage_le_sum readOne h
 
 /-- Pick the second name from the first reply, then return to the original name. -/
 def adaptive : OracleComp (PRFScheme.PRFOracleSpec (ℕ × ℕ) Bool) Bool := do

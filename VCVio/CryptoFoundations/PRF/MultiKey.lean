@@ -26,7 +26,8 @@ names after it.
 
 For a family of `m` keys fixed in advance this is the multi-oracle family of Bellare, Canetti and
 Krawczyk [BCK96], whose Lemma 3.3 bounds the advantage by `m` times that of one key. Here the
-number of names used takes the place of `m`.
+number of names used takes the place of `m`, and a finite family is a special case
+(`PRFScheme.prfAdvantage_multiKey`).
 
 ## Main definitions
 
@@ -39,7 +40,7 @@ number of names used takes the place of `m`.
 
 * `PRFScheme.firstUse_advantage_le_sum`: the advantage is at most the sum over the names used.
 * `PRFScheme.firstUseStep_bound`: each reduction keeps the budget of candidate calls.
-* `PRFScheme.evalDist_firstUseReal`: for finitely many names the real world is that of
+* `PRFScheme.prfAdvantage_multiKey`: for finitely many names the advantage is that of
   `PRFScheme.multiKey`, which draws every key in advance.
 -/
 
@@ -547,35 +548,12 @@ theorem usesNames_card (A : PRFAdversary (N × D) R) (s : Finset N := ∅) :
 
 end Finite
 
-variable {n : ℕ} (A : PRFAdversary (Fin n × D) R)
-
-/-- Challenge the name at position `i` in order of first use. -/
-def multiKeyStep (i : Fin n) : PRFAdversary D R :=
-  prf.firstUseStep A i
-
-/-- The reduction preserves the candidate-call cap, including repeated inputs. -/
-theorem multiKeyStep_bound (i : Fin n) {q : ℕ} (h : A.IsQueryBoundP (·.isRight) q) :
-    (prf.multiKeyStep A i).IsQueryBoundP (·.isRight) q :=
-  prf.firstUseStep_bound A i h
-
-/-- The advantage against a finite family is at most the sum of the single-key advantages
-of the reductions in order of first use. The empty family has advantage zero. -/
-theorem multiKey_advantage_le_sum :
-    (prf.multiKey (Fin n)).prfAdvantage A ≤
-      ∑ i : Fin n, prf.prfAdvantage (prf.multiKeyStep A i) := by
-  have h : UsesNames A n := by simpa using usesNames_card A
-  unfold prfAdvantage
-  rw [← prf.evalDist_firstUseReal A]
-  exact prf.firstUse_advantage_le_sum A h
-
-/-- The loss is at most the family size times a common bound on the named reductions. -/
-theorem multiKey_advantage_le_mul {q : ℕ} {ε : ℝ≥0∞}
-    (h : A.IsQueryBoundP (·.isRight) q)
-    (hs : ∀ i : Fin n, (prf.multiKeyStep A i).IsQueryBoundP (·.isRight) q →
-      prf.prfAdvantage (prf.multiKeyStep A i) ≤ ε) :
-    (prf.multiKey (Fin n)).prfAdvantage A ≤ n * ε := by
-  refine (prf.multiKey_advantage_le_sum A).trans ?_
-  simpa using Finset.sum_le_sum (s := Finset.univ) fun i _ =>
-    hs i (prf.multiKeyStep_bound A i h)
+/-- The advantage against a finite family with all keys drawn first is the first-use advantage,
+so `firstUse_advantage_le_sum` bounds it by the names the reader uses, and `usesNames_card` by
+the size of the family. -/
+theorem prfAdvantage_multiKey [Fintype N] (A : PRFAdversary (N × D) R) :
+    (prf.multiKey N).prfAdvantage A = prf.firstUseAdvantage A := by
+  rw [firstUseAdvantage, evalDist_firstUseReal]
+  rfl
 
 end PRFScheme
