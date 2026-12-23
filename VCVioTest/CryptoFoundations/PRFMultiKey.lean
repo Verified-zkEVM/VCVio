@@ -18,7 +18,7 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 `prfAdvantage` of the product scheme. On the product domain `Fin 2 × Bool`, a function query is
 one query to the candidate function and is not bounded by zero queries. The hybrid bound
 also gives zero advantage for two independent uniform truth tables and a reader with
-repeated queries.
+repeated queries. A reader on natural numbers uses two names in three calls.
 -/
 
 public section
@@ -94,6 +94,38 @@ example : (tables.multiKey (Fin 2)).prfAdvantage readBoth = 0 := by
     simp [readBoth, PRFScheme.functionQuery]
   apply le_antisymm _ bot_le
   simpa using tables.multiKey_advantage_le_mul readBoth (ε := 0) h
-    (fun B _ => (tables_perfect B).le)
+    (fun _ _ => (tables_perfect _).le)
+
+/-- Pick the second name from the first reply, then return to the original name. -/
+def adaptive : OracleComp (PRFScheme.PRFOracleSpec (ℕ × ℕ) Bool) Bool := do
+  let a ← PRFScheme.functionQuery (R := Bool) (0, 10)
+  let _ ← PRFScheme.functionQuery (R := Bool) ((if a then 7 else 8), 20)
+  let b ← PRFScheme.functionQuery (R := Bool) (0, 10)
+  return a == b
+
+theorem adaptive_names : PRFScheme.UsesNames adaptive 2 := by
+  simp [adaptive, PRFScheme.functionQuery, PRFScheme.UsesNames, PRFScheme.recordName]
+
+example : ¬ PRFScheme.UsesNames adaptive 1 := by
+  simp [adaptive, PRFScheme.functionQuery, PRFScheme.UsesNames, PRFScheme.recordName]
+
+theorem adaptive_calls : adaptive.IsQueryBoundP (·.isRight) 3 := by
+  simp [adaptive, PRFScheme.functionQuery]
+
+example (prf : PRFScheme ℕ ℕ Bool) (j : ℕ) :
+    (prf.firstUseStep adaptive j).IsQueryBoundP (·.isRight) 3 :=
+  prf.firstUseStep_bound adaptive j adaptive_calls
+
+example (prf : PRFScheme ℕ ℕ Bool) :
+    prf.firstUseAdvantage adaptive ≤
+      ∑ i : Fin 2, prf.prfAdvantage (prf.firstUseStep adaptive i) :=
+  prf.firstUse_advantage_le_sum adaptive adaptive_names
+
+example (prf : PRFScheme ℕ ℕ Bool) :
+    prf.firstUseAdvantage
+      (pure true : OracleComp (PRFScheme.PRFOracleSpec (ℕ × ℕ) Bool) Bool) = 0 := by
+  have h : PRFScheme.UsesNames (N := ℕ) (D := ℕ) (R := Bool) (pure true) 0 := by
+    simp [PRFScheme.UsesNames]
+  exact le_antisymm (by simpa using prf.firstUse_advantage_le_sum _ h) bot_le
 
 end PRFMultiKeyTest

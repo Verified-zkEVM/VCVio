@@ -231,11 +231,21 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 
 ### Independent PRF instances
 
-`PRFScheme.multiKey` models independently generated keys. For finite domains,
-`multiKey_advantage_le_sum` replaces the instances one at a time. Each `multiKeyStep`
-forwards only the selected instance's calls. `multiKeyStep_bound` preserves the candidate
-budget. Generating the other tables eagerly can be expensive. Check the reduction's running
-time separately before using it in an asymptotic claim.
+Import `VCVio.CryptoFoundations.PRF.MultiKey` for a reader that queries pairs of names and
+inputs. `PRFScheme.firstUseReal` draws a key when the reader first uses a name and keeps it for
+later calls. Names and inputs can range over infinite types. Use `UsesNames A n` for a cap on
+distinct names at every prefix. It follows from a public-call budget by
+`usesNames_of_isQueryBoundP`, or from a finite set of permitted names by `usesNames_of_set`.
+
+`firstUse_advantage_le_sum` uses one `firstUseStep` per position in order of first use.
+For example, the sequence of names 7, 4, 7 uses two positions and makes three calls. Step zero
+forwards both calls to name 7. `firstUseStep_bound` preserves the original candidate-call cap.
+`firstUse_advantage_le_mul` takes a common bound on these particular reductions.
+
+For a family indexed by `Fin n`, `evalDist_firstUseReal` identifies this experiment with the
+real experiment of `PRFScheme.multiKey`. Apply `multiKey_advantage_le_sum` or
+`multiKey_advantage_le_mul` directly. No sampler for a table of functions is needed.
+Check the running time separately before making an asymptotic claim.
 
 ### KEM–DEM hybrid composition
 
