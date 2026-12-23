@@ -14,11 +14,15 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 This file packages the implicit-rejection primitive `J` as a PRF scheme and presents ML-KEM
 through the generic Fujisaki–Okamoto construction.
 
-A complete IND-CCA theorem additionally requires a concrete K-PKE correctness bound, a step from
-the seed-expanded K-PKE to the ideal K-PKE of `MLKEM/SecurityINDCPA.lean` (whose one-time and
-`q`-query IND-CPA advantages are bounded by the Module-LWE problems of `MLKEM/SecurityMLWE.lean`
-through named reductions), and a Fujisaki–Okamoto bound whose error terms use nonnegative types.
-Those ingredients are not consequences of the interface packaging provided here.
+A complete IND-CCA theorem additionally requires a concrete K-PKE correctness bound and a
+Fujisaki–Okamoto bound whose error terms use nonnegative types. The IND-CPA ingredients on the
+K-PKE side are separate modules, neither of which follows from the interface packaging provided
+here:
+
+* `MLKEM/SecurityINDCPA.lean` and `MLKEM/SecurityMLWE.lean` bound the one-time and `q`-query
+  IND-CPA advantages of the ideal K-PKE by Module-LWE problems through named reductions;
+* `MLKEM/SecurityExpansion.lean` bounds the IND-CPA advantage of the seed-expanded K-PKE by those
+  reductions and by two seed-expansion problems (`KPKE.IND_CPA_OneTime_Advantage_le`).
 
 ## References
 
