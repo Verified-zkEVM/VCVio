@@ -290,6 +290,73 @@ the run has no entry for the query. Then
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
 
+## What can a bounded reader observe?
+
+`OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables
+on every set of at most `q` distinct keys. Replies can depend in type on their keys.
+`OracleComp.ReadsAtMost q p` counts distinct keys in each supported execution
+from an empty cache, for **every** fixed table. Private draws are unrestricted.
+A repeat appears again in the ordered log and costs no extra distinct key.
+
+`OracleComp.agreeOnRestrictions_iff_loggedRun` identifies this criterion with equality
+in law of the result, ordered log and populated cache for every bounded adaptive reader.
+The proof fixes one transcript. Its probability depends only on what the table says at
+the keys in that transcript. In the opposite direction a fixed batch can read any small
+restriction. Even Boolean tests suffice by `OracleComp.agreeOnRestrictions_of_bool`.
+The cache records the answers seen so far. The theorem makes no claim about the
+conditional law of unseen entries.
+
+Use `ReadsAtMost.bind_of_remaining` to split the budget after a prefix.
+For each supported prefix and suffix on the same fixed table, add the distinct
+prefix keys to `newQueryKeys` of the suffix from the returned cache. A reread
+is free even across this boundary. `ReadsAtMost.bind` adds two constant budgets.
+Its proof uses `ReadsAtMost.of_cache` to replay a suffix against a completed table.
+
+For the finite PRF experiment, use
+`PRFScheme.agreeOnRestrictions_iff_prfAdvantage_eq_zero`. This is an exact criterion
+for zero advantage at a given budget. At the size of the whole domain, every reader
+satisfies the budget. Restricting two equal table laws then gives the unrestricted
+theorem `PRFScheme.prfAdvantage_eq_zero_of_evalDistEq`.
+
+Replacing equality by a bound on each fixed
+restriction needs a separate argument. In
+[the regression example](../../VCVioTest/BoundedObservation.lean) every fixed pair
+has total variation distance at most one quarter, while choosing the second key
+from the first reply gives distance one half.
+
+If a reader can exceed the budget, use `AgreeOnRestrictions.withinBudget`.
+Every event restricted to logs with at most `q` keys still has the same mass.
+The complement has equal probability under both sources by `AgreeOnRestrictions.overflow`.
+For any public view, `AgreeOnRestrictions.measureETVDist_le_overflow` bounds total
+variation by the probability of reading more than `q` keys under the second source alone.
+
+For an occasional extra read, use
+`PRFScheme.prfAdvantage_le_occupiedTail`. It bounds advantage by the sum of
+the ideal coefficients above the restriction budget. Compute this sum by
+`occupiedTailFrom_eq_rat` on small programs. The
+[parity reader](../../VCVioTest/ObservationTail.lean) uses three keys on half
+its runs. Its bound is 1/2 and its actual advantage is 1/4.
+
+### Sharing physical replies
+
+`OracleComp.RandomOracleRouting.sharedLens` sends logical request `a` to
+`address a` and extracts `field a` from the reply. To check a layout, consider all
+projections **together** at each physical address.
+`OracleComp.RandomOracleRouting.balanced_iff_agreeOnRestrictions` proves that the
+per-address permutation test is necessary and sufficient under finite uniform sampling.
+`OracleComp.RandomOracleRouting.Balanced.evalDistEq_run'_shared` then compares the
+client outputs under the two lazy oracles, each started with an empty cache.
+The physical and logical logs can differ.
+
+For small finite tables, rewrite by
+`OracleComp.RandomOracleRouting.balanced_iff_card_filter_eq` and use `decide`.
+This counts how many physical replies realize each assignment at each address.
+Two names for a single bit pass the test at one key and fail at two.
+The same projection at separate addresses passes at two keys.
+As a third example, a pair of bits and their parity
+can serve any two distinct logical reads from one cell. All three reads reveal the parity
+constraint.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
