@@ -30,7 +30,8 @@ namespace Fischlin
   ((↑(2 ^ b - j.val) : ℝ≥0∞) / ↑(2 ^ b)) ^ t -
     ((↑(2 ^ b - (j.val + 1)) : ℝ≥0∞) / ↑(2 ^ b)) ^ t
 
-/-- The score of one fresh repetition, weighted by its exact probability. -/
+/-- For a nonempty search, the generating polynomial of the minimum of `t` uniform
+`b`-bit scores. The positive challenge count is automatic in the signing experiment. -/
 @[expose] noncomputable def scorePolynomial (b t : ℕ) : ℝ≥0∞[X] :=
   (PFunctor.ofArity (fun j : Fin (2 ^ b) => j.val)).countWith (minimumMass b t)
 
@@ -103,35 +104,13 @@ theorem acceptance_eq_massThrough [DecidableEq Stmt] [DecidableEq Commit] [Decid
   have hrel : rel pk sk = true := hr.gen_sound pk sk hpksk
   simp only
   refine bind_mass_of_constant _ _ _ (fun commits hcommits => ?_)
-  -- Each commitment lies in the support of `σ.commit pk sk`.
-  have hci : ∀ i, (commits i) ∈ support (σ.commit pk sk) :=
-    fun i => mem_support_mOfFn ρ _ commits hcommits i
-  -- The challenge list is non-empty, so the search always returns a verified triple.
-  have hcs : (FinEnum.toList Chal) ≠ [] := by
-    have : (default : Chal) ∈ FinEnum.toList Chal := FinEnum.mem_toList _
-    intro h; rw [h] at this; exact absurd this (by simp)
   simp only [prEvent_norm]
   let draw := fun i : Fin ρ =>
     fischlinUnifSearch (b := b) σ pk sk (commits i).2 (FinEnum.toList Chal) none
   refine Eq.trans (prEvent_congr_of_support (Fin.mOfFn ρ draw) _
     (fun bs => ∑ i, (score (bs i)).val ≤ S) ?_) ?_
   · intro bs hbs
-    have hbsi : ∀ i, (bs i) ∈
-        support (fischlinUnifSearch σ pk sk (commits i).2 (FinEnum.toList Chal) none) :=
-      fun i => mem_support_mOfFn ρ _ bs hbs i
-    have hall : ((List.finRange ρ).all fun i =>
-        match bs i with
-        | some (ω, resp, _) => σ.verify pk (commits i).1 ω resp
-        | none => σ.verify pk (commits i).1 default default) = true := by
-      rw [List.all_eq_true]
-      intro i _
-      obtain ⟨hsome, hver⟩ := fischlinUnifSearch_match_verify σ hc pk sk hrel (commits i).1
-        (commits i).2 (hci i) (FinEnum.toList Chal) hcs (bs i) (hbsi i)
-      cases hbi : bs i with
-      | none => rw [hbi] at hsome; simp at hsome
-      | some t =>
-          obtain ⟨ω, resp, h⟩ := t
-          simpa using hver ω resp h hbi
+    have hall := search_all_verified σ ρ b hc pk sk hrel commits hcommits bs hbs
     rw [Bool.and_eq_true, decide_eq_true_eq]
     erw [and_iff_right hall]
     have step : (fun (acc : ℕ) (i : Fin ρ) => acc +
@@ -144,7 +123,7 @@ theorem acceptance_eq_massThrough [DecidableEq Stmt] [DecidableEq Commit] [Decid
       (fun _ => minimumMass b (FinEnum.card Chal))
       (fun i j => by
         simpa [draw, FinEnum.toList] using
-          score_eq σ b pk sk (commits i).2 (FinEnum.toList Chal) hcs j) S
+          score_eq σ b pk sk (commits i).2 (FinEnum.toList Chal) challenges_nonempty j) S
     simpa [scorePolynomial] using h
 
 end Fischlin

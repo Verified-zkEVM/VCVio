@@ -1216,6 +1216,35 @@ private lemma fischlinUnifSearch_match_verify
       (fun ω' resp' h' heq => by simp at heq) ho
   exact verify_of_perfectlyComplete σ hc pk sk hrel pc sc hpc ω resp hresp
 
+private theorem challenges_nonempty [FinEnum Chal] [Inhabited Chal] :
+    FinEnum.toList Chal ≠ [] := by
+  have h := FinEnum.mem_toList (default : Chal)
+  exact List.ne_nil_of_mem h
+
+/-- On every honest outcome, all the individual transcripts pass. Only the total
+score test can reject. -/
+private theorem search_all_verified [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
+    (hc : σ.PerfectlyComplete) (pk : Stmt) (sk : Wit) (hrel : rel pk sk = true)
+    (commits : Fin ρ → Commit × PrvState)
+    (hcommits : commits ∈ support (Fin.mOfFn ρ fun _ => σ.commit pk sk))
+    (bs : Fin ρ → Option (Chal × Resp × Fin (2 ^ b)))
+    (hbs : bs ∈ support (Fin.mOfFn ρ fun i =>
+      fischlinUnifSearch σ pk sk (commits i).2 (FinEnum.toList Chal) none)) :
+    ((List.finRange ρ).all fun i =>
+      match bs i with
+      | some (ω, resp, _) => σ.verify pk (commits i).1 ω resp
+      | none => σ.verify pk (commits i).1 default default) = true := by
+  rw [List.all_eq_true]
+  intro i _
+  obtain ⟨hsome, hver⟩ := fischlinUnifSearch_match_verify σ hc pk sk hrel (commits i).1
+    (commits i).2 (mem_support_mOfFn ρ _ commits hcommits i)
+    (FinEnum.toList Chal) challenges_nonempty (bs i) (mem_support_mOfFn ρ _ bs hbs i)
+  cases hbi : bs i with
+  | none => rw [hbi] at hsome; simp at hsome
+  | some t =>
+      obtain ⟨ω, resp, h⟩ := t
+      simpa using hver ω resp h hbi
+
 /-- **B2 (probability bound).** The model game rejects with probability at most
 `completenessError ρ b S (FinEnum.card Chal)`.
 
@@ -1234,13 +1263,6 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
   have hrel : rel pk sk = true := hr.gen_sound pk sk hpksk
   simp only
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ (fun commits hcommits => ?_)
-  -- Each commitment lies in the support of `σ.commit pk sk`.
-  have hci : ∀ i, (commits i) ∈ support (σ.commit pk sk) :=
-    fun i => mem_support_mOfFn ρ _ commits hcommits i
-  -- The challenge list is non-empty, so the search always returns a verified triple.
-  have hcs : (FinEnum.toList Chal) ≠ [] := by
-    have : (default : Chal) ∈ FinEnum.toList Chal := FinEnum.mem_toList _
-    intro h; rw [h] at this; exact absurd this (by simp)
   -- Per-coordinate minimum-hash contribution.
   set minH : (Fin ρ → Option (Chal × Resp × Fin (2 ^ b))) → Fin ρ → ℕ :=
     fun bs i => match bs i with | some (_, _, h) => h.val | none => 0 with hminH
@@ -1251,22 +1273,7 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
   refine le_trans (prEvent_mono_of_support _ _ (fun bs => S < ∑ i, minH bs i)
     (fun bs hbs hfalse => ?_)) ?_
   · -- On the support, `allVerified = true`, so a `false` verdict means `S < hashSum`.
-    have hbsi : ∀ i, (bs i) ∈
-        support (fischlinUnifSearch σ pk sk (commits i).2 (FinEnum.toList Chal) none) :=
-      fun i => mem_support_mOfFn ρ _ bs hbs i
-    have hall : ((List.finRange ρ).all fun i =>
-        match bs i with
-        | some (ω, resp, _) => σ.verify pk (commits i).1 ω resp
-        | none => σ.verify pk (commits i).1 default default) = true := by
-      rw [List.all_eq_true]
-      intro i _
-      obtain ⟨hsome, hver⟩ := fischlinUnifSearch_match_verify σ hc pk sk hrel (commits i).1
-        (commits i).2 (hci i) (FinEnum.toList Chal) hcs (bs i) (hbsi i)
-      cases hbi : bs i with
-      | none => rw [hbi] at hsome; simp at hsome
-      | some t =>
-          obtain ⟨ω, resp, h⟩ := t
-          simpa using hver ω resp h hbi
+    have hall := search_all_verified σ ρ b hc pk sk hrel commits hcommits bs hbs
     -- The verdict is `false`, and `allVerified = true`, hence the hash sum exceeds `S`.
     simp only [hall, Bool.true_and, decide_eq_false_iff_not, not_le] at hfalse
     rw [foldl_add_finRange_eq_sum (minH bs)] at hfalse
