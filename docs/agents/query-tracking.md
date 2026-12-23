@@ -80,6 +80,12 @@ uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
 
+`OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
+queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
+queries and lifted computations of `spec`, for any lawful monad with a lawful lift. The signing and
+tagging runs of the chosen-message games are instances; `SignatureAlg/SigningOracle.lean` states the equations for
+`SignatureAlg.runWithSigningOracle`.
+
 A reduction that guesses which query is the bad one uses
 `OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
 a computation with a total query bound `q`, the probability that some logged query satisfies an

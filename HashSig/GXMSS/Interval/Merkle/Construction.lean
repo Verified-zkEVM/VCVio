@@ -5,7 +5,7 @@ Authors: Matthias Meijers
 -/
 
 module
-public import HashSig.GXMSS.Interval.Merkle.Basic
+public import HashSig.GXMSS.Interval.FrontierCount
 public import VCVio.EvalDist.IndepProductMeasure
 
 /-!
@@ -33,21 +33,31 @@ instance Subtree.FrontierNode.isEmpty_full (h : ℕ) :
     obtain ⟨⟨subtreeHeight, subtreeIndex⟩, hfrontier⟩ := node
     exact Subtree.full_not_isInactiveFrontier h subtreeHeight.val subtreeIndex.val hfrontier
 
-/-- Draw one uniform digest for each frontier node. -/
-@[expose] noncomputable def sampleFillers (I : Interval h) (H : Type) [SampleableType H] :
+/-- Draw one uniform digest for each frontier node, in the order of `Subtree.frontierNodes`. -/
+@[expose] def sampleFillers (I : Interval h) (H : Type) [SampleableType H] :
     ProbComp (Fillers I H) :=
-  Fintype.mPi (fun _ : Subtree.FrontierNode I => $ᵗ H)
+  @FinEnum.mPi _ _ _ _ (Subtree.FrontierNode.finEnum I) fun _ => $ᵗ H
+
+/-- The digests of `sampleFillers` are independent and uniform: their distribution is the
+product over the frontier nodes of the distribution of `$ᵗ H`. -/
+theorem evalDist_sampleFillers_eq_pi (I : Interval h) (H : Type) [SampleableType H]
+    [MeasurableSpace H] :
+    𝒟[sampleFillers I H] = MeasureTheory.Measure.pi fun _ : Subtree.FrontierNode I => 𝒟[$ᵗ H] :=
+  letI := Subtree.FrontierNode.finEnum I
+  FinEnum.evalDist_mPi _
 
 /-- The sampled fillers are uniform over all assignments of digests to frontier nodes. -/
 theorem evalDist_sampleFillers (I : Interval h) (H : Type) [SampleableType H]
     [MeasurableSpace H] [MeasurableSingletonClass H] :
     𝒟[sampleFillers I H] = ProbabilityTheory.uniformOn Set.univ :=
-  evalDist_mPi_const_uniform ($ᵗ H) SampleableType.evalDist_uniformSample
+  letI := Subtree.FrontierNode.finEnum I
+  FinEnum.evalDist_mPi_const_uniform ($ᵗ H) SampleableType.evalDist_uniformSample
 
 /-- The full interval has no frontier node, so `sampleFillers` draws nothing. -/
 theorem sampleFillers_full (h : ℕ) (H : Type) [SampleableType H] :
     sampleFillers (Interval.full h) H = pure isEmptyElim :=
-  Fintype.mPi_of_isEmpty _
+  letI := Subtree.FrontierNode.finEnum (Interval.full h)
+  FinEnum.mPi_of_isEmpty _
 
 /-- The mixed tree's natural-index leaf adapter. A leaf covered by a larger inactive subtree
 may retain its ordinary endpoint hash; the ancestor filler replaces that subtree's result. -/
