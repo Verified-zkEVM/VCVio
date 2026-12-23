@@ -864,15 +864,16 @@ end annotated
 
 variable [SampleableType R]
 
-/-- **The decryption bad event.** Fix a key pair whose decryption fails on every plaintext with
-probability at most `δk` over the coins, and let the scheme be `γ`-spread. Then `badRun` returns
-`true` with probability at most `(qH + qP) * δk + qV * γ`. -/
+/-- **The decryption bad event.** Fix a key pair for which decryption fails on every plaintext with
+probability at most `δk` over the coins, and every ciphertext of a plaintext occurs with
+probability at most `γ`. Then `badRun` returns `true` with probability at most
+`(qH + qP) * δk + qV * γ`. -/
 theorem prEvent_badRun_le (qH qP qV : ℕ)
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (hq : OW_PCVA_Adversary.MakesAtMostQueries adversary qH qP qV) {δk γ : ℝ≥0∞}
     (ks : PK × SK) (msg : M)
     (hδ : ∀ m, Pr{let r ← $ᵗ R}[pke.decrypt ks.2 (pke.encrypt ks.1 m r) ≠ some m] ≤ δk)
-    (hγ : pke.gammaSpread γ) :
+    (hγ : ∀ m c, Pr{let r ← $ᵗ R}[pke.encrypt ks.1 m r = c] ≤ γ) :
     Pr{let b ← badRun pke adversary ks msg}[b = true] ≤ (qH + qP) * δk + qV * γ := by
   classical
   let := Fintype.ofFinite R
@@ -880,7 +881,7 @@ theorem prEvent_badRun_le (qH qP qV : ℕ)
     refine le_trans (le_of_eq ?_) (hδ m)
     rw [SampleableType.prEvent_uniformSample, Nat.card_eq_fintype_card, badSet]
   have hγ' : ∀ m c, ((preSet pke ks.1 m c).card : ℝ≥0∞) / Nat.card R ≤ γ := fun m c => by
-    refine le_trans (le_of_eq ?_) (hγ ks.1 m c)
+    refine le_trans (le_of_eq ?_) (hγ m c)
     rw [SampleableType.prEvent_uniformSample, Nat.card_eq_fintype_card, preSet]
   set W := (simulateQ annH (annProg pke adversary ks msg)).run (∅, false, 0) with hW
   have hlen : ∀ z ∈ support W, z.1.2.1.length ≤ qH + qP ∧ z.1.2.2.length ≤ qV := by
@@ -942,11 +943,11 @@ theorem OW_PCVA_Advantage_le (qH qP qV : ℕ)
   calc ∫⁻ ks, Pr{let msg ← $ᵗ M; let b ← badRun pke adversary ks msg}[b = true] ∂𝒟[pke.keygen]
       ≤ ∫⁻ ks, ((qH + qP) * (⨆ m : M, Pr{let r ← $ᵗ R}[
           pke.decrypt ks.2 (pke.encrypt ks.1 m r) ≠ some m]) + qV * γ) ∂𝒟[pke.keygen] := by
-        refine lintegral_mono fun ks => ?_
+        refine lintegral_mono_ae ((evalDist_ae_mem_support pke.keygen).mono fun ks hks => ?_)
         let : MeasurableSpace M := ⊤
         rw [prEvent_bind_of_discrete]
         refine (lintegral_mono fun msg => prEvent_badRun_le pke qH qP qV adversary hq ks msg
-          (fun m => le_iSup_of_le m le_rfl) hγ).trans ?_
+          (fun m => le_iSup_of_le m le_rfl) (hγ ks hks)).trans ?_
         rw [lintegral_const]
         exact mul_le_of_le_one_right' (evalDist_apply_univ_le_one _)
     _ = (qH + qP) * ∫⁻ ks, (⨆ m : M, Pr{let r ← $ᵗ R}[

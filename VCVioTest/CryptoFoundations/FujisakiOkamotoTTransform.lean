@@ -24,19 +24,25 @@ open OracleComp OracleSpec ENNReal
 
 namespace FujisakiOkamotoTTransformTest
 
-/-- Identity encryption of a bit beside a uniform pad of four values. -/
+/-- Encryption of a bit as itself beside a uniform pad of four values. The public key `false`, which
+key generation never outputs, drops the pad. -/
 @[expose, simps]
-def padPKE : AsymmEncAlg.ExplicitCoins ProbComp Bool Unit Unit (Fin 4) (Bool × Fin 4) where
-  keygen := pure ((), ())
-  encrypt _ msg r := (msg, r)
+def padPKE : AsymmEncAlg.ExplicitCoins ProbComp Bool Bool Unit (Fin 4) (Bool × Fin 4) where
+  keygen := pure (true, ())
+  encrypt pk msg r := (msg, if pk then r else 0)
   decrypt _ c := some c.1
 
 lemma padPKE_deltaCorrect : padPKE.deltaCorrect 0 := by
   simp [AsymmEncAlg.ExplicitCoins.deltaCorrect]
 
+/-- The bound fails at the key `false`, so this needs `gammaSpread` to range over generated keys. -/
 lemma padPKE_gammaSpread : padPKE.gammaSpread (1 / 4) := by
-  rintro - msg ⟨m, c⟩
+  rintro ks hks msg ⟨m, c⟩
+  obtain rfl : ks = (true, ()) := by simpa using hks
   by_cases h : msg = m <;> simp [h, Finset.filter_eq']
+
+example : Pr{let r ← $ᵗ Fin 4}[padPKE.encrypt false true r = (true, 0)] = 1 := by
+  simp [ENNReal.div_self]
 
 /-- The T transform of `padPKE`. -/
 abbrev padTT := TTransform (m := OracleComp (TTransform.oracleSpec Bool (Fin 4))) padPKE
