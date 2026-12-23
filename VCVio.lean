@@ -372,6 +372,7 @@ public import VCVio.CryptoFoundations.SignatureAlg.Routed
 public import VCVio.CryptoFoundations.SignatureAlg.SigningHazard
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView.Encoding
+public import VCVio.CryptoFoundations.SignatureAlg.Stateful
 public import VCVio.CryptoFoundations.SignatureAlg.Tagged
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
 public import VCVio.CryptoFoundations.SignatureAlg.TranscriptCongr
