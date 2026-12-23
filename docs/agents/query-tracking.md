@@ -37,6 +37,13 @@ stopping-time argument used when an adaptive prefix and a transcript-dependent s
 lazy random function. Protocol-specific files should instantiate this theorem rather than copy its
 cache/log induction.
 
+For a cache with `k` entries, `n` misses create `n * k + n.choose 2` potential
+collision pairs. `OracleComp.cachePairs_add` splits this count at any phase
+boundary. The suffix starts with all entries added by the prefix.
+`OracleComp.cachePairs_succ` isolates the first miss for the ordinary and
+multi-checkpoint Merkle recurrences. Both identities hold for each run, even
+when later queries depend on earlier replies.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under
