@@ -6,6 +6,7 @@ public import VCVioTest.AdaptiveTrialCount
 public import VCVioTest.Algorithms.Hash
 public import VCVioTest.AnswerTapeAdaptedUnion
 public import VCVioTest.Asymptotics.Negligible
+public import VCVioTest.BoundedObservation
 public import VCVioTest.CacheReplay
 public import VCVioTest.CachedPointsBound
 public import VCVioTest.CompensatedState
@@ -146,6 +147,7 @@ public import VCVioTest.ModuleAPI.Counting
 public import VCVioTest.ModuleAPI.Heap
 public import VCVioTest.ModuleAPI.QueryImpl
 public import VCVioTest.MonadProbability
+public import VCVioTest.ObservationBind
 public import VCVioTest.OccupiedPolynomial
 public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
