@@ -10,9 +10,9 @@ public import LatticeCrypto.MLKEM.SecurityINDCPA
 /-!
 # IND-CPA security of the seed-expanded K-PKE
 
-`MLKEM.KPKE.asExplicitCoins` is the K-PKE of FIPS 203 Algorithms 13 and 14: key generation expands
-a uniform seed `d` into the matrix seed `ρ` and the noise seed `σ` with `G`, the matrix is
-`SampleNTT(ρ)`, the secret and error vectors are `PRF_η₁(σ, ·)` outputs, and encryption derives
+`MLKEM.KPKE.asExplicitCoins` is the K-PKE of FIPS 203 Algorithms 13 and 14. Key generation expands
+a uniform seed `d` into the matrix seed `ρ` and the noise seed `σ` with `G`. The matrix is
+`SampleNTT(ρ)`, and the secret and error vectors are `PRF_η₁(σ, ·)` outputs. Encryption derives
 the ephemeral secret and the errors from its coins with PRF_η₁ and PRF_η₂. This file bounds
 its one-time IND-CPA advantage by the advantages of two Module-LWE reductions and of two
 distinguishers against the seed expansion.
@@ -33,8 +33,9 @@ adversary `KPKE.relabelAdversary`. The three hops are one-time IND-CPA advantage
 Boolean biases, so the bound is `2 * (...)` over the advantages of the four problems.
 
 No property of `ring`, `encoding` or `prims` is assumed. The bound says nothing when a problem is
-easy: for instance, a `prims` whose `prfEta1` is constant makes `keygenExpansion` trivially
-distinguishable, and its advantage then absorbs the whole bound.
+easy. For instance, if `prims.prfEta1` is constant, the real `s` and `e` of `keygenExpansion` are
+constant while the ideal ones are drawn from CBD. That problem is then easy to distinguish, and
+its advantage absorbs the whole bound.
 
 ## Main definitions
 
@@ -64,8 +65,8 @@ open OracleComp ENNReal
 
 namespace MLKEM
 
-/-- A seed expansion problem over the sample type `S`: `real` computes a sample from seeds as
-the standard does, and `ideal` draws it directly from the distribution the security proof wants. -/
+/-- A seed expansion problem over the sample type `S`. `real` computes a sample from seeds as the
+standard does, and `ideal` draws it directly from the distribution the security proof wants. -/
 structure ExpansionProblem (S : Type) where
   /-- The sample computed from uniform seeds. -/
   real : ProbComp S
@@ -149,9 +150,9 @@ adversary against the concrete K-PKE on the public key `⟨t̂, ρ⟩` for the p
 
 variable (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (concreteKPKE ring prims))
 
-/-- The challenge phase shared by the three games: given the key generation noise `x = (ρ, s, e)`
-and the encryption noise `y`, draw the hidden bit, give the adversary the public key, encrypt the
-chosen message with `y`, and return whether the adversary guessed the bit. -/
+/-- The challenge phase shared by the three games, given the key generation noise `x = (ρ, s, e)`
+and the encryption noise `y`. It draws the hidden bit, gives the adversary the public key, encrypts
+the chosen message with `y`, and returns whether the adversary guessed the bit. -/
 @[expose] def hybridChallenge (x : Seed32 × RqVec params.k × RqVec params.k)
     (y : RqVec params.k × RqVec params.k × Rq) : ProbComp Bool := do
   let keys := keygenCore ring encoding (prims.publicMatrix x.1) x.2.1 x.2.2
@@ -200,9 +201,9 @@ theorem evalDist_IND_CPA_OneTime_Game_eq_hybridGame_real :
       keygenExpansion, encExpansion, encrypt, bind_assoc, pure_bind]
   · congr 1
 
-/-- The game with the ideal key generation noise and the ideal encryption noise has the
+/-- With the ideal key generation noise and the ideal encryption noise, the game has the
 distribution of the one-time IND-CPA game of `sourcedKPKE` at the matrix source
-`prims.publicMatrix`, played by the relabelled adversary. -/
+`prims.publicMatrix`. The relabelled adversary plays that game. -/
 theorem evalDist_hybridGame_ideal_eq_IND_CPA_OneTime_Game :
     𝒟[hybridGame ring prims adv (keygenExpansion prims).ideal (encExpansion prims).ideal] =
       𝒟[AsymmEncAlg.IND_CPA_OneTime_Game (relabelAdversary ring prims adv)
@@ -244,12 +245,12 @@ theorem boolDist_hybridGame_enc :
 
 /-! ## The bound -/
 
-/-- **One-time IND-CPA security of the seed-expanded K-PKE.** For every parameter record,
-transform operations `ring`, encoding and primitive bundle `prims`, the one-time IND-CPA advantage
-of every adversary against the concrete K-PKE is at most twice the sum of four advantages: the
-`mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded` advantages of the two reductions of
-`sourcedKPKE` applied to the relabelled adversary, and the advantages of
-`keygenExpansionReduction` and `encExpansionReduction` against the two expansion problems. -/
+/-- **One-time IND-CPA security of the seed-expanded K-PKE.** For every parameter record, `ring`,
+encoding and `prims`, the one-time IND-CPA advantage of every adversary against the concrete K-PKE
+is at most twice the sum of four advantages. Two are the `mlkemMLWEKeysSeeded` and
+`mlkemMLWEEncSeeded` advantages of the two reductions of `sourcedKPKE` applied to the relabelled
+adversary. The other two are the advantages of `keygenExpansionReduction` and
+`encExpansionReduction` against the two expansion problems. -/
 theorem IND_CPA_OneTime_Advantage_le :
     AsymmEncAlg.IND_CPA_OneTime_Advantage (concreteKPKE ring prims) ProbCompRuntime.probComp adv ≤
       2 * LearningWithErrors.advantage (mlkemMLWEKeysSeeded ring prims)

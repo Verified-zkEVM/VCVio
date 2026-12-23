@@ -155,14 +155,14 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
 - `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
 - `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
-  noise for any public matrix source (`mlkemMLWEKeysOf`, `mlkemMLWEEncOf`), their uniform-matrix
-  cases `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), their seed-expanded cases
-  `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`, the sampler `cbdVec`,
-  and their supports are contained in the reference supports by
+  noise for any public matrix source (`mlkemMLWEKeysOf`, `mlkemMLWEEncOf`). Their uniform-matrix
+  cases are `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), and their
+  seed-expanded cases are `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`. The file also defines the
+  sampler `cbdVec`. The supports are contained in the reference supports by
   `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
 - `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the K-PKE `sourcedKPKE` for any public matrix source
-  and the ideal K-PKE `idealKPKE` (uniform public matrix, CBD noise, built on the `KPKE` cores),
-  their one-time IND-CPA bounds (`sourcedKPKE.IND_CPA_OneTime_Advantage_le`,
+  and the ideal K-PKE `idealKPKE` (uniform public matrix, CBD noise, built on the `KPKE` cores).
+  It proves their one-time IND-CPA bounds (`sourcedKPKE.IND_CPA_OneTime_Advantage_le`,
   `idealKPKE.IND_CPA_OneTime_Advantage_le`) by the Module-LWE advantages of two named reductions,
   and their `q`-query bounds over the step adversaries. Each complete path of
   `idealKPKE.keysReductionOpen` makes four queries and each complete path of

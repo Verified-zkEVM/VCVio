@@ -14,9 +14,9 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Exact
 /-!
 # IND-CPA security of the K-PKE with a sourced public matrix
 
-This file defines the K-PKE of `sourcedKPKE`, a variant of the public-key encryption component of
-ML-KEM (FIPS 203 Algorithms 13 and 14) in which the public matrix `Â` is `matrix p` for a public
-value `p` drawn uniformly from a type `Pub`, and the secret and noise vectors are drawn from CBD_η
+This file defines the K-PKE `sourcedKPKE`, a variant of the public-key encryption component of
+ML-KEM (FIPS 203 Algorithms 13 and 14). Its public matrix `Â` is `matrix p` for a public value `p`
+drawn uniformly from a type `Pub`, and its secret and noise vectors are drawn from CBD_η
 directly. FIPS 203 expands the matrix from a seed with SampleNTT and derives the noise from seeds
 with PRF_η. The ideal K-PKE `idealKPKE` is the case `Pub = TqMatrix` with `matrix = id`: the
 matrix is uniform and part of the public key. The scheme calls the key relation `KPKE.keygenCore`
@@ -120,9 +120,9 @@ Algorithm 14 sampled directly instead of derived from seeds. -/
   let e2 ← Concrete.cbdSample params.eta2
   return (y, e1, e2)
 
-/-- **The K-PKE with a sourced public matrix.** Key generation samples a public value `p` from
-`Pub` uniformly and the secret and error vectors `s` and `e` from `cbdVec params.eta1`, and applies
-`KPKE.keygenCore` to the matrix `matrix p`; the public key is `p` with the serialized vector
+/-- **The K-PKE with a sourced public matrix.** Key generation samples a uniform public value `p`
+from `Pub` and the secret and error vectors `s` and `e` from `cbdVec params.eta1`. It applies
+`KPKE.keygenCore` to the matrix `matrix p`, and the public key is `p` with the serialized vector
 `t̂ = matrix p ∘ NTT(s) + NTT(e)`. Encryption decodes `t̂`, samples the noise with
 `idealKPKE.encryptNoise`, and applies `KPKE.encryptCore` to `matrix p`. Decryption is
 `KPKE.decrypt`. This is K-PKE (FIPS 203 Algorithms 13 to 15) with the matrix obtained from a
@@ -145,7 +145,7 @@ from seeds. -/
   decrypt := fun sk c => return some (KPKE.decrypt ring encoding sk c)
 
 /-- **The ideal K-PKE.** Key generation samples a uniform matrix `Â` and the secret and error
-vectors `s` and `e` from `cbdVec params.eta1`, and applies `KPKE.keygenCore`; the public key is
+vectors `s` and `e` from `cbdVec params.eta1`, and applies `KPKE.keygenCore`. The public key is
 `Â` with the serialized vector `t̂ = Â ∘ NTT(s) + NTT(e)`. This is `sourcedKPKE` with the uniform
 matrix itself as the public value. -/
 @[expose] def idealKPKE :
@@ -155,9 +155,9 @@ matrix itself as the public value. -/
 
 namespace sourcedKPKE
 
-/-- The challenge phase of `keysReduction` for the hidden bit `b`, in any monad: give the
-adversary the public key `pk`, draw the encryption noise with `noise`, encrypt the chosen message
-as `sourcedKPKE` does, and return whether the adversary guessed `b`. -/
+/-- The challenge phase of `keysReduction` for the hidden bit `b`, in any monad. It gives the
+adversary the public key `pk`, draws the encryption noise with `noise`, encrypts the chosen
+message as `sourcedKPKE` does, and returns whether the adversary guessed `b`. -/
 @[expose] def keysReductionChallenge {m : Type → Type} [Monad m] {State Pub : Type}
     (matrix : Pub → TqMatrix params.k params.k)
     (chooseMessages : Pub × encoding.EncodedTHat → m (Message × Message × State))
@@ -183,10 +183,10 @@ as `sourcedKPKE` does, and return whether the adversary guessed `b`. -/
   keysReductionChallenge params ring encoding matrix chooseMessages noise distinguish
     (sample.1, encoding.byteEncode12Vec sample.2) b
 
-/-- The body of `encReduction`, in any monad: on a sample `((p, t̂), (u, v))`, draw the hidden
-bit with `coin`, give the adversary the public key `(p, ByteEncode_12(t̂))`, form the challenge
-ciphertext from `(u, v)` and the chosen message with `KPKE.ciphertextOfUV`, and return whether
-the adversary guessed the bit. -/
+/-- The body of `encReduction`, in any monad. On a sample `((p, t̂), (u, v))` it draws the hidden
+bit with `coin` and gives the adversary the public key `(p, ByteEncode_12(t̂))`. It then forms the
+challenge ciphertext from `(u, v)` and the chosen message with `KPKE.ciphertextOfUV`, and returns
+whether the adversary guessed the bit. -/
 @[expose] def encReductionBody {m : Type → Type} [Monad m] {State Pub : Type}
     (chooseMessages : Pub × encoding.EncodedTHat → m (Message × Message × State))
     (coin : m Bool) (distinguish : State → KPKE.Ciphertext params encoding → m Bool)
@@ -198,9 +198,10 @@ the adversary guessed the bit. -/
   return (b == b')
 
 /-- **The reduction to the key problem.** On a sample `(p, t̂)` of `mlkemMLWEKeysOf`, draw a
-hidden bit, give the adversary the public key `(p, ByteEncode_12(t̂))`, encrypt the chosen message
-as `sourcedKPKE` does, and return whether the adversary guessed the bit (`keysReductionBody`). On
-real samples this is the one-time IND-CPA game; on uniform samples `t̂` is uniform. -/
+hidden bit and give the adversary the public key `(p, ByteEncode_12(t̂))`. Then encrypt the chosen
+message as `sourcedKPKE` does, and return whether the adversary guessed the bit
+(`keysReductionBody`). On real samples this is the one-time IND-CPA game; on uniform samples `t̂`
+is uniform. -/
 @[expose] def keysReduction {Pub : Type} [SampleableType Pub]
     (matrix : Pub → TqMatrix params.k params.k)
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (sourcedKPKE params ring encoding matrix)) :
@@ -209,11 +210,11 @@ real samples this is the one-time IND-CPA game; on uniform samples `t̂` is unif
     (idealKPKE.encryptNoise params) adv.distinguish sample
 
 /-- **The reduction to the encryption problem.** On a sample `((p, t̂), (u, v))` of
-`mlkemMLWEEncOf`, draw a hidden bit, give the adversary the public key `(p, ByteEncode_12(t̂))`,
-form the challenge ciphertext from `(u, v)` and the chosen message with `KPKE.ciphertextOfUV`,
-and return whether the adversary guessed the bit (`encReductionBody`). On real samples this is
-the one-time IND-CPA game with `t̂` uniform; on uniform samples the ciphertext does not depend on
-the message. -/
+`mlkemMLWEEncOf`, draw a hidden bit and give the adversary the public key `(p, ByteEncode_12(t̂))`.
+Then form the challenge ciphertext from `(u, v)` and the chosen message with
+`KPKE.ciphertextOfUV`, and return whether the adversary guessed the bit (`encReductionBody`). On
+real samples this is the one-time IND-CPA game with `t̂` uniform; on uniform samples the
+ciphertext does not depend on the message. -/
 @[expose] def encReduction {Pub : Type} [SampleableType Pub]
     (matrix : Pub → TqMatrix params.k params.k)
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (sourcedKPKE params ring encoding matrix)) :
@@ -292,8 +293,8 @@ theorem evalDist_randomExperiment_keysReduction_eq_realExperiment_encReduction :
   refine evalDist_bind_congr _ _ _ fun p => evalDist_bind_congr _ _ _ fun tHat => ?_
   exact OracleComp.evalDist_bind_bind_swap _ _ _
 
-/-- In the random experiment of `encReduction` against `mlkemMLWEEncOf` the hidden bit is guessed
-with probability one half: the second ciphertext component is formed from `v + μ` with `v`
+/-- In the random experiment of `encReduction` against `mlkemMLWEEncOf`, the hidden bit is guessed
+with probability one half. The second ciphertext component is formed from `v + μ` with `v`
 uniform, which is uniform whatever the message. -/
 theorem evalDist_randomExperiment_encReduction_apply_true :
     𝒟[LearningWithErrors.randomExperiment (mlkemMLWEEncOf params ring matrix)
@@ -360,10 +361,11 @@ theorem evalDist_randomExperiment_encReduction_apply_true :
 /-! ## The bound -/
 
 /-- **One-time IND-CPA security of the K-PKE with a sourced public matrix.** For every parameter
-record, transform operations `ring`, encoding `encoding` and matrix source `matrix`, the one-time
-IND-CPA advantage of every adversary against `sourcedKPKE` is at most twice the `mlkemMLWEKeysOf`
-advantage of `keysReduction` plus twice the `mlkemMLWEEncOf` advantage of `encReduction`. The
-factor two comes from the Boolean bias of the game, which is twice the textbook advantage. -/
+record, `ring`, `encoding` and matrix source `matrix`, the one-time IND-CPA advantage of every
+adversary against `sourcedKPKE` is at most the sum of two terms. They are twice the
+`mlkemMLWEKeysOf` advantage of `keysReduction` and twice the `mlkemMLWEEncOf` advantage of
+`encReduction`. The factor two comes from the Boolean bias of the game, which is twice the
+textbook advantage. -/
 theorem IND_CPA_OneTime_Advantage_le :
     AsymmEncAlg.IND_CPA_OneTime_Advantage (sourcedKPKE params ring encoding matrix)
         ProbCompRuntime.probComp adv ≤
@@ -402,11 +404,12 @@ theorem IND_CPA_OneTime_Advantage_le :
         exact MeasureTheory.Measure.boolBias_le_add_two_mul_boolDist _ _
     _ = _ := by rw [hrandom, zero_add, add_comm]
 
-/-- **IND-CPA security of the K-PKE with a sourced public matrix against `q` queries.** An
-adversary making at most `q` challenge queries has IND-CPA advantage at most the sum over `k < q`
-of twice the `mlkemMLWEKeysOf` advantage plus twice the `mlkemMLWEEncOf` advantage of the two
-reductions applied to the step adversary `AsymmEncAlg.IND_CPA_stepAdversary adversary k`. A step
-adversary whose run stops before its `k`-th query submits the default message twice. -/
+/-- **IND-CPA security of the K-PKE with a sourced public matrix against `q` queries.** For an
+adversary making at most `q` challenge queries, the IND-CPA advantage is at most a sum over
+`k < q`. Each summand is twice the `mlkemMLWEKeysOf` advantage plus twice the `mlkemMLWEEncOf`
+advantage of the two reductions applied to the step adversary
+`AsymmEncAlg.IND_CPA_stepAdversary adversary k`. A step adversary whose run stops before its
+`k`-th query submits the default message twice. -/
 theorem IND_CPA_Advantage_le_sum
     (adversary : (sourcedKPKE params ring encoding matrix).IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :
@@ -446,7 +449,7 @@ identity matrix source. -/
 
 /-- **One-time IND-CPA security of the ideal K-PKE.** The one-time IND-CPA advantage of every
 adversary against `idealKPKE` is at most twice the `mlkemMLWEKeys` advantage of `keysReduction`
-plus twice the `mlkemMLWEEnc` advantage of `encReduction`, from
+plus twice the `mlkemMLWEEnc` advantage of `encReduction`. This is
 `sourcedKPKE.IND_CPA_OneTime_Advantage_le` at the identity matrix source. -/
 theorem IND_CPA_OneTime_Advantage_le
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (idealKPKE params ring encoding)) :
@@ -457,10 +460,10 @@ theorem IND_CPA_OneTime_Advantage_le
   sourcedKPKE.IND_CPA_OneTime_Advantage_le params ring encoding (Pub := TqMatrix params.k params.k)
     id adv
 
-/-- **IND-CPA security of the ideal K-PKE against `q` queries.** An adversary making at most `q`
-challenge queries has IND-CPA advantage at most the sum over `k < q` of twice the
-`mlkemMLWEKeys` advantage plus twice the `mlkemMLWEEnc` advantage of the two reductions applied to
-the step adversary `AsymmEncAlg.IND_CPA_stepAdversary adversary k`. -/
+/-- **IND-CPA security of the ideal K-PKE against `q` queries.** For an adversary making at most
+`q` challenge queries, the IND-CPA advantage is at most a sum over `k < q`. Each summand is twice
+the `mlkemMLWEKeys` advantage plus twice the `mlkemMLWEEnc` advantage of the two reductions
+applied to the step adversary `AsymmEncAlg.IND_CPA_stepAdversary adversary k`. -/
 theorem IND_CPA_Advantage_le_sum
     (adversary : (idealKPKE params ring encoding).IND_CPA_Adversary) (q : ℕ)
     (hq : adversary.MakesAtMostQueries q) :
