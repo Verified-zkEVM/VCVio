@@ -224,6 +224,22 @@ the second Hasse derivative at one by the lower bound on reply counts.
 For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
 by weighting final caches with their probabilities.
 
+Use `occupiedPolynomialFrom p c` to count the new cells populated by `p` from
+cache `c`. A return contributes one. A hit uses the stored reply, while a miss
+contributes a factor of `X` when all replies give the same continuation polynomial
+in the updated cache. A test on a private draw gives a weighted sum of the two branches
+by `occupiedPolynomialFrom_branch`.
+
+At a bind, use `coeff_occupiedPolynomialFrom_bind` for an arbitrary continuation.
+If the suffix has a common polynomial **from the cache it receives** at every
+reachable prefix result, use `occupiedPolynomialFrom_bind_of_constant` to multiply.
+Then `hasseDeriv_two_occupiedPolynomialFrom_bind_of_constant` adds the expected
+pairs within each phase and the product of their mean increments. In the
+[three-call example](../../VCVioTest/OccupiedPolynomial.lean) the first phase
+reads one cell and the second reads both. The cost polynomial is `X²`.
+A private coin choosing this program or no reads gives `(1 + X²) / 2` and
+a collision bound of one sixteenth for eight replies.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
