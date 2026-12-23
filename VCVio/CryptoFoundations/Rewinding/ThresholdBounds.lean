@@ -32,9 +32,7 @@ theorem acceptRate_eq_sum {R : Type} [Fintype R] [DecidableEq R] {C : R → Type
     (f : ((r : R) → C r) → Bool) :
     acceptRate f = (∑ c, if f c then (1 : ℝ≥0∞) else 0) /
       Fintype.card ((r : R) → C r) := by
-  rw [acceptRate]
-  congr 1
-  simp only [← Finset.sum_boole]
+  rw [acceptRate, Finset.sum_boole]
 
 /-- Acceptance of a complete vector is the average acceptance rate of its first-coordinate
 sections. -/
@@ -44,22 +42,13 @@ theorem acceptRate_cons {n : ℕ} {C : Fin (n + 1) → Type}
     acceptRate f = (∑ c : C 0, acceptRate (fun q => f (Fin.cons c q))) /
       Fintype.card (C 0) := by
   classical
-  simp only [acceptRate_eq_sum]
   have hcard := Fintype.card_congr (Fin.consEquiv C)
   rw [Fintype.card_prod] at hcard
-  have hsum : (∑ q : (i : Fin (n + 1)) → C i, if f q then (1 : ℝ≥0∞) else 0) =
-      ∑ c : C 0, ∑ q : (i : Fin n) → C i.succ,
-        if f (Fin.cons c q) then (1 : ℝ≥0∞) else 0 := by
-    calc
-      _ = ∑ cq : C 0 × ((i : Fin n) → C i.succ),
-          if f (Fin.cons cq.1 cq.2) then (1 : ℝ≥0∞) else 0 :=
-        (Fintype.sum_equiv (Fin.consEquiv C) _ _ (fun _ => rfl)).symm
-      _ = _ := Fintype.sum_prod_type _
-  rw [hsum, ← hcard, Nat.cast_mul]
-  simp only [div_eq_mul_inv]
-  rw [ENNReal.mul_inv (Or.inr (by finiteness)) (Or.inl (by finiteness)),
-    ← Finset.sum_mul]
-  ring
+  simp only [acceptRate_eq_sum, div_eq_mul_inv]
+  rw [← (Fin.consEquiv C).sum_comp, Fintype.sum_prod_type, ← hcard, Nat.cast_mul,
+    ENNReal.mul_inv (Or.inr (by finiteness)) (Or.inl (by finiteness)), ← Finset.sum_mul,
+    mul_comm (_⁻¹), mul_assoc]
+  rfl
 
 /-- Every factor in the complement of the threshold error lies below one. -/
 theorem thresholdError_factor_le_one {R : Type} (C : R → Type)
@@ -75,9 +64,8 @@ theorem one_sub_thresholdError {R : Type} [Fintype R] (C : R → Type)
     [∀ r, Fintype (C r)] (k : R → ℕ) :
     1 - thresholdError C k =
       ∏ r, (1 - ((k r - 1 : ℕ) : ℝ≥0∞) / Fintype.card (C r)) := by
-  rw [thresholdError]
-  apply ENNReal.sub_sub_cancel (by finiteness)
-  exact Finset.prod_le_one (fun r _ => thresholdError_factor_le_one C k r)
+  rw [thresholdError, ENNReal.sub_sub_cancel (by finiteness)
+    (Finset.prod_le_one fun r _ => thresholdError_factor_le_one C k r)]
 
 /-- The complement of threshold error factors into its first-round and tail contributions. -/
 theorem one_sub_thresholdError_cons {n : ℕ} (C : Fin (n + 1) → Type)
