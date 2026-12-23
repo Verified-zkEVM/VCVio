@@ -81,20 +81,6 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
-## Transferring a bound between clients
-
-Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
-draws private replies and whose right summand is public. A row gives a reply at every public
-input. `scriptedRun` consumes one row per public call, even at a repeated input. Private
-requests use their sampler and leave the rows intact. An empty script uses the fallback.
-
-Compare the joint law of the output, accumulated charge and remaining rows for every finite
-script. The clients can have different private interfaces and different charges.
-`isChargeBound_of_scriptedRun_eq` transfers a prefix budget when the receiving client's private
-samplers have full support. With a zero-weight reply, use
-`isChargeBoundUnder_of_scriptedRun_eq` to bound the branches the private samplers can reach.
-An output law alone loses the cost of a request whose reply the client discards.
-
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
@@ -111,6 +97,20 @@ A program whose queries all satisfy `P` does not read a cache outside `P`: from 
 agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy` returns the
 same results, and so does
 `OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
+
+## Transferring a bound between clients
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
+draws private replies and whose right summand is public. A row gives a reply at every public
+input. `scriptedRun` consumes one row per public call, even at a repeated input. Private
+requests use their sampler and leave the rows intact. An empty script uses the fallback.
+
+Compare the joint law of the output, accumulated charge and remaining rows for every finite
+script. The clients can have different private interfaces and different charges.
+`isChargeBound_of_scriptedRun_eq` transfers a prefix budget when the receiving client's private
+samplers have full support. With a zero-weight reply, use
+`isChargeBoundUnder_of_scriptedRun_eq` to bound the branches the private samplers can reach.
+An output law alone loses the cost of a request whose reply the client discards.
 
 ## Universes
 
