@@ -6,7 +6,8 @@ Authors: Quang Dao
 
 module
 
-public import VCVio.CryptoFoundations.PRF
+public import VCVio.CryptoFoundations.PRF.MultiKey
+public import VCVio.CryptoFoundations.PRF.Perfect
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 
 /-!
@@ -15,7 +16,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 `PRFScheme.multiKey` on a toy PRF on `Bool` with uniform keys: instance `i` evaluates under the
 `i`-th key, the product keys are independent uniform keys, and the multi-instance advantage is
 `prfAdvantage` of the product scheme. On the product domain `Fin 2 × Bool`, a function query is
-one query to the candidate function and is not bounded by zero queries.
+one query to the candidate function and is not bounded by zero queries. The hybrid bound
+also gives zero advantage for two independent uniform truth tables and a reader with
+repeated queries.
 -/
 
 public section
@@ -61,5 +64,36 @@ example (i : Fin 2) (d : Bool) :
     ¬ IsQueryBoundP (PRFScheme.functionQuery (D := Fin 2 × Bool) (R := Bool) (i, d))
       (·.isRight) 0 := by
   simp [PRFScheme.functionQuery]
+
+example (prf : PRFScheme Bool Bool Bool)
+    (A : PRFScheme.PRFAdversary (Fin 0 × Bool) Bool) :
+    (prf.multiKey (Fin 0)).prfAdvantage A = 0 := by
+  exact le_antisymm (by simpa using prf.multiKey_advantage_le_sum A) bot_le
+
+/-- A key is a whole Boolean truth table. One uniform key gives exactly the ideal law. -/
+noncomputable def tables : PRFScheme (Bool → Bool) Bool Bool where
+  keygen := $ᵗ (Bool → Bool)
+  eval f := f
+
+/-- Sampling a complete uniform table satisfies the single-key premise. -/
+theorem tables_perfect (A : PRFScheme.PRFAdversary Bool Bool) :
+    tables.prfAdvantage A = 0 := by
+  apply tables.prfAdvantage_eq_zero_of_evalDistEq _ A
+  change id <$> ($ᵗ (Bool → Bool) : ProbComp (Bool → Bool)) =ᵈ _
+  rw [id_map]
+
+/-- Read both instances, then repeat the first input. -/
+def readBoth : OracleComp (PRFScheme.PRFOracleSpec (Fin 2 × Bool) Bool) Bool := do
+  let a ← PRFScheme.functionQuery (R := Bool) (0, true)
+  let b ← PRFScheme.functionQuery (R := Bool) (1, true)
+  let c ← PRFScheme.functionQuery (R := Bool) (0, true)
+  return (a == c && a == b)
+
+example : (tables.multiKey (Fin 2)).prfAdvantage readBoth = 0 := by
+  have h : readBoth.IsQueryBoundP (·.isRight) 3 := by
+    simp [readBoth, PRFScheme.functionQuery]
+  apply le_antisymm _ bot_le
+  simpa using tables.multiKey_advantage_le_mul readBoth (ε := 0) h
+    (fun B _ => (tables_perfect B).le)
 
 end PRFMultiKeyTest

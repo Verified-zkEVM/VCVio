@@ -229,6 +229,14 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 `unifFwdImpl hashSpec + hashSpec.randomOracle`, so the `roSim` lemmas, stated for
 `unifFwdImpl hashSpec + ro` with a general hash handler `ro`, apply to it.
 
+### Independent PRF instances
+
+`PRFScheme.multiKey` models independently generated keys. For finite domains,
+`multiKey_advantage_le_sum` replaces the instances one at a time. Each `multiKeyStep`
+forwards only the selected instance's calls. `multiKeyStep_bound` preserves the candidate
+budget. Generating the other tables eagerly can be expensive. Check the reduction's running
+time separately before using it in an asymptotic claim.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
