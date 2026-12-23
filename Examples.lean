@@ -95,6 +95,7 @@ public import Examples.SLHDSA.WeightedPolicy.Certificates
 public import Examples.Schnorr.Basic
 public import Examples.SealedSender.AspectObservation
 public import Examples.SimpleTwoServerPIR
+public import Examples.SpotCheck
 public import Examples.Widgets.Component.RevealLocation
 public import Examples.Widgets.GameHop.Anchor
 public import Examples.Widgets.GameHop.Extract
