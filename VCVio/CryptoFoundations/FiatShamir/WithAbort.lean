@@ -194,48 +194,24 @@ lemma fsAbortSignLoop_cache_invariant
       ((simulateQ ((M × Commit →ₒ Chal).romImpl)
         (fsAbortSignLoop ids M pk sk msg n)).run s₀)) :
     ∃ c : Chal, s (msg, w) = some c ∧ ids.verify pk w c z = true := by
-  set impl := (M × Commit →ₒ Chal).romImpl
-  have hSimQuery : ∀ (q : M × Commit),
-      simulateQ impl (HasQuery.query q) =
-        (randomOracle : QueryImpl (M × Commit →ₒ Chal) _) q :=
-    roSim.simulateQ_HasQuery_query _
   induction n generalizing s₀ with
-  | zero =>
-    simp [fsAbortSignLoop, StateT.run_pure] at hsup
+  | zero => simp [fsAbortSignLoop] at hsup
   | succ n ih =>
-    simp only [fsAbortSignLoop, simulateQ_bind] at hsup
-    rw [StateT.run_bind] at hsup
-    obtain ⟨⟨⟨w_a, oz⟩, s₁⟩, h_attempt, h_rest⟩ :=
-      (mem_support_bind_iff _ _ _).mp hsup
+    simp only [fsAbortSignLoop, fsAbortSignAttempt, bind_assoc, pure_bind] at hsup
+    obtain ⟨⟨w', st⟩, hcommit, hsup⟩ :=
+      roSim.exists_mem_support_run_of_mem_support_run_liftM_bind _ _ _ hsup
+    rw [simulateQ_bind, roSim.simulateQ_HasQuery_query, StateT.run_bind,
+      mem_support_bind_iff] at hsup
+    obtain ⟨⟨c, s₁⟩, hquery, hsup⟩ := hsup
+    obtain ⟨oz, hrespond, hsup⟩ :=
+      roSim.exists_mem_support_run_of_mem_support_run_liftM_bind _ _ _ hsup
     cases oz with
-    | none => exact ih s₁ (by simpa using h_rest)
-    | some z_a =>
-      obtain ⟨⟨rfl, rfl⟩, rfl⟩ : (some (w, z), s) = (some (w_a, z_a), s₁) := by simpa using h_rest
-      simp only [fsAbortSignAttempt, simulateQ_bind, hSimQuery, simulateQ_pure,
-        StateT.run_bind, mem_support_bind_iff, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff, Prod.mk.injEq] at h_attempt
-      obtain ⟨⟨⟨w_cm, st⟩, s_cm⟩, h_commit, ⟨c_q, s_ro⟩, h_query,
-        ⟨oz_r, s_resp⟩, h_respond, ⟨rfl, rfl⟩, rfl⟩ := h_attempt
-      change _ ∈ support ((simulateQ impl (liftM (ids.commit pk sk))).run s₀) at h_commit
-      rw [roSim.run_liftM, support_map] at h_commit
-      obtain ⟨⟨w_c, st_c⟩, h_cm_mem, h_cm_eq⟩ := h_commit
-      simp only [Prod.mk.injEq] at h_cm_eq
-      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h_cm_eq
-      change _ ∈ support ((simulateQ impl
-        (liftM (ids.respond pk sk st_c c_q))).run s_ro) at h_respond
-      rw [roSim.run_liftM, support_map] at h_respond
-      obtain ⟨_, h_rsp_mem, rfl, rfl⟩ := h_respond
-      refine ⟨c_q, ?_, ?_⟩
-      · rw [randomOracle] at h_query
-        exact QueryImpl.withCaching_run_caches _ _ _ _ h_query
-      · apply ids.verify_of_complete hc hrel
-        rw [IdenSchemeWithAbort.honestExecution, support_bind]
-        refine Set.mem_iUnion₂.mpr ⟨(w_c, st_c), h_cm_mem, ?_⟩
-        rw [support_bind]
-        refine Set.mem_iUnion₂.mpr ⟨c_q, mem_support_uniformSample _, ?_⟩
-        simp only [support_bind, Set.mem_iUnion₂,
-          support_pure, Set.mem_singleton_iff]
-        exact ⟨some z, h_rsp_mem, by simp [Option.map]⟩
+    | none => exact ih s₁ hsup
+    | some z' =>
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ : (some (w, z), s) = (some (w', z'), s₁) := by simpa using hsup
+      refine ⟨c, QueryImpl.withCaching_run_caches _ _ _ _ hquery, ids.verify_of_complete hc hrel ?_⟩
+      simp only [IdenSchemeWithAbort.honestExecution, mem_support_bind_iff]
+      exact ⟨_, hcommit, c, mem_support_uniformSample _, some z, hrespond, by simp⟩
 
 /-- When the random-oracle cache already contains the challenge for `(msg, w)`,
 verification of signature `(w, z)` deterministically returns `true`. -/
@@ -263,30 +239,15 @@ lemma prEvent_false_signVerify_le_prEvent_none_sign
     Pr{
       let sig ← (simulateQ ((M × Commit →ₒ Chal).romImpl)
         (sigAlg.sign pk sk msg)).run' ∅}[sig = none] := by
-  set impl := (M × Commit →ₒ Chal).romImpl
-  set sigAlg := FiatShamirWithAbort.inROM ids hr M maxAttempts
-  set S := (simulateQ impl (sigAlg.sign pk sk msg)).run ∅
-  have hSV : (simulateQ impl (do
-        let sig ← sigAlg.sign pk sk msg
-        sigAlg.verify pk msg sig)).run' ∅ = S >>= fun p ↦
-      (simulateQ impl (sigAlg.verify pk msg p.1)).run' p.2 := by
-    rw [simulateQ_bind, StateT.run'_bind']
-  rw [hSV,
-    show (simulateQ impl (sigAlg.sign pk sk msg)).run' ∅ = Prod.fst <$> S from rfl,
-    prEvent_def, prEvent_def, map_bind, Functor.map_map]
-  conv_rhs => rw [map_eq_bind_pure_comp]
-  apply OracleComp.evalDist_bind_apply_mono_of_support S _ _ (measurableSet_singleton True)
-  intro p hmem
-  cases hp : p.1 with
-  | none => simp [sigAlg, FiatShamirWithAbort, hp]
-  | some wz =>
-      obtain ⟨w', z⟩ := wz
-      obtain ⟨c₀, hcached, hverify⟩ := fsAbortSignLoop_cache_invariant ids M hc hrel
-        msg maxAttempts ∅ w' z p.2
-        (by rwa [show p = (p.1, p.2) from rfl, hp] at hmem)
-      rw [verify_eq_true_of_cached ids hr M pk msg maxAttempts
-        w' z p.2 c₀ hcached hverify]
-      simp
+  rw [simulateQ_bind, StateT.run'_bind', StateT.run'_eq, prEvent_map]
+  refine prEvent_bind_le_prEvent_of_support _ _ _ _ ?_
+  rintro ⟨sig, s⟩ hmem hsig
+  obtain ⟨⟨w, z⟩, rfl⟩ := Option.ne_none_iff_exists'.1 hsig
+  obtain ⟨c, hcached, hverify⟩ :=
+    fsAbortSignLoop_cache_invariant ids M hc hrel msg maxAttempts ∅ w z s hmem
+  dsimp only
+  rw [verify_eq_true_of_cached ids hr M pk msg maxAttempts w z s c hcached hverify]
+  simp
 
 /-- Correctness of the Fiat-Shamir with aborts signature scheme: the canonical
 keygen-sign-verify execution succeeds with probability at least `1 - δ`, where `δ` bounds
