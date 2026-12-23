@@ -30,6 +30,7 @@ public import VCVioTest.CryptoFoundations.PRFIdealHops
 public import VCVioTest.CryptoFoundations.PRFMultiKey
 public import VCVioTest.CryptoFoundations.PRFTableMeasure
 public import VCVioTest.CryptoFoundations.SDH
+public import VCVioTest.CryptoFoundations.SharedOracleGames
 public import VCVioTest.CryptoFoundations.SignatureAlg
 public import VCVioTest.CryptoFoundations.SignatureAlgBudget
 public import VCVioTest.CryptoFoundations.SignatureAlgRouted
