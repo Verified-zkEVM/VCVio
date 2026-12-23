@@ -37,6 +37,13 @@ stopping-time argument used when an adaptive prefix and a transcript-dependent s
 lazy random function. Protocol-specific files should instantiate this theorem rather than copy its
 cache/log induction.
 
+For a cache with `k` entries, `n` misses create `n * k + n.choose 2` potential
+collision pairs. `OracleComp.cachePairs_add` splits this count at any phase
+boundary. The suffix starts with all entries added by the prefix.
+`OracleComp.cachePairs_succ` isolates the first miss for the ordinary and
+multi-checkpoint Merkle recurrences. Both identities hold for each run, even
+when later queries depend on earlier replies.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under
@@ -57,6 +64,10 @@ in `CachingLoggingOracle.lean` transport cache/log hypotheses without probabilit
 or decidable equality on responses.
 
 ## Cache carrier
+
+For a cached service that logs each query and forwards private uniform draws,
+`QueryImpl.isCached_of_mem_support_run_withCaching_withLogging` characterizes the final cache
+by the initial cache and the service log. It applies to sampled answers and fixed tables alike.
 
 `QueryCache spec` has its own carrier and extension order: every recorded answer must
 remain identical when moving upward in that order. Applying a cache still performs lookup.
@@ -210,6 +221,14 @@ handler and retains their bad-event state through `QueryImpl.extendState`. Its
 `PRFTagReader.CachedPRF.preserved_bound` proves the same three-loss bound for the bounded FIFO
 experiment, from empty list caches. The equality concerns replies and retained state; it makes
 no running-time claim about association-list lookup or the network schedule.
+
+## Independence of a fresh answer
+
+For a query after an adaptive computation, prove that every cache in the support of
+the run has no entry for the query. Then
+[`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
+factors a joint event on the preceding output and the answer. The answer can have any
+predicate on its type, and the initial cache may contain entries for other queries.
 
 ## Input Routing and Domain Separation
 
@@ -373,10 +392,9 @@ output and both vector coordinates, alongside response-dependent query substitut
 
 `ResourceProfile` separates intrinsic work from capability usage. Its substitution algebra does
 not by itself certify implementing handlers; changed-cost/profile refinement remains a separate
-obligation. For complete backend-relative execution bounds, see
-[`OracleComp.Complexity.PureCertificate` and `IsOraclePPTBy`](../../VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean).
-Those APIs have executable realizations and explicit representation/backend boundaries; they
-must not be inferred from an instruction profile.
+obligation. Polynomial time is a statement about a machine that implements the program, with explicit
+encodings; see [the complexity design](../design/computational-complexity.md). An instruction profile
+does not give one.
 
 ### 4. `ToMathlib`: generic probability facts
 

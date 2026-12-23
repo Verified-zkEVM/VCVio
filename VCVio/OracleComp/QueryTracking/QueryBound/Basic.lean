@@ -374,6 +374,15 @@ theorem IsQueryBoundP.mono {oa : OracleComp spec α} {n m : ℕ}
   rw [isQueryBoundP_iff_isChargeBound] at h ⊢
   exact h.mono hnm
 
+/-- Two `p`-budgets of the same computation give their minimum. A program that makes at most `n`
+`p`-queries and at most `m` `p`-queries on every path makes at most `min n m` of them.
+
+This adapts isQueryBoundP_min in Google DeepMind's code-verification repository at `808b4b7`
+(`Computational/Proofs/ReductionDsl/StepSim.lean`). -/
+protected theorem IsQueryBoundP.min {oa : OracleComp spec α} {n m : ℕ}
+    (hn : IsQueryBoundP oa p n) (hm : IsQueryBoundP oa p m) : IsQueryBoundP oa p (min n m) := by
+  rcases min_choice n m with h | h <;> rw [h] <;> assumption
+
 /-- `oa >>= ob` is `p`-bounded by `n + m` when `oa` is `p`-bounded by `n` and every reachable
 continuation `ob x` is `p`-bounded by `m`. -/
 lemma isQueryBoundP_bind

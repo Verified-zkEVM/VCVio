@@ -516,13 +516,13 @@ private theorem sameMessageRandomizerChainCandidate_wins_of_interval_collision
           fun i => P.chain pp epoch i (wr.1 i)
             (2 ^ w - 1 - (wr.1 i).val) (signature.ots i) := by
         simp only [GXMSS.Interval.Unforgeability.activeMatchingEvent, GXMSS.Interval.keys,
-          GXMSS.keys, hforgedWord, Bool.and_eq_true] at hactive
+          hforgedWord, Bool.and_eq_true] at hactive
         exact congrArg Prod.fst (of_decide_eq_true hactive.2).2
       have hhonestOTS : ∀ i, honest.ots i =
           P.chain pp epoch i 0 (wr.1 i) (starts epoch i) := by
         intro i
         simp [hsig, GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord,
-          GXMSS.Interval.keys, GXMSS.keys]
+          GXMSS.Interval.keys]
       have hend : ∀ i, P.chain pp epoch i (wr.1 i)
           (2 ^ w - 1 - (wr.1 i).val) (honest.ots i) =
             P.chain pp epoch i (wr.1 i)
@@ -578,30 +578,30 @@ private theorem chainCutCandidate_wins_of_interval_collision
         exact hword
       cases hforgedWord : enc.encode pp message signature.randomizer epoch with
       | none =>
-        simp [hrecord, GXMSS.Interval.keys, GXMSS.keys, hhonestWord,
+        simp [hrecord, GXMSS.Interval.keys, hhonestWord,
           hforgedWord] at hcollision
       | some forgedWord =>
         cases hi : findLt forgedWord wr.1 with
         | none =>
-          simp [hrecord, GXMSS.Interval.keys, GXMSS.keys, hhonestWord,
+          simp [hrecord, GXMSS.Interval.keys, hhonestWord,
             hforgedWord, hi] at hcollision
         | some i =>
           have hneCut : P.chain pp epoch i (forgedWord i)
               ((wr.1 i).val - (forgedWord i).val) (signature.ots i) ≠ honest.ots i := by
             have hcut := hcollision.2
-            simp only [hrecord, GXMSS.Interval.keys, GXMSS.keys, hhonestWord,
+            simp only [hrecord, GXMSS.Interval.keys, hhonestWord,
               hforgedWord, hi] at hcut
             exact of_decide_eq_true hcut
           have hopen : GXMSS.endpoints P pp starts epoch =
               fun i => P.chain pp epoch i (forgedWord i)
                 (2 ^ w - 1 - (forgedWord i).val) (signature.ots i) := by
             simp only [GXMSS.Interval.Unforgeability.activeMatchingEvent, GXMSS.Interval.keys,
-              GXMSS.keys, hforgedWord, Bool.and_eq_true] at hactive
+              hforgedWord, Bool.and_eq_true] at hactive
             exact congrArg Prod.fst (of_decide_eq_true hactive.2).2
           have hhonestOTS : honest.ots i =
               P.chain pp epoch i 0 (wr.1 i) (starts epoch i) := by
             simp [hsig, GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord,
-              GXMSS.Interval.keys, GXMSS.keys]
+              GXMSS.Interval.keys]
           have hend : P.chain pp epoch i (wr.1 i)
               (2 ^ w - 1 - (wr.1 i).val) (honest.ots i) =
                 P.chain pp epoch i (forgedWord i)
@@ -639,6 +639,8 @@ private theorem collisionMass_le_advantage
   rw [GXMSS.Interval.interactionWithSecretKey_eq_viewFromKeys]
   unfold SM_DT_TCR_Advantage SM_DT_TCR_Experiment chainCollisionReduction
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run]
+  -- The reduction's public root is `root`, and `viewFromKeys` computes it with `prunedRoot`.
+  simp only [GXMSS.IntervalMerkle.root, ← GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
   apply evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
   intro pp _
   rw [← evalDist_bind_const ($ᵗ H : ProbComp H)]
@@ -740,7 +742,8 @@ private theorem candidateAdvantage (cand : ChainCandidate PP T X H M R h v) :
   have hexp : SM_DT_TCR_Experiment (chainCollisionReduction P enc K I A cand) =
       candidateWins P cand <$> candidateView P enc K I A := by
     unfold SM_DT_TCR_Experiment chainCollisionReduction candidateView
-    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run]
+    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, chainSetup_run,
+      GXMSS.Interval.viewFromKeys, GXMSS.Interval.keys_eq]
     rfl
   unfold SM_DT_TCR_Advantage
   rw [hexp, ← prEvent_eq_evalDist_singleton, prEvent_map]
@@ -887,10 +890,10 @@ private theorem activeMatching_partition_at_keys
           rw [hsig]
           exact hh
         cases hf : enc.encode pp message signature.randomizer epoch with
-        | none => simp [activeMatchingEvent, GXMSS.Interval.keys, GXMSS.keys, hf] at hactive
+        | none => simp [activeMatchingEvent, GXMSS.Interval.keys, hf] at hactive
         | some forgedWord =>
           have he : Epoch.IsActive I epoch := by
-            simp only [activeMatchingEvent, GXMSS.Interval.keys, GXMSS.keys, hf,
+            simp only [activeMatchingEvent, GXMSS.Interval.keys, hf,
               Bool.and_eq_true] at hactive
             exact (of_decide_eq_true hactive.2).1
           -- Equal words force the exact recorded message/signature pair, contradicting freshness.
@@ -899,7 +902,7 @@ private theorem activeMatching_partition_at_keys
             have hpair : (first, honest.randomizer) = (message, signature.randomizer) := by
               have hc := hec
               simp only [intervalEncodingCollision, he, ite_true, hs,
-                GXMSS.Interval.keys, GXMSS.keys, hhonest, hf, heq, true_and,
+                GXMSS.Interval.keys, hhonest, hf, heq, true_and,
                 decide_eq_true_eq, not_not] at hc
               exact hc
             have hots : honest.ots = signature.ots := by
@@ -907,7 +910,7 @@ private theorem activeMatching_partition_at_keys
                 decide_eq_true_eq] using hremGate
             have hpath : honest.path = signature.path := by
               have ha := hactive
-              simp only [activeMatchingEvent, GXMSS.Interval.keys, GXMSS.keys, hf,
+              simp only [activeMatchingEvent, GXMSS.Interval.keys, hf,
                 Bool.and_eq_true] at ha
               have hp := congrArg Prod.snd (of_decide_eq_true ha.2).2
               rw [hsig]
@@ -939,13 +942,13 @@ private theorem activeMatching_partition_at_keys
           have hneq : P.chain pp epoch i (forgedWord i)
               ((wr.1 i).val - (forgedWord i).val) (signature.ots i) ≠ honest.ots i := by
             simp only [result, intervalResultFromView, designatedCutHolds,
-              forgedEpochSource, hs, GXMSS.Interval.keys, GXMSS.keys, hhonest, hf, hi] at hcut
+              forgedEpochSource, hs, GXMSS.Interval.keys, hhonest, hf, hi] at hcut
             intro heq
             exact hcut (decide_eq_true heq)
           unfold chainCutCollisionEvent
           dsimp only
           rw [hactive]
-          simp only [hs, GXMSS.Interval.keys, GXMSS.keys, hhonest, hf, hi, Bool.true_and]
+          simp only [hs, GXMSS.Interval.keys, hhonest, hf, hi, Bool.true_and]
           exact decide_eq_true hneq
 
 private theorem activeMatchingPartition_union

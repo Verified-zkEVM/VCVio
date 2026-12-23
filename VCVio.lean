@@ -23,12 +23,8 @@ public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTime
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTimeInterface
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.Oracle
-public import VCVio.CryptoFoundations.Asymptotics.ComplexityTactics
 public import VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity
 public import VCVio.CryptoFoundations.Asymptotics.Negligible
-public import VCVio.CryptoFoundations.Asymptotics.OracleClosure
-public import VCVio.CryptoFoundations.Asymptotics.PathSemantics
-public import VCVio.CryptoFoundations.Asymptotics.RankedRun
 public import VCVio.CryptoFoundations.Asymptotics.ReductionCost
 public import VCVio.CryptoFoundations.Asymptotics.Security
 public import VCVio.CryptoFoundations.CommitmentScheme
@@ -865,9 +861,11 @@ public import VCVio.Quantum.Oracle.Overlay
 public import VCVio.Quantum.Oracle.Parallel
 public import VCVio.Quantum.Oracle.ParallelFinding
 public import VCVio.Quantum.Oracle.ParallelHybrid
+public import VCVio.Quantum.Oracle.ParallelPlantedPreimage
 public import VCVio.Quantum.Oracle.ParallelPreimage
 public import VCVio.Quantum.Oracle.ParallelReprogramming
 public import VCVio.Quantum.Oracle.ParallelSearch
+public import VCVio.Quantum.Oracle.ParallelSecurity
 public import VCVio.Quantum.Oracle.Sequentialize
 public import VCVio.Quantum.Oracle.UniformSample
 public import VCVio.Quantum.Semantics

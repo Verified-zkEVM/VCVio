@@ -453,9 +453,12 @@ theorem relTriple_simulateQ_run_eqRel_of_impl_eq_preservesInv
 `impl₁` becomes the corresponding `impl₂` call after mapping the state along `proj`, then running
 `oa` from `s` under `impl₁` and from `proj s` under `impl₂` gives outputs related by equality.
 
-Registered as a `@[vcspec]` rule, so `rvcgen` / `rvcstep` can close an output-equality goal between
-two `StateT` simulations and leave `hproj` as the only side goal: the state spaces and `proj` are
-already determined by unification against the goal.
+Registered as a `@[vcspec]` rule in `VCVio.ProgramLogic.Tactics.Relational.Internals.Steps`.
+On an output-equality goal between two `StateT` simulations, `rvcstep` and `rvcgen` apply one
+of the two neighbouring rules below first and do not reach this one. `rvcfinish` and
+`rvcstep with relTriple_simulateQ_run'_of_query_map_eq` apply it and leave `hproj` as the only
+side goal. Unification finds `proj` when the second run starts from `proj s`. Otherwise pass it
+by name, as in `(proj := Prod.fst)`.
 
 The neighbouring rules relate the two state spaces more loosely: `relTriple_simulateQ_run'`
 through an arbitrary state invariant and a per-query relational triple, and

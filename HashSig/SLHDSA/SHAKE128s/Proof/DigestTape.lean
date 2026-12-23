@@ -6,6 +6,7 @@ Authors: Tom Wambsgans
 
 module
 
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 import VCVio.OracleComp.Constructions.Replicate
 public import HashSig.SLHDSA.SHAKE128s.Proof.GrowthCharge
 public import HashSig.SLHDSA.SHAKE128s.Proof.ForsAdaptiveTargets
@@ -95,12 +96,8 @@ theorem rom_run_inr (input : Bytes) (cache : QueryCache HashSpec) :
 
 /-- A block of `trials` independent uniform answers, used to pad a short recording out to a
 full tape. -/
-@[expose] noncomputable def padding : Nat → ProbComp (List HashOutput)
-  | 0 => pure []
-  | n + 1 => do
-      let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let rest ← padding n
-      pure (value :: rest)
+@[expose] noncomputable def padding (n : Nat) : ProbComp (List HashOutput) :=
+  replicate n ($ᵗ HashOutput : ProbComp HashOutput)
 
 /-- Every recorded run is a run: dropping the recording lands in the support of the plain run
 of the shared oracle. This lets a fact proved about the game, such as a budget or a cache
@@ -109,32 +106,13 @@ theorem mem_support_rom {α : Type} (keep : Bytes → Prop)
     (computation : OracleComp OracleWorld α) (state : RecordState) (result : α × RecordState)
     (hmem : result ∈ support ((simulateQ (recorder keep) computation).run state)) :
     (result.1, result.2.1) ∈ support ((simulateQ KeygenUniform.rom computation).run state.1) := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff, hmem]
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-    refine ⟨(step.1, step.2.1), ?_, ih step.1 step.2 result hrest⟩
-    rcases queried with coin | input
-    · rw [recorder_run_inl, mem_support_bind_iff] at hstep
-      obtain ⟨value, hvalue, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [rom_run_inl, mem_support_bind_iff]
-      refine ⟨value, hvalue, ?_⟩
-      rw [support_pure, Set.mem_singleton_iff, hpure]
-    · rw [recorder_run_inr, mem_support_bind_iff] at hstep
-      obtain ⟨inner, hinner, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [rom_run_inr]
-      have hshape : (step.1, step.2.1) = inner := by
-        rw [hpure]
-        rfl
-      rw [hshape]
-      exact hinner
+  refine mem_support_run_simulateQ_of_query_map_eq (recorder keep) KeygenUniform.rom
+    Prod.fst ?_ computation state hmem
+  rintro (coin | input) s
+  · rw [recorder_run_inl, rom_run_inl, map_bind]
+    simp only [map_pure, Prod.map_apply, id_eq]
+  · rw [recorder_run_inr, rom_run_inr, map_bind]
+    simp only [map_pure, Prod.map_apply, id_eq, Prod.mk.eta, bind_pure]
 
 /-! ## Persistence of installed answers -/
 
@@ -144,55 +122,27 @@ theorem recorder_cache_value_persists {α : Type} (keep : Bytes → Prop)
     (hmem : result ∈ support ((simulateQ (recorder keep) computation).run state))
     (input : Bytes) (answer : HashOutput) (hentry : state.1 input = some answer) :
     result.2.1 input = some answer := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [hmem]
-    exact hentry
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    refine ih step.1 step.2 result hrest ?_
-    rcases queried with coin | queried
-    · rw [recorder_run_inl, mem_support_bind_iff] at hstep
-      obtain ⟨value, -, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [hpure]
-      exact hentry
-    · rw [recorder_run_inr, mem_support_bind_iff] at hstep
-      obtain ⟨inner, hinner, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [hpure]
-      cases hqueried : state.1 queried with
-      | none =>
-        rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hinner
-        obtain ⟨sampled, -, hpair⟩ := hinner
-        have hmid : inner.2 = state.1.cacheQuery queried sampled :=
-          (Prod.ext_iff.mp hpair).2.symm
-        change inner.2 input = some answer
-        rw [hmid]
-        have hne : input ≠ queried := by
-          intro hsame
-          rw [hsame, hqueried] at hentry
-          simp at hentry
-        rw [QueryCache.cacheQuery_of_ne state.1 sampled hne]
-        exact hentry
-      | some cached =>
-        rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-          Set.mem_singleton_iff] at hinner
-        change inner.2 input = some answer
-        rw [hinner]
-        exact hentry
+  have hle : state.1 ≤ result.2.1 :=
+    le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl computation
+      (z := (result.1, result.2.1)) (mem_support_rom keep computation state result hmem)
+  exact QueryCache.le_def.mp hle hentry
 
 /-! ## The padding and the view tape -/
 
 /-- Padding draws the same independent samples as the generic list replication program. -/
 theorem padding_eq_replicate (n : Nat) :
     padding n = replicate n ($ᵗ HashOutput : ProbComp HashOutput) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [padding, replicate_succ_bind, ih]
+  rfl
+
+/-- An empty block consumes no randomness. -/
+theorem padding_zero : padding 0 = pure [] := replicate_zero _
+
+/-- The first answer of a nonempty block is independent of the rest. -/
+theorem padding_succ (n : ℕ) :
+    padding (n + 1) = (do
+      let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+      let rest ← padding n
+      pure (value :: rest)) := replicate_succ_bind _ _
 
 /-- Uniform padding has full support on the lists of the requested length. -/
 theorem mem_support_padding_iff (n : Nat) (tape : List HashOutput) :

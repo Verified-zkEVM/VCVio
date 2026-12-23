@@ -78,12 +78,9 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     1 ≤ Pr{let s ← liftM init; let z ← OptionT.mk ((fun x : Option α × σ ↦ x.1) <$>
         (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run s)}[p z] := by
   fail_if_success (pvcgen; done)
-  refine le_of_eq (Eq.symm ?_)
-  convert OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
-    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run p h using 2
-  apply OptionT.ext
-  simp [StateT.run']
-  rfl
+  rw [OptionT.prEvent_liftM_bind_mk]
+  exact (OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
+    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run p h).ge
 
 /- gap(pvcgen, 2026-12-07): a two-stage protocol is complete when each stage is, as for a sequential
 composition. Missing: as above, and the support of an `OptionT` bind (next example). -/
@@ -104,12 +101,9 @@ example {ι ιc σ α β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ι
     obtain ⟨o', ho', ho⟩ := ho
     obtain ⟨b, rfl, hqb⟩ := hb o' ho'
     exact hc b hqb o (by simpa using ho)
-  refine le_of_eq (Eq.symm ?_)
-  convert OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
-    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) (ob >>= oc).run p hs using 2
-  apply OptionT.ext
-  simp [StateT.run']
-  rfl
+  rw [OptionT.prEvent_liftM_bind_mk]
+  exact (OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
+    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) (ob >>= oc).run p hs).ge
 
 /- gap(pvcgen, 2026-12-07): the support condition of the previous example. Missing: splitting
 membership in the support of `Option.elimM ob.run (pure none) _`, which `pvcgen` unfolds the bind
@@ -139,11 +133,8 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
         (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run s)}[True] =
       0 := by
   fail_if_success (pvcgen; done)
-  rw [OptionT.prEvent_mk_eq_zero_iff]
-  intro x hx _
-  have hx' : some x ∈ support
-      ((simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run' s) := hx
-  exact absurd (h _ (support_simulateQ_run'_subset _ _ _ hx')) (by simp)
+  exact OptionT.prEvent_mk_run'_eq_zero_of_forall_none s
+    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run h
 
 /- gap(pvcgen, 2026-12-07): a run that never rejects has mass one. Missing:
 `OptionT.prEvent_mk_eq_one_iff` and `support_simulateQ_run'_subset`. -/
@@ -155,12 +146,8 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
         (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run s)}[True] =
       1 := by
   fail_if_success (pvcgen; done)
-  rw [OptionT.prEvent_mk_eq_one_iff]
-  intro o ho
-  have ho' : o ∈ support
-      ((simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run' s) := ho
-  obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.mp (h o (support_simulateQ_run'_subset _ _ _ ho'))
-  exact ⟨a, rfl, trivial⟩
+  exact OptionT.prEvent_mk_run'_eq_one_of_forall_isSome s
+    (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run h
 
 /-! ## Runs of lifted programs
 

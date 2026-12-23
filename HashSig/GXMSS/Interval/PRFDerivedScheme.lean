@@ -211,7 +211,7 @@ theorem keys_full (hash : HashInstance PP T X H h w v)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : keys hash (Interval.full h) evaluate p key =
       GXMSS.PRFDerived.keys hash (fun k q => evaluate k (Query.complete q)) p.toComplete key := by
-  simp [keys, GXMSS.PRFDerived.keys, GXMSS.Interval.keys, GXMSS.keys,
+  simp [keys, GXMSS.PRFDerived.keys, GXMSS.Interval.keys_eq, GXMSS.keys,
     GXMSS.IntervalMerkle.root_full, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed]
 
 /-- At the full interval, `signResult` is the complete-tree `signResult`. -/

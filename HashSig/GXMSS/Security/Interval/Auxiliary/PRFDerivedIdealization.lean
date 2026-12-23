@@ -166,7 +166,7 @@ private theorem projectedActiveStarts_sampling [SampleableType H] [SampleableTyp
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] := by
   let : MeasurableSpace H := ⊤
   have hbase : 𝒟[p.chainStart <$> ($ᵗ Response)] = uniformOn Set.univ :=
-    hstart.trans SampleableType.evalDist_uniformSample
+    (EvalDistEq.evalDist_eq hstart).trans SampleableType.evalDist_uniformSample
   have hflat : 𝒟[Fin.mOfFn ((I.length) * v)
       (fun _ => p.chainStart <$> ($ᵗ Response))] = uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform _ _ hbase
@@ -193,7 +193,7 @@ private theorem projectedFillers_sampling [SampleableType H] [SampleableType Res
   let : MeasurableSpace H := ⊤
   change 𝒟[Fintype.mPi fun _ : Subtree.FrontierNode I => p.fillerDigest <$> ($ᵗ Response)] = _
   rw [evalDist_mPi, sampleFillers, evalDist_mPi]
-  exact congrArg Measure.pi (funext fun node => hfiller node)
+  exact congrArg Measure.pi (funext fun node => EvalDistEq.evalDist_eq (hfiller node))
 
 private theorem keyMaterial_ideal_projected [SampleableType Response]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
@@ -292,10 +292,7 @@ private theorem keyMaterial_ideal_sampling [SampleableType H] [SampleableType Re
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
         let fillers ← sampleFillers I H
         pure (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
-  let : MeasurableSpace PP := ⊤
   let : MeasurableSpace H := ⊤
-  have hseed' : p.publicParameter <$> ($ᵗ Response) =ᵈ hash.thf.seedGen :=
-    EvalDistEq.of_evalDist_eq hseed
   have hstarts' := EvalDistEq.of_evalDist_eq (projectedActiveStarts_sampling (v := v) I p hstart)
   have hfillers' := EvalDistEq.of_evalDist_eq (projectedFillers_sampling I p hfiller)
   rw [keyMaterial_ideal_projected I p]
@@ -309,7 +306,7 @@ private theorem keyMaterial_ideal_sampling [SampleableType H] [SampleableType Re
         let fillers ← projectedFillers I p
         pure (pp, starts, fillers)) := by simp [map_eq_bind_pure_comp, bind_assoc]
   rw [hnormalize]
-  apply hseed'.bind
+  apply EvalDistEq.bind hseed
   intro pp
   have heq := hstarts'.bind (fun starts => hfillers'.bind
     (fun fillers => EvalDistEq.rfl (mx := pure (pp, starts, fillers))))
@@ -397,10 +394,7 @@ private theorem retry_sampling_sign
     (he : Epoch.IsActive I ep) :
     (fun rs => (GXMSS.Interval.PRFDerived.signResult hash enc I sk ep msg rs).output) <$>
         projectedRetries p K =ᵈ GXMSS.Interval.sign hash enc K I sk ep msg := by
-  let : MeasurableSpace R := ⊤
-  have hsample : (p.retryRandomizer <$> ($ᵗ Response)) =ᵈ ($ᵗ R : ProbComp R) :=
-    EvalDistEq.of_evalDist_eq hretry
-  have h := FirstSuccess.findSome?_eager_evalDistEq_runWith hsample
+  have h := FirstSuccess.findSome?_eager_evalDistEq_runWith hretry
     (enc.attempt sk.complete.seed msg ep) K
   simpa only [GXMSS.Interval.PRFDerived.signResult, GXMSS.PRFDerived.retryResult,
     FirstSuccess.Result.output_map, list_output, GXMSS.Interval.sign, ite_eq_left he,

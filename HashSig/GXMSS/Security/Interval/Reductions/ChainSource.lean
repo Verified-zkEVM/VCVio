@@ -823,7 +823,7 @@ private theorem runContextSpliced_honest_interval
   rw [hend]
   dsimp only
   rw [hkernel]
-  simp only [intervalChainContext, GXMSS.Interval.keys, GXMSS.keys,
+  simp only [intervalChainContext, GXMSS.Interval.keys_eq, GXMSS.keys,
     SyncSignatureAlg.interactionWithKeys, bind_assoc]
   rfl
 
