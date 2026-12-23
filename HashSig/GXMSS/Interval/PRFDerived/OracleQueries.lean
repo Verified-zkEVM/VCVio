@@ -21,9 +21,8 @@ that key. `startQueries` and `fillerQueries` are `PRFScheme.responseQueriesOfEqu
 pairs of active epoch and chain reindexed by `finProdFinEquiv` and over the frontier nodes. The
 frontier nodes are taken in the order of the list `GXMSS.IntervalMerkle.Subtree.frontierNodes`
 (`GXMSS.IntervalMerkle.Subtree.FrontierNode.finEnum`), the order in which
-`GXMSS.IntervalMerkle.sampleFillers` draws the fillers. This order is the executable frontier of
-Matthias Meijers and Devon Tuma's prototype in dtumad/VCVio, commit `78ea4325`. All of these
-programs are computable. Their bounds and values come from the lemmas of
+`GXMSS.IntervalMerkle.sampleFillers` draws the fillers. All of these programs are computable. Their
+bounds and values come from the lemmas of
 `PRFScheme.responseQueriesOfEquiv`. The `…SamplingLaw` predicates say that a uniform response is
 read as a public parameter, chain start, filler or randomizer with the distribution the direct
 scheme samples; they are the hypotheses of the step that replaces the PRF by a random function.
@@ -139,21 +138,15 @@ theorem startQueries_bound (I : Interval h)
     (I.length * v) := by
   unfold startQueries
   apply (isQueryBound_map_iff _ _ _ _ _).mpr
-  simpa only [IsTotalQueryBound] using
-    isTotalQueryBound_responseQueriesOfEquiv finProdFinEquiv p.chainStart
-      (fun index : Fin I.length × Fin v => (.start pp
-        (GXMSS.Interval.activeEpoch I index.1) index.2 :
-          GXMSS.Interval.PRFDerived.Query PP M h v))
+  exact isTotalQueryBound_responseQueriesOfEquiv _ _ _
 
 /-- Setup makes one function call for every maximal inactive frontier node. -/
 theorem fillerQueries_bound (I : Interval h)
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     IsTotalQueryBound (fillerQueries (M := M) (v := v) I p pp)
       (Fintype.card (Subtree.FrontierNode I)) := by
-  rw [Fintype.card_congr (@FinEnum.equiv _ (Subtree.FrontierNode.finEnum I)), Fintype.card_fin]
-  exact isTotalQueryBound_responseQueriesOfEquiv _ p.fillerDigest
-    (fun node : Subtree.FrontierNode I =>
-      (.filler pp node.val.1 node.val.2 : GXMSS.Interval.PRFDerived.Query PP M h v))
+  rw [← Subtree.length_frontierNodes]
+  exact isTotalQueryBound_responseQueriesOfEquiv _ _ _
 
 /-- The full interval has no frontier nodes, so the filler sampler makes no queries. -/
 theorem fillerQueries_full (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
