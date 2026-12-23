@@ -152,6 +152,10 @@ and unfolded (`MAlgRelOrdered.…`) heads so registrations are
 robust to future reducibility shifts.
 -/
 
+private def relTripleHeadNames : Array Name :=
+  #[``OracleComp.ProgramLogic.Relational.RelTriple, ``MAlgRelOrdered.Triple,
+    ``VCVio.ProgramLogic.RelTriple]
+
 /-- The heads of a relational weakest precondition with three explicit trailing arguments.
 `VCVio.ProgramLogic.rwp` has five, and `relWpBodyParts?` treats it apart. -/
 private def relWpHeadNames : Array Name :=
