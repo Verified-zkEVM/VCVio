@@ -141,26 +141,6 @@ private lemma prEvent_le_prEvent_or_of_not_and_not_le {β γ : Type} (mx : ProbC
   rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at h
   exact (ENNReal.sub_le_sub_iff_left (prEvent_le_one _) ENNReal.one_ne_top).1 h
 
-/-- **A common random continuation.** Suppose the outcomes of `mx` that are not `bad`, mapped
-through `φ`, have on every event at most the mass of `my`. Run the same continuation `F` after both,
-at `φ x` after `mx`. An event of the result after `my` then has at most the probability of the same
-event, or `bad`, after `mx`. The bound uses that a `ProbComp` continuation never fails. -/
-private lemma prEvent_bind_le_or_bad_of_dominated {β γ δ : Type} (mx : ProbComp β)
-    (my : ProbComp γ) (φ : β → γ) (bad : β → Prop)
-    (h : ∀ Q : γ → Prop, Pr{let x ← mx}[Q (φ x) ∧ ¬bad x] ≤ Pr{let y ← my}[Q y])
-    (F : γ → ProbComp δ) (P : δ → Prop) :
-    Pr{let y ← my; let z ← F y}[P z] ≤ Pr{let x ← mx; let z ← F (φ x)}[P z ∨ bad x] := by
-  let _ : MeasurableSpace β := ⊤
-  let _ : MeasurableSpace γ := ⊤
-  have core : Pr{let x ← mx; let z ← F (φ x)}[¬P z ∧ ¬bad x] ≤
-      Pr{let y ← my; let z ← F y}[¬P z] := by
-    rw [prEvent_bind_bind_eq_lintegral_of_discrete, prEvent_bind_bind_eq_lintegral_of_discrete]
-    exact lintegral_evalDist_le_of_dominated h (fun x hx ↦ by simp [hx])
-      fun x _ ↦ prEvent_and_le_left _ _ _
-  simpa only [prEvent_norm] using prEvent_le_prEvent_or_of_not_and_not_le (my >>= F)
-    (mx >>= fun x ↦ (·, x) <$> F (φ x)) P (fun z ↦ P z.1) (fun z ↦ bad z.2)
-    (by simpa only [prEvent_norm] using core)
-
 /-! ## Domination through a state map until bad -/
 
 section Dominated
@@ -204,10 +184,7 @@ theorem prEvent_simulateQ_run_map_and_not_bad_le (h : DominatedUntilBad impl₁ 
     Pr{let z ← (simulateQ impl₁ oa).run s}[P (z.1, f z.2) ∧ ¬bad z.2] ≤
       Pr{let z ← (simulateQ impl₂ oa).run (f s)}[P z] := by
   induction oa using OracleComp.inductionOn generalizing s with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure]
-    exact (le_of_eq (by simp only [map_pure])).trans
-      (prEvent_and_le_left (pure (x, f s) : ProbComp _) P fun _ ↦ ¬bad s)
+  | pure x => by_cases hP : P (x, f s) <;> by_cases hb : bad s <;> simp [hP, hb]
   | query_bind t k ih =>
     by_cases hb : bad s
     · rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' ↦
@@ -380,9 +357,19 @@ theorem prEvent_simulateQ_run_bind_le_or_bad {β : Type}
     Pr{let result ← (simulateQ impl₂ program).run initial
        let observation ← kernel result}[event observation] ≤
       Pr{let result ← (simulateQ impl₁ program).run initial
-         let observation ← kernel result}[event observation ∨ bad result.2] :=
-  prEvent_bind_le_or_bad_of_dominated _ _ id (fun z ↦ bad z.2)
-    (agreement.prEvent_simulateQ_run_and_not_bad_le persistent program initial) kernel event
+         let observation ← kernel result}[event observation ∨ bad result.2] := by
+  let _ : MeasurableSpace (α × σ) := ⊤
+  have core : Pr{let z ← (simulateQ impl₁ program).run initial; let y ← kernel z}[
+        ¬event y ∧ ¬bad z.2] ≤
+      Pr{let z ← (simulateQ impl₂ program).run initial; let y ← kernel z}[¬event y] := by
+    rw [prEvent_bind_bind_eq_lintegral_of_discrete, prEvent_bind_bind_eq_lintegral_of_discrete]
+    exact lintegral_evalDist_le_of_dominated (φ := id) (bad := fun z ↦ bad z.2)
+      (agreement.prEvent_simulateQ_run_and_not_bad_le persistent program initial)
+      (fun z hz ↦ by simp [hz]) fun z _ ↦ prEvent_and_le_left _ _ _
+  simpa only [prEvent_norm] using prEvent_le_prEvent_or_of_not_and_not_le
+    ((simulateQ impl₂ program).run initial >>= kernel)
+    ((simulateQ impl₁ program).run initial >>= fun z ↦ (·, z.2) <$> kernel z) event
+    (fun z ↦ event z.1) (fun z ↦ bad z.2) (by simpa only [prEvent_norm] using core)
 
 end AgreeUntilBad
 

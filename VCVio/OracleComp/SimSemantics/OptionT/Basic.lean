@@ -134,30 +134,55 @@ lemma simulateQ_optionT_vector_mapM_pure {k : ℕ}
     (pure (some (xs.map g)) : n (Option (Vector β k))) := by
   have hF := simulateQ_optionT_isMonadHom impl
   refine (map_inj_right (m := OptionT n) fun h ↦ Vector.toArray_inj.mp h).mp ?_
-  refine (hF.map_map _ _).symm.trans ?_
-  rw [Vector.toArray_mapM, Array.mapM_eq_mapM_toList]
-  refine (hF.map_map _ _).trans <|
-    (congrArg (List.toArray <$> · : OptionT n (List β) → OptionT n (Array β))
-      (simulateQ_optionT_list_mapM_pure impl f g xs.toList hfg)).trans ?_
-  exact (map_pure (f := OptionT n) List.toArray _).trans <|
-    (congrArg pure (by grind)).trans (map_pure (f := OptionT n) Vector.toArray (xs.map g)).symm
+  calc Vector.toArray <$> (simulateQ impl (xs.mapM f) : OptionT n (Vector β k))
+      = List.toArray <$> (simulateQ impl (xs.toList.mapM f) : OptionT n (List β)) := by
+        rw [← hF.map_map, Vector.toArray_mapM, Array.mapM_eq_mapM_toList, hF.map_map]
+        rfl
+    _ = List.toArray <$> (pure (xs.toList.map g) : OptionT n (List β)) :=
+        congrArg (List.toArray <$> ·) (simulateQ_optionT_list_mapM_pure impl f g xs.toList hfg)
+    _ = Vector.toArray <$> (pure (xs.map g) : OptionT n (Vector β k)) := by
+        simp only [map_pure]; congr 1; grind
 
 /-! ## `forIn` over `OptionT`
 
 The `List` companions to `simulateQ_optionT_bind`/`_lift` for an `OptionT`-monadic loop. -/
 
 /-- `simulateQ` distributes over an `OptionT`-monadic `forIn` on a list: the `OptionT`-loop
-sibling of `simulateQ_list_forIn`. The body lives in `OptionT (OracleComp spec)`, so the loop is
-decomposed via `simulateQ_optionT_bind` (rather than the `OracleComp`-level `simulateQ_bind` that
-`simulateQ_list_forIn` uses). Needed to push `simulateQ` past a verifier's spot-check
-`for j in List.finRange t do …` when that loop is `OptionT`-monadic. -/
+sibling of `simulateQ_list_forIn`. The body lives in `OptionT (OracleComp spec)`, where
+`simulateQ impl` is also a monad morphism, so it commutes with the loop. Needed to push `simulateQ`
+past a verifier's spot-check `for j in List.finRange t do …` when that loop is `OptionT`-monadic. -/
 lemma simulateQ_optionT_list_forIn (xs : List α) (init : β)
     (body : α → β → OptionT (OracleComp spec) (ForInStep β)) :
     simulateQ impl ((forIn xs init body : OptionT (OracleComp spec) β) :
         OracleComp spec (Option β))
       = ((forIn xs init (fun a b => simulateQ impl (body a b)) : OptionT n β) :
-        n (Option β)) := by
-  exact (simulateQ_optionT_isMonadHom impl).map_listForIn xs init body
+        n (Option β)) :=
+  (simulateQ_optionT_isMonadHom impl).map_listForIn xs init body
+
+/-- If under `simulateQ` each loop body yields the accumulator unchanged when its condition
+`cond a` holds and fails otherwise, the whole `OptionT`-monadic `forIn` yields `init` when every
+condition holds and fails otherwise. -/
+private lemma simulateQ_optionT_forIn_yield_ite (xs : List α) (init : β)
+    (body : α → β → OptionT (OracleComp spec) (ForInStep β))
+    (cond : α → Prop) [DecidablePred cond]
+    (hbody : ∀ a, simulateQ impl ((body a init : OptionT (OracleComp spec) (ForInStep β)) :
+        OracleComp spec (Option (ForInStep β)))
+      = (pure (if cond a then some (ForInStep.yield init) else none) :
+          n (Option (ForInStep β)))) :
+    simulateQ impl ((forIn xs init body : OptionT (OracleComp spec) β) :
+        OracleComp spec (Option β))
+      = (pure (if ∀ a ∈ xs, cond a then some init else none) : n (Option β)) := by
+  rw [simulateQ_optionT_list_forIn]
+  induction xs with
+  | nil => simp; rfl
+  | cons x rest ih =>
+      rw [List.forIn_cons]
+      refine (congrArg (fun y : OptionT n _ ↦ y >>= _) (hbody x)).trans ?_
+      by_cases hx : cond x
+      · rw [ite_eq_left hx]
+        exact (pure_bind (m := OptionT n) _ _).trans (by simpa [hx] using ih)
+      · rw [ite_eq_right hx]
+        exact (failure_bind (m := OptionT n) _).trans (by simp [hx]; rfl)
 
 /-- If under `simulateQ` every loop body resolves to `pure (some (ForInStep.yield init))` (yields
 the accumulator unchanged at the initial value), the whole `OptionT`-monadic `forIn` resolves to
@@ -172,12 +197,8 @@ lemma simulateQ_optionT_forIn_yield_pure_some (xs : List α) (init : β)
     simulateQ impl ((forIn xs init body : OptionT (OracleComp spec) β) :
         OracleComp spec (Option β))
       = (pure (some init) : n (Option β)) := by
-  rw [simulateQ_optionT_list_forIn]
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-      rw [List.forIn_cons]
-      exact (congrArg (fun y : OptionT n _ ↦ y >>= _) (hbody x)).trans ((pure_bind _ _).trans ih)
+  simpa using simulateQ_optionT_forIn_yield_ite impl xs init body (fun _ => True)
+    (by simpa using hbody)
 
 /-- Failing companion to `simulateQ_optionT_forIn_yield_pure_some`: if each loop body, under
 `simulateQ`, resolves to `pure (some (ForInStep.yield init))` when its per-element condition
@@ -197,15 +218,4 @@ lemma simulateQ_optionT_forIn_yield_pure_none (xs : List α) (init : β)
     simulateQ impl ((forIn xs init body : OptionT (OracleComp spec) β) :
         OracleComp spec (Option β))
       = (pure none : n (Option β)) := by
-  rw [simulateQ_optionT_list_forIn]
-  induction xs with
-  | nil => exact absurd (List.forall_mem_nil _) hfail
-  | cons x rest ih =>
-      rw [List.forIn_cons]
-      refine (congrArg (fun y : OptionT n _ ↦ y >>= _) (hbody x)).trans ?_
-      by_cases hx : cond x
-      · rw [ite_eq_left hx]
-        exact (pure_bind (m := OptionT n) _ _).trans
-          (ih fun hall ↦ hfail (List.forall_mem_cons.mpr ⟨hx, hall⟩))
-      · rw [ite_eq_right hx]
-        exact failure_bind (m := OptionT n) _
+  rw [simulateQ_optionT_forIn_yield_ite impl xs init body cond hbody, ite_eq_right hfail]
