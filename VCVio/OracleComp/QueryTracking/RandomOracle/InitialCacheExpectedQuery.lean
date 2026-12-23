@@ -150,67 +150,33 @@ theorem prEvent_interleavedInitialCacheBad_le_expectedCharge
     Pr{let z ← randomOracleLoggedRun oa cache}[event z.1.1] ≤
       expectedNewQueryCharge oa cache error := by
   classical
-  let : Fintype D := Fintype.ofFinite D
+  let : Fintype D := .ofFinite D
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   let : MeasurableSpace (∀ d, R d) := ⊤
-  let : MeasurableSpace ((∀ d, R d) ×
-    ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := ⊤
-  let mx : ProbComp ((∀ d, R d) ×
-    ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := do
-      let g ← $ᵗ (∀ d, R d)
-      let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-      pure (g, z)
+  let : MeasurableSpace ((∀ d, R d) × ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := ⊤
+  let mx : ProbComp ((∀ d, R d) × ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := do
+    let g ← $ᵗ (∀ d, R d)
+    let z ← fixedTableLoggedRun oa (completeTable cache g) cache
+    pure (g, z)
   have hkey (t : D) :
       Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2 ∧ bad t (completeTable cache p.1)] ≤
-      Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] * error t := by
+        Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] * error t := by
     by_cases hc : cache t = none
-    · have hk := prEvent_interleavedKey_bad_le_of_initialCache
-        oa cache t hc bad error (fun g => hbad t g hc)
-      simpa only [mx, prEvent_norm, mem_newQueryKeys, hc, and_true] using hk
-    · have hnone (log : QueryLog (ofFn R)) : t ∉ newQueryKeys cache log := by
-        simp [mem_newQueryKeys, hc]
-      have hleft : Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2 ∧
-          bad t (completeTable cache p.1)] = 0 :=
-        prEvent_eq_zero_of_forall_not mx _ (fun p hp => hnone _ hp.1)
-      have hright : Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] = 0 :=
-        prEvent_eq_zero_of_forall_not mx _ (fun p hp => hnone _ hp)
-      rw [hleft, hright]
-      simp
-  have hunion := prEvent_bad_in_freshKeys_le_expectedCharge mx
-    (fun p => newQueryKeys cache p.2.1.2)
-    (fun t p => bad t (completeTable cache p.1)) error hkey
-  have htarget :
-      Pr{let p ← mx}[event p.2.1.1] ≤
-      Pr{let p ← mx}[∃ t ∈ newQueryKeys cache p.2.1.2,
-        bad t (completeTable cache p.1)] := by
-    apply prEvent_mono_of_support
-    intro p hp he
-    obtain ⟨g, _, hp'⟩ := mem_support_bind_peel ($ᵗ (∀ d, R d))
-      (fun g => do
-        let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-        pure (g, z)) hp
-    obtain ⟨z, hz, hp''⟩ := mem_support_bind_peel
-      (fixedTableLoggedRun oa (completeTable cache g) cache)
-      (fun z => pure (g, z)) hp'
-    have hp_eq : p = (g, z) := eq_of_mem_support_pure (g, z) hp''
-    subst p
-    simpa only [completeTable_idempotent] using
-      htrace (completeTable cache g) z hz he
+    · simpa only [mx, prEvent_norm, mem_newQueryKeys, hc, and_true] using
+        prEvent_interleavedKey_bad_le_of_initialCache oa cache t hc bad error (hbad t · hc)
+    · simp [mem_newQueryKeys, hc]
   have heager : 𝒟[randomOracleLoggedRun oa cache] = 𝒟[Prod.snd <$> mx] := by
-    rw [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa cache]
-    simp only [mx, map_bind, map_pure, bind_pure]
-  have hevent :
-      Pr{let z ← randomOracleLoggedRun oa cache}[event z.1.1] =
-      Pr{let p ← mx}[event p.2.1.1] := by
-    rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq (fun z => event z.1.1), prEvent_map]
-  have hcharge :
-      (∫⁻ p, ∑ t ∈ newQueryKeys cache p.2.1.2, error t ∂𝒟[mx]) =
-      expectedNewQueryCharge oa cache error := by
-    unfold expectedNewQueryCharge newQueryCharge
-    rw [heager, evalDist_map_of_discrete]
-    rw [lintegral_map Measurable.of_discrete Measurable.of_discrete]
-  rw [hevent, ← hcharge]
-  exact htarget.trans hunion
+    simp only [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa cache, mx, map_bind,
+      map_pure, bind_pure]
+  rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq (fun z => event z.1.1), prEvent_map,
+    expectedNewQueryCharge, heager, evalDist_map_of_discrete,
+    lintegral_map .of_discrete .of_discrete]
+  refine (prEvent_mono_of_support _ _ _ fun p hp he => ?_).trans
+    (prEvent_bad_in_freshKeys_le_expectedCharge mx (fun p => newQueryKeys cache p.2.1.2)
+      (fun t p => bad t (completeTable cache p.1)) error hkey)
+  simp only [mx, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hp
+  obtain ⟨g, -, z, hz, rfl⟩ := hp
+  simpa only [completeTable_idempotent] using htrace _ z hz he
 
 /-! ## Arbitrary-domain initial-cache bound -/
 

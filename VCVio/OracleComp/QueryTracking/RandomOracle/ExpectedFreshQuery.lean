@@ -22,6 +22,36 @@ namespace OracleComp
 
 variable {D α : Type} {R : D → Type}
 
+/-- Caching the answer that the cache already holds changes nothing. -/
+private theorem cacheQuery_eq_self_of_eq_some [DecidableEq D] {c : (ofFn R).QueryCache} {t : D}
+    {u : R t} (h : c t = some u) : c.cacheQuery t u = c := by
+  ext t' : 1
+  rcases eq_or_ne t' t with rfl | ht <;> simp [*]
+
+/-- A private uniform query of a fixed-table run leaves the log and the cache as they are. -/
+private theorem fixedTableLoggedRun_uniformQuery_bind [DecidableEq D] (n : ℕ)
+    (k : Fin (n + 1) → OracleComp (unifSpec + ofFn R) α) (g : ∀ d, R d)
+    (cache : (ofFn R).QueryCache) :
+    fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k) g cache =
+      (liftM (unifSpec.query n) : ProbComp _) >>= fun u => fixedTableLoggedRun (k u) g cache := by
+  rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_uniformQuery, bind_map_left]
+  simp
+
+/-- A hash query of a fixed-table run answers from the cache, or else from the table. It logs and
+caches that answer. -/
+private theorem fixedTableLoggedRun_hashQuery_bind [DecidableEq D] (t : D)
+    (k : R t → OracleComp (unifSpec + ofFn R) α) (g : ∀ d, R d) (cache : (ofFn R).QueryCache) :
+    fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) g cache =
+      (fun q => ((q.1.1, ⟨t, (cache t).getD (g t)⟩ :: q.1.2), q.2)) <$>
+        fixedTableLoggedRun (k ((cache t).getD (g t))) g
+          (cache.cacheQuery t ((cache t).getD (g t))) := by
+  rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_hashQuery, bind_map_left]
+  rcases hc : cache t with _ | u
+  · rw [QueryImpl.withCaching_run_none _ hc]
+    exact (bind_map_left _ _ _).trans (pure_bind _ _)
+  · rw [QueryImpl.withCaching_run_some _ hc, pure_bind]
+    simp [cacheQuery_eq_self_of_eq_some hc]
+
 /-- Sampling a finite complete answer assignment and then running fixed-table interleaved
 execution gives the joint distribution of the actual cached run: output, ordered RO log, and
 final cache. -/
@@ -36,115 +66,31 @@ theorem evalDist_randomOracleLoggedRun_eq_fixedTable_finite
       𝒟[($ᵗ (∀ d, R d)) >>= fun g =>
         fixedTableLoggedRun oa (completeTable cache g) cache] := by
   induction oa using OracleComp.inductionOn generalizing cache with
-  | pure a =>
-      simp [randomOracleLoggedRun, fixedTableLoggedRun]
+  | pure a => simp [randomOracleLoggedRun, fixedTableLoggedRun]
   | query_bind q k ih =>
-      cases q with
-      | inl n =>
-          rw [randomOracleLoggedRun_bind]
-          simp_rw [fixedTableLoggedRun_bind]
-          rw [randomOracleLoggedRun_uniformQuery]
-          have hfixed (g : ∀ d, R d) :
-              fixedTableLoggedRun
-                  (liftM ((unifSpec + ofFn R).query (.inl n)) :
-                    OracleComp (unifSpec + ofFn R) (Fin (n + 1)))
-                  (completeTable cache g) cache =
-                (fun u => ((u, ([] : QueryLog (ofFn R))), cache)) <$>
-                  (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) n) :=
-            fixedTableLoggedRun_uniformQuery n (completeTable cache g) cache
-          simp_rw [hfixed]
-          simp only [bind_map_left, List.nil_append, Prod.mk.eta]
-          have hid :
-              (fun q : ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) => q) = id := rfl
-          simp only [hid, id_map]
-          let : ∀ d, Fintype (R d) := fun d => Fintype.ofFinite (R d)
-          let : MeasurableSpace (∀ d, R d) := ⊤
-          rw [evalDist_bind_bind_swap_of_countable]
-          rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-          apply Measure.bind_congr_right
-          filter_upwards [] with u
-          exact ih u cache
-      | inr t =>
-          classical
-          rw [randomOracleLoggedRun_bind]
-          simp_rw [fixedTableLoggedRun_bind]
-          rw [randomOracleLoggedRun_hashQuery]
-          have hfixed (g : ∀ d, R d) :
-              fixedTableLoggedRun
-                  (liftM ((unifSpec + ofFn R).query (.inr t)) :
-                    OracleComp (unifSpec + ofFn R) (R t))
-                  (completeTable cache g) cache =
-                (fun p => ((p.1, [⟨t, p.1⟩]), p.2)) <$>
-                  ((((QueryImpl.ofFn (completeTable cache g)).liftTarget ProbComp).withCaching)
-                    t).run cache :=
-            fixedTableLoggedRun_hashQuery t (completeTable cache g) cache
-          simp_rw [hfixed]
-          simp only [bind_map_left]
-          rcases hc : cache t with _ | u
-          · rw [randomOracle.run_eq]
-            simp only [hc]
-            simp_rw [QueryImpl.withCaching_run_none _ hc]
-            have hlift (g : ∀ d, R d) :
-                (QueryImpl.liftTarget ProbComp (QueryImpl.ofFn (completeTable cache g))) t =
-                  (pure (completeTable cache g t) : ProbComp (R t)) := by
-              change (liftM (pure (completeTable cache g t) : Id (R t)) :
-                ProbComp (R t)) = _
-              rw [liftM_pure]
-            simp_rw [hlift]
-            simp only [map_pure, pure_bind, bind_map_left, bind_pure_comp]
-            let : ∀ d, Fintype (R d) := fun d => Fintype.ofFinite (R d)
-            have : Nonempty (∀ d, R d) := ⟨fun d => Classical.arbitrary (R d)⟩
-            let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
-            let ψ : (∀ d, R d) →
-                ProbComp ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) :=
-              fun g =>
-                (fun q => ((q.1.1, [⟨t, completeTable cache g t⟩] ++ q.1.2), q.2)) <$>
-                  fixedTableLoggedRun (k (completeTable cache g t))
-                    (completeTable cache g)
-                    (cache.cacheQuery t (completeTable cache g t))
-            have hfun (u : R t) (g : ∀ d, R d) :
-                (fun q => ((q.1.1, [⟨t, u⟩] ++ q.1.2), q.2)) <$>
-                  fixedTableLoggedRun (k u) (completeTable (cache.cacheQuery t u) g)
-                    (cache.cacheQuery t u) = ψ (Function.update g t u) := by
-              have htable : completeTable (cache.cacheQuery t u) g =
-                  completeTable cache (Function.update g t u) := by
-                rw [completeTable_cacheQuery, completeTable_update_of_none cache g hc u]
-              have hvalue : completeTable cache (Function.update g t u) t = u := by
-                simp [completeTable, hc]
-              simp only [ψ, hvalue, ← htable]
-            change _ = 𝒟[$ᵗ (∀ d, R d) >>= ψ]
-            trans 𝒟[do
-              let u ← $ᵗ (R t)
-              let g ← $ᵗ (∀ d, R d)
-              ψ (Function.update g t u)]
-            · apply evalDist_bind_congr
-              intro u
-              let front (q : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache) :=
-                ((q.1.1, [⟨t, u⟩] ++ q.1.2), q.2)
-              change 𝒟[front <$> randomOracleLoggedRun (k u) (cache.cacheQuery t u)] = _
-              calc
-                _ = 𝒟[front <$> (($ᵗ (∀ d, R d)) >>= fun g =>
-                    fixedTableLoggedRun (k u)
-                      (completeTable (cache.cacheQuery t u) g)
-                      (cache.cacheQuery t u))] := by
-                  rw [evalDist_map_of_discrete, ih u (cache.cacheQuery t u)]
-                  rw [← evalDist_map_of_discrete]
-                _ = 𝒟[($ᵗ (∀ d, R d)) >>= fun g => ψ (Function.update g t u)] := by
-                  simp only [map_bind]
-                  apply evalDist_bind_congr
-                  intro g
-                  exact congrArg (fun x : ProbComp _ => 𝒟[x]) (hfun u g)
-            · exact evalDist_bind_bind_update_dependent t ($ᵗ (R t))
-                ($ᵗ (∀ d, R d)) SampleableType.evalDist_uniformSample
-                SampleableType.evalDist_uniformSample ψ
-          · rw [randomOracle.run_eq]
-            simp only [hc]
-            simp_rw [QueryImpl.withCaching_run_some _ hc]
-            simp only [pure_bind]
-            rw [evalDist_map_of_discrete]
-            rw [ih u cache]
-            rw [← evalDist_map_of_discrete]
-            simp only [map_bind]
+    rcases q with n | t
+    · rw [randomOracleLoggedRun_bind, randomOracleLoggedRun_uniformQuery, bind_map_left]
+      simp_rw [fixedTableLoggedRun_uniformQuery_bind]
+      let : MeasurableSpace (∀ d, R d) := ⊤
+      rw [evalDist_bind_bind_swap_of_countable]
+      exact evalDist_bind_congr _ _ _ fun u => by simpa using ih u cache
+    · rw [randomOracleLoggedRun_bind, randomOracleLoggedRun_hashQuery, bind_map_left,
+        randomOracle.run_eq]
+      simp_rw [fixedTableLoggedRun_hashQuery_bind]
+      have ih' (u : R t) (c : (ofFn R).QueryCache) :
+          𝒟[(fun q => ((q.1.1, ⟨t, u⟩ :: q.1.2), q.2)) <$> randomOracleLoggedRun (k u) c] =
+            𝒟[($ᵗ (∀ d, R d)) >>= fun g => (fun q => ((q.1.1, ⟨t, u⟩ :: q.1.2), q.2)) <$>
+              fixedTableLoggedRun (k u) (completeTable c g) c] := by
+        rw [evalDist_map_of_discrete, ih, ← evalDist_map_of_discrete, map_bind]
+      rcases hc : cache t with _ | u
+      · let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
+        refine .trans ?_ (evalDist_bind_bind_update_dependent t ($ᵗ (R t)) _
+          SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample _)
+        simp only [bind_assoc, pure_bind]
+        refine evalDist_bind_congr _ _ _ fun u => ?_
+        simpa [completeTable_cacheQuery, completeTable_update_of_none cache _ hc,
+          completeTable, hc] using ih' u (cache.cacheQuery t u)
+      · simpa [hc, completeTable, cacheQuery_eq_self_of_eq_some hc] using ih' u cache
 
 end OracleComp
 
@@ -165,76 +111,16 @@ theorem prEvent_fixedTableLoggedRun_queries_mem_update [DecidableEq D]
       t ∈ freshKeysOfLog z.1.2] =
     Pr{let z ← (fixedTableLoggedRun oa g cache)}[t ∈ freshKeysOfLog z.1.2] := by
   induction oa using OracleComp.inductionOn generalizing cache with
-  | pure a =>
-      simp [fixedTableLoggedRun]
+  | pure a => simp [fixedTableLoggedRun]
   | query_bind q k ih =>
-      cases q with
-      | inl n =>
-          have hrun (G : ∀ d, R d) :
-              fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k)
-                G cache =
-              (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) n) >>= fun x =>
-                fixedTableLoggedRun (k x) G cache := by
-            rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_uniformQuery]
-            simp only [bind_map_left, List.nil_append, Prod.mk.eta]
-            simp
-          rw [hrun, hrun]
-          apply prEvent_bind_congr
-          intro x
-          exact ih x cache
-      | inr s =>
-          have hrun (G : ∀ d, R d) :
-              fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inr s)) >>= k)
-                G cache =
-              (((QueryImpl.ofFn G).liftTarget ProbComp).withCaching s).run cache >>= fun p =>
-                (fun z => ((z.1.1, [⟨s, p.1⟩] ++ z.1.2), z.2)) <$>
-                  fixedTableLoggedRun (k p.1) G p.2 := by
-            rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_hashQuery]
-            simp only [bind_map_left]
-          by_cases hst : s = t
-          · subst s
-            have hcase (G : ∀ d, R d) :
-                Pr{let z ← (fixedTableLoggedRun
-                  (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) G cache)}[
-                    t ∈ freshKeysOfLog z.1.2] = 1 := by
-              let run := fixedTableLoggedRun
-                (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) G cache
-              calc
-                Pr{let z ← run}[t ∈ freshKeysOfLog z.1.2] =
-                    Pr{let z ← run}[True] := by
-                  dsimp [run]
-                  rw [hrun]
-                  apply prEvent_bind_congr
-                  intro p
-                  simp
-                _ = 1 := by
-                  dsimp [run]
-                  let : MeasurableSpace
-                      ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
-                  rw [prEvent_true_eq_evalDist_apply_univ]
-                  exact OracleComp.evalDist_apply_univ_eq_one _
-            exact (hcase (Function.update g t u)).trans (hcase g).symm
-          · rw [hrun, hrun]
-            have hanswer : Function.update g t u s = g s :=
-              Function.update_of_ne hst u g
-            have hhandler :
-                (((QueryImpl.ofFn (Function.update g t u)).liftTarget ProbComp).withCaching s).run
-                  cache =
-                  (((QueryImpl.ofFn g).liftTarget ProbComp).withCaching s).run cache := by
-              rcases hc : cache s with _ | v
-              · rw [QueryImpl.withCaching_run_none _ hc,
-                  QueryImpl.withCaching_run_none _ hc]
-                simp [QueryImpl.ofFn_apply, hanswer]
-              · rw [QueryImpl.withCaching_run_some _ hc,
-                  QueryImpl.withCaching_run_some _ hc]
-            rw [hhandler]
-            apply prEvent_bind_congr
-            intro p
-            rw [prEvent_map, prEvent_map]
-            have hts : t ≠ s := Ne.symm hst
-            simp only [List.singleton_append, freshKeysOfLog_cons,
-              Finset.mem_insert, hts, false_or]
-            exact ih p.1 p.2
+    rcases q with n | s
+    · rw [fixedTableLoggedRun_uniformQuery_bind, fixedTableLoggedRun_uniformQuery_bind]
+      exact prEvent_bind_congr _ _ _ _ _ fun x => ih x cache
+    · rw [fixedTableLoggedRun_hashQuery_bind, fixedTableLoggedRun_hashQuery_bind, prEvent_map,
+        prEvent_map]
+      rcases eq_or_ne s t with rfl | hst
+      · simp
+      · simpa [hst, hst.symm] using ih _ _
 
 end OracleComp
 
@@ -260,117 +146,27 @@ theorem prEvent_interleavedKey_bad_le_of_initialCache
       Pr{let g ← $ᵗ (∀ d, R d);
          let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
         t ∈ freshKeysOfLog z.1.2] * error t := by
-  let : ∀ d, Fintype (R d) := fun d => Fintype.ofFinite (R d)
-  have : Nonempty (∀ d, R d) := ⟨fun d => Classical.arbitrary (R d)⟩
   let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
-  let f : (∀ d, R d) → ProbComp Prop := fun g => do
-    let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-    pure (t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache g))
-  have hresample :
-      Pr{let g ← $ᵗ (∀ d, R d);
-         let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache g)] =
-      Pr{let u ← $ᵗ (R t);
-         let g ← $ᵗ (∀ d, R d);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache (Function.update g t u))] := by
-    let : MeasurableSpace Prop := ⊤
-    have h := evalDist_bind_bind_update_dependent t ($ᵗ (R t))
-      ($ᵗ (∀ d, R d)) SampleableType.evalDist_uniformSample
-      SampleableType.evalDist_uniformSample f
-    have h' := (EvalDistEq.of_evalDist_eq h.symm).prEvent_eq id
-    simpa only [f, prEvent_norm, id_eq] using h'
-  have hcell (g : ∀ d, R d) :
-      Pr{let u ← $ᵗ (R t);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧
-          bad t (completeTable cache (Function.update g t u))] ≤
-      Pr{let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
+  let P (g : ∀ d, R d) : ProbComp Prop :=
+    (fun z => t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache g)) <$>
+      fixedTableLoggedRun oa (completeTable cache g) cache
+  have h : prEvent (($ᵗ (∀ d, R d)) >>= P) =
+      prEvent (($ᵗ (∀ d, R d)) >>= fun g => ($ᵗ (R t)) >>= fun u => P (Function.update g t u)) := by
+    rw [← prEvent_bind_bind_swap_of_uniform, prEvent_def, prEvent_def,
+      evalDist_bind_bind_update_dependent t _ _ SampleableType.evalDist_uniformSample
+        SampleableType.evalDist_uniformSample]
+  have hcell (g : ∀ d, R d) : prEvent (($ᵗ (R t)) >>= fun u => P (Function.update g t u)) ≤
+      Pr{let z ← fixedTableLoggedRun oa (completeTable cache g) cache}[
         t ∈ freshKeysOfLog z.1.2] * error t := by
-    have hfactor := prEvent_bind_and_eq_mul ($ᵗ (R t))
-      (fun u => fixedTableLoggedRun oa
-        (completeTable cache (Function.update g t u)) cache)
-      (fun z => t ∈ freshKeysOfLog z.1.2)
-      (fun u => bad t (completeTable cache (Function.update g t u)))
-      (fun u => by
-        rw [← completeTable_update_of_none cache g hc u]
-        exact prEvent_fixedTableLoggedRun_queries_mem_update oa
-          (completeTable cache g) t u cache)
-    rw [hfactor]
-    gcongr
-    exact hbad g
-  have hswap := evalDist_bind_bind_swap_of_countable
-    ($ᵗ (R t)) ($ᵗ (∀ d, R d))
-    (fun u g => do
-      let z ← fixedTableLoggedRun oa
-        (completeTable cache (Function.update g t u)) cache
-      pure (t ∈ freshKeysOfLog z.1.2 ∧
-        bad t (completeTable cache (Function.update g t u))))
-  have hswap' :
-      Pr{let u ← $ᵗ (R t);
-         let g ← $ᵗ (∀ d, R d);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache (Function.update g t u))] =
-      Pr{let g ← $ᵗ (∀ d, R d);
-         let u ← $ᵗ (R t);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache (Function.update g t u))] := by
-    let : MeasurableSpace Prop := ⊤
-    have h' := (EvalDistEq.of_evalDist_eq hswap).prEvent_eq id
-    simpa only [prEvent_norm, id_eq] using h'
-  rw [hresample, hswap']
+    refine (prEvent_bind_and_eq_mul ($ᵗ (R t)) _ _ _ fun u => ?_).trans_le (by gcongr; exact hbad g)
+    rw [← completeTable_update_of_none cache g hc u]
+    exact prEvent_fixedTableLoggedRun_queries_mem_update oa _ t u cache
   let : MeasurableSpace (∀ d, R d) := ⊤
-  have hleft :
-      Pr{let g ← $ᵗ (∀ d, R d);
-         let u ← $ᵗ (R t);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧ bad t (completeTable cache (Function.update g t u))] =
-      ∫⁻ g,
-      Pr{let u ← $ᵗ (R t);
-         let z ← (fixedTableLoggedRun oa
-           (completeTable cache (Function.update g t u)) cache)}[
-        t ∈ freshKeysOfLog z.1.2 ∧
-          bad t (completeTable cache (Function.update g t u))]
-        ∂𝒟[$ᵗ (∀ d, R d)] := by
-    simpa only [prEvent_norm, bind_assoc, pure_bind, id_eq] using
-      (prEvent_bind_eq_lintegral_of_discrete ($ᵗ (∀ d, R d))
-        (fun g => do
-          let u ← $ᵗ (R t)
-          let z ← fixedTableLoggedRun oa
-            (completeTable cache (Function.update g t u)) cache
-          pure (t ∈ freshKeysOfLog z.1.2 ∧
-            bad t (completeTable cache (Function.update g t u)))) id)
-  have hright :
-      Pr{let g ← $ᵗ (∀ d, R d);
-         let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
-        t ∈ freshKeysOfLog z.1.2] =
-      ∫⁻ g, Pr{let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
-        t ∈ freshKeysOfLog z.1.2] ∂𝒟[$ᵗ (∀ d, R d)] := by
-    simpa only [prEvent_norm, bind_assoc, pure_bind, id_eq] using
-      (prEvent_bind_eq_lintegral_of_discrete ($ᵗ (∀ d, R d))
-        (fun g => do
-          let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-          pure (t ∈ freshKeysOfLog z.1.2)) id)
-  rw [hleft, hright]
-  calc
-    ∫⁻ g,
-    Pr{let u ← $ᵗ (R t);
-       let z ← (fixedTableLoggedRun oa
-         (completeTable cache (Function.update g t u)) cache)}[
-      t ∈ freshKeysOfLog z.1.2 ∧
-        bad t (completeTable cache (Function.update g t u))] ∂𝒟[$ᵗ (∀ d, R d)]
-      ≤ ∫⁻ g, Pr{let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
-          t ∈ freshKeysOfLog z.1.2] * error t ∂𝒟[$ᵗ (∀ d, R d)] :=
-        lintegral_mono hcell
-    _ = (∫⁻ g, Pr{let z ← (fixedTableLoggedRun oa (completeTable cache g) cache)}[
-      t ∈ freshKeysOfLog z.1.2] ∂𝒟[$ᵗ (∀ d, R d)]) * error t := by
-      rw [lintegral_mul_const]
-      exact Measurable.of_discrete
+  have hint {β : Type} := prEvent_bind_eq_lintegral_of_discrete (β := β) ($ᵗ (∀ d, R d))
+  refine h.trans_le ?_
+  rw [← id_map (_ >>= _), hint, prEvent_bind_bind_eq_lintegral_of_discrete,
+    ← lintegral_mul_const _ .of_discrete]
+  exact lintegral_mono fun g => by simpa using hcell g
 
 /-- A particular bad key is charged by its probability of appearing in the fixed-table log,
 including all interleaved private draws. -/
