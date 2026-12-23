@@ -356,6 +356,19 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     check st "FFI-1024 verify rejects corrupted sig" (verCorrupt == 0)
     check st "FFI-1024 sign rejects an empty signing key"
       (Falcon.Concrete.FFI.falcon1024SignSeeded ByteArray.empty msg signSeed).isNone
+    -- c-fn-dsa reads the degree from the key's header, so a wrapper that did not check the key's
+    -- length would sign and verify with a well-formed key of the other degree.
+    let (sk512, pk512) := Falcon.Concrete.FFI.falcon512KeygenSeeded seed
+    let sig512 ← requireNative "falcon512SignSeeded"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk512 msg signSeed)
+    check st "FFI-1024 sign rejects a Falcon-512 signing key"
+      (Falcon.Concrete.FFI.falcon1024SignSeeded sk512 msg signSeed).isNone
+    check st "FFI-512 sign rejects a Falcon-1024 signing key"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed).isNone
+    check st "FFI-1024 verify rejects a valid Falcon-512 key and signature"
+      (Falcon.Concrete.FFI.falcon1024Verify pk512 msg sig512 == 0)
+    check st "FFI-512 verify rejects a valid Falcon-1024 key and signature"
+      (Falcon.Concrete.FFI.falcon512Verify pk msg sig == 0)
   IO.println ""
   -- ── 14. Falcon-1024 FFI sign → Lean verify ─────
   IO.println "14. FFI sign → Lean concreteVerify (Falcon-1024)"

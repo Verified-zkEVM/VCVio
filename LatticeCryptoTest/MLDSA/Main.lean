@@ -524,8 +524,8 @@ def main : IO Unit := do
       check st "corrupted msg: Lean rejects" (!leanVerCorruptMsg)
   IO.println ""
   -- ── 19. Inputs the native backend must reject ─────────
-  -- Each wrapper checks its input lengths and the backend's return code. A wrapper that dropped
-  -- either check would return `some` of an unwritten buffer here instead of `none`.
+  -- Each wrapper checks its input lengths before it calls the backend. These cases have a wrong
+  -- length, so they do not reach the backend's return code.
   IO.println "19. Inputs the native backend must reject"
   for (name, keypair, sign) in [
       ("65", MLDSA.Concrete.FFI.mldsa65KeypairInternal, MLDSA.Concrete.FFI.mldsa65SignInternal),

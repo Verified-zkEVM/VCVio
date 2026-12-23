@@ -12,7 +12,7 @@
 
 #include <lean/lean.h>
 #include <string.h>
-#include "../../third_party/c-fn-dsa/fndsa.h"
+#include "fndsa.h"
 
 /* Falcon-512 sizes (logn = 9) */
 #define F512_SK_BYTES  FNDSA_SIGN_KEY_SIZE(9)
@@ -70,12 +70,15 @@ LEAN_EXPORT lean_obj_res lean_falcon512_keygen_seeded(b_lean_obj_arg seed) {
  *                            seed : ByteArray) : Option ByteArray
  *
  * Deterministic signing (raw message, no context / pre-hash).
- * Returns the signature bytes, or `none` when the backend reports failure
- * (for example, a malformed signing key).
+ * Returns the signature bytes, or `none` when `sk` has the wrong length or the
+ * backend reports failure (for example, a malformed signing key).
  */
 LEAN_EXPORT lean_obj_res lean_falcon512_sign_seeded(b_lean_obj_arg sk,
                                                      b_lean_obj_arg msg,
                                                      b_lean_obj_arg seed) {
+    if (lean_sarray_size(sk) != F512_SK_BYTES) {
+        return lean_mk_none();
+    }
     const uint8_t *sk_ptr = lean_sarray_cptr(sk);
     size_t sk_len = lean_sarray_size(sk);
     const uint8_t *msg_ptr = lean_sarray_cptr(msg);
@@ -101,11 +104,14 @@ LEAN_EXPORT lean_obj_res lean_falcon512_sign_seeded(b_lean_obj_arg sk,
  *                       sig : ByteArray) : UInt8
  *
  * Verify a signature (raw message, no context / pre-hash).
- * Returns 1 on success, 0 on failure.
+ * Returns 1 on success, 0 on failure or when `pk` has the wrong length.
  */
 LEAN_EXPORT uint8_t lean_falcon512_verify(b_lean_obj_arg pk,
                                            b_lean_obj_arg msg,
                                            b_lean_obj_arg sig) {
+    if (lean_sarray_size(pk) != F512_PK_BYTES) {
+        return 0;
+    }
     const uint8_t *sig_ptr = lean_sarray_cptr(sig);
     size_t sig_len = lean_sarray_size(sig);
     const uint8_t *pk_ptr = lean_sarray_cptr(pk);
@@ -137,6 +143,9 @@ LEAN_EXPORT lean_obj_res lean_falcon1024_keygen_seeded(b_lean_obj_arg seed) {
 LEAN_EXPORT lean_obj_res lean_falcon1024_sign_seeded(b_lean_obj_arg sk,
                                                       b_lean_obj_arg msg,
                                                       b_lean_obj_arg seed) {
+    if (lean_sarray_size(sk) != F1024_SK_BYTES) {
+        return lean_mk_none();
+    }
     const uint8_t *sk_ptr = lean_sarray_cptr(sk);
     size_t sk_len = lean_sarray_size(sk);
     const uint8_t *msg_ptr = lean_sarray_cptr(msg);
@@ -160,6 +169,9 @@ LEAN_EXPORT lean_obj_res lean_falcon1024_sign_seeded(b_lean_obj_arg sk,
 LEAN_EXPORT uint8_t lean_falcon1024_verify(b_lean_obj_arg pk,
                                             b_lean_obj_arg msg,
                                             b_lean_obj_arg sig) {
+    if (lean_sarray_size(pk) != F1024_PK_BYTES) {
+        return 0;
+    }
     const uint8_t *sig_ptr = lean_sarray_cptr(sig);
     size_t sig_len = lean_sarray_size(sig);
     const uint8_t *pk_ptr = lean_sarray_cptr(pk);

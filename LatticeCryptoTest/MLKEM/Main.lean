@@ -514,8 +514,9 @@ def main : IO Unit := do
       (vecToBA ssDecCorruptLean == ssDecCorruptNative)
   IO.println ""
   -- ── 18. Inputs the native backend must reject ─────────
-  -- Each wrapper checks its input lengths and the backend's return code. A wrapper that dropped
-  -- either check would return `some` of an unwritten buffer here instead of `none`.
+  -- Each wrapper checks its input lengths and the backend's return code. The two keys with a right
+  -- length and wrong contents reach the return code: a wrapper that ignored it would return `some`
+  -- of an unwritten buffer.
   IO.println "18. Inputs the native backend must reject"
   for (name, keypair, enc, dec) in [
       ("768", FFI.mlkemKeypairDerand, FFI.mlkemEncDerand, FFI.mlkemDec),
