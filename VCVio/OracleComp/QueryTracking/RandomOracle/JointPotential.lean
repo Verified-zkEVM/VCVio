@@ -363,8 +363,8 @@ private theorem encard_le_of_rel {α β : Type} {A : Set α} {T : Set β} (r : �
     (h1 : ∀ a ∈ A, ∃ b ∈ T, r a b) (h2 : ∀ a ∈ A, ∀ a' ∈ A, ∀ b, r a b → r a' b → a = a') :
     A.encard ≤ T.encard := by
   choose f hfT hfr using h1
-  exact Function.Embedding.encard_le ⟨fun a : A ↦ ⟨f a a.2, hfT a a.2⟩, fun a a' he ↦
-    Subtype.ext <| h2 a a.2 a' a'.2 _ (hfr a a.2) (Subtype.mk.inj he ▸ hfr a' a'.2)⟩
+  exact Function.Embedding.encard_le ⟨fun ⟨a, ha⟩ ↦ ⟨f a ha, hfT a ha⟩, fun ⟨a, ha⟩ ⟨a', ha'⟩ he ↦
+    Subtype.ext <| h2 a ha a' ha' _ (hfr a ha) (Subtype.mk.inj he ▸ hfr a' ha')⟩
 
 variable [DecidableEq X] [DecidableEq K]
 
