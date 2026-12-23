@@ -71,8 +71,7 @@ theorem restrictedSigma_uniqueResponses (g : G) (encode : C → F)
 /-- The restricted Schnorr simulator has exactly the honest transcript measure on valid keys.
 The challenge map need not be injective for this simulation fact. -/
 theorem restrictedSigma_hvzk [SampleableType C]
-    [MeasurableSpace F] [DiscreteMeasurableSpace F]
-    [MeasurableSpace C] [DiscreteMeasurableSpace C] [MeasurableSpace G]
+    [MeasurableSpace F] [MeasurableSpace C] [MeasurableSpace G]
     (g : G) (encode : C → F) (pk : G) (sk : F) (hkey : sk • g = pk) :
     𝒟[(restrictedSigma F G g encode).realTranscript pk sk] =
       𝒟[restrictedSimTranscript F G g encode pk] := by

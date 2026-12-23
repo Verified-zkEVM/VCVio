@@ -38,9 +38,13 @@ variable {F G₁ G₂ Gₜ M : Type}
   return (out, rhs)
 
 /-- Forward each verification hash to the direct hash oracle of the adversary's interface. -/
-private abbrev forwardHash (M G : Type) :
+private def forwardHash (M G : Type) :
     QueryImpl (M →ₒ G) (OracleComp ((unifSpec + (M →ₒ G)) + (M →ₒ G))) :=
   ⟨fun msg => liftM (((unifSpec + (M →ₒ G)) + (M →ₒ G)).query (.inl (.inr msg)))⟩
+
+@[simp] private theorem forwardHash_apply (M G : Type) (msg : M) :
+    forwardHash M G msg =
+      liftM (((unifSpec + (M →ₒ G)) + (M →ₒ G)).query (.inl (.inr msg))) := rfl
 
 private theorem pairingSum_discard [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -66,7 +70,7 @@ theorem withFinalPairings_map_fst [Field F]
     Prod.fst <$> withFinalPairings e oa = withFinalHashes oa := by
   simp only [withFinalPairings, withFinalHashes, map_bind, map_pure]
   refine bind_congr fun out => ?_
-  simpa only [bind_assoc, pure_bind] using
+  simpa only [bind_assoc, pure_bind, forwardHash] using
     congrArg (· >>= fun _ => pure out) (pairingSum_discard e out.1)
 
 private theorem pairingSum_bounds [Field F]
