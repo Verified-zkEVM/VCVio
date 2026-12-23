@@ -109,4 +109,34 @@ def queryThenFail : OptionT (OracleComp flagSpec) Bool := do
 example : ¬ IsTotalQueryBound queryThenFail.run 0 ∧ IsTotalQueryBound queryThenFail.run 1 := by
   simp [queryThenFail]
 
+/-! ### Automation
+
+One `grind` call uses the step lemmas of both bounds, here with the queries and the answers in
+different universes. Each of the eight lemmas is needed by one case, which fails if the lemma loses
+its attribute. -/
+
+section Automation
+
+universe u i
+
+variable {ι : Type i} {spec : OracleSpec.{i, u} ι} {α β : Type u}
+
+example (t : ι) (x : α) (n : ℕ) :
+    IsTotalQueryBound (liftM (spec.query t) >>= fun _ => (pure x : OracleComp spec α)) (n + 1) := by
+  grind
+
+example (t : ι) (f : spec.Range t → β) :
+    IsTotalQueryBound (f <$> (liftM (spec.query t) : OracleComp spec _)) 1 := by grind
+
+variable [DecidableEq ι]
+
+example (t : ι) (x : α) (qb : ι → ℕ) (h : 0 < qb t) :
+    IsPerIndexQueryBound (liftM (spec.query t) >>= fun _ => (pure x : OracleComp spec α)) qb := by
+  grind
+
+example (t : ι) (f : spec.Range t → β) (qb : ι → ℕ) (h : 0 < qb t) :
+    IsPerIndexQueryBound (f <$> (liftM (spec.query t) : OracleComp spec _)) qb := by grind
+
+end Automation
+
 end VCVioTest.QueryBounds
