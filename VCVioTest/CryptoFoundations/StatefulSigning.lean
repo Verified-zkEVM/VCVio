@@ -36,28 +36,48 @@ def charge : client.Domain → ℕ × ℕ
   | .inl (.inr _) => (1, 0)
   | .inr _ => (0, 1)
 
-example (alg : SignatureAlg (OracleComp ambient) Bool Unit ℕ ℕ)
-    (adv : UnforgeableAdversary alg) :
-    UnforgeableTranscript.wins <$> unforgeableTranscriptExperiment adv =
-      unforgeableExperiment adv :=
-  map_wins_unforgeableTranscriptExperiment adv
+/-! ### The win tests on a stateful run
 
-example (alg : SignatureAlg (OracleComp ambient) Bool Unit ℕ ℕ)
-    (adv : StrongUnforgeableAdversary alg) :
-    UnforgeableTranscript.strongWins <$>
-      unforgeableTranscriptExperiment adv.toUnforgeableAdversary =
-      strongUnforgeableExperiment adv :=
-  map_strongWins_unforgeableTranscriptExperiment adv
+A counter signs, its verifier accepts everything, and the client asks for one signature on `true`.
+The cases fail if the log misses the reply, if it records another message or signature, or if the
+transcript confuses the forgery with the logged reply. -/
 
-/-- A reply can depend on the private state even if the message repeats. -/
+/-- The client asks for a signature on `true` and returns the forgery `forge` of the reply. -/
+def counterRun (forge : ℕ → Bool × ℕ) : OracleComp ambient (UnforgeableTranscript Bool Unit ℕ ℕ) :=
+  statefulTranscriptExperiment (pure ((), 0)) (fun _ n _ => pure (n, n + 1))
+    (fun _ _ _ => pure true) fun _ => forge <$> client.query (.inr true)
+
+theorem counterRun_eq (forge : ℕ → Bool × ℕ) :
+    counterRun forge = pure ⟨(), 0, [⟨true, 0⟩], (forge 0).1, (forge 0).2, true⟩ := by
+  simp [counterRun, statefulTranscriptExperiment, runWithStatefulSigner,
+    runWithLoggedOracle_map, runWithLoggedOracle_query_inr]
+
+-- A new message wins the ordinary game.
+example : (·.wins) <$> counterRun (fun sig => (false, sig)) = pure true := by
+  simp [counterRun_eq, UnforgeableTranscript.wins_eq_true_iff]
+
+-- A new signature on the signed message wins only the strong game.
+example : (·.wins) <$> counterRun (fun sig => (true, sig + 1)) = pure false := by
+  simp [counterRun_eq, Bool.eq_false_iff, UnforgeableTranscript.wins_eq_true_iff]
+
+example : (·.strongWins) <$> counterRun (fun sig => (true, sig + 1)) = pure true := by
+  simp [counterRun_eq, UnforgeableTranscript.strongWins_eq_true_iff]
+
+-- Replaying the reply wins neither game.
+example : (·.strongWins) <$> counterRun (fun sig => (true, sig)) = pure false := by
+  simp [counterRun_eq, Bool.eq_false_iff, UnforgeableTranscript.strongWins_eq_true_iff]
+
+/-- A reply can depend on the private state even if the message repeats. The run ends in the state
+from which a later phase continues. -/
 def twice : OracleComp client (ℕ × ℕ) := do
   let first ← client.query (.inr true)
   let second ← client.query (.inr true)
   return (first, second)
 
 example : runWithStatefulSigner (spec := ambient) (S := ℕ) (M := Bool)
-    (fun n _ => pure (n, n + 1)) 0 twice = pure ((0, 1), [⟨true, 0⟩, ⟨true, 1⟩]) := by
-  simp [twice, runWithStatefulSigner, StateT.run'_eq, bind_assoc]
+    (fun n _ => pure (n, n + 1)) 0 twice = pure (((0, 1), [⟨true, 0⟩, ⟨true, 1⟩]), 2) := by
+  simp [twice, runWithStatefulSigner, runWithLoggedOracle_bind, runWithLoggedOracle_map,
+    runWithLoggedOracle_query_inr]
 
 example : twice.IsChargeBound charge (0, 2) := by
   exact ⟨by decide, fun _ => ⟨by decide, fun _ => le_rfl⟩⟩
