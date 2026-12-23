@@ -280,6 +280,13 @@ noncomputable def rom (hashSpec : OracleSpec ι) [DecidableEq ι]
     (cache : hashSpec.QueryCache := ∅) : ProbCompRuntime (OracleComp (unifSpec + hashSpec)) :=
   withStateOracle hashSpec.randomOracle cache
 
+/-- The random-oracle-model runtime lifts a `ProbComp` computation into the uniform summand. -/
+@[simp]
+lemma rom_liftProbComp [DecidableEq ι] [∀ t : hashSpec.Domain, SampleableType (hashSpec.Range t)]
+    (cache : hashSpec.QueryCache) {α : Type} (mx : ProbComp α) :
+    (rom hashSpec cache).liftProbComp mx = (liftM mx : OracleComp (unifSpec + hashSpec) α) :=
+  rfl
+
 /-- The random-oracle-model runtime observes the simulation under `romImpl` from its cache. -/
 lemma rom_evalDist [DecidableEq ι] [∀ t : hashSpec.Domain, SampleableType (hashSpec.Range t)]
     (cache : hashSpec.QueryCache) {α : Type} [MeasurableSpace α]
