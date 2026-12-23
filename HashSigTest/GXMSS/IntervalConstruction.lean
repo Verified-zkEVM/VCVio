@@ -90,9 +90,8 @@ theorem keys_root :
 /-! ## Compiled key generation
 
 `GXMSS.Interval.keygen` and `GXMSS.Interval.scheme` are computable. The two examples below are
-compiled, so this file fails to build if either becomes `noncomputable`. The five reductions of
-the complete-tree bound, which run `GXMSS.Interval.scheme`, are compiled in
-`HashSigTest.GXMSS.ExecutableReductions`. -/
+compiled, so this file fails to build if either becomes `noncomputable`. The reductions that the
+complete-tree bounds name are compiled in `HashSigTest.GXMSS.ExecutableReductions`. -/
 
 example {PP T X H : Type} {h w v : ℕ} [SampleableType H]
     (hash : HashInstance PP T X H h w v) (I : Interval h) :
