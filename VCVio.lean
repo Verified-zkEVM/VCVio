@@ -635,6 +635,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Registration
 public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Derivations
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.GraphCost
