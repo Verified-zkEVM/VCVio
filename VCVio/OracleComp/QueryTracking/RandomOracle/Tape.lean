@@ -428,83 +428,40 @@ private theorem positionInv_step (L : List R) (t : D)
       ((QueryImpl.extendState (tapeCachingImpl D R) (positionAux D R) t).run s)) :
     PositionInv L y.2.1.1 y.2.1.2 y.2.2.1 y.2.2.2 := by
   obtain ⟨⟨c, l⟩, pm, nx⟩ := s
-  replace hs : PositionInv L c l pm nx := hs
-  rw [QueryImpl.extendState_apply, mem_support_bind_iff] at hy
-  obtain ⟨p, hp, hy⟩ := hy
-  rw [support_pure, Set.mem_singleton_iff] at hy
-  subst hy
+  simp only [QueryImpl.extendState_apply, mem_support_bind_iff, mem_support_pure_iff] at hy
+  obtain ⟨p, hp, rfl⟩ := hy
   rcases hc : c t with _ | u₀
-  · rcases l with _ | ⟨u, l'⟩
-    · rw [tapeCachingImpl_run_nil hc, support_map, support_uniformSample, Set.image_univ] at hp
-      obtain ⟨u, hu⟩ := hp
-      subst hu
+  · have hen (u : R) := QueryCache.enncard_cacheQuery c t u hc
+    rcases l with _ | ⟨u, l'⟩
+    · rw [tapeCachingImpl_run_nil hc, support_map] at hp
+      obtain ⟨u, -, rfl⟩ := hp
       rw [positionAux_of_nil hc]
-      change PositionInv L (c.cacheQuery t u) [] pm nx
-      have hpmt : pm t = none := by
-        rcases hpm : pm t with _ | n
-        · rfl
-        · obtain ⟨hlt, hval⟩ := hs.pos_spec t n hpm
-          have hnx : nx = L.length := by simpa using hs.length_add
-          rw [hc, List.getElem?_eq_getElem (by omega)] at hval
-          exact absurd hval (by simp)
-      have hen : (c.cacheQuery t u).enncard = c.enncard + 1 :=
-        QueryCache.enncard_cacheQuery c t u hc
-      refine ⟨fun t' n hn => ?_, hs.pos_inj, hs.length_add, hs.getElem?_eq, ?_,
-        fun _ _ _ => rfl, fun _ _ _ => ?_⟩
-      · have hne : t' ≠ t := fun h => by rw [h, hpmt] at hn; exact absurd hn (by simp)
-        exact ⟨(hs.pos_spec t' n hn).1,
-          (QueryCache.cacheQuery_of_ne c u hne).trans (hs.pos_spec t' n hn).2⟩
-      · exact hen ▸ le_add_right hs.le_enncard
-      · exact hen ▸ add_le_add hs.le_enncard le_rfl
-    · rw [tapeCachingImpl_run_cons hc, support_pure, Set.mem_singleton_iff] at hp
+      constructor <;> dsimp only at *
+      · have := hs.pos_spec; have := hs.length_add; grind
+      · exact hs.pos_inj
+      · exact hs.length_add
+      · exact hs.getElem?_eq
+      · exact hen u ▸ le_add_right hs.le_enncard
+      · exact fun _ _ _ => rfl
+      · exact fun _ _ _ => hen u ▸ add_le_add hs.le_enncard le_rfl
+    · rw [tapeCachingImpl_run_cons hc, mem_support_pure_iff] at hp
       subst hp
       rw [positionAux_of_cons hc]
-      change PositionInv L (c.cacheQuery t u) l' (Function.update pm t (some nx)) (nx + 1)
-      have hen : (c.cacheQuery t u).enncard = c.enncard + 1 :=
-        QueryCache.enncard_cacheQuery c t u hc
-      have hu : c.cacheQuery t u t = L[nx]? := by
-        rw [QueryCache.cacheQuery_self]
-        simpa using hs.getElem?_eq 0
-      have hvac : ∀ t', (c.cacheQuery t u) t' ≠ none →
-          Function.update pm t (some nx) t' = none → False := by
-        intro t' h₁ h₂
-        rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self] at h₂; exact absurd h₂ (by simp)
-        · rw [Function.update_of_ne hne] at h₂
-          rw [QueryCache.cacheQuery_of_ne c u hne] at h₁
-          exact absurd (hs.eq_nil_of_none t' h₁ h₂) (by simp)
-      refine ⟨fun t' n hn => ?_, fun t₁ t₂ n h₁ h₂ => ?_, ?_, fun i => ?_, ?_,
-        fun t' h₁ h₂ => (hvac t' h₁ h₂).elim, fun t' h₁ h₂ => (hvac t' h₁ h₂).elim⟩
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self, Option.some_inj] at hn
-          exact hn ▸ ⟨Nat.lt_succ_self _, hu⟩
-        · rw [Function.update_of_ne hne] at hn
-          exact ⟨(hs.pos_spec t' n hn).1.trans (Nat.lt_succ_self _),
-            (QueryCache.cacheQuery_of_ne c u hne).trans (hs.pos_spec t' n hn).2⟩
-      · rcases eq_or_ne t₁ t with rfl | hne₁
-        · rcases eq_or_ne t₂ t₁ with rfl | hne₂
-          · rfl
-          · rw [Function.update_self, Option.some_inj] at h₁
-            rw [Function.update_of_ne hne₂] at h₂
-            exact absurd (hs.pos_spec t₂ n h₂).1 (by omega)
-        · rw [Function.update_of_ne hne₁] at h₁
-          rcases eq_or_ne t₂ t with rfl | hne₂
-          · rw [Function.update_self, Option.some_inj] at h₂
-            exact absurd (hs.pos_spec t₁ n h₁).1 (by omega)
-          · rw [Function.update_of_ne hne₂] at h₂
-            exact hs.pos_inj t₁ t₂ n h₁ h₂
-      · have h := hs.length_add
-        rw [List.length_cons] at h
-        omega
-      · have h := hs.getElem?_eq (i + 1)
-        rw [List.getElem?_cons_succ] at h
-        rw [h, show nx + (i + 1) = nx + 1 + i from by omega]
-      · rw [hen, Nat.cast_add, Nat.cast_one]
-        exact add_le_add hs.le_enncard le_rfl
-  · rw [tapeCachingImpl_run_some hc, support_pure, Set.mem_singleton_iff] at hp
+      have hu : L[nx]? = some u := by simpa using (hs.getElem?_eq 0).symm
+      constructor <;> dsimp only at *
+      · have := hs.pos_spec; grind
+      · have := hs.pos_spec; have := hs.pos_inj; grind
+      · have := hs.length_add; grind
+      · intro i
+        grind [hs.getElem?_eq (i + 1)]
+      · rw [hen, Nat.cast_succ]
+        gcongr
+        exact hs.le_enncard
+      · have := hs.eq_nil_of_none; grind
+      · have := hs.eq_nil_of_none; grind
+  · rw [tapeCachingImpl_run_some hc, mem_support_pure_iff] at hp
     subst hp
-    rw [positionAux_of_some hc]
-    exact hs
+    rwa [positionAux_of_some hc]
 
 /-- **Every cache entry of a tape-consuming run sits at its own tape position.** In a run of
 `oa` under `tapeCachingImpl` from the empty cache on the length-`q` tape `v`, if the final cache

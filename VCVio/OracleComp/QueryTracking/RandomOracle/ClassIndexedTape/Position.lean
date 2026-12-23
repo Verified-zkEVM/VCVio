@@ -288,182 +288,55 @@ private theorem classPosInv_step (Lfam : (k : J) → List (R k)) (h : spec.Range
     (hy : y ∈ support ((tapeStep R j t h).run (c, L) >>= fun w =>
       pure (w.1, (w.2, classPosStep R j t (c, L) w.1 w.2 p)))) :
     ClassPosInv τ Lfam y.2.1.1 y.2.1.2 y.2.2.cls y.2.2.pos y.2.2.next y.2.2.cnt := by
-  rw [mem_support_bind_iff] at hy
-  obtain ⟨w, hw, hy⟩ := hy
-  rw [support_pure, Set.mem_singleton_iff] at hy
-  subst hy
+  simp only [mem_support_bind_iff, mem_support_pure_iff] at hy
+  obtain ⟨w, hw, rfl⟩ := hy
   rcases hc : c t with _ | u₀
-  · rcases hL : L j with _ | ⟨u, l⟩
-    · rw [tapeStep_run_nil hc hL, support_map, support_uniformSample, Set.image_univ] at hw
-      obtain ⟨u, hu⟩ := hw
-      subst hu
+  · have hpt := hs.cls_none t hc
+    have hpp := hs.pos_none t hpt
+    rcases hL : L j with _ | ⟨u, l⟩
+    · rw [tapeStep_run_nil hc hL, support_map] at hw
+      obtain ⟨u, -, rfl⟩ := hw
       rw [classPosStep_of_nil hc hL]
-      dsimp only
-      have hpt : p.cls t = none := hs.cls_none t hc
-      have hpp : p.pos t = none := hs.pos_none t hpt
-      refine ⟨fun t' j' n hcl hps => ?_, fun t₁ t₂ j' n h₁ h₂ h₃ h₄ => ?_, hs.length_add,
-        hs.getElem?_eq, fun j' => ?_, fun t' ht' => ?_, fun t' ht' => ?_, fun t' ht' => ?_,
-        fun t' j' ht' hcl hps => ?_, fun t' ht' => ?_⟩
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [hpp] at hps; exact absurd hps (by simp)
-        · rw [Function.update_of_ne hne] at hcl
-          exact ⟨(hs.pos_spec t' j' n hcl hps).1,
-            (QueryCache.cacheQuery_of_ne c u hne) ▸ (hs.pos_spec t' j' n hcl hps).2⟩
-      · have hne : ∀ t₀, p.pos t₀ = some n → t₀ ≠ t := fun t₀ h₀ h₁ => by
-          rw [h₁, hpp] at h₀; exact absurd h₀ (by simp)
-        rw [Function.update_of_ne (hne t₁ h₂)] at h₁
-        rw [Function.update_of_ne (hne t₂ h₄)] at h₃
-        exact hs.pos_inj t₁ t₂ j' n h₁ h₂ h₃ h₄
-      · exact le_trans (hs.next_le_cnt j') (by
-          rcases eq_or_ne j' j with rfl | hne
-          · simp
-          · rw [Function.update_of_ne hne])
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self]; simp
-        · rw [Function.update_of_ne hne]
-          exact hs.cls_ne_none t' (by rwa [QueryCache.cacheQuery_of_ne c u hne] at ht')
-      · have hne : t' ≠ t := fun hh => by
-          rw [hh, QueryCache.cacheQuery_self] at ht'; exact absurd ht' (by simp)
-        rw [Function.update_of_ne hne]
-        exact hs.cls_none t' (by rwa [QueryCache.cacheQuery_of_ne c u hne] at ht')
-      · rcases eq_or_ne t' t with rfl | hne
-        · exact hpp
-        · rw [Function.update_of_ne hne] at ht'
-          exact hs.pos_none t' ht'
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self] at hcl
-          have hj : j' = j := (Option.some_inj.mp hcl).symm
-          subst hj
-          exact ⟨hL, lt_of_le_of_lt (hs.next_le_cnt j') (by simp)⟩
-        · rw [Function.update_of_ne hne] at hcl
-          obtain ⟨h₁, h₂⟩ := hs.fallback t' j'
-            (by rwa [QueryCache.cacheQuery_of_ne c u hne] at ht') hcl hps
-          refine ⟨h₁, ?_⟩
-          rcases eq_or_ne j' j with rfl | hnj
-          · simpa using Nat.lt_succ_of_lt h₂
-          · rwa [Function.update_of_ne hnj]
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self]
-          rcases hjt with rfl | rfl
-          · exact Or.inl rfl
-          · exact Or.inr rfl
-        · rw [Function.update_of_ne hne] at ht' ⊢
-          exact hs.cls_tau t' ht'
-    · rw [tapeStep_run_cons hc hL, support_pure, Set.mem_singleton_iff] at hw
+      constructor <;> dsimp only
+      · have := hs.pos_spec; grind
+      · have := hs.pos_inj; grind
+      · exact hs.length_add
+      · exact hs.getElem?_eq
+      · have := hs.next_le_cnt; grind
+      · have := hs.cls_ne_none; grind
+      · have := hs.cls_none; grind
+      · have := hs.pos_none; grind
+      · have := hs.fallback; have := hs.next_le_cnt; grind
+      · have := hs.cls_tau; grind
+    · rw [tapeStep_run_cons hc hL, mem_support_pure_iff] at hw
       subst hw
       rw [classPosStep_of_cons hc hL]
-      dsimp only
-      have hpt : p.cls t = none := hs.cls_none t hc
-      have hpp : p.pos t = none := hs.pos_none t hpt
-      set v : spec.Range t := cast h.symm u with hv
-      have hhead : (Lfam j)[p.next j]? = some u := by
-        have h0 := hs.getElem?_eq j 0
-        rw [hL] at h0
-        simpa using h0.symm
-      have hnext : ∀ j', p.next j' ≤ Function.update p.next j (p.next j + 1) j' := by
-        intro j'
-        rcases eq_or_ne j' j with rfl | hnj
-        · simp
-        · rw [Function.update_of_ne hnj]
-      refine ⟨fun t' j' n hcl hps => ?_, fun t₁ t₂ j' n h₁ h₂ h₃ h₄ => ?_, fun j' => ?_,
-        fun j' i => ?_, fun j' => ?_, fun t' ht' => ?_, fun t' ht' => ?_, fun t' ht' => ?_,
-        fun t' j' ht' hcl hps => ?_, fun t' ht' => ?_⟩
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self] at hcl
-          rw [Function.update_self] at hps
-          have hj : j' = j := (Option.some_inj.mp hcl).symm
-          subst hj
-          have hn : n = p.next j' := (Option.some_inj.mp hps).symm
-          subst hn
-          refine ⟨by simp, ?_⟩
-          rw [QueryCache.cacheQuery_self, hhead]
-          exact heq_some_cast h u
-        · rw [Function.update_of_ne hne] at hcl
-          rw [Function.update_of_ne hne] at hps
-          exact ⟨lt_of_lt_of_le (hs.pos_spec t' j' n hcl hps).1 (hnext j'),
-            (QueryCache.cacheQuery_of_ne c v hne) ▸ (hs.pos_spec t' j' n hcl hps).2⟩
-      · rcases eq_or_ne t₁ t with rfl | hne₁
-        · rcases eq_or_ne t₂ t₁ with rfl | hne₂
-          · rfl
-          · rw [Function.update_self] at h₁ h₂
-            rw [Function.update_of_ne hne₂] at h₃ h₄
-            have hj : j' = j := (Option.some_inj.mp h₁).symm
-            subst hj
-            have hn : n = p.next j' := (Option.some_inj.mp h₂).symm
-            subst hn
-            exact absurd (hs.pos_spec t₂ j' _ h₃ h₄).1 (lt_irrefl _)
-        · rw [Function.update_of_ne hne₁] at h₁ h₂
-          rcases eq_or_ne t₂ t with rfl | hne₂
-          · rw [Function.update_self] at h₃ h₄
-            have hj : j' = j := (Option.some_inj.mp h₃).symm
-            subst hj
-            have hn : n = p.next j' := (Option.some_inj.mp h₄).symm
-            subst hn
-            exact absurd (hs.pos_spec t₁ j' _ h₁ h₂).1 (lt_irrefl _)
-          · rw [Function.update_of_ne hne₂] at h₃ h₄
-            exact hs.pos_inj t₁ t₂ j' n h₁ h₂ h₃ h₄
-      · rcases eq_or_ne j' j with rfl | hnj
-        · have hla := hs.length_add j'
-          rw [hL, List.length_cons] at hla
-          simp only [Function.update_self]
-          omega
-        · rw [Function.update_of_ne hnj, Function.update_of_ne hnj]
-          exact hs.length_add j'
-      · rcases eq_or_ne j' j with rfl | hnj
-        · have hge := hs.getElem?_eq j' (i + 1)
-          rw [hL, List.getElem?_cons_succ] at hge
-          simp only [Function.update_self]
-          rw [hge, show p.next j' + (i + 1) = p.next j' + 1 + i from by omega]
-        · rw [Function.update_of_ne hnj, Function.update_of_ne hnj]
-          exact hs.getElem?_eq j' i
-      · rcases eq_or_ne j' j with rfl | hnj
-        · simp only [Function.update_self]
-          exact Nat.succ_le_succ (hs.next_le_cnt j')
-        · rw [Function.update_of_ne hnj, Function.update_of_ne hnj]
-          exact hs.next_le_cnt j'
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self]; simp
-        · rw [Function.update_of_ne hne]
-          exact hs.cls_ne_none t' (by rwa [QueryCache.cacheQuery_of_ne c v hne] at ht')
-      · have hne : t' ≠ t := fun hh => by
-          rw [hh, QueryCache.cacheQuery_self] at ht'; exact absurd ht' (by simp)
-        rw [Function.update_of_ne hne]
-        exact hs.cls_none t' (by rwa [QueryCache.cacheQuery_of_ne c v hne] at ht')
-      · have hne : t' ≠ t := fun hh => by
-          rw [hh, Function.update_self] at ht'; exact absurd ht' (by simp)
-        rw [Function.update_of_ne hne] at ht' ⊢
-        exact hs.pos_none t' ht'
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self] at hps; exact absurd hps (by simp)
-        · rw [Function.update_of_ne hne] at hcl hps
-          obtain ⟨h₁, h₂⟩ := hs.fallback t' j'
-            (by rwa [QueryCache.cacheQuery_of_ne c v hne] at ht') hcl hps
-          have hnj : j' ≠ j := fun hh => by
-            rw [hh, hL] at h₁; exact absurd h₁ (by simp)
-          rw [Function.update_of_ne hnj, Function.update_of_ne hnj, Function.update_of_ne hnj]
-          exact ⟨h₁, h₂⟩
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self]
-          rcases hjt with rfl | rfl
-          · exact Or.inl rfl
-          · exact Or.inr rfl
-        · rw [Function.update_of_ne hne] at ht' ⊢
-          exact hs.cls_tau t' ht'
-  · rw [tapeStep_run_some hc, support_pure, Set.mem_singleton_iff] at hw
+      have hhead : (Lfam j)[p.next j]? = some u := by simpa [hL] using (hs.getElem?_eq j 0).symm
+      constructor <;> dsimp only
+      · rintro t' j' n hcl hps
+        rcases eq_or_ne t' t with rfl | hne
+        · obtain rfl : j = j' := by simpa using hcl
+          obtain rfl : p.next j = n := by simpa using hps
+          simpa [hhead] using heq_some_cast h u
+        · have := hs.pos_spec; grind
+      · have := hs.pos_inj; have := hs.pos_spec; grind
+      · have := hs.length_add; grind
+      · intro j' i
+        rcases eq_or_ne j' j with rfl | hne
+        · grind [hs.getElem?_eq j' (i + 1)]
+        · simpa [hne] using hs.getElem?_eq j' i
+      · have := hs.next_le_cnt; grind
+      · have := hs.cls_ne_none; grind
+      · have := hs.cls_none; grind
+      · have := hs.pos_none; grind
+      · have := hs.fallback; grind
+      · have := hs.cls_tau; grind
+  · rw [tapeStep_run_some hc, mem_support_pure_iff] at hw
     subst hw
     rw [classPosStep_of_some hc]
-    dsimp only
-    refine ⟨hs.pos_spec, hs.pos_inj, hs.length_add, hs.getElem?_eq, fun j' => ?_,
-      hs.cls_ne_none, hs.cls_none, hs.pos_none, fun t' j' ht' hcl hps => ?_, hs.cls_tau⟩
-    · exact le_trans (hs.next_le_cnt j') (by
-        rcases eq_or_ne j' j with rfl | hnj
-        · simp
-        · rw [Function.update_of_ne hnj])
-    · obtain ⟨h₁, h₂⟩ := hs.fallback t' j' ht' hcl hps
-      refine ⟨h₁, ?_⟩
-      rcases eq_or_ne j' j with rfl | hnj
-      · simpa using Nat.lt_succ_of_lt h₂
-      · rwa [Function.update_of_ne hnj]
+    exact { hs with
+      next_le_cnt := by have := hs.next_le_cnt; grind
+      fallback := by have := hs.fallback; grind }
 
 /-- One instrumented step at the left copy: the tape step at the point, followed by the
 bookkeeping of that point's tape class. -/
