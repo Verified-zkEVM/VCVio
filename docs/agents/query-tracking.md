@@ -273,7 +273,14 @@ projections **together** at each physical address.
 per-address permutation test is necessary and sufficient under finite uniform sampling.
 `OracleComp.RandomOracleRouting.Balanced.evalDistEq_run'_shared` then compares the
 client outputs under the two lazy oracles, each started with an empty cache.
-The physical and logical logs can differ. For example, a pair of bits and their parity
+The physical and logical logs can differ.
+
+For small finite tables, rewrite by
+`OracleComp.RandomOracleRouting.balanced_iff_card_filter_eq` and use `decide`.
+This counts how many physical replies realize each assignment at each address.
+Two names for a single bit pass the test at one key and fail at two.
+The same projection at separate addresses passes at two keys.
+As a third example, a pair of bits and their parity
 can serve any two distinct logical reads from one cell. All three reads reveal the parity
 constraint.
 

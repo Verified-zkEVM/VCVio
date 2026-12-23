@@ -21,39 +21,27 @@ namespace BoundedObservationTest
 @[expose] def bit (i : Fin 3) (u : Bool × Bool) : Bool :=
   if i = 0 then u.1 else if i = 1 then u.2 else u.1 ^^ u.2
 
-private theorem extendMask (m : Fin 3 → Bool) (j : Fin 3) :
-    ∃ u : Bool × Bool, ∀ i, i ≠ j → bit i u = m i := by
-  fin_cases j
-  · exact ⟨(m 1 ^^ m 2, m 1), by
-      intro i hi
-      fin_cases i <;> simp_all [bit]
-      cases m 1 <;> cases m 2 <;> rfl⟩
-  · exact ⟨(m 0, m 0 ^^ m 2), by
-      intro i hi
-      fin_cases i <;> simp_all [bit]⟩
-  · exact ⟨(m 0, m 1), by intro i hi; fin_cases i <;> simp_all [bit]⟩
+-- Two projections have equal fibers. Adding the third exposes the parity constraint.
+theorem balanced : Balanced 2 (fun _ => ()) bit :=
+  (balanced_iff_card_filter_eq _ _).mpr (by decide)
 
-private def translate (u : Bool × Bool) : Equiv.Perm (Bool × Bool) where
-  toFun v := (v.1 ^^ u.1, v.2 ^^ u.2)
-  invFun v := (v.1 ^^ u.1, v.2 ^^ u.2)
-  left_inv v := by simp
-  right_inv v := by simp
+example : ¬ Balanced 3 (fun _ => ()) bit := by
+  rw [balanced_iff_card_filter_eq]
+  decide
 
-private theorem linear : ∀ i u v, bit i (translate u v) = (bit i v ^^ bit i u) := by decide
+-- Two aliases give a uniform reply to one logical read, but cannot serve two.
+example : Balanced 1 (fun _ : Bool => ()) (fun _ (u : Bool) => u) := by
+  rw [balanced_iff_card_filter_eq]
+  decide
 
-/-- Any assignment on two keys can be translated into any other assignment. -/
-theorem balanced : Balanced 2 (fun _ => ()) bit := by
-  intro s hs x y b
-  obtain ⟨j, hj⟩ : ∃ j, j ∉ s := by
-    by_contra! h
-    have hfull : s = Finset.univ := Finset.eq_univ_of_forall h
-    simp [hfull] at hs
-  obtain ⟨u, hu⟩ := extendMask (fun i => if h : i ∈ s then x ⟨i, h⟩ ^^ y ⟨i, h⟩ else false) j
-  refine ⟨translate u, fun v => forall_congr' fun i => imp_congr_right fun _ => ?_⟩
-  rw [linear, hu _ (fun he => hj (he ▸ i.property)), dite_eq_left i.property]
-  change (bit i.val v ^^ (x i ^^ y i)) = y i ↔ bit i.val v = x i
-  generalize bit i.val v = a, x i = d, y i = c
-  cases a <;> cases d <;> cases c <;> decide
+example : ¬ Balanced 2 (fun _ : Bool => ()) (fun _ (u : Bool) => u) := by
+  rw [balanced_iff_card_filter_eq]
+  decide
+
+-- Reusing the same field at different addresses is harmless.
+example : Balanced 2 (id : Bool → Bool) (fun _ (u : Bool) => u) := by
+  rw [balanced_iff_card_filter_eq]
+  decide
 
 /-- The actual adaptive theorem applies to every reader, with private sampling and repeats. -/
 example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
@@ -78,24 +66,15 @@ example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
 
 example (p : PRFScheme.PRFAdversary (Fin 3) Bool)
     (h : ReadsAtMost (R := fun _ : Fin 3 => Bool) 2 p) : parityPRF.prfAdvantage p = 0 :=
-  (parityPRF.agreeOnRestrictions_iff_prfAdvantage_eq_zero 2).mp
-    balanced.agreeOnRestrictions p h
+  parityPRF.prfAdvantage_eq_zero_of_agreeOnRestrictions balanced.agreeOnRestrictions p h
 
 /-- The concrete reader repeats its first call and selects a second address from the reply. -/
 @[expose] def adaptiveReader : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) Bool :=
   ObservationBindTest.read 0 >>= ObservationBindTest.rest
 
 example : parityPRF.prfAdvantage adaptiveReader = 0 :=
-  (parityPRF.agreeOnRestrictions_iff_prfAdvantage_eq_zero 2).mp
-    balanced.agreeOnRestrictions _ ObservationBindTest.twoKeys
-
-/-- All three projections cannot be balanced at once. -/
-example : ¬ Balanced 3 (fun _ => ()) bit := by
-  intro h
-  obtain ⟨e, he⟩ := h Finset.univ (by decide) (fun _ => false) (fun _ => true) ()
-  have he' := (he (false, false)).mpr (by decide)
-  have bad : ∀ u, ¬ ∀ i : (Finset.univ : Finset (Fin 3)), bit i.val u = true := by decide
-  exact bad (e (false, false)) (fun i => he' i rfl)
+  parityPRF.prfAdvantage_eq_zero_of_agreeOnRestrictions balanced.agreeOnRestrictions
+    _ ObservationBindTest.twoKeys
 
 /-- All three fields together satisfy parity. Exactly four of eight ideal tables do. -/
 example : (∀ u, bit 2 u = (bit 0 u ^^ bit 1 u)) ∧
