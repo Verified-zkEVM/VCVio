@@ -136,8 +136,10 @@ theorem costed_query [AddMonoid C] (policy : Event spec Request → C) (phase : 
   rw [costed, simulateQ_spec_query, QueryImpl.withAddCost_apply]
   rfl
 
-private def forgetCost [AddMonoid C] : CostM spec C →ᵐ OracleComp spec :=
-  WriterT.eraseHom 1 (· * ·)
+private def forgetCost [AddMonoid C] : CostM spec C →ᵐ OracleComp spec where
+  toFun {_α} body := Prod.fst <$> body.run
+  toFun_pure' := WriterT.fst_map_run_pure
+  toFun_bind' := WriterT.fst_map_run_bind
 
 /-- Dropping the cost of `costed policy phase body` gives `body` back. -/
 theorem costed_erases [AddMonoid C] (policy : Event spec Request → C) (phase : Phase)
