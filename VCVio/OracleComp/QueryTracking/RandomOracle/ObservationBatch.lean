@@ -6,121 +6,107 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
-import VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
 
 /-!
-# Fixed batches characterize bounded adaptive observation
+# Bounded adaptive programs characterize agreement on small restrictions
 
-A fixed list of requests can recover a whole table restriction. Thus testing all
-small restrictions and testing all adaptive readers with a distinct-key budget
-give the same equivalence relation on table sources.
+The program `readRestriction s` asks for every key in `s` and returns the restriction of the table
+to `s`. It reads `s.card` distinct keys, so adaptive programs with a budget of `q` distinct keys
+test every restriction of size `q`. Agreement on these restrictions is therefore equivalent to equal
+joint laws for all such programs (`agreeOnRestrictions_iff_loggedRun`), and equal acceptance
+probabilities for the Boolean ones are already enough (`agreeOnRestrictions_of_bool`).
 -/
 
 public section
+
 open OracleSpec
+
 namespace OracleComp
 
 variable {D : Type} {R : D → Type} [DecidableEq D]
 
-/-- Read a list in order into a copy of a public default table. -/
-@[expose] def readInto (base : (d : D) → R d) :
-    List D → OracleComp (unifSpec + ofFn R) ((d : D) → R d)
-  | [] => pure base
-  | i :: is => liftM ((unifSpec + ofFn R).query (.inr i)) >>= fun y =>
-      readInto (Function.update base i y) is
+/-- Ask for the keys of a list in order, and return the answers as a function on its members. -/
+@[expose] def readList : (l : List D) → OracleComp (unifSpec + ofFn R) ((i : D) → i ∈ l → R i)
+  | [] => pure nofun
+  | i :: l => liftM ((unifSpec + ofFn R).query (.inr i)) >>= fun y =>
+      (fun f j hj => if h : j = i then h ▸ y else f j ((List.mem_cons.1 hj).resolve_left h)) <$>
+        readList l
 
-private theorem readInto_run (is : List D) (base g : (d : D) → R d) (c : (ofFn R).QueryCache) :
-    ∃ z, fixedTableLoggedRun (readInto base is) (completeTable c g) c = pure z ∧
-      freshKeysOfLog z.1.2 = is.toFinset ∧
-        ∀ i, z.1.1 i = if i ∈ is then completeTable c g i else base i := by
-  induction is generalizing base c with
-  | nil => exact ⟨((base, []), c), by simp [readInto, fixedTableLoggedRun]⟩
-  | cons i is ih =>
-    rw [readInto, fixedTableLoggedRun_bind, fixedTableLoggedRun_hashQuery]
-    have step : ∃ c', (((QueryImpl.ofFn (completeTable c g)).liftTarget ProbComp).withCaching i).run
-        c = pure (completeTable c g i, c') ∧ completeTable c' g = completeTable c g := by
-      cases hc : c i with
-      | none =>
-        refine ⟨_, ?_, completeTable_cacheQuery_value c g i⟩
-        rw [QueryImpl.withCaching_run_none _ hc]
-        rfl
-      | some x =>
-        refine ⟨c, ?_, rfl⟩
-        rw [QueryImpl.withCaching_run_some _ hc]
-        simp [completeTable, hc]
-    obtain ⟨c', hc', he⟩ := step
-    obtain ⟨z, hz, hk, ha⟩ := ih (Function.update base i (completeTable c g i)) c'
-    rw [he] at hz ha
-    simp only [hc', map_pure, pure_bind, hz, List.singleton_append]
-    exact ⟨_, rfl, by simp [hk], by
-      intro j
+/-- Against the table `g`, `readList l` returns the entries of `g` on `l` and logs each request. -/
+theorem fst_map_fixedTableLoggedRun_readList (l : List D) (g : ∀ d, R d) :
+    Prod.fst <$> fixedTableLoggedRun (readList l) g ∅ =
+      pure (fun i _ => g i, l.map fun i => ⟨i, g i⟩) := by
+  rw [fst_map_fixedTableLoggedRun, completeTable_empty]
+  induction l with
+  | nil =>
+    have h : (nofun : (i : D) → i ∈ [] → R i) = fun i _ => g i := by
+      funext i hi
+      cases hi
+    simp [readList, ← h]
+  | cons i l ih =>
+    rw [readList, simulateQ_bind, WriterT.run_bind', simulateQ_spec_query]
+    have h : (fun j _ => if h : j = i then h ▸ g i else g j : (j : D) → j ∈ i :: l → R j) =
+        fun j _ => g j := by
+      funext j _
       by_cases h : j = i
-      · subst j
-        simp [ha]
-      · simp [ha, h]⟩
+      · subst h; simp
+      · simp [h]
+    simp only [simulateQ_map, WriterT.run_map', ih]
+    simp [QueryImpl.passthrough_add, ← h]
+    rfl
 
-/-- A reader for any statistic of a fixed restriction, with its distinct-key certificate. -/
-theorem exists_restriction_reader {q : ℕ} {X : Type} (base : ∀ d, R d)
-    (s : Finset D) (hs : s.card ≤ q) (stat : ((i : s) → R i.val) → X) :
-    ∃ p : OracleComp (unifSpec + ofFn R) X, ReadsAtMost q p ∧
-      ∀ g, (fun z => z.1.1) <$> fixedTableLoggedRun p g ∅ =
-        pure (stat fun i => g i.val) := by
-  let p := readInto base s.toList >>= fun f => pure (stat fun i => f i.val)
-  have probe (g : (d : D) → R d) :
-      ∃ z, fixedTableLoggedRun p g ∅ = pure z ∧ freshKeysOfLog z.1.2 = s ∧
-        z.1.1 = stat (fun i => g i.val) := by
-    obtain ⟨z, hz, hk, ha⟩ := readInto_run s.toList base g ∅
-    rw [completeTable_empty] at hz ha
-    have he : (fun i : s => z.1.1 i.val) = fun i : s => g i.val := by
-      funext i
-      simp [ha, i.property]
-    unfold p
-    rw [fixedTableLoggedRun_bind, hz, pure_bind]
-    simp [fixedTableLoggedRun, he, hk]
-  refine ⟨p, ?_, ?_⟩
-  · intro g y hy
-    obtain ⟨z, hz, hk, _⟩ := probe g
-    rw [hz, mem_support_pure_iff] at hy
-    rwa [hy, hk]
-  · intro g
-    obtain ⟨z, hz, _, he⟩ := probe g
-    rw [hz, map_pure, he]
+/-- Ask for every key in `s`, and return the restriction of the table to `s`. -/
+@[expose] noncomputable def readRestriction (s : Finset D) :
+    OracleComp (unifSpec + ofFn R) ((i : s) → R i) :=
+  (fun f i => f i.val (Finset.mem_toList.2 i.property)) <$> readList s.toList
 
-/-- All adaptive readers of at most `q` distinct keys see identical joint observations
-exactly when all restrictions to at most `q` keys agree in law. -/
-theorem agreeOnRestrictions_iff_loggedRun {q : ℕ} (μ ν : ProbComp ((d : D) → R d)) :
-    AgreeOnRestrictions q μ ν ↔
-      ∀ {α : Type} (p : OracleComp (unifSpec + ofFn R) α), ReadsAtMost q p →
-        (μ >>= fun f => fixedTableLoggedRun p f ∅) =ᵈ
-          (ν >>= fun f => fixedTableLoggedRun p f ∅) := by
-  refine ⟨fun h _ _ hp => h.loggedRun hp, ?_⟩
-  intro h s hs
-  obtain ⟨base, _⟩ := support_nonempty μ
-  obtain ⟨p, hp, he⟩ := exists_restriction_reader base s hs id
-  have e := (h p hp).map (fun z => z.1.1)
-  simpa only [map_bind, he, id_eq, bind_pure_comp] using e
+/-- `readRestriction s` reads at most `s.card` distinct keys. -/
+theorem readsAtMost_readRestriction (s : Finset D) :
+    ReadsAtMost s.card (readRestriction (R := R) s) := by
+  refine ReadsAtMost.map (fun g z hz => ?_) _
+  have hm := Set.mem_image_of_mem Prod.fst hz
+  rw [← support_map, fst_map_fixedTableLoggedRun_readList, mem_support_pure_iff] at hm
+  simp [hm, freshKeysOfLog, Function.comp_def]
 
-/-- Equality of the acceptance probability of every bounded Boolean test suffices. -/
+/-- `readRestriction s` returns the restriction of the table to `s`. -/
+theorem fst_fst_map_fixedTableLoggedRun_readRestriction (s : Finset D) (g : ∀ d, R d) :
+    (fun z => z.1.1) <$> fixedTableLoggedRun (readRestriction s) g ∅ = pure (s.restrict g) := by
+  have h := congrArg (fun m : ProbComp _ =>
+    (fun z i => z.1 i.val (Finset.mem_toList.2 i.property) : _ → (i : s) → R i) <$> m)
+    (fst_map_fixedTableLoggedRun_readList s.toList g)
+  simp only [Functor.map_map, map_pure] at h
+  rw [readRestriction, fixedTableLoggedRun_map, Functor.map_map]
+  exact h
+
+/-- If every Boolean program that reads at most `q` distinct keys accepts with the same probability
+under both tables, then the tables agree on restrictions of size `q`. -/
 theorem agreeOnRestrictions_of_bool {q : ℕ} (μ ν : ProbComp ((d : D) → R d))
     (h : ∀ p : OracleComp (unifSpec + ofFn R) Bool, ReadsAtMost q p →
       Pr{let z ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[z.1.1 = true] =
         Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[z.1.1 = true]) :
     AgreeOnRestrictions q μ ν := by
   classical
-  intro s hs
-  refine evalDistEq_of_forall_prEvent_eq_output fun x => ?_
-  obtain ⟨base, _⟩ := support_nonempty μ
-  obtain ⟨p, hp, he⟩ := exists_restriction_reader base s hs (fun y => decide (y = x))
+  refine fun s hs => evalDistEq_of_forall_prEvent_eq_output fun x => ?_
   have test (ρ : ProbComp ((d : D) → R d)) :
-      Pr{let z ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[z.1.1 = true] =
-        Pr{let y ← ((fun f (i : s) => f i.val) <$> ρ)}[y = x] := by
-    have he' := congrArg (fun m : ProbComp Bool => Pr{let z ← m}[z = true])
-      (show (fun z => z.1.1) <$> (ρ >>= fun f => fixedTableLoggedRun p f ∅) =
-        (fun f => decide ((fun i : s => f i.val) = x)) <$> ρ by
-        simp only [map_bind, he, bind_pure_comp])
-    simpa only [prEvent_map, decide_eq_true_eq] using he'
+      Pr{let z ← (ρ >>= fun f =>
+        fixedTableLoggedRun ((decide <| · = x) <$> readRestriction s) f ∅)}[z.1.1 = true] =
+      Pr{let y ← (s.restrict <$> ρ)}[y = x] := by
+    have he : s.restrict <$> ρ = (fun z => z.1.1) <$>
+        (ρ >>= fun f => fixedTableLoggedRun (readRestriction s) f ∅) := by
+      simp only [map_bind, fst_fst_map_fixedTableLoggedRun_readRestriction, bind_pure_comp]
+    simp only [he, fixedTableLoggedRun_map, ← map_bind, prEvent_map, decide_eq_true_eq]
   rw [← test, ← test]
-  exact h p hp
+  exact h _ (((readsAtMost_readRestriction s).mono hs).map _)
+
+/-- Two tables agree on restrictions of size `q` exactly when every adaptive program that reads at
+most `q` distinct keys has the same joint law of output, ordered log and final cache under both. -/
+theorem agreeOnRestrictions_iff_loggedRun {q : ℕ} (μ ν : ProbComp ((d : D) → R d)) :
+    AgreeOnRestrictions q μ ν ↔
+      ∀ {α : Type} (p : OracleComp (unifSpec + ofFn R) α), ReadsAtMost q p →
+        (μ >>= fun f => fixedTableLoggedRun p f ∅) =ᵈ
+          (ν >>= fun f => fixedTableLoggedRun p f ∅) :=
+  ⟨fun h _ _ hp => h.loggedRun hp, fun h =>
+    agreeOnRestrictions_of_bool _ _ fun p hp => (h p hp).prEvent_eq fun z => z.1.1 = true⟩
 
 end OracleComp
