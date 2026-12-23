@@ -337,8 +337,8 @@ theorem rnDeriv_le_of_le_smul {μ ν : Measure α} [SigmaFinite ν] {c : NNReal}
 
 /-- **Pointwise likelihood ratios bound the Renyi MGF.** If `μ ≤ c • ν`, then
 `M_a(μ ‖ ν) ≤ c ^ (a - 1) · μ univ`. -/
-theorem renyiMGF_le_of_le_smul {a : ℝ} (ha : 1 < a) {μ ν : Measure α} [IsFiniteMeasure μ]
-    [SigmaFinite ν] {c : NNReal} (h : μ ≤ c • ν) :
+theorem renyiMGF_le_of_le_smul {a : ℝ} (ha : 1 < a) {μ ν : Measure α} [SigmaFinite ν]
+    {c : NNReal} (h : μ ≤ c • ν) :
     renyiMGF a μ ν ≤ (c : ℝ≥0∞) ^ (a - 1) * μ Set.univ := by
   rw [renyiMGF_of_ac (Measure.absolutelyContinuous_of_le_smul h)]
   calc ∫⁻ x, μ.rnDeriv ν x ^ a ∂ν

@@ -10,3 +10,6 @@ Three lemmas no longer take hypotheses that their proofs do not need. Drop the m
 - `InformationTheory.integrable_toReal_rnDeriv_rpow` no longer assumes `0 ≤ a` or that `μ` is
   σ-finite. Write `integrable_toReal_rnDeriv_rpow a μ ν h` for
   `integrable_toReal_rnDeriv_rpow a ha μ ν h`.
+
+`InformationTheory.renyiMGF_le_of_le_smul` no longer assumes that `μ` is finite. Its callers do not
+change.
