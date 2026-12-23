@@ -710,6 +710,14 @@ constant-continuation laws.
 
 ### Sampling passing positions
 
+For a fixed set of passing positions, import
+[`SampleableType.Subset`](../../VCVio/OracleComp/Constructions/SampleableType/Subset.lean).
+`SampleableType.prEvent_uniformSample_subset` counts passing subsets of a given size.
+`SampleableType.prEvent_uniformSample_pi_mem` gives the corresponding probability for
+independent draws. To reuse a bound on those draws, apply
+`SampleableType.prEvent_uniformSample_subset_le_pi` first. Its `_bind` form covers a
+passing set chosen by a preceding computation, even on an infinite history type.
+
 For a finite history followed by independent sampling, use
 [`SpotCheck`](../../VCVio/OracleComp/Constructions/SpotCheck.lean).
 `distinct_pass_eq_hasse` gives the probability that a uniform subset of size `k` passes.

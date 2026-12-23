@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.OracleComp.Constructions.SpotCheck
+import VCVio.OracleComp.EvalDist.Sum
 
 /-!
 # Two inspections of four positions
@@ -46,6 +47,26 @@ theorem distinct_pair :
   rw [distinct_pass]
   norm_num [passing, Nat.choose]
 
+/-- The distinct pair succeeds strictly less often than two independent draws. -/
+theorem strict_pair :
+    Pr{let s ← $ᵗ {s : Finset (Fin 4) // s.card = 2}}[s.val ⊆ passing] <
+      Pr{let xs ← $ᵗ (Fin 2 → Fin 4)}[∀ i, xs i ∈ passing] := by
+  rw [SampleableType.prEvent_uniformSample_subset, SampleableType.prEvent_uniformSample_pi_mem]
+  norm_num [passing, Nat.choose]
+  by_contra! h
+  have h' := ENNReal.toReal_mono (by finiteness) h
+  norm_num at h'
+
+example : Pr{let s ← $ᵗ {s : Finset (Fin 4) // s.card = 2}}[s.val ⊆ {0}] = 0 := by
+  rw [SampleableType.prEvent_uniformSample_subset]
+  norm_num [Nat.choose]
+
+local instance : Nonempty {s : Finset (Fin 4) // s.card = 0} := ⟨⟨∅, rfl⟩⟩
+
+example : Pr{let s ← $ᵗ {s : Finset (Fin 4) // s.card = 0}}[s.val ⊆ ∅] = 1 := by
+  rw [SampleableType.prEvent_uniformSample_subset]
+  simp
+
 -- Empty checks pass, impossible samples have no inhabitants, and a complete object always passes.
 example : verify ∅ (∅ : Finset (Fin 4)) = true ∧
     verify ∅ passing = false ∧ verify univ passing = true := by decide
@@ -76,6 +97,18 @@ theorem variable_distinct :
   apply (ENNReal.toReal_eq_toReal_iff' (by norm_num [Nat.choose]; finiteness)
     (by finiteness)).mp
   norm_num [Nat.choose]
+
+/-- Conditioning on the passing set before sampling gives five sixteenths.
+Taking the square of the mean passing fraction would give one quarter. -/
+theorem variable_iid :
+    Pr{let h ← $ᵗ Bool; let xs ← $ᵗ (Fin 2 → Fin 4)}[∀ i, xs i ∈ variableSet h] =
+      (5 / 16 : ℝ≥0∞) := by
+  rw [prEvent_bind_eq_tsum_prEvent, tsum_fintype, Fintype.sum_bool,
+    SampleableType.prEvent_uniformSample_pi_mem, SampleableType.prEvent_uniformSample_pi_mem]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+  norm_num [variableSet, SampleableType.prEvent_uniformSample, Finset.filter_insert,
+    Finset.filter_singleton]
 
 /-- Under independent sampling, the mass of a passing pair with two different
 indices is three sixteenths. The remaining passing pairs repeat a position. -/
