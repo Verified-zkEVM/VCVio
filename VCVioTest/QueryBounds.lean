@@ -97,7 +97,7 @@ example :
 example (z : Bool × QueryCount Bool) (hz : z ∈ support (countingOracle.simulate adaptive 0)) :
     ∃ p : PFunctor.FreeM.Path adaptive, PFunctor.FreeM.output adaptive p = z.1 ∧
       PFunctor.FreeM.Path.charge QueryCount.single adaptive p = z.2 := by
-  obtain ⟨p, rfl⟩ := (countingOracle.mem_simulate_zero_iff_path adaptive z).mp hz
+  obtain ⟨p, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path adaptive z).mp hz
   exact ⟨p, rfl, rfl⟩
 
 end VCVioTest.QueryBounds

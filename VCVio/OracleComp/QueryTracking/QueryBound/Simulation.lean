@@ -421,7 +421,7 @@ theorem IsQueryBoundP.counting_bounded
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate oa 0)) :
     (∑ i ∈ Finset.univ.filter p, z.2 i) ≤ n := by
-  obtain ⟨path, rfl⟩ := (countingOracle.mem_simulate_zero_iff_path oa z).mp hz
+  obtain ⟨path, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path oa z).mp hz
   rw [sum_count_eq_charge]
   simpa only [zero_add] using
     (PFunctor.FreeM.Path.charge_le_of_isChargeBound h path)
@@ -434,7 +434,7 @@ theorem IsQueryBoundP.residual_of_mem_support_counting
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate oa 0)) :
     IsQueryBoundP (ob z.1) p (n - ∑ i ∈ Finset.univ.filter p, z.2 i) := by
-  obtain ⟨path, rfl⟩ := (countingOracle.mem_simulate_zero_iff_path oa z).mp hz
+  obtain ⟨path, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path oa z).mp hz
   rw [sum_count_eq_charge]
   exact residual_charge h path
 
@@ -449,7 +449,7 @@ theorem isQueryBoundP_iff_counting_filter_le [∀ t, Nonempty (spec.Range t)]
   refine PFunctor.FreeM.Path.isChargeBound_of_forall_charge_le
     (PFunctor.FreeM.programProgress_of_nonempty oa) fun path => ?_
   rw [zero_add, ← sum_count_eq_charge]
-  exact h _ ((countingOracle.mem_simulate_zero_iff_path oa _).2 ⟨path, rfl⟩)
+  exact h _ ((countingOracle.mem_support_simulate_zero_iff_path oa _).2 ⟨path, rfl⟩)
 
 /-- If `oa >>= ob` is totally query-bounded by `n`, then after any support point of the
 counting run of `oa`, the continuation `ob` is bounded by the residual budget. -/

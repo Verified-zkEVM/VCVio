@@ -782,22 +782,6 @@ lemma isPerIndexQueryBound_iff_of_map_eq
 
 /-! ### Soundness: structural bound implies dynamic count bound -/
 
-/-- Counting from zero returns the output and the vector of unit charges of a completed path. -/
-theorem _root_.countingOracle.mem_simulate_zero_iff_path
-    {ι : Type u} [DecidableEq ι] {spec : OracleSpec.{u, u} ι}
-    (oa : OracleComp spec α) (z : α × QueryCount ι) :
-    z ∈ support (countingOracle.simulate oa 0) ↔
-      ∃ p : PFunctor.FreeM.Path oa,
-        (PFunctor.FreeM.output oa p, PFunctor.FreeM.Path.charge QueryCount.single oa p) = z := by
-  have h : support (simulateQ spec.countingOracle oa).run =
-      Set.range fun p : PFunctor.FreeM.Path oa =>
-        (PFunctor.FreeM.output oa p,
-          Multiplicative.ofAdd (PFunctor.FreeM.Path.charge QueryCount.single oa p)) := by
-    rw [OracleSpec.countingOracle, QueryImpl.withCounting, QueryImpl.withAddCost_eq_withChargeW]
-    exact PFunctor.Handler.support_run_liftM_id_withChargeW _ oa
-  rw [countingOracle.simulate, AddWriterT.runAdd, support_map, support_map, h]
-  simp [Set.mem_image, Set.mem_range]
-
 /-- A per-index bound bounds the counts that `OracleSpec.countingOracle` records: if `oa`
 satisfies `IsPerIndexQueryBound oa qb`, then every possible result `z` of
 `countingOracle.simulate oa 0` has count `z.2 t ≤ qb t` at every index `t`. -/
@@ -807,7 +791,7 @@ theorem IsPerIndexQueryBound.counting_bounded
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate oa 0)) :
     z.2 ≤ qb := by
-  obtain ⟨p, rfl⟩ := (countingOracle.mem_simulate_zero_iff_path oa z).mp hz
+  obtain ⟨p, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path oa z).mp hz
   exact (zero_add _).symm.le.trans (PFunctor.FreeM.Path.charge_le_of_isChargeBound h p)
 
 /-! ### Uniform per-step transfer for `simulateQ`

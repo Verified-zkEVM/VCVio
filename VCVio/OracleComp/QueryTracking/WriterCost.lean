@@ -62,8 +62,6 @@ and the tail-sum formula relate the expected cost to the probability of a large 
 
 ## Main statements
 
-* `QueryImpl.withAddCost_eq_withChargeW`: over a lawful monad, `impl.withAddCost costFn` is
-  `QueryImpl.ofHandler (impl.toHandler.withChargeW costFn)`, PolyFun's charge writer on `impl`.
 * `QueryImpl.fst_map_run_simulateQ_withAddCost`: dropping the cost recovers `simulateQ impl oa`.
 * `QueryImpl.run_simulateQ_withAddCost_id`: with a handler into `Id`, the run returns the output
   and the charge of the one completed path the handler picks.
