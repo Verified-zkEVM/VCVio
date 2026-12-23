@@ -130,10 +130,6 @@ structure VCSpecRegistry where
   relational : DiscrTree VCSpecEntry := .empty
   deriving Inhabited
 
-private def VCSpecRegistry.addToTree (tree : DiscrTree VCSpecEntry) (entry : VCSpecEntry) :
-    DiscrTree VCSpecEntry :=
-  Lean.Meta.Sym.insertPattern tree entry.pattern entry
-
 /-- The scoped environment extension holding the registered `@[vcspec]` entries. -/
 initialize vcSpecRegistry :
     SimpleScopedEnvExtension
@@ -143,7 +139,7 @@ initialize vcSpecRegistry :
     addEntry := fun registry entry =>
       { registry with
           all := registry.all.push entry
-          relational := VCSpecRegistry.addToTree registry.relational entry }
+          relational := Lean.Meta.Sym.insertPattern registry.relational entry.pattern entry }
     initial := {}
   }
 
@@ -156,31 +152,12 @@ and unfolded (`MAlgRelOrdered.…`) heads so registrations are
 robust to future reducibility shifts.
 -/
 
-private def relTripleHeadNames : Array Name :=
-  #[``OracleComp.ProgramLogic.Relational.RelTriple, ``MAlgRelOrdered.Triple,
-    ``VCVio.ProgramLogic.RelTriple]
-
+/-- The heads of a relational weakest precondition with three explicit trailing arguments.
+`VCVio.ProgramLogic.rwp` has five, and `relWpBodyParts?` treats it apart. -/
 private def relWpHeadNames : Array Name :=
   #[``OracleComp.ProgramLogic.Relational.RelWP,
     ``MAlgRelOrdered.RelWP,
-    ``MAlgRelOrdered.rwp,
-    ``VCVio.ProgramLogic.rwp]
-
-/-- Head check that tolerates varying numbers of implicit / instance arguments.
-Each `@[vcspec]` target has a fixed number of *explicit* trailing arguments
-(the precondition, computation(s), and postcondition); we only care that the
-application head is one of the recognized constants. -/
-private def headIsOneOf (e : Expr) (names : Array Name) : Bool :=
-  names.any fun n => e.getAppFn.isConstOf n
-
-/-- Extract the last `n` arguments of an application. Returns `none` if there
-are fewer than `n` arguments. -/
-private def trailingArgsN? (e : Expr) (n : Nat) : Option (Array Expr) :=
-  let args := e.getAppArgs
-  if n ≤ args.size then
-    some <| args.extract (args.size - n) args.size
-  else
-    none
+    ``MAlgRelOrdered.rwp]
 
 /-- Preprocessed-body variant of `relTripleGoalParts?` that also matches the
 unfolded `MAlgRelOrdered.Triple` head and `VCVio.ProgramLogic.RelTriple`.
@@ -192,16 +169,13 @@ private def relTripleBodyParts? (body : Expr) : Option (Expr × Expr × Expr) :=
   let body := body.consumeMData
   let fn := body.getAppFn
   if fn.isConstOf ``OracleComp.ProgramLogic.Relational.RelTriple then
-    let args ← trailingArgsN? body 3
-    let #[oa, ob, post] := args | none
+    let #[oa, ob, post] ← trailingArgs? body 3 | none
     some (oa, ob, post)
   else if fn.isConstOf ``MAlgRelOrdered.Triple then
-    let args ← trailingArgsN? body 4
-    let #[_pre, oa, ob, post] := args | none
+    let #[_pre, oa, ob, post] ← trailingArgs? body 4 | none
     some (oa, ob, post)
   else if fn.isConstOf ``VCVio.ProgramLogic.RelTriple then
-    let args ← trailingArgsN? body 6
-    let #[_pre, oa, ob, post, _epost₁, _epost₂] := args | none
+    let #[_pre, oa, ob, post, _epost₁, _epost₂] ← trailingArgs? body 6 | none
     some (oa, ob, post)
   else
     none
@@ -210,15 +184,15 @@ private def relTripleBodyParts? (body : Expr) : Option (Expr × Expr × Expr) :=
 unfolded `MAlgRelOrdered.rwp` head. Returns `(oa, ob, post)`. -/
 private def relWpBodyParts? (body : Expr) : Option (Expr × Expr × Expr) := do
   let body := body.consumeMData
-  unless headIsOneOf body relWpHeadNames do none
-  let n := if body.getAppFn.isConstOf ``VCVio.ProgramLogic.rwp then 5 else 3
-  let args ← trailingArgsN? body n
-  if n == 5 then
-    let #[oa, ob, post, _epost₁, _epost₂] := args | none
+  let fn := body.getAppFn
+  if fn.isConstOf ``VCVio.ProgramLogic.rwp then
+    let #[oa, ob, post, _epost₁, _epost₂] ← trailingArgs? body 5 | none
+    some (oa, ob, post)
+  else if relWpHeadNames.any fn.isConstOf then
+    let #[oa, ob, post] ← trailingArgs? body 3 | none
     some (oa, ob, post)
   else
-    let #[oa, ob, post] := args | none
-    some (oa, ob, post)
+    none
 
 /-- Preprocessed-body variant of a raw relational WP goal under `≤` / `⊑`.
 Returns `(pre, oa, ob, post)`. -/
@@ -242,42 +216,27 @@ the abbreviations in the source theorem before we see the body. -/
 private def selectVCSpecKey (body : Expr) : MetaM (Expr × NormalizedVCSpec × Option Name) := do
   let body := body.consumeMData
   if let some (oa, ob, _post) := relTripleBodyParts? body then
-    let (_, rightHead) ← relationalHeads oa ob
-    let spec : NormalizedVCSpec := {
-      kind := .relTriple
-      compPattern := classifyRelationalCompPattern oa ob
-    }
-    return (oa, spec, some rightHead)
+    return ← mkKey .relTriple oa ob
   if let some (oa, ob, _post) := relWpBodyParts? body then
-    let (_, rightHead) ← relationalHeads oa ob
-    let spec : NormalizedVCSpec := {
-      kind := .relWP
-      compPattern := classifyRelationalCompPattern oa ob
-    }
-    return (oa, spec, some rightHead)
+    return ← mkKey .relWP oa ob
   if let some (_pre, oa, ob, _post) := rawRelWpBodyParts? body then
-    let (_, rightHead) ← relationalHeads oa ob
-    let spec : NormalizedVCSpec := {
-      kind := .relWP
-      compPattern := classifyRelationalCompPattern oa ob
-    }
-    return (oa, spec, some rightHead)
+    return ← mkKey .relWP oa ob
   throwError
     m!"@[vcspec] expects a theorem whose target is a relational `RelTriple` or a raw `RelWP` \
     bound; got:{indentExpr body}\n\
     Tag a unary triple with core's `@[spec]`, which `vcgen`, `vcstep` and `pvcgen` use."
 where
-  relationalHeads (oa ob : Expr) : MetaM (Name × Name) := do
-    let oa ← whnfReducible (← instantiateMVars oa)
-    let ob ← whnfReducible (← instantiateMVars ob)
-    let some leftHead := headConstName? oa
-      | throwError
-          m!"@[vcspec] only supports relational left computations with a constant head symbol, got:\
-          {indentExpr oa}"
-    let some rightHead := headConstName? ob
+  mkKey (kind : VCSpecKind) (oa ob : Expr) : MetaM (Expr × NormalizedVCSpec × Option Name) := do
+    let oa' ← whnfReducible (← instantiateMVars oa)
+    let ob' ← whnfReducible (← instantiateMVars ob)
+    unless (headConstName? oa').isSome do
+      throwError
+        m!"@[vcspec] only supports relational left computations with a constant head symbol, got:\
+        {indentExpr oa'}"
+    let some rightHead := headConstName? ob'
       | throwError m!"@[vcspec] only supports relational right computations with a constant head \
-          symbol, got:{indentExpr ob}"
-    return (leftHead, rightHead)
+          symbol, got:{indentExpr ob'}"
+    return (oa, { kind, compPattern := classifyRelationalCompPattern oa ob }, some rightHead)
 
 /-- Build a registry entry for `decl` from its type by extracting the indexed
 sub-expression and producing a `Sym.Pattern` for discrimination-tree indexing. -/
