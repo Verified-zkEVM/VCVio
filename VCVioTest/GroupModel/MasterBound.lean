@@ -61,6 +61,7 @@ theorem masterBound_zero_default :
   let : MeasurableSpace ((Unit → ZMod 5) ×
     (Bool × Tbl (fun _ : Unit => MvPolynomial Unit (ZMod 5)))) := ⊤
   have hq : IsQueryBoundP oa (fun i => isGroupOp i = true) 0 := by
+    rw [OracleComp.isQueryBoundP_def]
     exact ⟨by decide, fun _ => trivial⟩
   have hd : DegreeLE (fun _ => 1) tbl := by
     intro s p hp

@@ -162,14 +162,14 @@ private theorem simulatedNmaFwd_run_hashQueryBound
           ((nmaHashQueryBound_query_iff (M := M) (Commit := Commit) (Chal := Chal)
             (.inl n) 0).2 trivial)
           fun u => show nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-            (oa := pure (u, s)) 0 from trivial
+            (oa := pure (u, s)) 0 from isQueryBoundP_pure _ _ _
   | inr mc =>
       simpa [simulatedNmaFwd, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply] using
         nmaHashQueryBound_bind (M := M) (Commit := Commit) (Chal := Chal)
           ((nmaHashQueryBound_query_iff (M := M) (Commit := Commit) (Chal := Chal)
             (.inr mc) 1).2 (Nat.succ_pos 0))
           fun u => show nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-            (oa := pure (u, s)) 0 from trivial
+            (oa := pure (u, s)) 0 from isQueryBoundP_pure _ _ _
 
 private theorem simulatedNmaRoSim_run_hashQueryBound
     [DecidableEq M] [DecidableEq Commit]
@@ -181,7 +181,7 @@ private theorem simulatedNmaRoSim_run_hashQueryBound
       change Chal at v
       simp only [simulatedNmaRoSim_apply, StateT.run_bind, StateT.run_get, pure_bind, hs]
       rw [StateT.run_pure]
-      trivial
+      exact isQueryBoundP_pure _ _ _
   | none =>
       simp only [simulatedNmaRoSim_apply, StateT.run_bind, StateT.run_get, pure_bind, hs]
       change nmaHashQueryBound (M := M)

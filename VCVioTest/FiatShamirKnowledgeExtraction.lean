@@ -62,7 +62,8 @@ def adaptive : KnowledgeProver Unit Bool Bool Unit Unit :=
 def answers (reply : Bool) : QueryImpl (Fork.wrappedSpec Bool) Id :=
   QueryImpl.ofFn (fun n : ℕ => (0 : Fin (n + 1))) + QueryImpl.ofFn (fun _ : Unit => reply)
 
-example : nmaHashQueryBound Unit (noQuery () ()) 0 := by trivial
+theorem noQuery_bound : nmaHashQueryBound Unit (noQuery () ()) 0 :=
+  isQueryBoundP_pure _ _ _
 
 theorem adaptive_bound : nmaHashQueryBound Unit (adaptive () ()) 1 := by
   change IsQueryBoundP
@@ -72,12 +73,12 @@ theorem adaptive_bound : nmaHashQueryBound Unit (adaptive () ()) 1 := by
 
 example : nmaHashQueryBound Unit
     ((proverWithFinalQuery protocol relation Unit noQuery ()).main ()) 1 :=
-  proverWithFinalQuery_hash_bound protocol relation Unit noQuery () () 0 (by trivial)
+  proverWithFinalQuery_hash_bound protocol relation Unit noQuery () () 0 noQuery_bound
 
 example : IsQueryBoundP
     (nmaForkExtract protocol relation Unit
       (proverWithFinalQuery protocol relation Unit noQuery ()) 0 ()) (· = .inr ()) 2 :=
-  knowledgeExtractor_challenge_bound protocol relation Unit noQuery () () 0 (by trivial)
+  knowledgeExtractor_challenge_bound protocol relation Unit noQuery () () 0 noQuery_bound
 
 example : IsQueryBoundP
     (nmaForkExtract protocol relation Unit
@@ -112,7 +113,7 @@ example :
         true] := by
   simpa only [Nat.cast_zero] using knowledgeExtractor_success protocol relation Unit
     (by intro x pc c₁ c₂ p₁ p₂ hne hv₁ hv₂ w hw; rfl)
-    noQuery () () 0 (by trivial)
+    noQuery () () 0 noQuery_bound
 
 /-- The outcomes of the reprogramming search, in the order of its coins: the commitment and the
 transcripts found, and the number of prover runs. -/

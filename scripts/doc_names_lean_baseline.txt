@@ -40,10 +40,6 @@ Extern/Falcon/SamplerZ.lean shake_context
 Extern/Falcon/SamplerZ.lean shake_next_u64
 Extern/Falcon/SamplerZ.lean shake_next_u8
 Extern/Falcon/Sampling.lean HashToPoint
-Extern/MLDSA/Sampling.lean ExpandA
-Extern/MLDSA/Sampling.lean ExpandMask
-Extern/MLDSA/Sampling.lean ExpandSeed
-Extern/MLDSA/Sampling.lean RejBoundedPoly
 Extern/MLKEM/Instance.lean CBD_η
 HashSig/SLHDSA/C13/Concrete.lean PK.seed
 HashSig/SLHDSA/C13/Params.lean PK.root

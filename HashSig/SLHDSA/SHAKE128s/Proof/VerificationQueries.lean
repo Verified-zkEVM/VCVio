@@ -203,7 +203,7 @@ theorem Bounds.toIsTotalQueryBound {α : Type}
     IsTotalQueryBound program upper := by
   unfold Bounds at h
   apply WorstCaseCostBound.toIsTotalQueryBound_unit
-  exact (worstCaseCostBound_iff_pathwiseCostAtMost program CostModel.unit upper).2
+  exact (worstCaseCostBound_iff_pathwiseCostAtMost program (fun _ => (1 : ℕ)) upper).2
     (h (OracleComp HashSpec) (QueryImpl.ofLift HashSpec (OracleComp HashSpec))).2
 
 /-- An exact query count lies within any enclosing bounds. -/
