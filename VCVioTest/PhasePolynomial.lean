@@ -46,6 +46,18 @@ example : PhaseCounts.diagonal counts = occupiedPolynomial (commit >>= opening) 
 example : PhaseCounts.expectedRat counts (fun i _ => i) = 3 / 2 := by decide +kernel
 example : PhaseCounts.expectedRat counts (fun _ j => j) = 1 / 2 := by decide +kernel
 
+example : (PhaseCounts.joint counts).coeff
+    (Finsupp.single false 2 + Finsupp.single true 1) = 1 / 2 := by
+  rw [PhaseCounts.coeff_joint]
+  simp only [Finsupp.add_apply, Finsupp.single_apply, Bool.false_eq_true, Bool.true_eq_false,
+    ↓reduceIte, add_zero, zero_add]
+  rw [← FinRatPMF.finRatImpl.prEvent_simulateQ, prEvent_eq_evalDist_singleton,
+    FinRatPMF.Raw.evalDist_apply_singleton_eq_prob]
+  have h : (simulateQ (FinRatPMF.finRatImpl (spec := unifSpec)) counts).prob (2, 1) =
+      1 / 2 := by decide +kernel
+  rw [h]
+  norm_num [ENNReal.coe_inv]
+
 -- The product of the means would give only 3/4.
 example : PhaseCounts.mixed counts = 1 := by
   rw [PhaseCounts.mixed_eq_expected, PhaseCounts.expected_eq_rat,

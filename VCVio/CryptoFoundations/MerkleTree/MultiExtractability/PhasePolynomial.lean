@@ -54,10 +54,11 @@ theorem prefixPairs_eq :
 
 /-- A collision among adversarial queries is bounded by the three expected pair counts. -/
 theorem prefix_collision_le [Fintype Y] :
-    Pr{let z ← (simulateQ (Query →ₒ Y).romImpl (a.prefixReader rounds)).run ∅}[
+    Pr{let z ← (simulateQ (Query →ₒ Y).randomOracle (a.prefixProgram rounds)).run ∅}[
       CacheHasCollision z.2] ≤ a.prefixPairs rounds / Fintype.card Y := by
   rw [prefixPairs_eq]
-  exact prEvent_romImpl_collision_le_hasseDeriv _
+  simpa only [prefixReader, romImpl, QueryImpl.simulateQ_add_liftM_right] using
+    prEvent_romImpl_collision_le_hasseDeriv (a.prefixReader rounds)
 
 omit [DecidableEq Query] [SampleableType Y] in
 private theorem lift_budget {β : Type} (p : OracleComp (Query →ₒ Y) β) {q : ℕ}

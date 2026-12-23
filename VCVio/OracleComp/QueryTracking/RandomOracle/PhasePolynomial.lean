@@ -74,23 +74,43 @@ private theorem expected_paths (f : ℕ → ℕ → ℕ)
     ← PFunctor.FreeM.map_output_pathMeasure, lintegral_map Measurable.of_discrete
       Measurable.of_discrete, lintegral_fintype]
 
+private theorem degree_phase (r : Path m) (b : Bool) :
+    PFunctor.degree (P := container m) (phase m) r b =
+      if b then (output m r).2 else (output m r).1 := by
+  rw [PFunctor.degree_eq_sum, Finsupp.finsetSum_apply]
+  change (∑ i : Fin (output m r).1 ⊕ Fin (output m r).2,
+    Finsupp.single (Sum.isRight i) (1 : ℕ) b) = _
+  rw [Fintype.sum_sum_type]
+  cases b <;> simp
+
+/-- Each coefficient is the mass at the corresponding pair of increments. -/
+theorem coeff_joint (d : Bool →₀ ℕ) :
+    (joint m).coeff d = Pr{let z ← m}[z = (d false, d true)] := by
+  classical
+  let : MeasurableSpace (Path m) := ⊤
+  let := Fintype.ofFinite (Path m)
+  have h (r : Path m) : PFunctor.degree (P := container m) (phase m) r = d ↔
+      output m r = (d false, d true) := by
+    rw [Finsupp.ext_iff, Prod.ext_iff]
+    simp [degree_phase, Bool.forall_bool]
+  have e : Pr{let z ← m}[z = (d false, d true)] =
+      expected m (fun a b => if (a, b) = (d false, d true) then 1 else 0) := by
+    rw [prEvent_eq_tsum_ite, expected]
+    exact tsum_congr fun z => by split <;> simp
+  rw [e, expected_paths, joint, PFunctor.coeff_mvCountWith, Finset.sum_filter]
+  apply Finset.sum_congr rfl
+  intro r _
+  simp [h, Prod.ext_iff]
+
 theorem mixed_eq_expected : mixed m = expected m (· * ·) := by
   classical
   let : MeasurableSpace (Path m) := ⊤
   let := Fintype.ofFinite (Path m)
-  have h (r : Path m) (b : Bool) :
-      PFunctor.degree (P := container m) (phase m) r b =
-        if b then (output m r).2 else (output m r).1 := by
-    rw [PFunctor.degree_eq_sum, Finsupp.finsetSum_apply]
-    change (∑ i : Fin (output m r).1 ⊕ Fin (output m r).2,
-      Finsupp.single (Sum.isRight i) (1 : ℕ) b) = _
-    rw [Fintype.sum_sum_type]
-    cases b <;> simp
   rw [mixed, joint, PFunctor.eval_pderiv_pderiv_mvCountWith _ _ (by decide),
     expected_paths]
   apply Finset.sum_congr rfl
   intro r _
-  simp only [h, Bool.false_eq_true, ↓reduceIte, Nat.cast_mul]
+  simp only [degree_phase, Bool.false_eq_true, ↓reduceIte, Nat.cast_mul]
   ac_rfl
 
 /-- The diagonal forgets where the phase boundary was. -/
